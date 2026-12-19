@@ -718,6 +718,10 @@ export type Database = {
 				Args: { p_user_id: string };
 				Returns: undefined;
 			};
+			export_my_data: {
+				Args: never;
+				Returns: Json;
+			};
 			leave_household: {
 				Args: { p_delete_household?: boolean };
 				Returns: 'left' | 'deleted';
