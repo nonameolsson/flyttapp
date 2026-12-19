@@ -216,9 +216,13 @@ Counter buttons: condensed caps, 0.95rem, 0.08em tracking, 0.6rem 1.1rem padding
 - **Danger:** transparent with an error-red outline and text; hover fills with slip tint.
 - **Link:** plain body text in the accent colour, underlined at 0.18em offset, no padding. Used for sign out (shell muted in the header).
 
+On touch screens every hover style is left out (`@media (hover: hover)`), so a tapped button does not stay tinted; the press shows through `:active` instead (secondary buttons tint 18% keyline, danger the slip tint). Buttons have no grey tap flash and their labels cannot be selected by a long press.
+
 ### Inputs
 
 Coupon-white field, 1px rule-grey border, 3px radius, 0.55rem 0.65rem padding, body font. Hover darkens the border to slate; focus turns it to the accent with the 2px outline at 0 offset; `aria-invalid` turns it error red. Labels are condensed 700 stacked over the field. Selects drop the native arrow for the authored chevron.
+
+On touch screens text fields and selects are at least 16px, so iOS does not zoom in when one gets focus. Pinch-zoom stays on everywhere; only double-tap zoom is turned off (`touch-action: manipulation` on the page).
 
 ### Disclosure and chevron
 
@@ -272,7 +276,7 @@ Settings > Enhet: four options, each a small header, key tag and button drawn in
 
 Small, once, and only to acknowledge something or to show where you went. Arrivals decelerate (`cubic-bezier(0.16, 1, 0.3, 1)`) and exits are quicker than entrances. Under `prefers-reduced-motion` nothing moves: pages crossfade, the door fades in 200ms, and the rest appears at once.
 
-- **Page transitions** (view transitions, `onNavigate` in the (app) layout, `src/lib/motion/page-transition.ts`): the header and a section menu hold still; the page beneath them fades through, never showing two pages at once (old out in 90ms, new in after 70ms). Opening one thing from a list slides the new page in from the right (2.5rem, 300ms); the way back slides in from the left; a tab or section change only crossfades. Filters on the same page do not transition. Browsers without view transitions just change the page.
+- **Page transitions** (view transitions, `onNavigate` in the (app) layout, `src/lib/motion/page-transition.ts`): the header and a section menu hold still; the page beneath them fades through, never showing two pages at once (old out in 90ms, new in after 70ms). Opening one thing from a list slides the new page in from the right (2.5rem, 300ms); the way back slides in from the left; a tab or section change only crossfades. Filters on the same page do not transition. Browsers without view transitions just change the page. The page that moves is the root snapshot (the size of the screen), never `<main>`: a long feed's `<main>` is many screens tall, slow to capture on a phone, and sat far from the new page's position, so it flew past instead of fading.
 - **The street sign travels:** opening a listing from the feed carries the tag's address sign to the listing's heading (340ms) and back again; the lines under the heading wait until it lands. Not under reduced motion.
 - **Score breakdown:** tapping the stub unfolds the breakdown under the tag (240ms in, 160ms out) and its rows are typed in one after another (30ms apart, at most six).
 - **Disclosures** (`details`) open and close by height where the browser can size to `auto` (`interpolate-size`); the chevron turns.

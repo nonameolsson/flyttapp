@@ -464,7 +464,9 @@
 						{groupLabel[group]()}
 						<span class="view-count">{items.length}</span>
 					</h2>
-					<ul class="listings">
+					<!-- The listing page's code arrives while the tag is on screen, so a tap
+					     only waits for its data. -->
+					<ul class="listings" data-sveltekit-preload-code="viewport">
 						{#each items as item (item.listing.id)}
 							{@render coupon(item)}
 						{/each}
@@ -491,7 +493,7 @@
 			</div>
 		{/if}
 	{:else}
-		<ul class="listings" id="listings">
+		<ul class="listings" id="listings" data-sveltekit-preload-code="viewport">
 			{#each visible as item (item.listing.id)}
 				{@render coupon(item)}
 			{/each}

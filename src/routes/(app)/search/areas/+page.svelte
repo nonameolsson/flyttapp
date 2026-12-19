@@ -111,8 +111,10 @@
 		transition: background-color 120ms ease-out;
 	}
 
-	.area-row:hover {
-		background: color-mix(in srgb, var(--color-keyline) 6%, transparent);
+	@media (hover: hover) {
+		.area-row:hover {
+			background: color-mix(in srgb, var(--color-keyline) 6%, transparent);
+		}
 	}
 
 	.row-main {

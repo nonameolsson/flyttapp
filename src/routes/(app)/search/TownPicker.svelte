@@ -191,9 +191,14 @@
 		border-bottom: none;
 	}
 
-	.towns li.active,
-	.towns li[role='option']:hover {
+	.towns li.active {
 		background: var(--color-bg);
+	}
+
+	@media (hover: hover) {
+		.towns li[role='option']:hover {
+			background: var(--color-bg);
+		}
 	}
 
 	.towns li.active .town-name {
