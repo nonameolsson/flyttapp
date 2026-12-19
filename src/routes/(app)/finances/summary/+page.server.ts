@@ -7,11 +7,13 @@ import {
 } from '#lib/finance/finance.ts';
 import { buildSummary } from '#lib/finance/summary.ts';
 import { formText } from '#lib/form.ts';
+import { getLocale } from '#lib/paraglide/runtime.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, parent, url }) => {
-	const { profile } = await parent();
-	const options = parseSummaryOptions(url.searchParams, profile.language);
+export const load: PageServerLoad = async ({ locals, url }) => {
+	// The layout keeps the locale equal to the user's language, so there is no
+	// need to await parent() (which would hold these queries back).
+	const options = parseSummaryOptions(url.searchParams, getLocale());
 
 	const [preview, links, views] = await Promise.all([
 		locals.supabase.rpc('preview_summary', { p_fields: options.fields, p_rent: options.rent }),
