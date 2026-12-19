@@ -54,6 +54,29 @@
 	});
 
 	let showPasswords = $state(false);
+
+	let emailProblem = $derived(form && 'emailProblem' in form ? form.emailProblem : null);
+	let emailSent = $derived(form && 'emailSent' in form ? form.emailSent : null);
+	/** Where a confirmation link brought the member back: both opened, or one of two. */
+	let emailStep = $state<'changed' | 'confirm_other' | null>(null);
+	afterNavigate(() => {
+		const step = page.url.searchParams.get('email');
+		if (step === 'changed' || step === 'confirm_other') {
+			emailStep = step;
+			void replaceState(resolve('/(app)/settings/account'), page.state);
+		}
+	});
+	/** The new address still waiting for its links (none once both are opened). */
+	let pendingEmail = $derived(emailSent ?? data.pendingEmail);
+
+	const emailMessages = {
+		invalid: () => m.error_invalid_email(),
+		same: () => m.email_change_same(),
+		taken: () => m.email_change_taken(),
+		rate_limit: () => m.login_error_rate_limit(),
+		not_authorized: () => m.email_change_not_authorized(),
+		failed: () => m.error_generic()
+	};
 </script>
 
 <svelte:head>
@@ -109,7 +132,52 @@
 </section>
 
 <details
-	class="card password"
+	class="card collapsible"
+	open={Boolean(emailProblem || pendingEmail || emailStep) || undefined}
+>
+	<summary>
+		<h2>{m.email_change_title()}</h2>
+		<span class="current-email muted">{data.profile.email}</span>
+	</summary>
+	<p class="muted">{m.email_change_intro()}</p>
+	{#if emailStep === 'changed'}<p role="status" class="success">
+			{m.email_change_done({ email: data.profile.email })}
+		</p>
+	{:else if emailStep === 'confirm_other' && pendingEmail}<p role="status">
+			{m.email_change_confirm_other({ email: pendingEmail })}
+		</p>
+	{:else if pendingEmail}<p role="status">
+			{m.email_change_pending({ current: data.profile.email, email: pendingEmail })}
+		</p>{/if}
+	<form method="POST" action="?/email" use:enhance>
+		<div class="field">
+			<label for="f-email">{m.email_change_new()}</label>
+			<input
+				id="f-email"
+				type="email"
+				name="email"
+				defaultValue={value('email', null)}
+				autocomplete="email"
+				inputmode="email"
+				spellcheck="false"
+				maxlength="254"
+				aria-invalid={emailProblem === 'invalid' ||
+					emailProblem === 'same' ||
+					emailProblem === 'taken'}
+				required
+			/>
+		</div>
+		{#if emailProblem}<p class="error" role="alert">
+				{emailMessages[emailProblem]()}
+			</p>{/if}
+		<button type="submit" class="secondary">
+			{pendingEmail ? m.email_change_send_again() : m.email_change_send()}
+		</button>
+	</form>
+</details>
+
+<details
+	class="card collapsible"
 	open={Boolean(passwordProblem) || (form && 'passwordSaved' in form) || undefined}
 >
 	<summary>
