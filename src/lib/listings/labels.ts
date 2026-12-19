@@ -17,7 +17,8 @@ export const factorLabel: Record<Factor, () => string> = {
 	condition: () => m.factor_condition(),
 	outdoor: () => m.factor_outdoor(),
 	distance: () => m.factor_distance(),
-	move_in: () => m.factor_move_in()
+	move_in: () => m.factor_move_in(),
+	commute: () => m.factor_commute()
 };
 
 export const factorHint: Record<Factor, () => string> = {
@@ -27,7 +28,8 @@ export const factorHint: Record<Factor, () => string> = {
 	condition: () => m.factor_condition_hint(),
 	outdoor: () => m.factor_outdoor_hint(),
 	distance: () => m.factor_distance_hint(),
-	move_in: () => m.factor_move_in_hint()
+	move_in: () => m.factor_move_in_hint(),
+	commute: () => m.factor_commute_hint()
 };
 
 export const typeLabel: Record<ListingType, () => string> = {

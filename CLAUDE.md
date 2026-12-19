@@ -43,7 +43,9 @@ move-in cost (first rent, deposit read from the listing text, moving help;
 `moveInCost()` in the same file). The feed's map (spec 7.8) has places and travel times:
 own places and each search area's default places (OpenStreetMap) under
 Sökning > Platser, and walking, cycling and driving times per listing from
-OpenRouteService (`ORS_API_KEY`), cached in `commute_time`.
+OpenRouteService (`ORS_API_KEY`), cached in `commute_time`; commute time is
+a scoring factor with per-member places, mode and target times
+(`commute_minutes()`, `loadCommute()`).
 
 - The stack is decided (spec sections 9 and 13): **SvelteKit 3 with
   TypeScript** as a PWA, **Supabase** (Postgres, Auth, row-level security,
@@ -180,7 +182,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `operations.ts` runs it at the end of the hourly fetch and after an area
   refresh, and a listing's page (and `listings/[id]/travel`, for the map's
   sheet) computes its own missing times. The page is
-  `src/routes/(app)/search/places/`.
+  `src/routes/(app)/search/places/`, which also holds each member's commute
+  settings for the commute factor; `loadCommute()` gives the feed, compare,
+  listing page and alerts the minutes `scoreListing()` needs. The hourly run
+  computes travel times before alerts.
 - `src/lib/messages.ts`: application message templates and their placeholders
   (spec 7.6), filled in on the listing page (`MessageComposer.svelte`).
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition

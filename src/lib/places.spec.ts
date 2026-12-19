@@ -3,6 +3,7 @@ import {
 	chooseDefaultPlaces,
 	matrixChunks,
 	overpassQuery,
+	parseCommuteForm,
 	parsePlaceForm,
 	sortPlaces,
 	splitMinutes,
@@ -184,5 +185,42 @@ describe('parsePlaceForm', () => {
 			ok: false,
 			errors: { name: true, category: true, location: true }
 		});
+	});
+});
+
+describe('parseCommuteForm', () => {
+	const a = '11111111-1111-4111-8111-111111111111';
+	const b = '22222222-2222-4222-8222-222222222222';
+
+	it('reads the mode, minutes and known places', () => {
+		const data = form({ commute_mode: 'walking', commute_target_min: '10', commute_max_min: '30' });
+		data.append('commute_place', a);
+		data.append('commute_place', a);
+		data.append('commute_place', b);
+		data.append('commute_place', 'not-an-id');
+		expect(parseCommuteForm(data, [a])).toEqual({
+			ok: true,
+			value: {
+				commute_mode: 'walking',
+				commute_target_min: 10,
+				commute_max_min: 30,
+				commute_place_ids: [a]
+			}
+		});
+	});
+
+	it('refuses an unknown mode and a maximum at or below the target', () => {
+		expect(
+			parseCommuteForm(
+				form({ commute_mode: 'flying', commute_target_min: '20', commute_max_min: '20' }),
+				[]
+			)
+		).toEqual({ ok: false, errors: { commute_mode: 'invalid', commute_max_min: 'below_target' } });
+		expect(
+			parseCommuteForm(
+				form({ commute_mode: 'driving', commute_target_min: '0', commute_max_min: '999' }),
+				[]
+			)
+		).toEqual({ ok: false, errors: { commute_target_min: 'invalid', commute_max_min: 'invalid' } });
 	});
 });

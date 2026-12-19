@@ -21,9 +21,9 @@ export const FACTORS = [
 	'condition',
 	'outdoor',
 	'distance',
-	'move_in'
+	'move_in',
+	'commute'
 ] as const;
-// Commute (spec 6, 7.8) needs places and travel times, which come in milestone 5.
 
 export type Factor = (typeof FACTORS)[number];
 
@@ -61,6 +61,9 @@ export type ScoringPreferences = Pick<
 	| 'weight_outdoor'
 	| 'weight_distance'
 	| 'weight_move_in'
+	| 'weight_commute'
+	| 'commute_target_min'
+	| 'commute_max_min'
 	| 'rent_min'
 	| 'rent_max'
 	| 'over_budget_pct'
@@ -90,6 +93,11 @@ export type ScoringListing = Pick<
 	sources?: Pick<ListingSource, 'posted_at'>[];
 	/** The condition read from the text ahead of time; when absent it is read here. */
 	condition?: Condition | null;
+	/**
+	 * Minutes to each of the member's commute places by their mode (spec 7.8),
+	 * null where there is no route; absent or empty when not known.
+	 */
+	commute?: readonly (number | null)[] | null;
 };
 
 const NEUTRAL = 0.5;
@@ -200,6 +208,21 @@ function moveInScore(listing: ScoringListing, prefs: ScoringPreferences, now: Da
 	return { value: falling(days, MOVE_IN_FULL_DAYS, MOVE_IN_ZERO_DAYS), missing: false };
 }
 
+/**
+ * 1 at or below the member's target time, falling to 0 at their maximum,
+ * averaged over their commute places. A place with no route counts as 0.
+ */
+export function commuteScore(
+	minutes: readonly (number | null)[] | null | undefined,
+	prefs: Pick<ScoringPreferences, 'commute_target_min' | 'commute_max_min'>
+): number | null {
+	if (!minutes || minutes.length === 0) return null;
+	const values = minutes.map((value) =>
+		value === null ? 0 : falling(Number(value), prefs.commute_target_min, prefs.commute_max_min)
+	);
+	return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
 /** Kilometres from the nearest center, or null without coordinates or areas. */
 export function nearestCenterKm(
 	point: { lat: number | null; lng: number | null },
@@ -228,6 +251,9 @@ export function scoreListing(
 	const km = nearestCenterKm(listing, areas);
 
 	const moveIn = moveInScore(listing, prefs, now);
+	// Without travel times the commute is neutral; it only counts as missing
+	// data once the member gives it a weight.
+	const commute = commuteScore(listing.commute, prefs);
 	const raw: Record<Factor, { value: number | null; missing?: boolean }> = {
 		price: { value: priceScore(effectiveRent, prefs) },
 		size: { value: sizeScore(listing.rooms, prefs) },
@@ -235,7 +261,8 @@ export function scoreListing(
 		condition: { value: conditionScore(listing, now) },
 		outdoor: { value: outdoorScore(listing) },
 		distance: { value: km === null ? null : falling(km, CENTER_KM, Number(prefs.radius_km)) },
-		move_in: moveIn
+		move_in: moveIn,
+		commute: { value: commute, missing: commute === null && (prefs.weight_commute ?? 0) > 0 }
 	};
 
 	const weights: Record<Factor, number> = {
@@ -245,7 +272,9 @@ export function scoreListing(
 		condition: prefs.weight_condition,
 		outdoor: prefs.weight_outdoor,
 		distance: prefs.weight_distance,
-		move_in: prefs.weight_move_in
+		move_in: prefs.weight_move_in,
+		// Before its migration the column is missing; then it simply weighs nothing.
+		commute: prefs.weight_commute ?? 0
 	};
 
 	const factors: FactorScore[] = FACTORS.map((factor) => {
