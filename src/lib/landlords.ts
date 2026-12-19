@@ -84,13 +84,18 @@ export function parseLandlordForm(
 	return { ok: true, value: { name, municipality, website } };
 }
 
+/** Whether a landlord lets homes in this municipality. */
+export function inMunicipality(landlord: Landlord, municipality: string): boolean {
+	return landlord.municipality.trim().toLowerCase() === municipality.trim().toLowerCase();
+}
+
 /**
  * The catalog in the order a search area shows it: landlords in the area's
- * own municipality first, then the rest by municipality and name.
+ * own municipality first, then the rest by municipality and name. The
+ * municipality is the picked town's, or the area's name when typed by hand.
  */
-export function landlordsFor(catalog: Landlord[], areaName: string): Landlord[] {
-	const town = areaName.trim().toLowerCase();
-	const local = (l: Landlord) => (l.municipality.trim().toLowerCase() === town ? 0 : 1);
+export function landlordsFor(catalog: Landlord[], municipality: string): Landlord[] {
+	const local = (l: Landlord) => (inMunicipality(l, municipality) ? 0 : 1);
 	return [...catalog].sort(
 		(a, b) =>
 			local(a) - local(b) ||

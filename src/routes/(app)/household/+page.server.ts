@@ -7,6 +7,7 @@ import { parseLandlordForm, type LandlordErrors } from '#lib/landlords.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { loadLandlords } from '#lib/server/landlords.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
+import { townFromRow, type Town } from '#lib/towns.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const MAX_MEMBERS = 2;
@@ -19,7 +20,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		{ data: invitations },
 		{ count: templateCount },
 		landlords,
-		{ data: suggestions }
+		{ data: suggestions },
+		areaTowns
 	] = await Promise.all([
 		locals.supabase.from('profile').select('id, email, display_name').order('created_at'),
 		locals.supabase
@@ -33,7 +35,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 			.from('landlord_suggestion')
 			.select('id, name, municipality, website, status, landlord_id, created_at')
 			.order('created_at', { ascending: false })
-			.limit(20)
+			.limit(20),
+		loadAreaTowns(locals)
 	]);
 
 	const seatsTaken = (members?.length ?? 0) + (invitations?.length ?? 0);
@@ -46,9 +49,36 @@ export const load: PageServerLoad = async ({ locals }) => {
 		maxAreas: MAX_AREAS,
 		templateCount: templateCount ?? 0,
 		landlords,
-		suggestions: suggestions ?? []
+		suggestions: suggestions ?? [],
+		areaTowns
 	};
 };
+
+/**
+ * The town each search area was picked from, by area id. Empty when the towns
+ * cannot be read, for example before the towns migration is applied.
+ */
+async function loadAreaTowns(locals: App.Locals): Promise<Record<string, Town>> {
+	const { data: areas, error } = await locals.supabase
+		.from('search_area')
+		.select('id, town_id')
+		.not('town_id', 'is', null);
+	if (error || !areas || areas.length === 0) return {};
+
+	const ids = [...new Set(areas.map((a) => a.town_id))];
+	const { data: towns } = await locals.supabase
+		.from('town')
+		.select('id, name, municipality, county, lat, lng')
+		.in('id', ids);
+	const byId = new Map((towns ?? []).map((t) => [t.id, townFromRow(t)]));
+
+	const result: Record<string, Town> = {};
+	for (const area of areas) {
+		const town = byId.get(area.town_id);
+		if (town) result[area.id] = town;
+	}
+	return result;
+}
 
 /** Form values sent back with errors, so the member does not retype them. */
 function areaValues(form: FormData): Record<string, string | string[]> {

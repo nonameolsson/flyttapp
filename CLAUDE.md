@@ -25,8 +25,8 @@ interested" per listing (spec 7.3). That completes milestone 1 (spec section
 11). Milestone 2 has started with push alerts (spec 7.4): after each hourly
 fetch the same endpoint sends web push for new listings above each member's
 threshold, holding them during quiet hours. Search areas (spec 7.10) are
-built early: each household sets its towns, Qasa areas and local landlords on
-the household page, and receives only its own areas' listings. Boio is a
+built early: each household picks its towns from a list of Swedish towns and
+sets Qasa areas and local landlords on the household page, and receives only its own areas' listings. Boio is a
 third source (every area, by name), MKB Fastighets AB (Malmö) a second
 landlord adapter, and the ingest merges the same home from
 several sources into one listing (spec 5, `private.find_duplicate()`).
@@ -74,6 +74,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   distinct area key and saves each household's share through the
   `ingest_listings()` database function.
 - `src/lib/area.ts`: search areas (spec 7.10) and their form;
+  `src/lib/towns.ts`: the Swedish towns an area is picked from (the `town`
+  table, seeded from GeoNames by `scripts/towns/build-seed.mjs`; the picker is
+  `src/routes/(app)/household/TownPicker.svelte`);
   `src/lib/landlords.ts`: the landlord catalog's helpers. The catalog itself is
   the `landlord` table, managed on `/admin/landlords`, where households'
   suggestions are added or declined. A landlord is fetched only when its id is
