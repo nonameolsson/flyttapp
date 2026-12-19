@@ -1036,6 +1036,8 @@
 	"error_retry": "Try again",
 	"error_to_listings": "Back to listings",
 	"error_to_start": "Go to the start page",
+	"offline_page_title": "No connection",
+	"offline_page_body": "Flyttapp needs the internet to show listings. Try again when you're back online.",
 	"search_title": "Search",
 	"search_nav_label": "Parts of the search",
 	"search_nav_wishes": "Wishes",

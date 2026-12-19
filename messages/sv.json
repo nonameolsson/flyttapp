@@ -1036,6 +1036,8 @@
 	"error_retry": "Försök igen",
 	"error_to_listings": "Till bostäderna",
 	"error_to_start": "Till startsidan",
+	"offline_page_title": "Ingen anslutning",
+	"offline_page_body": "Flyttapp behöver internet för att visa bostäder. Försök igen när du är uppkopplad.",
 	"search_title": "Sökning",
 	"search_nav_label": "Delar av sökningen",
 	"search_nav_wishes": "Önskemål",

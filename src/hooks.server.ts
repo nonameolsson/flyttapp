@@ -1,6 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { sequence } from '@sveltejs/kit/hooks';
+import { building } from '$app/env';
 import { getTextDirection } from '#lib/paraglide/runtime.js';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { isPublicPath } from '#lib/auth.ts';
@@ -49,4 +50,8 @@ const handleAuthGuard: Handle = async ({ event, resolve }) => {
 	return resolve(event);
 };
 
-export const handle: Handle = sequence(handleParaglide, handleSupabase, handleAuthGuard);
+// Prerendering (the offline page) has no session and may have no Supabase
+// settings, so it gets language and theme only; its pages hold no personal data.
+export const handle: Handle = building
+	? handleParaglide
+	: sequence(handleParaglide, handleSupabase, handleAuthGuard);

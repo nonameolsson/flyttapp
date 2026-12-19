@@ -1,19 +1,22 @@
 // Caches the app's built files and static assets so the installed PWA opens
 // quickly. Pages and data always come from the network, because they are
-// personal and must stay behind login. It also shows push alerts (spec 7.4).
+// personal and must stay behind login. The one exception is the prerendered
+// offline page, shown when a navigation fails for lack of a connection. It also
+// shows push alerts (spec 7.4).
 
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
 import { self as sw } from '$app/service-worker';
 
 const CACHE = `flyttapp-${version}`;
+const OFFLINE = '/offline';
 const ASSETS = new Set([...immutable, ...assets].map((file) => `/${file.path.replace(/^\//, '')}`));
 
 sw.addEventListener('install', (event) => {
 	event.waitUntil(
 		caches
 			.open(CACHE)
-			.then((cache) => cache.addAll([...ASSETS]))
+			.then((cache) => cache.addAll([...ASSETS, OFFLINE]))
 			.then(() => sw.skipWaiting())
 	);
 });
@@ -31,6 +34,15 @@ sw.addEventListener('activate', (event) => {
 
 sw.addEventListener('fetch', (event) => {
 	if (event.request.method !== 'GET') return;
+
+	// Network first. Only a failed fetch (no connection) gets the offline page;
+	// a 404 or 500 response is passed on as it is.
+	if (event.request.mode === 'navigate') {
+		event.respondWith(
+			fetch(event.request).catch(async () => (await caches.match(OFFLINE)) ?? Response.error())
+		);
+		return;
+	}
 
 	const url = new URL(event.request.url);
 	if (url.origin !== sw.location.origin || !ASSETS.has(url.pathname)) return;
