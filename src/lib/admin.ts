@@ -57,3 +57,59 @@ export function checkMigrations(files: string[], recorded: string[] | null): Mig
 			return { version, file, applied: known ? known.has(version) : null };
 		});
 }
+
+/** A fetch run as far as the admin overview cares (public.scrape_run). */
+type SourceRun = { source: string; started_at: string; errors: string | null };
+
+/** The latest run of each source, from runs ordered newest first. */
+export function latestBySource<T extends SourceRun>(runs: T[]): T[] {
+	const seen = new Set<string>();
+	return runs.filter((run) => !seen.has(run.source) && seen.add(run.source));
+}
+
+/** The sources whose latest run failed. */
+export function failingSources<T extends SourceRun>(runs: T[]): T[] {
+	return latestBySource(runs).filter((run) => run.errors);
+}
+
+type DatabaseHealth = {
+	cron_jobs: { active: boolean }[];
+	http_responses: { status_code: number | null; timed_out: boolean | null; error: string | null }[];
+};
+
+export type HealthProblems = {
+	/** Required variables that are missing or too short. */
+	env: number;
+	/** Migration files the database has not recorded. */
+	migrations: number;
+	/** No hourly job, or none active. */
+	cron: boolean;
+	/** The hourly job's latest call to the app failed. */
+	http: boolean;
+	total: number;
+};
+
+/** Everything on the health page that needs someone to act. Unknown is not a problem. */
+export function healthProblems(
+	env: EnvCheck[],
+	migrations: MigrationCheck[],
+	database: DatabaseHealth | null
+): HealthProblems {
+	const envCount = env.filter((row) => row.required && row.state !== 'set').length;
+	const migrationCount = migrations.filter((row) => row.applied === false).length;
+	const cron = !!database && !database.cron_jobs.some((job) => job.active);
+	const latest = database?.http_responses[0];
+	const http =
+		!!latest &&
+		(!!latest.timed_out ||
+			!!latest.error ||
+			latest.status_code === null ||
+			latest.status_code >= 300);
+	return {
+		env: envCount,
+		migrations: migrationCount,
+		cron,
+		http,
+		total: envCount + migrationCount + Number(cron) + Number(http)
+	};
+}

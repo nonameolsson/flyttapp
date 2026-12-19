@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { checkEnv, checkMigrations } from './admin.ts';
+import {
+	checkEnv,
+	checkMigrations,
+	failingSources,
+	healthProblems,
+	latestBySource
+} from './admin.ts';
 
 describe('checkEnv', () => {
 	it('reports set, missing and too short without values', () => {
@@ -55,5 +61,56 @@ describe('checkMigrations', () => {
 
 	it('says nothing about applied when there is no history', () => {
 		expect(checkMigrations(files, null).map((c) => c.applied)).toEqual([null, null]);
+	});
+});
+
+describe('latestBySource and failingSources', () => {
+	const runs = [
+		{ source: 'qasa', started_at: '2026-12-19T13:07:00Z', errors: null },
+		{ source: 'boio', started_at: '2026-12-19T13:07:00Z', errors: 'HTTP 500' },
+		{ source: 'qasa', started_at: '2026-12-19T12:07:00Z', errors: 'timeout' },
+		{ source: 'boio', started_at: '2026-12-19T12:07:00Z', errors: null }
+	];
+
+	it('keeps the newest run of each source', () => {
+		expect(latestBySource(runs)).toEqual([runs[0], runs[1]]);
+	});
+
+	it('reports only sources whose latest run failed', () => {
+		expect(failingSources(runs).map((run) => run.source)).toEqual(['boio']);
+	});
+});
+
+describe('healthProblems', () => {
+	const env = checkEnv({
+		PUBLIC_SUPABASE_URL: 'https://example.supabase.co',
+		PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_x',
+		SUPABASE_SECRET_KEY: undefined,
+		FETCH_SECRET: 'x'.repeat(40),
+		PUBLIC_VAPID_PUBLIC_KEY: undefined,
+		VAPID_PRIVATE_KEY: undefined,
+		VAPID_SUBJECT: undefined
+	});
+	const migrations = checkMigrations(['1_a.sql', '2_b.sql'], ['1']);
+
+	it('counts missing required variables, unapplied migrations, the job and its last call', () => {
+		const problems = healthProblems(env, migrations, {
+			cron_jobs: [{ active: false }],
+			http_responses: [{ status_code: 502, timed_out: false, error: null }]
+		});
+		expect(problems).toEqual({ env: 1, migrations: 1, cron: true, http: true, total: 4 });
+	});
+
+	it('does not count what it cannot know', () => {
+		const problems = healthProblems(env, checkMigrations(['1_a.sql'], null), null);
+		expect(problems).toEqual({ env: 1, migrations: 0, cron: false, http: false, total: 1 });
+	});
+
+	it('is quiet when the job runs and answers', () => {
+		const problems = healthProblems([], [], {
+			cron_jobs: [{ active: true }],
+			http_responses: [{ status_code: 200, timed_out: false, error: null }]
+		});
+		expect(problems.total).toBe(0);
 	});
 });

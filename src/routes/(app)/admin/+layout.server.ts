@@ -1,0 +1,65 @@
+import {
+	PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+	PUBLIC_SUPABASE_URL,
+	PUBLIC_VAPID_PUBLIC_KEY
+} from '$app/env/public';
+import {
+	FETCH_SECRET,
+	SUPABASE_SECRET_KEY,
+	VAPID_PRIVATE_KEY,
+	VAPID_SUBJECT
+} from '$app/env/private';
+import { checkEnv, checkMigrations, failingSources, healthProblems } from '#lib/admin.ts';
+import { requireAdmin } from '#lib/server/admin.ts';
+import type { LayoutServerLoad } from './$types';
+
+/**
+ * Every admin section: the setup checks and recent fetch runs, which the
+ * section menu needs for its attention counts and the overview and health
+ * pages show. Every page load and action checks the admin role again.
+ */
+
+// The migration files in the repository; only their names are used.
+const MIGRATION_FILES = Object.keys(
+	import.meta.glob('/supabase/migrations/*.sql', { query: '?raw', import: 'default' })
+);
+
+export const load: LayoutServerLoad = async ({ locals }) => {
+	await requireAdmin(locals);
+
+	const [health, scrapeRuns, suggestions] = await Promise.all([
+		locals.supabase.rpc('admin_health'),
+		locals.supabase
+			.from('scrape_run')
+			.select('*')
+			.order('started_at', { ascending: false })
+			.limit(40),
+		locals.supabase.rpc('admin_landlord_suggestions')
+	]);
+	for (const [name, result] of Object.entries({ health, scrapeRuns, suggestions })) {
+		if (result.error) console.error(`Admin: loading ${name} failed`, result.error.message);
+	}
+
+	const database = health.data ?? null;
+	const migrations = checkMigrations(MIGRATION_FILES, database?.migrations ?? null);
+	const env = checkEnv({
+		PUBLIC_SUPABASE_URL,
+		PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+		SUPABASE_SECRET_KEY,
+		FETCH_SECRET,
+		PUBLIC_VAPID_PUBLIC_KEY,
+		VAPID_PRIVATE_KEY,
+		VAPID_SUBJECT
+	});
+	const runs = scrapeRuns.data ?? [];
+
+	return {
+		database,
+		migrations,
+		env,
+		scrapeRuns: runs,
+		pendingSuggestions: suggestions.data?.length ?? 0,
+		problems: healthProblems(env, migrations, database),
+		failingSources: failingSources(runs).map((run) => run.source)
+	};
+};
