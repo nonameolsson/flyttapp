@@ -44,6 +44,9 @@ composer on each listing.
   that calls a protected fetch endpoint on Vercel (Vercel Hobby cron only runs
   daily). Keep the fetch logic behind that one endpoint so the trigger can move
   to Vercel Pro cron later if needed.
+- `vercel.json` turns off Vercel deployments for `claude/*` branches: the
+  Hobby plan allows 100 deployments a day, and Claude's pushes used them up.
+  CI still runs on their pull requests; main and other branches deploy as before.
 - Do not add dependencies unless the feature needs them.
 
 ## Commands
