@@ -45,7 +45,8 @@ function values(form: FormData) {
 	return {
 		name: formText(form, 'name'),
 		municipality: formText(form, 'municipality'),
-		website: formText(form, 'website')
+		website: formText(form, 'website'),
+		vacancy_url: formText(form, 'vacancy_url')
 	};
 }
 
@@ -54,7 +55,7 @@ function values(form: FormData) {
  * added and cannot be fetched yet. Null when it can already be fetched.
  */
 async function adapterFor(landlord: Landlord): Promise<AdapterRequest | null> {
-	if (isFetched(landlord.id)) return null;
+	if (isFetched(landlord)) return null;
 	return requestAdapter(landlord, GITHUB_ISSUES_TOKEN);
 }
 
@@ -72,7 +73,7 @@ export const actions: Actions = {
 		if (!parsed.ok) {
 			return fail(400, { key, errors: parsed.errors, values: values(form) });
 		}
-		const { name, municipality, website } = parsed.value;
+		const { name, municipality, website, vacancy_url } = parsed.value;
 		const id = existing || landlordId(name);
 		if (!id) {
 			return fail(400, { key, errors: badName, values: values(form) });
@@ -82,7 +83,8 @@ export const actions: Actions = {
 			p_name: name,
 			p_municipality: municipality,
 			p_website: website,
-			p_new: !existing
+			p_new: !existing,
+			p_vacancy_url: vacancy_url
 		});
 		if (error) {
 			return fail(400, {
@@ -92,7 +94,9 @@ export const actions: Actions = {
 				error: databaseErrorMessage(error.message)
 			});
 		}
-		const adapter = existing ? null : await adapterFor({ id, name, municipality, website });
+		const adapter = existing
+			? null
+			: await adapterFor({ id, name, municipality, website, vacancy_url });
 		return { key, saved: name, adapter };
 	},
 
@@ -158,7 +162,7 @@ export const actions: Actions = {
 		await requireAdmin(locals);
 		const id = formText(await request.formData(), 'id');
 		const landlord = (await loadLandlords(locals.supabase)).find((l) => l.id === id);
-		if (!landlord || isFetched(id)) return fail(400, { key: id, error: m.error_generic() });
+		if (!landlord || isFetched(landlord)) return fail(400, { key: id, error: m.error_generic() });
 		return { key: id, adapter: await requestAdapter(landlord, GITHUB_ISSUES_TOKEN) };
 	},
 

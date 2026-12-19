@@ -3,6 +3,7 @@ import type { Database, FetchedSourceName, Json } from '#lib/supabase/database.t
 import { boio } from './boio.ts';
 import { mkbFastighet } from './mkb-fastighet.ts';
 import { qasa } from './qasa.ts';
+import { hasAdapter } from '#lib/landlords.ts';
 import { simrishamnsBostader } from './simrishamns-bostader.ts';
 import {
 	SourceBusy,
@@ -10,6 +11,7 @@ import {
 	type SourceAdapter,
 	type SourceArea
 } from './types.ts';
+import { vacancyPageAdapter } from './vacancy-page.ts';
 
 /**
  * Every source adapter, run in this order (spec 5). Landlord adapters are also
@@ -18,6 +20,27 @@ import {
  * earlier source keeps that source's details, and later sources only fill gaps.
  */
 export const ADAPTERS: SourceAdapter[] = [qasa, simrishamnsBostader, mkbFastighet, boio];
+
+/**
+ * Every adapter plus one for each catalog landlord whose vacancy page an
+ * admin stored (and that has no adapter of its own). Those run last, so
+ * structured sources fill in a home first.
+ */
+export async function loadAdapters(admin: SupabaseClient<Database>): Promise<SourceAdapter[]> {
+	const { data, error } = await admin
+		.from('landlord')
+		.select('id, name, municipality, website, vacancy_url')
+		.not('vacancy_url', 'is', null);
+	if (error) {
+		// Before the vacancy page migration is applied the column is missing.
+		console.error('Loading vacancy pages failed', error.message);
+		return ADAPTERS;
+	}
+	const pages = data
+		.filter((landlord) => landlord.vacancy_url && !hasAdapter(landlord.id))
+		.map((landlord) => vacancyPageAdapter({ ...landlord, vacancy_url: landlord.vacancy_url }));
+	return [...ADAPTERS, ...pages];
+}
 
 export type SourceResult = {
 	source: FetchedSourceName;

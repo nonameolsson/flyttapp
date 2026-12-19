@@ -737,6 +737,8 @@
 	"admin_landlord_add_title": "Add a landlord",
 	"admin_landlord_add_hint": "The id is made from the name and does not change later. A new landlord is fetched automatically only once the app has an adapter with the same id.",
 	"admin_landlord_add": "Add landlord",
+	"admin_landlord_vacancy_label": "Vacancy page (optional)",
+	"admin_landlord_vacancy_hint": "For landlords that list their vacancies as plain text. The app reads this page every hour and makes a listing of each paragraph with a rent and a size or number of rooms. Check first that the site's robots.txt and terms allow it.",
 	"admin_adapter_opened": "Claude has been asked to build an adapter for it in a GitHub issue. You review the result as a pull request.",
 	"admin_adapter_exists": "There is already a GitHub issue for its adapter.",
 	"admin_adapter_failed": "The GitHub issue for its adapter could not be opened. Try again with the button on the landlord.",

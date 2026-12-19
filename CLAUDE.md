@@ -92,7 +92,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   without an adapter opens a `landlord-adapter` GitHub issue
   (`src/lib/server/adapter-issue.ts`, needs `GITHUB_ISSUES_TOKEN`), and
   `.github/workflows/landlord-adapter.yml` has Claude build it from the
-  issue.
+  issue. Landlords that list vacancies as plain text need no adapter: an
+  admin stores the page as `landlord.vacancy_url`, and
+  `src/lib/server/sources/vacancy-page.ts` reads it hourly (listings get the
+  landlord's id as source; `sourceText()` in `labels.ts` shows its name).
 - `src/lib/scoring.ts`: the score (spec 6). Pure, so the feed recomputes it
   in the browser when a slider moves.
 - `src/lib/alerts.ts`: which listings alert whom, quiet hours and the
