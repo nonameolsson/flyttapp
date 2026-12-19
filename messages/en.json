@@ -1020,5 +1020,20 @@
 	"account_delete_button": "Delete my account",
 	"account_deleting": "Deleting…",
 	"account_delete_unconfirmed": "Confirm that the account should be deleted.",
-	"login_account_deleted": "Your account has been deleted."
+	"login_account_deleted": "Your account has been deleted.",
+	"error_stamp_not_found": "Not found",
+	"error_stamp_offline": "Offline",
+	"error_stamp_failed": "Error",
+	"error_title_not_found": "Page not found",
+	"error_body_not_found": "This address leads nowhere. The link may be wrong, or the page has moved.",
+	"error_title_listing_not_found": "Listing not found",
+	"error_body_listing_not_found": "It may have been removed, or it belongs to another household.",
+	"error_title_offline": "No connection",
+	"error_body_offline": "This device seems to be offline. Try again when you are back online.",
+	"error_title_failed": "Something went wrong",
+	"error_body_failed": "The page could not be shown right now. Try again in a moment.",
+	"error_code": "Error code {status}",
+	"error_retry": "Try again",
+	"error_to_listings": "Back to listings",
+	"error_to_start": "Go to the start page"
 }

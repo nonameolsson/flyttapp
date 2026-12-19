@@ -1020,5 +1020,20 @@
 	"account_delete_button": "Radera mitt konto",
 	"account_deleting": "Raderar…",
 	"account_delete_unconfirmed": "Bekräfta att kontot ska raderas.",
-	"login_account_deleted": "Ditt konto är raderat."
+	"login_account_deleted": "Ditt konto är raderat.",
+	"error_stamp_not_found": "Finns inte",
+	"error_stamp_offline": "Offline",
+	"error_stamp_failed": "Fel",
+	"error_title_not_found": "Sidan finns inte",
+	"error_body_not_found": "Adressen leder ingenstans. Länken kan vara fel, eller så har sidan flyttat.",
+	"error_title_listing_not_found": "Annonsen finns inte",
+	"error_body_listing_not_found": "Den kan ha tagits bort, eller så hör den till ett annat hushåll.",
+	"error_title_offline": "Ingen anslutning",
+	"error_body_offline": "Enheten verkar vara offline. Försök igen när du har nät.",
+	"error_title_failed": "Något gick fel",
+	"error_body_failed": "Sidan kunde inte visas just nu. Försök igen om en stund.",
+	"error_code": "Felkod {status}",
+	"error_retry": "Försök igen",
+	"error_to_listings": "Till bostäderna",
+	"error_to_start": "Till startsidan"
 }
