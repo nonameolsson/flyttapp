@@ -95,6 +95,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `.claude/`: Impeccable design skills (`/impeccable`, see impeccable.style),
   its subagents and its design-check hook. Vendored; refresh with
   `npx impeccable update`, don't edit by hand.
+- `.mcp.json`: the Supabase (read-only, this project) and Vercel MCP servers
+  for Claude Code; sign in with `/mcp`. Holds no secrets.
 - `supabase/`: migrations, email templates, local config and SQL tests; see
   `supabase/README.md` for how accounts and invitations work.
 
@@ -142,6 +144,94 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   provider's environment settings, never in the repository.
 - Finance and other personal data live only in Supabase, behind login.
 
+## Debugging production
+
+Production is the Vercel project `flyttapp` (https://flyttapp-kappa.vercel.app)
+and the Supabase project `acwtqhldbdpinlvpqhfh`. Read before you change
+anything: look at logs and run read-only SQL first, and ask the household
+before any write to production (data, schema, env vars, deploys).
+
+### How the moving parts run
+
+- **Fetch and alerts:** a Supabase pg_cron job (`fetch-listings`, at :07 every
+  hour) calls `POST /api/fetch-listings` with `Authorization: Bearer
+<FETCH_SECRET>` through pg_net. The URL and secret come from Vault
+  (`flyttapp_url`, `flyttapp_fetch_secret`). The endpoint runs every source
+  once per distinct area key, saves each household's share via
+  `ingest_listings()`, writes one `scrape_run` row per source run, then sends
+  push alerts (`alert` rows). It answers 502 only when every source failed;
+  its JSON answer (`results`, `alerts`) lands in `net._http_response`.
+- **Errors in the app** are logged with `console.error` and show up in
+  Vercel's runtime logs. Database functions raise short codes
+  (`src/lib/errors.ts`); PostgREST errors such as `PGRST200` (unknown
+  relationship) or `42P01` (missing table) after a deploy almost always mean a
+  migration was not applied.
+
+### Vercel
+
+MCP (`.mcp.json`, tools `list_deployments`, `get_deployment`,
+`get_runtime_logs`, `get_runtime_errors`) or the CLI (`npx vercel@latest`,
+v64+; run `vercel link` once):
+
+```sh
+vercel logs --environment production --since 1h
+vercel logs --environment production --query 'level:error' --since 6h
+vercel logs --query 'fetch-listings' --since 2h   # bare words search the message
+vercel logs requests --query 'httpStatus >= 500' --since 1h
+vercel ls flyttapp                                  # recent deployments
+vercel env ls                                       # names only; never print values
+```
+
+### Supabase
+
+The Supabase MCP in `.mcp.json` is scoped to this project and read-only
+(`execute_sql` runs as a read-only role; `get_logs` and `get_advisors` cover
+API, Postgres, auth and cron logs). With the CLI, the repository is linked on
+the household's Mac; this CLI version targets the local stack by default, so
+always pass `--remote` for production:
+
+```sh
+npx supabase link --project-ref acwtqhldbdpinlvpqhfh   # once
+npx supabase migration list --remote          # local vs applied migrations
+npx supabase db push --remote --dry-run       # what would be applied
+npx supabase db push --remote                 # apply (ask first)
+# Migrations pasted into the SQL Editor are not in the CLI's history; mark them:
+npx supabase migration repair --status applied <version> --remote
+npx supabase inspect db long-running-queries --linked
+```
+
+Read-only checks (MCP `execute_sql`, or the SQL Editor). Never select
+`finance_profile`, `share_link` tokens, Vault secrets or emails into a chat or
+a PR; counts and ids are enough.
+
+```sql
+-- Did the hourly job run, and what did the app answer?
+select status, return_message, start_time from cron.job_run_details
+  order by start_time desc limit 5;
+select status_code, left(content, 500), created from net._http_response
+  order by created desc limit 5;
+-- What each source found (errors is set when a run failed).
+select source, started_at, finished_at, found, new, errors from public.scrape_run
+  order by started_at desc limit 20;
+-- Listings per household and source, and how many are live.
+select l.household_id, s.source, count(*) as total,
+  count(*) filter (where l.removed_at is null) as live, max(l.last_seen_at)
+  from public.listing l join public.listing_source s on s.listing_id = l.id
+  group by 1, 2 order by 1, 2;
+-- Households, their members and search areas.
+select h.id, h.created_at, (select count(*) from public.profile p where p.household_id = h.id) as members
+  from public.household h;
+select household_id, name, qasa_area, landlords from public.search_area;
+-- Alerts sent and held (sent_at null while sending).
+select created_at, sent_at, score from public.alert order by created_at desc limit 20;
+-- Is a migration applied? (CLI history may be empty, see repair above)
+select to_regclass('public.finance_profile') is not null as finances_applied;
+```
+
+To trigger a fetch right away, run the `select net.http_post(...)` part of the
+job in `supabase/README.md` in the SQL Editor (this writes listings: ask
+first).
+
 ## Repository is public
 
 This GitHub repository is public. Do not commit names, contact details,
@@ -149,6 +239,14 @@ finances or other personal data of the household, real share-link tokens, or
 secrets. Use made-up sample data in fixtures and examples.
 
 ## Working style
+
+- **Migrations go first.** Every PR that adds a file in
+  `supabase/migrations/` must start its description with
+  `⚠️ Migration: apply <file> before merging`, plus whether it is safe to
+  apply while the current app runs. The migration must be applied to
+  production (`npx supabase db push --remote`) before the PR is merged, or
+  the deployed code breaks against the old schema. After merging, confirm it
+  is applied with a read-only check (see Debugging production).
 
 - Small pull requests, one feature or spec change each, opened as drafts.
 - Write commit messages and code comments in English.

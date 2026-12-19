@@ -9,6 +9,7 @@ import {
 	type SimrishamnsBostaderObject
 } from './simrishamns-bostader.ts';
 import { SourceBusy, type SourceAdapter } from './types.ts';
+import type { Json } from '#lib/supabase/database.types.ts';
 
 // Made-up records in the shape each source returns.
 
@@ -267,21 +268,59 @@ describe('Boio adapter', () => {
 		await expect(boio.fetchListings('exempelby-centrum', fetcher)).resolves.toEqual([]);
 	});
 
-	it('refuses towns with more listings than it fetches politely', async () => {
-		const urls = Array.from({ length: 48 }, (_, i) => `https://boio.se/objekt/x-${i}`);
-		const fetcher = vi.fn((url: string) =>
-			Promise.resolve(
-				url.endsWith('/sida/2')
-					? new Response(townPage(urls.map((u) => `${u}-b`)))
-					: url.endsWith('/sida/3')
-						? new Response('Not found', { status: 404 })
-						: new Response(townPage(urls))
-			)
+	// A big made-up town: `pages` full town pages, then no more.
+	function bigTown(pages: number) {
+		const urlsOn = (page: number) =>
+			Array.from({ length: 48 }, (_, i) => `https://boio.se/objekt/storgatan-${page}-${i}`);
+		const fetcher = vi.fn((url: string) => {
+			const page = url.endsWith('/hyra/storstad') ? 1 : Number(/\/sida\/(\d+)$/.exec(url)?.[1]);
+			if (page) {
+				return Promise.resolve(
+					page <= pages ? new Response(townPage(urlsOn(page))) : new Response('', { status: 404 })
+				);
+			}
+			return Promise.resolve(new Response(boioPage([{ ...boioListing, url }])));
+		});
+		return { fetcher, urlsOn };
+	}
+
+	it('fills in a big town over several runs instead of failing', async () => {
+		const { fetcher } = bigTown(2);
+		const listings = await boio.fetchListings('storstad', fetcher as unknown as typeof fetch);
+		// Two town pages, a third that is missing, and ten new listing pages.
+		expect(fetcher).toHaveBeenCalledTimes(3 + 10);
+		expect(listings).toHaveLength(10);
+		expect(listings[0].raw).toMatchObject({ town: 'storstad' });
+
+		// The next run reuses those ten and reads ten more.
+		const saved = new Map(listings.map((listing) => [listing.external_id, listing.raw]));
+		fetcher.mockClear();
+		const next = await boio.fetchListings('storstad', fetcher as unknown as typeof fetch, saved);
+		expect(fetcher).toHaveBeenCalledTimes(3 + 10);
+		expect(next).toHaveLength(20);
+	});
+
+	it('keeps saved listings from pages past the last one it reads', async () => {
+		const { fetcher } = bigTown(6);
+		const record = (url: string, town: string) => ({
+			listing: { ...boioListing, url },
+			contract: 'first_hand',
+			town
+		});
+		const saved = new Map<string, Json>([
+			['far-away-1', record('https://boio.se/objekt/far-away-1', 'storstad')],
+			['other-town-1', record('https://boio.se/objekt/other-town-1', 'annanstad')]
+		]);
+		const listings = await boio.fetchListings(
+			'storstad',
+			fetcher as unknown as typeof fetch,
+			saved
 		);
-		await expect(
-			boio.fetchListings('storstad', fetcher as unknown as typeof fetch)
-		).rejects.toThrow('more than 40');
-		expect(fetcher).toHaveBeenCalledTimes(3);
+		const ids = listings.map((listing) => listing.external_id);
+		expect(ids).toContain('far-away-1');
+		expect(ids).not.toContain('other-town-1');
+		// Five town pages and ten listing pages, never the sixth town page.
+		expect(fetcher).toHaveBeenCalledTimes(5 + 10);
 	});
 
 	it('fails on an error status', async () => {

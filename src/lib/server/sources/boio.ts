@@ -22,18 +22,21 @@ import {
  *
  * To keep requests few: a listing page is read only the first time a listing
  * is seen (later runs reuse what was saved, so a quiet hour is one request
- * per town), it pauses between requests, it stops for the hour as soon as
- * Boio answers "too many requests", and it refuses towns with more than
- * MAX_LISTINGS listings.
+ * per town), it reads at most MAX_NEW_PER_RUN new listing pages a run (a
+ * big town is filled in over a few hours), it pauses between requests, and
+ * it stops for the hour as soon as Boio answers "too many requests".
  */
 
 const BASE_URL = 'https://boio.se';
 const PAGE_SIZE = 48;
-const MAX_LIST_PAGES = 3;
-const MAX_LISTINGS = 40;
+const MAX_LIST_PAGES = 5;
+const MAX_NEW_PER_RUN = 10;
 
-/** What is saved per listing, so later runs need not read its page again. */
-export type BoioRecord = { listing: BoioListing; contract: ContractType };
+/**
+ * What is saved per listing, so later runs need not read its page again.
+ * `town` is the town page it was found on.
+ */
+export type BoioRecord = { listing: BoioListing; contract: ContractType; town?: string };
 
 /** The parts of a schema.org RealEstateListing that Boio publishes. */
 export type BoioListing = {
@@ -199,6 +202,7 @@ export function createBoio({ pauseMs }: { pauseMs: number }): SourceAdapter {
 			};
 
 			const urls = new Set<string>();
+			let truncated = false;
 			for (let page = 1; page <= MAX_LIST_PAGES; page++) {
 				if (page > 1) await pause();
 				const path = page === 1 ? `/hyra/${slug}` : `/hyra/${slug}/sida/${page}`;
@@ -210,17 +214,15 @@ export function createBoio({ pauseMs }: { pauseMs: number }): SourceAdapter {
 				const before = urls.size;
 				for (const url of found) urls.add(url);
 				if (found.length < PAGE_SIZE || urls.size === before) break;
-			}
-
-			if (urls.size > MAX_LISTINGS) {
-				throw new Error(
-					`Boio lists more than ${MAX_LISTINGS} homes for "${slug}", more than this adapter fetches each hour`
-				);
+				truncated = page === MAX_LIST_PAGES;
 			}
 
 			const listings: NormalizedListing[] = [];
+			const seen = new Set<string>();
+			let read = 0;
 			for (const url of urls) {
 				const id = boioId(url);
+				if (id) seen.add(id);
 				const known = id ? saved?.get(id) : undefined;
 				if (isRecord(known)) {
 					const listing = mapBoioRecord(url, known);
@@ -230,13 +232,29 @@ export function createBoio({ pauseMs }: { pauseMs: number }): SourceAdapter {
 					}
 				}
 
+				// New listings beyond this are read in later runs. Leaving them out
+				// is harmless: only listings already saved can be marked removed.
+				if (read >= MAX_NEW_PER_RUN) continue;
+				read++;
 				await pause();
 				const response = await get(url);
 				// Let out since the town page was read.
 				if (response.status === 404 || response.status === 410) continue;
 				if (!response.ok) throw new Error(`Boio answered HTTP ${response.status}`);
-				const listing = mapBoioPage(url, await response.text());
+				const record = readBoioPage(await response.text());
+				const listing = record ? mapBoioRecord(url, { ...record, town: slug }) : null;
 				if (listing) listings.push(listing);
+			}
+
+			// The town has more pages than are read: keep this town's saved listings
+			// that were not on the pages read, rather than mark them removed.
+			if (truncated) {
+				for (const [id, record] of saved ?? []) {
+					if (seen.has(id) || !isRecord(record) || record.town !== slug) continue;
+					const url = str(record.listing.url);
+					const listing = url ? mapBoioRecord(url, record) : null;
+					if (listing) listings.push(listing);
+				}
 			}
 			return listings;
 		}
