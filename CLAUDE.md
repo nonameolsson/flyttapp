@@ -157,6 +157,15 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `src/routes/+error.svelte` (the front door, outside it).
   `src/routes/(app)/[...rest]` answers 404 for unknown addresses inside the
   shell; `src/error.html` is the last fallback.
+- `src/lib/map/`: the map layout of the feed (spec 7.8). `pins.ts` turns
+  scored listings into GeoJSON pins, counts those without a position and
+  works out the first view; `style.ts` recolours OpenFreeMap's style from the
+  scheme's CSS tokens; `pin-image.ts` draws the key-tag pins on a canvas;
+  `ListingMap.svelte` is the only place MapLibre is imported (lazily, from
+  `onMount`), and `MapView.svelte` adds the bottom sheet and desktop column.
+  The feed page loads `MapView` only when `?layout=map`.
+  `src/lib/listings/ListingTag.svelte` is the key tag the list and the map
+  share.
 - `src/lib/messages.ts`: application message templates and their placeholders
   (spec 7.6), filled in on the listing page (`MessageComposer.svelte`).
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition

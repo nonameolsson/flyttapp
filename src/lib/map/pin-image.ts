@@ -1,0 +1,241 @@
+// Pins are drawn as small key tags on a canvas, so they carry the score in the
+// stub's own typeface, which the map's glyph fonts do not have. The map asks for
+// an image by name when a layer needs one (`styleimagemissing`), and the name
+// says what to draw:
+//
+//   pin:<band>:<score>:<isNew>:<mark>[:selected|:hover]
+//   cluster:<count>:<best score>
+//   area-key
+import type { PinBand, PinMark } from './pins.ts';
+import type { MapTokens } from './style.ts';
+
+export type PinRing = 'selected' | 'hover' | null;
+
+export type PinImageSpec =
+	| { kind: 'pin'; band: PinBand; score: number; isNew: boolean; mark: PinMark; ring: PinRing }
+	| { kind: 'cluster'; count: number; best: number }
+	| { kind: 'area-key' };
+
+const BANDS: readonly PinBand[] = ['strong', 'normal', 'set_aside'];
+const MARKS: readonly PinMark[] = ['none', 'acted', 'signed'];
+
+export function pinImageName(spec: PinImageSpec): string {
+	switch (spec.kind) {
+		case 'pin':
+			return `pin:${spec.band}:${spec.score}:${spec.isNew ? 1 : 0}:${spec.mark}${spec.ring ? `:${spec.ring}` : ''}`;
+		case 'cluster':
+			return `cluster:${spec.count}:${spec.best}`;
+		case 'area-key':
+			return 'area-key';
+	}
+}
+
+/** The inverse of `pinImageName`; null for a name this module did not make. */
+export function parsePinImageName(name: string): PinImageSpec | null {
+	if (name === 'area-key') return { kind: 'area-key' };
+	const [kind, ...parts] = name.split(':');
+	if (kind === 'cluster') {
+		const [count, best] = parts.map(Number);
+		return Number.isFinite(count) && Number.isFinite(best) ? { kind, count, best } : null;
+	}
+	if (kind === 'pin') {
+		const [band, score, isNew, mark, ring = ''] = parts;
+		if (!BANDS.includes(band as PinBand) || !MARKS.includes(mark as PinMark)) return null;
+		if (!Number.isFinite(Number(score)) || !['selected', 'hover', ''].includes(ring)) return null;
+		return {
+			kind,
+			band: band as PinBand,
+			score: Number(score),
+			isNew: isNew === '1',
+			mark: mark as PinMark,
+			ring: (ring || null) as PinRing
+		};
+	}
+	return null;
+}
+
+export type DrawnImage = { image: ImageData; pixelRatio: number };
+
+const FONT = '"Courier Prime", "Courier New", monospace';
+/** Room around a tag for the focus ring. */
+const MARGIN = 5;
+
+/** A key tag: chamfered left corners, a tail pointing at the spot when `tail` is set. */
+function tagPath(
+	ctx: CanvasRenderingContext2D,
+	x: number,
+	y: number,
+	w: number,
+	h: number,
+	tail: number
+) {
+	const cut = 6;
+	const r = 3;
+	const cx = x + w / 2;
+	ctx.beginPath();
+	ctx.moveTo(x + cut, y);
+	ctx.lineTo(x + w - r, y);
+	ctx.arcTo(x + w, y, x + w, y + r, r);
+	ctx.lineTo(x + w, y + h - r);
+	ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+	if (tail > 0) {
+		ctx.lineTo(cx + 4, y + h);
+		ctx.lineTo(cx, y + h + tail);
+		ctx.lineTo(cx - 4, y + h);
+	}
+	ctx.lineTo(x + cut, y + h);
+	ctx.lineTo(x, y + h - cut);
+	ctx.lineTo(x, y + cut);
+	ctx.closePath();
+}
+
+function canvasFor(width: number, height: number, ratio: number) {
+	const canvas = document.createElement('canvas');
+	canvas.width = Math.ceil(width * ratio);
+	canvas.height = Math.ceil(height * ratio);
+	const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+	ctx.scale(ratio, ratio);
+	return { canvas, ctx };
+}
+
+function finish(
+	ctx: CanvasRenderingContext2D,
+	canvas: HTMLCanvasElement,
+	ratio: number
+): DrawnImage {
+	return { image: ctx.getImageData(0, 0, canvas.width, canvas.height), pixelRatio: ratio };
+}
+
+/** The punched hole with its keyline ring. */
+function hole(ctx: CanvasRenderingContext2D, x: number, y: number, tokens: MapTokens) {
+	ctx.save();
+	ctx.globalCompositeOperation = 'destination-out';
+	ctx.beginPath();
+	ctx.arc(x, y, 2.6, 0, Math.PI * 2);
+	ctx.fill();
+	ctx.restore();
+	ctx.beginPath();
+	ctx.arc(x, y, 3.4, 0, Math.PI * 2);
+	ctx.strokeStyle = tokens.keyline;
+	ctx.lineWidth = 1;
+	ctx.stroke();
+}
+
+function drawTag(
+	spec: Extract<PinImageSpec, { kind: 'pin' | 'cluster' }>,
+	tokens: MapTokens,
+	ratio: number
+): DrawnImage {
+	const isPin = spec.kind === 'pin';
+	const w = isPin ? 46 : 56;
+	const h = isPin ? 26 : 38;
+	const tail = isPin ? 6 : 0;
+	const { canvas, ctx } = canvasFor(w + MARGIN * 2, h + tail + MARGIN * 2, ratio);
+	const x = MARGIN;
+	const y = MARGIN;
+
+	const signed = isPin && spec.mark === 'signed';
+	const fill = isPin
+		? signed
+			? tokens.shell
+			: spec.band === 'strong'
+				? tokens.light
+				: spec.band === 'set_aside'
+					? tokens.bg
+					: tokens.surface
+		: tokens.surface;
+
+	ctx.lineJoin = 'round';
+	if (isPin && spec.ring) {
+		// The focus ring the key tag uses: 3px of accent outside the keyline.
+		tagPath(ctx, x, y, w, h, tail);
+		ctx.strokeStyle = tokens.accent;
+		ctx.lineWidth = spec.ring === 'selected' ? 7 : 4;
+		ctx.stroke();
+	}
+	tagPath(ctx, x, y, w, h, tail);
+	ctx.fillStyle = fill;
+	ctx.fill();
+	ctx.strokeStyle = signed ? tokens.shell : tokens.keyline;
+	ctx.lineWidth = 1.5;
+	if (isPin && spec.band === 'set_aside') ctx.setLineDash([3, 2.5]);
+	ctx.stroke();
+	ctx.setLineDash([]);
+
+	hole(ctx, x + 10, y + h / 2, tokens);
+
+	const textX = x + 10 + (w - 10) / 2 + 2;
+	ctx.textAlign = 'center';
+	ctx.textBaseline = 'middle';
+	ctx.fillStyle = signed ? tokens.shellText : tokens.carbon;
+	if (isPin) {
+		ctx.font = `700 14px ${FONT}`;
+		ctx.fillText(String(spec.score), textX, y + h / 2 + 0.5);
+	} else {
+		// The number of homes in the cluster, and the best score among them.
+		ctx.font = `700 17px ${FONT}`;
+		ctx.fillText(String(spec.count), textX, y + 14);
+		ctx.font = `700 10.5px ${FONT}`;
+		ctx.fillStyle = tokens.muted;
+		ctx.fillText(`\u2191${spec.best}`, textX, y + h - 8);
+	}
+
+	if (isPin && spec.isNew) {
+		// The "Ny" dot, at the corner of the tag.
+		ctx.beginPath();
+		ctx.arc(x + w - 1, y + 1, 4.5, 0, Math.PI * 2);
+		ctx.fillStyle = tokens.accent;
+		ctx.fill();
+		ctx.strokeStyle = tokens.surface;
+		ctx.lineWidth = 1.8;
+		ctx.stroke();
+	}
+	if (isPin && spec.mark === 'acted') {
+		// A bookmark flag, like the one on Spara, for a listing the household has acted on.
+		ctx.beginPath();
+		ctx.moveTo(x + w - 14, y + h - 1);
+		ctx.lineTo(x + w - 7, y + h - 1);
+		ctx.lineTo(x + w - 7, y + h + 8);
+		ctx.lineTo(x + w - 10.5, y + h + 5);
+		ctx.lineTo(x + w - 14, y + h + 8);
+		ctx.closePath();
+		ctx.fillStyle = tokens.accent;
+		ctx.fill();
+		ctx.strokeStyle = tokens.surface;
+		ctx.lineWidth = 1;
+		ctx.stroke();
+	}
+	return finish(ctx, canvas, ratio);
+}
+
+/** The house-key mark of the logo, for a search area's center. */
+function drawAreaKey(tokens: MapTokens, ratio: number): DrawnImage {
+	const size = 30;
+	const { canvas, ctx } = canvasFor(size, size, ratio);
+	ctx.scale(size / 64, size / 64);
+	ctx.lineJoin = 'round';
+	const bow = new Path2D('M6 31 18 20l12 11v15H6z');
+	const shaft = new Path2D('M30 35.2h28v3.6H30zM48 38h3.6v7H48zM54.4 38H58v5h-3.6z');
+	// A halo in the ground colour keeps the mark readable over roads.
+	ctx.strokeStyle = tokens.bg;
+	ctx.lineWidth = 9;
+	ctx.stroke(bow);
+	ctx.stroke(shaft);
+	ctx.fillStyle = tokens.bg;
+	ctx.fill(shaft);
+	ctx.strokeStyle = tokens.text;
+	ctx.lineWidth = 3.6;
+	ctx.stroke(bow);
+	ctx.fillStyle = tokens.text;
+	ctx.fill(shaft);
+	ctx.fillStyle = tokens.light;
+	ctx.strokeStyle = tokens.text;
+	ctx.lineWidth = 2.4;
+	ctx.fillRect(13.5, 32.5, 9, 7.5);
+	ctx.strokeRect(13.5, 32.5, 9, 7.5);
+	return finish(ctx, canvas, ratio);
+}
+
+export function drawPinImage(spec: PinImageSpec, tokens: MapTokens, ratio: number): DrawnImage {
+	return spec.kind === 'area-key' ? drawAreaKey(tokens, ratio) : drawTag(spec, tokens, ratio);
+}

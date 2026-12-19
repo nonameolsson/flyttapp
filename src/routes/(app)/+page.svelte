@@ -1,9 +1,5 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { cubicOut } from 'svelte/easing';
-	import { prefersReducedMotion } from 'svelte/motion';
-	import { slide } from 'svelte/transition';
-	import { landOnce } from '#lib/motion/land-once.ts';
 	import { enhance } from '$app/forms';
 	import { replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -12,10 +8,6 @@
 	import {
 		factorHint,
 		factorLabel,
-		formatDay,
-		formatNumber,
-		formatShortDate,
-		formatShortDateTime,
 		formatTime,
 		listingName,
 		sourceLabel,
@@ -34,17 +26,18 @@
 		parseNewIds,
 		verdict,
 		type FeedFilters,
+		type FeedItem,
+		type FeedLayout,
 		type FeedView,
 		type SavedGroup
 	} from '#lib/listings/feed.ts';
-	import StatusSelect from '#lib/listings/StatusSelect.svelte';
+	import ListingTag from '#lib/listings/ListingTag.svelte';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { WEIGHT_FIELDS, type Weights } from '#lib/preferences.ts';
 	import { FACTORS, scoreListing } from '#lib/scoring.ts';
 	import { monthlyCost, rentCheck } from '#lib/costs.ts';
-	import RentCheckBadge from '#lib/listings/RentCheckBadge.svelte';
-	import { glow } from '#lib/theme/glow.svelte.ts';
+	import { listingHasPosition } from '#lib/map/pins.ts';
 	import { areasNeedFetch } from '#lib/area.ts';
 	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
 	import { COMPARE_MAX, togglePicked } from '#lib/listings/compare.ts';
@@ -113,7 +106,7 @@
 	const now = new Date();
 	const timeZone = untrack(() => data.preferences.time_zone);
 
-	let scored = $derived(
+	let scored: FeedItem[] = $derived(
 		data.listings
 			.map((listing) => {
 				const result = scoreListing(listing, { ...data.preferences, ...weights }, data.areas, now);
@@ -142,7 +135,8 @@
 		scored.filter(
 			({ listing }) =>
 				(!filters.source || listing.sources.some((s) => s.source === filters.source)) &&
-				(!filters.type || listing.type === filters.type)
+				(!filters.type || listing.type === filters.type) &&
+				(!filters.noPosition || !listingHasPosition(listing))
 		)
 	);
 
@@ -186,6 +180,21 @@
 		filters = { ...filters, view };
 	}
 
+	const layouts: { layout: FeedLayout; label: () => string }[] = [
+		{ layout: 'list', label: () => m.feed_layout_list() },
+		{ layout: 'map', label: () => m.feed_layout_map() }
+	];
+
+	function showLayout(layout: FeedLayout) {
+		// Listings without a position can't be on the map, so that filter ends with the list.
+		filters = { ...filters, layout, noPosition: layout === 'map' ? false : filters.noPosition };
+	}
+
+	/** "N saknar position": back to the list, with only those listings. */
+	function showWithoutPosition() {
+		filters = { ...filters, layout: 'list', selected: '', noPosition: true };
+	}
+
 	// One score breakdown open at a time.
 	let breakdownFor = $state<string | null>(null);
 	// The listing just saved or hidden: a slip says where it went, with undo for a hide.
@@ -199,16 +208,7 @@
 	);
 
 	function clearFilters() {
-		filters = { ...NO_FILTERS, view: filters.view };
-	}
-
-	function postedAt(sources: { posted_at: string | null }[], fallback: string): string {
-		return (
-			sources
-				.map((s) => s.posted_at)
-				.filter((v): v is string => !!v)
-				.sort()[0] ?? fallback
-		);
+		filters = { ...filters, ...NO_FILTERS };
 	}
 </script>
 
@@ -240,13 +240,26 @@
 	</p>
 {/if}
 
-<div class="feed-views" role="group" aria-label={m.feed_views_label()}>
-	{#each views as { view, label } (view)}
-		<button type="button" aria-pressed={filters.view === view} onclick={() => showView(view)}>
-			{label()}
-			<span class="view-count">{viewCounts[view]}</span>
-		</button>
-	{/each}
+<div class="feed-bar">
+	<div class="feed-views" role="group" aria-label={m.feed_views_label()}>
+		{#each views as { view, label } (view)}
+			<button type="button" aria-pressed={filters.view === view} onclick={() => showView(view)}>
+				{label()}
+				<span class="view-count">{viewCounts[view]}</span>
+			</button>
+		{/each}
+	</div>
+	<div class="feed-views feed-layouts" role="group" aria-label={m.feed_layout_label()}>
+		{#each layouts as { layout, label } (layout)}
+			<button
+				type="button"
+				aria-pressed={filters.layout === layout}
+				onclick={() => showLayout(layout)}
+			>
+				{label()}
+			</button>
+		{/each}
+	</div>
 </div>
 
 <div class="controls">
@@ -348,236 +361,28 @@
 	</div>
 {/if}
 
-{#snippet coupon({
-	listing,
-	result,
-	hidden,
-	verdict: stamp,
-	isNew,
-	cost,
-	check
-}: (typeof visible)[number])}
+{#snippet coupon(item: FeedItem)}
+	{@const { listing } = item}
 	{@const name = listingName(listing)}
-	{@const breakdownOpen = breakdownFor === listing.id}
-	<li
-		class="coupon"
-		class:dimmed={hidden || (listing.notInterested && filters.view === 'all')}
-		class:signed={listing.status === 'signed'}
-		class:swing={notice?.kind === 'saved' && notice.id === listing.id}
-	>
-		<button
-			type="button"
-			class="stub"
-			aria-expanded={breakdownOpen}
-			aria-controls="breakdown-{listing.id}"
-			aria-label={m.feed_score_button({ score: result.score })}
-			onclick={() => (breakdownFor = breakdownOpen ? null : listing.id)}
-		>
-			<span class="stub-label">{m.listing_box_score()}</span>
-			<span class="stub-score">{result.score}</span>
-			{#if listing.status === 'signed'}
-				<!-- The household's own home: the tag carries its key -->
-				<svg class="stub-key" viewBox="0 0 30 12" aria-hidden="true">
-					<path d="M2 6 6 2.4 10 6v4.5H2zM10 7h18M24 7v3M27 7v2" />
-				</svg>
-				<span class="stub-label">{m.listing_your_keys()}</span>
-			{/if}
-		</button>
-		<div class="coupon-body">
-			{#if listing.image}
-				<img
-					class="coupon-photo"
-					src={listing.image}
-					alt=""
-					loading="lazy"
-					referrerpolicy="no-referrer"
-				/>
-			{/if}
-			<!-- Under a group heading in the saved view, a level deeper. -->
-			<svelte:element this={filters.view === 'saved' ? 'h3' : 'h2'} class="coupon-heading">
-				<a class="coupon-title" href={resolve('/(app)/listings/[id]', { id: listing.id })}>
-					{name}
-				</a>
-			</svelte:element>
-			<p class="coupon-meta">
-				{[
-					listing.area,
-					name === typeLabel[listing.type]() ? null : typeLabel[listing.type](),
-					result.distanceKm !== null
-						? m.listing_distance({ km: formatNumber(result.distanceKm) })
-						: null
-				]
-					.filter(Boolean)
-					.join(' · ')}
-			</p>
-			<p class="coupon-meta">
-				{m.listing_posted({
-					date: formatDay(postedAt(listing.sources, listing.first_seen_at), timeZone, now)
-				})}
-				{#if listing.available_from}
-					· {m.listing_available_from({
-						date: formatShortDate(listing.available_from, timeZone, now)
-					})}
-				{/if}
-			</p>
-			{#if isNew || (listing.status === 'viewing_booked' && listing.viewingAt) || stamp}
-				<div class="stamps">
-					{#if isNew}<span class="stamp new" {@attach landOnce(`${listing.id}:new`)}>
-							{m.listing_new()}
-						</span>{/if}
-					{#if listing.status === 'viewing_booked' && listing.viewingAt}
-						<span class="stamp status">
-							{m.status_viewing_on({
-								date: formatShortDateTime(listing.viewingAt, timeZone, now)
-							})}
-						</span>
-					{/if}
-					{#if stamp === 'strong_match'}
-						<span
-							class="stamp good"
-							{@attach isNew && landOnce(`${listing.id}:good`)}
-							title={m.listing_strong_match_hint({
-								threshold: data.preferences.alert_threshold
-							})}
-						>
-							{m.listing_strong_match()}
-						</span>
-					{:else if stamp === 'hidden_over_budget'}
-						<span class="stamp">{m.listing_hidden_over_budget()}</span>
-					{:else if stamp === 'too_far'}
-						<span class="stamp">{m.listing_hidden_too_far()}</span>
-					{:else if stamp === 'over_budget'}
-						<span class="stamp">{m.listing_over_budget()}</span>
-					{/if}
-				</div>
-			{/if}
-			<dl class="fact-boxes">
-				{#each [{ label: m.listing_box_rent(), value: listing.rent_sek }, { label: m.listing_field_rooms(), value: listing.rooms }, { label: m.listing_box_size(), value: listing.size_m2 }] as box (box.label)}
-					<div class:missing={box.value === null}>
-						<dt class="box-label">{box.label}</dt>
-						<dd>
-							{box.value === null ? m.listing_missing() : formatNumber(Number(box.value))}
-						</dd>
-					</div>
-				{/each}
-			</dl>
-			{#if cost || check}
-				<p class="coupon-cost">
-					{#if cost}
-						<span title={m.cost_card_hint()}>
-							{cost.incomplete
-								? m.cost_card_total_at_least({ total: formatNumber(cost.total) })
-								: m.cost_card_total({ total: formatNumber(cost.total) })}
-						</span>
-					{/if}
-					{#if check}
-						<RentCheckBadge {check} multiple={data.costs.incomeMultiple} />
-					{/if}
-				</p>
-			{/if}
-			{#if breakdownOpen}
-				<!-- Unfolds from the tag; its rows are typed in one after another. -->
-				<ul
-					class="breakdown"
-					id="breakdown-{listing.id}"
-					in:slide={{ duration: prefersReducedMotion.current ? 0 : 240, easing: cubicOut }}
-					out:slide={{ duration: prefersReducedMotion.current ? 0 : 160, easing: cubicOut }}
-				>
-					{#each result.factors as factor, i (factor.factor)}
-						<li class:missing={factor.missing} style:--row={i}>
-							<span>{factorLabel[factor.factor]()}</span>
-							<span class="breakdown-value">
-								{factor.missing ? m.listing_missing() : Math.round(factor.value * 100)}
-							</span>
-							<span class="muted">{m.feed_breakdown_weight({ weight: factor.weight })}</span>
-						</li>
-					{/each}
-				</ul>
-			{/if}
-			<div class="coupon-foot">
-				<div class="badges">
-					{#each listing.sources as source (source.source)}
-						<span class="badge">{sourceText(source.source)}</span>
-					{/each}
-					{#if result.missing.length > 0}
-						<button
-							type="button"
-							class="badge muted"
-							aria-expanded={breakdownOpen}
-							aria-controls="breakdown-{listing.id}"
-							onclick={() => (breakdownFor = breakdownOpen ? null : listing.id)}
-						>
-							{m.listing_missing_data({ count: result.missing.length })}
-						</button>
-					{/if}
-				</div>
-				<div class="coupon-actions">
-					{#if filters.view === 'saved' && !listing.notInterested}
-						{@const isPicked = pickedInView.includes(listing.id)}
-						<label class="compare-pick">
-							<input
-								type="checkbox"
-								checked={isPicked}
-								disabled={!isPicked && pickedInView.length >= COMPARE_MAX}
-								aria-label={m.compare_pick_of({ name })}
-								onchange={() => (picked = togglePicked(pickedInView, listing.id))}
-							/>
-							<span aria-hidden="true">{m.compare_pick()}</span>
-						</label>
-					{/if}
-					{#if listing.notInterested}
-						<form method="POST" action="?/unhide" use:enhance>
-							<input type="hidden" name="id" value={listing.id} />
-							<button type="submit" class="link save">{m.feed_show_again()}</button>
-						</form>
-					{:else}
-						{#if listing.status === 'new'}
-							<form
-								method="POST"
-								action="?/status"
-								use:enhance={() =>
-									async ({ result, update }) => {
-										await update();
-										if (result.type === 'success') {
-											notice = { kind: 'saved', id: listing.id, name };
-											glow.lightUp();
-										}
-									}}
-							>
-								<input type="hidden" name="id" value={listing.id} />
-								<input type="hidden" name="status" value="saved" />
-								<button type="submit" class="save-button">
-									<svg viewBox="0 0 12 16" aria-hidden="true">
-										<path d="M1 1h10v14l-5-4-5 4z" />
-									</svg>
-									{m.feed_save()}
-								</button>
-							</form>
-						{:else}
-							<form method="POST" action="?/status" use:enhance class="quick-status">
-								<input type="hidden" name="id" value={listing.id} />
-								<StatusSelect status={listing.status} label={m.feed_status_of({ name })} />
-							</form>
-						{/if}
-						<form
-							method="POST"
-							action="?/hide"
-							use:enhance={() =>
-								async ({ result, update }) => {
-									await update();
-									if (result.type === 'success') notice = { kind: 'hidden', id: listing.id, name };
-								}}
-						>
-							<input type="hidden" name="id" value={listing.id} />
-							<button type="submit" class="link">
-								{m.feed_hide()}
-							</button>
-						</form>
-					{/if}
-				</div>
-			</div>
-		</div>
-	</li>
+	<ListingTag
+		{item}
+		view={filters.view}
+		{timeZone}
+		{now}
+		alertThreshold={data.preferences.alert_threshold}
+		incomeMultiple={data.costs.incomeMultiple}
+		headingLevel={filters.view === 'saved' ? 'h3' : 'h2'}
+		breakdownOpen={breakdownFor === listing.id}
+		ontogglebreakdown={() => (breakdownFor = breakdownFor === listing.id ? null : listing.id)}
+		swing={notice?.kind === 'saved' && notice.id === listing.id}
+		compare={{
+			picked: pickedInView.includes(listing.id),
+			full: pickedInView.length >= COMPARE_MAX,
+			onchange: () => (picked = togglePicked(pickedInView, listing.id))
+		}}
+		onsaved={() => (notice = { kind: 'saved', id: listing.id, name })}
+		onhidden={() => (notice = { kind: 'hidden', id: listing.id, name })}
+	/>
 {/snippet}
 
 {#if data.listings.length === 0}
@@ -589,6 +394,7 @@
 	<div class="feed-count">
 		<span>{m.feed_count({ shown: visible.length, total: inView.length })}</span>
 		{#if newCount > 0}<span class="count-new">{m.feed_new_count({ count: newCount })}</span>{/if}
+		{#if filters.noPosition}<span>{m.feed_no_position_filter()}</span>{/if}
 		{#if data.lastFetchedAt}
 			<span>{m.feed_fetched_at({ time: formatTime(data.lastFetchedAt, timeZone) })}</span>
 		{/if}
@@ -619,7 +425,37 @@
 					{m.feed_clear_filters()}
 				</button>
 			{/if}
+			{#if filters.layout === 'map' && !filtering && data.areas.length > 0}
+				<p><a href={resolve('/(app)/search/areas')}>{m.map_empty_link()}</a></p>
+			{/if}
 		</section>
+	{:else if filters.layout === 'map'}
+		<!-- MapLibre and the tiles are only fetched here, on the map. -->
+		{#await import('#lib/map/MapView.svelte')}
+			<p class="muted map-loading" role="status">{m.map_loading()}</p>
+		{:then { default: MapView }}
+			<MapView
+				items={visible}
+				areas={data.areas}
+				radiusKm={Number(data.preferences.radius_km)}
+				selected={filters.selected}
+				fitKey={[filters.view, filters.source, filters.type, filters.showHidden].join('|')}
+				view={filters.view}
+				{timeZone}
+				{now}
+				alertThreshold={data.preferences.alert_threshold}
+				incomeMultiple={data.costs.incomeMultiple}
+				onselect={(id: string) => (filters = { ...filters, selected: id })}
+				onlist={() => showLayout('list')}
+				onmissing={showWithoutPosition}
+				onsaved={({ listing }: FeedItem) =>
+					(notice = { kind: 'saved', id: listing.id, name: listingName(listing) })}
+				onhidden={({ listing }: FeedItem) =>
+					(notice = { kind: 'hidden', id: listing.id, name: listingName(listing) })}
+			/>
+		{:catch}
+			<p class="warning" role="status">{m.map_failed()}</p>
+		{/await}
 	{:else if filters.view === 'saved'}
 		<div id="listings">
 			{#each savedGroups as { group, items } (group)}
