@@ -1087,5 +1087,13 @@
 	"map_missing_show": "Show in the list",
 	"map_show_list": "Show as a list",
 	"map_empty_link": "Change your search areas",
-	"map_row_rooms": "{count} rm"
+	"map_row_rooms": "{count} rm",
+	"map_gesture_windows": "Hold Ctrl and scroll to zoom",
+	"map_gesture_mac": "Hold ⌘ and scroll to zoom",
+	"map_gesture_mobile": "Use two fingers to move the map",
+	"listing_map_title": "Where it is",
+	"listing_map_label": "Map showing where {name} is",
+	"listing_map_open": "Open in your maps app",
+	"listing_map_no_position": "This listing has no position, so it is not on the map.",
+	"listing_map_failed": "The map could not be loaded."
 }

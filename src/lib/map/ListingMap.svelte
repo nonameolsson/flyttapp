@@ -33,6 +33,13 @@
 		label: string;
 		onselect: (id: string) => void;
 		onhover: (id: string) => void;
+		/**
+		 * For a map inside a page that scrolls: it pans with two fingers or zooms
+		 * with Ctrl/⌘ and the wheel, so the page still scrolls past it.
+		 */
+		cooperative?: boolean;
+		/** What it says when the map can't load. */
+		failedText?: string;
 	};
 
 	let {
@@ -45,7 +52,9 @@
 		coverBottom,
 		label,
 		onselect,
-		onhover
+		onhover,
+		cooperative = false,
+		failedText = m.map_failed()
 	}: Props = $props();
 
 	/** OpenFreeMap's quiet style; its colours are replaced with the app's. */
@@ -154,7 +163,11 @@
 				maxZoom: 18,
 				dragRotate: false,
 				pitchWithRotate: false,
+				cooperativeGestures: cooperative,
 				locale: {
+					'CooperativeGesturesHandler.WindowsHelpText': m.map_gesture_windows(),
+					'CooperativeGesturesHandler.MacHelpText': m.map_gesture_mac(),
+					'CooperativeGesturesHandler.MobileHelpText': m.map_gesture_mobile(),
 					'NavigationControl.ZoomIn': m.map_zoom_in(),
 					'NavigationControl.ZoomOut': m.map_zoom_out(),
 					'AttributionControl.ToggleAttribution': m.map_attribution(),
@@ -405,7 +418,7 @@
 
 <div class="listing-map" class:ready style:--cover-bottom="{coverBottom}px" bind:this={container}>
 	{#if failed}
-		<p class="map-failed warning" role="status">{m.map_failed()}</p>
+		<p class="map-failed warning" role="status">{failedText}</p>
 	{/if}
 </div>
 

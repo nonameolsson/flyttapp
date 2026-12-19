@@ -30,7 +30,8 @@
 	import RentCheckBadge from '#lib/listings/RentCheckBadge.svelte';
 	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
-	import { verdict } from '#lib/listings/feed.ts';
+	import { autoHidden, verdict } from '#lib/listings/feed.ts';
+	import { externalMapUrl, listingPin } from '#lib/map/pins.ts';
 	import MessageComposer from './MessageComposer.svelte';
 	import { markNotificationsRead } from '#lib/notifications/read.ts';
 	import { untrack } from 'svelte';
@@ -47,6 +48,18 @@
 	let listing = $derived(data.listing);
 	let result = $derived(scoreListing(listing, data.preferences, data.areas));
 	let stamp = $derived(verdict(result, data.preferences.alert_threshold));
+	// Where the home is (spec 7.8): its own pin, as on the feed's map.
+	let pin = $derived.by(() => {
+		const status = data.status?.status ?? 'new';
+		return listingPin({
+			listing: { ...listing, notInterested: data.hidden !== null },
+			status,
+			score: result.score,
+			hidden: autoHidden(status, result),
+			verdict: stamp
+		});
+	});
+	let mapUrl = $derived(externalMapUrl(listing));
 	// The breakdown unfolds from the tag's stub, as on the feed.
 	let scoreOpen = $state(false);
 	// When the home was first posted anywhere, else when the app first saw it.
@@ -569,6 +582,42 @@
 					</div>
 				</dl>
 			</div>
+			<div class="part place">
+				<h3 class="box-label">{m.listing_map_title()}</h3>
+				{#if pin.features.length > 0}
+					<!-- MapLibre and the tiles are fetched only for a listing with a position. -->
+					<div class="place-map">
+						{#await import('#lib/map/ListingMap.svelte')}
+							<p class="muted" role="status">{m.map_loading()}</p>
+						{:then { default: ListingMap }}
+							<ListingMap
+								pins={pin}
+								areas={data.areas}
+								radiusKm={Number(data.preferences.radius_km)}
+								selectedId={listing.id}
+								hoverId=""
+								fitKey={listing.id}
+								coverBottom={0}
+								label={m.listing_map_label({ name: listingName(listing) })}
+								cooperative
+								failedText={m.listing_map_failed()}
+								onselect={() => {}}
+								onhover={() => {}}
+							/>
+						{:catch}
+							<p class="warning" role="status">{m.listing_map_failed()}</p>
+						{/await}
+					</div>
+				{:else}
+					<p class="muted small">{m.listing_map_no_position()}</p>
+				{/if}
+				{#if mapUrl}
+					<p class="place-link">
+						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
+						<a href={mapUrl} target="_blank" rel="noopener noreferrer">{m.listing_map_open()} ↗</a>
+					</p>
+				{/if}
+			</div>
 			{#if listing.description}
 				<div class="part">
 					<h3 class="visually-hidden">{m.listing_description_title()}</h3>
@@ -1014,6 +1063,19 @@
 
 	.facts dd {
 		margin: 0.1rem 0 0;
+	}
+
+	.place h3 {
+		margin: 0 0 0.5rem;
+	}
+
+	/* Tall enough to see the streets around it, short enough to scroll past. */
+	.place-map {
+		height: 15rem;
+	}
+
+	.place-link {
+		margin: 0.6rem 0 0;
 	}
 
 	.money-parts {
