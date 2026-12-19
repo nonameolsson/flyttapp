@@ -1134,15 +1134,22 @@ label.slider .muted {
 	text-decoration: underline;
 }
 
-/* Desktop: two coupons side by side for comparing */
+/* Desktop: one frame for every page, so the header and the content's left
+   edge never move between tabs. The feed fills the frame with two coupons
+   side by side for comparing; every other page keeps a readable column,
+   aligned under the brand. */
 @media (min-width: 64rem) {
-	main:has(.listings) {
+	main {
 		max-width: 72rem;
 	}
 
-	body:has(.listings) .app-header .bar,
-	body:has(.listings) .app-header nav {
+	.app-header .bar,
+	.app-header nav {
 		max-width: 70.5rem;
+	}
+
+	main:not(:has(.listings)) > * {
+		max-width: 44.5rem;
 	}
 
 	.listings {
