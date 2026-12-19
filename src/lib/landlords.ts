@@ -27,7 +27,8 @@ export type Landlord = {
 /** Landlord ids that have an adapter. Add a new landlord adapter here too. */
 export const LANDLORD_ADAPTERS: readonly FetchedSourceName[] = [
 	'simrishamns_bostader',
-	'mkb_fastighets_ab'
+	'mkb_fastighets_ab',
+	'hkm'
 ];
 
 /** Whether the landlord has an adapter of its own. */

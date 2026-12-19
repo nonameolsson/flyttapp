@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, FetchedSourceName, Json } from '#lib/supabase/database.types.ts';
 import { boio } from './boio.ts';
+import { hkm } from './hkm.ts';
 import { mkbFastighet } from './mkb-fastighet.ts';
 import { qasa } from './qasa.ts';
 import { hasAdapter } from '#lib/landlords.ts';
@@ -19,7 +20,7 @@ import { vacancyPageAdapter } from './vacancy-page.ts';
  * landlord's id in the `landlord` table. Order matters for duplicates: a home found by an
  * earlier source keeps that source's details, and later sources only fill gaps.
  */
-export const ADAPTERS: SourceAdapter[] = [qasa, simrishamnsBostader, mkbFastighet, boio];
+export const ADAPTERS: SourceAdapter[] = [qasa, simrishamnsBostader, mkbFastighet, hkm, boio];
 
 /**
  * Every adapter plus one for each catalog landlord whose vacancy page an

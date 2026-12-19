@@ -157,6 +157,7 @@
 	"source_qasa": "Qasa",
 	"source_simrishamns_bostader": "Simrishamns Bostäder",
 	"source_mkb_fastighets_ab": "MKB Fastighet",
+	"source_hkm": "HKM",
 	"source_boio": "Boio",
 	"listing_rent_per_month": "{rent} kr/mån",
 	"listing_rooms": "{rooms} rum",
