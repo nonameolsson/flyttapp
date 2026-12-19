@@ -6,7 +6,9 @@ import {
 	isLandlordSource,
 	landlordId,
 	inMunicipality,
-	landlordsFor,
+	areaLandlords,
+	hasOtherLandlords,
+	searchLandlords,
 	parseLandlordForm,
 	parseWebsite,
 	type Landlord
@@ -78,17 +80,31 @@ describe('parseLandlordForm', () => {
 	});
 });
 
-describe('landlordsFor', () => {
+describe('areaLandlords', () => {
 	const catalog: Landlord[] = [
 		{ id: 'b', name: 'Bostadsbolaget', municipality: 'Ystad', website: null },
 		{ id: 'a', name: 'Allbo', municipality: 'Tomelilla', website: null },
-		{ id: 'c', name: 'Simrishamns Bostäder', municipality: 'Simrishamn', website: null }
+		{ id: 'c', name: 'Simrishamns Bostäder', municipality: 'Simrishamn', website: null },
+		{ id: 'd', name: 'Ystadhem', municipality: 'Ystad', website: null, boio_slug: 'ystadhem' }
 	];
 
-	it('puts the area’s own municipality first', () => {
-		expect(landlordsFor(catalog, 'ystad').map((l) => l.id)).toEqual(['b', 'c', 'a']);
+	it('shows only the area’s own municipality, leaving out Boio landlords', () => {
+		expect(areaLandlords(catalog, 'ystad', []).map((l) => l.id)).toEqual(['b']);
 	});
 
+	it('keeps ticked landlords from elsewhere, after the local ones', () => {
+		expect(areaLandlords(catalog, 'Ystad', ['c', 'a', 'd']).map((l) => l.id)).toEqual([
+			'b',
+			'd',
+			'c',
+			'a'
+		]);
+	});
+
+	it('shows only ticked ones before a town is chosen', () => {
+		expect(areaLandlords(catalog, ' ', []).map((l) => l.id)).toEqual([]);
+		expect(areaLandlords(catalog, '', ['a']).map((l) => l.id)).toEqual(['a']);
+	});
 	it('matches a picked town’s municipality, whatever the case', () => {
 		expect(inMunicipality(catalog[2], ' simrishamn ')).toBe(true);
 		expect(inMunicipality(catalog[2], 'Ystad')).toBe(false);
@@ -126,5 +142,38 @@ describe('isFetched', () => {
 		expect(isLandlordSource('pahitte_fastigheter')).toBe(true);
 		expect(isLandlordSource('boio')).toBe(false);
 		expect(isLandlordSource('manual')).toBe(false);
+	});
+});
+
+describe('searchLandlords', () => {
+	const catalog: Landlord[] = [
+		{ id: 'mkb', name: 'MKB Fastighets AB', municipality: 'Malmö', website: null },
+		{ id: 'stena', name: 'Stena Fastigheter', municipality: 'Malmö', website: null },
+		{ id: 'vb', name: 'Västerbro', municipality: 'Trelleborg', website: null },
+		{ id: 'boio', name: 'Malmöhem', municipality: 'Malmö', website: null, boio_slug: 'm' }
+	];
+
+	it('needs two characters', () => {
+		expect(searchLandlords(catalog, 'm', [])).toEqual([]);
+	});
+
+	it('finds by name or municipality, ignoring case and diacritics', () => {
+		expect(searchLandlords(catalog, 'vaster', []).map((l) => l.id)).toEqual(['vb']);
+		expect(searchLandlords(catalog, 'malmo', []).map((l) => l.id)).toEqual(['mkb', 'stena']);
+	});
+
+	it('puts name matches before municipality matches', () => {
+		expect(searchLandlords(catalog, 'ste', []).map((l) => l.id)).toEqual(['stena', 'vb']);
+		expect(searchLandlords(catalog, 'fast', []).map((l) => l.id)).toEqual(['mkb', 'stena']);
+	});
+
+	it('leaves out shown and Boio landlords, and stops at the limit', () => {
+		expect(searchLandlords(catalog, 'malmö', ['mkb']).map((l) => l.id)).toEqual(['stena']);
+		expect(searchLandlords(catalog, 'malmö', [], 1)).toHaveLength(1);
+	});
+
+	it('tells whether anything is left to add', () => {
+		expect(hasOtherLandlords(catalog, ['mkb', 'stena'])).toBe(true);
+		expect(hasOtherLandlords(catalog, ['mkb', 'stena', 'vb'])).toBe(false);
 	});
 });

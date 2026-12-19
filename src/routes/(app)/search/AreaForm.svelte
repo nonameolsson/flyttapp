@@ -9,9 +9,11 @@
 		type SearchArea
 	} from '#lib/area.ts';
 	import {
+		areaLandlords,
 		fetchText,
+		hasOtherLandlords,
 		inMunicipality,
-		landlordsFor,
+		searchLandlords,
 		viaBoio,
 		type Landlord
 	} from '#lib/landlords.ts';
@@ -70,16 +72,19 @@
 	const key = $derived(area?.id ?? 'new');
 	const municipality = $derived(picked?.municipality ?? name);
 	/**
-	 * Landlords to tick: those with their own adapter, vacancy page or only a
-	 * link, plus any already ticked. Local ones come first. Landlords whose
-	 * homes come through Boio need no tick: Boio is fetched for every area.
+	 * Landlords to tick: those in the area's municipality, plus any already
+	 * ticked. Landlords elsewhere are added through the search below, so the
+	 * list stays short however large the catalog grows.
 	 */
-	const ordered = $derived(
-		landlordsFor(
-			catalog.filter((l) => !viaBoio(l) || landlords.includes(l.id)),
-			municipality
-		)
-	);
+	const ordered = $derived(areaLandlords(catalog, municipality, landlords));
+	const shownIds = $derived(ordered.map((l) => l.id));
+	let query = $state('');
+	const found = $derived(searchLandlords(catalog, query, shownIds));
+	const canSearch = $derived(hasOtherLandlords(catalog, shownIds));
+
+	function add(id: string) {
+		landlords = [...new Set([...landlords, id])];
+	}
 	/** Boio landlords in this municipality, named so members know they are covered. */
 	const boioHere = $derived(
 		municipality.trim() === ''
@@ -194,10 +199,60 @@
 					</span>
 				</label>
 			{:else}
-				<p class="hint">{m.area_landlords_none()}</p>
+				<p class="hint">
+					{municipality.trim() === ''
+						? m.area_landlords_pick_town()
+						: m.area_landlords_none({ municipality })}
+				</p>
 			{/each}
 			{#if boioHere.length > 0}
-				<p class="hint">{m.area_landlords_via_boio({ landlords: boioHere.join(', ') })}</p>
+				<details class="boio">
+					<summary class="hint">
+						{boioHere.length === 1
+							? m.area_landlords_via_boio_one()
+							: m.area_landlords_via_boio({ count: boioHere.length })}
+					</summary>
+					<p class="hint">{boioHere.join(', ')}</p>
+				</details>
+			{/if}
+			{#if canSearch}
+				<div class="search">
+					<label class="small" for="landlord-search-{key}">{m.area_landlords_search_label()}</label>
+					<input
+						id="landlord-search-{key}"
+						type="search"
+						bind:value={query}
+						placeholder={m.area_landlords_search_placeholder()}
+						autocomplete="off"
+						onkeydown={(event) => {
+							// Enter here adds the first match instead of saving the form.
+							if (event.key !== 'Enter') return;
+							event.preventDefault();
+							if (found[0]) add(found[0].id);
+						}}
+					/>
+					{#if query.trim().length >= 2}
+						<ul class="found" aria-live="polite">
+							{#each found as landlord (landlord.id)}
+								<li>
+									<button
+										type="button"
+										class="link"
+										aria-label={m.area_landlords_add({ landlord: landlord.name })}
+										onclick={() => add(landlord.id)}
+									>
+										+ {m.area_landlord_option({
+											landlord: landlord.name,
+											municipality: landlord.municipality
+										})}
+									</button>
+								</li>
+							{:else}
+								<li class="hint">{m.area_landlords_search_empty()}</li>
+							{/each}
+						</ul>
+					{/if}
+				</div>
 			{/if}
 			<p class="hint">
 				{m.area_landlords_missing()}
@@ -270,6 +325,28 @@
 		font-size: 0.875rem;
 		color: var(--color-muted);
 		max-width: 38rem;
+	}
+
+	.boio summary {
+		cursor: pointer;
+	}
+
+	.search {
+		display: grid;
+		gap: 0.3rem;
+		margin-top: 0.5rem;
+	}
+
+	.found {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 0.35rem;
+	}
+
+	.found button {
+		text-align: left;
 	}
 
 	.form-actions {
