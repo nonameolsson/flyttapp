@@ -100,6 +100,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   admin stores the page as `landlord.vacancy_url`, and
   `src/lib/server/sources/vacancy-page.ts` reads it hourly (listings get the
   landlord's id as source; `sourceText()` in `labels.ts` shows its name).
+  Landlords on Boio are seeded from Boio's landlord directory
+  (`scripts/landlords/build-seed.mjs`) with `landlord.boio_slug` and their
+  `municipalities`; their homes come through the Boio source (`viaBoio()`).
 - `src/lib/scoring.ts`: the score (spec 6). Pure, so the feed recomputes it
   in the browser when a slider moves.
 - `src/lib/alerts.ts`: which listings alert whom, quiet hours and the

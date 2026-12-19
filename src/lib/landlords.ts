@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import type { FetchedSourceName } from '#lib/supabase/database.types.ts';
 
 /**
@@ -12,11 +13,15 @@ export type Landlord = {
 	/** Stable id; also the adapter name for landlords that are fetched. */
 	id: string;
 	name: string;
-	/** The municipality (kommun) whose homes the landlord lets. */
+	/** The municipality (kommun) whose homes the landlord lets; the main one for a landlord in several. */
 	municipality: string;
+	/** Every municipality the landlord lets homes in, when known (seeded from Boio). */
+	municipalities?: string[];
 	website: string | null;
 	/** The vacancy page, read hourly as text when there is no adapter. */
 	vacancy_url?: string | null;
+	/** The landlord's page on Boio (boio.se/hyra/hyresvard/<slug>): its homes come through Boio. */
+	boio_slug?: string | null;
 };
 
 /** Landlord ids that have an adapter. Add a new landlord adapter here too. */
@@ -30,9 +35,28 @@ export function hasAdapter(id: string): boolean {
 	return (LANDLORD_ADAPTERS as readonly string[]).includes(id);
 }
 
-/** Whether the app fetches the landlord's homes: an adapter, or its vacancy page. */
-export function isFetched(landlord: Pick<Landlord, 'id' | 'vacancy_url'>): boolean {
-	return hasAdapter(landlord.id) || Boolean(landlord.vacancy_url);
+/**
+ * Whether the landlord's homes come through Boio, which the app fetches for
+ * every search area by name. Such a landlord needs no adapter of its own.
+ */
+export function viaBoio(landlord: Pick<Landlord, 'id' | 'boio_slug'>): boolean {
+	return !hasAdapter(landlord.id) && Boolean(landlord.boio_slug);
+}
+
+/** Whether the app fetches the landlord's homes: an adapter, its vacancy page, or Boio. */
+export function isFetched(landlord: Pick<Landlord, 'id' | 'vacancy_url' | 'boio_slug'>): boolean {
+	return hasAdapter(landlord.id) || Boolean(landlord.vacancy_url) || viaBoio(landlord);
+}
+
+/** How the app gets the landlord's homes, for a short note beside its name. */
+export function fetchText(landlord: Pick<Landlord, 'id' | 'vacancy_url' | 'boio_slug'>): string {
+	if (viaBoio(landlord)) return m.landlord_via_boio();
+	return isFetched(landlord) ? m.landlord_fetched() : m.landlord_listed();
+}
+
+/** The landlord's page on Boio. */
+export function boioUrl(slug: string): string {
+	return `https://boio.se/hyra/hyresvard/${encodeURIComponent(slug)}`;
 }
 
 /** Sources that are not a landlord: everything else a listing comes from is one. */
@@ -112,9 +136,15 @@ export function parseLandlordForm(
 	return { ok: true, value: { name, municipality, website, vacancy_url: vacancyUrl } };
 }
 
-/** Whether a landlord lets homes in this municipality. */
-export function inMunicipality(landlord: Landlord, municipality: string): boolean {
-	return landlord.municipality.trim().toLowerCase() === municipality.trim().toLowerCase();
+/** Whether a landlord lets homes in this municipality (its main one or any other it is known in). */
+export function inMunicipality(
+	landlord: Pick<Landlord, 'municipality' | 'municipalities'>,
+	municipality: string
+): boolean {
+	const wanted = municipality.trim().toLowerCase();
+	return [landlord.municipality, ...(landlord.municipalities ?? [])].some(
+		(m) => m.trim().toLowerCase() === wanted
+	);
 }
 
 /**

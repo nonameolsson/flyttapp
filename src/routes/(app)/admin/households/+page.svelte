@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { isFetched } from '#lib/landlords.ts';
+	import { fetchText } from '#lib/landlords.ts';
 	import { sourceLabel } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -147,7 +147,7 @@
 								municipality: landlord.municipality
 							})}
 							<span class="muted small">
-								· {isFetched(landlord) ? m.landlord_fetched() : m.landlord_listed()}
+								· {fetchText(landlord)}
 							</span>
 						</span>
 					</label>
