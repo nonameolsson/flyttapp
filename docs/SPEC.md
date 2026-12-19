@@ -1,6 +1,6 @@
 # Flyttapp – Product specification
 
-Status: **Draft v0.5** (2026-12-19)
+Status: **Draft v0.6** (2026-12-19)
 Open questions are marked **❓ Open** and collected in [section 12](#12-open-questions).
 Decisions are marked **✅ Decided** and logged in [section 13](#13-decisions).
 
@@ -48,13 +48,13 @@ are shared by the household. Slider settings and alert thresholds are personal.
 
 | Criterion | Default | Notes |
 | --- | --- | --- |
-| Area | Simrishamn (configurable, see 7.10) | Flexible: nearby villages can be included at a distance penalty. ❓ Open: which villages and max radius (e.g. Kivik, Borrby, Hammenhög, Gärsnäs, Tomelilla?). |
+| Area | Simrishamn, **15 km** radius from the town center | ✅ Decided: the radius is configurable, default 15 km. Nearby villages inside the radius are included, with a lower distance score. |
 | Tenure | Rental only | First-hand and second-hand contracts both allowed. ❓ Open: are short-term / furnished sublets acceptable? |
 | Type | Apartment or house | Townhouse/radhus counts as a house. |
 | Rooms | 2–4 rooms | Swedish counting (rooms excluding kitchen). |
-| Rent | ~8,000–10,000 SEK/month | Soft limits: flexible depending on location and condition. ❓ Open: hard maximum, and whether utilities (el, värme) are included in the comparison. |
+| Rent | **8,000–10,000 SEK/month** | ✅ Decided: configurable, default 8,000–10,000. Listings up to ~10% over the max (about 11,000 by default) are still shown, with an "over budget" note, and are not hidden. ❓ Open: whether utilities (el, värme) are included in the comparison, and what happens to listings more than 10% over. |
 | Pluses | Garden, balcony | Not required, but raise the score. |
-| Move-in date | — | ❓ Open: target move-in window. |
+| Move-in date | Target date (set by the user) | ✅ Decided: a target move-in date setting. Listings available around that date rank higher (see section 6). |
 
 All defaults are editable in the app's settings.
 
@@ -70,7 +70,7 @@ Boio), and add more sources later. A scheduled job fetches the listings.
 | --- | --- | --- | --- |
 | Qasa | Private and company rentals. Took over Blocket's rental listings when Blocket's housing category closed in 2025. | Public search pages / JSON used by the site | Check terms of use. |
 | Boio | Landlord listings, including Simrishamns Bostäder | Scrape public listing pages | Applying via Boio needs a subscription; the app only links. |
-| Simrishamns Bostäder (municipal housing company) | First-hand rentals | Own website / Boio | May require queue registration. ❓ Open: is the household registered? |
+| Simrishamns Bostäder (municipal housing company) | First-hand rentals | Own website / Boio | May require queue registration. ✅ Decided: tracking housing queues (queue time, yearly renewal) is a later phase, not v1. |
 | Other local landlords | First-hand rentals | One adapter per landlord site | ❓ Open: list of landlords to cover (research task). |
 | Hemnet | Mostly homes for sale; few rentals | Low priority | Hemnet's terms restrict automated collection. Include only if rentals appear and terms allow. |
 | Blocket (general) | Occasional rental ads outside the housing category | Search for keywords | Blocket's housing category no longer exists. |
@@ -97,17 +97,18 @@ slider weights. The household view can show both scores and their average.
 
 | Factor | How the sub-score (0–1) is computed (proposed) |
 | --- | --- |
-| Price | 1.0 at or below the low budget mark (8,000), falling linearly to 0 at a hard maximum (e.g. 12,000). |
+| Price | 1.0 at or below the low budget mark (8,000), falling linearly to 0 at the max + 10% (11,000 by default). |
 | Size | Based on rooms and m². 1.0 inside the preferred range, lower outside it. |
 | Freshness | 1.0 for a listing posted today, decaying over ~14 days. Captures "new listing, apply early". |
-| Newness of the home | 1.0 for newly built or renovated, lower for older buildings. Uses build year or keywords when available. |
+| Newness of the home | ✅ Decided: mainly the **condition described in the listing** (keywords such as "nyrenoverad", "nyproduktion", "nytt kök", or the opposite such as "renoveringsbehov"). The construction or renovation year then adds to it. A missing year gives a neutral value, not a penalty. |
 | Balcony / garden | 1.0 for garden, 0.7 for balcony or patio, 0 for neither. |
 | Distance to center | 1.0 within ~500 m of the area's center, falling to 0 at the max radius. |
+| Move-in fit | ✅ Decided: 1.0 when the listing is available around the user's target move-in date, lower the further away it is. Neutral (0.5) when no date is given. |
 | Commute time (optional) | 1.0 at or below a target travel time to the user's chosen places, falling to 0 at a maximum (see 7.8). |
 
-> ❓ Open: "newness" was mentioned on the call. It can mean how recently the listing
-> was posted (freshness) or how new the building is. Both are included above as
-> separate factors until this is settled.
+> ✅ Decided: "newness" means the condition of the home (described condition first,
+> then construction or renovation year). How recently a listing was posted stays a
+> separate factor (freshness).
 
 ### Formula
 
@@ -118,7 +119,7 @@ score = round(100 × Σ(weight_i × subscore_i) / Σ(weight_i))
 - ✅ Decided: each factor has a slider from "don't care" (0) to "really important" (10), and the score is the plain weighted sum above. Start with this simplest version.
 - Missing data gives a neutral sub-score (0.5) and a "missing data" marker on the listing.
 - Changing a slider re-ranks the list immediately (computed on read or recalculated in the background).
-- ❓ Open: should any criteria be hard filters (e.g. rent above X is hidden) instead of only lowering the score?
+- ✅ Decided (rent): listings up to ~10% over the max rent are shown with a note, not hidden. ❓ Open: should any other criteria be hard filters instead of only lowering the score?
 
 ## 7. Features
 
@@ -244,7 +245,7 @@ Each listing is checked against warning signs, and a flagged listing shows a cle
 | --- | --- |
 | `household` | id, name, created_at |
 | `user` | id, household_id, email, display_name, language |
-| `user_preferences` | user_id, weights per factor, alert_threshold, quiet_hours, criteria overrides |
+| `user_preferences` | user_id, weights per factor, alert_threshold, quiet_hours, target_move_in, rent_min, rent_max, radius_km, criteria overrides |
 | `listing` | id, title, description, address, lat/lng, area, type, rooms, size_m2, rent_sek, utilities_included, balcony, garden, build_year, available_from, contract_type, first_seen_at, last_seen_at, removed_at |
 | `listing_source` | listing_id, source, external_id, url, posted_at, raw_payload |
 | `listing_image` | listing_id, url, position |
@@ -300,18 +301,18 @@ awkward.
 3. **Finances:** finance profiles, landlord summary page, share links, PDF.
 4. **Apply faster:** message templates, reminders for saved listings, scam flagging.
 5. **Map and reach:** map with commute times (walking, cycling, driving) and default places, other towns, setup sharing, source health view, digest, remaining adapters.
-6. **Later:** public transport travel times (Skånetrafiken).
+6. **Later:** public transport travel times (Skånetrafiken); housing queue tracking (queue time, yearly renewal reminders).
 
 ## 12. Open questions
 
-1. Which nearby villages count, and what is the maximum distance from central Simrishamn?
-2. Hard maximum rent, and are utilities included when comparing rent?
+1. ~~Which nearby villages count, and what is the maximum distance from central Simrishamn?~~ **Answered:** configurable radius, default 15 km from the center. See section 13.
+2. Hard maximum rent, and are utilities included when comparing rent? *(Partly answered: configurable range, default 8,000–10,000; up to ~10% over is shown with a note. Still open: utilities, and listings more than 10% over.)*
 3. Are second-hand, short-term or furnished contracts acceptable?
-4. Target move-in date or window?
-5. Is the household registered in Simrishamns Bostäder's queue (and other local queues)?
+4. ~~Target move-in date or window?~~ **Answered:** a target date setting; listings available around it rank higher.
+5. Is the household registered in Simrishamns Bostäder's queue (and other local queues)? *(Queue tracking in the app is a later phase, not v1.)*
 6. Which local landlords should get adapters? (Research task.)
-7. Does "newness" mean how fresh the listing is, how new the building is, or both?
-8. Should some criteria be hard filters rather than only score factors?
+7. ~~Does "newness" mean how fresh the listing is, how new the building is, or both?~~ **Answered:** condition described in the listing first, then construction or renovation year; missing year is neutral.
+8. Should some criteria be hard filters rather than only score factors? *(Partly answered: rent up to ~10% over max is shown, not hidden.)*
 9. Default alert threshold, quiet hours, and a fallback channel (email)? *(Partly answered: threshold is per user, default 70/100, adjustable. Quiet hours and fallback still open.)*
 10. Should documents (payslips, employment certificate) be uploadable for the landlord summary?
 11. Automatic translation of listing text into English?
@@ -344,3 +345,8 @@ awkward.
 | 2026-12-19 | Application messages default to Swedish, changeable per listing. | §7.6 |
 | 2026-12-19 | Users can save their own message templates (e.g. a short household intro) to pre-fill applications. | §7.6 |
 | 2026-12-19 | Other towns are added one by one, each set up with default places and a check of listing coverage, starting with Simrishamn. | §7.10 |
+| 2026-12-19 | Search radius is configurable, default 15 km from Simrishamn center. | §4, Q1 |
+| 2026-12-19 | Rent range is configurable, default 8,000–10,000 SEK; listings up to ~10% over the max are shown with a note, not hidden. | §4, §6, Q2, Q8 |
+| 2026-12-19 | Target move-in date setting; listings available around it rank higher. | §4, §6, Q4 |
+| 2026-12-19 | Housing queue tracking (queue time, yearly renewal) is a later phase, not v1. | §5, §11, Q5 |
+| 2026-12-19 | "Newness" = condition described in the listing first, then construction or renovation year; a missing year is neutral, not a penalty. | §6, Q7 |
