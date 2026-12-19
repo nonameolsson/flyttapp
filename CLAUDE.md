@@ -70,6 +70,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/service-worker/`: PWA service worker; `static/manifest.webmanifest`.
 - `messages/sv.json`, `messages/en.json`: UI text (Paraglide). Swedish is the
   base locale. Add every new string to both files.
+- `.claude/`: Impeccable design skills (`/impeccable`, see impeccable.style),
+  its subagents and its design-check hook. Vendored; refresh with
+  `npx impeccable update`, don't edit by hand.
 - `supabase/`: migrations, email templates, local config and SQL tests; see
   `supabase/README.md` for how accounts and invitations work.
 
