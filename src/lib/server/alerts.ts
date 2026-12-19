@@ -1,6 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { alertPayloads, chooseAlerts, isQuietTime, testPayload } from '#lib/alerts.ts';
-import { SIMRISHAMN, type SearchArea } from '#lib/area.ts';
 import type { Database, Language } from '#lib/supabase/database.types.ts';
 import type { PushSender, PushTarget } from './push.ts';
 
@@ -57,8 +56,7 @@ async function deliver(
 export async function sendAlerts(
 	admin: SupabaseClient<Database>,
 	send: PushSender,
-	now = new Date(),
-	area: SearchArea = SIMRISHAMN
+	now = new Date()
 ): Promise<AlertRunResult> {
 	const result: AlertRunResult = {
 		members: 0,
@@ -73,7 +71,10 @@ export async function sendAlerts(
 
 	for (const recipient of recipients) {
 		result.members += 1;
-		const chosen = chooseAlerts(recipient, area, now);
+		const areas = (recipient.areas ?? []).map((area) => ({
+			center: { lat: area.center_lat, lng: area.center_lng }
+		}));
+		const chosen = chooseAlerts(recipient, areas, now);
 		if (chosen.length === 0) continue;
 
 		const prefs = recipient.preferences;

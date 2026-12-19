@@ -193,6 +193,33 @@ export type Database = {
 					}
 				];
 			};
+			search_area: {
+				Row: {
+					id: string;
+					household_id: string;
+					name: string;
+					center_lat: number;
+					center_lng: number;
+					qasa_area: string | null;
+					landlords: string[];
+					created_at: string;
+				};
+				Insert: {
+					name: string;
+					center_lat: number;
+					center_lng: number;
+					qasa_area?: string | null;
+					landlords?: string[];
+				};
+				Update: {
+					name?: string;
+					center_lat?: number;
+					center_lng?: number;
+					qasa_area?: string | null;
+					landlords?: string[];
+				};
+				Relationships: [];
+			};
 			scrape_run: {
 				Row: {
 					id: string;
@@ -323,7 +350,7 @@ export type Database = {
 				Returns: 'invited' | 'joined';
 			};
 			ingest_listings: {
-				Args: { p_source: FetchedSourceName; p_listings: Json };
+				Args: { p_source: FetchedSourceName; p_listings: Json; p_household?: string };
 				Returns: { found: number; new: number };
 			};
 			save_push_subscription: {
@@ -351,10 +378,13 @@ export type ListingStatus = Database['public']['Tables']['listing_status']['Row'
 export type ListingNote = Database['public']['Tables']['listing_note']['Row'];
 export type PushSubscriptionRow = Database['public']['Tables']['push_subscription']['Row'];
 export type Alert = Database['public']['Tables']['alert']['Row'];
+export type SearchAreaRow = Database['public']['Tables']['search_area']['Row'];
 
 /** One entry of public.pending_alerts(): a member and the new listings to consider. */
 export type PendingAlertRecipient = {
 	user_id: string;
+	/** The household's search areas, for the distance factor and radius filter. */
+	areas: Pick<SearchAreaRow, 'name' | 'center_lat' | 'center_lng'>[];
 	language: Language;
 	preferences: UserPreferences;
 	subscriptions: Pick<PushSubscriptionRow, 'id' | 'endpoint' | 'p256dh' | 'auth'>[];

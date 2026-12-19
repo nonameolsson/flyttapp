@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SIMRISHAMN } from '#lib/area.ts';
+import { SIMRISHAMN } from '#lib/testing/areas.ts';
 import { runSources } from './index.ts';
 import { mapQasaNode, qasa, type QasaNode } from './qasa.ts';
 import {
@@ -114,7 +114,7 @@ describe('Qasa adapter', () => {
 				})
 			);
 		});
-		const listings = await qasa.fetchListings(SIMRISHAMN, fetcher as unknown as typeof fetch);
+		const listings = await qasa.fetchListings('se/simrishamn', fetcher as unknown as typeof fetch);
 		expect(listings.map((l) => l.external_id)).toEqual(['1', '51']);
 		const [url, init] = fetcher.mock.calls[0];
 		expect(url).toBe('https://api.qasa.com/graphql');
@@ -127,7 +127,7 @@ describe('Qasa adapter', () => {
 
 	it('fails on GraphQL errors', async () => {
 		const fetcher = () => Promise.resolve(Response.json({ errors: [{ message: 'Boom' }] }));
-		await expect(qasa.fetchListings(SIMRISHAMN, fetcher)).rejects.toThrow('Boom');
+		await expect(qasa.fetchListings('se/simrishamn', fetcher)).rejects.toThrow('Boom');
 	});
 });
 
@@ -159,20 +159,32 @@ describe('Simrishamns Bostäder adapter', () => {
 			Promise.resolve(
 				Response.json({ status: 'success', data: JSON.stringify([sbObject, { nope: true }]) })
 			);
-		const listings = await simrishamnsBostader.fetchListings(SIMRISHAMN, fetcher);
+		const listings = await simrishamnsBostader.fetchListings('simrishamns_bostader', fetcher);
 		expect(listings).toHaveLength(1);
 	});
 
 	it('fails on an error status', async () => {
 		const fetcher = () => Promise.resolve(new Response('Down', { status: 503 }));
-		await expect(simrishamnsBostader.fetchListings(SIMRISHAMN, fetcher)).rejects.toThrow('503');
+		await expect(
+			simrishamnsBostader.fetchListings('simrishamns_bostader', fetcher)
+		).rejects.toThrow('503');
+	});
+});
+
+describe('source keys', () => {
+	it('searches Qasa per area id and landlords only where they are turned on', () => {
+		expect(qasa.keyFor(SIMRISHAMN)).toBe('se/simrishamn');
+		expect(qasa.keyFor({ qasaArea: null, landlords: [] })).toBeNull();
+		expect(simrishamnsBostader.keyFor(SIMRISHAMN)).toBe('simrishamns_bostader');
+		expect(simrishamnsBostader.keyFor({ qasaArea: 'se/ystad', landlords: [] })).toBeNull();
 	});
 });
 
 describe('runSources', () => {
 	function fakeAdmin() {
-		const rpc = vi.fn((_fn: string, args: { p_listings: unknown[] }) =>
-			Promise.resolve({ data: { found: args.p_listings.length, new: 1 }, error: null })
+		const rpc = vi.fn(
+			(_fn: string, args: { p_listings: { external_id: string }[]; p_household: string }) =>
+				Promise.resolve({ data: { found: args.p_listings.length, new: 1 }, error: null })
 		);
 		const insert = vi.fn<(row: unknown) => Promise<{ error: null }>>(() =>
 			Promise.resolve({ error: null })
@@ -181,14 +193,48 @@ describe('runSources', () => {
 		return { admin, rpc, insert };
 	}
 
-	it('saves each source and logs a run, even when one source fails', async () => {
+	const listing = (id: string) => ({ ...mapQasaNode(qasaNode), external_id: id });
+
+	it('fetches each area once and gives each household only its own areas', async () => {
+		const { admin, rpc, insert } = fakeAdmin();
+		const fetchListings = vi.fn((key: string) =>
+			Promise.resolve(key === 'se/simrishamn' ? [listing('s1'), listing('s2')] : [listing('y1')])
+		);
+		const adapter: SourceAdapter = { name: 'qasa', keyFor: qasa.keyFor, fetchListings };
+
+		const results = await runSources(
+			admin as never,
+			fetch,
+			[adapter],
+			[
+				{ id: 'house-a', areas: [SIMRISHAMN, { qasaArea: 'se/ystad', landlords: [] }] },
+				{ id: 'house-b', areas: [{ qasaArea: 'se/simrishamn', landlords: [] }] },
+				{ id: 'house-c', areas: [] }
+			]
+		);
+
+		expect(fetchListings).toHaveBeenCalledTimes(2);
+		const sent = Object.fromEntries(
+			rpc.mock.calls.map(([, args]) => [
+				args.p_household,
+				args.p_listings.map((l) => l.external_id).sort()
+			])
+		);
+		expect(sent).toEqual({ 'house-a': ['s1', 's2', 'y1'], 'house-b': ['s1', 's2'], 'house-c': [] });
+		expect(results).toEqual([{ source: 'qasa', found: 3, new: 1, error: null }]);
+		expect(insert).toHaveBeenCalledTimes(1);
+	});
+
+	it('logs a failing source and keeps going', async () => {
 		const { admin, rpc, insert } = fakeAdmin();
 		const working: SourceAdapter = {
 			name: 'qasa',
-			fetchListings: () => Promise.resolve([mapQasaNode(qasaNode), mapQasaNode(qasaNode)])
+			keyFor: qasa.keyFor,
+			fetchListings: () => Promise.resolve([listing('s1'), listing('s1')])
 		};
 		const broken: SourceAdapter = {
 			name: 'simrishamns_bostader',
+			keyFor: simrishamnsBostader.keyFor,
 			fetchListings: () => Promise.reject(new Error('Site down'))
 		};
 
@@ -196,19 +242,45 @@ describe('runSources', () => {
 			admin as never,
 			fetch,
 			[working, broken],
-			[SIMRISHAMN, SIMRISHAMN]
+			[{ id: 'house-a', areas: [SIMRISHAMN] }]
 		);
 
 		expect(results).toEqual([
 			{ source: 'qasa', found: 1, new: 1, error: null },
 			{ source: 'simrishamns_bostader', found: 0, new: 0, error: 'Site down' }
 		]);
-		// Duplicates across areas are sent once.
+		// Duplicates are sent once, and nothing is saved from the failing source.
 		expect(rpc).toHaveBeenCalledTimes(1);
 		expect(rpc.mock.calls[0][1].p_listings).toHaveLength(1);
 		expect(insert).toHaveBeenCalledTimes(2);
 		expect(insert).toHaveBeenLastCalledWith(
 			expect.objectContaining({ source: 'simrishamns_bostader', errors: 'Site down' })
 		);
+	});
+
+	it('skips the log for a source no household uses, but clears it for every household', async () => {
+		const { admin, rpc, insert } = fakeAdmin();
+		const fetchListings = vi.fn(() => Promise.resolve([listing('b1')]));
+		const adapter: SourceAdapter = {
+			name: 'simrishamns_bostader',
+			keyFor: simrishamnsBostader.keyFor,
+			fetchListings
+		};
+
+		const results = await runSources(
+			admin as never,
+			fetch,
+			[adapter],
+			[{ id: 'house-a', areas: [{ qasaArea: 'se/ystad', landlords: [] }] }]
+		);
+
+		expect(fetchListings).not.toHaveBeenCalled();
+		expect(rpc).toHaveBeenCalledWith('ingest_listings', {
+			p_source: 'simrishamns_bostader',
+			p_listings: [],
+			p_household: 'house-a'
+		});
+		expect(results).toEqual([]);
+		expect(insert).not.toHaveBeenCalled();
 	});
 });

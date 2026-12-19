@@ -2,7 +2,6 @@
 	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
-	import { SIMRISHAMN } from '#lib/area.ts';
 	import {
 		factorHint,
 		factorLabel,
@@ -58,7 +57,7 @@
 		data.listings
 			.map((listing) => ({
 				listing,
-				result: scoreListing(listing, { ...data.preferences, ...weights }, SIMRISHAMN, now)
+				result: scoreListing(listing, { ...data.preferences, ...weights }, data.areas, now)
 			}))
 			.sort((a, b) => b.result.score - a.result.score)
 	);
@@ -104,6 +103,13 @@
 				.map((s) => (s in sourceLabel ? sourceLabel[s as ListingSourceName]() : s))
 				.join(', ')
 		})}
+	</p>
+{/if}
+
+{#if data.areas.length === 0}
+	<p class="warning" role="status">
+		{m.feed_no_areas()}
+		<a href={resolve('/(app)/household')}>{m.feed_no_areas_link()}</a>
 	</p>
 {/if}
 
