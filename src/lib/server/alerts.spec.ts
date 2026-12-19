@@ -90,6 +90,10 @@ function fakeAdmin(recipients: PendingAlertRecipient[], alreadyClaimed = false) 
 						})
 				};
 			},
+			insert: (rows: unknown) => {
+				writes.push({ table, op: 'insert', value: rows });
+				return Promise.resolve({ error: null });
+			},
 			update: (value: unknown) => ({
 				in: (_: string, ids: unknown) => {
 					writes.push({ table, op: 'update', value, ids });
@@ -120,8 +124,38 @@ describe('sendAlerts', () => {
 		expect(target.endpoint).toBe('https://push.example.com/1');
 		expect(payload.url).toBe('/listings/listing-1');
 		expect(payload.title).toMatch(/\/100$/);
-		expect(writes.map((w) => `${w.table}.${w.op}`)).toEqual(['alert.upsert', 'alert.update']);
+		expect(writes.map((w) => `${w.table}.${w.op}`)).toEqual([
+			'alert.upsert',
+			'alert.update',
+			'notification.insert'
+		]);
 		expect(writes[1]).toMatchObject({ value: { sent_at: DAY.toISOString() }, ids: ['alert-0'] });
+	});
+
+	it('keeps a sent alert for the in-app list, without the push-only fields', async () => {
+		const { admin, writes } = fakeAdmin([recipient()]);
+		const send = sender('sent');
+		await sendAlerts(admin, send, DAY);
+
+		expect(Object.keys(send.mock.calls[0][1]).sort()).toEqual(['body', 'tag', 'title', 'url']);
+		const insert = writes.find((w) => w.table === 'notification');
+		expect(insert?.value).toEqual([
+			{
+				user_id: 'user-a',
+				kind: 'alert',
+				listing_id: 'listing-1',
+				title: send.mock.calls[0][1].title,
+				body: send.mock.calls[0][1].body,
+				url: '/listings/listing-1',
+				created_at: DAY.toISOString()
+			}
+		]);
+	});
+
+	it('keeps nothing in the list when no device received the alert', async () => {
+		const { admin, writes } = fakeAdmin([recipient()]);
+		await sendAlerts(admin, sender('failed'), DAY);
+		expect(writes.some((w) => w.table === 'notification')).toBe(false);
 	});
 
 	it('holds alerts during quiet hours without recording them', async () => {

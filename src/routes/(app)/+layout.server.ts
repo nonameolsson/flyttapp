@@ -1,12 +1,15 @@
 import { error, redirect } from '@sveltejs/kit';
 import { areaFromRow } from '#lib/area.ts';
+import { NOTIFICATIONS_DEPENDENCY } from '#lib/notifications.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { isAdmin } from '#lib/server/admin.ts';
 import { setLocaleCookie } from '#lib/server/locale.ts';
 import type { LayoutServerLoad } from './$types';
 
-export const load: LayoutServerLoad = async ({ locals, cookies, url }) => {
+export const load: LayoutServerLoad = async ({ locals, cookies, url, depends }) => {
 	if (!locals.user) redirect(303, '/login');
+	// Reading notifications invalidates this, so the header's count follows.
+	depends(NOTIFICATIONS_DEPENDENCY);
 
 	const { data: profile } = await locals.supabase
 		.from('profile')
@@ -27,7 +30,8 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url }) => {
 		{ data: household },
 		{ data: areaRows, error: areasError },
 		admin,
-		{ data: landlordRows }
+		{ data: landlordRows },
+		{ count: unreadNotifications, error: unreadError }
 	] = await Promise.all([
 		locals.supabase.from('household').select('*').eq('id', profile.household_id).single(),
 		// The household's search areas (spec 7.10), used for scoring on every page.
@@ -37,8 +41,15 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url }) => {
 			.order('created_at'),
 		isAdmin(locals.supabase),
 		// Landlord names, so listings from a landlord's vacancy page show its name.
-		locals.supabase.from('landlord').select('id, name')
+		locals.supabase.from('landlord').select('id, name'),
+		// Unread in-app notifications, for the header (RLS: the user's own).
+		locals.supabase
+			.from('notification')
+			.select('id', { count: 'exact', head: true })
+			.is('read_at', null)
 	]);
+	// The count is a nicety: without it the header just shows no number.
+	if (unreadError) console.error('Counting unread notifications failed', unreadError.message);
 	if (!household) error(500, 'Household missing');
 	if (areasError) error(500, 'Search areas could not be loaded');
 
@@ -47,6 +58,7 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url }) => {
 		household,
 		areas: areaRows.map(areaFromRow),
 		isAdmin: admin,
-		landlordNames: landlordRows ?? []
+		landlordNames: landlordRows ?? [],
+		unreadNotifications: unreadNotifications ?? 0
 	};
 };

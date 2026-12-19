@@ -32,8 +32,17 @@
 	import type { PageProps } from './$types';
 	import { verdict } from '#lib/listings/feed.ts';
 	import MessageComposer from './MessageComposer.svelte';
+	import { markNotificationsRead } from '#lib/notifications/read.ts';
+	import { untrack } from 'svelte';
 
 	let { data, form }: PageProps = $props();
+
+	// Opening a listing reads its notifications (an alert or a reminder
+	// about it), so the header's count does not ask about it again.
+	$effect(() => {
+		const id = data.listing.id;
+		if (untrack(() => data.unreadNotifications) > 0) void markNotificationsRead({ listingId: id });
+	});
 
 	let listing = $derived(data.listing);
 	let result = $derived(scoreListing(listing, data.preferences, data.areas));

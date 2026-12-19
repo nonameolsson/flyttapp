@@ -1025,5 +1025,14 @@
 	"error_code": "Felkod {status}",
 	"error_retry": "Försök igen",
 	"error_to_listings": "Till bostäderna",
-	"error_to_start": "Till startsidan"
+	"error_to_start": "Till startsidan",
+	"notifications_title": "Notiser",
+	"notifications_link_unread": "Notiser, {count} olästa",
+	"notifications_unread": "Ny",
+	"notifications_intro": "Allt appen har skickat till dig de senaste 90 dagarna: nya bostäder som når din gräns och påminnelser.",
+	"notifications_empty_title": "Inga notiser än",
+	"notifications_empty_body": "När en ny bostad når din gräns, eller en sista ansökningsdag eller visning närmar sig, hamnar notisen här, även om du redan har stängt den på telefonen.",
+	"notifications_settings_link": "Ställ in notiser",
+	"notifications_older": "Visar de {count} senaste.",
+	"notifications_load_failed": "Notiserna kunde inte hämtas. Försök igen om en stund."
 }

@@ -3,10 +3,12 @@ import {
 	alertPayloads,
 	chooseAlerts,
 	isQuietTime,
+	pushPart,
 	testPayload,
 	type PushPayload
 } from '#lib/alerts.ts';
 import type { Database, Language } from '#lib/supabase/database.types.ts';
+import { recordNotifications } from './notifications.ts';
 import type { PushSender, PushTarget } from './push.ts';
 
 /**
@@ -30,7 +32,10 @@ export type AlertRunResult = {
 	removedSubscriptions: number;
 };
 
-/** Sends every payload to every target and removes the targets that are gone. */
+/**
+ * Sends every payload to every target and removes the targets that are gone.
+ * Only the push part of each payload goes to the device.
+ */
 export async function deliver(
 	admin: SupabaseClient<Database>,
 	targets: (PushTarget & { id: string })[],
@@ -41,7 +46,7 @@ export async function deliver(
 	const gone = new Set<string>();
 	for (const target of targets) {
 		for (const payload of payloads) {
-			const outcome = await send(target, payload);
+			const outcome = await send(target, pushPart(payload));
 			if (outcome === 'sent') delivered = true;
 			if (outcome === 'gone') {
 				gone.add(target.id);
@@ -110,12 +115,8 @@ export async function sendAlerts(
 		const toSend = chosen.filter(({ listing }) => claimedIds.has(listing.id));
 		if (toSend.length === 0) continue;
 
-		const { delivered, removed } = await deliver(
-			admin,
-			recipient.subscriptions,
-			alertPayloads(toSend, recipient.language),
-			send
-		);
+		const notices = alertPayloads(toSend, recipient.language);
+		const { delivered, removed } = await deliver(admin, recipient.subscriptions, notices, send);
 		result.removedSubscriptions += removed;
 
 		const ids = claimed.map((row) => row.id);
@@ -125,6 +126,8 @@ export async function sendAlerts(
 				.update({ sent_at: now.toISOString() })
 				.in('id', ids);
 			if (markError) console.error('Marking alerts as sent failed', markError);
+			// Kept for the in-app list, so it can be read after the push is gone.
+			await recordNotifications(admin, recipient.user_id, notices, now);
 			result.sent += toSend.length;
 		} else {
 			// Nothing reached any device: forget the claim so the next run retries.

@@ -1,7 +1,11 @@
 import type { AreaCenter } from '#lib/area.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { scoreListing } from '#lib/scoring.ts';
-import type { Language, PendingAlertRecipient } from '#lib/supabase/database.types.ts';
+import type {
+	Language,
+	NotificationKind,
+	PendingAlertRecipient
+} from '#lib/supabase/database.types.ts';
 
 /**
  * Push alerts (spec 7.4): which new listings a member is alerted to, whether
@@ -82,6 +86,21 @@ export type PushPayload = {
 	tag: string;
 };
 
+/**
+ * A notification as the hourly run sends it: the push payload, plus what it
+ * is about for the in-app list. Only the push payload goes to the device.
+ */
+export type Notice = PushPayload & {
+	kind: NotificationKind;
+	/** The listing it is about; null for a summary of several. */
+	listingId: string | null;
+};
+
+/** The part of a notice that is sent to the device. */
+export function pushPart({ title, body, url, tag }: PushPayload): PushPayload {
+	return { title, body, url, tag };
+}
+
 const numberLocale: Record<Language, string> = { sv: 'sv-SE', en: 'en-GB' };
 
 /** The listing fields a notification's one-line summary uses. */
@@ -111,7 +130,7 @@ export function listingSummary(listing: SummaryListing, language: Language): str
  * The notifications for one member's alerts, in their language: one per
  * listing, or a single summary when there are more than MAX_SINGLE_ALERTS.
  */
-export function alertPayloads(alerts: ChosenAlert[], language: Language): PushPayload[] {
+export function alertPayloads(alerts: ChosenAlert[], language: Language): Notice[] {
 	const locale = { locale: language };
 	if (alerts.length > MAX_SINGLE_ALERTS) {
 		const best = Math.max(...alerts.map((alert) => alert.score));
@@ -121,7 +140,9 @@ export function alertPayloads(alerts: ChosenAlert[], language: Language): PushPa
 				body: m.alert_summary_body({ score: best }, locale),
 				// The feed marks these listings and puts them first.
 				url: `/?new=${alerts.map((alert) => alert.listing.id).join(',')}`,
-				tag: 'new-listings'
+				tag: 'new-listings',
+				kind: 'alert_summary',
+				listingId: null
 			}
 		];
 	}
@@ -129,7 +150,9 @@ export function alertPayloads(alerts: ChosenAlert[], language: Language): PushPa
 		title: m.alert_title({ score }, locale),
 		body: listingSummary(listing, language),
 		url: `/listings/${listing.id}`,
-		tag: `listing-${listing.id}`
+		tag: `listing-${listing.id}`,
+		kind: 'alert',
+		listingId: listing.id
 	}));
 }
 

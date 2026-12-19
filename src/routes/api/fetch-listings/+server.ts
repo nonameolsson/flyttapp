@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { error, json } from '@sveltejs/kit';
 import { FETCH_SECRET } from '$app/env/private';
+import { pruneNotifications } from '#lib/server/notifications.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
 import { fetchListings, runAlerts, runReminders } from '#lib/server/operations.ts';
 import type { RequestHandler } from './$types';
@@ -14,6 +15,7 @@ import type { RequestHandler } from './$types';
  * After fetching it sends push alerts for new listings (spec 7.4); this also
  * sends alerts held during quiet hours, so it runs even if every source failed.
  * Then it sends reminders for saved listings and booked viewings (spec 7.7).
+ * Both are kept as in-app notifications; old ones are pruned here.
  */
 
 // Every source runs in one call, with pauses between requests (Boio): allow
@@ -39,6 +41,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	const failed = results.filter((result) => result.error);
 	const alerts = await runAlerts(admin, url.origin);
 	const reminders = await runReminders(admin, url.origin);
+	await pruneNotifications(admin);
 
 	return json(
 		{ results, alerts, reminders },
