@@ -30,7 +30,9 @@
 	<title>{m.login_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<main class="narrow">
+<main class="narrow door open">
+	<!-- The link opens the door while the session is set up. -->
+	<div class="door-leaf" aria-hidden="true"></div>
 	<h1>{m.app_name()}</h1>
 	<p role="status">{m.confirm_signing_in()}</p>
 	<form method="POST" action="?/session" bind:this={form} hidden>

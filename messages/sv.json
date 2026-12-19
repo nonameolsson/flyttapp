@@ -925,5 +925,13 @@
 	"costs_income_readback": "Med {times}×-regeln räcker er inkomst till en hyra på högst {limit}.",
 	"costs_income_private": "Bostadskorten visar bara om inkomsten räcker, aldrig själva inkomsten.",
 	"costs_error_number": "Skriv ett tal inom rimliga gränser.",
-	"costs_save": "Spara"
+	"costs_save": "Spara",
+	"theme_title": "Färger",
+	"theme_intro": "Välj färger för den här enheten. Ljust och mörkt följer enhetens inställning.",
+	"theme_lamp": "Lampljus",
+	"theme_door": "Grön dörr",
+	"theme_dusk": "Skymning",
+	"theme_navy": "Marin",
+	"theme_save": "Spara färger",
+	"listing_your_keys": "Era nycklar"
 }

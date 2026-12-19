@@ -142,10 +142,10 @@ fieldset.plain legend {
 }
 
 .summary-band {
-	background: var(--color-navy);
-	color: var(--color-navy-text);
+	background: var(--color-shell);
+	color: var(--color-shell-text);
 	padding: 0.85rem 1rem 0.75rem;
-	border-bottom: 4px solid var(--color-red);
+	border-bottom: 4px solid var(--color-rule);
 }
 
 .summary-title {
@@ -159,7 +159,7 @@ fieldset.plain legend {
 
 .summary-household {
 	margin: 0.15rem 0 0;
-	color: var(--color-navy-muted);
+	color: var(--color-shell-muted);
 	overflow-wrap: anywhere;
 }
 

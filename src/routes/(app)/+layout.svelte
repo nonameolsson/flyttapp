@@ -5,6 +5,8 @@
 	import SetupNudge from '#lib/install/SetupNudge.svelte';
 	import { rememberLandlordNames } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import HouseKey from '#lib/theme/HouseKey.svelte';
+	import { glow } from '#lib/theme/glow.svelte.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
@@ -40,7 +42,7 @@
 
 <header class="app-header">
 	<div class="bar">
-		<a href={resolve('/(app)')} class="brand">{m.app_name()}</a>
+		<a href={resolve('/(app)')} class="brand"><HouseKey lit={glow.lit} />{m.app_name()}</a>
 		<form method="POST" action="/logout" class="inline">
 			<button type="submit" class="link">{m.nav_sign_out()}</button>
 		</form>

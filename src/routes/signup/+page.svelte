@@ -15,7 +15,7 @@
 	<title>{m.signup_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<main class="narrow">
+<main class="narrow door">
 	<h1>{m.app_name()}</h1>
 
 	{#if !sent}
