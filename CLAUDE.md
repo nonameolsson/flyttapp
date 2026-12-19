@@ -32,10 +32,12 @@ The repository holds only the spec and README. No code has been written yet.
 
 ## Spec conventions
 
-- Open questions are marked **❓ Open** inline and collected in section 12.
-  When one is answered, update both places and keep the list numbering stable
-  (mark it answered rather than deleting it), and add a row to the decisions
-  log in section 13.
+- The spec is v1.0 and ready to build. Markers: **✅ Decided** (agreed with
+  the household), **🟡 Default** (chosen so building can start; may change),
+  **⏭️ Later** (not in v1). Do not build ⏭️ items unless asked.
+- Section 12 lists every question raised and its outcome; keep its numbering
+  stable. When a default is confirmed or changed, update the inline text and
+  section 12, and add a row to the decisions log in section 13.
 - Keep the spec in English. The app UI is Swedish (default) and English.
 - Bump the status/version line at the top of the spec on meaningful changes.
 - Milestones are in section 11; build in that order unless told otherwise.

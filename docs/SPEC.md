@@ -1,8 +1,14 @@
 # Flyttapp – Product specification
 
-Status: **Draft v0.6** (2026-12-19)
-Open questions are marked **❓ Open** and collected in [section 12](#12-open-questions).
-Decisions are marked **✅ Decided** and logged in [section 13](#13-decisions).
+Status: **v1.0 – ready to build** (2026-12-19)
+
+Markers used in this spec:
+
+- **✅ Decided**: agreed with the household; logged in [section 13](#13-decisions).
+- **🟡 Default**: not discussed in detail; a sensible default chosen so building can start. Change it any time without reworking the design.
+- **⏭️ Later**: deliberately left out of v1.
+
+Every question raised while writing the spec is listed with its outcome in [section 12](#12-open-questions).
 
 ## 1. Summary
 
@@ -30,7 +36,7 @@ so a tidy summary can be shared with landlords.
 ### Non-goals
 
 - Buying property. Only rentals are in scope.
-- A public, open-signup service. The app is built for one household first; other towns and shared setups (7.10, 7.11) make it reusable, but accounts stay invite-only. ❓ Open: should other households get their own accounts, or only copy a setup?
+- A public, open-signup service. The app is built for one household first; other towns and shared setups (7.10, 7.11) make it reusable, but accounts stay invite-only. 🟡 Default: other households copy a setup into their own instance (7.11); multi-household signup is ⏭️ Later.
 - Applying to listings on the user's behalf. The app links out to the source.
 - Storing personal identity numbers (personnummer) or other ID documents.
 
@@ -49,10 +55,10 @@ are shared by the household. Slider settings and alert thresholds are personal.
 | Criterion | Default | Notes |
 | --- | --- | --- |
 | Area | Simrishamn, **15 km** radius from the town center | ✅ Decided: the radius is configurable, default 15 km. Nearby villages inside the radius are included, with a lower distance score. |
-| Tenure | Rental only | First-hand and second-hand contracts both allowed. ❓ Open: are short-term / furnished sublets acceptable? |
+| Tenure | Rental only | First-hand and second-hand contracts both allowed. 🟡 Default: all contract types (including short-term and furnished) are shown, with the contract type as a label and a filter. |
 | Type | Apartment or house | Townhouse/radhus counts as a house. |
 | Rooms | 2–4 rooms | Swedish counting (rooms excluding kitchen). |
-| Rent | **8,000–10,000 SEK/month** | ✅ Decided: configurable, default 8,000–10,000. Listings up to ~10% over the max (about 11,000 by default) are still shown, with an "over budget" note, and are not hidden. ❓ Open: whether utilities (el, värme) are included in the comparison, and what happens to listings more than 10% over. |
+| Rent | **8,000–10,000 SEK/month** | ✅ Decided: configurable, default 8,000–10,000. Listings up to ~10% over the max (about 11,000 by default) are still shown, with an "over budget" note, and are not hidden. ✅ Decided: utilities (el, värme) are a user setting; by default they are added to the rent when the listing states them. ✅ Decided: how far over the max a listing may be before it is hidden is a user setting, default 10%. |
 | Pluses | Garden, balcony | Not required, but raise the score. |
 | Move-in date | Target date (set by the user) | ✅ Decided: a target move-in date setting. Listings available around that date rank higher (see section 6). |
 
@@ -71,7 +77,7 @@ Boio), and add more sources later. A scheduled job fetches the listings.
 | Qasa | Private and company rentals. Took over Blocket's rental listings when Blocket's housing category closed in 2025. | Public search pages / JSON used by the site | Check terms of use. |
 | Boio | Landlord listings, including Simrishamns Bostäder | Scrape public listing pages | Applying via Boio needs a subscription; the app only links. |
 | Simrishamns Bostäder (municipal housing company) | First-hand rentals | Own website / Boio | May require queue registration. ✅ Decided: tracking housing queues (queue time, yearly renewal) is a later phase, not v1. |
-| Other local landlords | First-hand rentals | One adapter per landlord site | ❓ Open: list of landlords to cover (research task). |
+| Other local landlords | First-hand rentals | One adapter per landlord site | 🟡 Default: ⏭️ Later. Build after the first two sources; research which landlords to cover when setting up each town (7.10). |
 | Hemnet | Mostly homes for sale; few rentals | Low priority | Hemnet's terms restrict automated collection. Include only if rentals appear and terms allow. |
 | Blocket (general) | Occasional rental ads outside the housing category | Search for keywords | Blocket's housing category no longer exists. |
 | HomeQ, Samtrygg, Bostad Direkt and similar | Rental platforms | Adapter per site if they have Simrishamn listings | Check coverage before building. |
@@ -80,7 +86,7 @@ Boio), and add more sources later. A scheduled job fetches the listings.
 
 Requirements for collection:
 
-- ✅ Decided: check for new listings **every hour**. ❓ Open: whether any source's terms of use require a lower frequency.
+- ✅ Decided: check for new listings **every hour**. 🟡 Default: each adapter checks the source's terms and robots.txt when it is built and uses a lower frequency if they require it.
 - Respect each site's terms of use and robots.txt, use a modest request rate, and identify the client honestly. Prefer official APIs or feeds where they exist.
 - Detect duplicates across sources (same address, rent and size) and merge them into one listing with several source links.
 - Keep a listing after it disappears from the source and mark it "removed at source" with the date.
@@ -119,7 +125,8 @@ score = round(100 × Σ(weight_i × subscore_i) / Σ(weight_i))
 - ✅ Decided: each factor has a slider from "don't care" (0) to "really important" (10), and the score is the plain weighted sum above. Start with this simplest version.
 - Missing data gives a neutral sub-score (0.5) and a "missing data" marker on the listing.
 - Changing a slider re-ranks the list immediately (computed on read or recalculated in the background).
-- ✅ Decided (rent): listings up to ~10% over the max rent are shown with a note, not hidden. ❓ Open: should any other criteria be hard filters instead of only lowering the score?
+- ✅ Decided (rent): listings over the max rent are shown with a note up to a user-set limit (default 10% over), and hidden beyond it.
+- 🟡 Default: rent and search radius are the only hard filters. Everything else (rooms, type, balcony, etc.) only affects the score, and users can add filters in the feed (7.2).
 
 ## 7. Features
 
@@ -151,8 +158,8 @@ score = round(100 × Σ(weight_i × subscore_i) / Σ(weight_i))
 - Web push notifications through the installed PWA (works on Android and on iOS 16.4+ when added to the home screen).
 - ✅ Decided: a user is alerted when a **new** listing reaches their personal score threshold. The threshold is per user, defaults to **70/100**, and each user can change it in settings.
 - Alert text: score, rent, rooms, area, and a link to the listing in the app.
-- Quiet hours per user. ❓ Open: wanted, and which hours?
-- Fallback channel if push fails. ❓ Open: email, or nothing?
+- ✅ Decided: quiet hours per user, default **22:00–07:00**. Alerts during quiet hours are held and sent in the morning. Each user sets their own hours.
+- 🟡 Default: no fallback channel in v1; email fallback is ⏭️ Later.
 - Optional daily digest of everything new.
 
 ### 7.5 Finances and landlord summary
@@ -165,7 +172,7 @@ Stored per household member:
 - Optional: references, current housing and landlord, pets, smoking.
 
 Not stored: personal identity numbers, bank details, copies of ID, or payslips.
-❓ Open: should payslips or an employment certificate be uploadable as attachments for the summary?
+🟡 Default: no document uploads in v1, which matches the rule above. The household sends documents directly to a landlord when asked. Uploads are ⏭️ Later and would need a change to this rule.
 
 **Landlord summary page**
 
@@ -182,14 +189,14 @@ Not stored: personal identity numbers, bank details, copies of ID, or payslips.
 - Templates fill in placeholders from the listing and finance profile: `{address}`, `{rent}`, `{landlord}`, `{move_in}`, `{our_names}`, `{summary_link}`.
 - One tap on a listing copies the filled message to the clipboard, or opens the source's contact form / an email draft, and offers to set status to **Applied**.
 - The sent text is saved as a note on the listing, so both users see what was sent.
-- ❓ Open: copy-and-paste only, or also send email from the app?
+- 🟡 Default: copy to the clipboard, or open the user's own email app (mailto) with the message filled in. Sending email from the app is ⏭️ Later.
 
 ### 7.7 Reminders for saved listings
 
 - When a saved (not yet applied) listing has a known closing date, the app sends a push reminder before it, e.g. 24 hours and 2 hours ahead.
 - When no closing date is known, a reminder is sent if a saved listing is older than a set number of days, since many rentals go quickly.
 - If the source removes a saved listing, users are notified so they can update its status.
-- ❓ Open: default reminder times.
+- 🟡 Default: reminders 24 hours and 2 hours before a known closing date; when no date is known, a reminder after 3 days in Saved. Users can change these in settings.
 
 ### 7.8 Map with commute times
 
@@ -200,7 +207,7 @@ Not stored: personal identity numbers, bank details, copies of ID, or payslips.
 - ✅ Decided: public transport times (Skånetrafiken data via Trafiklab / ResRobot) come in a **later phase**, not at launch.
 - Commute time can be used as a scoring factor (section 6) in place of, or next to, distance to center.
 - Travel times are computed once per listing and place, and cached.
-- ❓ Open: routing source for walking, cycling and driving (e.g. OpenRouteService), and the source for default places (e.g. OpenStreetMap).
+- 🟡 Default: OpenRouteService for walking, cycling and driving times, and OpenStreetMap (Overpass) for default places. Both are free for this volume; results are cached.
 
 ### 7.9 Scam flagging
 
@@ -225,12 +232,12 @@ Each listing is checked against warning signs, and a flagged listing shows a cle
 
 - A household can export its **setup**: search areas, criteria, slider weights, alert threshold, sources and message templates (without personal data, finances or notes).
 - Export as a link or file; another household can import it as a starting point.
-- ❓ Open: is this for friends and family using their own copy of the app, or for other households inside this app? This decides whether multi-household signup is needed (see section 2).
+- 🟡 Default: a setup is exported as a file or link that another household imports into their own copy of the app. Other households inside this app (multi-household signup) is ⏭️ Later.
 
 ### 7.12 Language
 
 - Full UI in **Swedish and English**, switchable per user. Swedish is the default.
-- Listing text is shown as collected (usually Swedish). ❓ Open: automatic translation wanted?
+- ✅ Decided: listing text is shown as collected (usually Swedish), with no automatic translation.
 
 ### 7.13 Settings
 
@@ -245,7 +252,7 @@ Each listing is checked against warning signs, and a flagged listing shows a cle
 | --- | --- |
 | `household` | id, name, created_at |
 | `user` | id, household_id, email, display_name, language |
-| `user_preferences` | user_id, weights per factor, alert_threshold, quiet_hours, target_move_in, rent_min, rent_max, radius_km, criteria overrides |
+| `user_preferences` | user_id, weights per factor, alert_threshold, quiet_hours, target_move_in, rent_min, rent_max, over_budget_pct, include_utilities, radius_km, reminder times, criteria overrides |
 | `listing` | id, title, description, address, lat/lng, area, type, rooms, size_m2, rent_sek, utilities_included, balcony, garden, build_year, available_from, contract_type, first_seen_at, last_seen_at, removed_at |
 | `listing_source` | listing_id, source, external_id, url, posted_at, raw_payload |
 | `listing_image` | listing_id, url, position |
@@ -294,7 +301,7 @@ awkward.
   - Secrets (Supabase keys, VAPID keys, API keys) live only in the hosting provider's environment settings, never in the repository.
   - Fixtures and examples use made-up data.
 
-## 11. Milestones (proposed)
+## 11. Milestones
 
 1. **MVP:** login for two users and household, manual listing entry, one or two source adapters (Qasa, Boio), scoring with sliders, status and notes, Swedish/English UI.
 2. **Alerts:** PWA install, web push on high scores, more source adapters, duplicate detection.
@@ -303,25 +310,27 @@ awkward.
 5. **Map and reach:** map with commute times (walking, cycling, driving) and default places, other towns, setup sharing, source health view, digest, remaining adapters.
 6. **Later:** public transport travel times (Skånetrafiken); housing queue tracking (queue time, yearly renewal reminders).
 
-## 12. Open questions
+## 12. Open questions (all resolved for v1)
+
+Each question raised while writing the spec, and its outcome. Numbering is kept stable.
 
 1. ~~Which nearby villages count, and what is the maximum distance from central Simrishamn?~~ **Answered:** configurable radius, default 15 km from the center. See section 13.
-2. Hard maximum rent, and are utilities included when comparing rent? *(Partly answered: configurable range, default 8,000–10,000; up to ~10% over is shown with a note. Still open: utilities, and listings more than 10% over.)*
-3. Are second-hand, short-term or furnished contracts acceptable?
+2. ~~Hard maximum rent, and are utilities included when comparing rent?~~ **Answered:** configurable range, default 8,000–10,000; over-budget cutoff is a user setting (default 10% over, shown with a note); utilities are a user setting, added to rent by default when stated.
+3. ~~Are second-hand, short-term or furnished contracts acceptable?~~ **🟡 Default:** all shown, labelled and filterable.
 4. ~~Target move-in date or window?~~ **Answered:** a target date setting; listings available around it rank higher.
-5. Is the household registered in Simrishamns Bostäder's queue (and other local queues)? *(Queue tracking in the app is a later phase, not v1.)*
-6. Which local landlords should get adapters? (Research task.)
+5. ~~Is the household registered in Simrishamns Bostäder's queue (and other local queues)?~~ **⏭️ Later:** queue tracking is a later phase. (Registering in local queues is worth doing outside the app now.)
+6. ~~Which local landlords should get adapters?~~ **⏭️ Later:** research per town when it is set up; first build Qasa and Boio.
 7. ~~Does "newness" mean how fresh the listing is, how new the building is, or both?~~ **Answered:** condition described in the listing first, then construction or renovation year; missing year is neutral.
-8. Should some criteria be hard filters rather than only score factors? *(Partly answered: rent up to ~10% over max is shown, not hidden.)*
-9. Default alert threshold, quiet hours, and a fallback channel (email)? *(Partly answered: threshold is per user, default 70/100, adjustable. Quiet hours and fallback still open.)*
-10. Should documents (payslips, employment certificate) be uploadable for the landlord summary?
-11. Automatic translation of listing text into English?
+8. ~~Should some criteria be hard filters rather than only score factors?~~ **🟡 Default:** only rent (with the over-budget cutoff) and search radius are hard filters.
+9. ~~Default alert threshold, quiet hours, and a fallback channel (email)?~~ **Answered:** threshold 70/100 per user; quiet hours 22:00–07:00 per user, held until morning. **🟡 Default:** no email fallback in v1.
+10. ~~Should documents (payslips, employment certificate) be uploadable for the landlord summary?~~ **🟡 Default:** no, not in v1 (⏭️ Later).
+11. ~~Automatic translation of listing text into English?~~ **Answered:** no; original text only.
 12. ~~Final hosting choice: Vercel or Cloudflare?~~ **Answered:** Vercel, with SvelteKit + TypeScript and Supabase. See section 13.
-13. How often may each source be checked, given its terms of use? *(Partly answered: hourly, triggered by a Supabase scheduled job. Still open: whether a source's terms require less often.)*
-14. Message templates: copy-and-paste only, or send email from the app?
-15. Default reminder times for saved listings?
+13. ~~How often may each source be checked, given its terms of use?~~ **Answered:** hourly via a Supabase scheduled job. **🟡 Default:** lower per source if its terms require it, checked when each adapter is built.
+14. ~~Message templates: copy-and-paste only, or send email from the app?~~ **🟡 Default:** copy, or open the user's email app; sending from the app is ⏭️ Later.
+15. ~~Default reminder times for saved listings?~~ **🟡 Default:** 24 h and 2 h before closing; 3 days in Saved when no date is known.
 16. ~~Which places and travel modes for commute times?~~ **Answered:** own places plus default places per town; walking, cycling and driving at launch, public transport later. See section 13.
-17. Setup sharing: for other households inside this app (needs signup), or as a file for their own copy?
+17. ~~Setup sharing: for other households inside this app (needs signup), or as a file for their own copy?~~ **🟡 Default:** file or link for their own copy; multi-household signup is ⏭️ Later.
 
 ## 13. Decisions
 
@@ -350,3 +359,8 @@ awkward.
 | 2026-12-19 | Target move-in date setting; listings available around it rank higher. | §4, §6, Q4 |
 | 2026-12-19 | Housing queue tracking (queue time, yearly renewal) is a later phase, not v1. | §5, §11, Q5 |
 | 2026-12-19 | "Newness" = condition described in the listing first, then construction or renovation year; a missing year is neutral, not a penalty. | §6, Q7 |
+| 2026-12-19 | Alert quiet hours per user, default 22:00–07:00; alerts are held until morning. | §7.4, Q9 |
+| 2026-12-19 | Listing text is shown in the original language only; no automatic translation. | §7.12, Q11 |
+| 2026-12-19 | Whether utilities count toward rent is a user setting; by default they are added when the listing states them. | §4, Q2 |
+| 2026-12-19 | How far over the max rent a listing may be before it is hidden is a user setting, default 10% (shown with a note). | §4, §6, Q2, Q8 |
+| 2026-12-19 | Spec finalized as v1.0: remaining questions given labelled defaults (🟡) or moved to later (⏭️). | §12 |
