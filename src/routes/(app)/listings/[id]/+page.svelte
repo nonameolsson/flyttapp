@@ -2,6 +2,8 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { formatQueueMonth } from '#lib/queues.ts';
 	import {
 		contractLabel,
 		factorHint,
@@ -332,6 +334,19 @@
 					</button>
 				{/if}
 			</div>
+			{#each data.queues as queue (queue.id)}
+				{@const params = {
+					queue: sourceText(queue.landlord_id ?? ''),
+					month: formatQueueMonth(queue.joined_on, getLocale())
+				}}
+				<p class="queue-line small">
+					<a href={resolve('/(app)/search/queues')}>
+						{queue.user_id === data.userId
+							? m.queue_listing_you(params)
+							: m.queue_listing_member({ ...params, name: data.members[queue.user_id] ?? '' })}
+					</a>
+				</p>
+			{/each}
 		</div>
 	</div>
 
@@ -905,6 +920,11 @@
 
 	.source-links li {
 		margin: 0;
+	}
+
+	/* "In the queue since", for a landlord a member queues with (spec 7.14) */
+	.queue-line {
+		margin: 0.45rem 0 0;
 	}
 
 	.source-links a {

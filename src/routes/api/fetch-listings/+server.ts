@@ -3,7 +3,13 @@ import { error, json } from '@sveltejs/kit';
 import { FETCH_SECRET } from '$app/env/private';
 import { pruneNotifications } from '#lib/server/notifications.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
-import { fetchListings, runAlerts, runPlaces, runReminders } from '#lib/server/operations.ts';
+import {
+	fetchListings,
+	runAlerts,
+	runPlaces,
+	runQueueReminders,
+	runReminders
+} from '#lib/server/operations.ts';
 import type { RequestHandler } from './$types';
 
 /**
@@ -14,7 +20,8 @@ import type { RequestHandler } from './$types';
  *
  * After fetching it sends push alerts for new listings (spec 7.4); this also
  * sends alerts held during quiet hours, so it runs even if every source failed.
- * Then it sends reminders for saved listings and booked viewings (spec 7.7).
+ * Then it sends reminders for saved listings and booked viewings (spec 7.7)
+ * and for housing queues to renew (spec 7.14).
  * Both are kept as in-app notifications; old ones are pruned here. Last,
  * with the time that is left, it looks up default places for new search
  * areas and computes missing travel times (spec 7.8).
@@ -47,11 +54,12 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	const failed = results.filter((result) => result.error);
 	const alerts = await runAlerts(admin, url.origin);
 	const reminders = await runReminders(admin, url.origin);
+	const queueReminders = await runQueueReminders(admin, url.origin);
 	await pruneNotifications(admin);
 	const places = await runPlaces(admin, { deadline: startedAt + PLACES_UNTIL_MS });
 
 	return json(
-		{ results, alerts, reminders, places },
+		{ results, alerts, reminders, queueReminders, places },
 		{ status: results.length > 0 && failed.length === results.length ? 502 : 200 }
 	);
 };

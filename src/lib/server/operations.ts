@@ -3,6 +3,7 @@ import type { Database } from '#lib/supabase/database.types.ts';
 import { sendAlerts, type AlertRunResult } from './alerts.ts';
 import { computeTravelTimes, refreshDefaultPlaces } from './places.ts';
 import { vapidDetails, webPushSender } from './push.ts';
+import { sendQueueReminders, type QueueReminderRunResult } from './queue-reminders.ts';
 import { sendReminders, type ReminderRunResult } from './reminders.ts';
 import {
 	loadAdapters,
@@ -148,6 +149,27 @@ export async function runReminders(
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
 		console.error('Sending reminders failed', message);
+		return { error: message.slice(0, 1000) };
+	}
+}
+
+export type QueueRemindersOutcome = QueueReminderRunResult | { error: string };
+
+/**
+ * Sends the due renewal reminders for housing queues (spec 7.14). Without
+ * VAPID keys nothing is pushed, but reminders are still kept in the in-app
+ * list.
+ */
+export async function runQueueReminders(
+	admin: SupabaseClient<Database>,
+	origin: string
+): Promise<QueueRemindersOutcome> {
+	const vapid = vapidDetails(origin);
+	try {
+		return await sendQueueReminders(admin, vapid ? webPushSender(vapid) : null);
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		console.error('Sending queue reminders failed', message);
 		return { error: message.slice(0, 1000) };
 	}
 }

@@ -625,6 +625,40 @@ export type Database = {
 					}
 				];
 			};
+			housing_queue: {
+				Row: HousingQueueRow;
+				Insert: HousingQueueFields & { user_id: string; joined_on: string };
+				Update: HousingQueueFields & { user_id?: string; joined_on?: string };
+				Relationships: [
+					{
+						foreignKeyName: 'housing_queue_landlord_id_fkey';
+						columns: ['landlord_id'];
+						isOneToOne: false;
+						referencedRelation: 'landlord';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			queue_reminder: {
+				Row: {
+					id: string;
+					queue_id: string;
+					user_id: string;
+					due_on: string;
+					lead_days: number;
+					created_at: string;
+					sent_at: string | null;
+				};
+				Insert: {
+					queue_id: string;
+					user_id: string;
+					due_on: string;
+					lead_days: number;
+					sent_at?: string | null;
+				};
+				Update: { sent_at?: string | null };
+				Relationships: [];
+			};
 			notification: {
 				Row: NotificationRow;
 				Insert: {
@@ -845,6 +879,11 @@ export type Database = {
 				Args: never;
 				Returns: PendingReminderRecipient[];
 			};
+			/** Renewal reminders for housing queues that are due now (spec 7.14). */
+			pending_queue_reminders: {
+				Args: never;
+				Returns: PendingQueueReminderRecipient[];
+			};
 			preview_summary: {
 				Args: { p_fields: SummaryField[]; p_rent?: number | null };
 				Returns: SummaryPayload;
@@ -977,7 +1016,13 @@ export type LandlordSuggestion = Database['public']['Tables']['landlord_suggesti
 export type ReminderKind = 'deadline' | 'viewing' | 'saved' | 'removed';
 
 /** What an in-app notification is about: an alert, a reminder, or a summary of several. */
-export type NotificationKind = 'alert' | 'alert_summary' | ReminderKind | 'reminder_summary';
+export type NotificationKind =
+	| 'alert'
+	| 'alert_summary'
+	| ReminderKind
+	| 'reminder_summary'
+	/** A housing queue to renew (spec 7.14). */
+	| 'queue';
 
 export type NotificationRow = {
 	id: string;
@@ -1015,6 +1060,49 @@ export type PendingReminderRecipient = {
 		/** The reminders already sent to this member about the listing. */
 		sent: { kind: ReminderKind; target_at: string; lead_hours: number }[];
 	})[];
+};
+
+/** The columns of a housing queue that members set (spec 7.14). */
+export type HousingQueueFields = {
+	/** The landlord in the catalog, when the queue is one of theirs. */
+	landlord_id?: string | null;
+	/** The queue's name when it is not in the catalog. */
+	name?: string | null;
+	/** The login page; https only. */
+	url?: string | null;
+	/** Null when the queue never needs renewing. */
+	renew_every_months?: number | null;
+	/** Null means joined_on. */
+	last_renewed_on?: string | null;
+	note?: string | null;
+};
+
+export type HousingQueueRow = Required<HousingQueueFields> & {
+	id: string;
+	household_id: string;
+	/** Whose queue it is. */
+	user_id: string;
+	joined_on: string;
+	created_at: string;
+	updated_at: string;
+};
+
+/** One entry of public.pending_queue_reminders(): a member and their queues with reminders due. */
+export type PendingQueueReminderRecipient = {
+	user_id: string;
+	language: Language;
+	preferences: Pick<UserPreferences, 'quiet_hours_start' | 'quiet_hours_end' | 'time_zone'>;
+	subscriptions: Pick<PushSubscriptionRow, 'id' | 'endpoint' | 'p256dh' | 'auth'>[];
+	queues: {
+		id: string;
+		/** The catalog landlord's name, or the queue's own. */
+		name: string;
+		url: string | null;
+		/** The renewal date, "2027-01-15". */
+		due_on: string;
+		/** Every reminder for this date that has come and was not sent (30, 7, 0, -7), largest first. */
+		lead_days: number[];
+	}[];
 };
 
 /** One entry of public.pending_alerts(): a member and the new listings to consider. */
