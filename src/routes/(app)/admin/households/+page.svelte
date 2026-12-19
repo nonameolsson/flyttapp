@@ -1,0 +1,266 @@
+<script lang="ts">
+	import { enhance, type SubmitFunction } from '$app/forms';
+	import { isFetched } from '#lib/landlords.ts';
+	import { sourceLabel } from '#lib/listings/labels.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import type { FetchedSourceName } from '#lib/supabase/database.types.ts';
+	import type { PageProps } from './$types';
+
+	let { data, form }: PageProps = $props();
+
+	const locale = $derived(getLocale() === 'sv' ? 'sv-SE' : 'en-GB');
+	const formatTime = (iso: string | null) =>
+		iso
+			? new Date(iso).toLocaleString(locale, {
+					dateStyle: 'short',
+					timeStyle: 'short',
+					timeZone: 'Europe/Stockholm'
+				})
+			: '–';
+
+	const landlordNames = $derived(new Map(data.landlords.map((l) => [l.id, l.name])));
+	const source = (name: string) =>
+		landlordNames.get(name) ??
+		(name in sourceLabel ? sourceLabel[name as FetchedSourceName]() : name);
+
+	/** The form whose request is running: its button is disabled until the answer comes back. */
+	let pending = $state<string | null>(null);
+
+	function submitting(key: string): SubmitFunction {
+		return () => {
+			pending = key;
+			return async ({ update }) => {
+				await update({ reset: false });
+				pending = null;
+			};
+		};
+	}
+</script>
+
+<svelte:head>
+	<title>{m.admin_nav_households()} · {m.admin_title()} · {m.app_name()}</title>
+</svelte:head>
+
+<h1>{m.admin_nav_households()}</h1>
+<p class="muted">{m.admin_households_intro()}</p>
+
+{#if form && 'householdRemoved' in form && form.householdRemoved}
+	<p role="status" class="success">{m.admin_household_removed()}</p>
+{/if}
+
+{#each data.households as household (household.id)}
+	<section class="card household" aria-labelledby="household-{household.id}">
+		<h2 id="household-{household.id}">{household.name}</h2>
+		<p class="muted small">
+			{m.admin_household_meta({
+				created: formatTime(household.created_at),
+				listings: household.listings,
+				latest: formatTime(household.last_listing_at)
+			})}
+		</p>
+		<p class="people">
+			{#each household.members as member (member.email)}
+				<span class="person">
+					{member.display_name ? `${member.display_name} · ` : ''}{member.email}
+					{#if member.admin}<span class="stamp status">{m.admin_badge()}</span>{/if}
+				</span>
+			{/each}
+			{#each household.invitations as invitation (invitation.email)}
+				<span class="person">
+					{invitation.email}
+					<span class="stamp status">{m.household_waiting()}</span>
+				</span>
+			{/each}
+		</p>
+
+		{#if household.areas.length === 0}
+			<p class="muted">{m.admin_no_areas()}</p>
+		{:else}
+			<ul class="areas">
+				{#each household.areas as area (area.id)}
+					<li>
+						<span>
+							<strong>{area.name}</strong>
+							<span class="muted small">
+								{area.center_lat}, {area.center_lng}
+								{#if area.qasa_area}· {source('qasa')} {area.qasa_area}{/if}
+								{#each area.landlords as landlord (landlord)}· {source(landlord)}{/each}
+							</span>
+						</span>
+						<form
+							method="POST"
+							action="?/removeArea"
+							use:enhance={submitting(`remove-${area.id}`)}
+							class="inline"
+						>
+							<input type="hidden" name="id" value={area.id} />
+							<input type="hidden" name="household" value={household.id} />
+							<button
+								type="submit"
+								class="link"
+								disabled={pending === `remove-${area.id}`}
+								aria-label={m.admin_area_remove_named({ name: area.name })}
+							>
+								{m.admin_area_remove()}
+							</button>
+						</form>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+
+		<details>
+			<summary>{m.admin_area_add_title()}</summary>
+			<form method="POST" action="?/addArea" use:enhance={submitting(`add-${household.id}`)}>
+				<input type="hidden" name="household" value={household.id} />
+				<div class="row">
+					<label>
+						{m.area_name_label()}
+						<input name="name" maxlength="100" required />
+					</label>
+					<label>
+						{m.area_center_label()}
+						<input name="center" inputmode="decimal" placeholder="55.5565, 14.3532" required />
+					</label>
+				</div>
+				<label class="checkbox">
+					<input type="checkbox" name="qasa" checked />
+					{m.area_qasa_label()}
+				</label>
+				<label>
+					{m.area_qasa_area_label()}
+					<input
+						name="qasa_area"
+						maxlength="103"
+						placeholder="se/…"
+						autocapitalize="off"
+						spellcheck="false"
+					/>
+				</label>
+				{#each data.landlords as landlord (landlord.id)}
+					<label class="checkbox">
+						<input type="checkbox" name="landlords" value={landlord.id} />
+						<span>
+							{m.area_landlord_option({
+								landlord: landlord.name,
+								municipality: landlord.municipality
+							})}
+							<span class="muted small">
+								· {isFetched(landlord.id) ? m.landlord_fetched() : m.landlord_listed()}
+							</span>
+						</span>
+					</label>
+				{/each}
+				<button type="submit" class="secondary" disabled={pending === `add-${household.id}`}>
+					{m.area_add()}
+				</button>
+			</form>
+		</details>
+
+		{#if form && 'household' in form && form.household === household.id}
+			{#if 'areaError' in form && form.areaError}
+				<p class="error" role="alert">{form.areaError}</p>
+			{:else if 'householdError' in form && form.householdError}
+				<p class="error" role="alert">{form.householdError}</p>
+			{:else if 'areaSaved' in form && form.areaSaved}
+				<p role="status" class="success">{m.area_saved()}</p>
+			{:else if 'areaRemoved' in form && form.areaRemoved}
+				<p role="status" class="success">{m.admin_area_removed()}</p>
+			{/if}
+		{/if}
+
+		{#if household.members.length === 0}
+			<form
+				method="POST"
+				action="?/removeHousehold"
+				use:enhance={submitting(`household-${household.id}`)}
+				class="inline"
+			>
+				<input type="hidden" name="id" value={household.id} />
+				<button type="submit" class="danger" disabled={pending === `household-${household.id}`}>
+					{m.admin_household_remove()}
+				</button>
+			</form>
+		{/if}
+	</section>
+{/each}
+
+<section class="card" aria-labelledby="admin-create">
+	<h2 id="admin-create">{m.admin_create_title()}</h2>
+	<p class="muted small">{m.admin_create_hint()}</p>
+	<form method="POST" action="?/createHousehold" use:enhance={submitting('create')}>
+		<div class="row">
+			<label>
+				{m.household_name_label()}
+				<input
+					name="name"
+					maxlength="100"
+					required
+					value={form && 'values' in form ? form.values?.name : ''}
+				/>
+			</label>
+			<label>
+				{m.login_email_label()}
+				<input
+					name="email"
+					type="email"
+					autocomplete="off"
+					required
+					value={form && 'values' in form ? form.values?.email : ''}
+				/>
+			</label>
+		</div>
+		<button type="submit" disabled={pending === 'create'}>{m.admin_create_submit()}</button>
+		{#if form && 'createError' in form && form.createError}
+			<p class="error" role="alert">{form.createError}</p>
+		{/if}
+		{#if form && 'created' in form && form.created}
+			<p role="status" class="success">{form.created}</p>
+		{/if}
+	</form>
+</section>
+
+<style>
+	.household {
+		display: grid;
+		gap: 0.5rem;
+	}
+
+	.household h2,
+	.household p {
+		margin: 0;
+	}
+
+	.people {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 1rem;
+		overflow-wrap: anywhere;
+	}
+
+	.areas {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+	}
+
+	.areas li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.25rem 0.75rem;
+		margin: 0;
+		padding: 0.3rem 0;
+		border-bottom: 1px dashed var(--color-border);
+	}
+
+	.household details form {
+		margin-top: 0.5rem;
+	}
+
+	.household > form.inline {
+		justify-self: start;
+	}
+</style>

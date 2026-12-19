@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { resolve } from '$app/paths';
 	import { isFetched, type LandlordErrors } from '#lib/landlords.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -78,10 +77,9 @@
 {/snippet}
 
 <svelte:head>
-	<title>{m.admin_landlords_title()} · {m.app_name()}</title>
+	<title>{m.admin_landlords_title()} · {m.admin_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<p><a href={resolve('/(app)/admin')}>← {m.admin_title()}</a></p>
 <h1>{m.admin_landlords_title()}</h1>
 <p class="muted">{m.admin_landlords_intro()}</p>
 

@@ -1,0 +1,106 @@
+import { fail } from '@sveltejs/kit';
+import { SUPABASE_SECRET_KEY } from '$app/env/private';
+import { parseAreaForm } from '#lib/area.ts';
+import { databaseErrorMessage } from '#lib/errors.ts';
+import { formText } from '#lib/form.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { requireAdmin } from '#lib/server/admin.ts';
+import { loadLandlords } from '#lib/server/landlords.ts';
+import { createAdminClient } from '#lib/server/supabase.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+/** Households: every household with its members and search areas, and starting a new one. */
+
+export const load: PageServerLoad = async ({ locals }) => {
+	await requireAdmin(locals);
+	const [overview, landlords] = await Promise.all([
+		locals.supabase.rpc('admin_overview'),
+		loadLandlords(locals.supabase)
+	]);
+	if (overview.error) console.error('Admin: loading households failed', overview.error.message);
+	return { households: overview.data ?? [], landlords };
+};
+
+export const actions: Actions = {
+	/** Starts a household for someone new and invites them (or adds them, if they have an account). */
+	createHousehold: async ({ request, locals, url }) => {
+		await requireAdmin(locals);
+		const form = await request.formData();
+		const name = formText(form, 'name');
+		const email = formText(form, 'email').toLowerCase();
+		const values = { name, email };
+
+		const { data, error } = await locals.supabase.rpc('admin_create_household', {
+			p_name: name,
+			p_email: email
+		});
+		if (error || !data) {
+			return fail(400, { values, createError: databaseErrorMessage(error?.message) });
+		}
+		if (data.result === 'joined') {
+			return { created: m.household_member_joined({ email }) };
+		}
+
+		// A new person: Supabase sends the invitation email, and creating their
+		// account adds them to the new household (see handle_new_user()).
+		const undo = () =>
+			locals.supabase.rpc('admin_remove_household', { p_household: data.household_id });
+		if (!SUPABASE_SECRET_KEY) {
+			await undo();
+			return fail(500, { values, createError: m.error_invites_not_configured() });
+		}
+		const { error: sendError } = await createAdminClient().auth.admin.inviteUserByEmail(email, {
+			redirectTo: `${url.origin}/auth/confirm`
+		});
+		if (sendError) {
+			console.error('Sending invitation failed', sendError.message);
+			await undo();
+			return fail(502, { values, createError: m.error_invite_email_failed() });
+		}
+		return { created: m.household_invite_sent({ email }) };
+	},
+
+	removeHousehold: async ({ request, locals }) => {
+		await requireAdmin(locals);
+		const id = formText(await request.formData(), 'id');
+		const { error } = await locals.supabase.rpc('admin_remove_household', { p_household: id });
+		if (error)
+			return fail(400, { household: id, householdError: databaseErrorMessage(error.message) });
+		return { householdRemoved: true };
+	},
+
+	addArea: async ({ request, locals }) => {
+		await requireAdmin(locals);
+		const form = await request.formData();
+		const household = formText(form, 'household');
+		const parsed = parseAreaForm(
+			form,
+			(await loadLandlords(locals.supabase)).map((landlord) => landlord.id)
+		);
+		if (!parsed.ok) {
+			return fail(400, { household, areaError: m.admin_area_invalid() });
+		}
+		const area = parsed.value;
+		const { error } = await locals.supabase.rpc('admin_add_search_area', {
+			p_household: household,
+			p_name: area.name,
+			p_center_lat: area.center_lat,
+			p_center_lng: area.center_lng,
+			p_qasa_area: area.qasa_area,
+			p_landlords: area.landlords
+		});
+		if (error) return fail(400, { household, areaError: databaseErrorMessage(error.message) });
+		return { household, areaSaved: true };
+	},
+
+	removeArea: async ({ request, locals }) => {
+		await requireAdmin(locals);
+		const form = await request.formData();
+		const household = formText(form, 'household');
+		const { error } = await locals.supabase.rpc('admin_remove_search_area', {
+			p_area: formText(form, 'id')
+		});
+		if (error) return fail(400, { household, areaError: m.error_generic() });
+		return { household, areaRemoved: true };
+	}
+};
