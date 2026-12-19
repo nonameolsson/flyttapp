@@ -21,6 +21,12 @@ export const variables = defineEnvVars({
 		description:
 			'Supabase secret key (sb_secret_...), or the legacy service_role key. Server only; used to send invitations and save fetched listings.'
 	},
+	PUBLIC_PRIVACY_CONTACT: {
+		public: true,
+		schema: optional,
+		description:
+			'Who runs this installation and how to reach them about personal data (GDPR), e.g. "Jane Doe, privacy@example.com". Shown on /privacy.'
+	},
 	PUBLIC_VAPID_PUBLIC_KEY: {
 		public: true,
 		schema: optional,
