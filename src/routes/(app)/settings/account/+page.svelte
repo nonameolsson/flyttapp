@@ -238,6 +238,20 @@
 	</form>
 </details>
 
+<section class="card export-data" aria-labelledby="export-title">
+	<h2 id="export-title">{m.export_title()}</h2>
+	<p class="muted">{m.export_intro()}</p>
+	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- a file, not a page -->
+	<a
+		class="button secondary"
+		href={resolve('/(app)/settings/account/export.json')}
+		download
+		data-sveltekit-reload
+	>
+		{m.export_button()}
+	</a>
+</section>
+
 <form method="POST" action="/logout" class="sign-out">
 	<button type="submit" class="secondary">{m.nav_sign_out()}</button>
 </form>

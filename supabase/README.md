@@ -11,6 +11,7 @@ Database schema, row-level security and auth settings for Flyttapp.
 
 - Anyone can create an account on `/signup` with their email address. Supabase sends a link and a six-digit code; once confirmed, the new account has no household and the app asks them to create one (`/onboarding`). An address that already has an account just gets a sign-in email, so the page never reveals who is registered.
 - This needs **Allow new users to sign up** turned on in Supabase (see below). With it off, `/signup` says that sign-up is closed and accounts come only by invitation, as before.
+- Settings > Account has a "Download my data" card: `public.export_my_data()` returns one JSON document with the signed-in user's own rows and their household's shared data (see the function's header for what stays out). **When you add a table with personal data, update `export_my_data()` too**, and its test `sql-tests/99zzzz_export_my_data.sql`.
 - `/privacy` is the privacy notice (GDPR). Set `PUBLIC_PRIVACY_CONTACT` in Vercel to who runs the installation and how to reach them.
 - That person invites the second member from the app's household page. The app records the invitation and asks Supabase to send the email; when the account is created, the database adds it to the household (`handle_new_user()`).
 - A household holds two people. Listings, statuses, notes and finances are shared; `user_preferences` (slider weights, alert threshold, quiet hours, search criteria) and the language are per user.

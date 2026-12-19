@@ -19,7 +19,7 @@ vocabulary for features; refer to them in issues, PRs and commits.
 The app foundation is in place: SvelteKit + TypeScript scaffold, Supabase
 schema with row-level security, email sign-in with open sign-up (spec 7.1),
 households of two members (a member can remove the other or leave;
-`leave_household()`; and delete their own account, `src/lib/server/account.ts`), and per-user settings. On top of it: listings (manual entry with
+`leave_household()`; delete their own account, `src/lib/server/account.ts`; and download their data, `export_my_data()`), and per-user settings. On top of it: listings (manual entry with
 Facebook paste, hourly fetching from Qasa and Simrishamns Bostäder) and
 per-user scoring with sliders, and status tracking, shared notes and "not
 interested" per listing (spec 7.3). That completes milestone 1 (spec section
@@ -189,6 +189,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - New tables: enable RLS, scope rows to the household with
   `private.current_household_id()`, grant only what is needed (the API does
   not expose new tables automatically), and add SQL tests.
+  A table with personal data also goes into `public.export_my_data()` (the
+  member's data download, spec 10).
 - Paraglide loads its plugins from cdn.jsdelivr.net at build time.
 
 ## Spec conventions
