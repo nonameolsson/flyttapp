@@ -29,6 +29,11 @@ export type CostSettings = {
 	internetMonth: number;
 	otherMonth: number;
 	incomeMultiple: number;
+	/** Deposit in monthly rents when the listing does not say. */
+	depositMonths: number;
+	/** One-time estimates, SEK. */
+	movingHelp: number;
+	moveInOther: number;
 };
 
 export const DEFAULT_COSTS: CostSettings = {
@@ -37,7 +42,10 @@ export const DEFAULT_COSTS: CostSettings = {
 	waterMonth: 200,
 	internetMonth: 350,
 	otherMonth: 0,
-	incomeMultiple: 3
+	incomeMultiple: 3,
+	depositMonths: 0,
+	movingHelp: 5000,
+	moveInOther: 0
 };
 
 type CostColumns = Pick<
@@ -48,6 +56,9 @@ type CostColumns = Pick<
 	| 'cost_internet_month'
 	| 'cost_other_month'
 	| 'income_multiple'
+	| 'move_in_deposit_months'
+	| 'move_in_moving_help'
+	| 'move_in_other'
 >;
 
 function numberOr(value: unknown, fallback: number): number {
@@ -63,7 +74,10 @@ export function costSettings(household: Partial<CostColumns>): CostSettings {
 		waterMonth: numberOr(household.cost_water_month, DEFAULT_COSTS.waterMonth),
 		internetMonth: numberOr(household.cost_internet_month, DEFAULT_COSTS.internetMonth),
 		otherMonth: numberOr(household.cost_other_month, DEFAULT_COSTS.otherMonth),
-		incomeMultiple: numberOr(household.income_multiple, DEFAULT_COSTS.incomeMultiple)
+		incomeMultiple: numberOr(household.income_multiple, DEFAULT_COSTS.incomeMultiple),
+		depositMonths: numberOr(household.move_in_deposit_months, DEFAULT_COSTS.depositMonths),
+		movingHelp: numberOr(household.move_in_moving_help, DEFAULT_COSTS.movingHelp),
+		moveInOther: numberOr(household.move_in_other, DEFAULT_COSTS.moveInOther)
 	};
 }
 
@@ -260,6 +274,156 @@ export function monthlyCost(listing: CostListing, settings: CostSettings): Month
 	};
 }
 
+// --- Moving in ---
+
+/** What the listing text says about a deposit. */
+export type Deposit =
+	{ kind: 'none' } | { kind: 'months'; months: number } | { kind: 'amount'; amount: number };
+
+const DEPOSIT_WORD = '(?:depositionen|depositionsavgift\\p{L}*|deposition|deposit)';
+
+const NUMBER_WORDS: Record<string, number> = {
+	en: 1,
+	ett: 1,
+	one: 1,
+	två: 2,
+	two: 2,
+	tre: 3,
+	three: 3,
+	fyra: 4,
+	four: 4
+};
+
+const COUNT = `(\\d+(?:[.,]\\d)?|${Object.keys(NUMBER_WORDS).join('|')})`;
+/** "3 månadshyror", "två hyror", "2 months' rent", "1 månad". */
+const MONTHS = `${NOT_LETTER_BEFORE}${COUNT}\\s*(?:st\\.?\\s*)?(?:månadshyr\\p{L}*|hyr(?:a|or)|månad(?:er)?|months?)${NOT_LETTER_AFTER}`;
+/** "15 000 kr", "15.000:-", "SEK 15,000", "12000". */
+const AMOUNT = `(?:sek\\s*)?(\\d{1,3}(?:[ .,\\u00a0]\\d{3})+|\\d{3,7})(?!\\s*(?:m²|m2|kvm|%))`;
+
+const NO_DEPOSIT = new RegExp(
+	`${NOT_LETTER_BEFORE}(?:ingen|utan|no|without)\\s+${DEPOSIT_WORD}|${DEPOSIT_WORD}\\p{L}*\\s*(?::\\s*)?(?:nej|ingen|krävs\\s+(?:ej|inte)|0\\s*kr)${NOT_LETTER_AFTER}`,
+	'u'
+);
+const DEPOSIT_AFTER = new RegExp(`${NOT_LETTER_BEFORE}${DEPOSIT_WORD}${NOT_LETTER_AFTER}`, 'gu');
+const MONTHS_PATTERN = new RegExp(MONTHS, 'u');
+const AMOUNT_PATTERN = new RegExp(`${NOT_LETTER_BEFORE}${AMOUNT}`, 'u');
+/** "3 månadshyror i deposition", "two months' rent as deposit". */
+const MONTHS_BEFORE = new RegExp(
+	`${MONTHS}\\s*(?:'s\\s+rent\\s+)?(?:i|som|as|in)\\s+(?:a\\s+)?${DEPOSIT_WORD}`,
+	'u'
+);
+
+/** How far after the word "deposition" its amount may stand, in characters. */
+const DEPOSIT_WINDOW = 40;
+
+function count(word: string): number {
+	return NUMBER_WORDS[word] ?? Number(word.replace(',', '.'));
+}
+
+/**
+ * What the text says about a deposit: "ingen deposition", "deposition 2
+ * månadshyror", "deposition: 15 000 kr", "3 månadshyror i deposition";
+ * null when it says nothing the app can read.
+ */
+export function detectDeposit(text: string | null | undefined): Deposit | null {
+	if (!text) return null;
+	const lower = text.toLowerCase().replace(/\s+/g, ' ');
+	if (NO_DEPOSIT.test(lower)) return { kind: 'none' };
+
+	const before = lower.match(MONTHS_BEFORE);
+	if (before) return { kind: 'months', months: count(before[1]) };
+
+	for (const match of lower.matchAll(DEPOSIT_AFTER)) {
+		const after = lower.slice(match.index + match[0].length).slice(0, DEPOSIT_WINDOW);
+		const months = after.match(MONTHS_PATTERN);
+		const amount = after.match(AMOUNT_PATTERN);
+		if (months && (!amount || months.index! <= amount.index!)) {
+			const n = count(months[1]);
+			if (n > 0 && n <= 12) return { kind: 'months', months: n };
+		}
+		if (amount) {
+			const n = Number(amount[1].replace(/[ .,\u00a0]/g, ''));
+			if (n > 0) return { kind: 'amount', amount: n };
+		}
+	}
+	return null;
+}
+
+export type MoveInBasis =
+	/** The first rent plus the fees the listing states. */
+	| 'first_rent'
+	/** The listing states the deposit (an amount or a number of rents). */
+	| 'stated'
+	/** The listing says there is no deposit. */
+	| 'none'
+	/** The household's usual number of rents, or one of its estimates. */
+	| 'estimate'
+	/** The listing does not say, and the household assumes none. */
+	| 'not_stated';
+
+export type MoveInLine = {
+	item: 'first_rent' | 'deposit' | 'moving_help' | 'other';
+	amount: number;
+	basis: MoveInBasis;
+	/** For a deposit counted in rents. */
+	months?: number;
+};
+
+export type MoveInCost = {
+	lines: MoveInLine[];
+	/** Everything paid before or when moving in, in SEK. */
+	total: number;
+	/** The part that comes back when moving out. */
+	refundable: number;
+};
+
+export type MoveInListing = Pick<Listing, 'rent_sek' | 'utilities_sek'> & {
+	/** What the text says about a deposit; read ahead of time like `included`. */
+	deposit: Deposit | null;
+};
+
+/**
+ * What moving into the home costs once (spec 7.5): the first month's rent
+ * with the fees the listing states, the deposit, moving help and other
+ * one-time costs. Null when the rent is unknown.
+ */
+export function moveInCost(listing: MoveInListing, settings: CostSettings): MoveInCost | null {
+	const rent = listing.rent_sek;
+	if (rent === null) return null;
+	const fees =
+		listing.utilities_sek !== null && listing.utilities_sek > 0 ? listing.utilities_sek : 0;
+
+	const lines: MoveInLine[] = [{ item: 'first_rent', amount: rent + fees, basis: 'first_rent' }];
+
+	const said = listing.deposit;
+	if (said?.kind === 'amount') {
+		lines.push({ item: 'deposit', amount: said.amount, basis: 'stated' });
+	} else if (said?.kind === 'months') {
+		const amount = Math.round(said.months * rent);
+		lines.push({ item: 'deposit', amount, basis: 'stated', months: said.months });
+	} else if (said?.kind === 'none') {
+		lines.push({ item: 'deposit', amount: 0, basis: 'none' });
+	} else if (settings.depositMonths > 0) {
+		const amount = Math.round(settings.depositMonths * rent);
+		lines.push({ item: 'deposit', amount, basis: 'estimate', months: settings.depositMonths });
+	} else {
+		lines.push({ item: 'deposit', amount: 0, basis: 'not_stated' });
+	}
+
+	if (settings.movingHelp > 0) {
+		lines.push({ item: 'moving_help', amount: settings.movingHelp, basis: 'estimate' });
+	}
+	if (settings.moveInOther > 0) {
+		lines.push({ item: 'other', amount: settings.moveInOther, basis: 'estimate' });
+	}
+
+	return {
+		lines,
+		total: lines.reduce((sum, line) => sum + line.amount, 0),
+		refundable: lines.find((line) => line.item === 'deposit')?.amount ?? 0
+	};
+}
+
 // --- Rent to income ---
 
 export type RentCheck = 'within' | 'close' | 'over';
@@ -294,7 +458,10 @@ export const COST_FIELDS = {
 	cost_water_month: { min: 0, max: 100000, decimals: false },
 	cost_internet_month: { min: 0, max: 100000, decimals: false },
 	cost_other_month: { min: 0, max: 100000, decimals: false },
-	income_multiple: { min: 1, max: 10, decimals: true }
+	income_multiple: { min: 1, max: 10, decimals: true },
+	move_in_deposit_months: { min: 0, max: 12, decimals: true },
+	move_in_moving_help: { min: 0, max: 1000000, decimals: false },
+	move_in_other: { min: 0, max: 1000000, decimals: false }
 } as const;
 
 export type CostField = keyof typeof COST_FIELDS;

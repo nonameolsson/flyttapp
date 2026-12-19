@@ -41,3 +41,25 @@ select test.assert(
 		where p.id = '00000000-0000-0000-0000-00000000000a'),
 	'another household''s estimates cannot be changed'
 );
+
+-- Move-in estimates (spec 7.5).
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a"}', false);
+set role authenticated;
+select test.assert(
+	(select move_in_deposit_months = 0 and move_in_moving_help = 5000 and move_in_other = 0
+		from public.household),
+	'a household starts with the default move-in estimates'
+);
+update public.household set move_in_deposit_months = 2, move_in_moving_help = 8000,
+	move_in_other = 1500;
+select test.assert(
+	(select move_in_deposit_months = 2 and move_in_moving_help = 8000 and move_in_other = 1500
+		from public.household),
+	'members change their household''s move-in estimates'
+);
+select test.assert_raises(
+	'update public.household set move_in_deposit_months = 13',
+	'check constraint',
+	'a deposit of more than a year''s rent is refused'
+);
+reset role;

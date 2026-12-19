@@ -185,6 +185,10 @@ export type Database = {
 					cost_other_month: number;
 					/** The rent-to-income rule: income at least this many times the rent (spec 7.5). */
 					income_multiple: number;
+					/** Move-in estimates (spec 7.5): monthly rents of deposit when a listing doesn't say, SEK once. */
+					move_in_deposit_months: number;
+					move_in_moving_help: number;
+					move_in_other: number;
 				};
 				Insert: never;
 				Update: {
@@ -196,6 +200,9 @@ export type Database = {
 					cost_internet_month?: number;
 					cost_other_month?: number;
 					income_multiple?: number;
+					move_in_deposit_months?: number;
+					move_in_moving_help?: number;
+					move_in_other?: number;
 				};
 				Relationships: [];
 			};

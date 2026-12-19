@@ -1,5 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { detectIncluded } from '#lib/costs.ts';
+import { detectDeposit, detectIncluded } from '#lib/costs.ts';
 import { loadMoney } from '#lib/server/money.ts';
 import { currentStatus, parseNoteForm, parseStatusForm } from '#lib/listings/status.ts';
 import { formText } from '#lib/form.ts';
@@ -69,6 +69,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			...listing,
 			sources: listing_source,
 			included: detectIncluded(`${listing.title ?? ''}\n${listing.description ?? ''}`),
+			deposit: detectDeposit(`${listing.title ?? ''}\n${listing.description ?? ''}`),
 			images: [...listing_image].sort((a, b) => a.position - b.position).map((i) => i.url)
 		},
 		status: currentStatus(history),

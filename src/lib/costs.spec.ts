@@ -3,8 +3,10 @@ import {
 	assumedIncluded,
 	costSettings,
 	DEFAULT_COSTS,
+	detectDeposit,
 	detectIncluded,
 	monthlyCost,
+	moveInCost,
 	parseCostForm,
 	rentCheck,
 	rentLimit,
@@ -182,6 +184,9 @@ describe('parseCostForm', () => {
 			cost_internet_month: '350',
 			cost_other_month: '0',
 			income_multiple: '3',
+			move_in_deposit_months: '0',
+			move_in_moving_help: '5000',
+			move_in_other: '0',
 			...values
 		};
 		for (const [key, value] of Object.entries(all)) data.set(key, value);
@@ -199,7 +204,10 @@ describe('parseCostForm', () => {
 				cost_water_month: 200,
 				cost_internet_month: 350,
 				cost_other_month: 1200,
-				income_multiple: 3
+				income_multiple: 3,
+				move_in_deposit_months: 0,
+				move_in_moving_help: 5000,
+				move_in_other: 0
 			}
 		});
 	});
@@ -214,5 +222,97 @@ describe('parseCostForm', () => {
 			errors: { cost_water_month: true, cost_internet_month: true, income_multiple: true }
 		});
 		expect(parseCostForm(form({ cost_water_month: '12.5' })).ok).toBe(false);
+	});
+});
+
+describe('detectDeposit', () => {
+	it('says nothing without a deposit', () => {
+		expect(detectDeposit('Ljus trea med balkong.')).toBeNull();
+		expect(detectDeposit(null)).toBeNull();
+	});
+
+	it('reads that there is none', () => {
+		expect(detectDeposit('Ingen deposition krävs.')).toEqual({ kind: 'none' });
+		expect(detectDeposit('Deposition: nej')).toEqual({ kind: 'none' });
+		expect(detectDeposit('No deposit needed.')).toEqual({ kind: 'none' });
+	});
+
+	it('reads a number of monthly rents', () => {
+		expect(detectDeposit('Deposition motsvarande 2 månadshyror.')).toEqual({
+			kind: 'months',
+			months: 2
+		});
+		expect(detectDeposit('Deposition på tre hyror betalas vid kontraktet.')).toEqual({
+			kind: 'months',
+			months: 3
+		});
+		expect(detectDeposit('Vi tar 1 månadshyra i deposition.')).toEqual({
+			kind: 'months',
+			months: 1
+		});
+		expect(detectDeposit("Deposit: two months' rent.")).toEqual({ kind: 'months', months: 2 });
+	});
+
+	it('reads an amount', () => {
+		expect(detectDeposit('Deposition: 15 000 kr')).toEqual({ kind: 'amount', amount: 15000 });
+		expect(detectDeposit('Depositionen är 12.000:- och betalas innan.')).toEqual({
+			kind: 'amount',
+			amount: 12000
+		});
+		expect(detectDeposit('Deposit of SEK 9,500.')).toEqual({ kind: 'amount', amount: 9500 });
+	});
+
+	it('ignores a size after the word', () => {
+		expect(detectDeposit('Deposition enligt avtal, 55 m² stor.')).toBeNull();
+	});
+});
+
+describe('moveInCost', () => {
+	const base = { rent_sek: 8000, utilities_sek: null, deposit: null };
+
+	it('adds the first rent and moving help, with no deposit when nothing says so', () => {
+		const cost = moveInCost(base, DEFAULT_COSTS)!;
+		expect(cost.lines).toEqual([
+			{ item: 'first_rent', amount: 8000, basis: 'first_rent' },
+			{ item: 'deposit', amount: 0, basis: 'not_stated' },
+			{ item: 'moving_help', amount: 5000, basis: 'estimate' }
+		]);
+		expect(cost.total).toBe(13000);
+		expect(cost.refundable).toBe(0);
+	});
+
+	it('uses the deposit the listing states', () => {
+		const months = moveInCost(
+			{ ...base, utilities_sek: 300, deposit: { kind: 'months', months: 2 } },
+			DEFAULT_COSTS
+		)!;
+		expect(months.lines[0]).toEqual({ item: 'first_rent', amount: 8300, basis: 'first_rent' });
+		expect(months.lines[1]).toEqual({ item: 'deposit', amount: 16000, basis: 'stated', months: 2 });
+		expect(months.total).toBe(8300 + 16000 + 5000);
+		expect(months.refundable).toBe(16000);
+
+		const amount = moveInCost(
+			{ ...base, deposit: { kind: 'amount', amount: 10000 } },
+			DEFAULT_COSTS
+		)!;
+		expect(amount.lines[1]).toEqual({ item: 'deposit', amount: 10000, basis: 'stated' });
+	});
+
+	it("falls back to the household's usual deposit, but not when the listing says none", () => {
+		const settings = { ...DEFAULT_COSTS, depositMonths: 1.5, movingHelp: 0, moveInOther: 2000 };
+		expect(moveInCost(base, settings)!.lines).toEqual([
+			{ item: 'first_rent', amount: 8000, basis: 'first_rent' },
+			{ item: 'deposit', amount: 12000, basis: 'estimate', months: 1.5 },
+			{ item: 'other', amount: 2000, basis: 'estimate' }
+		]);
+		expect(moveInCost({ ...base, deposit: { kind: 'none' } }, settings)!.lines[1]).toEqual({
+			item: 'deposit',
+			amount: 0,
+			basis: 'none'
+		});
+	});
+
+	it('cannot be worked out without a rent', () => {
+		expect(moveInCost({ ...base, rent_sek: null }, DEFAULT_COSTS)).toBeNull();
 	});
 });

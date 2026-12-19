@@ -89,6 +89,11 @@ export function formatRent(value: number): string {
 	return m.listing_rent_per_month({ rent: Math.round(value).toLocaleString(locale()) });
 }
 
+/** A one-time amount: "15 000 kr". */
+export function formatAmount(value: number): string {
+	return m.summary_amount({ amount: Math.round(value).toLocaleString(locale()) });
+}
+
 /** "2,5" in Swedish, "2.5" in English. */
 export function formatNumber(value: number): string {
 	return value.toLocaleString(locale(), { maximumFractionDigits: 1 });

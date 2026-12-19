@@ -26,7 +26,10 @@
 		cost_water_month: data.costs.waterMonth,
 		cost_internet_month: data.costs.internetMonth,
 		cost_other_month: data.costs.otherMonth,
-		income_multiple: data.costs.incomeMultiple
+		income_multiple: data.costs.incomeMultiple,
+		move_in_deposit_months: data.costs.depositMonths,
+		move_in_moving_help: data.costs.movingHelp,
+		move_in_other: data.costs.moveInOther
 	});
 
 	/** What a post without JavaScript sent back, otherwise the stored value. */
@@ -93,6 +96,31 @@
 		</div>
 		{@render field('cost_other_month', m.costs_other(), m.unit_sek_month(), m.costs_other_hint())}
 		<p class="muted small">{m.costs_commute_later()}</p>
+	</section>
+
+	<section class="card" aria-labelledby="costs-move-in-title">
+		<h2 id="costs-move-in-title">{m.costs_move_in_title()}</h2>
+		<p class="muted small">{m.costs_move_in_note()}</p>
+		{@render field(
+			'move_in_deposit_months',
+			m.costs_deposit_months(),
+			m.unit_rents(),
+			m.costs_deposit_months_hint()
+		)}
+		<div class="pair">
+			{@render field(
+				'move_in_moving_help',
+				m.costs_moving_help(),
+				m.unit_sek(),
+				m.costs_moving_help_hint()
+			)}
+			{@render field(
+				'move_in_other',
+				m.costs_move_in_other(),
+				m.unit_sek(),
+				m.costs_move_in_other_hint()
+			)}
+		</div>
 	</section>
 
 	<section class="card" aria-labelledby="costs-income-title">
