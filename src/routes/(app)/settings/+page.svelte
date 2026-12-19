@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { m } from '#lib/paraglide/messages.js';
 	import { PASSWORD_MIN_LENGTH } from '#lib/password.ts';
+	import PushSettings from '#lib/push/PushSettings.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -200,10 +201,16 @@
 				/>
 			</label>
 		</div>
+		<p class="muted">{m.settings_quiet_note()}</p>
 	</fieldset>
 
 	<button type="submit">{m.settings_save()}</button>
 </form>
+
+<PushSettings
+	vapidPublicKey={data.vapidPublicKey}
+	testResult={form && 'testResult' in form ? (form.testResult ?? null) : null}
+/>
 
 <section class="card">
 	<h2>{m.password_title()}</h2>

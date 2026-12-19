@@ -1,6 +1,6 @@
 # Flyttapp – Product specification
 
-Status: **v1.2 – building milestone 1** (2026-12-19)
+Status: **v1.3 – building milestone 2** (2026-12-19)
 
 Markers used in this spec:
 
@@ -163,6 +163,7 @@ score = round(100 × Σ(weight_i × subscore_i) / Σ(weight_i))
 - Alert text: score, rent, rooms, area, and a link to the listing in the app.
 - ✅ Decided: quiet hours per user, default **22:00–07:00**. Alerts during quiet hours are held and sent in the morning. Each user sets their own hours.
 - 🟡 Default: no fallback channel in v1; email fallback is ⏭️ Later.
+- 🟡 Default: only fetched listings alert (not ones a member entered by hand), never ones outside a hard filter or marked "not interested", and only listings first seen after the member turned notifications on. More than three alerts at once (for example after quiet hours) arrive as one summary notification. Notifications are turned on per device in settings.
 - Optional daily digest of everything new.
 
 ### 7.5 Finances and landlord summary
