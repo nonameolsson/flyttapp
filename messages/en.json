@@ -980,5 +980,20 @@
 	"costs_move_in_other": "Other moving costs",
 	"costs_move_in_other_hint": "For example move-out cleaning of your old home or new furniture.",
 	"unit_sek": "SEK",
-	"unit_rents": "rents"
+	"unit_rents": "rents",
+	"compare_title": "Compare",
+	"compare_intro": "Saved homes side by side. The best value in each row is marked.",
+	"compare_back": "Back to saved",
+	"compare_best": "best",
+	"compare_at_least": "at least {amount}",
+	"compare_viewing": "Viewing",
+	"compare_notes": "Notes",
+	"compare_no_notes": "No notes",
+	"compare_more_notes": "{count} more",
+	"compare_pick": "Compare",
+	"compare_pick_of": "Compare {name}",
+	"compare_picked": "{count} of 3 picked",
+	"compare_pick_more": "Pick one more to compare with",
+	"compare_open": "Compare",
+	"compare_clear": "Clear"
 }

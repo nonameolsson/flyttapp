@@ -3072,3 +3072,68 @@ main#content {
 		}
 	}
 }
+
+/* Compare (spec 7.3): pick saved listings on the feed, then open them side by side */
+.compare-pick {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	min-height: 2.75rem;
+	font-family: var(--font-label);
+	font-weight: 700;
+	font-size: 0.9rem;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--color-muted);
+	cursor: pointer;
+}
+
+.compare-pick input {
+	width: 1.1rem;
+	height: 1.1rem;
+	margin: 0;
+	accent-color: var(--color-action);
+}
+
+.compare-pick:has(input:checked) {
+	color: var(--color-accent);
+}
+
+.compare-pick:has(input:disabled) {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.compare-bar {
+	position: sticky;
+	bottom: max(0.75rem, env(safe-area-inset-bottom));
+	z-index: 5;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 1rem;
+	margin-top: 1rem;
+	padding: 0.5rem 0.75rem;
+	background: var(--color-surface);
+	border: 1px solid var(--color-keyline);
+	border-top: 4px solid var(--color-rule);
+	border-radius: var(--radius);
+	box-shadow: 0 6px 18px color-mix(in srgb, var(--color-shell) 25%, transparent);
+}
+
+.compare-bar > span {
+	flex: 1;
+	font-weight: 700;
+}
+
+.compare-bar button.link {
+	min-height: 2.75rem;
+}
+
+/* The saved view's extra Compare box can need a second line on a phone. */
+.coupon-actions:has(.compare-pick) {
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	column-gap: 0.75rem;
+	row-gap: 0;
+}

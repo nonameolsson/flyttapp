@@ -1,0 +1,75 @@
+import { error, redirect } from '@sveltejs/kit';
+import { detectDeposit, detectIncluded } from '#lib/costs.ts';
+import { detectCondition } from '#lib/listings/text.ts';
+import { currentStatus } from '#lib/listings/status.ts';
+import { parseCompareIds } from '#lib/listings/compare.ts';
+import { loadMoney } from '#lib/server/money.ts';
+import type { PageServerLoad } from './$types';
+
+/** Two or three listings side by side (spec 7.3), picked in the feed's saved view. */
+export const load: PageServerLoad = async ({ locals, url }) => {
+	const ids = parseCompareIds(url.searchParams.get('ids'));
+	// Nothing to compare: back to the saved view, where listings are picked.
+	if (ids.length < 2) redirect(303, '/?view=saved');
+
+	const [listingsResult, preferencesResult, membersResult, money] = await Promise.all([
+		// RLS keeps this to the household's own listings.
+		locals.supabase
+			.from('listing')
+			.select(
+				`id, title, description, address, area, lat, lng, type, rooms, size_m2, rent_sek,
+				utilities_sek, balcony, garden, build_year, renovation_year, available_from,
+				available_to, closes_at, contract_type, furnished, first_seen_at, removed_at,
+				listing_source (posted_at), listing_image (url, position),
+				listing_status (status, viewing_at, changed_at),
+				listing_note (author_id, body, created_at)`
+			)
+			.in('id', ids),
+		locals.supabase.from('user_preferences').select('*').eq('user_id', locals.user!.id).single(),
+		locals.supabase.from('profile').select('id, display_name, email'),
+		loadMoney(locals.supabase)
+	]);
+
+	if (listingsResult.error) {
+		console.error('Loading listings to compare failed', listingsResult.error);
+		error(500, 'Listings could not be loaded');
+	}
+	if (!preferencesResult.data) error(500, 'Preferences missing');
+
+	const names = new Map((membersResult.data ?? []).map((p) => [p.id, p.display_name || p.email]));
+	const byId = new Map(listingsResult.data.map((row) => [row.id, row]));
+	const listings = ids.flatMap((id) => {
+		const row = byId.get(id);
+		if (!row) return [];
+		const { description, listing_source, listing_image, listing_status, listing_note, ...listing } =
+			row;
+		const text = `${listing.title ?? ''}\n${description ?? ''}`;
+		const status = currentStatus(listing_status);
+		return [
+			{
+				...listing,
+				sources: listing_source,
+				condition: detectCondition(text),
+				included: detectIncluded(text),
+				deposit: detectDeposit(text),
+				image: [...listing_image].sort((a, b) => a.position - b.position)[0]?.url ?? null,
+				status: status?.status ?? 'new',
+				viewingAt: status?.viewing_at ?? null,
+				// Newest first; the page shows the latest two.
+				notes: [...listing_note]
+					.sort((a, b) => b.created_at.localeCompare(a.created_at))
+					.map((note) => ({
+						body: note.body,
+						author: (note.author_id && names.get(note.author_id)) || null
+					}))
+			}
+		];
+	});
+
+	return {
+		listings,
+		preferences: preferencesResult.data,
+		costs: money.costs,
+		rentLimit: money.rentLimit
+	};
+};
