@@ -284,6 +284,9 @@ a {
 .app-header button.link {
 	color: var(--color-navy-muted);
 	font-size: 0.875rem;
+	/* A tap target of full height, without growing the bar */
+	min-height: 2.75rem;
+	margin-block: -0.5rem;
 }
 
 .app-header nav {
@@ -456,6 +459,7 @@ a.button {
 	text-transform: uppercase;
 	text-decoration: none;
 	padding: 0.6rem 1.1rem;
+	min-height: 2.75rem;
 	border: 1px solid var(--color-red);
 	border-radius: var(--radius);
 	background: var(--color-red);
@@ -486,6 +490,7 @@ button.link {
 	border: none;
 	color: var(--color-accent);
 	padding: 0;
+	min-height: 0;
 	font-family: var(--font-body);
 	font-weight: 400;
 	letter-spacing: 0;
@@ -1043,4 +1048,183 @@ label.slider .muted {
 	flex-wrap: wrap;
 	gap: 0.5rem;
 	align-items: baseline;
+}
+
+/* Household (spec 7.1): the household as one ticket with two seats */
+
+.manifest {
+	background: var(--color-surface);
+	border: 1px solid var(--color-keyline);
+	border-radius: var(--radius);
+	margin-bottom: 1.25rem;
+}
+
+.manifest-head {
+	padding: 0.75rem 0.85rem 0.6rem;
+	border-bottom: 2px dashed var(--color-keyline);
+}
+
+.manifest-title {
+	font-size: 1.5rem;
+	line-height: 1.15;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.manifest-head .feed-count {
+	margin: 0.15rem 0 0.35rem;
+}
+
+.manifest-head .success,
+.manifest-head .error {
+	margin: 0.35rem 0 0;
+}
+
+.rename summary {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2.75rem;
+	font-size: 0.95rem;
+	color: var(--color-accent);
+	cursor: pointer;
+}
+
+.rename form {
+	margin: 0.25rem 0 0.5rem;
+}
+
+.rename label {
+	flex: 1 1 14rem;
+	max-width: 24rem;
+}
+
+.seats {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+}
+
+.seat {
+	display: grid;
+	grid-template-columns: 4.25rem 1fr;
+	margin: 0;
+}
+
+/* Seats tear apart along a perforation, like the coupon stub */
+.seat + .seat {
+	border-top: 1px dashed var(--color-keyline);
+}
+
+.seat-stub {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: flex-start;
+	gap: 0.1rem;
+	padding: 0.7rem 0;
+	border-right: 2px dashed var(--color-keyline);
+}
+
+.seat-number,
+.carbon {
+	font-family: var(--font-carbon);
+	font-weight: 700;
+	color: var(--color-carbon);
+}
+
+.seat-number {
+	font-size: 1.9rem;
+	line-height: 1.05;
+}
+
+.carbon {
+	white-space: nowrap;
+}
+
+.seat-body {
+	padding: 0.65rem 0.85rem 0.7rem;
+	min-width: 0;
+}
+
+.seat-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 0.6rem;
+}
+
+.seat-head .stamp {
+	flex: none;
+	margin-top: 0.15rem;
+}
+
+.seat-name {
+	font-family: var(--font-label);
+	font-weight: 700;
+	font-size: 1.2rem;
+	letter-spacing: 0.03em;
+	line-height: 1.2;
+	margin: 0;
+}
+
+.seat-name.email {
+	font-family: var(--font-body);
+	font-size: 1.05rem;
+	text-transform: none;
+	letter-spacing: 0;
+	min-width: 0;
+}
+
+.seat-name:not(.email) {
+	text-transform: uppercase;
+}
+
+.email {
+	overflow-wrap: anywhere;
+}
+
+.seat-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.6rem;
+	font-size: 0.875rem;
+	color: var(--color-muted);
+	margin: 0.15rem 0 0;
+}
+
+.seat-note {
+	font-size: 0.875rem;
+	color: var(--color-muted);
+	margin: 0.5rem 0 0;
+	max-width: 36rem;
+}
+
+.seat .success {
+	margin: 0.4rem 0 0;
+}
+
+.seat form {
+	margin: 0.35rem 0 0;
+}
+
+/* Text buttons in a seat get a full-height tap target */
+button.link.seat-action {
+	min-height: 2.75rem;
+}
+
+.seat.open .seat-stub .seat-number {
+	color: var(--color-muted);
+}
+
+.seat.open .seat-body {
+	margin: 0.4rem;
+	border: 1px dashed var(--color-border);
+	border-radius: var(--radius);
+}
+
+.manifest-foot {
+	margin: 0;
+	padding: 0.6rem 0.85rem;
+	border-top: 1px dashed var(--color-keyline);
 }

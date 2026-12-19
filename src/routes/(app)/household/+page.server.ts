@@ -33,6 +33,7 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 		members: members ?? [],
 		invitations: invitations ?? [],
 		canInvite: seatsTaken < MAX_MEMBERS,
+		maxMembers: MAX_MEMBERS,
 		maxAreas: MAX_AREAS
 	};
 };
@@ -96,6 +97,7 @@ export const actions: Actions = {
 				.is('accepted_at', null);
 
 		if (!SUPABASE_SECRET_KEY) {
+			console.error('Sending invitations needs SUPABASE_SECRET_KEY');
 			await cancelInvitation();
 			return fail(500, { email, inviteError: m.error_invites_not_configured() });
 		}
@@ -159,12 +161,13 @@ export const actions: Actions = {
 
 	cancel: async ({ request, locals }) => {
 		const id = formText(await request.formData(), 'id');
-		const { error } = await locals.supabase
+		const { data: cancelled, error } = await locals.supabase
 			.from('household_invitation')
 			.delete()
 			.eq('id', id)
-			.is('accepted_at', null);
-		if (error) return fail(400, { cancelError: m.error_generic() });
-		return {};
+			.is('accepted_at', null)
+			.select('email');
+		if (error) return fail(400, { cancelId: id, cancelError: m.error_generic() });
+		return { cancelledEmail: cancelled?.[0]?.email ?? null };
 	}
 };
