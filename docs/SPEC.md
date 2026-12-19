@@ -1,6 +1,6 @@
 # Flyttapp – Product specification
 
-Status: **v1.0 – ready to build** (2026-12-19)
+Status: **v1.1 – building milestone 1** (2026-12-19)
 
 Markers used in this spec:
 
@@ -69,14 +69,17 @@ All defaults are editable in the app's settings.
 The app collects listings automatically on a schedule. Each source has its own
 adapter that turns its data into the common listing model (section 8).
 
-✅ Decided: start with one or two big Swedish rental sites (proposed: Qasa and
-Boio), and add more sources later. A scheduled job fetches the listings.
+✅ Decided: start with one or two big Swedish rental sites, and add more sources
+later. A scheduled job fetches the listings. 🟡 Default: the first two are **Qasa**
+and **Simrishamns Bostäder's own site**. Boio was proposed, but it had no
+Simrishamn listings when checked (2026-12-19) and Simrishamns Bostäder publishes
+its vacancies on its own site.
 
 | Source | Content | Method (proposed) | Notes |
 | --- | --- | --- | --- |
-| Qasa | Private and company rentals. Took over Blocket's rental listings when Blocket's housing category closed in 2025. | Public search pages / JSON used by the site | Check terms of use. |
-| Boio | Landlord listings, including Simrishamns Bostäder | Scrape public listing pages | Applying via Boio needs a subscription; the app only links. |
-| Simrishamns Bostäder (municipal housing company) | First-hand rentals | Own website / Boio | May require queue registration. ✅ Decided: tracking housing queues (queue time, yearly renewal) is a later phase, not v1. |
+| Qasa | Private and company rentals. Took over Blocket's rental listings when Blocket's housing category closed in 2025. | The public GraphQL search the site itself uses, for the area only, hourly | Built (milestone 1). robots.txt allows the plain area search. |
+| Boio | Landlord listings in larger towns | Low priority | No Simrishamn listings when checked (2026-12-19); robots.txt disallows its API. Revisit per town (7.10). |
+| Simrishamns Bostäder (municipal housing company) | First-hand rentals | The JSON list behind "Lediga lägenheter" on simrishamnsbostader.se, hourly | Built (milestone 1). Gives the last day to apply. May require queue registration. ✅ Decided: tracking housing queues (queue time, yearly renewal) is a later phase, not v1. |
 | Other local landlords | First-hand rentals | One adapter per landlord site | 🟡 Default: ⏭️ Later. Build after the first two sources; research which landlords to cover when setting up each town (7.10). |
 | Hemnet | Mostly homes for sale; few rentals | Low priority | Hemnet's terms restrict automated collection. Include only if rentals appear and terms allow. |
 | Blocket (general) | Occasional rental ads outside the housing category | Search for keywords | Blocket's housing category no longer exists. |
@@ -258,7 +261,7 @@ Each listing is checked against warning signs, and a flagged listing shows a cle
 | `listing_image` | listing_id, url, position |
 | `listing_status` | listing_id, household_id, status, changed_by, changed_at |
 | `listing_note` | listing_id, author_id, body, created_at |
-| `listing_score` | listing_id, user_id, score, breakdown (JSON), computed_at |
+| `listing_score` | listing_id, user_id, score, breakdown (JSON), computed_at. 🟡 Not stored in v1: scores are computed on read. |
 | `push_subscription` | user_id, endpoint, keys, created_at |
 | `alert` | listing_id, user_id, sent_at, channel |
 | `finance_profile` | user_id, employer, position, employment_type, employment_start, monthly_income, savings |
@@ -303,7 +306,7 @@ awkward.
 
 ## 11. Milestones
 
-1. **MVP:** login for two users and household, manual listing entry, one or two source adapters (Qasa, Boio), scoring with sliders, status and notes, Swedish/English UI.
+1. **MVP:** login for two users and household, manual listing entry, one or two source adapters (Qasa, Simrishamns Bostäder), scoring with sliders, status and notes, Swedish/English UI.
 2. **Alerts:** PWA install, web push on high scores, more source adapters, duplicate detection.
 3. **Finances:** finance profiles, landlord summary page, share links, PDF.
 4. **Apply faster:** message templates, reminders for saved listings, scam flagging.
@@ -319,7 +322,7 @@ Each question raised while writing the spec, and its outcome. Numbering is kept 
 3. ~~Are second-hand, short-term or furnished contracts acceptable?~~ **🟡 Default:** all shown, labelled and filterable.
 4. ~~Target move-in date or window?~~ **Answered:** a target date setting; listings available around it rank higher.
 5. ~~Is the household registered in Simrishamns Bostäder's queue (and other local queues)?~~ **⏭️ Later:** queue tracking is a later phase. (Registering in local queues is worth doing outside the app now.)
-6. ~~Which local landlords should get adapters?~~ **⏭️ Later:** research per town when it is set up; first build Qasa and Boio.
+6. ~~Which local landlords should get adapters?~~ **⏭️ Later:** research per town when it is set up; first build Qasa and Simrishamns Bostäder.
 7. ~~Does "newness" mean how fresh the listing is, how new the building is, or both?~~ **Answered:** condition described in the listing first, then construction or renovation year; missing year is neutral.
 8. ~~Should some criteria be hard filters rather than only score factors?~~ **🟡 Default:** only rent (with the over-budget cutoff) and search radius are hard filters.
 9. ~~Default alert threshold, quiet hours, and a fallback channel (email)?~~ **Answered:** threshold 70/100 per user; quiet hours 22:00–07:00 per user, held until morning. **🟡 Default:** no email fallback in v1.
@@ -364,3 +367,5 @@ Each question raised while writing the spec, and its outcome. Numbering is kept 
 | 2026-12-19 | Whether utilities count toward rent is a user setting; by default they are added when the listing states them. | §4, Q2 |
 | 2026-12-19 | How far over the max rent a listing may be before it is hidden is a user setting, default 10% (shown with a note). | §4, §6, Q2, Q8 |
 | 2026-12-19 | Spec finalized as v1.0: remaining questions given labelled defaults (🟡) or moved to later (⏭️). | §12 |
+| 2026-12-19 | 🟡 The first two source adapters are Qasa and Simrishamns Bostäder's own site, not Boio (no Simrishamn listings there). | §5, §11, Q6 |
+| 2026-12-19 | 🟡 Scores are computed on read from each user's weights, not stored, so sliders re-rank at once; the commute factor waits for places (7.8). Until search areas (7.10) exist, the center is Stortorget in Simrishamn. | §6, §8 |

@@ -1,0 +1,268 @@
+import type { SearchArea } from '#lib/area.ts';
+import { detectCondition, type Condition } from '#lib/listings/text.ts';
+import type { Listing, ListingSource, UserPreferences } from '#lib/supabase/database.types.ts';
+
+/**
+ * Listing scores (spec 6). Each factor gives a sub-score from 0 to 1, each
+ * user weighs the factors with sliders from 0 ("don't care") to 10 ("really
+ * important"), and
+ *
+ *     score = round(100 × Σ(weight × subscore) / Σ(weight))
+ *
+ * Missing data gives a neutral 0.5 and marks the factor as missing. Rent and
+ * search radius are the only hard filters; everything else only moves the
+ * score. Scores are computed on read, so a slider change re-ranks at once.
+ */
+
+export const FACTORS = [
+	'price',
+	'size',
+	'freshness',
+	'condition',
+	'outdoor',
+	'distance',
+	'move_in'
+] as const;
+// Commute (spec 6, 7.8) needs places and travel times, which come in milestone 5.
+
+export type Factor = (typeof FACTORS)[number];
+
+export type FactorScore = {
+	factor: Factor;
+	/** 0 to 1. */
+	value: number;
+	/** 0 to 10, the user's slider. */
+	weight: number;
+	/** True when the listing lacks the data, so the value is the neutral 0.5. */
+	missing: boolean;
+};
+
+export type ScoredListing = {
+	/** 0 to 100. */
+	score: number;
+	factors: FactorScore[];
+	missing: Factor[];
+	/** Rent (with utilities, if the user counts them) above the user's max rent. */
+	overBudget: boolean;
+	/** Outside a hard filter: too expensive or too far away. */
+	hidden: 'over_budget' | 'too_far' | null;
+	/** The monthly cost compared with the budget. */
+	effectiveRent: number | null;
+	/** Kilometres from the area's center, when the listing has coordinates. */
+	distanceKm: number | null;
+};
+
+export type ScoringPreferences = Pick<
+	UserPreferences,
+	| 'weight_price'
+	| 'weight_size'
+	| 'weight_freshness'
+	| 'weight_condition'
+	| 'weight_outdoor'
+	| 'weight_distance'
+	| 'weight_move_in'
+	| 'rent_min'
+	| 'rent_max'
+	| 'over_budget_pct'
+	| 'include_utilities'
+	| 'radius_km'
+	| 'rooms_min'
+	| 'rooms_max'
+	| 'target_move_in'
+>;
+
+export type ScoringListing = Pick<
+	Listing,
+	| 'title'
+	| 'lat'
+	| 'lng'
+	| 'rooms'
+	| 'rent_sek'
+	| 'utilities_sek'
+	| 'balcony'
+	| 'garden'
+	| 'build_year'
+	| 'renovation_year'
+	| 'available_from'
+	| 'first_seen_at'
+> & {
+	description?: string | null;
+	sources?: Pick<ListingSource, 'posted_at'>[];
+	/** The condition read from the text ahead of time; when absent it is read here. */
+	condition?: Condition | null;
+};
+
+const NEUTRAL = 0.5;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Days over which freshness falls from 1 to 0 ("new listing, apply early"). */
+const FRESHNESS_DAYS = 14;
+/** Within this distance of the center, the distance sub-score is 1. */
+const CENTER_KM = 0.5;
+/** Move-in within this many days of the target date scores 1 ... */
+const MOVE_IN_FULL_DAYS = 14;
+/** ... falling to 0 at this many days away. */
+const MOVE_IN_ZERO_DAYS = 120;
+/** The home's newest year (built or renovated) scores 1 at this age or less ... */
+const YEAR_FULL_AGE = 5;
+/** ... falling to this value at YEAR_LOW_AGE years old. */
+const YEAR_LOW_AGE = 60;
+const YEAR_LOW_VALUE = 0.2;
+
+const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+
+/** 1 at or below `full`, falling linearly to 0 at `zero`. */
+function falling(value: number, full: number, zero: number): number {
+	if (value <= full) return 1;
+	if (value >= zero) return 0;
+	return 1 - (value - full) / (zero - full);
+}
+
+/** Great-circle distance in kilometres. */
+export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+	const rad = Math.PI / 180;
+	const dLat = (b.lat - a.lat) * rad;
+	const dLng = (b.lng - a.lng) * rad;
+	const h =
+		Math.sin(dLat / 2) ** 2 +
+		Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+	return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+function dayNumber(date: string | Date): number {
+	const d = typeof date === 'string' ? new Date(date) : date;
+	return Math.floor(d.getTime() / DAY_MS);
+}
+
+/** The highest monthly rent shown at all: max rent plus the over-budget allowance. */
+export function rentCutoff(prefs: Pick<ScoringPreferences, 'rent_max' | 'over_budget_pct'>) {
+	return prefs.rent_max * (1 + prefs.over_budget_pct / 100);
+}
+
+function priceScore(rent: number | null, prefs: ScoringPreferences): number | null {
+	if (rent === null) return null;
+	return falling(rent, prefs.rent_min, rentCutoff(prefs));
+}
+
+function sizeScore(rooms: number | null, prefs: ScoringPreferences): number | null {
+	if (rooms === null) return null;
+	if (rooms >= prefs.rooms_min && rooms <= prefs.rooms_max) return 1;
+	// Each room outside the preferred range costs a third.
+	const off = rooms < prefs.rooms_min ? prefs.rooms_min - rooms : rooms - prefs.rooms_max;
+	return clamp01(1 - off / 3);
+}
+
+function freshnessScore(listing: ScoringListing, now: Date): number {
+	const posted = (listing.sources ?? [])
+		.map((source) => source.posted_at)
+		.filter((value): value is string => !!value)
+		.sort()[0];
+	const days = dayNumber(now) - dayNumber(posted ?? listing.first_seen_at);
+	return falling(Math.max(0, days), 0, FRESHNESS_DAYS);
+}
+
+/**
+ * Condition first (described in the text), then the newest of the build and
+ * renovation years. A missing year is neutral, not a penalty (spec 6, Q7).
+ */
+function conditionScore(listing: ScoringListing, now: Date): number | null {
+	const described =
+		listing.condition !== undefined
+			? listing.condition
+			: detectCondition(`${listing.title ?? ''}\n${listing.description ?? ''}`);
+	const words = described === 'good' ? 1 : described === 'poor' ? 0.1 : null;
+
+	const newest = Math.max(listing.build_year ?? 0, listing.renovation_year ?? 0);
+	let years: number | null = null;
+	if (newest > 0) {
+		const age = now.getUTCFullYear() - newest;
+		years = YEAR_LOW_VALUE + (1 - YEAR_LOW_VALUE) * falling(age, YEAR_FULL_AGE, YEAR_LOW_AGE);
+	}
+
+	if (words !== null && years !== null) return 0.7 * words + 0.3 * years;
+	return words ?? years;
+}
+
+function outdoorScore(listing: ScoringListing): number | null {
+	if (listing.garden) return 1;
+	if (listing.balcony) return 0.7;
+	if (listing.garden === false && listing.balcony === false) return 0;
+	return null;
+}
+
+function moveInScore(listing: ScoringListing, prefs: ScoringPreferences, now: Date) {
+	// No target date: neutral, but the listing is not missing anything.
+	if (!prefs.target_move_in) return { value: NEUTRAL, missing: false };
+	if (!listing.available_from) return { value: NEUTRAL, missing: true };
+	// A date in the past means "available now".
+	const available = Math.max(dayNumber(listing.available_from), dayNumber(now));
+	const days = Math.abs(available - dayNumber(prefs.target_move_in));
+	return { value: falling(days, MOVE_IN_FULL_DAYS, MOVE_IN_ZERO_DAYS), missing: false };
+}
+
+/** Scores one listing for one user (spec 6). */
+export function scoreListing(
+	listing: ScoringListing,
+	prefs: ScoringPreferences,
+	area: SearchArea,
+	now = new Date()
+): ScoredListing {
+	const effectiveRent =
+		listing.rent_sek === null
+			? null
+			: listing.rent_sek + (prefs.include_utilities ? (listing.utilities_sek ?? 0) : 0);
+
+	const km =
+		listing.lat !== null && listing.lng !== null
+			? distanceKm(area.center, { lat: listing.lat, lng: listing.lng })
+			: null;
+
+	const moveIn = moveInScore(listing, prefs, now);
+	const raw: Record<Factor, { value: number | null; missing?: boolean }> = {
+		price: { value: priceScore(effectiveRent, prefs) },
+		size: { value: sizeScore(listing.rooms, prefs) },
+		freshness: { value: freshnessScore(listing, now) },
+		condition: { value: conditionScore(listing, now) },
+		outdoor: { value: outdoorScore(listing) },
+		distance: { value: km === null ? null : falling(km, CENTER_KM, Number(prefs.radius_km)) },
+		move_in: moveIn
+	};
+
+	const weights: Record<Factor, number> = {
+		price: prefs.weight_price,
+		size: prefs.weight_size,
+		freshness: prefs.weight_freshness,
+		condition: prefs.weight_condition,
+		outdoor: prefs.weight_outdoor,
+		distance: prefs.weight_distance,
+		move_in: prefs.weight_move_in
+	};
+
+	const factors: FactorScore[] = FACTORS.map((factor) => {
+		const { value, missing } = raw[factor];
+		return {
+			factor,
+			value: value ?? NEUTRAL,
+			weight: weights[factor],
+			missing: missing ?? value === null
+		};
+	});
+
+	const totalWeight = factors.reduce((sum, f) => sum + f.weight, 0);
+	const weighted = factors.reduce((sum, f) => sum + f.weight * f.value, 0);
+	const score = totalWeight === 0 ? 50 : Math.round((100 * weighted) / totalWeight);
+
+	let hidden: ScoredListing['hidden'] = null;
+	if (effectiveRent !== null && effectiveRent > rentCutoff(prefs)) hidden = 'over_budget';
+	else if (km !== null && km > Number(prefs.radius_km)) hidden = 'too_far';
+
+	return {
+		score,
+		factors,
+		missing: factors.filter((f) => f.missing).map((f) => f.factor),
+		overBudget: effectiveRent !== null && effectiveRent > prefs.rent_max,
+		hidden,
+		effectiveRent,
+		distanceKm: km
+	};
+}

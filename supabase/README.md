@@ -27,6 +27,40 @@ Database schema, row-level security and auth settings for Flyttapp.
 
 Supabase's built-in email service only sends a few emails per hour. That is enough for two people; custom SMTP (step 5) removes that limit too.
 
+## Fetching listings every hour
+
+Listings from Qasa and Simrishamns Bostäder are fetched by `POST /api/fetch-listings` on the app (spec section 5). A free Supabase scheduled job (pg_cron + pg_net) calls it every hour with a shared secret. Set it up once:
+
+1. Make a long random secret, for example with `openssl rand -hex 32`. Add it in Vercel's environment settings as `FETCH_SECRET` (Production), and redeploy. `SUPABASE_SECRET_KEY` must be set too, since the endpoint saves listings with it.
+2. In Supabase, **Database > Extensions**: turn on `pg_cron` and `pg_net`.
+3. In the **SQL Editor**, store the app URL and the secret in Vault and schedule the job. Replace the two values; never commit them:
+
+```sql
+select vault.create_secret('https://<your-app>.vercel.app', 'flyttapp_url');
+select vault.create_secret('<the same FETCH_SECRET>', 'flyttapp_fetch_secret');
+
+select cron.schedule(
+	'fetch-listings',
+	'7 * * * *', -- every hour, at seven minutes past
+	$$
+	select net.http_post(
+		url := (select decrypted_secret from vault.decrypted_secrets where name = 'flyttapp_url')
+			|| '/api/fetch-listings',
+		headers := jsonb_build_object(
+			'Content-Type', 'application/json',
+			'Authorization', 'Bearer ' || (
+				select decrypted_secret from vault.decrypted_secrets where name = 'flyttapp_fetch_secret'
+			)
+		),
+		body := '{}'::jsonb,
+		timeout_milliseconds := 60000
+	);
+	$$
+);
+```
+
+To check it: `select * from cron.job_run_details order by start_time desc limit 5;` shows the job ran, `select * from net._http_response order by created desc limit 5;` shows the app's answer, and `select * from public.scrape_run order by started_at desc;` shows what each source found. To run a fetch right away, run the `select net.http_post(...)` part on its own. To change the secret, use `vault.update_secret()`; to stop the job, `select cron.unschedule('fetch-listings');`.
+
 ## Local development
 
 ```sh

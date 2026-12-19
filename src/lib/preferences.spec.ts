@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseSettingsForm } from './preferences';
+import { parseSettingsForm, parseWeightsForm } from './preferences';
 
 function settingsForm(overrides: Record<string, string | null> = {}): FormData {
 	const fields: Record<string, string | null> = {
@@ -92,5 +92,41 @@ describe('parseSettingsForm', () => {
 			target_move_in: true,
 			rent_min: true
 		});
+	});
+});
+
+describe('parseWeightsForm', () => {
+	function weightsForm(overrides: Record<string, string> = {}): FormData {
+		const form = new FormData();
+		const fields = {
+			weight_price: '9',
+			weight_size: '5',
+			weight_freshness: '0',
+			weight_condition: '10',
+			weight_outdoor: '3',
+			weight_distance: '7',
+			weight_move_in: '5',
+			...overrides
+		};
+		for (const [key, value] of Object.entries(fields)) form.set(key, value);
+		return form;
+	}
+
+	it('reads all seven weights', () => {
+		expect(parseWeightsForm(weightsForm())).toEqual({
+			weight_price: 9,
+			weight_size: 5,
+			weight_freshness: 0,
+			weight_condition: 10,
+			weight_outdoor: 3,
+			weight_distance: 7,
+			weight_move_in: 5
+		});
+	});
+
+	it('rejects weights outside 0 to 10 or missing ones', () => {
+		expect(parseWeightsForm(weightsForm({ weight_price: '11' }))).toBeNull();
+		expect(parseWeightsForm(weightsForm({ weight_size: '-1' }))).toBeNull();
+		expect(parseWeightsForm(weightsForm({ weight_outdoor: '' }))).toBeNull();
 	});
 });

@@ -7,6 +7,35 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 
 export type Language = 'sv' | 'en';
 
+export type ListingType = 'apartment' | 'house' | 'room' | 'other';
+export type ContractType = 'first_hand' | 'second_hand' | 'unknown';
+export type FetchedSourceName = 'qasa' | 'simrishamns_bostader';
+export type ListingSourceName = 'manual' | 'facebook' | FetchedSourceName;
+
+/** The listing columns a member may set when adding or editing a listing by hand. */
+export type ListingFields = {
+	title?: string | null;
+	description?: string | null;
+	address?: string | null;
+	area?: string | null;
+	lat?: number | null;
+	lng?: number | null;
+	type?: ListingType;
+	rooms?: number | null;
+	size_m2?: number | null;
+	rent_sek?: number | null;
+	utilities_sek?: number | null;
+	balcony?: boolean | null;
+	garden?: boolean | null;
+	build_year?: number | null;
+	renovation_year?: number | null;
+	available_from?: string | null;
+	available_to?: string | null;
+	closes_at?: string | null;
+	contract_type?: ContractType;
+	furnished?: boolean | null;
+};
+
 export type Database = {
 	public: {
 		Tables: {
@@ -78,6 +107,110 @@ export type Database = {
 				Update: never;
 				Relationships: [];
 			};
+			listing: {
+				Row: {
+					id: string;
+					household_id: string;
+					title: string | null;
+					description: string | null;
+					address: string | null;
+					area: string | null;
+					lat: number | null;
+					lng: number | null;
+					type: ListingType;
+					rooms: number | null;
+					size_m2: number | null;
+					rent_sek: number | null;
+					utilities_sek: number | null;
+					balcony: boolean | null;
+					garden: boolean | null;
+					build_year: number | null;
+					renovation_year: number | null;
+					available_from: string | null;
+					available_to: string | null;
+					closes_at: string | null;
+					contract_type: ContractType;
+					furnished: boolean | null;
+					first_seen_at: string;
+					last_seen_at: string;
+					removed_at: string | null;
+					created_by: string | null;
+					updated_at: string;
+				};
+				Insert: ListingFields & { created_by: string };
+				Update: Partial<ListingFields>;
+				Relationships: [];
+			};
+			listing_source: {
+				Row: {
+					id: string;
+					listing_id: string;
+					household_id: string;
+					source: ListingSourceName;
+					external_id: string;
+					url: string | null;
+					posted_at: string | null;
+					raw_payload: Json | null;
+					created_at: string;
+				};
+				Insert: {
+					listing_id: string;
+					source: 'manual' | 'facebook';
+					url?: string | null;
+					posted_at?: string | null;
+				};
+				Update: never;
+				Relationships: [
+					{
+						foreignKeyName: 'listing_source_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			listing_image: {
+				Row: {
+					id: string;
+					listing_id: string;
+					household_id: string;
+					url: string;
+					position: number;
+				};
+				Insert: never;
+				Update: never;
+				Relationships: [
+					{
+						foreignKeyName: 'listing_image_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			scrape_run: {
+				Row: {
+					id: string;
+					source: string;
+					started_at: string;
+					finished_at: string | null;
+					found: number | null;
+					new: number | null;
+					errors: string | null;
+				};
+				Insert: {
+					source: string;
+					started_at?: string;
+					finished_at?: string | null;
+					found?: number | null;
+					new?: number | null;
+					errors?: string | null;
+				};
+				Update: never;
+				Relationships: [];
+			};
 		};
 		Views: { [_ in never]: never };
 		Functions: {
@@ -89,6 +222,10 @@ export type Database = {
 				Args: { p_email: string };
 				Returns: 'invited' | 'joined';
 			};
+			ingest_listings: {
+				Args: { p_source: FetchedSourceName; p_listings: Json };
+				Returns: { found: number; new: number };
+			};
 		};
 		Enums: { [_ in never]: never };
 		CompositeTypes: { [_ in never]: never };
@@ -99,3 +236,6 @@ export type Profile = Database['public']['Tables']['profile']['Row'];
 export type Household = Database['public']['Tables']['household']['Row'];
 export type UserPreferences = Database['public']['Tables']['user_preferences']['Row'];
 export type HouseholdInvitation = Database['public']['Tables']['household_invitation']['Row'];
+export type Listing = Database['public']['Tables']['listing']['Row'];
+export type ListingSource = Database['public']['Tables']['listing_source']['Row'];
+export type ListingImage = Database['public']['Tables']['listing_image']['Row'];

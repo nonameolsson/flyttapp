@@ -19,6 +19,11 @@ export const variables = defineEnvVars({
 	SUPABASE_SECRET_KEY: {
 		schema: optional,
 		description:
-			'Supabase secret key (sb_secret_...), or the legacy service_role key. Server only; used to send invitations.'
+			'Supabase secret key (sb_secret_...), or the legacy service_role key. Server only; used to send invitations and save fetched listings.'
+	},
+	FETCH_SECRET: {
+		schema: optional,
+		description:
+			'A long random string (at least 32 characters) that the hourly Supabase job sends to /api/fetch-listings.'
 	}
 });
