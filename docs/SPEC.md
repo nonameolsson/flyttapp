@@ -1,6 +1,6 @@
 # Flyttapp – Product specification
 
-Status: **v1.10 – milestone 2: guided install and notification setup per device (7.4); finances (7.5) and application messages (7.6) built early; landlord catalog managed by admins (7.10); MKB in Malmö fetched automatically (5)** (2026-12-19)
+Status: **v1.11 – milestone 2: guided install and notification setup per device (7.4); finances (7.5) and application messages (7.6) built early; landlord catalog managed by admins (7.10); MKB in Malmö fetched automatically (5); search areas picked from a list of Swedish towns (7.10)** (2026-12-19)
 
 Markers used in this spec:
 
@@ -245,6 +245,7 @@ Each listing is checked against warning signs, and a flagged listing shows a cle
 - 🟡 Default (built 2026-12-19, ahead of milestone 5): search areas are a household setting on the household page. An area has a name, a center (coordinates pasted from a map), a Qasa area id (suggested from the name, e.g. `se/ystad`) and the local landlords turned on for it. The radius stays a per-user setting and is measured from the nearest center. At most ten areas per household.
 - Each source is fetched once per distinct area, and each household receives only the listings for its own areas. A town that Qasa covers needs no code change; a new local landlord needs its own adapter (spec 5) to be fetched.
 - 🟡 Default (built 2026-12-19): local landlords are a **catalog in the database** (name, municipality, optional website), managed by app admins on the admin page. Households pick landlords from the catalog per search area. A landlord is fetched automatically only when the app has an adapter for its site; the others are shown with a link so the household checks the site itself, and the UI says which is which. Members can suggest a missing landlord (name, municipality, website); an admin adds it, links it to one already listed, or declines it, and the household sees the outcome.
+- 🟡 Default (built 2026-12-19): a search area is **picked from a list of Swedish towns** as the member types. The list (table `town`) holds Swedish places with 1,000 or more inhabitants from GeoNames (CC BY 4.0, credited under the form) with their municipality and county (SCB's municipality names). Picking a town fills in its center, suggests the Qasa area from its name and turns on the catalog's landlords in its municipality; every field can still be changed. A place that is not listed is typed in by hand with coordinates, as before. Smaller villages may be added to the list later.
 - 🟡 Default: because listings follow each household's areas, several households can share one installation. Sign-up stays closed: the first person of a new household is invited from the Supabase dashboard and creates the household and its areas.
 
 ### 7.11 Sharing a setup
@@ -283,7 +284,8 @@ Each listing is checked against warning signs, and a flagged listing shows a cle
 | `finance_profile` | user_id, household_id, employer, position, employment_type, employment_start, monthly_income, savings, current_housing, reference_info, pets, smoking. The household's introduction is `household.summary_intro`. |
 | `share_link` | household_id, token, label, fields included, rent_sek, language, expires_at, revoked_at |
 | `share_link_view` | share_link_id, kind (page or PDF), viewed_at |
-| `search_area` | household_id, name, center lat/lng, qasa_area, landlords (the radius is per user, in user preferences) |
+| `search_area` | household_id, name, center lat/lng, qasa_area, landlords, town_id (the radius is per user, in user preferences) |
+| `town` | GeoNames id, name, municipality, county, lat/lng, population (shared by every household, read-only) |
 | `place` | household_id (null for a default place), search_area_id, name, category, lat/lng, is_default, hidden |
 | `commute_time` | listing_id, place_id, mode, minutes, computed_at |
 | `message_template` | household_id, name, body_sv, body_en (at least one), created_by, updated_at |
@@ -393,3 +395,4 @@ Each question raised while writing the spec, and its outcome. Numbering is kept 
 | 2026-12-19 | 🟡 Application messages (7.6) built ahead of milestone 4: household templates with a Swedish and an English text, a composer on each listing (template, language, share link), copy or mailto, and saving the sent text as a note with an optional move to Applied. | §7.6, §8 |
 | 2026-12-19 | 🟡 Local landlords are a catalog in the database managed by app admins; households pick from it per area and can suggest missing landlords. Landlords without an adapter are listed with a link, marked as not fetched. | §7.10 |
 | 2026-12-19 | 🟡 MKB Fastighets AB (Malmö) gets an adapter. Any landlord in the catalog is now an accepted fetched source in the database, so later landlord adapters need no migration. | §5, §7.10 |
+| 2026-12-19 | 🟡 Search areas are picked from a seeded list of Swedish towns (GeoNames, 1,000+ inhabitants, CC BY 4.0); the town fills in the center, suggests the Qasa area and the landlords in its municipality. Typing a place by hand still works. | §7.10, §8 |

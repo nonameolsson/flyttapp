@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	isFetched,
 	landlordId,
+	inMunicipality,
 	landlordsFor,
 	parseLandlordForm,
 	parseWebsite,
@@ -73,6 +74,11 @@ describe('landlordsFor', () => {
 
 	it('puts the area’s own municipality first', () => {
 		expect(landlordsFor(catalog, 'ystad').map((l) => l.id)).toEqual(['b', 'c', 'a']);
+	});
+
+	it('matches a picked town’s municipality, whatever the case', () => {
+		expect(inMunicipality(catalog[2], ' simrishamn ')).toBe(true);
+		expect(inMunicipality(catalog[2], 'Ystad')).toBe(false);
 	});
 });
 

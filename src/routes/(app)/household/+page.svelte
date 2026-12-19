@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { formatCoordinates, type SearchArea } from '#lib/area.ts';
-	import { isFetched, landlordsFor, type Landlord } from '#lib/landlords.ts';
+	import type { SearchArea } from '#lib/area.ts';
+	import { isFetched, type Landlord } from '#lib/landlords.ts';
 	import { sourceLabel } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
+	import AreaForm from './AreaForm.svelte';
 
 	let { data, form }: PageProps = $props();
 
@@ -61,116 +62,18 @@
 		Boolean(form && ('suggestValues' in form || 'suggested' in form || 'withdrawn' in form))
 	);
 
-	/** The submitted values when this form came back with errors, else the saved area. */
-	function areaFields(area: SearchArea | null) {
+	/** What an area's form shows: the values sent when it came back with errors, and its messages. */
+	function areaState(area: SearchArea | null) {
 		const key = area?.id ?? 'new';
-		if (form && 'areaValues' in form && form.areaValues && form.area === key) {
-			const v = form.areaValues;
-			return {
-				name: String(v.name ?? ''),
-				center: String(v.center ?? ''),
-				qasa: v.qasa === 'on',
-				qasaArea: String(v.qasa_area ?? ''),
-				landlords: Array.isArray(v.landlords) ? v.landlords : []
-			};
-		}
+		const mine = Boolean(form && 'area' in form && form.area === key);
 		return {
-			name: area?.name ?? '',
-			center: area ? formatCoordinates(area.center) : '',
-			qasa: area ? area.qasaArea !== null : true,
-			qasaArea: area?.qasaArea ?? '',
-			landlords: area?.landlords ?? []
+			values: mine && form && 'areaValues' in form && form.areaValues ? form.areaValues : null,
+			errors: mine && form && 'areaErrors' in form && form.areaErrors ? form.areaErrors : {},
+			formError: mine && form && 'areaError' in form && form.areaError ? form.areaError : null,
+			saved: mine && Boolean(form && 'areaSaved' in form && form.areaSaved)
 		};
 	}
-
-	function areaErrors(area: SearchArea | null) {
-		const key = area?.id ?? 'new';
-		return form && 'areaErrors' in form && form.areaErrors && form.area === key
-			? form.areaErrors
-			: {};
-	}
 </script>
-
-{#snippet areaForm(area: SearchArea | null)}
-	{@const fields = areaFields(area)}
-	{@const errors = areaErrors(area)}
-	{@const key = area?.id ?? 'new'}
-	<form method="POST" action={area ? '?/saveArea' : '?/addArea'} use:enhance>
-		{#if area}<input type="hidden" name="id" value={area.id} />{/if}
-		<label>
-			{m.area_name_label()}
-			<input name="name" value={fields.name} maxlength="100" required aria-invalid={errors.name} />
-		</label>
-		{#if errors.name}<p class="error" role="alert">{m.area_error_name()}</p>{/if}
-		<label>
-			{m.area_center_label()}
-			<input
-				name="center"
-				value={fields.center}
-				inputmode="decimal"
-				placeholder="55.5565, 14.3532"
-				required
-				aria-invalid={errors.center}
-				aria-describedby="center-hint-{key}"
-			/>
-		</label>
-		<p class="muted small" id="center-hint-{key}">{m.area_center_hint()}</p>
-		{#if errors.center}<p class="error" role="alert">{m.area_error_center()}</p>{/if}
-		<label class="checkbox">
-			<input type="checkbox" name="qasa" checked={fields.qasa} />
-			{m.area_qasa_label()}
-		</label>
-		<label>
-			{m.area_qasa_area_label()}
-			<input
-				name="qasa_area"
-				value={fields.qasaArea}
-				maxlength="103"
-				placeholder="se/…"
-				autocapitalize="off"
-				spellcheck="false"
-				aria-invalid={errors.qasa_area}
-				aria-describedby="qasa-hint-{key}"
-			/>
-		</label>
-		<p class="muted small" id="qasa-hint-{key}">{m.area_qasa_area_hint()}</p>
-		{#if errors.qasa_area}<p class="error" role="alert">{m.area_error_qasa_area()}</p>{/if}
-		<fieldset>
-			<legend>{m.area_landlords_label()}</legend>
-			{#each landlordsFor(data.landlords, fields.name) as landlord (landlord.id)}
-				<label class="checkbox">
-					<input
-						type="checkbox"
-						name="landlords"
-						value={landlord.id}
-						checked={fields.landlords.includes(landlord.id)}
-					/>
-					<span>
-						{m.area_landlord_option({
-							landlord: landlord.name,
-							municipality: landlord.municipality
-						})}
-						<span class="muted small">
-							· {isFetched(landlord.id) ? m.landlord_fetched() : m.landlord_listed()}
-						</span>
-					</span>
-				</label>
-			{:else}
-				<p class="muted small">{m.area_landlords_none()}</p>
-			{/each}
-			<p class="muted small">
-				{m.area_landlords_missing()} <a href="#suggest-landlord">{m.landlord_suggest_link()}</a>
-			</p>
-		</fieldset>
-		{#if form && 'areaError' in form && form.areaError && form.area === key}
-			<p class="error" role="alert">{form.areaError}</p>
-		{/if}
-		<button type="submit">{area ? m.area_save() : m.area_add()}</button>
-		{#if form && 'areaSaved' in form && form.areaSaved && form.area === key}
-			<p role="status" class="success">{m.area_saved()}</p>
-		{/if}
-	</form>
-{/snippet}
 
 <!-- Lets a long address wrap at the @ before it breaks anywhere else. -->
 {#snippet email(address: string)}
@@ -360,7 +263,12 @@
 					{/each}
 				</p>
 			{/if}
-			{@render areaForm(area)}
+			<AreaForm
+				{area}
+				town={data.areaTowns[area.id] ?? null}
+				catalog={data.landlords}
+				{...areaState(area)}
+			/>
 			<form method="POST" action="?/removeArea" use:enhance class="inline">
 				<input type="hidden" name="id" value={area.id} />
 				<button type="submit" class="link">{m.area_remove()}</button>
@@ -377,7 +285,10 @@
 			open={data.areas.length === 0 || (form && 'area' in form && form.area === 'new') || undefined}
 		>
 			<summary>{m.area_add_title()}</summary>
-			{@render areaForm(null)}
+			<!-- Keyed by the area count, so the form starts empty again after an area is added. -->
+			{#key data.areas.length}
+				<AreaForm area={null} town={null} catalog={data.landlords} {...areaState(null)} />
+			{/key}
 		</details>
 	{:else}
 		<p class="muted">{m.error_too_many_areas()}</p>

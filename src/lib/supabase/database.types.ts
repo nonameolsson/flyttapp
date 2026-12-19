@@ -332,6 +332,8 @@ export type Database = {
 					center_lng: number;
 					qasa_area: string | null;
 					landlords: string[];
+					/** The town the area was picked from; null when typed by hand. */
+					town_id: number | null;
 					created_at: string;
 				};
 				Insert: {
@@ -340,6 +342,7 @@ export type Database = {
 					center_lng: number;
 					qasa_area?: string | null;
 					landlords?: string[];
+					town_id?: number | null;
 				};
 				Update: {
 					name?: string;
@@ -347,6 +350,7 @@ export type Database = {
 					center_lng?: number;
 					qasa_area?: string | null;
 					landlords?: string[];
+					town_id?: number | null;
 				};
 				Relationships: [];
 			};
@@ -564,6 +568,21 @@ export type Database = {
 				Update: never;
 				Relationships: [];
 			};
+			town: {
+				Row: {
+					/** The GeoNames id. */
+					id: number;
+					name: string;
+					municipality: string;
+					county: string;
+					lat: number;
+					lng: number;
+					population: number;
+				};
+				Insert: never;
+				Update: never;
+				Relationships: [];
+			};
 			landlord: {
 				Row: {
 					id: string;
@@ -659,6 +678,10 @@ export type Database = {
 				Args: { p_area: string };
 				Returns: undefined;
 			};
+			search_towns: {
+				Args: { p_query: string };
+				Returns: Database['public']['Tables']['town']['Row'][];
+			};
 			suggest_landlord: {
 				Args: { p_name: string; p_municipality: string; p_website: string | null };
 				Returns: string;
@@ -722,6 +745,7 @@ export type SearchAreaRow = Database['public']['Tables']['search_area']['Row'];
 export type AlertRun = Database['public']['Tables']['alert_run']['Row'];
 export type ScrapeRun = Database['public']['Tables']['scrape_run']['Row'];
 export type ShareLink = Database['public']['Tables']['share_link']['Row'];
+export type TownRow = Database['public']['Tables']['town']['Row'];
 export type LandlordRow = Database['public']['Tables']['landlord']['Row'];
 export type LandlordSuggestion = Database['public']['Tables']['landlord_suggestion']['Row'];
 
