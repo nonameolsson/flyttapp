@@ -152,7 +152,8 @@ export function mapQasaNode(node: QasaNode): NormalizedListing {
 
 export const qasa: SourceAdapter = {
 	name: 'qasa',
-	async fetchListings(area, fetcher) {
+	keyFor: (area) => area.qasaArea,
+	async fetchListings(areaIdentifier, fetcher) {
 		const listings: NormalizedListing[] = [];
 		for (let page = 0; page < MAX_PAGES; page++) {
 			const response = await fetcher(ENDPOINT, {
@@ -171,7 +172,7 @@ export const qasa: SourceAdapter = {
 						order: { direction: 'descending', orderBy: 'published_or_bumped_at' },
 						params: {
 							currency: 'SEK',
-							areaIdentifier: [area.qasaAreaIdentifier],
+							areaIdentifier: [areaIdentifier],
 							markets: ['sweden']
 						}
 					}

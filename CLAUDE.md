@@ -24,7 +24,9 @@ per-user scoring with sliders, and status tracking, shared notes and "not
 interested" per listing (spec 7.3). That completes milestone 1 (spec section
 11). Milestone 2 has started with push alerts (spec 7.4): after each hourly
 fetch the same endpoint sends web push for new listings above each member's
-threshold, holding them during quiet hours.
+threshold, holding them during quiet hours. Search areas (spec 7.10) are
+built early: each household sets its towns, Qasa areas and local landlords on
+the household page, and receives only its own areas' listings.
 
 - The stack is decided (spec sections 9 and 13): **SvelteKit 3 with
   TypeScript** as a PWA, **Supabase** (Postgres, Auth, row-level security,
@@ -60,8 +62,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   and the login guard. Public paths are listed in `src/lib/auth.ts`.
 - `src/lib/server/`: server-only code (Supabase clients, locale cookie).
 - `src/lib/server/sources/`: one adapter per listing source, mapping into the
-  common listing model; `index.ts` runs them for `/api/fetch-listings`, which
-  saves through the `ingest_listings()` database function.
+  common listing model; `index.ts` runs them for `/api/fetch-listings` once per
+  distinct area key and saves each household's share through the
+  `ingest_listings()` database function.
+- `src/lib/area.ts`: search areas (spec 7.10) and their form;
+  `src/lib/landlords.ts`: the local landlords a household can turn on per area
+  (add a new landlord adapter there too).
 - `src/lib/scoring.ts`: the score (spec 6). Pure, so the feed recomputes it
   in the browser when a slider moves.
 - `src/lib/alerts.ts`: which listings alert whom, quiet hours and the

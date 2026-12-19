@@ -62,11 +62,14 @@
 		});
 </script>
 
-<section class="card">
-	<h2>{m.push_title()}</h2>
-	<p class="muted">{m.push_intro()}</p>
+<!-- Lives inside the settings page's Notifications card; acts at once, unlike the form there. -->
+<div class="push-device">
+	<h3>{m.push_title()}</h3>
+	<p class="muted">{m.push_intro()} {m.push_device_note()}</p>
 
-	{#if pushState === 'not_configured'}
+	{#if pushState === 'loading'}
+		<p role="status" class="muted">{m.push_loading()}</p>
+	{:else if pushState === 'not_configured'}
 		<p>{m.push_not_configured()}</p>
 	{:else if pushState === 'unsupported'}
 		<p>{m.push_unsupported()}</p>
@@ -76,22 +79,22 @@
 		<p>{m.push_denied()}</p>
 	{:else if pushState === 'on'}
 		<p role="status">{m.push_on()}</p>
-		<button type="button" class="secondary" onclick={turnOff} disabled={busy}>
-			{m.push_disable()}
-		</button>
+		<div class="push-actions">
+			<button type="button" class="secondary" onclick={turnOff} disabled={busy}>
+				{m.push_disable()}
+			</button>
+			<!-- A test only makes sense from a device that receives notifications. -->
+			<form method="POST" action="?/testPush" use:enhance class="inline">
+				<button type="submit" class="secondary">{m.push_test()}</button>
+			</form>
+		</div>
 	{:else if pushState === 'off'}
 		<p role="status">{m.push_off()}</p>
 		<button type="button" onclick={turnOn} disabled={busy}>{m.push_enable()}</button>
 	{/if}
 
 	{#if failed}<p class="error" role="alert">{m.error_generic()}</p>{/if}
-
-	{#if vapidPublicKey}
-		<form method="POST" action="?/testPush" use:enhance>
-			<button type="submit" class="secondary">{m.push_test()}</button>
-		</form>
-		{#if testResult === 'sent'}<p role="status" class="success">{m.push_test_sent()}</p>{/if}
-		{#if testResult === 'none'}<p role="status">{m.push_test_none()}</p>{/if}
-		{#if testResult === 'failed'}<p class="error" role="alert">{m.error_generic()}</p>{/if}
-	{/if}
-</section>
+	{#if testResult === 'sent'}<p role="status" class="success">{m.push_test_sent()}</p>{/if}
+	{#if testResult === 'none'}<p role="status">{m.push_test_none()}</p>{/if}
+	{#if testResult === 'failed'}<p class="error" role="alert">{m.error_generic()}</p>{/if}
+</div>

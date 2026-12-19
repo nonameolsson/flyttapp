@@ -5,7 +5,6 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
-	import { SIMRISHAMN } from '#lib/area.ts';
 	import {
 		factorHint,
 		factorLabel,
@@ -97,7 +96,7 @@
 	let scored = $derived(
 		data.listings
 			.map((listing) => {
-				const result = scoreListing(listing, { ...data.preferences, ...weights }, SIMRISHAMN, now);
+				const result = scoreListing(listing, { ...data.preferences, ...weights }, data.areas, now);
 				return {
 					listing,
 					result,
@@ -166,6 +165,13 @@
 				.map((s) => (s in sourceLabel ? sourceLabel[s as keyof typeof sourceLabel]() : s))
 				.join(', ')
 		})}
+	</p>
+{/if}
+
+{#if data.areas.length === 0}
+	<p class="warning" role="status">
+		{m.feed_no_areas()}
+		<a href={resolve('/(app)/household')}>{m.feed_no_areas_link()}</a>
 	</p>
 {/if}
 

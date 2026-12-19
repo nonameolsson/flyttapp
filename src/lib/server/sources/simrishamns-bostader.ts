@@ -1,6 +1,7 @@
 import {
 	USER_AGENT,
 	isoDate,
+	landlordKey,
 	num,
 	str,
 	type NormalizedListing,
@@ -102,9 +103,10 @@ export function mapSimrishamnsBostaderObject(item: SimrishamnsBostaderObject): N
 
 export const simrishamnsBostader: SourceAdapter = {
 	name: 'simrishamns_bostader',
-	async fetchListings(_area, fetcher) {
-		// The company covers Simrishamn municipality only; the radius filter in
-		// scoring decides what is shown, so the area is not needed here.
+	// Runs for areas that turned it on. The company covers Simrishamn
+	// municipality only; the radius filter in scoring decides what is shown.
+	keyFor: landlordKey('simrishamns_bostader'),
+	async fetchListings(_key, fetcher) {
 		const response = await fetcher(LIST_URL, {
 			headers: { accept: 'application/json', 'user-agent': USER_AGENT }
 		});

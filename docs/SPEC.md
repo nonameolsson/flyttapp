@@ -1,6 +1,6 @@
 # Flyttapp – Product specification
 
-Status: **v1.3 – building milestone 2** (2026-12-19)
+Status: **v1.4 – building milestone 2; search areas (7.10) built early** (2026-12-19)
 
 Markers used in this spec:
 
@@ -231,6 +231,9 @@ Each listing is checked against warning signs, and a flagged listing shows a cle
 - Several areas can be active at once (e.g. Simrishamn and Tomelilla), each with its own center.
 - Source adapters take the area as input, so adding a town needs no code change when the source covers it.
 - Local landlord adapters are tagged by town, so only the relevant ones run.
+- 🟡 Default (built 2026-12-19, ahead of milestone 5): search areas are a household setting on the household page. An area has a name, a center (coordinates pasted from a map), a Qasa area id (suggested from the name, e.g. `se/ystad`) and the local landlords turned on for it. The radius stays a per-user setting and is measured from the nearest center. At most ten areas per household.
+- Each source is fetched once per distinct area, and each household receives only the listings for its own areas. A town that Qasa covers needs no code change; a new local landlord needs its own adapter (spec 5) and an entry in the landlord list.
+- 🟡 Default: because listings follow each household's areas, several households can share one installation. Sign-up stays closed: the first person of a new household is invited from the Supabase dashboard and creates the household and its areas.
 
 ### 7.11 Sharing a setup
 
@@ -267,7 +270,7 @@ Each listing is checked against warning signs, and a flagged listing shows a cle
 | `alert` | listing_id, user_id, sent_at, channel |
 | `finance_profile` | user_id, employer, position, employment_type, employment_start, monthly_income, savings |
 | `share_link` | household_id, token, fields included, expires_at, revoked_at |
-| `search_area` | household_id, name, center lat/lng, radius_km, active |
+| `search_area` | household_id, name, center lat/lng, qasa_area, landlords (the radius is per user, in user preferences) |
 | `place` | household_id (null for a default place), search_area_id, name, category, lat/lng, is_default, hidden |
 | `commute_time` | listing_id, place_id, mode, minutes, computed_at |
 | `message_template` | household_id, name, language, body |
@@ -311,7 +314,7 @@ awkward.
 2. **Alerts:** PWA install, web push on high scores, more source adapters, duplicate detection.
 3. **Finances:** finance profiles, landlord summary page, share links, PDF.
 4. **Apply faster:** message templates, reminders for saved listings, scam flagging.
-5. **Map and reach:** map with commute times (walking, cycling, driving) and default places, other towns, setup sharing, source health view, digest, remaining adapters.
+5. **Map and reach:** map with commute times (walking, cycling, driving) and default places, other towns (search areas built early, see 7.10), setup sharing, source health view, digest, remaining adapters.
 6. **Later:** public transport travel times (Skånetrafiken); housing queue tracking (queue time, yearly renewal reminders).
 
 ## 12. Open questions (all resolved for v1)
@@ -371,3 +374,4 @@ Each question raised while writing the spec, and its outcome. Numbering is kept 
 | 2026-12-19 | 🟡 The first two source adapters are Qasa and Simrishamns Bostäder's own site, not Boio (no Simrishamn listings there). | §5, §11, Q6 |
 | 2026-12-19 | 🟡 Scores are computed on read from each user's weights, not stored, so sliders re-rank at once; the commute factor waits for places (7.8). Until search areas (7.10) exist, the center is Stortorget in Simrishamn. | §6, §8 |
 | 2026-12-19 | Members can set their own password and sign in with it, next to the email link (the built-in email service allows only a few sign-in emails an hour). No shared password. | §7.1 |
+| 2026-12-19 | 🟡 Search areas (7.10) built ahead of milestone 5: towns, centers, Qasa areas and local landlords are a household setting; each household gets only its own areas' listings, so several households can share one installation. | §7.10, §8 |

@@ -1,4 +1,4 @@
-import type { SearchArea } from '#lib/area.ts';
+import type { AreaCenter } from '#lib/area.ts';
 import { detectCondition, type Condition } from '#lib/listings/text.ts';
 import type { Listing, ListingSource, UserPreferences } from '#lib/supabase/database.types.ts';
 
@@ -48,7 +48,7 @@ export type ScoredListing = {
 	hidden: 'over_budget' | 'too_far' | null;
 	/** The monthly cost compared with the budget. */
 	effectiveRent: number | null;
-	/** Kilometres from the area's center, when the listing has coordinates. */
+	/** Kilometres from the nearest area center, when the listing has coordinates. */
 	distanceKm: number | null;
 };
 
@@ -200,11 +200,24 @@ function moveInScore(listing: ScoringListing, prefs: ScoringPreferences, now: Da
 	return { value: falling(days, MOVE_IN_FULL_DAYS, MOVE_IN_ZERO_DAYS), missing: false };
 }
 
-/** Scores one listing for one user (spec 6). */
+/** Kilometres from the nearest center, or null without coordinates or areas. */
+export function nearestCenterKm(
+	point: { lat: number | null; lng: number | null },
+	areas: { center: AreaCenter }[]
+): number | null {
+	if (point.lat === null || point.lng === null || areas.length === 0) return null;
+	const at = { lat: point.lat, lng: point.lng };
+	return Math.min(...areas.map((area) => distanceKm(area.center, at)));
+}
+
+/**
+ * Scores one listing for one user (spec 6). Distance is measured to the
+ * nearest of the household's search areas (7.10).
+ */
 export function scoreListing(
 	listing: ScoringListing,
 	prefs: ScoringPreferences,
-	area: SearchArea,
+	areas: { center: AreaCenter }[],
 	now = new Date()
 ): ScoredListing {
 	const effectiveRent =
@@ -212,10 +225,7 @@ export function scoreListing(
 			? null
 			: listing.rent_sek + (prefs.include_utilities ? (listing.utilities_sek ?? 0) : 0);
 
-	const km =
-		listing.lat !== null && listing.lng !== null
-			? distanceKm(area.center, { lat: listing.lat, lng: listing.lng })
-			: null;
+	const km = nearestCenterKm(listing, areas);
 
 	const moveIn = moveInScore(listing, prefs, now);
 	const raw: Record<Factor, { value: number | null; missing?: boolean }> = {

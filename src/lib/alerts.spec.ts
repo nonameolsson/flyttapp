@@ -6,7 +6,7 @@ import {
 	isValidTimeZone,
 	type ChosenAlert
 } from './alerts.ts';
-import { SIMRISHAMN } from './area.ts';
+import { SIMRISHAMN } from './testing/areas.ts';
 import type { PendingAlertRecipient, UserPreferences } from './supabase/database.types.ts';
 
 const NOW = new Date('2026-12-19T12:00:00Z');
@@ -91,7 +91,7 @@ describe('chooseAlerts', () => {
 		const good = listing({ id: 'good' });
 		const better = listing({ id: 'better', garden: true });
 		const weak = listing({ id: 'weak', rooms: 1, rent_sek: 10400, balcony: false, garden: false });
-		const chosen = chooseAlerts({ preferences, listings: [good, weak, better] }, SIMRISHAMN, NOW);
+		const chosen = chooseAlerts({ preferences, listings: [good, weak, better] }, [SIMRISHAMN], NOW);
 		expect(chosen.map((alert) => alert.listing.id)).toEqual(['better', 'good']);
 		expect(chosen[0].score).toBeGreaterThanOrEqual(70);
 	});
@@ -99,7 +99,7 @@ describe('chooseAlerts', () => {
 	it("uses the member's own threshold", () => {
 		const chosen = chooseAlerts(
 			{ preferences: { ...preferences, alert_threshold: 100 }, listings: [listing()] },
-			SIMRISHAMN,
+			[SIMRISHAMN],
 			NOW
 		);
 		expect(chosen).toEqual([]);
@@ -110,7 +110,7 @@ describe('chooseAlerts', () => {
 		const farAway = listing({ lat: 55.9, lng: 13.2 });
 		const chosen = chooseAlerts(
 			{ preferences: { ...preferences, alert_threshold: 0 }, listings: [tooExpensive, farAway] },
-			SIMRISHAMN,
+			[SIMRISHAMN],
 			NOW
 		);
 		expect(chosen).toEqual([]);

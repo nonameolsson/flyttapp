@@ -1,4 +1,4 @@
-import type { SearchArea } from '#lib/area.ts';
+import type { AreaCenter } from '#lib/area.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { scoreListing } from '#lib/scoring.ts';
 import type { Language, PendingAlertRecipient } from '#lib/supabase/database.types.ts';
@@ -62,12 +62,12 @@ export type ChosenAlert = { listing: PendingListing; score: number };
  */
 export function chooseAlerts(
 	recipient: Pick<PendingAlertRecipient, 'preferences' | 'listings'>,
-	area: SearchArea,
+	areas: { center: AreaCenter }[],
 	now = new Date()
 ): ChosenAlert[] {
 	const { preferences } = recipient;
 	return recipient.listings
-		.map((listing) => ({ listing, result: scoreListing(listing, preferences, area, now) }))
+		.map((listing) => ({ listing, result: scoreListing(listing, preferences, areas, now) }))
 		.filter(({ result }) => !result.hidden && result.score >= preferences.alert_threshold)
 		.map(({ listing, result }) => ({ listing, score: result.score }))
 		.sort((a, b) => b.score - a.score);

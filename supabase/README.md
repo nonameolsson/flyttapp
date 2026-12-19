@@ -30,7 +30,7 @@ Supabase's built-in email service only sends a few emails per hour. That is enou
 
 ## Fetching listings every hour
 
-Listings from Qasa and Simrishamns Bostäder are fetched by `POST /api/fetch-listings` on the app (spec section 5). A free Supabase scheduled job (pg_cron + pg_net) calls it every hour with a shared secret. Set it up once:
+Listings are fetched by `POST /api/fetch-listings` on the app (spec section 5), for the search areas each household has set on its household page (spec 7.10): Qasa per area, and the local landlords turned on there. Each household receives only its own areas' listings. A free Supabase scheduled job (pg_cron + pg_net) calls it every hour with a shared secret. Set it up once:
 
 1. Make a long random secret, for example with `openssl rand -hex 32`. Add it in Vercel's environment settings as `FETCH_SECRET` (Production), and redeploy. `SUPABASE_SECRET_KEY` must be set too, since the endpoint saves listings with it.
 2. In Supabase, **Database > Extensions**: turn on `pg_cron` and `pg_net`.

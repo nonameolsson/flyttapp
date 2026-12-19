@@ -48,5 +48,8 @@ export const POST: RequestHandler = async ({ request, url }) => {
 		}
 	}
 
-	return json({ results, alerts }, { status: failed.length === results.length ? 502 : 200 });
+	return json(
+		{ results, alerts },
+		{ status: results.length > 0 && failed.length === results.length ? 502 : 200 }
+	);
 };
