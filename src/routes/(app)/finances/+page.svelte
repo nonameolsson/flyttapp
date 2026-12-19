@@ -60,6 +60,15 @@
 		return year ? `${label} ${m.finances_member_since({ year })}` : label;
 	}
 
+	// On a phone one member's sheet shows at a time, picked with a switch; the
+	// tag above already sums up both. Without JavaScript every sheet shows.
+	let switching = $state(false);
+	$effect(() => {
+		switching = true;
+	});
+	let picked = $state<string | null>(null);
+	let shown = $derived(picked ?? data.profile.id);
+
 	function linksText(count: number): string {
 		if (count === 0) return m.finances_links_none();
 		if (count === 1) return m.finances_links_one();
@@ -193,7 +202,7 @@
 	label: string,
 	unit: string,
 	stored: FinanceProfileRow | undefined,
-	hint?: string
+	hintBelow?: boolean
 )}
 	{@const problem = problemOf(memberId, name)}
 	{@const id = `f-${name}-${memberId}`}
@@ -209,7 +218,7 @@
 				defaultValue={value(memberId, name, stored)}
 				aria-invalid={problem ? true : undefined}
 				aria-describedby={[
-					hint ? `h-${name}-${memberId}` : null,
+					hintBelow ? `h-${name}-${memberId}` : null,
 					problem ? `e-${name}-${memberId}` : null
 				]
 					.filter(Boolean)
@@ -217,7 +226,6 @@
 			/>
 			<span class="unit" aria-hidden="true">{unit}</span>
 		</span>
-		{#if hint}<p class="muted small" id="h-{name}-{memberId}">{hint}</p>{/if}
 		{#if problem}<p class="field-error" id="e-{name}-{memberId}">{errorText(name, problem)}</p>{/if}
 	</div>
 {/snippet}
@@ -267,7 +275,12 @@
 					{@const missing = gaps.get(member.id) ?? []}
 					{@const employment = employmentText(stored)}
 					<li>
-						<a href="#member-{member.id}" class="roster-name" class:email={!member.display_name}>
+						<a
+							href="#member-{member.id}"
+							class="roster-name"
+							class:email={!member.display_name}
+							onclick={() => (picked = member.id)}
+						>
 							{nameOf(member)}
 						</a>
 						<span class="roster-income">
@@ -295,6 +308,25 @@
 	<section class="group members" aria-labelledby="members-title">
 		<h2 id="members-title">{m.finances_group_members()}</h2>
 		<p class="muted small never-note">{m.finances_never()}</p>
+		{#if switching && data.members.length > 1}
+			<div class="member-switch" role="group" aria-label={m.finances_group_members()}>
+				{#each data.members as member (member.id)}
+					{@const missing = gaps.get(member.id)?.length ?? 0}
+					<button
+						type="button"
+						aria-pressed={shown === member.id}
+						aria-controls="member-{member.id}"
+						class:email={!member.display_name}
+						onclick={() => (picked = member.id)}
+					>
+						<span class="switch-name">{nameOf(member)}</span>
+						{#if missing > 0}
+							<span class="switch-gap">{m.finances_switch_missing({ count: missing })}</span>
+						{/if}
+					</button>
+				{/each}
+			</div>
+		{/if}
 
 		{#each data.members as member (member.id)}
 			{@const stored = byMember.get(member.id)}
@@ -303,6 +335,7 @@
 			{@const hasErrors = Boolean(answerFor(member.id)?.errors)}
 			<form
 				class="sheet finance-member"
+				class:away={switching && shown !== member.id}
 				id="member-{member.id}"
 				aria-labelledby="member-title-{member.id}"
 				method="POST"
@@ -369,7 +402,7 @@
 
 				<fieldset class="part plain">
 					<legend>{m.finances_money()}</legend>
-					<div class="pair wide">
+					<div class="pair money-pair">
 						{@render money(
 							member.id,
 							'monthly_income',
@@ -377,15 +410,11 @@
 							m.unit_sek_month(),
 							stored
 						)}
-						{@render money(
-							member.id,
-							'savings',
-							m.finances_savings(),
-							'kr',
-							stored,
-							m.finances_savings_hint()
-						)}
+						{@render money(member.id, 'savings', m.finances_savings(), 'kr', stored, true)}
 					</div>
+					<p class="muted small money-hint" id="h-savings-{member.id}">
+						{m.finances_savings_hint()}
+					</p>
 				</fieldset>
 
 				<details

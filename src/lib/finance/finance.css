@@ -196,6 +196,112 @@ fieldset.plain legend {
 	scroll-margin-top: 1rem;
 }
 
+/* Income and savings side by side, also on a phone: two short figures */
+.money-pair {
+	gap: 0.3rem 0.6rem;
+}
+
+/* Label, input and error share rows across the pair, so a label that wraps
+   does not push one input below the other */
+.money-pair .field {
+	display: grid;
+	grid-row: span 3;
+	grid-template-rows: subgrid;
+	gap: inherit;
+	align-content: start;
+}
+
+.money-pair .field label {
+	align-self: end;
+}
+
+@media (max-width: 22.49rem) {
+	.money-pair {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.finance-page .money-hint {
+	margin: -0.35rem 0 0;
+}
+
+/* The switch between members on a phone: two halves of one keyline strip */
+.member-switch {
+	display: grid;
+	grid-auto-columns: minmax(0, 1fr);
+	grid-auto-flow: column;
+	border: 1px solid var(--color-keyline);
+	border-radius: var(--radius);
+	overflow: hidden;
+}
+
+.member-switch button {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 0.05rem;
+	width: 100%;
+	min-height: 3rem;
+	min-width: 0;
+	margin: 0;
+	padding: 0.35rem 0.5rem;
+	background: transparent;
+	color: var(--color-muted);
+	border: none;
+	border-radius: 0;
+	font: inherit;
+	cursor: pointer;
+}
+
+.member-switch button + button {
+	border-left: 1px solid var(--color-keyline);
+}
+
+.member-switch button[aria-pressed='true'] {
+	background: var(--color-surface);
+	color: var(--color-text);
+}
+
+.switch-name {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--font-label);
+	font-size: 1.05rem;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+
+.member-switch button.email .switch-name {
+	font-family: var(--font-body);
+	font-size: 0.95rem;
+	text-transform: none;
+	letter-spacing: 0;
+}
+
+.member-switch button[aria-pressed='true'] .switch-name {
+	text-decoration: underline;
+	text-decoration-thickness: 2px;
+	text-underline-offset: 0.3em;
+}
+
+.switch-gap {
+	font-family: var(--font-label);
+	font-size: 0.75rem;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--color-muted);
+}
+
+@media (max-width: 63.99rem) {
+	.finance-member.away {
+		display: none;
+	}
+}
+
 /* The optional facts: the whole heading row opens them */
 .finance-more > summary {
 	display: flex;
@@ -370,6 +476,10 @@ fieldset.plain legend {
 }
 
 @media (min-width: 64rem) {
+	.member-switch {
+		display: none;
+	}
+
 	.finance-page {
 		grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
 		grid-template-areas:

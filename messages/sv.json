@@ -369,6 +369,7 @@
 	"finances_gap_employment": "anställning",
 	"finances_gap_income": "inkomst",
 	"finances_gap_savings": "sparande",
+	"finances_switch_missing": "{count} saknas",
 	"finances_missing": "Saknar {list}",
 	"finances_member_since": "sedan {year}",
 	"finances_group_members": "Per person",
