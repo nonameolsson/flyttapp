@@ -844,5 +844,6 @@
 	"privacy_retention_title": "Hur länge",
 	"privacy_retention": "Uppgifterna finns kvar så länge du har ett konto. Vill du att kontot tas bort, kontakta den ansvariga ovan. Då raderas din profil, dina inställningar, din ekonomi och dina enheter; är du den sista i hushållet raderas hela hushållet med annonser och anteckningar.",
 	"privacy_rights_title": "Dina rättigheter",
-	"privacy_rights": "Du har rätt att få veta vilka uppgifter som finns om dig, få en kopia, rätta dem och få dem raderade. Det mesta kan du ändra själv i appen; kontakta den ansvariga ovan för resten. Du kan också klaga hos Integritetsskyddsmyndigheten (IMY)."
+	"privacy_rights": "Du har rätt att få veta vilka uppgifter som finns om dig, få en kopia, rätta dem och få dem raderade. Det mesta kan du ändra själv i appen; kontakta den ansvariga ovan för resten. Du kan också klaga hos Integritetsskyddsmyndigheten (IMY).",
+	"signup_invalid_email": "Den adressen kan inte ta emot mejl. Kontrollera stavningen."
 }

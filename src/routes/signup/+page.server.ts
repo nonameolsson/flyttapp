@@ -33,8 +33,14 @@ export const actions: Actions = {
 
 		if (error) {
 			console.error('Sending sign-up email failed', error.code, error.message);
+			// Supabase refuses addresses whose domain can't receive mail.
+			if (error.code === 'email_address_invalid') {
+				return fail(400, { email, error: m.signup_invalid_email() });
+			}
 			const closed =
-				error.code === 'signup_disabled' || /signups? not allowed/i.test(error.message);
+				error.code === 'signup_disabled' ||
+				error.code === 'otp_disabled' ||
+				/signups? not allowed/i.test(error.message);
 			const rateLimited = error.code === 'over_email_send_rate_limit' || error.status === 429;
 			return fail(400, {
 				email,

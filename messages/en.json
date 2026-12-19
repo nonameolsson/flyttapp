@@ -844,5 +844,6 @@
 	"privacy_retention_title": "How long",
 	"privacy_retention": "The data stays as long as you have an account. To have your account removed, contact the person responsible above. Your profile, settings, finances and devices are then deleted; if you are the last member of the household, the whole household goes too, with its listings and notes.",
 	"privacy_rights_title": "Your rights",
-	"privacy_rights": "You have the right to know what data there is about you, get a copy, correct it and have it erased. You can change most of it yourself in the app; contact the person responsible above for the rest. You can also complain to the Swedish Authority for Privacy Protection (IMY)."
+	"privacy_rights": "You have the right to know what data there is about you, get a copy, correct it and have it erased. You can change most of it yourself in the app; contact the person responsible above for the rest. You can also complain to the Swedish Authority for Privacy Protection (IMY).",
+	"signup_invalid_email": "That address can't receive email. Check the spelling."
 }
