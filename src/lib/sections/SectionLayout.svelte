@@ -179,9 +179,10 @@
 			align-items: start;
 		}
 
+		/* Stays beside the content, just under the header's pinned tabs and rule. */
 		.section-nav {
 			position: sticky;
-			top: 1rem;
+			top: calc(var(--app-tabs-height) + 4px + 1rem);
 			margin-top: 0.75rem;
 		}
 
