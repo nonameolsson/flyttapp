@@ -64,7 +64,8 @@ sw.addEventListener('push', (event) => {
 			body: payload.body,
 			tag: payload.tag,
 			icon: '/icons/icon-192.png',
-			badge: '/icons/icon-192.png',
+			// Android draws the badge from its alpha channel only: a white ticket on transparent.
+			badge: '/icons/badge-96.png',
 			data: { url: payload.url }
 		})
 	);
@@ -84,5 +85,33 @@ sw.addEventListener('notificationclick', (event) => {
 			}
 			return sw.clients.openWindow(target).then(() => undefined);
 		})
+	);
+});
+
+type SubscriptionChangeEvent = ExtendableEvent & {
+	oldSubscription?: PushSubscription | null;
+	newSubscription?: PushSubscription | null;
+};
+
+// The push service can renew a subscription on its own (Firefox, and Chrome
+// after a key change). Saves the new one so alerts keep arriving; the old
+// endpoint is removed the next time sending to it fails.
+sw.addEventListener('pushsubscriptionchange', (event) => {
+	const change = event as SubscriptionChangeEvent;
+	change.waitUntil(
+		(async () => {
+			const subscription =
+				change.newSubscription ??
+				(change.oldSubscription
+					? await sw.registration.pushManager.subscribe(change.oldSubscription.options)
+					: null);
+			if (!subscription) return;
+			await fetch('/api/push-subscription', {
+				method: 'POST',
+				credentials: 'same-origin',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(subscription.toJSON())
+			});
+		})()
 	);
 });

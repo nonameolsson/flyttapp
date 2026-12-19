@@ -2,13 +2,10 @@
  * Browser side of web push (spec 7.4): what this browser supports, and
  * subscribing or unsubscribing it. Used by the settings page.
  */
+import { isAppleMobile } from '#lib/device.ts';
+import { isStandalone } from '#lib/install/state.svelte.ts';
 
 export type PushSupport = 'supported' | 'unsupported' | 'install';
-
-/** iPhone and iPad (iPadOS reports itself as a Mac with touch). */
-export function isAppleMobile(userAgent: string, maxTouchPoints: number): boolean {
-	return /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
-}
 
 /**
  * Whether this browser can receive push. On iPhone and iPad, push only works
@@ -16,10 +13,9 @@ export function isAppleMobile(userAgent: string, maxTouchPoints: number): boolea
  * the member should do that first.
  */
 export function pushSupport(): PushSupport {
-	const standalone =
-		window.matchMedia('(display-mode: standalone)').matches ||
-		(navigator as Navigator & { standalone?: boolean }).standalone === true;
-	if (isAppleMobile(navigator.userAgent, navigator.maxTouchPoints) && !standalone) return 'install';
+	if (isAppleMobile(navigator.userAgent, navigator.maxTouchPoints) && !isStandalone()) {
+		return 'install';
+	}
 	const supported =
 		'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 	return supported ? 'supported' : 'unsupported';
