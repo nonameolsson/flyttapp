@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { LayoutProps } from './$types';
 
@@ -19,6 +19,14 @@
 		// Only admins see the admin tab; the page itself checks again.
 		...(data.isAdmin ? [{ route: '/(app)/admin' as const, label: () => m.nav_admin() }] : [])
 	]);
+
+	// The tab the user is heading to. It lights up the moment it is tapped, so
+	// the tap is answered before the next page's data arrives.
+	const shownRoute = $derived(navigating.to?.route.id ?? page.route.id);
+
+	function isIn(route: string | null | undefined, link: Link['route']): boolean {
+		return route === link || (link !== '/(app)' && !!route?.startsWith(`${link}/`));
+	}
 </script>
 
 <a class="skip-link" href="#content">{m.nav_skip_link()}</a>
@@ -30,19 +38,22 @@
 			<button type="submit" class="link">{m.nav_sign_out()}</button>
 		</form>
 	</div>
-	<nav>
+	<!-- Load every tab's code up front: there are few, and it keeps taps quick. -->
+	<nav data-sveltekit-preload-code="eager">
 		{#each links as link (link.route)}
 			<a
 				href={resolve(link.route)}
-				aria-current={page.route.id === link.route ||
-				(link.route !== '/(app)' && page.route.id?.startsWith(`${link.route}/`))
-					? 'page'
-					: undefined}
+				aria-current={isIn(page.route.id, link.route) ? 'page' : undefined}
+				data-active={isIn(shownRoute, link.route) || undefined}
 			>
 				{link.label()}
 			</a>
 		{/each}
 	</nav>
+	{#if navigating.to}
+		<!-- Runs along the red rule while the next page loads; hidden for quick ones. -->
+		<div class="nav-progress" aria-hidden="true"></div>
+	{/if}
 </header>
 
 <main id="content" tabindex="-1">

@@ -260,6 +260,7 @@ a {
 /* App shell: navy header with a jet-red rule */
 
 .app-header {
+	position: relative;
 	background: var(--color-navy);
 	color: var(--color-navy-text);
 	border-bottom: 4px solid var(--color-red);
@@ -334,9 +335,34 @@ a {
 	color: var(--color-navy-text);
 }
 
-.app-header nav a[aria-current='page'] {
+.app-header nav a[data-active] {
 	color: var(--color-navy-text);
 	border-bottom-color: var(--color-navy-text);
+}
+
+/* Page loading: a white strip that runs along the red rule. It waits 150ms,
+   so quick navigations show nothing, then eases towards the end without
+   reaching it until the page arrives (the strip is then removed). */
+.nav-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: -4px;
+	height: 4px;
+	background: var(--color-navy-text);
+	transform-origin: left;
+	transform: scaleX(0);
+	animation: nav-progress 8s cubic-bezier(0.16, 1, 0.3, 1) 150ms forwards;
+	pointer-events: none;
+}
+
+@keyframes nav-progress {
+	from {
+		transform: scaleX(0.08);
+	}
+	to {
+		transform: scaleX(0.92);
+	}
 }
 
 .app-header :focus-visible {
@@ -1242,6 +1268,19 @@ label.slider .muted {
 @media (prefers-reduced-motion: reduce) {
 	* {
 		transition: none !important;
+	}
+
+	/* Still say "loading", without the movement. */
+	.nav-progress {
+		transform: none;
+		opacity: 0;
+		animation: nav-progress-still 1ms linear 150ms forwards;
+	}
+
+	@keyframes nav-progress-still {
+		to {
+			opacity: 0.6;
+		}
 	}
 }
 
