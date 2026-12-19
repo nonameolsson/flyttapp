@@ -125,6 +125,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   text (`summary.ts`) that the page, the share link (`src/routes/s/[token]`,
   public) and the PDF (`src/lib/server/summary-pdf.ts`) all render. The
   database decides which fields a summary holds (`summary_payload()`).
+- `src/lib/theme/`: the colour schemes (Lampljus default, Grön dörr,
+  Skymning, Marin) chosen per device by a `theme` cookie that
+  `hooks.server.ts` puts on `<html data-theme>`, the picker under Settings >
+  Enhet, the house-key logo and its window light (`glow.svelte.ts`). The
+  tokens per scheme are at the top of `src/app.css`; see DESIGN.md.
 - `src/lib/messages.ts`: application message templates and their placeholders
   (spec 7.6), filled in on the listing page (`MessageComposer.svelte`).
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition

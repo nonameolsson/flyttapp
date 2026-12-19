@@ -10,7 +10,7 @@
 	<title>{m.onboarding_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<main class="narrow">
+<main class="narrow door">
 	<h1>{m.onboarding_title()}</h1>
 	<p>{m.onboarding_intro()}</p>
 	<form method="POST" use:enhance>

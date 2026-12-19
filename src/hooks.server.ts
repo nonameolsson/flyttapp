@@ -5,9 +5,12 @@ import { getTextDirection } from '#lib/paraglide/runtime.js';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { isPublicPath } from '#lib/auth.ts';
 import { createUserClient } from '#lib/server/supabase.ts';
+import { SHELL_COLORS, THEME_COOKIE, themeOrDefault } from '#lib/theme/theme.ts';
 
 const handleParaglide: Handle = ({ event, resolve }) =>
 	paraglideMiddleware(event.request, ({ request, locale }) => {
+		// The colour scheme is per device (settings > device); the first paint uses it.
+		const theme = themeOrDefault(event.cookies.get(THEME_COOKIE));
 		return resolve(
 			{ ...event, request },
 			{
@@ -15,6 +18,9 @@ const handleParaglide: Handle = ({ event, resolve }) =>
 					html
 						.replace('%paraglide.lang%', locale)
 						.replace('%paraglide.dir%', getTextDirection(locale))
+						.replace('%theme%', theme)
+						.replace('%theme.light%', SHELL_COLORS[theme].light)
+						.replace('%theme.dark%', SHELL_COLORS[theme].dark)
 			}
 		);
 	});

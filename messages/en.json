@@ -925,5 +925,13 @@
 	"costs_income_readback": "Under the {times}× rule, your income meets a rent of up to {limit}.",
 	"costs_income_private": "Listing cards only show whether the income is enough, never the income itself.",
 	"costs_error_number": "Enter a number within reasonable limits.",
-	"costs_save": "Save"
+	"costs_save": "Save",
+	"theme_title": "Colours",
+	"theme_intro": "Choose colours for this device. Light and dark follow the device's setting.",
+	"theme_lamp": "Lamplight",
+	"theme_door": "Green door",
+	"theme_dusk": "Dusk",
+	"theme_navy": "Navy",
+	"theme_save": "Save colours",
+	"listing_your_keys": "Your keys"
 }

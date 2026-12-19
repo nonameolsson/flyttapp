@@ -144,8 +144,8 @@
 		min-width: 1.35rem;
 		padding: 0 0.3rem;
 		border-radius: var(--radius);
-		background: var(--color-red);
-		color: var(--color-red-text);
+		background: var(--color-action);
+		color: var(--color-action-text);
 		font-family: var(--font-carbon);
 		font-size: 0.85rem;
 		line-height: 1.35rem;

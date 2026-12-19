@@ -1,20 +1,23 @@
 ---
 name: Flyttapp
-description: A household's ticket wallet for finding a rental home, one coupon per listing.
+description: A household's key ring for finding a rental home, one key tag per listing.
 colors:
-  carrier-navy: '#14295a'
-  on-navy: '#ffffff'
-  navy-muted: '#b4c0dc'
-  jet-red: '#c62a26'
-  on-jet-red: '#ffffff'
-  stock-grey: '#e3e7ee'
-  coupon-white: '#ffffff'
-  ink: '#141c2b'
-  slate: '#4a5670'
-  rule-grey: '#c3c9d4'
-  carbon-purple: '#4b2a7a'
-  stamp-green: '#1d7a43'
-  slip-tint: '#fbeaea'
+  walnut-shell: '#3a2a22'
+  on-shell: '#fbf3e6'
+  shell-muted: '#cdb9a3'
+  lamp-amber: '#e0a43c'
+  terracotta: '#b04a2b'
+  on-terracotta: '#ffffff'
+  linen: '#efe6d8'
+  stock: '#fffaf2'
+  ink: '#2b211c'
+  umber: '#65564a'
+  rule: '#d8cab6'
+  wine-carbon: '#7a2e3a'
+  stamp-green: '#3f6e2f'
+  brick-error: '#b3261e'
+  slip-tint: '#f8e4dc'
+  window-light: '#f2b84b'
 typography:
   display:
     fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
@@ -66,39 +69,39 @@ spacing:
   lg: '1rem'
 components:
   button-primary:
-    backgroundColor: '{colors.jet-red}'
-    textColor: '{colors.on-jet-red}'
+    backgroundColor: '{colors.terracotta}'
+    textColor: '{colors.on-terracotta}'
     typography: '{typography.label}'
     rounded: '{rounded.sm}'
     padding: '0.6rem 1.1rem'
   button-danger:
     backgroundColor: 'transparent'
-    textColor: '{colors.jet-red}'
+    textColor: '{colors.brick-error}'
     rounded: '{rounded.sm}'
     padding: '0.6rem 1.1rem'
   button-link:
     backgroundColor: 'transparent'
-    textColor: '{colors.carrier-navy}'
+    textColor: '{colors.walnut-shell}'
     typography: '{typography.body}'
     padding: '0'
   input:
-    backgroundColor: '{colors.coupon-white}'
+    backgroundColor: '{colors.stock}'
     textColor: '{colors.ink}'
     typography: '{typography.body}'
     rounded: '{rounded.sm}'
     padding: '0.55rem 0.65rem'
   app-header:
-    backgroundColor: '{colors.carrier-navy}'
-    textColor: '{colors.on-navy}'
+    backgroundColor: '{colors.walnut-shell}'
+    textColor: '{colors.on-shell}'
     padding: '0.85rem 0.75rem 0'
-  coupon:
-    backgroundColor: '{colors.coupon-white}'
+  key-tag:
+    backgroundColor: '{colors.stock}'
     textColor: '{colors.ink}'
     rounded: '{rounded.sm}'
-  coupon-stub:
-    textColor: '{colors.carbon-purple}'
+  key-tag-stub:
+    textColor: '{colors.wine-carbon}'
     typography: '{typography.carbon-large}'
-    width: '4.25rem'
+    width: '4.75rem'
   warning-slip:
     backgroundColor: '{colors.slip-tint}'
     textColor: '{colors.ink}'
@@ -110,52 +113,57 @@ components:
 
 ## Overview
 
-**Creative North Star: "The Ticket Wallet"**
+**Creative North Star: "The Key Ring"**
 
-Every listing is a coupon in the household's ticket wallet, drawn from the jet-age airline ticket: a carrier-navy shell with a jet-red rule beneath it, coupon-white stock on a cool stock-grey ground, figures typed in carbon purple, labels in condensed airline caps, facts in hairline-ruled boxes. The score sits in a stub torn off by a dashed perforation with die-cut notches, and a listing's state is stamped on the coupon in outlined rubber-stamp caps rather than hidden in a colour pill.
+Finding a home ends with a set of keys, so every listing is a key tag on the household's key ring. The tag is paper stock with chamfered corners and a punched hole, a dashed perforation between the score stub and the body, and the address on a street sign. Figures are typed in carbon, labels are set in condensed caps, facts sit in hairline-ruled boxes, and a listing's state is stamped on the tag in outlined rubber-stamp caps. When the household signs a contract, that tag fills with the shell colour and carries a key.
 
-The wallet belongs to no town. Nothing in the system names a place, a coastline or a regional palette; the same coupons carry any listing from any source. The voice stays calm: the stamps report, they do not shout, and the only loud colour is jet red, kept for the main action, the header rule and warnings.
+Around the tags is a home: a shell header with a rule beneath it like lamplight under a door, a house-key mark whose window lights up when something good happens, and sign-in pages drawn as a front door that opens.
 
-Rejected: photo cards with a blue score pill, glossy property-portal gloss, bank-cold dashboards, playful illustration, drop shadows, coloured side bars on warnings.
+The ring belongs to no town. Nothing in the system names a place, a coastline or a regional palette. The voice stays calm: stamps report, they do not shout. The loud colours are the action colour (main buttons, warnings) and the light (the rule and the window).
+
+Rejected: photo cards with a score pill, glossy property-portal gloss, bank-cold dashboards, playful illustration, drop shadows, coloured side bars on warnings, travel metaphors (the first version was an airline ticket wallet; it did not say "home").
 
 **Key Characteristics:**
 
-- Navy header with brand in tracked caps, tabs beneath, a 4px jet-red rule under it.
-- One coupon per listing: score stub, dashed perforation with punch notches, ticket body.
-- Carbon-purple monospace numerals for every filled figure (score, rent, rooms, m², slider values, breakdown cells).
+- Shell header with the house-key mark and brand in tracked caps, tabs beneath, a 4px rule in the scheme's light colour.
+- One key tag per listing: chamfered corners, punched hole with a keyline ring, score stub, dashed perforation, body.
+- Addresses on street signs: ink plate, stock letters (inverted in dark).
+- Carbon monospace numerals for every filled figure.
 - State as rubber stamps, data labels as tab caps.
 - Flat paper: keylines and dashed rules, never shadows.
-- Light and dark both follow the device.
+- Four colour schemes, chosen per device; light and dark follow the device.
 
 ## Colors
 
-A ticket-office palette: navy carrier, jet red, white stock and one carbon ink, with green kept for good news.
+Four schemes set the same tokens (`src/app.css`, `[data-theme]`), each in light and dark. The choice is a cookie per device (`src/lib/theme/theme.ts`, Settings > Enhet), so the first paint is right. The frontmatter lists Lampljus light.
 
-### Primary
+### Schemes
 
-- **Carrier Navy** (#14295a): header shell, coupon keylines and fact-box rules, links and focus ring (the `accent` and `keyline` roles), the sign-in wallet ground, the authored chevron. Dark: shell #0d1a3d, links and focus lifted to #9db4ec, keylines #51628f.
-- **Jet Red** (#c62a26): primary buttons, the 4px rule under the header, error text and borders, warning stamps and the warning slip border. Dark: #c8342d for fills, #ff7a70 for error text and stamps.
+- **Lampljus** (`lamp`, default): walnut shell #3a2a22, lamp-amber rule #e0a43c, terracotta action #b04a2b, linen ground #efe6d8, warm stock #fffaf2, wine carbon #7a2e3a. Dark: shell #1f1612, ground #17110e, stock #241b16, links amber #e8b872, carbon #f0a9b4.
+- **Grön dörr** (`door`): front-door green shell #1f4a3d, brass rule #c79a3e, brick action #b23a2b, oat ground #ebe5d8. Dark: shell #12302a, ground #0e1a17, links brass #d9b864.
+- **Skymning** (`dusk`): dusk-blue shell #2d3557, apricot rule #e08a5a, clay action #b04a30, warm off-white ground #efe7e1, violet carbon #5b3a8a. Dark: shell #1b2140, ground #121528, links apricot #f0b48a.
+- **Marin** (`navy`): the original navy #14295a and jet red #c62a26 on stock grey #e3e7ee.
 
-### Secondary
+### Tokens
 
-- **Carbon Purple** (#4b2a7a): every typed figure. Dark: #c3adf0.
-- **Stamp Green** (#1d7a43): the "strong match" stamp and success messages. Dark: #6fd39b.
+- **Shell** (`--color-shell`, `-text`, `-muted`): header, summary band, sign-in ground, a signed key tag.
+- **Rule** (`--color-rule`): the 4px rule under the header and the summary band.
+- **Action** (`--color-action`, `-text`): primary buttons and attention counts.
+- **Light** (`--color-light`): the logo's lit window and the warm room behind the open door. Never text.
+- **Accent / keyline**: links, focus, tag and fact-box keylines.
+- **Carbon**: every typed figure.
+- **Error, success, warn tint**: warnings, the strong-match stamp, the warning slip.
+- **Ground, stock, ink, muted, border**: page, paper, text, secondary text, card and input borders.
 
-### Neutral
-
-- **Stock Grey** (#e3e7ee): page ground. Dark: linen-board navy #0a1128.
-- **Coupon White** (#ffffff): coupons, cards, fieldsets, inputs. Dark: #151f3d.
-- **Ink** (#141c2b): body text. Dark: #e9ecf4.
-- **Slate** (#4a5670): muted text, box labels, count line, idle tab caps. Dark: #a3adc6.
-- **Rule Grey** (#c3c9d4): card borders, input borders, table rules, perforation on narrow pages. Dark: #2f3b5e.
-- **Navy Muted** (#b4c0dc): idle header tabs and sign-out link on navy. Dark: #9fabcb.
-- **Slip Tint** (#fbeaea): warning slip and danger-button hover fill. Dark: #3a1a24.
+Every scheme meets WCAG AA for text on stock and ground, white on the action colour, and shell text on the shell, in light and dark.
 
 ### Named Rules
 
-**The Carbon Rule.** Every filled figure is typed in Courier Prime 700, carbon purple; the score is always carbon purple, whatever its value. Colour never grades the score; stamps do.
+**The Carbon Rule.** Every filled figure is typed in Courier Prime 700 in the carbon colour; the score is always carbon, whatever its value. Colour never grades the score; stamps do.
 
-**The Jet Red Rule.** Jet red is for the main action, the header rule and things that need attention. It is never a decorative accent.
+**The Action Rule.** The action colour is for the main action and things that need attention. It is never a decorative accent.
+
+**The Light Rule.** The light colour is lamplight: the header rule, the logo's window, the lit room. It never carries text.
 
 ## Typography
 
@@ -178,35 +186,35 @@ All three are self-hosted from `static/fonts` (latin and latin-ext subsets).
 
 ## Layout
 
-Phone first, single column. `main` is capped at 46rem with 1rem / 0.75rem / 2rem padding; the header bar and tabs align to 44.5rem. From 64rem the feed widens to 72rem (header 70.5rem) and lays coupons two side by side for comparing. Sign-in, onboarding and email confirmation use `main.narrow` (26rem, one coupon on the navy wallet, 3rem top margin; 1.5rem on screens under 30rem).
+Phone first, single column. `main` is capped at 46rem with 1rem / 0.75rem / 2rem padding; the header bar and tabs align to 44.5rem. From 64rem the feed widens to 72rem (header 70.5rem) and lays coupons two side by side for comparing. Sign-in, sign-up, onboarding and email confirmation use `main.narrow.door` (26rem, a front door on the shell ground, 3rem top margin; 1.5rem on screens under 30rem). The landlord share page and the privacy notice use plain `main.narrow`.
 
 Spacing runs on 0.25 / 0.5 / 0.75 / 1rem; coupons stack 0.5rem apart, cards 0.75rem. Forms are grids with 0.75rem gaps; `.row` is an auto-fit grid of 10rem minimum columns. Feed controls (weights, filters) are folded `details` that share a row and take the full width when open. Under them a count line in caps says how many listings show of how many, how many are new and when listings were last fetched; the hidden and not-interested counts are dashed tab-cap toggles.
 
-The coupon is a two-column grid: a 4.25rem stub, then the body. The body floats an optional photo top right, then the title (an `h2`), two meta lines, one wrapping row of stamps, a three-box fact row (Hyra kr/mån, Rum, M², up to 24rem wide, rent box wider) and a foot of source badges with the coupon's actions on the right. The whole coupon is the tap target: the title link stretches over it, and the stub, breakdown and foot sit above it. Focus draws a 3px accent ring inside the keyline.
+The key tag is a two-column grid: a 4.75rem stub (holding the punched hole), then the body. The body floats an optional photo top right, then the title (an `h2`), two meta lines, one wrapping row of stamps, a three-box fact row (Hyra kr/mån, Rum, M², up to 24rem wide, rent box wider) and a foot of source badges with the coupon's actions on the right. The whole coupon is the tap target: the title link stretches over it, and the stub, breakdown and foot sit above it. Focus draws a 3px accent ring inside the keyline.
 
 ## Elevation & Depth
 
-Flat. There are no shadows anywhere. Depth comes from stock on ground (coupon white on stock grey), navy keylines, dashed perforations and the navy shell.
+Flat. There are no shadows anywhere. Depth comes from stock on ground, keylines, dashed perforations and the shell.
 
 **Shadow Vocabulary:** none.
 
-**The Paper Rule.** Coupons are paper, not panels: separate them with keylines, rules and ground, never with `box-shadow`.
+**The Paper Rule.** Key tags are paper, not panels: separate them with keylines, rules and ground, never with `box-shadow`.
 
 ## Shapes
 
-One radius: 3px (`--radius`), on coupons, cards, inputs, buttons, badges, stamps, photos and slips. Borders do the form work: 1px navy keyline on coupons and fact boxes, 1px rule grey on cards and inputs, 2px dashed navy on the stub perforation, 2px dashed rule grey under a narrow page's h1, 2px solid currentColor on stamps.
+One radius: 3px (`--radius`), on key tags, cards, inputs, buttons, badges, stamps, photos and slips. Borders do the form work: 1px keyline on key tags and fact boxes, 1px rule on cards and inputs, 2px dashed keyline on the stub perforation, 2px solid currentColor on stamps.
 
-The coupon carries die-cut punch notches: a CSS `mask` of two radial gradients (0.45rem radius) centred on the perforation at top and bottom edges.
+The key tag is cut by a CSS `mask`: two 45° linear gradients chamfer the left corners (0.95rem along the diagonal) and a radial gradient punches a 0.36rem hole in the stub. The tag's background draws the matching keylines (diagonals and the hole's ring), so the border follows the cut.
 
 ## Components
 
 ### Buttons
 
-Ticket-counter buttons: condensed caps, 0.95rem, 0.08em tracking, 0.6rem 1.1rem padding, 3px radius.
+Counter buttons: condensed caps, 0.95rem, 0.08em tracking, 0.6rem 1.1rem padding, 3px radius.
 
-- **Primary:** jet-red fill, white text. Hover darkens to 85% red in black, active 70%; disabled at 45% opacity. Background transitions in 120ms ease-out.
+- **Primary:** action fill, white text. Hover darkens to 85% action in black, active 70%; disabled at 45% opacity. Background transitions in 120ms ease-out.
 - **Danger:** transparent with an error-red outline and text; hover fills with slip tint.
-- **Link:** plain body text in the accent colour, underlined at 0.18em offset, no padding. Used for sign out (navy muted in the header).
+- **Link:** plain body text in the accent colour, underlined at 0.18em offset, no padding. Used for sign out (shell muted in the header).
 
 ### Inputs
 
@@ -214,11 +222,11 @@ Coupon-white field, 1px rule-grey border, 3px radius, 0.55rem 0.65rem padding, b
 
 ### Disclosure and chevron
 
-`summary` drops the browser marker for one authored SVG chevron (12x8 path, 2px stroke in navy, lifted navy in dark), rotated -90deg when closed and turning in 150ms ease-out. The same chevron sits in every select.
+`summary` drops the browser marker for one authored SVG chevron (12x8 path, 2px stroke in the accent colour), rotated -90deg when closed and turning in 150ms ease-out. The same chevron sits in every select.
 
 ### Navigation
 
-Navy header: brand in tracked caps and a sign-out link on one bar, tabs below in condensed caps (navy muted, white on hover). The current tab is white with a 3px white underline. Focus inside the header is outlined in white. The 4px jet-red rule closes it.
+Shell header: the house-key mark and brand in tracked caps and a sign-out link on one bar, tabs below in condensed caps (shell muted, shell text on hover). The current tab has a 3px underline. Focus inside the header is outlined in shell text. The 4px rule in the light colour closes it. The house-key mark is a key whose bow is a house; its window fills with the light colour for 1.4s when a listing is saved (`src/lib/theme/glow.svelte.ts`). The favicon and app icons use the same mark on Lampljus.
 
 ### Cards and fieldsets
 
@@ -230,34 +238,52 @@ Condensed caps 0.85rem, 0.08em, slate text, 1px rule-grey outline, 3px radius. U
 
 ### Stamps
 
-Outlined rubber stamps: condensed caps 0.85rem at 0.1em, 2px currentColor border, 3px radius, rotated -3deg, no fill. Red for "over budget" and "too far"; green (`.stamp.good`) for "strong match", shown when the score meets the user's alert threshold; navy (`.stamp.status`) for where an application stands; navy with a 10% tint (`.stamp.new`) for "new". A coupon carries one verdict stamp: a red warning always wins over "strong match".
+Outlined rubber stamps: condensed caps 0.85rem at 0.1em, 2px currentColor border, 3px radius, rotated -3deg, no fill. Error colour for "over budget" and "too far"; success (`.stamp.good`) for "strong match", shown when the score meets the user's alert threshold; accent (`.stamp.status`) for where an application stands; accent with a 10% tint (`.stamp.new`) for "new". A coupon carries one verdict stamp: a red warning always wins over "strong match".
 
 ### Warning slip
 
-A full slip: slip-tint fill, 1px error-red border on all four sides, ink text, 0.55rem 0.75rem padding. Inside a coupon body (scam flags, spec 7.9) it shrinks to 0.35rem 0.6rem and 0.85rem text.
+A full slip: slip-tint fill, 1px error border on all four sides, ink text, 0.55rem 0.75rem padding. Inside a coupon body (scam flags, spec 7.9) it shrinks to 0.35rem 0.6rem and 0.85rem text.
 
-### Signature: the coupon
+### Signature: the key tag
 
-The listing coupon (`li.coupon`). Coupon white, 1px navy keyline, 3px radius, punch-notch mask. The stub holds a "Poäng" label and the carbon-large score, split from the body by a 2px dashed navy perforation. The body has the condensed caps title, slate meta lines (area, type, distance; posted and available dates), the three ruled fact boxes in carbon, and a foot of source badges plus a dashed missing-data badge. The stub is a button: it opens a score breakdown under the fact boxes (factor, carbon value, weight; "saknas" for missing data), and so does the missing-data badge. The foot ends in two tab-cap actions, Spara (navy) and Dölj (slate), each at least 2.75rem tall; Dölj marks the listing not interested and offers undo. Missing figures are a dashed "saknas" tab inside the fact box. A set-aside listing (hidden or not interested) shown on request turns to stock grey with a dashed keyline, text at full strength. An optional 4.5 x 3.5rem photo floats top right.
+The listing key tag (`li.coupon`). Stock, 1px keyline, 3px radius, chamfered left corners and a punched hole (see Shapes). The stub holds a "Poäng" label and the carbon-large score, split from the body by a 2px dashed perforation. The body has the address on a street sign (ink plate, stock letters, condensed caps; it wraps as plates), muted meta lines (area, type, distance; posted and available dates), the three ruled fact boxes in carbon, and a foot of source badges plus a dashed missing-data badge. The stub is a button that opens a score breakdown, and so does the missing-data badge. The foot ends in the actions: Spara (or a status picker once acted on) and Dölj, each at least 2.75rem tall. A set-aside listing turns to ground colour with a dashed keyline. A signed listing's stub fills with the shell colour and shows a key with "Era nycklar". An optional 4.5 x 3.5rem photo floats top right. The settings and finance readbacks use the same tag.
+
+### Signature: the front door
+
+Sign-in pages are a door on the shell ground: a frame (outline in shell text mixed 30% into the shell), a peephole, the app's name on a plate, and under the form a handle with a key tag beside a panel with a letterbox (pseudo-elements, keyline colour). When a sign-in link is sent, or a password sign-in succeeds, a door leaf (`.door-leaf`) swings open (rotateY to -95deg, 900ms) and the page behind is a room warmed by the light colour. The email link landing opens the same door while the session is set up.
+
+### Colour scheme picker
+
+Settings > Enhet: four options, each a small header, key tag and button drawn in its own scheme (`[data-theme]` on the option). Picking one repaints at once and saves on change.
+
+## Motion
+
+Small, once, and only to acknowledge something. All of it is off under `prefers-reduced-motion` (the door then fades in 200ms).
+
+- **Door opens:** 900ms, after a link is sent or on the way in after a password (the redirect waits 800ms).
+- **Saved:** the key tag swings on its hole (700ms, ±1.6deg, `cubic-bezier(0.16, 1, 0.3, 1)`) and the logo's window lights.
+- **Stamp lands:** "Ny" and "Bra matchning" stamps on new listings land once (320ms, scale 1.35 to 1).
 
 ## Do's and Don'ts
 
 ### Do:
 
-- **Do** type every figure in Courier Prime 700, carbon purple (#4b2a7a; #c3adf0 dark).
-- **Do** show state as an outlined stamp rotated -3deg: red for warnings, green for strong match.
+- **Do** type every figure in Courier Prime 700 in the carbon colour.
+- **Do** show state as an outlined stamp rotated -3deg: error colour for warnings, success for strong match.
 - **Do** mark missing data with a dashed badge, never with a blank or a zero.
-- **Do** draw warnings as full slips with a 1px error-red border on all sides and slip-tint fill.
-- **Do** separate surfaces with keylines (1px navy on coupons, 1px rule grey on cards) and dashed perforations.
-- **Do** keep jet red (#c62a26) for the primary action, the header rule and warnings.
+- **Do** draw warnings as full slips with a 1px error border on all sides and slip-tint fill.
+- **Do** separate surfaces with keylines (1px keyline on tags, 1px rule on cards) and dashed perforations.
+- **Do** keep the action colour for the primary action and attention, and the light colour for lamplight only.
+- **Do** set every colour through the tokens, so all four schemes and dark mode follow.
 - **Do** use the authored chevron for summaries and selects.
 - **Do** let light and dark follow the device; every token has a dark value.
 
 ### Don't:
 
 - **Don't** add `box-shadow` or any lifted elevation.
-- **Don't** colour the score by value; it is always carbon purple.
+- **Don't** colour the score by value; it is always carbon.
+- **Don't** bring back travel cues (boarding passes, airline liveries); the metaphor is home.
 - **Don't** put a coloured side bar on a warning, card or coupon.
-- **Don't** use any radius other than 3px.
+- **Don't** use any radius other than 3px (the hole and peephole are circles).
 - **Don't** use browser default markers or arrows for disclosure and select.
 - **Don't** tie the look to one town: no place names, local landmarks or regional palettes in the system.

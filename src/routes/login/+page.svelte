@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
@@ -9,19 +9,35 @@
 	let sent = $derived(form?.sent === true);
 	let email = $derived(form?.email ?? '');
 	let error = $derived(form?.error ?? (data.linkError ? m.login_error_link() : null));
+
+	// The door opens when a link is sent, and on the way in after a password.
+	let entering = $state(false);
+	let open = $derived(sent || entering);
+
+	const DOOR_MS = 800;
+	const signIn: SubmitFunction =
+		() =>
+		async ({ result, update }) => {
+			if (result.type === 'redirect' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+				entering = true;
+				await new Promise((done) => setTimeout(done, DOOR_MS));
+			}
+			await update();
+		};
 </script>
 
 <svelte:head>
 	<title>{m.login_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<main class="narrow">
+<main class="narrow door" class:open>
+	{#if open}<div class="door-leaf" aria-hidden="true"></div>{/if}
 	<h1>{m.app_name()}</h1>
 
 	{#if !sent}
 		<h2>{m.login_title()}</h2>
 		<p>{m.login_intro()}</p>
-		<form method="POST" action="?/password" use:enhance>
+		<form method="POST" action="?/password" use:enhance={signIn}>
 			<label>
 				{m.login_email_label()}
 				<input type="email" name="email" value={email} autocomplete="username" required />

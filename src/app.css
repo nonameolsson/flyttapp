@@ -121,12 +121,183 @@
 }
 
 :root {
-	/* Ticket wallet: carrier navy shell, coupon stock, carbon numerals, rubber stamps */
-	--color-navy: #14295a;
-	--color-navy-text: #ffffff;
-	--color-navy-muted: #b4c0dc;
-	--color-red: #c62a26;
-	--color-red-text: #ffffff;
+	/* The home theme (DESIGN.md): a shell, a rule like lamplight, coupon stock,
+	   carbon numerals and rubber stamps. Each scheme below sets the same tokens;
+	   html[data-theme] comes from the theme cookie (src/lib/theme/theme.ts). */
+	--radius: 3px;
+	--font-body: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
+	--font-label: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+	--font-carbon: 'Courier Prime', 'Courier New', monospace;
+	color-scheme: light dark;
+	font-family: var(--font-body);
+	line-height: 1.5;
+	color: var(--color-text);
+	background: var(--color-bg);
+}
+
+/* Lampljus (default): walnut shell, amber lamplight rule, terracotta action, linen ground */
+:root,
+[data-theme='lamp'] {
+	--color-shell: #3a2a22;
+	--color-shell-text: #fbf3e6;
+	--color-shell-muted: #cdb9a3;
+	--color-rule: #e0a43c;
+	--color-action: #b04a2b;
+	--color-action-text: #ffffff;
+	--color-bg: #efe6d8;
+	--color-surface: #fffaf2;
+	--color-text: #2b211c;
+	--color-muted: #65564a;
+	--color-border: #d8cab6;
+	--color-carbon: #7a2e3a;
+	--color-accent: #3a2a22;
+	--color-accent-text: #fffaf2;
+	--color-error: #b3261e;
+	--color-success: #3f6e2f;
+	--color-warn-tint: #f8e4dc;
+	--color-keyline: #3a2a22;
+	--color-light: #f2b84b;
+	--chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%233a2a22' stroke-width='2'/%3E%3C/svg%3E");
+	accent-color: #3a2a22;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root,
+	[data-theme='lamp'] {
+		--color-shell: #1f1612;
+		--color-shell-text: #fbf3e6;
+		--color-shell-muted: #bfa993;
+		--color-rule: #e0a43c;
+		--color-action: #b9532f;
+		--color-action-text: #ffffff;
+		--color-bg: #17110e;
+		--color-surface: #241b16;
+		--color-text: #f1e7da;
+		--color-muted: #bfae9c;
+		--color-border: #43352c;
+		--color-carbon: #f0a9b4;
+		--color-accent: #e8b872;
+		--color-accent-text: #17110e;
+		--color-error: #ff8a75;
+		--color-success: #8fcf7a;
+		--color-warn-tint: #3d1f18;
+		--color-keyline: #7a6252;
+		--color-light: #f2b84b;
+		--chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23e8b872' stroke-width='2'/%3E%3C/svg%3E");
+		accent-color: #e8b872;
+	}
+}
+
+/* Grön dörr: front-door green, brass rule, brick action, oat ground */
+[data-theme='door'] {
+	--color-shell: #1f4a3d;
+	--color-shell-text: #f6f1e6;
+	--color-shell-muted: #b7cbbf;
+	--color-rule: #c79a3e;
+	--color-action: #b23a2b;
+	--color-action-text: #ffffff;
+	--color-bg: #ebe5d8;
+	--color-surface: #fffcf5;
+	--color-text: #1d2420;
+	--color-muted: #525d57;
+	--color-border: #cfd3c6;
+	--color-carbon: #7a2e3a;
+	--color-accent: #1f4a3d;
+	--color-accent-text: #fffcf5;
+	--color-error: #b3261e;
+	--color-success: #2f7a45;
+	--color-warn-tint: #f8e4dc;
+	--color-keyline: #1f4a3d;
+	--color-light: #f2c25a;
+	--chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%231f4a3d' stroke-width='2'/%3E%3C/svg%3E");
+	accent-color: #1f4a3d;
+}
+
+@media (prefers-color-scheme: dark) {
+	[data-theme='door'] {
+		--color-shell: #12302a;
+		--color-shell-text: #eef0e8;
+		--color-shell-muted: #a9c0b4;
+		--color-rule: #c79a3e;
+		--color-action: #b8402f;
+		--color-action-text: #ffffff;
+		--color-bg: #0e1a17;
+		--color-surface: #17261f;
+		--color-text: #e8ede6;
+		--color-muted: #a8b7ae;
+		--color-border: #2f4a40;
+		--color-carbon: #f0a9b4;
+		--color-accent: #d9b864;
+		--color-accent-text: #0e1a17;
+		--color-error: #ff8a75;
+		--color-success: #7fd39b;
+		--color-warn-tint: #3d1f1c;
+		--color-keyline: #4f7a6a;
+		--color-light: #f2c25a;
+		--chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23d9b864' stroke-width='2'/%3E%3C/svg%3E");
+		accent-color: #d9b864;
+	}
+}
+
+/* Skymning: dusk blue, apricot rule, clay action, warm off-white ground */
+[data-theme='dusk'] {
+	--color-shell: #2d3557;
+	--color-shell-text: #f7f1ea;
+	--color-shell-muted: #c3c0d4;
+	--color-rule: #e08a5a;
+	--color-action: #b04a30;
+	--color-action-text: #ffffff;
+	--color-bg: #efe7e1;
+	--color-surface: #fffaf6;
+	--color-text: #1f2233;
+	--color-muted: #5a576a;
+	--color-border: #d9cfca;
+	--color-carbon: #5b3a8a;
+	--color-accent: #2d3557;
+	--color-accent-text: #fffaf6;
+	--color-error: #b3261e;
+	--color-success: #3a7346;
+	--color-warn-tint: #f8e4dc;
+	--color-keyline: #2d3557;
+	--color-light: #f4b860;
+	--chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%232d3557' stroke-width='2'/%3E%3C/svg%3E");
+	accent-color: #2d3557;
+}
+
+@media (prefers-color-scheme: dark) {
+	[data-theme='dusk'] {
+		--color-shell: #1b2140;
+		--color-shell-text: #f7f1ea;
+		--color-shell-muted: #b2afc6;
+		--color-rule: #e08a5a;
+		--color-action: #b9503a;
+		--color-action-text: #ffffff;
+		--color-bg: #121528;
+		--color-surface: #1d2140;
+		--color-text: #ece8f1;
+		--color-muted: #b0adc2;
+		--color-border: #363b5e;
+		--color-carbon: #cdb5f5;
+		--color-accent: #f0b48a;
+		--color-accent-text: #121528;
+		--color-error: #ff8a75;
+		--color-success: #8fd3a0;
+		--color-warn-tint: #3a1f2a;
+		--color-keyline: #6a72a0;
+		--color-light: #f4b860;
+		--chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23f0b48a' stroke-width='2'/%3E%3C/svg%3E");
+		accent-color: #f0b48a;
+	}
+}
+
+/* Marin: the original navy and jet red */
+[data-theme='navy'] {
+	--color-shell: #14295a;
+	--color-shell-text: #ffffff;
+	--color-shell-muted: #b4c0dc;
+	--color-rule: #c62a26;
+	--color-action: #c62a26;
+	--color-action-text: #ffffff;
 	--color-bg: #e3e7ee;
 	--color-surface: #ffffff;
 	--color-text: #141c2b;
@@ -139,26 +310,19 @@
 	--color-success: #1d7a43;
 	--color-warn-tint: #fbeaea;
 	--color-keyline: #14295a;
+	--color-light: #f2b84b;
 	--chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%2314295a' stroke-width='2'/%3E%3C/svg%3E");
-	--radius: 3px;
-	--font-body: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
-	--font-label: 'Barlow Condensed', 'Arial Narrow', sans-serif;
-	--font-carbon: 'Courier Prime', 'Courier New', monospace;
-	color-scheme: light dark;
-	font-family: var(--font-body);
-	line-height: 1.5;
-	color: var(--color-text);
-	background: var(--color-bg);
-	accent-color: var(--color-navy);
+	accent-color: #14295a;
 }
 
 @media (prefers-color-scheme: dark) {
-	:root {
-		--color-navy: #0d1a3d;
-		--color-navy-text: #ffffff;
-		--color-navy-muted: #9fabcb;
-		--color-red: #c8342d;
-		--color-red-text: #ffffff;
+	[data-theme='navy'] {
+		--color-shell: #0d1a3d;
+		--color-shell-text: #ffffff;
+		--color-shell-muted: #9fabcb;
+		--color-rule: #c8342d;
+		--color-action: #c8342d;
+		--color-action-text: #ffffff;
 		--color-bg: #0a1128;
 		--color-surface: #151f3d;
 		--color-text: #e9ecf4;
@@ -171,6 +335,7 @@
 		--color-success: #6fd39b;
 		--color-warn-tint: #3a1a24;
 		--color-keyline: #51628f;
+		--color-light: #f2b84b;
 		--chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%239db4ec' stroke-width='2'/%3E%3C/svg%3E");
 		accent-color: #9db4ec;
 	}
@@ -204,9 +369,9 @@ main {
 	padding: 1rem 0.75rem 2rem;
 }
 
-/* Sign-in and onboarding: one coupon on the navy wallet */
+/* Sign-in, sign-up and onboarding: a front door on the shell ground */
 :root:has(main.narrow) {
-	background: var(--color-navy);
+	background: var(--color-shell);
 }
 
 main.narrow {
@@ -217,11 +382,140 @@ main.narrow {
 	border-radius: var(--radius);
 }
 
-main.narrow > h1:first-child {
+main.narrow:not(.door) > h1:first-child {
 	margin: 0 -1.25rem 1.25rem;
 	padding: 1rem 1.25rem 0.85rem;
 	border-bottom: 2px dashed var(--color-border);
 	letter-spacing: 0.14em;
+}
+
+/* The door: a frame, a peephole, the name on a plate, and below the form a
+   handle with a key tag beside a panel with a letterbox. */
+main.narrow.door {
+	--frame: color-mix(in srgb, var(--color-shell-text) 30%, var(--color-shell));
+	position: relative;
+	padding: 2.6rem 1.25rem 10rem;
+	border-radius: var(--radius) var(--radius) 0 0;
+	outline: 2px solid var(--frame);
+	outline-offset: 0.5rem;
+	perspective: 1400px;
+}
+
+main.narrow.door > h1:first-of-type {
+	width: fit-content;
+	max-width: 100%;
+	margin: 0 auto 1.25rem;
+	padding: 0.2rem 0.85rem;
+	border: 0;
+	border-radius: var(--radius);
+	background: var(--color-text);
+	color: var(--color-surface);
+	font-size: 1.35rem;
+	text-align: center;
+}
+
+/* Peephole */
+main.narrow.door > h1:first-of-type::after,
+.door-leaf {
+	--peephole: radial-gradient(
+		circle at 50% 1.45rem,
+		#0000 0.3rem,
+		var(--color-keyline) calc(0.3rem + 0.5px) 0.42rem,
+		#0000 calc(0.42rem + 0.5px)
+	);
+}
+
+main.narrow.door > h1:first-of-type::after {
+	content: '';
+	position: absolute;
+	inset: 0 0 auto;
+	height: 2.2rem;
+	background: var(--peephole);
+	pointer-events: none;
+}
+
+/* Handle with a key tag (one keyline silhouette) */
+main.narrow.door::before,
+.door-leaf::before {
+	content: '';
+	position: absolute;
+	left: 1.25rem;
+	bottom: 4.25rem;
+	width: 2.4rem;
+	height: 5.6rem;
+	background: var(--color-keyline);
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 80'%3E%3Crect x='0' y='0' width='34' height='8' rx='3'/%3E%3Cpath d='M17 8v10' stroke='%23000' stroke-width='1.5' fill='none'/%3E%3Cpath d='M6 18h22v42l-11 8-11-8z' stroke='%23000' stroke-width='1.6' stroke-linejoin='round' fill='none'/%3E%3Ccircle cx='17' cy='24' r='2.3' stroke='%23000' stroke-width='1.4' fill='none'/%3E%3Cpath d='M11 42l4-3.5 4 3.5v4h-8zM19 43.5h6' stroke='%23000' stroke-width='1.4' fill='none'/%3E%3C/svg%3E")
+		no-repeat top left / contain;
+	pointer-events: none;
+}
+
+/* Lower panel with a letterbox */
+main.narrow.door::after,
+.door-leaf::after {
+	content: '';
+	position: absolute;
+	left: 4.5rem;
+	right: 1.25rem;
+	bottom: 1.25rem;
+	height: 7.5rem;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius);
+	background:
+		linear-gradient(var(--color-keyline) 0 0) 50% 1.2rem / 6rem 1.5px no-repeat,
+		linear-gradient(var(--color-keyline) 0 0) 50% 2rem / 6rem 1.5px no-repeat,
+		linear-gradient(var(--color-keyline) 0 0) calc(50% - 3rem) 1.2rem / 1.5px 0.8rem no-repeat,
+		linear-gradient(var(--color-keyline) 0 0) calc(50% + 3rem) 1.2rem / 1.5px 0.8rem no-repeat;
+	pointer-events: none;
+}
+
+/* Behind the door: a warm lit room. The page's content shows there once the
+   door has opened (a sign-in link sent, a sign-in under way). */
+main.narrow.door.open {
+	background: radial-gradient(
+		120% 80% at 60% 30%,
+		color-mix(in srgb, var(--color-light) 24%, var(--color-surface)),
+		var(--color-surface) 80%
+	);
+}
+
+main.narrow.door.open::before,
+main.narrow.door.open::after,
+main.narrow.door.open > h1:first-of-type::after {
+	content: none;
+}
+
+/* The door leaf swings open once, past the frame, and is gone. */
+.door-leaf {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	border-radius: var(--radius) var(--radius) 0 0;
+	background: var(--peephole), var(--color-surface);
+	transform-origin: left center;
+	backface-visibility: hidden;
+	pointer-events: none;
+	animation: door-open 900ms cubic-bezier(0.55, 0, 0.25, 1) 150ms both;
+}
+
+@keyframes door-open {
+	from {
+		transform: rotateY(0);
+	}
+	to {
+		transform: rotateY(-95deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.door-leaf {
+		animation: door-fade 200ms ease-out both;
+	}
+}
+
+@keyframes door-fade {
+	to {
+		opacity: 0;
+	}
 }
 
 @media (max-width: 30rem) {
@@ -261,9 +555,9 @@ a {
 
 .app-header {
 	position: relative;
-	background: var(--color-navy);
-	color: var(--color-navy-text);
-	border-bottom: 4px solid var(--color-red);
+	background: var(--color-shell);
+	color: var(--color-shell-text);
+	border-bottom: 4px solid var(--color-rule);
 	padding: 0.85rem 0.75rem 0;
 }
 
@@ -277,17 +571,20 @@ a {
 }
 
 .app-header .brand {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.55rem;
 	font-family: var(--font-label);
 	font-weight: 700;
 	font-size: 1.25rem;
 	letter-spacing: 0.14em;
 	text-transform: uppercase;
 	text-decoration: none;
-	color: var(--color-navy-text);
+	color: var(--color-shell-text);
 }
 
 .app-header button.link {
-	color: var(--color-navy-muted);
+	color: var(--color-shell-muted);
 	font-size: 0.875rem;
 	min-height: 2.75rem;
 	padding: 0 0.25rem;
@@ -325,19 +622,19 @@ a {
 	letter-spacing: 0.08em;
 	text-transform: uppercase;
 	text-decoration: none;
-	color: var(--color-navy-muted);
+	color: var(--color-shell-muted);
 	padding: 0.4rem 0 0.6rem;
 	white-space: nowrap;
 	border-bottom: 3px solid transparent;
 }
 
 .app-header nav a:hover {
-	color: var(--color-navy-text);
+	color: var(--color-shell-text);
 }
 
 .app-header nav a[data-active] {
-	color: var(--color-navy-text);
-	border-bottom-color: var(--color-navy-text);
+	color: var(--color-shell-text);
+	border-bottom-color: var(--color-shell-text);
 }
 
 /* Page loading: a white strip that runs along the red rule. It waits 150ms,
@@ -349,7 +646,7 @@ a {
 	right: 0;
 	bottom: -4px;
 	height: 4px;
-	background: var(--color-navy-text);
+	background: var(--color-shell-text);
 	transform-origin: left;
 	transform: scaleX(0);
 	animation: nav-progress 8s cubic-bezier(0.16, 1, 0.3, 1) 150ms forwards;
@@ -366,7 +663,7 @@ a {
 }
 
 .app-header :focus-visible {
-	outline-color: var(--color-navy-text);
+	outline-color: var(--color-shell-text);
 }
 
 /* Coupon stock */
@@ -505,10 +802,10 @@ a.button {
 	text-decoration: none;
 	padding: 0.6rem 1.1rem;
 	min-height: 2.75rem;
-	border: 1px solid var(--color-red);
+	border: 1px solid var(--color-action);
 	border-radius: var(--radius);
-	background: var(--color-red);
-	color: var(--color-red-text);
+	background: var(--color-action);
+	color: var(--color-action-text);
 	cursor: pointer;
 	justify-self: start;
 	transition: background-color 120ms ease-out;
@@ -516,18 +813,18 @@ a.button {
 
 button:hover,
 a.button:hover {
-	background: color-mix(in srgb, var(--color-red) 85%, black);
+	background: color-mix(in srgb, var(--color-action) 85%, black);
 }
 
 button:active,
 a.button:active {
-	background: color-mix(in srgb, var(--color-red) 70%, black);
+	background: color-mix(in srgb, var(--color-action) 70%, black);
 }
 
 button:disabled {
 	opacity: 0.45;
 	cursor: default;
-	background: var(--color-red);
+	background: var(--color-action);
 }
 
 button.link {
@@ -917,20 +1214,72 @@ label.slider .muted {
 	gap: 0.5rem;
 }
 
-/* The coupon: score stub, perforation, then the ticket body */
+/* The coupon is a key tag: chamfered corners and a punched hole on the stub,
+   a dashed perforation, then the body. The mask cuts the corners and the hole;
+   the background draws their keylines. */
 .coupon {
-	--notch: 0.45rem;
+	--stub: 4.75rem;
+	--cut: 0.95rem; /* 45° corner cut, measured from the corner along the diagonal */
+	--hole: 0.36rem;
+	--hole-x: 0.95rem;
 	position: relative;
 	display: grid;
-	grid-template-columns: 4.25rem 1fr;
-	background: var(--color-surface);
+	grid-template-columns: var(--stub) 1fr;
 	border: 1px solid var(--color-keyline);
 	border-radius: var(--radius);
-	/* Die-cut punch notches where the stub tears off */
+	background:
+		radial-gradient(
+			circle at var(--hole-x) 50%,
+			#0000 calc(var(--hole) + 0.5px),
+			var(--color-keyline) calc(var(--hole) + 1px) calc(var(--hole) + 2px),
+			#0000 calc(var(--hole) + 2.5px)
+		),
+		linear-gradient(
+			135deg,
+			#0000 calc(var(--cut) - 1px),
+			var(--color-keyline) calc(var(--cut) - 1px) calc(var(--cut) + 0.5px),
+			#0000 calc(var(--cut) + 0.5px)
+		),
+		linear-gradient(
+			45deg,
+			#0000 calc(var(--cut) - 1px),
+			var(--color-keyline) calc(var(--cut) - 1px) calc(var(--cut) + 0.5px),
+			#0000 calc(var(--cut) + 0.5px)
+		),
+		var(--coupon-stock, var(--color-surface));
+	background-origin: border-box;
+	background-clip: border-box;
 	mask:
-		radial-gradient(circle var(--notch) at 4.25rem 0, #0000 98%, #000),
-		radial-gradient(circle var(--notch) at 4.25rem 100%, #0000 98%, #000);
+		linear-gradient(135deg, #0000 var(--cut), #000 0),
+		linear-gradient(45deg, #0000 var(--cut), #000 0),
+		radial-gradient(circle at var(--hole-x) 50%, #0000 var(--hole), #000 calc(var(--hole) + 0.5px));
 	mask-composite: intersect;
+	transform-origin: var(--hole-x) 50%;
+}
+
+/* A signed home: the tag is the household's own, filled with the shell colour */
+.coupon.signed button.stub,
+.coupon.signed .stub {
+	background: var(--color-shell);
+	color: var(--color-shell-text);
+}
+
+.coupon.signed .stub-label {
+	color: var(--color-shell-muted);
+}
+
+.coupon.signed .stub-score {
+	color: var(--color-shell-text);
+}
+
+.stub-key {
+	width: 2.2rem;
+	height: auto;
+	margin-top: 0.15rem;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.6;
+	stroke-linejoin: round;
 }
 
 /* The mask clips an outline, so focus is drawn inside the keyline */
@@ -945,7 +1294,7 @@ label.slider .muted {
 
 /* Set aside (hidden or not interested): stock grey with a dashed keyline, text at full strength */
 .coupon.dimmed {
-	background: var(--color-bg);
+	--coupon-stock: var(--color-bg);
 	border-style: dashed;
 }
 
@@ -958,7 +1307,7 @@ label.slider .muted {
 	align-items: center;
 	justify-content: center;
 	gap: 0.1rem;
-	padding: 0.75rem 0;
+	padding: 0.75rem 0 0.75rem calc(var(--hole-x) + var(--hole));
 	margin: 0;
 	background: transparent;
 	color: inherit;
@@ -1004,13 +1353,20 @@ label.slider .muted {
 	line-height: 1.2;
 }
 
+/* The address on a street sign: ink as enamel, the stock as letters (inverted in dark) */
 .coupon-title {
 	font-family: var(--font-label);
 	font-weight: 700;
 	letter-spacing: 0.03em;
 	text-transform: uppercase;
 	text-decoration: none;
-	color: var(--color-text);
+	padding: 0.05rem 0.45rem;
+	border-radius: var(--radius);
+	background: var(--color-text);
+	color: var(--coupon-stock, var(--color-surface));
+	box-decoration-break: clone;
+	-webkit-box-decoration-break: clone;
+	line-height: 1.45;
 }
 
 /* The whole coupon is the tap target; the title link stretches over it */
@@ -1642,7 +1998,7 @@ p {
 }
 
 .ticket .stub {
-	padding: 0.75rem 0.25rem;
+	padding: 0.75rem 0.25rem 0.75rem calc(var(--hole-x) + var(--hole));
 	text-align: center;
 }
 
@@ -2475,4 +2831,154 @@ button.link.seat-action {
 	align-items: baseline;
 	gap: 0.25rem 0.6rem;
 	margin: 0.75rem 0 0;
+}
+
+/* Colour schemes (settings > device): each option shows a little header,
+   key tag and button in its own colours. */
+.themes {
+	border: 0;
+	padding: 0;
+	margin: 0;
+}
+
+.theme-options {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+	gap: 0.5rem;
+	margin-top: 0.5rem;
+}
+
+.theme-option {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	align-items: center;
+	gap: 0.4rem 0.5rem;
+	padding: 0.5rem;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius);
+	cursor: pointer;
+	font-family: var(--font-label);
+	font-weight: 700;
+	color: var(--color-text);
+	background: var(--color-surface);
+}
+
+.theme-option:has(input:checked) {
+	border-color: var(--color-keyline);
+	outline: 2px solid var(--color-keyline);
+	outline-offset: -2px;
+}
+
+.theme-option:has(input:focus-visible) {
+	outline: 3px solid var(--color-accent);
+	outline-offset: 1px;
+}
+
+.theme-swatch {
+	order: -1;
+	grid-column: 1 / -1;
+	position: relative;
+	display: block;
+	height: 3.75rem;
+	border-radius: var(--radius);
+	background: var(--color-bg);
+	overflow: hidden;
+}
+
+.swatch-shell {
+	position: absolute;
+	inset: 0 0 auto;
+	height: 1.25rem;
+	background: var(--color-shell);
+	border-bottom: 3px solid var(--color-rule);
+}
+
+.swatch-tag {
+	position: absolute;
+	left: 0.5rem;
+	top: 1.85rem;
+	width: 3.25rem;
+	height: 1.5rem;
+	background: var(--color-surface);
+	border: 1px solid var(--color-keyline);
+	clip-path: polygon(0.5rem 0, 100% 0, 100% 100%, 0.5rem 100%, 0 calc(100% - 0.5rem), 0 0.5rem);
+}
+
+.swatch-action {
+	position: absolute;
+	right: 0.5rem;
+	top: 2.2rem;
+	width: 2.25rem;
+	height: 0.8rem;
+	border-radius: 2px;
+	background: var(--color-action);
+}
+
+/* The house-key mark beside the brand. Its window lights when something good happens. */
+.house-key {
+	width: 2.1rem;
+	height: auto;
+	flex: none;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.8;
+	stroke-linejoin: round;
+	overflow: visible;
+}
+
+.house-key .blade {
+	fill: currentColor;
+	stroke: none;
+}
+
+.house-key .window {
+	stroke-width: 1.2;
+	fill: transparent;
+	transition: fill 250ms ease-out;
+}
+
+.house-key.lit .window {
+	fill: var(--color-light);
+	transition-duration: 120ms;
+}
+
+/* Motion: small, once, and only to acknowledge something (DESIGN.md, Motion).
+   A saved coupon swings on its hole; a new stamp lands. */
+@media (prefers-reduced-motion: no-preference) {
+	.coupon.swing {
+		animation: tag-swing 700ms cubic-bezier(0.16, 1, 0.3, 1);
+	}
+
+	.stamp.land {
+		animation: stamp-land 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+	}
+}
+
+@keyframes tag-swing {
+	0% {
+		transform: rotate(0);
+	}
+	25% {
+		transform: rotate(-1.6deg);
+	}
+	55% {
+		transform: rotate(0.8deg);
+	}
+	80% {
+		transform: rotate(-0.3deg);
+	}
+	100% {
+		transform: rotate(0);
+	}
+}
+
+@keyframes stamp-land {
+	from {
+		opacity: 0;
+		transform: rotate(-8deg) scale(1.35);
+	}
+	to {
+		opacity: 1;
+		transform: rotate(-3deg) scale(1);
+	}
 }

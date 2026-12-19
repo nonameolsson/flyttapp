@@ -40,6 +40,7 @@
 	import { FACTORS, scoreListing } from '#lib/scoring.ts';
 	import { monthlyCost, rentCheck } from '#lib/costs.ts';
 	import RentCheckBadge from '#lib/listings/RentCheckBadge.svelte';
+	import { glow } from '#lib/theme/glow.svelte.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -340,7 +341,12 @@
 }: (typeof visible)[number])}
 	{@const name = listingName(listing)}
 	{@const breakdownOpen = breakdownFor === listing.id}
-	<li class="coupon" class:dimmed={hidden || (listing.notInterested && filters.view === 'all')}>
+	<li
+		class="coupon"
+		class:dimmed={hidden || (listing.notInterested && filters.view === 'all')}
+		class:signed={listing.status === 'signed'}
+		class:swing={notice?.kind === 'saved' && notice.id === listing.id}
+	>
 		<button
 			type="button"
 			class="stub"
@@ -351,6 +357,13 @@
 		>
 			<span class="stub-label">{m.listing_box_score()}</span>
 			<span class="stub-score">{result.score}</span>
+			{#if listing.status === 'signed'}
+				<!-- The household's own home: the tag carries its key -->
+				<svg class="stub-key" viewBox="0 0 30 12" aria-hidden="true">
+					<path d="M2 6 6 2.4 10 6v4.5H2zM10 7h18M24 7v3M27 7v2" />
+				</svg>
+				<span class="stub-label">{m.listing_your_keys()}</span>
+			{/if}
 		</button>
 		<div class="coupon-body">
 			{#if listing.image}
@@ -391,7 +404,7 @@
 			</p>
 			{#if isNew || (listing.status === 'viewing_booked' && listing.viewingAt) || stamp}
 				<div class="stamps">
-					{#if isNew}<span class="stamp new">{m.listing_new()}</span>{/if}
+					{#if isNew}<span class="stamp new land">{m.listing_new()}</span>{/if}
 					{#if listing.status === 'viewing_booked' && listing.viewingAt}
 						<span class="stamp status">
 							{m.status_viewing_on({
@@ -402,6 +415,7 @@
 					{#if stamp === 'strong_match'}
 						<span
 							class="stamp good"
+							class:land={isNew}
 							title={m.listing_strong_match_hint({
 								threshold: data.preferences.alert_threshold
 							})}
@@ -485,7 +499,10 @@
 								use:enhance={() =>
 									async ({ result, update }) => {
 										await update();
-										if (result.type === 'success') notice = { kind: 'saved', id: listing.id, name };
+										if (result.type === 'success') {
+											notice = { kind: 'saved', id: listing.id, name };
+											glow.lightUp();
+										}
 									}}
 							>
 								<input type="hidden" name="id" value={listing.id} />
