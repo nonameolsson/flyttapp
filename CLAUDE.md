@@ -37,7 +37,9 @@ as share links that expire and can be revoked. Application messages (spec
 7.6) are built early too: household templates under Household and a message
 composer on each listing. Each listing also shows an estimated monthly
 cost and a rent-to-income check (spec 7.2, 7.5; `src/lib/costs.ts`), with
-the estimates and income multiple under Household > Kostnader.
+the estimates and income multiple under Household > Kostnader, and a
+move-in cost (first rent, deposit read from the listing text, moving help;
+`moveInCost()` in the same file).
 
 - The stack is decided (spec sections 9 and 13): **SvelteKit 3 with
   TypeScript** as a PWA, **Supabase** (Postgres, Auth, row-level security,

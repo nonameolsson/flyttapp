@@ -7,6 +7,7 @@
 		factorHint,
 		factorLabel,
 		formatDate,
+		formatAmount,
 		formatDateTime,
 		formatNumber,
 		formatRent,
@@ -19,7 +20,13 @@
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { instantToLocal, STATUS_ENDINGS, STATUS_STEPS, stepIndex } from '#lib/listings/status.ts';
 	import { scoreListing } from '#lib/scoring.ts';
-	import { monthlyCost, rentCheck, type CostLine } from '#lib/costs.ts';
+	import {
+		monthlyCost,
+		moveInCost,
+		rentCheck,
+		type CostLine,
+		type MoveInLine
+	} from '#lib/costs.ts';
 	import RentCheckBadge from '#lib/listings/RentCheckBadge.svelte';
 	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
@@ -34,6 +41,34 @@
 	// landlord's rule (spec 7.2, 7.5).
 	let cost = $derived(monthlyCost(listing, data.costs));
 	let check = $derived(rentCheck(listing.rent_sek, data.rentLimit));
+
+	// What moving in costs once (spec 7.5).
+	let moveIn = $derived(moveInCost(listing, data.costs));
+
+	const moveInLabel: Record<MoveInLine['item'], () => string> = {
+		first_rent: () => m.move_in_item_first_rent(),
+		deposit: () => m.move_in_item_deposit(),
+		moving_help: () => m.move_in_item_moving_help(),
+		other: () => m.move_in_item_other()
+	};
+
+	function moveInBasis(line: MoveInLine): string {
+		const months = line.months === undefined ? '' : formatNumber(line.months);
+		switch (line.basis) {
+			case 'first_rent':
+				return listing.utilities_sek
+					? m.move_in_basis_first_rent_fees()
+					: m.move_in_basis_first_rent();
+			case 'stated':
+				return months ? m.move_in_basis_stated_months({ months }) : m.move_in_basis_stated();
+			case 'none':
+				return m.move_in_basis_none();
+			case 'not_stated':
+				return m.move_in_basis_not_stated();
+			default:
+				return months ? m.move_in_basis_estimate_months({ months }) : m.move_in_basis_estimate();
+		}
+	}
 
 	const costLabel: Record<CostLine['item'], () => string> = {
 		fees: () => m.cost_item_fees(),
@@ -397,6 +432,40 @@
 	<p class="muted small">
 		{m.cost_explained()}
 		<a href={resolve('/(app)/household/costs')}>{m.cost_edit_link()}</a>
+	</p>
+</section>
+
+<section class="card" aria-labelledby="move-in-title">
+	<h2 id="move-in-title">{m.move_in_title()}</h2>
+	{#if moveIn}
+		<p class="muted small">{m.move_in_intro()}</p>
+		<table class="cost-table">
+			<tbody>
+				{#each moveIn.lines as line (line.item)}
+					<tr>
+						<th scope="row">
+							{moveInLabel[line.item]()}
+							<span class="muted small">· {moveInBasis(line)}</span>
+						</th>
+						<td>{line.amount === 0 ? '–' : formatAmount(line.amount)}</td>
+					</tr>
+				{/each}
+			</tbody>
+			<tfoot>
+				<tr>
+					<th scope="row">{m.move_in_total()}</th>
+					<td>{formatAmount(moveIn.total)}</td>
+				</tr>
+			</tfoot>
+		</table>
+		{#if moveIn.refundable > 0}
+			<p class="muted small">{m.move_in_refundable({ amount: formatAmount(moveIn.refundable) })}</p>
+		{/if}
+	{:else}
+		<p class="muted">{m.move_in_no_rent()}</p>
+	{/if}
+	<p class="muted small">
+		<a href={resolve('/(app)/household/costs')}>{m.move_in_edit_link()}</a>
 	</p>
 </section>
 
