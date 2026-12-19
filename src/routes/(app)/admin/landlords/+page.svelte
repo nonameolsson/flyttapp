@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { isFetched, type LandlordErrors } from '#lib/landlords.ts';
+	import type { AdapterRequest } from '#lib/server/adapter-issue.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
@@ -34,10 +35,32 @@
 		return form && 'errors' in form && form.errors && form.key === key ? form.errors : {};
 	}
 
+	/** The adapter request this form's answer carries, if any. */
+	function adapterFor(key: string | null): AdapterRequest | null {
+		if (!form || !('adapter' in form) || !form.adapter) return null;
+		if (key !== null && (!('key' in form) || form.key !== key)) return null;
+		return form.adapter;
+	}
+
 	function errorFor(key: string): string | null {
 		return form && 'error' in form && form.error && form.key === key ? form.error : null;
 	}
 </script>
+
+{#snippet adapterNote(adapter: AdapterRequest | null)}
+	{#if adapter?.status === 'opened' || adapter?.status === 'exists'}
+		<p role="status" class="small">
+			{adapter.status === 'opened' ? m.admin_adapter_opened() : m.admin_adapter_exists()}
+			<a href={adapter.url} target="_blank" rel="noopener noreferrer external">
+				{m.admin_adapter_view()}
+			</a>
+		</p>
+	{:else if adapter?.status === 'failed'}
+		<p role="alert" class="error">{m.admin_adapter_failed()}</p>
+	{:else if adapter?.status === 'off'}
+		<p role="status" class="muted small">{m.admin_adapter_off()}</p>
+	{/if}
+{/snippet}
 
 {#snippet fields(key: string, saved: Fields)}
 	{@const values = fieldsFor(key, saved)}
@@ -85,6 +108,7 @@
 
 {#if form && 'suggestionAdded' in form && form.suggestionAdded}
 	<p role="status" class="success">{m.admin_suggestion_added()}</p>
+	{@render adapterNote(adapterFor(null))}
 {:else if form && 'suggestionDeclined' in form && form.suggestionDeclined}
 	<p role="status" class="success">{m.admin_suggestion_declined()}</p>
 {:else if form && 'removed' in form && form.removed}
@@ -194,6 +218,25 @@
 						{#if form && 'saved' in form && form.saved && form.key === landlord.id}
 							<p role="status" class="success">{m.admin_landlord_saved({ name: form.saved })}</p>
 						{/if}
+						{#if !isFetched(landlord.id)}
+							<form
+								method="POST"
+								action="?/requestAdapter"
+								use:enhance={submitting(`adapter-${landlord.id}`)}
+								class="inline"
+							>
+								<input type="hidden" name="id" value={landlord.id} />
+								<p class="muted small">{m.admin_adapter_request_hint()}</p>
+								<button
+									type="submit"
+									class="secondary"
+									disabled={pending === `adapter-${landlord.id}`}
+								>
+									{m.admin_adapter_request()}
+								</button>
+								{@render adapterNote(adapterFor(landlord.id))}
+							</form>
+						{/if}
 						<form
 							method="POST"
 							action="?/remove"
@@ -223,6 +266,7 @@
 		<button type="submit" disabled={pending === 'new'}>{m.admin_landlord_add()}</button>
 		{#if form && 'saved' in form && form.saved && form.key === 'new'}
 			<p role="status" class="success">{m.admin_landlord_saved({ name: form.saved })}</p>
+			{@render adapterNote(adapterFor('new'))}
 		{/if}
 	</form>
 </section>

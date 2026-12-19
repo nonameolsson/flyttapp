@@ -1,0 +1,54 @@
+# Builds a landlord adapter when an issue gets the `landlord-adapter` label
+# (docs/landlord-adapters.md). The app opens those issues when an admin adds a
+# landlord it cannot fetch yet. Claude checks the landlord's terms first and
+# stops with a comment when they forbid automated reading; otherwise it pushes
+# a branch and links to a pre-filled pull request for review.
+#
+# Needs the Claude GitHub App on this repository and the repository secret
+# CLAUDE_CODE_OAUTH_TOKEN (or ANTHROPIC_API_KEY, see below). Only people with
+# write access can add labels, and the action checks that again, so issues
+# from strangers on this public repository never start a run.
+
+name: Landlord adapter
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+  actions: read
+
+concurrency:
+  group: landlord-adapter-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event.label.name == 'landlord-adapter'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # Installed before Claude starts, so it can run the tests and checks.
+      - run: npm ci
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          # A Claude subscription token from `claude setup-token`. With an API
+          # key instead, use `anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}`.
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          label_trigger: landlord-adapter
+          claude_args: |
+            --max-turns 80
+            --allowedTools "WebFetch,Bash(curl:*),Bash(npm test:*),Bash(npm run check),Bash(npm run lint),Bash(npm run format),Bash(npx vitest:*),Bash(npx prettier:*)"
+            --append-system-prompt "This run builds a listing source adapter for the landlord in the issue. Read CLAUDE.md and follow docs/landlord-adapters.md step by step. Step 1 (robots.txt, terms of use, no login) decides whether you may build it at all: if it says stop, write no code, push nothing, and explain what you found, with links, in your comment. Never put personal data or secrets in the repository: it is public. Use made-up sample data in tests."

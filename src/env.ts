@@ -36,6 +36,11 @@ export const variables = defineEnvVars({
 		description:
 			'Contact for push services, a mailto: address or https URL. Defaults to the app URL.'
 	},
+	GITHUB_ISSUES_TOKEN: {
+		schema: optional,
+		description:
+			'A fine-grained GitHub token with Issues read and write on this repository. When set, adding a landlord the app cannot fetch yet opens a GitHub issue that asks Claude to build its adapter. Leave empty to turn that off.'
+	},
 	FETCH_SECRET: {
 		schema: optional,
 		description:
