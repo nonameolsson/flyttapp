@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, FetchedSourceName, Json } from '#lib/supabase/database.types.ts';
 import { boio } from './boio.ts';
+import { mkbFastighet } from './mkb-fastighet.ts';
 import { qasa } from './qasa.ts';
 import { simrishamnsBostader } from './simrishamns-bostader.ts';
 import {
@@ -16,7 +17,7 @@ import {
  * landlord's id in the `landlord` table. Order matters for duplicates: a home found by an
  * earlier source keeps that source's details, and later sources only fill gaps.
  */
-export const ADAPTERS: SourceAdapter[] = [qasa, simrishamnsBostader, boio];
+export const ADAPTERS: SourceAdapter[] = [qasa, simrishamnsBostader, mkbFastighet, boio];
 
 export type SourceResult = {
 	source: FetchedSourceName;

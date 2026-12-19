@@ -27,7 +27,8 @@ fetch the same endpoint sends web push for new listings above each member's
 threshold, holding them during quiet hours. Search areas (spec 7.10) are
 built early: each household sets its towns, Qasa areas and local landlords on
 the household page, and receives only its own areas' listings. Boio is a
-third source (every area, by name), and the ingest merges the same home from
+third source (every area, by name), MKB Fastighets AB (Malmö) a second
+landlord adapter, and the ingest merges the same home from
 several sources into one listing (spec 5, `private.find_duplicate()`).
 Finances and the landlord summary (spec 7.5, milestone 3) are built early
 too: finance profiles per member, a summary with chosen fields as a PDF and
@@ -77,7 +78,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   the `landlord` table, managed on `/admin/landlords`, where households'
   suggestions are added or declined. A landlord is fetched only when its id is
   in `LANDLORD_ADAPTERS` (add a new landlord adapter there too, named by the
-  landlord's id).
+  landlord's id). The database accepts any catalog landlord as a source, so a
+  new landlord adapter needs no migration; add its label in `labels.ts`, the
+  `FetchedSourceName` type and both message files.
 - `src/lib/scoring.ts`: the score (spec 6). Pure, so the feed recomputes it
   in the browser when a slider moves.
 - `src/lib/alerts.ts`: which listings alert whom, quiet hours and the

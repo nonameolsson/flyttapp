@@ -48,6 +48,7 @@ export const sourceLabel: Record<ListingSourceName, () => string> = {
 	facebook: () => m.source_facebook(),
 	qasa: () => m.source_qasa(),
 	simrishamns_bostader: () => m.source_simrishamns_bostader(),
+	mkb_fastighets_ab: () => m.source_mkb_fastighets_ab(),
 	boio: () => m.source_boio()
 };
 

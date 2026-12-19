@@ -17,7 +17,10 @@ export type Landlord = {
 };
 
 /** Landlord ids that have an adapter. Add a new landlord adapter here too. */
-export const LANDLORD_ADAPTERS: readonly FetchedSourceName[] = ['simrishamns_bostader'];
+export const LANDLORD_ADAPTERS: readonly FetchedSourceName[] = [
+	'simrishamns_bostader',
+	'mkb_fastighets_ab'
+];
 
 export function isFetched(id: string): boolean {
 	return (LANDLORD_ADAPTERS as readonly string[]).includes(id);

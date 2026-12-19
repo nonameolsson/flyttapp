@@ -9,7 +9,7 @@ export type Language = 'sv' | 'en';
 
 export type ListingType = 'apartment' | 'house' | 'room' | 'other';
 export type ContractType = 'first_hand' | 'second_hand' | 'unknown';
-export type FetchedSourceName = 'qasa' | 'simrishamns_bostader' | 'boio';
+export type FetchedSourceName = 'qasa' | 'simrishamns_bostader' | 'mkb_fastighets_ab' | 'boio';
 export type ListingSourceName = 'manual' | 'facebook' | FetchedSourceName;
 export type LandlordSuggestionStatus = 'pending' | 'added' | 'declined';
 
