@@ -269,3 +269,33 @@ export function externalMapUrl(listing: {
 	url.searchParams.set('query', query);
 	return url.href;
 }
+
+export type PlaceFeature = {
+	type: 'Feature';
+	properties: { id: string; name: string; own: boolean };
+	geometry: { type: 'Point'; coordinates: [number, number] };
+};
+
+/**
+ * The household's visible places (spec 7.8) as small rings on the map: own
+ * places stronger than the defaults. A town centre is left out, since its
+ * area's key mark is already there.
+ */
+export function placeFeatures(
+	places: readonly {
+		id: string;
+		name: string;
+		category: string;
+		lat: number;
+		lng: number;
+		is_default: boolean;
+	}[]
+): PlaceFeature[] {
+	return places
+		.filter((place) => place.category !== 'centre' && listingHasPosition(place))
+		.map((place) => ({
+			type: 'Feature',
+			properties: { id: place.id, name: place.name, own: !place.is_default },
+			geometry: { type: 'Point', coordinates: [place.lng, place.lat] }
+		}));
+}

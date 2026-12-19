@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '#lib/supabase/database.types.ts';
 import { sendAlerts, type AlertRunResult } from './alerts.ts';
+import { computeTravelTimes, refreshDefaultPlaces } from './places.ts';
 import { vapidDetails, webPushSender } from './push.ts';
 import { sendReminders, type ReminderRunResult } from './reminders.ts';
 import {
@@ -149,4 +150,52 @@ export async function runReminders(
 		console.error('Sending reminders failed', message);
 		return { error: message.slice(0, 1000) };
 	}
+}
+
+export type PlacesOutcome = {
+	defaultPlaces: { areas: number; places: number; errors: number } | { error: string };
+	travelTimes:
+		{ requests: number; saved: number; left: number; error?: string } | { error: string };
+};
+
+/**
+ * Looks up default places for new or moved search areas and computes the
+ * travel times that are missing (spec 7.8): for every household in the
+ * hourly run, or for one after its areas changed. Ends by `deadline`
+ * (milliseconds since the epoch), cutting requests short, so the run that
+ * calls it ends in time; what is left is done next time.
+ */
+export async function runPlaces(
+	admin: SupabaseClient<Database>,
+	options: { householdId?: string; deadline?: number } = {}
+): Promise<PlacesOutcome> {
+	const outcome: PlacesOutcome = {
+		defaultPlaces: { areas: 0, places: 0, errors: 0 },
+		travelTimes: { requests: 0, saved: 0, left: 0 }
+	};
+	const late = () => options.deadline !== undefined && Date.now() > options.deadline;
+	if (late()) return outcome;
+	try {
+		const result = await refreshDefaultPlaces(admin, {
+			householdId: options.householdId,
+			deadline: options.deadline
+		});
+		outcome.defaultPlaces = { ...result, errors: result.errors.length };
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		console.error('Default places failed', message);
+		outcome.defaultPlaces = { error: message.slice(0, 1000) };
+	}
+	if (late()) return outcome;
+	try {
+		outcome.travelTimes = await computeTravelTimes(admin, {
+			householdId: options.householdId,
+			deadline: options.deadline
+		});
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		console.error('Travel times failed', message);
+		outcome.travelTimes = { error: message.slice(0, 1000) };
+	}
+	return outcome;
 }

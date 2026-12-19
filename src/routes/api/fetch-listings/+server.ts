@@ -3,7 +3,7 @@ import { error, json } from '@sveltejs/kit';
 import { FETCH_SECRET } from '$app/env/private';
 import { pruneNotifications } from '#lib/server/notifications.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
-import { fetchListings, runAlerts, runReminders } from '#lib/server/operations.ts';
+import { fetchListings, runAlerts, runPlaces, runReminders } from '#lib/server/operations.ts';
 import type { RequestHandler } from './$types';
 
 /**
@@ -15,7 +15,9 @@ import type { RequestHandler } from './$types';
  * After fetching it sends push alerts for new listings (spec 7.4); this also
  * sends alerts held during quiet hours, so it runs even if every source failed.
  * Then it sends reminders for saved listings and booked viewings (spec 7.7).
- * Both are kept as in-app notifications; old ones are pruned here.
+ * Both are kept as in-app notifications; old ones are pruned here. Last,
+ * with the time that is left, it looks up default places for new search
+ * areas and computes missing travel times (spec 7.8).
  */
 
 // Every source runs in one call, with pauses between requests (Boio): allow
@@ -28,7 +30,11 @@ function authorized(header: string | null, secret: string): boolean {
 	return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
+/** Places and travel times end by here, leaving a margin before maxDuration. */
+const PLACES_UNTIL_MS = 55_000;
+
 export const POST: RequestHandler = async ({ request, url }) => {
+	const startedAt = Date.now();
 	if (!FETCH_SECRET || FETCH_SECRET.length < 32) {
 		error(503, 'Fetching is not set up (FETCH_SECRET is missing or shorter than 32 characters).');
 	}
@@ -42,9 +48,10 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	const alerts = await runAlerts(admin, url.origin);
 	const reminders = await runReminders(admin, url.origin);
 	await pruneNotifications(admin);
+	const places = await runPlaces(admin, { deadline: startedAt + PLACES_UNTIL_MS });
 
 	return json(
-		{ results, alerts, reminders },
+		{ results, alerts, reminders, places },
 		{ status: results.length > 0 && failed.length === results.length ? 502 : 200 }
 	);
 };

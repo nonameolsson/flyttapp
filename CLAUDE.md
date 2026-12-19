@@ -40,7 +40,10 @@ composer on each listing. Each listing also shows an estimated monthly
 cost and a rent-to-income check (spec 7.2, 7.5; `src/lib/costs.ts`), with
 the estimates and income multiple under Ekonomi > Kostnader, and a
 move-in cost (first rent, deposit read from the listing text, moving help;
-`moveInCost()` in the same file).
+`moveInCost()` in the same file). The feed's map (spec 7.8) has places and travel times:
+own places and each search area's default places (OpenStreetMap) under
+Sökning > Platser, and walking, cycling and driving times per listing from
+OpenRouteService (`ORS_API_KEY`), cached in `commute_time`.
 
 - The stack is decided (spec sections 9 and 13): **SvelteKit 3 with
   TypeScript** as a PWA, **Supabase** (Postgres, Auth, row-level security,
@@ -89,7 +92,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   shared with admin), each in its own `+layout.svelte`:
   `src/routes/(app)/search/` (Önskemål on `/search`, a member's own rent,
   rooms, distance and move-in; `areas/` a list, and `areas/[id]` to add or
-  edit one; `landlords/` suggestions; `towns/` the town picker's API),
+  edit one; `places/` own and default places for travel times; `landlords/` suggestions; `towns/` the town picker's API),
   `finances/` (Inkomster on `/finances`, `costs/` monthly cost estimates and the
   income multiple, `summary/` the landlord summary, `templates/` message
   templates) and `settings/` (Notiser on `/settings`, `household/` members and
@@ -168,6 +171,16 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   cooperative gestures so the page still scrolls) and links to a maps app.
   `src/lib/listings/ListingTag.svelte` is the key tag the list and the map
   share.
+- `src/lib/places.ts`: places and travel times (spec 7.8): choosing an
+  area's default places from Overpass, matrix chunks, travel rows and the
+  place form; `src/lib/places/` holds labels and `TravelTimes.svelte`.
+  `src/lib/server/places.ts` looks up default places (Overpass), addresses
+  (OpenRouteService geocoder) and travel times (OpenRouteService matrix,
+  missing pairs from `pending_commute_times()`); `runPlaces()` in
+  `operations.ts` runs it at the end of the hourly fetch and after an area
+  refresh, and a listing's page (and `listings/[id]/travel`, for the map's
+  sheet) computes its own missing times. The page is
+  `src/routes/(app)/search/places/`.
 - `src/lib/messages.ts`: application message templates and their placeholders
   (spec 7.6), filled in on the listing page (`MessageComposer.svelte`).
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition

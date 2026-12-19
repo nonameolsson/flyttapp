@@ -2,18 +2,31 @@
 	// The feed as a map (spec 7.8): the listings the list would show, as pins,
 	// with the selected listing's key tag in a bottom sheet on the phone and in
 	// a right-hand column on a wide screen. Loaded only when the map is chosen.
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { FeedItem, FeedView } from '#lib/listings/feed.ts';
 	import { formatNumber, listingName } from '#lib/listings/labels.ts';
 	import ListingTag from '#lib/listings/ListingTag.svelte';
+	import type { TravelRow } from '#lib/places.ts';
+	import TravelTimes from '#lib/places/TravelTimes.svelte';
+	import type { PlaceCategory } from '#lib/supabase/database.types.ts';
 	import ListingMap from './ListingMap.svelte';
-	import { countWithoutPosition, hasPosition, pinFeatures } from './pins.ts';
+	import { countWithoutPosition, hasPosition, pinFeatures, placeFeatures } from './pins.ts';
 
 	type Props = {
 		/** The listings the list would show, best score first. */
 		items: FeedItem[];
 		areas: { id: string; name: string; center: { lat: number; lng: number } }[];
+		/** The household's visible places (spec 7.8). */
+		places: {
+			id: string;
+			name: string;
+			category: PlaceCategory;
+			lat: number;
+			lng: number;
+			is_default: boolean;
+		}[];
 		radiusKm: number;
 		/** The selected listing's id, '' for none. */
 		selected: string;
@@ -34,6 +47,7 @@
 	let {
 		items,
 		areas,
+		places,
 		radiusKm,
 		selected,
 		fitKey,
@@ -50,6 +64,7 @@
 	}: Props = $props();
 
 	let pins = $derived(pinFeatures(items));
+	let placePoints = $derived(placeFeatures(places));
 	let withoutPosition = $derived(countWithoutPosition(items));
 	let selectedItem = $derived(items.find(({ listing }) => listing.id === selected));
 	// The rest of the listings in view, for the column beside the map.
@@ -58,6 +73,25 @@
 	// A selection whose listing has left the view (hidden, filtered out) clears.
 	$effect(() => {
 		if (selected && !selectedItem) onselect('');
+	});
+
+	// The selected listing's travel times, fetched when it is picked (spec 7.8).
+	type Travel = { enabled: boolean; hasPosition: boolean; rows: TravelRow[] };
+	let travel = $state<{ id: string; value: Travel | null }>({ id: '', value: null });
+	$effect(() => {
+		const id = selectedItem?.listing.id ?? '';
+		if (!id || places.length === 0 || untrack(() => travel.id) === id) return;
+		travel = { id, value: null };
+		const controller = new AbortController();
+		fetch(resolve('/(app)/listings/[id]/travel', { id }), { signal: controller.signal })
+			.then((response) => (response.ok ? (response.json() as Promise<Travel>) : null))
+			.then((value) => {
+				if (untrack(() => travel.id) === id) travel = { id, value };
+			})
+			.catch(() => {
+				// Aborted or offline: the sheet simply shows no travel times.
+			});
+		return () => controller.abort();
 	});
 
 	let hoverId = $state('');
@@ -107,6 +141,7 @@
 				bind:this={map}
 				{pins}
 				{areas}
+				places={placePoints}
 				{radiusKm}
 				selectedId={selectedItem?.listing.id ?? ''}
 				{hoverId}
@@ -163,6 +198,16 @@
 							/>
 						{/key}
 					</ul>
+					{#if places.length > 0}
+						<div class="sheet-travel">
+							<h3 class="box-label">{m.travel_title()}</h3>
+							{#if travel.id === selectedItem.listing.id && travel.value}
+								<TravelTimes travel={travel.value} compact />
+							{:else}
+								<p class="muted small" role="status">{m.travel_loading()}</p>
+							{/if}
+						</div>
+					{/if}
 				</div>
 			{:else}
 				<p class="sheet-summary" role="status">
@@ -337,6 +382,14 @@
 		list-style: none;
 		padding: 0;
 		margin: 0;
+	}
+
+	.sheet-travel {
+		padding: 0.6rem 0.5rem 0.2rem;
+	}
+
+	.sheet-travel h3 {
+		margin: 0 0 0.25rem;
 	}
 
 	.rows-title,

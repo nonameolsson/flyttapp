@@ -10,7 +10,7 @@ import { householdKeys, sourceHealth, type HealthRun } from '#lib/server/sources
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, parent }) => {
-	const [listingsResult, preferencesResult, runsResult, money] = await Promise.all([
+	const [listingsResult, preferencesResult, runsResult, money, placesResult] = await Promise.all([
 		locals.supabase
 			.from('listing')
 			.select(
@@ -31,8 +31,15 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 			areas,
 			runs: await loadRuns(locals.supabase, householdKeys(areas))
 		})),
-		loadMoney(locals.supabase)
+		loadMoney(locals.supabase),
+		// The household's places, drawn on the map (spec 7.8).
+		locals.supabase
+			.from('place')
+			.select('id, name, category, lat, lng, is_default')
+			.eq('hidden', false)
 	]);
+	// Places are a nicety on the map: without them it still shows the listings.
+	if (placesResult.error) console.error('Loading places failed', placesResult.error.message);
 
 	if (listingsResult.error) {
 		console.error('Loading listings failed', listingsResult.error);
@@ -76,7 +83,8 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 		preferences: preferencesResult.data,
 		failingSources,
 		costs: money.costs,
-		rentLimit: money.rentLimit
+		rentLimit: money.rentLimit,
+		places: placesResult.data ?? []
 	};
 };
 
