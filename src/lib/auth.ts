@@ -1,13 +1,15 @@
 /**
  * Paths anyone may open without signing in. Everything else needs a session.
- * /api/fetch-listings checks its own secret instead.
+ * /api/fetch-listings checks its own secret instead, and /s/<token> (a
+ * landlord summary share link, spec 7.5) shows only what the token allows.
  */
 const PUBLIC_PATHS = [
 	'/login',
 	'/auth/confirm',
 	'/manifest.webmanifest',
 	'/service-worker.js',
-	'/api/fetch-listings'
+	'/api/fetch-listings',
+	'/s'
 ];
 
 export function isPublicPath(pathname: string): boolean {

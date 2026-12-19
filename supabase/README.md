@@ -74,6 +74,12 @@ Set it up once:
 
 The fetch endpoint's JSON answer has an `alerts` part (sent, held, failed) that shows up in `net._http_response`. `select * from public.alert order by created_at desc;` lists the alerts sent.
 
+## Finances and share links (spec 7.5)
+
+Apply the migration `20261219200000_finances.sql` before deploying the code that uses it (`npx supabase db push`, or paste it into the SQL Editor). It only adds tables, functions and one column (`household.summary_intro`), so it is safe to apply while the current app runs. No environment variables are needed.
+
+A landlord opens `/s/<token>` without signing in. That page and its PDF call `public.shared_summary()`, which returns only the fields chosen for the link, and nothing once it has expired or been revoked. Revoking a link in the app takes effect at once.
+
 ## Local development
 
 ```sh

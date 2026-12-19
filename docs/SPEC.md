@@ -1,6 +1,6 @@
 # Flyttapp – Product specification
 
-Status: **v1.4 – building milestone 2; search areas (7.10) built early** (2026-12-19)
+Status: **v1.5 – building milestone 2; search areas (7.10) and finances (7.5) built early** (2026-12-19)
 
 Markers used in this spec:
 
@@ -185,6 +185,11 @@ Not stored: personal identity numbers, bank details, copies of ID, or payslips.
 - ✅ Decided: available **both** as a downloadable PDF and as a shareable link.
 - The link expires after a set time, **default 7 days** (adjustable per link), and can be revoked at any time.
 - Available in Swedish and English.
+- 🟡 Default: both members can fill in and correct both finance profiles (finances are shared household data). The short introduction is one text per household.
+- 🟡 Default: the field groups to choose from are names, introduction, employment, incomes, rent-to-income ratio (for a rent typed in each time), savings (exact, as a range such as 100,000–250,000 SEK, or not shown), current housing, references, and pets and smoking. A landlord sees only the chosen groups; the ratio can be shown without the incomes.
+- 🟡 Default: a link shows the household's details as they are when it is opened (not a frozen copy), and lasts 1–90 days. The landlord can also download the PDF from the link page. A view is logged with its time and kind (page or PDF), no IP address; the household's own visits are not counted.
+- 🟡 Default: the PDF is rendered on the server (pdf-lib, PDF standard fonts) in the app's ticket look, from the same text as the page.
+- 🟡 Default: text that looks like a personal identity number (YYMMDD-XXXX) is refused, both in the app and in the database.
 
 ### 7.6 Application message templates
 
@@ -268,8 +273,9 @@ Each listing is checked against warning signs, and a flagged listing shows a cle
 | `listing_score` | listing_id, user_id, score, breakdown (JSON), computed_at. 🟡 Not stored in v1: scores are computed on read. |
 | `push_subscription` | user_id, endpoint, keys, created_at |
 | `alert` | listing_id, user_id, sent_at, channel |
-| `finance_profile` | user_id, employer, position, employment_type, employment_start, monthly_income, savings |
-| `share_link` | household_id, token, fields included, expires_at, revoked_at |
+| `finance_profile` | user_id, household_id, employer, position, employment_type, employment_start, monthly_income, savings, current_housing, reference_info, pets, smoking. The household's introduction is `household.summary_intro`. |
+| `share_link` | household_id, token, label, fields included, rent_sek, language, expires_at, revoked_at |
+| `share_link_view` | share_link_id, kind (page or PDF), viewed_at |
 | `search_area` | household_id, name, center lat/lng, qasa_area, landlords (the radius is per user, in user preferences) |
 | `place` | household_id (null for a default place), search_area_id, name, category, lat/lng, is_default, hidden |
 | `commute_time` | listing_id, place_id, mode, minutes, computed_at |
@@ -290,7 +296,7 @@ Each listing is checked against warning signs, and a flagged listing shows a cle
 | Headless browsing (if a source needs it) | Playwright in a separate worker | Proposed (alternatives: Hosted scraping service) |
 | Push | Web Push with VAPID keys from a server function | ✅ Decided |
 | Maps and distance | OpenStreetMap tiles, geocoding via Nominatim or similar (cached) | Proposed (alternatives: Mapbox, Google Maps) |
-| PDF summary | Print stylesheet, or server-side rendering to PDF | ✅ PDF and share link both decided; rendering method proposed |
+| PDF summary | Server-side rendering to PDF with pdf-lib (standard fonts, no font files) | ✅ PDF and share link both decided; 🟡 rendering method |
 
 ✅ Decided: hosting on Vercel, with the hourly fetch triggered by a free
 Supabase scheduled job rather than Vercel Pro. Start free and pay only if it gets
@@ -375,3 +381,4 @@ Each question raised while writing the spec, and its outcome. Numbering is kept 
 | 2026-12-19 | 🟡 Scores are computed on read from each user's weights, not stored, so sliders re-rank at once; the commute factor waits for places (7.8). Until search areas (7.10) exist, the center is Stortorget in Simrishamn. | §6, §8 |
 | 2026-12-19 | Members can set their own password and sign in with it, next to the email link (the built-in email service allows only a few sign-in emails an hour). No shared password. | §7.1 |
 | 2026-12-19 | 🟡 Search areas (7.10) built ahead of milestone 5: towns, centers, Qasa areas and local landlords are a household setting; each household gets only its own areas' listings, so several households can share one installation. | §7.10, §8 |
+| 2026-12-19 | 🟡 Finances and the landlord summary (7.5) built ahead of milestone 3: finance profiles editable by both members, field groups chosen per summary, live share links (1–90 days, default 7) with logged views, server-rendered PDF, identity-number guard. | §7.5, §8, §9 |

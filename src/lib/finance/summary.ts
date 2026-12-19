@@ -1,0 +1,243 @@
+import { m } from '#lib/paraglide/messages.js';
+import type {
+	EmploymentType,
+	Language,
+	SavingsBand,
+	SummaryMember,
+	SummaryPayload
+} from '#lib/supabase/database.types.ts';
+
+/**
+ * The landlord summary (spec 7.5) as display text in one language. The page,
+ * the share link and the PDF all render this, so they always say the same.
+ * The payload already holds only the fields the household chose.
+ */
+
+export type SummaryRow = { label: string; value: string; figure?: boolean };
+
+export type SummaryMemberDoc = { name: string; rows: SummaryRow[] };
+
+export type SummaryDoc = {
+	locale: Language;
+	title: string;
+	household: string | null;
+	introHeading: string;
+	intro: string | null;
+	/** Ticket boxes: combined income, rent, rent share, savings. */
+	facts: SummaryRow[];
+	/** "Income is 3.6 times the rent." */
+	ratioNote: string | null;
+	members: SummaryMemberDoc[];
+	footer: string;
+	/** True when nothing was chosen or nothing is filled in. */
+	empty: boolean;
+};
+
+type Options = { locale: Language };
+
+export function employmentLabel(type: EmploymentType, locale: Language): string {
+	const o = { locale };
+	switch (type) {
+		case 'permanent':
+			return m.employment_permanent({}, o);
+		case 'probationary':
+			return m.employment_probationary({}, o);
+		case 'fixed_term':
+			return m.employment_fixed_term({}, o);
+		case 'hourly':
+			return m.employment_hourly({}, o);
+		case 'self_employed':
+			return m.employment_self_employed({}, o);
+		case 'student':
+			return m.employment_student({}, o);
+		case 'retired':
+			return m.employment_retired({}, o);
+		default:
+			return m.employment_other({}, o);
+	}
+}
+
+function intlLocale(locale: Language): string {
+	return locale === 'sv' ? 'sv-SE' : 'en-GB';
+}
+
+/** Whole numbers with the language's thousands separator. */
+export function formatWhole(value: number, locale: Language): string {
+	return Math.round(value).toLocaleString(intlLocale(locale));
+}
+
+export function formatSek(value: number, locale: Language): string {
+	return m.summary_amount({ amount: formatWhole(value, locale) }, { locale });
+}
+
+export function formatSekMonth(value: number, locale: Language): string {
+	return m.listing_rent_per_month({ rent: formatWhole(value, locale) }, { locale });
+}
+
+export function formatBand([low, high]: SavingsBand, locale: Language): string {
+	if (high === null) return m.summary_band_open({ low: formatWhole(low, locale) }, { locale });
+	return m.summary_band(
+		{ low: formatWhole(low, locale), high: formatWhole(high, locale) },
+		{ locale }
+	);
+}
+
+/** "28 %" in Swedish, "28%" in English. */
+export function formatPercent(share: number, locale: Language): string {
+	const value = Math.round(share * 100);
+	return locale === 'sv' ? `${value}\u00a0%` : `${value}%`;
+}
+
+/** "mars 2021" or "March 2021". */
+export function formatMonth(isoDate: string, locale: Language): string {
+	return new Date(`${isoDate.slice(0, 10)}T00:00:00Z`).toLocaleDateString(intlLocale(locale), {
+		month: 'long',
+		year: 'numeric',
+		timeZone: 'UTC'
+	});
+}
+
+/** "26 december 2026" or "26 December 2026". */
+export function formatLongDate(
+	iso: string,
+	locale: Language,
+	timeZone = 'Europe/Stockholm'
+): string {
+	return new Date(iso).toLocaleDateString(intlLocale(locale), {
+		day: 'numeric',
+		month: 'long',
+		year: 'numeric',
+		timeZone
+	});
+}
+
+function memberRows(member: SummaryMember, locale: Language): SummaryRow[] {
+	const o = { locale };
+	const rows: SummaryRow[] = [];
+	if (member.employer) rows.push({ label: m.summary_row_employer({}, o), value: member.employer });
+	if (member.position) rows.push({ label: m.summary_row_position({}, o), value: member.position });
+	if (member.employment_type) {
+		rows.push({
+			label: m.summary_row_employment({}, o),
+			value: employmentLabel(member.employment_type, locale)
+		});
+	}
+	if (member.employment_start) {
+		rows.push({
+			label: m.summary_row_since({}, o),
+			value: formatMonth(member.employment_start, locale)
+		});
+	}
+	if (member.monthly_income !== undefined) {
+		rows.push({
+			label: m.summary_row_income({}, o),
+			value: formatSekMonth(member.monthly_income, locale),
+			figure: true
+		});
+	}
+	if (member.savings !== undefined) {
+		rows.push({
+			label: m.summary_row_savings({}, o),
+			value: formatSek(member.savings, locale),
+			figure: true
+		});
+	}
+	if (member.savings_band) {
+		rows.push({
+			label: m.summary_row_savings({}, o),
+			value: formatBand(member.savings_band, locale),
+			figure: true
+		});
+	}
+	if (member.current_housing) {
+		rows.push({ label: m.summary_row_housing({}, o), value: member.current_housing });
+	}
+	if (member.reference_info) {
+		rows.push({ label: m.summary_row_references({}, o), value: member.reference_info });
+	}
+	if (member.pets) rows.push({ label: m.summary_row_pets({}, o), value: member.pets });
+	if (member.smoking !== undefined) {
+		rows.push({
+			label: m.summary_row_smoking({}, o),
+			value: member.smoking ? m.summary_smoking_yes({}, o) : m.summary_smoking_no({}, o)
+		});
+	}
+	return rows;
+}
+
+export function buildSummary(payload: SummaryPayload, { locale }: Options): SummaryDoc {
+	const o = { locale };
+	const facts: SummaryRow[] = [];
+
+	if (payload.combined_income !== undefined) {
+		facts.push({
+			label: m.summary_fact_income({}, o),
+			value: formatSekMonth(payload.combined_income, locale),
+			figure: true
+		});
+	}
+	if (payload.rent_sek !== undefined) {
+		facts.push({
+			label: m.summary_fact_rent({}, o),
+			value: formatSekMonth(payload.rent_sek, locale),
+			figure: true
+		});
+	}
+	if (payload.rent_to_income !== undefined) {
+		facts.push({
+			label: m.summary_fact_rent_share({}, o),
+			value: formatPercent(payload.rent_to_income, locale),
+			figure: true
+		});
+	}
+	if (payload.combined_savings !== undefined) {
+		facts.push({
+			label: m.summary_fact_savings({}, o),
+			value: formatSek(payload.combined_savings, locale),
+			figure: true
+		});
+	}
+	if (payload.combined_savings_band) {
+		facts.push({
+			label: m.summary_fact_savings({}, o),
+			value: formatBand(payload.combined_savings_band, locale),
+			figure: true
+		});
+	}
+
+	const ratioNote =
+		payload.rent_to_income && payload.rent_to_income > 0
+			? m.summary_ratio_note(
+					{
+						times: (1 / payload.rent_to_income).toLocaleString(intlLocale(locale), {
+							maximumFractionDigits: 1
+						})
+					},
+					o
+				)
+			: null;
+
+	const members = payload.members
+		.map((member, i) => ({
+			named: Boolean(member.name),
+			name: member.name ?? m.summary_member_fallback({ n: i + 1 }, o),
+			rows: memberRows(member, locale)
+		}))
+		.filter((member) => member.named || member.rows.length > 0)
+		.map(({ name, rows }) => ({ name, rows }));
+
+	const intro = payload.introduction ?? null;
+
+	return {
+		locale,
+		title: m.summary_title({}, o),
+		household: payload.household ?? null,
+		introHeading: m.summary_intro_heading({}, o),
+		intro,
+		facts,
+		ratioNote,
+		members,
+		footer: m.summary_footer({}, o),
+		empty: facts.length === 0 && members.length === 0 && intro === null
+	};
+}

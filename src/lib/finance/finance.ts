@@ -1,0 +1,230 @@
+import { formText as text } from '#lib/form.ts';
+import type {
+	EmploymentType,
+	FinanceFields,
+	Language,
+	SummaryField
+} from '#lib/supabase/database.types.ts';
+
+/** Finances and the landlord summary (spec 7.5): form parsing and options. */
+
+export const EMPLOYMENT_TYPES: readonly EmploymentType[] = [
+	'permanent',
+	'probationary',
+	'fixed_term',
+	'hourly',
+	'self_employed',
+	'student',
+	'retired',
+	'other'
+];
+
+/** Limits that match the checks in the finance_profile table. */
+export const FINANCE_LIMITS = {
+	employer: 200,
+	position: 200,
+	current_housing: 500,
+	reference_info: 1000,
+	pets: 200,
+	summary_intro: 1500,
+	monthly_income: 10_000_000,
+	savings: 1_000_000_000
+} as const;
+
+/**
+ * Something written like a Swedish personal identity number (YYMMDD-XXXX or
+ * YYYYMMDD-XXXX, also with + or a co-ordination day). The app never stores
+ * one (spec 10); the database refuses the same pattern.
+ */
+const PERSONNUMMER =
+	/(^|[^0-9])((19|20)?[0-9]{2}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01]|[6-8][0-9]|9[01])[-+][0-9]{4})([^0-9]|$)/;
+
+export function hasPersonnummer(value: string): boolean {
+	return PERSONNUMMER.test(value);
+}
+
+export type FinanceField = keyof FinanceFields;
+export type FinanceProblem = 'invalid' | 'too_long' | 'personnummer';
+export type FinanceErrors = Partial<Record<FinanceField, FinanceProblem>>;
+export type ParsedFinance =
+	{ ok: true; value: Required<FinanceFields> } | { ok: false; errors: FinanceErrors };
+
+/** Whole kronor; spaces are allowed as thousands separators ("32 000"). Empty gives null. */
+function amount(raw: string, max: number): number | null | undefined {
+	const cleaned = raw.replace(/[\s\u00a0\u202f]/g, '').replace(/(kr|sek)$/i, '');
+	if (cleaned === '') return null;
+	if (!/^\d+$/.test(cleaned)) return undefined;
+	const value = Number(cleaned);
+	return value <= max ? value : undefined;
+}
+
+function isDate(raw: string): boolean {
+	return /^\d{4}-\d{2}-\d{2}$/.test(raw) && !Number.isNaN(Date.parse(`${raw}T00:00:00Z`));
+}
+
+/** Reads and checks one member's finance form. Empty fields are stored as null. */
+export function parseFinanceForm(form: FormData): ParsedFinance {
+	const errors: FinanceErrors = {};
+
+	const free = (name: Extract<FinanceField, keyof typeof FINANCE_LIMITS>): string | null => {
+		const value = text(form, name);
+		if (value.length > FINANCE_LIMITS[name]) errors[name] = 'too_long';
+		else if (hasPersonnummer(value)) errors[name] = 'personnummer';
+		return value === '' ? null : value;
+	};
+
+	const employer = free('employer');
+	const position = free('position');
+	const current_housing = free('current_housing');
+	const reference_info = free('reference_info');
+	const pets = free('pets');
+
+	const rawType = text(form, 'employment_type');
+	const employment_type = rawType === '' ? null : (rawType as EmploymentType);
+	if (employment_type !== null && !EMPLOYMENT_TYPES.includes(employment_type)) {
+		errors.employment_type = 'invalid';
+	}
+
+	const rawStart = text(form, 'employment_start');
+	const employment_start = rawStart === '' ? null : rawStart;
+	if (employment_start !== null && !isDate(employment_start)) errors.employment_start = 'invalid';
+
+	const monthly_income = amount(text(form, 'monthly_income'), FINANCE_LIMITS.monthly_income);
+	if (monthly_income === undefined) errors.monthly_income = 'invalid';
+	const savings = amount(text(form, 'savings'), FINANCE_LIMITS.savings);
+	if (savings === undefined) errors.savings = 'invalid';
+
+	const rawSmoking = text(form, 'smoking');
+	const smoking = rawSmoking === 'yes' ? true : rawSmoking === 'no' ? false : null;
+
+	if (Object.keys(errors).length > 0) return { ok: false, errors };
+
+	return {
+		ok: true,
+		value: {
+			employer,
+			position,
+			employment_type,
+			employment_start,
+			monthly_income: monthly_income ?? null,
+			savings: savings ?? null,
+			current_housing,
+			reference_info,
+			pets,
+			smoking
+		}
+	};
+}
+
+export type ParsedIntro =
+	{ ok: true; value: string | null } | { ok: false; problem: 'too_long' | 'personnummer' };
+
+export function parseIntroForm(form: FormData): ParsedIntro {
+	const value = text(form, 'summary_intro');
+	if (value.length > FINANCE_LIMITS.summary_intro) return { ok: false, problem: 'too_long' };
+	if (hasPersonnummer(value)) return { ok: false, problem: 'personnummer' };
+	return { ok: true, value: value === '' ? null : value };
+}
+
+// --- Summary options -------------------------------------------------------
+
+/** The field groups in the order they are offered; savings are a separate choice. */
+export const SUMMARY_FIELDS = [
+	'names',
+	'intro',
+	'employment',
+	'income',
+	'ratio',
+	'housing',
+	'references',
+	'pets_smoking'
+] as const satisfies readonly SummaryField[];
+
+export type SavingsMode = 'none' | 'range' | 'exact';
+
+export type SummaryOptions = {
+	fields: SummaryField[];
+	savings: SavingsMode;
+	rent: number | null;
+	language: Language;
+};
+
+/** What a new summary includes before the household changes anything. */
+export const DEFAULT_SUMMARY_FIELDS: SummaryField[] = [
+	'names',
+	'intro',
+	'employment',
+	'income',
+	'ratio'
+];
+
+export const LINK_DAYS = { default: 7, min: 1, max: 90 } as const;
+
+/**
+ * Reads the summary options from the query string or a form. With no `set`
+ * marker (a first visit), the defaults apply; unknown values are dropped.
+ */
+export function parseSummaryOptions(
+	params: URLSearchParams | FormData,
+	fallbackLanguage: Language
+): SummaryOptions {
+	const values = (name: string) =>
+		params.getAll(name).filter((v): v is string => typeof v === 'string');
+	const one = (name: string) => values(name)[0]?.trim() ?? '';
+
+	const chosen = params.has('set')
+		? SUMMARY_FIELDS.filter((field) => values('f').includes(field))
+		: DEFAULT_SUMMARY_FIELDS;
+
+	const rawSavings = one('savings');
+	const savings: SavingsMode =
+		rawSavings === 'exact' || rawSavings === 'none' ? rawSavings : 'range';
+
+	const rentValue = amount(one('rent'), 1_000_000);
+	const rent = rentValue && rentValue > 0 ? rentValue : null;
+
+	const rawLanguage = one('lang');
+	const language: Language =
+		rawLanguage === 'sv' || rawLanguage === 'en' ? rawLanguage : fallbackLanguage;
+
+	return { fields: summaryFields(chosen, savings), savings, rent, language };
+}
+
+/** The field list stored on a link and sent to the database. */
+export function summaryFields(
+	fields: readonly SummaryField[],
+	savings: SavingsMode
+): SummaryField[] {
+	const base = fields.filter((field) => field !== 'savings' && field !== 'savings_range');
+	if (savings === 'exact') return [...base, 'savings'];
+	if (savings === 'range') return [...base, 'savings_range'];
+	return base;
+}
+
+/** The options as a query string, for the preview, the PDF link and the share form. */
+export function summaryQuery(options: SummaryOptions): string {
+	const query = new URLSearchParams({ set: '1' });
+	for (const field of options.fields) {
+		if (field !== 'savings' && field !== 'savings_range') query.append('f', field);
+	}
+	query.set('savings', options.savings);
+	if (options.rent !== null) query.set('rent', String(options.rent));
+	query.set('lang', options.language);
+	return query.toString();
+}
+
+/** Days a new link lasts; out-of-range or missing values give null. */
+export function parseLinkDays(raw: string): number | null {
+	if (!/^\d{1,3}$/.test(raw.trim())) return null;
+	const days = Number(raw);
+	return days >= LINK_DAYS.min && days <= LINK_DAYS.max ? days : null;
+}
+
+/** Whether a link still works, and if not, why. */
+export function linkState(
+	link: { expires_at: string; revoked_at: string | null },
+	now: Date = new Date()
+): 'active' | 'expired' | 'revoked' {
+	if (link.revoked_at) return 'revoked';
+	return new Date(link.expires_at) > now ? 'active' : 'expired';
+}

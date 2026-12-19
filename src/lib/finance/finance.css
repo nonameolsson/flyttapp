@@ -1,0 +1,419 @@
+/* Finances and the landlord summary (spec 7.5). Uses the ticket-wallet tokens from app.css. */
+
+.lede {
+	color: var(--color-muted);
+	margin: -0.5rem 0 1rem;
+	max-width: 38rem;
+}
+
+.back-link {
+	margin: 0.5rem 0 -0.5rem;
+	font-size: 0.9rem;
+}
+
+.section-title {
+	margin: 1.25rem 0 0.5rem;
+}
+
+.ticket-action {
+	margin: 0.6rem 0 0.1rem;
+}
+
+.never-note {
+	max-width: 38rem;
+	margin: 0 0 1rem;
+}
+
+/* Fieldsets that group fields inside a card, without a second frame */
+fieldset.plain {
+	border: none;
+	padding: 0;
+	margin: 0;
+	display: grid;
+	gap: 0.75rem;
+	min-width: 0;
+}
+
+fieldset.plain legend {
+	font-size: 0.95rem;
+	padding: 0;
+	margin-bottom: 0.5rem;
+}
+
+/* Text pairs share a row only where there is room for both */
+.pair.wide {
+	grid-template-columns: 1fr;
+}
+
+@media (min-width: 36rem) {
+	.pair.wide {
+		grid-template-columns: 1fr 1fr;
+	}
+}
+
+.finance-member-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 0.6rem;
+}
+
+.finance-member-head h2 {
+	margin: 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.finance-member-head h2.email {
+	font-family: var(--font-body);
+	text-transform: none;
+	letter-spacing: 0;
+}
+
+.finance-member-head .stamp {
+	flex: none;
+	margin-top: 0.15rem;
+}
+
+.finance-more > summary {
+	display: flex;
+	align-items: center;
+	min-height: 2.75rem;
+	font-size: 0.95rem;
+	cursor: pointer;
+}
+
+.finance-more-body {
+	display: grid;
+	gap: 0.75rem;
+	padding-top: 0.25rem;
+}
+
+.finance-member form > .save-row,
+.card form > .save-row {
+	margin-top: 0.25rem;
+}
+
+/* Summary options */
+
+.choice-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+	gap: 0.15rem 1rem;
+}
+
+.choice-grid label.checkbox,
+.segmented label.checkbox {
+	min-height: 2.75rem;
+	align-items: center;
+}
+
+.choice-grid input[type='checkbox'],
+.segmented input[type='radio'] {
+	width: auto;
+	margin: 0;
+}
+
+.segmented {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 1.25rem;
+}
+
+.summary-options {
+	display: grid;
+	gap: 0.75rem;
+}
+
+.summary-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	margin: 0.75rem 0 1.25rem;
+}
+
+/* The summary sheet: navy band, jet-red rule, ruled fact boxes */
+
+.summary-sheet {
+	background: var(--color-surface);
+	border: 1px solid var(--color-keyline);
+	border-radius: var(--radius);
+	overflow: hidden;
+}
+
+.summary-band {
+	background: var(--color-navy);
+	color: var(--color-navy-text);
+	padding: 0.85rem 1rem 0.75rem;
+	border-bottom: 4px solid var(--color-red);
+}
+
+.summary-title {
+	font-family: var(--font-label);
+	font-size: 1.5rem;
+	line-height: 1.15;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	margin: 0;
+}
+
+.summary-household {
+	margin: 0.15rem 0 0;
+	color: var(--color-navy-muted);
+	overflow-wrap: anywhere;
+}
+
+.summary-body {
+	padding: 1rem;
+	display: grid;
+	gap: 1rem;
+}
+
+.summary-facts {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+	gap: 1px;
+	margin: 0;
+	background: var(--color-keyline);
+	border: 1px solid var(--color-keyline);
+	border-radius: var(--radius);
+	overflow: hidden;
+}
+
+.summary-facts div {
+	display: flex;
+	flex-direction: column;
+	gap: 0.1rem;
+	padding: 0.3rem 0.55rem 0.35rem;
+	background: var(--color-surface);
+	min-width: 0;
+}
+
+.summary-facts dd {
+	margin: 0;
+	font-size: 1.1rem;
+	/* Ranges like "100 000–250 000 kr" wrap instead of being cut */
+	white-space: normal;
+}
+
+.summary-note {
+	margin: -0.5rem 0 0;
+	font-size: 0.9rem;
+	color: var(--color-muted);
+}
+
+.summary-section {
+	display: grid;
+	gap: 0.4rem;
+}
+
+.summary-heading {
+	font-family: var(--font-label);
+	font-weight: 700;
+	font-size: 1.1rem;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	margin: 0;
+	padding-bottom: 0.3rem;
+	border-bottom: 2px dashed var(--color-keyline);
+	overflow-wrap: anywhere;
+}
+
+.summary-intro {
+	margin: 0;
+	white-space: pre-line;
+	max-width: 38rem;
+}
+
+.summary-rows {
+	margin: 0;
+}
+
+.summary-rows div {
+	display: grid;
+	grid-template-columns: 8rem 1fr;
+	gap: 0.75rem;
+	padding: 0.35rem 0;
+	border-bottom: 1px solid var(--color-border);
+}
+
+.summary-rows dt {
+	font-family: var(--font-label);
+	font-size: 0.75rem;
+	font-weight: 700;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--color-muted);
+	padding-top: 0.2rem;
+}
+
+.summary-rows dd {
+	margin: 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+	white-space: pre-line;
+}
+
+.carbon-figure {
+	font-family: var(--font-carbon);
+	font-weight: 700;
+	color: var(--color-carbon);
+	font-variant-numeric: tabular-nums;
+}
+
+.summary-foot {
+	margin: 0;
+	font-size: 0.85rem;
+	color: var(--color-muted);
+}
+
+/* Share links */
+
+.share-links {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+	display: grid;
+	gap: 0.5rem;
+}
+
+.share-link {
+	background: var(--color-surface);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius);
+	padding: 0.75rem 0.85rem;
+	margin: 0;
+	display: grid;
+	gap: 0.4rem;
+}
+
+.share-link.fresh {
+	border: 2px solid var(--color-keyline);
+	padding: calc(0.75rem - 1px) calc(0.85rem - 1px);
+}
+
+.share-link.ended {
+	color: var(--color-muted);
+}
+
+.share-link > p {
+	margin: 0;
+}
+
+.share-link-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 0.6rem;
+}
+
+.share-link-head .stamp {
+	flex: none;
+}
+
+.share-link-title {
+	font-family: var(--font-label);
+	font-size: 1.1rem;
+	letter-spacing: 0.03em;
+	text-transform: uppercase;
+	margin: 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.share-link-meta {
+	font-size: 0.875rem;
+	color: var(--color-muted);
+}
+
+.share-link-fields {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.3rem;
+}
+
+.share-link-fields .badge {
+	font-size: 0.75rem;
+}
+
+.share-link-url {
+	display: flex;
+	gap: 0.5rem;
+	align-items: stretch;
+}
+
+.share-link-url input.url {
+	flex: 1;
+	min-width: 0;
+	font-size: 0.85rem;
+	color: var(--color-muted);
+}
+
+.share-link-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 1rem;
+}
+
+.share-link-actions a {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2.75rem;
+}
+
+/* The page a landlord opens */
+
+main.shared {
+	padding-top: 1.5rem;
+}
+
+.shared-foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	padding-top: 0.75rem;
+	border-top: 2px dashed var(--color-border);
+}
+
+.shared-foot p {
+	margin: 0;
+}
+
+.shared-by {
+	text-align: center;
+	font-family: var(--font-label);
+	font-size: 0.8rem;
+	font-weight: 700;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--color-muted);
+	margin: 1rem 0 0;
+}
+
+@media print {
+	:root {
+		background: #fff;
+	}
+
+	.app-header,
+	.shared-foot a.button,
+	.shared-by {
+		display: none;
+	}
+
+	.summary-sheet {
+		border: none;
+	}
+
+	.summary-band {
+		print-color-adjust: exact;
+	}
+}
+
+/* Three boxes in a two-column ticket: the last one takes the whole row */
+.finance-ticket .ticket-facts a:last-child:nth-child(odd) {
+	grid-column: 1 / -1;
+}
