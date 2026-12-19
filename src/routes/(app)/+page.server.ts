@@ -1,5 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
+import { detectIncluded } from '#lib/costs.ts';
 import { detectCondition } from '#lib/listings/text.ts';
+import { loadMoney } from '#lib/server/money.ts';
 import { currentStatus, STATUSES } from '#lib/listings/status.ts';
 import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 import { parseWeightsForm } from '#lib/preferences.ts';
@@ -7,7 +9,7 @@ import { formText } from '#lib/form.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
-	const [listingsResult, preferencesResult, runsResult] = await Promise.all([
+	const [listingsResult, preferencesResult, runsResult, money] = await Promise.all([
 		locals.supabase
 			.from('listing')
 			.select(
@@ -27,7 +29,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 			.from('scrape_run')
 			.select('source, finished_at, errors')
 			.order('started_at', { ascending: false })
-			.limit(10)
+			.limit(10),
+		loadMoney(locals.supabase)
 	]);
 
 	if (listingsResult.error) {
@@ -51,6 +54,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 			return {
 				...listing,
 				condition: detectCondition(`${listing.title ?? ''}\n${description ?? ''}`),
+				// What the rent covers, for the monthly cost (spec 7.2).
+				included: detectIncluded(`${listing.title ?? ''}\n${description ?? ''}`),
 				sources: listing_source,
 				image: [...listing_image].sort((a, b) => a.position - b.position)[0]?.url ?? null,
 				status: status?.status ?? 'new',
@@ -81,7 +86,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 		listings,
 		lastFetchedAt,
 		preferences: preferencesResult.data,
-		failingSources
+		failingSources,
+		costs: money.costs,
+		rentLimit: money.rentLimit
 	};
 };
 

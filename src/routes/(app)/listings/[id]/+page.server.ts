@@ -1,4 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
+import { detectIncluded } from '#lib/costs.ts';
+import { loadMoney } from '#lib/server/money.ts';
 import { currentStatus, parseNoteForm, parseStatusForm } from '#lib/listings/status.ts';
 import { formText } from '#lib/form.ts';
 import { parseSentForm, shouldMarkApplied } from '#lib/messages.ts';
@@ -6,7 +8,7 @@ import { m } from '#lib/paraglide/messages.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params, url }) => {
-	const [listingResult, preferencesResult, membersResult, templatesResult, linksResult] =
+	const [listingResult, preferencesResult, membersResult, templatesResult, linksResult, money] =
 		await Promise.all([
 			locals.supabase
 				.from('listing')
@@ -32,7 +34,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 				.select('id, token, label, language, created_at, expires_at')
 				.is('revoked_at', null)
 				.gt('expires_at', new Date().toISOString())
-				.order('created_at', { ascending: false })
+				.order('created_at', { ascending: false }),
+			// Cost estimates and the rent-to-income limit (spec 7.2, 7.5).
+			loadMoney(locals.supabase)
 		]);
 
 	if (listingResult.error) {
@@ -64,6 +68,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		listing: {
 			...listing,
 			sources: listing_source,
+			included: detectIncluded(`${listing.title ?? ''}\n${listing.description ?? ''}`),
 			images: [...listing_image].sort((a, b) => a.position - b.position).map((i) => i.url)
 		},
 		status: currentStatus(history),
@@ -74,6 +79,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			(membersResult.data ?? []).map((p) => [p.id, p.display_name || p.email])
 		),
 		preferences: preferencesResult.data,
+		costs: money.costs,
+		rentLimit: money.rentLimit,
 		userId: locals.user!.id,
 		memberNames: (membersResult.data ?? []).map((p) => p.display_name),
 		templates: templatesResult.data ?? [],

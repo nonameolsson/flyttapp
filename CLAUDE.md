@@ -35,7 +35,9 @@ Finances and the landlord summary (spec 7.5, milestone 3) are built early
 too: finance profiles per member, a summary with chosen fields as a PDF and
 as share links that expire and can be revoked. Application messages (spec
 7.6) are built early too: household templates under Household and a message
-composer on each listing.
+composer on each listing. Each listing also shows an estimated monthly
+cost and a rent-to-income check (spec 7.2, 7.5; `src/lib/costs.ts`), with
+the estimates and income multiple under Household > Kostnader.
 
 - The stack is decided (spec sections 9 and 13): **SvelteKit 3 with
   TypeScript** as a PWA, **Supabase** (Postgres, Auth, row-level security,
@@ -80,7 +82,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `ingest_listings()` database function.
 - `src/routes/(app)/household/`: the household in sections with a section
   menu (`#lib/sections/SectionLayout.svelte`, shared with admin): members,
-  `areas/` (a list, and `areas/[id]` to add or edit one), `landlords/`
+  `areas/` (a list, and `areas/[id]` to add or edit one), `costs/` (monthly
+  cost estimates and the income multiple), `landlords/`
   (suggestions) and `messages/` (templates).
 - `src/lib/area.ts`: search areas (spec 7.10) and their form;
   `src/lib/towns.ts`: the Swedish towns an area is picked from (the `town`

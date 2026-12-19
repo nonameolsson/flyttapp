@@ -2391,3 +2391,88 @@ button.link.seat-action {
 	margin-left: auto;
 	font-size: 0.75rem;
 }
+
+/* Monthly cost and rent-to-income check on a coupon (spec 7.2, 7.5) */
+
+.coupon-cost {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.2rem 0.75rem;
+	margin: 0.35rem 0 0;
+	font-size: 0.85rem;
+	color: var(--color-muted);
+}
+
+.rent-check {
+	font-family: var(--font-label);
+	font-size: 0.8rem;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	white-space: nowrap;
+}
+
+.rent-check::before {
+	content: '';
+	display: inline-block;
+	width: 0.5rem;
+	height: 0.5rem;
+	margin-right: 0.3rem;
+	border-radius: 50%;
+	background: currentColor;
+	vertical-align: 0.05rem;
+}
+
+.rent-check.within {
+	color: var(--color-success);
+}
+
+.rent-check.close {
+	color: var(--color-accent);
+}
+
+.rent-check.close::before {
+	background: transparent;
+	border: 2px solid currentColor;
+	box-sizing: border-box;
+}
+
+.rent-check.over {
+	color: var(--color-error);
+}
+
+.cost-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-variant-numeric: tabular-nums;
+}
+
+.cost-table th,
+.cost-table td {
+	padding: 0.3rem 0;
+	border-bottom: 1px solid var(--color-keyline);
+	text-align: left;
+	font-weight: normal;
+	vertical-align: baseline;
+}
+
+.cost-table td {
+	text-align: right;
+	white-space: nowrap;
+}
+
+.cost-table tfoot th,
+.cost-table tfoot td {
+	font-weight: 700;
+	border-bottom: none;
+	border-top: 2px solid var(--color-border);
+}
+
+.cost-check {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.25rem 0.6rem;
+	margin: 0.75rem 0 0;
+}

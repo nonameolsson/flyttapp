@@ -19,6 +19,8 @@
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { instantToLocal, STATUS_ENDINGS, STATUS_STEPS, stepIndex } from '#lib/listings/status.ts';
 	import { scoreListing } from '#lib/scoring.ts';
+	import { monthlyCost, rentCheck, type CostLine } from '#lib/costs.ts';
+	import RentCheckBadge from '#lib/listings/RentCheckBadge.svelte';
 	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
 	import MessageComposer from './MessageComposer.svelte';
@@ -27,6 +29,53 @@
 
 	let listing = $derived(data.listing);
 	let result = $derived(scoreListing(listing, data.preferences, data.areas));
+
+	// What the home costs each month, and whether the income meets the
+	// landlord's rule (spec 7.2, 7.5).
+	let cost = $derived(monthlyCost(listing, data.costs));
+	let check = $derived(rentCheck(listing.rent_sek, data.rentLimit));
+
+	const costLabel: Record<CostLine['item'], () => string> = {
+		fees: () => m.cost_item_fees(),
+		electricity: () => m.cost_item_electricity(),
+		heating: () => m.cost_item_heating(),
+		water: () => m.cost_item_water(),
+		internet: () => m.cost_item_internet(),
+		other: () => m.cost_item_other()
+	};
+
+	function costBasis(line: CostLine): string {
+		switch (line.basis) {
+			case 'included':
+				return m.cost_basis_included();
+			case 'assumed_included':
+				return m.cost_basis_assumed();
+			case 'stated':
+				return m.cost_basis_stated();
+			case 'unknown':
+				return m.cost_basis_unknown();
+			default: {
+				const rate =
+					line.item === 'electricity'
+						? data.costs.electricityPerM2
+						: line.item === 'heating'
+							? data.costs.heatingPerM2
+							: null;
+				return rate !== null && listing.size_m2 !== null
+					? m.cost_basis_per_m2({
+							size: formatNumber(listing.size_m2),
+							rate: formatNumber(rate)
+						})
+					: m.cost_basis_estimate();
+			}
+		}
+	}
+
+	function costAmount(line: CostLine): string {
+		if (line.amount === null) return '–';
+		if (line.amount === 0) return m.cost_amount_included();
+		return formatRent(line.amount);
+	}
 
 	function yesNo(value: boolean | null): string {
 		return value === null ? m.listing_unknown() : value ? m.listing_yes() : m.listing_no();
@@ -293,6 +342,57 @@
 		<dt>{m.listing_field_first_seen()}</dt>
 		<dd>{formatDate(listing.first_seen_at)}</dd>
 	</dl>
+</section>
+
+<section class="card" aria-labelledby="cost-title">
+	<h2 id="cost-title">{m.cost_title()}</h2>
+	{#if cost}
+		<table class="cost-table">
+			<tbody>
+				<tr>
+					<th scope="row">{m.listing_field_rent()}</th>
+					<td>{formatRent(cost.rent)}</td>
+				</tr>
+				{#each cost.lines as line (line.item)}
+					<tr>
+						<th scope="row">
+							{costLabel[line.item]()}
+							<span class="muted small">· {costBasis(line)}</span>
+						</th>
+						<td>{costAmount(line)}</td>
+					</tr>
+				{/each}
+			</tbody>
+			<tfoot>
+				<tr>
+					<th scope="row">{cost.incomplete ? m.cost_total_at_least() : m.cost_total()}</th>
+					<td>{formatRent(cost.total)}</td>
+				</tr>
+			</tfoot>
+		</table>
+	{:else}
+		<p class="muted">{m.cost_no_rent()}</p>
+	{/if}
+	{#if check && data.rentLimit !== null}
+		<p class="cost-check">
+			<RentCheckBadge {check} multiple={data.costs.incomeMultiple} />
+			<span>
+				{m.rent_check_detail({
+					times: formatNumber(data.costs.incomeMultiple),
+					limit: formatRent(data.rentLimit)
+				})}
+			</span>
+		</p>
+	{:else if data.rentLimit === null}
+		<p class="muted small">
+			{m.rent_check_no_income()}
+			<a href={resolve('/(app)/finances')}>{m.rent_check_no_income_link()}</a>
+		</p>
+	{/if}
+	<p class="muted small">
+		{m.cost_explained()}
+		<a href={resolve('/(app)/household/costs')}>{m.cost_edit_link()}</a>
+	</p>
 </section>
 
 <section class="card">

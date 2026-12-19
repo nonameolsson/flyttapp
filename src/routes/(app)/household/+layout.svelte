@@ -6,7 +6,7 @@
 
 	let { children }: LayoutProps = $props();
 
-	// The household's parts, each on its own page (spec 7.1, 7.6, 7.10).
+	// The household's parts, each on its own page (spec 7.1, 7.2, 7.6, 7.10).
 	const sections: Section[] = $derived([
 		{
 			route: '/(app)/household',
@@ -22,6 +22,11 @@
 			route: '/(app)/household/landlords',
 			href: resolve('/(app)/household/landlords'),
 			label: m.household_nav_landlords()
+		},
+		{
+			route: '/(app)/household/costs',
+			href: resolve('/(app)/household/costs'),
+			label: m.household_nav_costs()
 		},
 		{
 			route: '/(app)/household/messages',
