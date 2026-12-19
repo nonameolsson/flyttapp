@@ -2982,3 +2982,175 @@ button.link.seat-action {
 		transform: rotate(-3deg) scale(1);
 	}
 }
+
+/* Page transitions (view transitions, started in the (app) layout).
+   The header and a section menu hold still; the page beneath them moves:
+   forward slides in from the right, back from the left, a tab or section
+   change crossfades. The street sign of an opened listing travels from its
+   key tag to the listing's heading. */
+.app-header {
+	view-transition-name: app-header;
+}
+
+main#content {
+	view-transition-name: page;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation: none;
+}
+
+/* Over the moving page, which may scroll under it. */
+::view-transition-group(app-header),
+::view-transition-group(section-nav) {
+	z-index: 1;
+}
+
+::view-transition-group(*) {
+	animation-duration: 200ms;
+	animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* A fade-through: the old page is gone before the new one comes, so two
+   pages never show through each other. */
+::view-transition-old(page) {
+	animation: page-out 90ms ease-out both;
+}
+
+::view-transition-new(page) {
+	animation: page-in 220ms cubic-bezier(0.16, 1, 0.3, 1) 70ms both;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	:root[data-page-move='forward']::view-transition-old(page) {
+		animation: page-out-left 100ms ease-out both;
+	}
+
+	:root[data-page-move='forward']::view-transition-new(page) {
+		animation: page-in-right 300ms cubic-bezier(0.16, 1, 0.3, 1) 70ms both;
+	}
+
+	:root[data-page-move='back']::view-transition-old(page) {
+		animation: page-out-right 100ms ease-out both;
+	}
+
+	:root[data-page-move='back']::view-transition-new(page) {
+		animation: page-in-left 300ms cubic-bezier(0.16, 1, 0.3, 1) 70ms both;
+	}
+
+	/* The street sign travels; the plate gives way to the heading early, so
+	   the two letterings are never both strong. Both scale with the box's
+	   height instead of stretching to its width. */
+	::view-transition-group(listing-title) {
+		animation-duration: 340ms;
+	}
+
+	::view-transition-old(listing-title),
+	::view-transition-new(listing-title) {
+		height: 100%;
+		width: auto;
+	}
+
+	/* One complementary crossfade, so the travelling sign never fades out. */
+	::view-transition-old(listing-title) {
+		animation: page-out 160ms linear 40ms both;
+	}
+
+	::view-transition-new(listing-title) {
+		animation: page-in 160ms linear 40ms both;
+	}
+
+	/* The lines under the heading leave at once and come back once it has
+	   landed, so the heading never runs through them. */
+	::view-transition-old(listing-subtitle) {
+		animation: page-out 50ms linear both;
+	}
+
+	::view-transition-new(listing-subtitle) {
+		animation: page-in 150ms ease-out 260ms both;
+	}
+
+	::view-transition-group(listing-subtitle) {
+		animation: none;
+	}
+}
+
+@keyframes page-out {
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes page-in {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes page-out-left {
+	to {
+		opacity: 0;
+		transform: translateX(-1.5rem);
+	}
+}
+
+@keyframes page-out-right {
+	to {
+		opacity: 0;
+		transform: translateX(1.5rem);
+	}
+}
+
+@keyframes page-in-right {
+	from {
+		opacity: 0;
+		transform: translateX(2.5rem);
+	}
+}
+
+@keyframes page-in-left {
+	from {
+		opacity: 0;
+		transform: translateX(-2.5rem);
+	}
+}
+
+/* A key tag's score breakdown: its rows are typed in one after another,
+   under the unfolding (a Svelte slide on the list). */
+@media (prefers-reduced-motion: no-preference) {
+	.breakdown li > * {
+		animation: row-type 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+		animation-delay: calc(min(var(--row, 0), 6) * 30ms + 60ms);
+	}
+}
+
+@keyframes row-type {
+	from {
+		opacity: 0;
+		transform: translateY(-0.25rem);
+	}
+}
+
+/* Disclosures open and close smoothly where the browser can size to auto. */
+@supports (interpolate-size: allow-keywords) {
+	:root {
+		interpolate-size: allow-keywords;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		details::details-content {
+			block-size: 0;
+			overflow: clip;
+			/* Room for focus rings at the edges. */
+			overflow-clip-margin: 0.25rem;
+			transition:
+				block-size 220ms cubic-bezier(0.16, 1, 0.3, 1),
+				content-visibility 220ms allow-discrete;
+		}
+
+		details[open]::details-content {
+			block-size: auto;
+		}
+	}
+}

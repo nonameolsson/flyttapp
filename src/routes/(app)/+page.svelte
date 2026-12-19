@@ -1,5 +1,9 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
+	import { cubicOut } from 'svelte/easing';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { slide } from 'svelte/transition';
+	import { landOnce } from '#lib/motion/land-once.ts';
 	import { enhance } from '$app/forms';
 	import { replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -404,7 +408,9 @@
 			</p>
 			{#if isNew || (listing.status === 'viewing_booked' && listing.viewingAt) || stamp}
 				<div class="stamps">
-					{#if isNew}<span class="stamp new land">{m.listing_new()}</span>{/if}
+					{#if isNew}<span class="stamp new" {@attach landOnce(`${listing.id}:new`)}>
+							{m.listing_new()}
+						</span>{/if}
 					{#if listing.status === 'viewing_booked' && listing.viewingAt}
 						<span class="stamp status">
 							{m.status_viewing_on({
@@ -415,7 +421,7 @@
 					{#if stamp === 'strong_match'}
 						<span
 							class="stamp good"
-							class:land={isNew}
+							{@attach isNew && landOnce(`${listing.id}:good`)}
 							title={m.listing_strong_match_hint({
 								threshold: data.preferences.alert_threshold
 							})}
@@ -456,9 +462,15 @@
 				</p>
 			{/if}
 			{#if breakdownOpen}
-				<ul class="breakdown" id="breakdown-{listing.id}">
-					{#each result.factors as factor (factor.factor)}
-						<li class:missing={factor.missing}>
+				<!-- Unfolds from the tag; its rows are typed in one after another. -->
+				<ul
+					class="breakdown"
+					id="breakdown-{listing.id}"
+					in:slide={{ duration: prefersReducedMotion.current ? 0 : 240, easing: cubicOut }}
+					out:slide={{ duration: prefersReducedMotion.current ? 0 : 160, easing: cubicOut }}
+				>
+					{#each result.factors as factor, i (factor.factor)}
+						<li class:missing={factor.missing} style:--row={i}>
 							<span>{factorLabel[factor.factor]()}</span>
 							<span class="breakdown-value">
 								{factor.missing ? m.listing_missing() : Math.round(factor.value * 100)}

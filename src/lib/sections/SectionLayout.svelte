@@ -86,6 +86,11 @@
 		max-width: none;
 	}
 
+	/* Holds still while the section under it changes (page transitions). */
+	.section-nav {
+		view-transition-name: section-nav;
+	}
+
 	.section-nav ul {
 		list-style: none;
 		margin: 0;
