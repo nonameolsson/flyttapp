@@ -6,10 +6,10 @@
 	"nav_settings": "Inställningar",
 	"nav_sign_out": "Logga ut",
 	"login_title": "Logga in",
-	"login_intro": "Skriv din e-postadress så skickar vi en inloggningslänk och en kod.",
+	"login_intro": "Skriv din e-postadress så skickar vi en inloggningslänk.",
 	"login_email_label": "E-postadress",
 	"login_send_link": "Skicka länk",
-	"login_link_sent": "Vi har skickat en länk till {email}. Öppna den, eller skriv in koden från mejlet här.",
+	"login_link_sent": "Vi har skickat en inloggningslänk till {email}. Öppna den i den här webbläsaren.",
 	"login_code_label": "Kod från mejlet",
 	"login_verify_code": "Logga in med kod",
 	"login_use_other_email": "Använd en annan adress",
@@ -77,5 +77,7 @@
 	"settings_threshold": "Skicka notis när en ny annons får minst (poäng av 100)",
 	"settings_quiet_start": "Tyst från",
 	"settings_quiet_end": "Tyst till",
-	"settings_save": "Spara"
+	"settings_save": "Spara",
+	"confirm_signing_in": "Loggar in…",
+	"login_have_code": "Står det en kod i mejlet?"
 }

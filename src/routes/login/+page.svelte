@@ -31,21 +31,24 @@
 		</form>
 	{:else}
 		<p role="status">{m.login_link_sent({ email })}</p>
-		<form method="POST" action="?/verify" use:enhance>
-			<input type="hidden" name="email" value={email} />
-			<label>
-				{m.login_code_label()}
-				<input
-					name="code"
-					inputmode="numeric"
-					autocomplete="one-time-code"
-					pattern="[0-9 ]*"
-					required
-				/>
-			</label>
-			{#if error}<p class="error" role="alert">{error}</p>{/if}
-			<button type="submit">{m.login_verify_code()}</button>
-		</form>
+		<details open={Boolean(form?.error)}>
+			<summary>{m.login_have_code()}</summary>
+			<form method="POST" action="?/verify" use:enhance>
+				<input type="hidden" name="email" value={email} />
+				<label>
+					{m.login_code_label()}
+					<input
+						name="code"
+						inputmode="numeric"
+						autocomplete="one-time-code"
+						pattern="[0-9 ]*"
+						required
+					/>
+				</label>
+				{#if error}<p class="error" role="alert">{error}</p>{/if}
+				<button type="submit">{m.login_verify_code()}</button>
+			</form>
+		</details>
 		<p><a href={resolve('/login')} data-sveltekit-reload>{m.login_use_other_email()}</a></p>
 	{/if}
 </main>

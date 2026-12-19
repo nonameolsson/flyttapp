@@ -6,10 +6,10 @@
 	"nav_settings": "Settings",
 	"nav_sign_out": "Sign out",
 	"login_title": "Sign in",
-	"login_intro": "Enter your email address and we will send you a sign-in link and a code.",
+	"login_intro": "Enter your email address and we will send you a sign-in link.",
 	"login_email_label": "Email address",
 	"login_send_link": "Send link",
-	"login_link_sent": "We sent a link to {email}. Open it, or enter the code from the email here.",
+	"login_link_sent": "We sent a sign-in link to {email}. Open it in this browser.",
 	"login_code_label": "Code from the email",
 	"login_verify_code": "Sign in with code",
 	"login_use_other_email": "Use another address",
@@ -77,5 +77,7 @@
 	"settings_threshold": "Notify me when a new listing scores at least (out of 100)",
 	"settings_quiet_start": "Quiet from",
 	"settings_quiet_end": "Quiet until",
-	"settings_save": "Save"
+	"settings_save": "Save",
+	"confirm_signing_in": "Signing in…",
+	"login_have_code": "Is there a code in the email?"
 }
