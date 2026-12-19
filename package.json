@@ -39,6 +39,7 @@
 		"prettier-plugin-svelte": "^4.1.1",
 		"svelte": "^5.57.3",
 		"svelte-check": "^4.7.8",
+		"turbo": "^2.11.17",
 		"typescript": "^6.0.3",
 		"typescript-eslint": "^8.72.2",
 		"vite": "^8.3.8",
@@ -48,5 +49,6 @@
 		"@supabase/ssr": "^0.12.7",
 		"@supabase/supabase-js": "^2.120.1",
 		"web-push": "^4.0.0"
-	}
+	},
+	"packageManager": "npm@11.9.0"
 }
