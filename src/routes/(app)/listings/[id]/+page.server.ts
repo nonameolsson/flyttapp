@@ -1,24 +1,39 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { currentStatus, parseNoteForm, parseStatusForm } from '#lib/listings/status.ts';
 import { formText } from '#lib/form.ts';
+import { parseSentForm, shouldMarkApplied } from '#lib/messages.ts';
+import { m } from '#lib/paraglide/messages.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, params }) => {
-	const [listingResult, preferencesResult, membersResult] = await Promise.all([
-		locals.supabase
-			.from('listing')
-			.select(
-				`*, listing_source (source, url, posted_at), listing_image (url, position),
+export const load: PageServerLoad = async ({ locals, params, url }) => {
+	const [listingResult, preferencesResult, membersResult, templatesResult, linksResult] =
+		await Promise.all([
+			locals.supabase
+				.from('listing')
+				.select(
+					`*, listing_source (source, url, posted_at), listing_image (url, position),
 				listing_status (id, status, viewing_at, changed_by, changed_at),
 				listing_note (id, author_id, body, created_at),
 				listing_hidden (hidden_by, hidden_at)`
-			)
-			.eq('id', params.id)
-			.maybeSingle(),
-		locals.supabase.from('user_preferences').select('*').eq('user_id', locals.user!.id).single(),
-		// RLS returns the user and the other household member.
-		locals.supabase.from('profile').select('id, display_name, email')
-	]);
+				)
+				.eq('id', params.id)
+				.maybeSingle(),
+			locals.supabase.from('user_preferences').select('*').eq('user_id', locals.user!.id).single(),
+			// RLS returns the user and the other household member.
+			locals.supabase.from('profile').select('id, display_name, email').order('created_at'),
+			// Application messages (spec 7.6): the household's templates and its
+			// active links to the landlord summary.
+			locals.supabase
+				.from('message_template')
+				.select('id, name, body_sv, body_en')
+				.order('created_at'),
+			locals.supabase
+				.from('share_link')
+				.select('id, token, label, language, created_at, expires_at')
+				.is('revoked_at', null)
+				.gt('expires_at', new Date().toISOString())
+				.order('created_at', { ascending: false })
+		]);
 
 	if (listingResult.error) {
 		// An invalid id is not a server error.
@@ -28,6 +43,13 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	}
 	if (!listingResult.data) error(404, 'Not found');
 	if (!preferencesResult.data) error(500, 'Preferences missing');
+	// Without templates or links the message still works from the built-in text.
+	if (templatesResult.error || linksResult.error) {
+		console.error(
+			'Loading message templates or links failed',
+			templatesResult.error?.message ?? linksResult.error?.message
+		);
+	}
 
 	const {
 		listing_source,
@@ -52,7 +74,13 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			(membersResult.data ?? []).map((p) => [p.id, p.display_name || p.email])
 		),
 		preferences: preferencesResult.data,
-		userId: locals.user!.id
+		userId: locals.user!.id,
+		memberNames: (membersResult.data ?? []).map((p) => p.display_name),
+		templates: templatesResult.data ?? [],
+		links: (linksResult.data ?? []).map(({ token, ...link }) => ({
+			...link,
+			url: new URL(`/s/${token}`, url.origin).href
+		}))
 	};
 };
 
@@ -91,6 +119,41 @@ export const actions: Actions = {
 			return fail(500, { noteError: true });
 		}
 		return { noteSaved: true };
+	},
+
+	/** A message the member sent the landlord: saved as a note, optionally marking the listing applied (spec 7.6). */
+	sent: async ({ request, locals, params }) => {
+		const parsed = parseSentForm(await request.formData());
+		if (!parsed.ok) return fail(400, { sentError: true });
+
+		const { error: noteError } = await locals.supabase
+			.from('listing_note')
+			.insert({ listing_id: params.id, body: `${m.message_note_heading()}\n\n${parsed.body}` });
+		if (noteError) {
+			console.error('Saving the sent message failed', noteError.code, noteError.message);
+			return fail(500, { sentError: true });
+		}
+
+		if (parsed.markApplied) {
+			const { data: history } = await locals.supabase
+				.from('listing_status')
+				.select('status, changed_at')
+				.eq('listing_id', params.id);
+			if (shouldMarkApplied(currentStatus(history ?? [])?.status)) {
+				const { error: statusError } = await locals.supabase
+					.from('listing_status')
+					.insert({ listing_id: params.id, status: 'applied', viewing_at: null });
+				if (statusError) {
+					console.error(
+						'Marking the listing applied failed',
+						statusError.code,
+						statusError.message
+					);
+					return fail(500, { sentError: true });
+				}
+			}
+		}
+		return { sentSaved: true };
 	},
 
 	deleteNote: async ({ request, locals, params }) => {
