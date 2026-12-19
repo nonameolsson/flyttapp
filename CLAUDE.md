@@ -256,7 +256,11 @@ before any write to production (data, schema, env vars, deploys).
   when an area is added, changed or removed. The (app) layout sees that it
   is newer than `areas_fetched_at` and calls `POST /api/refresh-areas`,
   which claims the fetch (`claim_area_refresh()`) and runs every source for
-  that household only, without `scrape_run` rows. The hourly run marks every
+  that household only, without `scrape_run` rows. It asks the sources only
+  for keys the hourly run has not fetched in the last 75 minutes (each run
+  keeps what a key returned in `source_fetch`), and marks the listings it
+  brings in `alerts_skipped` (`skip_area_refresh_alerts()`), so a new area's
+  backlog alerts no one. The hourly run marks every
   household as fetched when it starts.
 - **Errors in the app** are logged with `console.error` and show up in
   Vercel's runtime logs. Database functions raise short codes

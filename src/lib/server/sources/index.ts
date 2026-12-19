@@ -94,6 +94,44 @@ async function loadSaved(
 	);
 }
 
+/**
+ * The listings each key of a source returned at its last fetch, if that was
+ * within `minutes`, from `source_fetch`.
+ */
+async function loadRecentFetches(
+	admin: SupabaseClient<Database>,
+	adapter: SourceAdapter,
+	keys: string[],
+	minutes: number
+): Promise<Map<string, NormalizedListing[]>> {
+	const since = new Date(Date.now() - minutes * 60_000).toISOString();
+	const { data, error } = await admin
+		.from('source_fetch')
+		.select('key, listings')
+		.eq('source', adapter.name)
+		.in('key', keys)
+		.gte('fetched_at', since);
+	if (error) throw new Error(`Loading recent fetches failed: ${error.message}`);
+	return new Map(data.map((row) => [row.key, row.listings as unknown as NormalizedListing[]]));
+}
+
+/** Keeps what a key returned, for a later area refresh to reuse. */
+async function storeFetch(
+	admin: SupabaseClient<Database>,
+	adapter: SourceAdapter,
+	key: string,
+	listings: NormalizedListing[]
+): Promise<void> {
+	const { error } = await admin.from('source_fetch').upsert({
+		source: adapter.name,
+		key,
+		fetched_at: new Date().toISOString(),
+		listings: listings as unknown as Json
+	});
+	// Only a later refresh needs it: before its migration the table is missing.
+	if (error) console.error(`Keeping the ${adapter.name} fetch failed`, error.message);
+}
+
 function keysFor(adapter: SourceAdapter, areas: SourceArea[]): string[] {
 	return [...new Set(areas.map((area) => adapter.keyFor(area)).filter((key) => key !== null))];
 }
@@ -108,13 +146,22 @@ function keysFor(adapter: SourceAdapter, areas: SourceArea[]): string[] {
  * household uses is logged in `scrape_run` for the source health status,
  * unless `log` is false (a run for one household's changed areas, whose
  * counts would not describe the source).
+ *
+ * With `store`, what each key returned is kept in `source_fetch`. With
+ * `reuseMinutes`, a key kept within that many minutes is taken from there
+ * instead of being fetched again, so a run for changed areas only asks the
+ * sources about keys that are new.
  */
 export async function runSources(
 	admin: SupabaseClient<Database>,
 	fetcher: typeof fetch = fetch,
 	adapters: SourceAdapter[] = ADAPTERS,
 	households?: HouseholdAreas[],
-	{ log = true }: { log?: boolean } = {}
+	{
+		log = true,
+		store = false,
+		reuseMinutes
+	}: { log?: boolean; store?: boolean; reuseMinutes?: number } = {}
 ): Promise<SourceResult[]> {
 	const targets = households ?? (await loadHouseholdAreas(admin));
 	const results: SourceResult[] = [];
@@ -129,10 +176,18 @@ export async function runSources(
 		const startedAt = new Date().toISOString();
 		let result: SourceResult;
 		try {
+			const byKey =
+				reuseMinutes && allKeys.length > 0
+					? await loadRecentFetches(admin, adapter, allKeys, reuseMinutes)
+					: new Map<string, NormalizedListing[]>();
+			const toFetch = allKeys.filter((key) => !byKey.has(key));
 			const saved =
-				adapter.reusesSaved && allKeys.length > 0 ? await loadSaved(admin, adapter) : undefined;
-			const byKey = new Map<string, NormalizedListing[]>();
-			for (const key of allKeys) byKey.set(key, await adapter.fetchListings(key, fetcher, saved));
+				adapter.reusesSaved && toFetch.length > 0 ? await loadSaved(admin, adapter) : undefined;
+			for (const key of toFetch) {
+				const listings = await adapter.fetchListings(key, fetcher, saved);
+				byKey.set(key, listings);
+				if (store) await storeFetch(admin, adapter, key, listings);
+			}
 
 			const found = new Set<string>();
 			let added = 0;

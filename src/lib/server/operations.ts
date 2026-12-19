@@ -30,19 +30,35 @@ export async function fetchListings(
 		// Before the area refresh migration is applied the function is missing.
 		if (error) console.error('Marking areas as fetched failed', error.message);
 	}
-	const results = await runSources(admin, fetch, adapters);
+	const results = await runSources(admin, fetch, adapters, undefined, { store: true });
 	for (const result of results) {
 		if (result.error) console.error(`Fetching ${result.source} failed: ${result.error}`);
+	}
+	if (!source) {
+		// Keys no area uses any more are kept until they are a day old.
+		const { error } = await admin
+			.from('source_fetch')
+			.delete()
+			.lt('fetched_at', new Date(Date.now() - 24 * 3_600_000).toISOString());
+		if (error) console.error('Pruning kept fetches failed', error.message);
 	}
 	return results;
 }
 
 /**
- * Fetches every source for one household whose search areas changed since
- * its last fetch (spec 7.10), so the feed follows a new or changed area at
- * once instead of at the next hourly run. Listings the areas no longer cover
- * are marked removed, as in the hourly run. Returns null when nothing was due
- * (or another tab already started it).
+ * How long a key's listings from an earlier fetch are reused by an area
+ * refresh: since the last hourly run, which fetches every key.
+ */
+export const REFRESH_REUSE_MINUTES = 75;
+
+/**
+ * Fetches for one household whose search areas changed since its last fetch
+ * (spec 7.10), so the feed follows a new or changed area at once instead of
+ * at the next hourly run. Only keys not fetched since the last hourly run
+ * (a new area's) are asked for; the others come from `source_fetch`, and
+ * listings the areas no longer cover are marked removed, as in the hourly
+ * run. The listings this brings in alert no one: a new area's backlog is not
+ * news. Returns null when nothing was due (or another tab already started it).
  */
 export async function refreshHouseholdAreas(
 	admin: SupabaseClient<Database>,
@@ -58,11 +74,19 @@ export async function refreshHouseholdAreas(
 		loadAdapters(admin),
 		loadHouseholdAreas(admin, householdId)
 	]);
-	const results = await runSources(admin, fetch, adapters, households, { log: false });
+	const results = await runSources(admin, fetch, adapters, households, {
+		log: false,
+		store: true,
+		reuseMinutes: REFRESH_REUSE_MINUTES
+	});
 	for (const result of results) {
 		if (result.error)
 			console.error(`Fetching ${result.source} for new areas failed: ${result.error}`);
 	}
+	const { error: skipError } = await admin.rpc('skip_area_refresh_alerts', {
+		p_household: householdId
+	});
+	if (skipError) console.error('Keeping new areas quiet failed', skipError.message);
 	return results;
 }
 

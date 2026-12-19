@@ -517,4 +517,47 @@ describe('runSources', () => {
 		expect(rpc).toHaveBeenCalledTimes(1);
 		expect(insert).not.toHaveBeenCalled();
 	});
+
+	it('reuses keys fetched recently and fetches and keeps only the new ones', async () => {
+		const { admin: base, rpc } = fakeAdmin();
+		const query = {
+			select: () => query,
+			eq: vi.fn(() => query),
+			in: vi.fn(() => query),
+			gte: vi.fn(() =>
+				Promise.resolve({
+					data: [{ key: 'se/simrishamn', listings: [listing('s1')] }],
+					error: null
+				})
+			)
+		};
+		const upsert = vi.fn(() => Promise.resolve({ error: null }));
+		const from = vi.fn(() => ({ ...query, upsert }));
+		const fetchListings = vi.fn(() => Promise.resolve([listing('y1')]));
+		const adapter: SourceAdapter = { name: 'qasa', keyFor: qasa.keyFor, fetchListings };
+
+		const results = await runSources(
+			{ ...base, from } as never,
+			fetch,
+			[adapter],
+			[
+				{
+					id: 'house-a',
+					areas: [SIMRISHAMN, { name: 'Ystad', qasaArea: 'se/ystad', landlords: [] }]
+				}
+			],
+			{ log: false, store: true, reuseMinutes: 75 }
+		);
+
+		expect(query.in).toHaveBeenCalledWith('key', ['se/simrishamn', 'se/ystad']);
+		expect(fetchListings).toHaveBeenCalledTimes(1);
+		expect(fetchListings).toHaveBeenCalledWith('se/ystad', fetch, undefined);
+		expect(upsert).toHaveBeenCalledTimes(1);
+		expect(upsert).toHaveBeenCalledWith(
+			expect.objectContaining({ source: 'qasa', key: 'se/ystad', listings: [listing('y1')] })
+		);
+		// The household still receives both areas, so nothing is marked removed by mistake.
+		expect(rpc.mock.calls[0][1].p_listings.map((l) => l.external_id).sort()).toEqual(['s1', 'y1']);
+		expect(results).toEqual([{ source: 'qasa', found: 2, new: 1, error: null }]);
+	});
 });

@@ -297,9 +297,28 @@ export type Database = {
 					removed_at: string | null;
 					created_by: string | null;
 					updated_at: string;
+					/** First seen when the household's areas changed: never alerted (spec 7.10). */
+					alerts_skipped: boolean;
 				};
 				Insert: ListingFields & { created_by: string };
 				Update: Partial<ListingFields>;
+				Relationships: [];
+			};
+			/** What a source returned for a key at its last fetch (server only, spec 7.10). */
+			source_fetch: {
+				Row: {
+					source: string;
+					key: string;
+					fetched_at: string;
+					listings: Json;
+				};
+				Insert: {
+					source: string;
+					key: string;
+					fetched_at?: string;
+					listings: Json;
+				};
+				Update: Partial<{ fetched_at: string; listings: Json }>;
 				Relationships: [];
 			};
 			listing_source: {
@@ -734,6 +753,11 @@ export type Database = {
 			claim_area_refresh: {
 				Args: { p_household?: string };
 				Returns: boolean;
+			};
+			/** Marks the listings an area refresh brought in as never alerted (spec 7.10). */
+			skip_area_refresh_alerts: {
+				Args: { p_household: string };
+				Returns: number;
 			};
 			save_push_subscription: {
 				Args: { p_endpoint: string; p_p256dh: string; p_auth: string };

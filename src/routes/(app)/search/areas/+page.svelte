@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { SearchArea } from '#lib/area.ts';
+	import { areasNeedFetch, type SearchArea } from '#lib/area.ts';
+	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
 	import { sourceLabel } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
@@ -28,6 +29,10 @@
 	<p class="feed-count">{m.area_count({ count: data.areas.length, max: data.maxAreas })}</p>
 </header>
 <p class="intro">{m.areas_intro()}</p>
+
+{#if areaRefresh.running || areasNeedFetch(data.household)}
+	<p class="fetching" role="status">{m.feed_areas_fetching()}</p>
+{/if}
 
 <!-- One stub per area; each opens the area's own page. -->
 <ul class="area-list">
