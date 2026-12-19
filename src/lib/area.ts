@@ -1,4 +1,5 @@
 import { formText } from '#lib/form.ts';
+import { parseTownId } from '#lib/towns.ts';
 import type { SearchAreaRow } from '#lib/supabase/database.types.ts';
 
 /**
@@ -86,6 +87,7 @@ export type AreaInput = {
 	center_lng: number;
 	qasa_area: string | null;
 	landlords: string[];
+	town_id: number | null;
 };
 
 export type AreaErrors = Partial<Record<'name' | 'center' | 'qasa_area', true>>;
@@ -94,8 +96,9 @@ export type ParsedArea = { ok: true; value: AreaInput } | { ok: false; errors: A
 
 /**
  * Reads the area form. "qasa" is a checkbox; "qasa_area" overrides the id
- * suggested from the name. Landlord ids not in `known` (the catalog) are
- * dropped. Limits match the checks on the search_area table.
+ * suggested from the name; "town_id" is set when the name was picked from the
+ * town list. Landlord ids not in `known` (the catalog) are dropped. Limits
+ * match the checks on the search_area table.
  */
 export function parseAreaForm(form: FormData, known: Iterable<string>): ParsedArea {
 	const errors: AreaErrors = {};
@@ -123,6 +126,13 @@ export function parseAreaForm(form: FormData, known: Iterable<string>): ParsedAr
 	if (Object.keys(errors).length > 0 || !center) return { ok: false, errors };
 	return {
 		ok: true,
-		value: { name, center_lat: center.lat, center_lng: center.lng, qasa_area: qasaArea, landlords }
+		value: {
+			name,
+			center_lat: center.lat,
+			center_lng: center.lng,
+			qasa_area: qasaArea,
+			landlords,
+			town_id: parseTownId(form.get('town_id'))
+		}
 	};
 }

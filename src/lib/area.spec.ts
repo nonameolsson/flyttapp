@@ -58,9 +58,23 @@ describe('parseAreaForm', () => {
 				center_lat: 55.4295,
 				center_lng: 13.82,
 				qasa_area: 'se/ystad',
-				landlords: ['simrishamns_bostader']
+				landlords: ['simrishamns_bostader'],
+				town_id: null
 			}
 		});
+	});
+
+	it('keeps the town the name was picked from', () => {
+		const parsed = parseAreaForm(
+			form({ name: 'Gärsnäs', center: '55.549, 14.179', town_id: '2712628' }),
+			catalog
+		);
+		expect(parsed.ok && parsed.value.town_id).toBe(2712628);
+		const typed = parseAreaForm(
+			form({ name: 'Gärsnäs', center: '55.549, 14.179', town_id: 'x' }),
+			catalog
+		);
+		expect(typed.ok && typed.value.town_id).toBeNull();
 	});
 
 	it('keeps a given Qasa area, or none when Qasa is off', () => {
