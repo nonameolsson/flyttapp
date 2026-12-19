@@ -124,5 +124,11 @@ The repository is public: no personal data, no secrets, no household details.
 3. The admin creates the pull request from that link, CI runs, and the admin
    reviews and merges. The adapter fetches from the next hourly run.
 
-To run it again (for example after the landlord changes its site), remove
-the label from the issue and add it again.
+To run it again (for example after the landlord changes its site), comment
+`@claude` on the issue with what to do differently, or remove the label and
+add it again.
+
+Some small landlords' sites answer cloud servers (such as GitHub's runners
+and Vercel) with an error while they work fine in a browser at home. An
+adapter could not fetch such a site from Vercel either, so it stays "link
+only".
