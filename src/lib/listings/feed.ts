@@ -6,7 +6,6 @@ import type {
 	ListingStatusName,
 	ListingType
 } from '#lib/supabase/database.types.ts';
-import { STATUSES } from '#lib/listings/status.ts';
 
 /**
  * Listings outside a hard filter (too expensive, too far away) are hidden
@@ -63,13 +62,76 @@ export function parseNewIds(value: string | null): Set<string> {
 	);
 }
 
+/**
+ * The feed's three views: everything to go through, the household's own
+ * listings (saved or further along), and the ones marked "not interested".
+ */
+export type FeedView = 'all' | 'saved' | 'not_interested';
+
 export type FeedFilters = {
+	view: FeedView;
 	source: '' | ListingSourceName;
 	type: '' | ListingType;
-	status: '' | ListingStatusName;
 	showHidden: boolean;
-	showNotInterested: boolean;
 };
+
+/** Which view a listing belongs to besides "all". */
+export function listingView(listing: {
+	status: ListingStatusName;
+	notInterested: boolean;
+}): Exclude<FeedView, 'all'> | null {
+	if (listing.notInterested) return 'not_interested';
+	return listing.status === 'new' ? null : 'saved';
+}
+
+/**
+ * The groups of the saved view, in the order they need attention: what is
+ * on offer, upcoming viewings, applications, listings only saved, and last
+ * the ones that have ended.
+ */
+export const SAVED_GROUPS = ['offered', 'viewing', 'applied', 'saved', 'closed'] as const;
+export type SavedGroup = (typeof SAVED_GROUPS)[number];
+
+export function savedGroup(status: ListingStatusName): SavedGroup | null {
+	switch (status) {
+		case 'offered':
+			return 'offered';
+		case 'viewing_booked':
+			return 'viewing';
+		case 'applied':
+			return 'applied';
+		case 'saved':
+			return 'saved';
+		case 'signed':
+		case 'rejected':
+		case 'declined':
+			return 'closed';
+		default:
+			return null;
+	}
+}
+
+/**
+ * Splits saved listings into their groups, keeping the given order within a
+ * group except for viewings, which come soonest first (unknown times last).
+ */
+export function groupSaved<
+	T extends { listing: { status: ListingStatusName; viewingAt: string | null } }
+>(items: readonly T[]): { group: SavedGroup; items: T[] }[] {
+	const groups = new Map<SavedGroup, T[]>(SAVED_GROUPS.map((g) => [g, []]));
+	for (const item of items) {
+		const group = savedGroup(item.listing.status);
+		if (group) groups.get(group)!.push(item);
+	}
+	groups
+		.get('viewing')!
+		.sort((a, b) =>
+			(a.listing.viewingAt ?? '\uffff').localeCompare(b.listing.viewingAt ?? '\uffff')
+		);
+	return SAVED_GROUPS.map((group) => ({ group, items: groups.get(group)! })).filter(
+		({ items: list }) => list.length > 0
+	);
+}
 
 const SOURCES: readonly ListingSourceName[] = [
 	'manual',
@@ -80,6 +142,12 @@ const SOURCES: readonly ListingSourceName[] = [
 	'boio'
 ];
 const TYPES: readonly ListingType[] = ['apartment', 'house', 'room', 'other'];
+const VIEWS: readonly FeedView[] = ['all', 'saved', 'not_interested'];
+const VIEW_PARAM: Record<FeedView, string> = {
+	all: '',
+	saved: 'saved',
+	not_interested: 'not-interested'
+};
 
 function oneOf<T extends string>(value: string | null, allowed: readonly T[]): '' | T {
 	return value !== null && (allowed as readonly string[]).includes(value) ? (value as T) : '';
@@ -87,12 +155,12 @@ function oneOf<T extends string>(value: string | null, allowed: readonly T[]): '
 
 /** Filters kept in the URL, so they survive a reload and the way back from a listing. */
 export function filtersFromUrl(params: Pick<URLSearchParams, 'get'>): FeedFilters {
+	const view = VIEWS.find((v) => v !== 'all' && VIEW_PARAM[v] === params.get('view')) ?? 'all';
 	return {
+		view,
 		source: oneOf(params.get('source'), SOURCES),
 		type: oneOf(params.get('type'), TYPES),
-		status: oneOf(params.get('status'), STATUSES),
-		showHidden: params.get('hidden') === '1',
-		showNotInterested: params.get('not-interested') === '1'
+		showHidden: params.get('hidden') === '1'
 	};
 }
 
@@ -103,28 +171,20 @@ export function filtersToUrl(
 ): URLSearchParams {
 	const next = new URLSearchParams(params.toString());
 	const set = (key: string, value: string) => (value ? next.set(key, value) : next.delete(key));
+	set('view', VIEW_PARAM[filters.view]);
 	set('source', filters.source);
 	set('type', filters.type);
-	set('status', filters.status);
 	set('hidden', filters.showHidden ? '1' : '');
-	set('not-interested', filters.showNotInterested ? '1' : '');
 	return next;
 }
 
+/** True when the source or type filter narrows the feed (the view is not a filter). */
 export function hasFilters(filters: FeedFilters): boolean {
-	return Boolean(
-		filters.source ||
-		filters.type ||
-		filters.status ||
-		filters.showHidden ||
-		filters.showNotInterested
-	);
+	return Boolean(filters.source || filters.type || filters.showHidden);
 }
 
-export const NO_FILTERS: FeedFilters = {
+export const NO_FILTERS: Omit<FeedFilters, 'view'> = {
 	source: '',
 	type: '',
-	status: '',
-	showHidden: false,
-	showNotInterested: false
+	showHidden: false
 };
