@@ -1,6 +1,6 @@
 # Flyttapp – Product specification
 
-Status: **Draft v0.3** (2026-12-19)
+Status: **Draft v0.4** (2026-12-19)
 Open questions are marked **❓ Open** and collected in [section 12](#12-open-questions).
 Decisions are marked **✅ Decided** and logged in [section 13](#13-decisions).
 
@@ -192,11 +192,13 @@ Not stored: personal identity numbers, bank details, copies of ID, or payslips.
 ### 7.8 Map with commute times
 
 - Map view showing listings as pins coloured by score, with a fixed panel for the selected listing.
-- Users add places that matter (workplaces, school, family, train station).
-- For each listing, show travel time to each place by car, bike, walking and public transport (Skånetrafiken).
+- ✅ Decided: users can add their own places (workplaces, school, family, etc.).
+- ✅ Decided: each search area (town) also gets **default places**, such as grocery stores, the hospital or health centre, the town center and the bus station. Users can hide defaults they don't need.
+- ✅ Decided: for each listing, show travel time to each place by **walking, cycling and driving** at launch.
+- ✅ Decided: public transport times (Skånetrafiken data via Trafiklab / ResRobot) come in a **later phase**, not at launch.
 - Commute time can be used as a scoring factor (section 6) in place of, or next to, distance to center.
 - Travel times are computed once per listing and place, and cached.
-- ❓ Open: which places, and which travel modes matter? Routing source (e.g. OpenRouteService for car/bike, Trafiklab / ResRobot for public transport).
+- ❓ Open: routing source for walking, cycling and driving (e.g. OpenRouteService), and the source for default places (e.g. OpenStreetMap).
 
 ### 7.9 Scam flagging
 
@@ -207,7 +209,7 @@ Each listing is checked against warning signs, and a flagged listing shows a cle
 - Same photos or text found in another listing at a different address or city.
 - Contact only by email or messaging apps, no viewing offered.
 - Users can mark a listing as "suspected scam" by hand; the flag and reason are shared within the household.
-- The app never blocks a listing on a flag alone; it warns.
+- ✅ Decided: flagged listings **stay visible** with a warning label and the reasons; the app never hides or blocks a listing on a flag alone.
 
 ### 7.10 Other towns
 
@@ -252,7 +254,7 @@ Each listing is checked against warning signs, and a flagged listing shows a cle
 | `finance_profile` | user_id, employer, position, employment_type, employment_start, monthly_income, savings |
 | `share_link` | household_id, token, fields included, expires_at, revoked_at |
 | `search_area` | household_id, name, center lat/lng, radius_km, active |
-| `place` | household_id, name, lat/lng (for commute times) |
+| `place` | household_id (null for a default place), search_area_id, name, category, lat/lng, is_default, hidden |
 | `commute_time` | listing_id, place_id, mode, minutes, computed_at |
 | `message_template` | household_id, name, language, body |
 | `reminder` | listing_id, user_id, due_at, sent_at, kind |
@@ -267,15 +269,15 @@ Each listing is checked against warning signs, and a flagged listing shows a cle
 | Frontend | SvelteKit with TypeScript, as a PWA, with i18n (sv, en) | ✅ Decided (chosen over Next.js) |
 | Hosting | Vercel (`@sveltejs/adapter-vercel`) | ✅ Decided (chosen over Cloudflare) |
 | Database and auth | Supabase (Postgres, Auth, row-level security per household, Storage) | ✅ Decided |
-| Scheduled collection | An hourly scheduled job runs the source adapters. Vercel Cron on the Hobby plan runs at most once a day, so hourly needs either Vercel Pro or a free trigger such as a Supabase scheduled job (pg_cron + pg_net) calling a fetch endpoint on Vercel | ✅ Decided: hourly. ❓ Open: which trigger, settled when building |
+| Scheduled collection | An hourly scheduled job runs the source adapters. Vercel Cron on the Hobby plan runs at most once a day, so the hourly trigger is a free Supabase scheduled job (pg_cron + pg_net) calling a protected fetch endpoint on Vercel. Move to Vercel Pro cron (~$20/month) only if this gets awkward | ✅ Decided |
 | Headless browsing (if a source needs it) | Playwright in a separate worker | Proposed (alternatives: Hosted scraping service) |
 | Push | Web Push with VAPID keys from a server function | ✅ Decided |
 | Maps and distance | OpenStreetMap tiles, geocoding via Nominatim or similar (cached) | Proposed (alternatives: Mapbox, Google Maps) |
 | PDF summary | Print stylesheet, or server-side rendering to PDF | ✅ PDF and share link both decided; rendering method proposed |
 
-✅ Decided: hosting on Vercel. ❓ Open: how to trigger the hourly fetch (Vercel
-Pro cron, or a free Supabase scheduled job calling the app). Check current Vercel
-plan limits when building.
+✅ Decided: hosting on Vercel, with the hourly fetch triggered by a free
+Supabase scheduled job rather than Vercel Pro. Start free and pay only if it gets
+awkward.
 
 ## 10. Privacy and security
 
@@ -295,7 +297,8 @@ plan limits when building.
 2. **Alerts:** PWA install, web push on high scores, more source adapters, duplicate detection.
 3. **Finances:** finance profiles, landlord summary page, share links, PDF.
 4. **Apply faster:** message templates, reminders for saved listings, scam flagging.
-5. **Map and reach:** map with commute times, other towns, setup sharing, source health view, digest, remaining adapters.
+5. **Map and reach:** map with commute times (walking, cycling, driving) and default places, other towns, setup sharing, source health view, digest, remaining adapters.
+6. **Later:** public transport travel times (Skånetrafiken).
 
 ## 12. Open questions
 
@@ -311,10 +314,10 @@ plan limits when building.
 10. Should documents (payslips, employment certificate) be uploadable for the landlord summary?
 11. Automatic translation of listing text into English?
 12. ~~Final hosting choice: Vercel or Cloudflare?~~ **Answered:** Vercel, with SvelteKit + TypeScript and Supabase. See section 13.
-13. How often may each source be checked, given its terms of use? *(Partly answered: hourly. Still open: whether a source's terms require less often, and which trigger runs the hourly job.)*
+13. How often may each source be checked, given its terms of use? *(Partly answered: hourly, triggered by a Supabase scheduled job. Still open: whether a source's terms require less often.)*
 14. Message templates: copy-and-paste only, or send email from the app?
 15. Default reminder times for saved listings?
-16. Which places and travel modes for commute times?
+16. ~~Which places and travel modes for commute times?~~ **Answered:** own places plus default places per town; walking, cycling and driving at launch, public transport later. See section 13.
 17. Setup sharing: for other households inside this app (needs signup), or as a file for their own copy?
 
 ## 13. Decisions
@@ -332,3 +335,7 @@ plan limits when building.
 | 2026-12-19 | Check for new listings every hour. Hourly trigger (Vercel Pro cron or a free Supabase scheduled job) to be settled when building. | §5, §9, Q13 |
 | 2026-12-19 | Push alert threshold is per user, default 70/100, adjustable. | §7.4, Q9 |
 | 2026-12-19 | Landlord summary is both a downloadable PDF and a shareable link; the link expires after a set time (default 7 days) and can be revoked at any time. | §7.5 |
+| 2026-12-19 | Suspected scam listings stay visible with a warning label; they are not hidden. | §7.9 |
+| 2026-12-19 | Map: users add their own places, and each town gets default places (grocery stores, hospital, town center, bus station, etc.). Travel modes at launch: walking, cycling, driving. | §7.8, Q16 |
+| 2026-12-19 | Public transport travel times (Skånetrafiken) come in a later phase, not at launch. | §7.8, §11 |
+| 2026-12-19 | Hourly fetch is triggered by a free Supabase scheduled job, not Vercel Pro. Start free, pay only if it gets awkward. | §9, Q13 |

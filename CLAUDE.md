@@ -22,10 +22,10 @@ The repository holds only the spec and README. No code has been written yet.
   as a PWA, **Supabase** (Postgres, Auth, row-level security, Storage), a
   scheduled job that fetches listings, and Web Push for alerts.
 - Hosting is **Vercel** (`@sveltejs/adapter-vercel`). Listings are fetched
-  **hourly**. Vercel Cron on the Hobby plan runs at most once a day, so the
-  hourly trigger (Vercel Pro cron, or a free Supabase scheduled job calling a
-  fetch endpoint) is still to be chosen; keep the fetch logic behind one
-  endpoint so the trigger can change.
+  **hourly**, triggered by a free Supabase scheduled job (pg_cron + pg_net)
+  that calls a protected fetch endpoint on Vercel (Vercel Hobby cron only runs
+  daily). Keep the fetch logic behind that one endpoint so the trigger can move
+  to Vercel Pro cron later if needed.
 - Do not scaffold the app or add dependencies unless asked.
 - When the app is scaffolded, update this file with the build, test, lint and
   dev commands, and the folder layout.
