@@ -9,7 +9,6 @@
 		formatDate,
 		formatDateTime,
 		formatNumber,
-		formatRent,
 		listingName,
 		sourceLabel,
 		statusLabel,
@@ -87,10 +86,6 @@
 				.sort()[0] ?? fallback
 		);
 	}
-
-	function scoreClass(score: number): string {
-		return score >= 70 ? 'high' : score >= 45 ? 'mid' : 'low';
-	}
 </script>
 
 <svelte:head>
@@ -112,72 +107,88 @@
 	</p>
 {/if}
 
-<details class="card weights" open={weightsChanged || undefined}>
-	<summary>{m.weights_title()}</summary>
-	<p class="muted">{m.weights_intro()}</p>
-	<form method="POST" action="?/weights">
-		{#each FACTORS as factor, i (factor)}
-			{@const field = WEIGHT_FIELDS[i]}
-			<label class="slider">
-				<span>
-					{factorLabel[factor]()}
-					<span class="muted">· {factorHint[factor]()}</span>
-				</span>
-				<span class="slider-row">
-					<input type="range" name={field} min="0" max="10" step="1" bind:value={weights[field]} />
-					<output>{weights[field]}</output>
-				</span>
-			</label>
-		{/each}
-		<p class="muted small">{m.weights_scale()}</p>
-		<button type="submit" disabled={!weightsChanged}>{m.weights_save()}</button>
-		{#if data.weightsSaved && !weightsChanged}<p role="status" class="success">
-				{m.weights_saved()}
-			</p>{/if}
-		{#if form?.weightsError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
-	</form>
-</details>
+<div class="controls">
+	<details class="card weights" open={weightsChanged || undefined}>
+		<summary>{m.weights_title()}</summary>
+		<p class="muted">{m.weights_intro()}</p>
+		<form method="POST" action="?/weights">
+			{#each FACTORS as factor, i (factor)}
+				{@const field = WEIGHT_FIELDS[i]}
+				<label class="slider">
+					<span>
+						{factorLabel[factor]()}
+						<span class="muted">· {factorHint[factor]()}</span>
+					</span>
+					<span class="slider-row">
+						<input
+							type="range"
+							name={field}
+							min="0"
+							max="10"
+							step="1"
+							bind:value={weights[field]}
+						/>
+						<output>{weights[field]}</output>
+					</span>
+				</label>
+			{/each}
+			<p class="muted small">{m.weights_scale()}</p>
+			<button type="submit" disabled={!weightsChanged}>{m.weights_save()}</button>
+			{#if data.weightsSaved && !weightsChanged}<p role="status" class="success">
+					{m.weights_saved()}
+				</p>{/if}
+			{#if form?.weightsError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
+		</form>
+	</details>
 
-<div class="filters">
-	<label>
-		{m.feed_filter_source()}
-		<select bind:value={sourceFilter}>
-			<option value="">{m.feed_filter_all()}</option>
-			{#each Object.entries(sourceLabel) as [value, label] (value)}
-				<option {value}>{label()}</option>
-			{/each}
-		</select>
-	</label>
-	<label>
-		{m.feed_filter_type()}
-		<select bind:value={typeFilter}>
-			<option value="">{m.feed_filter_all()}</option>
-			{#each Object.entries(typeLabel) as [value, label] (value)}
-				<option {value}>{label()}</option>
-			{/each}
-		</select>
-	</label>
-	<label>
-		{m.feed_filter_status()}
-		<select bind:value={statusFilter}>
-			<option value="">{m.feed_filter_all()}</option>
-			{#each STATUSES as status (status)}
-				<option value={status}>{statusLabel[status]()}</option>
-			{/each}
-		</select>
-	</label>
-	{#if hiddenCount > 0}
-		<label class="checkbox">
-			<input type="checkbox" bind:checked={showHidden} />
-			{m.feed_show_hidden({ count: hiddenCount })}
-		</label>
-	{/if}
-	{#if notInterestedCount > 0}
-		<label class="checkbox">
-			<input type="checkbox" bind:checked={showNotInterested} />
-			{m.feed_show_not_interested({ count: notInterestedCount })}
-		</label>
-	{/if}
+	<details
+		class="card filters-panel"
+		open={Boolean(sourceFilter || typeFilter || statusFilter || showHidden || showNotInterested) ||
+			undefined}
+	>
+		<summary>{m.feed_filters_title()}</summary>
+		<div class="filters">
+			<label>
+				{m.feed_filter_source()}
+				<select bind:value={sourceFilter}>
+					<option value="">{m.feed_filter_all()}</option>
+					{#each Object.entries(sourceLabel) as [value, label] (value)}
+						<option {value}>{label()}</option>
+					{/each}
+				</select>
+			</label>
+			<label>
+				{m.feed_filter_type()}
+				<select bind:value={typeFilter}>
+					<option value="">{m.feed_filter_all()}</option>
+					{#each Object.entries(typeLabel) as [value, label] (value)}
+						<option {value}>{label()}</option>
+					{/each}
+				</select>
+			</label>
+			<label>
+				{m.feed_filter_status()}
+				<select bind:value={statusFilter}>
+					<option value="">{m.feed_filter_all()}</option>
+					{#each STATUSES as status (status)}
+						<option value={status}>{statusLabel[status]()}</option>
+					{/each}
+				</select>
+			</label>
+			{#if hiddenCount > 0}
+				<label class="checkbox">
+					<input type="checkbox" bind:checked={showHidden} />
+					{m.feed_show_hidden({ count: hiddenCount })}
+				</label>
+			{/if}
+			{#if notInterestedCount > 0}
+				<label class="checkbox">
+					<input type="checkbox" bind:checked={showNotInterested} />
+					{m.feed_show_not_interested({ count: notInterestedCount })}
+				</label>
+			{/if}
+		</div>
+	</details>
 </div>
 
 {#if data.listings.length === 0}
@@ -188,67 +199,98 @@
 {:else if visible.length === 0}
 	<p class="muted">{m.feed_none_match()}</p>
 {:else}
-	<p class="muted small">{m.feed_count({ count: visible.length })}</p>
+	<p class="feed-count">{m.feed_count({ count: visible.length })}</p>
 	<ul class="listings">
 		{#each visible as { listing, result } (listing.id)}
-			<li class="listing-card card" class:dimmed={result.hidden || listing.notInterested}>
-				{#if listing.image}
-					<img src={listing.image} alt="" loading="lazy" referrerpolicy="no-referrer" />
-				{:else}
-					<div class="no-image" aria-hidden="true"></div>
-				{/if}
-				<div class="listing-body">
-					<div class="listing-top">
-						<a class="listing-name" href={resolve('/(app)/listings/[id]', { id: listing.id })}>
-							{listingName(listing)}
-						</a>
-						<span
-							class="score {scoreClass(result.score)}"
-							title={FACTORS.map(
-								(f, i) => `${factorLabel[f]()}: ${Math.round(result.factors[i].value * 100)}`
-							).join('\n')}
-						>
-							{result.score}
-						</span>
+			<li class="coupon" class:dimmed={result.hidden || listing.notInterested}>
+				<div
+					class="stub"
+					title={FACTORS.map(
+						(f, i) => `${factorLabel[f]()}: ${Math.round(result.factors[i].value * 100)}`
+					).join('\n')}
+				>
+					<span class="stub-label">{m.listing_box_score()}</span>
+					<span class="stub-score">{result.score}</span>
+				</div>
+				<div class="coupon-body">
+					<div class="coupon-head">
+						<div class="coupon-aside">
+							{#if listing.image}
+								<img
+									class="coupon-photo"
+									src={listing.image}
+									alt=""
+									loading="lazy"
+									referrerpolicy="no-referrer"
+								/>
+							{/if}
+							{#if listing.status !== 'new'}
+								<span class="stamp status">
+									{listing.status === 'viewing_booked' && listing.viewingAt
+										? m.status_viewing_on({
+												date: formatDateTime(listing.viewingAt, data.preferences.time_zone)
+											})
+										: statusLabel[listing.status]()}
+								</span>
+							{/if}
+							{#if listing.notInterested}
+								<span class="badge muted">{m.feed_not_interested()}</span>
+							{/if}
+							{#if result.score >= data.preferences.alert_threshold}
+								<span class="stamp good">{m.listing_strong_match()}</span>
+							{/if}
+							{#if result.hidden === 'over_budget'}
+								<span class="stamp">{m.listing_hidden_over_budget()}</span>
+							{:else if result.overBudget}
+								<span class="stamp">{m.listing_over_budget()}</span>
+							{/if}
+							{#if result.hidden === 'too_far'}<span class="stamp">
+									{m.listing_hidden_too_far()}
+								</span>{/if}
+						</div>
+						<div>
+							<a class="coupon-title" href={resolve('/(app)/listings/[id]', { id: listing.id })}>
+								{listingName(listing)}
+							</a>
+							<p class="coupon-meta">
+								{[
+									listing.area,
+									typeLabel[listing.type](),
+									result.distanceKm !== null
+										? m.listing_distance({ km: formatNumber(result.distanceKm) })
+										: null
+								]
+									.filter(Boolean)
+									.join(' · ')}
+							</p>
+							<p class="coupon-meta">
+								{m.listing_posted({
+									date: formatDate(postedAt(listing.sources, listing.first_seen_at))
+								})}
+								{#if listing.available_from}
+									· {m.listing_available_from({ date: formatDate(listing.available_from) })}
+								{/if}
+							</p>
+						</div>
 					</div>
-					{#if listing.area}<p class="muted area">{listing.area}</p>{/if}
-					<p class="facts">
-						{#if listing.rent_sek !== null}<strong>{formatRent(listing.rent_sek)}</strong>{/if}
-						{#if listing.rooms !== null}<span>
-								{m.listing_rooms({ rooms: formatNumber(listing.rooms) })}
-							</span>{/if}
-						{#if listing.size_m2 !== null}<span>
-								{m.listing_size({ size: formatNumber(listing.size_m2) })}
-							</span>{/if}
-						<span>{typeLabel[listing.type]()}</span>
-						{#if result.distanceKm !== null}<span>
-								{m.listing_distance({ km: formatNumber(result.distanceKm) })}
-							</span>{/if}
-					</p>
-					<p class="tags">
-						{#if listing.status !== 'new'}
-							<span class="badge status">
-								{listing.status === 'viewing_booked' && listing.viewingAt
-									? m.status_viewing_on({
-											date: formatDateTime(listing.viewingAt, data.preferences.time_zone)
-										})
-									: statusLabel[listing.status]()}
-							</span>
-						{/if}
-						{#if listing.notInterested}
-							<span class="badge muted">{m.feed_not_interested()}</span>
-						{/if}
+					<dl class="fact-boxes">
+						<div>
+							<dt class="box-label">{m.listing_field_rent()}</dt>
+							<dd>{listing.rent_sek === null ? '–' : formatNumber(listing.rent_sek)}</dd>
+						</div>
+						<div>
+							<dt class="box-label">{m.listing_field_rooms()}</dt>
+							<dd>{listing.rooms === null ? '–' : formatNumber(listing.rooms)}</dd>
+						</div>
+						<div>
+							<dt class="box-label">{m.listing_box_size()}</dt>
+							<dd>{listing.size_m2 === null ? '–' : formatNumber(listing.size_m2)}</dd>
+						</div>
+					</dl>
+					<div class="coupon-foot">
 						{#each listing.sources as source (source.source)}
 							<span class="badge">{sourceLabel[source.source]()}</span>
 						{/each}
-						{#if result.hidden === 'over_budget'}
-							<span class="badge warn">{m.listing_hidden_over_budget()}</span>
-						{:else if result.overBudget}
-							<span class="badge warn">{m.listing_over_budget()}</span>
-						{/if}
-						{#if result.hidden === 'too_far'}<span class="badge warn">
-								{m.listing_hidden_too_far()}
-							</span>{/if}
 						{#if result.missing.length > 0}
 							<span
 								class="badge muted"
@@ -257,15 +299,7 @@
 								{m.listing_missing_data({ count: result.missing.length })}
 							</span>
 						{/if}
-					</p>
-					<p class="muted small">
-						{m.listing_posted({
-							date: formatDate(postedAt(listing.sources, listing.first_seen_at))
-						})}
-						{#if listing.available_from}
-							· {m.listing_available_from({ date: formatDate(listing.available_from) })}
-						{/if}
-					</p>
+					</div>
 				</div>
 			</li>
 		{/each}

@@ -235,5 +235,9 @@
 	"hidden_by": "Marked not interested by {who} on {date}.",
 	"feed_filter_status": "Status",
 	"feed_show_not_interested": "Show not interested ({count})",
-	"feed_not_interested": "Not interested"
+	"feed_not_interested": "Not interested",
+	"listing_box_score": "Score",
+	"listing_box_size": "m²",
+	"feed_filters_title": "Filters",
+	"listing_strong_match": "Strong match"
 }

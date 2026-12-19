@@ -14,7 +14,12 @@
 </script>
 
 <header class="app-header">
-	<a href={resolve('/(app)')} class="brand">{m.app_name()}</a>
+	<div class="bar">
+		<a href={resolve('/(app)')} class="brand">{m.app_name()}</a>
+		<form method="POST" action="/logout" class="inline">
+			<button type="submit" class="link">{m.nav_sign_out()}</button>
+		</form>
+	</div>
 	<nav>
 		{#each links as link (link.route)}
 			<a
@@ -24,9 +29,6 @@
 				{link.label()}
 			</a>
 		{/each}
-		<form method="POST" action="/logout">
-			<button type="submit" class="link">{m.nav_sign_out()}</button>
-		</form>
 	</nav>
 </header>
 

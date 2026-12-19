@@ -235,5 +235,9 @@
 	"hidden_by": "Markerad som inte intressant av {who} {date}.",
 	"feed_filter_status": "Status",
 	"feed_show_not_interested": "Visa ej intressanta ({count})",
-	"feed_not_interested": "Inte intresserad"
+	"feed_not_interested": "Inte intresserad",
+	"listing_box_score": "Poäng",
+	"listing_box_size": "m²",
+	"feed_filters_title": "Filter",
+	"listing_strong_match": "Bra matchning"
 }
