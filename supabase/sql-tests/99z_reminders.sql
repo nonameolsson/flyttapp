@@ -1,6 +1,6 @@
 -- Tests for reminders for saved listings and viewings (spec 7.7).
 -- Runs after 40_push_alerts.sql: Alice (household with Bob) has one push
--- subscription left, Bob and Carol have none. All addresses are made up.
+-- subscription left, Bob and Carol have none (they are still included). All addresses are made up.
 
 \set ON_ERROR_STOP on
 \set QUIET on
@@ -66,11 +66,18 @@ select test.assert(
 	'Alice is included with her reminder settings and subscription'
 );
 select test.assert(
+	(select r -> 'subscriptions' = '[]'::jsonb
+		and jsonb_array_length(r -> 'listings') >= 1
+		from jsonb_array_elements(public.pending_reminders()) r
+		where r ->> 'user_id' = '00000000-0000-0000-0000-00000000000b'),
+	'Bob has no push but is included, with no subscriptions, for the household''s saved listing'
+);
+select test.assert(
 	not exists (
 		select 1 from jsonb_array_elements(public.pending_reminders()) r
-		where r ->> 'user_id' <> '00000000-0000-0000-0000-00000000000a'
+		where r ->> 'user_id' = '00000000-0000-0000-0000-00000000000c'
 	),
-	'members without notifications on are left out'
+	'members of another household without anything saved are left out'
 );
 
 -- A sent reminder is listed with the listing, and recorded only once.
@@ -85,7 +92,8 @@ select test.assert(
 	(select jsonb_array_length(x -> 'sent') = 1
 		from jsonb_array_elements(public.pending_reminders()) r,
 			jsonb_array_elements(r -> 'listings') x
-		where x ->> 'address' = 'Larmgatan 3'),
+		where r ->> 'user_id' = '00000000-0000-0000-0000-00000000000a'
+			and x ->> 'address' = 'Larmgatan 3'),
 	'sent reminders come with the listing'
 );
 select test.assert_raises(

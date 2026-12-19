@@ -69,7 +69,11 @@
 	{/if}
 	{#if form && 'alertsRun' in form && form.alertsRun}
 		<p role="status" class="success">
-			{m.admin_alerts_done({ sent: form.alertsRun.sent, held: form.alertsRun.held })}
+			{m.admin_alerts_done({
+				sent: form.alertsRun.sent,
+				recorded: form.alertsRun.recorded,
+				held: form.alertsRun.held
+			})}
 		</p>
 	{/if}
 </section>

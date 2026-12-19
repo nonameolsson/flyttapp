@@ -66,23 +66,22 @@ export async function refreshHouseholdAreas(
 	return results;
 }
 
-export type AlertsOutcome = AlertRunResult | { error: string } | null;
+export type AlertsOutcome = AlertRunResult | { error: string };
 
 /**
  * Sends the pending push alerts (spec 7.4) and logs the run in `alert_run`.
- * Returns null when push is not set up (no VAPID keys).
+ * Without VAPID keys nothing is pushed, but alerts are still kept in the
+ * in-app list.
  */
 export async function runAlerts(
 	admin: SupabaseClient<Database>,
 	origin: string
 ): Promise<AlertsOutcome> {
 	const vapid = vapidDetails(origin);
-	if (!vapid) return null;
-
 	const startedAt = new Date().toISOString();
 	let outcome: AlertsOutcome;
 	try {
-		outcome = await sendAlerts(admin, webPushSender(vapid));
+		outcome = await sendAlerts(admin, vapid ? webPushSender(vapid) : null);
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
 		console.error('Sending alerts failed', message);
@@ -95,6 +94,7 @@ export async function runAlerts(
 		finished_at: new Date().toISOString(),
 		members: counts?.members ?? null,
 		sent: counts?.sent ?? null,
+		recorded: counts?.recorded ?? null,
 		held: counts?.held ?? null,
 		failed: counts?.failed ?? null,
 		removed_subscriptions: counts?.removedSubscriptions ?? null,
@@ -106,20 +106,20 @@ export async function runAlerts(
 	return outcome;
 }
 
-export type RemindersOutcome = ReminderRunResult | { error: string } | null;
+export type RemindersOutcome = ReminderRunResult | { error: string };
 
 /**
  * Sends the due reminders for saved listings and viewings (spec 7.7).
- * Returns null when push is not set up (no VAPID keys).
+ * Without VAPID keys nothing is pushed, but reminders are still kept in the
+ * in-app list.
  */
 export async function runReminders(
 	admin: SupabaseClient<Database>,
 	origin: string
 ): Promise<RemindersOutcome> {
 	const vapid = vapidDetails(origin);
-	if (!vapid) return null;
 	try {
-		return await sendReminders(admin, webPushSender(vapid));
+		return await sendReminders(admin, vapid ? webPushSender(vapid) : null);
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
 		console.error('Sending reminders failed', message);

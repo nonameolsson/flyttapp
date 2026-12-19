@@ -633,6 +633,7 @@ export type Database = {
 					finished_at: string | null;
 					members: number | null;
 					sent: number | null;
+					recorded: number | null;
 					held: number | null;
 					failed: number | null;
 					removed_subscriptions: number | null;
@@ -643,6 +644,7 @@ export type Database = {
 					finished_at?: string | null;
 					members?: number | null;
 					sent?: number | null;
+					recorded?: number | null;
 					held?: number | null;
 					failed?: number | null;
 					removed_subscriptions?: number | null;

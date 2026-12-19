@@ -554,7 +554,7 @@
 	"admin_test_sent": "Enheter som nåddes: {count}.",
 	"admin_test_no_devices": "Du har inte slagit på aviseringar i någon webbläsare. Gör det under Inställningar.",
 	"admin_push_off": "Push är inte uppsatt: VAPID-nycklarna saknas.",
-	"admin_alerts_done": "Skickade aviseringar: {sent}. Väntar på tysta timmar: {held}.",
+	"admin_alerts_done": "Skickade aviseringar: {sent}. Bara i appens lista: {recorded}. Väntar på tysta timmar: {held}.",
 	"admin_alerts_empty": "Inga aviseringskörningar loggade än.",
 	"admin_env_title": "Miljövariabler",
 	"admin_env_set": "satt",

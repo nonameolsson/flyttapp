@@ -13,17 +13,21 @@ import type { PushSender, PushTarget } from './push.ts';
 
 /**
  * Sends push alerts for new listings (spec 7.4). Runs after every hourly
- * fetch. For each member with notifications on, the new listings are scored
- * with their own weights; those at or above their threshold are announced
- * once, unless it is the member's quiet hours. Held alerts are picked up by
- * the first run after the quiet hours, since nothing is recorded for them.
+ * fetch. For each member the new listings are scored with their own weights;
+ * those at or above their threshold are announced once. A member with push
+ * gets them on their devices, unless it is their quiet hours (held alerts are
+ * picked up by the first run after, since nothing is recorded for them), and
+ * in the in-app list. A member without push, or when push is not set up,
+ * gets them in the in-app list only, at once: that list is silent.
  */
 
 export type AlertRunResult = {
-	/** Members with notifications on and new listings to consider. */
+	/** Members with new listings to consider. */
 	members: number;
-	/** Listings announced (one summary notification can cover several). */
+	/** Listings announced by push (one summary notification can cover several). */
 	sent: number;
+	/** Listings kept in the in-app list only, for members without push. */
+	recorded: number;
 	/** Listings held for quiet hours. */
 	held: number;
 	/** Listings that could not be delivered to any device; retried next run. */
@@ -66,12 +70,13 @@ export async function deliver(
 
 export async function sendAlerts(
 	admin: SupabaseClient<Database>,
-	send: PushSender,
+	send: PushSender | null,
 	now = new Date()
 ): Promise<AlertRunResult> {
 	const result: AlertRunResult = {
 		members: 0,
 		sent: 0,
+		recorded: 0,
 		held: 0,
 		failed: 0,
 		removedSubscriptions: 0
@@ -88,8 +93,13 @@ export async function sendAlerts(
 		const chosen = chooseAlerts(recipient, areas, now);
 		if (chosen.length === 0) continue;
 
+		// Without a sender (push not set up) every member is in-app only.
+		const devices = send ? recipient.subscriptions : [];
 		const prefs = recipient.preferences;
-		if (isQuietTime(now, prefs.quiet_hours_start, prefs.quiet_hours_end, prefs.time_zone)) {
+		if (
+			devices.length > 0 &&
+			isQuietTime(now, prefs.quiet_hours_start, prefs.quiet_hours_end, prefs.time_zone)
+		) {
 			result.held += chosen.length;
 			continue;
 		}
@@ -116,11 +126,16 @@ export async function sendAlerts(
 		if (toSend.length === 0) continue;
 
 		const notices = alertPayloads(toSend, recipient.language);
-		const { delivered, removed } = await deliver(admin, recipient.subscriptions, notices, send);
+		// No device to push to: the in-app entry is all there is, and the claim
+		// stays so the same alert is never recorded twice.
+		const { delivered, removed } =
+			send && devices.length > 0
+				? await deliver(admin, devices, notices, send)
+				: { delivered: false, removed: 0 };
 		result.removedSubscriptions += removed;
 
 		const ids = claimed.map((row) => row.id);
-		if (delivered) {
+		if (delivered || devices.length === 0) {
 			const { error: markError } = await admin
 				.from('alert')
 				.update({ sent_at: now.toISOString() })
@@ -128,7 +143,8 @@ export async function sendAlerts(
 			if (markError) console.error('Marking alerts as sent failed', markError);
 			// Kept for the in-app list, so it can be read after the push is gone.
 			await recordNotifications(admin, recipient.user_id, notices, now);
-			result.sent += toSend.length;
+			if (delivered) result.sent += toSend.length;
+			else result.recorded += toSend.length;
 		} else {
 			// Nothing reached any device: forget the claim so the next run retries.
 			const { error: undoError } = await admin.from('alert').delete().in('id', ids);
