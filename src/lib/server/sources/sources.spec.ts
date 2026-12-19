@@ -8,7 +8,7 @@ import {
 	simrishamnsBostader,
 	type SimrishamnsBostaderObject
 } from './simrishamns-bostader.ts';
-import type { SourceAdapter } from './types.ts';
+import { SourceBusy, type SourceAdapter } from './types.ts';
 
 // Made-up records in the shape each source returns.
 
@@ -288,6 +288,33 @@ describe('Boio adapter', () => {
 		const fetcher = () => Promise.resolve(new Response('Down', { status: 503 }));
 		await expect(boio.fetchListings('exempelby', fetcher)).rejects.toThrow('503');
 	});
+
+	it('reads only new listings, reusing what was saved for known ones', async () => {
+		const pages = (url: string) =>
+			Promise.resolve(
+				new Response(url.includes('/hyra/') ? townPage([boioListing.url]) : boioPage([boioListing]))
+			);
+		const first = await boio.fetchListings('exempelby', pages as unknown as typeof fetch);
+		const saved = new Map([[first[0].external_id, first[0].raw]]);
+		const fetcher = vi.fn(() => Promise.resolve(new Response(townPage([boioListing.url]))));
+		const again = await boio.fetchListings('exempelby', fetcher, saved);
+		expect(fetcher).toHaveBeenCalledTimes(1);
+		expect(again).toEqual(first);
+	});
+
+	it('stops for the hour when Boio asks to slow down', async () => {
+		const fetcher = vi.fn((url: string) =>
+			Promise.resolve(
+				url.includes('/hyra/')
+					? new Response(townPage([boioListing.url, `${boioListing.url}-2`]))
+					: new Response('Slow down', { status: 429 })
+			)
+		);
+		await expect(
+			boio.fetchListings('exempelby', fetcher as unknown as typeof fetch)
+		).rejects.toBeInstanceOf(SourceBusy);
+		expect(fetcher).toHaveBeenCalledTimes(2);
+	});
 });
 
 describe('source keys', () => {
@@ -382,6 +409,28 @@ describe('runSources', () => {
 		expect(insert).toHaveBeenCalledTimes(2);
 		expect(insert).toHaveBeenLastCalledWith(
 			expect.objectContaining({ source: 'simrishamns_bostader', errors: 'Site down' })
+		);
+	});
+
+	it('skips a busy source without saving or reporting a failure', async () => {
+		const { admin, rpc, insert } = fakeAdmin();
+		const busy: SourceAdapter = {
+			name: 'boio',
+			keyFor: () => 'exempelby',
+			fetchListings: () => Promise.reject(new SourceBusy('Boio asked to slow down'))
+		};
+		const results = await runSources(
+			admin as never,
+			fetch,
+			[busy],
+			[{ id: 'house-a', areas: [SIMRISHAMN] }]
+		);
+		expect(results).toEqual([
+			{ source: 'boio', found: 0, new: 0, error: null, skipped: 'Boio asked to slow down' }
+		]);
+		expect(rpc).not.toHaveBeenCalled();
+		expect(insert).toHaveBeenCalledWith(
+			expect.objectContaining({ source: 'boio', errors: null, found: null })
 		);
 	});
 

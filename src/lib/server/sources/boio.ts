@@ -1,5 +1,6 @@
 import type { ContractType, Json, ListingType } from '#lib/supabase/database.types.ts';
 import {
+	SourceBusy,
 	USER_AGENT,
 	isoDate,
 	num,
@@ -17,15 +18,22 @@ import {
  * reads the public pages that robots.txt allows: the town page
  * (boio.se/hyra/<town>, 48 listings a page) and each listing's page, both
  * through the schema.org data (JSON-LD) the pages publish for search engines.
- * Boio's terms of use do not forbid this. It pauses between requests and
- * refuses towns with more than MAX_LISTINGS listings rather than send
- * hundreds of requests an hour.
+ * Boio's terms of use do not forbid this.
+ *
+ * To keep requests few: a listing page is read only the first time a listing
+ * is seen (later runs reuse what was saved, so a quiet hour is one request
+ * per town), it pauses between requests, it stops for the hour as soon as
+ * Boio answers "too many requests", and it refuses towns with more than
+ * MAX_LISTINGS listings.
  */
 
 const BASE_URL = 'https://boio.se';
 const PAGE_SIZE = 48;
 const MAX_LIST_PAGES = 3;
 const MAX_LISTINGS = 40;
+
+/** What is saved per listing, so later runs need not read its page again. */
+export type BoioRecord = { listing: BoioListing; contract: ContractType };
 
 /** The parts of a schema.org RealEstateListing that Boio publishes. */
 export type BoioListing = {
@@ -102,12 +110,38 @@ function contractType(html: string): ContractType {
 	return 'unknown';
 }
 
+/** The listing id in a Boio URL: the last part of its path. */
+export function boioId(url: string): string | null {
+	return new URL(url).pathname.split('/').filter(Boolean).pop() ?? null;
+}
+
+/** Reads a listing page, or null when it has no listing data. */
+export function readBoioPage(html: string): BoioRecord | null {
+	const listing = ofType<BoioListing>(jsonLd(html), 'RealEstateListing');
+	return listing ? { listing, contract: contractType(html) } : null;
+}
+
+function isRecord(value: unknown): value is BoioRecord {
+	return (
+		typeof value === 'object' &&
+		value !== null &&
+		typeof (value as BoioRecord).listing === 'object' &&
+		(value as BoioRecord).listing !== null &&
+		typeof (value as BoioRecord).contract === 'string'
+	);
+}
+
 /** Maps a listing page into the common listing model, or null when it has no listing data. */
 export function mapBoioPage(url: string, html: string): NormalizedListing | null {
-	const listing = ofType<BoioListing>(jsonLd(html), 'RealEstateListing');
-	if (!listing) return null;
+	const record = readBoioPage(html);
+	return record ? mapBoioRecord(url, record) : null;
+}
+
+/** Maps a saved or freshly read record into the common listing model. */
+export function mapBoioRecord(url: string, record: BoioRecord): NormalizedListing | null {
+	const { listing } = record;
 	const pageUrl = str(listing.url) ?? url;
-	const externalId = new URL(pageUrl).pathname.split('/').filter(Boolean).pop();
+	const externalId = boioId(pageUrl);
 	if (!externalId) return null;
 
 	const about = listing.about;
@@ -136,12 +170,12 @@ export function mapBoioPage(url: string, html: string): NormalizedListing | null
 		available_from: null,
 		available_to: null,
 		closes_at: isoDate(listing.offers?.validThrough),
-		contract_type: contractType(html),
+		contract_type: record.contract,
 		furnished: null,
 		// Boio shows the landlord's images through an image proxy; the landlord's
 		// own source brings them when it is a source too.
 		images: [],
-		raw: listing as Json
+		raw: record as unknown as Json
 	};
 }
 
@@ -152,9 +186,17 @@ export function createBoio({ pauseMs }: { pauseMs: number }): SourceAdapter {
 		name: 'boio',
 		// Every area, by its name; Boio sends a village to its municipality's page.
 		keyFor: (area) => boioTownSlug(area.name),
-		async fetchListings(slug, fetcher) {
-			const get = (url: string) =>
-				fetcher(url, { headers: { accept: 'text/html', 'user-agent': USER_AGENT } });
+		reusesSaved: true,
+		async fetchListings(slug, fetcher, saved) {
+			const get = async (url: string) => {
+				const response = await fetcher(url, {
+					headers: { accept: 'text/html', 'user-agent': USER_AGENT }
+				});
+				if (response.status === 429) {
+					throw new SourceBusy(`Boio asked to slow down (HTTP 429) at ${new URL(url).pathname}`);
+				}
+				return response;
+			};
 
 			const urls = new Set<string>();
 			for (let page = 1; page <= MAX_LIST_PAGES; page++) {
@@ -178,6 +220,16 @@ export function createBoio({ pauseMs }: { pauseMs: number }): SourceAdapter {
 
 			const listings: NormalizedListing[] = [];
 			for (const url of urls) {
+				const id = boioId(url);
+				const known = id ? saved?.get(id) : undefined;
+				if (isRecord(known)) {
+					const listing = mapBoioRecord(url, known);
+					if (listing) {
+						listings.push(listing);
+						continue;
+					}
+				}
+
 				await pause();
 				const response = await get(url);
 				// Let out since the town page was read.
@@ -191,4 +243,4 @@ export function createBoio({ pauseMs }: { pauseMs: number }): SourceAdapter {
 	};
 }
 
-export const boio = createBoio({ pauseMs: 500 });
+export const boio = createBoio({ pauseMs: 1500 });
