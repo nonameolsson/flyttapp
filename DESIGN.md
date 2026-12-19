@@ -178,11 +178,11 @@ All three are self-hosted from `static/fonts` (latin and latin-ext subsets).
 
 ## Layout
 
-Phone first, single column. `main` is capped at 46rem with 1rem / 0.75rem / 2rem padding; the header bar and tabs align to 44.5rem. Sign-in, onboarding and email confirmation use `main.narrow` (26rem, one coupon on the navy wallet, 3rem top margin; 1.5rem on screens under 30rem).
+Phone first, single column. `main` is capped at 46rem with 1rem / 0.75rem / 2rem padding; the header bar and tabs align to 44.5rem. From 64rem the feed widens to 72rem (header 70.5rem) and lays coupons two side by side for comparing. Sign-in, onboarding and email confirmation use `main.narrow` (26rem, one coupon on the navy wallet, 3rem top margin; 1.5rem on screens under 30rem).
 
-Spacing runs on 0.25 / 0.5 / 0.75 / 1rem; coupons stack 0.5rem apart, cards 0.75rem. Forms are grids with 0.75rem gaps; `.row` is an auto-fit grid of 10rem minimum columns. Feed controls (weights, filters) are folded `details` that share a row and take the full width when open.
+Spacing runs on 0.25 / 0.5 / 0.75 / 1rem; coupons stack 0.5rem apart, cards 0.75rem. Forms are grids with 0.75rem gaps; `.row` is an auto-fit grid of 10rem minimum columns. Feed controls (weights, filters) are folded `details` that share a row and take the full width when open. Under them a count line in caps says how many listings show of how many, how many are new and when listings were last fetched; the hidden and not-interested counts are dashed tab-cap toggles.
 
-The coupon is a two-column grid: a 4.25rem stub, then the body. The body floats an aside (photo, stamps) top right, a title and two meta lines, a three-box fact row (Hyra, Rum, M², 13 to 24rem wide) and a foot of source badges. The whole coupon is the tap target: the title link stretches over it, and the aside and foot sit above it.
+The coupon is a two-column grid: a 4.25rem stub, then the body. The body floats an optional photo top right, then the title (an `h2`), two meta lines, one wrapping row of stamps, a three-box fact row (Hyra kr/mån, Rum, M², up to 24rem wide, rent box wider) and a foot of source badges with the coupon's actions on the right. The whole coupon is the tap target: the title link stretches over it, and the stub, breakdown and foot sit above it. Focus draws a 3px accent ring inside the keyline.
 
 ## Elevation & Depth
 
@@ -222,7 +222,7 @@ Navy header: brand in tracked caps and a sign-out link on one bar, tabs below in
 
 ### Cards and fieldsets
 
-Coupon-white, 1px rule-grey border, 3px radius, 1rem padding. Feed controls are `details.card` with 0.6rem 0.85rem padding.
+Coupon-white, 1px rule-grey border, 3px radius, 1rem padding. Feed controls are `details.card` with the padding on the `summary` (0.6rem 0.85rem, at least 2.75rem tall), so the whole folded card is the tap target.
 
 ### Badges (tab caps)
 
@@ -230,15 +230,15 @@ Condensed caps 0.85rem, 0.08em, slate text, 1px rule-grey outline, 3px radius. U
 
 ### Stamps
 
-Outlined rubber stamps: condensed caps 0.85rem at 0.1em, 2px currentColor border, 3px radius, rotated -3deg, no fill. Red for "over budget" and "too far"; green (`.stamp.good`) for "strong match", shown when the score meets the user's alert threshold.
+Outlined rubber stamps: condensed caps 0.85rem at 0.1em, 2px currentColor border, 3px radius, rotated -3deg, no fill. Red for "over budget" and "too far"; green (`.stamp.good`) for "strong match", shown when the score meets the user's alert threshold; navy (`.stamp.status`) for where an application stands; navy with a 10% tint (`.stamp.new`) for "new". A coupon carries one verdict stamp: a red warning always wins over "strong match".
 
 ### Warning slip
 
-A full slip: slip-tint fill, 1px error-red border on all four sides, ink text, 0.55rem 0.75rem padding.
+A full slip: slip-tint fill, 1px error-red border on all four sides, ink text, 0.55rem 0.75rem padding. Inside a coupon body (scam flags, spec 7.9) it shrinks to 0.35rem 0.6rem and 0.85rem text.
 
 ### Signature: the coupon
 
-The listing coupon (`li.coupon`). Coupon white, 1px navy keyline, 3px radius, punch-notch mask. The stub holds a "Poäng" label and the carbon-large score, split from the body by a 2px dashed navy perforation. The body has the condensed caps title, slate meta lines (area, type, distance; posted and available dates), the three ruled fact boxes in carbon, and a foot of source badges plus a dashed missing-data badge. Stamps and an optional 4.5 x 3.5rem photo float top right. Hidden listings shown on request drop to 70% opacity.
+The listing coupon (`li.coupon`). Coupon white, 1px navy keyline, 3px radius, punch-notch mask. The stub holds a "Poäng" label and the carbon-large score, split from the body by a 2px dashed navy perforation. The body has the condensed caps title, slate meta lines (area, type, distance; posted and available dates), the three ruled fact boxes in carbon, and a foot of source badges plus a dashed missing-data badge. The stub is a button: it opens a score breakdown under the fact boxes (factor, carbon value, weight; "saknas" for missing data), and so does the missing-data badge. The foot ends in two tab-cap actions, Spara (navy) and Dölj (slate), each at least 2.75rem tall; Dölj marks the listing not interested and offers undo. Missing figures are a dashed "saknas" tab inside the fact box. A set-aside listing (hidden or not interested) shown on request turns to stock grey with a dashed keyline, text at full strength. An optional 4.5 x 3.5rem photo floats top right.
 
 ## Do's and Don'ts
 
