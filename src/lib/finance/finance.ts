@@ -19,6 +19,32 @@ export const EMPLOYMENT_TYPES: readonly EmploymentType[] = [
 	'other'
 ];
 
+/** Employment types where a landlord asks who the employer is and since when. */
+const WITH_EMPLOYER: readonly EmploymentType[] = [
+	'permanent',
+	'probationary',
+	'fixed_term',
+	'hourly'
+];
+
+/** A part of a member's finances that a landlord usually asks for. */
+export type FinanceGap = 'employment' | 'income' | 'savings';
+
+/** What a landlord usually asks for that a member has not filled in yet, in form order. */
+export function financeGaps(row: FinanceFields | undefined): FinanceGap[] {
+	const gaps: FinanceGap[] = [];
+	const type = row?.employment_type ?? null;
+	if (
+		type === null ||
+		(WITH_EMPLOYER.includes(type) && (!row?.employer || !row?.employment_start))
+	) {
+		gaps.push('employment');
+	}
+	if (row?.monthly_income == null) gaps.push('income');
+	if (row?.savings == null) gaps.push('savings');
+	return gaps;
+}
+
 /** Limits that match the checks in the finance_profile table. */
 export const FINANCE_LIMITS = {
 	employer: 200,

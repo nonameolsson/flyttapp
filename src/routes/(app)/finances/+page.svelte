@@ -3,10 +3,13 @@
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { resolve } from '$app/paths';
+	import { costSettings, rentLimit } from '#lib/costs.ts';
 	import {
 		EMPLOYMENT_TYPES,
 		FINANCE_LIMITS,
+		financeGaps,
 		type FinanceField,
+		type FinanceGap,
 		type FinanceProblem
 	} from '#lib/finance/finance.ts';
 	import { employmentLabel, formatWhole } from '#lib/finance/summary.ts';
@@ -21,10 +24,47 @@
 	const locale = getLocale();
 
 	let byMember = $derived(new Map(data.finances.map((row) => [row.user_id, row])));
-	let filled = $derived(data.members.filter((p) => byMember.get(p.id)?.monthly_income != null));
+	let gaps = $derived(new Map(data.members.map((p) => [p.id, financeGaps(byMember.get(p.id))])));
+	let ready = $derived(data.members.filter((p) => gaps.get(p.id)?.length === 0));
+	let anyIncome = $derived(data.finances.some((row) => row.monthly_income != null));
 	let income = $derived(data.finances.reduce((sum, row) => sum + (row.monthly_income ?? 0), 0));
 	let savings = $derived(data.finances.reduce((sum, row) => sum + (row.savings ?? 0), 0));
 	let anySavings = $derived(data.finances.some((row) => row.savings != null));
+	let multiple = $derived(costSettings(data.household).incomeMultiple);
+	let limit = $derived(
+		rentLimit(
+			data.finances.map((row) => row.monthly_income),
+			multiple
+		)
+	);
+
+	const gapLabel: Record<FinanceGap, () => string> = {
+		employment: m.finances_gap_employment,
+		income: m.finances_gap_income,
+		savings: m.finances_gap_savings
+	};
+	const listFormat = new Intl.ListFormat(locale === 'sv' ? 'sv-SE' : 'en-GB', {
+		type: 'conjunction'
+	});
+
+	/** "Missing employment and savings", for the member's line on the tag. */
+	function missingText(list: FinanceGap[]): string {
+		return m.finances_missing({ list: listFormat.format(list.map((gap) => gapLabel[gap]())) });
+	}
+
+	/** "Permanent since 2019": the member's employment in a few words, or null. */
+	function employmentText(row: FinanceProfileRow | undefined): string | null {
+		if (!row?.employment_type) return null;
+		const label = employmentLabel(row.employment_type, locale);
+		const year = row.employment_start?.slice(0, 4);
+		return year ? `${label} ${m.finances_member_since({ year })}` : label;
+	}
+
+	function linksText(count: number): string {
+		if (count === 0) return m.finances_links_none();
+		if (count === 1) return m.finances_links_one();
+		return m.finances_links_many({ count });
+	}
 
 	// Each member's card and the introduction save as a field is set or left.
 	// Not reactive on purpose: each Autosave holds its own state, and the map only finds it.
@@ -182,228 +222,280 @@
 	</div>
 {/snippet}
 
-<h1>{m.finances_title()}</h1>
-<p class="lede">{m.finances_lede()}</p>
+<!-- The finances in three parts: the tag (the household at a glance, and the
+     way to a summary), each member's sheet, and what landlords see. On a wide
+     screen the landlord part stands in its own column beside the members. -->
+<div class="finance-page">
+	<header class="head">
+		<h1>{m.finances_title()}</h1>
+		<p class="lede">{m.finances_lede()}</p>
+	</header>
 
-<!-- The ticket: the household's totals, and the way to a landlord summary. -->
-<section class="coupon ticket finance-ticket" aria-labelledby="finance-ticket-title">
-	<div class="stub">
-		<span class="stub-label">{m.finances_ticket_stub()}</span>
-		<span class="stub-score">{filled.length}/{data.members.length}</span>
-	</div>
-	<div class="coupon-body">
-		<h2 id="finance-ticket-title" class="ticket-title">{m.finances_ticket_title()}</h2>
-		<p class="coupon-meta">
-			{data.members.length === 1
-				? m.finances_ticket_meta_one()
-				: m.finances_ticket_meta({ count: data.members.length })}
-		</p>
-		<div class="ticket-facts">
-			<a href="#member-{data.members[0]?.id}">
-				<span class="box-label">{m.finances_fact_income()}</span>
-				{#if filled.length > 0}
-					<span class="fact-value">{formatWhole(income, locale)} kr</span>
-				{:else}
-					<span class="badge muted">–</span>
-				{/if}
-			</a>
-			<a href="#member-{data.members[0]?.id}">
-				<span class="box-label">{m.finances_fact_savings()}</span>
-				{#if anySavings}
-					<span class="fact-value">{formatWhole(savings, locale)} kr</span>
-				{:else}
-					<span class="badge muted">–</span>
-				{/if}
-			</a>
-			<a href={resolve('/(app)/finances/summary')}>
-				<span class="box-label">{m.finances_fact_links()}</span>
-				<span class="fact-value">{data.activeLinks}</span>
-			</a>
+	<!-- The household at a glance: totals, the rent they reach, and who still has gaps. -->
+	<section class="coupon ticket finance-tag" aria-labelledby="finance-tag-title">
+		<div class="stub">
+			<span class="stub-label">{m.finances_ticket_stub()}</span>
+			<span class="stub-score">{ready.length}/{data.members.length}</span>
 		</div>
-		<p class="ticket-action">
-			<a class="button" href={resolve('/(app)/finances/summary')}>{m.finances_make_summary()}</a>
-		</p>
-	</div>
-</section>
-
-<p class="muted small never-note">{m.finances_never()}</p>
-
-{#each data.members as member (member.id)}
-	{@const stored = byMember.get(member.id)}
-	{@const isYou = member.id === data.profile.id}
-	{@const save = saveFor(member.id)}
-	{@const hasErrors = Boolean(answerFor(member.id)?.errors)}
-	<section
-		class="card finance-member"
-		id="member-{member.id}"
-		aria-labelledby="member-title-{member.id}"
-	>
-		<div class="finance-member-head">
-			<h2 id="member-title-{member.id}" class:email={!member.display_name}>{nameOf(member)}</h2>
-			{#if isYou}<span class="stamp status">{m.finances_member_you()}</span>{/if}
-		</div>
-		<form method="POST" action="?/save" novalidate use:enhance={save.submit} {@attach save.form}>
-			<input type="hidden" name="member" value={member.id} />
-
-			<fieldset class="plain">
-				<legend>{m.finances_employment()}</legend>
-				<div class="pair wide">
-					{@render text(member.id, 'employer', m.finances_employer(), stored, {
-						max: FINANCE_LIMITS.employer,
-						autocomplete: 'organization'
-					})}
-					{@render text(member.id, 'position', m.finances_position(), stored, {
-						max: FINANCE_LIMITS.position,
-						autocomplete: 'organization-title'
-					})}
-				</div>
-				<div class="pair wide">
-					<div class="field">
-						<label for="f-employment_type-{member.id}">{m.finances_employment_type()}</label>
-						<select
-							id="f-employment_type-{member.id}"
-							name="employment_type"
-							defaultValue={value(member.id, 'employment_type', stored)}
-							aria-invalid={problemOf(member.id, 'employment_type') ? true : undefined}
-						>
-							<option value="">{m.finances_employment_choose()}</option>
-							{#each EMPLOYMENT_TYPES as type (type)}
-								<option value={type}>{employmentLabel(type, locale)}</option>
-							{/each}
-						</select>
-						{#if problemOf(member.id, 'employment_type')}
-							<p class="field-error">{m.finances_error_type()}</p>
-						{/if}
-					</div>
-					<div class="field">
-						<label for="f-employment_start-{member.id}">{m.finances_employment_start()}</label>
-						<input
-							id="f-employment_start-{member.id}"
-							name="employment_start"
-							type="date"
-							class="figure"
-							defaultValue={value(member.id, 'employment_start', stored)}
-							aria-invalid={problemOf(member.id, 'employment_start') ? true : undefined}
-						/>
-						{#if problemOf(member.id, 'employment_start')}
-							<p class="field-error">{m.finances_error_date()}</p>
-						{/if}
-					</div>
-				</div>
-			</fieldset>
-
-			<hr class="perforation" />
-
-			<fieldset class="plain">
-				<legend>{m.finances_money()}</legend>
-				<div class="pair wide">
-					{@render money(
-						member.id,
-						'monthly_income',
-						m.finances_income(),
-						m.unit_sek_month(),
-						stored
-					)}
-					{@render money(
-						member.id,
-						'savings',
-						m.finances_savings(),
-						'kr',
-						stored,
-						m.finances_savings_hint()
-					)}
-				</div>
-			</fieldset>
-
-			<details
-				class="finance-more"
-				open={Boolean(
-					stored?.current_housing ||
-					stored?.reference_info ||
-					stored?.pets ||
-					stored?.smoking != null ||
-					hasErrors
-				) || undefined}
-			>
-				<summary>
-					{isYou ? m.finances_more() : m.finances_more_named({ name: nameOf(member) })}
-				</summary>
-				<div class="finance-more-body">
-					{@render text(member.id, 'current_housing', m.finances_current_housing(), stored, {
-						max: FINANCE_LIMITS.current_housing,
-						multiline: true
-					})}
-					{@render text(member.id, 'reference_info', m.finances_references(), stored, {
-						max: FINANCE_LIMITS.reference_info,
-						multiline: true,
-						hint: m.finances_references_hint()
-					})}
-					<div class="pair wide">
-						{@render text(member.id, 'pets', m.finances_pets(), stored, {
-							max: FINANCE_LIMITS.pets,
-							hint: m.finances_pets_hint()
+		<div class="coupon-body">
+			<h2 id="finance-tag-title" class="ticket-title">{m.finances_ticket_title()}</h2>
+			<p class="coupon-meta">
+				{data.members.length === 1
+					? m.finances_ticket_meta_one({ times: formatWhole(multiple, locale) })
+					: m.finances_ticket_meta({
+							count: data.members.length,
+							times: formatWhole(multiple, locale)
 						})}
+			</p>
+			<dl class="finance-facts">
+				<div class:missing={!anyIncome}>
+					<dt class="box-label">{m.finances_fact_income()}</dt>
+					<dd>{anyIncome ? `${formatWhole(income, locale)} kr` : '–'}</dd>
+				</div>
+				<div class:missing={limit === null}>
+					<dt class="box-label">{m.finances_fact_rent_limit()}</dt>
+					<dd>{limit === null ? '–' : `${formatWhole(limit, locale)} kr`}</dd>
+				</div>
+				<div class:missing={!anySavings}>
+					<dt class="box-label">{m.finances_fact_savings()}</dt>
+					<dd>{anySavings ? `${formatWhole(savings, locale)} kr` : '–'}</dd>
+				</div>
+			</dl>
+			<ul class="roster">
+				{#each data.members as member (member.id)}
+					{@const stored = byMember.get(member.id)}
+					{@const missing = gaps.get(member.id) ?? []}
+					{@const employment = employmentText(stored)}
+					<li>
+						<a href="#member-{member.id}" class="roster-name" class:email={!member.display_name}>
+							{nameOf(member)}
+						</a>
+						<span class="roster-income">
+							{#if stored?.monthly_income != null}
+								<span class="fact-value">{formatWhole(stored.monthly_income, locale)}</span>
+								<span class="muted small">{m.unit_sek_month()}</span>
+							{/if}
+						</span>
+						<span class="roster-state">
+							{#if missing.length > 0}
+								<span class="badge muted">{missingText(missing)}</span>
+							{:else if employment}
+								<span class="muted small">{employment}</span>
+							{/if}
+						</span>
+					</li>
+				{/each}
+			</ul>
+			<p class="ticket-action">
+				<a class="button" href={resolve('/(app)/finances/summary')}>{m.finances_make_summary()}</a>
+			</p>
+		</div>
+	</section>
+
+	<section class="group members" aria-labelledby="members-title">
+		<h2 id="members-title">{m.finances_group_members()}</h2>
+		<p class="muted small never-note">{m.finances_never()}</p>
+
+		{#each data.members as member (member.id)}
+			{@const stored = byMember.get(member.id)}
+			{@const isYou = member.id === data.profile.id}
+			{@const save = saveFor(member.id)}
+			{@const hasErrors = Boolean(answerFor(member.id)?.errors)}
+			<form
+				class="sheet finance-member"
+				id="member-{member.id}"
+				aria-labelledby="member-title-{member.id}"
+				method="POST"
+				action="?/save"
+				novalidate
+				use:enhance={save.submit}
+				{@attach save.form}
+			>
+				<input type="hidden" name="member" value={member.id} />
+				<div class="part member-head">
+					<h3 id="member-title-{member.id}" class:email={!member.display_name}>
+						{nameOf(member)}
+					</h3>
+					{#if isYou}<span class="stamp status">{m.finances_member_you()}</span>{/if}
+					<SaveState {save} idle={updatedText(stored) ?? m.autosave_idle()} />
+				</div>
+
+				<fieldset class="part plain">
+					<legend>{m.finances_employment()}</legend>
+					<div class="pair wide">
+						{@render text(member.id, 'employer', m.finances_employer(), stored, {
+							max: FINANCE_LIMITS.employer,
+							autocomplete: 'organization'
+						})}
+						{@render text(member.id, 'position', m.finances_position(), stored, {
+							max: FINANCE_LIMITS.position,
+							autocomplete: 'organization-title'
+						})}
+					</div>
+					<div class="pair wide">
 						<div class="field">
-							<label for="f-smoking-{member.id}">{m.finances_smoking()}</label>
+							<label for="f-employment_type-{member.id}">{m.finances_employment_type()}</label>
 							<select
-								id="f-smoking-{member.id}"
-								name="smoking"
-								defaultValue={value(member.id, 'smoking', stored)}
+								id="f-employment_type-{member.id}"
+								name="employment_type"
+								defaultValue={value(member.id, 'employment_type', stored)}
+								aria-invalid={problemOf(member.id, 'employment_type') ? true : undefined}
 							>
-								<option value="">{m.finances_smoking_unknown()}</option>
-								<option value="no">{m.finances_smoking_no()}</option>
-								<option value="yes">{m.finances_smoking_yes()}</option>
+								<option value="">{m.finances_employment_choose()}</option>
+								{#each EMPLOYMENT_TYPES as type (type)}
+									<option value={type}>{employmentLabel(type, locale)}</option>
+								{/each}
 							</select>
+							{#if problemOf(member.id, 'employment_type')}
+								<p class="field-error">{m.finances_error_type()}</p>
+							{/if}
+						</div>
+						<div class="field">
+							<label for="f-employment_start-{member.id}">{m.finances_employment_start()}</label>
+							<input
+								id="f-employment_start-{member.id}"
+								name="employment_start"
+								type="date"
+								class="figure"
+								defaultValue={value(member.id, 'employment_start', stored)}
+								aria-invalid={problemOf(member.id, 'employment_start') ? true : undefined}
+							/>
+							{#if problemOf(member.id, 'employment_start')}
+								<p class="field-error">{m.finances_error_date()}</p>
+							{/if}
 						</div>
 					</div>
-				</div>
-			</details>
+				</fieldset>
 
-			<div class="save-row">
-				<SaveState {save} idle={updatedText(stored) ?? m.autosave_idle()} />
+				<fieldset class="part plain">
+					<legend>{m.finances_money()}</legend>
+					<div class="pair wide">
+						{@render money(
+							member.id,
+							'monthly_income',
+							m.finances_income(),
+							m.unit_sek_month(),
+							stored
+						)}
+						{@render money(
+							member.id,
+							'savings',
+							m.finances_savings(),
+							'kr',
+							stored,
+							m.finances_savings_hint()
+						)}
+					</div>
+				</fieldset>
+
+				<details
+					class="part finance-more"
+					open={Boolean(
+						stored?.current_housing ||
+						stored?.reference_info ||
+						stored?.pets ||
+						stored?.smoking != null ||
+						hasErrors
+					) || undefined}
+				>
+					<summary>
+						{isYou ? m.finances_more() : m.finances_more_named({ name: nameOf(member) })}
+					</summary>
+					<div class="finance-more-body">
+						{@render text(member.id, 'current_housing', m.finances_current_housing(), stored, {
+							max: FINANCE_LIMITS.current_housing,
+							multiline: true
+						})}
+						{@render text(member.id, 'reference_info', m.finances_references(), stored, {
+							max: FINANCE_LIMITS.reference_info,
+							multiline: true,
+							hint: m.finances_references_hint()
+						})}
+						<div class="pair wide">
+							{@render text(member.id, 'pets', m.finances_pets(), stored, {
+								max: FINANCE_LIMITS.pets,
+								hint: m.finances_pets_hint()
+							})}
+							<div class="field">
+								<label for="f-smoking-{member.id}">{m.finances_smoking()}</label>
+								<select
+									id="f-smoking-{member.id}"
+									name="smoking"
+									defaultValue={value(member.id, 'smoking', stored)}
+								>
+									<option value="">{m.finances_smoking_unknown()}</option>
+									<option value="no">{m.finances_smoking_no()}</option>
+									<option value="yes">{m.finances_smoking_yes()}</option>
+								</select>
+							</div>
+						</div>
+					</div>
+				</details>
+
 				<noscript>
-					<button type="submit">
-						{data.members.length > 1 && member.display_name
-							? m.finances_save_named({ name: member.display_name })
-							: m.finances_save()}
-					</button>
+					<div class="part">
+						<button type="submit">
+							{data.members.length > 1 && member.display_name
+								? m.finances_save_named({ name: member.display_name })
+								: m.finances_save()}
+						</button>
+					</div>
 				</noscript>
-			</div>
-		</form>
+			</form>
+		{/each}
 	</section>
-{/each}
 
-<section class="card" aria-labelledby="intro-title">
-	<h2 id="intro-title">{m.finances_intro_title()}</h2>
-	<form method="POST" action="?/intro" use:enhance={introSave.submit} {@attach introSave.form}>
-		<div class="field">
-			<label for="f-summary_intro">{m.finances_intro_label()}</label>
-			<textarea
-				id="f-summary_intro"
-				name="summary_intro"
-				rows="4"
-				maxlength={FINANCE_LIMITS.summary_intro}
-				aria-describedby="intro-hint{introProblem ? ' intro-error' : ''}"
-				aria-invalid={introProblem && introProblem !== 'failed' ? true : undefined}
-				defaultValue={form && 'introValue' in form
-					? form.introValue
-					: (data.household.summary_intro ?? '')}></textarea>
-			<p class="muted small" id="intro-hint">{m.finances_intro_hint()}</p>
-			{#if introProblem && introProblem !== 'failed'}
-				<p class="field-error" id="intro-error">
-					{introProblem === 'personnummer'
-						? m.finances_error_personnummer()
-						: introProblem === 'too_long'
-							? m.finances_error_too_long()
-							: m.error_generic()}
+	<section class="group landlord" aria-labelledby="landlord-title">
+		<h2 id="landlord-title">{m.finances_group_landlord()}</h2>
+		<div class="sheet">
+			<form
+				class="part"
+				method="POST"
+				action="?/intro"
+				use:enhance={introSave.submit}
+				{@attach introSave.form}
+			>
+				<h3 id="intro-title">{m.finances_intro_title()}</h3>
+				<div class="field">
+					<label for="f-summary_intro">{m.finances_intro_label()}</label>
+					<textarea
+						id="f-summary_intro"
+						name="summary_intro"
+						rows="4"
+						maxlength={FINANCE_LIMITS.summary_intro}
+						aria-describedby="intro-hint{introProblem ? ' intro-error' : ''}"
+						aria-invalid={introProblem && introProblem !== 'failed' ? true : undefined}
+						defaultValue={form && 'introValue' in form
+							? form.introValue
+							: (data.household.summary_intro ?? '')}></textarea>
+					<p class="muted small" id="intro-hint">{m.finances_intro_hint()}</p>
+					{#if introProblem && introProblem !== 'failed'}
+						<p class="field-error" id="intro-error">
+							{introProblem === 'personnummer'
+								? m.finances_error_personnummer()
+								: introProblem === 'too_long'
+									? m.finances_error_too_long()
+									: m.error_generic()}
+						</p>
+					{/if}
+				</div>
+				<div class="save-row">
+					<SaveState save={introSave} invalid={m.autosave_invalid()} />
+					<noscript>
+						<button type="submit" class="secondary">{m.finances_intro_save()}</button>
+					</noscript>
+				</div>
+			</form>
+			<div class="part links-part">
+				<div class="part-head">
+					<h3>{m.summary_links_title()}</h3>
+					<span class="links-count">{linksText(data.activeLinks)}</span>
+				</div>
+				<p class="muted small">{m.finances_links_hint()}</p>
+				<p class="links-manage">
+					<a href="{resolve('/(app)/finances/summary')}#links">{m.finances_links_manage()}</a>
 				</p>
-			{/if}
+			</div>
 		</div>
-		<div class="save-row">
-			<SaveState save={introSave} invalid={m.autosave_invalid()} />
-			<noscript>
-				<button type="submit" class="secondary">{m.finances_intro_save()}</button>
-			</noscript>
-		</div>
-	</form>
-</section>
+	</section>
+</div>

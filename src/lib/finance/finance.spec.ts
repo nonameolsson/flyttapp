@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	DEFAULT_SUMMARY_FIELDS,
+	financeGaps,
 	hasPersonnummer,
 	linkState,
 	parseFinanceForm,
@@ -175,5 +176,38 @@ describe('share links', () => {
 		expect(
 			linkState({ expires_at: '2026-12-26T12:00:00Z', revoked_at: '2026-12-19T11:00:00Z' }, now)
 		).toBe('revoked');
+	});
+});
+
+describe('financeGaps', () => {
+	it('lists everything for a member who has not started', () => {
+		expect(financeGaps(undefined)).toEqual(['employment', 'income', 'savings']);
+	});
+
+	it('asks an employee for the employer and start date', () => {
+		expect(
+			financeGaps({
+				employment_type: 'permanent',
+				employer: 'Exempel AB',
+				monthly_income: 30000,
+				savings: 0
+			})
+		).toEqual(['employment']);
+		expect(
+			financeGaps({
+				employment_type: 'permanent',
+				employer: 'Exempel AB',
+				employment_start: '2020-01-01',
+				monthly_income: 30000,
+				savings: 0
+			})
+		).toEqual([]);
+	});
+
+	it('does not ask a student or a self-employed member for an employer', () => {
+		expect(financeGaps({ employment_type: 'student', monthly_income: 9000 })).toEqual(['savings']);
+		expect(
+			financeGaps({ employment_type: 'self_employed', monthly_income: 40000, savings: 5000 })
+		).toEqual([]);
 	});
 });

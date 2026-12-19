@@ -1620,7 +1620,7 @@ label.slider .muted {
 		max-width: 70.5rem;
 	}
 
-	main:not(:has(.listings, .feed-views, .listing-page)) > * {
+	main:not(:has(.listings, .feed-views, .listing-page, .finance-page)) > * {
 		max-width: 44.5rem;
 	}
 
