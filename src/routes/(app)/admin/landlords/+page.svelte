@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { isFetched, type LandlordErrors } from '#lib/landlords.ts';
+	import { boioUrl, fetchText, isFetched, type LandlordErrors } from '#lib/landlords.ts';
 	import type { AdapterRequest } from '#lib/server/adapter-issue.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -10,6 +10,18 @@
 
 	const formatDate = (iso: string) =>
 		new Date(iso).toLocaleDateString(getLocale() === 'sv' ? 'sv-SE' : 'en-GB');
+
+	/** Filters the catalog by name, municipality or id; it holds about 200 landlords. */
+	let query = $state('');
+	const shown = $derived.by(() => {
+		const q = query.trim().toLowerCase();
+		if (q === '') return data.landlords;
+		return data.landlords.filter((l) =>
+			[l.name, l.id, l.municipality, ...(l.municipalities ?? [])].some((text) =>
+				text.toLowerCase().includes(q)
+			)
+		);
+	});
 
 	/** The form whose request is running: its button is disabled until the answer comes back. */
 	let pending = $state<string | null>(null);
@@ -198,8 +210,15 @@
 	{#if data.landlords.length === 0}
 		<p class="muted">{m.admin_catalog_empty()}</p>
 	{:else}
+		<label class="filter">
+			<span>{m.admin_catalog_filter()}</span>
+			<input type="search" bind:value={query} autocomplete="off" spellcheck="false" />
+		</label>
+		<p class="muted small" role="status">
+			{m.admin_catalog_count({ shown: shown.length, total: data.landlords.length })}
+		</p>
 		<ul class="entries">
-			{#each data.landlords as landlord (landlord.id)}
+			{#each shown as landlord (landlord.id)}
 				{@const used = data.usage[landlord.id] ?? 0}
 				<li>
 					<details open={(form && 'key' in form && form.key === landlord.id) || undefined}>
@@ -211,7 +230,7 @@
 								</span>
 							</span>
 							<span class="stamp" class:good={isFetched(landlord)}>
-								{isFetched(landlord) ? m.landlord_fetched() : m.landlord_listed()}
+								{fetchText(landlord)}
 							</span>
 						</summary>
 						<form method="POST" action="?/save" use:enhance={submitting(`save-${landlord.id}`)}>
@@ -222,7 +241,19 @@
 								website: landlord.website ?? '',
 								vacancy_url: landlord.vacancy_url ?? ''
 							})}
-							<p class="muted small">{m.admin_landlord_id({ id: landlord.id })}</p>
+							<p class="muted small">
+								{m.admin_landlord_id({ id: landlord.id })}
+								{#if landlord.boio_slug}
+									·
+									<a
+										href={boioUrl(landlord.boio_slug)}
+										target="_blank"
+										rel="noopener noreferrer external"
+									>
+										{m.admin_landlord_boio()}
+									</a>
+								{/if}
+							</p>
 							<div class="actions">
 								<button
 									type="submit"
@@ -290,6 +321,12 @@
 </section>
 
 <style>
+	.filter {
+		display: grid;
+		gap: 0.25rem;
+		max-width: 24rem;
+	}
+
 	h3 {
 		margin: 1rem 0 0.25rem;
 	}

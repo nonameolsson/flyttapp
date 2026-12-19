@@ -26,8 +26,12 @@ Read, and quote in the pull request or in your comment on the issue:
    `https://boio.se/hyra/<town>` for the landlord's town (lowercase, å/ä
    become a, ö becomes o, spaces become hyphens) and read the sentence at
    the top, which names the landlords Boio carries there. If this landlord
-   is one of them, the app already gets its homes: **stop** and say
-   "covered via Boio", with the link and the number of homes Boio shows.
+   is one of them, or has a page under `https://boio.se/hyra/hyresvard/`,
+   the app already gets its homes: **stop** and say "covered via Boio",
+   with the link and the number of homes Boio shows. An admin then sets
+   the landlord's Boio page in the catalog (`landlord.boio_slug`). Most
+   Boio landlords are seeded into the catalog with it already
+   (`scripts/landlords/build-seed.mjs`), so they never open an issue.
 
 **Stop** (write no code, push nothing) when any of these holds:
 
