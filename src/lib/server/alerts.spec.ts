@@ -1,0 +1,167 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { describe, expect, it, vi } from 'vitest';
+import { SIMRISHAMN } from '#lib/area.ts';
+import type {
+	Database,
+	PendingAlertRecipient,
+	UserPreferences
+} from '#lib/supabase/database.types.ts';
+import { sendAlerts } from './alerts.ts';
+import type { PushOutcome, PushSender } from './push.ts';
+
+// 13:00 in Stockholm: outside the default quiet hours.
+const DAY = new Date('2026-12-19T12:00:00Z');
+// 23:00 in Stockholm: inside them.
+const NIGHT = new Date('2026-12-19T22:00:00Z');
+
+const preferences = {
+	weight_price: 5,
+	weight_size: 5,
+	weight_freshness: 5,
+	weight_condition: 5,
+	weight_outdoor: 5,
+	weight_distance: 5,
+	weight_move_in: 5,
+	rent_min: 8000,
+	rent_max: 10000,
+	over_budget_pct: 10,
+	include_utilities: true,
+	radius_km: 15,
+	rooms_min: 2,
+	rooms_max: 4,
+	target_move_in: null,
+	alert_threshold: 70,
+	quiet_hours_start: '22:00:00',
+	quiet_hours_end: '07:00:00',
+	time_zone: 'Europe/Stockholm'
+} as UserPreferences;
+
+/** A made-up member with one device and one strong new listing. */
+function recipient(): PendingAlertRecipient {
+	return {
+		user_id: 'user-a',
+		language: 'sv',
+		preferences,
+		subscriptions: [
+			{ id: 'sub-1', endpoint: 'https://push.example.com/1', p256dh: 'k', auth: 'a' }
+		],
+		listings: [
+			{
+				id: 'listing-1',
+				title: null,
+				description: 'Nyrenoverad.',
+				address: 'Testgatan 1',
+				area: 'Simrishamn',
+				lat: SIMRISHAMN.center.lat,
+				lng: SIMRISHAMN.center.lng,
+				rooms: 3,
+				rent_sek: 8000,
+				utilities_sek: null,
+				balcony: true,
+				garden: null,
+				build_year: null,
+				renovation_year: null,
+				available_from: null,
+				first_seen_at: DAY.toISOString(),
+				sources: []
+			}
+		]
+	};
+}
+
+/** Just enough of the Supabase client for sendAlerts, recording each write. */
+function fakeAdmin(recipients: PendingAlertRecipient[], alreadyClaimed = false) {
+	const writes: { table: string; op: string; value?: unknown; ids?: unknown }[] = [];
+	const admin = {
+		rpc: () => Promise.resolve({ data: recipients, error: null }),
+		from: (table: string) => ({
+			upsert: (rows: { listing_id: string }[]) => {
+				writes.push({ table, op: 'upsert', value: rows });
+				return {
+					select: () =>
+						Promise.resolve({
+							data: alreadyClaimed
+								? []
+								: rows.map((row, i) => ({ id: `alert-${i}`, listing_id: row.listing_id })),
+							error: null
+						})
+				};
+			},
+			update: (value: unknown) => ({
+				in: (_: string, ids: unknown) => {
+					writes.push({ table, op: 'update', value, ids });
+					return Promise.resolve({ error: null });
+				}
+			}),
+			delete: () => ({
+				in: (_: string, ids: unknown) => {
+					writes.push({ table, op: 'delete', ids });
+					return Promise.resolve({ error: null });
+				}
+			})
+		})
+	};
+	return { admin: admin as unknown as SupabaseClient<Database>, writes };
+}
+
+const sender = (outcome: PushOutcome) => vi.fn<PushSender>(() => Promise.resolve(outcome));
+
+describe('sendAlerts', () => {
+	it('sends a strong new listing and records it as sent', async () => {
+		const { admin, writes } = fakeAdmin([recipient()]);
+		const send = sender('sent');
+		const result = await sendAlerts(admin, send, DAY);
+
+		expect(result).toMatchObject({ members: 1, sent: 1, held: 0, failed: 0 });
+		const [target, payload] = send.mock.calls[0];
+		expect(target.endpoint).toBe('https://push.example.com/1');
+		expect(payload.url).toBe('/listings/listing-1');
+		expect(payload.title).toMatch(/\/100$/);
+		expect(writes.map((w) => `${w.table}.${w.op}`)).toEqual(['alert.upsert', 'alert.update']);
+		expect(writes[1]).toMatchObject({ value: { sent_at: DAY.toISOString() }, ids: ['alert-0'] });
+	});
+
+	it('holds alerts during quiet hours without recording them', async () => {
+		const { admin, writes } = fakeAdmin([recipient()]);
+		const send = sender('sent');
+		const result = await sendAlerts(admin, send, NIGHT);
+
+		expect(result).toMatchObject({ sent: 0, held: 1 });
+		expect(send).not.toHaveBeenCalled();
+		expect(writes).toEqual([]);
+	});
+
+	it('skips listings below the threshold', async () => {
+		const member = recipient();
+		member.preferences = { ...preferences, alert_threshold: 100 };
+		const { admin, writes } = fakeAdmin([member]);
+		const send = sender('sent');
+
+		expect(await sendAlerts(admin, send, DAY)).toMatchObject({ sent: 0, held: 0 });
+		expect(send).not.toHaveBeenCalled();
+		expect(writes).toEqual([]);
+	});
+
+	it('does not send what another run already claimed', async () => {
+		const { admin } = fakeAdmin([recipient()], true);
+		const send = sender('sent');
+		await sendAlerts(admin, send, DAY);
+		expect(send).not.toHaveBeenCalled();
+	});
+
+	it('releases the claim when nothing could be delivered, so the next run retries', async () => {
+		const { admin, writes } = fakeAdmin([recipient()]);
+		const result = await sendAlerts(admin, sender('failed'), DAY);
+
+		expect(result).toMatchObject({ sent: 0, failed: 1 });
+		expect(writes.at(-1)).toMatchObject({ table: 'alert', op: 'delete', ids: ['alert-0'] });
+	});
+
+	it('removes subscriptions the push service says are gone', async () => {
+		const { admin, writes } = fakeAdmin([recipient()]);
+		const result = await sendAlerts(admin, sender('gone'), DAY);
+
+		expect(result.removedSubscriptions).toBe(1);
+		expect(writes).toContainEqual({ table: 'push_subscription', op: 'delete', ids: ['sub-1'] });
+	});
+});

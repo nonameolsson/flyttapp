@@ -1,7 +1,10 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { checkNewPassword } from '#lib/password.ts';
 import { parseSettingsForm } from '#lib/preferences.ts';
+import { sendTestNotification } from '#lib/server/alerts.ts';
 import { setLocaleCookie } from '#lib/server/locale.ts';
+import { vapidDetails, webPushSender } from '#lib/server/push.ts';
+import { createAdminClient } from '#lib/server/supabase.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const noErrors: Record<string, true> = {};
@@ -15,7 +18,12 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		.single();
 	if (!preferences) error(500, 'Preferences missing');
 
-	return { preferences, saved: url.searchParams.has('saved') };
+	return {
+		preferences,
+		saved: url.searchParams.has('saved'),
+		// The public key lets the browser subscribe; null hides the push settings.
+		vapidPublicKey: vapidDetails(url.origin)?.publicKey ?? null
+	};
 };
 
 export const actions: Actions = {
@@ -45,6 +53,29 @@ export const actions: Actions = {
 		// Redirect so the page renders again in the (possibly new) language.
 		setLocaleCookie(cookies, language);
 		redirect(303, '/settings?saved');
+	},
+
+	/** Sends a test push to every device where the member turned notifications on (7.4). */
+	testPush: async ({ locals, url }) => {
+		const vapid = vapidDetails(url.origin);
+		if (!vapid) return fail(503, { testResult: 'failed' as const });
+		const { data: profile } = await locals.supabase
+			.from('profile')
+			.select('language')
+			.eq('id', locals.user!.id)
+			.single();
+		try {
+			const sent = await sendTestNotification(
+				createAdminClient(),
+				locals.user!.id,
+				profile?.language ?? 'sv',
+				webPushSender(vapid)
+			);
+			return { testResult: sent > 0 ? ('sent' as const) : ('none' as const) };
+		} catch (err) {
+			console.error('Sending a test notification failed', err);
+			return fail(500, { testResult: 'failed' as const });
+		}
 	},
 
 	/** Sets or changes the member's own password (spec 7.1). */

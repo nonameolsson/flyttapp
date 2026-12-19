@@ -1,6 +1,6 @@
 // Caches the app's built files and static assets so the installed PWA opens
 // quickly. Pages and data always come from the network, because they are
-// personal and must stay behind login. Web push (spec 7.4) will be added here.
+// personal and must stay behind login. It also shows push alerts (spec 7.4).
 
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
@@ -36,4 +36,53 @@ sw.addEventListener('fetch', (event) => {
 	if (url.origin !== sw.location.origin || !ASSETS.has(url.pathname)) return;
 
 	event.respondWith(caches.match(event.request).then((cached) => cached ?? fetch(event.request)));
+});
+
+type PushPayload = { title: string; body: string; url: string; tag: string };
+
+function readPayload(event: PushEvent): PushPayload | null {
+	try {
+		const data = event.data?.json() as Partial<PushPayload> | undefined;
+		if (!data?.title) return null;
+		return {
+			title: data.title,
+			body: data.body ?? '',
+			// Only paths inside the app.
+			url: typeof data.url === 'string' && /^\/(?!\/)/.test(data.url) ? data.url : '/',
+			tag: data.tag ?? 'flyttapp'
+		};
+	} catch {
+		return null;
+	}
+}
+
+// Browsers (Safari in particular) require a notification for every push.
+sw.addEventListener('push', (event) => {
+	const payload = readPayload(event) ?? { title: 'Flyttapp', body: '', url: '/', tag: 'flyttapp' };
+	event.waitUntil(
+		sw.registration.showNotification(payload.title, {
+			body: payload.body,
+			tag: payload.tag,
+			icon: '/icons/icon-192.png',
+			badge: '/icons/icon-192.png',
+			data: { url: payload.url }
+		})
+	);
+});
+
+// Opens the listing, reusing an open app window when there is one.
+sw.addEventListener('notificationclick', (event) => {
+	event.notification.close();
+	const path = (event.notification.data as { url?: string } | null)?.url ?? '/';
+	const target = new URL(path, sw.location.origin).href;
+	event.waitUntil(
+		sw.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windows) => {
+			const open = windows.find((client) => new URL(client.url).origin === sw.location.origin);
+			if (open) {
+				await open.focus();
+				return open.navigate(target).then(() => undefined);
+			}
+			return sw.clients.openWindow(target).then(() => undefined);
+		})
+	);
 });

@@ -276,6 +276,41 @@ export type Database = {
 					}
 				];
 			};
+			push_subscription: {
+				Row: {
+					id: string;
+					user_id: string;
+					endpoint: string;
+					p256dh: string;
+					auth: string;
+					created_at: string;
+				};
+				Insert: never;
+				Update: never;
+				Relationships: [];
+			};
+			alert: {
+				Row: {
+					id: string;
+					listing_id: string;
+					user_id: string;
+					score: number;
+					channel: 'push';
+					created_at: string;
+					sent_at: string | null;
+				};
+				Insert: { listing_id: string; user_id: string; score: number; sent_at?: string | null };
+				Update: { sent_at?: string | null };
+				Relationships: [
+					{
+						foreignKeyName: 'alert_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
 		};
 		Views: { [_ in never]: never };
 		Functions: {
@@ -290,6 +325,14 @@ export type Database = {
 			ingest_listings: {
 				Args: { p_source: FetchedSourceName; p_listings: Json };
 				Returns: { found: number; new: number };
+			};
+			save_push_subscription: {
+				Args: { p_endpoint: string; p_p256dh: string; p_auth: string };
+				Returns: undefined;
+			};
+			pending_alerts: {
+				Args: never;
+				Returns: PendingAlertRecipient[];
 			};
 		};
 		Enums: { [_ in never]: never };
@@ -306,3 +349,32 @@ export type ListingSource = Database['public']['Tables']['listing_source']['Row'
 export type ListingImage = Database['public']['Tables']['listing_image']['Row'];
 export type ListingStatus = Database['public']['Tables']['listing_status']['Row'];
 export type ListingNote = Database['public']['Tables']['listing_note']['Row'];
+export type PushSubscriptionRow = Database['public']['Tables']['push_subscription']['Row'];
+export type Alert = Database['public']['Tables']['alert']['Row'];
+
+/** One entry of public.pending_alerts(): a member and the new listings to consider. */
+export type PendingAlertRecipient = {
+	user_id: string;
+	language: Language;
+	preferences: UserPreferences;
+	subscriptions: Pick<PushSubscriptionRow, 'id' | 'endpoint' | 'p256dh' | 'auth'>[];
+	listings: (Pick<
+		Listing,
+		| 'id'
+		| 'title'
+		| 'description'
+		| 'address'
+		| 'area'
+		| 'lat'
+		| 'lng'
+		| 'rooms'
+		| 'rent_sek'
+		| 'utilities_sek'
+		| 'balcony'
+		| 'garden'
+		| 'build_year'
+		| 'renovation_year'
+		| 'available_from'
+		| 'first_seen_at'
+	> & { sources: Pick<ListingSource, 'posted_at'>[] })[];
+};
