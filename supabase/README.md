@@ -13,6 +13,7 @@ Database schema, row-level security and auth settings for Flyttapp.
 - The first person is invited from the Supabase dashboard. They sign in and create the household.
 - That person invites the second member from the app's household page. The app records the invitation and asks Supabase to send the email; when the account is created, the database adds it to the household (`handle_new_user()`).
 - A household holds two people. Listings, statuses, notes and finances are shared; `user_preferences` (slider weights, alert threshold, quiet hours, search criteria) and the language are per user.
+- Each member can also set their own password under Settings and sign in with email and password. This uses Supabase's Email provider, which is on by default; it works with sign-up turned off. The first sign-in is always by email link.
 - Sign-in is an email link. With Supabase's default email templates the link must be opened in the same browser that asked for it. With the custom templates in `templates/` (which need custom SMTP, see below) the link works in any browser and the email also contains a six-digit code, which helps in the installed iOS app, where links open in Safari.
 
 ## Setting up the hosted project (once)

@@ -1,6 +1,6 @@
 # Flyttapp – Product specification
 
-Status: **v1.1 – building milestone 1** (2026-12-19)
+Status: **v1.2 – building milestone 1** (2026-12-19)
 
 Markers used in this spec:
 
@@ -135,7 +135,7 @@ score = round(100 × Σ(weight_i × subscore_i) / Σ(weight_i))
 
 ### 7.1 Accounts and household
 
-- Two separate logins (email magic link or passkey; no shared password).
+- Two separate logins, each with an email magic link and, if the member sets one, their own password. ✅ Decided: personal passwords are allowed, never a shared one. Passkeys are ⏭️ Later.
 - A household is created by the first user, who invites the second by email.
 - Both users see the same listings, statuses, notes and finances.
 - Each user has their own slider weights, alert threshold and language choice.
@@ -369,3 +369,4 @@ Each question raised while writing the spec, and its outcome. Numbering is kept 
 | 2026-12-19 | Spec finalized as v1.0: remaining questions given labelled defaults (🟡) or moved to later (⏭️). | §12 |
 | 2026-12-19 | 🟡 The first two source adapters are Qasa and Simrishamns Bostäder's own site, not Boio (no Simrishamn listings there). | §5, §11, Q6 |
 | 2026-12-19 | 🟡 Scores are computed on read from each user's weights, not stored, so sliders re-rank at once; the commute factor waits for places (7.8). Until search areas (7.10) exist, the center is Stortorget in Simrishamn. | §6, §8 |
+| 2026-12-19 | Members can set their own password and sign in with it, next to the email link (the built-in email service allows only a few sign-in emails an hour). No shared password. | §7.1 |
