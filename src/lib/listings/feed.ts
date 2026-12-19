@@ -1,11 +1,51 @@
 // Rules for the listing feed (spec 7.2) that don't depend on the page: which
 // listings count as new, which stamp a coupon gets, and filters in the URL.
+import type { MonthlyCost, RentCheck } from '#lib/costs.ts';
 import type { ScoredListing } from '#lib/scoring.ts';
 import type {
+	Listing,
 	ListingSourceName,
 	ListingStatusName,
 	ListingType
 } from '#lib/supabase/database.types.ts';
+
+/** A listing as the feed's load shapes it (src/routes/(app)/+page.server.ts). */
+export type FeedListing = Pick<
+	Listing,
+	| 'id'
+	| 'title'
+	| 'address'
+	| 'area'
+	| 'lat'
+	| 'lng'
+	| 'type'
+	| 'rooms'
+	| 'size_m2'
+	| 'rent_sek'
+	| 'available_from'
+	| 'first_seen_at'
+> & {
+	sources: { source: ListingSourceName; posted_at: string | null }[];
+	image: string | null;
+	status: ListingStatusName;
+	viewingAt: string | null;
+	notInterested: boolean;
+};
+
+/**
+ * A listing with everything the feed works out for it: its score, whether a
+ * hard filter hides it, the stamp it carries, its monthly cost and whether it
+ * is new. The list and the map both show these, so the score is made once.
+ */
+export type FeedItem = {
+	listing: FeedListing;
+	result: ScoredListing;
+	hidden: ScoredListing['hidden'];
+	verdict: Verdict | null;
+	cost: MonthlyCost | null;
+	check: RentCheck | null;
+	isNew: boolean;
+};
 
 /**
  * Listings outside a hard filter (too expensive, too far away) are hidden
@@ -70,10 +110,18 @@ export type FeedView = 'all' | 'saved' | 'not_interested';
 
 export type FeedFilters = {
 	view: FeedView;
+	/** The list of key tags, or the same listings as pins on a map (spec 7.8). */
+	layout: FeedLayout;
 	source: '' | ListingSourceName;
 	type: '' | ListingType;
 	showHidden: boolean;
+	/** Only listings that have no coordinates, so they are not on the map. */
+	noPosition: boolean;
+	/** The listing selected on the map, '' for none. */
+	selected: string;
 };
+
+export type FeedLayout = 'list' | 'map';
 
 /** Which view a listing belongs to besides "all". */
 export function listingView(listing: {
@@ -143,6 +191,7 @@ const SOURCES: readonly ListingSourceName[] = [
 	'boio'
 ];
 const TYPES: readonly ListingType[] = ['apartment', 'house', 'room', 'other'];
+const LAYOUTS: readonly FeedLayout[] = ['list', 'map'];
 const VIEWS: readonly FeedView[] = ['all', 'saved', 'not_interested'];
 const VIEW_PARAM: Record<FeedView, string> = {
 	all: '',
@@ -157,11 +206,16 @@ function oneOf<T extends string>(value: string | null, allowed: readonly T[]): '
 /** Filters kept in the URL, so they survive a reload and the way back from a listing. */
 export function filtersFromUrl(params: Pick<URLSearchParams, 'get'>): FeedFilters {
 	const view = VIEWS.find((v) => v !== 'all' && VIEW_PARAM[v] === params.get('view')) ?? 'all';
+	const selected = params.get('selected') ?? '';
 	return {
 		view,
+		layout: oneOf(params.get('layout'), LAYOUTS) || 'list',
 		source: oneOf(params.get('source'), SOURCES),
 		type: oneOf(params.get('type'), TYPES),
-		showHidden: params.get('hidden') === '1'
+		showHidden: params.get('hidden') === '1',
+		noPosition: params.get('position') === 'none',
+		// Only on the map; an id that is not a listing id is ignored.
+		selected: UUID.test(selected) ? selected : ''
 	};
 }
 
@@ -173,19 +227,26 @@ export function filtersToUrl(
 	const next = new URLSearchParams(params.toString());
 	const set = (key: string, value: string) => (value ? next.set(key, value) : next.delete(key));
 	set('view', VIEW_PARAM[filters.view]);
+	set('layout', filters.layout === 'map' ? 'map' : '');
 	set('source', filters.source);
 	set('type', filters.type);
 	set('hidden', filters.showHidden ? '1' : '');
+	set('position', filters.noPosition ? 'none' : '');
+	set('selected', filters.layout === 'map' ? filters.selected : '');
 	return next;
 }
 
-/** True when the source or type filter narrows the feed (the view is not a filter). */
+/**
+ * True when the source or type filter narrows the feed. The view, the layout
+ * and the selected listing are not filters.
+ */
 export function hasFilters(filters: FeedFilters): boolean {
-	return Boolean(filters.source || filters.type || filters.showHidden);
+	return Boolean(filters.source || filters.type || filters.showHidden || filters.noPosition);
 }
 
-export const NO_FILTERS: Omit<FeedFilters, 'view'> = {
+export const NO_FILTERS: Omit<FeedFilters, 'view' | 'layout' | 'selected'> = {
 	source: '',
 	type: '',
-	showHidden: false
+	showHidden: false,
+	noPosition: false
 };

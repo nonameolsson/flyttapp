@@ -1,0 +1,217 @@
+// The map view of the feed (spec 7.8), the parts that need no map: which
+// listings become pins, what a pin looks like, and where the map starts.
+import type { AreaCenter } from '#lib/area.ts';
+import type { FeedItem } from '#lib/listings/feed.ts';
+import type { ListingStatusName } from '#lib/supabase/database.types.ts';
+
+/**
+ * How a pin is filled. Strong matches (at the member's alert threshold, the
+ * feed's own `verdict`) are lit like the logo's window; listings set aside
+ * (outside a hard filter, or marked not interested) are dashed like their
+ * coupon; the rest are plain stock.
+ */
+export type PinBand = 'strong' | 'normal' | 'set_aside';
+
+/** Where the household's own application stands, as far as a pin shows it. */
+export type PinMark = 'none' | 'acted' | 'signed';
+
+export type PinProperties = {
+	id: string;
+	score: number;
+	band: PinBand;
+	/** The "Ny" dot, as on the key tag. */
+	isNew: boolean;
+	status: ListingStatusName;
+	/** Acted on (saved or further along) gets the status flag; a signed home is filled with the key. */
+	mark: PinMark;
+};
+
+export type PinFeature = {
+	type: 'Feature';
+	properties: PinProperties;
+	geometry: { type: 'Point'; coordinates: [lng: number, lat: number] };
+};
+
+export type PinCollection = { type: 'FeatureCollection'; features: PinFeature[] };
+
+type Positioned<T extends FeedItem> = T & {
+	listing: T['listing'] & { lat: number; lng: number };
+};
+
+/** Listings entered by hand have no coordinates, and some fetched ones lack them. */
+export function listingHasPosition(listing: { lat: number | null; lng: number | null }): boolean {
+	const { lat, lng } = listing;
+	return (
+		lat !== null &&
+		lng !== null &&
+		Number.isFinite(lat) &&
+		Number.isFinite(lng) &&
+		Math.abs(lat) <= 90 &&
+		Math.abs(lng) <= 180
+	);
+}
+
+export function hasPosition<T extends FeedItem>(item: T): item is Positioned<T> {
+	return listingHasPosition(item.listing);
+}
+
+export function pinBand(
+	item: Pick<FeedItem, 'hidden' | 'verdict'> & {
+		listing: Pick<FeedItem['listing'], 'notInterested'>;
+	}
+): PinBand {
+	if (item.hidden || item.listing.notInterested) return 'set_aside';
+	return item.verdict === 'strong_match' ? 'strong' : 'normal';
+}
+
+export function pinMark(status: ListingStatusName): PinMark {
+	if (status === 'new') return 'none';
+	return status === 'signed' ? 'signed' : 'acted';
+}
+
+/** The pins for the listings that have a position, as GeoJSON for the map's source. */
+export function pinFeatures(items: readonly FeedItem[]): PinCollection {
+	const features: PinFeature[] = [];
+	for (const item of items) {
+		if (!hasPosition(item)) continue;
+		features.push({
+			type: 'Feature',
+			properties: {
+				id: item.listing.id,
+				score: item.result.score,
+				band: pinBand(item),
+				isNew: item.isNew,
+				status: item.listing.status,
+				mark: pinMark(item.listing.status)
+			},
+			geometry: { type: 'Point', coordinates: [item.listing.lng, item.listing.lat] }
+		});
+	}
+	return { type: 'FeatureCollection', features };
+}
+
+/** How many listings can't be shown on the map for lack of a position. */
+export function countWithoutPosition(items: readonly FeedItem[]): number {
+	return items.filter((item) => !hasPosition(item)).length;
+}
+
+export type Bounds = [[west: number, south: number], [east: number, north: number]];
+
+/** Southern Sweden, for a household that has neither pins nor search areas. */
+export const DEFAULT_BOUNDS: Bounds = [
+	[11, 55.3],
+	[16, 58]
+];
+
+/** How far a single point is padded, in degrees, so the map does not zoom into it. */
+const MIN_SPAN = 0.04;
+
+function boundsOf(points: readonly [number, number][]): Bounds | null {
+	if (points.length === 0) return null;
+	let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
+	for (const [lng, lat] of points) {
+		west = Math.min(west, lng);
+		east = Math.max(east, lng);
+		south = Math.min(south, lat);
+		north = Math.max(north, lat);
+	}
+	// A lone point, or points on top of each other, get a small area around them.
+	const pad = (low: number, high: number): [number, number] =>
+		high - low < MIN_SPAN
+			? [(low + high) / 2 - MIN_SPAN / 2, (low + high) / 2 + MIN_SPAN / 2]
+			: [low, high];
+	[west, east] = pad(west, east);
+	[south, north] = pad(south, north);
+	return [
+		[west, south],
+		[east, north]
+	];
+}
+
+/**
+ * What the map first shows: all the pins; without pins the household's search
+ * areas; without those southern Sweden.
+ */
+export function fitBounds(pins: PinCollection, areas: readonly { center: AreaCenter }[]): Bounds {
+	return (
+		boundsOf(pins.features.map((f) => f.geometry.coordinates)) ??
+		boundsOf(areas.map(({ center }) => [center.lng, center.lat])) ??
+		DEFAULT_BOUNDS
+	);
+}
+
+const EARTH_RADIUS_KM = 6371;
+
+/**
+ * A closed ring of points `km` from a center, for drawing the search radius.
+ * Uses the same great-circle distance as the score's `distanceKm`, so the
+ * ring sits where "too far" begins.
+ */
+export function circleRing(
+	center: AreaCenter,
+	km: number,
+	steps = 64
+): [lng: number, lat: number][] {
+	const rad = Math.PI / 180;
+	const lat1 = center.lat * rad;
+	const lng1 = center.lng * rad;
+	const angular = km / EARTH_RADIUS_KM;
+	const ring: [number, number][] = [];
+	for (let i = 0; i < steps; i++) {
+		const bearing = (i / steps) * 2 * Math.PI;
+		const lat2 = Math.asin(
+			Math.sin(lat1) * Math.cos(angular) + Math.cos(lat1) * Math.sin(angular) * Math.cos(bearing)
+		);
+		const lng2 =
+			lng1 +
+			Math.atan2(
+				Math.sin(bearing) * Math.sin(angular) * Math.cos(lat1),
+				Math.cos(angular) - Math.sin(lat1) * Math.sin(lat2)
+			);
+		ring.push([((lng2 / rad + 540) % 360) - 180, lat2 / rad]);
+	}
+	ring.push(ring[0]);
+	return ring;
+}
+
+export type AreaMarkProperties = { id: string; name: string };
+
+export type AreaFeature =
+	| {
+			type: 'Feature';
+			properties: AreaMarkProperties;
+			geometry: { type: 'Point'; coordinates: [number, number] };
+	  }
+	| {
+			type: 'Feature';
+			properties: AreaMarkProperties;
+			geometry: { type: 'LineString'; coordinates: [number, number][] };
+	  };
+
+/**
+ * Each search area as a mark at its center and a ring at the search radius.
+ * The ring is a line, since only its outline is drawn.
+ */
+export function areaFeatures(
+	areas: readonly { id: string; name: string; center: AreaCenter }[],
+	radiusKm: number
+): { centers: AreaFeature[]; rings: AreaFeature[] } {
+	const centers: AreaFeature[] = [];
+	const rings: AreaFeature[] = [];
+	for (const area of areas) {
+		const properties = { id: area.id, name: area.name };
+		centers.push({
+			type: 'Feature',
+			properties,
+			geometry: { type: 'Point', coordinates: [area.center.lng, area.center.lat] }
+		});
+		if (radiusKm > 0) {
+			rings.push({
+				type: 'Feature',
+				properties,
+				geometry: { type: 'LineString', coordinates: circleRing(area.center, radiusKm) }
+			});
+		}
+	}
+	return { centers, rings };
+}

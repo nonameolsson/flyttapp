@@ -1208,6 +1208,47 @@ label.slider .muted {
 	letter-spacing: 0;
 }
 
+/* The views and the Lista / Karta switch share a row; the switch wraps under them on a narrow phone */
+.feed-bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	margin: 0 0 0.75rem;
+}
+
+.feed-bar .feed-views {
+	margin: 0;
+	flex: 1 1 18rem;
+}
+
+.feed-bar .feed-layouts {
+	flex: 1 1 10rem;
+}
+
+@media (min-width: 40rem) {
+	.feed-bar .feed-layouts {
+		flex: 0 0 11rem;
+	}
+}
+
+.map-loading {
+	margin: 1rem 0;
+}
+
+/* Switching Lista / Karta only crossfades */
+@media (prefers-reduced-motion: no-preference) {
+	.map-view,
+	#listings {
+		animation: layout-in 160ms ease-out;
+	}
+
+	@keyframes layout-in {
+		from {
+			opacity: 0;
+		}
+	}
+}
+
 /* Saved view: one group per stage, headed like a ticket section */
 .saved-group + .saved-group {
 	margin-top: 1.25rem;
@@ -1693,7 +1734,7 @@ label.slider .muted {
 		max-width: 70.5rem;
 	}
 
-	main:not(:has(.listings, .feed-views, .listing-page)) > * {
+	main:not(:has(.listings, .feed-views, .map-view, .listing-page)) > * {
 		max-width: 44.5rem;
 	}
 

@@ -1,0 +1,194 @@
+import { describe, expect, it } from 'vitest';
+import type { FeedItem, FeedListing } from '#lib/listings/feed.ts';
+import { distanceKm } from '#lib/scoring.ts';
+import {
+	areaFeatures,
+	circleRing,
+	countWithoutPosition,
+	DEFAULT_BOUNDS,
+	fitBounds,
+	hasPosition,
+	pinBand,
+	pinMark,
+	pinFeatures
+} from './pins.ts';
+
+function item(
+	id: string,
+	options: {
+		lat?: number | null;
+		lng?: number | null;
+		score?: number;
+		verdict?: FeedItem['verdict'];
+		hidden?: FeedItem['hidden'];
+		notInterested?: boolean;
+		isNew?: boolean;
+		status?: FeedListing['status'];
+	} = {}
+): FeedItem {
+	return {
+		listing: {
+			id,
+			title: null,
+			address: 'Storgatan 1',
+			area: 'Simrishamn',
+			lat: options.lat === undefined ? 55.5565 : options.lat,
+			lng: options.lng === undefined ? 14.3532 : options.lng,
+			type: 'apartment',
+			rooms: 2,
+			size_m2: 50,
+			rent_sek: 9000,
+			available_from: null,
+			first_seen_at: '2026-12-01T10:00:00Z',
+			sources: [],
+			image: null,
+			status: options.status ?? 'new',
+			viewingAt: null,
+			notInterested: options.notInterested ?? false
+		},
+		result: {
+			score: options.score ?? 60,
+			factors: [],
+			missing: [],
+			overBudget: false,
+			hidden: options.hidden ?? null,
+			effectiveRent: 9000,
+			distanceKm: 1
+		},
+		hidden: options.hidden ?? null,
+		verdict: options.verdict ?? null,
+		cost: null,
+		check: null,
+		isNew: options.isNew ?? false
+	};
+}
+
+describe('pin bands', () => {
+	it('lights strong matches, dashes set-aside listings and leaves the rest plain', () => {
+		expect(pinBand(item('a', { verdict: 'strong_match' }))).toBe('strong');
+		expect(pinBand(item('a'))).toBe('normal');
+		expect(pinBand(item('a', { verdict: 'over_budget' }))).toBe('normal');
+		expect(pinBand(item('a', { hidden: 'too_far', verdict: 'too_far' }))).toBe('set_aside');
+		expect(pinBand(item('a', { notInterested: true }))).toBe('set_aside');
+	});
+
+	it('lets a set-aside listing win over a strong match', () => {
+		expect(pinBand(item('a', { verdict: 'strong_match', notInterested: true }))).toBe('set_aside');
+	});
+});
+
+describe('pin marks', () => {
+	it('marks acted-on listings, and a signed home on its own', () => {
+		expect(pinMark('new')).toBe('none');
+		expect(pinMark('saved')).toBe('acted');
+		expect(pinMark('rejected')).toBe('acted');
+		expect(pinMark('signed')).toBe('signed');
+	});
+});
+
+describe('pins', () => {
+	it('turns listings with a position into points with their score, band and marks', () => {
+		const pins = pinFeatures([
+			item('a', { score: 91, verdict: 'strong_match', isNew: true, lat: 55.5, lng: 14.3 }),
+			item('b', { score: 40, status: 'saved' })
+		]);
+		expect(pins.type).toBe('FeatureCollection');
+		expect(pins.features).toHaveLength(2);
+		expect(pins.features[0]).toEqual({
+			type: 'Feature',
+			properties: {
+				id: 'a',
+				score: 91,
+				band: 'strong',
+				isNew: true,
+				status: 'new',
+				mark: 'none'
+			},
+			// GeoJSON puts longitude first.
+			geometry: { type: 'Point', coordinates: [14.3, 55.5] }
+		});
+		expect(pins.features[1].properties).toMatchObject({
+			id: 'b',
+			band: 'normal',
+			status: 'saved',
+			mark: 'acted'
+		});
+	});
+
+	it('skips listings without a position, and counts them', () => {
+		const items = [
+			item('a'),
+			item('manual', { lat: null, lng: null }),
+			item('half', { lat: 55.5, lng: null }),
+			item('nan', { lat: Number.NaN, lng: 14 }),
+			item('far', { lat: 123, lng: 14 })
+		];
+		expect(pinFeatures(items).features.map((f) => f.properties.id)).toEqual(['a']);
+		expect(countWithoutPosition(items)).toBe(4);
+		expect(hasPosition(items[0])).toBe(true);
+		expect(hasPosition(items[1])).toBe(false);
+	});
+
+	it('is empty without listings', () => {
+		expect(pinFeatures([]).features).toEqual([]);
+		expect(countWithoutPosition([])).toBe(0);
+	});
+});
+
+describe('where the map starts', () => {
+	const areas = [{ center: { lat: 55.5565, lng: 14.3532 } }];
+
+	it('fits all pins', () => {
+		const pins = pinFeatures([
+			item('a', { lat: 55.4, lng: 14.1 }),
+			item('b', { lat: 55.7, lng: 14.6 }),
+			item('c', { lat: 55.5, lng: 14.3 })
+		]);
+		expect(fitBounds(pins, areas)).toEqual([
+			[14.1, 55.4],
+			[14.6, 55.7]
+		]);
+	});
+
+	it('pads a single pin, so the map does not zoom all the way in', () => {
+		const [[west, south], [east, north]] = fitBounds(pinFeatures([item('a')]), []);
+		expect(east - west).toBeGreaterThan(0.02);
+		expect(north - south).toBeGreaterThan(0.02);
+		expect((west + east) / 2).toBeCloseTo(14.3532);
+		expect((south + north) / 2).toBeCloseTo(55.5565);
+	});
+
+	it('falls back to the search areas, then to southern Sweden', () => {
+		const none = pinFeatures([item('manual', { lat: null, lng: null })]);
+		const [[west], [east]] = fitBounds(none, areas);
+		expect(west).toBeLessThan(14.3532);
+		expect(east).toBeGreaterThan(14.3532);
+		expect(fitBounds(none, [])).toEqual(DEFAULT_BOUNDS);
+	});
+});
+
+describe('search radius', () => {
+	const center = { lat: 55.5565, lng: 14.3532 };
+
+	it('draws a closed ring whose points are the radius from the center', () => {
+		const ring = circleRing(center, 10);
+		expect(ring[0]).toEqual(ring[ring.length - 1]);
+		expect(ring).toHaveLength(65);
+		for (const [lng, lat] of ring) {
+			expect(distanceKm(center, { lat, lng })).toBeCloseTo(10, 1);
+		}
+	});
+
+	it('gives each area a center mark and a ring, and no ring without a radius', () => {
+		const areas = [
+			{ id: 'a', name: 'Simrishamn', center },
+			{ id: 'b', name: 'Ystad', center: { lat: 55.43, lng: 13.82 } }
+		];
+		const { centers, rings } = areaFeatures(areas, 15);
+		expect(centers.map((c) => c.properties.name)).toEqual(['Simrishamn', 'Ystad']);
+		expect(centers[0].geometry).toEqual({ type: 'Point', coordinates: [14.3532, 55.5565] });
+		expect(rings).toHaveLength(2);
+		expect(rings[0].geometry.type).toBe('LineString');
+		expect(areaFeatures(areas, 0).rings).toEqual([]);
+	});
+});

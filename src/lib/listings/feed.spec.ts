@@ -71,9 +71,17 @@ describe('filters in the URL', () => {
 		const filters = filtersFromUrl(
 			new URLSearchParams('view=saved&source=qasa&type=castle&hidden=1')
 		);
-		expect(filters).toEqual({ view: 'saved', source: 'qasa', type: '', showHidden: true });
+		expect(filters).toEqual({
+			view: 'saved',
+			layout: 'list',
+			source: 'qasa',
+			type: '',
+			showHidden: true,
+			noPosition: false,
+			selected: ''
+		});
 		expect(hasFilters(filters)).toBe(true);
-		expect(hasFilters({ ...NO_FILTERS, view: 'saved' })).toBe(false);
+		expect(hasFilters({ ...filters, ...NO_FILTERS })).toBe(false);
 		expect(filtersFromUrl(new URLSearchParams('view=castle')).view).toBe('all');
 		expect(filtersFromUrl(new URLSearchParams('view=not-interested')).view).toBe('not_interested');
 	});
@@ -82,12 +90,47 @@ describe('filters in the URL', () => {
 		const params = filtersToUrl(new URLSearchParams(`new=${ID_A}&view=saved`), {
 			...NO_FILTERS,
 			view: 'all',
+			layout: 'list',
+			selected: '',
 			type: 'house'
 		});
 		expect(params.toString()).toBe(`new=${ID_A}&type=house`);
 		expect(
-			filtersToUrl(new URLSearchParams(), { ...NO_FILTERS, view: 'not_interested' }).toString()
+			filtersToUrl(new URLSearchParams(), {
+				...NO_FILTERS,
+				view: 'not_interested',
+				layout: 'list',
+				selected: ''
+			}).toString()
 		).toBe('view=not-interested');
+	});
+
+	it('keeps the map layout and its selected listing in the URL', () => {
+		const filters = filtersFromUrl(new URLSearchParams(`layout=map&selected=${ID_A}`));
+		expect(filters.layout).toBe('map');
+		expect(filters.selected).toBe(ID_A);
+		expect(filtersToUrl(new URLSearchParams(), filters).toString()).toBe(
+			`layout=map&selected=${ID_A}`
+		);
+		// The list is the default, so it stays out of the URL, and so does a
+		// selection nobody can see there.
+		expect(filtersToUrl(new URLSearchParams(), { ...filters, layout: 'list' }).toString()).toBe('');
+		// Neither the layout nor the selection narrows the feed.
+		expect(hasFilters(filters)).toBe(false);
+	});
+
+	it('ignores unknown layouts and selections that are not listing ids', () => {
+		const filters = filtersFromUrl(new URLSearchParams('layout=globe&selected=nope'));
+		expect(filters.layout).toBe('list');
+		expect(filters.selected).toBe('');
+	});
+
+	it('filters to the listings without a position', () => {
+		const filters = filtersFromUrl(new URLSearchParams('position=none'));
+		expect(filters.noPosition).toBe(true);
+		expect(hasFilters(filters)).toBe(true);
+		expect(filtersToUrl(new URLSearchParams(), filters).toString()).toBe('position=none');
+		expect(filtersFromUrl(new URLSearchParams('position=any')).noPosition).toBe(false);
 	});
 });
 
