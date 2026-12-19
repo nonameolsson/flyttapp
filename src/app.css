@@ -1,37 +1,178 @@
+/* Fonts, self-hosted: Barlow (body), Barlow Condensed (labels, headings), Courier Prime (carbon numerals) */
+@font-face {
+	font-family: 'Barlow';
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url('/fonts/barlow-400-latin.woff2') format('woff2');
+	unicode-range:
+		U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+		U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+	font-family: 'Barlow';
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url('/fonts/barlow-400-latin-ext.woff2') format('woff2');
+	unicode-range:
+		U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB,
+		U+20AD-20C4, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+	font-family: 'Barlow';
+	font-style: normal;
+	font-weight: 500;
+	font-display: swap;
+	src: url('/fonts/barlow-500-latin.woff2') format('woff2');
+	unicode-range:
+		U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+		U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+	font-family: 'Barlow';
+	font-style: normal;
+	font-weight: 500;
+	font-display: swap;
+	src: url('/fonts/barlow-500-latin-ext.woff2') format('woff2');
+	unicode-range:
+		U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB,
+		U+20AD-20C4, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+	font-family: 'Barlow';
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url('/fonts/barlow-700-latin.woff2') format('woff2');
+	unicode-range:
+		U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+		U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+	font-family: 'Barlow';
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url('/fonts/barlow-700-latin-ext.woff2') format('woff2');
+	unicode-range:
+		U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB,
+		U+20AD-20C4, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+	font-family: 'Barlow Condensed';
+	font-style: normal;
+	font-weight: 500;
+	font-display: swap;
+	src: url('/fonts/barlow-condensed-500-latin.woff2') format('woff2');
+	unicode-range:
+		U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+		U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+	font-family: 'Barlow Condensed';
+	font-style: normal;
+	font-weight: 500;
+	font-display: swap;
+	src: url('/fonts/barlow-condensed-500-latin-ext.woff2') format('woff2');
+	unicode-range:
+		U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB,
+		U+20AD-20C4, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+	font-family: 'Barlow Condensed';
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url('/fonts/barlow-condensed-700-latin.woff2') format('woff2');
+	unicode-range:
+		U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+		U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+	font-family: 'Barlow Condensed';
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url('/fonts/barlow-condensed-700-latin-ext.woff2') format('woff2');
+	unicode-range:
+		U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB,
+		U+20AD-20C4, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+	font-family: 'Courier Prime';
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url('/fonts/courier-prime-700-latin.woff2') format('woff2');
+	unicode-range:
+		U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+		U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+	font-family: 'Courier Prime';
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url('/fonts/courier-prime-700-latin-ext.woff2') format('woff2');
+	unicode-range:
+		U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB,
+		U+20AD-20C4, U+2C60-2C7F, U+A720-A7FF;
+}
+
 :root {
-	--color-bg: #f7f5f0;
+	/* Ticket wallet: carrier navy shell, coupon stock, carbon numerals, rubber stamps */
+	--color-navy: #14295a;
+	--color-navy-text: #ffffff;
+	--color-navy-muted: #b4c0dc;
+	--color-red: #c62a26;
+	--color-red-text: #ffffff;
+	--color-bg: #e3e7ee;
 	--color-surface: #ffffff;
-	--color-text: #1d2422;
-	--color-muted: #5d6965;
-	--color-accent: #1f5f5b;
+	--color-text: #141c2b;
+	--color-muted: #4a5670;
+	--color-border: #c3c9d4;
+	--color-carbon: #4b2a7a;
+	--color-accent: #14295a;
 	--color-accent-text: #ffffff;
-	--color-border: #d9d5cc;
-	--color-error: #a3261b;
-	--color-success: #2d6a2f;
-	--radius: 10px;
+	--color-error: #c62a26;
+	--color-success: #1d7a43;
+	--color-warn-tint: #fbeaea;
+	--color-keyline: #14295a;
+	--chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%2314295a' stroke-width='2'/%3E%3C/svg%3E");
+	--radius: 3px;
+	--font-body: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
+	--font-label: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+	--font-carbon: 'Courier Prime', 'Courier New', monospace;
 	color-scheme: light dark;
-	font-family:
-		system-ui,
-		-apple-system,
-		'Segoe UI',
-		Roboto,
-		sans-serif;
+	font-family: var(--font-body);
 	line-height: 1.5;
 	color: var(--color-text);
 	background: var(--color-bg);
+	accent-color: var(--color-navy);
 }
 
 @media (prefers-color-scheme: dark) {
 	:root {
-		--color-bg: #141a19;
-		--color-surface: #1d2523;
-		--color-text: #e8ece9;
-		--color-muted: #9aa7a2;
-		--color-accent: #5fb3a9;
-		--color-accent-text: #0d1413;
-		--color-border: #34403d;
-		--color-error: #ff8a7d;
-		--color-success: #8fd18f;
+		--color-navy: #0d1a3d;
+		--color-navy-text: #ffffff;
+		--color-navy-muted: #9fabcb;
+		--color-red: #c8342d;
+		--color-red-text: #ffffff;
+		--color-bg: #0a1128;
+		--color-surface: #151f3d;
+		--color-text: #e9ecf4;
+		--color-muted: #a3adc6;
+		--color-border: #2f3b5e;
+		--color-carbon: #c3adf0;
+		--color-accent: #9db4ec;
+		--color-accent-text: #0a1128;
+		--color-error: #ff7a70;
+		--color-success: #6fd39b;
+		--color-warn-tint: #3a1a24;
+		--color-keyline: #51628f;
+		--chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%239db4ec' stroke-width='2'/%3E%3C/svg%3E");
+		accent-color: #9db4ec;
 	}
 }
 
@@ -39,24 +180,67 @@
 	box-sizing: border-box;
 }
 
+::selection {
+	background: color-mix(in srgb, var(--color-carbon) 25%, transparent);
+}
+
+:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+
 body {
 	margin: 0;
+	scrollbar-color: var(--color-border) var(--color-bg);
 }
 
 main {
 	max-width: 46rem;
 	margin: 0 auto;
-	padding: 1rem;
+	padding: 1rem 0.75rem 2rem;
+}
+
+/* Sign-in and onboarding: one coupon on the navy wallet */
+:root:has(main.narrow) {
+	background: var(--color-navy);
 }
 
 main.narrow {
 	max-width: 26rem;
-	padding-top: 3rem;
+	margin: 3rem auto;
+	padding: 0 1.25rem 1.5rem;
+	background: var(--color-surface);
+	border-radius: var(--radius);
+}
+
+main.narrow > h1:first-child {
+	margin: 0 -1.25rem 1.25rem;
+	padding: 1rem 1.25rem 0.85rem;
+	border-bottom: 2px dashed var(--color-border);
+	letter-spacing: 0.14em;
+}
+
+@media (max-width: 30rem) {
+	main.narrow {
+		margin: 1.5rem 0.75rem;
+	}
+}
+
+h1,
+h2,
+legend,
+summary {
+	font-family: var(--font-label);
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	text-wrap: balance;
 }
 
 h1 {
-	font-size: 1.6rem;
-	margin: 0.5rem 0 1rem;
+	font-size: 2rem;
+	line-height: 1.15;
+	margin: 0.75rem 0 1rem;
 }
 
 h2 {
@@ -66,47 +250,85 @@ h2 {
 
 a {
 	color: var(--color-accent);
+	text-underline-offset: 0.18em;
 }
 
+/* App shell: navy header with a jet-red rule */
+
 .app-header {
+	background: var(--color-navy);
+	color: var(--color-navy-text);
+	border-bottom: 4px solid var(--color-red);
+	padding: 0.85rem 0.75rem 0;
+}
+
+.app-header .bar {
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: 0.5rem 1rem;
-	padding: 0.75rem 1rem;
-	background: var(--color-surface);
-	border-bottom: 1px solid var(--color-border);
+	gap: 1rem;
+	max-width: 44.5rem;
+	margin: 0 auto;
 }
 
 .app-header .brand {
+	font-family: var(--font-label);
 	font-weight: 700;
+	font-size: 1.25rem;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
 	text-decoration: none;
-	color: var(--color-text);
+	color: var(--color-navy-text);
+}
+
+.app-header button.link {
+	color: var(--color-navy-muted);
+	font-size: 0.875rem;
 }
 
 .app-header nav {
 	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.25rem 1rem;
+	gap: 1.25rem;
+	max-width: 44.5rem;
+	margin: 0.6rem auto 0;
+	overflow-x: auto;
+	scrollbar-width: none;
 }
 
 .app-header nav a {
+	font-family: var(--font-label);
+	font-weight: 700;
+	font-size: 1.05rem;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
 	text-decoration: none;
+	color: var(--color-navy-muted);
+	padding: 0.25rem 0 0.6rem;
+	white-space: nowrap;
+	border-bottom: 3px solid transparent;
+}
+
+.app-header nav a:hover {
+	color: var(--color-navy-text);
 }
 
 .app-header nav a[aria-current='page'] {
-	font-weight: 600;
-	text-decoration: underline;
+	color: var(--color-navy-text);
+	border-bottom-color: var(--color-navy-text);
 }
+
+.app-header :focus-visible {
+	outline-color: var(--color-navy-text);
+}
+
+/* Coupon stock */
 
 .card {
 	background: var(--color-surface);
 	border: 1px solid var(--color-border);
 	border-radius: var(--radius);
 	padding: 1rem;
-	margin-bottom: 1rem;
+	margin-bottom: 0.75rem;
 }
 
 form {
@@ -126,25 +348,89 @@ form.inline {
 label {
 	display: grid;
 	gap: 0.25rem;
-	font-weight: 500;
+	font-family: var(--font-label);
+	font-weight: 700;
+	letter-spacing: 0.02em;
+}
+
+label .muted,
+label .small {
+	font-family: var(--font-body);
+	font-weight: 400;
+	letter-spacing: 0;
 }
 
 label.checkbox {
 	display: flex;
 	align-items: flex-start;
 	gap: 0.5rem;
+	font-family: var(--font-body);
 	font-weight: 400;
+	letter-spacing: 0;
 }
 
 input,
-select {
+select,
+textarea {
 	font: inherit;
-	padding: 0.5rem 0.6rem;
+	font-family: var(--font-body);
+	font-weight: 400;
+	letter-spacing: 0;
+	padding: 0.55rem 0.65rem;
 	border: 1px solid var(--color-border);
-	border-radius: 6px;
-	background: var(--color-bg);
+	border-radius: var(--radius);
+	background: var(--color-surface);
 	color: var(--color-text);
 	width: 100%;
+}
+
+input:hover,
+select:hover,
+textarea:hover {
+	border-color: var(--color-muted);
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+	outline-offset: 0;
+	border-color: var(--color-accent);
+}
+
+textarea {
+	resize: vertical;
+}
+
+select {
+	appearance: none;
+	padding-right: 2rem;
+	background: var(--color-surface) var(--chevron) no-repeat right 0.7rem center / 0.75rem;
+}
+
+/* Disclosure: one authored chevron instead of the browser marker */
+summary {
+	list-style: none;
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+summary::-webkit-details-marker {
+	display: none;
+}
+
+summary::before {
+	content: '';
+	flex: none;
+	width: 0.75rem;
+	height: 0.5rem;
+	background: var(--chevron) no-repeat center / contain;
+	transform: rotate(-90deg);
+	transition: transform 150ms ease-out;
+}
+
+details[open] > summary::before {
+	transform: none;
 }
 
 input[type='checkbox'] {
@@ -152,28 +438,84 @@ input[type='checkbox'] {
 	margin-top: 0.3rem;
 }
 
-input[aria-invalid='true'] {
+input[aria-invalid='true'],
+textarea[aria-invalid='true'],
+select[aria-invalid='true'] {
 	border-color: var(--color-error);
 }
 
-button {
-	font: inherit;
-	font-weight: 600;
-	padding: 0.55rem 1rem;
-	border: none;
-	border-radius: 6px;
-	background: var(--color-accent);
-	color: var(--color-accent-text);
+/* Buttons: jet red for the main action, navy outline for the rest */
+
+button,
+a.button {
+	display: inline-block;
+	font-family: var(--font-label);
+	font-size: 0.95rem;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	text-decoration: none;
+	padding: 0.6rem 1.1rem;
+	border: 1px solid var(--color-red);
+	border-radius: var(--radius);
+	background: var(--color-red);
+	color: var(--color-red-text);
 	cursor: pointer;
 	justify-self: start;
+	transition: background-color 120ms ease-out;
+}
+
+button:hover,
+a.button:hover {
+	background: color-mix(in srgb, var(--color-red) 85%, black);
+}
+
+button:active,
+a.button:active {
+	background: color-mix(in srgb, var(--color-red) 70%, black);
+}
+
+button:disabled {
+	opacity: 0.45;
+	cursor: default;
+	background: var(--color-red);
 }
 
 button.link {
 	background: none;
+	border: none;
 	color: var(--color-accent);
 	padding: 0;
+	font-family: var(--font-body);
 	font-weight: 400;
+	letter-spacing: 0;
+	text-transform: none;
 	text-decoration: underline;
+	text-underline-offset: 0.18em;
+}
+
+button.link:hover {
+	background: none;
+}
+
+button.secondary {
+	background: transparent;
+	color: var(--color-accent);
+	border-color: var(--color-keyline);
+}
+
+button.secondary:hover {
+	background: color-mix(in srgb, var(--color-keyline) 10%, transparent);
+}
+
+button.danger {
+	background: transparent;
+	color: var(--color-error);
+	border-color: var(--color-error);
+}
+
+button.danger:hover {
+	background: var(--color-warn-tint);
 }
 
 fieldset {
@@ -186,8 +528,8 @@ fieldset {
 }
 
 legend {
-	font-weight: 700;
-	padding: 0 0.25rem;
+	font-size: 0.95rem;
+	padding: 0 0.35rem;
 }
 
 .row {
@@ -217,51 +559,62 @@ li {
 	margin-bottom: 0.35rem;
 }
 
-textarea {
-	font: inherit;
-	padding: 0.5rem 0.6rem;
-	border: 1px solid var(--color-border);
-	border-radius: 6px;
-	background: var(--color-bg);
-	color: var(--color-text);
-	width: 100%;
-	resize: vertical;
-}
-
-textarea[aria-invalid='true'],
-select[aria-invalid='true'] {
-	border-color: var(--color-error);
-}
-
-button:disabled {
-	opacity: 0.5;
-	cursor: default;
-}
-
-button.danger {
-	background: var(--color-error);
-	color: var(--color-surface);
-}
-
-a.button {
-	display: inline-block;
-	font-weight: 600;
-	padding: 0.55rem 1rem;
-	border-radius: 6px;
-	background: var(--color-accent);
-	color: var(--color-accent-text);
-	text-decoration: none;
-}
-
 .small {
 	font-size: 0.875rem;
 }
 
+/* A warning is a full red-ruled slip, never a side bar */
 .warning {
-	background: color-mix(in srgb, var(--color-error) 10%, var(--color-surface));
-	border-left: 3px solid var(--color-error);
-	padding: 0.5rem 0.75rem;
-	border-radius: 4px;
+	background: var(--color-warn-tint);
+	border: 1px solid var(--color-error);
+	color: var(--color-text);
+	padding: 0.55rem 0.75rem;
+	border-radius: var(--radius);
+}
+
+/* Tab caps: source and data labels */
+
+.badge {
+	display: inline-block;
+	font-family: var(--font-label);
+	font-size: 0.85rem;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	padding: 0.05rem 0.45rem;
+	border-radius: var(--radius);
+	border: 1px solid var(--color-border);
+	color: var(--color-muted);
+}
+
+.badge.muted {
+	border-style: dashed;
+}
+
+/* Rubber stamps: a state is stamped on the coupon, never hidden */
+.stamp,
+.badge.warn {
+	display: inline-block;
+	font-family: var(--font-label);
+	font-size: 0.85rem;
+	font-weight: 700;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	padding: 0.05rem 0.45rem;
+	border: 2px solid currentColor;
+	border-radius: var(--radius);
+	color: var(--color-error);
+	transform: rotate(-3deg);
+	white-space: nowrap;
+}
+
+.stamp.good {
+	color: var(--color-success);
+}
+
+/* Where an application stands: a navy stamp */
+.stamp.status {
+	color: var(--color-accent);
 }
 
 /* Listing feed (spec 7.2) */
@@ -272,11 +625,36 @@ a.button {
 	align-items: center;
 	justify-content: space-between;
 	gap: 0.5rem;
+	margin-bottom: 0.75rem;
 }
 
-.weights summary {
-	font-weight: 700;
+.feed-header h1 {
+	margin: 0;
+}
+
+.controls {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 0.5rem;
+}
+
+.controls details {
+	flex: 1 1 8rem;
+	padding: 0.6rem 0.85rem;
+}
+
+.controls details[open] {
+	flex-basis: 100%;
+	padding-bottom: 1rem;
+}
+
+.controls summary {
 	cursor: pointer;
+	font-size: 0.95rem;
+}
+
+.filters-panel .filters {
+	margin: 0.75rem 0 0;
 }
 
 .weights form {
@@ -284,7 +662,13 @@ a.button {
 }
 
 label.slider {
-	font-weight: 500;
+	font-weight: 700;
+}
+
+label.slider .muted {
+	font-family: var(--font-body);
+	font-weight: 400;
+	letter-spacing: 0;
 }
 
 .slider-row {
@@ -295,13 +679,16 @@ label.slider {
 
 .slider-row input[type='range'] {
 	padding: 0;
-	accent-color: var(--color-accent);
+	border: none;
+	background: none;
 }
 
 .slider-row output {
-	min-width: 1.5rem;
+	min-width: 1.75rem;
 	text-align: right;
-	font-variant-numeric: tabular-nums;
+	font-family: var(--font-carbon);
+	font-weight: 700;
+	color: var(--color-carbon);
 }
 
 .filters {
@@ -313,7 +700,18 @@ label.slider {
 }
 
 .filters label:not(.checkbox) {
-	min-width: 10rem;
+	min-width: 9rem;
+	flex: 1;
+}
+
+.feed-count {
+	font-family: var(--font-label);
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	font-size: 0.8rem;
+	color: var(--color-muted);
+	margin: 0 0 0.5rem;
 }
 
 .listings {
@@ -322,100 +720,175 @@ label.slider {
 	margin: 0;
 }
 
-.listing-card {
+/* The coupon: score stub, perforation, then the ticket body */
+.coupon {
+	--notch: 0.45rem;
 	display: grid;
-	grid-template-columns: 7rem 1fr;
-	gap: 0.75rem;
-	padding: 0.75rem;
+	grid-template-columns: 4.25rem 1fr;
+	background: var(--color-surface);
+	border: 1px solid var(--color-keyline);
+	border-radius: var(--radius);
+	margin-bottom: 0.5rem;
+	/* Die-cut punch notches where the stub tears off */
+	mask:
+		radial-gradient(circle var(--notch) at 4.25rem 0, #0000 98%, #000),
+		radial-gradient(circle var(--notch) at 4.25rem 100%, #0000 98%, #000);
+	mask-composite: intersect;
 }
 
-.listing-card.dimmed {
-	opacity: 0.65;
+.coupon.dimmed {
+	opacity: 0.7;
 }
 
-.listing-card img,
-.listing-card .no-image {
-	width: 7rem;
-	height: 5.5rem;
+.coupon .stub {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 0.1rem;
+	padding: 0.75rem 0;
+	border-right: 2px dashed var(--color-keyline);
+}
+
+.stub-label,
+.box-label {
+	font-family: var(--font-label);
+	font-size: 0.75rem;
+	font-weight: 700;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--color-muted);
+}
+
+.stub-score {
+	font-family: var(--font-carbon);
+	font-weight: 700;
+	font-size: 1.9rem;
+	line-height: 1.05;
+	color: var(--color-carbon);
+}
+
+.coupon-body {
+	display: flow-root;
+	padding: 0.55rem 0.7rem 0.55rem;
+	min-width: 0;
+}
+
+.coupon-head {
+	display: block;
+}
+
+.coupon-title {
+	display: block;
+	font-family: var(--font-label);
+	font-weight: 700;
+	font-size: 1.2rem;
+	letter-spacing: 0.03em;
+	text-transform: uppercase;
+	text-decoration: none;
+	color: var(--color-text);
+	line-height: 1.2;
+}
+
+/* The whole coupon is the tap target; the title link stretches over it */
+.coupon {
+	position: relative;
+}
+
+.coupon-title::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+}
+
+.coupon-title:hover {
+	text-decoration: underline;
+}
+
+.coupon-meta {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-size: 0.85rem;
+	line-height: 1.35;
+	color: var(--color-muted);
+	margin: 0.1rem 0 0;
+}
+
+.coupon-aside {
+	float: right;
+	margin: 0 0 0.25rem 0.6rem;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 0.35rem;
+	position: relative;
+	z-index: 1;
+}
+
+.coupon-photo {
+	flex: none;
+	width: 4.5rem;
+	height: 3.5rem;
 	object-fit: cover;
-	border-radius: 6px;
-	background: var(--color-border);
+	border-radius: var(--radius);
+	background: var(--color-bg);
 }
 
-.listing-body p {
-	margin: 0.15rem 0;
+.fact-boxes {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	min-width: 13rem;
+	max-width: 24rem;
+	margin: 0.4rem 0 0;
+	border: 1px solid var(--color-keyline);
+	border-radius: var(--radius);
 }
 
-.listing-top {
+.fact-boxes div {
+	padding: 0.2rem 0.45rem 0.25rem;
+	border-right: 1px solid var(--color-keyline);
+	min-width: 0;
+}
+
+.fact-boxes div:last-child {
+	border-right: none;
+}
+
+.fact-boxes dt {
+	display: block;
+}
+
+.fact-boxes dd {
+	margin: 0;
+	font-family: var(--font-carbon);
+	font-weight: 700;
+	font-size: 1rem;
+	color: var(--color-carbon);
+	white-space: nowrap;
+}
+
+.coupon-foot {
 	display: flex;
-	align-items: flex-start;
-	justify-content: space-between;
+	align-items: center;
+	flex-wrap: nowrap;
+	overflow: hidden;
 	gap: 0.5rem;
+	margin-top: 0.4rem;
+	position: relative;
+	z-index: 1;
 }
 
-.listing-name {
-	font-weight: 700;
+.coupon-foot .badge {
+	flex: 0 1 auto;
+	min-width: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
-.facts {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.25rem 0.75rem;
-}
-
-.tags {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.3rem;
-}
-
-.badge {
-	display: inline-block;
-	font-size: 0.8rem;
-	padding: 0.05rem 0.45rem;
-	border-radius: 999px;
-	border: 1px solid var(--color-border);
-}
-
-.badge.warn {
-	border-color: var(--color-error);
-	color: var(--color-error);
-}
-
-.score {
-	min-width: 2.5rem;
-	text-align: center;
-	font-weight: 700;
-	padding: 0.15rem 0.5rem;
-	border-radius: 6px;
-	background: var(--color-border);
-	font-variant-numeric: tabular-nums;
-}
-
-.score.high {
-	background: var(--color-success);
-	color: var(--color-surface);
-}
-
-.score.mid {
-	background: var(--color-accent);
-	color: var(--color-accent-text);
-}
-
-.score.big {
-	font-size: 1.5rem;
-}
-
-@media (max-width: 30rem) {
-	.listing-card {
-		grid-template-columns: 1fr;
-	}
-
-	.listing-card img,
-	.listing-card .no-image {
-		width: 100%;
-		height: 10rem;
-	}
+.coupon-foot .badge.muted {
+	flex: none;
 }
 
 /* Listing detail */
@@ -429,20 +902,59 @@ label.slider {
 
 .gallery img {
 	height: 12rem;
-	border-radius: 6px;
+	border-radius: var(--radius);
+}
+
+.listing-top {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 0.5rem;
+}
+
+.score {
+	font-family: var(--font-carbon);
+	font-weight: 700;
+	color: var(--color-carbon);
+	line-height: 1;
+}
+
+.score.big {
+	font-size: 2.5rem;
 }
 
 .breakdown {
 	width: 100%;
 	border-collapse: collapse;
+	margin-bottom: 0.5rem;
+}
+
+.breakdown thead th {
+	font-family: var(--font-label);
+	font-size: 0.7rem;
+	font-weight: 700;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--color-muted);
 }
 
 .breakdown th,
 .breakdown td {
 	text-align: left;
-	padding: 0.35rem 0.25rem;
+	padding: 0.4rem 0.25rem;
 	border-bottom: 1px solid var(--color-border);
 	vertical-align: top;
+}
+
+.breakdown td {
+	font-family: var(--font-carbon);
+	font-weight: 700;
+	color: var(--color-carbon);
+	white-space: nowrap;
+}
+
+.breakdown td .badge {
+	font-weight: 700;
 }
 
 .breakdown th[scope='row'] {
@@ -451,21 +963,38 @@ label.slider {
 
 .breakdown th[scope='row'] .small {
 	display: block;
+	font-weight: 400;
 }
 
 .breakdown meter {
-	width: 5rem;
+	width: 4.5rem;
+	vertical-align: middle;
 }
 
 .facts-list {
 	display: grid;
 	grid-template-columns: max-content 1fr;
-	gap: 0.3rem 1rem;
 	margin: 0;
+	border-top: 1px solid var(--color-border);
+}
+
+.facts-list dt,
+.facts-list dd {
+	padding: 0.35rem 0;
+	border-bottom: 1px solid var(--color-border);
 }
 
 .facts-list dt {
-	font-weight: 500;
+	font-family: var(--font-label);
+	font-size: 0.85rem;
+	font-weight: 700;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--color-muted);
+	padding-right: 1rem;
+	align-self: stretch;
+	display: flex;
+	align-items: center;
 }
 
 .facts-list dd {
@@ -476,11 +1005,13 @@ label.slider {
 	white-space: pre-line;
 }
 
-button.secondary {
-	background: var(--color-surface);
-	color: var(--color-text);
-	border: 1px solid var(--color-border);
+@media (prefers-reduced-motion: reduce) {
+	* {
+		transition: none !important;
+	}
 }
+
+/* Status and notes (spec 7.3) */
 
 .status-form {
 	grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
@@ -496,9 +1027,10 @@ button.secondary {
 	gap: 0.5rem;
 }
 
-.notes li {
-	border-left: 3px solid var(--color-border);
-	padding-left: 0.75rem;
+/* Each note is a slip, separated by a perforation */
+.notes li + li {
+	border-top: 1px dashed var(--color-keyline);
+	padding-top: 0.5rem;
 }
 
 .note-body {
@@ -511,10 +1043,4 @@ button.secondary {
 	flex-wrap: wrap;
 	gap: 0.5rem;
 	align-items: baseline;
-}
-
-.badge.status {
-	border-color: var(--color-accent);
-	color: var(--color-accent);
-	font-weight: 600;
 }

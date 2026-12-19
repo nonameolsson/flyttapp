@@ -256,5 +256,9 @@
 	"push_unsupported": "Den här webbläsaren kan inte ta emot notiser.",
 	"push_ios_install": "På iPhone och iPad: öppna Flyttapp i Safari, tryck på Dela och välj Lägg till på hemskärmen. Öppna sedan appen från hemskärmen och slå på notiser här.",
 	"push_denied": "Notiser är blockerade för Flyttapp. Tillåt dem i webbläsarens eller telefonens inställningar och försök igen.",
-	"push_not_configured": "Notiser är inte inställda på servern än."
+	"push_not_configured": "Notiser är inte inställda på servern än.",
+	"listing_box_score": "Poäng",
+	"listing_box_size": "m²",
+	"feed_filters_title": "Filter",
+	"listing_strong_match": "Bra matchning"
 }

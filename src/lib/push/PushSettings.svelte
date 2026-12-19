@@ -76,7 +76,9 @@
 		<p>{m.push_denied()}</p>
 	{:else if pushState === 'on'}
 		<p role="status">{m.push_on()}</p>
-		<button type="button" onclick={turnOff} disabled={busy}>{m.push_disable()}</button>
+		<button type="button" class="secondary" onclick={turnOff} disabled={busy}>
+			{m.push_disable()}
+		</button>
 	{:else if pushState === 'off'}
 		<p role="status">{m.push_off()}</p>
 		<button type="button" onclick={turnOn} disabled={busy}>{m.push_enable()}</button>
@@ -86,7 +88,7 @@
 
 	{#if vapidPublicKey}
 		<form method="POST" action="?/testPush" use:enhance>
-			<button type="submit">{m.push_test()}</button>
+			<button type="submit" class="secondary">{m.push_test()}</button>
 		</form>
 		{#if testResult === 'sent'}<p role="status" class="success">{m.push_test_sent()}</p>{/if}
 		{#if testResult === 'none'}<p role="status">{m.push_test_none()}</p>{/if}

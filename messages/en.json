@@ -256,5 +256,9 @@
 	"push_unsupported": "This browser cannot receive notifications.",
 	"push_ios_install": "On iPhone and iPad: open Flyttapp in Safari, tap Share and choose Add to Home Screen. Then open the app from the home screen and turn on notifications here.",
 	"push_denied": "Notifications are blocked for Flyttapp. Allow them in the browser or phone settings and try again.",
-	"push_not_configured": "Notifications are not set up on the server yet."
+	"push_not_configured": "Notifications are not set up on the server yet.",
+	"listing_box_score": "Score",
+	"listing_box_size": "m²",
+	"feed_filters_title": "Filters",
+	"listing_strong_match": "Strong match"
 }
