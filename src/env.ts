@@ -47,6 +47,11 @@ export const variables = defineEnvVars({
 		description:
 			'A fine-grained GitHub token with Issues read and write on this repository. When set, adding a landlord the app cannot fetch yet opens a GitHub issue that asks Claude to build its adapter. Leave empty to turn that off.'
 	},
+	ORS_API_KEY: {
+		schema: optional,
+		description:
+			'An OpenRouteService API key (free, openrouteservice.org). When set, members can look up addresses for their places and every listing gets walking, cycling and driving times to them. Leave empty to turn travel times off.'
+	},
 	FETCH_SECRET: {
 		schema: optional,
 		description:

@@ -9,7 +9,7 @@ import { formText } from '#lib/form.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
-	const [listingsResult, preferencesResult, runsResult, money] = await Promise.all([
+	const [listingsResult, preferencesResult, runsResult, money, placesResult] = await Promise.all([
 		locals.supabase
 			.from('listing')
 			.select(
@@ -30,8 +30,15 @@ export const load: PageServerLoad = async ({ locals }) => {
 			.select('source, finished_at, errors')
 			.order('started_at', { ascending: false })
 			.limit(10),
-		loadMoney(locals.supabase)
+		loadMoney(locals.supabase),
+		// The household's places, drawn on the map (spec 7.8).
+		locals.supabase
+			.from('place')
+			.select('id, name, category, lat, lng, is_default')
+			.eq('hidden', false)
 	]);
+	// Places are a nicety on the map: without them it still shows the listings.
+	if (placesResult.error) console.error('Loading places failed', placesResult.error.message);
 
 	if (listingsResult.error) {
 		console.error('Loading listings failed', listingsResult.error);
@@ -88,7 +95,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		preferences: preferencesResult.data,
 		failingSources,
 		costs: money.costs,
-		rentLimit: money.rentLimit
+		rentLimit: money.rentLimit,
+		places: placesResult.data ?? []
 	};
 };
 

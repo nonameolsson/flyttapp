@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { detectDeposit, detectIncluded } from '#lib/costs.ts';
 import { loadMoney } from '#lib/server/money.ts';
+import { loadListingTravel } from '#lib/server/places.ts';
 import { currentStatus, parseNoteForm, parseStatusForm } from '#lib/listings/status.ts';
 import { formText } from '#lib/form.ts';
 import { parseSentForm, shouldMarkApplied } from '#lib/messages.ts';
@@ -88,7 +89,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		links: (linksResult.data ?? []).map(({ token, ...link }) => ({
 			...link,
 			url: new URL(`/s/${token}`, url.origin).href
-		}))
+		})),
+		// Streamed: missing travel times are computed first, which can take a moment (spec 7.8).
+		travel: loadListingTravel(locals.supabase, listing)
 	};
 };
 

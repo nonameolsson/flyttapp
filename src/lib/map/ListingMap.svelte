@@ -12,7 +12,7 @@
 		MapMouseEvent
 	} from 'maplibre-gl';
 	import { m } from '#lib/paraglide/messages.js';
-	import { areaFeatures, fitBounds, type PinCollection } from './pins.ts';
+	import { areaFeatures, fitBounds, type PinCollection, type PlaceFeature } from './pins.ts';
 	import { drawPinImage, parsePinImageName } from './pin-image.ts';
 	import { mapPalette, readTokens, restyle, type StyleLayer } from './style.ts';
 
@@ -21,6 +21,8 @@
 		areas: { id: string; name: string; center: { lat: number; lng: number } }[];
 		/** The search radius drawn around each area's center. */
 		radiusKm: number;
+		/** The household's places (spec 7.8), drawn as small rings under the pins. */
+		places?: PlaceFeature[];
 		/** The selected listing's id, '' for none. */
 		selectedId: string;
 		/** The listing the pointer is on elsewhere on the page, '' for none. */
@@ -46,6 +48,7 @@
 		pins,
 		areas,
 		radiusKm,
+		places = [],
 		selectedId,
 		hoverId,
 		fitKey,
@@ -201,6 +204,7 @@
 				const empty = { type: 'FeatureCollection', features: [] } as const;
 				instance.addSource('area-rings', { type: 'geojson', data: empty });
 				instance.addSource('area-centers', { type: 'geojson', data: empty });
+				instance.addSource('places', { type: 'geojson', data: empty });
 				instance.addSource('pins', {
 					type: 'geojson',
 					data: empty,
@@ -240,6 +244,37 @@
 					},
 					paint: {
 						'text-color': tokens.text,
+						'text-halo-color': tokens.bg,
+						'text-halo-width': 1.5
+					}
+				});
+				// The household's places: own ones in the accent, defaults quieter.
+				instance.addLayer({
+					id: 'places',
+					type: 'circle',
+					source: 'places',
+					paint: {
+						'circle-radius': ['case', ['get', 'own'], 6, 4.5],
+						'circle-color': tokens.surface,
+						'circle-stroke-width': ['case', ['get', 'own'], 2.5, 1.5],
+						'circle-stroke-color': ['case', ['get', 'own'], tokens.accent, tokens.muted]
+					}
+				});
+				instance.addLayer({
+					id: 'places-label',
+					type: 'symbol',
+					source: 'places',
+					minzoom: 13,
+					layout: {
+						'text-field': ['get', 'name'],
+						'text-font': textFont,
+						'text-size': 11,
+						'text-anchor': 'top',
+						'text-offset': [0, 0.7],
+						'text-optional': true
+					},
+					paint: {
+						'text-color': tokens.muted,
 						'text-halo-color': tokens.bg,
 						'text-halo-width': 1.5
 					}
@@ -341,6 +376,14 @@
 	$effect(() => {
 		if (!ready || !map) return;
 		map.getSource<GeoJSONSource>('pins')?.setData(pins);
+	});
+
+	$effect(() => {
+		if (!ready || !map) return;
+		map.getSource<GeoJSONSource>('places')?.setData({
+			type: 'FeatureCollection',
+			features: places
+		});
 	});
 
 	// A mark and a ring at each search area's center.

@@ -9,6 +9,7 @@ import {
 	externalMapUrl,
 	fitBounds,
 	hasPosition,
+	placeFeatures,
 	listingPin,
 	pinBand,
 	pinMark,
@@ -247,5 +248,27 @@ describe('the link to a maps app', () => {
 
 	it('is missing with neither', () => {
 		expect(externalMapUrl({ lat: null, lng: null, address: ' ', area: 'Simrishamn' })).toBeNull();
+	});
+});
+
+describe('placeFeatures', () => {
+	it('draws own and default places but not the town centre', () => {
+		const features = placeFeatures([
+			{ id: 'a', name: 'Jobbet', category: 'work', lat: 55.5, lng: 14.3, is_default: false },
+			{
+				id: 'b',
+				name: 'Exempelbutiken',
+				category: 'grocery',
+				lat: 55.6,
+				lng: 14.2,
+				is_default: true
+			},
+			{ id: 'c', name: 'Exempelby', category: 'centre', lat: 55.55, lng: 14.35, is_default: true }
+		]);
+		expect(features.map((f) => [f.properties.id, f.properties.own])).toEqual([
+			['a', true],
+			['b', false]
+		]);
+		expect(features[0].geometry.coordinates).toEqual([14.3, 55.5]);
 	});
 });

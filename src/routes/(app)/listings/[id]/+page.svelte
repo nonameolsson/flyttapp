@@ -28,6 +28,7 @@
 		type MoveInLine
 	} from '#lib/costs.ts';
 	import RentCheckBadge from '#lib/listings/RentCheckBadge.svelte';
+	import TravelTimes from '#lib/places/TravelTimes.svelte';
 	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
 	import { autoHidden, verdict } from '#lib/listings/feed.ts';
@@ -617,6 +618,16 @@
 						<a href={mapUrl} target="_blank" rel="noopener noreferrer">{m.listing_map_open()} ↗</a>
 					</p>
 				{/if}
+			</div>
+			<div class="part travel">
+				<h3>{m.travel_title()}</h3>
+				{#await data.travel}
+					<p class="muted small" role="status">{m.travel_loading()}</p>
+				{:then travel}
+					<TravelTimes {travel} />
+				{:catch}
+					<p class="warning small" role="status">{m.error_generic()}</p>
+				{/await}
 			</div>
 			{#if listing.description}
 				<div class="part">

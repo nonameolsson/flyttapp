@@ -120,6 +120,7 @@ is empty. `src/env.ts` declares them.
 | `PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Push alerts | Empty to turn push off, or your own pair: `npx web-push generate-vapid-keys`. Don't reuse production's: its private key is Sensitive in Vercel, and a local pair keeps test pushes away from the household's phones. |
 | `VAPID_SUBJECT` | Push alerts (optional) | Empty; defaults to the app URL |
 | `GITHUB_ISSUES_TOKEN` | Opening adapter issues from `/admin/landlords` | Empty. With a token, a landlord you add locally opens a real issue on GitHub. |
+| `ORS_API_KEY` | Address lookup for places and travel times (spec 7.8) | Empty: places are added with coordinates and get no travel times. Or a free key of your own from openrouteservice.org (its daily quota is shared by everything using the key). |
 
 Push notifications need a secure origin. `http://localhost` counts as one in
 desktop browsers, so you can test them on your computer, but not on a phone

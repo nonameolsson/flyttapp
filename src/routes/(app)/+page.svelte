@@ -437,6 +437,7 @@
 			<MapView
 				items={visible}
 				areas={data.areas}
+				places={data.places}
 				radiusKm={Number(data.preferences.radius_km)}
 				selected={filters.selected}
 				fitKey={[filters.view, filters.source, filters.type, filters.showHidden].join('|')}

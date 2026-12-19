@@ -1,0 +1,388 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { ORS_API_KEY } from '$app/env/private';
+import type { AreaCenter } from '#lib/area.ts';
+import {
+	chooseDefaultPlaces,
+	matrixChunks,
+	ORS_PROFILES,
+	overpassQuery,
+	toMinutes,
+	travelPending,
+	travelRows,
+	type OverpassElement,
+	type TravelRow
+} from '#lib/places.ts';
+import type { Database, TravelMode } from '#lib/supabase/database.types.ts';
+import { USER_AGENT } from './sources/types.ts';
+import { createAdminClient } from './supabase.ts';
+
+/**
+ * Places and travel times on the server (spec 7.8): default places from
+ * OpenStreetMap (Overpass), addresses from OpenRouteService's geocoder, and
+ * travel times from OpenRouteService's matrix, saved in `commute_time` so
+ * each is asked for once. Nothing about a household goes to these services
+ * other than coordinates and the address a member typed.
+ */
+
+type Admin = SupabaseClient<Database>;
+type Fetch = typeof fetch;
+
+/** A request's time limit: `max`, or less so that it ends by `deadline`. */
+function timeLimit(max: number, deadline?: number): AbortSignal {
+	const left = deadline === undefined ? max : deadline - Date.now();
+	return AbortSignal.timeout(Math.max(1_000, Math.min(max, left)));
+}
+
+const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
+const ORS_URL = 'https://api.openrouteservice.org';
+
+/** Whether travel times and address lookup are set up (ORS_API_KEY). */
+export function travelTimesEnabled(): boolean {
+	return Boolean(ORS_API_KEY);
+}
+
+// ---------------------------------------------------------------------------
+// Address lookup
+// ---------------------------------------------------------------------------
+
+export type GeocodeResult =
+	| { ok: true; lat: number; lng: number; label: string }
+	| { ok: false; reason: 'not_found' | 'unavailable' };
+
+/** Looks up a Swedish address, preferring results near `near` (an area's center). */
+export async function geocodeAddress(
+	text: string,
+	near: AreaCenter | null,
+	fetcher: Fetch = fetch
+): Promise<GeocodeResult> {
+	if (!ORS_API_KEY) return { ok: false, reason: 'unavailable' };
+	const params = new URLSearchParams({ text, 'boundary.country': 'SE', size: '1' });
+	if (near) {
+		params.set('focus.point.lat', String(near.lat));
+		params.set('focus.point.lon', String(near.lng));
+	}
+	try {
+		const response = await fetcher(`${ORS_URL}/geocode/search?${params}`, {
+			headers: { authorization: ORS_API_KEY, accept: 'application/json', 'user-agent': USER_AGENT },
+			signal: AbortSignal.timeout(10_000)
+		});
+		if (!response.ok) {
+			console.error(`Address lookup failed: HTTP ${response.status}`);
+			return { ok: false, reason: 'unavailable' };
+		}
+		const body = (await response.json()) as {
+			features?: {
+				geometry?: { coordinates?: [number, number] };
+				properties?: { label?: string };
+			}[];
+		};
+		const feature = body.features?.[0];
+		const [lng, lat] = feature?.geometry?.coordinates ?? [];
+		if (typeof lat !== 'number' || typeof lng !== 'number')
+			return { ok: false, reason: 'not_found' };
+		return { ok: true, lat, lng, label: (feature?.properties?.label ?? text).slice(0, 300) };
+	} catch (err) {
+		console.error('Address lookup failed', err instanceof Error ? err.message : err);
+		return { ok: false, reason: 'unavailable' };
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Default places
+// ---------------------------------------------------------------------------
+
+async function fetchOverpass(
+	center: AreaCenter,
+	fetcher: Fetch,
+	deadline?: number
+): Promise<OverpassElement[]> {
+	const response = await fetcher(OVERPASS_URL, {
+		method: 'POST',
+		headers: {
+			'content-type': 'application/x-www-form-urlencoded',
+			accept: 'application/json',
+			'user-agent': USER_AGENT
+		},
+		body: new URLSearchParams({ data: overpassQuery(center) }),
+		signal: timeLimit(30_000, deadline)
+	});
+	if (!response.ok) throw new Error(`Overpass answered HTTP ${response.status}`);
+	const body = (await response.json()) as { elements?: OverpassElement[] };
+	return body.elements ?? [];
+}
+
+export type DefaultPlacesResult = { areas: number; places: number; errors: string[] };
+
+/**
+ * Looks up default places for search areas that have none yet, or whose
+ * center moved (`places_fetched_at` is null): for one household, or for any.
+ * A place found again keeps whether the household hid it; places no longer
+ * found are removed. At most `limit` areas per call, as Overpass asks.
+ */
+export async function refreshDefaultPlaces(
+	admin: Admin,
+	options: { householdId?: string; limit?: number; deadline?: number; fetcher?: Fetch } = {}
+): Promise<DefaultPlacesResult> {
+	const { householdId, limit = 3, deadline, fetcher = fetch } = options;
+	let query = admin
+		.from('search_area')
+		.select('id, household_id, name, center_lat, center_lng')
+		.is('places_fetched_at', null)
+		.order('created_at')
+		.limit(limit);
+	if (householdId) query = query.eq('household_id', householdId);
+	const { data: areas, error } = await query;
+	if (error) throw new Error(`Loading areas for places failed: ${error.message}`);
+
+	const result: DefaultPlacesResult = { areas: 0, places: 0, errors: [] };
+	for (const area of areas ?? []) {
+		// Too little time left for a lookup: the next run takes it.
+		if (deadline !== undefined && deadline - Date.now() < 5_000) break;
+		const center = { lat: area.center_lat, lng: area.center_lng };
+		let elements: OverpassElement[];
+		try {
+			elements = await fetchOverpass(center, fetcher, deadline);
+		} catch (err) {
+			// Tried again next hour; the town centre needs no lookup, so it is saved now.
+			const message = err instanceof Error ? err.message : String(err);
+			result.errors.push(`${area.id}: ${message}`);
+			elements = [];
+		}
+		const places = chooseDefaultPlaces(elements, center, area.name);
+		const failed = result.errors.some((e) => e.startsWith(area.id));
+
+		const { error: saveError } = await admin.from('place').upsert(
+			places.map((place) => ({
+				household_id: area.household_id,
+				search_area_id: area.id,
+				is_default: true,
+				osm_id: place.osmId,
+				name: place.name,
+				category: place.category,
+				lat: place.lat,
+				lng: place.lng
+			})),
+			{ onConflict: 'search_area_id,osm_id' }
+		);
+		if (saveError) {
+			result.errors.push(`${area.id}: ${saveError.message}`);
+			continue;
+		}
+		if (failed) continue;
+
+		// Places no longer found (the center moved, or a store closed) go.
+		const keep = places.map((place) => place.osmId);
+		const { error: pruneError } = await admin
+			.from('place')
+			.delete()
+			.eq('search_area_id', area.id)
+			.eq('is_default', true)
+			.not('osm_id', 'in', `(${keep.map((id) => `"${id}"`).join(',')})`);
+		if (pruneError) result.errors.push(`${area.id}: ${pruneError.message}`);
+
+		const { error: stampError } = await admin
+			.from('search_area')
+			.update({ places_fetched_at: new Date().toISOString() })
+			.eq('id', area.id);
+		if (stampError) result.errors.push(`${area.id}: ${stampError.message}`);
+
+		result.areas += 1;
+		result.places += places.length;
+	}
+	for (const message of result.errors) console.error(`Default places: ${message}`);
+	return result;
+}
+
+// ---------------------------------------------------------------------------
+// Travel times
+// ---------------------------------------------------------------------------
+
+export type TravelTimesResult = {
+	requests: number;
+	saved: number;
+	/** Listings × modes still missing when the run stopped. */
+	left: number;
+	error?: string;
+};
+
+type MatrixAnswer = { durations?: (number | null)[][]; distances?: (number | null)[][] };
+
+async function requestMatrix(
+	mode: TravelMode,
+	sources: { lat: number; lng: number }[],
+	destinations: { lat: number; lng: number }[],
+	fetcher: Fetch,
+	deadline?: number
+): Promise<MatrixAnswer> {
+	const locations = [...sources, ...destinations].map((point) => [point.lng, point.lat]);
+	const response = await fetcher(`${ORS_URL}/v2/matrix/${ORS_PROFILES[mode]}`, {
+		method: 'POST',
+		headers: {
+			authorization: ORS_API_KEY!,
+			'content-type': 'application/json',
+			accept: 'application/json',
+			'user-agent': USER_AGENT
+		},
+		body: JSON.stringify({
+			locations,
+			sources: sources.map((_, i) => i),
+			destinations: destinations.map((_, i) => sources.length + i),
+			metrics: ['duration', 'distance'],
+			units: 'm'
+		}),
+		signal: timeLimit(20_000, deadline)
+	});
+	if (!response.ok) {
+		const text = (await response.text().catch(() => '')).slice(0, 200);
+		throw new Error(`OpenRouteService answered HTTP ${response.status} ${text}`.trim());
+	}
+	return (await response.json()) as MatrixAnswer;
+}
+
+/**
+ * Computes the travel times that are missing: for one listing, one household
+ * or every household. Each household and mode is one or a few matrix
+ * requests (every pending listing to every visible place). Stops after
+ * `maxRequests` requests or at `deadline`, and on the first error, so a
+ * quota or key problem does not repeat; what is left is done next time.
+ */
+export async function computeTravelTimes(
+	admin: Admin,
+	options: {
+		householdId?: string;
+		listingId?: string;
+		maxRequests?: number;
+		deadline?: number;
+		fetcher?: Fetch;
+	} = {}
+): Promise<TravelTimesResult> {
+	const { householdId, listingId, maxRequests = 30, deadline, fetcher = fetch } = options;
+	const result: TravelTimesResult = { requests: 0, saved: 0, left: 0 };
+	if (!ORS_API_KEY) return result;
+
+	const { data: pending, error } = await admin.rpc('pending_commute_times', {
+		p_household: householdId ?? null,
+		p_listing: listingId ?? null,
+		p_limit: 3000
+	});
+	if (error) throw new Error(`Loading pending travel times failed: ${error.message}`);
+	if (!pending || pending.length === 0) return result;
+	result.left = pending.length;
+
+	const households = [...new Set(pending.map((row) => row.household_id))];
+	const { data: places, error: placesError } = await admin
+		.from('place')
+		.select('id, household_id, lat, lng')
+		.in('household_id', households)
+		.eq('hidden', false);
+	if (placesError) throw new Error(`Loading places failed: ${placesError.message}`);
+
+	// One group per household and mode.
+	const groups = new Map<string, typeof pending>();
+	for (const row of pending) {
+		const key = `${row.household_id}|${row.mode}`;
+		groups.set(key, [...(groups.get(key) ?? []), row]);
+	}
+
+	for (const [key, rows] of groups) {
+		const [household, mode] = key.split('|') as [string, TravelMode];
+		const destinations = (places ?? []).filter((place) => place.household_id === household);
+		for (const chunk of matrixChunks(rows, destinations.length)) {
+			if (
+				result.requests >= maxRequests ||
+				(deadline !== undefined && deadline - Date.now() < 2_000)
+			) {
+				return result;
+			}
+			result.requests += 1;
+			let answer: MatrixAnswer;
+			try {
+				answer = await requestMatrix(mode, chunk, destinations, fetcher, deadline);
+			} catch (err) {
+				result.error = err instanceof Error ? err.message : String(err);
+				console.error('Travel times failed', result.error);
+				return result;
+			}
+			const computedAt = new Date().toISOString();
+			const times = chunk.flatMap((source, i) =>
+				destinations.map((place, j) => {
+					const distance = answer.distances?.[i]?.[j];
+					return {
+						listing_id: source.listing_id,
+						place_id: place.id,
+						mode,
+						minutes: toMinutes(answer.durations?.[i]?.[j]),
+						distance_m:
+							typeof distance === 'number' && Number.isFinite(distance)
+								? Math.round(distance)
+								: null,
+						computed_at: computedAt
+					};
+				})
+			);
+			const { error: saveError } = await admin
+				.from('commute_time')
+				.upsert(times, { onConflict: 'listing_id,place_id,mode' });
+			if (saveError) {
+				result.error = `Saving travel times failed: ${saveError.message}`;
+				console.error(result.error);
+				return result;
+			}
+			result.saved += times.length;
+			result.left -= chunk.length;
+		}
+	}
+	return result;
+}
+
+// ---------------------------------------------------------------------------
+// One listing's travel times
+// ---------------------------------------------------------------------------
+
+export type ListingTravel = {
+	/** Whether travel times are set up at all (ORS_API_KEY). */
+	enabled: boolean;
+	hasPosition: boolean;
+	rows: TravelRow[];
+};
+
+/**
+ * The travel times from one listing to the household's visible places. The
+ * member's client reads them (RLS); any that are missing are computed first,
+ * with the secret key, so a listing's own page always has them.
+ */
+export async function loadListingTravel(
+	supabase: SupabaseClient<Database>,
+	listing: { id: string; lat: number | null; lng: number | null }
+): Promise<ListingTravel> {
+	const enabled = travelTimesEnabled();
+	const hasPosition = listing.lat !== null && listing.lng !== null;
+
+	const read = async () => {
+		const [places, times] = await Promise.all([
+			supabase
+				.from('place')
+				.select('id, name, category, lat, lng, is_default, search_area_id')
+				.eq('hidden', false),
+			supabase.from('commute_time').select('place_id, mode, minutes').eq('listing_id', listing.id)
+		]);
+		if (places.error) console.error('Loading places failed', places.error.message);
+		if (times.error) console.error('Loading travel times failed', times.error.message);
+		return travelRows(places.data ?? [], times.data ?? []);
+	};
+
+	let rows = await read();
+	if (enabled && hasPosition && rows.length > 0 && travelPending(rows)) {
+		try {
+			const result = await computeTravelTimes(createAdminClient(), {
+				listingId: listing.id,
+				maxRequests: 3,
+				deadline: Date.now() + 8_000
+			});
+			if (result.saved > 0) rows = await read();
+		} catch (err) {
+			console.error('Travel times failed', err instanceof Error ? err.message : err);
+		}
+	}
+	return { enabled, hasPosition, rows };
+}

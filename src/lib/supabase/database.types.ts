@@ -12,6 +12,10 @@ export type ContractType = 'first_hand' | 'second_hand' | 'unknown';
 export type FetchedSourceName =
 	'qasa' | 'simrishamns_bostader' | 'mkb_fastighets_ab' | 'hkm' | 'boio';
 export type ListingSourceName = 'manual' | 'facebook' | FetchedSourceName;
+/** Own places (work, school, family, other) and default places (spec 7.8). */
+export type PlaceCategory =
+	'work' | 'school' | 'family' | 'other' | 'grocery' | 'health' | 'centre' | 'bus';
+export type TravelMode = 'walking' | 'cycling' | 'driving';
 export type LandlordSuggestionStatus = 'pending' | 'added' | 'declined';
 
 /** One pending entry of public.admin_landlord_suggestions(). */
@@ -383,6 +387,8 @@ export type Database = {
 					landlords: string[];
 					/** The town the area was picked from; null when typed by hand. */
 					town_id: number | null;
+					/** When the server last looked up the area's default places (spec 7.8). */
+					places_fetched_at: string | null;
 					created_at: string;
 				};
 				Insert: {
@@ -400,7 +406,71 @@ export type Database = {
 					qasa_area?: string | null;
 					landlords?: string[];
 					town_id?: number | null;
+					/** Server only (secret key). */
+					places_fetched_at?: string | null;
 				};
+				Relationships: [];
+			};
+			place: {
+				Row: {
+					id: string;
+					household_id: string;
+					/** Set for a default place: the area it was found for. */
+					search_area_id: string | null;
+					name: string;
+					category: PlaceCategory;
+					lat: number;
+					lng: number;
+					address: string | null;
+					is_default: boolean;
+					/** A default place's OpenStreetMap object, or "center". */
+					osm_id: string | null;
+					hidden: boolean;
+					created_by: string | null;
+					created_at: string;
+				};
+				Insert: {
+					name: string;
+					category: PlaceCategory;
+					lat: number;
+					lng: number;
+					address?: string | null;
+					/** The rest are server only (secret key). */
+					household_id?: string;
+					search_area_id?: string | null;
+					is_default?: boolean;
+					osm_id?: string | null;
+				};
+				Update: {
+					name?: string;
+					category?: PlaceCategory;
+					lat?: number;
+					lng?: number;
+					address?: string | null;
+					hidden?: boolean;
+				};
+				Relationships: [];
+			};
+			commute_time: {
+				Row: {
+					listing_id: string;
+					place_id: string;
+					mode: TravelMode;
+					/** Null when there is no route. */
+					minutes: number | null;
+					distance_m: number | null;
+					computed_at: string;
+				};
+				/** Server only (secret key). */
+				Insert: {
+					listing_id: string;
+					place_id: string;
+					mode: TravelMode;
+					minutes: number | null;
+					distance_m: number | null;
+					computed_at?: string;
+				};
+				Update: never;
 				Relationships: [];
 			};
 			scrape_run: {
@@ -814,6 +884,17 @@ export type Database = {
 				Args: { p_area: string };
 				Returns: undefined;
 			};
+			/** Server only (secret key): listings missing a travel time, per mode. */
+			pending_commute_times: {
+				Args: { p_household?: string | null; p_listing?: string | null; p_limit?: number };
+				Returns: {
+					listing_id: string;
+					household_id: string;
+					lat: number;
+					lng: number;
+					mode: TravelMode;
+				}[];
+			};
 			search_towns: {
 				Args: { p_query: string };
 				Returns: Database['public']['Tables']['town']['Row'][];
@@ -879,6 +960,8 @@ export type PushSubscriptionRow = Database['public']['Tables']['push_subscriptio
 export type Alert = Database['public']['Tables']['alert']['Row'];
 export type MessageTemplateRow = Database['public']['Tables']['message_template']['Row'];
 export type SearchAreaRow = Database['public']['Tables']['search_area']['Row'];
+export type PlaceRow = Database['public']['Tables']['place']['Row'];
+export type CommuteTimeRow = Database['public']['Tables']['commute_time']['Row'];
 export type AlertRun = Database['public']['Tables']['alert_run']['Row'];
 export type ScrapeRun = Database['public']['Tables']['scrape_run']['Row'];
 export type ShareLink = Database['public']['Tables']['share_link']['Row'];
