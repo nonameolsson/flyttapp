@@ -1,5 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { SUPABASE_SECRET_KEY } from '$app/env/private';
+import { MAX_AREAS, parseAreaForm, type AreaErrors } from '#lib/area.ts';
 import { databaseErrorMessage } from '#lib/errors.ts';
 import { formText } from '#lib/form.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -31,9 +32,23 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 	return {
 		members: members ?? [],
 		invitations: invitations ?? [],
-		canInvite: seatsTaken < MAX_MEMBERS
+		canInvite: seatsTaken < MAX_MEMBERS,
+		maxAreas: MAX_AREAS
 	};
 };
+
+/** Form values sent back with errors, so the member does not retype them. */
+function areaValues(form: FormData): Record<string, string | string[]> {
+	return {
+		name: formText(form, 'name'),
+		center: formText(form, 'center'),
+		qasa: form.has('qasa') ? 'on' : '',
+		qasa_area: formText(form, 'qasa_area'),
+		landlords: form.getAll('landlords').filter((v): v is string => typeof v === 'string')
+	};
+}
+
+const noAreaErrors: AreaErrors = {};
 
 export const actions: Actions = {
 	rename: async ({ request, locals }) => {
@@ -95,6 +110,51 @@ export const actions: Actions = {
 		}
 
 		return { inviteSuccess: m.household_invite_sent({ email }) };
+	},
+
+	/** Adds a search area (spec 7.10). */
+	addArea: async ({ request, locals }) => {
+		const form = await request.formData();
+		const parsed = parseAreaForm(form);
+		if (!parsed.ok) {
+			return fail(400, { area: 'new', areaErrors: parsed.errors, areaValues: areaValues(form) });
+		}
+		const { error } = await locals.supabase.from('search_area').insert(parsed.value);
+		if (error) {
+			return fail(400, {
+				area: 'new',
+				areaErrors: noAreaErrors,
+				areaValues: areaValues(form),
+				areaError: databaseErrorMessage(error.message)
+			});
+		}
+		return { area: 'new', areaSaved: true };
+	},
+
+	saveArea: async ({ request, locals }) => {
+		const form = await request.formData();
+		const id = formText(form, 'id');
+		const parsed = parseAreaForm(form);
+		if (!parsed.ok) {
+			return fail(400, { area: id, areaErrors: parsed.errors, areaValues: areaValues(form) });
+		}
+		const { error } = await locals.supabase.from('search_area').update(parsed.value).eq('id', id);
+		if (error) {
+			return fail(400, {
+				area: id,
+				areaErrors: noAreaErrors,
+				areaValues: areaValues(form),
+				areaError: databaseErrorMessage(error.message)
+			});
+		}
+		return { area: id, areaSaved: true };
+	},
+
+	removeArea: async ({ request, locals }) => {
+		const id = formText(await request.formData(), 'id');
+		const { error } = await locals.supabase.from('search_area').delete().eq('id', id);
+		if (error) return fail(400, { area: id, areaError: m.error_generic() });
+		return { areaRemoved: true };
 	},
 
 	cancel: async ({ request, locals }) => {

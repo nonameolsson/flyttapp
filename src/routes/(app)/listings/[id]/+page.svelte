@@ -2,7 +2,6 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
-	import { SIMRISHAMN } from '#lib/area.ts';
 	import {
 		contractLabel,
 		factorHint,
@@ -24,7 +23,7 @@
 	let { data, form }: PageProps = $props();
 
 	let listing = $derived(data.listing);
-	let result = $derived(scoreListing(listing, data.preferences, SIMRISHAMN));
+	let result = $derived(scoreListing(listing, data.preferences, data.areas));
 
 	function yesNo(value: boolean | null): string {
 		return value === null ? m.listing_unknown() : value ? m.listing_yes() : m.listing_no();

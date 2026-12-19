@@ -39,11 +39,24 @@ export type NormalizedListing = {
 	raw: Json;
 };
 
+/** The parts of a search area that decide what a source fetches. */
+export type SourceArea = Pick<SearchArea, 'qasaArea' | 'landlords'>;
+
 export type SourceAdapter = {
 	name: FetchedSourceName;
-	/** Fetches every current listing for the area. Throws when the source cannot be read. */
-	fetchListings: (area: SearchArea, fetcher: typeof fetch) => Promise<NormalizedListing[]>;
+	/**
+	 * What to fetch for an area, or null when this source does not cover it.
+	 * Areas with the same key share one fetch.
+	 */
+	keyFor: (area: SourceArea) => string | null;
+	/** Fetches every current listing for a key. Throws when the source cannot be read. */
+	fetchListings: (key: string, fetcher: typeof fetch) => Promise<NormalizedListing[]>;
 };
+
+/** keyFor for a local landlord: it runs once for every area that turned it on (spec 7.10). */
+export function landlordKey(name: FetchedSourceName): SourceAdapter['keyFor'] {
+	return (area) => (area.landlords.includes(name) ? name : null);
+}
 
 /**
  * How the app identifies itself to sources (spec 5: identify the client

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SIMRISHAMN } from './area.ts';
+import { SIMRISHAMN } from './testing/areas.ts';
 import {
 	distanceKm,
 	scoreListing,
@@ -57,7 +57,7 @@ describe('scoreListing', () => {
 		const result = scoreListing(
 			listing({ description: 'Nyrenoverad trea med trädgård' }),
 			{ ...prefs, weight_move_in: 0 },
-			SIMRISHAMN,
+			[SIMRISHAMN],
 			NOW
 		);
 		expect(result.score).toBe(100);
@@ -79,7 +79,7 @@ describe('scoreListing', () => {
 				weight_distance: 0,
 				weight_move_in: 0
 			},
-			SIMRISHAMN,
+			[SIMRISHAMN],
 			NOW
 		);
 		expect(result.score).toBe(Math.round((100 * (10 * 0.5 + 5 * 1)) / 15));
@@ -90,48 +90,48 @@ describe('scoreListing', () => {
 		for (const key of Object.keys(zero) as (keyof ScoringPreferences)[]) {
 			if (key.startsWith('weight_')) (zero as Record<string, unknown>)[key] = 0;
 		}
-		expect(scoreListing(listing(), zero, SIMRISHAMN, NOW).score).toBe(50);
+		expect(scoreListing(listing(), zero, [SIMRISHAMN], NOW).score).toBe(50);
 	});
 
 	it('scores price from the low budget mark to the max plus the allowance', () => {
 		expect(
-			factor(scoreListing(listing({ rent_sek: 7000 }), prefs, SIMRISHAMN, NOW), 'price').value
+			factor(scoreListing(listing({ rent_sek: 7000 }), prefs, [SIMRISHAMN], NOW), 'price').value
 		).toBe(1);
 		expect(
-			factor(scoreListing(listing({ rent_sek: 11000 }), prefs, SIMRISHAMN, NOW), 'price').value
+			factor(scoreListing(listing({ rent_sek: 11000 }), prefs, [SIMRISHAMN], NOW), 'price').value
 		).toBe(0);
 	});
 
 	it('adds stated utilities to the rent only when the user counts them', () => {
 		const withUtilities = listing({ rent_sek: 9500, utilities_sek: 800 });
-		expect(scoreListing(withUtilities, prefs, SIMRISHAMN, NOW).effectiveRent).toBe(10300);
+		expect(scoreListing(withUtilities, prefs, [SIMRISHAMN], NOW).effectiveRent).toBe(10300);
 		expect(
-			scoreListing(withUtilities, { ...prefs, include_utilities: false }, SIMRISHAMN, NOW)
+			scoreListing(withUtilities, { ...prefs, include_utilities: false }, [SIMRISHAMN], NOW)
 				.effectiveRent
 		).toBe(9500);
 	});
 
 	it('notes over-budget listings and hides those past the allowance', () => {
-		const over = scoreListing(listing({ rent_sek: 10500 }), prefs, SIMRISHAMN, NOW);
+		const over = scoreListing(listing({ rent_sek: 10500 }), prefs, [SIMRISHAMN], NOW);
 		expect(over.overBudget).toBe(true);
 		expect(over.hidden).toBeNull();
 
-		const tooExpensive = scoreListing(listing({ rent_sek: 11500 }), prefs, SIMRISHAMN, NOW);
+		const tooExpensive = scoreListing(listing({ rent_sek: 11500 }), prefs, [SIMRISHAMN], NOW);
 		expect(tooExpensive.hidden).toBe('over_budget');
 	});
 
 	it('hides listings outside the radius', () => {
 		// About 20 km west of Simrishamn.
 		const far = listing({ lat: 55.55, lng: 14.03 });
-		expect(scoreListing(far, prefs, SIMRISHAMN, NOW).hidden).toBe('too_far');
-		expect(scoreListing(far, { ...prefs, radius_km: 25 }, SIMRISHAMN, NOW).hidden).toBeNull();
+		expect(scoreListing(far, prefs, [SIMRISHAMN], NOW).hidden).toBe('too_far');
+		expect(scoreListing(far, { ...prefs, radius_km: 25 }, [SIMRISHAMN], NOW).hidden).toBeNull();
 	});
 
 	it('gives missing data a neutral 0.5 and marks it', () => {
 		const result = scoreListing(
 			listing({ rent_sek: null, rooms: null, lat: null, lng: null, garden: null }),
 			prefs,
-			SIMRISHAMN,
+			[SIMRISHAMN],
 			NOW
 		);
 		for (const name of ['price', 'size', 'distance', 'outdoor', 'condition']) {
@@ -142,25 +142,25 @@ describe('scoreListing', () => {
 
 	it('scores rooms outside the preferred range lower', () => {
 		expect(
-			factor(scoreListing(listing({ rooms: 5 }), prefs, SIMRISHAMN, NOW), 'size').value
+			factor(scoreListing(listing({ rooms: 5 }), prefs, [SIMRISHAMN], NOW), 'size').value
 		).toBeCloseTo(2 / 3);
 		expect(
-			factor(scoreListing(listing({ rooms: 1 }), prefs, SIMRISHAMN, NOW), 'size').value
+			factor(scoreListing(listing({ rooms: 1 }), prefs, [SIMRISHAMN], NOW), 'size').value
 		).toBeCloseTo(2 / 3);
 	});
 
 	it('lets freshness decay over two weeks from the posting date', () => {
 		const week = listing({ sources: [{ posted_at: '2026-12-12T09:00:00Z' }] });
-		expect(factor(scoreListing(week, prefs, SIMRISHAMN, NOW), 'freshness').value).toBe(0.5);
+		expect(factor(scoreListing(week, prefs, [SIMRISHAMN], NOW), 'freshness').value).toBe(0.5);
 		const old = listing({ sources: [{ posted_at: '2026-11-01T09:00:00Z' }] });
-		expect(factor(scoreListing(old, prefs, SIMRISHAMN, NOW), 'freshness').value).toBe(0);
+		expect(factor(scoreListing(old, prefs, [SIMRISHAMN], NOW), 'freshness').value).toBe(0);
 	});
 
 	it('reads condition from the text first, then the year', () => {
 		const renovated = listing({ description: 'Nyrenoverad lägenhet', build_year: 1960 });
 		const worn = listing({ description: 'Lägenheten är sliten', build_year: 2024 });
 		const yearOnly = listing({ build_year: 2024 });
-		const c = (l: ScoringListing) => factor(scoreListing(l, prefs, SIMRISHAMN, NOW), 'condition');
+		const c = (l: ScoringListing) => factor(scoreListing(l, prefs, [SIMRISHAMN], NOW), 'condition');
 		expect(c(renovated).value).toBeGreaterThan(c(worn).value);
 		expect(c(yearOnly)).toMatchObject({ value: 1, missing: false });
 		expect(c(listing({ condition: 'poor' })).value).toBeCloseTo(0.1);
@@ -168,7 +168,7 @@ describe('scoreListing', () => {
 
 	it('scores garden above balcony above neither', () => {
 		const o = (l: ScoringListing) =>
-			factor(scoreListing(l, prefs, SIMRISHAMN, NOW), 'outdoor').value;
+			factor(scoreListing(l, prefs, [SIMRISHAMN], NOW), 'outdoor').value;
 		expect(o(listing({ garden: true }))).toBe(1);
 		expect(o(listing({ garden: null, balcony: true }))).toBe(0.7);
 		expect(o(listing({ garden: false, balcony: false }))).toBe(0);
@@ -176,14 +176,14 @@ describe('scoreListing', () => {
 
 	it('scores move-in against the target date, neutral without one', () => {
 		const l = listing({ available_from: '2027-04-01' });
-		expect(factor(scoreListing(l, prefs, SIMRISHAMN, NOW), 'move_in')).toMatchObject({
+		expect(factor(scoreListing(l, prefs, [SIMRISHAMN], NOW), 'move_in')).toMatchObject({
 			value: 0.5,
 			missing: false
 		});
 		const target = { ...prefs, target_move_in: '2027-04-01' };
-		expect(factor(scoreListing(l, target, SIMRISHAMN, NOW), 'move_in').value).toBe(1);
+		expect(factor(scoreListing(l, target, [SIMRISHAMN], NOW), 'move_in').value).toBe(1);
 		const far = listing({ available_from: '2027-12-01' });
-		expect(factor(scoreListing(far, target, SIMRISHAMN, NOW), 'move_in').value).toBe(0);
+		expect(factor(scoreListing(far, target, [SIMRISHAMN], NOW), 'move_in').value).toBe(0);
 	});
 });
 
@@ -192,5 +192,15 @@ describe('distanceKm', () => {
 		const km = distanceKm(SIMRISHAMN.center, { lat: 55.684, lng: 14.231 });
 		expect(km).toBeGreaterThan(15);
 		expect(km).toBeLessThan(18);
+	});
+	it('measures distance to the nearest area and is neutral without areas', () => {
+		const kivik = { ...SIMRISHAMN, center: { lat: 55.684, lng: 14.231 } };
+		const near = listing({ lat: 55.684, lng: 14.231 });
+		expect(scoreListing(near, prefs, [SIMRISHAMN], NOW).distanceKm).toBeGreaterThan(10);
+		expect(scoreListing(near, prefs, [SIMRISHAMN, kivik], NOW).distanceKm).toBe(0);
+		const none = scoreListing(near, prefs, [], NOW);
+		expect(none.distanceKm).toBeNull();
+		expect(none.hidden).toBeNull();
+		expect(factor(none, 'distance').missing).toBe(true);
 	});
 });

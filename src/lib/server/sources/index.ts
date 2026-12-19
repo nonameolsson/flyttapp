@@ -1,11 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, FetchedSourceName, Json } from '#lib/supabase/database.types.ts';
-import { SEARCH_AREAS, type SearchArea } from '#lib/area.ts';
 import { qasa } from './qasa.ts';
 import { simrishamnsBostader } from './simrishamns-bostader.ts';
-import type { NormalizedListing, SourceAdapter } from './types.ts';
+import type { NormalizedListing, SourceAdapter, SourceArea } from './types.ts';
 
-/** Every source adapter, run in this order (spec 5). */
+/** Every source adapter, run in this order (spec 5). Landlords are also listed in `#lib/landlords.ts`. */
 export const ADAPTERS: SourceAdapter[] = [qasa, simrishamnsBostader];
 
 export type SourceResult = {
@@ -15,49 +14,88 @@ export type SourceResult = {
 	error: string | null;
 };
 
-/** Fetches every area from one source, without duplicates. */
-async function fetchAllAreas(
-	adapter: SourceAdapter,
-	areas: SearchArea[],
-	fetcher: typeof fetch
-): Promise<NormalizedListing[]> {
-	const byId = new Map<string, NormalizedListing>();
-	for (const area of areas) {
-		for (const listing of await adapter.fetchListings(area, fetcher)) {
-			byId.set(listing.external_id, listing);
-		}
-	}
-	return [...byId.values()];
+/** A household and the search areas it fetches for (spec 7.10). */
+export type HouseholdAreas = { id: string; areas: SourceArea[] };
+
+/** Every household with its search areas, read with the secret key. */
+export async function loadHouseholdAreas(
+	admin: SupabaseClient<Database>
+): Promise<HouseholdAreas[]> {
+	const [households, areas] = await Promise.all([
+		admin.from('household').select('id'),
+		admin.from('search_area').select('household_id, qasa_area, landlords')
+	]);
+	if (households.error) throw new Error(`Loading households failed: ${households.error.message}`);
+	if (areas.error) throw new Error(`Loading search areas failed: ${areas.error.message}`);
+
+	return households.data.map(({ id }) => ({
+		id,
+		areas: areas.data
+			.filter((area) => area.household_id === id)
+			.map((area) => ({ qasaArea: area.qasa_area, landlords: area.landlords }))
+	}));
+}
+
+function keysFor(adapter: SourceAdapter, areas: SourceArea[]): string[] {
+	return [...new Set(areas.map((area) => adapter.keyFor(area)).filter((key) => key !== null))];
 }
 
 /**
- * Runs every source once and saves the results for every household. One
- * failing source does not stop the others; each run is logged in
- * `scrape_run` for the source health status.
+ * Runs every source once and saves the results. Each source is fetched once
+ * per distinct key (for Qasa, per area id), and each household receives only
+ * the listings for its own areas; a household that no longer covers a source
+ * gets an empty run, so its listings from there are marked removed.
+ *
+ * One failing source does not stop the others. Each source that some
+ * household uses is logged in `scrape_run` for the source health status.
  */
 export async function runSources(
 	admin: SupabaseClient<Database>,
 	fetcher: typeof fetch = fetch,
 	adapters: SourceAdapter[] = ADAPTERS,
-	areas: SearchArea[] = SEARCH_AREAS
+	households?: HouseholdAreas[]
 ): Promise<SourceResult[]> {
+	const targets = households ?? (await loadHouseholdAreas(admin));
 	const results: SourceResult[] = [];
 
 	for (const adapter of adapters) {
+		const keysByHousehold = targets.map((household) => ({
+			id: household.id,
+			keys: keysFor(adapter, household.areas)
+		}));
+		const allKeys = [...new Set(keysByHousehold.flatMap((household) => household.keys))];
+
 		const startedAt = new Date().toISOString();
 		let result: SourceResult;
 		try {
-			const listings = await fetchAllAreas(adapter, areas, fetcher);
-			const { data, error } = await admin.rpc('ingest_listings', {
-				p_source: adapter.name,
-				p_listings: listings as unknown as Json
-			});
-			if (error) throw new Error(`Saving failed: ${error.message}`);
-			result = { source: adapter.name, found: data.found, new: data.new, error: null };
+			const byKey = new Map<string, NormalizedListing[]>();
+			for (const key of allKeys) byKey.set(key, await adapter.fetchListings(key, fetcher));
+
+			const found = new Set<string>();
+			let added = 0;
+			for (const household of keysByHousehold) {
+				const byId = new Map<string, NormalizedListing>();
+				for (const key of household.keys) {
+					for (const listing of byKey.get(key) ?? []) byId.set(listing.external_id, listing);
+				}
+				for (const id of byId.keys()) found.add(id);
+
+				const { data, error } = await admin.rpc('ingest_listings', {
+					p_source: adapter.name,
+					p_listings: [...byId.values()] as unknown as Json,
+					p_household: household.id
+				});
+				if (error) throw new Error(`Saving failed: ${error.message}`);
+				added = Math.max(added, data.new);
+			}
+			result = { source: adapter.name, found: found.size, new: added, error: null };
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
 			result = { source: adapter.name, found: 0, new: 0, error: message.slice(0, 1000) };
 		}
+
+		// A source no household uses is not reported.
+		if (allKeys.length === 0 && !result.error) continue;
 
 		const { error: logError } = await admin.from('scrape_run').insert({
 			source: adapter.name,
