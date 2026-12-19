@@ -9,20 +9,14 @@ import type { Actions, PageServerLoad } from './$types';
 
 const MAX_MEMBERS = 2;
 
-export const load: PageServerLoad = async ({ locals, parent }) => {
-	const { household } = await parent();
-
-	// Row-level security limits both queries to this household.
+export const load: PageServerLoad = async ({ locals }) => {
+	// Row-level security limits these queries to this household. No await parent():
+	// it would wait for the layout's queries before these could start.
 	const [{ data: members }, { data: invitations }, { count: templateCount }] = await Promise.all([
-		locals.supabase
-			.from('profile')
-			.select('id, email, display_name')
-			.eq('household_id', household.id)
-			.order('created_at'),
+		locals.supabase.from('profile').select('id, email, display_name').order('created_at'),
 		locals.supabase
 			.from('household_invitation')
 			.select('id, email, created_at')
-			.eq('household_id', household.id)
 			.is('accepted_at', null)
 			.order('created_at'),
 		locals.supabase.from('message_template').select('id', { count: 'exact', head: true })
