@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { resolve } from '$app/paths';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -170,10 +169,8 @@
 {/snippet}
 
 <svelte:head>
-	<title>{m.templates_title()} · {m.app_name()}</title>
+	<title>{m.templates_title()} · {m.household_title()} · {m.app_name()}</title>
 </svelte:head>
-
-<p><a href={resolve('/(app)/household')}>← {m.templates_back()}</a></p>
 
 <h1>{m.templates_title()}</h1>
 <p>{m.templates_intro()}</p>

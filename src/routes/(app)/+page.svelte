@@ -212,7 +212,7 @@
 {#if data.areas.length === 0}
 	<p class="warning" role="status">
 		{m.feed_no_areas()}
-		<a href={resolve('/(app)/household')}>{m.feed_no_areas_link()}</a>
+		<a href={resolve('/(app)/household/areas')}>{m.feed_no_areas_link()}</a>
 	</p>
 {/if}
 

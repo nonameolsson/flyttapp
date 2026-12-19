@@ -1,13 +1,9 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import type { SearchArea } from '#lib/area.ts';
-	import { isFetched, type Landlord } from '#lib/landlords.ts';
-	import { sourceLabel } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
-	import AreaForm from './AreaForm.svelte';
 
 	let { data, form }: PageProps = $props();
 
@@ -33,46 +29,6 @@
 	}
 
 	const renameOpen = $derived(Boolean(form && 'renameError' in form && form.renameError));
-
-	const landlordById = $derived(new Map(data.landlords.map((l) => [l.id, l])));
-
-	/** The landlords turned on for an area that the app does not fetch: check their sites. */
-	function checkYourself(area: SearchArea): Landlord[] {
-		return area.landlords
-			.filter((id) => !isFetched(id))
-			.map((id) => landlordById.get(id))
-			.filter((l): l is Landlord => l !== undefined);
-	}
-
-	function sourcesOf(area: SearchArea): string {
-		const names = [
-			...(area.qasaArea ? [`${sourceLabel.qasa()} (${area.qasaArea})`] : []),
-			...area.landlords.filter((id) => isFetched(id)).map((id) => landlordById.get(id)?.name ?? id)
-		];
-		return names.length > 0 ? m.area_sources({ sources: names.join(', ') }) : m.area_sources_none();
-	}
-
-	const suggestValues = $derived(
-		form && 'suggestValues' in form && form.suggestValues ? form.suggestValues : null
-	);
-	const suggestErrors = $derived(
-		form && 'suggestErrors' in form && form.suggestErrors ? form.suggestErrors : {}
-	);
-	const suggestOpen = $derived(
-		Boolean(form && ('suggestValues' in form || 'suggested' in form || 'withdrawn' in form))
-	);
-
-	/** What an area's form shows: the values sent when it came back with errors, and its messages. */
-	function areaState(area: SearchArea | null) {
-		const key = area?.id ?? 'new';
-		const mine = Boolean(form && 'area' in form && form.area === key);
-		return {
-			values: mine && form && 'areaValues' in form && form.areaValues ? form.areaValues : null,
-			errors: mine && form && 'areaErrors' in form && form.areaErrors ? form.areaErrors : {},
-			formError: mine && form && 'areaError' in form && form.areaError ? form.areaError : null,
-			saved: mine && Boolean(form && 'areaSaved' in form && form.areaSaved)
-		};
-	}
 </script>
 
 <!-- Lets a long address wrap at the @ before it breaks anywhere else. -->
@@ -82,10 +38,10 @@
 {/snippet}
 
 <svelte:head>
-	<title>{m.household_title()} · {m.app_name()}</title>
+	<title>{m.household_nav_members()} · {m.household_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<h1>{m.household_title()}</h1>
+<h1>{m.household_nav_members()}</h1>
 
 <section class="manifest" aria-labelledby="household-name">
 	<header class="manifest-head">
@@ -238,185 +194,3 @@
 		</p>
 	{/if}
 </section>
-
-<section class="card">
-	<h2>{m.areas_title()}</h2>
-	<p>{m.areas_intro()}</p>
-	{#if data.areas.length === 0}<p class="muted">{m.areas_none()}</p>{/if}
-	{#each data.areas as area (area.id)}
-		{@const manual = checkYourself(area)}
-		<details class="area" open={(form && 'area' in form && form.area === area.id) || undefined}>
-			<summary>
-				<strong>{area.name}</strong>
-				<span class="muted small">· {sourcesOf(area)}</span>
-			</summary>
-			{#if manual.length > 0}
-				<p class="small">
-					{m.area_check_yourself()}
-					{#each manual as landlord, i (landlord.id)}
-						{#if i > 0},{/if}
-						{#if landlord.website}
-							<a href={landlord.website} target="_blank" rel="noopener noreferrer external">
-								{landlord.name}
-							</a>
-						{:else}{landlord.name}{/if}
-					{/each}
-				</p>
-			{/if}
-			<AreaForm
-				{area}
-				town={data.areaTowns[area.id] ?? null}
-				catalog={data.landlords}
-				{...areaState(area)}
-			/>
-			<form method="POST" action="?/removeArea" use:enhance class="inline">
-				<input type="hidden" name="id" value={area.id} />
-				<button type="submit" class="link">{m.area_remove()}</button>
-			</form>
-		</details>
-	{/each}
-	{#if form && 'areaRemoved' in form && form.areaRemoved}
-		<p role="status">{m.area_removed()}</p>
-	{/if}
-
-	{#if data.areas.length < data.maxAreas}
-		<details
-			class="area"
-			open={data.areas.length === 0 || (form && 'area' in form && form.area === 'new') || undefined}
-		>
-			<summary>{m.area_add_title()}</summary>
-			<!-- Keyed by the area count, so the form starts empty again after an area is added. -->
-			{#key data.areas.length}
-				<AreaForm area={null} town={null} catalog={data.landlords} {...areaState(null)} />
-			{/key}
-		</details>
-	{:else}
-		<p class="muted">{m.error_too_many_areas()}</p>
-	{/if}
-
-	<details class="area" id="suggest-landlord" open={suggestOpen || undefined}>
-		<summary>{m.landlord_suggest_title()}</summary>
-		<p class="muted small">{m.landlord_suggest_intro()}</p>
-		<form method="POST" action="?/suggestLandlord" use:enhance={submitting('suggest')}>
-			<label>
-				{m.landlord_name_label()}
-				<input
-					name="name"
-					value={suggestValues?.name ?? ''}
-					maxlength="100"
-					required
-					aria-invalid={suggestErrors.name}
-				/>
-			</label>
-			{#if suggestErrors.name}<p class="error" role="alert">{m.landlord_error_name()}</p>{/if}
-			<label>
-				{m.landlord_municipality_label()}
-				<input
-					name="municipality"
-					value={suggestValues?.municipality ?? ''}
-					maxlength="100"
-					required
-					aria-invalid={suggestErrors.municipality}
-				/>
-			</label>
-			{#if suggestErrors.municipality}
-				<p class="error" role="alert">{m.landlord_error_municipality()}</p>
-			{/if}
-			<label>
-				{m.landlord_website_label()}
-				<input
-					name="website"
-					value={suggestValues?.website ?? ''}
-					inputmode="url"
-					autocapitalize="off"
-					spellcheck="false"
-					placeholder="example.se"
-					aria-invalid={suggestErrors.website}
-				/>
-			</label>
-			{#if suggestErrors.website}
-				<p class="error" role="alert">{m.landlord_error_website()}</p>
-			{/if}
-			{#if form && 'suggestError' in form && form.suggestError}
-				<p class="error" role="alert">{form.suggestError}</p>
-			{/if}
-			<button type="submit" class="secondary" disabled={pending === 'suggest'}>
-				{m.landlord_suggest_send()}
-			</button>
-			{#if form && 'suggested' in form && form.suggested}
-				<p role="status" class="success">{m.landlord_suggested()}</p>
-			{/if}
-		</form>
-
-		{#if data.suggestions.length > 0}
-			<h3 class="suggestions-title">{m.landlord_suggestions_title()}</h3>
-			<ul class="suggestions">
-				{#each data.suggestions as suggestion (suggestion.id)}
-					<li>
-						<span>
-							<strong>{suggestion.name}</strong>
-							<span class="muted small">· {suggestion.municipality}</span>
-						</span>
-						{#if suggestion.status === 'pending'}
-							<span class="stamp status">{m.landlord_status_pending()}</span>
-							<form
-								method="POST"
-								action="?/withdrawSuggestion"
-								use:enhance={submitting(`withdraw-${suggestion.id}`)}
-								class="inline"
-							>
-								<input type="hidden" name="id" value={suggestion.id} />
-								<button
-									type="submit"
-									class="link"
-									disabled={pending === `withdraw-${suggestion.id}`}
-									aria-label={m.landlord_withdraw_named({ name: suggestion.name })}
-								>
-									{m.landlord_withdraw()}
-								</button>
-							</form>
-						{:else if suggestion.status === 'added'}
-							<span class="stamp good">{m.landlord_status_added()}</span>
-						{:else}
-							<span class="stamp">{m.landlord_status_declined()}</span>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		{/if}
-	</details>
-</section>
-
-<section class="card">
-	<h2>{m.household_templates_title()}</h2>
-	<p>{m.household_templates_intro()}</p>
-	<p class="feed-count">{m.household_templates_count({ count: data.templateCount })}</p>
-	<a class="button secondary" href={resolve('/(app)/household/messages')}>
-		{m.household_templates_open()}
-	</a>
-</section>
-
-<style>
-	.suggestions-title {
-		margin-top: 1rem;
-	}
-
-	.suggestions {
-		list-style: none;
-		padding: 0;
-		margin: 0;
-	}
-
-	.suggestions li {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.25rem 0.75rem;
-		padding: 0.35rem 0;
-		border-bottom: 1px dashed var(--color-border);
-	}
-
-	.suggestions li > span:first-child {
-		flex: 1 1 12rem;
-	}
-</style>

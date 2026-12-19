@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
 	import {
 		formatCoordinates,
 		suggestQasaArea,
@@ -80,95 +81,181 @@
 	}
 </script>
 
-<form method="POST" action={area ? '?/saveArea' : '?/addArea'} use:enhance>
+<form method="POST" action={area ? '?/saveArea' : '?/addArea'} use:enhance class="area-form">
 	{#if area}<input type="hidden" name="id" value={area.id} />{/if}
 	<input type="hidden" name="town_id" value={picked?.id ?? ''} />
-	<label for="area-name-{key}">{m.area_name_label()}</label>
-	<TownPicker
-		id="area-name-{key}"
-		bind:value={name}
-		invalid={errors.name}
-		describedby="name-hint-{key}"
-		{onpick}
-		{ontype}
-	/>
-	<p class="muted small" id="name-hint-{key}">
-		{#if picked}
-			{m.area_town_picked({ municipality: picked.municipality, county: picked.county })}
-		{:else}
-			{m.area_name_hint()}
-		{/if}
-	</p>
-	{#if errors.name}<p class="error" role="alert">{m.area_error_name()}</p>{/if}
-	<label>
-		{m.area_center_label()}
-		<input
-			name="center"
-			bind:value={center}
-			inputmode="decimal"
-			placeholder="55.5565, 14.3532"
-			required
-			aria-invalid={errors.center}
-			aria-describedby="center-hint-{key}"
-		/>
-	</label>
-	<p class="muted small" id="center-hint-{key}">
-		{picked ? m.area_center_from_town() : m.area_center_hint()}
-	</p>
-	{#if errors.center}<p class="error" role="alert">{m.area_error_center()}</p>{/if}
-	<label class="checkbox">
-		<input type="checkbox" name="qasa" bind:checked={qasa} />
-		{m.area_qasa_label()}
-	</label>
-	<label>
-		{m.area_qasa_area_label()}
-		<input
-			name="qasa_area"
-			bind:value={qasaArea}
-			maxlength="103"
-			placeholder="se/…"
-			autocapitalize="off"
-			spellcheck="false"
-			aria-invalid={errors.qasa_area}
-			aria-describedby="qasa-hint-{key}"
-		/>
-	</label>
-	<p class="muted small" id="qasa-hint-{key}">{m.area_qasa_area_hint()}</p>
-	{#if errors.qasa_area}<p class="error" role="alert">{m.area_error_qasa_area()}</p>{/if}
-	<fieldset>
-		<legend>{m.area_landlords_label()}</legend>
-		{#each ordered as landlord (landlord.id)}
-			<label class="checkbox">
-				<input type="checkbox" name="landlords" value={landlord.id} bind:group={landlords} />
-				<span>
-					{m.area_landlord_option({
-						landlord: landlord.name,
-						municipality: landlord.municipality
-					})}
-					<span class="muted small">
-						· {isFetched(landlord.id) ? m.landlord_fetched() : m.landlord_listed()}
-					</span>
-				</span>
-			</label>
-		{:else}
-			<p class="muted small">{m.area_landlords_none()}</p>
-		{/each}
-		<p class="muted small">
-			{m.area_landlords_missing()} <a href="#suggest-landlord">{m.landlord_suggest_link()}</a>
-		</p>
+
+	<fieldset class="group">
+		<legend>{m.area_group_place()}</legend>
+		<div class="field">
+			<label for="area-name-{key}">{m.area_name_label()}</label>
+			<TownPicker
+				id="area-name-{key}"
+				bind:value={name}
+				invalid={errors.name}
+				describedby="name-hint-{key}"
+				{onpick}
+				{ontype}
+			/>
+			<p class="hint" id="name-hint-{key}">
+				{#if picked}
+					{m.area_town_picked({ municipality: picked.municipality, county: picked.county })}
+				{:else}
+					{m.area_name_hint()}
+				{/if}
+			</p>
+			{#if errors.name}<p class="error" role="alert">{m.area_error_name()}</p>{/if}
+		</div>
+		<div class="field">
+			<label for="area-center-{key}">{m.area_center_label()}</label>
+			<input
+				id="area-center-{key}"
+				name="center"
+				bind:value={center}
+				inputmode="decimal"
+				placeholder="55.5565, 14.3532"
+				required
+				aria-invalid={errors.center}
+				aria-describedby="center-hint-{key}"
+			/>
+			<p class="hint" id="center-hint-{key}">
+				{picked ? m.area_center_from_town() : m.area_center_hint()}
+			</p>
+			{#if errors.center}<p class="error" role="alert">{m.area_error_center()}</p>{/if}
+		</div>
 	</fieldset>
+
+	<fieldset class="group">
+		<legend>{m.area_group_sources()}</legend>
+		<div class="field">
+			<label class="checkbox">
+				<input type="checkbox" name="qasa" bind:checked={qasa} />
+				{m.area_qasa_label()}
+			</label>
+			{#if qasa}
+				<div class="field nested">
+					<label for="area-qasa-{key}">{m.area_qasa_area_label()}</label>
+					<input
+						id="area-qasa-{key}"
+						name="qasa_area"
+						bind:value={qasaArea}
+						maxlength="103"
+						placeholder="se/…"
+						autocapitalize="off"
+						spellcheck="false"
+						aria-invalid={errors.qasa_area}
+						aria-describedby="qasa-hint-{key}"
+					/>
+					<p class="hint" id="qasa-hint-{key}">{m.area_qasa_area_hint()}</p>
+					{#if errors.qasa_area}<p class="error" role="alert">{m.area_error_qasa_area()}</p>{/if}
+				</div>
+			{/if}
+		</div>
+		<div class="field" role="group" aria-labelledby="landlords-{key}">
+			<p class="field-label" id="landlords-{key}">{m.area_landlords_label()}</p>
+			{#each ordered as landlord (landlord.id)}
+				<label class="checkbox">
+					<input type="checkbox" name="landlords" value={landlord.id} bind:group={landlords} />
+					<span>
+						{m.area_landlord_option({
+							landlord: landlord.name,
+							municipality: landlord.municipality
+						})}
+						<span class="muted small">
+							· {isFetched(landlord.id) ? m.landlord_fetched() : m.landlord_listed()}
+						</span>
+					</span>
+				</label>
+			{:else}
+				<p class="hint">{m.area_landlords_none()}</p>
+			{/each}
+			<p class="hint">
+				{m.area_landlords_missing()}
+				<a href={resolve('/(app)/household/landlords')}>{m.landlord_suggest_link()}</a>
+			</p>
+		</div>
+	</fieldset>
+
 	{#if formError}<p class="error" role="alert">{formError}</p>{/if}
-	<button type="submit">{area ? m.area_save() : m.area_add()}</button>
+	<div class="form-actions">
+		<button type="submit">{area ? m.area_save() : m.area_add()}</button>
+		{#if area}
+			<button type="submit" class="link remove" formaction="?/removeArea" formnovalidate>
+				{m.area_remove_full()}
+			</button>
+		{/if}
+	</div>
 	{#if saved}<p role="status" class="success">{m.area_saved()}</p>{/if}
-	<p class="muted small attribution">
-		{m.town_attribution_prefix()}
-		<a href="https://www.geonames.org" rel="external noopener" target="_blank">GeoNames</a>
-		(CC BY 4.0)
-	</p>
 </form>
 
 <style>
-	.attribution {
-		margin-top: 0.75rem;
+	.area-form {
+		gap: 0;
+		margin: 0;
+	}
+
+	/* Groups are sections of one form, not boxes: a label and a perforation between them */
+	.group {
+		border: none;
+		border-radius: 0;
+		background: none;
+		padding: 0 0 1rem;
+		margin: 0;
+		gap: 1rem;
+		min-width: 0;
+	}
+
+	.group + .group {
+		border-top: 1px dashed var(--color-border);
+		padding-top: 0.85rem;
+	}
+
+	.group legend {
+		padding: 0;
+		margin: 0 0 0.25rem;
+		font-size: 0.8rem;
+		letter-spacing: 0.1em;
+		color: var(--color-muted);
+	}
+
+	.field {
+		display: grid;
+		gap: 0.3rem;
+		min-width: 0;
+	}
+
+	.field-label {
+		margin: 0;
+		font-family: var(--font-label);
+		font-weight: 700;
+		letter-spacing: 0.02em;
+	}
+
+	.nested {
+		margin: 0.35rem 0 0 1.6rem;
+	}
+
+	.hint {
+		margin: 0;
+		font-size: 0.875rem;
+		color: var(--color-muted);
+		max-width: 38rem;
+	}
+
+	.form-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.75rem 1.5rem;
+		padding-top: 1rem;
+		border-top: 1px dashed var(--color-border);
+	}
+
+	.remove {
+		color: var(--color-error);
+	}
+
+	.success {
+		margin: 0.75rem 0 0;
 	}
 </style>
