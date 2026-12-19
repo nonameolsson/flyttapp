@@ -75,7 +75,9 @@ const SOURCES: readonly ListingSourceName[] = [
 	'manual',
 	'facebook',
 	'qasa',
-	'simrishamns_bostader'
+	'simrishamns_bostader',
+	'mkb_fastighets_ab',
+	'boio'
 ];
 const TYPES: readonly ListingType[] = ['apartment', 'house', 'room', 'other'];
 
