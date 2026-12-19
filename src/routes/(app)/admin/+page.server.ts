@@ -16,6 +16,7 @@ import { databaseErrorMessage } from '#lib/errors.ts';
 import { formText } from '#lib/form.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { requireAdmin } from '#lib/server/admin.ts';
+import { loadLandlords } from '#lib/server/landlords.ts';
 import { sendTestNotification } from '#lib/server/alerts.ts';
 import { fetchListings, runAlerts } from '#lib/server/operations.ts';
 import { vapidDetails, webPushSender } from '#lib/server/push.ts';
@@ -38,7 +39,7 @@ const MIGRATION_FILES = Object.keys(
 export const load: PageServerLoad = async ({ locals }) => {
 	await requireAdmin(locals);
 
-	const [overview, health, scrapeRuns, alertRuns] = await Promise.all([
+	const [overview, health, scrapeRuns, alertRuns, landlords, suggestions] = await Promise.all([
 		locals.supabase.rpc('admin_overview'),
 		locals.supabase.rpc('admin_health'),
 		locals.supabase
@@ -50,15 +51,25 @@ export const load: PageServerLoad = async ({ locals }) => {
 			.from('alert_run')
 			.select('*')
 			.order('started_at', { ascending: false })
-			.limit(15)
+			.limit(15),
+		loadLandlords(locals.supabase),
+		locals.supabase.rpc('admin_landlord_suggestions')
 	]);
-	for (const [name, result] of Object.entries({ overview, health, scrapeRuns, alertRuns })) {
+	for (const [name, result] of Object.entries({
+		overview,
+		health,
+		scrapeRuns,
+		alertRuns,
+		suggestions
+	})) {
 		if (result.error) console.error(`Admin page: loading ${name} failed`, result.error.message);
 	}
 
 	return {
 		sources: ADAPTERS.map((adapter) => adapter.name),
 		households: overview.data ?? [],
+		landlords,
+		pendingSuggestions: suggestions.data?.length ?? 0,
 		scrapeRuns: scrapeRuns.data ?? [],
 		alertRuns: alertRuns.data ?? [],
 		database: health.data ?? null,
@@ -177,7 +188,10 @@ export const actions: Actions = {
 		await requireAdmin(locals);
 		const form = await request.formData();
 		const household = formText(form, 'household');
-		const parsed = parseAreaForm(form);
+		const parsed = parseAreaForm(
+			form,
+			(await loadLandlords(locals.supabase)).map((landlord) => landlord.id)
+		);
 		if (!parsed.ok) {
 			return fail(400, { household, areaError: m.admin_area_invalid() });
 		}

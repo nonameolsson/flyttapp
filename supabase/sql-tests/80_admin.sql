@@ -103,7 +103,7 @@ select set_config('test.new_household', (select id::text from public.household w
 set role authenticated;
 select public.admin_add_search_area(
 	current_setting('test.new_household')::uuid,
-	'Påhittstad', 58.4, 15.6, 'se/pahittstad', array['boio']
+	'Påhittstad', 58.4, 15.6, 'se/pahittstad', array['simrishamns_bostader']
 );
 select test.assert(
 	exists (

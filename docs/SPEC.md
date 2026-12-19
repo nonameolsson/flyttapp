@@ -1,6 +1,6 @@
 # Flyttapp – Product specification
 
-Status: **v1.8 – milestone 2: guided install and notification setup per device (7.4); finances (7.5) and application messages (7.6) built early** (2026-12-19)
+Status: **v1.9 – milestone 2: guided install and notification setup per device (7.4); finances (7.5) and application messages (7.6) built early; landlord catalog managed by admins (7.10)** (2026-12-19)
 
 Markers used in this spec:
 
@@ -242,7 +242,8 @@ Each listing is checked against warning signs, and a flagged listing shows a cle
 - Source adapters take the area as input, so adding a town needs no code change when the source covers it.
 - Local landlord adapters are tagged by town, so only the relevant ones run.
 - 🟡 Default (built 2026-12-19, ahead of milestone 5): search areas are a household setting on the household page. An area has a name, a center (coordinates pasted from a map), a Qasa area id (suggested from the name, e.g. `se/ystad`) and the local landlords turned on for it. The radius stays a per-user setting and is measured from the nearest center. At most ten areas per household.
-- Each source is fetched once per distinct area, and each household receives only the listings for its own areas. A town that Qasa covers needs no code change; a new local landlord needs its own adapter (spec 5) and an entry in the landlord list.
+- Each source is fetched once per distinct area, and each household receives only the listings for its own areas. A town that Qasa covers needs no code change; a new local landlord needs its own adapter (spec 5) to be fetched.
+- 🟡 Default (built 2026-12-19): local landlords are a **catalog in the database** (name, municipality, optional website), managed by app admins on the admin page. Households pick landlords from the catalog per search area. A landlord is fetched automatically only when the app has an adapter for its site; the others are shown with a link so the household checks the site itself, and the UI says which is which. Members can suggest a missing landlord (name, municipality, website); an admin adds it, links it to one already listed, or declines it, and the household sees the outcome.
 - 🟡 Default: because listings follow each household's areas, several households can share one installation. Sign-up stays closed: the first person of a new household is invited from the Supabase dashboard and creates the household and its areas.
 
 ### 7.11 Sharing a setup
@@ -389,3 +390,4 @@ Each question raised while writing the spec, and its outcome. Numbering is kept 
 | 2026-12-19 | 🟡 Guided install and notification setup per device: a "This device" card in settings and a dismissible slip on the feed; the test notification goes to the device in hand. | §7.4 |
 | 2026-12-19 | 🟡 Finances and the landlord summary (7.5) built ahead of milestone 3: finance profiles editable by both members, field groups chosen per summary, live share links (1–90 days, default 7) with logged views, server-rendered PDF, identity-number guard. | §7.5, §8, §9 |
 | 2026-12-19 | 🟡 Application messages (7.6) built ahead of milestone 4: household templates with a Swedish and an English text, a composer on each listing (template, language, share link), copy or mailto, and saving the sent text as a note with an optional move to Applied. | §7.6, §8 |
+| 2026-12-19 | 🟡 Local landlords are a catalog in the database managed by app admins; households pick from it per area and can suggest missing landlords. Landlords without an adapter are listed with a link, marked as not fetched. | §7.10 |

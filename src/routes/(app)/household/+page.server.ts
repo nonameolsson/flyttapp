@@ -3,7 +3,9 @@ import { SUPABASE_SECRET_KEY } from '$app/env/private';
 import { MAX_AREAS, parseAreaForm, type AreaErrors } from '#lib/area.ts';
 import { databaseErrorMessage } from '#lib/errors.ts';
 import { formText } from '#lib/form.ts';
+import { parseLandlordForm, type LandlordErrors } from '#lib/landlords.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { loadLandlords } from '#lib/server/landlords.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -12,14 +14,26 @@ const MAX_MEMBERS = 2;
 export const load: PageServerLoad = async ({ locals }) => {
 	// Row-level security limits these queries to this household. No await parent():
 	// it would wait for the layout's queries before these could start.
-	const [{ data: members }, { data: invitations }, { count: templateCount }] = await Promise.all([
+	const [
+		{ data: members },
+		{ data: invitations },
+		{ count: templateCount },
+		landlords,
+		{ data: suggestions }
+	] = await Promise.all([
 		locals.supabase.from('profile').select('id, email, display_name').order('created_at'),
 		locals.supabase
 			.from('household_invitation')
 			.select('id, email, created_at')
 			.is('accepted_at', null)
 			.order('created_at'),
-		locals.supabase.from('message_template').select('id', { count: 'exact', head: true })
+		locals.supabase.from('message_template').select('id', { count: 'exact', head: true }),
+		loadLandlords(locals.supabase),
+		locals.supabase
+			.from('landlord_suggestion')
+			.select('id, name, municipality, website, status, landlord_id, created_at')
+			.order('created_at', { ascending: false })
+			.limit(20)
 	]);
 
 	const seatsTaken = (members?.length ?? 0) + (invitations?.length ?? 0);
@@ -30,7 +44,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 		canInvite: seatsTaken < MAX_MEMBERS,
 		maxMembers: MAX_MEMBERS,
 		maxAreas: MAX_AREAS,
-		templateCount: templateCount ?? 0
+		templateCount: templateCount ?? 0,
+		landlords,
+		suggestions: suggestions ?? []
 	};
 };
 
@@ -46,6 +62,13 @@ function areaValues(form: FormData): Record<string, string | string[]> {
 }
 
 const noAreaErrors: AreaErrors = {};
+
+/** The ids in the landlord catalog, which an area may turn on. */
+async function landlordIds(locals: App.Locals): Promise<string[]> {
+	return (await loadLandlords(locals.supabase)).map((landlord) => landlord.id);
+}
+
+const noLandlordErrors: LandlordErrors = {};
 
 export const actions: Actions = {
 	rename: async ({ request, locals }) => {
@@ -113,7 +136,7 @@ export const actions: Actions = {
 	/** Adds a search area (spec 7.10). */
 	addArea: async ({ request, locals }) => {
 		const form = await request.formData();
-		const parsed = parseAreaForm(form);
+		const parsed = parseAreaForm(form, await landlordIds(locals));
 		if (!parsed.ok) {
 			return fail(400, { area: 'new', areaErrors: parsed.errors, areaValues: areaValues(form) });
 		}
@@ -132,7 +155,7 @@ export const actions: Actions = {
 	saveArea: async ({ request, locals }) => {
 		const form = await request.formData();
 		const id = formText(form, 'id');
-		const parsed = parseAreaForm(form);
+		const parsed = parseAreaForm(form, await landlordIds(locals));
 		if (!parsed.ok) {
 			return fail(400, { area: id, areaErrors: parsed.errors, areaValues: areaValues(form) });
 		}
@@ -153,6 +176,43 @@ export const actions: Actions = {
 		const { error } = await locals.supabase.from('search_area').delete().eq('id', id);
 		if (error) return fail(400, { area: id, areaError: m.error_generic() });
 		return { areaRemoved: true };
+	},
+
+	/** Suggests a landlord that is missing from the catalog, for an admin to add. */
+	suggestLandlord: async ({ request, locals }) => {
+		const form = await request.formData();
+		const suggestValues = {
+			name: formText(form, 'name'),
+			municipality: formText(form, 'municipality'),
+			website: formText(form, 'website')
+		};
+		const parsed = parseLandlordForm(form);
+		if (!parsed.ok) return fail(400, { suggestErrors: parsed.errors, suggestValues });
+		const { name, municipality, website } = parsed.value;
+		const { error } = await locals.supabase.rpc('suggest_landlord', {
+			p_name: name,
+			p_municipality: municipality,
+			p_website: website
+		});
+		if (error) {
+			return fail(400, {
+				suggestErrors: noLandlordErrors,
+				suggestValues,
+				suggestError: databaseErrorMessage(error.message)
+			});
+		}
+		return { suggested: true };
+	},
+
+	withdrawSuggestion: async ({ request, locals }) => {
+		const id = formText(await request.formData(), 'id');
+		const { error } = await locals.supabase
+			.from('landlord_suggestion')
+			.delete()
+			.eq('id', id)
+			.eq('status', 'pending');
+		if (error) return fail(400, { suggestError: m.error_generic() });
+		return { withdrawn: true };
 	},
 
 	cancel: async ({ request, locals }) => {

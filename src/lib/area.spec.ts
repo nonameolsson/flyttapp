@@ -38,6 +38,8 @@ describe('suggestQasaArea', () => {
 });
 
 describe('parseAreaForm', () => {
+	const catalog = ['simrishamns_bostader', 'ystad_bostader'];
+
 	it('suggests the Qasa area from the name and drops unknown landlords', () => {
 		const parsed = parseAreaForm(
 			form({
@@ -46,7 +48,8 @@ describe('parseAreaForm', () => {
 				qasa: 'on',
 				qasa_area: '',
 				landlords: ['simrishamns_bostader', 'made_up_landlord']
-			})
+			}),
+			catalog
 		);
 		expect(parsed).toEqual({
 			ok: true,
@@ -62,18 +65,20 @@ describe('parseAreaForm', () => {
 
 	it('keeps a given Qasa area, or none when Qasa is off', () => {
 		const given = parseAreaForm(
-			form({ name: 'Kivik', center: '55.68 14.23', qasa: 'on', qasa_area: 'SE/kivik' })
+			form({ name: 'Kivik', center: '55.68 14.23', qasa: 'on', qasa_area: 'SE/kivik' }),
+			catalog
 		);
 		expect(given.ok && given.value.qasa_area).toBe('se/kivik');
 		const off = parseAreaForm(
-			form({ name: 'Kivik', center: '55.68 14.23', qasa_area: 'se/kivik' })
+			form({ name: 'Kivik', center: '55.68 14.23', qasa_area: 'se/kivik' }),
+			catalog
 		);
 		expect(off.ok && off.value.qasa_area).toBeNull();
 	});
 
 	it('reports each problem', () => {
 		expect(
-			parseAreaForm(form({ name: '', center: 'x', qasa: 'on', qasa_area: 'qasa.com/x' }))
+			parseAreaForm(form({ name: '', center: 'x', qasa: 'on', qasa_area: 'qasa.com/x' }), catalog)
 		).toEqual({
 			ok: false,
 			errors: { name: true, center: true, qasa_area: true }

@@ -1,0 +1,285 @@
+<script lang="ts">
+	import { enhance, type SubmitFunction } from '$app/forms';
+	import { resolve } from '$app/paths';
+	import { isFetched, type LandlordErrors } from '#lib/landlords.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import type { PageProps } from './$types';
+
+	let { data, form }: PageProps = $props();
+
+	const formatDate = (iso: string) =>
+		new Date(iso).toLocaleDateString(getLocale() === 'sv' ? 'sv-SE' : 'en-GB');
+
+	/** The form whose request is running: its button is disabled until the answer comes back. */
+	let pending = $state<string | null>(null);
+
+	function submitting(key: string): SubmitFunction {
+		return () => {
+			pending = key;
+			return async ({ update }) => {
+				await update({ reset: false });
+				pending = null;
+			};
+		};
+	}
+
+	type Fields = { name: string; municipality: string; website: string };
+
+	/** The submitted values when this form came back with errors, else the given ones. */
+	function fieldsFor(key: string, saved: Fields): Fields {
+		return form && 'values' in form && form.values && form.key === key ? form.values : saved;
+	}
+
+	function errorsFor(key: string): LandlordErrors {
+		return form && 'errors' in form && form.errors && form.key === key ? form.errors : {};
+	}
+
+	function errorFor(key: string): string | null {
+		return form && 'error' in form && form.error && form.key === key ? form.error : null;
+	}
+</script>
+
+{#snippet fields(key: string, saved: Fields)}
+	{@const values = fieldsFor(key, saved)}
+	{@const errors = errorsFor(key)}
+	<div class="row">
+		<label>
+			{m.landlord_name_label()}
+			<input name="name" value={values.name} maxlength="100" required aria-invalid={errors.name} />
+		</label>
+		<label>
+			{m.landlord_municipality_label()}
+			<input
+				name="municipality"
+				value={values.municipality}
+				maxlength="100"
+				required
+				aria-invalid={errors.municipality}
+			/>
+		</label>
+	</div>
+	{#if errors.name}<p class="error" role="alert">{m.landlord_error_name()}</p>{/if}
+	{#if errors.municipality}<p class="error" role="alert">{m.landlord_error_municipality()}</p>{/if}
+	<label>
+		{m.landlord_website_label()}
+		<input
+			name="website"
+			value={values.website}
+			inputmode="url"
+			autocapitalize="off"
+			spellcheck="false"
+			placeholder="example.se"
+			aria-invalid={errors.website}
+		/>
+	</label>
+	{#if errors.website}<p class="error" role="alert">{m.landlord_error_website()}</p>{/if}
+	{#if errorFor(key)}<p class="error" role="alert">{errorFor(key)}</p>{/if}
+{/snippet}
+
+<svelte:head>
+	<title>{m.admin_landlords_title()} · {m.app_name()}</title>
+</svelte:head>
+
+<p><a href={resolve('/(app)/admin')}>← {m.admin_title()}</a></p>
+<h1>{m.admin_landlords_title()}</h1>
+<p class="muted">{m.admin_landlords_intro()}</p>
+
+{#if form && 'suggestionAdded' in form && form.suggestionAdded}
+	<p role="status" class="success">{m.admin_suggestion_added()}</p>
+{:else if form && 'suggestionDeclined' in form && form.suggestionDeclined}
+	<p role="status" class="success">{m.admin_suggestion_declined()}</p>
+{:else if form && 'removed' in form && form.removed}
+	<p role="status" class="success">{m.admin_landlord_removed({ name: form.removed })}</p>
+{/if}
+
+<!-- Suggestions from households -->
+<section class="card" aria-labelledby="landlord-suggestions">
+	<h2 id="landlord-suggestions">{m.admin_suggestions_title()}</h2>
+	{#if data.suggestions.length === 0}
+		<p class="muted">{m.admin_suggestions_empty()}</p>
+	{:else}
+		<ul class="entries">
+			{#each data.suggestions as suggestion (suggestion.id)}
+				{@const key = `suggestion-${suggestion.id}`}
+				<li>
+					<h3>{suggestion.name}</h3>
+					<p class="muted small">
+						{m.admin_suggestion_meta({
+							household: suggestion.household,
+							date: formatDate(suggestion.created_at)
+						})}
+						{#if suggestion.website}
+							·
+							<a href={suggestion.website} target="_blank" rel="noopener noreferrer external">
+								{suggestion.website.replace(/^https?:\/\//, '')}
+							</a>
+						{/if}
+					</p>
+					<form method="POST" action="?/addSuggestion" use:enhance={submitting(key)}>
+						<input type="hidden" name="suggestion" value={suggestion.id} />
+						{@render fields(key, {
+							name: suggestion.name,
+							municipality: suggestion.municipality,
+							website: suggestion.website ?? ''
+						})}
+						{#if data.landlords.length > 0}
+							<label>
+								{m.admin_suggestion_existing()}
+								<select name="existing">
+									<option value="">{m.admin_suggestion_existing_none()}</option>
+									{#each data.landlords as landlord (landlord.id)}
+										<option value={landlord.id}>{landlord.name} ({landlord.municipality})</option>
+									{/each}
+								</select>
+							</label>
+						{/if}
+						<div class="actions">
+							<button type="submit" disabled={pending === key}>{m.admin_suggestion_add()}</button>
+							<button
+								type="submit"
+								class="secondary"
+								formaction="?/declineSuggestion"
+								formnovalidate
+								disabled={pending === key}
+							>
+								{m.admin_suggestion_decline()}
+							</button>
+						</div>
+					</form>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+</section>
+
+<!-- The catalog -->
+<section class="card" aria-labelledby="landlord-catalog">
+	<h2 id="landlord-catalog">{m.admin_catalog_title()}</h2>
+	{#if data.landlords.length === 0}
+		<p class="muted">{m.admin_catalog_empty()}</p>
+	{:else}
+		<ul class="entries">
+			{#each data.landlords as landlord (landlord.id)}
+				{@const used = data.usage[landlord.id] ?? 0}
+				<li>
+					<details open={(form && 'key' in form && form.key === landlord.id) || undefined}>
+						<summary>
+							<span class="entry-title">
+								<strong>{landlord.name}</strong>
+								<span class="muted small">
+									{landlord.municipality} · {m.admin_landlord_used({ count: used })}
+								</span>
+							</span>
+							<span class="stamp" class:good={isFetched(landlord.id)}>
+								{isFetched(landlord.id) ? m.landlord_fetched() : m.landlord_listed()}
+							</span>
+						</summary>
+						<form method="POST" action="?/save" use:enhance={submitting(`save-${landlord.id}`)}>
+							<input type="hidden" name="id" value={landlord.id} />
+							{@render fields(landlord.id, {
+								name: landlord.name,
+								municipality: landlord.municipality,
+								website: landlord.website ?? ''
+							})}
+							<p class="muted small">{m.admin_landlord_id({ id: landlord.id })}</p>
+							<div class="actions">
+								<button
+									type="submit"
+									class="secondary"
+									disabled={pending === `save-${landlord.id}`}
+								>
+									{m.area_save()}
+								</button>
+							</div>
+						</form>
+						{#if form && 'saved' in form && form.saved && form.key === landlord.id}
+							<p role="status" class="success">{m.admin_landlord_saved({ name: form.saved })}</p>
+						{/if}
+						<form
+							method="POST"
+							action="?/remove"
+							use:enhance={submitting(`remove-${landlord.id}`)}
+							class="inline"
+						>
+							<input type="hidden" name="id" value={landlord.id} />
+							<input type="hidden" name="name" value={landlord.name} />
+							{#if used > 0}
+								<p class="muted small">{m.admin_landlord_remove_note({ count: used })}</p>
+							{/if}
+							<button type="submit" class="danger" disabled={pending === `remove-${landlord.id}`}>
+								{m.admin_landlord_remove()}
+							</button>
+						</form>
+					</details>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+
+	<hr class="perforation" />
+	<h3>{m.admin_landlord_add_title()}</h3>
+	<form method="POST" action="?/save" use:enhance={submitting('new')}>
+		{@render fields('new', { name: '', municipality: '', website: '' })}
+		<p class="muted small">{m.admin_landlord_add_hint()}</p>
+		<button type="submit" disabled={pending === 'new'}>{m.admin_landlord_add()}</button>
+		{#if form && 'saved' in form && form.saved && form.key === 'new'}
+			<p role="status" class="success">{m.admin_landlord_saved({ name: form.saved })}</p>
+		{/if}
+	</form>
+</section>
+
+<style>
+	h3 {
+		margin: 1rem 0 0.25rem;
+	}
+
+	.entries {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+	}
+
+	.entries > li {
+		border-top: 1px solid var(--color-border);
+		padding: 0.75rem 0;
+	}
+
+	.entries > li > h3 {
+		margin-top: 0;
+	}
+
+	summary {
+		cursor: pointer;
+	}
+
+	summary {
+		flex-wrap: wrap;
+	}
+
+	.entry-title {
+		flex: 1 1 10rem;
+		display: grid;
+		min-width: 0;
+	}
+
+	.entry-title .small {
+		text-transform: none;
+		letter-spacing: 0;
+		font-weight: 400;
+	}
+
+	details {
+		min-width: 0;
+	}
+
+	details form {
+		margin-top: 0.5rem;
+	}
+
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+</style>
