@@ -1,6 +1,6 @@
 # Flyttapp – Product specification
 
-Status: **Draft v0.4** (2026-12-19)
+Status: **Draft v0.5** (2026-12-19)
 Open questions are marked **❓ Open** and collected in [section 12](#12-open-questions).
 Decisions are marked **✅ Decided** and logged in [section 13](#13-decisions).
 
@@ -176,7 +176,8 @@ Not stored: personal identity numbers, bank details, copies of ID, or payslips.
 
 ### 7.6 Application message templates
 
-- Users write reusable application messages (e.g. "short intro", "we have pets", "Swedish" / "English").
+- ✅ Decided: users can save their own message templates (e.g. a short intro about the household, "we have pets") and use them to pre-fill applications.
+- ✅ Decided: application messages default to **Swedish**; the language can be changed per listing (e.g. English for an English-language listing). Templates can have a Swedish and an English version.
 - Templates fill in placeholders from the listing and finance profile: `{address}`, `{rent}`, `{landlord}`, `{move_in}`, `{our_names}`, `{summary_link}`.
 - One tap on a listing copies the filled message to the clipboard, or opens the source's contact form / an email draft, and offers to set status to **Applied**.
 - The sent text is saved as a note on the listing, so both users see what was sent.
@@ -213,6 +214,7 @@ Each listing is checked against warning signs, and a flagged listing shows a cle
 
 ### 7.10 Other towns
 
+- ✅ Decided: towns are added **one by one**, starting with Simrishamn. Each new town is set up deliberately: its center and radius, its default places (7.8), and a check of which sources actually have listings there.
 - Search area is a setting, not hard-coded: a town or a point with a radius, plus a "center" point used for distance scoring.
 - Several areas can be active at once (e.g. Simrishamn and Tomelilla), each with its own center.
 - Source adapters take the area as input, so adding a town needs no code change when the source covers it.
@@ -339,3 +341,6 @@ awkward.
 | 2026-12-19 | Map: users add their own places, and each town gets default places (grocery stores, hospital, town center, bus station, etc.). Travel modes at launch: walking, cycling, driving. | §7.8, Q16 |
 | 2026-12-19 | Public transport travel times (Skånetrafiken) come in a later phase, not at launch. | §7.8, §11 |
 | 2026-12-19 | Hourly fetch is triggered by a free Supabase scheduled job, not Vercel Pro. Start free, pay only if it gets awkward. | §9, Q13 |
+| 2026-12-19 | Application messages default to Swedish, changeable per listing. | §7.6 |
+| 2026-12-19 | Users can save their own message templates (e.g. a short household intro) to pre-fill applications. | §7.6 |
+| 2026-12-19 | Other towns are added one by one, each set up with default places and a check of listing coverage, starting with Simrishamn. | §7.10 |
