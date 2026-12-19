@@ -17,7 +17,7 @@
 	} from '#lib/listings/labels.ts';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
-	import { instantToLocal, STATUSES } from '#lib/listings/status.ts';
+	import { instantToLocal, STATUS_ENDINGS, STATUS_STEPS, stepIndex } from '#lib/listings/status.ts';
 	import { scoreListing } from '#lib/scoring.ts';
 	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
@@ -81,14 +81,37 @@
 		{@attach statusSave.form}
 		class="status-form"
 	>
-		<label>
-			{m.status_current()}
-			<select name="status" bind:value={selectedStatus}>
-				{#each STATUSES as status (status)}
-					<option value={status}>{statusLabel[status]()}</option>
+		<fieldset class="status-steps">
+			<legend>{m.status_current()}</legend>
+			<ol class="steps">
+				{#each STATUS_STEPS as step, i (step)}
+					<li class:done={i < stepIndex(selectedStatus)}>
+						<label class="step">
+							<input type="radio" name="status" value={step} bind:group={selectedStatus} />
+							<span>{statusLabel[step]()}</span>
+						</label>
+					</li>
 				{/each}
-			</select>
-		</label>
+			</ol>
+			<div class="endings">
+				<span class="endings-label">{m.status_group_endings()}</span>
+				{#each STATUS_ENDINGS as ending (ending)}
+					<label class="step">
+						<input type="radio" name="status" value={ending} bind:group={selectedStatus} />
+						<span>{statusLabel[ending]()}</span>
+					</label>
+				{/each}
+				{#if selectedStatus !== 'new'}
+					<label class="step unsave">
+						<input type="radio" name="status" value="new" bind:group={selectedStatus} />
+						<span>{m.status_unsave()}</span>
+					</label>
+				{/if}
+			</div>
+			{#if selectedStatus === 'new'}
+				<p class="muted small">{m.status_pick_hint()}</p>
+			{/if}
+		</fieldset>
 		{#if selectedStatus === 'viewing_booked'}
 			<label>
 				{m.status_viewing_at()}

@@ -3,12 +3,16 @@ import {
 	autoHidden,
 	filtersFromUrl,
 	filtersToUrl,
+	groupSaved,
 	hasFilters,
+	listingView,
 	newSince,
 	NO_FILTERS,
 	parseNewIds,
+	savedGroup,
 	verdict
 } from './feed.ts';
+import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 
 const ID_A = '00000000-0000-4000-8000-000000000001';
 const ID_B = '00000000-0000-4000-8000-000000000002';
@@ -65,24 +69,59 @@ describe('parseNewIds', () => {
 describe('filters in the URL', () => {
 	it('reads known values and ignores unknown ones', () => {
 		const filters = filtersFromUrl(
-			new URLSearchParams('source=qasa&type=castle&status=applied&hidden=1')
+			new URLSearchParams('view=saved&source=qasa&type=castle&hidden=1')
 		);
-		expect(filters).toEqual({
-			source: 'qasa',
-			type: '',
-			status: 'applied',
-			showHidden: true,
-			showNotInterested: false
-		});
+		expect(filters).toEqual({ view: 'saved', source: 'qasa', type: '', showHidden: true });
 		expect(hasFilters(filters)).toBe(true);
-		expect(hasFilters(NO_FILTERS)).toBe(false);
+		expect(hasFilters({ ...NO_FILTERS, view: 'saved' })).toBe(false);
+		expect(filtersFromUrl(new URLSearchParams('view=castle')).view).toBe('all');
+		expect(filtersFromUrl(new URLSearchParams('view=not-interested')).view).toBe('not_interested');
 	});
 
 	it('writes filters and keeps other parameters', () => {
-		const params = filtersToUrl(new URLSearchParams(`new=${ID_A}&status=saved`), {
+		const params = filtersToUrl(new URLSearchParams(`new=${ID_A}&view=saved`), {
 			...NO_FILTERS,
+			view: 'all',
 			type: 'house'
 		});
 		expect(params.toString()).toBe(`new=${ID_A}&type=house`);
+		expect(
+			filtersToUrl(new URLSearchParams(), { ...NO_FILTERS, view: 'not_interested' }).toString()
+		).toBe('view=not-interested');
+	});
+});
+
+describe('views', () => {
+	it('puts hidden listings under hidden, acted-on ones under saved', () => {
+		expect(listingView({ status: 'new', notInterested: false })).toBeNull();
+		expect(listingView({ status: 'applied', notInterested: false })).toBe('saved');
+		expect(listingView({ status: 'saved', notInterested: true })).toBe('not_interested');
+	});
+
+	it('maps every status after "new" to a saved group', () => {
+		expect(savedGroup('new')).toBeNull();
+		expect(savedGroup('viewing_booked')).toBe('viewing');
+		expect(savedGroup('signed')).toBe('closed');
+		expect(savedGroup('declined')).toBe('closed');
+	});
+
+	it('groups saved listings by stage, viewings soonest first', () => {
+		const item = (id: string, status: ListingStatusName, viewingAt: string | null = null) => ({
+			id,
+			listing: { status, viewingAt }
+		});
+		const groups = groupSaved([
+			item('a', 'saved'),
+			item('b', 'viewing_booked', null),
+			item('c', 'rejected'),
+			item('d', 'viewing_booked', '2027-01-12T13:00:00Z'),
+			item('e', 'viewing_booked', '2027-01-10T13:00:00Z'),
+			item('f', 'saved')
+		]);
+		expect(groups.map((g) => [g.group, g.items.map((i) => i.id)])).toEqual([
+			['viewing', ['e', 'd', 'b']],
+			['saved', ['a', 'f']],
+			['closed', ['c']]
+		]);
 	});
 });

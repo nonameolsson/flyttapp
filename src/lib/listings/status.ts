@@ -13,6 +13,29 @@ export const STATUSES: readonly ListingStatusName[] = [
 	'signed'
 ];
 
+/** The steps of a search that goes well, after "new" (spec 7.3). */
+export const STATUS_STEPS = [
+	'saved',
+	'applied',
+	'viewing_booked',
+	'offered',
+	'signed'
+] as const satisfies readonly ListingStatusName[];
+
+/** Ways a search for one listing ends without a contract. */
+export const STATUS_ENDINGS = [
+	'rejected',
+	'declined'
+] as const satisfies readonly ListingStatusName[];
+
+/**
+ * Where a status sits on the steps, for the step picker: steps before it are
+ * done. Endings and "new" count as no step reached.
+ */
+export function stepIndex(status: ListingStatusName): number {
+	return (STATUS_STEPS as readonly ListingStatusName[]).indexOf(status);
+}
+
 export type StatusChange = {
 	status: ListingStatusName;
 	viewing_at: string | null;

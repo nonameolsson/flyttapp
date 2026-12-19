@@ -5,6 +5,7 @@ import {
 	localToInstant,
 	parseNoteForm,
 	parseStatusForm,
+	stepIndex,
 	viewingIcs
 } from './status.ts';
 
@@ -114,5 +115,14 @@ describe('viewingIcs', () => {
 			expect(new TextEncoder().encode(line).length).toBeLessThanOrEqual(75);
 		}
 		expect(long).not.toContain('LOCATION');
+	});
+});
+
+describe('stepIndex', () => {
+	it('places a status on the steps; endings and "new" reach none', () => {
+		expect(stepIndex('saved')).toBe(0);
+		expect(stepIndex('signed')).toBe(4);
+		expect(stepIndex('new')).toBe(-1);
+		expect(stepIndex('rejected')).toBe(-1);
 	});
 });
