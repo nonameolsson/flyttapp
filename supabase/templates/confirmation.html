@@ -1,0 +1,19 @@
+<h2>Välkommen till Flyttapp</h2>
+<p>
+	<a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email"
+		>Bekräfta din adress</a
+	>
+</p>
+<p>Eller skriv in koden i appen: <strong>{{ .Token }}</strong></p>
+<hr />
+<h2>Welcome to Flyttapp</h2>
+<p>
+	<a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email"
+		>Confirm your address</a
+	>
+</p>
+<p>Or enter this code in the app: <strong>{{ .Token }}</strong></p>
+<p>
+	Om du inte bad om ett konto kan du ignorera mejlet. / If you did not ask for an account, you can
+	ignore this email.
+</p>

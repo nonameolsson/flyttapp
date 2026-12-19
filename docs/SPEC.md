@@ -1,6 +1,6 @@
 # Flyttapp – Product specification
 
-Status: **v1.14 – a landlord's plain-text vacancy page can be read without an adapter (5, 7.10); new landlords without an adapter open a GitHub issue that Claude builds the adapter from (7.10); feed views All, Saved and Hidden (7.3); milestone 2: guided install and notification setup per device (7.4); finances (7.5) and application messages (7.6) built early; landlord catalog managed by admins (7.10); MKB in Malmö fetched automatically (5); search areas picked from a list of Swedish towns (7.10)** (2026-12-19)
+Status: **v1.15 – open sign-up with a privacy notice (7.1, 10); a landlord's plain-text vacancy page can be read without an adapter (5, 7.10); new landlords without an adapter open a GitHub issue that Claude builds the adapter from (7.10); feed views All, Saved and Hidden (7.3); milestone 2: guided install and notification setup per device (7.4); finances (7.5) and application messages (7.6) built early; landlord catalog managed by admins (7.10); MKB in Malmö fetched automatically (5); search areas picked from a list of Swedish towns (7.10)** (2026-12-19)
 
 Markers used in this spec:
 
@@ -36,7 +36,7 @@ so a tidy summary can be shared with landlords.
 ### Non-goals
 
 - Buying property. Only rentals are in scope.
-- A public, open-signup service. The app is built for one household first; other towns and shared setups (7.10, 7.11) make it reusable, but accounts stay invite-only. 🟡 Default: other households copy a setup into their own instance (7.11); multi-household signup is ⏭️ Later.
+- A public service with marketing, plans or payments. ✅ Decided (2026-12-19): anyone can create an account and their own household (7.1), so several households share one installation; there is no other public face beyond sign-up and the privacy notice.
 - Applying to listings on the user's behalf. The app links out to the source.
 - Storing personal identity numbers (personnummer) or other ID documents.
 
@@ -140,6 +140,8 @@ score = round(100 × Σ(weight_i × subscore_i) / Σ(weight_i))
 
 - Two separate logins, each with an email magic link and, if the member sets one, their own password. ✅ Decided: personal passwords are allowed, never a shared one. Passkeys are ⏭️ Later.
 - A household is created by the first user, who invites the second by email.
+- ✅ Decided (2026-12-19): **open sign-up**. Anyone can create an account on the sign-up page with their email address (link and six-digit code, like sign-in). A new account without an invitation creates its own household; an address with an open invitation joins that household instead. The page never reveals whether an address already has an account.
+- A public privacy notice (section 10) is linked from sign-up and names who runs the installation.
 - Both users see the same listings, statuses, notes and finances.
 - Each user has their own slider weights, alert threshold and language choice.
 
@@ -248,13 +250,13 @@ Each listing is checked against warning signs, and a flagged listing shows a cle
 - Each source is fetched once per distinct area, and each household receives only the listings for its own areas. A town that Qasa covers needs no code change; a new local landlord needs its own adapter (spec 5) to be fetched.
 - 🟡 Default (built 2026-12-19): local landlords are a **catalog in the database** (name, municipality, optional website), managed by app admins on the admin page. Households pick landlords from the catalog per search area. A landlord is fetched automatically only when the app has an adapter for its site; the others are shown with a link so the household checks the site itself, and the UI says which is which. Members can suggest a missing landlord (name, municipality, website); an admin adds it, links it to one already listed, or declines it, and the household sees the outcome.
 - 🟡 Default (built 2026-12-19): a search area is **picked from a list of Swedish towns** as the member types. The list (table `town`) holds Swedish places with 1,000 or more inhabitants from GeoNames (CC BY 4.0, credited under the form) with their municipality and county (SCB's municipality names). Picking a town fills in its center, suggests the Qasa area from its name and turns on the catalog's landlords in its municipality; every field can still be changed. A place that is not listed is typed in by hand with coordinates, as before. Smaller villages may be added to the list later.
-- 🟡 Default: because listings follow each household's areas, several households can share one installation. Sign-up stays closed: the first person of a new household is invited from the Supabase dashboard and creates the household and its areas.
+- 🟡 Default: because listings follow each household's areas, several households can share one installation. The first person of a new household signs up (7.1) and creates the household and its areas.
 
 ### 7.11 Sharing a setup
 
 - A household can export its **setup**: search areas, criteria, slider weights, alert threshold, sources and message templates (without personal data, finances or notes).
 - Export as a link or file; another household can import it as a starting point.
-- 🟡 Default: a setup is exported as a file or link that another household imports into their own copy of the app. Other households inside this app (multi-household signup) is ⏭️ Later.
+- 🟡 Default: a setup is exported as a file or link that another household imports into their own copy of the app. Other households can now also sign up inside this app (7.1); importing a setup there is ⏭️ Later.
 
 ### 7.12 Language
 
@@ -320,6 +322,7 @@ awkward.
 - Share links use long random tokens, expire, and can be revoked. Views are logged.
 - No personal identity numbers are stored.
 - Data can be exported and deleted on request (GDPR), including all scraped data once the search is over.
+- A public privacy notice (`/privacy`, GDPR art. 13) says who runs the installation, what is stored and why (contract basis), who sees it (household, chosen share-link fields, Supabase and Vercel in the EU, push services), cookies (sign-in and language only), how long data is kept, and the user's rights. 🟡 Default: deletion and export are on request to the person who runs the installation; self-service is a follow-up.
 - ✅ Decided: the GitHub repository is **public**. Therefore:
   - Finance data and other personal data never go in the repository; they live only in Supabase, behind login and row-level security.
   - Secrets (Supabase keys, VAPID keys, API keys) live only in the hosting provider's environment settings, never in the repository.
@@ -354,7 +357,7 @@ Each question raised while writing the spec, and its outcome. Numbering is kept 
 14. ~~Message templates: copy-and-paste only, or send email from the app?~~ **🟡 Default:** copy, or open the user's email app; sending from the app is ⏭️ Later.
 15. ~~Default reminder times for saved listings?~~ **🟡 Default:** 24 h and 2 h before closing; 3 days in Saved when no date is known.
 16. ~~Which places and travel modes for commute times?~~ **Answered:** own places plus default places per town; walking, cycling and driving at launch, public transport later. See section 13.
-17. ~~Setup sharing: for other households inside this app (needs signup), or as a file for their own copy?~~ **🟡 Default:** file or link for their own copy; multi-household signup is ⏭️ Later.
+17. ~~Setup sharing: for other households inside this app (needs signup), or as a file for their own copy?~~ **🟡 Default:** file or link for their own copy. **✅ Decided (2026-12-19):** open sign-up is built (7.1), so other households can also join this app.
 
 ## 13. Decisions
 
@@ -400,3 +403,4 @@ Each question raised while writing the spec, and its outcome. Numbering is kept 
 | 2026-12-19 | 🟡 Search areas are picked from a seeded list of Swedish towns (GeoNames, 1,000+ inhabitants, CC BY 4.0); the town fills in the center, suggests the Qasa area and the landlords in its municipality. Typing a place by hand still works. | §7.10, §8 |
 | 2026-12-19 | 🟡 Adding a landlord without an adapter opens a public GitHub issue (landlord id, name, municipality and website only). A GitHub Action runs Claude on it: Claude checks robots.txt and the terms, stops with a comment if they forbid automated reading, and otherwise prepares the adapter on a branch for an admin to review and merge. | §5, §7.10 |
 | 2026-12-19 | 🟡 No open vacancy API exists for Swedish landlords; Boio aggregates many of them and is checked first. Small landlords that list vacancies as plain text get a vacancy page in the catalog, read hourly as text (one request), each paragraph with a rent and a size or number of rooms becoming a listing. Their robots.txt and terms are checked before an admin turns it on. | §5, §7.10 |
+| 2026-12-19 | ✅ Open sign-up: anyone can create an account by email and their own household; invitations still add the second member. A public privacy notice names who runs the installation (`PUBLIC_PRIVACY_CONTACT`). | §2, §7.1, §7.10, §7.11, §10, Q17 |

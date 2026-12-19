@@ -204,8 +204,8 @@
 		// Requires enable_refresh_token_rotation = true.
 		"refresh_token_reuse_interval": 10,
 		// Allow/disallow new user signups to your project. Existing users can still sign in.
-		// Flyttapp is invite-only: users are invited from Studio or from the app's household page.
-		"enable_signup": false,
+		// Anyone can create an account on /signup (spec 7.1); invitations still add a second member.
+		"enable_signup": true,
 		// Allow/disallow anonymous sign-ins to your project.
 		"enable_anonymous_sign_ins": false,
 		// Allow/disallow testing manual linking of accounts
@@ -294,6 +294,10 @@
 				"magic_link": {
 					"subject": "Logga in på Flyttapp / Sign in to Flyttapp",
 					"content_path": "./supabase/templates/magic_link.html"
+				},
+				"confirmation": {
+					"subject": "Välkommen till Flyttapp / Welcome to Flyttapp",
+					"content_path": "./supabase/templates/confirmation.html"
 				}
 			}
 

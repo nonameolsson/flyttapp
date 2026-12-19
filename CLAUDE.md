@@ -17,8 +17,8 @@ vocabulary for features; refer to them in issues, PRs and commits.
 ## Current state
 
 The app foundation is in place: SvelteKit + TypeScript scaffold, Supabase
-schema with row-level security, invite-only sign-in, one household with two
-members, and per-user settings. On top of it: listings (manual entry with
+schema with row-level security, email sign-in with open sign-up (spec 7.1),
+households of two members, and per-user settings. On top of it: listings (manual entry with
 Facebook paste, hourly fetching from Qasa and Simrishamns Bostäder) and
 per-user scoring with sliders, and status tracking, shared notes and "not
 interested" per listing (spec 7.3). That completes milestone 1 (spec section
@@ -44,6 +44,9 @@ composer on each listing.
   that calls a protected fetch endpoint on Vercel (Vercel Hobby cron only runs
   daily). Keep the fetch logic behind that one endpoint so the trigger can move
   to Vercel Pro cron later if needed.
+- `vercel.json` turns off Vercel deployments for `claude/*` branches: the
+  Hobby plan allows 100 deployments a day, and Claude's pushes used them up.
+  CI still runs on their pull requests; main and other branches deploy as before.
 - Do not add dependencies unless the feature needs them.
 
 ## Commands
@@ -64,7 +67,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 ## Folder layout
 
 - `src/routes/`: pages. `(app)/` holds everything behind login and loads the
-  profile and household; `login/`, `auth/confirm/` (email link landing),
+  profile and household; `login/`, `signup/` (create an account),
+  `privacy/` (the public privacy notice), `auth/confirm/` (email link landing),
   `onboarding/` (create the household) and `logout/` sit outside it.
 - `src/hooks.server.ts`: language (Paraglide), the Supabase client per request,
   and the login guard. Public paths are listed in `src/lib/auth.ts`.

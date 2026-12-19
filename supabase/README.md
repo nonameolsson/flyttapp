@@ -9,8 +9,9 @@ Database schema, row-level security and auth settings for Flyttapp.
 
 ## How accounts work
 
-- Sign-up is closed. A person gets an account only by invitation.
-- The first person is invited from the Supabase dashboard. They sign in and create the household.
+- Anyone can create an account on `/signup` with their email address. Supabase sends a link and a six-digit code; once confirmed, the new account has no household and the app asks them to create one (`/onboarding`). An address that already has an account just gets a sign-in email, so the page never reveals who is registered.
+- This needs **Allow new users to sign up** turned on in Supabase (see below). With it off, `/signup` says that sign-up is closed and accounts come only by invitation, as before.
+- `/privacy` is the privacy notice (GDPR). Set `PUBLIC_PRIVACY_CONTACT` in Vercel to who runs the installation and how to reach them.
 - That person invites the second member from the app's household page. The app records the invitation and asks Supabase to send the email; when the account is created, the database adds it to the household (`handle_new_user()`).
 - A household holds two people. Listings, statuses, notes and finances are shared; `user_preferences` (slider weights, alert threshold, quiet hours, search criteria) and the language are per user.
 - Each member can also set their own password under Settings and sign in with email and password. This uses Supabase's Email provider, which is on by default; it works with sign-up turned off. The first sign-in is always by email link.
@@ -20,13 +21,13 @@ Database schema, row-level security and auth settings for Flyttapp.
 
 1. Create a project at [supabase.com](https://supabase.com) (region: Stockholm, `eu-north-1`, is closest).
 2. Apply the migrations: `npx supabase login`, `npx supabase link --project-ref <ref>`, then `npx supabase db push`.
-3. In **Authentication > Sign In / Providers**: turn off **Allow new users to sign up**, keep **Email** on.
+3. In **Authentication > Sign In / Providers**: turn on **Allow new users to sign up** (turn it off to keep the app invite-only) and keep **Email** on. Keep **Confirm email** on.
 4. In **Authentication > URL Configuration**: set **Site URL** to the Vercel URL (for example `https://flyttapp.vercel.app`) and add `https://<your-domain>/auth/confirm` to the redirect URLs.
-5. Optional, later: Supabase only lets you edit email templates after you set up custom SMTP (**Authentication > Emails > Set up SMTP**, for example with a free Resend or Brevo account). Then paste `templates/magic_link.html` into **Magic link** and `templates/invite.html` into **Invite user**. The app works with the default templates too.
+5. Optional, later: Supabase only lets you edit email templates after you set up custom SMTP (**Authentication > Emails > Set up SMTP**, for example with a free Resend or Brevo account). Then paste `templates/magic_link.html` into **Magic link**, `templates/invite.html` into **Invite user** and `templates/confirmation.html` into **Confirm signup**. The app works with the default templates too.
 6. In **Project Settings > API keys**: copy the project URL, the publishable key and a secret key into Vercel's environment settings as `PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY`. Never put them in the repository.
-7. In **Authentication > Users**, choose **Invite user** and invite yourself. Open the email, then create the household in the app.
+7. Open `/signup` in the app and create your account (or, with sign-up off: **Authentication > Users > Invite user**). Then create the household in the app.
 
-Supabase's built-in email service only sends a few emails per hour. That is enough for two people; custom SMTP (step 5) removes that limit too.
+Supabase's built-in email service only sends a few emails per hour, for sign-in and sign-up together. That is enough for one or two households; with open sign-up, set up custom SMTP (step 5) so new accounts don't block everyone's sign-in links.
 
 ## Fetching listings every hour
 

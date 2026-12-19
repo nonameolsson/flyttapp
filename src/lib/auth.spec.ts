@@ -5,6 +5,8 @@ describe('isPublicPath', () => {
 	it('allows the sign-in pages', () => {
 		expect(isPublicPath('/login')).toBe(true);
 		expect(isPublicPath('/auth/confirm')).toBe(true);
+		expect(isPublicPath('/signup')).toBe(true);
+		expect(isPublicPath('/privacy')).toBe(true);
 	});
 
 	it('lets landlords open share links, but not the finance pages', () => {

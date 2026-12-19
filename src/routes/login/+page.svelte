@@ -35,6 +35,7 @@
 			<button type="submit">{m.login_with_password()}</button>
 			<button type="submit" formaction="?/send" class="link">{m.login_send_link_instead()}</button>
 		</form>
+		<p>{m.login_no_account()} <a href={resolve('/signup')}>{m.signup_title()}</a></p>
 	{:else}
 		<p role="status">{m.login_link_sent({ email })}</p>
 		<details open={Boolean(form?.error)}>
