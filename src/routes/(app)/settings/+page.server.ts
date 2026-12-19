@@ -1,14 +1,12 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { checkNewPassword } from '#lib/password.ts';
-import { parseSettingsForm } from '#lib/preferences.ts';
+import { SEARCH_AREAS } from '#lib/area.ts';
+import { parseProfileForm, parseSettingsForm } from '#lib/preferences.ts';
 import { sendTestNotification } from '#lib/server/alerts.ts';
 import { setLocaleCookie } from '#lib/server/locale.ts';
 import { vapidDetails, webPushSender } from '#lib/server/push.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
 import type { Actions, PageServerLoad } from './$types';
-
-const noErrors: Record<string, true> = {};
-const noValues: Record<string, string> = {};
 
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const { data: preferences } = await locals.supabase
@@ -20,39 +18,59 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
 	return {
 		preferences,
-		saved: url.searchParams.has('saved'),
+		// Distance is measured from the search area's centre (spec 6).
+		areaName: SEARCH_AREAS[0].name,
+		profileSaved: url.searchParams.has('profile_saved'),
 		// The public key lets the browser subscribe; null hides the push settings.
 		vapidPublicKey: vapidDetails(url.origin)?.publicKey ?? null
 	};
 };
 
+/** The typed values, so a rejected form keeps what the user wrote. */
+function typedValues(form: FormData): Record<string, string> {
+	const values: Record<string, string> = {};
+	for (const [key, value] of form) {
+		if (typeof value === 'string') values[key] = value;
+	}
+	return values;
+}
+
 export const actions: Actions = {
-	save: async ({ request, locals, cookies }) => {
+	/** Search and alert settings. The page submits it without reloading. */
+	save: async ({ request, locals }) => {
 		const form = await request.formData();
 		const parsed = parseSettingsForm(form);
-		if (!parsed.ok) {
-			const values: Record<string, string> = {};
-			for (const [key, value] of form) {
-				if (typeof value === 'string') values[key] = value;
-			}
-			return fail(400, { errors: parsed.errors, values });
+		if (!parsed.ok) return fail(400, { errors: parsed.errors, values: typedValues(form) });
+
+		const { error: saveError } = await locals.supabase
+			.from('user_preferences')
+			.update(parsed.value)
+			.eq('user_id', locals.user!.id);
+		if (saveError) {
+			console.error('Saving settings failed', saveError);
+			return fail(500, { saveFailed: true, values: typedValues(form) });
+		}
+		return { saved: true };
+	},
+
+	/** Name and language. Saved on their own so the language can always change. */
+	profile: async ({ request, locals, cookies }) => {
+		const form = await request.formData();
+		const parsed = parseProfileForm(form);
+		if (!parsed.ok) return fail(400, { profileInvalid: true, values: typedValues(form) });
+
+		const { error: saveError } = await locals.supabase
+			.from('profile')
+			.update(parsed.value)
+			.eq('id', locals.user!.id);
+		if (saveError) {
+			console.error('Saving the profile failed', saveError);
+			return fail(500, { profileFailed: true, values: typedValues(form) });
 		}
 
-		const userId = locals.user!.id;
-		const { display_name, language, preferences } = parsed.value;
-
-		const [profileResult, preferencesResult] = await Promise.all([
-			locals.supabase.from('profile').update({ display_name, language }).eq('id', userId),
-			locals.supabase.from('user_preferences').update(preferences).eq('user_id', userId)
-		]);
-		if (profileResult.error || preferencesResult.error) {
-			console.error('Saving settings failed', profileResult.error ?? preferencesResult.error);
-			return fail(500, { errors: noErrors, values: noValues, saveFailed: true });
-		}
-
-		// Redirect so the page renders again in the (possibly new) language.
-		setLocaleCookie(cookies, language);
-		redirect(303, '/settings?saved');
+		// Reload so the page renders again in the (possibly new) language.
+		setLocaleCookie(cookies, parsed.value.language);
+		redirect(303, '/settings?profile_saved');
 	},
 
 	/** Sends a test push to every device where the member turned notifications on (7.4). */
