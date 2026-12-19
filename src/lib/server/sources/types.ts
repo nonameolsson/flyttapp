@@ -49,9 +49,31 @@ export type SourceAdapter = {
 	 * Areas with the same key share one fetch.
 	 */
 	keyFor: (area: SourceArea) => string | null;
-	/** Fetches every current listing for a key. Throws when the source cannot be read. */
-	fetchListings: (key: string, fetcher: typeof fetch) => Promise<NormalizedListing[]>;
+	/**
+	 * Fetches every current listing for a key. Throws when the source cannot be
+	 * read, and throws SourceBusy when the source asks to slow down.
+	 * `saved` holds the raw record of each listing already saved from this
+	 * source, by external id, for adapters that set `reusesSaved`.
+	 */
+	fetchListings: (
+		key: string,
+		fetcher: typeof fetch,
+		saved?: ReadonlyMap<string, Json>
+	) => Promise<NormalizedListing[]>;
+	/** True when the adapter reuses saved records to send fewer requests. */
+	reusesSaved?: boolean;
 };
+
+/**
+ * Thrown when a source answers "too many requests" (HTTP 429). The run is
+ * skipped without marking anything removed, and tried again next hour.
+ */
+export class SourceBusy extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = 'SourceBusy';
+	}
+}
 
 /** keyFor for a local landlord: it runs once for every area that turned it on (spec 7.10). */
 export function landlordKey(name: FetchedSourceName): SourceAdapter['keyFor'] {

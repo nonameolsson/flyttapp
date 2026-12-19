@@ -3,7 +3,12 @@ import type { Database, FetchedSourceName, Json } from '#lib/supabase/database.t
 import { boio } from './boio.ts';
 import { qasa } from './qasa.ts';
 import { simrishamnsBostader } from './simrishamns-bostader.ts';
-import type { NormalizedListing, SourceAdapter, SourceArea } from './types.ts';
+import {
+	SourceBusy,
+	type NormalizedListing,
+	type SourceAdapter,
+	type SourceArea
+} from './types.ts';
 
 /**
  * Every source adapter, run in this order (spec 5). Landlords are also listed
@@ -17,6 +22,8 @@ export type SourceResult = {
 	found: number;
 	new: number;
 	error: string | null;
+	/** Why the run was skipped (the source asked to slow down); nothing was changed. */
+	skipped?: string;
 };
 
 /** A household and the search areas it fetches for (spec 7.10). */
@@ -39,6 +46,22 @@ export async function loadHouseholdAreas(
 			.filter((area) => area.household_id === id)
 			.map((area) => ({ name: area.name, qasaArea: area.qasa_area, landlords: area.landlords }))
 	}));
+}
+
+/** The raw record of every listing saved from a source, by its external id. */
+async function loadSaved(
+	admin: SupabaseClient<Database>,
+	adapter: SourceAdapter
+): Promise<Map<string, Json>> {
+	const { data, error } = await admin
+		.from('listing_source')
+		.select('external_id, raw_payload')
+		.eq('source', adapter.name)
+		.limit(5000);
+	if (error) throw new Error(`Loading saved listings failed: ${error.message}`);
+	return new Map(
+		data.filter((row) => row.raw_payload !== null).map((row) => [row.external_id, row.raw_payload])
+	);
 }
 
 function keysFor(adapter: SourceAdapter, areas: SourceArea[]): string[] {
@@ -73,8 +96,10 @@ export async function runSources(
 		const startedAt = new Date().toISOString();
 		let result: SourceResult;
 		try {
+			const saved =
+				adapter.reusesSaved && allKeys.length > 0 ? await loadSaved(admin, adapter) : undefined;
 			const byKey = new Map<string, NormalizedListing[]>();
-			for (const key of allKeys) byKey.set(key, await adapter.fetchListings(key, fetcher));
+			for (const key of allKeys) byKey.set(key, await adapter.fetchListings(key, fetcher, saved));
 
 			const found = new Set<string>();
 			let added = 0;
@@ -95,9 +120,13 @@ export async function runSources(
 			}
 			result = { source: adapter.name, found: found.size, new: added, error: null };
 		} catch (err) {
-			const message = err instanceof Error ? err.message : String(err);
-			result = { source: adapter.name, found: 0, new: 0, error: message.slice(0, 1000) };
+			const message = (err instanceof Error ? err.message : String(err)).slice(0, 1000);
+			result =
+				err instanceof SourceBusy
+					? { source: adapter.name, found: 0, new: 0, error: null, skipped: message }
+					: { source: adapter.name, found: 0, new: 0, error: message };
 		}
+		if (result.skipped) console.warn(`Skipped ${adapter.name} this hour: ${result.skipped}`);
 
 		// A source no household uses is not reported.
 		if (allKeys.length === 0 && !result.error) continue;
@@ -106,8 +135,9 @@ export async function runSources(
 			source: adapter.name,
 			started_at: startedAt,
 			finished_at: new Date().toISOString(),
-			found: result.error ? null : result.found,
-			new: result.error ? null : result.new,
+			// A skipped run is logged without counts, and not as a failure.
+			found: result.error || result.skipped ? null : result.found,
+			new: result.error || result.skipped ? null : result.new,
 			errors: result.error
 		});
 		if (logError) console.error('Logging the fetch run failed', logError);
