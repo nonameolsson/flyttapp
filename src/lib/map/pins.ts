@@ -215,3 +215,57 @@ export function areaFeatures(
 	}
 	return { centers, rings };
 }
+
+/**
+ * The one pin on a listing's own page. It looks as it does on the feed's map,
+ * except that it is never "new": the household is looking at it.
+ */
+export function listingPin(item: {
+	listing: { id: string; lat: number | null; lng: number | null; notInterested: boolean };
+	status: ListingStatusName;
+	score: number;
+	hidden: FeedItem['hidden'];
+	verdict: FeedItem['verdict'];
+}): PinCollection {
+	const { listing } = item;
+	if (!listingHasPosition(listing)) return { type: 'FeatureCollection', features: [] };
+	return {
+		type: 'FeatureCollection',
+		features: [
+			{
+				type: 'Feature',
+				properties: {
+					id: listing.id,
+					score: item.score,
+					band: pinBand(item),
+					isNew: false,
+					status: item.status,
+					mark: pinMark(item.status)
+				},
+				geometry: { type: 'Point', coordinates: [listing.lng!, listing.lat!] }
+			}
+		]
+	};
+}
+
+/**
+ * A link that opens the home in the phone's or computer's own maps (for
+ * directions and street view): by its position, else by its address. Null
+ * when there is neither.
+ */
+export function externalMapUrl(listing: {
+	lat: number | null;
+	lng: number | null;
+	address: string | null;
+	area: string | null;
+}): string | null {
+	let query: string;
+	if (listingHasPosition(listing)) query = `${listing.lat},${listing.lng}`;
+	else if (listing.address?.trim())
+		query = [listing.address.trim(), listing.area?.trim()].filter(Boolean).join(', ');
+	else return null;
+	const url = new URL('https://www.google.com/maps/search/');
+	url.searchParams.set('api', '1');
+	url.searchParams.set('query', query);
+	return url.href;
+}

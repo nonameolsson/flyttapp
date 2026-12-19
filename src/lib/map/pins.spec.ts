@@ -6,8 +6,10 @@ import {
 	circleRing,
 	countWithoutPosition,
 	DEFAULT_BOUNDS,
+	externalMapUrl,
 	fitBounds,
 	hasPosition,
+	listingPin,
 	pinBand,
 	pinMark,
 	pinFeatures
@@ -190,5 +192,60 @@ describe('search radius', () => {
 		expect(rings).toHaveLength(2);
 		expect(rings[0].geometry.type).toBe('LineString');
 		expect(areaFeatures(areas, 0).rings).toEqual([]);
+	});
+});
+
+describe('a listing page pin', () => {
+	const base = {
+		listing: { id: 'a', lat: 55.56, lng: 14.35, notInterested: false },
+		status: 'new' as const,
+		score: 82,
+		hidden: null,
+		verdict: 'strong_match' as const
+	};
+
+	it('is one pin where the listing is, never marked new', () => {
+		const { features } = listingPin(base);
+		expect(features).toHaveLength(1);
+		expect(features[0].geometry.coordinates).toEqual([14.35, 55.56]);
+		expect(features[0].properties).toMatchObject({
+			id: 'a',
+			score: 82,
+			band: 'strong',
+			isNew: false,
+			mark: 'none'
+		});
+	});
+
+	it('is set aside when not interested, and flagged once acted on', () => {
+		const [pin] = listingPin({
+			...base,
+			status: 'applied',
+			listing: { ...base.listing, notInterested: true }
+		}).features;
+		expect(pin.properties).toMatchObject({ band: 'set_aside', mark: 'acted' });
+	});
+
+	it('is missing without a position', () => {
+		expect(listingPin({ ...base, listing: { ...base.listing, lat: null } }).features).toEqual([]);
+	});
+});
+
+describe('the link to a maps app', () => {
+	it('goes by position first', () => {
+		expect(
+			externalMapUrl({ lat: 55.56, lng: 14.35, address: 'Storgatan 1', area: 'Simrishamn' })
+		).toBe('https://www.google.com/maps/search/?api=1&query=55.56%2C14.35');
+	});
+
+	it('falls back to the address and area', () => {
+		const url = new URL(
+			externalMapUrl({ lat: null, lng: null, address: 'Storgatan 1', area: 'Simrishamn' })!
+		);
+		expect(url.searchParams.get('query')).toBe('Storgatan 1, Simrishamn');
+	});
+
+	it('is missing with neither', () => {
+		expect(externalMapUrl({ lat: null, lng: null, address: ' ', area: 'Simrishamn' })).toBeNull();
 	});
 });

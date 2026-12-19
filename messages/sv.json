@@ -1093,5 +1093,13 @@
 	"map_missing_show": "Visa i listan",
 	"map_show_list": "Visa som lista",
 	"map_empty_link": "Ändra dina sökområden",
-	"map_row_rooms": "{count} rum"
+	"map_row_rooms": "{count} rum",
+	"map_gesture_windows": "Håll ned Ctrl och scrolla för att zooma",
+	"map_gesture_mac": "Håll ned ⌘ och scrolla för att zooma",
+	"map_gesture_mobile": "Flytta kartan med två fingrar",
+	"listing_map_title": "Var den ligger",
+	"listing_map_label": "Karta som visar var {name} ligger",
+	"listing_map_open": "Öppna i kartappen",
+	"listing_map_no_position": "Annonsen har ingen position, så den syns inte på kartan.",
+	"listing_map_failed": "Kartan kunde inte laddas."
 }

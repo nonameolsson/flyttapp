@@ -164,6 +164,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `ListingMap.svelte` is the only place MapLibre is imported (lazily, from
   `onMount`), and `MapView.svelte` adds the bottom sheet and desktop column.
   The feed page loads `MapView` only when `?layout=map`.
+  A listing's own page shows its pin in a small `ListingMap` (`listingPin()`,
+  cooperative gestures so the page still scrolls) and links to a maps app.
   `src/lib/listings/ListingTag.svelte` is the key tag the list and the map
   share.
 - `src/lib/messages.ts`: application message templates and their placeholders
