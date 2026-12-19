@@ -1021,5 +1021,20 @@
 	"email_change_done": "Done. You now sign in with {email}.",
 	"email_change_same": "That is already your address.",
 	"email_change_taken": "You can't switch to that address. It may already belong to another account.",
-	"email_change_not_authorized": "The app's email service can't send to that address yet. Ask whoever runs the app to set up custom SMTP."
+	"email_change_not_authorized": "The app's email service can't send to that address yet. Ask whoever runs the app to set up custom SMTP.",
+	"error_stamp_not_found": "Not found",
+	"error_stamp_offline": "Offline",
+	"error_stamp_failed": "Error",
+	"error_title_not_found": "Page not found",
+	"error_body_not_found": "This address leads nowhere. The link may be wrong, or the page has moved.",
+	"error_title_listing_not_found": "Listing not found",
+	"error_body_listing_not_found": "It may have been removed, or it belongs to another household.",
+	"error_title_offline": "No connection",
+	"error_body_offline": "This device seems to be offline. Try again when you are back online.",
+	"error_title_failed": "Something went wrong",
+	"error_body_failed": "The page could not be shown right now. Try again in a moment.",
+	"error_code": "Error code {status}",
+	"error_retry": "Try again",
+	"error_to_listings": "Back to listings",
+	"error_to_start": "Go to the start page"
 }

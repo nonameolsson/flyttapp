@@ -136,6 +136,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/lib/motion/`: page transitions (which way a navigation moves; the
   view transition itself starts in the (app) layout's `onNavigate`) and
   stamps that land once. The motion rules are in DESIGN.md, Motion.
+- `src/lib/error-page/`: what the error pages say (404, a missing listing,
+  offline, anything else) and `ErrorNotice.svelte`, rendered by
+  `src/routes/(app)/+error.svelte` (inside the shell) and
+  `src/routes/+error.svelte` (the front door, outside it).
+  `src/routes/(app)/[...rest]` answers 404 for unknown addresses inside the
+  shell; `src/error.html` is the last fallback.
 - `src/lib/messages.ts`: application message templates and their placeholders
   (spec 7.6), filled in on the listing page (`MessageComposer.svelte`).
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition

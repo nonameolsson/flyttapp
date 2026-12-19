@@ -1021,5 +1021,20 @@
 	"email_change_done": "Klart. Du loggar nu in med {email}.",
 	"email_change_same": "Det är redan din adress.",
 	"email_change_taken": "Den adressen går inte att byta till. Den kan redan höra till ett annat konto.",
-	"email_change_not_authorized": "Appens e-posttjänst får inte skicka till den adressen än. Be den som driver appen att sätta upp egen SMTP."
+	"email_change_not_authorized": "Appens e-posttjänst får inte skicka till den adressen än. Be den som driver appen att sätta upp egen SMTP.",
+	"error_stamp_not_found": "Finns inte",
+	"error_stamp_offline": "Offline",
+	"error_stamp_failed": "Fel",
+	"error_title_not_found": "Sidan finns inte",
+	"error_body_not_found": "Adressen leder ingenstans. Länken kan vara fel, eller så har sidan flyttat.",
+	"error_title_listing_not_found": "Annonsen finns inte",
+	"error_body_listing_not_found": "Den kan ha tagits bort, eller så hör den till ett annat hushåll.",
+	"error_title_offline": "Ingen anslutning",
+	"error_body_offline": "Enheten verkar vara offline. Försök igen när du har nät.",
+	"error_title_failed": "Något gick fel",
+	"error_body_failed": "Sidan kunde inte visas just nu. Försök igen om en stund.",
+	"error_code": "Felkod {status}",
+	"error_retry": "Försök igen",
+	"error_to_listings": "Till bostäderna",
+	"error_to_start": "Till startsidan"
 }
