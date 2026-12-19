@@ -85,7 +85,7 @@ export const actions: Actions = {
 				areaError: databaseErrorMessage(error.message)
 			});
 		}
-		redirect(303, resolve('/(app)/household/areas'));
+		redirect(303, resolve('/(app)/search/areas'));
 	},
 
 	saveArea: async ({ request, params, locals }) => {
@@ -111,6 +111,6 @@ export const actions: Actions = {
 		const id = params.id;
 		const { error } = await locals.supabase.from('search_area').delete().eq('id', id);
 		if (error) return fail(400, { area: id, areaError: m.error_generic() });
-		redirect(303, resolve('/(app)/household/areas'));
+		redirect(303, resolve('/(app)/search/areas'));
 	}
 };

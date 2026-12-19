@@ -50,10 +50,10 @@
 {/snippet}
 
 <svelte:head>
-	<title>{m.household_nav_members()} · {m.household_title()} · {m.app_name()}</title>
+	<title>{m.household_title()} · {m.settings_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<h1>{m.household_nav_members()}</h1>
+<h1>{m.household_title()}</h1>
 
 <section class="manifest" aria-labelledby="household-name">
 	<header class="manifest-head">

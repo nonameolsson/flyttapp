@@ -201,7 +201,7 @@
 			{/if}
 			<p class="hint">
 				{m.area_landlords_missing()}
-				<a href={resolve('/(app)/household/landlords')}>{m.landlord_suggest_link()}</a>
+				<a href={resolve('/(app)/search/landlords')}>{m.landlord_suggest_link()}</a>
 			</p>
 		</div>
 	</fieldset>

@@ -57,7 +57,7 @@
 		const controller = new AbortController();
 		request = controller;
 		try {
-			const url = `${resolve('/(app)/household/towns')}?q=${encodeURIComponent(query)}`;
+			const url = `${resolve('/(app)/search/towns')}?q=${encodeURIComponent(query)}`;
 			const response = await fetch(url, { signal: controller.signal });
 			if (!response.ok) throw new Error(String(response.status));
 			towns = (await response.json()) as Town[];

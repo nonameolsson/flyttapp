@@ -1,8 +1,8 @@
 import { formText as text } from '#lib/form.ts';
 import type { Language, UserPreferences } from '#lib/supabase/database.types.ts';
 
-/** The search and alert settings a user can change on the settings page. */
-export type SettingsInput = Pick<
+/** The search wishes a user sets on the Sökning page (spec 7.2). */
+export type SearchInput = Pick<
 	UserPreferences,
 	| 'rent_min'
 	| 'rent_max'
@@ -12,12 +12,20 @@ export type SettingsInput = Pick<
 	| 'rooms_min'
 	| 'rooms_max'
 	| 'target_move_in'
+>;
+
+/** The alert and reminder settings a user sets under Settings > Notifications (spec 7.4, 7.7). */
+export type AlertInput = Pick<
+	UserPreferences,
 	| 'alert_threshold'
 	| 'quiet_hours_start'
 	| 'quiet_hours_end'
 	| 'reminder_hours_before'
 	| 'reminder_saved_days'
 >;
+
+/** Every field either of the two forms holds. */
+export type SettingsInput = SearchInput & AlertInput;
 
 /**
  * Why a field was rejected: `invalid` (not a value in the allowed range) or
@@ -27,8 +35,8 @@ export type SettingsProblem = 'invalid' | 'below_min';
 
 export type SettingsErrors = Partial<Record<keyof SettingsInput, SettingsProblem>>;
 
-export type ParsedSettings =
-	{ ok: true; value: SettingsInput } | { ok: false; errors: SettingsErrors };
+export type ParsedSearch = { ok: true; value: SearchInput } | { ok: false; errors: SettingsErrors };
+export type ParsedAlerts = { ok: true; value: AlertInput } | { ok: false; errors: SettingsErrors };
 
 /** The profile part of the settings page: name and language. */
 export type ProfileInput = { display_name: string | null; language: Language };
@@ -83,10 +91,12 @@ function date(form: FormData, name: string): string | null | undefined {
 }
 
 /**
- * Reads and checks the search and alert settings. Limits match the checks in
- * the user_preferences table, so the database never sees an invalid value.
+ * Reads and checks the search wishes. Limits match the checks in the
+ * user_preferences table, so the database never sees an invalid value. Only the
+ * search form holds `include_utilities`, a checkbox that is absent when off, so
+ * the alert form must not read it.
  */
-export function parseSettingsForm(form: FormData): ParsedSettings {
+export function parseSearchForm(form: FormData): ParsedSearch {
 	const errors: SettingsErrors = {};
 	const { rent, rooms } = SETTINGS_LIMITS;
 
@@ -97,6 +107,38 @@ export function parseSettingsForm(form: FormData): ParsedSettings {
 	const rooms_min = integer(form, 'rooms_min', rooms.min, rooms.max);
 	const rooms_max = integer(form, 'rooms_max', rooms.min, rooms.max);
 	const target_move_in = date(form, 'target_move_in');
+
+	if (rent_min === null) errors.rent_min = 'invalid';
+	if (rent_max === null) errors.rent_max = 'invalid';
+	else if (rent_min !== null && rent_max < rent_min) errors.rent_max = 'below_min';
+	if (over_budget_pct === null) errors.over_budget_pct = 'invalid';
+	if (radius_km === null) errors.radius_km = 'invalid';
+	if (rooms_min === null) errors.rooms_min = 'invalid';
+	if (rooms_max === null) errors.rooms_max = 'invalid';
+	else if (rooms_min !== null && rooms_max < rooms_min) errors.rooms_max = 'below_min';
+	if (target_move_in === undefined) errors.target_move_in = 'invalid';
+
+	if (Object.keys(errors).length > 0) return { ok: false, errors };
+
+	return {
+		ok: true,
+		value: {
+			rent_min: rent_min!,
+			rent_max: rent_max!,
+			over_budget_pct: over_budget_pct!,
+			include_utilities: form.get('include_utilities') === 'on',
+			radius_km: radius_km!,
+			rooms_min: rooms_min!,
+			rooms_max: rooms_max!,
+			target_move_in: target_move_in!
+		}
+	};
+}
+
+/** Reads and checks the alert threshold, quiet hours and reminders. */
+export function parseAlertForm(form: FormData): ParsedAlerts {
+	const errors: SettingsErrors = {};
+
 	const alert_threshold = integer(form, 'alert_threshold', 0, 100);
 	const quiet_hours_start = time(form, 'quiet_hours_start');
 	const quiet_hours_end = time(form, 'quiet_hours_end');
@@ -111,15 +153,6 @@ export function parseSettingsForm(form: FormData): ParsedSettings {
 			? Number(savedDays)
 			: null;
 
-	if (rent_min === null) errors.rent_min = 'invalid';
-	if (rent_max === null) errors.rent_max = 'invalid';
-	else if (rent_min !== null && rent_max < rent_min) errors.rent_max = 'below_min';
-	if (over_budget_pct === null) errors.over_budget_pct = 'invalid';
-	if (radius_km === null) errors.radius_km = 'invalid';
-	if (rooms_min === null) errors.rooms_min = 'invalid';
-	if (rooms_max === null) errors.rooms_max = 'invalid';
-	else if (rooms_min !== null && rooms_max < rooms_min) errors.rooms_max = 'below_min';
-	if (target_move_in === undefined) errors.target_move_in = 'invalid';
 	if (alert_threshold === null) errors.alert_threshold = 'invalid';
 	if (quiet_hours_start === null) errors.quiet_hours_start = 'invalid';
 	if (quiet_hours_end === null) errors.quiet_hours_end = 'invalid';
@@ -131,14 +164,6 @@ export function parseSettingsForm(form: FormData): ParsedSettings {
 	return {
 		ok: true,
 		value: {
-			rent_min: rent_min!,
-			rent_max: rent_max!,
-			over_budget_pct: over_budget_pct!,
-			include_utilities: form.get('include_utilities') === 'on',
-			radius_km: radius_km!,
-			rooms_min: rooms_min!,
-			rooms_max: rooms_max!,
-			target_move_in: target_move_in!,
 			alert_threshold: alert_threshold!,
 			quiet_hours_start: quiet_hours_start!,
 			quiet_hours_end: quiet_hours_end!,

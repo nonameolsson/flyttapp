@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { parseProfileForm, parseSettingsForm, parseWeightsForm } from './preferences';
+import { parseAlertForm, parseProfileForm, parseSearchForm, parseWeightsForm } from './preferences';
 
-function settingsForm(overrides: Record<string, string | null> = {}): FormData {
-	const fields: Record<string, string | null> = {
+function formOf(fields: Record<string, string | null>): FormData {
+	const form = new FormData();
+	for (const [key, value] of Object.entries(fields)) {
+		if (value !== null) form.set(key, value);
+	}
+	return form;
+}
+
+function searchForm(overrides: Record<string, string | null> = {}): FormData {
+	return formOf({
 		rent_min: '8000',
 		rent_max: '10000',
 		over_budget_pct: '10',
@@ -11,16 +19,18 @@ function settingsForm(overrides: Record<string, string | null> = {}): FormData {
 		rooms_min: '2',
 		rooms_max: '4',
 		target_move_in: '2027-04-01',
+		...overrides
+	});
+}
+
+function alertForm(overrides: Record<string, string | null> = {}): FormData {
+	const form = formOf({
 		alert_threshold: '70',
 		quiet_hours_start: '22:00',
 		quiet_hours_end: '07:00',
 		reminder_saved_days: '3',
 		...overrides
-	};
-	const form = new FormData();
-	for (const [key, value] of Object.entries(fields)) {
-		if (value !== null) form.set(key, value);
-	}
+	});
 	if (!('reminder_hours_before' in overrides)) {
 		form.append('reminder_hours_before', '24');
 		form.append('reminder_hours_before', '2');
@@ -28,10 +38,9 @@ function settingsForm(overrides: Record<string, string | null> = {}): FormData {
 	return form;
 }
 
-describe('parseSettingsForm', () => {
-	it('reads a valid form', () => {
-		const result = parseSettingsForm(settingsForm());
-		expect(result).toEqual({
+describe('parseSearchForm', () => {
+	it('reads a valid form and only its own columns', () => {
+		expect(parseSearchForm(searchForm())).toEqual({
 			ok: true,
 			value: {
 				rent_min: 8000,
@@ -41,7 +50,57 @@ describe('parseSettingsForm', () => {
 				radius_km: 15,
 				rooms_min: 2,
 				rooms_max: 4,
-				target_move_in: '2027-04-01',
+				target_move_in: '2027-04-01'
+			}
+		});
+	});
+
+	it('treats empty optional fields as unset', () => {
+		const result = parseSearchForm(searchForm({ target_move_in: '', include_utilities: null }));
+		expect(result.ok && result.value.target_move_in).toBeNull();
+		expect(result.ok && result.value.include_utilities).toBe(false);
+	});
+
+	it('ignores alert fields', () => {
+		const form = searchForm();
+		form.set('alert_threshold', '999');
+		expect(parseSearchForm(form).ok).toBe(true);
+	});
+
+	it('accepts a decimal comma for the radius', () => {
+		const result = parseSearchForm(searchForm({ radius_km: '7,5' }));
+		expect(result.ok && result.value.radius_km).toBe(7.5);
+	});
+
+	it('accepts spaces as thousands separators', () => {
+		const result = parseSearchForm(searchForm({ rent_min: '8 000', rent_max: '10\u00a0000' }));
+		expect(result.ok && [result.value.rent_min, result.value.rent_max]).toEqual([8000, 10000]);
+	});
+
+	it('says when a range maximum is below its minimum', () => {
+		const result = parseSearchForm(searchForm({ rent_max: '7000', rooms_max: '1' }));
+		expect(result).toEqual({
+			ok: false,
+			errors: { rent_max: 'below_min', rooms_max: 'below_min' }
+		});
+	});
+
+	it('rejects values outside the allowed limits', () => {
+		const result = parseSearchForm(
+			searchForm({ over_budget_pct: '-1', target_move_in: 'soon', rent_min: 'abc' })
+		);
+		expect(result).toEqual({
+			ok: false,
+			errors: { over_budget_pct: 'invalid', target_move_in: 'invalid', rent_min: 'invalid' }
+		});
+	});
+});
+
+describe('parseAlertForm', () => {
+	it('reads a valid form and only its own columns', () => {
+		expect(parseAlertForm(alertForm())).toEqual({
+			ok: true,
+			value: {
 				alert_threshold: 70,
 				quiet_hours_start: '22:00',
 				quiet_hours_end: '07:00',
@@ -51,63 +110,32 @@ describe('parseSettingsForm', () => {
 		});
 	});
 
+	it('leaves include_utilities alone, which an alert save must not reset', () => {
+		const result = parseAlertForm(alertForm());
+		expect(result.ok && 'include_utilities' in result.value).toBe(false);
+	});
+
 	it('reads reminder settings, with none ticked as off', () => {
-		const off = parseSettingsForm(
-			settingsForm({ reminder_hours_before: null, reminder_saved_days: '0' })
+		const off = parseAlertForm(
+			alertForm({ reminder_hours_before: null, reminder_saved_days: '0' })
 		);
 		expect(off.ok && off.value.reminder_hours_before).toEqual([]);
 		expect(off.ok && off.value.reminder_saved_days).toBe(0);
 
-		const odd = parseSettingsForm(
-			settingsForm({ reminder_hours_before: '5', reminder_saved_days: '4' })
-		);
+		const odd = parseAlertForm(alertForm({ reminder_hours_before: '5', reminder_saved_days: '4' }));
 		expect(odd).toEqual({
 			ok: false,
 			errors: { reminder_hours_before: 'invalid', reminder_saved_days: 'invalid' }
 		});
 	});
 
-	it('treats empty optional fields as unset', () => {
-		const result = parseSettingsForm(settingsForm({ target_move_in: '', include_utilities: null }));
-		expect(result.ok && result.value.target_move_in).toBeNull();
-		expect(result.ok && result.value.include_utilities).toBe(false);
-	});
-
-	it('accepts a decimal comma for the radius', () => {
-		const result = parseSettingsForm(settingsForm({ radius_km: '7,5' }));
-		expect(result.ok && result.value.radius_km).toBe(7.5);
-	});
-
-	it('accepts spaces as thousands separators', () => {
-		const result = parseSettingsForm(settingsForm({ rent_min: '8 000', rent_max: '10\u00a0000' }));
-		expect(result.ok && [result.value.rent_min, result.value.rent_max]).toEqual([8000, 10000]);
-	});
-
-	it('says when a range maximum is below its minimum', () => {
-		const result = parseSettingsForm(settingsForm({ rent_max: '7000', rooms_max: '1' }));
+	it('rejects values outside the allowed limits', () => {
+		const result = parseAlertForm(
+			alertForm({ alert_threshold: '101', quiet_hours_start: '25:00' })
+		);
 		expect(result).toEqual({
 			ok: false,
-			errors: { rent_max: 'below_min', rooms_max: 'below_min' }
-		});
-	});
-
-	it('rejects values outside the allowed limits', () => {
-		const result = parseSettingsForm(
-			settingsForm({
-				alert_threshold: '101',
-				over_budget_pct: '-1',
-				quiet_hours_start: '25:00',
-				target_move_in: 'soon',
-				rent_min: 'abc'
-			})
-		);
-		expect(result.ok).toBe(false);
-		expect(!result.ok && result.errors).toEqual({
-			alert_threshold: 'invalid',
-			over_budget_pct: 'invalid',
-			quiet_hours_start: 'invalid',
-			target_move_in: 'invalid',
-			rent_min: 'invalid'
+			errors: { alert_threshold: 'invalid', quiet_hours_start: 'invalid' }
 		});
 	});
 });

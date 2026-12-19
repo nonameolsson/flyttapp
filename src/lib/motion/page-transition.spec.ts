@@ -8,8 +8,8 @@ describe('pageMove', () => {
 		expect(pageMove(at('/(app)', '/'), at('/(app)/listings/[id]', '/listings/a'))).toBe('forward');
 		expect(
 			pageMove(
-				at('/(app)/household/areas', '/household/areas'),
-				at('/(app)/household/areas/[id]', '/household/areas/b')
+				at('/(app)/search/areas', '/search/areas'),
+				at('/(app)/search/areas/[id]', '/search/areas/b')
 			)
 		).toBe('forward');
 	});
@@ -19,12 +19,9 @@ describe('pageMove', () => {
 	});
 
 	it('crossfades between tabs and sections', () => {
-		expect(pageMove(at('/(app)', '/'), at('/(app)/household', '/household'))).toBe('switch');
+		expect(pageMove(at('/(app)', '/'), at('/(app)/search', '/search'))).toBe('switch');
 		expect(
-			pageMove(
-				at('/(app)/household', '/household'),
-				at('/(app)/household/areas', '/household/areas')
-			)
+			pageMove(at('/(app)/search', '/search'), at('/(app)/search/areas', '/search/areas'))
 		).toBe('switch');
 	});
 

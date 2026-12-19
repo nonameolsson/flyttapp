@@ -27,10 +27,10 @@
 </script>
 
 <svelte:head>
-	<title>{m.household_nav_landlords()} · {m.household_title()} · {m.app_name()}</title>
+	<title>{m.search_nav_landlords()} · {m.search_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<h1>{m.household_nav_landlords()}</h1>
+<h1>{m.search_nav_landlords()}</h1>
 <p class="intro">{m.landlord_suggest_intro()}</p>
 
 <section class="card" aria-labelledby="suggest-title">

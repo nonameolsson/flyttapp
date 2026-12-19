@@ -27,7 +27,7 @@
 	<title>{title} · {m.areas_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<a class="back" href={resolve('/(app)/household/areas')}>{m.area_back()}</a>
+<a class="back" href={resolve('/(app)/search/areas')}>{m.area_back()}</a>
 <h1>{title}</h1>
 {#if data.town}
 	<p class="place">

@@ -28,7 +28,7 @@ fetch the same endpoint sends web push for new listings above each member's
 threshold, holding them during quiet hours, and reminders before a last
 application day or a viewing (spec 7.7). Search areas (spec 7.10) are
 built early: each household picks its towns from a list of Swedish towns and
-sets Qasa areas and local landlords under Household > Sökområden, and receives only its own areas' listings. Boio is a
+sets Qasa areas and local landlords under Sökning > Områden, and receives only its own areas' listings. Boio is a
 third source (every area, by name), MKB Fastighets AB (Malmö) a second
 landlord adapter, and the ingest merges the same home from
 several sources into one listing (spec 5, `private.find_duplicate()`).
@@ -38,7 +38,7 @@ as share links that expire and can be revoked. Application messages (spec
 7.6) are built early too: household templates under Household and a message
 composer on each listing. Each listing also shows an estimated monthly
 cost and a rent-to-income check (spec 7.2, 7.5; `src/lib/costs.ts`), with
-the estimates and income multiple under Household > Kostnader, and a
+the estimates and income multiple under Ekonomi > Kostnader, and a
 move-in cost (first rent, deposit read from the listing text, moving help;
 `moveInCost()` in the same file).
 
@@ -83,15 +83,24 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   common listing model; `index.ts` runs them for `/api/fetch-listings` once per
   distinct area key and saves each household's share through the
   `ingest_listings()` database function.
-- `src/routes/(app)/household/`: the household in sections with a section
-  menu (`#lib/sections/SectionLayout.svelte`, shared with admin): members,
-  `areas/` (a list, and `areas/[id]` to add or edit one), `costs/` (monthly
-  cost estimates and the income multiple), `landlords/`
-  (suggestions) and `messages/` (templates).
+- The tabs are Bostäder (feed, `listings/`, `compare/`), Sökning, Ekonomi and
+  Inställningar (plus Admin), regrouped by the job being done. The last three
+  are sections with a section menu (`#lib/sections/SectionLayout.svelte`,
+  shared with admin), each in its own `+layout.svelte`:
+  `src/routes/(app)/search/` (Önskemål on `/search`, a member's own rent,
+  rooms, distance and move-in; `areas/` a list, and `areas/[id]` to add or
+  edit one; `landlords/` suggestions; `towns/` the town picker's API),
+  `finances/` (Inkomster on `/finances`, `costs/` monthly cost estimates and the
+  income multiple, `summary/` the landlord summary, `templates/` message
+  templates) and `settings/` (Notiser on `/settings`, `household/` members and
+  invitations, `device/`, `account/`). `household/[...rest]/+server.ts`
+  redirects the old `/household/...` addresses (`src/lib/legacy-routes.ts`).
+  Each page saves only its own preference columns:
+  `parseSearchForm()` and `parseAlertForm()` in `src/lib/preferences.ts`.
 - `src/lib/area.ts`: search areas (spec 7.10) and their form;
   `src/lib/towns.ts`: the Swedish towns an area is picked from (the `town`
   table, seeded from GeoNames by `scripts/towns/build-seed.mjs`; the picker is
-  `src/routes/(app)/household/TownPicker.svelte`);
+  `src/routes/(app)/search/TownPicker.svelte`);
   `src/lib/landlords.ts`: the landlord catalog's helpers. The catalog itself is
   the `landlord` table, managed on `/admin/landlords`, where households'
   suggestions are added or declined. A landlord is fetched only when its id is

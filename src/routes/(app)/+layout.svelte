@@ -29,14 +29,14 @@
 	});
 
 	type Link = {
-		route: '/(app)' | '/(app)/finances' | '/(app)/household' | '/(app)/settings' | '/(app)/admin';
+		route: '/(app)' | '/(app)/search' | '/(app)/finances' | '/(app)/settings' | '/(app)/admin';
 		label: () => string;
 	};
 
 	const links: Link[] = $derived([
 		{ route: '/(app)', label: () => m.nav_home() },
+		{ route: '/(app)/search', label: () => m.nav_search() },
 		{ route: '/(app)/finances', label: () => m.nav_finances() },
-		{ route: '/(app)/household', label: () => m.nav_household() },
 		{ route: '/(app)/settings', label: () => m.nav_settings() },
 		// Only admins see the admin tab; the page itself checks again.
 		...(data.isAdmin ? [{ route: '/(app)/admin' as const, label: () => m.nav_admin() }] : [])
