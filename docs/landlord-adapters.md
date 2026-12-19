@@ -42,6 +42,13 @@ Read, and quote in the pull request or in your comment on the issue:
 
 When you stop, explain what you found, with links, so the admin can decide.
 
+**Plain text pages need no adapter.** If the landlord lists its vacancies
+as a few paragraphs of text (one per home, with rent and size or rooms), an
+admin can store that page as the landlord's "vacancy page" on
+`/admin/landlords`; the app then reads it every hour
+(`src/lib/server/sources/vacancy-page.ts`). Stop and say so, with the page's
+address, instead of writing code.
+
 Prefer, in this order: an official API or feed (JSON, RSS, XML), the JSON a
 vacancy page loads, JSON-LD in the page, and only then the HTML itself.
 

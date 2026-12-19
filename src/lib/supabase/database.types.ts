@@ -589,6 +589,8 @@ export type Database = {
 					name: string;
 					municipality: string;
 					website: string | null;
+					/** The vacancy page read as text when there is no adapter (spec 5). */
+					vacancy_url: string | null;
 					created_at: string;
 				};
 				Insert: never;
@@ -693,6 +695,7 @@ export type Database = {
 					p_municipality: string;
 					p_website: string | null;
 					p_new: boolean;
+					p_vacancy_url?: string | null;
 				};
 				Returns: undefined;
 			};

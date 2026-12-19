@@ -162,7 +162,7 @@
 							municipality: landlord.municipality
 						})}
 						<span class="muted small">
-							· {isFetched(landlord.id) ? m.landlord_fetched() : m.landlord_listed()}
+							· {isFetched(landlord) ? m.landlord_fetched() : m.landlord_listed()}
 						</span>
 					</span>
 				</label>

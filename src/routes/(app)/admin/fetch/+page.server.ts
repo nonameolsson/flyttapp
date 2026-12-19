@@ -1,5 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { formText } from '#lib/form.ts';
+import { hasAdapter, type Landlord } from '#lib/landlords.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { loadLandlords } from '#lib/server/landlords.ts';
@@ -10,12 +11,18 @@ import type { Actions, PageServerLoad } from './$types';
 
 /** Fetching: run a fetch now and read the history (the runs come from the layout). */
 
+/** Every source a fetch can run: the adapters and the landlords' vacancy pages. */
+function sourceNames(landlords: Landlord[]): string[] {
+	return [
+		...ADAPTERS.map((adapter) => adapter.name),
+		...landlords.filter((l) => l.vacancy_url && !hasAdapter(l.id)).map((l) => l.id)
+	];
+}
+
 export const load: PageServerLoad = async ({ locals }) => {
 	await requireAdmin(locals);
-	return {
-		sources: ADAPTERS.map((adapter) => adapter.name),
-		landlords: await loadLandlords(locals.supabase)
-	};
+	const landlords = await loadLandlords(locals.supabase);
+	return { sources: sourceNames(landlords), landlords };
 };
 
 export const actions: Actions = {
@@ -23,7 +30,8 @@ export const actions: Actions = {
 	fetch: async ({ request, locals }) => {
 		await requireAdmin(locals);
 		const source = formText(await request.formData(), 'source');
-		if (source !== '' && !ADAPTERS.some((adapter) => adapter.name === source)) {
+		const known = sourceNames(await loadLandlords(locals.supabase));
+		if (source !== '' && !known.includes(source)) {
 			return fail(400, { fetchError: m.error_generic() });
 		}
 		const startedAt = Date.now();

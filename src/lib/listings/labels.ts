@@ -52,6 +52,23 @@ export const sourceLabel: Record<ListingSourceName, () => string> = {
 	boio: () => m.source_boio()
 };
 
+/** Landlord names by id, for landlords whose homes come from their vacancy page. */
+const landlordNames = new Map<string, string>();
+
+/**
+ * Remembers the catalog's landlord names (the same for everyone), so a
+ * landlord without its own label shows its name. The app layout calls it.
+ */
+export function rememberLandlordNames(landlords: readonly { id: string; name: string }[]): void {
+	for (const landlord of landlords) landlordNames.set(landlord.id, landlord.name);
+}
+
+/** A source's name: its label, or the landlord's name from the catalog. */
+export function sourceText(source: string): string {
+	if (source in sourceLabel) return sourceLabel[source as ListingSourceName]();
+	return landlordNames.get(source) ?? source;
+}
+
 export const statusLabel: Record<ListingStatusName, () => string> = {
 	new: () => m.status_new(),
 	saved: () => m.status_saved(),
