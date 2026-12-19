@@ -29,6 +29,9 @@ built early: each household sets its towns, Qasa areas and local landlords on
 the household page, and receives only its own areas' listings. Boio is a
 third source (every area, by name), and the ingest merges the same home from
 several sources into one listing (spec 5, `private.find_duplicate()`).
+Finances and the landlord summary (spec 7.5, milestone 3) are built early
+too: finance profiles per member, a summary with chosen fields as a PDF and
+as share links that expire and can be revoked.
 
 - The stack is decided (spec sections 9 and 13): **SvelteKit 3 with
   TypeScript** as a PWA, **Supabase** (Postgres, Auth, row-level security,
@@ -75,6 +78,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/lib/alerts.ts`: which listings alert whom, quiet hours and the
   notification text (spec 7.4); `src/lib/server/alerts.ts` and `push.ts` send
   them, `src/lib/push/` turns notifications on in the browser.
+- `src/lib/finance/`: finance forms, summary options and the landlord summary
+  text (`summary.ts`) that the page, the share link (`src/routes/s/[token]`,
+  public) and the PDF (`src/lib/server/summary-pdf.ts`) all render. The
+  database decides which fields a summary holds (`summary_payload()`).
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
   .ics) and display labels.

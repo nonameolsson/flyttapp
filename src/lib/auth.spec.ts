@@ -7,6 +7,14 @@ describe('isPublicPath', () => {
 		expect(isPublicPath('/auth/confirm')).toBe(true);
 	});
 
+	it('lets landlords open share links, but not the finance pages', () => {
+		expect(isPublicPath('/s/0123abcd')).toBe(true);
+		expect(isPublicPath('/s/0123abcd/summary.pdf')).toBe(true);
+		expect(isPublicPath('/finances')).toBe(false);
+		expect(isPublicPath('/finances/summary.pdf')).toBe(false);
+		expect(isPublicPath('/settings')).toBe(false);
+	});
+
 	it('protects everything else', () => {
 		expect(isPublicPath('/')).toBe(false);
 		expect(isPublicPath('/settings')).toBe(false);

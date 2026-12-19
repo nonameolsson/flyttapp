@@ -39,6 +39,85 @@ export type ListingFields = {
 	furnished?: boolean | null;
 };
 
+/** Employment types a finance profile can hold (spec 7.5). */
+export type EmploymentType =
+	| 'permanent'
+	| 'probationary'
+	| 'fixed_term'
+	| 'hourly'
+	| 'self_employed'
+	| 'student'
+	| 'retired'
+	| 'other';
+
+/** The finance profile columns a member may set (spec 7.5). */
+export type FinanceFields = {
+	employer?: string | null;
+	position?: string | null;
+	employment_type?: EmploymentType | null;
+	employment_start?: string | null;
+	monthly_income?: number | null;
+	savings?: number | null;
+	current_housing?: string | null;
+	reference_info?: string | null;
+	pets?: string | null;
+	smoking?: boolean | null;
+};
+
+export type FinanceProfileRow = Required<FinanceFields> & {
+	user_id: string;
+	household_id: string;
+	updated_by: string | null;
+	updated_at: string;
+};
+
+/** Field groups a landlord summary can include (spec 7.5). */
+export type SummaryField =
+	| 'names'
+	| 'employment'
+	| 'income'
+	| 'ratio'
+	| 'savings'
+	| 'savings_range'
+	| 'housing'
+	| 'references'
+	| 'pets_smoking'
+	| 'intro';
+
+/** Savings as a range in SEK; a null upper bound means "and above". */
+export type SavingsBand = [number, number | null];
+
+/** One member in a summary; keys of fields that were not chosen are absent. */
+export type SummaryMember = {
+	name?: string;
+	employer?: string;
+	position?: string;
+	employment_type?: EmploymentType;
+	employment_start?: string;
+	monthly_income?: number;
+	savings?: number;
+	savings_band?: SavingsBand;
+	current_housing?: string;
+	reference_info?: string;
+	pets?: string;
+	smoking?: boolean;
+};
+
+/** What preview_summary() and shared_summary() return: only the chosen fields. */
+export type SummaryPayload = {
+	fields: SummaryField[];
+	household?: string;
+	introduction?: string;
+	combined_income?: number;
+	rent_sek?: number;
+	rent_to_income?: number;
+	combined_savings?: number;
+	combined_savings_band?: SavingsBand;
+	members: SummaryMember[];
+};
+
+export type SharedSummaryPayload = SummaryPayload & { language: Language; expires_at: string };
+
 export type Database = {
 	public: {
 		Tables: {
@@ -48,9 +127,11 @@ export type Database = {
 					name: string;
 					created_by: string | null;
 					created_at: string;
+					/** A short introduction for landlords (spec 7.5). */
+					summary_intro: string | null;
 				};
 				Insert: never;
-				Update: { name?: string };
+				Update: { name?: string; summary_intro?: string | null };
 				Relationships: [];
 			};
 			profile: {
@@ -340,6 +421,56 @@ export type Database = {
 					}
 				];
 			};
+			finance_profile: {
+				Row: FinanceProfileRow;
+				Insert: { user_id: string } & FinanceFields;
+				Update: FinanceFields;
+				Relationships: [];
+			};
+			share_link: {
+				Row: {
+					id: string;
+					household_id: string;
+					token: string;
+					label: string | null;
+					fields: SummaryField[];
+					rent_sek: number | null;
+					language: Language;
+					created_by: string | null;
+					created_at: string;
+					expires_at: string;
+					revoked_at: string | null;
+				};
+				Insert: {
+					label?: string | null;
+					fields: SummaryField[];
+					rent_sek?: number | null;
+					language?: Language;
+					expires_at: string;
+				};
+				Update: { revoked_at: string };
+				Relationships: [];
+			};
+			share_link_view: {
+				Row: {
+					id: number;
+					share_link_id: string;
+					household_id: string;
+					kind: 'page' | 'pdf';
+					viewed_at: string;
+				};
+				Insert: never;
+				Update: never;
+				Relationships: [
+					{
+						foreignKeyName: 'share_link_view_share_link_id_fkey';
+						columns: ['share_link_id'];
+						isOneToOne: false;
+						referencedRelation: 'share_link';
+						referencedColumns: ['id'];
+					}
+				];
+			};
 		};
 		Views: { [_ in never]: never };
 		Functions: {
@@ -363,6 +494,14 @@ export type Database = {
 				Args: never;
 				Returns: PendingAlertRecipient[];
 			};
+			preview_summary: {
+				Args: { p_fields: SummaryField[]; p_rent?: number | null };
+				Returns: SummaryPayload;
+			};
+			shared_summary: {
+				Args: { p_token: string; p_kind?: 'page' | 'pdf' };
+				Returns: SharedSummaryPayload | null;
+			};
 		};
 		Enums: { [_ in never]: never };
 		CompositeTypes: { [_ in never]: never };
@@ -381,6 +520,7 @@ export type ListingNote = Database['public']['Tables']['listing_note']['Row'];
 export type PushSubscriptionRow = Database['public']['Tables']['push_subscription']['Row'];
 export type Alert = Database['public']['Tables']['alert']['Row'];
 export type SearchAreaRow = Database['public']['Tables']['search_area']['Row'];
+export type ShareLink = Database['public']['Tables']['share_link']['Row'];
 
 /** One entry of public.pending_alerts(): a member and the new listings to consider. */
 export type PendingAlertRecipient = {

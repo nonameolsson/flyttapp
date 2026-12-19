@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest';
+import {
+	DEFAULT_SUMMARY_FIELDS,
+	hasPersonnummer,
+	linkState,
+	parseFinanceForm,
+	parseIntroForm,
+	parseLinkDays,
+	parseSummaryOptions,
+	summaryQuery
+} from './finance.ts';
+
+function formOf(values: Record<string, string | string[]>): FormData {
+	const form = new FormData();
+	for (const [key, value] of Object.entries(values)) {
+		for (const one of Array.isArray(value) ? value : [value]) form.append(key, one);
+	}
+	return form;
+}
+
+describe('hasPersonnummer', () => {
+	it('finds identity numbers in the usual forms', () => {
+		expect(hasPersonnummer('900101-1234')).toBe(true);
+		expect(hasPersonnummer('Mitt nr: 19900101-1234.')).toBe(true);
+		expect(hasPersonnummer('121212+1212')).toBe(true);
+		// Co-ordination numbers add 60 to the day.
+		expect(hasPersonnummer('900161-1234')).toBe(true);
+	});
+
+	it('lets phone numbers, amounts and dates through', () => {
+		expect(hasPersonnummer('070-123 45 67')).toBe(false);
+		expect(hasPersonnummer('0701234567')).toBe(false);
+		expect(hasPersonnummer('32 000 kr')).toBe(false);
+		expect(hasPersonnummer('2021-03-01')).toBe(false);
+		expect(hasPersonnummer('901301-1234')).toBe(false);
+	});
+});
+
+describe('parseFinanceForm', () => {
+	it('reads a filled form', () => {
+		const parsed = parseFinanceForm(
+			formOf({
+				employer: ' Exempelbolaget AB ',
+				position: 'Utvecklare',
+				employment_type: 'permanent',
+				employment_start: '2020-03-01',
+				monthly_income: '42 000',
+				savings: '180\u00a0000 kr',
+				current_housing: '',
+				reference_info: '',
+				pets: 'En katt',
+				smoking: 'no'
+			})
+		);
+		expect(parsed).toEqual({
+			ok: true,
+			value: {
+				employer: 'Exempelbolaget AB',
+				position: 'Utvecklare',
+				employment_type: 'permanent',
+				employment_start: '2020-03-01',
+				monthly_income: 42000,
+				savings: 180000,
+				current_housing: null,
+				reference_info: null,
+				pets: 'En katt',
+				smoking: false
+			}
+		});
+	});
+
+	it('stores empty fields as null', () => {
+		const parsed = parseFinanceForm(formOf({}));
+		expect(parsed.ok && parsed.value).toMatchObject({
+			employer: null,
+			employment_type: null,
+			monthly_income: null,
+			savings: null,
+			smoking: null
+		});
+	});
+
+	it('names each problem', () => {
+		const parsed = parseFinanceForm(
+			formOf({
+				employment_type: 'astronaut',
+				employment_start: '2020-13-45',
+				monthly_income: '-5',
+				savings: 'lots',
+				reference_info: 'Ring mig, 900101-1234',
+				pets: 'x'.repeat(201)
+			})
+		);
+		expect(parsed).toEqual({
+			ok: false,
+			errors: {
+				employment_type: 'invalid',
+				employment_start: 'invalid',
+				monthly_income: 'invalid',
+				savings: 'invalid',
+				reference_info: 'personnummer',
+				pets: 'too_long'
+			}
+		});
+	});
+});
+
+describe('parseIntroForm', () => {
+	it('accepts text and refuses identity numbers', () => {
+		expect(parseIntroForm(formOf({ summary_intro: ' Hej! ' }))).toEqual({
+			ok: true,
+			value: 'Hej!'
+		});
+		expect(parseIntroForm(formOf({ summary_intro: '' }))).toEqual({ ok: true, value: null });
+		expect(parseIntroForm(formOf({ summary_intro: '19900101-1234' }))).toEqual({
+			ok: false,
+			problem: 'personnummer'
+		});
+	});
+});
+
+describe('summary options', () => {
+	it('starts with the defaults and savings as a range', () => {
+		const options = parseSummaryOptions(new URLSearchParams(), 'sv');
+		expect(options).toEqual({
+			fields: [...DEFAULT_SUMMARY_FIELDS, 'savings_range'],
+			savings: 'range',
+			rent: null,
+			language: 'sv'
+		});
+	});
+
+	it('reads the chosen fields, rent and language, and drops unknown ones', () => {
+		const options = parseSummaryOptions(
+			new URLSearchParams('set=1&f=income&f=ratio&f=bank&savings=exact&rent=9%20500&lang=en'),
+			'sv'
+		);
+		expect(options).toEqual({
+			fields: ['income', 'ratio', 'savings'],
+			savings: 'exact',
+			rent: 9500,
+			language: 'en'
+		});
+	});
+
+	it('can leave everything out', () => {
+		const options = parseSummaryOptions(new URLSearchParams('set=1&savings=none'), 'en');
+		expect(options.fields).toEqual([]);
+	});
+
+	it('round-trips through the query string', () => {
+		const options = parseSummaryOptions(
+			new URLSearchParams('set=1&f=names&f=intro&savings=none&rent=8000&lang=sv'),
+			'en'
+		);
+		expect(parseSummaryOptions(new URLSearchParams(summaryQuery(options)), 'en')).toEqual(options);
+	});
+});
+
+describe('share links', () => {
+	it('accepts 1 to 90 days', () => {
+		expect(parseLinkDays('7')).toBe(7);
+		expect(parseLinkDays('90')).toBe(90);
+		expect(parseLinkDays('0')).toBeNull();
+		expect(parseLinkDays('91')).toBeNull();
+		expect(parseLinkDays('7.5')).toBeNull();
+	});
+
+	it('tells active, expired and revoked links apart', () => {
+		const now = new Date('2026-12-19T12:00:00Z');
+		expect(linkState({ expires_at: '2026-12-26T12:00:00Z', revoked_at: null }, now)).toBe('active');
+		expect(linkState({ expires_at: '2026-12-18T12:00:00Z', revoked_at: null }, now)).toBe(
+			'expired'
+		);
+		expect(
+			linkState({ expires_at: '2026-12-26T12:00:00Z', revoked_at: '2026-12-19T11:00:00Z' }, now)
+		).toBe('revoked');
+	});
+});

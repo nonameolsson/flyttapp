@@ -8,6 +8,7 @@
 
 	const links = [
 		{ route: '/(app)', label: () => m.nav_home() },
+		{ route: '/(app)/finances', label: () => m.nav_finances() },
 		{ route: '/(app)/household', label: () => m.nav_household() },
 		{ route: '/(app)/settings', label: () => m.nav_settings() }
 	] as const;
@@ -26,7 +27,10 @@
 		{#each links as link (link.route)}
 			<a
 				href={resolve(link.route)}
-				aria-current={page.route.id === link.route ? 'page' : undefined}
+				aria-current={page.route.id === link.route ||
+				(link.route !== '/(app)' && page.route.id?.startsWith(`${link.route}/`))
+					? 'page'
+					: undefined}
 			>
 				{link.label()}
 			</a>
