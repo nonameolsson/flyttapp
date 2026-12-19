@@ -1,5 +1,4 @@
 import { fail } from '@sveltejs/kit';
-import { m } from '#lib/paraglide/messages.js';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { sendTestNotification } from '#lib/server/alerts.ts';
 import { runAlerts } from '#lib/server/operations.ts';
@@ -25,7 +24,6 @@ export const actions: Actions = {
 	alerts: async ({ locals, url }) => {
 		await requireAdmin(locals);
 		const outcome = await runAlerts(createAdminClient(), url.origin);
-		if (!outcome) return fail(503, { alertsError: m.admin_push_off() });
 		if ('error' in outcome) return fail(500, { alertsError: outcome.error });
 		return { alertsRun: outcome };
 	},

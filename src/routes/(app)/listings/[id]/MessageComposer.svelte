@@ -236,7 +236,7 @@
 	{#if sentError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
 
 	<p class="small manage">
-		<a href={resolve('/(app)/household/messages')}>{m.message_manage_templates()}</a>
+		<a href={resolve('/(app)/finances/templates')}>{m.message_manage_templates()}</a>
 	</p>
 </div>
 

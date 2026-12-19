@@ -75,10 +75,9 @@
 </script>
 
 <svelte:head>
-	<title>{m.summary_title()} · {m.app_name()}</title>
+	<title>{m.summary_title()} · {m.finances_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<p class="back-link"><a href={resolve('/(app)/finances')}>{m.summary_back()}</a></p>
 <h1>{m.summary_title()}</h1>
 <p class="lede">{m.summary_lede()}</p>
 
