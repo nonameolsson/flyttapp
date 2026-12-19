@@ -133,7 +133,7 @@ export function testPayload(language: Language): PushPayload {
 	return {
 		title: m.push_test_title({}, locale),
 		body: m.push_test_body({}, locale),
-		url: '/settings',
+		url: '/settings/device',
 		tag: 'test'
 	};
 }

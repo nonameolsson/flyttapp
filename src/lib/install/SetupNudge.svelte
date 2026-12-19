@@ -98,7 +98,7 @@
 					{#if install.method === 'prompt'}
 						<button type="button" onclick={installNow} disabled={busy}>{m.nudge_install()}</button>
 					{:else}
-						<a class="button" href="{resolve('/(app)/settings')}#device">{m.nudge_show_how()}</a>
+						<a class="button" href={resolve('/(app)/settings/device')}>{m.nudge_show_how()}</a>
 					{/if}
 					<button type="button" class="link" onclick={() => snooze('install')}>
 						{m.nudge_dismiss()}
@@ -113,7 +113,7 @@
 				{/if}
 				<div class="nudge-actions">
 					{#if pushResult !== 'on'}
-						<a class="button secondary" href="{resolve('/(app)/settings')}#device">
+						<a class="button secondary" href={resolve('/(app)/settings/device')}>
 							{m.nudge_show_how()}
 						</a>
 					{/if}

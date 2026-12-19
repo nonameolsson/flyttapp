@@ -99,7 +99,7 @@
 						<p class="seat-meta">
 							<span class="badge muted">{m.household_no_name()}</span>
 							{#if isYou}
-								<a href={resolve('/(app)/settings')}>{m.household_add_name()}</a>
+								<a href={resolve('/(app)/settings/account')}>{m.household_add_name()}</a>
 							{/if}
 						</p>
 					{/if}
