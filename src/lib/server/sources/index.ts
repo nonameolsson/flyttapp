@@ -1,11 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, FetchedSourceName, Json } from '#lib/supabase/database.types.ts';
+import { boio } from './boio.ts';
 import { qasa } from './qasa.ts';
 import { simrishamnsBostader } from './simrishamns-bostader.ts';
 import type { NormalizedListing, SourceAdapter, SourceArea } from './types.ts';
 
-/** Every source adapter, run in this order (spec 5). Landlords are also listed in `#lib/landlords.ts`. */
-export const ADAPTERS: SourceAdapter[] = [qasa, simrishamnsBostader];
+/**
+ * Every source adapter, run in this order (spec 5). Landlords are also listed
+ * in `#lib/landlords.ts`. Order matters for duplicates: a home found by an
+ * earlier source keeps that source's details, and later sources only fill gaps.
+ */
+export const ADAPTERS: SourceAdapter[] = [qasa, simrishamnsBostader, boio];
 
 export type SourceResult = {
 	source: FetchedSourceName;
@@ -23,7 +28,7 @@ export async function loadHouseholdAreas(
 ): Promise<HouseholdAreas[]> {
 	const [households, areas] = await Promise.all([
 		admin.from('household').select('id'),
-		admin.from('search_area').select('household_id, qasa_area, landlords')
+		admin.from('search_area').select('household_id, name, qasa_area, landlords')
 	]);
 	if (households.error) throw new Error(`Loading households failed: ${households.error.message}`);
 	if (areas.error) throw new Error(`Loading search areas failed: ${areas.error.message}`);
@@ -32,7 +37,7 @@ export async function loadHouseholdAreas(
 		id,
 		areas: areas.data
 			.filter((area) => area.household_id === id)
-			.map((area) => ({ qasaArea: area.qasa_area, landlords: area.landlords }))
+			.map((area) => ({ name: area.name, qasaArea: area.qasa_area, landlords: area.landlords }))
 	}));
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SIMRISHAMN } from '#lib/testing/areas.ts';
+import { boioTownSlug, createBoio, mapBoioPage } from './boio.ts';
 import { runSources } from './index.ts';
 import { mapQasaNode, qasa, type QasaNode } from './qasa.ts';
 import {
@@ -171,12 +172,132 @@ describe('Simrishamns Bostäder adapter', () => {
 	});
 });
 
+// A made-up Boio listing page with the schema.org data Boio publishes.
+function boioPage(blocks: unknown[], text = ''): string {
+	const scripts = blocks
+		.map((block) => `<script type="application/ld+json">${JSON.stringify(block)}</script>`)
+		.join('');
+	// The page's own script mentions the JSON-LD type in a string, which must not confuse parsing.
+	return `<html><head>${scripts}<script>self.x=["application/ld+json","<x>"]</script></head><body>${text}</body></html>`;
+}
+
+const boioListing = {
+	'@context': 'https://schema.org',
+	'@type': 'RealEstateListing',
+	name: '3 rum och kök',
+	url: 'https://boio.se/objekt/pahittade-vagen-3-b-exempelby-9999-0001',
+	datePosted: '2026-12-01',
+	offers: { '@type': 'Offer', price: 8100, priceCurrency: 'SEK', validThrough: '2026-12-28' },
+	about: {
+		'@type': ['Apartment', 'Residence'],
+		address: { streetAddress: 'Påhittade vägen 3 B', addressLocality: 'Exempelby' },
+		floorSize: { value: 74, unitCode: 'MTK' },
+		numberOfRooms: 3
+	}
+};
+
+function townPage(urls: string[]): string {
+	return boioPage([
+		{ '@type': 'BreadcrumbList', itemListElement: [] },
+		{
+			'@type': 'ItemList',
+			numberOfItems: urls.length,
+			itemListElement: urls.map((url, i) => ({ '@type': 'ListItem', position: i + 1, url }))
+		}
+	]);
+}
+
+describe('Boio adapter', () => {
+	const boio = createBoio({ pauseMs: 0 });
+
+	it('names towns the way Boio does', () => {
+		expect(boioTownSlug('Gärsnäs')).toBe('garsnas');
+		expect(boioTownSlug('Simrishamn')).toBe('simrishamn');
+		expect(boioTownSlug(' Övre Ullerud ')).toBe('ovre-ullerud');
+		expect(boio.keyFor(SIMRISHAMN)).toBe('simrishamn');
+	});
+
+	it('maps a listing page into the common model', () => {
+		const listing = mapBoioPage(
+			boioListing.url,
+			boioPage([boioListing], '<p>Ett förstahandskontrakt direkt med hyresvärden.</p>')
+		);
+		expect(listing).toMatchObject({
+			external_id: 'pahittade-vagen-3-b-exempelby-9999-0001',
+			url: boioListing.url,
+			posted_at: '2026-12-01',
+			title: '3 rum och kök',
+			address: 'Påhittade vägen 3 B',
+			area: 'Exempelby',
+			type: 'apartment',
+			rooms: 3,
+			size_m2: 74,
+			rent_sek: 8100,
+			closes_at: '2026-12-28',
+			contract_type: 'first_hand',
+			images: []
+		});
+		expect(mapBoioPage(boioListing.url, boioPage([]))).toBeNull();
+	});
+
+	it('reads the town page, then each listing, and skips listings let out meanwhile', async () => {
+		const gone = 'https://boio.se/objekt/borttagen-1-exempelby-1';
+		const fetcher = vi.fn((url: string) => {
+			if (url === 'https://boio.se/hyra/exempelby')
+				return Promise.resolve(
+					new Response(townPage([boioListing.url, gone, 'https://evil.example/x']))
+				);
+			if (url === boioListing.url) return Promise.resolve(new Response(boioPage([boioListing])));
+			return Promise.resolve(new Response('Not found', { status: 404 }));
+		});
+		const listings = await boio.fetchListings('exempelby', fetcher as unknown as typeof fetch);
+		expect(listings.map((l) => l.external_id)).toEqual(['pahittade-vagen-3-b-exempelby-9999-0001']);
+		// One town page (under a full page, so no second page) and two listing pages.
+		expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+			'https://boio.se/hyra/exempelby',
+			boioListing.url,
+			gone
+		]);
+		const init = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+		expect((init[1].headers as Record<string, string>)['user-agent']).toMatch(/^Flyttapp\//);
+	});
+
+	it('treats a town Boio has no page for as empty', async () => {
+		const fetcher = () => Promise.resolve(new Response('Not found', { status: 404 }));
+		await expect(boio.fetchListings('exempelby-centrum', fetcher)).resolves.toEqual([]);
+	});
+
+	it('refuses towns with more listings than it fetches politely', async () => {
+		const urls = Array.from({ length: 48 }, (_, i) => `https://boio.se/objekt/x-${i}`);
+		const fetcher = vi.fn((url: string) =>
+			Promise.resolve(
+				url.endsWith('/sida/2')
+					? new Response(townPage(urls.map((u) => `${u}-b`)))
+					: url.endsWith('/sida/3')
+						? new Response('Not found', { status: 404 })
+						: new Response(townPage(urls))
+			)
+		);
+		await expect(
+			boio.fetchListings('storstad', fetcher as unknown as typeof fetch)
+		).rejects.toThrow('more than 40');
+		expect(fetcher).toHaveBeenCalledTimes(3);
+	});
+
+	it('fails on an error status', async () => {
+		const fetcher = () => Promise.resolve(new Response('Down', { status: 503 }));
+		await expect(boio.fetchListings('exempelby', fetcher)).rejects.toThrow('503');
+	});
+});
+
 describe('source keys', () => {
 	it('searches Qasa per area id and landlords only where they are turned on', () => {
 		expect(qasa.keyFor(SIMRISHAMN)).toBe('se/simrishamn');
-		expect(qasa.keyFor({ qasaArea: null, landlords: [] })).toBeNull();
+		expect(qasa.keyFor({ name: 'Testby', qasaArea: null, landlords: [] })).toBeNull();
 		expect(simrishamnsBostader.keyFor(SIMRISHAMN)).toBe('simrishamns_bostader');
-		expect(simrishamnsBostader.keyFor({ qasaArea: 'se/ystad', landlords: [] })).toBeNull();
+		expect(
+			simrishamnsBostader.keyFor({ name: 'Ystad', qasaArea: 'se/ystad', landlords: [] })
+		).toBeNull();
 	});
 });
 
@@ -207,8 +328,14 @@ describe('runSources', () => {
 			fetch,
 			[adapter],
 			[
-				{ id: 'house-a', areas: [SIMRISHAMN, { qasaArea: 'se/ystad', landlords: [] }] },
-				{ id: 'house-b', areas: [{ qasaArea: 'se/simrishamn', landlords: [] }] },
+				{
+					id: 'house-a',
+					areas: [SIMRISHAMN, { name: 'Ystad', qasaArea: 'se/ystad', landlords: [] }]
+				},
+				{
+					id: 'house-b',
+					areas: [{ name: 'Simrishamn', qasaArea: 'se/simrishamn', landlords: [] }]
+				},
 				{ id: 'house-c', areas: [] }
 			]
 		);
@@ -271,7 +398,7 @@ describe('runSources', () => {
 			admin as never,
 			fetch,
 			[adapter],
-			[{ id: 'house-a', areas: [{ qasaArea: 'se/ystad', landlords: [] }] }]
+			[{ id: 'house-a', areas: [{ name: 'Ystad', qasaArea: 'se/ystad', landlords: [] }] }]
 		);
 
 		expect(fetchListings).not.toHaveBeenCalled();

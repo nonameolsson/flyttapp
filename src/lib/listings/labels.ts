@@ -47,7 +47,8 @@ export const sourceLabel: Record<ListingSourceName, () => string> = {
 	manual: () => m.source_manual(),
 	facebook: () => m.source_facebook(),
 	qasa: () => m.source_qasa(),
-	simrishamns_bostader: () => m.source_simrishamns_bostader()
+	simrishamns_bostader: () => m.source_simrishamns_bostader(),
+	boio: () => m.source_boio()
 };
 
 export const statusLabel: Record<ListingStatusName, () => string> = {
