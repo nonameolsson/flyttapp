@@ -139,6 +139,7 @@
 	"source_facebook": "Facebook",
 	"source_qasa": "Qasa",
 	"source_simrishamns_bostader": "Simrishamns Bostäder",
+	"source_boio": "Boio",
 	"listing_rent_per_month": "{rent} kr/mån",
 	"listing_rooms": "{rooms} rum",
 	"listing_size": "{size} m²",
