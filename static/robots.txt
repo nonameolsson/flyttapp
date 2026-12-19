@@ -1,0 +1,3 @@
+# Flyttapp is private; nothing to index.
+User-agent: *
+Disallow: /

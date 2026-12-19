@@ -1,0 +1,46 @@
+import { redirect } from '@sveltejs/kit';
+import type { Handle } from '@sveltejs/kit/hooks';
+import { sequence } from '@sveltejs/kit/hooks';
+import { getTextDirection } from '#lib/paraglide/runtime.js';
+import { paraglideMiddleware } from '#lib/paraglide/server.js';
+import { isPublicPath } from '#lib/auth.ts';
+import { createUserClient } from '#lib/server/supabase.ts';
+
+const handleParaglide: Handle = ({ event, resolve }) =>
+	paraglideMiddleware(event.request, ({ request, locale }) => {
+		return resolve(
+			{ ...event, request },
+			{
+				transformPageChunk: ({ html }) =>
+					html
+						.replace('%paraglide.lang%', locale)
+						.replace('%paraglide.dir%', getTextDirection(locale))
+			}
+		);
+	});
+
+const handleSupabase: Handle = async ({ event, resolve }) => {
+	event.locals.supabase = createUserClient(event.cookies);
+
+	// getClaims() verifies the session token, unlike getSession(), which only reads the cookie.
+	const { data } = await event.locals.supabase.auth.getClaims();
+	const claims = data?.claims;
+	event.locals.user = claims?.sub ? { id: claims.sub, email: claims.email ?? '' } : null;
+
+	return resolve(event, {
+		filterSerializedResponseHeaders: (name) =>
+			name === 'content-range' || name === 'x-supabase-api-version'
+	});
+};
+
+const handleAuthGuard: Handle = async ({ event, resolve }) => {
+	if (!event.locals.user && !isPublicPath(event.url.pathname)) {
+		redirect(303, '/login');
+	}
+	if (event.locals.user && event.url.pathname === '/login') {
+		redirect(303, '/');
+	}
+	return resolve(event);
+};
+
+export const handle: Handle = sequence(handleParaglide, handleSupabase, handleAuthGuard);

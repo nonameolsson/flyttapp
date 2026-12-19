@@ -1,0 +1,28 @@
+import { m } from '#lib/paraglide/messages.js';
+
+/** Error codes raised by the database functions in supabase/migrations. */
+const DATABASE_ERRORS = {
+	already_in_household: () => m.error_already_in_household(),
+	already_member: () => m.error_already_member(),
+	in_other_household: () => m.error_in_other_household(),
+	already_invited: () => m.error_already_invited(),
+	household_full: () => m.error_household_full(),
+	invalid_email: () => m.error_invalid_email(),
+	name_required: () => m.error_name_required(),
+	no_household: () => m.error_no_household()
+} as const;
+
+export type DatabaseErrorCode = keyof typeof DATABASE_ERRORS;
+
+/** Finds the known error code in a database error message, if there is one. */
+export function databaseErrorCode(message: string | undefined | null): DatabaseErrorCode | null {
+	if (!message) return null;
+	const code = message.trim();
+	return Object.hasOwn(DATABASE_ERRORS, code) ? (code as DatabaseErrorCode) : null;
+}
+
+/** A message for the user, in their language, for a database error. */
+export function databaseErrorMessage(message: string | undefined | null): string {
+	const code = databaseErrorCode(message);
+	return code ? DATABASE_ERRORS[code]() : m.error_generic();
+}
