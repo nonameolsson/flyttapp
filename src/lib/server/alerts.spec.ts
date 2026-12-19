@@ -201,4 +201,47 @@ describe('sendAlerts', () => {
 		expect(result.removedSubscriptions).toBe(1);
 		expect(writes).toContainEqual({ table: 'push_subscription', op: 'delete', ids: ['sub-1'] });
 	});
+
+	describe('for a member without push', () => {
+		const noPush = () => ({ ...recipient(), subscriptions: [] });
+
+		it('records the alert in the list, keeps the claim and sends nothing', async () => {
+			const { admin, writes } = fakeAdmin([noPush()]);
+			const send = sender('sent');
+			const result = await sendAlerts(admin, send, DAY);
+
+			expect(result).toMatchObject({ members: 1, sent: 0, recorded: 1, held: 0, failed: 0 });
+			expect(send).not.toHaveBeenCalled();
+			expect(writes.map((w) => `${w.table}.${w.op}`)).toEqual([
+				'alert.upsert',
+				'alert.update',
+				'notification.insert'
+			]);
+			expect(writes[1]).toMatchObject({ value: { sent_at: DAY.toISOString() } });
+			expect(writes.some((w) => w.op === 'delete')).toBe(false);
+		});
+
+		it('does not wait for quiet hours, since the list is silent', async () => {
+			const { admin, writes } = fakeAdmin([noPush()]);
+			const result = await sendAlerts(admin, sender('sent'), NIGHT);
+
+			expect(result).toMatchObject({ recorded: 1, held: 0 });
+			expect(writes.some((w) => w.table === 'notification')).toBe(true);
+		});
+
+		it('records nothing twice when another run already claimed the alert', async () => {
+			const { admin, writes } = fakeAdmin([noPush()], true);
+			expect(await sendAlerts(admin, sender('sent'), DAY)).toMatchObject({ recorded: 0 });
+			expect(writes.some((w) => w.table === 'notification')).toBe(false);
+		});
+	});
+
+	it('records for everyone when push is not set up, and keeps the claim', async () => {
+		const { admin, writes } = fakeAdmin([recipient()]);
+		const result = await sendAlerts(admin, null, NIGHT);
+
+		expect(result).toMatchObject({ sent: 0, recorded: 1, held: 0, failed: 0 });
+		expect(writes.some((w) => w.table === 'notification')).toBe(true);
+		expect(writes.some((w) => w.op === 'delete')).toBe(false);
+	});
 });

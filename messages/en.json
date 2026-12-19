@@ -549,7 +549,7 @@
 	"admin_test_sent": "Devices reached: {count}.",
 	"admin_test_no_devices": "You have not turned notifications on in any browser. Do that under Settings.",
 	"admin_push_off": "Push is not set up: the VAPID keys are missing.",
-	"admin_alerts_done": "Alerts sent: {sent}. Held for quiet hours: {held}.",
+	"admin_alerts_done": "Alerts sent: {sent}. Kept in the in-app list only: {recorded}. Held for quiet hours: {held}.",
 	"admin_alerts_empty": "No alert runs logged yet.",
 	"admin_env_title": "Environment variables",
 	"admin_env_set": "set",
