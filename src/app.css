@@ -3128,21 +3128,24 @@ button.link.seat-action {
    The header and a section menu hold still; the page beneath them moves:
    forward slides in from the right, back from the left, a tab or section
    change crossfades. The street sign of an opened listing travels from its
-   key tag to the listing's heading. */
+   key tag to the listing's heading.
+
+   The page is the root snapshot, not <main>: the root is captured at the
+   size of the screen, while <main> on a long feed is many screens tall. A
+   snapshot that size is slow to take on a phone (and may be refused), and
+   because the old page was scrolled and the new one starts at the top, the
+   two snapshots sat thousands of pixels apart, so the page flew past while
+   it faded. The root holds exactly what was on screen before and after. */
 .app-header {
 	view-transition-name: app-header;
 }
 
-main#content {
-	view-transition-name: page;
+/* What shows in the moment between the old page and the new one. */
+::view-transition {
+	background: var(--color-bg);
 }
 
-::view-transition-old(root),
-::view-transition-new(root) {
-	animation: none;
-}
-
-/* Over the moving page, which may scroll under it. */
+/* Over the moving page. */
 ::view-transition-group(app-header),
 ::view-transition-group(section-nav) {
 	z-index: 1;
@@ -3153,30 +3156,35 @@ main#content {
 	animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* The page is always the whole screen: nothing to move or resize. */
+::view-transition-group(root) {
+	animation: none;
+}
+
 /* A fade-through: the old page is gone before the new one comes, so two
    pages never show through each other. */
-::view-transition-old(page) {
+::view-transition-old(root) {
 	animation: page-out 90ms ease-out both;
 }
 
-::view-transition-new(page) {
+::view-transition-new(root) {
 	animation: page-in 220ms cubic-bezier(0.16, 1, 0.3, 1) 70ms both;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-	:root[data-page-move='forward']::view-transition-old(page) {
+	:root[data-page-move='forward']::view-transition-old(root) {
 		animation: page-out-left 100ms ease-out both;
 	}
 
-	:root[data-page-move='forward']::view-transition-new(page) {
+	:root[data-page-move='forward']::view-transition-new(root) {
 		animation: page-in-right 300ms cubic-bezier(0.16, 1, 0.3, 1) 70ms both;
 	}
 
-	:root[data-page-move='back']::view-transition-old(page) {
+	:root[data-page-move='back']::view-transition-old(root) {
 		animation: page-out-right 100ms ease-out both;
 	}
 
-	:root[data-page-move='back']::view-transition-new(page) {
+	:root[data-page-move='back']::view-transition-new(root) {
 		animation: page-in-left 300ms cubic-bezier(0.16, 1, 0.3, 1) 70ms both;
 	}
 
