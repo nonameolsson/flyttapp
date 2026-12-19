@@ -111,6 +111,23 @@
 	{/if}
 </section>
 
+<!-- Landlords -->
+<section class="card" aria-labelledby="admin-landlords">
+	<h2 id="admin-landlords">{m.admin_landlords_title()}</h2>
+	<p>
+		{m.admin_landlords_summary({
+			count: data.landlords.length,
+			fetched: data.landlords.filter((l) => isFetched(l.id)).length
+		})}
+	</p>
+	{#if data.pendingSuggestions > 0}
+		<p class="warning">{m.admin_landlords_pending({ count: data.pendingSuggestions })}</p>
+	{/if}
+	<a class="button secondary" href={resolve('/(app)/admin/landlords')}>
+		{m.admin_landlords_open()}
+	</a>
+</section>
+
 <!-- Fetch history -->
 <section class="card" aria-labelledby="admin-history">
 	<h2 id="admin-history">{m.admin_history_title()}</h2>
@@ -330,23 +347,6 @@
 			<p role="status" class="success">{form.created}</p>
 		{/if}
 	</form>
-</section>
-
-<!-- Landlords -->
-<section class="card" aria-labelledby="admin-landlords">
-	<h2 id="admin-landlords">{m.admin_landlords_title()}</h2>
-	<p>
-		{m.admin_landlords_summary({
-			count: data.landlords.length,
-			fetched: data.landlords.filter((l) => isFetched(l.id)).length
-		})}
-	</p>
-	{#if data.pendingSuggestions > 0}
-		<p class="warning">{m.admin_landlords_pending({ count: data.pendingSuggestions })}</p>
-	{/if}
-	<a class="button secondary" href={resolve('/(app)/admin/landlords')}>
-		{m.admin_landlords_open()}
-	</a>
 </section>
 
 <!-- Alerts -->
