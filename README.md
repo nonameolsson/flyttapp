@@ -20,6 +20,14 @@ npm run dev
 
 Setting up Supabase, locally or hosted, is described in [supabase/README.md](supabase/README.md).
 
+## Using it for another town
+
+Towns are a setting, not code (spec section 7.10). On the **Household** page, add a search area: the town's name, its center (right-click the spot in Google Maps and copy the coordinates), whether to search Qasa (the area id is suggested from the name, for example `se/ystad`) and which local landlords to include. Listings for it arrive with the next hourly fetch.
+
+- **Another household in this installation:** invite its first person from the Supabase dashboard (**Authentication > Users > Invite user**). They create their own household and add their own areas; each household only sees listings from its own areas.
+- **Your own installation:** fork the repository and follow [supabase/README.md](supabase/README.md).
+- **A local landlord that is not listed:** it needs an adapter. Add one in `src/lib/server/sources/` (see `simrishamns-bostader.ts`), register it in `src/lib/server/sources/index.ts` and `src/lib/landlords.ts`, add its name to the allowed sources in a new migration (`listing_source.source` and `ingest_listings()`), and give it a label in `messages/`. Check the site's terms and robots.txt first.
+
 ## Scripts
 
 | Command           | What it does                                                       |

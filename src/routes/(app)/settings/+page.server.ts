@@ -1,6 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { checkNewPassword } from '#lib/password.ts';
-import { SEARCH_AREAS } from '#lib/area.ts';
 import { parseProfileForm, parseSettingsForm } from '#lib/preferences.ts';
 import { sendTestNotification } from '#lib/server/alerts.ts';
 import { setLocaleCookie } from '#lib/server/locale.ts';
@@ -18,8 +17,6 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
 	return {
 		preferences,
-		// Distance is measured from the search area's centre (spec 6).
-		areaName: SEARCH_AREAS[0].name,
 		profileSaved: url.searchParams.has('profile_saved'),
 		// The public key lets the browser subscribe; null hides the push settings.
 		vapidPublicKey: vapidDetails(url.origin)?.publicKey ?? null

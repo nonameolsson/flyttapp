@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
-import { SIMRISHAMN } from '#lib/area.ts';
+import { SIMRISHAMN } from '#lib/testing/areas.ts';
 import type {
 	Database,
 	PendingAlertRecipient,
@@ -42,6 +42,9 @@ function recipient(): PendingAlertRecipient {
 		user_id: 'user-a',
 		language: 'sv',
 		preferences,
+		areas: [
+			{ name: 'Simrishamn', center_lat: SIMRISHAMN.center.lat, center_lng: SIMRISHAMN.center.lng }
+		],
 		subscriptions: [
 			{ id: 'sub-1', endpoint: 'https://push.example.com/1', p256dh: 'k', auth: 'a' }
 		],

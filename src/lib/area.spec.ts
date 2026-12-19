@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { parseAreaForm, parseCoordinates, suggestQasaArea } from './area.ts';
+
+function form(fields: Record<string, string | string[]>): FormData {
+	const data = new FormData();
+	for (const [key, value] of Object.entries(fields)) {
+		for (const v of Array.isArray(value) ? value : [value]) data.append(key, v);
+	}
+	return data;
+}
+
+describe('parseCoordinates', () => {
+	it('reads the forms people copy', () => {
+		expect(parseCoordinates('55.5565, 14.3532')).toEqual({ lat: 55.5565, lng: 14.3532 });
+		expect(parseCoordinates('55.5565 14.3532')).toEqual({ lat: 55.5565, lng: 14.3532 });
+		expect(parseCoordinates('55,5565 14,3532')).toEqual({ lat: 55.5565, lng: 14.3532 });
+		expect(parseCoordinates('55,5565; 14,3532')).toEqual({ lat: 55.5565, lng: 14.3532 });
+		expect(
+			parseCoordinates('https://www.google.com/maps/place/Ystad/@55.4295,13.82,14z/data=x')
+		).toEqual({ lat: 55.4295, lng: 13.82 });
+	});
+
+	it('refuses anything else', () => {
+		expect(parseCoordinates('')).toBeNull();
+		expect(parseCoordinates('Simrishamn')).toBeNull();
+		expect(parseCoordinates('95.1, 14.3')).toBeNull();
+		expect(parseCoordinates('55.1, 14.3, 2')).toBeNull();
+	});
+});
+
+describe('suggestQasaArea', () => {
+	it('spells the town as Qasa does', () => {
+		expect(suggestQasaArea('Simrishamn')).toBe('se/simrishamn');
+		expect(suggestQasaArea(' Ängelholm ')).toBe('se/angelholm');
+		expect(suggestQasaArea('Upplands Väsby')).toBe('se/upplands-vasby');
+		expect(suggestQasaArea('  ')).toBeNull();
+	});
+});
+
+describe('parseAreaForm', () => {
+	it('suggests the Qasa area from the name and drops unknown landlords', () => {
+		const parsed = parseAreaForm(
+			form({
+				name: 'Ystad',
+				center: '55.4295, 13.82',
+				qasa: 'on',
+				qasa_area: '',
+				landlords: ['simrishamns_bostader', 'made_up_landlord']
+			})
+		);
+		expect(parsed).toEqual({
+			ok: true,
+			value: {
+				name: 'Ystad',
+				center_lat: 55.4295,
+				center_lng: 13.82,
+				qasa_area: 'se/ystad',
+				landlords: ['simrishamns_bostader']
+			}
+		});
+	});
+
+	it('keeps a given Qasa area, or none when Qasa is off', () => {
+		const given = parseAreaForm(
+			form({ name: 'Kivik', center: '55.68 14.23', qasa: 'on', qasa_area: 'SE/kivik' })
+		);
+		expect(given.ok && given.value.qasa_area).toBe('se/kivik');
+		const off = parseAreaForm(
+			form({ name: 'Kivik', center: '55.68 14.23', qasa_area: 'se/kivik' })
+		);
+		expect(off.ok && off.value.qasa_area).toBeNull();
+	});
+
+	it('reports each problem', () => {
+		expect(
+			parseAreaForm(form({ name: '', center: 'x', qasa: 'on', qasa_area: 'qasa.com/x' }))
+		).toEqual({
+			ok: false,
+			errors: { name: true, center: true, qasa_area: true }
+		});
+	});
+});

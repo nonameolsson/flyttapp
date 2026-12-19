@@ -9,7 +9,8 @@ const DATABASE_ERRORS = {
 	household_full: () => m.error_household_full(),
 	invalid_email: () => m.error_invalid_email(),
 	name_required: () => m.error_name_required(),
-	no_household: () => m.error_no_household()
+	no_household: () => m.error_no_household(),
+	too_many_areas: () => m.error_too_many_areas()
 } as const;
 
 export type DatabaseErrorCode = keyof typeof DATABASE_ERRORS;

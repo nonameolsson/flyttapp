@@ -18,6 +18,13 @@
 	type Field = keyof SettingsInput;
 
 	let prefs = $derived(data.preferences);
+	// Distance counts from the nearest centre of the household's search areas (spec 7.10).
+	let areaNames = $derived(data.areas.map((area) => area.name).join(', '));
+	let radiusLabel = $derived(
+		data.areas.length === 1
+			? m.settings_radius({ area: data.areas[0].name })
+			: m.settings_radius_nearest()
+	);
 	let errors = $derived<SettingsErrors>((form && 'errors' in form && form.errors) || {});
 	let passwordProblem = $derived(form && 'passwordProblem' in form ? form.passwordProblem : null);
 
@@ -42,7 +49,7 @@
 		rent_max: () => m.settings_rent_max(),
 		over_budget_pct: () => m.settings_over_budget(),
 		include_utilities: () => m.settings_include_utilities(),
-		radius_km: () => m.settings_radius({ area: data.areaName }),
+		radius_km: () => radiusLabel,
 		rooms_min: () => m.settings_rooms_min(),
 		rooms_max: () => m.settings_rooms_max(),
 		target_move_in: () => m.settings_move_in(),
@@ -243,7 +250,9 @@
 	</div>
 	<div class="coupon-body">
 		<h2 id="ticket-title" class="ticket-title">{m.settings_ticket_title()}</h2>
-		<p class="coupon-meta">{m.settings_ticket_meta({ area: data.areaName })}</p>
+		<p class="coupon-meta">
+			{areaNames ? m.settings_ticket_meta({ area: areaNames }) : m.settings_ticket_meta_personal()}
+		</p>
 		<div class="ticket-facts">
 			<a href="#f-rent_min">
 				<span class="box-label">{m.settings_fact_rent()}</span>
