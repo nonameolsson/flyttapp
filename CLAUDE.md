@@ -16,19 +16,67 @@ vocabulary for features; refer to them in issues, PRs and commits.
 
 ## Current state
 
-The repository holds only the spec and README. No code has been written yet.
+The app foundation is in place: SvelteKit + TypeScript scaffold, Supabase
+schema with row-level security, invite-only sign-in, one household with two
+members, and per-user settings. Listings, scoring and the rest of milestone 1
+(spec section 11) come next, on top of this.
 
-- The stack is decided (spec sections 9 and 13): **SvelteKit with TypeScript**
-  as a PWA, **Supabase** (Postgres, Auth, row-level security, Storage), a
-  scheduled job that fetches listings, and Web Push for alerts.
+- The stack is decided (spec sections 9 and 13): **SvelteKit 3 with
+  TypeScript** as a PWA, **Supabase** (Postgres, Auth, row-level security,
+  Storage), a scheduled job that fetches listings, and Web Push for alerts.
 - Hosting is **Vercel** (`@sveltejs/adapter-vercel`). Listings are fetched
   **hourly**, triggered by a free Supabase scheduled job (pg_cron + pg_net)
   that calls a protected fetch endpoint on Vercel (Vercel Hobby cron only runs
   daily). Keep the fetch logic behind that one endpoint so the trigger can move
   to Vercel Pro cron later if needed.
-- Do not scaffold the app or add dependencies unless asked.
-- When the app is scaffolded, update this file with the build, test, lint and
-  dev commands, and the folder layout.
+- Do not add dependencies unless the feature needs them.
+
+## Commands
+
+Node.js 22.17 or later.
+
+- `npm run dev`: dev server (needs a `.env`, see `.env.example`)
+- `npm run build`: production build for Vercel
+- `npm run check`: type-check (svelte-check)
+- `npm run lint`: Prettier check and ESLint; `npm run format` fixes formatting
+- `npm test`: unit tests (Vitest, `src/**/*.spec.ts`)
+- `npm run test:db`: applies `supabase/migrations` to a throwaway local
+  Postgres (with a small stand-in for Supabase's `auth` schema) and runs the
+  SQL tests in `supabase/sql-tests`. Needs PostgreSQL binaries, not Docker.
+
+CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
+
+## Folder layout
+
+- `src/routes/`: pages. `(app)/` holds everything behind login and loads the
+  profile and household; `login/`, `auth/confirm/` (email link landing),
+  `onboarding/` (create the household) and `logout/` sit outside it.
+- `src/hooks.server.ts`: language (Paraglide), the Supabase client per request,
+  and the login guard. Public paths are listed in `src/lib/auth.ts`.
+- `src/lib/server/`: server-only code (Supabase clients, locale cookie).
+- `src/lib/supabase/database.types.ts`: hand-written types for the schema;
+  update them with every migration.
+- `src/env.ts`: environment variables (SvelteKit 3 `defineEnvVars`), read via
+  `$app/env/public` and `$app/env/private`.
+- `src/service-worker/`: PWA service worker; `static/manifest.webmanifest`.
+- `messages/sv.json`, `messages/en.json`: UI text (Paraglide). Swedish is the
+  base locale. Add every new string to both files.
+- `supabase/`: migrations, email templates, local config and SQL tests; see
+  `supabase/README.md` for how accounts and invitations work.
+
+## Code conventions
+
+- SvelteKit 3: import from `#lib/...` (package.json `imports`, not `$lib`) with the file extension for TypeScript
+  files (`#lib/auth.ts`). Use `resolve()` from `$app/paths`
+  with route ids (e.g. `resolve('/(app)/settings')`) for links.
+- Talk to Supabase from the server (`locals.supabase`, which acts as the user
+  so RLS applies). Use `createAdminClient()` only where RLS must be bypassed.
+- Database functions raise short error codes (e.g. `household_full`); map them
+  to UI text in `src/lib/errors.ts`.
+- New tables: enable RLS, scope rows to the household with
+  `private.current_household_id()`, grant only what is needed (the API does
+  not expose new tables automatically), and add SQL tests.
+- Paraglide loads its plugins from cdn.jsdelivr.net at build time.
 
 ## Spec conventions
 

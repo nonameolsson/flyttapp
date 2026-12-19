@@ -1,0 +1,11 @@
+<h2>Logga in på Flyttapp</h2>
+<p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email">Logga in</a></p>
+<p>Eller skriv in koden i appen: <strong>{{ .Token }}</strong></p>
+<hr />
+<h2>Sign in to Flyttapp</h2>
+<p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email">Sign in</a></p>
+<p>Or enter this code in the app: <strong>{{ .Token }}</strong></p>
+<p>
+	Om du inte bad om det här kan du ignorera mejlet. / If you did not ask for this, you can ignore
+	this email.
+</p>

@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { isPublicPath, safeRedirectPath } from './auth';
+
+describe('isPublicPath', () => {
+	it('allows the sign-in pages', () => {
+		expect(isPublicPath('/login')).toBe(true);
+		expect(isPublicPath('/auth/confirm')).toBe(true);
+	});
+
+	it('protects everything else', () => {
+		expect(isPublicPath('/')).toBe(false);
+		expect(isPublicPath('/settings')).toBe(false);
+		expect(isPublicPath('/loginx')).toBe(false);
+	});
+});
+
+describe('safeRedirectPath', () => {
+	it('keeps paths inside the app', () => {
+		expect(safeRedirectPath('/household')).toBe('/household');
+	});
+
+	it('refuses other sites and empty values', () => {
+		expect(safeRedirectPath('https://example.com')).toBe('/');
+		expect(safeRedirectPath('//example.com')).toBe('/');
+		expect(safeRedirectPath('/\\example.com')).toBe('/');
+		expect(safeRedirectPath(null)).toBe('/');
+	});
+});

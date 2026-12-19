@@ -1,0 +1,72 @@
+import { fail, redirect } from '@sveltejs/kit';
+import { formText } from '#lib/form.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { setLocaleCookie } from '#lib/server/locale.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+function readEmail(form: FormData): string {
+	return formText(form, 'email').toLowerCase();
+}
+
+export const load: PageServerLoad = ({ url }) => ({
+	linkError: url.searchParams.get('error') === 'link'
+});
+
+export const actions: Actions = {
+	// Sends a magic link email that also contains a one-time code.
+	send: async ({ request, locals, url }) => {
+		const email = readEmail(await request.formData());
+		if (!EMAIL_PATTERN.test(email)) {
+			return fail(400, { email, error: m.error_invalid_email() });
+		}
+
+		const { error } = await locals.supabase.auth.signInWithOtp({
+			email,
+			options: {
+				// Accounts are invite-only (spec 2, 7.1): never create one here.
+				shouldCreateUser: false,
+				emailRedirectTo: `${url.origin}/auth/confirm`
+			}
+		});
+
+		if (error) {
+			const notInvited =
+				error.code === 'otp_disabled' || /signups? not allowed/i.test(error.message);
+			return fail(400, {
+				email,
+				error: notInvited ? m.login_not_invited() : m.login_error_send()
+			});
+		}
+
+		return { sent: true, email };
+	},
+
+	// Signs in with the code from the email, for when the link opens in another
+	// browser (for example outside the installed app on iOS).
+	verify: async ({ request, locals, cookies }) => {
+		const form = await request.formData();
+		const email = readEmail(form);
+		const code = formText(form, 'code').replace(/\s/g, '');
+
+		const { data, error } = await locals.supabase.auth.verifyOtp({
+			email,
+			token: code,
+			type: 'email'
+		});
+
+		if (error || !data.user) {
+			return fail(400, { sent: true, email, error: m.login_error_code() });
+		}
+
+		const { data: profile } = await locals.supabase
+			.from('profile')
+			.select('language')
+			.eq('id', data.user.id)
+			.single();
+		if (profile) setLocaleCookie(cookies, profile.language);
+
+		redirect(303, '/');
+	}
+};
