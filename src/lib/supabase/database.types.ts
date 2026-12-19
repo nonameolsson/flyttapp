@@ -462,6 +462,21 @@ export type Database = {
 				Update: FinanceFields;
 				Relationships: [];
 			};
+			message_template: {
+				Row: {
+					id: string;
+					household_id: string;
+					name: string;
+					body_sv: string | null;
+					body_en: string | null;
+					created_by: string | null;
+					created_at: string;
+					updated_at: string;
+				};
+				Insert: { name: string; body_sv?: string | null; body_en?: string | null };
+				Update: { name?: string; body_sv?: string | null; body_en?: string | null };
+				Relationships: [];
+			};
 			share_link: {
 				Row: {
 					id: string;
@@ -620,6 +635,7 @@ export type ListingStatus = Database['public']['Tables']['listing_status']['Row'
 export type ListingNote = Database['public']['Tables']['listing_note']['Row'];
 export type PushSubscriptionRow = Database['public']['Tables']['push_subscription']['Row'];
 export type Alert = Database['public']['Tables']['alert']['Row'];
+export type MessageTemplateRow = Database['public']['Tables']['message_template']['Row'];
 export type SearchAreaRow = Database['public']['Tables']['search_area']['Row'];
 export type AlertRun = Database['public']['Tables']['alert_run']['Row'];
 export type ScrapeRun = Database['public']['Tables']['scrape_run']['Row'];

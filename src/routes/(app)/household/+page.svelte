@@ -342,3 +342,12 @@
 		<p class="muted">{m.error_too_many_areas()}</p>
 	{/if}
 </section>
+
+<section class="card">
+	<h2>{m.household_templates_title()}</h2>
+	<p>{m.household_templates_intro()}</p>
+	<p class="feed-count">{m.household_templates_count({ count: data.templateCount })}</p>
+	<a class="button secondary" href={resolve('/(app)/household/messages')}>
+		{m.household_templates_open()}
+	</a>
+</section>

@@ -19,6 +19,7 @@
 	import { scoreListing } from '#lib/scoring.ts';
 	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
+	import MessageComposer from './MessageComposer.svelte';
 
 	let { data, form }: PageProps = $props();
 
@@ -138,6 +139,20 @@
 	{/if}
 	{#if form?.hideError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
 </section>
+
+<MessageComposer
+	context={{
+		listing,
+		names: data.memberNames,
+		targetMoveIn: data.preferences.target_move_in
+	}}
+	templates={data.templates}
+	links={data.links}
+	status={data.status?.status ?? null}
+	sources={listing.sources}
+	sentSaved={Boolean(form && 'sentSaved' in form && form.sentSaved)}
+	sentError={Boolean(form && 'sentError' in form && form.sentError)}
+/>
 
 {#if listing.images.length > 0}
 	<div class="gallery">
