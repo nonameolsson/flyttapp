@@ -21,9 +21,11 @@ The repository holds only the spec and README. No code has been written yet.
 - The stack is decided (spec sections 9 and 13): **SvelteKit with TypeScript**
   as a PWA, **Supabase** (Postgres, Auth, row-level security, Storage), a
   scheduled job that fetches listings, and Web Push for alerts.
-- Hosting is **Vercel or Cloudflare**; which one is still open (open question
-  12). Keep code host-neutral where it is cheap to do so (the SvelteKit adapter
-  and the scheduled-job trigger are the host-specific parts).
+- Hosting is **Vercel** (`@sveltejs/adapter-vercel`). Listings are fetched
+  **hourly**. Vercel Cron on the Hobby plan runs at most once a day, so the
+  hourly trigger (Vercel Pro cron, or a free Supabase scheduled job calling a
+  fetch endpoint) is still to be chosen; keep the fetch logic behind one
+  endpoint so the trigger can change.
 - Do not scaffold the app or add dependencies unless asked.
 - When the app is scaffolded, update this file with the build, test, lint and
   dev commands, and the folder layout.

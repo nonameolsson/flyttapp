@@ -1,6 +1,6 @@
 # Flyttapp – Product specification
 
-Status: **Draft v0.2** (2026-12-19)
+Status: **Draft v0.3** (2026-12-19)
 Open questions are marked **❓ Open** and collected in [section 12](#12-open-questions).
 Decisions are marked **✅ Decided** and logged in [section 13](#13-decisions).
 
@@ -80,7 +80,7 @@ Boio), and add more sources later. A scheduled job fetches the listings.
 
 Requirements for collection:
 
-- Run at least every 30 minutes for primary sources. ❓ Open: acceptable frequency per source.
+- ✅ Decided: check for new listings **every hour**. ❓ Open: whether any source's terms of use require a lower frequency.
 - Respect each site's terms of use and robots.txt, use a modest request rate, and identify the client honestly. Prefer official APIs or feeds where they exist.
 - Detect duplicates across sources (same address, rent and size) and merge them into one listing with several source links.
 - Keep a listing after it disappears from the source and mark it "removed at source" with the date.
@@ -148,7 +148,7 @@ score = round(100 × Σ(weight_i × subscore_i) / Σ(weight_i))
 ### 7.4 Alerts
 
 - Web push notifications through the installed PWA (works on Android and on iOS 16.4+ when added to the home screen).
-- A user is alerted when a **new** listing reaches their personal score threshold (default 70).
+- ✅ Decided: a user is alerted when a **new** listing reaches their personal score threshold. The threshold is per user, defaults to **70/100**, and each user can change it in settings.
 - Alert text: score, rent, rooms, area, and a link to the listing in the app.
 - Quiet hours per user. ❓ Open: wanted, and which hours?
 - Fallback channel if push fails. ❓ Open: email, or nothing?
@@ -170,7 +170,8 @@ Not stored: personal identity numbers, bank details, copies of ID, or payslips.
 
 - Generated from the finance data: household members, employment, combined income, rent-to-income ratio for a given rent, savings, and a short personal introduction.
 - Users choose which fields to include each time.
-- Shared as a private link with an expiry date (e.g. 30 days) that can be revoked, and as a printable / PDF version.
+- ✅ Decided: available **both** as a downloadable PDF and as a shareable link.
+- The link expires after a set time, **default 7 days** (adjustable per link), and can be revoked at any time.
 - Available in Swedish and English.
 
 ### 7.6 Application message templates
@@ -264,17 +265,17 @@ Each listing is checked against warning signs, and a flagged listing shows a cle
 | Part | Choice | Status |
 | --- | --- | --- |
 | Frontend | SvelteKit with TypeScript, as a PWA, with i18n (sv, en) | ✅ Decided (chosen over Next.js) |
-| Hosting | Vercel or Cloudflare (Pages / Workers) | ❓ Open: which of the two |
+| Hosting | Vercel (`@sveltejs/adapter-vercel`) | ✅ Decided (chosen over Cloudflare) |
 | Database and auth | Supabase (Postgres, Auth, row-level security per household, Storage) | ✅ Decided |
-| Scheduled collection | A scheduled job runs the source adapters: Vercel Cron or Cloudflare Cron Triggers (depending on host), or Supabase scheduled Edge Functions | ✅ Decided that a scheduled job fetches listings; mechanism follows the host |
+| Scheduled collection | An hourly scheduled job runs the source adapters. Vercel Cron on the Hobby plan runs at most once a day, so hourly needs either Vercel Pro or a free trigger such as a Supabase scheduled job (pg_cron + pg_net) calling a fetch endpoint on Vercel | ✅ Decided: hourly. ❓ Open: which trigger, settled when building |
 | Headless browsing (if a source needs it) | Playwright in a separate worker | Proposed (alternatives: Hosted scraping service) |
 | Push | Web Push with VAPID keys from a server function | ✅ Decided |
 | Maps and distance | OpenStreetMap tiles, geocoding via Nominatim or similar (cached) | Proposed (alternatives: Mapbox, Google Maps) |
-| PDF summary | Print stylesheet, or server-side rendering to PDF | Proposed |
+| PDF summary | Print stylesheet, or server-side rendering to PDF | ✅ PDF and share link both decided; rendering method proposed |
 
-❓ Open: Vercel or Cloudflare for hosting. Both run SvelteKit with an adapter
-(`@sveltejs/adapter-vercel` or `@sveltejs/adapter-cloudflare`) and both have
-scheduled jobs, so the choice can be made when the app is first deployed.
+✅ Decided: hosting on Vercel. ❓ Open: how to trigger the hourly fetch (Vercel
+Pro cron, or a free Supabase scheduled job calling the app). Check current Vercel
+plan limits when building.
 
 ## 10. Privacy and security
 
@@ -306,11 +307,11 @@ scheduled jobs, so the choice can be made when the app is first deployed.
 6. Which local landlords should get adapters? (Research task.)
 7. Does "newness" mean how fresh the listing is, how new the building is, or both?
 8. Should some criteria be hard filters rather than only score factors?
-9. Default alert threshold, quiet hours, and a fallback channel (email)?
+9. Default alert threshold, quiet hours, and a fallback channel (email)? *(Partly answered: threshold is per user, default 70/100, adjustable. Quiet hours and fallback still open.)*
 10. Should documents (payslips, employment certificate) be uploadable for the landlord summary?
 11. Automatic translation of listing text into English?
-12. Final hosting choice: Vercel or Cloudflare? *(Partly decided: SvelteKit + TypeScript and Supabase are chosen; the host is still open. See section 13.)*
-13. How often may each source be checked, given its terms of use?
+12. ~~Final hosting choice: Vercel or Cloudflare?~~ **Answered:** Vercel, with SvelteKit + TypeScript and Supabase. See section 13.
+13. How often may each source be checked, given its terms of use? *(Partly answered: hourly. Still open: whether a source's terms require less often, and which trigger runs the hourly job.)*
 14. Message templates: copy-and-paste only, or send email from the app?
 15. Default reminder times for saved listings?
 16. Which places and travel modes for commute times?
@@ -327,3 +328,7 @@ scheduled jobs, so the choice can be made when the app is first deployed.
 | 2026-12-19 | Start with one or two big Swedish rental sites, add more sources later. | §5, §11 |
 | 2026-12-19 | Scoring: each slider runs from "don't care" to "really important"; plain weighted sum, simplest version first. | §6 |
 | 2026-12-19 | The repository stays public. Finance data never goes in the repo, only in Supabase behind login; secrets only in the hosting settings. | §10 |
+| 2026-12-19 | Hosting on Vercel (chosen over Cloudflare). | §9, Q12 |
+| 2026-12-19 | Check for new listings every hour. Hourly trigger (Vercel Pro cron or a free Supabase scheduled job) to be settled when building. | §5, §9, Q13 |
+| 2026-12-19 | Push alert threshold is per user, default 70/100, adjustable. | §7.4, Q9 |
+| 2026-12-19 | Landlord summary is both a downloadable PDF and a shareable link; the link expires after a set time (default 7 days) and can be revoked at any time. | §7.5 |
