@@ -21,6 +21,14 @@ Read, and quote in the pull request or in your comment on the issue:
 3. **Where the vacancies are.** They must be readable without logging in,
    without a paid queue membership and without solving a CAPTCHA.
 
+4. **Boio.** Many landlords connect their vacancies to Boio, which the app
+   already reads for every search area by town. Open
+   `https://boio.se/hyra/<town>` for the landlord's town (lowercase, å/ä
+   become a, ö becomes o, spaces become hyphens) and read the sentence at
+   the top, which names the landlords Boio carries there. If this landlord
+   is one of them, the app already gets its homes: **stop** and say
+   "covered via Boio", with the link and the number of homes Boio shows.
+
 **Stop** (write no code, push nothing) when any of these holds:
 
 - robots.txt disallows the vacancy pages or the data they load;
