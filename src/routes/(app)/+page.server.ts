@@ -1,11 +1,11 @@
-import { error, fail, redirect } from '@sveltejs/kit';
+import { error, fail } from '@sveltejs/kit';
 import { detectCondition } from '#lib/listings/text.ts';
 import { currentStatus } from '#lib/listings/status.ts';
 import { parseWeightsForm } from '#lib/preferences.ts';
 import { formText } from '#lib/form.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const load: PageServerLoad = async ({ locals }) => {
 	const [listingsResult, preferencesResult, runsResult] = await Promise.all([
 		locals.supabase
 			.from('listing')
@@ -80,8 +80,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		listings,
 		lastFetchedAt,
 		preferences: preferencesResult.data,
-		failingSources,
-		weightsSaved: url.searchParams.has('weights-saved')
+		failingSources
 	};
 };
 
@@ -98,7 +97,7 @@ export const actions: Actions = {
 			console.error('Saving weights failed', saveError);
 			return fail(500, { weightsError: true });
 		}
-		redirect(303, '/?weights-saved');
+		return { weightsSaved: true };
 	},
 
 	// Quick actions on a coupon, so the feed doesn't need a trip to the listing.

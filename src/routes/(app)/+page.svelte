@@ -30,6 +30,8 @@
 		type FeedFilters
 	} from '#lib/listings/feed.ts';
 	import { STATUSES } from '#lib/listings/status.ts';
+	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
+	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { WEIGHT_FIELDS, type Weights } from '#lib/preferences.ts';
 	import { FACTORS, scoreListing } from '#lib/scoring.ts';
 	import type { PageProps } from './$types';
@@ -37,7 +39,8 @@
 	let { data, form }: PageProps = $props();
 
 	// The sliders start from the saved weights; moving one re-ranks at once,
-	// and "Save" keeps the new weights for next time.
+	// and letting go of it keeps the new weights for next time. The feed is
+	// already up to date, so a save reloads nothing.
 	let weights = $state<Weights>(
 		untrack(() => {
 			const p = data.preferences;
@@ -52,9 +55,7 @@
 			};
 		})
 	);
-	let weightsChanged = $derived(
-		WEIGHT_FIELDS.some((field) => weights[field] !== data.preferences[field])
-	);
+	const weightsSave = new Autosave({ refresh: false });
 
 	// Filters live in the URL, so a reload or the way back from a listing keeps them.
 	let filters = $state<FeedFilters>(untrack(() => filtersFromUrl(page.url.searchParams)));
@@ -176,14 +177,19 @@
 {/if}
 
 <div class="controls">
-	<details class="card weights" open={weightsChanged || undefined}>
+	<details class="card weights">
 		<summary>{m.weights_title()}</summary>
 		<div class="panel">
 			<p class="muted">{m.weights_intro()}</p>
 			<p class="muted small">
 				{m.weights_strong_match({ threshold: data.preferences.alert_threshold })}
 			</p>
-			<form method="POST" action="?/weights">
+			<form
+				method="POST"
+				action="?/weights"
+				use:enhance={weightsSave.submit}
+				{@attach weightsSave.form}
+			>
 				{#each FACTORS as factor, i (factor)}
 					{@const field = WEIGHT_FIELDS[i]}
 					<label class="slider">
@@ -205,11 +211,9 @@
 					</label>
 				{/each}
 				<p class="muted small">{m.weights_scale()}</p>
-				<button type="submit" disabled={!weightsChanged}>{m.weights_save()}</button>
-				{#if data.weightsSaved && !weightsChanged}<p role="status" class="success">
-						{m.weights_saved()}
-					</p>{/if}
-				{#if form?.weightsError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
+				<SaveState save={weightsSave} invalid={m.error_generic()} />
+				<noscript><button type="submit">{m.weights_save()}</button></noscript>
+				{#if form?.weightsSaved}<p role="status" class="success">{m.weights_saved()}</p>{/if}
 			</form>
 		</div>
 	</details>

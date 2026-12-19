@@ -56,6 +56,11 @@ export const actions: Actions = {
 		const parsed = parseProfileForm(form);
 		if (!parsed.ok) return fail(400, { profileInvalid: true, values: typedValues(form) });
 
+		const { data: before } = await locals.supabase
+			.from('profile')
+			.select('language')
+			.eq('id', locals.user!.id)
+			.single();
 		const { error: saveError } = await locals.supabase
 			.from('profile')
 			.update(parsed.value)
@@ -65,9 +70,10 @@ export const actions: Actions = {
 			return fail(500, { profileFailed: true, values: typedValues(form) });
 		}
 
-		// Reload so the page renders again in the (possibly new) language.
 		setLocaleCookie(cookies, parsed.value.language);
-		redirect(303, '/settings?profile_saved');
+		// A new language: reload so the page renders again in it.
+		if (before?.language !== parsed.value.language) redirect(303, '/settings?profile_saved');
+		return { profileSaved: true };
 	},
 
 	/** Sends a test push to every device where the member turned notifications on (7.4). */

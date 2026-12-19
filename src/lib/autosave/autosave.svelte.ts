@@ -1,0 +1,165 @@
+import type { ActionResult, SubmitFunction } from '$app/forms';
+import { refreshAll } from '$app/navigation';
+
+export type SaveStatus = 'idle' | 'saving' | 'saved' | 'invalid' | 'failed';
+
+type Options = {
+	/** Reload the page's data after a save. Default true. */
+	refresh?: boolean;
+	/**
+	 * Runs on every answer before the default handling. Return true when it has
+	 * handled the answer itself (for example by reloading the page).
+	 */
+	onResult?: (result: ActionResult) => boolean | void | Promise<boolean | void>;
+};
+
+/** Fields that never save on their own: passwords, and anything marked so. */
+function skips(target: EventTarget | null): boolean {
+	return (
+		!(target instanceof HTMLElement) ||
+		(target instanceof HTMLInputElement && target.type === 'password') ||
+		target.closest('[data-autosave="off"]') !== null
+	);
+}
+
+function formOf(target: EventTarget | null): HTMLFormElement | null {
+	return target instanceof HTMLInputElement ||
+		target instanceof HTMLSelectElement ||
+		target instanceof HTMLTextAreaElement
+		? target.form
+		: null;
+}
+
+/**
+ * Saves a form whenever one of its fields is committed, without a save button.
+ *
+ * A field commits on `change`: when a select, checkbox, date or slider is set,
+ * and when a text field is left. Typing never saves half a word, and a field
+ * still being typed in is saved when the app goes to the background. One save
+ * runs at a time; a change during a save is sent once it finishes.
+ *
+ * A successful answer is not applied with `applyAction`, because SvelteKit then
+ * moves focus to the page and would pull the keyboard out of the field the user
+ * has moved on to. Read `answer` instead of the `form` prop for the latest
+ * answer (null after a success).
+ *
+ * Use: `<form use:enhance={save.submit} {@attach save.form}>`.
+ */
+export class Autosave {
+	status = $state<SaveStatus>('idle');
+	/** The latest answer's data, or undefined before the first save in this visit. */
+	answer = $state<Record<string, unknown> | null | undefined>(undefined);
+	/** True for a few seconds after a save, for a confirmation that then rests. */
+	fresh = $state(false);
+
+	#typing = $state(false);
+	#form: HTMLFormElement | null = null;
+	#running = false;
+	#queued = false;
+	#freshTimer: ReturnType<typeof setTimeout> | undefined;
+	#options: Options;
+	#seen = new WeakSet<Event>();
+
+	constructor(options: Options = {}) {
+		this.#options = options;
+	}
+
+	/** A change the server has not accepted yet: being typed, saving, or rejected. */
+	get unsaved(): boolean {
+		return (
+			this.#typing ||
+			this.status === 'saving' ||
+			this.status === 'invalid' ||
+			this.status === 'failed'
+		);
+	}
+
+	/** Attach to the form: it saves on its own from now on. */
+	form = (node: HTMLFormElement) => {
+		this.#form = node;
+		return this.watch(node);
+	};
+
+	/**
+	 * Attach to an element around fields that sit outside the form and join it
+	 * with `form="…"` (the form itself also needs `form`).
+	 */
+	watch = (node: HTMLElement) => {
+		const ours = (event: Event) => {
+			if (this.#seen.has(event) || skips(event.target)) return false;
+			if (!this.#form || formOf(event.target) !== this.#form) return false;
+			this.#seen.add(event);
+			return true;
+		};
+		const onInput = (event: Event) => {
+			if (ours(event)) this.#typing = true;
+		};
+		const onChange = (event: Event) => {
+			if (ours(event)) this.save();
+		};
+		// The keyboard may still be up when the app is switched away: keep what was typed.
+		const onHide = () => {
+			if (document.visibilityState === 'hidden' && this.#typing && !this.#running) this.save();
+		};
+		node.addEventListener('input', onInput);
+		node.addEventListener('change', onChange);
+		document.addEventListener('visibilitychange', onHide);
+		return () => {
+			node.removeEventListener('input', onInput);
+			node.removeEventListener('change', onChange);
+			document.removeEventListener('visibilitychange', onHide);
+			clearTimeout(this.#freshTimer);
+		};
+	};
+
+	/** Sends the form now, or right after the save that is running. */
+	save() {
+		if (!this.#form) return;
+		if (this.#running) {
+			this.#queued = true;
+			return;
+		}
+		this.#form.requestSubmit();
+	}
+
+	/** For `use:enhance`. */
+	submit: SubmitFunction = ({ formElement }) => {
+		this.#form ??= formElement;
+		this.#running = true;
+		this.#typing = false;
+		this.status = 'saving';
+		this.fresh = false;
+		const path = location.pathname;
+
+		return async ({ result, update }) => {
+			this.#running = false;
+			// The user has moved to another page: don't pull them back with the answer.
+			if (location.pathname !== path) return;
+
+			const handled = await this.#options.onResult?.(result);
+			if (!handled) {
+				if (result.type === 'success') {
+					this.answer = null;
+					this.status = 'saved';
+					this.fresh = true;
+					clearTimeout(this.#freshTimer);
+					this.#freshTimer = setTimeout(() => (this.fresh = false), 3000);
+					// A queued save reloads after itself; reloading now could reset fields mid-edit.
+					if (!this.#queued && (this.#options.refresh ?? true)) await refreshAll();
+				} else if (result.type === 'failure') {
+					this.answer = result.data ?? null;
+					this.status = result.status < 500 ? 'invalid' : 'failed';
+				} else if (result.type === 'redirect') {
+					await update();
+				} else {
+					this.status = 'failed';
+				}
+			}
+
+			if (this.#queued) {
+				this.#queued = false;
+				this.save();
+			}
+		};
+	};
+}

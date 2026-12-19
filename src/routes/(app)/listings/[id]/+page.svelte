@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
@@ -15,6 +16,8 @@
 		statusLabel,
 		typeLabel
 	} from '#lib/listings/labels.ts';
+	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
+	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { instantToLocal, STATUSES } from '#lib/listings/status.ts';
 	import { scoreListing } from '#lib/scoring.ts';
 	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
@@ -31,8 +34,17 @@
 
 	let timeZone = $derived(data.preferences.time_zone);
 
-	// The status form starts from the current status and follows it after a save.
-	let selectedStatus = $derived<ListingStatusName>(data.status?.status ?? 'new');
+	// The status saves as soon as it is picked. The choice is the user's from then
+	// on: it starts from the stored status and starts over only on another listing,
+	// so a reload after one save can't undo a second pick made meanwhile.
+	let selectedStatus = $derived.by<ListingStatusName>(() => {
+		void listing.id;
+		return untrack(() => data.status?.status ?? 'new');
+	});
+	const statusSave = new Autosave();
+	let storedViewing = $derived(
+		data.status?.viewing_at ? instantToLocal(data.status.viewing_at, timeZone) : ''
+	);
 
 	function memberName(id: string | null): string {
 		return (id && data.members[id]) || m.member_unknown();
@@ -65,7 +77,13 @@
 
 <section class="card status-card">
 	<h2>{m.status_title()}</h2>
-	<form method="POST" action="?/status" use:enhance class="status-form">
+	<form
+		method="POST"
+		action="?/status"
+		use:enhance={statusSave.submit}
+		{@attach statusSave.form}
+		class="status-form"
+	>
 		<label>
 			{m.status_current()}
 			<select name="status" bind:value={selectedStatus}>
@@ -77,14 +95,20 @@
 		{#if selectedStatus === 'viewing_booked'}
 			<label>
 				{m.status_viewing_at()}
+				<!-- Saved when left, not per segment: every save adds a line to the history. -->
 				<input
 					type="datetime-local"
 					name="viewing_at"
-					value={data.status?.viewing_at ? instantToLocal(data.status.viewing_at, timeZone) : ''}
+					data-autosave="off"
+					defaultValue={storedViewing}
+					onblur={(event) => {
+						if (event.currentTarget.value !== event.currentTarget.defaultValue) statusSave.save();
+					}}
 				/>
 			</label>
 		{/if}
-		<button type="submit">{m.status_save()}</button>
+		<noscript><button type="submit">{m.status_save()}</button></noscript>
+		<SaveState save={statusSave} idle="" invalid={m.status_invalid()} />
 		{#if form?.statusSaved}<p class="success" role="status">{m.status_saved_ok()}</p>{/if}
 		{#if form?.statusError}<p class="error" role="alert">{m.status_invalid()}</p>{/if}
 	</form>

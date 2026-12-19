@@ -1,11 +1,13 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { afterNavigate, beforeNavigate, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDate, formatNumber, formatRent } from '#lib/listings/labels.ts';
+	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
+	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { PASSWORD_MIN_LENGTH } from '#lib/password.ts';
 	import type { SettingsErrors, SettingsInput, SettingsProblem } from '#lib/preferences.ts';
 	import PushSettings from '#lib/push/PushSettings.svelte';
@@ -25,7 +27,27 @@
 			? m.settings_radius({ area: data.areas[0].name })
 			: m.settings_radius_nearest()
 	);
-	let errors = $derived<SettingsErrors>((form && 'errors' in form && form.errors) || {});
+	// Search and alerts save as each field is set or left; the profile too, and a
+	// new language reloads the page so it applies everywhere.
+	const save = new Autosave({ refresh: false });
+	const profileSave = new Autosave({
+		onResult: (result) => {
+			if (result.type !== 'redirect') return false;
+			location.assign(result.location);
+			return true;
+		}
+	});
+
+	/** The latest answer: from this visit's saves, or from a form post without JavaScript. */
+	let answer = $derived<Record<string, unknown> | null | undefined>(
+		save.answer === undefined ? form : save.answer
+	);
+	let profileAnswer = $derived<Record<string, unknown> | null | undefined>(
+		profileSave.answer === undefined ? form : profileSave.answer
+	);
+	let errors = $derived<SettingsErrors>(
+		(answer && 'errors' in answer && (answer.errors as SettingsErrors)) || {}
+	);
 	let passwordProblem = $derived(form && 'passwordProblem' in form ? form.passwordProblem : null);
 
 	const passwordMessages = {
@@ -38,7 +60,12 @@
 		failed: () => m.error_generic()
 	};
 
-	/** The value the user typed if saving failed, otherwise the stored value. */
+	/**
+	 * The value the user typed if a post without JavaScript failed, otherwise the
+	 * stored value. Autosave answers are left out on purpose: the fields already
+	 * hold what was typed, and an answer arriving late would overwrite an edit
+	 * made since.
+	 */
 	function value(name: string, stored: string | number | null): string {
 		const typed = form && 'values' in form ? form.values?.[name] : undefined;
 		return typed ?? (stored === null ? '' : String(stored));
@@ -96,17 +123,10 @@
 	];
 	let invalidFields = $derived(ORDER.filter((field) => errors[field]));
 
-	// --- What the form holds right now, for the ticket readback and unsaved changes ---
+	// --- What the form holds right now, for the ticket readback ---
 
 	let sheet: HTMLFormElement | undefined = $state();
 	let current = $state<Record<string, string>>({});
-	let baseline = $state<string | null>(null);
-	let snapshot = $state('');
-	let saving = $state(false);
-	let justSaved = $state(false);
-	let dirty = $derived(baseline !== null && snapshot !== baseline);
-	// A rejected form still needs saving, even before the next edit.
-	let pending = $derived(dirty || invalidFields.length > 0);
 
 	function read() {
 		if (!sheet) return;
@@ -114,32 +134,17 @@
 		current = Object.fromEntries(
 			[...values].filter((entry): entry is [string, string] => typeof entry[1] === 'string')
 		);
-		snapshot = new URLSearchParams(current).toString();
 	}
 
-	function changed() {
-		justSaved = false;
-		read();
-	}
+	onMount(read);
 
-	onMount(() => {
-		read();
-		baseline = snapshot;
-		if (invalidFields.length) focusFirstInvalid();
-	});
-
-	function focusFirstInvalid() {
-		const field = invalidFields[0];
-		if (field) document.getElementById(`f-${field}`)?.focus();
-	}
-
+	// Leaving with a field the server refused would lose it: ask first.
 	beforeNavigate((navigation) => {
-		if (!pending || saving) return;
+		if (save.status !== 'invalid' && save.status !== 'failed') return;
 		// Closing the tab or a full page load: the browser asks on its own.
 		if (navigation.type === 'leave') return navigation.cancel();
 		if (!confirm(m.settings_leave_confirm())) navigation.cancel();
 	});
-
 	// The profile form reloads the page; drop the flag so a refresh doesn't repeat it.
 	let profileSaved = $state(false);
 	afterNavigate(() => {
@@ -187,14 +192,9 @@
 			: null
 	);
 
-	let saveStatus = $derived(
-		saving
-			? m.settings_saving()
-			: pending
-				? m.settings_unsaved()
-				: justSaved
-					? m.settings_saved()
-					: m.settings_no_changes()
+	// The slip comes into view while a save runs, just after, and while something needs fixing.
+	let saveInView = $derived(
+		save.status === 'saving' || save.status === 'invalid' || save.status === 'failed' || save.fresh
 	);
 
 	let showPasswords = $state(false);
@@ -223,7 +223,7 @@
 				autocomplete="off"
 				class="figure"
 				class:has-unit={options.unit}
-				value={value(name, stored)}
+				defaultValue={value(name, stored)}
 				aria-invalid={problem ? true : undefined}
 				aria-describedby={problem ? `e-${name}` : undefined}
 				form={FORM_ID}
@@ -291,28 +291,15 @@
 	but act at once, so the form wraps the cards and the push block posts on its own
 	(fields outside the <form> join it with form="settings-form").
 -->
-<div class="settings-sheet" oninput={changed} onchange={changed}>
+<div class="settings-sheet" oninput={read} onchange={read} {@attach save.watch}>
 	<form
 		id={FORM_ID}
 		method="POST"
 		action="?/save"
 		novalidate
 		bind:this={sheet}
-		use:enhance={() => {
-			saving = true;
-			return async ({ result, update }) => {
-				await update({ reset: false });
-				saving = false;
-				if (result.type === 'success') {
-					read();
-					baseline = snapshot;
-					justSaved = true;
-				} else if (result.type === 'failure') {
-					await tick();
-					focusFirstInvalid();
-				}
-			};
-		}}
+		use:enhance={save.submit}
+		{@attach save.form}
 	></form>
 
 	<section class="card" aria-labelledby="search-title">
@@ -344,7 +331,7 @@
 				type="checkbox"
 				name="include_utilities"
 				form={FORM_ID}
-				checked={form && 'values' in form && form.values
+				defaultChecked={form && 'values' in form && form.values
 					? form.values.include_utilities === 'on'
 					: prefs.include_utilities}
 			/>
@@ -382,7 +369,7 @@
 					name="alert_threshold"
 					min="0"
 					max="100"
-					value={value('alert_threshold', prefs.alert_threshold)}
+					defaultValue={value('alert_threshold', prefs.alert_threshold)}
 					aria-invalid={errors.alert_threshold ? true : undefined}
 					aria-describedby="threshold-hint{errors.alert_threshold ? ' e-alert_threshold' : ''}"
 					form={FORM_ID}
@@ -405,8 +392,8 @@
 		<p class="muted small">{m.settings_quiet_note()}</p>
 	</section>
 
-	<!-- Stays in view while there is something to save, then rests under the cards. -->
-	<div class="save-bar" class:floating={pending}>
+	<!-- Saving needs no button: the slip comes into view while a save runs or needs a fix. -->
+	<div class="save-bar" class:floating={saveInView}>
 		{#if invalidFields.length}
 			<div class="warning save-errors" role="alert">
 				<p>{m.settings_invalid()}</p>
@@ -416,30 +403,33 @@
 					{/each}
 				</ul>
 			</div>
+		{:else}
+			<SaveState {save} />
 		{/if}
-		{#if form && 'saveFailed' in form}<p class="error" role="alert">{m.error_generic()}</p>{/if}
-		<div class="save-row">
-			<p class="save-status" class:success={justSaved && !pending} role="status">{saveStatus}</p>
-			<button type="submit" form={FORM_ID} disabled={!pending || saving}>
-				{m.settings_save()}
-			</button>
-		</div>
+		<noscript>
+			<button type="submit" form={FORM_ID}>{m.settings_save()}</button>
+		</noscript>
 	</div>
 </div>
 
 <section class="card" aria-labelledby="profile-title">
 	<h2 id="profile-title">{m.settings_profile()}</h2>
-	<!-- A plain form post: saving reloads the page so a language change applies everywhere. -->
-	<form method="POST" action="?/profile">
+	<!-- Saves on its own; a new language reloads the page so it applies everywhere. -->
+	<form
+		method="POST"
+		action="?/profile"
+		use:enhance={profileSave.submit}
+		{@attach profileSave.form}
+	>
 		<div class="field">
 			<label for="f-display_name">{m.settings_display_name()}</label>
 			<input
 				id="f-display_name"
 				name="display_name"
-				value={value('display_name', data.profile.display_name)}
+				defaultValue={value('display_name', data.profile.display_name)}
 				maxlength="100"
 				autocomplete="nickname"
-				aria-invalid={form && 'profileInvalid' in form ? true : undefined}
+				aria-invalid={profileAnswer && 'profileInvalid' in profileAnswer ? true : undefined}
 			/>
 		</div>
 		<div class="field">
@@ -447,7 +437,7 @@
 			<select
 				id="f-language"
 				name="language"
-				value={value('language', data.profile.language)}
+				defaultValue={value('language', data.profile.language)}
 				aria-describedby="language-hint"
 			>
 				<option value="sv">{m.language_sv()}</option>
@@ -455,12 +445,16 @@
 			</select>
 			<p class="muted small" id="language-hint">{m.settings_language_hint()}</p>
 		</div>
-		{#if form && 'profileInvalid' in form}<p class="error" role="alert">
+		{#if profileAnswer && 'profileInvalid' in profileAnswer}<p class="error" role="alert">
 				{m.settings_profile_invalid()}
 			</p>{/if}
-		{#if form && 'profileFailed' in form}<p class="error" role="alert">{m.error_generic()}</p>{/if}
-		{#if profileSaved}<p role="status" class="success">{m.settings_profile_saved()}</p>{/if}
-		<button type="submit" class="secondary">{m.settings_profile_save()}</button>
+		<SaveState
+			save={profileSave}
+			idle={profileSaved ? m.settings_profile_saved() : m.autosave_idle()}
+		/>
+		<noscript>
+			<button type="submit" class="secondary">{m.settings_profile_save()}</button>
+		</noscript>
 	</form>
 </section>
 
