@@ -118,6 +118,41 @@ export type SummaryPayload = {
 
 export type SharedSummaryPayload = SummaryPayload & { language: Language; expires_at: string };
 
+/** One household as the admin page sees it (public.admin_overview()). */
+export type AdminHousehold = {
+	id: string;
+	name: string;
+	created_at: string;
+	members: { email: string; display_name: string | null; admin: boolean }[];
+	invitations: { email: string; created_at: string }[];
+	areas: Pick<
+		SearchAreaRow,
+		'id' | 'name' | 'center_lat' | 'center_lng' | 'qasa_area' | 'landlords'
+	>[];
+	listings: number;
+	last_listing_at: string | null;
+};
+
+/** What the database knows about its setup (public.admin_health()). */
+export type AdminDatabaseHealth = {
+	/** Versions recorded by the Supabase CLI; null when that table does not exist. */
+	migrations: string[] | null;
+	cron_jobs: { id: number; name: string | null; schedule: string; active: boolean }[];
+	cron_runs: {
+		job_id: number;
+		status: string | null;
+		message: string | null;
+		start_time: string | null;
+		end_time: string | null;
+	}[];
+	http_responses: {
+		status_code: number | null;
+		timed_out: boolean | null;
+		error: string | null;
+		created: string;
+	}[];
+};
+
 export type Database = {
 	public: {
 		Tables: {
@@ -471,6 +506,37 @@ export type Database = {
 					}
 				];
 			};
+			app_admin: {
+				Row: { user_id: string; created_at: string };
+				Insert: never;
+				Update: never;
+				Relationships: [];
+			};
+			alert_run: {
+				Row: {
+					id: string;
+					started_at: string;
+					finished_at: string | null;
+					members: number | null;
+					sent: number | null;
+					held: number | null;
+					failed: number | null;
+					removed_subscriptions: number | null;
+					errors: string | null;
+				};
+				Insert: {
+					started_at?: string;
+					finished_at?: string | null;
+					members?: number | null;
+					sent?: number | null;
+					held?: number | null;
+					failed?: number | null;
+					removed_subscriptions?: number | null;
+					errors?: string | null;
+				};
+				Update: never;
+				Relationships: [];
+			};
 		};
 		Views: { [_ in never]: never };
 		Functions: {
@@ -502,6 +568,41 @@ export type Database = {
 				Args: { p_token: string; p_kind?: 'page' | 'pdf' };
 				Returns: SharedSummaryPayload | null;
 			};
+			is_admin: {
+				Args: never;
+				Returns: boolean;
+			};
+			admin_overview: {
+				Args: never;
+				Returns: AdminHousehold[];
+			};
+			admin_health: {
+				Args: never;
+				Returns: AdminDatabaseHealth;
+			};
+			admin_create_household: {
+				Args: { p_name: string; p_email: string };
+				Returns: { household_id: string; result: 'invited' | 'joined' };
+			};
+			admin_remove_household: {
+				Args: { p_household: string };
+				Returns: undefined;
+			};
+			admin_add_search_area: {
+				Args: {
+					p_household: string;
+					p_name: string;
+					p_center_lat: number;
+					p_center_lng: number;
+					p_qasa_area: string | null;
+					p_landlords: string[];
+				};
+				Returns: string;
+			};
+			admin_remove_search_area: {
+				Args: { p_area: string };
+				Returns: undefined;
+			};
 		};
 		Enums: { [_ in never]: never };
 		CompositeTypes: { [_ in never]: never };
@@ -520,6 +621,8 @@ export type ListingNote = Database['public']['Tables']['listing_note']['Row'];
 export type PushSubscriptionRow = Database['public']['Tables']['push_subscription']['Row'];
 export type Alert = Database['public']['Tables']['alert']['Row'];
 export type SearchAreaRow = Database['public']['Tables']['search_area']['Row'];
+export type AlertRun = Database['public']['Tables']['alert_run']['Row'];
+export type ScrapeRun = Database['public']['Tables']['scrape_run']['Row'];
 export type ShareLink = Database['public']['Tables']['share_link']['Row'];
 
 /** One entry of public.pending_alerts(): a member and the new listings to consider. */

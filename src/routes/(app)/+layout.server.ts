@@ -1,6 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { areaFromRow } from '#lib/area.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
+import { isAdmin } from '#lib/server/admin.ts';
 import { setLocaleCookie } from '#lib/server/locale.ts';
 import type { LayoutServerLoad } from './$types';
 
@@ -22,16 +23,17 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url }) => {
 
 	if (!profile.household_id) redirect(303, '/onboarding');
 
-	const [{ data: household }, { data: areaRows, error: areasError }] = await Promise.all([
+	const [{ data: household }, { data: areaRows, error: areasError }, admin] = await Promise.all([
 		locals.supabase.from('household').select('*').eq('id', profile.household_id).single(),
 		// The household's search areas (spec 7.10), used for scoring on every page.
 		locals.supabase
 			.from('search_area')
 			.select('id, name, center_lat, center_lng, qasa_area, landlords')
-			.order('created_at')
+			.order('created_at'),
+		isAdmin(locals.supabase)
 	]);
 	if (!household) error(500, 'Household missing');
 	if (areasError) error(500, 'Search areas could not be loaded');
 
-	return { profile, household, areas: areaRows.map(areaFromRow) };
+	return { profile, household, areas: areaRows.map(areaFromRow), isAdmin: admin };
 };

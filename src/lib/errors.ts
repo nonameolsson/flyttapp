@@ -10,6 +10,9 @@ const DATABASE_ERRORS = {
 	invalid_email: () => m.error_invalid_email(),
 	name_required: () => m.error_name_required(),
 	no_household: () => m.error_no_household(),
+	not_admin: () => m.error_not_admin(),
+	household_has_members: () => m.error_household_has_members(),
+	not_found: () => m.error_not_found(),
 	too_many_areas: () => m.error_too_many_areas()
 } as const;
 
