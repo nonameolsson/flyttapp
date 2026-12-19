@@ -149,16 +149,67 @@ export function inMunicipality(
 }
 
 /**
- * The catalog in the order a search area shows it: landlords in the area's
- * own municipality first, then the rest by municipality and name. The
- * municipality is the picked town's, or the area's name when typed by hand.
+ * The landlords a search area offers to tick: those in the area's own
+ * municipality, plus any already ticked so a choice never disappears. Local
+ * ones come first, then the rest by municipality and name. Landlords whose
+ * homes come through Boio are left out unless ticked: Boio is fetched for
+ * every area. The municipality is the picked town's, or the area's name
+ * when typed by hand.
  */
-export function landlordsFor(catalog: Landlord[], municipality: string): Landlord[] {
-	const local = (l: Landlord) => (inMunicipality(l, municipality) ? 0 : 1);
-	return [...catalog].sort(
-		(a, b) =>
-			local(a) - local(b) ||
-			a.municipality.localeCompare(b.municipality, 'sv') ||
-			a.name.localeCompare(b.name, 'sv')
-	);
+export function areaLandlords(
+	catalog: Landlord[],
+	municipality: string,
+	ticked: readonly string[]
+): Landlord[] {
+	const local = (l: Landlord) => municipality.trim() !== '' && inMunicipality(l, municipality);
+	return catalog
+		.filter((l) => ticked.includes(l.id) || (!viaBoio(l) && local(l)))
+		.sort(
+			(a, b) =>
+				Number(local(b)) - Number(local(a)) ||
+				a.municipality.localeCompare(b.municipality, 'sv') ||
+				a.name.localeCompare(b.name, 'sv')
+		);
+}
+
+/** Lower case without diacritics, so "malmo" finds "Malmö". */
+function fold(text: string): string {
+	return text
+		.trim()
+		.toLowerCase()
+		.normalize('NFD')
+		.replace(/[\u0300-\u036f]/g, '');
+}
+
+/**
+ * Landlords elsewhere that a search area can add, found by name or
+ * municipality: those not already shown and not covered by Boio. Names that
+ * start with the query come first. Needs at least two characters.
+ */
+export function searchLandlords(
+	catalog: Landlord[],
+	query: string,
+	shown: readonly string[],
+	limit = 8
+): Landlord[] {
+	const q = fold(query);
+	if (q.length < 2) return [];
+	const rank = (l: Landlord): number => {
+		const name = fold(l.name);
+		if (name.startsWith(q)) return 0;
+		if (name.includes(q)) return 1;
+		return [l.municipality, ...(l.municipalities ?? [])].some((m) => fold(m).startsWith(q)) ? 2 : 3;
+	};
+	return catalog
+		.filter((l) => !viaBoio(l) && !shown.includes(l.id))
+		.map((l) => ({ l, r: rank(l) }))
+		.filter(({ r }) => r < 3)
+		.sort((a, b) => a.r - b.r || a.l.name.localeCompare(b.l.name, 'sv'))
+		.slice(0, limit)
+		.map(({ l }) => l);
+}
+
+/** Whether any landlord outside the shown ones could be added by search. */
+export function hasOtherLandlords(catalog: Landlord[], shown: readonly string[]): boolean {
+	return catalog.some((l) => !viaBoio(l) && !shown.includes(l.id));
 }
