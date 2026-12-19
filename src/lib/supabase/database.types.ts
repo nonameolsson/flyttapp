@@ -472,6 +472,36 @@ export type Database = {
 					}
 				];
 			};
+			reminder: {
+				Row: {
+					id: string;
+					listing_id: string;
+					user_id: string;
+					kind: ReminderKind;
+					target_at: string;
+					lead_hours: number;
+					created_at: string;
+					sent_at: string | null;
+				};
+				Insert: {
+					listing_id: string;
+					user_id: string;
+					kind: ReminderKind;
+					target_at: string;
+					lead_hours: number;
+					sent_at?: string | null;
+				};
+				Update: { sent_at?: string | null };
+				Relationships: [
+					{
+						foreignKeyName: 'reminder_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
 			finance_profile: {
 				Row: FinanceProfileRow;
 				Insert: { user_id: string } & FinanceFields;
@@ -641,6 +671,10 @@ export type Database = {
 				Args: never;
 				Returns: PendingAlertRecipient[];
 			};
+			pending_reminders: {
+				Args: never;
+				Returns: PendingReminderRecipient[];
+			};
 			preview_summary: {
 				Args: { p_fields: SummaryField[]; p_rent?: number | null };
 				Returns: SummaryPayload;
@@ -755,6 +789,35 @@ export type ShareLink = Database['public']['Tables']['share_link']['Row'];
 export type TownRow = Database['public']['Tables']['town']['Row'];
 export type LandlordRow = Database['public']['Tables']['landlord']['Row'];
 export type LandlordSuggestion = Database['public']['Tables']['landlord_suggestion']['Row'];
+
+/** What a reminder is about (spec 7.7). */
+export type ReminderKind = 'deadline' | 'viewing' | 'saved' | 'removed';
+
+/** One entry of public.pending_reminders(): a member and the listings that may need a reminder. */
+export type PendingReminderRecipient = {
+	user_id: string;
+	language: Language;
+	preferences: Pick<
+		UserPreferences,
+		| 'quiet_hours_start'
+		| 'quiet_hours_end'
+		| 'time_zone'
+		| 'reminder_hours_before'
+		| 'reminder_saved_days'
+	>;
+	subscriptions: Pick<PushSubscriptionRow, 'id' | 'endpoint' | 'p256dh' | 'auth'>[];
+	listings: (Pick<
+		Listing,
+		'id' | 'title' | 'address' | 'area' | 'rent_sek' | 'rooms' | 'closes_at' | 'removed_at'
+	> & {
+		/** The current status and when it was set. */
+		status: ListingStatusName;
+		status_at: string;
+		viewing_at: string | null;
+		/** The reminders already sent to this member about the listing. */
+		sent: { kind: ReminderKind; target_at: string; lead_hours: number }[];
+	})[];
+};
 
 /** One entry of public.pending_alerts(): a member and the new listings to consider. */
 export type PendingAlertRecipient = {

@@ -84,8 +84,14 @@ export type PushPayload = {
 
 const numberLocale: Record<Language, string> = { sv: 'sv-SE', en: 'en-GB' };
 
+/** The listing fields a notification's one-line summary uses. */
+export type SummaryListing = Pick<
+	PendingListing,
+	'rent_sek' | 'rooms' | 'area' | 'address' | 'title'
+>;
+
 /** "9 000 kr/mån · 3 rum · Simrishamn" */
-function summary(listing: PendingListing, language: Language): string {
+export function listingSummary(listing: SummaryListing, language: Language): string {
 	const locale = { locale: language };
 	const parts: string[] = [];
 	if (listing.rent_sek !== null) {
@@ -121,7 +127,7 @@ export function alertPayloads(alerts: ChosenAlert[], language: Language): PushPa
 	}
 	return alerts.map(({ listing, score }) => ({
 		title: m.alert_title({ score }, locale),
-		body: summary(listing, language),
+		body: listingSummary(listing, language),
 		url: `/listings/${listing.id}`,
 		tag: `listing-${listing.id}`
 	}));

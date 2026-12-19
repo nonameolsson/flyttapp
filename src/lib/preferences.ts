@@ -15,6 +15,8 @@ export type SettingsInput = Pick<
 	| 'alert_threshold'
 	| 'quiet_hours_start'
 	| 'quiet_hours_end'
+	| 'reminder_hours_before'
+	| 'reminder_saved_days'
 >;
 
 /**
@@ -42,6 +44,12 @@ export const SETTINGS_LIMITS = {
 	alert_threshold: { min: 0, max: 100 },
 	display_name: { max: 100 }
 } as const;
+
+/** Hours before a last application day or viewing a member can be reminded (spec 7.7). */
+export const REMINDER_HOUR_OPTIONS = [48, 24, 6, 2, 1] as const;
+
+/** Days a listing can stay only saved before a reminder; 0 is off (spec 7.7). */
+export const REMINDER_DAY_OPTIONS = [0, 1, 2, 3, 5, 7, 14] as const;
 
 /** Spaces are allowed as thousands separators ("11 000"). */
 function digits(form: FormData, name: string): string {
@@ -92,6 +100,16 @@ export function parseSettingsForm(form: FormData): ParsedSettings {
 	const alert_threshold = integer(form, 'alert_threshold', 0, 100);
 	const quiet_hours_start = time(form, 'quiet_hours_start');
 	const quiet_hours_end = time(form, 'quiet_hours_end');
+	const hourValues = form.getAll('reminder_hours_before').map(String);
+	const reminder_hours_before = REMINDER_HOUR_OPTIONS.filter((hours) =>
+		hourValues.includes(String(hours))
+	);
+	const savedDays = text(form, 'reminder_saved_days');
+	const reminder_saved_days =
+		(REMINDER_DAY_OPTIONS as readonly number[]).includes(Number(savedDays)) &&
+		/^\d+$/.test(savedDays)
+			? Number(savedDays)
+			: null;
 
 	if (rent_min === null) errors.rent_min = 'invalid';
 	if (rent_max === null) errors.rent_max = 'invalid';
@@ -105,6 +123,8 @@ export function parseSettingsForm(form: FormData): ParsedSettings {
 	if (alert_threshold === null) errors.alert_threshold = 'invalid';
 	if (quiet_hours_start === null) errors.quiet_hours_start = 'invalid';
 	if (quiet_hours_end === null) errors.quiet_hours_end = 'invalid';
+	if (hourValues.length !== reminder_hours_before.length) errors.reminder_hours_before = 'invalid';
+	if (reminder_saved_days === null) errors.reminder_saved_days = 'invalid';
 
 	if (Object.keys(errors).length > 0) return { ok: false, errors };
 
@@ -121,7 +141,9 @@ export function parseSettingsForm(form: FormData): ParsedSettings {
 			target_move_in: target_move_in!,
 			alert_threshold: alert_threshold!,
 			quiet_hours_start: quiet_hours_start!,
-			quiet_hours_end: quiet_hours_end!
+			quiet_hours_end: quiet_hours_end!,
+			reminder_hours_before: [...reminder_hours_before],
+			reminder_saved_days: reminder_saved_days!
 		}
 	};
 }

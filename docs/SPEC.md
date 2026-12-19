@@ -1,6 +1,6 @@
 # Flyttapp – Product specification
 
-Status: **v1.16 – the landlord catalog is seeded with about 200 landlords from Boio's public directory, each with its municipalities, shown as "fetched via Boio" (7.10); open sign-up with a privacy notice (7.1, 10); a landlord's plain-text vacancy page can be read without an adapter (5, 7.10); new landlords without an adapter open a GitHub issue that Claude builds the adapter from (7.10); feed views All, Saved and Hidden (7.3); milestone 2: guided install and notification setup per device (7.4); finances (7.5) and application messages (7.6) built early; landlord catalog managed by admins (7.10); MKB in Malmö fetched automatically (5); search areas picked from a list of Swedish towns (7.10)** (2026-12-19)
+Status: **v1.17 – reminders before a last application day or a viewing, after days in Saved, and when a saved listing is removed (7.7); the landlord catalog is seeded with about 200 landlords from Boio's public directory, each with its municipalities, shown as "fetched via Boio" (7.10); open sign-up with a privacy notice (7.1, 10); a landlord's plain-text vacancy page can be read without an adapter (5, 7.10); new landlords without an adapter open a GitHub issue that Claude builds the adapter from (7.10); feed views All, Saved and Hidden (7.3); milestone 2: guided install and notification setup per device (7.4); finances (7.5) and application messages (7.6) built early; landlord catalog managed by admins (7.10); MKB in Malmö fetched automatically (5); search areas picked from a list of Swedish towns (7.10)** (2026-12-19)
 
 Markers used in this spec:
 
@@ -216,6 +216,7 @@ Not stored: personal identity numbers, bank details, copies of ID, or payslips.
 - When no closing date is known, a reminder is sent if a saved listing is older than a set number of days, since many rentals go quickly.
 - If the source removes a saved listing, users are notified so they can update its status.
 - 🟡 Default: reminders 24 hours and 2 hours before a known closing date; when no date is known, a reminder after 3 days in Saved. Users can change these in settings.
+- 🟡 Default (built 2026-12-19): the closing date is the listing's last application day, taken from the source where it gives one (Simrishamns Bostäder, Boio) or typed in for a manual listing; reminders count back from the end of that day. A booked viewing (7.3) gets reminders the same number of hours before it. Each member picks the hours (48, 24, 6, 2 or 1; none turns them off) and the days in Saved (1–14, or never) under Settings > Search and alerts. Reminders follow quiet hours: one that would fall in them is sent an hour before they begin instead (so "2 hours before midnight" arrives around 21:00), and one held by them waits for the morning while its moment is still ahead. When two reminders for a listing are due at once, one notification covers both; more than three at once arrive as one summary. A saved, applied, viewing-booked or offered listing that its source removed gives one notification, within three days of the removal. Reminders go out from the same hourly run as alerts and are logged per member in `reminder`, so each is sent once.
 
 ### 7.8 Map with commute times
 
@@ -293,7 +294,7 @@ Each listing is checked against warning signs, and a flagged listing shows a cle
 | `place` | household_id (null for a default place), search_area_id, name, category, lat/lng, is_default, hidden |
 | `commute_time` | listing_id, place_id, mode, minutes, computed_at |
 | `message_template` | household_id, name, body_sv, body_en (at least one), created_by, updated_at |
-| `reminder` | listing_id, user_id, due_at, sent_at, kind |
+| `reminder` | listing_id, user_id, kind (deadline, viewing, saved, removed), target_at, lead_hours, sent_at |
 | `scam_flag` | listing_id, reason, source (rule or user), created_by, created_at |
 | `setup_export` | household_id, token, payload (JSON), created_at |
 | `scrape_run` | source, started_at, finished_at, found, new, errors |
@@ -355,7 +356,7 @@ Each question raised while writing the spec, and its outcome. Numbering is kept 
 12. ~~Final hosting choice: Vercel or Cloudflare?~~ **Answered:** Vercel, with SvelteKit + TypeScript and Supabase. See section 13.
 13. ~~How often may each source be checked, given its terms of use?~~ **Answered:** hourly via a Supabase scheduled job. **🟡 Default:** lower per source if its terms require it, checked when each adapter is built.
 14. ~~Message templates: copy-and-paste only, or send email from the app?~~ **🟡 Default:** copy, or open the user's email app; sending from the app is ⏭️ Later.
-15. ~~Default reminder times for saved listings?~~ **🟡 Default:** 24 h and 2 h before closing; 3 days in Saved when no date is known.
+15. ~~Default reminder times for saved listings?~~ **🟡 Default:** 24 h and 2 h before closing (and before a booked viewing); 3 days in Saved when no date is known. Built 2026-12-19; see 7.7.
 16. ~~Which places and travel modes for commute times?~~ **Answered:** own places plus default places per town; walking, cycling and driving at launch, public transport later. See section 13.
 17. ~~Setup sharing: for other households inside this app (needs signup), or as a file for their own copy?~~ **🟡 Default:** file or link for their own copy. **✅ Decided (2026-12-19):** open sign-up is built (7.1), so other households can also join this app.
 
@@ -405,3 +406,4 @@ Each question raised while writing the spec, and its outcome. Numbering is kept 
 | 2026-12-19 | 🟡 No open vacancy API exists for Swedish landlords; Boio aggregates many of them and is checked first. Small landlords that list vacancies as plain text get a vacancy page in the catalog, read hourly as text (one request), each paragraph with a rent and a size or number of rooms becoming a listing. Their robots.txt and terms are checked before an admin turns it on. | §5, §7.10 |
 | 2026-12-19 | ✅ Open sign-up: anyone can create an account by email and their own household; invitations still add the second member. A public privacy notice names who runs the installation (`PUBLIC_PRIVACY_CONTACT`). | §2, §7.1, §7.10, §7.11, §10, Q17 |
 | 2026-12-19 | 🟡 The landlord catalog is seeded from Boio's public landlord directory (boio.se/hyra/hyresvard, allowed by its robots.txt): name, website and every municipality Boio lists homes in. Their homes already arrive through the Boio source, so they are marked "fetched via Boio", need no adapter and open no GitHub issue. A search area lists them by name instead of as checkboxes. | §5, §7.10 |
+| 2026-12-19 | 🟡 Reminders (7.7) built: 24 h and 2 h before the end of the last application day and before a booked viewing, after 3 days in Saved with no last day, and once when the source removes a saved or applied listing. Reminders in quiet hours move to an hour before they begin. Each member changes the hours and days in settings. | §7.7, §8, Q15 |

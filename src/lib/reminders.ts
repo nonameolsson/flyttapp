@@ -1,0 +1,288 @@
+import { isQuietTime, isValidTimeZone, listingSummary, type PushPayload } from '#lib/alerts.ts';
+import { localToInstant } from '#lib/listings/status.ts';
+import { m } from '#lib/paraglide/messages.js';
+import type {
+	Language,
+	PendingReminderRecipient,
+	ReminderKind
+} from '#lib/supabase/database.types.ts';
+
+/**
+ * Reminders for saved listings and booked viewings (spec 7.7): which are due
+ * for a member right now, and the notification text. Pure, so it can be
+ * tested without a database or a push service.
+ *
+ * - deadline: a saved listing with a last application day, the member's
+ *   chosen hours before the end of that day.
+ * - viewing: a booked viewing, the same hours before it.
+ * - saved: a saved listing with no known last day, after the member's chosen
+ *   number of days in Saved.
+ * - removed: the source stopped listing a home the household saved or
+ *   applied to, so its status can be updated.
+ *
+ * A reminder that would fall in the member's quiet hours is moved to an hour
+ * before they begin, so a reminder two hours before a midnight deadline still
+ * arrives (the hourly run then catches it in time).
+ */
+
+const FALLBACK_TIME_ZONE = 'Europe/Stockholm';
+
+/** More reminders than this at once become one summary notification. */
+export const MAX_SINGLE_REMINDERS = 3;
+
+/** How long after it was due a "still only saved" reminder is still worth sending. */
+const SAVED_GRACE_MS = 3 * 24 * 60 * 60 * 1000;
+
+const HOUR_MS = 60 * 60 * 1000;
+
+type Preferences = PendingReminderRecipient['preferences'];
+export type ReminderListing = PendingReminderRecipient['listings'][number];
+
+/** One record in the `reminder` table: what a sent reminder covered. */
+export type ReminderClaim = { kind: ReminderKind; target_at: string; lead_hours: number };
+
+export type DueReminder = {
+	listing: ReminderListing;
+	kind: ReminderKind;
+	/** ISO instant the reminder is about (deadline, viewing, saved or removed time). */
+	targetAt: string;
+	/**
+	 * Every reminder this notification covers. Two can be due at once, for
+	 * example when a viewing is booked for tomorrow morning: one notification
+	 * goes out and both are recorded.
+	 */
+	claims: ReminderClaim[];
+};
+
+function zone(preferences: Pick<Preferences, 'time_zone'>): string {
+	return isValidTimeZone(preferences.time_zone) ? preferences.time_zone : FALLBACK_TIME_ZONE;
+}
+
+/** The end of a last application day ("2027-01-15") in the time zone: midnight after it. */
+export function endOfDay(date: string, timeZone: string): string | null {
+	const day = new Date(`${date}T00:00:00Z`);
+	if (Number.isNaN(day.getTime())) return null;
+	day.setUTCDate(day.getUTCDate() + 1);
+	return localToInstant(`${day.toISOString().slice(0, 10)}T00:00`, timeZone);
+}
+
+/**
+ * When a reminder due at `at` is sent: at `at`, or, when that is in the
+ * quiet hours, an hour before the quiet hours begin.
+ */
+export function sendTime(at: number, preferences: Preferences): number {
+	const { quiet_hours_start: start, quiet_hours_end: end } = preferences;
+	const timeZone = zone(preferences);
+	if (!isQuietTime(new Date(at), start, end, timeZone)) return at;
+	const step = 15 * 60 * 1000;
+	let time = at;
+	for (let i = 0; i < 96 && isQuietTime(new Date(time), start, end, timeZone); i += 1) time -= step;
+	return time - HOUR_MS;
+}
+
+function claimKey(claim: ReminderClaim): string {
+	return `${claim.kind}|${Date.parse(claim.target_at)}|${claim.lead_hours}`;
+}
+
+/** Reminders before a target (deadline or viewing) that are due and not yet sent. */
+function beforeTarget(
+	listing: ReminderListing,
+	kind: 'deadline' | 'viewing',
+	targetAt: string,
+	preferences: Preferences,
+	sent: Set<string>,
+	now: number
+): DueReminder | null {
+	const target = Date.parse(targetAt);
+	if (Number.isNaN(target) || now >= target) return null;
+	const claims = [...new Set(preferences.reminder_hours_before)]
+		.filter((hours) => hours > 0)
+		.map((hours) => ({ kind, target_at: targetAt, lead_hours: hours }))
+		.filter((claim) => !sent.has(claimKey(claim)))
+		.filter((claim) => now >= sendTime(target - claim.lead_hours * HOUR_MS, preferences));
+	return claims.length > 0 ? { listing, kind, targetAt, claims } : null;
+}
+
+/** The member's reminders that are due now, one per listing at most. */
+export function dueReminders(
+	recipient: Pick<PendingReminderRecipient, 'preferences' | 'listings'>,
+	now = new Date()
+): DueReminder[] {
+	const { preferences } = recipient;
+	const time = now.getTime();
+	const due: DueReminder[] = [];
+
+	for (const listing of recipient.listings) {
+		const sent = new Set(listing.sent.map(claimKey));
+
+		if (listing.removed_at) {
+			const claim: ReminderClaim = {
+				kind: 'removed',
+				target_at: listing.removed_at,
+				lead_hours: 0
+			};
+			if (!sent.has(claimKey(claim))) {
+				due.push({ listing, kind: 'removed', targetAt: listing.removed_at, claims: [claim] });
+			}
+			continue;
+		}
+
+		if (listing.status === 'viewing_booked' && listing.viewing_at) {
+			const reminder = beforeTarget(
+				listing,
+				'viewing',
+				listing.viewing_at,
+				preferences,
+				sent,
+				time
+			);
+			if (reminder) due.push(reminder);
+			continue;
+		}
+
+		if (listing.status !== 'saved') continue;
+
+		if (listing.closes_at) {
+			const target = endOfDay(listing.closes_at, zone(preferences));
+			const reminder = target && beforeTarget(listing, 'deadline', target, preferences, sent, time);
+			if (reminder) due.push(reminder);
+			continue;
+		}
+
+		const days = preferences.reminder_saved_days;
+		if (days <= 0) continue;
+		const dueAt = Date.parse(listing.status_at) + days * 24 * HOUR_MS;
+		const claim: ReminderClaim = {
+			kind: 'saved',
+			target_at: listing.status_at,
+			lead_hours: days * 24
+		};
+		if (time >= dueAt && time < dueAt + SAVED_GRACE_MS && !sent.has(claimKey(claim))) {
+			due.push({ listing, kind: 'saved', targetAt: listing.status_at, claims: [claim] });
+		}
+	}
+
+	return due;
+}
+
+const dateLocale: Record<Language, string> = { sv: 'sv-SE', en: 'en-GB' };
+
+/** The calendar day of an instant in a time zone, "2027-01-15". */
+function dayIn(instant: Date, timeZone: string): string {
+	return new Intl.DateTimeFormat('en-CA', {
+		timeZone,
+		year: 'numeric',
+		month: '2-digit',
+		day: '2-digit'
+	}).format(instant);
+}
+
+/** "today", "tomorrow" or a later day, relative to `now` in the time zone. */
+function relativeDay(day: string, now: Date, timeZone: string): 'today' | 'tomorrow' | 'later' {
+	const today = dayIn(now, timeZone);
+	const tomorrow = dayIn(new Date(Date.parse(`${today}T12:00:00Z`) + 24 * HOUR_MS), 'UTC');
+	if (day === today) return 'today';
+	if (day === tomorrow) return 'tomorrow';
+	return 'later';
+}
+
+function formatDay(day: string, language: Language): string {
+	return new Intl.DateTimeFormat(dateLocale[language], {
+		weekday: 'short',
+		day: 'numeric',
+		month: 'short',
+		timeZone: 'UTC'
+	}).format(new Date(`${day}T12:00:00Z`));
+}
+
+function formatClock(instant: Date, language: Language, timeZone: string): string {
+	return new Intl.DateTimeFormat(dateLocale[language], {
+		hour: '2-digit',
+		minute: '2-digit',
+		hourCycle: 'h23',
+		timeZone
+	}).format(instant);
+}
+
+function title(
+	reminder: DueReminder,
+	language: Language,
+	timeZone: string,
+	now: Date,
+	savedDays: number
+): string {
+	const locale = { locale: language };
+	switch (reminder.kind) {
+		case 'deadline': {
+			const day = reminder.listing.closes_at ?? '';
+			const when = relativeDay(day, now, timeZone);
+			if (when === 'today') return m.reminder_deadline_today({}, locale);
+			if (when === 'tomorrow') return m.reminder_deadline_tomorrow({}, locale);
+			return m.reminder_deadline_on({ date: formatDay(day, language) }, locale);
+		}
+		case 'viewing': {
+			const at = new Date(reminder.targetAt);
+			const time = formatClock(at, language, timeZone);
+			const day = dayIn(at, timeZone);
+			const when = relativeDay(day, now, timeZone);
+			if (when === 'today') return m.reminder_viewing_today({ time }, locale);
+			if (when === 'tomorrow') return m.reminder_viewing_tomorrow({ time }, locale);
+			return m.reminder_viewing_on({ date: formatDay(day, language), time }, locale);
+		}
+		case 'saved':
+			return savedDays === 1
+				? m.reminder_saved_title_one({}, locale)
+				: m.reminder_saved_title({ days: savedDays }, locale);
+		case 'removed':
+			return m.reminder_removed_title({}, locale);
+	}
+}
+
+/**
+ * The notifications for a member's due reminders, in their language: one per
+ * listing, or a single summary when there are more than MAX_SINGLE_REMINDERS.
+ */
+export function reminderPayloads(
+	reminders: DueReminder[],
+	recipient: Pick<PendingReminderRecipient, 'preferences' | 'language'>,
+	now = new Date()
+): PushPayload[] {
+	const { language, preferences } = recipient;
+	const locale = { locale: language };
+	if (reminders.length > MAX_SINGLE_REMINDERS) {
+		return [
+			{
+				title: m.reminder_summary_title({ count: reminders.length }, locale),
+				body: m.reminder_summary_body({}, locale),
+				url: '/',
+				tag: 'reminders'
+			}
+		];
+	}
+	const timeZone = zone(preferences);
+	return reminders.map((reminder) => {
+		const place = listingSummary(reminder.listing, language);
+		const savedDays = Math.round((reminder.claims[0]?.lead_hours ?? 0) / 24);
+		return {
+			title: title(reminder, language, timeZone, now, savedDays),
+			body:
+				reminder.kind === 'removed'
+					? m.reminder_removed_body({ place }, locale)
+					: reminder.kind === 'saved'
+						? m.reminder_saved_body({ place }, locale)
+						: place,
+			url: `/listings/${reminder.listing.id}`,
+			tag: `reminder-${reminder.listing.id}`
+		};
+	});
+}
+
+/** True when it is the member's quiet hours now, so reminders wait. */
+export function remindersHeld(preferences: Preferences, now = new Date()): boolean {
+	return isQuietTime(
+		now,
+		preferences.quiet_hours_start,
+		preferences.quiet_hours_end,
+		zone(preferences)
+	);
+}

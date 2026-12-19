@@ -1,5 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { alertPayloads, chooseAlerts, isQuietTime, testPayload } from '#lib/alerts.ts';
+import {
+	alertPayloads,
+	chooseAlerts,
+	isQuietTime,
+	testPayload,
+	type PushPayload
+} from '#lib/alerts.ts';
 import type { Database, Language } from '#lib/supabase/database.types.ts';
 import type { PushSender, PushTarget } from './push.ts';
 
@@ -25,10 +31,10 @@ export type AlertRunResult = {
 };
 
 /** Sends every payload to every target and removes the targets that are gone. */
-async function deliver(
+export async function deliver(
 	admin: SupabaseClient<Database>,
 	targets: (PushTarget & { id: string })[],
-	payloads: ReturnType<typeof alertPayloads>,
+	payloads: PushPayload[],
 	send: PushSender
 ): Promise<{ delivered: boolean; removed: number }> {
 	let delivered = false;

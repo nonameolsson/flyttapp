@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '#lib/supabase/database.types.ts';
 import { sendAlerts, type AlertRunResult } from './alerts.ts';
 import { vapidDetails, webPushSender } from './push.ts';
+import { sendReminders, type ReminderRunResult } from './reminders.ts';
 import { loadAdapters, runSources, type SourceResult } from './sources/index.ts';
 
 /**
@@ -62,4 +63,25 @@ export async function runAlerts(
 	if (logError) console.error('Logging the alert run failed', logError.message);
 
 	return outcome;
+}
+
+export type RemindersOutcome = ReminderRunResult | { error: string } | null;
+
+/**
+ * Sends the due reminders for saved listings and viewings (spec 7.7).
+ * Returns null when push is not set up (no VAPID keys).
+ */
+export async function runReminders(
+	admin: SupabaseClient<Database>,
+	origin: string
+): Promise<RemindersOutcome> {
+	const vapid = vapidDetails(origin);
+	if (!vapid) return null;
+	try {
+		return await sendReminders(admin, webPushSender(vapid));
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		console.error('Sending reminders failed', message);
+		return { error: message.slice(0, 1000) };
+	}
 }

@@ -1748,6 +1748,29 @@ p {
 	margin: 0;
 }
 
+/* Reminder hours: a row of ticks inside the card, not a boxed fieldset */
+fieldset.reminder-hours {
+	border: 0;
+	padding: 0;
+	margin: 0;
+	background: none;
+}
+
+fieldset.reminder-hours legend {
+	padding: 0;
+	margin-bottom: 0.25rem;
+}
+
+.reminder-hours .chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 1.25rem;
+}
+
+.settings-sheet .card h3 {
+	margin: 0;
+}
+
 /* Range pairs stay side by side, also on a phone */
 .pair {
 	display: grid;

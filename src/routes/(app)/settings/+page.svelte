@@ -6,7 +6,13 @@
 	import { formatDate, formatNumber, formatRent } from '#lib/listings/labels.ts';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
-	import type { SettingsErrors, SettingsInput, SettingsProblem } from '#lib/preferences.ts';
+	import {
+		REMINDER_DAY_OPTIONS,
+		REMINDER_HOUR_OPTIONS,
+		type SettingsErrors,
+		type SettingsInput,
+		type SettingsProblem
+	} from '#lib/preferences.ts';
 	import { rentCutoff } from '#lib/scoring.ts';
 	import type { PageProps } from './$types';
 
@@ -55,7 +61,9 @@
 		target_move_in: () => m.settings_move_in(),
 		alert_threshold: () => m.settings_threshold(),
 		quiet_hours_start: () => m.settings_quiet_start(),
-		quiet_hours_end: () => m.settings_quiet_end()
+		quiet_hours_end: () => m.settings_quiet_end(),
+		reminder_hours_before: () => m.settings_reminder_hours(),
+		reminder_saved_days: () => m.settings_reminder_saved_days()
 	};
 
 	function errorText(field: Field, problem: SettingsProblem): string {
@@ -76,6 +84,9 @@
 				return m.settings_error_date();
 			case 'alert_threshold':
 				return m.settings_error_threshold();
+			case 'reminder_hours_before':
+			case 'reminder_saved_days':
+				return m.settings_error_reminder();
 			default:
 				return m.settings_error_time();
 		}
@@ -92,7 +103,9 @@
 		'target_move_in',
 		'alert_threshold',
 		'quiet_hours_start',
-		'quiet_hours_end'
+		'quiet_hours_end',
+		'reminder_hours_before',
+		'reminder_saved_days'
 	];
 	let invalidFields = $derived(ORDER.filter((field) => errors[field]));
 
@@ -349,6 +362,62 @@
 			{@render field('quiet_hours_end', prefs.quiet_hours_end.slice(0, 5), { type: 'time' })}
 		</div>
 		<p class="muted small">{m.settings_quiet_note()}</p>
+
+		<hr class="perforation" />
+
+		<!-- Reminders for saved listings and viewings (spec 7.7). -->
+		<h3 id="reminders">{m.settings_reminders()}</h3>
+		<fieldset
+			class="field reminder-hours"
+			aria-describedby="reminder-hours-hint{errors.reminder_hours_before
+				? ' e-reminder_hours_before'
+				: ''}"
+		>
+			<legend id="f-reminder_hours_before">{m.settings_reminder_hours()}</legend>
+			<div class="chips">
+				{#each REMINDER_HOUR_OPTIONS as hours (hours)}
+					<label class="checkbox">
+						<input
+							type="checkbox"
+							name="reminder_hours_before"
+							value={hours}
+							form={FORM_ID}
+							defaultChecked={prefs.reminder_hours_before.includes(hours)}
+						/>
+						{m.settings_reminder_hours_option({ hours })}
+					</label>
+				{/each}
+			</div>
+			<p class="muted small" id="reminder-hours-hint">{m.settings_reminder_hours_hint()}</p>
+			{#if errors.reminder_hours_before}<p class="field-error" id="e-reminder_hours_before">
+					{errorText('reminder_hours_before', errors.reminder_hours_before)}
+				</p>{/if}
+		</fieldset>
+
+		<div class="field">
+			<label for="f-reminder_saved_days">{m.settings_reminder_saved_days()}</label>
+			<select
+				id="f-reminder_saved_days"
+				name="reminder_saved_days"
+				form={FORM_ID}
+				aria-invalid={errors.reminder_saved_days ? true : undefined}
+				aria-describedby="reminder-saved-hint"
+			>
+				{#each REMINDER_DAY_OPTIONS as days (days)}
+					<option
+						value={days}
+						selected={Number(value('reminder_saved_days', prefs.reminder_saved_days)) === days}
+					>
+						{days === 0
+							? m.settings_reminder_saved_off()
+							: days === 1
+								? m.settings_reminder_saved_option_one()
+								: m.settings_reminder_saved_option({ days })}
+					</option>
+				{/each}
+			</select>
+			<p class="muted small" id="reminder-saved-hint">{m.settings_reminder_saved_hint()}</p>
+		</div>
 	</section>
 
 	<!-- Saving needs no button: the slip comes into view while a save runs or needs a fix. -->
