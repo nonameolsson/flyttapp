@@ -1,6 +1,6 @@
 # Flyttapp – Product specification
 
-Status: **v1.10 – milestone 2: guided install and notification setup per device (7.4); finances (7.5) and application messages (7.6) built early; landlord catalog managed by admins (7.10); MKB in Malmö fetched automatically (5)** (2026-12-19)
+Status: **v1.11 – feed views All, Saved and Hidden (7.3); milestone 2: guided install and notification setup per device (7.4); finances (7.5) and application messages (7.6) built early; landlord catalog managed by admins (7.10); MKB in Malmö fetched automatically (5)** (2026-12-19)
 
 Markers used in this spec:
 
@@ -157,6 +157,7 @@ score = round(100 × Σ(weight_i × subscore_i) / Σ(weight_i))
 - Notes: free text per listing, shared within the household, with author and time.
 - Viewing booked: date and time field, with an optional calendar file (.ics) download.
 - Hide / "not interested" removes a listing from the feed without deleting it.
+- 🟡 Default: the feed has three views, **All**, **Saved** and **Hidden**, as tabs with counts. Saved holds every listing past "new", grouped by stage (offers, viewings soonest first, applied, saved only, closed); Hidden holds the hidden ones, each with "show again". New listings carry a Save button; a saved listing's status is a stamp that opens a picker on the coupon. The listing page shows the status as steps (Saved → Applied → Viewing booked → Offered → Signed) with the endings Rejected and Declined beside them.
 
 ### 7.4 Alerts
 

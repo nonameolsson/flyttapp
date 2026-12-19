@@ -1,6 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
 import { detectCondition } from '#lib/listings/text.ts';
-import { currentStatus } from '#lib/listings/status.ts';
+import { currentStatus, STATUSES } from '#lib/listings/status.ts';
+import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 import { parseWeightsForm } from '#lib/preferences.ts';
 import { formText } from '#lib/form.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -101,17 +102,20 @@ export const actions: Actions = {
 	},
 
 	// Quick actions on a coupon, so the feed doesn't need a trip to the listing.
-	save: async ({ request, locals }) => {
-		const id = formText(await request.formData(), 'id');
-		if (!id) return fail(400, { actionError: true });
+	// A viewing's time is set on the listing page; a status set here has none.
+	status: async ({ request, locals }) => {
+		const form = await request.formData();
+		const id = formText(form, 'id');
+		const status = formText(form, 'status') as ListingStatusName;
+		if (!id || !STATUSES.includes(status)) return fail(400, { actionError: true });
 		const { error: saveError } = await locals.supabase
 			.from('listing_status')
-			.insert({ listing_id: id, status: 'saved', viewing_at: null });
+			.insert({ listing_id: id, status, viewing_at: null });
 		if (saveError) {
 			console.error('Saving status failed', saveError);
 			return fail(500, { actionError: true });
 		}
-		return { saved: id };
+		return { statusSaved: id };
 	},
 
 	hide: async ({ request, locals }) => {
