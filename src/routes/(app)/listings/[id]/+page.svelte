@@ -8,13 +8,17 @@
 		factorHint,
 		factorLabel,
 		formatDate,
+		formatDateTime,
 		formatNumber,
 		formatRent,
 		listingName,
 		sourceLabel,
+		statusLabel,
 		typeLabel
 	} from '#lib/listings/labels.ts';
+	import { instantToLocal, STATUSES } from '#lib/listings/status.ts';
 	import { scoreListing } from '#lib/scoring.ts';
+	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -24,6 +28,19 @@
 
 	function yesNo(value: boolean | null): string {
 		return value === null ? m.listing_unknown() : value ? m.listing_yes() : m.listing_no();
+	}
+
+	let timeZone = $derived(data.preferences.time_zone);
+
+	// The status form starts from the current status and follows it after a save.
+	let selectedStatus = $derived<ListingStatusName>(data.status?.status ?? 'new');
+
+	function memberName(id: string | null): string {
+		return (id && data.members[id]) || m.member_unknown();
+	}
+
+	function confirmDeleteNote(event: SubmitEvent) {
+		if (!confirm(m.notes_delete_confirm())) event.preventDefault();
 	}
 
 	function confirmDelete(event: SubmitEvent) {
@@ -46,6 +63,82 @@
 		{m.listing_removed_at_source({ date: formatDate(listing.removed_at) })}
 	</p>
 {/if}
+
+<section class="card status-card">
+	<h2>{m.status_title()}</h2>
+	<form method="POST" action="?/status" use:enhance class="status-form">
+		<label>
+			{m.status_current()}
+			<select name="status" bind:value={selectedStatus}>
+				{#each STATUSES as status (status)}
+					<option value={status}>{statusLabel[status]()}</option>
+				{/each}
+			</select>
+		</label>
+		{#if selectedStatus === 'viewing_booked'}
+			<label>
+				{m.status_viewing_at()}
+				<input
+					type="datetime-local"
+					name="viewing_at"
+					value={data.status?.viewing_at ? instantToLocal(data.status.viewing_at, timeZone) : ''}
+				/>
+			</label>
+		{/if}
+		<button type="submit">{m.status_save()}</button>
+		{#if form?.statusSaved}<p class="success" role="status">{m.status_saved_ok()}</p>{/if}
+		{#if form?.statusError}<p class="error" role="alert">{m.status_invalid()}</p>{/if}
+	</form>
+
+	{#if data.status?.status === 'viewing_booked' && data.status.viewing_at}
+		<p>
+			<strong>
+				{m.status_viewing_on({ date: formatDateTime(data.status.viewing_at, timeZone) })}
+			</strong>
+			·
+			<a href={resolve('/(app)/listings/[id]/viewing.ics', { id: listing.id })} download>
+				{m.status_download_ics()}
+			</a>
+		</p>
+	{/if}
+
+	<details>
+		<summary>{m.status_history()}</summary>
+		{#if data.history.length === 0}
+			<p class="muted">{m.status_history_empty()}</p>
+		{:else}
+			<ul class="history">
+				{#each data.history as change (change.id)}
+					<li>
+						{m.status_history_entry({
+							status: statusLabel[change.status](),
+							who: memberName(change.changed_by),
+							date: formatDateTime(change.changed_at, timeZone)
+						})}
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</details>
+
+	{#if data.hidden}
+		<form method="POST" action="?/unhide" use:enhance>
+			<p class="muted small">
+				{m.hidden_by({
+					who: memberName(data.hidden.hidden_by),
+					date: formatDate(data.hidden.hidden_at)
+				})}
+			</p>
+			<button type="submit" class="secondary">{m.unhide_listing()}</button>
+		</form>
+	{:else}
+		<form method="POST" action="?/hide" use:enhance>
+			<button type="submit" class="secondary">{m.hide_listing()}</button>
+			<span class="muted small">{m.hide_listing_hint()}</span>
+		</form>
+	{/if}
+	{#if form?.hideError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
+</section>
 
 {#if listing.images.length > 0}
 	<div class="gallery">
@@ -171,6 +264,48 @@
 		<p class="description">{listing.description}</p>
 	</section>
 {/if}
+
+<section class="card">
+	<h2>{m.notes_title()}</h2>
+	{#if data.notes.length === 0}
+		<p class="muted">{m.notes_empty()}</p>
+	{:else}
+		<ul class="notes">
+			{#each data.notes as note (note.id)}
+				<li>
+					<p class="note-body">{note.body}</p>
+					<div class="muted small note-meta">
+						{m.notes_by({
+							who: memberName(note.author_id),
+							date: formatDateTime(note.created_at, timeZone)
+						})}
+						{#if note.author_id === data.userId}
+							<form
+								method="POST"
+								action="?/deleteNote"
+								use:enhance
+								onsubmit={confirmDeleteNote}
+								class="inline"
+							>
+								<input type="hidden" name="id" value={note.id} />
+								<button type="submit" class="link">{m.notes_delete()}</button>
+							</form>
+						{/if}
+					</div>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+	{#if form?.noteDeleteError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
+	<form method="POST" action="?/note" use:enhance>
+		<label>
+			{m.notes_new()}
+			<textarea name="body" rows="3" maxlength="5000" required></textarea>
+		</label>
+		<button type="submit">{m.notes_add()}</button>
+		{#if form?.noteError}<p class="error" role="alert">{m.notes_invalid()}</p>{/if}
+	</form>
+</section>
 
 {#if listing.created_by}
 	<form method="POST" action="?/delete" use:enhance onsubmit={confirmDelete}>

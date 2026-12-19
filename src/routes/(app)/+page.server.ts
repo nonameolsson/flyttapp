@@ -1,5 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { detectCondition } from '#lib/listings/text.ts';
+import { currentStatus } from '#lib/listings/status.ts';
 import { parseWeightsForm } from '#lib/preferences.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -12,7 +13,9 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				utilities_sek, balcony, garden, build_year, renovation_year, available_from,
 				available_to, closes_at, contract_type, furnished, first_seen_at, removed_at, created_by,
 				listing_source (source, url, posted_at),
-				listing_image (url, position)`
+				listing_image (url, position),
+				listing_status (status, viewing_at, changed_at),
+				listing_hidden (hidden_at)`
 			)
 			.is('removed_at', null)
 			.order('first_seen_at', { ascending: false })
@@ -34,12 +37,25 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	// Scores are computed in the page, so slider changes re-rank at once. The
 	// description is replaced by what scoring needs from it, to keep the page small.
 	const listings = listingsResult.data.map(
-		({ description, listing_source, listing_image, ...listing }) => ({
-			...listing,
-			condition: detectCondition(`${listing.title ?? ''}\n${description ?? ''}`),
-			sources: listing_source,
-			image: [...listing_image].sort((a, b) => a.position - b.position)[0]?.url ?? null
-		})
+		({
+			description,
+			listing_source,
+			listing_image,
+			listing_status,
+			listing_hidden,
+			...listing
+		}) => {
+			const status = currentStatus(listing_status);
+			return {
+				...listing,
+				condition: detectCondition(`${listing.title ?? ''}\n${description ?? ''}`),
+				sources: listing_source,
+				image: [...listing_image].sort((a, b) => a.position - b.position)[0]?.url ?? null,
+				status: status?.status ?? 'new',
+				viewingAt: status?.viewing_at ?? null,
+				notInterested: listing_hidden !== null
+			};
+		}
 	);
 
 	// The latest run per source, for a small "source health" note (spec 5).

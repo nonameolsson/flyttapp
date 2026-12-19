@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+import {
+	currentStatus,
+	instantToLocal,
+	localToInstant,
+	parseNoteForm,
+	parseStatusForm,
+	viewingIcs
+} from './status.ts';
+
+function form(values: Record<string, string>): FormData {
+	const data = new FormData();
+	for (const [key, value] of Object.entries(values)) data.set(key, value);
+	return data;
+}
+
+describe('currentStatus', () => {
+	it('is null without changes', () => {
+		expect(currentStatus([])).toBeNull();
+	});
+
+	it('picks the latest change whatever the order', () => {
+		const history = [
+			{ status: 'applied', changed_at: '2026-12-19T10:00:00Z' },
+			{ status: 'viewing_booked', changed_at: '2026-12-20T09:00:00Z' },
+			{ status: 'saved', changed_at: '2026-12-18T08:00:00Z' }
+		];
+		expect(currentStatus(history)?.status).toBe('viewing_booked');
+	});
+});
+
+describe('localToInstant', () => {
+	it('reads Stockholm winter and summer time', () => {
+		expect(localToInstant('2027-01-10T14:00', 'Europe/Stockholm')).toBe('2027-01-10T13:00:00.000Z');
+		expect(localToInstant('2027-07-10T14:00', 'Europe/Stockholm')).toBe('2027-07-10T12:00:00.000Z');
+	});
+
+	it('handles the day daylight saving starts', () => {
+		expect(localToInstant('2027-03-28T12:00', 'Europe/Stockholm')).toBe('2027-03-28T10:00:00.000Z');
+	});
+
+	it('refuses invalid values', () => {
+		expect(localToInstant('2027-02-30T10:00', 'Europe/Stockholm')).toBeNull();
+		expect(localToInstant('2027-01-10 14:00', 'Europe/Stockholm')).toBeNull();
+		expect(localToInstant('', 'Europe/Stockholm')).toBeNull();
+	});
+
+	it('round-trips through instantToLocal', () => {
+		const instant = localToInstant('2027-10-31T09:30', 'Europe/Stockholm')!;
+		expect(instantToLocal(instant, 'Europe/Stockholm')).toBe('2027-10-31T09:30');
+	});
+});
+
+describe('parseStatusForm', () => {
+	it('accepts known statuses only', () => {
+		expect(parseStatusForm(form({ status: 'applied' }), 'Europe/Stockholm')).toEqual({
+			status: 'applied',
+			viewing_at: null
+		});
+		expect(parseStatusForm(form({ status: 'maybe' }), 'Europe/Stockholm')).toBeNull();
+	});
+
+	it('keeps the viewing time only for a booked viewing', () => {
+		expect(
+			parseStatusForm(
+				form({ status: 'viewing_booked', viewing_at: '2027-01-10T14:00' }),
+				'Europe/Stockholm'
+			)
+		).toEqual({ status: 'viewing_booked', viewing_at: '2027-01-10T13:00:00.000Z' });
+		expect(
+			parseStatusForm(form({ status: 'saved', viewing_at: '2027-01-10T14:00' }), 'Europe/Stockholm')
+		).toEqual({ status: 'saved', viewing_at: null });
+		expect(
+			parseStatusForm(form({ status: 'viewing_booked', viewing_at: 'soon' }), 'Europe/Stockholm')
+		).toBeNull();
+	});
+});
+
+describe('parseNoteForm', () => {
+	it('trims and refuses empty or too long notes', () => {
+		expect(parseNoteForm(form({ body: '  Ring om parkering  ' }))).toBe('Ring om parkering');
+		expect(parseNoteForm(form({ body: '   ' }))).toBeNull();
+		expect(parseNoteForm(form({ body: 'x'.repeat(5001) }))).toBeNull();
+	});
+});
+
+describe('viewingIcs', () => {
+	const ics = viewingIcs({
+		uid: 'viewing-1@flyttapp',
+		start: '2027-01-10T13:00:00.000Z',
+		summary: 'Visning: Testgatan 1, Simrishamn',
+		location: 'Testgatan 1; Simrishamn',
+		url: 'https://example.com/listings/1',
+		now: new Date('2026-12-19T10:00:00Z')
+	});
+
+	it('has a one-hour event in UTC with escaped text', () => {
+		expect(ics).toContain('DTSTART:20270110T130000Z\r\n');
+		expect(ics).toContain('DTEND:20270110T140000Z\r\n');
+		expect(ics).toContain('SUMMARY:Visning: Testgatan 1\\, Simrishamn\r\n');
+		expect(ics).toContain('LOCATION:Testgatan 1\\; Simrishamn\r\n');
+		expect(ics.startsWith('BEGIN:VCALENDAR\r\n')).toBe(true);
+	});
+
+	it('folds long lines', () => {
+		const long = viewingIcs({
+			uid: 'x',
+			start: '2027-01-10T13:00:00.000Z',
+			summary: 'Visning: ' + 'Långgatan '.repeat(20),
+			location: null,
+			url: 'https://example.com'
+		});
+		for (const line of long.split('\r\n')) {
+			expect(new TextEncoder().encode(line).length).toBeLessThanOrEqual(75);
+		}
+		expect(long).not.toContain('LOCATION');
+	});
+});
