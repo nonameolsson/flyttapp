@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
@@ -63,9 +64,7 @@
 	// On a phone one member's sheet shows at a time, picked with a switch; the
 	// tag above already sums up both. Without JavaScript every sheet shows.
 	let switching = $state(false);
-	$effect(() => {
-		switching = true;
-	});
+	onMount(() => (switching = true));
 	let picked = $state<string | null>(null);
 	let shown = $derived(picked ?? data.profile.id);
 
