@@ -5,7 +5,7 @@
 # a branch and links to a pre-filled pull request for review.
 #
 # Needs the Claude GitHub App on this repository and the repository secret
-# ANTHROPIC_API_KEY (or CLAUDE_CODE_OAUTH_TOKEN, see below). Only people with
+# CLAUDE_CODE_OAUTH_TOKEN (or ANTHROPIC_API_KEY, see below). Only people with
 # write access can add labels, and the action checks that again, so issues
 # from strangers on this public repository never start a run.
 
@@ -44,10 +44,9 @@ jobs:
 
       - uses: anthropics/claude-code-action@v1
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          # With a Claude subscription instead of an API key, use this line
-          # and remove the one above:
-          # claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # A Claude subscription token from `claude setup-token`. With an API
+          # key instead, use `anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}`.
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           label_trigger: landlord-adapter
           claude_args: |
             --max-turns 80
