@@ -11,3 +11,7 @@ bun.lockb
 # Hand-edited Markdown spec; keep its formatting as written
 docs/
 supabase/config.jsonc
+
+# Vendored Impeccable design skills (npx impeccable update refreshes them)
+.claude/skills/impeccable/
+.claude/agents/impeccable-*.md
