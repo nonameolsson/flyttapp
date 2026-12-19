@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
@@ -35,13 +34,10 @@
 
 	let timeZone = $derived(data.preferences.time_zone);
 
-	// The status saves as soon as it is picked. The choice is the user's from then
-	// on: it starts from the stored status and starts over only on another listing,
-	// so a reload after one save can't undo a second pick made meanwhile.
-	let selectedStatus = $derived.by<ListingStatusName>(() => {
-		void listing.id;
-		return untrack(() => data.status?.status ?? 'new');
-	});
+	// The status saves as soon as it is picked, and follows the stored status when
+	// it changes elsewhere (such as "Did you send it?" in the message composer).
+	// A save never reloads while another is queued, so a quick second pick sticks.
+	let selectedStatus = $derived<ListingStatusName>(data.status?.status ?? 'new');
 	const statusSave = new Autosave();
 	let storedViewing = $derived(
 		data.status?.viewing_at ? instantToLocal(data.status.viewing_at, timeZone) : ''
