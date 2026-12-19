@@ -18,7 +18,8 @@ vocabulary for features; refer to them in issues, PRs and commits.
 
 The app foundation is in place: SvelteKit + TypeScript scaffold, Supabase
 schema with row-level security, email sign-in with open sign-up (spec 7.1),
-households of two members, and per-user settings. On top of it: listings (manual entry with
+households of two members (a member can remove the other or leave;
+`leave_household()`), and per-user settings. On top of it: listings (manual entry with
 Facebook paste, hourly fetching from Qasa and Simrishamns Bostäder) and
 per-user scoring with sliders, and status tracking, shared notes and "not
 interested" per listing (spec 7.3). That completes milestone 1 (spec section

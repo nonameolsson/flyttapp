@@ -1,4 +1,4 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { SUPABASE_SECRET_KEY } from '$app/env/private';
 import { databaseErrorMessage } from '#lib/errors.ts';
 import { formText } from '#lib/form.ts';
@@ -103,5 +103,27 @@ export const actions: Actions = {
 			.select('email');
 		if (error) return fail(400, { cancelId: id, cancelError: m.error_generic() });
 		return { cancelledEmail: cancelled?.[0]?.email ?? null };
+	},
+
+	// Takes the other member out of the household; they are asked to create a
+	// household of their own the next time they open the app.
+	remove: async ({ request, locals }) => {
+		const id = formText(await request.formData(), 'id');
+		const { error } = await locals.supabase.rpc('remove_household_member', { p_user_id: id });
+		if (error) {
+			return fail(400, { removeId: id, removeError: databaseErrorMessage(error.message) });
+		}
+		return { removed: true };
+	},
+
+	// The signed-in user leaves. The last member must also tick that the
+	// household is deleted; the database refuses otherwise (last_member).
+	leave: async ({ request, locals }) => {
+		const confirmDelete = (await request.formData()).get('delete_household') === 'on';
+		const { error } = await locals.supabase.rpc('leave_household', {
+			p_delete_household: confirmDelete
+		});
+		if (error) return fail(400, { leaveError: databaseErrorMessage(error.message) });
+		redirect(303, '/onboarding');
 	}
 };

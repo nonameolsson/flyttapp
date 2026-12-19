@@ -29,6 +29,18 @@
 	}
 
 	const renameOpen = $derived(Boolean(form && 'renameError' in form && form.renameError));
+	const leaveOpen = $derived(Boolean(form && 'leaveError' in form && form.leaveError));
+	/** The last member can leave only by deleting the household. */
+	const alone = $derived(data.members.length <= 1);
+
+	/** Asks before removing a member. Done here, since `use:enhance` ignores a cancelled submit event. */
+	function confirmRemove(id: string, name: string): SubmitFunction {
+		const submit = submitting(`remove-${id}`);
+		return (input) => {
+			if (!confirm(m.household_remove_member_confirm({ name }))) return input.cancel();
+			return submit(input);
+		};
+	}
 </script>
 
 <!-- Lets a long address wrap at the @ before it breaks anywhere else. -->
@@ -102,6 +114,30 @@
 								<a href={resolve('/(app)/settings/account')}>{m.household_add_name()}</a>
 							{/if}
 						</p>
+					{/if}
+					{#if !isYou}
+						{@const name = member.display_name || member.email}
+						<form
+							method="POST"
+							action="?/remove"
+							use:enhance={confirmRemove(member.id, name)}
+							class="inline"
+						>
+							<input type="hidden" name="id" value={member.id} />
+							<button
+								type="submit"
+								class="link seat-action"
+								aria-label={m.household_remove_member_named({ name })}
+								disabled={pending === `remove-${member.id}`}
+							>
+								{pending === `remove-${member.id}`
+									? m.household_removing()
+									: m.household_remove_member()}
+							</button>
+						</form>
+						{#if form && 'removeError' in form && form.removeId === member.id}
+							<p class="error" role="alert">{form.removeError}</p>
+						{/if}
 					{/if}
 				</div>
 			</li>
@@ -193,4 +229,36 @@
 			{m.household_invitation_cancelled({ email: form.cancelledEmail })}
 		</p>
 	{/if}
+	{#if form && 'removed' in form && form.removed}
+		<p role="status" class="success manifest-foot">{m.household_member_removed()}</p>
+	{/if}
+</section>
+
+<section class="leave" aria-labelledby="leave-title">
+	<details open={leaveOpen || undefined}>
+		<summary id="leave-title">{m.household_leave()}</summary>
+		<form method="POST" action="?/leave" use:enhance={submitting('leave')}>
+			{#if alone}
+				<p>{m.household_leave_last_intro()}</p>
+				<label class="checkbox">
+					<input type="checkbox" name="delete_household" required />
+					{m.household_leave_delete_confirm({ name: data.household.name })}
+				</label>
+			{:else}
+				<p>{m.household_leave_intro()}</p>
+			{/if}
+			{#if form && 'leaveError' in form && form.leaveError}
+				<p class="error" role="alert">{form.leaveError}</p>
+			{/if}
+			<button type="submit" class="danger" disabled={pending === 'leave'}>
+				{#if pending === 'leave'}
+					{m.household_leaving()}
+				{:else if alone}
+					{m.household_leave_delete()}
+				{:else}
+					{m.household_leave()}
+				{/if}
+			</button>
+		</form>
+	</details>
 </section>

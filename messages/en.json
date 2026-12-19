@@ -996,5 +996,19 @@
 	"compare_picked": "{count} of 3 picked",
 	"compare_pick_more": "Pick one more to compare with",
 	"compare_open": "Compare",
-	"compare_clear": "Clear"
+	"compare_clear": "Clear",
+	"household_remove_member": "Remove from household",
+	"household_remove_member_named": "Remove {name} from the household",
+	"household_remove_member_confirm": "Remove {name} from the household? They will no longer see your listings and notes, and their finance details are deleted. They can create a household of their own or be invited again.",
+	"household_removing": "Removing…",
+	"household_member_removed": "They have been removed from the household. The seat is free again.",
+	"household_leave": "Leave household",
+	"household_leave_intro": "You will no longer see the household's listings, notes and finances, and your finance details are deleted. The listings and notes stay for the other member. Afterwards you can create a household of your own or be invited to another one.",
+	"household_leave_last_intro": "You are the only member. Leaving deletes the household, with all its listings, statuses, notes, search areas, templates, finance details and share links. This cannot be undone. Afterwards you can create a new household or be invited to another one.",
+	"household_leave_delete_confirm": "I understand that the household “{name}” and everything in it will be deleted.",
+	"household_leave_delete": "Delete household and leave",
+	"household_leaving": "Leaving…",
+	"error_cannot_remove_self": "You cannot remove yourself. Leave the household further down instead.",
+	"error_last_member": "You are the only member. Confirm that the household is deleted to leave it.",
+	"onboarding_join_hint": "Want to join someone else's household? Ask them to invite your email address, and you join right away."
 }

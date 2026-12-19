@@ -13,6 +13,7 @@
 <main class="narrow door">
 	<h1>{m.onboarding_title()}</h1>
 	<p>{m.onboarding_intro()}</p>
+	<p>{m.onboarding_join_hint()}</p>
 	<form method="POST" use:enhance>
 		<label>
 			{m.onboarding_name_label()}

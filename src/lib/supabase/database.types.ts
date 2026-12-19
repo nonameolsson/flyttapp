@@ -689,6 +689,14 @@ export type Database = {
 				Args: { p_email: string };
 				Returns: 'invited' | 'joined';
 			};
+			remove_household_member: {
+				Args: { p_user_id: string };
+				Returns: undefined;
+			};
+			leave_household: {
+				Args: { p_delete_household?: boolean };
+				Returns: 'left' | 'deleted';
+			};
 			ingest_listings: {
 				Args: { p_source: FetchedSourceName; p_listings: Json; p_household?: string };
 				Returns: { found: number; new: number };
