@@ -59,6 +59,10 @@ function fakeAdmin(recipients: PendingReminderRecipient[]) {
 						})
 				};
 			},
+			insert: (rows: unknown) => {
+				writes.push({ table, op: 'insert', value: rows });
+				return Promise.resolve({ error: null });
+			},
 			update: (value: unknown) => ({
 				in: (_: string, ids: unknown) => {
 					writes.push({ table, op: 'update', value, ids });
@@ -103,6 +107,19 @@ describe('sendReminders', () => {
 			]
 		});
 		expect(writes[1]).toMatchObject({ op: 'update', value: { sent_at: DAY.toISOString() } });
+		expect(writes[2]).toMatchObject({
+			table: 'notification',
+			op: 'insert',
+			value: [
+				{
+					user_id: 'user-a',
+					kind: 'saved',
+					listing_id: 'listing-1',
+					title: 'Sparad i 3 dagar – dags att ansöka?',
+					url: '/listings/listing-1'
+				}
+			]
+		});
 	});
 
 	it('holds reminders during quiet hours without recording them', async () => {
@@ -118,5 +135,6 @@ describe('sendReminders', () => {
 		const result = await sendReminders(admin, sender('failed'), DAY);
 		expect(result).toMatchObject({ sent: 0, failed: 1 });
 		expect(writes.at(-1)).toMatchObject({ table: 'reminder', op: 'delete', ids: ['reminder-0'] });
+		expect(writes.some((w) => w.table === 'notification')).toBe(false);
 	});
 });

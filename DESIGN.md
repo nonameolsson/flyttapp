@@ -226,7 +226,11 @@ Coupon-white field, 1px rule-grey border, 3px radius, 0.55rem 0.65rem padding, b
 
 ### Navigation
 
-Shell header: the house-key mark and brand in tracked caps and a sign-out link on one bar, tabs below in condensed caps (shell muted, shell text on hover). The current tab has a 3px underline. Focus inside the header is outlined in shell text. The 4px rule in the light colour closes it. While the page scrolls, the brand bar scrolls away and the tabs and rule stay pinned at the top (CSS `position: sticky` at minus the bar's height; no script, nothing that slides back in). A section menu's desktop column sticks just under them; on the phone its stubs stay above the content, since pinning them too would take a fifth of the screen. The house-key mark is a key whose bow is a house; its window fills with the light colour for 1.4s when a listing is saved (`src/lib/theme/glow.svelte.ts`). The favicon and app icons use the same mark on Lampljus.
+Shell header: the house-key mark and brand in tracked caps, a doorbell that opens the notification list, and a sign-out link on one bar, tabs below in condensed caps (shell muted, shell text on hover). The current tab has a 3px underline. Focus inside the header is outlined in shell text. The 4px rule in the light colour closes it. While the page scrolls, the brand bar scrolls away and the tabs and rule stay pinned at the top (CSS `position: sticky` at minus the bar's height; no script, nothing that slides back in). A section menu's desktop column sticks just under them; on the phone its stubs stay above the content, since pinning them too would take a fifth of the screen. The house-key mark is a key whose bow is a house; its window fills with the light colour for 1.4s when a listing is saved (`src/lib/theme/glow.svelte.ts`). The favicon and app icons use the same mark on Lampljus.
+
+### Notification list
+
+The doorbell (`InboxLink.svelte`) is a 24px line bell in shell muted, shell text when something is unread or the list is open; its count is a small 3px tag in the action colour with a carbon-type figure (at most "9+") and a 2px shell border. The list (`/notifications`) groups notices by day under label-caps headings over a dashed perforation. Each notice is a stock slip: the time typed in carbon behind a dashed perforation, the title in condensed caps, the body muted. Unread slips carry the full keyline and a "Ny" stamp; the whole slip is the tap target.
 
 ### Cards and fieldsets
 

@@ -6,6 +6,7 @@
 	import { areasNeedFetch } from '#lib/area.ts';
 	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
 	import SetupNudge from '#lib/install/SetupNudge.svelte';
+	import InboxLink from '#lib/notifications/InboxLink.svelte';
 	import { rememberLandlordNames } from '#lib/listings/labels.ts';
 	import { pageMove } from '#lib/motion/page-transition.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -116,9 +117,15 @@
 <header class="app-header">
 	<div class="bar">
 		<a href={resolve('/(app)')} class="brand"><HouseKey lit={glow.lit} />{m.app_name()}</a>
-		<form method="POST" action="/logout" class="inline">
-			<button type="submit" class="link">{m.nav_sign_out()}</button>
-		</form>
+		<div class="bar-end">
+			<InboxLink
+				unread={data.unreadNotifications}
+				current={page.route.id === '/(app)/notifications'}
+			/>
+			<form method="POST" action="/logout" class="inline">
+				<button type="submit" class="link">{m.nav_sign_out()}</button>
+			</form>
+		</div>
 	</div>
 	<!-- Load every tab's code up front: there are few, and it keeps taps quick. -->
 	<nav data-sveltekit-preload-code="eager">

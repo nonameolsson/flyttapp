@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { dueReminders, reminderPayloads, remindersHeld } from '#lib/reminders.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 import { deliver } from './alerts.ts';
+import { recordNotifications } from './notifications.ts';
 import type { PushSender } from './push.ts';
 
 /**
@@ -72,12 +73,8 @@ export async function sendReminders(
 		const toSend = due.filter((reminder) => claimedListings.has(reminder.listing.id));
 		if (toSend.length === 0) continue;
 
-		const { delivered, removed } = await deliver(
-			admin,
-			recipient.subscriptions,
-			reminderPayloads(toSend, recipient, now),
-			send
-		);
+		const notices = reminderPayloads(toSend, recipient, now);
+		const { delivered, removed } = await deliver(admin, recipient.subscriptions, notices, send);
 		result.removedSubscriptions += removed;
 
 		const ids = claimed.map((row) => row.id);
@@ -87,6 +84,7 @@ export async function sendReminders(
 				.update({ sent_at: now.toISOString() })
 				.in('id', ids);
 			if (markError) console.error('Marking reminders as sent failed', markError);
+			await recordNotifications(admin, recipient.user_id, notices, now);
 			result.sent += toSend.length;
 		} else {
 			const { error: undoError } = await admin.from('reminder').delete().in('id', ids);
