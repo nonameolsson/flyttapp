@@ -1,0 +1,72 @@
+import type {
+	ContractType,
+	FetchedSourceName,
+	Json,
+	ListingType
+} from '#lib/supabase/database.types.ts';
+import type { SearchArea } from '#lib/area.ts';
+
+/**
+ * A listing in the common model (spec 8), as an adapter returns it. This is
+ * the shape `public.ingest_listings()` expects for each array item.
+ */
+export type NormalizedListing = {
+	external_id: string;
+	url: string;
+	posted_at: string | null;
+	title: string | null;
+	description: string | null;
+	address: string | null;
+	area: string | null;
+	lat: number | null;
+	lng: number | null;
+	type: ListingType;
+	rooms: number | null;
+	size_m2: number | null;
+	rent_sek: number | null;
+	utilities_sek: number | null;
+	balcony: boolean | null;
+	garden: boolean | null;
+	build_year: number | null;
+	renovation_year: number | null;
+	available_from: string | null;
+	available_to: string | null;
+	closes_at: string | null;
+	contract_type: ContractType;
+	furnished: boolean | null;
+	images: string[];
+	/** The source's own record, kept for debugging and later re-mapping. */
+	raw: Json;
+};
+
+export type SourceAdapter = {
+	name: FetchedSourceName;
+	/** Fetches every current listing for the area. Throws when the source cannot be read. */
+	fetchListings: (area: SearchArea, fetcher: typeof fetch) => Promise<NormalizedListing[]>;
+};
+
+/**
+ * How the app identifies itself to sources (spec 5: identify the client
+ * honestly). Points to the public repository, not to any person.
+ */
+export const USER_AGENT =
+	'Flyttapp/0.1 (private household rental search, hourly; +https://github.com/nonameolsson/flyttapp-)';
+
+/** A date (YYYY-MM-DD) from an ISO date-time, or null. */
+export function isoDate(value: string | null | undefined): string | null {
+	if (!value) return null;
+	const match = /^(\d{4}-\d{2}-\d{2})/.exec(value);
+	return match ? match[1] : null;
+}
+
+/** A finite number, or null. */
+export function num(value: unknown): number | null {
+	return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+/** Trimmed text, or null when empty or not a string. */
+export function str(value: unknown): string | null {
+	if (typeof value !== 'string') return null;
+	const trimmed = value.trim();
+	return trimmed === '' ? null : trimmed;
+}

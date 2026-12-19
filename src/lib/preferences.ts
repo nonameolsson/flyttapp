@@ -111,3 +111,28 @@ export function parseSettingsForm(form: FormData): ParsedSettings {
 		}
 	};
 }
+
+/** The slider weights a user can change on the listing feed (spec 6). */
+export const WEIGHT_FIELDS = [
+	'weight_price',
+	'weight_size',
+	'weight_freshness',
+	'weight_condition',
+	'weight_outdoor',
+	'weight_distance',
+	'weight_move_in'
+] as const;
+
+export type WeightField = (typeof WEIGHT_FIELDS)[number];
+export type Weights = Record<WeightField, number>;
+
+/** Reads the slider form; every weight must be a whole number from 0 to 10. */
+export function parseWeightsForm(form: FormData): Weights | null {
+	const weights = {} as Weights;
+	for (const field of WEIGHT_FIELDS) {
+		const value = integer(form, field, 0, 10);
+		if (value === null) return null;
+		weights[field] = value;
+	}
+	return weights;
+}

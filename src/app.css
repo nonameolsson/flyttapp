@@ -216,3 +216,262 @@ ul {
 li {
 	margin-bottom: 0.35rem;
 }
+
+textarea {
+	font: inherit;
+	padding: 0.5rem 0.6rem;
+	border: 1px solid var(--color-border);
+	border-radius: 6px;
+	background: var(--color-bg);
+	color: var(--color-text);
+	width: 100%;
+	resize: vertical;
+}
+
+textarea[aria-invalid='true'],
+select[aria-invalid='true'] {
+	border-color: var(--color-error);
+}
+
+button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+button.danger {
+	background: var(--color-error);
+	color: var(--color-surface);
+}
+
+a.button {
+	display: inline-block;
+	font-weight: 600;
+	padding: 0.55rem 1rem;
+	border-radius: 6px;
+	background: var(--color-accent);
+	color: var(--color-accent-text);
+	text-decoration: none;
+}
+
+.small {
+	font-size: 0.875rem;
+}
+
+.warning {
+	background: color-mix(in srgb, var(--color-error) 10%, var(--color-surface));
+	border-left: 3px solid var(--color-error);
+	padding: 0.5rem 0.75rem;
+	border-radius: 4px;
+}
+
+/* Listing feed (spec 7.2) */
+
+.feed-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+}
+
+.weights summary {
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.weights form {
+	margin: 0.5rem 0 0;
+}
+
+label.slider {
+	font-weight: 500;
+}
+
+.slider-row {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+}
+
+.slider-row input[type='range'] {
+	padding: 0;
+	accent-color: var(--color-accent);
+}
+
+.slider-row output {
+	min-width: 1.5rem;
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+
+.filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: 0.75rem;
+	margin-bottom: 0.75rem;
+}
+
+.filters label:not(.checkbox) {
+	min-width: 10rem;
+}
+
+.listings {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+}
+
+.listing-card {
+	display: grid;
+	grid-template-columns: 7rem 1fr;
+	gap: 0.75rem;
+	padding: 0.75rem;
+}
+
+.listing-card.dimmed {
+	opacity: 0.65;
+}
+
+.listing-card img,
+.listing-card .no-image {
+	width: 7rem;
+	height: 5.5rem;
+	object-fit: cover;
+	border-radius: 6px;
+	background: var(--color-border);
+}
+
+.listing-body p {
+	margin: 0.15rem 0;
+}
+
+.listing-top {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 0.5rem;
+}
+
+.listing-name {
+	font-weight: 700;
+}
+
+.facts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem 0.75rem;
+}
+
+.tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.3rem;
+}
+
+.badge {
+	display: inline-block;
+	font-size: 0.8rem;
+	padding: 0.05rem 0.45rem;
+	border-radius: 999px;
+	border: 1px solid var(--color-border);
+}
+
+.badge.warn {
+	border-color: var(--color-error);
+	color: var(--color-error);
+}
+
+.score {
+	min-width: 2.5rem;
+	text-align: center;
+	font-weight: 700;
+	padding: 0.15rem 0.5rem;
+	border-radius: 6px;
+	background: var(--color-border);
+	font-variant-numeric: tabular-nums;
+}
+
+.score.high {
+	background: var(--color-success);
+	color: var(--color-surface);
+}
+
+.score.mid {
+	background: var(--color-accent);
+	color: var(--color-accent-text);
+}
+
+.score.big {
+	font-size: 1.5rem;
+}
+
+@media (max-width: 30rem) {
+	.listing-card {
+		grid-template-columns: 1fr;
+	}
+
+	.listing-card img,
+	.listing-card .no-image {
+		width: 100%;
+		height: 10rem;
+	}
+}
+
+/* Listing detail */
+
+.gallery {
+	display: flex;
+	gap: 0.5rem;
+	overflow-x: auto;
+	margin-bottom: 1rem;
+}
+
+.gallery img {
+	height: 12rem;
+	border-radius: 6px;
+}
+
+.breakdown {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+.breakdown th,
+.breakdown td {
+	text-align: left;
+	padding: 0.35rem 0.25rem;
+	border-bottom: 1px solid var(--color-border);
+	vertical-align: top;
+}
+
+.breakdown th[scope='row'] {
+	font-weight: 500;
+}
+
+.breakdown th[scope='row'] .small {
+	display: block;
+}
+
+.breakdown meter {
+	width: 5rem;
+}
+
+.facts-list {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: 0.3rem 1rem;
+	margin: 0;
+}
+
+.facts-list dt {
+	font-weight: 500;
+}
+
+.facts-list dd {
+	margin: 0;
+}
+
+.description {
+	white-space: pre-line;
+}

@@ -1,0 +1,196 @@
+import { describe, expect, it } from 'vitest';
+import { SIMRISHAMN } from './area.ts';
+import {
+	distanceKm,
+	scoreListing,
+	type ScoringListing,
+	type ScoringPreferences
+} from './scoring.ts';
+
+const NOW = new Date('2026-12-19T12:00:00Z');
+
+const prefs: ScoringPreferences = {
+	weight_price: 5,
+	weight_size: 5,
+	weight_freshness: 5,
+	weight_condition: 5,
+	weight_outdoor: 5,
+	weight_distance: 5,
+	weight_move_in: 5,
+	rent_min: 8000,
+	rent_max: 10000,
+	over_budget_pct: 10,
+	include_utilities: true,
+	radius_km: 15,
+	rooms_min: 2,
+	rooms_max: 4,
+	target_move_in: null
+};
+
+/** A made-up listing in central Simrishamn. */
+function listing(overrides: Partial<ScoringListing> = {}): ScoringListing {
+	return {
+		title: null,
+		description: null,
+		lat: SIMRISHAMN.center.lat,
+		lng: SIMRISHAMN.center.lng,
+		rooms: 3,
+		rent_sek: 8000,
+		utilities_sek: null,
+		balcony: null,
+		garden: true,
+		build_year: null,
+		renovation_year: null,
+		available_from: null,
+		first_seen_at: '2026-12-19T08:00:00Z',
+		sources: [],
+		...overrides
+	};
+}
+
+function factor(result: ReturnType<typeof scoreListing>, name: string) {
+	return result.factors.find((f) => f.factor === name)!;
+}
+
+describe('scoreListing', () => {
+	it('gives 100 for a perfect listing when only known factors are weighted', () => {
+		const result = scoreListing(
+			listing({ description: 'Nyrenoverad trea med trädgård' }),
+			{ ...prefs, weight_move_in: 0 },
+			SIMRISHAMN,
+			NOW
+		);
+		expect(result.score).toBe(100);
+		expect(result.missing).toEqual([]);
+		expect(result.hidden).toBeNull();
+	});
+
+	it('uses the plain weighted average from spec 6', () => {
+		// Price 0.5 (9,500 of 8,000–11,000) weighted 10, size 1 weighted 5, the rest off.
+		const result = scoreListing(
+			listing({ rent_sek: 9500 }),
+			{
+				...prefs,
+				weight_price: 10,
+				weight_size: 5,
+				weight_freshness: 0,
+				weight_condition: 0,
+				weight_outdoor: 0,
+				weight_distance: 0,
+				weight_move_in: 0
+			},
+			SIMRISHAMN,
+			NOW
+		);
+		expect(result.score).toBe(Math.round((100 * (10 * 0.5 + 5 * 1)) / 15));
+	});
+
+	it('gives 50 when every weight is zero', () => {
+		const zero = { ...prefs };
+		for (const key of Object.keys(zero) as (keyof ScoringPreferences)[]) {
+			if (key.startsWith('weight_')) (zero as Record<string, unknown>)[key] = 0;
+		}
+		expect(scoreListing(listing(), zero, SIMRISHAMN, NOW).score).toBe(50);
+	});
+
+	it('scores price from the low budget mark to the max plus the allowance', () => {
+		expect(
+			factor(scoreListing(listing({ rent_sek: 7000 }), prefs, SIMRISHAMN, NOW), 'price').value
+		).toBe(1);
+		expect(
+			factor(scoreListing(listing({ rent_sek: 11000 }), prefs, SIMRISHAMN, NOW), 'price').value
+		).toBe(0);
+	});
+
+	it('adds stated utilities to the rent only when the user counts them', () => {
+		const withUtilities = listing({ rent_sek: 9500, utilities_sek: 800 });
+		expect(scoreListing(withUtilities, prefs, SIMRISHAMN, NOW).effectiveRent).toBe(10300);
+		expect(
+			scoreListing(withUtilities, { ...prefs, include_utilities: false }, SIMRISHAMN, NOW)
+				.effectiveRent
+		).toBe(9500);
+	});
+
+	it('notes over-budget listings and hides those past the allowance', () => {
+		const over = scoreListing(listing({ rent_sek: 10500 }), prefs, SIMRISHAMN, NOW);
+		expect(over.overBudget).toBe(true);
+		expect(over.hidden).toBeNull();
+
+		const tooExpensive = scoreListing(listing({ rent_sek: 11500 }), prefs, SIMRISHAMN, NOW);
+		expect(tooExpensive.hidden).toBe('over_budget');
+	});
+
+	it('hides listings outside the radius', () => {
+		// About 20 km west of Simrishamn.
+		const far = listing({ lat: 55.55, lng: 14.03 });
+		expect(scoreListing(far, prefs, SIMRISHAMN, NOW).hidden).toBe('too_far');
+		expect(scoreListing(far, { ...prefs, radius_km: 25 }, SIMRISHAMN, NOW).hidden).toBeNull();
+	});
+
+	it('gives missing data a neutral 0.5 and marks it', () => {
+		const result = scoreListing(
+			listing({ rent_sek: null, rooms: null, lat: null, lng: null, garden: null }),
+			prefs,
+			SIMRISHAMN,
+			NOW
+		);
+		for (const name of ['price', 'size', 'distance', 'outdoor', 'condition']) {
+			expect(factor(result, name)).toMatchObject({ value: 0.5, missing: true });
+		}
+		expect(result.hidden).toBeNull();
+	});
+
+	it('scores rooms outside the preferred range lower', () => {
+		expect(
+			factor(scoreListing(listing({ rooms: 5 }), prefs, SIMRISHAMN, NOW), 'size').value
+		).toBeCloseTo(2 / 3);
+		expect(
+			factor(scoreListing(listing({ rooms: 1 }), prefs, SIMRISHAMN, NOW), 'size').value
+		).toBeCloseTo(2 / 3);
+	});
+
+	it('lets freshness decay over two weeks from the posting date', () => {
+		const week = listing({ sources: [{ posted_at: '2026-12-12T09:00:00Z' }] });
+		expect(factor(scoreListing(week, prefs, SIMRISHAMN, NOW), 'freshness').value).toBe(0.5);
+		const old = listing({ sources: [{ posted_at: '2026-11-01T09:00:00Z' }] });
+		expect(factor(scoreListing(old, prefs, SIMRISHAMN, NOW), 'freshness').value).toBe(0);
+	});
+
+	it('reads condition from the text first, then the year', () => {
+		const renovated = listing({ description: 'Nyrenoverad lägenhet', build_year: 1960 });
+		const worn = listing({ description: 'Lägenheten är sliten', build_year: 2024 });
+		const yearOnly = listing({ build_year: 2024 });
+		const c = (l: ScoringListing) => factor(scoreListing(l, prefs, SIMRISHAMN, NOW), 'condition');
+		expect(c(renovated).value).toBeGreaterThan(c(worn).value);
+		expect(c(yearOnly)).toMatchObject({ value: 1, missing: false });
+		expect(c(listing({ condition: 'poor' })).value).toBeCloseTo(0.1);
+	});
+
+	it('scores garden above balcony above neither', () => {
+		const o = (l: ScoringListing) =>
+			factor(scoreListing(l, prefs, SIMRISHAMN, NOW), 'outdoor').value;
+		expect(o(listing({ garden: true }))).toBe(1);
+		expect(o(listing({ garden: null, balcony: true }))).toBe(0.7);
+		expect(o(listing({ garden: false, balcony: false }))).toBe(0);
+	});
+
+	it('scores move-in against the target date, neutral without one', () => {
+		const l = listing({ available_from: '2027-04-01' });
+		expect(factor(scoreListing(l, prefs, SIMRISHAMN, NOW), 'move_in')).toMatchObject({
+			value: 0.5,
+			missing: false
+		});
+		const target = { ...prefs, target_move_in: '2027-04-01' };
+		expect(factor(scoreListing(l, target, SIMRISHAMN, NOW), 'move_in').value).toBe(1);
+		const far = listing({ available_from: '2027-12-01' });
+		expect(factor(scoreListing(far, target, SIMRISHAMN, NOW), 'move_in').value).toBe(0);
+	});
+});
+
+describe('distanceKm', () => {
+	it('measures roughly the distance from Simrishamn to Kivik', () => {
+		const km = distanceKm(SIMRISHAMN.center, { lat: 55.684, lng: 14.231 });
+		expect(km).toBeGreaterThan(15);
+		expect(km).toBeLessThan(18);
+	});
+});

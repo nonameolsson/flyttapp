@@ -18,8 +18,10 @@ vocabulary for features; refer to them in issues, PRs and commits.
 
 The app foundation is in place: SvelteKit + TypeScript scaffold, Supabase
 schema with row-level security, invite-only sign-in, one household with two
-members, and per-user settings. Listings, scoring and the rest of milestone 1
-(spec section 11) come next, on top of this.
+members, and per-user settings. On top of it: listings (manual entry with
+Facebook paste, hourly fetching from Qasa and Simrishamns Bostäder) and
+per-user scoring with sliders. Status and notes (spec 7.3) finish milestone 1
+(spec section 11).
 
 - The stack is decided (spec sections 9 and 13): **SvelteKit 3 with
   TypeScript** as a PWA, **Supabase** (Postgres, Auth, row-level security,
@@ -54,6 +56,13 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/hooks.server.ts`: language (Paraglide), the Supabase client per request,
   and the login guard. Public paths are listed in `src/lib/auth.ts`.
 - `src/lib/server/`: server-only code (Supabase clients, locale cookie).
+- `src/lib/server/sources/`: one adapter per listing source, mapping into the
+  common listing model; `index.ts` runs them for `/api/fetch-listings`, which
+  saves through the `ingest_listings()` database function.
+- `src/lib/scoring.ts`: the score (spec 6). Pure, so the feed recomputes it
+  in the browser when a slider moves.
+- `src/lib/listings/`: listing text parsing (Facebook paste, condition
+  keywords), the manual entry form and display labels.
 - `src/lib/supabase/database.types.ts`: hand-written types for the schema;
   update them with every migration.
 - `src/env.ts`: environment variables (SvelteKit 3 `defineEnvVars`), read via

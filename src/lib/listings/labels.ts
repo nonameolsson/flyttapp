@@ -1,0 +1,75 @@
+import { m } from '#lib/paraglide/messages.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
+import type { Factor } from '#lib/scoring.ts';
+import type { ContractType, ListingSourceName, ListingType } from '#lib/supabase/database.types.ts';
+
+/** UI text for listing values, in the user's language. */
+
+export const factorLabel: Record<Factor, () => string> = {
+	price: () => m.factor_price(),
+	size: () => m.factor_size(),
+	freshness: () => m.factor_freshness(),
+	condition: () => m.factor_condition(),
+	outdoor: () => m.factor_outdoor(),
+	distance: () => m.factor_distance(),
+	move_in: () => m.factor_move_in()
+};
+
+export const factorHint: Record<Factor, () => string> = {
+	price: () => m.factor_price_hint(),
+	size: () => m.factor_size_hint(),
+	freshness: () => m.factor_freshness_hint(),
+	condition: () => m.factor_condition_hint(),
+	outdoor: () => m.factor_outdoor_hint(),
+	distance: () => m.factor_distance_hint(),
+	move_in: () => m.factor_move_in_hint()
+};
+
+export const typeLabel: Record<ListingType, () => string> = {
+	apartment: () => m.listing_type_apartment(),
+	house: () => m.listing_type_house(),
+	room: () => m.listing_type_room(),
+	other: () => m.listing_type_other()
+};
+
+export const contractLabel: Record<ContractType, () => string> = {
+	first_hand: () => m.listing_contract_first_hand(),
+	second_hand: () => m.listing_contract_second_hand(),
+	unknown: () => m.listing_contract_unknown()
+};
+
+export const sourceLabel: Record<ListingSourceName, () => string> = {
+	manual: () => m.source_manual(),
+	facebook: () => m.source_facebook(),
+	qasa: () => m.source_qasa(),
+	simrishamns_bostader: () => m.source_simrishamns_bostader()
+};
+
+function locale(): string {
+	return getLocale() === 'sv' ? 'sv-SE' : 'en-GB';
+}
+
+/** "8 500 kr/mån" or "SEK 8,500/month". */
+export function formatRent(value: number): string {
+	return m.listing_rent_per_month({ rent: Math.round(value).toLocaleString(locale()) });
+}
+
+/** "2,5" in Swedish, "2.5" in English. */
+export function formatNumber(value: number): string {
+	return value.toLocaleString(locale(), { maximumFractionDigits: 1 });
+}
+
+/** A date (YYYY-MM-DD or ISO date-time) for display. */
+export function formatDate(value: string): string {
+	const date = value.length === 10 ? new Date(`${value}T00:00:00Z`) : new Date(value);
+	return date.toLocaleDateString(locale(), { timeZone: 'UTC' });
+}
+
+/** Title for a listing: address, else its own title, else its type. */
+export function listingName(listing: {
+	address: string | null;
+	title: string | null;
+	type: ListingType;
+}): string {
+	return listing.address ?? listing.title ?? typeLabel[listing.type]();
+}
