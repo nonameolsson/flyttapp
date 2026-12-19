@@ -136,3 +136,16 @@ export function parseAreaForm(form: FormData, known: Iterable<string>): ParsedAr
 		}
 	};
 }
+
+/**
+ * Whether the household's areas changed since listings were last fetched for
+ * them, so the app fetches at once instead of at the next hourly run.
+ */
+export function areasNeedFetch(household: {
+	areas_changed_at?: string | null;
+	areas_fetched_at?: string | null;
+}): boolean {
+	if (!household.areas_changed_at) return false;
+	if (!household.areas_fetched_at) return true;
+	return Date.parse(household.areas_changed_at) > Date.parse(household.areas_fetched_at);
+}

@@ -189,6 +189,10 @@ export type Database = {
 					move_in_deposit_months: number;
 					move_in_moving_help: number;
 					move_in_other: number;
+					/** When a search area was last added, changed or removed (spec 7.10). */
+					areas_changed_at: string | null;
+					/** When a fetch for the household's areas last started. */
+					areas_fetched_at: string | null;
 				};
 				Insert: never;
 				Update: {
@@ -687,6 +691,11 @@ export type Database = {
 			ingest_listings: {
 				Args: { p_source: FetchedSourceName; p_listings: Json; p_household?: string };
 				Returns: { found: number; new: number };
+			};
+			/** Claims a fetch for a household whose areas changed; with no household, marks all as fetched (spec 7.10). */
+			claim_area_refresh: {
+				Args: { p_household?: string };
+				Returns: boolean;
 			};
 			save_push_subscription: {
 				Args: { p_endpoint: string; p_p256dh: string; p_auth: string };

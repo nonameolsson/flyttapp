@@ -45,6 +45,8 @@
 	import { monthlyCost, rentCheck } from '#lib/costs.ts';
 	import RentCheckBadge from '#lib/listings/RentCheckBadge.svelte';
 	import { glow } from '#lib/theme/glow.svelte.ts';
+	import { areasNeedFetch } from '#lib/area.ts';
+	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -217,6 +219,10 @@
 			sources: data.failingSources.map((s) => sourceText(s)).join(', ')
 		})}
 	</p>
+{/if}
+
+{#if areaRefresh.running || areasNeedFetch(data.household)}
+	<p class="fetching" role="status">{m.feed_areas_fetching()}</p>
 {/if}
 
 {#if data.areas.length === 0}

@@ -217,6 +217,12 @@ before any write to production (data, schema, env vars, deploys).
   push alerts (`alert` rows) and reminders (`reminder` rows). It answers 502
   only when every source failed; its JSON answer (`results`, `alerts`,
   `reminders`) lands in `net._http_response`.
+- **Changed search areas:** a trigger stamps `household.areas_changed_at`
+  when an area is added, changed or removed. The (app) layout sees that it
+  is newer than `areas_fetched_at` and calls `POST /api/refresh-areas`,
+  which claims the fetch (`claim_area_refresh()`) and runs every source for
+  that household only, without `scrape_run` rows. The hourly run marks every
+  household as fetched when it starts.
 - **Errors in the app** are logged with `console.error` and show up in
   Vercel's runtime logs. Database functions raise short codes
   (`src/lib/errors.ts`); PostgREST errors such as `PGRST200` (unknown

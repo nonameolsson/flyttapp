@@ -54,14 +54,18 @@ export type SourceResult = {
 /** A household and the search areas it fetches for (spec 7.10). */
 export type HouseholdAreas = { id: string; areas: SourceArea[] };
 
-/** Every household with its search areas, read with the secret key. */
+/** Every household (or only the given one) with its search areas, read with the secret key. */
 export async function loadHouseholdAreas(
-	admin: SupabaseClient<Database>
+	admin: SupabaseClient<Database>,
+	householdId?: string
 ): Promise<HouseholdAreas[]> {
-	const [households, areas] = await Promise.all([
-		admin.from('household').select('id'),
-		admin.from('search_area').select('household_id, name, qasa_area, landlords')
-	]);
+	let householdQuery = admin.from('household').select('id');
+	let areaQuery = admin.from('search_area').select('household_id, name, qasa_area, landlords');
+	if (householdId) {
+		householdQuery = householdQuery.eq('id', householdId);
+		areaQuery = areaQuery.eq('household_id', householdId);
+	}
+	const [households, areas] = await Promise.all([householdQuery, areaQuery]);
 	if (households.error) throw new Error(`Loading households failed: ${households.error.message}`);
 	if (areas.error) throw new Error(`Loading search areas failed: ${areas.error.message}`);
 
@@ -100,13 +104,16 @@ function keysFor(adapter: SourceAdapter, areas: SourceArea[]): string[] {
  * gets an empty run, so its listings from there are marked removed.
  *
  * One failing source does not stop the others. Each source that some
- * household uses is logged in `scrape_run` for the source health status.
+ * household uses is logged in `scrape_run` for the source health status,
+ * unless `log` is false (a run for one household's changed areas, whose
+ * counts would not describe the source).
  */
 export async function runSources(
 	admin: SupabaseClient<Database>,
 	fetcher: typeof fetch = fetch,
 	adapters: SourceAdapter[] = ADAPTERS,
-	households?: HouseholdAreas[]
+	households?: HouseholdAreas[],
+	{ log = true }: { log?: boolean } = {}
 ): Promise<SourceResult[]> {
 	const targets = households ?? (await loadHouseholdAreas(admin));
 	const results: SourceResult[] = [];
@@ -155,6 +162,8 @@ export async function runSources(
 
 		// A source no household uses is not reported.
 		if (allKeys.length === 0 && !result.error) continue;
+		results.push(result);
+		if (!log) continue;
 
 		const { error: logError } = await admin.from('scrape_run').insert({
 			source: adapter.name,
@@ -166,8 +175,6 @@ export async function runSources(
 			errors: result.error
 		});
 		if (logError) console.error('Logging the fetch run failed', logError);
-
-		results.push(result);
 	}
 
 	return results;

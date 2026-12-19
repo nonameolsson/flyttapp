@@ -3,6 +3,8 @@
 	import { onNavigate } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { untrack } from 'svelte';
+	import { areasNeedFetch } from '#lib/area.ts';
+	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
 	import SetupNudge from '#lib/install/SetupNudge.svelte';
 	import { rememberLandlordNames } from '#lib/listings/labels.ts';
 	import { pageMove } from '#lib/motion/page-transition.ts';
@@ -16,6 +18,15 @@
 	// On the server too, before the pages render; again when the data changes.
 	rememberLandlordNames(untrack(() => data.landlordNames));
 	$effect.pre(() => rememberLandlordNames(data.landlordNames));
+
+	// A search area was added, changed or removed since the last fetch: fetch
+	// for it now rather than at the next hourly run (spec 7.10).
+	$effect(() => {
+		const { areas_changed_at } = data.household;
+		if (areas_changed_at && areasNeedFetch(data.household)) {
+			untrack(() => void areaRefresh.start(areas_changed_at));
+		}
+	});
 
 	type Link = {
 		route: '/(app)' | '/(app)/finances' | '/(app)/household' | '/(app)/settings' | '/(app)/admin';
