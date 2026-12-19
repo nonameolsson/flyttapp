@@ -921,6 +921,15 @@ li {
 	border-radius: var(--radius);
 }
 
+/* A fetch in progress: a plain slip, not a warning */
+.fetching {
+	background: var(--color-surface);
+	border: 1px solid var(--color-border);
+	color: var(--color-text);
+	padding: 0.55rem 0.75rem;
+	border-radius: var(--radius);
+}
+
 /* Tab caps: source and data labels */
 
 .badge {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseAreaForm, parseCoordinates, suggestQasaArea } from './area.ts';
+import { areasNeedFetch, parseAreaForm, parseCoordinates, suggestQasaArea } from './area.ts';
 
 function form(fields: Record<string, string | string[]>): FormData {
 	const data = new FormData();
@@ -97,5 +97,31 @@ describe('parseAreaForm', () => {
 			ok: false,
 			errors: { name: true, center: true, qasa_area: true }
 		});
+	});
+});
+
+describe('areasNeedFetch', () => {
+	it('is due when the areas changed after the last fetch', () => {
+		expect(
+			areasNeedFetch({
+				areas_changed_at: '2026-12-19T16:40:00Z',
+				areas_fetched_at: '2026-12-19T16:07:00Z'
+			})
+		).toBe(true);
+		expect(
+			areasNeedFetch({ areas_changed_at: '2026-12-19T16:40:00Z', areas_fetched_at: null })
+		).toBe(true);
+	});
+
+	it('is not due once fetched, or before anything changed', () => {
+		expect(
+			areasNeedFetch({
+				areas_changed_at: '2026-12-19T16:40:00Z',
+				areas_fetched_at: '2026-12-19T16:40:05Z'
+			})
+		).toBe(false);
+		expect(areasNeedFetch({ areas_changed_at: null, areas_fetched_at: null })).toBe(false);
+		// Before the migration the columns are missing.
+		expect(areasNeedFetch({})).toBe(false);
 	});
 });

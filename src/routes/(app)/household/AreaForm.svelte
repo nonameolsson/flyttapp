@@ -215,7 +215,7 @@
 			</button>
 		{/if}
 	</div>
-	{#if saved}<p role="status" class="success">{m.area_saved()}</p>{/if}
+	{#if saved}<p role="status" class="success">{m.area_saved_fetching()}</p>{/if}
 </form>
 
 <style>

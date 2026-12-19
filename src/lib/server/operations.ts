@@ -3,7 +3,12 @@ import type { Database } from '#lib/supabase/database.types.ts';
 import { sendAlerts, type AlertRunResult } from './alerts.ts';
 import { vapidDetails, webPushSender } from './push.ts';
 import { sendReminders, type ReminderRunResult } from './reminders.ts';
-import { loadAdapters, runSources, type SourceResult } from './sources/index.ts';
+import {
+	loadAdapters,
+	loadHouseholdAreas,
+	runSources,
+	type SourceResult
+} from './sources/index.ts';
 
 /**
  * The jobs behind /api/fetch-listings, shared with the admin page so a run
@@ -18,9 +23,45 @@ export async function fetchListings(
 	const all = await loadAdapters(admin);
 	const adapters = source ? all.filter((adapter) => adapter.name === source) : all;
 	if (adapters.length === 0) throw new Error(`Unknown source: ${source}`);
+	if (!source) {
+		// A full run covers every household's areas as they are now, so no
+		// household needs a fetch of its own for a change made before it.
+		const { error } = await admin.rpc('claim_area_refresh', {});
+		// Before the area refresh migration is applied the function is missing.
+		if (error) console.error('Marking areas as fetched failed', error.message);
+	}
 	const results = await runSources(admin, fetch, adapters);
 	for (const result of results) {
 		if (result.error) console.error(`Fetching ${result.source} failed: ${result.error}`);
+	}
+	return results;
+}
+
+/**
+ * Fetches every source for one household whose search areas changed since
+ * its last fetch (spec 7.10), so the feed follows a new or changed area at
+ * once instead of at the next hourly run. Listings the areas no longer cover
+ * are marked removed, as in the hourly run. Returns null when nothing was due
+ * (or another tab already started it).
+ */
+export async function refreshHouseholdAreas(
+	admin: SupabaseClient<Database>,
+	householdId: string
+): Promise<SourceResult[] | null> {
+	const { data: claimed, error } = await admin.rpc('claim_area_refresh', {
+		p_household: householdId
+	});
+	if (error) throw new Error(`Claiming the area fetch failed: ${error.message}`);
+	if (!claimed) return null;
+
+	const [adapters, households] = await Promise.all([
+		loadAdapters(admin),
+		loadHouseholdAreas(admin, householdId)
+	]);
+	const results = await runSources(admin, fetch, adapters, households, { log: false });
+	for (const result of results) {
+		if (result.error)
+			console.error(`Fetching ${result.source} for new areas failed: ${result.error}`);
 	}
 	return results;
 }

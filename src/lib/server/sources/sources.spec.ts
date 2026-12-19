@@ -498,4 +498,23 @@ describe('runSources', () => {
 		expect(results).toEqual([]);
 		expect(insert).not.toHaveBeenCalled();
 	});
+
+	it('does not log a run for one household', async () => {
+		const { admin, rpc, insert } = fakeAdmin();
+		const adapter: SourceAdapter = {
+			name: 'qasa',
+			keyFor: qasa.keyFor,
+			fetchListings: () => Promise.resolve([listing('s1')])
+		};
+		const results = await runSources(
+			admin as never,
+			fetch,
+			[adapter],
+			[{ id: 'house-a', areas: [SIMRISHAMN] }],
+			{ log: false }
+		);
+		expect(results).toEqual([{ source: 'qasa', found: 1, new: 1, error: null }]);
+		expect(rpc).toHaveBeenCalledTimes(1);
+		expect(insert).not.toHaveBeenCalled();
+	});
 });
