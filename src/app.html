@@ -5,6 +5,13 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
 		%sveltekit.head%
+		<script>
+			// Keeps the browser's install offer until the app starts (src/lib/install/state.svelte.ts).
+			addEventListener('beforeinstallprompt', function (event) {
+				event.preventDefault();
+				window.__installPrompt = event;
+			});
+		</script>
 	</head>
 	<body data-sveltekit-preload-data="hover">
 		<div style="display: contents">%sveltekit.body%</div>

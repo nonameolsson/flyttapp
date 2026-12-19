@@ -132,19 +132,23 @@ export async function sendAlerts(
 }
 
 /**
- * Sends the test notification to every device where the member turned
- * notifications on. Returns how many devices received it.
+ * Sends the test notification to the member's devices, or only to the one
+ * with `endpoint` (the device the member is testing from). Returns how many
+ * devices received it; a device the push service no longer knows is removed.
  */
 export async function sendTestNotification(
 	admin: SupabaseClient<Database>,
 	userId: string,
 	language: Language,
-	send: PushSender
+	send: PushSender,
+	endpoint?: string
 ): Promise<number> {
-	const { data: targets, error } = await admin
+	let query = admin
 		.from('push_subscription')
 		.select('id, endpoint, p256dh, auth')
 		.eq('user_id', userId);
+	if (endpoint) query = query.eq('endpoint', endpoint);
+	const { data: targets, error } = await query;
 	if (error) throw new Error(`Loading push subscriptions failed: ${error.message}`);
 
 	let sent = 0;

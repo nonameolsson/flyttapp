@@ -77,7 +77,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   in the browser when a slider moves.
 - `src/lib/alerts.ts`: which listings alert whom, quiet hours and the
   notification text (spec 7.4); `src/lib/server/alerts.ts` and `push.ts` send
-  them, `src/lib/push/` turns notifications on in the browser.
+  them, `src/lib/push/` turns notifications on in the browser and holds the
+  settings page's "This device" card.
+- `src/lib/device.ts`: which phone and browser this is, and how it installs
+  the app (pure, tested); `src/lib/install/` holds the live install state
+  (`beforeinstallprompt`, caught early in `src/app.html`), the illustrated
+  install steps and the setup slip on the feed.
 - `src/lib/finance/`: finance forms, summary options and the landlord summary
   text (`summary.ts`) that the page, the share link (`src/routes/s/[token]`,
   public) and the PDF (`src/lib/server/summary-pdf.ts`) all render. The
