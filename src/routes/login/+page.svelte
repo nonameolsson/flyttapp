@@ -21,13 +21,19 @@
 	{#if !sent}
 		<h2>{m.login_title()}</h2>
 		<p>{m.login_intro()}</p>
-		<form method="POST" action="?/send" use:enhance>
+		<form method="POST" action="?/password" use:enhance>
 			<label>
 				{m.login_email_label()}
-				<input type="email" name="email" value={email} autocomplete="email" required />
+				<input type="email" name="email" value={email} autocomplete="username" required />
+			</label>
+			<label>
+				{m.login_password_label()}
+				<input type="password" name="password" autocomplete="current-password" />
+				<span class="muted small">{m.login_password_hint()}</span>
 			</label>
 			{#if error}<p class="error" role="alert">{error}</p>{/if}
-			<button type="submit">{m.login_send_link()}</button>
+			<button type="submit">{m.login_with_password()}</button>
+			<button type="submit" formaction="?/send" class="link">{m.login_send_link_instead()}</button>
 		</form>
 	{:else}
 		<p role="status">{m.login_link_sent({ email })}</p>

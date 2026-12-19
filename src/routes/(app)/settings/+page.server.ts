@@ -1,4 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
+import { checkNewPassword } from '#lib/password.ts';
 import { parseSettingsForm } from '#lib/preferences.ts';
 import { setLocaleCookie } from '#lib/server/locale.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -18,7 +19,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 };
 
 export const actions: Actions = {
-	default: async ({ request, locals, cookies }) => {
+	save: async ({ request, locals, cookies }) => {
 		const form = await request.formData();
 		const parsed = parseSettingsForm(form);
 		if (!parsed.ok) {
@@ -44,5 +45,33 @@ export const actions: Actions = {
 		// Redirect so the page renders again in the (possibly new) language.
 		setLocaleCookie(cookies, language);
 		redirect(303, '/settings?saved');
+	},
+
+	/** Sets or changes the member's own password (spec 7.1). */
+	password: async ({ request, locals }) => {
+		const form = await request.formData();
+		const password = form.get('password');
+		const confirmation = form.get('password_confirm');
+		if (typeof password !== 'string' || typeof confirmation !== 'string') {
+			return fail(400, { passwordProblem: 'too_short' as const });
+		}
+
+		const problem = checkNewPassword(password, confirmation);
+		if (problem) return fail(400, { passwordProblem: problem });
+
+		const { error: updateError } = await locals.supabase.auth.updateUser({ password });
+		if (updateError) {
+			console.error('Setting password failed', updateError.code, updateError.message);
+			const passwordProblem =
+				updateError.code === 'same_password'
+					? ('same' as const)
+					: updateError.code === 'weak_password'
+						? ('weak' as const)
+						: updateError.code === 'reauthentication_needed'
+							? ('reauthenticate' as const)
+							: ('failed' as const);
+			return fail(400, { passwordProblem });
+		}
+		return { passwordSaved: true };
 	}
 };

@@ -32,15 +32,58 @@ export const actions: Actions = {
 		});
 
 		if (error) {
+			console.error('Sending sign-in email failed', error.code, error.message);
 			const notInvited =
 				error.code === 'otp_disabled' || /signups? not allowed/i.test(error.message);
+			const rateLimited = error.code === 'over_email_send_rate_limit' || error.status === 429;
 			return fail(400, {
 				email,
-				error: notInvited ? m.login_not_invited() : m.login_error_send()
+				error: notInvited
+					? m.login_not_invited()
+					: rateLimited
+						? m.login_error_rate_limit()
+						: m.login_error_send()
 			});
 		}
 
 		return { sent: true, email };
+	},
+
+	// Signs in with the member's own password, if they have set one (spec 7.1).
+	password: async ({ request, locals, cookies }) => {
+		const form = await request.formData();
+		const email = readEmail(form);
+		// Passwords are not trimmed: spaces may be part of them.
+		const password = form.get('password');
+		if (!EMAIL_PATTERN.test(email)) {
+			return fail(400, { email, error: m.error_invalid_email() });
+		}
+		if (typeof password !== 'string' || password === '') {
+			return fail(400, { email, error: m.login_password_missing() });
+		}
+
+		const { data, error } = await locals.supabase.auth.signInWithPassword({ email, password });
+		if (error || !data.user) {
+			if (error && error.code !== 'invalid_credentials') {
+				console.error('Password sign-in failed', error.code, error.message);
+			}
+			return fail(400, {
+				email,
+				error:
+					error?.code === 'invalid_credentials' || !error
+						? m.login_password_wrong()
+						: m.error_generic()
+			});
+		}
+
+		const { data: profile } = await locals.supabase
+			.from('profile')
+			.select('language')
+			.eq('id', data.user.id)
+			.single();
+		if (profile) setLocaleCookie(cookies, profile.language);
+
+		redirect(303, '/');
 	},
 
 	// Signs in with the code from the email, for when the link opens in another
