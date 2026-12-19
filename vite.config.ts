@@ -11,7 +11,10 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			// Run server code in Frankfurt, next to the Supabase database (eu-central-1)
+			// and the household in Sweden. The default, iad1 in the US, added a
+			// transatlantic round trip to every database query on every page.
+			adapter: adapter({ regions: ['fra1'] })
 		}),
 
 		paraglideVitePlugin({
