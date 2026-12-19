@@ -24,7 +24,8 @@ per-user scoring with sliders, and status tracking, shared notes and "not
 interested" per listing (spec 7.3). That completes milestone 1 (spec section
 11). Milestone 2 has started with push alerts (spec 7.4): after each hourly
 fetch the same endpoint sends web push for new listings above each member's
-threshold, holding them during quiet hours. Search areas (spec 7.10) are
+threshold, holding them during quiet hours, and reminders before a last
+application day or a viewing (spec 7.7). Search areas (spec 7.10) are
 built early: each household picks its towns from a list of Swedish towns and
 sets Qasa areas and local landlords under Household > Sökområden, and receives only its own areas' listings. Boio is a
 third source (every area, by name), MKB Fastighets AB (Malmö) a second
@@ -106,6 +107,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   notification text (spec 7.4); `src/lib/server/alerts.ts` and `push.ts` send
   them, `src/lib/push/` turns notifications on in the browser and holds the
   settings page's "This device" card.
+- `src/lib/reminders.ts`: which reminders are due for whom (before a last
+  application day or a viewing, after days in Saved, a removed listing) and
+  their text (spec 7.7); `src/lib/server/reminders.ts` sends them after the
+  alerts in the same hourly run, logged in the `reminder` table.
 - `src/lib/device.ts`: which phone and browser this is, and how it installs
   the app (pure, tested); `src/lib/install/` holds the live install state
   (`beforeinstallprompt`, caught early in `src/app.html`), the illustrated
@@ -193,8 +198,9 @@ before any write to production (data, schema, env vars, deploys).
   (`flyttapp_url`, `flyttapp_fetch_secret`). The endpoint runs every source
   once per distinct area key, saves each household's share via
   `ingest_listings()`, writes one `scrape_run` row per source run, then sends
-  push alerts (`alert` rows). It answers 502 only when every source failed;
-  its JSON answer (`results`, `alerts`) lands in `net._http_response`.
+  push alerts (`alert` rows) and reminders (`reminder` rows). It answers 502
+  only when every source failed; its JSON answer (`results`, `alerts`,
+  `reminders`) lands in `net._http_response`.
 - **Errors in the app** are logged with `console.error` and show up in
   Vercel's runtime logs. Database functions raise short codes
   (`src/lib/errors.ts`); PostgREST errors such as `PGRST200` (unknown

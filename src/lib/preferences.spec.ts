@@ -14,11 +14,16 @@ function settingsForm(overrides: Record<string, string | null> = {}): FormData {
 		alert_threshold: '70',
 		quiet_hours_start: '22:00',
 		quiet_hours_end: '07:00',
+		reminder_saved_days: '3',
 		...overrides
 	};
 	const form = new FormData();
 	for (const [key, value] of Object.entries(fields)) {
 		if (value !== null) form.set(key, value);
+	}
+	if (!('reminder_hours_before' in overrides)) {
+		form.append('reminder_hours_before', '24');
+		form.append('reminder_hours_before', '2');
 	}
 	return form;
 }
@@ -39,8 +44,26 @@ describe('parseSettingsForm', () => {
 				target_move_in: '2027-04-01',
 				alert_threshold: 70,
 				quiet_hours_start: '22:00',
-				quiet_hours_end: '07:00'
+				quiet_hours_end: '07:00',
+				reminder_hours_before: [24, 2],
+				reminder_saved_days: 3
 			}
+		});
+	});
+
+	it('reads reminder settings, with none ticked as off', () => {
+		const off = parseSettingsForm(
+			settingsForm({ reminder_hours_before: null, reminder_saved_days: '0' })
+		);
+		expect(off.ok && off.value.reminder_hours_before).toEqual([]);
+		expect(off.ok && off.value.reminder_saved_days).toBe(0);
+
+		const odd = parseSettingsForm(
+			settingsForm({ reminder_hours_before: '5', reminder_saved_days: '4' })
+		);
+		expect(odd).toEqual({
+			ok: false,
+			errors: { reminder_hours_before: 'invalid', reminder_saved_days: 'invalid' }
 		});
 	});
 

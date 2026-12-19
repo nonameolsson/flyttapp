@@ -1,0 +1,217 @@
+import { describe, expect, it } from 'vitest';
+import {
+	dueReminders,
+	endOfDay,
+	reminderPayloads,
+	remindersHeld,
+	sendTime,
+	type ReminderListing
+} from './reminders';
+
+const preferences = {
+	quiet_hours_start: '22:00:00',
+	quiet_hours_end: '07:00:00',
+	time_zone: 'Europe/Stockholm',
+	reminder_hours_before: [24, 2],
+	reminder_saved_days: 3
+};
+
+function listing(overrides: Partial<ReminderListing> = {}): ReminderListing {
+	return {
+		id: 'listing-1',
+		title: 'Ljus trea',
+		address: 'Påhittegatan 4',
+		area: 'Exempelby',
+		rent_sek: 9000,
+		rooms: 3,
+		closes_at: null,
+		removed_at: null,
+		status: 'saved',
+		status_at: '2027-01-10T09:00:00Z',
+		viewing_at: null,
+		sent: [],
+		...overrides
+	};
+}
+
+describe('endOfDay', () => {
+	it('is midnight after the day in the time zone', () => {
+		// Stockholm is UTC+1 in January.
+		expect(endOfDay('2027-01-15', 'Europe/Stockholm')).toBe('2027-01-15T23:00:00.000Z');
+		expect(endOfDay('nonsense', 'Europe/Stockholm')).toBeNull();
+	});
+});
+
+describe('sendTime', () => {
+	it('keeps a time outside quiet hours', () => {
+		const at = Date.parse('2027-01-15T12:00:00Z');
+		expect(sendTime(at, preferences)).toBe(at);
+	});
+
+	it('moves a time in quiet hours to an hour before they begin', () => {
+		// 22:00 Stockholm is quiet; quiet hours begin at 21:00Z, so 20:00Z or a bit before.
+		const moved = sendTime(Date.parse('2027-01-15T21:00:00Z'), preferences);
+		expect(moved).toBeLessThanOrEqual(Date.parse('2027-01-15T20:00:00Z'));
+		expect(moved).toBeGreaterThan(Date.parse('2027-01-15T19:30:00Z'));
+	});
+});
+
+describe('dueReminders', () => {
+	// Last day 15 January: it ends at 23:00Z (midnight in Stockholm).
+	const deadline = listing({ closes_at: '2027-01-15' });
+
+	it('reminds the evening before the last application day', () => {
+		// 24 hours before is midnight, in quiet hours: it moves to 21:00 the evening before.
+		expect(
+			dueReminders({ preferences, listings: [deadline] }, new Date('2027-01-14T19:30:00Z'))
+		).toHaveLength(0);
+		const due = dueReminders(
+			{ preferences, listings: [deadline] },
+			new Date('2027-01-14T20:07:00Z')
+		);
+		expect(due).toEqual([
+			{
+				listing: deadline,
+				kind: 'deadline',
+				targetAt: '2027-01-15T23:00:00.000Z',
+				claims: [{ kind: 'deadline', target_at: '2027-01-15T23:00:00.000Z', lead_hours: 24 }]
+			}
+		]);
+	});
+
+	it('sends the two-hour reminder before quiet hours begin', () => {
+		const sent = [
+			{ kind: 'deadline' as const, target_at: '2027-01-15T23:00:00+00:00', lead_hours: 24 }
+		];
+		const due = dueReminders(
+			{ preferences, listings: [{ ...deadline, sent }] },
+			new Date('2027-01-15T20:07:00Z')
+		);
+		expect(due.map((r) => r.claims)).toEqual([
+			[{ kind: 'deadline', target_at: '2027-01-15T23:00:00.000Z', lead_hours: 2 }]
+		]);
+		expect(remindersHeld(preferences, new Date('2027-01-15T20:07:00Z'))).toBe(false);
+	});
+
+	it('covers every due reminder with one notification and skips sent ones', () => {
+		const due = dueReminders(
+			{ preferences, listings: [deadline] },
+			new Date('2027-01-15T20:30:00Z')
+		);
+		expect(due).toHaveLength(1);
+		expect(due[0].claims.map((c) => c.lead_hours)).toEqual([24, 2]);
+
+		const sent = due[0].claims;
+		expect(
+			dueReminders(
+				{ preferences, listings: [{ ...deadline, sent }] },
+				new Date('2027-01-15T20:40:00Z')
+			)
+		).toEqual([]);
+	});
+
+	it('says nothing once the last day has passed or the listing is applied', () => {
+		expect(
+			dueReminders({ preferences, listings: [deadline] }, new Date('2027-01-16T08:00:00Z'))
+		).toEqual([]);
+		expect(
+			dueReminders(
+				{ preferences, listings: [{ ...deadline, status: 'applied' }] },
+				new Date('2027-01-15T12:00:00Z')
+			)
+		).toEqual([]);
+	});
+
+	it('reminds before a booked viewing', () => {
+		const viewing = listing({ status: 'viewing_booked', viewing_at: '2027-01-20T13:00:00Z' });
+		expect(
+			dueReminders({ preferences, listings: [viewing] }, new Date('2027-01-19T12:00:00Z'))
+		).toEqual([]);
+		const due = dueReminders(
+			{ preferences, listings: [viewing] },
+			new Date('2027-01-19T13:07:00Z')
+		);
+		expect(due.map((r) => [r.kind, r.claims.map((c) => c.lead_hours)])).toEqual([
+			['viewing', [24]]
+		]);
+	});
+
+	it('reminds about a listing only saved for a few days, once', () => {
+		const saved = listing();
+		expect(
+			dueReminders({ preferences, listings: [saved] }, new Date('2027-01-13T08:00:00Z'))
+		).toEqual([]);
+		const due = dueReminders({ preferences, listings: [saved] }, new Date('2027-01-13T09:07:00Z'));
+		expect(due.map((r) => r.claims)).toEqual([
+			[{ kind: 'saved', target_at: '2027-01-10T09:00:00Z', lead_hours: 72 }]
+		]);
+		// Long after, it is not worth sending (for example right after this feature ships).
+		expect(
+			dueReminders({ preferences, listings: [saved] }, new Date('2027-01-20T09:07:00Z'))
+		).toEqual([]);
+		// 0 days turns it off.
+		expect(
+			dueReminders(
+				{ preferences: { ...preferences, reminder_saved_days: 0 }, listings: [saved] },
+				new Date('2027-01-13T09:07:00Z')
+			)
+		).toEqual([]);
+	});
+
+	it('tells the member when the source removed a saved or applied listing', () => {
+		const removed = listing({
+			status: 'applied',
+			closes_at: '2027-01-15',
+			removed_at: '2027-01-12T10:00:00Z'
+		});
+		const due = dueReminders(
+			{ preferences, listings: [removed] },
+			new Date('2027-01-12T11:07:00Z')
+		);
+		expect(due.map((r) => r.kind)).toEqual(['removed']);
+	});
+
+	it('sends nothing when every hour is unticked', () => {
+		const off = { ...preferences, reminder_hours_before: [] };
+		expect(
+			dueReminders({ preferences: off, listings: [deadline] }, new Date('2027-01-15T20:30:00Z'))
+		).toEqual([]);
+	});
+});
+
+describe('reminderPayloads', () => {
+	const now = new Date('2027-01-15T08:07:00Z');
+
+	it('says when the last day is, in the member language', () => {
+		const deadline = listing({ closes_at: '2027-01-15' });
+		const [due] = dueReminders({ preferences, listings: [deadline] }, now);
+		const [sv] = reminderPayloads([due], { preferences, language: 'sv' }, now);
+		expect(sv.title).toBe('Sista ansökningsdag i dag');
+		expect(sv.body).toContain('Exempelby');
+		expect(sv.url).toBe('/listings/listing-1');
+		const [en] = reminderPayloads([due], { preferences, language: 'en' }, now);
+		expect(en.title).toBe('Last day to apply is today');
+	});
+
+	it('gives the viewing time in the member time zone', () => {
+		const viewing = listing({ status: 'viewing_booked', viewing_at: '2027-01-16T13:00:00Z' });
+		const due = dueReminders(
+			{ preferences, listings: [viewing] },
+			new Date('2027-01-15T13:07:00Z')
+		);
+		const [payload] = reminderPayloads(due, { preferences, language: 'sv' }, now);
+		expect(payload.title).toBe('Visning i morgon kl. 14:00');
+	});
+
+	it('sums up more than three reminders', () => {
+		const many = [1, 2, 3, 4].map((n) => ({
+			listing: listing({ id: `l${n}` }),
+			kind: 'saved' as const,
+			targetAt: '2027-01-10T09:00:00Z',
+			claims: [{ kind: 'saved' as const, target_at: '2027-01-10T09:00:00Z', lead_hours: 72 }]
+		}));
+		const payloads = reminderPayloads(many, { preferences, language: 'en' }, now);
+		expect(payloads).toHaveLength(1);
+		expect(payloads[0].title).toBe('4 reminders');
+	});
+});
