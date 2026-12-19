@@ -2372,6 +2372,10 @@ hr.perforation {
 	margin: 1.5rem 0 0;
 }
 
+.delete-account {
+	margin: 1.5rem 0 0;
+}
+
 .sign-out button,
 .card > form > button,
 .device-setup button {
@@ -2570,7 +2574,7 @@ button.link.seat-action {
 	border-top: 1px dashed var(--color-keyline);
 }
 
-/* Leaving the household: tucked away below the members, opened on purpose */
+/* Leaving the household and deleting the account: tucked away, opened on purpose */
 .leave summary {
 	display: inline-flex;
 	align-items: center;

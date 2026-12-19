@@ -869,7 +869,7 @@
 	"privacy_cookies_title": "Cookies",
 	"privacy_cookies": "The app uses only the cookies it needs: one for signing in and one for the language. No tracking and no third-party analytics.",
 	"privacy_retention_title": "How long",
-	"privacy_retention": "The data stays as long as you have an account. To have your account removed, contact the person responsible above. Your profile, settings, finances and devices are then deleted; if you are the last member of the household, the whole household goes too, with its listings and notes.",
+	"privacy_retention": "The data stays as long as you have an account. You can delete your account yourself under Settings > Account. Your profile, settings, finances and devices are then deleted; if you are the last member of the household, the whole household goes too, with its listings and notes.",
 	"privacy_rights_title": "Your rights",
 	"privacy_rights": "You have the right to know what data there is about you, get a copy, correct it and have it erased. You can change most of it yourself in the app; contact the person responsible above for the rest. You can also complain to the Swedish Authority for Privacy Protection (IMY).",
 	"signup_invalid_email": "That address can't receive email. Check the spelling.",
@@ -1010,5 +1010,15 @@
 	"household_leaving": "Leaving…",
 	"error_cannot_remove_self": "You cannot remove yourself. Leave the household further down instead.",
 	"error_last_member": "You are the only member. Confirm that the household is deleted to leave it.",
-	"onboarding_join_hint": "Want to join someone else's household? Ask them to invite your email address, and you join right away."
+	"onboarding_join_hint": "Want to join someone else's household? Ask them to invite your email address, and you join right away.",
+	"account_delete": "Delete my account",
+	"account_delete_intro": "Your account is deleted: your profile, email address, settings, finances and devices for notifications. This cannot be undone.",
+	"account_delete_household_stays": "The household's listings, statuses and notes stay for the other member, without your name.",
+	"account_delete_last_member": "You are the only member of the household “{name}”, so it is deleted too, with all its listings, statuses, notes, search areas, templates and share links.",
+	"account_delete_confirm": "I understand that my account is deleted and cannot be restored.",
+	"account_delete_confirm_with_household": "I understand that my account and the household “{name}” are deleted and cannot be restored.",
+	"account_delete_button": "Delete my account",
+	"account_deleting": "Deleting…",
+	"account_delete_unconfirmed": "Confirm that the account should be deleted.",
+	"login_account_deleted": "Your account has been deleted."
 }

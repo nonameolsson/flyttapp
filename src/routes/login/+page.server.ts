@@ -11,7 +11,8 @@ function readEmail(form: FormData): string {
 }
 
 export const load: PageServerLoad = ({ url }) => ({
-	linkError: url.searchParams.get('error') === 'link'
+	linkError: url.searchParams.get('error') === 'link',
+	accountDeleted: url.searchParams.has('account_deleted')
 });
 
 export const actions: Actions = {
