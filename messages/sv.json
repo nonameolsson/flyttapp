@@ -996,5 +996,19 @@
 	"compare_picked": "{count} av 3 valda",
 	"compare_pick_more": "Välj en till att jämföra med",
 	"compare_open": "Jämför",
-	"compare_clear": "Rensa"
+	"compare_clear": "Rensa",
+	"household_remove_member": "Ta bort ur hushållet",
+	"household_remove_member_named": "Ta bort {name} ur hushållet",
+	"household_remove_member_confirm": "Ta bort {name} ur hushållet? Hen ser inte längre era annonser och anteckningar, och hens ekonomiuppgifter tas bort. Hen kan skapa ett eget hushåll eller bjudas in igen.",
+	"household_removing": "Tar bort…",
+	"household_member_removed": "Personen är borttagen ur hushållet. Platsen är ledig igen.",
+	"household_leave": "Lämna hushållet",
+	"household_leave_intro": "Du ser inte längre hushållets annonser, anteckningar och ekonomi, och dina ekonomiuppgifter tas bort. Annonserna och anteckningarna finns kvar för den andra. Sedan kan du skapa ett eget hushåll eller bjudas in till ett annat.",
+	"household_leave_last_intro": "Du är ensam i hushållet. Lämnar du det tas hushållet bort, med alla annonser, status, anteckningar, sökområden, mallar, ekonomiuppgifter och delningslänkar. Det går inte att ångra. Sedan kan du skapa ett nytt hushåll eller bjudas in till ett annat.",
+	"household_leave_delete_confirm": "Jag förstår att hushållet ”{name}” och allt i det tas bort.",
+	"household_leave_delete": "Ta bort hushållet och lämna",
+	"household_leaving": "Lämnar…",
+	"error_cannot_remove_self": "Du kan inte ta bort dig själv. Lämna hushållet längre ner i stället.",
+	"error_last_member": "Du är ensam i hushållet. Bekräfta att hushållet tas bort för att lämna det.",
+	"onboarding_join_hint": "Vill du gå med i någon annans hushåll? Be hen bjuda in din e-postadress, så kommer du med direkt."
 }
