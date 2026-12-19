@@ -22,11 +22,14 @@ so a tidy summary can be shared with landlords.
 - Track each listing from "saved" to "applied", "viewing booked" or "rejected", with notes.
 - Produce a landlord-ready summary of the household's finances in one click.
 - Work well on phones (installable PWA) as well as on desktop.
+- Make applying fast with ready-made application messages.
+- Warn about suspicious (likely scam) listings.
+- Work for other towns than Simrishamn, and let a household share its setup with others.
 
 ### Non-goals
 
 - Buying property. Only rentals are in scope.
-- A public service for other households. The app serves one household.
+- A public, open-signup service. The app is built for one household first; other towns and shared setups (7.10, 7.11) make it reusable, but accounts stay invite-only. ❓ Open: should other households get their own accounts, or only copy a setup?
 - Applying to listings on the user's behalf. The app links out to the source.
 - Storing personal identity numbers (personnummer) or other ID documents.
 
@@ -44,7 +47,7 @@ are shared by the household. Slider settings and alert thresholds are personal.
 
 | Criterion | Default | Notes |
 | --- | --- | --- |
-| Area | Simrishamn | Flexible: nearby villages can be included at a distance penalty. ❓ Open: which villages and max radius (e.g. Kivik, Borrby, Hammenhög, Gärsnäs, Tomelilla?). |
+| Area | Simrishamn (configurable, see 7.10) | Flexible: nearby villages can be included at a distance penalty. ❓ Open: which villages and max radius (e.g. Kivik, Borrby, Hammenhög, Gärsnäs, Tomelilla?). |
 | Tenure | Rental only | First-hand and second-hand contracts both allowed. ❓ Open: are short-term / furnished sublets acceptable? |
 | Type | Apartment or house | Townhouse/radhus counts as a house. |
 | Rooms | 2–4 rooms | Swedish counting (rooms excluding kitchen). |
@@ -95,7 +98,8 @@ slider weights. The household view can show both scores and their average.
 | Freshness | 1.0 for a listing posted today, decaying over ~14 days. Captures "new listing, apply early". |
 | Newness of the home | 1.0 for newly built or renovated, lower for older buildings. Uses build year or keywords when available. |
 | Balcony / garden | 1.0 for garden, 0.7 for balcony or patio, 0 for neither. |
-| Distance to center | 1.0 within ~500 m of central Simrishamn, falling to 0 at the max radius. |
+| Distance to center | 1.0 within ~500 m of the area's center, falling to 0 at the max radius. |
+| Commute time (optional) | 1.0 at or below a target travel time to the user's chosen places, falling to 0 at a maximum (see 7.8). |
 
 > ❓ Open: "newness" was mentioned on the call. It can mean how recently the listing
 > was posted (freshness) or how new the building is. Both are included above as
@@ -123,7 +127,7 @@ score = round(100 × Σ(weight_i × subscore_i) / Σ(weight_i))
 
 ### 7.2 Listing feed
 
-- List and map views of listings, sorted by score by default.
+- List and map views of listings, sorted by score by default (map details in 7.8).
 - Filters: source, type, rooms, rent, status, "new since last visit".
 - Listing card: photo, address/area, rent, rooms, m², score with a breakdown, source badges, posted date.
 - Listing detail: all collected data, photos, source links, score breakdown per factor, status, notes, history.
@@ -165,14 +169,63 @@ Not stored: personal identity numbers, bank details, copies of ID, or payslips.
 - Shared as a private link with an expiry date (e.g. 30 days) that can be revoked, and as a printable / PDF version.
 - Available in Swedish and English.
 
-### 7.6 Language
+### 7.6 Application message templates
+
+- Users write reusable application messages (e.g. "short intro", "we have pets", "Swedish" / "English").
+- Templates fill in placeholders from the listing and finance profile: `{address}`, `{rent}`, `{landlord}`, `{move_in}`, `{our_names}`, `{summary_link}`.
+- One tap on a listing copies the filled message to the clipboard, or opens the source's contact form / an email draft, and offers to set status to **Applied**.
+- The sent text is saved as a note on the listing, so both users see what was sent.
+- ❓ Open: copy-and-paste only, or also send email from the app?
+
+### 7.7 Reminders for saved listings
+
+- When a saved (not yet applied) listing has a known closing date, the app sends a push reminder before it, e.g. 24 hours and 2 hours ahead.
+- When no closing date is known, a reminder is sent if a saved listing is older than a set number of days, since many rentals go quickly.
+- If the source removes a saved listing, users are notified so they can update its status.
+- ❓ Open: default reminder times.
+
+### 7.8 Map with commute times
+
+- Map view showing listings as pins coloured by score, with a fixed panel for the selected listing.
+- Users add places that matter (workplaces, school, family, train station).
+- For each listing, show travel time to each place by car, bike, walking and public transport (Skånetrafiken).
+- Commute time can be used as a scoring factor (section 6) in place of, or next to, distance to center.
+- Travel times are computed once per listing and place, and cached.
+- ❓ Open: which places, and which travel modes matter? Routing source (e.g. OpenRouteService for car/bike, Trafiklab / ResRobot for public transport).
+
+### 7.9 Scam flagging
+
+Each listing is checked against warning signs, and a flagged listing shows a clear warning with the reasons:
+
+- Rent far below similar listings in the area (e.g. 30% below the median).
+- Text or phrases typical of rental scams (landlord abroad, pay deposit before viewing, keys sent by post, payment by Western Union or crypto).
+- Same photos or text found in another listing at a different address or city.
+- Contact only by email or messaging apps, no viewing offered.
+- Users can mark a listing as "suspected scam" by hand; the flag and reason are shared within the household.
+- The app never blocks a listing on a flag alone; it warns.
+
+### 7.10 Other towns
+
+- Search area is a setting, not hard-coded: a town or a point with a radius, plus a "center" point used for distance scoring.
+- Several areas can be active at once (e.g. Simrishamn and Tomelilla), each with its own center.
+- Source adapters take the area as input, so adding a town needs no code change when the source covers it.
+- Local landlord adapters are tagged by town, so only the relevant ones run.
+
+### 7.11 Sharing a setup
+
+- A household can export its **setup**: search areas, criteria, slider weights, alert threshold, sources and message templates (without personal data, finances or notes).
+- Export as a link or file; another household can import it as a starting point.
+- ❓ Open: is this for friends and family using their own copy of the app, or for other households inside this app? This decides whether multi-household signup is needed (see section 2).
+
+### 7.12 Language
 
 - Full UI in **Swedish and English**, switchable per user. Swedish is the default.
 - Listing text is shown as collected (usually Swedish). ❓ Open: automatic translation wanted?
 
-### 7.7 Settings
+### 7.13 Settings
 
-- Search criteria (section 4), slider weights, alert threshold, quiet hours, language.
+- Search areas (7.10), criteria (section 4), slider weights, alert threshold, quiet hours, language.
+- Places for commute times (7.8), message templates (7.6), reminder times (7.7).
 - Source on/off toggles.
 - Household members and invitations.
 
@@ -193,6 +246,13 @@ Not stored: personal identity numbers, bank details, copies of ID, or payslips.
 | `alert` | listing_id, user_id, sent_at, channel |
 | `finance_profile` | user_id, employer, position, employment_type, employment_start, monthly_income, savings |
 | `share_link` | household_id, token, fields included, expires_at, revoked_at |
+| `search_area` | household_id, name, center lat/lng, radius_km, active |
+| `place` | household_id, name, lat/lng (for commute times) |
+| `commute_time` | listing_id, place_id, mode, minutes, computed_at |
+| `message_template` | household_id, name, language, body |
+| `reminder` | listing_id, user_id, due_at, sent_at, kind |
+| `scam_flag` | listing_id, reason, source (rule or user), created_by, created_at |
+| `setup_export` | household_id, token, payload (JSON), created_at |
 | `scrape_run` | source, started_at, finished_at, found, new, errors |
 
 ## 9. Technical approach (proposed)
@@ -225,7 +285,8 @@ auth, database, cron and storage with free tiers suitable for two users.
 1. **MVP:** login for two users and household, manual listing entry, one or two source adapters (Qasa, Boio), scoring with sliders, status and notes, Swedish/English UI.
 2. **Alerts:** PWA install, web push on high scores, more source adapters, duplicate detection.
 3. **Finances:** finance profiles, landlord summary page, share links, PDF.
-4. **Polish:** map view, source health view, digest, remaining adapters.
+4. **Apply faster:** message templates, reminders for saved listings, scam flagging.
+5. **Map and reach:** map with commute times, other towns, setup sharing, source health view, digest, remaining adapters.
 
 ## 12. Open questions
 
@@ -242,3 +303,7 @@ auth, database, cron and storage with free tiers suitable for two users.
 11. Automatic translation of listing text into English?
 12. Final hosting choice: Vercel + Supabase, or Cloudflare?
 13. How often may each source be checked, given its terms of use?
+14. Message templates: copy-and-paste only, or send email from the app?
+15. Default reminder times for saved listings?
+16. Which places and travel modes for commute times?
+17. Setup sharing: for other households inside this app (needs signup), or as a file for their own copy?
