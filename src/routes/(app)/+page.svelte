@@ -7,15 +7,22 @@
 		factorHint,
 		factorLabel,
 		formatDate,
+		formatDateTime,
 		formatNumber,
 		formatRent,
 		listingName,
 		sourceLabel,
+		statusLabel,
 		typeLabel
 	} from '#lib/listings/labels.ts';
+	import { STATUSES } from '#lib/listings/status.ts';
 	import { WEIGHT_FIELDS, type Weights } from '#lib/preferences.ts';
 	import { FACTORS, scoreListing } from '#lib/scoring.ts';
-	import type { ListingSourceName, ListingType } from '#lib/supabase/database.types.ts';
+	import type {
+		ListingSourceName,
+		ListingStatusName,
+		ListingType
+	} from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -42,7 +49,9 @@
 
 	let sourceFilter = $state<'' | ListingSourceName>('');
 	let typeFilter = $state<'' | ListingType>('');
+	let statusFilter = $state<'' | ListingStatusName>('');
 	let showHidden = $state(false);
+	let showNotInterested = $state(false);
 
 	const now = new Date();
 
@@ -59,13 +68,16 @@
 		scored.filter(
 			({ listing }) =>
 				(!sourceFilter || listing.sources.some((s) => s.source === sourceFilter)) &&
-				(!typeFilter || listing.type === typeFilter)
+				(!typeFilter || listing.type === typeFilter) &&
+				(!statusFilter || listing.status === statusFilter)
 		)
 	);
-	let visible = $derived(filtered.filter(({ result }) => showHidden || !result.hidden));
-	let hiddenCount = $derived(
-		filtered.length - filtered.filter(({ result }) => !result.hidden).length
+	let notInterestedCount = $derived(filtered.filter(({ listing }) => listing.notInterested).length);
+	let interesting = $derived(
+		filtered.filter(({ listing }) => showNotInterested || !listing.notInterested)
 	);
+	let visible = $derived(interesting.filter(({ result }) => showHidden || !result.hidden));
+	let hiddenCount = $derived(interesting.filter(({ result }) => result.hidden).length);
 
 	function postedAt(sources: { posted_at: string | null }[], fallback: string): string {
 		return (
@@ -145,10 +157,25 @@
 			{/each}
 		</select>
 	</label>
+	<label>
+		{m.feed_filter_status()}
+		<select bind:value={statusFilter}>
+			<option value="">{m.feed_filter_all()}</option>
+			{#each STATUSES as status (status)}
+				<option value={status}>{statusLabel[status]()}</option>
+			{/each}
+		</select>
+	</label>
 	{#if hiddenCount > 0}
 		<label class="checkbox">
 			<input type="checkbox" bind:checked={showHidden} />
 			{m.feed_show_hidden({ count: hiddenCount })}
+		</label>
+	{/if}
+	{#if notInterestedCount > 0}
+		<label class="checkbox">
+			<input type="checkbox" bind:checked={showNotInterested} />
+			{m.feed_show_not_interested({ count: notInterestedCount })}
 		</label>
 	{/if}
 </div>
@@ -164,7 +191,7 @@
 	<p class="muted small">{m.feed_count({ count: visible.length })}</p>
 	<ul class="listings">
 		{#each visible as { listing, result } (listing.id)}
-			<li class="listing-card card" class:dimmed={result.hidden}>
+			<li class="listing-card card" class:dimmed={result.hidden || listing.notInterested}>
 				{#if listing.image}
 					<img src={listing.image} alt="" loading="lazy" referrerpolicy="no-referrer" />
 				{:else}
@@ -199,6 +226,18 @@
 							</span>{/if}
 					</p>
 					<p class="tags">
+						{#if listing.status !== 'new'}
+							<span class="badge status">
+								{listing.status === 'viewing_booked' && listing.viewingAt
+									? m.status_viewing_on({
+											date: formatDateTime(listing.viewingAt, data.preferences.time_zone)
+										})
+									: statusLabel[listing.status]()}
+							</span>
+						{/if}
+						{#if listing.notInterested}
+							<span class="badge muted">{m.feed_not_interested()}</span>
+						{/if}
 						{#each listing.sources as source (source.source)}
 							<span class="badge">{sourceLabel[source.source]()}</span>
 						{/each}

@@ -20,8 +20,9 @@ The app foundation is in place: SvelteKit + TypeScript scaffold, Supabase
 schema with row-level security, invite-only sign-in, one household with two
 members, and per-user settings. On top of it: listings (manual entry with
 Facebook paste, hourly fetching from Qasa and Simrishamns Bostäder) and
-per-user scoring with sliders. Status and notes (spec 7.3) finish milestone 1
-(spec section 11).
+per-user scoring with sliders, and status tracking, shared notes and "not
+interested" per listing (spec 7.3). That completes milestone 1 (spec section
+11); next is milestone 2 (alerts).
 
 - The stack is decided (spec sections 9 and 13): **SvelteKit 3 with
   TypeScript** as a PWA, **Supabase** (Postgres, Auth, row-level security,
@@ -62,7 +63,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/lib/scoring.ts`: the score (spec 6). Pure, so the feed recomputes it
   in the browser when a slider moves.
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
-  keywords), the manual entry form and display labels.
+  keywords), the manual entry form, status and notes helpers (time zones,
+  .ics) and display labels.
 - `src/lib/supabase/database.types.ts`: hand-written types for the schema;
   update them with every migration.
 - `src/env.ts`: environment variables (SvelteKit 3 `defineEnvVars`), read via

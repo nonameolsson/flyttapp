@@ -11,6 +11,9 @@ export type ListingType = 'apartment' | 'house' | 'room' | 'other';
 export type ContractType = 'first_hand' | 'second_hand' | 'unknown';
 export type FetchedSourceName = 'qasa' | 'simrishamns_bostader';
 export type ListingSourceName = 'manual' | 'facebook' | FetchedSourceName;
+/** Status of a listing in the household's search (spec 7.3); no status row means 'new'. */
+export type ListingStatusName =
+	'new' | 'saved' | 'applied' | 'viewing_booked' | 'offered' | 'rejected' | 'declined' | 'signed';
 
 /** The listing columns a member may set when adding or editing a listing by hand. */
 export type ListingFields = {
@@ -211,6 +214,68 @@ export type Database = {
 				Update: never;
 				Relationships: [];
 			};
+			listing_status: {
+				Row: {
+					id: string;
+					listing_id: string;
+					household_id: string;
+					status: ListingStatusName;
+					viewing_at: string | null;
+					changed_by: string | null;
+					changed_at: string;
+				};
+				Insert: { listing_id: string; status: ListingStatusName; viewing_at?: string | null };
+				Update: never;
+				Relationships: [
+					{
+						foreignKeyName: 'listing_status_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			listing_note: {
+				Row: {
+					id: string;
+					listing_id: string;
+					household_id: string;
+					author_id: string | null;
+					body: string;
+					created_at: string;
+				};
+				Insert: { listing_id: string; body: string };
+				Update: never;
+				Relationships: [
+					{
+						foreignKeyName: 'listing_note_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			listing_hidden: {
+				Row: {
+					listing_id: string;
+					household_id: string;
+					hidden_by: string | null;
+					hidden_at: string;
+				};
+				Insert: { listing_id: string };
+				Update: never;
+				Relationships: [
+					{
+						foreignKeyName: 'listing_hidden_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: true;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
 		};
 		Views: { [_ in never]: never };
 		Functions: {
@@ -239,3 +304,5 @@ export type HouseholdInvitation = Database['public']['Tables']['household_invita
 export type Listing = Database['public']['Tables']['listing']['Row'];
 export type ListingSource = Database['public']['Tables']['listing_source']['Row'];
 export type ListingImage = Database['public']['Tables']['listing_image']['Row'];
+export type ListingStatus = Database['public']['Tables']['listing_status']['Row'];
+export type ListingNote = Database['public']['Tables']['listing_note']['Row'];

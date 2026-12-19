@@ -1,7 +1,12 @@
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import type { Factor } from '#lib/scoring.ts';
-import type { ContractType, ListingSourceName, ListingType } from '#lib/supabase/database.types.ts';
+import type {
+	ContractType,
+	ListingSourceName,
+	ListingStatusName,
+	ListingType
+} from '#lib/supabase/database.types.ts';
 
 /** UI text for listing values, in the user's language. */
 
@@ -45,6 +50,17 @@ export const sourceLabel: Record<ListingSourceName, () => string> = {
 	simrishamns_bostader: () => m.source_simrishamns_bostader()
 };
 
+export const statusLabel: Record<ListingStatusName, () => string> = {
+	new: () => m.status_new(),
+	saved: () => m.status_saved(),
+	applied: () => m.status_applied(),
+	viewing_booked: () => m.status_viewing_booked(),
+	offered: () => m.status_offered(),
+	rejected: () => m.status_rejected(),
+	declined: () => m.status_declined(),
+	signed: () => m.status_signed()
+};
+
 function locale(): string {
 	return getLocale() === 'sv' ? 'sv-SE' : 'en-GB';
 }
@@ -63,6 +79,15 @@ export function formatNumber(value: number): string {
 export function formatDate(value: string): string {
 	const date = value.length === 10 ? new Date(`${value}T00:00:00Z`) : new Date(value);
 	return date.toLocaleDateString(locale(), { timeZone: 'UTC' });
+}
+
+/** A date and time (ISO instant) for display in the user's time zone. */
+export function formatDateTime(value: string, timeZone: string): string {
+	return new Date(value).toLocaleString(locale(), {
+		timeZone,
+		dateStyle: 'medium',
+		timeStyle: 'short'
+	});
 }
 
 /** Title for a listing: address, else its own title, else its type. */
