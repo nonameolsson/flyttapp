@@ -17,6 +17,10 @@ import type { RequestHandler } from './$types';
  * sends alerts held during quiet hours, so it runs even if every source failed.
  */
 
+// Every source runs in one call, with pauses between requests (Boio): allow
+// up to a minute, the most Vercel's Hobby plan allows without fluid compute.
+export const config = { maxDuration: 60 };
+
 function authorized(header: string | null, secret: string): boolean {
 	const expected = Buffer.from(`Bearer ${secret}`);
 	const given = Buffer.from(header ?? '');
