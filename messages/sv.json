@@ -1010,5 +1010,16 @@
 	"household_leaving": "Lämnar…",
 	"error_cannot_remove_self": "Du kan inte ta bort dig själv. Lämna hushållet längre ner i stället.",
 	"error_last_member": "Du är ensam i hushållet. Bekräfta att hushållet tas bort för att lämna det.",
-	"onboarding_join_hint": "Vill du gå med i någon annans hushåll? Be hen bjuda in din e-postadress, så kommer du med direkt."
+	"onboarding_join_hint": "Vill du gå med i någon annans hushåll? Be hen bjuda in din e-postadress, så kommer du med direkt.",
+	"email_change_title": "E-postadress",
+	"email_change_intro": "Du loggar in med den här adressen. Byter du den skickar vi en länk till både din nuvarande och din nya adress. Adressen byts när du har öppnat båda.",
+	"email_change_new": "Ny e-postadress",
+	"email_change_send": "Skicka länkarna",
+	"email_change_send_again": "Skicka till en annan adress",
+	"email_change_pending": "Länkar är skickade till {current} och {email}. Öppna båda för att byta. Fel adress? Skriv en annan nedan.",
+	"email_change_confirm_other": "Den ena länken är öppnad. Öppna nu länken i det andra mejlet för att byta till {email}.",
+	"email_change_done": "Klart. Du loggar nu in med {email}.",
+	"email_change_same": "Det är redan din adress.",
+	"email_change_taken": "Den adressen går inte att byta till. Den kan redan höra till ett annat konto.",
+	"email_change_not_authorized": "Appens e-posttjänst får inte skicka till den adressen än. Be den som driver appen att sätta upp egen SMTP."
 }

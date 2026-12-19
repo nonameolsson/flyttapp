@@ -1,0 +1,25 @@
+<h2>Byt e-postadress i Flyttapp</h2>
+<p>
+	Du har bett om att byta från {{ .Email }} till {{ .NewEmail }}. Öppna länken för att bekräfta. Har
+	du fått mejlet på båda adresserna måste du öppna länken i båda.
+</p>
+<p>
+	<a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email_change"
+		>Bekräfta bytet</a
+	>
+</p>
+<hr />
+<h2>Change your email in Flyttapp</h2>
+<p>
+	You asked to change from {{ .Email }} to {{ .NewEmail }}. Open the link to confirm. If the email
+	came to both addresses, open the link in both.
+</p>
+<p>
+	<a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email_change"
+		>Confirm the change</a
+	>
+</p>
+<p>
+	Om du inte bad om det här, öppna inte länken; adressen byts inte då. / If you did not ask for
+	this, don't open the link; the address then stays as it is.
+</p>
