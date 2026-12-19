@@ -15,6 +15,7 @@
 		formatTime,
 		listingName,
 		sourceLabel,
+		sourceText,
 		typeLabel
 	} from '#lib/listings/labels.ts';
 	import {
@@ -202,9 +203,7 @@
 {#if data.failingSources.length > 0}
 	<p class="warning" role="status">
 		{m.feed_source_failing({
-			sources: data.failingSources
-				.map((s) => (s in sourceLabel ? sourceLabel[s as keyof typeof sourceLabel]() : s))
-				.join(', ')
+			sources: data.failingSources.map((s) => sourceText(s)).join(', ')
 		})}
 	</p>
 {/if}
@@ -430,7 +429,7 @@
 			<div class="coupon-foot">
 				<div class="badges">
 					{#each listing.sources as source (source.source)}
-						<span class="badge">{sourceLabel[source.source]()}</span>
+						<span class="badge">{sourceText(source.source)}</span>
 					{/each}
 					{#if result.missing.length > 0}
 						<button

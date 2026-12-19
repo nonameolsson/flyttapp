@@ -13,9 +13,8 @@
 	const checkYourself = $derived.by(() => {
 		const byId = new Map(data.landlords.map((l) => [l.id, l]));
 		return (data.area?.landlords ?? [])
-			.filter((id) => !isFetched(id))
 			.map((id) => byId.get(id))
-			.filter((l): l is Landlord => l !== undefined);
+			.filter((l): l is Landlord => l !== undefined && !isFetched(l));
 	});
 
 	const values = $derived(form && 'areaValues' in form && form.areaValues ? form.areaValues : null);

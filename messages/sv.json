@@ -737,6 +737,8 @@
 	"admin_landlord_add_title": "Lägg till en hyresvärd",
 	"admin_landlord_add_hint": "Id:t skapas av namnet och ändras inte sedan. En ny hyresvärd hämtas automatiskt först när appen har en koppling med samma id.",
 	"admin_landlord_add": "Lägg till hyresvärd",
+	"admin_landlord_vacancy_label": "Sida med lediga lägenheter (valfritt)",
+	"admin_landlord_vacancy_hint": "För hyresvärdar som skriver sina lediga lägenheter som vanlig text. Appen läser sidan varje timme och gör en annons av varje stycke med hyra och storlek eller antal rum. Kolla först att webbplatsens robots.txt och villkor tillåter det.",
 	"admin_adapter_opened": "Claude har fått i uppdrag att bygga en koppling för den i ett GitHub-ärende. Du granskar resultatet som en pull request.",
 	"admin_adapter_exists": "Det finns redan ett GitHub-ärende för dess koppling.",
 	"admin_adapter_failed": "GitHub-ärendet för dess koppling kunde inte skapas. Försök igen med knappen på hyresvärden.",

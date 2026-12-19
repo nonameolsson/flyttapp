@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '#lib/supabase/database.types.ts';
 import { sendAlerts, type AlertRunResult } from './alerts.ts';
 import { vapidDetails, webPushSender } from './push.ts';
-import { ADAPTERS, runSources, type SourceResult } from './sources/index.ts';
+import { loadAdapters, runSources, type SourceResult } from './sources/index.ts';
 
 /**
  * The jobs behind /api/fetch-listings, shared with the admin page so a run
@@ -14,7 +14,8 @@ export async function fetchListings(
 	admin: SupabaseClient<Database>,
 	source?: string
 ): Promise<SourceResult[]> {
-	const adapters = source ? ADAPTERS.filter((adapter) => adapter.name === source) : ADAPTERS;
+	const all = await loadAdapters(admin);
+	const adapters = source ? all.filter((adapter) => adapter.name === source) : all;
 	if (adapters.length === 0) throw new Error(`Unknown source: ${source}`);
 	const results = await runSources(admin, fetch, adapters);
 	for (const result of results) {

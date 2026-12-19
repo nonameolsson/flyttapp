@@ -1,11 +1,17 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
+	import { untrack } from 'svelte';
 	import SetupNudge from '#lib/install/SetupNudge.svelte';
+	import { rememberLandlordNames } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
+
+	// On the server too, before the pages render; again when the data changes.
+	rememberLandlordNames(untrack(() => data.landlordNames));
+	$effect.pre(() => rememberLandlordNames(data.landlordNames));
 
 	type Link = {
 		route: '/(app)' | '/(app)/finances' | '/(app)/household' | '/(app)/settings' | '/(app)/admin';

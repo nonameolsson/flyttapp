@@ -11,7 +11,7 @@
 		formatNumber,
 		formatRent,
 		listingName,
-		sourceLabel,
+		sourceText,
 		statusLabel,
 		typeLabel
 	} from '#lib/listings/labels.ts';
@@ -302,10 +302,10 @@
 			<li>
 				{#if source.url}
 					<a href={source.url} target="_blank" rel="noopener noreferrer external">
-						{m.listing_open_at({ source: sourceLabel[source.source]() })}
+						{m.listing_open_at({ source: sourceText(source.source) })}
 					</a>
 				{:else}
-					{sourceLabel[source.source]()}
+					{sourceText(source.source)}
 				{/if}
 				{#if source.posted_at}
 					<span class="muted">· {m.listing_posted({ date: formatDate(source.posted_at) })}</span>

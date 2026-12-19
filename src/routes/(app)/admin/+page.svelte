@@ -166,7 +166,7 @@
 			<h2>{m.admin_nav_landlords()}</h2>
 			<span class="facts">
 				{@render fact(data.landlords.length, m.admin_fact_landlords())}
-				{@render fact(data.landlords.filter((l) => isFetched(l.id)).length, m.admin_fact_fetched())}
+				{@render fact(data.landlords.filter((l) => isFetched(l)).length, m.admin_fact_fetched())}
 				{@render fact(data.pendingSuggestions, m.admin_fact_suggestions())}
 			</span>
 		</a>

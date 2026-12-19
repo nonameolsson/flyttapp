@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	isFetched,
+	isLandlordSource,
 	landlordId,
 	inMunicipality,
 	landlordsFor,
@@ -53,8 +54,18 @@ describe('parseLandlordForm', () => {
 			parseLandlordForm(form({ name: ' Ystad Bostäder ', municipality: 'Ystad', website: '' }))
 		).toEqual({
 			ok: true,
-			value: { name: 'Ystad Bostäder', municipality: 'Ystad', website: null }
+			value: { name: 'Ystad Bostäder', municipality: 'Ystad', website: null, vacancy_url: null }
 		});
+	});
+
+	it('reads a vacancy page', () => {
+		const parsed = parseLandlordForm(
+			form({ name: 'Ystad Bostäder', municipality: 'Ystad', vacancy_url: 'ystad.example/lediga' })
+		);
+		expect(parsed.ok && parsed.value.vacancy_url).toBe('https://ystad.example/lediga');
+		expect(
+			parseLandlordForm(form({ name: 'Y', municipality: 'Ystad', vacancy_url: 'not a page' }))
+		).toEqual({ ok: false, errors: { vacancy_url: true } });
 	});
 
 	it('reports each problem', () => {
@@ -83,8 +94,18 @@ describe('landlordsFor', () => {
 });
 
 describe('isFetched', () => {
-	it('knows which landlords have an adapter', () => {
-		expect(isFetched('simrishamns_bostader')).toBe(true);
-		expect(isFetched('ystad_bostader')).toBe(false);
+	it('knows which landlords have an adapter or a vacancy page', () => {
+		expect(isFetched({ id: 'simrishamns_bostader' })).toBe(true);
+		expect(isFetched({ id: 'ystad_bostader', vacancy_url: null })).toBe(false);
+		expect(isFetched({ id: 'ystad_bostader', vacancy_url: 'https://ystad.example/lediga' })).toBe(
+			true
+		);
+	});
+
+	it('tells landlord sources from the others', () => {
+		expect(isLandlordSource('mkb_fastighets_ab')).toBe(true);
+		expect(isLandlordSource('pahitte_fastigheter')).toBe(true);
+		expect(isLandlordSource('boio')).toBe(false);
+		expect(isLandlordSource('manual')).toBe(false);
 	});
 });

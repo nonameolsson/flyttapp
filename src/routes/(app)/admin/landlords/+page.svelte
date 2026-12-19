@@ -24,7 +24,7 @@
 		};
 	}
 
-	type Fields = { name: string; municipality: string; website: string };
+	type Fields = { name: string; municipality: string; website: string; vacancy_url?: string };
 
 	/** The submitted values when this form came back with errors, else the given ones. */
 	function fieldsFor(key: string, saved: Fields): Fields {
@@ -96,6 +96,23 @@
 		/>
 	</label>
 	{#if errors.website}<p class="error" role="alert">{m.landlord_error_website()}</p>{/if}
+	{#if saved.vacancy_url !== undefined}
+		<label>
+			{m.admin_landlord_vacancy_label()}
+			<input
+				name="vacancy_url"
+				value={values.vacancy_url ?? ''}
+				inputmode="url"
+				autocapitalize="off"
+				spellcheck="false"
+				placeholder="example.se/lediga-lagenheter"
+				aria-invalid={errors.vacancy_url}
+				aria-describedby="vacancy-hint-{key}"
+			/>
+		</label>
+		<p class="muted small" id="vacancy-hint-{key}">{m.admin_landlord_vacancy_hint()}</p>
+		{#if errors.vacancy_url}<p class="error" role="alert">{m.landlord_error_website()}</p>{/if}
+	{/if}
 	{#if errorFor(key)}<p class="error" role="alert">{errorFor(key)}</p>{/if}
 {/snippet}
 
@@ -193,8 +210,8 @@
 									{landlord.municipality} · {m.admin_landlord_used({ count: used })}
 								</span>
 							</span>
-							<span class="stamp" class:good={isFetched(landlord.id)}>
-								{isFetched(landlord.id) ? m.landlord_fetched() : m.landlord_listed()}
+							<span class="stamp" class:good={isFetched(landlord)}>
+								{isFetched(landlord) ? m.landlord_fetched() : m.landlord_listed()}
 							</span>
 						</summary>
 						<form method="POST" action="?/save" use:enhance={submitting(`save-${landlord.id}`)}>
@@ -202,7 +219,8 @@
 							{@render fields(landlord.id, {
 								name: landlord.name,
 								municipality: landlord.municipality,
-								website: landlord.website ?? ''
+								website: landlord.website ?? '',
+								vacancy_url: landlord.vacancy_url ?? ''
 							})}
 							<p class="muted small">{m.admin_landlord_id({ id: landlord.id })}</p>
 							<div class="actions">
@@ -218,7 +236,7 @@
 						{#if form && 'saved' in form && form.saved && form.key === landlord.id}
 							<p role="status" class="success">{m.admin_landlord_saved({ name: form.saved })}</p>
 						{/if}
-						{#if !isFetched(landlord.id)}
+						{#if !isFetched(landlord)}
 							<form
 								method="POST"
 								action="?/requestAdapter"
@@ -261,7 +279,7 @@
 	<hr class="perforation" />
 	<h3>{m.admin_landlord_add_title()}</h3>
 	<form method="POST" action="?/save" use:enhance={submitting('new')}>
-		{@render fields('new', { name: '', municipality: '', website: '' })}
+		{@render fields('new', { name: '', municipality: '', website: '', vacancy_url: '' })}
 		<p class="muted small">{m.admin_landlord_add_hint()}</p>
 		<button type="submit" disabled={pending === 'new'}>{m.admin_landlord_add()}</button>
 		{#if form && 'saved' in form && form.saved && form.key === 'new'}
