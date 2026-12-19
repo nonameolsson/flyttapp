@@ -664,7 +664,7 @@
 			</div>
 			<p class="part muted small">
 				{m.cost_explained()}
-				<a href={resolve('/(app)/household/costs')}>{m.cost_edit_link()}</a>
+				<a href={resolve('/(app)/finances/costs')}>{m.cost_edit_link()}</a>
 			</p>
 		</div>
 	</section>

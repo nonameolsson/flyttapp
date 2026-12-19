@@ -1,0 +1,42 @@
+import { error, fail } from '@sveltejs/kit';
+import { parseSearchForm } from '#lib/preferences.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async ({ locals }) => {
+	const { data: preferences } = await locals.supabase
+		.from('user_preferences')
+		.select('*')
+		.eq('user_id', locals.user!.id)
+		.single();
+	if (!preferences) error(500, 'Preferences missing');
+
+	return { preferences };
+};
+
+/** The typed values, so a rejected form keeps what the user wrote. */
+function typedValues(form: FormData): Record<string, string> {
+	const values: Record<string, string> = {};
+	for (const [key, value] of form) {
+		if (typeof value === 'string') values[key] = value;
+	}
+	return values;
+}
+
+export const actions: Actions = {
+	/** The search wishes. The page submits it without reloading. */
+	save: async ({ request, locals }) => {
+		const form = await request.formData();
+		const parsed = parseSearchForm(form);
+		if (!parsed.ok) return fail(400, { errors: parsed.errors, values: typedValues(form) });
+
+		const { error: saveError } = await locals.supabase
+			.from('user_preferences')
+			.update(parsed.value)
+			.eq('user_id', locals.user!.id);
+		if (saveError) {
+			console.error('Saving search wishes failed', saveError);
+			return fail(500, { saveFailed: true, values: typedValues(form) });
+		}
+		return { saved: true };
+	}
+};

@@ -40,7 +40,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.household_nav_costs()} · {m.household_title()} · {m.app_name()}</title>
+	<title>{m.finances_nav_costs()} · {m.finances_title()} · {m.app_name()}</title>
 </svelte:head>
 
 {#snippet field(name: CostField, label: string, unit: string, hint?: string)}
@@ -69,7 +69,7 @@
 	</div>
 {/snippet}
 
-<h1>{m.household_nav_costs()}</h1>
+<h1>{m.finances_nav_costs()}</h1>
 <p class="intro">{m.costs_intro()}</p>
 
 <form method="POST" action="?/save" novalidate use:enhance={save.submit} {@attach save.form}>

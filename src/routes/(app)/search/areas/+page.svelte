@@ -20,7 +20,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.areas_title()} · {m.household_title()} · {m.app_name()}</title>
+	<title>{m.areas_title()} · {m.search_title()} · {m.app_name()}</title>
 </svelte:head>
 
 <header class="page-head">
@@ -34,7 +34,7 @@
 	{#each data.areas as area (area.id)}
 		{@const town = data.areaTowns[area.id]}
 		<li>
-			<a class="area-row" href={resolve('/(app)/household/areas/[id]', { id: area.id })}>
+			<a class="area-row" href={resolve('/(app)/search/areas/[id]', { id: area.id })}>
 				<span class="row-main">
 					<span class="row-name">{area.name}</span>
 					{#if town}
@@ -52,7 +52,7 @@
 	{/each}
 	{#if data.areas.length < data.maxAreas}
 		<li>
-			<a class="area-row add" href={resolve('/(app)/household/areas/[id]', { id: 'new' })}>
+			<a class="area-row add" href={resolve('/(app)/search/areas/[id]', { id: 'new' })}>
 				<span class="plus" aria-hidden="true"></span>{m.area_add_title()}
 			</a>
 		</li>

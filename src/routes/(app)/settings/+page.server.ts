@@ -1,5 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
-import { parseSettingsForm } from '#lib/preferences.ts';
+import { parseAlertForm } from '#lib/preferences.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -23,10 +23,10 @@ function typedValues(form: FormData): Record<string, string> {
 }
 
 export const actions: Actions = {
-	/** Search and alert settings. The page submits it without reloading. */
+	/** Alert and reminder settings. The page submits it without reloading. */
 	save: async ({ request, locals }) => {
 		const form = await request.formData();
-		const parsed = parseSettingsForm(form);
+		const parsed = parseAlertForm(form);
 		if (!parsed.ok) return fail(400, { errors: parsed.errors, values: typedValues(form) });
 
 		const { error: saveError } = await locals.supabase
@@ -34,7 +34,7 @@ export const actions: Actions = {
 			.update(parsed.value)
 			.eq('user_id', locals.user!.id);
 		if (saveError) {
-			console.error('Saving settings failed', saveError);
+			console.error('Saving alert settings failed', saveError);
 			return fail(500, { saveFailed: true, values: typedValues(form) });
 		}
 		return { saved: true };

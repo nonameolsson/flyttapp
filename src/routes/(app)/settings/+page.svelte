@@ -1,35 +1,26 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
 	import { beforeNavigate } from '$app/navigation';
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatDate, formatNumber, formatRent } from '#lib/listings/labels.ts';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import {
 		REMINDER_DAY_OPTIONS,
 		REMINDER_HOUR_OPTIONS,
-		type SettingsErrors,
-		type SettingsInput,
-		type SettingsProblem
+		type AlertInput,
+		type SettingsErrors
 	} from '#lib/preferences.ts';
-	import { rentCutoff } from '#lib/scoring.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
-	const FORM_ID = 'settings-form';
-	type Field = keyof SettingsInput;
+	const FORM_ID = 'alerts-form';
+	type Field = keyof AlertInput;
 
 	let prefs = $derived(data.preferences);
-	// Distance counts from the nearest centre of the household's search areas (spec 7.10).
-	let areaNames = $derived(data.areas.map((area) => area.name).join(', '));
-	let radiusLabel = $derived(
-		data.areas.length === 1
-			? m.settings_radius({ area: data.areas[0].name })
-			: m.settings_radius_nearest()
-	);
-	// Search and alerts save as each field is set or left.
+	// Alerts save as each field is set or left.
 	const save = new Autosave({ refresh: false });
 
 	/** The latest answer: from this visit's saves, or from a form post without JavaScript. */
@@ -51,14 +42,6 @@
 	}
 
 	const labels: Record<Field, () => string> = {
-		rent_min: () => m.settings_rent_min(),
-		rent_max: () => m.settings_rent_max(),
-		over_budget_pct: () => m.settings_over_budget(),
-		include_utilities: () => m.settings_include_utilities(),
-		radius_km: () => radiusLabel,
-		rooms_min: () => m.settings_rooms_min(),
-		rooms_max: () => m.settings_rooms_max(),
-		target_move_in: () => m.settings_move_in(),
 		alert_threshold: () => m.settings_threshold(),
 		quiet_hours_start: () => m.settings_quiet_start(),
 		quiet_hours_end: () => m.settings_quiet_end(),
@@ -66,22 +49,8 @@
 		reminder_saved_days: () => m.settings_reminder_saved_days()
 	};
 
-	function errorText(field: Field, problem: SettingsProblem): string {
+	function errorText(field: Field): string {
 		switch (field) {
-			case 'rent_min':
-				return m.settings_error_rent();
-			case 'rent_max':
-				return problem === 'below_min' ? m.settings_error_rent_below() : m.settings_error_rent();
-			case 'over_budget_pct':
-				return m.settings_error_pct();
-			case 'radius_km':
-				return m.settings_error_radius();
-			case 'rooms_min':
-				return m.settings_error_rooms();
-			case 'rooms_max':
-				return problem === 'below_min' ? m.settings_error_rooms_below() : m.settings_error_rooms();
-			case 'target_move_in':
-				return m.settings_error_date();
 			case 'alert_threshold':
 				return m.settings_error_threshold();
 			case 'reminder_hours_before':
@@ -94,13 +63,6 @@
 
 	// Fields in page order, so the error list and focus follow the page.
 	const ORDER: Field[] = [
-		'rent_min',
-		'rent_max',
-		'over_budget_pct',
-		'rooms_min',
-		'rooms_max',
-		'radius_km',
-		'target_move_in',
 		'alert_threshold',
 		'quiet_hours_start',
 		'quiet_hours_end',
@@ -139,35 +101,17 @@
 		return Number(cleaned);
 	}
 
-	function range(min: number | null, max: number | null): string {
-		if (min === null || max === null) return '–';
-		return min === max ? formatNumber(min) : `${formatNumber(min)}–${formatNumber(max)}`;
-	}
-
 	function clock(raw: string | undefined): string {
 		if (!raw || !/^\d{2}:\d{2}/.test(raw)) return '–';
 		return raw.endsWith(':00') ? raw.slice(0, 2) : raw.slice(0, 5);
 	}
 
 	let read_ = $derived({
-		rentMin: whole(current.rent_min ?? value('rent_min', prefs.rent_min)),
-		rentMax: whole(current.rent_max ?? value('rent_max', prefs.rent_max)),
-		pct: whole(current.over_budget_pct ?? value('over_budget_pct', prefs.over_budget_pct)),
-		roomsMin: whole(current.rooms_min ?? value('rooms_min', prefs.rooms_min)),
-		roomsMax: whole(current.rooms_max ?? value('rooms_max', prefs.rooms_max)),
-		km: whole(current.radius_km ?? value('radius_km', prefs.radius_km)),
-		moveIn: current.target_move_in ?? value('target_move_in', prefs.target_move_in),
 		threshold: whole(current.alert_threshold ?? value('alert_threshold', prefs.alert_threshold)),
 		quietStart:
 			current.quiet_hours_start ?? value('quiet_hours_start', prefs.quiet_hours_start.slice(0, 5)),
 		quietEnd: current.quiet_hours_end ?? value('quiet_hours_end', prefs.quiet_hours_end.slice(0, 5))
 	});
-
-	let cap = $derived(
-		read_.rentMax !== null && read_.pct !== null
-			? rentCutoff({ rent_max: read_.rentMax, over_budget_pct: read_.pct })
-			: null
-	);
 
 	// The slip comes into view while a save runs, just after, and while something needs fixing.
 	let saveInView = $derived(
@@ -176,7 +120,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.settings_nav_search()} · {m.settings_title()} · {m.app_name()}</title>
+	<title>{m.settings_nav_alerts()} · {m.settings_title()} · {m.app_name()}</title>
 </svelte:head>
 
 {#snippet field(
@@ -205,13 +149,13 @@
 			/>
 			{#if options.unit}<span class="unit" aria-hidden="true">{options.unit}</span>{/if}
 		</span>
-		{#if problem}<p class="field-error" id="e-{name}">{errorText(name, problem)}</p>{/if}
+		{#if problem}<p class="field-error" id="e-{name}">{errorText(name)}</p>{/if}
 	</div>
 {/snippet}
 
-<h1>{m.settings_search_title()}</h1>
+<h1>{m.settings_nav_alerts()}</h1>
 
-<!-- The ticket: a readback of the search and alerts below, updated as you type. -->
+<!-- The ticket: a readback of the alerts below, updated as you type. -->
 <section class="coupon ticket" aria-labelledby="ticket-title">
 	<div class="stub">
 		<span class="stub-label">{m.settings_ticket_stub()}</span>
@@ -224,35 +168,9 @@
 		</a>
 	</div>
 	<div class="coupon-body">
-		<h2 id="ticket-title" class="ticket-title">{m.settings_ticket_title()}</h2>
-		<p class="coupon-meta">
-			{areaNames ? m.settings_ticket_meta({ area: areaNames }) : m.settings_ticket_meta_personal()}
-		</p>
+		<h2 id="ticket-title" class="ticket-title">{m.settings_alerts_ticket_title()}</h2>
+		<p class="coupon-meta">{m.settings_ticket_meta_personal()}</p>
 		<div class="ticket-facts">
-			<a href="#f-rent_min">
-				<span class="box-label">{m.settings_fact_rent()}</span>
-				<span class="fact-value">{range(read_.rentMin, read_.rentMax)}</span>
-			</a>
-			<a href="#f-over_budget_pct">
-				<span class="box-label">{m.settings_fact_cap()}</span>
-				<span class="fact-value">{cap === null ? '–' : formatNumber(Math.round(cap))}</span>
-			</a>
-			<a href="#f-rooms_min">
-				<span class="box-label">{m.settings_fact_rooms()}</span>
-				<span class="fact-value">{range(read_.roomsMin, read_.roomsMax)}</span>
-			</a>
-			<a href="#f-radius_km">
-				<span class="box-label">{m.settings_fact_distance()}</span>
-				<span class="fact-value">{read_.km === null ? '–' : `${formatNumber(read_.km)} km`}</span>
-			</a>
-			<a href="#f-target_move_in">
-				<span class="box-label">{m.settings_fact_move_in()}</span>
-				{#if /^\d{4}-\d{2}-\d{2}$/.test(read_.moveIn)}
-					<span class="fact-value">{formatDate(read_.moveIn)}</span>
-				{:else}
-					<span class="badge muted">{m.settings_move_in_any()}</span>
-				{/if}
-			</a>
 			<a href="#f-quiet_hours_start">
 				<span class="box-label">{m.settings_fact_quiet()}</span>
 				<span class="fact-value">{clock(read_.quietStart)}–{clock(read_.quietEnd)}</span>
@@ -262,8 +180,8 @@
 </section>
 
 <!--
-	One form for search and alerts. The form wraps the cards, and fields outside
-	the <form> join it with form="settings-form".
+	One form for the alerts. The form wraps the card, and fields outside the
+	<form> join it with form="alerts-form".
 -->
 <div class="settings-sheet" oninput={read} onchange={read} {@attach save.watch}>
 	<form
@@ -276,60 +194,10 @@
 		{@attach save.form}
 	></form>
 
-	<section class="card" aria-labelledby="search-title">
-		<h2 id="search-title">{m.settings_search()}</h2>
-
-		<div class="pair">
-			{@render field('rent_min', prefs.rent_min, {
-				unit: m.unit_sek_month(),
-				inputmode: 'numeric'
-			})}
-			{@render field('rent_max', prefs.rent_max, {
-				unit: m.unit_sek_month(),
-				inputmode: 'numeric'
-			})}
-		</div>
-		<div class="pair">
-			{@render field('over_budget_pct', prefs.over_budget_pct, {
-				unit: m.unit_percent(),
-				inputmode: 'numeric'
-			})}
-		</div>
-		{#if cap !== null}
-			<p class="readback">
-				{m.settings_over_budget_readback({ rent: formatRent(cap) })}
-			</p>
-		{/if}
-		<label class="checkbox">
-			<input
-				type="checkbox"
-				name="include_utilities"
-				form={FORM_ID}
-				defaultChecked={form && 'values' in form && form.values
-					? form.values.include_utilities === 'on'
-					: prefs.include_utilities}
-			/>
-			{m.settings_include_utilities()}
-		</label>
-
-		<hr class="perforation" />
-
-		<div class="pair">
-			{@render field('rooms_min', prefs.rooms_min, { inputmode: 'numeric' })}
-			{@render field('rooms_max', prefs.rooms_max, { inputmode: 'numeric' })}
-		</div>
-		{@render field('radius_km', prefs.radius_km, { unit: m.unit_km(), inputmode: 'decimal' })}
-		{@render field('target_move_in', prefs.target_move_in, { type: 'date' })}
-
-		<p class="muted small">{m.settings_hidden_note()}</p>
-	</section>
-
-	<section class="card" id="alerts" aria-labelledby="alerts-title">
-		<h2 id="alerts-title">{m.settings_alerts()}</h2>
-
+	<section class="card" id="alerts" aria-label={m.settings_nav_alerts()}>
 		<p class="muted small">
 			{m.settings_alerts_device()}
-			<a href="#device">{m.settings_alerts_device_link()}</a>
+			<a href={resolve('/(app)/settings/device')}>{m.settings_alerts_device_link()}</a>
 		</p>
 
 		<div class="field">
@@ -353,7 +221,7 @@
 				<span class="stamp good">{m.listing_strong_match()}</span>
 			</p>
 			{#if errors.alert_threshold}<p class="field-error" id="e-alert_threshold">
-					{errorText('alert_threshold', errors.alert_threshold)}
+					{errorText('alert_threshold')}
 				</p>{/if}
 		</div>
 
@@ -390,7 +258,7 @@
 			</div>
 			<p class="muted small" id="reminder-hours-hint">{m.settings_reminder_hours_hint()}</p>
 			{#if errors.reminder_hours_before}<p class="field-error" id="e-reminder_hours_before">
-					{errorText('reminder_hours_before', errors.reminder_hours_before)}
+					{errorText('reminder_hours_before')}
 				</p>{/if}
 		</fieldset>
 
