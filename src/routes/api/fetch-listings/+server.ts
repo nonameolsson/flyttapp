@@ -2,9 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { error, json } from '@sveltejs/kit';
 import { FETCH_SECRET } from '$app/env/private';
 import { createAdminClient } from '#lib/server/supabase.ts';
-import { sendAlerts, type AlertRunResult } from '#lib/server/alerts.ts';
-import { vapidDetails, webPushSender } from '#lib/server/push.ts';
-import { runSources } from '#lib/server/sources/index.ts';
+import { fetchListings, runAlerts } from '#lib/server/operations.ts';
 import type { RequestHandler } from './$types';
 
 /**
@@ -36,21 +34,9 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	}
 
 	const admin = createAdminClient();
-	const results = await runSources(admin);
+	const results = await fetchListings(admin);
 	const failed = results.filter((result) => result.error);
-	for (const result of failed) console.error(`Fetching ${result.source} failed: ${result.error}`);
-
-	let alerts: AlertRunResult | { error: string } | null = null;
-	const vapid = vapidDetails(url.origin);
-	if (vapid) {
-		try {
-			alerts = await sendAlerts(admin, webPushSender(vapid));
-		} catch (err) {
-			const message = err instanceof Error ? err.message : String(err);
-			console.error('Sending alerts failed', message);
-			alerts = { error: message.slice(0, 1000) };
-		}
-	}
+	const alerts = await runAlerts(admin, url.origin);
 
 	return json(
 		{ results, alerts },

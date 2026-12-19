@@ -4,14 +4,21 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { LayoutProps } from './$types';
 
-	let { children }: LayoutProps = $props();
+	let { children, data }: LayoutProps = $props();
 
-	const links = [
+	type Link = {
+		route: '/(app)' | '/(app)/finances' | '/(app)/household' | '/(app)/settings' | '/(app)/admin';
+		label: () => string;
+	};
+
+	const links: Link[] = $derived([
 		{ route: '/(app)', label: () => m.nav_home() },
 		{ route: '/(app)/finances', label: () => m.nav_finances() },
 		{ route: '/(app)/household', label: () => m.nav_household() },
-		{ route: '/(app)/settings', label: () => m.nav_settings() }
-	] as const;
+		{ route: '/(app)/settings', label: () => m.nav_settings() },
+		// Only admins see the admin tab; the page itself checks again.
+		...(data.isAdmin ? [{ route: '/(app)/admin' as const, label: () => m.nav_admin() }] : [])
+	]);
 </script>
 
 <a class="skip-link" href="#content">{m.nav_skip_link()}</a>
