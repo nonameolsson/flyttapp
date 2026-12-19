@@ -1,6 +1,6 @@
 # Flyttapp – Product specification
 
-Status: **v1.12 – feed views All, Saved and Hidden (7.3); milestone 2: guided install and notification setup per device (7.4); finances (7.5) and application messages (7.6) built early; landlord catalog managed by admins (7.10); MKB in Malmö fetched automatically (5); search areas picked from a list of Swedish towns (7.10)** (2026-12-19)
+Status: **v1.13 – new landlords without an adapter open a GitHub issue that Claude builds the adapter from (7.10); feed views All, Saved and Hidden (7.3); milestone 2: guided install and notification setup per device (7.4); finances (7.5) and application messages (7.6) built early; landlord catalog managed by admins (7.10); MKB in Malmö fetched automatically (5); search areas picked from a list of Swedish towns (7.10)** (2026-12-19)
 
 Markers used in this spec:
 
@@ -397,3 +397,4 @@ Each question raised while writing the spec, and its outcome. Numbering is kept 
 | 2026-12-19 | 🟡 Local landlords are a catalog in the database managed by app admins; households pick from it per area and can suggest missing landlords. Landlords without an adapter are listed with a link, marked as not fetched. | §7.10 |
 | 2026-12-19 | 🟡 MKB Fastighets AB (Malmö) gets an adapter. Any landlord in the catalog is now an accepted fetched source in the database, so later landlord adapters need no migration. | §5, §7.10 |
 | 2026-12-19 | 🟡 Search areas are picked from a seeded list of Swedish towns (GeoNames, 1,000+ inhabitants, CC BY 4.0); the town fills in the center, suggests the Qasa area and the landlords in its municipality. Typing a place by hand still works. | §7.10, §8 |
+| 2026-12-19 | 🟡 Adding a landlord without an adapter opens a public GitHub issue (landlord id, name, municipality and website only). A GitHub Action runs Claude on it: Claude checks robots.txt and the terms, stops with a comment if they forbid automated reading, and otherwise prepares the adapter on a branch for an admin to review and merge. | §5, §7.10 |

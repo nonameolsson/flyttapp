@@ -1,8 +1,16 @@
 import { fail } from '@sveltejs/kit';
+import { GITHUB_ISSUES_TOKEN } from '$app/env/private';
 import { databaseErrorMessage } from '#lib/errors.ts';
 import { formText } from '#lib/form.ts';
-import { landlordId, parseLandlordForm, type LandlordErrors } from '#lib/landlords.ts';
+import {
+	isFetched,
+	landlordId,
+	parseLandlordForm,
+	type Landlord,
+	type LandlordErrors
+} from '#lib/landlords.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { requestAdapter, type AdapterRequest } from '#lib/server/adapter-issue.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { loadLandlords } from '#lib/server/landlords.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -41,6 +49,15 @@ function values(form: FormData) {
 	};
 }
 
+/**
+ * Asks Claude for an adapter (a GitHub issue) for a landlord that was just
+ * added and cannot be fetched yet. Null when it can already be fetched.
+ */
+async function adapterFor(landlord: Landlord): Promise<AdapterRequest | null> {
+	if (isFetched(landlord.id)) return null;
+	return requestAdapter(landlord, GITHUB_ISSUES_TOKEN);
+}
+
 const none: LandlordErrors = {};
 const badName: LandlordErrors = { name: true };
 
@@ -75,7 +92,8 @@ export const actions: Actions = {
 				error: databaseErrorMessage(error.message)
 			});
 		}
-		return { key, saved: name };
+		const adapter = existing ? null : await adapterFor({ id, name, municipality, website });
+		return { key, saved: name, adapter };
 	},
 
 	remove: async ({ request, locals }) => {
@@ -131,7 +149,17 @@ export const actions: Actions = {
 				error: databaseErrorMessage(error.message)
 			});
 		}
-		return { suggestionAdded: true };
+		const adapter = await adapterFor({ id, name, municipality, website });
+		return { suggestionAdded: true, adapter };
+	},
+
+	/** Asks Claude for an adapter for a landlord already in the catalog. */
+	requestAdapter: async ({ request, locals }) => {
+		await requireAdmin(locals);
+		const id = formText(await request.formData(), 'id');
+		const landlord = (await loadLandlords(locals.supabase)).find((l) => l.id === id);
+		if (!landlord || isFetched(id)) return fail(400, { key: id, error: m.error_generic() });
+		return { key: id, adapter: await requestAdapter(landlord, GITHUB_ISSUES_TOKEN) };
 	},
 
 	declineSuggestion: async ({ request, locals }) => {

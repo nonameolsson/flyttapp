@@ -84,6 +84,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   landlord's id). The database accepts any catalog landlord as a source, so a
   new landlord adapter needs no migration; add its label in `labels.ts`, the
   `FetchedSourceName` type and both message files.
+  `docs/landlord-adapters.md` is the step-by-step guide. Adding a landlord
+  without an adapter opens a `landlord-adapter` GitHub issue
+  (`src/lib/server/adapter-issue.ts`, needs `GITHUB_ISSUES_TOKEN`), and
+  `.github/workflows/landlord-adapter.yml` has Claude build it from the
+  issue.
 - `src/lib/scoring.ts`: the score (spec 6). Pure, so the feed recomputes it
   in the browser when a slider moves.
 - `src/lib/alerts.ts`: which listings alert whom, quiet hours and the
