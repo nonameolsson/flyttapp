@@ -1706,7 +1706,7 @@ hr.perforation {
 	gap: 0.5rem;
 }
 
-/* The save slip: rests under the cards, and stays in view while there is work to save */
+/* The save slip: rests under the cards, and comes into view while a save runs or needs a fix */
 .save-bar {
 	display: grid;
 	gap: 0.5rem;
@@ -1737,7 +1737,7 @@ hr.perforation {
 	color: var(--color-muted);
 }
 
-.save-bar.floating .save-status:not(.success) {
+.save-bar.floating .save-status.saving {
 	color: var(--color-text);
 }
 
@@ -1976,4 +1976,8 @@ button.link.seat-action {
 	margin: 0;
 	padding: 0.6rem 0.85rem;
 	border-top: 1px dashed var(--color-keyline);
+}
+
+.status-form .save-status {
+	grid-column: 1 / -1;
 }

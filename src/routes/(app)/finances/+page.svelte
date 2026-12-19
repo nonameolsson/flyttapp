@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { enhance, type SubmitFunction } from '$app/forms';
+	import { enhance } from '$app/forms';
+	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
+	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { resolve } from '$app/paths';
 	import {
 		EMPLOYMENT_TYPES,
@@ -24,32 +26,36 @@
 	let savings = $derived(data.finances.reduce((sum, row) => sum + (row.savings ?? 0), 0));
 	let anySavings = $derived(data.finances.some((row) => row.savings != null));
 
-	/** The form whose request is running; its button waits for the answer. */
-	let pending = $state<string | null>(null);
-	/** The member form saved last, until it is edited again. */
-	let savedMember = $state<string | null>(null);
+	// Each member's card and the introduction save as a field is set or left.
+	// Not reactive on purpose: each Autosave holds its own state, and the map only finds it.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	const saves = new Map<string, Autosave>();
+	function saveFor(key: string): Autosave {
+		let save = saves.get(key);
+		if (!save) saves.set(key, (save = new Autosave()));
+		return save;
+	}
+	const introSave = saveFor('intro');
 
-	function submitting(key: string): SubmitFunction {
-		return () => {
-			pending = key;
-			return async ({ result, update }) => {
-				await update({ reset: false });
-				pending = null;
-				savedMember = result.type === 'success' ? key : null;
-			};
-		};
+	/** One member's latest answer: from this visit's saves, or a post without JavaScript. */
+	function answerFor(memberId: string): Record<string, unknown> | null {
+		const answer = saveFor(memberId).answer;
+		if (answer !== undefined) return answer;
+		return form && 'member' in form && form.member === memberId ? form : null;
 	}
 
 	function nameOf(member: { display_name: string | null; email: string }): string {
 		return member.display_name || member.email;
 	}
 
-	/** The value the user typed if saving failed, otherwise the stored value. */
+	/** The value the user typed if a post without JavaScript failed, otherwise the stored value. */
 	function value(
 		memberId: string,
 		name: FinanceField,
 		stored: FinanceProfileRow | undefined
 	): string {
+		// Only a post without JavaScript: with autosave the field already holds what was
+		// typed, and a late answer would overwrite an edit made since.
 		if (form && 'member' in form && form.member === memberId && 'values' in form) {
 			return form.values?.[name] ?? '';
 		}
@@ -61,10 +67,10 @@
 	}
 
 	function problemOf(memberId: string, name: FinanceField): FinanceProblem | undefined {
-		if (form && 'member' in form && form.member === memberId && 'errors' in form) {
-			return form.errors?.[name];
-		}
-		return undefined;
+		const answer = answerFor(memberId);
+		return answer && 'errors' in answer
+			? (answer.errors as Partial<Record<FinanceField, FinanceProblem>> | undefined)?.[name]
+			: undefined;
 	}
 
 	function errorText(name: FinanceField, problem: FinanceProblem): string {
@@ -84,7 +90,12 @@
 		return m.finances_updated({ date });
 	}
 
-	let introProblem = $derived(form && 'introProblem' in form ? form.introProblem : null);
+	let introAnswer = $derived(introSave.answer === undefined ? form : introSave.answer);
+	let introProblem = $derived(
+		introAnswer && 'introProblem' in introAnswer
+			? (introAnswer.introProblem as 'personnummer' | 'too_long' | 'failed')
+			: null
+	);
 </script>
 
 <svelte:head>
@@ -118,13 +129,13 @@
 				rows="2"
 				maxlength={options.max}
 				aria-invalid={problem ? true : undefined}
-				aria-describedby={describedBy}>{value(memberId, name, stored)}</textarea
-			>
+				aria-describedby={describedBy}
+				defaultValue={value(memberId, name, stored)}></textarea>
 		{:else}
 			<input
 				{id}
 				{name}
-				value={value(memberId, name, stored)}
+				defaultValue={value(memberId, name, stored)}
 				maxlength={options.max}
 				autocomplete={options.autocomplete ?? 'off'}
 				aria-invalid={problem ? true : undefined}
@@ -155,7 +166,7 @@
 				inputmode="numeric"
 				autocomplete="off"
 				class="figure has-unit"
-				value={value(memberId, name, stored)}
+				defaultValue={value(memberId, name, stored)}
 				aria-invalid={problem ? true : undefined}
 				aria-describedby={[
 					hint ? `h-${name}-${memberId}` : null,
@@ -220,8 +231,8 @@
 {#each data.members as member (member.id)}
 	{@const stored = byMember.get(member.id)}
 	{@const isYou = member.id === data.profile.id}
-	{@const failed = form && 'member' in form && form.member === member.id && 'saveFailed' in form}
-	{@const hasErrors = form && 'member' in form && form.member === member.id && 'errors' in form}
+	{@const save = saveFor(member.id)}
+	{@const hasErrors = Boolean(answerFor(member.id)?.errors)}
 	<section
 		class="card finance-member"
 		id="member-{member.id}"
@@ -231,15 +242,7 @@
 			<h2 id="member-title-{member.id}" class:email={!member.display_name}>{nameOf(member)}</h2>
 			{#if isYou}<span class="stamp status">{m.finances_member_you()}</span>{/if}
 		</div>
-		<form
-			method="POST"
-			action="?/save"
-			novalidate
-			use:enhance={submitting(member.id)}
-			oninput={() => {
-				if (savedMember === member.id) savedMember = null;
-			}}
-		>
+		<form method="POST" action="?/save" novalidate use:enhance={save.submit} {@attach save.form}>
 			<input type="hidden" name="member" value={member.id} />
 
 			<fieldset class="plain">
@@ -260,7 +263,7 @@
 						<select
 							id="f-employment_type-{member.id}"
 							name="employment_type"
-							value={value(member.id, 'employment_type', stored)}
+							defaultValue={value(member.id, 'employment_type', stored)}
 							aria-invalid={problemOf(member.id, 'employment_type') ? true : undefined}
 						>
 							<option value="">{m.finances_employment_choose()}</option>
@@ -279,7 +282,7 @@
 							name="employment_start"
 							type="date"
 							class="figure"
-							value={value(member.id, 'employment_start', stored)}
+							defaultValue={value(member.id, 'employment_start', stored)}
 							aria-invalid={problemOf(member.id, 'employment_start') ? true : undefined}
 						/>
 						{#if problemOf(member.id, 'employment_start')}
@@ -345,7 +348,7 @@
 							<select
 								id="f-smoking-{member.id}"
 								name="smoking"
-								value={value(member.id, 'smoking', stored)}
+								defaultValue={value(member.id, 'smoking', stored)}
 							>
 								<option value="">{m.finances_smoking_unknown()}</option>
 								<option value="no">{m.finances_smoking_no()}</option>
@@ -356,20 +359,15 @@
 				</div>
 			</details>
 
-			{#if failed}<p class="error" role="alert">{m.error_generic()}</p>{/if}
 			<div class="save-row">
-				<p class="save-status" class:success={savedMember === member.id} role="status">
-					{savedMember === member.id ? m.finances_saved() : (updatedText(stored) ?? '')}
-				</p>
-				<button type="submit" disabled={pending === member.id}>
-					{#if pending === member.id}
-						{m.finances_saving()}
-					{:else if data.members.length > 1 && member.display_name}
-						{m.finances_save_named({ name: member.display_name })}
-					{:else}
-						{m.finances_save()}
-					{/if}
-				</button>
+				<SaveState {save} idle={updatedText(stored) ?? m.autosave_idle()} />
+				<noscript>
+					<button type="submit">
+						{data.members.length > 1 && member.display_name
+							? m.finances_save_named({ name: member.display_name })
+							: m.finances_save()}
+					</button>
+				</noscript>
 			</div>
 		</form>
 	</section>
@@ -377,7 +375,7 @@
 
 <section class="card" aria-labelledby="intro-title">
 	<h2 id="intro-title">{m.finances_intro_title()}</h2>
-	<form method="POST" action="?/intro" use:enhance={submitting('intro')}>
+	<form method="POST" action="?/intro" use:enhance={introSave.submit} {@attach introSave.form}>
 		<div class="field">
 			<label for="f-summary_intro">{m.finances_intro_label()}</label>
 			<textarea
@@ -387,12 +385,11 @@
 				maxlength={FINANCE_LIMITS.summary_intro}
 				aria-describedby="intro-hint{introProblem ? ' intro-error' : ''}"
 				aria-invalid={introProblem && introProblem !== 'failed' ? true : undefined}
-				>{form && 'introValue' in form
+				defaultValue={form && 'introValue' in form
 					? form.introValue
-					: (data.household.summary_intro ?? '')}</textarea
-			>
+					: (data.household.summary_intro ?? '')}></textarea>
 			<p class="muted small" id="intro-hint">{m.finances_intro_hint()}</p>
-			{#if introProblem}
+			{#if introProblem && introProblem !== 'failed'}
 				<p class="field-error" id="intro-error">
 					{introProblem === 'personnummer'
 						? m.finances_error_personnummer()
@@ -403,12 +400,10 @@
 			{/if}
 		</div>
 		<div class="save-row">
-			<p class="save-status" class:success={savedMember === 'intro'} role="status">
-				{savedMember === 'intro' ? m.finances_intro_saved() : ''}
-			</p>
-			<button type="submit" class="secondary" disabled={pending === 'intro'}>
-				{pending === 'intro' ? m.finances_saving() : m.finances_intro_save()}
-			</button>
+			<SaveState save={introSave} invalid={m.autosave_invalid()} />
+			<noscript>
+				<button type="submit" class="secondary">{m.finances_intro_save()}</button>
+			</noscript>
 		</div>
 	</form>
 </section>

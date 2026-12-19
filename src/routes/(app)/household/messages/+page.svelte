@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
+	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		defaultTemplate,
@@ -23,20 +26,37 @@
 		summary_link: () => m.templates_field_summary_link()
 	};
 
-	/** The form whose request is running; its button waits for the answer. */
-	let pending = $state<string | null>(null);
-	/** The template saved last, until one of its fields changes. */
-	let saved = $state<string | null>(null);
+	// Which templates are open. Kept here, so a reload after a save can't fold up
+	// the template being edited; one that came back from a post starts open.
+	let opened = $state<Record<string, boolean>>(
+		untrack(() => (form && 'template' in form && form.template ? { [form.template]: true } : {}))
+	);
 
-	function submitting(key: string): SubmitFunction {
-		return () => {
-			pending = key;
-			return async ({ result, update }) => {
-				await update({ reset: key === 'new' });
-				pending = null;
-				saved = result.type === 'success' ? key : null;
-			};
+	// A saved template saves as each field is left; a new one is added with its button.
+	/** True while the new template is being added; its button waits for the answer. */
+	let adding = $state(false);
+	const addTemplate: SubmitFunction = () => {
+		adding = true;
+		return async ({ update }) => {
+			await update({ reset: true });
+			adding = false;
 		};
+	};
+
+	// Not reactive on purpose: each Autosave holds its own state, and the map only finds it.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity
+	const saves = new Map<string, Autosave>();
+	function saveFor(id: string): Autosave {
+		let save = saves.get(id);
+		if (!save) saves.set(id, (save = new Autosave()));
+		return save;
+	}
+
+	/** This form's latest answer: from this visit's autosaves, or the page's `form`. */
+	function answerFor(key: string): Record<string, unknown> | null {
+		const answer = key === 'new' ? undefined : saveFor(key).answer;
+		if (answer !== undefined) return answer;
+		return form && 'template' in form && form.template === key ? form : null;
 	}
 
 	function confirmRemove(event: SubmitEvent) {
@@ -45,7 +65,11 @@
 
 	type Fields = { name: string; body_sv: string; body_en: string };
 
-	/** The submitted values when this form came back with errors, else the stored template. */
+	/**
+	 * The submitted values when a post without JavaScript (or adding) came back with
+	 * errors, else the stored template. Autosave answers are left out: the fields
+	 * already hold what was typed, and a late answer must not overwrite it.
+	 */
 	function fields(key: string, stored: Fields): Fields {
 		if (form && 'values' in form && form.values && form.template === key) {
 			const v = form.values as Record<string, string | null>;
@@ -55,7 +79,8 @@
 	}
 
 	function errorsOf(key: string): TemplateErrors {
-		return form && 'errors' in form && form.errors && form.template === key ? form.errors : {};
+		const answer = answerFor(key);
+		return (answer && 'errors' in answer && (answer.errors as TemplateErrors)) || {};
 	}
 
 	function problemText(problem: TemplateProblem): string {
@@ -84,20 +109,21 @@
 {#snippet templateForm(key: string, stored: Fields)}
 	{@const values = fields(key, stored)}
 	{@const errors = errorsOf(key)}
+	{@const isNew = key === 'new'}
+	{@const save = isNew ? null : saveFor(key)}
 	<form
 		method="POST"
-		action={key === 'new' ? '?/add' : '?/save'}
-		use:enhance={submitting(key)}
-		oninput={() => {
-			if (saved === key) saved = null;
-		}}
+		action={isNew ? '?/add' : '?/save'}
+		novalidate={!isNew}
+		use:enhance={save ? save.submit : addTemplate}
+		{@attach (node: HTMLFormElement) => save?.form(node)}
 	>
 		{#if key !== 'new'}<input type="hidden" name="id" value={key} />{/if}
 		<label>
 			{m.template_name_label()}
 			<input
 				name="name"
-				value={values.name}
+				defaultValue={values.name}
 				maxlength={TEMPLATE_LIMITS.name}
 				required
 				aria-invalid={errors.name ? true : undefined}
@@ -117,27 +143,27 @@
 					lang={field === 'body_sv' ? 'sv' : 'en'}
 					aria-invalid={errors[field] || errors.body ? true : undefined}
 					aria-describedby={errors[field] ? `${field}-error-${key}` : undefined}
-					>{values[field]}</textarea
-				>
+					defaultValue={values[field]}></textarea>
 			</label>
 			{#if errors[field]}
 				<p class="error" role="alert" id="{field}-error-{key}">{problemText(errors[field])}</p>
 			{/if}
 		{/each}
 		{#if errors.body}<p class="error" role="alert">{problemText(errors.body)}</p>{/if}
-		{#if form && 'failed' in form && form.failed && form.template === key}
-			<p class="error" role="alert">{m.error_generic()}</p>
-		{/if}
 		<div class="actions">
-			<button type="submit" disabled={pending === key}>
-				{pending === key
-					? m.template_saving()
-					: key === 'new'
-						? m.template_add()
-						: m.template_save()}
-			</button>
-			{#if saved === key && key !== 'new'}
-				<p class="success" role="status">{m.template_saved()}</p>
+			{#if save}
+				<SaveState {save} />
+				<noscript><button type="submit">{m.template_save()}</button></noscript>
+				{#if form && 'saved' in form && form.saved && form.template === key}
+					<p class="success" role="status">{m.template_saved()}</p>
+				{/if}
+			{:else}
+				{#if form && 'failed' in form && form.failed && form.template === key}
+					<p class="error" role="alert">{m.error_generic()}</p>
+				{/if}
+				<button type="submit" disabled={adding}>
+					{adding ? m.template_saving() : m.template_add()}
+				</button>
 			{/if}
 		</div>
 	</form>
@@ -172,7 +198,7 @@
 
 {#each data.templates as template (template.id)}
 	<section class="card" aria-label={template.name}>
-		<details open={(form && 'template' in form && form.template === template.id) || undefined}>
+		<details bind:open={opened[template.id]}>
 			<summary><h2>{template.name}</h2></summary>
 			{@render templateForm(template.id, {
 				name: template.name,
