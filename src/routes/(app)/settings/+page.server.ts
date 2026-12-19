@@ -76,10 +76,17 @@ export const actions: Actions = {
 		return { profileSaved: true };
 	},
 
-	/** Sends a test push to every device where the member turned notifications on (7.4). */
-	testPush: async ({ locals, url }) => {
+	/**
+	 * Sends a test push to the device the member is on (7.4). "missing" means
+	 * the server no longer has that device, so the page saves it again.
+	 */
+	testPush: async ({ request, locals, url }) => {
 		const vapid = vapidDetails(url.origin);
 		if (!vapid) return fail(503, { testResult: 'failed' as const });
+		const endpoint = (await request.formData()).get('endpoint');
+		if (typeof endpoint !== 'string' || !endpoint.startsWith('https://')) {
+			return { testResult: 'missing' as const };
+		}
 		const { data: profile } = await locals.supabase
 			.from('profile')
 			.select('language')
@@ -90,9 +97,10 @@ export const actions: Actions = {
 				createAdminClient(),
 				locals.user!.id,
 				profile?.language ?? 'sv',
-				webPushSender(vapid)
+				webPushSender(vapid),
+				endpoint
 			);
-			return { testResult: sent > 0 ? ('sent' as const) : ('none' as const) };
+			return { testResult: sent > 0 ? ('sent' as const) : ('missing' as const) };
 		} catch (err) {
 			console.error('Sending a test notification failed', err);
 			return fail(500, { testResult: 'failed' as const });

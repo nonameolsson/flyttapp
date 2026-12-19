@@ -260,6 +260,7 @@ a {
 /* App shell: navy header with a jet-red rule */
 
 .app-header {
+	position: relative;
 	background: var(--color-navy);
 	color: var(--color-navy-text);
 	border-bottom: 4px solid var(--color-red);
@@ -334,9 +335,34 @@ a {
 	color: var(--color-navy-text);
 }
 
-.app-header nav a[aria-current='page'] {
+.app-header nav a[data-active] {
 	color: var(--color-navy-text);
 	border-bottom-color: var(--color-navy-text);
+}
+
+/* Page loading: a white strip that runs along the red rule. It waits 150ms,
+   so quick navigations show nothing, then eases towards the end without
+   reaching it until the page arrives (the strip is then removed). */
+.nav-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: -4px;
+	height: 4px;
+	background: var(--color-navy-text);
+	transform-origin: left;
+	transform: scaleX(0);
+	animation: nav-progress 8s cubic-bezier(0.16, 1, 0.3, 1) 150ms forwards;
+	pointer-events: none;
+}
+
+@keyframes nav-progress {
+	from {
+		transform: scaleX(0.08);
+	}
+	to {
+		transform: scaleX(0.92);
+	}
 }
 
 .app-header :focus-visible {
@@ -1243,6 +1269,19 @@ label.slider .muted {
 	* {
 		transition: none !important;
 	}
+
+	/* Still say "loading", without the movement. */
+	.nav-progress {
+		transform: none;
+		opacity: 0;
+		animation: nav-progress-still 1ms linear 150ms forwards;
+	}
+
+	@keyframes nav-progress-still {
+		to {
+			opacity: 0.6;
+		}
+	}
 }
 
 /* Status and notes (spec 7.3) */
@@ -1495,13 +1534,170 @@ hr.perforation {
 	font-size: 0.75rem;
 }
 
-.push-device {
+/* This device: install and notification setup (spec 7.4) */
+.device-setup,
+.install-guide {
 	display: grid;
 	gap: 0.5rem;
 }
 
-.push-device p {
+.device-setup p {
 	margin: 0;
+}
+
+.setup-steps {
+	list-style: none;
+	padding: 0;
+	margin: 0.25rem 0 0;
+	display: grid;
+}
+
+.setup-step {
+	display: grid;
+	gap: 0.5rem;
+	margin: 0;
+	padding: 0.85rem 0;
+	border-top: 2px dashed var(--color-border);
+}
+
+.setup-step:last-child {
+	padding-bottom: 0;
+}
+
+.setup-step h3 {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+	margin: 0;
+	font-size: 1.05rem;
+}
+
+.setup-step h3 .stamp,
+.setup-step h3 .badge {
+	font-size: 0.75rem;
+}
+
+/* Step numbers are typed figures in a ruled box */
+.step-no,
+.how-to-no {
+	display: inline-grid;
+	place-items: center;
+	font-family: var(--font-carbon);
+	font-weight: 700;
+	color: var(--color-carbon);
+	font-variant-numeric: tabular-nums;
+}
+
+.step-no {
+	width: 1.75rem;
+	height: 1.75rem;
+	border: 1px solid var(--color-keyline);
+	border-radius: var(--radius);
+	font-size: 1.05rem;
+}
+
+/* A how-to: number, the button to look for, what to do */
+.how-to {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+	display: grid;
+	gap: 0.5rem;
+}
+
+.how-to li {
+	display: grid;
+	grid-template-columns: 1.1rem 2.25rem 1fr;
+	gap: 0.6rem;
+	align-items: center;
+	margin: 0;
+}
+
+.how-to-glyph {
+	display: grid;
+	place-items: center;
+	width: 2.25rem;
+	height: 2.25rem;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius);
+	background: var(--color-surface);
+	color: var(--color-accent);
+}
+
+.how-to-glyph img {
+	border-radius: var(--radius);
+}
+
+.how-to-text {
+	min-width: 0;
+}
+
+.test-help summary {
+	font-family: var(--font-label);
+	font-weight: 700;
+	letter-spacing: 0.02em;
+	cursor: pointer;
+	min-height: 2.75rem;
+	display: flex;
+	align-items: center;
+}
+
+.test-help ul {
+	margin: 0;
+	font-size: 0.9rem;
+}
+
+/* The setup slip on the feed: app icon as the stub, then the offer */
+.nudge {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 0.75rem;
+	background: var(--color-surface);
+	border: 1px solid var(--color-keyline);
+	border-radius: var(--radius);
+	padding: 0.75rem;
+	margin-bottom: 0.75rem;
+}
+
+.nudge-stub {
+	padding-right: 0.75rem;
+	border-right: 2px dashed var(--color-keyline);
+}
+
+.nudge-stub img {
+	display: block;
+	border-radius: var(--radius);
+}
+
+.nudge-body {
+	display: grid;
+	gap: 0.35rem;
+	min-width: 0;
+}
+
+.nudge-body p {
+	margin: 0;
+}
+
+.nudge-title {
+	font-family: var(--font-label);
+	font-weight: 700;
+	font-size: 1.05rem;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.nudge-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 1rem;
+	margin-top: 0.25rem;
+}
+
+.nudge-actions button.link {
+	min-height: 2.75rem;
 }
 
 .push-actions {
@@ -1586,7 +1782,7 @@ hr.perforation {
 
 .sign-out button,
 .card > form > button,
-.push-device button {
+.device-setup button {
 	min-height: 2.75rem;
 }
 

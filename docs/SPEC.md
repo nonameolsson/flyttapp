@@ -1,6 +1,6 @@
 # Flyttapp – Product specification
 
-Status: **v1.6 – milestone 2: Boio source and duplicate detection added; finances (7.5) built early** (2026-12-19)
+Status: **v1.7 – milestone 2: guided install and notification setup per device (7.4); finances (7.5) built early** (2026-12-19)
 
 Markers used in this spec:
 
@@ -165,6 +165,7 @@ score = round(100 × Σ(weight_i × subscore_i) / Σ(weight_i))
 - ✅ Decided: quiet hours per user, default **22:00–07:00**. Alerts during quiet hours are held and sent in the morning. Each user sets their own hours.
 - 🟡 Default: no fallback channel in v1; email fallback is ⏭️ Later.
 - 🟡 Default: only fetched listings alert (not ones a member entered by hand), never ones outside a hard filter or marked "not interested", and only listings first seen after the member turned notifications on. More than three alerts at once (for example after quiet hours) arrive as one summary notification. Notifications are turned on per device in settings.
+- 🟡 Default: settings has a "This device" card with two steps: add the app to the home screen (the browser's own install button where it offers one, otherwise illustrated steps for the detected phone and browser: iOS Safari and other iOS browsers, Android Chrome, Samsung Internet, Firefox, desktop Chrome/Edge, Safari on Mac, and in-app browsers), then turn on notifications. Notifications show their state (not supported, needs the home screen app on iOS, blocked with how to allow them on that platform, on) and a test notification goes to this device only. The feed shows one dismissible slip with the next step (install on a phone, then notifications); "Not now" hides it on that device for 30 days.
 - Optional daily digest of everything new.
 
 ### 7.5 Finances and landlord summary
@@ -382,4 +383,5 @@ Each question raised while writing the spec, and its outcome. Numbering is kept 
 | 2026-12-19 | 🟡 Scores are computed on read from each user's weights, not stored, so sliders re-rank at once; the commute factor waits for places (7.8). Until search areas (7.10) exist, the center is Stortorget in Simrishamn. | §6, §8 |
 | 2026-12-19 | Members can set their own password and sign in with it, next to the email link (the built-in email service allows only a few sign-in emails an hour). No shared password. | §7.1 |
 | 2026-12-19 | 🟡 Search areas (7.10) built ahead of milestone 5: towns, centers, Qasa areas and local landlords are a household setting; each household gets only its own areas' listings, so several households can share one installation. | §7.10, §8 |
+| 2026-12-19 | 🟡 Guided install and notification setup per device: a "This device" card in settings and a dismissible slip on the feed; the test notification goes to the device in hand. | §7.4 |
 | 2026-12-19 | 🟡 Finances and the landlord summary (7.5) built ahead of milestone 3: finance profiles editable by both members, field groups chosen per summary, live share links (1–90 days, default 7) with logged views, server-rendered PDF, identity-number guard. | §7.5, §8, §9 |

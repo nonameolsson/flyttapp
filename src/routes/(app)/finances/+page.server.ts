@@ -3,16 +3,11 @@ import { linkState, parseFinanceForm, parseIntroForm } from '#lib/finance/financ
 import { formText } from '#lib/form.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, parent }) => {
-	const { household } = await parent();
-
-	// Row-level security limits every query to this household.
+export const load: PageServerLoad = async ({ locals }) => {
+	// Row-level security limits every query to this household. No await parent():
+	// it would wait for the layout's queries before these could start.
 	const [members, finances, links] = await Promise.all([
-		locals.supabase
-			.from('profile')
-			.select('id, email, display_name')
-			.eq('household_id', household.id)
-			.order('created_at'),
+		locals.supabase.from('profile').select('id, email, display_name').order('created_at'),
 		locals.supabase.from('finance_profile').select('*'),
 		locals.supabase.from('share_link').select('expires_at, revoked_at')
 	]);
