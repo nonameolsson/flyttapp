@@ -111,9 +111,14 @@
 
 <p><a href={resolve('/(app)')}>← {m.listing_back()}</a></p>
 
-<h1>{listingName(listing)}</h1>
-{#if listing.title && listing.address}<p class="muted">{listing.title}</p>{/if}
-{#if listing.area}<p class="muted">{listing.area}</p>{/if}
+<h1 class="listing-heading">{listingName(listing)}</h1>
+{#if (listing.title && listing.address) || listing.area}
+	<!-- Waits while the heading travels in (page transitions, +layout.svelte). -->
+	<div class="listing-subtitle">
+		{#if listing.title && listing.address}<p class="muted">{listing.title}</p>{/if}
+		{#if listing.area}<p class="muted">{listing.area}</p>{/if}
+	</div>
+{/if}
 
 {#if listing.removed_at}
 	<p class="warning" role="status">

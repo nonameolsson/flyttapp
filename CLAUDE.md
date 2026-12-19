@@ -130,6 +130,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `hooks.server.ts` puts on `<html data-theme>`, the picker under Settings >
   Enhet, the house-key logo and its window light (`glow.svelte.ts`). The
   tokens per scheme are at the top of `src/app.css`; see DESIGN.md.
+- `src/lib/motion/`: page transitions (which way a navigation moves; the
+  view transition itself starts in the (app) layout's `onNavigate`) and
+  stamps that land once. The motion rules are in DESIGN.md, Motion.
 - `src/lib/messages.ts`: application message templates and their placeholders
   (spec 7.6), filled in on the listing page (`MessageComposer.svelte`).
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition

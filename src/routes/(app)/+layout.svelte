@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { onNavigate } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { untrack } from 'svelte';
 	import SetupNudge from '#lib/install/SetupNudge.svelte';
 	import { rememberLandlordNames } from '#lib/listings/labels.ts';
+	import { pageMove } from '#lib/motion/page-transition.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import HouseKey from '#lib/theme/HouseKey.svelte';
 	import { glow } from '#lib/theme/glow.svelte.ts';
@@ -33,8 +35,68 @@
 	// the tap is answered before the next page's data arrives.
 	const shownRoute = $derived(navigating.to?.route.id ?? page.route.id);
 
+	// Page transitions (DESIGN.md, Motion): the header stays, the page under it
+	// slides or crossfades. A listing's street sign travels from its key tag
+	// to the listing page's heading and back. Browsers without view
+	// transitions just change the page.
+	onNavigate((navigation) => {
+		if (!document.startViewTransition) return;
+		const move = pageMove(
+			navigation.from && { routeId: navigation.from.route.id, path: navigation.from.url.pathname },
+			navigation.to && { routeId: navigation.to.route.id, path: navigation.to.url.pathname }
+		);
+		if (move === 'none') return;
+
+		const root = document.documentElement;
+		/** The key tag heading that links to a path, on the feed. */
+		const tagHeading = (path: string | undefined) =>
+			path
+				? document
+						.querySelector(`.coupon-title[href="${CSS.escape(path)}"]`)
+						?.closest<HTMLElement>('.coupon-heading')
+				: null;
+		const named: HTMLElement[] = [];
+		// Under reduced motion the heading does not travel: the page just crossfades.
+		const travel = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const name = (element: HTMLElement | null | undefined, as = 'listing-title') => {
+			if (!element || !travel) return;
+			element.style.viewTransitionName = as;
+			named.push(element);
+		};
+
+		/** The listing page's heading, and the lines under it that make way for it. */
+		const listingHeading = () => {
+			const subtitle = document.querySelector<HTMLElement>('.listing-subtitle');
+			if (subtitle) name(subtitle, 'listing-subtitle');
+			return document.querySelector<HTMLElement>('h1.listing-heading');
+		};
+
+		root.dataset.pageMove = move;
+		// Opening a listing: the tapped tag's heading is the one that travels.
+		const tag = move === 'forward' ? tagHeading(navigation.to?.url.pathname) : null;
+		name(tag);
+		if (move === 'back') name(listingHeading());
+
+		return new Promise<void>((resolve) => {
+			const transition = document.startViewTransition(async () => {
+				resolve();
+				await navigation.complete.catch(() => {});
+				if (tag) name(listingHeading());
+				// Back on the feed: the tag of the listing just left takes the heading.
+				if (move === 'back') name(tagHeading(navigation.from?.url.pathname));
+			});
+			const cleanUp = () => {
+				delete root.dataset.pageMove;
+				for (const element of named) element.style.viewTransitionName = '';
+			};
+			transition.finished.then(cleanUp, cleanUp);
+		});
+	});
+
 	function isIn(route: string | null | undefined, link: Link['route']): boolean {
-		return route === link || (link !== '/(app)' && !!route?.startsWith(`${link}/`));
+		// A listing belongs to the feed's tab, so the header holds still on the way in.
+		if (link === '/(app)') return route === link || !!route?.startsWith('/(app)/listings/');
+		return route === link || !!route?.startsWith(`${link}/`);
 	}
 </script>
 

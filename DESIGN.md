@@ -258,11 +258,16 @@ Settings > Enhet: four options, each a small header, key tag and button drawn in
 
 ## Motion
 
-Small, once, and only to acknowledge something. All of it is off under `prefers-reduced-motion` (the door then fades in 200ms).
+Small, once, and only to acknowledge something or to show where you went. Arrivals decelerate (`cubic-bezier(0.16, 1, 0.3, 1)`) and exits are quicker than entrances. Under `prefers-reduced-motion` nothing moves: pages crossfade, the door fades in 200ms, and the rest appears at once.
+
+- **Page transitions** (view transitions, `onNavigate` in the (app) layout, `src/lib/motion/page-transition.ts`): the header and a section menu hold still; the page beneath them fades through, never showing two pages at once (old out in 90ms, new in after 70ms). Opening one thing from a list slides the new page in from the right (2.5rem, 300ms); the way back slides in from the left; a tab or section change only crossfades. Filters on the same page do not transition. Browsers without view transitions just change the page.
+- **The street sign travels:** opening a listing from the feed carries the tag's address sign to the listing's heading (340ms) and back again; the lines under the heading wait until it lands. Not under reduced motion.
+- **Score breakdown:** tapping the stub unfolds the breakdown under the tag (240ms in, 160ms out) and its rows are typed in one after another (30ms apart, at most six).
+- **Disclosures** (`details`) open and close by height where the browser can size to `auto` (`interpolate-size`); the chevron turns.
 
 - **Door opens:** 900ms, after a link is sent or on the way in after a password (the redirect waits 800ms).
 - **Saved:** the key tag swings on its hole (700ms, ±1.6deg, `cubic-bezier(0.16, 1, 0.3, 1)`) and the logo's window lights.
-- **Stamp lands:** "Ny" and "Bra matchning" stamps on new listings land once (320ms, scale 1.35 to 1).
+- **Stamp lands:** "Ny" and "Bra matchning" stamps on new listings land once per tab (320ms, scale 1.35 to 1; `src/lib/motion/land-once.ts`), not again when you come back to the feed.
 
 ## Do's and Don'ts
 
