@@ -30,12 +30,23 @@
 	import RentCheckBadge from '#lib/listings/RentCheckBadge.svelte';
 	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
+	import { verdict } from '#lib/listings/feed.ts';
 	import MessageComposer from './MessageComposer.svelte';
 
 	let { data, form }: PageProps = $props();
 
 	let listing = $derived(data.listing);
 	let result = $derived(scoreListing(listing, data.preferences, data.areas));
+	let stamp = $derived(verdict(result, data.preferences.alert_threshold));
+	// The breakdown unfolds from the tag's stub, as on the feed.
+	let scoreOpen = $state(false);
+	// When the home was first posted anywhere, else when the app first saw it.
+	let postedAt = $derived(
+		listing.sources
+			.map((s) => s.posted_at)
+			.filter((d): d is string => Boolean(d))
+			.sort()[0] ?? listing.first_seen_at
+	);
 
 	// What the home costs each month, and whether the income meets the
 	// landlord's rule (spec 7.2, 7.5).
@@ -144,403 +155,911 @@
 	<title>{listingName(listing)} · {m.app_name()}</title>
 </svelte:head>
 
-<p><a href={resolve('/(app)')}>← {m.listing_back()}</a></p>
+<!-- One listing in four parts: the key tag (judge it), your application (act
+     on it), the home (read about it) and the money. On a wide screen the
+     application stands in its own column beside the rest. -->
+<div class="listing-page">
+	<header class="head">
+		<p class="back"><a href={resolve('/(app)')}>← {m.listing_back()}</a></p>
+		<h1 class="listing-heading">{listingName(listing)}</h1>
+		{#if (listing.title && listing.address) || listing.area}
+			<!-- Waits while the heading travels in (page transitions, +layout.svelte). -->
+			<p class="listing-subtitle muted">
+				{[listing.title && listing.address ? listing.title : null, listing.area]
+					.filter(Boolean)
+					.join(' · ')}
+			</p>
+		{/if}
+		{#if listing.removed_at}
+			<p class="warning" role="status">
+				{m.listing_removed_at_source({ date: formatDate(listing.removed_at) })}
+			</p>
+		{/if}
+	</header>
 
-<h1 class="listing-heading">{listingName(listing)}</h1>
-{#if (listing.title && listing.address) || listing.area}
-	<!-- Waits while the heading travels in (page transitions, +layout.svelte). -->
-	<div class="listing-subtitle">
-		{#if listing.title && listing.address}<p class="muted">{listing.title}</p>{/if}
-		{#if listing.area}<p class="muted">{listing.area}</p>{/if}
-	</div>
-{/if}
+	{#if listing.images.length > 0}
+		<div class="gallery">
+			{#each listing.images as image (image)}
+				<img src={image} alt="" loading="lazy" referrerpolicy="no-referrer" />
+			{/each}
+		</div>
+	{/if}
 
-{#if listing.removed_at}
-	<p class="warning" role="status">
-		{m.listing_removed_at_source({ date: formatDate(listing.removed_at) })}
-	</p>
-{/if}
-
-<section class="card status-card">
-	<h2>{m.status_title()}</h2>
-	<form
-		method="POST"
-		action="?/status"
-		use:enhance={statusSave.submit}
-		{@attach statusSave.form}
-		class="status-form"
+	<!-- The same key tag as on the feed, with the score's breakdown behind the stub. -->
+	<div
+		class="coupon tag"
+		class:signed={data.status?.status === 'signed'}
+		class:dimmed={data.hidden}
 	>
-		<fieldset class="status-steps">
-			<legend>{m.status_current()}</legend>
-			<ol class="steps">
-				{#each STATUS_STEPS as step, i (step)}
-					<li class:done={i < stepIndex(selectedStatus)}>
-						<label class="step">
-							<input type="radio" name="status" value={step} bind:group={selectedStatus} />
-							<span>{statusLabel[step]()}</span>
-						</label>
-					</li>
+		<button
+			type="button"
+			class="stub"
+			aria-expanded={scoreOpen}
+			aria-controls="score-breakdown"
+			aria-label={m.feed_score_button({ score: result.score })}
+			onclick={() => (scoreOpen = !scoreOpen)}
+		>
+			<span class="stub-label">{m.listing_box_score()}</span>
+			<span class="stub-score">{result.score}</span>
+		</button>
+		<div class="coupon-body">
+			{#if (data.status?.status === 'viewing_booked' && data.status.viewing_at) || stamp}
+				<div class="stamps">
+					{#if data.status?.status === 'viewing_booked' && data.status.viewing_at}
+						<span class="stamp status">
+							{m.status_viewing_on({ date: formatDateTime(data.status.viewing_at, timeZone) })}
+						</span>
+					{/if}
+					{#if stamp === 'strong_match'}
+						<span class="stamp good">{m.listing_strong_match()}</span>
+					{:else if stamp === 'hidden_over_budget'}
+						<span class="stamp">{m.listing_hidden_over_budget()}</span>
+					{:else if stamp === 'too_far'}
+						<span class="stamp">{m.listing_hidden_too_far()}</span>
+					{:else if stamp === 'over_budget'}
+						<span class="stamp">{m.listing_over_budget()}</span>
+					{/if}
+				</div>
+			{/if}
+			<dl class="fact-boxes">
+				{#each [{ label: m.listing_box_rent(), value: listing.rent_sek }, { label: m.listing_field_rooms(), value: listing.rooms }, { label: m.listing_box_size(), value: listing.size_m2 }] as box (box.label)}
+					<div class:missing={box.value === null}>
+						<dt class="box-label">{box.label}</dt>
+						<dd>
+							{box.value === null ? m.listing_missing() : formatNumber(Number(box.value))}
+						</dd>
+					</div>
 				{/each}
-			</ol>
-			<div class="endings">
-				<span class="endings-label">{m.status_group_endings()}</span>
-				{#each STATUS_ENDINGS as ending (ending)}
-					<label class="step">
-						<input type="radio" name="status" value={ending} bind:group={selectedStatus} />
-						<span>{statusLabel[ending]()}</span>
-					</label>
-				{/each}
-				{#if selectedStatus !== 'new'}
-					<label class="step unsave">
-						<input type="radio" name="status" value="new" bind:group={selectedStatus} />
-						<span>{m.status_unsave()}</span>
-					</label>
+			</dl>
+			{#if cost || check}
+				<p class="coupon-cost">
+					{#if cost}
+						<a href="#money">
+							{cost.incomplete
+								? m.cost_card_total_at_least({ total: formatNumber(cost.total) })
+								: m.cost_card_total({ total: formatNumber(cost.total) })}
+						</a>
+					{/if}
+					{#if check}
+						<RentCheckBadge {check} multiple={data.costs.incomeMultiple} />
+					{/if}
+				</p>
+			{/if}
+			<p class="coupon-meta">
+				{m.listing_posted({ date: formatDate(postedAt) })}
+				{#if listing.available_from}
+					· {m.listing_available_from({ date: formatDate(listing.available_from) })}
+				{/if}
+				{#if listing.closes_at}
+					· <strong class="closes">
+						{m.listing_closes({ date: formatDate(listing.closes_at) })}
+					</strong>
+				{/if}
+			</p>
+			{#if result.hidden === 'over_budget'}
+				<p class="warning">{m.listing_hidden_over_budget_long()}</p>
+			{:else if result.overBudget}
+				<p class="warning">{m.listing_over_budget_long()}</p>
+			{/if}
+			{#if result.hidden === 'too_far'}
+				<p class="warning">{m.listing_hidden_too_far_long()}</p>
+			{/if}
+			{#if scoreOpen}
+				<div id="score-breakdown" class="score-why">
+					<ul class="breakdown">
+						{#each result.factors as factor (factor.factor)}
+							<li class:missing={factor.missing} class:off={factor.weight === 0}>
+								<span>
+									{factorLabel[factor.factor]()}
+									<span class="muted hint">{factorHint[factor.factor]()}</span>
+								</span>
+								<span class="breakdown-value">
+									{factor.missing ? m.listing_missing() : Math.round(factor.value * 100)}
+								</span>
+								<span class="muted">{m.feed_breakdown_weight({ weight: factor.weight })}</span>
+							</li>
+						{/each}
+					</ul>
+					<p class="muted small">{m.listing_score_explained()}</p>
+				</div>
+			{/if}
+			<div class="coupon-foot">
+				<ul class="source-links">
+					{#each listing.sources as source (source.source)}
+						<li>
+							{#if source.url}
+								<a href={source.url} target="_blank" rel="noopener noreferrer external">
+									{m.listing_open_at({ source: sourceText(source.source) })}
+								</a>
+							{:else}
+								<span class="badge">{sourceText(source.source)}</span>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+				{#if result.missing.length > 0}
+					<button
+						type="button"
+						class="badge muted"
+						aria-expanded={scoreOpen}
+						aria-controls="score-breakdown"
+						onclick={() => (scoreOpen = !scoreOpen)}
+					>
+						{m.listing_missing_data({ count: result.missing.length })}
+					</button>
 				{/if}
 			</div>
-			{#if selectedStatus === 'new'}
-				<p class="muted small">{m.status_pick_hint()}</p>
-			{/if}
-		</fieldset>
-		{#if selectedStatus === 'viewing_booked'}
-			<label>
-				{m.status_viewing_at()}
-				<!-- Saved when left, not per segment: every save adds a line to the history. -->
-				<input
-					type="datetime-local"
-					name="viewing_at"
-					data-autosave="off"
-					defaultValue={storedViewing}
-					onblur={(event) => {
-						if (event.currentTarget.value !== event.currentTarget.defaultValue) statusSave.save();
-					}}
-				/>
-			</label>
-		{/if}
-		<noscript><button type="submit">{m.status_save()}</button></noscript>
-		<SaveState save={statusSave} idle="" invalid={m.status_invalid()} />
-		{#if form?.statusSaved}<p class="success" role="status">{m.status_saved_ok()}</p>{/if}
-		{#if form?.statusError}<p class="error" role="alert">{m.status_invalid()}</p>{/if}
-	</form>
-
-	{#if data.status?.status === 'viewing_booked' && data.status.viewing_at}
-		<p>
-			<strong>
-				{m.status_viewing_on({ date: formatDateTime(data.status.viewing_at, timeZone) })}
-			</strong>
-			·
-			<a href={resolve('/(app)/listings/[id]/viewing.ics', { id: listing.id })} download>
-				{m.status_download_ics()}
-			</a>
-		</p>
-	{/if}
-
-	<details>
-		<summary>{m.status_history()}</summary>
-		{#if data.history.length === 0}
-			<p class="muted">{m.status_history_empty()}</p>
-		{:else}
-			<ul class="history">
-				{#each data.history as change (change.id)}
-					<li>
-						{m.status_history_entry({
-							status: statusLabel[change.status](),
-							who: memberName(change.changed_by),
-							date: formatDateTime(change.changed_at, timeZone)
-						})}
-					</li>
-				{/each}
-			</ul>
-		{/if}
-	</details>
-
-	{#if data.hidden}
-		<form method="POST" action="?/unhide" use:enhance>
-			<p class="muted small">
-				{m.hidden_by({
-					who: memberName(data.hidden.hidden_by),
-					date: formatDate(data.hidden.hidden_at)
-				})}
-			</p>
-			<button type="submit" class="secondary">{m.unhide_listing()}</button>
-		</form>
-	{:else}
-		<form method="POST" action="?/hide" use:enhance>
-			<button type="submit" class="secondary">{m.hide_listing()}</button>
-			<span class="muted small">{m.hide_listing_hint()}</span>
-		</form>
-	{/if}
-	{#if form?.hideError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
-</section>
-
-<MessageComposer
-	context={{
-		listing,
-		names: data.memberNames,
-		targetMoveIn: data.preferences.target_move_in
-	}}
-	templates={data.templates}
-	links={data.links}
-	status={data.status?.status ?? null}
-	sources={listing.sources}
-	sentSaved={Boolean(form && 'sentSaved' in form && form.sentSaved)}
-	sentError={Boolean(form && 'sentError' in form && form.sentError)}
-/>
-
-{#if listing.images.length > 0}
-	<div class="gallery">
-		{#each listing.images as image (image)}
-			<img src={image} alt="" loading="lazy" referrerpolicy="no-referrer" />
-		{/each}
+		</div>
 	</div>
-{/if}
 
-<section class="card">
-	<div class="listing-top">
-		<h2>{m.listing_score_title()}</h2>
-		<span class="score big">{result.score}</span>
-	</div>
-	{#if result.hidden === 'over_budget'}
-		<p class="warning">{m.listing_hidden_over_budget_long()}</p>
-	{:else if result.overBudget}
-		<p class="warning">{m.listing_over_budget_long()}</p>
-	{/if}
-	{#if result.hidden === 'too_far'}<p class="warning">{m.listing_hidden_too_far_long()}</p>{/if}
-	<table class="breakdown">
-		<thead>
-			<tr>
-				<th scope="col">{m.listing_factor()}</th>
-				<th scope="col">{m.listing_factor_value()}</th>
-				<th scope="col">{m.listing_factor_weight()}</th>
-			</tr>
-		</thead>
-		<tbody>
-			{#each result.factors as factor (factor.factor)}
-				<tr class:muted={factor.weight === 0}>
-					<th scope="row">
-						{factorLabel[factor.factor]()}
-						<span class="muted small">{factorHint[factor.factor]()}</span>
-					</th>
-					<td>
-						<meter min="0" max="1" value={factor.value}></meter>
-						{Math.round(factor.value * 100)}
-						{#if factor.missing}<span class="badge muted">{m.listing_missing()}</span>{/if}
-					</td>
-					<td>{factor.weight}</td>
-				</tr>
-			{/each}
-		</tbody>
-	</table>
-	<p class="muted small">{m.listing_score_explained()}</p>
-</section>
-
-<section class="card">
-	<h2>{m.listing_facts_title()}</h2>
-	<dl class="facts-list">
-		<dt>{m.listing_field_rent()}</dt>
-		<dd>{listing.rent_sek === null ? m.listing_unknown() : formatRent(listing.rent_sek)}</dd>
-		{#if listing.utilities_sek !== null}
-			<dt>{m.listing_field_utilities()}</dt>
-			<dd>{formatRent(listing.utilities_sek)}</dd>
-		{/if}
-		<dt>{m.listing_field_type()}</dt>
-		<dd>{typeLabel[listing.type]()}</dd>
-		<dt>{m.listing_field_rooms()}</dt>
-		<dd>{listing.rooms === null ? m.listing_unknown() : formatNumber(listing.rooms)}</dd>
-		<dt>{m.listing_field_size()}</dt>
-		<dd>
-			{listing.size_m2 === null
-				? m.listing_unknown()
-				: m.listing_size({ size: formatNumber(listing.size_m2) })}
-		</dd>
-		<dt>{m.listing_field_contract()}</dt>
-		<dd>{contractLabel[listing.contract_type]()}</dd>
-		<dt>{m.listing_field_furnished()}</dt>
-		<dd>{yesNo(listing.furnished)}</dd>
-		<dt>{m.listing_field_balcony()}</dt>
-		<dd>{yesNo(listing.balcony)}</dd>
-		<dt>{m.listing_field_garden()}</dt>
-		<dd>{yesNo(listing.garden)}</dd>
-		<dt>{m.listing_field_build_year()}</dt>
-		<dd>{listing.build_year ?? m.listing_unknown()}</dd>
-		{#if listing.renovation_year}
-			<dt>{m.listing_field_renovation_year()}</dt>
-			<dd>{listing.renovation_year}</dd>
-		{/if}
-		<dt>{m.listing_field_available_from()}</dt>
-		<dd>
-			{listing.available_from ? formatDate(listing.available_from) : m.listing_unknown()}
-			{#if listing.available_to}– {formatDate(listing.available_to)}{/if}
-		</dd>
-		{#if listing.closes_at}
-			<dt>{m.listing_field_closes_at()}</dt>
-			<dd>{formatDate(listing.closes_at)}</dd>
-		{/if}
-		{#if result.distanceKm !== null}
-			<dt>{m.listing_field_distance()}</dt>
-			<dd>{m.listing_distance({ km: formatNumber(result.distanceKm) })}</dd>
-		{/if}
-		<dt>{m.listing_field_first_seen()}</dt>
-		<dd>{formatDate(listing.first_seen_at)}</dd>
-	</dl>
-</section>
-
-<section class="card" aria-labelledby="cost-title">
-	<h2 id="cost-title">{m.cost_title()}</h2>
-	{#if cost}
-		<table class="cost-table">
-			<tbody>
-				<tr>
-					<th scope="row">{m.listing_field_rent()}</th>
-					<td>{formatRent(cost.rent)}</td>
-				</tr>
-				{#each cost.lines as line (line.item)}
-					<tr>
-						<th scope="row">
-							{costLabel[line.item]()}
-							<span class="muted small">· {costBasis(line)}</span>
-						</th>
-						<td>{costAmount(line)}</td>
-					</tr>
-				{/each}
-			</tbody>
-			<tfoot>
-				<tr>
-					<th scope="row">{cost.incomplete ? m.cost_total_at_least() : m.cost_total()}</th>
-					<td>{formatRent(cost.total)}</td>
-				</tr>
-			</tfoot>
-		</table>
-	{:else}
-		<p class="muted">{m.cost_no_rent()}</p>
-	{/if}
-	{#if check && data.rentLimit !== null}
-		<p class="cost-check">
-			<RentCheckBadge {check} multiple={data.costs.incomeMultiple} />
-			<span>
-				{m.rent_check_detail({
-					times: formatNumber(data.costs.incomeMultiple),
-					limit: formatRent(data.rentLimit)
-				})}
-			</span>
-		</p>
-	{:else if data.rentLimit === null}
-		<p class="muted small">
-			{m.rent_check_no_income()}
-			<a href={resolve('/(app)/finances')}>{m.rent_check_no_income_link()}</a>
-		</p>
-	{/if}
-	<p class="muted small">
-		{m.cost_explained()}
-		<a href={resolve('/(app)/household/costs')}>{m.cost_edit_link()}</a>
-	</p>
-</section>
-
-<section class="card" aria-labelledby="move-in-title">
-	<h2 id="move-in-title">{m.move_in_title()}</h2>
-	{#if moveIn}
-		<p class="muted small">{m.move_in_intro()}</p>
-		<table class="cost-table">
-			<tbody>
-				{#each moveIn.lines as line (line.item)}
-					<tr>
-						<th scope="row">
-							{moveInLabel[line.item]()}
-							<span class="muted small">· {moveInBasis(line)}</span>
-						</th>
-						<td>{line.amount === 0 ? '–' : formatAmount(line.amount)}</td>
-					</tr>
-				{/each}
-			</tbody>
-			<tfoot>
-				<tr>
-					<th scope="row">{m.move_in_total()}</th>
-					<td>{formatAmount(moveIn.total)}</td>
-				</tr>
-			</tfoot>
-		</table>
-		{#if moveIn.refundable > 0}
-			<p class="muted small">{m.move_in_refundable({ amount: formatAmount(moveIn.refundable) })}</p>
-		{/if}
-	{:else}
-		<p class="muted">{m.move_in_no_rent()}</p>
-	{/if}
-	<p class="muted small">
-		<a href={resolve('/(app)/household/costs')}>{m.move_in_edit_link()}</a>
-	</p>
-</section>
-
-<section class="card">
-	<h2>{m.listing_sources_title()}</h2>
-	<ul>
-		{#each listing.sources as source (source.source)}
-			<li>
-				{#if source.url}
-					<a href={source.url} target="_blank" rel="noopener noreferrer external">
-						{m.listing_open_at({ source: sourceText(source.source) })}
-					</a>
-				{:else}
-					{sourceText(source.source)}
-				{/if}
-				{#if source.posted_at}
-					<span class="muted">· {m.listing_posted({ date: formatDate(source.posted_at) })}</span>
-				{/if}
-			</li>
-		{/each}
-	</ul>
-</section>
-
-{#if listing.description}
-	<section class="card">
-		<h2>{m.listing_description_title()}</h2>
-		<p class="description">{listing.description}</p>
-	</section>
-{/if}
-
-<section class="card">
-	<h2>{m.notes_title()}</h2>
-	{#if data.notes.length === 0}
-		<p class="muted">{m.notes_empty()}</p>
-	{:else}
-		<ul class="notes">
-			{#each data.notes as note (note.id)}
-				<li>
-					<p class="note-body">{note.body}</p>
-					<div class="muted small note-meta">
-						{m.notes_by({
-							who: memberName(note.author_id),
-							date: formatDateTime(note.created_at, timeZone)
-						})}
-						{#if note.author_id === data.userId}
-							<form
-								method="POST"
-								action="?/deleteNote"
-								use:enhance
-								onsubmit={confirmDeleteNote}
-								class="inline"
-							>
-								<input type="hidden" name="id" value={note.id} />
-								<button type="submit" class="link">{m.notes_delete()}</button>
-							</form>
+	<section class="group application" aria-labelledby="application-title">
+		<h2 id="application-title">{m.listing_group_application()}</h2>
+		<div class="sheet">
+			<div class="part status-part">
+				<div class="part-head">
+					<h3>{m.status_title()}</h3>
+					<SaveState save={statusSave} idle="" invalid={m.status_invalid()} />
+				</div>
+				<form
+					method="POST"
+					action="?/status"
+					use:enhance={statusSave.submit}
+					{@attach statusSave.form}
+					class="status-form"
+				>
+					<fieldset class="status-steps">
+						<legend class="visually-hidden">{m.status_current()}</legend>
+						<ol class="steps">
+							{#each STATUS_STEPS as step, i (step)}
+								<li class:done={i < stepIndex(selectedStatus)}>
+									<label class="step">
+										<input type="radio" name="status" value={step} bind:group={selectedStatus} />
+										<span>{statusLabel[step]()}</span>
+									</label>
+								</li>
+							{/each}
+						</ol>
+						<div class="endings">
+							<span class="endings-label">{m.status_group_endings()}</span>
+							{#each STATUS_ENDINGS as ending (ending)}
+								<label class="step">
+									<input type="radio" name="status" value={ending} bind:group={selectedStatus} />
+									<span>{statusLabel[ending]()}</span>
+								</label>
+							{/each}
+							{#if selectedStatus !== 'new'}
+								<label class="step unsave">
+									<input type="radio" name="status" value="new" bind:group={selectedStatus} />
+									<span>{m.status_unsave()}</span>
+								</label>
+							{/if}
+						</div>
+						{#if selectedStatus === 'new'}
+							<p class="muted small">{m.status_pick_hint()}</p>
 						{/if}
-					</div>
-				</li>
-			{/each}
-		</ul>
-	{/if}
-	{#if form?.noteDeleteError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
-	<form method="POST" action="?/note" use:enhance>
-		<label>
-			{m.notes_new()}
-			<textarea name="body" rows="3" maxlength="5000" required></textarea>
-		</label>
-		<button type="submit">{m.notes_add()}</button>
-		{#if form?.noteError}<p class="error" role="alert">{m.notes_invalid()}</p>{/if}
-	</form>
-</section>
+					</fieldset>
+					{#if selectedStatus === 'viewing_booked'}
+						<label>
+							{m.status_viewing_at()}
+							<!-- Saved when left, not per segment: every save adds a line to the history. -->
+							<input
+								type="datetime-local"
+								name="viewing_at"
+								data-autosave="off"
+								defaultValue={storedViewing}
+								onblur={(event) => {
+									if (event.currentTarget.value !== event.currentTarget.defaultValue)
+										statusSave.save();
+								}}
+							/>
+						</label>
+					{/if}
+					<noscript><button type="submit">{m.status_save()}</button></noscript>
+					{#if form?.statusSaved}<p class="success" role="status">{m.status_saved_ok()}</p>{/if}
+					{#if form?.statusError}<p class="error" role="alert">{m.status_invalid()}</p>{/if}
+				</form>
 
-{#if listing.created_by}
-	<form method="POST" action="?/delete" use:enhance onsubmit={confirmDelete}>
-		<button type="submit" class="danger">{m.listing_delete()}</button>
-		{#if form?.deleteError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
-	</form>
-{/if}
+				{#if data.status?.status === 'viewing_booked' && data.status.viewing_at}
+					<p class="small">
+						<a href={resolve('/(app)/listings/[id]/viewing.ics', { id: listing.id })} download>
+							{m.status_download_ics()}
+						</a>
+					</p>
+				{/if}
+
+				<div class="status-foot">
+					<details class="history-fold">
+						<summary>{m.status_history()}</summary>
+						{#if data.history.length === 0}
+							<p class="muted small">{m.status_history_empty()}</p>
+						{:else}
+							<ul class="history small">
+								{#each data.history as change (change.id)}
+									<li>
+										{m.status_history_entry({
+											status: statusLabel[change.status](),
+											who: memberName(change.changed_by),
+											date: formatDateTime(change.changed_at, timeZone)
+										})}
+									</li>
+								{/each}
+							</ul>
+						{/if}
+					</details>
+
+					{#if data.hidden}
+						<form method="POST" action="?/unhide" use:enhance class="hide-form">
+							<button type="submit" class="link">{m.unhide_listing()}</button>
+						</form>
+					{:else}
+						<form method="POST" action="?/hide" use:enhance class="hide-form">
+							<button type="submit" class="link">{m.hide_listing()}</button>
+						</form>
+					{/if}
+				</div>
+				<p class="muted small hide-hint">
+					{data.hidden
+						? m.hidden_by({
+								who: memberName(data.hidden.hidden_by),
+								date: formatDate(data.hidden.hidden_at)
+							})
+						: m.hide_listing_hint()}
+				</p>
+				{#if form?.hideError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
+			</div>
+
+			<details class="part message-part" open={Boolean(form && 'sentError' in form)}>
+				<summary><h3>{m.message_title()}</h3></summary>
+				<MessageComposer
+					context={{
+						listing,
+						names: data.memberNames,
+						targetMoveIn: data.preferences.target_move_in
+					}}
+					templates={data.templates}
+					links={data.links}
+					status={data.status?.status ?? null}
+					sources={listing.sources}
+					sentSaved={Boolean(form && 'sentSaved' in form && form.sentSaved)}
+					sentError={Boolean(form && 'sentError' in form && form.sentError)}
+				/>
+			</details>
+
+			<div class="part notes-part">
+				<h3>{m.notes_title()}</h3>
+				{#if data.notes.length === 0}
+					<p class="muted small">{m.notes_empty()}</p>
+				{:else}
+					<ul class="notes">
+						{#each data.notes as note (note.id)}
+							<li>
+								<p class="note-body">{note.body}</p>
+								<div class="muted small note-meta">
+									{m.notes_by({
+										who: memberName(note.author_id),
+										date: formatDateTime(note.created_at, timeZone)
+									})}
+									{#if note.author_id === data.userId}
+										<form
+											method="POST"
+											action="?/deleteNote"
+											use:enhance
+											onsubmit={confirmDeleteNote}
+											class="inline"
+										>
+											<input type="hidden" name="id" value={note.id} />
+											<button type="submit" class="link">{m.notes_delete()}</button>
+										</form>
+									{/if}
+								</div>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+				{#if form?.noteDeleteError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
+				<form method="POST" action="?/note" use:enhance class="note-form">
+					<label>
+						{m.notes_new()}
+						<textarea name="body" rows="2" maxlength="5000" required></textarea>
+					</label>
+					<button type="submit" class="secondary">{m.notes_add()}</button>
+					{#if form?.noteError}<p class="error" role="alert">{m.notes_invalid()}</p>{/if}
+				</form>
+			</div>
+		</div>
+	</section>
+
+	<section class="group home" aria-labelledby="home-title">
+		<h2 id="home-title">{m.listing_group_home()}</h2>
+		<div class="sheet">
+			<div class="part">
+				<h3 class="visually-hidden">{m.listing_facts_title()}</h3>
+				<dl class="facts">
+					<div>
+						<dt class="box-label">{m.listing_field_type()}</dt>
+						<dd>{typeLabel[listing.type]()}</dd>
+					</div>
+					<div>
+						<dt class="box-label">{m.listing_field_contract()}</dt>
+						<dd>{contractLabel[listing.contract_type]()}</dd>
+					</div>
+					<div>
+						<dt class="box-label">{m.listing_field_available_from()}</dt>
+						<dd>
+							{#if listing.available_from}
+								{formatDate(listing.available_from)}{#if listing.available_to}
+									– {formatDate(listing.available_to)}{/if}
+							{:else}
+								<span class="badge muted">{m.listing_unknown()}</span>
+							{/if}
+						</dd>
+					</div>
+					{#if listing.closes_at}
+						<div>
+							<dt class="box-label">{m.listing_field_closes_at()}</dt>
+							<dd>{formatDate(listing.closes_at)}</dd>
+						</div>
+					{/if}
+					{#each [{ label: m.listing_field_furnished(), value: listing.furnished }, { label: m.listing_field_balcony(), value: listing.balcony }, { label: m.listing_field_garden(), value: listing.garden }] as fact (fact.label)}
+						<div>
+							<dt class="box-label">{fact.label}</dt>
+							<dd>
+								{#if fact.value === null}
+									<span class="badge muted">{m.listing_unknown()}</span>
+								{:else}
+									{yesNo(fact.value)}
+								{/if}
+							</dd>
+						</div>
+					{/each}
+					<div>
+						<dt class="box-label">{m.listing_field_build_year()}</dt>
+						<dd>
+							{#if listing.build_year}
+								{listing.build_year}
+							{:else}
+								<span class="badge muted">{m.listing_unknown()}</span>
+							{/if}
+						</dd>
+					</div>
+					{#if listing.renovation_year}
+						<div>
+							<dt class="box-label">{m.listing_field_renovation_year()}</dt>
+							<dd>{listing.renovation_year}</dd>
+						</div>
+					{/if}
+					{#if result.distanceKm !== null}
+						<div>
+							<dt class="box-label">{m.listing_field_distance()}</dt>
+							<dd>{m.listing_distance({ km: formatNumber(result.distanceKm) })}</dd>
+						</div>
+					{/if}
+					<div>
+						<dt class="box-label">{m.listing_field_first_seen()}</dt>
+						<dd>{formatDate(listing.first_seen_at)}</dd>
+					</div>
+				</dl>
+			</div>
+			{#if listing.description}
+				<div class="part">
+					<h3 class="visually-hidden">{m.listing_description_title()}</h3>
+					<p class="description">{listing.description}</p>
+				</div>
+			{/if}
+		</div>
+	</section>
+
+	<section class="group money" id="money" aria-labelledby="money-title">
+		<h2 id="money-title">{m.listing_group_money()}</h2>
+		<div class="sheet">
+			<div class="money-parts">
+				<div class="part">
+					<h3>{m.cost_title()}</h3>
+					{#if cost}
+						<table class="cost-table">
+							<tbody>
+								<tr>
+									<th scope="row">{m.listing_field_rent()}</th>
+									<td>{formatRent(cost.rent)}</td>
+								</tr>
+								{#each cost.lines as line (line.item)}
+									<tr>
+										<th scope="row">
+											{costLabel[line.item]()}
+											<span class="muted small">· {costBasis(line)}</span>
+										</th>
+										<td>{costAmount(line)}</td>
+									</tr>
+								{/each}
+							</tbody>
+							<tfoot>
+								<tr>
+									<th scope="row">{cost.incomplete ? m.cost_total_at_least() : m.cost_total()}</th>
+									<td>{formatRent(cost.total)}</td>
+								</tr>
+							</tfoot>
+						</table>
+					{:else}
+						<p class="muted">{m.cost_no_rent()}</p>
+					{/if}
+					{#if check && data.rentLimit !== null}
+						<p class="cost-check">
+							<RentCheckBadge {check} multiple={data.costs.incomeMultiple} />
+							<span class="small">
+								{m.rent_check_detail({
+									times: formatNumber(data.costs.incomeMultiple),
+									limit: formatRent(data.rentLimit)
+								})}
+							</span>
+						</p>
+					{:else if data.rentLimit === null}
+						<p class="muted small">
+							{m.rent_check_no_income()}
+							<a href={resolve('/(app)/finances')}>{m.rent_check_no_income_link()}</a>
+						</p>
+					{/if}
+				</div>
+
+				<div class="part">
+					<h3>{m.move_in_title()}</h3>
+					{#if moveIn}
+						<p class="muted small">{m.move_in_intro()}</p>
+						<table class="cost-table">
+							<tbody>
+								{#each moveIn.lines as line (line.item)}
+									<tr>
+										<th scope="row">
+											{moveInLabel[line.item]()}
+											<span class="muted small">· {moveInBasis(line)}</span>
+										</th>
+										<td>{line.amount === 0 ? '–' : formatAmount(line.amount)}</td>
+									</tr>
+								{/each}
+							</tbody>
+							<tfoot>
+								<tr>
+									<th scope="row">{m.move_in_total()}</th>
+									<td>{formatAmount(moveIn.total)}</td>
+								</tr>
+							</tfoot>
+						</table>
+						{#if moveIn.refundable > 0}
+							<p class="muted small">
+								{m.move_in_refundable({ amount: formatAmount(moveIn.refundable) })}
+							</p>
+						{/if}
+					{:else}
+						<p class="muted">{m.move_in_no_rent()}</p>
+					{/if}
+				</div>
+			</div>
+			<p class="part muted small">
+				{m.cost_explained()}
+				<a href={resolve('/(app)/household/costs')}>{m.cost_edit_link()}</a>
+			</p>
+		</div>
+	</section>
+
+	{#if listing.created_by}
+		<form method="POST" action="?/delete" use:enhance onsubmit={confirmDelete} class="delete">
+			<button type="submit" class="danger">{m.listing_delete()}</button>
+			{#if form?.deleteError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
+		</form>
+	{/if}
+</div>
+
+<style>
+	/* Phone: one column in the order a decision takes. */
+	.listing-page {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-areas: 'head' 'gallery' 'tag' 'application' 'home' 'money' 'delete';
+		row-gap: 1.25rem;
+	}
+
+	.head {
+		grid-area: head;
+	}
+
+	.gallery {
+		grid-area: gallery;
+	}
+
+	.tag {
+		grid-area: tag;
+	}
+
+	.application {
+		grid-area: application;
+	}
+
+	.home {
+		grid-area: home;
+	}
+
+	.money {
+		grid-area: money;
+	}
+
+	.delete {
+		grid-area: delete;
+		margin: 0;
+	}
+
+	.head > * {
+		margin: 0;
+	}
+
+	.back {
+		margin-bottom: 0.25rem;
+	}
+
+	.head h1 {
+		margin: 0.5rem 0 0.15rem;
+	}
+
+	.head .warning {
+		margin-top: 0.75rem;
+	}
+
+	/* Photos: a strip that scrolls sideways and snaps */
+	.gallery {
+		display: flex;
+		gap: 0.4rem;
+		overflow-x: auto;
+		scroll-snap-type: x mandatory;
+		overscroll-behavior-x: contain;
+		margin-inline: -0.75rem;
+		padding-inline: 0.75rem;
+		scroll-padding-inline: 0.75rem;
+		scrollbar-width: thin;
+	}
+
+	.gallery img {
+		flex: none;
+		height: 13rem;
+		max-width: 85%;
+		object-fit: cover;
+		border-radius: var(--radius);
+		scroll-snap-align: start;
+		background: var(--color-bg);
+	}
+
+	/* The key tag: a little larger than on the feed, the same parts */
+	.tag {
+		--stub: 5.25rem;
+	}
+
+	.tag .stub-score {
+		font-size: 2.3rem;
+	}
+
+	.tag .coupon-body {
+		padding: 0.7rem 0.85rem 0.6rem;
+	}
+
+	.tag .fact-boxes {
+		margin-top: 0;
+	}
+
+	.tag .fact-boxes dd {
+		font-size: 1.15rem;
+	}
+
+	/* Labels may wrap here: the boxes share the width with a wider stub */
+	.tag .fact-boxes dt {
+		white-space: normal;
+	}
+
+	@media (max-width: 24rem) {
+		.tag {
+			--stub: 4.5rem;
+		}
+
+		.tag .stub-score {
+			font-size: 2rem;
+		}
+	}
+
+	.tag .stamps {
+		margin: 0 0 0.6rem;
+	}
+
+	.tag .coupon-cost a {
+		color: inherit;
+	}
+
+	.tag .coupon-meta {
+		margin-top: 0.35rem;
+	}
+
+	.closes {
+		color: var(--color-text);
+	}
+
+	.score-why {
+		margin-top: 0.5rem;
+	}
+
+	.score-why .breakdown {
+		font-size: 0.9rem;
+		row-gap: 0.35rem;
+	}
+
+	.score-why .hint {
+		display: block;
+		font-size: 0.8rem;
+	}
+
+	.score-why li.off > span {
+		opacity: 0.65;
+	}
+
+	.score-why p {
+		margin: 0.5rem 0 0;
+	}
+
+	.coupon-foot {
+		margin-top: 0.5rem;
+		padding-top: 0.45rem;
+		border-top: 1px dashed var(--color-keyline);
+	}
+
+	.source-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.1rem 1rem;
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.source-links li {
+		margin: 0;
+	}
+
+	.source-links a {
+		display: inline-block;
+		padding-block: 0.6rem;
+		margin-block: -0.45rem;
+		font-weight: 500;
+	}
+
+	/* A group: its name over one sheet; parts inside are torn apart by perforations */
+	.group h2 {
+		margin: 0 0 0.45rem;
+		font-size: 1rem;
+		letter-spacing: 0.12em;
+		color: var(--color-muted);
+	}
+
+	.sheet {
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+	}
+
+	.part {
+		margin: 0;
+		padding: 1rem;
+	}
+
+	.part + .part,
+	.money-parts + .part {
+		border-top: 2px dashed var(--color-keyline);
+	}
+
+	.part-head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.5rem;
+		margin-bottom: 0.6rem;
+	}
+
+	.part-head h3 {
+		margin: 0;
+	}
+
+	.part-head :global(.save-status) {
+		margin: 0;
+	}
+
+	.part h3,
+	.part summary {
+		margin: 0 0 0.6rem;
+		font-size: 1.1rem;
+	}
+
+	.part :global(h3) {
+		font-family: var(--font-label);
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+	}
+
+	/* The message fold: the whole heading row opens it */
+	.message-part summary {
+		margin: -1rem;
+		padding: 1rem;
+		min-height: 2.75rem;
+		cursor: pointer;
+	}
+
+	.message-part summary h3 {
+		margin: 0;
+		font-size: inherit;
+	}
+
+	.message-part summary:hover {
+		background: color-mix(in srgb, var(--color-keyline) 6%, transparent);
+	}
+
+	.message-part[open] summary {
+		margin-bottom: 0.25rem;
+	}
+
+	.status-form {
+		margin: 0;
+	}
+
+	.status-foot {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: start;
+		justify-content: space-between;
+		column-gap: 1rem;
+		margin-top: 0.75rem;
+		padding-top: 0.25rem;
+		border-top: 1px solid var(--color-border);
+	}
+
+	.history-fold summary {
+		min-height: 2.75rem;
+		font-size: 0.85rem;
+		letter-spacing: 0.1em;
+		cursor: pointer;
+	}
+
+	.history-fold .history {
+		margin: 0 0 0.5rem;
+	}
+
+	.hide-form {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0 0.6rem;
+		margin: 0;
+	}
+
+	.hide-form button {
+		min-height: 2.75rem;
+	}
+
+	.hide-hint {
+		margin: 0;
+	}
+
+	.history-fold[open] {
+		flex-basis: 100%;
+	}
+
+	.notes {
+		margin-top: 0;
+	}
+
+	.note-form {
+		margin: 0.75rem 0 0;
+		gap: 0.5rem;
+	}
+
+	.note-form button {
+		justify-self: start;
+		min-height: 2.75rem;
+	}
+
+	.description {
+		margin: 0;
+		max-width: 65ch;
+		line-height: 1.55;
+	}
+
+	/* Facts: a ruled grid of small boxes, two across on a phone */
+	.facts {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+		column-gap: 1rem;
+		margin: 0;
+	}
+
+	.facts div {
+		padding: 0.35rem 0 0.4rem;
+		border-bottom: 1px solid var(--color-border);
+		min-width: 0;
+	}
+
+	.facts dt {
+		display: block;
+	}
+
+	.facts dd {
+		margin: 0.1rem 0 0;
+	}
+
+	.money-parts {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.money-parts .part + .part {
+		border-top: 2px dashed var(--color-keyline);
+	}
+
+	.money-parts .part > p:last-child {
+		margin-bottom: 0;
+	}
+
+	.cost-check {
+		margin-top: 0.6rem;
+	}
+
+	/* Wide: the application gets its own column beside the home and the money. */
+	@media (min-width: 64rem) {
+		.listing-page {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 25rem);
+			grid-template-areas:
+				'head application'
+				'gallery application'
+				'tag application'
+				'home application'
+				'money application'
+				'delete application'
+				'. application';
+			grid-template-rows: repeat(6, auto) 1fr;
+			column-gap: 1.5rem;
+		}
+
+		.application {
+			align-self: start;
+		}
+
+		.gallery {
+			margin-inline: 0;
+			padding-inline: 0;
+		}
+
+		.gallery img {
+			height: 15rem;
+		}
+
+		.money-parts {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+
+		.money-parts .part + .part {
+			border-top: none;
+			border-left: 2px dashed var(--color-keyline);
+		}
+	}
+</style>
