@@ -6,11 +6,6 @@
 	max-width: 38rem;
 }
 
-.back-link {
-	margin: 0.5rem 0 -0.5rem;
-	font-size: 0.9rem;
-}
-
 .section-title {
 	margin: 1.25rem 0 0.5rem;
 }
@@ -50,8 +45,8 @@ fieldset.plain legend {
 	margin-top: 0.25rem;
 }
 
-/* The finances page: a tag on top, then a sheet per member and a sheet for
-   landlords. On a wide screen the landlord sheet gets a column of its own. */
+/* The incomes page: a tag on top, then a sheet per member and a sheet for
+   landlords, in one column beside the Ekonomi section menu. */
 
 .finance-page {
 	display: grid;
@@ -478,21 +473,6 @@ fieldset.plain legend {
 @media (min-width: 64rem) {
 	.member-switch {
 		display: none;
-	}
-
-	.finance-page {
-		grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
-		grid-template-areas:
-			'head landlord'
-			'tag landlord'
-			'members landlord'
-			'. landlord';
-		grid-template-rows: repeat(3, auto) 1fr;
-		column-gap: 1.5rem;
-	}
-
-	.finance-page .landlord {
-		align-self: start;
 	}
 }
 

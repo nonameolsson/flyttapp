@@ -6,12 +6,17 @@
 
 	let { children }: LayoutProps = $props();
 
-	// The member's own settings, each part on its own page (spec 7.1, 7.4).
+	// The member's own settings, each part on its own page (spec 7.1, 7.4, 7.7).
 	const sections: Section[] = $derived([
 		{
 			route: '/(app)/settings',
 			href: resolve('/(app)/settings'),
-			label: m.settings_nav_search()
+			label: m.settings_nav_alerts()
+		},
+		{
+			route: '/(app)/settings/household',
+			href: resolve('/(app)/settings/household'),
+			label: m.settings_nav_household()
 		},
 		{
 			route: '/(app)/settings/device',
@@ -26,6 +31,6 @@
 	]);
 </script>
 
-<SectionLayout {sections} label={m.settings_nav_label()}>
+<SectionLayout {sections} label={m.settings_nav_label()} columns={2}>
 	{@render children()}
 </SectionLayout>

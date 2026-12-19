@@ -169,7 +169,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>{m.templates_title()} · {m.household_title()} · {m.app_name()}</title>
+	<title>{m.templates_title()} · {m.finances_title()} · {m.app_name()}</title>
 </svelte:head>
 
 <h1>{m.templates_title()}</h1>

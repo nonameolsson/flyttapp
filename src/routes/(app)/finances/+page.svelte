@@ -147,7 +147,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.finances_title()} · {m.app_name()}</title>
+	<title>{m.finances_nav_incomes()} · {m.finances_title()} · {m.app_name()}</title>
 </svelte:head>
 
 {#snippet text(
