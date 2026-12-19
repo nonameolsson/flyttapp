@@ -6,6 +6,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
+	import DeleteAccount from '#lib/account/DeleteAccount.svelte';
 	import { PASSWORD_MIN_LENGTH } from '#lib/password.ts';
 	import type { PageProps } from './$types';
 
@@ -240,3 +241,10 @@
 <form method="POST" action="/logout" class="sign-out">
 	<button type="submit" class="secondary">{m.nav_sign_out()}</button>
 </form>
+
+<DeleteAccount
+	action="?/deleteAccount"
+	householdName={data.household.name}
+	alone={data.memberCount <= 1}
+	error={form && 'deleteError' in form ? form.deleteError : null}
+/>
