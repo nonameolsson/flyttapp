@@ -14,11 +14,12 @@ Needs Node.js 22.17 or later.
 
 ```sh
 npm install
-cp .env.example .env   # add your Supabase URL and keys
+npx supabase start     # local Supabase, needs Docker
+cp .env.example .env   # add the URL and keys it printed
 npm run dev
 ```
 
-Setting up Supabase, locally or hosted, is described in [supabase/README.md](supabase/README.md).
+[docs/local-development.md](docs/local-development.md) explains where every value in `.env` comes from, and how to point the app at the production project instead. Setting up a hosted Supabase project is described in [supabase/README.md](supabase/README.md).
 
 ## Using it for another town
 

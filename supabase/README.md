@@ -89,6 +89,8 @@ cp .env.example .env # fill in the URL and keys it printed
 npm run dev
 ```
 
+[docs/local-development.md](../docs/local-development.md) maps every `.env` variable to its source.
+
 Invite yourself from local Studio (http://localhost:54323, **Authentication > Add user > Send invitation**) and open the email in Mailpit (http://localhost:54324).
 
 After changing the schema, add a new file in `migrations/` (never edit one that has been pushed), extend `sql-tests/`, and update `src/lib/supabase/database.types.ts` (or regenerate it with `npx supabase gen types typescript --local`).
