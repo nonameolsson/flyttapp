@@ -137,4 +137,38 @@ describe('sendReminders', () => {
 		expect(writes.at(-1)).toMatchObject({ table: 'reminder', op: 'delete', ids: ['reminder-0'] });
 		expect(writes.some((w) => w.table === 'notification')).toBe(false);
 	});
+
+	describe('for a member without push', () => {
+		const noPush = () => ({ ...recipient(), subscriptions: [] });
+
+		it('records the reminder in the list, keeps the claim and sends nothing', async () => {
+			const { admin, writes } = fakeAdmin([noPush()]);
+			const send = sender('sent');
+			const result = await sendReminders(admin, send, DAY);
+
+			expect(result).toMatchObject({ members: 1, sent: 0, recorded: 1, held: 0, failed: 0 });
+			expect(send).not.toHaveBeenCalled();
+			expect(writes.map((w) => `${w.table}.${w.op}`)).toEqual([
+				'reminder.upsert',
+				'reminder.update',
+				'notification.insert'
+			]);
+		});
+
+		it('does not wait for quiet hours, since the list is silent', async () => {
+			const { admin } = fakeAdmin([noPush()]);
+			expect(await sendReminders(admin, sender('sent'), NIGHT)).toMatchObject({
+				recorded: 1,
+				held: 0
+			});
+		});
+	});
+
+	it('records for everyone when push is not set up, and keeps the claim', async () => {
+		const { admin, writes } = fakeAdmin([recipient()]);
+		const result = await sendReminders(admin, null, NIGHT);
+
+		expect(result).toMatchObject({ sent: 0, recorded: 1, held: 0, failed: 0 });
+		expect(writes.some((w) => w.op === 'delete')).toBe(false);
+	});
 });

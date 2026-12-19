@@ -9,14 +9,18 @@ import type { PushSender } from './push.ts';
  * Sends reminders for saved listings and booked viewings (spec 7.7). Runs
  * after the alerts in every hourly fetch. Each reminder is recorded before it
  * is sent, so two overlapping runs never send the same one, and released
- * again when no device received it, so the next run retries.
+ * again when no device received it, so the next run retries. A member without
+ * push (or when push is not set up) gets them in the in-app list only, at
+ * once, and the claim stays.
  */
 
 export type ReminderRunResult = {
-	/** Members with notifications on and listings that may need a reminder. */
+	/** Members with listings that may need a reminder. */
 	members: number;
-	/** Listings reminded about (one summary notification can cover several). */
+	/** Listings reminded about by push (one summary notification can cover several). */
 	sent: number;
+	/** Listings reminded about in the in-app list only, for members without push. */
+	recorded: number;
 	/** Reminders held for quiet hours. */
 	held: number;
 	/** Reminders that could not be delivered to any device; retried next run. */
@@ -27,12 +31,13 @@ export type ReminderRunResult = {
 
 export async function sendReminders(
 	admin: SupabaseClient<Database>,
-	send: PushSender,
+	send: PushSender | null,
 	now = new Date()
 ): Promise<ReminderRunResult> {
 	const result: ReminderRunResult = {
 		members: 0,
 		sent: 0,
+		recorded: 0,
 		held: 0,
 		failed: 0,
 		removedSubscriptions: 0
@@ -45,7 +50,9 @@ export async function sendReminders(
 		result.members += 1;
 		const due = dueReminders(recipient, now);
 		if (due.length === 0) continue;
-		if (remindersHeld(recipient.preferences, now)) {
+		// Without a sender (push not set up) every member is in-app only.
+		const devices = send ? recipient.subscriptions : [];
+		if (devices.length > 0 && remindersHeld(recipient.preferences, now)) {
 			result.held += due.length;
 			continue;
 		}
@@ -74,18 +81,22 @@ export async function sendReminders(
 		if (toSend.length === 0) continue;
 
 		const notices = reminderPayloads(toSend, recipient, now);
-		const { delivered, removed } = await deliver(admin, recipient.subscriptions, notices, send);
+		const { delivered, removed } =
+			send && devices.length > 0
+				? await deliver(admin, devices, notices, send)
+				: { delivered: false, removed: 0 };
 		result.removedSubscriptions += removed;
 
 		const ids = claimed.map((row) => row.id);
-		if (delivered) {
+		if (delivered || devices.length === 0) {
 			const { error: markError } = await admin
 				.from('reminder')
 				.update({ sent_at: now.toISOString() })
 				.in('id', ids);
 			if (markError) console.error('Marking reminders as sent failed', markError);
 			await recordNotifications(admin, recipient.user_id, notices, now);
-			result.sent += toSend.length;
+			if (delivered) result.sent += toSend.length;
+			else result.recorded += toSend.length;
 		} else {
 			const { error: undoError } = await admin.from('reminder').delete().in('id', ids);
 			if (undoError) console.error('Releasing unsent reminders failed', undoError);

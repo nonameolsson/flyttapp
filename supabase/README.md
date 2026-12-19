@@ -67,7 +67,7 @@ To check it: `select * from cron.job_run_details order by start_time desc limit 
 
 ## Push alerts
 
-After each hourly fetch, `/api/fetch-listings` also sends push alerts (spec 7.4): each member who turned notifications on gets one for every new listing that reaches their own threshold with their own weights. During a member's quiet hours nothing is sent; the first run after the quiet hours sends what was held (one summary notification if there are more than three). Each listing is announced to a member at most once (`public.alert`).
+After each hourly fetch, `/api/fetch-listings` also sends push alerts (spec 7.4): each member who turned notifications on gets one for every new listing that reaches their own threshold with their own weights. A member without push (or when the VAPID keys are missing) gets the alert in the in-app list under Notiser only, saved at once. During a member's quiet hours nothing is pushed; the first run after the quiet hours sends what was held (one summary notification if there are more than three). Each listing is announced to a member at most once (`public.alert`).
 
 Set it up once:
 

@@ -98,21 +98,37 @@ where p.id = '00000000-0000-0000-0000-00000000000a' and l.address = 'Larmgatan 5
 
 set role service_role;
 select test.assert(
-	jsonb_array_length(public.pending_alerts()) = 1,
-	'only members with notifications on and something new are included'
+	jsonb_array_length(public.pending_alerts()) = 3,
+	'every member with something new is included, with or without push'
+);
+select test.assert(
+	(select r -> 'subscriptions' = '[]'::jsonb
+		and jsonb_array_length(r -> 'listings') = 1
+		from jsonb_array_elements(public.pending_alerts()) r
+		where r ->> 'user_id' = '00000000-0000-0000-0000-00000000000b'),
+	'Bob has no push, so he comes with no subscriptions and the listing'
+);
+select test.assert(
+	(select r -> 'subscriptions' = '[]'::jsonb
+		and jsonb_array_length(r -> 'listings') = 2
+		from jsonb_array_elements(public.pending_alerts()) r
+		where r ->> 'user_id' = '00000000-0000-0000-0000-00000000000c'),
+	'Carol in another household has no push either and gets her own household''s listings'
 );
 select test.assert(
 	(select r ->> 'user_id' = '00000000-0000-0000-0000-00000000000a'
 		and jsonb_array_length(r -> 'subscriptions') = 2
 		and (r -> 'preferences' ->> 'alert_threshold')::int = 80
 		and r ->> 'language' = 'en'
-		from jsonb_array_elements(public.pending_alerts()) r),
+		from jsonb_array_elements(public.pending_alerts()) r
+		where r ->> 'user_id' = '00000000-0000-0000-0000-00000000000a'),
 	'Alice is included with her subscriptions and preferences'
 );
 select test.assert(
 	(select array_agg(x ->> 'address')
 		from jsonb_array_elements(public.pending_alerts()) r,
-			jsonb_array_elements(r -> 'listings') x) = array['Larmgatan 3'],
+			jsonb_array_elements(r -> 'listings') x
+		where r ->> 'user_id' = '00000000-0000-0000-0000-00000000000a') = array['Larmgatan 3'],
 	'only listings new since she subscribed, and not hidden, are considered'
 );
 
@@ -128,7 +144,10 @@ insert into public.alert (listing_id, user_id, score)
 select id, '00000000-0000-0000-0000-00000000000a', 82 from alerted;
 update public.alert set sent_at = now();
 select test.assert(
-	jsonb_array_length(public.pending_alerts()) = 0,
+	not exists (
+		select 1 from jsonb_array_elements(public.pending_alerts()) r
+		where r ->> 'user_id' = '00000000-0000-0000-0000-00000000000a'
+	),
 	'an alerted listing is not alerted again'
 );
 select test.assert_raises(
