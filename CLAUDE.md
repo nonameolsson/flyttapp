@@ -26,10 +26,12 @@ interested" per listing (spec 7.3). That completes milestone 1 (spec section
 fetch the same endpoint sends web push for new listings above each member's
 threshold, holding them during quiet hours. Search areas (spec 7.10) are
 built early: each household sets its towns, Qasa areas and local landlords on
-the household page, and receives only its own areas' listings. Finances and the
-landlord summary (spec 7.5, milestone 3) are built early too: finance profiles
-per member, a summary with chosen fields as a PDF and as share links that
-expire and can be revoked.
+the household page, and receives only its own areas' listings. Boio is a
+third source (every area, by name), and the ingest merges the same home from
+several sources into one listing (spec 5, `private.find_duplicate()`).
+Finances and the landlord summary (spec 7.5, milestone 3) are built early
+too: finance profiles per member, a summary with chosen fields as a PDF and
+as share links that expire and can be revoked.
 
 - The stack is decided (spec sections 9 and 13): **SvelteKit 3 with
   TypeScript** as a PWA, **Supabase** (Postgres, Auth, row-level security,

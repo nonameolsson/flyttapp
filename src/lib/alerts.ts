@@ -113,7 +113,8 @@ export function alertPayloads(alerts: ChosenAlert[], language: Language): PushPa
 			{
 				title: m.alert_summary_title({ count: alerts.length }, locale),
 				body: m.alert_summary_body({ score: best }, locale),
-				url: '/',
+				// The feed marks these listings and puts them first.
+				url: `/?new=${alerts.map((alert) => alert.listing.id).join(',')}`,
 				tag: 'new-listings'
 			}
 		];

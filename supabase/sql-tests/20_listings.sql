@@ -67,12 +67,12 @@ select test.assert(
 );
 reset role;
 select test.assert(
-	(select bool_and(rent_sek = 8800 and removed_at is null) from public.listing l
+	(select bool_and(rent_sek = 8800 and l.removed_at is null) from public.listing l
 		join public.listing_source s on s.listing_id = l.id where s.external_id = 'q1'),
 	'a known listing is updated'
 );
 select test.assert(
-	(select bool_and(removed_at is not null) from public.listing l
+	(select bool_and(l.removed_at is not null) from public.listing l
 		join public.listing_source s on s.listing_id = l.id where s.external_id = 'q2'),
 	'a listing missing from the run is marked removed at source'
 );

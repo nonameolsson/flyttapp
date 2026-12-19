@@ -40,7 +40,7 @@ export type NormalizedListing = {
 };
 
 /** The parts of a search area that decide what a source fetches. */
-export type SourceArea = Pick<SearchArea, 'qasaArea' | 'landlords'>;
+export type SourceArea = Pick<SearchArea, 'name' | 'qasaArea' | 'landlords'>;
 
 export type SourceAdapter = {
 	name: FetchedSourceName;
@@ -63,7 +63,7 @@ export function landlordKey(name: FetchedSourceName): SourceAdapter['keyFor'] {
  * honestly). Points to the public repository, not to any person.
  */
 export const USER_AGENT =
-	'Flyttapp/0.1 (private household rental search, hourly; +https://github.com/nonameolsson/flyttapp-)';
+	'Flyttapp/0.1 (private household rental search, hourly; +https://github.com/nonameolsson/flyttapp)';
 
 /** A date (YYYY-MM-DD) from an ISO date-time, or null. */
 export function isoDate(value: string | null | undefined): string | null {

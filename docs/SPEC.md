@@ -1,6 +1,6 @@
 # Flyttapp – Product specification
 
-Status: **v1.5 – building milestone 2; search areas (7.10) and finances (7.5) built early** (2026-12-19)
+Status: **v1.6 – milestone 2: Boio source and duplicate detection added; finances (7.5) built early** (2026-12-19)
 
 Markers used in this spec:
 
@@ -78,12 +78,13 @@ its vacancies on its own site.
 | Source | Content | Method (proposed) | Notes |
 | --- | --- | --- | --- |
 | Qasa | Private and company rentals. Took over Blocket's rental listings when Blocket's housing category closed in 2025. | The public GraphQL search the site itself uses, for the area only, hourly | Built (milestone 1). robots.txt allows the plain area search. |
-| Boio | Landlord listings in larger towns | Low priority | No Simrishamn listings when checked (2026-12-19); robots.txt disallows its API. Revisit per town (7.10). |
+| Boio | First-hand listings that many landlords publish there, in most towns | The public town page (`boio.se/hyra/<town>`) and each listing page, read through the schema.org data the pages publish, hourly | Built (milestone 2). robots.txt allows these pages and disallows the API, which is not used; its terms do not forbid it. 🟡 Default: runs for every search area, by the area's name (a village leads to its municipality's page); a town with more than 40 Boio listings is refused rather than fetched with hundreds of requests. In Simrishamn (2026-12-19) its 8 listings were all Simrishamns Bostäder's, but it has carried other landlords' homes there before. |
 | Simrishamns Bostäder (municipal housing company) | First-hand rentals | The JSON list behind "Lediga lägenheter" on simrishamnsbostader.se, hourly | Built (milestone 1). Gives the last day to apply. May require queue registration. ✅ Decided: tracking housing queues (queue time, yearly renewal) is a later phase, not v1. |
 | Other local landlords | First-hand rentals | One adapter per landlord site | 🟡 Default: ⏭️ Later. Build after the first two sources; research which landlords to cover when setting up each town (7.10). |
 | Hemnet | Mostly homes for sale; few rentals | Low priority | Hemnet's terms restrict automated collection. Include only if rentals appear and terms allow. |
 | Blocket (general) | Occasional rental ads outside the housing category | Search for keywords | Blocket's housing category no longer exists. |
-| HomeQ, Samtrygg, Bostad Direkt and similar | Rental platforms | Adapter per site if they have Simrishamn listings | Check coverage before building. |
+| HomeQ | First-hand rentals from many landlords | Not collected | Had 10 listings around Simrishamn (2026-12-19), but its terms of use forbid automated collection without written consent. Cover its landlords through their own sites instead (see "Other local landlords"). |
+| Samtrygg, Bostad Direkt and similar | Rental platforms | Not collected | Samtrygg had no Simrishamn page and its robots.txt disallows search (2026-12-19); Bostad Direkt is a paid membership service. |
 | Facebook groups / Marketplace | Many local private rentals | **Manual** | Facebook does not allow scraping. Users paste a link or text, and the app creates a listing from it. |
 | Manual entry | Anything else (notice boards, tips) | Form or "paste link" | Always available. |
 
@@ -91,8 +92,8 @@ Requirements for collection:
 
 - ✅ Decided: check for new listings **every hour**. 🟡 Default: each adapter checks the source's terms and robots.txt when it is built and uses a lower frequency if they require it.
 - Respect each site's terms of use and robots.txt, use a modest request rate, and identify the client honestly. Prefer official APIs or feeds where they exist.
-- Detect duplicates across sources (same address, rent and size) and merge them into one listing with several source links.
-- Keep a listing after it disappears from the source and mark it "removed at source" with the date.
+- Detect duplicates across sources (same address, rent and size) and merge them into one listing with several source links. 🟡 Default (built 2026-12-19): the same home means the same street address with a house number (written the same way after normalizing, e.g. "54 A" and "54A"), rooms that agree, size within 2 m² and rent within 5% (sites add fees differently). Two listings from one source are never merged. The source that found the home first keeps its details up to date; later sources only fill in what is missing. A fetched listing also joins a home a member entered by hand, without overwriting it. Entering a home by hand that is already fetched does not merge yet.
+- Keep a listing after it disappears from the source and mark it "removed at source" with the date. A merged listing is removed only when every source has dropped it.
 - Store the original URL so users can always open the source.
 - Store images by URL (not copied) unless a source requires otherwise.
 - Log adapter failures and show a small "source health" status in the app, so a broken scraper is noticed.
@@ -266,7 +267,7 @@ Each listing is checked against warning signs, and a flagged listing shows a cle
 | `user` | id, household_id, email, display_name, language |
 | `user_preferences` | user_id, weights per factor, alert_threshold, quiet_hours, target_move_in, rent_min, rent_max, over_budget_pct, include_utilities, radius_km, reminder times, criteria overrides |
 | `listing` | id, title, description, address, lat/lng, area, type, rooms, size_m2, rent_sek, utilities_included, balcony, garden, build_year, available_from, contract_type, first_seen_at, last_seen_at, removed_at |
-| `listing_source` | listing_id, source, external_id, url, posted_at, raw_payload |
+| `listing_source` | listing_id, source, external_id, url, posted_at, raw_payload, last_seen_at, removed_at |
 | `listing_image` | listing_id, url, position |
 | `listing_status` | listing_id, household_id, status, changed_by, changed_at |
 | `listing_note` | listing_id, author_id, body, created_at |

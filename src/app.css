@@ -194,6 +194,10 @@ body {
 	scrollbar-color: var(--color-border) var(--color-bg);
 }
 
+main:focus {
+	outline: none;
+}
+
 main {
 	max-width: 46rem;
 	margin: 0 auto;
@@ -284,6 +288,24 @@ a {
 .app-header button.link {
 	color: var(--color-navy-muted);
 	font-size: 0.875rem;
+	min-height: 2.75rem;
+	padding: 0 0.25rem;
+}
+
+.skip-link {
+	position: absolute;
+	left: 0.75rem;
+	top: -3rem;
+	z-index: 10;
+	padding: 0.6rem 1rem;
+	background: var(--color-surface);
+	color: var(--color-accent);
+	border: 1px solid var(--color-keyline);
+	border-radius: var(--radius);
+}
+
+.skip-link:focus {
+	top: 0.5rem;
 }
 
 .app-header nav {
@@ -303,7 +325,7 @@ a {
 	text-transform: uppercase;
 	text-decoration: none;
 	color: var(--color-navy-muted);
-	padding: 0.25rem 0 0.6rem;
+	padding: 0.4rem 0 0.6rem;
 	white-space: nowrap;
 	border-bottom: 3px solid transparent;
 }
@@ -500,13 +522,15 @@ button.link:hover {
 	background: none;
 }
 
-button.secondary {
+button.secondary,
+a.button.secondary {
 	background: transparent;
 	color: var(--color-accent);
 	border-color: var(--color-keyline);
 }
 
-button.secondary:hover {
+button.secondary:hover,
+a.button.secondary:hover {
 	background: color-mix(in srgb, var(--color-keyline) 10%, transparent);
 }
 
@@ -602,7 +626,7 @@ li {
 	font-weight: 700;
 	letter-spacing: 0.1em;
 	text-transform: uppercase;
-	padding: 0.05rem 0.45rem;
+	padding: 0.15rem 0.5rem;
 	border: 2px solid currentColor;
 	border-radius: var(--radius);
 	color: var(--color-error);
@@ -614,9 +638,14 @@ li {
 	color: var(--color-success);
 }
 
-/* Where an application stands: a navy stamp */
-.stamp.status {
+/* Where an application stands, and what is new: navy stamps */
+.stamp.status,
+.stamp.new {
 	color: var(--color-accent);
+}
+
+.stamp.new {
+	background: color-mix(in srgb, var(--color-accent) 10%, transparent);
 }
 
 /* Listing feed (spec 7.2) */
@@ -642,21 +671,27 @@ li {
 
 .controls details {
 	flex: 1 1 8rem;
-	padding: 0.6rem 0.85rem;
+	padding: 0;
 }
 
 .controls details[open] {
 	flex-basis: 100%;
-	padding-bottom: 1rem;
 }
 
+/* The whole folded card is the tap target */
 .controls summary {
 	cursor: pointer;
 	font-size: 0.95rem;
+	min-height: 2.75rem;
+	padding: 0.6rem 0.85rem;
 }
 
-.filters-panel .filters {
-	margin: 0.75rem 0 0;
+.controls .panel {
+	padding: 0 0.85rem 1rem;
+}
+
+.controls .panel > p:first-child {
+	margin-top: 0;
 }
 
 .weights form {
@@ -679,7 +714,9 @@ label.slider .muted {
 	gap: 0.75rem;
 }
 
+/* A thumb-sized hit area around the track */
 .slider-row input[type='range'] {
+	height: 2.75rem;
 	padding: 0;
 	border: none;
 	background: none;
@@ -707,6 +744,10 @@ label.slider .muted {
 }
 
 .feed-count {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.75rem;
 	font-family: var(--font-label);
 	font-weight: 700;
 	letter-spacing: 0.08em;
@@ -716,21 +757,77 @@ label.slider .muted {
 	margin: 0 0 0.5rem;
 }
 
+.feed-count .count-new {
+	color: var(--color-accent);
+}
+
+/* Hidden and not-interested counts: tab caps that toggle */
+.feed-count button.count-toggle {
+	font-size: 0.8rem;
+	padding: 0.3rem 0.55rem;
+	min-height: 2.25rem;
+	background: transparent;
+	color: var(--color-muted);
+	border: 1px dashed var(--color-border);
+}
+
+.feed-count button.count-toggle:hover {
+	background: color-mix(in srgb, var(--color-keyline) 8%, transparent);
+}
+
+.feed-count button.count-toggle[aria-pressed='true'] {
+	color: var(--color-accent);
+	border: 1px solid var(--color-keyline);
+}
+
+.undo-slip {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.25rem 1rem;
+	background: var(--color-surface);
+	border: 1px solid var(--color-keyline);
+	border-radius: var(--radius);
+	padding: 0.4rem 0.75rem;
+	margin-bottom: 0.75rem;
+}
+
+.undo-slip form {
+	margin: 0;
+}
+
+.undo-slip button.link {
+	min-height: 2.75rem;
+	font-weight: 700;
+}
+
+.card.empty {
+	display: grid;
+	gap: 0.5rem;
+}
+
+.card.empty p {
+	margin: 0;
+}
+
 .listings {
 	list-style: none;
 	padding: 0;
 	margin: 0;
+	display: grid;
+	gap: 0.5rem;
 }
 
 /* The coupon: score stub, perforation, then the ticket body */
 .coupon {
 	--notch: 0.45rem;
+	position: relative;
 	display: grid;
 	grid-template-columns: 4.25rem 1fr;
 	background: var(--color-surface);
 	border: 1px solid var(--color-keyline);
 	border-radius: var(--radius);
-	margin-bottom: 0.5rem;
 	/* Die-cut punch notches where the stub tears off */
 	mask:
 		radial-gradient(circle var(--notch) at 4.25rem 0, #0000 98%, #000),
@@ -738,18 +835,45 @@ label.slider .muted {
 	mask-composite: intersect;
 }
 
-.coupon.dimmed {
-	opacity: 0.7;
+/* The mask clips an outline, so focus is drawn inside the keyline */
+.coupon:has(.coupon-title:focus-visible) {
+	outline: 3px solid var(--color-accent);
+	outline-offset: -3px;
 }
 
-.coupon .stub {
+.coupon-title:focus-visible {
+	outline: none;
+}
+
+/* Set aside (hidden or not interested): stock grey with a dashed keyline, text at full strength */
+.coupon.dimmed {
+	background: var(--color-bg);
+	border-style: dashed;
+}
+
+.coupon button.stub {
+	justify-self: stretch;
+	position: relative;
+	z-index: 1;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
 	gap: 0.1rem;
 	padding: 0.75rem 0;
+	margin: 0;
+	background: transparent;
+	color: inherit;
+	border: none;
 	border-right: 2px dashed var(--color-keyline);
+	border-radius: 0;
+	cursor: pointer;
+	letter-spacing: normal;
+}
+
+.coupon button.stub:hover,
+.coupon button.stub[aria-expanded='true'] {
+	background: color-mix(in srgb, var(--color-carbon) 7%, transparent);
 }
 
 .stub-label,
@@ -772,31 +896,26 @@ label.slider .muted {
 
 .coupon-body {
 	display: flow-root;
-	padding: 0.55rem 0.7rem 0.55rem;
+	padding: 0.55rem 0.7rem;
 	min-width: 0;
 }
 
-.coupon-head {
-	display: block;
+.coupon-heading {
+	margin: 0;
+	font-size: 1.2rem;
+	line-height: 1.2;
 }
 
 .coupon-title {
-	display: block;
 	font-family: var(--font-label);
 	font-weight: 700;
-	font-size: 1.2rem;
 	letter-spacing: 0.03em;
 	text-transform: uppercase;
 	text-decoration: none;
 	color: var(--color-text);
-	line-height: 1.2;
 }
 
 /* The whole coupon is the tap target; the title link stretches over it */
-.coupon {
-	position: relative;
-}
-
 .coupon-title::after {
 	content: '';
 	position: absolute;
@@ -808,41 +927,37 @@ label.slider .muted {
 }
 
 .coupon-meta {
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
 	font-size: 0.85rem;
 	line-height: 1.35;
 	color: var(--color-muted);
 	margin: 0.1rem 0 0;
 }
 
-.coupon-aside {
-	float: right;
-	margin: 0 0 0.25rem 0.6rem;
-	display: flex;
-	flex-direction: column;
-	align-items: flex-end;
-	gap: 0.35rem;
-	position: relative;
-	z-index: 1;
-}
-
 .coupon-photo {
-	flex: none;
+	float: right;
 	width: 4.5rem;
 	height: 3.5rem;
+	margin: 0 0 0.25rem 0.6rem;
 	object-fit: cover;
 	border-radius: var(--radius);
 	background: var(--color-bg);
 }
 
-.fact-boxes {
-	display: grid;
-	grid-template-columns: repeat(3, 1fr);
-	min-width: 13rem;
-	max-width: 24rem;
+/* Stamps sit in one row under the title and wrap, so every coupon keeps its rhythm */
+.stamps {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.35rem 0.5rem;
 	margin: 0.4rem 0 0;
+}
+
+.fact-boxes {
+	clear: both;
+	display: grid;
+	grid-template-columns: 1.45fr 1fr 1fr;
+	max-width: 24rem;
+	margin: 0.45rem 0 0;
 	border: 1px solid var(--color-keyline);
 	border-radius: var(--radius);
 }
@@ -859,6 +974,7 @@ label.slider .muted {
 
 .fact-boxes dt {
 	display: block;
+	white-space: nowrap;
 }
 
 .fact-boxes dd {
@@ -870,27 +986,143 @@ label.slider .muted {
 	white-space: nowrap;
 }
 
-.coupon-foot {
-	display: flex;
-	align-items: center;
-	flex-wrap: nowrap;
-	overflow: hidden;
-	gap: 0.5rem;
-	margin-top: 0.4rem;
+/* Missing data: a dashed box that says so, never a blank or a zero */
+.fact-boxes div.missing dd {
+	display: inline-block;
+	font-family: var(--font-label);
+	font-size: 0.8rem;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--color-muted);
+	border: 1px dashed var(--color-border);
+	border-radius: var(--radius);
+	padding: 0 0.3rem;
+	margin-top: 0.1rem;
+}
+
+/* Score breakdown, opened from the stub */
+.breakdown {
 	position: relative;
 	z-index: 1;
+	list-style: none;
+	margin: 0.45rem 0 0;
+	padding: 0.35rem 0 0;
+	border-top: 1px solid var(--color-border);
+	display: grid;
+	grid-template-columns: 1fr auto auto;
+	gap: 0.1rem 0.75rem;
+	font-size: 0.85rem;
 }
 
-.coupon-foot .badge {
-	flex: 0 1 auto;
+.breakdown li {
+	display: contents;
+}
+
+.breakdown-value {
+	font-family: var(--font-carbon);
+	font-weight: 700;
+	color: var(--color-carbon);
+	text-align: right;
+}
+
+.breakdown li.missing .breakdown-value {
+	font-family: var(--font-label);
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	color: var(--color-muted);
+}
+
+/* A warning on one listing (scam flags, spec 7.9) is a full slip inside the coupon body */
+.coupon-body .warning {
+	position: relative;
+	z-index: 1;
+	margin: 0.45rem 0 0;
+	padding: 0.35rem 0.6rem;
+	font-size: 0.85rem;
+}
+
+.coupon-foot {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0 0.75rem;
+	margin-top: 0.2rem;
+}
+
+/* The missing-data badge opens the score breakdown */
+.coupon-foot button.badge {
+	min-height: 0;
+	background: transparent;
+	color: var(--color-muted);
+	font-size: 0.85rem;
+	padding: 0.05rem 0.45rem;
+	border: 1px dashed var(--color-border);
+	cursor: pointer;
+}
+
+.coupon-foot button.badge:hover,
+.coupon-foot button.badge[aria-expanded='true'] {
+	background: color-mix(in srgb, var(--color-keyline) 8%, transparent);
+	color: var(--color-text);
+}
+
+.coupon-foot .badges {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.35rem;
 	min-width: 0;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
 }
 
-.coupon-foot .badge.muted {
-	flex: none;
+.coupon-actions {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	margin-left: auto;
+}
+
+.coupon-actions form {
+	margin: 0;
+}
+
+/* Actions are tab caps with a full-height tap area */
+.coupon-actions button.link {
+	min-height: 2.75rem;
+	font-family: var(--font-label);
+	font-weight: 700;
+	font-size: 0.9rem;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	text-decoration: none;
+	color: var(--color-muted);
+}
+
+.coupon-actions button.link.save {
+	color: var(--color-accent);
+}
+
+.coupon-actions button.link:hover {
+	text-decoration: underline;
+}
+
+/* Desktop: two coupons side by side for comparing */
+@media (min-width: 64rem) {
+	main:has(.listings) {
+		max-width: 72rem;
+	}
+
+	body:has(.listings) .app-header .bar,
+	body:has(.listings) .app-header nav {
+		max-width: 70.5rem;
+	}
+
+	.listings {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-items: start;
+	}
 }
 
 /* Listing detail */

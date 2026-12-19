@@ -9,7 +9,7 @@ export type Language = 'sv' | 'en';
 
 export type ListingType = 'apartment' | 'house' | 'room' | 'other';
 export type ContractType = 'first_hand' | 'second_hand' | 'unknown';
-export type FetchedSourceName = 'qasa' | 'simrishamns_bostader';
+export type FetchedSourceName = 'qasa' | 'simrishamns_bostader' | 'boio';
 export type ListingSourceName = 'manual' | 'facebook' | FetchedSourceName;
 /** Status of a listing in the household's search (spec 7.3); no status row means 'new'. */
 export type ListingStatusName =
@@ -236,6 +236,8 @@ export type Database = {
 					posted_at: string | null;
 					raw_payload: Json | null;
 					created_at: string;
+					last_seen_at: string | null;
+					removed_at: string | null;
 				};
 				Insert: {
 					listing_id: string;

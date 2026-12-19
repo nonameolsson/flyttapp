@@ -14,6 +14,8 @@
 	] as const;
 </script>
 
+<a class="skip-link" href="#content">{m.nav_skip_link()}</a>
+
 <header class="app-header">
 	<div class="bar">
 		<a href={resolve('/(app)')} class="brand">{m.app_name()}</a>
@@ -36,6 +38,6 @@
 	</nav>
 </header>
 
-<main>
+<main id="content" tabindex="-1">
 	{@render children()}
 </main>
