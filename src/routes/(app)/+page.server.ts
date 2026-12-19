@@ -6,9 +6,10 @@ import { currentStatus, STATUSES } from '#lib/listings/status.ts';
 import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 import { parseWeightsForm } from '#lib/preferences.ts';
 import { formText } from '#lib/form.ts';
+import { householdKeys, sourceHealth, type HealthRun } from '#lib/server/sources/health.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, parent }) => {
 	const [listingsResult, preferencesResult, runsResult, money, placesResult] = await Promise.all([
 		locals.supabase
 			.from('listing')
@@ -25,11 +26,11 @@ export const load: PageServerLoad = async ({ locals }) => {
 			.order('first_seen_at', { ascending: false })
 			.limit(500),
 		locals.supabase.from('user_preferences').select('*').eq('user_id', locals.user!.id).single(),
-		locals.supabase
-			.from('scrape_run')
-			.select('source, finished_at, errors')
-			.order('started_at', { ascending: false })
-			.limit(10),
+		// Fetch runs for the household's own areas only (#59).
+		parent().then(async ({ areas }) => ({
+			areas,
+			runs: await loadRuns(locals.supabase, householdKeys(areas))
+		})),
 		loadMoney(locals.supabase),
 		// The household's places, drawn on the map (spec 7.8).
 		locals.supabase
@@ -72,22 +73,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 		}
 	);
 
-	// The latest run per source, for a small "source health" note (spec 5).
-	const latestRuns = new Map<string, { finished_at: string | null; errors: string | null }>();
-	for (const run of runsResult.data ?? []) {
-		if (!latestRuns.has(run.source)) latestRuns.set(run.source, run);
-	}
-	const failingSources = [...latestRuns.entries()]
-		.filter(([, run]) => run.errors)
-		.map(([source]) => source);
-
-	// When listings were last fetched, so the feed can say how fresh it is.
-	const lastFetchedAt =
-		[...latestRuns.values()]
-			.map((run) => run.finished_at)
-			.filter((at): at is string => at !== null)
-			.sort()
-			.at(-1) ?? null;
+	// The latest run per source for this household's areas, for a small
+	// "source health" note and how fresh the feed is (spec 5).
+	const { failingSources, lastFetchedAt } = sourceHealth(runsResult.runs, runsResult.areas);
 
 	return {
 		listings,
@@ -99,6 +87,19 @@ export const load: PageServerLoad = async ({ locals }) => {
 		places: placesResult.data ?? []
 	};
 };
+
+/** The latest fetch runs that fetched one of the given keys, newest first. */
+async function loadRuns(supabase: App.Locals['supabase'], keys: string[]): Promise<HealthRun[]> {
+	if (keys.length === 0) return [];
+	const { data, error: runsError } = await supabase
+		.from('scrape_run')
+		.select('source, finished_at, errors, keys, failed_keys')
+		.overlaps('keys', keys)
+		.order('started_at', { ascending: false })
+		.limit(30);
+	if (runsError) console.error('Loading fetch runs failed', runsError);
+	return data ?? [];
+}
 
 export const actions: Actions = {
 	weights: async ({ request, locals }) => {

@@ -482,6 +482,8 @@ export type Database = {
 					found: number | null;
 					new: number | null;
 					errors: string | null;
+					keys: string[] | null;
+					failed_keys: string[] | null;
 				};
 				Insert: {
 					source: string;
@@ -490,6 +492,8 @@ export type Database = {
 					found?: number | null;
 					new?: number | null;
 					errors?: string | null;
+					keys?: string[] | null;
+					failed_keys?: string[] | null;
 				};
 				Update: never;
 				Relationships: [];

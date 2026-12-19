@@ -440,14 +440,60 @@ describe('runSources', () => {
 
 		expect(results).toEqual([
 			{ source: 'qasa', found: 1, new: 1, error: null },
-			{ source: 'simrishamns_bostader', found: 0, new: 0, error: 'Site down' }
+			{
+				source: 'simrishamns_bostader',
+				found: 0,
+				new: 0,
+				error: 'Site down',
+				failedKeys: ['simrishamns_bostader']
+			}
 		]);
 		// Duplicates are sent once, and nothing is saved from the failing source.
 		expect(rpc).toHaveBeenCalledTimes(1);
 		expect(rpc.mock.calls[0][1].p_listings).toHaveLength(1);
 		expect(insert).toHaveBeenCalledTimes(2);
 		expect(insert).toHaveBeenLastCalledWith(
-			expect.objectContaining({ source: 'simrishamns_bostader', errors: 'Site down' })
+			expect.objectContaining({
+				source: 'simrishamns_bostader',
+				errors: 'Site down',
+				keys: ['simrishamns_bostader'],
+				failed_keys: ['simrishamns_bostader']
+			})
+		);
+	});
+
+	it('saves the households a failing key does not concern', async () => {
+		const { admin, rpc, insert } = fakeAdmin();
+		const adapter: SourceAdapter = {
+			name: 'qasa',
+			keyFor: qasa.keyFor,
+			fetchListings: (key) =>
+				key === 'se/ystad'
+					? Promise.reject(new Error('HTTP 500'))
+					: Promise.resolve([listing('s1')])
+		};
+
+		const results = await runSources(
+			admin as never,
+			fetch,
+			[adapter],
+			[
+				{ id: 'house-a', areas: [SIMRISHAMN] },
+				{ id: 'house-b', areas: [{ name: 'Ystad', qasaArea: 'se/ystad', landlords: [] }] }
+			]
+		);
+
+		// Only the household whose areas all came through is saved, so nothing
+		// of the other one's is marked removed.
+		expect(rpc.mock.calls.map(([, args]) => args.p_household)).toEqual(['house-a']);
+		expect(results).toEqual([
+			{ source: 'qasa', found: 1, new: 1, error: 'se/ystad: HTTP 500', failedKeys: ['se/ystad'] }
+		]);
+		expect(insert).toHaveBeenCalledWith(
+			expect.objectContaining({
+				keys: ['se/simrishamn', 'se/ystad'],
+				failed_keys: ['se/ystad']
+			})
 		);
 	});
 
