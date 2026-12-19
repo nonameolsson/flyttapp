@@ -591,6 +591,10 @@ export type Database = {
 					website: string | null;
 					/** The vacancy page read as text when there is no adapter (spec 5). */
 					vacancy_url: string | null;
+					/** Every municipality the landlord lets homes in (seeded from Boio). */
+					municipalities: string[];
+					/** The landlord's page on Boio, when its homes come through Boio. */
+					boio_slug: string | null;
 					created_at: string;
 				};
 				Insert: never;

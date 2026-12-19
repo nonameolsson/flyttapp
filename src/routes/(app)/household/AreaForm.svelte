@@ -8,7 +8,13 @@
 		type AreaErrors,
 		type SearchArea
 	} from '#lib/area.ts';
-	import { inMunicipality, isFetched, landlordsFor, type Landlord } from '#lib/landlords.ts';
+	import {
+		fetchText,
+		inMunicipality,
+		landlordsFor,
+		viaBoio,
+		type Landlord
+	} from '#lib/landlords.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Town } from '#lib/towns.ts';
 	import TownPicker from './TownPicker.svelte';
@@ -62,8 +68,27 @@
 	let picked = $state<Town | null>(start.town);
 
 	const key = $derived(area?.id ?? 'new');
-	/** Landlords in the picked town's municipality come first, else those matching the name. */
-	const ordered = $derived(landlordsFor(catalog, picked?.municipality ?? name));
+	const municipality = $derived(picked?.municipality ?? name);
+	/**
+	 * Landlords to tick: those with their own adapter, vacancy page or only a
+	 * link, plus any already ticked. Local ones come first. Landlords whose
+	 * homes come through Boio need no tick: Boio is fetched for every area.
+	 */
+	const ordered = $derived(
+		landlordsFor(
+			catalog.filter((l) => !viaBoio(l) || landlords.includes(l.id)),
+			municipality
+		)
+	);
+	/** Boio landlords in this municipality, named so members know they are covered. */
+	const boioHere = $derived(
+		municipality.trim() === ''
+			? []
+			: catalog
+					.filter((l) => viaBoio(l) && inMunicipality(l, municipality))
+					.map((l) => l.name)
+					.sort((a, b) => a.localeCompare(b, 'sv'))
+	);
 
 	function onpick(next: Town) {
 		// A Qasa area that was typed by hand is kept; an empty or suggested one follows the town.
@@ -71,7 +96,9 @@
 		if (qasaArea === '' || qasaArea === suggested) qasaArea = suggestQasaArea(next.name) ?? '';
 		picked = next;
 		center = formatCoordinates(next.center);
-		const local = catalog.filter((l) => inMunicipality(l, next.municipality)).map((l) => l.id);
+		const local = catalog
+			.filter((l) => !viaBoio(l) && inMunicipality(l, next.municipality))
+			.map((l) => l.id);
 		landlords = [...new Set([...landlords, ...local])];
 	}
 
@@ -162,13 +189,16 @@
 							municipality: landlord.municipality
 						})}
 						<span class="muted small">
-							· {isFetched(landlord) ? m.landlord_fetched() : m.landlord_listed()}
+							· {fetchText(landlord)}
 						</span>
 					</span>
 				</label>
 			{:else}
 				<p class="hint">{m.area_landlords_none()}</p>
 			{/each}
+			{#if boioHere.length > 0}
+				<p class="hint">{m.area_landlords_via_boio({ landlords: boioHere.join(', ') })}</p>
+			{/if}
 			<p class="hint">
 				{m.area_landlords_missing()}
 				<a href={resolve('/(app)/household/landlords')}>{m.landlord_suggest_link()}</a>

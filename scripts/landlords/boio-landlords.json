@@ -1,0 +1,1241 @@
+[
+	{
+		"slug": "victoriahem",
+		"name": "Victoriahem",
+		"site": "https://minasidor.victoriahem.se",
+		"towns": [
+			"eskilstuna",
+			"norrkoping",
+			"sodertalje",
+			"malmo",
+			"tranas",
+			"boras",
+			"linkoping",
+			"nykoping",
+			"stromsnasbruk",
+			"markaryd",
+			"vasteras",
+			"koping",
+			"angered",
+			"arboga",
+			"karlskrona",
+			"katrineholm",
+			"orebro",
+			"vaxjo",
+			"landskrona",
+			"jarna",
+			"trelleborg",
+			"kristianstad",
+			"brandbergen",
+			"strangnas",
+			"spanga",
+			"jordbro",
+			"kallered",
+			"goteborg",
+			"osmo"
+		]
+	},
+	{
+		"slug": "eskilstuna-kommunfastigheter",
+		"name": "Eskilstuna Kommunfastigheter",
+		"site": "https://kfast.se",
+		"towns": ["eskilstuna"]
+	},
+	{
+		"slug": "heimstaden",
+		"name": "Heimstaden",
+		"site": "https://heimstaden.com",
+		"towns": [
+			"katrineholm",
+			"eskilstuna",
+			"malmo",
+			"norrkoping",
+			"gavle",
+			"landskrona",
+			"sandviken",
+			"ystad",
+			"ljungby",
+			"trelleborg",
+			"lund",
+			"vetlanda",
+			"helsingborg",
+			"strangnas",
+			"vaxjo",
+			"skelleftea",
+			"falkoping",
+			"lulea",
+			"varnamo",
+			"linkoping",
+			"taby",
+			"uppsala",
+			"bro",
+			"vasterhaninge",
+			"jonkoping",
+			"karlskrona",
+			"stockholm",
+			"umea",
+			"vaxholm",
+			"orebro"
+		]
+	},
+	{
+		"slug": "skebo-student",
+		"name": "Skebo",
+		"site": "https://skebo.se",
+		"towns": ["skelleftea", "burea", "kage", "burtrask", "lovanger", "byske", "skelleftehamn"]
+	},
+	{
+		"slug": "bostad-vasteras",
+		"name": "Bostad Västerås",
+		"site": "https://minasidor.bostadvasteras.se",
+		"towns": ["vasteras", "enkoping", "hallstahammar", "skultuna"]
+	},
+	{
+		"slug": "mimer",
+		"name": "Mimer",
+		"site": "https://mimer.nu",
+		"towns": ["vasteras", "skultuna"]
+	},
+	{ "slug": "bostader-boras", "name": "AB Bostäder i Borås", "site": null, "towns": ["boras"] },
+	{
+		"slug": "brinova",
+		"name": "Brinova",
+		"site": "https://marknad.brinova.se",
+		"towns": [
+			"helsingborg",
+			"vaxjo",
+			"hassleholm",
+			"almhult",
+			"kristianstad",
+			"malmo",
+			"hoganas",
+			"limhamn",
+			"landskrona",
+			"bromolla",
+			"eslov",
+			"skurup",
+			"karlskrona"
+		]
+	},
+	{
+		"slug": "flens-bostads",
+		"name": "Flens Bostads AB",
+		"site": "https://minasidor.flensbostad.se",
+		"towns": ["flen", "halleforsnas", "malmkoping"]
+	},
+	{
+		"slug": "gislavedshus",
+		"name": "Gislavedshus",
+		"site": "https://minasidor.gislavedshus.se",
+		"towns": ["gislaved", "reftele", "smalandsstenar", "anderstorp", "burseryd"]
+	},
+	{
+		"slug": "vidingehem",
+		"name": "Vidingehem",
+		"site": "https://minasidor.vidingehem.se",
+		"towns": ["vaxjo", "lammhult", "braas", "rottne"]
+	},
+	{
+		"slug": "almhults-bostader",
+		"name": "Älmhults Bostäder",
+		"site": "https://almhultsbostader.se",
+		"towns": ["almhult"]
+	},
+	{
+		"slug": "allbohus",
+		"name": "Allbohus",
+		"site": "https://minasidor.allbohus.se",
+		"towns": ["alvesta", "vislanda", "torpsbruk"]
+	},
+	{
+		"slug": "lundbergs-fastigheter",
+		"name": "Lundbergs Fastigheter",
+		"site": "https://lundbergsfastigheter.se",
+		"towns": [
+			"norrkoping",
+			"sodertalje",
+			"eskilstuna",
+			"orebro",
+			"jonkoping",
+			"karlstad",
+			"linkoping"
+		]
+	},
+	{
+		"slug": "k2a-senior",
+		"name": "K2A",
+		"site": "https://minasidor.k2a.se",
+		"towns": [
+			"enkoping",
+			"handen",
+			"vaxjo",
+			"vasteras",
+			"orebro",
+			"gavle",
+			"eskilstuna",
+			"knivsta",
+			"haninge",
+			"linkoping",
+			"norrtalje"
+		]
+	},
+	{
+		"slug": "bofast",
+		"name": "Bofast",
+		"site": "https://bofast.se",
+		"towns": [
+			"lagan",
+			"svenljunga",
+			"tranemo",
+			"burseryd",
+			"limmared",
+			"ljungby",
+			"torup",
+			"hyltebruk",
+			"smalandsstenar",
+			"gislaved",
+			"unnaryd",
+			"varnamo",
+			"falkenberg"
+		]
+	},
+	{
+		"slug": "bollnas-bostader",
+		"name": "Bollnäs Bostäder",
+		"site": "https://kundportal.bollnasbostader.se",
+		"towns": ["bollnas", "arbra"]
+	},
+	{
+		"slug": "sbf-bostad",
+		"name": "SBF Bostad",
+		"site": "https://minasidor.sbfbostad.se",
+		"towns": [
+			"horby",
+			"tranas",
+			"helsingborg",
+			"laholm",
+			"malmo",
+			"staffanstorp",
+			"trelleborg",
+			"borgholm",
+			"boras",
+			"kalmar",
+			"osby",
+			"skelleftea",
+			"karlskrona",
+			"lulea",
+			"varnamo"
+		]
+	},
+	{
+		"slug": "vallonbygden",
+		"name": "Vallonbygden",
+		"site": "https://vallonbygden.se",
+		"towns": ["finspang"]
+	},
+	{ "slug": "mkb", "name": "MKB", "site": "https://mkbfastighet.se", "towns": ["malmo"] },
+	{
+		"slug": "ab-hem",
+		"name": "AB-hem",
+		"site": "https://ab-hem.se",
+		"towns": [
+			"lindesberg",
+			"ljusnarsberg",
+			"sala",
+			"laxa",
+			"norberg",
+			"sandviken",
+			"soderhamn",
+			"avesta",
+			"hofors",
+			"osthammar"
+		]
+	},
+	{
+		"slug": "stromsunds-hyresbostader",
+		"name": "Strömsunds Hyresbostäder",
+		"site": "https://bostad.stromsundshyresbostader.se",
+		"towns": ["stromsund", "backe", "hammerdal", "hoting"]
+	},
+	{
+		"slug": "faxeholmen-senior",
+		"name": "Faxeholmen",
+		"site": "https://minasidor.faxeholmen.se",
+		"towns": ["soderhamn", "ljusne"]
+	},
+	{
+		"slug": "witalabostader",
+		"name": "Witalabostäder",
+		"site": "https://minasidor.witalabostader.se",
+		"towns": ["vetlanda"]
+	},
+	{
+		"slug": "eidar-senior",
+		"name": "Eidar",
+		"site": "https://minasidor.eidar.se",
+		"towns": ["trollhattan"]
+	},
+	{ "slug": "kfab", "name": "KFAB", "site": "https://minasidor.kfab.se", "towns": ["katrineholm"] },
+	{ "slug": "gavlegardarna", "name": "Gavlegårdarna", "site": null, "towns": ["gavle"] },
+	{
+		"slug": "vimarhem",
+		"name": "Vimarhem",
+		"site": "https://minasidor.vimarhem.se",
+		"towns": ["vimmerby", "storebro", "gullringen"]
+	},
+	{
+		"slug": "amals-kommunfastigheter",
+		"name": "Åmåls Kommunfastigheter",
+		"site": "https://akab.amal.se",
+		"towns": ["amal"]
+	},
+	{
+		"slug": "goingehem",
+		"name": "Göingehem",
+		"site": "https://goingehem.se",
+		"towns": ["broby", "sibbhult", "knislinge", "glimakra"]
+	},
+	{
+		"slug": "sssb",
+		"name": "SSSB",
+		"site": "https://minasidor.sssb.se",
+		"towns": ["stockholm", "solna"]
+	},
+	{
+		"slug": "safflebostader",
+		"name": "Säfflebostäder",
+		"site": "https://minasidor.safflebostader.se",
+		"towns": ["saffle"]
+	},
+	{
+		"slug": "sakofall",
+		"name": "Sakofall",
+		"site": "https://minasidor.sakofall.se",
+		"towns": ["enkoping", "arboga", "ludvika", "borlange", "falun"]
+	},
+	{
+		"slug": "af-bostader",
+		"name": "AF Bostäder",
+		"site": "https://afbostader.se",
+		"towns": ["lund"]
+	},
+	{
+		"slug": "kindahus",
+		"name": "Kindahus",
+		"site": "https://minasidor.kindahus.se",
+		"towns": ["kisa"]
+	},
+	{
+		"slug": "sandvikenhus",
+		"name": "Sandvikenhus",
+		"site": "https://minasidor.sandvikenhus.se",
+		"towns": ["sandviken"]
+	},
+	{
+		"slug": "tranemobostader",
+		"name": "Tranemobostäder",
+		"site": "https://minasidor.tranemobostader.se",
+		"towns": ["limmared", "grimsas", "tranemo"]
+	},
+	{ "slug": "abk", "name": "ABK", "site": "https://minasidor.abk.se", "towns": ["kristianstad"] },
+	{
+		"slug": "eda-bostads",
+		"name": "Eda Bostads AB",
+		"site": "https://bostadsbolaget.eda.se",
+		"towns": ["charlottenberg", "amotfors"]
+	},
+	{
+		"slug": "solatum",
+		"name": "Solatum",
+		"site": "https://minasidor.solatum.se",
+		"towns": ["solleftea", "langsele", "ramsele"]
+	},
+	{
+		"slug": "tierpsbyggen",
+		"name": "Tierpsbyggen",
+		"site": "https://tierpsbyggen.se",
+		"towns": ["karlholmsbruk", "tierp", "soderfors"]
+	},
+	{
+		"slug": "k-fastigheter",
+		"name": "K-Fastigheter",
+		"site": "https://k-fastigheter.se",
+		"towns": [
+			"gavle",
+			"strangnas",
+			"vasteras",
+			"nykoping",
+			"vanersborg",
+			"angered",
+			"orebro",
+			"kristianstad",
+			"vastra-frolunda"
+		]
+	},
+	{ "slug": "fabo", "name": "Fabo", "site": "https://minasidor.fabo.se", "towns": ["falkenberg"] },
+	{
+		"slug": "vibo",
+		"name": "Vilhelmina Bostäder",
+		"site": "https://vibo.se",
+		"towns": ["vilhelmina"]
+	},
+	{
+		"slug": "aefab",
+		"name": "Aefab",
+		"site": "https://minasidor.aefab.se",
+		"towns": ["edsbyn", "alfta"]
+	},
+	{
+		"slug": "nykopingshem",
+		"name": "Nyköpingshem",
+		"site": "https://nykopingshem.se",
+		"towns": ["nykoping"]
+	},
+	{
+		"slug": "mariehus",
+		"name": "Mariehus",
+		"site": "https://minasidor.mariehus.se",
+		"towns": ["mariestad"]
+	},
+	{
+		"slug": "hallstahem",
+		"name": "Hallstahem",
+		"site": "https://minasidor.hallstahem.se",
+		"towns": ["hallstahammar"]
+	},
+	{
+		"slug": "nordanstigs-bostader",
+		"name": "Nordanstigs Bostäder",
+		"site": "https://nordanstigsbostader.se",
+		"towns": ["harmanger", "stromsbruk", "bergsjo"]
+	},
+	{
+		"slug": "ca-fastigheter",
+		"name": "CA Fastigheter",
+		"site": "https://minasidor.cafastigheter.se",
+		"towns": ["boras", "malmo", "vaxjo"]
+	},
+	{
+		"slug": "landskronahem",
+		"name": "Landskronahem",
+		"site": "https://minasidor.landskronahem.se",
+		"towns": ["landskrona"]
+	},
+	{
+		"slug": "trianon",
+		"name": "Trianon",
+		"site": "https://minasidor.trianon.se",
+		"towns": ["malmo", "osby", "landskrona", "arlov"]
+	},
+	{
+		"slug": "ange-fastigheter",
+		"name": "Ånge Fastigheter",
+		"site": "https://minasidor.afaange.se",
+		"towns": ["fransta"]
+	},
+	{
+		"slug": "hedemorabostader",
+		"name": "Hedemorabostäder",
+		"site": "https://minasidor.hedemorabostader.se",
+		"towns": ["vikmanshyttan", "hedemora", "langshyttan"]
+	},
+	{
+		"slug": "hyreshuset-katrineholm",
+		"name": "Hyreshuset Katrineholm",
+		"site": "https://marknad.hyreshusetkatrineholm.se",
+		"towns": ["katrineholm"]
+	},
+	{
+		"slug": "filipstadsbostader",
+		"name": "Filipstadsbostäder",
+		"site": "https://filipstadsbostader.se",
+		"towns": ["filipstad"]
+	},
+	{
+		"slug": "hudiksvallsbostader",
+		"name": "Hudiksvallsbostäder",
+		"site": "https://gladahudikhem.se",
+		"towns": ["hudiksvall"]
+	},
+	{ "slug": "stubo", "name": "Stubo", "site": "https://stubo.se", "towns": ["ulricehamn"] },
+	{
+		"slug": "torsby-bostader",
+		"name": "Torsby Bostäder",
+		"site": "https://torsbybostader.se",
+		"towns": ["syssleback", "torsby"]
+	},
+	{
+		"slug": "hoforshus",
+		"name": "Hoforshus",
+		"site": "https://minasidor.hoforshus.se",
+		"towns": ["hofors"]
+	},
+	{
+		"slug": "salabostader",
+		"name": "Salabostäder",
+		"site": "https://marknad.salabostader.se",
+		"towns": ["sala"]
+	},
+	{
+		"slug": "dios-fastigheter",
+		"name": "Diös Fastigheter",
+		"site": "https://minasidor.dios.se",
+		"towns": ["sundsvall", "gavle", "skelleftea", "borlange", "ostersund"]
+	},
+	{ "slug": "hallbo", "name": "Hallbo", "site": "https://hallbo.se", "towns": ["hallsberg"] },
+	{ "slug": "mitthem", "name": "Mitthem", "site": "https://mitthem.se", "towns": ["sundsvall"] },
+	{
+		"slug": "vasbyhem",
+		"name": "Väsbyhem",
+		"site": "https://vasbyhem.se",
+		"towns": ["upplands-vasby"]
+	},
+	{
+		"slug": "vatterhem",
+		"name": "Vätterhem",
+		"site": "https://minasidor.vatterhem.se",
+		"towns": ["jonkoping", "huskvarna"]
+	},
+	{
+		"slug": "bergs-hyreshus-senior",
+		"name": "Bergs Hyreshus",
+		"site": "https://minasidor.bergshyreshus.se",
+		"towns": ["svenstavik"]
+	},
+	{
+		"slug": "hultsfreds-bostader",
+		"name": "Hultsfreds Bostäder",
+		"site": "https://minasidor.hultsfredsbostader.se",
+		"towns": ["hultsfred", "virserum"]
+	},
+	{
+		"slug": "karlstads-bostads",
+		"name": "Karlstads Bostads AB",
+		"site": "https://minasidor.kbab.se",
+		"towns": ["karlstad"]
+	},
+	{
+		"slug": "olofstromshus",
+		"name": "Olofströmshus",
+		"site": "https://minasidor.olofstromshus.se",
+		"towns": ["olofstrom"]
+	},
+	{
+		"slug": "finfast",
+		"name": "Finfast",
+		"site": "https://minasidor.finfast.se",
+		"towns": ["orebro"]
+	},
+	{ "slug": "krambo", "name": "Krambo", "site": "https://krambo.se", "towns": ["kramfors"] },
+	{
+		"slug": "vs-hus",
+		"name": "VS Hus",
+		"site": "https://vs-hus.se",
+		"towns": ["fagersta", "vasteras", "norberg"]
+	},
+	{
+		"slug": "ebo-eslov",
+		"name": "Ebo Eslövs Bostads AB",
+		"site": "https://ebo.se",
+		"towns": ["eslov"]
+	},
+	{
+		"slug": "stadsbostader",
+		"name": "Stadsbostäder",
+		"site": "https://stadsbostader.se",
+		"towns": ["malmo", "limhamn", "lund"]
+	},
+	{ "slug": "savebo", "name": "Sävebo", "site": "https://savebo.se", "towns": ["savsjo"] },
+	{
+		"slug": "byggvesta",
+		"name": "ByggVesta",
+		"site": "https://minasidor.byggvesta.se",
+		"towns": ["huddinge", "uppsala", "kista", "malmo", "spanga", "tyreso"]
+	},
+	{
+		"slug": "helsingborgshem",
+		"name": "Helsingborgshem",
+		"site": "https://helsingborgshem.se",
+		"towns": ["helsingborg"]
+	},
+	{
+		"slug": "malabostaden",
+		"name": "Malåbostaden",
+		"site": "https://malabostaden.se",
+		"towns": ["mala"]
+	},
+	{
+		"slug": "uppvidingehus",
+		"name": "Uppvidingehus",
+		"site": "https://uppvidingehus.se",
+		"towns": ["aseda"]
+	},
+	{
+		"slug": "harjegardar-student",
+		"name": "Härjegårdar",
+		"site": "https://harjegardar.se",
+		"towns": ["sveg"]
+	},
+	{
+		"slug": "lindesbergs-bostader-senior",
+		"name": "Lindesbergs Bostäder",
+		"site": "https://minasidor.libo.se",
+		"towns": ["lindesberg"]
+	},
+	{
+		"slug": "platen",
+		"name": "Platen",
+		"site": "https://kundportalen.platen.se",
+		"towns": ["motala"]
+	},
+	{
+		"slug": "haparanda-bostader",
+		"name": "Haparanda Bostäder",
+		"site": "https://minasidor.haparandabostader.se",
+		"towns": ["haparanda"]
+	},
+	{
+		"slug": "kopings-bostader",
+		"name": "Köpings Bostäder",
+		"site": "https://minasidor.kbab.koping.se",
+		"towns": ["koping"]
+	},
+	{
+		"slug": "laholmshem",
+		"name": "Laholmshem",
+		"site": "https://laholmshem.se",
+		"towns": ["knared", "laholm"]
+	},
+	{
+		"slug": "mellerudsbostader",
+		"name": "Melleruds Bostäder",
+		"site": "https://marknad.mellbo.se",
+		"towns": ["mellerud"]
+	},
+	{
+		"slug": "ludvikahem",
+		"name": "LudvikaHem",
+		"site": "https://minasidor.ludvikahem.se",
+		"towns": ["ludvika"]
+	},
+	{
+		"slug": "sbs-student",
+		"name": "SBS Studentbostäder",
+		"site": "https://sbsstudent.se",
+		"towns": ["karlstad", "norrkoping", "stockholm", "malmo", "orebro", "vaxjo"]
+	},
+	{
+		"slug": "stiftelsen-karlstadshus",
+		"name": "Stiftelsen Karlstadshus",
+		"site": "https://stiftelsen-karlstadshus.se",
+		"towns": ["karlstad"]
+	},
+	{
+		"slug": "bjuvsbostader",
+		"name": "Bjuvsbostäder",
+		"site": "https://bostad.bjuvsfastigheter.se",
+		"towns": ["bjuv"]
+	},
+	{
+		"slug": "kungsvaningen",
+		"name": "Kungsvåningen",
+		"site": "https://bostad.kungsvaningen.se",
+		"towns": ["botkyrka", "nacka", "eskilstuna"]
+	},
+	{
+		"slug": "skovdebostader-student",
+		"name": "Skövdebostäder",
+		"site": "https://skovdebostader.se",
+		"towns": ["skovde"]
+	},
+	{
+		"slug": "hyltebostader",
+		"name": "Hyltebostäder",
+		"site": "https://hyltebostader.se",
+		"towns": ["hyltebruk", "unnaryd", "torup"]
+	},
+	{
+		"slug": "kustbostader",
+		"name": "Kustbostäder",
+		"site": "https://minasidor.kustbostader.se",
+		"towns": ["oxelosund"]
+	},
+	{
+		"slug": "vanersborgsbostader",
+		"name": "Vänersborgsbostäder",
+		"site": "https://minasidor.vanersborgsbostader.se",
+		"towns": ["vanersborg"]
+	},
+	{
+		"slug": "aroseken",
+		"name": "Aroseken",
+		"site": "https://minasidor.aroseken.se",
+		"towns": ["vasteras"]
+	},
+	{
+		"slug": "byggebo",
+		"name": "Byggebo",
+		"site": "https://minasidor.byggebo.se",
+		"towns": ["oskarshamn"]
+	},
+	{
+		"slug": "gotlandshem",
+		"name": "Gotlandshem",
+		"site": "https://gotlandshem.se",
+		"towns": ["visby"]
+	},
+	{
+		"slug": "soderberg-fastigheter",
+		"name": "LG Söderberg Fastigheter",
+		"site": null,
+		"towns": ["orebro"]
+	},
+	{
+		"slug": "botkyrkabyggen",
+		"name": "Botkyrkabyggen",
+		"site": "https://botkyrkabyggen.se",
+		"towns": ["tumba"]
+	},
+	{
+		"slug": "doroteahus",
+		"name": "Doroteahus",
+		"site": "https://doroteahus.se",
+		"towns": ["dorotea"]
+	},
+	{
+		"slug": "lecab-fastigheter",
+		"name": "Lecab Fastigheter",
+		"site": "https://minasidor.lecabfastigheter.se",
+		"towns": ["karlstad"]
+	},
+	{
+		"slug": "pitebo-senior",
+		"name": "Pitebo",
+		"site": "https://minasidor.pitebo.se",
+		"towns": ["pitea"]
+	},
+	{ "slug": "skb", "name": "SKB", "site": "https://skb.org", "towns": ["stockholm", "tyreso"] },
+	{
+		"slug": "alber",
+		"name": "Albèr Fastigheter",
+		"site": "https://minasidor.alber.se",
+		"towns": ["saffle", "kristinehamn", "karlstad"]
+	},
+	{
+		"slug": "ljusdalshem",
+		"name": "Ljusdalshem",
+		"site": "https://ljusdalshem.se",
+		"towns": ["ljusdal"]
+	},
+	{
+		"slug": "monsteras-bostader-senior",
+		"name": "Mönsterås Bostäder",
+		"site": "https://minasidor.monsterasbostader.se",
+		"towns": ["monsteras"]
+	},
+	{
+		"slug": "trelleborgshem",
+		"name": "Trelleborgshem",
+		"site": "https://trelleborgshem.se",
+		"towns": ["trelleborg"]
+	},
+	{
+		"slug": "vasterviks-bostader",
+		"name": "Västerviks Bostäder",
+		"site": "https://minasidor.bostadsbolaget.vastervik.se",
+		"towns": ["vastervik"]
+	},
+	{ "slug": "herbo", "name": "Herbo", "site": "https://bostad.herbo.se", "towns": ["herrljunga"] },
+	{
+		"slug": "marks-bostads",
+		"name": "Marks Bostads AB",
+		"site": "https://minasidor.marksbostadsab.se",
+		"towns": []
+	},
+	{
+		"slug": "laxahem",
+		"name": "Laxåhem",
+		"site": "https://minasidor.laxahem.se",
+		"towns": ["laxa"]
+	},
+	{
+		"slug": "bengtsforshus",
+		"name": "Bengtsforshus",
+		"site": "https://minasidor.bengtsforshus.se",
+		"towns": ["bengtsfors", "billingsfors"]
+	},
+	{
+		"slug": "degerforsbyggen-senior",
+		"name": "Degerforsbyggen",
+		"site": "https://minasidor.degerforsbyggen.se",
+		"towns": []
+	},
+	{
+		"slug": "simrishamnshem",
+		"name": "Simrishamns Bostäder",
+		"site": "https://simrishamnsbostader.se",
+		"towns": ["simrishamn"]
+	},
+	{
+		"slug": "asplunds-fastigheter",
+		"name": "Asplunds Fastigheter",
+		"site": "https://minasidor.asplunds.se",
+		"towns": ["orebro", "kumla"]
+	},
+	{ "slug": "bostaden-umea", "name": "Bostaden Umeå", "site": null, "towns": ["umea"] },
+	{
+		"slug": "botrygg",
+		"name": "Botrygg",
+		"site": "https://kundsidor.botrygg.se",
+		"towns": ["orebro", "goteborg", "linkoping", "norrkoping"]
+	},
+	{ "slug": "burlovs-bostader", "name": "Burlövs Bostäder", "site": null, "towns": ["arlov"] },
+	{
+		"slug": "haninge-bostader",
+		"name": "Haninge Bostäder",
+		"site": "https://minasidor.haningebostader.se",
+		"towns": ["jordbro"]
+	},
+	{
+		"slug": "hoganashem",
+		"name": "Höganäshem",
+		"site": "https://hoganashem.se",
+		"towns": ["hoganas"]
+	},
+	{
+		"slug": "mannersons",
+		"name": "Mannersons",
+		"site": "https://minasidor.mannersons.se",
+		"towns": ["norrkoping", "motala"]
+	},
+	{
+		"slug": "forvaltaren",
+		"name": "Förvaltaren",
+		"site": "https://forvaltaren.se",
+		"towns": ["sundbyberg"]
+	},
+	{
+		"slug": "hebygardar",
+		"name": "Hebygårdar",
+		"site": "https://hebygardar.se",
+		"towns": ["heby"]
+	},
+	{ "slug": "hfab", "name": "HFAB", "site": "https://hfab.se", "towns": ["halmstad"] },
+	{ "slug": "junehem", "name": "Junehem", "site": "https://junehem.se", "towns": ["huskvarna"] },
+	{
+		"slug": "karlskogahem",
+		"name": "Karlskogahem",
+		"site": "https://minasidor.karlskogahem.se",
+		"towns": ["karlskoga"]
+	},
+	{
+		"slug": "matarengihem",
+		"name": "Matarengihem",
+		"site": "https://matarengihem-arena.vitec.net",
+		"towns": ["overtornea"]
+	},
+	{
+		"slug": "tunabyggen",
+		"name": "Tunabyggen",
+		"site": "https://mina-sidor.tunabyggen.se",
+		"towns": ["borlange"]
+	},
+	{ "slug": "jefast", "name": "Jefast", "site": "https://jefast.se", "towns": ["helsingborg"] },
+	{
+		"slug": "ragnfast",
+		"name": "Ragnfast",
+		"site": "https://minasidor.ragnfast.se",
+		"towns": ["orebro"]
+	},
+	{
+		"slug": "kalixbo",
+		"name": "Kalixbo",
+		"site": "https://minasidor.kalixbo.se",
+		"towns": ["kalix"]
+	},
+	{
+		"slug": "karlskronahem",
+		"name": "Karlskronahem",
+		"site": "https://marknad.karlskronahem.se",
+		"towns": ["karlskrona"]
+	},
+	{ "slug": "lerstenen", "name": "Lerstenen", "site": "https://lerstenen.se", "towns": ["umea"] },
+	{
+		"slug": "lysekils-bostader",
+		"name": "Lysekils Bostäder",
+		"site": "https://lysekilsbostader.se",
+		"towns": ["lysekil"]
+	},
+	{
+		"slug": "malungshem",
+		"name": "Malungshem",
+		"site": "https://minasidor.malungshem.se",
+		"towns": ["malung"]
+	},
+	{
+		"slug": "solvesborgshem",
+		"name": "Sölvesborgshem",
+		"site": "https://minasidor.solvesborgshem.se",
+		"towns": ["solvesborg"]
+	},
+	{
+		"slug": "timrabo-senior",
+		"name": "Timrabo",
+		"site": "https://minasidor.timrabo.se",
+		"towns": ["timra"]
+	},
+	{
+		"slug": "torsas-bostader",
+		"name": "Torsås Bostäder",
+		"site": "https://torsasbostader.com",
+		"towns": ["torsas"]
+	},
+	{
+		"slug": "vargarda-bostader",
+		"name": "Vårgårda Bostäder",
+		"site": "https://vargardabostader.se",
+		"towns": ["vargarda"]
+	},
+	{ "slug": "angelholmshem", "name": "Ängelholmshem", "site": null, "towns": ["angelholm"] },
+	{ "slug": "bastadhem", "name": "Båstadhem", "site": "https://bastadhem.se", "towns": ["bastad"] },
+	{
+		"slug": "hogsby-bostad",
+		"name": "Högsby Bostads AB",
+		"site": "https://hogsbybostad.se",
+		"towns": ["hogsby"]
+	},
+	{
+		"slug": "lindbacks",
+		"name": "Lindbäcks",
+		"site": "https://minasidor.lindbacksfastigheter.se",
+		"towns": ["pitea", "boden"]
+	},
+	{
+		"slug": "lycksele-bostader",
+		"name": "Lycksele Bostäder",
+		"site": "https://lyckselebostader.se",
+		"towns": ["lycksele"]
+	},
+	{
+		"slug": "nvk-norberg",
+		"name": "NVK",
+		"site": "https://minasidor.nvk.fagersta.se",
+		"towns": ["norberg"]
+	},
+	{
+		"slug": "orsabostader",
+		"name": "Orsabostäder",
+		"site": "https://orsabostader-arena.vitec.net",
+		"towns": ["orsa"]
+	},
+	{
+		"slug": "sandhultsbostader",
+		"name": "Sandhultsbostäder",
+		"site": "https://minasidor.sandhultsbostader.se",
+		"towns": []
+	},
+	{
+		"slug": "treklovern",
+		"name": "Treklövern",
+		"site": "https://treklovern.se",
+		"towns": ["klippan"]
+	},
+	{
+		"slug": "vansbrohem",
+		"name": "Vansbrohem",
+		"site": "https://vansbrohem.se",
+		"towns": ["vansbro"]
+	},
+	{
+		"slug": "arjangs-bostad",
+		"name": "Årjängs Bostad",
+		"site": "https://minasidor.arjangsbostad.se",
+		"towns": ["arjang"]
+	},
+	{
+		"slug": "arvidsjaurhem",
+		"name": "Arvidsjaurhem",
+		"site": "https://arvidsjaurhem.se",
+		"towns": ["arvidsjaur"]
+	},
+	{
+		"slug": "kfab-kungsor",
+		"name": "KFAB Kungsör",
+		"site": "https://minasidor.kfab.kungsor.se",
+		"towns": ["kungsor"]
+	},
+	{
+		"slug": "kopparstaden-senior",
+		"name": "Kopparstaden",
+		"site": "https://minasidor.kopparstaden.se",
+		"towns": ["falun"]
+	},
+	{
+		"slug": "krokomsbostader-senior",
+		"name": "Krokomsbostäder",
+		"site": "https://minasidor.krokomsbostader.se",
+		"towns": []
+	},
+	{
+		"slug": "ljungbybostader",
+		"name": "Ljungbybostäder",
+		"site": "https://kundservice.ljungbybostader.se",
+		"towns": ["ljungby", "lagan"]
+	},
+	{ "slug": "lulebo", "name": "Lulebo", "site": "https://lulebo.se", "towns": ["lulea"] },
+	{
+		"slug": "skovdebostader",
+		"name": "Skövdebostäder",
+		"site": "https://skovdebostader.se",
+		"towns": ["skovde"]
+	},
+	{
+		"slug": "svalovsbostader",
+		"name": "Svalövsbostäder",
+		"site": "https://svalovsbostader-arena.vitec.net",
+		"towns": ["svalov"]
+	},
+	{
+		"slug": "grums-hyresbostader-trygghetsboende",
+		"name": "Grums Hyresbostäder",
+		"site": "https://minasidor.grumshyresbostaderab.se",
+		"towns": ["grums"]
+	},
+	{
+		"slug": "noren-fastigheter",
+		"name": "Norén Fastigheter",
+		"site": "https://minasidor.norenfastigheter.se",
+		"towns": ["hassleholm"]
+	},
+	{
+		"slug": "nynashamnsbostader",
+		"name": "Nynäshamnsbostäder",
+		"site": "https://minasidor.nynasbo.se",
+		"towns": ["nynashamn"]
+	},
+	{
+		"slug": "strangnas-bostader",
+		"name": "Strängnäs Bostäder",
+		"site": "https://minasidor.strangnasbostadsab.se",
+		"towns": ["strangnas"]
+	},
+	{
+		"slug": "vadstena-fastighets",
+		"name": "Vadstena Fastighets AB",
+		"site": "https://minasidor.vfab.se",
+		"towns": ["vadstena"]
+	},
+	{
+		"slug": "ostersundshem-trygghetsboende",
+		"name": "Östersundshem",
+		"site": "https://minasidor.ostersundshem.se",
+		"towns": ["ostersund"]
+	},
+	{
+		"slug": "centrumbostader",
+		"name": "Centrumbostäder",
+		"site": "https://minasidor.centrumbostader.se",
+		"towns": ["skara"]
+	},
+	{
+		"slug": "essunga-bostader-senior",
+		"name": "Essunga Fastigheter",
+		"site": "https://minasidor.essungabostader.se",
+		"towns": []
+	},
+	{
+		"slug": "sotenasbostader",
+		"name": "Sotenäsbostäder",
+		"site": "https://sotenasbostader.se",
+		"towns": []
+	},
+	{ "slug": "umluspen", "name": "Umluspen", "site": "https://umluspen.se", "towns": ["stensele"] },
+	{
+		"slug": "vatterhem-student",
+		"name": "Vätterhem",
+		"site": "https://vatterhem.se",
+		"towns": ["jonkoping"]
+	},
+	{
+		"slug": "harnosandshus",
+		"name": "Härnösandshus",
+		"site": "https://marknad.harnosandshus.se",
+		"towns": ["harnosand"]
+	},
+	{
+		"slug": "kilsbostader",
+		"name": "Kilsbostäder",
+		"site": "https://minasidor.kilsbostader.se",
+		"towns": ["kil"]
+	},
+	{
+		"slug": "kumla-bostader",
+		"name": "Kumla Bostäder",
+		"site": "https://minasidor.kumlabostader.se",
+		"towns": ["kumla"]
+	},
+	{
+		"slug": "leny-fastighets",
+		"name": "Leny Fastighets AB",
+		"site": "https://minasidor.leny.se",
+		"towns": ["ystad", "horby"]
+	},
+	{
+		"slug": "pajala-bostader-student",
+		"name": "Pajala Bostäder",
+		"site": "https://minasidor.pajalabostader.se",
+		"towns": ["pajala"]
+	},
+	{
+		"slug": "askersundsbostader-senior",
+		"name": "Askersunds Bostäder",
+		"site": "https://minasidor.xn--askersundsbostder-3qb.se",
+		"towns": ["askersund"]
+	},
+	{
+		"slug": "bostader-lidkoping",
+		"name": "Bostäder i Lidköping",
+		"site": "https://minasidor.bostaderlidkoping.se",
+		"towns": ["lidkoping"]
+	},
+	{ "slug": "barkehus", "name": "Bärkehus", "site": "https://minasidor.barkehus.se", "towns": [] },
+	{
+		"slug": "derome-fastighet",
+		"name": "Derome Fastighet",
+		"site": "https://minasidor.deromefastighet.se",
+		"towns": ["varberg", "malmo"]
+	},
+	{
+		"slug": "ivar-kjellberg",
+		"name": "Ivar Kjellberg",
+		"site": "https://bostad.kjellberg.se",
+		"towns": ["goteborg", "kungsbacka"]
+	},
+	{
+		"slug": "morbylanga-bostads",
+		"name": "Mörbylånga Bostads AB",
+		"site": "https://minasidor.mbab.se",
+		"towns": []
+	},
+	{
+		"slug": "robert-dicksons-stiftelse",
+		"name": "Robert Dicksons stiftelse",
+		"site": "https://robertdicksons.se",
+		"towns": ["angered", "goteborg"]
+	},
+	{
+		"slug": "tbab-tidaholm",
+		"name": "Tidaholms Bostads AB",
+		"site": "https://tbab.se",
+		"towns": ["tidaholm"]
+	},
+	{
+		"slug": "wennergrens-senior",
+		"name": "Wennergrens",
+		"site": "https://minasidor.wennergrens.se",
+		"towns": ["hjo", "karlsborg"]
+	},
+	{
+		"slug": "arvika-fastighets",
+		"name": "Arvika Fastighets AB",
+		"site": "https://marknad.arvikafastighetsab.se",
+		"towns": ["arvika"]
+	},
+	{
+		"slug": "fristadbostader",
+		"name": "Fristadbostäder",
+		"site": "https://minasidor.fribo.nu",
+		"towns": []
+	},
+	{
+		"slug": "lekebergsbostader",
+		"name": "LekebergsBostäder",
+		"site": "https://lekebergsbostader.se",
+		"towns": []
+	},
+	{
+		"slug": "lkab-fastigheter",
+		"name": "LKAB Fastigheter",
+		"site": "https://minasidor.lkabfastigheter.se",
+		"towns": ["kiruna"]
+	},
+	{ "slug": "lkf-lund", "name": "LKF", "site": "https://lkf.se", "towns": ["lund"] },
+	{
+		"slug": "roslagsbostader",
+		"name": "Roslagsbostäder",
+		"site": "https://minasidor.roslagsbostader.se",
+		"towns": []
+	},
+	{
+		"slug": "severinssons",
+		"name": "Severinssons",
+		"site": "https://severinssons.se",
+		"towns": ["trollhattan"]
+	},
+	{
+		"slug": "skoglunds",
+		"name": "Skoglunds",
+		"site": "https://minasidor.skoglunds.se",
+		"towns": []
+	},
+	{
+		"slug": "brannborn-fastigheter",
+		"name": "Brännborn Fastigheter",
+		"site": "https://minasidor.brannbornfastigheter.se",
+		"towns": ["angelholm"]
+	},
+	{
+		"slug": "gamla-byn",
+		"name": "Gamla Byn",
+		"site": "https://minasidor.gamlabyn.se",
+		"towns": ["avesta"]
+	},
+	{
+		"slug": "norabostader-senior",
+		"name": "Norabostäder",
+		"site": "https://minasidor.norabostader.se",
+		"towns": []
+	},
+	{
+		"slug": "nordmalingshus-senior",
+		"name": "Nordmalingshus",
+		"site": "https://minasidor.nordmalingshus.se",
+		"towns": []
+	},
+	{
+		"slug": "stromstadsbyggen",
+		"name": "Strömstadsbyggen",
+		"site": "https://minasidor.stromstadsbyggen.se",
+		"towns": []
+	},
+	{
+		"slug": "studentbostad-jonkoping",
+		"name": "Studentbostäder i Jönköping",
+		"site": "https://studbo.se",
+		"towns": ["jonkoping"]
+	},
+	{
+		"slug": "torebodabostader",
+		"name": "Törebodabostäder",
+		"site": "https://minasidor.torebo.nu",
+		"towns": ["toreboda"]
+	},
+	{
+		"slug": "viskaforshem",
+		"name": "Viskaforshem",
+		"site": "https://viskaforshem.realportal.nu",
+		"towns": []
+	},
+	{
+		"slug": "vannas-fastigheter",
+		"name": "Vännäs Fastigheter",
+		"site": "https://vannasfastigheter.se",
+		"towns": []
+	},
+	{
+		"slug": "wahlin-fastigheter",
+		"name": "Wåhlin Fastigheter",
+		"site": "https://wahlinfastigheter.se",
+		"towns": ["sundbyberg"]
+	}
+]

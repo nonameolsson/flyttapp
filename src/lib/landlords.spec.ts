@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+	boioUrl,
 	isFetched,
+	viaBoio,
 	isLandlordSource,
 	landlordId,
 	inMunicipality,
@@ -91,6 +93,15 @@ describe('landlordsFor', () => {
 		expect(inMunicipality(catalog[2], ' simrishamn ')).toBe(true);
 		expect(inMunicipality(catalog[2], 'Ystad')).toBe(false);
 	});
+
+	it('matches any municipality a landlord is known in', () => {
+		const big = {
+			municipality: 'Eskilstuna',
+			municipalities: ['Eskilstuna', 'Malmö', 'Trelleborg']
+		};
+		expect(inMunicipality(big, 'trelleborg')).toBe(true);
+		expect(inMunicipality(big, 'Ystad')).toBe(false);
+	});
 });
 
 describe('isFetched', () => {
@@ -100,6 +111,14 @@ describe('isFetched', () => {
 		expect(isFetched({ id: 'ystad_bostader', vacancy_url: 'https://ystad.example/lediga' })).toBe(
 			true
 		);
+	});
+
+	it('counts a landlord on Boio as fetched, unless it has an adapter', () => {
+		expect(viaBoio({ id: 'pahitte_hem', boio_slug: 'pahitte-hem' })).toBe(true);
+		expect(isFetched({ id: 'pahitte_hem', boio_slug: 'pahitte-hem' })).toBe(true);
+		expect(viaBoio({ id: 'mkb_fastighets_ab', boio_slug: 'mkb' })).toBe(false);
+		expect(viaBoio({ id: 'pahitte_hem', boio_slug: null })).toBe(false);
+		expect(boioUrl('pahitte-hem')).toBe('https://boio.se/hyra/hyresvard/pahitte-hem');
 	});
 
 	it('tells landlord sources from the others', () => {
