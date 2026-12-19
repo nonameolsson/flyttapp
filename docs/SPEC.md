@@ -1,6 +1,6 @@
 # Flyttapp – Product specification
 
-Status: **v1.17 – reminders before a last application day or a viewing, after days in Saved, and when a saved listing is removed (7.7); the landlord catalog is seeded with about 200 landlords from Boio's public directory, each with its municipalities, shown as "fetched via Boio" (7.10); open sign-up with a privacy notice (7.1, 10); a landlord's plain-text vacancy page can be read without an adapter (5, 7.10); new landlords without an adapter open a GitHub issue that Claude builds the adapter from (7.10); feed views All, Saved and Hidden (7.3); milestone 2: guided install and notification setup per device (7.4); finances (7.5) and application messages (7.6) built early; landlord catalog managed by admins (7.10); MKB in Malmö fetched automatically (5); search areas picked from a list of Swedish towns (7.10)** (2026-12-19)
+Status: **v1.18 – each listing shows an estimated monthly cost (rent plus electricity, heating, water, internet and the household's other costs) and whether the combined income meets the landlord's rule, default 3× the rent (7.2, 7.5); reminders before a last application day or a viewing, after days in Saved, and when a saved listing is removed (7.7); the landlord catalog is seeded with about 200 landlords from Boio's public directory, each with its municipalities, shown as "fetched via Boio" (7.10); open sign-up with a privacy notice (7.1, 10); a landlord's plain-text vacancy page can be read without an adapter (5, 7.10); new landlords without an adapter open a GitHub issue that Claude builds the adapter from (7.10); feed views All, Saved and Hidden (7.3); milestone 2: guided install and notification setup per device (7.4); finances (7.5) and application messages (7.6) built early; landlord catalog managed by admins (7.10); MKB in Malmö fetched automatically (5); search areas picked from a list of Swedish towns (7.10)** (2026-12-19)
 
 Markers used in this spec:
 
@@ -151,6 +151,7 @@ score = round(100 × Σ(weight_i × subscore_i) / Σ(weight_i))
 - Filters: source, type, rooms, rent, status, "new since last visit".
 - Listing card: photo, address/area, rent, rooms, m², score with a breakdown, source badges, posted date.
 - Listing detail: all collected data, photos, source links, score breakdown per factor, status, notes, history.
+- 🟡 Default (built 2026-12-19): each card shows an **estimated monthly cost**, and the listing page its breakdown: the rent, fees the listing states, and estimates for household electricity and heating (SEK per m²), water and internet (SEK per month) and other costs the household adds to every home (insurance, parking). The listing text decides what is included where it says so ("värme och vatten ingår", "el tillkommer", "inkl. bredband"); otherwise a flat or room is assumed to include heating and water but not electricity or internet, and a house to include none. Without a size the per-m² costs are unknown and the total says "at least". The estimates are a household setting under Household > Costs (defaults 7 and 10 SEK/m², 200 and 350 SEK, 0 other). Commuting costs wait for travel distances (7.8). The score is unchanged: it still uses the rent (7.13 "include utilities").
 
 ### 7.3 Status tracking and notes
 
@@ -197,6 +198,7 @@ Not stored: personal identity numbers, bank details, copies of ID, or payslips.
 - 🟡 Default: a link shows the household's details as they are when it is opened (not a frozen copy), and lasts 1–90 days. The landlord can also download the PDF from the link page. A view is logged with its time and kind (page or PDF), no IP address; the household's own visits are not counted.
 - 🟡 Default: the PDF is rendered on the server (pdf-lib, PDF standard fonts) in the app's ticket look, from the same text as the page.
 - 🟡 Default: text that looks like a personal identity number (YYMMDD-XXXX) is refused, both in the app and in the database.
+- 🟡 Default (built 2026-12-19): **rent-to-income check** on each listing card: the rent against the members' combined monthly income before tax, as "income meets 3×", "close to 3×" (rent up to 10% above the limit) or "below 3×". The multiple is a household setting (default 3). Members without an income are left out; with no income filled in, no badge is shown. The card and listing page never show the income, only whether it is enough (and, on the listing page, the highest rent it meets). A landlord-specific rule is ⏭️ Later.
 
 ### 7.6 Application message templates
 
@@ -275,7 +277,7 @@ Each listing is checked against warning signs, and a flagged listing shows a cle
 
 | Entity | Key fields |
 | --- | --- |
-| `household` | id, name, created_at |
+| `household` | id, name, created_at, summary_intro, monthly cost estimates (electricity and heating per m², water, internet, other), income_multiple |
 | `user` | id, household_id, email, display_name, language |
 | `user_preferences` | user_id, weights per factor, alert_threshold, quiet_hours, target_move_in, rent_min, rent_max, over_budget_pct, include_utilities, radius_km, reminder times, criteria overrides |
 | `listing` | id, title, description, address, lat/lng, area, type, rooms, size_m2, rent_sek, utilities_included, balcony, garden, build_year, available_from, contract_type, first_seen_at, last_seen_at, removed_at |
@@ -407,3 +409,4 @@ Each question raised while writing the spec, and its outcome. Numbering is kept 
 | 2026-12-19 | ✅ Open sign-up: anyone can create an account by email and their own household; invitations still add the second member. A public privacy notice names who runs the installation (`PUBLIC_PRIVACY_CONTACT`). | §2, §7.1, §7.10, §7.11, §10, Q17 |
 | 2026-12-19 | 🟡 The landlord catalog is seeded from Boio's public landlord directory (boio.se/hyra/hyresvard, allowed by its robots.txt): name, website and every municipality Boio lists homes in. Their homes already arrive through the Boio source, so they are marked "fetched via Boio", need no adapter and open no GitHub issue. A search area lists them by name instead of as checkboxes. | §5, §7.10 |
 | 2026-12-19 | 🟡 Reminders (7.7) built: 24 h and 2 h before the end of the last application day and before a booked viewing, after 3 days in Saved with no last day, and once when the source removes a saved or applied listing. Reminders in quiet hours move to an hour before they begin. Each member changes the hours and days in settings. | §7.7, §8, Q15 |
+| 2026-12-19 | 🟡 Monthly cost per listing and rent-to-income check built (issues #56, #57): estimates are household settings, what a rent includes is read from the listing text with a default per type of home, and the check compares the rent with the combined income at a household multiple (default 3×) without showing the income. Commuting costs wait for 7.8. | §7.2, §7.5, §8 |

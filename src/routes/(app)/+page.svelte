@@ -38,6 +38,8 @@
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { WEIGHT_FIELDS, type Weights } from '#lib/preferences.ts';
 	import { FACTORS, scoreListing } from '#lib/scoring.ts';
+	import { monthlyCost, rentCheck } from '#lib/costs.ts';
+	import RentCheckBadge from '#lib/listings/RentCheckBadge.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -112,6 +114,10 @@
 					result,
 					hidden: autoHidden(listing.status, result),
 					verdict: verdict(result, data.preferences.alert_threshold),
+					// What the home costs each month, and whether the income meets
+					// the landlord's rule (spec 7.2, 7.5).
+					cost: monthlyCost(listing, data.costs),
+					check: rentCheck(listing.rent_sek, data.rentLimit),
 					isNew:
 						alertIds.has(listing.id) ||
 						(listing.status === 'new' && baseline !== null && listing.first_seen_at > baseline)
@@ -323,7 +329,15 @@
 	</div>
 {/if}
 
-{#snippet coupon({ listing, result, hidden, verdict: stamp, isNew }: (typeof visible)[number])}
+{#snippet coupon({
+	listing,
+	result,
+	hidden,
+	verdict: stamp,
+	isNew,
+	cost,
+	check
+}: (typeof visible)[number])}
 	{@const name = listingName(listing)}
 	{@const breakdownOpen = breakdownFor === listing.id}
 	<li class="coupon" class:dimmed={hidden || (listing.notInterested && filters.view === 'all')}>
@@ -413,6 +427,20 @@
 					</div>
 				{/each}
 			</dl>
+			{#if cost || check}
+				<p class="coupon-cost">
+					{#if cost}
+						<span title={m.cost_card_hint()}>
+							{cost.incomplete
+								? m.cost_card_total_at_least({ total: formatNumber(cost.total) })
+								: m.cost_card_total({ total: formatNumber(cost.total) })}
+						</span>
+					{/if}
+					{#if check}
+						<RentCheckBadge {check} multiple={data.costs.incomeMultiple} />
+					{/if}
+				</p>
+			{/if}
 			{#if breakdownOpen}
 				<ul class="breakdown" id="breakdown-{listing.id}">
 					{#each result.factors as factor (factor.factor)}

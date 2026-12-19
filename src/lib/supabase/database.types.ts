@@ -176,9 +176,27 @@ export type Database = {
 					created_at: string;
 					/** A short introduction for landlords (spec 7.5). */
 					summary_intro: string | null;
+					/** Monthly cost estimates (spec 7.2): SEK per m² and month. */
+					cost_electricity_per_m2: number;
+					cost_heating_per_m2: number;
+					/** SEK per month. */
+					cost_water_month: number;
+					cost_internet_month: number;
+					cost_other_month: number;
+					/** The rent-to-income rule: income at least this many times the rent (spec 7.5). */
+					income_multiple: number;
 				};
 				Insert: never;
-				Update: { name?: string; summary_intro?: string | null };
+				Update: {
+					name?: string;
+					summary_intro?: string | null;
+					cost_electricity_per_m2?: number;
+					cost_heating_per_m2?: number;
+					cost_water_month?: number;
+					cost_internet_month?: number;
+					cost_other_month?: number;
+					income_multiple?: number;
+				};
 				Relationships: [];
 			};
 			profile: {
