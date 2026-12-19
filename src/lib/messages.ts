@@ -1,6 +1,6 @@
 import { hasPersonnummer } from '#lib/finance/finance.ts';
 import { formText } from '#lib/form.ts';
-import { LANDLORDS } from '#lib/landlords.ts';
+import { isFetched } from '#lib/landlords.ts';
 import { sourceLabel } from '#lib/listings/labels.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type {
@@ -159,7 +159,7 @@ export function placeholderValues(
 		Boolean(d)
 	);
 	const moveIn = days.length > 0 ? days.sort().at(-1)! : null;
-	const landlord = listing.sources.find((s) => LANDLORDS.some((l) => l.name === s.source));
+	const landlord = listing.sources.find((s) => isFetched(s.source));
 
 	return {
 		address:

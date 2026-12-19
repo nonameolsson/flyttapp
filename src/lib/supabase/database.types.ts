@@ -11,6 +11,18 @@ export type ListingType = 'apartment' | 'house' | 'room' | 'other';
 export type ContractType = 'first_hand' | 'second_hand' | 'unknown';
 export type FetchedSourceName = 'qasa' | 'simrishamns_bostader' | 'boio';
 export type ListingSourceName = 'manual' | 'facebook' | FetchedSourceName;
+export type LandlordSuggestionStatus = 'pending' | 'added' | 'declined';
+
+/** One pending entry of public.admin_landlord_suggestions(). */
+export type AdminLandlordSuggestion = {
+	id: string;
+	name: string;
+	municipality: string;
+	website: string | null;
+	created_at: string;
+	/** The suggesting household's name. */
+	household: string;
+};
 /** Status of a listing in the household's search (spec 7.3); no status row means 'new'. */
 export type ListingStatusName =
 	'new' | 'saved' | 'applied' | 'viewing_booked' | 'offered' | 'rejected' | 'declined' | 'signed';
@@ -552,6 +564,35 @@ export type Database = {
 				Update: never;
 				Relationships: [];
 			};
+			landlord: {
+				Row: {
+					id: string;
+					name: string;
+					municipality: string;
+					website: string | null;
+					created_at: string;
+				};
+				Insert: never;
+				Update: never;
+				Relationships: [];
+			};
+			landlord_suggestion: {
+				Row: {
+					id: string;
+					household_id: string;
+					suggested_by: string | null;
+					name: string;
+					municipality: string;
+					website: string | null;
+					status: LandlordSuggestionStatus;
+					landlord_id: string | null;
+					created_at: string;
+					decided_at: string | null;
+				};
+				Insert: never;
+				Update: never;
+				Relationships: [];
+			};
 		};
 		Views: { [_ in never]: never };
 		Functions: {
@@ -618,6 +659,47 @@ export type Database = {
 				Args: { p_area: string };
 				Returns: undefined;
 			};
+			suggest_landlord: {
+				Args: { p_name: string; p_municipality: string; p_website: string | null };
+				Returns: string;
+			};
+			admin_save_landlord: {
+				Args: {
+					p_id: string;
+					p_name: string;
+					p_municipality: string;
+					p_website: string | null;
+					p_new: boolean;
+				};
+				Returns: undefined;
+			};
+			admin_remove_landlord: {
+				Args: { p_id: string };
+				Returns: undefined;
+			};
+			admin_landlord_usage: {
+				Args: never;
+				Returns: Record<string, number>;
+			};
+			admin_landlord_suggestions: {
+				Args: never;
+				Returns: AdminLandlordSuggestion[];
+			};
+			admin_add_suggested_landlord: {
+				Args: {
+					p_suggestion: string;
+					p_id: string;
+					p_name: string;
+					p_municipality: string;
+					p_website: string | null;
+					p_existing?: boolean;
+				};
+				Returns: undefined;
+			};
+			admin_decline_landlord_suggestion: {
+				Args: { p_suggestion: string };
+				Returns: undefined;
+			};
 		};
 		Enums: { [_ in never]: never };
 		CompositeTypes: { [_ in never]: never };
@@ -640,6 +722,8 @@ export type SearchAreaRow = Database['public']['Tables']['search_area']['Row'];
 export type AlertRun = Database['public']['Tables']['alert_run']['Row'];
 export type ScrapeRun = Database['public']['Tables']['scrape_run']['Row'];
 export type ShareLink = Database['public']['Tables']['share_link']['Row'];
+export type LandlordRow = Database['public']['Tables']['landlord']['Row'];
+export type LandlordSuggestion = Database['public']['Tables']['landlord_suggestion']['Row'];
 
 /** One entry of public.pending_alerts(): a member and the new listings to consider. */
 export type PendingAlertRecipient = {

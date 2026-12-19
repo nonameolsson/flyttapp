@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { LANDLORDS } from '#lib/landlords.ts';
+	import { resolve } from '$app/paths';
+	import { isFetched } from '#lib/landlords.ts';
 	import { sourceLabel } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -19,8 +20,10 @@
 				})
 			: '–';
 
+	const landlordNames = $derived(new Map(data.landlords.map((l) => [l.id, l.name])));
 	const source = (name: string) =>
-		name in sourceLabel ? sourceLabel[name as FetchedSourceName]() : name;
+		landlordNames.get(name) ??
+		(name in sourceLabel ? sourceLabel[name as FetchedSourceName]() : name);
 
 	/** The form whose request is running: its button is disabled until the answer comes back. */
 	let pending = $state<string | null>(null);
@@ -245,13 +248,18 @@
 								spellcheck="false"
 							/>
 						</label>
-						{#each LANDLORDS as landlord (landlord.name)}
+						{#each data.landlords as landlord (landlord.id)}
 							<label class="checkbox">
-								<input type="checkbox" name="landlords" value={landlord.name} />
-								{m.area_landlord_option({
-									landlord: sourceLabel[landlord.name](),
-									municipality: landlord.municipality
-								})}
+								<input type="checkbox" name="landlords" value={landlord.id} />
+								<span>
+									{m.area_landlord_option({
+										landlord: landlord.name,
+										municipality: landlord.municipality
+									})}
+									<span class="muted small">
+										· {isFetched(landlord.id) ? m.landlord_fetched() : m.landlord_listed()}
+									</span>
+								</span>
 							</label>
 						{/each}
 						<button type="submit" class="secondary" disabled={pending === `add-${household.id}`}>
@@ -322,6 +330,23 @@
 			<p role="status" class="success">{form.created}</p>
 		{/if}
 	</form>
+</section>
+
+<!-- Landlords -->
+<section class="card" aria-labelledby="admin-landlords">
+	<h2 id="admin-landlords">{m.admin_landlords_title()}</h2>
+	<p>
+		{m.admin_landlords_summary({
+			count: data.landlords.length,
+			fetched: data.landlords.filter((l) => isFetched(l.id)).length
+		})}
+	</p>
+	{#if data.pendingSuggestions > 0}
+		<p class="warning">{m.admin_landlords_pending({ count: data.pendingSuggestions })}</p>
+	{/if}
+	<a class="button secondary" href={resolve('/(app)/admin/landlords')}>
+		{m.admin_landlords_open()}
+	</a>
 </section>
 
 <!-- Alerts -->

@@ -13,7 +13,10 @@ const DATABASE_ERRORS = {
 	not_admin: () => m.error_not_admin(),
 	household_has_members: () => m.error_household_has_members(),
 	not_found: () => m.error_not_found(),
-	too_many_areas: () => m.error_too_many_areas()
+	too_many_areas: () => m.error_too_many_areas(),
+	unknown_landlord: () => m.error_unknown_landlord(),
+	landlord_exists: () => m.error_landlord_exists(),
+	too_many_suggestions: () => m.error_too_many_suggestions()
 } as const;
 
 export type DatabaseErrorCode = keyof typeof DATABASE_ERRORS;

@@ -11,8 +11,9 @@ import {
 } from './types.ts';
 
 /**
- * Every source adapter, run in this order (spec 5). Landlords are also listed
- * in `#lib/landlords.ts`. Order matters for duplicates: a home found by an
+ * Every source adapter, run in this order (spec 5). Landlord adapters are also
+ * listed in `LANDLORD_ADAPTERS` (`#lib/landlords.ts`) and named by the
+ * landlord's id in the `landlord` table. Order matters for duplicates: a home found by an
  * earlier source keeps that source's details, and later sources only fill gaps.
  */
 export const ADAPTERS: SourceAdapter[] = [qasa, simrishamnsBostader, boio];

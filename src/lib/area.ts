@@ -1,5 +1,4 @@
 import { formText } from '#lib/form.ts';
-import { LANDLORDS } from '#lib/landlords.ts';
 import type { SearchAreaRow } from '#lib/supabase/database.types.ts';
 
 /**
@@ -18,7 +17,7 @@ export type SearchArea = {
 	center: AreaCenter;
 	/** Qasa's area id, e.g. "se/simrishamn"; null when Qasa is not searched. */
 	qasaArea: string | null;
-	/** Names of the landlord adapters to run for this area (see `#lib/landlords.ts`). */
+	/** Ids of the landlords turned on for this area (the `landlord` table, see `#lib/landlords.ts`). */
 	landlords: string[];
 };
 
@@ -95,10 +94,10 @@ export type ParsedArea = { ok: true; value: AreaInput } | { ok: false; errors: A
 
 /**
  * Reads the area form. "qasa" is a checkbox; "qasa_area" overrides the id
- * suggested from the name. Unknown landlord names are dropped. Limits match
- * the checks on the search_area table.
+ * suggested from the name. Landlord ids not in `known` (the catalog) are
+ * dropped. Limits match the checks on the search_area table.
  */
-export function parseAreaForm(form: FormData): ParsedArea {
+export function parseAreaForm(form: FormData, known: Iterable<string>): ParsedArea {
 	const errors: AreaErrors = {};
 
 	const name = formText(form, 'name');
@@ -114,9 +113,11 @@ export function parseAreaForm(form: FormData): ParsedArea {
 		if (!qasaArea || !QASA_AREA.test(qasaArea)) errors.qasa_area = true;
 	}
 
-	const known = new Set<string>(LANDLORDS.map((landlord) => landlord.name));
+	const catalog = new Set(known);
 	const landlords = [
-		...new Set(form.getAll('landlords').filter((v): v is string => known.has(v as string)))
+		...new Set(
+			form.getAll('landlords').filter((v): v is string => typeof v === 'string' && catalog.has(v))
+		)
 	];
 
 	if (Object.keys(errors).length > 0 || !center) return { ok: false, errors };

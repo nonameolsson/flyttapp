@@ -73,8 +73,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   distinct area key and saves each household's share through the
   `ingest_listings()` database function.
 - `src/lib/area.ts`: search areas (spec 7.10) and their form;
-  `src/lib/landlords.ts`: the local landlords a household can turn on per area
-  (add a new landlord adapter there too).
+  `src/lib/landlords.ts`: the landlord catalog's helpers. The catalog itself is
+  the `landlord` table, managed on `/admin/landlords`, where households'
+  suggestions are added or declined. A landlord is fetched only when its id is
+  in `LANDLORD_ADAPTERS` (add a new landlord adapter there too, named by the
+  landlord's id).
 - `src/lib/scoring.ts`: the score (spec 6). Pure, so the feed recomputes it
   in the browser when a slider moves.
 - `src/lib/alerts.ts`: which listings alert whom, quiet hours and the
