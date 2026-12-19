@@ -2042,7 +2042,7 @@ p {
 }
 
 .settings-sheet .card,
-.card.password,
+.card.collapsible,
 .card:has(> form) {
 	display: grid;
 	gap: 0.75rem;
@@ -2400,20 +2400,35 @@ hr.perforation {
 	margin: 0;
 }
 
-.card.password summary {
+.card.collapsible summary {
 	cursor: pointer;
 	min-height: 2.75rem;
 }
 
-.card.password summary h2 {
+.card.collapsible summary h2 {
 	margin: 0;
 }
 
-.card.password:not([open]) {
+.card.collapsible:not([open]) {
 	padding-block: 0.5rem;
 }
 
+/* The sign-in address beside its heading; a long one wraps, never overflows. */
+.current-email {
+	min-width: 0;
+	overflow-wrap: anywhere;
+	font-family: var(--font-body);
+	font-weight: 400;
+	font-size: 0.875rem;
+	text-transform: none;
+	letter-spacing: normal;
+}
+
 .sign-out {
+	margin: 1.5rem 0 0;
+}
+
+.delete-account {
 	margin: 1.5rem 0 0;
 }
 
@@ -2615,7 +2630,7 @@ button.link.seat-action {
 	border-top: 1px dashed var(--color-keyline);
 }
 
-/* Leaving the household: tucked away below the members, opened on purpose */
+/* Leaving the household and deleting the account: tucked away, opened on purpose */
 .leave summary {
 	display: inline-flex;
 	align-items: center;

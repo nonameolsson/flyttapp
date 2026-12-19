@@ -34,6 +34,9 @@
 	{#if open}<div class="door-leaf" aria-hidden="true"></div>{/if}
 	<h1>{m.app_name()}</h1>
 
+	{#if data.accountDeleted && !sent}
+		<p role="status" class="success">{m.login_account_deleted()}</p>
+	{/if}
 	{#if !sent}
 		<h2>{m.login_title()}</h2>
 		<p>{m.login_intro()}</p>

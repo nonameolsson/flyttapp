@@ -1,8 +1,23 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { checkNewEmail, EMAIL_CHANGE_DONE, emailChangeError } from '#lib/email.ts';
+import { m } from '#lib/paraglide/messages.js';
 import { checkNewPassword } from '#lib/password.ts';
 import { parseProfileForm } from '#lib/preferences.ts';
+import { deleteAccount } from '#lib/server/account.ts';
 import { setLocaleCookie } from '#lib/server/locale.ts';
-import type { Actions } from './$types';
+import type { Actions, PageServerLoad } from './$types';
+
+/**
+ * A new address waiting for its confirmation links, if any, and how many
+ * members the household has, so deleting the account can say what goes with it.
+ */
+export const load: PageServerLoad = async ({ locals }) => {
+	const [{ data }, { count }] = await Promise.all([
+		locals.supabase.auth.getUser(),
+		locals.supabase.from('profile').select('id', { count: 'exact', head: true })
+	]);
+	return { pendingEmail: data.user?.new_email ?? null, memberCount: count ?? 1 };
+};
 
 /** The typed values, so a rejected form keeps what the user wrote. */
 function typedValues(form: FormData): Record<string, string> {
@@ -41,6 +56,31 @@ export const actions: Actions = {
 		return { profileSaved: true };
 	},
 
+	/**
+	 * Starts changing the member's own sign-in email (spec 7.1). Supabase sends
+	 * the confirmation links; the address, and `profile.email` through the
+	 * `on_auth_user_email_changed` trigger, change once they are opened.
+	 */
+	email: async ({ request, locals, url }) => {
+		const form = await request.formData();
+		const typed = form.get('email');
+		const checked = checkNewEmail(typed, locals.user!.email);
+		const values = typedValues(form);
+		if (!checked.ok) return fail(400, { emailProblem: checked.problem, values });
+
+		const { error: updateError } = await locals.supabase.auth.updateUser(
+			{ email: checked.email },
+			{
+				emailRedirectTo: `${url.origin}/auth/confirm?next=${encodeURIComponent(EMAIL_CHANGE_DONE)}`
+			}
+		);
+		if (updateError) {
+			console.error('Changing email failed', updateError.code, updateError.message);
+			return fail(400, { emailProblem: emailChangeError(updateError.code), values });
+		}
+		return { emailSent: checked.email };
+	},
+
 	/** Sets or changes the member's own password (spec 7.1). */
 	password: async ({ request, locals }) => {
 		const form = await request.formData();
@@ -67,5 +107,18 @@ export const actions: Actions = {
 			return fail(400, { passwordProblem });
 		}
 		return { passwordSaved: true };
+	},
+
+	/**
+	 * Deletes the account (spec 7.1, 10). The last member's household goes too;
+	 * the form says so and sends `delete_household` only then.
+	 */
+	deleteAccount: async ({ request, locals }) => {
+		const form = await request.formData();
+		if (form.get('confirm') !== 'on')
+			return fail(400, { deleteError: m.account_delete_unconfirmed() });
+		const result = await deleteAccount(locals, form.get('delete_household') === 'on');
+		if (!result.ok) return fail(400, { deleteError: result.message });
+		redirect(303, '/login?account_deleted');
 	}
 };
