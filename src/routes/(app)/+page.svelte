@@ -47,6 +47,7 @@
 	import { glow } from '#lib/theme/glow.svelte.ts';
 	import { areasNeedFetch } from '#lib/area.ts';
 	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
+	import { COMPARE_MAX, togglePicked } from '#lib/listings/compare.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -189,6 +190,13 @@
 	let breakdownFor = $state<string | null>(null);
 	// The listing just saved or hidden: a slip says where it went, with undo for a hide.
 	let notice = $state<{ kind: 'saved' | 'hidden'; id: string; name: string } | null>(null);
+
+	// Saved listings picked to compare side by side (two or three).
+	let picked = $state<string[]>([]);
+	// Only what is still saved can be compared.
+	let pickedInView = $derived(
+		picked.filter((id) => data.listings.some((l) => l.id === id && listingView(l) === 'saved'))
+	);
 
 	function clearFilters() {
 		filters = { ...NO_FILTERS, view: filters.view };
@@ -504,6 +512,19 @@
 					{/if}
 				</div>
 				<div class="coupon-actions">
+					{#if filters.view === 'saved' && !listing.notInterested}
+						{@const isPicked = pickedInView.includes(listing.id)}
+						<label class="compare-pick">
+							<input
+								type="checkbox"
+								checked={isPicked}
+								disabled={!isPicked && pickedInView.length >= COMPARE_MAX}
+								aria-label={m.compare_pick_of({ name })}
+								onchange={() => (picked = togglePicked(pickedInView, listing.id))}
+							/>
+							<span aria-hidden="true">{m.compare_pick()}</span>
+						</label>
+					{/if}
 					{#if listing.notInterested}
 						<form method="POST" action="?/unhide" use:enhance>
 							<input type="hidden" name="id" value={listing.id} />
@@ -615,6 +636,24 @@
 				</section>
 			{/each}
 		</div>
+		<!-- After the list, so it sticks to the bottom of the screen and never covers the last card. -->
+		{#if pickedInView.length > 0}
+			<div class="compare-bar" role="status">
+				<span>
+					{pickedInView.length < 2
+						? m.compare_pick_more()
+						: m.compare_picked({ count: pickedInView.length })}
+				</span>
+				<button type="button" class="link" onclick={() => (picked = [])}>
+					{m.compare_clear()}
+				</button>
+				{#if pickedInView.length >= 2}
+					<a class="button" href="{resolve('/(app)/compare')}?ids={pickedInView.join(',')}">
+						{m.compare_open()}
+					</a>
+				{/if}
+			</div>
+		{/if}
 	{:else}
 		<ul class="listings" id="listings">
 			{#each visible as item (item.listing.id)}

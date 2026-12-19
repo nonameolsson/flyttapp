@@ -980,5 +980,20 @@
 	"costs_move_in_other": "Övrigt vid flytten",
 	"costs_move_in_other_hint": "Till exempel flyttstädning av det gamla hemmet eller nya möbler.",
 	"unit_sek": "kr",
-	"unit_rents": "hyror"
+	"unit_rents": "hyror",
+	"compare_title": "Jämför",
+	"compare_intro": "Sparade bostäder sida vid sida. Bästa värdet på varje rad är markerat.",
+	"compare_back": "Tillbaka till sparade",
+	"compare_best": "bäst",
+	"compare_at_least": "minst {amount}",
+	"compare_viewing": "Visning",
+	"compare_notes": "Anteckningar",
+	"compare_no_notes": "Inga anteckningar",
+	"compare_more_notes": "{count} till",
+	"compare_pick": "Jämför",
+	"compare_pick_of": "Jämför {name}",
+	"compare_picked": "{count} av 3 valda",
+	"compare_pick_more": "Välj en till att jämföra med",
+	"compare_open": "Jämför",
+	"compare_clear": "Rensa"
 }
