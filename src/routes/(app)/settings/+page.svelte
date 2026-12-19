@@ -8,7 +8,7 @@
 	import { formatDate, formatNumber, formatRent } from '#lib/listings/labels.ts';
 	import { PASSWORD_MIN_LENGTH } from '#lib/password.ts';
 	import type { SettingsErrors, SettingsInput, SettingsProblem } from '#lib/preferences.ts';
-	import PushSettings from '#lib/push/PushSettings.svelte';
+	import DeviceSetup from '#lib/push/DeviceSetup.svelte';
 	import { rentCutoff } from '#lib/scoring.ts';
 	import type { PageProps } from './$types';
 
@@ -287,9 +287,8 @@
 </section>
 
 <!--
-	One form for search and alerts. The push controls sit inside the alerts card
-	but act at once, so the form wraps the cards and the push block posts on its own
-	(fields outside the <form> join it with form="settings-form").
+	One form for search and alerts. The form wraps the cards, and fields outside
+	the <form> join it with form="settings-form".
 -->
 <div class="settings-sheet" oninput={changed} onchange={changed}>
 	<form
@@ -366,12 +365,10 @@
 	<section class="card" id="alerts" aria-labelledby="alerts-title">
 		<h2 id="alerts-title">{m.settings_alerts()}</h2>
 
-		<PushSettings
-			vapidPublicKey={data.vapidPublicKey}
-			testResult={form && 'testResult' in form ? (form.testResult ?? null) : null}
-		/>
-
-		<hr class="perforation" />
+		<p class="muted small">
+			{m.settings_alerts_device()}
+			<a href="#device">{m.settings_alerts_device_link()}</a>
+		</p>
 
 		<div class="field">
 			<label for="f-alert_threshold">{m.settings_threshold()}</label>
@@ -426,6 +423,12 @@
 		</div>
 	</div>
 </div>
+
+<!-- This phone or computer: install and notifications. Acts at once, outside the form. -->
+<section class="card" id="device" aria-labelledby="device-title">
+	<h2 id="device-title">{m.device_title()}</h2>
+	<DeviceSetup vapidPublicKey={data.vapidPublicKey} />
+</section>
 
 <section class="card" aria-labelledby="profile-title">
 	<h2 id="profile-title">{m.settings_profile()}</h2>

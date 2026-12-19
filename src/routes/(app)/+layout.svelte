@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
+	import SetupNudge from '#lib/install/SetupNudge.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { LayoutProps } from './$types';
 
@@ -57,5 +58,7 @@
 </header>
 
 <main id="content" tabindex="-1">
+	<!-- Offers the next setup step for this device on the feed only, not on every page. -->
+	{#if page.route.id === '/(app)'}<SetupNudge />{/if}
 	{@render children()}
 </main>
