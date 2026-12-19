@@ -48,6 +48,11 @@ export type SourceResult = {
 	found: number;
 	new: number;
 	error: string | null;
+	/**
+	 * The keys whose fetch failed, when the failure was one key's own; the
+	 * run's other keys were saved. Unset when the whole run failed.
+	 */
+	failedKeys?: string[];
 	/** Why the run was skipped (the source asked to slow down); nothing was changed. */
 	skipped?: string;
 };
@@ -132,6 +137,12 @@ async function storeFetch(
 	if (error) console.error(`Keeping the ${adapter.name} fetch failed`, error.message);
 }
 
+/** One failure's message as it is; several prefixed by their keys. */
+function failureMessage(failures: Map<string, string>, keyCount: number): string {
+	if (keyCount === 1) return [...failures.values()][0];
+	return [...failures].map(([key, message]) => `${key}: ${message}`).join('; ');
+}
+
 function keysFor(adapter: SourceAdapter, areas: SourceArea[]): string[] {
 	return [...new Set(areas.map((area) => adapter.keyFor(area)).filter((key) => key !== null))];
 }
@@ -142,7 +153,9 @@ function keysFor(adapter: SourceAdapter, areas: SourceArea[]): string[] {
  * the listings for its own areas; a household that no longer covers a source
  * gets an empty run, so its listings from there are marked removed.
  *
- * One failing source does not stop the others. Each source that some
+ * One failing source does not stop the others, and one failing key of a
+ * source does not stop its other keys: the households that use the failed
+ * key are left as they were, the rest are saved. Each source that some
  * household uses is logged in `scrape_run` for the source health status,
  * unless `log` is false (a run for one household's changed areas, whose
  * counts would not describe the source).
@@ -174,6 +187,7 @@ export async function runSources(
 		const allKeys = [...new Set(keysByHousehold.flatMap((household) => household.keys))];
 
 		const startedAt = new Date().toISOString();
+		const failures = new Map<string, string>();
 		let result: SourceResult;
 		try {
 			const byKey =
@@ -184,7 +198,15 @@ export async function runSources(
 			const saved =
 				adapter.reusesSaved && toFetch.length > 0 ? await loadSaved(admin, adapter) : undefined;
 			for (const key of toFetch) {
-				const listings = await adapter.fetchListings(key, fetcher, saved);
+				let listings: NormalizedListing[];
+				try {
+					listings = await adapter.fetchListings(key, fetcher, saved);
+				} catch (err) {
+					// A busy source stops the whole run; any other failure only this key.
+					if (err instanceof SourceBusy) throw err;
+					failures.set(key, err instanceof Error ? err.message : String(err));
+					continue;
+				}
 				byKey.set(key, listings);
 				if (store) await storeFetch(admin, adapter, key, listings);
 			}
@@ -192,6 +214,9 @@ export async function runSources(
 			const found = new Set<string>();
 			let added = 0;
 			for (const household of keysByHousehold) {
+				// A household with a failed key keeps what it has, so nothing is
+				// marked removed because one of its areas could not be read.
+				if (household.keys.some((key) => failures.has(key))) continue;
 				const byId = new Map<string, NormalizedListing>();
 				for (const key of household.keys) {
 					for (const listing of byKey.get(key) ?? []) byId.set(listing.external_id, listing);
@@ -206,7 +231,16 @@ export async function runSources(
 				if (error) throw new Error(`Saving failed: ${error.message}`);
 				added = Math.max(added, data.new);
 			}
-			result = { source: adapter.name, found: found.size, new: added, error: null };
+			result =
+				failures.size > 0
+					? {
+							source: adapter.name,
+							found: found.size,
+							new: added,
+							error: failureMessage(failures, allKeys.length).slice(0, 1000),
+							failedKeys: [...failures.keys()]
+						}
+					: { source: adapter.name, found: found.size, new: added, error: null };
 		} catch (err) {
 			const message = (err instanceof Error ? err.message : String(err)).slice(0, 1000);
 			result =
@@ -228,7 +262,10 @@ export async function runSources(
 			// A skipped run is logged without counts, and not as a failure.
 			found: result.error || result.skipped ? null : result.found,
 			new: result.error || result.skipped ? null : result.new,
-			errors: result.error
+			errors: result.error,
+			// Which households a failure concerns, for their feed (#59).
+			keys: allKeys,
+			failed_keys: result.failedKeys ?? null
 		});
 		if (logError) console.error('Logging the fetch run failed', logError);
 	}
