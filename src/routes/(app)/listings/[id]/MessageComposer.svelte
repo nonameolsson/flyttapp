@@ -116,8 +116,8 @@
 	let tooLong = $derived(body.length > MESSAGE_MAX);
 </script>
 
-<section class="card composer" aria-labelledby="message-title">
-	<h2 id="message-title">{m.message_title()}</h2>
+<!-- The listing page puts this under its own heading, in a fold. -->
+<div class="composer">
 	<p class="muted small">{m.message_intro()}</p>
 
 	<div class="choices">
@@ -238,7 +238,7 @@
 	<p class="small manage">
 		<a href={resolve('/(app)/household/messages')}>{m.message_manage_templates()}</a>
 	</p>
-</section>
+</div>
 
 <style>
 	.composer > p,

@@ -1459,7 +1459,7 @@ label.slider .muted {
 	position: relative;
 	z-index: 1;
 	list-style: none;
-	margin: 0.45rem 0 0;
+	margin: 0.45rem 0 0.5rem;
 	padding: 0.35rem 0 0;
 	border-top: 1px solid var(--color-border);
 	display: grid;
@@ -1620,7 +1620,7 @@ label.slider .muted {
 		max-width: 70.5rem;
 	}
 
-	main:not(:has(.listings, .feed-views)) > * {
+	main:not(:has(.listings, .feed-views, .listing-page)) > * {
 		max-width: 44.5rem;
 	}
 
@@ -1628,116 +1628,6 @@ label.slider .muted {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		align-items: start;
 	}
-}
-
-/* Listing detail */
-
-.gallery {
-	display: flex;
-	gap: 0.5rem;
-	overflow-x: auto;
-	margin-bottom: 1rem;
-}
-
-.gallery img {
-	height: 12rem;
-	border-radius: var(--radius);
-}
-
-.listing-top {
-	display: flex;
-	align-items: flex-start;
-	justify-content: space-between;
-	gap: 0.5rem;
-}
-
-.score {
-	font-family: var(--font-carbon);
-	font-weight: 700;
-	color: var(--color-carbon);
-	line-height: 1;
-}
-
-.score.big {
-	font-size: 2.5rem;
-}
-
-.breakdown {
-	width: 100%;
-	border-collapse: collapse;
-	margin-bottom: 0.5rem;
-}
-
-.breakdown thead th {
-	font-family: var(--font-label);
-	font-size: 0.7rem;
-	font-weight: 700;
-	letter-spacing: 0.1em;
-	text-transform: uppercase;
-	color: var(--color-muted);
-}
-
-.breakdown th,
-.breakdown td {
-	text-align: left;
-	padding: 0.4rem 0.25rem;
-	border-bottom: 1px solid var(--color-border);
-	vertical-align: top;
-}
-
-.breakdown td {
-	font-family: var(--font-carbon);
-	font-weight: 700;
-	color: var(--color-carbon);
-	white-space: nowrap;
-}
-
-.breakdown td .badge {
-	font-weight: 700;
-}
-
-.breakdown th[scope='row'] {
-	font-weight: 500;
-}
-
-.breakdown th[scope='row'] .small {
-	display: block;
-	font-weight: 400;
-}
-
-.breakdown meter {
-	width: 4.5rem;
-	vertical-align: middle;
-}
-
-.facts-list {
-	display: grid;
-	grid-template-columns: max-content 1fr;
-	margin: 0;
-	border-top: 1px solid var(--color-border);
-}
-
-.facts-list dt,
-.facts-list dd {
-	padding: 0.35rem 0;
-	border-bottom: 1px solid var(--color-border);
-}
-
-.facts-list dt {
-	font-family: var(--font-label);
-	font-size: 0.85rem;
-	font-weight: 700;
-	letter-spacing: 0.1em;
-	text-transform: uppercase;
-	color: var(--color-muted);
-	padding-right: 1rem;
-	align-self: stretch;
-	display: flex;
-	align-items: center;
-}
-
-.facts-list dd {
-	margin: 0;
 }
 
 .description {
