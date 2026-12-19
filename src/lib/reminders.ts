@@ -1,4 +1,4 @@
-import { isQuietTime, isValidTimeZone, listingSummary, type PushPayload } from '#lib/alerts.ts';
+import { isQuietTime, isValidTimeZone, listingSummary, type Notice } from '#lib/alerts.ts';
 import { localToInstant } from '#lib/listings/status.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type {
@@ -246,7 +246,7 @@ export function reminderPayloads(
 	reminders: DueReminder[],
 	recipient: Pick<PendingReminderRecipient, 'preferences' | 'language'>,
 	now = new Date()
-): PushPayload[] {
+): Notice[] {
 	const { language, preferences } = recipient;
 	const locale = { locale: language };
 	if (reminders.length > MAX_SINGLE_REMINDERS) {
@@ -255,7 +255,9 @@ export function reminderPayloads(
 				title: m.reminder_summary_title({ count: reminders.length }, locale),
 				body: m.reminder_summary_body({}, locale),
 				url: '/',
-				tag: 'reminders'
+				tag: 'reminders',
+				kind: 'reminder_summary',
+				listingId: null
 			}
 		];
 	}
@@ -272,7 +274,9 @@ export function reminderPayloads(
 						? m.reminder_saved_body({ place }, locale)
 						: place,
 			url: `/listings/${reminder.listing.id}`,
-			tag: `reminder-${reminder.listing.id}`
+			tag: `reminder-${reminder.listing.id}`,
+			kind: reminder.kind,
+			listingId: reminder.listing.id
 		};
 	});
 }

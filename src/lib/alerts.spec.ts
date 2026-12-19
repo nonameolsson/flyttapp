@@ -133,7 +133,9 @@ describe('alertPayloads', () => {
 				title: 'Ny bostad: 82/100',
 				body: '9\u00a0500 kr/mån · 2,5 rum · Simrishamn',
 				url: '/listings/abc',
-				tag: 'listing-abc'
+				tag: 'listing-abc',
+				kind: 'alert',
+				listingId: 'abc'
 			}
 		]);
 		expect(alertPayloads([alert('abc', 82, { rent_sek: 9500 })], 'en')[0]).toMatchObject({
@@ -157,7 +159,9 @@ describe('alertPayloads', () => {
 				title: '4 nya bostäder över din gräns',
 				body: 'Bäst: 90/100. Öppna Flyttapp för att se dem.',
 				url: '/?new=a,b,c,d',
-				tag: 'new-listings'
+				tag: 'new-listings',
+				kind: 'alert_summary',
+				listingId: null
 			}
 		]);
 		expect(alertPayloads(alerts.slice(0, 3), 'sv')).toHaveLength(3);

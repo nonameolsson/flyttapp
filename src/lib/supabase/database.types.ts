@@ -532,6 +532,29 @@ export type Database = {
 					}
 				];
 			};
+			notification: {
+				Row: NotificationRow;
+				Insert: {
+					user_id: string;
+					kind: NotificationKind;
+					listing_id?: string | null;
+					title: string;
+					body: string;
+					url: string;
+					created_at?: string;
+					read_at?: string | null;
+				};
+				Update: { read_at?: string | null };
+				Relationships: [
+					{
+						foreignKeyName: 'notification_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
 			finance_profile: {
 				Row: FinanceProfileRow;
 				Insert: { user_id: string } & FinanceFields;
@@ -835,6 +858,21 @@ export type LandlordSuggestion = Database['public']['Tables']['landlord_suggesti
 
 /** What a reminder is about (spec 7.7). */
 export type ReminderKind = 'deadline' | 'viewing' | 'saved' | 'removed';
+
+/** What an in-app notification is about: an alert, a reminder, or a summary of several. */
+export type NotificationKind = 'alert' | 'alert_summary' | ReminderKind | 'reminder_summary';
+
+export type NotificationRow = {
+	id: string;
+	user_id: string;
+	kind: NotificationKind;
+	listing_id: string | null;
+	title: string;
+	body: string;
+	url: string;
+	created_at: string;
+	read_at: string | null;
+};
 
 /** One entry of public.pending_reminders(): a member and the listings that may need a reminder. */
 export type PendingReminderRecipient = {

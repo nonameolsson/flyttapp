@@ -125,6 +125,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   notification text (spec 7.4); `src/lib/server/alerts.ts` and `push.ts` send
   them, `src/lib/push/` turns notifications on in the browser and holds the
   settings page's "This device" card.
+- `src/lib/notifications.ts`, `src/lib/notifications/` and
+  `src/routes/(app)/notifications/`: the in-app notification list. Every
+  alert and reminder that reaches a device is also saved in the
+  `notification` table (`src/lib/server/notifications.ts`, pruned after 90
+  days by the hourly run); the header's doorbell (`InboxLink.svelte`) shows
+  the unread count and can move elsewhere on its own.
 - `src/lib/reminders.ts`: which reminders are due for whom (before a last
   application day or a viewing, after days in Saved, a removed listing) and
   their text (spec 7.7); `src/lib/server/reminders.ts` sends them after the

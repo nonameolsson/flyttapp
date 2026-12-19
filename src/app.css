@@ -605,6 +605,51 @@ a {
 	padding: 0 0.25rem;
 }
 
+.app-header .bar-end {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+}
+
+/* The doorbell: opens the notification list. Its unread count is a small
+   tag in the action colour (attention), the figure typed in carbon type. */
+.inbox-link {
+	position: relative;
+	display: inline-grid;
+	place-items: center;
+	width: 2.75rem;
+	height: 2.75rem;
+	color: var(--color-shell-muted);
+	border-radius: var(--radius);
+}
+
+.inbox-link:hover,
+.inbox-link[aria-current='page'] {
+	color: var(--color-shell-text);
+}
+
+.inbox-link[data-unread] {
+	color: var(--color-shell-text);
+}
+
+.inbox-count {
+	position: absolute;
+	top: 0.2rem;
+	right: 0.05rem;
+	min-width: 1.15rem;
+	padding: 0.05rem 0.2rem;
+	box-sizing: border-box;
+	font-family: var(--font-carbon);
+	font-weight: 700;
+	font-size: 0.72rem;
+	line-height: 1;
+	text-align: center;
+	color: var(--color-action-text);
+	background: var(--color-action);
+	border: 2px solid var(--color-shell);
+	border-radius: var(--radius);
+}
+
 .skip-link {
 	position: absolute;
 	left: 0.75rem;
@@ -1997,7 +2042,7 @@ p {
 }
 
 .settings-sheet .card,
-.card.password,
+.card.collapsible,
 .card:has(> form) {
 	display: grid;
 	gap: 0.75rem;
@@ -2355,17 +2400,28 @@ hr.perforation {
 	margin: 0;
 }
 
-.card.password summary {
+.card.collapsible summary {
 	cursor: pointer;
 	min-height: 2.75rem;
 }
 
-.card.password summary h2 {
+.card.collapsible summary h2 {
 	margin: 0;
 }
 
-.card.password:not([open]) {
+.card.collapsible:not([open]) {
 	padding-block: 0.5rem;
+}
+
+/* The sign-in address beside its heading; a long one wraps, never overflows. */
+.current-email {
+	min-width: 0;
+	overflow-wrap: anywhere;
+	font-family: var(--font-body);
+	font-weight: 400;
+	font-size: 0.875rem;
+	text-transform: none;
+	letter-spacing: normal;
 }
 
 .sign-out {

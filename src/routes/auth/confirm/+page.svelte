@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { EMAIL_CHANGE_HALF } from '#lib/email.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
@@ -13,6 +14,12 @@
 		const params = new URLSearchParams(window.location.hash.slice(1));
 		// Take the tokens out of the address bar and history straight away.
 		history.replaceState(history.state, '', window.location.pathname);
+
+		// The first of an email change's two links carries only a message.
+		if (params.has('message') && !params.has('access_token')) {
+			window.location.replace(EMAIL_CHANGE_HALF);
+			return;
+		}
 
 		accessToken = params.get('access_token') ?? '';
 		refreshToken = params.get('refresh_token') ?? '';
