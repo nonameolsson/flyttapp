@@ -247,8 +247,10 @@
 		font-size: 0.9rem;
 	}
 
-	.fit-all:hover {
-		background: color-mix(in srgb, var(--color-keyline) 10%, var(--color-surface));
+	@media (hover: hover) {
+		.fit-all:hover {
+			background: color-mix(in srgb, var(--color-keyline) 10%, var(--color-surface));
+		}
 	}
 
 	.map-panel {
@@ -285,6 +287,8 @@
 		/* Only the tag's own height; a long one scrolls inside the sheet. */
 		max-height: calc(100dvh - 12rem);
 		overflow-y: auto;
+		/* Scrolling the tag does not carry on into the page behind it. */
+		overscroll-behavior: contain;
 		animation: sheet-up 240ms cubic-bezier(0.16, 1, 0.3, 1);
 	}
 
@@ -443,10 +447,16 @@
 			font-weight: 400;
 		}
 
-		.map-rows li.hovered button,
-		.map-rows button:hover {
+		.map-rows li.hovered button {
 			border-color: var(--color-keyline);
 			background: color-mix(in srgb, var(--color-keyline) 8%, var(--color-surface));
+		}
+
+		@media (hover: hover) {
+			.map-rows button:hover {
+				border-color: var(--color-keyline);
+				background: color-mix(in srgb, var(--color-keyline) 8%, var(--color-surface));
+			}
 		}
 
 		.map-rows button.strong {

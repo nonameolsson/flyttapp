@@ -920,8 +920,10 @@
 		font-size: inherit;
 	}
 
-	.message-part summary:hover {
-		background: color-mix(in srgb, var(--color-keyline) 6%, transparent);
+	@media (hover: hover) {
+		.message-part summary:hover {
+			background: color-mix(in srgb, var(--color-keyline) 6%, transparent);
+		}
 	}
 
 	.message-part[open] summary {

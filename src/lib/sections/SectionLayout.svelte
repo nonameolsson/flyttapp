@@ -133,8 +133,10 @@
 		min-width: 0;
 	}
 
-	.section-nav a:hover {
-		border-color: var(--color-keyline);
+	@media (hover: hover) {
+		.section-nav a:hover {
+			border-color: var(--color-keyline);
+		}
 	}
 
 	.section-nav a[data-active] {
@@ -200,9 +202,11 @@
 			border-color: transparent;
 		}
 
-		.section-nav a:hover {
-			background: var(--color-surface);
-			border-color: var(--color-border);
+		@media (hover: hover) {
+			.section-nav a:hover {
+				background: var(--color-surface);
+				border-color: var(--color-border);
+			}
 		}
 
 		.section-nav a[data-active] {

@@ -163,9 +163,11 @@
 		inset: 0;
 	}
 
-	.notice:hover .notice-title {
-		text-decoration: underline;
-		text-underline-offset: 0.18em;
+	@media (hover: hover) {
+		.notice:hover .notice-title {
+			text-decoration: underline;
+			text-underline-offset: 0.18em;
+		}
 	}
 
 	.notice-text {

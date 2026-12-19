@@ -216,9 +216,13 @@ Counter buttons: condensed caps, 0.95rem, 0.08em tracking, 0.6rem 1.1rem padding
 - **Danger:** transparent with an error-red outline and text; hover fills with slip tint.
 - **Link:** plain body text in the accent colour, underlined at 0.18em offset, no padding. Used for sign out (shell muted in the header).
 
+On touch screens every hover style is left out (`@media (hover: hover)`), so a tapped button does not stay tinted; the press shows through `:active` instead (secondary buttons tint 18% keyline, danger the slip tint). Buttons have no grey tap flash and their labels cannot be selected by a long press.
+
 ### Inputs
 
 Coupon-white field, 1px rule-grey border, 3px radius, 0.55rem 0.65rem padding, body font. Hover darkens the border to slate; focus turns it to the accent with the 2px outline at 0 offset; `aria-invalid` turns it error red. Labels are condensed 700 stacked over the field. Selects drop the native arrow for the authored chevron.
+
+On touch screens text fields and selects are at least 16px, so iOS does not zoom in when one gets focus. Pinch-zoom stays on everywhere; only double-tap zoom is turned off (`touch-action: manipulation` on the page).
 
 ### Disclosure and chevron
 

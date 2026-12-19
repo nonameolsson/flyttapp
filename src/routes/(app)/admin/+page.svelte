@@ -280,8 +280,10 @@
 		transform: rotate(-90deg);
 	}
 
-	.ledger a:hover {
-		background: color-mix(in srgb, var(--color-accent) 6%, transparent);
+	@media (hover: hover) {
+		.ledger a:hover {
+			background: color-mix(in srgb, var(--color-accent) 6%, transparent);
+		}
 	}
 
 	.ledger a:focus-visible {
