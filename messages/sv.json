@@ -1047,6 +1047,8 @@
 	"error_retry": "Försök igen",
 	"error_to_listings": "Till bostäderna",
 	"error_to_start": "Till startsidan",
+	"offline_page_title": "Ingen anslutning",
+	"offline_page_body": "Flyttapp behöver internet för att visa bostäder. Försök igen när du är uppkopplad.",
 	"notifications_title": "Notiser",
 	"notifications_link_unread": "Notiser, {count} olästa",
 	"notifications_unread": "Ny",

@@ -1047,6 +1047,8 @@
 	"error_retry": "Try again",
 	"error_to_listings": "Back to listings",
 	"error_to_start": "Go to the start page",
+	"offline_page_title": "No connection",
+	"offline_page_body": "Flyttapp needs the internet to show listings. Try again when you're back online.",
 	"notifications_title": "Notifications",
 	"notifications_link_unread": "Notifications, {count} unread",
 	"notifications_unread": "New",
