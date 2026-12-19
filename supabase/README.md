@@ -62,6 +62,18 @@ select cron.schedule(
 
 To check it: `select * from cron.job_run_details order by start_time desc limit 5;` shows the job ran, `select * from net._http_response order by created desc limit 5;` shows the app's answer, and `select * from public.scrape_run order by started_at desc;` shows what each source found. To run a fetch right away, run the `select net.http_post(...)` part on its own. To change the secret, use `vault.update_secret()`; to stop the job, `select cron.unschedule('fetch-listings');`.
 
+## Push alerts
+
+After each hourly fetch, `/api/fetch-listings` also sends push alerts (spec 7.4): each member who turned notifications on gets one for every new listing that reaches their own threshold with their own weights. During a member's quiet hours nothing is sent; the first run after the quiet hours sends what was held (one summary notification if there are more than three). Each listing is announced to a member at most once (`public.alert`).
+
+Set it up once:
+
+1. Apply the migration `20261219140000_push_alerts.sql` (`npx supabase db push`, or paste it into the SQL Editor).
+2. Make a key pair with `npx web-push generate-vapid-keys`. In Vercel's environment settings add the public key as `PUBLIC_VAPID_PUBLIC_KEY` and the private key as `VAPID_PRIVATE_KEY` (Production, and Preview if you test there), then redeploy. Keep the same pair afterwards: a new pair means every member has to turn notifications on again. Optionally set `VAPID_SUBJECT` to a `mailto:` address; it defaults to the app URL.
+3. Each member opens **Settings > Notifications on this device** on every device where they want alerts and turns them on. On iPhone and iPad this only works in the app added to the home screen (Safari: Share > Add to Home Screen, iOS 16.4 or later). **Send a test notification** checks the whole chain.
+
+The fetch endpoint's JSON answer has an `alerts` part (sent, held, failed) that shows up in `net._http_response`. `select * from public.alert order by created_at desc;` lists the alerts sent.
+
 ## Local development
 
 ```sh

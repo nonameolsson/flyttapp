@@ -22,7 +22,9 @@ members, and per-user settings. On top of it: listings (manual entry with
 Facebook paste, hourly fetching from Qasa and Simrishamns Bostäder) and
 per-user scoring with sliders, and status tracking, shared notes and "not
 interested" per listing (spec 7.3). That completes milestone 1 (spec section
-11); next is milestone 2 (alerts).
+11). Milestone 2 has started with push alerts (spec 7.4): after each hourly
+fetch the same endpoint sends web push for new listings above each member's
+threshold, holding them during quiet hours.
 
 - The stack is decided (spec sections 9 and 13): **SvelteKit 3 with
   TypeScript** as a PWA, **Supabase** (Postgres, Auth, row-level security,
@@ -62,6 +64,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   saves through the `ingest_listings()` database function.
 - `src/lib/scoring.ts`: the score (spec 6). Pure, so the feed recomputes it
   in the browser when a slider moves.
+- `src/lib/alerts.ts`: which listings alert whom, quiet hours and the
+  notification text (spec 7.4); `src/lib/server/alerts.ts` and `push.ts` send
+  them, `src/lib/push/` turns notifications on in the browser.
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
   .ics) and display labels.

@@ -21,6 +21,21 @@ export const variables = defineEnvVars({
 		description:
 			'Supabase secret key (sb_secret_...), or the legacy service_role key. Server only; used to send invitations and save fetched listings.'
 	},
+	PUBLIC_VAPID_PUBLIC_KEY: {
+		public: true,
+		schema: optional,
+		description:
+			'Web push public key (VAPID), from `npx web-push generate-vapid-keys`. Leave empty to turn push alerts off.'
+	},
+	VAPID_PRIVATE_KEY: {
+		schema: optional,
+		description: 'Web push private key (VAPID), the pair of PUBLIC_VAPID_PUBLIC_KEY. Server only.'
+	},
+	VAPID_SUBJECT: {
+		schema: optional,
+		description:
+			'Contact for push services, a mailto: address or https URL. Defaults to the app URL.'
+	},
 	FETCH_SECRET: {
 		schema: optional,
 		description:
