@@ -16,21 +16,24 @@ vocabulary for features; refer to them in issues, PRs and commits.
 
 ## Current state
 
-The repository holds only the spec and README. No code, framework or tooling
-has been chosen yet. Until it is:
+The repository holds only the spec and README. No code has been written yet.
 
-- Do not scaffold an app, add dependencies or pick a framework unless asked.
-- The proposed stack (spec section 9) is Next.js + TypeScript as a PWA on
-  Vercel, with Supabase (Postgres, Auth, row-level security, Storage). It is
-  **not final** (open question 12).
-- When a stack is chosen, update this file with the build, test, lint and dev
-  commands, and the folder layout.
+- The stack is decided (spec sections 9 and 13): **SvelteKit with TypeScript**
+  as a PWA, **Supabase** (Postgres, Auth, row-level security, Storage), a
+  scheduled job that fetches listings, and Web Push for alerts.
+- Hosting is **Vercel or Cloudflare**; which one is still open (open question
+  12). Keep code host-neutral where it is cheap to do so (the SvelteKit adapter
+  and the scheduled-job trigger are the host-specific parts).
+- Do not scaffold the app or add dependencies unless asked.
+- When the app is scaffolded, update this file with the build, test, lint and
+  dev commands, and the folder layout.
 
 ## Spec conventions
 
 - Open questions are marked **❓ Open** inline and collected in section 12.
   When one is answered, update both places and keep the list numbering stable
-  (mark it answered rather than deleting it).
+  (mark it answered rather than deleting it), and add a row to the decisions
+  log in section 13.
 - Keep the spec in English. The app UI is Swedish (default) and English.
 - Bump the status/version line at the top of the spec on meaningful changes.
 - Milestones are in section 11; build in that order unless told otherwise.
@@ -49,8 +52,9 @@ has been chosen yet. Until it is:
   Blocket's housing category closed in 2025; its rentals moved to Qasa.
 - Each listing source is its own adapter that maps into the common listing
   model (spec section 8).
-- Secrets (API keys, VAPID keys) live in the host's environment variables,
-  never in the repository.
+- Secrets (Supabase keys, API keys, VAPID keys) live only in the hosting
+  provider's environment settings, never in the repository.
+- Finance and other personal data live only in Supabase, behind login.
 
 ## Repository is public
 

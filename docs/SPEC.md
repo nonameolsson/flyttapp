@@ -1,7 +1,8 @@
 # Flyttapp – Product specification
 
-Status: **Draft v0.1** (2026-12-19)
+Status: **Draft v0.2** (2026-12-19)
 Open questions are marked **❓ Open** and collected in [section 12](#12-open-questions).
+Decisions are marked **✅ Decided** and logged in [section 13](#13-decisions).
 
 ## 1. Summary
 
@@ -62,6 +63,9 @@ All defaults are editable in the app's settings.
 The app collects listings automatically on a schedule. Each source has its own
 adapter that turns its data into the common listing model (section 8).
 
+✅ Decided: start with one or two big Swedish rental sites (proposed: Qasa and
+Boio), and add more sources later. A scheduled job fetches the listings.
+
 | Source | Content | Method (proposed) | Notes |
 | --- | --- | --- | --- |
 | Qasa | Private and company rentals. Took over Blocket's rental listings when Blocket's housing category closed in 2025. | Public search pages / JSON used by the site | Check terms of use. |
@@ -111,7 +115,7 @@ slider weights. The household view can show both scores and their average.
 score = round(100 × Σ(weight_i × subscore_i) / Σ(weight_i))
 ```
 
-- Each factor has a slider from 0 (ignore) to 10 (very important).
+- ✅ Decided: each factor has a slider from "don't care" (0) to "really important" (10), and the score is the plain weighted sum above. Start with this simplest version.
 - Missing data gives a neutral sub-score (0.5) and a "missing data" marker on the listing.
 - Changing a slider re-ranks the list immediately (computed on read or recalculated in the background).
 - ❓ Open: should any criteria be hard filters (e.g. rent above X is hidden) instead of only lowering the score?
@@ -255,21 +259,22 @@ Each listing is checked against warning signs, and a flagged listing shows a cle
 | `setup_export` | household_id, token, payload (JSON), created_at |
 | `scrape_run` | source, started_at, finished_at, found, new, errors |
 
-## 9. Technical approach (proposed)
+## 9. Technical approach
 
-| Part | Proposal | Alternatives |
+| Part | Choice | Status |
 | --- | --- | --- |
-| Frontend | Next.js (React, TypeScript) as a PWA, with i18n (sv, en) | SvelteKit |
-| Hosting | Vercel | Cloudflare Pages / Workers |
-| Database and auth | Supabase (Postgres, Auth, row-level security per household, Storage) | Cloudflare D1 + an auth provider |
-| Scheduled collection | Supabase scheduled Edge Functions or Vercel Cron calling source adapters | Cloudflare Cron Triggers; GitHub Actions on a schedule |
-| Headless browsing (if a source needs it) | Playwright in a separate worker | Hosted scraping service |
-| Push | Web Push with VAPID keys from a server function | — |
-| Maps and distance | OpenStreetMap tiles, geocoding via Nominatim or similar (cached) | Mapbox, Google Maps |
-| PDF summary | Print stylesheet, or server-side rendering to PDF | — |
+| Frontend | SvelteKit with TypeScript, as a PWA, with i18n (sv, en) | ✅ Decided (chosen over Next.js) |
+| Hosting | Vercel or Cloudflare (Pages / Workers) | ❓ Open: which of the two |
+| Database and auth | Supabase (Postgres, Auth, row-level security per household, Storage) | ✅ Decided |
+| Scheduled collection | A scheduled job runs the source adapters: Vercel Cron or Cloudflare Cron Triggers (depending on host), or Supabase scheduled Edge Functions | ✅ Decided that a scheduled job fetches listings; mechanism follows the host |
+| Headless browsing (if a source needs it) | Playwright in a separate worker | Proposed (alternatives: Hosted scraping service) |
+| Push | Web Push with VAPID keys from a server function | ✅ Decided |
+| Maps and distance | OpenStreetMap tiles, geocoding via Nominatim or similar (cached) | Proposed (alternatives: Mapbox, Google Maps) |
+| PDF summary | Print stylesheet, or server-side rendering to PDF | Proposed |
 
-❓ Open: final choice of host. Vercel + Supabase is proposed because it covers
-auth, database, cron and storage with free tiers suitable for two users.
+❓ Open: Vercel or Cloudflare for hosting. Both run SvelteKit with an adapter
+(`@sveltejs/adapter-vercel` or `@sveltejs/adapter-cloudflare`) and both have
+scheduled jobs, so the choice can be made when the app is first deployed.
 
 ## 10. Privacy and security
 
@@ -278,7 +283,10 @@ auth, database, cron and storage with free tiers suitable for two users.
 - Share links use long random tokens, expire, and can be revoked. Views are logged.
 - No personal identity numbers are stored.
 - Data can be exported and deleted on request (GDPR), including all scraped data once the search is over.
-- Secrets (API keys, VAPID keys) live in the host's environment variables, never in the repository.
+- ✅ Decided: the GitHub repository is **public**. Therefore:
+  - Finance data and other personal data never go in the repository; they live only in Supabase, behind login and row-level security.
+  - Secrets (Supabase keys, VAPID keys, API keys) live only in the hosting provider's environment settings, never in the repository.
+  - Fixtures and examples use made-up data.
 
 ## 11. Milestones (proposed)
 
@@ -301,9 +309,21 @@ auth, database, cron and storage with free tiers suitable for two users.
 9. Default alert threshold, quiet hours, and a fallback channel (email)?
 10. Should documents (payslips, employment certificate) be uploadable for the landlord summary?
 11. Automatic translation of listing text into English?
-12. Final hosting choice: Vercel + Supabase, or Cloudflare?
+12. Final hosting choice: Vercel or Cloudflare? *(Partly decided: SvelteKit + TypeScript and Supabase are chosen; the host is still open. See section 13.)*
 13. How often may each source be checked, given its terms of use?
 14. Message templates: copy-and-paste only, or send email from the app?
 15. Default reminder times for saved listings?
 16. Which places and travel modes for commute times?
 17. Setup sharing: for other households inside this app (needs signup), or as a file for their own copy?
+
+## 13. Decisions
+
+| Date | Decision | Affects |
+| --- | --- | --- |
+| 2026-12-19 | Frontend is SvelteKit with TypeScript (chosen over Next.js). | §9 |
+| 2026-12-19 | Supabase for auth and data. | §9, §10 |
+| 2026-12-19 | Hosting on Vercel or Cloudflare; which one is still open. | §9, Q12 |
+| 2026-12-19 | A scheduled job fetches listings; alerts use web push. | §5, §7.4, §9 |
+| 2026-12-19 | Start with one or two big Swedish rental sites, add more sources later. | §5, §11 |
+| 2026-12-19 | Scoring: each slider runs from "don't care" to "really important"; plain weighted sum, simplest version first. | §6 |
+| 2026-12-19 | The repository stays public. Finance data never goes in the repo, only in Supabase behind login; secrets only in the hosting settings. | §10 |
