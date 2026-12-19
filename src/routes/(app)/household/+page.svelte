@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
+	import { resolve } from '$app/paths';
 	import { formatCoordinates, type SearchArea } from '#lib/area.ts';
 	import { LANDLORDS } from '#lib/landlords.ts';
 	import { sourceLabel } from '#lib/listings/labels.ts';
@@ -11,6 +12,26 @@
 
 	const formatDate = (iso: string) =>
 		new Date(iso).toLocaleDateString(getLocale() === 'sv' ? 'sv-SE' : 'en-GB');
+
+	const seatsFilled = $derived(data.members.length);
+
+	/** The form whose request is running: its button is disabled until the answer comes back. */
+	let pending = $state<string | null>(null);
+	/** Set when the name field changes after a save, so "saved" stops showing. */
+	let nameEdited = $state(false);
+
+	function submitting(key: string): SubmitFunction {
+		return () => {
+			pending = key;
+			return async ({ update }) => {
+				await update();
+				pending = null;
+				nameEdited = false;
+			};
+		};
+	}
+
+	const renameOpen = $derived(Boolean(form && 'renameError' in form && form.renameError));
 
 	function sourcesOf(area: SearchArea): string {
 		const names = [
@@ -124,22 +145,168 @@
 	</form>
 {/snippet}
 
+<!-- Lets a long address wrap at the @ before it breaks anywhere else. -->
+{#snippet email(address: string)}
+	{@const at = address.lastIndexOf('@')}
+	{#if at > 0}{address.slice(0, at)}<wbr />{address.slice(at)}{:else}{address}{/if}
+{/snippet}
+
 <svelte:head>
 	<title>{m.household_title()} · {m.app_name()}</title>
 </svelte:head>
 
 <h1>{m.household_title()}</h1>
 
-<section class="card">
-	<form method="POST" action="?/rename" use:enhance class="inline">
-		<label>
-			{m.household_name_label()}
-			<input name="name" value={data.household.name} maxlength="100" required />
-		</label>
-		<button type="submit">{m.household_rename()}</button>
-	</form>
-	{#if form?.renamed}<p role="status">{m.household_renamed()}</p>{/if}
-	{#if form?.renameError}<p class="error" role="alert">{form.renameError}</p>{/if}
+<section class="manifest" aria-labelledby="household-name">
+	<header class="manifest-head">
+		<h2 id="household-name" class="manifest-title">{data.household.name}</h2>
+		<p class="feed-count">{m.household_seats({ filled: seatsFilled, max: data.maxMembers })}</p>
+		<details class="rename" open={renameOpen || undefined}>
+			<summary>{m.household_rename()}</summary>
+			<form method="POST" action="?/rename" use:enhance={submitting('rename')} class="inline">
+				<label>
+					{m.household_name_label()}
+					<input
+						name="name"
+						value={data.household.name}
+						maxlength="100"
+						pattern=".*\S.*"
+						required
+						oninput={() => (nameEdited = true)}
+						aria-invalid={form?.renameError ? true : undefined}
+						aria-describedby={form?.renameError ? 'rename-error' : undefined}
+					/>
+				</label>
+				<button type="submit" class="secondary" disabled={pending === 'rename'}>
+					{pending === 'rename' ? m.household_saving() : m.household_rename_save()}
+				</button>
+			</form>
+			{#if form?.renameError}
+				<p class="error" role="alert" id="rename-error">{form.renameError}</p>
+			{/if}
+		</details>
+		{#if form?.renamed && !nameEdited}
+			<p role="status" class="success">{m.household_renamed()}</p>
+		{/if}
+	</header>
+
+	<ol class="seats" aria-label={m.household_members()}>
+		{#each data.members as member, i (member.id)}
+			{@const isYou = member.id === data.profile.id}
+			<li class="seat">
+				<div class="seat-stub">
+					<span class="box-label">{m.household_seat()}</span>
+					<span class="seat-number">{i + 1}</span>
+				</div>
+				<div class="seat-body">
+					<div class="seat-head">
+						<p class="seat-name" class:email={!member.display_name}>
+							{#if member.display_name}{member.display_name}{:else}{@render email(
+									member.email
+								)}{/if}
+						</p>
+						{#if isYou}<span class="stamp status">{m.household_you()}</span>{/if}
+					</div>
+					{#if member.display_name}
+						<p class="seat-meta email">{@render email(member.email)}</p>
+					{:else}
+						<p class="seat-meta">
+							<span class="badge muted">{m.household_no_name()}</span>
+							{#if isYou}
+								<a href={resolve('/(app)/settings')}>{m.household_add_name()}</a>
+							{/if}
+						</p>
+					{/if}
+				</div>
+			</li>
+		{/each}
+
+		{#each data.invitations as invitation, i (invitation.id)}
+			<li class="seat">
+				<div class="seat-stub">
+					<span class="box-label">{m.household_seat()}</span>
+					<span class="seat-number">{data.members.length + i + 1}</span>
+				</div>
+				<div class="seat-body">
+					<div class="seat-head">
+						<p class="seat-name email">{@render email(invitation.email)}</p>
+						<span class="stamp status">{m.household_waiting()}</span>
+					</div>
+					<p class="seat-meta">
+						{m.household_invited()}
+						<span class="carbon">{formatDate(invitation.created_at)}</span>
+					</p>
+					{#if form?.inviteSuccess}
+						<p role="status" class="success">{form.inviteSuccess}</p>
+					{/if}
+					<p class="seat-note">{m.household_pending_note()}</p>
+					<form
+						method="POST"
+						action="?/cancel"
+						use:enhance={submitting(`cancel-${invitation.id}`)}
+						class="inline"
+					>
+						<input type="hidden" name="id" value={invitation.id} />
+						<button
+							type="submit"
+							class="link seat-action"
+							aria-label={m.household_cancel_invitation_to({ email: invitation.email })}
+							disabled={pending === `cancel-${invitation.id}`}
+						>
+							{pending === `cancel-${invitation.id}`
+								? m.household_cancelling()
+								: m.household_cancel_invitation()}
+						</button>
+					</form>
+					{#if form && 'cancelError' in form && form.cancelId === invitation.id}
+						<p class="error" role="alert">{form.cancelError}</p>
+					{/if}
+				</div>
+			</li>
+		{/each}
+
+		{#if data.canInvite}
+			<li class="seat open">
+				<div class="seat-stub">
+					<span class="box-label">{m.household_seat()}</span>
+					<span class="seat-number">{data.members.length + data.invitations.length + 1}</span>
+				</div>
+				<div class="seat-body">
+					<p class="seat-name">{m.household_open_seat()}</p>
+					<p class="seat-note">{m.household_invite_intro()}</p>
+					<form method="POST" action="?/invite" use:enhance={submitting('invite')}>
+						<label>
+							{m.household_invite_email_label()}
+							<input
+								type="email"
+								name="email"
+								value={form?.email ?? ''}
+								autocomplete="off"
+								required
+								aria-invalid={form?.inviteError ? true : undefined}
+								aria-describedby={form?.inviteError ? 'invite-error' : undefined}
+							/>
+						</label>
+						{#if form?.inviteError}
+							<p class="error" role="alert" id="invite-error">{form.inviteError}</p>
+						{/if}
+						<button type="submit" disabled={pending === 'invite'}>
+							{pending === 'invite' ? m.household_sending() : m.household_invite_send()}
+						</button>
+					</form>
+				</div>
+			</li>
+		{/if}
+	</ol>
+
+	{#if form?.inviteSuccess && data.invitations.length === 0}
+		<p role="status" class="success manifest-foot">{form.inviteSuccess}</p>
+	{/if}
+	{#if form && 'cancelledEmail' in form && form.cancelledEmail}
+		<p role="status" class="success manifest-foot">
+			{m.household_invitation_cancelled({ email: form.cancelledEmail })}
+		</p>
+	{/if}
 </section>
 
 <section class="card">
@@ -174,54 +341,4 @@
 	{:else}
 		<p class="muted">{m.error_too_many_areas()}</p>
 	{/if}
-</section>
-
-<section class="card">
-	<h2>{m.household_members()}</h2>
-	<ul>
-		{#each data.members as member (member.id)}
-			<li>
-				{member.display_name ?? member.email}
-				{#if member.display_name}<span class="muted">({member.email})</span>{/if}
-				{#if member.id === data.profile.id}<span class="muted">· {m.household_you()}</span>{/if}
-			</li>
-		{/each}
-	</ul>
-
-	{#if data.invitations.length > 0}
-		<h3>{m.household_invitations()}</h3>
-		<ul>
-			{#each data.invitations as invitation (invitation.id)}
-				<li>
-					{invitation.email}
-					<span class="muted">
-						· {m.household_invited_on({ date: formatDate(invitation.created_at) })}
-					</span>
-					<form method="POST" action="?/cancel" use:enhance class="inline">
-						<input type="hidden" name="id" value={invitation.id} />
-						<button type="submit" class="link">{m.household_cancel_invitation()}</button>
-					</form>
-				</li>
-			{/each}
-		</ul>
-	{/if}
-	{#if form && 'cancelError' in form}<p class="error" role="alert">{form.cancelError}</p>{/if}
-</section>
-
-<section class="card">
-	<h2>{m.household_invite_title()}</h2>
-	{#if data.canInvite}
-		<p>{m.household_invite_intro()}</p>
-		<form method="POST" action="?/invite" use:enhance>
-			<label>
-				{m.household_invite_email_label()}
-				<input type="email" name="email" value={form?.email ?? ''} autocomplete="off" required />
-			</label>
-			{#if form?.inviteError}<p class="error" role="alert">{form.inviteError}</p>{/if}
-			<button type="submit">{m.household_invite_send()}</button>
-		</form>
-	{:else}
-		<p class="muted">{m.household_full()}</p>
-	{/if}
-	{#if form?.inviteSuccess}<p role="status">{form.inviteSuccess}</p>{/if}
 </section>

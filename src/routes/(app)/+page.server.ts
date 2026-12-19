@@ -2,6 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { detectCondition } from '#lib/listings/text.ts';
 import { currentStatus } from '#lib/listings/status.ts';
 import { parseWeightsForm } from '#lib/preferences.ts';
+import { formText } from '#lib/form.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
@@ -67,8 +68,17 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		.filter(([, run]) => run.errors)
 		.map(([source]) => source);
 
+	// When listings were last fetched, so the feed can say how fresh it is.
+	const lastFetchedAt =
+		[...latestRuns.values()]
+			.map((run) => run.finished_at)
+			.filter((at): at is string => at !== null)
+			.sort()
+			.at(-1) ?? null;
+
 	return {
 		listings,
+		lastFetchedAt,
 		preferences: preferencesResult.data,
 		failingSources,
 		weightsSaved: url.searchParams.has('weights-saved')
@@ -89,5 +99,47 @@ export const actions: Actions = {
 			return fail(500, { weightsError: true });
 		}
 		redirect(303, '/?weights-saved');
+	},
+
+	// Quick actions on a coupon, so the feed doesn't need a trip to the listing.
+	save: async ({ request, locals }) => {
+		const id = formText(await request.formData(), 'id');
+		if (!id) return fail(400, { actionError: true });
+		const { error: saveError } = await locals.supabase
+			.from('listing_status')
+			.insert({ listing_id: id, status: 'saved', viewing_at: null });
+		if (saveError) {
+			console.error('Saving status failed', saveError);
+			return fail(500, { actionError: true });
+		}
+		return { saved: id };
+	},
+
+	hide: async ({ request, locals }) => {
+		const id = formText(await request.formData(), 'id');
+		if (!id) return fail(400, { actionError: true });
+		const { error: hideError } = await locals.supabase
+			.from('listing_hidden')
+			.insert({ listing_id: id });
+		// 23505: the other member already hid it.
+		if (hideError && hideError.code !== '23505') {
+			console.error('Hiding listing failed', hideError);
+			return fail(500, { actionError: true });
+		}
+		return { hidden: id };
+	},
+
+	unhide: async ({ request, locals }) => {
+		const id = formText(await request.formData(), 'id');
+		if (!id) return fail(400, { actionError: true });
+		const { error: unhideError } = await locals.supabase
+			.from('listing_hidden')
+			.delete()
+			.eq('listing_id', id);
+		if (unhideError) {
+			console.error('Showing listing failed', unhideError);
+			return fail(500, { actionError: true });
+		}
+		return { unhidden: id };
 	}
 };

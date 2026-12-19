@@ -91,6 +91,58 @@ export function formatDateTime(value: string, timeZone: string): string {
 	});
 }
 
+/** The calendar day (YYYY-MM-DD) of an instant or date in a time zone. */
+function dayIn(value: string, timeZone: string): string {
+	if (value.length === 10) return value;
+	return new Date(value).toLocaleDateString('en-CA', { timeZone });
+}
+
+/** "1 feb." or "1 Feb", with the year only when it is not the current one. */
+export function formatShortDate(value: string, timeZone: string, now = new Date()): string {
+	const day = dayIn(value, timeZone);
+	const sameYear = day.slice(0, 4) === dayIn(now.toISOString(), timeZone).slice(0, 4);
+	return new Date(`${day}T00:00:00Z`).toLocaleDateString(locale(), {
+		timeZone: 'UTC',
+		day: 'numeric',
+		month: 'short',
+		...(sameYear ? {} : { year: 'numeric' })
+	});
+}
+
+/**
+ * A recent day as words ("i dag", "i går", "för 3 dagar sedan"), older or
+ * future days as a short date.
+ */
+export function formatDay(value: string, timeZone: string, now = new Date()): string {
+	const days = Math.round(
+		(Date.parse(dayIn(now.toISOString(), timeZone)) - Date.parse(dayIn(value, timeZone))) /
+			86_400_000
+	);
+	if (days >= 0 && days < 7) {
+		return new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }).format(-days, 'day');
+	}
+	return formatShortDate(value, timeZone, now);
+}
+
+/** "21 dec. 13:29": a short date and time in the user's time zone. */
+export function formatShortDateTime(value: string, timeZone: string, now = new Date()): string {
+	const time = new Date(value).toLocaleTimeString(locale(), {
+		timeZone,
+		hour: '2-digit',
+		minute: '2-digit'
+	});
+	return `${formatShortDate(value, timeZone, now)} ${time}`;
+}
+
+/** "14:05": a time of day in the user's time zone. */
+export function formatTime(value: string, timeZone: string): string {
+	return new Date(value).toLocaleTimeString(locale(), {
+		timeZone,
+		hour: '2-digit',
+		minute: '2-digit'
+	});
+}
+
 /** Title for a listing: address, else its own title, else its type. */
 export function listingName(listing: {
 	address: string | null;
