@@ -156,7 +156,7 @@ describe('alertPayloads', () => {
 			{
 				title: '4 nya bostäder över din gräns',
 				body: 'Bäst: 90/100. Öppna Flyttapp för att se dem.',
-				url: '/',
+				url: '/?new=a,b,c,d',
 				tag: 'new-listings'
 			}
 		]);
