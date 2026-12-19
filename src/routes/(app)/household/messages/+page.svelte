@@ -1,0 +1,254 @@
+<script lang="ts">
+	import { enhance, type SubmitFunction } from '$app/forms';
+	import { resolve } from '$app/paths';
+	import { m } from '#lib/paraglide/messages.js';
+	import {
+		defaultTemplate,
+		PLACEHOLDERS,
+		TEMPLATE_LIMITS,
+		type Placeholder,
+		type TemplateErrors,
+		type TemplateProblem
+	} from '#lib/messages.ts';
+	import type { PageProps } from './$types';
+
+	let { data, form }: PageProps = $props();
+
+	const fieldHelp: Record<Placeholder, () => string> = {
+		address: () => m.templates_field_address(),
+		rent: () => m.templates_field_rent(),
+		landlord: () => m.templates_field_landlord(),
+		move_in: () => m.templates_field_move_in(),
+		our_names: () => m.templates_field_our_names(),
+		summary_link: () => m.templates_field_summary_link()
+	};
+
+	/** The form whose request is running; its button waits for the answer. */
+	let pending = $state<string | null>(null);
+	/** The template saved last, until one of its fields changes. */
+	let saved = $state<string | null>(null);
+
+	function submitting(key: string): SubmitFunction {
+		return () => {
+			pending = key;
+			return async ({ result, update }) => {
+				await update({ reset: key === 'new' });
+				pending = null;
+				saved = result.type === 'success' ? key : null;
+			};
+		};
+	}
+
+	function confirmRemove(event: SubmitEvent) {
+		if (!confirm(m.template_remove_confirm())) event.preventDefault();
+	}
+
+	type Fields = { name: string; body_sv: string; body_en: string };
+
+	/** The submitted values when this form came back with errors, else the stored template. */
+	function fields(key: string, stored: Fields): Fields {
+		if (form && 'values' in form && form.values && form.template === key) {
+			const v = form.values as Record<string, string | null>;
+			return { name: v.name ?? '', body_sv: v.body_sv ?? '', body_en: v.body_en ?? '' };
+		}
+		return stored;
+	}
+
+	function errorsOf(key: string): TemplateErrors {
+		return form && 'errors' in form && form.errors && form.template === key ? form.errors : {};
+	}
+
+	function problemText(problem: TemplateProblem): string {
+		switch (problem) {
+			case 'personnummer':
+				return m.finances_error_personnummer();
+			case 'too_long':
+				return m.template_error_too_long();
+			case 'empty':
+				return m.template_error_empty();
+			default:
+				return m.template_error_name();
+		}
+	}
+
+	const starter = defaultTemplate();
+	const blank: Fields = { name: '', body_sv: '', body_en: '' };
+	// The first template starts from the standard message, so there is something to adapt.
+	let newFields = $derived(
+		data.templates.length === 0
+			? { name: '', body_sv: starter.body_sv ?? '', body_en: starter.body_en ?? '' }
+			: blank
+	);
+</script>
+
+{#snippet templateForm(key: string, stored: Fields)}
+	{@const values = fields(key, stored)}
+	{@const errors = errorsOf(key)}
+	<form
+		method="POST"
+		action={key === 'new' ? '?/add' : '?/save'}
+		use:enhance={submitting(key)}
+		oninput={() => {
+			if (saved === key) saved = null;
+		}}
+	>
+		{#if key !== 'new'}<input type="hidden" name="id" value={key} />{/if}
+		<label>
+			{m.template_name_label()}
+			<input
+				name="name"
+				value={values.name}
+				maxlength={TEMPLATE_LIMITS.name}
+				required
+				aria-invalid={errors.name ? true : undefined}
+				aria-describedby={errors.name ? `name-error-${key}` : undefined}
+			/>
+		</label>
+		{#if errors.name}
+			<p class="error" role="alert" id="name-error-{key}">{problemText(errors.name)}</p>
+		{/if}
+		{#each ['body_sv', 'body_en'] as const as field (field)}
+			<label>
+				{field === 'body_sv' ? m.template_body_sv_label() : m.template_body_en_label()}
+				<textarea
+					name={field}
+					rows="9"
+					maxlength={TEMPLATE_LIMITS.body}
+					lang={field === 'body_sv' ? 'sv' : 'en'}
+					aria-invalid={errors[field] || errors.body ? true : undefined}
+					aria-describedby={errors[field] ? `${field}-error-${key}` : undefined}
+					>{values[field]}</textarea
+				>
+			</label>
+			{#if errors[field]}
+				<p class="error" role="alert" id="{field}-error-{key}">{problemText(errors[field])}</p>
+			{/if}
+		{/each}
+		{#if errors.body}<p class="error" role="alert">{problemText(errors.body)}</p>{/if}
+		{#if form && 'failed' in form && form.failed && form.template === key}
+			<p class="error" role="alert">{m.error_generic()}</p>
+		{/if}
+		<div class="actions">
+			<button type="submit" disabled={pending === key}>
+				{pending === key
+					? m.template_saving()
+					: key === 'new'
+						? m.template_add()
+						: m.template_save()}
+			</button>
+			{#if saved === key && key !== 'new'}
+				<p class="success" role="status">{m.template_saved()}</p>
+			{/if}
+		</div>
+	</form>
+{/snippet}
+
+<svelte:head>
+	<title>{m.templates_title()} · {m.app_name()}</title>
+</svelte:head>
+
+<p><a href={resolve('/(app)/household')}>← {m.templates_back()}</a></p>
+
+<h1>{m.templates_title()}</h1>
+<p>{m.templates_intro()}</p>
+
+<details class="card fields">
+	<summary><h2>{m.templates_fields_title()}</h2></summary>
+	<dl>
+		{#each PLACEHOLDERS as name (name)}
+			<dt><code>{`{${name}}`}</code></dt>
+			<dd>{fieldHelp[name]()}</dd>
+		{/each}
+	</dl>
+	<p class="muted small">{m.templates_fields_missing()}</p>
+</details>
+
+{#if form && 'removed' in form && form.removed}
+	<p class="success" role="status">{m.template_removed()}</p>
+{/if}
+{#if form && 'added' in form && form.added}
+	<p class="success" role="status">{m.template_saved()}</p>
+{/if}
+
+{#each data.templates as template (template.id)}
+	<section class="card" aria-label={template.name}>
+		<details open={(form && 'template' in form && form.template === template.id) || undefined}>
+			<summary><h2>{template.name}</h2></summary>
+			{@render templateForm(template.id, {
+				name: template.name,
+				body_sv: template.body_sv ?? '',
+				body_en: template.body_en ?? ''
+			})}
+			<form method="POST" action="?/remove" use:enhance onsubmit={confirmRemove} class="inline">
+				<input type="hidden" name="id" value={template.id} />
+				<button type="submit" class="danger">{m.template_remove()}</button>
+			</form>
+		</details>
+	</section>
+{/each}
+
+<section class="card">
+	<h2>{m.template_add_title()}</h2>
+	{#if data.templates.length === 0}<p class="muted">{m.templates_none()}</p>{/if}
+	{@render templateForm('new', newFields)}
+</section>
+
+<style>
+	summary h2 {
+		margin: 0;
+		font-size: 0.95rem;
+	}
+
+	details > summary {
+		min-height: 2.75rem;
+		cursor: pointer;
+	}
+
+	details[open] > summary {
+		margin-bottom: 0.75rem;
+	}
+
+	.fields dl {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		gap: 0.5rem 0.75rem;
+		margin: 0 0 0.75rem;
+	}
+
+	.fields dt code {
+		font-family: var(--font-carbon);
+		font-weight: 700;
+		color: var(--color-carbon);
+		white-space: nowrap;
+	}
+
+	.fields dd {
+		margin: 0;
+	}
+
+	@media (max-width: 30rem) {
+		.fields dl {
+			grid-template-columns: 1fr;
+			gap: 0.1rem;
+		}
+
+		.fields dd {
+			margin-bottom: 0.5rem;
+		}
+	}
+
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.75rem;
+	}
+
+	.actions p {
+		margin: 0;
+	}
+
+	textarea {
+		line-height: 1.45;
+	}
+</style>

@@ -1,0 +1,280 @@
+import { hasPersonnummer } from '#lib/finance/finance.ts';
+import { formText } from '#lib/form.ts';
+import { LANDLORDS } from '#lib/landlords.ts';
+import { sourceLabel } from '#lib/listings/labels.ts';
+import { m } from '#lib/paraglide/messages.js';
+import type {
+	Language,
+	ListingSourceName,
+	ListingStatusName,
+	ListingType
+} from '#lib/supabase/database.types.ts';
+
+/**
+ * Application messages to landlords (spec 7.6): templates with placeholders
+ * that are filled in from the listing, the household and a share link. Pure,
+ * so the listing page fills them in the browser as the member picks a
+ * template, a language or a link. The message's language is chosen per
+ * listing and need not be the language of the app.
+ */
+
+export const PLACEHOLDERS = [
+	'address',
+	'rent',
+	'landlord',
+	'move_in',
+	'our_names',
+	'summary_link'
+] as const;
+export type Placeholder = (typeof PLACEHOLDERS)[number];
+
+export const TEMPLATE_LIMITS = { name: 60, body: 3000 } as const;
+/** Room for the note's first line within the 5,000 characters a note may hold. */
+export const MESSAGE_MAX = 4800;
+
+export type MessageTemplate = {
+	id: string;
+	name: string;
+	body_sv: string | null;
+	body_en: string | null;
+};
+
+/** The id of the built-in template, used until the household writes its own. */
+export const DEFAULT_TEMPLATE_ID = 'default';
+
+/**
+ * Text in the message's own language, which is chosen per listing and need
+ * not be the language of the app (so it is not in the Paraglide messages).
+ */
+const MESSAGE_TEXT: Record<
+	Language,
+	{
+		body: string;
+		subject: (address: string) => string;
+		theHome: string;
+		rent: (sek: string) => string;
+	}
+> = {
+	sv: {
+		body: [
+			'Hej!',
+			'',
+			'Vi är intresserade av bostaden på {address} och skulle gärna komma på visning.',
+			'',
+			'Hyran på {rent} i månaden passar oss bra.',
+			'Vi kan flytta in från {move_in}.',
+			'',
+			'Här är en sammanfattning av vårt hushåll och vår ekonomi: {summary_link}',
+			'',
+			'Vänliga hälsningar',
+			'{our_names}'
+		].join('\n'),
+		subject: (address) => `Intresseanmälan: ${address}`,
+		theHome: 'bostaden',
+		rent: (sek) => `${sek} kr`
+	},
+	en: {
+		body: [
+			'Hello,',
+			'',
+			'We are interested in the home at {address} and would love to come to a viewing.',
+			'',
+			'The rent of {rent} a month suits us well.',
+			'We can move in from {move_in}.',
+			'',
+			'Here is a summary of our household and finances: {summary_link}',
+			'',
+			'Kind regards,',
+			'{our_names}'
+		].join('\n'),
+		subject: (address) => `Rental application: ${address}`,
+		theHome: 'the home',
+		rent: (sek) => `SEK ${sek}`
+	}
+};
+
+/** The built-in template, so a message works before the household writes one. */
+export function defaultTemplate(): MessageTemplate {
+	return {
+		id: DEFAULT_TEMPLATE_ID,
+		name: m.message_default_name(),
+		body_sv: MESSAGE_TEXT.sv.body,
+		body_en: MESSAGE_TEXT.en.body
+	};
+}
+
+/** The template's text in the language, or in the other language when it has only one. */
+export function templateBody(
+	template: MessageTemplate,
+	language: Language
+): { body: string; language: Language } {
+	const sv = template.body_sv?.trim() ? template.body_sv : null;
+	const en = template.body_en?.trim() ? template.body_en : null;
+	if (language === 'en')
+		return en ? { body: en, language: 'en' } : { body: sv ?? '', language: 'sv' };
+	return sv ? { body: sv, language: 'sv' } : { body: en ?? '', language: 'en' };
+}
+
+const intlLocale = (language: Language) => (language === 'sv' ? 'sv-SE' : 'en-GB');
+
+/** The facts a message can be filled in from. */
+export type MessageContext = {
+	listing: {
+		address: string | null;
+		title: string | null;
+		area: string | null;
+		type: ListingType;
+		rent_sek: number | null;
+		available_from: string | null;
+		sources: { source: ListingSourceName }[];
+	};
+	/** The household members' names, in the order they joined; blank names are skipped. */
+	names: (string | null)[];
+	/** The member's target move-in date (YYYY-MM-DD), if set. */
+	targetMoveIn: string | null;
+	/** A share link to the landlord summary (spec 7.5), if one is chosen. */
+	summaryLink: string | null;
+};
+
+function formatDay(day: string, language: Language): string {
+	return new Date(`${day}T00:00:00Z`).toLocaleDateString(intlLocale(language), {
+		timeZone: 'UTC',
+		day: 'numeric',
+		month: 'long',
+		year: 'numeric'
+	});
+}
+
+/** Each placeholder's value in the language, or null when it is unknown. */
+export function placeholderValues(
+	context: MessageContext,
+	language: Language
+): Record<Placeholder, string | null> {
+	const { listing } = context;
+	const locale = intlLocale(language);
+
+	const names = context.names.map((n) => n?.trim()).filter((n): n is string => Boolean(n));
+	// The later of the two dates: the home must be free and the household able to move.
+	const days = [listing.available_from, context.targetMoveIn].filter((d): d is string =>
+		Boolean(d)
+	);
+	const moveIn = days.length > 0 ? days.sort().at(-1)! : null;
+	const landlord = listing.sources.find((s) => LANDLORDS.some((l) => l.name === s.source));
+
+	return {
+		address:
+			listing.address?.trim() ||
+			listing.title?.trim() ||
+			listing.area?.trim() ||
+			MESSAGE_TEXT[language].theHome,
+		rent:
+			listing.rent_sek === null
+				? null
+				: MESSAGE_TEXT[language].rent(listing.rent_sek.toLocaleString(locale)),
+		landlord: landlord ? sourceLabel[landlord.source]() : null,
+		move_in: moveIn ? formatDay(moveIn, language) : null,
+		our_names:
+			names.length > 0
+				? new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(names)
+				: null,
+		summary_link: context.summaryLink
+	};
+}
+
+const PLACEHOLDER_PATTERN = /\{([a-z_]+)\}/g;
+
+/**
+ * Fills in a template. A line holding a placeholder without a value (no rent
+ * known, no share link chosen) is left out, so the message never shows a gap;
+ * unknown placeholders stay as typed, so a typo is visible.
+ */
+export function fillTemplate(body: string, values: Record<Placeholder, string | null>): string {
+	const lines: string[] = [];
+	for (const line of body.replace(/\r\n?/g, '\n').split('\n')) {
+		let missing = false;
+		const filled = line.replace(PLACEHOLDER_PATTERN, (whole, name: string) => {
+			if (!(PLACEHOLDERS as readonly string[]).includes(name)) return whole;
+			const value = values[name as Placeholder];
+			if (value === null || value === '') {
+				missing = true;
+				return '';
+			}
+			return value;
+		});
+		if (!missing) lines.push(filled.trimEnd());
+	}
+	// Leaving out a line can leave two blank lines in a row, or one at either end.
+	return lines
+		.join('\n')
+		.replace(/\n{3,}/g, '\n\n')
+		.trim();
+}
+
+/** The subject line of an email about the listing, in the message's language. */
+export function messageSubject(context: MessageContext, language: Language): string {
+	const { address } = placeholderValues(context, language);
+	return MESSAGE_TEXT[language].subject(address ?? '');
+}
+
+/** A mailto: link that opens the member's own email app with the message filled in. */
+export function mailtoLink(subject: string, body: string): string {
+	// encodeURIComponent, not URLSearchParams: mail apps read "+" as a plus sign.
+	return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(
+		body.replace(/\n/g, '\r\n')
+	)}`;
+}
+
+/** Whether sending a message should also move the listing to "applied". */
+export function shouldMarkApplied(status: ListingStatusName | null | undefined): boolean {
+	return !status || status === 'new' || status === 'saved';
+}
+
+// ---------------------------------------------------------------------------
+// The template form
+// ---------------------------------------------------------------------------
+
+export type TemplateField = 'name' | 'body_sv' | 'body_en';
+export type TemplateProblem = 'required' | 'too_long' | 'personnummer' | 'empty';
+export type TemplateErrors = Partial<Record<TemplateField | 'body', TemplateProblem>>;
+
+export type ParsedTemplate =
+	| { ok: true; value: { name: string; body_sv: string | null; body_en: string | null } }
+	| { ok: false; errors: TemplateErrors; values: Record<TemplateField, string> };
+
+export function parseTemplateForm(form: FormData): ParsedTemplate {
+	const values = {
+		name: formText(form, 'name'),
+		body_sv: formText(form, 'body_sv'),
+		body_en: formText(form, 'body_en')
+	};
+	const errors: TemplateErrors = {};
+
+	if (!values.name) errors.name = 'required';
+	else if (values.name.length > TEMPLATE_LIMITS.name) errors.name = 'too_long';
+	else if (hasPersonnummer(values.name)) errors.name = 'personnummer';
+
+	for (const field of ['body_sv', 'body_en'] as const) {
+		if (values[field].length > TEMPLATE_LIMITS.body) errors[field] = 'too_long';
+		else if (hasPersonnummer(values[field])) errors[field] = 'personnummer';
+	}
+	if (!values.body_sv && !values.body_en) errors.body = 'empty';
+
+	if (Object.keys(errors).length > 0) return { ok: false, errors, values };
+	return {
+		ok: true,
+		value: {
+			name: values.name,
+			body_sv: values.body_sv || null,
+			body_en: values.body_en || null
+		}
+	};
+}
+
+export type ParsedSentMessage = { ok: true; body: string; markApplied: boolean } | { ok: false };
+
+/** The message a member says they sent, to save as a note (spec 7.6). */
+export function parseSentForm(form: FormData): ParsedSentMessage {
+	const body = formText(form, 'body');
+	if (!body || body.length > MESSAGE_MAX) return { ok: false };
+	return { ok: true, body, markApplied: form.get('applied') === 'on' };
+}

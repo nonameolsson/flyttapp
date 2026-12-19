@@ -1,6 +1,6 @@
 # Flyttapp – Product specification
 
-Status: **v1.7 – milestone 2: guided install and notification setup per device (7.4); finances (7.5) built early** (2026-12-19)
+Status: **v1.8 – milestone 2: guided install and notification setup per device (7.4); finances (7.5) and application messages (7.6) built early** (2026-12-19)
 
 Markers used in this spec:
 
@@ -201,6 +201,9 @@ Not stored: personal identity numbers, bank details, copies of ID, or payslips.
 - One tap on a listing copies the filled message to the clipboard, or opens the source's contact form / an email draft, and offers to set status to **Applied**.
 - The sent text is saved as a note on the listing, so both users see what was sent.
 - 🟡 Default: copy to the clipboard, or open the user's own email app (mailto) with the message filled in. Sending email from the app is ⏭️ Later.
+- 🟡 Default (built 2026-12-19, ahead of milestone 4): templates are household data, both members edit them on a page under Household; each template has a name and a Swedish and/or English text. Until the household writes one, a built-in standard message is used.
+- 🟡 Default: `{landlord}` is filled only for listings from a local landlord adapter; `{move_in}` is the later of the listing's start date and the member's target move-in date; `{our_names}` comes from the members' display names (no finance data goes into a message); `{summary_link}` is an active share link the member picks on the listing (the newest one in the message's language by default). A line with a placeholder that has no value is left out.
+- 🟡 Default: after copying or opening the email, the member can save the text as a note and, for a new or saved listing, set the status to Applied in one step. The message language is picked on the listing each time and not stored.
 
 ### 7.7 Reminders for saved listings
 
@@ -281,7 +284,7 @@ Each listing is checked against warning signs, and a flagged listing shows a cle
 | `search_area` | household_id, name, center lat/lng, qasa_area, landlords (the radius is per user, in user preferences) |
 | `place` | household_id (null for a default place), search_area_id, name, category, lat/lng, is_default, hidden |
 | `commute_time` | listing_id, place_id, mode, minutes, computed_at |
-| `message_template` | household_id, name, language, body |
+| `message_template` | household_id, name, body_sv, body_en (at least one), created_by, updated_at |
 | `reminder` | listing_id, user_id, due_at, sent_at, kind |
 | `scam_flag` | listing_id, reason, source (rule or user), created_by, created_at |
 | `setup_export` | household_id, token, payload (JSON), created_at |
@@ -385,3 +388,4 @@ Each question raised while writing the spec, and its outcome. Numbering is kept 
 | 2026-12-19 | 🟡 Search areas (7.10) built ahead of milestone 5: towns, centers, Qasa areas and local landlords are a household setting; each household gets only its own areas' listings, so several households can share one installation. | §7.10, §8 |
 | 2026-12-19 | 🟡 Guided install and notification setup per device: a "This device" card in settings and a dismissible slip on the feed; the test notification goes to the device in hand. | §7.4 |
 | 2026-12-19 | 🟡 Finances and the landlord summary (7.5) built ahead of milestone 3: finance profiles editable by both members, field groups chosen per summary, live share links (1–90 days, default 7) with logged views, server-rendered PDF, identity-number guard. | §7.5, §8, §9 |
+| 2026-12-19 | 🟡 Application messages (7.6) built ahead of milestone 4: household templates with a Swedish and an English text, a composer on each listing (template, language, share link), copy or mailto, and saving the sent text as a note with an optional move to Applied. | §7.6, §8 |
