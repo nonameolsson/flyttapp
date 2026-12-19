@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { formatDate, sourceLabel } from '#lib/listings/labels.ts';
+	import { formatDate, sourceText } from '#lib/listings/labels.ts';
 	import {
 		defaultTemplate,
 		fillTemplate,
@@ -198,7 +198,7 @@
 			{#each contactSources as s, i (s.source)}
 				{#if i > 0}·{/if}
 				<a href={s.url} target="_blank" rel="noopener noreferrer external">
-					{m.listing_open_at({ source: sourceLabel[s.source]() })}
+					{m.listing_open_at({ source: sourceText(s.source) })}
 				</a>
 			{/each}
 		</p>

@@ -21,6 +21,14 @@ Read, and quote in the pull request or in your comment on the issue:
 3. **Where the vacancies are.** They must be readable without logging in,
    without a paid queue membership and without solving a CAPTCHA.
 
+4. **Boio.** Many landlords connect their vacancies to Boio, which the app
+   already reads for every search area by town. Open
+   `https://boio.se/hyra/<town>` for the landlord's town (lowercase, å/ä
+   become a, ö becomes o, spaces become hyphens) and read the sentence at
+   the top, which names the landlords Boio carries there. If this landlord
+   is one of them, the app already gets its homes: **stop** and say
+   "covered via Boio", with the link and the number of homes Boio shows.
+
 **Stop** (write no code, push nothing) when any of these holds:
 
 - robots.txt disallows the vacancy pages or the data they load;
@@ -33,6 +41,13 @@ Read, and quote in the pull request or in your comment on the issue:
 - the site cannot be reached, or you cannot find the vacancies at all.
 
 When you stop, explain what you found, with links, so the admin can decide.
+
+**Plain text pages need no adapter.** If the landlord lists its vacancies
+as a few paragraphs of text (one per home, with rent and size or rooms), an
+admin can store that page as the landlord's "vacancy page" on
+`/admin/landlords`; the app then reads it every hour
+(`src/lib/server/sources/vacancy-page.ts`). Stop and say so, with the page's
+address, instead of writing code.
 
 Prefer, in this order: an official API or feed (JSON, RSS, XML), the JSON a
 vacancy page loads, JSON-LD in the page, and only then the HTML itself.
@@ -124,5 +139,11 @@ The repository is public: no personal data, no secrets, no household details.
 3. The admin creates the pull request from that link, CI runs, and the admin
    reviews and merges. The adapter fetches from the next hourly run.
 
-To run it again (for example after the landlord changes its site), remove
-the label from the issue and add it again.
+To run it again (for example after the landlord changes its site), comment
+`@claude` on the issue with what to do differently, or remove the label and
+add it again.
+
+Some small landlords' sites answer cloud servers (such as GitHub's runners
+and Vercel) with an error while they work fine in a browser at home. An
+adapter could not fetch such a site from Vercel either, so it stays "link
+only".

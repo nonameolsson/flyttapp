@@ -14,6 +14,10 @@ name: Landlord adapter
 on:
   issues:
     types: [labeled]
+  # "@claude ..." in a comment on an adapter issue runs it again with that
+  # comment as extra instructions.
+  issue_comment:
+    types: [created]
 
 permissions:
   contents: write
@@ -28,7 +32,11 @@ concurrency:
 
 jobs:
   build:
-    if: github.event.label.name == 'landlord-adapter'
+    if: >-
+      (github.event_name == 'issues' && github.event.label.name == 'landlord-adapter') ||
+      (github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
+      contains(github.event.issue.labels.*.name, 'landlord-adapter') &&
+      contains(github.event.comment.body, '@claude'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

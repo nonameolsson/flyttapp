@@ -10,7 +10,7 @@ import type { Database } from '#lib/supabase/database.types.ts';
 export async function loadLandlords(supabase: SupabaseClient<Database>): Promise<Landlord[]> {
 	const { data, error } = await supabase
 		.from('landlord')
-		.select('id, name, municipality, website')
+		.select('id, name, municipality, website, vacancy_url')
 		.order('municipality')
 		.order('name');
 	if (error) {
