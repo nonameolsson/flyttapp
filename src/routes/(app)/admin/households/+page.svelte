@@ -4,10 +4,12 @@
 	import { sourceLabel } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import type { FetchedSourceName } from '#lib/supabase/database.types.ts';
+	import type { AdminHousehold, FetchedSourceName } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+
+	type AdminArea = AdminHousehold['areas'][number];
 
 	const locale = $derived(getLocale() === 'sv' ? 'sv-SE' : 'en-GB');
 	const formatTime = (iso: string | null) =>
@@ -37,6 +39,59 @@
 		};
 	}
 </script>
+
+{#snippet areaFields(area?: AdminArea)}
+	<div class="row">
+		<label>
+			{m.area_name_label()}
+			<input name="name" maxlength="100" required value={area?.name ?? ''} />
+		</label>
+		<label>
+			{m.area_center_label()}
+			<input
+				name="center"
+				inputmode="decimal"
+				placeholder="55.5565, 14.3532"
+				required
+				value={area ? `${area.center_lat}, ${area.center_lng}` : ''}
+			/>
+		</label>
+	</div>
+	<label class="checkbox">
+		<input type="checkbox" name="qasa" checked={area ? area.qasa_area !== null : true} />
+		{m.area_qasa_label()}
+	</label>
+	<label>
+		{m.area_qasa_area_label()}
+		<input
+			name="qasa_area"
+			maxlength="103"
+			placeholder="se/…"
+			value={area?.qasa_area ?? ''}
+			autocapitalize="off"
+			spellcheck="false"
+		/>
+	</label>
+	{#each data.landlords as landlord (landlord.id)}
+		<label class="checkbox">
+			<input
+				type="checkbox"
+				name="landlords"
+				value={landlord.id}
+				checked={area?.landlords.includes(landlord.id) ?? false}
+			/>
+			<span>
+				{m.area_landlord_option({
+					landlord: landlord.name,
+					municipality: landlord.municipality
+				})}
+				<span class="muted small">
+					· {fetchText(landlord)}
+				</span>
+			</span>
+		</label>
+	{/each}
+{/snippet}
 
 <svelte:head>
 	<title>{m.admin_nav_households()} · {m.admin_title()} · {m.app_name()}</title>
@@ -105,6 +160,19 @@
 								{m.admin_area_remove()}
 							</button>
 						</form>
+						<details class="edit">
+							<summary aria-label={m.admin_area_edit_named({ name: area.name })}>
+								{m.admin_area_edit()}
+							</summary>
+							<form method="POST" action="?/updateArea" use:enhance={submitting(`edit-${area.id}`)}>
+								<input type="hidden" name="id" value={area.id} />
+								<input type="hidden" name="household" value={household.id} />
+								{@render areaFields(area)}
+								<button type="submit" class="secondary" disabled={pending === `edit-${area.id}`}>
+									{m.area_save()}
+								</button>
+							</form>
+						</details>
 					</li>
 				{/each}
 			</ul>
@@ -114,44 +182,7 @@
 			<summary>{m.admin_area_add_title()}</summary>
 			<form method="POST" action="?/addArea" use:enhance={submitting(`add-${household.id}`)}>
 				<input type="hidden" name="household" value={household.id} />
-				<div class="row">
-					<label>
-						{m.area_name_label()}
-						<input name="name" maxlength="100" required />
-					</label>
-					<label>
-						{m.area_center_label()}
-						<input name="center" inputmode="decimal" placeholder="55.5565, 14.3532" required />
-					</label>
-				</div>
-				<label class="checkbox">
-					<input type="checkbox" name="qasa" checked />
-					{m.area_qasa_label()}
-				</label>
-				<label>
-					{m.area_qasa_area_label()}
-					<input
-						name="qasa_area"
-						maxlength="103"
-						placeholder="se/…"
-						autocapitalize="off"
-						spellcheck="false"
-					/>
-				</label>
-				{#each data.landlords as landlord (landlord.id)}
-					<label class="checkbox">
-						<input type="checkbox" name="landlords" value={landlord.id} />
-						<span>
-							{m.area_landlord_option({
-								landlord: landlord.name,
-								municipality: landlord.municipality
-							})}
-							<span class="muted small">
-								· {fetchText(landlord)}
-							</span>
-						</span>
-					</label>
-				{/each}
+				{@render areaFields()}
 				<button type="submit" class="secondary" disabled={pending === `add-${household.id}`}>
 					{m.area_add()}
 				</button>
@@ -309,6 +340,15 @@
 
 	.household details form {
 		margin-top: 0.5rem;
+	}
+
+	/* The edit form opens on its own line below the area. */
+	.areas details.edit {
+		flex-basis: 100%;
+	}
+
+	.areas details.edit[open] {
+		padding-bottom: 0.5rem;
 	}
 
 	.household > form.inline {

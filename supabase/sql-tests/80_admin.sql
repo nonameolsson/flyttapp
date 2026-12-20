@@ -132,6 +132,62 @@ select test.assert_raises(
 	'search_area_center_lat_check',
 	'the table checks still apply'
 );
+-- Editing an area keeps its id and stamps the household as changed.
+reset role;
+update public.household set areas_changed_at = '2000-01-01'
+where id = current_setting('test.new_household')::uuid;
+select set_config('test.area', (select id::text from public.search_area where name = 'Påhittstad'), false);
+set role authenticated;
+select public.admin_update_search_area(
+	current_setting('test.area')::uuid, ' Påhittstad ', 58.5, 15.7, 'se/annanstad', array[]::text[]
+);
+reset role;
+select test.assert(
+	(select qasa_area = 'se/annanstad' and landlords = '{}' and center_lat = 58.5 and name = 'Påhittstad'
+		from public.search_area where id = current_setting('test.area')::uuid),
+	'admins edit areas in other households, keeping the id'
+);
+select test.assert(
+	(select areas_changed_at > '2000-01-01' from public.household
+		where id = current_setting('test.new_household')::uuid),
+	'editing an area marks the household''s areas as changed'
+);
+set role authenticated;
+select public.admin_update_search_area(
+	current_setting('test.area')::uuid, 'simrishamn', 55.56, 14.35, null, null
+);
+reset role;
+select test.assert(
+	(select a.town_id is not null and t.name = 'Simrishamn' and a.qasa_area is null
+		from public.search_area a join public.town t on t.id = a.town_id
+		where a.id = current_setting('test.area')::uuid),
+	'a renamed area is linked to the town of its new name'
+);
+set role authenticated;
+select public.admin_update_search_area(
+	current_setting('test.area')::uuid, 'Påhittstad', 58.4, 15.6, null, null
+);
+select test.assert_raises(
+	$$select public.admin_update_search_area(gen_random_uuid(), 'x', 55, 14, null, null)$$,
+	'not_found',
+	'the area must exist'
+);
+select test.assert_raises(
+	$$select public.admin_update_search_area(current_setting('test.area')::uuid, 'x', 95, 14, null, null)$$,
+	'search_area_center_lat_check',
+	'the table checks apply to edits too'
+);
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000b"}', false);
+set role authenticated;
+select test.assert_raises(
+	$$select public.admin_update_search_area(current_setting('test.area')::uuid, 'x', 55, 14, null, null)$$,
+	'not_admin',
+	'non-admins cannot edit other households'' areas'
+);
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a"}', false);
+set role authenticated;
 select public.admin_remove_search_area(
 	(select (a ->> 'id')::uuid
 		from jsonb_array_elements(public.admin_overview()) h, jsonb_array_elements(h -> 'areas') a

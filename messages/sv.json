@@ -540,6 +540,8 @@
 	"admin_area_remove": "Ta bort",
 	"admin_area_remove_named": "Ta bort {name}",
 	"admin_area_removed": "Sökområdet är borttaget.",
+	"admin_area_edit": "Ändra",
+	"admin_area_edit_named": "Ändra {name}",
 	"admin_area_add_title": "Lägg till ett sökområde",
 	"admin_area_invalid": "Kontrollera området: det behöver ett namn, en mittpunkt som 55.5565, 14.3532 och ett Qasa-område som se/ort.",
 	"admin_household_remove": "Ta bort hushållet",

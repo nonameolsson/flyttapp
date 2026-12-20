@@ -95,6 +95,32 @@ export const actions: Actions = {
 		return { household, areaSaved: true };
 	},
 
+	/** Edits an area in place, so it keeps its id and the household's areas count as changed. */
+	updateArea: async ({ request, locals }) => {
+		await requireAdmin(locals);
+		const form = await request.formData();
+		const household = formText(form, 'household');
+		const id = formText(form, 'id');
+		const parsed = parseAreaForm(
+			form,
+			(await loadLandlords(locals.supabase)).map((landlord) => landlord.id)
+		);
+		if (!parsed.ok) {
+			return fail(400, { household, areaError: m.admin_area_invalid() });
+		}
+		const area = parsed.value;
+		const { error } = await locals.supabase.rpc('admin_update_search_area', {
+			p_area: id,
+			p_name: area.name,
+			p_center_lat: area.center_lat,
+			p_center_lng: area.center_lng,
+			p_qasa_area: area.qasa_area,
+			p_landlords: area.landlords
+		});
+		if (error) return fail(400, { household, areaError: databaseErrorMessage(error.message) });
+		return { household, areaSaved: true };
+	},
+
 	removeArea: async ({ request, locals }) => {
 		await requireAdmin(locals);
 		const form = await request.formData();

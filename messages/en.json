@@ -540,6 +540,8 @@
 	"admin_area_remove": "Remove",
 	"admin_area_remove_named": "Remove {name}",
 	"admin_area_removed": "The search area is removed.",
+	"admin_area_edit": "Edit",
+	"admin_area_edit_named": "Edit {name}",
 	"admin_area_add_title": "Add a search area",
 	"admin_area_invalid": "Check the area: it needs a name, a center like 55.5565, 14.3532 and a Qasa area like se/town.",
 	"admin_household_remove": "Remove household",
