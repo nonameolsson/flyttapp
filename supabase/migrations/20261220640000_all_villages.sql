@@ -16,6 +16,10 @@
 -- took 300 to 400 ms. Trigram indexes on the same folded names (pg_trgm) bring
 -- it to a few milliseconds.
 --
+-- The migration can run again without harm (the inserts upsert and the indexes
+-- are created if missing), which matters because it first shared its version
+-- with another migration.
+--
 -- Safe to apply while the current app runs: it adds rows to public.town and
 -- two indexes; the search function and its results keep their form, the
 -- search only finds more places.
@@ -28023,11 +28027,11 @@ begin
 	where e.extname = 'pg_trgm';
 
 	execute format(
-		'create index town_name_trgm_idx on public.town using gin (private.fold_town_name(name) %I.gin_trgm_ops)',
+		'create index if not exists town_name_trgm_idx on public.town using gin (private.fold_town_name(name) %I.gin_trgm_ops)',
 		trgm_schema
 	);
 	execute format(
-		'create index town_municipality_trgm_idx on public.town using gin (private.fold_town_name(municipality) %I.gin_trgm_ops)',
+		'create index if not exists town_municipality_trgm_idx on public.town using gin (private.fold_town_name(municipality) %I.gin_trgm_ops)',
 		trgm_schema
 	);
 end;
