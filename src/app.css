@@ -1570,6 +1570,18 @@ label.slider .muted {
 	margin: 0.1rem 0 0;
 }
 
+/* The AI summary's line on a feed tag (issue #55): two lines at most. */
+.coupon-summary {
+	font-size: 0.9rem;
+	line-height: 1.4;
+	margin: 0.4rem 0 0;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
 .coupon-photo {
 	float: right;
 	width: 4.5rem;

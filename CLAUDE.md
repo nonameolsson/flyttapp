@@ -225,6 +225,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   throws (`{ ok: false }` without a key, past the run's `createCallBudget()`
   cap, or on failure), so every AI feature must keep a non-AI fallback. Tests
   pass a `MockLanguageModelV4` from `ai/test` and need no key.
+  The first feature is the listing summary (issue #55): `src/lib/listings/summary.ts`
+  (prompt, schema, language) and `src/lib/server/listing-summary.ts` (made in
+  the hourly run by `runSummaries()`, or on the listing page when missing; kept
+  in `listing_summary`, remade when `listing_text_hash()` changes).
 - `src/lib/messages.ts`: application message templates and their placeholders
   (spec 7.6), filled in on the listing page (`MessageComposer.svelte`).
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition

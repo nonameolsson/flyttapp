@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '#lib/supabase/database.types.ts';
+import { aiEnabled, createCallBudget } from './ai.ts';
 import { sendAlerts, type AlertRunResult } from './alerts.ts';
+import { runListingSummaries, type SummaryRunResult } from './listing-summary.ts';
 import { computeTravelTimes, refreshDefaultPlaces } from './places.ts';
 import { vapidDetails, webPushSender } from './push.ts';
 import { sendQueueReminders, type QueueReminderRunResult } from './queue-reminders.ts';
@@ -248,4 +250,25 @@ export async function runPlaces(
 		outcome.travelTimes = { error: message.slice(0, 1000) };
 	}
 	return outcome;
+}
+
+export type SummariesOutcome = SummaryRunResult | { skipped: 'no_key' } | { error: string };
+
+/**
+ * Makes the AI summaries of new or changed listings (issue #55), within the
+ * run's AI call cap and by `deadline` (ms since the epoch). Without
+ * ANTHROPIC_API_KEY it does nothing.
+ */
+export async function runSummaries(
+	admin: SupabaseClient<Database>,
+	deadline: number
+): Promise<SummariesOutcome> {
+	if (!aiEnabled()) return { skipped: 'no_key' };
+	try {
+		return await runListingSummaries(admin, { budget: createCallBudget(), deadline });
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		console.error('Listing summaries failed', message);
+		return { error: message.slice(0, 1000) };
+	}
 }

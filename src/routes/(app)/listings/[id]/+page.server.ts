@@ -7,6 +7,12 @@ import { formText } from '#lib/form.ts';
 import { parseSentForm, shouldMarkApplied } from '#lib/messages.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { parseRatingForm, splitRatings } from '#lib/ratings.ts';
+import { summaryIn, type ShownSummary } from '#lib/listings/summary.ts';
+import { getLocale } from '#lib/paraglide/runtime.js';
+import { aiEnabled } from '#lib/server/ai.ts';
+import { ensureListingSummary, textHash } from '#lib/server/listing-summary.ts';
+import { createAdminClient } from '#lib/server/supabase.ts';
+import type { ListingRedFlag } from '#lib/supabase/database.types.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params, url }) => {
@@ -26,7 +32,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 				`*, listing_source (source, url, posted_at), listing_image (url, position),
 				listing_status (id, status, viewing_at, changed_by, changed_at),
 				listing_note (id, author_id, body, created_at),
-				listing_hidden (hidden_by, hidden_at)`
+				listing_hidden (hidden_by, hidden_at),
+				listing_summary (text_hash, summary_sv, summary_en, red_flags, model)`
 			)
 			.eq('id', params.id)
 			.maybeSingle(),
@@ -81,6 +88,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		listing_status,
 		listing_note,
 		listing_hidden,
+		listing_summary,
 		...listing
 	} = listingResult.data;
 	// A rating error only hides the rating card's values.
@@ -126,7 +134,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		})),
 		queues,
 		// Streamed: missing travel times are computed first, which can take a moment (spec 7.8).
-		travel: loadListingTravel(locals.supabase, listing)
+		travel: loadListingTravel(locals.supabase, listing),
+		// The AI summary (issue #55): the saved one, or streamed while it is made.
+		summary: listingSummary(listing, listing_summary, getLocale())
 	};
 };
 
@@ -286,3 +296,32 @@ export const actions: Actions = {
 		redirect(303, '/');
 	}
 };
+
+type SavedSummary = {
+	text_hash: string;
+	summary_sv: string;
+	summary_en: string;
+	red_flags: ListingRedFlag[];
+	model: string;
+};
+
+/**
+ * The listing's AI summary in the member's language (issue #55). A saved one
+ * whose text is unchanged comes at once; otherwise, with AI set up, one is
+ * made now, so a pasted listing has its summary on first view.
+ */
+function listingSummary(
+	listing: Parameters<typeof ensureListingSummary>[1],
+	saved: SavedSummary | null,
+	locale: string
+): ShownSummary | null | Promise<ShownSummary | null> {
+	if (saved && saved.text_hash === textHash(listing.title, listing.description))
+		return summaryIn(saved, locale);
+	if (!aiEnabled() || !listing.description?.trim()) return null;
+	return ensureListingSummary(createAdminClient(), listing, saved)
+		.then((summary) => summary && summaryIn(summary, locale))
+		.catch((err) => {
+			console.error('Listing summary failed', err instanceof Error ? err.message : err);
+			return null;
+		});
+}

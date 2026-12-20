@@ -8,6 +8,9 @@ import { formText } from '#lib/form.ts';
 import { loadCommute } from '#lib/server/places.ts';
 import { ratingMarks, type RatingMark } from '#lib/ratings.ts';
 import { householdKeys, sourceHealth, type HealthRun } from '#lib/server/sources/health.ts';
+import { summaryIn } from '#lib/listings/summary.ts';
+import { getLocale } from '#lib/paraglide/runtime.js';
+import { textHash } from '#lib/server/listing-summary.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, parent }) => {
@@ -21,7 +24,8 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 				listing_source (source, url, posted_at),
 				listing_image (url, position),
 				listing_status (status, viewing_at, changed_at),
-				listing_hidden (hidden_at)`
+				listing_hidden (hidden_at),
+				listing_summary (text_hash, summary_sv, summary_en, red_flags)`
 			)
 			.is('removed_at', null)
 			.order('first_seen_at', { ascending: false })
@@ -72,6 +76,7 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 
 	// Scores are computed in the page, so slider changes re-rank at once. The
 	// description is replaced by what scoring needs from it, to keep the page small.
+	const locale = getLocale();
 	const listings = listingsResult.data.map(
 		({
 			description,
@@ -79,9 +84,15 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 			listing_image,
 			listing_status,
 			listing_hidden,
+			listing_summary,
 			...listing
 		}) => {
 			const status = currentStatus(listing_status);
+			// The AI summary's line (issue #55), when made from the text as it is now.
+			const summary =
+				listing_summary && listing_summary.text_hash === textHash(listing.title, description)
+					? summaryIn(listing_summary, locale)
+					: null;
 			return {
 				...listing,
 				condition: detectCondition(`${listing.title ?? ''}\n${description ?? ''}`),
@@ -93,7 +104,8 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 				viewingAt: status?.viewing_at ?? null,
 				notInterested: listing_hidden !== null,
 				commute: commute[listing.id] ?? null,
-				rating: marks[listing.id] ?? null
+				rating: marks[listing.id] ?? null,
+				summary: summary && { text: summary.text, flags: summary.flags.length }
 			};
 		}
 	);

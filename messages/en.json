@@ -1405,5 +1405,9 @@
 	"admin_account_reason_removed": "removed from",
 	"admin_account_reason_left": "left",
 	"admin_account_reason_deleted": "household deleted:",
-	"admin_account_start": "Start household"
+	"admin_account_start": "Start household",
+	"summary_label": "In short (AI)",
+	"summary_flags_title": "Ask the landlord about",
+	"summary_loading": "AI is summarising the listing…",
+	"summary_feed_flags": "To ask about ({count})"
 }
