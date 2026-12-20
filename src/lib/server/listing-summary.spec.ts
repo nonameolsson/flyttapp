@@ -6,6 +6,7 @@ vi.mock('$app/env/private', () => ({ ANTHROPIC_API_KEY: undefined }));
 import { createCallBudget } from './ai.ts';
 import {
 	ensureListingSummary,
+	remakeListingSummary,
 	runListingSummaries,
 	summarizeListing,
 	textHash
@@ -162,5 +163,55 @@ describe('ensureListingSummary', () => {
 	it('makes nothing for a listing without text', async () => {
 		const { admin } = fakeAdmin([]);
 		expect(await ensureListingSummary(admin, { ...listing, description: null }, null)).toBeNull();
+	});
+});
+
+describe('remakeListingSummary', () => {
+	function adminWith(listing: Record<string, unknown> | null) {
+		const upserts: Record<string, unknown>[] = [];
+		const updates: Record<string, unknown>[] = [];
+		const admin = {
+			from: (table: string) =>
+				table === 'listing'
+					? {
+							select: () => ({
+								eq: () => ({ maybeSingle: () => Promise.resolve({ data: listing, error: null }) })
+							})
+						}
+					: {
+							upsert: (row: Record<string, unknown>) => {
+								upserts.push(row);
+								return Promise.resolve({ error: null });
+							},
+							update: (row: Record<string, unknown>) => {
+								updates.push(row);
+								return { eq: () => ({ neq: () => Promise.resolve({ error: null, count: 2 }) }) };
+							}
+						}
+		};
+		return { admin: admin as never, upserts, updates };
+	}
+	const listing = { id: 'a', title: 'Tvåa', description: 'Ljus tvåa', ...facts };
+
+	it('makes a fresh summary and shares it with the same text elsewhere', async () => {
+		const { admin, upserts, updates } = adminWith(listing);
+		const result = await remakeListingSummary(admin, 'a', { model: mockModel() });
+		expect(result).toMatchObject({ ok: true, listings: 3 });
+		expect(upserts[0]).toMatchObject({ listing_id: 'a', summary_en: answer.summary_en });
+		expect(updates[0]).toMatchObject({ summary_en: answer.summary_en });
+	});
+
+	it('says why it could not', async () => {
+		expect(await remakeListingSummary(adminWith(null).admin, 'x')).toEqual({
+			ok: false,
+			reason: 'not_found'
+		});
+		expect(
+			await remakeListingSummary(adminWith({ ...listing, description: ' ' }).admin, 'a')
+		).toEqual({ ok: false, reason: 'no_text' });
+		expect(await remakeListingSummary(adminWith(listing).admin, 'a')).toEqual({
+			ok: false,
+			reason: 'failed'
+		});
 	});
 });

@@ -20,6 +20,11 @@
 			label: m.admin_nav_alerts()
 		},
 		{
+			route: '/(app)/admin/ai',
+			href: resolve('/(app)/admin/ai'),
+			label: m.admin_nav_ai()
+		},
+		{
 			route: '/(app)/admin/households',
 			href: resolve('/(app)/admin/households'),
 			label: m.admin_nav_households()

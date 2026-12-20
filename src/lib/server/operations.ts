@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '#lib/supabase/database.types.ts';
-import { aiEnabled, createCallBudget } from './ai.ts';
+import { aiEnabled, aiSwitchedOn, createCallBudget } from './ai.ts';
 import { sendAlerts, type AlertRunResult } from './alerts.ts';
 import { runListingSummaries, type SummaryRunResult } from './listing-summary.ts';
 import { computeTravelTimes, refreshDefaultPlaces } from './places.ts';
@@ -252,7 +252,8 @@ export async function runPlaces(
 	return outcome;
 }
 
-export type SummariesOutcome = SummaryRunResult | { skipped: 'no_key' } | { error: string };
+export type SummariesOutcome =
+	SummaryRunResult | { skipped: 'no_key' | 'switched_off' } | { error: string };
 
 /**
  * Makes the AI summaries of new or changed listings (issue #55), within the
@@ -264,6 +265,7 @@ export async function runSummaries(
 	deadline: number
 ): Promise<SummariesOutcome> {
 	if (!aiEnabled()) return { skipped: 'no_key' };
+	if (!(await aiSwitchedOn(admin))) return { skipped: 'switched_off' };
 	try {
 		return await runListingSummaries(admin, { budget: createCallBudget(), deadline });
 	} catch (err) {

@@ -159,3 +159,43 @@ export async function ensureListingSummary(
 	await save(admin, { listing_id: id, text_hash: hash, ...summary });
 	return summary;
 }
+
+export type RemakeResult =
+	| { ok: true; summary: SummaryFields; listings: number }
+	| { ok: false; reason: 'not_found' | 'no_text' | 'failed' };
+
+/**
+ * Makes a listing's summary again from scratch, for an admin who found it
+ * wrong (Admin > AI). Every listing with the same text gets the new one too,
+ * since they share it. The caller checks the key and the switch.
+ */
+export async function remakeListingSummary(
+	admin: Admin,
+	listingId: string,
+	options: Options = {}
+): Promise<RemakeResult> {
+	const { data: listing, error } = await admin
+		.from('listing')
+		.select(
+			'id, title, description, type, area, rooms, size_m2, rent_sek, available_from, available_to, contract_type, furnished'
+		)
+		.eq('id', listingId)
+		.maybeSingle();
+	if (error) console.error('Loading a listing to summarise failed', error.message);
+	if (!listing) return { ok: false, reason: 'not_found' };
+	if (!listing.description?.trim()) return { ok: false, reason: 'no_text' };
+
+	const { id, ...input } = listing;
+	const summary = await summarizeListing(input, options);
+	if (!summary) return { ok: false, reason: 'failed' };
+	const hash = textHash(listing.title, listing.description);
+	if (!(await save(admin, { listing_id: id, text_hash: hash, ...summary })))
+		return { ok: false, reason: 'failed' };
+	const { error: shareError, count } = await admin
+		.from('listing_summary')
+		.update({ ...summary, created_at: new Date().toISOString() }, { count: 'exact' })
+		.eq('text_hash', hash)
+		.neq('listing_id', id);
+	if (shareError) console.error('Sharing a remade summary failed', shareError.message);
+	return { ok: true, summary, listings: 1 + (count ?? 0) };
+}
