@@ -1,5 +1,6 @@
 import { m } from '#lib/paraglide/messages.js';
 import type {
+	ApplicationItem,
 	EmploymentType,
 	Language,
 	SavingsBand,
@@ -21,6 +22,8 @@ export type SummaryDoc = {
 	locale: Language;
 	title: string;
 	household: string | null;
+	/** "Intresseanmälan för Storgatan 1", when made for a listing. */
+	subtitle: string | null;
 	introHeading: string;
 	intro: string | null;
 	/** Ticket boxes: combined income, rent, rent share, savings. */
@@ -28,12 +31,36 @@ export type SummaryDoc = {
 	/** "Income is 3.6 times the rent." */
 	ratioNote: string | null;
 	members: SummaryMemberDoc[];
+	/** "Sent separately": the documents marked ready, names and dates only. */
+	documents: { heading: string; lede: string; lines: string[] } | null;
 	footer: string;
 	/** True when nothing was chosen or nothing is filled in. */
 	empty: boolean;
 };
 
-type Options = { locale: Language };
+type Options = {
+	locale: Language;
+	/** The listing's address (or title) when the summary is made for one listing. */
+	listing?: string | null;
+};
+
+export function applicationItemLabel(item: ApplicationItem, locale: Language): string {
+	const o = { locale };
+	switch (item) {
+		case 'id':
+			return m.application_item_id({}, o);
+		case 'employment_certificate':
+			return m.application_item_employment_certificate({}, o);
+		case 'income_proof':
+			return m.application_item_income_proof({}, o);
+		case 'references':
+			return m.application_item_references({}, o);
+		case 'credit_check':
+			return m.application_item_credit_check({}, o);
+		default:
+			return m.application_item_previous_landlord({}, o);
+	}
+}
 
 export function employmentLabel(type: EmploymentType, locale: Language): string {
 	const o = { locale };
@@ -165,7 +192,27 @@ function memberRows(member: SummaryMember, locale: Language): SummaryRow[] {
 	return rows;
 }
 
-export function buildSummary(payload: SummaryPayload, { locale }: Options): SummaryDoc {
+/** "Anställningsintyg (Alex), daterat 2 november 2026", one line per ready document. */
+function documentLines(payload: SummaryPayload, locale: Language): string[] {
+	const o = { locale };
+	return payload.members.flatMap((member, i) => {
+		const name = member.name ?? m.summary_member_fallback({ n: i + 1 }, o);
+		return (member.documents ?? []).map((entry) => {
+			const item = applicationItemLabel(entry.item, locale);
+			return entry.ready_on
+				? m.summary_document_dated(
+						{ item, name, date: formatLongDate(`${entry.ready_on}T12:00:00Z`, locale) },
+						o
+					)
+				: m.summary_document({ item, name }, o);
+		});
+	});
+}
+
+export function buildSummary(
+	payload: SummaryPayload,
+	{ locale, listing = null }: Options
+): SummaryDoc {
 	const o = { locale };
 	const facts: SummaryRow[] = [];
 
@@ -227,17 +274,28 @@ export function buildSummary(payload: SummaryPayload, { locale }: Options): Summ
 		.map(({ name, rows }) => ({ name, rows }));
 
 	const intro = payload.introduction ?? null;
+	const lines = documentLines(payload, locale);
+	const documents =
+		lines.length > 0
+			? {
+					heading: m.summary_documents_heading({}, o),
+					lede: m.summary_documents_lede({}, o),
+					lines
+				}
+			: null;
 
 	return {
 		locale,
 		title: m.summary_title({}, o),
 		household: payload.household ?? null,
+		subtitle: listing ? m.summary_subtitle_listing({ address: listing }, o) : null,
 		introHeading: m.summary_intro_heading({}, o),
 		intro,
 		facts,
 		ratioNote,
 		members,
+		documents,
 		footer: m.summary_footer({}, o),
-		empty: facts.length === 0 && members.length === 0 && intro === null
+		empty: facts.length === 0 && members.length === 0 && intro === null && documents === null
 	};
 }

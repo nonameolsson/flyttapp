@@ -51,7 +51,7 @@ fieldset.plain legend {
 .finance-page {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	grid-template-areas: 'head' 'tag' 'members' 'landlord';
+	grid-template-areas: 'head' 'ready' 'tag' 'members' 'landlord';
 	row-gap: 1.25rem;
 }
 
@@ -793,4 +793,154 @@ main.shared {
 	.summary-band {
 		print-color-adjust: exact;
 	}
+}
+
+/* "Sent separately": the documents marked ready, in the summary. */
+.summary-documents {
+	margin: 0;
+	padding-left: 1.1rem;
+	display: grid;
+	gap: 0.2rem;
+}
+
+.summary-section .summary-note {
+	margin: 0;
+}
+
+.summary-actions form {
+	margin: 0;
+}
+
+.summary-actions .preset-state {
+	align-self: center;
+	margin: 0;
+}
+
+.preset-hint {
+	margin: -0.75rem 0 1.25rem;
+}
+
+/* "Redo att söka" (spec 7.5): a sheet per household, a part per member */
+.ready-to-apply {
+	grid-area: ready;
+}
+
+.finance-page .ready-head h2 {
+	margin: 0;
+	font-size: 1.15rem;
+}
+
+.ready-head > p,
+.ready-never {
+	margin: 0;
+	max-width: 38rem;
+}
+
+.ready-members {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.finance-page .ready-member {
+	border-top: 2px dashed var(--color-keyline);
+}
+
+@media (min-width: 60rem) {
+	.ready-members {
+		grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+	}
+}
+
+.ready-gaps {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 0.5rem;
+	margin: -0.25rem 0 0.5rem;
+}
+
+.check-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.check-row {
+	padding: 0.5rem 0;
+	border-bottom: 1px solid var(--color-border);
+}
+
+.check-row:last-child {
+	border-bottom: 0;
+}
+
+.check-row form {
+	display: grid;
+	gap: 0.15rem;
+	margin: 0;
+}
+
+.check-main {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.6rem;
+	min-height: 2.75rem;
+}
+
+.check-main label.checkbox {
+	align-items: center;
+	min-height: 2.75rem;
+}
+
+.check-main input[type='checkbox'] {
+	width: 1.25rem;
+	height: 1.25rem;
+	flex: none;
+}
+
+.check-name {
+	font-weight: 700;
+}
+
+.check-main .save-status {
+	margin: 0 0 0 auto;
+	font-size: 0.85rem;
+}
+
+.check-row[data-state='not_needed'] .check-name,
+.check-row[data-state='not_needed'] .check-hint {
+	color: var(--color-muted);
+}
+
+.check-row[data-state='not_needed'] .check-name {
+	font-weight: 400;
+}
+
+.check-hint {
+	margin: 0 0 0 1.75rem;
+}
+
+.check-more {
+	margin-left: 1.75rem;
+}
+
+.check-more > summary,
+.ready-optional > summary {
+	cursor: pointer;
+	min-height: 2.75rem;
+	display: flex;
+	align-items: center;
+	color: var(--color-accent);
+	overflow-wrap: anywhere;
+}
+
+.check-more .pair {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+	gap: 0.5rem 0.75rem;
+	padding: 0.25rem 0 0.5rem;
+}
+
+.ready-optional {
+	margin-top: 0.25rem;
 }

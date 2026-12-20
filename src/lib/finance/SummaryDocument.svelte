@@ -15,6 +15,7 @@
 	<header class="summary-band">
 		<svelte:element this={`h${level}`} class="summary-title">{doc.title}</svelte:element>
 		{#if doc.household}<p class="summary-household">{doc.household}</p>{/if}
+		{#if doc.subtitle}<p class="summary-household">{doc.subtitle}</p>{/if}
 	</header>
 	<div class="summary-body">
 		{#if doc.facts.length > 0}
@@ -55,6 +56,20 @@
 				{/if}
 			</section>
 		{/each}
+
+		{#if doc.documents}
+			<section class="summary-section">
+				<svelte:element this={`h${level + 1}`} class="summary-heading">
+					{doc.documents.heading}
+				</svelte:element>
+				<p class="summary-note">{doc.documents.lede}</p>
+				<ul class="summary-documents">
+					{#each doc.documents.lines as line, i (i)}
+						<li>{line}</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
 
 		<p class="summary-foot">{doc.footer}</p>
 		{@render footer?.()}

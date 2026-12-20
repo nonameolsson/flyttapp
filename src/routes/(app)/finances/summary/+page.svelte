@@ -24,7 +24,8 @@
 		references: () => m.summary_field_references(),
 		pets_smoking: () => m.summary_field_pets_smoking(),
 		savings: () => m.summary_field_savings(),
-		savings_range: () => m.summary_field_savings_range()
+		savings_range: () => m.summary_field_savings_range(),
+		documents: () => m.summary_field_documents()
 	};
 
 	let options = $derived(data.options);
@@ -69,6 +70,9 @@
 			input?.select();
 		}
 	}
+
+	let presetProblem = $derived(form && 'presetProblem' in form ? form.presetProblem : null);
+	let presetSaved = $derived(Boolean(form && 'presetSaved' in form && form.presetSaved));
 
 	let shareProblem = $derived(form && 'shareProblem' in form ? form.shareProblem : null);
 	let shareValues = $derived(form && 'values' in form ? form.values : null);
@@ -162,7 +166,29 @@
 	<div class="summary-actions">
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved, plus the query -->
 		<a class="button" href={pdfHref} download>{m.summary_download()}</a>
+		{#if data.isPreset}
+			<p class="muted small preset-state" role="status">
+				{presetSaved ? m.summary_preset_saved() : m.summary_preset_is_default()}
+			</p>
+		{:else}
+			<!-- The household's default: what the listing page's one-tap PDF uses (spec 7.5). -->
+			<form method="POST" action="?/preset" use:enhance={submitting('preset')}>
+				<input type="hidden" name="set" value="1" />
+				{#each options.fields as field (field)}
+					{#if field !== 'savings' && field !== 'savings_range'}
+						<input type="hidden" name="f" value={field} />
+					{/if}
+				{/each}
+				<input type="hidden" name="savings" value={options.savings} />
+				<input type="hidden" name="lang" value={options.language} />
+				<button type="submit" class="secondary" disabled={pending === 'preset'}>
+					{m.summary_preset_save()}
+				</button>
+			</form>
+		{/if}
 	</div>
+	<p class="muted small preset-hint">{m.summary_preset_hint()}</p>
+	{#if presetProblem}<p class="error" role="alert">{m.error_generic()}</p>{/if}
 {/if}
 
 <section class="card" aria-labelledby="share-title">

@@ -34,7 +34,11 @@ landlord adapter, and the ingest merges the same home from
 several sources into one listing (spec 5, `private.find_duplicate()`).
 Finances and the landlord summary (spec 7.5, milestone 3) are built early
 too: finance profiles per member, a summary with chosen fields as a PDF and
-as share links that expire and can be revoked. Application messages (spec
+as share links that expire and can be revoked, a "Redo att söka" checklist of
+the documents each member has ready (never the documents themselves;
+`application_check`, `src/lib/finance/readiness.ts`), and a one-tap
+"Ansökan som PDF" on each listing that uses the household's saved default
+summary options (`/finances/summary.pdf?listing=<id>`). Application messages (spec
 7.6) are built early too: household templates under Household and a message
 composer on each listing. Each listing also shows an estimated monthly
 cost and a rent-to-income check (spec 7.2, 7.5; `src/lib/costs.ts`), with
