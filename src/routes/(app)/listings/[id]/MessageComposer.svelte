@@ -38,7 +38,8 @@
 		status,
 		sources,
 		sentSaved = false,
-		sentError = false
+		sentError = false,
+		pdfTaken = false
 	}: {
 		/** Everything a placeholder can be filled from, except the link chosen here. */
 		context: Omit<MessageContext, 'summaryLink'>;
@@ -49,6 +50,8 @@
 		sources: { source: ListingSourceName; url: string | null }[];
 		sentSaved?: boolean;
 		sentError?: boolean;
+		/** The member downloaded the application PDF: offer a line saying it is attached. */
+		pdfTaken?: boolean;
 	} = $props();
 
 	const languageName: Record<Language, () => string> = {
@@ -112,6 +115,15 @@
 		});
 	}
 
+	/** "The summary is attached as a PDF", in the message's language. */
+	let attachedLine = $derived(m.message_pdf_attached_line({}, { locale: chosen.language }));
+	let hasAttachedLine = $derived(body.includes(attachedLine));
+
+	function addAttachedLine() {
+		body = `${body.trimEnd()}\n\n${attachedLine}`;
+		copied = null;
+	}
+
 	let contactSources = $derived(sources.filter((s) => s.url));
 	let tooLong = $derived(body.length > MESSAGE_MAX);
 </script>
@@ -167,6 +179,15 @@
 	{#if chosen.language !== language}
 		<p class="muted small" role="status">
 			{m.message_fallback_language({ language: languageName[chosen.language]() })}
+		</p>
+	{/if}
+
+	{#if pdfTaken && !hasAttachedLine}
+		<p class="small attach-offer" role="status">
+			{m.message_pdf_attached_offer()}
+			<button type="button" class="link" onclick={addAttachedLine}>
+				{m.message_pdf_attached_add()}
+			</button>
 		</p>
 	{/if}
 
@@ -297,6 +318,10 @@
 
 	.send button,
 	.send a {
+		min-height: 2.75rem;
+	}
+
+	.attach-offer button {
 		min-height: 2.75rem;
 	}
 

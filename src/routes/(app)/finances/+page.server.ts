@@ -1,21 +1,26 @@
 import { error, fail } from '@sveltejs/kit';
 import { linkState, parseFinanceForm, parseIntroForm } from '#lib/finance/finance.ts';
+import { parseCheckForm } from '#lib/finance/readiness.ts';
 import { formText } from '#lib/form.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	// Row-level security limits every query to this household. No await parent():
 	// it would wait for the layout's queries before these could start.
-	const [members, finances, links] = await Promise.all([
+	const [members, finances, links, checks] = await Promise.all([
 		locals.supabase.from('profile').select('id, email, display_name').order('created_at'),
 		locals.supabase.from('finance_profile').select('*'),
-		locals.supabase.from('share_link').select('expires_at, revoked_at')
+		locals.supabase.from('share_link').select('expires_at, revoked_at'),
+		locals.supabase.from('application_check').select('*')
 	]);
 	if (members.error || finances.error || links.error) error(500, 'Finances could not be loaded');
+	// The checklist is a help: without it the card shows every item as missing.
+	if (checks.error) console.error('Loading the checklist failed', checks.error.message);
 
 	return {
 		members: members.data,
 		finances: finances.data,
+		checks: checks.data ?? [],
 		activeLinks: links.data.filter((link) => linkState(link) === 'active').length
 	};
 };
@@ -30,6 +35,32 @@ function typedValues(form: FormData): Record<string, string> {
 }
 
 export const actions: Actions = {
+	/** One item on the "ready to apply" checklist (spec 7.5): ready, date and note. */
+	check: async ({ request, locals }) => {
+		const parsed = parseCheckForm(await request.formData());
+		if (!parsed.ok) return fail(400, { checkProblem: parsed.problem });
+		const { user_id, item, ...fields } = parsed.value;
+
+		// Update first; insert when the member has no row for the item yet.
+		const { data: updated, error: updateError } = await locals.supabase
+			.from('application_check')
+			.update(fields)
+			.eq('user_id', user_id)
+			.eq('item', item)
+			.select('item');
+		let saveError = updateError;
+		if (!saveError && (updated ?? []).length === 0) {
+			({ error: saveError } = await locals.supabase
+				.from('application_check')
+				.insert({ user_id, item, ...fields }));
+		}
+		if (saveError) {
+			console.error('Saving the checklist failed', saveError.code, saveError.message);
+			return fail(500, { checkProblem: 'failed' as const });
+		}
+		return { checkSaved: item };
+	},
+
 	/** One member's employment, income, savings and optional facts (spec 7.5). */
 	save: async ({ request, locals }) => {
 		const form = await request.formData();

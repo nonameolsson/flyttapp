@@ -28,7 +28,8 @@ export type Landlord = {
 export const LANDLORD_ADAPTERS: readonly FetchedSourceName[] = [
 	'simrishamns_bostader',
 	'mkb_fastighets_ab',
-	'hkm'
+	'hkm',
+	'stangastaden'
 ];
 
 /** Whether the landlord has an adapter of its own. */

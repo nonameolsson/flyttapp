@@ -2886,6 +2886,18 @@ button.link.seat-action {
 	font-size: 0.75rem;
 }
 
+/* The household's rating after a viewing on a saved coupon (spec 7.15) */
+
+.coupon-rating {
+	margin: 0.35rem 0 0;
+	font-size: 0.85rem;
+	font-weight: 600;
+}
+
+.coupon-rating.muted {
+	font-weight: 400;
+}
+
 /* Monthly cost and rent-to-income check on a coupon (spec 7.2, 7.5) */
 
 .coupon-cost {

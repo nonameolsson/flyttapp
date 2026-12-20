@@ -13,7 +13,7 @@ export type LeftHouseholdReason = 'removed' | 'left' | 'deleted';
 export type ListingType = 'apartment' | 'house' | 'room' | 'other';
 export type ContractType = 'first_hand' | 'second_hand' | 'unknown';
 export type FetchedSourceName =
-	'qasa' | 'simrishamns_bostader' | 'mkb_fastighets_ab' | 'hkm' | 'boio';
+	'qasa' | 'simrishamns_bostader' | 'mkb_fastighets_ab' | 'hkm' | 'stangastaden' | 'boio';
 export type ListingSourceName = 'manual' | 'facebook' | FetchedSourceName;
 /** Own places (work, school, family, other) and default places (spec 7.8). */
 export type PlaceCategory =
@@ -102,7 +102,33 @@ export type SummaryField =
 	| 'housing'
 	| 'references'
 	| 'pets_smoking'
-	| 'intro';
+	| 'intro'
+	| 'documents';
+
+/** A document landlords usually ask for, on the "ready to apply" checklist (spec 7.5). */
+export type ApplicationItem =
+	| 'id'
+	| 'employment_certificate'
+	| 'income_proof'
+	| 'references'
+	| 'credit_check'
+	| 'previous_landlord';
+
+/** Whether a member has one document ready. The document itself is never stored. */
+export type ApplicationCheckRow = {
+	household_id: string;
+	user_id: string;
+	item: ApplicationItem;
+	ready: boolean;
+	/** When the member got the document. */
+	ready_on: string | null;
+	note: string | null;
+	updated_by: string | null;
+	updated_at: string;
+};
+
+/** A document marked ready, as the summary lists it: name and date only. */
+export type SummaryDocumentEntry = { item: ApplicationItem; ready_on?: string };
 
 /** Savings as a range in SEK; a null upper bound means "and above". */
 export type SavingsBand = [number, number | null];
@@ -121,6 +147,8 @@ export type SummaryMember = {
 	reference_info?: string;
 	pets?: string;
 	smoking?: boolean;
+	/** The documents marked ready, in checklist order (the `documents` group). */
+	documents?: SummaryDocumentEntry[];
 };
 
 /** What preview_summary() and shared_summary() return: only the chosen fields. */
@@ -201,6 +229,9 @@ export type Database = {
 					areas_changed_at: string | null;
 					/** When a fetch for the household's areas last started. */
 					areas_fetched_at: string | null;
+					/** The default summary options (spec 7.5); null until saved. */
+					summary_fields: SummaryField[] | null;
+					summary_language: Language | null;
 				};
 				Insert: never;
 				Update: {
@@ -215,6 +246,8 @@ export type Database = {
 					move_in_deposit_months?: number;
 					move_in_moving_help?: number;
 					move_in_other?: number;
+					summary_fields?: SummaryField[] | null;
+					summary_language?: Language | null;
 				};
 				Relationships: [];
 			};
@@ -650,6 +683,21 @@ export type Database = {
 					}
 				];
 			};
+			/** Each member's own rating after a viewing (spec 7.15); RLS shows only the member's own rows. */
+			listing_rating: {
+				Row: ListingRatingRow;
+				Insert: ListingRatingFields & { listing_id: string };
+				Update: ListingRatingFields & { listing_id?: string };
+				Relationships: [
+					{
+						foreignKeyName: 'listing_rating_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
 			queue_reminder: {
 				Row: {
 					id: string;
@@ -697,6 +745,18 @@ export type Database = {
 				Row: FinanceProfileRow;
 				Insert: { user_id: string } & FinanceFields;
 				Update: FinanceFields;
+				Relationships: [];
+			};
+			application_check: {
+				Row: ApplicationCheckRow;
+				Insert: {
+					user_id: string;
+					item: ApplicationItem;
+					ready?: boolean;
+					ready_on?: string | null;
+					note?: string | null;
+				};
+				Update: { ready?: boolean; ready_on?: string | null; note?: string | null };
 				Relationships: [];
 			};
 			message_template: {
@@ -943,6 +1003,11 @@ export type Database = {
 				Args: { p_mode: TravelMode; p_places?: string[]; p_listings?: string[] | null };
 				Returns: { listing_id: string; minutes: (number | null)[] }[];
 			};
+			/** The household's ratings of these listings; the other member's values only once the caller has rated (spec 7.15). */
+			listing_ratings: {
+				Args: { p_listings: string[] };
+				Returns: ListingRatingView[];
+			};
 			/** Server only (secret key): listings missing a travel time, per mode. */
 			pending_commute_times: {
 				Args: { p_household?: string | null; p_listing?: string | null; p_limit?: number };
@@ -1102,6 +1167,39 @@ export type HousingQueueRow = Required<HousingQueueFields> & {
 	user_id: string;
 	joined_on: string;
 	created_at: string;
+	updated_at: string;
+};
+
+/** The values of a rating after a viewing, 1 to 5 each (spec 7.15). */
+export type ListingRatingFields = {
+	overall?: number | null;
+	light?: number | null;
+	layout?: number | null;
+	condition?: number | null;
+	kitchen_bath?: number | null;
+	noise?: number | null;
+	neighbourhood?: number | null;
+	/** Balcony or garden. */
+	outdoor?: number | null;
+	storage?: number | null;
+	comment?: string | null;
+};
+
+export type ListingRatingRow = Required<ListingRatingFields> & {
+	listing_id: string;
+	household_id: string;
+	user_id: string;
+	updated_at: string;
+};
+
+/** One row of public.listing_ratings(): values are null unless `revealed`. */
+export type ListingRatingView = Required<ListingRatingFields> & {
+	listing_id: string;
+	user_id: string;
+	/** The caller's own rating. */
+	own: boolean;
+	/** False for the other member's rating while the caller has not rated. */
+	revealed: boolean;
 	updated_at: string;
 };
 

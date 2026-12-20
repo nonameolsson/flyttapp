@@ -29,12 +29,16 @@ threshold, holding them during quiet hours, and reminders before a last
 application day or a viewing (spec 7.7). Search areas (spec 7.10) are
 built early: each household picks its towns from a list of Swedish towns and
 sets Qasa areas and local landlords under Sökning > Områden, and receives only its own areas' listings. Boio is a
-third source (every area, by name), MKB Fastighets AB (Malmö) a second
-landlord adapter, and the ingest merges the same home from
+third source (every area, by name), MKB Fastighets AB (Malmö), HKM and Stångåstaden (Linköping) have
+landlord adapters, and the ingest merges the same home from
 several sources into one listing (spec 5, `private.find_duplicate()`).
 Finances and the landlord summary (spec 7.5, milestone 3) are built early
 too: finance profiles per member, a summary with chosen fields as a PDF and
-as share links that expire and can be revoked. Application messages (spec
+as share links that expire and can be revoked, a "Redo att söka" checklist of
+the documents each member has ready (never the documents themselves;
+`application_check`, `src/lib/finance/readiness.ts`), and a one-tap
+"Ansökan som PDF" on each listing that uses the household's saved default
+summary options (`/finances/summary.pdf?listing=<id>`). Application messages (spec
 7.6) are built early too: household templates under Household and a message
 composer on each listing. Each listing also shows an estimated monthly
 cost and a rent-to-income check (spec 7.2, 7.5; `src/lib/costs.ts`), with
@@ -48,7 +52,9 @@ a scoring factor with per-member places, mode and target times
 (`commute_minutes()`, `loadCommute()`). Housing queues
 (spec 7.14) are built early: each member notes their queues and renewal
 interval under Sökning > Köer and is reminded before a renewal, in the same
-hourly run as the listing reminders.
+hourly run as the listing reminders. After a viewing each member rates a
+listing on their own (spec 7.15, `listing_rating`), blind until both have
+rated (`listing_ratings()`), and the listing page shows where they agree.
 
 - The stack is decided (spec sections 9 and 13): **SvelteKit 3 with
   TypeScript** as a PWA, **Supabase** (Postgres, Auth, row-level security,
@@ -195,6 +201,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   database decides which reminders are due (`pending_queue_reminders()`);
   `src/lib/server/queue-reminders.ts` sends them after the listing
   reminders, logged in `queue_reminder`. The app never computes queue points.
+- `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
+  aspects, the form, `agreement()` and the saved view's mark; the card is
+  `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.
 - `src/lib/server/ai.ts`: the AI features' one entry point (spec 9; Vercel
   AI SDK with Claude through `@ai-sdk/anthropic`, `ANTHROPIC_API_KEY`).
   `generateStructured()` asks for one zod-validated JSON answer and never

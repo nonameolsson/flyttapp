@@ -116,6 +116,30 @@
 			values: columns.map((c) => date(c.listing.closes_at))
 		},
 		{
+			// The household's rating after a viewing (spec 7.15): the mean, then both.
+			...row(
+				m.rating_compare_row(),
+				columns.map((c) =>
+					c.listing.rating.mine !== null && c.listing.rating.other !== null
+						? (c.listing.rating.mine + c.listing.rating.other) / 2
+						: null
+				),
+				formatNumber,
+				'high'
+			),
+			values: columns.map(({ listing: { rating } }) =>
+				rating.mine !== null && rating.other !== null
+					? m.rating_compare_value({
+							mean: formatNumber((rating.mine + rating.other) / 2),
+							a: String(rating.mine),
+							b: String(rating.other)
+						})
+					: rating.rated === 1
+						? m.rating_mark_one()
+						: null
+			)
+		},
+		{
 			label: m.status_title(),
 			values: columns.map((c) => statusLabel[c.listing.status]())
 		},

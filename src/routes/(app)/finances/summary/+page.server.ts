@@ -3,7 +3,9 @@ import {
 	LINK_DAYS,
 	parseLinkDays,
 	parseSummaryOptions,
-	summaryQuery
+	summaryQuery,
+	type SummaryOptions,
+	type SummaryPreset
 } from '#lib/finance/finance.ts';
 import { buildSummary } from '#lib/finance/summary.ts';
 import { formText } from '#lib/form.ts';
@@ -13,7 +15,14 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals, url }) => {
 	// The layout keeps the locale equal to the user's language, so there is no
 	// need to await parent() (which would hold these queries back).
-	const options = parseSummaryOptions(url.searchParams, getLocale());
+	// The household's saved defaults decide a first visit's options.
+	const household = await locals.supabase
+		.from('household')
+		.select('summary_fields, summary_language')
+		.maybeSingle();
+	if (household.error) console.error('Summary defaults failed', household.error.message);
+	const preset = household.data ?? { summary_fields: null, summary_language: null };
+	const options = parseSummaryOptions(url.searchParams, getLocale(), preset);
 
 	const [preview, links, views] = await Promise.all([
 		locals.supabase.rpc('preview_summary', { p_fields: options.fields, p_rent: options.rent }),
@@ -44,6 +53,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		options,
 		query: summaryQuery(options),
 		doc: buildSummary(preview.data, { locale: options.language }),
+		isPreset: isSamePreset(preset, options),
 		links: links.data.map((link) => ({
 			...link,
 			url: new URL(`/s/${link.token}`, url.origin).href,
@@ -53,7 +63,39 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	};
 };
 
+/** Whether the options are the household's saved defaults (the rent aside). */
+function isSamePreset(preset: SummaryPreset, options: SummaryOptions): boolean {
+	const saved = preset.summary_fields ?? [];
+	return (
+		saved.length === options.fields.length &&
+		options.fields.every((field) => saved.includes(field)) &&
+		preset.summary_language === options.language
+	);
+}
+
 export const actions: Actions = {
+	/** Saves the chosen options as the household's default, for the one-tap PDF (spec 7.5). */
+	preset: async ({ request, locals }) => {
+		const form = await request.formData();
+		const options = parseSummaryOptions(form, formText(form, 'lang') === 'en' ? 'en' : 'sv');
+		if (options.fields.length === 0) return fail(400, { presetProblem: 'fields' as const });
+
+		const { data: profile } = await locals.supabase
+			.from('profile')
+			.select('household_id')
+			.eq('id', locals.user!.id)
+			.single();
+		const { error: saveError } = await locals.supabase
+			.from('household')
+			.update({ summary_fields: options.fields, summary_language: options.language })
+			.eq('id', profile?.household_id ?? '');
+		if (saveError) {
+			console.error('Saving summary defaults failed', saveError.code, saveError.message);
+			return fail(500, { presetProblem: 'failed' as const });
+		}
+		return { presetSaved: true };
+	},
+
 	/** A share link for the chosen fields (spec 7.5): expires, can be revoked. */
 	share: async ({ request, locals }) => {
 		const form = await request.formData();
