@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { isFetched } from '#lib/landlords.ts';
 	import { latestBySource } from '#lib/admin.ts';
+	import { latestByStage, type JobStage } from '#lib/job-runs.ts';
 	import { sourceLabel } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -33,6 +34,17 @@
 		| '/(app)/admin/health';
 
 	const latestRuns = $derived(latestBySource(data.scrapeRuns));
+	// The latest result of each stage after the fetch (issue #118).
+	const stages = $derived(latestByStage(data.jobRuns));
+	const stageLabel: Record<JobStage, () => string> = {
+		places: m.admin_stage_places,
+		alerts: m.admin_stage_alerts,
+		reminders: m.admin_stage_reminders,
+		queue_reminders: m.admin_stage_queue_reminders,
+		vacancy_pages: m.admin_stage_vacancy_pages,
+		prune_notifications: m.admin_stage_prune_notifications,
+		summaries: m.admin_stage_summaries
+	};
 	const lastFetch = $derived(data.scrapeRuns[0]?.started_at ?? null);
 	const sum = (values: (number | null)[]) => values.reduce<number>((a, b) => a + (b ?? 0), 0);
 	const members = $derived(sum(data.households.map((h) => h.members.length)));
@@ -47,6 +59,13 @@
 		[
 			data.failingSources.length > 0 && {
 				text: m.admin_attn_sources({ sources: data.failingSources.map(source).join(', ') }),
+				route: '/(app)/admin/fetch' as const,
+				section: m.admin_nav_fetch()
+			},
+			data.failingStages.length > 0 && {
+				text: m.admin_attn_stages({
+					stages: data.failingStages.map((stage) => stageLabel[stage]()).join(', ')
+				}),
 				route: '/(app)/admin/fetch' as const,
 				section: m.admin_nav_fetch()
 			},
@@ -134,6 +153,25 @@
 			</span>
 		</a>
 	</li>
+	{#if stages.length > 0}
+		<li>
+			<a href={resolve('/(app)/admin/fetch')}>
+				<h2>{m.admin_stages_title()}</h2>
+				<span class="facts">
+					{#each stages as row (row.stage)}
+						<span class="fact" title={row.errors ?? undefined}>
+							{stageLabel[row.stage]()}
+							{#if row.errors}
+								<span class="stamp">{m.admin_stage_failed()}</span>
+							{:else}
+								<span class="figure">{formatTime(row.started_at)}</span>
+							{/if}
+						</span>
+					{/each}
+				</span>
+			</a>
+		</li>
+	{/if}
 	<li>
 		<a href={resolve('/(app)/admin/alerts')}>
 			<h2>{m.admin_nav_alerts()}</h2>
