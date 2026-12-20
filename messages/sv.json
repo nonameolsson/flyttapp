@@ -831,8 +831,6 @@
 	"feed_saved_notice": "{name} är sparad.",
 	"feed_saved_notice_show": "Visa sparade",
 	"feed_show_again": "Visa igen",
-	"feed_status_of": "Status för {name}",
-	"status_group_steps": "På väg",
 	"status_group_endings": "Avslutad",
 	"status_unsave": "Inte sparad",
 	"status_pick_hint": "Välj ett steg för att spara bostaden. Den hamnar då under Sparade i flödet.",
@@ -1263,11 +1261,5 @@
 	"status_change": "Ändra",
 	"status_change_of": "Ändra status för {name}",
 	"status_remove": "Ta bort ur sparade",
-	"status_more": "Mer",
-	"status_more_of": "Fler val för {name}",
-	"status_short_viewing_booked": "Visning",
-	"status_short_signed": "Kontrakt",
-	"status_button_label": "Status",
-	"status_sheet_close": "Stäng",
 	"status_viewing_save": "Spara visning"
 }

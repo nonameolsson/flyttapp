@@ -1,6 +1,6 @@
 <script lang="ts">
-	// Variant 1, "next step": the tag offers the one step that usually comes
-	// next as a single tap, and "Change" opens every status under the tag.
+	// A saved listing's status on its tag (spec 7.3): the step that usually
+	// comes next is one tap, and "Change" opens every status under the tag.
 	import { enhance } from '$app/forms';
 	import { m } from '#lib/paraglide/messages.js';
 	import { nextStep } from '#lib/listings/status.ts';

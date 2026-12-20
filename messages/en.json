@@ -831,8 +831,6 @@
 	"feed_saved_notice": "{name} is saved.",
 	"feed_saved_notice_show": "Show saved",
 	"feed_show_again": "Show again",
-	"feed_status_of": "Status of {name}",
-	"status_group_steps": "In progress",
 	"status_group_endings": "Ended",
 	"status_unsave": "Not saved",
 	"status_pick_hint": "Pick a step to save the listing. It then shows under Saved in the feed.",
@@ -1263,11 +1261,5 @@
 	"status_change": "Change",
 	"status_change_of": "Change status of {name}",
 	"status_remove": "Remove from saved",
-	"status_more": "More",
-	"status_more_of": "More choices for {name}",
-	"status_short_viewing_booked": "Viewing",
-	"status_short_signed": "Contract",
-	"status_button_label": "Status",
-	"status_sheet_close": "Close",
 	"status_viewing_save": "Save viewing"
 }
