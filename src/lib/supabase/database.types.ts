@@ -2,6 +2,7 @@
 // Written by hand in the shape `supabase gen types typescript` produces;
 // regenerate with `npx supabase gen types typescript --local` once a local
 // stack is running, and keep the file in step with new migrations.
+import type { JobRunRow } from '#lib/job-runs.ts';
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -866,6 +867,13 @@ export type Database = {
 			app_admin: {
 				Row: { user_id: string; created_at: string };
 				Insert: never;
+				Update: never;
+				Relationships: [];
+			};
+			/** One stage of an hourly run (issue #118); admins read, the server writes. */
+			job_run: {
+				Row: JobRunRow & { id: string };
+				Insert: JobRunRow;
 				Update: never;
 				Relationships: [];
 			};

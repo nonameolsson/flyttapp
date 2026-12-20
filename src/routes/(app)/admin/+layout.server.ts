@@ -13,6 +13,7 @@ import {
 	VAPID_SUBJECT
 } from '$app/env/private';
 import { checkEnv, checkMigrations, failingSources, healthProblems } from '#lib/admin.ts';
+import { failingStages } from '#lib/job-runs.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import type { LayoutServerLoad } from './$types';
 
@@ -30,16 +31,22 @@ const MIGRATION_FILES = Object.keys(
 export const load: LayoutServerLoad = async ({ locals }) => {
 	await requireAdmin(locals);
 
-	const [health, scrapeRuns, suggestions] = await Promise.all([
+	const [health, scrapeRuns, suggestions, jobRuns] = await Promise.all([
 		locals.supabase.rpc('admin_health'),
 		locals.supabase
 			.from('scrape_run')
 			.select('*')
 			.order('started_at', { ascending: false })
 			.limit(40),
-		locals.supabase.rpc('admin_landlord_suggestions')
+		locals.supabase.rpc('admin_landlord_suggestions'),
+		// The stages of the latest hourly runs (issue #118).
+		locals.supabase
+			.from('job_run')
+			.select('run_id, stage, started_at, finished_at, counts, errors')
+			.order('started_at', { ascending: false })
+			.limit(50)
 	]);
-	for (const [name, result] of Object.entries({ health, scrapeRuns, suggestions })) {
+	for (const [name, result] of Object.entries({ health, scrapeRuns, suggestions, jobRuns })) {
 		if (result.error) console.error(`Admin: loading ${name} failed`, result.error.message);
 	}
 
@@ -66,6 +73,8 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 		scrapeRuns: runs,
 		pendingSuggestions: suggestions.data?.length ?? 0,
 		problems: healthProblems(env, migrations, database),
-		failingSources: failingSources(runs).map((run) => run.source)
+		failingSources: failingSources(runs).map((run) => run.source),
+		jobRuns: jobRuns.data ?? [],
+		failingStages: failingStages(jobRuns.data ?? [])
 	};
 };

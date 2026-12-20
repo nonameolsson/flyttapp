@@ -37,11 +37,15 @@ export async function recordNotifications(
 export async function pruneNotifications(
 	admin: SupabaseClient<Database>,
 	now = new Date()
-): Promise<void> {
+): Promise<{ pruned: number } | { error: string }> {
 	const cutoff = new Date(now.getTime() - NOTIFICATION_RETENTION_DAYS * 24 * 60 * 60 * 1000);
-	const { error } = await admin
+	const { error, count } = await admin
 		.from('notification')
-		.delete()
+		.delete({ count: 'exact' })
 		.lt('created_at', cutoff.toISOString());
-	if (error) console.error('Pruning old notifications failed', error);
+	if (error) {
+		console.error('Pruning old notifications failed', error);
+		return { error: error.message };
+	}
+	return { pruned: count ?? 0 };
 }

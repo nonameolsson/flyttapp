@@ -321,7 +321,11 @@ before any write to production (data, schema, env vars, deploys).
   `ingest_listings()`, writes one `scrape_run` row per source run, then sends
   push alerts (`alert` rows) and reminders (`reminder` rows). It answers 502
   only when every source failed; its JSON answer (`results`, `alerts`,
-  `reminders`) lands in `net._http_response`.
+  `reminders`) lands in `net._http_response`. Every stage after the fetch (travel
+  times, alerts, reminders, queue reminders, vacancy pages, pruning, AI
+  summaries) also leaves a `job_run` row with its counts and errors
+  (`recordStage()` in `src/lib/server/job-runs.ts`, issue #118), shown on
+  Admin > Översikt.
 - **Changed search areas:** a trigger stamps `household.areas_changed_at`
   when an area is added, changed or removed. The (app) layout sees that it
   is newer than `areas_fetched_at` and calls `POST /api/refresh-areas`,

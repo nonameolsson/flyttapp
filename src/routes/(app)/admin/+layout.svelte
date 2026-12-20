@@ -12,7 +12,7 @@
 			route: '/(app)/admin/fetch',
 			href: resolve('/(app)/admin/fetch'),
 			label: m.admin_nav_fetch(),
-			attention: data.failingSources.length
+			attention: data.failingSources.length + data.failingStages.length
 		},
 		{
 			route: '/(app)/admin/alerts',
