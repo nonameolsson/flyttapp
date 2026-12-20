@@ -166,6 +166,18 @@ export type SummaryPayload = {
 
 export type SharedSummaryPayload = SummaryPayload & { language: Language; expires_at: string };
 
+/** One account without a household (public.admin_accounts()). */
+export type AdminAccount = {
+	id: string;
+	email: string;
+	display_name: string | null;
+	created_at: string;
+	onboarded_at: string | null;
+	left_household_name: string | null;
+	left_household_reason: LeftHouseholdReason | null;
+	left_household_at: string | null;
+};
+
 /** One household as the admin page sees it (public.admin_overview()). */
 export type AdminHousehold = {
 	id: string;
@@ -996,6 +1008,10 @@ export type Database = {
 			admin_overview: {
 				Args: never;
 				Returns: AdminHousehold[];
+			};
+			admin_accounts: {
+				Args: never;
+				Returns: AdminAccount[];
 			};
 			admin_health: {
 				Args: never;

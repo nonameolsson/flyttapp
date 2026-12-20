@@ -186,6 +186,50 @@
 	</section>
 {/each}
 
+<section class="card accounts" aria-labelledby="admin-accounts">
+	<h2 id="admin-accounts">{m.admin_accounts_title()}</h2>
+	<p class="muted small">{m.admin_accounts_hint()}</p>
+	{#each data.accounts as account (account.id)}
+		<div class="account">
+			<p>
+				<strong>{account.display_name ?? account.email}</strong>
+				{#if account.display_name}<span class="muted">{account.email}</span>{/if}
+			</p>
+			<p class="muted small">
+				{m.admin_account_meta({
+					created: formatTime(account.created_at),
+					state: account.onboarded_at
+						? m.admin_account_onboarded()
+						: m.admin_account_not_onboarded()
+				})}
+				{#if account.left_household_reason}
+					· {m.admin_account_left({
+						reason: m[`admin_account_reason_${account.left_household_reason}`](),
+						household: account.left_household_name ?? '–',
+						at: formatTime(account.left_household_at)
+					})}
+				{/if}
+			</p>
+			<form
+				method="POST"
+				action="?/createHousehold"
+				use:enhance={submitting(`account-${account.id}`)}
+			>
+				<input type="hidden" name="email" value={account.email} />
+				<label>
+					{m.household_name_label()}
+					<input name="name" maxlength="100" required />
+				</label>
+				<button type="submit" disabled={pending === `account-${account.id}`}>
+					{m.admin_account_start()}
+				</button>
+			</form>
+		</div>
+	{:else}
+		<p class="muted">{m.admin_accounts_empty()}</p>
+	{/each}
+</section>
+
 <section class="card" aria-labelledby="admin-create">
 	<h2 id="admin-create">{m.admin_create_title()}</h2>
 	<p class="muted small">{m.admin_create_hint()}</p>
@@ -222,6 +266,13 @@
 </section>
 
 <style>
+	.account {
+		display: grid;
+		gap: 0.25rem;
+		padding-block: 0.75rem;
+		border-top: 1px solid var(--border, currentColor);
+	}
+
 	.household {
 		display: grid;
 		gap: 0.5rem;
