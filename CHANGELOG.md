@@ -10,7 +10,7 @@ Se vad appen har fått, förbättrat och rättat under Inställningar > Nyheter.
 
 Varje ny funktion får en kort post där, nyast först. När något nytt har kommit märks fliken Inställningar med en prick tills du öppnar sidan. Det du inte hade sett är märkt Oläst under besöket.
 
-Spec: 7.16.
+Spec: 7.16. PR: #129.
 
 ## 2026-12-20 — Improved — Alla byar i ortlistan
 
