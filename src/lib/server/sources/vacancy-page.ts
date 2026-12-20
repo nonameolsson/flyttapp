@@ -125,6 +125,28 @@ function titleOf(block: string): string {
 	return first.length <= 90 ? first : `${first.slice(0, 87).trim()}…`;
 }
 
+/** Dates and times ("20 december 2026", "2026-12-20", "14:05"), left out of the fingerprint. */
+const DATES =
+	/\b\d{1,4}[-./:]\d{1,2}(?:[-./:]\d{1,4})?\b|\b\d{1,2}\s+(?:jan|feb|mar|apr|maj|may|jun|jul|aug|sep|okt|oct|nov|dec)[a-zåä]*(?:\s+\d{4})?\b/gi;
+
+/**
+ * A fingerprint of a vacancy page's text outside the homes read from it
+ * (issue #51). When it changes and no new listing came from the same read,
+ * the landlord may have written a vacancy the reader cannot see, and the
+ * households that follow it are told. Home paragraphs are left out, so an
+ * edited rent or a home taken down does not count as a change; so are dates
+ * and times, which many pages print as "updated" stamps.
+ */
+export function pageFingerprint(html: string): string {
+	const text = pageBlocks(html)
+		.filter((block) => !looksLikeHome(block))
+		.map((block) => block.toLowerCase().replace(DATES, ' ').replace(/\s+/g, ' ').trim())
+		.filter((block) => block !== '')
+		.join('\n');
+	// Two hashes of the text together, so a change is never missed by a collision in practice.
+	return `${hash(text)}-${hash([...text].reverse().join(''))}-${text.length.toString(36)}`;
+}
+
 /** Every home on a vacancy page, in the common listing model. */
 export function parseVacancyPage(
 	html: string,
@@ -173,18 +195,23 @@ export function parseVacancyPage(
 /** The source for one landlord's vacancy page. */
 export function vacancyPageAdapter(landlord: Landlord & { vacancy_url: string }): SourceAdapter {
 	const name = landlord.id as FetchedSourceName;
+	let fingerprint: string | null = null;
 	return {
 		name,
 		keyFor: landlordKey(name),
+		fingerprint: () => fingerprint,
 		async fetchListings(_key, fetcher) {
+			fingerprint = null;
 			const response = await fetcher(landlord.vacancy_url, {
 				headers: { accept: 'text/html', 'user-agent': USER_AGENT }
 			});
 			if (!response.ok) {
 				throw new Error(`${landlord.name}'s vacancy page answered HTTP ${response.status}`);
 			}
+			const html = await response.text();
+			fingerprint = pageFingerprint(html);
 			// No homes on the page is a normal answer: the landlord has none free.
-			return parseVacancyPage(await response.text(), landlord, landlord.vacancy_url);
+			return parseVacancyPage(html, landlord, landlord.vacancy_url);
 		}
 	};
 }

@@ -1339,5 +1339,11 @@
 	"rating_compare_row": "Ert betyg",
 	"rating_compare_value": "{mean} ({a} och {b})",
 	"rating_comments": "Kommentarer",
-	"rating_cancel": "Avbryt"
+	"rating_cancel": "Avbryt",
+	"vacancy_page_notice_title": "{landlord} har uppdaterat sin vakanssida",
+	"vacancy_page_notice_body": "Ingen ny bostad kunde läsas ut från sidan. Titta själv om det finns något ledigt.",
+	"admin_vacancy_page_changes": "Vakanssidan, ändringar utan ny bostad senaste 30 dagarna: {count}, senast {date}.",
+	"admin_vacancy_page_quiet": "Vakanssidan har inte ändrats utan ny bostad senaste 30 dagarna.",
+	"admin_vacancy_page_checked": "Läst {date}.",
+	"admin_vacancy_page_open": "Öppna vakanssidan"
 }

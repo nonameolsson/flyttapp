@@ -6,6 +6,11 @@ import { vapidDetails, webPushSender } from './push.ts';
 import { sendQueueReminders, type QueueReminderRunResult } from './queue-reminders.ts';
 import { sendReminders, type ReminderRunResult } from './reminders.ts';
 import {
+	recordVacancyPages,
+	sendVacancyPageNotices,
+	type VacancyPageRunResult
+} from './vacancy-pages.ts';
+import {
 	loadAdapters,
 	loadHouseholdAreas,
 	runSources,
@@ -36,6 +41,8 @@ export async function fetchListings(
 	for (const result of results) {
 		if (result.error) console.error(`Fetching ${result.source} failed: ${result.error}`);
 	}
+	// Vacancy pages whose text changed without a new listing (issue #51).
+	await recordVacancyPages(admin, adapters, results);
 	if (!source) {
 		// Keys no area uses any more are kept until they are a day old.
 		const { error } = await admin
@@ -170,6 +177,27 @@ export async function runQueueReminders(
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
 		console.error('Sending queue reminders failed', message);
+		return { error: message.slice(0, 1000) };
+	}
+}
+
+export type VacancyPagesOutcome = VacancyPageRunResult | { error: string };
+
+/**
+ * Tells members about changes on followed landlords' vacancy pages that
+ * brought no new listing (issue #51). Without VAPID keys nothing is pushed,
+ * but the notices are still kept in the in-app list.
+ */
+export async function runVacancyPageNotices(
+	admin: SupabaseClient<Database>,
+	origin: string
+): Promise<VacancyPagesOutcome> {
+	const vapid = vapidDetails(origin);
+	try {
+		return await sendVacancyPageNotices(admin, vapid ? webPushSender(vapid) : null);
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		console.error('Sending vacancy page notices failed', message);
 		return { error: message.slice(0, 1000) };
 	}
 }

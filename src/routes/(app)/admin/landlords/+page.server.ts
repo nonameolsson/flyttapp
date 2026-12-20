@@ -25,18 +25,24 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals }) => {
 	await requireAdmin(locals);
 
-	const [landlords, usage, suggestions] = await Promise.all([
+	const [landlords, usage, suggestions, vacancyPages] = await Promise.all([
 		loadLandlords(locals.supabase),
 		locals.supabase.rpc('admin_landlord_usage'),
-		locals.supabase.rpc('admin_landlord_suggestions')
+		locals.supabase.rpc('admin_landlord_suggestions'),
+		locals.supabase.rpc('admin_vacancy_pages')
 	]);
 	if (usage.error) console.error('Loading landlord usage failed', usage.error.message);
 	if (suggestions.error) console.error('Loading suggestions failed', suggestions.error.message);
+	// Before its migration is applied the function is missing.
+	if (vacancyPages.error) console.error('Loading vacancy pages failed', vacancyPages.error.message);
 
 	return {
 		landlords,
 		usage: usage.data ?? {},
-		suggestions: suggestions.data ?? []
+		suggestions: suggestions.data ?? [],
+		// Changes on vacancy pages that brought no new listing (issue #51), so
+		// the reader can be improved.
+		vacancyPages: vacancyPages.data ?? {}
 	};
 };
 

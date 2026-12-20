@@ -220,6 +220,7 @@
 		<ul class="entries">
 			{#each shown as landlord (landlord.id)}
 				{@const used = data.usage[landlord.id] ?? 0}
+				{@const page = landlord.vacancy_url ? data.vacancyPages[landlord.id] : undefined}
 				<li>
 					<details open={(form && 'key' in form && form.key === landlord.id) || undefined}>
 						<summary>
@@ -241,6 +242,20 @@
 								website: landlord.website ?? '',
 								vacancy_url: landlord.vacancy_url ?? ''
 							})}
+							{#if page}
+								<p class="muted small">
+									{page.changes > 0 && page.last_change_at
+										? m.admin_vacancy_page_changes({
+												count: page.changes,
+												date: formatDate(page.last_change_at)
+											})
+										: m.admin_vacancy_page_quiet()}
+									{m.admin_vacancy_page_checked({ date: formatDate(page.checked_at) })}
+									<a href={landlord.vacancy_url} target="_blank" rel="noopener noreferrer external">
+										{m.admin_vacancy_page_open()}
+									</a>
+								</p>
+							{/if}
 							<p class="muted small">
 								{m.admin_landlord_id({ id: landlord.id })}
 								{#if landlord.boio_slug}

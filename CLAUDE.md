@@ -131,6 +131,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   admin stores the page as `landlord.vacancy_url`, and
   `src/lib/server/sources/vacancy-page.ts` reads it hourly (listings get the
   landlord's id as source; `sourceText()` in `labels.ts` shows its name).
+  Each read also hashes the page's other text (`pageFingerprint()`); when
+  it changes without a new listing, `src/lib/server/vacancy-pages.ts`
+  records it (`record_vacancy_page()`) and tells the households that follow
+  the landlord after the queue reminders, linking to
+  `/landlords/[id]/vacancies`, which redirects to the page (issue #51).
   Landlords on Boio are seeded from Boio's landlord directory
   (`scripts/landlords/build-seed.mjs`) with `landlord.boio_slug` and their
   `municipalities`; their homes come through the Boio source (`viaBoio()`).
