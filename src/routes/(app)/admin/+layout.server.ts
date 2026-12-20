@@ -4,7 +4,10 @@ import {
 	PUBLIC_VAPID_PUBLIC_KEY
 } from '$app/env/public';
 import {
+	ANTHROPIC_API_KEY,
 	FETCH_SECRET,
+	GITHUB_ISSUES_TOKEN,
+	ORS_API_KEY,
 	SUPABASE_SECRET_KEY,
 	VAPID_PRIVATE_KEY,
 	VAPID_SUBJECT
@@ -49,7 +52,10 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 		FETCH_SECRET,
 		PUBLIC_VAPID_PUBLIC_KEY,
 		VAPID_PRIVATE_KEY,
-		VAPID_SUBJECT
+		VAPID_SUBJECT,
+		ORS_API_KEY,
+		ANTHROPIC_API_KEY,
+		GITHUB_ISSUES_TOKEN
 	});
 	const runs = scrapeRuns.data ?? [];
 
