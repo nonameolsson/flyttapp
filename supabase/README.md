@@ -57,7 +57,7 @@ select cron.schedule(
 			)
 		),
 		body := '{}'::jsonb,
-		timeout_milliseconds := 60000
+		timeout_milliseconds := 300000 -- the fetch may run for five minutes
 	);
 	$$
 );

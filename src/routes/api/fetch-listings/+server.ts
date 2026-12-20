@@ -32,9 +32,10 @@ import type { RequestHandler } from './$types';
  * new listings (issue #55).
  */
 
-// Every source runs in one call, with pauses between requests (Boio): allow
-// up to a minute, the most Vercel's Hobby plan allows without fluid compute.
-export const config = { maxDuration: 60 };
+// Every source runs in one call, with pauses between requests (Boio), then
+// places, alerts, reminders and AI summaries: allow five minutes (Vercel Pro).
+// The scheduled job waits as long for the answer (supabase/README.md).
+export const config = { maxDuration: 300 };
 
 function authorized(header: string | null, secret: string): boolean {
 	const expected = Buffer.from(`Bearer ${secret}`);
@@ -43,9 +44,9 @@ function authorized(header: string | null, secret: string): boolean {
 }
 
 /** Places and travel times end by here, leaving time for alerts and reminders. */
-const PLACES_UNTIL_MS = 42_000;
-/** AI summaries end by here, inside the function's 60 seconds. */
-const SUMMARIES_UNTIL_MS = 56_000;
+const PLACES_UNTIL_MS = 180_000;
+/** AI summaries end by here, inside the function's 300 seconds. */
+const SUMMARIES_UNTIL_MS = 285_000;
 
 export const POST: RequestHandler = async ({ request, url }) => {
 	const startedAt = Date.now();
