@@ -6,17 +6,17 @@
 \set QUIET on
 
 insert into auth.users (id, email) values
-	('00000000-0000-0000-0000-000000000501', 'ada@example.com'),
-	('00000000-0000-0000-0000-000000000502', 'ben@example.com'),
-	('00000000-0000-0000-0000-000000000503', 'cy@example.com');
+	('00000000-0000-0000-0000-000000000601', 'ada@example.com'),
+	('00000000-0000-0000-0000-000000000602', 'ben@example.com'),
+	('00000000-0000-0000-0000-000000000603', 'cy@example.com');
 
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000503"}', false);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000603"}', false);
 set role authenticated;
 select public.create_household('Cys hushåll');
 insert into public.application_check (user_id, item, ready)
 values (auth.uid(), 'id', true);
 
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000501"}', false);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000601"}', false);
 select public.create_household('Adas hushåll');
 select public.invite_household_member('ben@example.com');
 update public.profile set display_name = 'Ada' where id = auth.uid();
@@ -29,14 +29,14 @@ select test.assert_raises(
 reset role;
 
 -- Ada ticks her own documents and one of Ben's.
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000501"}', false);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000601"}', false);
 set role authenticated;
 insert into public.application_check (user_id, item, ready, ready_on, note) values
 	(auth.uid(), 'employment_certificate', true, '2026-11-02', 'Från HR'),
 	(auth.uid(), 'id', true, null, null),
 	(auth.uid(), 'credit_check', false, null, 'Beställd');
 insert into public.application_check (user_id, item, ready)
-values ('00000000-0000-0000-0000-000000000502', 'income_proof', true);
+values ('00000000-0000-0000-0000-000000000602', 'income_proof', true);
 
 select test.assert(
 	(select count(*) = 4
@@ -46,7 +46,7 @@ select test.assert(
 	'Ada sees her household''s checklist only, with who changed it'
 );
 select test.assert_raises(
-	$$insert into public.application_check (user_id, item) values ('00000000-0000-0000-0000-000000000503', 'id')$$,
+	$$insert into public.application_check (user_id, item) values ('00000000-0000-0000-0000-000000000603', 'id')$$,
 	'check_member_not_in_household',
 	'a check for a member of another household is refused'
 );
@@ -66,7 +66,7 @@ select test.assert_raises(
 	'personal identity numbers are refused in a note'
 );
 select test.assert_raises(
-	$$update public.application_check set user_id = '00000000-0000-0000-0000-000000000502'
+	$$update public.application_check set user_id = '00000000-0000-0000-0000-000000000602'
 		where item = 'id' and user_id = auth.uid()$$,
 	'permission denied',
 	'a check cannot be moved to another member'
@@ -135,7 +135,7 @@ select test.assert(
 reset role;
 
 -- Ben unticks his document: it leaves the summary.
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000502"}', false);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000602"}', false);
 set role authenticated;
 update public.application_check set ready = false where user_id = auth.uid();
 select test.assert(
@@ -161,11 +161,11 @@ select test.assert(
 
 -- Ben leaves and takes his checklist along.
 select test.assert(public.leave_household() = 'left', 'Ben leaves the household');
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000501"}', false);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000601"}', false);
 select test.assert(
 	(select count(*) from public.application_check) = 3
 		and not exists (
-			select 1 from public.application_check where user_id = '00000000-0000-0000-0000-000000000502'
+			select 1 from public.application_check where user_id = '00000000-0000-0000-0000-000000000602'
 		),
 	'a member who leaves takes their checklist along'
 );
