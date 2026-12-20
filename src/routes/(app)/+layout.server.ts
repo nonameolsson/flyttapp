@@ -24,7 +24,8 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends }) 
 		redirect(307, `${url.pathname}${url.search}`);
 	}
 
-	if (!profile.household_id) redirect(303, '/onboarding');
+	// No household yet, or the first-run setup is not finished (spec 7.1).
+	if (!profile.household_id || !profile.onboarded_at) redirect(303, '/onboarding');
 
 	const [
 		{ data: household },

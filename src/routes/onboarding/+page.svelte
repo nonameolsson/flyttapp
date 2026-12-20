@@ -1,51 +1,569 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
 	import DeleteAccount from '#lib/account/DeleteAccount.svelte';
+	import { areasNeedFetch } from '#lib/area.ts';
+	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
+	import { formatAmount } from '#lib/listings/labels.ts';
+	import { localLandlords, isOptional, nextStep, previousStep } from '#lib/onboarding.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import HouseKey from '#lib/theme/HouseKey.svelte';
+	import type { Town } from '#lib/towns.ts';
+	import TownPicker from '../(app)/search/TownPicker.svelte';
+	import DeviceStep from './DeviceStep.svelte';
+	import KeyRing, { type RingTag } from './KeyRing.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+
+	// Saving the town starts the fetch for it at once, so listings arrive
+	// while the member answers the remaining steps.
+	$effect(() => {
+		const household = data.household;
+		if (household?.areas_changed_at && areasNeedFetch(household)) {
+			const changedAt = household.areas_changed_at;
+			untrack(() => void areaRefresh.start(changedAt));
+		}
+	});
+
+	const index = $derived(data.steps.indexOf(data.step));
+	const back = $derived(previousStep(data.steps, data.step));
+	const skip = $derived(isOptional(data.step) ? nextStep(data.steps, data.step) : null);
+
+	const other = $derived(data.members.find((member) => !member.self) ?? null);
+
+	const townNote = $derived.by(() => {
+		if (data.areas.length === 0) return null;
+		if (areaRefresh.running || (data.household && areasNeedFetch(data.household))) {
+			return m.onboarding_tag_fetching();
+		}
+		return m.onboarding_tag_found({ count: String(data.listings) });
+	});
+
+	const tags = $derived<RingTag[]>(
+		data.steps.map((step) => {
+			switch (step) {
+				case 'household':
+					return { step, value: data.household?.name ?? null };
+				case 'name':
+					return { step, value: data.displayName || null };
+				case 'town':
+					return {
+						step,
+						value:
+							data.areas.length > 1
+								? `${data.areas[0]} +${data.areas.length - 1}`
+								: (data.areas[0] ?? null),
+						note: townNote
+					};
+				case 'home':
+					return { step, value: data.rentMax === null ? null : formatAmount(data.rentMax) };
+				case 'invite':
+					return { step, value: other?.name ?? data.pendingInvite };
+				case 'device':
+					return { step, value: null };
+			}
+		})
+	);
+
+	/** What was sent when a step came back with an error. */
+	const values = $derived<Record<string, string>>(
+		form && 'values' in form && form.values ? (form.values as Record<string, string>) : {}
+	);
+	const formError = $derived(form && 'error' in form && form.error ? String(form.error) : null);
+	const townErrors = $derived(
+		form && 'townErrors' in form && form.townErrors ? form.townErrors : {}
+	);
+	const homeErrors = $derived<Record<string, string>>(
+		form && 'homeErrors' in form && form.homeErrors
+			? (form.homeErrors as Record<string, string>)
+			: {}
+	);
+
+	// The town step: what was picked, and the landlords that come with it.
+	let townName = $state(untrack(() => values.name ?? data.areas[0] ?? ''));
+	let picked = $state<Town | null>(null);
+	let typedCenter = $state(untrack(() => values.center ?? ''));
+	let notListed = $state(untrack(() => Boolean(townErrors.center)));
+	const pickedLandlords = $derived(
+		picked ? localLandlords(data.catalog, picked.municipality).map((l) => l.name) : []
+	);
+
+	let busy = $state(false);
+	function submitting() {
+		busy = true;
+		return async ({ update }: { update: () => Promise<void> }) => {
+			await update();
+			busy = false;
+		};
+	}
+
+	const title = $derived.by(() => {
+		switch (data.step) {
+			case 'household':
+				return m.onboarding_household_title();
+			case 'name':
+				return m.onboarding_name_title({ household: data.household?.name ?? '' });
+			case 'town':
+				return m.onboarding_town_title();
+			case 'home':
+				return m.onboarding_home_title();
+			case 'invite':
+				return m.onboarding_invite_title();
+			case 'device':
+				return m.onboarding_device_title();
+		}
+	});
 </script>
 
 <svelte:head>
-	<title>{m.onboarding_title()} · {m.app_name()}</title>
+	<title>{title} · {m.app_name()}</title>
 </svelte:head>
 
-<main class="narrow door">
-	<h1>{m.onboarding_title()}</h1>
-	{#if data.leftNote}<p class="left-note" role="status">{data.leftNote}</p>{/if}
-	<p>{m.onboarding_intro()}</p>
-	<p>{m.onboarding_join_hint()}</p>
-	<form method="POST" action="?/create" use:enhance>
-		<label>
-			{m.onboarding_name_label()}
-			<input
-				name="name"
-				value={form && 'name' in form ? form.name : ''}
-				placeholder={m.onboarding_name_placeholder()}
-				maxlength="100"
-				required
-			/>
-		</label>
-		{#if form && 'error' in form}<p class="error" role="alert">{form.error}</p>{/if}
-		<button type="submit">{m.onboarding_create()}</button>
-	</form>
+<header class="setup-band">
+	<span class="setup-brand"><HouseKey />{m.app_name()}</span>
 	<form method="POST" action="/logout">
 		<button type="submit" class="link">{m.nav_sign_out()}</button>
 	</form>
-	<DeleteAccount
-		action="?/deleteAccount"
-		error={form && 'deleteError' in form ? form.deleteError : null}
-	/>
+</header>
+
+<KeyRing {tags} current={data.step} />
+
+<main class="setup">
+	<section class="step-tag" aria-labelledby="step-title">
+		<p class="step-count">
+			{m.onboarding_step_count({ current: String(index + 1), total: String(data.steps.length) })}
+		</p>
+		<h1 id="step-title">{title}</h1>
+
+		{#if data.step === 'household'}
+			{#if data.leftNote}<p class="left-note" role="status">{data.leftNote}</p>{/if}
+			<p class="why">{m.onboarding_intro()}</p>
+			<form method="POST" action="?/household" use:enhance={submitting}>
+				<div class="field">
+					<label for="display-name">{m.onboarding_display_name_label()}</label>
+					<input
+						id="display-name"
+						name="display_name"
+						value={values.display_name ?? data.displayName}
+						maxlength="100"
+						autocomplete="given-name"
+						aria-describedby="display-name-hint"
+					/>
+					<p class="hint muted small" id="display-name-hint">{m.onboarding_display_name_hint()}</p>
+				</div>
+				<div class="field">
+					<label for="household-name">{m.onboarding_name_label()}</label>
+					<input
+						id="household-name"
+						name="name"
+						value={values.name ?? data.household?.name ?? m.onboarding_name_placeholder()}
+						maxlength="100"
+						required
+					/>
+				</div>
+				{#if formError}<p class="error" role="alert">{formError}</p>{/if}
+				{@render actions(data.household ? m.onboarding_continue() : m.onboarding_create())}
+			</form>
+			{#if !data.household}
+				<p class="muted small join">{m.onboarding_join_hint()}</p>
+			{/if}
+		{:else if data.step === 'name'}
+			<p class="why">{m.onboarding_name_why()}</p>
+			<form method="POST" action="?/name" use:enhance={submitting}>
+				<div class="field">
+					<label for="display-name">{m.onboarding_display_name_label()}</label>
+					<input
+						id="display-name"
+						name="display_name"
+						value={values.display_name ?? data.displayName}
+						maxlength="100"
+						autocomplete="given-name"
+						required
+						aria-describedby="display-name-hint"
+					/>
+					<p class="hint muted small" id="display-name-hint">{m.onboarding_display_name_hint()}</p>
+				</div>
+				{#if formError}<p class="error" role="alert">{formError}</p>{/if}
+				{@render actions(m.onboarding_continue())}
+			</form>
+		{:else if data.step === 'town'}
+			<p class="why">{m.onboarding_town_why()}</p>
+			<form method="POST" action="?/town" use:enhance={submitting}>
+				<input type="hidden" name="town_id" value={picked?.id ?? ''} />
+				<div class="field">
+					<label for="town-name">{m.onboarding_town_label()}</label>
+					<TownPicker
+						id="town-name"
+						bind:value={townName}
+						invalid={townErrors.name}
+						describedby="town-hint"
+						onpick={(town: Town) => {
+							picked = town;
+						}}
+						ontype={() => {
+							if (picked && townName !== picked.name) picked = null;
+						}}
+					/>
+					<p class="hint muted small" id="town-hint" aria-live="polite">
+						{#if picked}
+							{pickedLandlords.length > 0
+								? m.onboarding_town_sources_landlords({
+										municipality: picked.municipality,
+										landlords: pickedLandlords.join(', ')
+									})
+								: m.onboarding_town_sources()}
+						{:else}
+							{m.onboarding_town_hint()}
+						{/if}
+					</p>
+					{#if townErrors.name}<p class="error" role="alert">{m.area_error_name()}</p>{/if}
+				</div>
+				{#if notListed && !picked}
+					<div class="field">
+						<label for="town-center">{m.area_center_label()}</label>
+						<input
+							id="town-center"
+							name="center"
+							bind:value={typedCenter}
+							inputmode="decimal"
+							placeholder="55.5565, 14.3532"
+							aria-invalid={townErrors.center}
+							aria-describedby="center-hint"
+						/>
+						<p class="hint muted small" id="center-hint">{m.area_center_hint()}</p>
+						{#if townErrors.center}<p class="error" role="alert">{m.area_error_center()}</p>{/if}
+					</div>
+				{:else if !picked}
+					<button type="button" class="link not-listed" onclick={() => (notListed = true)}>
+						{m.onboarding_town_not_listed()}
+					</button>
+				{/if}
+				{#if formError}<p class="error" role="alert">{formError}</p>{/if}
+				{@render actions(m.onboarding_continue())}
+			</form>
+		{:else if data.step === 'home'}
+			<p class="why">{m.onboarding_home_why()}</p>
+			<form method="POST" action="?/home" use:enhance={submitting}>
+				<div class="home-fields">
+					<div class="field">
+						<label for="rent-max">{m.settings_rent_max()}</label>
+						<input
+							id="rent-max"
+							name="rent_max"
+							type="number"
+							inputmode="numeric"
+							min="0"
+							step="100"
+							value={values.rent_max ?? data.preferences?.rent_max ?? ''}
+							required
+							aria-invalid={Boolean(homeErrors.rent_max)}
+							aria-describedby="rent-hint"
+						/>
+						<p class="hint muted small" id="rent-hint">{m.onboarding_rent_hint()}</p>
+						{#if homeErrors.rent_max}<p class="error" role="alert">
+								{m.onboarding_error_rent()}
+							</p>{/if}
+					</div>
+					<div class="field">
+						<label for="rooms-min">{m.settings_rooms_min()}</label>
+						<input
+							id="rooms-min"
+							name="rooms_min"
+							type="number"
+							inputmode="numeric"
+							min="1"
+							max="20"
+							value={values.rooms_min ?? data.preferences?.rooms_min ?? ''}
+							required
+							aria-invalid={Boolean(homeErrors.rooms_min)}
+						/>
+						{#if homeErrors.rooms_min}<p class="error" role="alert">
+								{m.onboarding_error_rooms()}
+							</p>{/if}
+					</div>
+				</div>
+				<div class="field">
+					<label for="move-in">{m.settings_move_in()}</label>
+					<input
+						id="move-in"
+						name="target_move_in"
+						type="date"
+						value={values.target_move_in ?? data.preferences?.target_move_in ?? ''}
+						aria-invalid={Boolean(homeErrors.target_move_in)}
+						aria-describedby="move-in-hint"
+					/>
+					<p class="hint muted small" id="move-in-hint">{m.onboarding_move_in_hint()}</p>
+					{#if homeErrors.target_move_in}<p class="error" role="alert">
+							{m.onboarding_error_move_in()}
+						</p>{/if}
+				</div>
+				{#if formError}<p class="error" role="alert">{formError}</p>{/if}
+				{@render actions(m.onboarding_continue())}
+			</form>
+		{:else if data.step === 'invite'}
+			{#if other}
+				<p class="why">{m.onboarding_invite_member({ name: other.name })}</p>
+				<a class="button" href="{resolve('/onboarding')}?step=device">{m.onboarding_continue()}</a>
+				{@render secondary()}
+			{:else}
+				<p class="why">{m.household_invite_intro()}</p>
+				{#if data.pendingInvite}
+					<p class="success" role="status">
+						{m.onboarding_invite_pending({ email: data.pendingInvite })}
+					</p>
+				{/if}
+				<form method="POST" action="?/invite" use:enhance={submitting}>
+					<div class="field">
+						<label for="invite-email">{m.household_invite_email_label()}</label>
+						<input
+							id="invite-email"
+							name="email"
+							type="email"
+							autocomplete="off"
+							autocapitalize="off"
+							spellcheck="false"
+							value={values.email ?? ''}
+							required
+						/>
+					</div>
+					{#if formError}<p class="error" role="alert">{formError}</p>{/if}
+					{@render actions(m.household_invite_send())}
+				</form>
+			{/if}
+		{:else if data.step === 'device'}
+			<p class="why">{m.onboarding_device_why()}</p>
+			<DeviceStep />
+			<form method="POST" action="?/finish" use:enhance={submitting}>
+				{#if formError}<p class="error" role="alert">{formError}</p>{/if}
+				{@render actions(m.onboarding_finish())}
+			</form>
+		{/if}
+	</section>
+
+	{#if data.step === 'household' && !data.household}
+		<div class="leave">
+			<DeleteAccount
+				action="?/deleteAccount"
+				error={form && 'deleteError' in form ? String(form.deleteError) : null}
+			/>
+		</div>
+	{/if}
 </main>
 
+{#snippet actions(label: string)}
+	<div class="step-actions">
+		<button type="submit" disabled={busy}>{label}</button>
+		{@render secondary()}
+	</div>
+{/snippet}
+
+{#snippet secondary()}
+	<span class="step-links">
+		{#if skip}<a href="{resolve('/onboarding')}?step={skip}">{m.onboarding_skip()}</a>{/if}
+		{#if back}<a href="{resolve('/onboarding')}?step={back}">{m.onboarding_back()}</a>{/if}
+	</span>
+{/snippet}
+
 <style>
-	/* Why the person is here again: a plain slip, not a warning. */
-	.left-note {
-		background: var(--color-surface);
-		border: 1px solid var(--color-border);
-		color: var(--color-text);
-		padding: 0.55rem 0.75rem;
+	:global(:root:has(main.setup)) {
+		background: var(--color-bg);
+	}
+
+	/* The shell's bar, without tabs: the brand, and the rule the tags hang from */
+	.setup-band {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 0.85rem max(0.75rem, env(safe-area-inset-right)) 0.6rem
+			max(0.75rem, env(safe-area-inset-left));
+		background: var(--color-shell);
+		color: var(--color-shell-text);
+		border-bottom: 4px solid var(--color-rule);
+	}
+
+	.setup-band form {
+		margin: 0;
+	}
+
+	.setup-band button.link {
+		color: var(--color-shell-muted);
+		font-size: 0.875rem;
+		min-height: 2.75rem;
+		padding: 0 0.25rem;
+	}
+
+	.setup-brand {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.55rem;
+		font-family: var(--font-label);
+		font-weight: 700;
+		font-size: 1.25rem;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+	}
+
+	.setup-brand :global(.house-key) {
+		width: 2.1rem;
+		height: auto;
+	}
+
+	main.setup {
+		max-width: 30rem;
+		margin: 0 auto;
+		padding: 1rem max(0.75rem, env(safe-area-inset-right)) 3rem
+			max(0.75rem, env(safe-area-inset-left));
+	}
+
+	/* The step is one large key tag: chamfered top corners, a punched hole,
+	   the step count above a dashed perforation, then the question. The
+	   shape is a layer behind, so the town list can reach past its edge. */
+	.step-tag {
+		--cut: 1.1rem;
+		--hole: 0.38rem;
+		--hole-y: 1.2rem;
+		position: relative;
+		isolation: isolate;
+		display: grid;
+		gap: 0.75rem;
+		padding: 2.1rem 1.25rem 1.5rem;
+	}
+
+	.step-tag::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		border: 1px solid var(--color-keyline);
 		border-radius: var(--radius);
+		background:
+			radial-gradient(
+				circle at 50% var(--hole-y),
+				#0000 calc(var(--hole) + 0.5px),
+				var(--color-keyline) calc(var(--hole) + 1px) calc(var(--hole) + 2px),
+				#0000 calc(var(--hole) + 2.5px)
+			),
+			linear-gradient(
+				135deg,
+				#0000 calc(var(--cut) - 1px),
+				var(--color-keyline) calc(var(--cut) - 1px) calc(var(--cut) + 0.5px),
+				#0000 calc(var(--cut) + 0.5px)
+			),
+			linear-gradient(
+				225deg,
+				#0000 calc(var(--cut) - 1px),
+				var(--color-keyline) calc(var(--cut) - 1px) calc(var(--cut) + 0.5px),
+				#0000 calc(var(--cut) + 0.5px)
+			),
+			var(--color-surface);
+		background-origin: border-box;
+		mask:
+			linear-gradient(135deg, #0000 var(--cut), #000 0),
+			linear-gradient(225deg, #0000 var(--cut), #000 0),
+			radial-gradient(
+				circle at 50% var(--hole-y),
+				#0000 var(--hole),
+				#000 calc(var(--hole) + 0.5px)
+			);
+		mask-composite: intersect;
+	}
+
+	.step-count {
+		margin: 0 -1.25rem;
+		padding: 0 1.25rem 0.6rem;
+		border-bottom: 2px dashed var(--color-border);
+		text-align: center;
+		font-family: var(--font-label);
+		font-weight: 700;
+		font-size: 0.8rem;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		color: var(--color-muted);
+	}
+
+	h1 {
+		margin: 0.25rem 0 0;
+		font-size: 1.6rem;
+		line-height: 1.15;
+		text-wrap: balance;
+	}
+
+	.why {
+		margin: 0;
+		max-width: 60ch;
+	}
+
+	form {
+		display: grid;
+		gap: 0.9rem;
+		margin: 0.25rem 0 0;
+	}
+
+	.field input {
+		min-height: 2.75rem;
+	}
+
+	.home-fields {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.75rem;
+	}
+
+	.hint {
+		margin: 0;
+	}
+
+	.not-listed {
+		justify-self: start;
+		font-size: 0.875rem;
+	}
+
+	.step-actions {
+		display: grid;
+		gap: 0.5rem;
+		margin-top: 0.35rem;
+	}
+
+	.step-actions button,
+	.step-tag > a.button {
+		width: 100%;
+		min-height: 3rem;
+	}
+
+	.step-links {
+		display: flex;
+		flex-direction: row-reverse;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+
+	.step-links a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+	}
+
+	/* With only "Back", it sits on the left; "Skip" stays on the right. */
+	.step-links:has(a:only-child) {
+		justify-content: flex-end;
+	}
+
+	.left-note {
+		margin: 0;
+		padding: 0.55rem 0.75rem;
+		background: var(--color-bg);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+	}
+
+	.join {
+		margin: 0;
+	}
+
+	.leave {
+		margin-top: 1.25rem;
 	}
 </style>

@@ -1,0 +1,189 @@
+import { formatCoordinates, suggestQasaArea, type AreaCenter } from '#lib/area.ts';
+import { inMunicipality, viaBoio, type Landlord } from '#lib/landlords.ts';
+import type { UserPreferences } from '#lib/supabase/database.types.ts';
+
+/**
+ * The first-run setup wizard (spec 7.1): a few short steps that take a new
+ * member from sign-up to a feed of scored listings from their own town.
+ *
+ * The person who creates the household answers five steps; someone invited
+ * into a household answers three, since the household and its towns are
+ * already there. Only the household and the town are required: without them
+ * nothing is fetched. Everything else is skippable and has a default.
+ */
+export type WizardStep = 'household' | 'name' | 'town' | 'home' | 'invite' | 'device';
+
+export const FOUNDER_STEPS: readonly WizardStep[] = [
+	'household',
+	'town',
+	'home',
+	'invite',
+	'device'
+];
+export const INVITED_STEPS: readonly WizardStep[] = ['name', 'home', 'device'];
+
+/** Steps that must be answered before the member may go past them. */
+const REQUIRED: ReadonlySet<WizardStep> = new Set(['household', 'town']);
+
+export type WizardState = {
+	/** Whether the member has a household yet. */
+	hasHousehold: boolean;
+	/** Whether the member created the household (or has none yet, so will). */
+	founder: boolean;
+	/** How many search areas the household has. */
+	areas: number;
+	/** The member's own name, when set. */
+	displayName: string | null;
+};
+
+export function wizardSteps(state: Pick<WizardState, 'founder'>): readonly WizardStep[] {
+	return state.founder ? FOUNDER_STEPS : INVITED_STEPS;
+}
+
+/** Whether a step has been answered, as far as the data can tell. */
+function answered(step: WizardStep, state: WizardState): boolean {
+	switch (step) {
+		case 'household':
+			return state.hasHousehold;
+		case 'town':
+			return state.areas > 0;
+		case 'name':
+			return (state.displayName ?? '').trim() !== '';
+		default:
+			// Wishes, the invitation and the device have defaults or can wait.
+			return false;
+	}
+}
+
+/**
+ * The step a member lands on when they open the wizard without asking for
+ * one: the first required step not yet answered, else the first step after
+ * the ones the data shows as answered. Coming back after closing the tab
+ * picks up about where they left.
+ */
+export function firstStep(state: WizardState): WizardStep {
+	const steps = wizardSteps(state);
+	for (const step of steps) {
+		if (!answered(step, state)) return step;
+	}
+	return steps[steps.length - 1];
+}
+
+/**
+ * The step to show for an address: the asked-for step, unless a required step
+ * before it is still unanswered, in which case that one. An unknown step
+ * gives the first step.
+ */
+export function currentStep(state: WizardState, asked: string | null): WizardStep {
+	const steps = wizardSteps(state);
+	const start = firstStep(state);
+	const index = steps.indexOf(asked as WizardStep);
+	if (index < 0) return start;
+	const blocker = steps.findIndex((step) => REQUIRED.has(step) && !answered(step, state));
+	if (blocker >= 0 && index > blocker) return steps[blocker];
+	return steps[index];
+}
+
+/** The step after this one, or null after the last. */
+export function nextStep(steps: readonly WizardStep[], step: WizardStep): WizardStep | null {
+	const index = steps.indexOf(step);
+	return index >= 0 && index < steps.length - 1 ? steps[index + 1] : null;
+}
+
+/** The step before this one, or null on the first. */
+export function previousStep(steps: readonly WizardStep[], step: WizardStep): WizardStep | null {
+	const index = steps.indexOf(step);
+	return index > 0 ? steps[index - 1] : null;
+}
+
+export function isOptional(step: WizardStep): boolean {
+	return !REQUIRED.has(step) && step !== 'name';
+}
+
+/**
+ * The search-area form for the town step, in the shape `parseAreaForm()`
+ * reads, so the rules stay in one place. Qasa is on with the area suggested
+ * from the name, and the catalog's local landlords in the town's
+ * municipality are turned on, as when a town is picked on the areas page.
+ * Landlords on Boio come through Boio for every area, so they are left out.
+ */
+export function townAreaForm(
+	input: { name: string; center: AreaCenter | string; townId: number | null; municipality: string },
+	catalog: readonly Landlord[]
+): FormData {
+	const form = new FormData();
+	form.set('name', input.name);
+	form.set(
+		'center',
+		typeof input.center === 'string' ? input.center : formatCoordinates(input.center)
+	);
+	if (suggestQasaArea(input.name)) {
+		form.set('qasa', 'on');
+		form.set('qasa_area', '');
+	}
+	for (const landlord of localLandlords(catalog, input.municipality)) {
+		form.append('landlords', landlord.id);
+	}
+	if (input.townId !== null) form.set('town_id', String(input.townId));
+	return form;
+}
+
+/** The catalog's own (non-Boio) landlords in a municipality, by name. */
+export function localLandlords(catalog: readonly Landlord[], municipality: string): Landlord[] {
+	if (municipality.trim() === '') return [];
+	return catalog
+		.filter((l) => !viaBoio(l) && inMunicipality(l, municipality))
+		.sort((a, b) => a.name.localeCompare(b.name, 'sv'));
+}
+
+export type HomeWishes = {
+	rent_max: string;
+	rooms_min: string;
+	target_move_in: string;
+};
+
+type SearchPreferences = Pick<
+	UserPreferences,
+	| 'rent_min'
+	| 'rent_max'
+	| 'over_budget_pct'
+	| 'include_utilities'
+	| 'radius_km'
+	| 'rooms_min'
+	| 'rooms_max'
+	| 'target_move_in'
+>;
+
+/**
+ * The full search-wishes form for `parseSearchForm()`, from the member's
+ * saved wishes with the wizard's three answers on top. The lowest rent and
+ * the most rooms move with them where needed, so the pair stays in order.
+ */
+export function homeSearchForm(saved: SearchPreferences, wishes: HomeWishes): FormData {
+	const rentMax = Number(wishes.rent_max);
+	const roomsMin = Number(wishes.rooms_min);
+	const form = new FormData();
+	form.set(
+		'rent_min',
+		String(
+			Number.isFinite(rentMax) && wishes.rent_max !== ''
+				? Math.min(saved.rent_min, rentMax)
+				: saved.rent_min
+		)
+	);
+	form.set('rent_max', wishes.rent_max);
+	form.set('over_budget_pct', String(saved.over_budget_pct));
+	if (saved.include_utilities) form.set('include_utilities', 'on');
+	form.set('radius_km', String(saved.radius_km));
+	form.set('rooms_min', wishes.rooms_min);
+	form.set(
+		'rooms_max',
+		String(
+			Number.isFinite(roomsMin) && wishes.rooms_min !== ''
+				? Math.max(saved.rooms_max, roomsMin)
+				: saved.rooms_max
+		)
+	);
+	form.set('target_move_in', wishes.target_move_in);
+	return form;
+}

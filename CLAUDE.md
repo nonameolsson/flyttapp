@@ -89,7 +89,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/routes/`: pages. `(app)/` holds everything behind login and loads the
   profile and household; `login/`, `signup/` (create an account),
   `privacy/` (the public privacy notice), `auth/confirm/` (email link landing),
-  `onboarding/` (create the household) and `logout/` sit outside it.
+  `onboarding/` (the first-run setup wizard: household, town, wishes,
+  invitation and device, `src/lib/onboarding.ts`; the (app) layout sends a
+  member there until `profile.onboarded_at` is set) and `logout/` sit outside it.
 - `src/hooks.server.ts`: language (Paraglide), the Supabase client per request,
   and the login guard. Public paths are listed in `src/lib/auth.ts`.
 - `src/lib/server/`: server-only code (Supabase clients, locale cookie).
