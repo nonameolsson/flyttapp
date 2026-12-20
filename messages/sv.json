@@ -1413,5 +1413,9 @@
 	"admin_account_reason_removed": "togs bort från",
 	"admin_account_reason_left": "lämnade",
 	"admin_account_reason_deleted": "hushållet raderades:",
-	"admin_account_start": "Starta hushåll"
+	"admin_account_start": "Starta hushåll",
+	"summary_label": "Kort sagt (AI)",
+	"summary_flags_title": "Fråga hyresvärden om",
+	"summary_loading": "AI sammanfattar annonsen…",
+	"summary_feed_flags": "Att fråga om ({count})"
 }

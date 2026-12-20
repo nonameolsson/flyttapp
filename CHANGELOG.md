@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-20 — Added — Kort sammanfattning av varje bostad
+
+Läs vad en bostad är i en mening, och vad ni bör fråga hyresvärden om innan ni söker.
+
+Sammanfattningen står på bostadens sida under Kort sagt (AI), och meningen syns också på brickan i flödet. Varje sak att fråga om visar annonsens egna ord den bygger på. Den skrivs av AI från annonsens text och görs om bara när texten ändras.
+
+Spec: 7.2. PR: #130.
+
 ## 2026-12-20 — Added — Nyheter i appen
 
 Se vad appen har fått, förbättrat och rättat under Inställningar > Nyheter.

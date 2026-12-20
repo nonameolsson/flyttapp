@@ -9,6 +9,7 @@ import {
 	runPlaces,
 	runQueueReminders,
 	runReminders,
+	runSummaries,
 	runVacancyPageNotices
 } from '#lib/server/operations.ts';
 import type { RequestHandler } from './$types';
@@ -27,7 +28,8 @@ import type { RequestHandler } from './$types';
  * viewings (spec 7.7) and for housing queues to renew (spec 7.14), and
  * tells members when a followed landlord's vacancy page changed without a
  * new listing (issue #51). All are kept as in-app notifications; old ones
- * are pruned here.
+ * are pruned here. Last, with the time left, it writes the AI summary of
+ * new listings (issue #55).
  */
 
 // Every source runs in one call, with pauses between requests (Boio): allow
@@ -42,6 +44,8 @@ function authorized(header: string | null, secret: string): boolean {
 
 /** Places and travel times end by here, leaving time for alerts and reminders. */
 const PLACES_UNTIL_MS = 42_000;
+/** AI summaries end by here, inside the function's 60 seconds. */
+const SUMMARIES_UNTIL_MS = 56_000;
 
 export const POST: RequestHandler = async ({ request, url }) => {
 	const startedAt = Date.now();
@@ -61,9 +65,10 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	const queueReminders = await runQueueReminders(admin, url.origin);
 	const vacancyPages = await runVacancyPageNotices(admin, url.origin);
 	await pruneNotifications(admin);
+	const summaries = await runSummaries(admin, startedAt + SUMMARIES_UNTIL_MS);
 
 	return json(
-		{ results, alerts, reminders, queueReminders, vacancyPages, places },
+		{ results, alerts, reminders, queueReminders, vacancyPages, places, summaries },
 		{ status: results.length > 0 && failed.length === results.length ? 502 : 200 }
 	);
 };

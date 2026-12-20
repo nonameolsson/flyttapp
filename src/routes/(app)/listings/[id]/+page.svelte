@@ -37,6 +37,7 @@
 	import { externalMapUrl, listingPin } from '#lib/map/pins.ts';
 	import MessageComposer from './MessageComposer.svelte';
 	import RatingCard from './RatingCard.svelte';
+	import SummaryNote from './SummaryNote.svelte';
 	import { ratingOffer } from '#lib/ratings.ts';
 	import { markNotificationsRead } from '#lib/notifications/read.ts';
 	import { untrack } from 'svelte';
@@ -313,6 +314,15 @@
 					</strong>
 				{/if}
 			</p>
+			{#await data.summary}
+				{#if listing.description}
+					<p class="muted small summary-wait" role="status">{m.summary_loading()}</p>
+				{/if}
+			{:then summary}
+				{#if summary}<SummaryNote {summary} />{/if}
+			{:catch}
+				<!-- Without a summary the tag is as before. -->
+			{/await}
 			{#if result.hidden === 'over_budget'}
 				<p class="warning">{m.listing_hidden_over_budget_long()}</p>
 			{:else if result.overBudget}
@@ -1011,6 +1021,10 @@
 		font-size: 1rem;
 		letter-spacing: 0.12em;
 		color: var(--color-muted);
+	}
+
+	.summary-wait {
+		margin: 0.75rem 0 0;
 	}
 
 	.sheet {

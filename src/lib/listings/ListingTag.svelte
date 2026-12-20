@@ -150,6 +150,15 @@
 				{/if}
 			</p>
 		{/if}
+		{#if listing.summary && !compact}
+			<!-- The AI summary, shortened (issue #55); the whole is on the listing's page. -->
+			<p class="coupon-summary">
+				{listing.summary.text}
+				{#if listing.summary.flags > 0}
+					<span class="muted">· {m.summary_feed_flags({ count: listing.summary.flags })}</span>
+				{/if}
+			</p>
+		{/if}
 		{#if isNew || (listing.status === 'viewing_booked' && listing.viewingAt) || stamp || statusStamp}
 			<div class="stamps">
 				{#if statusStamp}

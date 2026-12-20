@@ -1,0 +1,161 @@
+import { createHash } from 'node:crypto';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { LanguageModel } from 'ai';
+import { generateStructured, type CallBudget } from '#lib/server/ai.ts';
+import {
+	normalizeSummary,
+	summaryPrompt,
+	summarySchema,
+	SUMMARY_INSTRUCTIONS
+} from '#lib/listings/summary.ts';
+import type {
+	Database,
+	ListingSummaryRow,
+	PendingListingSummary
+} from '#lib/supabase/database.types.ts';
+
+/**
+ * Makes and saves the AI summary of listings (issue #55): in the hourly run
+ * for new listings (`runListingSummaries()`), and on a listing's page when it
+ * has none yet (`ensureListingSummary()`), e.g. right after a paste. Only the
+ * listing's own text and facts are sent (spec 10). Without ANTHROPIC_API_KEY
+ * nothing is made and the pages show no summary.
+ */
+
+type Admin = SupabaseClient<Database>;
+type SummaryFields = Pick<ListingSummaryRow, 'summary_sv' | 'summary_en' | 'red_flags'>;
+
+/** The same hash as public.listing_text_hash() in the database. */
+export function textHash(title: string | null, description: string | null): string {
+	return createHash('md5')
+		.update(`${title ?? ''}\n${description ?? ''}`, 'utf8')
+		.digest('hex');
+}
+
+type Options = {
+	budget?: CallBudget;
+	timeoutMs?: number;
+	/** For tests: a mock model. */
+	model?: LanguageModel;
+};
+
+/** Asks the model for one listing's summary. Null when AI is off, the budget is spent or the call failed. */
+export async function summarizeListing(
+	listing: Omit<PendingListingSummary, 'id' | 'text_hash'>,
+	options: Options = {}
+): Promise<(SummaryFields & { model: string }) | null> {
+	const result = await generateStructured({
+		task: 'listing-summary',
+		schema: summarySchema,
+		instructions: SUMMARY_INSTRUCTIONS,
+		prompt: summaryPrompt(listing),
+		tier: 'small',
+		budget: options.budget,
+		timeoutMs: options.timeoutMs,
+		model: options.model
+	});
+	if (!result.ok) return null;
+	const fields = normalizeSummary(result.output);
+	return fields && { ...fields, model: result.model };
+}
+
+/** Summaries already made from these texts, e.g. for the same home in another household. */
+async function summariesByHash(admin: Admin, hashes: string[]) {
+	const found = new Map<string, SummaryFields & { model: string }>();
+	if (hashes.length === 0) return found;
+	const { data, error } = await admin
+		.from('listing_summary')
+		.select('text_hash, summary_sv, summary_en, red_flags, model')
+		.in('text_hash', hashes);
+	if (error) console.error('Loading listing summaries failed', error.message);
+	for (const { text_hash, ...row } of data ?? []) found.set(text_hash, row);
+	return found;
+}
+
+async function save(admin: Admin, row: Omit<ListingSummaryRow, 'created_at'>): Promise<boolean> {
+	const { error } = await admin
+		.from('listing_summary')
+		.upsert({ ...row, created_at: new Date().toISOString() }, { onConflict: 'listing_id' });
+	if (error) console.error('Saving a listing summary failed', error.message);
+	return !error;
+}
+
+export type SummaryRunResult = { made: number; reused: number; failed: number; left: number };
+
+/** Calls made at once in the hourly run. */
+const CONCURRENCY = 4;
+
+/**
+ * Summarises live listings that have no summary, or one made from older
+ * text, newest first, until `budget` or `deadline` (ms since the epoch) runs
+ * out; the rest wait for the next run.
+ */
+export async function runListingSummaries(
+	admin: Admin,
+	options: { budget: CallBudget; deadline: number; model?: LanguageModel }
+): Promise<SummaryRunResult> {
+	const outcome: SummaryRunResult = { made: 0, reused: 0, failed: 0, left: 0 };
+	const { data, error } = await admin.rpc('pending_listing_summaries', { p_limit: 200 });
+	if (error) throw new Error(`Loading listings to summarise failed: ${error.message}`);
+	const pending = data ?? [];
+	const known = await summariesByHash(admin, [...new Set(pending.map((l) => l.text_hash))]);
+
+	const queue: PendingListingSummary[] = [];
+	for (const listing of pending) {
+		const same = known.get(listing.text_hash);
+		if (
+			same &&
+			(await save(admin, { listing_id: listing.id, text_hash: listing.text_hash, ...same }))
+		)
+			outcome.reused += 1;
+		else queue.push(listing);
+	}
+
+	while (queue.length > 0) {
+		const left = options.deadline - Date.now();
+		if (left < 5_000 || options.budget.remaining === 0) break;
+		const batch = queue.splice(0, CONCURRENCY);
+		await Promise.all(
+			batch.map(async ({ id, text_hash, ...listing }) => {
+				// Another listing in this run may have the same text.
+				const summary =
+					known.get(text_hash) ??
+					(await summarizeListing(listing, {
+						budget: options.budget,
+						timeoutMs: Math.min(left - 2_000, 30_000),
+						model: options.model
+					}));
+				if (summary && (await save(admin, { listing_id: id, text_hash, ...summary }))) {
+					known.set(text_hash, summary);
+					outcome.made += 1;
+				} else outcome.failed += 1;
+			})
+		);
+	}
+	outcome.left = queue.length;
+	return outcome;
+}
+
+type PageListing = Omit<PendingListingSummary, 'text_hash'>;
+
+/**
+ * The summary for a listing's page: the saved one when its text has not
+ * changed, otherwise one made now and saved (a pasted listing, or one the
+ * hourly run has not reached). Null without a summary or AI.
+ */
+export async function ensureListingSummary(
+	admin: Admin,
+	listing: PageListing,
+	saved: Omit<ListingSummaryRow, 'listing_id' | 'created_at'> | null,
+	options: Options = {}
+): Promise<SummaryFields | null> {
+	if (!listing.description?.trim()) return null;
+	const hash = textHash(listing.title, listing.description);
+	if (saved?.text_hash === hash) return saved;
+	const { id, ...input } = listing;
+	const summary =
+		(await summariesByHash(admin, [hash])).get(hash) ?? (await summarizeListing(input, options));
+	if (!summary) return null;
+	await save(admin, { listing_id: id, text_hash: hash, ...summary });
+	return summary;
+}

@@ -434,6 +434,21 @@ export type Database = {
 					}
 				];
 			};
+			/** AI summary of a listing (issue #55); written by the server only. */
+			listing_summary: {
+				Row: ListingSummaryRow;
+				Insert: Omit<ListingSummaryRow, 'created_at'> & { created_at?: string };
+				Update: Partial<ListingSummaryRow>;
+				Relationships: [
+					{
+						foreignKeyName: 'listing_summary_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: true;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
 			search_area: {
 				Row: {
 					id: string;
@@ -1058,6 +1073,15 @@ export type Database = {
 				Returns: { listing_id: string; minutes: (number | null)[] }[];
 			};
 			/** The household's ratings of these listings; the other member's values only once the caller has rated (spec 7.15). */
+			/** Server only (secret key): live listings without a current AI summary. */
+			pending_listing_summaries: {
+				Args: { p_limit?: number };
+				Returns: PendingListingSummary[];
+			};
+			listing_text_hash: {
+				Args: { p_title: string | null; p_description: string | null };
+				Returns: string;
+			};
 			listing_ratings: {
 				Args: { p_listings: string[] };
 				Returns: ListingRatingView[];
@@ -1337,4 +1361,34 @@ export type PendingAlertRecipient = {
 		/** Filled in by the server for the commute factor; not from pending_alerts(). */
 		commute?: (number | null)[] | null;
 	})[];
+};
+
+/** A thing to ask about before applying, from the AI summary (issue #55). */
+export type ListingRedFlag = { sv: string; en: string; quote: string | null };
+
+export type ListingSummaryRow = {
+	listing_id: string;
+	/** listing_text_hash() of the title and description it was made from. */
+	text_hash: string;
+	summary_sv: string;
+	summary_en: string;
+	red_flags: ListingRedFlag[];
+	model: string;
+	created_at: string;
+};
+
+export type PendingListingSummary = {
+	id: string;
+	title: string | null;
+	description: string | null;
+	type: ListingType;
+	area: string | null;
+	rooms: number | null;
+	size_m2: number | null;
+	rent_sek: number | null;
+	available_from: string | null;
+	available_to: string | null;
+	contract_type: ContractType;
+	furnished: boolean | null;
+	text_hash: string;
 };

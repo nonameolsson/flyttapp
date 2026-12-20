@@ -225,6 +225,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   throws (`{ ok: false }` without a key, past the run's `createCallBudget()`
   cap, or on failure), so every AI feature must keep a non-AI fallback. Tests
   pass a `MockLanguageModelV4` from `ai/test` and need no key.
+  The first feature is the listing summary (issue #55): `src/lib/listings/summary.ts`
+  (prompt, schema, language) and `src/lib/server/listing-summary.ts` (made in
+  the hourly run by `runSummaries()`, or on the listing page when missing; kept
+  in `listing_summary`, remade when `listing_text_hash()` changes).
 - `CHANGELOG.md` and `src/lib/changelog/`: what the app gained, one entry per
   feature (spec 7.16), read by `entries.ts` and shown on
   `src/routes/(app)/settings/changelog/` (Nyheter); `seen.svelte.ts` marks the
