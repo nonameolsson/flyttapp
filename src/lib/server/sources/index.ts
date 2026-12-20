@@ -6,6 +6,7 @@ import { mkbFastighet } from './mkb-fastighet.ts';
 import { qasa } from './qasa.ts';
 import { hasAdapter } from '#lib/landlords.ts';
 import { simrishamnsBostader } from './simrishamns-bostader.ts';
+import { stangastaden } from './stangastaden.ts';
 import {
 	SourceBusy,
 	type NormalizedListing,
@@ -20,7 +21,14 @@ import { vacancyPageAdapter } from './vacancy-page.ts';
  * landlord's id in the `landlord` table. Order matters for duplicates: a home found by an
  * earlier source keeps that source's details, and later sources only fill gaps.
  */
-export const ADAPTERS: SourceAdapter[] = [qasa, simrishamnsBostader, mkbFastighet, hkm, boio];
+export const ADAPTERS: SourceAdapter[] = [
+	qasa,
+	simrishamnsBostader,
+	mkbFastighet,
+	hkm,
+	stangastaden,
+	boio
+];
 
 /**
  * Every adapter plus one for each catalog landlord whose vacancy page an
