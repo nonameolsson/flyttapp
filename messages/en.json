@@ -1248,5 +1248,11 @@
 	"queue_reminder_overdue_body": "{queue} was due on {date}. Log in as soon as you can so you don't lose your queue time.",
 	"queue_listing_you": "You've been in {queue}'s queue since {month}.",
 	"queue_listing_member": "{name} has been in {queue}'s queue since {month}.",
-	"error_queue_member_not_in_household": "A queue can only belong to someone in the household."
+	"error_queue_member_not_in_household": "A queue can only belong to someone in the household.",
+	"vacancy_page_notice_title": "{landlord} updated its vacancy page",
+	"vacancy_page_notice_body": "No new home could be read from the page. Have a look yourself to see if anything is free.",
+	"admin_vacancy_page_changes": "Vacancy page, changes without a new home in the last 30 days: {count}, last on {date}.",
+	"admin_vacancy_page_quiet": "The vacancy page has not changed without a new home in the last 30 days.",
+	"admin_vacancy_page_checked": "Read {date}.",
+	"admin_vacancy_page_open": "Open the vacancy page"
 }

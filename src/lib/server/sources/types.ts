@@ -62,6 +62,11 @@ export type SourceAdapter = {
 	) => Promise<NormalizedListing[]>;
 	/** True when the adapter reuses saved records to send fewer requests. */
 	reusesSaved?: boolean;
+	/**
+	 * For a vacancy page: the fingerprint of the page's text from the last
+	 * fetch (`pageFingerprint()`), or null when it was not read.
+	 */
+	fingerprint?: () => string | null;
 };
 
 /**

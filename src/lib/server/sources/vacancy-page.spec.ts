@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { findAddress, pageBlocks, parseVacancyPage, vacancyPageAdapter } from './vacancy-page.ts';
+import {
+	findAddress,
+	pageBlocks,
+	pageFingerprint,
+	parseVacancyPage,
+	vacancyPageAdapter
+} from './vacancy-page.ts';
 
 // A made-up vacancy page in the shape a site builder produces: one <p> per
 // home, inside nested layout <div>s, with a menu and scripts around it.
@@ -124,5 +130,49 @@ describe('vacancyPageAdapter', () => {
 	it('fails when the page answers with an error', async () => {
 		const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response('', { status: 503 }));
 		await expect(adapter.fetchListings('pahitte_fastigheter', fetcher)).rejects.toThrow('503');
+	});
+
+	it('keeps the fingerprint of the last read, and none after a failed one', async () => {
+		const ok = vi.fn<typeof fetch>().mockResolvedValue(new Response(PAGE));
+		await adapter.fetchListings('pahitte_fastigheter', ok);
+		expect(adapter.fingerprint?.()).toBe(pageFingerprint(PAGE));
+		const failing = vi.fn<typeof fetch>().mockResolvedValue(new Response('', { status: 503 }));
+		await expect(adapter.fetchListings('pahitte_fastigheter', failing)).rejects.toThrow();
+		expect(adapter.fingerprint?.()).toBeNull();
+	});
+});
+
+describe('pageFingerprint', () => {
+	const fingerprint = pageFingerprint(PAGE);
+
+	it('changes when text outside the homes changes', () => {
+		const added = PAGE.replace(
+			'<p><span>Välkomna',
+			'<p><span>Nyhet: en trea på Påhitte Torget blir ledig i vår, hör av dig!</span></p><p><span>Välkomna'
+		);
+		expect(pageFingerprint(added)).not.toBe(fingerprint);
+	});
+
+	it('stays the same when a home is edited or taken down', () => {
+		expect(pageFingerprint(PAGE.replace('10&nbsp;300 kr', '10&nbsp;500 kr'))).toBe(fingerprint);
+		const taken = PAGE.replace(/<p><span>4 rum och kök[^]*?<\/p>/, '');
+		expect(parseVacancyPage(taken, landlord, landlord.vacancy_url, TODAY)).toHaveLength(1);
+		expect(pageFingerprint(taken)).toBe(fingerprint);
+	});
+
+	it('ignores dates and times, layout, scripts and the menu', () => {
+		const stamped = (stamp: string) => PAGE.replace('<p><br></p>', `<p>Uppdaterad ${stamp}</p>`);
+		expect(pageFingerprint(stamped('2026-12-19 14:05'))).toBe(
+			pageFingerprint(stamped('2026-12-20 08:30'))
+		);
+		expect(pageFingerprint(stamped('19 december 2026'))).toBe(
+			pageFingerprint(stamped('3 januari 2027'))
+		);
+		expect(pageFingerprint(PAGE.replace('window.x = "10 000 kr 3 rum"', 'window.x = 1'))).toBe(
+			fingerprint
+		);
+		expect(pageFingerprint(PAGE.replace('<div class="row">', '<div class="row wide">'))).toBe(
+			fingerprint
+		);
 	});
 });
