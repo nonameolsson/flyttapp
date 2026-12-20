@@ -1,7 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { databaseErrorCode } from '#lib/errors.ts';
 import { formText } from '#lib/form.ts';
-import { MAX_OWN_PLACES, parsePlaceForm, sortPlaces } from '#lib/places.ts';
+import { MAX_OWN_PLACES, parseCommuteForm, parsePlaceForm, sortPlaces } from '#lib/places.ts';
 import { runPlaces } from '#lib/server/operations.ts';
 import { geocodeAddress, travelTimesEnabled } from '#lib/server/places.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
@@ -13,13 +13,24 @@ import type { Actions, PageServerLoad } from './$types';
  * member can hide. The areas themselves come from the app layout.
  */
 export const load: PageServerLoad = async ({ locals }) => {
-	const { data, error } = await locals.supabase
-		.from('place')
-		.select('id, name, category, lat, lng, address, is_default, search_area_id, hidden')
-		.order('created_at');
+	const [{ data, error }, { data: commute }] = await Promise.all([
+		locals.supabase
+			.from('place')
+			.select('id, name, category, lat, lng, address, is_default, search_area_id, hidden')
+			.order('created_at'),
+		// The member's own commute settings (spec 6).
+		locals.supabase
+			.from('user_preferences')
+			.select(
+				'weight_commute, commute_mode, commute_target_min, commute_max_min, commute_place_ids'
+			)
+			.eq('user_id', locals.user!.id)
+			.single()
+	]);
 	if (error) console.error('Loading places failed', error.message);
 	const places = sortPlaces(data ?? []);
 	return {
+		commute,
 		ownPlaces: places.filter((place) => !place.is_default),
 		defaultPlaces: places.filter((place) => place.is_default),
 		travelTimes: travelTimesEnabled(),
@@ -103,6 +114,26 @@ export const actions: Actions = {
 			return fail(500, { actionError: true });
 		}
 		return { removed: true };
+	},
+
+	// The member's commute factor: which places, by which mode, and how long is fine.
+	commute: async ({ request, locals }) => {
+		const form = await request.formData();
+		const { data: places } = await locals.supabase.from('place').select('id').eq('hidden', false);
+		const parsed = parseCommuteForm(
+			form,
+			(places ?? []).map((place) => place.id)
+		);
+		if (!parsed.ok) return fail(400, { commuteErrors: parsed.errors });
+		const { error } = await locals.supabase
+			.from('user_preferences')
+			.update(parsed.value)
+			.eq('user_id', locals.user!.id);
+		if (error) {
+			console.error('Saving commute settings failed', error);
+			return fail(500, { commuteFailed: true });
+		}
+		return { commuteSaved: true };
 	},
 
 	// Default places are hidden or shown again, never removed.

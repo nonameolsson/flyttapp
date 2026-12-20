@@ -253,6 +253,11 @@ export type Database = {
 					rooms_max: number;
 					reminder_hours_before: number[];
 					reminder_saved_days: number;
+					/** The commute factor (spec 6): mode, target and maximum minutes, and places (empty: all own places). */
+					commute_mode: TravelMode;
+					commute_target_min: number;
+					commute_max_min: number;
+					commute_place_ids: string[];
 					updated_at: string;
 				};
 				Insert: never;
@@ -888,6 +893,11 @@ export type Database = {
 				Args: { p_area: string };
 				Returns: undefined;
 			};
+			/** Travel times by one mode to the chosen places (all own places when empty), per listing. */
+			commute_minutes: {
+				Args: { p_mode: TravelMode; p_places?: string[]; p_listings?: string[] | null };
+				Returns: { listing_id: string; minutes: (number | null)[] }[];
+			};
 			/** Server only (secret key): listings missing a travel time, per mode. */
 			pending_commute_times: {
 				Args: { p_household?: string | null; p_listing?: string | null; p_limit?: number };
@@ -1043,5 +1053,9 @@ export type PendingAlertRecipient = {
 		| 'renovation_year'
 		| 'available_from'
 		| 'first_seen_at'
-	> & { sources: Pick<ListingSource, 'posted_at'>[] })[];
+	> & {
+		sources: Pick<ListingSource, 'posted_at'>[];
+		/** Filled in by the server for the commute factor; not from pending_alerts(). */
+		commute?: (number | null)[] | null;
+	})[];
 };

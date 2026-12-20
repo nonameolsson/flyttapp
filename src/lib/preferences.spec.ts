@@ -186,6 +186,7 @@ describe('parseWeightsForm', () => {
 			weight_outdoor: '3',
 			weight_distance: '7',
 			weight_move_in: '5',
+			weight_commute: '2',
 			...overrides
 		};
 		for (const [key, value] of Object.entries(fields)) form.set(key, value);
@@ -200,7 +201,8 @@ describe('parseWeightsForm', () => {
 			weight_condition: 10,
 			weight_outdoor: 3,
 			weight_distance: 7,
-			weight_move_in: 5
+			weight_move_in: 5,
+			weight_commute: 2
 		});
 	});
 

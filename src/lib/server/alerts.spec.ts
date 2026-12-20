@@ -22,6 +22,7 @@ const preferences = {
 	weight_outdoor: 5,
 	weight_distance: 5,
 	weight_move_in: 5,
+	weight_commute: 0,
 	rent_min: 8000,
 	rent_max: 10000,
 	over_budget_pct: 10,

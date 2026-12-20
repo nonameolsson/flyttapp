@@ -9,6 +9,7 @@ import {
 } from '#lib/alerts.ts';
 import type { Database, Language } from '#lib/supabase/database.types.ts';
 import { recordNotifications } from './notifications.ts';
+import { loadCommute } from './places.ts';
 import type { PushSender, PushTarget } from './push.ts';
 
 /**
@@ -90,6 +91,18 @@ export async function sendAlerts(
 		const areas = (recipient.areas ?? []).map((area) => ({
 			center: { lat: area.center_lat, lng: area.center_lng }
 		}));
+		// The commute factor needs the cached travel times (spec 6, 7.8).
+		if (recipient.preferences.weight_commute > 0 && recipient.listings.length > 0) {
+			const commute = await loadCommute(
+				admin,
+				recipient.preferences,
+				recipient.listings.map((listing) => listing.id)
+			);
+			recipient.listings = recipient.listings.map((listing) => ({
+				...listing,
+				commute: commute[listing.id] ?? null
+			}));
+		}
 		const chosen = chooseAlerts(recipient, areas, now);
 		if (chosen.length === 0) continue;
 

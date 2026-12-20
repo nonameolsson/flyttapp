@@ -58,7 +58,8 @@
 				weight_condition: p.weight_condition,
 				weight_outdoor: p.weight_outdoor,
 				weight_distance: p.weight_distance,
-				weight_move_in: p.weight_move_in
+				weight_move_in: p.weight_move_in,
+				weight_commute: p.weight_commute
 			};
 		})
 	);

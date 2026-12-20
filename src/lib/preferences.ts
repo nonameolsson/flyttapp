@@ -189,7 +189,8 @@ export const WEIGHT_FIELDS = [
 	'weight_condition',
 	'weight_outdoor',
 	'weight_distance',
-	'weight_move_in'
+	'weight_move_in',
+	'weight_commute'
 ] as const;
 
 export type WeightField = (typeof WEIGHT_FIELDS)[number];
