@@ -1255,5 +1255,19 @@
 	"queue_reminder_overdue_body": "{queue} was due on {date}. Log in as soon as you can so you don't lose your queue time.",
 	"queue_listing_you": "You've been in {queue}'s queue since {month}.",
 	"queue_listing_member": "{name} has been in {queue}'s queue since {month}.",
-	"error_queue_member_not_in_household": "A queue can only belong to someone in the household."
+	"error_queue_member_not_in_household": "A queue can only belong to someone in the household.",
+	"status_next_applied": "We applied",
+	"status_next_viewing_booked": "We have a viewing",
+	"status_next_offered": "We got an offer",
+	"status_next_signed": "We signed",
+	"status_change": "Change",
+	"status_change_of": "Change status of {name}",
+	"status_remove": "Remove from saved",
+	"status_more": "More",
+	"status_more_of": "More choices for {name}",
+	"status_short_viewing_booked": "Viewing",
+	"status_short_signed": "Contract",
+	"status_button_label": "Status",
+	"status_sheet_close": "Close",
+	"status_viewing_save": "Save viewing"
 }

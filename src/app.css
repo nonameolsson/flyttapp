@@ -1802,6 +1802,28 @@ label.slider .muted {
 	text-overflow: ellipsis;
 }
 
+/* Every status, unfolded under the tag by "Change" */
+.status-panel {
+	position: relative;
+	z-index: 1;
+	margin-top: 0.4rem;
+	padding: 0.5rem 0 0.25rem;
+	border-top: 2px dashed var(--color-border);
+}
+
+.coupon-actions button.link.more {
+	padding-right: 1rem;
+	background: var(--chevron) no-repeat right center / 0.6rem;
+}
+
+.coupon-actions button.link.more[aria-expanded='true'] {
+	color: var(--color-text);
+}
+
+.stamp.status.ended {
+	color: var(--color-error);
+}
+
 /* Desktop: one frame for every page, so the header and the content's left
    edge never move between tabs. The feed fills the frame with two coupons
    side by side for comparing; every other page keeps a readable column,

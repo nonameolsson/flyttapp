@@ -1255,5 +1255,19 @@
 	"queue_reminder_overdue_body": "Datumet för {queue} var {date}. Logga in så snart du kan så att du inte förlorar din kötid.",
 	"queue_listing_you": "Du står i kön hos {queue} sedan {month}.",
 	"queue_listing_member": "{name} står i kön hos {queue} sedan {month}.",
-	"error_queue_member_not_in_household": "Kön kan bara gälla någon i hushållet."
+	"error_queue_member_not_in_household": "Kön kan bara gälla någon i hushållet.",
+	"status_next_applied": "Vi har sökt",
+	"status_next_viewing_booked": "Vi har visning",
+	"status_next_offered": "Vi fick erbjudande",
+	"status_next_signed": "Vi har skrivit på",
+	"status_change": "Ändra",
+	"status_change_of": "Ändra status för {name}",
+	"status_remove": "Ta bort ur sparade",
+	"status_more": "Mer",
+	"status_more_of": "Fler val för {name}",
+	"status_short_viewing_booked": "Visning",
+	"status_short_signed": "Kontrakt",
+	"status_button_label": "Status",
+	"status_sheet_close": "Stäng",
+	"status_viewing_save": "Spara visning"
 }

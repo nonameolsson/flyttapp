@@ -3,6 +3,7 @@ import {
 	currentStatus,
 	instantToLocal,
 	localToInstant,
+	nextStep,
 	parseNoteForm,
 	parseStatusForm,
 	stepIndex,
@@ -124,5 +125,19 @@ describe('stepIndex', () => {
 		expect(stepIndex('signed')).toBe(4);
 		expect(stepIndex('new')).toBe(-1);
 		expect(stepIndex('rejected')).toBe(-1);
+	});
+});
+
+describe('nextStep', () => {
+	it('moves one step along the search', () => {
+		expect(nextStep('saved')).toBe('applied');
+		expect(nextStep('applied')).toBe('viewing_booked');
+		expect(nextStep('offered')).toBe('signed');
+	});
+
+	it('has no next step after a contract, an ending or before saving', () => {
+		expect(nextStep('signed')).toBeNull();
+		expect(nextStep('rejected')).toBeNull();
+		expect(nextStep('new')).toBeNull();
 	});
 });

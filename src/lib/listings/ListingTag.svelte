@@ -18,7 +18,13 @@
 		typeLabel
 	} from '#lib/listings/labels.ts';
 	import type { FeedItem, FeedView } from '#lib/listings/feed.ts';
-	import StatusSelect from '#lib/listings/StatusSelect.svelte';
+	import { page } from '$app/state';
+	import { statusLabel } from '#lib/listings/labels.ts';
+	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
+	import StatusNext from '#lib/listings/status-ui/StatusNext.svelte';
+	import StatusRail from '#lib/listings/status-ui/StatusRail.svelte';
+	import StatusSheet from '#lib/listings/status-ui/StatusSheet.svelte';
+	import StatusChoices from '#lib/listings/status-ui/StatusChoices.svelte';
 	import RentCheckBadge from '#lib/listings/RentCheckBadge.svelte';
 	import { landOnce } from '#lib/motion/land-once.ts';
 	import { glow } from '#lib/theme/glow.svelte.ts';
@@ -65,6 +71,22 @@
 
 	let { listing, result, hidden, verdict: stamp, isNew, cost, check } = $derived(item);
 	let name = $derived(listingName(listing));
+
+	// Three status flows to choose between (?status-ui=1, 2 or 3); one stays.
+	let statusUi = $derived(page.url.searchParams.get('status-ui') ?? '3');
+	let statusOpen = $state(false);
+	let statusPick = $state<ListingStatusName | null>(null);
+	let ended = $derived(listing.status === 'rejected' || listing.status === 'declined');
+	// Variant 1 names the status in a stamp; the rail shows only an ending.
+	let statusStamp = $derived(
+		(statusUi === '1' &&
+			listing.status !== 'new' &&
+			!(listing.status === 'viewing_booked' && listing.viewingAt)) ||
+			(statusUi === '2' && ended)
+	);
+	let showRail = $derived(
+		statusUi === '2' && listing.status !== 'new' && !listing.notInterested && !compact
+	);
 
 	function postedAt(sources: { posted_at: string | null }[], fallback: string): string {
 		return (
@@ -138,8 +160,13 @@
 				{/if}
 			</p>
 		{/if}
-		{#if isNew || (listing.status === 'viewing_booked' && listing.viewingAt) || stamp}
+		{#if isNew || (listing.status === 'viewing_booked' && listing.viewingAt) || stamp || statusStamp}
 			<div class="stamps">
+				{#if statusStamp}
+					<span class="stamp status" class:ended>
+						{statusLabel[listing.status]()}
+					</span>
+				{/if}
 				{#if isNew}<span class="stamp new" {@attach landOnce(`${listing.id}:new`)}>
 						{m.listing_new()}
 					</span>{/if}
@@ -210,6 +237,15 @@
 				{/each}
 			</ul>
 		{/if}
+		{#if showRail}
+			<StatusRail
+				id={listing.id}
+				{name}
+				status={listing.status}
+				viewingAt={listing.viewingAt}
+				{timeZone}
+			/>
+		{/if}
 		<div class="coupon-foot">
 			{#if !compact}
 				<div class="badges">
@@ -271,10 +307,35 @@
 							</button>
 						</form>
 					{:else}
-						<form method="POST" action="?/status" use:enhance class="quick-status">
-							<input type="hidden" name="id" value={listing.id} />
-							<StatusSelect status={listing.status} label={m.feed_status_of({ name })} />
-						</form>
+						{#if statusUi === '1'}
+							<StatusNext
+								id={listing.id}
+								{name}
+								status={listing.status}
+								panelId="status-panel-{listing.id}"
+								bind:open={statusOpen}
+								bind:pick={statusPick}
+							/>
+						{:else if statusUi === '2'}
+							<button
+								type="button"
+								class="link more"
+								aria-expanded={statusOpen}
+								aria-controls="status-panel-{listing.id}"
+								aria-label={m.status_more_of({ name })}
+								onclick={() => (statusOpen = !statusOpen)}
+							>
+								{m.status_more()}
+							</button>
+						{:else if statusUi === '3'}
+							<StatusSheet
+								id={listing.id}
+								{name}
+								status={listing.status}
+								viewingAt={listing.viewingAt}
+								{timeZone}
+							/>
+						{/if}
 					{/if}
 					<form
 						method="POST"
@@ -293,5 +354,25 @@
 				{/if}
 			</div>
 		</div>
+		{#if (statusUi === '1' || statusUi === '2') && statusOpen && listing.status !== 'new'}
+			<div
+				id="status-panel-{listing.id}"
+				class="status-panel"
+				transition:slide={{ duration: prefersReducedMotion.current ? 0 : 200, easing: cubicOut }}
+			>
+				{#key statusPick}
+					<StatusChoices
+						id={listing.id}
+						status={listing.status}
+						viewingAt={listing.viewingAt}
+						{timeZone}
+						layout="chips"
+						endingsOnly={statusUi === '2'}
+						pick={statusPick}
+						ondone={() => (statusOpen = false)}
+					/>
+				{/key}
+			</div>
+		{/if}
 	</div>
 </li>
