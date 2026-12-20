@@ -4,7 +4,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
-	let { form }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 </script>
 
 <svelte:head>
@@ -13,6 +13,7 @@
 
 <main class="narrow door">
 	<h1>{m.onboarding_title()}</h1>
+	{#if data.leftNote}<p class="left-note" role="status">{data.leftNote}</p>{/if}
 	<p>{m.onboarding_intro()}</p>
 	<p>{m.onboarding_join_hint()}</p>
 	<form method="POST" action="?/create" use:enhance>
@@ -37,3 +38,14 @@
 		error={form && 'deleteError' in form ? form.deleteError : null}
 	/>
 </main>
+
+<style>
+	/* Why the person is here again: a plain slip, not a warning. */
+	.left-note {
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+		color: var(--color-text);
+		padding: 0.55rem 0.75rem;
+		border-radius: var(--radius);
+	}
+</style>
