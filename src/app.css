@@ -734,6 +734,24 @@ a {
 	border-bottom-color: var(--color-shell-text);
 }
 
+/* News in the changelog not seen on this device: a small dot above the end
+   of the tab's name. It takes no width, so the tabs still fit a phone. */
+.app-header nav a:has(.tab-new) {
+	position: relative;
+}
+
+.app-header nav .tab-new {
+	position: absolute;
+	top: 0.15rem;
+	/* Clear of the edge: on a phone the last tab can reach the screen's edge. */
+	right: 0.35rem;
+	width: 0.5rem;
+	height: 0.5rem;
+	border-radius: 50%;
+	background: var(--color-action);
+	box-shadow: 0 0 0 2px var(--color-shell);
+}
+
 /* Page loading: a white strip that runs along the red rule. It waits 150ms,
    so quick navigations show nothing, then eases towards the end without
    reaching it until the page arrives (the strip is then removed). */

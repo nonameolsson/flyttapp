@@ -225,6 +225,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   throws (`{ ok: false }` without a key, past the run's `createCallBudget()`
   cap, or on failure), so every AI feature must keep a non-AI fallback. Tests
   pass a `MockLanguageModelV4` from `ai/test` and need no key.
+- `CHANGELOG.md` and `src/lib/changelog/`: what the app gained, one entry per
+  feature (spec 7.16), read by `entries.ts` and shown on
+  `src/routes/(app)/settings/changelog/` (Nyheter); `seen.svelte.ts` marks the
+  Inställningar tab while this device has unseen entries.
 - `src/lib/messages.ts`: application message templates and their placeholders
   (spec 7.6), filled in on the listing page (`MessageComposer.svelte`).
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
@@ -408,6 +412,12 @@ secrets. Use made-up sample data in fixtures and examples.
   staging), and to production (`npx supabase db push --remote`) before the
   next release, or the deployed code breaks against the old schema. After merging, confirm it
   is applied with a read-only check (see Debugging production).
+
+- **A feature carries its changelog entry.** A pull request that changes what
+  a member can do or see adds an entry at the top of `CHANGELOG.md` (in
+  Swedish; the app shows it under Inställningar > Nyheter, spec 7.16), or
+  says `Changelog: none, <why>` in its body. The `Changelog` workflow checks
+  it. See `docs/agents/changelog.md`.
 
 - Small pull requests, one feature or spec change each, opened as drafts.
 - Write commit messages and code comments in English.
