@@ -121,6 +121,7 @@ is empty. `src/env.ts` declares them.
 | `VAPID_SUBJECT` | Push alerts (optional) | Empty; defaults to the app URL |
 | `GITHUB_ISSUES_TOKEN` | Opening adapter issues from `/admin/landlords` | Empty. With a token, a landlord you add locally opens a real issue on GitHub. |
 | `ORS_API_KEY` | Address lookup for places and travel times (spec 7.8) | Empty: places are added with coordinates and get no travel times. Or a free key of your own from openrouteservice.org (its daily quota is shared by everything using the key). |
+| `ANTHROPIC_API_KEY` | The AI features (spec 9): reading listings, smarter paste, application drafts | Empty: AI is off and the app works as before. Tests use a mock model and never need a key. Or a key of your own from console.anthropic.com (calls are billed to it). |
 
 Push notifications need a secure origin. `http://localhost` counts as one in
 desktop browsers, so you can test them on your computer, but not on a phone

@@ -1,6 +1,7 @@
 // Rules for the listing feed (spec 7.2) that don't depend on the page: which
 // listings count as new, which stamp a coupon gets, and filters in the URL.
 import type { MonthlyCost, RentCheck } from '#lib/costs.ts';
+import type { RatingMark } from '#lib/ratings.ts';
 import type { ScoredListing } from '#lib/scoring.ts';
 import type {
 	Listing,
@@ -30,6 +31,8 @@ export type FeedListing = Pick<
 	status: ListingStatusName;
 	viewingAt: string | null;
 	notInterested: boolean;
+	/** The household's rating after a viewing, for the saved view (spec 7.15). */
+	rating?: RatingMark | null;
 };
 
 /**

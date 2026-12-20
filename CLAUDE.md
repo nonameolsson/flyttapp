@@ -52,7 +52,9 @@ a scoring factor with per-member places, mode and target times
 (`commute_minutes()`, `loadCommute()`). Housing queues
 (spec 7.14) are built early: each member notes their queues and renewal
 interval under Sökning > Köer and is reminded before a renewal, in the same
-hourly run as the listing reminders.
+hourly run as the listing reminders. After a viewing each member rates a
+listing on their own (spec 7.15, `listing_rating`), blind until both have
+rated (`listing_ratings()`), and the listing page shows where they agree.
 
 - The stack is decided (spec sections 9 and 13): **SvelteKit 3 with
   TypeScript** as a PWA, **Supabase** (Postgres, Auth, row-level security,
@@ -199,6 +201,15 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   database decides which reminders are due (`pending_queue_reminders()`);
   `src/lib/server/queue-reminders.ts` sends them after the listing
   reminders, logged in `queue_reminder`. The app never computes queue points.
+- `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
+  aspects, the form, `agreement()` and the saved view's mark; the card is
+  `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.
+- `src/lib/server/ai.ts`: the AI features' one entry point (spec 9; Vercel
+  AI SDK with Claude through `@ai-sdk/anthropic`, `ANTHROPIC_API_KEY`).
+  `generateStructured()` asks for one zod-validated JSON answer and never
+  throws (`{ ok: false }` without a key, past the run's `createCallBudget()`
+  cap, or on failure), so every AI feature must keep a non-AI fallback. Tests
+  pass a `MockLanguageModelV4` from `ai/test` and need no key.
 - `src/lib/messages.ts`: application message templates and their placeholders
   (spec 7.6), filled in on the listing page (`MessageComposer.svelte`).
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition

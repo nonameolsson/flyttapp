@@ -241,7 +241,7 @@ create policy "Members can clear their household's checklist"
 -- Download my data
 -- ---------------------------------------------------------------------------
 
--- Same as before (20261219550000_housing_queues.sql), plus
+-- Same as before (20261220560000_listing_rating.sql), plus
 -- "application_check" (the household's, the other member's as "other member").
 create or replace function public.export_my_data()
 returns jsonb
@@ -371,6 +371,23 @@ begin
 							)
 						from public.listing_hidden hd
 						where hd.listing_id = l.id and hd.household_id = v_household_id
+					),
+					'listing_rating', (
+						select coalesce(jsonb_agg(
+								private.export_row(
+									to_jsonb(r), v_user_id,
+									array['household_id', 'listing_id'], array['user_id']
+								) order by r.user_id = v_user_id desc, r.updated_at
+							), '[]')
+						from public.listing_rating r
+						where r.listing_id = l.id and r.household_id = v_household_id
+							and (
+								r.user_id = v_user_id
+								or exists (
+									select 1 from public.listing_rating mine
+									where mine.listing_id = l.id and mine.user_id = v_user_id
+								)
+							)
 					)
 				)
 				order by l.first_seen_at, l.id
@@ -513,4 +530,3 @@ begin
 	);
 end;
 $$;
-
