@@ -195,6 +195,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   database decides which reminders are due (`pending_queue_reminders()`);
   `src/lib/server/queue-reminders.ts` sends them after the listing
   reminders, logged in `queue_reminder`. The app never computes queue points.
+- `src/lib/server/ai.ts`: the AI features' one entry point (spec 9; Vercel
+  AI SDK with Claude through `@ai-sdk/anthropic`, `ANTHROPIC_API_KEY`).
+  `generateStructured()` asks for one zod-validated JSON answer and never
+  throws (`{ ok: false }` without a key, past the run's `createCallBudget()`
+  cap, or on failure), so every AI feature must keep a non-AI fallback. Tests
+  pass a `MockLanguageModelV4` from `ai/test` and need no key.
 - `src/lib/messages.ts`: application message templates and their placeholders
   (spec 7.6), filled in on the listing page (`MessageComposer.svelte`).
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
