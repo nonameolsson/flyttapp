@@ -9,36 +9,50 @@ import { m } from '#lib/paraglide/messages.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params, url }) => {
-	const [listingResult, preferencesResult, membersResult, templatesResult, linksResult, money] =
-		await Promise.all([
-			locals.supabase
-				.from('listing')
-				.select(
-					`*, listing_source (source, url, posted_at), listing_image (url, position),
+	const [
+		listingResult,
+		preferencesResult,
+		membersResult,
+		templatesResult,
+		linksResult,
+		money,
+		queuesResult
+	] = await Promise.all([
+		locals.supabase
+			.from('listing')
+			.select(
+				`*, listing_source (source, url, posted_at), listing_image (url, position),
 				listing_status (id, status, viewing_at, changed_by, changed_at),
 				listing_note (id, author_id, body, created_at),
 				listing_hidden (hidden_by, hidden_at)`
-				)
-				.eq('id', params.id)
-				.maybeSingle(),
-			locals.supabase.from('user_preferences').select('*').eq('user_id', locals.user!.id).single(),
-			// RLS returns the user and the other household member.
-			locals.supabase.from('profile').select('id, display_name, email').order('created_at'),
-			// Application messages (spec 7.6): the household's templates and its
-			// active links to the landlord summary.
-			locals.supabase
-				.from('message_template')
-				.select('id, name, body_sv, body_en')
-				.order('created_at'),
-			locals.supabase
-				.from('share_link')
-				.select('id, token, label, language, created_at, expires_at')
-				.is('revoked_at', null)
-				.gt('expires_at', new Date().toISOString())
-				.order('created_at', { ascending: false }),
-			// Cost estimates and the rent-to-income limit (spec 7.2, 7.5).
-			loadMoney(locals.supabase)
-		]);
+			)
+			.eq('id', params.id)
+			.maybeSingle(),
+		locals.supabase.from('user_preferences').select('*').eq('user_id', locals.user!.id).single(),
+		// RLS returns the user and the other household member.
+		locals.supabase.from('profile').select('id, display_name, email').order('created_at'),
+		// Application messages (spec 7.6): the household's templates and its
+		// active links to the landlord summary.
+		locals.supabase
+			.from('message_template')
+			.select('id, name, body_sv, body_en')
+			.order('created_at'),
+		locals.supabase
+			.from('share_link')
+			.select('id, token, label, language, created_at, expires_at')
+			.is('revoked_at', null)
+			.gt('expires_at', new Date().toISOString())
+			.order('created_at', { ascending: false }),
+		// Cost estimates and the rent-to-income limit (spec 7.2, 7.5).
+		loadMoney(locals.supabase),
+		// The household's queues with catalog landlords (spec 7.14), matched
+		// to the listing's sources below.
+		locals.supabase
+			.from('housing_queue')
+			.select('id, user_id, landlord_id, joined_on')
+			.not('landlord_id', 'is', null)
+			.order('joined_on')
+	]);
 
 	if (listingResult.error) {
 		// An invalid id is not a server error.
@@ -64,6 +78,12 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		listing_hidden,
 		...listing
 	} = listingResult.data;
+	// A queue error only hides the "in the queue since" line.
+	if (queuesResult.error) console.error('Loading queues failed', queuesResult.error.message);
+	const sourceIds = new Set<string>(listing_source.map((s) => s.source));
+	const queues = (queuesResult.data ?? []).filter(
+		(queue) => queue.landlord_id && sourceIds.has(queue.landlord_id)
+	);
 	// Travel times for the commute factor (spec 6, 7.8).
 	const commute = await loadCommute(locals.supabase, preferencesResult.data, [listing.id]);
 	const history = [...listing_status].sort((a, b) => b.changed_at.localeCompare(a.changed_at));
@@ -93,6 +113,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			...link,
 			url: new URL(`/s/${token}`, url.origin).href
 		})),
+		queues,
 		// Streamed: missing travel times are computed first, which can take a moment (spec 7.8).
 		travel: loadListingTravel(locals.supabase, listing)
 	};

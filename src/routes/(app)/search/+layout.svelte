@@ -7,7 +7,8 @@
 	let { children }: LayoutProps = $props();
 
 	// The search in parts: your own wishes, the household's areas, the places
-	// travel times are measured to, and its landlords (spec 7.2, 7.8, 7.10).
+	// travel times are measured to, its landlords, and the housing queues the
+	// members are in (spec 7.2, 7.8, 7.10, 7.14).
 	const sections: Section[] = $derived([
 		{
 			route: '/(app)/search',
@@ -28,6 +29,11 @@
 			route: '/(app)/search/landlords',
 			href: resolve('/(app)/search/landlords'),
 			label: m.search_nav_landlords()
+		},
+		{
+			route: '/(app)/search/queues',
+			href: resolve('/(app)/search/queues'),
+			label: m.search_nav_queues()
 		}
 	]);
 </script>

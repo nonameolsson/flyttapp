@@ -282,7 +282,10 @@ export function reminderPayloads(
 }
 
 /** True when it is the member's quiet hours now, so reminders wait. */
-export function remindersHeld(preferences: Preferences, now = new Date()): boolean {
+export function remindersHeld(
+	preferences: Pick<Preferences, 'quiet_hours_start' | 'quiet_hours_end' | 'time_zone'>,
+	now = new Date()
+): boolean {
 	return isQuietTime(
 		now,
 		preferences.quiet_hours_start,

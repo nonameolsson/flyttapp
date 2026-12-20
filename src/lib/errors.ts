@@ -20,7 +20,8 @@ const DATABASE_ERRORS = {
 	default_place_locked: () => m.error_default_place_locked(),
 	unknown_landlord: () => m.error_unknown_landlord(),
 	landlord_exists: () => m.error_landlord_exists(),
-	too_many_suggestions: () => m.error_too_many_suggestions()
+	too_many_suggestions: () => m.error_too_many_suggestions(),
+	queue_member_not_in_household: () => m.error_queue_member_not_in_household()
 } as const;
 
 export type DatabaseErrorCode = keyof typeof DATABASE_ERRORS;

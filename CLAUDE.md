@@ -45,7 +45,10 @@ own places and each search area's default places (OpenStreetMap) under
 Sökning > Platser, and walking, cycling and driving times per listing from
 OpenRouteService (`ORS_API_KEY`), cached in `commute_time`; commute time is
 a scoring factor with per-member places, mode and target times
-(`commute_minutes()`, `loadCommute()`).
+(`commute_minutes()`, `loadCommute()`). Housing queues
+(spec 7.14) are built early: each member notes their queues and renewal
+interval under Sökning > Köer and is reminded before a renewal, in the same
+hourly run as the listing reminders.
 
 - The stack is decided (spec sections 9 and 13): **SvelteKit 3 with
   TypeScript** as a PWA, **Supabase** (Postgres, Auth, row-level security,
@@ -94,7 +97,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   shared with admin), each in its own `+layout.svelte`:
   `src/routes/(app)/search/` (Önskemål on `/search`, a member's own rent,
   rooms, distance and move-in; `areas/` a list, and `areas/[id]` to add or
-  edit one; `places/` own and default places for travel times; `landlords/` suggestions; `towns/` the town picker's API),
+  edit one; `places/` own and default places for travel times; `landlords/` suggestions;
+  `queues/` housing queues; `towns/` the town picker's API),
   `finances/` (Inkomster on `/finances`, `costs/` monthly cost estimates and the
   income multiple, `summary/` the landlord summary, `templates/` message
   templates) and `settings/` (Notiser on `/settings`, `household/` members and
@@ -186,6 +190,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   settings for the commute factor; `loadCommute()` gives the feed, compare,
   listing page and alerts the minutes `scoreListing()` needs. The hourly run
   computes travel times before alerts.
+- `src/lib/queues.ts`: housing queues (spec 7.14): time in the queue, the
+  next renewal date and its state, the form and the reminder text. The
+  database decides which reminders are due (`pending_queue_reminders()`);
+  `src/lib/server/queue-reminders.ts` sends them after the listing
+  reminders, logged in `queue_reminder`. The app never computes queue points.
 - `src/lib/messages.ts`: application message templates and their placeholders
   (spec 7.6), filled in on the listing page (`MessageComposer.svelte`).
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
