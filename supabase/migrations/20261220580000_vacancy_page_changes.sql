@@ -60,9 +60,8 @@ comment on table public.vacancy_page_notice is
 
 create index vacancy_page_notice_user_id_idx on public.vacancy_page_notice (user_id);
 
--- Vacancy page changes are also kept in the in-app list. 'member_left' is
--- the kind added by 20261219560000_left_household_notice.sql (issue #85),
--- kept here so either order of applying the two leaves both allowed.
+-- Vacancy page changes are also kept in the in-app list (the kinds of
+-- 20261219560000_left_household_notice.sql, plus 'vacancy_page').
 alter table public.notification
 	drop constraint notification_kind_check,
 	add constraint notification_kind_check check (
@@ -251,7 +250,7 @@ grant select, insert, update, delete on public.vacancy_page_notice to service_ro
 -- Download my data
 -- ---------------------------------------------------------------------------
 
--- Same as before (20261219550000_housing_queues.sql), plus
+-- Same as before (20261220560000_listing_rating.sql), plus
 -- "vacancy_page_notice" (the user's own).
 create or replace function public.export_my_data()
 returns jsonb
@@ -370,6 +369,23 @@ begin
 							)
 						from public.listing_hidden hd
 						where hd.listing_id = l.id and hd.household_id = v_household_id
+					),
+					'listing_rating', (
+						select coalesce(jsonb_agg(
+								private.export_row(
+									to_jsonb(r), v_user_id,
+									array['household_id', 'listing_id'], array['user_id']
+								) order by r.user_id = v_user_id desc, r.updated_at
+							), '[]')
+						from public.listing_rating r
+						where r.listing_id = l.id and r.household_id = v_household_id
+							and (
+								r.user_id = v_user_id
+								or exists (
+									select 1 from public.listing_rating mine
+									where mine.listing_id = l.id and mine.user_id = v_user_id
+								)
+							)
 					)
 				)
 				order by l.first_seen_at, l.id
@@ -518,4 +534,3 @@ begin
 	);
 end;
 $$;
-

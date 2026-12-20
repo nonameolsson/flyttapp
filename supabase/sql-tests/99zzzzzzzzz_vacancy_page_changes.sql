@@ -6,22 +6,22 @@
 \set QUIET on
 
 insert into auth.users (id, email) values
-	('00000000-0000-0000-0000-000000000601', 'ada@example.com'),
-	('00000000-0000-0000-0000-000000000602', 'bo@example.com'),
-	('00000000-0000-0000-0000-000000000603', 'cy@example.com');
+	('00000000-0000-0000-0000-000000000a51', 'ada.vakans@example.com'),
+	('00000000-0000-0000-0000-000000000a52', 'bo.vakans@example.com'),
+	('00000000-0000-0000-0000-000000000a53', 'cy.vakans@example.com');
 
 insert into public.landlord (id, name, municipality, website, vacancy_url)
 values ('exempel_hyr', 'Exempel Hyr', 'Påhittby', 'https://exempel.example',
 	'https://exempel.example/lediga');
 
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000603"}', false);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000a53"}', false);
 set role authenticated;
 select public.create_household('Cys hushåll');
 insert into public.search_area (name, center_lat, center_lng) values ('Annanstad', 57.0, 12.0);
 
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000601"}', false);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000a51"}', false);
 select public.create_household('Adas hushåll');
-select public.invite_household_member('bo@example.com');
+select public.invite_household_member('bo.vakans@example.com');
 insert into public.search_area (name, center_lat, center_lng, landlords)
 values ('Påhittby', 55.5, 14.0, array['exempel_hyr']);
 
@@ -84,14 +84,14 @@ create temporary table pending as
 		c ->> 'landlord_id' as landlord_id, c ->> 'landlord' as landlord
 	from jsonb_array_elements(public.pending_vacancy_page_notices()) r,
 		jsonb_array_elements(r -> 'changes') c
-	where r ->> 'user_id' like '00000000-0000-0000-0000-0000000006%';
+	where r ->> 'user_id' like '00000000-0000-0000-0000-000000000a5%';
 reset role;
 
 select test.assert(
 	(select count(*) = 2
 		and bool_and(landlord = 'Exempel Hyr' and landlord_id = 'exempel_hyr')
 		and bool_and(user_id in (
-			'00000000-0000-0000-0000-000000000601', '00000000-0000-0000-0000-000000000602'))
+			'00000000-0000-0000-0000-000000000a51', '00000000-0000-0000-0000-000000000a52'))
 		from pending),
 	'both members of the following household hear of the change, the other household does not'
 );
@@ -99,13 +99,13 @@ select test.assert(
 -- Once Ada is told, only Bo is pending.
 insert into public.vacancy_page_notice (change_id, user_id, sent_at)
 select change_id::uuid, user_id, now() from pending
-where user_id = '00000000-0000-0000-0000-000000000601';
+where user_id = '00000000-0000-0000-0000-000000000a51';
 
 set role service_role;
 select test.assert(
-	(select array_agg(r ->> 'user_id') = array['00000000-0000-0000-0000-000000000602']
+	(select array_agg(r ->> 'user_id') = array['00000000-0000-0000-0000-000000000a52']
 		from jsonb_array_elements(public.pending_vacancy_page_notices()) r
-		where r ->> 'user_id' like '00000000-0000-0000-0000-0000000006%'),
+		where r ->> 'user_id' like '00000000-0000-0000-0000-000000000a5%'),
 	'a member is told about a change once'
 );
 reset role;
@@ -116,7 +116,7 @@ set role service_role;
 select test.assert(
 	not exists (
 		select 1 from jsonb_array_elements(public.pending_vacancy_page_notices()) r
-		where r ->> 'user_id' like '00000000-0000-0000-0000-0000000006%'
+		where r ->> 'user_id' like '00000000-0000-0000-0000-000000000a5%'
 	),
 	'no notices for a landlord without a vacancy page'
 );
@@ -124,7 +124,7 @@ reset role;
 update public.landlord set vacancy_url = 'https://exempel.example/lediga' where id = 'exempel_hyr';
 
 -- Ada reads her own notices only; the in-app list takes the new kind.
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000601"}', false);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000a51"}', false);
 set role authenticated;
 select test.assert(
 	(select count(*) = 1 from public.vacancy_page_notice),
@@ -136,7 +136,7 @@ select test.assert(
 );
 reset role;
 insert into public.notification (user_id, kind, title, body, url)
-values ('00000000-0000-0000-0000-000000000601', 'vacancy_page', 'Exempel Hyr har uppdaterat sin vakanssida',
+values ('00000000-0000-0000-0000-000000000a51', 'vacancy_page', 'Exempel Hyr har uppdaterat sin vakanssida',
 	'Titta själv.', '/landlords/exempel_hyr/vacancies');
 
 -- Admins see each page's changes.

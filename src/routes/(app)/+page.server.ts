@@ -7,6 +7,7 @@ import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 import { parseWeightsForm } from '#lib/preferences.ts';
 import { formText } from '#lib/form.ts';
 import { loadCommute } from '#lib/server/places.ts';
+import { ratingMarks, type RatingMark } from '#lib/ratings.ts';
 import { householdKeys, sourceHealth, type HealthRun } from '#lib/server/sources/health.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -55,6 +56,21 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 			? await loadCommute(locals.supabase, preferencesResult.data)
 			: {};
 
+	// Ratings after a viewing for the saved view's mark (spec 7.15). Only
+	// listings past "new" can have one worth showing.
+	const ratedIds = listingsResult.data
+		.filter((row) => (currentStatus(row.listing_status)?.status ?? 'new') !== 'new')
+		.map((row) => row.id);
+	let marks: Record<string, RatingMark> = {};
+	if (ratedIds.length > 0) {
+		const { data: ratings, error: ratingsError } = await locals.supabase.rpc('listing_ratings', {
+			p_listings: ratedIds
+		});
+		// The mark is a nicety: without it the saved view still works.
+		if (ratingsError) console.error('Loading ratings failed', ratingsError.message);
+		marks = ratingMarks(ratings ?? []);
+	}
+
 	// Scores are computed in the page, so slider changes re-rank at once. The
 	// description is replaced by what scoring needs from it, to keep the page small.
 	const listings = listingsResult.data.map(
@@ -77,7 +93,8 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 				status: status?.status ?? 'new',
 				viewingAt: status?.viewing_at ?? null,
 				notInterested: listing_hidden !== null,
-				commute: commute[listing.id] ?? null
+				commute: commute[listing.id] ?? null,
+				rating: marks[listing.id] ?? null
 			};
 		}
 	);

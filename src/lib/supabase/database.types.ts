@@ -650,6 +650,21 @@ export type Database = {
 					}
 				];
 			};
+			/** Each member's own rating after a viewing (spec 7.15); RLS shows only the member's own rows. */
+			listing_rating: {
+				Row: ListingRatingRow;
+				Insert: ListingRatingFields & { listing_id: string };
+				Update: ListingRatingFields & { listing_id?: string };
+				Relationships: [
+					{
+						foreignKeyName: 'listing_rating_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
 			queue_reminder: {
 				Row: {
 					id: string;
@@ -967,6 +982,11 @@ export type Database = {
 				Args: { p_mode: TravelMode; p_places?: string[]; p_listings?: string[] | null };
 				Returns: { listing_id: string; minutes: (number | null)[] }[];
 			};
+			/** The household's ratings of these listings; the other member's values only once the caller has rated (spec 7.15). */
+			listing_ratings: {
+				Args: { p_listings: string[] };
+				Returns: ListingRatingView[];
+			};
 			/** Server only (secret key): listings missing a travel time, per mode. */
 			pending_commute_times: {
 				Args: { p_household?: string | null; p_listing?: string | null; p_limit?: number };
@@ -1132,6 +1152,39 @@ export type HousingQueueRow = Required<HousingQueueFields> & {
 	user_id: string;
 	joined_on: string;
 	created_at: string;
+	updated_at: string;
+};
+
+/** The values of a rating after a viewing, 1 to 5 each (spec 7.15). */
+export type ListingRatingFields = {
+	overall?: number | null;
+	light?: number | null;
+	layout?: number | null;
+	condition?: number | null;
+	kitchen_bath?: number | null;
+	noise?: number | null;
+	neighbourhood?: number | null;
+	/** Balcony or garden. */
+	outdoor?: number | null;
+	storage?: number | null;
+	comment?: string | null;
+};
+
+export type ListingRatingRow = Required<ListingRatingFields> & {
+	listing_id: string;
+	household_id: string;
+	user_id: string;
+	updated_at: string;
+};
+
+/** One row of public.listing_ratings(): values are null unless `revealed`. */
+export type ListingRatingView = Required<ListingRatingFields> & {
+	listing_id: string;
+	user_id: string;
+	/** The caller's own rating. */
+	own: boolean;
+	/** False for the other member's rating while the caller has not rated. */
+	revealed: boolean;
 	updated_at: string;
 };
 

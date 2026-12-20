@@ -6,6 +6,7 @@ import { currentStatus, parseNoteForm, parseStatusForm } from '#lib/listings/sta
 import { formText } from '#lib/form.ts';
 import { parseSentForm, shouldMarkApplied } from '#lib/messages.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { parseRatingForm, splitRatings } from '#lib/ratings.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params, url }) => {
@@ -16,7 +17,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		templatesResult,
 		linksResult,
 		money,
-		queuesResult
+		queuesResult,
+		ratingsResult
 	] = await Promise.all([
 		locals.supabase
 			.from('listing')
@@ -51,7 +53,10 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			.from('housing_queue')
 			.select('id, user_id, landlord_id, joined_on')
 			.not('landlord_id', 'is', null)
-			.order('joined_on')
+			.order('joined_on'),
+		// Ratings after a viewing (spec 7.15): the database leaves out the
+		// other member's values until this member has rated.
+		locals.supabase.rpc('listing_ratings', { p_listings: [params.id] })
 	]);
 
 	if (listingResult.error) {
@@ -78,6 +83,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		listing_hidden,
 		...listing
 	} = listingResult.data;
+	// A rating error only hides the rating card's values.
+	if (ratingsResult.error) console.error('Loading ratings failed', ratingsResult.error.message);
 	// A queue error only hides the "in the queue since" line.
 	if (queuesResult.error) console.error('Loading queues failed', queuesResult.error.message);
 	const sourceIds = new Set<string>(listing_source.map((s) => s.source));
@@ -87,6 +94,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	// Travel times for the commute factor (spec 6, 7.8).
 	const commute = await loadCommute(locals.supabase, preferencesResult.data, [listing.id]);
 	const history = [...listing_status].sort((a, b) => b.changed_at.localeCompare(a.changed_at));
+	const status = currentStatus(history);
 	return {
 		listing: {
 			...listing,
@@ -96,8 +104,11 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			deposit: detectDeposit(`${listing.title ?? ''}\n${listing.description ?? ''}`),
 			images: [...listing_image].sort((a, b) => a.position - b.position).map((i) => i.url)
 		},
-		status: currentStatus(history),
+		status,
 		history,
+		ratings: splitRatings(ratingsResult.data ?? []),
+		// Decided here, so the page renders the same on the server and in the browser.
+		viewingPassed: Boolean(status?.viewing_at && new Date(status.viewing_at) < new Date()),
 		notes: [...listing_note].sort((a, b) => a.created_at.localeCompare(b.created_at)),
 		hidden: listing_hidden,
 		members: Object.fromEntries(
@@ -189,6 +200,35 @@ export const actions: Actions = {
 			}
 		}
 		return { sentSaved: true };
+	},
+
+	/** The member's own rating after a viewing (spec 7.15), saved over any earlier one. */
+	rate: async ({ request, locals, params }) => {
+		const parsed = parseRatingForm(await request.formData());
+		if (!parsed.ok) return fail(400, { ratingError: parsed.reason });
+
+		const { error: saveError } = await locals.supabase
+			.from('listing_rating')
+			.upsert({ listing_id: params.id, ...parsed.rating }, { onConflict: 'listing_id,user_id' });
+		if (saveError) {
+			console.error('Saving rating failed', saveError.code, saveError.message);
+			return fail(500, { ratingError: 'invalid' as const });
+		}
+		return { ratingSaved: true };
+	},
+
+	deleteRating: async ({ locals, params }) => {
+		// RLS allows deleting only the member's own rating.
+		const { error: deleteError } = await locals.supabase
+			.from('listing_rating')
+			.delete()
+			.eq('listing_id', params.id)
+			.eq('user_id', locals.user!.id);
+		if (deleteError) {
+			console.error('Deleting rating failed', deleteError.code, deleteError.message);
+			return fail(500, { ratingError: 'invalid' as const });
+		}
+		return { ratingDeleted: true };
 	},
 
 	deleteNote: async ({ request, locals, params }) => {
