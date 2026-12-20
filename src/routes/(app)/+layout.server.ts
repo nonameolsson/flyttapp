@@ -1,5 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { areaFromRow } from '#lib/area.ts';
+import { SHIPPED_ANCHORS } from '#lib/changelog/shipped.ts';
 import { NOTIFICATIONS_DEPENDENCY } from '#lib/notifications.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { isAdmin } from '#lib/server/admin.ts';
@@ -60,6 +61,8 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends }) 
 		areas: areaRows.map(areaFromRow),
 		isAdmin: admin,
 		landlordNames: landlordRows ?? [],
-		unreadNotifications: unreadNotifications ?? 0
+		unreadNotifications: unreadNotifications ?? 0,
+		// The changelog's addresses, newest first, so the tabs can mark what this device has not seen.
+		changelogAnchors: SHIPPED_ANCHORS
 	};
 };
