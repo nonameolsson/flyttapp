@@ -99,7 +99,33 @@ export type SummaryField =
 	| 'housing'
 	| 'references'
 	| 'pets_smoking'
-	| 'intro';
+	| 'intro'
+	| 'documents';
+
+/** A document landlords usually ask for, on the "ready to apply" checklist (spec 7.5). */
+export type ApplicationItem =
+	| 'id'
+	| 'employment_certificate'
+	| 'income_proof'
+	| 'references'
+	| 'credit_check'
+	| 'previous_landlord';
+
+/** Whether a member has one document ready. The document itself is never stored. */
+export type ApplicationCheckRow = {
+	household_id: string;
+	user_id: string;
+	item: ApplicationItem;
+	ready: boolean;
+	/** When the member got the document. */
+	ready_on: string | null;
+	note: string | null;
+	updated_by: string | null;
+	updated_at: string;
+};
+
+/** A document marked ready, as the summary lists it: name and date only. */
+export type SummaryDocumentEntry = { item: ApplicationItem; ready_on?: string };
 
 /** Savings as a range in SEK; a null upper bound means "and above". */
 export type SavingsBand = [number, number | null];
@@ -118,6 +144,8 @@ export type SummaryMember = {
 	reference_info?: string;
 	pets?: string;
 	smoking?: boolean;
+	/** The documents marked ready, in checklist order (the `documents` group). */
+	documents?: SummaryDocumentEntry[];
 };
 
 /** What preview_summary() and shared_summary() return: only the chosen fields. */
@@ -198,6 +226,9 @@ export type Database = {
 					areas_changed_at: string | null;
 					/** When a fetch for the household's areas last started. */
 					areas_fetched_at: string | null;
+					/** The default summary options (spec 7.5); null until saved. */
+					summary_fields: SummaryField[] | null;
+					summary_language: Language | null;
 				};
 				Insert: never;
 				Update: {
@@ -212,6 +243,8 @@ export type Database = {
 					move_in_deposit_months?: number;
 					move_in_moving_help?: number;
 					move_in_other?: number;
+					summary_fields?: SummaryField[] | null;
+					summary_language?: Language | null;
 				};
 				Relationships: [];
 			};
@@ -691,6 +724,18 @@ export type Database = {
 				Row: FinanceProfileRow;
 				Insert: { user_id: string } & FinanceFields;
 				Update: FinanceFields;
+				Relationships: [];
+			};
+			application_check: {
+				Row: ApplicationCheckRow;
+				Insert: {
+					user_id: string;
+					item: ApplicationItem;
+					ready?: boolean;
+					ready_on?: string | null;
+					note?: string | null;
+				};
+				Update: { ready?: boolean; ready_on?: string | null; note?: string | null };
 				Relationships: [];
 			};
 			message_template: {

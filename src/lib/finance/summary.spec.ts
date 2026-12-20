@@ -71,6 +71,48 @@ describe('buildSummary', () => {
 		expect(doc.empty).toBe(true);
 	});
 
+	it('lists the documents sent separately, with names and dates', () => {
+		const withDocuments: SummaryPayload = {
+			fields: ['names', 'documents'],
+			members: [
+				{
+					name: 'Alice',
+					documents: [{ item: 'id' }, { item: 'employment_certificate', ready_on: '2026-11-02' }]
+				},
+				{ documents: [{ item: 'income_proof', ready_on: '2026-12-01' }] }
+			]
+		};
+		const sv = buildSummary(withDocuments, { locale: 'sv' });
+		expect(sv.documents?.heading).toBe('Bifogas separat');
+		expect(sv.documents?.lines).toEqual([
+			'Id-handling (Alice)',
+			'Anställningsintyg (Alice), daterat 2 november 2026',
+			'Lönebesked eller inkomstintyg (Person 2), daterat 1 december 2026'
+		]);
+		expect(sv.empty).toBe(false);
+
+		const en = buildSummary(withDocuments, { locale: 'en' });
+		expect(en.documents?.heading).toBe('Sent separately');
+		expect(en.documents?.lines[1]).toBe('Employment certificate (Alice), dated 2 November 2026');
+	});
+
+	it('has no documents section without ready documents', () => {
+		expect(buildSummary(payload, { locale: 'sv' }).documents).toBeNull();
+		expect(buildSummary({ fields: ['documents'], members: [{}] }, { locale: 'sv' }).empty).toBe(
+			true
+		);
+	});
+
+	it('names the listing when made for one', () => {
+		expect(buildSummary(payload, { locale: 'sv', listing: 'Storgatan 1' }).subtitle).toBe(
+			'Intresseanmälan för Storgatan 1'
+		);
+		expect(buildSummary(payload, { locale: 'en', listing: 'Storgatan 1' }).subtitle).toBe(
+			'Application for Storgatan 1'
+		);
+		expect(buildSummary(payload, { locale: 'sv' }).subtitle).toBeNull();
+	});
+
 	it('shows an open-ended savings range', () => {
 		expect(plain(formatBand([1000000, null], 'sv'))).toBe('Över 1 000 000 kr');
 		expect(formatBand([1000000, null], 'en')).toBe('Over SEK 1,000,000');

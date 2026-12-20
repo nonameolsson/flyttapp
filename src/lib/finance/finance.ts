@@ -20,7 +20,7 @@ export const EMPLOYMENT_TYPES: readonly EmploymentType[] = [
 ];
 
 /** Employment types where a landlord asks who the employer is and since when. */
-const WITH_EMPLOYER: readonly EmploymentType[] = [
+export const WITH_EMPLOYER: readonly EmploymentType[] = [
 	'permanent',
 	'probationary',
 	'fixed_term',
@@ -163,7 +163,8 @@ export const SUMMARY_FIELDS = [
 	'ratio',
 	'housing',
 	'references',
-	'pets_smoking'
+	'pets_smoking',
+	'documents'
 ] as const satisfies readonly SummaryField[];
 
 export type SavingsMode = 'none' | 'range' | 'exact';
@@ -184,36 +185,77 @@ export const DEFAULT_SUMMARY_FIELDS: SummaryField[] = [
 	'ratio'
 ];
 
+/** The household's saved default options (spec 7.5), as stored on `household`. */
+export type SummaryPreset = {
+	summary_fields: SummaryField[] | null;
+	summary_language: Language | null;
+};
+
+/** The savings choice a stored field list encodes. */
+export function savingsMode(fields: readonly SummaryField[]): SavingsMode {
+	if (fields.includes('savings')) return 'exact';
+	if (fields.includes('savings_range')) return 'range';
+	return 'none';
+}
+
+/**
+ * The options a summary starts from: the household's saved defaults, or the
+ * built-in ones (savings as a range) until it has saved any.
+ */
+export function presetOptions(preset: SummaryPreset, fallbackLanguage: Language): SummaryOptions {
+	const language = preset.summary_language ?? fallbackLanguage;
+	if (!preset.summary_fields || preset.summary_fields.length === 0) {
+		return {
+			fields: summaryFields(DEFAULT_SUMMARY_FIELDS, 'range'),
+			savings: 'range',
+			rent: null,
+			language
+		};
+	}
+	const savings = savingsMode(preset.summary_fields);
+	const known = SUMMARY_FIELDS.filter((field) => preset.summary_fields!.includes(field));
+	return { fields: summaryFields(known, savings), savings, rent: null, language };
+}
+
 export const LINK_DAYS = { default: 7, min: 1, max: 90 } as const;
 
 /**
  * Reads the summary options from the query string or a form. With no `set`
- * marker (a first visit), the defaults apply; unknown values are dropped.
+ * marker (a first visit, or the one-tap PDF), the household's saved defaults
+ * apply, or the built-in ones without a preset; a rent and a language in the
+ * query still count. Unknown values are dropped.
  */
 export function parseSummaryOptions(
 	params: URLSearchParams | FormData,
-	fallbackLanguage: Language
+	fallbackLanguage: Language,
+	preset: SummaryPreset = { summary_fields: null, summary_language: null }
 ): SummaryOptions {
 	const values = (name: string) =>
 		params.getAll(name).filter((v): v is string => typeof v === 'string');
 	const one = (name: string) => values(name)[0]?.trim() ?? '';
 
-	const chosen = params.has('set')
-		? SUMMARY_FIELDS.filter((field) => values('f').includes(field))
-		: DEFAULT_SUMMARY_FIELDS;
-
-	const rawSavings = one('savings');
-	const savings: SavingsMode =
-		rawSavings === 'exact' || rawSavings === 'none' ? rawSavings : 'range';
-
 	const rentValue = amount(one('rent'), 1_000_000);
 	const rent = rentValue && rentValue > 0 ? rentValue : null;
 
 	const rawLanguage = one('lang');
-	const language: Language =
-		rawLanguage === 'sv' || rawLanguage === 'en' ? rawLanguage : fallbackLanguage;
+	const asked: Language | null = rawLanguage === 'sv' || rawLanguage === 'en' ? rawLanguage : null;
 
-	return { fields: summaryFields(chosen, savings), savings, rent, language };
+	if (!params.has('set')) {
+		const start = presetOptions(preset, fallbackLanguage);
+		return { ...start, rent, language: asked ?? start.language };
+	}
+
+	const chosen = SUMMARY_FIELDS.filter((field) => values('f').includes(field));
+	const rawSavings = one('savings');
+	const savings: SavingsMode =
+		rawSavings === 'exact' || rawSavings === 'none' ? rawSavings : 'range';
+
+	return {
+		fields: summaryFields(chosen, savings),
+		savings,
+		rent,
+		language: asked ?? fallbackLanguage
+	};
 }
 
 /** The field list stored on a link and sent to the database. */

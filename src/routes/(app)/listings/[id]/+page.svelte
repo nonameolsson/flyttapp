@@ -49,6 +49,8 @@
 	});
 
 	let listing = $derived(data.listing);
+	/** Set once the member took the one-tap application PDF, so the message can say it is attached. */
+	let pdfTaken = $state(false);
 	let result = $derived(scoreListing(listing, data.preferences, data.areas));
 	let stamp = $derived(verdict(result, data.preferences.alert_threshold));
 	// Where the home is (spec 7.8): its own pin, as on the feed's map.
@@ -466,6 +468,22 @@
 				{#if form?.hideError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
 			</div>
 
+			<!-- One tap: the household's default summary with this listing's rent and address (spec 7.5). -->
+			<div class="part apply-part">
+				<a
+					class="button secondary"
+					href="{resolve('/(app)/finances/summary.pdf')}?listing={listing.id}"
+					download
+					onclick={() => (pdfTaken = true)}
+				>
+					{m.application_pdf()}
+				</a>
+				<p class="muted small">
+					{m.application_pdf_hint()}
+					<a href={resolve('/(app)/finances/summary')}>{m.application_pdf_change()}</a>
+				</p>
+			</div>
+
 			<details class="part message-part" open={Boolean(form && 'sentError' in form)}>
 				<summary><h3>{m.message_title()}</h3></summary>
 				<MessageComposer
@@ -476,6 +494,7 @@
 					}}
 					templates={data.templates}
 					links={data.links}
+					{pdfTaken}
 					status={data.status?.status ?? null}
 					sources={listing.sources}
 					sentSaved={Boolean(form && 'sentSaved' in form && form.sentSaved)}
@@ -985,6 +1004,23 @@
 		font-weight: 700;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
+	}
+
+	/* The one-tap application PDF, just above the message fold */
+	.apply-part {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1rem;
+	}
+
+	.apply-part .button {
+		min-height: 2.75rem;
+	}
+
+	.apply-part p {
+		margin: 0;
+		flex: 1 1 14rem;
 	}
 
 	/* The message fold: the whole heading row opens it */
