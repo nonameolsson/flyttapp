@@ -13,12 +13,14 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	await requireAdmin(locals);
-	const [overview, landlords] = await Promise.all([
+	const [overview, accounts, landlords] = await Promise.all([
 		locals.supabase.rpc('admin_overview'),
+		locals.supabase.rpc('admin_accounts'),
 		loadLandlords(locals.supabase)
 	]);
 	if (overview.error) console.error('Admin: loading households failed', overview.error.message);
-	return { households: overview.data ?? [], landlords };
+	if (accounts.error) console.error('Admin: loading accounts failed', accounts.error.message);
+	return { households: overview.data ?? [], accounts: accounts.data ?? [], landlords };
 };
 
 export const actions: Actions = {

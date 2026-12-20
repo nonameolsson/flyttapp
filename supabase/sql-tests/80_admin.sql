@@ -15,6 +15,7 @@ select test.assert_raises(
 	'members cannot make themselves admins'
 );
 select test.assert_raises('select public.admin_overview()', 'not_admin', 'non-admins cannot read the overview');
+select test.assert_raises('select public.admin_accounts()', 'not_admin', 'non-admins cannot list accounts');
 select test.assert_raises('select public.admin_health()', 'not_admin', 'non-admins cannot read the health check');
 select test.assert_raises(
 	$$select public.admin_create_household('Nytt hushåll', 'new@example.com')$$,
@@ -47,6 +48,14 @@ select test.assert(
 		where h -> 'members' @> '[{"email": "carol@example.com"}]'
 	),
 	'the overview shows members of other households'
+);
+select test.assert(
+	jsonb_typeof(public.admin_accounts()) = 'array'
+		and not exists (
+			select 1 from jsonb_array_elements(public.admin_accounts()) a
+			where a ->> 'email' in ('alice@example.com', 'carol@example.com')
+		),
+	'accounts lists only people without a household'
 );
 select test.assert(
 	(public.admin_health() ->> 'migrations') is null

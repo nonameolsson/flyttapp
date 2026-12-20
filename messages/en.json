@@ -1392,5 +1392,16 @@
 	"onboarding_finish": "Show the listings",
 	"onboarding_continue": "Continue",
 	"onboarding_back": "Back",
-	"onboarding_skip": "Skip"
+	"onboarding_skip": "Skip",
+	"admin_accounts_title": "Accounts without a household",
+	"admin_accounts_hint": "People who signed up but have no household: not finished onboarding, or left or were removed. Starting a household for one adds them straight away.",
+	"admin_accounts_empty": "No accounts without a household.",
+	"admin_account_meta": "Signed up {created} · {state}",
+	"admin_account_onboarded": "finished setup",
+	"admin_account_not_onboarded": "has not finished setup",
+	"admin_account_left": "{reason} {household} ({at})",
+	"admin_account_reason_removed": "removed from",
+	"admin_account_reason_left": "left",
+	"admin_account_reason_deleted": "household deleted:",
+	"admin_account_start": "Start household"
 }

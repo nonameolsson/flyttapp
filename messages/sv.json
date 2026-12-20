@@ -1392,5 +1392,16 @@
 	"onboarding_finish": "Visa bostäderna",
 	"onboarding_continue": "Fortsätt",
 	"onboarding_back": "Tillbaka",
-	"onboarding_skip": "Hoppa över"
+	"onboarding_skip": "Hoppa över",
+	"admin_accounts_title": "Konton utan hushåll",
+	"admin_accounts_hint": "Personer som skapat konto men saknar hushåll: har inte gjort klart installationen, eller har lämnat eller tagits bort. Startar du ett hushåll för någon läggs hen till direkt.",
+	"admin_accounts_empty": "Inga konton utan hushåll.",
+	"admin_account_meta": "Skapade konto {created} · {state}",
+	"admin_account_onboarded": "har gjort klart installationen",
+	"admin_account_not_onboarded": "har inte gjort klart installationen",
+	"admin_account_left": "{reason} {household} ({at})",
+	"admin_account_reason_removed": "togs bort från",
+	"admin_account_reason_left": "lämnade",
+	"admin_account_reason_deleted": "hushållet raderades:",
+	"admin_account_start": "Starta hushåll"
 }
