@@ -570,7 +570,7 @@
 	"admin_env_too_short": "too short",
 	"admin_env_off": "not set",
 	"admin_env_problems": "Required variables with problems: {count}. Set them in Vercel and redeploy.",
-	"admin_env_hint": "Only whether each variable is set is shown, never its value. Push alerts are off without the VAPID keys.",
+	"admin_env_hint": "Only whether each variable is set is shown, never its value. An optional variable that is not set only turns its feature off.",
 	"admin_migrations_title": "Database migrations",
 	"admin_migrations_ok": "All {count} migrations are recorded as applied.",
 	"admin_migrations_missing": "Migrations not applied: {count}. Run npx supabase db push --remote.",
@@ -1417,5 +1417,10 @@
 	"summary_label": "In short (AI)",
 	"summary_flags_title": "Ask the landlord about",
 	"summary_loading": "AI is summarising the listing…",
-	"summary_feed_flags": "To ask about ({count})"
+	"summary_feed_flags": "To ask about ({count})",
+	"admin_env_feature_off": "{feature} is off",
+	"admin_env_feature_push": "Push alerts",
+	"admin_env_feature_adapter_issues": "Issues for new landlords",
+	"admin_env_feature_travel_times": "Travel times",
+	"admin_env_feature_ai": "AI (summaries)"
 }

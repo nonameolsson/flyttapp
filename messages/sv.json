@@ -570,7 +570,7 @@
 	"admin_env_too_short": "för kort",
 	"admin_env_off": "inte satt",
 	"admin_env_problems": "Obligatoriska variabler med problem: {count}. Sätt dem i Vercel och driftsätt igen.",
-	"admin_env_hint": "Bara om varje variabel är satt visas, aldrig värdet. Push-aviseringar är avstängda utan VAPID-nycklarna.",
+	"admin_env_hint": "Bara om varje variabel är satt visas, aldrig värdet. En valfri variabel som inte är satt stänger bara av sin funktion.",
 	"admin_migrations_title": "Databasmigreringar",
 	"admin_migrations_ok": "Alla {count} migreringar är registrerade som körda.",
 	"admin_migrations_missing": "Migreringar som inte körts: {count}. Kör npx supabase db push --remote.",
@@ -1417,5 +1417,10 @@
 	"summary_label": "Kort sagt (AI)",
 	"summary_flags_title": "Fråga hyresvärden om",
 	"summary_loading": "AI sammanfattar annonsen…",
-	"summary_feed_flags": "Att fråga om ({count})"
+	"summary_feed_flags": "Att fråga om ({count})",
+	"admin_env_feature_off": "{feature} är avstängt",
+	"admin_env_feature_push": "Push-aviseringar",
+	"admin_env_feature_adapter_issues": "Ärenden för nya hyresvärdar",
+	"admin_env_feature_travel_times": "Restider",
+	"admin_env_feature_ai": "AI (sammanfattningar)"
 }

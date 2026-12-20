@@ -5,11 +5,15 @@
 
 export type EnvState = 'set' | 'missing' | 'too_short';
 
+/** The feature an optional variable turns on; without it that feature is off. */
+export type EnvFeature = 'push' | 'adapter_issues' | 'travel_times' | 'ai';
+
 export type EnvCheck = {
 	name: string;
 	state: EnvState;
 	/** Optional variables only turn a feature off when missing. */
 	required: boolean;
+	feature: EnvFeature | null;
 };
 
 /** The variables the app reads (see src/env.ts), in the order they are set up. */
@@ -18,9 +22,12 @@ export const ENV_VARIABLES = [
 	{ name: 'PUBLIC_SUPABASE_PUBLISHABLE_KEY', required: true },
 	{ name: 'SUPABASE_SECRET_KEY', required: true },
 	{ name: 'FETCH_SECRET', required: true, minLength: 32 },
-	{ name: 'PUBLIC_VAPID_PUBLIC_KEY', required: false },
-	{ name: 'VAPID_PRIVATE_KEY', required: false },
-	{ name: 'VAPID_SUBJECT', required: false }
+	{ name: 'PUBLIC_VAPID_PUBLIC_KEY', required: false, feature: 'push' },
+	{ name: 'VAPID_PRIVATE_KEY', required: false, feature: 'push' },
+	{ name: 'VAPID_SUBJECT', required: false },
+	{ name: 'ORS_API_KEY', required: false, feature: 'travel_times' },
+	{ name: 'ANTHROPIC_API_KEY', required: false, feature: 'ai' },
+	{ name: 'GITHUB_ISSUES_TOKEN', required: false, feature: 'adapter_issues' }
 ] as const;
 
 export type EnvName = (typeof ENV_VARIABLES)[number]['name'];
@@ -31,7 +38,8 @@ export function checkEnv(values: Record<EnvName, string | undefined>): EnvCheck[
 		const value = values[variable.name];
 		const minLength = 'minLength' in variable ? variable.minLength : 1;
 		const state: EnvState = !value ? 'missing' : value.length < minLength ? 'too_short' : 'set';
-		return { name: variable.name, state, required: variable.required };
+		const feature = 'feature' in variable ? variable.feature : null;
+		return { name: variable.name, state, required: variable.required, feature };
 	});
 }
 
