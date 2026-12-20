@@ -5,8 +5,10 @@
 		/** Its link, from resolve(). */
 		href: string;
 		label: string;
-		/** Things in the section that need someone to act. */
+		/** Things in the section that need someone to act, or that are new. */
 		attention?: number;
+		/** What the count says to a screen reader; by default "N to act on". */
+		attentionLabel?: string;
 	};
 </script>
 
@@ -63,7 +65,7 @@
 							<span class="attention">
 								<span aria-hidden="true">{section.attention}</span>
 								<span class="visually-hidden">
-									{m.admin_nav_attention({ count: section.attention })}
+									{section.attentionLabel ?? m.admin_nav_attention({ count: section.attention })}
 								</span>
 							</span>
 						{/if}

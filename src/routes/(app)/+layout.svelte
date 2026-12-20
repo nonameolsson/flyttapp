@@ -5,6 +5,7 @@
 	import { untrack } from 'svelte';
 	import { areasNeedFetch } from '#lib/area.ts';
 	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
+	import { whatsNew } from '#lib/changelog/seen.svelte.ts';
 	import SetupNudge from '#lib/install/SetupNudge.svelte';
 	import InboxLink from '#lib/notifications/InboxLink.svelte';
 	import { rememberLandlordNames } from '#lib/listings/labels.ts';
@@ -28,6 +29,9 @@
 			untrack(() => void areaRefresh.start(areas_changed_at));
 		}
 	});
+
+	// Changelog entries this device has not seen mark the Settings tab, until Nyheter is opened.
+	$effect(() => whatsNew.follow(data.changelogAnchors));
 
 	type Link = {
 		route: '/(app)' | '/(app)/search' | '/(app)/finances' | '/(app)/settings' | '/(app)/admin';
@@ -136,6 +140,10 @@
 				data-active={isIn(shownRoute, link.route) || undefined}
 			>
 				{link.label()}
+				{#if link.route === '/(app)/settings' && whatsNew.count > 0}
+					<span class="tab-new" aria-hidden="true"></span>
+					<span class="visually-hidden">{m.changelog_unseen({ count: whatsNew.count })}</span>
+				{/if}
 			</a>
 		{/each}
 	</nav>
