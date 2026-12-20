@@ -52,6 +52,11 @@ export const variables = defineEnvVars({
 		description:
 			'An OpenRouteService API key (free, openrouteservice.org). When set, members can look up addresses for their places and every listing gets walking, cycling and driving times to them. Leave empty to turn travel times off.'
 	},
+	ANTHROPIC_API_KEY: {
+		schema: optional,
+		description:
+			'An Anthropic API key (console.anthropic.com) for the AI features: reading listings, smarter paste and application drafts. Server only. Leave empty to turn AI off; the app then works as before.'
+	},
 	FETCH_SECRET: {
 		schema: optional,
 		description:
