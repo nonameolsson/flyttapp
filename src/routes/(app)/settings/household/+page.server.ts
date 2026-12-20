@@ -1,10 +1,9 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { SUPABASE_SECRET_KEY } from '$app/env/private';
 import { databaseErrorMessage } from '#lib/errors.ts';
 import { formText } from '#lib/form.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { leaveHousehold } from '#lib/server/household.ts';
-import { createAdminClient } from '#lib/server/supabase.ts';
+import { inviteMember } from '#lib/server/invite.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const MAX_MEMBERS = 2;
@@ -55,43 +54,9 @@ export const actions: Actions = {
 
 	invite: async ({ request, locals, url }) => {
 		const email = formText(await request.formData(), 'email').toLowerCase();
-
-		const { data: result, error } = await locals.supabase.rpc('invite_household_member', {
-			p_email: email
-		});
-		if (error) {
-			return fail(400, { email, inviteError: databaseErrorMessage(error.message) });
-		}
-
-		if (result === 'joined') {
-			return { inviteSuccess: m.household_member_joined({ email }) };
-		}
-
-		// A new person: Supabase sends the invitation email, and creating their
-		// account adds them to the household (see handle_new_user()).
-		const cancelInvitation = () =>
-			locals.supabase
-				.from('household_invitation')
-				.delete()
-				.eq('email', email)
-				.is('accepted_at', null);
-
-		if (!SUPABASE_SECRET_KEY) {
-			console.error('Sending invitations needs SUPABASE_SECRET_KEY');
-			await cancelInvitation();
-			return fail(500, { email, inviteError: m.error_invites_not_configured() });
-		}
-
-		const { error: sendError } = await createAdminClient().auth.admin.inviteUserByEmail(email, {
-			redirectTo: `${url.origin}/auth/confirm`
-		});
-		if (sendError) {
-			console.error('Sending invitation failed', sendError.message);
-			await cancelInvitation();
-			return fail(502, { email, inviteError: m.error_invite_email_failed() });
-		}
-
-		return { inviteSuccess: m.household_invite_sent({ email }) };
+		const result = await inviteMember(locals, email, url.origin);
+		if (!result.ok) return fail(result.status, { email, inviteError: result.message });
+		return { inviteSuccess: result.message };
 	},
 
 	cancel: async ({ request, locals }) => {

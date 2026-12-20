@@ -1,36 +1,316 @@
 import { error, fail, redirect } from '@sveltejs/kit';
+import { parseAreaForm } from '#lib/area.ts';
 import { databaseErrorMessage } from '#lib/errors.ts';
 import { formText } from '#lib/form.ts';
 import { leftHouseholdNote } from '#lib/household.ts';
+import {
+	currentStep,
+	homeSearchForm,
+	nextStep,
+	townAreaForm,
+	wizardSteps,
+	type WizardState,
+	type WizardStep
+} from '#lib/onboarding.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { parseSearchForm, SETTINGS_LIMITS } from '#lib/preferences.ts';
 import { deleteAccount } from '#lib/server/account.ts';
-import type { Actions, PageServerLoad } from './$types';
+import { inviteMember } from '#lib/server/invite.ts';
+import { loadLandlords } from '#lib/server/landlords.ts';
+import { parseTownId, townFromRow } from '#lib/towns.ts';
+import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+/**
+ * The first-run setup wizard (spec 7.1). A new member answers a few short
+ * steps, each saved when they go on; `?step=` names the step. Members who
+ * finished it (profile.onboarded_at) are sent to the feed.
+ */
+
+type Profile = {
+	household_id: string | null;
+	display_name: string | null;
+	onboarded_at: string | null;
+	left_household_name: string | null;
+	left_household_reason: 'removed' | 'left' | 'deleted' | null;
+};
+
+async function loadProfile(locals: App.Locals): Promise<Profile> {
 	if (!locals.user) redirect(303, '/login');
-
 	const { data: profile } = await locals.supabase
 		.from('profile')
-		.select('household_id, left_household_name, left_household_reason')
+		.select('household_id, display_name, onboarded_at, left_household_name, left_household_reason')
 		.eq('id', locals.user.id)
 		.single();
-	if (!profile) error(500);
-	if (profile.household_id) redirect(303, '/');
+	if (!profile) error(500, 'Profile missing');
+	return profile;
+}
+
+/** What the wizard knows about the member and their household. */
+async function wizardState(locals: App.Locals, profile: Profile): Promise<WizardState> {
+	if (!profile.household_id) {
+		return { hasHousehold: false, founder: true, areas: 0, displayName: profile.display_name };
+	}
+	const [{ data: household }, { count }] = await Promise.all([
+		locals.supabase.from('household').select('created_by').eq('id', profile.household_id).single(),
+		locals.supabase.from('search_area').select('id', { count: 'exact', head: true })
+	]);
+	return {
+		hasHousehold: true,
+		founder: household?.created_by === locals.user!.id,
+		areas: count ?? 0,
+		displayName: profile.display_name
+	};
+}
+
+/** Where to go after a step: the next one, or the finish. */
+function onward(state: WizardState, step: WizardStep): never {
+	const next = nextStep(wizardSteps(state), step) ?? step;
+	redirect(303, `/onboarding?step=${next}`);
+}
+
+export const load: PageServerLoad = async ({ locals, url }) => {
+	const profile = await loadProfile(locals);
+	if (profile.household_id && profile.onboarded_at) redirect(303, '/');
+
+	const state = await wizardState(locals, profile);
+	const steps = wizardSteps(state);
+	const step = currentStep(state, url.searchParams.get('step'));
+	const base = {
+		steps,
+		step,
+		founder: state.founder,
+		displayName: profile.display_name ?? '',
+		leftNote: leftHouseholdNote(profile.left_household_reason, profile.left_household_name)
+	};
+
+	if (!profile.household_id) {
+		return {
+			...base,
+			household: null,
+			areas: [] as string[],
+			rentMax: null,
+			members: [] as { name: string; self: boolean }[],
+			pendingInvite: null,
+			listings: 0,
+			preferences: null,
+			catalog: []
+		};
+	}
+
+	const [household, areas, preferences, members, invitations, listings, catalog] =
+		await Promise.all([
+			locals.supabase
+				.from('household')
+				.select('name, areas_changed_at, areas_fetched_at')
+				.eq('id', profile.household_id)
+				.single(),
+			locals.supabase.from('search_area').select('name').order('created_at'),
+			locals.supabase
+				.from('user_preferences')
+				.select('rent_max, rooms_min, target_move_in')
+				.eq('user_id', locals.user!.id)
+				.single(),
+			locals.supabase.from('profile').select('id, email, display_name').order('created_at'),
+			locals.supabase
+				.from('household_invitation')
+				.select('email')
+				.is('accepted_at', null)
+				.order('created_at', { ascending: false })
+				.limit(1),
+			// Live listings, so the town's tag can say how many were found.
+			locals.supabase
+				.from('listing')
+				.select('id', { count: 'exact', head: true })
+				.is('removed_at', null),
+			step === 'town' ? loadLandlords(locals.supabase) : Promise.resolve([])
+		]);
+	if (!household.data) error(500, 'Household missing');
 
 	return {
-		leftNote: leftHouseholdNote(profile.left_household_reason, profile.left_household_name)
+		...base,
+		household: household.data,
+		areas: (areas.data ?? []).map((a) => a.name),
+		rentMax: preferences.data?.rent_max ?? null,
+		members: (members.data ?? []).map((p) => ({
+			name: p.display_name?.trim() || p.email,
+			self: p.id === locals.user!.id
+		})),
+		pendingInvite: invitations.data?.[0]?.email ?? null,
+		listings: listings.count ?? 0,
+		preferences: preferences.data,
+		catalog: catalog.map((l) => ({
+			id: l.id,
+			name: l.name,
+			municipality: l.municipality,
+			municipalities: l.municipalities,
+			boio_slug: l.boio_slug ?? null,
+			website: null
+		}))
 	};
 };
 
-export const actions: Actions = {
-	create: async ({ request, locals }) => {
-		const name = formText(await request.formData(), 'name');
+/** Saves the member's own name, when one was given. */
+async function saveName(event: RequestEvent, name: string): Promise<boolean> {
+	const { error: nameError } = await event.locals.supabase
+		.from('profile')
+		.update({ display_name: name === '' ? null : name })
+		.eq('id', event.locals.user!.id);
+	if (nameError) console.error('Saving the name failed', nameError.message);
+	return !nameError;
+}
 
-		const { error: rpcError } = await locals.supabase.rpc('create_household', { p_name: name });
-		if (rpcError) {
-			return fail(400, { name, error: databaseErrorMessage(rpcError.message) });
+export const actions: Actions = {
+	/** Step 1 for the founder: their name and the household (created, or renamed on a second visit). */
+	household: async (event) => {
+		const form = await event.request.formData();
+		const name = formText(form, 'name');
+		const displayName = formText(form, 'display_name');
+		const values = { name, display_name: displayName };
+		if (displayName.length > SETTINGS_LIMITS.display_name.max) {
+			return fail(400, { values, error: m.onboarding_error_name() });
 		}
 
+		const profile = await loadProfile(event.locals);
+		if (profile.household_id) {
+			const { error: renameError } = await event.locals.supabase
+				.from('household')
+				.update({ name })
+				.eq('id', profile.household_id);
+			if (renameError) return fail(400, { values, error: m.error_generic() });
+		} else {
+			const { error: rpcError } = await event.locals.supabase.rpc('create_household', {
+				p_name: name
+			});
+			if (rpcError) return fail(400, { values, error: databaseErrorMessage(rpcError.message) });
+		}
+		if (!(await saveName(event, displayName)))
+			return fail(500, { values, error: m.error_generic() });
+
+		onward(await wizardState(event.locals, await loadProfile(event.locals)), 'household');
+	},
+
+	/** Step 1 for an invited member: their name. */
+	name: async (event) => {
+		const displayName = formText(await event.request.formData(), 'display_name');
+		const values = { display_name: displayName };
+		if (displayName === '' || displayName.length > SETTINGS_LIMITS.display_name.max) {
+			return fail(400, { values, error: m.onboarding_error_name() });
+		}
+		if (!(await saveName(event, displayName)))
+			return fail(500, { values, error: m.error_generic() });
+		const profile = await loadProfile(event.locals);
+		onward(await wizardState(event.locals, profile), 'name');
+	},
+
+	/**
+	 * The town: the household's first search area, from a picked town or a
+	 * typed place with coordinates. Saving it starts the fetch for it.
+	 */
+	town: async (event) => {
+		const form = await event.request.formData();
+		const name = formText(form, 'name');
+		const typedCenter = formText(form, 'center');
+		const townId = parseTownId(form.get('town_id'));
+		const values = { name, center: typedCenter, town_id: townId === null ? '' : String(townId) };
+
+		const [catalog, town] = await Promise.all([
+			loadLandlords(event.locals.supabase),
+			townId === null
+				? Promise.resolve(null)
+				: event.locals.supabase
+						.from('town')
+						.select('id, name, municipality, county, lat, lng')
+						.eq('id', townId)
+						.maybeSingle()
+						.then(({ data }) => (data ? townFromRow(data) : null))
+		]);
+		const picked = town && town.name === name ? town : null;
+		const parsed = parseAreaForm(
+			townAreaForm(
+				{
+					name,
+					center: picked ? picked.center : typedCenter,
+					townId: picked ? picked.id : null,
+					municipality: picked ? picked.municipality : name
+				},
+				catalog
+			),
+			catalog.map((l) => l.id)
+		);
+		if (!parsed.ok) return fail(400, { values, townErrors: parsed.errors });
+
+		// Going back to this step changes the first area instead of adding one.
+		const { data: first } = await event.locals.supabase
+			.from('search_area')
+			.select('id')
+			.order('created_at')
+			.limit(1)
+			.maybeSingle();
+		const { error: saveError } = first
+			? await event.locals.supabase.from('search_area').update(parsed.value).eq('id', first.id)
+			: await event.locals.supabase.from('search_area').insert(parsed.value);
+		if (saveError) {
+			return fail(400, { values, error: databaseErrorMessage(saveError.message) });
+		}
+
+		const profile = await loadProfile(event.locals);
+		onward(await wizardState(event.locals, profile), 'town');
+	},
+
+	/** The member's own wishes: highest rent, fewest rooms, move-in date. */
+	home: async (event) => {
+		const form = await event.request.formData();
+		const wishes = {
+			rent_max: formText(form, 'rent_max'),
+			rooms_min: formText(form, 'rooms_min'),
+			target_move_in: formText(form, 'target_move_in')
+		};
+		const { data: saved } = await event.locals.supabase
+			.from('user_preferences')
+			.select(
+				'rent_min, rent_max, over_budget_pct, include_utilities, radius_km, rooms_min, rooms_max, target_move_in'
+			)
+			.eq('user_id', event.locals.user!.id)
+			.single();
+		if (!saved) error(500, 'Preferences missing');
+
+		const parsed = parseSearchForm(homeSearchForm(saved, wishes));
+		if (!parsed.ok) return fail(400, { values: wishes, homeErrors: parsed.errors });
+
+		const { error: saveError } = await event.locals.supabase
+			.from('user_preferences')
+			.update(parsed.value)
+			.eq('user_id', event.locals.user!.id);
+		if (saveError) {
+			console.error('Saving search wishes failed', saveError.message);
+			return fail(500, { values: wishes, error: m.error_generic() });
+		}
+
+		const profile = await loadProfile(event.locals);
+		onward(await wizardState(event.locals, profile), 'home');
+	},
+
+	/** Invites the other person; on success the wizard moves on. */
+	invite: async (event) => {
+		const email = formText(await event.request.formData(), 'email').toLowerCase();
+		const result = await inviteMember(event.locals, email, event.url.origin);
+		if (!result.ok) return fail(result.status, { values: { email }, error: result.message });
+		const profile = await loadProfile(event.locals);
+		onward(await wizardState(event.locals, profile), 'invite');
+	},
+
+	/** Marks the wizard as done and opens the feed. */
+	finish: async ({ locals }) => {
+		const profile = await loadProfile(locals);
+		if (!profile.household_id) redirect(303, '/onboarding');
+		const { error: saveError } = await locals.supabase
+			.from('profile')
+			.update({ onboarded_at: new Date().toISOString() })
+			.eq('id', locals.user!.id);
+		if (saveError) {
+			console.error('Finishing the wizard failed', saveError.message);
+			return fail(500, { error: m.error_generic() });
+		}
 		redirect(303, '/');
 	},
 

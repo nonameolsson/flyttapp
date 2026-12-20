@@ -262,9 +262,11 @@ export type Database = {
 					left_household_name: string | null;
 					left_household_reason: LeftHouseholdReason | null;
 					left_household_at: string | null;
+					/** When the member finished the first-run setup wizard; null sends them to /onboarding. */
+					onboarded_at: string | null;
 				};
 				Insert: never;
-				Update: { display_name?: string | null; language?: Language };
+				Update: { display_name?: string | null; language?: Language; onboarded_at?: string | null };
 				Relationships: [];
 			};
 			user_preferences: {
