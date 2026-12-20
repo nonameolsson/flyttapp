@@ -2,6 +2,8 @@ import { createAnthropic } from '@ai-sdk/anthropic';
 import { ANTHROPIC_API_KEY } from '$app/env/private';
 import { generateText, Output, type LanguageModel, type ModelMessage } from 'ai';
 import type { z } from 'zod';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '#lib/supabase/database.types.ts';
 
 /**
  * The language model behind the AI features (spec 9), through the Vercel AI
@@ -39,6 +41,20 @@ export const AI_CALLS_PER_RUN = 40;
 /** Whether the AI features are set up (ANTHROPIC_API_KEY). */
 export function aiEnabled(): boolean {
 	return Boolean(ANTHROPIC_API_KEY);
+}
+
+/**
+ * Whether the admins' off switch allows AI (Admin > AI). True when the check
+ * fails, for example before its migration is applied: the switch only ever
+ * turns AI off.
+ */
+export async function aiSwitchedOn(supabase: SupabaseClient<Database>): Promise<boolean> {
+	const { data, error } = await supabase.rpc('ai_switched_on');
+	if (error) {
+		console.error('Reading the AI switch failed', error.message);
+		return true;
+	}
+	return data !== false;
 }
 
 let provider: ReturnType<typeof createAnthropic> | undefined;

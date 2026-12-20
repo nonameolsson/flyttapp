@@ -9,7 +9,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { parseRatingForm, splitRatings } from '#lib/ratings.ts';
 import { summaryIn, type ShownSummary } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
-import { aiEnabled } from '#lib/server/ai.ts';
+import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { ensureListingSummary, textHash } from '#lib/server/listing-summary.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
 import type { ListingRedFlag } from '#lib/supabase/database.types.ts';
@@ -136,7 +136,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		// Streamed: missing travel times are computed first, which can take a moment (spec 7.8).
 		travel: loadListingTravel(locals.supabase, listing),
 		// The AI summary (issue #55): the saved one, or streamed while it is made.
-		summary: listingSummary(listing, listing_summary, getLocale())
+		summary: listingSummary(locals.supabase, listing, listing_summary, getLocale())
 	};
 };
 
@@ -311,6 +311,7 @@ type SavedSummary = {
  * made now, so a pasted listing has its summary on first view.
  */
 function listingSummary(
+	supabase: App.Locals['supabase'],
 	listing: Parameters<typeof ensureListingSummary>[1],
 	saved: SavedSummary | null,
 	locale: string
@@ -318,7 +319,8 @@ function listingSummary(
 	if (saved && saved.text_hash === textHash(listing.title, listing.description))
 		return summaryIn(saved, locale);
 	if (!aiEnabled() || !listing.description?.trim()) return null;
-	return ensureListingSummary(createAdminClient(), listing, saved)
+	return aiSwitchedOn(supabase)
+		.then((on) => (on ? ensureListingSummary(createAdminClient(), listing, saved) : null))
 		.then((summary) => summary && summaryIn(summary, locale))
 		.catch((err) => {
 			console.error('Listing summary failed', err instanceof Error ? err.message : err);

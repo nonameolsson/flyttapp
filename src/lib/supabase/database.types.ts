@@ -1016,6 +1016,19 @@ export type Database = {
 				Args: { p_token: string; p_kind?: 'page' | 'pdf' };
 				Returns: SharedSummaryPayload | null;
 			};
+			/** Whether AI may be used (the admins' off switch); true unless switched off. */
+			ai_switched_on: {
+				Args: never;
+				Returns: boolean;
+			};
+			admin_set_ai_enabled: {
+				Args: { p_enabled: boolean };
+				Returns: undefined;
+			};
+			admin_ai_overview: {
+				Args: never;
+				Returns: AdminAiOverview;
+			};
 			is_admin: {
 				Args: never;
 				Returns: boolean;
@@ -1391,4 +1404,14 @@ export type PendingListingSummary = {
 	contract_type: ContractType;
 	furnished: boolean | null;
 	text_hash: string;
+};
+
+/** The admin AI page's numbers (admin_ai_overview()). */
+export type AdminAiOverview = {
+	enabled: boolean;
+	updated_at: string | null;
+	summaries_24h: number;
+	summaries_7d: number;
+	summaries_total: number;
+	pending: number;
 };
