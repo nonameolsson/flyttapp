@@ -6,6 +6,7 @@ import { currentStatus, STATUSES } from '#lib/listings/status.ts';
 import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 import { parseWeightsForm } from '#lib/preferences.ts';
 import { formText } from '#lib/form.ts';
+import { loadCommute } from '#lib/server/places.ts';
 import { householdKeys, sourceHealth, type HealthRun } from '#lib/server/sources/health.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -47,6 +48,13 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 	}
 	if (!preferencesResult.data) error(500, 'Preferences missing');
 
+	// Travel times to the member's commute places, for the commute factor (spec 6, 7.8).
+	// Loaded even at weight 0, so moving the slider scores at once.
+	const commute =
+		(placesResult.data ?? []).length > 0
+			? await loadCommute(locals.supabase, preferencesResult.data)
+			: {};
+
 	// Scores are computed in the page, so slider changes re-rank at once. The
 	// description is replaced by what scoring needs from it, to keep the page small.
 	const listings = listingsResult.data.map(
@@ -68,7 +76,8 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 				image: [...listing_image].sort((a, b) => a.position - b.position)[0]?.url ?? null,
 				status: status?.status ?? 'new',
 				viewingAt: status?.viewing_at ?? null,
-				notInterested: listing_hidden !== null
+				notInterested: listing_hidden !== null,
+				commute: commute[listing.id] ?? null
 			};
 		}
 	);

@@ -18,13 +18,13 @@ import type { RequestHandler } from './$types';
  * `Authorization: Bearer <FETCH_SECRET>`. Kept behind this one endpoint so the
  * trigger can move to Vercel cron later without code changes.
  *
- * After fetching it sends push alerts for new listings (spec 7.4); this also
- * sends alerts held during quiet hours, so it runs even if every source failed.
- * Then it sends reminders for saved listings and booked viewings (spec 7.7)
- * and for housing queues to renew (spec 7.14).
- * Both are kept as in-app notifications; old ones are pruned here. Last,
- * with the time that is left, it looks up default places for new search
- * areas and computes missing travel times (spec 7.8).
+ * After fetching it looks up default places for new search areas and
+ * computes the new listings' travel times (spec 7.8), so the commute factor
+ * can score them (spec 6). Then it sends push alerts for new listings (spec
+ * 7.4); this also sends alerts held during quiet hours, so it runs even if
+ * every source failed. Then it sends reminders for saved listings and booked
+ * viewings (spec 7.7) and for housing queues to renew (spec 7.14). Both are kept as in-app notifications; old ones are
+ * pruned here.
  */
 
 // Every source runs in one call, with pauses between requests (Boio): allow
@@ -37,8 +37,8 @@ function authorized(header: string | null, secret: string): boolean {
 	return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-/** Places and travel times end by here, leaving a margin before maxDuration. */
-const PLACES_UNTIL_MS = 55_000;
+/** Places and travel times end by here, leaving time for alerts and reminders. */
+const PLACES_UNTIL_MS = 42_000;
 
 export const POST: RequestHandler = async ({ request, url }) => {
 	const startedAt = Date.now();
@@ -52,11 +52,11 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	const admin = createAdminClient();
 	const results = await fetchListings(admin);
 	const failed = results.filter((result) => result.error);
+	const places = await runPlaces(admin, { deadline: startedAt + PLACES_UNTIL_MS });
 	const alerts = await runAlerts(admin, url.origin);
 	const reminders = await runReminders(admin, url.origin);
 	const queueReminders = await runQueueReminders(admin, url.origin);
 	await pruneNotifications(admin);
-	const places = await runPlaces(admin, { deadline: startedAt + PLACES_UNTIL_MS });
 
 	return json(
 		{ results, alerts, reminders, queueReminders, places },

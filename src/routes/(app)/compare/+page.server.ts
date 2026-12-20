@@ -4,6 +4,7 @@ import { detectCondition } from '#lib/listings/text.ts';
 import { currentStatus } from '#lib/listings/status.ts';
 import { parseCompareIds } from '#lib/listings/compare.ts';
 import { loadMoney } from '#lib/server/money.ts';
+import { loadCommute } from '#lib/server/places.ts';
 import type { PageServerLoad } from './$types';
 
 /** Two or three listings side by side (spec 7.3), picked in the feed's saved view. */
@@ -36,6 +37,9 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	}
 	if (!preferencesResult.data) error(500, 'Preferences missing');
 
+	// Travel times for the commute factor (spec 6, 7.8).
+	const commute = await loadCommute(locals.supabase, preferencesResult.data, ids);
+
 	const names = new Map((membersResult.data ?? []).map((p) => [p.id, p.display_name || p.email]));
 	const byId = new Map(listingsResult.data.map((row) => [row.id, row]));
 	const listings = ids.flatMap((id) => {
@@ -49,6 +53,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			{
 				...listing,
 				sources: listing_source,
+				commute: commute[listing.id] ?? null,
 				condition: detectCondition(text),
 				included: detectIncluded(text),
 				deposit: detectDeposit(text),

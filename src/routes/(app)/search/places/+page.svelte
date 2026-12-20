@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { m } from '#lib/paraglide/messages.js';
-	import { OWN_CATEGORIES } from '#lib/places.ts';
-	import { placeCategoryLabel } from '#lib/places/labels.ts';
+	import { OWN_CATEGORIES, TRAVEL_MODES, type CommuteErrors } from '#lib/places.ts';
+	import { placeCategoryLabel, travelModeLabel } from '#lib/places/labels.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -32,6 +32,23 @@
 		return async ({ result, update }) => {
 			await update({ reset: result.type === 'success' });
 			adding = false;
+		};
+	};
+
+	// The places a member can count their commute to: every visible place.
+	let commutePlaces = $derived([
+		...data.ownPlaces,
+		...data.defaultPlaces.filter((place) => !place.hidden)
+	]);
+	let commuteErrors = $derived<CommuteErrors>(
+		(form && 'commuteErrors' in form && form.commuteErrors) || {}
+	);
+	let savingCommute = $state(false);
+	const saveCommute: SubmitFunction = () => {
+		savingCommute = true;
+		return async ({ update }) => {
+			await update({ reset: false });
+			savingCommute = false;
 		};
 	};
 
@@ -160,6 +177,101 @@
 		<p class="muted">{m.error_too_many_places()}</p>
 	{/if}
 </section>
+
+{#if data.commute}
+	{@const commute = data.commute}
+	<section class="card" aria-labelledby="commute-title">
+		<h2 id="commute-title">{m.commute_title()}</h2>
+		<p class="intro">{m.commute_intro()}</p>
+		<p class="muted small">
+			{commute.weight_commute > 0
+				? m.commute_weight_on({ weight: commute.weight_commute })
+				: m.commute_weight_off()}
+		</p>
+		{#if commutePlaces.length === 0}
+			<p class="muted">{m.commute_no_places()}</p>
+		{:else}
+			<form method="POST" action="?/commute" class="commute-form" use:enhance={saveCommute}>
+				<div class="add-row">
+					<label>
+						{m.commute_mode_label()}
+						<select name="commute_mode" value={commute.commute_mode}>
+							{#each TRAVEL_MODES as mode (mode)}
+								<option value={mode}>{travelModeLabel[mode]()}</option>
+							{/each}
+						</select>
+					</label>
+					<label>
+						{m.commute_target_label()}
+						<input
+							name="commute_target_min"
+							type="number"
+							inputmode="numeric"
+							min="1"
+							max="180"
+							value={commute.commute_target_min}
+							required
+							aria-invalid={commuteErrors.commute_target_min ? true : undefined}
+						/>
+					</label>
+					<label>
+						{m.commute_max_label()}
+						<input
+							name="commute_max_min"
+							type="number"
+							inputmode="numeric"
+							min="2"
+							max="240"
+							value={commute.commute_max_min}
+							required
+							aria-invalid={commuteErrors.commute_max_min ? true : undefined}
+						/>
+					</label>
+				</div>
+				{#if commuteErrors.commute_mode}
+					<p class="error" role="alert">{m.commute_error_mode()}</p>
+				{/if}
+				{#if commuteErrors.commute_target_min}
+					<p class="error" role="alert">{m.commute_error_target()}</p>
+				{/if}
+				{#if commuteErrors.commute_max_min}
+					<p class="error" role="alert">
+						{commuteErrors.commute_max_min === 'below_target'
+							? m.commute_error_below()
+							: m.commute_error_max()}
+					</p>
+				{/if}
+				<fieldset class="commute-places">
+					<legend>{m.commute_places_label()}</legend>
+					<p class="muted small hint">{m.commute_places_hint()}</p>
+					{#each commutePlaces as place (place.id)}
+						<label class="check">
+							<input
+								type="checkbox"
+								name="commute_place"
+								value={place.id}
+								checked={commute.commute_place_ids.includes(place.id)}
+							/>
+							<span>
+								{place.name}
+								<span class="place-kind">{placeCategoryLabel[place.category]()}</span>
+							</span>
+						</label>
+					{/each}
+				</fieldset>
+				<div class="commute-actions">
+					<button type="submit" disabled={savingCommute}>{m.commute_save()}</button>
+					{#if form && 'commuteSaved' in form && form.commuteSaved}
+						<p class="success" role="status">{m.commute_saved()}</p>
+					{/if}
+					{#if form && 'commuteFailed' in form && form.commuteFailed}
+						<p class="error" role="alert">{m.error_generic()}</p>
+					{/if}
+				</div>
+			</form>
+		{/if}
+	</section>
+{/if}
 
 <section class="card" aria-labelledby="defaults-title">
 	<h2 id="defaults-title">{m.places_defaults_title()}</h2>
@@ -301,5 +413,49 @@
 
 	.add-form button {
 		justify-self: start;
+	}
+
+	.commute-form {
+		display: grid;
+		gap: 0.75rem;
+		max-width: 36rem;
+	}
+
+	.add-row input[type='number'] {
+		width: 7rem;
+	}
+
+	.commute-places {
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+
+	.commute-places legend {
+		font-weight: 700;
+		padding: 0;
+	}
+
+	.check {
+		display: flex;
+		align-items: baseline;
+		gap: 0.5rem;
+		min-height: 2.75rem;
+		padding: 0.25rem 0;
+	}
+
+	.check .place-kind {
+		margin-left: 0.4rem;
+	}
+
+	.commute-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1rem;
+	}
+
+	.commute-actions p {
+		margin: 0;
 	}
 </style>

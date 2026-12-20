@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SIMRISHAMN } from './testing/areas.ts';
 import {
+	commuteScore,
 	distanceKm,
 	scoreListing,
 	type ScoringListing,
@@ -17,6 +18,9 @@ const prefs: ScoringPreferences = {
 	weight_outdoor: 5,
 	weight_distance: 5,
 	weight_move_in: 5,
+	weight_commute: 0,
+	commute_target_min: 15,
+	commute_max_min: 45,
 	rent_min: 8000,
 	rent_max: 10000,
 	over_budget_pct: 10,
@@ -202,5 +206,35 @@ describe('distanceKm', () => {
 		expect(none.distanceKm).toBeNull();
 		expect(none.hidden).toBeNull();
 		expect(factor(none, 'distance').missing).toBe(true);
+	});
+});
+
+describe('commute factor', () => {
+	it('is 1 at or below the target, falling to 0 at the maximum, averaged over places', () => {
+		const limits = { commute_target_min: 15, commute_max_min: 45 };
+		expect(commuteScore([10], limits)).toBe(1);
+		expect(commuteScore([30], limits)).toBe(0.5);
+		expect(commuteScore([10, 45], limits)).toBe(0.5);
+		expect(commuteScore([null], limits)).toBe(0);
+		expect(commuteScore([], limits)).toBeNull();
+		expect(commuteScore(null, limits)).toBeNull();
+	});
+
+	it('only counts as missing data once it has a weight', () => {
+		const areas = [SIMRISHAMN];
+		const off = scoreListing(listing(), { ...prefs, weight_commute: 0 }, areas, NOW);
+		expect(off.missing).not.toContain('commute');
+		const on = scoreListing(listing(), { ...prefs, weight_commute: 5 }, areas, NOW);
+		expect(on.missing).toContain('commute');
+		const known = scoreListing(
+			listing({ commute: [10] }),
+			{ ...prefs, weight_commute: 5 },
+			areas,
+			NOW
+		);
+		expect(known.factors.find((f) => f.factor === 'commute')).toMatchObject({
+			value: 1,
+			missing: false
+		});
 	});
 });

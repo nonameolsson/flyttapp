@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { detectDeposit, detectIncluded } from '#lib/costs.ts';
 import { loadMoney } from '#lib/server/money.ts';
-import { loadListingTravel } from '#lib/server/places.ts';
+import { loadCommute, loadListingTravel } from '#lib/server/places.ts';
 import { currentStatus, parseNoteForm, parseStatusForm } from '#lib/listings/status.ts';
 import { formText } from '#lib/form.ts';
 import { parseSentForm, shouldMarkApplied } from '#lib/messages.ts';
@@ -84,10 +84,13 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const queues = (queuesResult.data ?? []).filter(
 		(queue) => queue.landlord_id && sourceIds.has(queue.landlord_id)
 	);
+	// Travel times for the commute factor (spec 6, 7.8).
+	const commute = await loadCommute(locals.supabase, preferencesResult.data, [listing.id]);
 	const history = [...listing_status].sort((a, b) => b.changed_at.localeCompare(a.changed_at));
 	return {
 		listing: {
 			...listing,
+			commute: commute[listing.id] ?? null,
 			sources: listing_source,
 			included: detectIncluded(`${listing.title ?? ''}\n${listing.description ?? ''}`),
 			deposit: detectDeposit(`${listing.title ?? ''}\n${listing.description ?? ''}`),

@@ -255,3 +255,61 @@ export function parsePlaceForm(
 		value: { name, category, location, coordinates: parseCoordinates(location) }
 	};
 }
+
+// ---------------------------------------------------------------------------
+// The commute factor's settings (spec 6)
+// ---------------------------------------------------------------------------
+
+export type CommuteInput = {
+	commute_mode: TravelMode;
+	commute_target_min: number;
+	commute_max_min: number;
+	commute_place_ids: string[];
+};
+
+export type CommuteErrors = Partial<
+	Record<'commute_mode' | 'commute_target_min' | 'commute_max_min', 'invalid' | 'below_target'>
+>;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function wholeMinutes(form: FormData, name: string, min: number, max: number): number | null {
+	const raw = formText(form, name);
+	if (!/^\d{1,3}$/.test(raw)) return null;
+	const value = Number(raw);
+	return value >= min && value <= max ? value : null;
+}
+
+/**
+ * Reads a member's commute settings: the mode, the target and maximum
+ * minutes (limits match the database), and the places that count, kept to
+ * the ids in `known` (the household's visible places).
+ */
+export function parseCommuteForm(
+	form: FormData,
+	known: readonly string[]
+): { ok: true; value: CommuteInput } | { ok: false; errors: CommuteErrors } {
+	const mode = formText(form, 'commute_mode') as TravelMode;
+	const target = wholeMinutes(form, 'commute_target_min', 1, 180);
+	const max = wholeMinutes(form, 'commute_max_min', 2, 240);
+	const errors: CommuteErrors = {};
+	if (!(TRAVEL_MODES as readonly string[]).includes(mode)) errors.commute_mode = 'invalid';
+	if (target === null) errors.commute_target_min = 'invalid';
+	if (max === null) errors.commute_max_min = 'invalid';
+	else if (target !== null && max <= target) errors.commute_max_min = 'below_target';
+	if (Object.keys(errors).length > 0) return { ok: false, errors };
+
+	const ids = form
+		.getAll('commute_place')
+		.map(String)
+		.filter((id) => UUID.test(id) && known.includes(id));
+	return {
+		ok: true,
+		value: {
+			commute_mode: mode,
+			commute_target_min: target!,
+			commute_max_min: max!,
+			commute_place_ids: [...new Set(ids)]
+		}
+	};
+}

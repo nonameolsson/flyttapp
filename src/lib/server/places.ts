@@ -386,3 +386,35 @@ export async function loadListingTravel(
 	}
 	return { enabled, hasPosition, rows };
 }
+
+// ---------------------------------------------------------------------------
+// The commute factor's travel times
+// ---------------------------------------------------------------------------
+
+/**
+ * Minutes from each listing to the member's commute places by their mode
+ * (spec 6, 7.8), by listing id. With the member's client RLS keeps it to
+ * their household; the server passes the listings of one household.
+ */
+export async function loadCommute(
+	supabase: SupabaseClient<Database>,
+	prefs: Pick<
+		Database['public']['Tables']['user_preferences']['Row'],
+		'commute_mode' | 'commute_place_ids'
+	>,
+	listingIds?: string[]
+): Promise<Record<string, (number | null)[]>> {
+	const { data, error } = await supabase.rpc('commute_minutes', {
+		p_mode: prefs.commute_mode,
+		p_places: prefs.commute_place_ids,
+		p_listings: listingIds ?? null
+	});
+	// The score just treats the commute as unknown without them.
+	if (error) {
+		console.error('Loading commute times failed', error.message);
+		return {};
+	}
+	return Object.fromEntries(
+		data.map((row) => [row.listing_id, row.minutes.map((m) => (m === null ? null : Number(m)))])
+	);
+}
