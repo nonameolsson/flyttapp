@@ -1417,5 +1417,15 @@
 	"summary_label": "In short (AI)",
 	"summary_flags_title": "Ask the landlord about",
 	"summary_loading": "AI is summarising the listing…",
-	"summary_feed_flags": "To ask about ({count})"
+	"summary_feed_flags": "To ask about ({count})",
+	"admin_stages_title": "Hourly run stages",
+	"admin_stage_failed": "failed",
+	"admin_attn_stages": "The latest hourly run failed in: {stages}.",
+	"admin_stage_places": "Travel times",
+	"admin_stage_alerts": "Alerts",
+	"admin_stage_reminders": "Reminders",
+	"admin_stage_queue_reminders": "Queue reminders",
+	"admin_stage_vacancy_pages": "Vacancy pages",
+	"admin_stage_prune_notifications": "Pruning",
+	"admin_stage_summaries": "AI summaries"
 }

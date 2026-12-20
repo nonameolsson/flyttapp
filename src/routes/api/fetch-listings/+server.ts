@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { error, json } from '@sveltejs/kit';
 import { FETCH_SECRET } from '$app/env/private';
+import { JOB_RUN_RETENTION_DAYS, recordStage } from '#lib/server/job-runs.ts';
 import { pruneNotifications } from '#lib/server/notifications.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
 import {
@@ -60,13 +61,29 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	const admin = createAdminClient();
 	const results = await fetchListings(admin);
 	const failed = results.filter((result) => result.error);
-	const places = await runPlaces(admin, { deadline: startedAt + PLACES_UNTIL_MS });
-	const alerts = await runAlerts(admin, url.origin);
-	const reminders = await runReminders(admin, url.origin);
-	const queueReminders = await runQueueReminders(admin, url.origin);
-	const vacancyPages = await runVacancyPageNotices(admin, url.origin);
-	await pruneNotifications(admin);
-	const summaries = await runSummaries(admin, startedAt + SUMMARIES_UNTIL_MS);
+	// Each stage after the fetch is recorded in job_run (issue #118).
+	const runId = crypto.randomUUID();
+	const stage = <T>(name: Parameters<typeof recordStage>[2], run: () => Promise<T>) =>
+		recordStage(admin, runId, name, run);
+	const places = await stage('places', () =>
+		runPlaces(admin, { deadline: startedAt + PLACES_UNTIL_MS })
+	);
+	const alerts = await stage('alerts', () => runAlerts(admin, url.origin));
+	const reminders = await stage('reminders', () => runReminders(admin, url.origin));
+	const queueReminders = await stage('queue_reminders', () => runQueueReminders(admin, url.origin));
+	const vacancyPages = await stage('vacancy_pages', () => runVacancyPageNotices(admin, url.origin));
+	await stage('prune_notifications', async () => {
+		const notifications = await pruneNotifications(admin);
+		const { error, count } = await admin
+			.from('job_run')
+			.delete({ count: 'exact' })
+			.lt('started_at', new Date(Date.now() - JOB_RUN_RETENTION_DAYS * 86_400_000).toISOString());
+		if (error) console.error('Pruning job runs failed', error.message);
+		return { ...notifications, jobRuns: count ?? 0 };
+	});
+	const summaries = await stage('summaries', () =>
+		runSummaries(admin, startedAt + SUMMARIES_UNTIL_MS)
+	);
 
 	return json(
 		{ results, alerts, reminders, queueReminders, vacancyPages, places, summaries },

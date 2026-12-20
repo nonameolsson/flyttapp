@@ -1417,5 +1417,15 @@
 	"summary_label": "Kort sagt (AI)",
 	"summary_flags_title": "Fråga hyresvärden om",
 	"summary_loading": "AI sammanfattar annonsen…",
-	"summary_feed_flags": "Att fråga om ({count})"
+	"summary_feed_flags": "Att fråga om ({count})",
+	"admin_stages_title": "Timkörningens steg",
+	"admin_stage_failed": "misslyckades",
+	"admin_attn_stages": "Senaste timkörningen misslyckades i: {stages}.",
+	"admin_stage_places": "Restider",
+	"admin_stage_alerts": "Aviseringar",
+	"admin_stage_reminders": "Påminnelser",
+	"admin_stage_queue_reminders": "Köpåminnelser",
+	"admin_stage_vacancy_pages": "Lediga-sidor",
+	"admin_stage_prune_notifications": "Rensning",
+	"admin_stage_summaries": "AI-sammanfattningar"
 }
