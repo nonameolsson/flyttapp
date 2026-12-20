@@ -1,5 +1,5 @@
-import { databaseErrorMessage } from '#lib/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { leaveHousehold } from '#lib/server/household.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
 
 export type DeleteAccountResult = { ok: true } | { ok: false; message: string };
@@ -11,6 +11,7 @@ export type DeleteAccountResult = { ok: true } | { ok: false; message: string };
  * the Members page: their finance profile, alerts and reminders go, and the
  * last member must have confirmed that the household and everything in it is
  * deleted (`leave_household()`, which refuses with `last_member` otherwise).
+ * The other member, if any, is told that they left.
  * Then the auth user is deleted, and the profile, language and alert settings,
  * push subscriptions and admin role go with it (on delete cascade). Listings,
  * notes and statuses the user wrote stay with the other member, without a name.
@@ -36,10 +37,8 @@ export async function deleteAccount(
 	}
 
 	if (profile.household_id) {
-		const { error } = await locals.supabase.rpc('leave_household', {
-			p_delete_household: deleteHousehold
-		});
-		if (error) return { ok: false, message: databaseErrorMessage(error.message) };
+		const left = await leaveHousehold(locals, deleteHousehold);
+		if (!left.ok) return left;
 	}
 
 	const { error: deleteError } = await createAdminClient().auth.admin.deleteUser(userId);
