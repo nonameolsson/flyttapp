@@ -2,8 +2,7 @@ import { error, fail } from '@sveltejs/kit';
 import { detectIncluded } from '#lib/costs.ts';
 import { detectCondition } from '#lib/listings/text.ts';
 import { loadMoney } from '#lib/server/money.ts';
-import { currentStatus, STATUSES } from '#lib/listings/status.ts';
-import type { ListingStatusName } from '#lib/supabase/database.types.ts';
+import { currentStatus, parseStatusForm } from '#lib/listings/status.ts';
 import { parseWeightsForm } from '#lib/preferences.ts';
 import { formText } from '#lib/form.ts';
 import { loadCommute } from '#lib/server/places.ts';
@@ -144,15 +143,20 @@ export const actions: Actions = {
 	},
 
 	// Quick actions on a coupon, so the feed doesn't need a trip to the listing.
-	// A viewing's time is set on the listing page; a status set here has none.
+	// A viewing can carry its time here too, as on the listing page.
 	status: async ({ request, locals }) => {
 		const form = await request.formData();
 		const id = formText(form, 'id');
-		const status = formText(form, 'status') as ListingStatusName;
-		if (!id || !STATUSES.includes(status)) return fail(400, { actionError: true });
+		const { data: preferences } = await locals.supabase
+			.from('user_preferences')
+			.select('time_zone')
+			.eq('user_id', locals.user!.id)
+			.single();
+		const change = parseStatusForm(form, preferences?.time_zone ?? 'Europe/Stockholm');
+		if (!id || !change) return fail(400, { actionError: true });
 		const { error: saveError } = await locals.supabase
 			.from('listing_status')
-			.insert({ listing_id: id, status, viewing_at: null });
+			.insert({ listing_id: id, ...change });
 		if (saveError) {
 			console.error('Saving status failed', saveError);
 			return fail(500, { actionError: true });

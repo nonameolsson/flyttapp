@@ -18,7 +18,10 @@
 		typeLabel
 	} from '#lib/listings/labels.ts';
 	import type { FeedItem, FeedView } from '#lib/listings/feed.ts';
-	import StatusSelect from '#lib/listings/StatusSelect.svelte';
+	import { statusLabel } from '#lib/listings/labels.ts';
+	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
+	import StatusNext from '#lib/listings/StatusNext.svelte';
+	import StatusChoices from '#lib/listings/StatusChoices.svelte';
 	import RentCheckBadge from '#lib/listings/RentCheckBadge.svelte';
 	import { landOnce } from '#lib/motion/land-once.ts';
 	import { glow } from '#lib/theme/glow.svelte.ts';
@@ -65,6 +68,15 @@
 
 	let { listing, result, hidden, verdict: stamp, isNew, cost, check } = $derived(item);
 	let name = $derived(listingName(listing));
+
+	// The status: a stamp on the tag, one tap to the next step, and every
+	// status under "Change" (spec 7.3).
+	let statusOpen = $state(false);
+	let statusPick = $state<ListingStatusName | null>(null);
+	let ended = $derived(listing.status === 'rejected' || listing.status === 'declined');
+	let statusStamp = $derived(
+		listing.status !== 'new' && !(listing.status === 'viewing_booked' && listing.viewingAt)
+	);
 
 	function postedAt(sources: { posted_at: string | null }[], fallback: string): string {
 		return (
@@ -138,8 +150,13 @@
 				{/if}
 			</p>
 		{/if}
-		{#if isNew || (listing.status === 'viewing_booked' && listing.viewingAt) || stamp}
+		{#if isNew || (listing.status === 'viewing_booked' && listing.viewingAt) || stamp || statusStamp}
 			<div class="stamps">
+				{#if statusStamp}
+					<span class="stamp status" class:ended>
+						{statusLabel[listing.status]()}
+					</span>
+				{/if}
 				{#if isNew}<span class="stamp new" {@attach landOnce(`${listing.id}:new`)}>
 						{m.listing_new()}
 					</span>{/if}
@@ -281,10 +298,14 @@
 							</button>
 						</form>
 					{:else}
-						<form method="POST" action="?/status" use:enhance class="quick-status">
-							<input type="hidden" name="id" value={listing.id} />
-							<StatusSelect status={listing.status} label={m.feed_status_of({ name })} />
-						</form>
+						<StatusNext
+							id={listing.id}
+							{name}
+							status={listing.status}
+							panelId="status-panel-{listing.id}"
+							bind:open={statusOpen}
+							bind:pick={statusPick}
+						/>
 					{/if}
 					<form
 						method="POST"
@@ -303,5 +324,23 @@
 				{/if}
 			</div>
 		</div>
+		{#if statusOpen && listing.status !== 'new'}
+			<div
+				id="status-panel-{listing.id}"
+				class="status-panel"
+				transition:slide={{ duration: prefersReducedMotion.current ? 0 : 200, easing: cubicOut }}
+			>
+				{#key statusPick}
+					<StatusChoices
+						id={listing.id}
+						status={listing.status}
+						viewingAt={listing.viewingAt}
+						{timeZone}
+						pick={statusPick}
+						ondone={() => (statusOpen = false)}
+					/>
+				{/key}
+			</div>
+		{/if}
 	</div>
 </li>

@@ -36,6 +36,15 @@ export function stepIndex(status: ListingStatusName): number {
 	return (STATUS_STEPS as readonly ListingStatusName[]).indexOf(status);
 }
 
+/**
+ * The step after a status, for a one-tap "next step": none after a contract,
+ * after an ending, or before the listing is saved.
+ */
+export function nextStep(status: ListingStatusName): (typeof STATUS_STEPS)[number] | null {
+	const i = stepIndex(status);
+	return i < 0 ? null : (STATUS_STEPS[i + 1] ?? null);
+}
+
 export type StatusChange = {
 	status: ListingStatusName;
 	viewing_at: string | null;

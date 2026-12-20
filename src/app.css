@@ -1786,20 +1786,17 @@ label.slider .muted {
 	stroke-linejoin: round;
 }
 
-/* A saved listing's status: its stamp, which opens the picker */
-.coupon-actions .status-select {
-	width: auto;
-	max-width: 11rem;
-	min-height: 2.75rem;
-	padding: 0.3rem 1.9rem 0.3rem 0.6rem;
-	font-family: var(--font-label);
-	font-size: 0.9rem;
-	font-weight: 700;
-	letter-spacing: 0.08em;
-	text-transform: uppercase;
-	color: var(--color-accent);
-	border: 2px solid var(--color-accent);
-	text-overflow: ellipsis;
+/* Every status, unfolded under the tag by "Change" */
+.status-panel {
+	position: relative;
+	z-index: 1;
+	margin-top: 0.4rem;
+	padding: 0.5rem 0 0.25rem;
+	border-top: 2px dashed var(--color-border);
+}
+
+.stamp.status.ended {
+	color: var(--color-error);
 }
 
 /* Desktop: one frame for every page, so the header and the content's left
