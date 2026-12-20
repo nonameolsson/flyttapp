@@ -24,6 +24,11 @@ export default defineConfig({
 			emitTsDeclarations: true
 		})
 	],
+	server: {
+		// Let the dev server answer through `tailscale serve` (MagicDNS names
+		// end in .ts.net). A leading dot allows every subdomain.
+		allowedHosts: ['.ts.net']
+	},
 	test: {
 		expect: { requireAssertions: true },
 		projects: [
