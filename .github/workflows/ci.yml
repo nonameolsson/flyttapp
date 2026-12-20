@@ -36,7 +36,8 @@ jobs:
   # Needs the repository secrets VERCEL_TOKEN, VERCEL_ORG_ID and
   # VERCEL_PROJECT_ID (orgId and projectId from .vercel/project.json after
   # `vercel link`). Pushes that change only docs, tests, scripts or
-  # migrations are not deployed (scripts/ci/app-changed.sh).
+  # migrations are not deployed (scripts/ci/app-changed.sh). See
+  # docs/deployments.md.
 
   # A preview deployment per pull request from this repository (forks get no
   # secrets). The URL goes in one comment on the pull request, updated on
@@ -103,18 +104,21 @@ jobs:
             gh api "$comments" -f body="$body"
           fi
 
-  # Production deploy of main, after the checks pass.
-  deploy:
+  # Staging: each push to main, after the checks pass, is deployed with the
+  # Preview environment variables (the staging Supabase project) and gets the
+  # fixed staging address. Production is the Release workflow (release.yml).
+  staging:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [app, database]
     runs-on: ubuntu-latest
     concurrency:
-      group: deploy-production
+      group: deploy-staging
       cancel-in-progress: false
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      STAGING_DOMAIN: ${{ vars.VERCEL_STAGING_DOMAIN || 'flyttapp-staging.vercel.app' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -129,8 +133,12 @@ jobs:
       - if: steps.changes.outputs.app == 'true'
         run: npm ci
       - if: steps.changes.outputs.app == 'true'
-        run: npx --yes vercel@69 pull --yes --environment=production
+        run: npx --yes vercel@69 pull --yes --environment=preview --git-branch=main
       - if: steps.changes.outputs.app == 'true'
-        run: npx --yes vercel@69 build --prod
+        run: npx --yes vercel@69 build
       - if: steps.changes.outputs.app == 'true'
-        run: npx --yes vercel@69 deploy --prebuilt --prod
+        run: |
+          url=$(npx --yes vercel@69 deploy --prebuilt \
+            --meta githubCommitRef=main --meta githubCommitSha='${{ github.sha }}')
+          npx --yes vercel@69 alias set "$url" "$STAGING_DOMAIN"
+          echo "Staging: https://$STAGING_DOMAIN ($url)" >> "$GITHUB_STEP_SUMMARY"
