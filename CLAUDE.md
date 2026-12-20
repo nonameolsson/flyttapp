@@ -69,7 +69,8 @@ rated (`listing_ratings()`), and the listing page shows where they agree.
   paused the account. The `deploy` job in `.github/workflows/ci.yml` builds
   on GitHub after CI passes on main (`vercel pull`, `vercel build --prod`,
   `vercel deploy --prebuilt --prod`) and skips pushes that only touch docs,
-  tests, scripts or migrations. Pull requests get no preview deployments.
+  tests, scripts or migrations (`scripts/ci/app-changed.sh`). The `preview`
+  job deploys each pull request the same way and comments its URL.
 - Do not add dependencies unless the feature needs them.
 
 ## Commands
