@@ -141,8 +141,8 @@ grant execute on function public.listing_ratings(uuid[]) to authenticated;
 
 -- A member who leaves or is removed takes their ratings with them, so a new
 -- member does not see them as "the other member's" (see
--- 20261219550000_housing_queues.sql for the rest).
-create or replace function private.detach_member(p_user_id uuid, p_household_id uuid)
+-- 20261219560000_left_household_notice.sql for the rest).
+create or replace function private.detach_member(p_user_id uuid, p_household_id uuid, p_reason text)
 returns void
 language plpgsql
 security definer
@@ -158,7 +158,11 @@ begin
 	delete from public.reminder r
 		using public.listing l
 		where r.listing_id = l.id and r.user_id = p_user_id and l.household_id = p_household_id;
-	update public.profile set household_id = null
+	update public.profile set
+		household_id = null,
+		left_household_name = (select name from public.household where id = p_household_id),
+		left_household_reason = p_reason,
+		left_household_at = now()
 		where id = p_user_id and household_id = p_household_id;
 end;
 $$;
