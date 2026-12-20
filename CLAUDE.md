@@ -161,7 +161,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   tokens per scheme are at the top of `src/app.css`; see DESIGN.md.
 - `src/lib/motion/`: page transitions (which way a navigation moves; the
   view transition itself starts in the (app) layout's `onNavigate`) and
-  stamps that land once. The motion rules are in DESIGN.md, Motion.
+  stamps that land once. The motion rules are in
+  `.impeccable/design-full.md`, Motion (DESIGN.md is its short map).
 - `src/lib/error-page/`: what the error pages say (404, a missing listing,
   offline, anything else) and `ErrorNotice.svelte`, rendered by
   `src/routes/(app)/+error.svelte` (inside the shell) and
