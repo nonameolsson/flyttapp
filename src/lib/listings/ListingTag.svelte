@@ -336,7 +336,6 @@
 						status={listing.status}
 						viewingAt={listing.viewingAt}
 						{timeZone}
-						layout="chips"
 						pick={statusPick}
 						ondone={() => (statusOpen = false)}
 					/>
