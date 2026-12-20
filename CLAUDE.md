@@ -64,9 +64,12 @@ rated (`listing_ratings()`), and the listing page shows where they agree.
   that calls a protected fetch endpoint on Vercel (Vercel Hobby cron only runs
   daily). Keep the fetch logic behind that one endpoint so the trigger can move
   to Vercel Pro cron later if needed.
-- `vercel.json` turns off Vercel deployments for `claude/*` branches: the
-  Hobby plan allows 100 deployments a day, and Claude's pushes used them up.
-  CI still runs on their pull requests; main and other branches deploy as before.
+- Vercel does not build: `vercel.json` turns off its Git integration, because
+  builds on Vercel used up the Hobby plan's 3 hours of build CPU a month and
+  paused the account. The `deploy` job in `.github/workflows/ci.yml` builds
+  on GitHub after CI passes on main (`vercel pull`, `vercel build --prod`,
+  `vercel deploy --prebuilt --prod`) and skips pushes that only touch docs,
+  tests, scripts or migrations. Pull requests get no preview deployments.
 - Do not add dependencies unless the feature needs them.
 
 ## Commands

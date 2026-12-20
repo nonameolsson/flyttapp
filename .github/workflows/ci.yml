@@ -29,3 +29,51 @@ jobs:
       - uses: actions/checkout@v4
       # The runner image ships PostgreSQL; the script starts a throwaway server.
       - run: scripts/test-db.sh
+
+  # Production deploy. Vercel's Git integration is off (vercel.json): building
+  # on Vercel used up the Hobby plan's 3 hours of build CPU a month. GitHub
+  # builds instead and Vercel only receives the finished output.
+  # Needs the repository secrets VERCEL_TOKEN, VERCEL_ORG_ID and
+  # VERCEL_PROJECT_ID (orgId and projectId from .vercel/project.json after
+  # `vercel link`).
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [app, database]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Skip pushes that change nothing the deployed app is built from.
+      - id: changes
+        run: |
+          before='${{ github.event.before }}'
+          if git cat-file -e "$before^{commit}" 2>/dev/null &&
+            git diff --quiet "$before" HEAD -- . \
+              ':!docs' ':!*.md' ':!.claude' ':!.impeccable' ':!supabase' \
+              ':!scripts' ':!.github' ':!**/*.spec.ts'; then
+            echo "app=false" >> "$GITHUB_OUTPUT"
+            echo "Only docs, tests or database files changed; not deploying."
+          else
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.changes.outputs.app == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.changes.outputs.app == 'true'
+        run: npm ci
+      - if: steps.changes.outputs.app == 'true'
+        run: npx --yes vercel@69 pull --yes --environment=production
+      - if: steps.changes.outputs.app == 'true'
+        run: npx --yes vercel@69 build --prod
+      - if: steps.changes.outputs.app == 'true'
+        run: npx --yes vercel@69 deploy --prebuilt --prod
