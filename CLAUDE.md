@@ -229,6 +229,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   (prompt, schema, language) and `src/lib/server/listing-summary.ts` (made in
   the hourly run by `runSummaries()`, or on the listing page when missing; kept
   in `listing_summary`, remade when `listing_text_hash()` changes).
+  Admin > AI (`src/routes/(app)/admin/ai/`) has the off switch
+  (`app_setting.ai_enabled`, read by `aiSwitchedOn()`), the summary counts
+  (`admin_ai_overview()`) and `remakeListingSummary()`.
 - `CHANGELOG.md` and `src/lib/changelog/`: what the app gained, one entry per
   feature (spec 7.16), read by `entries.ts` and shown on
   `src/routes/(app)/settings/changelog/` (Nyheter); `seen.svelte.ts` marks the
