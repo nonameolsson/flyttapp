@@ -3,6 +3,7 @@ import { SUPABASE_SECRET_KEY } from '$app/env/private';
 import { databaseErrorMessage } from '#lib/errors.ts';
 import { formText } from '#lib/form.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { leaveHousehold } from '#lib/server/household.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -118,12 +119,11 @@ export const actions: Actions = {
 
 	// The signed-in user leaves. The last member must also tick that the
 	// household is deleted; the database refuses otherwise (last_member).
+	// The other member, if any, gets a notification.
 	leave: async ({ request, locals }) => {
 		const confirmDelete = (await request.formData()).get('delete_household') === 'on';
-		const { error } = await locals.supabase.rpc('leave_household', {
-			p_delete_household: confirmDelete
-		});
-		if (error) return fail(400, { leaveError: databaseErrorMessage(error.message) });
+		const left = await leaveHousehold(locals, confirmDelete);
+		if (!left.ok) return fail(400, { leaveError: left.message });
 		redirect(303, '/onboarding');
 	}
 };

@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { databaseErrorMessage } from '#lib/errors.ts';
 import { formText } from '#lib/form.ts';
+import { leftHouseholdNote } from '#lib/household.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { deleteAccount } from '#lib/server/account.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -10,13 +11,15 @@ export const load: PageServerLoad = async ({ locals }) => {
 
 	const { data: profile } = await locals.supabase
 		.from('profile')
-		.select('household_id')
+		.select('household_id, left_household_name, left_household_reason')
 		.eq('id', locals.user.id)
 		.single();
 	if (!profile) error(500);
 	if (profile.household_id) redirect(303, '/');
 
-	return {};
+	return {
+		leftNote: leftHouseholdNote(profile.left_household_reason, profile.left_household_name)
+	};
 };
 
 export const actions: Actions = {

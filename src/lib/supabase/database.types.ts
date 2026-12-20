@@ -7,6 +7,9 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 
 export type Language = 'sv' | 'en';
 
+/** Why someone is no longer in a household: shown on /onboarding (spec 7.1). */
+export type LeftHouseholdReason = 'removed' | 'left' | 'deleted';
+
 export type ListingType = 'apartment' | 'house' | 'room' | 'other';
 export type ContractType = 'first_hand' | 'second_hand' | 'unknown';
 export type FetchedSourceName =
@@ -223,6 +226,9 @@ export type Database = {
 					display_name: string | null;
 					language: Language;
 					created_at: string;
+					left_household_name: string | null;
+					left_household_reason: LeftHouseholdReason | null;
+					left_household_at: string | null;
 				};
 				Insert: never;
 				Update: { display_name?: string | null; language?: Language };
@@ -1061,6 +1067,8 @@ export type NotificationKind =
 	| 'reminder_summary'
 	/** A housing queue to renew (spec 7.14). */
 	| 'queue'
+	/** The other member left the household (spec 7.1). */
+	| 'member_left'
 	/** A followed landlord's vacancy page changed without a new listing (issue #51). */
 	| 'vacancy_page';
 
