@@ -15,3 +15,7 @@ supabase/config.jsonc
 # Vendored Impeccable design skills (npx impeccable update refreshes them)
 .claude/skills/impeccable/
 .claude/agents/impeccable-*.md
+
+# DESIGN.md is the map that `impeccable design-compact` writes; Prettier would
+# fold its plain lines into the lists
+DESIGN.md

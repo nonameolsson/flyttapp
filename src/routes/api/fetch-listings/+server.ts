@@ -8,7 +8,8 @@ import {
 	runAlerts,
 	runPlaces,
 	runQueueReminders,
-	runReminders
+	runReminders,
+	runVacancyPageNotices
 } from '#lib/server/operations.ts';
 import type { RequestHandler } from './$types';
 
@@ -23,8 +24,10 @@ import type { RequestHandler } from './$types';
  * can score them (spec 6). Then it sends push alerts for new listings (spec
  * 7.4); this also sends alerts held during quiet hours, so it runs even if
  * every source failed. Then it sends reminders for saved listings and booked
- * viewings (spec 7.7) and for housing queues to renew (spec 7.14). Both are kept as in-app notifications; old ones are
- * pruned here.
+ * viewings (spec 7.7) and for housing queues to renew (spec 7.14), and
+ * tells members when a followed landlord's vacancy page changed without a
+ * new listing (issue #51). All are kept as in-app notifications; old ones
+ * are pruned here.
  */
 
 // Every source runs in one call, with pauses between requests (Boio): allow
@@ -56,10 +59,11 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	const alerts = await runAlerts(admin, url.origin);
 	const reminders = await runReminders(admin, url.origin);
 	const queueReminders = await runQueueReminders(admin, url.origin);
+	const vacancyPages = await runVacancyPageNotices(admin, url.origin);
 	await pruneNotifications(admin);
 
 	return json(
-		{ results, alerts, reminders, queueReminders, places },
+		{ results, alerts, reminders, queueReminders, vacancyPages, places },
 		{ status: results.length > 0 && failed.length === results.length ? 502 : 200 }
 	);
 };

@@ -131,6 +131,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   admin stores the page as `landlord.vacancy_url`, and
   `src/lib/server/sources/vacancy-page.ts` reads it hourly (listings get the
   landlord's id as source; `sourceText()` in `labels.ts` shows its name).
+  Each read also hashes the page's other text (`pageFingerprint()`); when
+  it changes without a new listing, `src/lib/server/vacancy-pages.ts`
+  records it (`record_vacancy_page()`) and tells the households that follow
+  the landlord after the queue reminders, linking to
+  `/landlords/[id]/vacancies`, which redirects to the page (issue #51).
   Landlords on Boio are seeded from Boio's landlord directory
   (`scripts/landlords/build-seed.mjs`) with `landlord.boio_slug` and their
   `municipalities`; their homes come through the Boio source (`viaBoio()`).
@@ -165,7 +170,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   tokens per scheme are at the top of `src/app.css`; see DESIGN.md.
 - `src/lib/motion/`: page transitions (which way a navigation moves; the
   view transition itself starts in the (app) layout's `onNavigate`) and
-  stamps that land once. The motion rules are in DESIGN.md, Motion.
+  stamps that land once. The motion rules are in
+  `.impeccable/design-full.md`, Motion (DESIGN.md is its short map).
 - `src/lib/error-page/`: what the error pages say (404, a missing listing,
   offline, anything else) and `ErrorNotice.svelte`, rendered by
   `src/routes/(app)/+error.svelte` (inside the shell) and

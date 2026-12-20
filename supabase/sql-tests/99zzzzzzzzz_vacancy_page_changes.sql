@@ -1,0 +1,150 @@
+-- Tests for changes on landlords' vacancy pages (issue #51, spec 7.4, 7.10).
+-- Ada and Bo share a household that follows the made-up landlord; Cy has a
+-- household that does not. User a (00..0a) is an admin from 95_landlords.sql.
+
+\set ON_ERROR_STOP on
+\set QUIET on
+
+insert into auth.users (id, email) values
+	('00000000-0000-0000-0000-000000000a51', 'ada.vakans@example.com'),
+	('00000000-0000-0000-0000-000000000a52', 'bo.vakans@example.com'),
+	('00000000-0000-0000-0000-000000000a53', 'cy.vakans@example.com');
+
+insert into public.landlord (id, name, municipality, website, vacancy_url)
+values ('exempel_hyr', 'Exempel Hyr', 'Påhittby', 'https://exempel.example',
+	'https://exempel.example/lediga');
+
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000a53"}', false);
+set role authenticated;
+select public.create_household('Cys hushåll');
+insert into public.search_area (name, center_lat, center_lng) values ('Annanstad', 57.0, 12.0);
+
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000a51"}', false);
+select public.create_household('Adas hushåll');
+select public.invite_household_member('bo.vakans@example.com');
+insert into public.search_area (name, center_lat, center_lng, landlords)
+values ('Påhittby', 55.5, 14.0, array['exempel_hyr']);
+
+-- Members can neither record pages nor read what is pending.
+select test.assert_raises(
+	$$select public.record_vacancy_page('exempel_hyr', 'h1', 0)$$,
+	'permission denied',
+	'members cannot record vacancy pages'
+);
+select test.assert_raises(
+	'select public.pending_vacancy_page_notices()',
+	'permission denied',
+	'members cannot read pending vacancy page notices'
+);
+select test.assert_raises(
+	'select * from public.vacancy_page',
+	'permission denied',
+	'members cannot read vacancy page hashes'
+);
+select test.assert_raises(
+	'select public.admin_vacancy_pages()',
+	'not_admin',
+	'only admins see vacancy page changes'
+);
+reset role;
+
+set role service_role;
+select test.assert(
+	not public.record_vacancy_page('exempel_hyr', 'h1', 0),
+	'the first read only stores the hash'
+);
+select test.assert(
+	not public.record_vacancy_page('exempel_hyr', 'h1', 0),
+	'the same text is no change'
+);
+select test.assert(
+	not public.record_vacancy_page('exempel_hyr', 'h2', 1),
+	'changed text that brought a new listing is no change to tell'
+);
+select test.assert(
+	(select text_hash = 'h2' from public.vacancy_page where landlord_id = 'exempel_hyr'),
+	'the newest hash is kept'
+);
+select test.assert(
+	public.record_vacancy_page('exempel_hyr', 'h3', 0),
+	'changed text without a new listing is recorded'
+);
+select test.assert(
+	not public.record_vacancy_page('exempel_hyr', 'h4', 0),
+	'a second change within the day is not told again'
+);
+select test.assert(
+	(select count(*) = 1 from public.vacancy_page_change where landlord_id = 'exempel_hyr')
+		and (select text_hash = 'h4' from public.vacancy_page where landlord_id = 'exempel_hyr'),
+	'one change is recorded and the hash still follows the page'
+);
+
+create temporary table pending as
+	select (r ->> 'user_id')::uuid as user_id, c ->> 'id' as change_id,
+		c ->> 'landlord_id' as landlord_id, c ->> 'landlord' as landlord
+	from jsonb_array_elements(public.pending_vacancy_page_notices()) r,
+		jsonb_array_elements(r -> 'changes') c
+	where r ->> 'user_id' like '00000000-0000-0000-0000-000000000a5%';
+reset role;
+
+select test.assert(
+	(select count(*) = 2
+		and bool_and(landlord = 'Exempel Hyr' and landlord_id = 'exempel_hyr')
+		and bool_and(user_id in (
+			'00000000-0000-0000-0000-000000000a51', '00000000-0000-0000-0000-000000000a52'))
+		from pending),
+	'both members of the following household hear of the change, the other household does not'
+);
+
+-- Once Ada is told, only Bo is pending.
+insert into public.vacancy_page_notice (change_id, user_id, sent_at)
+select change_id::uuid, user_id, now() from pending
+where user_id = '00000000-0000-0000-0000-000000000a51';
+
+set role service_role;
+select test.assert(
+	(select array_agg(r ->> 'user_id') = array['00000000-0000-0000-0000-000000000a52']
+		from jsonb_array_elements(public.pending_vacancy_page_notices()) r
+		where r ->> 'user_id' like '00000000-0000-0000-0000-000000000a5%'),
+	'a member is told about a change once'
+);
+reset role;
+
+-- A landlord whose vacancy page was removed tells no one.
+update public.landlord set vacancy_url = null where id = 'exempel_hyr';
+set role service_role;
+select test.assert(
+	not exists (
+		select 1 from jsonb_array_elements(public.pending_vacancy_page_notices()) r
+		where r ->> 'user_id' like '00000000-0000-0000-0000-000000000a5%'
+	),
+	'no notices for a landlord without a vacancy page'
+);
+reset role;
+update public.landlord set vacancy_url = 'https://exempel.example/lediga' where id = 'exempel_hyr';
+
+-- Ada reads her own notices only; the in-app list takes the new kind.
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000a51"}', false);
+set role authenticated;
+select test.assert(
+	(select count(*) = 1 from public.vacancy_page_notice),
+	'a member reads their own vacancy page notices'
+);
+select test.assert(
+	(public.export_my_data() -> 'vacancy_page_notice' -> 0 ->> 'sent_at') is not null,
+	'the data download holds the member''s vacancy page notices'
+);
+reset role;
+insert into public.notification (user_id, kind, title, body, url)
+values ('00000000-0000-0000-0000-000000000a51', 'vacancy_page', 'Exempel Hyr har uppdaterat sin vakanssida',
+	'Titta själv.', '/landlords/exempel_hyr/vacancies');
+
+-- Admins see each page's changes.
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a"}', false);
+set role authenticated;
+select test.assert(
+	(select (v -> 'changes')::int = 1 and v ->> 'last_change_at' is not null
+		from (select public.admin_vacancy_pages() -> 'exempel_hyr' as v) s),
+	'admins see the changes without a new listing'
+);
+reset role;

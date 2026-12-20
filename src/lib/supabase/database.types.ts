@@ -718,6 +718,22 @@ export type Database = {
 				Update: { sent_at?: string | null };
 				Relationships: [];
 			};
+			vacancy_page_notice: {
+				Row: {
+					id: string;
+					change_id: string;
+					user_id: string;
+					created_at: string;
+					sent_at: string | null;
+				};
+				Insert: {
+					change_id: string;
+					user_id: string;
+					sent_at?: string | null;
+				};
+				Update: { sent_at?: string | null };
+				Relationships: [];
+			};
 			notification: {
 				Row: NotificationRow;
 				Insert: {
@@ -955,6 +971,14 @@ export type Database = {
 				Args: never;
 				Returns: PendingQueueReminderRecipient[];
 			};
+			record_vacancy_page: {
+				Args: { p_landlord: string; p_hash: string; p_new: number };
+				Returns: boolean;
+			};
+			pending_vacancy_page_notices: {
+				Args: never;
+				Returns: PendingVacancyPageRecipient[];
+			};
 			preview_summary: {
 				Args: { p_fields: SummaryField[]; p_rent?: number | null };
 				Returns: SummaryPayload;
@@ -1046,6 +1070,10 @@ export type Database = {
 				Args: never;
 				Returns: Record<string, number>;
 			};
+			admin_vacancy_pages: {
+				Args: never;
+				Returns: Record<string, AdminVacancyPage>;
+			};
 			admin_landlord_suggestions: {
 				Args: never;
 				Returns: AdminLandlordSuggestion[];
@@ -1105,7 +1133,9 @@ export type NotificationKind =
 	/** A housing queue to renew (spec 7.14). */
 	| 'queue'
 	/** The other member left the household (spec 7.1). */
-	| 'member_left';
+	| 'member_left'
+	/** A followed landlord's vacancy page changed without a new listing (issue #51). */
+	| 'vacancy_page';
 
 export type NotificationRow = {
 	id: string;
@@ -1219,6 +1249,31 @@ export type PendingQueueReminderRecipient = {
 		/** Every reminder for this date that has come and was not sent (30, 7, 0, -7), largest first. */
 		lead_days: number[];
 	}[];
+};
+
+/** One entry of public.pending_vacancy_page_notices(): a member and the vacancy page changes to hear about. */
+export type PendingVacancyPageRecipient = {
+	user_id: string;
+	language: Language;
+	preferences: Pick<UserPreferences, 'quiet_hours_start' | 'quiet_hours_end' | 'time_zone'>;
+	subscriptions: Pick<PushSubscriptionRow, 'id' | 'endpoint' | 'p256dh' | 'auth'>[];
+	changes: {
+		id: string;
+		landlord_id: string;
+		/** The landlord's name. */
+		landlord: string;
+		detected_at: string;
+	}[];
+};
+
+/** One landlord's vacancy page in public.admin_vacancy_pages(). */
+export type AdminVacancyPage = {
+	/** When the page was last read, and when its text last changed. */
+	checked_at: string;
+	changed_at: string;
+	/** Changes without a new listing in the last 30 days. */
+	changes: number;
+	last_change_at: string | null;
 };
 
 /** One entry of public.pending_alerts(): a member and the new listings to consider. */
