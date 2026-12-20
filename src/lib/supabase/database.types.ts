@@ -1020,6 +1020,18 @@ export type Database = {
 				};
 				Returns: string;
 			};
+			/** Edits any household's search area in place (issue #117). */
+			admin_update_search_area: {
+				Args: {
+					p_area: string;
+					p_name: string;
+					p_center_lat: number;
+					p_center_lng: number;
+					p_qasa_area: string | null;
+					p_landlords: string[];
+				};
+				Returns: undefined;
+			};
 			admin_remove_search_area: {
 				Args: { p_area: string };
 				Returns: undefined;
