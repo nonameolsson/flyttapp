@@ -16,7 +16,10 @@ describe('checkEnv', () => {
 			FETCH_SECRET: 'short',
 			PUBLIC_VAPID_PUBLIC_KEY: '',
 			VAPID_PRIVATE_KEY: undefined,
-			VAPID_SUBJECT: undefined
+			VAPID_SUBJECT: undefined,
+			ORS_API_KEY: undefined,
+			ANTHROPIC_API_KEY: undefined,
+			GITHUB_ISSUES_TOKEN: undefined
 		});
 		expect(Object.fromEntries(checks.map((c) => [c.name, c.state]))).toEqual({
 			PUBLIC_SUPABASE_URL: 'set',
@@ -25,10 +28,44 @@ describe('checkEnv', () => {
 			FETCH_SECRET: 'too_short',
 			PUBLIC_VAPID_PUBLIC_KEY: 'missing',
 			VAPID_PRIVATE_KEY: 'missing',
-			VAPID_SUBJECT: 'missing'
+			VAPID_SUBJECT: 'missing',
+			ORS_API_KEY: 'missing',
+			ANTHROPIC_API_KEY: 'missing',
+			GITHUB_ISSUES_TOKEN: 'missing'
 		});
 		expect(JSON.stringify(checks)).not.toContain('example.supabase.co');
 		expect(checks.find((c) => c.name === 'VAPID_SUBJECT')?.required).toBe(false);
+	});
+
+	it('names the feature each optional key turns on (issue #119)', () => {
+		const checks = checkEnv({
+			PUBLIC_SUPABASE_URL: 'x',
+			PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'x',
+			SUPABASE_SECRET_KEY: 'x',
+			FETCH_SECRET: 'x'.repeat(32),
+			PUBLIC_VAPID_PUBLIC_KEY: 'x',
+			VAPID_PRIVATE_KEY: 'x',
+			VAPID_SUBJECT: undefined,
+			ORS_API_KEY: 'x',
+			ANTHROPIC_API_KEY: undefined,
+			GITHUB_ISSUES_TOKEN: undefined
+		});
+		const byName = Object.fromEntries(checks.map((c) => [c.name, c]));
+		expect(byName.ANTHROPIC_API_KEY).toEqual({
+			name: 'ANTHROPIC_API_KEY',
+			state: 'missing',
+			required: false,
+			feature: 'ai'
+		});
+		expect(byName.ORS_API_KEY).toMatchObject({ state: 'set', feature: 'travel_times' });
+		expect(byName.GITHUB_ISSUES_TOKEN).toMatchObject({
+			required: false,
+			feature: 'adapter_issues'
+		});
+		expect(byName.VAPID_SUBJECT.feature).toBeNull();
+		expect(byName.FETCH_SECRET.feature).toBeNull();
+		// Missing optional keys are notices, not problems.
+		expect(healthProblems(checks, [], null).env).toBe(0);
 	});
 
 	it('accepts a fetch secret of 32 characters', () => {
@@ -39,7 +76,10 @@ describe('checkEnv', () => {
 			FETCH_SECRET: 'x'.repeat(32),
 			PUBLIC_VAPID_PUBLIC_KEY: undefined,
 			VAPID_PRIVATE_KEY: undefined,
-			VAPID_SUBJECT: undefined
+			VAPID_SUBJECT: undefined,
+			ORS_API_KEY: undefined,
+			ANTHROPIC_API_KEY: undefined,
+			GITHUB_ISSUES_TOKEN: undefined
 		});
 		expect(checks.find((c) => c.name === 'FETCH_SECRET')?.state).toBe('set');
 	});
@@ -89,7 +129,10 @@ describe('healthProblems', () => {
 		FETCH_SECRET: 'x'.repeat(40),
 		PUBLIC_VAPID_PUBLIC_KEY: undefined,
 		VAPID_PRIVATE_KEY: undefined,
-		VAPID_SUBJECT: undefined
+		VAPID_SUBJECT: undefined,
+		ORS_API_KEY: undefined,
+		ANTHROPIC_API_KEY: undefined,
+		GITHUB_ISSUES_TOKEN: undefined
 	});
 	const migrations = checkMigrations(['1_a.sql', '2_b.sql'], ['1']);
 

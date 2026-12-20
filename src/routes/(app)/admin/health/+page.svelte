@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import type { EnvFeature } from '#lib/admin.ts';
 	import type { PageProps } from './$types';
 
 	// Everything here comes from the admin layout's checks.
@@ -17,6 +18,14 @@
 					timeZone: 'Europe/Stockholm'
 				})
 			: '–';
+
+	// What an optional variable turns on (issue #119).
+	const envFeature: Record<EnvFeature, () => string> = {
+		push: m.admin_env_feature_push,
+		adapter_issues: m.admin_env_feature_adapter_issues,
+		travel_times: m.admin_env_feature_travel_times,
+		ai: m.admin_env_feature_ai
+	};
 
 	const missingMigrations = $derived(data.migrations.filter((row) => row.applied === false));
 	const migrationsUnknown = $derived(data.migrations.some((row) => row.applied === null));
@@ -45,6 +54,13 @@
 					<span class="stamp">{m.admin_env_missing()}</span>
 				{:else}
 					<span class="badge muted">{m.admin_env_off()}</span>
+				{/if}
+				{#if row.feature}
+					<span class="muted small">
+						{row.state === 'set'
+							? envFeature[row.feature]()
+							: m.admin_env_feature_off({ feature: envFeature[row.feature]() })}
+					</span>
 				{/if}
 			</li>
 		{/each}
