@@ -3,9 +3,9 @@ import type { TownRow } from '#lib/supabase/database.types.ts';
 
 /**
  * Swedish towns a search area can be picked from (spec 7.10): the `town`
- * table, seeded from GeoNames (CC BY 4.0) and SCB's municipality names by
- * `scripts/towns/build-seed.mjs`. Searched with `search_towns()` through
- * the household page's `towns` endpoint.
+ * table, seeded from every populated place in GeoNames (CC BY 4.0) and SCB's
+ * municipality names by `scripts/towns/build-seed.mjs`. Searched with
+ * `search_towns()` through the household page's `towns` endpoint.
  */
 export type Town = {
 	/** The GeoNames id. */
