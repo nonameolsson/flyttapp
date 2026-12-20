@@ -1,0 +1,310 @@
+---
+name: Flyttapp
+description: A household's key ring for finding a rental home, one key tag per listing.
+colors:
+  walnut-shell: '#3a2a22'
+  on-shell: '#fbf3e6'
+  shell-muted: '#cdb9a3'
+  lamp-amber: '#e0a43c'
+  terracotta: '#b04a2b'
+  on-terracotta: '#ffffff'
+  linen: '#efe6d8'
+  stock: '#fffaf2'
+  ink: '#2b211c'
+  umber: '#65564a'
+  rule: '#d8cab6'
+  wine-carbon: '#7a2e3a'
+  stamp-green: '#3f6e2f'
+  brick-error: '#b3261e'
+  slip-tint: '#f8e4dc'
+  window-light: '#f2b84b'
+typography:
+  display:
+    fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
+    fontSize: '2rem'
+    fontWeight: 700
+    lineHeight: 1.15
+    letterSpacing: '0.04em'
+  headline:
+    fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
+    fontSize: '1.2rem'
+    fontWeight: 700
+    letterSpacing: '0.04em'
+  title:
+    fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
+    fontSize: '1.2rem'
+    fontWeight: 700
+    lineHeight: 1.2
+    letterSpacing: '0.03em'
+  brand:
+    fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
+    fontSize: '1.25rem'
+    fontWeight: 700
+    letterSpacing: '0.14em'
+  body:
+    fontFamily: "'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif"
+    fontSize: '1rem'
+    fontWeight: 400
+    lineHeight: 1.5
+  label:
+    fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
+    fontSize: '0.75rem'
+    fontWeight: 700
+    letterSpacing: '0.12em'
+  carbon-large:
+    fontFamily: "'Courier Prime', 'Courier New', monospace"
+    fontSize: '1.9rem'
+    fontWeight: 700
+    lineHeight: 1.05
+  carbon:
+    fontFamily: "'Courier Prime', 'Courier New', monospace"
+    fontSize: '1rem'
+    fontWeight: 700
+rounded:
+  sm: '3px'
+spacing:
+  xs: '0.25rem'
+  sm: '0.5rem'
+  md: '0.75rem'
+  lg: '1rem'
+components:
+  button-primary:
+    backgroundColor: '{colors.terracotta}'
+    textColor: '{colors.on-terracotta}'
+    typography: '{typography.label}'
+    rounded: '{rounded.sm}'
+    padding: '0.6rem 1.1rem'
+  button-danger:
+    backgroundColor: 'transparent'
+    textColor: '{colors.brick-error}'
+    rounded: '{rounded.sm}'
+    padding: '0.6rem 1.1rem'
+  button-link:
+    backgroundColor: 'transparent'
+    textColor: '{colors.walnut-shell}'
+    typography: '{typography.body}'
+    padding: '0'
+  input:
+    backgroundColor: '{colors.stock}'
+    textColor: '{colors.ink}'
+    typography: '{typography.body}'
+    rounded: '{rounded.sm}'
+    padding: '0.55rem 0.65rem'
+  app-header:
+    backgroundColor: '{colors.walnut-shell}'
+    textColor: '{colors.on-shell}'
+    padding: '0.85rem 0.75rem 0'
+  key-tag:
+    backgroundColor: '{colors.stock}'
+    textColor: '{colors.ink}'
+    rounded: '{rounded.sm}'
+  key-tag-stub:
+    textColor: '{colors.wine-carbon}'
+    typography: '{typography.carbon-large}'
+    width: '4.75rem'
+  warning-slip:
+    backgroundColor: '{colors.slip-tint}'
+    textColor: '{colors.ink}'
+    rounded: '{rounded.sm}'
+    padding: '0.55rem 0.75rem'
+---
+
+# Design System: Flyttapp
+
+## Overview
+
+**Creative North Star: "The Key Ring"**
+
+Finding a home ends with a set of keys, so every listing is a key tag on the household's key ring. The tag is paper stock with chamfered corners and a punched hole, a dashed perforation between the score stub and the body, and the address on a street sign. Figures are typed in carbon, labels are set in condensed caps, facts sit in hairline-ruled boxes, and a listing's state is stamped on the tag in outlined rubber-stamp caps. When the household signs a contract, that tag fills with the shell colour and carries a key.
+
+Around the tags is a home: a shell header with a rule beneath it like lamplight under a door, a house-key mark whose window lights up when something good happens, and sign-in pages drawn as a front door that opens.
+
+The ring belongs to no town. Nothing in the system names a place, a coastline or a regional palette. The voice stays calm: stamps report, they do not shout. The loud colours are the action colour (main buttons, warnings) and the light (the rule and the window).
+
+Rejected: photo cards with a score pill, glossy property-portal gloss, bank-cold dashboards, playful illustration, drop shadows, coloured side bars on warnings, travel metaphors (the first version was an airline ticket wallet; it did not say "home").
+
+**Key Characteristics:**
+
+- Shell header with the house-key mark and brand in tracked caps, tabs beneath, a 4px rule in the scheme's light colour.
+- One key tag per listing: chamfered corners, punched hole with a keyline ring, score stub, dashed perforation, body.
+- Addresses on street signs: ink plate, stock letters (inverted in dark).
+- Carbon monospace numerals for every filled figure.
+- State as rubber stamps, data labels as tab caps.
+- Flat paper: keylines and dashed rules, never shadows.
+- Four colour schemes, chosen per device; light and dark follow the device.
+
+## Colors
+
+Four schemes set the same tokens (`src/app.css`, `[data-theme]`), each in light and dark. The choice is a cookie per device (`src/lib/theme/theme.ts`, Settings > Enhet), so the first paint is right. The frontmatter lists Lampljus light.
+
+### Schemes
+
+- **Lampljus** (`lamp`, default): walnut shell #3a2a22, lamp-amber rule #e0a43c, terracotta action #b04a2b, linen ground #efe6d8, warm stock #fffaf2, wine carbon #7a2e3a. Dark: shell #1f1612, ground #17110e, stock #241b16, links amber #e8b872, carbon #f0a9b4.
+- **Grön dörr** (`door`): front-door green shell #1f4a3d, brass rule #c79a3e, brick action #b23a2b, oat ground #ebe5d8. Dark: shell #12302a, ground #0e1a17, links brass #d9b864.
+- **Skymning** (`dusk`): dusk-blue shell #2d3557, apricot rule #e08a5a, clay action #b04a30, warm off-white ground #efe7e1, violet carbon #5b3a8a. Dark: shell #1b2140, ground #121528, links apricot #f0b48a.
+- **Marin** (`navy`): the original navy #14295a and jet red #c62a26 on stock grey #e3e7ee.
+
+### Tokens
+
+- **Shell** (`--color-shell`, `-text`, `-muted`): header, summary band, sign-in ground, a signed key tag.
+- **Rule** (`--color-rule`): the 4px rule under the header and the summary band.
+- **Action** (`--color-action`, `-text`): primary buttons and attention counts.
+- **Light** (`--color-light`): the logo's lit window and the warm room behind the open door. Never text.
+- **Accent / keyline**: links, focus, tag and fact-box keylines.
+- **Carbon**: every typed figure.
+- **Error, success, warn tint**: warnings, the strong-match stamp, the warning slip.
+- **Ground, stock, ink, muted, border**: page, paper, text, secondary text, card and input borders.
+
+Every scheme meets WCAG AA for text on stock and ground, white on the action colour, and shell text on the shell, in light and dark.
+
+### Named Rules
+
+**The Carbon Rule.** Every filled figure is typed in Courier Prime 700 in the carbon colour; the score is always carbon, whatever its value. Colour never grades the score; stamps do.
+
+**The Action Rule.** The action colour is for the main action and things that need attention. It is never a decorative accent.
+
+**The Light Rule.** The light colour is lamplight: the header rule, the logo's window, the lit room. It never carries text.
+
+## Typography
+
+**Label Font:** Barlow Condensed (500, 700), fallback Arial Narrow. Airline-grotesk caps for headings, tab heads, coupon titles, labels, buttons, badges and stamps.
+**Body Font:** Barlow (400, 500, 700), fallback system-ui. Plain reading text, inputs, meta lines.
+**Carbon Font:** Courier Prime (700), fallback Courier New. Typed figures only.
+
+All three are self-hosted from `static/fonts` (latin and latin-ext subsets).
+
+### Hierarchy
+
+- **Display** (700, 2rem, 1.15, 0.04em, uppercase): page h1. On narrow sign-in pages the h1 is tracked to 0.14em and sits above a dashed perforation.
+- **Headline** (700, 1.2rem, 0.04em, uppercase): h2, and in 0.95rem form legends and summaries.
+- **Title** (700, 1.2rem, 1.2, 0.03em, uppercase): coupon title.
+- **Brand** (700, 1.25rem, 0.14em, uppercase): wordmark in the header; header tabs use 1.05rem at 0.08em.
+- **Body** (400, 1rem, 1.5): text, inputs; meta lines at 0.85rem, small text at 0.875rem.
+- **Label** (700, 0.75rem, 0.12em, uppercase): stub and fact-box labels; the feed count line 0.8rem at 0.08em; badges and stamps 0.85rem; form labels in condensed 700 at 0.02em, sentence case.
+- **Carbon Large** (700, 1.9rem, 1.05): stub score; 2.5rem on the listing detail.
+- **Carbon** (700, 1rem): fact-box values, slider outputs, breakdown cells.
+
+## Layout
+
+Phone first, single column. `main` is capped at 46rem with 1rem / 0.75rem / 2rem padding; the header bar and tabs align to 44.5rem. From 64rem the feed widens to 72rem (header 70.5rem) and lays coupons two side by side for comparing. Sign-in, sign-up, onboarding and email confirmation use `main.narrow.door` (26rem, a front door on the shell ground, 3rem top margin; 1.5rem on screens under 30rem). The landlord share page and the privacy notice use plain `main.narrow`.
+
+Spacing runs on 0.25 / 0.5 / 0.75 / 1rem; coupons stack 0.5rem apart, cards 0.75rem. Forms are grids with 0.75rem gaps; `.row` is an auto-fit grid of 10rem minimum columns. Feed controls (weights, filters) are folded `details` that share a row and take the full width when open. Under them a count line in caps says how many listings show of how many, how many are new and when listings were last fetched; the hidden and not-interested counts are dashed tab-cap toggles.
+
+The key tag is a two-column grid: a 4.75rem stub (holding the punched hole), then the body. The body floats an optional photo top right, then the title (an `h2`), two meta lines, one wrapping row of stamps, a three-box fact row (Hyra kr/mån, Rum, M², up to 24rem wide, rent box wider) and a foot of source badges with the coupon's actions on the right. The whole coupon is the tap target: the title link stretches over it, and the stub, breakdown and foot sit above it. Focus draws a 3px accent ring inside the keyline.
+
+## Elevation & Depth
+
+Flat. There are no shadows anywhere. Depth comes from stock on ground, keylines, dashed perforations and the shell.
+
+**Shadow Vocabulary:** none.
+
+**The Paper Rule.** Key tags are paper, not panels: separate them with keylines, rules and ground, never with `box-shadow`.
+
+## Shapes
+
+One radius: 3px (`--radius`), on key tags, cards, inputs, buttons, badges, stamps, photos and slips. Borders do the form work: 1px keyline on key tags and fact boxes, 1px rule on cards and inputs, 2px dashed keyline on the stub perforation, 2px solid currentColor on stamps.
+
+The key tag is cut by a CSS `mask`: two 45° linear gradients chamfer the left corners (0.95rem along the diagonal) and a radial gradient punches a 0.36rem hole in the stub. The tag's background draws the matching keylines (diagonals and the hole's ring), so the border follows the cut.
+
+## Components
+
+### Buttons
+
+Counter buttons: condensed caps, 0.95rem, 0.08em tracking, 0.6rem 1.1rem padding, 3px radius.
+
+- **Primary:** action fill, white text. Hover darkens to 85% action in black, active 70%; disabled at 45% opacity. Background transitions in 120ms ease-out.
+- **Danger:** transparent with an error-red outline and text; hover fills with slip tint.
+- **Link:** plain body text in the accent colour, underlined at 0.18em offset, no padding. Used for sign out (shell muted in the header).
+
+On touch screens every hover style is left out (`@media (hover: hover)`), so a tapped button does not stay tinted; the press shows through `:active` instead (secondary buttons tint 18% keyline, danger the slip tint). Buttons have no grey tap flash and their labels cannot be selected by a long press.
+
+### Inputs
+
+Coupon-white field, 1px rule-grey border, 3px radius, 0.55rem 0.65rem padding, body font. Hover darkens the border to slate; focus turns it to the accent with the 2px outline at 0 offset; `aria-invalid` turns it error red. Labels are condensed 700 stacked over the field. Selects drop the native arrow for the authored chevron.
+
+On touch screens text fields and selects are at least 16px, so iOS does not zoom in when one gets focus. Pinch-zoom stays on everywhere; only double-tap zoom is turned off (`touch-action: manipulation` on the page).
+
+### Disclosure and chevron
+
+`summary` drops the browser marker for one authored SVG chevron (12x8 path, 2px stroke in the accent colour), rotated -90deg when closed and turning in 150ms ease-out. The same chevron sits in every select.
+
+### Navigation
+
+Shell header: the house-key mark and brand in tracked caps, a doorbell that opens the notification list, and a sign-out link on one bar, tabs below in condensed caps (Bostäder, Sökning, Ekonomi, Inställningar, and Admin for admins; the app is grouped by the job being done, so the household's members are a section of Inställningar, not a tab) (shell muted, shell text on hover). The current tab has a 3px underline. Focus inside the header is outlined in shell text. The 4px rule in the light colour closes it. While the page scrolls, the brand bar scrolls away and the tabs and rule stay pinned at the top (CSS `position: sticky` at minus the bar's height; no script, nothing that slides back in). A section menu's desktop column sticks just under them; on the phone its stubs stay above the content, since pinning them too would take a fifth of the screen. The house-key mark is a key whose bow is a house; its window fills with the light colour for 1.4s when a listing is saved (`src/lib/theme/glow.svelte.ts`). The favicon and app icons use the same mark on Lampljus.
+
+### Notification list
+
+The doorbell (`InboxLink.svelte`) is a 24px line bell in shell muted, shell text when something is unread or the list is open; its count is a small 3px tag in the action colour with a carbon-type figure (at most "9+") and a 2px shell border. The list (`/notifications`) groups notices by day under label-caps headings over a dashed perforation. Each notice is a stock slip: the time typed in carbon behind a dashed perforation, the title in condensed caps, the body muted. Unread slips carry the full keyline and a "Ny" stamp; the whole slip is the tap target.
+
+### Cards and fieldsets
+
+Coupon-white, 1px rule-grey border, 3px radius, 1rem padding. Feed controls are `details.card` with the padding on the `summary` (0.6rem 0.85rem, at least 2.75rem tall), so the whole folded card is the tap target.
+
+### Badges (tab caps)
+
+Condensed caps 0.85rem, 0.08em, slate text, 1px rule-grey outline, 3px radius. Used for sources and data labels. A dashed outline marks missing data.
+
+### Stamps
+
+Outlined rubber stamps: condensed caps 0.85rem at 0.1em, 2px currentColor border, 3px radius, rotated -3deg, no fill. Error colour for "over budget" and "too far"; success (`.stamp.good`) for "strong match", shown when the score meets the user's alert threshold; accent (`.stamp.status`) for where an application stands; accent with a 10% tint (`.stamp.new`) for "new". A coupon carries one verdict stamp: a red warning always wins over "strong match".
+
+### Warning slip
+
+A full slip: slip-tint fill, 1px error border on all four sides, ink text, 0.55rem 0.75rem padding. Inside a coupon body (scam flags, spec 7.9) it shrinks to 0.35rem 0.6rem and 0.85rem text.
+
+### Signature: the key tag
+
+The listing key tag (`li.coupon`). Stock, 1px keyline, 3px radius, chamfered left corners and a punched hole (see Shapes). The stub holds a "Poäng" label and the carbon-large score, split from the body by a 2px dashed perforation. The body has the address on a street sign (ink plate, stock letters, condensed caps; it wraps as plates), muted meta lines (area, type, distance; posted and available dates), the three ruled fact boxes in carbon, and a foot of source badges plus a dashed missing-data badge. The stub is a button that opens a score breakdown, and so does the missing-data badge. The foot ends in the actions: Spara (or a status picker once acted on) and Dölj, each at least 2.75rem tall. A set-aside listing turns to ground colour with a dashed keyline. A signed listing's stub fills with the shell colour and shows a key with "Era nycklar". An optional 4.5 x 3.5rem photo floats top right. The settings and finance readbacks use the same tag.
+
+### Map
+
+The feed's other layout (Lista / Karta, a two-button strip beside the All / Saved / Hidden views). The base map is quiet: OpenFreeMap's vector style recoloured at runtime from the scheme tokens (`src/lib/map/style.ts`), so land is the ground colour, water a faint tint of the accent, roads muted, labels muted text with a ground halo, and points of interest are hidden. The pins carry the colour. A pin is a small key tag drawn on a canvas (`pin-image.ts`): chamfered left corners, a punched hole, a 1.5px keyline, the score in carbon, and a tail to the spot. Strong matches are filled with the light colour like the logo's window, set-aside listings are ground colour with a dashed keyline, a signed home is filled with the shell colour. A "Ny" dot (accent, stock keyline) sits on a new listing's corner, and a small bookmark flag hangs from an acted-on one. The selected pin gets the 3px accent ring the key tag uses for focus; a hovered one a 2px ring. Clusters are larger tags with the count and, under it, the best score. Each search area's center is the house-key mark with its name, and the search radius is a 1.5px dashed ring in the accent colour.
+
+The selected listing's compact key tag (no photo, posting dates or source badges) sits in a bottom sheet on a phone: stock, a keyline, a grip and a Stäng button; it slides up in 240ms and can be swiped away. From 64rem the map takes the left and a 24rem column the right, with the full key tag on top and the other listings below as ruled rows (score in carbon, street name in condensed caps, rent and rooms); hovering a row rings its pin and the reverse. Map controls are drawn as counter buttons with 2.75rem targets and a 1px keyline, flat like everything else.
+
+Motion: switching layout only crossfades. Selecting a pin eases the map to it (300ms, decelerating); under `prefers-reduced-motion` the map jumps and the sheet does not slide.
+
+### Signature: the front door
+
+Sign-in pages are a door on the shell ground: a frame (outline in shell text mixed 30% into the shell), a peephole, the app's name on a plate, and under the form a handle with a key tag beside a panel with a letterbox (pseudo-elements, keyline colour). When a sign-in link is sent, or a password sign-in succeeds, a door leaf (`.door-leaf`) swings open (rotateY to -95deg, 900ms) and the page behind is a room warmed by the light colour. The email link landing opens the same door while the session is set up.
+
+### Colour scheme picker
+
+Settings > Enhet: four options, each a small header, key tag and button drawn in its own scheme (`[data-theme]` on the option). Picking one repaints at once and saves on change.
+
+## Motion
+
+Small, once, and only to acknowledge something or to show where you went. Arrivals decelerate (`cubic-bezier(0.16, 1, 0.3, 1)`) and exits are quicker than entrances. Under `prefers-reduced-motion` nothing moves: pages crossfade, the door fades in 200ms, and the rest appears at once.
+
+- **Page transitions** (view transitions, `onNavigate` in the (app) layout, `src/lib/motion/page-transition.ts`): the header and a section menu hold still; the page beneath them fades through, never showing two pages at once (old out in 90ms, new in after 70ms). Opening one thing from a list slides the new page in from the right (2.5rem, 300ms); the way back slides in from the left; a tab or section change only crossfades. Filters on the same page do not transition. Browsers without view transitions just change the page. The page that moves is the root snapshot (the size of the screen), never `<main>`: a long feed's `<main>` is many screens tall, slow to capture on a phone, and sat far from the new page's position, so it flew past instead of fading.
+- **The street sign travels:** opening a listing from the feed carries the tag's address sign to the listing's heading (340ms) and back again; the lines under the heading wait until it lands. Not under reduced motion.
+- **Score breakdown:** tapping the stub unfolds the breakdown under the tag (240ms in, 160ms out) and its rows are typed in one after another (30ms apart, at most six).
+- **Disclosures** (`details`) open and close by height where the browser can size to `auto` (`interpolate-size`); the chevron turns.
+
+- **Door opens:** 900ms, after a link is sent or on the way in after a password (the redirect waits 800ms).
+- **Saved:** the key tag swings on its hole (700ms, ±1.6deg, `cubic-bezier(0.16, 1, 0.3, 1)`) and the logo's window lights.
+- **Stamp lands:** "Ny" and "Bra matchning" stamps on new listings land once per tab (320ms, scale 1.35 to 1; `src/lib/motion/land-once.ts`), not again when you come back to the feed.
+
+## Do's and Don'ts
+
+### Do:
+
+- **Do** type every figure in Courier Prime 700 in the carbon colour.
+- **Do** show state as an outlined stamp rotated -3deg: error colour for warnings, success for strong match.
+- **Do** mark missing data with a dashed badge, never with a blank or a zero.
+- **Do** draw warnings as full slips with a 1px error border on all sides and slip-tint fill.
+- **Do** separate surfaces with keylines (1px keyline on tags, 1px rule on cards) and dashed perforations.
+- **Do** keep the action colour for the primary action and attention, and the light colour for lamplight only.
+- **Do** set every colour through the tokens, so all four schemes and dark mode follow.
+- **Do** use the authored chevron for summaries and selects.
+- **Do** let light and dark follow the device; every token has a dark value.
+
+### Don't:
+
+- **Don't** add `box-shadow` or any lifted elevation.
+- **Don't** colour the score by value; it is always carbon.
+- **Don't** bring back travel cues (boarding passes, airline liveries); the metaphor is home.
+- **Don't** put a coloured side bar on a warning, card or coupon.
+- **Don't** use any radius other than 3px (the hole and peephole are circles).
+- **Don't** use browser default markers or arrows for disclosure and select.
+- **Don't** tie the look to one town: no place names, local landmarks or regional palettes in the system.
