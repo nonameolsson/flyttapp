@@ -15,8 +15,8 @@
 --
 -- Safe to apply while the current app runs: a new table, two nullable
 -- household columns, a wider check on share_link.fields (every current row
--- passes it), and replaced private.summary_payload(),
--- private.detach_member() and public.export_my_data() with the same
+-- passes it), a trigger on public.profile, and replaced
+-- private.summary_payload() and public.export_my_data() with the same
 -- signatures.
 
 -- ---------------------------------------------------------------------------
@@ -184,28 +184,29 @@ $$;
 -- Leaving the household
 -- ---------------------------------------------------------------------------
 
--- Same as before (20261219550000_housing_queues.sql), plus the leaving
--- member's checklist.
-create or replace function private.detach_member(p_user_id uuid, p_household_id uuid)
-returns void
+-- A member who leaves or is removed takes their checklist with them, so the
+-- other member no longer sees it. A trigger on the profile rather than a new
+-- private.detach_member(), so this holds however a member is detached.
+create function private.clear_application_checks()
+returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
 begin
-	delete from public.finance_profile where user_id = p_user_id;
-	delete from public.application_check where user_id = p_user_id and household_id = p_household_id;
-	delete from public.housing_queue where user_id = p_user_id and household_id = p_household_id;
-	delete from public.alert a
-		using public.listing l
-		where a.listing_id = l.id and a.user_id = p_user_id and l.household_id = p_household_id;
-	delete from public.reminder r
-		using public.listing l
-		where r.listing_id = l.id and r.user_id = p_user_id and l.household_id = p_household_id;
-	update public.profile set household_id = null
-		where id = p_user_id and household_id = p_household_id;
+	delete from public.application_check
+		where user_id = new.id and household_id = old.household_id;
+	return null;
 end;
 $$;
+
+revoke all on function private.clear_application_checks() from public;
+
+create trigger profile_clear_application_checks
+	after update of household_id on public.profile
+	for each row
+	when (old.household_id is not null and old.household_id is distinct from new.household_id)
+	execute function private.clear_application_checks();
 
 -- ---------------------------------------------------------------------------
 -- Row-level security and grants
