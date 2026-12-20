@@ -36,6 +36,8 @@
 	import { autoHidden, verdict } from '#lib/listings/feed.ts';
 	import { externalMapUrl, listingPin } from '#lib/map/pins.ts';
 	import MessageComposer from './MessageComposer.svelte';
+	import RatingCard from './RatingCard.svelte';
+	import { ratingOffer } from '#lib/ratings.ts';
 	import { markNotificationsRead } from '#lib/notifications/read.ts';
 	import { untrack } from 'svelte';
 
@@ -163,6 +165,20 @@
 		data.status?.viewing_at ? instantToLocal(data.status.viewing_at, timeZone) : ''
 	);
 
+	// The rating after a viewing (spec 7.15): on the page from a booked
+	// viewing on, behind "We've seen it" before that, and at the top of the
+	// page once the viewing time has passed.
+	let ratingPlace = $derived(
+		ratingOffer(data.status?.status ?? null, Boolean(data.ratings.mine || data.ratings.other))
+	);
+	let seenIt = $state(false);
+	let ratingAtTop = $derived(ratingPlace === 'card' && data.viewingPassed);
+	let otherMember = $derived(
+		Object.entries(data.members).find(([id]) => id !== data.userId)?.[1] ?? null
+	);
+	let ratingError = $derived(form && 'ratingError' in form ? (form.ratingError ?? null) : null);
+	let ratingSaved = $derived(Boolean(form && 'ratingSaved' in form && form.ratingSaved));
+
 	function memberName(id: string | null): string {
 		return (id && data.members[id]) || m.member_unknown();
 	}
@@ -201,6 +217,20 @@
 			</p>
 		{/if}
 	</header>
+
+	{#if ratingAtTop}
+		<section class="sheet rating-top" aria-label={m.rating_title()}>
+			<div class="part">
+				<RatingCard
+					ratings={data.ratings}
+					otherName={otherMember}
+					prompt={!data.ratings.mine}
+					error={ratingError}
+					saved={ratingSaved}
+				/>
+			</div>
+		</section>
+	{/if}
 
 	{#if listing.images.length > 0}
 		<div class="gallery">
@@ -424,6 +454,13 @@
 						</a>
 					</p>
 				{/if}
+				{#if ratingPlace === 'link' && !seenIt}
+					<p class="small seen-it">
+						<button type="button" class="link" onclick={() => (seenIt = true)}>
+							{m.rating_seen_link()}
+						</button>
+					</p>
+				{/if}
 
 				<div class="status-foot">
 					<details class="history-fold">
@@ -465,6 +502,17 @@
 				</p>
 				{#if form?.hideError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
 			</div>
+
+			{#if !ratingAtTop && (ratingPlace === 'card' || seenIt)}
+				<div class="part rating-part">
+					<RatingCard
+						ratings={data.ratings}
+						otherName={otherMember}
+						error={ratingError}
+						saved={ratingSaved}
+					/>
+				</div>
+			{/if}
 
 			<details class="part message-part" open={Boolean(form && 'sentError' in form)}>
 				<summary><h3>{m.message_title()}</h3></summary>
@@ -757,7 +805,7 @@
 	.listing-page {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		grid-template-areas: 'head' 'gallery' 'tag' 'application' 'home' 'money' 'delete';
+		grid-template-areas: 'head' 'rating' 'gallery' 'tag' 'application' 'home' 'money' 'delete';
 		row-gap: 1.25rem;
 	}
 
@@ -767,6 +815,10 @@
 
 	.gallery {
 		grid-area: gallery;
+	}
+
+	.rating-top {
+		grid-area: rating;
 	}
 
 	.tag {
@@ -1014,6 +1066,14 @@
 		margin: 0;
 	}
 
+	.seen-it {
+		margin: 0.25rem 0 0;
+	}
+
+	.seen-it button {
+		min-height: 2.75rem;
+	}
+
 	.status-foot {
 		display: flex;
 		flex-wrap: wrap;
@@ -1134,13 +1194,14 @@
 			grid-template-columns: minmax(0, 1fr) minmax(0, 25rem);
 			grid-template-areas:
 				'head application'
+				'rating application'
 				'gallery application'
 				'tag application'
 				'home application'
 				'money application'
 				'delete application'
 				'. application';
-			grid-template-rows: repeat(6, auto) 1fr;
+			grid-template-rows: repeat(7, auto) 1fr;
 			column-gap: 1.5rem;
 		}
 

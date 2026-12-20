@@ -191,6 +191,16 @@
 				{/if}
 			</p>
 		{/if}
+		{#if view === 'saved' && listing.rating && !compact}
+			<!-- The household's rating after a viewing (spec 7.15). -->
+			{#if listing.rating.mean !== null}
+				<p class="coupon-rating">
+					{m.rating_mark_mean({ mean: formatNumber(listing.rating.mean) })}
+				</p>
+			{:else if listing.rating.rated === 1}
+				<p class="coupon-rating muted">{m.rating_mark_one()}</p>
+			{/if}
+		{/if}
 		{#if breakdownOpen}
 			<!-- Unfolds from the tag; its rows are typed in one after another. -->
 			<ul
