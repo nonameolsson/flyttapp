@@ -64,9 +64,16 @@ rated (`listing_ratings()`), and the listing page shows where they agree.
   that calls a protected fetch endpoint on Vercel (Vercel Hobby cron only runs
   daily). Keep the fetch logic behind that one endpoint so the trigger can move
   to Vercel Pro cron later if needed.
-- `vercel.json` turns off Vercel deployments for `claude/*` branches: the
-  Hobby plan allows 100 deployments a day, and Claude's pushes used them up.
-  CI still runs on their pull requests; main and other branches deploy as before.
+- Vercel does not build: `vercel.json` turns off its Git integration, because
+  builds on Vercel used up the Hobby plan's 3 hours of build CPU a month and
+  paused the account. GitHub Actions builds (`vercel build`) and uploads the
+  output (`vercel deploy --prebuilt`): each pull request gets a preview and
+  each merge to main goes to staging (`flyttapp-staging.vercel.app`), both
+  with Vercel's Preview variables and the staging Supabase project
+  (`.github/workflows/ci.yml`). Production is deployed only by the Release
+  workflow (`release.yml`, run by hand or on a `v*` tag). Pushes that only
+  touch docs, tests, scripts or migrations skip previews and staging
+  (`scripts/ci/app-changed.sh`). See `docs/deployments.md`.
 - Do not add dependencies unless the feature needs them.
 
 ## Commands
@@ -287,7 +294,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 ## Debugging production
 
 Production is the Vercel project `flyttapp` (https://flyttapp-kappa.vercel.app)
-and the Supabase project `acwtqhldbdpinlvpqhfh`. Read before you change
+and the Supabase project `acwtqhldbdpinlvpqhfh`. Merges to main reach
+production only through the Release workflow; staging is
+https://flyttapp-staging.vercel.app with its own Supabase project. Read before you change
 anything: look at logs and run read-only SQL first, and ask the household
 before any write to production (data, schema, env vars, deploys).
 
@@ -394,9 +403,10 @@ secrets. Use made-up sample data in fixtures and examples.
 - **Migrations go first.** Every PR that adds a file in
   `supabase/migrations/` must start its description with
   `⚠️ Migration: apply <file> before merging`, plus whether it is safe to
-  apply while the current app runs. The migration must be applied to
-  production (`npx supabase db push --remote`) before the PR is merged, or
-  the deployed code breaks against the old schema. After merging, confirm it
+  apply while the current app runs. The migration must be applied to the
+  staging Supabase project before the PR is merged (main deploys to
+  staging), and to production (`npx supabase db push --remote`) before the
+  next release, or the deployed code breaks against the old schema. After merging, confirm it
   is applied with a read-only check (see Debugging production).
 
 - Small pull requests, one feature or spec change each, opened as drafts.

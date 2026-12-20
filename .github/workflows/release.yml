@@ -1,0 +1,50 @@
+# Production release. Run it from the Actions tab (or the GitHub app) once
+# staging looks right, or push a tag like v2026.12.20. It builds the chosen
+# commit on GitHub with the Production environment variables and deploys it
+# with `vercel deploy --prebuilt --prod`, so Vercel spends no build minutes.
+# Apply the commit's migrations to the production Supabase project first.
+#
+# Needs the repository secrets VERCEL_TOKEN, VERCEL_ORG_ID and
+# VERCEL_PROJECT_ID (see ci.yml).
+
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to release
+        default: main
+        required: true
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  production:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx --yes vercel@69 pull --yes --environment=production
+      - run: npx --yes vercel@69 build --prod
+      - run: |
+          url=$(npx --yes vercel@69 deploy --prebuilt --prod)
+          echo "Released $(git rev-parse --short HEAD): $url" >> "$GITHUB_STEP_SUMMARY"
