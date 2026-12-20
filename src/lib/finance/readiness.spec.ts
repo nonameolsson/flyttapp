@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest';
+import type { ApplicationCheckRow, ApplicationItem } from '#lib/supabase/database.types.ts';
+import { applicationReadiness, parseCheckForm } from './readiness.ts';
+
+const A = 'member-a';
+const B = 'member-b';
+const TODAY = '2026-12-20';
+
+function check(
+	user_id: string,
+	item: ApplicationItem,
+	ready: boolean,
+	ready_on: string | null = null
+): ApplicationCheckRow {
+	return {
+		household_id: 'h',
+		user_id,
+		item,
+		ready,
+		ready_on,
+		note: null,
+		updated_by: null,
+		updated_at: '2026-12-01T10:00:00Z'
+	};
+}
+
+function states(result: ReturnType<typeof applicationReadiness>, member = 0) {
+	return Object.fromEntries(result.members[member].items.map((i) => [i.item, i.state]));
+}
+
+describe('applicationReadiness', () => {
+	const employed = { user_id: A, employer: 'Exempelbolaget AB', monthly_income: 30000 };
+
+	it('counts the four usual items for an employed member', () => {
+		const result = applicationReadiness([A], [employed], [check(A, 'id', true)], TODAY);
+		expect(states(result)).toEqual({
+			id: 'ready',
+			employment_certificate: 'missing',
+			income_proof: 'missing',
+			references: 'missing',
+			credit_check: 'missing',
+			previous_landlord: 'missing'
+		});
+		expect(result).toMatchObject({ done: 1, total: 4 });
+	});
+
+	it('leaves optional items out of the total', () => {
+		const result = applicationReadiness(
+			[A],
+			[employed],
+			[check(A, 'credit_check', true), check(A, 'previous_landlord', true)],
+			TODAY
+		);
+		expect(states(result).credit_check).toBe('ready');
+		expect(result).toMatchObject({ done: 0, total: 4 });
+	});
+
+	it('marks a certificate or proof of income older than three months as stale', () => {
+		const result = applicationReadiness(
+			[A],
+			[employed],
+			[
+				check(A, 'employment_certificate', true, '2026-09-19'),
+				check(A, 'income_proof', true, '2026-09-20'),
+				check(A, 'id', true, '2020-01-01')
+			],
+			TODAY
+		);
+		expect(states(result)).toMatchObject({
+			employment_certificate: 'stale',
+			income_proof: 'ready',
+			id: 'ready'
+		});
+		expect(result.done).toBe(2);
+	});
+
+	it('handles month ends when working out staleness', () => {
+		const result = applicationReadiness(
+			[A],
+			[employed],
+			[check(A, 'income_proof', true, '2026-11-30')],
+			'2027-02-28'
+		);
+		expect(states(result).income_proof).toBe('ready');
+	});
+
+	it('counts references as ready when the finance profile has them', () => {
+		const result = applicationReadiness(
+			[A],
+			[{ ...employed, reference_info: 'Tidigare hyresvärd: Exempel Fastigheter' }],
+			[],
+			TODAY
+		);
+		const references = result.members[0].items.find((i) => i.item === 'references');
+		expect(references).toMatchObject({ state: 'ready', derived: true });
+	});
+
+	it('needs no certificate or proof of income without an employer or income', () => {
+		const result = applicationReadiness(
+			[A, B],
+			[
+				{ user_id: A, employment_type: 'student' },
+				{ ...employed, user_id: B }
+			],
+			[],
+			TODAY
+		);
+		expect(states(result, 0)).toMatchObject({
+			employment_certificate: 'not_needed',
+			income_proof: 'not_needed'
+		});
+		expect(result.members[0].total).toBe(2);
+		expect(result).toMatchObject({ done: 0, total: 6 });
+	});
+
+	it('needs proof of income for a retired member with income, but no certificate', () => {
+		const result = applicationReadiness(
+			[A],
+			[{ user_id: A, employment_type: 'retired', monthly_income: 18000 }],
+			[],
+			TODAY
+		);
+		expect(states(result)).toMatchObject({
+			employment_certificate: 'not_needed',
+			income_proof: 'missing'
+		});
+	});
+
+	it('counts a ticked item as ready even when it would not be needed', () => {
+		const result = applicationReadiness([A], [], [check(A, 'income_proof', true)], TODAY);
+		expect(states(result).income_proof).toBe('ready');
+		expect(result.members[0]).toMatchObject({ done: 1, total: 3 });
+	});
+});
+
+describe('parseCheckForm', () => {
+	function form(values: Record<string, string>): FormData {
+		const data = new FormData();
+		for (const [key, value] of Object.entries(values)) data.append(key, value);
+		return data;
+	}
+
+	it('reads a ticked item with a date and a note', () => {
+		expect(
+			parseCheckForm(
+				form({ member: A, item: 'id', ready: 'on', ready_on: '2026-11-02', note: ' Pass ' })
+			)
+		).toEqual({
+			ok: true,
+			value: { user_id: A, item: 'id', ready: true, ready_on: '2026-11-02', note: 'Pass' }
+		});
+	});
+
+	it('reads an unticked item without date or note', () => {
+		expect(parseCheckForm(form({ member: A, item: 'references' }))).toEqual({
+			ok: true,
+			value: { user_id: A, item: 'references', ready: false, ready_on: null, note: null }
+		});
+	});
+
+	it('refuses unknown items, bad dates, long notes and personal identity numbers', () => {
+		expect(parseCheckForm(form({ member: A, item: 'payslip' }))).toEqual({
+			ok: false,
+			problem: 'invalid'
+		});
+		expect(parseCheckForm(form({ member: A, item: 'id', ready_on: '2.11.2026' }))).toEqual({
+			ok: false,
+			problem: 'date'
+		});
+		expect(parseCheckForm(form({ member: A, item: 'id', note: 'x'.repeat(301) }))).toEqual({
+			ok: false,
+			problem: 'too_long'
+		});
+		expect(parseCheckForm(form({ member: A, item: 'id', note: 'Mitt 900101-1234' }))).toEqual({
+			ok: false,
+			problem: 'personnummer'
+		});
+	});
+});

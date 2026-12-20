@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { SummaryField } from '#lib/supabase/database.types.ts';
 import {
 	DEFAULT_SUMMARY_FIELDS,
 	financeGaps,
@@ -155,6 +156,29 @@ describe('summary options', () => {
 			'en'
 		);
 		expect(parseSummaryOptions(new URLSearchParams(summaryQuery(options)), 'en')).toEqual(options);
+	});
+
+	it("starts from the household's saved defaults, with the rent from the query", () => {
+		const preset = {
+			summary_fields: ['documents', 'names', 'savings', 'bank'] as SummaryField[],
+			summary_language: 'en' as const
+		};
+		expect(parseSummaryOptions(new URLSearchParams('rent=8000'), 'sv', preset)).toEqual({
+			fields: ['names', 'documents', 'savings'],
+			savings: 'exact',
+			rent: 8000,
+			language: 'en'
+		});
+	});
+
+	it('lets the chosen options win over the saved defaults', () => {
+		const preset = { summary_fields: ['names'] as SummaryField[], summary_language: 'en' as const };
+		const options = parseSummaryOptions(
+			new URLSearchParams('set=1&f=income&savings=none'),
+			'sv',
+			preset
+		);
+		expect(options).toEqual({ fields: ['income'], savings: 'none', rent: null, language: 'sv' });
 	});
 });
 

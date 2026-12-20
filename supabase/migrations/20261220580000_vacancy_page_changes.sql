@@ -250,7 +250,7 @@ grant select, insert, update, delete on public.vacancy_page_notice to service_ro
 -- Download my data
 -- ---------------------------------------------------------------------------
 
--- Same as before (20261220560000_listing_rating.sql), plus
+-- Same as before (20261220570000_ready_to_apply.sql), plus
 -- "vacancy_page_notice" (the user's own).
 create or replace function public.export_my_data()
 returns jsonb
@@ -267,6 +267,7 @@ declare
 	v_search_areas jsonb := '[]';
 	v_places jsonb := '[]';
 	v_queues jsonb := '[]';
+	v_checks jsonb := '[]';
 	v_listings jsonb := '[]';
 	v_templates jsonb := '[]';
 	v_share_links jsonb := '[]';
@@ -319,6 +320,16 @@ begin
 		into v_queues
 		from public.housing_queue q
 		where q.household_id = v_household_id;
+
+		-- The household's checklist (spec 7.5), the other member's as "other member".
+		select coalesce(jsonb_agg(
+				private.export_row(
+					to_jsonb(c), v_user_id, array['household_id'], array['user_id', 'updated_by']
+				) order by c.user_id = v_user_id desc, c.item
+			), '[]')
+		into v_checks
+		from public.application_check c
+		where c.household_id = v_household_id;
 
 		select coalesce(jsonb_agg(
 				private.export_row(to_jsonb(l), v_user_id, array['household_id'], array['created_by'])
@@ -528,6 +539,7 @@ begin
 		'search_area', v_search_areas,
 		'place', v_places,
 		'housing_queue', v_queues,
+		'application_check', v_checks,
 		'listing', v_listings,
 		'message_template', v_templates,
 		'share_link', v_share_links

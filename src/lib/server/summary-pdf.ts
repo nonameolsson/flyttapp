@@ -248,8 +248,10 @@ export async function summaryPdf(
 	};
 	const w = new Writer(pdf, fonts);
 
-	// Navy band with the title, then the jet-red rule.
-	const bandHeight = doc.household ? 70 : 54;
+	// Navy band with the title, then the jet-red rule. The household's name and
+	// the listing the summary is for each take a line under the title.
+	const subLines = [doc.household, doc.subtitle].filter((line): line is string => Boolean(line));
+	const bandHeight = 54 + subLines.length * 16;
 	w.page.drawRectangle({
 		x: 0,
 		y: PAGE.height - bandHeight,
@@ -271,15 +273,15 @@ export async function summaryPdf(
 		font: fonts.bold,
 		color: WHITE
 	});
-	if (doc.household) {
-		w.page.drawText(pdfText(doc.household, fonts.body), {
+	subLines.forEach((line, i) => {
+		w.page.drawText(pdfText(line, fonts.body), {
 			x: MARGIN,
-			y: PAGE.height - 56,
+			y: PAGE.height - 56 - i * 16,
 			size: 11,
 			font: fonts.body,
 			color: NAVY_MUTED
 		});
-	}
+	});
 	const stamp = pdfText(generated, fonts.bold);
 	const stampWidth = capsWidth(stamp, fonts.bold, 7.5);
 	drawCaps(w.page, stamp, {
@@ -306,6 +308,14 @@ export async function summaryPdf(
 	for (const member of doc.members) {
 		w.heading(member.name);
 		w.rows(member.rows);
+		w.y -= 4;
+	}
+
+	if (doc.documents) {
+		w.heading(doc.documents.heading);
+		w.paragraph(doc.documents.lede, { size: 9.5, color: SLATE });
+		w.y -= 2;
+		for (const line of doc.documents.lines) w.paragraph(`–  ${line}`);
 		w.y -= 4;
 	}
 

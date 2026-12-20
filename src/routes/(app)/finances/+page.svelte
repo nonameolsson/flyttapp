@@ -19,6 +19,7 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { FinanceProfileRow } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
+	import ReadyToApply from './ReadyToApply.svelte';
 
 	let { data, form }: PageProps = $props();
 
@@ -237,6 +238,15 @@
 		<h1>{m.finances_title()}</h1>
 		<p class="lede">{m.finances_lede()}</p>
 	</header>
+
+	<ReadyToApply
+		members={data.members}
+		finances={data.finances}
+		checks={data.checks}
+		{gaps}
+		{missingText}
+		{nameOf}
+	/>
 
 	<!-- The household at a glance: totals, the rent they reach, and who still has gaps. -->
 	<section class="coupon ticket finance-tag" aria-labelledby="finance-tag-title">
