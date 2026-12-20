@@ -60,13 +60,15 @@ comment on table public.vacancy_page_notice is
 
 create index vacancy_page_notice_user_id_idx on public.vacancy_page_notice (user_id);
 
--- Vacancy page changes are also kept in the in-app list.
+-- Vacancy page changes are also kept in the in-app list. 'member_left' is
+-- the kind added by 20261219560000_left_household_notice.sql (issue #85),
+-- kept here so either order of applying the two leaves both allowed.
 alter table public.notification
 	drop constraint notification_kind_check,
 	add constraint notification_kind_check check (
 		kind in (
 			'alert', 'alert_summary', 'deadline', 'viewing', 'saved', 'removed',
-			'reminder_summary', 'queue', 'vacancy_page'
+			'reminder_summary', 'queue', 'member_left', 'vacancy_page'
 		)
 	);
 
