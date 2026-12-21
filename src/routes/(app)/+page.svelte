@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
-	import { replaceState } from '$app/navigation';
+	import { goto, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
@@ -32,6 +32,22 @@
 		type SavedGroup
 	} from '#lib/listings/feed.ts';
 	import ListingTag from '#lib/listings/ListingTag.svelte';
+	import {
+		EMPTY_QUERY,
+		hasQuery,
+		matchesQuery,
+		MAX_SEARCH_CHARS,
+		queryChips,
+		queryFromUrl,
+		queryToUrl,
+		ruleQuery,
+		searchText,
+		sortItems,
+		withoutChip,
+		type FeedQuery,
+		type QueryChip
+	} from '#lib/listings/feed-search.ts';
+	import { chipLabel } from '#lib/listings/search-chips.ts';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { WEIGHT_FIELDS, type Weights } from '#lib/preferences.ts';
@@ -67,22 +83,97 @@
 
 	// Filters live in the URL, so a reload or the way back from a listing keeps them.
 	let filters = $state<FeedFilters>(untrack(() => filtersFromUrl(page.url.searchParams)));
-	let filtering = $derived(hasFilters(filters));
+
+	// The search in plain words (issue #155): its text, the filters it gave and
+	// what it could not use. The filters live in the URL like the others.
+	let query = $state<FeedQuery>(untrack(() => queryFromUrl(page.url.searchParams)));
+	let searchInput = $state(untrack(() => searchText(page.url.searchParams)));
+	let searchedText = $state(untrack(() => searchText(page.url.searchParams)));
+	let unused = $state<string[]>([]);
+	let searchBy = $state<'ai' | 'rules' | null>(null);
+	let searching = $state(false);
+	let chips = $derived(queryChips(query));
+
+	let filtering = $derived(hasFilters(filters) || hasQuery(query));
 	$effect(() => {
-		const next = filtersToUrl(
-			untrack(() => page.url.searchParams),
-			filters
-		).toString();
+		const next = queryToUrl(
+			filtersToUrl(
+				untrack(() => page.url.searchParams),
+				filters
+			),
+			query,
+			searchedText
+		);
 		// Nothing but the filters is read here: a replace gives the page a new
 		// URL and state, and reading those would run this again and again.
 		untrack(() => {
-			if (next === page.url.searchParams.toString()) return;
-			const url = `${resolve('/(app)')}${next ? `?${next}` : ''}`;
+			const current = page.url.searchParams;
+			if (next.toString() === current.toString()) return;
+			const search = next.toString();
+			const url = `${resolve('/(app)')}${search ? `?${search}` : ''}`;
+			// The search's words are matched on the server, where the listing
+			// text is, so new words load the feed again; nothing else does.
 			// Only the query changes; the path above comes from resolve().
-			// eslint-disable-next-line svelte/no-navigation-without-resolve
-			void replaceState(url, page.state);
+			if ((next.get('words') ?? '') !== (current.get('words') ?? '')) {
+				// eslint-disable-next-line svelte/no-navigation-without-resolve
+				void goto(url, { replace: true, reset: false });
+			} else {
+				// eslint-disable-next-line svelte/no-navigation-without-resolve
+				void replaceState(url, page.state);
+			}
 		});
 	});
+
+	// The ids whose text has the search's words, once the server has matched
+	// these words; until then the words filter nothing.
+	let wordMatches = $derived(
+		data.wordMatches && (page.url.searchParams.get('words') ?? '') === query.words.join(' ')
+			? new Set(data.wordMatches)
+			: null
+	);
+	let matchingWords = $derived(query.words.length > 0 && wordMatches === null);
+
+	async function search(event: SubmitEvent) {
+		event.preventDefault();
+		const text = searchInput.trim().slice(0, MAX_SEARCH_CHARS);
+		if (!text) {
+			clearSearch();
+			return;
+		}
+		searching = true;
+		let answer: { query: FeedQuery; unused: string[]; by: 'ai' | 'rules' };
+		try {
+			const response = await fetch(resolve('/(app)/listings/search'), {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ q: text })
+			});
+			if (!response.ok) throw new Error(`HTTP ${response.status}`);
+			answer = (await response.json()) as typeof answer;
+		} catch {
+			// Offline or a failed answer: the same rules the server falls back to.
+			answer = { ...ruleQuery(text), by: 'rules' };
+		} finally {
+			searching = false;
+		}
+		searchedText = text;
+		query = answer.query;
+		unused = answer.unused;
+		searchBy = answer.by;
+	}
+
+	function removeChip(chip: QueryChip) {
+		query = withoutChip(query, chip);
+		if (!hasQuery(query)) clearSearch();
+	}
+
+	function clearSearch() {
+		query = EMPTY_QUERY;
+		searchInput = '';
+		searchedText = '';
+		unused = [];
+		searchBy = null;
+	}
 
 	// "New": listings from the alert that opened the feed, and listings first
 	// seen since this device last opened the feed. The baseline is kept for the
@@ -133,11 +224,15 @@
 	);
 
 	let filtered = $derived(
-		scored.filter(
-			({ listing }) =>
-				(!filters.source || listing.sources.some((s) => s.source === filters.source)) &&
-				(!filters.type || listing.type === filters.type) &&
-				(!filters.noPosition || !listingHasPosition(listing))
+		sortItems(
+			scored.filter(
+				({ listing }) =>
+					(!filters.source || listing.sources.some((s) => s.source === filters.source)) &&
+					(!filters.type || listing.type === filters.type) &&
+					(!filters.noPosition || !listingHasPosition(listing)) &&
+					matchesQuery(listing, query, wordMatches)
+			),
+			query.sort
 		)
 	);
 
@@ -210,6 +305,7 @@
 
 	function clearFilters() {
 		filters = { ...filters, ...NO_FILTERS };
+		clearSearch();
 	}
 </script>
 
@@ -267,6 +363,65 @@
 		{/each}
 	</div>
 </div>
+
+<form class="feed-search" method="GET" role="search" onsubmit={search}>
+	<label for="feed-search" class="visually-hidden">{m.feed_search_label()}</label>
+	<input
+		id="feed-search"
+		type="search"
+		name="q"
+		autocomplete="off"
+		enterkeyhint="search"
+		maxlength={MAX_SEARCH_CHARS}
+		placeholder={m.feed_search_placeholder()}
+		bind:value={searchInput}
+	/>
+	<button type="submit" disabled={searching}>{m.feed_search_submit()}</button>
+</form>
+
+{#if searching || matchingWords || chips.length > 0 || unused.length > 0 || (searchBy && searchedText)}
+	<div class="search-result" aria-live="polite">
+		{#if searching}
+			<p class="muted small">{m.feed_search_searching()}</p>
+		{:else}
+			{#if chips.length > 0}
+				<ul class="search-chips" aria-label={m.feed_search_filters()}>
+					{#each chips as chip (chip)}
+						{@const label = chipLabel(query, chip)}
+						<li>
+							<button
+								type="button"
+								class="search-chip"
+								aria-label={m.feed_search_remove({ filter: label })}
+								onclick={() => removeChip(chip)}
+							>
+								{label}<span aria-hidden="true">×</span>
+							</button>
+						</li>
+					{/each}
+					<li>
+						<button type="button" class="link" onclick={clearSearch}>
+							{m.feed_search_clear()}
+						</button>
+					</li>
+				</ul>
+			{:else if searchBy}
+				<p class="muted small">{m.feed_search_nothing()}</p>
+			{/if}
+			{#each unused as text (text)}
+				<p class="muted small">{m.feed_search_unused({ text })}</p>
+			{/each}
+			{#if matchingWords}
+				<p class="muted small">{m.feed_search_matching()}</p>
+			{/if}
+			{#if searchBy && chips.length > 0}
+				<p class="muted small">
+					{searchBy === 'ai' ? m.feed_search_by_ai() : m.feed_search_by_rules()}
+				</p>
+			{/if}
+		{/if}
+	</div>
+{/if}
 
 <div class="controls">
 	<details class="card weights">
@@ -446,7 +601,13 @@
 				places={data.places}
 				radiusKm={Number(data.preferences.radius_km)}
 				selected={filters.selected}
-				fitKey={[filters.view, filters.source, filters.type, filters.showHidden].join('|')}
+				fitKey={[
+					filters.view,
+					filters.source,
+					filters.type,
+					filters.showHidden,
+					JSON.stringify(query)
+				].join('|')}
 				view={filters.view}
 				{timeZone}
 				{now}

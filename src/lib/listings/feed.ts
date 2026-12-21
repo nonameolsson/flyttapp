@@ -25,6 +25,10 @@ export type FeedListing = Pick<
 	| 'rent_sek'
 	| 'available_from'
 	| 'first_seen_at'
+	| 'balcony'
+	| 'garden'
+	| 'furnished'
+	| 'contract_type'
 > & {
 	sources: { source: ListingSourceName; posted_at: string | null }[];
 	image: string | null;

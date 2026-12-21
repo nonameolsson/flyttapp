@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Added — Sök med egna ord i flödet
+
+Skriv vad ni letar efter överst i Bostäder, till exempel ”trea under 9 000 kr med balkong”, så visar flödet bara de bostäder som passar.
+
+Sökningen blir filter som syns under sökfältet, och du tar bort ett filter med ett tryck. Det som inte går att filtrera på, som ”nära skolan”, står under fältet. Texten läses av AI, och när AI inte är på läses den med enkla regler. Filtren finns kvar när du öppnar en bostad och går tillbaka.
+
+Spec: 7.2.
+
 ## 2026-12-21 — Improved — Flödet på smala telefoner
 
 Flödet går inte längre att dra i sidled på en smal telefon, och flikraden visar när fler flikar finns utanför kanten.
