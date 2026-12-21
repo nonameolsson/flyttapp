@@ -5,7 +5,7 @@
 	// back to the page. The native dialog keeps focus inside and gives Escape
 	// for free; a shallow history entry makes "back" close the photos instead
 	// of leaving the listing.
-	import { tick } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { pushState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
@@ -15,10 +15,13 @@
 	let {
 		images,
 		title,
-		onclose
+		onclose,
+		context
 	}: {
 		images: string[];
 		title: string;
+		/** What the household decides with, shown with the photos (address, score, Save). */
+		context?: Snippet;
 		/** Called after the viewer closed, with the photo it was on. */
 		onclose?: (index: number) => void;
 	} = $props();
@@ -43,6 +46,12 @@
 	let settling = $state(false);
 	let fingers = 0;
 	let ignoreClick = false;
+	/**
+	 * The viewer pushed a history entry that "back" should spend on closing it.
+	 * Kept here rather than read from page.state: refreshing the page's data
+	 * (after Save) replaces the entry's state without going back.
+	 */
+	let ownsEntry = false;
 
 	const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -53,7 +62,10 @@
 		index = at;
 		opened = true;
 		dialog.showModal();
-		if (!page.state.photoViewer) void pushState('', { ...page.state, photoViewer: true });
+		if (!ownsEntry) {
+			void pushState('', { ...page.state, photoViewer: true });
+			ownsEntry = true;
+		}
 		closeButton?.focus();
 		await tick();
 		// Jump, don't glide, to the photo that was tapped.
@@ -65,17 +77,37 @@
 		dialog?.close();
 	}
 
-	// "Back" (the phone's gesture or the browser's button) closes the photos.
-	$effect(() => {
-		if (!page.state.photoViewer && dialog?.open) dialog.close();
-	});
+	/**
+	 * Focus never falls out of the open viewer: when the focused control goes
+	 * away (Save becomes the Sparad stamp), close takes it.
+	 */
+	function onFocusOut(event: FocusEvent) {
+		// Only a control taken off the page (Save becoming a stamp) strands
+		// focus; Tab, Shift+Tab and clicks move it on by themselves.
+		const left = event.target;
+		if (!(left instanceof Node)) return;
+		// The control is removed, and focus settles, after this event.
+		requestAnimationFrame(() => {
+			if (left.isConnected || !dialog?.open) return;
+			if (!dialog.contains(document.activeElement)) closeButton?.focus();
+		});
+	}
+
+	/** "Back" (the phone's gesture or the browser's button) closes the photos. */
+	function onPopState() {
+		ownsEntry = false;
+		if (dialog?.open) dialog.close();
+	}
 
 	function onDialogClose() {
 		drag = null;
 		// The hint shows once; closing must not leave it to replay on the next open.
 		hint = false;
 		settling = false;
-		if (page.state.photoViewer) history.back();
+		if (ownsEntry) {
+			ownsEntry = false;
+			history.back();
+		}
 		onclose?.(index);
 	}
 
@@ -185,6 +217,8 @@
 	const pulled = $derived(drag?.vertical ? drag.dy : 0);
 </script>
 
+<svelte:window onpopstate={onPopState} />
+
 <dialog
 	bind:this={dialog}
 	class="viewer"
@@ -192,6 +226,7 @@
 	onkeydown={onKeydown}
 	onclick={onClick}
 	onclose={onDialogClose}
+	onfocusout={onFocusOut}
 	ontouchstart={onTouchStart}
 	ontouchmove={onTouchMove}
 	ontouchend={onTouchEnd}
@@ -254,6 +289,10 @@
 		{/if}
 	</div>
 
+	{#if context}
+		<div class="context">{@render context()}</div>
+	{/if}
+
 	{#if images.length > 1}
 		<button
 			type="button"
@@ -295,8 +334,8 @@
 
 	.viewer[open] {
 		display: grid;
-		grid-template-rows: auto minmax(0, 1fr);
-		grid-template-areas: 'bar' 'track';
+		grid-template-rows: auto minmax(0, 1fr) auto;
+		grid-template-areas: 'bar' 'track' 'context';
 		animation: viewer-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
 	}
 
@@ -319,6 +358,15 @@
 		padding: max(0.5rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) 0.5rem
 			max(0.75rem, env(safe-area-inset-left));
 		border-bottom: 4px solid var(--color-rule);
+	}
+
+	/* The listing the photos belong to: a quiet line under the photo, so the
+	   household can judge and act without going back to the page. */
+	.context {
+		grid-area: context;
+		min-width: 0;
+		padding: 0 max(0.75rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom))
+			max(0.75rem, env(safe-area-inset-left));
 	}
 
 	.count {
@@ -487,8 +535,12 @@
 		}
 
 		.viewer[open] {
-			grid-template-rows: minmax(0, 1fr) auto;
-			grid-template-areas: 'track' 'bar';
+			grid-template-rows: minmax(0, 1fr) auto auto;
+			grid-template-areas: 'track' 'context' 'bar';
+		}
+
+		.context {
+			padding-bottom: 0.75rem;
 		}
 
 		.bar {
@@ -501,6 +553,25 @@
 		.slide {
 			padding: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right))
 				0.75rem max(0.75rem, env(safe-area-inset-left));
+		}
+	}
+
+	/* A phone on its side has little height to spare: the listing and the
+	   bar share one row under the photo, the lamplight rule across both. */
+	@media (hover: none) and (orientation: landscape) and (max-height: 32rem) {
+		.viewer[open] {
+			grid-template-columns: minmax(0, 1fr) auto;
+			grid-template-rows: minmax(0, 1fr) auto;
+			grid-template-areas: 'track track' 'context bar';
+		}
+
+		.context {
+			align-self: stretch;
+			display: grid;
+			align-items: center;
+			padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom))
+				max(0.75rem, env(safe-area-inset-left));
+			border-top: 4px solid var(--color-rule);
 		}
 	}
 

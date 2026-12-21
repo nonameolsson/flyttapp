@@ -4,6 +4,12 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Improved — Spara medan du tittar på bilderna
+
+Under bilderna i full storlek står din poäng, hyran och adressen, och du kan spara bostaden utan att stänga bilderna.
+
+När bostaden redan är sparad eller har kommit längre visar en stämpel var den står. Går det inte att spara säger appen det, och du kan försöka igen.
+
 ## 2026-12-21 — Added — Bilderna i full storlek
 
 Tryck på en bild på en bostads sida för att se den över hela skärmen.
