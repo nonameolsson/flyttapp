@@ -10,7 +10,7 @@ Nya bostäder är lättare att hitta: tryck på Nya sedan senaste besöket över
 
 En bostad räknas som ny om den kom efter ditt förra besök, och alltid ett dygn, så märkningen Ny försvinner inte bara för att du tittade in snabbt. Tryck på Nyast först för att sortera listan efter när bostäderna dök upp i stället för efter poäng.
 
-Spec: 7.2.
+Spec: 7.2. PR: #166.
 
 ## 2026-12-21 — Improved — Flödet på smala telefoner
 
