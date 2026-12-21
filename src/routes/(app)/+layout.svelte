@@ -109,6 +109,37 @@
 		});
 	});
 
+	/**
+	 * The tab row scrolls sideways on a narrow phone: mark which ends have
+	 * more tabs, for the fade, and keep the tab being opened in view.
+	 */
+	function tabRow(nav: HTMLElement) {
+		const update = () => {
+			const more = nav.scrollWidth - nav.clientWidth;
+			nav.toggleAttribute('data-more-start', nav.scrollLeft > 1);
+			nav.toggleAttribute('data-more-end', more > 1 && nav.scrollLeft < more - 1);
+		};
+		nav.addEventListener('scroll', update, { passive: true });
+		const observer = new ResizeObserver(update);
+		observer.observe(nav);
+
+		$effect(() => {
+			void shownRoute;
+			const tab = nav.querySelector<HTMLElement>('[data-active]');
+			if (!tab) return;
+			const row = nav.getBoundingClientRect();
+			const box = tab.getBoundingClientRect();
+			if (box.right > row.right) nav.scrollLeft += box.right - row.right + 40;
+			else if (box.left < row.left) nav.scrollLeft -= row.left - box.left + 40;
+			update();
+		});
+
+		return () => {
+			nav.removeEventListener('scroll', update);
+			observer.disconnect();
+		};
+	}
+
 	function isIn(route: string | null | undefined, link: Link['route']): boolean {
 		// A listing belongs to the feed's tab, so the header holds still on the way in.
 		if (link === '/(app)') return route === link || !!route?.startsWith('/(app)/listings/');
@@ -132,7 +163,7 @@
 		</div>
 	</div>
 	<!-- Load every tab's code up front: there are few, and it keeps taps quick. -->
-	<nav data-sveltekit-preload-code="eager">
+	<nav data-sveltekit-preload-code="eager" {@attach tabRow}>
 		{#each links as link (link.route)}
 			<a
 				href={resolve(link.route)}

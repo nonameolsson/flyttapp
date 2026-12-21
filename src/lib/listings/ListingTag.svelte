@@ -244,6 +244,15 @@
 						<span class="muted">{m.feed_breakdown_weight({ weight: factor.weight })}</span>
 					</li>
 				{/each}
+				<!-- What the stamp and the monthly cost mean, where a phone can read it too. -->
+				{#if stamp === 'strong_match'}
+					<li class="breakdown-note">
+						{m.listing_strong_match_hint({ threshold: alertThreshold })}
+					</li>
+				{/if}
+				{#if cost}
+					<li class="breakdown-note">{m.cost_card_hint()}</li>
+				{/if}
 			</ul>
 		{/if}
 		<div class="coupon-foot">

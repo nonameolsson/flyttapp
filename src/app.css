@@ -706,6 +706,33 @@ a {
 	scrollbar-width: none;
 }
 
+/* The four member tabs fit side by side on a 375px phone. */
+@media (max-width: 26rem) {
+	.app-header nav {
+		gap: 0.875rem;
+	}
+}
+
+/* Tabs past the edge fade out, so a narrow phone shows that the row scrolls
+   (the attribute is set by the layout while there is more that way). */
+.app-header nav[data-more-end] {
+	mask-image: linear-gradient(to right, black calc(100% - 2.5rem), transparent);
+}
+
+.app-header nav[data-more-start] {
+	mask-image: linear-gradient(to right, transparent, black 2.5rem);
+}
+
+.app-header nav[data-more-start][data-more-end] {
+	mask-image: linear-gradient(
+		to right,
+		transparent,
+		black 2.5rem,
+		black calc(100% - 2.5rem),
+		transparent
+	);
+}
+
 .app-header nav a {
 	font-family: var(--font-label);
 	font-weight: 700;
@@ -1409,6 +1436,14 @@ label.slider .muted {
 	gap: 0.5rem;
 }
 
+/* A long feed renders only the tags near the screen. The mask already clips
+   each tag to its shape, so the containment clips nothing more; the size is
+   remembered once a tag has been drawn. */
+.listings > .coupon {
+	content-visibility: auto;
+	contain-intrinsic-size: auto 17rem;
+}
+
 /* The coupon is a key tag: chamfered corners and a punched hole on the stub,
    a dashed perforation, then the body. The mask cuts the corners and the hole;
    the background draws their keylines. */
@@ -1631,6 +1666,10 @@ label.slider .muted {
 }
 
 .fact-boxes div {
+	/* A label that wraps on a narrow phone keeps the figures on one line. */
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
 	padding: 0.2rem 0.45rem 0.25rem;
 	border-right: 1px solid var(--color-keyline);
 	min-width: 0;
@@ -1642,7 +1681,7 @@ label.slider .muted {
 
 .fact-boxes dt {
 	display: block;
-	white-space: nowrap;
+	overflow-wrap: break-word;
 }
 
 .fact-boxes dd {
@@ -1693,6 +1732,13 @@ label.slider .muted {
 	text-align: right;
 }
 
+.breakdown li.breakdown-note {
+	display: block;
+	grid-column: 1 / -1;
+	margin-top: 0.25rem;
+	color: var(--color-muted);
+}
+
 .breakdown li.missing .breakdown-value {
 	font-family: var(--font-label);
 	text-transform: uppercase;
@@ -1720,8 +1766,10 @@ label.slider .muted {
 	margin-top: 0.2rem;
 }
 
-/* The missing-data badge opens the score breakdown */
+/* The missing-data badge opens the score breakdown; its tap area reaches
+   above and below the badge, so a thumb finds it. */
 .coupon-foot button.badge {
+	position: relative;
 	min-height: 0;
 	background: transparent;
 	color: var(--color-muted);
@@ -1729,6 +1777,12 @@ label.slider .muted {
 	padding: 0.05rem 0.45rem;
 	border: 1px dashed var(--color-border);
 	cursor: pointer;
+}
+
+.coupon-foot button.badge::after {
+	content: '';
+	position: absolute;
+	inset: -0.4rem -0.2rem;
 }
 
 .coupon-foot button.badge[aria-expanded='true'] {
@@ -1751,10 +1805,16 @@ label.slider .muted {
 	min-width: 0;
 }
 
+/* Above the missing-data badge's tap area, which can reach into this row once it wraps */
 .coupon-actions {
+	position: relative;
+	z-index: 1;
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.75rem;
+	justify-content: flex-end;
+	gap: 0 0.75rem;
+	max-width: 100%;
 	margin-left: auto;
 }
 
@@ -3322,6 +3382,10 @@ button.link.seat-action {
 		animation: row-type 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
 		animation-delay: calc(min(var(--row, 0), 6) * 30ms + 60ms);
 	}
+
+	.breakdown li.breakdown-note {
+		animation: row-type 180ms cubic-bezier(0.16, 1, 0.3, 1) 240ms both;
+	}
 }
 
 @keyframes row-type {
@@ -3397,9 +3461,7 @@ button.link.seat-action {
 	padding: 0.5rem 0.75rem;
 	background: var(--color-surface);
 	border: 1px solid var(--color-keyline);
-	border-top: 4px solid var(--color-rule);
 	border-radius: var(--radius);
-	box-shadow: 0 6px 18px color-mix(in srgb, var(--color-shell) 25%, transparent);
 }
 
 .compare-bar > span {
