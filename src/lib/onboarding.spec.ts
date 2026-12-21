@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	currentStep,
 	firstStep,
+	extraHomeFields,
 	homeSearchForm,
 	isOptional,
 	nextStep,
@@ -153,10 +154,49 @@ describe('homeSearchForm', () => {
 		});
 	});
 
+	it('takes the fields a used description set, keeping the pairs in order', () => {
+		const parsed = parseSearchForm(
+			homeSearchForm(
+				saved,
+				{ rent_max: '9000', rooms_min: '2', target_move_in: '' },
+				{
+					rent_min: '9500',
+					over_budget_pct: '0',
+					include_utilities: '',
+					radius_km: '5',
+					rooms_max: '3'
+				}
+			)
+		);
+		expect(parsed).toEqual({
+			ok: true,
+			value: {
+				rent_min: 9000,
+				rent_max: 9000,
+				over_budget_pct: 0,
+				include_utilities: false,
+				radius_km: 5,
+				rooms_min: 2,
+				rooms_max: 3,
+				target_move_in: null
+			}
+		});
+	});
+
 	it('reports a rent that is not a number', () => {
 		const parsed = parseSearchForm(
 			homeSearchForm(saved, { rent_max: 'mycket', rooms_min: '2', target_move_in: '' })
 		);
 		expect(parsed.ok).toBe(false);
+	});
+});
+
+describe('extraHomeFields', () => {
+	it('reads only the extra fields the form holds', () => {
+		const form = new FormData();
+		form.set('rent_max', '9000');
+		form.set('radius_km', ' 5 ');
+		form.set('include_utilities', '');
+		expect(extraHomeFields(form)).toEqual({ radius_km: '5', include_utilities: '' });
 	});
 });

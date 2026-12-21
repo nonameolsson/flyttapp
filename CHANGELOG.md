@@ -11,6 +11,13 @@ Gå igenom de första stegen en gång till utan att ta bort kontot.
 Tryck på Visa introduktionen under Inställningar > Konto. Du kommer till introduktionen med hushåll, ort, önskemål, inbjudan och enhet, och det du redan har sparat står ifyllt. Inget raderas, och den andra i hushållet påverkas inte.
 
 Spec: 7.1.
+## 2026-12-21 — Added — Önskemål med egna ord
+
+Beskriv vad du letar efter med egna ord, så fyller appen i dina önskemål och vikter.
+
+Skriv till exempel ”en lugn tvåa med trädgård nära centrum, högst 9 000 i månaden, från mars” under Sökning > Önskemål eller i steget om önskemål när du kommer igång. Du ser vad som fylls i och vad i texten som inte gick att använda innan något sparas. Texten läses av AI och sparas inte.
+
+Spec: 7.1. PR: #167.
 
 ## 2026-12-21 — Improved — Flödet på smala telefoner
 
