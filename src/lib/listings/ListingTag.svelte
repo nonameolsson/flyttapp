@@ -52,6 +52,10 @@
 		onhidden?: () => void;
 		/** Searched values this listing does not state, shown when the search lets such listings in (issue #155). */
 		unstated?: string;
+		/** A short word on the listing's state, e.g. that it is no longer advertised. */
+		note?: string;
+		/** Only the facts and the link: no breakdown, hiding, saving or status (the chat, spec 7.17). */
+		readOnly?: boolean;
 	};
 
 	let {
@@ -70,7 +74,9 @@
 		compare,
 		onsaved,
 		onhidden,
-		unstated
+		unstated,
+		note,
+		readOnly = false
 	}: Props = $props();
 
 	let { listing, result, hidden, verdict: stamp, isNew, fromAlert, cost, check } = $derived(item);
@@ -101,30 +107,11 @@
 	class:signed={listing.status === 'signed'}
 	class:swing
 >
-	<button
-		type="button"
-		class="stub"
-		aria-expanded={breakdownOpen}
-		aria-controls="breakdown-{listing.id}"
-		aria-label={result.missing.length > 0 && !compact
-			? m.feed_score_button_missing({ score: result.score, count: result.missing.length })
-			: m.feed_score_button({ score: result.score })}
-		onclick={ontogglebreakdown}
-	>
+	{#snippet score()}
 		<span class="stub-label">{m.listing_box_score()}</span>
 		<span class="stub-score">{result.score}</span>
-		{#if !compact}
-			<!-- The stub opens the score's breakdown; this says so. -->
-			<span class="stub-why" aria-hidden="true">
-				{breakdownOpen ? m.feed_score_close() : m.feed_score_why()}
-			</span>
-			{#if result.missing.length > 0}
-				<!-- Missing data, dashed as everywhere; the stub opens what is missing. -->
-				<span class="stub-missing" aria-hidden="true">
-					{m.listing_missing_short({ count: result.missing.length })}
-				</span>
-			{/if}
-		{/if}
+	{/snippet}
+	{#snippet keys()}
 		{#if listing.status === 'signed'}
 			<!-- The household's own home: the tag carries its key -->
 			<svg class="stub-key" viewBox="0 0 30 12" aria-hidden="true">
@@ -132,7 +119,39 @@
 			</svg>
 			<span class="stub-label">{m.listing_your_keys()}</span>
 		{/if}
-	</button>
+	{/snippet}
+	{#if readOnly}
+		<div class="stub">
+			{@render score()}
+			{@render keys()}
+		</div>
+	{:else}
+		<button
+			type="button"
+			class="stub"
+			aria-expanded={breakdownOpen}
+			aria-controls="breakdown-{listing.id}"
+			aria-label={result.missing.length > 0 && !compact
+				? m.feed_score_button_missing({ score: result.score, count: result.missing.length })
+				: m.feed_score_button({ score: result.score })}
+			onclick={ontogglebreakdown}
+		>
+			{@render score()}
+			{#if !compact}
+				<!-- The stub opens the score's breakdown; this says so. -->
+				<span class="stub-why" aria-hidden="true">
+					{breakdownOpen ? m.feed_score_close() : m.feed_score_why()}
+				</span>
+				{#if result.missing.length > 0}
+					<!-- Missing data, dashed as everywhere; the stub opens what is missing. -->
+					<span class="stub-missing" aria-hidden="true">
+						{m.listing_missing_short({ count: result.missing.length })}
+					</span>
+				{/if}
+			{/if}
+			{@render keys()}
+		</button>
+	{/if}
 	<div class="coupon-body">
 		{#if listing.image && !compact}
 			<ListingPhoto class="coupon-photo" src={listing.image} />
@@ -182,6 +201,9 @@
 			<p class="coupon-unstated">
 				<span class="badge muted">{m.feed_unstated_badge({ fields: unstated })}</span>
 			</p>
+		{/if}
+		{#if note}
+			<p class="coupon-unstated"><span class="badge muted">{note}</span></p>
 		{/if}
 		{#if isNew || fromAlert || (listing.status === 'viewing_booked' && listing.viewingAt) || stamp || statusStamp}
 			<div class="stamps">
@@ -286,77 +308,79 @@
 				{/if}
 			</ul>
 		{/if}
-		<div class="coupon-foot">
-			<div class="coupon-actions">
-				{#if compare && view === 'saved' && !listing.notInterested}
-					<label class="compare-pick">
-						<input
-							type="checkbox"
-							checked={compare.picked}
-							disabled={!compare.picked && compare.full}
-							aria-label={m.compare_pick_of({ name })}
-							onchange={compare.onchange}
-						/>
-						<span aria-hidden="true">{m.compare_pick()}</span>
-					</label>
-				{/if}
-				{#if listing.notInterested}
-					<form method="POST" action="?/unhide" use:enhance>
-						<input type="hidden" name="id" value={listing.id} />
-						<button type="submit" class="link save">{m.feed_show_again()}</button>
-					</form>
-				{:else}
-					<!-- Hide sits at the far end from Save, so a thumb cannot miss one for the other. -->
-					<form
-						class="hide-form"
-						method="POST"
-						action="?/hide"
-						use:enhance={() =>
-							async ({ result, update }) => {
-								await update();
-								if (result.type === 'success') onhidden?.();
-							}}
-					>
-						<input type="hidden" name="id" value={listing.id} />
-						<button type="submit" class="link hide-button">
-							{m.feed_hide()}
-						</button>
-					</form>
-					{#if listing.status === 'new'}
+		{#if !readOnly}
+			<div class="coupon-foot">
+				<div class="coupon-actions">
+					{#if compare && view === 'saved' && !listing.notInterested}
+						<label class="compare-pick">
+							<input
+								type="checkbox"
+								checked={compare.picked}
+								disabled={!compare.picked && compare.full}
+								aria-label={m.compare_pick_of({ name })}
+								onchange={compare.onchange}
+							/>
+							<span aria-hidden="true">{m.compare_pick()}</span>
+						</label>
+					{/if}
+					{#if listing.notInterested}
+						<form method="POST" action="?/unhide" use:enhance>
+							<input type="hidden" name="id" value={listing.id} />
+							<button type="submit" class="link save">{m.feed_show_again()}</button>
+						</form>
+					{:else}
+						<!-- Hide sits at the far end from Save, so a thumb cannot miss one for the other. -->
 						<form
+							class="hide-form"
 							method="POST"
-							action="?/status"
+							action="?/hide"
 							use:enhance={() =>
 								async ({ result, update }) => {
 									await update();
-									if (result.type === 'success') {
-										onsaved?.();
-										glow.lightUp();
-									}
+									if (result.type === 'success') onhidden?.();
 								}}
 						>
 							<input type="hidden" name="id" value={listing.id} />
-							<input type="hidden" name="status" value="saved" />
-							<button type="submit" class="save-button">
-								<svg viewBox="0 0 12 16" aria-hidden="true">
-									<path d="M1 1h10v14l-5-4-5 4z" />
-								</svg>
-								{m.feed_save()}
+							<button type="submit" class="link hide-button">
+								{m.feed_hide()}
 							</button>
 						</form>
-					{:else}
-						<StatusNext
-							id={listing.id}
-							{name}
-							status={listing.status}
-							panelId="status-panel-{listing.id}"
-							bind:open={statusOpen}
-							bind:pick={statusPick}
-						/>
+						{#if listing.status === 'new'}
+							<form
+								method="POST"
+								action="?/status"
+								use:enhance={() =>
+									async ({ result, update }) => {
+										await update();
+										if (result.type === 'success') {
+											onsaved?.();
+											glow.lightUp();
+										}
+									}}
+							>
+								<input type="hidden" name="id" value={listing.id} />
+								<input type="hidden" name="status" value="saved" />
+								<button type="submit" class="save-button">
+									<svg viewBox="0 0 12 16" aria-hidden="true">
+										<path d="M1 1h10v14l-5-4-5 4z" />
+									</svg>
+									{m.feed_save()}
+								</button>
+							</form>
+						{:else}
+							<StatusNext
+								id={listing.id}
+								{name}
+								status={listing.status}
+								panelId="status-panel-{listing.id}"
+								bind:open={statusOpen}
+								bind:pick={statusPick}
+							/>
+						{/if}
 					{/if}
-				{/if}
+				</div>
 			</div>
-		</div>
+		{/if}
 		{#if statusOpen && listing.status !== 'new'}
 			<div
 				id="status-panel-{listing.id}"
