@@ -174,7 +174,14 @@ describe('parseSentForm', () => {
 
 describe('parseStoredMessage', () => {
 	const known = { templateIds: ['default', 't2'], linkIds: ['l1'] };
-	const stored = { body: 'Hej!', templateId: 't2', language: 'en', linkId: 'l1', offered: true };
+	const stored = {
+		body: 'Hej!',
+		templateId: 't2',
+		language: 'en',
+		linkId: 'l1',
+		offered: true,
+		undo: null
+	};
 
 	it('restores what was stored', () => {
 		expect(parseStoredMessage(JSON.stringify(stored), known)).toEqual(stored);
@@ -188,13 +195,46 @@ describe('parseStoredMessage', () => {
 		expect(restored).toMatchObject({ templateId: 'default', linkId: '' });
 	});
 
-	it('ignores nothing, broken JSON, an empty or too long text', () => {
+	it('ignores nothing, broken JSON or an empty text', () => {
 		expect(parseStoredMessage(null, known)).toBeNull();
 		expect(parseStoredMessage('{', known)).toBeNull();
 		expect(parseStoredMessage(JSON.stringify({ ...stored, body: ' ' }), known)).toBeNull();
+	});
+
+	it('keeps text over the limit, to be shortened rather than lost', () => {
+		const body = 'x'.repeat(MESSAGE_MAX + 1);
+		expect(parseStoredMessage(JSON.stringify({ ...stored, body }), known)?.body).toBe(body);
 		expect(
-			parseStoredMessage(JSON.stringify({ ...stored, body: 'x'.repeat(MESSAGE_MAX + 1) }), known)
+			parseStoredMessage(
+				JSON.stringify({ ...stored, body: 'x'.repeat(MESSAGE_MAX * 4 + 1) }),
+				known
+			)
 		).toBeNull();
+	});
+
+	it('keeps the undo with its choices', () => {
+		const undo = {
+			text: 'Min text',
+			templateId: 'default',
+			language: 'sv',
+			linkId: '',
+			reason: 'draft'
+		};
+		expect(parseStoredMessage(JSON.stringify({ ...stored, undo }), known)?.undo).toEqual(undo);
+		expect(
+			parseStoredMessage(
+				JSON.stringify({ ...stored, undo: { ...undo, templateId: 'gone', linkId: 'gone' } }),
+				known
+			)?.undo
+		).toEqual({ ...undo, templateId: 'default', linkId: '' });
+	});
+
+	it('drops a broken undo but keeps the text', () => {
+		for (const undo of [{ text: 'x', reason: 'other' }, { text: ' ', reason: 'refill' }, 'x']) {
+			const restored = parseStoredMessage(JSON.stringify({ ...stored, undo }), known);
+			expect(restored?.body).toBe('Hej!');
+			expect(restored?.undo).toBeNull();
+		}
 	});
 
 	it('keys the storage by listing', () => {

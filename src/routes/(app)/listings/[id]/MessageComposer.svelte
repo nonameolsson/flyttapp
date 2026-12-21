@@ -18,9 +18,11 @@
 		templateBody,
 		type MessageContext,
 		type MessageTemplate,
-		type StoredMessage
+		type StoredMessage,
+		type StoredUndo
 	} from '#lib/messages.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type {
 		Language,
 		ListingSourceName,
@@ -73,6 +75,11 @@
 		sv: () => m.language_sv(),
 		en: () => m.language_en()
 	};
+	/** The language's name inside a sentence ("på svenska"). */
+	const languageInline: Record<Language, () => string> = {
+		sv: () => m.language_sv_inline(),
+		en: () => m.language_en_inline()
+	};
 
 	let templates = $derived(saved.length > 0 ? saved : [defaultTemplate()]);
 
@@ -103,11 +110,12 @@
 	let textarea = $state<HTMLTextAreaElement>();
 
 	/**
-	 * One step back for the text: what a refill or an AI draft replaced. A
-	 * second draft keeps the first undo, so undo always leads back to the
-	 * member's text from before AI.
+	 * One step back for the text: the member's own text (or an AI draft) that
+	 * a refill or a draft replaced, with the choices it was written under.
+	 * Plain template text never takes its place, and a second draft keeps the
+	 * first undo, so undo always leads back to what the member wrote.
 	 */
-	let undo = $state<{ text: string; reason: 'refill' | 'draft' } | null>(null);
+	let undo = $state<StoredUndo | null>(null);
 
 	/** One live region for everything the composer says, so screen readers hear each change. */
 	let announcement = $state('');
@@ -116,16 +124,22 @@
 		announcement = announcement === text ? `${text}\u00a0` : text;
 	}
 
+	/** The choices as they were before the member changed one, for the undo. */
+	let previous = $state(untrack(() => ({ templateId, language, linkId })));
+
 	function refill() {
 		const replaced = body;
+		const own = replaced.trim() !== '' && replaced !== composed;
+		const before = previous;
 		body = compose();
 		composed = body;
+		previous = { templateId, language, linkId };
 		copied = null;
-		if (replaced.trim() && replaced !== body) {
-			undo = { text: replaced, reason: 'refill' };
+		// Only the member's own text (or a draft) is worth going back to; a
+		// refill over plain template text keeps the undo there already.
+		if (own && replaced !== body) {
+			undo = { text: replaced, ...before, reason: 'refill' };
 			announce(m.message_refilled());
-		} else {
-			undo = null;
 		}
 	}
 
@@ -139,6 +153,11 @@
 
 	function takeBack() {
 		if (!undo) return;
+		templateId = undo.templateId;
+		language = undo.language;
+		linkId = undo.linkId;
+		previous = { templateId, language, linkId };
+		composed = compose();
 		body = undo.text;
 		undo = null;
 		copied = null;
@@ -150,25 +169,34 @@
 	let copied = $state<'ok' | 'failed' | null>(null);
 	let saving = $state(false);
 
-	async function copy() {
+	async function copy(select = true): Promise<void> {
 		try {
 			await navigator.clipboard.writeText(body);
 			copied = 'ok';
+			offered = true;
 			announce(m.message_copied());
 		} catch {
 			// Select the text so the phone's own Copy is one tap away.
 			copied = 'failed';
-			textarea?.focus();
-			textarea?.select();
+			if (select) {
+				textarea?.focus();
+				textarea?.select();
+			}
 			announce(m.message_copy_failed());
 		}
+	}
+
+	/** The usual path in one tap: copy, then the source opens in a new tab to paste in. */
+	function copyAndOpen() {
+		// Started inside the tap, before the new tab takes focus.
+		void copy(false);
 		offered = true;
 	}
 
 	function linkName(l: ShareLink): string {
 		return m.message_link_option({
 			name: l.label || m.message_link_unnamed({ date: formatDate(l.created_at) }),
-			language: languageName[l.language](),
+			language: languageInline[l.language](),
 			date: formatDate(l.expires_at)
 		});
 	}
@@ -181,6 +209,23 @@
 		body = `${body.trimEnd()}\n\n${attachedLine}`;
 		copied = null;
 	}
+
+	/** The chosen link goes to a summary in another language than the letter. */
+	let linkMismatch = $derived(link && link.language !== chosen.language ? link.language : null);
+
+	// ---- The letter is shown whole (no scroll inside the scrolling page) ----
+
+	const growsByItself = typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'content');
+	$effect(() => {
+		void body;
+		if (growsByItself || !textarea) return;
+		textarea.style.height = 'auto';
+		textarea.style.height = `${textarea.scrollHeight + 2}px`;
+	});
+
+	/** Shown from 4 000 characters, so the limit is seen before it is crossed. */
+	const COUNT_FROM = 4000;
+	let numberFormat = new Intl.NumberFormat(getLocale());
 
 	// ---- Kept through a reload (the member leaves to paste at the source) ----
 
@@ -199,17 +244,19 @@
 			templateId = kept.templateId;
 			language = kept.language;
 			linkId = kept.linkId;
+			previous = { templateId, language, linkId };
 			composed = compose();
 			body = kept.body;
 			offered = kept.offered;
+			undo = kept.undo;
 			if (kept.offered || kept.body !== composed) onresume?.();
 		}
 		restored = true;
 	});
 
 	$effect(() => {
-		const state: StoredMessage = { body, templateId, language, linkId, offered };
-		const changed = state.offered || state.body !== composed;
+		const state: StoredMessage = { body, templateId, language, linkId, offered, undo };
+		const changed = state.offered || state.body !== composed || state.undo !== null;
 		if (!restored) return;
 		try {
 			const key = storedMessageKey(listingId);
@@ -293,14 +340,20 @@
 				draftError?: unknown;
 			};
 			if (result.type === 'success' && typeof text === 'string') {
-				if (undo?.reason !== 'draft') undo = { text: body, reason: 'draft' };
+				if (undo?.reason !== 'draft') {
+					undo = { text: body, templateId, language, linkId, reason: 'draft' };
+				}
 				body = text;
 				copied = null;
 				announce(m.message_ai_done());
 				await tick();
-				textarea?.focus();
-				textarea?.setSelectionRange(0, 0);
-				textarea?.scrollIntoView({ block: 'nearest' });
+				if (textarea) {
+					textarea.focus({ preventScroll: true });
+					textarea.setSelectionRange(0, 0);
+					textarea.scrollTop = 0;
+					// The letter's start, not wherever the button was.
+					textarea.scrollIntoView({ block: 'start' });
+				}
 			} else {
 				draftProblem =
 					result.type === 'failure' && typeof problem === 'string' ? problem : 'failed';
@@ -327,7 +380,6 @@
 <!-- The listing page puts this under its own heading, in a fold. -->
 <div class="composer">
 	<p class="visually-hidden" role="status">{announcement}</p>
-	<p class="muted small">{m.message_intro()}</p>
 
 	<div class="choices">
 		{#if templates.length > 1}
@@ -380,17 +432,25 @@
 	{/if}
 	{#if chosen.language !== language}
 		<p class="small fallback">
-			{m.message_fallback_language({ language: languageName[chosen.language]() })}
+			{m.message_fallback_language({ language: languageInline[chosen.language]() })}
+		</p>
+	{/if}
+	{#if linkMismatch}
+		<p class="small fallback">
+			{m.message_link_other_language({ language: languageInline[linkMismatch]() })}
+			<a href={resolve('/(app)/finances/summary')}>
+				{m.message_link_create_other({ language: languageInline[chosen.language]() })}
+			</a>
 		</p>
 	{/if}
 
 	{#if pdfTaken && !hasAttachedLine}
-		<p class="small attach-offer">
-			{m.message_pdf_attached_offer()}
+		<div class="small attach-offer">
+			<span>{m.message_pdf_attached_offer()}</span>
 			<button type="button" class="link" onclick={addAttachedLine}>
 				{m.message_pdf_attached_add()}
 			</button>
-		</p>
+		</div>
 	{/if}
 
 	<label>
@@ -402,29 +462,114 @@
 			lang={chosen.language}
 			readonly={drafting}
 			aria-busy={drafting}
-			aria-describedby="message-hint"
+			aria-describedby={tooLong ? 'message-hint message-length' : 'message-hint'}
 			aria-invalid={tooLong ? true : undefined}
 			oninput={() => (copied = null)}></textarea>
 	</label>
 	<p class="muted small" id="message-hint">{m.message_body_hint()}</p>
-	{#if tooLong}<p class="error">{m.message_sent_invalid()}</p>{/if}
+	{#if body.length >= COUNT_FROM}
+		<p class="small count" class:error={tooLong} id="message-length">
+			{m.message_length({
+				count: numberFormat.format(body.length),
+				max: numberFormat.format(MESSAGE_MAX)
+			})}
+			{#if tooLong}{m.message_sent_invalid()}{/if}
+		</p>
+	{/if}
 
 	{#if undo}
 		<div class="undo-slip">
-			<span class={undo.reason === 'draft' ? 'success' : undefined}>
-				{undo.reason === 'draft' ? m.message_ai_done() : m.message_refilled()}
-			</span>
+			<span>{undo.reason === 'draft' ? m.message_ai_done() : m.message_refilled()}</span>
 			<button type="button" class="link" onclick={takeBack}>
 				{undo.reason === 'draft' ? m.message_ai_undo() : m.message_undo()}
 			</button>
 		</div>
 	{/if}
 
+	<div class="send">
+		{#if mainSource}
+			<a
+				class="button"
+				href={mainSource.url}
+				target="_blank"
+				rel="noopener noreferrer external"
+				onclick={copyAndOpen}
+			>
+				{m.message_copy_open_at({ source: sourceText(mainSource.source) })}
+			</a>
+			<button type="button" class="secondary" onclick={() => copy()}>{m.message_copy()}</button>
+		{:else}
+			<button type="button" onclick={() => copy()}>{m.message_copy()}</button>
+			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- a mailto: link -->
+			<a class="button secondary" href={mailtoLink(subject, body)} onclick={() => (offered = true)}>
+				{m.message_open_email()}
+			</a>
+		{/if}
+	</div>
+	{#if copied === 'ok'}<p class="success">{m.message_copied()}</p>{/if}
+	{#if copied === 'failed'}<p class="copy-failed">{m.message_copy_failed()}</p>{/if}
+
+	{#if mainSource}
+		<p class="small sources">
+			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- a mailto: link -->
+			<a href={mailtoLink(subject, body)} onclick={() => (offered = true)}>
+				{m.message_open_email()}
+			</a>
+			{#each contactSources.slice(1) as s (s.source)}
+				·
+				<a
+					href={s.url}
+					target="_blank"
+					rel="noopener noreferrer external"
+					onclick={() => (offered = true)}
+				>
+					{m.listing_open_at({ source: sourceText(s.source) })}
+				</a>
+			{/each}
+		</p>
+	{/if}
+	<p class="muted small">{m.message_intro()}</p>
+
+	{#if offered && !tooLong}
+		<form
+			method="POST"
+			action="?/sent"
+			class="sent"
+			use:enhance={() => {
+				saving = true;
+				return async ({ result, update }) => {
+					await update({ reset: false });
+					saving = false;
+					if (result.type === 'success') {
+						offered = false;
+						copied = null;
+						undo = null;
+						composed = body;
+					}
+				};
+			}}
+		>
+			<h3>{m.message_sent_title()}</h3>
+			<p class="small">{m.message_sent_hint()}</p>
+			<input type="hidden" name="body" value={body} />
+			{#if shouldMarkApplied(status)}
+				<label class="checkbox">
+					<input type="checkbox" name="applied" checked />
+					{m.message_mark_applied()}
+				</label>
+			{/if}
+			<button type="submit" class="secondary" disabled={saving}>
+				{saving ? m.message_saving_sent() : m.message_save_sent()}
+			</button>
+		</form>
+	{/if}
+	{#if sentSaved && !offered}<p class="success">{m.message_saved_sent()}</p>{/if}
+	{#if sentError}<p class="error">{m.error_generic()}</p>{/if}
+
 	{#if draft.available}
 		<details class="ai-draft">
 			<summary>{m.message_ai_title()}</summary>
 			<form method="POST" action="?/draft" use:enhance={submitDraft}>
-				<p class="muted small">{m.message_ai_intro()}</p>
 				<p class="small privacy">{m.message_ai_privacy()}</p>
 				<input type="hidden" name="body" value={body} />
 				<input type="hidden" name="language" value={chosen.language} />
@@ -439,6 +584,7 @@
 						class="link"
 						aria-expanded={editingFields}
 						aria-controls="ai-fields"
+						aria-label={`${editingFields ? m.message_ai_fields_done() : m.message_ai_fields_change()}: ${m.message_ai_fields_object()}`}
 						onclick={() => (editingFields = !editingFields)}
 					>
 						{editingFields ? m.message_ai_fields_done() : m.message_ai_fields_change()}
@@ -489,84 +635,6 @@
 		</details>
 	{/if}
 
-	<div class="send">
-		<button type="button" onclick={copy}>{m.message_copy()}</button>
-		{#if mainSource}
-			<a
-				class="button secondary"
-				href={mainSource.url}
-				target="_blank"
-				rel="noopener noreferrer external"
-				onclick={() => (offered = true)}
-			>
-				{m.listing_open_at({ source: sourceText(mainSource.source) })}
-			</a>
-		{:else}
-			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- a mailto: link -->
-			<a class="button secondary" href={mailtoLink(subject, body)} onclick={() => (offered = true)}>
-				{m.message_open_email()}
-			</a>
-		{/if}
-	</div>
-	{#if copied === 'ok'}<p class="success">{m.message_copied()}</p>{/if}
-	{#if copied === 'failed'}<p class="error">{m.message_copy_failed()}</p>{/if}
-
-	{#if mainSource}
-		<p class="small sources">
-			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- a mailto: link -->
-			<a href={mailtoLink(subject, body)} onclick={() => (offered = true)}>
-				{m.message_open_email()}
-			</a>
-			{#each contactSources.slice(1) as s (s.source)}
-				·
-				<a
-					href={s.url}
-					target="_blank"
-					rel="noopener noreferrer external"
-					onclick={() => (offered = true)}
-				>
-					{m.listing_open_at({ source: sourceText(s.source) })}
-				</a>
-			{/each}
-		</p>
-	{/if}
-
-	{#if offered && !tooLong}
-		<form
-			method="POST"
-			action="?/sent"
-			class="sent"
-			use:enhance={() => {
-				saving = true;
-				return async ({ result, update }) => {
-					await update({ reset: false });
-					saving = false;
-					if (result.type === 'success') {
-						offered = false;
-						copied = null;
-						undo = null;
-						composed = body;
-					}
-				};
-			}}
-		>
-			<h3>{m.message_sent_title()}</h3>
-			<p class="small">{m.message_sent_hint()}</p>
-			<input type="hidden" name="body" value={body} />
-			{#if shouldMarkApplied(status)}
-				<label class="checkbox">
-					<input type="checkbox" name="applied" checked />
-					{m.message_mark_applied()}
-				</label>
-			{/if}
-			<button type="submit" class="secondary" disabled={saving}>
-				{saving ? m.message_saving_sent() : m.message_save_sent()}
-			</button>
-		</form>
-	{/if}
-	{#if sentSaved && !offered}<p class="success">{m.message_saved_sent()}</p>{/if}
-	{#if sentError}<p class="error">{m.error_generic()}</p>{/if}
-
 	<p class="small manage">
 		<a href={resolve('/(app)/finances/templates')}>{m.message_manage_templates()}</a>
 	</p>
@@ -611,9 +679,18 @@
 		align-items: center;
 	}
 
+	/* The whole letter shows, so the member sees what they copy; the page scrolls, not the box. */
 	textarea {
 		line-height: 1.45;
 		margin-top: 0.25rem;
+		field-sizing: content;
+		min-height: calc(12lh + 1rem);
+		resize: none;
+	}
+
+	/* Plain counter in carbon, read before the limit is crossed. */
+	.count {
+		font-variant-numeric: tabular-nums;
 	}
 
 	.composer > label {
@@ -632,8 +709,30 @@
 		min-height: 2.75rem;
 	}
 
-	.attach-offer button {
+	/* A row like the undo slip, so the 44px button does not stretch a line of text. */
+	.attach-offer {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 0.75rem;
+		margin: 0 0 0.75rem;
+	}
+
+	.attach-offer button,
+	.undo-slip button,
+	.ai-draft .uses button {
 		min-height: 2.75rem;
+		min-width: 2.75rem;
+	}
+
+	/* A next step, not an alarm: the text is already selected. */
+	.copy-failed {
+		color: var(--color-text);
+	}
+
+	form.sent label.checkbox {
+		min-height: 2.75rem;
+		align-items: center;
 	}
 
 	/* Text links still get a thumb-sized hit area. */
@@ -656,7 +755,7 @@
 	}
 
 	.ai-draft {
-		margin-bottom: 0.75rem;
+		margin: 0.75rem 0;
 	}
 
 	.ai-draft summary {
@@ -735,15 +834,17 @@
 		justify-self: start;
 	}
 
-	/* Busy, not disabled: still focusable, so a screen reader keeps its place. */
+	/* Busy, not disabled: still focusable, so a screen reader keeps its place.
+	   Readable at full strength; the dashed edge says it is waiting. */
 	.ai-draft button[aria-disabled='true'] {
-		opacity: 0.6;
+		border-style: dashed;
 		cursor: default;
 	}
 
-	/* While a draft is written the text stays readable; the dashed edge says it is busy. */
+	/* While a draft is written the text stays readable; a dashed keyline says it is busy. */
 	textarea[readonly] {
 		border-style: dashed;
+		border-color: var(--color-keyline);
 	}
 
 	.undo-slip {

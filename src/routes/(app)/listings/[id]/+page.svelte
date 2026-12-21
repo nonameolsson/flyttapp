@@ -40,7 +40,7 @@
 	import SummaryNote from './SummaryNote.svelte';
 	import { ratingOffer } from '#lib/ratings.ts';
 	import { markNotificationsRead } from '#lib/notifications/read.ts';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 
 	let { data, form }: PageProps = $props();
 
@@ -54,9 +54,17 @@
 	let listing = $derived(data.listing);
 	/** Set once the member took the one-tap application PDF, so the message can say it is attached. */
 	let pdfTaken = $state(false);
-	// The message fold opens on a failed save, and when the member comes back
-	// to text they wrote before the app reloaded.
-	let messageOpen = $state(false);
+	// The message fold starts open while the household has not applied yet
+	// (spec 7.6), and opens on a failed save and when the member comes back to
+	// text they wrote before the app reloaded.
+	let messageOpen = $state(untrack(() => ['new', 'saved'].includes(data.status?.status ?? 'new')));
+	let messagePart = $state<HTMLDetailsElement>();
+	async function writeToLandlord() {
+		messageOpen = true;
+		await tick();
+		messagePart?.scrollIntoView({ block: 'start' });
+		messagePart?.querySelector('summary')?.focus({ preventScroll: true });
+	}
 	$effect(() => {
 		if (form && 'sentError' in form) messageOpen = true;
 	});
@@ -369,6 +377,11 @@
 							{/if}
 						</li>
 					{/each}
+					<li>
+						<button type="button" class="link write-link" onclick={writeToLandlord}>
+							{m.listing_write_to_landlord()}
+						</button>
+					</li>
 				</ul>
 				{#if result.missing.length > 0}
 					<button
@@ -548,7 +561,7 @@
 				</p>
 			</div>
 
-			<details class="part message-part" bind:open={messageOpen}>
+			<details class="part message-part" bind:open={messageOpen} bind:this={messagePart}>
 				<summary><h3>{m.message_title()}</h3></summary>
 				<MessageComposer
 					listingId={listing.id}
@@ -1017,7 +1030,8 @@
 		margin: 0.45rem 0 0;
 	}
 
-	.source-links a {
+	.source-links a,
+	.source-links .write-link {
 		display: inline-block;
 		padding-block: 0.6rem;
 		margin-block: -0.45rem;

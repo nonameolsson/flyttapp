@@ -296,7 +296,23 @@ export type StoredMessage = {
 	linkId: string;
 	/** The member copied the message or opened it somewhere: offer to save it as sent. */
 	offered: boolean;
+	/** One step back: what a refill or an AI draft replaced, with the choices it was written under. */
+	undo: StoredUndo | null;
 };
+
+export type StoredUndo = {
+	text: string;
+	templateId: string;
+	language: Language;
+	linkId: string;
+	reason: 'refill' | 'draft';
+};
+
+/**
+ * How long a kept text may be. Above MESSAGE_MAX, so text the member wrote
+ * past the limit comes back to be shortened instead of being lost.
+ */
+const STORED_MAX = MESSAGE_MAX * 4;
 
 export function storedMessageKey(listingId: string): string {
 	return `flyttapp:message:${listingId}`;
@@ -319,17 +335,36 @@ export function parseStoredMessage(
 	}
 	if (typeof value !== 'object' || value === null) return null;
 	const v = value as Record<string, unknown>;
-	if (typeof v.body !== 'string' || !v.body.trim() || v.body.length > MESSAGE_MAX) return null;
-	const templateId =
-		typeof v.templateId === 'string' && known.templateIds.includes(v.templateId)
-			? v.templateId
-			: (known.templateIds[0] ?? '');
-	const linkId = typeof v.linkId === 'string' && known.linkIds.includes(v.linkId) ? v.linkId : '';
+	if (typeof v.body !== 'string' || !v.body.trim() || v.body.length > STORED_MAX) return null;
 	return {
 		body: v.body,
-		templateId,
-		language: v.language === 'en' ? 'en' : 'sv',
-		linkId,
-		offered: v.offered === true
+		...storedChoices(v, known),
+		offered: v.offered === true,
+		undo: parseStoredUndo(v.undo, known)
 	};
+}
+
+function storedChoices(
+	v: Record<string, unknown>,
+	known: { templateIds: string[]; linkIds: string[] }
+): Pick<StoredMessage, 'templateId' | 'language' | 'linkId'> {
+	return {
+		templateId:
+			typeof v.templateId === 'string' && known.templateIds.includes(v.templateId)
+				? v.templateId
+				: (known.templateIds[0] ?? ''),
+		language: v.language === 'en' ? 'en' : 'sv',
+		linkId: typeof v.linkId === 'string' && known.linkIds.includes(v.linkId) ? v.linkId : ''
+	};
+}
+
+function parseStoredUndo(
+	value: unknown,
+	known: { templateIds: string[]; linkIds: string[] }
+): StoredUndo | null {
+	if (typeof value !== 'object' || value === null) return null;
+	const v = value as Record<string, unknown>;
+	if (typeof v.text !== 'string' || !v.text.trim() || v.text.length > STORED_MAX) return null;
+	if (v.reason !== 'refill' && v.reason !== 'draft') return null;
+	return { text: v.text, ...storedChoices(v, known), reason: v.reason };
 }
