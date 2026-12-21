@@ -438,7 +438,12 @@ secrets. Use made-up sample data in fixtures and examples.
   `⚠️ Migration: <file>`, plus whether the running app is fine with it. Use
   a version newer than every migration on main. Don't apply migrations by
   hand; if the job fails, fix it with a new migration (or `migration
-repair`) rather than by editing the database.
+repair`) rather than by editing the database. Name a new migration by the
+  current UTC time to the second (`date -u +%Y%m%d%H%M%S`), not a round
+  hour: parallel threads picking the next round hour have collided.
+  `scripts/ci/migration-versions.sh` (CI) fails on a version used twice or
+  a new migration not newer than main's newest; a clash between two merged
+  migrations is repaired by renaming the one no environment has applied.
 
 - **A feature carries its changelog entry.** A pull request that changes what
   a member can do or see adds an entry at the top of `CHANGELOG.md` (in

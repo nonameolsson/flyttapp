@@ -27,6 +27,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # A pull request checks out its merge with main: HEAD^1 is main.
+          fetch-depth: 2
+      # Unique versions, and a PR's new migrations newer than main's.
+      - run: scripts/ci/migration-versions.sh ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
       # The runner image ships PostgreSQL; the script starts a throwaway server.
       - run: scripts/test-db.sh
 
