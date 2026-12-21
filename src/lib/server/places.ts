@@ -13,6 +13,7 @@ import {
 	type TravelRow
 } from '#lib/places.ts';
 import type { Database, TravelMode } from '#lib/supabase/database.types.ts';
+import { recordApiUsage } from './api-usage.ts';
 import { USER_AGENT } from './sources/types.ts';
 import { createAdminClient } from './supabase.ts';
 
@@ -69,6 +70,8 @@ export async function geocodeAddress(
 			headers: { authorization: ORS_API_KEY, accept: 'application/json', 'user-agent': USER_AGENT },
 			signal: AbortSignal.timeout(10_000)
 		});
+		// Counted against the free plan's daily quota on the admin overview.
+		await recordApiUsage(createAdminClient(), 'ors_geocode');
 		if (!response.ok) {
 			console.error(`Address lookup failed: HTTP ${response.status}`);
 			return { ok: false, reason: 'unavailable' };
@@ -251,16 +254,31 @@ async function requestMatrix(
  */
 export async function computeTravelTimes(
 	admin: Admin,
-	options: {
-		householdId?: string;
-		listingId?: string;
-		maxRequests?: number;
-		deadline?: number;
-		fetcher?: Fetch;
-	} = {}
+	options: TravelTimesOptions = {}
+): Promise<TravelTimesResult> {
+	const result: TravelTimesResult = { requests: 0, saved: 0, left: 0 };
+	try {
+		return await computeMissingTimes(admin, options, result);
+	} finally {
+		// Every matrix request counts against the free plan's daily quota (issue #123).
+		await recordApiUsage(admin, 'ors_matrix', result.requests);
+	}
+}
+
+type TravelTimesOptions = {
+	householdId?: string;
+	listingId?: string;
+	maxRequests?: number;
+	deadline?: number;
+	fetcher?: Fetch;
+};
+
+async function computeMissingTimes(
+	admin: Admin,
+	options: TravelTimesOptions,
+	result: TravelTimesResult
 ): Promise<TravelTimesResult> {
 	const { householdId, listingId, maxRequests = 30, deadline, fetcher = fetch } = options;
-	const result: TravelTimesResult = { requests: 0, saved: 0, left: 0 };
 	if (!ORS_API_KEY) return result;
 
 	const { data: pending, error } = await admin.rpc('pending_commute_times', {

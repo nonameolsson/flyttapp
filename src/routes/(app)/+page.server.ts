@@ -11,9 +11,12 @@ import { householdKeys, sourceHealth, type HealthRun } from '#lib/server/sources
 import { summaryIn } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { textHash } from '#lib/server/listing-summary.ts';
+import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, parent }) => {
+	// "Ask about the listings" (spec 7.17) is offered only when AI is on.
+	const askAvailable = aiEnabled() ? aiSwitchedOn(locals.supabase) : Promise.resolve(false);
 	const [listingsResult, preferencesResult, runsResult, money, placesResult] = await Promise.all([
 		locals.supabase
 			.from('listing')
@@ -121,7 +124,8 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 		failingSources,
 		costs: money.costs,
 		rentLimit: money.rentLimit,
-		places: placesResult.data ?? []
+		places: placesResult.data ?? [],
+		askAvailable: await askAvailable
 	};
 };
 

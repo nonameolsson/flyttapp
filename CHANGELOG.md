@@ -11,6 +11,13 @@ Flödet går inte längre att dra i sidled på en smal telefon, och flikraden vi
 Brickans knappar bryts till en ny rad när de inte får plats, och Saknar uppgifter är lättare att träffa. När du öppnar poängen står det också vad Bra matchning och månadskostnaden betyder.
 
 PR: #153.
+## 2026-12-21 — Added — Fråga om bostäderna
+
+Fråga med egna ord om bostäderna ni har samlat, till exempel vilka treor med balkong som har visning den här veckan.
+
+Tryck på Fråga om bostäderna överst i Bostäder. Svaret bygger bara på hushållets egna annonser, statusar och anteckningar, och varje bostad det nämner är en länk till dess sida. Chatten läser bara, så status och anteckningar ändrar du som förut på bostadens sida. Inget av samtalet sparas. Svaren skrivs av AI och svarar på ditt språk.
+
+Spec: 7.17. PR: #152.
 
 ## 2026-12-21 — Added — Daglig sammanfattning av nya bostäder
 

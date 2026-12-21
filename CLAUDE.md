@@ -241,6 +241,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   (prompt, schema, language) and `src/lib/server/listing-summary.ts` (made in
   the hourly run by `runSummaries()`, or on the listing page when missing; kept
   in `listing_summary`, remade when `listing_text_hash()` changes).
+  The second is "Ask your listings" (issue #23, spec 7.17): a streamed chat
+  at `src/routes/(app)/listings/ask/` (`@ai-sdk/svelte`'s `Chat` on the page,
+  `+server.ts` streams the answer), with read-only tools over the household's
+  listings, status history and notes in `src/lib/server/listing-chat.ts`
+  (as the member, RLS) and the filtering, instructions and the answer's
+  Markdown subset in `src/lib/listings/ask.ts`. Nothing of a chat is stored.
   Admin > AI (`src/routes/(app)/admin/ai/`) has the off switch
   (`app_setting.ai_enabled`, read by `aiSwitchedOn()`), the summary counts
   (`admin_ai_overview()`) and `remakeListingSummary()`.
@@ -339,6 +345,12 @@ before any write to production (data, schema, env vars, deploys).
   summaries) also leaves a `job_run` row with its counts and errors
   (`recordStage()` in `src/lib/server/job-runs.ts`, issue #118), shown on
   Admin > Översikt.
+- **Usage and quotas** (issue #123) are on Admin > Översikt:
+  `admin_usage()` gives sign-ups per week, active households and push
+  members; OpenRouteService calls are counted per UTC day in `api_usage`
+  (`recordApiUsage()`, `src/lib/server/api-usage.ts`) against the free
+  plan's quotas in `src/lib/usage.ts`; AI calls per run come from the
+  summaries stage's `job_run` counts (`calls`, `cap`).
 - **Changed search areas:** a trigger stamps `household.areas_changed_at`
   when an area is added, changed or removed. The (app) layout sees that it
   is newer than `areas_fetched_at` and calls `POST /api/refresh-areas`,

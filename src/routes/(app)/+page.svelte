@@ -219,7 +219,12 @@
 
 <div class="feed-header">
 	<h1>{m.feed_title()}</h1>
-	<a class="button secondary" href={resolve('/(app)/listings/new')}>{m.feed_add_listing()}</a>
+	<div class="feed-actions">
+		{#if data.askAvailable}
+			<a class="button secondary" href={resolve('/(app)/listings/ask')}>{m.ask_link()}</a>
+		{/if}
+		<a class="button secondary" href={resolve('/(app)/listings/new')}>{m.feed_add_listing()}</a>
+	</div>
 </div>
 
 {#if data.failingSources.length > 0}
