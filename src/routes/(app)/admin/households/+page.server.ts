@@ -13,14 +13,22 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	await requireAdmin(locals);
-	const [overview, accounts, landlords] = await Promise.all([
+	const [overview, accounts, invitations, landlords] = await Promise.all([
 		locals.supabase.rpc('admin_overview'),
 		locals.supabase.rpc('admin_accounts'),
+		locals.supabase.rpc('admin_invitations'),
 		loadLandlords(locals.supabase)
 	]);
 	if (overview.error) console.error('Admin: loading households failed', overview.error.message);
 	if (accounts.error) console.error('Admin: loading accounts failed', accounts.error.message);
-	return { households: overview.data ?? [], accounts: accounts.data ?? [], landlords };
+	if (invitations.error)
+		console.error('Admin: loading invitations failed', invitations.error.message);
+	return {
+		households: overview.data ?? [],
+		accounts: accounts.data ?? [],
+		invitations: invitations.data ?? [],
+		landlords
+	};
 };
 
 export const actions: Actions = {
@@ -60,6 +68,66 @@ export const actions: Actions = {
 			return fail(502, { values, createError: m.error_invite_email_failed() });
 		}
 		return { created: m.household_invite_sent({ email }) };
+	},
+
+	/**
+	 * Sends a waiting invitation's email again (issue #116). For a member who
+	 * has never signed in, Supabase sends a fresh invitation link; for an open
+	 * invitation row, it creates the account and the row is accepted.
+	 */
+	resendInvitation: async ({ request, locals, url }) => {
+		await requireAdmin(locals);
+		const form = await request.formData();
+		const email = formText(form, 'email').toLowerCase();
+		const household = formText(form, 'household');
+
+		const { data: waiting, error } = await locals.supabase.rpc('admin_invitations');
+		if (error) return fail(400, { household, invitationError: m.error_generic() });
+		if (!waiting?.some((invitation) => invitation.email === email)) {
+			return fail(404, { household, invitationError: m.error_not_found() });
+		}
+		if (!SUPABASE_SECRET_KEY) {
+			return fail(500, { household, invitationError: m.error_invites_not_configured() });
+		}
+		const { error: sendError } = await createAdminClient().auth.admin.inviteUserByEmail(email, {
+			redirectTo: `${url.origin}/auth/confirm`
+		});
+		if (sendError) {
+			console.error('Resending invitation failed', sendError.message);
+			return fail(502, { household, invitationError: m.error_invite_email_failed() });
+		}
+		return { household, invitationResent: m.admin_invitation_resent({ email }) };
+	},
+
+	/**
+	 * Cancels a waiting invitation (issue #116): an open row is deleted in the
+	 * database; an account that was created by the invitation and never used
+	 * is deleted through Supabase's admin API, its profile with it.
+	 */
+	cancelInvitation: async ({ request, locals }) => {
+		await requireAdmin(locals);
+		const form = await request.formData();
+		const email = formText(form, 'email').toLowerCase();
+		const household = formText(form, 'household');
+
+		const { data, error } = await locals.supabase.rpc('admin_cancel_invitation', {
+			p_email: email
+		});
+		if (error || !data) {
+			return fail(400, { household, invitationError: databaseErrorMessage(error?.message) });
+		}
+		if (data.result === 'account') {
+			// Nothing has changed yet: the database only named the account.
+			if (!SUPABASE_SECRET_KEY) {
+				return fail(500, { household, invitationError: m.error_invites_not_configured() });
+			}
+			const { error: deleteError } = await createAdminClient().auth.admin.deleteUser(data.user_id);
+			if (deleteError) {
+				console.error('Deleting the unused account failed', deleteError.code, deleteError.message);
+				return fail(502, { household, invitationError: m.error_generic() });
+			}
+		}
+		return { household, invitationCancelled: m.admin_invitation_cancelled({ email }) };
 	},
 
 	removeHousehold: async ({ request, locals }) => {

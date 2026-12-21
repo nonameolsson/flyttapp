@@ -4,7 +4,9 @@ import {
 	checkMigrations,
 	failingSources,
 	healthProblems,
+	invitationAgeDays,
 	isFirstAdminEmail,
+	isStaleInvitation,
 	latestBySource
 } from './admin.ts';
 
@@ -169,5 +171,24 @@ describe('isFirstAdminEmail', () => {
 		expect(isFirstAdminEmail(undefined, 'admin@example.com')).toBe(false);
 		expect(isFirstAdminEmail('  ', '')).toBe(false);
 		expect(isFirstAdminEmail('admin@example.com', undefined)).toBe(false);
+	});
+});
+
+describe('invitation age', () => {
+	const now = new Date('2026-12-21T12:00:00Z');
+
+	it('counts whole days since the email went out', () => {
+		expect(invitationAgeDays('2026-12-21T09:00:00Z', now)).toBe(0);
+		expect(invitationAgeDays('2026-12-20T11:59:00Z', now)).toBe(1);
+		expect(invitationAgeDays('2026-12-11T12:00:00Z', now)).toBe(10);
+	});
+
+	it('never goes below zero for a clock that runs ahead', () => {
+		expect(invitationAgeDays('2026-12-22T12:00:00Z', now)).toBe(0);
+	});
+
+	it('marks an invitation stale after seven days', () => {
+		expect(isStaleInvitation('2026-12-15T12:00:01Z', now)).toBe(false);
+		expect(isStaleInvitation('2026-12-14T12:00:00Z', now)).toBe(true);
 	});
 });
