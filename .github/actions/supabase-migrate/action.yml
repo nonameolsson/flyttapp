@@ -27,7 +27,7 @@ runs:
           echo "ok=true" >> "$GITHUB_OUTPUT"
         fi
     - if: steps.configured.outputs.ok == 'true'
-      uses: supabase/setup-cli@v1
+      uses: supabase/setup-cli@v3
       with:
         # Pinned: the CLI's flags change between major versions.
         version: 3.7.0
