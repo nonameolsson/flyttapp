@@ -180,6 +180,8 @@
 	"listing_photos_one": "bild",
 	"listing_photos_many": "bilder",
 	"listing_no_photos": "Inga bilder",
+	"listing_photo_score": "Poäng {score}",
+	"listing_photo_save_failed": "Det gick inte att spara. Försök igen.",
 	"listing_available_from": "ledig från {date}",
 	"listing_over_budget": "Över budget",
 	"listing_over_budget_long": "Hyran är över din högsta hyra, men inom gränsen du har valt.",

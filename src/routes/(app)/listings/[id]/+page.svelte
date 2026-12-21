@@ -21,6 +21,7 @@
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import PhotoViewer from '#lib/listings/PhotoViewer.svelte';
+	import { glow } from '#lib/theme/glow.svelte.ts';
 	import { instantToLocal, STATUS_ENDINGS, STATUS_STEPS, stepIndex } from '#lib/listings/status.ts';
 	import { scoreListing } from '#lib/scoring.ts';
 	import {
@@ -87,6 +88,9 @@
 	let scoreOpen = $state(false);
 	let photoViewer: { open: (at: number) => void } | undefined = $state();
 	let gallery: HTMLDivElement | undefined = $state();
+
+	/** Saving from the photo viewer: pending while the request runs, failed when it did not save. */
+	let photoSave = $state<'idle' | 'pending' | 'failed'>('idle');
 
 	/** Back from the photos: the strip shows, and focuses, the photo the viewer was on. */
 	function returnToPhoto(at: number) {
@@ -287,7 +291,48 @@
 			images={listing.images}
 			title={listingName(listing)}
 			onclose={returnToPhoto}
-		/>
+		>
+			{#snippet context()}
+				<div class="photo-context">
+					<!-- The key tag in miniature: the score in carbon and the street sign. -->
+					<p class="photo-tag">
+						<span class="photo-tag-score">
+							<span aria-hidden="true">{result.score}</span>
+							<span class="visually-hidden">{m.listing_photo_score({ score: result.score })}</span>
+						</span>
+						<span class="photo-tag-name">{listingName(listing)}</span>
+					</p>
+					{#if selectedStatus === 'new'}
+						<form
+							method="POST"
+							action="?/status"
+							class="photo-save"
+							use:enhance={() => {
+								photoSave = 'pending';
+								return async ({ result: outcome, update }) => {
+									await update({ reset: false });
+									photoSave = outcome.type === 'success' ? 'idle' : 'failed';
+									if (outcome.type === 'success') glow.lightUp();
+								};
+							}}
+						>
+							<input type="hidden" name="status" value="saved" />
+							<button type="submit" class="save-button" disabled={photoSave === 'pending'}>
+								<svg viewBox="0 0 12 16" aria-hidden="true"><path d="M1 1h10v14l-5-4-5 4z" /></svg>
+								{m.feed_save()}
+							</button>
+						</form>
+					{:else}
+						<span class="stamp status photo-status" role="status">
+							{statusLabel[selectedStatus]()}
+						</span>
+					{/if}
+					{#if photoSave === 'failed'}
+						<p class="photo-save-failed" role="alert">{m.listing_photo_save_failed()}</p>
+					{/if}
+				</div>
+			{/snippet}
+		</PhotoViewer>
 	{:else}
 		<p class="no-photos"><span>{m.listing_no_photos()}</span></p>
 	{/if}
@@ -1032,6 +1077,79 @@
 		stroke-width: 1.5;
 		stroke-linecap: round;
 		stroke-linejoin: round;
+	}
+
+	/* In the photo viewer: a paper tag on the shell, the score in carbon on
+	   paper (as on the key tag), the street sign beside it. */
+	/* The tag takes what Save leaves, and a long address ends in an ellipsis
+	   rather than pushing Save to a second line. */
+	.photo-context {
+		display: grid;
+		grid-template-columns: minmax(0, max-content) auto;
+		justify-content: space-between;
+		align-items: center;
+		gap: 0.5rem 0.75rem;
+	}
+
+	.photo-tag {
+		position: relative;
+		display: flex;
+		align-items: stretch;
+		min-width: 0;
+		margin: 0;
+		background: var(--color-surface);
+		color: var(--color-text);
+		border: 1px solid var(--color-keyline);
+		border-radius: var(--radius);
+	}
+
+	.photo-tag-score {
+		display: grid;
+		place-items: center;
+		padding: 0.25rem 0.55rem;
+		border-right: 2px dashed var(--color-keyline);
+		font-family: var(--font-carbon);
+		font-size: 1.3rem;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+		color: var(--color-carbon);
+	}
+
+	.photo-tag-name {
+		align-self: center;
+		min-width: 0;
+		padding: 0.25rem 0.6rem;
+		overflow: hidden;
+		font-family: var(--font-label);
+		font-size: 0.95rem;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		text-overflow: ellipsis;
+		text-transform: uppercase;
+		white-space: nowrap;
+	}
+
+	.photo-save {
+		justify-self: end;
+	}
+
+	.photo-save .save-button {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+
+	/* On the shell, the stamp is drawn in the shell's own light text. */
+	.photo-status {
+		justify-self: end;
+		color: var(--color-shell-text);
+	}
+
+	.photo-save-failed {
+		grid-column: 1 / -1;
+		margin: 0;
+		color: var(--color-shell-text);
+		font-size: 0.875rem;
 	}
 
 	/* No photos: say so, with the dashed badge for missing data. */
