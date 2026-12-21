@@ -1317,7 +1317,13 @@
 
 	.score-why .breakdown {
 		font-size: 0.9rem;
-		row-gap: 0.35rem;
+		gap: 0.35rem 0.5rem;
+	}
+
+	/* Small enough that the three columns fit a 320px screen */
+	.score-why .breakdown .badge {
+		padding-inline: 0.3rem;
+		font-size: 0.75rem;
 	}
 
 	.score-why .hint {
