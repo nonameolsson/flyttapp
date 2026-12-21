@@ -34,7 +34,10 @@ function timeLimit(max: number, deadline?: number): AbortSignal {
 }
 
 const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
-const ORS_URL = 'https://api.openrouteservice.org';
+// HeiGIT moved the OpenRouteService API from api.openrouteservice.org (now
+// 410 Gone) to api.heigit.org, one path per service; the same key works.
+const ORS_GEOCODE_URL = 'https://api.heigit.org/pelias/v1/search';
+const ORS_MATRIX_URL = 'https://api.heigit.org/openrouteservice/v2/matrix';
 
 /** Whether travel times and address lookup are set up (ORS_API_KEY). */
 export function travelTimesEnabled(): boolean {
@@ -62,7 +65,7 @@ export async function geocodeAddress(
 		params.set('focus.point.lon', String(near.lng));
 	}
 	try {
-		const response = await fetcher(`${ORS_URL}/geocode/search?${params}`, {
+		const response = await fetcher(`${ORS_GEOCODE_URL}?${params}`, {
 			headers: { authorization: ORS_API_KEY, accept: 'application/json', 'user-agent': USER_AGENT },
 			signal: AbortSignal.timeout(10_000)
 		});
@@ -215,7 +218,7 @@ async function requestMatrix(
 	deadline?: number
 ): Promise<MatrixAnswer> {
 	const locations = [...sources, ...destinations].map((point) => [point.lng, point.lat]);
-	const response = await fetcher(`${ORS_URL}/v2/matrix/${ORS_PROFILES[mode]}`, {
+	const response = await fetcher(`${ORS_MATRIX_URL}/${ORS_PROFILES[mode]}`, {
 		method: 'POST',
 		headers: {
 			authorization: ORS_API_KEY!,
