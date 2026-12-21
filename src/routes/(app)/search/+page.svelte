@@ -4,7 +4,7 @@
 	import { enhance } from '$app/forms';
 	import { beforeNavigate } from '$app/navigation';
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatDate, formatNumber, formatRent } from '#lib/listings/labels.ts';
+	import { formatRent } from '#lib/listings/labels.ts';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import type { SearchInput, SettingsErrors, SettingsProblem } from '#lib/preferences.ts';
@@ -87,7 +87,7 @@
 	];
 	let invalidFields = $derived(ORDER.filter((field) => errors[field]));
 
-	// --- What the form holds right now, for the ticket readback ---
+	// --- What the form holds right now, for the rent cutoff readback ---
 
 	let sheet: HTMLFormElement | undefined = $state();
 	let current = $state<Record<string, string>>({});
@@ -115,11 +115,6 @@
 		const cleaned = (raw ?? '').replace(/[\s\u00a0\u202f]/g, '').replace(',', '.');
 		if (!/^\d+(\.\d+)?$/.test(cleaned)) return null;
 		return Number(cleaned);
-	}
-
-	function range(min: number | null, max: number | null): string {
-		if (min === null || max === null) return '–';
-		return min === max ? formatNumber(min) : `${formatNumber(min)}–${formatNumber(max)}`;
 	}
 
 	let read_ = $derived({
@@ -181,52 +176,6 @@
 <h1>{m.search_nav_wishes()}</h1>
 <p class="intro">{m.search_wishes_intro()}</p>
 
-<!-- The ticket: a readback of the wishes below, updated as you type. -->
-<section class="coupon ticket" aria-labelledby="ticket-title">
-	<div class="stub">
-		<span class="stub-label">{m.search_ticket_stub()}</span>
-		<a
-			class="stub-score"
-			href={resolve('/(app)/search/areas')}
-			aria-label={m.search_ticket_areas()}
-		>
-			{data.areas.length}
-		</a>
-	</div>
-	<div class="coupon-body">
-		<h2 id="ticket-title" class="ticket-title">{m.settings_ticket_title()}</h2>
-		<p class="coupon-meta">
-			{areaNames ? m.settings_ticket_meta({ area: areaNames }) : m.settings_ticket_meta_personal()}
-		</p>
-		<div class="ticket-facts">
-			<a href="#f-rent_min">
-				<span class="box-label">{m.settings_fact_rent()}</span>
-				<span class="fact-value">{range(read_.rentMin, read_.rentMax)}</span>
-			</a>
-			<a href="#f-over_budget_pct">
-				<span class="box-label">{m.settings_fact_cap()}</span>
-				<span class="fact-value">{cap === null ? '–' : formatNumber(Math.round(cap))}</span>
-			</a>
-			<a href="#f-rooms_min">
-				<span class="box-label">{m.settings_fact_rooms()}</span>
-				<span class="fact-value">{range(read_.roomsMin, read_.roomsMax)}</span>
-			</a>
-			<a href="#f-radius_km">
-				<span class="box-label">{m.settings_fact_distance()}</span>
-				<span class="fact-value">{read_.km === null ? '–' : `${formatNumber(read_.km)} km`}</span>
-			</a>
-			<a href="#f-target_move_in">
-				<span class="box-label">{m.settings_fact_move_in()}</span>
-				{#if /^\d{4}-\d{2}-\d{2}$/.test(read_.moveIn)}
-					<span class="fact-value">{formatDate(read_.moveIn)}</span>
-				{:else}
-					<span class="badge muted">{m.settings_move_in_any()}</span>
-				{/if}
-			</a>
-		</div>
-	</div>
-</section>
-
 <!--
 	One form for the wishes. The form wraps the card, and fields outside the
 	<form> join it with form="search-form".
@@ -283,6 +232,12 @@
 			{@render field('rooms_max', prefs.rooms_max, { inputmode: 'numeric' })}
 		</div>
 		{@render field('radius_km', prefs.radius_km, { unit: m.unit_km(), inputmode: 'decimal' })}
+		{#if data.areas.length > 0}
+			<p class="readback">
+				{#if data.areas.length > 1}{m.search_radius_areas({ areas: areaNames })}{/if}
+				<a href={resolve('/(app)/search/areas')}>{m.search_change_areas()}</a>
+			</p>
+		{/if}
 		{@render field('target_move_in', prefs.target_move_in, { type: 'date' })}
 
 		<p class="muted small">{m.settings_hidden_note()}</p>
