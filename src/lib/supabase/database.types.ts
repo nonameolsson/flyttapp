@@ -435,6 +435,8 @@ export type Database = {
 					alerts_skipped: boolean;
 					/** Set when an admin marked it removed; the fetch then never brings it back (issue #121). */
 					removed_by_admin_at: string | null;
+					/** When a member confirmed closes_at from the landlord's reply; a fetch then keeps it. */
+					closes_at_confirmed_at: string | null;
 				};
 				Insert: ListingFields & { created_by: string };
 				Update: Partial<ListingFields>;
@@ -1097,6 +1099,11 @@ export type Database = {
 			};
 			remove_household_member: {
 				Args: { p_user_id: string };
+				Returns: undefined;
+			};
+			/** The last application day a member confirmed from the landlord's reply (spec 7.3). */
+			set_listing_last_day: {
+				Args: { p_listing: string; p_day: string };
 				Returns: undefined;
 			};
 			export_my_data: {

@@ -9,6 +9,21 @@ Datumen är dagen funktionen kom till main.
 Har du ställt in större text i webbläsaren får sidhuvudet och menyn med avsnitt nu plats på telefonen.
 
 Tidigare hamnade Logga ut utanför skärmen. Avsnitten står nu under varandra när texten är stor.
+## 2026-12-21 — Added — AI läser annonsen du klistrar in
+
+Klistra in eller dela en annons, så läser AI texten och fyller i hyra, rum, adress, datum och annat som står där.
+
+Överst ser du vad som hittades och vad som saknas, och du kan spara direkt därifrån. Det som inte framgår tydligt lämnas tomt. På iPhone kan du nu skicka ett inlägg till Flyttapp med en genväg; hur du gör står under Snabbare från Facebook när du lägger till en annons. Delar du något när du är utloggad finns det kvar när du har loggat in.
+
+Spec: 5.
+
+## 2026-12-21 — Added — Läs hyresvärdens svar
+
+Klistra in ett mejl eller sms från hyresvärden på bostadens sida, så föreslår AI status, visningstid och sista ansökningsdag.
+
+Varje förslag visar vad hyresvärden skrev, och inget sparas förrän du godkänner det. Ber de om dokument ser du vilka som redan är klara under Redo att söka. Texten ligger kvar på din enhet tills du är klar, men sparas inte i appen. Den skickas till AI-tjänsten med de namn och kontaktuppgifter som står i den.
+
+Spec: 7.3, 7.7.
 
 ## 2026-12-21 — Improved — Se vad som saknas i poängen
 

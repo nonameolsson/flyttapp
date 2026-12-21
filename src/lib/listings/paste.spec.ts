@@ -3,14 +3,19 @@ import { parseListingForm } from './form.ts';
 import {
 	bookmarkletHref,
 	canonicalListingUrl,
+	contractAssumed,
 	duplicateConfirmed,
 	duplicateUrlCandidates,
 	formSourceId,
+	foundKeyFacts,
 	mergePasteValues,
+	missingKeyFields,
 	pasteFormValues,
 	postArea,
 	postTitle,
-	sharedListing
+	sharedListing,
+	withPendingLink,
+	worthReading
 } from './paste.ts';
 
 const TODAY = new Date('2026-12-19T12:00:00Z');
@@ -84,6 +89,72 @@ describe('pasteFormValues', () => {
 	it('leaves the contract unknown without a Facebook link', () => {
 		expect(pasteFormValues('3 rum 80 kvm', null, TODAY).contract_type).toBe('unknown');
 	});
+
+	it('leaves the type empty when the text does not say', () => {
+		expect(pasteFormValues('3 rum 80 kvm', null, TODAY).type).toBe('');
+		expect(pasteFormValues('Lägenhet, 3 rum', null, TODAY).type).toBe('apartment');
+	});
+
+	it('keeps only the link of a text that is nothing else', () => {
+		const values = pasteFormValues('https://www.facebook.com/share/p/abc/', null, TODAY);
+		expect(values.url).toBe('https://www.facebook.com/share/p/abc');
+		expect(values.description).toBe('');
+	});
+});
+
+describe('worthReading', () => {
+	it('is false for a link on its own', () => {
+		expect(worthReading('https://www.facebook.com/share/p/abc/')).toBe(false);
+		expect(worthReading('Trea https://example.com')).toBe(true);
+	});
+});
+
+describe('contractAssumed', () => {
+	it('holds when only the Facebook link says second hand', () => {
+		const values = { contract_type: 'second_hand' };
+		expect(contractAssumed(values, 'Trea uthyres')).toBe(true);
+		expect(contractAssumed(values, 'Trea uthyres i andra hand')).toBe(false);
+		expect(contractAssumed(values, 'Andrahandskontrakt')).toBe(false);
+		expect(contractAssumed({ contract_type: 'unknown' }, 'Trea')).toBe(false);
+	});
+});
+
+describe('missingKeyFields and foundKeyFacts', () => {
+	it('lists what the form lacks, an unknown contract included', () => {
+		const values = { rent_sek: '8500', rooms: ' ', area: 'Borrby', contract_type: 'unknown' };
+		expect(missingKeyFields(values)).toEqual([
+			'rooms',
+			'size_m2',
+			'address',
+			'type',
+			'contract_type',
+			'available_from'
+		]);
+		expect(foundKeyFacts(values, false)).toBe(true);
+	});
+
+	it('does not count a contract assumed from the link as found', () => {
+		const values = { contract_type: 'second_hand', title: 'Hej' };
+		expect(foundKeyFacts(values, true)).toBe(false);
+		expect(foundKeyFacts(values, false)).toBe(true);
+	});
+});
+
+describe('withPendingLink', () => {
+	const link = 'https://www.facebook.com/share/p/abc/';
+
+	it('puts the link shared before the text back', () => {
+		expect(withPendingLink('Trea uthyres', link)).toBe(
+			'Trea uthyres\n\nhttps://www.facebook.com/share/p/abc'
+		);
+	});
+
+	it('leaves a text with a link of its own, or without a pending one', () => {
+		const text = 'Trea, https://example.com/1';
+		expect(withPendingLink(text, link)).toBe(text);
+		expect(withPendingLink('Trea', '')).toBe('Trea');
+		expect(withPendingLink('Trea', 'javascript:alert(1)')).toBe('Trea');
+	});
 });
 
 describe('mergePasteValues', () => {
@@ -108,10 +179,10 @@ describe('mergePasteValues', () => {
 	});
 
 	it('lets the text set a select still at its starting value', () => {
-		const merged = mergePasteValues({ type: 'apartment', contract_type: 'unknown' }, parsed);
+		const merged = mergePasteValues({ type: '', contract_type: 'unknown' }, parsed);
 		expect(merged.type).toBe('house');
 		expect(merged.contract_type).toBe('second_hand');
-		expect(mergePasteValues({ type: 'room' }, parsed).type).toBe('room');
+		expect(mergePasteValues({ type: 'apartment' }, parsed).type).toBe('apartment');
 	});
 
 	it('is the parsed values when nothing was sent along', () => {
