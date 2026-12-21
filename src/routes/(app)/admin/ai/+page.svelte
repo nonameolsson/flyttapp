@@ -202,7 +202,7 @@
 		<p class="error" role="alert">{runError}</p>
 	{/if}
 	{#if form && 'ran' in form && form.ran}
-		<p class="success" role="status">
+		<p class={form.ran.error ? 'error' : 'success'} role="status">
 			{m.admin_ai_ran({
 				made: form.ran.made,
 				reused: form.ran.reused,
@@ -210,6 +210,7 @@
 				left: form.ran.left,
 				seconds: form.ran.seconds
 			})}
+			{#if form.ran.error}<br />{form.ran.error}{/if}
 		</p>
 	{/if}
 </section>

@@ -32,6 +32,12 @@ export const AI_MODELS: Record<AiTier, string> = {
 	large: 'claude-opus-5-5'
 };
 
+/**
+ * The longest answer a call may give, unless the feature asks for more. The
+ * SDK's default is the model's maximum (128K), far beyond a JSON answer.
+ */
+export const AI_MAX_OUTPUT_TOKENS = 4_000;
+
 /** A call is given up after this long; the hourly run must not hang on it. */
 export const AI_TIMEOUT_MS = 30_000;
 
@@ -103,6 +109,7 @@ export type StructuredRequest<T> = {
 	/** Counted before the call; a spent budget skips it. */
 	budget?: CallBudget;
 	timeoutMs?: number;
+	maxOutputTokens?: number;
 	/** For tests: a mock model instead of the configured one. */
 	model?: LanguageModel;
 };
@@ -113,6 +120,8 @@ export type StructuredResult<T> =
 			ok: false;
 			/** unavailable: no key; budget: the run's cap is reached; failed: the call or its answer failed. */
 			reason: 'unavailable' | 'budget' | 'failed';
+			/** Why it failed, short and without the prompt, for the admin pages. */
+			error?: string;
 	  };
 
 /**
@@ -137,6 +146,7 @@ export async function generateStructured<T>(
 				? { prompt: request.prompt }
 				: { messages: request.prompt }),
 			timeout: request.timeoutMs ?? AI_TIMEOUT_MS,
+			maxOutputTokens: request.maxOutputTokens ?? AI_MAX_OUTPUT_TOKENS,
 			maxRetries: 1
 		});
 		return {
@@ -147,13 +157,35 @@ export async function generateStructured<T>(
 			outputTokens: result.usage.outputTokens
 		};
 	} catch (error) {
-		console.error(`AI ${request.task} failed (${tier}):`, describeError(error));
-		return { ok: false, reason: 'failed' };
+		const described = describeError(error);
+		console.error(`AI ${request.task} failed (${tier}):`, described);
+		return { ok: false, reason: 'failed', error: described };
 	}
 }
 
-/** A short description of a failure for the logs, without the prompt or the reply. */
-function describeError(error: unknown): string {
-	if (error instanceof Error) return `${error.name}: ${error.message}`.slice(0, 300);
-	return String(error).slice(0, 300);
+/**
+ * A short description of a failure for the logs and the admin pages, without
+ * the prompt or the reply: the error, its HTTP status when the API answered,
+ * and the API's own message (e.g. a wrong model id or a rejected key).
+ */
+export function describeError(error: unknown): string {
+	if (!(error instanceof Error)) return String(error).slice(0, 300);
+	const parts = [`${error.name}: ${error.message}`];
+	// The SDK wraps the last API error (retries) and keeps the API's answer on it.
+	const api = (error as { lastError?: unknown }).lastError ?? error;
+	const { statusCode, responseBody } = api as { statusCode?: unknown; responseBody?: unknown };
+	if (typeof statusCode === 'number') parts.push(`HTTP ${statusCode}`);
+	if (typeof responseBody === 'string' && responseBody) parts.push(apiMessage(responseBody));
+	return parts.join(' · ').slice(0, 300);
+}
+
+/** The message in an Anthropic error body ({"error": {"message": ...}}), or the body itself. */
+function apiMessage(body: string): string {
+	try {
+		const message = (JSON.parse(body) as { error?: { message?: unknown } }).error?.message;
+		if (typeof message === 'string') return message;
+	} catch {
+		// Not JSON: show the start of it.
+	}
+	return body.slice(0, 200);
 }

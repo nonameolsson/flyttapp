@@ -39,11 +39,22 @@ type Options = {
 	model?: LanguageModel;
 };
 
+type Made = SummaryFields & { model: string };
+
 /** Asks the model for one listing's summary. Null when AI is off, the budget is spent or the call failed. */
 export async function summarizeListing(
 	listing: Omit<PendingListingSummary, 'id' | 'text_hash'>,
 	options: Options = {}
-): Promise<(SummaryFields & { model: string }) | null> {
+): Promise<Made | null> {
+	const result = await askForSummary(listing, options);
+	return 'error' in result ? null : result;
+}
+
+/** The summary, or why there is none: the AI call's error, or that its answer was empty. */
+async function askForSummary(
+	listing: Omit<PendingListingSummary, 'id' | 'text_hash'>,
+	options: Options
+): Promise<Made | { error: string }> {
 	const result = await generateStructured({
 		task: 'listing-summary',
 		schema: summarySchema,
@@ -54,9 +65,9 @@ export async function summarizeListing(
 		timeoutMs: options.timeoutMs,
 		model: options.model
 	});
-	if (!result.ok) return null;
+	if (!result.ok) return { error: result.error ?? result.reason };
 	const fields = normalizeSummary(result.output);
-	return fields && { ...fields, model: result.model };
+	return fields ? { ...fields, model: result.model } : { error: 'The answer held no summary.' };
 }
 
 /** Summaries already made from these texts, e.g. for the same home in another household. */
@@ -80,7 +91,14 @@ async function save(admin: Admin, row: Omit<ListingSummaryRow, 'created_at'>): P
 	return !error;
 }
 
-export type SummaryRunResult = { made: number; reused: number; failed: number; left: number };
+export type SummaryRunResult = {
+	made: number;
+	reused: number;
+	failed: number;
+	left: number;
+	/** When summaries failed: how many, and the first reason, for the run's record. */
+	error?: string;
+};
 
 /** Calls made at once in the hourly run. */
 const CONCURRENCY = 4;
@@ -100,6 +118,7 @@ export async function runListingSummaries(
 	const pending = data ?? [];
 	const known = await summariesByHash(admin, [...new Set(pending.map((l) => l.text_hash))]);
 
+	const errors = new Map<string, number>();
 	const queue: PendingListingSummary[] = [];
 	for (const listing of pending) {
 		const same = known.get(listing.text_hash);
@@ -120,20 +139,39 @@ export async function runListingSummaries(
 				// Another listing in this run may have the same text.
 				const summary =
 					known.get(text_hash) ??
-					(await summarizeListing(listing, {
+					(await askForSummary(listing, {
 						budget: options.budget,
 						timeoutMs: Math.min(left - 2_000, 30_000),
 						model: options.model
 					}));
-				if (summary && (await save(admin, { listing_id: id, text_hash, ...summary }))) {
+				const failure =
+					'error' in summary
+						? summary.error
+						: (await save(admin, { listing_id: id, text_hash, ...summary }))
+							? null
+							: 'Saving the summary failed.';
+				if (failure === null && !('error' in summary)) {
 					known.set(text_hash, summary);
 					outcome.made += 1;
-				} else outcome.failed += 1;
+				} else {
+					outcome.failed += 1;
+					if (failure) errors.set(failure, (errors.get(failure) ?? 0) + 1);
+				}
 			})
 		);
 	}
 	outcome.left = queue.length;
+	if (outcome.failed > 0) outcome.error = describeFailures(outcome.failed, errors);
 	return outcome;
+}
+
+/** "3 failed: <most common reason> (2), <next> (1)", short enough for job_run.errors. */
+export function describeFailures(failed: number, errors: Map<string, number>): string {
+	const reasons = [...errors]
+		.sort((a, b) => b[1] - a[1])
+		.slice(0, 3)
+		.map(([reason, count]) => `${reason} (${count})`);
+	return `${failed} failed: ${reasons.join('; ') || 'unknown'}`.slice(0, 1000);
 }
 
 type PageListing = Omit<PendingListingSummary, 'text_hash'>;

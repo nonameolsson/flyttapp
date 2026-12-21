@@ -130,6 +130,27 @@ describe('runListingSummaries', () => {
 		expect(result).toEqual({ made: 0, reused: 0, failed: 0, left: 3 });
 	});
 
+	it('counts failed calls and keeps why they failed', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { admin, upserts } = fakeAdmin([pending('a', 'Ett'), pending('b', 'Två')]);
+		const result = await runListingSummaries(admin, {
+			budget: createCallBudget(10),
+			deadline: Date.now() + 60_000,
+			model: new MockLanguageModelV4({
+				doGenerate: () => Promise.reject(new Error('invalid x-api-key'))
+			})
+		});
+		expect(result).toEqual({
+			made: 0,
+			reused: 0,
+			failed: 2,
+			left: 0,
+			error: '2 failed: Error: invalid x-api-key (2)'
+		});
+		expect(upserts).toEqual([]);
+		error.mockRestore();
+	});
+
 	it('stops at the deadline', async () => {
 		const { admin } = fakeAdmin([pending('a', 'Ett')]);
 		const result = await runListingSummaries(admin, {
