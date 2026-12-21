@@ -18,9 +18,15 @@
 	 * The wizard's progress as a row of key tags hanging from the rule: one
 	 * per step. A finished tag shows what was chosen, typed in carbon; the
 	 * current tag is outlined; tags still to come are dashed, like missing
-	 * data elsewhere in the app. Finished tags link back to their step.
+	 * data elsewhere in the app. Finished tags link back to their step. On a
+	 * replay, every tag with a saved value counts as finished, wherever it
+	 * sits, so the member sees what is set and can go straight to it.
 	 */
-	let { tags, current }: { tags: RingTag[]; current: WizardStep } = $props();
+	let {
+		tags,
+		current,
+		replay = false
+	}: { tags: RingTag[]; current: WizardStep; replay?: boolean } = $props();
 
 	const labels: Record<WizardStep, () => string> = {
 		household: m.onboarding_tag_household,
@@ -37,7 +43,12 @@
 <nav class="ring" aria-label={m.onboarding_ring_label()}>
 	<ol>
 		{#each tags as tag, i (tag.step)}
-			{@const state = i < currentIndex ? 'done' : i === currentIndex ? 'current' : 'todo'}
+			{@const state =
+				i === currentIndex
+					? 'current'
+					: i < currentIndex || (replay && tag.value)
+						? 'done'
+						: 'todo'}
 			<li class="hook {state}">
 				{#if state === 'done'}
 					<a class="ring-tag" href="{resolve('/onboarding')}?step={tag.step}">

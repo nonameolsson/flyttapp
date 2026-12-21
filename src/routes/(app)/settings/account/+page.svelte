@@ -238,6 +238,16 @@
 	</form>
 </details>
 
+<section class="card restart-onboarding" aria-labelledby="restart-title">
+	<h2 id="restart-title">{m.onboarding_restart_title()}</h2>
+	<p class="muted">
+		{data.founder ? m.onboarding_restart_intro() : m.onboarding_restart_intro_invited()}
+	</p>
+	<form method="POST" action="?/restartOnboarding">
+		<button type="submit" class="secondary">{m.onboarding_restart_button()}</button>
+	</form>
+</section>
+
 <section class="card export-data" aria-labelledby="export-title">
 	<h2 id="export-title">{m.export_title()}</h2>
 	<p class="muted">{m.export_intro()}</p>
@@ -250,17 +260,6 @@
 	>
 		{m.export_button()}
 	</a>
-</section>
-
-<section class="card restart-onboarding" aria-labelledby="restart-title">
-	<h2 id="restart-title">{m.onboarding_restart_title()}</h2>
-	<p class="muted">{m.onboarding_restart_intro()}</p>
-	<form method="POST" action="?/restartOnboarding" use:enhance>
-		{#if form && 'restartFailed' in form}<p class="error" role="alert">
-				{m.error_generic()}
-			</p>{/if}
-		<button type="submit" class="secondary">{m.onboarding_restart_button()}</button>
-	</form>
 </section>
 
 <form method="POST" action="/logout" class="sign-out">

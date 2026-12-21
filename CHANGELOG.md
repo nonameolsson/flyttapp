@@ -8,7 +8,9 @@ Datumen är dagen funktionen kom till main.
 
 Gå igenom de första stegen en gång till utan att ta bort kontot.
 
-Tryck på Visa introduktionen under Inställningar > Konto. Du kommer till introduktionen med hushåll, ort, önskemål, inbjudan och enhet, och det du redan har sparat står ifyllt. Vill du sluta innan du är klar trycker du på Tillbaka till appen högst upp. Inget raderas, och den andra i hushållet påverkas inte.
+Tryck på Visa introduktionen under Inställningar > Konto. Det du har sparat står ifyllt, steg du redan svarat på kan du hoppa över, och brickorna överst tar dig direkt till ett steg. Tillbaka till appen högst upp tar dig tillbaka när du vill.
+
+Inget raderas: byter du ort behåller området sina hyresvärdar och sin Qasa-sökning. Dina andra enheter och den andra i hushållet påverkas inte.
 
 Spec: 7.1.
 

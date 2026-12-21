@@ -9,16 +9,28 @@ import { setLocaleCookie } from '#lib/server/locale.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
- * A new address waiting for its confirmation links, if any, and how many
- * members the household has, so deleting the account can say what goes with it.
+ * A new address waiting for its confirmation links, if any, how many members
+ * the household has, so deleting the account can say what goes with it, and
+ * whether the member created the household, which decides the setup steps
+ * the "show the introduction again" card lists.
  */
 export const load: PageServerLoad = async ({ locals }) => {
-	const [{ data }, { count }] = await Promise.all([
+	const [{ data }, { count }, founder] = await Promise.all([
 		locals.supabase.auth.getUser(),
-		locals.supabase.from('profile').select('id', { count: 'exact', head: true })
+		locals.supabase.from('profile').select('id', { count: 'exact', head: true }),
+		isFounder(locals)
 	]);
-	return { pendingEmail: data.user?.new_email ?? null, memberCount: count ?? 1 };
+	return { pendingEmail: data.user?.new_email ?? null, memberCount: count ?? 1, founder };
 };
+
+/** Whether the member created their household (the wizard's founder path). */
+async function isFounder(locals: App.Locals): Promise<boolean> {
+	const { data: household } = await locals.supabase
+		.from('household')
+		.select('created_by')
+		.maybeSingle();
+	return household?.created_by === locals.user!.id;
+}
 
 /** The typed values, so a rejected form keeps what the user wrote. */
 function typedValues(form: FormData): Record<string, string> {
@@ -111,27 +123,20 @@ export const actions: Actions = {
 	},
 
 	/**
-	 * Shows the first-run setup wizard again (spec 7.1): clears the member's
-	 * own mark, so the (app) layout sends them to /onboarding. The household,
-	 * its listings and the member's settings stay; the wizard's steps show
-	 * what is already saved and change it in place. It opens on the first
+	 * Shows the first-run setup wizard again (spec 7.1) on this device, as a
+	 * replay: the member stays marked as done, so the app and its alerts keep
+	 * working on their other devices. The wizard's steps show what is saved,
+	 * and the member can skip, change or leave them. It opens on the first
 	 * step, which the wizard would otherwise skip as already answered.
 	 */
 	restartOnboarding: async ({ locals, cookies }) => {
-		const { data: household } = await locals.supabase
-			.from('household')
-			.select('created_by')
-			.maybeSingle();
-		const [first] = wizardSteps({ founder: household?.created_by === locals.user!.id });
-		const { error: saveError } = await locals.supabase
-			.from('profile')
-			.update({ onboarded_at: null })
-			.eq('id', locals.user!.id);
-		if (saveError) {
-			console.error('Restarting the wizard failed', saveError.message);
-			return fail(500, { restartFailed: true });
-		}
-		cookies.set(RESTART_COOKIE, '1', { path: '/', maxAge: 60 * 60 * 24, sameSite: 'lax' });
+		const [first] = wizardSteps({ founder: await isFounder(locals) });
+		cookies.set(RESTART_COOKIE, '1', {
+			path: '/',
+			maxAge: 60 * 60 * 24,
+			sameSite: 'lax',
+			httpOnly: true
+		});
 		redirect(303, `/onboarding?step=${first}`);
 	},
 

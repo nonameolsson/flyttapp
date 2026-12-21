@@ -21,9 +21,12 @@ export const FOUNDER_STEPS: readonly WizardStep[] = [
 	'device'
 ];
 /**
- * Set on this device when a member opens the wizard again from Settings >
- * Account, so it offers a way back to the app; cleared when they finish.
- * A new member never has it, so their wizard has no way around the steps.
+ * Set on this device when a member who finished the wizard opens it again
+ * from Settings > Account (a replay). Their `profile.onboarded_at` stays
+ * set, so the app keeps working on every other device; the cookie only lets
+ * this device into the wizard and offers a way back. Cleared when they
+ * leave it. A new member never has it, so their wizard has no way around
+ * the steps.
  */
 export const RESTART_COOKIE = 'onboarding_restart';
 
@@ -105,6 +108,15 @@ export function previousStep(steps: readonly WizardStep[], step: WizardStep): Wi
 
 export function isOptional(step: WizardStep): boolean {
 	return !REQUIRED.has(step) && step !== 'name';
+}
+
+/**
+ * Whether a step offers Skip: an optional step, or a required one the data
+ * already answers (a replay, or coming back with Back), which a member can
+ * keep as it is without saving it again.
+ */
+export function canSkip(step: WizardStep, state: WizardState): boolean {
+	return isOptional(step) || answered(step, state);
 }
 
 /**

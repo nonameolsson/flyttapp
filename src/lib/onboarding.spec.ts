@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	canSkip,
 	currentStep,
 	firstStep,
 	extraHomeFields,
@@ -63,6 +64,16 @@ describe('wizard steps', () => {
 		expect(isOptional('home')).toBe(true);
 		expect(isOptional('invite')).toBe(true);
 		expect(isOptional('device')).toBe(true);
+	});
+
+	it('lets a required step be skipped once the data answers it', () => {
+		expect(canSkip('household', newcomer)).toBe(false);
+		expect(canSkip('household', founded)).toBe(true);
+		expect(canSkip('town', founded)).toBe(false);
+		expect(canSkip('town', withTown)).toBe(true);
+		expect(canSkip('name', invited)).toBe(false);
+		expect(canSkip('name', { ...invited, displayName: 'Robin' })).toBe(true);
+		expect(canSkip('home', newcomer)).toBe(true);
 	});
 });
 

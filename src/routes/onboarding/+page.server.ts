@@ -4,6 +4,7 @@ import { databaseErrorMessage } from '#lib/errors.ts';
 import { formText } from '#lib/form.ts';
 import { leftHouseholdNote } from '#lib/household.ts';
 import {
+	canSkip,
 	currentStep,
 	extraHomeFields,
 	homeSearchForm,
@@ -22,12 +23,14 @@ import { inviteMember } from '#lib/server/invite.ts';
 import { loadLandlords } from '#lib/server/landlords.ts';
 import { parseTownId, townFromRow } from '#lib/towns.ts';
 import { parseWeightOverrides } from '#lib/wishes/describe.ts';
+import type { Cookies } from '@sveltejs/kit';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 /**
  * The first-run setup wizard (spec 7.1). A new member answers a few short
  * steps, each saved when they go on; `?step=` names the step. Members who
- * finished it (profile.onboarded_at) are sent to the feed.
+ * finished it (profile.onboarded_at) are sent to the feed, unless they
+ * opened it again from Settings > Account on this device (a replay).
  */
 
 type Profile = {
@@ -47,6 +50,16 @@ async function loadProfile(locals: App.Locals): Promise<Profile> {
 		.single();
 	if (!profile) error(500, 'Profile missing');
 	return profile;
+}
+
+/**
+ * A replay: a member who finished the wizard opened it again on this device.
+ * Their mark stays set, so the rest of the app keeps working everywhere.
+ */
+function isReplay(cookies: Cookies, profile: Profile): boolean {
+	return (
+		Boolean(profile.household_id && profile.onboarded_at) && cookies.get(RESTART_COOKIE) === '1'
+	);
 }
 
 /** What the wizard knows about the member and their household. */
@@ -74,10 +87,8 @@ function onward(state: WizardState, step: WizardStep): never {
 
 export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const profile = await loadProfile(locals);
-	if (profile.household_id && profile.onboarded_at) {
-		cookies.delete(RESTART_COOKIE, { path: '/' });
-		redirect(303, '/');
-	}
+	const replay = isReplay(cookies, profile);
+	if (profile.household_id && profile.onboarded_at && !replay) redirect(303, '/');
 
 	const state = await wizardState(locals, profile);
 	const steps = wizardSteps(state);
@@ -87,7 +98,8 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 		step,
 		founder: state.founder,
 		// Opened again from Settings > Account: offer a way back to the app.
-		restarted: Boolean(profile.household_id) && cookies.get(RESTART_COOKIE) === '1',
+		restarted: replay,
+		skippable: canSkip(step, state),
 		displayName: profile.display_name ?? '',
 		leftNote: leftHouseholdNote(profile.left_household_reason, profile.left_household_name)
 	};
@@ -225,6 +237,18 @@ export const actions: Actions = {
 		const townId = parseTownId(form.get('town_id'));
 		const values = { name, center: typedCenter, town_id: townId === null ? '' : String(townId) };
 
+		// Going back to this step changes the first area instead of adding one.
+		const { data: first } = await event.locals.supabase
+			.from('search_area')
+			.select('id, name')
+			.order('created_at')
+			.limit(1)
+			.maybeSingle();
+		const profile = await loadProfile(event.locals);
+		const replay = isReplay(event.cookies, profile);
+		// An unchanged town keeps the area as it is: nothing to save.
+		if (first && name === first.name) onward(await wizardState(event.locals, profile), 'town');
+
 		const [catalog, town] = await Promise.all([
 			loadLandlords(event.locals.supabase),
 			townId === null
@@ -251,21 +275,19 @@ export const actions: Actions = {
 		);
 		if (!parsed.ok) return fail(400, { values, townErrors: parsed.errors });
 
-		// Going back to this step changes the first area instead of adding one.
-		const { data: first } = await event.locals.supabase
-			.from('search_area')
-			.select('id')
-			.order('created_at')
-			.limit(1)
-			.maybeSingle();
+		// A replay moves the area but keeps the Qasa area and landlords the
+		// household chose under Search > Areas; a first run sets them up.
+		const { name: areaName, center_lat, center_lng, town_id } = parsed.value;
 		const { error: saveError } = first
-			? await event.locals.supabase.from('search_area').update(parsed.value).eq('id', first.id)
+			? await event.locals.supabase
+					.from('search_area')
+					.update(replay ? { name: areaName, center_lat, center_lng, town_id } : parsed.value)
+					.eq('id', first.id)
 			: await event.locals.supabase.from('search_area').insert(parsed.value);
 		if (saveError) {
 			return fail(400, { values, error: databaseErrorMessage(saveError.message) });
 		}
 
-		const profile = await loadProfile(event.locals);
 		onward(await wizardState(event.locals, profile), 'town');
 	},
 
@@ -317,10 +339,18 @@ export const actions: Actions = {
 		onward(await wizardState(event.locals, profile), 'invite');
 	},
 
-	/** Marks the wizard as done and opens the feed; also the way back for a restarted wizard. */
+	/**
+	 * Marks the wizard as done and opens the feed. A replay is already marked
+	 * done: leaving it only forgets the replay and returns to Settings > Account,
+	 * where it started.
+	 */
 	finish: async ({ locals, cookies }) => {
 		const profile = await loadProfile(locals);
 		if (!profile.household_id) redirect(303, '/onboarding');
+		if (isReplay(cookies, profile)) {
+			cookies.delete(RESTART_COOKIE, { path: '/' });
+			redirect(303, '/settings/account');
+		}
 		const { error: saveError } = await locals.supabase
 			.from('profile')
 			.update({ onboarded_at: new Date().toISOString() })
@@ -329,7 +359,6 @@ export const actions: Actions = {
 			console.error('Finishing the wizard failed', saveError.message);
 			return fail(500, { error: m.error_generic() });
 		}
-		cookies.delete(RESTART_COOKIE, { path: '/' });
 		redirect(303, '/');
 	},
 
