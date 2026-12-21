@@ -221,7 +221,7 @@
 			{#each shown as landlord (landlord.id)}
 				{@const used = data.usage[landlord.id] ?? 0}
 				{@const page = landlord.vacancy_url ? data.vacancyPages[landlord.id] : undefined}
-				<li>
+				<li id="landlord-{landlord.id}">
 					<details open={(form && 'key' in form && form.key === landlord.id) || undefined}>
 						<summary>
 							<span class="entry-title">
