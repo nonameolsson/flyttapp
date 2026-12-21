@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Added — Fråga om bostäderna
+
+Fråga med egna ord om bostäderna ni har samlat, till exempel vilka treor med balkong som har visning den här veckan.
+
+Tryck på Fråga om bostäderna överst i Bostäder. Svaret bygger bara på hushållets egna annonser, statusar och anteckningar, och varje bostad det nämner är en länk till dess sida. Chatten läser bara, så status och anteckningar ändrar du som förut på bostadens sida. Inget av samtalet sparas. Svaren skrivs av AI och svarar på ditt språk.
+
+Spec: 7.17. PR: #152.
+
 ## 2026-12-21 — Added — Daglig sammanfattning av nya bostäder
 
 Få en notis om dagen med alla nya bostäder i stället för, eller utöver, en notis per bostad.

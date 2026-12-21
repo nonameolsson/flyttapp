@@ -47,6 +47,7 @@
 	},
 	"dependencies": {
 		"@ai-sdk/anthropic": "^4.0.125",
+		"@ai-sdk/svelte": "^5.0.206",
 		"@supabase/ssr": "^0.12.7",
 		"@supabase/supabase-js": "^2.120.1",
 		"ai": "^7.1.15",
