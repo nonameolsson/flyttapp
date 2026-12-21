@@ -155,34 +155,65 @@ type SearchPreferences = Pick<
 >;
 
 /**
- * The full search-wishes form for `parseSearchForm()`, from the member's
- * saved wishes with the wizard's three answers on top. The lowest rent and
- * the most rooms move with them where needed, so the pair stays in order.
+ * Search fields the wizard does not show, set when a member used a proposal
+ * from a description (issue #158); `include_utilities` is 'on' or ''.
  */
-export function homeSearchForm(saved: SearchPreferences, wishes: HomeWishes): FormData {
+export const EXTRA_HOME_FIELDS = [
+	'rent_min',
+	'over_budget_pct',
+	'include_utilities',
+	'radius_km',
+	'rooms_max'
+] as const;
+
+export type ExtraHomeField = (typeof EXTRA_HOME_FIELDS)[number];
+
+/** The extra fields a form holds, as sent. */
+export function extraHomeFields(form: FormData): Partial<Record<ExtraHomeField, string>> {
+	const extra: Partial<Record<ExtraHomeField, string>> = {};
+	for (const field of EXTRA_HOME_FIELDS) {
+		const value = form.get(field);
+		if (typeof value === 'string') extra[field] = value.trim();
+	}
+	return extra;
+}
+
+/**
+ * The full search-wishes form for `parseSearchForm()`, from the member's
+ * saved wishes with the wizard's three answers on top, and any extra fields a
+ * used description set. The lowest rent and the most rooms move with them
+ * where needed, so the pair stays in order.
+ */
+export function homeSearchForm(
+	saved: SearchPreferences,
+	wishes: HomeWishes,
+	extra: Partial<Record<ExtraHomeField, string>> = {}
+): FormData {
 	const rentMax = Number(wishes.rent_max);
 	const roomsMin = Number(wishes.rooms_min);
+	const rentMin = extra.rent_min !== undefined ? Number(extra.rent_min) : saved.rent_min;
+	const roomsMax = extra.rooms_max !== undefined ? Number(extra.rooms_max) : saved.rooms_max;
 	const form = new FormData();
 	form.set(
 		'rent_min',
-		String(
-			Number.isFinite(rentMax) && wishes.rent_max !== ''
-				? Math.min(saved.rent_min, rentMax)
-				: saved.rent_min
-		)
+		Number.isFinite(rentMax) && wishes.rent_max !== '' && Number.isFinite(rentMin)
+			? String(Math.min(rentMin, rentMax))
+			: (extra.rent_min ?? String(saved.rent_min))
 	);
 	form.set('rent_max', wishes.rent_max);
-	form.set('over_budget_pct', String(saved.over_budget_pct));
-	if (saved.include_utilities) form.set('include_utilities', 'on');
-	form.set('radius_km', String(saved.radius_km));
+	form.set('over_budget_pct', extra.over_budget_pct ?? String(saved.over_budget_pct));
+	const utilities =
+		extra.include_utilities !== undefined
+			? extra.include_utilities === 'on'
+			: saved.include_utilities;
+	if (utilities) form.set('include_utilities', 'on');
+	form.set('radius_km', extra.radius_km ?? String(saved.radius_km));
 	form.set('rooms_min', wishes.rooms_min);
 	form.set(
 		'rooms_max',
-		String(
-			Number.isFinite(roomsMin) && wishes.rooms_min !== ''
-				? Math.max(saved.rooms_max, roomsMin)
-				: saved.rooms_max
-		)
+		Number.isFinite(roomsMin) && wishes.rooms_min !== '' && Number.isFinite(roomsMax)
+			? String(Math.max(roomsMax, roomsMin))
+			: (extra.rooms_max ?? String(saved.rooms_max))
 	);
 	form.set('target_move_in', wishes.target_move_in);
 	return form;

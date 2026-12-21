@@ -5,6 +5,7 @@ import { formText } from '#lib/form.ts';
 import { leftHouseholdNote } from '#lib/household.ts';
 import {
 	currentStep,
+	extraHomeFields,
 	homeSearchForm,
 	nextStep,
 	townAreaForm,
@@ -15,9 +16,11 @@ import {
 import { m } from '#lib/paraglide/messages.js';
 import { parseSearchForm, SETTINGS_LIMITS } from '#lib/preferences.ts';
 import { deleteAccount } from '#lib/server/account.ts';
+import { describeAction, describeAvailable } from '#lib/server/describe-wishes.ts';
 import { inviteMember } from '#lib/server/invite.ts';
 import { loadLandlords } from '#lib/server/landlords.ts';
 import { parseTownId, townFromRow } from '#lib/towns.ts';
+import { parseWeightOverrides } from '#lib/wishes/describe.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 /**
@@ -93,11 +96,12 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			pendingInvite: null,
 			listings: 0,
 			preferences: null,
-			catalog: []
+			catalog: [],
+			describe: false
 		};
 	}
 
-	const [household, areas, preferences, members, invitations, listings, catalog] =
+	const [household, areas, preferences, members, invitations, listings, catalog, describe] =
 		await Promise.all([
 			locals.supabase
 				.from('household')
@@ -122,7 +126,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				.from('listing')
 				.select('id', { count: 'exact', head: true })
 				.is('removed_at', null),
-			step === 'town' ? loadLandlords(locals.supabase) : Promise.resolve([])
+			step === 'town' ? loadLandlords(locals.supabase) : Promise.resolve([]),
+			step === 'home' ? describeAvailable(locals) : Promise.resolve(false)
 		]);
 	if (!household.data) error(500, 'Household missing');
 
@@ -145,7 +150,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			municipalities: l.municipalities,
 			boio_slug: l.boio_slug ?? null,
 			website: null
-		}))
+		})),
+		describe
 	};
 };
 
@@ -274,12 +280,15 @@ export const actions: Actions = {
 			.single();
 		if (!saved) error(500, 'Preferences missing');
 
-		const parsed = parseSearchForm(homeSearchForm(saved, wishes));
+		// A used description can set fields the step does not show, and weights (issue #158).
+		const parsed = parseSearchForm(homeSearchForm(saved, wishes, extraHomeFields(form)));
+		const weights = parseWeightOverrides(form);
 		if (!parsed.ok) return fail(400, { values: wishes, homeErrors: parsed.errors });
+		if (!weights) return fail(400, { values: wishes, error: m.error_generic() });
 
 		const { error: saveError } = await event.locals.supabase
 			.from('user_preferences')
-			.update(parsed.value)
+			.update({ ...parsed.value, ...weights })
 			.eq('user_id', event.locals.user!.id);
 		if (saveError) {
 			console.error('Saving search wishes failed', saveError.message);
@@ -289,6 +298,9 @@ export const actions: Actions = {
 		const profile = await loadProfile(event.locals);
 		onward(await wizardState(event.locals, profile), 'home');
 	},
+
+	/** Reads a description into a proposal for the wishes step; saves nothing (issue #158). */
+	describe: async ({ request, locals }) => describeAction(locals, await request.formData()),
 
 	/** Invites the other person; on success the wizard moves on. */
 	invite: async (event) => {
