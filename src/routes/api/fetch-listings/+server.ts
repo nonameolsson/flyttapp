@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { error, json } from '@sveltejs/kit';
 import { FETCH_SECRET } from '$app/env/private';
+import { createCallBudget } from '#lib/server/ai.ts';
 import { JOB_RUN_RETENTION_DAYS, recordStage } from '#lib/server/job-runs.ts';
 import { pruneNotifications } from '#lib/server/notifications.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
@@ -29,7 +30,7 @@ import type { RequestHandler } from './$types';
  * every source failed, and the daily digests that are due. Then it sends reminders for saved listings and booked
  * viewings (spec 7.7) and for housing queues to renew (spec 7.14), and
  * tells members when a followed landlord's vacancy page changed without a
- * new listing (issue #51). All are kept as in-app notifications; old ones
+ * new listing (issue #51), in an AI sentence when it can (issue #160). All are kept as in-app notifications; old ones
  * are pruned here. Last, with the time left, it writes the AI summary of
  * new listings (issue #55).
  */
@@ -73,7 +74,11 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	const digests = await stage('digests', () => runDigests(admin, url.origin));
 	const reminders = await stage('reminders', () => runReminders(admin, url.origin));
 	const queueReminders = await stage('queue_reminders', () => runQueueReminders(admin, url.origin));
-	const vacancyPages = await stage('vacancy_pages', () => runVacancyPageNotices(admin, url.origin));
+	// One cap on AI calls for the whole run: vacancy page changes, then summaries.
+	const aiBudget = createCallBudget();
+	const vacancyPages = await stage('vacancy_pages', () =>
+		runVacancyPageNotices(admin, url.origin, aiBudget)
+	);
 	await stage('prune_notifications', async () => {
 		const notifications = await pruneNotifications(admin);
 		const { error, count } = await admin
@@ -84,7 +89,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 		return { ...notifications, jobRuns: count ?? 0 };
 	});
 	const summaries = await stage('summaries', () =>
-		runSummaries(admin, startedAt + SUMMARIES_UNTIL_MS)
+		runSummaries(admin, startedAt + SUMMARIES_UNTIL_MS, aiBudget)
 	);
 
 	return json(

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '#lib/supabase/database.types.ts';
-import { aiEnabled, aiSwitchedOn, createCallBudget } from './ai.ts';
+import { aiEnabled, aiSwitchedOn, createCallBudget, type CallBudget } from './ai.ts';
 import { sendAlerts, type AlertRunResult } from './alerts.ts';
 import { sendDigests, type DigestRunResult } from './digests.ts';
 import { runListingSummaries, type SummaryRunResult } from './listing-summary.ts';
@@ -9,8 +9,10 @@ import { vapidDetails, webPushSender } from './push.ts';
 import { sendQueueReminders, type QueueReminderRunResult } from './queue-reminders.ts';
 import { sendReminders, type ReminderRunResult } from './reminders.ts';
 import {
+	describeVacancyPageChanges,
 	recordVacancyPages,
 	sendVacancyPageNotices,
+	type DescribeResult,
 	type VacancyPageRunResult
 } from './vacancy-pages.ts';
 import {
@@ -204,20 +206,37 @@ export async function runQueueReminders(
 	}
 }
 
-export type VacancyPagesOutcome = VacancyPageRunResult | { error: string };
+export type VacancyPagesOutcome =
+	| (VacancyPageRunResult & {
+			/** AI sentences about the changes (issue #160); absent when AI is off. */
+			descriptions?: DescribeResult;
+	  })
+	| { error: string };
 
 /**
  * Tells members about changes on followed landlords' vacancy pages that
- * brought no new listing (issue #51). Without VAPID keys nothing is pushed,
- * but the notices are still kept in the in-app list.
+ * brought no new listing (issue #51). First, with AI on and `budget` left,
+ * the changes are described in a sentence (issue #160); a failure there
+ * never stops the notices. Without VAPID keys nothing is pushed, but the
+ * notices are still kept in the in-app list.
  */
 export async function runVacancyPageNotices(
 	admin: SupabaseClient<Database>,
-	origin: string
+	origin: string,
+	budget: CallBudget = createCallBudget()
 ): Promise<VacancyPagesOutcome> {
+	let descriptions: DescribeResult | undefined;
+	if (aiEnabled() && (await aiSwitchedOn(admin))) {
+		try {
+			descriptions = await describeVacancyPageChanges(admin, { budget });
+		} catch (err) {
+			console.error('Describing vacancy page changes failed', err);
+		}
+	}
 	const vapid = vapidDetails(origin);
 	try {
-		return await sendVacancyPageNotices(admin, vapid ? webPushSender(vapid) : null);
+		const sent = await sendVacancyPageNotices(admin, vapid ? webPushSender(vapid) : null);
+		return descriptions ? { ...sent, descriptions } : sent;
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
 		console.error('Sending vacancy page notices failed', message);
@@ -279,16 +298,18 @@ export type SummariesOutcome =
 /**
  * Makes the AI summaries of new or changed listings (issue #55), within the
  * run's AI call cap and by `deadline` (ms since the epoch). Without
- * ANTHROPIC_API_KEY it does nothing.
+ * ANTHROPIC_API_KEY it does nothing. The hourly run passes the budget its
+ * earlier stages drew on, so its `calls` count the whole run.
  */
 export async function runSummaries(
 	admin: SupabaseClient<Database>,
-	deadline: number
+	deadline: number,
+	budget: CallBudget = createCallBudget()
 ): Promise<SummariesOutcome> {
 	if (!aiEnabled()) return { skipped: 'no_key' };
 	if (!(await aiSwitchedOn(admin))) return { skipped: 'switched_off' };
 	try {
-		return await runListingSummaries(admin, { budget: createCallBudget(), deadline });
+		return await runListingSummaries(admin, { budget, deadline });
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
 		console.error('Listing summaries failed', message);
