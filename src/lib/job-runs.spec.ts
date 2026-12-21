@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { describeOutcome, failingStages, latestByStage, type JobRunRow } from './job-runs.ts';
+import {
+	describeOutcome,
+	failingStages,
+	latestByStage,
+	skippedReason,
+	type JobRunRow
+} from './job-runs.ts';
 
 describe('describeOutcome', () => {
 	it('keeps the numbers, one level deep', () => {
@@ -29,10 +35,19 @@ describe('describeOutcome', () => {
 	});
 
 	it('ignores text, lists and deeper values', () => {
-		expect(
-			describeOutcome({ skipped: 'no_key', list: [1, 2], a: { b: { c: 1 } }, sent: 2 })
-		).toEqual({ counts: { sent: 2 }, errors: null });
+		expect(describeOutcome({ note: 'hello', list: [1, 2], a: { b: { c: 1 } }, sent: 2 })).toEqual({
+			counts: { sent: 2 },
+			errors: null
+		});
 		expect(describeOutcome(undefined)).toEqual({ counts: {}, errors: null });
+	});
+
+	it('keeps why a stage was skipped', () => {
+		const outcome = describeOutcome({ skipped: 'switched_off' });
+		expect(outcome).toEqual({ counts: { 'skipped.switched_off': 1 }, errors: null });
+		expect(skippedReason(outcome)).toBe('switched_off');
+		expect(skippedReason({ counts: { made: 3 } })).toBeNull();
+		expect(describeOutcome({ skipped: 'Not a reason!' }).counts).toEqual({});
 	});
 });
 

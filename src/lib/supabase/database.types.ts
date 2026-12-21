@@ -1062,6 +1062,10 @@ export type Database = {
 				Args: never;
 				Returns: AdminAiOverview;
 			};
+			admin_ai_queue: {
+				Args: { p_limit?: number };
+				Returns: AdminAiQueue;
+			};
 			admin_find_listings: {
 				Args: { p_query: string };
 				Returns: AdminListing[];
@@ -1515,4 +1519,27 @@ export type AdminAiOverview = {
 	summaries_7d: number;
 	summaries_total: number;
 	pending: number;
+};
+
+/** The admin AI page's queue and latest summaries (admin_ai_queue()). */
+export type AdminAiQueue = {
+	/** Live listings waiting for a summary, in the hourly run's order. */
+	queue: {
+		id: string;
+		title: string | null;
+		area: string | null;
+		first_seen_at: string;
+		/** True when the listing has a summary made from older text. */
+		changed: boolean;
+	}[];
+	/** The latest summaries made, newest first. */
+	recent: {
+		id: string;
+		title: string | null;
+		area: string | null;
+		created_at: string;
+		model: string;
+		/** How many things to ask about it found. */
+		flags: number;
+	}[];
 };

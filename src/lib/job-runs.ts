@@ -25,8 +25,9 @@ export type JobRunRow = {
 
 /**
  * What a stage's outcome says for its row: the numbers in it (one level of
- * nesting flattened, e.g. `travelTimes.saved`) and its errors, top-level or
- * in a part (e.g. the places stage's travel times).
+ * nesting flattened, e.g. `travelTimes.saved`), a reason it was skipped as a
+ * count of one (`skipped.no_key`), and its errors, top-level or in a part
+ * (e.g. the places stage's travel times).
  */
 export function describeOutcome(outcome: unknown): {
 	counts: Record<string, number>;
@@ -39,6 +40,8 @@ export function describeOutcome(outcome: unknown): {
 		for (const [key, inner] of Object.entries(value)) {
 			const name = prefix ? `${prefix}.${key}` : key;
 			if (typeof inner === 'number' && Number.isFinite(inner)) counts[name] = inner;
+			else if (key === 'skipped' && typeof inner === 'string' && /^[a-z_]+$/.test(inner))
+				counts[`${name}.${inner}`] = 1;
 			else if (key === 'error' && typeof inner === 'string' && inner)
 				errors.push(prefix ? `${prefix}: ${inner}` : inner);
 			else if (depth < 1) walk(inner, name, depth + 1);
@@ -60,4 +63,10 @@ export function failingStages(rows: JobRunRow[]): JobStage[] {
 	return latestByStage(rows)
 		.filter((row) => row.errors)
 		.map((row) => row.stage);
+}
+
+/** Why a stage's run did nothing, from its `skipped.<reason>` count, if it did. */
+export function skippedReason(row: Pick<JobRunRow, 'counts'>): string | null {
+	const key = Object.keys(row.counts).find((name) => name.startsWith('skipped.'));
+	return key ? key.slice('skipped.'.length) : null;
 }

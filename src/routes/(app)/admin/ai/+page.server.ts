@@ -8,20 +8,39 @@ import { remakeListingSummary } from '#lib/server/listing-summary.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
 import type { Actions, PageServerLoad } from './$types';
 
+/** Rows shown in the queue, the latest summaries and the run history. */
+const QUEUE_ROWS = 50;
+const RUN_ROWS = 24;
+
 /**
  * The AI features for admins (spec 9): whether the key is set, the off
- * switch, how many listing summaries were made, and remaking one summary.
- * Spend and tokens are in Anthropic's console.
+ * switch, how many listing summaries were made, the listings waiting for one,
+ * the latest ones made, the hourly run's summary stage, and remaking one
+ * summary. Spend and tokens are in Anthropic's console.
  */
 export const load: PageServerLoad = async ({ locals }) => {
 	await requireAdmin(locals);
-	const { data, error } = await locals.supabase.rpc('admin_ai_overview');
-	if (error) console.error('Admin: loading the AI overview failed', error.message);
+	const [overview, queue, runs] = await Promise.all([
+		locals.supabase.rpc('admin_ai_overview'),
+		locals.supabase.rpc('admin_ai_queue', { p_limit: QUEUE_ROWS }),
+		locals.supabase
+			.from('job_run')
+			.select('run_id, stage, started_at, finished_at, counts, errors')
+			.eq('stage', 'summaries')
+			.order('started_at', { ascending: false })
+			.limit(RUN_ROWS)
+	]);
+	for (const [name, result] of Object.entries({ overview, queue, runs })) {
+		if (result.error) console.error(`Admin: loading the AI ${name} failed`, result.error.message);
+	}
 	return {
 		keySet: aiEnabled(),
 		models: AI_MODELS,
 		callsPerRun: AI_CALLS_PER_RUN,
-		overview: data ?? null
+		overview: overview.data ?? null,
+		queue: queue.data ?? null,
+		runs: runs.error ? null : (runs.data ?? []),
+		shown: QUEUE_ROWS
 	};
 };
 

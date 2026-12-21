@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { resolve } from '$app/paths';
+	import { skippedReason, type JobRunRow } from '#lib/job-runs.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -19,6 +22,28 @@
 	}
 
 	const enabled = $derived(data.overview?.enabled ?? true);
+
+	const locale = $derived(getLocale() === 'sv' ? 'sv-SE' : 'en-GB');
+	const formatTime = (iso: string) =>
+		new Date(iso).toLocaleString(locale, {
+			day: 'numeric',
+			month: 'numeric',
+			hour: '2-digit',
+			minute: '2-digit',
+			timeZone: 'Europe/Stockholm'
+		});
+
+	const count = (row: JobRunRow, name: string) => row.counts[name] ?? '–';
+
+	const skippedText: Record<string, () => string> = {
+		no_key: m.admin_ai_skipped_no_key,
+		switched_off: m.admin_ai_skipped_switched_off
+	};
+	function skipped(row: JobRunRow): string | null {
+		const reason = skippedReason(row);
+		if (!reason) return null;
+		return skippedText[reason]?.() ?? m.admin_skipped({ reason });
+	}
 	const remakeError = $derived(
 		form && 'remakeError' in form
 			? {
@@ -111,6 +136,136 @@
 		<p class="muted">{m.error_generic()}</p>
 	{/if}
 	<p class="muted small">{m.admin_ai_spend_hint()}</p>
+</section>
+
+<section class="card" aria-labelledby="admin-ai-runs">
+	<h2 id="admin-ai-runs">{m.admin_ai_runs_title()}</h2>
+	{#if data.runs === null}
+		<p class="muted">{m.error_generic()}</p>
+	{:else if data.runs.length === 0}
+		<p class="muted">{m.admin_ai_runs_empty()}</p>
+	{:else}
+		<div class="table-wrap">
+			<table class="admin-table">
+				<thead>
+					<tr>
+						<th scope="col">{m.admin_col_time()}</th>
+						<th scope="col">{m.admin_ai_col_made()}</th>
+						<th scope="col">{m.admin_ai_col_reused()}</th>
+						<th scope="col">{m.admin_col_failed()}</th>
+						<th scope="col">{m.admin_ai_col_left()}</th>
+						<th scope="col">{m.admin_col_result()}</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each data.runs as run (run.run_id)}
+						{@const skip = skipped(run)}
+						<tr>
+							<th scope="row" class="nowrap">{formatTime(run.started_at)}</th>
+							<td class="figure">{skip ? '–' : count(run, 'made')}</td>
+							<td class="figure">{skip ? '–' : count(run, 'reused')}</td>
+							<td class="figure">{skip ? '–' : count(run, 'failed')}</td>
+							<td class="figure">{skip ? '–' : count(run, 'left')}</td>
+							<td>
+								{#if run.errors}
+									<span class="error">{run.errors}</span>
+								{:else if skip}
+									<span class="muted">{skip}</span>
+								{:else}
+									<span class="success">{m.admin_ok()}</span>
+								{/if}
+							</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	{/if}
+	<p class="muted small">{m.admin_ai_runs_hint({ calls: data.callsPerRun })}</p>
+</section>
+
+<section class="card" aria-labelledby="admin-ai-queue">
+	<h2 id="admin-ai-queue">{m.admin_ai_queue_title()}</h2>
+	{#if data.queue === null}
+		<p class="muted">{m.error_generic()}</p>
+	{:else if data.queue.queue.length === 0}
+		<p class="muted">{m.admin_ai_queue_empty()}</p>
+	{:else}
+		<div class="table-wrap">
+			<table class="admin-table">
+				<thead>
+					<tr>
+						<th scope="col">#</th>
+						<th scope="col">{m.admin_ai_col_listing()}</th>
+						<th scope="col">{m.admin_ai_col_area()}</th>
+						<th scope="col">{m.admin_ai_col_seen()}</th>
+						<th scope="col">{m.admin_ai_col_reason()}</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each data.queue.queue as listing, i (listing.id)}
+						<tr>
+							<td class="figure">{i + 1}</td>
+							<th scope="row">
+								<a href="{resolve('/(app)/admin/listings')}?q={listing.id}">
+									{listing.title || m.admin_ai_untitled()}
+								</a>
+							</th>
+							<td>{listing.area ?? '–'}</td>
+							<td class="nowrap">{formatTime(listing.first_seen_at)}</td>
+							<td>
+								{listing.changed ? m.admin_ai_reason_changed() : m.admin_ai_reason_new()}
+							</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+		{#if data.overview && data.overview.pending > data.queue.queue.length}
+			<p class="muted small">
+				{m.admin_ai_queue_more({ shown: data.queue.queue.length, total: data.overview.pending })}
+			</p>
+		{/if}
+	{/if}
+	<p class="muted small">{m.admin_ai_queue_hint()}</p>
+</section>
+
+<section class="card" aria-labelledby="admin-ai-recent">
+	<h2 id="admin-ai-recent">{m.admin_ai_recent_title()}</h2>
+	{#if data.queue === null}
+		<p class="muted">{m.error_generic()}</p>
+	{:else if data.queue.recent.length === 0}
+		<p class="muted">{m.admin_ai_recent_empty()}</p>
+	{:else}
+		<div class="table-wrap">
+			<table class="admin-table">
+				<thead>
+					<tr>
+						<th scope="col">{m.admin_col_time()}</th>
+						<th scope="col">{m.admin_ai_col_listing()}</th>
+						<th scope="col">{m.admin_ai_col_area()}</th>
+						<th scope="col">{m.admin_ai_col_flags()}</th>
+						<th scope="col">{m.admin_ai_col_model()}</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each data.queue.recent as summary (summary.id)}
+						<tr>
+							<td class="nowrap">{formatTime(summary.created_at)}</td>
+							<th scope="row">
+								<a href="{resolve('/(app)/admin/listings')}?q={summary.id}">
+									{summary.title || m.admin_ai_untitled()}
+								</a>
+							</th>
+							<td>{summary.area ?? '–'}</td>
+							<td class="figure">{summary.flags}</td>
+							<td><code>{summary.model}</code></td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	{/if}
 </section>
 
 <section class="card" aria-labelledby="admin-ai-remake">
