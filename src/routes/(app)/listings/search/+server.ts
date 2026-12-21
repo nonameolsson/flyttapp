@@ -2,13 +2,13 @@ import { error, json } from '@sveltejs/kit';
 import { dayIn } from '#lib/listings/ask.ts';
 import { MAX_SEARCH_CHARS } from '#lib/listings/feed-search.ts';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
-import { interpretSearch } from '#lib/server/feed-search.ts';
+import { interpretSearch, matchWords } from '#lib/server/feed-search.ts';
 import type { RequestHandler } from './$types';
 
 /**
  * Reads a search on the feed into filters (issue #155, spec 7.2). Answers
- * `{ query, unused, by }`; the page applies the filters itself. With AI off
- * the rules answer, so the search works either way.
+ * `{ query, unused, by, wordMatches }`; the page applies the filters itself.
+ * With AI off the rules answer, so the search works either way.
  */
 export const POST: RequestHandler = async ({ request, locals }) => {
 	if (!locals.user) error(401, 'Not signed in');
@@ -27,5 +27,9 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	]);
 	const today = dayIn(new Date().toISOString(), preferences.data?.time_zone ?? 'Europe/Stockholm');
 
-	return json(await interpretSearch({ text, today, useAi }));
+	const search = await interpretSearch({ text, today, useAi });
+	// The words' matches come with the answer, so the feed needs no reload.
+	const wordMatches =
+		search.query.words.length > 0 ? await matchWords(locals.supabase, search.query.words) : null;
+	return json({ ...search, wordMatches });
 };

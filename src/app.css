@@ -1343,15 +1343,18 @@ label.slider .muted {
 	}
 }
 
-/* Search in plain words (issue #155): one field, and the filters it gave as removable chips */
+/* Search in plain words (issue #155): one field, and the filters it gave as
+   small paper tags, each torn off at its perforation */
 .feed-search {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 0.5rem;
 	margin: 0 0 0.75rem;
 }
 
+/* The button drops under the field before the field gets too short to read */
 .feed-search input {
-	flex: 1;
+	flex: 1 1 12rem;
 	min-width: 0;
 	min-height: 2.75rem;
 }
@@ -1378,14 +1381,14 @@ label.slider .muted {
 	list-style: none;
 }
 
+/* A thumb-sized tag: the keyline darkened toward the text, so its edge holds 3:1 in dark mode too */
 .search-chip {
 	display: inline-flex;
-	align-items: center;
-	gap: 0.4rem;
-	min-height: 2.25rem;
-	padding: 0.25rem 0.7rem;
-	border: 1px solid var(--color-keyline);
-	border-radius: 999px;
+	align-items: stretch;
+	min-height: 2.75rem;
+	padding: 0;
+	border: 1px solid color-mix(in srgb, var(--color-keyline) 55%, var(--color-text));
+	border-radius: var(--radius);
 	background: var(--color-surface);
 	color: var(--color-accent);
 	font-size: 0.9rem;
@@ -1393,15 +1396,44 @@ label.slider .muted {
 	text-transform: none;
 }
 
-.search-chip span {
-	font-size: 1.1em;
-	line-height: 1;
+.search-chip > span {
+	display: flex;
+	align-items: center;
+	text-align: start;
+	padding: 0 0.6rem 0 0.7rem;
+}
+
+/* The perforation the tag tears off at */
+.search-chip-x {
+	box-sizing: content-box;
+	width: 0.7rem;
+	height: 0.7rem;
+	align-self: center;
+	padding: 0 0.6rem;
+	border-left: 1px dashed currentColor;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.75;
+	stroke-linecap: round;
 }
 
 @media (hover: hover) {
 	.search-chip:hover {
-		background: color-mix(in srgb, var(--color-keyline) 10%, transparent);
+		background: color-mix(in srgb, var(--color-keyline) 10%, var(--color-surface));
 	}
+}
+
+/* Pressed: a deeper tint of the same paper, never the action colour */
+.search-chip:active {
+	background: color-mix(in srgb, var(--color-keyline) 18%, var(--color-surface));
+}
+
+/* Beats button.link's zero height, so the link is as easy to hit as the tags */
+button.link.search-clear {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2.75rem;
+	padding: 0 0.25rem;
 }
 
 .map-loading {

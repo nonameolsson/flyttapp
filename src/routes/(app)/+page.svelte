@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
-	import { goto, replaceState } from '$app/navigation';
+	import { replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
@@ -90,7 +90,7 @@
 	let searchInput = $state(untrack(() => searchText(page.url.searchParams)));
 	let searchedText = $state(untrack(() => searchText(page.url.searchParams)));
 	let unused = $state<string[]>([]);
-	let searchBy = $state<'ai' | 'rules' | null>(null);
+	let searchBy = $state<'ai' | 'off' | 'failed' | null>(null);
 	let searching = $state(false);
 	let chips = $derived(queryChips(query));
 
@@ -107,31 +107,28 @@
 		// Nothing but the filters is read here: a replace gives the page a new
 		// URL and state, and reading those would run this again and again.
 		untrack(() => {
-			const current = page.url.searchParams;
-			if (next.toString() === current.toString()) return;
 			const search = next.toString();
+			if (search === page.url.searchParams.toString()) return;
 			const url = `${resolve('/(app)')}${search ? `?${search}` : ''}`;
-			// The search's words are matched on the server, where the listing
-			// text is, so new words load the feed again; nothing else does.
 			// Only the query changes; the path above comes from resolve().
-			if ((next.get('words') ?? '') !== (current.get('words') ?? '')) {
-				// eslint-disable-next-line svelte/no-navigation-without-resolve
-				void goto(url, { replace: true, reset: false });
-			} else {
-				// eslint-disable-next-line svelte/no-navigation-without-resolve
-				void replaceState(url, page.state);
-			}
+			// eslint-disable-next-line svelte/no-navigation-without-resolve
+			void replaceState(url, page.state);
 		});
 	});
 
-	// The ids whose text has the search's words, once the server has matched
-	// these words; until then the words filter nothing.
-	let wordMatches = $derived(
-		data.wordMatches && (page.url.searchParams.get('words') ?? '') === query.words.join(' ')
-			? new Set(data.wordMatches)
-			: null
-	);
-	let matchingWords = $derived(query.words.length > 0 && wordMatches === null);
+	// The ids whose text has the search's words. The words are matched on the
+	// server, where the listing text is: a new search brings its matches, and
+	// the feed's load matches the words in the URL on a reload. Null when
+	// neither has these words; they then filter nothing.
+	let searchMatches = $state<{ key: string; ids: Set<string> } | null>(null);
+	let wordMatches = $derived.by(() => {
+		const key = query.words.join(' ');
+		if (!key) return null;
+		if (searchMatches?.key === key) return searchMatches.ids;
+		if (data.wordsKey === key && data.wordMatches) return new Set(data.wordMatches);
+		return null;
+	});
+	let wordsUnmatched = $derived(!searching && query.words.length > 0 && wordMatches === null);
 
 	async function search(event: SubmitEvent) {
 		event.preventDefault();
@@ -141,7 +138,12 @@
 			return;
 		}
 		searching = true;
-		let answer: { query: FeedQuery; unused: string[]; by: 'ai' | 'rules' };
+		let answer: {
+			query: FeedQuery;
+			unused: string[];
+			by: 'ai' | 'off' | 'failed';
+			wordMatches?: string[] | null;
+		};
 		try {
 			const response = await fetch(resolve('/(app)/listings/search'), {
 				method: 'POST',
@@ -152,7 +154,7 @@
 			answer = (await response.json()) as typeof answer;
 		} catch {
 			// Offline or a failed answer: the same rules the server falls back to.
-			answer = { ...ruleQuery(text), by: 'rules' };
+			answer = { ...ruleQuery(text), by: 'failed' };
 		} finally {
 			searching = false;
 		}
@@ -160,11 +162,36 @@
 		query = answer.query;
 		unused = answer.unused;
 		searchBy = answer.by;
+		searchMatches = answer.wordMatches
+			? { key: answer.query.words.join(' '), ids: new Set(answer.wordMatches) }
+			: null;
+		// One type filter at a time: the search's type replaces the panel's.
+		if (answer.query.types.length > 0) filters = { ...filters, type: '' };
 	}
 
-	function removeChip(chip: QueryChip) {
+	let chipList = $state<HTMLUListElement>();
+
+	/**
+	 * Removes a chip and keeps keyboard focus in the search: on the chip that
+	 * took its place, or in the field once the last one is gone.
+	 */
+	async function removeChip(chip: QueryChip) {
+		const index = chips.indexOf(chip);
 		query = withoutChip(query, chip);
 		if (!hasQuery(query)) clearSearch();
+		await tick();
+		const left = chipList?.querySelectorAll<HTMLButtonElement>('.search-chip') ?? [];
+		(left[Math.min(index, left.length - 1)] ?? searchField)?.focus();
+	}
+
+	let searchField = $state<HTMLInputElement>();
+
+	/** The panel's type replaces the search's, so the two never contradict. */
+	function typeChosen() {
+		if (filters.type && query.types.length > 0) {
+			query = withoutChip(query, 'types');
+			if (!hasQuery(query)) clearSearch();
+		}
 	}
 
 	function clearSearch() {
@@ -173,6 +200,7 @@
 		searchedText = '';
 		unused = [];
 		searchBy = null;
+		searchMatches = null;
 	}
 
 	// "New": listings from the alert that opened the feed, and listings first
@@ -375,17 +403,27 @@
 		maxlength={MAX_SEARCH_CHARS}
 		placeholder={m.feed_search_placeholder()}
 		bind:value={searchInput}
+		bind:this={searchField}
 	/>
 	<button type="submit" disabled={searching}>{m.feed_search_submit()}</button>
 </form>
 
-{#if searching || matchingWords || chips.length > 0 || unused.length > 0 || (searchBy && searchedText)}
-	<div class="search-result" aria-live="polite">
+<!-- Always in the page, so a screen reader announces each change of the search. -->
+<p class="visually-hidden" role="status">
+	{#if searching}
+		{m.feed_search_searching()}
+	{:else if hasQuery(query)}
+		{m.feed_search_done({ count: visible.length })}
+	{/if}
+</p>
+
+{#if searching || chips.length > 0 || unused.length > 0 || (searchBy && searchedText)}
+	<div class="search-result">
 		{#if searching}
-			<p class="muted small">{m.feed_search_searching()}</p>
+			<p class="muted small" aria-hidden="true">{m.feed_search_searching()}</p>
 		{:else}
 			{#if chips.length > 0}
-				<ul class="search-chips" aria-label={m.feed_search_filters()}>
+				<ul class="search-chips" aria-label={m.feed_search_filters()} bind:this={chipList}>
 					{#each chips as chip (chip)}
 						{@const label = chipLabel(query, chip)}
 						<li>
@@ -395,12 +433,15 @@
 								aria-label={m.feed_search_remove({ filter: label })}
 								onclick={() => removeChip(chip)}
 							>
-								{label}<span aria-hidden="true">×</span>
+								<span>{label}</span>
+								<svg class="search-chip-x" viewBox="0 0 12 12" aria-hidden="true">
+									<path d="M3 3l6 6M9 3l-6 6" />
+								</svg>
 							</button>
 						</li>
 					{/each}
 					<li>
-						<button type="button" class="link" onclick={clearSearch}>
+						<button type="button" class="link search-clear" onclick={clearSearch}>
 							{m.feed_search_clear()}
 						</button>
 					</li>
@@ -411,12 +452,16 @@
 			{#each unused as text (text)}
 				<p class="muted small">{m.feed_search_unused({ text })}</p>
 			{/each}
-			{#if matchingWords}
-				<p class="muted small">{m.feed_search_matching()}</p>
+			{#if wordsUnmatched}
+				<p class="muted small">{m.feed_search_words_unmatched()}</p>
 			{/if}
 			{#if searchBy && chips.length > 0}
 				<p class="muted small">
-					{searchBy === 'ai' ? m.feed_search_by_ai() : m.feed_search_by_rules()}
+					{searchBy === 'ai'
+						? m.feed_search_by_ai()
+						: searchBy === 'off'
+							? m.feed_search_by_rules()
+							: m.feed_search_by_failed()}
 				</p>
 			{/if}
 		{/if}
@@ -479,7 +524,7 @@
 			</label>
 			<label>
 				{m.feed_filter_type()}
-				<select bind:value={filters.type}>
+				<select bind:value={filters.type} onchange={typeChosen}>
 					<option value="">{m.feed_filter_all()}</option>
 					{#each Object.entries(typeLabel) as [value, label] (value)}
 						<option {value}>{label()}</option>

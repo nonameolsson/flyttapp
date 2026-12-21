@@ -1672,7 +1672,6 @@
 	"feed_search_placeholder": "T.ex. trea under 9 000 kr med balkong",
 	"feed_search_submit": "Sök",
 	"feed_search_searching": "Läser din sökning …",
-	"feed_search_matching": "Letar i annonstexterna …",
 	"feed_search_by_ai": "Tolkat av AI. Ta bort det som inte stämmer.",
 	"feed_search_by_rules": "AI är inte på, så sökningen läses med enkla regler.",
 	"feed_search_filters": "Sökningens filter",
@@ -1699,5 +1698,8 @@
 	"feed_search_words": "Texten nämner {words}",
 	"feed_search_sort_rent": "Billigast först",
 	"feed_search_sort_size": "Störst först",
-	"feed_search_sort_newest": "Nyast först"
+	"feed_search_sort_newest": "Nyast först",
+	"feed_search_done": "Bostäder som matchar sökningen: {count}",
+	"feed_search_by_failed": "Kunde inte nå AI just nu, så sökningen lästes med enkla regler.",
+	"feed_search_words_unmatched": "Kunde inte leta i annonstexterna just nu, så orden filtrerar inte."
 }

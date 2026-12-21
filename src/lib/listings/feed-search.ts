@@ -322,9 +322,24 @@ export function wordsMatch(text: string, words: readonly string[]): boolean {
 	return words.every((word) => haystack.includes(word));
 }
 
-/** The words of a `words` URL parameter, cleaned as the query cleans them. */
-export function wordsFromParam(value: string | null): string[] {
-	return cleanWords((value ?? '').split(/\s+/));
+/** The text a search's words are matched against: title, text, address, area and the AI summary. */
+export function listingSearchText(row: {
+	title: string | null;
+	description: string | null;
+	address: string | null;
+	area: string | null;
+	listing_summary?: { summary_sv: string | null; summary_en: string | null } | null;
+}): string {
+	return [
+		row.title,
+		row.description,
+		row.address,
+		row.area,
+		row.listing_summary?.summary_sv,
+		row.listing_summary?.summary_en
+	]
+		.filter(Boolean)
+		.join('\n');
 }
 
 type Sortable = {

@@ -12,7 +12,7 @@ import { summaryIn } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { textHash } from '#lib/server/listing-summary.ts';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
-import { wordsFromParam, wordsMatch } from '#lib/listings/feed-search.ts';
+import { listingSearchText, queryFromUrl, wordsMatch } from '#lib/listings/feed-search.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, parent, url }) => {
@@ -79,27 +79,13 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 	}
 
 	// A search's words (issue #155) are matched here, where the listing text
-	// is, and only the matching ids go to the page. Reading this one parameter
-	// makes only a change of the words load the feed again.
-	const words = wordsFromParam(url.searchParams.get('words'));
+	// is, and only the matching ids go to the page. A new search brings its
+	// own matches (POST /listings/search), so this is for a reload or a link.
+	const words = queryFromUrl(url.searchParams).words;
 	const wordMatches =
 		words.length > 0
 			? listingsResult.data
-					.filter((row) =>
-						wordsMatch(
-							[
-								row.title,
-								row.description,
-								row.address,
-								row.area,
-								row.listing_summary?.summary_sv,
-								row.listing_summary?.summary_en
-							]
-								.filter(Boolean)
-								.join('\n'),
-							words
-						)
-					)
+					.filter((row) => wordsMatch(listingSearchText(row), words))
 					.map((row) => row.id)
 			: null;
 
@@ -152,7 +138,9 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 		rentLimit: money.rentLimit,
 		places: placesResult.data ?? [],
 		askAvailable: await askAvailable,
-		wordMatches
+		wordMatches,
+		/** The words `wordMatches` was matched for. */
+		wordsKey: words.join(' ')
 	};
 };
 

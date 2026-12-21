@@ -1672,7 +1672,6 @@
 	"feed_search_placeholder": "E.g. 3 rooms under 9,000 kr with a balcony",
 	"feed_search_submit": "Search",
 	"feed_search_searching": "Reading your search …",
-	"feed_search_matching": "Looking through the listing texts …",
 	"feed_search_by_ai": "Read by AI. Remove anything that is wrong.",
 	"feed_search_by_rules": "AI is off, so the search is read with simple rules.",
 	"feed_search_filters": "The search's filters",
@@ -1699,5 +1698,8 @@
 	"feed_search_words": "Text mentions {words}",
 	"feed_search_sort_rent": "Cheapest first",
 	"feed_search_sort_size": "Largest first",
-	"feed_search_sort_newest": "Newest first"
+	"feed_search_sort_newest": "Newest first",
+	"feed_search_done": "Listings matching the search: {count}",
+	"feed_search_by_failed": "Could not reach the AI just now, so the search was read with simple rules.",
+	"feed_search_words_unmatched": "Could not look through the listing texts just now, so the words do not filter."
 }

@@ -3,7 +3,7 @@ import { MockLanguageModelV4 } from 'ai/test';
 // As in CI: no key, so nothing can reach the real API.
 vi.mock('$app/env/private', () => ({ ANTHROPIC_API_KEY: undefined }));
 
-import { interpretSearch } from './feed-search.ts';
+import { interpretSearch, matchWords } from './feed-search.ts';
 
 function mockModel(text: string) {
 	return new MockLanguageModelV4({
@@ -47,7 +47,8 @@ describe('interpretSearch', () => {
 			useAi: true,
 			model: mockModel('not json')
 		});
-		expect(result.by).toBe('rules');
+		// AI is on but failed: the member is told so, not that AI is off.
+		expect(result.by).toBe('failed');
 		expect(result.query).toMatchObject({ roomsMin: 2, balcony: true });
 	});
 
@@ -57,6 +58,54 @@ describe('interpretSearch', () => {
 			today: '2026-12-21',
 			useAi: false
 		});
-		expect(result).toMatchObject({ by: 'rules', query: { rentMax: 8000 } });
+		expect(result).toMatchObject({ by: 'off', query: { rentMax: 8000 } });
+	});
+
+	it('counts a missing key as off, not as a failure', async () => {
+		const result = await interpretSearch({ text: 'tvåa', today: '2026-12-21', useAi: true });
+		expect(result).toMatchObject({ by: 'off', query: { roomsMin: 2 } });
+	});
+});
+
+describe('matchWords', () => {
+	const rows = [
+		{
+			id: 'a',
+			title: 'Trea',
+			description: 'Diskmaskin och hiss.',
+			address: null,
+			area: 'Simrishamn',
+			listing_summary: null
+		},
+		{
+			id: 'b',
+			title: 'Tvåa',
+			description: 'Nära hamnen.',
+			address: null,
+			area: null,
+			listing_summary: { summary_sv: 'Ljus tvåa med hiss', summary_en: 'Bright, with a lift' }
+		}
+	];
+
+	function fakeSupabase(result: { data: typeof rows | null; error: { message: string } | null }) {
+		const chain = {
+			select: () => chain,
+			is: () => chain,
+			order: () => chain,
+			limit: () => Promise.resolve(result)
+		};
+		return { from: vi.fn(() => chain) } as unknown as Parameters<typeof matchWords>[0];
+	}
+
+	it('answers the ids whose text or summary has every word', async () => {
+		const supabase = fakeSupabase({ data: rows, error: null });
+		expect(await matchWords(supabase, ['hiss'])).toEqual(['a', 'b']);
+		expect(await matchWords(supabase, ['hiss', 'diskmaskin'])).toEqual(['a']);
+	});
+
+	it('answers null when the listings cannot be read', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const supabase = fakeSupabase({ data: null, error: { message: 'boom' } });
+		expect(await matchWords(supabase, ['hiss'])).toBeNull();
 	});
 });
