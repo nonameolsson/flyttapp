@@ -273,7 +273,7 @@
 			</label>
 		</fieldset>
 
-		{#if duplicate}<input type="hidden" name="confirm_duplicate" value="yes" />{/if}
+		{#if duplicate}<input type="hidden" name="confirm_duplicate" value={duplicate.url} />{/if}
 		<button type="submit">
 			{duplicate ? m.new_listing_save_anyway() : m.new_listing_save()}
 		</button>

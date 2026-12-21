@@ -1,7 +1,12 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { formText } from '#lib/form.ts';
 import { parseListingForm } from '#lib/listings/form.ts';
-import { duplicateUrlCandidates, pasteFormValues, sharedListing } from '#lib/listings/paste.ts';
+import {
+	duplicateConfirmed,
+	duplicateUrlCandidates,
+	pasteFormValues,
+	sharedListing
+} from '#lib/listings/paste.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Form values as strings, so the form can be shown again as typed. */
@@ -14,13 +19,15 @@ function formValues(form: FormData): Record<string, string> {
 }
 
 /** A listing the household already has with the same link, for the warning. */
-export type DuplicateListing = { id: string; name: string | null };
+// `url` is the link that was checked; Save anyway confirms that link only.
+export type DuplicateListing = { id: string; name: string | null; url: string };
 
 async function findDuplicate(
 	supabase: App.Locals['supabase'],
 	url: string | null | undefined
 ): Promise<DuplicateListing | null> {
-	const candidates = url ? duplicateUrlCandidates(url) : [];
+	if (!url) return null;
+	const candidates = duplicateUrlCandidates(url);
 	if (candidates.length === 0) return null;
 	// RLS keeps this to the household's own sources.
 	const { data: source, error } = await supabase
@@ -40,7 +47,7 @@ async function findDuplicate(
 		.select('title, address')
 		.eq('id', source.listing_id)
 		.maybeSingle();
-	return { id: source.listing_id, name: listing?.address ?? listing?.title ?? null };
+	return { id: source.listing_id, name: listing?.address ?? listing?.title ?? null, url };
 }
 
 /** Something shared to the app (share target or bookmarklet) fills in the form. */
@@ -71,7 +78,7 @@ export const actions: Actions = {
 
 		const { listing, source, url } = parsed.value;
 		// The same link saved twice makes two listings of one home; ask first.
-		if (formText(form, 'confirm_duplicate') !== 'yes') {
+		if (!duplicateConfirmed(formText(form, 'confirm_duplicate'), url)) {
 			const duplicate = await findDuplicate(locals.supabase, url);
 			if (duplicate) return fail(409, { duplicate, values: formValues(form) });
 		}

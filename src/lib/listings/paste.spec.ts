@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	bookmarkletHref,
 	canonicalListingUrl,
+	duplicateConfirmed,
 	duplicateUrlCandidates,
 	pasteFormValues,
 	sharedListing
@@ -78,6 +79,28 @@ describe('duplicateUrlCandidates', () => {
 			]
 		);
 		expect(duplicateUrlCandidates('')).toEqual([]);
+	});
+});
+
+describe('duplicateConfirmed', () => {
+	it('holds for the link that was warned about, in any of its forms', () => {
+		expect(
+			duplicateConfirmed(
+				'https://www.facebook.com/groups/1/posts/2',
+				'https://m.facebook.com/groups/1/posts/2/?mibextid=z'
+			)
+		).toBe(true);
+	});
+
+	it('does not hold once the link has changed, or without a confirmation', () => {
+		expect(
+			duplicateConfirmed(
+				'https://www.facebook.com/groups/1/posts/2',
+				'https://www.facebook.com/groups/1/posts/3'
+			)
+		).toBe(false);
+		expect(duplicateConfirmed('', 'https://www.facebook.com/groups/1/posts/2')).toBe(false);
+		expect(duplicateConfirmed('yes', 'https://www.facebook.com/groups/1/posts/2')).toBe(false);
 	});
 });
 

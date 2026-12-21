@@ -56,6 +56,16 @@ export function duplicateUrlCandidates(value: string): string[] {
 }
 
 /**
+ * Whether Save anyway was pressed for this link. The confirmation names the
+ * link that was warned about, so changing the link afterwards asks again.
+ */
+export function duplicateConfirmed(confirmed: string, url: string | null): boolean {
+	if (confirmed === '' || !url) return false;
+	const a = canonicalListingUrl(confirmed);
+	return a !== null && a === canonicalListingUrl(url);
+}
+
+/**
  * The manual entry form's values read from a pasted post, such as one from a
  * Facebook group. `url` is the link the post was shared with, when it came
  * separately from the text; it wins over a link found in the text.
