@@ -51,11 +51,23 @@ async function findDuplicate(
 	return { id: source.listing_id, name: listing?.address ?? listing?.title ?? null, url };
 }
 
+/** The household's search area names, so a post naming one fills in its area. */
+async function areaNames(supabase: App.Locals['supabase']): Promise<string[]> {
+	const { data, error } = await supabase.from('search_area').select('name');
+	if (error) console.error('Reading search areas for a paste failed', error);
+	return (data ?? []).map((row) => row.name);
+}
+
 /** Something shared to the app (share target or bookmarklet) fills in the form. */
 export const load: PageServerLoad = async ({ url, locals }) => {
 	const shared = sharedListing(url.searchParams);
 	if (!shared) return { shared: null };
-	const values = pasteFormValues(shared.pasted, shared.url);
+	const values = pasteFormValues(
+		shared.pasted,
+		shared.url,
+		new Date(),
+		await areaNames(locals.supabase)
+	);
 	const duplicate = await findDuplicate(locals.supabase, values.url);
 	return { shared: { pasted: shared.pasted, values, duplicate } };
 };
@@ -67,7 +79,7 @@ export const actions: Actions = {
 		const pasted = formText(form, 'pasted');
 		if (pasted === '') return fail(400, { pasteEmpty: true });
 
-		const values = pasteFormValues(pasted);
+		const values = pasteFormValues(pasted, null, new Date(), await areaNames(locals.supabase));
 		const duplicate = await findDuplicate(locals.supabase, values.url);
 		// The pasted text goes back too, so the box keeps it for a second look.
 		return { parsed: true, values, duplicate, pasted: pasted.slice(0, PASTE_MAX_LENGTH) };

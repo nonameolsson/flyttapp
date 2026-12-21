@@ -1,5 +1,5 @@
 import { sourceForUrl } from './form.ts';
-import { parsePastedListing } from './text.ts';
+import { findStreet, parsePastedListing } from './text.ts';
 
 /** The longest pasted or shared text read into the form. */
 export const PASTE_MAX_LENGTH = 20000;
@@ -65,21 +65,71 @@ export function duplicateConfirmed(confirmed: string, url: string | null): boole
 	return a !== null && a === canonicalListingUrl(url);
 }
 
+// Facebook's own words that come along when a post is copied, never the post's.
+const FACEBOOK_CHROME =
+	/^(?:see (?:more|less|translation|original)|rate this translation|se (?:mer|mindre|översättning|original)|visa (?:mer|översättning)|betygsätt (?:den här )?översättningen|·)$/i;
+const TITLE_MAX = 90;
+
+/**
+ * A heading from a post's first line of its own: "Fin trea i Borrby". Lines
+ * that are only a link, or Facebook's "See more" and the like, are skipped,
+ * and a long line is cut at a word.
+ */
+export function postTitle(text: string): string | null {
+	for (const raw of text.split(/\r?\n/)) {
+		const line = raw
+			.replace(/https?:\/\/\S+/g, '')
+			.replace(/(?:\.{3}|…)\s*(?:see more|se mer|visa mer)$/i, '')
+			.replace(/\s+/g, ' ')
+			.trim();
+		if (!/\p{L}/u.test(line) || FACEBOOK_CHROME.test(line)) continue;
+		if (line.length <= TITLE_MAX) return line;
+		const cut = line.slice(0, TITLE_MAX - 1);
+		const atWord = cut.slice(0, cut.lastIndexOf(' ')).trim();
+		return `${atWord.length >= TITLE_MAX / 2 ? atWord : cut.trim()}…`;
+	}
+	return null;
+}
+
+/**
+ * Which of the household's search areas a post names: the first area name
+ * the text mentions as a word. Null when it names none; the area is never
+ * guessed, since a post may be from somewhere else.
+ */
+export function postArea(text: string, areas: string[]): string | null {
+	const lower = text.toLowerCase();
+	for (const area of areas) {
+		const name = area.trim().toLowerCase();
+		if (name === '') continue;
+		const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+		if (new RegExp(`(?<![\\p{L}])${escaped}(?![\\p{L}])`, 'u').test(lower)) return area.trim();
+	}
+	return null;
+}
+
 /**
  * The manual entry form's values read from a pasted post, such as one from a
  * Facebook group. `url` is the link the post was shared with, when it came
- * separately from the text; it wins over a link found in the text.
+ * separately from the text; it wins over a link found in the text. `areas`
+ * are the household's search area names, for the area field.
  */
 export function pasteFormValues(
 	pasted: string,
 	url: string | null = null,
-	today = new Date()
+	today = new Date(),
+	areas: string[] = []
 ): Record<string, string> {
-	const parsed = parsePastedListing(pasted.slice(0, PASTE_MAX_LENGTH), today);
+	const text = pasted.slice(0, PASTE_MAX_LENGTH);
+	const parsed = parsePastedListing(text, today);
 	const found = (url && httpUrl(url)) ?? parsed.url;
 	const link = found === null ? null : canonicalListingUrl(found);
 	return {
 		url: link ?? '',
+		// A heading and, when the post names one, a street, so the listing can be
+		// told apart and saved without typing (the form needs one of the two).
+		title: postTitle(text) ?? '',
+		address: findStreet(text) ?? '',
+		area: postArea(text, areas) ?? '',
 		type: parsed.type ?? 'apartment',
 		rooms: numberOrBlank(parsed.rooms),
 		size_m2: numberOrBlank(parsed.size_m2),

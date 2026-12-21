@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { parseListingForm } from './form.ts';
 import {
 	bookmarkletHref,
 	canonicalListingUrl,
 	duplicateConfirmed,
 	duplicateUrlCandidates,
 	pasteFormValues,
+	postArea,
+	postTitle,
 	sharedListing
 } from './paste.ts';
 
@@ -43,8 +46,83 @@ describe('pasteFormValues', () => {
 		expect(values.url).toBe('https://www.facebook.com/groups/1/posts/2');
 	});
 
+	it('fills a heading so a pasted post can be saved as it is', () => {
+		const values = pasteFormValues(
+			'Nice special apartment in Borrby\n4 rok, 95 kvm\nHyra 9 500 kr/mån',
+			'https://www.facebook.com/groups/1/posts/2',
+			TODAY,
+			['Simrishamn', 'Borrby']
+		);
+		expect(values.title).toBe('Nice special apartment in Borrby');
+		expect(values.area).toBe('Borrby');
+		expect(values.address).toBe('');
+	});
+
+	it('passes the save checks with nothing typed, for posts like those in the groups', () => {
+		const posts = [
+			'2 ROK\n52 KVM... See more\nSee translation',
+			'Nice special apartment in Borrby\n4 rok... See more',
+			'Uthyres: trea på Exempelgatan 4, 75 kvm, 8 900 kr/mån. Ledig 1 februari.'
+		];
+		for (const post of posts) {
+			const form = new FormData();
+			for (const [key, value] of Object.entries(pasteFormValues(post, null, TODAY))) {
+				form.set(key, value);
+			}
+			expect(parseListingForm(form).ok, post).toBe(true);
+		}
+	});
+
+	it('fills the street when the post names one', () => {
+		const values = pasteFormValues('Tvåa på Storgatan 12B i Simrishamn, 52 kvm', null, TODAY);
+		expect(values.address).toBe('Storgatan 12B');
+		expect(pasteFormValues('Tvåa på Storgatan, centralt', null, TODAY).address).toBe('Storgatan');
+	});
+
 	it('leaves the contract unknown without a Facebook link', () => {
 		expect(pasteFormValues('3 rum 80 kvm', null, TODAY).contract_type).toBe('unknown');
+	});
+});
+
+describe('postTitle', () => {
+	it('takes the first line of the post', () => {
+		expect(postTitle('2 ROK\n52 KVM\nHyra 7 900 kr')).toBe('2 ROK');
+	});
+
+	it("skips links and Facebook's own words", () => {
+		expect(
+			postTitle('https://www.facebook.com/groups/1/posts/2\nSee more\nTrevlig tvåa nära havet')
+		).toBe('Trevlig tvåa nära havet');
+		expect(postTitle('Nice special apartment in Borrby 4 rok... See more')).toBe(
+			'Nice special apartment in Borrby 4 rok'
+		);
+	});
+
+	it('cuts a long line at a word', () => {
+		const line = `Uthyres ${'mycket '.repeat(20)}fin lägenhet`;
+		const title = postTitle(line)!;
+		expect(title.length).toBeLessThanOrEqual(90);
+		expect(title.endsWith('…')).toBe(true);
+		// The cut falls between words: the line goes on with a space after it.
+		const kept = title.slice(0, -1);
+		expect(line.startsWith(kept)).toBe(true);
+		expect(line[kept.length]).toBe(' ');
+	});
+
+	it('is null for a post with no words', () => {
+		expect(postTitle('https://example.com/a\n123')).toBeNull();
+	});
+});
+
+describe('postArea', () => {
+	it('finds an area the post names, as a word', () => {
+		expect(postArea('Fin fyra i Borrby, 4 rok', ['Simrishamn', 'Borrby'])).toBe('Borrby');
+		expect(postArea('Lägenhet i SIMRISHAMN', ['Simrishamn'])).toBe('Simrishamn');
+	});
+
+	it('never guesses an area the post does not name', () => {
+		expect(postArea('Fin trea i Malmö', ['Simrishamn'])).toBeNull();
+		expect(postArea('Borrbyvägen 3', ['Borrby'])).toBeNull();
 	});
 });
 

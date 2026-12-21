@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Fixed — Inklistrade annonser går att spara direkt
+
+En inklistrad eller delad annons får nu en rubrik från inläggets första rad, så att den går att spara utan att du skriver något.
+
+Står det en gata i inlägget fylls adressen i, och nämns ett av era sökområden fylls området i. Förut fick nästan varje inklistrat inlägg felet att adress eller rubrik saknades.
+
+Spec: 5.
+
 ## 2026-12-21 — Added — Dela en annons till Flyttapp
 
 Ett inlägg från en Facebook-grupp blir en annons utan att du behöver kopiera och klistra in.

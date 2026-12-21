@@ -1,5 +1,7 @@
 import type { Landlord } from '#lib/landlords.ts';
-import { parsePastedListing } from '#lib/listings/text.ts';
+import { findAddress, parsePastedListing } from '#lib/listings/text.ts';
+
+export { findAddress };
 import type { FetchedSourceName } from '#lib/supabase/database.types.ts';
 import { blockKey } from '#lib/vacancy-page-change.ts';
 import { USER_AGENT, landlordKey, type NormalizedListing, type SourceAdapter } from './types.ts';
@@ -74,19 +76,6 @@ function looksLikeHome(block: string): boolean {
 	const rent = /\d[\d\s.\u00a0]{2,}\s?(?:kr|sek|:-)/.test(text);
 	const shape = /\d\s?(?:kvm|m2|m²|rum|rok|r\.o\.k)\b|\b\d:a\b/.test(text);
 	return rent && shape && block.length <= 1500;
-}
-
-const STREET = /(\p{Lu}[\p{L}-]*(?:\s+\p{Lu}[\p{L}-]*)*)\s+(\d{1,4}(?:\s?[A-Z]\b)?)/gu;
-const STREET_ENDING =
-	/(?:gatan|gata|vägen|väg|torget|torg|gränd|gränden|backe|backen|stigen|allé|allén|plan|platsen|plats|leden|stråket|esplanaden|promenaden|parken|ringen|tvärgatan)$/i;
-
-/** The first street address in a text: "Gamla Torget 4B", "Kapellgatan 9". */
-export function findAddress(text: string): string | null {
-	for (const match of text.matchAll(STREET)) {
-		const name = match[1].trim();
-		if (STREET_ENDING.test(name)) return `${name} ${match[2].replace(/\s+/g, '')}`;
-	}
-	return null;
 }
 
 /** A short, stable hash for text without an address (FNV-1a, 32 bits). */
