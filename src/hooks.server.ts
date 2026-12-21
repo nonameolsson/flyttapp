@@ -5,6 +5,7 @@ import { building } from '$app/env';
 import { getTextDirection } from '#lib/paraglide/runtime.js';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { isPublicPath } from '#lib/auth.ts';
+import { rememberSharedListing } from '#lib/server/return-path.ts';
 import { createUserClient } from '#lib/server/supabase.ts';
 import { SHELL_COLORS, THEME_COOKIE, themeOrDefault } from '#lib/theme/theme.ts';
 
@@ -42,6 +43,8 @@ const handleSupabase: Handle = async ({ event, resolve }) => {
 
 const handleAuthGuard: Handle = async ({ event, resolve }) => {
 	if (!event.locals.user && !isPublicPath(event.url.pathname)) {
+		// Something shared to the app is still there after signing in (spec 5).
+		if (event.request.method === 'GET') rememberSharedListing(event.cookies, event.url);
 		redirect(303, '/login');
 	}
 	if (event.locals.user && event.url.pathname === '/login') {

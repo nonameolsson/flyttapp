@@ -2,6 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { formText } from '#lib/form.ts';
 import { LISTING_FORM_FIELDS, parseListingForm } from '#lib/listings/form.ts';
 import {
+	contractAssumed,
 	CURRENT_PREFIX,
 	duplicateConfirmed,
 	mergePasteValues,
@@ -9,8 +10,12 @@ import {
 	formSourceId,
 	PASTE_MAX_LENGTH,
 	pasteFormValues,
-	sharedListing
+	sharedListing,
+	withPendingLink,
+	worthReading
 } from '#lib/listings/paste.ts';
+import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
+import { readPastedListing } from '#lib/server/listing-paste.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Form values as strings, so the form can be shown again as typed. */
@@ -54,6 +59,11 @@ async function findDuplicate(
 	return { id: source.listing_id, name: listing?.address ?? listing?.title ?? null, url };
 }
 
+/** Whether pasted text is read by AI: a key is set and admins have not switched AI off. */
+async function aiReads(supabase: App.Locals['supabase']): Promise<boolean> {
+	return aiEnabled() && (await aiSwitchedOn(supabase));
+}
+
 /** The household's search area names, so a post naming one fills in its area. */
 async function areaNames(supabase: App.Locals['supabase']): Promise<string[]> {
 	const { data, error } = await supabase.from('search_area').select('name');
@@ -83,7 +93,8 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	// One token per form: saving it twice adds one listing (see the save action).
 	const token = crypto.randomUUID();
 	const shared = sharedListing(url.searchParams);
-	if (!shared) return { token, shared: null };
+	const ai = await aiReads(locals.supabase);
+	if (!shared) return { token, ai, shared: null };
 	const values = pasteFormValues(
 		shared.pasted,
 		shared.url,
@@ -91,28 +102,60 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 		await areaNames(locals.supabase)
 	);
 	const duplicate = await findDuplicate(locals.supabase, values.url);
-	return { token, shared: { pasted: shared.pasted, values, duplicate } };
+	// The rules fill the form at once; the page then has the AI read the text.
+	const linkOnly = !worthReading(shared.pasted);
+	const readWithAi = ai && !linkOnly;
+	return {
+		token,
+		ai,
+		shared: {
+			pasted: shared.pasted,
+			url: shared.url,
+			values,
+			duplicate,
+			readWithAi,
+			linkOnly,
+			contractAssumed: contractAssumed(values, shared.pasted)
+		}
+	};
 };
 
 export const actions: Actions = {
 	/** Reads a pasted post (for example from Facebook) and fills in the form. */
 	parse: async ({ request, locals }) => {
 		const form = await request.formData();
-		const pasted = formText(form, 'pasted');
-		if (pasted === '') return fail(400, { pasteEmpty: true });
+		const text = formText(form, 'pasted');
+		if (text === '') return fail(400, { pasteEmpty: true });
+		// Only a link came the first time: it belongs to the text that follows.
+		const pasted = withPendingLink(text, formText(form, 'pending_url'));
 
 		// The form's own fields, when the page sent them along: kept, not overwritten.
 		const current: Record<string, string> = {};
 		for (const field of LISTING_FORM_FIELDS) {
 			current[field] = formText(form, `${CURRENT_PREFIX}${field}`);
 		}
-		const values = mergePasteValues(
-			current,
-			pasteFormValues(pasted, null, new Date(), await areaNames(locals.supabase))
-		);
+		// The link it was shared with wins over others in the text, as long as
+		// the box still holds that share and not another post.
+		const sharedUrl = formText(form, 'shared_url');
+		const url = sharedUrl !== '' && pasted.includes(sharedUrl) ? sharedUrl : null;
+		const [areas, useAi] = await Promise.all([
+			areaNames(locals.supabase),
+			aiReads(locals.supabase)
+		]);
+		const read = await readPastedListing({ pasted, url, areas, useAi });
+		const values = mergePasteValues(current, read.values);
 		const duplicate = await findDuplicate(locals.supabase, values.url);
 		// The pasted text goes back too, so the box keeps it for a second look.
-		return { parsed: true, values, duplicate, pasted: pasted.slice(0, PASTE_MAX_LENGTH) };
+		return {
+			parsed: true,
+			by: read.by,
+			linkOnly: !worthReading(pasted),
+			// The member's own choice of contract is not an assumption.
+			contractAssumed: read.contractAssumed && ['', 'unknown'].includes(current.contract_type),
+			values,
+			duplicate,
+			pasted: pasted.slice(0, PASTE_MAX_LENGTH)
+		};
 	},
 
 	save: async ({ request, locals }) => {

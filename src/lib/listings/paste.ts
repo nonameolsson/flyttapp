@@ -1,5 +1,13 @@
-import { sourceForUrl } from './form.ts';
+import { sourceForUrl, type ListingFormField } from './form.ts';
 import { findStreet, parsePastedListing } from './text.ts';
+
+/**
+ * Whether there is anything to read: a share is often only a link, which is
+ * never opened, so the member is asked for the post's text instead.
+ */
+export function worthReading(text: string): boolean {
+	return /\p{L}{2}/u.test(text.replace(/https?:\/\/\S+/g, ''));
+}
 
 /** The longest pasted or shared text read into the form. */
 export const PASTE_MAX_LENGTH = 20000;
@@ -130,7 +138,8 @@ export function pasteFormValues(
 		title: postTitle(text) ?? '',
 		address: findStreet(text) ?? '',
 		area: postArea(text, areas) ?? '',
-		type: parsed.type ?? 'apartment',
+		// Empty when the text does not say: the form shows it as unknown.
+		type: parsed.type ?? '',
 		rooms: numberOrBlank(parsed.rooms),
 		size_m2: numberOrBlank(parsed.size_m2),
 		rent_sek: numberOrBlank(parsed.rent_sek),
@@ -141,20 +150,65 @@ export function pasteFormValues(
 		furnished: yesOrBlank(parsed.furnished),
 		// A private listing found in a Facebook group is usually second hand.
 		contract_type: sourceForUrl(link) === 'facebook' ? 'second_hand' : 'unknown',
-		description: parsed.description
+		description: worthReading(text) ? parsed.description : ''
 	};
+}
+
+const SECOND_HAND = /\bandra\s?hand|\bsecond[\s-]?hand|\bsub-?let/i;
+
+/** Whether the rules' second hand comes from the Facebook link alone, not from the text's own words. */
+export function contractAssumed(values: Record<string, string>, text: string): boolean {
+	return values.contract_type === 'second_hand' && !SECOND_HAND.test(text);
+}
+
+/** The facts a member decides on, in the order the summary asks for them. */
+export const PASTE_KEY_FIELDS = [
+	'rent_sek',
+	'rooms',
+	'size_m2',
+	'address',
+	'area',
+	'type',
+	'contract_type',
+	'available_from'
+] as const satisfies readonly ListingFormField[];
+
+/** Which key facts the form still lacks. */
+export function missingKeyFields(values: Record<string, string>): ListingFormField[] {
+	return PASTE_KEY_FIELDS.filter((field) => {
+		const value = (values[field] ?? '').trim();
+		return value === '' || (field === 'contract_type' && value === 'unknown');
+	});
+}
+
+/** Whether a text gave the form any key fact; a contract assumed from the link is not one. */
+export function foundKeyFacts(values: Record<string, string>, assumed: boolean): boolean {
+	const missing = missingKeyFields(values);
+	return PASTE_KEY_FIELDS.some(
+		(field) => !missing.includes(field) && !(field === 'contract_type' && assumed)
+	);
+}
+
+/**
+ * The pasted text with the link that was shared on its own just before it, so
+ * asking for the post's text does not lose the link. A link in the text wins.
+ */
+export function withPendingLink(pasted: string, pending: string): string {
+	const link = canonicalListingUrl(pending);
+	if (link === null || /https?:\/\/\S/i.test(pasted)) return pasted;
+	return `${pasted}\n\n${link}`;
 }
 
 /** The prefix the entry form gives its own fields when it sends them with a paste. */
 export const CURRENT_PREFIX = 'current_';
 
 // What a select shows before anyone picks: not a choice the member made.
-const UNSET: Record<string, string> = { type: 'apartment', contract_type: 'unknown' };
+const UNSET: Record<string, string> = { contract_type: 'unknown' };
 
 /**
  * The form after a paste: what the member already filled in stays, and the
  * text only fills the fields that are still empty. A select left at its
- * starting value counts as empty, so the text can still say it is a house.
+ * starting value counts as empty, so the text can still say it is second hand.
  */
 export function mergePasteValues(
 	current: Record<string, string>,
