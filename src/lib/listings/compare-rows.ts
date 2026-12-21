@@ -53,11 +53,16 @@ export type CompareRow = {
 	best: number[];
 	/** The values are words rather than one figure. */
 	words?: boolean;
+	/** What an unknown value says here, when "missing" would be wrong. */
+	missing?: string;
 };
+
+/** The parts of the table, in order; every row belongs to one. */
+export type CompareGroupKey = 'score' | 'costs' | 'home' | 'place' | 'dates' | 'rating' | 'status';
 
 /** One home with everything the rows need. */
 export type CompareListing = Omit<ScoringListing, 'sources' | 'commute'> &
-	Pick<Listing, 'id' | 'type' | 'size_m2' | 'closes_at'> & {
+	Pick<Listing, 'id' | 'type' | 'area' | 'size_m2' | 'closes_at'> & {
 		sources: Pick<ListingSource, 'posted_at'>[];
 		included: Included;
 		deposit: Deposit | null;
@@ -146,12 +151,21 @@ function bothRatings({ mine, other }: ListingRatings) {
 }
 
 /** The aspects both rated that they agree or differ on; "none" is not the same as not rated. */
-function aspectList(rated: Agreement | null, state: 'agree' | 'differ'): string | null {
+function aspectList(
+	rated: Agreement | null,
+	state: 'agree' | 'differ',
+	name: string
+): string | null {
 	if (!rated || rated.agree.length + rated.differ.length === 0) return null;
 	if (rated[state].length === 0) return m.compare_rating_none();
 	return rated[state]
 		.map(({ aspect, a, b }) =>
-			m.rating_differ_item({ aspect: ratingLabel[aspect](), a: String(a), b: String(b) })
+			m.compare_rating_item({
+				aspect: ratingLabel[aspect](),
+				a: String(a),
+				b: String(b),
+				name
+			})
 		)
 		.join(', ');
 }
@@ -176,6 +190,8 @@ export function compareRows(
 	/** Rows that only take up space when no home has a value. */
 	const known = (row: CompareRow) => (row.values.some((value) => value !== null) ? [row] : []);
 
+	// Whose rating is whose: the reader is "you", the other member by name.
+	const otherName = members[1]?.name ?? m.compare_other_member();
 	const agreements = listings.map((listing) => bothRatings(listing.ratings));
 	const overall = listings.map(({ ratings: { mine, other } }) =>
 		mine && other?.revealed && mine.overall !== null && other.overall !== null
@@ -187,7 +203,7 @@ export function compareRows(
 		...members.map((member, i) =>
 			numbers(
 				i === 0 ? 'score' : 'score_other',
-				member.name === null ? m.listing_box_score() : m.compare_score_of({ name: member.name }),
+				member.name === null ? m.compare_score_mine() : m.compare_score_of({ name: member.name }),
 				scores[i].map((scored) => scored.score),
 				String,
 				'high'
@@ -240,6 +256,13 @@ export function compareRows(
 		),
 		...known(words('outdoor', m.factor_outdoor(), listings.map(outdoor))),
 		...known(words('condition', m.factor_condition(), listings.map(condition))),
+		...known(
+			words(
+				'area',
+				m.compare_area(),
+				listings.map((l) => l.area)
+			)
+		),
 		numbers(
 			'distance',
 			m.listing_field_distance(),
@@ -274,10 +297,11 @@ export function compareRows(
 			values: listings.map(({ ratings: { mine, other } }, i) => {
 				const both = overall[i];
 				if (both) {
-					return m.rating_compare_value({
+					return m.compare_rating_value({
 						mean: formatNumber(both.mean),
 						a: String(both.a),
-						b: String(both.b)
+						b: String(both.b),
+						name: otherName
 					});
 				}
 				return Number(mine !== null) + Number(other !== null) === 1 ? m.rating_mark_one() : null;
@@ -287,31 +311,85 @@ export function compareRows(
 					overall.map((both) => both?.mean),
 					'high'
 				)
-			]
+			],
+			missing: m.compare_not_rated()
 		},
-		...known(
-			words(
+		...known({
+			...words(
 				'rating_agree',
 				m.compare_rating_agree(),
-				agreements.map((a) => aspectList(a, 'agree'))
-			)
-		),
-		...known(
-			words(
+				agreements.map((a) => aspectList(a, 'agree', otherName))
+			),
+			missing: m.compare_not_both_rated()
+		}),
+		...known({
+			...words(
 				'rating_differ',
 				m.compare_rating_differ(),
-				agreements.map((a) => aspectList(a, 'differ'))
-			)
-		),
+				agreements.map((a) => aspectList(a, 'differ', otherName))
+			),
+			missing: m.compare_not_both_rated()
+		}),
 		words(
 			'status',
 			m.status_title(),
 			listings.map((l) => statusLabel[l.status]())
 		),
-		plain(
-			'viewing',
-			m.compare_viewing(),
-			listings.map((l) => (l.viewingAt ? formatShortDateTime(l.viewingAt, timeZone, now) : null))
-		)
+		{
+			...plain(
+				'viewing',
+				m.compare_viewing(),
+				listings.map((l) => (l.viewingAt ? formatShortDateTime(l.viewingAt, timeZone, now) : null))
+			),
+			missing: m.compare_no_viewing()
+		}
 	];
+}
+
+const GROUP_OF: Record<string, CompareGroupKey> = {
+	rent: 'costs',
+	cost: 'costs',
+	move_in_cost: 'costs',
+	rooms: 'home',
+	size: 'home',
+	outdoor: 'home',
+	condition: 'home',
+	area: 'place',
+	distance: 'place',
+	available_from: 'dates',
+	closes_at: 'dates',
+	rating: 'rating',
+	rating_agree: 'rating',
+	rating_differ: 'rating',
+	status: 'status',
+	viewing: 'status'
+};
+
+function groupOf(key: string): CompareGroupKey {
+	if (key.startsWith('score')) return 'score';
+	return key.startsWith('travel_') ? 'place' : GROUP_OF[key];
+}
+
+/**
+ * The rows as the page lays them out: the ones that tell the homes apart, by
+ * group, and the ones that are the same for every home, to fold away. The
+ * scores always stay in the table: that two homes score the same is news.
+ */
+export function layoutRows(rows: readonly CompareRow[]): {
+	groups: { key: CompareGroupKey; rows: CompareRow[] }[];
+	same: CompareRow[];
+} {
+	const groups: { key: CompareGroupKey; rows: CompareRow[] }[] = [];
+	const same: CompareRow[] = [];
+	for (const row of rows) {
+		const key = groupOf(row.key);
+		if (key !== 'score' && row.values.every((value) => value === row.values[0])) {
+			same.push(row);
+			continue;
+		}
+		const group = groups.find((g) => g.key === key);
+		if (group) group.rows.push(row);
+		else groups.push({ key, rows: [row] });
+	}
+	return { groups, same };
 }

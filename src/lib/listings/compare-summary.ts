@@ -119,7 +119,7 @@ export function comparePrompt(input: {
 		),
 		'</table>',
 		...(rated
-			? ["In the ratings (1 to 5) the reader's comes first, then the other member's."]
+			? ['In the ratings (1 to 5) "du" or "you" is the reader, and the name is the other member.']
 			: []),
 		...input.members.flatMap((member, i) => [
 			'',

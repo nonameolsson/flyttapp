@@ -3,6 +3,7 @@ import { DEFAULT_COSTS } from '#lib/costs.ts';
 import {
 	compareRows,
 	compareScores,
+	layoutRows,
 	type CompareInput,
 	type CompareListing
 } from './compare-rows.ts';
@@ -22,6 +23,7 @@ function home(id: string, over: Partial<CompareListing> = {}): CompareListing {
 		id,
 		title: null,
 		type: 'apartment',
+		area: null,
 		lat: 55.55,
 		lng: 14.35,
 		rooms: 3,
@@ -114,7 +116,7 @@ const row = (over: Partial<CompareInput>, key: string) =>
 
 describe('compareRows', () => {
 	it('gives each member a score row, and one member only one', () => {
-		expect(row({}, 'score')?.label).toBe('Poäng');
+		expect(row({}, 'score')?.label).toBe('Poäng för dig');
 		expect(row({}, 'score_other')?.label).toBe('Poäng för Sam');
 		expect(row({ members: input().members.slice(0, 1) }, 'score_other')).toBeUndefined();
 	});
@@ -148,11 +150,11 @@ describe('compareRows', () => {
 			home('b')
 		];
 		expect(row({ listings: rated(true) }, 'rating_differ')?.values).toEqual([
-			'Ljus (5 och 2)',
+			'Ljus (du\u00a05, Sam\u00a02)',
 			null
 		]);
 		expect(row({ listings: rated(true) }, 'rating_agree')?.values).toEqual([
-			'Ljudmiljö (4 och 4)',
+			'Ljudmiljö (du\u00a04, Sam\u00a04)',
 			null
 		]);
 		// Rated, but nothing they differ on: not "missing".
@@ -162,6 +164,35 @@ describe('compareRows', () => {
 		expect(row({ listings: [rated(true)[0], agreed] }, 'rating_differ')?.values[1]).toBe('Inget');
 		// Blind until both have rated (spec 7.15).
 		expect(row({ listings: rated(false) }, 'rating_differ')).toBeUndefined();
+	});
+});
+
+describe('layoutRows', () => {
+	const layout = (over: Partial<CompareInput> = {}) => layoutRows(compareRows(input(over)));
+
+	it('folds the rows that are the same for every home, also when unknown for all', () => {
+		const { groups, same } = layout();
+		expect(same.map((r) => r.key)).toEqual(
+			expect.arrayContaining(['rooms', 'size', 'distance', 'closes_at', 'viewing', 'status'])
+		);
+		expect(groups.map((g) => [g.key, g.rows.map((r) => r.key)])).toEqual([
+			['score', ['score', 'score_other']],
+			['costs', ['rent', 'cost', 'move_in_cost']],
+			['home', ['outdoor']]
+		]);
+	});
+
+	it('keeps equal scores in the table, and every row exactly once', () => {
+		const { groups, same } = layout({ listings: [home('a'), home('b')] });
+		expect(groups.map((g) => g.key)).toEqual(['score']);
+		const travel = [{ place: 'Jobbet', mode: 'cycling' as const, minutes: [12, 30] }];
+		const rows = compareRows(input({ travel }));
+		const laid = layoutRows(rows);
+		expect(laid.groups.find((g) => g.key === 'place')?.rows[0].key).toBe('travel_1');
+		expect(same.length + groups[0].rows.length).toBe(
+			compareRows(input({ listings: [home('a'), home('b')] })).length
+		);
+		expect(laid.same.length + laid.groups.flatMap((g) => g.rows).length).toBe(rows.length);
 	});
 });
 

@@ -10,6 +10,8 @@ Tryck på Sammanfatta skillnaderna när du jämför bostäder, så skriver AI n�
 
 Varje mening har en länk till raden i tabellen den bygger på. Den väger in hyran mot det ni högst vill betala, det ni har viktat högst, restiderna och era betyg efter visningen. Inget sparas. Tabellen visar nu också den andras poäng, balkong eller trädgård, skick, restider och vad ni är överens och oense om efter visningen.
 
+Bostädernas namn följer med när du bläddrar, det som är lika för alla är samlat under tabellen, och när ni jämför tre kan du ta bort en i taget.
+
 Spec: 7.3.
 
 ## 2026-12-21 — Added — AI läser annonsen du klistrar in
