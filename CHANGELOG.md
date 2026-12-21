@@ -11,6 +11,7 @@ Datumen är dagen funktionen kom till main.
 Ni ser samma lista på båda telefonerna. Utan täckning ligger allt kvar i telefonen och skickas när du är uppkopplad igen. Från en timme före visningen visar startsidan en knapp till listan, och om du vill öppnas den av sig själv när du är framme. Din plats lämnar aldrig telefonen.
 
 Spec: 7.15, 7.7.
+
 ## 2026-12-21 — Improved — Bostäderna visas i svaret när du frågar
 
 När du frågar om bostäderna visas de som svaret nämner som nyckelbrickor under texten, med poäng, hyra och status.
