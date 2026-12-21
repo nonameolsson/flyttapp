@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { Chat } from '@ai-sdk/svelte';
-	import { DefaultChatTransport } from 'ai/ui';
+	import { tick, untrack } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
@@ -10,19 +10,19 @@
 		type Inline
 	} from '#lib/listings/ask.ts';
 	import { answerListings, splitFollowUps } from '#lib/listings/ask-cards.ts';
+	import { askSession } from '#lib/listings/ask-session.svelte.ts';
 	import AnswerCards from './AnswerCards.svelte';
 	import FollowUps from './FollowUps.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	// The chat lives only on this page: nothing is saved (issue #23).
-	const chat = new Chat({
-		transport: new DefaultChatTransport({ api: resolve('/(app)/listings/ask') })
-	});
+	// Kept in the browser's memory while the app is open; never saved (spec 7.17).
+	const session = askSession(untrack(() => data.profile));
+	const { chat } = session;
 
-	let question = $state('');
-	let tooLong = $derived(question.length > MAX_QUESTION_CHARS);
+	let started = $derived(chat.messages.length > 0);
+	let tooLong = $derived(session.question.length > MAX_QUESTION_CHARS);
 	let busy = $derived(chat.status === 'submitted' || chat.status === 'streaming');
 	let input: HTMLTextAreaElement | undefined = $state();
 
@@ -37,28 +37,53 @@
 		const trimmed = text.trim();
 		if (!trimmed || busy || trimmed.length > MAX_QUESTION_CHARS) return;
 		void chat.sendMessage({ text: trimmed });
-		question = '';
+		session.question = '';
+		following = true;
 	}
 
 	function onsubmit(event: SubmitEvent) {
 		event.preventDefault();
-		ask(question);
+		ask(session.question);
 	}
 
 	// Enter sends; Shift+Enter makes a new line.
 	function onkeydown(event: KeyboardEvent) {
 		if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
 			event.preventDefault();
-			ask(question);
+			ask(session.question);
 		}
 	}
 
 	function clear() {
-		void chat.stop();
-		chat.messages = [];
-		chat.clearError();
+		session.clear();
 		input?.focus();
 	}
+
+	function showQuestion() {
+		const questions = section?.querySelectorAll('.question');
+		questions?.[questions.length - 1]?.scrollIntoView({ block: 'start', behavior: 'instant' });
+	}
+
+	// While an answer is written the page follows it, until the question reaches
+	// the top of the screen or the member scrolls on their own.
+	const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End']);
+	let following = false;
+	let wasBusy = false;
+	$effect(() => {
+		const last = chat.messages.at(-1);
+		void [last && textOf(last).length, chat.status];
+		const finished = wasBusy && !busy;
+		wasBusy = busy;
+		if (!following) return;
+		if (finished) following = false;
+		void tick().then(showQuestion);
+	});
+
+	// Going back puts the page where it was; coming in any other way shows the
+	// last question of a chat that is still here.
+	afterNavigate(({ type }) => {
+		if (started && type !== 'popstate') showQuestion();
+	});
 
 	// Ask, Stop, a follow-up or Try again goes away once pressed. Focus then
 	// moves to the question asked, not to the top of the page; not to the text
@@ -74,10 +99,9 @@
 		questions?.[questions.length - 1]?.focus({ preventScroll: true });
 	});
 
-	/** An answer's words; the one being written without half-finished Markdown. */
+	/** An answer's words, without half-finished Markdown while it is written or when it was stopped. */
 	function answerOf(message: (typeof chat.messages)[number]): string {
-		const { answer } = splitFollowUps(textOf(message));
-		return busy && message === chat.messages.at(-1) ? closeMarkdown(answer) : answer;
+		return closeMarkdown(splitFollowUps(textOf(message)).answer);
 	}
 
 	function textOf(message: (typeof chat.messages)[number]): string {
@@ -94,6 +118,8 @@
 		// An answer waiting for the member's tap asks its own question first.
 		if (last.parts.some((part) => 'state' in part && part.state === 'approval-requested'))
 			return [];
+		// A stopped answer may end in half a question.
+		if (last.parts.some((part) => part.type === 'text' && part.state === 'streaming')) return [];
 		return splitFollowUps(textOf(last)).followUps;
 	});
 
@@ -110,6 +136,13 @@
 </script>
 
 <svelte:document onfocusin={(event: FocusEvent) => (focused = event.target)} />
+<svelte:window
+	onwheel={() => (following = false)}
+	ontouchmove={() => (following = false)}
+	onkeydown={(event: KeyboardEvent) => {
+		if (SCROLL_KEYS.has(event.key)) following = false;
+	}}
+/>
 
 <svelte:head>
 	<title>{m.ask_title()} · {m.app_name()}</title>
@@ -160,7 +193,18 @@
 						{/if}
 					{/each}
 				</div>
-				<AnswerCards listings={answerListings(chat.messages, index)} />
+				{#if index === chat.messages.length - 1 && followUps.length > 0}
+					<div aria-live="off"><FollowUps questions={followUps} onask={ask} /></div>
+				{/if}
+				<!-- Once the answer is whole, so the cards never move under a finger. -->
+				{#if !busy || index < chat.messages.length - 1}
+					<AnswerCards
+						listings={answerListings(chat.messages, index)}
+						bind:all={
+							() => session.expanded.has(message.id), () => session.expanded.add(message.id)
+						}
+					/>
+				{/if}
 			{/if}
 		{/each}
 
@@ -178,11 +222,7 @@
 		{/if}
 	</section>
 
-	{#if followUps.length > 0}
-		<div class="next"><FollowUps questions={followUps} onask={ask} /></div>
-	{/if}
-
-	{#if chat.messages.length === 0}
+	{#if !started}
 		<div class="examples">
 			<p class="box-label">{m.ask_examples()}</p>
 			<ul>
@@ -197,15 +237,15 @@
 		</div>
 	{/if}
 
-	<form class="ask" {onsubmit}>
+	<form class="ask" class:docked={started} {onsubmit}>
 		<label>
-			{m.ask_label()}
+			<span class:visually-hidden={started}>{m.ask_label()}</span>
 			<textarea
 				bind:this={input}
-				bind:value={question}
+				bind:value={session.question}
 				{onkeydown}
-				rows="2"
-				placeholder={m.ask_placeholder()}
+				rows={started ? 1 : 2}
+				placeholder={started ? m.ask_follow_ups() : m.ask_placeholder()}
 				aria-invalid={tooLong}
 				aria-describedby={tooLong ? 'ask-too-long' : undefined}></textarea>
 		</label>
@@ -216,13 +256,14 @@
 			{#if busy}
 				<button type="button" class="secondary" onclick={() => chat.stop()}>{m.ask_stop()}</button>
 			{:else}
-				<button type="submit" disabled={!question.trim() || tooLong}>{m.ask_send()}</button>
-			{/if}
-			{#if chat.messages.length > 0}
-				<button type="button" class="link" onclick={clear}>{m.ask_clear()}</button>
+				<button type="submit" disabled={!session.question.trim() || tooLong}>{m.ask_send()}</button>
 			{/if}
 		</div>
 	</form>
+
+	{#if started}
+		<button type="button" class="link clear" onclick={clear}>{m.ask_clear()}</button>
+	{/if}
 
 	<p class="muted small">{m.ask_read_only()} {m.ask_not_saved()}</p>
 {/if}
@@ -284,10 +325,6 @@
 		margin: 0;
 	}
 
-	.next {
-		margin-bottom: 1rem;
-	}
-
 	.examples ul {
 		list-style: none;
 		padding: 0;
@@ -320,7 +357,49 @@
 		gap: 1rem;
 	}
 
-	.actions .link {
+	/* Once the chat has started: one row that stays at the bottom of the screen,
+	   so the next question never waits below a long answer. */
+	.docked {
+		position: sticky;
+		bottom: max(0.5rem, env(safe-area-inset-bottom));
+		z-index: 2;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 0.5rem;
+		padding: 0.5rem;
+		background: var(--color-surface);
+		border: 1px solid var(--color-keyline);
+		border-radius: var(--radius);
+	}
+
+	.docked label {
+		flex: 1;
+		min-width: 0;
+		margin: 0;
+	}
+
+	.docked textarea {
+		display: block;
+		min-height: 2.75rem;
+		max-height: 8rem;
+		margin: 0;
+		field-sizing: content;
+		resize: none;
+	}
+
+	.docked .error {
+		order: -1;
+		flex-basis: 100%;
+		margin: 0;
+	}
+
+	/* What gets keyboard focus stays clear of the row above. */
+	.chat :global(:is(a, button)) {
+		scroll-margin-bottom: 6rem;
+	}
+
+	.clear {
 		min-height: 2.75rem;
 	}
 

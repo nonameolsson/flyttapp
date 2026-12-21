@@ -12,10 +12,9 @@
 	} from '#lib/listings/ask-cards.ts';
 	import ListingTag from '#lib/listings/ListingTag.svelte';
 
-	let { listings }: { listings: ListingBrief[] } = $props();
+	let { listings, all = $bindable(false) }: { listings: ListingBrief[]; all?: boolean } = $props();
 
 	const now = new Date();
-	let all = $state(false);
 	let cards = $derived(
 		listings.flatMap((brief) => {
 			const item = cardItem(brief);

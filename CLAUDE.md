@@ -251,7 +251,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `+server.ts` streams the answer), with read-only tools over the household's
   listings, status history and notes in `src/lib/server/listing-chat.ts`
   (as the member, RLS) and the filtering, instructions and the answer's
-  Markdown subset in `src/lib/listings/ask.ts`. Nothing of a chat is stored.
+  Markdown subset in `src/lib/listings/ask.ts`. Nothing of a chat is stored;
+  the browser keeps it in memory (`askSession()`, `ask-session.svelte.ts`).
   `src/lib/listings/ask-cards.ts` (issue #156) turns the tools' results into
   key tags for the listings an answer links to, and reads the follow-up
   questions off the answer's end (lines starting with `>>>`).
@@ -267,6 +268,15 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `src/lib/listings/draft.ts` (prompt, form, checks) and
   `src/lib/server/application-draft.ts` (as the member, finance facts only
   from `preview_summary()` for the ticked fields). Nothing is saved.
+  The fifth is the landlord's reply (issue #159, spec 7.3): the listing page's
+  `ReplyReader.svelte` posts a pasted email to `?/reply`;
+  `src/lib/listings/reply.ts` (prompt, quote and date checks,
+  `suggestedStatus()`) and `src/lib/server/landlord-reply.ts`. The member saves
+  each suggestion through `?/status`, `?/lastDay` (`set_listing_last_day()`;
+  `listing.closes_at_confirmed_at` keeps the fetch from changing it) or
+  `?/note`. The text is never stored on the server; the field keeps it in
+  localStorage until the member is done (`parseKeptReply()`), and the login
+  page clears it (`dropKeptReplies()`).
   Admin > AI (`src/routes/(app)/admin/ai/`) has the off switch
   (`app_setting.ai_enabled`, read by `aiSwitchedOn()`), the summary counts
   (`admin_ai_overview()`) and `remakeListingSummary()`.

@@ -1396,6 +1396,12 @@
 					</select>
 				</label>
 			{/if}
+			{#if data.askAvailable}
+				<!-- On a phone, where the header's buttons are gone. -->
+				<a class="chip phone-ask" href={resolve('/(app)/listings/ask')} aria-label={m.ask_link()}>
+					{m.ask_send()}
+				</a>
+			{/if}
 			{#if visible.length > 0}
 				<!-- Read out when a toggle or filter changes what the list shows. -->
 				<span class="count-text" role="status">{countText}</span>
@@ -1570,9 +1576,6 @@
 	     rare, so it waits at the end of the list. -->
 	{#if !viewEmpty}
 		<p class="phone-actions">
-			{#if data.askAvailable}
-				<a class="button secondary" href={resolve('/(app)/listings/ask')}>{m.ask_link()}</a>
-			{/if}
 			<a class="button secondary" href={resolve('/(app)/listings/new')}>{m.feed_add_listing()}</a>
 		</p>
 	{/if}
