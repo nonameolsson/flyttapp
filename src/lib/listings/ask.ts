@@ -385,6 +385,18 @@ export function parseInline(line: string): Inline[] {
 	return parts;
 }
 
+/**
+ * A half-streamed answer without the Markdown its end has only begun: an
+ * unfinished link or bold shows as its words, never as brackets and addresses.
+ */
+export function closeMarkdown(text: string): string {
+	const start = text.lastIndexOf('\n') + 1;
+	let line = text.slice(start).replace(/\[([^\]\n]*)(?:\](?:\([^)\n]*)?)?$/, '$1');
+	// An odd number of marks: the last one opens bold that is not closed yet.
+	if (line.split('**').length % 2 === 0) line = line.replace(/\*\*(?!.*\*\*)/, '');
+	return text.slice(0, start) + line.replace(/(?<!\*)\*$/, '');
+}
+
 const BULLET = /^\s*(?:[-*•]|\d+[.)])\s+/;
 
 /**

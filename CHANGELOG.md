@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 När du frågar om bostäderna visas de som svaret nämner som nyckelbrickor under texten, med poäng, hyra och status.
 
-Tryck på en bricka för att öppna bostaden. Under svaret får du också ett par förslag på vad du kan fråga härnäst, och ett tryck ställer frågan.
+Tryck på en bricka för att öppna bostaden. Under svaret får du också ett par förslag på vad du kan fråga härnäst, och ett tryck ställer frågan. Halvskrivna länkar blinkar inte längre medan svaret skrivs, och med stor text får uppgifterna på brickorna plats.
 
 Spec: 7.17.
 

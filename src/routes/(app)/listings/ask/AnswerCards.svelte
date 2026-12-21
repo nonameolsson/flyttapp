@@ -2,6 +2,7 @@
 	// The listings an answer names, as the feed's key tags (issue #156). They
 	// repeat what the answer's text already says, so they are not read out on
 	// their own when they appear.
+	import { tick } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		CARD_TIME_ZONE,
@@ -23,6 +24,15 @@
 	);
 	let shown = $derived(all ? cards : cards.slice(0, CARDS_SHOWN));
 
+	let list: HTMLElement | undefined = $state();
+
+	/** The button goes away, so focus moves on to the first card it showed. */
+	async function showAll() {
+		all = true;
+		await tick();
+		list?.querySelectorAll<HTMLElement>('.coupon-title')[CARDS_SHOWN]?.focus();
+	}
+
 	function noteOf(brief: ListingBrief): string | undefined {
 		if (brief.no_longer_advertised) return m.ask_card_removed();
 		if (brief.not_interested) return m.ask_card_hidden();
@@ -32,7 +42,7 @@
 
 {#if cards.length > 0}
 	<div class="cards" aria-live="off">
-		<ul aria-label={m.ask_cards()}>
+		<ul bind:this={list} aria-label={m.ask_cards()}>
 			{#each shown as { item, note } (item.listing.id)}
 				<ListingTag
 					{item}
@@ -48,7 +58,7 @@
 			{/each}
 		</ul>
 		{#if cards.length > shown.length}
-			<button type="button" class="link" onclick={() => (all = true)}>
+			<button type="button" class="link" onclick={showAll}>
 				{m.ask_cards_more({ count: cards.length - shown.length })}
 			</button>
 		{/if}
@@ -58,6 +68,10 @@
 <style>
 	.cards {
 		max-width: 40rem;
+	}
+
+	.link {
+		min-height: 2.75rem;
 	}
 
 	ul {

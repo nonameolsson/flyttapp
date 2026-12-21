@@ -3,7 +3,12 @@
 	import { DefaultChatTransport } from 'ai/ui';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
-	import { MAX_QUESTION_CHARS, parseAnswer, type Inline } from '#lib/listings/ask.ts';
+	import {
+		closeMarkdown,
+		MAX_QUESTION_CHARS,
+		parseAnswer,
+		type Inline
+	} from '#lib/listings/ask.ts';
 	import { answerListings, splitFollowUps } from '#lib/listings/ask-cards.ts';
 	import AnswerCards from './AnswerCards.svelte';
 	import FollowUps from './FollowUps.svelte';
@@ -55,6 +60,26 @@
 		input?.focus();
 	}
 
+	// Ask, Stop, a follow-up or Try again goes away once pressed. Focus then
+	// moves to the question asked, not to the top of the page; not to the text
+	// box, which would open the keyboard over the answer on a phone.
+	let section: HTMLElement | undefined = $state();
+	let focused: EventTarget | null = null;
+	$effect(() => {
+		void [busy, chat.error, chat.messages.length];
+		if (!(focused instanceof HTMLElement) || focused.isConnected) return;
+		focused = null;
+		if (document.activeElement !== document.body) return;
+		const questions = section?.querySelectorAll<HTMLElement>('.question');
+		questions?.[questions.length - 1]?.focus({ preventScroll: true });
+	});
+
+	/** An answer's words; the one being written without half-finished Markdown. */
+	function answerOf(message: (typeof chat.messages)[number]): string {
+		const { answer } = splitFollowUps(textOf(message));
+		return busy && message === chat.messages.at(-1) ? closeMarkdown(answer) : answer;
+	}
+
 	function textOf(message: (typeof chat.messages)[number]): string {
 		return message.parts
 			.filter((part) => part.type === 'text')
@@ -84,6 +109,8 @@
 	});
 </script>
 
+<svelte:document onfocusin={(event: FocusEvent) => (focused = event.target)} />
+
 <svelte:head>
 	<title>{m.ask_title()} · {m.app_name()}</title>
 </svelte:head>
@@ -107,17 +134,17 @@
 {#if !data.available}
 	<p class="fetching" role="status">{m.ask_unavailable()}</p>
 {:else}
-	<section class="chat" aria-live="polite" aria-busy={busy}>
+	<section bind:this={section} class="chat" aria-live="polite" aria-busy={busy}>
 		{#each chat.messages as message, index (message.id)}
 			{#if message.role === 'user'}
-				<div class="turn question">
+				<div class="turn question" tabindex="-1">
 					<span class="who">{m.ask_you()}</span>
 					<p>{textOf(message)}</p>
 				</div>
 			{:else if splitFollowUps(textOf(message)).answer}
 				<div class="turn answer card">
 					<span class="who">{m.ask_answer()}</span>
-					{#each parseAnswer(splitFollowUps(textOf(message)).answer) as block, i (i)}
+					{#each parseAnswer(answerOf(message)) as block, i (i)}
 						{#if block.kind === 'list'}
 							<ul>
 								{#each block.items as item, j (j)}
@@ -291,6 +318,10 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 1rem;
+	}
+
+	.actions .link {
+		min-height: 2.75rem;
 	}
 
 	.warning p {
