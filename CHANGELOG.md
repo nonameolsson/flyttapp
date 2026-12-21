@@ -12,6 +12,14 @@ Sökningen blir filter som syns under sökfältet, och du tar bort ett filter me
 
 Spec: 7.2. PR: #164.
 
+## 2026-12-21 — Added — Önskemål med egna ord
+
+Beskriv vad du letar efter med egna ord, så fyller appen i dina önskemål och vikter.
+
+Skriv till exempel ”en lugn tvåa med trädgård nära centrum, högst 9 000 i månaden, från mars” under Sökning > Önskemål eller i steget om önskemål när du kommer igång. Du ser vad som fylls i och vad i texten som inte gick att använda innan något sparas. Texten läses av AI och sparas inte.
+
+Spec: 7.1. PR: #167.
+
 ## 2026-12-21 — Improved — Flödet på smala telefoner
 
 Flödet går inte längre att dra i sidled på en smal telefon, och flikraden visar när fler flikar finns utanför kanten.
