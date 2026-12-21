@@ -472,7 +472,7 @@
 			<DeviceStep />
 			<form method="POST" action="?/finish" use:enhance={submitting}>
 				{#if formError}<p class="error" role="alert">{formError}</p>{/if}
-				{@render actions(data.restarted ? m.onboarding_replay_done() : m.onboarding_finish())}
+				{@render actions(data.restarted ? m.onboarding_back_to_app() : m.onboarding_finish())}
 			</form>
 		{/if}
 	</section>

@@ -20,6 +20,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { parseSearchForm, SETTINGS_LIMITS } from '#lib/preferences.ts';
 import { deleteAccount } from '#lib/server/account.ts';
 import { describeAction, describeAvailable } from '#lib/server/describe-wishes.ts';
+import { notifyHouseholdChange } from '#lib/server/household.ts';
 import { inviteMember } from '#lib/server/invite.ts';
 import { loadLandlords } from '#lib/server/landlords.ts';
 import { parseTownId, townFromRow } from '#lib/towns.ts';
@@ -220,11 +221,20 @@ export const actions: Actions = {
 
 		const profile = await loadProfile(event.locals);
 		if (profile.household_id) {
+			const { data: before } = await event.locals.supabase
+				.from('household')
+				.select('name')
+				.eq('id', profile.household_id)
+				.single();
 			const { error: renameError } = await event.locals.supabase
 				.from('household')
 				.update({ name })
 				.eq('id', profile.household_id);
 			if (renameError) return fail(400, { values, error: m.error_generic() });
+			// A replay renaming the household tells the other member.
+			if (isReplay(event.cookies, profile) && before && before.name !== name) {
+				await notifyHouseholdChange(event.locals, 'name', name);
+			}
 		} else {
 			const { error: rpcError } = await event.locals.supabase.rpc('create_household', {
 				p_name: name
@@ -310,6 +320,10 @@ export const actions: Actions = {
 			: await event.locals.supabase.from('search_area').insert(parsed.value);
 		if (saveError) {
 			return fail(400, { values, error: databaseErrorMessage(saveError.message) });
+		}
+		// A replay moving the household's search tells the other member.
+		if (first && isReplay(event.cookies, profile)) {
+			await notifyHouseholdChange(event.locals, 'town', parsed.value.name);
 		}
 
 		onward(await wizardState(event.locals, profile), 'town');
