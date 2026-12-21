@@ -9,6 +9,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { ApiService, FetchedSourceName } from '#lib/supabase/database.types.ts';
+	import ActionLog from './ActionLog.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -303,6 +304,19 @@
 	</ul>
 </section>
 
+<section class="log" aria-labelledby="admin-log">
+	<h2 id="admin-log">{m.admin_log_title()}</h2>
+	<p class="muted small">{m.admin_log_hint()}</p>
+	{#if !data.actions}
+		<p class="muted">{m.admin_log_failed()}</p>
+	{:else if data.actions.length === 0}
+		<p class="muted">{m.admin_log_empty()}</p>
+	{:else}
+		<ActionLog actions={data.actions} />
+		<p class="all"><a href={resolve('/(app)/admin/log')}>{m.admin_log_all()}</a></p>
+	{/if}
+</section>
+
 <style>
 	.attention {
 		margin-bottom: 1rem;
@@ -327,7 +341,7 @@
 		justify-content: space-between;
 		gap: 0.15rem 1rem;
 		margin: 0;
-		padding: 0.4rem 0;
+		padding: 0.15rem 0;
 		border-top: 1px dashed color-mix(in srgb, var(--color-error) 45%, transparent);
 	}
 
@@ -336,11 +350,13 @@
 	}
 
 	.attention a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
 		font-family: var(--font-label);
 		font-weight: 700;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
-		white-space: nowrap;
 	}
 
 	.all-good {
@@ -401,7 +417,7 @@
 	.ledger h3 {
 		grid-area: name;
 		margin: 0;
-		font-size: 1.1rem;
+		font-size: 1.2rem;
 	}
 
 	.facts {
@@ -412,10 +428,6 @@
 		gap: 0.15rem 1rem;
 		color: var(--color-muted);
 		font-size: 0.95rem;
-	}
-
-	.fact {
-		white-space: nowrap;
 	}
 
 	.fact .stamp {
@@ -431,11 +443,19 @@
 		}
 	}
 
-	.usage {
+	.all a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+	}
+
+	.usage,
+	.log {
 		margin-top: 1.75rem;
 	}
 
-	.usage > h2 {
+	.usage > h2,
+	.log > h2 {
 		margin: 0 0 0.5rem;
 	}
 

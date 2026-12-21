@@ -8,6 +8,12 @@ Datumen är dagen funktionen kom till main.
 
 Fält som du skriver eller väljer i har fått en mörkare kant, så att de syns bättre i alla färgteman.
 
+## 2026-12-21 — Fixed — Större text får plats
+
+Har du ställt in större text i webbläsaren får sidhuvudet och menyn med avsnitt nu plats på telefonen.
+
+Tidigare hamnade Logga ut utanför skärmen. Avsnitten står nu under varandra när texten är stor.
+
 ## 2026-12-21 — Added — AI läser annonsen du klistrar in
 
 Klistra in eller dela en annons, så läser AI texten och fyller i hyra, rum, adress, datum och annat som står där.
