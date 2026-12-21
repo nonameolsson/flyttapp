@@ -3,30 +3,15 @@
 	import { resolve } from '$app/paths';
 	import { SUMMARY_FIELDS, linkState } from '#lib/finance/finance.ts';
 	import SummaryDocument from '#lib/finance/SummaryDocument.svelte';
-	import { formatSekMonth } from '#lib/finance/summary.ts';
+	import { formatSekMonth, summaryFieldLabel } from '#lib/finance/summary.ts';
 	import '#lib/finance/finance.css';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import type { SummaryField } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	const locale = getLocale();
-
-	const fieldLabel: Record<SummaryField, () => string> = {
-		names: () => m.summary_field_names(),
-		intro: () => m.summary_field_intro(),
-		employment: () => m.summary_field_employment(),
-		income: () => m.summary_field_income(),
-		ratio: () => m.summary_field_ratio(),
-		housing: () => m.summary_field_housing(),
-		references: () => m.summary_field_references(),
-		pets_smoking: () => m.summary_field_pets_smoking(),
-		savings: () => m.summary_field_savings(),
-		savings_range: () => m.summary_field_savings_range(),
-		documents: () => m.summary_field_documents()
-	};
 
 	let options = $derived(data.options);
 	let chosen = $derived(new Set(options.fields));
@@ -101,7 +86,7 @@
 			{#each SUMMARY_FIELDS as field (field)}
 				<label class="checkbox">
 					<input type="checkbox" name="f" value={field} checked={chosen.has(field)} />
-					{fieldLabel[field]()}
+					{summaryFieldLabel(field)}
 				</label>
 			{/each}
 		</div>
@@ -300,7 +285,7 @@
 						<span class="visually-hidden">{m.summary_link_shows()}:</span>
 						<span class="badge">{link.language === 'sv' ? m.language_sv() : m.language_en()}</span>
 						{#each link.fields as field (field)}
-							<span class="badge">{fieldLabel[field]()}</span>
+							<span class="badge">{summaryFieldLabel(field)}</span>
 						{/each}
 						{#if link.rent_sek}
 							<span class="badge">

@@ -3,6 +3,7 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { SUMMARY_FIELDS, type SummaryOptions } from '#lib/finance/finance.ts';
+	import { summaryFieldLabel } from '#lib/finance/summary.ts';
 	import { formatDate, sourceText } from '#lib/listings/labels.ts';
 	import {
 		defaultTemplate,
@@ -87,6 +88,8 @@
 	function refill() {
 		body = compose();
 		copied = null;
+		drafted = false;
+		beforeDraft = null;
 	}
 
 	function changeLanguage() {
@@ -131,21 +134,15 @@
 
 	// The AI draft (issue #22). The finance fields start from the household's
 	// saved summary defaults; only the ticked ones are sent.
-	const fieldLabel: Record<SummaryField, () => string> = {
-		names: () => m.summary_field_names(),
-		intro: () => m.summary_field_intro(),
-		employment: () => m.summary_field_employment(),
-		income: () => m.summary_field_income(),
-		ratio: () => m.summary_field_ratio(),
-		housing: () => m.summary_field_housing(),
-		references: () => m.summary_field_references(),
-		pets_smoking: () => m.summary_field_pets_smoking(),
-		savings: () => m.summary_field_savings(),
-		savings_range: () => m.summary_field_savings_range(),
-		documents: () => m.summary_field_documents()
-	};
+	// "Sent separately" is the summary's word for the documents ready; here
+	// it would not say what the model gets.
+	function fieldLabel(field: SummaryField): string {
+		return field === 'documents' ? m.message_ai_field_documents() : summaryFieldLabel(field);
+	}
 	let drafting = $state(false);
 	let drafted = $state(false);
+	/** The text before the last draft, so the member can go back to it. */
+	let beforeDraft = $state<string | null>(null);
 	let draftProblem = $state<string | null>(null);
 
 	function draftErrorText(problem: string): string {
@@ -177,6 +174,7 @@
 				draftError?: unknown;
 			};
 			if (result.type === 'success' && typeof text === 'string') {
+				beforeDraft = body;
 				body = text;
 				drafted = true;
 				copied = null;
@@ -187,6 +185,14 @@
 			}
 		};
 	};
+
+	function undoDraft() {
+		if (beforeDraft === null) return;
+		body = beforeDraft;
+		beforeDraft = null;
+		drafted = false;
+		copied = null;
+	}
 
 	let contactSources = $derived(sources.filter((s) => s.url));
 	let tooLong = $derived(body.length > MESSAGE_MAX);
@@ -272,10 +278,10 @@
 								value={field}
 								checked={draft.options.fields.includes(field)}
 							/>
-							{fieldLabel[field]()}
+							{fieldLabel(field)}
 						</label>
 					{/each}
-					<label>
+					<label class="savings">
 						{m.summary_savings_legend()}
 						<select name="savings" value={draft.options.savings}>
 							<option value="none">{m.summary_savings_none()}</option>
@@ -285,10 +291,27 @@
 					</label>
 				</fieldset>
 				<p class="muted small">{m.message_ai_privacy()}</p>
-				<button type="submit" class="secondary" disabled={drafting || tooLong}>
+				<button
+					type="submit"
+					class="secondary"
+					disabled={drafting || tooLong}
+					aria-describedby={tooLong ? 'draft-too-long' : undefined}
+				>
 					{drafting ? m.message_ai_writing() : m.message_ai_write()}
 				</button>
-				{#if drafted}<p class="success" role="status">{m.message_ai_done()}</p>{/if}
+				{#if tooLong}
+					<p class="muted small" id="draft-too-long">{m.message_ai_too_long()}</p>
+				{/if}
+				{#if drafted}
+					<p class="success" role="status">
+						{m.message_ai_done()}
+						{#if beforeDraft !== null}
+							<button type="button" class="link" onclick={undoDraft}>
+								{m.message_ai_undo()}
+							</button>
+						{/if}
+					</p>
+				{/if}
 				{#if draftProblem}<p class="error" role="alert">{draftErrorText(draftProblem)}</p>{/if}
 			</form>
 		</details>
@@ -300,6 +323,8 @@
 			bind:value={body}
 			rows="12"
 			lang={chosen.language}
+			readonly={drafting}
+			aria-busy={drafting}
 			aria-describedby="message-hint"
 			aria-invalid={tooLong ? true : undefined}
 			oninput={() => (copied = null)}></textarea>
@@ -452,19 +477,30 @@
 		margin: 0;
 	}
 
+	/* Two columns even on a phone, so the message box stays near. */
 	.ai-draft fieldset.fields {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
 		gap: 0.25rem 1rem;
 		margin: 0;
 		padding: 0;
 		border: 0;
 	}
 
+	/* As the language legend above: a field group's name, not a heading. */
 	.ai-draft fieldset.fields legend {
+		width: 100%;
 		margin-bottom: 0.25rem;
 		padding: 0;
+		font-family: var(--font-label);
+		font-size: 1rem;
 		font-weight: 700;
+		letter-spacing: 0.02em;
+		text-transform: none;
+	}
+
+	.ai-draft fieldset.fields label.savings {
+		grid-column: 1 / -1;
 	}
 
 	.ai-draft fieldset.fields label.checkbox {
@@ -475,6 +511,10 @@
 	.ai-draft button {
 		justify-self: start;
 		min-height: 2.75rem;
+	}
+
+	textarea[readonly] {
+		opacity: 0.6;
 	}
 
 	form.sent {
