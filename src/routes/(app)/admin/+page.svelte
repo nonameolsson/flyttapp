@@ -4,9 +4,10 @@
 	import { latestBySource } from '#lib/admin.ts';
 	import { latestByStage, type JobStage } from '#lib/job-runs.ts';
 	import { sourceLabel } from '#lib/listings/labels.ts';
+	import { apiQuotas, isoWeek } from '#lib/usage.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import type { FetchedSourceName } from '#lib/supabase/database.types.ts';
+	import type { ApiService, FetchedSourceName } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -53,6 +54,12 @@
 	const withoutAreas = $derived(data.households.filter((h) => h.areas.length === 0).length);
 	const appliedMigrations = $derived(data.migrations.filter((row) => row.applied).length);
 	const envSet = $derived(data.env.filter((row) => row.state === 'set').length);
+	// Usage and quotas (issue #123).
+	const quotas = $derived(data.usage ? apiQuotas(data.usage.api, new Date()) : []);
+	const quotaLabel: Record<ApiService, () => string> = {
+		ors_matrix: m.admin_usage_ors_matrix,
+		ors_geocode: m.admin_usage_ors_geocode
+	};
 	const activeJob = $derived(data.database?.cron_jobs.some((job) => job.active) ?? null);
 
 	/** What needs someone to act, each with the section where it is done. */
@@ -236,6 +243,71 @@
 	</li>
 </ul>
 
+<section class="usage" aria-labelledby="admin-usage">
+	<h2 id="admin-usage">{m.admin_usage_title()}</h2>
+	<ul class="ledger">
+		{#if data.usage}
+			<li>
+				<div class="row">
+					<h3>{m.admin_usage_activity()}</h3>
+					<span class="facts">
+						<span class="fact" title={m.admin_usage_active_hint()}>
+							<span class="figure">{data.usage.active_7d}/{data.usage.households}</span>
+							{m.admin_usage_active_7d()}
+						</span>
+						<span class="fact" title={m.admin_usage_active_hint()}>
+							<span class="figure">{data.usage.active_30d}</span>
+							{m.admin_usage_active_30d()}
+						</span>
+						{@render fact(`${data.usage.push_members}/${data.usage.members}`, m.admin_usage_push())}
+						{@render fact(data.usage.push_subscriptions, m.admin_usage_devices())}
+					</span>
+				</div>
+			</li>
+			<li>
+				<div class="row">
+					<h3>{m.admin_usage_signups()}</h3>
+					<span class="facts">
+						{#each data.usage.signups as row (row.week)}
+							<span class="fact" title={row.week}>
+								{m.admin_usage_week({ week: isoWeek(row.week) })}
+								<span class="figure">{row.count}</span>
+							</span>
+						{/each}
+					</span>
+				</div>
+			</li>
+		{/if}
+		<li>
+			<div class="row">
+				<h3>{m.admin_usage_quotas()}</h3>
+				<span class="facts">
+					{#if data.aiCalls}
+						<span class="fact" title={m.admin_usage_ai_peak({ count: data.aiCalls.peak })}>
+							<span class="figure">{data.aiCalls.last.used}/{data.aiCalls.last.limit}</span>
+							{m.admin_usage_ai_last()}
+							{#if data.aiCalls.last.near}
+								<span class="stamp">{m.admin_usage_near()}</span>
+							{/if}
+						</span>
+					{:else}
+						<span class="fact">{m.admin_usage_ai_none()}</span>
+					{/if}
+					{#each quotas as quota (quota.service)}
+						<span class="fact" title={m.admin_usage_peak({ count: quota.peak })}>
+							<span class="figure">{quota.today.used}/{quota.today.limit}</span>
+							{quotaLabel[quota.service]()}
+							{#if quota.today.near}
+								<span class="stamp">{m.admin_usage_near()}</span>
+							{/if}
+						</span>
+					{/each}
+				</span>
+			</div>
+		</li>
+	</ul>
+</section>
+
 <style>
 	.attention {
 		margin-bottom: 1rem;
@@ -298,7 +370,8 @@
 		border-top: 1px dashed var(--color-border);
 	}
 
-	.ledger a {
+	.ledger a,
+	.ledger .row {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
 		grid-template-areas: 'name chevron' 'facts chevron';
@@ -329,7 +402,8 @@
 		outline-offset: -3px;
 	}
 
-	.ledger h2 {
+	.ledger h2,
+	.ledger h3 {
 		grid-area: name;
 		margin: 0;
 		font-size: 1.1rem;
@@ -355,10 +429,19 @@
 	}
 
 	@media (min-width: 40rem) {
-		.ledger a {
+		.ledger a,
+		.ledger .row {
 			grid-template-columns: 9rem minmax(0, 1fr) auto;
 			grid-template-areas: 'name facts chevron';
 		}
+	}
+
+	.usage {
+		margin-top: 1.75rem;
+	}
+
+	.usage > h2 {
+		margin: 0 0 0.5rem;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
