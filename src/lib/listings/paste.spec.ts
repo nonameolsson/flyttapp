@@ -5,6 +5,7 @@ import {
 	canonicalListingUrl,
 	duplicateConfirmed,
 	duplicateUrlCandidates,
+	mergePasteValues,
 	pasteFormValues,
 	postArea,
 	postTitle,
@@ -81,6 +82,39 @@ describe('pasteFormValues', () => {
 
 	it('leaves the contract unknown without a Facebook link', () => {
 		expect(pasteFormValues('3 rum 80 kvm', null, TODAY).contract_type).toBe('unknown');
+	});
+});
+
+describe('mergePasteValues', () => {
+	const parsed = {
+		title: 'Fin trea i Borrby',
+		rent_sek: '8900',
+		type: 'house',
+		contract_type: 'second_hand',
+		area: ''
+	};
+
+	it('keeps what the member typed and fills the rest from the text', () => {
+		expect(
+			mergePasteValues({ title: 'Trean vid torget', rent_sek: '', area: 'Borrby' }, parsed)
+		).toEqual({
+			title: 'Trean vid torget',
+			rent_sek: '8900',
+			type: 'house',
+			contract_type: 'second_hand',
+			area: 'Borrby'
+		});
+	});
+
+	it('lets the text set a select still at its starting value', () => {
+		const merged = mergePasteValues({ type: 'apartment', contract_type: 'unknown' }, parsed);
+		expect(merged.type).toBe('house');
+		expect(merged.contract_type).toBe('second_hand');
+		expect(mergePasteValues({ type: 'room' }, parsed).type).toBe('room');
+	});
+
+	it('is the parsed values when nothing was sent along', () => {
+		expect(mergePasteValues({}, parsed)).toEqual(parsed);
 	});
 });
 

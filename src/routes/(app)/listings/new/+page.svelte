@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 	import { contractLabel, typeLabel } from '#lib/listings/labels.ts';
@@ -9,7 +10,7 @@
 		type ListingFormField
 	} from '#lib/listings/form.ts';
 	import { listingErrorText, listingFieldLabel } from '#lib/listings/form-errors.ts';
-	import { bookmarkletHref } from '#lib/listings/paste.ts';
+	import { bookmarkletHref, CURRENT_PREFIX } from '#lib/listings/paste.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -29,6 +30,12 @@
 	);
 	let bookmarklet = $derived(bookmarkletHref(page.url.origin));
 	let bookmarkletClicked = $state(false);
+	// The values the page itself filled in from a paste or a share, as opposed
+	// to what the member typed (a failed save shows those).
+	let filledIn = $derived<Record<string, string>>(
+		(form && 'parsed' in form && form.values) || (shared && data.shared?.values) || {}
+	);
+	let saveForm = $state<HTMLFormElement>();
 	let errors = $derived<ListingFormErrors>((form && 'errors' in form && form.errors) || {});
 	let invalidFields = $derived(LISTING_FORM_ORDER.filter((field) => errors[field]));
 
@@ -59,7 +66,22 @@
 <section class="card">
 	<h2>{m.new_listing_paste_title()}</h2>
 	<p class="muted">{m.new_listing_paste_intro()}</p>
-	<form method="POST" action="?/parse">
+	<form
+		method="POST"
+		action="?/parse"
+		use:enhance={({ formData }) => {
+			// Send what the member typed or changed, so the text fills only the
+			// other fields. Values the page filled in itself (from an earlier
+			// paste) are left out, so pasting another post replaces them.
+			if (saveForm) {
+				for (const [name, value] of new FormData(saveForm)) {
+					if (typeof value !== 'string' || value === (filledIn[name] ?? '')) continue;
+					formData.set(`${CURRENT_PREFIX}${name}`, value);
+				}
+			}
+			return ({ update }) => update({ reset: false });
+		}}
+	>
 		<label>
 			{m.new_listing_paste_label()}
 			<textarea name="pasted" rows="6" maxlength="20000" value={pastedText}></textarea>
@@ -128,7 +150,7 @@
 
 <!-- Keyed on the form result so the fields pick up values read from a paste. -->
 {#key form}
-	<form method="POST" action="?/save" class="settings">
+	<form method="POST" action="?/save" class="settings" bind:this={saveForm}>
 		<fieldset>
 			<legend>{m.new_listing_basics()}</legend>
 			<label>

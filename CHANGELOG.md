@@ -14,7 +14,7 @@ När en annons inte går att spara står det nu under varje fält vad som är fe
 
 En inklistrad eller delad annons får nu en rubrik från inläggets första rad, så att den går att spara utan att du skriver något.
 
-Står det en gata i inlägget fylls adressen i, och nämns ett av era sökområden fylls området i. Förut fick nästan varje inklistrat inlägg felet att adress eller rubrik saknades.
+Står det en gata i inlägget fylls adressen i, och nämns ett av era sökområden fylls området i. Förut fick nästan varje inklistrat inlägg felet att adress eller rubrik saknades. Det du redan har skrivit i fälten skrivs inte längre över när du trycker Fyll i från texten.
 
 Spec: 5.
 

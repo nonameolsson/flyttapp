@@ -1,8 +1,10 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { formText } from '#lib/form.ts';
-import { parseListingForm } from '#lib/listings/form.ts';
+import { LISTING_FORM_FIELDS, parseListingForm } from '#lib/listings/form.ts';
 import {
+	CURRENT_PREFIX,
 	duplicateConfirmed,
+	mergePasteValues,
 	duplicateUrlCandidates,
 	PASTE_MAX_LENGTH,
 	pasteFormValues,
@@ -79,7 +81,15 @@ export const actions: Actions = {
 		const pasted = formText(form, 'pasted');
 		if (pasted === '') return fail(400, { pasteEmpty: true });
 
-		const values = pasteFormValues(pasted, null, new Date(), await areaNames(locals.supabase));
+		// The form's own fields, when the page sent them along: kept, not overwritten.
+		const current: Record<string, string> = {};
+		for (const field of LISTING_FORM_FIELDS) {
+			current[field] = formText(form, `${CURRENT_PREFIX}${field}`);
+		}
+		const values = mergePasteValues(
+			current,
+			pasteFormValues(pasted, null, new Date(), await areaNames(locals.supabase))
+		);
 		const duplicate = await findDuplicate(locals.supabase, values.url);
 		// The pasted text goes back too, so the box keeps it for a second look.
 		return { parsed: true, values, duplicate, pasted: pasted.slice(0, PASTE_MAX_LENGTH) };

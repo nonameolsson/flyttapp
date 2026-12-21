@@ -145,6 +145,30 @@ export function pasteFormValues(
 	};
 }
 
+/** The prefix the entry form gives its own fields when it sends them with a paste. */
+export const CURRENT_PREFIX = 'current_';
+
+// What a select shows before anyone picks: not a choice the member made.
+const UNSET: Record<string, string> = { type: 'apartment', contract_type: 'unknown' };
+
+/**
+ * The form after a paste: what the member already filled in stays, and the
+ * text only fills the fields that are still empty. A select left at its
+ * starting value counts as empty, so the text can still say it is a house.
+ */
+export function mergePasteValues(
+	current: Record<string, string>,
+	parsed: Record<string, string>
+): Record<string, string> {
+	const merged: Record<string, string> = { ...parsed };
+	for (const [name, value] of Object.entries(current)) {
+		const typed = value.trim();
+		if (typed === '' || UNSET[name] === typed) continue;
+		merged[name] = value;
+	}
+	return merged;
+}
+
 export type SharedListing = { pasted: string; url: string | null };
 
 /**
