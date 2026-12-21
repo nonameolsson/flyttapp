@@ -553,6 +553,7 @@
 					templates={data.templates}
 					links={data.links}
 					{pdfTaken}
+					draft={data.draft}
 					status={data.status?.status ?? null}
 					sources={listing.sources}
 					sentSaved={Boolean(form && 'sentSaved' in form && form.sentSaved)}

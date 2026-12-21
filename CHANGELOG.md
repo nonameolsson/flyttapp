@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Added — Skriv ansökan med AI
+
+Låt AI skriva om meddelandet till hyresvärden till en personlig ansökan för just den bostaden.
+
+Öppna Meddelande till hyresvärden på en bostad och tryck på Skriv med AI. Kryssa i vilka ekonomiuppgifter AI får använda, från början samma som i er sparade sammanfattning, och tryck på Skriv ansökan. Utkastet hamnar i rutan, på meddelandets språk, så att du läser och ändrar det innan du kopierar eller öppnar det i mejlen. Bara meddelandet, annonsen och uppgifterna du kryssat i skickas till AI-tjänsten, och inget sparas.
+
+Spec: 7.6.
+
 ## 2026-12-21 — Improved — Flödet på smala telefoner
 
 Flödet går inte längre att dra i sidled på en smal telefon, och flikraden visar när fler flikar finns utanför kanten.

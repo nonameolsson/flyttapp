@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { SUMMARY_FIELDS, type SummaryOptions } from '#lib/finance/finance.ts';
 	import { formatDate, sourceText } from '#lib/listings/labels.ts';
 	import {
 		defaultTemplate,
@@ -19,7 +20,8 @@
 	import type {
 		Language,
 		ListingSourceName,
-		ListingStatusName
+		ListingStatusName,
+		SummaryField
 	} from '#lib/supabase/database.types.ts';
 
 	type ShareLink = {
@@ -39,7 +41,8 @@
 		sources,
 		sentSaved = false,
 		sentError = false,
-		pdfTaken = false
+		pdfTaken = false,
+		draft
 	}: {
 		/** Everything a placeholder can be filled from, except the link chosen here. */
 		context: Omit<MessageContext, 'summaryLink'>;
@@ -52,6 +55,8 @@
 		sentError?: boolean;
 		/** The member downloaded the application PDF: offer a line saying it is attached. */
 		pdfTaken?: boolean;
+		/** The AI draft (issue #22): whether AI is on, and the household's saved summary fields to start from. */
+		draft: { available: boolean; options: SummaryOptions };
 	} = $props();
 
 	const languageName: Record<Language, () => string> = {
@@ -124,6 +129,65 @@
 		copied = null;
 	}
 
+	// The AI draft (issue #22). The finance fields start from the household's
+	// saved summary defaults; only the ticked ones are sent.
+	const fieldLabel: Record<SummaryField, () => string> = {
+		names: () => m.summary_field_names(),
+		intro: () => m.summary_field_intro(),
+		employment: () => m.summary_field_employment(),
+		income: () => m.summary_field_income(),
+		ratio: () => m.summary_field_ratio(),
+		housing: () => m.summary_field_housing(),
+		references: () => m.summary_field_references(),
+		pets_smoking: () => m.summary_field_pets_smoking(),
+		savings: () => m.summary_field_savings(),
+		savings_range: () => m.summary_field_savings_range(),
+		documents: () => m.summary_field_documents()
+	};
+	let drafting = $state(false);
+	let drafted = $state(false);
+	let draftProblem = $state<string | null>(null);
+
+	function draftErrorText(problem: string): string {
+		switch (problem) {
+			case 'off':
+				return m.message_ai_off();
+			case 'empty':
+				return m.message_ai_empty();
+			case 'too_long':
+				return m.message_sent_invalid();
+			case 'personnummer':
+				return m.message_ai_personnummer();
+			default:
+				return m.message_ai_failed();
+		}
+	}
+
+	const submitDraft: SubmitFunction = () => {
+		drafting = true;
+		drafted = false;
+		draftProblem = null;
+		// Not update(): the page's form result would reset the composer's choices.
+		return ({ result }) => {
+			drafting = false;
+			const answer: unknown =
+				result.type === 'success' || result.type === 'failure' ? result.data : undefined;
+			const { draft: text, draftError: problem } = (answer ?? {}) as {
+				draft?: unknown;
+				draftError?: unknown;
+			};
+			if (result.type === 'success' && typeof text === 'string') {
+				body = text;
+				drafted = true;
+				copied = null;
+			} else if (result.type === 'failure') {
+				draftProblem = typeof problem === 'string' ? problem : 'failed';
+			} else {
+				draftProblem = 'failed';
+			}
+		};
+	};
+
 	let contactSources = $derived(sources.filter((s) => s.url));
 	let tooLong = $derived(body.length > MESSAGE_MAX);
 </script>
@@ -189,6 +253,45 @@
 				{m.message_pdf_attached_add()}
 			</button>
 		</p>
+	{/if}
+
+	{#if draft.available}
+		<details class="ai-draft">
+			<summary>{m.message_ai_title()}</summary>
+			<form method="POST" action="?/draft" use:enhance={submitDraft}>
+				<p class="muted small">{m.message_ai_intro()}</p>
+				<input type="hidden" name="body" value={body} />
+				<input type="hidden" name="language" value={chosen.language} />
+				<fieldset class="fields">
+					<legend>{m.message_ai_fields_legend()}</legend>
+					{#each SUMMARY_FIELDS as field (field)}
+						<label class="checkbox">
+							<input
+								type="checkbox"
+								name="f"
+								value={field}
+								checked={draft.options.fields.includes(field)}
+							/>
+							{fieldLabel[field]()}
+						</label>
+					{/each}
+					<label>
+						{m.summary_savings_legend()}
+						<select name="savings" value={draft.options.savings}>
+							<option value="none">{m.summary_savings_none()}</option>
+							<option value="range">{m.summary_savings_range()}</option>
+							<option value="exact">{m.summary_savings_exact()}</option>
+						</select>
+					</label>
+				</fieldset>
+				<p class="muted small">{m.message_ai_privacy()}</p>
+				<button type="submit" class="secondary" disabled={drafting || tooLong}>
+					{drafting ? m.message_ai_writing() : m.message_ai_write()}
+				</button>
+				{#if drafted}<p class="success" role="status">{m.message_ai_done()}</p>{/if}
+				{#if draftProblem}<p class="error" role="alert">{draftErrorText(draftProblem)}</p>{/if}
+			</form>
+		</details>
 	{/if}
 
 	<label>
@@ -327,6 +430,51 @@
 
 	.sources a {
 		white-space: nowrap;
+	}
+
+	.ai-draft {
+		margin-bottom: 0.75rem;
+	}
+
+	.ai-draft summary {
+		min-height: 2.75rem;
+		display: flex;
+		align-items: center;
+		font-weight: 700;
+		cursor: pointer;
+	}
+
+	.ai-draft form {
+		gap: 0.5rem;
+	}
+
+	.ai-draft form p {
+		margin: 0;
+	}
+
+	.ai-draft fieldset.fields {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+		gap: 0.25rem 1rem;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+
+	.ai-draft fieldset.fields legend {
+		margin-bottom: 0.25rem;
+		padding: 0;
+		font-weight: 700;
+	}
+
+	.ai-draft fieldset.fields label.checkbox {
+		min-height: 2.75rem;
+		align-items: center;
+	}
+
+	.ai-draft button {
+		justify-self: start;
+		min-height: 2.75rem;
 	}
 
 	form.sent {
