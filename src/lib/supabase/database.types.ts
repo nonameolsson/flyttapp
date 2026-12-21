@@ -362,6 +362,8 @@ export type Database = {
 					updated_at: string;
 					/** First seen when the household's areas changed: never alerted (spec 7.10). */
 					alerts_skipped: boolean;
+					/** Set when an admin marked it removed; the fetch then never brings it back (issue #121). */
+					removed_by_admin_at: string | null;
 				};
 				Insert: ListingFields & { created_by: string };
 				Update: Partial<ListingFields>;
@@ -1037,6 +1039,22 @@ export type Database = {
 				Args: never;
 				Returns: AdminAiOverview;
 			};
+			admin_find_listings: {
+				Args: { p_query: string };
+				Returns: AdminListing[];
+			};
+			admin_remove_listing: {
+				Args: { p_listing: string };
+				Returns: undefined;
+			};
+			admin_restore_listing: {
+				Args: { p_listing: string };
+				Returns: undefined;
+			};
+			admin_split_listing_source: {
+				Args: { p_source: string };
+				Returns: string;
+			};
 			is_admin: {
 				Args: never;
 				Returns: boolean;
@@ -1412,6 +1430,34 @@ export type PendingListingSummary = {
 	contract_type: ContractType;
 	furnished: boolean | null;
 	text_hash: string;
+};
+
+/** A listing as admins look it up (admin_find_listings(), issue #121). Never its household. */
+export type AdminListing = {
+	id: string;
+	title: string | null;
+	address: string | null;
+	area: string | null;
+	type: ListingType;
+	rooms: number | null;
+	size_m2: number | null;
+	rent_sek: number | null;
+	entered_by_hand: boolean;
+	first_seen_at: string;
+	last_seen_at: string;
+	removed_at: string | null;
+	removed_by_admin_at: string | null;
+	sources: {
+		id: string;
+		source: string;
+		external_id: string;
+		url: string | null;
+		first_seen_at: string;
+		last_seen_at: string | null;
+		removed_at: string | null;
+	}[];
+	/** How many households have the same home (the same source and external id). */
+	households: number;
 };
 
 /** The admin AI page's numbers (admin_ai_overview()). */

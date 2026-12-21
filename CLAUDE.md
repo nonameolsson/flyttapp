@@ -31,7 +31,10 @@ built early: each household picks its towns from a list of Swedish towns and
 sets Qasa areas and local landlords under Sökning > Områden, and receives only its own areas' listings. Boio is a
 third source (every area, by name), MKB Fastighets AB (Malmö), HKM and Stångåstaden (Linköping) have
 landlord adapters, and the ingest merges the same home from
-several sources into one listing (spec 5, `private.find_duplicate()`).
+several sources into one listing (spec 5, `private.find_duplicate()`);
+admins split a wrong merge off or mark a broken listing removed under Admin >
+Annonser (`admin_find_listings()`, `admin_split_listing_source()`, issue #121;
+`listing.removed_by_admin_at` keeps the fetch from bringing it back).
 Finances and the landlord summary (spec 7.5, milestone 3) are built early
 too: finance profiles per member, a summary with chosen fields as a PDF and
 as share links that expire and can be revoked, a "Redo att söka" checklist of
