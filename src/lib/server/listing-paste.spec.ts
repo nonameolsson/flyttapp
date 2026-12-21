@@ -65,6 +65,15 @@ describe('readPastedListing', () => {
 		expect(prompts[0]).not.toContain('Hemlig ort');
 	});
 
+	it('takes identity numbers out of what is sent', async () => {
+		const { model, prompts } = mockModel(answer);
+		const text = 'Hus uthyres, 19811218-9876';
+		const read = await readPastedListing({ pasted: text, areas: [], useAi: true, now, model });
+		expect(read.by).toBe('ai');
+		expect(prompts[0]).toContain('Hus uthyres');
+		expect(prompts[0]).not.toContain('9876');
+	});
+
 	it('keeps the link the text was shared with', async () => {
 		const { model } = mockModel(answer);
 		const url = 'https://www.facebook.com/groups/1/posts/2';

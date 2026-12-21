@@ -13,6 +13,8 @@ import { parseRatingForm, splitRatings } from '#lib/ratings.ts';
 import { summaryIn, type ShownSummary } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
+import { documentStates, readReply, replyAvailable } from '#lib/server/landlord-reply.ts';
+import { isDay } from '#lib/listings/reply.ts';
 import { ensureListingSummary, textHash } from '#lib/server/listing-summary.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
 import type { ListingRedFlag } from '#lib/supabase/database.types.ts';
@@ -29,7 +31,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		queuesResult,
 		ratingsResult,
 		householdResult,
-		draftAvailable
+		aiAvailable
 	] = await Promise.all([
 		locals.supabase
 			.from('listing')
@@ -141,8 +143,10 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			url: new URL(`/s/${token}`, url.origin).href
 		})),
 		queues,
+		// Reading a landlord's reply (issue #159) needs AI; without it the field is hidden.
+		replyAvailable: aiAvailable,
 		draft: {
-			available: draftAvailable,
+			available: aiAvailable,
 			options: presetOptions(
 				householdResult.data ?? { summary_fields: null, summary_language: null },
 				'sv'
@@ -179,17 +183,31 @@ export const actions: Actions = {
 	},
 
 	note: async ({ request, locals, params }) => {
-		const body = parseNoteForm(await request.formData());
+		const form = await request.formData();
+		const body = parseNoteForm(form);
 		if (!body) return fail(400, { noteError: true });
 
-		const { error: saveError } = await locals.supabase
+		const { data: note, error: saveError } = await locals.supabase
 			.from('listing_note')
-			.insert({ listing_id: params.id, body });
+			.insert({ listing_id: params.id, body })
+			.select('id')
+			.single();
 		if (saveError) {
 			console.error('Saving note failed', saveError);
 			return fail(500, { noteError: true });
 		}
-		return { noteSaved: true };
+		// Notes cannot be updated: a corrected one takes the old one's place.
+		// RLS allows deleting only your own.
+		const replaces = formText(form, 'replaces');
+		if (replaces) {
+			const { error: replaceError } = await locals.supabase
+				.from('listing_note')
+				.delete()
+				.eq('id', replaces)
+				.eq('listing_id', params.id);
+			if (replaceError) console.error('Replacing note failed', replaceError.code);
+		}
+		return { noteSaved: true, noteId: note.id };
 	},
 
 	/** A message the member sent the landlord: saved as a note, optionally marking the listing applied (spec 7.6). */
@@ -260,6 +278,41 @@ export const actions: Actions = {
 		if (!result.ok)
 			return fail(result.reason === 'not_found' ? 404 : 503, { draftError: result.reason });
 		return { draft: result.message };
+	},
+
+	/**
+	 * What a landlord's pasted reply asks for or offers (issue #159). Nothing
+	 * is saved here: the page shows the suggestions, and the member saves each
+	 * one through `status`, `lastDay` or `note`.
+	 */
+	reply: async ({ request, locals }) => {
+		const text = formText(await request.formData(), 'reply');
+		if (!(await replyAvailable(locals.supabase)))
+			return fail(503, { replyError: 'unavailable' as const });
+		const result = await readReply(text, { locale: getLocale() });
+		if (!result.ok) {
+			const status = result.error === 'failed' || result.error === 'unavailable' ? 503 : 400;
+			return fail(status, { replyError: result.error });
+		}
+		return {
+			reply: result.reply,
+			documents: await documentStates(locals.supabase, result.reply.documents)
+		};
+	},
+
+	/** The last application day the landlord gave, confirmed by the member (spec 7.3, 7.7). */
+	lastDay: async ({ request, locals, params }) => {
+		const day = formText(await request.formData(), 'closes_at');
+		if (!isDay(day)) return fail(400, { lastDayError: true });
+		const { error: saveError } = await locals.supabase.rpc('set_listing_last_day', {
+			p_listing: params.id,
+			p_day: day
+		});
+		if (saveError) {
+			console.error('Saving the last day failed', saveError.code, saveError.message);
+			return fail(500, { lastDayError: true });
+		}
+		return { lastDaySaved: true };
 	},
 
 	/** The member's own rating after a viewing (spec 7.15), saved over any earlier one. */

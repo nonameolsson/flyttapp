@@ -11,6 +11,7 @@ import {
 	pasteFormValues,
 	worthReading
 } from '#lib/listings/paste.ts';
+import { withoutIdentityNumbers } from '#lib/listings/reply.ts';
 import { generateStructured } from './ai.ts';
 import { swedishToday } from './describe-wishes.ts';
 
@@ -22,7 +23,7 @@ export type PasteReader = 'ai' | 'rules' | 'failed';
 
 /**
  * Reads a pasted listing into the manual entry form's values (issue #19, spec
- * 5). Only the pasted text and today's date are sent to the model (spec 10),
+ * 5). Only the pasted text, without identity numbers, and today's date are sent to the model (spec 10),
  * and links in it are never opened. The rules read the text first, so the form
  * is filled in whether or not the AI answers.
  */
@@ -55,7 +56,7 @@ export async function readPastedListing(options: {
 		task: 'listing-paste',
 		schema: pasteSchema,
 		instructions: PASTE_INSTRUCTIONS,
-		prompt: pastePrompt(text, swedishToday(now)),
+		prompt: pastePrompt(withoutIdentityNumbers(text), swedishToday(now)),
 		tier: 'small',
 		timeoutMs: PASTE_TIMEOUT_MS,
 		maxOutputTokens: 1_000,
