@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Klistra in eller dela en annons, så läser AI texten och fyller i hyra, rum, adress, datum och annat som står där.
 
-Det som inte framgår tydligt lämnas tomt, och du kontrollerar fälten innan du sparar. På iPhone kan du nu skicka ett inlägg till Flyttapp med en genväg; hur du gör står under Snabbare från Facebook när du lägger till en annons. Delar du något när du är utloggad finns det kvar när du har loggat in.
+Överst ser du vad som hittades och vad som saknas, och du kan spara direkt därifrån. Det som inte framgår tydligt lämnas tomt. På iPhone kan du nu skicka ett inlägg till Flyttapp med en genväg; hur du gör står under Snabbare från Facebook när du lägger till en annons. Delar du något när du är utloggad finns det kvar när du har loggat in.
 
 Spec: 5.
 

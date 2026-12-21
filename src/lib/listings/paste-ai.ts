@@ -56,11 +56,6 @@ export function pastePrompt(text: string, today: string): string {
 	return [`Today is ${today}.`, '', '<listing>', text, '</listing>'].join('\n');
 }
 
-/** Whether there is anything to read: a share is often only a link, which is never fetched. */
-export function worthReading(text: string): boolean {
-	return /\p{L}{2}/u.test(text.replace(/https?:\/\/\S+/g, ''));
-}
-
 const squash = (value: string) => value.toLowerCase().replace(/\s+/g, '');
 
 /** A name the text really has, tidied; a name it does not have was made up. */
@@ -105,7 +100,7 @@ export function aiFormValues(
 		...rules,
 		address: named(answer.address, text) || rules.address,
 		area: rules.area || named(answer.area, text),
-		type: answer.type ?? 'apartment',
+		type: answer.type ?? '',
 		contract_type: answer.contract_type ?? rules.contract_type,
 		rent_sek: whole(rent),
 		// Included in the rent means nothing on top of it.

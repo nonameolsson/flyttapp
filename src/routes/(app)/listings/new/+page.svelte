@@ -3,17 +3,24 @@
 	import { PUBLIC_IOS_SHORTCUT_URL } from '$app/env/public';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
+	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 	import { install } from '#lib/install/state.svelte.ts';
-	import { contractLabel, typeLabel } from '#lib/listings/labels.ts';
+	import { contractLabel, formatDate, formatNumber, typeLabel } from '#lib/listings/labels.ts';
 	import {
 		LISTING_FORM_ORDER,
 		type ListingFormErrors,
 		type ListingFormField
 	} from '#lib/listings/form.ts';
 	import { listingErrorText, listingFieldLabel } from '#lib/listings/form-errors.ts';
-	import { bookmarkletHref, CURRENT_PREFIX } from '#lib/listings/paste.ts';
+	import {
+		bookmarkletHref,
+		CURRENT_PREFIX,
+		foundKeyFacts,
+		missingKeyFields
+	} from '#lib/listings/paste.ts';
+	import type { ContractType, ListingType } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -23,10 +30,23 @@
 		(form && 'values' in form && form.values) || (!form && data.shared?.values) || {}
 	);
 	let shared = $derived(!form && data.shared !== null);
-	// What is in the paste box: what was shared, or what was just read with Fyll i.
-	let pastedText = $derived(
-		(form && 'pasted' in form && form.pasted) || (shared && data.shared?.pasted) || ''
-	);
+	/** What the page last read from a text: pasted here, or shared to the app. */
+	type Reading = {
+		values: Record<string, string>;
+		pasted: string;
+		by: 'ai' | 'rules' | 'failed' | null;
+		linkOnly: boolean;
+		contractAssumed: boolean;
+	};
+	// Kept while a save is refused, so the summary and the text stay on the page.
+	let kept = $state.raw<Reading | null>(null);
+	let read = $derived.by((): Reading | null => {
+		if (form?.parsed) return form;
+		if (!form && data.shared) return { ...data.shared, by: null };
+		return kept;
+	});
+	// A link on its own is not a text to show again: the box waits for the post's.
+	let pastedText = $derived(read && !read.linkOnly ? read.pasted : '');
 	// A listing the household already has with this link, shown before saving.
 	let duplicate = $derived(
 		(form && 'duplicate' in form && form.duplicate) || (!form && data.shared?.duplicate) || null
@@ -34,10 +54,61 @@
 	let bookmarklet = $derived(bookmarkletHref(page.url.origin));
 	let bookmarkletClicked = $state(false);
 	// The values the page itself filled in from a paste or a share, as opposed
-	// to what the member typed (a failed save shows those).
-	let filledIn = $derived<Record<string, string>>(
-		(form && 'parsed' in form && form.values) || (shared && data.shared?.values) || {}
+	// to what the member typed.
+	let filledIn = $derived<Record<string, string>>(read?.values ?? {});
+
+	// The entry form as it stands now, once the member has changed something.
+	let live = $state.raw<Record<string, string> | null>(null);
+	let current = $derived(live ?? values);
+	let found = $derived(
+		read !== null && !read.linkOnly && foundKeyFacts(read.values, read.contractAssumed)
 	);
+	let missing = $derived(found ? missingKeyFields(current) : []);
+	let contractAssumed = $derived(
+		Boolean(read?.contractAssumed) && current.contract_type === 'second_hand'
+	);
+	let place = $derived([current.address, current.area].filter((part) => part?.trim()).join(', '));
+	let facts = $derived.by(() => {
+		const contract = contractLabel[current.contract_type as ContractType]?.() ?? '';
+		const from = shownDate(current.available_from);
+		const to = shownDate(current.available_to);
+		const closes = shownDate(current.closes_at);
+		return [
+			typeLabel[current.type as ListingType]?.() ?? '',
+			current.contract_type === 'unknown'
+				? ''
+				: contractAssumed
+					? m.new_listing_assumed({ value: contract })
+					: contract,
+			from && to
+				? m.new_listing_period({ from, to })
+				: from
+					? m.new_listing_period_from({ from })
+					: to
+						? m.new_listing_period_to({ to })
+						: '',
+			closes ? m.new_listing_closes({ date: closes }) : ''
+		].filter((fact) => fact !== '');
+	});
+
+	const shownDate = (value: string | undefined) =>
+		value && !Number.isNaN(Date.parse(value)) ? formatDate(value) : '';
+
+	/** A figure as the listing will show it, or as typed while it is not one yet. */
+	function shownFigure(value: string): string {
+		const number = Number(value.replace(/\s/g, '').replace(',', '.'));
+		return Number.isFinite(number) ? formatNumber(number) : value;
+	}
+
+	// Another share opened on the same page starts over.
+	afterNavigate(() => {
+		live = null;
+		kept = null;
+	});
+
+	let pasteBox = $state<HTMLTextAreaElement>();
+	let pasteBlank = $state(false);
+	let summary = $state<HTMLElement>();
 	let pasteForm = $state<HTMLFormElement>();
 	let saveForm = $state<HTMLFormElement>();
 	let saveButton = $state<HTMLButtonElement>();
@@ -56,6 +127,7 @@
 	// What was shared is already filled in by simple rules; have the AI read it too.
 	onMount(() => {
 		if (shared && data.shared?.readWithAi) pasteForm?.requestSubmit();
+		if (shared && data.shared?.linkOnly) askForText();
 	});
 
 	// The iPhone help is shown only there; the server cannot tell, so after loading.
@@ -108,6 +180,13 @@
 		};
 	}
 
+	/** Only a link came: empty the box and put the member in it, ready to paste. */
+	function askForText() {
+		if (!pasteBox) return;
+		pasteBox.value = '';
+		pasteBox.focus();
+	}
+
 	// Stops a reading that is under way when the member saves without waiting.
 	let reading: AbortController | null = null;
 
@@ -118,12 +197,13 @@
 				? m.new_listing_shared_reading()
 				: m.new_listing_paste_busy();
 		}
-		if (form && 'parsed' in form) {
-			if (form.by === 'ai') return m.new_listing_paste_done_ai();
-			const done = m.new_listing_paste_done();
-			return form.by === 'failed' ? `${m.new_listing_paste_ai_failed()} ${done}` : done;
-		}
-		return shared ? m.new_listing_shared_done() : '';
+		if (!read) return '';
+		if (read.linkOnly) return m.new_listing_link_only();
+		const failed = read.by === 'failed' ? `${m.new_listing_paste_ai_failed()} ` : '';
+		if (!found) return failed + m.new_listing_nothing_found();
+		if (read.by === 'ai') return m.new_listing_paste_done_ai();
+		if (read.by === null) return m.new_listing_shared_done();
+		return failed + m.new_listing_paste_done();
 	});
 
 	const value = (name: string, fallback = '') => values[name] ?? fallback;
@@ -137,6 +217,31 @@
 		</span>{/if}
 {/snippet}
 
+<!-- A key fact the text did not give is marked where it is filled in. -->
+{#snippet fieldName(field: ListingFormField, label: string)}
+	<span>
+		{label}
+		{#if missing.includes(field)}<span class="badge muted missing-mark">
+				{m.listing_missing()}
+			</span>{/if}
+	</span>
+{/snippet}
+
+{#snippet saveLabel()}
+	{#if busy === 'save'}{m.new_listing_saving()}{:else if duplicate}{m.new_listing_save_anyway()}{:else}{m.new_listing_save()}{/if}
+{/snippet}
+
+{#snippet duplicateWarning(listing: NonNullable<typeof duplicate>)}
+	<p class="warning" role="alert">
+		{listing.name
+			? m.new_listing_duplicate_named({ name: listing.name })
+			: m.new_listing_duplicate()}
+		<a href={resolve('/(app)/listings/[id]', { id: listing.id })}>
+			{m.new_listing_duplicate_open()}
+		</a>
+	</p>
+{/snippet}
+
 <svelte:head>
 	<title>{m.new_listing_title()} · {m.app_name()}</title>
 </svelte:head>
@@ -146,13 +251,16 @@
 
 <section class="card">
 	<h2>{m.new_listing_paste_title()}</h2>
-	<p class="muted">{m.new_listing_paste_intro()}</p>
+	{#if !read}<p class="muted">{m.new_listing_paste_intro()}</p>{/if}
 	<form
 		method="POST"
 		action="?/parse"
 		bind:this={pasteForm}
 		use:enhance={({ formData, cancel, controller }) => {
 			if (busy) return cancel();
+			// Nothing to read: say so here, and leave the form as it is.
+			pasteBlank = pasteBox?.value.trim() === '';
+			if (pasteBlank) return cancel();
 			busy = 'parse';
 			reading = controller;
 			// Send what the member typed or changed, so the text fills only the
@@ -169,31 +277,84 @@
 				const restore = restoreTyped(before, formSnapshot());
 				await update({ reset: false });
 				await restore();
-				if (busy === 'parse') busy = null;
+				live = formSnapshot();
+				if (busy !== 'parse') return;
+				busy = null;
+				await tick();
+				// Show what was found, unless the member is busy in the form.
+				if (document.activeElement?.id.startsWith('f-')) return;
+				if (read?.linkOnly) askForText();
+				else summary?.scrollIntoView({ block: 'nearest' });
 			};
 		}}
 	>
 		{#if shared && data.shared?.url}
 			<input type="hidden" name="shared_url" value={data.shared.url} />
 		{/if}
+		{#if read?.linkOnly}
+			<input type="hidden" name="pending_url" value={read.values.url} />
+		{/if}
+		<!-- Above the box, so a phone's keyboard does not cover it. -->
+		<p
+			role="status"
+			id="read-status"
+			class="read-status"
+			class:success={busy !== 'parse' && found}
+			class:warning={busy !== 'parse' && read !== null && !found}
+		>
+			{readStatus}
+		</p>
 		<label>
 			{m.new_listing_paste_label()}
 			<textarea
 				name="pasted"
-				rows="6"
+				bind:this={pasteBox}
+				rows={found ? 2 : 6}
 				maxlength="20000"
 				value={pastedText}
-				aria-describedby={data.ai ? 'paste-ai-note' : undefined}></textarea>
+				aria-describedby={read?.linkOnly
+					? 'read-status'
+					: data.ai && !read
+						? 'paste-ai-note'
+						: undefined}></textarea>
 		</label>
-		{#if data.ai}<p class="muted small" id="paste-ai-note">{m.new_listing_paste_ai_note()}</p>{/if}
-		<button type="submit" aria-disabled={busy !== null || undefined}>
-			{busy === 'parse' ? m.new_listing_paste_busy() : m.new_listing_paste_button()}
+		{#if data.ai && !read}<p class="muted small" id="paste-ai-note">
+				{m.new_listing_paste_ai_note()}
+			</p>{/if}
+		<button type="submit" class:secondary={found} aria-disabled={busy !== null || undefined}>
+			{#if busy === 'parse'}{m.new_listing_paste_busy()}{:else if found}{m.new_listing_paste_again()}{:else}{m.new_listing_paste_button()}{/if}
 		</button>
-		{#if form && 'pasteEmpty' in form}<p class="error" role="alert">
+		{#if pasteBlank || (form && 'pasteEmpty' in form)}<p class="error" role="alert">
 				{m.new_listing_paste_empty()}
 			</p>{/if}
-		<p role="status" class="read-status" class:success={busy !== 'parse'}>{readStatus}</p>
 	</form>
+	{#if found}
+		<section class="read-summary" aria-labelledby="read-summary-title" bind:this={summary}>
+			<h3 id="read-summary-title">{m.new_listing_found_title()}</h3>
+			<dl class="fact-boxes">
+				{#each [{ label: m.listing_box_rent(), value: current.rent_sek }, { label: m.listing_field_rooms(), value: current.rooms }, { label: m.listing_box_size(), value: current.size_m2 }] as box (box.label)}
+					<div class:missing={!box.value?.trim()}>
+						<dt class="box-label">{box.label}</dt>
+						<dd>{box.value?.trim() ? shownFigure(box.value) : m.listing_missing()}</dd>
+					</div>
+				{/each}
+			</dl>
+			{#if place}<p class="summary-place">{place}</p>{/if}
+			{#if facts.length > 0}<p>{facts.join(' · ')}</p>{/if}
+			{#if missing.length > 0}
+				<p id="missing-title" class="muted missing-title">{m.new_listing_missing_title()}</p>
+				<ul class="missing-fields" aria-labelledby="missing-title">
+					{#each missing as field (field)}
+						<li><a href="#f-{field}">{listingFieldLabel(field)}</a></li>
+					{/each}
+				</ul>
+			{/if}
+			{#if duplicate}{@render duplicateWarning(duplicate)}{/if}
+			<button type="submit" form="listing-form" aria-disabled={busy === 'save' || undefined}>
+				{@render saveLabel()}
+			</button>
+		</section>
+	{/if}
 	<details>
 		<summary>{m.new_listing_quick_title()}</summary>
 		{#if onIos}
@@ -264,16 +425,7 @@
 		</ul>
 	</div>
 {/if}
-{#if duplicate}
-	<p class="warning" role="alert">
-		{duplicate.name
-			? m.new_listing_duplicate_named({ name: duplicate.name })
-			: m.new_listing_duplicate()}
-		<a href={resolve('/(app)/listings/[id]', { id: duplicate.id })}>
-			{m.new_listing_duplicate_open()}
-		</a>
-	</p>
-{/if}
+{#if duplicate && !found}{@render duplicateWarning(duplicate)}{/if}
 
 <!-- Keyed on the form result so the fields pick up values read from a paste. -->
 {#key form}
@@ -281,21 +433,26 @@
 		method="POST"
 		action="?/save"
 		class="settings"
+		id="listing-form"
 		bind:this={saveForm}
-		use:enhance={({ cancel }) => {
+		oninput={() => (live = formSnapshot())}
+		use:enhance={({ cancel, submitter }) => {
 			// A second tap while the first is on its way would save the home twice.
 			if (busy === 'save') return cancel();
 			// Saved while the text is still being read: what the form shows now counts.
 			reading?.abort();
 			busy = 'save';
+			kept = read;
 			return async ({ update }) => {
 				// On success the page moves to the new listing; on a refusal the
 				// form shows why. Either way the fields keep what was typed.
 				await update({ reset: false });
+				live = null;
 				busy = null;
 				// Refused without a field to fix: stay at the button, drawn again.
 				await tick();
-				if (invalidFields.length === 0) saveButton?.focus({ preventScroll: true });
+				if (invalidFields.length > 0) return;
+				(submitter?.isConnected ? submitter : saveButton)?.focus({ preventScroll: true });
 			};
 		}}
 	>
@@ -317,7 +474,7 @@
 				{@render fieldError('url')}
 			</label>
 			<label>
-				{m.new_listing_address()}
+				{@render fieldName('address', m.new_listing_address())}
 				<input
 					name="address"
 					value={value('address')}
@@ -330,7 +487,7 @@
 				{@render fieldError('address')}
 			</label>
 			<label>
-				{m.new_listing_area()}
+				{@render fieldName('area', m.new_listing_area())}
 				<input
 					name="area"
 					value={value('area')}
@@ -357,14 +514,15 @@
 			</label>
 			<div class="row">
 				<label>
-					{m.listing_field_type()}
+					{@render fieldName('type', m.listing_field_type())}
 					<select
 						name="type"
-						value={value('type', 'apartment')}
+						value={value('type')}
 						id="f-type"
 						aria-invalid={errors.type ? 'true' : undefined}
 						aria-describedby={errors.type ? 'e-type' : undefined}
 					>
+						<option value="">{m.listing_unknown()}</option>
 						{#each Object.entries(typeLabel) as [key, label] (key)}
 							<option value={key}>{label()}</option>
 						{/each}
@@ -372,18 +530,25 @@
 					{@render fieldError('type')}
 				</label>
 				<label>
-					{m.listing_field_contract()}
+					{@render fieldName('contract_type', m.listing_field_contract())}
 					<select
 						name="contract_type"
 						value={value('contract_type', 'unknown')}
 						id="f-contract_type"
 						aria-invalid={errors.contract_type ? 'true' : undefined}
-						aria-describedby={errors.contract_type ? 'e-contract_type' : undefined}
+						aria-describedby={errors.contract_type
+							? 'e-contract_type'
+							: contractAssumed
+								? 'contract-assumed'
+								: undefined}
 					>
 						{#each Object.entries(contractLabel) as [key, label] (key)}
 							<option value={key}>{label()}</option>
 						{/each}
 					</select>
+					{#if contractAssumed}<span class="muted small" id="contract-assumed" aria-hidden="true">
+							{m.new_listing_contract_assumed()}
+						</span>{/if}
 					{@render fieldError('contract_type')}
 				</label>
 			</div>
@@ -393,7 +558,7 @@
 			<legend>{m.new_listing_size_and_rent()}</legend>
 			<div class="row">
 				<label>
-					{m.new_listing_rent()}
+					{@render fieldName('rent_sek', m.new_listing_rent())}
 					<input
 						inputmode="numeric"
 						name="rent_sek"
@@ -419,7 +584,7 @@
 			</div>
 			<div class="row">
 				<label>
-					{m.listing_field_rooms()}
+					{@render fieldName('rooms', m.listing_field_rooms())}
 					<input
 						inputmode="decimal"
 						name="rooms"
@@ -431,7 +596,7 @@
 					{@render fieldError('rooms')}
 				</label>
 				<label>
-					{m.new_listing_size()}
+					{@render fieldName('size_m2', m.new_listing_size())}
 					<input
 						inputmode="decimal"
 						name="size_m2"
@@ -487,7 +652,7 @@
 			</div>
 			<div class="row">
 				<label>
-					{m.listing_field_available_from()}
+					{@render fieldName('available_from', m.listing_field_available_from())}
 					<input
 						type="date"
 						name="available_from"
@@ -540,7 +705,7 @@
 		<input type="hidden" name="token" value={data.token} />
 		{#if duplicate}<input type="hidden" name="confirm_duplicate" value={duplicate.url} />{/if}
 		<button type="submit" bind:this={saveButton} aria-disabled={busy === 'save' || undefined}>
-			{#if busy === 'save'}{m.new_listing_saving()}{:else if duplicate}{m.new_listing_save_anyway()}{:else}{m.new_listing_save()}{/if}
+			{@render saveLabel()}
 		</button>
 	</form>
 {/key}
@@ -571,8 +736,65 @@
 		grid-template-columns: minmax(0, 1fr);
 	}
 
-	.read-status:empty {
-		margin: 0;
+	/* Jumped to from a list of fields: the label clears the pinned header. */
+	fieldset :is(input, select, textarea) {
+		scroll-margin-top: calc(var(--app-tabs-height) + 3.5rem);
+	}
+
+	.read-status {
+		margin-block: 0;
+	}
+
+	.read-status:not(:empty) {
+		margin-bottom: 0.75rem;
+	}
+
+	/* What was read, on its own piece of the card above the full form. */
+	.read-summary {
+		margin-block: 1rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--color-keyline);
+	}
+
+	.read-summary h3,
+	.read-summary p {
+		margin-block: 0 0.4rem;
+	}
+
+	.read-summary .fact-boxes {
+		margin-bottom: 0.6rem;
+	}
+
+	.summary-place {
+		font-weight: 700;
+		overflow-wrap: anywhere;
+	}
+
+	.read-summary .missing-title {
+		margin-bottom: 0;
+	}
+
+	.missing-fields {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1.1rem;
+		margin: 0 0 0.4rem;
+		padding: 0;
+		list-style: none;
+	}
+
+	.missing-fields a {
+		display: inline-flex;
+		align-items: center;
+		min-width: 2.75rem;
+		min-height: 2.75rem;
+	}
+
+	/* The mark comes and goes while typing, without moving the field. */
+	.missing-mark {
+		margin-block: -0.2rem;
+		font-size: 0.75rem;
+		line-height: 1.2;
 	}
 
 	button[aria-disabled='true'] {

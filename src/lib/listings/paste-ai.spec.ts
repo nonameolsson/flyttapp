@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aiFormValues, worthReading, type PasteAnswer } from './paste-ai.ts';
+import { aiFormValues, type PasteAnswer } from './paste-ai.ts';
 import { pasteFormValues } from './paste.ts';
 
 const TODAY = new Date('2026-12-21T12:00:00Z');
@@ -100,16 +100,14 @@ describe('aiFormValues', () => {
 		expect(values.available_to).toBe('');
 	});
 
+	it('leaves the type empty when the text does not say', () => {
+		expect(read('Trea nära havet', {}).type).toBe('');
+		expect(read('Trea i radhus', { type: 'house' }).type).toBe('house');
+	});
+
 	it('keeps second hand for a Facebook link when the text does not say', () => {
 		const text = 'Trea uthyres https://www.facebook.com/groups/1/posts/2';
 		expect(read(text, {}).contract_type).toBe('second_hand');
 		expect(read(text, { contract_type: 'first_hand' }).contract_type).toBe('first_hand');
-	});
-});
-
-describe('worthReading', () => {
-	it('is false for a link on its own', () => {
-		expect(worthReading('https://www.facebook.com/share/p/abc/')).toBe(false);
-		expect(worthReading('Trea https://example.com')).toBe(true);
 	});
 });

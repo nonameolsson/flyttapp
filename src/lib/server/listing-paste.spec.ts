@@ -79,6 +79,20 @@ describe('readPastedListing', () => {
 		expect(read.values.url).toBe(url);
 	});
 
+	it('says when second hand is assumed from the Facebook link', async () => {
+		const url = 'https://www.facebook.com/groups/1/posts/2';
+		const options = { pasted: 'Hus, tre rum', url, areas: [], useAi: true, now };
+		const silent = await readPastedListing({ ...options, model: mockModel(answer).model });
+		expect(silent).toMatchObject({
+			by: 'ai',
+			contractAssumed: true,
+			values: { contract_type: 'second_hand' }
+		});
+		const stated = { ...answer, contract_type: 'second_hand' };
+		const said = await readPastedListing({ ...options, model: mockModel(stated).model });
+		expect(said.contractAssumed).toBe(false);
+	});
+
 	it('uses the rules without calling the AI when it is off or there is only a link', async () => {
 		const { model, prompts } = mockModel(answer);
 		const off = await readPastedListing({ pasted: '3 rum', areas: [], useAi: false, now, model });

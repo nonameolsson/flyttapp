@@ -1,8 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { formText } from '#lib/form.ts';
 import { LISTING_FORM_FIELDS, parseListingForm } from '#lib/listings/form.ts';
-import { worthReading } from '#lib/listings/paste-ai.ts';
 import {
+	contractAssumed,
 	CURRENT_PREFIX,
 	duplicateConfirmed,
 	mergePasteValues,
@@ -10,7 +10,9 @@ import {
 	formSourceId,
 	PASTE_MAX_LENGTH,
 	pasteFormValues,
-	sharedListing
+	sharedListing,
+	withPendingLink,
+	worthReading
 } from '#lib/listings/paste.ts';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { readPastedListing } from '#lib/server/listing-paste.ts';
@@ -101,11 +103,20 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	);
 	const duplicate = await findDuplicate(locals.supabase, values.url);
 	// The rules fill the form at once; the page then has the AI read the text.
-	const readWithAi = ai && worthReading(shared.pasted);
+	const linkOnly = !worthReading(shared.pasted);
+	const readWithAi = ai && !linkOnly;
 	return {
 		token,
 		ai,
-		shared: { pasted: shared.pasted, url: shared.url, values, duplicate, readWithAi }
+		shared: {
+			pasted: shared.pasted,
+			url: shared.url,
+			values,
+			duplicate,
+			readWithAi,
+			linkOnly,
+			contractAssumed: contractAssumed(values, shared.pasted)
+		}
 	};
 };
 
@@ -113,8 +124,10 @@ export const actions: Actions = {
 	/** Reads a pasted post (for example from Facebook) and fills in the form. */
 	parse: async ({ request, locals }) => {
 		const form = await request.formData();
-		const pasted = formText(form, 'pasted');
-		if (pasted === '') return fail(400, { pasteEmpty: true });
+		const text = formText(form, 'pasted');
+		if (text === '') return fail(400, { pasteEmpty: true });
+		// Only a link came the first time: it belongs to the text that follows.
+		const pasted = withPendingLink(text, formText(form, 'pending_url'));
 
 		// The form's own fields, when the page sent them along: kept, not overwritten.
 		const current: Record<string, string> = {};
@@ -136,6 +149,9 @@ export const actions: Actions = {
 		return {
 			parsed: true,
 			by: read.by,
+			linkOnly: !worthReading(pasted),
+			// The member's own choice of contract is not an assumption.
+			contractAssumed: read.contractAssumed && ['', 'unknown'].includes(current.contract_type),
 			values,
 			duplicate,
 			pasted: pasted.slice(0, PASTE_MAX_LENGTH)

@@ -3,10 +3,14 @@ import {
 	aiFormValues,
 	PASTE_INSTRUCTIONS,
 	pastePrompt,
-	pasteSchema,
-	worthReading
+	pasteSchema
 } from '#lib/listings/paste-ai.ts';
-import { PASTE_MAX_LENGTH, pasteFormValues } from '#lib/listings/paste.ts';
+import {
+	contractAssumed,
+	PASTE_MAX_LENGTH,
+	pasteFormValues,
+	worthReading
+} from '#lib/listings/paste.ts';
 import { generateStructured } from './ai.ts';
 import { swedishToday } from './describe-wishes.ts';
 
@@ -33,11 +37,19 @@ export async function readPastedListing(options: {
 	now?: Date;
 	/** For tests: a mock model instead of the configured one. */
 	model?: LanguageModel;
-}): Promise<{ values: Record<string, string>; by: PasteReader }> {
+}): Promise<{
+	values: Record<string, string>;
+	by: PasteReader;
+	/** Second hand only because the link is to Facebook, so the page can say so. */
+	contractAssumed: boolean;
+}> {
 	const now = options.now ?? new Date();
 	const text = options.pasted.slice(0, PASTE_MAX_LENGTH);
 	const rules = pasteFormValues(text, options.url ?? null, now, options.areas);
-	if (!options.useAi || !worthReading(text)) return { values: rules, by: 'rules' };
+	const assumed = contractAssumed(rules, text);
+	if (!options.useAi || !worthReading(text)) {
+		return { values: rules, by: 'rules', contractAssumed: assumed };
+	}
 
 	const result = await generateStructured({
 		task: 'listing-paste',
@@ -49,6 +61,13 @@ export async function readPastedListing(options: {
 		maxOutputTokens: 1_000,
 		model: options.model
 	});
-	if (!result.ok) return { values: rules, by: result.reason === 'failed' ? 'failed' : 'rules' };
-	return { values: aiFormValues(result.output, rules, text), by: 'ai' };
+	if (!result.ok) {
+		const by = result.reason === 'failed' ? 'failed' : 'rules';
+		return { values: rules, by, contractAssumed: assumed };
+	}
+	return {
+		values: aiFormValues(result.output, rules, text),
+		by: 'ai',
+		contractAssumed: result.output.contract_type === null && assumed
+	};
 }
