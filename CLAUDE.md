@@ -273,7 +273,14 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `?/note`. The text is never stored on the server; the field keeps it in
   localStorage until the member is done (`parseKeptReply()`), and the login
   page clears it (`dropKeptReplies()`).
-  The sixth is the summary of a comparison (issue #161, spec 7.3): "Sammanfatta
+  The sixth is pasted listings (issue #19, spec 5): `/listings/new` has the
+  small model read a pasted or shared post into the entry form,
+  `src/lib/listings/paste-ai.ts` (prompt, schema, checks) and
+  `src/lib/server/listing-paste.ts`; the rules (`pasteFormValues()`) are the
+  fallback. A share made while signed out is kept in a cookie through sign-in
+  (`src/lib/server/return-path.ts`); iPhone uses a Shortcut
+  (`docs/ios-shortcut.md`).
+  The seventh is the summary of a comparison (issue #161, spec 7.3): "Sammanfatta
   skillnaderna" on `src/routes/(app)/compare/` posts `?/summarize`;
   `src/lib/listings/compare-rows.ts` builds the table's rows once for the page
   and the prompt, `src/lib/listings/compare-summary.ts` holds the prompt and

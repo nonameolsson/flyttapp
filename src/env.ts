@@ -27,6 +27,12 @@ export const variables = defineEnvVars({
 		description:
 			'Who runs this installation and how to reach them about personal data (GDPR), e.g. "Jane Doe, privacy@example.com". Shown on /privacy.'
 	},
+	PUBLIC_IOS_SHORTCUT_URL: {
+		public: true,
+		schema: optional,
+		description:
+			'The iCloud link of an iOS Shortcut that sends shared or copied text to /listings/new?text= on this installation. Shown on the entry form on iPhone and iPad. Leave empty to show only how to make the shortcut by hand.'
+	},
 	PUBLIC_VAPID_PUBLIC_KEY: {
 		public: true,
 		schema: optional,
