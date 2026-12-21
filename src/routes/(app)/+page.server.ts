@@ -130,7 +130,7 @@ async function loadRuns(supabase: App.Locals['supabase'], keys: string[]): Promi
 	if (keys.length === 0) return [];
 	const { data, error: runsError } = await supabase
 		.from('scrape_run')
-		.select('source, finished_at, errors, keys, failed_keys')
+		.select('source, finished_at, errors, keys, failed_keys, skipped')
 		.overlaps('keys', keys)
 		.order('started_at', { ascending: false })
 		.limit(30);

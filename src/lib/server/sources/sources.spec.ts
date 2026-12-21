@@ -368,7 +368,7 @@ describe('source keys', () => {
 });
 
 describe('runSources', () => {
-	function fakeAdmin() {
+	function fakeAdmin(paused: { source: string; reason: string | null }[] = []) {
 		const rpc = vi.fn(
 			(_fn: string, args: { p_listings: { external_id: string }[]; p_household: string }) =>
 				Promise.resolve({ data: { found: args.p_listings.length, new: 1 }, error: null })
@@ -376,7 +376,13 @@ describe('runSources', () => {
 		const insert = vi.fn<(row: unknown) => Promise<{ error: null }>>(() =>
 			Promise.resolve({ error: null })
 		);
-		const admin = { rpc, from: () => ({ insert }) };
+		const admin = {
+			rpc,
+			from: (table: string) =>
+				table === 'source_pause'
+					? { select: () => Promise.resolve({ data: paused, error: null }) }
+					: { insert }
+		};
 		return { admin, rpc, insert };
 	}
 
@@ -515,8 +521,65 @@ describe('runSources', () => {
 		]);
 		expect(rpc).not.toHaveBeenCalled();
 		expect(insert).toHaveBeenCalledWith(
-			expect.objectContaining({ source: 'boio', errors: null, found: null })
+			expect.objectContaining({ source: 'boio', errors: null, found: null, skipped: 'busy' })
 		);
+	});
+
+	it('does not ask a paused source and logs the run as paused', async () => {
+		const { admin, rpc, insert } = fakeAdmin([{ source: 'boio', reason: 'Asked us to stop' }]);
+		const fetchListings = vi.fn(() => Promise.resolve([listing('b1')]));
+		const paused: SourceAdapter = { name: 'boio', keyFor: () => 'exempelby', fetchListings };
+		const working: SourceAdapter = {
+			name: 'qasa',
+			keyFor: qasa.keyFor,
+			fetchListings: () => Promise.resolve([listing('s1')])
+		};
+
+		const results = await runSources(
+			admin as never,
+			fetch,
+			[paused, working],
+			[{ id: 'house-a', areas: [SIMRISHAMN] }]
+		);
+
+		expect(fetchListings).not.toHaveBeenCalled();
+		expect(results).toEqual([
+			{
+				source: 'boio',
+				found: 0,
+				new: 0,
+				error: null,
+				skipped: 'Asked us to stop',
+				paused: true
+			},
+			{ source: 'qasa', found: 1, new: 1, error: null }
+		]);
+		// Only the working source is saved, so nothing from the paused one is marked removed.
+		expect(rpc.mock.calls.map(([, args]) => args.p_listings.length)).toEqual([1]);
+		expect(insert).toHaveBeenCalledWith(
+			expect.objectContaining({ source: 'boio', errors: null, found: null, skipped: 'paused' })
+		);
+		expect(insert).toHaveBeenLastCalledWith(
+			expect.objectContaining({ source: 'qasa', found: 1, skipped: null })
+		);
+	});
+
+	it('skips a paused source for an area refresh too', async () => {
+		const { admin, rpc, insert } = fakeAdmin();
+		const fetchListings = vi.fn(() => Promise.resolve([listing('b1')]));
+		const results = await runSources(
+			admin as never,
+			fetch,
+			[{ name: 'boio', keyFor: () => 'exempelby', fetchListings }],
+			[{ id: 'house-a', areas: [SIMRISHAMN] }],
+			{ log: false, paused: new Map([['boio', null]]) }
+		);
+		expect(fetchListings).not.toHaveBeenCalled();
+		expect(rpc).not.toHaveBeenCalled();
+		expect(insert).not.toHaveBeenCalled();
+		expect(results).toEqual([
+			{ source: 'boio', found: 0, new: 0, error: null, skipped: '', paused: true }
+		]);
 	});
 
 	it('skips the log for a source no household uses, but clears it for every household', async () => {
@@ -592,7 +655,7 @@ describe('runSources', () => {
 					areas: [SIMRISHAMN, { name: 'Ystad', qasaArea: 'se/ystad', landlords: [] }]
 				}
 			],
-			{ log: false, store: true, reuseMinutes: 75 }
+			{ log: false, store: true, reuseMinutes: 75, paused: new Map() }
 		);
 
 		expect(query.in).toHaveBeenCalledWith('key', ['se/simrishamn', 'se/ystad']);

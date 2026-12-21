@@ -1,5 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database, FetchedSourceName, Json } from '#lib/supabase/database.types.ts';
+import type {
+	Database,
+	FetchedSourceName,
+	Json,
+	ScrapeRunSkipped
+} from '#lib/supabase/database.types.ts';
 import { boio } from './boio.ts';
 import { hkm } from './hkm.ts';
 import { mkbFastighet } from './mkb-fastighet.ts';
@@ -61,9 +66,30 @@ export type SourceResult = {
 	 * run's other keys were saved. Unset when the whole run failed.
 	 */
 	failedKeys?: string[];
-	/** Why the run was skipped (the source asked to slow down); nothing was changed. */
+	/**
+	 * Why the run was skipped (the source asked to slow down, or an admin's
+	 * reason for pausing it); nothing was changed.
+	 */
 	skipped?: string;
+	/** Set when the run was skipped because an admin paused the source (issue #120). */
+	paused?: true;
 };
+
+/**
+ * The sources an admin paused, with their reasons (issue #120). None when
+ * the read fails, for example before the migration is applied, so a broken
+ * read never stops the fetch.
+ */
+export async function loadPausedSources(
+	admin: SupabaseClient<Database>
+): Promise<Map<string, string | null>> {
+	const { data, error } = await admin.from('source_pause').select('source, reason');
+	if (error) {
+		console.error('Loading paused sources failed', error.message);
+		return new Map();
+	}
+	return new Map(data.map((row) => [row.source, row.reason]));
+}
 
 /** A household and the search areas it fetches for (spec 7.10). */
 export type HouseholdAreas = { id: string; areas: SourceArea[] };
@@ -168,6 +194,10 @@ function keysFor(adapter: SourceAdapter, areas: SourceArea[]): string[] {
  * unless `log` is false (a run for one household's changed areas, whose
  * counts would not describe the source).
  *
+ * A source an admin paused is not asked at all: its run is reported (and
+ * logged) as skipped, and its listings are left as they are. `paused` is
+ * read from `source_pause` unless given.
+ *
  * With `store`, what each key returned is kept in `source_fetch`. With
  * `reuseMinutes`, a key kept within that many minutes is taken from there
  * instead of being fetched again, so a run for changed areas only asks the
@@ -181,10 +211,17 @@ export async function runSources(
 	{
 		log = true,
 		store = false,
-		reuseMinutes
-	}: { log?: boolean; store?: boolean; reuseMinutes?: number } = {}
+		reuseMinutes,
+		paused
+	}: {
+		log?: boolean;
+		store?: boolean;
+		reuseMinutes?: number;
+		paused?: Map<string, string | null>;
+	} = {}
 ): Promise<SourceResult[]> {
 	const targets = households ?? (await loadHouseholdAreas(admin));
+	const pausedSources = paused ?? (await loadPausedSources(admin));
 	const results: SourceResult[] = [];
 
 	for (const adapter of adapters) {
@@ -197,69 +234,87 @@ export async function runSources(
 		const startedAt = new Date().toISOString();
 		const failures = new Map<string, string>();
 		let result: SourceResult;
-		try {
-			const byKey =
-				reuseMinutes && allKeys.length > 0
-					? await loadRecentFetches(admin, adapter, allKeys, reuseMinutes)
-					: new Map<string, NormalizedListing[]>();
-			const toFetch = allKeys.filter((key) => !byKey.has(key));
-			const saved =
-				adapter.reusesSaved && toFetch.length > 0 ? await loadSaved(admin, adapter) : undefined;
-			for (const key of toFetch) {
-				let listings: NormalizedListing[];
-				try {
-					listings = await adapter.fetchListings(key, fetcher, saved);
-				} catch (err) {
-					// A busy source stops the whole run; any other failure only this key.
-					if (err instanceof SourceBusy) throw err;
-					failures.set(key, err instanceof Error ? err.message : String(err));
-					continue;
+		if (pausedSources.has(adapter.name)) {
+			const reason = pausedSources.get(adapter.name) ?? '';
+			result = {
+				source: adapter.name,
+				found: 0,
+				new: 0,
+				error: null,
+				skipped: reason,
+				paused: true
+			};
+		} else {
+			try {
+				const byKey =
+					reuseMinutes && allKeys.length > 0
+						? await loadRecentFetches(admin, adapter, allKeys, reuseMinutes)
+						: new Map<string, NormalizedListing[]>();
+				const toFetch = allKeys.filter((key) => !byKey.has(key));
+				const saved =
+					adapter.reusesSaved && toFetch.length > 0 ? await loadSaved(admin, adapter) : undefined;
+				for (const key of toFetch) {
+					let listings: NormalizedListing[];
+					try {
+						listings = await adapter.fetchListings(key, fetcher, saved);
+					} catch (err) {
+						// A busy source stops the whole run; any other failure only this key.
+						if (err instanceof SourceBusy) throw err;
+						failures.set(key, err instanceof Error ? err.message : String(err));
+						continue;
+					}
+					byKey.set(key, listings);
+					if (store) await storeFetch(admin, adapter, key, listings);
 				}
-				byKey.set(key, listings);
-				if (store) await storeFetch(admin, adapter, key, listings);
-			}
 
-			const found = new Set<string>();
-			let added = 0;
-			for (const household of keysByHousehold) {
-				// A household with a failed key keeps what it has, so nothing is
-				// marked removed because one of its areas could not be read.
-				if (household.keys.some((key) => failures.has(key))) continue;
-				const byId = new Map<string, NormalizedListing>();
-				for (const key of household.keys) {
-					for (const listing of byKey.get(key) ?? []) byId.set(listing.external_id, listing);
+				const found = new Set<string>();
+				let added = 0;
+				for (const household of keysByHousehold) {
+					// A household with a failed key keeps what it has, so nothing is
+					// marked removed because one of its areas could not be read.
+					if (household.keys.some((key) => failures.has(key))) continue;
+					const byId = new Map<string, NormalizedListing>();
+					for (const key of household.keys) {
+						for (const listing of byKey.get(key) ?? []) byId.set(listing.external_id, listing);
+					}
+					for (const id of byId.keys()) found.add(id);
+
+					const { data, error } = await admin.rpc('ingest_listings', {
+						p_source: adapter.name,
+						p_listings: [...byId.values()] as unknown as Json,
+						p_household: household.id
+					});
+					if (error) throw new Error(`Saving failed: ${error.message}`);
+					added = Math.max(added, data.new);
 				}
-				for (const id of byId.keys()) found.add(id);
-
-				const { data, error } = await admin.rpc('ingest_listings', {
-					p_source: adapter.name,
-					p_listings: [...byId.values()] as unknown as Json,
-					p_household: household.id
-				});
-				if (error) throw new Error(`Saving failed: ${error.message}`);
-				added = Math.max(added, data.new);
+				result =
+					failures.size > 0
+						? {
+								source: adapter.name,
+								found: found.size,
+								new: added,
+								error: failureMessage(failures, allKeys.length).slice(0, 1000),
+								failedKeys: [...failures.keys()]
+							}
+						: { source: adapter.name, found: found.size, new: added, error: null };
+			} catch (err) {
+				const message = (err instanceof Error ? err.message : String(err)).slice(0, 1000);
+				result =
+					err instanceof SourceBusy
+						? { source: adapter.name, found: 0, new: 0, error: null, skipped: message }
+						: { source: adapter.name, found: 0, new: 0, error: message };
 			}
-			result =
-				failures.size > 0
-					? {
-							source: adapter.name,
-							found: found.size,
-							new: added,
-							error: failureMessage(failures, allKeys.length).slice(0, 1000),
-							failedKeys: [...failures.keys()]
-						}
-					: { source: adapter.name, found: found.size, new: added, error: null };
-		} catch (err) {
-			const message = (err instanceof Error ? err.message : String(err)).slice(0, 1000);
-			result =
-				err instanceof SourceBusy
-					? { source: adapter.name, found: 0, new: 0, error: null, skipped: message }
-					: { source: adapter.name, found: 0, new: 0, error: message };
 		}
-		if (result.skipped) console.warn(`Skipped ${adapter.name} this hour: ${result.skipped}`);
+		if (result.paused) console.info(`Skipped ${adapter.name}: paused by an admin`);
+		else if (result.skipped) console.warn(`Skipped ${adapter.name} this hour: ${result.skipped}`);
 
 		// A source no household uses is not reported.
 		if (allKeys.length === 0 && !result.error) continue;
+		const skipped: ScrapeRunSkipped | null = result.paused
+			? 'paused'
+			: result.skipped !== undefined
+				? 'busy'
+				: null;
 		results.push(result);
 		if (!log) continue;
 
@@ -268,9 +323,10 @@ export async function runSources(
 			started_at: startedAt,
 			finished_at: new Date().toISOString(),
 			// A skipped run is logged without counts, and not as a failure.
-			found: result.error || result.skipped ? null : result.found,
-			new: result.error || result.skipped ? null : result.new,
+			found: result.error || skipped ? null : result.found,
+			new: result.error || skipped ? null : result.new,
 			errors: result.error,
+			skipped,
 			// Which households a failure concerns, for their feed (#59).
 			keys: allKeys,
 			failed_keys: result.failedKeys ?? null

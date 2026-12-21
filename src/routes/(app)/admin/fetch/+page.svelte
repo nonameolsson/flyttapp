@@ -23,7 +23,23 @@
 		landlordNames.get(name) ??
 		(name in sourceLabel ? sourceLabel[name as FetchedSourceName]() : name);
 
+	const pausedNames = $derived(new Set(data.paused.map((pause) => pause.source)));
+	/** Sources that can be paused: every known one not already paused. */
+	const pausable = $derived(data.sources.filter((name) => !pausedNames.has(name)));
+
 	let running = $state(false);
+	/** The pause or resume form whose request is running. */
+	let pending = $state<string | null>(null);
+
+	const pausing =
+		(key: string): SubmitFunction =>
+		() => {
+			pending = key;
+			return async ({ update }) => {
+				await update();
+				pending = null;
+			};
+		};
 
 	const submitting: SubmitFunction = () => {
 		running = true;
@@ -48,7 +64,9 @@
 			<select name="source">
 				<option value="">{m.admin_fetch_all()}</option>
 				{#each data.sources as name (name)}
-					<option value={name}>{source(name)}</option>
+					<option value={name}>
+						{pausedNames.has(name) ? m.admin_paused_option({ source: source(name) }) : source(name)}
+					</option>
 				{/each}
 			</select>
 		</label>
@@ -85,6 +103,8 @@
 									<td>
 										{#if result.error}
 											<span class="error">{result.error}</span>
+										{:else if result.paused}
+											<span class="muted">{m.admin_paused_short()}</span>
 										{:else if result.skipped}
 											<span class="muted">{m.admin_skipped({ reason: result.skipped })}</span>
 										{:else}
@@ -97,6 +117,73 @@
 					</table>
 				</div>
 			{/if}
+		</div>
+	{/if}
+</section>
+
+<section class="card" aria-labelledby="admin-pause">
+	<h2 id="admin-pause">{m.admin_pause_title()}</h2>
+	<p class="muted small">{m.admin_pause_hint()}</p>
+	{#if pausable.length > 0}
+		<form method="POST" action="?/pause" use:enhance={pausing('pause')} class="run-form">
+			<label>
+				{m.admin_fetch_source()}
+				<select name="source" required>
+					{#each pausable as name (name)}
+						<option value={name}>{source(name)}</option>
+					{/each}
+				</select>
+			</label>
+			<label>
+				{m.admin_pause_reason()}
+				<input name="reason" maxlength="500" autocomplete="off" />
+			</label>
+			<button type="submit" disabled={pending === 'pause'}>{m.admin_pause_button()}</button>
+		</form>
+	{/if}
+	{#if form && 'pauseError' in form}
+		<p class="error" role="alert">{m.error_generic()}</p>
+	{:else if form && 'paused' in form && form.paused}
+		<p class="success" role="status">{m.admin_paused_done({ source: source(form.paused) })}</p>
+	{:else if form && 'resumed' in form && form.resumed}
+		<p class="success" role="status">{m.admin_resumed_done({ source: source(form.resumed) })}</p>
+	{/if}
+	{#if data.paused.length === 0}
+		<p class="muted">{m.admin_paused_none()}</p>
+	{:else}
+		<div class="table-wrap">
+			<table class="admin-table">
+				<thead>
+					<tr>
+						<th scope="col">{m.admin_col_source()}</th>
+						<th scope="col">{m.admin_col_paused_at()}</th>
+						<th scope="col">{m.admin_col_reason()}</th>
+						<td></td>
+					</tr>
+				</thead>
+				<tbody>
+					{#each data.paused as pause (pause.source)}
+						<tr>
+							<th scope="row">{source(pause.source)}</th>
+							<td class="nowrap">{formatTime(pause.paused_at)}</td>
+							<td>{pause.reason ?? '–'}</td>
+							<td>
+								<form method="POST" action="?/resume" use:enhance={pausing(pause.source)}>
+									<input type="hidden" name="source" value={pause.source} />
+									<button
+										type="submit"
+										class="secondary"
+										disabled={pending === pause.source}
+										aria-label={m.admin_resume_label({ source: source(pause.source) })}
+									>
+										{m.admin_resume_button()}
+									</button>
+								</form>
+							</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
 		</div>
 	{/if}
 </section>
@@ -127,6 +214,8 @@
 							<td>
 								{#if run.errors}
 									<span class="error">{run.errors}</span>
+								{:else if run.skipped === 'paused'}
+									<span class="muted">{m.admin_paused_short()}</span>
 								{:else if run.found === null}
 									<span class="muted">{m.admin_skipped_short()}</span>
 								{:else}

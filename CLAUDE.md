@@ -34,7 +34,9 @@ landlord adapters, and the ingest merges the same home from
 several sources into one listing (spec 5, `private.find_duplicate()`);
 admins split a wrong merge off or mark a broken listing removed under Admin >
 Annonser (`admin_find_listings()`, `admin_split_listing_source()`, issue #121;
-`listing.removed_by_admin_at` keeps the fetch from bringing it back).
+`listing.removed_by_admin_at` keeps the fetch from bringing it back), and
+pause a broken source under Admin > Hämtning (`source_pause`, issue #120;
+the fetch skips it and logs `scrape_run.skipped = 'paused'`).
 Finances and the landlord summary (spec 7.5, milestone 3) are built early
 too: finance profiles per member, a summary with chosen fields as a PDF and
 as share links that expire and can be revoked, a "Redo att söka" checklist of

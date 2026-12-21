@@ -569,6 +569,7 @@ export type Database = {
 					errors: string | null;
 					keys: string[] | null;
 					failed_keys: string[] | null;
+					skipped: ScrapeRunSkipped | null;
 				};
 				Insert: {
 					source: string;
@@ -579,7 +580,19 @@ export type Database = {
 					errors?: string | null;
 					keys?: string[] | null;
 					failed_keys?: string[] | null;
+					skipped?: ScrapeRunSkipped | null;
 				};
+				Update: never;
+				Relationships: [];
+			};
+			source_pause: {
+				Row: {
+					source: string;
+					reason: string | null;
+					paused_at: string;
+					paused_by: string | null;
+				};
+				Insert: never;
 				Update: never;
 				Relationships: [];
 			};
@@ -1040,6 +1053,18 @@ export type Database = {
 				Args: never;
 				Returns: boolean;
 			};
+			admin_source_pauses: {
+				Args: never;
+				Returns: SourcePause[];
+			};
+			admin_pause_source: {
+				Args: { p_source: string; p_reason?: string | null };
+				Returns: undefined;
+			};
+			admin_resume_source: {
+				Args: { p_source: string };
+				Returns: undefined;
+			};
 			admin_set_ai_enabled: {
 				Args: { p_enabled: boolean };
 				Returns: undefined;
@@ -1484,6 +1509,12 @@ export type AdminListing = {
 	/** How many households have the same home (the same source and external id). */
 	households: number;
 };
+
+/** Why a fetch run was skipped (scrape_run.skipped, issue #120). */
+export type ScrapeRunSkipped = 'paused' | 'busy';
+
+/** A listing source an admin paused (admin_source_pauses(), issue #120). */
+export type SourcePause = { source: string; reason: string | null; paused_at: string };
 
 /** The admin AI page's numbers (admin_ai_overview()). */
 export type AdminAiOverview = {

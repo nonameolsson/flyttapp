@@ -9,6 +9,8 @@ export type HealthRun = {
 	errors: string | null;
 	keys: string[] | null;
 	failed_keys: string[] | null;
+	/** Why the run was skipped ('paused' or 'busy'); missing in older callers. */
+	skipped?: string | null;
 };
 
 /**
@@ -36,7 +38,9 @@ export function householdKeys(areas: SourceArea[]): string[] {
  * the latest run of each source that fetched one of this household's keys,
  * which sources failed for this household, and when listings were last
  * fetched. A run that failed at other households' keys only is not a
- * failure here; one that failed as a whole is.
+ * failure here; one that failed as a whole is. A skipped run (a paused or
+ * busy source) clears an earlier failure but fetched nothing, so it does not
+ * count as a fetch.
  */
 export function sourceHealth(
 	runs: HealthRun[],
@@ -60,6 +64,7 @@ export function sourceHealth(
 
 	const lastFetchedAt =
 		[...latest.values()]
+			.filter((run) => !run.skipped)
 			.map((run) => run.finished_at)
 			.filter((at): at is string => at !== null)
 			.sort()
