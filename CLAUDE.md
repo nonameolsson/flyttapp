@@ -247,6 +247,13 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   listings, status history and notes in `src/lib/server/listing-chat.ts`
   (as the member, RLS) and the filtering, instructions and the answer's
   Markdown subset in `src/lib/listings/ask.ts`. Nothing of a chat is stored.
+  The third is wishes from a description (issue #158): on the wizard's
+  wishes step and under Sökning > Önskemål a member describes what they want,
+  `src/lib/server/describe-wishes.ts` (the `describe` form action on both
+  pages) asks the small model, and `src/lib/wishes/describe.ts` checks the
+  answer against the form's limits; `DescribeWishes.svelte` shows the
+  proposal, and the page's own form saves it (weights as `weight_*` fields,
+  `parseWeightOverrides()`).
   Admin > AI (`src/routes/(app)/admin/ai/`) has the off switch
   (`app_setting.ai_enabled`, read by `aiSwitchedOn()`), the summary counts
   (`admin_ai_overview()`) and `remakeListingSummary()`.

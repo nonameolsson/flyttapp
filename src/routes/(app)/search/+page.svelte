@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
 	import { beforeNavigate } from '$app/navigation';
@@ -7,7 +7,9 @@
 	import { formatRent } from '#lib/listings/labels.ts';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
-	import type { SearchInput, SettingsErrors, SettingsProblem } from '#lib/preferences.ts';
+	import type { SearchInput, SettingsErrors, SettingsProblem, Weights } from '#lib/preferences.ts';
+	import DescribeWishes from '#lib/wishes/DescribeWishes.svelte';
+	import { formValue, type DescribedWishes } from '#lib/wishes/describe.ts';
 	import { rentCutoff } from '#lib/scoring.ts';
 	import type { PageProps } from './$types';
 
@@ -25,7 +27,16 @@
 			: m.settings_radius_nearest()
 	);
 	// The wishes save as each field is set or left.
-	const save = new Autosave({ refresh: false });
+	const save = new Autosave({
+		refresh: false,
+		onResult: (result) => {
+			// Weights from a description go with one save; after it they are the saved ones.
+			if (result.type === 'success') describedWeights = {};
+		}
+	});
+
+	/** Weights from a used description proposal, sent with the next save (issue #158). */
+	let describedWeights = $state<Partial<Weights>>({});
 
 	/** The latest answer: from this visit's saves, or from a form post without JavaScript. */
 	let answer = $derived<Record<string, unknown> | null | undefined>(
@@ -102,6 +113,22 @@
 
 	onMount(read);
 
+	/** Puts a checked proposal in the fields and saves it, as if the member had typed it. */
+	async function applyDescribed(described: DescribedWishes) {
+		if (!sheet) return;
+		for (const [name, stored] of Object.entries(described.search)) {
+			const element = sheet.elements.namedItem(name);
+			if (!(element instanceof HTMLInputElement)) continue;
+			const value = formValue(name as keyof SearchInput, stored);
+			if (element.type === 'checkbox') element.checked = value === 'on';
+			else element.value = value;
+		}
+		describedWeights = { ...described.weights };
+		await tick();
+		read();
+		save.save();
+	}
+
 	// Leaving with a field the server refused would lose it: ask first.
 	beforeNavigate((navigation) => {
 		if (save.status !== 'invalid' && save.status !== 'failed') return;
@@ -176,6 +203,10 @@
 <h1>{m.search_nav_wishes()}</h1>
 <p class="intro">{m.search_wishes_intro()}</p>
 
+{#if data.describe}
+	<DescribeWishes mode="save" class="card" onapply={applyDescribed} />
+{/if}
+
 <!--
 	One form for the wishes. The form wraps the card, and fields outside the
 	<form> join it with form="search-form".
@@ -189,7 +220,11 @@
 		bind:this={sheet}
 		use:enhance={save.submit}
 		{@attach save.form}
-	></form>
+	>
+		{#each Object.entries(describedWeights) as [name, weight] (name)}
+			<input type="hidden" {name} value={weight} />
+		{/each}
+	</form>
 
 	<section class="card" aria-label={m.search_nav_wishes()}>
 		<div class="pair">

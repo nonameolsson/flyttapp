@@ -9,6 +9,13 @@ Datumen är dagen funktionen kom till main.
 Tryck på en bild på en bostads sida för att se den över hela skärmen.
 
 Svep eller använd pilarna för att bläddra, och stäng med krysset eller genom att trycka bredvid bilden. Appen hämtar en större version av bilden där källan har en, och Öppna originalet visar bilden som den ligger hos källan.
+## 2026-12-21 — Added — Önskemål med egna ord
+
+Beskriv vad du letar efter med egna ord, så fyller appen i dina önskemål och vikter.
+
+Skriv till exempel ”en lugn tvåa med trädgård nära centrum, högst 9 000 i månaden, från mars” under Sökning > Önskemål eller i steget om önskemål när du kommer igång. Du ser vad som fylls i och vad i texten som inte gick att använda innan något sparas. Texten läses av AI och sparas inte.
+
+Spec: 7.1. PR: #167.
 
 ## 2026-12-21 — Improved — Flödet på smala telefoner
 
