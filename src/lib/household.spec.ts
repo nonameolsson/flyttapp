@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { leftHouseholdNote, memberLeftNotice, MEMBERS_URL } from './household.ts';
+import {
+	AREAS_URL,
+	householdChangedNotice,
+	leftHouseholdNote,
+	memberLeftNotice,
+	MEMBERS_URL
+} from './household.ts';
 
 describe('leftHouseholdNote', () => {
 	it('says nothing when the person never left a household', () => {
@@ -35,5 +41,25 @@ describe('memberLeftNotice', () => {
 	it('falls back to “the other member” without a name', () => {
 		expect(memberLeftNotice(null, 'en').title).toBe('The other member left the household');
 		expect(memberLeftNotice('  ', 'sv').title).toBe('Den andra medlemmen har lämnat hushållet');
+	});
+});
+
+describe('householdChangedNotice', () => {
+	it('names who changed what, linking to where it is set', () => {
+		const name = householdChangedNotice('Sam', 'name', 'Vårt hem', 'sv');
+		const town = householdChangedNotice('Sam', 'town', 'Ystad', 'en');
+		expect(name.title).toContain('Sam');
+		expect(name.title).toContain('Vårt hem');
+		expect(name.url).toBe(MEMBERS_URL);
+		expect(town.title).toContain('Ystad');
+		expect(town.url).toBe(AREAS_URL);
+	});
+
+	it('works without a name, in each language', () => {
+		const sv = householdChangedNotice(null, 'town', 'Ystad', 'sv');
+		const en = householdChangedNotice('  ', 'town', 'Ystad', 'en');
+		expect(sv.title).toContain('Ystad');
+		expect(en.title).toContain('Ystad');
+		expect(sv.title).not.toBe(en.title);
 	});
 });

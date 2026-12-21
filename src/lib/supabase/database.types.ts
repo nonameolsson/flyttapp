@@ -1380,7 +1380,9 @@ export type NotificationKind =
 	/** A followed landlord's vacancy page changed without a new listing (issue #51). */
 	| 'vacancy_page'
 	/** The daily digest of new listings (spec 7.4). */
-	| 'digest';
+	| 'digest'
+	/** The other member's replay of the setup steps renamed the household or changed its town (spec 7.1). */
+	| 'household_changed';
 
 export type NotificationRow = {
 	id: string;
