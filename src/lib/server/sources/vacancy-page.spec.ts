@@ -3,6 +3,8 @@ import {
 	findAddress,
 	pageBlocks,
 	pageFingerprint,
+	pageText,
+	MAX_PAGE_TEXT,
 	parseVacancyPage,
 	vacancyPageAdapter
 } from './vacancy-page.ts';
@@ -136,9 +138,24 @@ describe('vacancyPageAdapter', () => {
 		const ok = vi.fn<typeof fetch>().mockResolvedValue(new Response(PAGE));
 		await adapter.fetchListings('pahitte_fastigheter', ok);
 		expect(adapter.fingerprint?.()).toBe(pageFingerprint(PAGE));
+		expect(adapter.pageText?.()).toBe(pageText(PAGE));
 		const failing = vi.fn<typeof fetch>().mockResolvedValue(new Response('', { status: 503 }));
 		await expect(adapter.fetchListings('pahitte_fastigheter', failing)).rejects.toThrow();
 		expect(adapter.fingerprint?.()).toBeNull();
+		expect(adapter.pageText?.()).toBeNull();
+	});
+});
+
+describe('pageText', () => {
+	it('keeps the text outside the homes, one block per line, as written', () => {
+		expect(pageText(PAGE)).toBe(
+			'Lediga lägenheter\nVälkomna att boka visning! Ring 0000-00 00 00.'
+		);
+	});
+
+	it('is cut to what the database keeps', () => {
+		const long = `<p>${'Lång text. '.repeat(5_000)}</p>`;
+		expect(pageText(long).length).toBe(MAX_PAGE_TEXT);
 	});
 });
 

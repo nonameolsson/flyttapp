@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Improved — Vad som ändrades på vakanssidan
+
+När en hyresvärd ni följer ändrar sin vakanssida utan att någon ny bostad kunde läsas ut, säger notisen nu i en mening vad som ändrades.
+
+Till exempel att en tvåa på Storgatan har lagts till. Meningen skrivs av AI och är märkt så. Ett tryck på notisen öppnar en sida med meningen och en knapp till hyresvärdens egen vakanssida. Går det inte att säga vad som ändrades står det som förut att du får titta själv.
+
+Spec: 7.4, 7.10. PR: #165.
+
 ## 2026-12-21 — Added — Önskemål med egna ord
 
 Beskriv vad du letar efter med egna ord, så fyller appen i dina önskemål och vikter.
