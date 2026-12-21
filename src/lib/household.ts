@@ -9,6 +9,9 @@ import type { Language, LeftHouseholdReason } from '#lib/supabase/database.types
 /** Where the member who stays is sent: the Members page. */
 export const MEMBERS_URL = '/settings/household';
 
+/** Where a changed town is seen: the search areas. */
+export const AREAS_URL = '/search/areas';
+
 /**
  * The note on /onboarding for someone who is no longer in a household, or
  * null when there is nothing to say. Who removed them is never shown.
@@ -44,5 +47,36 @@ export function memberLeftNotice(
 		title: name ? m.member_left_title({ name }, locale) : m.member_left_title_unnamed({}, locale),
 		body: m.member_left_body({}, locale),
 		url: MEMBERS_URL
+	};
+}
+
+/** What a replay of the setup steps changed for both members. */
+export type HouseholdChange = 'name' | 'town';
+
+/**
+ * The in-app notification for the other member when a replay of the setup
+ * steps renames the household or changes its town (spec 7.1), in their
+ * language, linking to where they can see it.
+ */
+export function householdChangedNotice(
+	changerName: string | null,
+	change: HouseholdChange,
+	value: string,
+	language: Language
+): { title: string; body: string; url: string } {
+	const locale = { locale: language };
+	const name = changerName?.trim();
+	const title =
+		change === 'name'
+			? name
+				? m.household_changed_name_title({ name, value }, locale)
+				: m.household_changed_title_unnamed_name({ value }, locale)
+			: name
+				? m.household_changed_town_title({ name, value }, locale)
+				: m.household_changed_town_title_unnamed({ value }, locale);
+	return {
+		title,
+		body: m.household_changed_body({}, locale),
+		url: change === 'name' ? MEMBERS_URL : AREAS_URL
 	};
 }

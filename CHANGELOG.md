@@ -4,6 +4,16 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Added — Visa introduktionen igen
+
+Gå igenom de första stegen en gång till utan att ta bort kontot.
+
+Tryck på Visa introduktionen under Inställningar > Konto, eller gå direkt till ett steg därifrån. Det du har sparat står ifyllt, steg du redan svarat på kan du hoppa över, och Avsluta introduktionen tar dig tillbaka när du vill.
+
+Inget raderas. Byter du hushållets namn eller ort gäller det er båda och den andra får en notis, och en ny ort hämtar från sina egna hyresvärdar. Dina andra enheter påverkas inte.
+
+Spec: 7.1.
+
 ## 2026-12-21 — Fixed — Tydligare tips i tomma fält
 
 Den ljusa hjälptexten i tomma fält, som exemplet i sökfältet, är lättare att läsa, särskilt i mörkt läge.

@@ -2527,8 +2527,21 @@ p {
 	margin: 0;
 }
 
-.card.export-data p {
+.card.export-data p,
+.card.restart-onboarding p {
 	margin: 0;
+}
+
+/* "Or go straight to a step": link buttons in a line that wraps. */
+.restart-jump {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: 0.75rem;
+}
+
+.restart-jump button.link {
+	min-height: 2.75rem;
 }
 
 .card.export-data a.button {
