@@ -1160,45 +1160,160 @@ li {
 	margin: 0;
 }
 
+/* On a phone the tab above already says Bostäder: the heading is only read
+   out, and its links move to the end of the count line. */
+.feed-count .phone-actions {
+	display: none;
+}
+
+@media (max-width: 39.99rem) {
+	.feed-header .feed-actions {
+		display: none;
+	}
+
+	.feed-header {
+		margin: 0;
+	}
+
+	.feed-count .phone-actions {
+		display: flex;
+		gap: 0.75rem;
+		margin-left: auto;
+	}
+
+	.feed-count .phone-actions a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.25rem;
+		color: var(--color-text);
+		text-underline-offset: 0.2em;
+	}
+
+	.feed-count .fetched {
+		margin-left: 0;
+	}
+
+	.feed-header .feed-title {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+}
+
 .feed-actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0.5rem;
 }
 
-.controls {
+/* Weights and filters: a sheet over the list. On a phone it rises from the
+   bottom and leaves the top of the list in view; on a wide screen it stands
+   at the right edge. The ground behind stays readable, so a slider visibly
+   re-ranks the tags. */
+dialog.sheet {
+	position: fixed;
+	inset: auto 0 0 0;
+	width: 100%;
+	max-width: none;
+	max-height: 52dvh;
+	margin: 0;
+	padding: 0 1rem calc(1rem + env(safe-area-inset-bottom));
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	background: var(--color-surface);
+	color: var(--color-text);
+	border: none;
+	border-top: 1px solid var(--color-keyline);
+	border-radius: var(--radius) var(--radius) 0 0;
+}
+
+dialog.sheet::backdrop {
+	background: color-mix(in srgb, var(--color-bg) 25%, transparent);
+}
+
+@media (min-width: 40rem) {
+	dialog.sheet {
+		inset: 0 0 0 auto;
+		width: 24rem;
+		max-height: none;
+		height: 100dvh;
+		border-top: none;
+		border-left: 1px solid var(--color-keyline);
+		border-radius: 0;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	dialog.sheet[open] {
+		animation: sheet-up 220ms cubic-bezier(0.16, 1, 0.3, 1);
+	}
+
+	@media (min-width: 40rem) {
+		dialog.sheet[open] {
+			animation-name: sheet-in;
+		}
+	}
+
+	@keyframes sheet-up {
+		from {
+			transform: translateY(1.5rem);
+			opacity: 0;
+		}
+	}
+
+	@keyframes sheet-in {
+		from {
+			transform: translateX(1.5rem);
+			opacity: 0;
+		}
+	}
+}
+
+.sheet-head {
+	position: sticky;
+	top: 0;
+	z-index: 1;
 	display: flex;
-	flex-wrap: wrap;
-	gap: 0 0.5rem;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+	margin: 0 -1rem;
+	padding: 0.25rem 1rem;
+	background: var(--color-surface);
+	border-bottom: 1px solid var(--color-border);
 }
 
-.controls details {
-	flex: 1 1 8rem;
-	padding: 0;
+.sheet-head h2 {
+	margin: 0;
+	font-size: 1.2rem;
 }
 
-.controls details[open] {
-	flex-basis: 100%;
-}
-
-/* The whole folded card is the tap target */
-.controls summary {
-	cursor: pointer;
-	font-size: 0.95rem;
+.sheet-head button.link {
 	min-height: 2.75rem;
-	padding: 0.6rem 0.85rem;
+	font-weight: 700;
 }
 
-.controls .panel {
-	padding: 0 0.85rem 1rem;
+.sheet-section h3 {
+	margin: 1rem 0 0.25rem;
+	font-size: 0.95rem;
 }
 
-.controls .panel > p:first-child {
-	margin-top: 0;
+.sheet-section > p {
+	margin: 0 0 0.5rem;
 }
 
 .weights form {
 	margin: 0.5rem 0 0;
+}
+
+/* Shortcuts are for a keyboard; a phone has none to offer. */
+@media (hover: none) {
+	.sheet .shortcuts {
+		display: none;
+	}
 }
 
 label.slider {
@@ -1260,51 +1375,80 @@ label.slider .muted {
 	margin: 0 0 0.5rem;
 }
 
-/* The feed's three views: one segmented strip of tab caps, the chosen one filled */
-.feed-views {
-	display: grid;
-	grid-auto-flow: column;
-	grid-auto-columns: 1fr;
-	margin: 0 0 0.75rem;
-	border: 1px solid var(--color-keyline);
+/* One feed control, the chip: a solid hairline at rest (the muted colour, at
+   least 3:1 on every ground), a tint and the text colour when on. No fills,
+   so nothing above the tags outweighs a score, and no dashes, which mean
+   missing data. */
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	min-height: 2.5rem;
+	margin: 0;
+	padding: 0.3rem 0.6rem;
+	font-family: var(--font-label);
+	font-size: 0.85rem;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--color-muted);
+	background: transparent;
+	border: 1px solid var(--color-muted);
 	border-radius: var(--radius);
-	background: var(--color-surface);
-	overflow: hidden;
+	cursor: pointer;
+}
+
+@media (hover: hover) {
+	.chip:hover {
+		color: var(--color-text);
+		background: color-mix(in srgb, var(--color-text) 6%, transparent);
+	}
+}
+
+.chip[aria-pressed='true'] {
+	color: var(--color-text);
+	border-color: var(--color-text);
+	background: color-mix(in srgb, var(--color-text) 10%, transparent);
+}
+
+.chip .view-count {
+	color: var(--color-carbon);
+}
+
+/* The views are tabs: the chosen one is underlined in the text colour. */
+.feed-views {
+	display: flex;
+	min-width: 0;
+	margin: 0;
+	border-bottom: 1px solid var(--color-border);
 }
 
 .feed-views button {
-	width: 100%;
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
-	justify-content: center;
-	gap: 0 0.4rem;
-	min-height: 3rem;
-	padding: 0.35rem 0.4rem;
+	gap: 0.35rem;
+	min-height: 2.75rem;
+	padding: 0.3rem 0.6rem;
 	background: transparent;
-	color: var(--color-accent);
+	color: var(--color-muted);
 	border: none;
-	border-right: 1px solid var(--color-keyline);
+	border-bottom: 2px solid transparent;
+	margin-bottom: -1px;
 	border-radius: 0;
 	font-size: 0.95rem;
 	letter-spacing: 0.08em;
 	line-height: 1.15;
 }
 
-.feed-views button:last-child {
-	border-right: none;
-}
-
 @media (hover: hover) {
 	.feed-views button:hover {
-		background: color-mix(in srgb, var(--color-keyline) 10%, transparent);
+		color: var(--color-text);
 	}
 }
 
-.feed-views button[aria-pressed='true'],
-.feed-views button:active {
-	background: var(--color-accent);
-	color: var(--color-accent-text);
+.feed-views button[aria-pressed='true'] {
+	color: var(--color-text);
+	border-bottom-color: var(--color-text);
 }
 
 .view-count {
@@ -1313,27 +1457,85 @@ label.slider .muted {
 	letter-spacing: 0;
 }
 
-/* The views and the Lista / Karta switch share a row; the switch wraps under them on a narrow phone */
+/* The views and Lista / Karta share one row */
 .feed-bar {
 	display: flex;
-	flex-wrap: wrap;
+	align-items: end;
+	justify-content: space-between;
 	gap: 0.5rem;
-	margin: 0 0 0.75rem;
+	margin: 0 0 0.6rem;
 }
 
 .feed-bar .feed-views {
-	margin: 0;
-	flex: 1 1 18rem;
+	flex: 1 1 auto;
 }
 
-.feed-bar .feed-layouts {
-	flex: 1 1 10rem;
+.feed-layouts {
+	display: flex;
+	flex: none;
+	gap: 0.25rem;
+	padding-bottom: 0.15rem;
 }
 
-@media (min-width: 40rem) {
-	.feed-bar .feed-layouts {
-		flex: 0 0 11rem;
+.feed-layouts .chip {
+	padding: 0.3rem 0.5rem;
+}
+
+/* On the narrowest phones the tabs and the switch keep one row by tightening */
+@media (max-width: 22rem) {
+	.feed-views button {
+		padding-inline: 0.4rem;
+		font-size: 0.85rem;
 	}
+
+	.feed-layouts .chip {
+		padding-inline: 0.35rem;
+		font-size: 0.8rem;
+	}
+}
+
+/* What shapes the list: weights and filters, new listings, the order */
+.feed-tools {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.4rem;
+	margin: 0 0 0.6rem;
+}
+
+.tools-open {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.tools-note {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	max-width: 12rem;
+	color: var(--color-text);
+	text-transform: none;
+	letter-spacing: 0;
+	font-family: var(--font-body);
+	font-weight: 400;
+}
+
+/* The order is a select dressed as a chip; it always names the current order */
+.chip.sort {
+	padding: 0;
+}
+
+.chip.sort select {
+	width: auto;
+	min-height: 2.5rem;
+	padding: 0.3rem 1.9rem 0.3rem 0.7rem;
+	border: none;
+	background-color: transparent;
+	font: inherit;
+	letter-spacing: inherit;
+	text-transform: inherit;
+	color: inherit;
+	cursor: pointer;
 }
 
 .map-loading {
@@ -1375,52 +1577,41 @@ label.slider .muted {
 	color: var(--color-carbon);
 }
 
-/* Hidden counts: tab caps that toggle */
-.feed-count button.count-toggle {
-	font-size: 0.8rem;
-	padding: 0.3rem 0.55rem;
+/* The count line's actions are links in the same caps */
+.feed-count button.link.count-toggle {
 	min-height: 2.25rem;
-	background: transparent;
-	color: var(--color-muted);
-	border: 1px dashed var(--color-border);
+	font: inherit;
+	letter-spacing: inherit;
+	text-transform: inherit;
+	color: var(--color-text);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
 }
 
-@media (hover: hover) {
-	.feed-count button.count-toggle:hover {
-		background: color-mix(in srgb, var(--color-keyline) 8%, transparent);
-	}
+.feed-count .fetched {
+	margin-left: auto;
 }
 
-.feed-count button.count-toggle[aria-pressed='true'] {
-	color: var(--color-accent);
-	border: 1px solid var(--color-keyline);
-}
-
-/* New listings: the one toggle that should catch the eye. At rest it keeps
-   the dashed border of the other toggles, so only a pressed toggle is solid;
-   pressed, it fills. */
-.feed-count button.count-toggle.count-new {
-	color: var(--color-accent);
-	border: 1px dashed var(--color-accent);
-}
-
-.feed-count button.count-toggle.count-new[aria-pressed='true'] {
-	color: var(--color-accent-text);
-	background: var(--color-accent);
-	border: 1px solid var(--color-accent);
-}
-
+/* Undo after save or hide: at the bottom of the screen, wherever the tag was */
 .undo-slip {
+	position: fixed;
+	left: 50%;
+	bottom: max(0.75rem, env(safe-area-inset-bottom));
+	z-index: 20;
+	transform: translateX(-50%);
+	width: min(calc(100% - 1.5rem), 36rem);
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	justify-content: space-between;
-	gap: 0.25rem 1rem;
+	gap: 0 1rem;
 	background: var(--color-surface);
 	border: 1px solid var(--color-keyline);
 	border-radius: var(--radius);
-	padding: 0.4rem 0.75rem;
-	margin-bottom: 0.75rem;
+	padding: 0.25rem 0.35rem 0.25rem 0.85rem;
+}
+
+.undo-slip > span {
+	flex: 1 1 12rem;
 }
 
 .undo-slip form {
@@ -1430,6 +1621,14 @@ label.slider .muted {
 .undo-slip button.link {
 	min-height: 2.75rem;
 	font-weight: 700;
+}
+
+.undo-slip button.close {
+	min-width: 2.75rem;
+	font-size: 1.25rem;
+	line-height: 1;
+	color: var(--color-muted);
+	text-decoration: none;
 }
 
 .card.empty {
@@ -1563,6 +1762,28 @@ label.slider .muted {
 
 .coupon button.stub[aria-expanded='true'] {
 	background: color-mix(in srgb, var(--color-carbon) 7%, transparent);
+}
+
+/* "Varför?" under the score: the stub opens the breakdown */
+.stub-why {
+	margin-top: 0.2rem;
+	padding-right: 0.7rem;
+	font-family: var(--font-label);
+	font-size: 0.75rem;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--color-muted);
+	background: var(--chevron) no-repeat right center / 0.5rem;
+}
+
+.coupon button.stub[aria-expanded='true'] .stub-why {
+	background-image: none;
+}
+
+.coupon.signed .stub-why {
+	color: var(--color-shell-muted);
+	background-image: none;
 }
 
 @media (hover: hover) {
@@ -1833,6 +2054,17 @@ label.slider .muted {
 
 .coupon-actions form {
 	margin: 0;
+}
+
+/* Hide stands at the far end of the row from Save */
+.coupon-actions {
+	flex: 1 0 100%;
+	justify-content: flex-end;
+}
+
+.coupon-actions .hide-form {
+	order: -1;
+	margin-right: auto;
 }
 
 /* Actions are tab caps with a full-height tap area */

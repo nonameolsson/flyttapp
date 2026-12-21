@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance } from '$app/forms';
 	import { replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -16,6 +17,7 @@
 	} from '#lib/listings/labels.ts';
 	import {
 		autoHidden,
+		changedWeights,
 		compareFeedItems,
 		filtersFromUrl,
 		filtersToUrl,
@@ -89,7 +91,7 @@
 	// seen since this device last opened the feed, at least a day back. The
 	// baseline is kept for the browser tab, so the marks survive opening a
 	// listing and coming back.
-	const alertIds = untrack(() => parseNewIds(page.url.searchParams.get('new')));
+	const alertIds = new SvelteSet(untrack(() => parseNewIds(page.url.searchParams.get('new'))));
 	let baseline = $state<string | null>(null);
 	onMount(() => {
 		const now = new Date();
@@ -105,6 +107,20 @@
 			baseline = newSince(null, now);
 		}
 	});
+
+	/** "Markera som sedda": nothing first seen until now counts as new any more. */
+	function markSeen() {
+		const seen = new Date().toISOString();
+		try {
+			sessionStorage.setItem('feed-new-since', seen);
+			localStorage.setItem('feed-last-visit', seen);
+		} catch {
+			// Private mode: the marks clear for this page only.
+		}
+		baseline = seen;
+		alertIds.clear();
+		filters = { ...filters, onlyNew: false };
+	}
 
 	const now = new Date();
 	const timeZone = untrack(() => data.preferences.time_zone);
@@ -122,6 +138,7 @@
 					// the landlord's rule (spec 7.2, 7.5).
 					cost: monthlyCost(listing, data.costs),
 					check: rentCheck(listing.rent_sek, data.rentLimit),
+					fromAlert: alertIds.has(listing.id),
 					isNew:
 						alertIds.has(listing.id) ||
 						(listing.status === 'new' &&
@@ -217,14 +234,91 @@
 	function clearFilters() {
 		filters = { ...filters, ...NO_FILTERS };
 	}
+
+	// Weights and filters open in a sheet over the list, so a slider visibly
+	// re-ranks the tags behind it (on a phone the top of the list stays in view).
+	let sheet = $state<HTMLDialogElement>();
+	let toolsNote = $derived(
+		[
+			filters.source ? sourceLabel[filters.source]() : null,
+			filters.type ? typeLabel[filters.type]() : null,
+			changedWeights(weights) > 0
+				? m.feed_tools_weights_changed({ count: changedWeights(weights) })
+				: null
+		]
+			.filter(Boolean)
+			.join(' · ')
+	);
+
+	function openSheet() {
+		// On a phone the sheet covers the lower half: bring the list's top up
+		// above it first, so the tags it re-ranks stay in sight.
+		if (matchMedia('(max-width: 39.99rem)').matches) {
+			document.getElementById('listings')?.scrollIntoView({ block: 'start' });
+		}
+		sheet?.showModal();
+	}
+
+	// The undo slip sits at the bottom of the screen and goes after a while.
+	$effect(() => {
+		if (!notice) return;
+		const shown = notice;
+		const timer = setTimeout(() => {
+			if (notice === shown) notice = null;
+		}, 8000);
+		return () => clearTimeout(timer);
+	});
+
+	/**
+	 * Keyboard shortcuts on a computer: j and k move between tags, s saves
+	 * and d (or h) hides the tag in focus.
+	 */
+	function onKeydown(event: KeyboardEvent) {
+		if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+		const target = event.target as HTMLElement | null;
+		if (target?.closest('input, select, textarea, [contenteditable], dialog')) return;
+		if (filters.layout !== 'list') return;
+		const titles = [...document.querySelectorAll<HTMLAnchorElement>('#listings .coupon-title')];
+		const current = (document.activeElement as HTMLElement | null)?.closest('.coupon');
+		const index = titles.findIndex((a) => a.closest('.coupon') === current);
+		const key = event.key.toLowerCase();
+		if (key === 'j' || key === 'k') {
+			const next = titles[key === 'j' ? index + 1 : Math.max(index - 1, 0)];
+			if (!next) return;
+			event.preventDefault();
+			next.focus();
+			next.scrollIntoView({ block: 'nearest' });
+		} else if ((key === 's' || key === 'd' || key === 'h') && current) {
+			const button = current.querySelector<HTMLButtonElement>(
+				key === 's' ? '.save-button' : '.hide-button'
+			);
+			if (!button) return;
+			event.preventDefault();
+			// Focus stays in the list once the action is done: on the same tag
+			// after a save, on the next one after a hide.
+			refocus = key === 's' ? titles[index] : (titles[index + 1] ?? titles[index - 1]);
+			button.click();
+		}
+	}
+
+	/** Where keyboard focus goes back to when a shortcut's save or hide is done. */
+	let refocus: HTMLElement | undefined;
+	$effect(() => {
+		if (!notice || !refocus) return;
+		const target = refocus;
+		refocus = undefined;
+		void tick().then(() => target.focus());
+	});
 </script>
+
+<svelte:window onkeydown={onKeydown} />
 
 <svelte:head>
 	<title>{m.feed_title()} · {m.app_name()}</title>
 </svelte:head>
 
 <div class="feed-header">
-	<h1>{m.feed_title()}</h1>
+	<h1 class="feed-title">{m.feed_title()}</h1>
 	<div class="feed-actions">
 		{#if data.askAvailable}
 			<a class="button secondary" href={resolve('/(app)/listings/ask')}>{m.ask_link()}</a>
@@ -252,6 +346,7 @@
 	</p>
 {/if}
 
+<!-- One row: the three views as tabs, and the list or the map. -->
 <div class="feed-bar">
 	<div class="feed-views" role="group" aria-label={m.feed_views_label()}>
 		{#each views as { view, label } (view)}
@@ -261,10 +356,11 @@
 			</button>
 		{/each}
 	</div>
-	<div class="feed-views feed-layouts" role="group" aria-label={m.feed_layout_label()}>
+	<div class="feed-layouts" role="group" aria-label={m.feed_layout_label()}>
 		{#each layouts as { layout, label } (layout)}
 			<button
 				type="button"
+				class="chip"
 				aria-pressed={filters.layout === layout}
 				onclick={() => showLayout(layout)}
 			>
@@ -274,51 +370,95 @@
 	</div>
 </div>
 
-<div class="controls">
-	<details class="card weights">
-		<summary>{m.weights_title()}</summary>
-		<div class="panel">
-			<p class="muted">{m.weights_intro()}</p>
-			<p class="muted small">
-				{m.weights_strong_match({ threshold: data.preferences.alert_threshold })}
-			</p>
-			<form
-				method="POST"
-				action="?/weights"
-				use:enhance={weightsSave.submit}
-				{@attach weightsSave.form}
-			>
-				{#each FACTORS as factor, i (factor)}
-					{@const field = WEIGHT_FIELDS[i]}
-					<label class="slider">
-						<span>
-							{factorLabel[factor]()}
-							<span class="muted">· {factorHint[factor]()}</span>
-						</span>
-						<span class="slider-row">
-							<input
-								type="range"
-								name={field}
-								min="0"
-								max="10"
-								step="1"
-								bind:value={weights[field]}
-							/>
-							<output>{weights[field]}</output>
-						</span>
-					</label>
-				{/each}
-				<p class="muted small">{m.weights_scale()}</p>
-				<SaveState save={weightsSave} invalid={m.error_generic()} />
-				<noscript><button type="submit">{m.weights_save()}</button></noscript>
-				{#if form?.weightsSaved}<p role="status" class="success">{m.weights_saved()}</p>{/if}
-			</form>
-		</div>
-	</details>
+<!-- What shapes the list: weights and filters (in a sheet), new listings, and the order. -->
+<div class="feed-tools">
+	<button
+		type="button"
+		class="chip tools-open"
+		aria-haspopup="dialog"
+		aria-controls="feed-sheet"
+		onclick={openSheet}
+	>
+		<span>{m.feed_tools_title()}</span>
+		{#if toolsNote}<span class="tools-note">· {toolsNote}</span>{/if}
+	</button>
+	{#if newCount > 0 || filters.onlyNew}
+		<button
+			type="button"
+			class="chip"
+			aria-pressed={filters.onlyNew}
+			onclick={() => (filters.onlyNew = !filters.onlyNew)}
+		>
+			{m.feed_new_chip()}
+			<span class="view-count">{newCount}</span>
+		</button>
+	{/if}
+	{#if filters.layout === 'list' && filters.view !== 'saved'}
+		<label class="chip sort">
+			<span class="visually-hidden">{m.feed_sort_label()}</span>
+			<select bind:value={filters.sort}>
+				<option value="score">{m.feed_sort_score()}</option>
+				<option value="newest">{m.feed_sort_newest()}</option>
+			</select>
+		</label>
+	{/if}
+</div>
 
-	<details class="card filters-panel" open={Boolean(filters.source || filters.type) || undefined}>
-		<summary>{m.feed_filters_title()}</summary>
-		<div class="panel filters">
+<dialog
+	id="feed-sheet"
+	class="sheet"
+	bind:this={sheet}
+	aria-labelledby="feed-sheet-title"
+	onclick={(event) => {
+		// A tap beside the sheet closes it.
+		if (event.target === sheet) sheet?.close();
+	}}
+>
+	<div class="sheet-head">
+		<h2 id="feed-sheet-title">{m.feed_tools_title()}</h2>
+		<button type="button" class="link" onclick={() => sheet?.close()}>{m.feed_sheet_done()}</button>
+	</div>
+	<section class="sheet-section" aria-labelledby="weights-title">
+		<h3 id="weights-title">{m.weights_title()}</h3>
+		<p class="muted">{m.weights_intro()}</p>
+		<p class="muted small">
+			{m.weights_strong_match({ threshold: data.preferences.alert_threshold })}
+		</p>
+		<form
+			method="POST"
+			action="?/weights"
+			use:enhance={weightsSave.submit}
+			{@attach weightsSave.form}
+		>
+			{#each FACTORS as factor, i (factor)}
+				{@const field = WEIGHT_FIELDS[i]}
+				<label class="slider">
+					<span>
+						{factorLabel[factor]()}
+						<span class="muted">· {factorHint[factor]()}</span>
+					</span>
+					<span class="slider-row">
+						<input
+							type="range"
+							name={field}
+							min="0"
+							max="10"
+							step="1"
+							bind:value={weights[field]}
+						/>
+						<output>{weights[field]}</output>
+					</span>
+				</label>
+			{/each}
+			<p class="muted small">{m.weights_scale()}</p>
+			<SaveState save={weightsSave} invalid={m.error_generic()} />
+			<noscript><button type="submit">{m.weights_save()}</button></noscript>
+			{#if form?.weightsSaved}<p role="status" class="success">{m.weights_saved()}</p>{/if}
+		</form>
+	</section>
+	<section class="sheet-section" aria-labelledby="filters-title">
+		<h3 id="filters-title">{m.feed_filters_title()}</h3>
+		<div class="filters">
 			<label>
 				{m.feed_filter_source()}
 				<select bind:value={filters.source}>
@@ -343,10 +483,12 @@
 				</button>
 			{/if}
 		</div>
-	</details>
-</div>
+	</section>
+	<p class="muted small shortcuts">{m.feed_shortcuts()}</p>
+</dialog>
 
 {#if notice}
+	<!-- At the bottom of the screen, so it is seen wherever the tag was. -->
 	<div class="undo-slip" role="status">
 		{#if notice.kind === 'saved'}
 			<span>{m.feed_saved_notice({ name: notice.name })}</span>
@@ -370,6 +512,14 @@
 				<button type="submit" class="link">{m.feed_undo()}</button>
 			</form>
 		{/if}
+		<button
+			type="button"
+			class="link close"
+			aria-label={m.feed_notice_close()}
+			onclick={() => (notice = null)}
+		>
+			×
+		</button>
 	</div>
 {/if}
 
@@ -381,6 +531,7 @@
 		view={filters.view}
 		{timeZone}
 		{now}
+		dateBy={filters.sort === 'newest' && filters.view !== 'saved' ? 'found' : 'posted'}
 		alertThreshold={data.preferences.alert_threshold}
 		incomeMultiple={data.costs.incomeMultiple}
 		headingLevel={filters.view === 'saved' ? 'h3' : 'h2'}
@@ -404,42 +555,40 @@
 	</section>
 {:else}
 	<div class="feed-count">
-		<!-- Read out when a toggle or filter changes what the list shows. -->
-		<span role="status">{m.feed_count({ shown: visible.length, total: inView.length })}</span>
-		{#if newCount > 0 || filters.onlyNew}
-			<button
-				type="button"
-				class="count-toggle count-new"
-				aria-pressed={filters.onlyNew}
-				onclick={() => (filters.onlyNew = !filters.onlyNew)}
-			>
-				{m.feed_new_toggle({ count: newCount })}
-			</button>
+		{#if visible.length > 0}
+			<!-- Read out when a toggle or filter changes what the list shows. -->
+			<span role="status">
+				{visible.length === 1 ? m.feed_count_one() : m.feed_count({ count: visible.length })}
+			</span>
+			{#if hiddenCount > 0}
+				<button
+					type="button"
+					class="link count-toggle"
+					aria-pressed={filters.showHidden}
+					onclick={() => (filters.showHidden = !filters.showHidden)}
+				>
+					{filters.showHidden ? m.feed_limits_hide() : m.feed_limits_show({ count: hiddenCount })}
+				</button>
+			{/if}
+			{#if filters.onlyNew && newCount > 0}
+				<button type="button" class="link count-toggle" onclick={markSeen}>
+					{m.feed_mark_seen()}
+				</button>
+			{/if}
+			{#if filters.noPosition}<span>{m.feed_no_position_filter()}</span>{/if}
+			{#if data.lastFetchedAt}
+				<span class="fetched">
+					{m.feed_fetched_at({ time: formatTime(data.lastFetchedAt, timeZone) })}
+				</span>
+			{/if}
 		{/if}
-		{#if filters.layout === 'list' && filters.view !== 'saved'}
-			<button
-				type="button"
-				class="count-toggle"
-				aria-pressed={filters.sort === 'newest'}
-				onclick={() => (filters.sort = filters.sort === 'newest' ? 'score' : 'newest')}
-			>
-				{m.feed_sort_newest()}
-			</button>
-		{/if}
-		{#if filters.noPosition}<span>{m.feed_no_position_filter()}</span>{/if}
-		{#if data.lastFetchedAt}
-			<span>{m.feed_fetched_at({ time: formatTime(data.lastFetchedAt, timeZone) })}</span>
-		{/if}
-		{#if hiddenCount > 0}
-			<button
-				type="button"
-				class="count-toggle"
-				aria-pressed={filters.showHidden}
-				onclick={() => (filters.showHidden = !filters.showHidden)}
-			>
-				{m.feed_hidden_toggle({ count: hiddenCount })}
-			</button>
-		{/if}
+		<!-- On a phone the header row is gone; its links end this line instead. -->
+		<span class="phone-actions">
+			{#if data.askAvailable}
+				<a href={resolve('/(app)/listings/ask')}>{m.ask_link()}</a>
+			{/if}
+			<a href={resolve('/(app)/listings/new')}>{m.feed_add_listing_short()}</a>
+		</span>
 	</div>
 
 	{#if visible.length === 0}
@@ -447,8 +596,18 @@
 			{#if filters.view === 'saved' && viewCounts.saved === 0}
 				<h2>{m.feed_saved_empty_title()}</h2>
 				<p>{m.feed_saved_empty()}</p>
+				<p>
+					<button type="button" class="secondary" onclick={() => showView('all')}>
+						{m.feed_show_all()}
+					</button>
+				</p>
 			{:else if filters.view === 'not_interested' && viewCounts.not_interested === 0}
 				<p>{m.feed_not_interested_empty()}</p>
+				<p>
+					<button type="button" class="secondary" onclick={() => showView('all')}>
+						{m.feed_show_all()}
+					</button>
+				</p>
 			{:else}
 				<p>{m.feed_none_match()}</p>
 			{/if}

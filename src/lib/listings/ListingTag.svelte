@@ -31,6 +31,8 @@
 		view: FeedView;
 		timeZone: string;
 		now: Date;
+		/** Which date the tag names: when the source posted it, or when the app found it. */
+		dateBy?: 'posted' | 'found';
 		/** The member's alert threshold, which makes a match "strong". */
 		alertThreshold: number;
 		/** The landlord's income multiple, for the rent check. */
@@ -54,6 +56,7 @@
 		view,
 		timeZone,
 		now,
+		dateBy = 'posted',
 		alertThreshold,
 		incomeMultiple,
 		compact = false,
@@ -66,7 +69,7 @@
 		onhidden
 	}: Props = $props();
 
-	let { listing, result, hidden, verdict: stamp, isNew, cost, check } = $derived(item);
+	let { listing, result, hidden, verdict: stamp, isNew, fromAlert, cost, check } = $derived(item);
 	let name = $derived(listingName(listing));
 
 	// The status: a stamp on the tag, one tap to the next step, and every
@@ -104,6 +107,10 @@
 	>
 		<span class="stub-label">{m.listing_box_score()}</span>
 		<span class="stub-score">{result.score}</span>
+		{#if !compact}
+			<!-- The stub opens the score's breakdown; this says so. -->
+			<span class="stub-why" aria-hidden="true">{m.feed_score_why()}</span>
+		{/if}
 		{#if listing.status === 'signed'}
 			<!-- The household's own home: the tag carries its key -->
 			<svg class="stub-key" viewBox="0 0 30 12" aria-hidden="true">
@@ -140,9 +147,11 @@
 		</p>
 		{#if !compact}
 			<p class="coupon-meta">
-				{m.listing_posted({
-					date: formatDay(postedAt(listing.sources, listing.first_seen_at), timeZone, now)
-				})}
+				{dateBy === 'found'
+					? m.listing_found({ date: formatDay(listing.first_seen_at, timeZone, now) })
+					: m.listing_posted({
+							date: formatDay(postedAt(listing.sources, listing.first_seen_at), timeZone, now)
+						})}
 				{#if listing.available_from}
 					· {m.listing_available_from({
 						date: formatShortDate(listing.available_from, timeZone, now)
@@ -159,14 +168,15 @@
 				{/if}
 			</p>
 		{/if}
-		{#if isNew || (listing.status === 'viewing_booked' && listing.viewingAt) || stamp || statusStamp}
+		{#if isNew || fromAlert || (listing.status === 'viewing_booked' && listing.viewingAt) || stamp || statusStamp}
 			<div class="stamps">
+				{#if fromAlert}<span class="stamp new">{m.listing_from_alert()}</span>{/if}
 				{#if statusStamp}
 					<span class="stamp status" class:ended>
 						{statusLabel[listing.status]()}
 					</span>
 				{/if}
-				{#if isNew}<span class="stamp new" {@attach landOnce(`${listing.id}:new`)}>
+				{#if isNew && !fromAlert}<span class="stamp new" {@attach landOnce(`${listing.id}:new`)}>
 						{m.listing_new()}
 					</span>{/if}
 				{#if listing.status === 'viewing_booked' && listing.viewingAt}
@@ -177,11 +187,7 @@
 					</span>
 				{/if}
 				{#if stamp === 'strong_match'}
-					<span
-						class="stamp good"
-						{@attach isNew && landOnce(`${listing.id}:good`)}
-						title={m.listing_strong_match_hint({ threshold: alertThreshold })}
-					>
+					<span class="stamp good" {@attach isNew && landOnce(`${listing.id}:good`)}>
 						{m.listing_strong_match()}
 					</span>
 				{:else if stamp === 'hidden_over_budget'}
@@ -293,6 +299,22 @@
 						<button type="submit" class="link save">{m.feed_show_again()}</button>
 					</form>
 				{:else}
+					<!-- Hide sits at the far end from Save, so a thumb cannot miss one for the other. -->
+					<form
+						class="hide-form"
+						method="POST"
+						action="?/hide"
+						use:enhance={() =>
+							async ({ result, update }) => {
+								await update();
+								if (result.type === 'success') onhidden?.();
+							}}
+					>
+						<input type="hidden" name="id" value={listing.id} />
+						<button type="submit" class="link hide-button">
+							{m.feed_hide()}
+						</button>
+					</form>
 					{#if listing.status === 'new'}
 						<form
 							method="POST"
@@ -325,20 +347,6 @@
 							bind:pick={statusPick}
 						/>
 					{/if}
-					<form
-						method="POST"
-						action="?/hide"
-						use:enhance={() =>
-							async ({ result, update }) => {
-								await update();
-								if (result.type === 'success') onhidden?.();
-							}}
-					>
-						<input type="hidden" name="id" value={listing.id} />
-						<button type="submit" class="link">
-							{m.feed_hide()}
-						</button>
-					</form>
 				{/if}
 			</div>
 		</div>

@@ -50,6 +50,8 @@ export type FeedItem = {
 	cost: MonthlyCost | null;
 	check: RentCheck | null;
 	isNew: boolean;
+	/** From the alert or digest that opened the feed (`?new=`): pinned first. */
+	fromAlert?: boolean;
 };
 
 /**
@@ -94,6 +96,25 @@ export function newSince(previousVisit: string | null, now: Date): string {
 	if (!previousVisit || Number.isNaN(Date.parse(previousVisit))) return dayBack;
 	const previous = new Date(previousVisit).toISOString();
 	return previous < dayBack ? previous : dayBack;
+}
+
+/** The weights a new member starts with (user_preferences defaults). */
+export const DEFAULT_WEIGHTS: Readonly<Record<string, number>> = {
+	weight_price: 5,
+	weight_size: 5,
+	weight_freshness: 5,
+	weight_condition: 5,
+	weight_outdoor: 5,
+	weight_distance: 5,
+	weight_move_in: 5,
+	weight_commute: 0
+};
+
+/** How many of the member's weights differ from where everyone starts. */
+export function changedWeights(weights: Readonly<Record<string, number>>): number {
+	return Object.entries(DEFAULT_WEIGHTS).filter(
+		([field, value]) => field in weights && Number(weights[field]) !== value
+	).length;
 }
 
 /** The feed's order: best match first (the default), or newest first. */

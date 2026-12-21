@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	autoHidden,
+	changedWeights,
 	compareFeedItems,
 	filtersFromUrl,
 	filtersToUrl,
@@ -61,6 +62,23 @@ describe('newSince', () => {
 	it('reaches a day back on the first visit', () => {
 		expect(newSince(null, now)).toBe('2026-12-18T12:00:00.000Z');
 		expect(newSince('not a date', now)).toBe('2026-12-18T12:00:00.000Z');
+	});
+});
+
+describe('changedWeights', () => {
+	it('counts the weights that differ from where everyone starts', () => {
+		const start = {
+			weight_price: 5,
+			weight_size: 5,
+			weight_freshness: 5,
+			weight_condition: 5,
+			weight_outdoor: 5,
+			weight_distance: 5,
+			weight_move_in: 5,
+			weight_commute: 0
+		};
+		expect(changedWeights(start)).toBe(0);
+		expect(changedWeights({ ...start, weight_price: 10, weight_commute: 3 })).toBe(2);
 	});
 });
 

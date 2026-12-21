@@ -6,9 +6,9 @@ Datumen är dagen funktionen kom till main.
 
 ## 2026-12-21 — Improved — Se vad som är nytt i flödet
 
-Det är lättare att se vad som har kommit: tryck på Nya bostäder överst i Bostäder för att bara se dem.
+Det är lättare att se vad som har kommit: tryck på Nya överst i Bostäder för att bara se de nya bostäderna.
 
-En bostad räknas som ny om den kom efter ditt förra besök, och alltid ett dygn, så märkningen Ny försvinner inte bara för att du tittade in snabbt. Tryck på Nyast först för att sortera listan efter när bostäderna dök upp i stället för efter poäng.
+En bostad räknas som ny om den kom efter ditt förra besök, och alltid ett dygn, så märkningen Ny försvinner inte bara för att du tittade in snabbt. Välj Nyast först för att sortera efter när bostäderna dök upp. På telefonen börjar listan nu nästan direkt under flikarna: vikter och filter öppnas i ett blad över listan, så att du ser hur den sorteras om. Ångra efter Dölj visas längst ner på skärmen, och Dölj står längre ifrån Spara.
 
 Spec: 7.2. PR: #166.
 
