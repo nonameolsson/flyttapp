@@ -4,6 +4,22 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Improved — Meddelandet till hyresvärden
+
+Meddelandet på en bostad minns din mall och ditt språk och visar hela brevet först.
+
+Mall, språk och länk ligger på en rad ovanför texten, och nästa bostad börjar med den mall och det språk du senast kopierade med. Kopiera och öppna hos annonsen öppnar bara annonsen när texten verkligen är kopierad. Byter du länk byts den i din egen text, och appen säger till när länken snart slutar gälla. Efter Spara som skickat stämplas meddelandet som skickat, med status Ansökt, och Nej, inte än stänger frågan.
+
+Spec: 7.6.
+
+## 2026-12-21 — Added — Skriv ansökan med AI
+
+Låt AI skriva om meddelandet till hyresvärden till en personlig ansökan för just den bostaden.
+
+Tryck på Skriv med AI under meddelandet på en bostad och välj vilka uppgifter AI får använda, från början samma som i er sparade sammanfattning. Utkastet hamnar i rutan på meddelandets språk, och du läser och ändrar det innan du skickar, eller ångrar det. Bara meddelandet, annonsen och uppgifterna du valt skickas till AI-tjänsten, och inget sparas. Byter du mall, språk eller länk kan du ångra det, och texten finns kvar om du går till annonsen för att klistra in den. Huvudknappen kopierar meddelandet och öppnar annonsen i ett steg, och Skriv till hyresvärden överst på bostaden tar dig dit.
+
+Spec: 7.6.
+
 ## 2026-12-21 — Added — Visa introduktionen igen
 
 Gå igenom de första stegen en gång till utan att ta bort kontot.

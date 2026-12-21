@@ -259,6 +259,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   answer against the form's limits; `DescribeWishes.svelte` shows the
   proposal, and the page's own form saves it (weights as `weight_*` fields,
   `parseWeightOverrides()`).
+  The fourth is the application draft (issue #22, spec 7.6): "Skriv med AI"
+  in the listing's `MessageComposer.svelte` posts `?/draft`;
+  `src/lib/listings/draft.ts` (prompt, form, checks) and
+  `src/lib/server/application-draft.ts` (as the member, finance facts only
+  from `preview_summary()` for the ticked fields). Nothing is saved.
   Admin > AI (`src/routes/(app)/admin/ai/`) has the off switch
   (`app_setting.ai_enabled`, read by `aiSwitchedOn()`), the summary counts
   (`admin_ai_overview()`) and `remakeListingSummary()`.
