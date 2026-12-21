@@ -89,7 +89,6 @@ export type HealthProblems = {
 	cron: boolean;
 	/** The hourly job's latest call to the app failed. */
 	http: boolean;
-	total: number;
 };
 
 /** Everything on the health page that needs someone to act. Unknown is not a problem. */
@@ -108,13 +107,7 @@ export function healthProblems(
 			!!latest.error ||
 			latest.status_code === null ||
 			latest.status_code >= 300);
-	return {
-		env: envCount,
-		migrations: migrationCount,
-		cron,
-		http,
-		total: envCount + migrationCount + Number(cron) + Number(http)
-	};
+	return { env: envCount, migrations: migrationCount, cron, http };
 }
 
 /**
