@@ -24,6 +24,7 @@ import { documentStates, readReply, replyAvailable } from '#lib/server/landlord-
 import { saveNote, saveStatus } from '#lib/server/listing-changes.ts';
 import { isDay } from '#lib/listings/reply.ts';
 import { ensureListingSummary, textHash } from '#lib/server/listing-summary.ts';
+import { loadSurroundings } from '#lib/server/surroundings.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
 import type { ListingRedFlag } from '#lib/supabase/database.types.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -165,6 +166,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		},
 		// Streamed: missing travel times are computed first, which can take a moment (spec 7.8).
 		travel: loadListingTravel(locals.supabase, listing),
+		// Streamed: what is around the home (spec 7.18), looked up now if it is missing.
+		surroundings: loadSurroundings(locals.supabase, listing),
 		// Why the AI rated the condition as it did (issue #18), for the breakdown.
 		conditionReason:
 			listing_condition?.text_hash === textHash(listing.title, listing.description)

@@ -3,6 +3,7 @@
 // regenerate with `npx supabase gen types typescript --local` once a local
 // stack is running, and keep the file in step with new migrations.
 import type { JobRunRow } from '#lib/job-runs.ts';
+import type { MapFeature } from '#lib/surroundings.ts';
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -635,6 +636,25 @@ export type Database = {
 					minutes: number | null;
 					distance_m: number | null;
 					computed_at?: string;
+				};
+				Update: never;
+				Relationships: [];
+			};
+			/** Server only (secret key); members read it through listing_surroundings(). */
+			surroundings: {
+				Row: {
+					cell_lat: number;
+					cell_lng: number;
+					features: MapFeature[] | null;
+					fetched_at: string | null;
+					attempted_at: string;
+				};
+				Insert: {
+					cell_lat: number;
+					cell_lng: number;
+					features?: MapFeature[] | null;
+					fetched_at?: string | null;
+					attempted_at?: string;
 				};
 				Update: never;
 				Relationships: [];
@@ -1362,6 +1382,22 @@ export type Database = {
 					lng: number;
 					mode: TravelMode;
 				}[];
+			};
+			/** What is saved around one of the household's listings (spec 7.18); nulls before the first lookup. */
+			listing_surroundings: {
+				Args: { p_listing: string };
+				Returns: {
+					cell_lat: number;
+					cell_lng: number;
+					features: MapFeature[] | null;
+					fetched_at: string | null;
+					attempted_at: string | null;
+				}[];
+			};
+			/** Server only (secret key): places to look up next (spec 7.18). */
+			pending_surroundings: {
+				Args: { p_limit?: number };
+				Returns: { cell_lat: number; cell_lng: number }[];
 			};
 			search_towns: {
 				Args: { p_query: string };

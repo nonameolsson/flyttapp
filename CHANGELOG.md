@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Added — Så är området runt bostaden
+
+Se på bostadens sida vad som finns nära, vad som kan höras och när solen når balkongen.
+
+Under Om området står avståndet fågelvägen till närmaste förskola, skola, mataffär, apotek, park eller strand och busshållplats, och om en större väg, järnväg eller bar ligger nära. Välj åt vilket håll balkongen eller fönstren vetter, så ser du möjliga soltimmar i mars, juni och december. Uppgifterna kommer från OpenStreetMap, som kan sakna saker, och de påverkar inte poängen.
+
+Spec: 7.18.
+
 ## 2026-12-21 — Added — Skillnaderna i korthet när ni jämför
 
 Tryck på Sammanfatta skillnaderna när du jämför bostäder, så skriver AI några meningar om det som spelar roll för er båda.

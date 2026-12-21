@@ -41,6 +41,7 @@
 		type MoveInLine
 	} from '#lib/costs.ts';
 	import RentCheckBadge from '#lib/listings/RentCheckBadge.svelte';
+	import AboutArea from '#lib/surroundings/AboutArea.svelte';
 	import TravelTimes from '#lib/places/TravelTimes.svelte';
 	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
@@ -929,6 +930,17 @@
 					<p class="warning small" role="status">{m.error_generic()}</p>
 				{/await}
 			</div>
+			{#if listing.lat !== null && listing.lng !== null}
+				<div class="part">
+					<h3>{m.area_title()}</h3>
+					<AboutArea
+						listingId={listing.id}
+						lat={listing.lat}
+						lng={listing.lng}
+						profile={data.surroundings}
+					/>
+				</div>
+			{/if}
 			{#if listing.description}
 				<div class="part">
 					<h3 class="visually-hidden">{m.listing_description_title()}</h3>
