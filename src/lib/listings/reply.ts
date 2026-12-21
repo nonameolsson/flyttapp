@@ -7,6 +7,7 @@
 // stored.
 import { z } from 'zod';
 import { APPLICATION_ITEMS } from '#lib/finance/readiness.ts';
+import { STATUSES, stepIndex } from '#lib/listings/status.ts';
 import type { ApplicationItem, ListingStatusName } from '#lib/supabase/database.types.ts';
 
 /** The longest reply read; an email with a short thread under it fits. */
@@ -210,18 +211,24 @@ export function normalizeReply(answer: ReplyAnswer, text: string, today: string)
 }
 
 /**
- * The status the reply suggests, or null when it changes nothing. A viewing is
- * suggested also when one is booked, since its time may be new. A last
- * application day on a listing nobody has saved suggests saving it: only saved
+ * The status the reply suggests, or null when it changes nothing. Never a step
+ * back: a viewing after an offer, or an offer or a rejection after a contract,
+ * leaves the status alone. A viewing is suggested also when one is booked, if
+ * the reply gives a day, since its time may be new; without one, saving would
+ * only erase the time already there. A last application day on a listing nobody has saved suggests saving it: only saved
  * listings are reminded of their last day (spec 7.7).
  */
 export function suggestedStatus(
 	reply: ReadReply,
 	current: ListingStatusName
 ): Extract<ListingStatusName, 'saved' | 'viewing_booked' | 'offered' | 'rejected'> | null {
-	if (reply.kind === 'rejection') return current === 'rejected' ? null : 'rejected';
-	if (reply.kind === 'offer') return current === 'offered' ? null : 'offered';
-	if (reply.kind === 'viewing' || reply.viewings.length > 0) return 'viewing_booked';
+	if (reply.kind === 'rejection')
+		return ['rejected', 'declined', 'signed'].includes(current) ? null : 'rejected';
+	if (reply.kind === 'offer') return stepIndex(current) >= stepIndex('offered') ? null : 'offered';
+	if (reply.kind === 'viewing' || reply.viewings.length > 0) {
+		if (current === 'viewing_booked') return reply.viewings.length > 0 ? current : null;
+		return stepIndex(current) > stepIndex('viewing_booked') ? null : 'viewing_booked';
+	}
 	if (reply.lastDay?.purpose === 'apply' && current === 'new') return 'saved';
 	return null;
 }
@@ -237,4 +244,83 @@ export function statusQuote(reply: ReadReply): string | null {
  */
 export function viewingValue(day: string, time: string): string {
 	return day && time ? `${day}T${time}` : '';
+}
+
+/** How long a reply is kept on the device when the member never says they are done. */
+const KEPT_DAYS = 7;
+const KEPT_PREFIX = 'flyttapp:reply:';
+
+/**
+ * What the field keeps on this device (localStorage) until the member is done,
+ * so a phone that reloads the page loses nothing. It can hold a landlord's
+ * name and contact details, so it never leaves the device, is dropped after a
+ * week and is cleared at sign-out (`dropKeptReplies()` on the login page).
+ */
+const keptReplySchema = z.object({
+	at: z.number(),
+	text: z.string(),
+	pasting: z.boolean(),
+	reply: z
+		.object({
+			kind: z.enum(REPLY_KINDS),
+			quote: z.string().nullable(),
+			viewings: z.array(
+				z.object({ date: z.string(), time: z.string().nullable(), quote: z.string() })
+			),
+			lastDay: z
+				.object({ date: z.string(), purpose: z.enum(['apply', 'answer']), quote: z.string() })
+				.nullable(),
+			documents: z.array(
+				z.object({
+					item: z.enum(APPLICATION_ITEMS).nullable(),
+					name: z.string(),
+					quote: z.string()
+				})
+			),
+			summary: z.string()
+		})
+		.nullable(),
+	savedStatus: z.enum(STATUSES).nullable(),
+	picked: z.number().nullable(),
+	viewingDay: z.string(),
+	viewingTime: z.string(),
+	lastDay: z.string(),
+	note: z.string(),
+	noteId: z.string().nullable(),
+	saved: z.object({
+		status: z.string().optional(),
+		lastDay: z.string().optional(),
+		note: z.string().optional()
+	})
+});
+
+export type KeptReply = z.infer<typeof keptReplySchema>;
+
+/** Per member as well as per listing: two members may share a device. */
+export function keptReplyKey(userId: string, listingId: string): string {
+	return `${KEPT_PREFIX}${userId}:${listingId}`;
+}
+
+/** The kept state, or null when there is none, it is too old or it does not fit any more. */
+export function parseKeptReply(raw: string | null, now: number): KeptReply | null {
+	if (!raw) return null;
+	try {
+		const kept = keptReplySchema.safeParse(JSON.parse(raw));
+		return kept.success && now - kept.data.at < KEPT_DAYS * DAY_MS ? kept.data : null;
+	} catch {
+		return null;
+	}
+}
+
+/** Removes replies kept on this device: those past their week, or every one when signed out. */
+export function dropKeptReplies(
+	storage: Pick<Storage, 'length' | 'key' | 'getItem' | 'removeItem'>,
+	which: 'old' | 'all',
+	now = Date.now()
+): void {
+	const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
+	for (const key of keys) {
+		if (!key?.startsWith(KEPT_PREFIX)) continue;
+		if (which === 'all' || !parseKeptReply(storage.getItem(key), now)) storage.removeItem(key);
+	}
 }

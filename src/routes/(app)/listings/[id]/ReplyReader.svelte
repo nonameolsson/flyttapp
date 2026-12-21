@@ -3,9 +3,11 @@
 	// suggests a status, a viewing time, a last day and the documents asked
 	// for, each with the landlord's own words. Nothing is saved until the
 	// member saves that suggestion, through the page's own form actions, so the
-	// history and the reminders work as when it is typed in. The listing page
-	// puts this under its own heading, in a fold.
-	import { tick } from 'svelte';
+	// history and the reminders work as when it is typed in. Until the member is
+	// done, the text and what they filled in stay on this device, so a phone
+	// that reloads the page loses nothing. The listing page puts this under its
+	// own heading, in a fold.
+	import { onMount, tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
@@ -14,9 +16,13 @@
 	import { formatNumber, statusLabel } from '#lib/listings/labels.ts';
 	import {
 		MAX_REPLY_CHARS,
+		dropKeptReplies,
+		keptReplyKey,
+		parseKeptReply,
 		statusQuote,
 		suggestedStatus,
 		viewingValue,
+		type KeptReply,
 		type ReadReply,
 		type ReplyKind,
 		type ReplyViewing
@@ -26,35 +32,56 @@
 	import type { ApplicationItem, ListingStatusName } from '#lib/supabase/database.types.ts';
 
 	type Props = {
+		listingId: string;
+		userId: string;
 		status: ListingStatusName;
+		/** The booked viewing as local time (YYYY-MM-DDTHH:MM), or empty. */
+		viewing: string;
 		/** Display names by member id. */
 		members: Record<string, string>;
+		/** Called when a kept reply was brought back, so the page can open the fold. */
+		onresume: () => void;
+		/** Takes the member to the page's own status steps. */
+		onstatus: () => void;
 	};
 
 	type DocumentState = { item: ApplicationItem; ready: boolean; missing: string[] };
 	type Part = 'status' | 'lastDay' | 'note';
 
-	let { status, members }: Props = $props();
+	let { listingId, userId, status, viewing, members, onresume, onstatus }: Props = $props();
 
 	let text = $state('');
+	/** The paste form gives way to the suggestions once a reply is read. */
+	let pasting = $state(true);
 	let reading = $state(false);
 	let problem = $state<string | null>(null);
 	/** The problem is with the text itself, not with reading it. */
 	let textInvalid = $state(false);
 	let reply = $state.raw<ReadReply | null>(null);
 	let documents = $state.raw<DocumentState[]>([]);
-	/** Kept from when the reply was read: saving it changes the listing's own status. */
-	let suggestion = $state<ReturnType<typeof suggestedStatus>>(null);
+	/** Kept once saved: saving it changes the listing's own status. */
+	let savedStatus = $state<ListingStatusName | null>(null);
+	let suggestion = $derived(savedStatus ?? (reply && suggestedStatus(reply, status)));
+	/** Which of several proposed times the member chose; none until they do. */
+	let picked = $state<number | null>(null);
 	// Two fields, so a day the landlord gave without a time is kept.
 	let viewingDay = $state('');
 	let viewingTime = $state('');
 	let lastDay = $state('');
 	let note = $state('');
+	/** The saved note, so a corrected one replaces it. */
+	let noteId = $state<string | null>(null);
 
 	let saving = $state<Part | null>(null);
 	let failed = $state<Part | null>(null);
 	/** What each saved suggestion says in place of its form. */
 	let saved = $state<Partial<Record<Part, string>>>({});
+
+	/** The answer to the landlord that was copied, or that could not be. */
+	let copied = $state<'done' | 'failed' | null>(null);
+
+	/** The part whose saved line takes the focus; one brought back after a reload does not. */
+	let justSaved: Part | null = null;
 
 	let result = $state<HTMLElement>();
 	let field = $state<HTMLTextAreaElement>();
@@ -68,8 +95,8 @@
 	};
 
 	/** With the weekday, so a wrongly read date is easy to spot. */
-	function dayText(day: string): string {
-		return new Intl.DateTimeFormat(getLocale() === 'en' ? 'en-GB' : 'sv-SE', {
+	function dayText(day: string, language: string = getLocale()): string {
+		return new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'sv-SE', {
 			weekday: 'long',
 			day: 'numeric',
 			month: 'long',
@@ -82,6 +109,30 @@
 		return option.time
 			? m.reply_viewing_time({ day, time: option.time })
 			: m.reply_viewing_day_only({ day });
+	}
+
+	/** A status in words, with the viewing's day and time when it has them. */
+	function statusText(name: ListingStatusName, at: string): string {
+		const label = statusLabel[name]();
+		if (name !== 'viewing_booked' || !at) return label;
+		const [day, time] = at.split('T');
+		return `${label}, ${m.reply_viewing_time({ day: dayText(day), time })}`;
+	}
+
+	/** In Swedish in either language, as the message to the landlord starts out. */
+	let answerText = $derived(
+		viewingDay && viewingTime
+			? m.reply_answer_text({ day: dayText(viewingDay, 'sv'), time: viewingTime }, { locale: 'sv' })
+			: ''
+	);
+
+	async function copyAnswer() {
+		try {
+			await navigator.clipboard.writeText(answerText);
+			copied = 'done';
+		} catch {
+			copied = 'failed';
+		}
 	}
 
 	function errorText(code: unknown): string {
@@ -98,6 +149,7 @@
 	}
 
 	function pickViewing(option: ReplyViewing | undefined) {
+		copied = null;
 		viewingDay = option?.date ?? '';
 		viewingTime = option?.time ?? '';
 	}
@@ -105,8 +157,11 @@
 	function show(read: ReadReply, states: DocumentState[]) {
 		reply = read;
 		documents = states;
-		suggestion = suggestedStatus(read, status);
-		pickViewing(read.viewings[0]);
+		savedStatus = null;
+		noteId = null;
+		// One proposed time is filled in; between several the member chooses.
+		picked = null;
+		pickViewing(read.viewings.length === 1 ? read.viewings[0] : undefined);
 		lastDay = read.lastDay?.purpose === 'apply' ? read.lastDay.date : '';
 		const lines = [read.summary && m.reply_note_heading({ summary: read.summary })];
 		if (read.lastDay?.purpose === 'answer')
@@ -114,7 +169,54 @@
 		note = lines.filter(Boolean).join('\n');
 		saved = {};
 		failed = null;
+		pasting = false;
 	}
+
+	// ---- Kept on this device until the member is done ----
+
+	let restored = $state(false);
+	onMount(() => {
+		try {
+			dropKeptReplies(localStorage, 'old');
+			const kept = parseKeptReply(
+				localStorage.getItem(keptReplyKey(userId, listingId)),
+				Date.now()
+			);
+			if (kept) {
+				({ text, pasting, reply, savedStatus, picked, lastDay, note, noteId, saved } = kept);
+				({ viewingDay, viewingTime } = kept);
+				onresume();
+			}
+		} catch {
+			// Storage off (private mode): the field starts empty.
+		}
+		restored = true;
+	});
+
+	$effect(() => {
+		const state: Omit<KeptReply, 'at'> = {
+			text,
+			pasting,
+			reply,
+			savedStatus,
+			picked,
+			viewingDay,
+			viewingTime,
+			lastDay,
+			note,
+			noteId,
+			saved: { ...saved }
+		};
+		if (!restored) return;
+		try {
+			const key = keptReplyKey(userId, listingId);
+			if (text.trim() || reply)
+				localStorage.setItem(key, JSON.stringify({ at: Date.now(), ...state }));
+			else localStorage.removeItem(key);
+		} catch {
+			// Storage full or off: nothing is kept, the field still works.
+		}
+	});
 
 	const read: SubmitFunction = ({ cancel }) => {
 		if (reading) return cancel();
@@ -144,12 +246,16 @@
 			saving = part;
 			failed = null;
 			const message = done();
+			const status = part === 'status' ? suggestion : null;
 			return async ({ result: answer }) => {
 				saving = null;
 				if (answer.type !== 'success') {
 					failed = part;
 					return;
 				}
+				if (status) savedStatus = status;
+				if (part === 'note') noteId = (answer.data?.noteId as string | undefined) ?? null;
+				justSaved = part;
 				saved[part] = message;
 				await refreshAll();
 			};
@@ -157,12 +263,34 @@
 	}
 
 	/** The saved line takes the focus its form's button had. */
-	function takeFocus(node: HTMLElement) {
-		node.focus({ preventScroll: true });
+	function takeFocus(part: Part) {
+		return (node: HTMLElement) => {
+			if (justSaved === part) node.focus({ preventScroll: true });
+		};
+	}
+
+	/** Back to the form, still filled in, with the focus in its first field. */
+	async function change(part: Part) {
+		delete saved[part];
+		await tick();
+		result
+			?.querySelector<HTMLElement>(
+				`[data-part='${part}'] :is(input:not([type='hidden']), textarea)`
+			)
+			?.focus();
+	}
+
+	async function pasteAgain() {
+		pasting = true;
+		await tick();
+		field?.focus();
 	}
 
 	async function clear() {
 		reply = null;
+		pasting = true;
+		savedStatus = null;
+		saved = {};
 		problem = null;
 		textInvalid = false;
 		text = '';
@@ -175,13 +303,24 @@
 	{#if failed === part}<p class="error" role="alert">{m.reply_error_save()}</p>{/if}
 {/snippet}
 
-{#snippet savedLine(message: string)}
-	<p class="success" role="status" tabindex="-1" {@attach takeFocus}>{message}</p>
+{#snippet savedLine(part: Part, message: string, label: string, onclick: () => unknown)}
+	<p class="success" role="status" tabindex="-1" {@attach takeFocus(part)}>{message}</p>
+	<button type="button" class="link" {onclick}>{label}</button>
+{/snippet}
+
+{#snippet proposals(viewings: ReplyViewing[], words: string | null)}
+	{#each viewings as option, i (i)}
+		<p>{viewingText(option)}</p>
+		{#if option.quote !== words}<q>{option.quote}</q>{/if}
+	{/each}
 {/snippet}
 
 <div class="reader">
 	<p class="visually-hidden" role="status">{reading ? m.reply_reading() : ''}</p>
-	<form method="POST" action="?/reply" use:enhance={read}>
+	{#if reply && !pasting}
+		<button type="button" class="link" onclick={pasteAgain}>{m.reply_paste_again()}</button>
+	{/if}
+	<form method="POST" action="?/reply" use:enhance={read} hidden={reply !== null && !pasting}>
 		<p class="small" id="reply-note">{m.reply_note()}</p>
 		<label for="reply-text">{m.reply_label()}</label>
 		<textarea
@@ -215,18 +354,33 @@
 
 				{#if suggestion}
 					{@const label = statusLabel[suggestion]()}
-					<div class="suggestion">
+					{@const isViewing = suggestion === 'viewing_booked'}
+					{@const timed = reply.viewings.length > 0}
+					<div class="suggestion" data-part="status">
 						{#if saved.status}
-							{@render savedLine(saved.status)}
+							{@render savedLine('status', saved.status, m.reply_status_change(), () =>
+								isViewing ? change('status') : onstatus()
+							)}
 						{:else}
 							<form
 								method="POST"
 								action="?/status"
-								use:enhance={save('status', () => m.reply_status_saved({ status: label }))}
+								use:enhance={save('status', () =>
+									m.reply_status_saved({
+										status: statusText(suggestion, viewingValue(viewingDay, viewingTime))
+									})
+								)}
 							>
-								<h4>{m.reply_status_title({ status: label })}</h4>
+								<h4>
+									{isViewing ? m.reply_viewing_title() : m.reply_status_title({ status: label })}
+								</h4>
+								<p class="muted small">
+									{status === suggestion
+										? m.reply_status_now({ status: statusText(status, viewing) })
+										: m.reply_status_becomes({ from: statusText(status, viewing), to: label })}
+								</p>
 								<input type="hidden" name="status" value={suggestion} />
-								{#if suggestion === 'viewing_booked'}
+								{#if isViewing}
 									{#if reply.viewings.length > 1}
 										<fieldset>
 											<legend>{m.reply_viewings()}</legend>
@@ -235,19 +389,23 @@
 													<input
 														type="radio"
 														name="reply_viewing"
-														checked={i === 0}
-														onchange={() => pickViewing(option)}
+														required
+														checked={i === picked}
+														onchange={() => {
+															picked = i;
+															pickViewing(option);
+														}}
 													/>
 													<span>{viewingText(option)}<q>{option.quote}</q></span>
 												</label>
 											{/each}
 										</fieldset>
-									{:else if reply.viewings.length === 1}
-										<p>{viewingText(reply.viewings[0])}</p>
-										{#if reply.viewings[0].quote !== words}<q>{reply.viewings[0].quote}</q>{/if}
+									{:else}
+										{@render proposals(reply.viewings, words)}
 									{/if}
-									<!-- With one filled in the other is required: a viewing saved without its
-								     day and time gives no reminder. Both empty is a viewing not yet set. -->
+									<!-- Required when the reply gives a time, or when one of the two is filled in:
+								     a viewing saved without its day and time gives no reminder, and would
+								     erase a time already booked. Else both empty is a viewing not yet set. -->
 									<input
 										type="hidden"
 										name="viewing_at"
@@ -256,13 +414,17 @@
 									<div class="when">
 										<label>
 											{m.reply_viewing_day()}
-											<input type="date" required={viewingTime !== ''} bind:value={viewingDay} />
+											<input
+												type="date"
+												required={timed || viewingTime !== ''}
+												bind:value={viewingDay}
+											/>
 										</label>
 										<label>
 											{m.reply_viewing_clock()}
 											<input
 												type="time"
-												required={viewingDay !== ''}
+												required={timed || viewingDay !== ''}
 												aria-describedby={viewingDay && !viewingTime ? 'reply-no-time' : undefined}
 												bind:value={viewingTime}
 											/>
@@ -271,21 +433,45 @@
 									{#if viewingDay && !viewingTime}
 										<p class="small" id="reply-no-time">{m.reply_viewing_no_time()}</p>
 									{/if}
+									{#if answerText}
+										<div class="answer">
+											<p class="small">{m.reply_answer_hint()}</p>
+											<p>{answerText}</p>
+											<button type="button" class="secondary" onclick={copyAnswer}>
+												{m.reply_answer_copy()}
+											</button>
+											<p class="small" role="status">
+												{copied === 'done'
+													? m.reply_answer_copied()
+													: copied === 'failed'
+														? m.reply_answer_copy_failed()
+														: ''}
+											</p>
+										</div>
+									{/if}
 									<p class="muted small">{m.reply_viewing_hint()}</p>
 								{/if}
 								<button type="submit" aria-disabled={saving !== null || undefined}>
-									{m.reply_status_save()}
+									{isViewing ? m.status_viewing_save() : m.reply_status_save()}
 								</button>
 								{@render outcome('status')}
 							</form>
 						{/if}
 					</div>
+				{:else if reply.viewings.length > 0 || ['viewing', 'offer', 'rejection'].includes(reply.kind)}
+					<div class="suggestion">
+						<h4>{m.reply_status_now({ status: statusText(status, viewing) })}</h4>
+						<p class="muted small">{m.reply_status_kept()}</p>
+						{@render proposals(reply.viewings, words)}
+					</div>
 				{/if}
 
 				{#if reply.lastDay?.purpose === 'apply'}
-					<div class="suggestion">
+					<div class="suggestion" data-part="lastDay">
 						{#if saved.lastDay}
-							{@render savedLine(saved.lastDay)}
+							{@render savedLine('lastDay', saved.lastDay, m.reply_last_day_change(), () =>
+								change('lastDay')
+							)}
 						{:else}
 							<form
 								method="POST"
@@ -304,8 +490,16 @@
 									required
 									bind:value={lastDay}
 								/>
-								<p class="muted small">{m.reply_last_day_hint()}</p>
-								<button type="submit" aria-disabled={saving !== null || undefined}>
+								<p class="muted small">
+									{status === 'new' || status === 'saved'
+										? m.reply_last_day_hint()
+										: m.reply_last_day_no_reminder({ status: statusLabel[status]() })}
+								</p>
+								<button
+									type="submit"
+									class="secondary"
+									aria-disabled={saving !== null || undefined}
+								>
 									{m.reply_last_day_save()}
 								</button>
 								{@render outcome('lastDay')}
@@ -351,9 +545,9 @@
 					</div>
 				{/if}
 
-				<div class="suggestion">
+				<div class="suggestion" data-part="note">
 					{#if saved.note}
-						{@render savedLine(saved.note)}
+						{@render savedLine('note', saved.note, m.reply_note_change(), () => change('note'))}
 					{:else}
 						<form
 							method="POST"
@@ -361,6 +555,7 @@
 							use:enhance={save('note', () => m.reply_note_saved())}
 						>
 							<h4>{m.reply_note_title()}</h4>
+							{#if noteId}<input type="hidden" name="replaces" value={noteId} />{/if}
 							<textarea
 								name="body"
 								rows="3"
@@ -398,9 +593,28 @@
 		margin: 0;
 	}
 
+	form[hidden] {
+		display: none;
+	}
+
 	p,
 	h4 {
 		margin: 0;
+	}
+
+	/* The ready answer, set apart from what is saved in the app. */
+	.answer {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.5rem;
+		padding: 0.75rem;
+		border: 1px dashed var(--color-keyline);
+		border-radius: var(--radius);
+		overflow-wrap: anywhere;
+	}
+
+	.answer [role='status']:empty {
+		display: none;
 	}
 
 	h4 {

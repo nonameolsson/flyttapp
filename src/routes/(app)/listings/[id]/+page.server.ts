@@ -183,17 +183,31 @@ export const actions: Actions = {
 	},
 
 	note: async ({ request, locals, params }) => {
-		const body = parseNoteForm(await request.formData());
+		const form = await request.formData();
+		const body = parseNoteForm(form);
 		if (!body) return fail(400, { noteError: true });
 
-		const { error: saveError } = await locals.supabase
+		const { data: note, error: saveError } = await locals.supabase
 			.from('listing_note')
-			.insert({ listing_id: params.id, body });
+			.insert({ listing_id: params.id, body })
+			.select('id')
+			.single();
 		if (saveError) {
 			console.error('Saving note failed', saveError);
 			return fail(500, { noteError: true });
 		}
-		return { noteSaved: true };
+		// Notes cannot be updated: a corrected one takes the old one's place.
+		// RLS allows deleting only your own.
+		const replaces = formText(form, 'replaces');
+		if (replaces) {
+			const { error: replaceError } = await locals.supabase
+				.from('listing_note')
+				.delete()
+				.eq('id', replaces)
+				.eq('listing_id', params.id);
+			if (replaceError) console.error('Replacing note failed', replaceError.code);
+		}
+		return { noteSaved: true, noteId: note.id };
 	},
 
 	/** A message the member sent the landlord: saved as a note, optionally marking the listing applied (spec 7.6). */

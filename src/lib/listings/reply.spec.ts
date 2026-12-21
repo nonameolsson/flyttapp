@@ -4,8 +4,12 @@ import {
 	MAX_REPLY_CHARS,
 	normalizeReply,
 	replyPrompt,
+	dropKeptReplies,
+	keptReplyKey,
+	parseKeptReply,
 	suggestedStatus,
 	viewingValue,
+	type KeptReply,
 	type ReadReply,
 	type ReplyAnswer
 } from './reply.ts';
@@ -140,9 +144,27 @@ describe('suggestedStatus', () => {
 	it('suggests nothing when the status is already set, except a new viewing time', () => {
 		expect(suggestedStatus({ ...nothing, kind: 'offer' }, 'offered')).toBeNull();
 		expect(suggestedStatus({ ...nothing, kind: 'rejection' }, 'rejected')).toBeNull();
-		expect(suggestedStatus({ ...nothing, kind: 'viewing' }, 'viewing_booked')).toBe(
+		const viewings = [{ date: '2027-01-07', time: null, quote: 'x' }];
+		expect(suggestedStatus({ ...nothing, kind: 'viewing', viewings }, 'viewing_booked')).toBe(
 			'viewing_booked'
 		);
+		// Without a day, saving would erase the time already booked.
+		expect(suggestedStatus({ ...nothing, kind: 'viewing' }, 'viewing_booked')).toBeNull();
+	});
+
+	it('never takes a step back', () => {
+		const viewing = {
+			...nothing,
+			kind: 'viewing' as const,
+			viewings: [{ date: '2027-01-07', time: '17:30', quote: 'x' }]
+		};
+		expect(suggestedStatus(viewing, 'offered')).toBeNull();
+		expect(suggestedStatus(viewing, 'signed')).toBeNull();
+		// Turned down, then invited after all.
+		expect(suggestedStatus(viewing, 'rejected')).toBe('viewing_booked');
+		expect(suggestedStatus({ ...nothing, kind: 'offer' }, 'signed')).toBeNull();
+		expect(suggestedStatus({ ...nothing, kind: 'rejection' }, 'signed')).toBeNull();
+		expect(suggestedStatus({ ...nothing, kind: 'rejection' }, 'declined')).toBeNull();
 	});
 
 	it('suggests saving an unsaved listing with a last application day', () => {
@@ -159,5 +181,55 @@ describe('viewingValue', () => {
 		expect(viewingValue('2027-01-07', '17:30')).toBe('2027-01-07T17:30');
 		expect(viewingValue('2027-01-07', '')).toBe('');
 		expect(viewingValue('', '17:30')).toBe('');
+	});
+});
+
+describe('a reply kept on the device', () => {
+	const now = Date.parse('2026-12-21T12:00:00Z');
+	const day = 24 * 60 * 60 * 1000;
+	const kept: KeptReply = {
+		at: now,
+		text: 'Hej!',
+		pasting: false,
+		reply: { ...nothing, summary: 'Hej' },
+		savedStatus: null,
+		picked: null,
+		viewingDay: '2027-01-07',
+		viewingTime: '',
+		lastDay: '',
+		note: 'Min text',
+		noteId: null,
+		saved: { note: 'Sparad' }
+	};
+
+	it('comes back as it was, for a week', () => {
+		expect(parseKeptReply(JSON.stringify(kept), now + 6 * day)).toEqual(kept);
+		expect(parseKeptReply(JSON.stringify(kept), now + 7 * day)).toBeNull();
+	});
+
+	it('is ignored when it is missing or broken', () => {
+		expect(parseKeptReply(null, now)).toBeNull();
+		expect(parseKeptReply('{', now)).toBeNull();
+		expect(parseKeptReply(JSON.stringify({ ...kept, reply: { kind: 'x' } }), now)).toBeNull();
+	});
+
+	it('is dropped when old, or altogether at sign-out, and nothing else is', () => {
+		const items = new Map([
+			['theme', 'x'],
+			[keptReplyKey('u', 'new'), JSON.stringify(kept)],
+			[keptReplyKey('u', 'old'), JSON.stringify({ ...kept, at: now - 8 * day })]
+		]);
+		const storage = {
+			get length() {
+				return items.size;
+			},
+			key: (i: number) => [...items.keys()][i] ?? null,
+			getItem: (key: string) => items.get(key) ?? null,
+			removeItem: (key: string) => void items.delete(key)
+		};
+		dropKeptReplies(storage, 'old', now);
+		expect([...items.keys()]).toEqual(['theme', keptReplyKey('u', 'new')]);
+		dropKeptReplies(storage, 'all', now);
+		expect([...items.keys()]).toEqual(['theme']);
 	});
 });

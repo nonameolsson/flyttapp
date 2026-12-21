@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Klistra in ett mejl eller sms från hyresvärden på bostadens sida, så föreslår AI status, visningstid och sista ansökningsdag.
 
-Varje förslag visar vad hyresvärden skrev, och inget sparas förrän du godkänner det. Ber de om dokument ser du vilka som redan är klara under Redo att söka. Texten sparas inte, men den skickas till AI-tjänsten med de namn och kontaktuppgifter som står i den.
+Varje förslag visar vad hyresvärden skrev, och inget sparas förrän du godkänner det. Ber de om dokument ser du vilka som redan är klara under Redo att söka. Texten ligger kvar på din enhet tills du är klar, men sparas inte i appen. Den skickas till AI-tjänsten med de namn och kontaktuppgifter som står i den.
 
 Spec: 7.3, 7.7.
 

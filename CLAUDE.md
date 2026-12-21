@@ -270,7 +270,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `suggestedStatus()`) and `src/lib/server/landlord-reply.ts`. The member saves
   each suggestion through `?/status`, `?/lastDay` (`set_listing_last_day()`;
   `listing.closes_at_confirmed_at` keeps the fetch from changing it) or
-  `?/note`. The text is never stored.
+  `?/note`. The text is never stored on the server; the field keeps it in
+  localStorage until the member is done (`parseKeptReply()`), and the login
+  page clears it (`dropKeptReplies()`).
   Admin > AI (`src/routes/(app)/admin/ai/`) has the off switch
   (`app_setting.ai_enabled`, read by `aiSwitchedOn()`), the summary counts
   (`admin_ai_overview()`) and `remakeListingSummary()`.
