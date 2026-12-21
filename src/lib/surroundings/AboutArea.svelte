@@ -22,6 +22,8 @@
 
 	// The way the balcony faces is remembered on this device, per home.
 	let storageKey = $derived(`facing:${listingId}`);
+	// Read after the page is up, so the server and the browser render the same first.
+	// eslint-disable-next-line svelte/prefer-writable-derived -- see above
 	let facing = $state<Facing | ''>('');
 	$effect(() => {
 		facing = readFacing(storageKey);

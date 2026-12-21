@@ -12,6 +12,14 @@ Under Om området står avståndet fågelvägen till närmaste förskola, skola,
 
 Spec: 7.18.
 
+## 2026-12-21 — Improved — Bostäderna visas i svaret när du frågar
+
+När du frågar om bostäderna visas de som svaret nämner som nyckelbrickor under texten, med poäng, hyra och status.
+
+Tryck på en bricka för att öppna bostaden. Under svaret får du också ett par förslag på vad du kan fråga härnäst, och ett tryck ställer frågan. Samtalet finns kvar när du öppnar en bostad och går tillbaka, tills du stänger appen, och frågefältet följer med längst ner. I mobilen ligger Fråga nu ovanför listan. Halvskrivna länkar blinkar inte längre medan svaret skrivs, och med stor text får uppgifterna på brickorna plats.
+
+Spec: 7.17.
+
 ## 2026-12-21 — Added — Skillnaderna i korthet när ni jämför
 
 Tryck på Sammanfatta skillnaderna när du jämför bostäder, så skriver AI några meningar om det som spelar roll för er båda.
