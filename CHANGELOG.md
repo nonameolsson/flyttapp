@@ -10,7 +10,15 @@ När en hyresvärd ni följer ändrar sin vakanssida utan att någon ny bostad k
 
 Till exempel att en tvåa på Storgatan har lagts till. Meningen skrivs av AI och är märkt så. Ett tryck på notisen öppnar en sida med meningen och en knapp till hyresvärdens egen vakanssida. Går det inte att säga vad som ändrades står det som förut att du får titta själv.
 
-Spec: 7.4, 7.10.
+Spec: 7.4, 7.10. PR: #165.
+
+## 2026-12-21 — Added — Önskemål med egna ord
+
+Beskriv vad du letar efter med egna ord, så fyller appen i dina önskemål och vikter.
+
+Skriv till exempel ”en lugn tvåa med trädgård nära centrum, högst 9 000 i månaden, från mars” under Sökning > Önskemål eller i steget om önskemål när du kommer igång. Du ser vad som fylls i och vad i texten som inte gick att använda innan något sparas. Texten läses av AI och sparas inte.
+
+Spec: 7.1. PR: #167.
 
 ## 2026-12-21 — Improved — Flödet på smala telefoner
 
