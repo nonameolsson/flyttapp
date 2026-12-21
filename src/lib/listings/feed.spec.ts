@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	autoHidden,
+	changedWeights,
+	compareFeedItems,
 	filtersFromUrl,
 	filtersToUrl,
 	groupSaved,
@@ -8,6 +10,7 @@ import {
 	listingView,
 	newSince,
 	NO_FILTERS,
+	parseIds,
 	parseNewIds,
 	savedGroup,
 	verdict
@@ -53,9 +56,55 @@ describe('newSince', () => {
 		expect(newSince('2026-12-18T08:00:00.000Z', now)).toBe('2026-12-18T08:00:00.000Z');
 	});
 
+	it('reaches at least a day back after a recent visit', () => {
+		expect(newSince('2026-12-19T11:30:00.000Z', now)).toBe('2026-12-18T12:00:00.000Z');
+	});
+
 	it('reaches a day back on the first visit', () => {
 		expect(newSince(null, now)).toBe('2026-12-18T12:00:00.000Z');
 		expect(newSince('not a date', now)).toBe('2026-12-18T12:00:00.000Z');
+	});
+});
+
+describe('changedWeights', () => {
+	it('counts the weights that differ from where everyone starts', () => {
+		const start = {
+			weight_price: 5,
+			weight_size: 5,
+			weight_freshness: 5,
+			weight_condition: 5,
+			weight_outdoor: 5,
+			weight_distance: 5,
+			weight_move_in: 5,
+			weight_commute: 0
+		};
+		expect(changedWeights(start)).toBe(0);
+		expect(changedWeights({ ...start, weight_price: 10, weight_commute: 3 })).toBe(2);
+	});
+});
+
+describe('compareFeedItems', () => {
+	const item = (id: string, first_seen_at: string, score: number) => ({
+		listing: { id, first_seen_at },
+		result: { score }
+	});
+	const old = item(ID_A, '2026-12-10T08:00:00+00:00', 90);
+	const fresh = item(ID_B, '2026-12-19T08:00:00+00:00', 40);
+	const twin = item('twin', '2026-12-19T08:00:00+00:00', 60);
+
+	it('puts listings from the alert first, then by score', () => {
+		const sorted = [fresh, old, twin].sort(compareFeedItems(new Set()));
+		expect(sorted.map((i) => i.listing.id)).toEqual([ID_A, 'twin', ID_B]);
+		const pinned = [fresh, twin, old].sort(compareFeedItems(new Set([ID_B])));
+		expect(pinned.map((i) => i.listing.id)).toEqual([ID_B, ID_A, 'twin']);
+	});
+});
+
+describe('parseIds', () => {
+	it('keeps listing ids up to the limit and drops anything else', () => {
+		expect([...parseIds(`${ID_A}, nope,${ID_B},${ID_A}`, 10)]).toEqual([ID_A, ID_B]);
+		expect(parseIds(`${ID_A},${ID_B}`, 1).size).toBe(1);
+		expect(parseIds(null, 10).size).toBe(0);
 	});
 });
 
@@ -78,6 +127,7 @@ describe('filters in the URL', () => {
 			type: '',
 			showHidden: true,
 			noPosition: false,
+			onlyNew: false,
 			selected: ''
 		});
 		expect(hasFilters(filters)).toBe(true);
@@ -131,6 +181,24 @@ describe('filters in the URL', () => {
 		expect(hasFilters(filters)).toBe(true);
 		expect(filtersToUrl(new URLSearchParams(), filters).toString()).toBe('position=none');
 		expect(filtersFromUrl(new URLSearchParams('position=any')).noPosition).toBe(false);
+	});
+
+	it('filters to new listings, without touching the alert ids', () => {
+		const filters = filtersFromUrl(new URLSearchParams(`new=${ID_A}&show=new`));
+		expect(filters.onlyNew).toBe(true);
+		expect(hasFilters(filters)).toBe(true);
+		expect(filtersToUrl(new URLSearchParams(`new=${ID_A}`), filters).toString()).toBe(
+			`new=${ID_A}&show=new`
+		);
+		expect(hasFilters({ ...filters, ...NO_FILTERS })).toBe(false);
+	});
+
+	it('leaves the order in the URL to the search', () => {
+		const filters = filtersFromUrl(new URLSearchParams('sort=newest'));
+		expect(hasFilters(filters)).toBe(false);
+		expect(filtersToUrl(new URLSearchParams('sort=newest'), filters).toString()).toBe(
+			'sort=newest'
+		);
 	});
 });
 

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance } from '$app/forms';
 	import { replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -16,6 +17,8 @@
 	} from '#lib/listings/labels.ts';
 	import {
 		autoHidden,
+		changedWeights,
+		compareFeedItems,
 		filtersFromUrl,
 		filtersToUrl,
 		groupSaved,
@@ -33,7 +36,7 @@
 	} from '#lib/listings/feed.ts';
 	import ListingTag from '#lib/listings/ListingTag.svelte';
 	import {
-		chipValue,
+		chipText,
 		EMPTY_QUERY,
 		hasQuery,
 		MAX_SEARCH_CHARS,
@@ -45,7 +48,7 @@
 		ruleQuery,
 		searchText,
 		sortItems,
-		withChipValue,
+		withChipText,
 		withoutChip,
 		type EditableChip,
 		type FeedQuery,
@@ -54,6 +57,7 @@
 	} from '#lib/listings/feed-search.ts';
 	import {
 		chipLabel,
+		chipUnit,
 		chipValueLabel,
 		joinList,
 		labelParts,
@@ -63,7 +67,7 @@
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { WEIGHT_FIELDS, type Weights } from '#lib/preferences.ts';
-	import { FACTORS, scoreListing } from '#lib/scoring.ts';
+	import { FACTORS, scoreListing, type Factor } from '#lib/scoring.ts';
 	import { monthlyCost, rentCheck } from '#lib/costs.ts';
 	import { listingHasPosition } from '#lib/map/pins.ts';
 	import { areasNeedFetch } from '#lib/area.ts';
@@ -153,6 +157,10 @@
 		return null;
 	});
 	let wordsUnmatched = $derived(!searching && query.words.length > 0 && wordMatches === null);
+	// Words no listing mentions (a typo, a made-up word) would empty the feed
+	// with no reason given: they are shown, but they do not filter.
+	let wordsNone = $derived(!searching && wordMatches !== null && wordMatches.size === 0);
+	let activeWords = $derived(wordsNone ? null : wordMatches);
 
 	// Every filter in force is a chip, whether the search or the Filter panel
 	// set it, so there is one place to see and undo them. The order is a chip
@@ -179,7 +187,7 @@
 
 	const EDITABLE: readonly ChipKey[] = ['rooms', 'rent', 'size'];
 	const editable = (chip: ChipKey): chip is EditableChip =>
-		EDITABLE.includes(chip) && chipValue(query, chip as QueryChip) !== null;
+		EDITABLE.includes(chip) && chipText(query, chip as QueryChip) !== '';
 
 	function provenance(by: SearchReader | null): string {
 		return by === 'ai'
@@ -265,11 +273,6 @@
 		void changed(index);
 	}
 
-	function resetSort() {
-		query = { ...query, sort: 'score' };
-		void changed(chips.length);
-	}
-
 	/** The panel's type replaces the search's, so the two never contradict. */
 	function typeChosen() {
 		if (filters.type && query.types.length > 0) {
@@ -299,11 +302,14 @@
 	// A chip's number changed in place (F19): rent, size or rooms.
 	let editing = $state<EditableChip | null>(null);
 	let editValue = $state('');
+	// Said under the chip when what was typed is not a number.
+	let editError = $state('');
 	let editInput = $state<HTMLInputElement>();
 
 	async function startEdit(chip: EditableChip) {
 		editing = chip;
-		editValue = String(chipValue(query, chip) ?? '');
+		editError = '';
+		editValue = chipText(query, chip);
 		await tick();
 		editInput?.focus();
 		editInput?.select();
@@ -312,18 +318,24 @@
 	/**
 	 * Enter and blur apply the number, Escape keeps the old one. Focus goes
 	 * back to the tag after a key, not after a tap that moved it elsewhere.
+	 * Enter on something that is not a number keeps the field open and says
+	 * why; leaving the field then keeps the old value and says so too.
 	 */
 	async function endEdit(apply: boolean, refocus: boolean) {
 		const chip = editing;
 		if (!chip) return;
-		editing = null;
-		if (apply) {
-			const value = editValue.replace(/[\s\u00a0\u202f]/g, '').replace(',', '.');
-			if (value !== '') query = withChipValue(query, chip, Number(value));
+		const next = apply && editValue.trim() !== '' ? withChipText(query, chip, editValue) : query;
+		if (next === null) {
+			editError = m.feed_search_edit_invalid();
+			status = editError;
+			if (refocus) return;
 		}
+		editing = null;
+		editError = '';
+		if (next) query = next;
 		await tick();
 		if (refocus) chipList?.querySelector<HTMLButtonElement>(`[data-chip-edit="${chip}"]`)?.focus();
-		if (apply) status = m.feed_search_done({ count: visible.length });
+		if (apply && next) status = m.feed_search_done({ count: visible.length });
 	}
 
 	// The help under the field (F13, F14, F20): the last searches, a few to
@@ -363,9 +375,37 @@
 
 	let searchBox = $state<HTMLDivElement>();
 
+	// The help opens when the field is tapped or clicked, or on ArrowDown; a
+	// keyboard passing through on Tab is not stopped by its suggestions.
+	let pointerFocus = false;
+
 	function focusIn(event: FocusEvent) {
-		if (!focusWithin && event.target === searchField) helpDismissed = false;
+		if (!focusWithin && event.target === searchField) helpDismissed = !pointerFocus;
+		pointerFocus = false;
 		focusWithin = true;
+	}
+
+	async function openHelp() {
+		helpDismissed = false;
+		await tick();
+		searchBox?.querySelector<HTMLButtonElement>('.search-suggestion')?.focus();
+	}
+
+	/** Up and down move between the suggestions; Escape goes back to the field. */
+	function helpKeydown(event: KeyboardEvent) {
+		const buttons = [...(searchBox?.querySelectorAll<HTMLElement>('.search-suggestion') ?? [])];
+		const index = buttons.indexOf(event.target as HTMLElement);
+		if (index === -1) return;
+		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+			event.preventDefault();
+			const step = event.key === 'ArrowDown' ? 1 : -1;
+			if (index + step < 0) searchField?.focus();
+			else buttons[Math.min(index + step, buttons.length - 1)]?.focus();
+		} else if (event.key === 'Escape') {
+			event.preventDefault();
+			helpDismissed = true;
+			searchField?.focus();
+		}
 	}
 
 	// A short wait, so a tap on a suggestion lands before the help closes.
@@ -381,9 +421,10 @@
 	}
 
 	// "New": listings from the alert that opened the feed, and listings first
-	// seen since this device last opened the feed. The baseline is kept for the
-	// browser tab, so the marks survive opening a listing and coming back.
-	const alertIds = untrack(() => parseNewIds(page.url.searchParams.get('new')));
+	// seen since this device last opened the feed, at least a day back. The
+	// baseline is kept for the browser tab, so the marks survive opening a
+	// listing and coming back.
+	const alertIds = new SvelteSet(untrack(() => parseNewIds(page.url.searchParams.get('new'))));
 	let baseline = $state<string | null>(null);
 	onMount(() => {
 		const now = new Date();
@@ -399,6 +440,20 @@
 			baseline = newSince(null, now);
 		}
 	});
+
+	/** "Markera som sedda": nothing first seen until now counts as new any more. */
+	function markSeen() {
+		const seen = new Date().toISOString();
+		try {
+			sessionStorage.setItem('feed-new-since', seen);
+			localStorage.setItem('feed-last-visit', seen);
+		} catch {
+			// Private mode: the marks clear for this page only.
+		}
+		baseline = seen;
+		alertIds.clear();
+		filters = { ...filters, onlyNew: false };
+	}
 
 	const now = new Date();
 	const timeZone = untrack(() => data.preferences.time_zone);
@@ -416,16 +471,15 @@
 					// the landlord's rule (spec 7.2, 7.5).
 					cost: monthlyCost(listing, data.costs),
 					check: rentCheck(listing.rent_sek, data.rentLimit),
+					fromAlert: alertIds.has(listing.id),
 					isNew:
 						alertIds.has(listing.id) ||
-						(listing.status === 'new' && baseline !== null && listing.first_seen_at > baseline)
+						(listing.status === 'new' &&
+							baseline !== null &&
+							Date.parse(listing.first_seen_at) > Date.parse(baseline))
 				};
 			})
-			.sort(
-				(a, b) =>
-					Number(alertIds.has(b.listing.id)) - Number(alertIds.has(a.listing.id)) ||
-					b.result.score - a.result.score
-			)
+			.sort(compareFeedItems(alertIds))
 	);
 
 	function panelMatches(listing: FeedItem['listing'], f: FeedFilters): boolean {
@@ -444,7 +498,7 @@
 	// does not state a searched value (counted, and shown on request).
 	let matches = $derived(
 		new Map(
-			scored.map(({ listing }) => [listing.id, queryMatch(listing, query, wordMatches)] as const)
+			scored.map(({ listing }) => [listing.id, queryMatch(listing, query, activeWords)] as const)
 		)
 	);
 	const shows = (id: string, unstatedToo: boolean) => {
@@ -469,26 +523,32 @@
 		not_interested: data.listings.filter((listing) => listing.notInterested).length
 	});
 
-	let inView = $derived(filtered.filter(({ listing }) => inViewOf(listing, filters)));
+	let inViewAll = $derived(filtered.filter(({ listing }) => inViewOf(listing, filters)));
 	// Listings outside a hard filter stay out of sight in the "all" view only.
 	const outOfSight = (hidden: FeedItem['hidden'], f: FeedFilters) =>
 		f.view === 'all' && !f.showHidden && Boolean(hidden);
-	let visible = $derived(inView.filter(({ hidden }) => !outOfSight(hidden, filters)));
+	// "Only new" is applied last, so the count on its chip stays the same
+	// whether it is on or off.
+	const newEnough = (isNew: boolean, f: FeedFilters) => !f.onlyNew || isNew;
+	let withinLimits = $derived(inViewAll.filter(({ hidden }) => !outOfSight(hidden, filters)));
+	let inView = $derived(inViewAll.filter(({ isNew }) => newEnough(isNew, filters)));
+	let visible = $derived(withinLimits.filter(({ isNew }) => newEnough(isNew, filters)));
 	let hiddenCount = $derived(
 		filters.view === 'all' ? inView.filter(({ hidden }) => hidden).length : 0
 	);
-	let newCount = $derived(visible.filter(({ isNew }) => isNew).length);
+	let newCount = $derived(withinLimits.filter(({ isNew }) => isNew).length);
 	let savedGroups = $derived(filters.view === 'saved' ? groupSaved(visible) : []);
 
 	// The listings the search leaves out only because they do not state a
 	// searched value, and which values those are.
 	let unstated = $derived(
-		scored.flatMap(({ listing, hidden }) => {
+		scored.flatMap(({ listing, hidden, isNew }) => {
 			const match = matches.get(listing.id);
 			return match?.match === 'unstated' &&
 				panelMatches(listing, filters) &&
 				inViewOf(listing, filters) &&
-				!outOfSight(hidden, filters)
+				!outOfSight(hidden, filters) &&
+				newEnough(isNew, filters)
 				? [match.fields]
 				: [];
 		})
@@ -507,12 +567,13 @@
 			.map((chip) => {
 				const next = without(chip);
 				const count = scored.filter(
-					({ listing, hidden }) =>
+					({ listing, hidden, isNew }) =>
 						panelMatches(listing, next.filters) &&
 						inViewOf(listing, next.filters) &&
 						!outOfSight(hidden, next.filters) &&
+						newEnough(isNew, next.filters) &&
 						['yes', showUnstated && 'unstated'].includes(
-							queryMatch(listing, next.query, wordMatches).match
+							queryMatch(listing, next.query, activeWords).match
 						)
 				).length;
 				return { chip, label: labelFor(chip), count };
@@ -555,8 +616,27 @@
 
 	// One score breakdown open at a time.
 	let breakdownFor = $state<string | null>(null);
-	// The listing just saved or hidden: a slip says where it went, with undo for a hide.
-	let notice = $state<{ kind: 'saved' | 'hidden'; id: string; name: string } | null>(null);
+	/** What "Rensa allt" cleared, so its slip can put it back. */
+	type Cleared = {
+		filters: FeedFilters;
+		query: FeedQuery;
+		searchedText: string;
+		unused: string[];
+		searchBy: SearchReader | null;
+		showUnstated: boolean;
+		searchMatches: typeof searchMatches;
+	};
+	// What was just done, in a slip at the bottom of the screen with its undo:
+	// a listing saved or hidden, the search cleared, or many listings hidden.
+	let notice = $state<
+		| { kind: 'saved' | 'hidden'; id: string; name: string }
+		| { kind: 'cleared'; before: Cleared }
+		| { kind: 'bulk'; ids: string[] }
+		| null
+	>(null);
+	// The slip waits while a pointer or keyboard focus is on it.
+	let noticeHeld = $state(false);
+	let slip = $state<HTMLDivElement>();
 
 	// Saved listings picked to compare side by side (two or three).
 	let picked = $state<string[]>([]);
@@ -565,23 +645,167 @@
 		picked.filter((id) => data.listings.some((l) => l.id === id && listingView(l) === 'saved'))
 	);
 
-	/** "Rensa allt": the search and the panel's filters, in one go. */
+	/** "Rensa allt": the search and the panel's filters, in one go, with an undo. */
 	async function clearFilters() {
+		const before: Cleared = {
+			filters: { ...filters },
+			query,
+			searchedText,
+			unused,
+			searchBy,
+			showUnstated,
+			searchMatches
+		};
 		filters = { ...filters, ...NO_FILTERS };
+		notice = { kind: 'cleared', before };
 		endSearch();
 		searchInput = '';
 		await tick();
 		status = m.feed_search_cleared();
 		searchField?.focus();
 	}
+
+	// Weights and filters open in a sheet over the list, so a slider visibly
+	// re-ranks the tags behind it (on a phone the top of the list stays in view).
+	// The eight sliders in four groups, so the sheet reads in steps.
+	const WEIGHT_GROUPS: { label: () => string; factors: Factor[] }[] = [
+		{ label: () => m.weights_group_money(), factors: ['price', 'size'] },
+		{ label: () => m.weights_group_home(), factors: ['condition', 'outdoor'] },
+		{ label: () => m.weights_group_place(), factors: ['distance', 'commute'] },
+		{ label: () => m.weights_group_time(), factors: ['freshness', 'move_in'] }
+	];
+	let sheet = $state<HTMLDialogElement>();
+	// "Dölj allt under N" in the sheet: the listings in view under that score.
+	let bulkBelow = $state(40);
+	let bulkIds = $derived(
+		visible
+			.filter(({ listing, result }) => !listing.notInterested && result.score < bulkBelow)
+			.map(({ listing }) => listing.id)
+	);
+
+	// An empty Saved or Hidden view has nothing to search or sort.
+	let viewEmpty = $derived(filters.view !== 'all' && viewCounts[filters.view] === 0);
+
+	// "4 av 5 bostäder" when something keeps listings out of sight, so the
+	// count and the tab's number never disagree.
+	let countText = $derived(
+		visible.length === viewCounts[filters.view]
+			? visible.length === 1
+				? m.feed_count_one()
+				: m.feed_count({ count: visible.length })
+			: m.feed_count_of({ count: visible.length, total: viewCounts[filters.view] })
+	);
+
+	// The order: best first or newest first. A search may ask for cheapest or
+	// largest first; that order is then offered too, until it is changed.
+	let sortOptions = $derived<{ value: FeedQuery['sort']; label: string }[]>([
+		{ value: 'score', label: m.feed_sort_score() },
+		{ value: 'newest', label: m.feed_sort_newest() },
+		...(query.sort === 'rent' ? [{ value: 'rent' as const, label: m.feed_sort_rent() }] : []),
+		...(query.sort === 'size' ? [{ value: 'size' as const, label: m.feed_sort_size() }] : [])
+	]);
+
+	let toolsNote = $derived(
+		changedWeights(weights) > 0
+			? m.feed_tools_weights_changed({ count: changedWeights(weights) })
+			: ''
+	);
+
+	function openSheet() {
+		// On a phone the sheet covers the lower half: bring the list's top up
+		// above it first, so the tags it re-ranks stay in sight.
+		if (matchMedia('(max-width: 39.99rem)').matches) {
+			document.getElementById('listings')?.scrollIntoView({ block: 'start' });
+		}
+		sheet?.showModal();
+	}
+
+	/** The slip's undo for "Rensa allt": the search and filters as they were. */
+	function restoreCleared(before: Cleared) {
+		filters = before.filters;
+		query = before.query;
+		searchedText = before.searchedText;
+		unused = before.unused;
+		searchBy = before.searchBy;
+		showUnstated = before.showUnstated;
+		searchMatches = before.searchMatches;
+		searchFound = true;
+		notice = null;
+		status = m.feed_search_done({ count: visible.length });
+	}
+
+	$effect(() => {
+		if (!notice) noticeHeld = false;
+	});
+
+	// The slip goes after a while, but not while it is pointed at or focused.
+	$effect(() => {
+		if (!notice || noticeHeld) return;
+		const shown = notice;
+		const timer = setTimeout(() => {
+			if (notice === shown) notice = null;
+		}, 8000);
+		return () => clearTimeout(timer);
+	});
+
+	/**
+	 * Keyboard shortcuts on a computer: j and k move between tags, s saves
+	 * and d (or h) hides the tag in focus, u undoes what the slip says.
+	 */
+	function onKeydown(event: KeyboardEvent) {
+		if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+		const target = event.target as HTMLElement | null;
+		if (target?.closest('input, select, textarea, [contenteditable], dialog')) return;
+		if (event.key.toLowerCase() === 'u' && notice) {
+			const undo = slip?.querySelector<HTMLButtonElement>('[data-undo]');
+			if (undo) {
+				event.preventDefault();
+				undo.click();
+			}
+			return;
+		}
+		if (filters.layout !== 'list') return;
+		const titles = [...document.querySelectorAll<HTMLAnchorElement>('#listings .coupon-title')];
+		const current = (document.activeElement as HTMLElement | null)?.closest('.coupon');
+		const index = titles.findIndex((a) => a.closest('.coupon') === current);
+		const key = event.key.toLowerCase();
+		if (key === 'j' || key === 'k') {
+			const next = titles[key === 'j' ? index + 1 : Math.max(index - 1, 0)];
+			if (!next) return;
+			event.preventDefault();
+			next.focus();
+			next.scrollIntoView({ block: 'nearest' });
+		} else if ((key === 's' || key === 'd' || key === 'h') && current) {
+			const button = current.querySelector<HTMLButtonElement>(
+				key === 's' ? '.save-button' : '.hide-button'
+			);
+			if (!button) return;
+			event.preventDefault();
+			// Focus stays in the list once the action is done: on the same tag
+			// after a save, on the next one after a hide.
+			refocus = key === 's' ? titles[index] : (titles[index + 1] ?? titles[index - 1]);
+			button.click();
+		}
+	}
+
+	/** Where keyboard focus goes back to when a shortcut's save or hide is done. */
+	let refocus: HTMLElement | undefined;
+	$effect(() => {
+		if (!notice || !refocus) return;
+		const target = refocus;
+		refocus = undefined;
+		void tick().then(() => target.focus());
+	});
 </script>
+
+<svelte:window onkeydown={onKeydown} />
 
 <svelte:head>
 	<title>{m.feed_title()} · {m.app_name()}</title>
 </svelte:head>
 
 <div class="feed-header">
-	<h1>{m.feed_title()}</h1>
+	<h1 class="feed-title">{m.feed_title()}</h1>
 	<div class="feed-actions">
 		{#if data.askAvailable}
 			<a class="button secondary" href={resolve('/(app)/listings/ask')}>{m.ask_link()}</a>
@@ -609,6 +833,7 @@
 	</p>
 {/if}
 
+<!-- One row of tabs: the three views, and the list or the map. -->
 <div class="feed-bar">
 	<div class="feed-views" role="group" aria-label={m.feed_views_label()}>
 		{#each views as { view, label } (view)}
@@ -646,81 +871,118 @@
 	</svg>
 {/snippet}
 
-<div class="search-box" bind:this={searchBox} onfocusin={focusIn} onfocusout={focusOut}>
-	<form
-		class="feed-search"
-		method="GET"
-		role="search"
-		onsubmit={(event) => {
-			event.preventDefault();
-			void search(searchInput);
-		}}
-	>
-		<label for="feed-search" class="visually-hidden">{m.feed_search_label()}</label>
-		<input
-			id="feed-search"
-			type="search"
-			name="q"
-			autocomplete="off"
-			enterkeyhint="search"
-			maxlength={MAX_SEARCH_CHARS}
-			placeholder={m.feed_search_placeholder()}
-			aria-describedby={helpOpen ? 'search-help' : undefined}
-			bind:value={searchInput}
-			bind:this={searchField}
-			onkeydown={(event) => {
-				if (event.key === 'Escape' && helpOpen) {
+{#if !viewEmpty}
+	<!-- The search, and beside it the weights and filters (in a sheet). -->
+	<div class="search-line">
+		<div class="search-box" bind:this={searchBox} onfocusin={focusIn} onfocusout={focusOut}>
+			<form
+				class="feed-search"
+				method="GET"
+				role="search"
+				onsubmit={(event) => {
 					event.preventDefault();
-					helpDismissed = true;
-				}
-			}}
-		/>
-		<button type="submit" class="secondary" disabled={searching}>{m.feed_search_submit()}</button>
-	</form>
+					void search(searchInput);
+				}}
+			>
+				<label for="feed-search" class="visually-hidden">{m.feed_search_label()}</label>
+				<input
+					id="feed-search"
+					type="search"
+					name="q"
+					autocomplete="off"
+					enterkeyhint="search"
+					maxlength={MAX_SEARCH_CHARS}
+					placeholder={chips.length > 0 || searchedText
+						? m.feed_search_placeholder_more()
+						: m.feed_search_placeholder()}
+					aria-describedby={helpOpen ? 'search-help' : undefined}
+					bind:value={searchInput}
+					bind:this={searchField}
+					onpointerdown={() => (pointerFocus = true)}
+					onkeydown={(event) => {
+						if (event.key === 'Escape' && helpOpen) {
+							event.preventDefault();
+							helpDismissed = true;
+						} else if (event.key === 'ArrowDown' && !searchInput.trim() && !hasQuery(query)) {
+							event.preventDefault();
+							void openHelp();
+						}
+					}}
+				/>
+				<button type="submit" class="secondary search-submit" disabled={searching}>
+					<svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
+						<circle cx="8.5" cy="8.5" r="5.5" />
+						<path d="M12.6 12.6 17 17" />
+					</svg>
+					<span class="search-submit-text">{m.feed_search_submit()}</span>
+				</button>
+			</form>
 
-	{#if helpOpen}
-		<!-- tabindex: a tap on the help's text keeps it open -->
-		<div class="search-help" id="search-help" tabindex="-1">
-			{#if recent.length > 0}
-				<p class="search-help-title">{m.feed_search_recent()}</p>
-				<ul class="search-suggestions">
-					{#each recent as text (text)}
-						<li>
-							<button type="button" class="search-suggestion" onclick={() => suggest(text)}>
-								{text}
-							</button>
-						</li>
-					{/each}
-				</ul>
+			{#if helpOpen}
+				<!-- tabindex: a tap on the help's text keeps it open; the arrow keys move
+				     between its suggestions. -->
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
+				<div class="search-help" id="search-help" tabindex="-1" onkeydown={helpKeydown}>
+					{#if recent.length > 0}
+						<p class="search-help-title">{m.feed_search_recent()}</p>
+						<ul class="search-suggestions">
+							{#each recent as text (text)}
+								<li>
+									<button type="button" class="search-suggestion" onclick={() => suggest(text)}>
+										{text}
+									</button>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+					<p class="search-help-title">{m.feed_search_examples()}</p>
+					<ul class="search-suggestions">
+						{#each examples as example, i (i)}
+							<li>
+								<button type="button" class="search-suggestion" onclick={() => suggest(example())}>
+									{@render figures(example())}
+								</button>
+							</li>
+						{/each}
+					</ul>
+					<details class="search-explain">
+						<summary>{m.feed_search_help_title()}</summary>
+						<p>{m.feed_search_help_body()}</p>
+						{#if data.askAvailable}
+							<p>
+								{m.feed_search_help_ask()}
+								<a href={resolve('/(app)/listings/ask')}>{m.ask_link()}</a>.
+							</p>
+						{/if}
+					</details>
+				</div>
 			{/if}
-			<p class="search-help-title">{m.feed_search_examples()}</p>
-			<ul class="search-suggestions">
-				{#each examples as example, i (i)}
-					<li>
-						<button type="button" class="search-suggestion" onclick={() => suggest(example())}>
-							{@render figures(example())}
-						</button>
-					</li>
-				{/each}
-			</ul>
-			<details class="search-explain">
-				<summary>{m.feed_search_help_title()}</summary>
-				<p>{m.feed_search_help_body()}</p>
-				{#if data.askAvailable}
-					<p>
-						{m.feed_search_help_ask()}
-						<a href={resolve('/(app)/listings/ask')}>{m.ask_link()}</a>.
-					</p>
-				{/if}
-			</details>
 		</div>
-	{/if}
-</div>
+		<button
+			type="button"
+			class="secondary tools-open"
+			aria-haspopup="dialog"
+			aria-controls="feed-sheet"
+			aria-label={toolsNote ? `${m.feed_tools_title()}, ${toolsNote}` : m.feed_tools_title()}
+			onclick={openSheet}
+		>
+			<svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
+				<path d="M3 6h9M16 6h1M3 14h2M9 14h8" />
+				<circle cx="14" cy="6" r="2" />
+				<circle cx="7" cy="14" r="2" />
+			</svg>
+			<span class="tools-text">{m.feed_tools_title()}</span>
+			{#if changedWeights(weights) > 0}
+				<span class="tools-badge" aria-hidden="true">{changedWeights(weights)}</span>
+			{/if}
+		</button>
+	</div>
+{/if}
 
 <!-- Always in the page, so a screen reader announces what each search or removal did. -->
 <p class="visually-hidden" role="status">{status}</p>
 
-{#if searching || chips.length > 0 || query.sort !== 'score' || searchedText}
+{#if searching || chips.length > 0 || searchedText}
 	<div class="search-result" class:busy={searching} aria-busy={searching}>
 		{#if searching}
 			<p class="search-note" aria-hidden="true">{m.feed_search_searching()}</p>
@@ -743,13 +1005,17 @@
 					{/if}
 					{#if wordsUnmatched}
 						<span>· {m.feed_search_words_unmatched()}</span>
-					{:else if provenance(searchBy)}
+					{:else if wordsNone}
+						<span>· {m.feed_search_words_none({ words: joinList(query.words) })}</span>
+					{:else if provenance(searchBy) && (searchBy !== 'off' || unused.length > 0)}
+						<!-- With AI switched off for good, the rules are only worth a word
+						     when they left something unread. -->
 						<span>· {provenance(searchBy)}</span>
 					{/if}
 				{/if}
 			</p>
 		{/if}
-		{#if chips.length > 0 || query.sort !== 'score'}
+		{#if chips.length > 0}
 			<div class="search-row">
 				{#if searchBy === 'ai' && hasQuery(query)}
 					<span class="stamp status">{m.feed_search_by_ai()}</span>
@@ -757,7 +1023,7 @@
 				<ul class="search-chips" aria-label={m.feed_search_filters()} bind:this={chipList}>
 					{#each chips as chip (chip)}
 						{@const label = labelFor(chip)}
-						{@const inactive = chip === 'words' && wordsUnmatched}
+						{@const inactive = chip === 'words' && (wordsUnmatched || wordsNone)}
 						<li>
 							{#if editing === chip}
 								<span class="search-chip editing">
@@ -778,8 +1044,14 @@
 											}
 										}}
 										onblur={() => endEdit(true, false)}
+										aria-invalid={editError ? 'true' : undefined}
+										aria-describedby={editError ? 'chip-edit-error' : undefined}
 									/>
+									<span class="chip-unit" aria-hidden="true">{chipUnit(chip)}</span>
 								</span>
+								{#if editError}
+									<span class="chip-error" id="chip-edit-error">{editError}</span>
+								{/if}
 							{:else if editable(chip)}
 								<span class="search-chip">
 									<button
@@ -818,55 +1090,59 @@
 							{/if}
 						</li>
 					{/each}
-					{#if query.sort !== 'score'}
-						{@const label = chipLabel(query, 'sort')}
+					{#if visible.length > 0}
+						<!-- With nothing left, the empty card below offers it instead. -->
 						<li>
-							<button
-								type="button"
-								class="search-chip sort-chip"
-								aria-label={m.feed_search_sort_remove({ order: label })}
-								onclick={resetSort}
-							>
-								<span class="chip-text">{label}</span>
+							<button type="button" class="link search-clear" onclick={clearFilters}>
+								{m.feed_search_clear()}
 							</button>
 						</li>
 					{/if}
-					<li>
-						<button type="button" class="link search-clear" onclick={clearFilters}>
-							{m.feed_search_clear()}
-						</button>
-					</li>
 				</ul>
 			</div>
 		{/if}
 	</div>
 {/if}
 
-<div class="controls">
-	<details class="card weights">
-		<summary>{m.weights_title()}</summary>
-		<div class="panel">
-			<p class="muted">{m.weights_intro()}</p>
-			<p class="muted small">
-				{m.weights_strong_match({ threshold: data.preferences.alert_threshold })}
-			</p>
-			{#if query.sort !== 'score'}
-				<p class="weights-sorted small">{m.feed_weights_sorted({ order: sortLabel(query) })}</p>
-			{/if}
-			<form
-				method="POST"
-				action="?/weights"
-				use:enhance={weightsSave.submit}
-				{@attach weightsSave.form}
-			>
-				{#each FACTORS as factor, i (factor)}
-					{@const field = WEIGHT_FIELDS[i]}
-					<label class="slider">
-						<span>
-							{factorLabel[factor]()}
-							<span class="muted">· {factorHint[factor]()}</span>
-						</span>
-						<span class="slider-row">
+<dialog
+	id="feed-sheet"
+	class="sheet"
+	bind:this={sheet}
+	aria-labelledby="feed-sheet-title"
+	onclick={(event) => {
+		// A tap beside the sheet closes it.
+		if (event.target === sheet) sheet?.close();
+	}}
+>
+	<div class="sheet-head">
+		<h2 id="feed-sheet-title">{m.feed_tools_title()}</h2>
+		<button type="button" class="link" onclick={() => sheet?.close()}>{m.feed_sheet_done()}</button>
+	</div>
+	<section class="sheet-section" aria-labelledby="weights-title">
+		<h3 id="weights-title">{m.weights_title()}</h3>
+		<p class="muted">{m.weights_intro()}</p>
+		{#if query.sort !== 'score'}
+			<p class="weights-sorted small">{m.feed_weights_sorted({ order: sortLabel(query) })}</p>
+		{/if}
+		<form
+			method="POST"
+			action="?/weights"
+			use:enhance={weightsSave.submit}
+			{@attach weightsSave.form}
+		>
+			{#each WEIGHT_GROUPS as group (group.label)}
+				<fieldset class="weight-group">
+					<legend>{group.label()}</legend>
+					{#each group.factors as factor (factor)}
+						{@const field = WEIGHT_FIELDS[FACTORS.indexOf(factor)]}
+						<label class="slider">
+							<span class="slider-head">
+								<span>
+									{factorLabel[factor]()}
+									<span class="muted">· {factorHint[factor]()}</span>
+								</span>
+								<output class="carbon">{weights[field]}</output>
+							</span>
 							<input
 								type="range"
 								name={field}
@@ -875,21 +1151,25 @@
 								step="1"
 								bind:value={weights[field]}
 							/>
-							<output>{weights[field]}</output>
-						</span>
-					</label>
-				{/each}
-				<p class="muted small">{m.weights_scale()}</p>
-				<SaveState save={weightsSave} invalid={m.error_generic()} />
-				<noscript><button type="submit">{m.weights_save()}</button></noscript>
-				{#if form?.weightsSaved}<p role="status" class="success">{m.weights_saved()}</p>{/if}
-			</form>
-		</div>
-	</details>
-
-	<details class="card filters-panel" open={Boolean(filters.source || filters.type) || undefined}>
-		<summary>{m.feed_filters_title()}</summary>
-		<div class="panel filters">
+						</label>
+					{/each}
+				</fieldset>
+			{/each}
+			<p class="muted small">{m.weights_scale()}</p>
+			<details class="weights-threshold">
+				<summary>{m.weights_threshold_title()}</summary>
+				<p class="muted small">
+					{m.weights_strong_match({ threshold: data.preferences.alert_threshold })}
+				</p>
+			</details>
+			<SaveState save={weightsSave} invalid={m.error_generic()} />
+			<noscript><button type="submit">{m.weights_save()}</button></noscript>
+			{#if form?.weightsSaved}<p role="status" class="success">{m.weights_saved()}</p>{/if}
+		</form>
+	</section>
+	<section class="sheet-section" aria-labelledby="filters-title">
+		<h3 id="filters-title">{m.feed_filters_title()}</h3>
+		<div class="filters">
 			<label>
 				{m.feed_filter_source()}
 				<select bind:value={filters.source}>
@@ -909,25 +1189,104 @@
 				</select>
 			</label>
 			{#if filtering}
-				<button type="button" class="secondary" onclick={clearFilters}>
+				<button
+					type="button"
+					class="secondary"
+					onclick={() => {
+						// Close first: the search field it focuses is behind the sheet.
+						sheet?.close();
+						void clearFilters();
+					}}
+				>
 					{m.feed_clear_filters()}
 				</button>
 			{/if}
 		</div>
-	</details>
-</div>
+	</section>
+	{#if filters.view !== 'not_interested'}
+		<section class="sheet-section" aria-labelledby="bulk-title">
+			<h3 id="bulk-title">{m.feed_bulk_title()}</h3>
+			<form
+				class="bulk-hide"
+				method="POST"
+				action="?/hideMany"
+				use:enhance={() => {
+					const ids = bulkIds;
+					return async ({ result, update }) => {
+						await update();
+						if (result.type === 'success') {
+							sheet?.close();
+							notice = { kind: 'bulk', ids };
+						}
+					};
+				}}
+			>
+				<input type="hidden" name="ids" value={bulkIds.join(',')} />
+				<label>
+					{m.feed_bulk_label()}
+					<span class="bulk-score">
+						<input
+							type="number"
+							min="1"
+							max="100"
+							step="1"
+							inputmode="numeric"
+							bind:value={bulkBelow}
+						/>
+						{m.feed_bulk_points()}
+					</span>
+				</label>
+				<button type="submit" class="secondary" disabled={bulkIds.length === 0}>
+					{bulkIds.length === 1
+						? m.feed_bulk_hide_one()
+						: m.feed_bulk_hide({ count: bulkIds.length })}
+				</button>
+			</form>
+			<p class="muted small">
+				{bulkIds.length === 0 ? m.feed_bulk_none() : m.feed_bulk_hint()}
+			</p>
+		</section>
+	{/if}
+</dialog>
 
 {#if notice}
-	<div class="undo-slip" role="status">
+	<!-- At the bottom of the screen, so it is seen wherever the tag was. It
+	     waits while it is pointed at or focused, and u undoes it. -->
+	<div
+		class="undo-slip"
+		role="status"
+		bind:this={slip}
+		onpointerenter={() => (noticeHeld = true)}
+		onpointerleave={() => (noticeHeld = false)}
+		onfocusin={() => (noticeHeld = true)}
+		onfocusout={() => (noticeHeld = false)}
+	>
 		{#if notice.kind === 'saved'}
-			<span>{m.feed_saved_notice({ name: notice.name })}</span>
+			{@const saved = notice}
+			<span class="undo-text">{m.feed_saved_notice({ name: saved.name })}</span>
+			<form
+				method="POST"
+				action="?/status"
+				use:enhance={() =>
+					async ({ result, update }) => {
+						await update();
+						if (result.type === 'success') {
+							notice = null;
+							status = m.feed_saved_undone();
+						}
+					}}
+			>
+				<input type="hidden" name="id" value={saved.id} />
+				<input type="hidden" name="status" value="new" />
+				<button type="submit" class="link" data-undo>{m.feed_undo()}</button>
+			</form>
 			{#if filters.view !== 'saved'}
 				<button type="button" class="link" onclick={() => ((notice = null), showView('saved'))}>
 					{m.feed_saved_notice_show()}
 				</button>
 			{/if}
-		{:else}
-			<span>{m.feed_hidden_undo({ name: notice.name })}</span>
+		{:else if notice.kind === 'hidden'}
+			<span class="undo-text">{m.feed_hidden_undo({ name: notice.name })}</span>
 			<form
 				method="POST"
 				action="?/unhide"
@@ -938,9 +1297,41 @@
 					}}
 			>
 				<input type="hidden" name="id" value={notice.id} />
-				<button type="submit" class="link">{m.feed_undo()}</button>
+				<button type="submit" class="link" data-undo>{m.feed_undo()}</button>
 			</form>
+		{:else if notice.kind === 'bulk'}
+			<span class="undo-text">
+				{notice.ids.length === 1
+					? m.feed_bulk_notice_one()
+					: m.feed_bulk_notice({ count: notice.ids.length })}
+			</span>
+			<form
+				method="POST"
+				action="?/unhideMany"
+				use:enhance={() =>
+					async ({ result, update }) => {
+						await update();
+						if (result.type === 'success') notice = null;
+					}}
+			>
+				<input type="hidden" name="ids" value={notice.ids.join(',')} />
+				<button type="submit" class="link" data-undo>{m.feed_undo()}</button>
+			</form>
+		{:else if notice.kind === 'cleared'}
+			{@const before = notice.before}
+			<span class="undo-text">{m.feed_cleared_notice()}</span>
+			<button type="button" class="link" data-undo onclick={() => restoreCleared(before)}>
+				{m.feed_undo()}
+			</button>
 		{/if}
+		<button
+			type="button"
+			class="link close"
+			aria-label={m.feed_notice_close()}
+			onclick={() => (notice = null)}
+		>
+			{@render chipX()}
+		</button>
 	</div>
 {/if}
 
@@ -952,6 +1343,7 @@
 		view={filters.view}
 		{timeZone}
 		{now}
+		dateBy={query.sort === 'newest' && filters.view !== 'saved' ? 'found' : 'posted'}
 		alertThreshold={data.preferences.alert_threshold}
 		incomeMultiple={data.costs.incomeMultiple}
 		headingLevel={filters.view === 'saved' ? 'h3' : 'h2'}
@@ -975,50 +1367,105 @@
 		<p><a href={resolve('/(app)/listings/new')}>{m.feed_add_listing()}</a></p>
 	</section>
 {:else}
-	<div class="feed-count">
-		<span>{m.feed_count({ shown: visible.length, total: inView.length })}</span>
-		{#if newCount > 0}<span class="count-new">{m.feed_new_count({ count: newCount })}</span>{/if}
-		{#if filters.noPosition}<span>{m.feed_no_position_filter()}</span>{/if}
-		{#if data.lastFetchedAt}
-			<span>{m.feed_fetched_at({ time: formatTime(data.lastFetchedAt, timeZone) })}</span>
+	{#if !viewEmpty}
+		<!-- The list's own header: new listings, the order and how many there are. -->
+		<div class="feed-count">
+			{#if newCount > 0 || filters.onlyNew}
+				<button
+					type="button"
+					class="chip"
+					aria-pressed={filters.onlyNew}
+					onclick={() => (filters.onlyNew = !filters.onlyNew)}
+				>
+					{#if filters.onlyNew}
+						<svg class="icon chip-check" viewBox="0 0 12 12" aria-hidden="true">
+							<path d="M2.5 6.5 5 9l4.5-6" />
+						</svg>
+					{/if}
+					{m.feed_new_chip()}
+					<span class="view-count">{newCount}</span>
+				</button>
+			{/if}
+			{#if filters.layout === 'list' && filters.view !== 'saved'}
+				<label class="chip sort">
+					<span class="visually-hidden">{m.feed_sort_label()}</span>
+					<select bind:value={query.sort}>
+						{#each sortOptions as option (option.value)}
+							<option value={option.value}>{option.label}</option>
+						{/each}
+					</select>
+				</label>
+			{/if}
+			{#if visible.length > 0}
+				<!-- Read out when a toggle or filter changes what the list shows. -->
+				<span class="count-text" role="status">{countText}</span>
+			{/if}
+		</div>
+		{#if visible.length > 0}
+			<div class="feed-meta">
+				{#if hiddenCount > 0}
+					<!-- The label says what a press does; the count above says what is shown. -->
+					<button
+						type="button"
+						class="link count-toggle"
+						onclick={() => (filters.showHidden = !filters.showHidden)}
+					>
+						{filters.showHidden ? m.feed_limits_hide() : m.feed_limits_show({ count: hiddenCount })}
+					</button>
+				{/if}
+				{#if filters.onlyNew && newCount > 0}
+					<button type="button" class="link count-toggle" onclick={markSeen}>
+						{m.feed_mark_seen()}
+					</button>
+				{/if}
+				{#if filters.noPosition}<span>{m.feed_no_position_filter()}</span>{/if}
+				{#if unstated.length > 0}
+					<button
+						type="button"
+						class="link count-toggle"
+						aria-pressed={showUnstated}
+						onclick={() => (showUnstated = !showUnstated)}
+					>
+						{m.feed_unstated_toggle({ fields: unstatedFields, count: unstated.length })}
+					</button>
+				{/if}
+				{#if data.lastFetchedAt}
+					<span class="fetched">
+						{m.feed_fetched_at({ time: formatTime(data.lastFetchedAt, timeZone) })}
+					</span>
+				{/if}
+				{#if filters.layout === 'list'}
+					<span class="shortcuts-hint">{m.feed_shortcuts_hint()}</span>
+				{/if}
+			</div>
 		{/if}
-		{#if hiddenCount > 0}
-			<button
-				type="button"
-				class="count-toggle"
-				aria-pressed={filters.showHidden}
-				onclick={() => (filters.showHidden = !filters.showHidden)}
-			>
-				{m.feed_hidden_toggle({ count: hiddenCount })}
-			</button>
-		{/if}
-		{#if unstated.length > 0}
-			<button
-				type="button"
-				class="count-toggle"
-				aria-pressed={showUnstated}
-				onclick={() => (showUnstated = !showUnstated)}
-			>
-				{m.feed_unstated_toggle({ fields: unstatedFields, count: unstated.length })}
-			</button>
-		{/if}
-	</div>
+	{/if}
 
 	{#if visible.length === 0}
 		<section class="card empty">
 			{#if filters.view === 'saved' && viewCounts.saved === 0}
 				<h2>{m.feed_saved_empty_title()}</h2>
 				<p>{m.feed_saved_empty()}</p>
+				<p>
+					<button type="button" class="secondary" onclick={() => showView('all')}>
+						{m.feed_show_all()}
+					</button>
+				</p>
 			{:else if filters.view === 'not_interested' && viewCounts.not_interested === 0}
 				<p>{m.feed_not_interested_empty()}</p>
+				<p>
+					<button type="button" class="secondary" onclick={() => showView('all')}>
+						{m.feed_show_all()}
+					</button>
+				</p>
 			{:else}
-				<p>{m.feed_none_match()}</p>
+				<p>{hasQuery(query) ? m.feed_none_match_search() : m.feed_none_match()}</p>
 				{#if relaxations.length > 0}
 					<p class="muted small">{m.feed_search_relax()}</p>
 					<ul class="relaxations">
 						{#each relaxations as { chip, label, count } (chip)}
 							<li>
-								<button type="button" class="secondary" onclick={() => removeChip(chip)}>
+								<button type="button" class="secondary relax" onclick={() => removeChip(chip)}>
 									{m.feed_search_without({ filter: label, count })}
 								</button>
 							</li>
@@ -1118,5 +1565,15 @@
 				{@render coupon(item)}
 			{/each}
 		</ul>
+	{/if}
+	<!-- On a phone the header's buttons are gone; adding a listing by hand is
+	     rare, so it waits at the end of the list. -->
+	{#if !viewEmpty}
+		<p class="phone-actions">
+			{#if data.askAvailable}
+				<a class="button secondary" href={resolve('/(app)/listings/ask')}>{m.ask_link()}</a>
+			{/if}
+			<a class="button secondary" href={resolve('/(app)/listings/new')}>{m.feed_add_listing()}</a>
+		</p>
 	{/if}
 {/if}

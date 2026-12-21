@@ -31,6 +31,8 @@
 		view: FeedView;
 		timeZone: string;
 		now: Date;
+		/** Which date the tag names: when the source posted it, or when the app found it. */
+		dateBy?: 'posted' | 'found';
 		/** The member's alert threshold, which makes a match "strong". */
 		alertThreshold: number;
 		/** The landlord's income multiple, for the rent check. */
@@ -56,6 +58,7 @@
 		view,
 		timeZone,
 		now,
+		dateBy = 'posted',
 		alertThreshold,
 		incomeMultiple,
 		compact = false,
@@ -69,7 +72,7 @@
 		unstated
 	}: Props = $props();
 
-	let { listing, result, hidden, verdict: stamp, isNew, cost, check } = $derived(item);
+	let { listing, result, hidden, verdict: stamp, isNew, fromAlert, cost, check } = $derived(item);
 	let name = $derived(listingName(listing));
 
 	// The status: a stamp on the tag, one tap to the next step, and every
@@ -102,11 +105,23 @@
 		class="stub"
 		aria-expanded={breakdownOpen}
 		aria-controls="breakdown-{listing.id}"
-		aria-label={m.feed_score_button({ score: result.score })}
+		aria-label={result.missing.length > 0 && !compact
+			? m.feed_score_button_missing({ score: result.score, count: result.missing.length })
+			: m.feed_score_button({ score: result.score })}
 		onclick={ontogglebreakdown}
 	>
 		<span class="stub-label">{m.listing_box_score()}</span>
 		<span class="stub-score">{result.score}</span>
+		{#if !compact}
+			<!-- The stub opens the score's breakdown; this says so. -->
+			<span class="stub-why" aria-hidden="true">{m.feed_score_why()}</span>
+			{#if result.missing.length > 0}
+				<!-- Missing data, dashed as everywhere; the stub opens what is missing. -->
+				<span class="stub-missing" aria-hidden="true">
+					{m.listing_missing_short({ count: result.missing.length })}
+				</span>
+			{/if}
+		{/if}
 		{#if listing.status === 'signed'}
 			<!-- The household's own home: the tag carries its key -->
 			<svg class="stub-key" viewBox="0 0 30 12" aria-hidden="true">
@@ -143,14 +158,18 @@
 		</p>
 		{#if !compact}
 			<p class="coupon-meta">
-				{m.listing_posted({
-					date: formatDay(postedAt(listing.sources, listing.first_seen_at), timeZone, now)
-				})}
+				{dateBy === 'found'
+					? m.listing_found({ date: formatDay(listing.first_seen_at, timeZone, now) })
+					: m.listing_posted({
+							date: formatDay(postedAt(listing.sources, listing.first_seen_at), timeZone, now)
+						})}
 				{#if listing.available_from}
 					· {m.listing_available_from({
 						date: formatShortDate(listing.available_from, timeZone, now)
 					})}
 				{/if}
+				<!-- Where it was found, on the date's line rather than a row of its own. -->
+				· {listing.sources.map((source) => sourceText(source.source)).join(', ')}
 			</p>
 		{/if}
 		{#if listing.summary && !compact}
@@ -167,14 +186,15 @@
 				<span class="badge muted">{m.feed_unstated_badge({ fields: unstated })}</span>
 			</p>
 		{/if}
-		{#if isNew || (listing.status === 'viewing_booked' && listing.viewingAt) || stamp || statusStamp}
+		{#if isNew || fromAlert || (listing.status === 'viewing_booked' && listing.viewingAt) || stamp || statusStamp}
 			<div class="stamps">
+				{#if fromAlert}<span class="stamp new">{m.listing_from_alert()}</span>{/if}
 				{#if statusStamp}
 					<span class="stamp status" class:ended>
 						{statusLabel[listing.status]()}
 					</span>
 				{/if}
-				{#if isNew}<span class="stamp new" {@attach landOnce(`${listing.id}:new`)}>
+				{#if isNew && !fromAlert}<span class="stamp new" {@attach landOnce(`${listing.id}:new`)}>
 						{m.listing_new()}
 					</span>{/if}
 				{#if listing.status === 'viewing_booked' && listing.viewingAt}
@@ -185,11 +205,7 @@
 					</span>
 				{/if}
 				{#if stamp === 'strong_match'}
-					<span
-						class="stamp good"
-						{@attach isNew && landOnce(`${listing.id}:good`)}
-						title={m.listing_strong_match_hint({ threshold: alertThreshold })}
-					>
+					<span class="stamp good" {@attach isNew && landOnce(`${listing.id}:good`)}>
 						{m.listing_strong_match()}
 					</span>
 				{:else if stamp === 'hidden_over_budget'}
@@ -244,12 +260,22 @@
 				out:slide={{ duration: prefersReducedMotion.current ? 0 : 160, easing: cubicOut }}
 			>
 				{#each result.factors as factor, i (factor.factor)}
-					<li class:missing={factor.missing} style:--row={i}>
+					<!-- A factor with weight 0 or no wish behind it says so, rather than a
+					     neutral 50 that reads as measured. -->
+					<li class:missing={factor.missing} class:unused={factor.unused} style:--row={i}>
 						<span>{factorLabel[factor.factor]()}</span>
 						<span class="breakdown-value">
-							{factor.missing ? m.listing_missing() : Math.round(factor.value * 100)}
+							{factor.unused
+								? ''
+								: factor.missing
+									? m.listing_missing()
+									: Math.round(factor.value * 100)}
 						</span>
-						<span class="muted">{m.feed_breakdown_weight({ weight: factor.weight })}</span>
+						<span class="muted">
+							{factor.unused
+								? m.feed_breakdown_unused()
+								: m.feed_breakdown_weight({ weight: factor.weight })}
+						</span>
 					</li>
 				{/each}
 				<!-- What the stamp and the monthly cost mean, where a phone can read it too. -->
@@ -264,24 +290,6 @@
 			</ul>
 		{/if}
 		<div class="coupon-foot">
-			{#if !compact}
-				<div class="badges">
-					{#each listing.sources as source (source.source)}
-						<span class="badge">{sourceText(source.source)}</span>
-					{/each}
-					{#if result.missing.length > 0}
-						<button
-							type="button"
-							class="badge muted"
-							aria-expanded={breakdownOpen}
-							aria-controls="breakdown-{listing.id}"
-							onclick={ontogglebreakdown}
-						>
-							{m.listing_missing_data({ count: result.missing.length })}
-						</button>
-					{/if}
-				</div>
-			{/if}
 			<div class="coupon-actions">
 				{#if compare && view === 'saved' && !listing.notInterested}
 					<label class="compare-pick">
@@ -301,6 +309,22 @@
 						<button type="submit" class="link save">{m.feed_show_again()}</button>
 					</form>
 				{:else}
+					<!-- Hide sits at the far end from Save, so a thumb cannot miss one for the other. -->
+					<form
+						class="hide-form"
+						method="POST"
+						action="?/hide"
+						use:enhance={() =>
+							async ({ result, update }) => {
+								await update();
+								if (result.type === 'success') onhidden?.();
+							}}
+					>
+						<input type="hidden" name="id" value={listing.id} />
+						<button type="submit" class="link hide-button">
+							{m.feed_hide()}
+						</button>
+					</form>
 					{#if listing.status === 'new'}
 						<form
 							method="POST"
@@ -333,20 +357,6 @@
 							bind:pick={statusPick}
 						/>
 					{/if}
-					<form
-						method="POST"
-						action="?/hide"
-						use:enhance={() =>
-							async ({ result, update }) => {
-								await update();
-								if (result.type === 'success') onhidden?.();
-							}}
-					>
-						<input type="hidden" name="id" value={listing.id} />
-						<button type="submit" class="link">
-							{m.feed_hide()}
-						</button>
-					</form>
 				{/if}
 			</div>
 		</div>
