@@ -1,37 +1,108 @@
 <script lang="ts">
 	// A listing's photos at full size: the strip on the listing page opens
-	// this over the whole screen. Swipe or use the arrows to page through,
-	// Escape or the close button to go back to the page. The native dialog
-	// keeps focus inside and gives Escape for free.
+	// this over the whole screen. Swipe or use the arrows to page through;
+	// drag down, Escape, the phone's back gesture or the close button to go
+	// back to the page. The native dialog keeps focus inside and gives Escape
+	// for free; a shallow history entry makes "back" close the photos instead
+	// of leaving the listing.
+	import { tick } from 'svelte';
+	import { pushState } from '$app/navigation';
+	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
-	import { largeImage } from '#lib/listings/images.ts';
+	import { largeImage, viewerSide } from '#lib/listings/images.ts';
+	import { closesOnRelease, isVerticalDrag, SWIPE_HINT_KEY, wasTap } from '#lib/listings/viewer.ts';
 
-	let { images, title }: { images: string[]; title: string } = $props();
+	let {
+		images,
+		title,
+		onclose
+	}: {
+		images: string[];
+		title: string;
+		/** Called after the viewer closed, with the photo it was on. */
+		onclose?: (index: number) => void;
+	} = $props();
 
 	let dialog: HTMLDialogElement | undefined = $state();
 	let track: HTMLDivElement | undefined = $state();
 	let closeButton: HTMLButtonElement | undefined = $state();
 	let index = $state(0);
-	/** Photos whose larger rendition failed: show the saved address instead. */
-	let fallback = $state<Record<number, boolean>>({});
+	/** Slides are rendered only once the viewer has opened, so nothing large loads before. */
+	let opened = $state(false);
+	/** The longest side to ask the sources for on this screen. */
+	let side = $state(2000);
+	/** Photos whose larger rendition has loaded: until then the strip's own image shows. */
+	let ready = $state<Record<number, boolean>>({});
+	/** Photos that could not be loaded at all. */
+	let failed = $state<Record<number, boolean>>({});
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping only, never rendered
+	const started = new Set<number>();
+
+	let hint = $state(false);
+	let drag = $state<{ x: number; y: number; dy: number; vertical: boolean } | null>(null);
+	let settling = $state(false);
+	let fingers = 0;
+	let ignoreClick = false;
+
+	const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 	/** Opens the viewer at one photo; called from the strip on the page. */
-	export function open(at: number) {
-		if (!dialog || !track) return;
+	export async function open(at: number) {
+		if (!dialog) return;
+		side = viewerSide(window.innerWidth, window.innerHeight, window.devicePixelRatio);
 		index = at;
+		opened = true;
 		dialog.showModal();
-		// Start on the close button, not on the link that leaves the app; the
-		// arrow keys page from there.
+		if (!page.state.photoViewer) void pushState('', { ...page.state, photoViewer: true });
 		closeButton?.focus();
+		await tick();
 		// Jump, don't glide, to the photo that was tapped.
-		track.scrollTo({ left: at * track.clientWidth, behavior: 'instant' });
+		track?.scrollTo({ left: at * track.clientWidth, behavior: 'instant' });
+		showHintOnce();
 	}
+
+	function close() {
+		dialog?.close();
+	}
+
+	// "Back" (the phone's gesture or the browser's button) closes the photos.
+	$effect(() => {
+		if (!page.state.photoViewer && dialog?.open) dialog.close();
+	});
+
+	function onDialogClose() {
+		drag = null;
+		// The hint shows once; closing must not leave it to replay on the next open.
+		hint = false;
+		settling = false;
+		if (page.state.photoViewer) history.back();
+		onclose?.(index);
+	}
+
+	/** Starts loading the larger rendition of one photo; it replaces the small one once loaded. */
+	function preload(i: number) {
+		if (i < 0 || i >= images.length || started.has(i)) return;
+		started.add(i);
+		const url = largeImage(images[i], side);
+		if (url === images[i]) return;
+		const image = new Image();
+		image.referrerPolicy = 'no-referrer';
+		image.onload = () => (ready[i] = true);
+		image.src = url;
+	}
+
+	$effect(() => {
+		if (!opened) return;
+		for (const i of [index, index + 1, index - 1]) preload(i);
+	});
 
 	function go(to: number) {
 		if (!track) return;
 		const next = Math.max(0, Math.min(images.length - 1, to));
-		const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-		track.scrollTo({ left: next * track.clientWidth, behavior: reduce ? 'instant' : 'smooth' });
+		// Glide to a neighbour; jump straight to the first or last photo
+		// rather than sweeping past every one in between.
+		const glide = Math.abs(next - index) === 1 && !reduceMotion();
+		track.scrollTo({ left: next * track.clientWidth, behavior: glide ? 'smooth' : 'instant' });
 	}
 
 	function onScroll() {
@@ -40,20 +111,78 @@
 	}
 
 	function onKeydown(event: KeyboardEvent) {
-		if (event.key === 'ArrowRight') {
-			event.preventDefault();
-			go(index + 1);
-		} else if (event.key === 'ArrowLeft') {
-			event.preventDefault();
-			go(index - 1);
+		const to = {
+			ArrowRight: index + 1,
+			ArrowLeft: index - 1,
+			Home: 0,
+			End: images.length - 1
+		}[event.key];
+		if (to === undefined) return;
+		event.preventDefault();
+		go(to);
+	}
+
+	/** On a touch screen, the first time on this device: show that the photos swipe. */
+	function showHintOnce() {
+		if (images.length < 2 || reduceMotion()) return;
+		if (!window.matchMedia('(hover: none)').matches) return;
+		try {
+			if (localStorage.getItem(SWIPE_HINT_KEY)) return;
+			localStorage.setItem(SWIPE_HINT_KEY, '1');
+		} catch {
+			return;
 		}
+		hint = true;
+	}
+
+	function onTouchStart(event: TouchEvent) {
+		fingers = Math.max(fingers, event.touches.length);
+		if (event.touches.length !== 1) {
+			drag = null;
+			return;
+		}
+		const t = event.touches[0];
+		drag = { x: t.clientX, y: t.clientY, dy: 0, vertical: false };
+		settling = false;
+	}
+
+	function onTouchMove(event: TouchEvent) {
+		fingers = Math.max(fingers, event.touches.length);
+		if (!drag || event.touches.length !== 1) return;
+		const t = event.touches[0];
+		const dx = t.clientX - drag.x;
+		const dy = t.clientY - drag.y;
+		if (!drag.vertical && isVerticalDrag(dx, dy)) drag.vertical = true;
+		if (drag.vertical) drag.dy = Math.max(0, dy);
+	}
+
+	function onTouchEnd(event: TouchEvent) {
+		const t = event.changedTouches[0];
+		const dx = drag && t ? t.clientX - drag.x : 0;
+		const dy = drag && t ? t.clientY - drag.y : 0;
+		// A drag or a pinch ends with a click on some browsers: never let it close.
+		ignoreClick = !wasTap(dx, dy, fingers);
+		if (event.touches.length > 0) return;
+		fingers = 0;
+		if (drag?.vertical && closesOnRelease(drag.dy, window.innerHeight)) {
+			close();
+			return;
+		}
+		if (drag?.vertical && drag.dy > 0 && !reduceMotion()) settling = true;
+		drag = null;
 	}
 
 	/** A tap on the dark ground around a photo closes, like the close button. */
 	function onClick(event: MouseEvent) {
+		if (ignoreClick) {
+			ignoreClick = false;
+			return;
+		}
 		const target = event.target as HTMLElement;
-		if (target === dialog || target.classList.contains('slide')) dialog?.close();
+		if (target === dialog || target.classList.contains('slide')) close();
 	}
+
+	const pulled = $derived(drag?.vertical ? drag.dy : 0);
 </script>
 
 <dialog
@@ -62,61 +191,87 @@
 	aria-label={m.listing_photos_title({ title })}
 	onkeydown={onKeydown}
 	onclick={onClick}
+	onclose={onDialogClose}
+	ontouchstart={onTouchStart}
+	ontouchmove={onTouchMove}
+	ontouchend={onTouchEnd}
+	ontouchcancel={() => {
+		drag = null;
+		fingers = 0;
+	}}
+	style:--pulled={pulled || null}
 >
 	<div class="bar">
-		<p class="count" aria-live="polite">
-			{m.listing_photo_count({ n: index + 1, total: images.length })}
-		</p>
-		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the photo's own address, outside the app -->
-		<a class="original" href={images[index]} target="_blank" rel="noopener noreferrer">
-			{m.listing_photo_original()}
-		</a>
+		{#if images.length > 1}
+			<p class="count" aria-live="polite">
+				<span aria-hidden="true">
+					{m.listing_photo_count({ n: index + 1, total: images.length })}
+				</span>
+				<span class="visually-hidden">
+					{m.listing_photo_position({ n: index + 1, total: images.length })}
+				</span>
+			</p>
+		{/if}
 		<button
 			bind:this={closeButton}
 			type="button"
-			class="round close"
-			onclick={() => dialog?.close()}
+			class="key close"
+			aria-label={m.listing_photo_close()}
+			onclick={close}
 		>
 			<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" /></svg>
-			<span class="visually-hidden">{m.listing_photo_close()}</span>
 		</button>
 	</div>
 
-	<div class="track" bind:this={track} onscroll={onScroll}>
-		{#each images as image, i (image)}
-			<div class="slide">
-				<img
-					src={fallback[i] ? image : largeImage(image)}
-					alt={m.listing_photo_alt({ n: i + 1, total: images.length, title })}
-					loading={Math.abs(i - index) <= 1 ? 'eager' : 'lazy'}
-					decoding="async"
-					referrerpolicy="no-referrer"
-					onerror={() => {
-						if (!fallback[i] && largeImage(image) !== image) fallback[i] = true;
-					}}
-				/>
-			</div>
-		{/each}
+	<div
+		class="track"
+		class:hint
+		class:pulling={pulled > 0}
+		class:settling
+		bind:this={track}
+		onscroll={onScroll}
+		onanimationend={() => (hint = false)}
+		ontransitionend={() => (settling = false)}
+		tabindex="-1"
+	>
+		{#if opened}
+			{#each images as image, i (i)}
+				<div class="slide">
+					{#if failed[i]}
+						<p class="missing">{m.listing_photo_failed()}</p>
+					{:else}
+						<img
+							src={ready[i] ? largeImage(image, side) : image}
+							alt={m.listing_photo_alt({ n: i + 1, total: images.length, title })}
+							loading={Math.abs(i - index) <= 1 ? 'eager' : 'lazy'}
+							decoding="async"
+							referrerpolicy="no-referrer"
+							onerror={() => (failed[i] = true)}
+						/>
+					{/if}
+				</div>
+			{/each}
+		{/if}
 	</div>
 
 	{#if images.length > 1}
 		<button
 			type="button"
-			class="round step prev"
-			disabled={index === 0}
+			class="key step prev"
+			aria-label={m.listing_photo_prev()}
+			aria-disabled={index === 0}
 			onclick={() => go(index - 1)}
 		>
 			<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" /></svg>
-			<span class="visually-hidden">{m.listing_photo_prev()}</span>
 		</button>
 		<button
 			type="button"
-			class="round step next"
-			disabled={index === images.length - 1}
+			class="key step next"
+			aria-label={m.listing_photo_next()}
+			aria-disabled={index === images.length - 1}
 			onclick={() => go(index + 1)}
 		>
 			<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" /></svg>
-			<span class="visually-hidden">{m.listing_photo_next()}</span>
 		</button>
 	{/if}
 </dialog>
@@ -141,6 +296,7 @@
 	.viewer[open] {
 		display: grid;
 		grid-template-rows: auto minmax(0, 1fr);
+		grid-template-areas: 'bar' 'track';
 		animation: viewer-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
 	}
 
@@ -154,64 +310,66 @@
 		}
 	}
 
+	/* The same shell as the app's header: the lamplight rule is 4px there too. */
 	.bar {
+		grid-area: bar;
 		display: flex;
 		align-items: center;
 		gap: 1rem;
 		padding: max(0.5rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) 0.5rem
 			max(0.75rem, env(safe-area-inset-left));
-		border-bottom: 2px solid var(--color-rule);
+		border-bottom: 4px solid var(--color-rule);
 	}
 
 	.count {
+		position: relative;
 		margin: 0;
 		font-family: var(--font-carbon);
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 	}
 
-	.original {
-		margin-left: auto;
-		color: var(--color-shell-text);
-		font-family: var(--font-label);
-		font-size: 0.9rem;
-		font-weight: 600;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		text-underline-offset: 0.2em;
-	}
-
-	.round {
+	/* Square keys with a keyline, like every other control in the app. */
+	.key {
 		display: inline-grid;
 		place-items: center;
 		width: 2.75rem;
 		height: 2.75rem;
 		padding: 0;
 		border: 1px solid var(--color-shell-muted);
-		border-radius: 50%;
+		border-radius: var(--radius);
 		background: var(--color-shell);
 		color: var(--color-shell-text);
 		cursor: pointer;
 	}
 
-	.round:hover:not(:disabled) {
+	.close {
+		margin-left: auto;
+	}
+
+	.key:hover:not([aria-disabled='true']) {
 		border-color: var(--color-shell-text);
 	}
 
-	.round:disabled {
-		opacity: 0.35;
+	/* Still focusable at the first and last photo, so focus never drops to the page. */
+	.key[aria-disabled='true'] {
+		border-color: color-mix(in srgb, var(--color-shell-muted) 35%, transparent);
 		cursor: default;
 	}
 
-	.round:focus-visible,
-	.original:focus-visible {
+	/* Only the arrow dims: a focus ring on a disabled key stays at full strength. */
+	.key[aria-disabled='true'] svg {
+		opacity: 0.35;
+	}
+
+	.key:focus-visible {
 		/* The shell's own text colour: the rule colour is lamplight, and in
 		   Marin it is a red too dark against the shell for a focus ring. */
 		outline: 2px solid var(--color-shell-text);
 		outline-offset: 2px;
 	}
 
-	.round svg {
+	.key svg {
 		width: 1rem;
 		height: 1rem;
 		fill: none;
@@ -221,8 +379,10 @@
 		stroke-linejoin: round;
 	}
 
-	/* One photo per screen; swipe snaps to the next. */
+	/* One photo per screen; swipe snaps to the next. Vertical drags are the
+	   viewer's own (drag down to close), so the browser only pans sideways. */
 	.track {
+		grid-area: track;
 		display: flex;
 		min-height: 0;
 		overflow-x: auto;
@@ -230,10 +390,35 @@
 		scroll-snap-type: x mandatory;
 		overscroll-behavior-x: contain;
 		scrollbar-width: none;
+		touch-action: pan-x pinch-zoom;
+		outline: none;
 	}
 
 	.track::-webkit-scrollbar {
 		display: none;
+	}
+
+	/* Dragged down: the photo follows the finger and dims toward closing. */
+	.track.pulling {
+		translate: 0 calc(var(--pulled) * 1px);
+		opacity: calc(1 - var(--pulled) / 600);
+	}
+
+	.track.settling {
+		transition:
+			translate 200ms cubic-bezier(0.16, 1, 0.3, 1),
+			opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
+	}
+
+	/* The first time on a touch screen: the strip leans to show the next photo. */
+	.track.hint {
+		animation: swipe-hint 900ms cubic-bezier(0.16, 1, 0.3, 1) 350ms;
+	}
+
+	@keyframes swipe-hint {
+		40% {
+			translate: -2.5rem 0;
+		}
 	}
 
 	.slide {
@@ -258,8 +443,24 @@
 		max-height: 100%;
 		object-fit: contain;
 		border-radius: var(--radius);
-		/* Pinch-zoom on the photo, as in the phone's own photo viewer. */
-		touch-action: pan-x pinch-zoom;
+	}
+
+	/* A photo that could not be loaded: a dashed frame that says so. */
+	.missing {
+		display: grid;
+		place-items: center;
+		width: min(100%, 24rem);
+		aspect-ratio: 4 / 3;
+		margin: 0;
+		padding: 1rem;
+		border: 1px dashed var(--color-shell-muted);
+		border-radius: var(--radius);
+		color: var(--color-shell-muted);
+		font-family: var(--font-label);
+		font-size: 0.9rem;
+		letter-spacing: 0.08em;
+		text-align: center;
+		text-transform: uppercase;
 	}
 
 	/* The arrows sit over the photo's edges; on a phone the swipe is the
@@ -278,15 +479,42 @@
 		right: max(0.75rem, env(safe-area-inset-right));
 	}
 
+	/* Touch screens: no arrows (swipe), and the bar sits at the bottom where
+	   the thumb reaches it. */
 	@media (hover: none) {
 		.step {
 			display: none;
+		}
+
+		.viewer[open] {
+			grid-template-rows: minmax(0, 1fr) auto;
+			grid-template-areas: 'track' 'bar';
+		}
+
+		.bar {
+			padding: 0.5rem max(0.75rem, env(safe-area-inset-right))
+				max(0.5rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
+			border-top: 4px solid var(--color-rule);
+			border-bottom: none;
+		}
+
+		.slide {
+			padding: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right))
+				0.75rem max(0.75rem, env(safe-area-inset-left));
 		}
 	}
 
 	@media (prefers-reduced-motion: reduce) {
 		.viewer[open] {
 			animation: none;
+		}
+
+		.track.hint {
+			animation: none;
+		}
+
+		.track.pulling {
+			translate: none;
 		}
 	}
 </style>

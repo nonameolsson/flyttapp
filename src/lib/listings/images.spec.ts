@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { largeImage } from './images.ts';
+import { largeImage, viewerSide } from './images.ts';
 
 describe('largeImage', () => {
 	it('asks Stångåstaden for a larger image with the same aspect ratio', () => {
@@ -36,5 +36,38 @@ describe('largeImage', () => {
 	it('never asks for a smaller image', () => {
 		const big = 'https://marknad.stangastaden.se/bilder/?fid=x&width=2400&height=1600';
 		expect(largeImage(big)).toBe(big);
+	});
+
+	it('asks for the size it is given', () => {
+		expect(
+			largeImage('https://marknad.stangastaden.se/bilder/?fid=x&width=750&height=435', 1200)
+		).toBe('https://marknad.stangastaden.se/bilder/?fid=x&width=1200&height=696');
+		expect(
+			largeImage(
+				'https://www.mkbfastighet.se/cdn-cgi/image/format=auto,width=750/a/?width=400',
+				1200
+			)
+		).toBe('https://www.mkbfastighet.se/cdn-cgi/image/format=auto,width=1200/a/?width=1200');
+	});
+
+	it('leaves MKB alone when the saved image is already as wide', () => {
+		const wide = 'https://www.mkbfastighet.se/cdn-cgi/image/format=auto,width=1600/a/?width=800';
+		expect(largeImage(wide, 1200)).toBe(wide);
+	});
+});
+
+describe('viewerSide', () => {
+	it('asks for the screen in device pixels, in steps of 400', () => {
+		expect(viewerSide(390, 844, 3)).toBe(2000);
+		expect(viewerSide(390, 844, 2)).toBe(2000);
+		expect(viewerSide(360, 640, 2)).toBe(1600);
+		expect(viewerSide(1280, 800, 1)).toBe(1600);
+		expect(viewerSide(375, 667, 1)).toBe(800);
+	});
+
+	it('never asks for less than 800 or more than 2000', () => {
+		expect(viewerSide(200, 300, 1)).toBe(800);
+		expect(viewerSide(3840, 2160, 2)).toBe(2000);
+		expect(viewerSide(390, 844, 0)).toBe(1200);
 	});
 });

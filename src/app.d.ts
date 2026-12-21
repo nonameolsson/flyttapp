@@ -11,7 +11,10 @@ declare global {
 		}
 		// interface Error {}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			/** A listing's photo viewer is open (shallow routing, so "back" closes it). */
+			photoViewer?: boolean;
+		}
 		// interface Platform {}
 	}
 }

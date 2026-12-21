@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Tryck på en bild på en bostads sida för att se den över hela skärmen.
 
-Svep eller använd pilarna för att bläddra, och stäng med krysset eller genom att trycka bredvid bilden. Appen hämtar en större version av bilden där källan har en, och Öppna originalet visar bilden som den ligger hos källan.
+Lappen på första bilden säger hur många bilder bostaden har, och en bostad utan bilder säger det. Svep eller använd pilarna för att bläddra. Stäng med krysset, genom att dra bilden nedåt, med telefonens tillbaka eller genom att trycka bredvid bilden; du kommer tillbaka till bilden du tittade på. Appen hämtar en större version av bilden där källan har en, i den storlek skärmen behöver, och visar den mindre bilden medan den större laddar.
 
 ## 2026-12-21 — Improved — Vad som ändrades på vakanssidan
 
