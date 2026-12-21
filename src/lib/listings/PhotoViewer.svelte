@@ -10,6 +10,7 @@
 
 	let dialog: HTMLDialogElement | undefined = $state();
 	let track: HTMLDivElement | undefined = $state();
+	let closeButton: HTMLButtonElement | undefined = $state();
 	let index = $state(0);
 	/** Photos whose larger rendition failed: show the saved address instead. */
 	let fallback = $state<Record<number, boolean>>({});
@@ -19,6 +20,9 @@
 		if (!dialog || !track) return;
 		index = at;
 		dialog.showModal();
+		// Start on the close button, not on the link that leaves the app; the
+		// arrow keys page from there.
+		closeButton?.focus();
 		// Jump, don't glide, to the photo that was tapped.
 		track.scrollTo({ left: at * track.clientWidth, behavior: 'instant' });
 	}
@@ -67,7 +71,12 @@
 		<a class="original" href={images[index]} target="_blank" rel="noopener noreferrer">
 			{m.listing_photo_original()}
 		</a>
-		<button type="button" class="round close" onclick={() => dialog?.close()}>
+		<button
+			bind:this={closeButton}
+			type="button"
+			class="round close"
+			onclick={() => dialog?.close()}
+		>
 			<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" /></svg>
 			<span class="visually-hidden">{m.listing_photo_close()}</span>
 		</button>
@@ -196,7 +205,9 @@
 
 	.round:focus-visible,
 	.original:focus-visible {
-		outline: 2px solid var(--color-rule);
+		/* The shell's own text colour: the rule colour is lamplight, and in
+		   Marin it is a red too dark against the shell for a focus ring. */
+		outline: 2px solid var(--color-shell-text);
 		outline-offset: 2px;
 	}
 
@@ -213,6 +224,7 @@
 	/* One photo per screen; swipe snaps to the next. */
 	.track {
 		display: flex;
+		min-height: 0;
 		overflow-x: auto;
 		overflow-y: hidden;
 		scroll-snap-type: x mandatory;
@@ -225,9 +237,14 @@
 	}
 
 	.slide {
+		/* A flex box stretched to the track's height, so the photo's
+		   max-height has a definite height to resolve against (in a grid
+		   row of auto height it resolved to nothing and tall photos were
+		   cropped). */
 		flex: 0 0 100%;
-		display: grid;
-		place-items: center;
+		display: flex;
+		align-items: center;
+		justify-content: center;
 		padding: 0.75rem max(0.75rem, env(safe-area-inset-right))
 			max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
 		scroll-snap-align: start;
@@ -235,6 +252,8 @@
 	}
 
 	.slide img {
+		min-width: 0;
+		min-height: 0;
 		max-width: 100%;
 		max-height: 100%;
 		object-fit: contain;
