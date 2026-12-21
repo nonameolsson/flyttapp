@@ -1937,5 +1937,8 @@
 	"reply_error_long": "Texten är för lång. Klistra in högst {max} tecken, till exempel bara det senaste mejlet.",
 	"reply_error_nothing": "AI hittade inget att spara i texten. Sätt status och skriv anteckningar själv.",
 	"reply_error_failed": "Det gick inte att läsa svaret just nu. Försök igen, eller sätt status själv.",
-	"reply_error_save": "Det gick inte att spara. Försök igen."
+	"reply_error_save": "Det gick inte att spara. Försök igen.",
+	"reply_viewing_day": "Visningens datum",
+	"reply_viewing_clock": "Klockslag",
+	"reply_viewing_no_time": "Svaret anger ingen tid. Fråga hyresvärden och skriv tiden här, så får ni en påminnelse före visningen."
 }

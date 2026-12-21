@@ -39,11 +39,15 @@
 	let text = $state('');
 	let reading = $state(false);
 	let problem = $state<string | null>(null);
+	/** The problem is with the text itself, not with reading it. */
+	let textInvalid = $state(false);
 	let reply = $state.raw<ReadReply | null>(null);
 	let documents = $state.raw<DocumentState[]>([]);
 	/** Kept from when the reply was read: saving it changes the listing's own status. */
 	let suggestion = $state<ReturnType<typeof suggestedStatus>>(null);
-	let viewing = $state('');
+	// Two fields, so a day the landlord gave without a time is kept.
+	let viewingDay = $state('');
+	let viewingTime = $state('');
 	let lastDay = $state('');
 	let note = $state('');
 
@@ -93,11 +97,16 @@
 		}
 	}
 
+	function pickViewing(option: ReplyViewing | undefined) {
+		viewingDay = option?.date ?? '';
+		viewingTime = option?.time ?? '';
+	}
+
 	function show(read: ReadReply, states: DocumentState[]) {
 		reply = read;
 		documents = states;
 		suggestion = suggestedStatus(read, status);
-		viewing = viewingValue(read.viewings[0]);
+		pickViewing(read.viewings[0]);
 		lastDay = read.lastDay?.purpose === 'apply' ? read.lastDay.date : '';
 		const lines = [read.summary && m.reply_note_heading({ summary: read.summary })];
 		if (read.lastDay?.purpose === 'answer')
@@ -111,7 +120,9 @@
 		if (reading) return cancel();
 		reading = true;
 		problem = null;
-		reply = null;
+		textInvalid = false;
+		// The last suggestions stay until new ones replace them: a failed read
+		// must not take an edited note with it.
 		return async ({ result: answer }) => {
 			reading = false;
 			if (answer.type === 'success' && answer.data?.reply) {
@@ -119,7 +130,9 @@
 				await tick();
 				result?.focus();
 			} else {
-				problem = errorText(answer.type === 'failure' ? answer.data?.replyError : 'failed');
+				const code: unknown = answer.type === 'failure' ? answer.data?.replyError : 'failed';
+				problem = errorText(code);
+				textInvalid = code === 'empty' || code === 'too_long';
 			}
 		};
 	};
@@ -150,6 +163,8 @@
 
 	async function clear() {
 		reply = null;
+		problem = null;
+		textInvalid = false;
 		text = '';
 		await tick();
 		field?.focus();
@@ -165,6 +180,7 @@
 {/snippet}
 
 <div class="reader">
+	<p class="visually-hidden" role="status">{reading ? m.reply_reading() : ''}</p>
 	<form method="POST" action="?/reply" use:enhance={read}>
 		<p class="small" id="reply-note">{m.reply_note()}</p>
 		<label for="reply-text">{m.reply_label()}</label>
@@ -172,7 +188,10 @@
 			id="reply-text"
 			name="reply"
 			rows="4"
-			aria-describedby="reply-note reply-privacy"
+			aria-describedby={textInvalid
+				? 'reply-problem reply-note reply-privacy'
+				: 'reply-note reply-privacy'}
+			aria-invalid={textInvalid ? 'true' : undefined}
 			readonly={reading}
 			bind:value={text}
 			bind:this={field}></textarea>
@@ -180,162 +199,186 @@
 		<button type="submit" class="secondary" aria-disabled={reading || undefined}>
 			{reading ? m.reply_reading() : m.reply_button()}
 		</button>
-		{#if problem}<p class="error" role="alert">{problem}</p>{/if}
+		{#if problem}<p class="error" id="reply-problem" role="alert">{problem}</p>{/if}
 	</form>
 
 	{#if reply}
-		{@const words = statusQuote(reply)}
-		<section class="found" aria-labelledby="reply-result" tabindex="-1" bind:this={result}>
-			<div>
-				<h4 id="reply-result">{m.reply_result()}</h4>
-				<p>{kindText[reply.kind]()}</p>
-				{#if words}<q>{words}</q>{/if}
-			</div>
-
-			{#if suggestion}
-				{@const label = statusLabel[suggestion]()}
-				<div class="suggestion">
-					{#if saved.status}
-						{@render savedLine(saved.status)}
-					{:else}
-						<form
-							method="POST"
-							action="?/status"
-							use:enhance={save('status', () => m.reply_status_saved({ status: label }))}
-						>
-							<h4>{m.reply_status_title({ status: label })}</h4>
-							<input type="hidden" name="status" value={suggestion} />
-							{#if suggestion === 'viewing_booked'}
-								{#if reply.viewings.length > 1}
-									<fieldset>
-										<legend>{m.reply_viewings()}</legend>
-										{#each reply.viewings as option, i (i)}
-											<label class="checkbox">
-												<input
-													type="radio"
-													name="reply_viewing"
-													checked={i === 0}
-													onchange={() => (viewing = viewingValue(option))}
-												/>
-												<span>{viewingText(option)}<q>{option.quote}</q></span>
-											</label>
-										{/each}
-									</fieldset>
-								{:else if reply.viewings.length === 1}
-									<p>{viewingText(reply.viewings[0])}</p>
-									{#if reply.viewings[0].quote !== words}<q>{reply.viewings[0].quote}</q>{/if}
-								{/if}
-								<label>
-									{m.status_viewing_at()}
-									<input type="datetime-local" name="viewing_at" bind:value={viewing} />
-								</label>
-								<p class="muted small">{m.reply_viewing_hint()}</p>
-							{/if}
-							<button type="submit" aria-disabled={saving !== null || undefined}>
-								{m.reply_status_save()}
-							</button>
-							{@render outcome('status')}
-						</form>
-					{/if}
+		<!-- A new reading starts its radio buttons over. -->
+		{#key reply}
+			{@const words = statusQuote(reply)}
+			<section class="found" aria-labelledby="reply-result" tabindex="-1" bind:this={result}>
+				<div>
+					<h4 id="reply-result">{m.reply_result()}</h4>
+					<p>{kindText[reply.kind]()}</p>
+					{#if words}<q>{words}</q>{/if}
 				</div>
-			{/if}
 
-			{#if reply.lastDay?.purpose === 'apply'}
-				<div class="suggestion">
-					{#if saved.lastDay}
-						{@render savedLine(saved.lastDay)}
-					{:else}
-						<form
-							method="POST"
-							action="?/lastDay"
-							use:enhance={save('lastDay', () =>
-								m.reply_last_day_saved({ date: dayText(lastDay) })
-							)}
-						>
-							<label for="reply-last-day"><h4>{m.reply_last_day_title()}</h4></label>
-							{#if lastDay}<p>{dayText(lastDay)}</p>{/if}
-							<q>{reply.lastDay.quote}</q>
-							<input
-								id="reply-last-day"
-								type="date"
-								name="closes_at"
-								required
-								bind:value={lastDay}
-							/>
-							<p class="muted small">{m.reply_last_day_hint()}</p>
-							<button type="submit" aria-disabled={saving !== null || undefined}>
-								{m.reply_last_day_save()}
-							</button>
-							{@render outcome('lastDay')}
-						</form>
-					{/if}
-				</div>
-			{:else if reply.lastDay}
-				<div class="suggestion">
-					<h4>{m.reply_answer_by({ date: dayText(reply.lastDay.date) })}</h4>
-					<q>{reply.lastDay.quote}</q>
-					<p class="muted small">{m.reply_answer_by_hint()}</p>
-				</div>
-			{/if}
-
-			{#if reply.documents.length > 0}
-				<div class="suggestion">
-					<h4>{m.reply_documents_title()}</h4>
-					<ul>
-						{#each reply.documents as document, i (i)}
-							{@const state = documents.find((d) => document.item && d.item === document.item)}
-							<li>
-								<span class="document">
-									{document.item
-										? applicationItemLabel(document.item, getLocale() === 'en' ? 'en' : 'sv')
-										: document.name}
-									{#if state?.ready}
-										<span class="badge">{m.reply_document_ready()}</span>
-									{:else if state?.missing.length}
-										<span class="badge muted">
-											{m.reply_document_missing({
-												names: state.missing.map((id) => members[id] ?? '').join(', ')
-											})}
-										</span>
+				{#if suggestion}
+					{@const label = statusLabel[suggestion]()}
+					<div class="suggestion">
+						{#if saved.status}
+							{@render savedLine(saved.status)}
+						{:else}
+							<form
+								method="POST"
+								action="?/status"
+								use:enhance={save('status', () => m.reply_status_saved({ status: label }))}
+							>
+								<h4>{m.reply_status_title({ status: label })}</h4>
+								<input type="hidden" name="status" value={suggestion} />
+								{#if suggestion === 'viewing_booked'}
+									{#if reply.viewings.length > 1}
+										<fieldset>
+											<legend>{m.reply_viewings()}</legend>
+											{#each reply.viewings as option, i (i)}
+												<label class="checkbox">
+													<input
+														type="radio"
+														name="reply_viewing"
+														checked={i === 0}
+														onchange={() => pickViewing(option)}
+													/>
+													<span>{viewingText(option)}<q>{option.quote}</q></span>
+												</label>
+											{/each}
+										</fieldset>
+									{:else if reply.viewings.length === 1}
+										<p>{viewingText(reply.viewings[0])}</p>
+										{#if reply.viewings[0].quote !== words}<q>{reply.viewings[0].quote}</q>{/if}
 									{/if}
-								</span>
-								<q>{document.quote}</q>
-							</li>
-						{/each}
-					</ul>
-					<p class="small">
-						<a href={resolve('/(app)/finances')}>{m.reply_documents_link()}</a>
-					</p>
-				</div>
-			{/if}
-
-			<div class="suggestion">
-				{#if saved.note}
-					{@render savedLine(saved.note)}
-				{:else}
-					<form
-						method="POST"
-						action="?/note"
-						use:enhance={save('note', () => m.reply_note_saved())}
-					>
-						<h4>{m.reply_note_title()}</h4>
-						<textarea
-							name="body"
-							rows="3"
-							maxlength="5000"
-							required
-							aria-label={m.reply_note_label()}
-							bind:value={note}></textarea>
-						<button type="submit" class="secondary" aria-disabled={saving !== null || undefined}>
-							{m.reply_note_save()}
-						</button>
-						{@render outcome('note')}
-					</form>
+									<!-- With one filled in the other is required: a viewing saved without its
+								     day and time gives no reminder. Both empty is a viewing not yet set. -->
+									<input
+										type="hidden"
+										name="viewing_at"
+										value={viewingValue(viewingDay, viewingTime)}
+									/>
+									<div class="when">
+										<label>
+											{m.reply_viewing_day()}
+											<input type="date" required={viewingTime !== ''} bind:value={viewingDay} />
+										</label>
+										<label>
+											{m.reply_viewing_clock()}
+											<input
+												type="time"
+												required={viewingDay !== ''}
+												aria-describedby={viewingDay && !viewingTime ? 'reply-no-time' : undefined}
+												bind:value={viewingTime}
+											/>
+										</label>
+									</div>
+									{#if viewingDay && !viewingTime}
+										<p class="small" id="reply-no-time">{m.reply_viewing_no_time()}</p>
+									{/if}
+									<p class="muted small">{m.reply_viewing_hint()}</p>
+								{/if}
+								<button type="submit" aria-disabled={saving !== null || undefined}>
+									{m.reply_status_save()}
+								</button>
+								{@render outcome('status')}
+							</form>
+						{/if}
+					</div>
 				{/if}
-			</div>
 
-			<button type="button" class="link" onclick={clear}>{m.reply_done()}</button>
-		</section>
+				{#if reply.lastDay?.purpose === 'apply'}
+					<div class="suggestion">
+						{#if saved.lastDay}
+							{@render savedLine(saved.lastDay)}
+						{:else}
+							<form
+								method="POST"
+								action="?/lastDay"
+								use:enhance={save('lastDay', () =>
+									m.reply_last_day_saved({ date: dayText(lastDay) })
+								)}
+							>
+								<h4><label for="reply-last-day">{m.reply_last_day_title()}</label></h4>
+								{#if lastDay}<p>{dayText(lastDay)}</p>{/if}
+								<q>{reply.lastDay.quote}</q>
+								<input
+									id="reply-last-day"
+									type="date"
+									name="closes_at"
+									required
+									bind:value={lastDay}
+								/>
+								<p class="muted small">{m.reply_last_day_hint()}</p>
+								<button type="submit" aria-disabled={saving !== null || undefined}>
+									{m.reply_last_day_save()}
+								</button>
+								{@render outcome('lastDay')}
+							</form>
+						{/if}
+					</div>
+				{:else if reply.lastDay}
+					<div class="suggestion">
+						<h4>{m.reply_answer_by({ date: dayText(reply.lastDay.date) })}</h4>
+						<q>{reply.lastDay.quote}</q>
+						<p class="muted small">{m.reply_answer_by_hint()}</p>
+					</div>
+				{/if}
+
+				{#if reply.documents.length > 0}
+					<div class="suggestion">
+						<h4>{m.reply_documents_title()}</h4>
+						<ul>
+							{#each reply.documents as document, i (i)}
+								{@const state = documents.find((d) => document.item && d.item === document.item)}
+								<li>
+									<span class="document">
+										{document.item
+											? applicationItemLabel(document.item, getLocale() === 'en' ? 'en' : 'sv')
+											: document.name}
+										{#if state?.ready}
+											<span class="badge">{m.reply_document_ready()}</span>
+										{:else if state?.missing.length}
+											<span class="badge muted">
+												{m.reply_document_missing({
+													names: state.missing.map((id) => members[id] ?? '').join(', ')
+												})}
+											</span>
+										{/if}
+									</span>
+									<q>{document.quote}</q>
+								</li>
+							{/each}
+						</ul>
+						<p class="small checklist-link">
+							<a href={resolve('/(app)/finances')}>{m.reply_documents_link()}</a>
+						</p>
+					</div>
+				{/if}
+
+				<div class="suggestion">
+					{#if saved.note}
+						{@render savedLine(saved.note)}
+					{:else}
+						<form
+							method="POST"
+							action="?/note"
+							use:enhance={save('note', () => m.reply_note_saved())}
+						>
+							<h4>{m.reply_note_title()}</h4>
+							<textarea
+								name="body"
+								rows="3"
+								maxlength="5000"
+								required
+								aria-label={m.reply_note_label()}
+								bind:value={note}></textarea>
+							<button type="submit" class="secondary" aria-disabled={saving !== null || undefined}>
+								{m.reply_note_save()}
+							</button>
+							{@render outcome('note')}
+						</form>
+					{/if}
+				</div>
+
+				<button type="button" class="link" onclick={clear}>{m.reply_done()}</button>
+			</section>
+		{/key}
 	{/if}
 </div>
 
@@ -347,8 +390,10 @@
 		gap: 0.75rem;
 	}
 
+	/* minmax(0, …): at large text the fields shrink instead of widening the page. */
 	form {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.5rem;
 		margin: 0;
 	}
@@ -360,6 +405,29 @@
 
 	h4 {
 		font-size: 1rem;
+		overflow-wrap: anywhere;
+	}
+
+	h4 label {
+		font: inherit;
+		letter-spacing: inherit;
+	}
+
+	/* Side by side where they fit, else one above the other. */
+	.when {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+		gap: 0.5rem 0.75rem;
+	}
+
+	input {
+		min-width: 0;
+	}
+
+	.checklist-link a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
 	}
 
 	textarea {
@@ -420,6 +488,11 @@
 	fieldset label.checkbox {
 		min-height: 2.75rem;
 		align-items: center;
+	}
+
+	fieldset label.checkbox span {
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 
 	legend {

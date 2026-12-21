@@ -1937,5 +1937,8 @@
 	"reply_error_long": "The text is too long. Paste at most {max} characters, for example only the latest email.",
 	"reply_error_nothing": "AI found nothing to save in the text. Set the status and write notes yourself.",
 	"reply_error_failed": "The reply could not be read just now. Try again, or set the status yourself.",
-	"reply_error_save": "It could not be saved. Try again."
+	"reply_error_save": "It could not be saved. Try again.",
+	"reply_viewing_day": "Viewing date",
+	"reply_viewing_clock": "Time",
+	"reply_viewing_no_time": "The reply gives no time. Ask the landlord and enter it here, so you are reminded before the viewing."
 }

@@ -231,7 +231,10 @@ export function statusQuote(reply: ReadReply): string | null {
 	return reply.quote ?? reply.viewings[0]?.quote ?? reply.lastDay?.quote ?? null;
 }
 
-/** A viewing as the value of an `<input type="datetime-local">`; empty without a time. */
-export function viewingValue(viewing: ReplyViewing | undefined): string {
-	return viewing?.time ? `${viewing.date}T${viewing.time}` : '';
+/**
+ * The day and time fields as the status form's `viewing_at`. Empty until both
+ * are filled in, so half a viewing is never sent as a whole one.
+ */
+export function viewingValue(day: string, time: string): string {
+	return day && time ? `${day}T${time}` : '';
 }

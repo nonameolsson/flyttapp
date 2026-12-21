@@ -155,9 +155,9 @@ describe('suggestedStatus', () => {
 });
 
 describe('viewingValue', () => {
-	it('fills the field only with a stated time', () => {
-		expect(viewingValue({ date: '2027-01-07', time: '17:30', quote: '' })).toBe('2027-01-07T17:30');
-		expect(viewingValue({ date: '2027-01-07', time: null, quote: '' })).toBe('');
-		expect(viewingValue(undefined)).toBe('');
+	it('needs both the day and the time', () => {
+		expect(viewingValue('2027-01-07', '17:30')).toBe('2027-01-07T17:30');
+		expect(viewingValue('2027-01-07', '')).toBe('');
+		expect(viewingValue('', '17:30')).toBe('');
 	});
 });
