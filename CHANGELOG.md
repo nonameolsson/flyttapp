@@ -12,6 +12,10 @@ Skriv till exempel att ni har visning på torsdag klockan 17. Ett kort visar vil
 
 Spec: 7.17.
 
+## 2026-12-21 — Improved — Tydligare fält att skriva i
+
+Fält som du skriver eller väljer i har fått en mörkare kant, så att de syns bättre i alla färgteman.
+
 ## 2026-12-21 — Fixed — Större text får plats
 
 Har du ställt in större text i webbläsaren får sidhuvudet och menyn med avsnitt nu plats på telefonen.

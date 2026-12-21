@@ -135,6 +135,14 @@
 	background: var(--color-bg);
 }
 
+/* A form field's outline: the muted ink, softened towards the ground. At least
+   3:1 against both the ground and the field in every scheme, light and dark
+   (WCAG 1.4.11), which the thin border of a card does not need to be. */
+:root,
+[data-theme] {
+	--color-field: color-mix(in srgb, var(--color-muted) 75%, var(--color-bg));
+}
+
 /* Lampljus (default): walnut shell, amber lamplight rule, terracotta action, linen ground */
 :root,
 [data-theme='lamp'] {
@@ -901,7 +909,7 @@ textarea {
 	font-weight: 400;
 	letter-spacing: 0;
 	padding: 0.55rem 0.65rem;
-	border: 1px solid var(--color-border);
+	border: 1px solid var(--color-field);
 	border-radius: var(--radius);
 	background: var(--color-surface);
 	color: var(--color-text);
@@ -920,7 +928,7 @@ textarea::placeholder {
 	input:hover,
 	select:hover,
 	textarea:hover {
-		border-color: var(--color-muted);
+		border-color: var(--color-text);
 	}
 }
 
