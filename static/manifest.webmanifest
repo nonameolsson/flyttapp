@@ -15,6 +15,15 @@
 		"productivity"
 	],
 	"prefer_related_applications": false,
+	"share_target": {
+		"action": "/listings/new",
+		"method": "GET",
+		"params": {
+			"title": "title",
+			"text": "text",
+			"url": "url"
+		}
+	},
 	"icons": [
 		{
 			"src": "/icons/icon-192.png",

@@ -4,6 +4,36 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Fixed — Annonsen sparas bara en gång
+
+Medan en ny annons sparas står det Sparar… på knappen, och ett andra tryck sparar den inte en gång till.
+
+Likadant visar Fyll i från texten att texten läses.
+
+## 2026-12-21 — Improved — Tydligare fel när en annons inte sparas
+
+När en annons inte går att spara står det nu under varje fält vad som är fel, till exempel att hyran ska vara ett heltal.
+
+Överst listas fälten som behöver rättas, med länkar till dem, och markören hamnar i det första. Belopp som skrivs med enheten, som ”8 500 kr” eller ”8500:-”, godtas nu.
+
+## 2026-12-21 — Fixed — Inklistrade annonser går att spara direkt
+
+En inklistrad eller delad annons får nu en rubrik från inläggets första rad, så att den går att spara utan att du skriver något.
+
+Står det en gata i inlägget fylls adressen i, och nämns ett av era sökområden fylls området i. Förut fick nästan varje inklistrat inlägg felet att adress eller rubrik saknades. Det du redan har skrivit i fälten skrivs inte längre över när du trycker Fyll i från texten.
+
+Spec: 5.
+
+## 2026-12-21 — Added — Dela en annons till Flyttapp
+
+Ett inlägg från en Facebook-grupp blir en annons utan att du behöver kopiera och klistra in.
+
+På Android trycker du Dela på inlägget och väljer Flyttapp, så öppnas Lägg till med texten och länken ifyllda; appen måste vara installerad, och det fungerar inte på iPhone. På datorn drar du knappen under Snabbare från Facebook på Lägg till till bokmärkesfältet, markerar texten i ett inlägg och klickar på bokmärket. Du kontrollerar alltid fälten innan något sparas.
+
+Har ni redan en annons med samma länk säger appen det och länkar till den, så att samma inlägg inte blir två annonser. Vill du ändå spara trycker du Spara ändå.
+
+Spec: 5.
+
 ## 2026-12-21 — Improved — Se vad som är nytt i flödet
 
 Det är lättare att se vad som har kommit: tryck på Nya överst i Bostäder för att bara se de nya bostäderna.
