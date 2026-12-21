@@ -239,6 +239,14 @@ describe('commute factor', () => {
 		});
 	});
 
+	it('leaves a factor the member does not use out of what is missing', () => {
+		const unknown = listing({ lat: null, lng: null });
+		const on = scoreListing(unknown, prefs, [SIMRISHAMN], NOW);
+		expect(on.missing).toContain('distance');
+		const off = scoreListing(unknown, { ...prefs, weight_distance: 0 }, [SIMRISHAMN], NOW);
+		expect(off.missing).not.toContain('distance');
+	});
+
 	it('marks factors that play no part as unused', () => {
 		const areas = [SIMRISHAMN];
 		const result = scoreListing(listing(), { ...prefs, weight_commute: 0 }, areas, NOW);

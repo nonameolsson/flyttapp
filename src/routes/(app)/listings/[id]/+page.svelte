@@ -365,11 +365,20 @@
 			class="stub"
 			aria-expanded={scoreOpen}
 			aria-controls="score-breakdown"
-			aria-label={m.feed_score_button({ score: result.score })}
+			aria-label={result.missing.length > 0
+				? m.feed_score_button_missing({ score: result.score, count: result.missing.length })
+				: m.feed_score_button({ score: result.score })}
 			onclick={() => (scoreOpen = !scoreOpen)}
 		>
 			<span class="stub-label">{m.listing_box_score()}</span>
 			<span class="stub-score">{result.score}</span>
+			<!-- As on the feed: the stub opens the breakdown, and counts what is missing. -->
+			<span class="stub-why" aria-hidden="true">{m.feed_score_why()}</span>
+			{#if result.missing.length > 0}
+				<span class="stub-missing" aria-hidden="true">
+					{m.listing_missing_short({ count: result.missing.length })}
+				</span>
+			{/if}
 		</button>
 		<div class="coupon-body">
 			{#if (data.status?.status === 'viewing_booked' && data.status.viewing_at) || stamp}
@@ -444,19 +453,26 @@
 			{/if}
 			{#if scoreOpen}
 				<div id="score-breakdown" class="score-why">
+					{#if result.missing.length > 0}
+						<p class="small">
+							{m.listing_missing_factors({
+								factors: result.missing.map((factor) => factorLabel[factor]()).join(', ')
+							})}
+						</p>
+					{/if}
 					<ul class="breakdown">
 						{#each result.factors as factor (factor.factor)}
-							<li class:missing={factor.missing} class:off={factor.unused}>
+							<li class:off={factor.unused}>
 								<span>
 									{factorLabel[factor.factor]()}
 									<span class="muted hint">{factorHint[factor.factor]()}</span>
 								</span>
 								<span class="breakdown-value">
-									{factor.unused
-										? ''
-										: factor.missing
-											? m.listing_missing()
-											: Math.round(factor.value * 100)}
+									{#if !factor.unused && factor.missing}
+										<span class="badge muted">{m.listing_missing()}</span>
+									{:else if !factor.unused}
+										{Math.round(factor.value * 100)}
+									{/if}
 								</span>
 								<span class="muted">
 									{factor.unused
@@ -488,17 +504,6 @@
 						</button>
 					</li>
 				</ul>
-				{#if result.missing.length > 0}
-					<button
-						type="button"
-						class="badge muted"
-						aria-expanded={scoreOpen}
-						aria-controls="score-breakdown"
-						onclick={() => (scoreOpen = !scoreOpen)}
-					>
-						{m.listing_missing_data({ count: result.missing.length })}
-					</button>
-				{/if}
 			</div>
 			{#each data.queues as queue (queue.id)}
 				{@const params = {
@@ -1253,6 +1258,14 @@
 	/* The key tag: a little larger than on the feed, the same parts */
 	.tag {
 		--stub: 5.25rem;
+		--hole-y: 3.35rem;
+	}
+
+	/* The score hangs at the top, level with the hole, so it stays under the
+	   pointer when the breakdown makes the tag taller. */
+	.tag button.stub {
+		justify-content: flex-start;
+		padding-top: 1.1rem;
 	}
 
 	.tag .stub-score {
@@ -1277,10 +1290,6 @@
 	}
 
 	@media (max-width: 24rem) {
-		.tag {
-			--stub: 4.5rem;
-		}
-
 		.tag .stub-score {
 			font-size: 2rem;
 		}
@@ -1308,7 +1317,13 @@
 
 	.score-why .breakdown {
 		font-size: 0.9rem;
-		row-gap: 0.35rem;
+		gap: 0.35rem 0.5rem;
+	}
+
+	/* Small enough that the three columns fit a 320px screen */
+	.score-why .breakdown .badge {
+		padding-inline: 0.3rem;
+		font-size: 0.75rem;
 	}
 
 	.score-why .hint {
@@ -1317,7 +1332,7 @@
 	}
 
 	.score-why li.off > span {
-		opacity: 0.65;
+		color: var(--color-muted);
 	}
 
 	.score-why p {
