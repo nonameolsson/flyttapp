@@ -6,7 +6,7 @@ Datumen är dagen funktionen kom till main.
 
 ## 2026-12-21 — Improved — Spara medan du tittar på bilderna
 
-Under bilderna i full storlek står bostadens adress och din poäng, och du kan spara bostaden utan att stänga bilderna.
+Under bilderna i full storlek står din poäng, hyran och adressen, och du kan spara bostaden utan att stänga bilderna.
 
 När bostaden redan är sparad eller har kommit längre visar en stämpel var den står. Går det inte att spara säger appen det, och du kan försöka igen.
 

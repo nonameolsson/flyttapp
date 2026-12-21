@@ -81,9 +81,16 @@
 	 * Focus never falls out of the open viewer: when the focused control goes
 	 * away (Save becomes the Sparad stamp), close takes it.
 	 */
-	async function onFocusOut() {
-		await tick();
-		if (dialog?.open && !dialog.contains(document.activeElement)) closeButton?.focus();
+	function onFocusOut(event: FocusEvent) {
+		// Only a control taken off the page (Save becoming a stamp) strands
+		// focus; Tab, Shift+Tab and clicks move it on by themselves.
+		const left = event.target;
+		if (!(left instanceof Node)) return;
+		// The control is removed, and focus settles, after this event.
+		requestAnimationFrame(() => {
+			if (left.isConnected || !dialog?.open) return;
+			if (!dialog.contains(document.activeElement)) closeButton?.focus();
+		});
 	}
 
 	/** "Back" (the phone's gesture or the browser's button) closes the photos. */

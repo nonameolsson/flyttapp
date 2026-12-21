@@ -300,6 +300,13 @@
 							<span aria-hidden="true">{result.score}</span>
 							<span class="visually-hidden">{m.listing_photo_score({ score: result.score })}</span>
 						</span>
+						{#if listing.rent_sek != null}
+							<!-- "8 450 kr" fits beside the address; a screen reader hears the month too. -->
+							<span class="photo-tag-rent">
+								<span aria-hidden="true">{formatAmount(listing.rent_sek)}</span>
+								<span class="visually-hidden">{formatRent(listing.rent_sek)}</span>
+							</span>
+						{/if}
 						<span class="photo-tag-name">{listingName(listing)}</span>
 					</p>
 					{#if selectedStatus === 'new'}
@@ -307,7 +314,10 @@
 							method="POST"
 							action="?/status"
 							class="photo-save"
-							use:enhance={() => {
+							use:enhance={({ cancel }) => {
+								// Save stays focusable while it saves, so a failed save leaves
+								// focus on it for the retry; a second tap waits.
+								if (photoSave === 'pending') return cancel();
 								photoSave = 'pending';
 								return async ({ result: outcome, update }) => {
 									await update({ reset: false });
@@ -317,7 +327,7 @@
 							}}
 						>
 							<input type="hidden" name="status" value="saved" />
-							<button type="submit" class="save-button" disabled={photoSave === 'pending'}>
+							<button type="submit" class="save-button" aria-disabled={photoSave === 'pending'}>
 								<svg viewBox="0 0 12 16" aria-hidden="true"><path d="M1 1h10v14l-5-4-5 4z" /></svg>
 								{m.feed_save()}
 							</button>
@@ -328,7 +338,7 @@
 						</span>
 					{/if}
 					{#if photoSave === 'failed'}
-						<p class="photo-save-failed" role="alert">{m.listing_photo_save_failed()}</p>
+						<p class="warning photo-save-failed" role="alert">{m.listing_photo_save_failed()}</p>
 					{/if}
 				</div>
 			{/snippet}
@@ -1080,10 +1090,12 @@
 	}
 
 	/* In the photo viewer: a paper tag on the shell, the score in carbon on
-	   paper (as on the key tag), the street sign beside it. */
-	/* The tag takes what Save leaves, and a long address ends in an ellipsis
+	   paper (as on the key tag), the rent and the street sign beside it.
+	   The tag takes what Save leaves, and a long address ends in an ellipsis
 	   rather than pushing Save to a second line. */
+	/* As tall as Save, so the photo stays put when Save becomes a stamp. */
 	.photo-context {
+		min-height: 2.75rem;
 		display: grid;
 		grid-template-columns: minmax(0, max-content) auto;
 		justify-content: space-between;
@@ -1115,6 +1127,18 @@
 		color: var(--color-carbon);
 	}
 
+	/* The rent stays whole; the address gives way first. */
+	.photo-tag-rent {
+		align-self: center;
+		flex: none;
+		padding: 0.25rem 0 0.25rem 0.6rem;
+		font-family: var(--font-carbon);
+		font-size: 1rem;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+
 	.photo-tag-name {
 		align-self: center;
 		min-width: 0;
@@ -1129,14 +1153,41 @@
 		white-space: nowrap;
 	}
 
+	/* A form carries a bottom margin everywhere else; here it would lift Save
+	   off the tag's line and make the row taller than the stamp that follows. */
 	.photo-save {
 		justify-self: end;
+		margin: 0;
 	}
 
+	/* The feed's Save: an outlined bookmark, drawn in the shell's light text
+	   so the photos stay the loudest thing on screen. */
 	.photo-save .save-button {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.4rem;
+		min-height: 2.75rem;
+		padding: 0.3rem 0.75rem;
+		background: transparent;
+		color: var(--color-shell-text);
+		border: 1px solid var(--color-shell-text);
+		font-size: 0.9rem;
+		letter-spacing: 0.08em;
+	}
+
+	.photo-save .save-button:active {
+		background: color-mix(in srgb, var(--color-shell-text) 14%, transparent);
+	}
+
+	@media (hover: hover) {
+		.photo-save .save-button:hover {
+			background: color-mix(in srgb, var(--color-shell-text) 14%, transparent);
+		}
+	}
+
+	.photo-save .save-button[aria-disabled='true'] {
+		opacity: 0.6;
+		cursor: progress;
 	}
 
 	/* On the shell, the stamp is drawn in the shell's own light text. */
@@ -1145,10 +1196,10 @@
 		color: var(--color-shell-text);
 	}
 
+	/* A failed save is a warning slip across the row, as everywhere else. */
 	.photo-save-failed {
 		grid-column: 1 / -1;
 		margin: 0;
-		color: var(--color-shell-text);
 		font-size: 0.875rem;
 	}
 
