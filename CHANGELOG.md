@@ -14,6 +14,14 @@ Bostädernas namn följer med när du bläddrar, det som är lika för alla är 
 
 Spec: 7.3.
 
+## 2026-12-21 — Added — Låt chatten föreslå ändringar
+
+Under Fråga om bostäderna kan svaret nu föreslå en status, en visningstid eller en anteckning, och du godkänner med ett tryck.
+
+Skriv till exempel att ni har visning på torsdag klockan 17. Ett kort visar vilken bostad det gäller och exakt vad som ändras. Inget sparas förrän du godkänner det, och du kan ångra på samma kort. Chatten kan aldrig dölja eller ta bort bostäder.
+
+Spec: 7.17.
+
 ## 2026-12-21 — Improved — Tydligare fält att skriva i
 
 Fält som du skriver eller väljer i har fått en mörkare kant, så att de syns bättre i alla färgteman.

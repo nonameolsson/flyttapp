@@ -1,9 +1,24 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { Chat } from '@ai-sdk/svelte';
 	import { DefaultChatTransport } from 'ai/ui';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import { MAX_QUESTION_CHARS, parseAnswer, type Inline } from '#lib/listings/ask.ts';
+	import {
+		actionCards,
+		answerSegments,
+		endsWithAnsweredAction,
+		parseOutcome,
+		settleAction,
+		type ActionCard as Action,
+		type ActionOutcome,
+		type ActionProgress,
+		type ActionUndo,
+		type ChangeRequest
+	} from '#lib/listings/ask-actions.ts';
+	import ActionCard from './ActionCard.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -16,13 +31,30 @@
 	let question = $state('');
 	let tooLong = $derived(question.length > MAX_QUESTION_CHARS);
 	let busy = $derived(chat.status === 'submitted' || chat.status === 'streaming');
+	// The last answer's suggested changes. Asking something else instead of
+	// answering them leaves them undone.
+	let actions = $derived.by(() => {
+		const last = chat.messages.at(-1);
+		return last?.role === 'assistant' ? actionCards(last.parts) : [];
+	});
+	// Each change being saved or undone, and those that did not get through, by
+	// tool call; what came of the rest is in the chat itself.
+	const attempts = new SvelteMap<string, ActionProgress>();
+	let working = $derived(
+		[...attempts.values()].some((attempt) => attempt === 'saving' || attempt === 'undoing')
+	);
+	let online = $state(true);
 	let input: HTMLTextAreaElement | undefined = $state();
+
+	/** A change that has not been answered by then counts as lost. */
+	const CHANGE_TIMEOUT_MS = 15_000;
 
 	const examples = [
 		() => m.ask_example_viewings(),
 		() => m.ask_example_balcony(),
 		() => m.ask_example_deadline(),
-		() => m.ask_example_notes()
+		() => m.ask_example_notes(),
+		() => m.ask_example_action()
 	];
 
 	function ask(text: string) {
@@ -45,11 +77,104 @@
 		}
 	}
 
+	/**
+	 * Puts the member's answer to a card in the chat. Once the last answer's
+	 * cards all have one, the model goes on from there; the changes themselves
+	 * are saved by then, whatever happens to its words.
+	 */
+	function settle(action: Action, outcome: ActionOutcome | 'declined') {
+		chat.messages = settleAction(chat.messages, action.toolCallId, outcome);
+		const isLast = actions.some((card) => card.toolCallId === action.toolCallId);
+		if (isLast && !busy && endsWithAnsweredAction(chat.messages)) void chat.sendMessage();
+	}
+
+	/** Sends a change to save or undo: what came of it, or why nothing did. */
+	async function sendChange(change: ChangeRequest): Promise<ActionOutcome | 'refused' | 'lost'> {
+		try {
+			const response = await fetch(resolve('/(app)/listings/ask/changes'), {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(change),
+				// Goes through even when the member leaves right after the tap.
+				keepalive: true,
+				signal: AbortSignal.timeout(CHANGE_TIMEOUT_MS)
+			});
+			if (!response.ok) return response.status === 409 ? 'refused' : 'lost';
+			return parseOutcome(await response.json()) ?? 'lost';
+		} catch {
+			return 'lost';
+		}
+	}
+
+	/** Saves an approved change at once. Trying again is safe: the server saves it once. */
+	async function save(action: Action) {
+		attempts.set(action.toolCallId, 'saving');
+		const outcome = await sendChange({ name: action.change.name, input: action.input });
+		if (typeof outcome === 'string') {
+			attempts.set(action.toolCallId, 'unsaved');
+			return;
+		}
+		attempts.delete(action.toolCallId);
+		settle(action, outcome);
+	}
+
+	async function takeBack(action: Action, undo: ActionUndo) {
+		attempts.set(action.toolCallId, 'undoing');
+		const outcome = await sendChange({ name: action.change.name, input: action.input, undo });
+		if (typeof outcome === 'string') {
+			attempts.set(action.toolCallId, outcome === 'refused' ? 'changed_since' : 'not_undone');
+			return;
+		}
+		attempts.delete(action.toolCallId);
+		chat.messages = settleAction(chat.messages, action.toolCallId, outcome);
+	}
+
+	/** Goes on after an answered card instead of asking again, so nothing is suggested twice. */
+	function retry() {
+		if (endsWithAnsweredAction(chat.messages)) void chat.sendMessage();
+		else void chat.regenerate();
+	}
+
+	/** Where a card stands: only the last answer's cards can still be answered. */
+	function progress(action: Action, last: boolean): ActionProgress {
+		const attempt = attempts.get(action.toolCallId);
+		if (attempt) return attempt;
+		return action.state === 'waiting' && !last ? 'declined' : action.state;
+	}
+
 	function clear() {
 		void chat.stop();
 		chat.messages = [];
 		chat.clearError();
 		input?.focus();
+	}
+
+	// A new answer that ends below the screen is brought up from its question,
+	// so a card waiting for a tap is not missed; what follows an answered card
+	// only needs its end in view.
+	let turns: HTMLElement | undefined = $state();
+	let answering = false;
+	let continued = false;
+	$effect(() => {
+		if (busy) {
+			if (!answering) continued = chat.messages.at(-1)?.role === 'assistant';
+			answering = true;
+		} else if (answering) {
+			answering = false;
+			void showAnswer(continued);
+		}
+	});
+
+	async function showAnswer(isContinued: boolean) {
+		await tick();
+		const end = turns?.lastElementChild;
+		if (!end || end.getBoundingClientRect().bottom <= window.innerHeight) return;
+		const start = isContinued ? end : [...(turns?.querySelectorAll('.question') ?? [])].at(-1);
+		const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		start?.scrollIntoView({
+			block: isContinued ? 'nearest' : 'start',
+			behavior: still ? 'auto' : 'smooth'
+		});
 	}
 
 	function textOf(message: (typeof chat.messages)[number]): string {
@@ -61,11 +186,13 @@
 
 	// The last answer is still looking things up: no words yet.
 	let looking = $derived.by(() => {
-		if (chat.status === 'submitted') return true;
 		const last = chat.messages.at(-1);
-		return chat.status === 'streaming' && last?.role === 'assistant' && !textOf(last).trim();
+		if (last?.role !== 'assistant') return chat.status === 'submitted';
+		return busy && !textOf(last).trim() && actions.length === 0;
 	});
 </script>
+
+<svelte:window bind:online />
 
 <svelte:head>
 	<title>{m.ask_title()} · {m.app_name()}</title>
@@ -90,32 +217,45 @@
 {#if !data.available}
 	<p class="fetching" role="status">{m.ask_unavailable()}</p>
 {:else}
-	<section class="chat" aria-live="polite" aria-busy={busy}>
-		{#each chat.messages as message (message.id)}
+	<section class="chat" bind:this={turns} aria-live="polite" aria-busy={busy}>
+		{#each chat.messages as message, index (message.id)}
 			{#if message.role === 'user'}
 				<div class="turn question">
 					<span class="who">{m.ask_you()}</span>
 					<p>{textOf(message)}</p>
 				</div>
-			{:else if textOf(message).trim()}
-				<div class="turn answer card">
-					<span class="who">{m.ask_answer()}</span>
-					{#each parseAnswer(textOf(message)) as block, i (i)}
-						{#if block.kind === 'list'}
-							<ul>
-								{#each block.items as item, j (j)}
-									<li>{@render line(item)}</li>
-								{/each}
-							</ul>
-						{:else}
-							<p>
-								{#each block.lines as parts, j (j)}
-									{#if j > 0}<br />{/if}{@render line(parts)}
-								{/each}
-							</p>
-						{/if}
-					{/each}
-				</div>
+			{:else}
+				{#each answerSegments(message.parts) as segment, k (k)}
+					{#if segment.kind === 'action'}
+						<ActionCard
+							action={segment.card}
+							progress={progress(segment.card, index === chat.messages.length - 1)}
+							disabled={busy || working}
+							onapprove={() => save(segment.card)}
+							ondecline={() => settle(segment.card, 'declined')}
+							onundo={(undo: ActionUndo) => takeBack(segment.card, undo)}
+						/>
+					{:else}
+						<div class="turn answer card">
+							<span class="who">{m.ask_answer()}</span>
+							{#each parseAnswer(segment.text) as block, i (i)}
+								{#if block.kind === 'list'}
+									<ul>
+										{#each block.items as item, j (j)}
+											<li>{@render line(item)}</li>
+										{/each}
+									</ul>
+								{:else}
+									<p>
+										{#each block.lines as parts, j (j)}
+											{#if j > 0}<br />{/if}{@render line(parts)}
+										{/each}
+									</p>
+								{/if}
+							{/each}
+						</div>
+					{/if}
+				{/each}
 			{/if}
 		{/each}
 
@@ -125,8 +265,8 @@
 
 		{#if chat.error}
 			<div class="warning" role="alert">
-				<p>{m.ask_failed()}</p>
-				<button type="button" class="secondary" onclick={() => chat.regenerate()}>
+				<p>{online ? m.ask_failed() : m.ask_offline()}</p>
+				<button type="button" class="secondary" disabled={working} onclick={retry}>
 					{m.ask_retry()}
 				</button>
 			</div>
@@ -167,29 +307,44 @@
 			{#if busy}
 				<button type="button" class="secondary" onclick={() => chat.stop()}>{m.ask_stop()}</button>
 			{:else}
-				<button type="submit" disabled={!question.trim() || tooLong}>{m.ask_send()}</button>
+				<button type="submit" disabled={!question.trim() || tooLong}>
+					{m.ask_send()}
+				</button>
 			{/if}
 			{#if chat.messages.length > 0}
-				<button type="button" class="link" onclick={clear}>{m.ask_clear()}</button>
+				<button type="button" class="link clear" onclick={clear}>{m.ask_clear()}</button>
 			{/if}
 		</div>
 	</form>
 
-	<p class="muted small">{m.ask_read_only()} {m.ask_not_saved()}</p>
+	<p class="muted small about">{m.ask_about()} {m.ask_not_saved()}</p>
 {/if}
 
 <style>
 	.back {
-		margin: 0 0 0.5rem;
+		margin: 0;
 	}
 
-	.intro {
+	/* As tall as a button for a thumb, where a line of text alone is not. */
+	.back a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+	}
+
+	.clear {
+		min-height: 2.75rem;
+	}
+
+	.intro,
+	.about {
 		max-width: 40rem;
 	}
 
 	.chat {
 		display: grid;
 		gap: 0.75rem;
+		max-width: 40rem;
 		margin-bottom: 1rem;
 	}
 
