@@ -20,6 +20,7 @@
 	} from '#lib/listings/labels.ts';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
+	import PhotoViewer from '#lib/listings/PhotoViewer.svelte';
 	import { instantToLocal, STATUS_ENDINGS, STATUS_STEPS, stepIndex } from '#lib/listings/status.ts';
 	import { scoreListing } from '#lib/scoring.ts';
 	import {
@@ -84,6 +85,15 @@
 	let mapUrl = $derived(externalMapUrl(listing));
 	// The breakdown unfolds from the tag's stub, as on the feed.
 	let scoreOpen = $state(false);
+	let photoViewer: { open: (at: number) => void } | undefined = $state();
+	let gallery: HTMLDivElement | undefined = $state();
+
+	/** Back from the photos: the strip shows, and focuses, the photo the viewer was on. */
+	function returnToPhoto(at: number) {
+		const photo = gallery?.querySelectorAll<HTMLButtonElement>('.photo')[at];
+		photo?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+		photo?.focus({ preventScroll: true });
+	}
 	// When the home was first posted anywhere, else when the app first saw it.
 	let postedAt = $derived(
 		listing.sources
@@ -250,11 +260,36 @@
 	{/if}
 
 	{#if listing.images.length > 0}
-		<div class="gallery">
-			{#each listing.images as image (image)}
-				<img src={image} alt="" loading="lazy" referrerpolicy="no-referrer" />
+		<div class="gallery" bind:this={gallery}>
+			{#each listing.images as image, i (i)}
+				<button
+					type="button"
+					class="photo"
+					aria-label={m.listing_photo_open({ n: i + 1, total: listing.images.length })}
+					onclick={() => photoViewer?.open(i)}
+				>
+					<img src={image} alt="" loading="lazy" referrerpolicy="no-referrer" />
+					{#if i === 0}
+						<!-- A paper tag: how many photos, and that they open. -->
+						<span class="photo-count" aria-hidden="true">
+							<span class="photo-count-n">{listing.images.length}</span>
+							{listing.images.length === 1 ? m.listing_photos_one() : m.listing_photos_many()}
+							<svg viewBox="0 0 12 12">
+								<path d="M7 1.5h3.5V5M5 10.5H1.5V7M10.5 1.5 7 5M1.5 10.5 5 7" />
+							</svg>
+						</span>
+					{/if}
+				</button>
 			{/each}
 		</div>
+		<PhotoViewer
+			bind:this={photoViewer}
+			images={listing.images}
+			title={listingName(listing)}
+			onclose={returnToPhoto}
+		/>
+	{:else}
+		<p class="no-photos"><span>{m.listing_no_photos()}</span></p>
 	{/if}
 
 	<!-- The same key tag as on the feed, with the score's breakdown behind the stub. -->
@@ -930,19 +965,97 @@
 		scroll-snap-type: x mandatory;
 		overscroll-behavior-x: contain;
 		margin-inline: -0.75rem;
-		padding-inline: 0.75rem;
+		/* Room for the focus ring: the scroll box clips everything outside it. */
+		padding: 4px 0.75rem;
+		margin-block: -4px;
 		scroll-padding-inline: 0.75rem;
 		scrollbar-width: thin;
 	}
 
-	.gallery img {
+	.gallery .photo {
+		/* Positioned, so the photo count tag sits on it and nothing inside
+		   can escape the strip's clip and widen the page. */
+		position: relative;
 		flex: none;
-		height: 13rem;
 		max-width: 85%;
+		padding: 0;
+		border: none;
+		border-radius: var(--radius);
+		background: var(--color-bg);
+		scroll-snap-align: start;
+		cursor: zoom-in;
+	}
+
+	/* Every photo the same 4:3 card, so the strip's width is known before
+	   the photos load and nothing jumps; the viewer shows the whole photo. */
+	.gallery img {
+		display: block;
+		height: 13rem;
+		aspect-ratio: 4 / 3;
+		max-width: 100%;
 		object-fit: cover;
 		border-radius: var(--radius);
-		scroll-snap-align: start;
-		background: var(--color-bg);
+	}
+
+	.photo-count {
+		position: absolute;
+		left: 0.5rem;
+		bottom: 0.5rem;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		padding: 0.2rem 0.45rem;
+		background: var(--color-surface);
+		color: var(--color-text);
+		border: 1px solid var(--color-keyline);
+		border-radius: var(--radius);
+		font-family: var(--font-label);
+		font-size: 0.75rem;
+		font-weight: 600;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+
+	.photo-count-n {
+		font-family: var(--font-carbon);
+		font-size: 0.9rem;
+		font-weight: 700;
+		letter-spacing: 0;
+		color: var(--color-carbon);
+	}
+
+	.photo-count svg {
+		width: 0.7rem;
+		height: 0.7rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.5;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	/* No photos: say so, with the dashed badge for missing data. */
+	.no-photos {
+		grid-area: gallery;
+		margin: 0;
+	}
+
+	.no-photos span {
+		display: inline-block;
+		padding: 0.15rem 0.45rem;
+		border: 1px dashed var(--color-border);
+		border-radius: var(--radius);
+		color: var(--color-muted);
+		font-family: var(--font-label);
+		font-size: 0.8rem;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+
+	@media (hover: hover) {
+		.gallery .photo:hover img {
+			opacity: 0.88;
+		}
 	}
 
 	/* The key tag: a little larger than on the feed, the same parts */
@@ -1295,9 +1408,11 @@
 			align-self: start;
 		}
 
+		/* Flush with the column, with just room for the focus ring. */
 		.gallery {
-			margin-inline: 0;
-			padding-inline: 0;
+			margin-inline: -4px;
+			padding-inline: 4px;
+			scroll-padding-inline: 4px;
 		}
 
 		.gallery img {

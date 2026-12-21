@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { largeImage, viewerSide } from './images.ts';
+
+describe('largeImage', () => {
+	it('asks Stångåstaden for a larger image with the same aspect ratio', () => {
+		expect(
+			largeImage('https://marknad.stangastaden.se/bilder/?fid=bild1..&width=750&height=435')
+		).toBe('https://marknad.stangastaden.se/bilder/?fid=bild1..&width=2000&height=1160');
+	});
+
+	it('asks Simrishamns Bostäder for a larger image and keeps the other parameters', () => {
+		expect(
+			largeImage(
+				'https://www.simrishamnsbostader.se/Content/ImageUrl?guid=abc-123&width=1024&height=768&crop=False&extension=.jpg'
+			)
+		).toBe(
+			'https://www.simrishamnsbostader.se/Content/ImageUrl?guid=abc-123&width=2000&height=1500&crop=False&extension=.jpg'
+		);
+	});
+
+	it('widens both of MKB’s width options', () => {
+		expect(
+			largeImage(
+				'https://www.mkbfastighet.se/cdn-cgi/image/format=auto,width=750/contentassets/abc/1/?width=400&format=webp'
+			)
+		).toBe(
+			'https://www.mkbfastighet.se/cdn-cgi/image/format=auto,width=2000/contentassets/abc/1/?width=2000&format=webp'
+		);
+	});
+
+	it('leaves other sources and unreadable addresses alone', () => {
+		expect(largeImage('https://img.qasa.se/home/abc.jpg')).toBe('https://img.qasa.se/home/abc.jpg');
+		expect(largeImage('not a url')).toBe('not a url');
+	});
+
+	it('never asks for a smaller image', () => {
+		const big = 'https://marknad.stangastaden.se/bilder/?fid=x&width=2400&height=1600';
+		expect(largeImage(big)).toBe(big);
+	});
+
+	it('asks for the size it is given', () => {
+		expect(
+			largeImage('https://marknad.stangastaden.se/bilder/?fid=x&width=750&height=435', 1200)
+		).toBe('https://marknad.stangastaden.se/bilder/?fid=x&width=1200&height=696');
+		expect(
+			largeImage(
+				'https://www.mkbfastighet.se/cdn-cgi/image/format=auto,width=750/a/?width=400',
+				1200
+			)
+		).toBe('https://www.mkbfastighet.se/cdn-cgi/image/format=auto,width=1200/a/?width=1200');
+	});
+
+	it('leaves MKB alone when the saved image is already as wide', () => {
+		const wide = 'https://www.mkbfastighet.se/cdn-cgi/image/format=auto,width=1600/a/?width=800';
+		expect(largeImage(wide, 1200)).toBe(wide);
+	});
+});
+
+describe('viewerSide', () => {
+	it('asks for the screen in device pixels, in steps of 400', () => {
+		expect(viewerSide(390, 844, 3)).toBe(2000);
+		expect(viewerSide(390, 844, 2)).toBe(2000);
+		expect(viewerSide(360, 640, 2)).toBe(1600);
+		expect(viewerSide(1280, 800, 1)).toBe(1600);
+		expect(viewerSide(375, 667, 1)).toBe(800);
+	});
+
+	it('never asks for less than 800 or more than 2000', () => {
+		expect(viewerSide(200, 300, 1)).toBe(800);
+		expect(viewerSide(3840, 2160, 2)).toBe(2000);
+		expect(viewerSide(390, 844, 0)).toBe(1200);
+	});
+});
