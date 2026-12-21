@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { checkNewEmail, EMAIL_CHANGE_DONE, emailChangeError } from '#lib/email.ts';
-import { RESTART_COOKIE, wizardSteps } from '#lib/onboarding.ts';
+import { isFounder, RESTART_COOKIE, wizardSteps } from '#lib/onboarding.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { checkNewPassword } from '#lib/password.ts';
 import { parseProfileForm } from '#lib/preferences.ts';
@@ -18,18 +18,27 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const [{ data }, { count }, founder] = await Promise.all([
 		locals.supabase.auth.getUser(),
 		locals.supabase.from('profile').select('id', { count: 'exact', head: true }),
-		isFounder(locals)
+		takesFounderSteps(locals)
 	]);
-	return { pendingEmail: data.user?.new_email ?? null, memberCount: count ?? 1, founder };
+	return {
+		pendingEmail: data.user?.new_email ?? null,
+		memberCount: count ?? 1,
+		founder,
+		steps: wizardSteps({ founder })
+	};
 };
 
-/** Whether the member created their household (the wizard's founder path). */
-async function isFounder(locals: App.Locals): Promise<boolean> {
-	const { data: household } = await locals.supabase
-		.from('household')
-		.select('created_by')
-		.maybeSingle();
-	return household?.created_by === locals.user!.id;
+/** Whether the member takes the wizard's founder steps (household, town, invite). */
+async function takesFounderSteps(locals: App.Locals): Promise<boolean> {
+	const [{ data: household }, { data: members }] = await Promise.all([
+		locals.supabase.from('household').select('created_by').maybeSingle(),
+		locals.supabase.from('profile').select('id')
+	]);
+	return isFounder(
+		household?.created_by ?? null,
+		locals.user!.id,
+		(members ?? []).map((p) => p.id)
+	);
 }
 
 /** The typed values, so a rejected form keeps what the user wrote. */
@@ -126,18 +135,17 @@ export const actions: Actions = {
 	 * Shows the first-run setup wizard again (spec 7.1) on this device, as a
 	 * replay: the member stays marked as done, so the app and its alerts keep
 	 * working on their other devices. The wizard's steps show what is saved,
-	 * and the member can skip, change or leave them. It opens on the first
-	 * step, which the wizard would otherwise skip as already answered.
+	 * and the member can skip, change or leave them. It opens on the step
+	 * asked for, or the first, which the wizard would otherwise skip as
+	 * already answered. The cookie lasts as long as the browser session, so
+	 * a replay left open is not cut off midway.
 	 */
-	restartOnboarding: async ({ locals, cookies }) => {
-		const [first] = wizardSteps({ founder: await isFounder(locals) });
-		cookies.set(RESTART_COOKIE, '1', {
-			path: '/',
-			maxAge: 60 * 60 * 24,
-			sameSite: 'lax',
-			httpOnly: true
-		});
-		redirect(303, `/onboarding?step=${first}`);
+	restartOnboarding: async ({ request, locals, cookies }) => {
+		const steps = wizardSteps({ founder: await takesFounderSteps(locals) });
+		const asked = (await request.formData()).get('step');
+		const step = steps.find((s) => s === asked) ?? steps[0];
+		cookies.set(RESTART_COOKIE, '1', { path: '/', sameSite: 'lax', httpOnly: true });
+		redirect(303, `/onboarding?step=${step}`);
 	},
 
 	/**

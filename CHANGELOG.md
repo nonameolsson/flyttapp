@@ -8,9 +8,9 @@ Datumen är dagen funktionen kom till main.
 
 Gå igenom de första stegen en gång till utan att ta bort kontot.
 
-Tryck på Visa introduktionen under Inställningar > Konto. Det du har sparat står ifyllt, steg du redan svarat på kan du hoppa över, och brickorna överst tar dig direkt till ett steg. Tillbaka till appen högst upp tar dig tillbaka när du vill.
+Tryck på Visa introduktionen under Inställningar > Konto, eller gå direkt till ett steg därifrån. Det du har sparat står ifyllt, steg du redan svarat på kan du hoppa över, och Avsluta introduktionen tar dig tillbaka när du vill.
 
-Inget raderas: byter du ort behåller området sina hyresvärdar och sin Qasa-sökning. Dina andra enheter och den andra i hushållet påverkas inte.
+Inget raderas. Byter du hushållets namn eller ort gäller det er båda, och en ny ort hämtar från sina egna hyresvärdar. Dina andra enheter påverkas inte.
 
 Spec: 7.1.
 

@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import DeleteAccount from '#lib/account/DeleteAccount.svelte';
 	import { areasNeedFetch } from '#lib/area.ts';
@@ -9,6 +9,7 @@
 	import { formatAmount } from '#lib/listings/labels.ts';
 	import { EXTRA_HOME_FIELDS, localLandlords, nextStep, previousStep } from '#lib/onboarding.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import HouseKey from '#lib/theme/HouseKey.svelte';
 	import type { Town } from '#lib/towns.ts';
 	import DescribeWishes from '#lib/wishes/DescribeWishes.svelte';
@@ -34,14 +35,53 @@
 	const back = $derived(previousStep(data.steps, data.step));
 	const skip = $derived(data.skippable ? nextStep(data.steps, data.step) : null);
 
-	// A replay's way back to the app leaves the current step unsaved, so it
-	// asks first when the member has changed something on it.
+	// Leaving a step with changes on it (Back, Skip, a ring tag or leaving a
+	// replay) drops them, so the wizard asks first, in its own slip. The
+	// step's own submit is not leaving.
 	let dirty = $state(false);
+	let stepping = false;
+	/** What to do if the member goes on without saving; null while not asking. */
+	let pendingLeave = $state<(() => void) | null>(null);
+	let unsavedSlip: HTMLElement | undefined = $state();
 	afterNavigate(() => {
 		dirty = false;
+		pendingLeave = null;
 	});
-	function confirmLeave(event: MouseEvent) {
-		if (dirty && !confirm(m.onboarding_back_unsaved())) event.preventDefault();
+	async function ask(leave: () => void) {
+		pendingLeave = leave;
+		await tick();
+		unsavedSlip?.querySelector('button')?.focus();
+	}
+	beforeNavigate((navigation) => {
+		if (!dirty || stepping || navigation.willUnload || !navigation.to) return;
+		const to = navigation.to.url;
+		navigation.cancel();
+		void ask(() => {
+			dirty = false;
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- a URL the wizard itself linked to
+			void goto(to);
+		});
+	});
+	/** The replay's exits post a form; with changes on the step, ask first. */
+	function guardExit(event: MouseEvent) {
+		if (!dirty) return;
+		event.preventDefault();
+		const exit = (event.currentTarget as HTMLButtonElement).form;
+		void ask(() => {
+			dirty = false;
+			exit?.requestSubmit();
+		});
+	}
+
+	// The device tag shows this device's own state: notifications allowed here.
+	let deviceOn = $state(false);
+	onMount(() => {
+		deviceOn = 'Notification' in window && Notification.permission === 'granted';
+	});
+
+	/** "Qasa, Boio och Ortens Bostäder" in the member's language. */
+	function listSources(names: string[]): string {
+		return new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(names);
 	}
 
 	const other = $derived(data.members.find((member) => !member.self) ?? null);
@@ -75,7 +115,7 @@
 				case 'invite':
 					return { step, value: other?.name ?? data.pendingInvite };
 				case 'device':
-					return { step, value: null };
+					return { step, value: deviceOn ? m.onboarding_tag_device_on() : null };
 			}
 		})
 	);
@@ -130,9 +170,11 @@
 	let busy = $state(false);
 	function submitting() {
 		busy = true;
+		stepping = true;
 		return async ({ update }: { update: () => Promise<void> }) => {
 			await update();
 			busy = false;
+			stepping = false;
 		};
 	}
 
@@ -166,7 +208,7 @@
 	     Settings > Account anyway, so the band keeps to one line. -->
 	{#if data.restarted}
 		<form method="POST" action="?/finish">
-			<button type="submit" class="link" onclick={confirmLeave}>
+			<button type="submit" class="link" onclick={guardExit}>
 				{m.onboarding_back_to_app()}
 			</button>
 		</form>
@@ -177,7 +219,7 @@
 	{/if}
 </header>
 
-<KeyRing {tags} current={data.step} replay={data.restarted} />
+<KeyRing {tags} current={data.step} replay={data.restarted} saved={data.saved} />
 
 <main class="setup">
 	<section class="step-tag" aria-labelledby="step-title" oninput={() => (dirty = true)}>
@@ -186,7 +228,23 @@
 		</p>
 		<h1 id="step-title">{title}</h1>
 		{#if data.restarted && index === 0}
-			<p class="replay-note" role="status">{m.onboarding_replay_note()}</p>
+			<p class="replay-note">{m.onboarding_replay_note()}</p>
+		{/if}
+		{#if pendingLeave}
+			<div class="unsaved-slip" bind:this={unsavedSlip}>
+				<p role="alert">{m.onboarding_unsaved_title()}</p>
+				<div class="unsaved-actions">
+					<button type="button" class="secondary" onclick={() => pendingLeave?.()}>
+						{m.onboarding_unsaved_leave()}
+					</button>
+					<button type="button" class="link" onclick={() => (pendingLeave = null)}>
+						{m.onboarding_unsaved_stay()}
+					</button>
+				</div>
+			</div>
+		{/if}
+		{#if data.restarted && other && (data.step === 'household' || data.step === 'town')}
+			<p class="shared-note">{m.onboarding_shared_change({ name: other.name })}</p>
 		{/if}
 
 		{#if data.step === 'household'}
@@ -244,6 +302,12 @@
 			</form>
 		{:else if data.step === 'town'}
 			<p class="why">{m.onboarding_town_why()}</p>
+			{#if data.areas.length > 1}
+				<p class="hint muted small">
+					{m.onboarding_town_first_of({ area: data.areas[0], count: String(data.areas.length) })}
+					<a href={resolve('/(app)/search/areas')}>{m.onboarding_town_areas_link()}</a>.
+				</p>
+			{/if}
 			<form method="POST" action="?/town" use:enhance={submitting}>
 				<input type="hidden" name="town_id" value={picked?.id ?? ''} />
 				<div class="field">
@@ -268,6 +332,15 @@
 										landlords: pickedLandlords.join(', ')
 									})
 								: m.onboarding_town_sources()}
+						{:else if data.currentSources && townName === data.areas[0]}
+							<!-- The saved town, unchanged: what it fetches from now. -->
+							{m.onboarding_town_current({
+								sources: listSources([
+									...(data.currentSources.qasa ? ['Qasa'] : []),
+									'Boio',
+									...data.currentSources.landlords
+								])
+							})}
 						{:else}
 							{m.onboarding_town_hint()}
 						{/if}
@@ -404,6 +477,15 @@
 		{/if}
 	</section>
 
+	{#if data.restarted}
+		<!-- The way out again at the bottom, in thumb reach on a phone. -->
+		<form method="POST" action="?/finish" class="replay-exit">
+			<button type="submit" class="link" onclick={guardExit}>
+				{m.onboarding_back_to_app()}
+			</button>
+		</form>
+	{/if}
+
 	{#if data.step === 'household' && !data.household}
 		<div class="leave">
 			<DeleteAccount
@@ -423,10 +505,12 @@
 
 {#snippet secondary(offerSkip = true)}
 	<span class="step-links">
-		{#if skip && offerSkip}<a href="{resolve('/onboarding')}?step={skip}">
+		{#if skip && offerSkip}<a class="skip" href="{resolve('/onboarding')}?step={skip}">
 				{m.onboarding_skip()}
 			</a>{/if}
-		{#if back}<a href="{resolve('/onboarding')}?step={back}">{m.onboarding_back()}</a>{/if}
+		{#if back}<a class="back" href="{resolve('/onboarding')}?step={back}">
+				{m.onboarding_back()}
+			</a>{/if}
 	</span>
 {/snippet}
 
@@ -458,8 +542,45 @@
 		outline-color: var(--color-shell-text);
 	}
 
-	.replay-note {
+	.replay-note,
+	.shared-note {
 		margin: 0;
+		color: var(--color-muted);
+	}
+
+	/* Unsaved changes: a full slip, as warnings are drawn elsewhere. */
+	.unsaved-slip {
+		display: grid;
+		gap: 0.5rem;
+		padding: 0.75rem;
+		border: 1px solid var(--color-error);
+		border-radius: var(--radius);
+		background: var(--color-warn-tint);
+	}
+
+	.unsaved-slip p {
+		margin: 0;
+	}
+
+	.unsaved-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1rem;
+	}
+
+	.unsaved-actions button.link {
+		min-height: 2.75rem;
+	}
+
+	.replay-exit {
+		display: flex;
+		justify-content: center;
+		margin: 1rem 0 0;
+	}
+
+	.replay-exit button.link {
+		min-height: 2.75rem;
 		color: var(--color-muted);
 	}
 
@@ -561,7 +682,7 @@
 
 	h1 {
 		margin: 0.25rem 0 0;
-		font-size: 1.6rem;
+		font-size: 2rem;
 		line-height: 1.15;
 		text-wrap: balance;
 	}
@@ -621,8 +742,9 @@
 		min-height: 2.75rem;
 	}
 
-	/* With only "Back", it sits on the left; "Skip" stays on the right. */
-	.step-links:has(a:only-child) {
+	/* With only "Back", it sits on the left; "Skip" stays on the right,
+	   alone or not. */
+	.step-links:not(:has(.skip)) {
 		justify-content: flex-end;
 	}
 

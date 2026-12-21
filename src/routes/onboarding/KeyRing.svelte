@@ -25,8 +25,15 @@
 	let {
 		tags,
 		current,
-		replay = false
-	}: { tags: RingTag[]; current: WizardStep; replay?: boolean } = $props();
+		replay = false,
+		saved = null
+	}: {
+		tags: RingTag[];
+		current: WizardStep;
+		replay?: boolean;
+		/** The step whose answer was just written: its tag swings and is announced. */
+		saved?: WizardStep | null;
+	} = $props();
 
 	const labels: Record<WizardStep, () => string> = {
 		household: m.onboarding_tag_household,
@@ -36,6 +43,14 @@
 		invite: m.onboarding_tag_invite,
 		device: m.onboarding_tag_device
 	};
+
+	/**
+	 * Amounts come with no-break spaces ("9 000 kr"), which a narrow tag can
+	 * only break inside a word; plain spaces let it wrap as "9 000 / kr".
+	 */
+	function wrappable(value: string): string {
+		return value.replace(/[\u00a0\u202f]/g, ' ');
+	}
 
 	const currentIndex = $derived(tags.findIndex((tag) => tag.step === current));
 </script>
@@ -49,12 +64,12 @@
 					: i < currentIndex || (replay && tag.value)
 						? 'done'
 						: 'todo'}
-			<li class="hook {state}">
+			<li class="hook {state}" class:just-saved={tag.step === saved}>
 				{#if state === 'done'}
 					<a class="ring-tag" href="{resolve('/onboarding')}?step={tag.step}">
 						<span class="ring-label">{labels[tag.step]()}</span>
 						{#if tag.value}
-							<span class="ring-value" title={tag.value}>{tag.value}</span>
+							<span class="ring-value" title={tag.value}>{wrappable(tag.value)}</span>
 						{:else}
 							<span class="ring-skipped">{m.onboarding_tag_skipped()}</span>
 						{/if}
@@ -64,7 +79,7 @@
 					<span class="ring-tag" aria-current={state === 'current' ? 'step' : undefined}>
 						<span class="ring-label">{labels[tag.step]()}</span>
 						{#if state === 'current' && tag.value}
-							<span class="ring-value" title={tag.value}>{tag.value}</span>
+							<span class="ring-value" title={tag.value}>{wrappable(tag.value)}</span>
 						{/if}
 						{#if tag.note}<span class="ring-note">{tag.note}</span>{/if}
 					</span>
@@ -72,6 +87,11 @@
 			</li>
 		{/each}
 	</ol>
+	{#if saved}
+		<p class="visually-hidden" role="status">
+			{m.onboarding_saved({ step: labels[saved]() })}
+		</p>
+	{/if}
 </nav>
 
 <style>
@@ -188,8 +208,8 @@
 	.ring-label {
 		font-family: var(--font-label);
 		font-weight: 700;
-		font-size: 0.7rem;
-		letter-spacing: 0.08em;
+		font-size: 0.75rem;
+		letter-spacing: 0.06em;
 		text-transform: uppercase;
 		max-width: 100%;
 		overflow: hidden;
@@ -216,7 +236,7 @@
 
 	.ring-skipped,
 	.ring-note {
-		font-size: 0.7rem;
+		font-size: 0.75rem;
 		line-height: 1.2;
 		color: var(--color-muted);
 		max-width: 100%;
@@ -243,8 +263,30 @@
 		}
 	}
 
-	/* The tag that was just finished swings once on its hook. */
-	.hook.done:has(+ .current) .ring-tag {
+	/* On a narrow phone five tags share about 320px: less padding and
+	   tracking, a third line for a long value, and the town's count (also
+	   on the step itself) gives way. */
+	@media (max-width: 22.5rem) {
+		.ring-tag {
+			padding-inline: 0.1rem;
+		}
+
+		.ring-label {
+			letter-spacing: 0;
+		}
+
+		.ring-value {
+			-webkit-line-clamp: 3;
+			line-clamp: 3;
+		}
+
+		.ring-note {
+			display: none;
+		}
+	}
+
+	/* The tag whose answer was just saved swings once on its hook. */
+	.hook.just-saved .ring-tag {
 		transform-origin: 50% 0;
 		animation: tag-hung 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
 	}
@@ -264,7 +306,7 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.hook.done:has(+ .current) .ring-tag {
+		.hook.just-saved .ring-tag {
 			animation: none;
 		}
 	}

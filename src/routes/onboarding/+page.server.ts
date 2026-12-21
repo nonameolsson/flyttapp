@@ -7,6 +7,7 @@ import {
 	canSkip,
 	currentStep,
 	extraHomeFields,
+	isFounder,
 	homeSearchForm,
 	nextStep,
 	RESTART_COOKIE,
@@ -67,22 +68,30 @@ async function wizardState(locals: App.Locals, profile: Profile): Promise<Wizard
 	if (!profile.household_id) {
 		return { hasHousehold: false, founder: true, areas: 0, displayName: profile.display_name };
 	}
-	const [{ data: household }, { count }] = await Promise.all([
+	const [{ data: household }, { count }, { data: members }] = await Promise.all([
 		locals.supabase.from('household').select('created_by').eq('id', profile.household_id).single(),
-		locals.supabase.from('search_area').select('id', { count: 'exact', head: true })
+		locals.supabase.from('search_area').select('id', { count: 'exact', head: true }),
+		locals.supabase.from('profile').select('id')
 	]);
 	return {
 		hasHousehold: true,
-		founder: household?.created_by === locals.user!.id,
+		founder: isFounder(
+			household?.created_by ?? null,
+			locals.user!.id,
+			(members ?? []).map((p) => p.id)
+		),
 		areas: count ?? 0,
 		displayName: profile.display_name
 	};
 }
 
-/** Where to go after a step: the next one, or the finish. */
-function onward(state: WizardState, step: WizardStep): never {
+/**
+ * Where to go after a step: the next one, or the finish. `saved` names the
+ * step whose answer was just written, so the ring can mark it (and only it).
+ */
+function onward(state: WizardState, step: WizardStep, saved = true): never {
 	const next = nextStep(wizardSteps(state), step) ?? step;
-	redirect(303, `/onboarding?step=${next}`);
+	redirect(303, `/onboarding?step=${next}${saved ? `&saved=${step}` : ''}`);
 }
 
 export const load: PageServerLoad = async ({ locals, url, cookies }) => {
@@ -100,6 +109,8 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 		// Opened again from Settings > Account: offer a way back to the app.
 		restarted: replay,
 		skippable: canSkip(step, state),
+		// The step whose answer was just written, for the ring's mark.
+		saved: steps.find((s) => s === url.searchParams.get('saved')) ?? null,
 		displayName: profile.display_name ?? '',
 		leftNote: leftHouseholdNote(profile.left_household_reason, profile.left_household_name)
 	};
@@ -115,6 +126,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 			listings: 0,
 			preferences: null,
 			catalog: [],
+			currentSources: null,
 			describe: false
 		};
 	}
@@ -126,7 +138,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 				.select('name, areas_changed_at, areas_fetched_at')
 				.eq('id', profile.household_id)
 				.single(),
-			locals.supabase.from('search_area').select('name').order('created_at'),
+			locals.supabase.from('search_area').select('name, qasa_area, landlords').order('created_at'),
 			locals.supabase
 				.from('user_preferences')
 				.select('rent_max, rooms_min, target_move_in')
@@ -149,6 +161,17 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 		]);
 	if (!household.data) error(500, 'Household missing');
 
+	// What the first area fetches now, so the town step can say so before
+	// anything new is picked.
+	const first = areas.data?.[0];
+	const currentSources =
+		step === 'town' && first
+			? {
+					qasa: first.qasa_area !== null,
+					landlords: first.landlords.flatMap((id) => catalog.find((l) => l.id === id)?.name ?? [])
+				}
+			: null;
+
 	return {
 		...base,
 		household: household.data,
@@ -169,6 +192,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 			boio_slug: l.boio_slug ?? null,
 			website: null
 		})),
+		currentSources,
 		describe
 	};
 };
@@ -207,7 +231,9 @@ export const actions: Actions = {
 			});
 			if (rpcError) return fail(400, { values, error: databaseErrorMessage(rpcError.message) });
 		}
-		if (!(await saveName(event, displayName)))
+		// An emptied field keeps the name already saved: it is shown to the other
+		// member and signs messages to landlords.
+		if ((displayName !== '' || !profile.display_name) && !(await saveName(event, displayName)))
 			return fail(500, { values, error: m.error_generic() });
 
 		onward(await wizardState(event.locals, await loadProfile(event.locals)), 'household');
@@ -240,14 +266,16 @@ export const actions: Actions = {
 		// Going back to this step changes the first area instead of adding one.
 		const { data: first } = await event.locals.supabase
 			.from('search_area')
-			.select('id, name')
+			.select('id, name, town_id')
 			.order('created_at')
 			.limit(1)
 			.maybeSingle();
 		const profile = await loadProfile(event.locals);
-		const replay = isReplay(event.cookies, profile);
-		// An unchanged town keeps the area as it is: nothing to save.
-		if (first && name === first.name) onward(await wizardState(event.locals, profile), 'town');
+		// An unchanged town keeps the area as it is: nothing to save. The same
+		// name with another picked town (Sweden has many) is a change.
+		if (first && name === first.name && (townId === null || townId === first.town_id)) {
+			onward(await wizardState(event.locals, profile), 'town', false);
+		}
 
 		const [catalog, town] = await Promise.all([
 			loadLandlords(event.locals.supabase),
@@ -275,14 +303,10 @@ export const actions: Actions = {
 		);
 		if (!parsed.ok) return fail(400, { values, townErrors: parsed.errors });
 
-		// A replay moves the area but keeps the Qasa area and landlords the
-		// household chose under Search > Areas; a first run sets them up.
-		const { name: areaName, center_lat, center_lng, town_id } = parsed.value;
+		// A new town brings its own sources: Qasa for its name and the landlords
+		// in its municipality, as the step's hint lists them.
 		const { error: saveError } = first
-			? await event.locals.supabase
-					.from('search_area')
-					.update(replay ? { name: areaName, center_lat, center_lng, town_id } : parsed.value)
-					.eq('id', first.id)
+			? await event.locals.supabase.from('search_area').update(parsed.value).eq('id', first.id)
 			: await event.locals.supabase.from('search_area').insert(parsed.value);
 		if (saveError) {
 			return fail(400, { values, error: databaseErrorMessage(saveError.message) });
@@ -349,8 +373,11 @@ export const actions: Actions = {
 		if (!profile.household_id) redirect(303, '/onboarding');
 		if (isReplay(cookies, profile)) {
 			cookies.delete(RESTART_COOKIE, { path: '/' });
-			redirect(303, '/settings/account');
+			redirect(303, '/settings/account?replay_done');
 		}
+		// Already done without a replay (it ended in another tab): keep the
+		// mark as it was.
+		if (profile.onboarded_at) redirect(303, '/settings/account?replay_done');
 		const { error: saveError } = await locals.supabase
 			.from('profile')
 			.update({ onboarded_at: new Date().toISOString() })

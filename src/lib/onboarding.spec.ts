@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	canSkip,
 	currentStep,
+	isFounder,
 	firstStep,
 	extraHomeFields,
 	homeSearchForm,
@@ -20,6 +21,15 @@ const newcomer: WizardState = { hasHousehold: false, founder: true, areas: 0, di
 const founded: WizardState = { hasHousehold: true, founder: true, areas: 0, displayName: 'Alex' };
 const withTown: WizardState = { ...founded, areas: 1 };
 const invited: WizardState = { hasHousehold: true, founder: false, areas: 2, displayName: null };
+
+describe('isFounder', () => {
+	it('gives the founder steps to the creator, and to whoever stays after they leave', () => {
+		expect(isFounder('a', 'a', ['a', 'b'])).toBe(true);
+		expect(isFounder('a', 'b', ['a', 'b'])).toBe(false);
+		expect(isFounder('a', 'b', ['b'])).toBe(true);
+		expect(isFounder(null, 'b', ['b'])).toBe(true);
+	});
+});
 
 describe('wizard steps', () => {
 	it('gives the founder five steps and an invited member three', () => {

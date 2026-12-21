@@ -46,6 +46,19 @@ export type WizardState = {
 	displayName: string | null;
 };
 
+/**
+ * Whether the member takes the founder's steps (household, town, invite):
+ * they created the household, or its creator is no longer in it, so the
+ * member who stayed looks after it now.
+ */
+export function isFounder(
+	createdBy: string | null,
+	me: string,
+	memberIds: readonly string[]
+): boolean {
+	return createdBy === me || createdBy === null || !memberIds.includes(createdBy);
+}
+
 export function wizardSteps(state: Pick<WizardState, 'founder'>): readonly WizardStep[] {
 	return state.founder ? FOUNDER_STEPS : INVITED_STEPS;
 }
