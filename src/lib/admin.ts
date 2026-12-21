@@ -130,3 +130,17 @@ export function isFirstAdminEmail(setting: string | undefined, email: string | u
 	const wanted = setting?.trim().toLowerCase();
 	return !!wanted && wanted === email?.trim().toLowerCase();
 }
+
+/** Days after which a waiting invitation counts as stale (issue #116). */
+export const STALE_INVITATION_DAYS = 7;
+
+/** Whole days since an invitation was sent, never below zero. */
+export function invitationAgeDays(sentAt: string, now: Date = new Date()): number {
+	const ms = now.getTime() - new Date(sentAt).getTime();
+	return Math.max(0, Math.floor(ms / 86_400_000));
+}
+
+/** Whether an invitation has waited long enough that it has likely been missed. */
+export function isStaleInvitation(sentAt: string, now: Date = new Date()): boolean {
+	return invitationAgeDays(sentAt, now) >= STALE_INVITATION_DAYS;
+}

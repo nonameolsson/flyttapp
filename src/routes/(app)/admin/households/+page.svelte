@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { invitationAgeDays, isStaleInvitation } from '#lib/admin.ts';
 	import { fetchText } from '#lib/landlords.ts';
 	import { sourceLabel } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -25,6 +26,11 @@
 	const source = (name: string) =>
 		landlordNames.get(name) ??
 		(name in sourceLabel ? sourceLabel[name as FetchedSourceName]() : name);
+
+	/** Waiting invitations per household, oldest first (issue #116). */
+	const waitingFor = (household: string) =>
+		data.invitations.filter((invitation) => invitation.household_id === household);
+	const waitingEmails = $derived(new Set(data.invitations.map((i) => i.email)));
 
 	/** The form whose request is running: its button is disabled until the answer comes back. */
 	let pending = $state<string | null>(null);
@@ -105,6 +111,7 @@
 {/if}
 
 {#each data.households as household (household.id)}
+	{@const waiting = waitingFor(household.id)}
 	<section class="card household" aria-labelledby="household-{household.id}">
 		<h2 id="household-{household.id}">{household.name}</h2>
 		<p class="muted small">
@@ -119,15 +126,76 @@
 				<span class="person">
 					{member.display_name ? `${member.display_name} · ` : ''}{member.email}
 					{#if member.admin}<span class="stamp status">{m.admin_badge()}</span>{/if}
-				</span>
-			{/each}
-			{#each household.invitations as invitation (invitation.email)}
-				<span class="person">
-					{invitation.email}
-					<span class="stamp status">{m.household_waiting()}</span>
+					{#if waitingEmails.has(member.email)}
+						<span class="stamp status">{m.household_waiting()}</span>
+					{/if}
 				</span>
 			{/each}
 		</p>
+
+		{#if waiting.length > 0}
+			<ul class="invitations" aria-label={m.admin_invitations_label()}>
+				{#each waiting as invitation (invitation.email)}
+					{@const key = `${invitation.household_id}-${invitation.email}`}
+					<li>
+						<span>
+							<strong>{invitation.email}</strong>
+							{#if isStaleInvitation(invitation.sent_at)}
+								<span class="stamp">{m.admin_invitation_stale()}</span>
+							{/if}
+							<span class="muted small">
+								· {m.admin_invitation_sent({
+									at: formatTime(invitation.sent_at),
+									days: invitationAgeDays(invitation.sent_at)
+								})}
+								· {invitation.kind === 'account'
+									? m.admin_invitation_kind_account()
+									: m.admin_invitation_kind_row()}
+							</span>
+						</span>
+						<span class="invitation-actions">
+							<form
+								method="POST"
+								action="?/resendInvitation"
+								use:enhance={submitting(`resend-${key}`)}
+								class="inline"
+							>
+								<input type="hidden" name="email" value={invitation.email} />
+								<input type="hidden" name="household" value={household.id} />
+								<button
+									type="submit"
+									class="link"
+									disabled={pending === `resend-${key}`}
+									aria-label={m.admin_invitation_resend_named({ email: invitation.email })}
+								>
+									{m.admin_invitation_resend()}
+								</button>
+							</form>
+							<form
+								method="POST"
+								action="?/cancelInvitation"
+								use:enhance={submitting(`cancel-${key}`)}
+								class="inline"
+							>
+								<input type="hidden" name="email" value={invitation.email} />
+								<input type="hidden" name="household" value={household.id} />
+								<button
+									type="submit"
+									class="link"
+									disabled={pending === `cancel-${key}`}
+									aria-label={m.admin_invitation_cancel_named({ email: invitation.email })}
+								>
+									{m.admin_invitation_cancel()}
+								</button>
+							</form>
+						</span>
+					</li>
+				{/each}
+			</ul>
+			{#if waiting.some((i) => i.kind === 'account')}
+				<p class="muted small">{m.admin_invitation_cancel_hint()}</p>
+			{/if}
+		{/if}
 
 		{#if household.areas.length === 0}
 			<p class="muted">{m.admin_no_areas()}</p>
@@ -190,7 +258,13 @@
 		</details>
 
 		{#if form && 'household' in form && form.household === household.id}
-			{#if 'areaError' in form && form.areaError}
+			{#if 'invitationError' in form && form.invitationError}
+				<p class="error" role="alert">{form.invitationError}</p>
+			{:else if 'invitationResent' in form && form.invitationResent}
+				<p role="status" class="success">{form.invitationResent}</p>
+			{:else if 'invitationCancelled' in form && form.invitationCancelled}
+				<p role="status" class="success">{form.invitationCancelled}</p>
+			{:else if 'areaError' in form && form.areaError}
 				<p class="error" role="alert">{form.areaError}</p>
 			{:else if 'householdError' in form && form.householdError}
 				<p class="error" role="alert">{form.householdError}</p>
@@ -321,13 +395,15 @@
 		overflow-wrap: anywhere;
 	}
 
-	.areas {
+	.areas,
+	.invitations {
 		list-style: none;
 		padding: 0;
 		margin: 0;
 	}
 
-	.areas li {
+	.areas li,
+	.invitations li {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
@@ -336,6 +412,11 @@
 		margin: 0;
 		padding: 0.3rem 0;
 		border-bottom: 1px dashed var(--color-border);
+	}
+
+	.invitation-actions {
+		display: flex;
+		gap: 0.75rem;
 	}
 
 	.household details form {

@@ -13,7 +13,10 @@ grant usage on schema public to anon, authenticated, service_role;
 create table auth.users (
 	id uuid primary key default gen_random_uuid(),
 	email text,
-	created_at timestamptz not null default now()
+	created_at timestamptz not null default now(),
+	invited_at timestamptz,
+	email_confirmed_at timestamptz,
+	last_sign_in_at timestamptz
 );
 
 -- Same contract as Supabase: the user id comes from the request's JWT claims.

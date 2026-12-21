@@ -179,6 +179,20 @@ export type AdminAccount = {
 	left_household_at: string | null;
 };
 
+/**
+ * A waiting invitation (public.admin_invitations(), issue #116): an open
+ * invitation row, or a member whose account was created by the invitation
+ * and has never signed in.
+ */
+export type AdminInvitation = {
+	household_id: string;
+	email: string;
+	kind: 'invitation' | 'account';
+	user_id: string | null;
+	/** When the latest invitation email went out. */
+	sent_at: string;
+};
+
 /** One admin (public.admin_admins(), issue #115). */
 export type AdminUser = {
 	user_id: string;
@@ -1079,6 +1093,14 @@ export type Database = {
 			claim_first_admin: {
 				Args: { p_user: string };
 				Returns: boolean;
+			};
+			admin_invitations: {
+				Args: never;
+				Returns: AdminInvitation[];
+			};
+			admin_cancel_invitation: {
+				Args: { p_email: string };
+				Returns: { result: 'deleted' } | { result: 'account'; user_id: string };
 			};
 			admin_admins: {
 				Args: never;
