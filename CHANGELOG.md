@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Added — Visa introduktionen igen
+
+Gå igenom de första stegen en gång till utan att ta bort kontot.
+
+Tryck på Visa introduktionen under Inställningar > Konto. Du kommer till introduktionen med hushåll, ort, önskemål, inbjudan och enhet, och det du redan har sparat står ifyllt. Inget raderas, och den andra i hushållet påverkas inte.
+
+Spec: 7.1.
+
 ## 2026-12-21 — Improved — Flödet på smala telefoner
 
 Flödet går inte längre att dra i sidled på en smal telefon, och flikraden visar när fler flikar finns utanför kanten.

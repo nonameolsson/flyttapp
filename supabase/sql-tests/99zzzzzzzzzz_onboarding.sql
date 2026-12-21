@@ -53,3 +53,14 @@ select test.assert(
 	(select onboarded_at is null from public.profile where id = '00000000-0000-0000-0000-000000000952'),
 	'joining a household shows the wizard again'
 );
+
+-- Vera asks to see the wizard again: she clears her own mark.
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000951"}', false);
+set role authenticated;
+update public.profile set onboarded_at = null where id = auth.uid();
+reset role;
+select test.assert(
+	(select onboarded_at is null and household_id is not null
+		from public.profile where id = '00000000-0000-0000-0000-000000000951'),
+	'a member can show the wizard to themselves again and keeps the household'
+);

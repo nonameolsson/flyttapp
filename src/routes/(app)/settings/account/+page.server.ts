@@ -110,6 +110,24 @@ export const actions: Actions = {
 	},
 
 	/**
+	 * Shows the first-run setup wizard again (spec 7.1): clears the member's
+	 * own mark, so the (app) layout sends them to /onboarding. The household,
+	 * its listings and the member's settings stay; the wizard's steps show
+	 * what is already saved and change it in place.
+	 */
+	restartOnboarding: async ({ locals }) => {
+		const { error: saveError } = await locals.supabase
+			.from('profile')
+			.update({ onboarded_at: null })
+			.eq('id', locals.user!.id);
+		if (saveError) {
+			console.error('Restarting the wizard failed', saveError.message);
+			return fail(500, { restartFailed: true });
+		}
+		redirect(303, '/onboarding');
+	},
+
+	/**
 	 * Deletes the account (spec 7.1, 10). The last member's household goes too;
 	 * the form says so and sends `delete_household` only then.
 	 */
