@@ -34,7 +34,9 @@ function timeLimit(max: number, deadline?: number): AbortSignal {
 }
 
 const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
-const ORS_URL = 'https://api.openrouteservice.org';
+// HeiGIT retired api.openrouteservice.org (HTTP 410 since 2026-11-24).
+const ORS_URL = 'https://api.heigit.org/openrouteservice';
+const PELIAS_URL = 'https://api.heigit.org/pelias/v1';
 
 /** Whether travel times and address lookup are set up (ORS_API_KEY). */
 export function travelTimesEnabled(): boolean {
@@ -62,7 +64,7 @@ export async function geocodeAddress(
 		params.set('focus.point.lon', String(near.lng));
 	}
 	try {
-		const response = await fetcher(`${ORS_URL}/geocode/search?${params}`, {
+		const response = await fetcher(`${PELIAS_URL}/search?${params}`, {
 			headers: { authorization: ORS_API_KEY, accept: 'application/json', 'user-agent': USER_AGENT },
 			signal: AbortSignal.timeout(10_000)
 		});

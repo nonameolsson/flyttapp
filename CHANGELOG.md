@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Fixed — Restider räknas igen
+
+Restiderna till era platser räknas igen, och adresser hittas igen när ni lägger till en plats.
+
+De stod som Räknas och blev aldrig klara, eftersom tjänsten som räknar restider bytte adress den 24 november.
+
+Spec: 7.8.
+
 ## 2026-12-20 — Added — Kort sammanfattning av varje bostad
 
 Läs vad en bostad är i en mening, och vad ni bör fråga hyresvärden om innan ni söker.
