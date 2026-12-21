@@ -11,6 +11,13 @@ Datumen är dagen funktionen kom till main.
 Ni ser samma lista på båda telefonerna. Utan täckning ligger allt kvar i telefonen och skickas när du är uppkopplad igen. Från en timme före visningen visar startsidan en knapp till listan, och om du vill öppnas den av sig själv när du är framme. Din plats lämnar aldrig telefonen.
 
 Spec: 7.15, 7.7.
+## 2026-12-21 — Improved — Bostäderna visas i svaret när du frågar
+
+När du frågar om bostäderna visas de som svaret nämner som nyckelbrickor under texten, med poäng, hyra och status.
+
+Tryck på en bricka för att öppna bostaden. Under svaret får du också ett par förslag på vad du kan fråga härnäst, och ett tryck ställer frågan. Samtalet finns kvar när du öppnar en bostad och går tillbaka, tills du stänger appen, och frågefältet följer med längst ner. I mobilen ligger Fråga nu ovanför listan. Halvskrivna länkar blinkar inte längre medan svaret skrivs, och med stor text får uppgifterna på brickorna plats.
+
+Spec: 7.17.
 
 ## 2026-12-21 — Added — Skillnaderna i korthet när ni jämför
 

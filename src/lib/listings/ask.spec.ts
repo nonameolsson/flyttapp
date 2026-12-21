@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { FOLLOW_UP_MARK } from './ask-cards.ts';
 import {
 	chatHistory,
 	chatInstructions,
+	closeMarkdown,
 	filterListings,
 	listingBrief,
 	MAX_QUESTION_CHARS,
@@ -226,5 +228,24 @@ describe('chatInstructions', () => {
 		expect(text).toContain('Monday 2026-12-21 13:00 (Europe/Stockholm)');
 		expect(text).toContain('12 listings');
 		expect(text).toContain('Alex');
+		// What splitFollowUps() reads the suggested questions by.
+		expect(text).toContain(`starting with "${FOLLOW_UP_MARK} "`);
+	});
+});
+
+describe('closeMarkdown', () => {
+	it('never shows a link or bold half written', () => {
+		const whole = `Två bra: [Storgatan 1](/listings/${ID(1)}) och **Hamngatan 2**.`;
+		for (let end = 1; end <= whole.length; end += 1) {
+			const words = parseInline(closeMarkdown(whole.slice(0, end)))
+				.map((part) => part.text)
+				.join('');
+			expect('Två bra: Storgatan 1 och Hamngatan 2.'.startsWith(words)).toBe(true);
+		}
+		expect(closeMarkdown(whole)).toBe(whole);
+	});
+
+	it('touches only the last line', () => {
+		expect(closeMarkdown('- [a\n- **b')).toBe('- [a\n- b');
 	});
 });

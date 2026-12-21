@@ -1236,7 +1236,8 @@ li {
 
 /* On a phone the tab above already says Bostäder: the heading is only read
    out, and its buttons wait at the end of the list. */
-.phone-actions {
+.phone-actions,
+.feed-count .phone-ask {
 	display: none;
 }
 
@@ -1247,6 +1248,11 @@ li {
 
 	.feed-header {
 		margin: 0;
+	}
+
+	.feed-count .phone-ask {
+		display: inline-flex;
+		text-decoration: none;
 	}
 
 	.phone-actions {
@@ -2288,7 +2294,8 @@ button.link.search-clear {
 	border-style: dashed;
 }
 
-.coupon button.stub {
+.coupon button.stub,
+.coupon div.stub {
 	justify-self: stretch;
 	position: relative;
 	z-index: 1;
@@ -2310,6 +2317,12 @@ button.link.search-clear {
 
 .coupon button.stub[aria-expanded='true'] {
 	background: color-mix(in srgb, var(--color-carbon) 7%, transparent);
+}
+
+/* A read-only tag's stub (the chat) is not a button: the title's link covers it. */
+.coupon div.stub {
+	position: static;
+	z-index: auto;
 }
 
 /* "Varför?" under the score: the stub opens the breakdown */
@@ -2405,6 +2418,7 @@ button.link.search-clear {
 	text-decoration: none;
 	padding: 0.05rem 0.45rem;
 	border-radius: var(--radius);
+	overflow-wrap: anywhere;
 	background: var(--color-text);
 	color: var(--coupon-stock, var(--color-surface));
 	box-decoration-break: clone;
@@ -2467,13 +2481,16 @@ button.link.search-clear {
 .stamps .stamp,
 .coupon-cost .rent-check,
 .cost-check .rent-check {
+	min-width: 0;
 	white-space: normal;
 }
 
 .fact-boxes {
 	clear: both;
-	display: grid;
-	grid-template-columns: 1.45fr 1fr 1fr;
+	/* Three in a row; with large text the last ones wrap to a row of their own. */
+	display: flex;
+	flex-wrap: wrap;
+	overflow: hidden;
 	margin: 0.45rem 0 0;
 	border: 1px solid var(--color-keyline);
 	border-radius: var(--radius);
@@ -2484,9 +2501,17 @@ button.link.search-clear {
 	display: flex;
 	flex-direction: column;
 	justify-content: space-between;
+	flex: 1 1 3rem;
 	padding: 0.2rem 0.45rem 0.25rem;
 	border-right: 1px solid var(--color-keyline);
+	/* The line above a wrapped row; the first row's hides under the frame. */
+	border-top: 1px solid var(--color-keyline);
+	margin-top: -1px;
 	min-width: 0;
+}
+
+.fact-boxes div:first-child {
+	flex: 1.45 1 4.35rem;
 }
 
 .fact-boxes div:last-child {
