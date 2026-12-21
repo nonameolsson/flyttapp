@@ -4,6 +4,7 @@ import { parseListingForm } from '#lib/listings/form.ts';
 import {
 	duplicateConfirmed,
 	duplicateUrlCandidates,
+	PASTE_MAX_LENGTH,
 	pasteFormValues,
 	sharedListing
 } from '#lib/listings/paste.ts';
@@ -68,7 +69,8 @@ export const actions: Actions = {
 
 		const values = pasteFormValues(pasted);
 		const duplicate = await findDuplicate(locals.supabase, values.url);
-		return { parsed: true, values, duplicate };
+		// The pasted text goes back too, so the box keeps it for a second look.
+		return { parsed: true, values, duplicate, pasted: pasted.slice(0, PASTE_MAX_LENGTH) };
 	},
 
 	save: async ({ request, locals }) => {

@@ -13,6 +13,10 @@
 		(form && 'values' in form && form.values) || (!form && data.shared?.values) || {}
 	);
 	let shared = $derived(!form && data.shared !== null);
+	// What is in the paste box: what was shared, or what was just read with Fyll i.
+	let pastedText = $derived(
+		(form && 'pasted' in form && form.pasted) || (shared && data.shared?.pasted) || ''
+	);
 	// A listing the household already has with this link, shown before saving.
 	let duplicate = $derived(
 		(form && 'duplicate' in form && form.duplicate) || (!form && data.shared?.duplicate) || null
@@ -39,8 +43,7 @@
 	<form method="POST" action="?/parse">
 		<label>
 			{m.new_listing_paste_label()}
-			<textarea name="pasted" rows="6" maxlength="20000" value={shared ? data.shared?.pasted : ''}
-			></textarea>
+			<textarea name="pasted" rows="6" maxlength="20000" value={pastedText}></textarea>
 		</label>
 		<button type="submit">{m.new_listing_paste_button()}</button>
 		{#if form && 'pasteEmpty' in form}<p class="error" role="alert">
