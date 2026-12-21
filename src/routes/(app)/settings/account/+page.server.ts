@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { checkNewEmail, EMAIL_CHANGE_DONE, emailChangeError } from '#lib/email.ts';
+import { wizardSteps } from '#lib/onboarding.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { checkNewPassword } from '#lib/password.ts';
 import { parseProfileForm } from '#lib/preferences.ts';
@@ -113,9 +114,15 @@ export const actions: Actions = {
 	 * Shows the first-run setup wizard again (spec 7.1): clears the member's
 	 * own mark, so the (app) layout sends them to /onboarding. The household,
 	 * its listings and the member's settings stay; the wizard's steps show
-	 * what is already saved and change it in place.
+	 * what is already saved and change it in place. It opens on the first
+	 * step, which the wizard would otherwise skip as already answered.
 	 */
 	restartOnboarding: async ({ locals }) => {
+		const { data: household } = await locals.supabase
+			.from('household')
+			.select('created_by')
+			.maybeSingle();
+		const [first] = wizardSteps({ founder: household?.created_by === locals.user!.id });
 		const { error: saveError } = await locals.supabase
 			.from('profile')
 			.update({ onboarded_at: null })
@@ -124,7 +131,7 @@ export const actions: Actions = {
 			console.error('Restarting the wizard failed', saveError.message);
 			return fail(500, { restartFailed: true });
 		}
-		redirect(303, '/onboarding');
+		redirect(303, `/onboarding?step=${first}`);
 	},
 
 	/**

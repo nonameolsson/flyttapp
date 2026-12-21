@@ -252,7 +252,7 @@
 	</a>
 </section>
 
-<section class="card" aria-labelledby="restart-title">
+<section class="card restart-onboarding" aria-labelledby="restart-title">
 	<h2 id="restart-title">{m.onboarding_restart_title()}</h2>
 	<p class="muted">{m.onboarding_restart_intro()}</p>
 	<form method="POST" action="?/restartOnboarding" use:enhance>

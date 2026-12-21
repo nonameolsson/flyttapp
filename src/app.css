@@ -2227,7 +2227,8 @@ p {
 	margin: 0;
 }
 
-.card.export-data p {
+.card.export-data p,
+.card.restart-onboarding > p {
 	margin: 0;
 }
 
