@@ -125,6 +125,15 @@ describe('parseListingForm', () => {
 		});
 	});
 
+	it('stores a type left as unknown as other', () => {
+		const form = new FormData();
+		form.set('title', 'Trea');
+		form.set('type', '');
+		form.set('contract_type', 'unknown');
+		const parsed = parseListingForm(form);
+		expect(parsed.ok && parsed.value.listing.type).toBe('other');
+	});
+
 	it('accepts figures typed with their unit', () => {
 		for (const [rent, expected] of [
 			['8 500 kr', 8500],

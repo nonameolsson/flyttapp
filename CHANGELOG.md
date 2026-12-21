@@ -20,6 +20,14 @@ Tryck på poängen på en bostads sida för att se varför: en mening, orden i a
 
 Spec: 7.2.
 
+## 2026-12-21 — Added — AI läser annonsen du klistrar in
+
+Klistra in eller dela en annons, så läser AI texten och fyller i hyra, rum, adress, datum och annat som står där.
+
+Överst ser du vad som hittades och vad som saknas, och du kan spara direkt därifrån. Det som inte framgår tydligt lämnas tomt. På iPhone kan du nu skicka ett inlägg till Flyttapp med en genväg; hur du gör står under Snabbare från Facebook när du lägger till en annons. Delar du något när du är utloggad finns det kvar när du har loggat in.
+
+Spec: 5.
+
 ## 2026-12-21 — Added — Läs hyresvärdens svar
 
 Klistra in ett mejl eller sms från hyresvärden på bostadens sida, så föreslår AI status, visningstid och sista ansökningsdag.

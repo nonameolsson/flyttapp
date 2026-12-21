@@ -121,6 +121,7 @@ is empty. `src/env.ts` declares them.
 | `PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Everything | See above |
 | `SUPABASE_SECRET_KEY` | Inviting a member, fetching listings, alerts, test pushes, admin pages | See above. Server only, never in browser code. |
 | `PUBLIC_PRIVACY_CONTACT` | The contact line on `/privacy` | Anything, e.g. `Test Person, privacy@example.com`, or empty |
+| `PUBLIC_IOS_SHORTCUT_URL` | The install link for the iPhone shortcut on the entry form ([ios-shortcut.md](ios-shortcut.md)) | Empty: the form shows how to make it by hand |
 | `FETCH_SECRET` | Calling `/api/fetch-listings` | Make your own: `openssl rand -hex 32`. Don't reuse production's. |
 | `PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Push alerts | Empty to turn push off, or your own pair: `npx web-push generate-vapid-keys`. Don't reuse production's: its private key is Sensitive in Vercel, and a local pair keeps test pushes away from the household's phones. |
 | `VAPID_SUBJECT` | Push alerts (optional) | Empty; defaults to the app URL |

@@ -119,6 +119,9 @@ export function replyPrompt(text: string, today: string): string {
 const IDENTITY_NUMBER =
 	/(?<!\d)(?:19|20)?\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]|[6-8]\d|9[01])[-+ ]?\d{4}(?!\d)/g;
 
+/** A text a member pastes, without the identity numbers in it (spec 10). */
+export const withoutIdentityNumbers = (text: string) => text.replace(IDENTITY_NUMBER, '[…]');
+
 /** The pasted text as it is sent: trimmed, identity numbers taken out (spec 10). */
 export function cleanReply(
 	raw: string
@@ -129,7 +132,7 @@ export function cleanReply(
 		.trim();
 	if (text === '') return { ok: false, reason: 'empty' };
 	if (text.length > MAX_REPLY_CHARS) return { ok: false, reason: 'too_long' };
-	return { ok: true, text: text.replace(IDENTITY_NUMBER, '[…]') };
+	return { ok: true, text: withoutIdentityNumbers(text) };
 }
 
 /** A real calendar day as YYYY-MM-DD. */
