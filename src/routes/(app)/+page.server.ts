@@ -2,6 +2,7 @@ import { error, fail } from '@sveltejs/kit';
 import { detectIncluded } from '#lib/costs.ts';
 import { detectCondition } from '#lib/listings/text.ts';
 import { loadMoney } from '#lib/server/money.ts';
+import { saveStatus } from '#lib/server/listing-changes.ts';
 import { currentStatus, parseStatusForm } from '#lib/listings/status.ts';
 import { parseWeightsForm } from '#lib/preferences.ts';
 import { formText } from '#lib/form.ts';
@@ -186,13 +187,7 @@ export const actions: Actions = {
 			.single();
 		const change = parseStatusForm(form, preferences?.time_zone ?? 'Europe/Stockholm');
 		if (!id || !change) return fail(400, { actionError: true });
-		const { error: saveError } = await locals.supabase
-			.from('listing_status')
-			.insert({ listing_id: id, ...change });
-		if (saveError) {
-			console.error('Saving status failed', saveError);
-			return fail(500, { actionError: true });
-		}
+		if (!(await saveStatus(locals.supabase, id, change))) return fail(500, { actionError: true });
 		return { statusSaved: id };
 	},
 

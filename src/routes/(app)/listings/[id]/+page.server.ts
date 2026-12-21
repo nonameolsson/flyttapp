@@ -14,6 +14,7 @@ import { summaryIn, type ShownSummary } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { documentStates, readReply, replyAvailable } from '#lib/server/landlord-reply.ts';
+import { saveNote, saveStatus } from '#lib/server/listing-changes.ts';
 import { isDay } from '#lib/listings/reply.ts';
 import { ensureListingSummary, textHash } from '#lib/server/listing-summary.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
@@ -172,13 +173,8 @@ export const actions: Actions = {
 		);
 		if (!change) return fail(400, { statusError: true });
 
-		const { error: saveError } = await locals.supabase
-			.from('listing_status')
-			.insert({ listing_id: params.id, ...change });
-		if (saveError) {
-			console.error('Saving status failed', saveError);
+		if (!(await saveStatus(locals.supabase, params.id, change)))
 			return fail(500, { statusError: true });
-		}
 		return { statusSaved: true };
 	},
 
@@ -187,15 +183,8 @@ export const actions: Actions = {
 		const body = parseNoteForm(form);
 		if (!body) return fail(400, { noteError: true });
 
-		const { data: note, error: saveError } = await locals.supabase
-			.from('listing_note')
-			.insert({ listing_id: params.id, body })
-			.select('id')
-			.single();
-		if (saveError) {
-			console.error('Saving note failed', saveError);
-			return fail(500, { noteError: true });
-		}
+		const noteId = await saveNote(locals.supabase, params.id, body);
+		if (!noteId) return fail(500, { noteError: true });
 		// Notes cannot be updated: a corrected one takes the old one's place.
 		// RLS allows deleting only your own.
 		const replaces = formText(form, 'replaces');
@@ -207,7 +196,7 @@ export const actions: Actions = {
 				.eq('listing_id', params.id);
 			if (replaceError) console.error('Replacing note failed', replaceError.code);
 		}
-		return { noteSaved: true, noteId: note.id };
+		return { noteSaved: true, noteId };
 	},
 
 	/** A message the member sent the landlord: saved as a note, optionally marking the listing applied (spec 7.6). */
