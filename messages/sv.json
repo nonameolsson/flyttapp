@@ -251,6 +251,7 @@
 	"onboarding_restart_title": "Visa introduktionen igen",
 	"onboarding_restart_intro": "Gå igenom de första stegen en gång till: hushåll, ort, dina önskemål, inbjudan och enhet. Det du redan har sparat finns kvar och visas i stegen, så du kan ändra det eller bara gå vidare. Inget raderas.",
 	"onboarding_restart_button": "Visa introduktionen",
+	"onboarding_back_to_app": "Tillbaka till appen",
 	"password_saved": "Lösenordet är sparat. Nästa gång kan du logga in med det.",
 	"password_too_short": "Lösenordet måste ha minst {min} tecken.",
 	"password_too_long": "Lösenordet är för långt.",

@@ -20,6 +20,13 @@ export const FOUNDER_STEPS: readonly WizardStep[] = [
 	'invite',
 	'device'
 ];
+/**
+ * Set on this device when a member opens the wizard again from Settings >
+ * Account, so it offers a way back to the app; cleared when they finish.
+ * A new member never has it, so their wizard has no way around the steps.
+ */
+export const RESTART_COOKIE = 'onboarding_restart';
+
 export const INVITED_STEPS: readonly WizardStep[] = ['name', 'home', 'device'];
 
 /** Steps that must be answered before the member may go past them. */

@@ -8,6 +8,7 @@ import {
 	extraHomeFields,
 	homeSearchForm,
 	nextStep,
+	RESTART_COOKIE,
 	townAreaForm,
 	wizardSteps,
 	type WizardState,
@@ -71,9 +72,12 @@ function onward(state: WizardState, step: WizardStep): never {
 	redirect(303, `/onboarding?step=${next}`);
 }
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const profile = await loadProfile(locals);
-	if (profile.household_id && profile.onboarded_at) redirect(303, '/');
+	if (profile.household_id && profile.onboarded_at) {
+		cookies.delete(RESTART_COOKIE, { path: '/' });
+		redirect(303, '/');
+	}
 
 	const state = await wizardState(locals, profile);
 	const steps = wizardSteps(state);
@@ -82,6 +86,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		steps,
 		step,
 		founder: state.founder,
+		// Opened again from Settings > Account: offer a way back to the app.
+		restarted: Boolean(profile.household_id) && cookies.get(RESTART_COOKIE) === '1',
 		displayName: profile.display_name ?? '',
 		leftNote: leftHouseholdNote(profile.left_household_reason, profile.left_household_name)
 	};
@@ -311,8 +317,8 @@ export const actions: Actions = {
 		onward(await wizardState(event.locals, profile), 'invite');
 	},
 
-	/** Marks the wizard as done and opens the feed. */
-	finish: async ({ locals }) => {
+	/** Marks the wizard as done and opens the feed; also the way back for a restarted wizard. */
+	finish: async ({ locals, cookies }) => {
 		const profile = await loadProfile(locals);
 		if (!profile.household_id) redirect(303, '/onboarding');
 		const { error: saveError } = await locals.supabase
@@ -323,6 +329,7 @@ export const actions: Actions = {
 			console.error('Finishing the wizard failed', saveError.message);
 			return fail(500, { error: m.error_generic() });
 		}
+		cookies.delete(RESTART_COOKIE, { path: '/' });
 		redirect(303, '/');
 	},
 

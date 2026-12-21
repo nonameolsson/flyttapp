@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Gå igenom de första stegen en gång till utan att ta bort kontot.
 
-Tryck på Visa introduktionen under Inställningar > Konto. Du kommer till introduktionen med hushåll, ort, önskemål, inbjudan och enhet, och det du redan har sparat står ifyllt. Inget raderas, och den andra i hushållet påverkas inte.
+Tryck på Visa introduktionen under Inställningar > Konto. Du kommer till introduktionen med hushåll, ort, önskemål, inbjudan och enhet, och det du redan har sparat står ifyllt. Vill du sluta innan du är klar trycker du på Tillbaka till appen högst upp. Inget raderas, och den andra i hushållet påverkas inte.
 
 Spec: 7.1.
 

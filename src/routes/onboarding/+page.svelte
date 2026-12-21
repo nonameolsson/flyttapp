@@ -155,9 +155,16 @@
 
 <header class="setup-band">
 	<span class="setup-brand"><HouseKey />{m.app_name()}</span>
-	<form method="POST" action="/logout">
-		<button type="submit" class="link">{m.nav_sign_out()}</button>
-	</form>
+	<span class="band-links">
+		{#if data.restarted}
+			<form method="POST" action="?/finish">
+				<button type="submit" class="link">{m.onboarding_back_to_app()}</button>
+			</form>
+		{/if}
+		<form method="POST" action="/logout">
+			<button type="submit" class="link">{m.nav_sign_out()}</button>
+		</form>
+	</span>
 </header>
 
 <KeyRing {tags} current={data.step} />
@@ -425,6 +432,13 @@
 
 	.setup-band form {
 		margin: 0;
+	}
+
+	.band-links {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		column-gap: 0.75rem;
 	}
 
 	.setup-band button.link {

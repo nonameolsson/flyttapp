@@ -251,6 +251,7 @@
 	"onboarding_restart_title": "Show the introduction again",
 	"onboarding_restart_intro": "Go through the first steps once more: household, town, your wishes, invitation and device. What you have already saved stays and is shown in the steps, so you can change it or just move on. Nothing is deleted.",
 	"onboarding_restart_button": "Show the introduction",
+	"onboarding_back_to_app": "Back to the app",
 	"password_saved": "Password saved. Next time you can sign in with it.",
 	"password_too_short": "The password must have at least {min} characters.",
 	"password_too_long": "The password is too long.",
