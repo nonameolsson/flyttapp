@@ -51,6 +51,8 @@ export type CompareRow = {
 	values: (string | null)[];
 	/** The columns with the best value, to mark them. */
 	best: number[];
+	/** The values are words rather than one figure. */
+	words?: boolean;
 };
 
 /** One home with everything the rows need. */
@@ -167,6 +169,10 @@ export function compareRows(
 		values,
 		best: []
 	});
+	const words = (key: string, label: string, values: (string | null)[]): CompareRow => ({
+		...plain(key, label, values),
+		words: true
+	});
 	/** Rows that only take up space when no home has a value. */
 	const known = (row: CompareRow) => (row.values.some((value) => value !== null) ? [row] : []);
 
@@ -232,8 +238,8 @@ export function compareRows(
 			(v) => `${formatNumber(v)} m²`,
 			'high'
 		),
-		...known(plain('outdoor', m.factor_outdoor(), listings.map(outdoor))),
-		...known(plain('condition', m.factor_condition(), listings.map(condition))),
+		...known(words('outdoor', m.factor_outdoor(), listings.map(outdoor))),
+		...known(words('condition', m.factor_condition(), listings.map(condition))),
 		numbers(
 			'distance',
 			m.listing_field_distance(),
@@ -284,20 +290,20 @@ export function compareRows(
 			]
 		},
 		...known(
-			plain(
+			words(
 				'rating_agree',
 				m.compare_rating_agree(),
 				agreements.map((a) => aspectList(a, 'agree'))
 			)
 		),
 		...known(
-			plain(
+			words(
 				'rating_differ',
 				m.compare_rating_differ(),
 				agreements.map((a) => aspectList(a, 'differ'))
 			)
 		),
-		plain(
+		words(
 			'status',
 			m.status_title(),
 			listings.map((l) => statusLabel[l.status]())
