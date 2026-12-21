@@ -35,6 +35,34 @@
 		type SavedGroup
 	} from '#lib/listings/feed.ts';
 	import ListingTag from '#lib/listings/ListingTag.svelte';
+	import {
+		chipValue,
+		EMPTY_QUERY,
+		hasQuery,
+		MAX_SEARCH_CHARS,
+		metaFromUrl,
+		queryChips,
+		queryFromUrl,
+		queryMatch,
+		queryToUrl,
+		ruleQuery,
+		searchText,
+		sortItems,
+		withChipValue,
+		withoutChip,
+		type EditableChip,
+		type FeedQuery,
+		type QueryChip,
+		type SearchReader
+	} from '#lib/listings/feed-search.ts';
+	import {
+		chipLabel,
+		chipValueLabel,
+		joinList,
+		labelParts,
+		sortLabel,
+		unstatedText
+	} from '#lib/listings/search-chips.ts';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { WEIGHT_FIELDS, type Weights } from '#lib/preferences.ts';
@@ -70,22 +98,285 @@
 
 	// Filters live in the URL, so a reload or the way back from a listing keeps them.
 	let filters = $state<FeedFilters>(untrack(() => filtersFromUrl(page.url.searchParams)));
-	let filtering = $derived(hasFilters(filters));
+
+	// The search in plain words (issue #155): the text last searched, the
+	// filters it gave, what it could not use and who read it. All of it lives
+	// in the URL like the other filters, so the way back from a listing and a
+	// link to the other member keep it. The field itself empties after a
+	// search; "Ändra" puts the text back.
+	const initialMeta = untrack(() => metaFromUrl(page.url.searchParams));
+	let query = $state<FeedQuery>(untrack(() => queryFromUrl(page.url.searchParams)));
+	let searchInput = $state('');
+	let searchedText = $state(untrack(() => searchText(page.url.searchParams)));
+	let unused = $state<string[]>(initialMeta.unused);
+	let searchBy = $state<SearchReader | null>(initialMeta.by);
+	// Listings that do not state a searched value (rent, balcony) are left
+	// out but counted; this shows them, marked.
+	let showUnstated = $state(initialMeta.showUnstated);
+	let searching = $state(false);
+	// False when the last search gave no filter at all.
+	let searchFound = $state(true);
+	// What the status region says: set only when the member does something,
+	// so a slider or a new listing never makes a screen reader talk.
+	let status = $state('');
+
+	let filtering = $derived(hasFilters(filters) || hasQuery(query));
 	$effect(() => {
-		const next = filtersToUrl(
-			untrack(() => page.url.searchParams),
-			filters
-		).toString();
+		const next = queryToUrl(
+			filtersToUrl(
+				untrack(() => page.url.searchParams),
+				filters
+			),
+			query,
+			searchedText,
+			{ by: searchBy, unused, showUnstated }
+		);
 		// Nothing but the filters is read here: a replace gives the page a new
 		// URL and state, and reading those would run this again and again.
 		untrack(() => {
-			if (next === page.url.searchParams.toString()) return;
-			const url = `${resolve('/(app)')}${next ? `?${next}` : ''}`;
+			const search = next.toString();
+			if (search === page.url.searchParams.toString()) return;
+			const url = `${resolve('/(app)')}${search ? `?${search}` : ''}`;
 			// Only the query changes; the path above comes from resolve().
 			// eslint-disable-next-line svelte/no-navigation-without-resolve
 			void replaceState(url, page.state);
 		});
 	});
+
+	// The ids whose text has the search's words. The words are matched on the
+	// server, where the listing text is: a new search brings its matches, and
+	// the feed's load matches the words in the URL on a reload. Null when
+	// neither has these words; they then filter nothing.
+	let searchMatches = $state<{ key: string; ids: Set<string> } | null>(null);
+	let wordMatches = $derived.by(() => {
+		const key = query.words.join(' ');
+		if (!key) return null;
+		if (searchMatches?.key === key) return searchMatches.ids;
+		if (data.wordsKey === key && data.wordMatches) return new Set(data.wordMatches);
+		return null;
+	});
+	let wordsUnmatched = $derived(!searching && query.words.length > 0 && wordMatches === null);
+
+	// Every filter in force is a chip, whether the search or the Filter panel
+	// set it, so there is one place to see and undo them. The order is a chip
+	// of its own: it sorts, it does not filter.
+	type ChipKey = Exclude<QueryChip, 'sort'> | 'source' | 'panel-type';
+	let chips = $derived<ChipKey[]>([
+		...(filters.type ? (['panel-type'] as const) : []),
+		...(filters.source ? (['source'] as const) : []),
+		...queryChips(query).filter((chip): chip is Exclude<QueryChip, 'sort'> => chip !== 'sort')
+	]);
+
+	function labelFor(chip: ChipKey): string {
+		if (chip === 'source') return m.feed_search_source({ source: sourceText(filters.source) });
+		if (chip === 'panel-type') return filters.type ? typeLabel[filters.type]() : '';
+		return chipLabel(query, chip);
+	}
+
+	/** The search and filters without one chip. */
+	function without(chip: ChipKey): { query: FeedQuery; filters: FeedFilters } {
+		if (chip === 'source') return { query, filters: { ...filters, source: '' } };
+		if (chip === 'panel-type') return { query, filters: { ...filters, type: '' } };
+		return { query: withoutChip(query, chip), filters };
+	}
+
+	const EDITABLE: readonly ChipKey[] = ['rooms', 'rent', 'size'];
+	const editable = (chip: ChipKey): chip is EditableChip =>
+		EDITABLE.includes(chip) && chipValue(query, chip as QueryChip) !== null;
+
+	function provenance(by: SearchReader | null): string {
+		return by === 'ai'
+			? m.feed_search_check()
+			: by === 'off'
+				? m.feed_search_by_rules()
+				: by === 'failed'
+					? m.feed_search_by_failed()
+					: '';
+	}
+
+	async function search(text: string) {
+		text = text.trim().slice(0, MAX_SEARCH_CHARS);
+		if (!text || searching) return;
+		searching = true;
+		status = m.feed_search_searching();
+		let answer: {
+			query: FeedQuery;
+			unused: string[];
+			by: SearchReader;
+			wordMatches?: string[] | null;
+		};
+		try {
+			const response = await fetch(resolve('/(app)/listings/search'), {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ q: text })
+			});
+			if (!response.ok) throw new Error(`HTTP ${response.status}`);
+			answer = (await response.json()) as typeof answer;
+		} catch {
+			// Offline or a failed answer: the same rules the server falls back to.
+			answer = { ...ruleQuery(text), by: 'failed' };
+		} finally {
+			searching = false;
+		}
+		// One type is the Filter panel's type, so there is one type filter, not
+		// two that can contradict; several types stay with the search.
+		let next = answer.query;
+		if (next.types.length === 1) {
+			filters = { ...filters, type: next.types[0] };
+			next = { ...next, types: [] };
+		} else if (next.types.length > 1) {
+			filters = { ...filters, type: '' };
+		}
+		const found = hasQuery(next) || answer.query.types.length > 0;
+		searchFound = found;
+		searchedText = text;
+		// The text stays in the field when it gave nothing, to be written again.
+		searchInput = found ? '' : text;
+		query = next;
+		unused = answer.unused;
+		searchBy = answer.by;
+		showUnstated = false;
+		searchMatches = answer.wordMatches
+			? { key: answer.query.words.join(' '), ids: new Set(answer.wordMatches) }
+			: null;
+		if (found) remember(text);
+		await tick();
+		status = found
+			? `${m.feed_search_done({ count: visible.length })} ${answer.by === 'ai' ? m.feed_search_by_ai() : provenance(answer.by)}`
+			: m.feed_search_nothing();
+	}
+
+	let chipList = $state<HTMLUListElement>();
+	let searchField = $state<HTMLInputElement>();
+
+	/** Says how many listings are left, and keeps keyboard focus in the search. */
+	async function changed(focusIndex: number) {
+		if (!hasQuery(query)) endSearch();
+		await tick();
+		status = filtering ? m.feed_search_done({ count: visible.length }) : m.feed_search_cleared();
+		const left = chipList?.querySelectorAll<HTMLButtonElement>('[data-chip-remove]') ?? [];
+		(left[Math.min(focusIndex, left.length - 1)] ?? searchField)?.focus();
+	}
+
+	/** Removes a chip; focus moves to the chip that took its place, or the field. */
+	function removeChip(chip: ChipKey) {
+		const index = chips.indexOf(chip);
+		const next = without(chip);
+		query = next.query;
+		filters = next.filters;
+		void changed(index);
+	}
+
+	/** The panel's type replaces the search's, so the two never contradict. */
+	function typeChosen() {
+		if (filters.type && query.types.length > 0) {
+			query = withoutChip(query, 'types');
+			if (!hasQuery(query)) endSearch();
+		}
+	}
+
+	/** Forgets the search, its text and notes; the panel's filters stay. */
+	function endSearch() {
+		query = EMPTY_QUERY;
+		searchedText = '';
+		unused = [];
+		searchBy = null;
+		searchMatches = null;
+		showUnstated = false;
+		searchFound = true;
+	}
+
+	/** "Ändra": the last search back in the field, to change and send again. */
+	async function editSearch() {
+		searchInput = searchedText;
+		await tick();
+		searchField?.focus();
+	}
+
+	// A chip's number changed in place (F19): rent, size or rooms.
+	let editing = $state<EditableChip | null>(null);
+	let editValue = $state('');
+	let editInput = $state<HTMLInputElement>();
+
+	async function startEdit(chip: EditableChip) {
+		editing = chip;
+		editValue = String(chipValue(query, chip) ?? '');
+		await tick();
+		editInput?.focus();
+		editInput?.select();
+	}
+
+	/**
+	 * Enter and blur apply the number, Escape keeps the old one. Focus goes
+	 * back to the tag after a key, not after a tap that moved it elsewhere.
+	 */
+	async function endEdit(apply: boolean, refocus: boolean) {
+		const chip = editing;
+		if (!chip) return;
+		editing = null;
+		if (apply) {
+			const value = editValue.replace(/[\s\u00a0\u202f]/g, '').replace(',', '.');
+			if (value !== '') query = withChipValue(query, chip, Number(value));
+		}
+		await tick();
+		if (refocus) chipList?.querySelector<HTMLButtonElement>(`[data-chip-edit="${chip}"]`)?.focus();
+		if (apply) status = m.feed_search_done({ count: visible.length });
+	}
+
+	// The help under the field (F13, F14, F20): the last searches, a few to
+	// try and what the search can read. Shown while the empty field has focus
+	// and no search is in force; Escape puts it away.
+	const RECENT_KEY = 'feed-recent-searches';
+	let recent = $state<string[]>([]);
+	let focusWithin = $state(false);
+	let helpDismissed = $state(false);
+	let helpOpen = $derived(
+		focusWithin && !helpDismissed && !searching && !searchInput.trim() && !hasQuery(query)
+	);
+	const examples = [
+		() => m.feed_search_example_1(),
+		() => m.feed_search_example_2(),
+		() => m.feed_search_example_3()
+	];
+
+	function remember(text: string) {
+		recent = [text, ...recent.filter((other) => other !== text)].slice(0, 3);
+		try {
+			localStorage.setItem(RECENT_KEY, JSON.stringify(recent));
+		} catch {
+			// Private mode: the list lasts for this page only.
+		}
+	}
+
+	onMount(() => {
+		try {
+			const saved: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
+			if (Array.isArray(saved))
+				recent = saved.filter((text): text is string => typeof text === 'string').slice(0, 3);
+		} catch {
+			recent = [];
+		}
+	});
+
+	let searchBox = $state<HTMLDivElement>();
+
+	function focusIn(event: FocusEvent) {
+		if (!focusWithin && event.target === searchField) helpDismissed = false;
+		focusWithin = true;
+	}
+
+	// A short wait, so a tap on a suggestion lands before the help closes.
+	function focusOut() {
+		setTimeout(() => {
+			focusWithin = Boolean(searchBox?.contains(document.activeElement));
+		}, 120);
+	}
+
+	function suggest(text: string) {
+		searchInput = text;
+		void search(text);
+	}
 
 	// "New": listings from the alert that opened the feed, and listings first
 	// seen since this device last opened the feed, at least a day back. The
@@ -146,15 +437,40 @@
 							Date.parse(listing.first_seen_at) > Date.parse(baseline))
 				};
 			})
-			.sort(compareFeedItems(filters.sort, alertIds))
+			.sort(compareFeedItems(alertIds))
 	);
 
+	function panelMatches(listing: FeedItem['listing'], f: FeedFilters): boolean {
+		return (
+			(!f.source || listing.sources.some((s) => s.source === f.source)) &&
+			(!f.type || listing.type === f.type) &&
+			(!f.noPosition || !listingHasPosition(listing))
+		);
+	}
+
+	function inViewOf(listing: FeedItem['listing'], f: FeedFilters): boolean {
+		return f.view === 'all' ? !listing.notInterested : listingView(listing) === f.view;
+	}
+
+	// How each listing fares in the search: a match, no match, or one that
+	// does not state a searched value (counted, and shown on request).
+	let matches = $derived(
+		new Map(
+			scored.map(({ listing }) => [listing.id, queryMatch(listing, query, wordMatches)] as const)
+		)
+	);
+	const shows = (id: string, unstatedToo: boolean) => {
+		const match = matches.get(id)?.match;
+		return match === 'yes' || (unstatedToo && match === 'unstated');
+	};
+
 	let filtered = $derived(
-		scored.filter(
-			({ listing }) =>
-				(!filters.source || listing.sources.some((s) => s.source === filters.source)) &&
-				(!filters.type || listing.type === filters.type) &&
-				(!filters.noPosition || !listingHasPosition(listing))
+		sortItems(
+			scored.filter(
+				({ listing }) => panelMatches(listing, filters) && shows(listing.id, showUnstated)
+			),
+			query.sort,
+			alertIds
 		)
 	);
 
@@ -165,26 +481,63 @@
 		not_interested: data.listings.filter((listing) => listing.notInterested).length
 	});
 
-	let inViewAll = $derived(
-		filtered.filter(({ listing }) =>
-			filters.view === 'all' ? !listing.notInterested : listingView(listing) === filters.view
-		)
-	);
+	let inViewAll = $derived(filtered.filter(({ listing }) => inViewOf(listing, filters)));
 	// Listings outside a hard filter stay out of sight in the "all" view only.
-	// "Only new" is applied last, so the count on its toggle stays the same
+	const outOfSight = (hidden: FeedItem['hidden'], f: FeedFilters) =>
+		f.view === 'all' && !f.showHidden && Boolean(hidden);
+	// "Only new" is applied last, so the count on its chip stays the same
 	// whether it is on or off.
-	let withinLimits = $derived(
-		inViewAll.filter(({ hidden }) => filters.view !== 'all' || filters.showHidden || !hidden)
-	);
-	let inView = $derived(filters.onlyNew ? inViewAll.filter(({ isNew }) => isNew) : inViewAll);
-	let visible = $derived(
-		filters.onlyNew ? withinLimits.filter(({ isNew }) => isNew) : withinLimits
-	);
+	const newEnough = (isNew: boolean, f: FeedFilters) => !f.onlyNew || isNew;
+	let withinLimits = $derived(inViewAll.filter(({ hidden }) => !outOfSight(hidden, filters)));
+	let inView = $derived(inViewAll.filter(({ isNew }) => newEnough(isNew, filters)));
+	let visible = $derived(withinLimits.filter(({ isNew }) => newEnough(isNew, filters)));
 	let hiddenCount = $derived(
 		filters.view === 'all' ? inView.filter(({ hidden }) => hidden).length : 0
 	);
 	let newCount = $derived(withinLimits.filter(({ isNew }) => isNew).length);
 	let savedGroups = $derived(filters.view === 'saved' ? groupSaved(visible) : []);
+
+	// The listings the search leaves out only because they do not state a
+	// searched value, and which values those are.
+	let unstated = $derived(
+		scored.flatMap(({ listing, hidden, isNew }) => {
+			const match = matches.get(listing.id);
+			return match?.match === 'unstated' &&
+				panelMatches(listing, filters) &&
+				inViewOf(listing, filters) &&
+				!outOfSight(hidden, filters) &&
+				newEnough(isNew, filters)
+				? [match.fields]
+				: [];
+		})
+	);
+	let unstatedFields = $derived(unstatedText(unstated.flat()));
+
+	function unstatedOf(id: string): string | undefined {
+		const match = matches.get(id);
+		return showUnstated && match?.match === 'unstated' ? unstatedText(match.fields) : undefined;
+	}
+
+	// When nothing is left: how many each chip would bring back (F18).
+	let relaxations = $derived.by(() => {
+		if (visible.length > 0 || chips.length === 0) return [];
+		return chips
+			.map((chip) => {
+				const next = without(chip);
+				const count = scored.filter(
+					({ listing, hidden, isNew }) =>
+						panelMatches(listing, next.filters) &&
+						inViewOf(listing, next.filters) &&
+						!outOfSight(hidden, next.filters) &&
+						newEnough(isNew, next.filters) &&
+						['yes', showUnstated && 'unstated'].includes(
+							queryMatch(listing, next.query, wordMatches).match
+						)
+				).length;
+				return { chip, label: labelFor(chip), count };
+			})
+			.filter(({ count }) => count > 0);
+	});
 
 	const views: { view: FeedView; label: () => string }[] = [
 		{ view: 'all', label: () => m.feed_view_all() },
@@ -231,23 +584,23 @@
 		picked.filter((id) => data.listings.some((l) => l.id === id && listingView(l) === 'saved'))
 	);
 
-	function clearFilters() {
+	/** "Rensa allt": the search and the panel's filters, in one go. */
+	async function clearFilters() {
 		filters = { ...filters, ...NO_FILTERS };
+		endSearch();
+		searchInput = '';
+		await tick();
+		status = m.feed_search_cleared();
+		searchField?.focus();
 	}
 
 	// Weights and filters open in a sheet over the list, so a slider visibly
 	// re-ranks the tags behind it (on a phone the top of the list stays in view).
 	let sheet = $state<HTMLDialogElement>();
 	let toolsNote = $derived(
-		[
-			filters.source ? sourceLabel[filters.source]() : null,
-			filters.type ? typeLabel[filters.type]() : null,
-			changedWeights(weights) > 0
-				? m.feed_tools_weights_changed({ count: changedWeights(weights) })
-				: null
-		]
-			.filter(Boolean)
-			.join(' · ')
+		changedWeights(weights) > 0
+			? m.feed_tools_weights_changed({ count: changedWeights(weights) })
+			: ''
 	);
 
 	function openSheet() {
@@ -370,6 +723,204 @@
 	</div>
 </div>
 
+<!-- One inline span, so a flex tag keeps the spaces around the figures. -->
+{#snippet figures(label: string)}
+	<span>
+		{#each labelParts(label) as part, i (i)}{#if part.figure}<span class="carbon">
+					{part.text}
+				</span>{:else}{part.text}{/if}{/each}
+	</span>
+{/snippet}
+
+{#snippet chipX()}
+	<svg class="search-chip-x" viewBox="0 0 12 12" aria-hidden="true">
+		<path d="M3 3l6 6M9 3l-6 6" />
+	</svg>
+{/snippet}
+
+<div class="search-box" bind:this={searchBox} onfocusin={focusIn} onfocusout={focusOut}>
+	<form
+		class="feed-search"
+		method="GET"
+		role="search"
+		onsubmit={(event) => {
+			event.preventDefault();
+			void search(searchInput);
+		}}
+	>
+		<label for="feed-search" class="visually-hidden">{m.feed_search_label()}</label>
+		<input
+			id="feed-search"
+			type="search"
+			name="q"
+			autocomplete="off"
+			enterkeyhint="search"
+			maxlength={MAX_SEARCH_CHARS}
+			placeholder={m.feed_search_placeholder()}
+			aria-describedby={helpOpen ? 'search-help' : undefined}
+			bind:value={searchInput}
+			bind:this={searchField}
+			onkeydown={(event) => {
+				if (event.key === 'Escape' && helpOpen) {
+					event.preventDefault();
+					helpDismissed = true;
+				}
+			}}
+		/>
+		<button type="submit" class="secondary" disabled={searching}>{m.feed_search_submit()}</button>
+	</form>
+
+	{#if helpOpen}
+		<!-- tabindex: a tap on the help's text keeps it open -->
+		<div class="search-help" id="search-help" tabindex="-1">
+			{#if recent.length > 0}
+				<p class="search-help-title">{m.feed_search_recent()}</p>
+				<ul class="search-suggestions">
+					{#each recent as text (text)}
+						<li>
+							<button type="button" class="search-suggestion" onclick={() => suggest(text)}>
+								{text}
+							</button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+			<p class="search-help-title">{m.feed_search_examples()}</p>
+			<ul class="search-suggestions">
+				{#each examples as example, i (i)}
+					<li>
+						<button type="button" class="search-suggestion" onclick={() => suggest(example())}>
+							{@render figures(example())}
+						</button>
+					</li>
+				{/each}
+			</ul>
+			<details class="search-explain">
+				<summary>{m.feed_search_help_title()}</summary>
+				<p>{m.feed_search_help_body()}</p>
+				{#if data.askAvailable}
+					<p>
+						{m.feed_search_help_ask()}
+						<a href={resolve('/(app)/listings/ask')}>{m.ask_link()}</a>.
+					</p>
+				{/if}
+			</details>
+		</div>
+	{/if}
+</div>
+
+<!-- Always in the page, so a screen reader announces what each search or removal did. -->
+<p class="visually-hidden" role="status">{status}</p>
+
+{#if searching || chips.length > 0 || searchedText}
+	<div class="search-result" class:busy={searching} aria-busy={searching}>
+		{#if searching}
+			<p class="search-note" aria-hidden="true">{m.feed_search_searching()}</p>
+		{:else if searchedText}
+			<p class="search-note">
+				<span>{m.feed_search_searched({ text: searchedText })}</span>
+				<button
+					type="button"
+					class="link search-edit"
+					aria-label={m.feed_search_edit_label()}
+					onclick={editSearch}
+				>
+					{m.feed_search_edit()}
+				</button>
+				{#if !searchFound}
+					<span>· {m.feed_search_nothing()}</span>
+				{:else}
+					{#if unused.length > 0}
+						<span>· {m.feed_search_unused({ text: joinList(unused) })}</span>
+					{/if}
+					{#if wordsUnmatched}
+						<span>· {m.feed_search_words_unmatched()}</span>
+					{:else if provenance(searchBy)}
+						<span>· {provenance(searchBy)}</span>
+					{/if}
+				{/if}
+			</p>
+		{/if}
+		{#if chips.length > 0}
+			<div class="search-row">
+				{#if searchBy === 'ai' && hasQuery(query)}
+					<span class="stamp status">{m.feed_search_by_ai()}</span>
+				{/if}
+				<ul class="search-chips" aria-label={m.feed_search_filters()} bind:this={chipList}>
+					{#each chips as chip (chip)}
+						{@const label = labelFor(chip)}
+						{@const inactive = chip === 'words' && wordsUnmatched}
+						<li>
+							{#if editing === chip}
+								<span class="search-chip editing">
+									<input
+										class="chip-input"
+										type="text"
+										inputmode="decimal"
+										aria-label={chipValueLabel(chip)}
+										bind:value={editValue}
+										bind:this={editInput}
+										onkeydown={(event) => {
+											if (event.key === 'Enter') {
+												event.preventDefault();
+												void endEdit(true, true);
+											} else if (event.key === 'Escape') {
+												event.preventDefault();
+												void endEdit(false, true);
+											}
+										}}
+										onblur={() => endEdit(true, false)}
+									/>
+								</span>
+							{:else if editable(chip)}
+								<span class="search-chip">
+									<button
+										type="button"
+										class="chip-label"
+										data-chip-edit={chip}
+										aria-label={m.feed_search_change_value({ filter: label })}
+										onclick={() => startEdit(chip)}
+									>
+										{@render figures(label)}
+									</button>
+									<button
+										type="button"
+										class="chip-remove"
+										data-chip-remove
+										aria-label={m.feed_search_remove({ filter: label })}
+										onclick={() => removeChip(chip)}
+									>
+										{@render chipX()}
+									</button>
+								</span>
+							{:else}
+								<button
+									type="button"
+									class="search-chip"
+									class:inactive
+									data-chip-remove
+									aria-label={inactive
+										? m.feed_search_remove_inactive({ filter: label })
+										: m.feed_search_remove({ filter: label })}
+									onclick={() => removeChip(chip)}
+								>
+									<span class="chip-text">{@render figures(label)}</span>
+									{@render chipX()}
+								</button>
+							{/if}
+						</li>
+					{/each}
+					<li>
+						<button type="button" class="link search-clear" onclick={clearFilters}>
+							{m.feed_search_clear()}
+						</button>
+					</li>
+				</ul>
+			</div>
+		{/if}
+	</div>
+{/if}
+
 <!-- What shapes the list: weights and filters (in a sheet), new listings, and the order. -->
 <div class="feed-tools">
 	<button
@@ -396,9 +947,11 @@
 	{#if filters.layout === 'list' && filters.view !== 'saved'}
 		<label class="chip sort">
 			<span class="visually-hidden">{m.feed_sort_label()}</span>
-			<select bind:value={filters.sort}>
+			<select bind:value={query.sort}>
 				<option value="score">{m.feed_sort_score()}</option>
 				<option value="newest">{m.feed_sort_newest()}</option>
+				<option value="rent">{m.feed_sort_rent()}</option>
+				<option value="size">{m.feed_sort_size()}</option>
 			</select>
 		</label>
 	{/if}
@@ -424,6 +977,9 @@
 		<p class="muted small">
 			{m.weights_strong_match({ threshold: data.preferences.alert_threshold })}
 		</p>
+		{#if query.sort !== 'score'}
+			<p class="weights-sorted small">{m.feed_weights_sorted({ order: sortLabel(query) })}</p>
+		{/if}
 		<form
 			method="POST"
 			action="?/weights"
@@ -470,7 +1026,7 @@
 			</label>
 			<label>
 				{m.feed_filter_type()}
-				<select bind:value={filters.type}>
+				<select bind:value={filters.type} onchange={typeChosen}>
 					<option value="">{m.feed_filter_all()}</option>
 					{#each Object.entries(typeLabel) as [value, label] (value)}
 						<option {value}>{label()}</option>
@@ -478,7 +1034,15 @@
 				</select>
 			</label>
 			{#if filtering}
-				<button type="button" class="secondary" onclick={clearFilters}>
+				<button
+					type="button"
+					class="secondary"
+					onclick={() => {
+						// Close first: the search field it focuses is behind the sheet.
+						sheet?.close();
+						void clearFilters();
+					}}
+				>
 					{m.feed_clear_filters()}
 				</button>
 			{/if}
@@ -531,7 +1095,7 @@
 		view={filters.view}
 		{timeZone}
 		{now}
-		dateBy={filters.sort === 'newest' && filters.view !== 'saved' ? 'found' : 'posted'}
+		dateBy={query.sort === 'newest' && filters.view !== 'saved' ? 'found' : 'posted'}
 		alertThreshold={data.preferences.alert_threshold}
 		incomeMultiple={data.costs.incomeMultiple}
 		headingLevel={filters.view === 'saved' ? 'h3' : 'h2'}
@@ -545,6 +1109,7 @@
 		}}
 		onsaved={() => (notice = { kind: 'saved', id: listing.id, name })}
 		onhidden={() => (notice = { kind: 'hidden', id: listing.id, name })}
+		unstated={unstatedOf(listing.id)}
 	/>
 {/snippet}
 
@@ -582,6 +1147,16 @@
 				</span>
 			{/if}
 		{/if}
+		{#if unstated.length > 0}
+			<button
+				type="button"
+				class="link count-toggle"
+				aria-pressed={showUnstated}
+				onclick={() => (showUnstated = !showUnstated)}
+			>
+				{m.feed_unstated_toggle({ fields: unstatedFields, count: unstated.length })}
+			</button>
+		{/if}
 		<!-- On a phone the header row is gone; its links end this line instead. -->
 		<span class="phone-actions">
 			{#if data.askAvailable}
@@ -610,6 +1185,18 @@
 				</p>
 			{:else}
 				<p>{m.feed_none_match()}</p>
+				{#if relaxations.length > 0}
+					<p class="muted small">{m.feed_search_relax()}</p>
+					<ul class="relaxations">
+						{#each relaxations as { chip, label, count } (chip)}
+							<li>
+								<button type="button" class="secondary" onclick={() => removeChip(chip)}>
+									{m.feed_search_without({ filter: label, count })}
+								</button>
+							</li>
+						{/each}
+					</ul>
+				{/if}
 			{/if}
 			{#if filtering}
 				<button type="button" class="secondary" onclick={clearFilters}>
@@ -631,7 +1218,14 @@
 				places={data.places}
 				radiusKm={Number(data.preferences.radius_km)}
 				selected={filters.selected}
-				fitKey={[filters.view, filters.source, filters.type, filters.showHidden].join('|')}
+				fitKey={[
+					filters.view,
+					filters.source,
+					filters.type,
+					filters.showHidden,
+					showUnstated,
+					JSON.stringify(query)
+				].join('|')}
 				view={filters.view}
 				{timeZone}
 				{now}
@@ -649,7 +1243,7 @@
 			<p class="warning" role="status">{m.map_failed()}</p>
 		{/await}
 	{:else if filters.view === 'saved'}
-		<div id="listings">
+		<div id="listings" class:busy={searching} aria-busy={searching}>
 			{#each savedGroups as { group, items } (group)}
 				<section class="saved-group" aria-labelledby="group-{group}">
 					<h2 class="group-title" id="group-{group}">
@@ -685,7 +1279,13 @@
 			</div>
 		{/if}
 	{:else}
-		<ul class="listings" id="listings" data-sveltekit-preload-code="viewport">
+		<ul
+			class="listings"
+			class:busy={searching}
+			id="listings"
+			aria-busy={searching}
+			data-sveltekit-preload-code="viewport"
+		>
 			{#each visible as item (item.listing.id)}
 				{@render coupon(item)}
 			{/each}

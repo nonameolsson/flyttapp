@@ -10,6 +10,12 @@ import type {
 	ListingType
 } from '#lib/supabase/database.types.ts';
 
+/**
+ * The most listings the feed loads, newest first. A search's words are
+ * matched over the same listings, so a word never finds one the feed lacks.
+ */
+export const FEED_LISTING_LIMIT = 500;
+
 /** A listing as the feed's load shapes it (src/routes/(app)/+page.server.ts). */
 export type FeedListing = Pick<
 	Listing,
@@ -25,6 +31,10 @@ export type FeedListing = Pick<
 	| 'rent_sek'
 	| 'available_from'
 	| 'first_seen_at'
+	| 'balcony'
+	| 'garden'
+	| 'furnished'
+	| 'contract_type'
 > & {
 	sources: { source: ListingSourceName; posted_at: string | null }[];
 	image: string | null;
@@ -117,24 +127,19 @@ export function changedWeights(weights: Readonly<Record<string, number>>): numbe
 	).length;
 }
 
-/** The feed's order: best match first (the default), or newest first. */
-export type FeedSort = 'score' | 'newest';
-
 /**
- * Orders feed items: listings from the alert that opened the feed first,
- * then by score or by when the listing was first seen, newest first. Ties
- * fall back to the score.
+ * The feed's default order: listings from the alert that opened the feed
+ * first, then by score. Other orders (newest, cheapest, largest) are
+ * `sortItems()` in feed-search.ts, which keeps this order for ties.
  */
 export function compareFeedItems(
-	sort: FeedSort,
 	alertIds: ReadonlySet<string>
 ): (
-	a: { listing: { id: string; first_seen_at: string }; result: { score: number } },
-	b: { listing: { id: string; first_seen_at: string }; result: { score: number } }
+	a: { listing: { id: string }; result: { score: number } },
+	b: { listing: { id: string }; result: { score: number } }
 ) => number {
 	return (a, b) =>
 		Number(alertIds.has(b.listing.id)) - Number(alertIds.has(a.listing.id)) ||
-		(sort === 'newest' ? b.listing.first_seen_at.localeCompare(a.listing.first_seen_at) : 0) ||
 		b.result.score - a.result.score;
 }
 
@@ -169,7 +174,6 @@ export type FeedFilters = {
 	noPosition: boolean;
 	/** Only listings marked new (since the previous visit, or from an alert). */
 	onlyNew: boolean;
-	sort: FeedSort;
 	/** The listing selected on the map, '' for none. */
 	selected: string;
 };
@@ -269,7 +273,6 @@ export function filtersFromUrl(params: Pick<URLSearchParams, 'get'>): FeedFilter
 		showHidden: params.get('hidden') === '1',
 		noPosition: params.get('position') === 'none',
 		onlyNew: params.get('show') === 'new',
-		sort: params.get('sort') === 'newest' ? 'newest' : 'score',
 		// Only on the map; an id that is not a listing id is ignored.
 		selected: UUID.test(selected) ? selected : ''
 	};
@@ -289,14 +292,13 @@ export function filtersToUrl(
 	set('hidden', filters.showHidden ? '1' : '');
 	set('position', filters.noPosition ? 'none' : '');
 	set('show', filters.onlyNew ? 'new' : '');
-	set('sort', filters.sort === 'newest' ? 'newest' : '');
 	set('selected', filters.layout === 'map' ? filters.selected : '');
 	return next;
 }
 
 /**
- * True when a filter narrows the feed. The view, the layout, the order and
- * the selected listing are not filters.
+ * True when a filter narrows the feed. The view, the layout and the
+ * selected listing are not filters.
  */
 export function hasFilters(filters: FeedFilters): boolean {
 	return Boolean(
@@ -304,7 +306,7 @@ export function hasFilters(filters: FeedFilters): boolean {
 	);
 }
 
-export const NO_FILTERS: Omit<FeedFilters, 'view' | 'layout' | 'sort' | 'selected'> = {
+export const NO_FILTERS: Omit<FeedFilters, 'view' | 'layout' | 'selected'> = {
 	source: '',
 	type: '',
 	showHidden: false,

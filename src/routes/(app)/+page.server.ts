@@ -12,9 +12,11 @@ import { summaryIn } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { textHash } from '#lib/server/listing-summary.ts';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
+import { listingSearchText, queryFromUrl, wordsMatch } from '#lib/listings/feed-search.ts';
+import { FEED_LISTING_LIMIT } from '#lib/listings/feed.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, parent }) => {
+export const load: PageServerLoad = async ({ locals, parent, url }) => {
 	// "Ask about the listings" (spec 7.17) is offered only when AI is on.
 	const askAvailable = aiEnabled() ? aiSwitchedOn(locals.supabase) : Promise.resolve(false);
 	const [listingsResult, preferencesResult, runsResult, money, placesResult] = await Promise.all([
@@ -32,7 +34,7 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 			)
 			.is('removed_at', null)
 			.order('first_seen_at', { ascending: false })
-			.limit(500),
+			.limit(FEED_LISTING_LIMIT),
 		locals.supabase.from('user_preferences').select('*').eq('user_id', locals.user!.id).single(),
 		// Fetch runs for the household's own areas only (#59).
 		parent().then(async ({ areas }) => ({
@@ -76,6 +78,17 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 		if (ratingsError) console.error('Loading ratings failed', ratingsError.message);
 		marks = ratingMarks(ratings ?? []);
 	}
+
+	// A search's words (issue #155) are matched here, where the listing text
+	// is, and only the matching ids go to the page. A new search brings its
+	// own matches (POST /listings/search), so this is for a reload or a link.
+	const words = queryFromUrl(url.searchParams).words;
+	const wordMatches =
+		words.length > 0
+			? listingsResult.data
+					.filter((row) => wordsMatch(listingSearchText(row), words))
+					.map((row) => row.id)
+			: null;
 
 	// Scores are computed in the page, so slider changes re-rank at once. The
 	// description is replaced by what scoring needs from it, to keep the page small.
@@ -125,7 +138,10 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 		costs: money.costs,
 		rentLimit: money.rentLimit,
 		places: placesResult.data ?? [],
-		askAvailable: await askAvailable
+		askAvailable: await askAvailable,
+		wordMatches,
+		/** The words `wordMatches` was matched for. */
+		wordsKey: words.join(' ')
 	};
 };
 
