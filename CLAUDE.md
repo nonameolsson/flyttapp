@@ -264,6 +264,13 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `src/lib/listings/draft.ts` (prompt, form, checks) and
   `src/lib/server/application-draft.ts` (as the member, finance facts only
   from `preview_summary()` for the ticked fields). Nothing is saved.
+  The fifth is pasted listings (issue #19, spec 5): `/listings/new` has the
+  small model read a pasted or shared post into the entry form,
+  `src/lib/listings/paste-ai.ts` (prompt, schema, checks) and
+  `src/lib/server/listing-paste.ts`; the rules (`pasteFormValues()`) are the
+  fallback. A share made while signed out is kept in a cookie through sign-in
+  (`src/lib/server/return-path.ts`); iPhone uses a Shortcut
+  (`docs/ios-shortcut.md`).
   Admin > AI (`src/routes/(app)/admin/ai/`) has the off switch
   (`app_setting.ai_enabled`, read by `aiSwitchedOn()`), the summary counts
   (`admin_ai_overview()`) and `remakeListingSummary()`.

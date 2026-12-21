@@ -1,8 +1,11 @@
 <script lang="ts">
+	import { onMount, tick } from 'svelte';
+	import { PUBLIC_IOS_SHORTCUT_URL } from '$app/env/public';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
+	import { install } from '#lib/install/state.svelte.ts';
 	import { contractLabel, typeLabel } from '#lib/listings/labels.ts';
 	import {
 		LISTING_FORM_ORDER,
@@ -35,6 +38,7 @@
 	let filledIn = $derived<Record<string, string>>(
 		(form && 'parsed' in form && form.values) || (shared && data.shared?.values) || {}
 	);
+	let pasteForm = $state<HTMLFormElement>();
 	let saveForm = $state<HTMLFormElement>();
 	// Which form is on its way to the server; both buttons wait until it is back.
 	let busy = $state<'parse' | 'save' | null>(null);
@@ -46,6 +50,58 @@
 		const first = invalidFields[0];
 		if (first) document.getElementById(`f-${first}`)?.focus();
 	});
+
+	// What was shared is already filled in by simple rules; have the AI read it too.
+	onMount(() => {
+		if (shared && data.shared?.readWithAi) pasteForm?.requestSubmit();
+	});
+
+	// The iPhone help is shown only there; the server cannot tell, so after loading.
+	let onIos = $state(false);
+	onMount(() => (onIos = install.platform?.os === 'ios'));
+	let shortcutAddress = $derived(`${page.url.origin}/listings/new?text=`);
+	let addressCopied = $state(false);
+
+	async function copyShortcutAddress() {
+		try {
+			await navigator.clipboard.writeText(shortcutAddress);
+			addressCopied = true;
+		} catch {
+			// Not allowed to copy: the address is on the page to select by hand.
+		}
+	}
+
+	/** The entry form's fields as they stand. */
+	function formSnapshot(): Record<string, string> {
+		const fields: Record<string, string> = {};
+		if (!saveForm) return fields;
+		for (const [name, value] of new FormData(saveForm)) {
+			if (typeof value === 'string') fields[name] = value;
+		}
+		return fields;
+	}
+
+	/** Puts back what the member typed while the text was being read. */
+	function restoreTyped(before: Record<string, string>, now: Record<string, string>) {
+		const focused = document.activeElement?.id;
+		return async () => {
+			await tick();
+			for (const [name, value] of Object.entries(now)) {
+				if (before[name] === value) continue;
+				const field = saveForm?.elements.namedItem(name);
+				if (
+					field instanceof HTMLInputElement ||
+					field instanceof HTMLTextAreaElement ||
+					field instanceof HTMLSelectElement
+				) {
+					field.value = value;
+				}
+			}
+			if (focused?.startsWith('f-')) {
+				document.getElementById(focused)?.focus({ preventScroll: true });
+			}
+		};
+	}
 
 	const value = (name: string, fallback = '') => values[name] ?? fallback;
 </script>
@@ -71,6 +127,7 @@
 	<form
 		method="POST"
 		action="?/parse"
+		bind:this={pasteForm}
 		use:enhance={({ formData, cancel }) => {
 			if (busy) return cancel();
 			busy = 'parse';
@@ -83,16 +140,28 @@
 					formData.set(`${CURRENT_PREFIX}${name}`, value);
 				}
 			}
+			const before = formSnapshot();
 			return async ({ update }) => {
+				const restore = restoreTyped(before, formSnapshot());
 				await update({ reset: false });
+				await restore();
 				busy = null;
 			};
 		}}
 	>
+		{#if shared && data.shared?.url}
+			<input type="hidden" name="shared_url" value={data.shared.url} />
+		{/if}
 		<label>
 			{m.new_listing_paste_label()}
-			<textarea name="pasted" rows="6" maxlength="20000" value={pastedText}></textarea>
+			<textarea
+				name="pasted"
+				rows="6"
+				maxlength="20000"
+				value={pastedText}
+				aria-describedby={data.ai ? 'paste-ai-note' : undefined}></textarea>
 		</label>
+		{#if data.ai}<p class="muted small" id="paste-ai-note">{m.new_listing_paste_ai_note()}</p>{/if}
 		<button type="submit" disabled={busy !== null}>
 			{busy === 'parse' ? m.new_listing_paste_busy() : m.new_listing_paste_button()}
 		</button>
@@ -101,14 +170,43 @@
 			</p>{/if}
 		{#if shared}<p role="status" class="success">{m.new_listing_shared_done()}</p>{/if}
 		{#if form && 'parsed' in form}<p role="status" class="success">
-				{m.new_listing_paste_done()}
+				{form.by === 'ai' ? m.new_listing_paste_done_ai() : m.new_listing_paste_done()}
+				{#if form.by === 'failed'}{m.new_listing_paste_ai_failed()}{/if}
 			</p>{/if}
 	</form>
 	<details>
 		<summary>{m.new_listing_quick_title()}</summary>
-		<p>{m.new_listing_quick_phone()}</p>
+		{#if onIos}
+			<p>{m.new_listing_ios_intro()}</p>
+			{#if PUBLIC_IOS_SHORTCUT_URL}
+				<!-- An iCloud link, outside the app. -->
+				<!-- eslint-disable svelte/no-navigation-without-resolve -->
+				<p>
+					<a class="button secondary" href={PUBLIC_IOS_SHORTCUT_URL} rel="external noreferrer">
+						{m.new_listing_ios_get()}
+					</a>
+				</p>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			{:else}
+				<ol>
+					<li>{m.new_listing_ios_step_new()}</li>
+					<li>{m.new_listing_ios_step_input()}</li>
+					<li>{m.new_listing_ios_step_encode()}</li>
+					<li>
+						{m.new_listing_ios_step_open()}
+						<code class="shortcut-address">{shortcutAddress}</code>
+						<button type="button" class="secondary" onclick={copyShortcutAddress}>
+							{addressCopied ? m.new_listing_ios_copied() : m.new_listing_ios_copy()}
+						</button>
+					</li>
+				</ol>
+			{/if}
+			<p>{m.new_listing_ios_use()}</p>
+		{:else}
+			<p>{m.new_listing_quick_phone()}</p>
+		{/if}
 		<!-- Only on a device with a mouse: a phone has no bookmarks bar to drag to. -->
-		<div class="bookmarklet">
+		<div class="bookmarklet" class:hidden={onIos}>
 			<p id="bookmarklet-how">{m.new_listing_quick_computer()}</p>
 			<!-- A bookmarklet is a javascript: link by design; it runs only from the bookmarks bar. -->
 			<!-- eslint-disable svelte/no-navigation-without-resolve -->
@@ -423,6 +521,17 @@
 {/key}
 
 <style>
+	.shortcut-address {
+		display: block;
+		margin: 0.4rem 0;
+		overflow-wrap: anywhere;
+		user-select: all;
+	}
+
+	.bookmarklet.hidden {
+		display: none;
+	}
+
 	@media (pointer: coarse) and (hover: none) {
 		.bookmarklet {
 			display: none;

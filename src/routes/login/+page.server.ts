@@ -2,6 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { formText } from '#lib/form.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { setLocaleCookie } from '#lib/server/locale.ts';
+import { takeReturnPath } from '#lib/server/return-path.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -84,7 +85,7 @@ export const actions: Actions = {
 			.single();
 		if (profile) setLocaleCookie(cookies, profile.language);
 
-		redirect(303, '/');
+		redirect(303, takeReturnPath(cookies));
 	},
 
 	// Signs in with the code from the email, for when the link opens in another
@@ -111,6 +112,6 @@ export const actions: Actions = {
 			.single();
 		if (profile) setLocaleCookie(cookies, profile.language);
 
-		redirect(303, '/');
+		redirect(303, takeReturnPath(cookies));
 	}
 };

@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Added — AI läser annonsen du klistrar in
+
+Klistra in eller dela en annons, så läser AI texten och fyller i hyra, rum, adress, datum och annat som står där.
+
+Det som inte framgår tydligt lämnas tomt, och du kontrollerar fälten innan du sparar. På iPhone kan du nu skicka ett inlägg till Flyttapp med en genväg; hur du gör står under Snabbare från Facebook när du lägger till en annons. Delar du något när du är utloggad finns det kvar när du har loggat in.
+
+Spec: 5.
+
 ## 2026-12-21 — Improved — Se vad som saknas i poängen
 
 På en bostads sida står det nu vid poängen hur många uppgifter som saknas, som i flödet.
