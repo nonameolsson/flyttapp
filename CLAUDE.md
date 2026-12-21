@@ -387,6 +387,11 @@ before any write to production (data, schema, env vars, deploys).
   summaries) also leaves a `job_run` row with its counts and errors
   (`recordStage()` in `src/lib/server/job-runs.ts`, issue #118), shown on
   Admin > Översikt.
+- **What needs an admin** is decided in one place, `attentionItems()` in
+  `src/lib/admin-attention.ts`, computed in the admin layout: the overview's
+  slips list it and the section menu counts it. A check that could not be
+  read is named in `unread`, so the page never says all is well on a failed
+  read. Add a new check there.
 - **Usage and quotas** (issue #123) are on Admin > Översikt:
   `admin_usage()` gives sign-ups per week, active households and push
   members; OpenRouteService calls are counted per UTC day in `api_usage`

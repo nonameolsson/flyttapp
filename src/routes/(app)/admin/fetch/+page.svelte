@@ -98,7 +98,7 @@
 <section class="card" aria-labelledby="admin-status">
 	<h2 id="admin-status">{m.admin_status_title()}</h2>
 	<p class="muted small">{m.admin_status_hint()}</p>
-	{#if data.sourceStatus.length === 0}
+	{#if !data.sourceStatus}
 		<p class="muted">{m.admin_status_empty()}</p>
 	{:else}
 		<div class="table-wrap">

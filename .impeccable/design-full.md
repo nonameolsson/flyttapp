@@ -220,7 +220,7 @@ On touch screens every hover style is left out (`@media (hover: hover)`), so a t
 
 ### Inputs
 
-Coupon-white field, 1px rule-grey border, 3px radius, 0.55rem 0.65rem padding, body font. Hover darkens the border to slate; focus turns it to the accent with the 2px outline at 0 offset; `aria-invalid` turns it error red. Labels are condensed 700 stacked over the field. Selects drop the native arrow for the authored chevron.
+Coupon-white field, 1px border in the field colour (`--color-field`: the muted ink at 75% over the ground, at least 3:1 in every scheme; the paler rule colour is for cards and dividers only), 3px radius, 0.55rem 0.65rem padding, body font. Hover takes the border to the text colour; focus turns it to the accent with the 2px outline at 0 offset; `aria-invalid` turns it error red. Labels are condensed 700 stacked over the field. Selects drop the native arrow for the authored chevron.
 
 On touch screens text fields and selects are at least 16px, so iOS does not zoom in when one gets focus. Pinch-zoom stays on everywhere; only double-tap zoom is turned off (`touch-action: manipulation` on the page).
 
