@@ -74,9 +74,12 @@ rated (`listing_ratings()`), and the listing page shows where they agree.
   each merge to main goes to staging (`flyttapp-staging.vercel.app`), both
   with Vercel's Preview variables and the staging Supabase project
   (`.github/workflows/ci.yml`). Production is deployed only by the Release
-  workflow (`release.yml`, run by hand or on a `v*` tag). Pushes that only
-  touch docs, tests, scripts or migrations skip previews and staging
-  (`scripts/ci/app-changed.sh`). See `docs/deployments.md`.
+  workflow (`release.yml`, on a published GitHub release, or by hand).
+  Staging and releases apply new migrations to their Supabase project
+  themselves before deploying (`.github/actions/supabase-migrate`,
+  `SUPABASE_DB_URL` per GitHub environment); nobody runs `db push` by hand.
+  Pushes that only touch docs, tests, scripts or migrations skip the app
+  deploy (`scripts/ci/app-changed.sh`). See `docs/deployments.md`.
 - Do not add dependencies unless the feature needs them.
 
 ## Commands
@@ -309,7 +312,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 
 Production is the Vercel project `flyttapp` (https://flyttapp-kappa.vercel.app)
 and the Supabase project `acwtqhldbdpinlvpqhfh`. Merges to main reach
-production only through the Release workflow; staging is
+production only through a published GitHub release (the Release workflow,
+which also applies migrations); staging is
 https://flyttapp-staging.vercel.app with its own Supabase project. Read before you change
 anything: look at logs and run read-only SQL first, and ask the household
 before any write to production (data, schema, env vars, deploys).
@@ -372,7 +376,7 @@ always pass `--remote` for production:
 npx supabase link --project-ref acwtqhldbdpinlvpqhfh   # once
 npx supabase migration list --remote          # local vs applied migrations
 npx supabase db push --remote --dry-run       # what would be applied
-npx supabase db push --remote                 # apply (ask first)
+npx supabase db push --remote                 # the deploy jobs do this; by hand only if asked
 # Migrations pasted into the SQL Editor are not in the CLI's history; mark them:
 npx supabase migration repair --status applied <version> --remote
 npx supabase inspect db long-running-queries --linked
@@ -418,14 +422,17 @@ secrets. Use made-up sample data in fixtures and examples.
 
 ## Working style
 
-- **Migrations go first.** Every PR that adds a file in
-  `supabase/migrations/` must start its description with
-  `⚠️ Migration: apply <file> before merging`, plus whether it is safe to
-  apply while the current app runs. The migration must be applied to the
-  staging Supabase project before the PR is merged (main deploys to
-  staging), and to production (`npx supabase db push --remote`) before the
-  next release, or the deployed code breaks against the old schema. After merging, confirm it
-  is applied with a read-only check (see Debugging production).
+- **Migrations deploy themselves, and must suit the running app.** A
+  merge to main applies new migrations to staging, and a release applies
+  them to production, each just before the new app goes live (see
+  `docs/deployments.md`). For a short while the app already deployed runs
+  against the new schema, so a migration must not break it: add first, and
+  drop or rename only in a later release. Every PR that adds a file in
+  `supabase/migrations/` starts its description with
+  `⚠️ Migration: <file>`, plus whether the running app is fine with it. Use
+  a version newer than every migration on main. Don't apply migrations by
+  hand; if the job fails, fix it with a new migration (or `migration
+repair`) rather than by editing the database.
 
 - **A feature carries its changelog entry.** A pull request that changes what
   a member can do or see adds an entry at the top of `CHANGELOG.md` (in

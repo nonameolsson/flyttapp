@@ -36,8 +36,8 @@ jobs:
   # Needs the repository secrets VERCEL_TOKEN, VERCEL_ORG_ID and
   # VERCEL_PROJECT_ID (orgId and projectId from .vercel/project.json after
   # `vercel link`). Pushes that change only docs, tests, scripts or
-  # migrations are not deployed (scripts/ci/app-changed.sh). See
-  # docs/deployments.md.
+  # migrations are not deployed (scripts/ci/app-changed.sh), but staging
+  # still applies their migrations. See docs/deployments.md.
 
   # A preview deployment per pull request from this repository (forks get no
   # secrets). The URL goes in one comment on the pull request, updated on
@@ -104,13 +104,19 @@ jobs:
             gh api "$comments" -f body="$body"
           fi
 
-  # Staging: each push to main, after the checks pass, is deployed with the
-  # Preview environment variables (the staging Supabase project) and gets the
-  # fixed staging address. Production is the Release workflow (release.yml).
+  # Staging: each push to main, after the checks pass, applies its new
+  # migrations to the staging Supabase project (SUPABASE_DB_URL in the GitHub
+  # environment "staging"), then is deployed with the Preview environment
+  # variables and gets the fixed staging address. The build runs before the
+  # migrations, so a broken build leaves the database alone. Production is the
+  # Release workflow (release.yml).
   staging:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [app, database]
     runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: https://${{ vars.VERCEL_STAGING_DOMAIN || 'flyttapp-staging.vercel.app' }}
     concurrency:
       group: deploy-staging
       cancel-in-progress: false
@@ -136,6 +142,9 @@ jobs:
         run: npx --yes vercel@69 pull --yes --environment=preview --git-branch=main
       - if: steps.changes.outputs.app == 'true'
         run: npx --yes vercel@69 build
+      - uses: ./.github/actions/supabase-migrate
+        with:
+          db-url: ${{ secrets.SUPABASE_DB_URL }}
       - if: steps.changes.outputs.app == 'true'
         run: |
           url=$(npx --yes vercel@69 deploy --prebuilt \

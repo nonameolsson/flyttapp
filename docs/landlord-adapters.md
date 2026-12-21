@@ -99,8 +99,8 @@ adapter's `name` everywhere below.
 
 **No migration is needed**: the database accepts any landlord in the catalog
 as a source. If you still find you need one, say so loudly: the pull request
-must then start with `⚠️ Migration: apply <file> before merging` and the
-migration must be applied with `npx supabase db push --remote` before merge.
+must then start with `⚠️ Migration: <file>`. Staging and releases apply
+it themselves (see `docs/deployments.md`).
 
 ## 3. Check it
 
