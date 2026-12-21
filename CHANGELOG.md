@@ -4,6 +4,12 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Fixed — Större text får plats
+
+Har du ställt in större text i webbläsaren får sidhuvudet och menyn med avsnitt nu plats på telefonen.
+
+Tidigare hamnade Logga ut utanför skärmen. Avsnitten står nu under varandra när texten är stor.
+
 ## 2026-12-21 — Improved — Se vad som saknas i poängen
 
 På en bostads sida står det nu vid poängen hur många uppgifter som saknas, som i flödet.

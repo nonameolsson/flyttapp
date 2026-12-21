@@ -317,13 +317,13 @@
 				{@const target = adminActionTarget(row, source)}
 				<li>
 					<div class="entry">
-						<p>
+						<p class="what">
 							<strong>{adminActionLabel(row)}</strong>
 							{#if target}<span class="target">{target}</span>{/if}
 						</p>
 						<p class="muted small">
 							{row.admin_name ?? m.admin_log_unknown_admin()} ·
-							<time datetime={row.created_at}>{formatTime(row.created_at)}</time>
+							<time class="figure" datetime={row.created_at}>{formatTime(row.created_at)}</time>
 						</p>
 					</div>
 				</li>
@@ -356,7 +356,7 @@
 		justify-content: space-between;
 		gap: 0.15rem 1rem;
 		margin: 0;
-		padding: 0.4rem 0;
+		padding: 0.15rem 0;
 		border-top: 1px dashed color-mix(in srgb, var(--color-error) 45%, transparent);
 	}
 
@@ -365,11 +365,13 @@
 	}
 
 	.attention a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
 		font-family: var(--font-label);
 		font-weight: 700;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
-		white-space: nowrap;
 	}
 
 	.all-good {
@@ -430,7 +432,7 @@
 	.ledger h3 {
 		grid-area: name;
 		margin: 0;
-		font-size: 1.1rem;
+		font-size: 1.2rem;
 	}
 
 	.facts {
@@ -441,10 +443,6 @@
 		gap: 0.15rem 1rem;
 		color: var(--color-muted);
 		font-size: 0.95rem;
-	}
-
-	.fact {
-		white-space: nowrap;
 	}
 
 	.fact .stamp {
@@ -473,8 +471,15 @@
 		margin: 0;
 	}
 
+	.what {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0 0.5rem;
+	}
+
 	.target {
-		margin-left: 0.35rem;
+		min-width: 0;
 		overflow-wrap: anywhere;
 	}
 
