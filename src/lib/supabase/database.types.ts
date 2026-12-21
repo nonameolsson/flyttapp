@@ -812,6 +812,30 @@ export type Database = {
 				Update: { sent_at?: string | null };
 				Relationships: [];
 			};
+			vacancy_page_change: {
+				Row: {
+					id: string;
+					landlord_id: string;
+					detected_at: string;
+					/** The page's text outside its homes before and after the change (issue #160). */
+					before_text: string | null;
+					after_text: string | null;
+					/** The AI sentence about what changed; null until described, or when it could not be. */
+					summary_sv: string | null;
+					summary_en: string | null;
+					summary_model: string | null;
+					/** When a description was tried. */
+					described_at: string | null;
+				};
+				Insert: never;
+				Update: {
+					summary_sv?: string | null;
+					summary_en?: string | null;
+					summary_model?: string | null;
+					described_at?: string | null;
+				};
+				Relationships: [];
+			};
 			vacancy_page_notice: {
 				Row: {
 					id: string;
@@ -1078,8 +1102,12 @@ export type Database = {
 				Returns: PendingQueueReminderRecipient[];
 			};
 			record_vacancy_page: {
-				Args: { p_landlord: string; p_hash: string; p_new: number };
+				Args: { p_landlord: string; p_hash: string; p_new: number; p_text: string | null };
 				Returns: boolean;
+			};
+			vacancy_page_changes: {
+				Args: { p_landlord: string };
+				Returns: VacancyPageChangeSeen[];
 			};
 			pending_vacancy_page_notices: {
 				Args: never;
@@ -1477,7 +1505,17 @@ export type PendingVacancyPageRecipient = {
 		/** The landlord's name. */
 		landlord: string;
 		detected_at: string;
+		/** The AI sentence about what changed (issue #160), or null. */
+		summary_sv: string | null;
+		summary_en: string | null;
 	}[];
+};
+
+/** One entry of public.vacancy_page_changes(): a change the member was told about. */
+export type VacancyPageChangeSeen = {
+	detected_at: string;
+	summary_sv: string | null;
+	summary_en: string | null;
 };
 
 /** One landlord's vacancy page in public.admin_vacancy_pages(). */

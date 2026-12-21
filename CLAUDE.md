@@ -152,7 +152,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   it changes without a new listing, `src/lib/server/vacancy-pages.ts`
   records it (`record_vacancy_page()`) and tells the households that follow
   the landlord after the queue reminders, linking to
-  `/landlords/[id]/vacancies`, which redirects to the page (issue #51).
+  `/landlords/[id]/vacancies`, a page with a link on to the landlord's page
+  (issue #51). The page's text is kept too (`pageText()`, the change's
+  `before_text` and `after_text`), and before the notices go out the small
+  AI model describes what changed in one sentence (issue #160,
+  `describeVacancyPageChanges()`, `src/lib/vacancy-page-change.ts`), within
+  the hourly run's call budget, which the summaries stage shares.
   Landlords on Boio are seeded from Boio's landlord directory
   (`scripts/landlords/build-seed.mjs`) with `landlord.boio_slug` and their
   `municipalities`; their homes come through the Boio source (`viaBoio()`).

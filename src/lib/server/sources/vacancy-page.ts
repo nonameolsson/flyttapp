@@ -1,6 +1,7 @@
 import type { Landlord } from '#lib/landlords.ts';
 import { parsePastedListing } from '#lib/listings/text.ts';
 import type { FetchedSourceName } from '#lib/supabase/database.types.ts';
+import { blockKey } from '#lib/vacancy-page-change.ts';
 import { USER_AGENT, landlordKey, type NormalizedListing, type SourceAdapter } from './types.ts';
 
 /**
@@ -125,9 +126,21 @@ function titleOf(block: string): string {
 	return first.length <= 90 ? first : `${first.slice(0, 87).trim()}…`;
 }
 
-/** Dates and times ("20 december 2026", "2026-12-20", "14:05"), left out of the fingerprint. */
-const DATES =
-	/\b\d{1,4}[-./:]\d{1,2}(?:[-./:]\d{1,4})?\b|\b\d{1,2}\s+(?:jan|feb|mar|apr|maj|may|jun|jul|aug|sep|okt|oct|nov|dec)[a-zåä]*(?:\s+\d{4})?\b/gi;
+/** Longest page text kept for comparison with the next read (as the database allows). */
+export const MAX_PAGE_TEXT = 20_000;
+
+/**
+ * The text a fingerprint is made from, as the page writes it: one block per
+ * line, outside the homes read from it (issue #160). Kept with the
+ * fingerprint, so a change can be described by comparing it with the
+ * previous read.
+ */
+export function pageText(html: string): string {
+	const text = pageBlocks(html)
+		.filter((block) => !looksLikeHome(block))
+		.join('\n');
+	return text.length > MAX_PAGE_TEXT ? text.slice(0, MAX_PAGE_TEXT) : text;
+}
 
 /**
  * A fingerprint of a vacancy page's text outside the homes read from it
@@ -140,7 +153,7 @@ const DATES =
 export function pageFingerprint(html: string): string {
 	const text = pageBlocks(html)
 		.filter((block) => !looksLikeHome(block))
-		.map((block) => block.toLowerCase().replace(DATES, ' ').replace(/\s+/g, ' ').trim())
+		.map(blockKey)
 		.filter((block) => block !== '')
 		.join('\n');
 	// Two hashes of the text together, so a change is never missed by a collision in practice.
@@ -196,12 +209,15 @@ export function parseVacancyPage(
 export function vacancyPageAdapter(landlord: Landlord & { vacancy_url: string }): SourceAdapter {
 	const name = landlord.id as FetchedSourceName;
 	let fingerprint: string | null = null;
+	let text: string | null = null;
 	return {
 		name,
 		keyFor: landlordKey(name),
 		fingerprint: () => fingerprint,
+		pageText: () => text,
 		async fetchListings(_key, fetcher) {
 			fingerprint = null;
+			text = null;
 			const response = await fetcher(landlord.vacancy_url, {
 				headers: { accept: 'text/html', 'user-agent': USER_AGENT }
 			});
@@ -210,6 +226,7 @@ export function vacancyPageAdapter(landlord: Landlord & { vacancy_url: string })
 			}
 			const html = await response.text();
 			fingerprint = pageFingerprint(html);
+			text = pageText(html);
 			// No homes on the page is a normal answer: the landlord has none free.
 			return parseVacancyPage(html, landlord, landlord.vacancy_url);
 		}
