@@ -25,6 +25,11 @@
 			label: m.admin_nav_ai()
 		},
 		{
+			route: '/(app)/admin/listings',
+			href: resolve('/(app)/admin/listings'),
+			label: m.admin_nav_listings()
+		},
+		{
 			route: '/(app)/admin/households',
 			href: resolve('/(app)/admin/households'),
 			label: m.admin_nav_households()

@@ -21,7 +21,8 @@ const DATABASE_ERRORS = {
 	unknown_landlord: () => m.error_unknown_landlord(),
 	landlord_exists: () => m.error_landlord_exists(),
 	too_many_suggestions: () => m.error_too_many_suggestions(),
-	queue_member_not_in_household: () => m.error_queue_member_not_in_household()
+	queue_member_not_in_household: () => m.error_queue_member_not_in_household(),
+	only_source: () => m.error_only_source()
 } as const;
 
 export type DatabaseErrorCode = keyof typeof DATABASE_ERRORS;
