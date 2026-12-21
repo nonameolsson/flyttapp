@@ -90,6 +90,10 @@ export function createCallBudget(limit = AI_CALLS_PER_RUN) {
 		},
 		get remaining() {
 			return Math.max(0, limit - used);
+		},
+		/** The cap, shown beside the calls used on Admin > Översikt (issue #123). */
+		get limit() {
+			return limit;
 		}
 	};
 }

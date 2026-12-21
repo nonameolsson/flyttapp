@@ -345,6 +345,12 @@ before any write to production (data, schema, env vars, deploys).
   summaries) also leaves a `job_run` row with its counts and errors
   (`recordStage()` in `src/lib/server/job-runs.ts`, issue #118), shown on
   Admin > Översikt.
+- **Usage and quotas** (issue #123) are on Admin > Översikt:
+  `admin_usage()` gives sign-ups per week, active households and push
+  members; OpenRouteService calls are counted per UTC day in `api_usage`
+  (`recordApiUsage()`, `src/lib/server/api-usage.ts`) against the free
+  plan's quotas in `src/lib/usage.ts`; AI calls per run come from the
+  summaries stage's `job_run` counts (`calls`, `cap`).
 - **Changed search areas:** a trigger stamps `household.areas_changed_at`
   when an area is added, changed or removed. The (app) layout sees that it
   is newer than `areas_fetched_at` and calls `POST /api/refresh-areas`,

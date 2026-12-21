@@ -1106,6 +1106,14 @@ export type Database = {
 				Args: never;
 				Returns: SourceStatusRow[];
 			};
+			admin_usage: {
+				Args: never;
+				Returns: AdminUsage;
+			};
+			record_api_usage: {
+				Args: { p_service: ApiService; p_calls?: number };
+				Returns: undefined;
+			};
 			admin_pause_source: {
 				Args: { p_source: string; p_reason?: string | null };
 				Returns: undefined;
@@ -1599,6 +1607,23 @@ export type SourceStatusRow = {
 	last_ok_at: string | null;
 	failures_in_row: number;
 	failing_since: string | null;
+};
+
+/** An external API whose calls are counted per day (api_usage, issue #123). */
+export type ApiService = 'ors_matrix' | 'ors_geocode';
+
+/** The admin overview's usage numbers (admin_usage(), issue #123). */
+export type AdminUsage = {
+	/** Accounts created per week (the Monday, yyyy-mm-dd), the last 8 weeks, oldest first. */
+	signups: { week: string; count: number }[];
+	households: number;
+	active_7d: number;
+	active_30d: number;
+	members: number;
+	push_members: number;
+	push_subscriptions: number;
+	/** Calls per service and UTC day (yyyy-mm-dd), the last 7 days, newest first. */
+	api: { service: ApiService; day: string; calls: number }[];
 };
 
 /** The admin AI page's numbers (admin_ai_overview()). */
