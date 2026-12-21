@@ -577,7 +577,12 @@
 					draft={data.draft}
 					status={data.status?.status ?? null}
 					sources={listing.sources}
+					remembered={{
+						templateId: data.preferences.message_template_id,
+						language: data.preferences.message_language
+					}}
 					sentSaved={Boolean(form && 'sentSaved' in form && form.sentSaved)}
+					sentApplied={Boolean(form && 'sentApplied' in form && form.sentApplied)}
 					sentError={Boolean(form && 'sentError' in form && form.sentError)}
 				/>
 			</details>

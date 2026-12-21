@@ -7,14 +7,17 @@
 	import { formatDate, sourceText } from '#lib/listings/labels.ts';
 	import {
 		defaultTemplate,
+		expiresSoon,
 		fillTemplate,
 		mailtoLink,
 		MESSAGE_MAX,
 		messageSubject,
 		parseStoredMessage,
 		placeholderValues,
+		pushUndo,
 		shouldMarkApplied,
 		storedMessageKey,
+		swapLink,
 		templateBody,
 		type MessageContext,
 		type MessageTemplate,
@@ -46,7 +49,9 @@
 		links,
 		status,
 		sources,
+		remembered = { templateId: null, language: null },
 		sentSaved = false,
+		sentApplied = false,
 		sentError = false,
 		pdfTaken = false,
 		draft,
@@ -61,7 +66,11 @@
 		links: ShareLink[];
 		status: ListingStatusName | null;
 		sources: { source: ListingSourceName; url: string | null }[];
+		/** The template and language this member last copied or opened a message with (spec 7.6). */
+		remembered?: { templateId: string | null; language: Language | null };
 		sentSaved?: boolean;
+		/** The save also set the status to Applied. */
+		sentApplied?: boolean;
 		sentError?: boolean;
 		/** The member downloaded the application PDF: offer a line saying it is attached. */
 		pdfTaken?: boolean;
@@ -83,11 +92,19 @@
 
 	let templates = $derived(saved.length > 0 ? saved : [defaultTemplate()]);
 
-	// The choices start from the first template, Swedish (spec 7.6) and the
-	// newest link in that language; after that they are the member's.
-	let templateId = $state(untrack(() => templates[0].id));
-	let language = $state<Language>('sv');
-	let linkId = $state(untrack(() => links.find((l) => l.language === 'sv')?.id ?? ''));
+	// The choices start from what this member last used (spec 7.6), else the
+	// first template in Swedish, with the newest link in that language.
+	let templateId = $state(
+		untrack(() =>
+			templates.some((t) => t.id === remembered.templateId)
+				? (remembered.templateId as string)
+				: templates[0].id
+		)
+	);
+	let language = $state<Language>(untrack(() => remembered.language ?? 'sv'));
+	let linkId = $state(
+		untrack(() => (links.find((l) => l.language === language) ?? links[0])?.id ?? '')
+	);
 
 	let template = $derived(templates.find((t) => t.id === templateId) ?? templates[0]);
 	let chosen = $derived(templateBody(template, language));
@@ -108,14 +125,19 @@
 	/** The text as the template last filled it in, to tell the member's own edits from it. */
 	let composed = $state(untrack(() => body));
 	let textarea = $state<HTMLTextAreaElement>();
+	let slip = $state<HTMLElement>();
+	let bodyLabel = $state<HTMLElement>();
+
+	/** Template, language and link sit folded in one line until the member opens them. */
+	let choosing = $state(false);
 
 	/**
-	 * One step back for the text: the member's own text (or an AI draft) that
-	 * a refill or a draft replaced, with the choices it was written under.
-	 * Plain template text never takes its place, and a second draft keeps the
-	 * first undo, so undo always leads back to what the member wrote.
+	 * Steps back, newest last: the member's own text (or an AI draft) that a
+	 * refill or a draft replaced, with the choices it was written under. Plain
+	 * template text is never kept, so undo always leads to what was written.
 	 */
-	let undo = $state<StoredUndo | null>(null);
+	let undo = $state<StoredUndo[]>([]);
+	let lastStep = $derived(undo.at(-1) ?? null);
 
 	/** One live region for everything the composer says, so screen readers hear each change. */
 	let announcement = $state('');
@@ -135,10 +157,8 @@
 		composed = body;
 		previous = { templateId, language, linkId };
 		copied = null;
-		// Only the member's own text (or a draft) is worth going back to; a
-		// refill over plain template text keeps the undo there already.
 		if (own && replaced !== body) {
-			undo = { text: replaced, ...before, reason: 'refill' };
+			undo = pushUndo(undo, { text: replaced, ...before, reason: 'refill' });
 			announce(m.message_refilled());
 		}
 	}
@@ -151,46 +171,161 @@
 		refill();
 	}
 
-	function takeBack() {
-		if (!undo) return;
-		templateId = undo.templateId;
-		language = undo.language;
-		linkId = undo.linkId;
+	/** A new link is a small change: in the member's own text it is swapped in place. */
+	function changeLink() {
+		const from = links.find((l) => l.id === previous.linkId)?.url ?? null;
+		const swapped = body !== composed ? swapLink(body, from, link?.url ?? null) : null;
+		if (swapped === null) {
+			refill();
+			return;
+		}
+		body = swapped;
+		composed = compose();
+		previous = { templateId, language, linkId };
+		copied = null;
+		announce(link ? m.message_link_swapped() : m.message_link_removed());
+	}
+
+	async function takeBack() {
+		const step = undo.at(-1);
+		if (!step) return;
+		undo = undo.slice(0, -1);
+		templateId = step.templateId;
+		language = step.language;
+		linkId = step.linkId;
 		previous = { templateId, language, linkId };
 		composed = compose();
-		body = undo.text;
-		undo = null;
+		body = step.text;
 		copied = null;
-		textarea?.focus();
+		announce(m.message_undone());
+		await tick();
+		// A step left: its slip keeps focus. Else the text's label, so a phone's
+		// keyboard does not open over the text that just came back.
+		(slip ?? bodyLabel)?.focus();
 	}
+
+	// ---- Copying and opening ----
 
 	/** Set once the member copied the message or opened it somewhere. */
 	let offered = $state(false);
-	let copied = $state<'ok' | 'failed' | null>(null);
+	let copied = $state<'ok' | 'failed' | 'email' | null>(null);
 	let saving = $state(false);
+	let tooLong = $derived(body.length > MESSAGE_MAX);
+	let over = $derived(body.length - MESSAGE_MAX);
 
-	async function copy(select = true): Promise<void> {
+	/**
+	 * Copies within the tap itself, so a link can still open after it. Works
+	 * where the async clipboard is refused, as long as the page has focus.
+	 */
+	function copyNow(text: string): boolean {
+		const active = document.activeElement as HTMLElement | null;
+		const area = document.createElement('textarea');
+		area.value = text;
+		area.setAttribute('readonly', '');
+		area.style.position = 'fixed';
+		area.style.top = '0';
+		area.style.opacity = '0';
+		document.body.append(area);
+		area.select();
+		let ok: boolean;
+		try {
+			ok = document.execCommand('copy');
+		} catch {
+			ok = false;
+		}
+		area.remove();
+		active?.focus({ preventScroll: true });
+		return ok;
+	}
+
+	function copiedOk() {
+		copied = 'ok';
+		offered = true;
+		announce(
+			tooLong ? m.message_copied_too_long({ count: numberFormat.format(over) }) : m.message_copied()
+		);
+		remember();
+	}
+
+	function copyFailed() {
+		// Select the text so the phone's own Copy is one tap away.
+		copied = 'failed';
+		textarea?.focus();
+		textarea?.select();
+		announce(m.message_copy_failed());
+	}
+
+	async function copy(): Promise<void> {
 		try {
 			await navigator.clipboard.writeText(body);
-			copied = 'ok';
-			offered = true;
-			announce(m.message_copied());
+			copiedOk();
 		} catch {
-			// Select the text so the phone's own Copy is one tap away.
-			copied = 'failed';
-			if (select) {
-				textarea?.focus();
-				textarea?.select();
-			}
-			announce(m.message_copy_failed());
+			if (copyNow(body)) copiedOk();
+			else copyFailed();
 		}
 	}
 
-	/** The usual path in one tap: copy, then the source opens in a new tab to paste in. */
-	function copyAndOpen() {
-		// Started inside the tap, before the new tab takes focus.
-		void copy(false);
+	/**
+	 * The usual path in one tap: copy, then the source opens in a new tab. The
+	 * tab opens only once the text is on the clipboard, so the member never
+	 * arrives at the source with nothing to paste.
+	 */
+	function copyAndOpen(event: MouseEvent, url: string) {
+		if (copyNow(body)) {
+			copiedOk();
+			return;
+		}
+		event.preventDefault();
+		void navigator.clipboard.writeText(body).then(() => {
+			copiedOk();
+			window.open(url, '_blank', 'noopener,noreferrer');
+		}, copyFailed);
+	}
+
+	/** Mail apps cut long mailto: links, so a long text is copied and only the subject goes in. */
+	const MAILTO_BODY_MAX = 1800;
+	let mailBody = $derived(body.length > MAILTO_BODY_MAX ? '' : body);
+
+	function openEmail() {
 		offered = true;
+		remember();
+		if (body.length > MAILTO_BODY_MAX) {
+			copied = copyNow(body) ? 'email' : 'failed';
+			announce(copied === 'email' ? m.message_email_copied() : m.message_copy_failed());
+		}
+	}
+
+	function opened() {
+		offered = true;
+		remember();
+	}
+
+	function shortcut(event: KeyboardEvent) {
+		if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+			event.preventDefault();
+			void copy();
+		}
+	}
+
+	// ---- Remembering the member's choice (spec 7.6) ----
+
+	let rememberedNow = $state(untrack(() => ({ ...remembered })));
+
+	/** Saves the template and language for this member's next listing; best effort. */
+	function remember() {
+		const templateToKeep = templateId;
+		if (rememberedNow.templateId === templateToKeep && rememberedNow.language === language) return;
+		rememberedNow = { templateId: templateToKeep, language };
+		const form = new FormData();
+		form.set('template', templateToKeep);
+		form.set('language', language);
+		void fetch('?/remember', {
+			method: 'POST',
+			body: form,
+			headers: { accept: 'application/json', 'x-sveltekit-action': 'true' }
+		}).catch(() => {
+			// Not remembered: the next listing starts from the first template.
+		});
 	}
 
 	function linkName(l: ShareLink): string {
@@ -200,6 +335,23 @@
 			date: formatDate(l.expires_at)
 		});
 	}
+
+	/** "Kort intro · svenska · länk Standard": the folded choices, in one line. */
+	let choicesLine = $derived(
+		[
+			templates.length > 1 ? template.name : null,
+			languageInline[language](),
+			link
+				? m.message_choices_link({
+						name: link.label || m.message_link_unnamed({ date: formatDate(link.created_at) })
+					})
+				: links.length > 0
+					? m.message_choices_no_link()
+					: null
+		]
+			.filter(Boolean)
+			.join(' · ')
+	);
 
 	/** "The summary is attached as a PDF", in the message's language. */
 	let attachedLine = $derived(m.message_pdf_attached_line({}, { locale: chosen.language }));
@@ -212,6 +364,8 @@
 
 	/** The chosen link goes to a summary in another language than the letter. */
 	let linkMismatch = $derived(link && link.language !== chosen.language ? link.language : null);
+	/** The chosen link stops working soon, perhaps before the landlord reads the message. */
+	let linkEnding = $derived(link && expiresSoon(link.expires_at) ? link.expires_at : null);
 
 	// ---- The letter is shown whole (no scroll inside the scrolling page) ----
 
@@ -225,7 +379,7 @@
 
 	/** Shown from 4 000 characters, so the limit is seen before it is crossed. */
 	const COUNT_FROM = 4000;
-	let numberFormat = new Intl.NumberFormat(getLocale());
+	const numberFormat = new Intl.NumberFormat(getLocale());
 
 	// ---- Kept through a reload (the member leaves to paste at the source) ----
 
@@ -256,7 +410,7 @@
 
 	$effect(() => {
 		const state: StoredMessage = { body, templateId, language, linkId, offered, undo };
-		const changed = state.offered || state.body !== composed || state.undo !== null;
+		const changed = state.offered || state.body !== composed || state.undo.length > 0;
 		if (!restored) return;
 		try {
 			const key = storedMessageKey(listingId);
@@ -340,20 +494,15 @@
 				draftError?: unknown;
 			};
 			if (result.type === 'success' && typeof text === 'string') {
-				if (undo?.reason !== 'draft') {
-					undo = { text: body, templateId, language, linkId, reason: 'draft' };
-				}
+				undo = pushUndo(undo, { text: body, templateId, language, linkId, reason: 'draft' });
 				body = text;
 				copied = null;
 				announce(m.message_ai_done());
 				await tick();
-				if (textarea) {
-					textarea.focus({ preventScroll: true });
-					textarea.setSelectionRange(0, 0);
-					textarea.scrollTop = 0;
-					// The letter's start, not wherever the button was.
-					textarea.scrollIntoView({ block: 'start' });
-				}
+				// The slip sits right above the draft's first line. Focusing it, not
+				// the text, keeps a phone's keyboard from covering the draft.
+				slip?.focus({ preventScroll: true });
+				slip?.scrollIntoView({ block: 'start' });
 			} else {
 				draftProblem =
 					result.type === 'failure' && typeof problem === 'string' ? problem : 'failed';
@@ -367,10 +516,12 @@
 	let contactSources = $derived(sources.filter((s): s is typeof s & { url: string } => !!s.url));
 	/** The listing's own page is where the message is usually pasted, so it gets the button. */
 	let mainSource = $derived(contactSources[0] ?? null);
-	let tooLong = $derived(body.length > MESSAGE_MAX);
 
+	let savedNote = $state<HTMLElement>();
 	$effect(() => {
-		if (sentSaved) untrack(() => announce(m.message_saved_sent()));
+		if (sentSaved) {
+			untrack(() => announce(sentApplied ? m.message_saved_applied() : m.message_saved_sent()));
+		}
 	});
 	$effect(() => {
 		if (sentError) untrack(() => announce(m.error_generic()));
@@ -381,7 +532,21 @@
 <div class="composer">
 	<p class="visually-hidden" role="status">{announcement}</p>
 
-	<div class="choices">
+	<!-- Template, language and link: right nine times in ten, so folded into one line. -->
+	<p class="small choices-line">
+		<span>{choicesLine}</span>
+		<button
+			type="button"
+			class="link"
+			aria-expanded={choosing}
+			aria-controls="message-choices"
+			aria-label={choosing ? m.message_choices_done_label() : m.message_choices_change_label()}
+			onclick={() => (choosing = !choosing)}
+		>
+			{choosing ? m.message_ai_fields_done() : m.message_ai_fields_change()}
+		</button>
+	</p>
+	<div class="choices" id="message-choices" hidden={!choosing}>
 		{#if templates.length > 1}
 			<label>
 				{m.message_template_label()}
@@ -413,9 +578,9 @@
 			{/each}
 		</fieldset>
 		{#if links.length > 0}
-			<label>
+			<label class="link-choice">
 				{m.message_link_label()}
-				<select bind:value={linkId} onchange={refill}>
+				<select bind:value={linkId} onchange={changeLink}>
 					<option value="">{m.message_link_none()}</option>
 					{#each links as l (l.id)}
 						<option value={l.id}>{linkName(l)}</option>
@@ -443,6 +608,12 @@
 			</a>
 		</p>
 	{/if}
+	{#if linkEnding}
+		<p class="small fallback">
+			{m.message_link_expires({ date: formatDate(linkEnding) })}
+			<a href={resolve('/(app)/finances/summary')}>{m.message_link_extend()}</a>
+		</p>
+	{/if}
 
 	{#if pdfTaken && !hasAttachedLine}
 		<div class="small attach-offer">
@@ -453,8 +624,18 @@
 		</div>
 	{/if}
 
+	<!-- Right above the text it is about, and near the choice that changed it. -->
+	{#if lastStep}
+		<div class="undo-slip" tabindex="-1" bind:this={slip}>
+			<span>{lastStep.reason === 'draft' ? m.message_ai_done() : m.message_refilled()}</span>
+			<button type="button" class="link" onclick={takeBack}>
+				{lastStep.reason === 'draft' ? m.message_ai_undo() : m.message_undo()}
+			</button>
+		</div>
+	{/if}
+
 	<label>
-		{m.message_body_label()}
+		<span class="body-label" tabindex="-1" bind:this={bodyLabel}>{m.message_body_label()}</span>
 		<textarea
 			bind:this={textarea}
 			bind:value={body}
@@ -464,36 +645,34 @@
 			aria-busy={drafting}
 			aria-describedby={tooLong ? 'message-hint message-length' : 'message-hint'}
 			aria-invalid={tooLong ? true : undefined}
+			aria-keyshortcuts="Control+Enter Meta+Enter"
+			onkeydown={shortcut}
 			oninput={() => (copied = null)}></textarea>
 	</label>
-	<p class="muted small" id="message-hint">{m.message_body_hint()}</p>
+	<p class="muted small" id="message-hint">
+		{m.message_body_hint()}
+		<span class="shortcut">{m.message_shortcut_hint()}</span>
+	</p>
 	{#if body.length >= COUNT_FROM}
 		<p class="small count" class:error={tooLong} id="message-length">
 			{m.message_length({
 				count: numberFormat.format(body.length),
 				max: numberFormat.format(MESSAGE_MAX)
 			})}
-			{#if tooLong}{m.message_sent_invalid()}{/if}
+			{#if tooLong}{m.message_length_over({ count: numberFormat.format(over) })}{/if}
 		</p>
 	{/if}
 
-	{#if undo}
-		<div class="undo-slip">
-			<span>{undo.reason === 'draft' ? m.message_ai_done() : m.message_refilled()}</span>
-			<button type="button" class="link" onclick={takeBack}>
-				{undo.reason === 'draft' ? m.message_ai_undo() : m.message_undo()}
-			</button>
-		</div>
-	{/if}
-
+	{#if !offered}<p class="muted small">{m.message_intro()}</p>{/if}
 	<div class="send">
 		{#if mainSource}
+			{@const url = mainSource.url}
 			<a
 				class="button"
-				href={mainSource.url}
+				href={url}
 				target="_blank"
 				rel="noopener noreferrer external"
-				onclick={copyAndOpen}
+				onclick={(event) => copyAndOpen(event, url)}
 			>
 				{m.message_copy_open_at({ source: sourceText(mainSource.source) })}
 			</a>
@@ -501,41 +680,46 @@
 		{:else}
 			<button type="button" onclick={() => copy()}>{m.message_copy()}</button>
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- a mailto: link -->
-			<a class="button secondary" href={mailtoLink(subject, body)} onclick={() => (offered = true)}>
+			<a class="button secondary" href={mailtoLink(subject, mailBody)} onclick={openEmail}>
 				{m.message_open_email()}
 			</a>
 		{/if}
 	</div>
-	{#if copied === 'ok'}<p class="success">{m.message_copied()}</p>{/if}
-	{#if copied === 'failed'}<p class="copy-failed">{m.message_copy_failed()}</p>{/if}
+	{#if copied === 'ok'}
+		<p class={tooLong ? 'copy-note' : 'success'}>
+			{tooLong
+				? m.message_copied_too_long({ count: numberFormat.format(over) })
+				: m.message_copied()}
+		</p>
+	{/if}
+	{#if copied === 'email'}<p class="copy-note">{m.message_email_copied()}</p>{/if}
+	{#if copied === 'failed'}<p class="copy-note">{m.message_copy_failed()}</p>{/if}
 
 	{#if mainSource}
 		<p class="small sources">
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- a mailto: link -->
-			<a href={mailtoLink(subject, body)} onclick={() => (offered = true)}>
+			<a href={mailtoLink(subject, mailBody)} onclick={openEmail}>
 				{m.message_open_email()}
 			</a>
 			{#each contactSources.slice(1) as s (s.source)}
 				·
-				<a
-					href={s.url}
-					target="_blank"
-					rel="noopener noreferrer external"
-					onclick={() => (offered = true)}
-				>
+				<a href={s.url} target="_blank" rel="noopener noreferrer external" onclick={opened}>
 					{m.listing_open_at({ source: sourceText(s.source) })}
 				</a>
 			{/each}
 		</p>
 	{/if}
-	<p class="muted small">{m.message_intro()}</p>
 
-	{#if offered && !tooLong}
+	{#if offered}
 		<form
 			method="POST"
 			action="?/sent"
 			class="sent"
-			use:enhance={() => {
+			use:enhance={({ cancel }) => {
+				if (tooLong) {
+					cancel();
+					return;
+				}
 				saving = true;
 				return async ({ result, update }) => {
 					await update({ reset: false });
@@ -543,8 +727,10 @@
 					if (result.type === 'success') {
 						offered = false;
 						copied = null;
-						undo = null;
+						undo = [];
 						composed = body;
+						await tick();
+						savedNote?.focus();
 					}
 				};
 			}}
@@ -558,12 +744,33 @@
 					{m.message_mark_applied()}
 				</label>
 			{/if}
-			<button type="submit" class="secondary" disabled={saving}>
-				{saving ? m.message_saving_sent() : m.message_save_sent()}
-			</button>
+			{#if tooLong}
+				<p class="small error" id="sent-too-long">
+					{m.message_sent_too_long({ max: numberFormat.format(MESSAGE_MAX) })}
+				</p>
+			{/if}
+			<div class="sent-actions">
+				<button
+					type="submit"
+					class="secondary"
+					disabled={saving}
+					aria-disabled={tooLong || undefined}
+					aria-describedby={tooLong ? 'sent-too-long' : undefined}
+				>
+					{saving ? m.message_saving_sent() : m.message_save_sent()}
+				</button>
+				<button type="button" class="link" onclick={() => (offered = false)}>
+					{m.message_not_yet()}
+				</button>
+			</div>
 		</form>
 	{/if}
-	{#if sentSaved && !offered}<p class="success">{m.message_saved_sent()}</p>{/if}
+	{#if sentSaved && !offered}
+		<p class="saved" tabindex="-1" bind:this={savedNote}>
+			<span class="stamp good">{m.message_stamp_sent()}</span>
+			<span>{sentApplied ? m.message_saved_applied() : m.message_saved_sent()}</span>
+		</p>
+	{/if}
 	{#if sentError}<p class="error">{m.error_generic()}</p>{/if}
 
 	{#if draft.available}
@@ -646,6 +853,18 @@
 		margin: 0 0 0.75rem;
 	}
 
+	.choices-line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 0.75rem;
+		margin: 0 0 0.5rem;
+	}
+
+	.choices[hidden] {
+		display: none;
+	}
+
 	.choices {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
@@ -677,6 +896,26 @@
 	fieldset.language label {
 		min-height: 2.75rem;
 		align-items: center;
+	}
+
+	/* Link names are long: the select gets its own row, the radios stay inline. */
+	.link-choice {
+		grid-column: 1 / -1;
+	}
+
+	select {
+		min-height: 2.75rem;
+	}
+
+	.body-label:focus {
+		outline: none;
+	}
+
+	/* The keyboard shortcut is only worth saying where there is a keyboard. */
+	@media not (hover: hover) {
+		.shortcut {
+			display: none;
+		}
 	}
 
 	/* The whole letter shows, so the member sees what they copy; the page scrolls, not the box. */
@@ -718,16 +957,39 @@
 		margin: 0 0 0.75rem;
 	}
 
+	/* Thumb-sized hit areas that keep the words aligned with the text around them. */
 	.attach-offer button,
 	.undo-slip button,
+	.choices-line button,
+	.sent-actions .link,
 	.ai-draft .uses button {
 		min-height: 2.75rem;
-		min-width: 2.75rem;
+		padding-inline: 0.5rem;
+		margin-inline: -0.5rem;
 	}
 
-	/* A next step, not an alarm: the text is already selected. */
-	.copy-failed {
+	/* A next step, not an alarm. */
+	.copy-note {
 		color: var(--color-text);
+	}
+
+	.sent-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1.5rem;
+	}
+
+	/* The end of applying: stamped, as states are on the coupon. */
+	.saved {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1rem;
+	}
+
+	.saved:focus {
+		outline: none;
 	}
 
 	form.sent label.checkbox {
@@ -848,7 +1110,12 @@
 	}
 
 	.undo-slip {
-		margin-top: 0.25rem;
+		margin: 0 0 0.5rem;
+	}
+
+	.undo-slip:focus-visible {
+		outline: 2px solid var(--color-keyline);
+		outline-offset: 2px;
 	}
 
 	form.sent {
@@ -863,8 +1130,9 @@
 		margin: 0;
 	}
 
-	form.sent button {
-		justify-self: start;
+	form.sent button[aria-disabled='true'] {
+		border-style: dashed;
+		cursor: default;
 	}
 
 	.manage {

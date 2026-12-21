@@ -4,7 +4,7 @@ import { loadMoney } from '#lib/server/money.ts';
 import { loadCommute, loadListingTravel } from '#lib/server/places.ts';
 import { currentStatus, parseNoteForm, parseStatusForm } from '#lib/listings/status.ts';
 import { formText } from '#lib/form.ts';
-import { parseSentForm, shouldMarkApplied } from '#lib/messages.ts';
+import { parseChoiceForm, parseSentForm, shouldMarkApplied } from '#lib/messages.ts';
 import { presetOptions } from '#lib/finance/finance.ts';
 import { parseDraftForm } from '#lib/listings/draft.ts';
 import { draftApplication } from '#lib/server/application-draft.ts';
@@ -205,6 +205,7 @@ export const actions: Actions = {
 			return fail(500, { sentError: true });
 		}
 
+		let applied = false;
 		if (parsed.markApplied) {
 			const { data: history } = await locals.supabase
 				.from('listing_status')
@@ -222,9 +223,29 @@ export const actions: Actions = {
 					);
 					return fail(500, { sentError: true });
 				}
+				applied = true;
 			}
 		}
-		return { sentSaved: true };
+		return { sentSaved: true, sentApplied: applied };
+	},
+
+	/**
+	 * The template and language the member just copied or opened a message
+	 * with, so the next listing starts there (spec 7.6). Best effort: the
+	 * composer does not wait for it.
+	 */
+	remember: async ({ request, locals }) => {
+		const choice = parseChoiceForm(await request.formData());
+		if (!choice) return fail(400);
+		const { error } = await locals.supabase
+			.from('user_preferences')
+			.update({ message_template_id: choice.templateId, message_language: choice.language })
+			.eq('user_id', locals.user!.id);
+		if (error) {
+			console.error('Remembering the message choice failed', error.code, error.message);
+			return fail(500);
+		}
+		return { remembered: true };
 	},
 
 	/**

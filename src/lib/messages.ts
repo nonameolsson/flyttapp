@@ -224,6 +224,49 @@ export function mailtoLink(subject: string, body: string): string {
 	)}`;
 }
 
+/**
+ * The member's own text with the summary link changed in place: the old
+ * link swapped for the new one, or its line taken out when there is no new
+ * one. Null when the old link is not in the text, so the caller fills the
+ * template in again instead.
+ */
+export function swapLink(body: string, from: string | null, to: string | null): string | null {
+	if (!from || !body.includes(from)) return null;
+	if (to) return body.split(from).join(to);
+	// The line that carried the link is about the link, so it goes with it.
+	return body
+		.split('\n')
+		.filter((line) => !line.includes(from))
+		.join('\n')
+		.replace(/\n{3,}/g, '\n\n')
+		.trim();
+}
+
+/** A summary link that stops working within this many days is pointed out (spec 7.6). */
+export const LINK_EXPIRY_WARNING_DAYS = 14;
+
+/** Whether a share link expires within LINK_EXPIRY_WARNING_DAYS of now. */
+export function expiresSoon(expiresAt: string, now: Date = new Date()): boolean {
+	const left = new Date(expiresAt).getTime() - now.getTime();
+	return left < LINK_EXPIRY_WARNING_DAYS * 24 * 60 * 60 * 1000;
+}
+
+/**
+ * The template and language a member last copied or opened a message with,
+ * remembered per member (spec 7.6). The built-in template is no row, so it is
+ * stored as null.
+ */
+export function parseChoiceForm(
+	form: FormData
+): { templateId: string | null; language: Language } | null {
+	const template = form.get('template');
+	const language = form.get('language');
+	if (language !== 'sv' && language !== 'en') return null;
+	if (typeof template !== 'string') return null;
+	const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+	return { templateId: uuid.test(template) ? template : null, language };
+}
+
 /** Whether sending a message should also move the listing to "applied". */
 export function shouldMarkApplied(status: ListingStatusName | null | undefined): boolean {
 	return !status || status === 'new' || status === 'saved';
@@ -296,9 +339,20 @@ export type StoredMessage = {
 	linkId: string;
 	/** The member copied the message or opened it somewhere: offer to save it as sent. */
 	offered: boolean;
-	/** One step back: what a refill or an AI draft replaced, with the choices it was written under. */
-	undo: StoredUndo | null;
+	/**
+	 * Steps back, newest last: what refills and AI drafts replaced, each with
+	 * the choices it was written under. At most UNDO_DEPTH.
+	 */
+	undo: StoredUndo[];
 };
+
+/** How many steps back the composer keeps. */
+export const UNDO_DEPTH = 3;
+
+/** The undo steps with one more on top, the oldest dropped past UNDO_DEPTH. */
+export function pushUndo(steps: StoredUndo[], step: StoredUndo): StoredUndo[] {
+	return [...steps, step].slice(-UNDO_DEPTH);
+}
 
 export type StoredUndo = {
 	text: string;
@@ -340,7 +394,11 @@ export function parseStoredMessage(
 		body: v.body,
 		...storedChoices(v, known),
 		offered: v.offered === true,
-		undo: parseStoredUndo(v.undo, known)
+		// An older version kept one step as an object.
+		undo: (Array.isArray(v.undo) ? v.undo : [v.undo])
+			.map((step) => parseStoredUndo(step, known))
+			.filter((step): step is StoredUndo => step !== null)
+			.slice(-UNDO_DEPTH)
 	};
 }
 
