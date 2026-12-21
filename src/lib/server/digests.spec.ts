@@ -89,6 +89,8 @@ function fakeAdmin(recipients: PendingDigestRecipient[], alreadyClaimed = false)
 	const admin = {
 		rpc: () => Promise.resolve({ data: recipients, error: null }),
 		from: (table: string) => ({
+			// No condition ratings (issue #18): the keyword rule stands in.
+			select: () => ({ in: () => Promise.resolve({ data: [], error: null }) }),
 			upsert: (rows: unknown[]) => {
 				writes.push({ table, op: 'upsert', value: rows });
 				return {

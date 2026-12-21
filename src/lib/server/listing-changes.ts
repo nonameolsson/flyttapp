@@ -10,17 +10,19 @@ import type { Database, ListingStatusName } from '#lib/supabase/database.types.t
 
 type Client = SupabaseClient<Database>;
 
-/** Adds a change to the listing's status history (the latest one is its status); answers whether it was saved. */
+/** Adds a change to the listing's status history (the latest one is its status); answers the change's id, or null when it was not saved. */
 export async function saveStatus(
 	supabase: Client,
 	listingId: string,
 	change: { status: ListingStatusName; viewing_at: string | null }
-): Promise<boolean> {
-	const { error } = await supabase
+): Promise<string | null> {
+	const { data, error } = await supabase
 		.from('listing_status')
-		.insert({ listing_id: listingId, ...change });
+		.insert({ listing_id: listingId, ...change })
+		.select('id')
+		.single();
 	if (error) console.error('Saving status failed', error.code, error.message);
-	return !error;
+	return data?.id ?? null;
 }
 
 /** Adds a note to the listing, written by the member; answers its id, or null when it was not saved. */

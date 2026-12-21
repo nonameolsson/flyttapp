@@ -7,6 +7,7 @@
 	import { COMPARE_PARAM } from '#lib/listings/compare.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ActionData, PageProps } from './$types';
+	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 
 	let { data, form }: PageProps = $props();
 
@@ -40,14 +41,17 @@
 		if (!sameRows || !layout.same.some((row) => row.key === key)) return;
 		sameRows.open = true;
 		// The browser's own jump comes before the fold has made room for the row,
-		// and its content can take focus only once a frame has been drawn open.
-		requestAnimationFrame(() =>
-			requestAnimationFrame(() => {
-				const row = document.getElementById(`row-${key}`);
-				row?.focus({ preventScroll: true });
+		// and its content takes focus only once it is drawn: a frame or a few.
+		const go = (framesLeft: number) => {
+			const row = document.getElementById(`row-${key}`);
+			row?.focus({ preventScroll: true });
+			if (row && document.activeElement !== row && framesLeft > 0) {
+				requestAnimationFrame(() => go(framesLeft - 1));
+			} else {
 				row?.scrollIntoView({ block: 'center' });
-			})
-		);
+			}
+		};
+		requestAnimationFrame(() => go(20));
 	}
 
 	/** This page without one of the homes. */
@@ -62,8 +66,8 @@
 	type Answer = { claims: CompareClaim[] | null; error: 'off' | 'not_found' | 'failed' | null };
 
 	const answerOf = (data: ActionData | undefined): Answer => ({
-		claims: data && 'claims' in data ? data.claims : null,
-		error: data && 'summaryError' in data ? data.summaryError : null
+		claims: data && 'claims' in data ? (data.claims ?? null) : null,
+		error: data && 'summaryError' in data ? (data.summaryError ?? null) : null
 	});
 
 	let summarizing = $state(false);
@@ -199,7 +203,7 @@
 				<span class="label"></span>
 				{#each data.columns as { id, image } (id)}
 					<span class="cell">
-						{#if image}<img src={image} alt="" loading="lazy" referrerpolicy="no-referrer" />{/if}
+						{#if image}<ListingPhoto src={image} />{/if}
 					</span>
 				{/each}
 			</div>
@@ -510,7 +514,7 @@
 		line-height: 1.25;
 	}
 
-	.photos img {
+	.photos :global(img) {
 		width: 100%;
 		aspect-ratio: 4 / 3;
 		object-fit: cover;
@@ -636,7 +640,7 @@
 			grid-template-columns: 14rem repeat(var(--cols), minmax(0, 1fr));
 		}
 
-		.photos img {
+		.photos :global(img) {
 			aspect-ratio: auto;
 			height: 11rem;
 		}

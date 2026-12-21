@@ -7,6 +7,7 @@ import {
 	type CompareInput,
 	type CompareListing
 } from './compare-rows.ts';
+import { CONDITION_VALUE } from './condition.ts';
 import {
 	comparePrompt,
 	compareSchema,
@@ -125,6 +126,20 @@ describe('compareRows', () => {
 		expect(row({}, 'rent')?.best).toEqual([1]);
 		expect(row({}, 'outdoor')?.values).toEqual([null, 'Trädgård']);
 		expect(row({}, 'condition')).toBeUndefined();
+	});
+
+	it("puts the AI rating of the condition in words, by its level's value", () => {
+		const levels = Object.entries(CONDITION_VALUE).map(([level, condition]) => {
+			const listings = [home('a', { condition }), home('b', { condition: 'good' })];
+			return [level, row({ listings }, 'condition')?.values[0]];
+		});
+		expect(Object.fromEntries(levels)).toEqual({
+			as_new: 'Nyskick enligt AI',
+			good: 'Gott skick enligt AI',
+			worn: 'Slitet enligt AI',
+			poor: 'Behöver renoveras enligt AI',
+			unknown: null
+		});
 	});
 
 	it("keeps the units beside the labels and flags a rent over the reader's limit", () => {

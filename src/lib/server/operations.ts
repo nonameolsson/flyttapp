@@ -3,6 +3,7 @@ import type { Database } from '#lib/supabase/database.types.ts';
 import { aiEnabled, aiSwitchedOn, createCallBudget, type CallBudget } from './ai.ts';
 import { sendAlerts, type AlertRunResult } from './alerts.ts';
 import { sendDigests, type DigestRunResult } from './digests.ts';
+import { runListingConditions, type ConditionRunResult } from './listing-condition.ts';
 import { runListingSummaries, type SummaryRunResult } from './listing-summary.ts';
 import { computeTravelTimes, refreshDefaultPlaces } from './places.ts';
 import { vapidDetails, webPushSender } from './push.ts';
@@ -290,6 +291,30 @@ export async function runPlaces(
 		outcome.travelTimes = { error: message.slice(0, 1000) };
 	}
 	return outcome;
+}
+
+export type ConditionsOutcome =
+	ConditionRunResult | { skipped: 'no_key' | 'switched_off' } | { error: string };
+
+/**
+ * Rates the condition of new or changed listings (issue #18), within its
+ * share of the run's AI call cap and by `deadline` (ms since the epoch).
+ * Without ANTHROPIC_API_KEY it does nothing.
+ */
+export async function runConditions(
+	admin: SupabaseClient<Database>,
+	deadline: number,
+	budget: CallBudget
+): Promise<ConditionsOutcome> {
+	if (!aiEnabled()) return { skipped: 'no_key' };
+	if (!(await aiSwitchedOn(admin))) return { skipped: 'switched_off' };
+	try {
+		return await runListingConditions(admin, { budget, deadline });
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		console.error('Condition ratings failed', message);
+		return { error: message.slice(0, 1000) };
+	}
 }
 
 export type SummariesOutcome =

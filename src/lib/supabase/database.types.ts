@@ -527,6 +527,21 @@ export type Database = {
 					}
 				];
 			};
+			/** AI rating of a home's condition (issue #18); written by the server only. */
+			listing_condition: {
+				Row: ListingConditionRow;
+				Insert: Omit<ListingConditionRow, 'created_at'> & { created_at?: string };
+				Update: Partial<ListingConditionRow>;
+				Relationships: [
+					{
+						foreignKeyName: 'listing_condition_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: true;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
 			search_area: {
 				Row: {
 					id: string;
@@ -1106,6 +1121,11 @@ export type Database = {
 				Args: { p_listing: string; p_day: string };
 				Returns: undefined;
 			};
+			/** Takes back the caller's own latest status change, within ten minutes (spec 7.3). */
+			undo_listing_status: {
+				Args: { p_id: string };
+				Returns: undefined;
+			};
 			export_my_data: {
 				Args: never;
 				Returns: Json;
@@ -1318,6 +1338,11 @@ export type Database = {
 			pending_listing_summaries: {
 				Args: { p_limit?: number };
 				Returns: PendingListingSummary[];
+			};
+			/** Listings whose condition is to be rated (issue #18). */
+			pending_listing_conditions: {
+				Args: { p_limit?: number; p_photos?: number };
+				Returns: PendingListingCondition[];
 			};
 			listing_text_hash: {
 				Args: { p_title: string | null; p_description: string | null };
@@ -1640,6 +1665,8 @@ export type PendingAlertRecipient = {
 		sources: Pick<ListingSource, 'posted_at'>[];
 		/** Filled in by the server for the commute factor; not from pending_alerts(). */
 		commute?: (number | null)[] | null;
+		/** Filled in by the server from the AI rating or the keyword rule (issue #18). */
+		condition?: number | 'good' | 'poor' | null;
 	})[];
 };
 
@@ -1680,6 +1707,39 @@ export type PendingListingSummary = {
 	contract_type: ContractType;
 	furnished: boolean | null;
 	text_hash: string;
+};
+
+/** How new or worn a home is, as the AI rated it (issue #18). */
+export type ConditionLevel = 'as_new' | 'good' | 'worn' | 'poor' | 'unknown';
+
+export type ListingConditionRow = {
+	listing_id: string;
+	/** listing_text_hash() of the title and description it was made from. */
+	text_hash: string;
+	/** Hash of the photo addresses it was made from. */
+	photos_hash: string;
+	level: ConditionLevel;
+	reason_sv: string;
+	reason_en: string;
+	/** The listing's own words it rests on. */
+	phrases: string[];
+	/** The photos it rests on, numbered from 1. */
+	photos: number[];
+	model: string;
+	created_at: string;
+};
+
+/** One row of pending_listing_conditions(): a listing to rate, with its first photos. */
+export type PendingListingCondition = {
+	id: string;
+	title: string | null;
+	description: string | null;
+	type: ListingType;
+	build_year: number | null;
+	renovation_year: number | null;
+	photos: string[];
+	text_hash: string;
+	photos_hash: string;
 };
 
 /** A listing as admins look it up (admin_find_listings(), issue #121). Never its household. */

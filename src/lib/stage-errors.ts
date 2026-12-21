@@ -37,6 +37,7 @@ const PATTERNS: [StageErrorKind, RegExp][] = [
 /** The service each stage talks to when its error text does not name one. */
 const STAGE_SERVICE: Record<JobStage, StageService | null> = {
 	places: 'openrouteservice',
+	conditions: 'anthropic',
 	alerts: 'push',
 	digests: 'push',
 	reminders: 'push',
@@ -70,6 +71,7 @@ export function stageError(stage: JobStage, error: string): StageError {
 /** Each stage's name as the admin pages show it. */
 export const stageLabel: Record<JobStage, () => string> = {
 	places: m.admin_stage_places,
+	conditions: m.admin_stage_conditions,
 	alerts: m.admin_stage_alerts,
 	digests: m.admin_stage_digests,
 	reminders: m.admin_stage_reminders,

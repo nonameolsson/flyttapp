@@ -23,7 +23,7 @@
 {:else if travel.rows.length === 0}
 	<p class="muted small">
 		{m.travel_no_places()}
-		<a href={resolve('/(app)/search/places')}>{m.travel_places_link()}</a>
+		<a class="tap" href={resolve('/(app)/search/places')}>{m.travel_places_link()}</a>
 	</p>
 {:else if travel.enabled}
 	<div class="travel-scroll">

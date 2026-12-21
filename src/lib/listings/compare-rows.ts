@@ -141,10 +141,26 @@ function outdoor({ garden, balcony }: CompareListing): string | null {
 	return garden === false && balcony === false ? m.listing_no() : null;
 }
 
+/** The described condition in words: the AI rating's level (issue #18), else what the text's keywords say. */
+function described(value: CompareListing['condition']): string | null {
+	if (typeof value === 'number') {
+		const level =
+			value >= 1
+				? m.compare_condition_as_new()
+				: value >= 0.5
+					? m.compare_condition_kept()
+					: value >= 0.2
+						? m.compare_condition_worn()
+						: m.compare_condition_run_down();
+		return m.compare_condition_ai({ condition: level });
+	}
+	if (value === 'good') return m.compare_condition_good();
+	return value === 'poor' ? m.compare_condition_poor() : null;
+}
+
 function condition(listing: CompareListing): string | null {
 	const parts = [
-		listing.condition === 'good' ? m.compare_condition_good() : null,
-		listing.condition === 'poor' ? m.compare_condition_poor() : null,
+		described(listing.condition),
 		listing.build_year ? m.compare_built({ year: String(listing.build_year) }) : null,
 		listing.renovation_year ? m.compare_renovated({ year: String(listing.renovation_year) }) : null
 	].filter((part) => part !== null);

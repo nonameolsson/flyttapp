@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+import { factorDetail } from './factor-detail.ts';
+import { formatUntil } from './labels.ts';
+import type { Factor, ScoringListing } from '#lib/scoring.ts';
+
+const now = new Date('2026-12-21T12:00:00Z');
+const listing: ScoringListing = {
+	title: null,
+	lat: null,
+	lng: null,
+	rooms: 3,
+	rent_sek: 8450,
+	utilities_sek: null,
+	balcony: true,
+	garden: null,
+	build_year: 1962,
+	renovation_year: 2015,
+	available_from: '2027-02-01',
+	first_seen_at: '2026-12-20T08:00:00Z',
+	condition: 'good',
+	commute: [12.4, null]
+};
+const preferences = {
+	rent_max: 9000,
+	rooms_min: 2,
+	rooms_max: 3,
+	target_move_in: '2027-03-01',
+	time_zone: 'Europe/Stockholm'
+};
+
+/** The line for one factor, with plain spaces. */
+function line(factor: Factor, over: Partial<ScoringListing> = {}, state = {}) {
+	return (
+		factorDetail(
+			{ factor, missing: false, unused: false, ...state },
+			{
+				listing: { ...listing, ...over },
+				result: { effectiveRent: 8450, distanceKm: 1.24 },
+				preferences,
+				postedAt: '2026-12-20T08:00:00Z',
+				now
+			}
+		)?.replace(/\s/g, ' ') ?? null
+	);
+}
+
+describe('factorDetail', () => {
+	it("shows the listing's own value beside the member's wish", () => {
+		expect(line('price')).toBe('8 450 kr, din gräns är 9 000 kr');
+		expect(line('size')).toBe('3 rum, du söker 2–3');
+		expect(line('freshness')).toBe('publicerad i går');
+		expect(line('distance')).toBe('1,2 km från centrum');
+		expect(line('move_in')).toBe('ledig 1 feb. 2027, du vill flytta 1 mars 2027');
+		expect(line('commute')).toBe('12 min, ingen väg hittad');
+	});
+
+	it('says what the condition rests on, with the newest year', () => {
+		expect(line('condition')).toBe('enligt orden i annonsen, renoverat 2015');
+		expect(line('condition', { condition: 0.8, renovation_year: null })).toBe(
+			'bedömt av AI, byggt 1962'
+		);
+		expect(line('condition', { condition: null, build_year: null, renovation_year: null })).toBe(
+			null
+		);
+	});
+
+	it('names the best outdoor space', () => {
+		expect(line('outdoor')).toBe('har balkong');
+		expect(line('outdoor', { garden: true })).toBe('har trädgård');
+		expect(line('outdoor', { garden: false, balcony: false })).toBe(
+			'varken trädgård eller balkong'
+		);
+	});
+
+	it('says nothing for a factor that is missing or unused', () => {
+		expect(line('price', {}, { missing: true })).toBeNull();
+		expect(line('price', {}, { unused: true })).toBeNull();
+	});
+});
+
+describe('formatUntil', () => {
+	it('counts calendar days ahead and goes quiet once the day has passed', () => {
+		expect(formatUntil('2026-12-28', 'Europe/Stockholm', now)).toBe('om 7 dagar');
+		expect(formatUntil('2026-12-21', 'Europe/Stockholm', now)).toBe('i dag');
+		expect(formatUntil('2026-12-20', 'Europe/Stockholm', now)).toBeNull();
+	});
+});

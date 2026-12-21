@@ -8,6 +8,7 @@ import { createAdminClient } from '#lib/server/supabase.ts';
 import {
 	fetchListings,
 	runAlerts,
+	runConditions,
 	runDigests,
 	runPlaces,
 	runQueueReminders,
@@ -25,7 +26,8 @@ import type { RequestHandler } from './$types';
  *
  * After fetching it looks up default places for new search areas and
  * computes the new listings' travel times (spec 7.8), so the commute factor
- * can score them (spec 6). Then it sends push alerts for new listings (spec
+ * can score them (spec 6), while the AI rates the condition of new listings
+ * (issue #18). Then it sends push alerts for new listings (spec
  * 7.4); this also sends alerts held during quiet hours, so it runs even if
  * every source failed, and the daily digests that are due. Then it sends reminders for saved listings and booked
  * viewings (spec 7.7) and for housing queues to renew (spec 7.14), and
@@ -46,7 +48,7 @@ function authorized(header: string | null, secret: string): boolean {
 	return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-/** Places and travel times end by here, leaving time for alerts and reminders. */
+/** Places, travel times and condition ratings end by here, leaving time for alerts and reminders. */
 const PLACES_UNTIL_MS = 180_000;
 /** AI summaries end by here, inside the function's 300 seconds. */
 const SUMMARIES_UNTIL_MS = 285_000;
@@ -67,15 +69,19 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	const runId = crypto.randomUUID();
 	const stage = <T>(name: Parameters<typeof recordStage>[2], run: () => Promise<T>) =>
 		recordStage(admin, runId, name, run);
-	const places = await stage('places', () =>
-		runPlaces(admin, { deadline: startedAt + PLACES_UNTIL_MS })
-	);
+	// One cap on AI calls for the whole run: condition ratings, vacancy page
+	// changes, then summaries.
+	const aiBudget = createCallBudget();
+	// Both feed the score, so they come before the alerts; they use different
+	// services, so they run side by side.
+	const [places, conditions] = await Promise.all([
+		stage('places', () => runPlaces(admin, { deadline: startedAt + PLACES_UNTIL_MS })),
+		stage('conditions', () => runConditions(admin, startedAt + PLACES_UNTIL_MS, aiBudget))
+	]);
 	const alerts = await stage('alerts', () => runAlerts(admin, url.origin));
 	const digests = await stage('digests', () => runDigests(admin, url.origin));
 	const reminders = await stage('reminders', () => runReminders(admin, url.origin));
 	const queueReminders = await stage('queue_reminders', () => runQueueReminders(admin, url.origin));
-	// One cap on AI calls for the whole run: vacancy page changes, then summaries.
-	const aiBudget = createCallBudget();
 	const vacancyPages = await stage('vacancy_pages', () =>
 		runVacancyPageNotices(admin, url.origin, aiBudget)
 	);
@@ -93,7 +99,17 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	);
 
 	return json(
-		{ results, alerts, digests, reminders, queueReminders, vacancyPages, places, summaries },
+		{
+			results,
+			alerts,
+			digests,
+			reminders,
+			queueReminders,
+			vacancyPages,
+			places,
+			conditions,
+			summaries
+		},
 		{ status: results.length > 0 && failed.length === results.length ? 502 : 200 }
 	);
 };

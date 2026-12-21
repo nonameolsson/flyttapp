@@ -97,8 +97,12 @@ export type ScoringListing = Pick<
 > & {
 	description?: string | null;
 	sources?: Pick<ListingSource, 'posted_at'>[];
-	/** The condition read from the text ahead of time; when absent it is read here. */
-	condition?: Condition | null;
+	/**
+	 * The described condition: the AI rating's value from 0 to 1 (issue #18) or
+	 * what the keywords said, null when neither says; when absent the keywords
+	 * are read here.
+	 */
+	condition?: number | Condition | null;
 	/**
 	 * Minutes to each of the member's commute places by their mode (spec 7.8),
 	 * null where there is no route; absent or empty when not known.
@@ -176,7 +180,7 @@ function freshnessScore(listing: ScoringListing, now: Date): number {
 }
 
 /**
- * Condition first (described in the text), then the newest of the build and
+ * Condition first (the AI rating, else the text's keywords), then the newest of the build and
  * renovation years. A missing year is neutral, not a penalty (spec 6, Q7).
  */
 function conditionScore(listing: ScoringListing, now: Date): number | null {
@@ -184,7 +188,14 @@ function conditionScore(listing: ScoringListing, now: Date): number | null {
 		listing.condition !== undefined
 			? listing.condition
 			: detectCondition(`${listing.title ?? ''}\n${listing.description ?? ''}`);
-	const words = described === 'good' ? 1 : described === 'poor' ? 0.1 : null;
+	const rated =
+		typeof described === 'number'
+			? described
+			: described === 'good'
+				? 1
+				: described === 'poor'
+					? 0.1
+					: null;
 
 	const newest = Math.max(listing.build_year ?? 0, listing.renovation_year ?? 0);
 	let years: number | null = null;
@@ -193,8 +204,8 @@ function conditionScore(listing: ScoringListing, now: Date): number | null {
 		years = YEAR_LOW_VALUE + (1 - YEAR_LOW_VALUE) * falling(age, YEAR_FULL_AGE, YEAR_LOW_AGE);
 	}
 
-	if (words !== null && years !== null) return 0.7 * words + 0.3 * years;
-	return words ?? years;
+	if (rated !== null && years !== null) return 0.7 * rated + 0.3 * years;
+	return rated ?? years;
 }
 
 function outdoorScore(listing: ScoringListing): number | null {

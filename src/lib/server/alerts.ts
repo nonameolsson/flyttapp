@@ -8,6 +8,7 @@ import {
 	type PushPayload
 } from '#lib/alerts.ts';
 import type { Database, Language } from '#lib/supabase/database.types.ts';
+import { withConditions } from './listing-condition.ts';
 import { recordNotifications } from './notifications.ts';
 import { loadCommute } from './places.ts';
 import type { PushSender, PushTarget } from './push.ts';
@@ -91,6 +92,8 @@ export async function sendAlerts(
 		const areas = (recipient.areas ?? []).map((area) => ({
 			center: { lat: area.center_lat, lng: area.center_lng }
 		}));
+		// The AI's condition ratings (issue #18), as on the feed.
+		recipient.listings = await withConditions(admin, recipient.listings);
 		// The commute factor needs the cached travel times (spec 6, 7.8).
 		if (recipient.preferences.weight_commute > 0 && recipient.listings.length > 0) {
 			const commute = await loadCommute(
