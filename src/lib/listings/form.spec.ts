@@ -84,7 +84,7 @@ describe('parseListingForm', () => {
 	it('needs an address or a title', () => {
 		expect(parseListingForm(listingForm({ address: '' }))).toEqual({
 			ok: false,
-			errors: { address: true }
+			errors: { address: { reason: 'required' }, title: { reason: 'required' } }
 		});
 		expect(parseListingForm(listingForm({ address: '', title: 'Trea vid havet' })).ok).toBe(true);
 	});
@@ -102,12 +102,39 @@ describe('parseListingForm', () => {
 		expect(result).toEqual({
 			ok: false,
 			errors: {
-				url: true,
-				type: true,
-				rent_sek: true,
-				build_year: true,
-				available_from: true
+				url: { reason: 'url' },
+				type: { reason: 'choice' },
+				rent_sek: { reason: 'number', decimals: false },
+				build_year: { reason: 'range', min: 1000, max: 2200 },
+				available_from: { reason: 'date' }
 			}
 		});
+	});
+
+	it('says why a field was not accepted', () => {
+		const result = parseListingForm(
+			listingForm({ rooms: 'två', size_m2: '20000', address: 'a'.repeat(301) })
+		);
+		expect(result).toEqual({
+			ok: false,
+			errors: {
+				rooms: { reason: 'number', decimals: true },
+				size_m2: { reason: 'range', min: 0, max: 10000 },
+				address: { reason: 'too_long', max: 300 }
+			}
+		});
+	});
+
+	it('accepts figures typed with their unit', () => {
+		for (const [rent, expected] of [
+			['8 500 kr', 8500],
+			['8500:-', 8500],
+			['9 000 kr/mån', 9000],
+			['9000 SEK', 9000]
+		] as const) {
+			const result = parseListingForm(listingForm({ rent_sek: rent, size_m2: '52 kvm' }));
+			expect(result.ok && result.value.listing.rent_sek, rent).toBe(expected);
+			expect(result.ok && result.value.listing.size_m2).toBe(52);
+		}
 	});
 });

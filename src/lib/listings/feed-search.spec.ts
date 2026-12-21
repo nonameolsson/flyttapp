@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-	chipValue,
+	chipText,
 	EMPTY_QUERY,
 	fromModel,
 	hasQuery,
@@ -12,7 +12,7 @@ import {
 	queryToUrl,
 	ruleQuery,
 	sortItems,
-	withChipValue,
+	withChipText,
 	withoutChip,
 	wordsMatch,
 	type FeedQuery,
@@ -233,29 +233,41 @@ describe('queryMatch', () => {
 });
 
 describe('chip values', () => {
-	it('reads the number an editable chip holds', () => {
-		expect(chipValue(q({ rentMax: 9000 }), 'rent')).toBe(9000);
-		expect(chipValue(q({ roomsMin: 3, roomsMax: 3 }), 'rooms')).toBe(3);
-		expect(chipValue(q({ roomsMin: 2, roomsMax: 3 }), 'rooms')).toBeNull();
-		expect(chipValue(q({ balcony: true }), 'balcony')).toBeNull();
+	it('reads what an editable chip holds', () => {
+		expect(chipText(q({ rentMax: 9000 }), 'rent')).toBe('9000');
+		expect(chipText(q({ roomsMin: 3, roomsMax: 3 }), 'rooms')).toBe('3');
+		expect(chipText(q({ roomsMin: 2, roomsMax: 3 }), 'rooms')).toBe('2–3');
+		expect(chipText(q({ balcony: true }), 'balcony')).toBe('');
 	});
 
 	it('changes it, clamped, and keeps the kind of room filter', () => {
-		expect(withChipValue(q({ rentMax: 9000 }), 'rent', 8500).rentMax).toBe(8500);
-		expect(withChipValue(q({ rentMax: 9000 }), 'rent', -1).rentMax).toBe(9000);
-		expect(withChipValue(q({ sizeMin: 50 }), 'size', 'x').sizeMin).toBe(50);
-		expect(withChipValue(q({ roomsMin: 3, roomsMax: 3 }), 'rooms', 4)).toMatchObject({
+		expect(withChipText(q({ rentMax: 9000 }), 'rent', '8 500')?.rentMax).toBe(8500);
+		expect(withChipText(q({ rentMax: 9000 }), 'rent', '-1')).toBeNull();
+		expect(withChipText(q({ sizeMin: 50 }), 'size', 'x')).toBeNull();
+		expect(withChipText(q({ roomsMin: 3, roomsMax: 3 }), 'rooms', '4')).toMatchObject({
 			roomsMin: 4,
 			roomsMax: 4
 		});
-		expect(withChipValue(q({ roomsMin: 2 }), 'rooms', 3)).toMatchObject({
+		expect(withChipText(q({ roomsMin: 2 }), 'rooms', '3')).toMatchObject({
 			roomsMin: 3,
 			roomsMax: null
 		});
-		expect(withChipValue(q({ roomsMax: 2 }), 'rooms', 3)).toMatchObject({
+		expect(withChipText(q({ roomsMax: 2 }), 'rooms', '3')).toMatchObject({
 			roomsMin: null,
 			roomsMax: 3
 		});
+	});
+
+	it('keeps a room range a range', () => {
+		expect(withChipText(q({ roomsMin: 2, roomsMax: 3 }), 'rooms', '3–4')).toMatchObject({
+			roomsMin: 3,
+			roomsMax: 4
+		});
+		expect(withChipText(q({ roomsMin: 2, roomsMax: 3 }), 'rooms', '5-2,5')).toMatchObject({
+			roomsMin: 2.5,
+			roomsMax: 5
+		});
+		expect(withChipText(q({ roomsMin: 2, roomsMax: 3 }), 'rooms', '2–x')).toBeNull();
 	});
 });
 

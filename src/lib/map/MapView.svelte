@@ -520,7 +520,7 @@
 			grid-area: score;
 			font-family: var(--font-carbon);
 			font-weight: 700;
-			font-size: 1.3rem;
+			font-size: 1.2rem;
 			color: var(--color-carbon);
 			text-align: center;
 		}

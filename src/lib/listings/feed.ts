@@ -60,6 +60,8 @@ export type FeedItem = {
 	cost: MonthlyCost | null;
 	check: RentCheck | null;
 	isNew: boolean;
+	/** From the alert or digest that opened the feed (`?new=`): pinned first. */
+	fromAlert?: boolean;
 };
 
 /**
@@ -91,30 +93,73 @@ export function verdict(
 	return null;
 }
 
-/** How far back "new" reaches on the first visit from a device. */
-const FIRST_VISIT_HOURS = 24;
+/** How far back "new" always reaches, however recent the previous visit. */
+const NEW_FOR_HOURS = 24;
 
 /**
- * The moment after which a listing counts as new: the previous visit, or a
- * day back when this device has not opened the feed before.
+ * The moment after which a listing counts as new: the previous visit, but
+ * never less than a day back, so a quick look at the feed does not wipe the
+ * marks before anyone has gone through the listings.
  */
 export function newSince(previousVisit: string | null, now: Date): string {
-	if (previousVisit && !Number.isNaN(Date.parse(previousVisit))) return previousVisit;
-	return new Date(now.getTime() - FIRST_VISIT_HOURS * 3600_000).toISOString();
+	const dayBack = new Date(now.getTime() - NEW_FOR_HOURS * 3600_000).toISOString();
+	if (!previousVisit || Number.isNaN(Date.parse(previousVisit))) return dayBack;
+	const previous = new Date(previousVisit).toISOString();
+	return previous < dayBack ? previous : dayBack;
+}
+
+/** The weights a new member starts with (user_preferences defaults). */
+export const DEFAULT_WEIGHTS: Readonly<Record<string, number>> = {
+	weight_price: 5,
+	weight_size: 5,
+	weight_freshness: 5,
+	weight_condition: 5,
+	weight_outdoor: 5,
+	weight_distance: 5,
+	weight_move_in: 5,
+	weight_commute: 0
+};
+
+/** How many of the member's weights differ from where everyone starts. */
+export function changedWeights(weights: Readonly<Record<string, number>>): number {
+	return Object.entries(DEFAULT_WEIGHTS).filter(
+		([field, value]) => field in weights && Number(weights[field]) !== value
+	).length;
+}
+
+/**
+ * The feed's default order: listings from the alert that opened the feed
+ * first, then by score. Other orders (newest, cheapest, largest) are
+ * `sortItems()` in feed-search.ts, which keeps this order for ties.
+ */
+export function compareFeedItems(
+	alertIds: ReadonlySet<string>
+): (
+	a: { listing: { id: string }; result: { score: number } },
+	b: { listing: { id: string }; result: { score: number } }
+) => number {
+	return (a, b) =>
+		Number(alertIds.has(b.listing.id)) - Number(alertIds.has(a.listing.id)) ||
+		b.result.score - a.result.score;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Listing ids from an alert link (`/?new=id1,id2`); anything else is ignored. */
-export function parseNewIds(value: string | null): Set<string> {
+/** Listing ids from a comma-separated list; anything else is ignored. */
+export function parseIds(value: string | null, max: number): Set<string> {
 	if (!value) return new Set();
 	return new Set(
 		value
 			.split(',')
 			.map((id) => id.trim())
 			.filter((id) => UUID.test(id))
-			.slice(0, 50)
+			.slice(0, max)
 	);
+}
+
+/** Listing ids from an alert link (`/?new=id1,id2`); anything else is ignored. */
+export function parseNewIds(value: string | null): Set<string> {
+	return parseIds(value, 50);
 }
 
 /**
@@ -132,6 +177,8 @@ export type FeedFilters = {
 	showHidden: boolean;
 	/** Only listings that have no coordinates, so they are not on the map. */
 	noPosition: boolean;
+	/** Only listings marked new (since the previous visit, or from an alert). */
+	onlyNew: boolean;
 	/** The listing selected on the map, '' for none. */
 	selected: string;
 };
@@ -230,6 +277,7 @@ export function filtersFromUrl(params: Pick<URLSearchParams, 'get'>): FeedFilter
 		type: oneOf(params.get('type'), TYPES),
 		showHidden: params.get('hidden') === '1',
 		noPosition: params.get('position') === 'none',
+		onlyNew: params.get('show') === 'new',
 		// Only on the map; an id that is not a listing id is ignored.
 		selected: UUID.test(selected) ? selected : ''
 	};
@@ -248,21 +296,25 @@ export function filtersToUrl(
 	set('type', filters.type);
 	set('hidden', filters.showHidden ? '1' : '');
 	set('position', filters.noPosition ? 'none' : '');
+	set('show', filters.onlyNew ? 'new' : '');
 	set('selected', filters.layout === 'map' ? filters.selected : '');
 	return next;
 }
 
 /**
- * True when the source or type filter narrows the feed. The view, the layout
- * and the selected listing are not filters.
+ * True when a filter narrows the feed. The view, the layout and the
+ * selected listing are not filters.
  */
 export function hasFilters(filters: FeedFilters): boolean {
-	return Boolean(filters.source || filters.type || filters.showHidden || filters.noPosition);
+	return Boolean(
+		filters.source || filters.type || filters.showHidden || filters.noPosition || filters.onlyNew
+	);
 }
 
 export const NO_FILTERS: Omit<FeedFilters, 'view' | 'layout' | 'selected'> = {
 	source: '',
 	type: '',
 	showHidden: false,
-	noPosition: false
+	noPosition: false,
+	onlyNew: false
 };

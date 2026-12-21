@@ -10,6 +10,46 @@ Tryck på en bild på en bostads sida för att se den över hela skärmen.
 
 Lappen på första bilden säger hur många bilder bostaden har, och en bostad utan bilder säger det. Svep eller använd pilarna för att bläddra. Stäng med krysset, genom att dra bilden nedåt, med telefonens tillbaka eller genom att trycka bredvid bilden; du kommer tillbaka till bilden du tittade på. Appen hämtar en större version av bilden där källan har en, i den storlek skärmen behöver, och visar den mindre bilden medan den större laddar.
 
+## 2026-12-21 — Fixed — Annonsen sparas bara en gång
+
+Medan en ny annons sparas står det Sparar… på knappen, och ett andra tryck sparar den inte en gång till.
+
+Likadant visar Fyll i från texten att texten läses.
+
+## 2026-12-21 — Improved — Tydligare fel när en annons inte sparas
+
+När en annons inte går att spara står det nu under varje fält vad som är fel, till exempel att hyran ska vara ett heltal.
+
+Överst listas fälten som behöver rättas, med länkar till dem, och markören hamnar i det första. Belopp som skrivs med enheten, som ”8 500 kr” eller ”8500:-”, godtas nu.
+
+## 2026-12-21 — Fixed — Inklistrade annonser går att spara direkt
+
+En inklistrad eller delad annons får nu en rubrik från inläggets första rad, så att den går att spara utan att du skriver något.
+
+Står det en gata i inlägget fylls adressen i, och nämns ett av era sökområden fylls området i. Förut fick nästan varje inklistrat inlägg felet att adress eller rubrik saknades. Det du redan har skrivit i fälten skrivs inte längre över när du trycker Fyll i från texten.
+
+Spec: 5.
+
+## 2026-12-21 — Added — Dela en annons till Flyttapp
+
+Ett inlägg från en Facebook-grupp blir en annons utan att du behöver kopiera och klistra in.
+
+På Android trycker du Dela på inlägget och väljer Flyttapp, så öppnas Lägg till med texten och länken ifyllda; appen måste vara installerad, och det fungerar inte på iPhone. På datorn drar du knappen under Snabbare från Facebook på Lägg till till bokmärkesfältet, markerar texten i ett inlägg och klickar på bokmärket. Du kontrollerar alltid fälten innan något sparas.
+
+Har ni redan en annons med samma länk säger appen det och länkar till den, så att samma inlägg inte blir två annonser. Vill du ändå spara trycker du Spara ändå.
+
+Spec: 5.
+
+## 2026-12-21 — Improved — Se vad som är nytt i flödet
+
+Det är lättare att se vad som har kommit: tryck på Nya överst i Bostäder för att bara se de nya bostäderna.
+
+En bostad räknas som ny om den kom efter ditt förra besök, och alltid ett dygn, så märkningen Ny försvinner inte bara för att du tittade in snabbt. Välj Nyast först för att sortera efter när bostäderna dök upp. På telefonen tar knapparna ovanför listan mindre plats: vikter och filter öppnas från knappen bredvid sökfältet, i ett blad över listan, så att du ser hur den sorteras om. Där kan du också dölja alla bostäder under en viss poäng på en gång.
+
+Allt går att ångra längst ner på skärmen, även Spara och Rensa allt, och Dölj står längre ifrån Spara.
+
+Spec: 7.2. PR: #166.
+
 ## 2026-12-21 — Improved — Meddelandet till hyresvärden
 
 Meddelandet på en bostad minns din mall och ditt språk och visar hela brevet först.
