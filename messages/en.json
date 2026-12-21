@@ -181,6 +181,7 @@
 	"listing_photos_many": "photos",
 	"listing_no_photos": "No photos",
 	"listing_photo_score": "Score {score}",
+	"listing_photo_saving": "Saving…",
 	"listing_photo_save_failed": "Could not save. Try again.",
 	"listing_available_from": "available from {date}",
 	"listing_over_budget": "Over budget",

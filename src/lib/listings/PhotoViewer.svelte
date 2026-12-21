@@ -556,6 +556,25 @@
 		}
 	}
 
+	/* A phone on its side has little height to spare: the listing and the
+	   bar share one row under the photo, the lamplight rule across both. */
+	@media (hover: none) and (orientation: landscape) and (max-height: 32rem) {
+		.viewer[open] {
+			grid-template-columns: minmax(0, 1fr) auto;
+			grid-template-rows: minmax(0, 1fr) auto;
+			grid-template-areas: 'track track' 'context bar';
+		}
+
+		.context {
+			align-self: stretch;
+			display: grid;
+			align-items: center;
+			padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom))
+				max(0.75rem, env(safe-area-inset-left));
+			border-top: 4px solid var(--color-rule);
+		}
+	}
+
 	@media (prefers-reduced-motion: reduce) {
 		.viewer[open] {
 			animation: none;

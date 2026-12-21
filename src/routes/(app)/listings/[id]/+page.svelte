@@ -90,7 +90,7 @@
 	let gallery: HTMLDivElement | undefined = $state();
 
 	/** Saving from the photo viewer: pending while the request runs, failed when it did not save. */
-	let photoSave = $state<'idle' | 'pending' | 'failed'>('idle');
+	let photoSave = $state<'idle' | 'pending' | 'failed' | 'saved'>('idle');
 
 	/** Back from the photos: the strip shows, and focuses, the photo the viewer was on. */
 	function returnToPhoto(at: number) {
@@ -294,17 +294,18 @@
 		>
 			{#snippet context()}
 				<div class="photo-context">
-					<!-- The key tag in miniature: the score in carbon and the street sign. -->
+					<!-- The key tag in miniature: the score in carbon, the rent and the street
+					     sign. The hidden commas let a screen reader pause between them. -->
 					<p class="photo-tag">
 						<span class="photo-tag-score">
 							<span aria-hidden="true">{result.score}</span>
-							<span class="visually-hidden">{m.listing_photo_score({ score: result.score })}</span>
+							<span class="visually-hidden">{m.listing_photo_score({ score: result.score })},</span>
 						</span>
 						{#if listing.rent_sek != null}
 							<!-- "8 450 kr" fits beside the address; a screen reader hears the month too. -->
 							<span class="photo-tag-rent">
 								<span aria-hidden="true">{formatAmount(listing.rent_sek)}</span>
-								<span class="visually-hidden">{formatRent(listing.rent_sek)}</span>
+								<span class="visually-hidden">{formatRent(listing.rent_sek)},</span>
 							</span>
 						{/if}
 						<span class="photo-tag-name">{listingName(listing)}</span>
@@ -321,7 +322,7 @@
 								photoSave = 'pending';
 								return async ({ result: outcome, update }) => {
 									await update({ reset: false });
-									photoSave = outcome.type === 'success' ? 'idle' : 'failed';
+									photoSave = outcome.type === 'success' ? 'saved' : 'failed';
 									if (outcome.type === 'success') glow.lightUp();
 								};
 							}}
@@ -329,11 +330,17 @@
 							<input type="hidden" name="status" value="saved" />
 							<button type="submit" class="save-button" aria-disabled={photoSave === 'pending'}>
 								<svg viewBox="0 0 12 16" aria-hidden="true"><path d="M1 1h10v14l-5-4-5 4z" /></svg>
-								{m.feed_save()}
+								{photoSave === 'pending' ? m.listing_photo_saving() : m.feed_save()}
 							</button>
 						</form>
 					{:else}
-						<span class="stamp status photo-status" role="status">
+						<!-- Saved here, the stamp lands: the header's lamp is under the photos. -->
+						<span
+							class="stamp status photo-status"
+							class:ended={selectedStatus === 'rejected' || selectedStatus === 'declined'}
+							class:land={photoSave === 'saved'}
+							role="status"
+						>
 							{statusLabel[selectedStatus]()}
 						</span>
 					{/if}
@@ -1115,13 +1122,15 @@
 		border-radius: var(--radius);
 	}
 
+	/* Carbon-large, as on the key tag's stub, set tight to keep the tag low. */
 	.photo-tag-score {
 		display: grid;
 		place-items: center;
-		padding: 0.25rem 0.55rem;
+		padding: 0 0.5rem;
 		border-right: 2px dashed var(--color-keyline);
 		font-family: var(--font-carbon);
-		font-size: 1.3rem;
+		font-size: 1.9rem;
+		line-height: 1;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 		color: var(--color-carbon);
@@ -1190,10 +1199,24 @@
 		cursor: progress;
 	}
 
-	/* On the shell, the stamp is drawn in the shell's own light text. */
+	/* On the shell, the stamp is drawn in the shell's own light text; an
+	   ended application keeps the feed's red, lifted toward that text so it
+	   reads on the dark ground. */
 	.photo-status {
 		justify-self: end;
 		color: var(--color-shell-text);
+	}
+
+	.stamp.photo-status.ended {
+		color: color-mix(in srgb, var(--color-error) 35%, var(--color-shell-text));
+	}
+
+	/* Wide screens: the tag and Save side by side under the photo, not at
+	   opposite edges of the window. */
+	@media (min-width: 48rem) {
+		.photo-context {
+			justify-content: center;
+		}
 	}
 
 	/* A failed save is a warning slip across the row, as everywhere else. */
