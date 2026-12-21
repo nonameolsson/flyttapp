@@ -252,6 +252,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   listings, status history and notes in `src/lib/server/listing-chat.ts`
   (as the member, RLS) and the filtering, instructions and the answer's
   Markdown subset in `src/lib/listings/ask.ts`. Nothing of a chat is stored.
+  It can also suggest a status, a viewing time or a note (issue #157):
+  `src/lib/server/listing-actions.ts` holds those tools and `actionApproval()`,
+  so each waits for the member's tap on `ActionCard.svelte` before it runs;
+  `src/lib/listings/ask-actions.ts` has their input and the cards' state. A new
+  tool that writes must be listed in `actionApproval()`. Saves go through
+  `src/lib/server/listing-changes.ts`, shared with the feed and listing page.
   The third is wishes from a description (issue #158): on the wizard's
   wishes step and under Sökning > Önskemål a member describes what they want,
   `src/lib/server/describe-wishes.ts` (the `describe` form action on both

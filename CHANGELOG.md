@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Added — Låt chatten föreslå ändringar
+
+Under Fråga om bostäderna kan svaret nu föreslå en status, en visningstid eller en anteckning, och du godkänner med ett tryck.
+
+Skriv till exempel att ni har visning på torsdag klockan 17. Ett kort visar vilken bostad det gäller och exakt vad som ändras. Inget sparas förrän du godkänner det. Chatten kan aldrig dölja eller ta bort bostäder.
+
+Spec: 7.17.
+
 ## 2026-12-21 — Improved — Se vad som saknas i poängen
 
 På en bostads sida står det nu vid poängen hur många uppgifter som saknas, som i flödet.

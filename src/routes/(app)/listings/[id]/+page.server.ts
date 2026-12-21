@@ -13,6 +13,7 @@ import { parseRatingForm, splitRatings } from '#lib/ratings.ts';
 import { summaryIn, type ShownSummary } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
+import { saveNote, saveStatus } from '#lib/server/listing-changes.ts';
 import { ensureListingSummary, textHash } from '#lib/server/listing-summary.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
 import type { ListingRedFlag } from '#lib/supabase/database.types.ts';
@@ -168,13 +169,8 @@ export const actions: Actions = {
 		);
 		if (!change) return fail(400, { statusError: true });
 
-		const { error: saveError } = await locals.supabase
-			.from('listing_status')
-			.insert({ listing_id: params.id, ...change });
-		if (saveError) {
-			console.error('Saving status failed', saveError);
+		if (!(await saveStatus(locals.supabase, params.id, change)))
 			return fail(500, { statusError: true });
-		}
 		return { statusSaved: true };
 	},
 
@@ -182,13 +178,7 @@ export const actions: Actions = {
 		const body = parseNoteForm(await request.formData());
 		if (!body) return fail(400, { noteError: true });
 
-		const { error: saveError } = await locals.supabase
-			.from('listing_note')
-			.insert({ listing_id: params.id, body });
-		if (saveError) {
-			console.error('Saving note failed', saveError);
-			return fail(500, { noteError: true });
-		}
+		if (!(await saveNote(locals.supabase, params.id, body))) return fail(500, { noteError: true });
 		return { noteSaved: true };
 	},
 
