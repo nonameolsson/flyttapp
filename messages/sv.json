@@ -1484,5 +1484,22 @@
 	"admin_listings_restore": "Ångra borttagningen",
 	"admin_listings_removed_done": "Bostaden är markerad som borttagen.",
 	"admin_listings_restored_done": "Borttagningen är ångrad.",
-	"error_only_source": "Bostaden har bara en källa, så det finns inget att dela av."
+	"error_only_source": "Bostaden har bara en källa, så det finns inget att dela av.",
+	"error_account_not_found": "Det finns inget konto med den e-postadressen.",
+	"error_already_admin": "Kontot är redan administratör.",
+	"error_last_admin": "Den sista administratören kan inte tas bort.",
+	"admin_nav_admins": "Administratörer",
+	"admin_admins_intro": "De som kan öppna Admin. En administratör ser alla hushåll, deras sökområden och konton, men inte deras annonser, anteckningar eller ekonomi.",
+	"admin_admins_list_title": "Administratörer",
+	"admin_admins_since": "Administratör sedan {date}",
+	"admin_admins_you": "Du",
+	"admin_admins_remove": "Ta bort",
+	"admin_admins_remove_self": "Ta bort mig",
+	"admin_admins_remove_self_hint": "Tar du bort dig själv försvinner Admin för dig direkt.",
+	"admin_admins_last_hint": "Det måste alltid finnas minst en administratör.",
+	"admin_admins_add_title": "Lägg till administratör",
+	"admin_admins_add_hint": "Personen behöver ha ett konto i appen. Skriv e-postadressen hen loggar in med.",
+	"admin_admins_add_button": "Lägg till",
+	"admin_admins_added": "{email} är nu administratör.",
+	"admin_admins_removed": "Administratören togs bort."
 }

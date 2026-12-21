@@ -22,7 +22,10 @@ const DATABASE_ERRORS = {
 	landlord_exists: () => m.error_landlord_exists(),
 	too_many_suggestions: () => m.error_too_many_suggestions(),
 	queue_member_not_in_household: () => m.error_queue_member_not_in_household(),
-	only_source: () => m.error_only_source()
+	only_source: () => m.error_only_source(),
+	account_not_found: () => m.error_account_not_found(),
+	already_admin: () => m.error_already_admin(),
+	last_admin: () => m.error_last_admin()
 } as const;
 
 export type DatabaseErrorCode = keyof typeof DATABASE_ERRORS;

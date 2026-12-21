@@ -41,6 +41,11 @@
 			attention: data.pendingSuggestions
 		},
 		{
+			route: '/(app)/admin/admins',
+			href: resolve('/(app)/admin/admins'),
+			label: m.admin_nav_admins()
+		},
+		{
 			route: '/(app)/admin/health',
 			href: resolve('/(app)/admin/health'),
 			label: m.admin_nav_health(),

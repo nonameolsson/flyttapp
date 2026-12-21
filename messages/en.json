@@ -1484,5 +1484,22 @@
 	"admin_listings_restore": "Undo the removal",
 	"admin_listings_removed_done": "The listing is marked as removed.",
 	"admin_listings_restored_done": "The removal is undone.",
-	"error_only_source": "The listing has only one source, so there is nothing to split off."
+	"error_only_source": "The listing has only one source, so there is nothing to split off.",
+	"error_account_not_found": "There is no account with that email address.",
+	"error_already_admin": "The account is already an admin.",
+	"error_last_admin": "The last admin cannot be removed.",
+	"admin_nav_admins": "Admins",
+	"admin_admins_intro": "The people who can open Admin. An admin sees every household, its search areas and accounts, but not its listings, notes or finances.",
+	"admin_admins_list_title": "Admins",
+	"admin_admins_since": "Admin since {date}",
+	"admin_admins_you": "You",
+	"admin_admins_remove": "Remove",
+	"admin_admins_remove_self": "Remove me",
+	"admin_admins_remove_self_hint": "If you remove yourself, Admin disappears for you right away.",
+	"admin_admins_last_hint": "There must always be at least one admin.",
+	"admin_admins_add_title": "Add an admin",
+	"admin_admins_add_hint": "The person needs an account in the app. Enter the email address they sign in with.",
+	"admin_admins_add_button": "Add",
+	"admin_admins_added": "{email} is now an admin.",
+	"admin_admins_removed": "The admin was removed."
 }
