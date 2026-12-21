@@ -2167,6 +2167,7 @@ button.link.search-clear {
 	--cut: 0.95rem; /* 45° corner cut, measured from the corner along the diagonal */
 	--hole: 0.36rem;
 	--hole-x: 0.95rem;
+	--hole-y: 50%;
 	position: relative;
 	display: grid;
 	grid-template-columns: var(--stub) 1fr;
@@ -2174,7 +2175,7 @@ button.link.search-clear {
 	border-radius: var(--radius);
 	background:
 		radial-gradient(
-			circle at var(--hole-x) 50%,
+			circle at var(--hole-x) var(--hole-y),
 			#0000 calc(var(--hole) + 0.5px),
 			var(--color-keyline) calc(var(--hole) + 1px) calc(var(--hole) + 2px),
 			#0000 calc(var(--hole) + 2.5px)
@@ -2197,9 +2198,13 @@ button.link.search-clear {
 	mask:
 		linear-gradient(135deg, #0000 var(--cut), #000 0),
 		linear-gradient(45deg, #0000 var(--cut), #000 0),
-		radial-gradient(circle at var(--hole-x) 50%, #0000 var(--hole), #000 calc(var(--hole) + 0.5px));
+		radial-gradient(
+			circle at var(--hole-x) var(--hole-y),
+			#0000 var(--hole),
+			#000 calc(var(--hole) + 0.5px)
+		);
 	mask-composite: intersect;
-	transform-origin: var(--hole-x) 50%;
+	transform-origin: var(--hole-x) var(--hole-y);
 }
 
 /* A signed home: the tag is the household's own, filled with the shell colour */
@@ -2521,40 +2526,6 @@ button.link.search-clear {
 	margin-top: 0.2rem;
 }
 
-/* The missing-data badge opens the score breakdown; its tap area reaches
-   above and below the badge, so a thumb finds it. */
-.coupon-cost button.badge {
-	position: relative;
-	display: inline-flex;
-	align-items: center;
-	min-height: 1.75rem;
-	background: transparent;
-	color: var(--color-muted);
-	font-size: 0.85rem;
-	padding: 0.05rem 0.45rem;
-	border: 1px dashed var(--color-border);
-	cursor: pointer;
-}
-
-.coupon-cost button.badge::after {
-	content: '';
-	position: absolute;
-	inset: -0.4rem -0.2rem;
-}
-
-.coupon-cost button.badge[aria-expanded='true'] {
-	background: color-mix(in srgb, var(--color-keyline) 8%, transparent);
-	color: var(--color-text);
-}
-
-@media (hover: hover) {
-	.coupon-cost button.badge:hover {
-		background: color-mix(in srgb, var(--color-keyline) 8%, transparent);
-		color: var(--color-text);
-	}
-}
-
-/* Above the missing-data badge's tap area, which can reach into this row once it wraps */
 .coupon-actions {
 	position: relative;
 	z-index: 1;

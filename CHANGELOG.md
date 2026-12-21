@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Improved — Se vad som saknas i poängen
+
+På en bostads sida står det nu vid poängen hur många uppgifter som saknas, som i flödet.
+
+Tryck på poängen så står det först vilka de är. Den röda knappen Saknar uppgifter, som inte gick att läsa, är borta. Bara det du själv har gett vikt räknas som saknat, även i flödet.
+
+Spec: 7.2.
+
 ## 2026-12-21 — Fixed — AI-utkastets ruta ligger inte längre i vägen
 
 Rutan om att texten är ett utkast från AI ligger nu ovanför meddelandet i stället för att täcka sidan.

@@ -309,7 +309,7 @@ export function scoreListing(
 	return {
 		score,
 		factors,
-		missing: factors.filter((f) => f.missing).map((f) => f.factor),
+		missing: factors.filter((f) => f.missing && !f.unused).map((f) => f.factor),
 		overBudget: effectiveRent !== null && effectiveRent > prefs.rent_max,
 		hidden,
 		effectiveRent,
