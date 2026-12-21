@@ -8,9 +8,7 @@ import {
 import type { AreaCenter } from '#lib/area.ts';
 import { bestColumns } from '#lib/listings/compare.ts';
 import {
-	formatAmount,
 	formatNumber,
-	formatRent,
 	formatShortDate,
 	formatShortDateTime,
 	statusLabel
@@ -53,6 +51,10 @@ export type CompareRow = {
 	best: number[];
 	/** The values are words rather than one figure. */
 	words?: boolean;
+	/** The unit of every value, shown once beside the label. */
+	unit?: string;
+	/** A remark under a home's value, such as a rent over the reader's limit. */
+	remarks?: (string | null)[];
 	/** What an unknown value says here, when "missing" would be wrong. */
 	missing?: string;
 };
@@ -117,15 +119,20 @@ function numbers(
 	label: string,
 	values: (number | null | undefined)[],
 	format: (value: number) => string,
-	better: 'high' | 'low'
+	better: 'high' | 'low',
+	unit?: string
 ): CompareRow {
 	return {
 		key,
 		label,
+		unit,
 		values: values.map((n) => (typeof n === 'number' ? format(n) : null)),
 		best: [...bestColumns(values, better)]
 	};
 }
+
+/** Kronor without the unit, which stands beside the row's label. */
+const kronor = (value: number) => formatNumber(Math.round(value));
 
 function outdoor({ garden, balcony }: CompareListing): string | null {
 	if (garden && balcony) return `${m.listing_field_garden()}, ${m.listing_field_balcony()}`;
@@ -209,27 +216,32 @@ export function compareRows(
 				'high'
 			)
 		),
-		numbers(
-			'rent',
-			m.listing_field_rent(),
-			listings.map((l) => l.rent_sek),
-			formatRent,
-			'low'
-		),
+		{
+			...numbers(
+				'rent',
+				m.listing_field_rent(),
+				listings.map((l) => l.rent_sek),
+				kronor,
+				'low',
+				m.unit_sek_month()
+			),
+			remarks: scores[0].map((scored) => (scored.overBudget ? m.compare_over_limit() : null))
+		},
 		{
 			...numbers(
 				'cost',
 				m.cost_title(),
 				cost.map((c) => c?.total),
-				formatRent,
-				'low'
+				kronor,
+				'low',
+				m.unit_sek_month()
 			),
 			// "at least" when part of the cost is unknown.
 			values: cost.map((c) =>
 				c
 					? c.incomplete
-						? m.compare_at_least({ amount: formatRent(c.total) })
-						: formatRent(c.total)
+						? m.compare_at_least({ amount: kronor(c.total) })
+						: kronor(c.total)
 					: null
 			)
 		},
@@ -237,8 +249,9 @@ export function compareRows(
 			'move_in_cost',
 			m.move_in_title(),
 			listings.map((l) => moveInCost(l, costs)?.total),
-			formatAmount,
-			'low'
+			kronor,
+			'low',
+			m.compare_unit_sek()
 		),
 		numbers(
 			'rooms',
@@ -251,8 +264,9 @@ export function compareRows(
 			'size',
 			m.listing_field_size(),
 			listings.map((l) => l.size_m2),
-			(v) => `${formatNumber(v)} m²`,
-			'high'
+			formatNumber,
+			'high',
+			'm²'
 		),
 		...known(words('outdoor', m.factor_outdoor(), listings.map(outdoor))),
 		...known(words('condition', m.factor_condition(), listings.map(condition))),
@@ -265,10 +279,11 @@ export function compareRows(
 		),
 		numbers(
 			'distance',
-			m.listing_field_distance(),
+			m.compare_distance(),
 			scores[0].map((scored) => scored.distanceKm),
-			(km) => m.listing_distance({ km: formatNumber(km) }),
-			'low'
+			formatNumber,
+			'low',
+			'km'
 		),
 		...travel.map(({ place, mode, minutes }, i) => ({
 			...numbers(
@@ -383,7 +398,10 @@ export function layoutRows(rows: readonly CompareRow[]): {
 	const same: CompareRow[] = [];
 	for (const row of rows) {
 		const key = groupOf(row.key);
-		if (key !== 'score' && row.values.every((value) => value === row.values[0])) {
+		const equal =
+			row.values.every((value) => value === row.values[0]) &&
+			(row.remarks ?? []).every((remark) => remark === row.remarks?.[0]);
+		if (key !== 'score' && equal) {
 			same.push(row);
 			continue;
 		}

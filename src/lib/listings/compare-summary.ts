@@ -113,7 +113,7 @@ export function comparePrompt(input: {
 		'<table>',
 		...input.rows.map(
 			(row) =>
-				`[${row.key}] ${oneLine(row.label)} | ${row.values
+				`[${row.key}] ${oneLine(row.label)}${row.unit ? ` (${row.unit})` : ''} | ${row.values
 					.map((value, i) => `${homes[i]}: ${value === null ? 'unknown' : oneLine(value)}`)
 					.join(' | ')}`
 		),

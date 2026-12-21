@@ -127,6 +127,16 @@ describe('compareRows', () => {
 		expect(row({}, 'condition')).toBeUndefined();
 	});
 
+	it("keeps the units beside the labels and flags a rent over the reader's limit", () => {
+		const over = { listings: [home('a', { rent_sek: 10500 }), home('b')] };
+		expect(row(over, 'rent')).toMatchObject({
+			unit: 'kr/mån',
+			values: [expect.stringMatching(/^10\s500$/), expect.stringMatching(/^9\s000$/)],
+			remarks: ['över din gräns', null]
+		});
+		expect(row({}, 'size')).toMatchObject({ unit: 'm²', values: ['70', '70'] });
+	});
+
 	it('tells no route from not computed yet', () => {
 		const travel = [
 			{ place: 'Jobbet', mode: 'cycling' as const, minutes: [12, null] },
@@ -210,7 +220,7 @@ describe('comparePrompt', () => {
 
 	it('sends the rows by key and what each member weighs, most first', () => {
 		const text = prompt();
-		expect(text).toMatch(/\[rent\] .*Storgatan 1: 9\s000.*Hamnvägen 8: 7\s500/);
+		expect(text).toMatch(/\[rent\] Hyra \(kr\/mån\) \| Storgatan 1: 9\s000.*Hamnvägen 8: 7\s500/);
 		expect(text).toContain('<member who="the reader">\nHighest rent: 10000');
 		const sam = text.slice(text.indexOf('<member name="Sam">'));
 		expect(sam).toContain(

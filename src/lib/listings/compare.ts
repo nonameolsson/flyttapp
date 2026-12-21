@@ -16,6 +16,20 @@ export function parseCompareIds(value: string | null): string[] {
 	return ids;
 }
 
+/** The feed's URL parameter with the listings picked to compare. */
+export const COMPARE_PARAM = 'compare';
+
+/** Writes the picked listings into a copy of the feed's query. */
+export function comparePicksToUrl(
+	params: Pick<URLSearchParams, 'toString'>,
+	picked: readonly string[]
+): URLSearchParams {
+	const next = new URLSearchParams(params.toString());
+	if (picked.length > 0) next.set(COMPARE_PARAM, picked.join(','));
+	else next.delete(COMPARE_PARAM);
+	return next;
+}
+
 /** Adds or removes an id from the picked set; adding past the limit does nothing. */
 export function togglePicked(picked: readonly string[], id: string): string[] {
 	if (picked.includes(id)) return picked.filter((p) => p !== id);

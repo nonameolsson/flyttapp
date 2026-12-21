@@ -20,6 +20,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		ids: ids.join(','),
 		columns: compared.columns,
 		rows: compared.rows,
+		/** Homes asked for that the household no longer has. */
+		missing: ids.length - compared.columns.length,
 		summaryAvailable: summaryAvailable && compared.columns.length > 1
 	};
 };
