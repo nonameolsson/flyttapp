@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { sourceLabel } from '#lib/listings/labels.ts';
+	import { fetchErrorKind, type FetchErrorKind, type SourceState } from '#lib/source-status.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { FetchedSourceName } from '#lib/supabase/database.types.ts';
@@ -22,6 +23,39 @@
 	const source = (name: string) =>
 		landlordNames.get(name) ??
 		(name in sourceLabel ? sourceLabel[name as FetchedSourceName]() : name);
+
+	/** What each kind of failure means, and what an admin can do about it. */
+	const errorTitle: Record<FetchErrorKind, () => string> = {
+		unknown_source: m.admin_err_unknown_source_title,
+		saving: m.admin_err_saving_title,
+		database_read: m.admin_err_database_read_title,
+		blocked: m.admin_err_blocked_title,
+		moved: m.admin_err_moved_title,
+		site_down: m.admin_err_site_down_title,
+		layout: m.admin_err_layout_title,
+		network: m.admin_err_network_title,
+		other: m.admin_err_other_title
+	};
+	const errorFix = (kind: FetchErrorKind, name: string): string =>
+		({
+			unknown_source: () => m.admin_err_unknown_source_fix({ source: name }),
+			saving: m.admin_err_saving_fix,
+			database_read: m.admin_err_database_read_fix,
+			blocked: m.admin_err_blocked_fix,
+			moved: m.admin_err_moved_fix,
+			site_down: m.admin_err_site_down_fix,
+			layout: m.admin_err_layout_fix,
+			network: m.admin_err_network_fix,
+			other: m.admin_err_other_fix
+		})[kind]();
+
+	const stateLabel: Record<SourceState, () => string> = {
+		ok: m.admin_state_ok,
+		failing: m.admin_state_failing,
+		paused: m.admin_state_paused,
+		unused: m.admin_state_unused,
+		waiting: m.admin_state_waiting
+	};
 
 	const pausedNames = $derived(new Set(data.paused.map((pause) => pause.source)));
 	/** Sources that can be paused: every known one not already paused. */
@@ -55,6 +89,75 @@
 </svelte:head>
 
 <h1>{m.admin_nav_fetch()}</h1>
+
+<section class="card" aria-labelledby="admin-status">
+	<h2 id="admin-status">{m.admin_status_title()}</h2>
+	<p class="muted small">{m.admin_status_hint()}</p>
+	{#if data.sourceStatus.length === 0}
+		<p class="muted">{m.admin_status_empty()}</p>
+	{:else}
+		<div class="table-wrap">
+			<table class="admin-table status-table">
+				<thead>
+					<tr>
+						<th scope="col">{m.admin_col_source()}</th>
+						<th scope="col">{m.admin_col_state()}</th>
+						<th scope="col">{m.admin_col_last_ok()}</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each data.sourceStatus as status (status.source)}
+						{@const explained =
+							status.kind && (status.state === 'failing' || status.state === 'unused')}
+						<tr class:has-detail={explained}>
+							<th scope="row">{source(status.source)}</th>
+							<td>
+								<span
+									class="state"
+									class:error={status.state === 'failing'}
+									class:success={status.state === 'ok'}
+									class:muted={status.state !== 'failing' && status.state !== 'ok'}
+								>
+									{stateLabel[status.state]()}
+								</span>
+							</td>
+							<td class="nowrap">
+								{status.lastOkAt ? formatTime(status.lastOkAt) : m.admin_last_ok_never()}
+							</td>
+						</tr>
+						{#if explained && status.kind}
+							<tr class="detail">
+								<td colspan="3">
+									{#if status.state === 'failing'}
+										<p class="detail-title error">{errorTitle[status.kind]()}</p>
+										{#if status.failingSince}
+											<p class="small muted">
+												{m.admin_failing_streak({
+													count: status.failuresInRow,
+													since: formatTime(status.failingSince)
+												})}
+											</p>
+										{/if}
+										<p class="small">
+											<strong>{m.admin_error_fix()}:</strong>
+											{errorFix(status.kind, status.source)}
+										</p>
+									{:else}
+										<p class="small muted">{m.admin_unused_note()}</p>
+									{/if}
+									<details class="small">
+										<summary>{m.admin_error_raw()}</summary>
+										<code>{status.error}</code>
+									</details>
+								</td>
+							</tr>
+						{/if}
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	{/if}
+</section>
 
 <section class="card" aria-labelledby="admin-fetch">
 	<h2 id="admin-fetch">{m.admin_fetch_title()}</h2>
@@ -102,7 +205,8 @@
 									<td class="figure">{result.new}</td>
 									<td>
 										{#if result.error}
-											<span class="error">{result.error}</span>
+											<span class="error">{errorTitle[fetchErrorKind(result.error)]()}</span>
+											<span class="raw muted small">{result.error}</span>
 										{:else if result.paused}
 											<span class="muted">{m.admin_paused_short()}</span>
 										{:else if result.skipped}
@@ -213,7 +317,8 @@
 							<td class="figure">{run.new ?? '–'}</td>
 							<td>
 								{#if run.errors}
-									<span class="error">{run.errors}</span>
+									<span class="error">{errorTitle[fetchErrorKind(run.errors)]()}</span>
+									<span class="raw muted small">{run.errors}</span>
 								{:else if run.skipped === 'paused'}
 									<span class="muted">{m.admin_paused_short()}</span>
 								{:else if run.found === null}
@@ -241,5 +346,44 @@
 
 	.run-form label {
 		flex: 1 1 12rem;
+	}
+
+	/* A failing source's explanation sits under its row, as part of it. */
+	.status-table tr.has-detail > * {
+		border-bottom: none;
+	}
+
+	.detail td {
+		padding-top: 0;
+	}
+
+	.detail p {
+		margin: 0 0 0.35rem;
+		max-width: 60ch;
+	}
+
+	.detail-title {
+		font-weight: 700;
+	}
+
+	.detail code {
+		display: block;
+		margin-top: 0.25rem;
+		overflow-wrap: anywhere;
+		white-space: pre-wrap;
+	}
+
+	/* A failed run's result keeps whole words; the table scrolls on a phone instead. */
+	.admin-table td:has(> .raw) {
+		min-width: 12rem;
+	}
+
+	.admin-table td:has(> .raw) .error,
+	.raw {
+		overflow-wrap: break-word;
+	}
+
+	.raw {
+		display: block;
 	}
 </style>

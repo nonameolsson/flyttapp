@@ -182,6 +182,16 @@ function keysFor(adapter: SourceAdapter, areas: SourceArea[]): string[] {
 }
 
 /**
+ * The sources the next hourly fetch will ask: those that some household's
+ * search areas use (a source no area uses is skipped and not logged).
+ */
+export function sourcesInUse(adapters: SourceAdapter[], households: HouseholdAreas[]): string[] {
+	return adapters
+		.filter((adapter) => households.some((household) => keysFor(adapter, household.areas).length))
+		.map((adapter) => adapter.name);
+}
+
+/**
  * Runs every source once and saves the results. Each source is fetched once
  * per distinct key (for Qasa, per area id), and each household receives only
  * the listings for its own areas; a household that no longer covers a source
