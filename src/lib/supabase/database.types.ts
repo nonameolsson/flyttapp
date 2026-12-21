@@ -1263,6 +1263,11 @@ export type Database = {
 				Args: { p_mode: TravelMode; p_places?: string[]; p_listings?: string[] | null };
 				Returns: { listing_id: string; minutes: (number | null)[] }[];
 			};
+			/** The other member's scoring preferences, for the compare page (spec 6, 7.3). */
+			compare_preferences: {
+				Args: never;
+				Returns: ComparePreferences[];
+			};
 			/** The household's ratings of these listings; the other member's values only once the caller has rated (spec 7.15). */
 			/** Server only (secret key): live listings without a current AI summary. */
 			pending_listing_summaries: {
@@ -1346,6 +1351,31 @@ export type Database = {
 
 export type Profile = Database['public']['Tables']['profile']['Row'];
 export type Household = Database['public']['Tables']['household']['Row'];
+/** What public.compare_preferences() returns: only what the score is computed from. */
+export type ComparePreferences = Pick<
+	UserPreferences,
+	| 'user_id'
+	| 'weight_price'
+	| 'weight_size'
+	| 'weight_freshness'
+	| 'weight_condition'
+	| 'weight_outdoor'
+	| 'weight_distance'
+	| 'weight_move_in'
+	| 'weight_commute'
+	| 'commute_mode'
+	| 'commute_target_min'
+	| 'commute_max_min'
+	| 'commute_place_ids'
+	| 'rent_min'
+	| 'rent_max'
+	| 'over_budget_pct'
+	| 'include_utilities'
+	| 'radius_km'
+	| 'rooms_min'
+	| 'rooms_max'
+	| 'target_move_in'
+>;
 export type UserPreferences = Database['public']['Tables']['user_preferences']['Row'];
 export type HouseholdInvitation = Database['public']['Tables']['household_invitation']['Row'];
 export type Listing = Database['public']['Tables']['listing']['Row'];

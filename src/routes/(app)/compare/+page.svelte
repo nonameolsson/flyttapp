@@ -1,155 +1,18 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
-	import {
-		formatAmount,
-		formatNumber,
-		formatRent,
-		formatShortDate,
-		formatShortDateTime,
-		listingName,
-		statusLabel
-	} from '#lib/listings/labels.ts';
-	import { bestColumns } from '#lib/listings/compare.ts';
-	import { scoreListing } from '#lib/scoring.ts';
-	import { monthlyCost, moveInCost } from '#lib/costs.ts';
 	import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 
-	const now = new Date();
-	let timeZone = $derived(data.preferences.time_zone);
+	let rowLabels = $derived(new Map(data.rows.map((row) => [row.key, row.label])));
 
-	let columns = $derived(
-		data.listings.map((listing) => ({
-			listing,
-			name: listingName(listing),
-			result: scoreListing(listing, data.preferences, data.areas, now),
-			cost: monthlyCost(listing, data.costs),
-			moveIn: moveInCost(listing, data.costs)
-		}))
-	);
+	// ---- The AI summary of the differences (issue #161) ----
 
-	type Row = {
-		label: string;
-		values: (string | null)[];
-		/** Numbers behind the values, to mark the best one. */
-		best?: Set<number>;
-	};
-
-	function row(
-		label: string,
-		numbers: (number | null | undefined)[],
-		format: (value: number) => string,
-		better?: 'high' | 'low'
-	): Row {
-		return {
-			label,
-			values: numbers.map((n) => (typeof n === 'number' ? format(n) : null)),
-			best: better ? bestColumns(numbers, better) : undefined
-		};
-	}
-
-	function date(value: string | null): string | null {
-		return value ? formatShortDate(value, timeZone, now) : null;
-	}
-
-	let rows = $derived<Row[]>([
-		row(
-			m.listing_box_score(),
-			columns.map((c) => c.result.score),
-			String,
-			'high'
-		),
-		row(
-			m.listing_field_rent(),
-			columns.map((c) => c.listing.rent_sek),
-			formatRent,
-			'low'
-		),
-		{
-			...row(
-				m.cost_title(),
-				columns.map((c) => c.cost?.total),
-				formatRent,
-				'low'
-			),
-			// "at least" when part of the cost is unknown.
-			values: columns.map((c) =>
-				c.cost
-					? c.cost.incomplete
-						? m.compare_at_least({ amount: formatRent(c.cost.total) })
-						: formatRent(c.cost.total)
-					: null
-			)
-		},
-		row(
-			m.move_in_title(),
-			columns.map((c) => c.moveIn?.total),
-			formatAmount,
-			'low'
-		),
-		row(
-			m.listing_field_rooms(),
-			columns.map((c) => c.listing.rooms),
-			formatNumber,
-			'high'
-		),
-		row(
-			m.listing_field_size(),
-			columns.map((c) => c.listing.size_m2),
-			(v) => `${formatNumber(v)} m²`,
-			'high'
-		),
-		row(
-			m.listing_field_distance(),
-			columns.map((c) => c.result.distanceKm),
-			(km) => m.listing_distance({ km: formatNumber(km) }),
-			'low'
-		),
-		{
-			label: m.listing_field_available_from(),
-			values: columns.map((c) => date(c.listing.available_from))
-		},
-		{
-			label: m.listing_field_closes_at(),
-			values: columns.map((c) => date(c.listing.closes_at))
-		},
-		{
-			// The household's rating after a viewing (spec 7.15): the mean, then both.
-			...row(
-				m.rating_compare_row(),
-				columns.map((c) =>
-					c.listing.rating.mine !== null && c.listing.rating.other !== null
-						? (c.listing.rating.mine + c.listing.rating.other) / 2
-						: null
-				),
-				formatNumber,
-				'high'
-			),
-			values: columns.map(({ listing: { rating } }) =>
-				rating.mine !== null && rating.other !== null
-					? m.rating_compare_value({
-							mean: formatNumber((rating.mine + rating.other) / 2),
-							a: String(rating.mine),
-							b: String(rating.other)
-						})
-					: rating.rated === 1
-						? m.rating_mark_one()
-						: null
-			)
-		},
-		{
-			label: m.status_title(),
-			values: columns.map((c) => statusLabel[c.listing.status]())
-		},
-		{
-			label: m.compare_viewing(),
-			values: columns.map((c) =>
-				c.listing.viewingAt ? formatShortDateTime(c.listing.viewingAt, timeZone, now) : null
-			)
-		}
-	]);
+	let summarizing = $state(false);
+	let claims = $derived(form && 'claims' in form ? form.claims : null);
+	let summaryError = $derived(form && 'summaryError' in form ? form.summaryError : null);
 </script>
 
 <svelte:head>
@@ -162,27 +25,80 @@
 <h1>{m.compare_title()}</h1>
 <p class="muted">{m.compare_intro()}</p>
 
-<div class="compare card" role="table" aria-label={m.compare_title()} style:--cols={columns.length}>
+{#if data.summaryAvailable}
+	<section class="differences">
+		<form
+			method="POST"
+			action="?/summarize&ids={data.ids}"
+			use:enhance={({ cancel }) => {
+				// The button stays focusable while busy, so a second press is ignored here.
+				if (summarizing) {
+					cancel();
+					return;
+				}
+				summarizing = true;
+				return async ({ update }) => {
+					// Nothing on the page changed, so nothing is loaded again.
+					await update({ reset: false, refreshAll: false });
+					summarizing = false;
+				};
+			}}
+		>
+			<button class="secondary" aria-disabled={summarizing} aria-describedby="differences-privacy">
+				{summarizing ? m.compare_summary_working() : m.compare_summary_button()}
+			</button>
+			<p class="muted small" id="differences-privacy">{m.compare_summary_privacy()}</p>
+		</form>
+		<div aria-live="polite" aria-busy={summarizing}>
+			{#if claims}
+				<p class="box-label">{m.compare_summary_label()}</p>
+				<p class="claims">
+					{#each claims as claim, i (i)}
+						{i > 0 ? ' ' : ''}{claim.text}
+						<a
+							class="source small"
+							href="#row-{claim.row}"
+							aria-label={m.compare_summary_source({ row: rowLabels.get(claim.row) ?? '' })}
+						>
+							{rowLabels.get(claim.row)}
+						</a>
+					{/each}
+				</p>
+			{:else if summaryError}
+				<p class="error">
+					{summaryError === 'off' ? m.compare_summary_off() : m.compare_summary_failed()}
+				</p>
+			{/if}
+		</div>
+	</section>
+{/if}
+
+<div
+	class="compare card"
+	role="table"
+	aria-label={m.compare_title()}
+	style:--cols={data.columns.length}
+>
 	<div class="crow head" role="row">
 		<span class="label" role="columnheader"></span>
-		{#each columns as { listing, name } (listing.id)}
+		{#each data.columns as { id, name, image, area } (id)}
 			<span class="cell" role="columnheader">
-				{#if listing.image}
-					<img src={listing.image} alt="" loading="lazy" referrerpolicy="no-referrer" />
+				{#if image}
+					<img src={image} alt="" loading="lazy" referrerpolicy="no-referrer" />
 				{/if}
-				<a href={resolve('/(app)/listings/[id]', { id: listing.id })}>{name}</a>
-				{#if listing.area}<span class="muted small">{listing.area}</span>{/if}
+				<a href={resolve('/(app)/listings/[id]', { id })}>{name}</a>
+				{#if area}<span class="muted small">{area}</span>{/if}
 			</span>
 		{/each}
 	</div>
 
-	{#each rows as { label, values, best } (label)}
-		<div class="crow" role="row">
+	{#each data.rows as { key, label, values, best } (key)}
+		<div class="crow" role="row" id="row-{key}">
 			<span class="label box-label" role="rowheader">{label}</span>
 			{#each values as value, i (i)}
-				<span class="cell" role="cell" class:missing={value === null} class:best={best?.has(i)}>
+				<span class="cell" role="cell" class:missing={value === null} class:best={best.includes(i)}>
 					{value ?? m.listing_missing()}
-					{#if best?.has(i)}<span class="visually-hidden">({m.compare_best()})</span>{/if}
+					{#if best.includes(i)}<span class="visually-hidden">({m.compare_best()})</span>{/if}
 				</span>
 			{/each}
 		</div>
@@ -190,20 +106,20 @@
 
 	<div class="crow crow-notes" role="row">
 		<span class="label box-label" role="rowheader">{m.compare_notes()}</span>
-		{#each columns as { listing } (listing.id)}
+		{#each data.columns as { id, notes } (id)}
 			<span class="cell" role="cell">
-				{#if listing.notes.length === 0}
+				{#if notes.length === 0}
 					<span class="muted">{m.compare_no_notes()}</span>
 				{:else}
-					{#each listing.notes.slice(0, 2) as note, i (i)}
+					{#each notes.slice(0, 2) as note, i (i)}
 						<span class="note">
 							{note.body}
 							{#if note.author}<span class="muted small">· {note.author}</span>{/if}
 						</span>
 					{/each}
-					{#if listing.notes.length > 2}
-						<a class="small" href={resolve('/(app)/listings/[id]', { id: listing.id })}>
-							{m.compare_more_notes({ count: listing.notes.length - 2 })}
+					{#if notes.length > 2}
+						<a class="small" href={resolve('/(app)/listings/[id]', { id })}>
+							{m.compare_more_notes({ count: notes.length - 2 })}
 						</a>
 					{/if}
 				{/if}
@@ -215,6 +131,36 @@
 <style>
 	.back {
 		margin: 0 0 0.5rem;
+	}
+
+	.differences {
+		margin-bottom: 1rem;
+	}
+
+	.differences form {
+		gap: 0.35rem;
+		justify-items: start;
+		margin-bottom: 0.75rem;
+	}
+
+	.differences form p,
+	.differences .box-label {
+		margin: 0;
+	}
+
+	.claims {
+		margin: 0.2rem 0 0;
+		max-width: 65ch;
+	}
+
+	/* The row a sentence rests on: a link down to it in the table. */
+	.source {
+		color: var(--color-muted);
+		white-space: nowrap;
+	}
+
+	.crow:target {
+		background: var(--color-warn-tint);
 	}
 
 	.compare {

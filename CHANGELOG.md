@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Added — Skillnaderna i korthet när ni jämför
+
+Tryck på Sammanfatta skillnaderna när du jämför bostäder, så skriver AI några meningar om det som spelar roll för er båda.
+
+Varje mening har en länk till raden i tabellen den bygger på. Den väger in hyran mot det ni högst vill betala, det ni har viktat högst, restiderna och era betyg efter visningen. Inget sparas. Tabellen visar nu också den andras poäng, balkong eller trädgård, skick, restider och vad ni är överens och oense om efter visningen.
+
+Spec: 7.3.
+
 ## 2026-12-21 — Improved — Se vad som saknas i poängen
 
 På en bostads sida står det nu vid poängen hur många uppgifter som saknas, som i flödet.

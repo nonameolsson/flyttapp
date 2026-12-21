@@ -1,0 +1,232 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_COSTS } from '#lib/costs.ts';
+import {
+	compareRows,
+	compareScores,
+	type CompareInput,
+	type CompareListing
+} from './compare-rows.ts';
+import {
+	comparePrompt,
+	compareSchema,
+	MAX_CLAIM_CHARS,
+	MAX_CLAIMS,
+	normalizeClaims,
+	summaryRows
+} from './compare-summary.ts';
+
+const nothingIncluded = { electricity: null, heating: null, water: null, internet: null };
+
+function home(id: string, over: Partial<CompareListing> = {}): CompareListing {
+	return {
+		id,
+		title: null,
+		type: 'apartment',
+		lat: 55.55,
+		lng: 14.35,
+		rooms: 3,
+		size_m2: 70,
+		rent_sek: 9000,
+		utilities_sek: null,
+		balcony: null,
+		garden: null,
+		build_year: null,
+		renovation_year: null,
+		available_from: null,
+		closes_at: null,
+		first_seen_at: '2026-12-17T08:00:00Z',
+		sources: [],
+		condition: null,
+		included: nothingIncluded,
+		deposit: null,
+		status: 'saved',
+		viewingAt: null,
+		ratings: { mine: null, other: null },
+		...over
+	};
+}
+
+function rating(own: boolean, revealed: boolean, values: Record<string, number>) {
+	return {
+		listing_id: 'a',
+		user_id: own ? 'me' : 'other',
+		own,
+		revealed,
+		overall: null,
+		light: null,
+		layout: null,
+		condition: null,
+		kitchen_bath: null,
+		noise: null,
+		neighbourhood: null,
+		outdoor: null,
+		storage: null,
+		comment: 'En hemlig kommentar',
+		updated_at: '2026-12-20T08:00:00Z',
+		...values
+	};
+}
+
+const prefs = {
+	weight_price: 8,
+	weight_size: 2,
+	weight_freshness: 5,
+	weight_condition: 0,
+	weight_outdoor: 0,
+	weight_distance: 0,
+	weight_move_in: 0,
+	weight_commute: 0,
+	commute_mode: 'cycling' as const,
+	commute_target_min: 15,
+	commute_max_min: 45,
+	rent_min: 7000,
+	rent_max: 10000,
+	over_budget_pct: 10,
+	include_utilities: true,
+	radius_km: 15,
+	rooms_min: 2,
+	rooms_max: 4,
+	target_move_in: null
+};
+
+function input(over: Partial<CompareInput> = {}): CompareInput {
+	return {
+		listings: [home('a'), home('b', { rent_sek: 7500, garden: true })],
+		members: [
+			{ name: null, prefs, commute: {} },
+			{
+				name: 'Sam',
+				prefs: { ...prefs, weight_price: 1, weight_outdoor: 9, rent_max: 12000 },
+				commute: {}
+			}
+		],
+		travel: [],
+		areas: [{ center: { lat: 55.55, lng: 14.35 } }],
+		costs: DEFAULT_COSTS,
+		timeZone: 'Europe/Stockholm',
+		now: new Date('2026-12-21T12:00:00Z'),
+		...over
+	};
+}
+
+const row = (over: Partial<CompareInput>, key: string) =>
+	compareRows(input(over)).find((r) => r.key === key);
+
+describe('compareRows', () => {
+	it('gives each member a score row, and one member only one', () => {
+		expect(row({}, 'score')?.label).toBe('Poäng');
+		expect(row({}, 'score_other')?.label).toBe('Poäng för Sam');
+		expect(row({ members: input().members.slice(0, 1) }, 'score_other')).toBeUndefined();
+	});
+
+	it('marks the lowest rent and leaves out rows nobody has a value for', () => {
+		expect(row({}, 'rent')?.best).toEqual([1]);
+		expect(row({}, 'outdoor')?.values).toEqual([null, 'Trädgård']);
+		expect(row({}, 'condition')).toBeUndefined();
+	});
+
+	it('tells no route from not computed yet', () => {
+		const travel = [
+			{ place: 'Jobbet', mode: 'cycling' as const, minutes: [12, null] },
+			{ place: 'Skolan', mode: 'driving' as const, minutes: [undefined, 65] }
+		];
+		expect(row({ travel }, 'travel_1')).toMatchObject({
+			label: 'Till Jobbet (Cykel)',
+			values: ['12 min', 'Ingen väg']
+		});
+		expect(row({ travel }, 'travel_2')?.values).toEqual([null, '1 h 5 min']);
+	});
+
+	it('shows what the ratings agree and differ on once both are revealed', () => {
+		const rated = (revealed: boolean) => [
+			home('a', {
+				ratings: {
+					mine: rating(true, true, { overall: 4, light: 5, noise: 4 }),
+					other: rating(false, revealed, revealed ? { overall: 3, light: 2, noise: 4 } : {})
+				}
+			}),
+			home('b')
+		];
+		expect(row({ listings: rated(true) }, 'rating_differ')?.values).toEqual([
+			'Ljus (5 och 2)',
+			null
+		]);
+		expect(row({ listings: rated(true) }, 'rating_agree')?.values).toEqual([
+			'Ljudmiljö (4 och 4)',
+			null
+		]);
+		// Rated, but nothing they differ on: not "missing".
+		const agreed = home('b', {
+			ratings: { mine: rating(true, true, { light: 4 }), other: rating(false, true, { light: 4 }) }
+		});
+		expect(row({ listings: [rated(true)[0], agreed] }, 'rating_differ')?.values[1]).toBe('Inget');
+		// Blind until both have rated (spec 7.15).
+		expect(row({ listings: rated(false) }, 'rating_differ')).toBeUndefined();
+	});
+});
+
+describe('comparePrompt', () => {
+	function prompt(over: Partial<CompareInput> = {}) {
+		const data = input(over);
+		const scores = compareScores(data);
+		return comparePrompt({
+			homes: ['Storgatan 1', 'Hamnvägen 8'],
+			rows: summaryRows(compareRows(data, scores)),
+			members: data.members,
+			scores
+		});
+	}
+
+	it('sends the rows by key and what each member weighs, most first', () => {
+		const text = prompt();
+		expect(text).toMatch(/\[rent\] .*Storgatan 1: 9\s000.*Hamnvägen 8: 7\s500/);
+		expect(text).toContain('<member who="the reader">\nHighest rent: 10000');
+		const sam = text.slice(text.indexOf('<member name="Sam">'));
+		expect(sam).toContain(
+			'- outdoor, weight 9 [outdoor]: Storgatan 1: unknown; Hamnvägen 8: 100\n- size'
+		);
+	});
+
+	it('leaves out unweighed factors, status, viewing and rating comments', () => {
+		const text = prompt({
+			listings: [
+				home('a', {
+					viewingAt: '2026-12-22T12:00:00Z',
+					ratings: {
+						mine: rating(true, true, { overall: 4 }),
+						other: rating(false, true, { overall: 3 })
+					}
+				}),
+				home('b')
+			]
+		});
+		expect(text).toContain('[rating]');
+		expect(text).not.toMatch(/\[status\]|\[viewing\]|hemlig|condition, weight|freshness/);
+	});
+});
+
+describe('the answer', () => {
+	const rows = summaryRows(compareRows(input()));
+
+	it('can only point to a row that was sent', () => {
+		const schema = compareSchema(rows);
+		expect(schema.safeParse({ claims: [{ text: 'A', row: 'rent' }] }).success).toBe(true);
+		expect(schema.safeParse({ claims: [{ text: 'A', row: 'status' }] }).success).toBe(false);
+	});
+
+	it('is tidied and capped, without claims nobody can check', () => {
+		expect(
+			normalizeClaims(
+				[
+					{ text: '  Hyran\nskiljer. ', row: 'rent' },
+					{ text: 'Utan rad.', row: 'kitchen' },
+					{ text: '', row: 'rent' },
+					{ text: 'x'.repeat(MAX_CLAIM_CHARS + 1), row: 'rent' }
+				],
+				rows
+			)
+		).toEqual([{ text: 'Hyran skiljer.', row: 'rent' }]);
+		const many = Array.from({ length: 9 }, () => ({ text: 'A.', row: 'rent' }));
+		expect(normalizeClaims(many, rows)).toHaveLength(MAX_CLAIMS);
+	});
+});
