@@ -3,11 +3,19 @@ import {
 	defaultTemplate,
 	fillTemplate,
 	mailtoLink,
+	MESSAGE_MAX,
 	messageSubject,
 	parseSentForm,
+	expiresSoon,
+	parseChoiceForm,
+	parseStoredMessage,
 	parseTemplateForm,
+	pushUndo,
+	swapLink,
+	UNDO_DEPTH,
 	placeholderValues,
 	shouldMarkApplied,
+	storedMessageKey,
 	templateBody,
 	type MessageContext
 } from './messages.ts';
@@ -166,5 +174,146 @@ describe('parseSentForm', () => {
 		});
 		expect(parseSentForm(form({ body: '' }))).toEqual({ ok: false });
 		expect(parseSentForm(form({ body: 'x'.repeat(4801) }))).toEqual({ ok: false });
+	});
+});
+
+describe('parseStoredMessage', () => {
+	const known = { templateIds: ['default', 't2'], linkIds: ['l1'] };
+	const stored = {
+		body: 'Hej!',
+		templateId: 't2',
+		language: 'en',
+		linkId: 'l1',
+		offered: true,
+		undo: []
+	};
+
+	it('restores what was stored', () => {
+		expect(parseStoredMessage(JSON.stringify(stored), known)).toEqual(stored);
+	});
+
+	it('falls back for a template or link that is gone', () => {
+		const restored = parseStoredMessage(
+			JSON.stringify({ ...stored, templateId: 'gone', linkId: 'gone' }),
+			known
+		);
+		expect(restored).toMatchObject({ templateId: 'default', linkId: '' });
+	});
+
+	it('ignores nothing, broken JSON or an empty text', () => {
+		expect(parseStoredMessage(null, known)).toBeNull();
+		expect(parseStoredMessage('{', known)).toBeNull();
+		expect(parseStoredMessage(JSON.stringify({ ...stored, body: ' ' }), known)).toBeNull();
+	});
+
+	it('keeps text over the limit, to be shortened rather than lost', () => {
+		const body = 'x'.repeat(MESSAGE_MAX + 1);
+		expect(parseStoredMessage(JSON.stringify({ ...stored, body }), known)?.body).toBe(body);
+		expect(
+			parseStoredMessage(
+				JSON.stringify({ ...stored, body: 'x'.repeat(MESSAGE_MAX * 4 + 1) }),
+				known
+			)
+		).toBeNull();
+	});
+
+	const step = {
+		text: 'Min text',
+		templateId: 'default',
+		language: 'sv',
+		linkId: '',
+		reason: 'draft'
+	} as const;
+
+	it('keeps the undo steps with their choices', () => {
+		expect(parseStoredMessage(JSON.stringify({ ...stored, undo: [step] }), known)?.undo).toEqual([
+			step
+		]);
+		expect(
+			parseStoredMessage(
+				JSON.stringify({ ...stored, undo: [{ ...step, templateId: 'gone', linkId: 'gone' }] }),
+				known
+			)?.undo
+		).toEqual([{ ...step, templateId: 'default', linkId: '' }]);
+	});
+
+	it('reads the single undo an older version kept', () => {
+		expect(parseStoredMessage(JSON.stringify({ ...stored, undo: step }), known)?.undo).toEqual([
+			step
+		]);
+	});
+
+	it('drops broken undo steps but keeps the text', () => {
+		for (const undo of [[{ text: 'x', reason: 'other' }], [{ text: ' ', reason: 'refill' }], 'x']) {
+			const restored = parseStoredMessage(JSON.stringify({ ...stored, undo }), known);
+			expect(restored?.body).toBe('Hej!');
+			expect(restored?.undo).toEqual([]);
+		}
+	});
+
+	it('keys the storage by listing', () => {
+		expect(storedMessageKey('abc')).toBe('flyttapp:message:abc');
+	});
+});
+
+describe('pushUndo', () => {
+	it('keeps the newest steps', () => {
+		const step = (text: string) =>
+			({ text, templateId: 't', language: 'sv', linkId: '', reason: 'refill' }) as const;
+		let steps = pushUndo([], step('a'));
+		for (const text of ['b', 'c', 'd']) steps = pushUndo(steps, step(text));
+		expect(steps.map((s) => s.text)).toEqual(['b', 'c', 'd']);
+		expect(steps).toHaveLength(UNDO_DEPTH);
+	});
+});
+
+describe('swapLink', () => {
+	const body = 'Hej,\n\nOm oss: https://example.com/s/old\n\nVänliga hälsningar';
+
+	it('swaps the link in place', () => {
+		expect(swapLink(body, 'https://example.com/s/old', 'https://example.com/s/new')).toBe(
+			'Hej,\n\nOm oss: https://example.com/s/new\n\nVänliga hälsningar'
+		);
+	});
+
+	it('takes out the line that carried the link', () => {
+		expect(swapLink(body, 'https://example.com/s/old', null)).toBe('Hej,\n\nVänliga hälsningar');
+	});
+
+	it('is null when the old link is not in the text', () => {
+		expect(swapLink('Hej', 'https://example.com/s/old', 'https://example.com/s/new')).toBeNull();
+		expect(swapLink(body, null, 'https://example.com/s/new')).toBeNull();
+	});
+});
+
+describe('expiresSoon', () => {
+	const now = new Date('2026-12-21T12:00:00Z');
+	it('points out a link that ends within two weeks', () => {
+		expect(expiresSoon('2026-12-31T00:00:00Z', now)).toBe(true);
+		expect(expiresSoon('2027-02-01T00:00:00Z', now)).toBe(false);
+	});
+});
+
+describe('parseChoiceForm', () => {
+	const form = (entries: Record<string, string>) => {
+		const f = new FormData();
+		for (const [k, v] of Object.entries(entries)) f.set(k, v);
+		return f;
+	};
+	it('reads a household template and the language', () => {
+		const id = '0b0e8c4e-5a8e-4c1e-9a43-2f6f1e0d7a11';
+		expect(parseChoiceForm(form({ template: id, language: 'en' }))).toEqual({
+			templateId: id,
+			language: 'en'
+		});
+	});
+	it('stores the built-in template as null', () => {
+		expect(parseChoiceForm(form({ template: 'default', language: 'sv' }))).toEqual({
+			templateId: null,
+			language: 'sv'
+		});
+	});
+	it('refuses another language', () => {
+		expect(parseChoiceForm(form({ template: 'default', language: 'de' }))).toBeNull();
 	});
 });
