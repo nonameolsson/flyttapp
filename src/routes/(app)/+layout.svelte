@@ -141,8 +141,13 @@
 	}
 
 	function isIn(route: string | null | undefined, link: Link['route']): boolean {
-		// A listing belongs to the feed's tab, so the header holds still on the way in.
-		if (link === '/(app)') return route === link || !!route?.startsWith('/(app)/listings/');
+		// A listing and the compare page belong to the feed's tab, so the header
+		// holds still on the way in.
+		if (link === '/(app)') {
+			return (
+				route === link || route === '/(app)/compare' || !!route?.startsWith('/(app)/listings/')
+			);
+		}
 		return route === link || !!route?.startsWith(`${link}/`);
 	}
 </script>

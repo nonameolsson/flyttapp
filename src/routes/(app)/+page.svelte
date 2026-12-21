@@ -72,7 +72,13 @@
 	import { listingHasPosition } from '#lib/map/pins.ts';
 	import { areasNeedFetch } from '#lib/area.ts';
 	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
-	import { COMPARE_MAX, togglePicked } from '#lib/listings/compare.ts';
+	import {
+		COMPARE_MAX,
+		COMPARE_PARAM,
+		comparePicksToUrl,
+		parseCompareIds,
+		togglePicked
+	} from '#lib/listings/compare.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -97,18 +103,24 @@
 	);
 	const weightsSave = new Autosave({ refresh: false });
 
+	/**
+	 * The query in the address bar. `replaceState` leaves `page.url` as it was
+	 * when the page loaded, also on the browser's way back to it.
+	 */
+	const shownParams = () => (page.shallow?.url ?? page.url).searchParams;
+
 	// Filters live in the URL, so a reload or the way back from a listing keeps them.
-	let filters = $state<FeedFilters>(untrack(() => filtersFromUrl(page.url.searchParams)));
+	let filters = $state<FeedFilters>(untrack(() => filtersFromUrl(shownParams())));
 
 	// The search in plain words (issue #155): the text last searched, the
 	// filters it gave, what it could not use and who read it. All of it lives
 	// in the URL like the other filters, so the way back from a listing and a
 	// link to the other member keep it. The field itself empties after a
 	// search; "Ändra" puts the text back.
-	const initialMeta = untrack(() => metaFromUrl(page.url.searchParams));
-	let query = $state<FeedQuery>(untrack(() => queryFromUrl(page.url.searchParams)));
+	const initialMeta = untrack(() => metaFromUrl(shownParams()));
+	let query = $state<FeedQuery>(untrack(() => queryFromUrl(shownParams())));
 	let searchInput = $state('');
-	let searchedText = $state(untrack(() => searchText(page.url.searchParams)));
+	let searchedText = $state(untrack(() => searchText(shownParams())));
 	let unused = $state<string[]>(initialMeta.unused);
 	let searchBy = $state<SearchReader | null>(initialMeta.by);
 	// Listings that do not state a searched value (rent, balcony) are left
@@ -121,22 +133,33 @@
 	// so a slider or a new listing never makes a screen reader talk.
 	let status = $state('');
 
+	// Saved listings picked to compare side by side (two or three), in the URL
+	// too, so the way back from the compare page keeps them.
+	let picked = $state<string[]>(untrack(() => parseCompareIds(shownParams().get(COMPARE_PARAM))));
+	// Only what is still saved can be compared.
+	let pickedInView = $derived(
+		picked.filter((id) => data.listings.some((l) => l.id === id && listingView(l) === 'saved'))
+	);
+
 	let filtering = $derived(hasFilters(filters) || hasQuery(query));
 	$effect(() => {
-		const next = queryToUrl(
-			filtersToUrl(
-				untrack(() => page.url.searchParams),
-				filters
+		const next = comparePicksToUrl(
+			queryToUrl(
+				filtersToUrl(
+					untrack(() => shownParams()),
+					filters
+				),
+				query,
+				searchedText,
+				{ by: searchBy, unused, showUnstated }
 			),
-			query,
-			searchedText,
-			{ by: searchBy, unused, showUnstated }
+			pickedInView
 		);
 		// Nothing but the filters is read here: a replace gives the page a new
 		// URL and state, and reading those would run this again and again.
 		untrack(() => {
 			const search = next.toString();
-			if (search === page.url.searchParams.toString()) return;
+			if (search === shownParams().toString()) return;
 			const url = `${resolve('/(app)')}${search ? `?${search}` : ''}`;
 			// Only the query changes; the path above comes from resolve().
 			// eslint-disable-next-line svelte/no-navigation-without-resolve
@@ -424,7 +447,7 @@
 	// seen since this device last opened the feed, at least a day back. The
 	// baseline is kept for the browser tab, so the marks survive opening a
 	// listing and coming back.
-	const alertIds = new SvelteSet(untrack(() => parseNewIds(page.url.searchParams.get('new'))));
+	const alertIds = new SvelteSet(untrack(() => parseNewIds(shownParams().get('new'))));
 	let baseline = $state<string | null>(null);
 	onMount(() => {
 		const now = new Date();
@@ -637,13 +660,6 @@
 	// The slip waits while a pointer or keyboard focus is on it.
 	let noticeHeld = $state(false);
 	let slip = $state<HTMLDivElement>();
-
-	// Saved listings picked to compare side by side (two or three).
-	let picked = $state<string[]>([]);
-	// Only what is still saved can be compared.
-	let pickedInView = $derived(
-		picked.filter((id) => data.listings.some((l) => l.id === id && listingView(l) === 'saved'))
-	);
 
 	/** "Rensa allt": the search and the panel's filters, in one go, with an undo. */
 	async function clearFilters() {
