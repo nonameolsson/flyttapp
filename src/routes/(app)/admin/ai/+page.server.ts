@@ -82,9 +82,18 @@ export const actions: Actions = {
 		const outcome = await recordStage(admin, crypto.randomUUID(), 'summaries', () =>
 			runSummaries(admin, startedAt + RUN_NOW_MS)
 		);
-		if ('error' in outcome) return fail(500, { runError: 'failed' as const });
 		if ('skipped' in outcome) return fail(400, { runError: outcome.skipped });
-		return { ran: { ...outcome, seconds: Math.round((Date.now() - startedAt) / 1000) } };
+		if (!('made' in outcome)) return fail(500, { runError: 'failed' as const });
+		return {
+			ran: {
+				made: outcome.made,
+				reused: outcome.reused,
+				failed: outcome.failed,
+				left: outcome.left,
+				error: outcome.error ?? null,
+				seconds: Math.round((Date.now() - startedAt) / 1000)
+			}
+		};
 	},
 
 	/** Makes one listing's summary again. */

@@ -4,7 +4,8 @@ import { z } from 'zod';
 // As in CI: no key, so nothing can reach the real API.
 vi.mock('$app/env/private', () => ({ ANTHROPIC_API_KEY: undefined }));
 
-import { aiEnabled, aiModel, createCallBudget, generateStructured } from './ai.ts';
+import { APICallError } from 'ai';
+import { aiEnabled, aiModel, createCallBudget, describeError, generateStructured } from './ai.ts';
 
 const schema = z.object({ summary: z.string(), redFlags: z.array(z.string()) });
 
@@ -54,7 +55,7 @@ describe('generateStructured', () => {
 			prompt: 'x',
 			model: mockModel('{"summary":42}')
 		});
-		expect(result).toEqual({ ok: false, reason: 'failed' });
+		expect(result).toMatchObject({ ok: false, reason: 'failed' });
 		expect(error).toHaveBeenCalledOnce();
 		error.mockRestore();
 	});
@@ -67,9 +68,15 @@ describe('generateStructured', () => {
 			prompt: 'x',
 			model: failingModel()
 		});
-		expect(result).toEqual({ ok: false, reason: 'failed' });
+		expect(result).toEqual({ ok: false, reason: 'failed', error: 'Error: overloaded' });
 		expect(String(error.mock.calls[0])).toContain('AI test failed');
 		error.mockRestore();
+	});
+
+	it('asks for a short answer, not the model maximum', async () => {
+		const model = mockModel('{"summary":"ok","redFlags":[]}');
+		await generateStructured({ task: 'test', schema, prompt: 'x', model });
+		expect(model.doGenerateCalls[0].maxOutputTokens).toBe(4_000);
 	});
 
 	it('skips the call once the budget is spent', async () => {
@@ -89,6 +96,25 @@ describe('generateStructured', () => {
 			ok: false,
 			reason: 'unavailable'
 		});
+	});
+});
+
+describe('describeError', () => {
+	it("keeps the API's status and message", () => {
+		const error = new APICallError({
+			message: 'Bad Request',
+			url: 'https://api.anthropic.com/v1/messages',
+			requestBodyValues: {},
+			statusCode: 404,
+			responseBody:
+				'{"type":"error","error":{"type":"not_found_error","message":"model: claude-x"}}'
+		});
+		expect(describeError(error)).toBe('AI_APICallError: Bad Request · HTTP 404 · model: claude-x');
+	});
+
+	it('describes anything else briefly', () => {
+		expect(describeError(new Error('boom'))).toBe('Error: boom');
+		expect(describeError('x'.repeat(400))).toHaveLength(300);
 	});
 });
 
