@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Added — Restider med buss och tåg
+
+Se hur lång tid det tar med buss och tåg från varje bostad till jobbet, skolan och era andra egna platser.
+
+Bostadens sida och kartan visar tiden från dörr till dörr, antal byten och hur många resor som är framme under de två timmarna innan. Resorna söks för en vanlig tisdag, framme senast 08:30. Ändra tiden för varje plats under Sökning > Platser. Där kan du också välja Buss och tåg som färdsätt för restiden i din poäng. Nya bostäder får sina resor efter hand.
+
+Spec: 7.8, 6.
+
 ## 2026-12-21 — Improved — Bostäderna visas i svaret när du frågar
 
 När du frågar om bostäderna visas de som svaret nämner som nyckelbrickor under texten, med poäng, hyra och status.

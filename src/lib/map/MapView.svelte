@@ -76,7 +76,12 @@
 	});
 
 	// The selected listing's travel times, fetched when it is picked (spec 7.8).
-	type Travel = { enabled: boolean; hasPosition: boolean; rows: TravelRow[] };
+	type Travel = {
+		enabled: boolean;
+		transitEnabled: boolean;
+		hasPosition: boolean;
+		rows: TravelRow[];
+	};
 	let travel = $state<{ id: string; value: Travel | null }>({ id: '', value: null });
 	$effect(() => {
 		const id = selectedItem?.listing.id ?? '';

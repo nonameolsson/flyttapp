@@ -5,6 +5,8 @@ import { MAX_OWN_PLACES, parseCommuteForm, parsePlaceForm, sortPlaces } from '#l
 import { runPlaces } from '#lib/server/operations.ts';
 import { geocodeAddress, travelTimesEnabled } from '#lib/server/places.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
+import { transitEnabled } from '#lib/server/transit.ts';
+import { parseClockTime } from '#lib/transit.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -16,7 +18,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const [{ data, error }, { data: commute }] = await Promise.all([
 		locals.supabase
 			.from('place')
-			.select('id, name, category, lat, lng, address, is_default, search_area_id, hidden')
+			.select(
+				'id, name, category, lat, lng, address, is_default, search_area_id, hidden, arrive_by'
+			)
 			.order('created_at'),
 		// The member's own commute settings (spec 6).
 		locals.supabase
@@ -34,6 +38,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		ownPlaces: places.filter((place) => !place.is_default),
 		defaultPlaces: places.filter((place) => place.is_default),
 		travelTimes: travelTimesEnabled(),
+		transit: transitEnabled(),
 		maxPlaces: MAX_OWN_PLACES
 	};
 };
@@ -66,7 +71,8 @@ export const actions: Actions = {
 		const values = {
 			name: formText(form, 'name'),
 			category: formText(form, 'category'),
-			location: formText(form, 'location')
+			location: formText(form, 'location'),
+			arrive_by: formText(form, 'arrive_by')
 		};
 		if (!parsed.ok) return fail(400, { addErrors: parsed.errors, values });
 
@@ -94,7 +100,8 @@ export const actions: Actions = {
 			category: parsed.value.category,
 			lat: point.lat,
 			lng: point.lng,
-			address
+			address,
+			arrive_by: parsed.value.arriveBy
 		});
 		if (error) {
 			const code = databaseErrorCode(error.message);
@@ -114,6 +121,25 @@ export const actions: Actions = {
 			return fail(500, { actionError: true });
 		}
 		return { removed: true };
+	},
+
+	// When bus and train trips to an own place should arrive. The database
+	// clears the place's bus and train times, and the hourly run or a
+	// listing's own page looks them up again.
+	arrive: async ({ request, locals }) => {
+		const form = await request.formData();
+		const id = formText(form, 'id');
+		const arriveBy = parseClockTime(formText(form, 'arrive_by'));
+		if (!id || !arriveBy) return fail(400, { arriveError: id });
+		const { error } = await locals.supabase
+			.from('place')
+			.update({ arrive_by: arriveBy })
+			.eq('id', id);
+		if (error) {
+			console.error('Changing an arrival time failed', error);
+			return fail(500, { actionError: true });
+		}
+		return { arriveSaved: id };
 	},
 
 	// The member's commute factor: which places, by which mode, and how long is fine.
