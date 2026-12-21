@@ -41,6 +41,7 @@
 	import { externalMapUrl, listingPin } from '#lib/map/pins.ts';
 	import MessageComposer from './MessageComposer.svelte';
 	import RatingCard from './RatingCard.svelte';
+	import ReplyReader from './ReplyReader.svelte';
 	import SummaryNote from './SummaryNote.svelte';
 	import { ratingOffer } from '#lib/ratings.ts';
 	import { markNotificationsRead } from '#lib/notifications/read.ts';
@@ -65,6 +66,12 @@
 	// text they wrote before the app reloaded.
 	let messageOpen = $state(untrack(() => ['new', 'saved'].includes(data.status?.status ?? 'new')));
 	let messagePart = $state<HTMLDetailsElement>();
+	let replyOpen = $state(untrack(() => data.status?.status === 'applied'));
+	let statusSteps = $state<HTMLFieldSetElement>();
+	function changeStatus() {
+		statusSteps?.scrollIntoView({ block: 'center' });
+		statusSteps?.querySelector<HTMLElement>('input:checked')?.focus({ preventScroll: true });
+	}
 	async function writeToLandlord() {
 		messageOpen = true;
 		await tick();
@@ -579,7 +586,7 @@
 					{@attach statusSave.form}
 					class="status-form"
 				>
-					<fieldset class="status-steps">
+					<fieldset class="status-steps" bind:this={statusSteps}>
 						<legend class="visually-hidden">{m.status_current()}</legend>
 						<ol class="steps">
 							{#each STATUS_STEPS as step, i (step)}
@@ -714,7 +721,7 @@
 				</p>
 			</div>
 
-			<details class="part message-part" bind:open={messageOpen} bind:this={messagePart}>
+			<details class="part fold-part message-part" bind:open={messageOpen} bind:this={messagePart}>
 				<summary><h3>{m.message_title()}</h3></summary>
 				<MessageComposer
 					listingId={listing.id}
@@ -739,6 +746,24 @@
 					sentError={Boolean(form && 'sentError' in form && form.sentError)}
 				/>
 			</details>
+
+			{#if data.replyAvailable}
+				<!-- Starts open while the household waits for an answer, or has a reply half done. -->
+				<details class="part fold-part reply-part" bind:open={replyOpen}>
+					<summary><h3>{m.reply_title()}</h3></summary>
+					{#key listing.id}
+						<ReplyReader
+							listingId={listing.id}
+							userId={data.userId}
+							status={data.status?.status ?? 'new'}
+							viewing={storedViewing}
+							members={data.members}
+							onresume={() => (replyOpen = true)}
+							onstatus={changeStatus}
+						/>
+					{/key}
+				</details>
+			{/if}
 
 			<div class="part notes-part">
 				<h3>{m.notes_title()}</h3>
@@ -1601,27 +1626,34 @@
 		flex: 1 1 14rem;
 	}
 
-	/* The message fold: the whole heading row opens it */
-	.message-part summary {
+	/* The message and reply folds: the whole heading row opens them */
+	.fold-part summary {
 		margin: -1rem;
 		padding: 1rem;
 		min-height: 2.75rem;
 		cursor: pointer;
 	}
 
-	.message-part summary h3 {
+	.fold-part summary h3 {
 		margin: 0;
 		font-size: inherit;
 	}
 
 	@media (hover: hover) {
-		.message-part summary:hover {
+		.fold-part summary:hover {
 			background: color-mix(in srgb, var(--color-keyline) 6%, transparent);
 		}
 	}
 
-	.message-part[open] summary {
+	.fold-part[open] summary {
 		margin-bottom: 0.25rem;
+	}
+
+	/* The suggestions are filled in on the page, so the field needs scripts. */
+	@media (scripting: none) {
+		.reply-part {
+			display: none;
+		}
 	}
 
 	.status-form {

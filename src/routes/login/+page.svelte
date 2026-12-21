@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { dropKeptReplies } from '#lib/listings/reply.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
@@ -13,6 +15,15 @@
 	// The door opens when a link is sent, and on the way in after a password.
 	let entering = $state(false);
 	let open = $derived(sent || entering);
+
+	// Signing out lands here: a landlord's reply kept on this device goes with it.
+	onMount(() => {
+		try {
+			dropKeptReplies(localStorage, 'all');
+		} catch {
+			// Storage off: nothing was kept.
+		}
+	});
 
 	const DOOR_MS = 800;
 	const signIn: SubmitFunction =
