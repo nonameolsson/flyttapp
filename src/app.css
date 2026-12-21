@@ -871,6 +871,14 @@ textarea {
 	width: 100%;
 }
 
+/* The hint in an empty field: the muted ink, not the browser's own grey,
+   so it holds 4.5:1 in every scheme, dark mode included */
+input::placeholder,
+textarea::placeholder {
+	color: var(--color-muted);
+	opacity: 1;
+}
+
 @media (hover: hover) {
 	input:hover,
 	select:hover,
@@ -1308,6 +1316,15 @@ label.slider .muted {
 	border-right: none;
 }
 
+/* A narrow phone: tighter caps, so "Ej intresserad 5" keeps its count on its line */
+@media (max-width: 26rem) {
+	.feed-views button {
+		font-size: 0.85rem;
+		letter-spacing: 0.02em;
+		padding-inline: 0.25rem;
+	}
+}
+
 @media (hover: hover) {
 	.feed-views button:hover {
 		background: color-mix(in srgb, var(--color-keyline) 10%, transparent);
@@ -1347,6 +1364,289 @@ label.slider .muted {
 	.feed-bar .feed-layouts {
 		flex: 0 0 11rem;
 	}
+}
+
+/* Search in plain words (issue #155): one field, and the filters it gave as
+   small paper tags, each torn off at its perforation */
+.feed-search {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	margin: 0 0 0.75rem;
+}
+
+/* The button drops under the field before the field gets too short to read */
+.feed-search input {
+	flex: 1 1 12rem;
+	min-width: 0;
+	min-height: 2.75rem;
+}
+
+.feed-search button {
+	flex: none;
+}
+
+/* Under the empty field: recent searches, a few to try, and what it reads */
+.search-help {
+	margin: -0.25rem 0 0.75rem;
+	padding: 0.6rem 0.75rem 0.4rem;
+	border: 1px solid var(--color-keyline);
+	border-radius: var(--radius);
+	background: var(--color-surface);
+}
+
+.search-help:focus {
+	outline: none;
+}
+
+.search-help-title {
+	margin: 0 0 0.35rem;
+	font-family: var(--font-label);
+	font-size: 0.8rem;
+	font-weight: 700;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--color-muted);
+}
+
+.search-suggestions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+	margin: 0 0 0.6rem;
+	padding: 0;
+	list-style: none;
+}
+
+/* A blank tag: dashed, waiting to be filled in */
+.search-suggestion {
+	min-height: 2.75rem;
+	padding: 0.3rem 0.7rem;
+	border: 1px dashed color-mix(in srgb, var(--color-keyline) 55%, var(--color-text));
+	border-radius: var(--radius);
+	background: transparent;
+	color: var(--color-text);
+	font-size: 0.9rem;
+	font-weight: 400;
+	letter-spacing: 0;
+	text-transform: none;
+	text-align: start;
+}
+
+@media (hover: hover) {
+	.search-suggestion:hover {
+		background: color-mix(in srgb, var(--color-keyline) 10%, transparent);
+	}
+}
+
+.search-explain {
+	margin: 0 0 0.35rem;
+}
+
+.search-explain > summary {
+	min-height: 2.75rem;
+	font-size: 0.9rem;
+}
+
+.search-explain p {
+	margin: 0 0 0.5rem;
+	font-size: 0.9rem;
+	max-width: 65ch;
+}
+
+.search-result {
+	margin: -0.25rem 0 0.75rem;
+}
+
+/* What was searched, in one line under the field */
+.search-note {
+	margin: 0 0 0.35rem;
+	font-size: 0.875rem;
+	color: var(--color-muted);
+}
+
+button.link.search-edit {
+	min-height: 1.5rem;
+	padding: 0 0.2rem;
+	font-size: inherit;
+	vertical-align: baseline;
+}
+
+.search-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 0.6rem;
+}
+
+.search-row > .stamp {
+	flex: none;
+}
+
+/* While a search is read, what it will replace fades back */
+.search-result.busy .search-row,
+.listings.busy,
+#listings.busy {
+	opacity: 0.5;
+	pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.search-row,
+	.listings,
+	#listings {
+		transition: opacity 160ms ease-out;
+	}
+}
+
+/* Figures on the tags in carbon, like every figure in the app */
+.search-result .carbon,
+.search-suggestion .carbon {
+	font-family: var(--font-carbon);
+	font-weight: 700;
+}
+
+.relaxations {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	margin: 0 0 0.75rem;
+	padding: 0;
+	list-style: none;
+}
+
+.weights-sorted {
+	color: var(--color-text);
+}
+
+.coupon-unstated {
+	margin: 0.35rem 0 0;
+}
+
+.search-chips {
+	flex: 1 1 16rem;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.4rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* A thumb-sized tag: the keyline darkened toward the text, so its edge holds 3:1 in dark mode too */
+.search-chip {
+	display: inline-flex;
+	align-items: stretch;
+	min-height: 2.75rem;
+	padding: 0;
+	border: 1px solid color-mix(in srgb, var(--color-keyline) 55%, var(--color-text));
+	border-radius: var(--radius);
+	background: var(--color-surface);
+	color: var(--color-accent);
+	font-size: 0.9rem;
+	letter-spacing: 0;
+	text-transform: none;
+}
+
+.chip-text,
+.chip-label {
+	display: flex;
+	align-items: center;
+	text-align: start;
+	padding: 0 0.6rem 0 0.7rem;
+}
+
+/* A tag with a number to change: the label and the perforation are two buttons */
+.chip-label,
+.chip-remove {
+	min-height: 100%;
+	margin: 0;
+	border: none;
+	border-radius: 0;
+	background: transparent;
+	color: inherit;
+	font-size: inherit;
+	letter-spacing: 0;
+	text-transform: none;
+}
+
+.chip-label {
+	text-decoration: underline dotted;
+	text-underline-offset: 0.2em;
+}
+
+.chip-remove {
+	display: flex;
+	padding: 0;
+}
+
+/* The number being changed, typed on the tag itself */
+.search-chip.editing {
+	border-color: var(--color-accent);
+}
+
+.chip-input {
+	width: 7ch;
+	min-height: 0;
+	padding: 0 0.6rem;
+	border: none;
+	background: transparent;
+	color: var(--color-carbon);
+	font-family: var(--font-carbon);
+	font-weight: 700;
+}
+
+/* A filter that cannot work just now: struck through, its edge dashed */
+.search-chip.inactive {
+	border-style: dashed;
+	color: var(--color-muted);
+}
+
+.search-chip.inactive .chip-text {
+	text-decoration: line-through;
+}
+
+/* The order is no filter, so it has nothing to tear off */
+.sort-chip .chip-text {
+	padding-inline: 0.7rem;
+}
+
+/* The perforation the tag tears off at */
+.search-chip-x {
+	box-sizing: content-box;
+	width: 0.7rem;
+	height: 0.7rem;
+	align-self: center;
+	padding: 0 0.6rem;
+	border-left: 1px dashed currentColor;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.75;
+	stroke-linecap: round;
+}
+
+@media (hover: hover) {
+	button.search-chip:hover,
+	.chip-label:hover,
+	.chip-remove:hover {
+		background: color-mix(in srgb, var(--color-keyline) 10%, var(--color-surface));
+	}
+}
+
+/* Pressed: a deeper tint of the same paper, never the action colour */
+button.search-chip:active,
+.chip-label:active,
+.chip-remove:active {
+	background: color-mix(in srgb, var(--color-keyline) 18%, var(--color-surface));
+}
+
+/* Beats button.link's zero height, so the link is as easy to hit as the tags */
+button.link.search-clear {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2.75rem;
+	padding: 0 0.25rem;
 }
 
 .map-loading {

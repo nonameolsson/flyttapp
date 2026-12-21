@@ -12,6 +12,20 @@ Tryck på Skriv med AI under meddelandet på en bostad och välj vilka uppgifter
 
 Spec: 7.6.
 
+## 2026-12-21 — Fixed — Tydligare tips i tomma fält
+
+Den ljusa hjälptexten i tomma fält, som exemplet i sökfältet, är lättare att läsa, särskilt i mörkt läge.
+
+PR: #164.
+
+## 2026-12-21 — Added — Sök med egna ord i flödet
+
+Skriv vad ni letar efter överst i Bostäder, till exempel ”trea under 9 000 kr med balkong”, så visar flödet bara de bostäder som passar.
+
+Sökningen blir filter under fältet, som du tar bort med ett tryck eller ändrar direkt, som hyran. Bostäder som inte uppger till exempel balkong räknas för sig, så du kan visa dem också. Hittas inget föreslår flödet vilket filter du kan släppa. Det som inte går att filtrera på, som ”nära skolan”, står under fältet. Texten läses av AI, eller med enkla regler när AI är avstängt.
+
+Spec: 7.2. PR: #164.
+
 ## 2026-12-21 — Improved — Vad som ändrades på vakanssidan
 
 När en hyresvärd ni följer ändrar sin vakanssida utan att någon ny bostad kunde läsas ut, säger notisen nu i en mening vad som ändrades.
