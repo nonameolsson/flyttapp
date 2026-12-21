@@ -55,8 +55,10 @@ insert into public.app_admin (user_id)
   select id from public.profile where email = 'you@example.com';
 ```
 
-Only the first admin needs SQL. After that, admins add and remove each other
-under Admin > Administratörer.
+Or set `FIRST_ADMIN_EMAIL` in `.env` to your address: while the database has
+no admin, that account becomes one when it signs in. Only the first admin
+needs either. After that, admins add and remove each other under Admin >
+Administratörer.
 
 The local database starts without listings. To fetch real ones, set
 `FETCH_SECRET` (see below), add a search area under Household, and call the
@@ -122,6 +124,7 @@ is empty. `src/env.ts` declares them.
 | `FETCH_SECRET` | Calling `/api/fetch-listings` | Make your own: `openssl rand -hex 32`. Don't reuse production's. |
 | `PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Push alerts | Empty to turn push off, or your own pair: `npx web-push generate-vapid-keys`. Don't reuse production's: its private key is Sensitive in Vercel, and a local pair keeps test pushes away from the household's phones. |
 | `VAPID_SUBJECT` | Push alerts (optional) | Empty; defaults to the app URL |
+| `FIRST_ADMIN_EMAIL` | Becoming the first admin without SQL | Your own address, or empty. Does nothing once the database has an admin. |
 | `GITHUB_ISSUES_TOKEN` | Opening adapter issues from `/admin/landlords` | Empty. With a token, a landlord you add locally opens a real issue on GitHub. |
 | `ORS_API_KEY` | Address lookup for places and travel times (spec 7.8) | Empty: places are added with coordinates and get no travel times. Or a free key of your own from openrouteservice.org (its daily quota is shared by everything using the key). |
 | `ANTHROPIC_API_KEY` | The AI features (spec 9): reading listings, smarter paste, application drafts | Empty: AI is off and the app works as before. Tests use a mock model and never need a key. Or a key of your own from console.anthropic.com (calls are billed to it). |

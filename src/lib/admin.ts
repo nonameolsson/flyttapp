@@ -121,3 +121,12 @@ export function healthProblems(
 		total: envCount + migrationCount + Number(cron) + Number(http)
 	};
 }
+
+/**
+ * Whether a signed-in email is the one FIRST_ADMIN_EMAIL names, ignoring case
+ * and spaces. False when either is empty.
+ */
+export function isFirstAdminEmail(setting: string | undefined, email: string | undefined): boolean {
+	const wanted = setting?.trim().toLowerCase();
+	return !!wanted && wanted === email?.trim().toLowerCase();
+}

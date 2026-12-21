@@ -41,7 +41,7 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends }) 
 			.from('search_area')
 			.select('id, name, center_lat, center_lng, qasa_area, landlords')
 			.order('created_at'),
-		isAdmin(locals.supabase),
+		isAdmin(locals),
 		// Landlord names, so listings from a landlord's vacancy page show its name.
 		locals.supabase.from('landlord').select('id, name'),
 		// Unread in-app notifications, for the header (RLS: the user's own).

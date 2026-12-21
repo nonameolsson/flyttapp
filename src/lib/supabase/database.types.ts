@@ -1076,6 +1076,10 @@ export type Database = {
 				Args: never;
 				Returns: AdminAccount[];
 			};
+			claim_first_admin: {
+				Args: { p_user: string };
+				Returns: boolean;
+			};
 			admin_admins: {
 				Args: never;
 				Returns: AdminUser[];
