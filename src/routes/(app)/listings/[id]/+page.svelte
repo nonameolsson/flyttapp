@@ -71,7 +71,7 @@
 	let mapUrl = $derived(externalMapUrl(listing));
 	// The breakdown unfolds from the tag's stub, as on the feed.
 	let scoreOpen = $state(false);
-	let photoViewer: ReturnType<typeof PhotoViewer> | undefined = $state();
+	let photoViewer: { open: (at: number) => void } | undefined = $state();
 	// When the home was first posted anywhere, else when the app first saw it.
 	let postedAt = $derived(
 		listing.sources
