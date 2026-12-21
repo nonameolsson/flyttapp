@@ -567,8 +567,8 @@
 		min-width: 0;
 	}
 
-	fieldset input {
-		max-width: 100%;
+	fieldset label {
+		grid-template-columns: minmax(0, 1fr);
 	}
 
 	.read-status:empty {
