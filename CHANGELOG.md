@@ -4,6 +4,10 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Improved — Tydligare fält att skriva i
+
+Fält som du skriver eller väljer i har fått en mörkare kant, så att de syns bättre i alla färgteman.
+
 ## 2026-12-21 — Fixed — Större text får plats
 
 Har du ställt in större text i webbläsaren får sidhuvudet och menyn med avsnitt nu plats på telefonen.
