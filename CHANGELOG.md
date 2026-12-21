@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Added — Dela en annons till Flyttapp
+
+Ett inlägg från en Facebook-grupp blir en annons utan att du behöver kopiera och klistra in.
+
+På Android trycker du Dela på inlägget och väljer Flyttapp, så öppnas Lägg till med texten och länken ifyllda. Appen måste vara installerad, och det fungerar inte på iPhone. På datorn drar du knappen under Snabbare från Facebook på Lägg till till bokmärkesfältet, markerar texten i ett inlägg och klickar på bokmärket. Du kontrollerar alltid fälten innan något sparas.
+
+Spec: 5.
+
 ## 2026-12-21 — Improved — Vad som ändrades på vakanssidan
 
 När en hyresvärd ni följer ändrar sin vakanssida utan att någon ny bostad kunde läsas ut, säger notisen nu i en mening vad som ändrades.

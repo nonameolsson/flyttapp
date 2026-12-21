@@ -1,8 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { formText } from '#lib/form.ts';
-import { parseListingForm, sourceForUrl } from '#lib/listings/form.ts';
-import { parsePastedListing } from '#lib/listings/text.ts';
-import type { Actions } from './$types';
+import { parseListingForm } from '#lib/listings/form.ts';
+import { pasteFormValues, sharedListing } from '#lib/listings/paste.ts';
+import type { Actions, PageServerLoad } from './$types';
 
 /** Form values as strings, so the form can be shown again as typed. */
 function formValues(form: FormData): Record<string, string> {
@@ -13,7 +13,12 @@ function formValues(form: FormData): Record<string, string> {
 	return values;
 }
 
-const yesOrBlank = (value: true | null) => (value ? 'yes' : '');
+/** Something shared to the app (share target or bookmarklet) fills in the form. */
+export const load: PageServerLoad = ({ url }) => {
+	const shared = sharedListing(url.searchParams);
+	if (!shared) return { shared: null };
+	return { shared: { pasted: shared.pasted, values: pasteFormValues(shared.pasted, shared.url) } };
+};
 
 export const actions: Actions = {
 	/** Reads a pasted post (for example from Facebook) and fills in the form. */
@@ -22,22 +27,7 @@ export const actions: Actions = {
 		const pasted = formText(form, 'pasted');
 		if (pasted === '') return fail(400, { pasteEmpty: true });
 
-		const parsed = parsePastedListing(pasted.slice(0, 20000));
-		const values: Record<string, string> = {
-			url: parsed.url ?? '',
-			type: parsed.type ?? 'apartment',
-			rooms: parsed.rooms === null ? '' : String(parsed.rooms),
-			size_m2: parsed.size_m2 === null ? '' : String(parsed.size_m2),
-			rent_sek: parsed.rent_sek === null ? '' : String(parsed.rent_sek),
-			balcony: yesOrBlank(parsed.balcony),
-			garden: yesOrBlank(parsed.garden),
-			build_year: parsed.build_year === null ? '' : String(parsed.build_year),
-			available_from: parsed.available_from ?? '',
-			furnished: yesOrBlank(parsed.furnished),
-			// A private listing found in a Facebook group is usually second hand.
-			contract_type: sourceForUrl(parsed.url) === 'facebook' ? 'second_hand' : 'unknown',
-			description: parsed.description
-		};
+		const values = pasteFormValues(pasted);
 		return { parsed: true, values };
 	},
 

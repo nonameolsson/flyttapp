@@ -1,12 +1,19 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 	import { contractLabel, typeLabel } from '#lib/listings/labels.ts';
+	import { bookmarkletHref } from '#lib/listings/paste.ts';
 	import type { PageProps } from './$types';
 
-	let { form }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 
-	let values = $derived<Record<string, string>>((form && 'values' in form && form.values) || {});
+	// A form result wins; before one, what was shared to the app fills the form.
+	let values = $derived<Record<string, string>>(
+		(form && 'values' in form && form.values) || (!form && data.shared?.values) || {}
+	);
+	let shared = $derived(!form && data.shared !== null);
+	let bookmarklet = $derived(bookmarkletHref(page.url.origin));
 	let errors = $derived<Record<string, boolean | undefined>>(
 		(form && 'errors' in form && form.errors) || {}
 	);
@@ -27,16 +34,26 @@
 	<form method="POST" action="?/parse">
 		<label>
 			{m.new_listing_paste_label()}
-			<textarea name="pasted" rows="6" maxlength="20000"></textarea>
+			<textarea name="pasted" rows="6" maxlength="20000" value={shared ? data.shared?.pasted : ''}
+			></textarea>
 		</label>
 		<button type="submit">{m.new_listing_paste_button()}</button>
 		{#if form && 'pasteEmpty' in form}<p class="error" role="alert">
 				{m.new_listing_paste_empty()}
 			</p>{/if}
+		{#if shared}<p role="status" class="success">{m.new_listing_shared_done()}</p>{/if}
 		{#if form && 'parsed' in form}<p role="status" class="success">
 				{m.new_listing_paste_done()}
 			</p>{/if}
 	</form>
+	<details>
+		<summary>{m.new_listing_quick_title()}</summary>
+		<p>{m.new_listing_quick_phone()}</p>
+		<p>{m.new_listing_quick_computer()}</p>
+		<!-- A bookmarklet is a javascript: link by design; it runs only when dragged to the bookmarks bar and clicked there. -->
+		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+		<p><a class="button" draggable="true" href={bookmarklet}>{m.new_listing_bookmarklet()}</a></p>
+	</details>
 </section>
 
 {#if form && 'saveFailed' in form}<p class="error" role="alert">{m.error_generic()}</p>{/if}

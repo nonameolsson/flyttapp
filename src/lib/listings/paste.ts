@@ -1,0 +1,81 @@
+import { sourceForUrl } from './form.ts';
+import { parsePastedListing } from './text.ts';
+
+/** The longest pasted or shared text read into the form. */
+export const PASTE_MAX_LENGTH = 20000;
+
+const yesOrBlank = (value: true | null) => (value ? 'yes' : '');
+const numberOrBlank = (value: number | null) => (value === null ? '' : String(value));
+
+function httpUrl(value: string): string | null {
+	try {
+		const url = new URL(value);
+		return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The manual entry form's values read from a pasted post, such as one from a
+ * Facebook group. `url` is the link the post was shared with, when it came
+ * separately from the text; it wins over a link found in the text.
+ */
+export function pasteFormValues(
+	pasted: string,
+	url: string | null = null,
+	today = new Date()
+): Record<string, string> {
+	const parsed = parsePastedListing(pasted.slice(0, PASTE_MAX_LENGTH), today);
+	const link = (url && httpUrl(url)) ?? parsed.url;
+	return {
+		url: link ?? '',
+		type: parsed.type ?? 'apartment',
+		rooms: numberOrBlank(parsed.rooms),
+		size_m2: numberOrBlank(parsed.size_m2),
+		rent_sek: numberOrBlank(parsed.rent_sek),
+		balcony: yesOrBlank(parsed.balcony),
+		garden: yesOrBlank(parsed.garden),
+		build_year: numberOrBlank(parsed.build_year),
+		available_from: parsed.available_from ?? '',
+		furnished: yesOrBlank(parsed.furnished),
+		// A private listing found in a Facebook group is usually second hand.
+		contract_type: sourceForUrl(link) === 'facebook' ? 'second_hand' : 'unknown',
+		description: parsed.description
+	};
+}
+
+export type SharedListing = { pasted: string; url: string | null };
+
+/**
+ * What another app shared to Flyttapp (the manifest's share target) or the
+ * bookmarklet sent, from `/listings/new?title=…&text=…&url=…`. Apps fill the
+ * three in differently: Android often puts the link inside `text`. Null when
+ * nothing was shared.
+ */
+export function sharedListing(params: URLSearchParams): SharedListing | null {
+	const title = params.get('title')?.trim() ?? '';
+	const text = params.get('text')?.trim() ?? '';
+	const url = httpUrl(params.get('url')?.trim() ?? '');
+	if (title === '' && text === '' && url === null) return null;
+
+	const parts: string[] = [];
+	if (title !== '' && !text.includes(title)) parts.push(title);
+	if (text !== '') parts.push(text);
+	if (url !== null && !text.includes(url)) parts.push(url);
+	return { pasted: parts.join('\n\n').slice(0, PASTE_MAX_LENGTH), url };
+}
+
+/**
+ * A bookmarklet that opens the entry form in a new tab with the text selected
+ * on the page and the page's address. Read in the browser, on the page the
+ * member is looking at; nothing is sent anywhere else.
+ */
+export function bookmarkletHref(origin: string): string {
+	const target = `${origin}/listings/new`;
+	const code =
+		`(()=>{const s=String(getSelection()).slice(0,4000);` +
+		`window.open(${JSON.stringify(target)}+'?text='+encodeURIComponent(s)` +
+		`+'&url='+encodeURIComponent(location.href),'_blank')})()`;
+	return `javascript:${code}`;
+}
