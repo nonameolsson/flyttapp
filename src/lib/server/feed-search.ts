@@ -8,26 +8,26 @@ import {
 	searchInstructions,
 	searchSchema,
 	wordsMatch,
-	type FeedQuery
+	type FeedQuery,
+	type SearchReader
 } from '#lib/listings/feed-search.ts';
+import { FEED_LISTING_LIMIT } from '#lib/listings/feed.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 import { generateStructured } from './ai.ts';
 
-/** A search answers quickly or falls back to the rules; the member is waiting. */
-export const SEARCH_TIMEOUT_MS = 15_000;
+/**
+ * A search answers quickly or falls back to the rules: the member is
+ * waiting on the feed, where decisions take seconds.
+ */
+export const SEARCH_TIMEOUT_MS = 6_000;
 /** The answer is a small filter object. */
 export const SEARCH_MAX_OUTPUT_TOKENS = 600;
-
-/**
- * Who read the text: the model; the rules because AI is off (no key, or
- * switched off under Admin > AI); or the rules because the call failed.
- */
-export type SearchReader = 'ai' | 'off' | 'failed';
 
 export type InterpretedSearch = {
 	query: FeedQuery;
 	/** Parts of the text that no filter could hold, to show as not used. */
 	unused: string[];
+	/** The model; the rules because AI is off (no key, or switched off under Admin > AI); or the rules because the call failed. */
 	by: SearchReader;
 };
 
@@ -65,8 +65,10 @@ export async function interpretSearch(options: {
 
 /**
  * The household's listings whose text has every word, read as the member
- * (RLS), so a search's words filter the feed without loading it again.
- * Null when they could not be read; the words then filter nothing.
+ * (RLS), so a search's words filter the feed without loading it again. It
+ * reads the same newest listings the feed shows (FEED_LISTING_LIMIT), so a
+ * word never matches a listing the feed lacks. Null when they could not be
+ * read; the words then filter nothing.
  */
 export async function matchWords(
 	supabase: SupabaseClient<Database>,
@@ -78,7 +80,7 @@ export async function matchWords(
 		.select('id, title, description, address, area, listing_summary (summary_sv, summary_en)')
 		.is('removed_at', null)
 		.order('first_seen_at', { ascending: false })
-		.limit(500);
+		.limit(FEED_LISTING_LIMIT);
 	if (error) {
 		console.error('Matching search words failed', error.message);
 		return null;

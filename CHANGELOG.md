@@ -14,7 +14,7 @@ PR: #164.
 
 Skriv vad ni letar efter överst i Bostäder, till exempel ”trea under 9 000 kr med balkong”, så visar flödet bara de bostäder som passar.
 
-Sökningen blir filter som syns under sökfältet, och du tar bort ett filter med ett tryck. Det som inte går att filtrera på, som ”nära skolan”, står under fältet. Texten läses av AI, och när AI inte är på läses den med enkla regler. Filtren finns kvar när du öppnar en bostad och går tillbaka.
+Sökningen blir filter under fältet, som du tar bort med ett tryck eller ändrar direkt, som hyran. Bostäder som inte uppger till exempel balkong räknas för sig, så du kan visa dem också. Hittas inget föreslår flödet vilket filter du kan släppa. Det som inte går att filtrera på, som ”nära skolan”, står under fältet. Texten läses av AI, eller med enkla regler när AI är avstängt.
 
 Spec: 7.2. PR: #164.
 

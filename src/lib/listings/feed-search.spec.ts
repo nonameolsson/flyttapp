@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+	chipValue,
 	EMPTY_QUERY,
 	fromModel,
 	hasQuery,
 	matchesQuery,
+	metaFromUrl,
 	queryChips,
 	queryFromUrl,
+	queryMatch,
 	queryToUrl,
 	ruleQuery,
 	sortItems,
+	withChipValue,
 	withoutChip,
 	wordsMatch,
 	type FeedQuery,
@@ -147,6 +151,19 @@ describe('the URL', () => {
 		expect(params.toString()).toBe('view=saved');
 	});
 
+	it('keeps who read the search, what it could not use and the unstated toggle', () => {
+		const meta = { by: 'ai' as const, unused: ['nära skolan', 'tyst'], showUnstated: true };
+		const params = queryToUrl(new URLSearchParams(), q({ balcony: true }), 'balkong', meta);
+		expect(metaFromUrl(params)).toEqual(meta);
+		// Without a search the notes describe nothing, so they go too.
+		expect(queryToUrl(params, EMPTY_QUERY, '', meta).toString()).toBe('');
+		expect(metaFromUrl(new URLSearchParams('by=robot&unstated=yes'))).toEqual({
+			by: null,
+			unused: [],
+			showUnstated: false
+		});
+	});
+
 	it('reads a bare q with the rules, and ignores values out of range', () => {
 		expect(queryFromUrl(new URLSearchParams('q=2 rum'))).toMatchObject({ roomsMin: 2 });
 		expect(
@@ -190,6 +207,58 @@ describe('matchesQuery', () => {
 	});
 });
 
+describe('queryMatch', () => {
+	it('sets apart a listing that does not state a searched value', () => {
+		expect(queryMatch(listing, q({ garden: true, balcony: true }), null)).toEqual({
+			match: 'unstated',
+			fields: ['garden']
+		});
+		expect(
+			queryMatch(
+				{ ...listing, rent_sek: null, rooms: null },
+				q({ rentMax: 9000, roomsMin: 3 }),
+				null
+			)
+		).toEqual({ match: 'unstated', fields: ['rooms', 'rent'] });
+		expect(
+			queryMatch({ ...listing, contract_type: 'unknown' }, q({ firstHand: true }), null)
+		).toEqual({ match: 'unstated', fields: ['contract'] });
+	});
+
+	it('says no when a stated value fails, even if another is missing', () => {
+		expect(
+			queryMatch({ ...listing, garden: null }, q({ garden: true, rentMax: 5000 }), null)
+		).toEqual({ match: 'no' });
+	});
+});
+
+describe('chip values', () => {
+	it('reads the number an editable chip holds', () => {
+		expect(chipValue(q({ rentMax: 9000 }), 'rent')).toBe(9000);
+		expect(chipValue(q({ roomsMin: 3, roomsMax: 3 }), 'rooms')).toBe(3);
+		expect(chipValue(q({ roomsMin: 2, roomsMax: 3 }), 'rooms')).toBeNull();
+		expect(chipValue(q({ balcony: true }), 'balcony')).toBeNull();
+	});
+
+	it('changes it, clamped, and keeps the kind of room filter', () => {
+		expect(withChipValue(q({ rentMax: 9000 }), 'rent', 8500).rentMax).toBe(8500);
+		expect(withChipValue(q({ rentMax: 9000 }), 'rent', -1).rentMax).toBe(9000);
+		expect(withChipValue(q({ sizeMin: 50 }), 'size', 'x').sizeMin).toBe(50);
+		expect(withChipValue(q({ roomsMin: 3, roomsMax: 3 }), 'rooms', 4)).toMatchObject({
+			roomsMin: 4,
+			roomsMax: 4
+		});
+		expect(withChipValue(q({ roomsMin: 2 }), 'rooms', 3)).toMatchObject({
+			roomsMin: 3,
+			roomsMax: null
+		});
+		expect(withChipValue(q({ roomsMax: 2 }), 'rooms', 3)).toMatchObject({
+			roomsMin: null,
+			roomsMax: 3
+		});
+	});
+});
+
 describe('chips', () => {
 	it('lists a chip per filter and removes one at a time', () => {
 		const query = q({ roomsMin: 2, roomsMax: 3, balcony: true, sort: 'rent' });
@@ -203,7 +272,7 @@ describe('chips', () => {
 describe('sortItems', () => {
 	const item = (id: string, rent: number | null, size: number | null, seen: string) => ({
 		id,
-		listing: { rent_sek: rent, size_m2: size, first_seen_at: seen }
+		listing: { id, rent_sek: rent, size_m2: size, first_seen_at: seen }
 	});
 	const items = [
 		item('a', 9000, 60, '2026-12-01'),
@@ -215,6 +284,9 @@ describe('sortItems', () => {
 		expect(sortItems(items, 'size').map((i) => i.id)).toEqual(['b', 'a', 'c']);
 		expect(sortItems(items, 'newest').map((i) => i.id)).toEqual(['b', 'c', 'a']);
 		expect(sortItems(items, 'score').map((i) => i.id)).toEqual(['a', 'b', 'c']);
+	});
+	it('keeps pinned listings first, whatever the order', () => {
+		expect(sortItems(items, 'rent', new Set(['b'])).map((i) => i.id)).toEqual(['b', 'c', 'a']);
 	});
 });
 

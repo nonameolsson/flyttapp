@@ -120,6 +120,58 @@ export function withoutChip(query: FeedQuery, chip: QueryChip): FeedQuery {
 	}
 }
 
+/** Chips whose number can be changed in place, without searching again (F19). */
+export type EditableChip = 'rooms' | 'rent' | 'size';
+
+/**
+ * The number an editable chip holds, or null when it cannot be edited as one
+ * number (a room range such as "2–3 rum").
+ */
+export function chipValue(query: FeedQuery, chip: QueryChip): number | null {
+	switch (chip) {
+		case 'rent':
+			return query.rentMax;
+		case 'size':
+			return query.sizeMin;
+		case 'rooms':
+			return query.roomsMax === null || query.roomsMax === query.roomsMin
+				? query.roomsMin
+				: query.roomsMin === null
+					? query.roomsMax
+					: null;
+		default:
+			return null;
+	}
+}
+
+/**
+ * The query with a chip's number changed, clamped like any other value. A
+ * value that is not a positive number leaves the query as it was.
+ */
+export function withChipValue(query: FeedQuery, chip: EditableChip, value: unknown): FeedQuery {
+	switch (chip) {
+		case 'rent': {
+			const rentMax = amount(value, 1_000_000);
+			return rentMax === null ? query : { ...query, rentMax };
+		}
+		case 'size': {
+			const sizeMin = amount(value, 10_000);
+			return sizeMin === null ? query : { ...query, sizeMin };
+		}
+		case 'rooms': {
+			const rooms = count(value, 20);
+			if (rooms === null) return query;
+			// "3 rum" stays exact and "minst 3 rum" stays a minimum; "högst" a maximum.
+			if (query.roomsMin === null) return { ...query, roomsMax: rooms };
+			return {
+				...query,
+				roomsMin: rooms,
+				roomsMax: query.roomsMax === null ? null : rooms
+			};
+		}
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Clamping: whatever reads the query (the model, the rules, a hand-edited URL)
 // goes through these, so the feed only ever sees sane values.
@@ -183,7 +235,10 @@ export const QUERY_PARAMS = [
 	...BOOL_PARAMS,
 	'contract',
 	'available_by',
-	'sort'
+	'sort',
+	'by',
+	'unused',
+	'unstated'
 ] as const;
 
 function bool(value: string | null): boolean | null {
@@ -222,6 +277,42 @@ export function queryFromUrl(params: Pick<URLSearchParams, 'get'>): FeedQuery {
 	return query;
 }
 
+/** Who read the search's text: the model, or the rules with AI off or not reached. */
+export type SearchReader = 'ai' | 'off' | 'failed';
+
+/**
+ * What a search leaves beside its filters, kept in the URL too so the way
+ * back from a listing and a link to the other member still say it (F6):
+ * who read the text, what it could not use, and whether listings that do
+ * not state a searched value are shown.
+ */
+export type SearchMeta = {
+	by: SearchReader | null;
+	unused: string[];
+	showUnstated: boolean;
+};
+
+export const EMPTY_META: SearchMeta = { by: null, unused: [], showUnstated: false };
+
+const READERS: readonly SearchReader[] = ['ai', 'off', 'failed'];
+
+/** The parts of the text no filter could hold, as `unused=` keeps them. */
+function cleanUnused(parts: readonly string[]): string[] {
+	return parts
+		.map((part) => part.replace(/[|]/g, ' ').trim().slice(0, 60))
+		.filter(Boolean)
+		.slice(0, 5);
+}
+
+export function metaFromUrl(params: Pick<URLSearchParams, 'get'>): SearchMeta {
+	const by = params.get('by');
+	return {
+		by: (READERS as readonly string[]).includes(by ?? '') ? (by as SearchReader) : null,
+		unused: cleanUnused((params.get('unused') ?? '').split('|')),
+		showUnstated: params.get('unstated') === '1'
+	};
+}
+
 /** The text of the last search, as the member wrote it. */
 export function searchText(params: Pick<URLSearchParams, 'get'>): string {
 	return (params.get('q') ?? '').slice(0, MAX_SEARCH_CHARS);
@@ -234,7 +325,8 @@ export function searchText(params: Pick<URLSearchParams, 'get'>): string {
 export function queryToUrl(
 	params: Pick<URLSearchParams, 'toString'>,
 	query: FeedQuery,
-	text: string
+	text: string,
+	meta: SearchMeta = EMPTY_META
 ): URLSearchParams {
 	const next = new URLSearchParams(params.toString());
 	const set = (key: string, value: string) => (value ? next.set(key, value) : next.delete(key));
@@ -256,6 +348,11 @@ export function queryToUrl(
 	set('contract', query.firstHand === null ? '' : query.firstHand ? 'first-hand' : 'second-hand');
 	set('available_by', query.availableBy);
 	set('sort', query.sort === 'score' ? '' : query.sort);
+	// The notes belong to a search; without one they would describe nothing.
+	const searching = hasQuery(query);
+	set('by', searching && meta.by ? meta.by : '');
+	set('unused', searching ? cleanUnused(meta.unused).join('|') : '');
+	set('unstated', searching && meta.showUnstated ? '1' : '');
 	return next;
 }
 
@@ -279,41 +376,82 @@ export type SearchableListing = {
 	contract_type: ContractType;
 };
 
+/** A searched value a listing does not state, so the search can neither keep nor drop it. */
+export type UnstatedField =
+	'rooms' | 'rent' | 'size' | 'balcony' | 'garden' | 'furnished' | 'contract';
+
 /**
- * Whether a listing matches the search. A listing that does not say (no rent,
- * balcony unknown) does not match a filter on it, as in the chat, except a
- * missing move-in date, which usually means "now". `wordMatches` is null
- * while the words are still being matched; the words then filter nothing.
+ * How a listing fares in the search: it matches, it does not, or it would
+ * match except that it does not state some searched values (no rent,
+ * balcony unknown). The feed hides the last kind but counts them, so a
+ * member sees "3 saknar uppgift om balkong" rather than nothing (F1). A
+ * missing move-in date passes, as it usually means "now". `wordMatches` is
+ * null while the words cannot be matched; they then filter nothing.
  */
+export function queryMatch(
+	listing: SearchableListing,
+	query: FeedQuery,
+	wordMatches: ReadonlySet<string> | null
+): { match: 'yes' | 'no' } | { match: 'unstated'; fields: UnstatedField[] } {
+	const no = { match: 'no' } as const;
+	const fields: UnstatedField[] = [];
+	const check = (field: UnstatedField, value: unknown, fails: () => boolean) => {
+		if (value === null) fields.push(field);
+		else if (fails()) return true;
+		return false;
+	};
+	if (query.words.length && wordMatches && !wordMatches.has(listing.id)) return no;
+	if (query.types.length && !query.types.includes(listing.type)) return no;
+	const rooms = listing.rooms;
+	if (
+		(query.roomsMin !== null || query.roomsMax !== null) &&
+		check(
+			'rooms',
+			rooms,
+			() =>
+				(query.roomsMin !== null && rooms! < query.roomsMin) ||
+				(query.roomsMax !== null && rooms! > query.roomsMax)
+		)
+	)
+		return no;
+	if (
+		query.rentMax !== null &&
+		check('rent', listing.rent_sek, () => listing.rent_sek! > query.rentMax!)
+	)
+		return no;
+	if (
+		query.sizeMin !== null &&
+		check('size', listing.size_m2, () => listing.size_m2! < query.sizeMin!)
+	)
+		return no;
+	for (const field of ['balcony', 'garden', 'furnished'] as const) {
+		if (
+			query[field] !== null &&
+			check(field, listing[field], () => listing[field] !== query[field])
+		)
+			return no;
+	}
+	if (query.firstHand !== null) {
+		const wanted: ContractType = query.firstHand ? 'first_hand' : 'second_hand';
+		const stated = listing.contract_type === 'unknown' ? null : listing.contract_type;
+		if (check('contract', stated, () => stated !== wanted)) return no;
+	}
+	if (query.availableBy && listing.available_from && listing.available_from > query.availableBy)
+		return no;
+	if (query.area) {
+		const place = `${listing.area ?? ''} ${listing.address ?? ''}`.toLocaleLowerCase('sv');
+		if (!place.includes(query.area.toLocaleLowerCase('sv'))) return no;
+	}
+	return fields.length > 0 ? { match: 'unstated', fields } : { match: 'yes' };
+}
+
+/** Whether a listing matches the search outright (see `queryMatch()`). */
 export function matchesQuery(
 	listing: SearchableListing,
 	query: FeedQuery,
 	wordMatches: ReadonlySet<string> | null
 ): boolean {
-	if (query.words.length && wordMatches && !wordMatches.has(listing.id)) return false;
-	if (query.types.length && !query.types.includes(listing.type)) return false;
-	if (query.roomsMin !== null && (listing.rooms === null || listing.rooms < query.roomsMin))
-		return false;
-	if (query.roomsMax !== null && (listing.rooms === null || listing.rooms > query.roomsMax))
-		return false;
-	if (query.rentMax !== null && (listing.rent_sek === null || listing.rent_sek > query.rentMax))
-		return false;
-	if (query.sizeMin !== null && (listing.size_m2 === null || listing.size_m2 < query.sizeMin))
-		return false;
-	if (query.balcony !== null && listing.balcony !== query.balcony) return false;
-	if (query.garden !== null && listing.garden !== query.garden) return false;
-	if (query.furnished !== null && listing.furnished !== query.furnished) return false;
-	if (query.firstHand !== null) {
-		const wanted: ContractType = query.firstHand ? 'first_hand' : 'second_hand';
-		if (listing.contract_type !== wanted) return false;
-	}
-	if (query.availableBy && listing.available_from && listing.available_from > query.availableBy)
-		return false;
-	if (query.area) {
-		const place = `${listing.area ?? ''} ${listing.address ?? ''}`.toLocaleLowerCase('sv');
-		if (!place.includes(query.area.toLocaleLowerCase('sv'))) return false;
-	}
-	return true;
+	return queryMatch(listing, query, wordMatches).match === 'yes';
 }
 
 /** True when the text holds every word (lowercased, as `cleanWords()` makes them). */
@@ -343,15 +481,21 @@ export function listingSearchText(row: {
 }
 
 type Sortable = {
-	listing: { rent_sek: number | null; size_m2: number | null; first_seen_at: string };
+	listing: { id: string; rent_sek: number | null; size_m2: number | null; first_seen_at: string };
 };
 
 /**
  * Orders the feed for a sort other than the score. Missing values go last;
  * ties keep the order they came in (by score).
  */
-export function sortItems<T extends Sortable>(items: readonly T[], sort: FeedSort): T[] {
+export function sortItems<T extends Sortable>(
+	items: readonly T[],
+	sort: FeedSort,
+	/** Listings that stay first whatever the order, e.g. the ones an alert opened the feed for. */
+	pinned: ReadonlySet<string> = new Set()
+): T[] {
 	if (sort === 'score') return [...items];
+	const isPinned = (item: T) => pinned.has(item.listing.id);
 	const value = (item: T): number | string | null =>
 		sort === 'rent'
 			? item.listing.rent_sek
@@ -360,6 +504,8 @@ export function sortItems<T extends Sortable>(items: readonly T[], sort: FeedSor
 				: item.listing.first_seen_at;
 	const descending = sort !== 'rent';
 	return [...items].sort((a, b) => {
+		const pin = Number(isPinned(b)) - Number(isPinned(a));
+		if (pin !== 0) return pin;
 		const x = value(a);
 		const y = value(b);
 		if (x === null && y === null) return 0;

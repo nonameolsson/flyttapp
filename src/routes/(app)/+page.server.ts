@@ -13,6 +13,7 @@ import { getLocale } from '#lib/paraglide/runtime.js';
 import { textHash } from '#lib/server/listing-summary.ts';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { listingSearchText, queryFromUrl, wordsMatch } from '#lib/listings/feed-search.ts';
+import { FEED_LISTING_LIMIT } from '#lib/listings/feed.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, parent, url }) => {
@@ -33,7 +34,7 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 			)
 			.is('removed_at', null)
 			.order('first_seen_at', { ascending: false })
-			.limit(500),
+			.limit(FEED_LISTING_LIMIT),
 		locals.supabase.from('user_preferences').select('*').eq('user_id', locals.user!.id).single(),
 		// Fetch runs for the household's own areas only (#59).
 		parent().then(async ({ areas }) => ({
