@@ -34,6 +34,16 @@ Har ni redan en annons med samma länk säger appen det och länkar till den, s�
 
 Spec: 5.
 
+## 2026-12-21 — Improved — Se vad som är nytt i flödet
+
+Det är lättare att se vad som har kommit: tryck på Nya överst i Bostäder för att bara se de nya bostäderna.
+
+En bostad räknas som ny om den kom efter ditt förra besök, och alltid ett dygn, så märkningen Ny försvinner inte bara för att du tittade in snabbt. Välj Nyast först för att sortera efter när bostäderna dök upp. På telefonen tar knapparna ovanför listan mindre plats: vikter och filter öppnas från knappen bredvid sökfältet, i ett blad över listan, så att du ser hur den sorteras om. Där kan du också dölja alla bostäder under en viss poäng på en gång.
+
+Allt går att ångra längst ner på skärmen, även Spara och Rensa allt, och Dölj står längre ifrån Spara.
+
+Spec: 7.2. PR: #166.
+
 ## 2026-12-21 — Improved — Meddelandet till hyresvärden
 
 Meddelandet på en bostad minns din mall och ditt språk och visar hela brevet först.

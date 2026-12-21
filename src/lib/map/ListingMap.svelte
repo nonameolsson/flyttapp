@@ -180,6 +180,13 @@
 			map = instance;
 			instance.touchZoomRotate.disableRotation();
 			instance.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right');
+			// MapLibre opens the compact attribution on load; start it folded,
+			// so it does not cover the top of a phone's map (the ⓘ unfolds it).
+			void instance.once('load', () => {
+				container
+					.querySelector('.maplibregl-ctrl-attrib.maplibregl-compact-show')
+					?.classList.remove('maplibregl-compact-show');
+			});
 			instance.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
 
 			// The tag images are drawn when a layer first asks for them.
@@ -541,6 +548,16 @@
 		background-repeat: no-repeat;
 		background-position: center;
 		background-size: 1.5rem;
+	}
+
+	/* Folded, the credits are one 2.75rem square around their button. */
+	.listing-map :global(.maplibregl-ctrl-attrib.maplibregl-compact) {
+		min-height: 2.75rem;
+		padding: 0 2.75rem 0 0;
+	}
+
+	.listing-map :global(.maplibregl-ctrl-attrib.maplibregl-compact-show) {
+		padding: 0.4rem 2.75rem 0.4rem 0.6rem;
 	}
 
 	/* The app puts a chevron on every summary; the credits button has its own icon. */

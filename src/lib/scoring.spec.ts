@@ -234,7 +234,25 @@ describe('commute factor', () => {
 		);
 		expect(known.factors.find((f) => f.factor === 'commute')).toMatchObject({
 			value: 1,
-			missing: false
+			missing: false,
+			unused: false
 		});
+	});
+
+	it('marks factors that play no part as unused', () => {
+		const areas = [SIMRISHAMN];
+		const result = scoreListing(listing(), { ...prefs, weight_commute: 0 }, areas, NOW);
+		const unused = result.factors.filter((f) => f.unused).map((f) => f.factor);
+		// No move-in date and no commute places; commute also weighs 0.
+		expect(unused).toEqual(['move_in', 'commute']);
+		const wished = scoreListing(
+			listing({ commute: [10] }),
+			{ ...prefs, weight_commute: 3, target_move_in: '2027-04-01' },
+			areas,
+			NOW
+		);
+		expect(wished.factors.filter((f) => f.unused)).toEqual([]);
+		const zero = scoreListing(listing(), { ...prefs, weight_size: 0 }, areas, NOW);
+		expect(zero.factors.find((f) => f.factor === 'size')?.unused).toBe(true);
 	});
 });

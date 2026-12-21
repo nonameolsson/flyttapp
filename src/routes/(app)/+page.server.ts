@@ -13,7 +13,7 @@ import { getLocale } from '#lib/paraglide/runtime.js';
 import { textHash } from '#lib/server/listing-summary.ts';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { listingSearchText, queryFromUrl, wordsMatch } from '#lib/listings/feed-search.ts';
-import { FEED_LISTING_LIMIT } from '#lib/listings/feed.ts';
+import { FEED_LISTING_LIMIT, parseIds } from '#lib/listings/feed.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, parent, url }) => {
@@ -210,6 +210,36 @@ export const actions: Actions = {
 		return { hidden: id };
 	},
 
+	// "Dölj allt under N" and its undo (one call each, however many listings).
+	hideMany: async ({ request, locals }) => {
+		const ids = [...parseIds(formText(await request.formData(), 'ids'), FEED_LISTING_LIMIT)];
+		if (ids.length === 0) return fail(400, { actionError: true });
+		const { error: hideError } = await locals.supabase
+			.from('listing_hidden')
+			// One the other member already hid stays as it is.
+			.upsert(
+				ids.map((listing_id) => ({ listing_id })),
+				{ onConflict: 'listing_id', ignoreDuplicates: true }
+			);
+		if (hideError) {
+			console.error('Hiding listings failed', hideError);
+			return fail(500, { actionError: true });
+		}
+		return { hiddenMany: ids.length };
+	},
+	unhideMany: async ({ request, locals }) => {
+		const ids = [...parseIds(formText(await request.formData(), 'ids'), FEED_LISTING_LIMIT)];
+		if (ids.length === 0) return fail(400, { actionError: true });
+		const { error: unhideError } = await locals.supabase
+			.from('listing_hidden')
+			.delete()
+			.in('listing_id', ids);
+		if (unhideError) {
+			console.error('Showing listings failed', unhideError);
+			return fail(500, { actionError: true });
+		}
+		return { unhiddenMany: ids.length };
+	},
 	unhide: async ({ request, locals }) => {
 		const id = formText(await request.formData(), 'id');
 		if (!id) return fail(400, { actionError: true });

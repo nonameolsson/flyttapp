@@ -106,3 +106,12 @@ export function unstatedText(fields: Iterable<UnstatedField>): string {
 	const set = new Set(fields);
 	return joinList(order.filter((field) => set.has(field)).map((field) => UNSTATED[field]()));
 }
+
+/** The unit beside a chip's number while it is edited. */
+export function chipUnit(chip: 'rooms' | 'rent' | 'size'): string {
+	return chip === 'rent'
+		? m.feed_search_unit_rent()
+		: chip === 'size'
+			? m.feed_search_unit_size()
+			: m.feed_search_unit_rooms();
+}

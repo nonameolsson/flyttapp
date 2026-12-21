@@ -124,52 +124,65 @@ export function withoutChip(query: FeedQuery, chip: QueryChip): FeedQuery {
 export type EditableChip = 'rooms' | 'rent' | 'size';
 
 /**
- * The number an editable chip holds, or null when it cannot be edited as one
- * number (a room range such as "2–3 rum").
+ * What an editable chip's input starts with: its number, or a room range as
+ * "2–3". Empty when the chip is not one that can be edited.
  */
-export function chipValue(query: FeedQuery, chip: QueryChip): number | null {
+export function chipText(query: FeedQuery, chip: QueryChip): string {
 	switch (chip) {
 		case 'rent':
-			return query.rentMax;
+			return query.rentMax === null ? '' : String(query.rentMax);
 		case 'size':
-			return query.sizeMin;
-		case 'rooms':
-			return query.roomsMax === null || query.roomsMax === query.roomsMin
-				? query.roomsMin
-				: query.roomsMin === null
-					? query.roomsMax
-					: null;
+			return query.sizeMin === null ? '' : String(query.sizeMin);
+		case 'rooms': {
+			const { roomsMin: min, roomsMax: max } = query;
+			if (min !== null && max !== null && min !== max) return `${min}–${max}`;
+			const value = min ?? max;
+			return value === null ? '' : String(value);
+		}
 		default:
-			return null;
+			return '';
 	}
 }
 
+/** "2,5" and "9 000" as numbers. */
+function typedNumber(text: string): number | null {
+	const value = text.replace(/[\s\u00a0\u202f]/g, '').replace(',', '.');
+	if (!/^\d+(?:\.\d+)?$/.test(value)) return null;
+	return Number(value);
+}
+
 /**
- * The query with a chip's number changed, clamped like any other value. A
- * value that is not a positive number leaves the query as it was.
+ * The query with what was typed into a chip, clamped like any other value,
+ * or null when it is not a number (or, for rooms, a range such as "2–3").
+ * One number keeps the kind of room filter: "3 rum" stays exact, "minst 3"
+ * a minimum and "högst 3" a maximum; a range sets both ends.
  */
-export function withChipValue(query: FeedQuery, chip: EditableChip, value: unknown): FeedQuery {
-	switch (chip) {
-		case 'rent': {
-			const rentMax = amount(value, 1_000_000);
-			return rentMax === null ? query : { ...query, rentMax };
+export function withChipText(query: FeedQuery, chip: EditableChip, text: string): FeedQuery | null {
+	if (chip === 'rooms') {
+		const range = /^\s*([\d.,]+)\s*[–—-]\s*([\d.,]+)\s*$/.exec(text);
+		if (range) {
+			const ends = [range[1], range[2]].map((end) => {
+				const n = typedNumber(end);
+				return n === null ? null : count(n, 20);
+			});
+			if (ends[0] === null || ends[1] === null) return null;
+			const [low, high] = [ends[0], ends[1]].sort((x, y) => x - y);
+			return { ...query, roomsMin: low, roomsMax: high };
 		}
-		case 'size': {
-			const sizeMin = amount(value, 10_000);
-			return sizeMin === null ? query : { ...query, sizeMin };
-		}
-		case 'rooms': {
-			const rooms = count(value, 20);
-			if (rooms === null) return query;
-			// "3 rum" stays exact and "minst 3 rum" stays a minimum; "högst" a maximum.
-			if (query.roomsMin === null) return { ...query, roomsMax: rooms };
-			return {
-				...query,
-				roomsMin: rooms,
-				roomsMax: query.roomsMax === null ? null : rooms
-			};
-		}
+		const rooms = typedNumber(text);
+		const clamped = rooms === null ? null : count(rooms, 20);
+		if (clamped === null) return null;
+		if (query.roomsMin === null) return { ...query, roomsMax: clamped };
+		const exact = query.roomsMax !== null;
+		return { ...query, roomsMin: clamped, roomsMax: exact ? clamped : null };
 	}
+	const n = typedNumber(text);
+	if (chip === 'rent') {
+		const rentMax = n === null ? null : amount(n, 1_000_000);
+		return rentMax === null ? null : { ...query, rentMax };
+	}
+	const sizeMin = n === null ? null : amount(n, 10_000);
+	return sizeMin === null ? null : { ...query, sizeMin };
 }
 
 // ---------------------------------------------------------------------------
