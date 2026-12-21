@@ -13,6 +13,7 @@ Tryck på Visa introduktionen under Inställningar > Konto, eller gå direkt til
 Inget raderas. Byter du hushållets namn eller ort gäller det er båda, och en ny ort hämtar från sina egna hyresvärdar. Dina andra enheter påverkas inte.
 
 Spec: 7.1.
+
 ## 2026-12-21 — Fixed — Tydligare tips i tomma fält
 
 Den ljusa hjälptexten i tomma fält, som exemplet i sökfältet, är lättare att läsa, särskilt i mörkt läge.
