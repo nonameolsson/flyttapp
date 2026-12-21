@@ -1,0 +1,288 @@
+import { hasPersonnummer } from '#lib/finance/finance.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { distanceKm } from '#lib/scoring.ts';
+
+/**
+ * The page for use during a viewing (issue #193, spec 7.15): the household's
+ * shared checklist, its questions for the landlord, and when the feed offers
+ * the page. Pure, so it can be tested; the browser's queue of unsaved changes
+ * is `viewing-sync.svelte.ts` beside the page.
+ */
+
+export const VIEWING_KINDS = ['check', 'question'] as const;
+export type ViewingKind = (typeof VIEWING_KINDS)[number];
+
+/** The checklist every viewing starts with, by the key it is stored under. */
+export const CHECK_ITEMS = [
+	'water_pressure',
+	'mobile_coverage',
+	'damp',
+	'laundry',
+	'storage',
+	'windows',
+	'parking',
+	'noise'
+] as const;
+export type CheckItem = (typeof CHECK_ITEMS)[number];
+
+export const checkLabel: Record<CheckItem, () => string> = {
+	water_pressure: () => m.viewing_item_water_pressure(),
+	mobile_coverage: () => m.viewing_item_mobile_coverage(),
+	damp: () => m.viewing_item_damp(),
+	laundry: () => m.viewing_item_laundry(),
+	storage: () => m.viewing_item_storage(),
+	windows: () => m.viewing_item_windows(),
+	parking: () => m.viewing_item_parking(),
+	noise: () => m.viewing_item_noise()
+};
+
+export const MAX_ITEM_CHARS = 300;
+export const MAX_ANSWER_CHARS = 500;
+export const MAX_NOTE_CHARS = 5000;
+
+/** A saved item, as the page and its endpoint pass it. */
+export type ViewingRow = {
+	kind: ViewingKind;
+	item: string;
+	done: boolean;
+	answer: string | null;
+	updated_by: string | null;
+	updated_at: string;
+};
+
+/** A point worth asking from the listing's AI summary: stored by `item`, shown as `text`. */
+export type ViewingFlag = { item: string; text: string; quote: string | null };
+
+/** Why a change cannot be saved as it is. */
+export type ViewingProblem = 'invalid' | 'personnummer';
+
+/** An item's change on its way to the server: only the fields the member changed. */
+export type PendingItem = {
+	kind: ViewingKind;
+	done?: boolean;
+	answer?: string;
+	remove?: true;
+	problem?: ViewingProblem;
+};
+
+/** Everything not saved yet, and the note being written. */
+export type Pending = {
+	items: Record<string, PendingItem>;
+	notes: string[];
+	draft: string;
+};
+
+export const nothingPending = (): Pending => ({ items: {}, notes: [], draft: '' });
+
+/** How many changes the server has not saved. A note still being written is not one. */
+export function pendingCount(pending: Pending): number {
+	return Object.keys(pending.items).length + pending.notes.length;
+}
+
+/** An item as the page shows it: the saved row with the member's unsaved changes over it. */
+export type ViewingItem = {
+	kind: ViewingKind;
+	item: string;
+	text: string;
+	quote: string | null;
+	done: boolean;
+	answer: string;
+	/** Added by a member, so it can be removed. */
+	own: boolean;
+	unsaved: boolean;
+	problem: ViewingProblem | null;
+	updatedBy: string | null;
+	updatedAt: string | null;
+};
+
+/** The standard checks, the summary's questions, then what the members added, oldest first. */
+export function viewingItems(
+	rows: readonly ViewingRow[],
+	flags: readonly ViewingFlag[],
+	pending: Pending
+): ViewingItem[] {
+	const saved = new Map(rows.map((row) => [row.item, row]));
+	const known = new Map<string, Pick<ViewingItem, 'kind' | 'text' | 'quote'>>();
+	for (const item of CHECK_ITEMS)
+		known.set(item, { kind: 'check', text: checkLabel[item](), quote: null });
+	for (const flag of flags)
+		if (!known.has(flag.item))
+			known.set(flag.item, { kind: 'question', text: flag.text, quote: flag.quote });
+
+	const keys = new Set([...known.keys(), ...saved.keys(), ...Object.keys(pending.items)]);
+	return [...keys].flatMap((item): ViewingItem[] => {
+		const base = known.get(item);
+		const row = saved.get(item);
+		const change = Object.hasOwn(pending.items, item) ? pending.items[item] : undefined;
+		if (change?.remove) return [];
+		return [
+			{
+				kind: base?.kind ?? row?.kind ?? change?.kind ?? 'check',
+				item,
+				text: base?.text ?? item,
+				quote: base?.quote ?? null,
+				done: change?.done ?? row?.done ?? false,
+				answer: change?.answer ?? row?.answer ?? '',
+				own: !base,
+				unsaved: change !== undefined,
+				problem: change?.problem ?? null,
+				updatedBy: row?.updated_by ?? null,
+				updatedAt: row?.updated_at ?? null
+			}
+		];
+	});
+}
+
+/** The item a member is about to add again, whatever its case, or undefined. */
+export function sameItem(items: readonly ViewingItem[], text: string): ViewingItem | undefined {
+	const wanted = text.trim().toLocaleLowerCase();
+	return items.find(
+		({ item, text: shown }) =>
+			shown.toLocaleLowerCase() === wanted || item.toLocaleLowerCase() === wanted
+	);
+}
+
+/** What keeps a text from being saved, or null. The database checks the same. */
+export function textProblem(text: string, max: number): ViewingProblem | null {
+	if (text.trim().length > max) return 'invalid';
+	return hasPersonnummer(text) ? 'personnummer' : null;
+}
+
+/** One change as the page posts it. */
+export type ViewingChange =
+	| { type: 'item'; kind: ViewingKind; item: string; done?: boolean; answer?: string | null }
+	| { type: 'remove'; item: string }
+	| { type: 'note'; body: string };
+
+export type ParsedChange =
+	{ ok: true; change: ViewingChange } | { ok: false; problem: ViewingProblem };
+
+/** Checks a posted change. An empty answer clears it. */
+export function parseViewingChange(raw: unknown): ParsedChange {
+	const invalid: ParsedChange = { ok: false, problem: 'invalid' };
+	if (typeof raw !== 'object' || raw === null) return invalid;
+	const { type, kind, item, done, answer, body } = raw as Record<string, unknown>;
+
+	if (type === 'note') {
+		if (typeof body !== 'string' || !body.trim()) return invalid;
+		const problem = textProblem(body, MAX_NOTE_CHARS);
+		return problem
+			? { ok: false, problem }
+			: { ok: true, change: { type: 'note', body: body.trim() } };
+	}
+
+	if (typeof item !== 'string' || !item.trim()) return invalid;
+	const name = item.trim();
+	if (type === 'remove') return { ok: true, change: { type: 'remove', item: name } };
+	if (type !== 'item' || !VIEWING_KINDS.includes(kind as ViewingKind)) return invalid;
+	if (done !== undefined && typeof done !== 'boolean') return invalid;
+	if (answer !== undefined && answer !== null && typeof answer !== 'string') return invalid;
+	const problem = textProblem(name, MAX_ITEM_CHARS) ?? textProblem(answer ?? '', MAX_ANSWER_CHARS);
+	if (problem) return { ok: false, problem };
+	return {
+		ok: true,
+		change: {
+			type: 'item',
+			kind: kind as ViewingKind,
+			item: name,
+			...(done === undefined ? {} : { done }),
+			...(answer === undefined ? {} : { answer: answer?.trim() || null })
+		}
+	};
+}
+
+// ---------------------------------------------------------------------------
+// Changes kept on the device until they are saved
+// ---------------------------------------------------------------------------
+
+const KEPT_PREFIX = 'flyttapp:viewing:';
+/** Long enough to find the phone's changes again, not for ever. */
+const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+
+type Store = Pick<Storage, 'length' | 'key' | 'getItem' | 'removeItem'>;
+
+/** Per member as well as per listing: two members may share a device. */
+export function keptViewingKey(userId: string, listingId: string): string {
+	return `${KEPT_PREFIX}${userId}:${listingId}`;
+}
+
+export function keepViewing(pending: Pending, now: number): string {
+	return JSON.stringify({ at: now, ...pending });
+}
+
+/** What was kept, or null when there is nothing, it is too old or it does not fit any more. */
+export function parseKeptViewing(raw: string | null, now: number): Pending | null {
+	if (!raw) return null;
+	let kept: Record<string, unknown>;
+	try {
+		kept = JSON.parse(raw) as Record<string, unknown>;
+	} catch {
+		return null;
+	}
+	if (typeof kept?.at !== 'number' || now - kept.at >= KEPT_MS) return null;
+	if (typeof kept.items !== 'object' || kept.items === null || !Array.isArray(kept.notes))
+		return null;
+	const pending = nothingPending();
+	for (const [item, value] of Object.entries(kept.items as Record<string, unknown>)) {
+		const change = value as Partial<PendingItem> | null;
+		if (!change || !VIEWING_KINDS.includes(change.kind as ViewingKind)) continue;
+		pending.items[item] = {
+			kind: change.kind as ViewingKind,
+			...(typeof change.done === 'boolean' ? { done: change.done } : {}),
+			...(typeof change.answer === 'string' ? { answer: change.answer } : {}),
+			...(change.remove === true ? { remove: true } : {})
+		};
+	}
+	pending.notes = kept.notes.filter((note): note is string => typeof note === 'string');
+	pending.draft = typeof kept.draft === 'string' ? kept.draft : '';
+	return pending;
+}
+
+/** The listings this member has unsaved changes for on this device. */
+export function keptViewings(storage: Store, userId: string, now = Date.now()): string[] {
+	const prefix = keptViewingKey(userId, '');
+	return Array.from({ length: storage.length }, (_, i) => storage.key(i)).flatMap((key) => {
+		if (!key?.startsWith(prefix)) return [];
+		const kept = parseKeptViewing(storage.getItem(key), now);
+		return kept && (pendingCount(kept) > 0 || kept.draft.trim()) ? [key.slice(prefix.length)] : [];
+	});
+}
+
+/** Removes what is kept on this device: what is too old, or everything when a member signs out. */
+export function dropKeptViewings(storage: Store, which: 'old' | 'all', now = Date.now()): void {
+	const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
+	for (const key of keys) {
+		if (!key?.startsWith(KEPT_PREFIX)) continue;
+		if (which === 'all' || !parseKeptViewing(storage.getItem(key), now)) storage.removeItem(key);
+	}
+}
+
+// ---------------------------------------------------------------------------
+// When the app offers the page
+// ---------------------------------------------------------------------------
+
+const HOUR_MS = 60 * 60 * 1000;
+export const OPENS_BEFORE_MS = HOUR_MS;
+export const CLOSES_AFTER_MS = 3 * HOUR_MS;
+
+/** From one hour before the viewing to three hours after it. */
+export function isViewingTime(viewingAt: string, now: number): boolean {
+	const at = Date.parse(viewingAt);
+	return now >= at - OPENS_BEFORE_MS && now <= at + CLOSES_AFTER_MS;
+}
+
+/** This close to the home counts as having arrived. */
+export const ARRIVED_KM = 0.2;
+
+/**
+ * Whether the phone is at the home. A position less exact than the distance
+ * itself (an approximate location) never counts.
+ */
+export function hasArrived(
+	position: { lat: number; lng: number; accuracy: number },
+	home: { lat: number | null; lng: number | null }
+): boolean {
+	if (home.lat === null || home.lng === null) return false;
+	if (position.accuracy > ARRIVED_KM * 1000) return false;
+	return distanceKm(position, { lat: home.lat, lng: home.lng }) <= ARRIVED_KM;
+}

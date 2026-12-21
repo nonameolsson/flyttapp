@@ -238,6 +238,15 @@ function title(
 	}
 }
 
+/** The listing, or on the day of a viewing the page to use during it (spec 7.15). */
+function reminderUrl(reminder: DueReminder, now: Date, timeZone: string): string {
+	const listing = `/listings/${reminder.listing.id}`;
+	return reminder.kind === 'viewing' &&
+		relativeDay(dayIn(new Date(reminder.targetAt), timeZone), now, timeZone) === 'today'
+		? `${listing}/viewing`
+		: listing;
+}
+
 /**
  * The notifications for a member's due reminders, in their language: one per
  * listing, or a single summary when there are more than MAX_SINGLE_REMINDERS.
@@ -273,7 +282,7 @@ export function reminderPayloads(
 					: reminder.kind === 'saved'
 						? m.reminder_saved_body({ place }, locale)
 						: place,
-			url: `/listings/${reminder.listing.id}`,
+			url: reminderUrl(reminder, now, timeZone),
 			tag: `reminder-${reminder.listing.id}`,
 			kind: reminder.kind,
 			listingId: reminder.listing.id

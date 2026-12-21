@@ -22,6 +22,7 @@ import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { conditionFor } from '#lib/server/listing-condition.ts';
 import { documentStates, readReply, replyAvailable } from '#lib/server/landlord-reply.ts';
 import { saveNote, saveStatus } from '#lib/server/listing-changes.ts';
+import { isViewingTime } from '#lib/viewing.ts';
 import { isDay } from '#lib/listings/reply.ts';
 import { ensureListingSummary, textHash } from '#lib/server/listing-summary.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
@@ -138,6 +139,11 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		ratings: splitRatings(ratingsResult.data ?? []),
 		// Decided here, so the page renders the same on the server and in the browser.
 		viewingPassed: Boolean(status?.viewing_at && new Date(status.viewing_at) < new Date()),
+		viewingNow: Boolean(
+			status?.status === 'viewing_booked' &&
+			status.viewing_at &&
+			isViewingTime(status.viewing_at, Date.now())
+		),
 		notes: [...listing_note].sort((a, b) => a.created_at.localeCompare(b.created_at)),
 		hidden: listing_hidden,
 		members: Object.fromEntries(

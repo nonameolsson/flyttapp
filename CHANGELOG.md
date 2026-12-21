@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Added — Checklista under visningen
+
+Öppna checklistan i telefonen under visningen: bocka av vattentryck, täckning och fukt, skriv svaren från hyresvärden och lägg till egna punkter.
+
+Ni ser samma lista på båda telefonerna. Utan täckning ligger allt kvar i telefonen och skickas när du är uppkopplad igen. Från en timme före visningen visar startsidan en knapp till listan, och om du vill öppnas den av sig själv när du är framme. Din plats lämnar aldrig telefonen.
+
+Spec: 7.15, 7.7.
+
 ## 2026-12-21 — Added — Skillnaderna i korthet när ni jämför
 
 Tryck på Sammanfatta skillnaderna när du jämför bostäder, så skriver AI några meningar om det som spelar roll för er båda.

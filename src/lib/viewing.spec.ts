@@ -1,0 +1,202 @@
+import { describe, expect, it } from 'vitest';
+import {
+	CHECK_ITEMS,
+	dropKeptViewings,
+	hasArrived,
+	isViewingTime,
+	keepViewing,
+	keptViewingKey,
+	keptViewings,
+	MAX_ANSWER_CHARS,
+	nothingPending,
+	parseKeptViewing,
+	parseViewingChange,
+	pendingCount,
+	sameItem,
+	viewingItems,
+	type Pending,
+	type ViewingRow
+} from './viewing.ts';
+
+const row = (over: Partial<ViewingRow>): ViewingRow => ({
+	kind: 'check',
+	item: 'noise',
+	done: false,
+	answer: null,
+	updated_by: 'sam',
+	updated_at: '2027-01-15T13:00:00Z',
+	...over
+});
+const flag = { item: 'Ingår elen?', text: 'Is electricity included?', quote: 'el tillkommer' };
+
+describe('viewingItems', () => {
+	it('starts from the standard checks and the summary questions', () => {
+		const items = viewingItems([], [flag], nothingPending());
+		expect(items.map((i) => i.item)).toEqual([...CHECK_ITEMS, 'Ingår elen?']);
+		expect(items.at(-1)).toMatchObject({
+			kind: 'question',
+			text: 'Is electricity included?',
+			own: false,
+			done: false
+		});
+	});
+
+	it('shows saved rows, and what members added last', () => {
+		const items = viewingItems(
+			[
+				row({ done: true, answer: 'Tyst' }),
+				row({ item: 'Hiss?', kind: 'question' }),
+				row({ item: flag.item, kind: 'question', answer: 'Nej' })
+			],
+			[flag],
+			nothingPending()
+		);
+		expect(items.find((i) => i.item === 'noise')).toMatchObject({ done: true, answer: 'Tyst' });
+		expect(items.find((i) => i.item === flag.item)).toMatchObject({ answer: 'Nej', own: false });
+		expect(items.at(-1)).toMatchObject({ item: 'Hiss?', kind: 'question', own: true });
+	});
+
+	it('keeps an answered question when the summary no longer has it', () => {
+		const items = viewingItems(
+			[row({ item: flag.item, kind: 'question', answer: 'Nej' })],
+			[],
+			nothingPending()
+		);
+		expect(items.at(-1)).toMatchObject({ text: flag.item, answer: 'Nej', own: true });
+	});
+
+	it('puts unsaved changes over the saved row, one field at a time', () => {
+		const pending: Pending = {
+			...nothingPending(),
+			items: { noise: { kind: 'check', done: true } }
+		};
+		const items = viewingItems([row({ answer: 'Tyst' })], [], pending);
+		expect(items.find((i) => i.item === 'noise')).toMatchObject({
+			done: true,
+			answer: 'Tyst',
+			unsaved: true
+		});
+	});
+
+	it('hides an item on its way out, and copes with any text as a name', () => {
+		const pending = nothingPending();
+		pending.items['Hiss?'] = { kind: 'check', remove: true };
+		const items = viewingItems([row({ item: 'Hiss?' }), row({ item: 'constructor' })], [], pending);
+		expect(items.some((i) => i.item === 'Hiss?')).toBe(false);
+		expect(items.at(-1)).toMatchObject({ item: 'constructor', unsaved: false });
+	});
+
+	it('finds an item that is already there', () => {
+		const items = viewingItems([row({ item: 'Hiss?' })], [], nothingPending());
+		expect(sameItem(items, ' hiss? ')?.item).toBe('Hiss?');
+		expect(sameItem(items, 'Balkong')).toBeUndefined();
+	});
+});
+
+describe('parseViewingChange', () => {
+	it('keeps only the fields that were sent', () => {
+		expect(parseViewingChange({ type: 'item', kind: 'check', item: 'noise', done: true })).toEqual({
+			ok: true,
+			change: { type: 'item', kind: 'check', item: 'noise', done: true }
+		});
+		expect(parseViewingChange({ type: 'item', kind: 'check', item: 'noise', answer: ' ' })).toEqual(
+			{
+				ok: true,
+				change: { type: 'item', kind: 'check', item: 'noise', answer: null }
+			}
+		);
+	});
+
+	it('refuses personal identity numbers anywhere', () => {
+		const refused = { ok: false, problem: 'personnummer' };
+		const text = 'Ring 19900101-1234';
+		expect(parseViewingChange({ type: 'note', body: text })).toEqual(refused);
+		expect(parseViewingChange({ type: 'item', kind: 'question', item: text })).toEqual(refused);
+		expect(
+			parseViewingChange({ type: 'item', kind: 'check', item: 'noise', answer: text })
+		).toEqual(refused);
+	});
+
+	it('refuses what does not fit', () => {
+		for (const raw of [
+			null,
+			'x',
+			{},
+			{ type: 'item', kind: 'other', item: 'x' },
+			{ type: 'item', kind: 'check', item: ' ' },
+			{ type: 'item', kind: 'check', item: 'x', done: 'yes' },
+			{ type: 'item', kind: 'check', item: 'x', answer: 'a'.repeat(MAX_ANSWER_CHARS + 1) },
+			{ type: 'note', body: ' ' },
+			{ type: 'remove' }
+		])
+			expect(parseViewingChange(raw)).toEqual({ ok: false, problem: 'invalid' });
+	});
+});
+
+function storage(entries: Record<string, string>) {
+	const map = new Map(Object.entries(entries));
+	return {
+		get length() {
+			return map.size;
+		},
+		key: (i: number) => [...map.keys()][i] ?? null,
+		getItem: (key: string) => map.get(key) ?? null,
+		removeItem: (key: string) => void map.delete(key)
+	};
+}
+
+describe('changes kept on the device', () => {
+	const now = Date.parse('2027-01-15T13:00:00Z');
+	const pending = {
+		items: { noise: { kind: 'check' as const, done: true, answer: 'Tyst' } },
+		notes: ['Ljust'],
+		draft: 'Kök'
+	};
+
+	it('comes back as it was, for a month', () => {
+		const kept = keepViewing(pending, now);
+		expect(parseKeptViewing(kept, now + 1000)).toEqual(pending);
+		expect(pendingCount(pending)).toBe(2);
+		expect(parseKeptViewing(kept, now + 31 * 24 * 60 * 60 * 1000)).toBeNull();
+	});
+
+	it('ignores anything else', () => {
+		for (const raw of [null, '', '{', 'null', '1', '{"at":1}', `{"at":${now},"items":null}`])
+			expect(parseKeptViewing(raw, now)).toBeNull();
+	});
+
+	it('finds the member’s own listings, and clears them at sign-out', () => {
+		const store = storage({
+			[keptViewingKey('alex', 'l1')]: keepViewing(pending, now),
+			[keptViewingKey('sam', 'l2')]: keepViewing(pending, now),
+			[keptViewingKey('alex', 'l3')]: keepViewing(pending, 0),
+			other: 'x'
+		});
+		expect(keptViewings(store, 'alex', now)).toEqual(['l1']);
+		dropKeptViewings(store, 'old', now);
+		expect(store.length).toBe(3);
+		dropKeptViewings(store, 'all', now);
+		expect(store.key(0)).toBe('other');
+		expect(store.length).toBe(1);
+	});
+});
+
+describe('when the page is offered', () => {
+	it('from an hour before to three hours after', () => {
+		const at = '2027-01-15T13:00:00Z';
+		const time = (clock: string) => isViewingTime(at, Date.parse(`2027-01-15T${clock}Z`));
+		expect(time('11:59:00')).toBe(false);
+		expect(time('12:00:00')).toBe(true);
+		expect(time('16:00:00')).toBe(true);
+		expect(time('16:01:00')).toBe(false);
+	});
+
+	it('within about 200 metres, with an exact enough position', () => {
+		const home = { lat: 55.55, lng: 14.35 };
+		const near = { lat: 55.551, lng: 14.35, accuracy: 20 };
+		expect(hasArrived(near, home)).toBe(true);
+		expect(hasArrived({ ...near, lat: 55.553 }, home)).toBe(false);
+		expect(hasArrived({ ...near, accuracy: 3000 }, home)).toBe(false);
+		expect(hasArrived(near, { lat: null, lng: null })).toBe(false);
+	});
+});

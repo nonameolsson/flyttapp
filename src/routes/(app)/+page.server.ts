@@ -1,6 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
 import { detectIncluded } from '#lib/costs.ts';
 import { loadMoney } from '#lib/server/money.ts';
+import { upcomingViewings } from '#lib/server/viewing.ts';
 import { saveStatus } from '#lib/server/listing-changes.ts';
 import { currentStatus, parseStatusForm } from '#lib/listings/status.ts';
 import { parseWeightsForm } from '#lib/preferences.ts';
@@ -20,11 +21,12 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals, parent, url }) => {
 	// "Ask about the listings" (spec 7.17) is offered only when AI is on.
 	const askAvailable = aiEnabled() ? aiSwitchedOn(locals.supabase) : Promise.resolve(false);
-	const [listingsResult, preferencesResult, runsResult, money, placesResult] = await Promise.all([
-		locals.supabase
-			.from('listing')
-			.select(
-				`id, title, description, address, area, lat, lng, type, rooms, size_m2, rent_sek,
+	const [listingsResult, preferencesResult, runsResult, money, placesResult, viewings] =
+		await Promise.all([
+			locals.supabase
+				.from('listing')
+				.select(
+					`id, title, description, address, area, lat, lng, type, rooms, size_m2, rent_sek,
 				utilities_sek, balcony, garden, build_year, renovation_year, available_from,
 				available_to, closes_at, contract_type, furnished, first_seen_at, removed_at, created_by,
 				listing_source (source, url, posted_at),
@@ -33,23 +35,25 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 				listing_hidden (hidden_at),
 				listing_summary (text_hash, summary_sv, summary_en, red_flags),
 				listing_condition (text_hash, level)`
-			)
-			.is('removed_at', null)
-			.order('first_seen_at', { ascending: false })
-			.limit(FEED_LISTING_LIMIT),
-		locals.supabase.from('user_preferences').select('*').eq('user_id', locals.user!.id).single(),
-		// Fetch runs for the household's own areas only (#59).
-		parent().then(async ({ areas }) => ({
-			areas,
-			runs: await loadRuns(locals.supabase, householdKeys(areas))
-		})),
-		loadMoney(locals.supabase),
-		// The household's places, drawn on the map (spec 7.8).
-		locals.supabase
-			.from('place')
-			.select('id, name, category, lat, lng, is_default')
-			.eq('hidden', false)
-	]);
+				)
+				.is('removed_at', null)
+				.order('first_seen_at', { ascending: false })
+				.limit(FEED_LISTING_LIMIT),
+			locals.supabase.from('user_preferences').select('*').eq('user_id', locals.user!.id).single(),
+			// Fetch runs for the household's own areas only (#59).
+			parent().then(async ({ areas }) => ({
+				areas,
+				runs: await loadRuns(locals.supabase, householdKeys(areas))
+			})),
+			loadMoney(locals.supabase),
+			// The household's places, drawn on the map (spec 7.8).
+			locals.supabase
+				.from('place')
+				.select('id, name, category, lat, lng, is_default')
+				.eq('hidden', false),
+			// "Time for the viewing" (spec 7.15).
+			upcomingViewings(locals.supabase)
+		]);
 	// Places are a nicety on the map: without them it still shows the listings.
 	if (placesResult.error) console.error('Loading places failed', placesResult.error.message);
 
@@ -141,6 +145,8 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 		costs: money.costs,
 		rentLimit: money.rentLimit,
 		places: placesResult.data ?? [],
+		viewings,
+		userId: locals.user!.id,
 		askAvailable: await askAvailable,
 		wordMatches,
 		/** The words `wordMatches` was matched for. */
