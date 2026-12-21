@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Improved — Spara, dölj och ångra på bostadens sida
+
+Spara, dölj eller skriv till hyresvärden direkt från nyckelbrickan överst på bostadens sida, och ångra om det blev fel.
+
+Brickan visar också er status och vem som satte den, om det är första- eller andrahand och hur många dagar som är kvar att söka. I telefonen kommer bostaden och kostnaderna före ansökan. Tryck på poängen för att se bostadens egna värden bredvid det du söker.
+
+Spec: 7.2, 7.3, 7.6.
+
 ## 2026-12-21 — Improved — Bilderna laddar snabbare
 
 Bilderna på bostadens sida, i flödet och i jämförelsen hämtas i en mindre storlek, så att de syns fortare och drar mindre surf.

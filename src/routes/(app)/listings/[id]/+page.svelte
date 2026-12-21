@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import type { SubmitFunction } from '$app/forms';
+	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -8,18 +10,23 @@
 		contractLabel,
 		factorHint,
 		factorLabel,
-		formatDate,
 		formatAmount,
 		formatDateTime,
+		formatDay,
 		formatNumber,
 		formatRent,
+		formatShortDate,
+		formatShortDateTime,
+		formatUntil,
 		listingName,
 		sourceText,
 		statusLabel,
-		typeLabel
+		typeLabel,
+		unbroken
 	} from '#lib/listings/labels.ts';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
+	import { factorDetail } from '#lib/listings/factor-detail.ts';
 	import { textLanguage } from '#lib/listings/language.ts';
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import PhotoViewer from '#lib/listings/PhotoViewer.svelte';
@@ -61,16 +68,22 @@
 	let listingLang = $derived(textLanguage(listing.description ?? ''));
 	/** Set once the member took the one-tap application PDF, so the message can say it is attached. */
 	let pdfTaken = $state(false);
-	// The message fold starts open while the household has not applied yet
-	// (spec 7.6), and opens on a failed save and when the member comes back to
-	// text they wrote before the app reloaded.
-	let messageOpen = $state(untrack(() => ['new', 'saved'].includes(data.status?.status ?? 'new')));
+	// The message fold starts closed (spec 7.6): the tag's write button opens
+	// it, as do a failed save and coming back to text written before the app
+	// reloaded.
+	let messageOpen = $state(false);
 	let messagePart = $state<HTMLDetailsElement>();
 	let replyOpen = $state(untrack(() => data.status?.status === 'applied'));
 	let statusSteps = $state<HTMLFieldSetElement>();
 	function changeStatus() {
 		statusSteps?.scrollIntoView({ block: 'center' });
-		statusSteps?.querySelector<HTMLElement>('input:checked')?.focus({ preventScroll: true });
+		focusStatus();
+	}
+	function focusStatus() {
+		const step =
+			statusSteps?.querySelector<HTMLElement>('input:checked') ??
+			statusSteps?.querySelector<HTMLElement>('input');
+		step?.focus({ preventScroll: true });
 	}
 	async function writeToLandlord() {
 		messageOpen = true;
@@ -103,11 +116,16 @@
 	/** Saving from the photo viewer: pending while the request runs, failed when it did not save. */
 	let photoSave = $state<'idle' | 'pending' | 'failed' | 'saved'>('idle');
 
+	function openPhotos(at: number) {
+		photosOpen = true;
+		photoViewer?.open(at);
+	}
+
 	/** The photo number under the score that opened the viewer, when one did. */
 	let openedFrom: HTMLElement | null = null;
 	function openPhotoFrom(event: MouseEvent & { currentTarget: HTMLElement }, at: number) {
 		openedFrom = event.currentTarget;
-		photoViewer?.open(at);
+		openPhotos(at);
 	}
 
 	/**
@@ -115,6 +133,7 @@
 	 * shows, and focuses, the photo the viewer was on.
 	 */
 	function returnToPhoto(at: number) {
+		photosOpen = false;
 		const from = openedFrom;
 		openedFrom = null;
 		if (from?.isConnected) return from.focus({ preventScroll: true });
@@ -210,12 +229,121 @@
 	}
 
 	let timeZone = $derived(data.preferences.time_zone);
+	/** "1 feb.", never broken across lines. */
+	function shortDate(value: string): string {
+		return unbroken(formatShortDate(value, timeZone));
+	}
+	/** "i dag" or "1 feb.", for something already done. */
+	function day(value: string): string {
+		return formatDay(value, timeZone);
+	}
+	let closesIn = $derived(listing.closes_at ? formatUntil(listing.closes_at, timeZone) : null);
+	let ended = $derived(data.status?.status === 'rejected' || data.status?.status === 'declined');
+	let applying = $derived(['new', 'saved'].includes(data.status?.status ?? 'new'));
 
 	// The status saves as soon as it is picked, and follows the stored status when
 	// it changes elsewhere (such as "Did you send it?" in the message composer).
 	// A save never reloads while another is queued, so a quick second pick sticks.
 	let selectedStatus = $derived<ListingStatusName>(data.status?.status ?? 'new');
-	const statusSave = new Autosave();
+	const statusSave = new Autosave({
+		onResult: (outcome) => {
+			if (outcome.type === 'success') offerStatusUndo(outcome.data, 'steps');
+		}
+	});
+
+	// What was just done to the listing, in a slip at the bottom of the screen
+	// with its undo, as on the feed (spec 7.3).
+	type Notice =
+		| {
+				kind: 'status';
+				id: string;
+				status: ListingStatusName;
+				from: 'tag' | 'steps';
+				failed?: boolean;
+		  }
+		| { kind: 'hidden'; failed?: boolean };
+	let notice = $state<Notice | null>(null);
+	// The slip waits while a pointer or keyboard focus is on it, and under the open photos.
+	let noticeHeld = $state(false);
+	let photosOpen = $state(false);
+	$effect(() => {
+		if (!notice) noticeHeld = false;
+	});
+	$effect(() => {
+		if (!notice || noticeHeld || photosOpen) return;
+		const shown = notice;
+		const timer = setTimeout(() => {
+			if (notice === shown) notice = null;
+		}, 10_000);
+		return () => clearTimeout(timer);
+	});
+	// The slip is about one listing: it does not follow to the next.
+	let listingId = $derived(data.listing.id);
+	$effect(() => {
+		void listingId;
+		notice = null;
+		tagError = false;
+	});
+
+	function offerStatusUndo(saved: Record<string, unknown> | undefined, from: 'tag' | 'steps') {
+		const undo = saved?.undo as { id: string; status: ListingStatusName } | undefined;
+		notice = undo ? { kind: 'status', ...undo, from } : null;
+	}
+
+	let tagActions = $state<HTMLDivElement>();
+	let tagError = $state(false);
+	let tagPending = false;
+
+	/** A pressed button was replaced by the next one: keyboard focus moves on to that. */
+	async function focusTag(act: 'save' | 'hide') {
+		await tick();
+		if (document.activeElement && document.activeElement !== document.body) return;
+		tagActions?.querySelector<HTMLElement>(`[data-act='${act}']`)?.focus({ preventScroll: true });
+	}
+
+	/**
+	 * Save, Hide and Show again on the tag. The answer is not applied to
+	 * `form`, which would move focus to the top of the page.
+	 */
+	function tagSubmit(act: 'save' | 'hide' | 'show'): SubmitFunction {
+		return ({ cancel }) => {
+			if (tagPending) return cancel();
+			tagPending = true;
+			return async ({ result: outcome, update }) => {
+				tagPending = false;
+				if (outcome.type === 'redirect') return update();
+				tagError = outcome.type !== 'success';
+				if (outcome.type !== 'success') return;
+				await refreshAll();
+				if (act === 'save') {
+					offerStatusUndo(outcome.data, 'tag');
+					glow.lightUp();
+				} else {
+					notice = act === 'hide' ? { kind: 'hidden' } : null;
+				}
+				await focusTag(act === 'save' ? 'save' : 'hide');
+			};
+		};
+	}
+
+	const undoSubmit: SubmitFunction = () => {
+		const undone = notice;
+		return async ({ result: outcome, update }) => {
+			if (outcome.type === 'redirect') return update();
+			await refreshAll();
+			if (outcome.type !== 'success') {
+				if (undone) notice = { ...undone, failed: true };
+				return;
+			}
+			notice = null;
+			if (undone?.kind === 'status' && undone.from === 'steps') {
+				await tick();
+				focusStatus();
+			} else {
+				await focusTag(undone?.kind === 'hidden' ? 'hide' : 'save');
+			}
+		};
+	};
 	let storedViewing = $derived(
 		data.status?.viewing_at ? instantToLocal(data.status.viewing_at, timeZone) : ''
 	);
@@ -251,9 +379,10 @@
 	<title>{listingName(listing)} · {m.app_name()}</title>
 </svelte:head>
 
-<!-- One listing in four parts: the key tag (judge it), your application (act
-     on it), the home (read about it) and the money. On a wide screen the
-     application stands in its own column beside the rest. -->
+<!-- One listing in four parts: the key tag (judge it, save or hide it), the
+     home (read about it), the money, and your application, one tap away from
+     the tag. On a wide screen the application stands in its own column beside
+     the rest. -->
 <div class="listing-page">
 	<header class="head">
 		<p class="back"><a class="tap" href={resolve('/(app)')}>← {m.listing_back()}</a></p>
@@ -268,8 +397,21 @@
 		{/if}
 		{#if listing.removed_at}
 			<p class="warning" role="status">
-				{m.listing_removed_at_source({ date: formatDate(listing.removed_at) })}
+				{m.listing_removed_at_source({ date: shortDate(listing.removed_at) })}
 			</p>
+		{/if}
+		{#if data.hidden}
+			<div class="hidden-line">
+				<p>
+					{m.hidden_by({
+						who: memberName(data.hidden.hidden_by),
+						date: day(data.hidden.hidden_at)
+					})}
+				</p>
+				<form method="POST" action="?/unhide" use:enhance={tagSubmit('show')}>
+					<button type="submit" class="link">{m.unhide_listing()}</button>
+				</form>
+			</div>
 		{/if}
 	</header>
 
@@ -294,7 +436,7 @@
 					type="button"
 					class="photo"
 					aria-label={m.listing_photo_open({ n: i + 1, total: listing.images.length })}
-					onclick={() => photoViewer?.open(i)}
+					onclick={() => openPhotos(i)}
 				>
 					<ListingPhoto src={image} first={i === 0} />
 					{#if i === 0}
@@ -345,9 +487,15 @@
 								if (photoSave === 'pending') return cancel();
 								photoSave = 'pending';
 								return async ({ result: outcome, update }) => {
-									await update({ reset: false });
-									photoSave = outcome.type === 'success' ? 'saved' : 'failed';
-									if (outcome.type === 'success') glow.lightUp();
+									if (outcome.type !== 'success') {
+										photoSave = 'failed';
+										if (outcome.type === 'redirect') await update();
+										return;
+									}
+									await refreshAll();
+									photoSave = 'saved';
+									offerStatusUndo(outcome.data, 'tag');
+									glow.lightUp();
 								};
 							}}
 						>
@@ -398,7 +546,9 @@
 				<span class="stub-label">{m.listing_box_score()}</span>
 				<span class="stub-score">{result.score}</span>
 				<!-- As on the feed: the stub opens the breakdown, and counts what is missing. -->
-				<span class="stub-why" aria-hidden="true">{m.feed_score_why()}</span>
+				<span class="stub-why" aria-hidden="true">
+					{scoreOpen ? m.feed_score_close() : m.feed_score_why()}
+				</span>
 				{#if result.missing.length > 0}
 					<span class="stub-missing" aria-hidden="true">
 						{m.listing_missing_short({ count: result.missing.length })}
@@ -406,11 +556,24 @@
 				{/if}
 			</button>
 			<div class="coupon-body">
-				{#if (data.status?.status === 'viewing_booked' && data.status.viewing_at) || stamp}
+				{#if (data.status && data.status.status !== 'new') || stamp}
 					<div class="stamps">
-						{#if data.status?.status === 'viewing_booked' && data.status.viewing_at}
-							<span class="stamp status">
-								{m.status_viewing_on({ date: formatDateTime(data.status.viewing_at, timeZone) })}
+						{#if data.status && data.status.status !== 'new'}
+							<!-- Where the household is with this home, and who said so. -->
+							<span class="status-mark">
+								<span class="stamp status" class:ended>
+									{data.status.status === 'viewing_booked' && data.status.viewing_at
+										? m.status_viewing_on({
+												date: formatShortDateTime(data.status.viewing_at, timeZone)
+											})
+										: statusLabel[data.status.status]()}
+								</span>
+								<span class="muted small">
+									{m.listing_status_by({
+										who: memberName(data.status.changed_by),
+										date: day(data.status.changed_at)
+									})}
+								</span>
 							</span>
 						{/if}
 						{#if stamp === 'strong_match'}
@@ -448,14 +611,28 @@
 						{/if}
 					</p>
 				{/if}
+				<!-- First- or second-hand decides whether many read on at all. -->
+				<p class="coupon-meta kind">
+					{[
+						typeLabel[listing.type](),
+						listing.contract_type === 'unknown' ? null : contractLabel[listing.contract_type]()
+					]
+						.filter(Boolean)
+						.join(' · ')}
+				</p>
 				<p class="coupon-meta">
-					{m.listing_posted({ date: formatDate(postedAt) })}
+					{m.listing_posted({ date: day(postedAt) })}
 					{#if listing.available_from}
-						· {m.listing_available_from({ date: formatDate(listing.available_from) })}
+						· {m.listing_available_from({ date: shortDate(listing.available_from) })}
 					{/if}
 					{#if listing.closes_at}
 						· <strong class="closes">
-							{m.listing_closes({ date: formatDate(listing.closes_at) })}
+							{closesIn
+								? m.listing_closes_in({
+										date: shortDate(listing.closes_at),
+										when: closesIn
+									})
+								: m.listing_closes({ date: shortDate(listing.closes_at) })}
 						</strong>
 					{/if}
 				</p>
@@ -490,7 +667,15 @@
 								<li class:off={factor.unused}>
 									<span>
 										{factorLabel[factor.factor]()}
-										<span class="muted hint">{factorHint[factor.factor]()}</span>
+										<!-- This home's own value; the rule only where there is none. -->
+										<span class="muted hint">
+											{factorDetail(factor, {
+												listing,
+												result,
+												preferences: data.preferences,
+												postedAt
+											}) ?? factorHint[factor.factor]()}
+										</span>
 									</span>
 									<span class="breakdown-value">
 										{#if !factor.unused && factor.missing}
@@ -532,9 +717,68 @@
 							{/each}
 						</ul>
 						<p class="muted small">{m.listing_score_explained()}</p>
+						<!-- What the stamp, the monthly cost and the rent check mean, as on the feed. -->
+						{#if stamp === 'strong_match'}
+							<p class="muted small">
+								{m.listing_strong_match_hint({ threshold: data.preferences.alert_threshold })}
+							</p>
+						{/if}
+						{#if cost}<p class="muted small">{m.cost_card_hint()}</p>{/if}
+						{#if check}
+							<p class="muted small">
+								{m.rent_check_hint({ times: formatNumber(data.costs.incomeMultiple) })}
+							</p>
+						{/if}
 					</div>
 				{/if}
 				<div class="coupon-foot">
+					<div class="coupon-actions" bind:this={tagActions}>
+						{#if data.hidden}
+							<form
+								class="hide-form"
+								method="POST"
+								action="?/unhide"
+								use:enhance={tagSubmit('show')}
+							>
+								<button type="submit" class="link save" data-act="hide">
+									{m.feed_show_again()}
+								</button>
+							</form>
+						{:else}
+							<!-- Hide sits at the far end from Save, as on the feed. -->
+							<form class="hide-form" method="POST" action="?/hide" use:enhance={tagSubmit('hide')}>
+								<button type="submit" class="link hide-button" data-act="hide">
+									{m.feed_hide()}
+								</button>
+							</form>
+						{/if}
+						{#if (data.status?.status ?? 'new') !== 'new'}
+							<button type="button" class="link save" data-act="save" onclick={changeStatus}>
+								{m.listing_change_status()}
+							</button>
+						{:else if !data.hidden}
+							<form method="POST" action="?/status" use:enhance={tagSubmit('save')}>
+								<input type="hidden" name="status" value="saved" />
+								<button type="submit" class="save-button" data-act="save">
+									<svg viewBox="0 0 12 16" aria-hidden="true">
+										<path d="M1 1h10v14l-5-4-5 4z" />
+									</svg>
+									{m.feed_save()}
+								</button>
+							</form>
+						{/if}
+						<button
+							type="button"
+							class="write-button"
+							class:secondary={!applying}
+							onclick={writeToLandlord}
+						>
+							{m.listing_write_to_landlord()}
+						</button>
+					</div>
+					{#if tagError || form?.hideError}
+						<p class="error" role="alert">{m.error_generic()}</p>
+					{/if}
 					<ul class="source-links">
 						{#each listing.sources as source (source.source)}
 							<li>
@@ -547,11 +791,6 @@
 								{/if}
 							</li>
 						{/each}
-						<li>
-							<button type="button" class="link write-link" onclick={writeToLandlord}>
-								{m.listing_write_to_landlord()}
-							</button>
-						</li>
 					</ul>
 				</div>
 				{#each data.queues as queue (queue.id)}
@@ -571,244 +810,6 @@
 		</div>
 	</div>
 
-	<section class="group application" aria-labelledby="application-title">
-		<h2 id="application-title">{m.listing_group_application()}</h2>
-		<div class="sheet">
-			<div class="part status-part">
-				<div class="part-head">
-					<h3>{m.status_title()}</h3>
-					<SaveState save={statusSave} idle="" invalid={m.status_invalid()} />
-				</div>
-				<form
-					method="POST"
-					action="?/status"
-					use:enhance={statusSave.submit}
-					{@attach statusSave.form}
-					class="status-form"
-				>
-					<fieldset class="status-steps" bind:this={statusSteps}>
-						<legend class="visually-hidden">{m.status_current()}</legend>
-						<ol class="steps">
-							{#each STATUS_STEPS as step, i (step)}
-								<li class:done={i < stepIndex(selectedStatus)}>
-									<label class="step">
-										<input type="radio" name="status" value={step} bind:group={selectedStatus} />
-										<span>{statusLabel[step]()}</span>
-									</label>
-								</li>
-							{/each}
-						</ol>
-						<div class="endings">
-							<span class="endings-label">{m.status_group_endings()}</span>
-							{#each STATUS_ENDINGS as ending (ending)}
-								<label class="step">
-									<input type="radio" name="status" value={ending} bind:group={selectedStatus} />
-									<span>{statusLabel[ending]()}</span>
-								</label>
-							{/each}
-							{#if selectedStatus !== 'new'}
-								<label class="step unsave">
-									<input type="radio" name="status" value="new" bind:group={selectedStatus} />
-									<span>{m.status_unsave()}</span>
-								</label>
-							{/if}
-						</div>
-						{#if selectedStatus === 'new'}
-							<p class="muted small">{m.status_pick_hint()}</p>
-						{/if}
-					</fieldset>
-					{#if selectedStatus === 'viewing_booked'}
-						<label>
-							{m.status_viewing_at()}
-							<!-- Saved when left, not per segment: every save adds a line to the history. -->
-							<input
-								type="datetime-local"
-								name="viewing_at"
-								data-autosave="off"
-								defaultValue={storedViewing}
-								onblur={(event) => {
-									if (event.currentTarget.value !== event.currentTarget.defaultValue)
-										statusSave.save();
-								}}
-							/>
-						</label>
-					{/if}
-					<noscript><button type="submit">{m.status_save()}</button></noscript>
-					{#if form?.statusSaved}<p class="success" role="status">{m.status_saved_ok()}</p>{/if}
-					{#if form?.statusError}<p class="error" role="alert">{m.status_invalid()}</p>{/if}
-				</form>
-
-				{#if data.status?.status === 'viewing_booked' && data.status.viewing_at}
-					<p class="small">
-						<a href={resolve('/(app)/listings/[id]/viewing.ics', { id: listing.id })} download>
-							{m.status_download_ics()}
-						</a>
-					</p>
-				{/if}
-				{#if ratingPlace === 'link' && !seenIt}
-					<p class="small seen-it">
-						<button type="button" class="link" onclick={() => (seenIt = true)}>
-							{m.rating_seen_link()}
-						</button>
-					</p>
-				{/if}
-
-				<div class="status-foot">
-					<details class="history-fold">
-						<summary>{m.status_history()}</summary>
-						{#if data.history.length === 0}
-							<p class="muted small">{m.status_history_empty()}</p>
-						{:else}
-							<ul class="history small">
-								{#each data.history as change (change.id)}
-									<li>
-										{m.status_history_entry({
-											status: statusLabel[change.status](),
-											who: memberName(change.changed_by),
-											date: formatDateTime(change.changed_at, timeZone)
-										})}
-									</li>
-								{/each}
-							</ul>
-						{/if}
-					</details>
-
-					{#if data.hidden}
-						<form method="POST" action="?/unhide" use:enhance class="hide-form">
-							<button type="submit" class="link">{m.unhide_listing()}</button>
-						</form>
-					{:else}
-						<form method="POST" action="?/hide" use:enhance class="hide-form">
-							<button type="submit" class="link">{m.hide_listing()}</button>
-						</form>
-					{/if}
-				</div>
-				<p class="muted small hide-hint">
-					{data.hidden
-						? m.hidden_by({
-								who: memberName(data.hidden.hidden_by),
-								date: formatDate(data.hidden.hidden_at)
-							})
-						: m.hide_listing_hint()}
-				</p>
-				{#if form?.hideError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
-			</div>
-
-			{#if !ratingAtTop && (ratingPlace === 'card' || seenIt)}
-				<div class="part rating-part">
-					<RatingCard
-						ratings={data.ratings}
-						otherName={otherMember}
-						error={ratingError}
-						saved={ratingSaved}
-					/>
-				</div>
-			{/if}
-
-			<!-- One tap: the household's default summary with this listing's rent and address (spec 7.5). -->
-			<div class="part apply-part">
-				<a
-					class="button secondary"
-					href="{resolve('/(app)/finances/summary.pdf')}?listing={listing.id}"
-					download
-					onclick={() => (pdfTaken = true)}
-				>
-					{m.application_pdf()}
-				</a>
-				<p class="muted small">
-					{m.application_pdf_hint()}
-					<a class="tap" href={resolve('/(app)/finances/summary')}>{m.application_pdf_change()}</a>
-				</p>
-			</div>
-
-			<details class="part fold-part message-part" bind:open={messageOpen} bind:this={messagePart}>
-				<summary><h3>{m.message_title()}</h3></summary>
-				<MessageComposer
-					listingId={listing.id}
-					onresume={() => (messageOpen = true)}
-					context={{
-						listing,
-						names: data.memberNames,
-						targetMoveIn: data.preferences.target_move_in
-					}}
-					templates={data.templates}
-					links={data.links}
-					{pdfTaken}
-					draft={data.draft}
-					status={data.status?.status ?? null}
-					sources={listing.sources}
-					remembered={{
-						templateId: data.preferences.message_template_id,
-						language: data.preferences.message_language
-					}}
-					sentSaved={Boolean(form && 'sentSaved' in form && form.sentSaved)}
-					sentApplied={Boolean(form && 'sentApplied' in form && form.sentApplied)}
-					sentError={Boolean(form && 'sentError' in form && form.sentError)}
-				/>
-			</details>
-
-			{#if data.replyAvailable}
-				<!-- Starts open while the household waits for an answer, or has a reply half done. -->
-				<details class="part fold-part reply-part" bind:open={replyOpen}>
-					<summary><h3>{m.reply_title()}</h3></summary>
-					{#key listing.id}
-						<ReplyReader
-							listingId={listing.id}
-							userId={data.userId}
-							status={data.status?.status ?? 'new'}
-							viewing={storedViewing}
-							members={data.members}
-							onresume={() => (replyOpen = true)}
-							onstatus={changeStatus}
-						/>
-					{/key}
-				</details>
-			{/if}
-
-			<div class="part notes-part">
-				<h3>{m.notes_title()}</h3>
-				{#if data.notes.length === 0}
-					<p class="muted small">{m.notes_empty()}</p>
-				{:else}
-					<ul class="notes">
-						{#each data.notes as note (note.id)}
-							<li>
-								<p class="note-body">{note.body}</p>
-								<div class="muted small note-meta">
-									{m.notes_by({
-										who: memberName(note.author_id),
-										date: formatDateTime(note.created_at, timeZone)
-									})}
-									{#if note.author_id === data.userId}
-										<form
-											method="POST"
-											action="?/deleteNote"
-											use:enhance
-											onsubmit={confirmDeleteNote}
-											class="inline"
-										>
-											<input type="hidden" name="id" value={note.id} />
-											<button type="submit" class="link tap">{m.notes_delete()}</button>
-										</form>
-									{/if}
-								</div>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-				{#if form?.noteDeleteError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
-				<form method="POST" action="?/note" use:enhance class="note-form">
-					<label>
-						{m.notes_new()}
-						<textarea name="body" rows="2" maxlength="5000" required></textarea>
-					</label>
-					<button type="submit" class="secondary">{m.notes_add()}</button>
-					{#if form?.noteError}<p class="error" role="alert">{m.notes_invalid()}</p>{/if}
-				</form>
-			</div>
-		</div>
-	</section>
-
 	<section class="group home" aria-labelledby="home-title">
 		<h2 id="home-title">{m.listing_group_home()}</h2>
 		<div class="sheet">
@@ -827,8 +828,8 @@
 						<dt class="box-label">{m.listing_field_available_from()}</dt>
 						<dd>
 							{#if listing.available_from}
-								{formatDate(listing.available_from)}{#if listing.available_to}
-									– {formatDate(listing.available_to)}{/if}
+								{shortDate(listing.available_from)}{#if listing.available_to}
+									– {shortDate(listing.available_to)}{/if}
 							{:else}
 								<span class="badge muted">{m.listing_unknown()}</span>
 							{/if}
@@ -837,7 +838,7 @@
 					{#if listing.closes_at}
 						<div>
 							<dt class="box-label">{m.listing_field_closes_at()}</dt>
-							<dd>{formatDate(listing.closes_at)}</dd>
+							<dd>{shortDate(listing.closes_at)}</dd>
 						</div>
 					{/if}
 					{#each [{ label: m.listing_field_furnished(), value: listing.furnished }, { label: m.listing_field_balcony(), value: listing.balcony }, { label: m.listing_field_garden(), value: listing.garden }] as fact (fact.label)}
@@ -876,12 +877,12 @@
 					{/if}
 					<div>
 						<dt class="box-label">{m.listing_field_first_seen()}</dt>
-						<dd>{formatDate(listing.first_seen_at)}</dd>
+						<dd>{shortDate(listing.first_seen_at)}</dd>
 					</div>
 				</dl>
 			</div>
 			<div class="part place">
-				<h3 class="box-label">{m.listing_map_title()}</h3>
+				<h3>{m.listing_map_title()}</h3>
 				{#if pin.features.length > 0}
 					<!-- MapLibre and the tiles are fetched only for a listing with a position. -->
 					<div class="place-map">
@@ -1028,6 +1029,229 @@
 		</div>
 	</section>
 
+	<section class="group application" aria-labelledby="application-title">
+		<h2 id="application-title">{m.listing_group_application()}</h2>
+		<div class="sheet">
+			<div class="part status-part">
+				<div class="part-head">
+					<h3>{m.status_title()}</h3>
+					<SaveState save={statusSave} idle="" invalid={m.status_invalid()} />
+				</div>
+				<form
+					method="POST"
+					action="?/status"
+					use:enhance={statusSave.submit}
+					{@attach statusSave.form}
+					class="status-form"
+				>
+					<fieldset class="status-steps" bind:this={statusSteps}>
+						<legend class="visually-hidden">{m.status_current()}</legend>
+						<ol class="steps">
+							{#each STATUS_STEPS as step, i (step)}
+								<li class:done={i < stepIndex(selectedStatus)}>
+									<label class="step">
+										<input type="radio" name="status" value={step} bind:group={selectedStatus} />
+										<span>{statusLabel[step]()}</span>
+									</label>
+								</li>
+							{/each}
+						</ol>
+						<div class="endings">
+							<span class="endings-label">{m.status_group_endings()}</span>
+							{#each STATUS_ENDINGS as ending (ending)}
+								<label class="step">
+									<input type="radio" name="status" value={ending} bind:group={selectedStatus} />
+									<span>{statusLabel[ending]()}</span>
+								</label>
+							{/each}
+							{#if selectedStatus !== 'new'}
+								<label class="step unsave">
+									<input type="radio" name="status" value="new" bind:group={selectedStatus} />
+									<span>{m.status_unsave()}</span>
+								</label>
+							{/if}
+						</div>
+						{#if selectedStatus === 'new'}
+							<p class="muted small">{m.status_pick_hint()}</p>
+						{/if}
+					</fieldset>
+					{#if selectedStatus === 'viewing_booked'}
+						<label>
+							{m.status_viewing_at()}
+							<!-- Saved when left, not per segment: every save adds a line to the history. -->
+							<input
+								type="datetime-local"
+								name="viewing_at"
+								data-autosave="off"
+								defaultValue={storedViewing}
+								onblur={(event) => {
+									if (event.currentTarget.value !== event.currentTarget.defaultValue)
+										statusSave.save();
+								}}
+							/>
+						</label>
+					{/if}
+					<noscript><button type="submit">{m.status_save()}</button></noscript>
+					{#if form?.statusSaved}<p class="success" role="status">{m.status_saved_ok()}</p>{/if}
+					{#if form?.statusError}<p class="error" role="alert">{m.status_invalid()}</p>{/if}
+				</form>
+
+				{#if data.status?.status === 'viewing_booked' && data.status.viewing_at}
+					<p class="small">
+						<a href={resolve('/(app)/listings/[id]/viewing.ics', { id: listing.id })} download>
+							{m.status_download_ics()}
+						</a>
+					</p>
+				{/if}
+				{#if ratingPlace === 'link' && !seenIt}
+					<p class="small seen-it">
+						<button type="button" class="link" onclick={() => (seenIt = true)}>
+							{m.rating_seen_link()}
+						</button>
+					</p>
+				{/if}
+
+				<div class="status-foot">
+					<details class="history-fold">
+						<summary>{m.status_history()}</summary>
+						{#if data.history.length === 0}
+							<p class="muted small">{m.status_history_empty()}</p>
+						{:else}
+							<ul class="history small">
+								{#each data.history as change (change.id)}
+									<li>
+										{m.status_history_entry({
+											status: statusLabel[change.status](),
+											who: memberName(change.changed_by),
+											date: formatDateTime(change.changed_at, timeZone)
+										})}
+									</li>
+								{/each}
+							</ul>
+						{/if}
+					</details>
+				</div>
+			</div>
+
+			{#if !ratingAtTop && (ratingPlace === 'card' || seenIt)}
+				<div class="part rating-part">
+					<RatingCard
+						ratings={data.ratings}
+						otherName={otherMember}
+						error={ratingError}
+						saved={ratingSaved}
+					/>
+				</div>
+			{/if}
+
+			<!-- One tap: the household's default summary with this listing's rent and address (spec 7.5). -->
+			<div class="part apply-part">
+				<a
+					class="button secondary"
+					href="{resolve('/(app)/finances/summary.pdf')}?listing={listing.id}"
+					download
+					onclick={() => (pdfTaken = true)}
+				>
+					{m.application_pdf()}
+				</a>
+				<p class="muted small">
+					{m.application_pdf_hint()}
+					<a class="tap" href={resolve('/(app)/finances/summary')}>{m.application_pdf_change()}</a>
+				</p>
+			</div>
+
+			<details class="part fold-part message-part" bind:open={messageOpen} bind:this={messagePart}>
+				<summary><h3>{m.message_title()}</h3></summary>
+				<MessageComposer
+					listingId={listing.id}
+					onresume={() => (messageOpen = true)}
+					context={{
+						listing,
+						names: data.memberNames,
+						targetMoveIn: data.preferences.target_move_in
+					}}
+					templates={data.templates}
+					links={data.links}
+					{pdfTaken}
+					draft={data.draft}
+					status={data.status?.status ?? null}
+					sources={listing.sources}
+					remembered={{
+						templateId: data.preferences.message_template_id,
+						language: data.preferences.message_language
+					}}
+					sentSaved={Boolean(form && 'sentSaved' in form && form.sentSaved)}
+					sentApplied={Boolean(form && 'sentApplied' in form && form.sentApplied)}
+					sentError={Boolean(form && 'sentError' in form && form.sentError)}
+				/>
+			</details>
+
+			{#if data.replyAvailable}
+				<!-- Starts open while the household waits for an answer, or has a reply half done. -->
+				<details class="part fold-part reply-part" bind:open={replyOpen}>
+					<summary><h3>{m.reply_title()}</h3></summary>
+					{#key listing.id}
+						<ReplyReader
+							listingId={listing.id}
+							userId={data.userId}
+							status={data.status?.status ?? 'new'}
+							viewing={storedViewing}
+							members={data.members}
+							onresume={() => (replyOpen = true)}
+							onstatus={changeStatus}
+						/>
+					{/key}
+				</details>
+			{/if}
+
+			<div class="part notes-part">
+				<h3>{m.notes_title()}</h3>
+				{#if data.notes.length === 0}
+					<p class="muted small">{m.notes_empty()}</p>
+				{:else}
+					<ul class="notes">
+						{#each data.notes as note (note.id)}
+							<li>
+								<p class="note-body">{note.body}</p>
+								<div class="muted small note-meta">
+									{m.notes_by({
+										who: memberName(note.author_id),
+										date: formatDateTime(note.created_at, timeZone)
+									})}
+									{#if note.author_id === data.userId}
+										<form
+											method="POST"
+											action="?/deleteNote"
+											use:enhance
+											onsubmit={confirmDeleteNote}
+											class="inline"
+										>
+											<input type="hidden" name="id" value={note.id} />
+											<button type="submit" class="link tap">{m.notes_delete()}</button>
+										</form>
+									{/if}
+								</div>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+				{#if form?.noteDeleteError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
+				<form method="POST" action="?/note" use:enhance class="note-form">
+					<label>
+						{m.notes_new()}
+						<textarea name="body" rows="2" maxlength="5000" required></textarea>
+					</label>
+					<button type="submit" class="secondary">{m.notes_add()}</button>
+					{#if form?.noteError}
+						<p class="error" role="alert">
+							{form.noteError === 'invalid' ? m.notes_invalid() : m.error_generic()}
+						</p>
+					{/if}
+				</form>
+			</div>
+		</div>
+	</section>
+
 	{#if listing.created_by}
 		<form method="POST" action="?/delete" use:enhance onsubmit={confirmDelete} class="delete">
 			<button type="submit" class="danger">{m.listing_delete()}</button>
@@ -1036,12 +1260,55 @@
 	{/if}
 </div>
 
+{#if notice}
+	<div
+		class="undo-slip"
+		role="status"
+		onpointerenter={() => (noticeHeld = true)}
+		onpointerleave={() => (noticeHeld = false)}
+		onfocusin={() => (noticeHeld = true)}
+		onfocusout={() => (noticeHeld = false)}
+	>
+		<span class="undo-text">
+			{#if notice.failed}
+				{notice.kind === 'status' ? m.listing_undo_failed() : m.error_generic()}
+			{:else if notice.kind === 'hidden'}
+				{m.listing_hidden_notice()}
+			{:else}
+				{notice.status === 'new'
+					? m.feed_saved_undone()
+					: m.listing_status_notice({ status: statusLabel[notice.status]() })}
+			{/if}
+		</span>
+		{#if !(notice.failed && notice.kind === 'status')}
+			<form
+				method="POST"
+				action={notice.kind === 'status' ? '?/undoStatus' : '?/unhide'}
+				use:enhance={undoSubmit}
+			>
+				{#if notice.kind === 'status'}<input type="hidden" name="id" value={notice.id} />{/if}
+				<button type="submit" class="link">{m.feed_undo()}</button>
+			</form>
+		{/if}
+		<button
+			type="button"
+			class="link close"
+			aria-label={m.feed_notice_close()}
+			onclick={() => (notice = null)}
+		>
+			<svg class="search-chip-x" viewBox="0 0 12 12" aria-hidden="true">
+				<path d="M3 3l6 6M9 3l-6 6" />
+			</svg>
+		</button>
+	</div>
+{/if}
+
 <style>
-	/* Phone: one column in the order a decision takes. */
+	/* Phone: one column in the order a decision takes: judge, read, count, apply. */
 	.listing-page {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		grid-template-areas: 'head' 'rating' 'gallery' 'tag' 'application' 'home' 'money' 'delete';
+		grid-template-areas: 'head' 'rating' 'gallery' 'tag' 'home' 'money' 'application' 'delete';
 		row-gap: 1.25rem;
 		/* A word too long for the screen (enlarged text) breaks instead of widening the page. */
 		overflow-wrap: break-word;
@@ -1099,6 +1366,21 @@
 
 	.head .warning {
 		margin-top: 0.75rem;
+	}
+
+	.hidden-line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 0.75rem;
+	}
+
+	.hidden-line > * {
+		margin: 0;
+	}
+
+	.hidden-line button {
+		min-height: 2.75rem;
 	}
 
 	/* Photos: a strip that scrolls sideways and snaps */
@@ -1378,6 +1660,39 @@
 		margin-top: 0.35rem;
 	}
 
+	.tag .coupon-meta.kind {
+		margin-top: 0.5rem;
+		color: var(--color-text);
+	}
+
+	.status-mark {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.1rem 0.5rem;
+	}
+
+	/* One full-width button on a phone; in the row where there is room. */
+	.write-button {
+		flex: 1 1 100%;
+		min-width: 0;
+		min-height: 2.75rem;
+		padding-inline: 0.5rem;
+		margin-top: 0.25rem;
+	}
+
+	@container tag (min-width: 34rem) {
+		.write-button {
+			flex: none;
+			margin-top: 0;
+			padding-inline: 1rem;
+		}
+	}
+
+	.coupon-foot .error {
+		margin: 0.5rem 0 0;
+	}
+
 	.closes {
 		color: var(--color-text);
 	}
@@ -1531,7 +1846,7 @@
 		flex-wrap: wrap;
 		gap: 0.1rem 1rem;
 		list-style: none;
-		margin: 0;
+		margin: 0.35rem 0 0;
 		padding: 0;
 	}
 
@@ -1544,8 +1859,7 @@
 		margin: 0.45rem 0 0;
 	}
 
-	.source-links a,
-	.source-links .write-link {
+	.source-links a {
 		display: inline-block;
 		padding-block: 0.6rem;
 		margin-block: -0.45rem;
@@ -1688,22 +2002,6 @@
 
 	.history-fold .history {
 		margin: 0 0 0.5rem;
-	}
-
-	.hide-form {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 0 0.6rem;
-		margin: 0;
-	}
-
-	.hide-form button {
-		min-height: 2.75rem;
-	}
-
-	.hide-hint {
-		margin: 0;
 	}
 
 	.history-fold[open] {

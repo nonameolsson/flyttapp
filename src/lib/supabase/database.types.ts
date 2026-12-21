@@ -1084,6 +1084,11 @@ export type Database = {
 				Args: { p_listing: string; p_day: string };
 				Returns: undefined;
 			};
+			/** Takes back the caller's own latest status change, within ten minutes (spec 7.3). */
+			undo_listing_status: {
+				Args: { p_id: string };
+				Returns: undefined;
+			};
 			export_my_data: {
 				Args: never;
 				Returns: Json;

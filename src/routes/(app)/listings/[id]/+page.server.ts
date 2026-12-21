@@ -2,7 +2,12 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { detectDeposit, detectIncluded } from '#lib/costs.ts';
 import { loadMoney } from '#lib/server/money.ts';
 import { loadCommute, loadListingTravel } from '#lib/server/places.ts';
-import { currentStatus, parseNoteForm, parseStatusForm } from '#lib/listings/status.ts';
+import {
+	currentStatus,
+	isSameStatus,
+	parseNoteForm,
+	parseStatusForm
+} from '#lib/listings/status.ts';
 import { formText } from '#lib/form.ts';
 import { parseChoiceForm, parseSentForm, shouldMarkApplied } from '#lib/messages.ts';
 import { presetOptions } from '#lib/finance/finance.ts';
@@ -171,31 +176,54 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 
 export const actions: Actions = {
 	status: async ({ request, locals, params }) => {
-		const { data: preferences } = await locals.supabase
-			.from('user_preferences')
-			.select('time_zone')
-			.eq('user_id', locals.user!.id)
-			.single();
+		const [{ data: preferences }, { data: history }] = await Promise.all([
+			locals.supabase
+				.from('user_preferences')
+				.select('time_zone')
+				.eq('user_id', locals.user!.id)
+				.single(),
+			locals.supabase
+				.from('listing_status')
+				.select('status, viewing_at, changed_at')
+				.eq('listing_id', params.id)
+		]);
 		const change = parseStatusForm(
 			await request.formData(),
 			preferences?.time_zone ?? 'Europe/Stockholm'
 		);
 		if (!change) return fail(400, { statusError: true });
+		// Picking what is already set adds no line to the history.
+		if (history && isSameStatus(currentStatus(history), change)) return { statusSaved: true };
 
-		const { error: saveError } = await locals.supabase
+		const { data: saved, error: saveError } = await locals.supabase
 			.from('listing_status')
-			.insert({ listing_id: params.id, ...change });
+			.insert({ listing_id: params.id, ...change })
+			.select('id')
+			.single();
 		if (saveError) {
 			console.error('Saving status failed', saveError);
 			return fail(500, { statusError: true });
 		}
-		return { statusSaved: true };
+		// The page offers to undo exactly this change.
+		return { statusSaved: true, undo: { id: saved.id, status: change.status } };
+	},
+
+	/** Takes back the member's own latest status change (spec 7.3). */
+	undoStatus: async ({ request, locals }) => {
+		const { error: undoError } = await locals.supabase.rpc('undo_listing_status', {
+			p_id: formText(await request.formData(), 'id')
+		});
+		if (undoError) {
+			console.error('Undoing a status change failed', undoError.code, undoError.message);
+			return fail(409, { undoError: true });
+		}
+		return { statusUndone: true };
 	},
 
 	note: async ({ request, locals, params }) => {
 		const form = await request.formData();
 		const body = parseNoteForm(form);
-		if (!body) return fail(400, { noteError: true });
+		if (!body) return fail(400, { noteError: 'invalid' as const });
 
 		const { data: note, error: saveError } = await locals.supabase
 			.from('listing_note')
@@ -204,7 +232,7 @@ export const actions: Actions = {
 			.single();
 		if (saveError) {
 			console.error('Saving note failed', saveError);
-			return fail(500, { noteError: true });
+			return fail(500, { noteError: 'failed' as const });
 		}
 		// Notes cannot be updated: a corrected one takes the old one's place.
 		// RLS allows deleting only your own.

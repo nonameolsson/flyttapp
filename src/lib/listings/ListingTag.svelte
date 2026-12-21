@@ -115,7 +115,9 @@
 		<span class="stub-score">{result.score}</span>
 		{#if !compact}
 			<!-- The stub opens the score's breakdown; this says so. -->
-			<span class="stub-why" aria-hidden="true">{m.feed_score_why()}</span>
+			<span class="stub-why" aria-hidden="true">
+				{breakdownOpen ? m.feed_score_close() : m.feed_score_why()}
+			</span>
 			{#if result.missing.length > 0}
 				<!-- Missing data, dashed as everywhere; the stub opens what is missing. -->
 				<span class="stub-missing" aria-hidden="true">

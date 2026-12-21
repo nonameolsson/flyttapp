@@ -298,6 +298,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
   .ics) and display labels.
+  `factor-detail.ts` writes the listing page's score lines (the home's value
+  beside the member's wish). The status history is append-only except for
+  `undo_listing_status()`, behind the listing page's undo slip.
   Show a listing's small photo with `ListingPhoto.svelte`: `thumbnail()` in
   `images.ts` asks Vercel's image service for hosts in `image-service.ts`
   (also read by `vite.config.ts`), with the original as the fallback.

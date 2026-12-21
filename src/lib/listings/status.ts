@@ -61,6 +61,18 @@ export function currentStatus<T extends { changed_at: string }>(history: readonl
 	return latest;
 }
 
+/** Whether picking a status changes nothing, so it needs no line in the history. */
+export function isSameStatus(
+	current: { status: ListingStatusName; viewing_at: string | null } | null,
+	next: { status: ListingStatusName; viewing_at: string | null }
+): boolean {
+	const time = (value: string | null | undefined) => (value ? Date.parse(value) : null);
+	return (
+		(current?.status ?? 'new') === next.status &&
+		time(current?.viewing_at) === time(next.viewing_at)
+	);
+}
+
 /** Offset of a time zone from UTC at an instant, in minutes (Stockholm in winter: 60). */
 function zoneOffsetMinutes(instant: Date, timeZone: string): number {
 	const parts = Object.fromEntries(
