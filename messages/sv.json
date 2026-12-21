@@ -227,6 +227,7 @@
 	"new_listing_quick_phone": "På Android: installera appen och tryck sedan Dela på ett inlägg och välj Flyttapp. Det fungerar inte på iPhone; där kopierar du texten och klistrar in den här.",
 	"new_listing_quick_computer": "På datorn: dra knappen nedan till bokmärkesfältet. Markera sedan texten i ett inlägg och klicka på bokmärket, så öppnas en ny annons med texten och sidans länk ifyllda.",
 	"new_listing_bookmarklet": "Till Flyttapp",
+	"new_listing_bookmarklet_drag": "Dra knappen till bokmärkesfältet i stället för att klicka på den. Klicka sedan på bokmärket när du har markerat ett inlägg på Facebook.",
 	"new_listing_basics": "Annonsen",
 	"new_listing_url": "Länk till annonsen",
 	"new_listing_url_hint": "En Facebook-länk märks som Facebook.",

@@ -18,6 +18,7 @@
 		(form && 'duplicate' in form && form.duplicate) || (!form && data.shared?.duplicate) || null
 	);
 	let bookmarklet = $derived(bookmarkletHref(page.url.origin));
+	let bookmarkletClicked = $state(false);
 	let errors = $derived<Record<string, boolean | undefined>>(
 		(form && 'errors' in form && form.errors) || {}
 	);
@@ -53,10 +54,31 @@
 	<details>
 		<summary>{m.new_listing_quick_title()}</summary>
 		<p>{m.new_listing_quick_phone()}</p>
-		<p>{m.new_listing_quick_computer()}</p>
-		<!-- A bookmarklet is a javascript: link by design; it runs only when dragged to the bookmarks bar and clicked there. -->
-		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-		<p><a class="button" draggable="true" href={bookmarklet}>{m.new_listing_bookmarklet()}</a></p>
+		<!-- Only on a device with a mouse: a phone has no bookmarks bar to drag to. -->
+		<div class="bookmarklet">
+			<p id="bookmarklet-how">{m.new_listing_quick_computer()}</p>
+			<!-- A bookmarklet is a javascript: link by design; it runs only from the bookmarks bar. -->
+			<!-- eslint-disable svelte/no-navigation-without-resolve -->
+			<p>
+				<a
+					class="button secondary"
+					draggable="true"
+					href={bookmarklet}
+					aria-describedby="bookmarklet-how"
+					onclick={(event) => {
+						// Clicked here it would only open this page again; say how it is used.
+						event.preventDefault();
+						bookmarkletClicked = true;
+					}}
+				>
+					{m.new_listing_bookmarklet()}
+				</a>
+			</p>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			<p role="status" class="muted small">
+				{#if bookmarkletClicked}{m.new_listing_bookmarklet_drag()}{/if}
+			</p>
+		</div>
 	</details>
 </section>
 
@@ -257,3 +279,11 @@
 		</button>
 	</form>
 {/key}
+
+<style>
+	@media (pointer: coarse) and (hover: none) {
+		.bookmarklet {
+			display: none;
+		}
+	}
+</style>

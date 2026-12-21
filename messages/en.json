@@ -227,6 +227,7 @@
 	"new_listing_quick_phone": "On Android: install the app, then tap Share on a post and choose Flyttapp. This does not work on iPhone; there you copy the text and paste it here.",
 	"new_listing_quick_computer": "On a computer: drag the button below to the bookmarks bar. Then select the text of a post and click the bookmark to open a new listing with the text and the page's link filled in.",
 	"new_listing_bookmarklet": "To Flyttapp",
+	"new_listing_bookmarklet_drag": "Drag the button to the bookmarks bar instead of clicking it. Then click the bookmark once you have selected a post on Facebook.",
 	"new_listing_basics": "The listing",
 	"new_listing_url": "Link to the listing",
 	"new_listing_url_hint": "A Facebook link is marked as Facebook.",
