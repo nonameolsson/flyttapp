@@ -1,0 +1,127 @@
+// What a failed stage of the hourly run (issue #118) means, for Admin >
+// Hämtning: which outside service it was talking to, and what kind of
+// failure its error text describes, so the page can say what to do.
+
+import type { JobStage } from '#lib/job-runs.ts';
+import { m } from '#lib/paraglide/messages.js';
+
+export type StageErrorKind =
+	'key' | 'quota' | 'moved' | 'service_down' | 'network' | 'database' | 'other';
+
+export type StageService = 'openrouteservice' | 'overpass' | 'anthropic' | 'push' | 'landlord';
+
+export type StageError = {
+	kind: StageErrorKind;
+	/** The outside service the stage was talking to, if any. */
+	service: StageService | null;
+	/** The environment variable that holds the service's key, if it has one. */
+	envVar: string | null;
+};
+
+/** Checked in order; the first match wins. */
+const PATTERNS: [StageErrorKind, RegExp][] = [
+	['key', /\bHTTP (401|403)\b|invalid (api )?key|api key/i],
+	['quota', /\bHTTP 429\b|quota|rate limit|too many requests/i],
+	['moved', /\bHTTP (404|410)\b/],
+	['service_down', /\bHTTP 5\d\d\b|overloaded/i],
+	[
+		'network',
+		/fetch failed|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|timed? ?out|aborted|socket hang up|certificate/i
+	],
+	[
+		'database',
+		/\b(Loading|Saving|Counting|Pruning) [\w ]+ failed\b|permission denied|PGRST\d+|42P01|42883/
+	]
+];
+
+/** The service each stage talks to when its error text does not name one. */
+const STAGE_SERVICE: Record<JobStage, StageService | null> = {
+	places: 'openrouteservice',
+	alerts: 'push',
+	digests: 'push',
+	reminders: 'push',
+	queue_reminders: 'push',
+	vacancy_pages: 'landlord',
+	prune_notifications: null,
+	summaries: 'anthropic'
+};
+
+const SERVICE_ENV: Record<StageService, string | null> = {
+	openrouteservice: 'ORS_API_KEY',
+	overpass: null,
+	anthropic: 'ANTHROPIC_API_KEY',
+	push: 'VAPID_PRIVATE_KEY',
+	landlord: null
+};
+
+/** What a stage's error text says went wrong, and where. */
+export function stageError(stage: JobStage, error: string): StageError {
+	const kind = PATTERNS.find(([, pattern]) => pattern.test(error))?.[0] ?? 'other';
+	const service: StageService | null = /OpenRouteService/i.test(error)
+		? 'openrouteservice'
+		: /Overpass/i.test(error)
+			? 'overpass'
+			: /anthropic|claude/i.test(error)
+				? 'anthropic'
+				: STAGE_SERVICE[stage];
+	return { kind, service, envVar: service ? SERVICE_ENV[service] : null };
+}
+
+/** Each stage's name as the admin pages show it. */
+export const stageLabel: Record<JobStage, () => string> = {
+	places: m.admin_stage_places,
+	alerts: m.admin_stage_alerts,
+	digests: m.admin_stage_digests,
+	reminders: m.admin_stage_reminders,
+	queue_reminders: m.admin_stage_queue_reminders,
+	vacancy_pages: m.admin_stage_vacancy_pages,
+	prune_notifications: m.admin_stage_prune_notifications,
+	summaries: m.admin_stage_summaries
+};
+
+const serviceName: Record<StageService, () => string> = {
+	openrouteservice: m.admin_service_openrouteservice,
+	overpass: m.admin_service_overpass,
+	anthropic: m.admin_service_anthropic,
+	push: m.admin_service_push,
+	landlord: m.admin_service_landlord
+};
+
+/** A failed stage's explanation: a short title and what to do. */
+export function stageErrorText(stage: JobStage, error: string): { title: string; fix: string } {
+	const { kind, service: id, envVar } = stageError(stage, error);
+	const service = id ? serviceName[id]() : m.admin_service_none();
+	switch (kind) {
+		case 'key':
+			return {
+				title: m.admin_stage_err_key_title(),
+				fix: envVar
+					? m.admin_stage_err_key_fix({ service, env: envVar })
+					: m.admin_stage_err_key_fix_no_env({ service })
+			};
+		case 'quota':
+			return {
+				title: m.admin_stage_err_quota_title(),
+				fix: m.admin_stage_err_quota_fix({ service })
+			};
+		case 'moved':
+			return {
+				title: m.admin_stage_err_moved_title(),
+				fix: m.admin_stage_err_moved_fix({ service })
+			};
+		case 'service_down':
+			return {
+				title: m.admin_stage_err_service_down_title(),
+				fix: m.admin_stage_err_service_down_fix({ service })
+			};
+		case 'network':
+			return {
+				title: m.admin_stage_err_network_title(),
+				fix: m.admin_stage_err_network_fix({ service })
+			};
+		case 'database':
+			return { title: m.admin_stage_err_database_title(), fix: m.admin_stage_err_database_fix() };
+		default:
+			return { title: m.admin_err_other_title(), fix: m.admin_err_other_fix() };
+	}
+}

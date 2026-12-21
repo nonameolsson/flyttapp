@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { sourceLabel } from '#lib/listings/labels.ts';
+	import { latestByStage, skippedReason } from '#lib/job-runs.ts';
+	import { stageErrorText, stageLabel } from '#lib/stage-errors.ts';
 	import { fetchErrorKind, type FetchErrorKind, type SourceState } from '#lib/source-status.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -56,6 +58,9 @@
 		unused: m.admin_state_unused,
 		waiting: m.admin_state_waiting
 	};
+
+	// The latest result of each stage after the fetch (issue #118).
+	const stages = $derived(latestByStage(data.jobRuns));
 
 	const pausedNames = $derived(new Set(data.paused.map((pause) => pause.source)));
 	/** Sources that can be paused: every known one not already paused. */
@@ -148,6 +153,60 @@
 									<details class="small">
 										<summary>{m.admin_error_raw()}</summary>
 										<code>{status.error}</code>
+									</details>
+								</td>
+							</tr>
+						{/if}
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	{/if}
+</section>
+
+<section class="card" aria-labelledby="admin-stages">
+	<h2 id="admin-stages">{m.admin_stages_title()}</h2>
+	<p class="muted small">{m.admin_stages_hint()}</p>
+	{#if stages.length === 0}
+		<p class="muted">{m.admin_stages_empty()}</p>
+	{:else}
+		<div class="table-wrap">
+			<table class="admin-table status-table">
+				<thead>
+					<tr>
+						<th scope="col">{m.admin_col_stage()}</th>
+						<th scope="col">{m.admin_col_time()}</th>
+						<th scope="col">{m.admin_col_result()}</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each stages as row (row.stage)}
+						{@const skipped = skippedReason(row)}
+						<tr class:has-detail={!!row.errors}>
+							<th scope="row">{stageLabel[row.stage]()}</th>
+							<td class="nowrap">{formatTime(row.started_at)}</td>
+							<td>
+								{#if row.errors}
+									<span class="state error">{m.admin_state_failing()}</span>
+								{:else if skipped}
+									<span class="muted">{m.admin_skipped({ reason: skipped })}</span>
+								{:else}
+									<span class="success">{m.admin_ok()}</span>
+								{/if}
+							</td>
+						</tr>
+						{#if row.errors}
+							{@const text = stageErrorText(row.stage, row.errors)}
+							<tr class="detail">
+								<td colspan="3">
+									<p class="detail-title error">{text.title}</p>
+									<p class="small">
+										<strong>{m.admin_error_fix()}:</strong>
+										{text.fix}
+									</p>
+									<details class="small" open>
+										<summary>{m.admin_error_raw()}</summary>
+										<code>{row.errors}</code>
 									</details>
 								</td>
 							</tr>

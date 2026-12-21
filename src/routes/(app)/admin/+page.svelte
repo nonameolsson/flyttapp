@@ -2,7 +2,8 @@
 	import { resolve } from '$app/paths';
 	import { isFetched } from '#lib/landlords.ts';
 	import { latestBySource } from '#lib/admin.ts';
-	import { latestByStage, type JobStage } from '#lib/job-runs.ts';
+	import { latestByStage } from '#lib/job-runs.ts';
+	import { stageLabel } from '#lib/stage-errors.ts';
 	import { sourceLabel } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -36,16 +37,6 @@
 	const latestRuns = $derived(latestBySource(data.scrapeRuns));
 	// The latest result of each stage after the fetch (issue #118).
 	const stages = $derived(latestByStage(data.jobRuns));
-	const stageLabel: Record<JobStage, () => string> = {
-		places: m.admin_stage_places,
-		alerts: m.admin_stage_alerts,
-		digests: m.admin_stage_digests,
-		reminders: m.admin_stage_reminders,
-		queue_reminders: m.admin_stage_queue_reminders,
-		vacancy_pages: m.admin_stage_vacancy_pages,
-		prune_notifications: m.admin_stage_prune_notifications,
-		summaries: m.admin_stage_summaries
-	};
 	const lastFetch = $derived(data.scrapeRuns[0]?.started_at ?? null);
 	const sum = (values: (number | null)[]) => values.reduce<number>((a, b) => a + (b ?? 0), 0);
 	const members = $derived(sum(data.households.map((h) => h.members.length)));
@@ -56,7 +47,7 @@
 	const activeJob = $derived(data.database?.cron_jobs.some((job) => job.active) ?? null);
 
 	/** What needs someone to act, each with the section where it is done. */
-	const attention: { text: string; route: Route; section: string }[] = $derived(
+	const attention: { text: string; route: Route; section: string; hash?: string }[] = $derived(
 		[
 			data.failingSources.length > 0 && {
 				text: m.admin_attn_sources({ sources: data.failingSources.map(source).join(', ') }),
@@ -68,6 +59,8 @@
 					stages: data.failingStages.map((stage) => stageLabel[stage]()).join(', ')
 				}),
 				route: '/(app)/admin/fetch' as const,
+				// Straight to the stage's error and what to do about it.
+				hash: '#admin-stages',
 				section: m.admin_nav_fetch()
 			},
 			data.lastAlertRun?.errors && {
@@ -123,7 +116,9 @@
 			{#each attention as item, i (i)}
 				<li>
 					<span>{item.text}</span>
-					<a href={resolve(item.route)}>{m.admin_attention_open({ section: item.section })}</a>
+					<a href="{resolve(item.route)}{item.hash ?? ''}">
+						{m.admin_attention_open({ section: item.section })}
+					</a>
 				</li>
 			{/each}
 		</ul>
@@ -156,7 +151,7 @@
 	</li>
 	{#if stages.length > 0}
 		<li>
-			<a href={resolve('/(app)/admin/fetch')}>
+			<a href="{resolve('/(app)/admin/fetch')}#admin-stages">
 				<h2>{m.admin_stages_title()}</h2>
 				<span class="facts">
 					{#each stages as row (row.stage)}
