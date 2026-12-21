@@ -3,6 +3,12 @@
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 	import { contractLabel, typeLabel } from '#lib/listings/labels.ts';
+	import {
+		LISTING_FORM_ORDER,
+		type ListingFormErrors,
+		type ListingFormField
+	} from '#lib/listings/form.ts';
+	import { listingErrorText, listingFieldLabel } from '#lib/listings/form-errors.ts';
 	import { bookmarkletHref } from '#lib/listings/paste.ts';
 	import type { PageProps } from './$types';
 
@@ -23,12 +29,25 @@
 	);
 	let bookmarklet = $derived(bookmarkletHref(page.url.origin));
 	let bookmarkletClicked = $state(false);
-	let errors = $derived<Record<string, boolean | undefined>>(
-		(form && 'errors' in form && form.errors) || {}
-	);
+	let errors = $derived<ListingFormErrors>((form && 'errors' in form && form.errors) || {});
+	let invalidFields = $derived(LISTING_FORM_ORDER.filter((field) => errors[field]));
+
+	// After a save that was not accepted, start at the first field to fix.
+	$effect(() => {
+		const first = invalidFields[0];
+		if (first) document.getElementById(`f-${first}`)?.focus();
+	});
 
 	const value = (name: string, fallback = '') => values[name] ?? fallback;
 </script>
+
+{#snippet fieldError(field: ListingFormField)}
+	{@const error = errors[field]}
+	<!-- Read once, as the field's description, not again as part of its label. -->
+	{#if error}<span class="field-error" id="e-{field}" aria-hidden="true">
+			{listingErrorText(error)}
+		</span>{/if}
+{/snippet}
 
 <svelte:head>
 	<title>{m.new_listing_title()} · {m.app_name()}</title>
@@ -86,7 +105,16 @@
 </section>
 
 {#if form && 'saveFailed' in form}<p class="error" role="alert">{m.error_generic()}</p>{/if}
-{#if form && 'errors' in form}<p class="error" role="alert">{m.settings_invalid()}</p>{/if}
+{#if invalidFields.length > 0}
+	<div class="error" role="alert">
+		<p>{m.new_listing_errors()}</p>
+		<ul>
+			{#each invalidFields as field (field)}
+				<li><a href="#f-{field}">{listingFieldLabel(field)}</a></li>
+			{/each}
+		</ul>
+	</div>
+{/if}
 {#if duplicate}
 	<p class="warning" role="alert">
 		{duplicate.name
@@ -111,9 +139,12 @@
 					value={value('url')}
 					maxlength="2000"
 					placeholder="https://"
-					aria-invalid={errors.url}
+					id="f-url"
+					aria-invalid={errors.url ? 'true' : undefined}
+					aria-describedby={errors.url ? 'e-url' : undefined}
 				/>
 				<span class="muted small">{m.new_listing_url_hint()}</span>
+				{@render fieldError('url')}
 			</label>
 			<label>
 				{m.new_listing_address()}
@@ -121,39 +152,69 @@
 					name="address"
 					value={value('address')}
 					maxlength="300"
-					aria-invalid={errors.address}
+					id="f-address"
+					aria-invalid={errors.address ? 'true' : undefined}
+					aria-describedby={errors.address ? 'e-address' : undefined}
 				/>
 				<span class="muted small">{m.new_listing_address_hint()}</span>
+				{@render fieldError('address')}
 			</label>
 			<label>
 				{m.new_listing_area()}
-				<input name="area" value={value('area')} maxlength="200" placeholder="Simrishamn" />
+				<input
+					name="area"
+					value={value('area')}
+					maxlength="200"
+					placeholder="Simrishamn"
+					id="f-area"
+					aria-invalid={errors.area ? 'true' : undefined}
+					aria-describedby={errors.area ? 'e-area' : undefined}
+				/>
+				{@render fieldError('area')}
 			</label>
 			<label>
 				{m.new_listing_heading()}
-				<input name="title" value={value('title')} maxlength="300" />
+				<input
+					name="title"
+					value={value('title')}
+					maxlength="300"
+					id="f-title"
+					aria-invalid={errors.title ? 'true' : undefined}
+					aria-describedby={errors.title ? 'e-title' : undefined}
+				/>
 				<span class="muted small">{m.new_listing_heading_hint()}</span>
+				{@render fieldError('title')}
 			</label>
 			<div class="row">
 				<label>
 					{m.listing_field_type()}
-					<select name="type" value={value('type', 'apartment')} aria-invalid={errors.type}>
+					<select
+						name="type"
+						value={value('type', 'apartment')}
+						id="f-type"
+						aria-invalid={errors.type ? 'true' : undefined}
+						aria-describedby={errors.type ? 'e-type' : undefined}
+					>
 						{#each Object.entries(typeLabel) as [key, label] (key)}
 							<option value={key}>{label()}</option>
 						{/each}
 					</select>
+					{@render fieldError('type')}
 				</label>
 				<label>
 					{m.listing_field_contract()}
 					<select
 						name="contract_type"
 						value={value('contract_type', 'unknown')}
-						aria-invalid={errors.contract_type}
+						id="f-contract_type"
+						aria-invalid={errors.contract_type ? 'true' : undefined}
+						aria-describedby={errors.contract_type ? 'e-contract_type' : undefined}
 					>
 						{#each Object.entries(contractLabel) as [key, label] (key)}
 							<option value={key}>{label()}</option>
 						{/each}
 					</select>
+					{@render fieldError('contract_type')}
 				</label>
 			</div>
 		</fieldset>
@@ -167,8 +228,11 @@
 						inputmode="numeric"
 						name="rent_sek"
 						value={value('rent_sek')}
-						aria-invalid={errors.rent_sek}
+						id="f-rent_sek"
+						aria-invalid={errors.rent_sek ? 'true' : undefined}
+						aria-describedby={errors.rent_sek ? 'e-rent_sek' : undefined}
 					/>
+					{@render fieldError('rent_sek')}
 				</label>
 				<label>
 					{m.new_listing_utilities()}
@@ -176,8 +240,11 @@
 						inputmode="numeric"
 						name="utilities_sek"
 						value={value('utilities_sek')}
-						aria-invalid={errors.utilities_sek}
+						id="f-utilities_sek"
+						aria-invalid={errors.utilities_sek ? 'true' : undefined}
+						aria-describedby={errors.utilities_sek ? 'e-utilities_sek' : undefined}
 					/>
+					{@render fieldError('utilities_sek')}
 				</label>
 			</div>
 			<div class="row">
@@ -187,8 +254,11 @@
 						inputmode="decimal"
 						name="rooms"
 						value={value('rooms')}
-						aria-invalid={errors.rooms}
+						id="f-rooms"
+						aria-invalid={errors.rooms ? 'true' : undefined}
+						aria-describedby={errors.rooms ? 'e-rooms' : undefined}
 					/>
+					{@render fieldError('rooms')}
 				</label>
 				<label>
 					{m.new_listing_size()}
@@ -196,8 +266,11 @@
 						inputmode="decimal"
 						name="size_m2"
 						value={value('size_m2')}
-						aria-invalid={errors.size_m2}
+						id="f-size_m2"
+						aria-invalid={errors.size_m2 ? 'true' : undefined}
+						aria-describedby={errors.size_m2 ? 'e-size_m2' : undefined}
 					/>
+					{@render fieldError('size_m2')}
 				</label>
 			</div>
 		</fieldset>
@@ -223,8 +296,11 @@
 						inputmode="numeric"
 						name="build_year"
 						value={value('build_year')}
-						aria-invalid={errors.build_year}
+						id="f-build_year"
+						aria-invalid={errors.build_year ? 'true' : undefined}
+						aria-describedby={errors.build_year ? 'e-build_year' : undefined}
 					/>
+					{@render fieldError('build_year')}
 				</label>
 				<label>
 					{m.listing_field_renovation_year()}
@@ -232,8 +308,11 @@
 						inputmode="numeric"
 						name="renovation_year"
 						value={value('renovation_year')}
-						aria-invalid={errors.renovation_year}
+						id="f-renovation_year"
+						aria-invalid={errors.renovation_year ? 'true' : undefined}
+						aria-describedby={errors.renovation_year ? 'e-renovation_year' : undefined}
 					/>
+					{@render fieldError('renovation_year')}
 				</label>
 			</div>
 			<div class="row">
@@ -243,8 +322,11 @@
 						type="date"
 						name="available_from"
 						value={value('available_from')}
-						aria-invalid={errors.available_from}
+						id="f-available_from"
+						aria-invalid={errors.available_from ? 'true' : undefined}
+						aria-describedby={errors.available_from ? 'e-available_from' : undefined}
 					/>
+					{@render fieldError('available_from')}
 				</label>
 				<label>
 					{m.new_listing_available_to()}
@@ -252,8 +334,11 @@
 						type="date"
 						name="available_to"
 						value={value('available_to')}
-						aria-invalid={errors.available_to}
+						id="f-available_to"
+						aria-invalid={errors.available_to ? 'true' : undefined}
+						aria-describedby={errors.available_to ? 'e-available_to' : undefined}
 					/>
+					{@render fieldError('available_to')}
 				</label>
 				<label>
 					{m.listing_field_closes_at()}
@@ -261,8 +346,11 @@
 						type="date"
 						name="closes_at"
 						value={value('closes_at')}
-						aria-invalid={errors.closes_at}
+						id="f-closes_at"
+						aria-invalid={errors.closes_at ? 'true' : undefined}
+						aria-describedby={errors.closes_at ? 'e-closes_at' : undefined}
 					/>
+					{@render fieldError('closes_at')}
 				</label>
 			</div>
 			<label>
@@ -272,7 +360,10 @@
 					rows="8"
 					maxlength="20000"
 					value={value('description')}
-					aria-invalid={errors.description}></textarea>
+					id="f-description"
+					aria-invalid={errors.description ? 'true' : undefined}
+					aria-describedby={errors.description ? 'e-description' : undefined}></textarea>
+				{@render fieldError('description')}
 			</label>
 		</fieldset>
 

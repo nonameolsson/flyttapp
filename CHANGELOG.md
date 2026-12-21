@@ -4,6 +4,12 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Improved — Tydligare fel när en annons inte sparas
+
+När en annons inte går att spara står det nu under varje fält vad som är fel, till exempel att hyran ska vara ett heltal.
+
+Överst listas fälten som behöver rättas, med länkar till dem, och markören hamnar i det första. Belopp som skrivs med enheten, som ”8 500 kr” eller ”8500:-”, godtas nu.
+
 ## 2026-12-21 — Fixed — Inklistrade annonser går att spara direkt
 
 En inklistrad eller delad annons får nu en rubrik från inläggets första rad, så att den går att spara utan att du skriver något.

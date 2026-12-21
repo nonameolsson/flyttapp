@@ -25,7 +25,40 @@ export const LISTING_FORM_FIELDS = [
 ] as const;
 
 export type ListingFormField = (typeof LISTING_FORM_FIELDS)[number];
-export type ListingFormErrors = Partial<Record<ListingFormField, true>>;
+/** Why a field was not accepted, so the form can say it next to the field. */
+export type ListingFormError =
+	| { reason: 'required' }
+	| { reason: 'too_long'; max: number }
+	| { reason: 'url' }
+	| { reason: 'number'; decimals: boolean }
+	| { reason: 'range'; min: number; max: number }
+	| { reason: 'date' }
+	| { reason: 'choice' };
+
+export type ListingFormErrors = Partial<Record<ListingFormField, ListingFormError>>;
+
+/** The fields in the order the form shows them, for listing errors in that order. */
+export const LISTING_FORM_ORDER: ListingFormField[] = [
+	'url',
+	'address',
+	'area',
+	'title',
+	'type',
+	'contract_type',
+	'rent_sek',
+	'utilities_sek',
+	'rooms',
+	'size_m2',
+	'build_year',
+	'renovation_year',
+	'available_from',
+	'available_to',
+	'closes_at',
+	'description'
+];
+
+// A unit typed after a figure ("8 500 kr", "8500:-", "9 000 kr/mån", "52 kvm").
+const TRAILING_UNIT = /(?::-|kr|sek|kvm|m2|m²)?(?:\/(?:mån(?:ad)?|month))?$/i;
 
 export type ParsedListingForm =
 	| {
@@ -58,7 +91,7 @@ export function parseListingForm(form: FormData): ParsedListingForm {
 
 	function optionalText(name: ListingFormField, max: number): string | null {
 		const value = text(form, name);
-		if (value.length > max) errors[name] = true;
+		if (value.length > max) errors[name] = { reason: 'too_long', max };
 		return value === '' ? null : value;
 	}
 
@@ -68,12 +101,16 @@ export function parseListingForm(form: FormData): ParsedListingForm {
 		max: number,
 		decimals = false
 	): number | null {
-		const raw = text(form, name).replace(/\s/g, '').replace(',', '.');
+		const raw = text(form, name).replace(/\s/g, '').replace(TRAILING_UNIT, '').replace(',', '.');
 		if (raw === '') return null;
 		const pattern = decimals ? /^\d+(\.\d+)?$/ : /^\d+$/;
+		if (!pattern.test(raw)) {
+			errors[name] = { reason: 'number', decimals };
+			return null;
+		}
 		const value = Number(raw);
-		if (!pattern.test(raw) || value < min || value > max) {
-			errors[name] = true;
+		if (value < min || value > max) {
+			errors[name] = { reason: 'range', min, max };
 			return null;
 		}
 		return decimals ? Math.round(value * 10) / 10 : value;
@@ -83,7 +120,7 @@ export function parseListingForm(form: FormData): ParsedListingForm {
 		const raw = text(form, name);
 		if (raw === '') return null;
 		if (!/^\d{4}-\d{2}-\d{2}$/.test(raw) || Number.isNaN(Date.parse(`${raw}T00:00:00Z`))) {
-			errors[name] = true;
+			errors[name] = { reason: 'date' };
 			return null;
 		}
 		return raw;
@@ -97,18 +134,22 @@ export function parseListingForm(form: FormData): ParsedListingForm {
 
 	let url = optionalText('url', 2000);
 	if (url !== null && !/^https?:\/\/[^\s]+$/.test(url)) {
-		errors.url = true;
+		errors.url = { reason: 'url' };
 		url = null;
 	}
 
 	const title = optionalText('title', 300);
 	const address = optionalText('address', 300);
-	if (!title && !address) errors.address = true;
+	if (!title && !address && !errors.title && !errors.address) {
+		// Either one is enough; both are marked so the member sees the choice.
+		errors.address = { reason: 'required' };
+		errors.title = { reason: 'required' };
+	}
 
 	const type = text(form, 'type') as ListingType;
-	if (!TYPES.includes(type)) errors.type = true;
+	if (!TYPES.includes(type)) errors.type = { reason: 'choice' };
 	const contract = text(form, 'contract_type') as ContractType;
-	if (!CONTRACTS.includes(contract)) errors.contract_type = true;
+	if (!CONTRACTS.includes(contract)) errors.contract_type = { reason: 'choice' };
 
 	const listing: ListingFields = {
 		title,
