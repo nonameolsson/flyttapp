@@ -157,7 +157,7 @@
 		</div>
 	{/if}
 	<div class="crow head" role="row" bind:offsetHeight={namesHeight}>
-		<span class="label" role="columnheader"></span>
+		<span class="label" role="cell"></span>
 		{#each data.columns as { id, name } (id)}
 			<span class="cell" role="columnheader">
 				<a href={resolve('/(app)/listings/[id]', { id })}>{name}</a>
