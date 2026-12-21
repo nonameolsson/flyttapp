@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { formText } from '#lib/form.ts';
 import { parseListingForm } from '#lib/listings/form.ts';
-import { pasteFormValues, sharedListing } from '#lib/listings/paste.ts';
+import { duplicateUrlCandidates, pasteFormValues, sharedListing } from '#lib/listings/paste.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Form values as strings, so the form can be shown again as typed. */
@@ -13,22 +13,55 @@ function formValues(form: FormData): Record<string, string> {
 	return values;
 }
 
+/** A listing the household already has with the same link, for the warning. */
+export type DuplicateListing = { id: string; name: string | null };
+
+async function findDuplicate(
+	supabase: App.Locals['supabase'],
+	url: string | null | undefined
+): Promise<DuplicateListing | null> {
+	const candidates = url ? duplicateUrlCandidates(url) : [];
+	if (candidates.length === 0) return null;
+	// RLS keeps this to the household's own sources.
+	const { data: source, error } = await supabase
+		.from('listing_source')
+		.select('listing_id')
+		.in('url', candidates)
+		.limit(1)
+		.maybeSingle();
+	if (error) {
+		// The warning is a help, not a guard: without it the form still works.
+		console.error('Looking for a listing with the same link failed', error);
+		return null;
+	}
+	if (!source) return null;
+	const { data: listing } = await supabase
+		.from('listing')
+		.select('title, address')
+		.eq('id', source.listing_id)
+		.maybeSingle();
+	return { id: source.listing_id, name: listing?.address ?? listing?.title ?? null };
+}
+
 /** Something shared to the app (share target or bookmarklet) fills in the form. */
-export const load: PageServerLoad = ({ url }) => {
+export const load: PageServerLoad = async ({ url, locals }) => {
 	const shared = sharedListing(url.searchParams);
 	if (!shared) return { shared: null };
-	return { shared: { pasted: shared.pasted, values: pasteFormValues(shared.pasted, shared.url) } };
+	const values = pasteFormValues(shared.pasted, shared.url);
+	const duplicate = await findDuplicate(locals.supabase, values.url);
+	return { shared: { pasted: shared.pasted, values, duplicate } };
 };
 
 export const actions: Actions = {
 	/** Reads a pasted post (for example from Facebook) and fills in the form. */
-	parse: async ({ request }) => {
+	parse: async ({ request, locals }) => {
 		const form = await request.formData();
 		const pasted = formText(form, 'pasted');
 		if (pasted === '') return fail(400, { pasteEmpty: true });
 
 		const values = pasteFormValues(pasted);
-		return { parsed: true, values };
+		const duplicate = await findDuplicate(locals.supabase, values.url);
+		return { parsed: true, values, duplicate };
 	},
 
 	save: async ({ request, locals }) => {
@@ -37,6 +70,11 @@ export const actions: Actions = {
 		if (!parsed.ok) return fail(400, { errors: parsed.errors, values: formValues(form) });
 
 		const { listing, source, url } = parsed.value;
+		// The same link saved twice makes two listings of one home; ask first.
+		if (formText(form, 'confirm_duplicate') !== 'yes') {
+			const duplicate = await findDuplicate(locals.supabase, url);
+			if (duplicate) return fail(409, { duplicate, values: formValues(form) });
+		}
 		const { data: created, error: insertError } = await locals.supabase
 			.from('listing')
 			.insert({ ...listing, created_by: locals.user!.id })

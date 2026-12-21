@@ -13,6 +13,10 @@
 		(form && 'values' in form && form.values) || (!form && data.shared?.values) || {}
 	);
 	let shared = $derived(!form && data.shared !== null);
+	// A listing the household already has with this link, shown before saving.
+	let duplicate = $derived(
+		(form && 'duplicate' in form && form.duplicate) || (!form && data.shared?.duplicate) || null
+	);
 	let bookmarklet = $derived(bookmarkletHref(page.url.origin));
 	let errors = $derived<Record<string, boolean | undefined>>(
 		(form && 'errors' in form && form.errors) || {}
@@ -58,6 +62,16 @@
 
 {#if form && 'saveFailed' in form}<p class="error" role="alert">{m.error_generic()}</p>{/if}
 {#if form && 'errors' in form}<p class="error" role="alert">{m.settings_invalid()}</p>{/if}
+{#if duplicate}
+	<p class="warning" role="alert">
+		{duplicate.name
+			? m.new_listing_duplicate_named({ name: duplicate.name })
+			: m.new_listing_duplicate()}
+		<a href={resolve('/(app)/listings/[id]', { id: duplicate.id })}>
+			{m.new_listing_duplicate_open()}
+		</a>
+	</p>
+{/if}
 
 <!-- Keyed on the form result so the fields pick up values read from a paste. -->
 {#key form}
@@ -237,6 +251,9 @@
 			</label>
 		</fieldset>
 
-		<button type="submit">{m.new_listing_save()}</button>
+		{#if duplicate}<input type="hidden" name="confirm_duplicate" value="yes" />{/if}
+		<button type="submit">
+			{duplicate ? m.new_listing_save_anyway() : m.new_listing_save()}
+		</button>
 	</form>
 {/key}

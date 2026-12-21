@@ -16,6 +16,45 @@ function httpUrl(value: string): string | null {
 	}
 }
 
+const FACEBOOK_HOSTS = /^(?:www\.|m\.|web\.|mbasic\.)?facebook\.com$/;
+// The query keys that say which post a Facebook link points to; the rest are tracking.
+const FACEBOOK_POST_KEYS = ['story_fbid', 'id', 'multi_permalinks'];
+
+/**
+ * One way to write a link, so the same post shared twice reads as the same
+ * link: a Facebook link loses its tracking parameters, its mobile host and a
+ * trailing slash. Other links only lose their fragment.
+ */
+export function canonicalListingUrl(value: string): string | null {
+	const href = httpUrl(value);
+	if (href === null) return null;
+	const url = new URL(href);
+	url.hash = '';
+	if (!FACEBOOK_HOSTS.test(url.hostname.toLowerCase())) return url.href;
+
+	const kept = new URLSearchParams();
+	for (const key of FACEBOOK_POST_KEYS) {
+		const v = url.searchParams.get(key);
+		if (v !== null) kept.set(key, v);
+	}
+	const path = url.pathname.replace(/\/+$/, '') || '/';
+	const query = kept.size > 0 ? `?${kept}` : '';
+	return `https://www.facebook.com${path}${query}`;
+}
+
+/**
+ * The stored links that would mean the same listing as `value`: the link as
+ * given, its canonical form, and that with a trailing slash, since links
+ * saved before canonical forms existed kept theirs.
+ */
+export function duplicateUrlCandidates(value: string): string[] {
+	const canonical = canonicalListingUrl(value);
+	if (canonical === null) return [];
+	const candidates = new Set([value.trim(), canonical]);
+	if (!canonical.includes('?') && !canonical.endsWith('/')) candidates.add(`${canonical}/`);
+	return [...candidates].filter((url) => httpUrl(url) !== null);
+}
+
 /**
  * The manual entry form's values read from a pasted post, such as one from a
  * Facebook group. `url` is the link the post was shared with, when it came
@@ -27,7 +66,8 @@ export function pasteFormValues(
 	today = new Date()
 ): Record<string, string> {
 	const parsed = parsePastedListing(pasted.slice(0, PASTE_MAX_LENGTH), today);
-	const link = (url && httpUrl(url)) ?? parsed.url;
+	const found = (url && httpUrl(url)) ?? parsed.url;
+	const link = found === null ? null : canonicalListingUrl(found);
 	return {
 		url: link ?? '',
 		type: parsed.type ?? 'apartment',

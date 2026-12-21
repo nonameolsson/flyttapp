@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { bookmarkletHref, pasteFormValues, sharedListing } from './paste.ts';
+import {
+	bookmarkletHref,
+	canonicalListingUrl,
+	duplicateUrlCandidates,
+	pasteFormValues,
+	sharedListing
+} from './paste.ts';
 
 const TODAY = new Date('2026-12-19T12:00:00Z');
 
@@ -27,8 +33,51 @@ describe('pasteFormValues', () => {
 		expect(values.contract_type).toBe('second_hand');
 	});
 
+	it('writes the link in its canonical form', () => {
+		const values = pasteFormValues(
+			'https://m.facebook.com/groups/1/posts/2/?mibextid=z',
+			null,
+			TODAY
+		);
+		expect(values.url).toBe('https://www.facebook.com/groups/1/posts/2');
+	});
+
 	it('leaves the contract unknown without a Facebook link', () => {
 		expect(pasteFormValues('3 rum 80 kvm', null, TODAY).contract_type).toBe('unknown');
+	});
+});
+
+describe('canonicalListingUrl', () => {
+	it('drops tracking, the mobile host and a trailing slash from Facebook links', () => {
+		expect(
+			canonicalListingUrl('https://m.facebook.com/groups/123/posts/456/?mibextid=abc&rdid=x#c')
+		).toBe('https://www.facebook.com/groups/123/posts/456');
+	});
+
+	it('keeps the parameters that name the post', () => {
+		expect(
+			canonicalListingUrl('https://facebook.com/permalink.php?story_fbid=9&id=8&ref=share')
+		).toBe('https://www.facebook.com/permalink.php?story_fbid=9&id=8');
+	});
+
+	it('leaves other links alone apart from the fragment', () => {
+		expect(canonicalListingUrl('https://example.com/a/?b=1#top')).toBe(
+			'https://example.com/a/?b=1'
+		);
+		expect(canonicalListingUrl('not a link')).toBeNull();
+	});
+});
+
+describe('duplicateUrlCandidates', () => {
+	it('covers the link as given, its canonical form and a trailing slash', () => {
+		expect(duplicateUrlCandidates('https://www.facebook.com/groups/1/posts/2/?mibextid=z')).toEqual(
+			[
+				'https://www.facebook.com/groups/1/posts/2/?mibextid=z',
+				'https://www.facebook.com/groups/1/posts/2',
+				'https://www.facebook.com/groups/1/posts/2/'
+			]
+		);
+		expect(duplicateUrlCandidates('')).toEqual([]);
 	});
 });
 

@@ -8,7 +8,9 @@ Datumen är dagen funktionen kom till main.
 
 Ett inlägg från en Facebook-grupp blir en annons utan att du behöver kopiera och klistra in.
 
-På Android trycker du Dela på inlägget och väljer Flyttapp, så öppnas Lägg till med texten och länken ifyllda. Appen måste vara installerad, och det fungerar inte på iPhone. På datorn drar du knappen under Snabbare från Facebook på Lägg till till bokmärkesfältet, markerar texten i ett inlägg och klickar på bokmärket. Du kontrollerar alltid fälten innan något sparas.
+På Android trycker du Dela på inlägget och väljer Flyttapp, så öppnas Lägg till med texten och länken ifyllda; appen måste vara installerad, och det fungerar inte på iPhone. På datorn drar du knappen under Snabbare från Facebook på Lägg till till bokmärkesfältet, markerar texten i ett inlägg och klickar på bokmärket. Du kontrollerar alltid fälten innan något sparas.
+
+Har ni redan en annons med samma länk säger appen det och länkar till den, så att samma inlägg inte blir två annonser. Vill du ändå spara trycker du Spara ändå.
 
 Spec: 5.
 
