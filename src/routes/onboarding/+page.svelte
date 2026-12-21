@@ -6,10 +6,18 @@
 	import { areasNeedFetch } from '#lib/area.ts';
 	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
 	import { formatAmount } from '#lib/listings/labels.ts';
-	import { localLandlords, isOptional, nextStep, previousStep } from '#lib/onboarding.ts';
+	import {
+		EXTRA_HOME_FIELDS,
+		localLandlords,
+		isOptional,
+		nextStep,
+		previousStep
+	} from '#lib/onboarding.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import HouseKey from '#lib/theme/HouseKey.svelte';
 	import type { Town } from '#lib/towns.ts';
+	import DescribeWishes from '#lib/wishes/DescribeWishes.svelte';
+	import { formValue, type DescribedWishes } from '#lib/wishes/describe.ts';
 	import TownPicker from '../(app)/search/TownPicker.svelte';
 	import DeviceStep from './DeviceStep.svelte';
 	import KeyRing, { type RingTag } from './KeyRing.svelte';
@@ -89,6 +97,30 @@
 	const pickedLandlords = $derived(
 		picked ? localLandlords(data.catalog, picked.municipality).map((l) => l.name) : []
 	);
+
+	// The wishes step: a used description fills the three fields in place, and
+	// sends the fields the step does not show, and weights, as hidden inputs.
+	let homeForm: HTMLFormElement | undefined = $state();
+	let describedHidden = $state<[string, string][]>([]);
+	const homeErrorElsewhere = $derived(
+		Object.keys(homeErrors).some(
+			(field) => !['rent_max', 'rooms_min', 'target_move_in'].includes(field)
+		)
+	);
+
+	function applyDescribed(described: DescribedWishes) {
+		const hidden: [string, string][] = [];
+		for (const [name, value] of Object.entries(described.search)) {
+			const text = formValue(name as keyof typeof described.search, value);
+			const element = homeForm?.elements.namedItem(name);
+			if (element instanceof HTMLInputElement) element.value = text;
+			else if ((EXTRA_HOME_FIELDS as readonly string[]).includes(name)) hidden.push([name, text]);
+		}
+		for (const [name, weight] of Object.entries(described.weights)) {
+			hidden.push([name, String(weight)]);
+		}
+		describedHidden = hidden;
+	}
 
 	let busy = $state(false);
 	function submitting() {
@@ -245,7 +277,13 @@
 			</form>
 		{:else if data.step === 'home'}
 			<p class="why">{m.onboarding_home_why()}</p>
-			<form method="POST" action="?/home" use:enhance={submitting}>
+			{#if data.describe}
+				<DescribeWishes mode="fill" onapply={applyDescribed} />
+			{/if}
+			<form method="POST" action="?/home" use:enhance={submitting} bind:this={homeForm}>
+				{#each describedHidden as [name, value] (name)}
+					<input type="hidden" {name} {value} />
+				{/each}
 				<div class="home-fields">
 					<div class="field">
 						<label for="rent-max">{m.settings_rent_max()}</label>
@@ -299,6 +337,7 @@
 							{m.onboarding_error_move_in()}
 						</p>{/if}
 				</div>
+				{#if homeErrorElsewhere}<p class="error" role="alert">{m.error_generic()}</p>{/if}
 				{#if formError}<p class="error" role="alert">{formError}</p>{/if}
 				{@render actions(m.onboarding_continue())}
 			</form>

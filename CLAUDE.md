@@ -247,7 +247,14 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   listings, status history and notes in `src/lib/server/listing-chat.ts`
   (as the member, RLS) and the filtering, instructions and the answer's
   Markdown subset in `src/lib/listings/ask.ts`. Nothing of a chat is stored.
-  The third is the application draft (issue #22, spec 7.6): "Skriv med AI"
+  The third is wishes from a description (issue #158): on the wizard's
+  wishes step and under Sökning > Önskemål a member describes what they want,
+  `src/lib/server/describe-wishes.ts` (the `describe` form action on both
+  pages) asks the small model, and `src/lib/wishes/describe.ts` checks the
+  answer against the form's limits; `DescribeWishes.svelte` shows the
+  proposal, and the page's own form saves it (weights as `weight_*` fields,
+  `parseWeightOverrides()`).
+  The fourth is the application draft (issue #22, spec 7.6): "Skriv med AI"
   in the listing's `MessageComposer.svelte` posts `?/draft`;
   `src/lib/listings/draft.ts` (prompt, form, checks) and
   `src/lib/server/application-draft.ts` (as the member, finance facts only
