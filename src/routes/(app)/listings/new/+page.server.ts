@@ -6,6 +6,7 @@ import {
 	duplicateConfirmed,
 	mergePasteValues,
 	duplicateUrlCandidates,
+	formSourceId,
 	PASTE_MAX_LENGTH,
 	pasteFormValues,
 	sharedListing
@@ -60,10 +61,29 @@ async function areaNames(supabase: App.Locals['supabase']): Promise<string[]> {
 	return (data ?? []).map((row) => row.name);
 }
 
+const UNIQUE_VIOLATION = '23505';
+
+/** The listing a form with this token already saved, if any. */
+async function listingSavedBy(
+	supabase: App.Locals['supabase'],
+	sourceId: string
+): Promise<string | null> {
+	const { data, error } = await supabase
+		.from('listing_source')
+		.select('listing_id')
+		.eq('external_id', sourceId)
+		.limit(1)
+		.maybeSingle();
+	if (error) console.error('Looking up a saved form failed', error);
+	return data?.listing_id ?? null;
+}
+
 /** Something shared to the app (share target or bookmarklet) fills in the form. */
 export const load: PageServerLoad = async ({ url, locals }) => {
+	// One token per form: saving it twice adds one listing (see the save action).
+	const token = crypto.randomUUID();
 	const shared = sharedListing(url.searchParams);
-	if (!shared) return { shared: null };
+	if (!shared) return { token, shared: null };
 	const values = pasteFormValues(
 		shared.pasted,
 		shared.url,
@@ -71,7 +91,7 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 		await areaNames(locals.supabase)
 	);
 	const duplicate = await findDuplicate(locals.supabase, values.url);
-	return { shared: { pasted: shared.pasted, values, duplicate } };
+	return { token, shared: { pasted: shared.pasted, values, duplicate } };
 };
 
 export const actions: Actions = {
@@ -101,6 +121,12 @@ export const actions: Actions = {
 		if (!parsed.ok) return fail(400, { errors: parsed.errors, values: formValues(form) });
 
 		const { listing, source, url } = parsed.value;
+		// This form was saved already (a second tap, a resent request): open
+		// what the first one saved instead of adding the home again.
+		const sourceId = formSourceId(formText(form, 'token'));
+		const saved = sourceId ? await listingSavedBy(locals.supabase, sourceId) : null;
+		if (saved) redirect(303, `/listings/${saved}`);
+
 		// The same link saved twice makes two listings of one home; ask first.
 		if (!duplicateConfirmed(formText(form, 'confirm_duplicate'), url)) {
 			const duplicate = await findDuplicate(locals.supabase, url);
@@ -118,7 +144,13 @@ export const actions: Actions = {
 
 		const { error: sourceError } = await locals.supabase
 			.from('listing_source')
-			.insert({ listing_id: created.id, source, url });
+			.insert({ listing_id: created.id, source, url, ...(sourceId && { external_id: sourceId }) });
+		if (sourceError?.code === UNIQUE_VIOLATION && sourceId) {
+			// The same form, sent twice at once: the other request saved it first.
+			await locals.supabase.from('listing').delete().eq('id', created.id);
+			const first = await listingSavedBy(locals.supabase, sourceId);
+			if (first) redirect(303, `/listings/${first}`);
+		}
 		if (sourceError) {
 			console.error('Adding listing source failed', sourceError);
 			// Without a source the listing would not show where it came from; undo it.

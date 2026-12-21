@@ -169,6 +169,18 @@ export function mergePasteValues(
 	return merged;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The source id a manual listing is saved under when the entry form sent its
+ * one-time token: the same form sent twice then names the same source, which
+ * the database lets in only once. Null for anything that is not a token from
+ * the page, so the source gets a random id as before.
+ */
+export function formSourceId(token: string): string | null {
+	return UUID.test(token) ? `form:${token.toLowerCase()}` : null;
+}
+
 export type SharedListing = { pasted: string; url: string | null };
 
 /**
