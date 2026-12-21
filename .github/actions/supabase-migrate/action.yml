@@ -1,0 +1,50 @@
+name: Apply Supabase migrations
+description: >-
+  Applies the migrations in supabase/migrations that the database has not run
+  yet (`supabase db push`). Skips with a warning when no database is
+  configured, so a deploy still works before the secret is added.
+
+inputs:
+  db-url:
+    description: >-
+      The project's session pooler connection string (SUPABASE_DB_URL in the
+      GitHub environment). The pooler, because GitHub's runners have no IPv6
+      and the direct connection is IPv6 only.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - id: configured
+      shell: bash
+      env:
+        SUPABASE_DB_URL: ${{ inputs.db-url }}
+      run: |
+        if [ -z "$SUPABASE_DB_URL" ]; then
+          echo "::warning::SUPABASE_DB_URL is not set for this environment; migrations were not applied. See docs/deployments.md."
+          echo "ok=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+        fi
+    - if: steps.configured.outputs.ok == 'true'
+      uses: supabase/setup-cli@v1
+      with:
+        # Pinned: the CLI's flags change between major versions.
+        version: 3.7.0
+    - if: steps.configured.outputs.ok == 'true'
+      shell: bash
+      env:
+        SUPABASE_DB_URL: ${{ inputs.db-url }}
+        SUPABASE_TELEMETRY_DISABLED: '1'
+      # --include-all: parallel pull requests can merge a migration whose
+      # version is older than one already applied; apply it rather than stop.
+      # Each migration runs in its own transaction, so a failing one leaves
+      # the database as it was before that file, and the deploy stops.
+      run: |
+        supabase db push --remote="$SUPABASE_DB_URL" --include-all --yes
+        {
+          echo '### Supabase migrations'
+          echo '```'
+          supabase migration list --remote="$SUPABASE_DB_URL"
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
