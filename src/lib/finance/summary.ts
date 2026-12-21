@@ -1,6 +1,7 @@
 import { m } from '#lib/paraglide/messages.js';
 import type {
 	ApplicationItem,
+	SummaryField,
 	EmploymentType,
 	Language,
 	SavingsBand,
@@ -59,6 +60,34 @@ export function applicationItemLabel(item: ApplicationItem, locale: Language): s
 			return m.application_item_credit_check({}, o);
 		default:
 			return m.application_item_previous_landlord({}, o);
+	}
+}
+
+/** A summary field group's name, as the summary page and the message composer offer it. */
+export function summaryFieldLabel(field: SummaryField): string {
+	switch (field) {
+		case 'names':
+			return m.summary_field_names();
+		case 'intro':
+			return m.summary_field_intro();
+		case 'employment':
+			return m.summary_field_employment();
+		case 'income':
+			return m.summary_field_income();
+		case 'ratio':
+			return m.summary_field_ratio();
+		case 'housing':
+			return m.summary_field_housing();
+		case 'references':
+			return m.summary_field_references();
+		case 'pets_smoking':
+			return m.summary_field_pets_smoking();
+		case 'savings':
+			return m.summary_field_savings();
+		case 'savings_range':
+			return m.summary_field_savings_range();
+		default:
+			return m.summary_field_documents();
 	}
 }
 

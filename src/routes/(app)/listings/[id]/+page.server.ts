@@ -4,7 +4,10 @@ import { loadMoney } from '#lib/server/money.ts';
 import { loadCommute, loadListingTravel } from '#lib/server/places.ts';
 import { currentStatus, parseNoteForm, parseStatusForm } from '#lib/listings/status.ts';
 import { formText } from '#lib/form.ts';
-import { parseSentForm, shouldMarkApplied } from '#lib/messages.ts';
+import { parseChoiceForm, parseSentForm, shouldMarkApplied } from '#lib/messages.ts';
+import { presetOptions } from '#lib/finance/finance.ts';
+import { parseDraftForm } from '#lib/listings/draft.ts';
+import { draftApplication } from '#lib/server/application-draft.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { parseRatingForm, splitRatings } from '#lib/ratings.ts';
 import { summaryIn, type ShownSummary } from '#lib/listings/summary.ts';
@@ -24,7 +27,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		linksResult,
 		money,
 		queuesResult,
-		ratingsResult
+		ratingsResult,
+		householdResult,
+		draftAvailable
 	] = await Promise.all([
 		locals.supabase
 			.from('listing')
@@ -63,7 +68,10 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			.order('joined_on'),
 		// Ratings after a viewing (spec 7.15): the database leaves out the
 		// other member's values until this member has rated.
-		locals.supabase.rpc('listing_ratings', { p_listings: [params.id] })
+		locals.supabase.rpc('listing_ratings', { p_listings: [params.id] }),
+		// The AI draft (issue #22) starts from the household's saved summary fields.
+		locals.supabase.from('household').select('summary_fields, summary_language').maybeSingle(),
+		aiEnabled() ? aiSwitchedOn(locals.supabase) : Promise.resolve(false)
 	]);
 
 	if (listingResult.error) {
@@ -133,6 +141,13 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			url: new URL(`/s/${token}`, url.origin).href
 		})),
 		queues,
+		draft: {
+			available: draftAvailable,
+			options: presetOptions(
+				householdResult.data ?? { summary_fields: null, summary_language: null },
+				'sv'
+			)
+		},
 		// Streamed: missing travel times are computed first, which can take a moment (spec 7.8).
 		travel: loadListingTravel(locals.supabase, listing),
 		// The AI summary (issue #55): the saved one, or streamed while it is made.
@@ -190,6 +205,7 @@ export const actions: Actions = {
 			return fail(500, { sentError: true });
 		}
 
+		let applied = false;
 		if (parsed.markApplied) {
 			const { data: history } = await locals.supabase
 				.from('listing_status')
@@ -207,9 +223,43 @@ export const actions: Actions = {
 					);
 					return fail(500, { sentError: true });
 				}
+				applied = true;
 			}
 		}
-		return { sentSaved: true };
+		return { sentSaved: true, sentApplied: applied };
+	},
+
+	/**
+	 * The template and language the member just copied or opened a message
+	 * with, so the next listing starts there (spec 7.6). Best effort: the
+	 * composer does not wait for it.
+	 */
+	remember: async ({ request, locals }) => {
+		const choice = parseChoiceForm(await request.formData());
+		if (!choice) return fail(400);
+		const { error } = await locals.supabase
+			.from('user_preferences')
+			.update({ message_template_id: choice.templateId, message_language: choice.language })
+			.eq('user_id', locals.user!.id);
+		if (error) {
+			console.error('Remembering the message choice failed', error.code, error.message);
+			return fail(500);
+		}
+		return { remembered: true };
+	},
+
+	/**
+	 * An AI draft of the message to the landlord (issue #22): from the message
+	 * in the composer, the listing and only the finance fields ticked. Nothing
+	 * is saved; the draft goes back into the composer.
+	 */
+	draft: async ({ request, locals, params }) => {
+		const parsed = parseDraftForm(await request.formData());
+		if (!parsed.ok) return fail(400, { draftError: parsed.problem });
+		const result = await draftApplication(locals.supabase, params.id, parsed.value);
+		if (!result.ok)
+			return fail(result.reason === 'not_found' ? 404 : 503, { draftError: result.reason });
+		return { draft: result.message };
 	},
 
 	/** The member's own rating after a viewing (spec 7.15), saved over any earlier one. */
