@@ -98,8 +98,20 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
-		gap: 0.375rem;
+		--gap: 0.375rem;
+		/* As many stubs per row as asked for, fewer when enlarged text would
+		   run a label out of its stub. */
+		grid-template-columns: repeat(
+			auto-fill,
+			minmax(
+				min(
+					100%,
+					max(5.5rem, (100% - (var(--columns) - 1) * var(--gap)) / var(--columns) - 0.01px)
+				),
+				1fr
+			)
+		);
+		gap: var(--gap);
 	}
 
 	.section-nav li {
@@ -113,7 +125,7 @@
 		justify-content: center;
 		gap: 0.375rem;
 		min-height: 2.75rem;
-		padding: 0.25rem 0.5rem;
+		padding: 0.25rem;
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius);

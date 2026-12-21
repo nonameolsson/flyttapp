@@ -10,7 +10,7 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals }) => {
 	await requireAdmin(locals);
 
-	const [overview, alertRuns, landlords, usage, summaryRuns] = await Promise.all([
+	const [overview, alertRuns, landlords, usage, summaryRuns, actions] = await Promise.all([
 		locals.supabase.rpc('admin_overview'),
 		locals.supabase
 			.from('alert_run')
@@ -26,19 +26,23 @@ export const load: PageServerLoad = async ({ locals }) => {
 			.select('stage, counts')
 			.eq('stage', 'summaries')
 			.order('started_at', { ascending: false })
-			.limit(24)
+			.limit(24),
+		// What admins did lately (issue #122).
+		locals.supabase.rpc('admin_actions', { p_limit: 6 })
 	]);
 	if (overview.error) console.error('Admin: loading households failed', overview.error.message);
 	if (alertRuns.error) console.error('Admin: loading alert runs failed', alertRuns.error.message);
 	if (usage.error) console.error('Admin: loading usage failed', usage.error.message);
 	if (summaryRuns.error)
 		console.error('Admin: loading summary runs failed', summaryRuns.error.message);
+	if (actions.error) console.error('Admin: loading the admin log failed', actions.error.message);
 
 	return {
 		households: overview.data ?? [],
 		lastAlertRun: alertRuns.data?.[0] ?? null,
 		landlords,
 		usage: usage.data ?? null,
-		aiCalls: aiCallsPerRun(summaryRuns.data ?? [])
+		aiCalls: aiCallsPerRun(summaryRuns.data ?? []),
+		actions: actions.data ?? null
 	};
 };
