@@ -67,6 +67,11 @@ export type SourceAdapter = {
 	 * fetch (`pageFingerprint()`), or null when it was not read.
 	 */
 	fingerprint?: () => string | null;
+	/**
+	 * For a vacancy page: the text the fingerprint was made from (`pageText()`),
+	 * kept to describe what changed (issue #160).
+	 */
+	pageText?: () => string | null;
 };
 
 /**

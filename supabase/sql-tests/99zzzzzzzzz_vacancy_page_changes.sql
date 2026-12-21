@@ -148,3 +148,108 @@ select test.assert(
 	'admins see the changes without a new listing'
 );
 reset role;
+
+-- ---------------------------------------------------------------------------
+-- What changed (issue #160): the page's text is kept, a change holds the
+-- text before and after, and its AI sentence reaches the notice and the
+-- member's own page.
+-- ---------------------------------------------------------------------------
+
+insert into public.landlord (id, name, municipality, website, vacancy_url)
+values ('exempel_bo', 'Exempel Bo', 'Påhittby', 'https://exempel-bo.example',
+	'https://exempel-bo.example/lediga');
+update public.search_area set landlords = array['exempel_hyr', 'exempel_bo']
+where name = 'Påhittby';
+
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000a51"}', false);
+set role authenticated;
+select test.assert_raises(
+	$$select public.record_vacancy_page('exempel_bo', 'b1', 0, 'Lediga')$$,
+	'permission denied',
+	'members cannot record vacancy pages with their text'
+);
+reset role;
+
+set role service_role;
+select test.assert(
+	not public.record_vacancy_page('exempel_bo', 'b1', 0, 'Lediga lägenheter'),
+	'the first read with text only stores it'
+);
+select test.assert(
+	public.record_vacancy_page('exempel_bo', 'b2', 0, E'Lediga lägenheter\nTvå rum på Påhittegatan 3'),
+	'a changed text is recorded'
+);
+reset role;
+
+select test.assert(
+	(select page_text = E'Lediga lägenheter\nTvå rum på Påhittegatan 3'
+		from public.vacancy_page where landlord_id = 'exempel_bo'),
+	'the newest text is kept with its hash'
+);
+select test.assert(
+	(select before_text = 'Lediga lägenheter'
+			and after_text = E'Lediga lägenheter\nTvå rum på Påhittegatan 3'
+			and described_at is null
+		from public.vacancy_page_change where landlord_id = 'exempel_bo'),
+	'the change holds the text before and after'
+);
+
+-- The fetch endpoint saves the sentence.
+set role service_role;
+update public.vacancy_page_change
+set summary_sv = 'En tvåa på Påhittegatan har lagts till.',
+	summary_en = 'A two-room flat on Påhittegatan was added.',
+	summary_model = 'test-model',
+	described_at = now()
+where landlord_id = 'exempel_bo';
+select test.assert(
+	(select bool_and(c ->> 'summary_sv' = 'En tvåa på Påhittegatan har lagts till.'
+			and c ->> 'summary_en' = 'A two-room flat on Påhittegatan was added.')
+		from jsonb_array_elements(public.pending_vacancy_page_notices()) r,
+			jsonb_array_elements(r -> 'changes') c
+		where c ->> 'landlord_id' = 'exempel_bo'),
+	'pending notices carry the sentence'
+);
+reset role;
+
+-- Before she is told, Ada sees no change on the page; after, she does.
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000a51"}', false);
+set role authenticated;
+select test.assert(
+	public.vacancy_page_changes('exempel_bo') = '[]'::jsonb,
+	'a member sees no change they were not told about'
+);
+reset role;
+
+insert into public.vacancy_page_notice (change_id, user_id, sent_at)
+select id, '00000000-0000-0000-0000-000000000a51', now()
+from public.vacancy_page_change where landlord_id = 'exempel_bo';
+
+set role authenticated;
+select test.assert(
+	(select jsonb_array_length(v) = 1
+			and v -> 0 ->> 'summary_sv' = 'En tvåa på Påhittegatan har lagts till.'
+			and v -> 0 ? 'detected_at'
+			and not v -> 0 ? 'before_text'
+		from (select public.vacancy_page_changes('exempel_bo') as v) s),
+	'a member sees the sentence of a change they were told about, not the page text'
+);
+select test.assert_raises(
+	'select * from public.vacancy_page_change',
+	'permission denied',
+	'members cannot read vacancy page changes directly'
+);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000a52"}', false);
+select test.assert(
+	public.vacancy_page_changes('exempel_bo') = '[]'::jsonb,
+	'another member''s notice shows nothing to Bo'
+);
+reset role;
+
+set role anon;
+select test.assert_raises(
+	$$select public.vacancy_page_changes('exempel_bo')$$,
+	'permission denied',
+	'anonymous visitors cannot read vacancy page changes'
+);
+reset role;
