@@ -84,7 +84,7 @@
 	];
 	let invalidFields = $derived(ORDER.filter((field) => errors[field]));
 
-	// --- What the form holds right now, for the ticket readback ---
+	// --- What the form holds right now, for the threshold readout and the digest time ---
 
 	let sheet: HTMLFormElement | undefined = $state();
 	let current = $state<Record<string, string>>({});
@@ -114,17 +114,8 @@
 		return Number(cleaned);
 	}
 
-	function clock(raw: string | undefined): string {
-		if (!raw || !/^\d{2}:\d{2}/.test(raw)) return '–';
-		return raw.endsWith(':00') ? raw.slice(0, 2) : raw.slice(0, 5);
-	}
-
 	let read_ = $derived({
 		threshold: whole(current.alert_threshold ?? value('alert_threshold', prefs.alert_threshold)),
-		quietStart:
-			current.quiet_hours_start ?? value('quiet_hours_start', prefs.quiet_hours_start.slice(0, 5)),
-		quietEnd:
-			current.quiet_hours_end ?? value('quiet_hours_end', prefs.quiet_hours_end.slice(0, 5)),
 		digestMode: current.digest_mode ?? value('digest_mode', prefs.digest_mode),
 		digestTime: current.digest_time ?? value('digest_time', prefs.digest_time.slice(0, 5))
 	});
@@ -170,36 +161,6 @@
 {/snippet}
 
 <h1>{m.settings_nav_alerts()}</h1>
-
-<!-- The ticket: a readback of the alerts below, updated as you type. -->
-<section class="coupon ticket" aria-labelledby="ticket-title">
-	<div class="stub">
-		<span class="stub-label">{m.settings_ticket_stub()}</span>
-		<a
-			class="stub-score"
-			href="#f-alert_threshold"
-			aria-label={m.settings_edit({ field: m.settings_threshold() })}
-		>
-			{read_.threshold ?? '–'}
-		</a>
-	</div>
-	<div class="coupon-body">
-		<h2 id="ticket-title" class="ticket-title">{m.settings_alerts_ticket_title()}</h2>
-		<p class="coupon-meta">{m.settings_ticket_meta_personal()}</p>
-		<div class="ticket-facts">
-			<a href="#f-quiet_hours_start">
-				<span class="box-label">{m.settings_fact_quiet()}</span>
-				<span class="fact-value">{clock(read_.quietStart)}–{clock(read_.quietEnd)}</span>
-			</a>
-			<a href="#f-digest_mode">
-				<span class="box-label">{m.settings_fact_digest()}</span>
-				<span class="fact-value">
-					{read_.digestMode === 'off' ? m.settings_fact_digest_off() : clock(read_.digestTime)}
-				</span>
-			</a>
-		</div>
-	</div>
-</section>
 
 <!--
 	One form for the alerts. The form wraps the card, and fields outside the
