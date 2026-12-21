@@ -4,6 +4,12 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Fixed — Tydligare tips i tomma fält
+
+Den ljusa hjälptexten i tomma fält, som exemplet i sökfältet, är lättare att läsa, särskilt i mörkt läge.
+
+PR: #164.
+
 ## 2026-12-21 — Added — Sök med egna ord i flödet
 
 Skriv vad ni letar efter överst i Bostäder, till exempel ”trea under 9 000 kr med balkong”, så visar flödet bara de bostäder som passar.

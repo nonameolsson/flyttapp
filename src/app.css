@@ -871,6 +871,14 @@ textarea {
 	width: 100%;
 }
 
+/* The hint in an empty field: the muted ink, not the browser's own grey,
+   so it holds 4.5:1 in every scheme, dark mode included */
+input::placeholder,
+textarea::placeholder {
+	color: var(--color-muted);
+	opacity: 1;
+}
+
 @media (hover: hover) {
 	input:hover,
 	select:hover,
