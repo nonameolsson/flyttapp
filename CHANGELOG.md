@@ -13,6 +13,7 @@ På Android trycker du Dela på inlägget och väljer Flyttapp, så öppnas Läg
 Har ni redan en annons med samma länk säger appen det och länkar till den, så att samma inlägg inte blir två annonser. Vill du ändå spara trycker du Spara ändå.
 
 Spec: 5.
+
 ## 2026-12-21 — Fixed — Tydligare tips i tomma fält
 
 Den ljusa hjälptexten i tomma fält, som exemplet i sökfältet, är lättare att läsa, särskilt i mörkt läge.
