@@ -96,6 +96,9 @@ export type SummaryRunResult = {
 	reused: number;
 	failed: number;
 	left: number;
+	/** Model calls this run took from its budget, and the budget's cap (issue #123). */
+	calls: number;
+	cap: number;
 	/** When summaries failed: how many, and the first reason, for the run's record. */
 	error?: string;
 };
@@ -112,7 +115,14 @@ export async function runListingSummaries(
 	admin: Admin,
 	options: { budget: CallBudget; deadline: number; model?: LanguageModel }
 ): Promise<SummaryRunResult> {
-	const outcome: SummaryRunResult = { made: 0, reused: 0, failed: 0, left: 0 };
+	const outcome: SummaryRunResult = {
+		made: 0,
+		reused: 0,
+		failed: 0,
+		left: 0,
+		calls: 0,
+		cap: options.budget.limit
+	};
 	const { data, error } = await admin.rpc('pending_listing_summaries', { p_limit: 200 });
 	if (error) throw new Error(`Loading listings to summarise failed: ${error.message}`);
 	const pending = data ?? [];
@@ -161,6 +171,7 @@ export async function runListingSummaries(
 		);
 	}
 	outcome.left = queue.length;
+	outcome.calls = options.budget.used;
 	if (outcome.failed > 0) outcome.error = describeFailures(outcome.failed, errors);
 	return outcome;
 }

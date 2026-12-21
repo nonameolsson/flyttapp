@@ -114,7 +114,7 @@ describe('runListingSummaries', () => {
 			deadline: Date.now() + 60_000,
 			model
 		});
-		expect(result).toEqual({ made: 2, reused: 1, failed: 0, left: 0 });
+		expect(result).toEqual({ made: 2, reused: 1, failed: 0, left: 0, calls: 2, cap: 10 });
 		expect(upserts.map((row) => row.listing_id).sort()).toEqual(['a', 'b', 'c']);
 		expect(upserts.find((row) => row.listing_id === 'c')).toMatchObject({ summary_en: 'Studio' });
 		expect(model.doGenerateCalls.length).toBeLessThanOrEqual(2);
@@ -127,7 +127,7 @@ describe('runListingSummaries', () => {
 			deadline: Date.now() + 60_000,
 			model: mockModel()
 		});
-		expect(result).toEqual({ made: 0, reused: 0, failed: 0, left: 3 });
+		expect(result).toEqual({ made: 0, reused: 0, failed: 0, left: 3, calls: 0, cap: 0 });
 	});
 
 	it('counts failed calls and keeps why they failed', async () => {
@@ -145,6 +145,8 @@ describe('runListingSummaries', () => {
 			reused: 0,
 			failed: 2,
 			left: 0,
+			calls: 2,
+			cap: 10,
 			error: '2 failed: Error: invalid x-api-key (2)'
 		});
 		expect(upserts).toEqual([]);
