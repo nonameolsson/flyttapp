@@ -44,6 +44,16 @@
 		if (!reason) return null;
 		return skippedText[reason]?.() ?? m.admin_skipped({ reason });
 	}
+	const runError = $derived(
+		form && 'runError' in form && form.runError
+			? {
+					no_key: m.admin_ai_no_key,
+					switched_off: m.admin_ai_remake_off,
+					failed: m.admin_ai_run_failed
+				}[form.runError]()
+			: null
+	);
+
 	const remakeError = $derived(
 		form && 'remakeError' in form
 			? {
@@ -182,6 +192,26 @@
 		</div>
 	{/if}
 	<p class="muted small">{m.admin_ai_runs_hint({ calls: data.callsPerRun })}</p>
+	<form method="POST" action="?/run" use:enhance={submitting('run')}>
+		<button type="submit" disabled={pending === 'run' || !data.keySet || !enabled}>
+			{pending === 'run' ? m.admin_ai_running() : m.admin_ai_run_now()}
+		</button>
+	</form>
+	<p class="muted small">{m.admin_ai_run_hint({ calls: data.callsPerRun })}</p>
+	{#if runError}
+		<p class="error" role="alert">{runError}</p>
+	{/if}
+	{#if form && 'ran' in form && form.ran}
+		<p class="success" role="status">
+			{m.admin_ai_ran({
+				made: form.ran.made,
+				reused: form.ran.reused,
+				failed: form.ran.failed,
+				left: form.ran.left,
+				seconds: form.ran.seconds
+			})}
+		</p>
+	{/if}
 </section>
 
 <section class="card" aria-labelledby="admin-ai-queue">

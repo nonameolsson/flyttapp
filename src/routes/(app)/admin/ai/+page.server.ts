@@ -4,9 +4,17 @@ import { summaryIn } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { AI_CALLS_PER_RUN, AI_MODELS, aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
+import { recordStage } from '#lib/server/job-runs.ts';
 import { remakeListingSummary } from '#lib/server/listing-summary.ts';
+import { runSummaries } from '#lib/server/operations.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
 import type { Actions, PageServerLoad } from './$types';
+
+// "Kör nu" works through the summary queue inside this request.
+export const config = { maxDuration: 120 };
+
+/** A run started from the page stops making summaries by here, inside maxDuration. */
+const RUN_NOW_MS = 100_000;
 
 /** Rows shown in the queue, the latest summaries and the run history. */
 const QUEUE_ROWS = 50;
@@ -58,6 +66,25 @@ export const actions: Actions = {
 			return fail(500, { toggleError: true });
 		}
 		return { toggled: enabled };
+	},
+
+	/**
+	 * Works through the summary queue now, as the hourly run's last stage
+	 * does, within the same call cap, and records it with the hourly runs.
+	 */
+	run: async ({ locals }) => {
+		await requireAdmin(locals);
+		if (!aiEnabled()) return fail(400, { runError: 'no_key' as const });
+		if (!(await aiSwitchedOn(locals.supabase)))
+			return fail(400, { runError: 'switched_off' as const });
+		const startedAt = Date.now();
+		const admin = createAdminClient();
+		const outcome = await recordStage(admin, crypto.randomUUID(), 'summaries', () =>
+			runSummaries(admin, startedAt + RUN_NOW_MS)
+		);
+		if ('error' in outcome) return fail(500, { runError: 'failed' as const });
+		if ('skipped' in outcome) return fail(400, { runError: outcome.skipped });
+		return { ran: { ...outcome, seconds: Math.round((Date.now() - startedAt) / 1000) } };
 	},
 
 	/** Makes one listing's summary again. */
