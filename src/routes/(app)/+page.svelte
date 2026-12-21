@@ -404,7 +404,8 @@
 	</section>
 {:else}
 	<div class="feed-count">
-		<span>{m.feed_count({ shown: visible.length, total: inView.length })}</span>
+		<!-- Read out when a toggle or filter changes what the list shows. -->
+		<span role="status">{m.feed_count({ shown: visible.length, total: inView.length })}</span>
 		{#if newCount > 0 || filters.onlyNew}
 			<button
 				type="button"

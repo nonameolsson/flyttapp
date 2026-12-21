@@ -323,7 +323,7 @@
 	"feed_filters_title": "Filters",
 	"listing_strong_match": "Strong match",
 	"feed_fetched_at": "fetched {time}",
-	"feed_new_toggle": "New since your last visit: {count}",
+	"feed_new_toggle": "New listings: {count}",
 	"feed_sort_newest": "Newest first",
 	"feed_hidden_toggle": "Outside your limits: {count}",
 	"feed_clear_filters": "Clear filters",
