@@ -90,6 +90,12 @@ select test.assert_raises(
 	'a refused action still fails'
 );
 select public.admin_actions(100) as log \gset
+select test.assert(
+	jsonb_array_length(public.admin_actions(5)) = 5
+		and public.admin_actions(5, 5) -> 0 ->> 'id' = public.admin_actions(100) -> 5 ->> 'id'
+		and public.admin_actions(100, 1000) = '[]'::jsonb,
+	'the log is read a page at a time'
+);
 select public.export_my_data() as export \gset
 reset role;
 

@@ -61,10 +61,11 @@ $$;
 revoke all on function private.log_admin_action(text, text, jsonb)
 	from public, anon, authenticated;
 
--- The latest actions, newest first, for Admin > Översikt. Names come from
+-- The latest actions, newest first, for Admin > Översikt and the whole log
+-- (p_offset skips the newer ones). Names come from
 -- the rows as they are now; target_name is null when the target is gone or
 -- has no name. Never says which household a listing belongs to.
-create function public.admin_actions(p_limit integer default 20)
+create function public.admin_actions(p_limit integer default 20, p_offset integer default 0)
 returns jsonb
 language plpgsql
 stable
@@ -108,14 +109,15 @@ begin
 		from (
 			select * from public.admin_action
 			order by created_at desc, id
-			limit least(greatest(coalesce(p_limit, 20), 1), 100)
+			limit least(greatest(coalesce(p_limit, 20), 1), 101)
+			offset greatest(coalesce(p_offset, 0), 0)
 		) l
 	), '[]'::jsonb);
 end;
 $$;
 
-revoke all on function public.admin_actions(integer) from public, anon;
-grant execute on function public.admin_actions(integer) to authenticated;
+revoke all on function public.admin_actions(integer, integer) from public, anon;
+grant execute on function public.admin_actions(integer, integer) to authenticated;
 
 -- Households.
 

@@ -28,7 +28,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			.order('started_at', { ascending: false })
 			.limit(24),
 		// What admins did lately (issue #122).
-		locals.supabase.rpc('admin_actions', { p_limit: 20 })
+		locals.supabase.rpc('admin_actions', { p_limit: 6 })
 	]);
 	if (overview.error) console.error('Admin: loading households failed', overview.error.message);
 	if (alertRuns.error) console.error('Admin: loading alert runs failed', alertRuns.error.message);

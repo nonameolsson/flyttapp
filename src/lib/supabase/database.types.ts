@@ -1244,7 +1244,7 @@ export type Database = {
 				Args: { p_email: string };
 				Returns: { result: 'deleted' } | { result: 'account'; user_id: string };
 			};
-			admin_actions: { Args: { p_limit?: number }; Returns: AdminAction[] };
+			admin_actions: { Args: { p_limit?: number; p_offset?: number }; Returns: AdminAction[] };
 			admin_admins: {
 				Args: never;
 				Returns: AdminUser[];

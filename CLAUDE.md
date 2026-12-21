@@ -301,7 +301,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - An `admin_*` function that changes something logs it with
   `private.log_admin_action()` (issue #122): add the action to
   `admin_action`'s check, `AdminActionName` and `src/lib/admin-log.ts`, and
-  store ids only. Admin > Översikt shows the latest.
+  store ids only. Admin > Översikt shows the latest and `/admin/log` all
+  of them (`ActionLog.svelte`).
 - Database functions raise short error codes (e.g. `household_full`); map them
   to UI text in `src/lib/errors.ts`.
 - New tables: enable RLS, scope rows to the household with

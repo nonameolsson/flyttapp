@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { adminActionLabel, adminActionTarget } from './admin-log.ts';
+import {
+	actionsByDay,
+	adminActionHref,
+	adminActionLabel,
+	adminActionTarget,
+	logPage
+} from './admin-log.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { AdminAction } from '#lib/supabase/database.types.ts';
 
@@ -40,7 +46,7 @@ describe('adminActionTarget', () => {
 				row({ action: 'add_search_area', target_name: 'Ystad', household_name: 'Test' }),
 				sourceName
 			)
-		).toBe('Ystad · Test');
+		).toBe(`Ystad ${m.admin_log_in_household({ household: 'Test' })}`);
 	});
 
 	it('says when a target is gone, unless the action removed it', () => {
@@ -50,13 +56,13 @@ describe('adminActionTarget', () => {
 		);
 		expect(
 			adminActionTarget(row({ action: 'remove_search_area', household_name: 'Test' }), sourceName)
-		).toBe('Test');
+		).toBe(m.admin_log_in_household({ household: 'Test' }));
 	});
 
 	it('names a removed landlord by its id', () => {
 		expect(
-			adminActionTarget(row({ action: 'remove_landlord', target_id: 'bostad-ab' }), sourceName)
-		).toBe('bostad-ab');
+			adminActionTarget(row({ action: 'remove_landlord', target_id: 'gamla_hus' }), sourceName)
+		).toBe('Gamla hus');
 	});
 
 	it('names sources through the page and has no target for the AI switch', () => {
@@ -66,5 +72,59 @@ describe('adminActionTarget', () => {
 		expect(
 			adminActionTarget(row({ action: 'set_ai_enabled', target_id: null }), sourceName)
 		).toBeNull();
+	});
+});
+
+describe('adminActionHref', () => {
+	const id = '00000000-0000-0000-0000-000000000001';
+
+	it('leads to what is still there', () => {
+		expect(adminActionHref(row({ action: 'create_household', target_name: 'Test' }))).toBe(
+			`/admin/households#household-${id}`
+		);
+		expect(
+			adminActionHref(row({ action: 'update_landlord', target_id: 'ab', target_name: 'AB' }))
+		).toBe('/admin/landlords#landlord-ab');
+		expect(adminActionHref(row({ action: 'remove_listing', target_name: 'Trea' }))).toBe(
+			`/admin/listings?q=${id}`
+		);
+	});
+
+	it('leads to the household for a removed search area', () => {
+		const removed = row({
+			action: 'remove_search_area',
+			household_name: 'Test',
+			details: { household_id: 'h1' }
+		});
+		expect(adminActionHref(removed)).toBe('/admin/households#household-h1');
+	});
+
+	it('has no link when the target is gone or has no page', () => {
+		expect(adminActionHref(row({}))).toBeNull();
+		expect(adminActionHref(row({ action: 'remove_landlord', target_id: 'ab' }))).toBeNull();
+		expect(
+			adminActionHref(row({ action: 'decline_landlord_suggestion', target_name: 'AB' }))
+		).toBeNull();
+	});
+});
+
+describe('logPage', () => {
+	it('reads the page and falls back to the first', () => {
+		expect(logPage('3')).toBe(3);
+		for (const odd of [null, '', '0', '-1', '1.5', 'x', '99999']) expect(logPage(odd)).toBe(1);
+	});
+});
+
+describe('actionsByDay', () => {
+	it('groups by the Swedish day', () => {
+		const days = actionsByDay([
+			row({ id: 'c', created_at: '2026-12-21T12:00:00Z' }),
+			row({ id: 'b', created_at: '2026-12-20T23:30:00Z' }),
+			row({ id: 'a', created_at: '2026-12-20T22:30:00Z' })
+		]);
+		expect(days.map(({ day, actions }) => [day, actions.map((a) => a.id)])).toEqual([
+			['2026-12-21', ['c', 'b']],
+			['2026-12-20', ['a']]
+		]);
 	});
 });

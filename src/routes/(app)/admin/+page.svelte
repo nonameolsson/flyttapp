@@ -2,7 +2,6 @@
 	import { resolve } from '$app/paths';
 	import { isFetched } from '#lib/landlords.ts';
 	import { latestBySource } from '#lib/admin.ts';
-	import { adminActionLabel, adminActionTarget } from '#lib/admin-log.ts';
 	import { latestByStage } from '#lib/job-runs.ts';
 	import { stageLabel } from '#lib/stage-errors.ts';
 	import { sourceLabel } from '#lib/listings/labels.ts';
@@ -10,6 +9,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { ApiService, FetchedSourceName } from '#lib/supabase/database.types.ts';
+	import ActionLog from './ActionLog.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -312,23 +312,8 @@
 	{:else if data.actions.length === 0}
 		<p class="muted">{m.admin_log_empty()}</p>
 	{:else}
-		<ul class="ledger">
-			{#each data.actions as row (row.id)}
-				{@const target = adminActionTarget(row, source)}
-				<li>
-					<div class="entry">
-						<p class="what">
-							<strong>{adminActionLabel(row)}</strong>
-							{#if target}<span class="target">{target}</span>{/if}
-						</p>
-						<p class="muted small">
-							{row.admin_name ?? m.admin_log_unknown_admin()} ·
-							<time class="figure" datetime={row.created_at}>{formatTime(row.created_at)}</time>
-						</p>
-					</div>
-				</li>
-			{/each}
-		</ul>
+		<ActionLog actions={data.actions} />
+		<p class="all"><a href={resolve('/(app)/admin/log')}>{m.admin_log_all()}</a></p>
 	{/if}
 </section>
 
@@ -458,29 +443,10 @@
 		}
 	}
 
-	.entry {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 0.1rem 1rem;
-		padding: 0.6rem 1rem;
-	}
-
-	.entry p {
-		margin: 0;
-	}
-
-	.what {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 0 0.5rem;
-	}
-
-	.target {
-		min-width: 0;
-		overflow-wrap: anywhere;
+	.all a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
 	}
 
 	.usage,
