@@ -1,7 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { LanguageModel } from 'ai';
 import { remindersHeld } from '#lib/reminders.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
+import {
+	changePrompt,
+	changeSchema,
+	CHANGE_INSTRUCTIONS,
+	normalizeChange,
+	pageDiff
+} from '#lib/vacancy-page-change.ts';
 import { vacancyPageNotice } from '#lib/vacancy-pages.ts';
+import { generateStructured, type CallBudget } from './ai.ts';
 import { deliver } from './alerts.ts';
 import { recordNotifications } from './notifications.ts';
 import type { PushSender } from './push.ts';
@@ -15,6 +24,8 @@ import type { SourceResult } from './sources/index.ts';
  * brought no new listing, the landlord may have written a vacancy the
  * reader cannot see: the database records the change, and every member of
  * a household that follows the landlord is told, with a link to the page.
+ * The page's text is kept too, so the hourly run can ask the AI model what
+ * changed and say it in the notice (issue #160).
  */
 
 /**
@@ -36,13 +47,89 @@ export async function recordVacancyPages(
 		const { data, error } = await admin.rpc('record_vacancy_page', {
 			p_landlord: adapter.name,
 			p_hash: fingerprint,
-			p_new: result.new
+			p_new: result.new,
+			p_text: adapter.pageText?.() ?? null
 		});
 		// Before its migration is applied the function is missing.
 		if (error) console.error(`Keeping ${adapter.name}'s vacancy page failed`, error.message);
 		else if (data) changes += 1;
 	}
 	return changes;
+}
+
+export type DescribeResult = {
+	/** Changes given an AI sentence. */
+	described: number;
+	/** Changes whose call failed, or whose page differed only in dates; told without a sentence. */
+	undescribed: number;
+};
+
+/** Changes described in one run at most; there are rarely more than one or two. */
+const DESCRIBE_LIMIT = 10;
+
+/**
+ * Asks the small AI model, within the run's call budget, for one sentence
+ * about what changed on each vacancy page with a recorded change that has
+ * not been described yet (issue #160). Only the page's own text is sent:
+ * the blocks added and removed since the previous read. Each change is
+ * tried once; when the budget is spent the rest wait for the next run, and
+ * their notices go out without a sentence. The caller checks that AI is on.
+ */
+export async function describeVacancyPageChanges(
+	admin: SupabaseClient<Database>,
+	options: { budget: CallBudget; model?: LanguageModel; now?: Date }
+): Promise<DescribeResult> {
+	const outcome: DescribeResult = { described: 0, undescribed: 0 };
+	const since = new Date((options.now ?? new Date()).getTime() - 2 * 86_400_000);
+	const { data, error } = await admin
+		.from('vacancy_page_change')
+		.select('id, before_text, after_text')
+		.is('described_at', null)
+		.not('before_text', 'is', null)
+		.not('after_text', 'is', null)
+		.gt('detected_at', since.toISOString())
+		.order('detected_at')
+		.limit(DESCRIBE_LIMIT);
+	// Before its migration is applied the columns are missing.
+	if (error) {
+		console.error('Loading vacancy page changes to describe failed', error.message);
+		return outcome;
+	}
+
+	for (const change of data) {
+		const diff = pageDiff(change.before_text ?? '', change.after_text ?? '');
+		let fields: ReturnType<typeof normalizeChange> = null;
+		let model: string | null = null;
+		if (diff.added.length > 0 || diff.removed.length > 0) {
+			const result = await generateStructured({
+				task: 'vacancy-page-change',
+				schema: changeSchema,
+				instructions: CHANGE_INSTRUCTIONS,
+				prompt: changePrompt(diff),
+				tier: 'small',
+				budget: options.budget,
+				maxOutputTokens: 400,
+				model: options.model
+			});
+			if (!result.ok && result.reason !== 'failed') break;
+			if (result.ok) {
+				fields = normalizeChange(result.output);
+				model = result.model;
+			}
+		}
+		const { error: saveError } = await admin
+			.from('vacancy_page_change')
+			.update({
+				...(fields ?? {}),
+				summary_model: fields ? model : null,
+				described_at: new Date().toISOString()
+			})
+			.eq('id', change.id);
+		if (saveError) console.error('Saving a vacancy page change failed', saveError.message);
+		if (fields && !saveError) outcome.described += 1;
+		else outcome.undescribed += 1;
+	}
+	return outcome;
 }
 
 export type VacancyPageRunResult = {
