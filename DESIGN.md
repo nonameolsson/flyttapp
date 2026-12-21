@@ -51,6 +51,36 @@ typography:
     fontSize: '0.75rem'
     fontWeight: 700
     letterSpacing: '0.12em'
+  headline-small:
+    fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
+    fontSize: '0.95rem'
+    fontWeight: 700
+    letterSpacing: '0.04em'
+  tab:
+    fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
+    fontSize: '1.05rem'
+    fontWeight: 700
+    letterSpacing: '0.08em'
+  body-small:
+    fontFamily: "'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif"
+    fontSize: '0.875rem'
+    fontWeight: 400
+    lineHeight: 1.5
+  meta:
+    fontFamily: "'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif"
+    fontSize: '0.85rem'
+    fontWeight: 400
+    lineHeight: 1.4
+  action:
+    fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
+    fontSize: '0.9rem'
+    fontWeight: 700
+    letterSpacing: '0.08em'
+  count:
+    fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
+    fontSize: '0.8rem'
+    fontWeight: 700
+    letterSpacing: '0.08em'
   carbon-large:
     fontFamily: "'Courier Prime', 'Courier New', monospace"
     fontSize: '1.9rem'
@@ -115,7 +145,7 @@ components:
 Name: Flyttapp
 Colors: primary: walnut-shell #3a2a22; secondary: wine-carbon #7a2e3a; tertiary: lamp-amber #e0a43c; neutral: on-shell #fbf3e6; primary: terracotta #b04a2b; secondary: stamp-green #3f6e2f (+10 more in the sidecar)
 Fonts: Barlow Condensed (display, headline, title, brand, label); Barlow (body); Courier Prime (carbon-large, carbon)
-Type sizes: display 2rem, headline 1.2rem, title 1.2rem, brand 1.25rem, body 1rem, label 0.75rem, carbon-large 1.9rem, carbon 1rem
+Type sizes: display 2rem, headline 1.2rem, headline-small 0.95rem, title 1.2rem, brand 1.25rem, tab 1.05rem, body 1rem, body-small 0.875rem, meta 0.85rem, action 0.9rem, count 0.8rem, label 0.75rem, carbon-large 1.9rem, carbon 1rem
 Spacing: xs 0.25rem, sm 0.5rem, md 0.75rem, lg 1rem
 Radius: sm 3px
 North Star: "The Key Ring"
