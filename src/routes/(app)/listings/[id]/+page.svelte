@@ -20,6 +20,7 @@
 	} from '#lib/listings/labels.ts';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
+	import PhotoViewer from '#lib/listings/PhotoViewer.svelte';
 	import { instantToLocal, STATUS_ENDINGS, STATUS_STEPS, stepIndex } from '#lib/listings/status.ts';
 	import { scoreListing } from '#lib/scoring.ts';
 	import {
@@ -70,6 +71,7 @@
 	let mapUrl = $derived(externalMapUrl(listing));
 	// The breakdown unfolds from the tag's stub, as on the feed.
 	let scoreOpen = $state(false);
+	let photoViewer: ReturnType<typeof PhotoViewer> | undefined = $state();
 	// When the home was first posted anywhere, else when the app first saw it.
 	let postedAt = $derived(
 		listing.sources
@@ -237,10 +239,16 @@
 
 	{#if listing.images.length > 0}
 		<div class="gallery">
-			{#each listing.images as image (image)}
-				<img src={image} alt="" loading="lazy" referrerpolicy="no-referrer" />
+			{#each listing.images as image, i (image)}
+				<button type="button" class="photo" onclick={() => photoViewer?.open(i)}>
+					<img src={image} alt="" loading="lazy" referrerpolicy="no-referrer" />
+					<span class="visually-hidden">
+						{m.listing_photo_open({ n: i + 1, total: listing.images.length })}
+					</span>
+				</button>
 			{/each}
 		</div>
+		<PhotoViewer bind:this={photoViewer} images={listing.images} title={listingName(listing)} />
 	{/if}
 
 	<!-- The same key tag as on the feed, with the score's breakdown behind the stub. -->
@@ -900,14 +908,29 @@
 		scrollbar-width: thin;
 	}
 
-	.gallery img {
+	.gallery .photo {
 		flex: none;
-		height: 13rem;
 		max-width: 85%;
+		padding: 0;
+		border: none;
+		border-radius: var(--radius);
+		background: var(--color-bg);
+		scroll-snap-align: start;
+		cursor: zoom-in;
+	}
+
+	.gallery img {
+		display: block;
+		height: 13rem;
+		max-width: 100%;
 		object-fit: cover;
 		border-radius: var(--radius);
-		scroll-snap-align: start;
-		background: var(--color-bg);
+	}
+
+	@media (hover: hover) {
+		.gallery .photo:hover img {
+			opacity: 0.88;
+		}
 	}
 
 	/* The key tag: a little larger than on the feed, the same parts */

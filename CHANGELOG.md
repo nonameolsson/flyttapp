@@ -4,6 +4,12 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Added — Bilderna i full storlek
+
+Tryck på en bild på en bostads sida för att se den över hela skärmen.
+
+Svep eller använd pilarna för att bläddra, och stäng med krysset eller genom att trycka bredvid bilden. Appen hämtar en större version av bilden där källan har en, och Öppna originalet visar bilden som den ligger hos källan.
+
 ## 2026-12-21 — Improved — Flödet på smala telefoner
 
 Flödet går inte längre att dra i sidled på en smal telefon, och flikraden visar när fler flikar finns utanför kanten.
