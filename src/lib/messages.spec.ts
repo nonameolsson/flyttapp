@@ -3,11 +3,14 @@ import {
 	defaultTemplate,
 	fillTemplate,
 	mailtoLink,
+	MESSAGE_MAX,
 	messageSubject,
 	parseSentForm,
+	parseStoredMessage,
 	parseTemplateForm,
 	placeholderValues,
 	shouldMarkApplied,
+	storedMessageKey,
 	templateBody,
 	type MessageContext
 } from './messages.ts';
@@ -166,5 +169,35 @@ describe('parseSentForm', () => {
 		});
 		expect(parseSentForm(form({ body: '' }))).toEqual({ ok: false });
 		expect(parseSentForm(form({ body: 'x'.repeat(4801) }))).toEqual({ ok: false });
+	});
+});
+
+describe('parseStoredMessage', () => {
+	const known = { templateIds: ['default', 't2'], linkIds: ['l1'] };
+	const stored = { body: 'Hej!', templateId: 't2', language: 'en', linkId: 'l1', offered: true };
+
+	it('restores what was stored', () => {
+		expect(parseStoredMessage(JSON.stringify(stored), known)).toEqual(stored);
+	});
+
+	it('falls back for a template or link that is gone', () => {
+		const restored = parseStoredMessage(
+			JSON.stringify({ ...stored, templateId: 'gone', linkId: 'gone' }),
+			known
+		);
+		expect(restored).toMatchObject({ templateId: 'default', linkId: '' });
+	});
+
+	it('ignores nothing, broken JSON, an empty or too long text', () => {
+		expect(parseStoredMessage(null, known)).toBeNull();
+		expect(parseStoredMessage('{', known)).toBeNull();
+		expect(parseStoredMessage(JSON.stringify({ ...stored, body: ' ' }), known)).toBeNull();
+		expect(
+			parseStoredMessage(JSON.stringify({ ...stored, body: 'x'.repeat(MESSAGE_MAX + 1) }), known)
+		).toBeNull();
+	});
+
+	it('keys the storage by listing', () => {
+		expect(storedMessageKey('abc')).toBe('flyttapp:message:abc');
 	});
 });

@@ -278,3 +278,58 @@ export function parseSentForm(form: FormData): ParsedSentMessage {
 	if (!body || body.length > MESSAGE_MAX) return { ok: false };
 	return { ok: true, body, markApplied: form.get('applied') === 'on' };
 }
+
+// ---------------------------------------------------------------------------
+// The composer's text, kept through a reload
+// ---------------------------------------------------------------------------
+
+/**
+ * What the composer keeps per listing in the browser's session storage, so a
+ * member who leaves to paste the message at the source (and whose phone
+ * reloads the app meanwhile) comes back to their own text and the "Did you
+ * send it?" step. It never leaves the device.
+ */
+export type StoredMessage = {
+	body: string;
+	templateId: string;
+	language: Language;
+	linkId: string;
+	/** The member copied the message or opened it somewhere: offer to save it as sent. */
+	offered: boolean;
+};
+
+export function storedMessageKey(listingId: string): string {
+	return `flyttapp:message:${listingId}`;
+}
+
+/**
+ * The stored composer state, or null when there is none or it does not fit
+ * any more (a deleted template or link falls back to the first one).
+ */
+export function parseStoredMessage(
+	raw: string | null,
+	known: { templateIds: string[]; linkIds: string[] }
+): StoredMessage | null {
+	if (!raw) return null;
+	let value: unknown;
+	try {
+		value = JSON.parse(raw);
+	} catch {
+		return null;
+	}
+	if (typeof value !== 'object' || value === null) return null;
+	const v = value as Record<string, unknown>;
+	if (typeof v.body !== 'string' || !v.body.trim() || v.body.length > MESSAGE_MAX) return null;
+	const templateId =
+		typeof v.templateId === 'string' && known.templateIds.includes(v.templateId)
+			? v.templateId
+			: (known.templateIds[0] ?? '');
+	const linkId = typeof v.linkId === 'string' && known.linkIds.includes(v.linkId) ? v.linkId : '';
+	return {
+		body: v.body,
+		templateId,
+		language: v.language === 'en' ? 'en' : 'sv',
+		linkId,
+		offered: v.offered === true
+	};
+}

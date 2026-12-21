@@ -54,6 +54,12 @@
 	let listing = $derived(data.listing);
 	/** Set once the member took the one-tap application PDF, so the message can say it is attached. */
 	let pdfTaken = $state(false);
+	// The message fold opens on a failed save, and when the member comes back
+	// to text they wrote before the app reloaded.
+	let messageOpen = $state(false);
+	$effect(() => {
+		if (form && 'sentError' in form) messageOpen = true;
+	});
 	let result = $derived(scoreListing(listing, data.preferences, data.areas));
 	let stamp = $derived(verdict(result, data.preferences.alert_threshold));
 	// Where the home is (spec 7.8): its own pin, as on the feed's map.
@@ -542,9 +548,11 @@
 				</p>
 			</div>
 
-			<details class="part message-part" open={Boolean(form && 'sentError' in form)}>
+			<details class="part message-part" bind:open={messageOpen}>
 				<summary><h3>{m.message_title()}</h3></summary>
 				<MessageComposer
+					listingId={listing.id}
+					onresume={() => (messageOpen = true)}
 					context={{
 						listing,
 						names: data.memberNames,

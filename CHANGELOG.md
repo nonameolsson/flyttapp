@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Låt AI skriva om meddelandet till hyresvärden till en personlig ansökan för just den bostaden.
 
-Öppna Meddelande till hyresvärden på en bostad och tryck på Skriv med AI. Kryssa i vilka ekonomiuppgifter AI får använda, från början samma som i er sparade sammanfattning, och tryck på Skriv ansökan. Utkastet hamnar i rutan, på meddelandets språk, så att du läser och ändrar det innan du kopierar eller öppnar det i mejlen. Bara meddelandet, annonsen och uppgifterna du kryssat i skickas till AI-tjänsten, och inget sparas.
+Tryck på Skriv med AI under meddelandet på en bostad och välj vilka uppgifter AI får använda, från början samma som i er sparade sammanfattning. Utkastet hamnar i rutan på meddelandets språk, och du läser och ändrar det innan du skickar, eller ångrar det. Bara meddelandet, annonsen och uppgifterna du valt skickas till AI-tjänsten, och inget sparas. Byter du mall, språk eller länk kan du nu också ångra det, och texten finns kvar om du går till annonsen för att klistra in den. Knappen bredvid Kopiera öppnar annonsen, och mejlen ligger som en länk under.
 
 Spec: 7.6.
 

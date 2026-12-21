@@ -928,6 +928,12 @@ input[type='radio'] {
 	margin-top: 0.3rem;
 }
 
+/* The ring sits apart from the box: on a ticked box the accent and the ring share a colour. */
+input[type='checkbox']:focus-visible,
+input[type='radio']:focus-visible {
+	outline-offset: 2px;
+}
+
 input[aria-invalid='true'],
 textarea[aria-invalid='true'],
 select[aria-invalid='true'] {
