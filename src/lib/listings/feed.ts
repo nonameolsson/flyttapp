@@ -10,6 +10,12 @@ import type {
 	ListingType
 } from '#lib/supabase/database.types.ts';
 
+/**
+ * The most listings the feed loads, newest first. A search's words are
+ * matched over the same listings, so a word never finds one the feed lacks.
+ */
+export const FEED_LISTING_LIMIT = 500;
+
 /** A listing as the feed's load shapes it (src/routes/(app)/+page.server.ts). */
 export type FeedListing = Pick<
 	Listing,
@@ -25,6 +31,10 @@ export type FeedListing = Pick<
 	| 'rent_sek'
 	| 'available_from'
 	| 'first_seen_at'
+	| 'balcony'
+	| 'garden'
+	| 'furnished'
+	| 'contract_type'
 > & {
 	sources: { source: ListingSourceName; posted_at: string | null }[];
 	image: string | null;

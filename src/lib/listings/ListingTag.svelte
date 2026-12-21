@@ -47,6 +47,8 @@
 		compare?: { picked: boolean; full: boolean; onchange: () => void };
 		onsaved?: () => void;
 		onhidden?: () => void;
+		/** Searched values this listing does not state, shown when the search lets such listings in (issue #155). */
+		unstated?: string;
 	};
 
 	let {
@@ -63,7 +65,8 @@
 		swing = false,
 		compare,
 		onsaved,
-		onhidden
+		onhidden,
+		unstated
 	}: Props = $props();
 
 	let { listing, result, hidden, verdict: stamp, isNew, cost, check } = $derived(item);
@@ -157,6 +160,11 @@
 				{#if listing.summary.flags > 0}
 					<span class="muted">· {m.summary_feed_flags({ count: listing.summary.flags })}</span>
 				{/if}
+			</p>
+		{/if}
+		{#if unstated}
+			<p class="coupon-unstated">
+				<span class="badge muted">{m.feed_unstated_badge({ fields: unstated })}</span>
 			</p>
 		{/if}
 		{#if isNew || (listing.status === 'viewing_booked' && listing.viewingAt) || stamp || statusStamp}
