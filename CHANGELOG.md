@@ -28,6 +28,24 @@ Tryck på poängen på en bostads sida för att se varför: en mening, orden i a
 
 Spec: 7.2.
 
+## 2026-12-21 — Added — Låt chatten föreslå ändringar
+
+Under Fråga om bostäderna kan svaret nu föreslå en status, en visningstid eller en anteckning, och du godkänner med ett tryck.
+
+Skriv till exempel att ni har visning på torsdag klockan 17. Ett kort visar vilken bostad det gäller och exakt vad som ändras. Inget sparas förrän du godkänner det, och du kan ångra på samma kort. Chatten kan aldrig dölja eller ta bort bostäder.
+
+Spec: 7.17.
+
+## 2026-12-21 — Improved — Tydligare fält att skriva i
+
+Fält som du skriver eller väljer i har fått en mörkare kant, så att de syns bättre i alla färgteman.
+
+## 2026-12-21 — Fixed — Större text får plats
+
+Har du ställt in större text i webbläsaren får sidhuvudet och menyn med avsnitt nu plats på telefonen.
+
+Tidigare hamnade Logga ut utanför skärmen. Avsnitten står nu under varandra när texten är stor.
+
 ## 2026-12-21 — Added — AI läser annonsen du klistrar in
 
 Klistra in eller dela en annons, så läser AI texten och fyller i hyra, rum, adress, datum och annat som står där.

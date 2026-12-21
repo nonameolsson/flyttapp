@@ -5,10 +5,12 @@
 	import { latestByStage } from '#lib/job-runs.ts';
 	import { stageLabel } from '#lib/stage-errors.ts';
 	import { sourceLabel } from '#lib/listings/labels.ts';
-	import { apiQuotas, isoWeek } from '#lib/usage.ts';
+	import type { AdminPart, AttentionItem, AttentionKind } from '#lib/admin-attention.ts';
+	import { isoWeek } from '#lib/usage.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { ApiService, FetchedSourceName } from '#lib/supabase/database.types.ts';
+	import ActionLog from './ActionLog.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -23,90 +25,85 @@
 			timeZone: 'Europe/Stockholm'
 		});
 
-	const landlordNames = $derived(new Map(data.landlords.map((l) => [l.id, l.name])));
+	const landlordNames = $derived(new Map((data.landlords ?? []).map((l) => [l.id, l.name])));
 	const source = (name: string) =>
 		landlordNames.get(name) ??
 		(name in sourceLabel ? sourceLabel[name as FetchedSourceName]() : name);
 
-	type Route =
-		| '/(app)/admin/fetch'
-		| '/(app)/admin/alerts'
-		| '/(app)/admin/households'
-		| '/(app)/admin/landlords'
-		| '/(app)/admin/health';
-
 	const latestRuns = $derived(latestBySource(data.scrapeRuns));
 	// The latest result of each stage after the fetch (issue #118).
 	const stages = $derived(latestByStage(data.jobRuns));
+	const failedStages = $derived(stages.filter((row) => row.errors));
 	const lastFetch = $derived(data.scrapeRuns[0]?.started_at ?? null);
+	const households = $derived(data.overview.households);
+	const lastAlertRun = $derived(data.overview.lastAlertRun);
+	const usage = $derived(data.overview.usage);
 	const sum = (values: (number | null)[]) => values.reduce<number>((a, b) => a + (b ?? 0), 0);
-	const members = $derived(sum(data.households.map((h) => h.members.length)));
-	const listings = $derived(sum(data.households.map((h) => h.listings)));
-	const withoutAreas = $derived(data.households.filter((h) => h.areas.length === 0).length);
 	const appliedMigrations = $derived(data.migrations.filter((row) => row.applied).length);
-	const envSet = $derived(data.env.filter((row) => row.state === 'set').length);
-	// Usage and quotas (issue #123).
-	const quotas = $derived(data.usage ? apiQuotas(data.usage.api, new Date()) : []);
+	const requiredEnv = $derived(data.env.filter((row) => row.required));
+	const isSet = (row: { state: string }) => row.state === 'set';
+	const optionalOff = $derived(data.env.filter((row) => !row.required && !isSet(row)).length);
+	const aiOn = $derived(
+		!!data.ai?.enabled && data.env.some((row) => row.name === 'ANTHROPIC_API_KEY' && isSet(row))
+	);
 	const quotaLabel: Record<ApiService, () => string> = {
 		ors_matrix: m.admin_usage_ors_matrix,
 		ors_geocode: m.admin_usage_ors_geocode
 	};
 	const activeJob = $derived(data.database?.cron_jobs.some((job) => job.active) ?? null);
 
-	/** What needs someone to act, each with the section where it is done. */
-	const attention: { text: string; route: Route; section: string; hash?: string }[] = $derived(
-		[
-			data.failingSources.length > 0 && {
-				text: m.admin_attn_sources({ sources: data.failingSources.map(source).join(', ') }),
-				route: '/(app)/admin/fetch' as const,
-				section: m.admin_nav_fetch()
-			},
-			data.failingStages.length > 0 && {
-				text: m.admin_attn_stages({
-					stages: data.failingStages.map((stage) => stageLabel[stage]()).join(', ')
-				}),
-				route: '/(app)/admin/fetch' as const,
-				// Straight to the stage's error and what to do about it.
-				hash: '#admin-stages',
-				section: m.admin_nav_fetch()
-			},
-			data.lastAlertRun?.errors && {
-				text: m.admin_attn_alerts(),
-				route: '/(app)/admin/alerts' as const,
-				section: m.admin_nav_alerts()
-			},
-			withoutAreas > 0 && {
-				text: m.admin_attn_no_areas({ count: withoutAreas }),
-				route: '/(app)/admin/households' as const,
-				section: m.admin_nav_households()
-			},
-			data.pendingSuggestions > 0 && {
-				text: m.admin_landlords_pending({ count: data.pendingSuggestions }),
-				route: '/(app)/admin/landlords' as const,
-				section: m.admin_nav_landlords()
-			},
-			data.problems.env > 0 && {
-				text: m.admin_env_problems({ count: data.problems.env }),
-				route: '/(app)/admin/health' as const,
-				section: m.admin_nav_health()
-			},
-			data.problems.migrations > 0 && {
-				text: m.admin_migrations_missing({ count: data.problems.migrations }),
-				route: '/(app)/admin/health' as const,
-				section: m.admin_nav_health()
-			},
-			data.problems.cron && {
-				text: m.admin_attn_cron(),
-				route: '/(app)/admin/health' as const,
-				section: m.admin_nav_health()
-			},
-			data.problems.http && {
-				text: m.admin_attn_http(),
-				route: '/(app)/admin/health' as const,
-				section: m.admin_nav_health()
-			}
-		].filter((item) => !!item)
-	);
+	const partLabel: Record<AdminPart, () => string> = {
+		fetch: m.admin_nav_fetch,
+		stages: m.admin_stages_title,
+		alerts: m.admin_nav_alerts,
+		ai: m.admin_nav_ai,
+		households: m.admin_nav_households,
+		landlords: m.admin_nav_landlords,
+		admins: m.admin_nav_admins,
+		health: m.admin_nav_health,
+		usage: m.admin_usage_title
+	};
+	const unread = $derived([...new Set([...data.unread, ...data.unreadHere])]);
+	const isUnread = (part: AdminPart) => unread.includes(part);
+
+	/** What each kind says, and the part of the admin pages its link names. */
+	const attentionText: Record<AttentionKind, (count: number) => string> = {
+		cron: () => m.admin_attn_cron(),
+		http: () => m.admin_attn_http(),
+		stale: () => m.admin_attn_stale({ time: data.lastRunAt ? formatTime(data.lastRunAt) : '–' }),
+		sources: () => m.admin_attn_sources({ sources: data.failingSources.map(source).join(', ') }),
+		stages: () =>
+			m.admin_attn_stages({
+				stages: data.failingStages.map((stage) => stageLabel[stage]()).join(', ')
+			}),
+		alerts: () => m.admin_attn_alerts(),
+		env: (count) => m.admin_env_problems({ count }),
+		migrations: (count) => m.admin_migrations_missing({ count }),
+		quota: () =>
+			m.admin_attn_quota({
+				quotas: data.overview.quotas
+					.filter((quota) => quota.today.near)
+					.map(({ today, service }) => `${today.used}/${today.limit} ${quotaLabel[service]()}`)
+					.join(', ')
+			}),
+		suggestions: (count) => m.admin_landlords_pending({ count }),
+		no_areas: (count) => m.admin_attn_no_areas({ count })
+	};
+	const attentionPart: Record<AttentionKind, AdminPart> = {
+		cron: 'health',
+		http: 'health',
+		stale: 'health',
+		sources: 'fetch',
+		stages: 'stages',
+		alerts: 'alerts',
+		env: 'health',
+		migrations: 'health',
+		quota: 'usage',
+		suggestions: 'landlords',
+		no_areas: 'households'
+	};
+	const problems = $derived(data.attention.filter((item) => item.level === 'problem'));
+	const todos = $derived(data.attention.filter((item) => item.level === 'todo'));
 </script>
 
 <svelte:head>
@@ -116,29 +113,53 @@
 <h1>{m.admin_nav_overview()}</h1>
 <p class="muted">{m.admin_intro()}</p>
 
-{#if attention.length > 0}
+{#snippet slip(items: AttentionItem[])}
+	{#each items as item (item.kind)}
+		<li>
+			<span>{attentionText[item.kind](item.count)}</span>
+			<a href="{resolve(item.route)}{item.hash}">
+				{m.admin_attention_open({ section: partLabel[attentionPart[item.kind]]() })}
+			</a>
+		</li>
+	{/each}
+{/snippet}
+
+{#if problems.length > 0 || unread.length > 0}
 	<section class="warning attention" aria-labelledby="admin-attention">
 		<h2 id="admin-attention">{m.admin_attention_title()}</h2>
 		<ul>
-			{#each attention as item, i (i)}
+			{#if unread.length > 0}
 				<li>
-					<span>{item.text}</span>
-					<a href="{resolve(item.route)}{item.hash ?? ''}">
-						{m.admin_attention_open({ section: item.section })}
-					</a>
+					<span>
+						{m.admin_attn_unread({ parts: unread.map((part) => partLabel[part]()).join(', ') })}
+					</span>
 				</li>
-			{/each}
+			{/if}
+			{@render slip(problems)}
 		</ul>
 	</section>
 {:else}
 	<p class="all-good"><span class="stamp good">{m.admin_all_good()}</span></p>
 {/if}
 
+{#if todos.length > 0}
+	<section class="attention todo" aria-labelledby="admin-todo">
+		<h2 id="admin-todo">{m.admin_todo_title()}</h2>
+		<ul>
+			{@render slip(todos)}
+		</ul>
+	</section>
+{/if}
+
 {#snippet fact(figure: string | number, label: string)}
 	<span class="fact"><span class="figure">{figure}</span> {label}</span>
 {/snippet}
 
-<ul class="ledger" aria-label={m.admin_nav_label()}>
+{#snippet notRead()}
+	<span class="muted">{m.admin_unread_fact()}</span>
+{/snippet}
+
+<ul class="ledger" aria-label={m.admin_ledger_label()}>
 	<li>
 		<a href={resolve('/(app)/admin/fetch')}>
 			<h2>{m.admin_nav_fetch()}</h2>
@@ -150,44 +171,87 @@
 					{@render fact(latestRuns.length, m.admin_fact_sources())}
 					{@render fact(sum(latestRuns.map((r) => r.found)), m.admin_fact_found())}
 					{@render fact(sum(latestRuns.map((r) => r.new)), m.admin_fact_new())}
+				{:else if isUnread('fetch')}
+					{@render notRead()}
 				{:else}
 					<span class="muted">{m.admin_history_empty()}</span>
 				{/if}
 			</span>
 		</a>
 	</li>
-	{#if stages.length > 0}
-		<li>
-			<a href="{resolve('/(app)/admin/fetch')}#admin-stages">
-				<h2>{m.admin_stages_title()}</h2>
-				<span class="facts">
-					{#each stages as row (row.stage)}
-						<span class="fact" title={row.errors ?? undefined}>
+	<li>
+		<a href="{resolve('/(app)/admin/fetch')}#admin-stages">
+			<h2>{m.admin_stages_title()}</h2>
+			<span class="facts">
+				{#if stages.length > 0}
+					<span class="fact">
+						{m.admin_fact_last()}
+						<span class="figure">{formatTime(data.jobRuns[0].started_at)}</span>
+					</span>
+					<span class="fact">
+						{m.admin_fact_stages_done({
+							done: stages.length - failedStages.length,
+							total: stages.length
+						})}
+					</span>
+					{#each failedStages as row (row.stage)}
+						<span class="fact">
 							{stageLabel[row.stage]()}
-							{#if row.errors}
-								<span class="stamp">{m.admin_stage_failed()}</span>
-							{:else}
-								<span class="figure">{formatTime(row.started_at)}</span>
-							{/if}
+							<span class="figure">{formatTime(row.started_at)}</span>
+							<span class="stamp">{m.admin_stage_failed()}</span>
 						</span>
 					{/each}
-				</span>
-			</a>
-		</li>
-	{/if}
+				{:else if isUnread('stages')}
+					{@render notRead()}
+				{:else}
+					<span class="muted">{m.admin_stages_empty()}</span>
+				{/if}
+			</span>
+		</a>
+	</li>
 	<li>
 		<a href={resolve('/(app)/admin/alerts')}>
 			<h2>{m.admin_nav_alerts()}</h2>
 			<span class="facts">
-				{#if data.lastAlertRun}
+				{#if lastAlertRun}
 					<span class="fact">
-						{m.admin_fact_last()}
-						<span class="figure">{formatTime(data.lastAlertRun.started_at)}</span>
+						{m.admin_fact_last()} <span class="figure">{formatTime(lastAlertRun.started_at)}</span>
 					</span>
-					{@render fact(data.lastAlertRun.sent ?? '–', m.admin_fact_sent())}
-					{@render fact(data.lastAlertRun.held ?? '–', m.admin_fact_held())}
+					{@render fact(lastAlertRun.sent ?? '–', m.admin_fact_sent())}
+					{@render fact(lastAlertRun.held ?? '–', m.admin_fact_held())}
+				{:else if isUnread('alerts')}
+					{@render notRead()}
 				{:else}
 					<span class="muted">{m.admin_alerts_empty()}</span>
+				{/if}
+			</span>
+		</a>
+	</li>
+	<li>
+		<a href={resolve('/(app)/admin/ai')}>
+			<h2>{m.admin_nav_ai()}</h2>
+			<span class="facts">
+				{#if data.ai}
+					{#if aiOn}
+						<span class="stamp good">{m.admin_ai_on()}</span>
+					{:else}
+						<span class="badge muted">{m.admin_ai_off()}</span>
+					{/if}
+					{@render fact(data.ai.pending, m.admin_fact_ai_pending())}
+				{:else}
+					{@render notRead()}
+				{/if}
+			</span>
+		</a>
+	</li>
+	<li>
+		<a href={resolve('/(app)/admin/listings')}>
+			<h2>{m.admin_nav_listings()}</h2>
+			<span class="facts">
+				{#if households}
+					{@render fact(sum(households.map((h) => h.listings)), m.admin_fact_listings())}
+				{:else}
+					{@render notRead()}
 				{/if}
 			</span>
 		</a>
@@ -196,9 +260,12 @@
 		<a href={resolve('/(app)/admin/households')}>
 			<h2>{m.admin_nav_households()}</h2>
 			<span class="facts">
-				{@render fact(data.households.length, m.admin_fact_households())}
-				{@render fact(members, m.admin_fact_members())}
-				{@render fact(listings, m.admin_fact_listings())}
+				{#if households}
+					{@render fact(households.length, m.admin_fact_households())}
+					{@render fact(sum(households.map((h) => h.members.length)), m.admin_fact_members())}
+				{:else}
+					{@render notRead()}
+				{/if}
 			</span>
 		</a>
 	</li>
@@ -206,9 +273,28 @@
 		<a href={resolve('/(app)/admin/landlords')}>
 			<h2>{m.admin_nav_landlords()}</h2>
 			<span class="facts">
-				{@render fact(data.landlords.length, m.admin_fact_landlords())}
-				{@render fact(data.landlords.filter((l) => isFetched(l)).length, m.admin_fact_fetched())}
-				{@render fact(data.pendingSuggestions, m.admin_fact_suggestions())}
+				{#if data.landlords}
+					{@render fact(data.landlords.length, m.admin_fact_landlords())}
+					{@render fact(data.landlords.filter((l) => isFetched(l)).length, m.admin_fact_fetched())}
+				{/if}
+				{#if data.pendingSuggestions !== null}
+					{@render fact(data.pendingSuggestions, m.admin_fact_suggestions())}
+				{/if}
+				{#if isUnread('landlords')}
+					{@render notRead()}
+				{/if}
+			</span>
+		</a>
+	</li>
+	<li>
+		<a href={resolve('/(app)/admin/admins')}>
+			<h2>{m.admin_nav_admins()}</h2>
+			<span class="facts">
+				{#if data.adminCount !== null}
+					{@render fact(data.adminCount, m.admin_fact_admins())}
+				{:else}
+					{@render notRead()}
+				{/if}
 			</span>
 		</a>
 	</li>
@@ -222,7 +308,13 @@
 						m.admin_fact_migrations()
 					)}
 				{/if}
-				{@render fact(`${envSet}/${data.env.length}`, m.admin_fact_env())}
+				{@render fact(
+					`${requiredEnv.filter(isSet).length}/${requiredEnv.length}`,
+					m.admin_fact_env()
+				)}
+				{#if optionalOff > 0}
+					{@render fact(optionalOff, m.admin_fact_env_off())}
+				{/if}
 				{#if activeJob !== null}
 					<span class="fact">
 						{m.admin_fact_job()}
@@ -232,6 +324,8 @@
 							<span class="stamp">{m.admin_cron_paused()}</span>
 						{/if}
 					</span>
+				{:else}
+					<span class="muted">{m.admin_unread_database()}</span>
 				{/if}
 			</span>
 		</a>
@@ -241,21 +335,22 @@
 <section class="usage" aria-labelledby="admin-usage">
 	<h2 id="admin-usage">{m.admin_usage_title()}</h2>
 	<ul class="ledger">
-		{#if data.usage}
+		{#if usage}
 			<li>
 				<div class="row">
 					<h3>{m.admin_usage_activity()}</h3>
 					<span class="facts">
-						<span class="fact" title={m.admin_usage_active_hint()}>
-							<span class="figure">{data.usage.active_7d}/{data.usage.households}</span>
+						<span class="fact">
+							<span class="figure">{usage.active_7d}/{usage.households}</span>
 							{m.admin_usage_active_7d()}
 						</span>
-						<span class="fact" title={m.admin_usage_active_hint()}>
-							<span class="figure">{data.usage.active_30d}</span>
+						<span class="fact">
+							<span class="figure">{usage.active_30d}</span>
 							{m.admin_usage_active_30d()}
 						</span>
-						{@render fact(`${data.usage.push_members}/${data.usage.members}`, m.admin_usage_push())}
-						{@render fact(data.usage.push_subscriptions, m.admin_usage_devices())}
+						{@render fact(`${usage.push_members}/${usage.members}`, m.admin_usage_push())}
+						{@render fact(usage.push_subscriptions, m.admin_usage_devices())}
+						<span class="note">{m.admin_usage_active_hint()}</span>
 					</span>
 				</div>
 			</li>
@@ -263,8 +358,8 @@
 				<div class="row">
 					<h3>{m.admin_usage_signups()}</h3>
 					<span class="facts">
-						{#each data.usage.signups as row (row.week)}
-							<span class="fact" title={row.week}>
+						{#each usage.signups as row (row.week)}
+							<span class="fact">
 								{m.admin_usage_week({ week: isoWeek(row.week) })}
 								<span class="figure">{row.count}</span>
 							</span>
@@ -278,29 +373,49 @@
 				<h3>{m.admin_usage_quotas()}</h3>
 				<span class="facts">
 					{#if data.aiCalls}
-						<span class="fact" title={m.admin_usage_ai_peak({ count: data.aiCalls.peak })}>
+						<span class="fact">
 							<span class="figure">{data.aiCalls.last.used}/{data.aiCalls.last.limit}</span>
-							{m.admin_usage_ai_last()}
+							{m.admin_usage_ai_last()},
+							{m.admin_usage_ai_peak({ count: data.aiCalls.peak })}
 							{#if data.aiCalls.last.near}
 								<span class="stamp">{m.admin_usage_near()}</span>
 							{/if}
 						</span>
-					{:else}
+					{:else if data.aiCallsRead}
 						<span class="fact">{m.admin_usage_ai_none()}</span>
 					{/if}
-					{#each quotas as quota (quota.service)}
-						<span class="fact" title={m.admin_usage_peak({ count: quota.peak })}>
+					{#each data.overview.quotas as quota (quota.service)}
+						<span class="fact">
 							<span class="figure">{quota.today.used}/{quota.today.limit}</span>
-							{quotaLabel[quota.service]()}
+							{quotaLabel[quota.service]()},
+							{m.admin_usage_peak({ count: quota.peak })}
 							{#if quota.today.near}
 								<span class="stamp">{m.admin_usage_near()}</span>
 							{/if}
 						</span>
 					{/each}
+					{#if isUnread('usage')}
+						{@render notRead()}
+					{:else}
+						<span class="note">{m.admin_usage_quota_hint()}</span>
+					{/if}
 				</span>
 			</div>
 		</li>
 	</ul>
+</section>
+
+<section class="log" aria-labelledby="admin-log">
+	<h2 id="admin-log">{m.admin_log_title()}</h2>
+	<p class="muted small">{m.admin_log_hint()}</p>
+	{#if !data.actions}
+		<p class="muted">{m.admin_log_failed()}</p>
+	{:else if data.actions.length === 0}
+		<p class="muted">{m.admin_log_empty()}</p>
+	{:else}
+		<ActionLog actions={data.actions} />
+		<p class="all"><a href={resolve('/(app)/admin/log')}>{m.admin_log_all()}</a></p>
+	{/if}
 </section>
 
 <style>
@@ -327,7 +442,7 @@
 		justify-content: space-between;
 		gap: 0.15rem 1rem;
 		margin: 0;
-		padding: 0.4rem 0;
+		padding: 0.15rem 0;
 		border-top: 1px dashed color-mix(in srgb, var(--color-error) 45%, transparent);
 	}
 
@@ -335,12 +450,33 @@
 		border-top: none;
 	}
 
+	.attention li > span {
+		padding: 0.35rem 0;
+	}
+
 	.attention a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
 		font-family: var(--font-label);
 		font-weight: 700;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
-		white-space: nowrap;
+	}
+
+	/* Ordinary work that waits: a plain slip, so red keeps meaning broken */
+	.todo {
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+	}
+
+	.attention.todo h2 {
+		color: inherit;
+	}
+
+	.attention.todo li {
+		border-top-color: var(--color-border);
 	}
 
 	.all-good {
@@ -401,7 +537,7 @@
 	.ledger h3 {
 		grid-area: name;
 		margin: 0;
-		font-size: 1.1rem;
+		font-size: 1.2rem;
 	}
 
 	.facts {
@@ -414,8 +550,10 @@
 		font-size: 0.95rem;
 	}
 
-	.fact {
-		white-space: nowrap;
+	/* What a figure means, on a line of its own under the figures */
+	.note {
+		flex-basis: 100%;
+		font-size: 0.85rem;
 	}
 
 	.fact .stamp {
@@ -431,11 +569,19 @@
 		}
 	}
 
-	.usage {
+	.all a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+	}
+
+	.usage,
+	.log {
 		margin-top: 1.75rem;
 	}
 
-	.usage > h2 {
+	.usage > h2,
+	.log > h2 {
 		margin: 0 0 0.5rem;
 	}
 

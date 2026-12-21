@@ -5,10 +5,10 @@ import { createAdminClient } from '#lib/server/supabase.ts';
 /**
  * Every source's status for the admin pages. Callers must have checked the
  * admin role: which sources are in use is read across households with the
- * secret key. A failed read leaves the list empty and is logged, so the
- * admin pages still load.
+ * secret key. A failed read gives null and is logged, so the admin pages
+ * still load and can say that they don't know.
  */
-export async function loadSourceStatus(locals: App.Locals): Promise<SourceStatus[]> {
+export async function loadSourceStatus(locals: App.Locals): Promise<SourceStatus[] | null> {
 	const admin = createAdminClient();
 	try {
 		const [adapters, households, status, pauses] = await Promise.all([
@@ -27,6 +27,6 @@ export async function loadSourceStatus(locals: App.Locals): Promise<SourceStatus
 		);
 	} catch (err) {
 		console.error('Admin: loading source status failed', err);
-		return [];
+		return null;
 	}
 }

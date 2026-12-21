@@ -21,6 +21,7 @@ import { getLocale } from '#lib/paraglide/runtime.js';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { conditionFor } from '#lib/server/listing-condition.ts';
 import { documentStates, readReply, replyAvailable } from '#lib/server/landlord-reply.ts';
+import { saveNote, saveStatus } from '#lib/server/listing-changes.ts';
 import { isDay } from '#lib/listings/reply.ts';
 import { ensureListingSummary, textHash } from '#lib/server/listing-summary.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
@@ -195,17 +196,10 @@ export const actions: Actions = {
 		// Picking what is already set adds no line to the history.
 		if (history && isSameStatus(currentStatus(history), change)) return { statusSaved: true };
 
-		const { data: saved, error: saveError } = await locals.supabase
-			.from('listing_status')
-			.insert({ listing_id: params.id, ...change })
-			.select('id')
-			.single();
-		if (saveError) {
-			console.error('Saving status failed', saveError);
-			return fail(500, { statusError: true });
-		}
+		const id = await saveStatus(locals.supabase, params.id, change);
+		if (!id) return fail(500, { statusError: true });
 		// The page offers to undo exactly this change.
-		return { statusSaved: true, undo: { id: saved.id, status: change.status } };
+		return { statusSaved: true, undo: { id, status: change.status } };
 	},
 
 	/** Takes back the member's own latest status change (spec 7.3). */
@@ -225,15 +219,8 @@ export const actions: Actions = {
 		const body = parseNoteForm(form);
 		if (!body) return fail(400, { noteError: 'invalid' as const });
 
-		const { data: note, error: saveError } = await locals.supabase
-			.from('listing_note')
-			.insert({ listing_id: params.id, body })
-			.select('id')
-			.single();
-		if (saveError) {
-			console.error('Saving note failed', saveError);
-			return fail(500, { noteError: 'failed' as const });
-		}
+		const noteId = await saveNote(locals.supabase, params.id, body);
+		if (!noteId) return fail(500, { noteError: 'failed' as const });
 		// Notes cannot be updated: a corrected one takes the old one's place.
 		// RLS allows deleting only your own.
 		const replaces = formText(form, 'replaces');
@@ -245,7 +232,7 @@ export const actions: Actions = {
 				.eq('listing_id', params.id);
 			if (replaceError) console.error('Replacing note failed', replaceError.code);
 		}
-		return { noteSaved: true, noteId: note.id };
+		return { noteSaved: true, noteId };
 	},
 
 	/** A message the member sent the landlord: saved as a note, optionally marking the listing applied (spec 7.6). */

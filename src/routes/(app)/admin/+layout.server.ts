@@ -12,16 +12,19 @@ import {
 	VAPID_PRIVATE_KEY,
 	VAPID_SUBJECT
 } from '$app/env/private';
+import { attentionItems, type AdminPart } from '#lib/admin-attention.ts';
 import { checkEnv, checkMigrations, healthProblems } from '#lib/admin.ts';
 import { failingStages } from '#lib/job-runs.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { loadSourceStatus } from '#lib/server/source-status.ts';
+import { apiQuotas } from '#lib/usage.ts';
 import type { LayoutServerLoad } from './$types';
 
 /**
- * Every admin section: the setup checks and recent fetch runs, which the
- * section menu needs for its attention counts and the overview and health
- * pages show. Every page load and action checks the admin role again.
+ * Every admin section: the checks behind `attention`, which the section menu
+ * counts and the overview lists, so the two always agree. A check that could
+ * not be read is named in `unread` rather than counted as fine. Every page
+ * load and action checks the admin role again.
  */
 
 // The migration files in the repository; only their names are used.
@@ -32,23 +35,40 @@ const MIGRATION_FILES = Object.keys(
 export const load: LayoutServerLoad = async ({ locals }) => {
 	await requireAdmin(locals);
 
-	const [health, scrapeRuns, suggestions, jobRuns, sourceStatus] = await Promise.all([
-		locals.supabase.rpc('admin_health'),
-		locals.supabase
-			.from('scrape_run')
-			.select('*')
-			.order('started_at', { ascending: false })
-			.limit(40),
-		locals.supabase.rpc('admin_landlord_suggestions'),
-		// The stages of the latest hourly runs (issue #118).
-		locals.supabase
-			.from('job_run')
-			.select('run_id, stage, started_at, finished_at, counts, errors')
-			.order('started_at', { ascending: false })
-			.limit(50),
-		loadSourceStatus(locals)
-	]);
-	for (const [name, result] of Object.entries({ health, scrapeRuns, suggestions, jobRuns })) {
+	const [health, scrapeRuns, suggestions, jobRuns, households, alertRuns, usage, sourceStatus] =
+		await Promise.all([
+			locals.supabase.rpc('admin_health'),
+			locals.supabase
+				.from('scrape_run')
+				.select('*')
+				.order('started_at', { ascending: false })
+				.limit(40),
+			locals.supabase.rpc('admin_landlord_suggestions'),
+			// The stages of the latest hourly runs (issue #118).
+			locals.supabase
+				.from('job_run')
+				.select('run_id, stage, started_at, finished_at, counts, errors')
+				.order('started_at', { ascending: false })
+				.limit(50),
+			locals.supabase.rpc('admin_overview'),
+			locals.supabase
+				.from('alert_run')
+				.select('*')
+				.order('started_at', { ascending: false })
+				.limit(1),
+			// Usage and quotas (issue #123).
+			locals.supabase.rpc('admin_usage'),
+			loadSourceStatus(locals)
+		]);
+	for (const [name, result] of Object.entries({
+		health,
+		scrapeRuns,
+		suggestions,
+		jobRuns,
+		households,
+		alertRuns,
+		usage
+	})) {
 		if (result.error) console.error(`Admin: loading ${name} failed`, result.error.message);
 	}
 
@@ -67,18 +87,63 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 		GITHUB_ISSUES_TOKEN
 	});
 	const runs = scrapeRuns.data ?? [];
+	const stageRuns = jobRuns.data ?? [];
+	const problems = healthProblems(env, migrations, database);
+	// A failure needs someone only while an area still uses the source and it is not paused.
+	const failingSources = (sourceStatus ?? [])
+		.filter((s) => s.state === 'failing')
+		.map((s) => s.source);
+	const lastAlertRun = alertRuns.data?.[0] ?? null;
+	const now = new Date();
+	const quotas = usage.data ? apiQuotas(usage.data.api, now) : [];
+	const pendingSuggestions = suggestions.data?.length ?? null;
+	const lastRunAt =
+		[runs[0]?.started_at, stageRuns[0]?.started_at]
+			.filter((at) => at !== undefined)
+			.sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0] ?? null;
+
+	const reads: [AdminPart, boolean][] = [
+		['fetch', !scrapeRuns.error && !!sourceStatus],
+		['stages', !jobRuns.error],
+		['alerts', !alertRuns.error],
+		['households', !households.error],
+		['landlords', !suggestions.error],
+		['health', !!database],
+		['usage', !!usage.data]
+	];
 
 	return {
 		database,
 		migrations,
 		env,
 		scrapeRuns: runs,
-		pendingSuggestions: suggestions.data?.length ?? 0,
-		problems: healthProblems(env, migrations, database),
+		pendingSuggestions,
+		problems,
 		sourceStatus,
-		// A failure needs someone only while an area still uses the source and it is not paused.
-		failingSources: sourceStatus.filter((s) => s.state === 'failing').map((s) => s.source),
-		jobRuns: jobRuns.data ?? [],
-		failingStages: failingStages(jobRuns.data ?? [])
+		failingSources,
+		jobRuns: stageRuns,
+		failingStages: failingStages(stageRuns),
+		lastRunAt,
+		attention: attentionItems(
+			{
+				health: problems,
+				lastRunAt,
+				failingSources: failingSources.length,
+				failingStages: failingStages(stageRuns).length,
+				alertsFailed: !!lastAlertRun?.errors,
+				quotas,
+				pendingSuggestions,
+				householdsWithoutAreas: households.data?.filter((h) => h.areas.length === 0).length ?? null
+			},
+			now
+		),
+		unread: reads.filter(([, read]) => !read).map(([part]) => part),
+		// Only the overview shows these; nested so a section's own keys can't clash.
+		overview: {
+			households: households.data ?? null,
+			lastAlertRun,
+			usage: usage.data ?? null,
+			quotas
+		}
 	};
 };

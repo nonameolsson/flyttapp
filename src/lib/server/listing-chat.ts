@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+	convertToModelMessages,
 	isStepCount,
 	streamText,
 	tool,
@@ -9,7 +10,9 @@ import {
 } from 'ai';
 import { areaFromRow } from '#lib/area.ts';
 import { isValidTimeZone } from '#lib/alerts.ts';
+import { answeredActions } from '#lib/listings/ask-actions.ts';
 import {
+	chatHistory,
 	chatInstructions,
 	clipDescription,
 	filterListings,
@@ -27,6 +30,7 @@ import { summaryIn } from '#lib/listings/summary.ts';
 import { currentStatus } from '#lib/listings/status.ts';
 import { scoreListing } from '#lib/scoring.ts';
 import { aiModel, describeError } from '#lib/server/ai.ts';
+import { actionApproval, actionTools } from '#lib/server/listing-actions.ts';
 import { conditionFor } from '#lib/server/listing-condition.ts';
 import { textHash } from '#lib/server/listing-summary.ts';
 import { loadCommute } from '#lib/server/places.ts';
@@ -34,15 +38,16 @@ import type { Database } from '#lib/supabase/database.types.ts';
 
 /**
  * "Ask your listings" (issue #23, spec 7.17): one streamed chat answer, with
- * tools that read the household's listings, statuses and notes. Everything is
- * read through the member's own client (`locals.supabase`), so row-level
- * security keeps the model to the household's data; there is no admin client
- * here. The chat is read-only and nothing of it is stored.
+ * tools that read the household's listings, statuses and notes, and tools that
+ * suggest a change the member approves first (issue #157, `listing-actions.ts`).
+ * Everything goes through the member's own client (`locals.supabase`), so
+ * row-level security keeps the model to the household's data; there is no
+ * admin client here. Nothing of the chat is stored.
  */
 
 type Client = SupabaseClient<Database>;
 
-const FALLBACK_TIME_ZONE = 'Europe/Stockholm';
+export const FALLBACK_TIME_ZONE = 'Europe/Stockholm';
 /** Listings loaded per question, like the feed. */
 const LISTING_LIMIT = 500;
 /** Notes one search_notes call answers with. */
@@ -176,7 +181,7 @@ function nameOf(data: ChatData, id: string | null): string {
 	return (id && data.names.get(id)) || 'a former member';
 }
 
-/** The tools the model answers with. Each reads as the member; none writes. */
+/** The tools the model looks things up with. Each reads as the member; none writes. */
 export function chatTools(supabase: Client, data: ChatData) {
 	const known = new Set(data.listings.map((l) => l.id));
 	return {
@@ -279,6 +284,25 @@ export function chatTools(supabase: Client, data: ChatData) {
 	} satisfies ToolSet;
 }
 
+/**
+ * The chat the page sent, for the model: it ends with a question, or with the
+ * member's answers to the changes the last answer suggested. Those go along
+ * with what came of them, so the model can go on from there. Null when it is
+ * neither.
+ */
+export async function chatMessages(messages: unknown): Promise<ModelMessage[] | null> {
+	const answered = answeredActions(messages);
+	if (!answered) return chatHistory(messages);
+	const history = chatHistory((messages as unknown[]).slice(0, -1));
+	if (!history) return null;
+	try {
+		return [...history, ...(await convertToModelMessages([answered]))];
+	} catch (error) {
+		console.error('Reading the answered chat actions failed', describeError(error));
+		return null;
+	}
+}
+
 export type ChatRequest = {
 	supabase: Client;
 	data: ChatData;
@@ -296,7 +320,7 @@ export type ChatRequest = {
 export function streamListingChat(request: ChatRequest) {
 	const model = request.model ?? aiModel('small');
 	if (!model) return null;
-	const tools = chatTools(request.supabase, request.data);
+	const tools = { ...chatTools(request.supabase, request.data), ...actionTools };
 	const result = streamText({
 		model,
 		instructions: chatInstructions({
@@ -308,6 +332,7 @@ export function streamListingChat(request: ChatRequest) {
 		}),
 		messages: request.messages,
 		tools,
+		toolApproval: actionApproval(request.data),
 		stopWhen: isStepCount(MAX_CHAT_STEPS),
 		timeout: CHAT_TIMEOUT_MS,
 		maxOutputTokens: CHAT_MAX_OUTPUT_TOKENS,

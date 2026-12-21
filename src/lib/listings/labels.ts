@@ -118,6 +118,15 @@ export function formatDateTime(value: string, timeZone: string): string {
 	});
 }
 
+/** A date and time with its weekday, where the member must see that the day is right. */
+export function formatWeekdayTime(value: string, timeZone: string): string {
+	return new Date(value).toLocaleString(locale(), {
+		timeZone,
+		dateStyle: 'full',
+		timeStyle: 'short'
+	});
+}
+
 /** The calendar day (YYYY-MM-DD) of an instant or date in a time zone. */
 function dayIn(value: string, timeZone: string): string {
 	if (value.length === 10) return value;

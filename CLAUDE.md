@@ -252,6 +252,15 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   listings, status history and notes in `src/lib/server/listing-chat.ts`
   (as the member, RLS) and the filtering, instructions and the answer's
   Markdown subset in `src/lib/listings/ask.ts`. Nothing of a chat is stored.
+  It can also suggest a status, a viewing time or a note (issue #157):
+  `src/lib/server/listing-actions.ts` holds those tools (without `execute`:
+  the chat only suggests) and `actionApproval()`, which asks for the member's
+  tap on `ActionCard.svelte`. The tap saves through `listings/ask/changes`
+  (`saveAction()`, which also undoes), and its outcome goes into the chat as the
+  tool's result; `src/lib/listings/ask-actions.ts` has the input, the outcome
+  and the cards' state. A new tool that writes must be listed in
+  `actionApproval()`. Saves go through `src/lib/server/listing-changes.ts`,
+  shared with the feed and listing page.
   The third is wishes from a description (issue #158): on the wizard's
   wishes step and under Sökning > Önskemål a member describes what they want,
   `src/lib/server/describe-wishes.ts` (the `describe` form action on both
@@ -326,6 +335,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   with route ids (e.g. `resolve('/(app)/settings')`) for links.
 - Talk to Supabase from the server (`locals.supabase`, which acts as the user
   so RLS applies). Use `createAdminClient()` only where RLS must be bypassed.
+- An `admin_*` function that changes something logs it with
+  `private.log_admin_action()` (issue #122): add the action to
+  `admin_action`'s check, `AdminActionName` and `src/lib/admin-log.ts`, and
+  store ids only. Admin > Översikt shows the latest and `/admin/log` all
+  of them (`ActionLog.svelte`).
 - Database functions raise short error codes (e.g. `household_full`); map them
   to UI text in `src/lib/errors.ts`.
 - New tables: enable RLS, scope rows to the household with
@@ -390,6 +404,11 @@ before any write to production (data, schema, env vars, deploys).
   summaries) also leaves a `job_run` row with its counts and errors
   (`recordStage()` in `src/lib/server/job-runs.ts`, issue #118), shown on
   Admin > Översikt.
+- **What needs an admin** is decided in one place, `attentionItems()` in
+  `src/lib/admin-attention.ts`, computed in the admin layout: the overview's
+  slips list it and the section menu counts it. A check that could not be
+  read is named in `unread`, so the page never says all is well on a failed
+  read. Add a new check there.
 - **Usage and quotas** (issue #123) are on Admin > Översikt:
   `admin_usage()` gives sign-ups per week, active households and push
   members; OpenRouteService calls are counted per UTC day in `api_usage`

@@ -139,12 +139,12 @@ describe('healthProblems', () => {
 			cron_jobs: [{ active: false }],
 			http_responses: [{ status_code: 502, timed_out: false, error: null }]
 		});
-		expect(problems).toEqual({ env: 1, migrations: 1, cron: true, http: true, total: 4 });
+		expect(problems).toEqual({ env: 1, migrations: 1, cron: true, http: true });
 	});
 
 	it('does not count what it cannot know', () => {
 		const problems = healthProblems(env, checkMigrations(['1_a.sql'], null), null);
-		expect(problems).toEqual({ env: 1, migrations: 0, cron: false, http: false, total: 1 });
+		expect(problems).toEqual({ env: 1, migrations: 0, cron: false, http: false });
 	});
 
 	it('is quiet when the job runs and answers', () => {
@@ -152,7 +152,7 @@ describe('healthProblems', () => {
 			cron_jobs: [{ active: true }],
 			http_responses: [{ status_code: 200, timed_out: false, error: null }]
 		});
-		expect(problems.total).toBe(0);
+		expect(problems).toEqual({ env: 0, migrations: 0, cron: false, http: false });
 	});
 });
 
