@@ -205,6 +205,43 @@ export type AdminUser = {
 	is_self: boolean;
 };
 
+/** What an admin can do that is logged (admin_action.action, issue #122). */
+export type AdminActionName =
+	| 'create_household'
+	| 'remove_household'
+	| 'cancel_invitation'
+	| 'add_search_area'
+	| 'update_search_area'
+	| 'remove_search_area'
+	| 'add_landlord'
+	| 'update_landlord'
+	| 'remove_landlord'
+	| 'add_suggested_landlord'
+	| 'decline_landlord_suggestion'
+	| 'remove_listing'
+	| 'restore_listing'
+	| 'split_listing'
+	| 'add_admin'
+	| 'remove_admin'
+	| 'pause_source'
+	| 'resume_source'
+	| 'set_ai_enabled';
+
+/** One logged admin action (public.admin_actions(), issue #122). */
+export type AdminAction = {
+	id: string;
+	created_at: string;
+	action: AdminActionName;
+	/** Null when the admin's account is deleted. */
+	admin_name: string | null;
+	target_id: string | null;
+	/** The target's name now; null when it is gone or has none. */
+	target_name: string | null;
+	/** The household a search area belongs to, while it exists. */
+	household_name: string | null;
+	details: { enabled?: boolean; result?: string; household_id?: string };
+};
+
 /** One household as the admin page sees it (public.admin_overview()). */
 export type AdminHousehold = {
 	id: string;
@@ -1207,6 +1244,7 @@ export type Database = {
 				Args: { p_email: string };
 				Returns: { result: 'deleted' } | { result: 'account'; user_id: string };
 			};
+			admin_actions: { Args: { p_limit?: number }; Returns: AdminAction[] };
 			admin_admins: {
 				Args: never;
 				Returns: AdminUser[];

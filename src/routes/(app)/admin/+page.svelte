@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { isFetched } from '#lib/landlords.ts';
 	import { latestBySource } from '#lib/admin.ts';
+	import { adminActionLabel, adminActionTarget } from '#lib/admin-log.ts';
 	import { latestByStage } from '#lib/job-runs.ts';
 	import { stageLabel } from '#lib/stage-errors.ts';
 	import { sourceLabel } from '#lib/listings/labels.ts';
@@ -303,6 +304,34 @@
 	</ul>
 </section>
 
+<section class="log" aria-labelledby="admin-log">
+	<h2 id="admin-log">{m.admin_log_title()}</h2>
+	<p class="muted small">{m.admin_log_hint()}</p>
+	{#if !data.actions}
+		<p class="muted">{m.admin_log_failed()}</p>
+	{:else if data.actions.length === 0}
+		<p class="muted">{m.admin_log_empty()}</p>
+	{:else}
+		<ul class="ledger">
+			{#each data.actions as row (row.id)}
+				{@const target = adminActionTarget(row, source)}
+				<li>
+					<div class="entry">
+						<p>
+							<strong>{adminActionLabel(row)}</strong>
+							{#if target}<span class="target">{target}</span>{/if}
+						</p>
+						<p class="muted small">
+							{row.admin_name ?? m.admin_log_unknown_admin()} ·
+							<time datetime={row.created_at}>{formatTime(row.created_at)}</time>
+						</p>
+					</div>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+</section>
+
 <style>
 	.attention {
 		margin-bottom: 1rem;
@@ -431,11 +460,31 @@
 		}
 	}
 
-	.usage {
+	.entry {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.1rem 1rem;
+		padding: 0.6rem 1rem;
+	}
+
+	.entry p {
+		margin: 0;
+	}
+
+	.target {
+		margin-left: 0.35rem;
+		overflow-wrap: anywhere;
+	}
+
+	.usage,
+	.log {
 		margin-top: 1.75rem;
 	}
 
-	.usage > h2 {
+	.usage > h2,
+	.log > h2 {
 		margin: 0 0 0.5rem;
 	}
 
