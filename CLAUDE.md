@@ -300,6 +300,13 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   fallback. A share made while signed out is kept in a cookie through sign-in
   (`src/lib/server/return-path.ts`); iPhone uses a Shortcut
   (`docs/ios-shortcut.md`).
+  The eighth is the summary of a comparison (issue #161, spec 7.3): "Sammanfatta
+  skillnaderna" on `src/routes/(app)/compare/` posts `?/summarize`;
+  `src/lib/listings/compare-rows.ts` builds the table's rows once for the page
+  and the prompt, `src/lib/listings/compare-summary.ts` holds the prompt and
+  the checks (every claim names a row), and `src/lib/server/compare.ts` loads
+  it all, with the other member's weights from `compare_preferences()`.
+  Nothing is saved.
   Admin > AI (`src/routes/(app)/admin/ai/`) has the off switch
   (`app_setting.ai_enabled`, read by `aiSwitchedOn()`), the summary counts
   (`admin_ai_overview()`) and `remakeListingSummary()`.

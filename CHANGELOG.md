@@ -12,6 +12,16 @@ Tryck på en bricka för att öppna bostaden. Under svaret får du också ett pa
 
 Spec: 7.17.
 
+## 2026-12-21 — Added — Skillnaderna i korthet när ni jämför
+
+Tryck på Sammanfatta skillnaderna när du jämför bostäder, så skriver AI några meningar om det som spelar roll för er båda.
+
+Varje mening har en länk till raden i tabellen den bygger på. Den väger in er högsta hyra, era reglage, restiderna och era betyg, och inget sparas. Tabellen visar nu också den andras poäng, skick, restider och vad ni är överens och oense om efter visningen.
+
+Bostädernas namn följer med när du bläddrar, och det som är lika för alla är samlat under tabellen. En hyra över din gräns är markerad, och dina val är kvar när du går tillbaka till sparade.
+
+Spec: 7.3.
+
 ## 2026-12-21 — Improved — Spara, dölj och ångra på bostadens sida
 
 Spara, dölj eller skriv till hyresvärden direkt från nyckelbrickan överst på bostadens sida, och ångra om det blev fel.
