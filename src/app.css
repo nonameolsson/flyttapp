@@ -895,7 +895,8 @@ details[open] > summary::before {
 	transform: none;
 }
 
-input[type='checkbox'] {
+input[type='checkbox'],
+input[type='radio'] {
 	width: auto;
 	margin-top: 0.3rem;
 }
@@ -2193,6 +2194,11 @@ p {
 	.ticket-facts {
 		grid-template-columns: repeat(3, 1fr);
 	}
+}
+
+/* A ticket with two facts keeps two columns: an empty third cell would show the keyline. */
+.ticket-facts:has(> :nth-child(2):last-child) {
+	grid-template-columns: repeat(2, 1fr);
 }
 
 .settings-sheet {
