@@ -204,6 +204,13 @@
 		(slip ?? bodyLabel)?.focus();
 	}
 
+	/** Puts the notice away and keeps the text as it is; the steps back go with it. */
+	async function keepText() {
+		undo = [];
+		await tick();
+		bodyLabel?.focus();
+	}
+
 	// ---- Copying and opening ----
 
 	/** Set once the member copied the message or opened it somewhere. */
@@ -626,10 +633,18 @@
 
 	<!-- Right above the text it is about, and near the choice that changed it. -->
 	{#if lastStep}
-		<div class="undo-slip" tabindex="-1" bind:this={slip}>
+		<div class="text-undo" tabindex="-1" bind:this={slip}>
 			<span>{lastStep.reason === 'draft' ? m.message_ai_done() : m.message_refilled()}</span>
 			<button type="button" class="link" onclick={takeBack}>
 				{lastStep.reason === 'draft' ? m.message_ai_undo() : m.message_undo()}
+			</button>
+			<button
+				type="button"
+				class="link close"
+				aria-label={m.feed_notice_close()}
+				onclick={keepText}
+			>
+				<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" /></svg>
 			</button>
 		</div>
 	{/if}
@@ -959,7 +974,7 @@
 
 	/* Thumb-sized hit areas that keep the words aligned with the text around them. */
 	.attach-offer button,
-	.undo-slip button,
+	.text-undo button,
 	.choices-line button,
 	.sent-actions .link,
 	.ai-draft .uses button {
@@ -1109,11 +1124,50 @@
 		border-color: var(--color-keyline);
 	}
 
-	.undo-slip {
+	/* In the page, above the text it is about. Not the feed's .undo-slip, which
+	   is fixed to the bottom of the screen. */
+	.text-undo {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 0 0.75rem;
 		margin: 0 0 0.5rem;
+		padding: 0.25rem 0.35rem 0.25rem 0.75rem;
+		background: var(--color-surface);
+		border: 1px solid var(--color-keyline);
+		border-radius: var(--radius);
 	}
 
-	.undo-slip:focus-visible {
+	/* The words take the first row; undo sits under them, close in the corner. */
+	.text-undo button:not(.close) {
+		grid-row: 2;
+		justify-self: start;
+		margin-inline-start: -0.5rem;
+		font-weight: 700;
+	}
+
+	.text-undo button.close {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		grid-row: 1;
+		grid-column: 2;
+		align-self: start;
+		min-width: 2.75rem;
+		margin: 0;
+		color: var(--color-muted);
+	}
+
+	.text-undo .close svg {
+		width: 0.7rem;
+		height: 0.7rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.75;
+		stroke-linecap: round;
+	}
+
+	.text-undo:focus-visible {
 		outline: 2px solid var(--color-keyline);
 		outline-offset: 2px;
 	}

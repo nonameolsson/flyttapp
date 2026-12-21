@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Fixed — AI-utkastets ruta ligger inte längre i vägen
+
+Rutan om att texten är ett utkast från AI ligger nu ovanför meddelandet i stället för att täcka sidan.
+
+Du kan stänga den med krysset när du vill behålla utkastet. Ångra utkastet finns kvar i rutan tills du stänger den. Detsamma gäller rutan som visas när du byter mall eller språk.
+
+Spec: 7.6.
+
 ## 2026-12-21 — Improved — Spara medan du tittar på bilderna
 
 Under bilderna i full storlek står din poäng, hyran och adressen, och du kan spara bostaden utan att stänga bilderna.
