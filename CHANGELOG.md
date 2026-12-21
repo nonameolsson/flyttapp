@@ -10,6 +10,8 @@ Flödet går inte längre att dra i sidled på en smal telefon, och flikraden vi
 
 Brickans knappar bryts till en ny rad när de inte får plats, och Saknar uppgifter är lättare att träffa. När du öppnar poängen står det också vad Bra matchning och månadskostnaden betyder.
 
+PR: #153.
+
 ## 2026-12-21 — Added — Daglig sammanfattning av nya bostäder
 
 Få en notis om dagen med alla nya bostäder i stället för, eller utöver, en notis per bostad.
