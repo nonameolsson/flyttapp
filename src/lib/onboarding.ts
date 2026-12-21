@@ -20,6 +20,16 @@ export const FOUNDER_STEPS: readonly WizardStep[] = [
 	'invite',
 	'device'
 ];
+/**
+ * Set on this device when a member who finished the wizard opens it again
+ * from Settings > Account (a replay). Their `profile.onboarded_at` stays
+ * set, so the app keeps working on every other device; the cookie only lets
+ * this device into the wizard and offers a way back. Cleared when they
+ * leave it. A new member never has it, so their wizard has no way around
+ * the steps.
+ */
+export const RESTART_COOKIE = 'onboarding_restart';
+
 export const INVITED_STEPS: readonly WizardStep[] = ['name', 'home', 'device'];
 
 /** Steps that must be answered before the member may go past them. */
@@ -35,6 +45,19 @@ export type WizardState = {
 	/** The member's own name, when set. */
 	displayName: string | null;
 };
+
+/**
+ * Whether the member takes the founder's steps (household, town, invite):
+ * they created the household, or its creator is no longer in it, so the
+ * member who stayed looks after it now.
+ */
+export function isFounder(
+	createdBy: string | null,
+	me: string,
+	memberIds: readonly string[]
+): boolean {
+	return createdBy === me || createdBy === null || !memberIds.includes(createdBy);
+}
 
 export function wizardSteps(state: Pick<WizardState, 'founder'>): readonly WizardStep[] {
 	return state.founder ? FOUNDER_STEPS : INVITED_STEPS;
@@ -98,6 +121,15 @@ export function previousStep(steps: readonly WizardStep[], step: WizardStep): Wi
 
 export function isOptional(step: WizardStep): boolean {
 	return !REQUIRED.has(step) && step !== 'name';
+}
+
+/**
+ * Whether a step offers Skip: an optional step, or a required one the data
+ * already answers (a replay, or coming back with Back), which a member can
+ * keep as it is without saving it again.
+ */
+export function canSkip(step: WizardStep, state: WizardState): boolean {
+	return isOptional(step) || answered(step, state);
 }
 
 /**

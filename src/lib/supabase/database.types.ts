@@ -343,6 +343,9 @@ export type Database = {
 					digest_time: string;
 					/** Set by the database when the member leaves digest-only mode. */
 					instant_alerts_from: string | null;
+					/** The member's last message template and language (spec 7.6); null: the defaults. */
+					message_template_id: string | null;
+					message_language: Language | null;
 					updated_at: string;
 				};
 				Insert: never;
@@ -1377,7 +1380,9 @@ export type NotificationKind =
 	/** A followed landlord's vacancy page changed without a new listing (issue #51). */
 	| 'vacancy_page'
 	/** The daily digest of new listings (spec 7.4). */
-	| 'digest';
+	| 'digest'
+	/** The other member's replay of the setup steps renamed the household or changed its town (spec 7.1). */
+	| 'household_changed';
 
 export type NotificationRow = {
 	id: string;

@@ -14,6 +14,32 @@ Allt går att ångra längst ner på skärmen, även Spara och Rensa allt, och D
 
 Spec: 7.2. PR: #166.
 
+## 2026-12-21 — Improved — Meddelandet till hyresvärden
+
+Meddelandet på en bostad minns din mall och ditt språk och visar hela brevet först.
+
+Mall, språk och länk ligger på en rad ovanför texten, och nästa bostad börjar med den mall och det språk du senast kopierade med. Kopiera och öppna hos annonsen öppnar bara annonsen när texten verkligen är kopierad. Byter du länk byts den i din egen text, och appen säger till när länken snart slutar gälla. Efter Spara som skickat stämplas meddelandet som skickat, med status Ansökt, och Nej, inte än stänger frågan.
+
+Spec: 7.6.
+
+## 2026-12-21 — Added — Skriv ansökan med AI
+
+Låt AI skriva om meddelandet till hyresvärden till en personlig ansökan för just den bostaden.
+
+Tryck på Skriv med AI under meddelandet på en bostad och välj vilka uppgifter AI får använda, från början samma som i er sparade sammanfattning. Utkastet hamnar i rutan på meddelandets språk, och du läser och ändrar det innan du skickar, eller ångrar det. Bara meddelandet, annonsen och uppgifterna du valt skickas till AI-tjänsten, och inget sparas. Byter du mall, språk eller länk kan du ångra det, och texten finns kvar om du går till annonsen för att klistra in den. Huvudknappen kopierar meddelandet och öppnar annonsen i ett steg, och Skriv till hyresvärden överst på bostaden tar dig dit.
+
+Spec: 7.6.
+
+## 2026-12-21 — Added — Visa introduktionen igen
+
+Gå igenom de första stegen en gång till utan att ta bort kontot.
+
+Tryck på Visa introduktionen under Inställningar > Konto, eller gå direkt till ett steg därifrån. Det du har sparat står ifyllt, steg du redan svarat på kan du hoppa över, och Avsluta introduktionen tar dig tillbaka när du vill.
+
+Inget raderas. Byter du hushållets namn eller ort gäller det er båda och den andra får en notis, och en ny ort hämtar från sina egna hyresvärdar. Dina andra enheter påverkas inte.
+
+Spec: 7.1.
+
 ## 2026-12-21 — Fixed — Tydligare tips i tomma fält
 
 Den ljusa hjälptexten i tomma fält, som exemplet i sökfältet, är lättare att läsa, särskilt i mörkt läge.
