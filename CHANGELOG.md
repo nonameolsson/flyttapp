@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Improved — Skicket bedöms av AI
+
+AI läser annonsens text och första bilder och bedömer bostadens skick, så att poängen inte bara går på ord som nyrenoverad.
+
+Tryck på poängen på en bostads sida för att se varför: en mening, orden i annonsen och vilka bilder det bygger på. Nya bostäder bedöms när de hämtas och de som redan finns efter hand. Tills dess, och när AI är avstängt, går poängen på orden i texten som förut.
+
+Spec: 7.2.
+
 ## 2026-12-21 — Improved — Se vad som saknas i poängen
 
 På en bostads sida står det nu vid poängen hur många uppgifter som saknas, som i flödet.

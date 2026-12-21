@@ -479,6 +479,22 @@
 										? m.feed_breakdown_unused()
 										: m.feed_breakdown_weight({ weight: factor.weight })}
 								</span>
+								{#if factor.factor === 'condition' && data.conditionReason && !factor.unused}
+									<!-- What the AI's rating rests on (issue #18). -->
+									<span class="hint reason">
+										{m.condition_ai_reason({ reason: data.conditionReason.reason })}
+										{#each data.conditionReason.phrases as phrase (phrase)}
+											<q class="muted">{phrase}</q>
+										{/each}
+										{#if data.conditionReason.photos.length > 0}
+											<span class="muted">
+												{m.condition_ai_photos({
+													photos: data.conditionReason.photos.join(', ')
+												})}
+											</span>
+										{/if}
+									</span>
+								{/if}
 							</li>
 						{/each}
 					</ul>
@@ -1329,6 +1345,18 @@
 	.score-why .hint {
 		display: block;
 		font-size: 0.8rem;
+	}
+
+	/* Under its factor, across all three columns */
+	.score-why .reason {
+		grid-column: 1 / -1;
+		margin: -0.2rem 0 0.2rem;
+		overflow-wrap: anywhere;
+	}
+
+	.score-why .reason q {
+		display: block;
+		font-style: italic;
 	}
 
 	.score-why li.off > span {

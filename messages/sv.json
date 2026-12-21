@@ -1048,7 +1048,7 @@
 	"privacy_sharing_links": "En hyresvärd ser bara de ekonomifält du väljer, och bara via en delningslänk du skapar. Länken går ut och kan återkallas.",
 	"privacy_sharing_processors": "Uppgifterna lagras hos Supabase (databas och inloggning) och appen körs hos Vercel, båda i EU (Frankfurt). De behandlar uppgifterna för appens räkning.",
 	"privacy_sharing_push": "Aviseringar går via din webbläsares pushtjänst (till exempel Apple, Google eller Mozilla).",
-	"privacy_sharing_ai": "När du använder AI-funktionerna skickas det som behövs till Anthropic: annonsens text, dina frågor om bostäderna, det du skriver när du beskriver vad du söker och, när du låter AI skriva en ansökan, meddelandet och bara de ekonomiuppgifter du kryssar i. Personnummer och bankuppgifter skickas aldrig.",
+	"privacy_sharing_ai": "När du använder AI-funktionerna skickas det som behövs till Anthropic: annonsens text och bilder, dina frågor om bostäderna, det du skriver när du beskriver vad du söker och, när du låter AI skriva en ansökan, meddelandet och bara de ekonomiuppgifter du kryssar i. Personnummer och bankuppgifter skickas aldrig.",
 	"privacy_cookies_title": "Kakor",
 	"privacy_cookies": "Appen använder bara de kakor som behövs: en för inloggningen och en för språket. Ingen spårning och ingen statistik från tredje part.",
 	"privacy_retention_title": "Hur länge",
@@ -1897,5 +1897,8 @@
 	"message_choices_no_link": "ingen länk",
 	"message_choices_link": "länk {name}",
 	"message_email_copied": "Texten är kopierad, eftersom den är för lång för en e-postlänk. Klistra in den i mejlet.",
-	"message_shortcut_hint": "Ctrl + Enter (⌘ + Enter på Mac) kopierar texten."
+	"message_shortcut_hint": "Ctrl + Enter (⌘ + Enter på Mac) kopierar texten.",
+	"condition_ai_reason": "AI: {reason}",
+	"condition_ai_photos": "Bild: {photos}",
+	"admin_stage_conditions": "AI-bedömt skick"
 }

@@ -1048,7 +1048,7 @@
 	"privacy_sharing_links": "A landlord sees only the finance fields you choose, and only through a share link you create. The link expires and can be revoked.",
 	"privacy_sharing_processors": "The data is stored with Supabase (database and sign-in) and the app runs on Vercel, both in the EU (Frankfurt). They process it on the app's behalf.",
 	"privacy_sharing_push": "Notifications go through your browser's push service (for example Apple, Google or Mozilla).",
-	"privacy_sharing_ai": "When you use the AI features, what they need is sent to Anthropic: the listing's text, your questions about the listings, what you write when you describe what you are looking for and, when you let AI write an application, the message and only the finance details you tick. Personal identity numbers and bank details are never sent.",
+	"privacy_sharing_ai": "When you use the AI features, what they need is sent to Anthropic: the listing's text and photos, your questions about the listings, what you write when you describe what you are looking for and, when you let AI write an application, the message and only the finance details you tick. Personal identity numbers and bank details are never sent.",
 	"privacy_cookies_title": "Cookies",
 	"privacy_cookies": "The app uses only the cookies it needs: one for signing in and one for the language. No tracking and no third-party analytics.",
 	"privacy_retention_title": "How long",
@@ -1897,5 +1897,8 @@
 	"message_choices_no_link": "no link",
 	"message_choices_link": "link {name}",
 	"message_email_copied": "The text is copied, because it is too long for an email link. Paste it into the email.",
-	"message_shortcut_hint": "Ctrl + Enter (⌘ + Enter on a Mac) copies the text."
+	"message_shortcut_hint": "Ctrl + Enter (⌘ + Enter on a Mac) copies the text.",
+	"condition_ai_reason": "AI: {reason}",
+	"condition_ai_photos": "Photos: {photos}",
+	"admin_stage_conditions": "AI condition ratings"
 }

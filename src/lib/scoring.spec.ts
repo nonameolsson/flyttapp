@@ -168,6 +168,12 @@ describe('scoreListing', () => {
 		expect(c(renovated).value).toBeGreaterThan(c(worn).value);
 		expect(c(yearOnly)).toMatchObject({ value: 1, missing: false });
 		expect(c(listing({ condition: 'poor' })).value).toBeCloseTo(0.1);
+		// The AI's rating is used as it is, before the year (issue #18).
+		expect(c(listing({ condition: 0.35 })).value).toBeCloseTo(0.35);
+		expect(c(listing({ condition: 0.35, build_year: NOW.getUTCFullYear() })).value).toBeCloseTo(
+			0.7 * 0.35 + 0.3
+		);
+		expect(c(listing({ condition: null, title: 'Nyrenoverad' })).missing).toBe(true);
 	});
 
 	it('scores garden above balcony above neither', () => {

@@ -264,6 +264,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `src/lib/listings/draft.ts` (prompt, form, checks) and
   `src/lib/server/application-draft.ts` (as the member, finance facts only
   from `preview_summary()` for the ticked fields). Nothing is saved.
+  The fifth is the condition rating (issue #18, spec 6): `src/lib/listings/condition.ts`
+  (levels and their values, prompt, checks) and `src/lib/server/listing-condition.ts`
+  (rated from the text and first photos by `runConditions()` before the
+  alerts, kept in `listing_condition`). Scoring never reads the table:
+  whoever loads listings to score passes `conditionFor()` (or
+  `withConditions()`) as `condition`, which falls back to `detectCondition()`.
   Admin > AI (`src/routes/(app)/admin/ai/`) has the off switch
   (`app_setting.ai_enabled`, read by `aiSwitchedOn()`), the summary counts
   (`admin_ai_overview()`) and `remakeListingSummary()`.
@@ -358,7 +364,7 @@ before any write to production (data, schema, env vars, deploys).
   push alerts (`alert` rows) and reminders (`reminder` rows). It answers 502
   only when every source failed; its JSON answer (`results`, `alerts`,
   `reminders`) lands in `net._http_response`. Every stage after the fetch (travel
-  times, alerts, reminders, queue reminders, vacancy pages, pruning, AI
+  times, condition ratings, alerts, reminders, queue reminders, vacancy pages, pruning, AI
   summaries) also leaves a `job_run` row with its counts and errors
   (`recordStage()` in `src/lib/server/job-runs.ts`, issue #118), shown on
   Admin > Översikt.
