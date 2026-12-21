@@ -87,6 +87,23 @@ describe('sourceHealth', () => {
 		expect(health).toEqual({ failingSources: [], lastFetchedAt: '2026-12-19T10:00:00Z' });
 	});
 
+	it('clears a failure once the source is paused, without counting it as a fetch', () => {
+		const health = sourceHealth(
+			[
+				run({
+					source: 'boio',
+					keys: ['simrishamn'],
+					skipped: 'paused',
+					finished_at: '2026-12-19T12:00:00Z'
+				}),
+				run({ source: 'boio', errors: 'HTTP 500', keys: ['simrishamn'] }),
+				run({ source: 'qasa', keys: ['se/simrishamn'], finished_at: '2026-12-19T11:00:00Z' })
+			],
+			[SIMRISHAMN]
+		);
+		expect(health).toEqual({ failingSources: [], lastFetchedAt: '2026-12-19T11:00:00Z' });
+	});
+
 	it('has nothing to report without areas', () => {
 		expect(sourceHealth([run({ source: 'qasa', keys: ['se/simrishamn'] })], [])).toEqual({
 			failingSources: [],
