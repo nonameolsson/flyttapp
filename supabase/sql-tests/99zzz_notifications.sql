@@ -89,3 +89,10 @@ select test.assert_raises(
 	'anonymous visitors cannot read notifications'
 );
 reset role;
+
+-- A replay of the setup steps tells the other member that the household's
+-- name or town changed (spec 7.1).
+set role service_role;
+insert into public.notification (user_id, kind, title, body, url) values
+	('00000000-0000-0000-0000-00000000000a', 'household_changed', 'Bo nytt i Ystad', 'Carl ändrade hushållets ort.', '/search/areas');
+reset role;

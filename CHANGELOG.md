@@ -10,6 +10,16 @@ Tryck på en bild på en bostads sida för att se den över hela skärmen.
 
 Lappen på första bilden säger hur många bilder bostaden har, och en bostad utan bilder säger det. Svep eller använd pilarna för att bläddra. Stäng med krysset, genom att dra bilden nedåt, med telefonens tillbaka eller genom att trycka bredvid bilden; du kommer tillbaka till bilden du tittade på. Appen hämtar en större version av bilden där källan har en, i den storlek skärmen behöver, och visar den mindre bilden medan den större laddar.
 
+## 2026-12-21 — Added — Visa introduktionen igen
+
+Gå igenom de första stegen en gång till utan att ta bort kontot.
+
+Tryck på Visa introduktionen under Inställningar > Konto, eller gå direkt till ett steg därifrån. Det du har sparat står ifyllt, steg du redan svarat på kan du hoppa över, och Avsluta introduktionen tar dig tillbaka när du vill.
+
+Inget raderas. Byter du hushållets namn eller ort gäller det er båda och den andra får en notis, och en ny ort hämtar från sina egna hyresvärdar. Dina andra enheter påverkas inte.
+
+Spec: 7.1.
+
 ## 2026-12-21 — Fixed — Tydligare tips i tomma fält
 
 Den ljusa hjälptexten i tomma fält, som exemplet i sökfältet, är lättare att läsa, särskilt i mörkt läge.

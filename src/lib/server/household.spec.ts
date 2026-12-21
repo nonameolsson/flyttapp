@@ -5,7 +5,7 @@ vi.mock('#lib/server/supabase.ts', () => ({
 	createAdminClient: () => ({ from: () => ({ insert }) })
 }));
 
-const { leaveHousehold } = await import('./household.ts');
+const { leaveHousehold, notifyHouseholdChange } = await import('./household.ts');
 
 type Member = {
 	id: string;
@@ -79,5 +79,29 @@ describe('leaveHousehold', () => {
 		const { locals: l } = locals([SAM, ALEX], 'left');
 		expect(await leaveHousehold(l, false)).toEqual({ ok: true, result: 'left' });
 		error.mockRestore();
+	});
+});
+
+describe('notifyHouseholdChange', () => {
+	it('tells the other member, in their language', async () => {
+		const { locals: l } = locals([SAM, ALEX], null);
+		await notifyHouseholdChange(l, 'town', 'Ystad');
+		expect(insert).toHaveBeenCalledTimes(1);
+		const row = insert.mock.calls[0][0] as {
+			user_id: string;
+			kind: string;
+			title: string;
+			url: string;
+		};
+		expect(row.user_id).toBe('user-b');
+		expect(row.kind).toBe('household_changed');
+		expect(row.title).toContain('Ystad');
+		expect(row.url).toBe('/search/areas');
+	});
+
+	it('tells no one in a household of one', async () => {
+		const { locals: l } = locals([SAM], null);
+		await notifyHouseholdChange(l, 'name', 'Vårt hem');
+		expect(insert).not.toHaveBeenCalled();
 	});
 });

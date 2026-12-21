@@ -7,6 +7,7 @@
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import DeleteAccount from '#lib/account/DeleteAccount.svelte';
+	import type { WizardStep } from '#lib/onboarding.ts';
 	import { PASSWORD_MIN_LENGTH } from '#lib/password.ts';
 	import type { PageProps } from './$types';
 
@@ -54,6 +55,24 @@
 	});
 
 	let showPasswords = $state(false);
+
+	// Back from a replay of the setup steps: say it is done, once.
+	let replayDone = $state(false);
+	afterNavigate(() => {
+		if (page.url.searchParams.has('replay_done')) {
+			replayDone = true;
+			void replaceState(resolve('/(app)/settings/account'), page.state);
+		}
+	});
+
+	const stepLabels: Record<WizardStep, () => string> = {
+		household: m.onboarding_tag_household,
+		name: m.onboarding_tag_name,
+		town: m.onboarding_tag_town,
+		home: m.onboarding_tag_home,
+		invite: m.onboarding_tag_invite,
+		device: m.onboarding_tag_device
+	};
 
 	let emailProblem = $derived(form && 'emailProblem' in form ? form.emailProblem : null);
 	let emailSent = $derived(form && 'emailSent' in form ? form.emailSent : null);
@@ -237,6 +256,23 @@
 		<button type="submit" class="secondary">{m.password_save()}</button>
 	</form>
 </details>
+
+<section class="card restart-onboarding" aria-labelledby="restart-title">
+	<h2 id="restart-title">{m.onboarding_restart_title()}</h2>
+	<p class="muted">
+		{data.founder ? m.onboarding_restart_intro() : m.onboarding_restart_intro_invited()}
+	</p>
+	{#if replayDone}<p role="status" class="success">{m.onboarding_replay_done_note()}</p>{/if}
+	<form method="POST" action="?/restartOnboarding">
+		<button type="submit" class="secondary">{m.onboarding_restart_button()}</button>
+		<p class="restart-jump muted small">
+			{m.onboarding_restart_jump()}
+			{#each data.steps.slice(1) as step (step)}
+				<button type="submit" class="link" name="step" value={step}>{stepLabels[step]()}</button>
+			{/each}
+		</p>
+	</form>
+</section>
 
 <section class="card export-data" aria-labelledby="export-title">
 	<h2 id="export-title">{m.export_title()}</h2>
