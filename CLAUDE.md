@@ -252,7 +252,17 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   listings, status history and notes in `src/lib/server/listing-chat.ts`
   (as the member, RLS) and the filtering, instructions and the answer's
   Markdown subset in `src/lib/listings/ask.ts`. Nothing of a chat is stored;
-  the browser keeps it in memory (`askSession()`, `ask-session.svelte.ts`).
+  the browser keeps it in memory, saves in flight included (`askSession()`,
+  `ask-session.svelte.ts`).
+  It can also suggest a status, a viewing time or a note (issue #157):
+  `src/lib/server/listing-actions.ts` holds those tools (without `execute`:
+  the chat only suggests) and `actionApproval()`, which asks for the member's
+  tap on `ActionCard.svelte`. The tap saves through `listings/ask/changes`
+  (`saveAction()`, which also undoes), and its outcome goes into the chat as the
+  tool's result; `src/lib/listings/ask-actions.ts` has the input, the outcome
+  and the cards' state. A new tool that writes must be listed in
+  `actionApproval()`. Saves go through `src/lib/server/listing-changes.ts`,
+  shared with the feed and listing page.
   `src/lib/listings/ask-cards.ts` (issue #156) turns the tools' results into
   key tags for the listings an answer links to, and reads the follow-up
   questions off the answer's end (lines starting with `>>>`).

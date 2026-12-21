@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ActionCard } from './ask-actions.ts';
 import { askSession } from './ask-session.svelte.ts';
 
 const member = { id: 'member-1', household_id: 'household-1' };
@@ -40,5 +41,38 @@ describe('askSession', () => {
 		session.clear();
 		expect(session.chat.messages).toEqual([]);
 		expect(session.expanded.size).toBe(0);
+	});
+});
+
+describe('saving a suggested change', () => {
+	const action: ActionCard = {
+		toolCallId: 'call-1',
+		state: 'waiting',
+		preview: {} as ActionCard['preview'],
+		input: {},
+		listingId: 'listing-1',
+		change: { name: 'set_status', status: 'saved' }
+	};
+
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('says when it got no word that the change was saved', async () => {
+		vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')));
+		const session = askSession(member, false);
+		const saving = session.save(action);
+		expect(session.working).toBe(true);
+		await saving;
+		expect(session.working).toBe(false);
+		expect(session.attempts.get('call-1')).toBe('unsaved');
+	});
+
+	it('leaves a chat that was started over meanwhile alone', async () => {
+		vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ saved: true })));
+		const session = askSession(member, false);
+		const saving = session.save(action);
+		session.clear();
+		await saving;
+		expect(session.attempts.size).toBe(0);
+		expect(session.chat.messages).toEqual([]);
 	});
 });
