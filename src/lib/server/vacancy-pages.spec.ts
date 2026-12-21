@@ -1,10 +1,19 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { MockLanguageModelV4 } from 'ai/test';
 import { describe, expect, it, vi } from 'vitest';
 import type { Database, PendingVacancyPageRecipient } from '#lib/supabase/database.types.ts';
+// As in CI: no key, so nothing can reach the real API.
+vi.mock('$app/env/private', () => ({ ANTHROPIC_API_KEY: undefined }));
+
+import { createCallBudget } from './ai.ts';
 import type { PushOutcome, PushSender } from './push.ts';
 import type { SourceResult } from './sources/index.ts';
 import type { SourceAdapter } from './sources/types.ts';
-import { recordVacancyPages, sendVacancyPageNotices } from './vacancy-pages.ts';
+import {
+	describeVacancyPageChanges,
+	recordVacancyPages,
+	sendVacancyPageNotices
+} from './vacancy-pages.ts';
 
 // 13:07 in Stockholm: outside quiet hours.
 const DAY = new Date('2027-01-13T12:07:00Z');
@@ -31,7 +40,9 @@ function recipient(
 				id: 'change-1',
 				landlord_id: 'pahitte_fastigheter',
 				landlord: 'Påhitte Fastigheter',
-				detected_at: '2027-01-13T11:07:00Z'
+				detected_at: '2027-01-13T11:07:00Z',
+				summary_sv: null,
+				summary_en: null
 			}
 		]
 	};
@@ -87,7 +98,12 @@ function adapter(name: string, fingerprint?: string | null): SourceAdapter {
 		name: name as SourceAdapter['name'],
 		keyFor: () => name,
 		fetchListings: () => Promise.resolve([]),
-		...(fingerprint !== undefined ? { fingerprint: () => fingerprint } : {})
+		...(fingerprint !== undefined
+			? {
+					fingerprint: () => fingerprint,
+					pageText: () => (fingerprint ? 'Lediga lägenheter' : null)
+				}
+			: {})
 	};
 }
 
@@ -108,7 +124,8 @@ describe('recordVacancyPages', () => {
 		expect(rpc).toHaveBeenCalledWith('record_vacancy_page', {
 			p_landlord: 'pahitte_fastigheter',
 			p_hash: 'abc-def-1',
-			p_new: 0
+			p_new: 0,
+			p_text: 'Lediga lägenheter'
 		});
 	});
 
@@ -151,6 +168,18 @@ describe('sendVacancyPageNotices', () => {
 		});
 	});
 
+	it('says what changed when the AI described it, labelled as AI', async () => {
+		const told = recipient();
+		told.changes[0].summary_sv = 'En tvåa på Påhittegatan har lagts till.';
+		told.changes[0].summary_en = 'A two-room flat on Påhittegatan was added.';
+		const { admin } = fakeAdmin([told]);
+		const send = sender('sent');
+		await sendVacancyPageNotices(admin, send, DAY);
+		expect(send.mock.calls[0][1].body).toBe(
+			'En tvåa på Påhittegatan har lagts till. (sammanfattat av AI)'
+		);
+	});
+
 	it('holds notices during quiet hours without recording them', async () => {
 		const { admin, writes } = fakeAdmin([recipient()]);
 		const send = sender('sent');
@@ -177,5 +206,115 @@ describe('sendVacancyPageNotices', () => {
 			ids: ['claim-0']
 		});
 		expect(writes.some((w) => w.table === 'notification')).toBe(false);
+	});
+});
+
+const BEFORE = 'Lediga lägenheter\nUppdaterad 2027-01-12\nKontakta oss på telefon.';
+const AFTER =
+	'Lediga lägenheter\nUppdaterad 2027-01-13\nKontakta oss på telefon.\nTvå rum på Påhittegatan 3, hör av dig!';
+
+/** A model that answers `answer` as JSON, or fails. */
+function mockModel(
+	answer: unknown = {
+		summary_sv: 'En tvåa på Påhittegatan har lagts till.',
+		summary_en: 'A two-room flat on Påhittegatan was added.'
+	}
+) {
+	return new MockLanguageModelV4({
+		doGenerate: () =>
+			answer instanceof Error
+				? Promise.reject(answer)
+				: Promise.resolve({
+						content: [{ type: 'text', text: JSON.stringify(answer) }],
+						finishReason: { unified: 'stop', raw: undefined },
+						usage: {
+							inputTokens: {
+								total: 200,
+								noCache: 200,
+								cacheRead: undefined,
+								cacheWrite: undefined
+							},
+							outputTokens: { total: 30, text: 30, reasoning: undefined }
+						},
+						warnings: []
+					})
+	});
+}
+
+/** Just enough of the client for the changes to describe, recording each update. */
+function changesAdmin(rows: { id: string; before_text: string; after_text: string }[]) {
+	const updates: { id: unknown; value: Record<string, unknown> }[] = [];
+	const query = {
+		select: () => query,
+		is: () => query,
+		not: () => query,
+		gt: () => query,
+		order: () => query,
+		limit: () => Promise.resolve({ data: rows, error: null }),
+		update: (value: Record<string, unknown>) => ({
+			eq: (_: string, id: unknown) => {
+				updates.push({ id, value });
+				return Promise.resolve({ error: null });
+			}
+		})
+	};
+	const admin = { from: () => query } as unknown as SupabaseClient<Database>;
+	return { admin, updates };
+}
+
+describe('describeVacancyPageChanges', () => {
+	it('saves the sentence about what was added, sending only the changed text', async () => {
+		const { admin, updates } = changesAdmin([
+			{ id: 'change-1', before_text: BEFORE, after_text: AFTER }
+		]);
+		const model = mockModel();
+		const result = await describeVacancyPageChanges(admin, { budget: createCallBudget(), model });
+
+		expect(result).toEqual({ described: 1, undescribed: 0 });
+		const sent = JSON.stringify(model.doGenerateCalls[0].prompt);
+		expect(sent).toContain('Två rum på Påhittegatan 3');
+		// A changed date is no change, and unchanged text is not sent.
+		expect(sent).not.toContain('Uppdaterad');
+		expect(sent).not.toContain('Kontakta oss');
+		expect(updates[0]).toMatchObject({
+			id: 'change-1',
+			value: {
+				summary_sv: 'En tvåa på Påhittegatan har lagts till.',
+				summary_en: 'A two-room flat on Påhittegatan was added.',
+				summary_model: 'mock-model-id'
+			}
+		});
+		expect(updates[0].value.described_at).toEqual(expect.any(String));
+	});
+
+	it('marks a change tried without a sentence when the call fails or only dates changed', async () => {
+		const { admin, updates } = changesAdmin([
+			{ id: 'change-1', before_text: BEFORE, after_text: AFTER },
+			{ id: 'change-2', before_text: BEFORE, after_text: BEFORE.replace('12', '11') }
+		]);
+		const model = mockModel(new Error('overloaded'));
+		const result = await describeVacancyPageChanges(admin, { budget: createCallBudget(), model });
+
+		expect(result).toEqual({ described: 0, undescribed: 2 });
+		expect(model.doGenerateCalls.length).toBeGreaterThan(0);
+		for (const update of updates) {
+			expect(update.value).toMatchObject({ summary_model: null });
+			expect(update.value).not.toHaveProperty('summary_sv');
+			expect(update.value.described_at).toEqual(expect.any(String));
+		}
+	});
+
+	it('leaves changes for the next run once the budget is spent', async () => {
+		const { admin, updates } = changesAdmin([
+			{ id: 'change-1', before_text: BEFORE, after_text: AFTER }
+		]);
+		const model = mockModel();
+		const result = await describeVacancyPageChanges(admin, {
+			budget: createCallBudget(0),
+			model
+		});
+		expect(result).toEqual({ described: 0, undescribed: 0 });
+		expect(model.doGenerateCalls).toHaveLength(0);
+		expect(updates).toEqual([]);
 	});
 });
