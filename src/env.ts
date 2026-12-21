@@ -57,6 +57,11 @@ export const variables = defineEnvVars({
 		description:
 			'An Anthropic API key (console.anthropic.com) for the AI features: reading listings, smarter paste and application drafts. Server only. Leave empty to turn AI off; the app then works as before.'
 	},
+	FIRST_ADMIN_EMAIL: {
+		schema: optional,
+		description:
+			'The email of the account that becomes admin when it signs in, as long as the project has no admin yet. Once any admin exists it does nothing, and admins manage each other under Admin > Administratörer. Leave empty to grant the first admin with SQL instead.'
+	},
 	FETCH_SECRET: {
 		schema: optional,
 		description:

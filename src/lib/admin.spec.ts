@@ -4,6 +4,7 @@ import {
 	checkMigrations,
 	failingSources,
 	healthProblems,
+	isFirstAdminEmail,
 	latestBySource
 } from './admin.ts';
 
@@ -155,5 +156,18 @@ describe('healthProblems', () => {
 			http_responses: [{ status_code: 200, timed_out: false, error: null }]
 		});
 		expect(problems.total).toBe(0);
+	});
+});
+
+describe('isFirstAdminEmail', () => {
+	it('matches the setting regardless of case and spaces', () => {
+		expect(isFirstAdminEmail(' Admin@Example.com ', 'admin@example.com')).toBe(true);
+	});
+
+	it('is false for another email or when either is empty', () => {
+		expect(isFirstAdminEmail('admin@example.com', 'other@example.com')).toBe(false);
+		expect(isFirstAdminEmail(undefined, 'admin@example.com')).toBe(false);
+		expect(isFirstAdminEmail('  ', '')).toBe(false);
+		expect(isFirstAdminEmail('admin@example.com', undefined)).toBe(false);
 	});
 });

@@ -101,3 +101,9 @@ Set the **Preview** variables to the staging project: `PUBLIC_SUPABASE_URL`,
 only devices that turned notifications on in staging. Optional keys
 (`ORS_API_KEY`, `ANTHROPIC_API_KEY`, `GITHUB_ISSUES_TOKEN`) can be left out
 of Preview, which turns those features off there. The **Production** variables stay as they are.
+
+A new Supabase project has no admin. Set `FIRST_ADMIN_EMAIL` (Preview for
+staging, Production for production) to the email you sign in with, and that
+account becomes admin at its next page load while the project has none.
+Once an admin exists the variable does nothing, and admins manage each other
+under Admin > Administratörer.
