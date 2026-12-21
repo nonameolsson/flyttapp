@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { Chat } from '@ai-sdk/svelte';
 	import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from 'ai/ui';
 	import { resolve } from '$app/paths';
@@ -89,6 +90,34 @@
 		input?.focus();
 	}
 
+	// A new answer that ends below the screen is brought up from its question,
+	// so a card waiting for a tap is not missed; what follows an answered card
+	// only needs its end in view.
+	let turns: HTMLElement | undefined = $state();
+	let answering = false;
+	let continued = false;
+	$effect(() => {
+		if (busy) {
+			if (!answering) continued = chat.messages.at(-1)?.role === 'assistant';
+			answering = true;
+		} else if (answering) {
+			answering = false;
+			void showAnswer(continued);
+		}
+	});
+
+	async function showAnswer(isContinued: boolean) {
+		await tick();
+		const end = turns?.lastElementChild;
+		if (!end || end.getBoundingClientRect().bottom <= window.innerHeight) return;
+		const start = isContinued ? end : [...(turns?.querySelectorAll('.question') ?? [])].at(-1);
+		const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		start?.scrollIntoView({
+			block: isContinued ? 'nearest' : 'start',
+			behavior: still ? 'auto' : 'smooth'
+		});
+	}
+
 	function textOf(message: (typeof chat.messages)[number]): string {
 		return message.parts
 			.filter((part) => part.type === 'text')
@@ -127,7 +156,7 @@
 {#if !data.available}
 	<p class="fetching" role="status">{m.ask_unavailable()}</p>
 {:else}
-	<section class="chat" aria-live="polite" aria-busy={busy}>
+	<section class="chat" bind:this={turns} aria-live="polite" aria-busy={busy}>
 		{#each chat.messages as message, index (message.id)}
 			{#if message.role === 'user'}
 				<div class="turn question">
@@ -206,14 +235,16 @@
 				rows="2"
 				placeholder={m.ask_placeholder()}
 				aria-invalid={tooLong}
-				aria-describedby={tooLong ? 'ask-too-long' : undefined}></textarea>
+				aria-describedby={tooLong ? 'ask-too-long' : halfAnswered ? 'ask-answer-first' : undefined}
+			></textarea>
 		</label>
 		{#if tooLong}
 			<p class="error" id="ask-too-long">{m.ask_too_long({ max: MAX_QUESTION_CHARS })}</p>
 		{/if}
-		{#if halfAnswered}
-			<p class="muted">{m.ask_action_answer_first()}</p>
-		{/if}
+		<!-- Always there, so a screen reader hears it when the text appears. -->
+		<p class="muted" class:visually-hidden={!halfAnswered} role="status" id="ask-answer-first">
+			{#if halfAnswered}{m.ask_action_answer_first()}{/if}
+		</p>
 		<div class="actions">
 			{#if busy}
 				<button type="button" class="secondary" onclick={() => chat.stop()}>{m.ask_stop()}</button>
@@ -223,7 +254,7 @@
 				</button>
 			{/if}
 			{#if chat.messages.length > 0}
-				<button type="button" class="link" onclick={clear}>{m.ask_clear()}</button>
+				<button type="button" class="link clear" onclick={clear}>{m.ask_clear()}</button>
 			{/if}
 		</div>
 	</form>
@@ -233,7 +264,18 @@
 
 <style>
 	.back {
-		margin: 0 0 0.5rem;
+		margin: 0;
+	}
+
+	/* As tall as a button for a thumb, where a line of text alone is not. */
+	.back a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+	}
+
+	.clear {
+		min-height: 2.75rem;
 	}
 
 	.intro {
@@ -243,6 +285,7 @@
 	.chat {
 		display: grid;
 		gap: 0.75rem;
+		max-width: 40rem;
 		margin-bottom: 1rem;
 	}
 

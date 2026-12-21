@@ -220,6 +220,39 @@ it('saves a note once, also when the approval is sent twice', async () => {
 	expect(inserted).toEqual([['listing_note', { listing_id: LISTING, body: 'Ingen parkering.' }]]);
 });
 
+describe('a change to what the listing already has', () => {
+	const viewingAt = '2026-12-24T16:00:00+00:00';
+	it.each([
+		['set_status', { id: LISTING, status: 'saved' }, { status: 'saved' }],
+		[
+			'set_viewing',
+			{ id: LISTING, date: '2026-12-24', time: '17:00' },
+			{ status: 'viewing_booked', viewing_at: viewingAt }
+		]
+	] as const)('is not suggested: %s', async (name, input, today) => {
+		const answer = await send(
+			[question],
+			mockModel(calls(name, input), says('Den är redan det.')),
+			chatData(today)
+		);
+		expect(actionCards(answer.parts)).toEqual([]);
+	});
+
+	it('still counts as saved when an approval is sent again', async () => {
+		const answer = tap(
+			await send([question], mockModel(calls('set_status', { id: LISTING, status: 'saved' }))),
+			true
+		);
+		const done = await send(
+			[question, answer],
+			mockModel(says('Sparad.')),
+			chatData({ status: 'saved' })
+		);
+		expect(actionCards(done.parts)).toMatchObject([{ state: 'done' }]);
+		expect(inserted).toEqual([]);
+	});
+});
+
 describe('a change that cannot be right', () => {
 	const other = '00000000-0000-4000-8000-000000000999';
 	it.each([

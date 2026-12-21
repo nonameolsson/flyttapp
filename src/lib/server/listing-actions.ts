@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { tool, type ToolApprovalStatus, type ToolSet } from 'ai';
+import { tool, type ModelMessage, type ToolApprovalStatus, type ToolSet } from 'ai';
 import {
 	addNoteInput,
 	MAX_NOTE_CHARS,
@@ -28,10 +28,33 @@ type Client = SupabaseClient<Database>;
 /** The part of the chat's data the actions need. */
 type ActionData = { listings: AskListing[]; userId: string; timeZone: string };
 
+/** What the SDK tells an approval rule about the tool call. */
+type ApprovalOptions = { toolCallId: string; messages: ModelMessage[] };
+
 const SAVE_FAILED = 'It could not be saved';
 
 function find(data: ActionData, id: string): AskListing | undefined {
 	return data.listings.find((listing) => listing.id === id);
+}
+
+/** Whether the listing already has this status and viewing time, so saving it changes nothing. */
+function isUnchanged(
+	listing: AskListing,
+	status: ListingStatusName,
+	viewingAt: string | null
+): boolean {
+	const time = (iso: string | null) => (iso ? Date.parse(iso) : null);
+	return listing.status === status && time(listing.viewing_at) === time(viewingAt);
+}
+
+/** Whether the tool call is one the browser sent back with an answer, not a new suggestion. */
+function isAnswer({ toolCallId, messages }: ApprovalOptions): boolean {
+	return messages.some(
+		({ role, content }) =>
+			role === 'assistant' &&
+			typeof content !== 'string' &&
+			content.some((part) => part.type === 'tool-call' && part.toolCallId === toolCallId)
+	);
 }
 
 export function actionTools(supabase: Client, data: ActionData) {
@@ -42,10 +65,7 @@ export function actionTools(supabase: Client, data: ActionData) {
 	async function changeStatus(id: string, status: ListingStatusName, viewingAt: string | null) {
 		const listing = find(data, id);
 		if (!listing) throw new Error('No such listing');
-		const sameTime =
-			(listing.viewing_at ? Date.parse(listing.viewing_at) : null) ===
-			(viewingAt ? Date.parse(viewingAt) : null);
-		if (listing.status === status && sameTime) return { saved: true };
+		if (isUnchanged(listing, status, viewingAt)) return { saved: true };
 		if (!(await saveStatus(supabase, id, { status, viewing_at: viewingAt })))
 			throw new Error(SAVE_FAILED);
 		return { saved: true };
@@ -96,7 +116,8 @@ export function actionTools(supabase: Client, data: ActionData) {
 
 /**
  * Every action asks the member, with what the listing looks like today on the
- * card; one that cannot be right is turned down before they see it. The SDK
+ * card; one that cannot be right, or would change nothing, is turned down
+ * before they see it. The SDK
  * asks again when the approval comes back, so a made-up id or time sent by a
  * browser is turned down there too.
  */
@@ -115,10 +136,33 @@ export function actionApproval(data: ActionData) {
 		};
 		return { type: 'user-approval', reason: JSON.stringify(preview) };
 	};
+	/** Turns down a new suggestion of what the listing already has; an answer to one may be a resend. */
+	const unchanged = (
+		id: string,
+		status: ListingStatusName,
+		viewingAt: string | null,
+		options: ApprovalOptions
+	) => {
+		const listing = find(data, id);
+		return (
+			listing !== undefined &&
+			isUnchanged(listing, status, viewingAt) &&
+			!isAnswer(options) &&
+			'The listing already has that, so nothing would change'
+		);
+	};
 	return {
-		set_status: ({ id }: SetStatusInput) => ask(id),
-		set_viewing: (input: SetViewingInput) =>
-			ask(input.id, !viewingInstant(input, data.timeZone) && 'Not a valid day and time'),
+		set_status: ({ id, status }: SetStatusInput, options: ApprovalOptions) =>
+			ask(id, unchanged(id, status, null, options)),
+		set_viewing: (input: SetViewingInput, options: ApprovalOptions) => {
+			const viewingAt = viewingInstant(input, data.timeZone);
+			return ask(
+				input.id,
+				viewingAt
+					? unchanged(input.id, 'viewing_booked', viewingAt, options)
+					: 'Not a valid day and time'
+			);
+		},
 		add_note: ({ id, text }: AddNoteInput) => {
 			const length = text.trim().length;
 			return ask(

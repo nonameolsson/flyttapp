@@ -17,6 +17,7 @@
 
 	let { action, progress, disabled, onanswer }: Props = $props();
 
+	const uid = $props.id();
 	let card: HTMLElement | undefined = $state();
 	let { change, preview } = $derived(action);
 
@@ -49,15 +50,15 @@
 <div
 	class="card action"
 	role="group"
-	aria-label={m.ask_action_label()}
+	aria-labelledby="{uid}-label {uid}-listing {uid}-what"
 	tabindex="-1"
 	bind:this={card}
 >
-	<span class="label">{m.ask_action_label()}</span>
-	<p class="listing">
+	<span class="label" id="{uid}-label">{m.ask_action_label()}</span>
+	<p class="listing" id="{uid}-listing">
 		<a href={resolve('/(app)/listings/[id]', { id: action.listingId })}>{listingName(preview)}</a>
 	</p>
-	<p>{what}</p>
+	<p id="{uid}-what">{what}</p>
 	{#if change.name === 'add_note'}
 		<p class="note">{change.text}</p>
 	{:else if change.name === 'set_status' && preview.viewing_at}
@@ -66,10 +67,21 @@
 
 	{#if progress === 'waiting'}
 		<div class="buttons">
-			<button type="button" {disabled} onclick={() => answer(true)}>
+			<button
+				type="button"
+				aria-describedby="{uid}-listing {uid}-what"
+				{disabled}
+				onclick={() => answer(true)}
+			>
 				{approve[change.name]()}
 			</button>
-			<button type="button" class="secondary" {disabled} onclick={() => answer(false)}>
+			<button
+				type="button"
+				class="secondary"
+				aria-describedby="{uid}-listing {uid}-what"
+				{disabled}
+				onclick={() => answer(false)}
+			>
 				{m.ask_action_decline()}
 			</button>
 		</div>
@@ -115,6 +127,14 @@
 
 	.listing {
 		font-weight: 700;
+	}
+
+	/* As tall as a button for a thumb, without pushing the card's lines apart. */
+	.listing a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+		margin-block: -0.6rem;
 	}
 
 	.note {
