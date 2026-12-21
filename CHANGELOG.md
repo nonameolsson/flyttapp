@@ -9,6 +9,19 @@ Datumen är dagen funktionen kom till main.
 Tryck på en bild på en bostads sida för att se den över hela skärmen.
 
 Lappen på första bilden säger hur många bilder bostaden har, och en bostad utan bilder säger det. Svep eller använd pilarna för att bläddra. Stäng med krysset, genom att dra bilden nedåt, med telefonens tillbaka eller genom att trycka bredvid bilden; du kommer tillbaka till bilden du tittade på. Appen hämtar en större version av bilden där källan har en, i den storlek skärmen behöver, och visar den mindre bilden medan den större laddar.
+## 2026-12-21 — Fixed — Tydligare tips i tomma fält
+
+Den ljusa hjälptexten i tomma fält, som exemplet i sökfältet, är lättare att läsa, särskilt i mörkt läge.
+
+PR: #164.
+
+## 2026-12-21 — Added — Sök med egna ord i flödet
+
+Skriv vad ni letar efter överst i Bostäder, till exempel ”trea under 9 000 kr med balkong”, så visar flödet bara de bostäder som passar.
+
+Sökningen blir filter under fältet, som du tar bort med ett tryck eller ändrar direkt, som hyran. Bostäder som inte uppger till exempel balkong räknas för sig, så du kan visa dem också. Hittas inget föreslår flödet vilket filter du kan släppa. Det som inte går att filtrera på, som ”nära skolan”, står under fältet. Texten läses av AI, eller med enkla regler när AI är avstängt.
+
+Spec: 7.2. PR: #164.
 
 ## 2026-12-21 — Improved — Vad som ändrades på vakanssidan
 
