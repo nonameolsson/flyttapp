@@ -4,6 +4,10 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Improved — Tydligare fält att skriva i
+
+Fält som du skriver eller väljer i har fått en mörkare kant, så att de syns bättre i alla färgteman.
+
 ## 2026-12-21 — Improved — Se vad som saknas i poängen
 
 På en bostads sida står det nu vid poängen hur många uppgifter som saknas, som i flödet.
