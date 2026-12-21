@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Improved — Se vad som är nytt i flödet
+
+Nya bostäder är lättare att hitta: tryck på Nya sedan senaste besöket överst i Bostäder för att bara se dem.
+
+En bostad räknas som ny om den kom efter ditt förra besök, och alltid ett dygn, så märkningen Ny försvinner inte bara för att du tittade in snabbt. Tryck på Nyast först för att sortera listan efter när bostäderna dök upp i stället för efter poäng.
+
+Spec: 7.2.
+
 ## 2026-12-21 — Improved — Flödet på smala telefoner
 
 Flödet går inte längre att dra i sidled på en smal telefon, och flikraden visar när fler flikar finns utanför kanten.

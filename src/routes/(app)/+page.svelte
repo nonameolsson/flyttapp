@@ -16,6 +16,7 @@
 	} from '#lib/listings/labels.ts';
 	import {
 		autoHidden,
+		compareFeedItems,
 		filtersFromUrl,
 		filtersToUrl,
 		groupSaved,
@@ -85,8 +86,9 @@
 	});
 
 	// "New": listings from the alert that opened the feed, and listings first
-	// seen since this device last opened the feed. The baseline is kept for the
-	// browser tab, so the marks survive opening a listing and coming back.
+	// seen since this device last opened the feed, at least a day back. The
+	// baseline is kept for the browser tab, so the marks survive opening a
+	// listing and coming back.
 	const alertIds = untrack(() => parseNewIds(page.url.searchParams.get('new')));
 	let baseline = $state<string | null>(null);
 	onMount(() => {
@@ -122,14 +124,12 @@
 					check: rentCheck(listing.rent_sek, data.rentLimit),
 					isNew:
 						alertIds.has(listing.id) ||
-						(listing.status === 'new' && baseline !== null && listing.first_seen_at > baseline)
+						(listing.status === 'new' &&
+							baseline !== null &&
+							Date.parse(listing.first_seen_at) > Date.parse(baseline))
 				};
 			})
-			.sort(
-				(a, b) =>
-					Number(alertIds.has(b.listing.id)) - Number(alertIds.has(a.listing.id)) ||
-					b.result.score - a.result.score
-			)
+			.sort(compareFeedItems(filters.sort, alertIds))
 	);
 
 	let filtered = $derived(
@@ -148,19 +148,25 @@
 		not_interested: data.listings.filter((listing) => listing.notInterested).length
 	});
 
-	let inView = $derived(
+	let inViewAll = $derived(
 		filtered.filter(({ listing }) =>
 			filters.view === 'all' ? !listing.notInterested : listingView(listing) === filters.view
 		)
 	);
 	// Listings outside a hard filter stay out of sight in the "all" view only.
+	// "Only new" is applied last, so the count on its toggle stays the same
+	// whether it is on or off.
+	let withinLimits = $derived(
+		inViewAll.filter(({ hidden }) => filters.view !== 'all' || filters.showHidden || !hidden)
+	);
+	let inView = $derived(filters.onlyNew ? inViewAll.filter(({ isNew }) => isNew) : inViewAll);
 	let visible = $derived(
-		inView.filter(({ hidden }) => filters.view !== 'all' || filters.showHidden || !hidden)
+		filters.onlyNew ? withinLimits.filter(({ isNew }) => isNew) : withinLimits
 	);
 	let hiddenCount = $derived(
 		filters.view === 'all' ? inView.filter(({ hidden }) => hidden).length : 0
 	);
-	let newCount = $derived(visible.filter(({ isNew }) => isNew).length);
+	let newCount = $derived(withinLimits.filter(({ isNew }) => isNew).length);
 	let savedGroups = $derived(filters.view === 'saved' ? groupSaved(visible) : []);
 
 	const views: { view: FeedView; label: () => string }[] = [
@@ -399,7 +405,26 @@
 {:else}
 	<div class="feed-count">
 		<span>{m.feed_count({ shown: visible.length, total: inView.length })}</span>
-		{#if newCount > 0}<span class="count-new">{m.feed_new_count({ count: newCount })}</span>{/if}
+		{#if newCount > 0 || filters.onlyNew}
+			<button
+				type="button"
+				class="count-toggle count-new"
+				aria-pressed={filters.onlyNew}
+				onclick={() => (filters.onlyNew = !filters.onlyNew)}
+			>
+				{m.feed_new_toggle({ count: newCount })}
+			</button>
+		{/if}
+		{#if filters.layout === 'list' && filters.view !== 'saved'}
+			<button
+				type="button"
+				class="count-toggle"
+				aria-pressed={filters.sort === 'newest'}
+				onclick={() => (filters.sort = filters.sort === 'newest' ? 'score' : 'newest')}
+			>
+				{m.feed_sort_newest()}
+			</button>
+		{/if}
 		{#if filters.noPosition}<span>{m.feed_no_position_filter()}</span>{/if}
 		{#if data.lastFetchedAt}
 			<span>{m.feed_fetched_at({ time: formatTime(data.lastFetchedAt, timeZone) })}</span>

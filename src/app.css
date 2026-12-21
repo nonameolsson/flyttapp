@@ -1263,10 +1263,6 @@ label.slider .muted {
 	margin: 0 0 0.5rem;
 }
 
-.feed-count .count-new {
-	color: var(--color-accent);
-}
-
 /* The feed's three views: one segmented strip of tab caps, the chosen one filled */
 .feed-views {
 	display: grid;
@@ -1401,6 +1397,17 @@ label.slider .muted {
 .feed-count button.count-toggle[aria-pressed='true'] {
 	color: var(--color-accent);
 	border: 1px solid var(--color-keyline);
+}
+
+/* New listings: the one toggle that should catch the eye */
+.feed-count button.count-toggle.count-new {
+	color: var(--color-accent);
+	border: 1px solid var(--color-accent);
+}
+
+.feed-count button.count-toggle.count-new[aria-pressed='true'] {
+	color: var(--color-accent-text);
+	background: var(--color-accent);
 }
 
 .undo-slip {

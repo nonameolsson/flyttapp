@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	autoHidden,
+	compareFeedItems,
 	filtersFromUrl,
 	filtersToUrl,
 	groupSaved,
@@ -53,9 +54,38 @@ describe('newSince', () => {
 		expect(newSince('2026-12-18T08:00:00.000Z', now)).toBe('2026-12-18T08:00:00.000Z');
 	});
 
+	it('reaches at least a day back after a recent visit', () => {
+		expect(newSince('2026-12-19T11:30:00.000Z', now)).toBe('2026-12-18T12:00:00.000Z');
+	});
+
 	it('reaches a day back on the first visit', () => {
 		expect(newSince(null, now)).toBe('2026-12-18T12:00:00.000Z');
 		expect(newSince('not a date', now)).toBe('2026-12-18T12:00:00.000Z');
+	});
+});
+
+describe('compareFeedItems', () => {
+	const item = (id: string, first_seen_at: string, score: number) => ({
+		listing: { id, first_seen_at },
+		result: { score }
+	});
+	const old = item(ID_A, '2026-12-10T08:00:00+00:00', 90);
+	const fresh = item(ID_B, '2026-12-19T08:00:00+00:00', 40);
+	const twin = item('twin', '2026-12-19T08:00:00+00:00', 60);
+
+	it('sorts by score by default', () => {
+		const sorted = [fresh, old, twin].sort(compareFeedItems('score', new Set()));
+		expect(sorted.map((i) => i.listing.id)).toEqual([ID_A, 'twin', ID_B]);
+	});
+
+	it('sorts newest first, ties by score', () => {
+		const sorted = [old, fresh, twin].sort(compareFeedItems('newest', new Set()));
+		expect(sorted.map((i) => i.listing.id)).toEqual(['twin', ID_B, ID_A]);
+	});
+
+	it('keeps listings from the alert first', () => {
+		const sorted = [fresh, twin, old].sort(compareFeedItems('newest', new Set([ID_A])));
+		expect(sorted[0].listing.id).toBe(ID_A);
 	});
 });
 
@@ -78,6 +108,8 @@ describe('filters in the URL', () => {
 			type: '',
 			showHidden: true,
 			noPosition: false,
+			onlyNew: false,
+			sort: 'score',
 			selected: ''
 		});
 		expect(hasFilters(filters)).toBe(true);
@@ -91,6 +123,7 @@ describe('filters in the URL', () => {
 			...NO_FILTERS,
 			view: 'all',
 			layout: 'list',
+			sort: 'score',
 			selected: '',
 			type: 'house'
 		});
@@ -100,6 +133,7 @@ describe('filters in the URL', () => {
 				...NO_FILTERS,
 				view: 'not_interested',
 				layout: 'list',
+				sort: 'score',
 				selected: ''
 			}).toString()
 		).toBe('view=not-interested');
@@ -131,6 +165,25 @@ describe('filters in the URL', () => {
 		expect(hasFilters(filters)).toBe(true);
 		expect(filtersToUrl(new URLSearchParams(), filters).toString()).toBe('position=none');
 		expect(filtersFromUrl(new URLSearchParams('position=any')).noPosition).toBe(false);
+	});
+
+	it('filters to new listings, without touching the alert ids', () => {
+		const filters = filtersFromUrl(new URLSearchParams(`new=${ID_A}&show=new`));
+		expect(filters.onlyNew).toBe(true);
+		expect(hasFilters(filters)).toBe(true);
+		expect(filtersToUrl(new URLSearchParams(`new=${ID_A}`), filters).toString()).toBe(
+			`new=${ID_A}&show=new`
+		);
+		expect(hasFilters({ ...filters, ...NO_FILTERS })).toBe(false);
+	});
+
+	it('keeps the newest-first order in the URL, and it is not a filter', () => {
+		const filters = filtersFromUrl(new URLSearchParams('sort=newest'));
+		expect(filters.sort).toBe('newest');
+		expect(hasFilters(filters)).toBe(false);
+		expect(filtersToUrl(new URLSearchParams(), filters).toString()).toBe('sort=newest');
+		expect(filtersFromUrl(new URLSearchParams('sort=price')).sort).toBe('score');
+		expect(filtersToUrl(new URLSearchParams(), { ...filters, sort: 'score' }).toString()).toBe('');
 	});
 });
 
