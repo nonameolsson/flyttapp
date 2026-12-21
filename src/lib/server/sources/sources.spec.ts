@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SIMRISHAMN } from '#lib/testing/areas.ts';
 import { boioTownSlug, createBoio, mapBoioPage } from './boio.ts';
-import { runSources } from './index.ts';
+import { runSources, sourcesInUse } from './index.ts';
 import { mapQasaNode, qasa, type QasaNode } from './qasa.ts';
 import {
 	mapSimrishamnsBostaderObject,
@@ -668,5 +668,20 @@ describe('runSources', () => {
 		// The household still receives both areas, so nothing is marked removed by mistake.
 		expect(rpc.mock.calls[0][1].p_listings.map((l) => l.external_id).sort()).toEqual(['s1', 'y1']);
 		expect(results).toEqual([{ source: 'qasa', found: 2, new: 1, error: null }]);
+	});
+});
+
+describe('sourcesInUse', () => {
+	it('names the sources some household area asks', () => {
+		const withLandlord = { ...SIMRISHAMN, landlords: ['simrishamns_bostader'] };
+		const households = [
+			{ id: 'h1', areas: [{ ...SIMRISHAMN, landlords: [] }] },
+			{ id: 'h2', areas: [withLandlord] }
+		];
+		expect(sourcesInUse([qasa, simrishamnsBostader], households)).toEqual([
+			'qasa',
+			'simrishamns_bostader'
+		]);
+		expect(sourcesInUse([simrishamnsBostader], [households[0]])).toEqual([]);
 	});
 });

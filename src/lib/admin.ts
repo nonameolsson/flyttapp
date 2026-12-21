@@ -75,11 +75,6 @@ export function latestBySource<T extends SourceRun>(runs: T[]): T[] {
 	return runs.filter((run) => !seen.has(run.source) && seen.add(run.source));
 }
 
-/** The sources whose latest run failed. */
-export function failingSources<T extends SourceRun>(runs: T[]): T[] {
-	return latestBySource(runs).filter((run) => run.errors);
-}
-
 type DatabaseHealth = {
 	cron_jobs: { active: boolean }[];
 	http_responses: { status_code: number | null; timed_out: boolean | null; error: string | null }[];
