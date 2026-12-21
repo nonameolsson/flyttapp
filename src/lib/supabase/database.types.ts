@@ -1102,6 +1102,10 @@ export type Database = {
 				Args: never;
 				Returns: SourcePause[];
 			};
+			admin_source_status: {
+				Args: never;
+				Returns: SourceStatusRow[];
+			};
 			admin_pause_source: {
 				Args: { p_source: string; p_reason?: string | null };
 				Returns: undefined;
@@ -1583,6 +1587,19 @@ export type ScrapeRunSkipped = 'paused' | 'busy';
 
 /** A listing source an admin paused (admin_source_pauses(), issue #120). */
 export type SourcePause = { source: string; reason: string | null; paused_at: string };
+
+/**
+ * How a listing source is doing (admin_source_status()): its latest run that
+ * was not skipped, when it last worked, and the failures since then.
+ */
+export type SourceStatusRow = {
+	source: string;
+	last_run_at: string;
+	last_error: string | null;
+	last_ok_at: string | null;
+	failures_in_row: number;
+	failing_since: string | null;
+};
 
 /** The admin AI page's numbers (admin_ai_overview()). */
 export type AdminAiOverview = {

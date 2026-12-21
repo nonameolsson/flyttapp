@@ -12,9 +12,10 @@ import {
 	VAPID_PRIVATE_KEY,
 	VAPID_SUBJECT
 } from '$app/env/private';
-import { checkEnv, checkMigrations, failingSources, healthProblems } from '#lib/admin.ts';
+import { checkEnv, checkMigrations, healthProblems } from '#lib/admin.ts';
 import { failingStages } from '#lib/job-runs.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
+import { loadSourceStatus } from '#lib/server/source-status.ts';
 import type { LayoutServerLoad } from './$types';
 
 /**
@@ -31,7 +32,7 @@ const MIGRATION_FILES = Object.keys(
 export const load: LayoutServerLoad = async ({ locals }) => {
 	await requireAdmin(locals);
 
-	const [health, scrapeRuns, suggestions, jobRuns] = await Promise.all([
+	const [health, scrapeRuns, suggestions, jobRuns, sourceStatus] = await Promise.all([
 		locals.supabase.rpc('admin_health'),
 		locals.supabase
 			.from('scrape_run')
@@ -44,7 +45,8 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 			.from('job_run')
 			.select('run_id, stage, started_at, finished_at, counts, errors')
 			.order('started_at', { ascending: false })
-			.limit(50)
+			.limit(50),
+		loadSourceStatus(locals)
 	]);
 	for (const [name, result] of Object.entries({ health, scrapeRuns, suggestions, jobRuns })) {
 		if (result.error) console.error(`Admin: loading ${name} failed`, result.error.message);
@@ -73,7 +75,9 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 		scrapeRuns: runs,
 		pendingSuggestions: suggestions.data?.length ?? 0,
 		problems: healthProblems(env, migrations, database),
-		failingSources: failingSources(runs).map((run) => run.source),
+		sourceStatus,
+		// A failure needs someone only while an area still uses the source and it is not paused.
+		failingSources: sourceStatus.filter((s) => s.state === 'failing').map((s) => s.source),
 		jobRuns: jobRuns.data ?? [],
 		failingStages: failingStages(jobRuns.data ?? [])
 	};

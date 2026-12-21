@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
 	checkEnv,
 	checkMigrations,
-	failingSources,
 	healthProblems,
 	invitationAgeDays,
 	isFirstAdminEmail,
@@ -107,7 +106,7 @@ describe('checkMigrations', () => {
 	});
 });
 
-describe('latestBySource and failingSources', () => {
+describe('latestBySource', () => {
 	const runs = [
 		{ source: 'qasa', started_at: '2026-12-19T13:07:00Z', errors: null },
 		{ source: 'boio', started_at: '2026-12-19T13:07:00Z', errors: 'HTTP 500' },
@@ -117,10 +116,6 @@ describe('latestBySource and failingSources', () => {
 
 	it('keeps the newest run of each source', () => {
 		expect(latestBySource(runs)).toEqual([runs[0], runs[1]]);
-	});
-
-	it('reports only sources whose latest run failed', () => {
-		expect(failingSources(runs).map((run) => run.source)).toEqual(['boio']);
 	});
 });
 
