@@ -55,6 +55,9 @@ insert into public.app_admin (user_id)
   select id from public.profile where email = 'you@example.com';
 ```
 
+Only the first admin needs SQL. After that, admins add and remove each other
+under Admin > Administratörer.
+
 The local database starts without listings. To fetch real ones, set
 `FETCH_SECRET` (see below), add a search area under Household, and call the
 endpoint by hand. It contacts the listing sites, so do it once, not in a loop:

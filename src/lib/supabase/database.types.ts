@@ -179,6 +179,15 @@ export type AdminAccount = {
 	left_household_at: string | null;
 };
 
+/** One admin (public.admin_admins(), issue #115). */
+export type AdminUser = {
+	user_id: string;
+	email: string;
+	display_name: string | null;
+	created_at: string;
+	is_self: boolean;
+};
+
 /** One household as the admin page sees it (public.admin_overview()). */
 export type AdminHousehold = {
 	id: string;
@@ -1066,6 +1075,18 @@ export type Database = {
 			admin_accounts: {
 				Args: never;
 				Returns: AdminAccount[];
+			};
+			admin_admins: {
+				Args: never;
+				Returns: AdminUser[];
+			};
+			admin_add_admin: {
+				Args: { p_email: string };
+				Returns: string;
+			};
+			admin_remove_admin: {
+				Args: { p_user: string };
+				Returns: undefined;
 			};
 			admin_health: {
 				Args: never;
