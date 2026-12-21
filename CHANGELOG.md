@@ -12,6 +12,14 @@ Varje mening har en länk till raden i tabellen den bygger på. Den väger in hy
 
 Spec: 7.3.
 
+## 2026-12-21 — Added — Läs hyresvärdens svar
+
+Klistra in ett mejl eller sms från hyresvärden på bostadens sida, så föreslår AI status, visningstid och sista ansökningsdag.
+
+Varje förslag visar vad hyresvärden skrev, och inget sparas förrän du godkänner det. Ber de om dokument ser du vilka som redan är klara under Redo att söka. Texten ligger kvar på din enhet tills du är klar, men sparas inte i appen. Den skickas till AI-tjänsten med de namn och kontaktuppgifter som står i den.
+
+Spec: 7.3, 7.7.
+
 ## 2026-12-21 — Improved — Se vad som saknas i poängen
 
 På en bostads sida står det nu vid poängen hur många uppgifter som saknas, som i flödet.
