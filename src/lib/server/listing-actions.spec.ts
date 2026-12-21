@@ -47,7 +47,11 @@ const supabase = {
 		const builder = {
 			insert: (row: Record<string, unknown>) => {
 				if (!insertError) inserted.push([table, row]);
-				return Promise.resolve({ error: insertError });
+				const result = Promise.resolve({
+					data: insertError ? null : { id: 'new-row' },
+					error: insertError
+				});
+				return Object.assign(result, { select: () => ({ single: () => result }) });
 			},
 			select: () => builder,
 			eq: (column: string, value: unknown) => {

@@ -1,0 +1,730 @@
+<script lang="ts">
+	// Reads a landlord's pasted reply (issue #159; spec 7.3, 7.5, 7.7): AI
+	// suggests a status, a viewing time, a last day and the documents asked
+	// for, each with the landlord's own words. Nothing is saved until the
+	// member saves that suggestion, through the page's own form actions, so the
+	// history and the reminders work as when it is typed in. Until the member is
+	// done, the text and what they filled in stay on this device, so a phone
+	// that reloads the page loses nothing. The listing page puts this under its
+	// own heading, in a fold.
+	import { onMount, tick } from 'svelte';
+	import { enhance } from '$app/forms';
+	import type { SubmitFunction } from '$app/forms';
+	import { refreshAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { applicationItemLabel } from '#lib/finance/summary.ts';
+	import { formatNumber, statusLabel } from '#lib/listings/labels.ts';
+	import {
+		MAX_REPLY_CHARS,
+		dropKeptReplies,
+		keptReplyKey,
+		parseKeptReply,
+		statusQuote,
+		suggestedStatus,
+		viewingValue,
+		type KeptReply,
+		type ReadReply,
+		type ReplyKind,
+		type ReplyViewing
+	} from '#lib/listings/reply.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import type { ApplicationItem, ListingStatusName } from '#lib/supabase/database.types.ts';
+
+	type Props = {
+		listingId: string;
+		userId: string;
+		status: ListingStatusName;
+		/** The booked viewing as local time (YYYY-MM-DDTHH:MM), or empty. */
+		viewing: string;
+		/** Display names by member id. */
+		members: Record<string, string>;
+		/** Called when a kept reply was brought back, so the page can open the fold. */
+		onresume: () => void;
+		/** Takes the member to the page's own status steps. */
+		onstatus: () => void;
+	};
+
+	type DocumentState = { item: ApplicationItem; ready: boolean; missing: string[] };
+	type Part = 'status' | 'lastDay' | 'note';
+
+	let { listingId, userId, status, viewing, members, onresume, onstatus }: Props = $props();
+
+	let text = $state('');
+	/** The paste form gives way to the suggestions once a reply is read. */
+	let pasting = $state(true);
+	let reading = $state(false);
+	let problem = $state<string | null>(null);
+	/** The problem is with the text itself, not with reading it. */
+	let textInvalid = $state(false);
+	let reply = $state.raw<ReadReply | null>(null);
+	let documents = $state.raw<DocumentState[]>([]);
+	/** Kept once saved: saving it changes the listing's own status. */
+	let savedStatus = $state<ListingStatusName | null>(null);
+	let suggestion = $derived(savedStatus ?? (reply && suggestedStatus(reply, status)));
+	/** Which of several proposed times the member chose; none until they do. */
+	let picked = $state<number | null>(null);
+	// Two fields, so a day the landlord gave without a time is kept.
+	let viewingDay = $state('');
+	let viewingTime = $state('');
+	let lastDay = $state('');
+	let note = $state('');
+	/** The saved note, so a corrected one replaces it. */
+	let noteId = $state<string | null>(null);
+
+	let saving = $state<Part | null>(null);
+	let failed = $state<Part | null>(null);
+	/** What each saved suggestion says in place of its form. */
+	let saved = $state<Partial<Record<Part, string>>>({});
+
+	/** The answer to the landlord that was copied, or that could not be. */
+	let copied = $state<'done' | 'failed' | null>(null);
+
+	/** The part whose saved line takes the focus; one brought back after a reload does not. */
+	let justSaved: Part | null = null;
+
+	let result = $state<HTMLElement>();
+	let field = $state<HTMLTextAreaElement>();
+
+	const kindText: Record<ReplyKind, () => string> = {
+		viewing: () => m.reply_kind_viewing(),
+		offer: () => m.reply_kind_offer(),
+		rejection: () => m.reply_kind_rejection(),
+		documents: () => m.reply_kind_documents(),
+		other: () => m.reply_kind_other()
+	};
+
+	/** With the weekday, so a wrongly read date is easy to spot. */
+	function dayText(day: string, language: string = getLocale()): string {
+		return new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'sv-SE', {
+			weekday: 'long',
+			day: 'numeric',
+			month: 'long',
+			timeZone: 'UTC'
+		}).format(new Date(`${day}T12:00:00Z`));
+	}
+
+	function viewingText(option: ReplyViewing): string {
+		const day = dayText(option.date);
+		return option.time
+			? m.reply_viewing_time({ day, time: option.time })
+			: m.reply_viewing_day_only({ day });
+	}
+
+	/** A status in words, with the viewing's day and time when it has them. */
+	function statusText(name: ListingStatusName, at: string): string {
+		const label = statusLabel[name]();
+		if (name !== 'viewing_booked' || !at) return label;
+		const [day, time] = at.split('T');
+		return `${label}, ${m.reply_viewing_time({ day: dayText(day), time })}`;
+	}
+
+	/** In Swedish in either language, as the message to the landlord starts out. */
+	let answerText = $derived(
+		viewingDay && viewingTime
+			? m.reply_answer_text({ day: dayText(viewingDay, 'sv'), time: viewingTime }, { locale: 'sv' })
+			: ''
+	);
+
+	async function copyAnswer() {
+		try {
+			await navigator.clipboard.writeText(answerText);
+			copied = 'done';
+		} catch {
+			copied = 'failed';
+		}
+	}
+
+	function errorText(code: unknown): string {
+		switch (code) {
+			case 'empty':
+				return m.reply_error_empty();
+			case 'too_long':
+				return m.reply_error_long({ max: formatNumber(MAX_REPLY_CHARS) });
+			case 'nothing':
+				return m.reply_error_nothing();
+			default:
+				return m.reply_error_failed();
+		}
+	}
+
+	function pickViewing(option: ReplyViewing | undefined) {
+		copied = null;
+		viewingDay = option?.date ?? '';
+		viewingTime = option?.time ?? '';
+	}
+
+	function show(read: ReadReply, states: DocumentState[]) {
+		reply = read;
+		documents = states;
+		savedStatus = null;
+		noteId = null;
+		// One proposed time is filled in; between several the member chooses.
+		picked = null;
+		pickViewing(read.viewings.length === 1 ? read.viewings[0] : undefined);
+		lastDay = read.lastDay?.purpose === 'apply' ? read.lastDay.date : '';
+		const lines = [read.summary && m.reply_note_heading({ summary: read.summary })];
+		if (read.lastDay?.purpose === 'answer')
+			lines.push(m.reply_answer_by({ date: dayText(read.lastDay.date) }));
+		note = lines.filter(Boolean).join('\n');
+		saved = {};
+		failed = null;
+		pasting = false;
+	}
+
+	// ---- Kept on this device until the member is done ----
+
+	let restored = $state(false);
+	onMount(() => {
+		try {
+			dropKeptReplies(localStorage, 'old');
+			const kept = parseKeptReply(
+				localStorage.getItem(keptReplyKey(userId, listingId)),
+				Date.now()
+			);
+			if (kept) {
+				({ text, pasting, reply, savedStatus, picked, lastDay, note, noteId, saved } = kept);
+				({ viewingDay, viewingTime } = kept);
+				onresume();
+			}
+		} catch {
+			// Storage off (private mode): the field starts empty.
+		}
+		restored = true;
+	});
+
+	$effect(() => {
+		const state: Omit<KeptReply, 'at'> = {
+			text,
+			pasting,
+			reply,
+			savedStatus,
+			picked,
+			viewingDay,
+			viewingTime,
+			lastDay,
+			note,
+			noteId,
+			saved: { ...saved }
+		};
+		if (!restored) return;
+		try {
+			const key = keptReplyKey(userId, listingId);
+			if (text.trim() || reply)
+				localStorage.setItem(key, JSON.stringify({ at: Date.now(), ...state }));
+			else localStorage.removeItem(key);
+		} catch {
+			// Storage full or off: nothing is kept, the field still works.
+		}
+	});
+
+	const read: SubmitFunction = ({ cancel }) => {
+		if (reading) return cancel();
+		reading = true;
+		problem = null;
+		textInvalid = false;
+		// The last suggestions stay until new ones replace them: a failed read
+		// must not take an edited note with it.
+		return async ({ result: answer }) => {
+			reading = false;
+			if (answer.type === 'success' && answer.data?.reply) {
+				show(answer.data.reply as ReadReply, (answer.data.documents ?? []) as DocumentState[]);
+				await tick();
+				result?.focus();
+			} else {
+				const code: unknown = answer.type === 'failure' ? answer.data?.replyError : 'failed';
+				problem = errorText(code);
+				textInvalid = code === 'empty' || code === 'too_long';
+			}
+		};
+	};
+
+	/** Saves one suggestion; its form gives way to a line that says what was saved. */
+	function save(part: Part, done: () => string): SubmitFunction {
+		return ({ cancel }) => {
+			if (saving) return cancel();
+			saving = part;
+			failed = null;
+			const message = done();
+			const status = part === 'status' ? suggestion : null;
+			return async ({ result: answer }) => {
+				saving = null;
+				if (answer.type !== 'success') {
+					failed = part;
+					return;
+				}
+				if (status) savedStatus = status;
+				if (part === 'note') noteId = (answer.data?.noteId as string | undefined) ?? null;
+				justSaved = part;
+				saved[part] = message;
+				await refreshAll();
+			};
+		};
+	}
+
+	/** The saved line takes the focus its form's button had. */
+	function takeFocus(part: Part) {
+		return (node: HTMLElement) => {
+			if (justSaved === part) node.focus({ preventScroll: true });
+		};
+	}
+
+	/** Back to the form, still filled in, with the focus in its first field. */
+	async function change(part: Part) {
+		delete saved[part];
+		await tick();
+		result
+			?.querySelector<HTMLElement>(
+				`[data-part='${part}'] :is(input:not([type='hidden']), textarea)`
+			)
+			?.focus();
+	}
+
+	async function pasteAgain() {
+		pasting = true;
+		await tick();
+		field?.focus();
+	}
+
+	async function clear() {
+		reply = null;
+		pasting = true;
+		savedStatus = null;
+		saved = {};
+		problem = null;
+		textInvalid = false;
+		text = '';
+		await tick();
+		field?.focus();
+	}
+</script>
+
+{#snippet outcome(part: Part)}
+	{#if failed === part}<p class="error" role="alert">{m.reply_error_save()}</p>{/if}
+{/snippet}
+
+{#snippet savedLine(part: Part, message: string, label: string, onclick: () => unknown)}
+	<p class="success" role="status" tabindex="-1" {@attach takeFocus(part)}>{message}</p>
+	<button type="button" class="link" {onclick}>{label}</button>
+{/snippet}
+
+{#snippet proposals(viewings: ReplyViewing[], words: string | null)}
+	{#each viewings as option, i (i)}
+		<p>{viewingText(option)}</p>
+		{#if option.quote !== words}<q>{option.quote}</q>{/if}
+	{/each}
+{/snippet}
+
+<div class="reader">
+	<p class="visually-hidden" role="status">{reading ? m.reply_reading() : ''}</p>
+	{#if reply && !pasting}
+		<button type="button" class="link" onclick={pasteAgain}>{m.reply_paste_again()}</button>
+	{/if}
+	<form method="POST" action="?/reply" use:enhance={read} hidden={reply !== null && !pasting}>
+		<p class="small" id="reply-note">{m.reply_note()}</p>
+		<label for="reply-text">{m.reply_label()}</label>
+		<textarea
+			id="reply-text"
+			name="reply"
+			rows="4"
+			aria-describedby={textInvalid
+				? 'reply-problem reply-note reply-privacy'
+				: 'reply-note reply-privacy'}
+			aria-invalid={textInvalid ? 'true' : undefined}
+			readonly={reading}
+			bind:value={text}
+			bind:this={field}></textarea>
+		<p class="small" id="reply-privacy">{m.reply_privacy()}</p>
+		<button type="submit" class="secondary" aria-disabled={reading || undefined}>
+			{reading ? m.reply_reading() : m.reply_button()}
+		</button>
+		{#if problem}<p class="error" id="reply-problem" role="alert">{problem}</p>{/if}
+	</form>
+
+	{#if reply}
+		<!-- A new reading starts its radio buttons over. -->
+		{#key reply}
+			{@const words = statusQuote(reply)}
+			<section class="found" aria-labelledby="reply-result" tabindex="-1" bind:this={result}>
+				<div>
+					<h4 id="reply-result">{m.reply_result()}</h4>
+					<p>{kindText[reply.kind]()}</p>
+					{#if words}<q>{words}</q>{/if}
+				</div>
+
+				{#if suggestion}
+					{@const label = statusLabel[suggestion]()}
+					{@const isViewing = suggestion === 'viewing_booked'}
+					{@const timed = reply.viewings.length > 0}
+					<div class="suggestion" data-part="status">
+						{#if saved.status}
+							{@render savedLine('status', saved.status, m.reply_status_change(), () =>
+								isViewing ? change('status') : onstatus()
+							)}
+						{:else}
+							<form
+								method="POST"
+								action="?/status"
+								use:enhance={save('status', () =>
+									m.reply_status_saved({
+										status: statusText(suggestion, viewingValue(viewingDay, viewingTime))
+									})
+								)}
+							>
+								<h4>
+									{isViewing ? m.reply_viewing_title() : m.reply_status_title({ status: label })}
+								</h4>
+								<p class="muted small">
+									{status === suggestion
+										? m.reply_status_now({ status: statusText(status, viewing) })
+										: m.reply_status_becomes({ from: statusText(status, viewing), to: label })}
+								</p>
+								<input type="hidden" name="status" value={suggestion} />
+								{#if isViewing}
+									{#if reply.viewings.length > 1}
+										<fieldset>
+											<legend>{m.reply_viewings()}</legend>
+											{#each reply.viewings as option, i (i)}
+												<label class="checkbox">
+													<input
+														type="radio"
+														name="reply_viewing"
+														required
+														checked={i === picked}
+														onchange={() => {
+															picked = i;
+															pickViewing(option);
+														}}
+													/>
+													<span>{viewingText(option)}<q>{option.quote}</q></span>
+												</label>
+											{/each}
+										</fieldset>
+									{:else}
+										{@render proposals(reply.viewings, words)}
+									{/if}
+									<!-- Required when the reply gives a time, or when one of the two is filled in:
+								     a viewing saved without its day and time gives no reminder, and would
+								     erase a time already booked. Else both empty is a viewing not yet set. -->
+									<input
+										type="hidden"
+										name="viewing_at"
+										value={viewingValue(viewingDay, viewingTime)}
+									/>
+									<div class="when">
+										<label>
+											{m.reply_viewing_day()}
+											<input
+												type="date"
+												required={timed || viewingTime !== ''}
+												bind:value={viewingDay}
+											/>
+										</label>
+										<label>
+											{m.reply_viewing_clock()}
+											<input
+												type="time"
+												required={timed || viewingDay !== ''}
+												aria-describedby={viewingDay && !viewingTime ? 'reply-no-time' : undefined}
+												bind:value={viewingTime}
+											/>
+										</label>
+									</div>
+									{#if viewingDay && !viewingTime}
+										<p class="small" id="reply-no-time">{m.reply_viewing_no_time()}</p>
+									{/if}
+									{#if answerText}
+										<div class="answer">
+											<p class="small">{m.reply_answer_hint()}</p>
+											<p>{answerText}</p>
+											<button type="button" class="secondary" onclick={copyAnswer}>
+												{m.reply_answer_copy()}
+											</button>
+											<p class="small" role="status">
+												{copied === 'done'
+													? m.reply_answer_copied()
+													: copied === 'failed'
+														? m.reply_answer_copy_failed()
+														: ''}
+											</p>
+										</div>
+									{/if}
+									<p class="muted small">{m.reply_viewing_hint()}</p>
+								{/if}
+								<button type="submit" aria-disabled={saving !== null || undefined}>
+									{isViewing ? m.status_viewing_save() : m.reply_status_save()}
+								</button>
+								{@render outcome('status')}
+							</form>
+						{/if}
+					</div>
+				{:else if reply.viewings.length > 0 || ['viewing', 'offer', 'rejection'].includes(reply.kind)}
+					<div class="suggestion">
+						<h4>{m.reply_status_now({ status: statusText(status, viewing) })}</h4>
+						<p class="muted small">{m.reply_status_kept()}</p>
+						{@render proposals(reply.viewings, words)}
+					</div>
+				{/if}
+
+				{#if reply.lastDay?.purpose === 'apply'}
+					<div class="suggestion" data-part="lastDay">
+						{#if saved.lastDay}
+							{@render savedLine('lastDay', saved.lastDay, m.reply_last_day_change(), () =>
+								change('lastDay')
+							)}
+						{:else}
+							<form
+								method="POST"
+								action="?/lastDay"
+								use:enhance={save('lastDay', () =>
+									m.reply_last_day_saved({ date: dayText(lastDay) })
+								)}
+							>
+								<h4><label for="reply-last-day">{m.reply_last_day_title()}</label></h4>
+								{#if lastDay}<p>{dayText(lastDay)}</p>{/if}
+								<q>{reply.lastDay.quote}</q>
+								<input
+									id="reply-last-day"
+									type="date"
+									name="closes_at"
+									required
+									bind:value={lastDay}
+								/>
+								<p class="muted small">
+									{status === 'new' || status === 'saved'
+										? m.reply_last_day_hint()
+										: m.reply_last_day_no_reminder({ status: statusLabel[status]() })}
+								</p>
+								<button
+									type="submit"
+									class="secondary"
+									aria-disabled={saving !== null || undefined}
+								>
+									{m.reply_last_day_save()}
+								</button>
+								{@render outcome('lastDay')}
+							</form>
+						{/if}
+					</div>
+				{:else if reply.lastDay}
+					<div class="suggestion">
+						<h4>{m.reply_answer_by({ date: dayText(reply.lastDay.date) })}</h4>
+						<q>{reply.lastDay.quote}</q>
+						<p class="muted small">{m.reply_answer_by_hint()}</p>
+					</div>
+				{/if}
+
+				{#if reply.documents.length > 0}
+					<div class="suggestion">
+						<h4>{m.reply_documents_title()}</h4>
+						<ul>
+							{#each reply.documents as document, i (i)}
+								{@const state = documents.find((d) => document.item && d.item === document.item)}
+								<li>
+									<span class="document">
+										{document.item
+											? applicationItemLabel(document.item, getLocale() === 'en' ? 'en' : 'sv')
+											: document.name}
+										{#if state?.ready}
+											<span class="badge">{m.reply_document_ready()}</span>
+										{:else if state?.missing.length}
+											<span class="badge muted">
+												{m.reply_document_missing({
+													names: state.missing.map((id) => members[id] ?? '').join(', ')
+												})}
+											</span>
+										{/if}
+									</span>
+									<q>{document.quote}</q>
+								</li>
+							{/each}
+						</ul>
+						<p class="small checklist-link">
+							<a href={resolve('/(app)/finances')}>{m.reply_documents_link()}</a>
+						</p>
+					</div>
+				{/if}
+
+				<div class="suggestion" data-part="note">
+					{#if saved.note}
+						{@render savedLine('note', saved.note, m.reply_note_change(), () => change('note'))}
+					{:else}
+						<form
+							method="POST"
+							action="?/note"
+							use:enhance={save('note', () => m.reply_note_saved())}
+						>
+							<h4>{m.reply_note_title()}</h4>
+							{#if noteId}<input type="hidden" name="replaces" value={noteId} />{/if}
+							<textarea
+								name="body"
+								rows="3"
+								maxlength="5000"
+								required
+								aria-label={m.reply_note_label()}
+								bind:value={note}></textarea>
+							<button type="submit" class="secondary" aria-disabled={saving !== null || undefined}>
+								{m.reply_note_save()}
+							</button>
+							{@render outcome('note')}
+						</form>
+					{/if}
+				</div>
+
+				<button type="button" class="link" onclick={clear}>{m.reply_done()}</button>
+			</section>
+		{/key}
+	{/if}
+</div>
+
+<style>
+	.reader,
+	.found {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.75rem;
+	}
+
+	/* minmax(0, …): at large text the fields shrink instead of widening the page. */
+	form {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.5rem;
+		margin: 0;
+	}
+
+	form[hidden] {
+		display: none;
+	}
+
+	p,
+	h4 {
+		margin: 0;
+	}
+
+	/* The ready answer, set apart from what is saved in the app. */
+	.answer {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.5rem;
+		padding: 0.75rem;
+		border: 1px dashed var(--color-keyline);
+		border-radius: var(--radius);
+		overflow-wrap: anywhere;
+	}
+
+	.answer [role='status']:empty {
+		display: none;
+	}
+
+	h4 {
+		font-size: 1rem;
+		overflow-wrap: anywhere;
+	}
+
+	h4 label {
+		font: inherit;
+		letter-spacing: inherit;
+	}
+
+	/* Side by side where they fit, else one above the other. */
+	.when {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+		gap: 0.5rem 0.75rem;
+	}
+
+	input {
+		min-width: 0;
+	}
+
+	.checklist-link a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+	}
+
+	textarea {
+		width: 100%;
+		resize: vertical;
+	}
+
+	/* The pasted text stays readable while it is read. */
+	textarea[readonly] {
+		border-style: dashed;
+		border-color: var(--color-keyline);
+	}
+
+	button {
+		justify-self: start;
+		min-height: 2.75rem;
+	}
+
+	/* Busy, not disabled, so focus stays where it was. */
+	button[aria-disabled='true'] {
+		border-style: dashed;
+		cursor: default;
+	}
+
+	.found {
+		padding-top: 0.75rem;
+		border-top: 2px dashed var(--color-keyline);
+	}
+
+	.found:focus,
+	.success:focus {
+		outline: none;
+	}
+
+	.suggestion {
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--color-border);
+	}
+
+	/* The landlord's own words, as on the AI summary. */
+	q {
+		display: block;
+		color: var(--color-muted);
+		font-size: 0.875rem;
+		font-style: italic;
+		overflow-wrap: anywhere;
+	}
+
+	fieldset {
+		display: grid;
+		gap: 0.25rem;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		min-width: 0;
+	}
+
+	fieldset label.checkbox {
+		min-height: 2.75rem;
+		align-items: center;
+	}
+
+	fieldset label.checkbox span {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	legend {
+		padding: 0;
+	}
+
+	ul {
+		display: grid;
+		gap: 0.5rem;
+		margin: 0.35rem 0 0.5rem;
+		padding: 0;
+		list-style: none;
+	}
+
+	.document {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.25rem 0.6rem;
+	}
+</style>
