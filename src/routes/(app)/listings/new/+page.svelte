@@ -414,6 +414,7 @@
 			</label>
 		</fieldset>
 
+		<input type="hidden" name="token" value={data.token} />
 		{#if duplicate}<input type="hidden" name="confirm_duplicate" value={duplicate.url} />{/if}
 		<button type="submit" disabled={busy !== null}>
 			{#if busy === 'save'}{m.new_listing_saving()}{:else if duplicate}{m.new_listing_save_anyway()}{:else}{m.new_listing_save()}{/if}

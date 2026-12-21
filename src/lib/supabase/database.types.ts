@@ -437,6 +437,8 @@ export type Database = {
 				Insert: {
 					listing_id: string;
 					source: 'manual' | 'facebook';
+					/** The entry form's one-time token ("form:<uuid>"); random when left out. */
+					external_id?: string;
 					url?: string | null;
 					posted_at?: string | null;
 				};
