@@ -4,15 +4,22 @@ import type { LanguageModelV4StreamPart } from '@ai-sdk/provider';
 import { MockLanguageModelV4 } from 'ai/test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AskListing } from '#lib/listings/ask.ts';
-import { actionCards } from '#lib/listings/ask-actions.ts';
+import {
+	actionCards,
+	settleAction,
+	type ActionOutcome,
+	type ChangeRequest
+} from '#lib/listings/ask-actions.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 // As in CI: no key, so nothing can reach the real API.
 vi.mock('$app/env/private', () => ({ ANTHROPIC_API_KEY: undefined }));
 
+import { saveAction } from './listing-actions.ts';
 import { chatMessages, streamListingChat, type ChatData } from './listing-chat.ts';
 
 const USER = '00000000-0000-4000-8000-00000000000a';
 const LISTING = '00000000-0000-4000-8000-000000000001';
+const OTHER = '00000000-0000-4000-8000-000000000999';
 
 const listing = {
 	id: LISTING,
@@ -33,25 +40,42 @@ const chatData = (fields: Partial<AskListing> = {}): ChatData => ({
 	locale: 'sv'
 });
 
-/** Rows inserted through the member's client, by table. */
-let inserted: [string, Record<string, unknown>][];
-let insertError: { code: string; message: string } | null;
+/** The household's data as the member's client sees it. */
+let statuses: { status: string; viewing_at: string | null; changed_at: string }[];
+let notes: { id: string; body: string }[];
+let writeError: { code: string; message: string } | null;
+let clock: number;
 beforeEach(() => {
-	inserted = [];
-	insertError = null;
+	statuses = [];
+	notes = [];
+	writeError = null;
+	clock = 0;
 });
 
 const supabase = {
 	from: (table: string) => {
 		const filters: Record<string, unknown> = {};
+		let deleting = false;
+		const run = () => {
+			if (deleting && !writeError) notes = notes.filter((note) => note.id !== filters.id);
+			return { data: null, error: writeError };
+		};
 		const builder = {
-			insert: (row: Record<string, unknown>) => {
-				if (!insertError) inserted.push([table, row]);
-				const result = Promise.resolve({
-					data: insertError ? null : { id: 'new-row' },
-					error: insertError
-				});
+			insert: (row: Record<string, string>) => {
+				let id: string | null = null;
+				if (!writeError && table === 'listing_note') {
+					id = `00000000-0000-4000-9000-${String(++clock).padStart(12, '0')}`;
+					notes.push({ id, body: row.body });
+				} else if (!writeError) {
+					const changed_at = `2026-12-21T10:00:${String(++clock).padStart(2, '0')}Z`;
+					statuses.push({ status: row.status, viewing_at: row.viewing_at, changed_at });
+				}
+				const result = Promise.resolve({ data: id && { id }, error: writeError });
 				return Object.assign(result, { select: () => ({ single: () => result }) });
+			},
+			delete: () => {
+				deleting = true;
+				return builder;
 			},
 			select: () => builder,
 			eq: (column: string, value: unknown) => {
@@ -59,17 +83,21 @@ const supabase = {
 				return builder;
 			},
 			limit: () =>
+				Promise.resolve({ data: notes.filter((n) => n.body === filters.body), error: null }),
+			maybeSingle: () =>
 				Promise.resolve({
-					data: inserted.filter(
-						([name, row]) =>
-							name === table && row.listing_id === filters.listing_id && row.body === filters.body
-					),
+					data: filters.id === LISTING ? { id: LISTING, listing_status: statuses } : null,
 					error: null
-				})
+				}),
+			then: (resolve: (value: unknown) => void) => resolve(run())
 		};
 		return builder;
 	}
 } as unknown as SupabaseClient<Database>;
+
+const member = { userId: USER, timeZone: 'Europe/Stockholm' };
+const save = (change: ChangeRequest) => saveAction(supabase, member, change);
+const history = () => statuses.map(({ status, viewing_at }) => [status, viewing_at]);
 
 const usage = {
 	inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined },
@@ -127,20 +155,10 @@ async function send(
 	return answer!;
 }
 
-/** The member's tap, as the page's Chat records it. */
-function tap(message: UIMessage, approved: boolean): UIMessage {
-	return {
-		...message,
-		parts: message.parts.map((part) =>
-			'approval' in part && part.state === 'approval-requested'
-				? {
-						...part,
-						state: 'approval-responded',
-						approval: { ...part.approval, approved }
-					}
-				: part
-		)
-	};
+/** The member's answer on the only card, as the page puts it in the chat. */
+function settle(message: UIMessage, outcome: ActionOutcome | 'declined'): UIMessage {
+	const [card] = actionCards(message.parts);
+	return settleAction([message], card.toolCallId, outcome)[0];
 }
 
 describe('a suggested change', () => {
@@ -148,7 +166,7 @@ describe('a suggested change', () => {
 
 	it('waits for the member, with the listing as it is today', async () => {
 		const answer = await send([question], propose());
-		expect(inserted).toEqual([]);
+		expect(statuses).toEqual([]);
 		expect(actionCards(answer.parts)).toMatchObject([
 			{
 				state: 'waiting',
@@ -159,124 +177,129 @@ describe('a suggested change', () => {
 		]);
 	});
 
-	it('is saved once approved, and the model hears so', async () => {
-		const answer = tap(await send([question], propose()), true);
+	it('is told to the model once saved', async () => {
+		const answer = settle(await send([question], propose()), { saved: true });
 		const model = mockModel(says('Sparad.'));
 		const done = await send([question, answer], model);
-		expect(inserted).toEqual([
-			['listing_status', { listing_id: LISTING, status: 'saved', viewing_at: null }]
-		]);
 		expect(actionCards(done.parts)).toMatchObject([{ state: 'done', preview: { status: 'new' } }]);
 		expect(JSON.stringify(model.doStreamCalls[0].prompt)).toContain('"saved":true');
 	});
 
-	it('changes nothing when the member says no', async () => {
-		const answer = tap(await send([question], propose()), false);
+	it('stays undone when the member says no', async () => {
+		const answer = settle(await send([question], propose()), 'declined');
 		const done = await send([question, answer], mockModel(says('Inget ändrat.')));
-		expect(inserted).toEqual([]);
 		expect(actionCards(done.parts)).toMatchObject([{ state: 'declined' }]);
 	});
 
-	it('is not saved again when the same approval is sent twice', async () => {
-		const answer = tap(await send([question], propose()), true);
-		await send([question, answer], mockModel(says('Sparad.')), chatData({ status: 'saved' }));
-		expect(inserted).toEqual([]);
-	});
-
-	it('says so when it could not be saved', async () => {
-		const answer = tap(await send([question], propose()), true);
-		insertError = { code: '42501', message: 'denied' };
-		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-		const done = await send([question, answer], mockModel(says('Det gick inte.')));
-		logged.mockRestore();
-		expect(actionCards(done.parts)).toMatchObject([{ state: 'failed' }]);
-	});
-
-	it('goes on from a saved change when only the answer after it failed', async () => {
-		const answer = tap(await send([question], propose()), true);
-		const done = await send([question, answer], mockModel(says('Spa')));
-		await send([question, done], mockModel(says('Sparad.')));
-		expect(inserted).toHaveLength(1);
+	it('is never saved by the chat itself, whatever a browser says was approved', async () => {
+		const answer = await send([question], propose());
+		const approved = JSON.parse(
+			JSON.stringify(answer).replace('"approval-requested"', '"approval-responded"')
+		) as UIMessage;
+		for (const part of approved.parts)
+			if ('approval' in part && part.approval) part.approval.approved = true;
+		await send([question, approved], mockModel(says('Hm.')));
+		expect(statuses).toEqual([]);
+		expect(await chatMessages([question, approved])).toEqual(await chatMessages([question]));
 	});
 });
 
-it('saves a viewing in the household time zone', async () => {
-	const viewing = { id: LISTING, date: '2026-12-24', time: '17:00' };
-	const answer = tap(await send([question], mockModel(calls('set_viewing', viewing))), true);
-	await send([question, answer], mockModel(says('Klart.')));
-	expect(inserted).toEqual([
-		[
-			'listing_status',
-			{
-				listing_id: LISTING,
-				status: 'viewing_booked',
-				viewing_at: '2026-12-24T16:00:00.000Z'
-			}
-		]
-	]);
-});
-
-it('saves a note once, also when the approval is sent twice', async () => {
-	const note = { id: LISTING, text: ' Ingen parkering. ' };
-	const answer = tap(await send([question], mockModel(calls('add_note', note))), true);
-	await send([question, answer], mockModel(says('Klart.')));
-	await send([question, answer], mockModel(says('Klart.')));
-	expect(inserted).toEqual([['listing_note', { listing_id: LISTING, body: 'Ingen parkering.' }]]);
-});
-
-describe('a change to what the listing already has', () => {
-	const viewingAt = '2026-12-24T16:00:00+00:00';
+describe('a suggestion that cannot be right, or changes nothing', () => {
 	it.each([
+		['set_status', { id: OTHER, status: 'saved' }, {}],
+		['set_viewing', { id: LISTING, date: '2027-02-30', time: '17:00' }, {}],
+		['add_note', { id: LISTING, text: '  ' }, {}],
 		['set_status', { id: LISTING, status: 'saved' }, { status: 'saved' }],
 		[
 			'set_viewing',
 			{ id: LISTING, date: '2026-12-24', time: '17:00' },
-			{ status: 'viewing_booked', viewing_at: viewingAt }
+			{ status: 'viewing_booked', viewing_at: '2026-12-24T16:00:00+00:00' }
 		]
-	] as const)('is not suggested: %s', async (name, input, today) => {
+	] as const)('never reaches the member: %s %o', async (name, input, today) => {
 		const answer = await send(
 			[question],
-			mockModel(calls(name, input), says('Den är redan det.')),
+			mockModel(calls(name, input), says('Vilken?')),
 			chatData(today)
 		);
 		expect(actionCards(answer.parts)).toEqual([]);
 	});
-
-	it('still counts as saved when an approval is sent again', async () => {
-		const answer = tap(
-			await send([question], mockModel(calls('set_status', { id: LISTING, status: 'saved' }))),
-			true
-		);
-		const done = await send(
-			[question, answer],
-			mockModel(says('Sparad.')),
-			chatData({ status: 'saved' })
-		);
-		expect(actionCards(done.parts)).toMatchObject([{ state: 'done' }]);
-		expect(inserted).toEqual([]);
-	});
 });
 
-describe('a change that cannot be right', () => {
-	const other = '00000000-0000-4000-8000-000000000999';
-	it.each([
-		['set_status', { id: other, status: 'saved' }],
-		['set_viewing', { id: LISTING, date: '2027-02-30', time: '17:00' }],
-		['add_note', { id: LISTING, text: '  ' }]
-	])('never reaches the member: %s', async (name, input) => {
-		const answer = await send([question], mockModel(calls(name, input), says('Vilken?')));
-		expect(actionCards(answer.parts)).toEqual([]);
-		expect(inserted).toEqual([]);
+describe('saveAction', () => {
+	const viewing: ChangeRequest = {
+		name: 'set_viewing',
+		input: { id: LISTING, date: '2026-12-24', time: '17:00' }
+	};
+	const applied: ChangeRequest = {
+		name: 'set_status',
+		input: { id: LISTING, status: 'applied' }
+	};
+	const AT = '2026-12-24T16:00:00.000Z';
+
+	it('saves a viewing in the household time zone, once however often it is sent', async () => {
+		expect(await save(viewing)).toEqual({
+			ok: true,
+			outcome: { saved: true, undo: { status: 'new', viewing_at: null } }
+		});
+		expect(await save(viewing)).toEqual({ ok: true, outcome: { saved: true } });
+		expect(history()).toEqual([['viewing_booked', AT]]);
 	});
 
-	it('is turned down again when a browser approves it anyway', async () => {
-		const answer = tap(
-			await send([question], mockModel(calls('set_status', { id: LISTING, status: 'saved' }))),
-			true
-		);
-		const forged = JSON.parse(JSON.stringify(answer).replaceAll(LISTING, other)) as UIMessage;
-		await send([question, forged], mockModel(says('Nej.')));
-		expect(inserted).toEqual([]);
+	it('brings back the status and the viewing time it replaced', async () => {
+		await save(viewing);
+		const result = await save(applied);
+		const undo = { status: 'viewing_booked', viewing_at: AT } as const;
+		expect(result).toEqual({ ok: true, outcome: { saved: true, undo } });
+		const undone = { ok: true, outcome: { saved: false, undone: true } };
+		expect(await save({ ...applied, undo })).toEqual(undone);
+		expect(await save({ ...applied, undo })).toEqual(undone);
+		expect(history()).toEqual([
+			['viewing_booked', AT],
+			['applied', null],
+			['viewing_booked', AT]
+		]);
+	});
+
+	it('does not undo over a later change', async () => {
+		await save(applied);
+		await save({ name: 'set_status', input: { id: LISTING, status: 'offered' } });
+		const undo = { status: 'new', viewing_at: null } as const;
+		expect(await save({ ...applied, undo })).toEqual({ ok: false, problem: 'changed' });
+		expect(statuses).toHaveLength(2);
+	});
+
+	it('saves a note once and takes only that note back', async () => {
+		notes.push({ id: OTHER, body: 'En annan' });
+		const note: ChangeRequest = {
+			name: 'add_note',
+			input: { id: LISTING, text: ' Ingen parkering. ' }
+		};
+		const result = await save(note);
+		expect(await save(note)).toEqual({ ok: true, outcome: { saved: true } });
+		expect(notes.map((n) => n.body)).toEqual(['En annan', 'Ingen parkering.']);
+		const undo = result.ok && result.outcome.saved ? result.outcome.undo : undefined;
+		expect(await save({ ...note, undo })).toMatchObject({ ok: true, outcome: { undone: true } });
+		expect(notes.map((n) => n.body)).toEqual(['En annan']);
+	});
+
+	it.each([
+		{ name: 'set_status', input: { id: OTHER, status: 'saved' } },
+		{ name: 'set_status', input: { id: LISTING, status: 'viewing_booked' } },
+		{ name: 'set_viewing', input: { id: LISTING, date: '2027-02-30', time: '17:00' } },
+		{ name: 'add_note', input: { id: LISTING, text: '  ' } },
+		{ ...applied, undo: { note: OTHER } }
+	] as ChangeRequest[])('refuses what is not a valid change: %o', async (change) => {
+		notes.push({ id: OTHER, body: 'En annan' });
+		expect(await save(change)).toEqual({ ok: false, problem: 'invalid' });
+		expect(statuses).toEqual([]);
+		expect(notes).toHaveLength(1);
+	});
+
+	it('says so when it could not be saved', async () => {
+		writeError = { code: '42501', message: 'denied' };
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		expect(await save(viewing)).toEqual({ ok: false, problem: 'failed' });
+		logged.mockRestore();
 	});
 });
 

@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Under Fråga om bostäderna kan svaret nu föreslå en status, en visningstid eller en anteckning, och du godkänner med ett tryck.
 
-Skriv till exempel att ni har visning på torsdag klockan 17. Ett kort visar vilken bostad det gäller och exakt vad som ändras. Inget sparas förrän du godkänner det. Chatten kan aldrig dölja eller ta bort bostäder.
+Skriv till exempel att ni har visning på torsdag klockan 17. Ett kort visar vilken bostad det gäller och exakt vad som ändras. Inget sparas förrän du godkänner det, och du kan ångra på samma kort. Chatten kan aldrig dölja eller ta bort bostäder.
 
 Spec: 7.17.
 

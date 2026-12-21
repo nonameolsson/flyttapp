@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { Chat } from '@ai-sdk/svelte';
-	import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from 'ai/ui';
+	import { DefaultChatTransport } from 'ai/ui';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import { MAX_QUESTION_CHARS, parseAnswer, type Inline } from '#lib/listings/ask.ts';
@@ -9,7 +10,13 @@
 		actionCards,
 		answerSegments,
 		endsWithAnsweredAction,
-		type ActionCard as Action
+		parseOutcome,
+		settleAction,
+		type ActionCard as Action,
+		type ActionOutcome,
+		type ActionProgress,
+		type ActionUndo,
+		type ChangeRequest
 	} from '#lib/listings/ask-actions.ts';
 	import ActionCard from './ActionCard.svelte';
 	import type { PageProps } from './$types';
@@ -18,24 +25,29 @@
 
 	// The chat lives only on this page: nothing is saved (issue #23).
 	const chat = new Chat({
-		transport: new DefaultChatTransport({ api: resolve('/(app)/listings/ask') }),
-		// A suggested change runs on the server once every card in the answer is answered.
-		sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses
+		transport: new DefaultChatTransport({ api: resolve('/(app)/listings/ask') })
 	});
 
 	let question = $state('');
 	let tooLong = $derived(question.length > MAX_QUESTION_CHARS);
 	let busy = $derived(chat.status === 'submitted' || chat.status === 'streaming');
 	// The last answer's suggested changes. Asking something else instead of
-	// answering any of them leaves them undone; with one answered and another
-	// not, the answered one would be lost, so the rest come first.
+	// answering them leaves them undone.
 	let actions = $derived.by(() => {
 		const last = chat.messages.at(-1);
 		return last?.role === 'assistant' ? actionCards(last.parts) : [];
 	});
-	let waiting = $derived(actions.some((card) => card.state === 'waiting'));
-	let halfAnswered = $derived(waiting && actions.some((card) => card.state === 'saving'));
+	// Each change being saved or undone, and those that did not get through, by
+	// tool call; what came of the rest is in the chat itself.
+	const attempts = new SvelteMap<string, ActionProgress>();
+	let working = $derived(
+		[...attempts.values()].some((attempt) => attempt === 'saving' || attempt === 'undoing')
+	);
+	let online = $state(true);
 	let input: HTMLTextAreaElement | undefined = $state();
+
+	/** A change that has not been answered by then counts as lost. */
+	const CHANGE_TIMEOUT_MS = 15_000;
 
 	const examples = [
 		() => m.ask_example_viewings(),
@@ -47,7 +59,7 @@
 
 	function ask(text: string) {
 		const trimmed = text.trim();
-		if (!trimmed || busy || halfAnswered || trimmed.length > MAX_QUESTION_CHARS) return;
+		if (!trimmed || busy || trimmed.length > MAX_QUESTION_CHARS) return;
 		void chat.sendMessage({ text: trimmed });
 		question = '';
 	}
@@ -65,8 +77,56 @@
 		}
 	}
 
-	function answer(action: Action, approved: boolean) {
-		void chat.addToolApprovalResponse({ id: action.approvalId, approved });
+	/**
+	 * Puts the member's answer to a card in the chat. Once the last answer's
+	 * cards all have one, the model goes on from there; the changes themselves
+	 * are saved by then, whatever happens to its words.
+	 */
+	function settle(action: Action, outcome: ActionOutcome | 'declined') {
+		chat.messages = settleAction(chat.messages, action.toolCallId, outcome);
+		const isLast = actions.some((card) => card.toolCallId === action.toolCallId);
+		if (isLast && !busy && endsWithAnsweredAction(chat.messages)) void chat.sendMessage();
+	}
+
+	/** Sends a change to save or undo: what came of it, or why nothing did. */
+	async function sendChange(change: ChangeRequest): Promise<ActionOutcome | 'refused' | 'lost'> {
+		try {
+			const response = await fetch(resolve('/(app)/listings/ask/changes'), {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(change),
+				// Goes through even when the member leaves right after the tap.
+				keepalive: true,
+				signal: AbortSignal.timeout(CHANGE_TIMEOUT_MS)
+			});
+			if (!response.ok) return response.status === 409 ? 'refused' : 'lost';
+			return parseOutcome(await response.json()) ?? 'lost';
+		} catch {
+			return 'lost';
+		}
+	}
+
+	/** Saves an approved change at once. Trying again is safe: the server saves it once. */
+	async function save(action: Action) {
+		attempts.set(action.toolCallId, 'saving');
+		const outcome = await sendChange({ name: action.change.name, input: action.input });
+		if (typeof outcome === 'string') {
+			attempts.set(action.toolCallId, 'unsaved');
+			return;
+		}
+		attempts.delete(action.toolCallId);
+		settle(action, outcome);
+	}
+
+	async function takeBack(action: Action, undo: ActionUndo) {
+		attempts.set(action.toolCallId, 'undoing');
+		const outcome = await sendChange({ name: action.change.name, input: action.input, undo });
+		if (typeof outcome === 'string') {
+			attempts.set(action.toolCallId, outcome === 'refused' ? 'changed_since' : 'not_undone');
+			return;
+		}
+		attempts.delete(action.toolCallId);
+		chat.messages = settleAction(chat.messages, action.toolCallId, outcome);
 	}
 
 	/** Goes on after an answered card instead of asking again, so nothing is suggested twice. */
@@ -75,12 +135,11 @@
 		else void chat.regenerate();
 	}
 
-	/** Where a card stands: only the last answer's cards can still be answered or saved. */
-	function progress(action: Action, last: boolean) {
-		if (action.state === 'waiting') return last ? 'waiting' : 'declined';
-		if (action.state !== 'saving') return action.state;
-		if (last && waiting) return 'answered';
-		return last && (busy || chat.error) ? 'saving' : 'unsure';
+	/** Where a card stands: only the last answer's cards can still be answered. */
+	function progress(action: Action, last: boolean): ActionProgress {
+		const attempt = attempts.get(action.toolCallId);
+		if (attempt) return attempt;
+		return action.state === 'waiting' && !last ? 'declined' : action.state;
 	}
 
 	function clear() {
@@ -133,6 +192,8 @@
 	});
 </script>
 
+<svelte:window bind:online />
+
 <svelte:head>
 	<title>{m.ask_title()} · {m.app_name()}</title>
 </svelte:head>
@@ -169,8 +230,10 @@
 						<ActionCard
 							action={segment.card}
 							progress={progress(segment.card, index === chat.messages.length - 1)}
-							disabled={busy}
-							onanswer={(approved: boolean) => answer(segment.card, approved)}
+							disabled={busy || working}
+							onapprove={() => save(segment.card)}
+							ondecline={() => settle(segment.card, 'declined')}
+							onundo={(undo: ActionUndo) => takeBack(segment.card, undo)}
 						/>
 					{:else}
 						<div class="turn answer card">
@@ -202,8 +265,8 @@
 
 		{#if chat.error}
 			<div class="warning" role="alert">
-				<p>{m.ask_failed()}</p>
-				<button type="button" class="secondary" onclick={retry}>
+				<p>{online ? m.ask_failed() : m.ask_offline()}</p>
+				<button type="button" class="secondary" disabled={working} onclick={retry}>
 					{m.ask_retry()}
 				</button>
 			</div>
@@ -235,21 +298,16 @@
 				rows="2"
 				placeholder={m.ask_placeholder()}
 				aria-invalid={tooLong}
-				aria-describedby={tooLong ? 'ask-too-long' : halfAnswered ? 'ask-answer-first' : undefined}
-			></textarea>
+				aria-describedby={tooLong ? 'ask-too-long' : undefined}></textarea>
 		</label>
 		{#if tooLong}
 			<p class="error" id="ask-too-long">{m.ask_too_long({ max: MAX_QUESTION_CHARS })}</p>
 		{/if}
-		<!-- Always there, so a screen reader hears it when the text appears. -->
-		<p class="muted" class:visually-hidden={!halfAnswered} role="status" id="ask-answer-first">
-			{#if halfAnswered}{m.ask_action_answer_first()}{/if}
-		</p>
 		<div class="actions">
 			{#if busy}
 				<button type="button" class="secondary" onclick={() => chat.stop()}>{m.ask_stop()}</button>
 			{:else}
-				<button type="submit" disabled={!question.trim() || tooLong || halfAnswered}>
+				<button type="submit" disabled={!question.trim() || tooLong}>
 					{m.ask_send()}
 				</button>
 			{/if}
@@ -259,7 +317,7 @@
 		</div>
 	</form>
 
-	<p class="muted small">{m.ask_read_only()} {m.ask_not_saved()}</p>
+	<p class="muted small about">{m.ask_about()} {m.ask_not_saved()}</p>
 {/if}
 
 <style>
@@ -278,7 +336,8 @@
 		min-height: 2.75rem;
 	}
 
-	.intro {
+	.intro,
+	.about {
 		max-width: 40rem;
 	}
 

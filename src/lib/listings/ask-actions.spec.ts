@@ -5,8 +5,10 @@ import {
 	answeredActions,
 	answerSegments,
 	endsWithAnsweredAction,
+	parseChangeRequest,
 	parsePreview,
 	setStatusInput,
+	settleAction,
 	viewingInstant
 } from './ask-actions.ts';
 
@@ -28,16 +30,20 @@ function action(
 	state: string,
 	input: object = {},
 	approval: object = {},
-	id = name
+	id = name,
+	output?: object
 ): Part {
 	return {
 		type: `tool-${name}`,
 		toolCallId: id,
 		state,
 		input: { id: LISTING, ...input },
-		approval: { id: `approval-${id}`, requestReason: preview, ...approval }
+		approval: { id: `approval-${id}`, requestReason: preview, ...approval },
+		output
 	} as unknown as Part;
 }
+const saved = (name: string, input: object, output: object = { saved: true }): Part =>
+	action(name, 'output-available', input, { approved: true }, name, output);
 const answer = (...parts: Part[]): UIMessage => ({ id: 'a', role: 'assistant', parts });
 const question: UIMessage = { id: 'q', role: 'user', parts: [text('Spara den')] };
 
@@ -71,13 +77,13 @@ describe('actionCards', () => {
 	it('says what each suggestion changes and where it stands', () => {
 		const cards = actionCards([
 			action('set_status', 'approval-requested', { status: 'applied' }),
-			action('set_viewing', 'approval-responded', { date: '2026-12-24', time: '17:00' }),
-			action('add_note', 'output-available', { text: ' Ring på måndag ' }, { approved: true }),
+			saved('set_viewing', { date: '2026-12-24', time: '17:00' }, { saved: false, undone: true }),
+			saved('add_note', { text: ' Ring på måndag ' }),
 			action('add_note', 'output-denied', { text: 'Nej' }, { approved: false }, 'declined')
 		]);
 		expect(cards.map((card) => [card.state, card.change])).toEqual([
 			['waiting', { name: 'set_status', status: 'applied' }],
-			['saving', { name: 'set_viewing', viewing_at: '2026-12-24T16:00:00.000Z' }],
+			['undone', { name: 'set_viewing', viewing_at: '2026-12-24T16:00:00.000Z' }],
 			['done', { name: 'add_note', text: 'Ring på måndag' }],
 			['declined', { name: 'add_note', text: 'Nej' }]
 		]);
@@ -107,7 +113,7 @@ it('keeps words and suggestions in the order they were written', () => {
 		text('Jag hittade den.'),
 		action('search_listings', 'output-available'),
 		text('Spara?'),
-		action('set_status', 'output-available', { status: 'saved' }, { approved: true }),
+		saved('set_status', { status: 'saved' }),
 		text('Sparad.')
 	]);
 	expect(segments.map((s) => (s.kind === 'text' ? s.text : s.card.state))).toEqual([
@@ -126,7 +132,7 @@ describe('answeredActions', () => {
 				action('search_listings', 'output-available'),
 				{ type: 'step-start' },
 				text('Spara?'),
-				action('set_status', 'approval-responded', { status: 'saved' }, { approved: true }),
+				saved('set_status', { status: 'saved' }),
 				text('Avbrutet mitt i')
 			)
 		]);
@@ -145,13 +151,51 @@ describe('answeredActions', () => {
 		).toBeNull();
 		expect(answeredActions('nonsense')).toBeNull();
 	});
+
+	it('leaves out a yes whose change was never saved', () => {
+		const approved = action('set_status', 'approval-responded', {}, { approved: true });
+		expect(answeredActions([question, answer(approved)])).toBeNull();
+	});
 });
 
 it('goes on after an answered suggestion, and asks again otherwise', () => {
-	const saved = action('set_status', 'output-available', { status: 'saved' }, { approved: true });
+	const done = saved('set_status', { status: 'saved' });
 	const waiting = action('add_note', 'approval-requested', { text: 'x' });
-	expect(endsWithAnsweredAction([question, answer(saved)])).toBe(true);
-	expect(endsWithAnsweredAction([question, answer(saved, waiting)])).toBe(false);
+	expect(endsWithAnsweredAction([question, answer(done)])).toBe(true);
+	expect(endsWithAnsweredAction([question, answer(done, waiting)])).toBe(false);
 	expect(endsWithAnsweredAction([question, answer(text('Hej'))])).toBe(false);
 	expect(endsWithAnsweredAction([question])).toBe(false);
+});
+
+describe('settleAction', () => {
+	const waiting = [
+		question,
+		answer(
+			action('set_status', 'approval-requested', { status: 'applied' }),
+			action('add_note', 'approval-requested', { text: 'x' })
+		)
+	];
+	const states = (messages: UIMessage[]) => actionCards(messages[1].parts).map((c) => c.state);
+
+	it('answers one card and leaves the other waiting', () => {
+		const undo = { status: 'saved', viewing_at: null } as const;
+		const messages = settleAction(waiting, 'set_status', { saved: true, undo });
+		expect(states(messages)).toEqual(['done', 'waiting']);
+		expect(actionCards(messages[1].parts)[0].undo).toEqual(undo);
+		expect(states(settleAction(messages, 'add_note', 'declined'))).toEqual(['done', 'declined']);
+	});
+
+	it('takes a saved change back', () => {
+		const messages = settleAction(waiting, 'set_status', { saved: true });
+		const undone = settleAction(messages, 'set_status', { saved: false, undone: true });
+		expect(states(undone)).toEqual(['undone', 'waiting']);
+	});
+});
+
+it('reads a change to save, and nothing that is not one', () => {
+	const input = { id: LISTING, status: 'saved' };
+	expect(parseChangeRequest({ name: 'set_status', input })).toEqual({ name: 'set_status', input });
+	expect(parseChangeRequest({ name: 'delete_listing', input })).toBeNull();
+	expect(parseChangeRequest({ name: 'set_status', input, undo: { status: 'x' } })).toBeNull();
+	expect(parseChangeRequest(null)).toBeNull();
 });

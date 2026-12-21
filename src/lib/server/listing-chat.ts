@@ -47,7 +47,7 @@ import type { Database } from '#lib/supabase/database.types.ts';
 
 type Client = SupabaseClient<Database>;
 
-const FALLBACK_TIME_ZONE = 'Europe/Stockholm';
+export const FALLBACK_TIME_ZONE = 'Europe/Stockholm';
 /** Listings loaded per question, like the feed. */
 const LISTING_LIMIT = 500;
 /** Notes one search_notes call answers with. */
@@ -287,7 +287,7 @@ export function chatTools(supabase: Client, data: ChatData) {
 /**
  * The chat the page sent, for the model: it ends with a question, or with the
  * member's answers to the changes the last answer suggested. Those go along
- * with their tool calls, so the SDK runs the approved ones. Null when it is
+ * with what came of them, so the model can go on from there. Null when it is
  * neither.
  */
 export async function chatMessages(messages: unknown): Promise<ModelMessage[] | null> {
@@ -320,10 +320,7 @@ export type ChatRequest = {
 export function streamListingChat(request: ChatRequest) {
 	const model = request.model ?? aiModel('small');
 	if (!model) return null;
-	const tools = {
-		...chatTools(request.supabase, request.data),
-		...actionTools(request.supabase, request.data)
-	};
+	const tools = { ...chatTools(request.supabase, request.data), ...actionTools };
 	const result = streamText({
 		model,
 		instructions: chatInstructions({

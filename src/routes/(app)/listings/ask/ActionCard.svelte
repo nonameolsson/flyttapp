@@ -5,17 +5,18 @@
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatWeekdayTime, listingName, statusLabel } from '#lib/listings/labels.ts';
-	import type { ActionCard, ActionState } from '#lib/listings/ask-actions.ts';
+	import type { ActionCard, ActionProgress, ActionUndo } from '#lib/listings/ask-actions.ts';
 
 	type Props = {
 		action: ActionCard;
-		/** `answered`: waits for the other cards; `unsure`: the answer broke off while saving. */
-		progress: ActionState | 'answered' | 'unsure';
+		progress: ActionProgress;
 		disabled: boolean;
-		onanswer: (approved: boolean) => void;
+		onapprove: () => void;
+		ondecline: () => void;
+		onundo: (undo: ActionUndo) => void;
 	};
 
-	let { action, progress, disabled, onanswer }: Props = $props();
+	let { action, progress, disabled, onapprove, ondecline, onundo }: Props = $props();
 
 	const uid = $props.id();
 	let card: HTMLElement | undefined = $state();
@@ -40,10 +41,13 @@
 		add_note: () => m.ask_action_approve_note()
 	};
 
-	function answer(approved: boolean) {
+	// The change is not made (yet), so what it would remove still matters.
+	let ahead = $derived(progress === 'waiting' || progress === 'saving' || progress === 'unsaved');
+
+	function act(run: () => void) {
 		// The buttons go away: keep the keyboard and screen reader on the card.
 		card?.focus();
-		onanswer(approved);
+		run();
 	}
 </script>
 
@@ -61,8 +65,8 @@
 	<p id="{uid}-what">{what}</p>
 	{#if change.name === 'add_note'}
 		<p class="note">{change.text}</p>
-	{:else if change.name === 'set_status' && preview.viewing_at}
-		<p class="muted">{m.ask_action_viewing_lost({ date: day(preview.viewing_at) })}</p>
+	{:else if change.name === 'set_status' && preview.viewing_at && ahead}
+		<p class="warning">{m.ask_action_viewing_lost({ date: day(preview.viewing_at) })}</p>
 	{/if}
 
 	{#if progress === 'waiting'}
@@ -71,7 +75,7 @@
 				type="button"
 				aria-describedby="{uid}-listing {uid}-what"
 				{disabled}
-				onclick={() => answer(true)}
+				onclick={() => act(onapprove)}
 			>
 				{approve[change.name]()}
 			</button>
@@ -80,27 +84,51 @@
 				class="secondary"
 				aria-describedby="{uid}-listing {uid}-what"
 				{disabled}
-				onclick={() => answer(false)}
+				onclick={() => act(ondecline)}
 			>
 				{m.ask_action_decline()}
 			</button>
 		</div>
-	{:else if progress === 'done'}
-		<p><span class="stamp good">{m.ask_action_done()}</span></p>
-	{:else if progress === 'failed'}
-		<p class="error">{m.ask_action_failed()}</p>
-	{:else}
+	{:else if progress === 'saving' || progress === 'undoing'}
 		<p class="muted">
-			{#if progress === 'saving'}
-				{m.ask_action_saving()}
-			{:else if progress === 'answered'}
-				{m.ask_action_answered()}
-			{:else if progress === 'unsure'}
-				{m.ask_action_unsure()}
-			{:else}
-				{m.ask_action_declined()}
-			{/if}
+			{progress === 'saving' ? m.ask_action_saving() : m.ask_action_undoing()}
 		</p>
+	{:else if progress === 'unsaved'}
+		<p class="error">{m.ask_action_unsaved()}</p>
+		<div class="buttons">
+			<button
+				type="button"
+				aria-describedby="{uid}-listing {uid}-what"
+				{disabled}
+				onclick={() => act(onapprove)}
+			>
+				{m.ask_retry()}
+			</button>
+		</div>
+	{:else if progress === 'declined' || progress === 'undone'}
+		<p class="muted">
+			{progress === 'undone' ? m.ask_action_undone() : m.ask_action_declined()}
+		</p>
+	{:else}
+		<div class="saved">
+			<span class="stamp good">{m.ask_action_done()}</span>
+			{#if action.undo && progress !== 'changed_since'}
+				<button
+					type="button"
+					class="link undo"
+					aria-describedby="{uid}-listing {uid}-what"
+					{disabled}
+					onclick={() => act(() => action.undo && onundo(action.undo))}
+				>
+					{m.feed_undo()}
+				</button>
+			{/if}
+		</div>
+		{#if progress === 'not_undone'}
+			<p class="error">{m.ask_action_not_undone()}</p>
+		{:else if progress === 'changed_since'}
+			<p class="error">{m.ask_action_changed_since()}</p>
+		{/if}
 	{/if}
 </div>
 
@@ -143,6 +171,17 @@
 		border-radius: var(--radius);
 		white-space: pre-line;
 		overflow-wrap: anywhere;
+	}
+
+	.saved {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 1rem;
+	}
+
+	.undo {
+		min-height: 2.75rem;
 	}
 
 	.buttons {

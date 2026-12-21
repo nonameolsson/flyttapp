@@ -11,8 +11,8 @@ export const config = { maxDuration: 90 };
 /**
  * One chat answer about the household's listings (issue #23, spec 7.17),
  * streamed as the AI SDK's UI message stream to the page's `Chat`. Reads as
- * the member (RLS), runs the changes the member just approved (issue #157) and
- * stores nothing of the chat.
+ * the member (RLS) and stores nothing, neither of the chat nor of the changes it
+ * suggests: an approved one is saved by `changes/+server.ts` (issue #157).
  */
 export const POST: RequestHandler = async ({ request, locals }) => {
 	if (!locals.user) error(401, 'Not signed in');

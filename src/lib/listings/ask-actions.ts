@@ -2,8 +2,8 @@
 // a status, a viewing time or a note. The model only proposes them; each waits
 // as a card on the page until the member taps to approve it. This file holds
 // the pure parts the server, the page and the tests share: the tools' input,
-// what a proposal says about the listing today, and which answered proposals
-// the browser sent back.
+// what a proposal says about the listing today, how a saved one is undone, and
+// which answered proposals the browser sent back.
 import type { UIMessage } from 'ai';
 import { z } from 'zod';
 import { isListingId } from '#lib/listings/ask.ts';
@@ -82,21 +82,71 @@ export function parsePreview(reason: string | undefined): ActionPreview | null {
 	}
 }
 
+/** How to take a saved change back: the status and viewing time before it, or the note it added. */
+const undoSchema = z.union([
+	z.object({
+		status: z.enum(STATUSES as [ListingStatusName, ...ListingStatusName[]]),
+		viewing_at: z.iso.datetime({ offset: true }).nullable()
+	}),
+	z.object({ note: z.uuid() })
+]);
+export type ActionUndo = z.infer<typeof undoSchema>;
+
+/**
+ * What came of an approved change. The page puts it in the chat as the tool's
+ * result, so the model hears it too. Without `undo` the change was there
+ * already, so there is nothing of this card's to take back.
+ */
+const outcomeSchema = z.union([
+	z.object({ saved: z.literal(true), undo: undoSchema.optional() }),
+	z.object({ saved: z.literal(false), undone: z.literal(true) })
+]);
+export type ActionOutcome = z.infer<typeof outcomeSchema>;
+
+export function parseOutcome(value: unknown): ActionOutcome | null {
+	return outcomeSchema.safeParse(value).data ?? null;
+}
+
+/** What the page sends to save an approved change, or with `undo` to take it back. */
+const changeRequestSchema = z.object({
+	name: z.enum(['set_status', 'set_viewing', 'add_note']),
+	input: z.unknown(),
+	undo: undoSchema.optional()
+});
+export type ChangeRequest = z.infer<typeof changeRequestSchema>;
+
+export function parseChangeRequest(value: unknown): ChangeRequest | null {
+	return changeRequestSchema.safeParse(value).data ?? null;
+}
+
 /** Where a proposal stands, for its card. */
-export type ActionState = 'waiting' | 'saving' | 'done' | 'declined' | 'failed';
+export type ActionState = 'waiting' | 'done' | 'undone' | 'declined';
+
+/**
+ * What a card shows: where the proposal stands, or how saving or undoing it
+ * goes. `unsaved` and `not_undone` got no clear answer; `changed_since` was
+ * not undone because the status has changed again.
+ */
+export type ActionProgress =
+	ActionState | 'saving' | 'unsaved' | 'undoing' | 'not_undone' | 'changed_since';
 
 /** A proposal in an answer, as its card shows it. */
 export type ActionCard = {
 	toolCallId: string;
-	approvalId: string;
 	state: ActionState;
+	/** How to take the saved change back, when this card made it. */
+	undo?: ActionUndo;
 	preview: ActionPreview;
+	/** What the model asked for, sent back as it is to save the change. */
+	input: unknown;
 	listingId: string;
-	change:
-		| { name: 'set_status'; status: ListingStatusName }
-		| { name: 'set_viewing'; viewing_at: string }
-		| { name: 'add_note'; text: string };
+	change: ActionChange;
 };
+
+export type ActionChange =
+	| { name: 'set_status'; status: ListingStatusName }
+	| { name: 'set_viewing'; viewing_at: string }
+	| { name: 'add_note'; text: string };
 
 type Part = UIMessage['parts'][number];
 
@@ -105,7 +155,8 @@ function actionName(part: Part): ActionName | null {
 	return ACTION_NAMES.find((name) => part.type === `tool-${name}`) ?? null;
 }
 
-function changeOf(
+/** What a tool's input changes, on which listing; null when it is not valid. */
+export function changeOf(
 	name: ActionName,
 	input: unknown,
 	timeZone: string
@@ -127,9 +178,6 @@ function changeOf(
 
 const CARD_STATES: Record<string, ActionState> = {
 	'approval-requested': 'waiting',
-	'approval-responded': 'saving',
-	'output-available': 'done',
-	'output-error': 'failed',
 	'output-denied': 'declined'
 };
 
@@ -147,9 +195,24 @@ export function actionCards(parts: readonly Part[]): ActionCard[] {
 		const preview = parsePreview(approval.requestReason);
 		const change = preview && changeOf(name, part.input, preview.time_zone);
 		if (!preview || !change || !isListingId(change.listingId)) continue;
-		const state = approval.approved === false ? 'declined' : CARD_STATES[part.state];
+		const outcome = part.state === 'output-available' ? parseOutcome(part.output) : null;
+		const state =
+			approval.approved === false
+				? 'declined'
+				: outcome
+					? outcome.saved
+						? 'done'
+						: 'undone'
+					: CARD_STATES[part.state];
 		if (!state) continue;
-		cards.push({ toolCallId: part.toolCallId, approvalId: approval.id, state, preview, ...change });
+		cards.push({
+			toolCallId: part.toolCallId,
+			state,
+			undo: outcome?.saved ? outcome.undo : undefined,
+			preview,
+			input: part.input,
+			...change
+		});
 	}
 	return cards;
 }
@@ -174,20 +237,37 @@ export function answerSegments(parts: readonly Part[]): AnswerSegment[] {
 	return segments;
 }
 
-/** Part states with an answer from the member, or an outcome. */
-const ANSWERED = [
-	'approval-responded',
-	'output-available',
-	'output-error',
-	'output-denied'
-] as const;
-
-function isAnswered(part: Part): boolean {
-	return (
-		actionName(part) !== null &&
-		'state' in part &&
-		(ANSWERED as readonly unknown[]).includes(part.state)
+/** The member's answer to a proposal, as the page puts it in the chat: a no, or what came of a yes. */
+export function settleAction<M extends UIMessage>(
+	messages: readonly M[],
+	toolCallId: string,
+	outcome: ActionOutcome | 'declined'
+): M[] {
+	const settle = (part: Part): Part => {
+		if (!('toolCallId' in part) || part.toolCallId !== toolCallId) return part;
+		if (!('approval' in part) || !part.approval) return part;
+		const approval = { ...part.approval, approved: outcome !== 'declined' };
+		return (
+			outcome === 'declined'
+				? { ...part, state: 'approval-responded', approval }
+				: { ...part, state: 'output-available', output: outcome, approval }
+		) as Part;
+	};
+	return messages.map((message) =>
+		message.parts.some((part) => 'toolCallId' in part && part.toolCallId === toolCallId)
+			? { ...message, parts: message.parts.map(settle) }
+			: message
 	);
+}
+
+/**
+ * Whether the part is a proposal the member answered: a no, or a yes with its
+ * outcome. A yes without one is not: the chat's endpoint saves nothing.
+ */
+function isAnswered(part: Part): boolean {
+	if (actionName(part) === null || !('state' in part)) return false;
+	if (part.state === 'approval-responded') return part.approval.approved === false;
+	return part.state === 'output-available' || part.state === 'output-denied';
 }
 
 /**
