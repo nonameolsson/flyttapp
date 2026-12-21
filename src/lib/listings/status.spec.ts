@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	currentStatus,
+	isSameStatus,
 	instantToLocal,
 	localToInstant,
 	nextStep,
@@ -139,5 +140,15 @@ describe('nextStep', () => {
 		expect(nextStep('signed')).toBeNull();
 		expect(nextStep('rejected')).toBeNull();
 		expect(nextStep('new')).toBeNull();
+	});
+});
+
+describe('isSameStatus', () => {
+	it('compares the status and the viewing time as an instant', () => {
+		expect(isSameStatus(null, { status: 'new', viewing_at: null })).toBe(true);
+		expect(isSameStatus(null, { status: 'saved', viewing_at: null })).toBe(false);
+		const booked = { status: 'viewing_booked' as const, viewing_at: '2027-01-10T13:00:00+00:00' };
+		expect(isSameStatus(booked, { ...booked, viewing_at: '2027-01-10T13:00:00.000Z' })).toBe(true);
+		expect(isSameStatus(booked, { ...booked, viewing_at: null })).toBe(false);
 	});
 });

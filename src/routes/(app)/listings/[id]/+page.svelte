@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import type { SubmitFunction } from '$app/forms';
+	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -8,18 +10,25 @@
 		contractLabel,
 		factorHint,
 		factorLabel,
-		formatDate,
 		formatAmount,
 		formatDateTime,
+		formatDay,
 		formatNumber,
 		formatRent,
+		formatShortDate,
+		formatShortDateTime,
+		formatUntil,
 		listingName,
 		sourceText,
 		statusLabel,
-		typeLabel
+		typeLabel,
+		unbroken
 	} from '#lib/listings/labels.ts';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
+	import { factorDetail } from '#lib/listings/factor-detail.ts';
+	import { textLanguage } from '#lib/listings/language.ts';
+	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import PhotoViewer from '#lib/listings/PhotoViewer.svelte';
 	import { glow } from '#lib/theme/glow.svelte.ts';
 	import { instantToLocal, STATUS_ENDINGS, STATUS_STEPS, stepIndex } from '#lib/listings/status.ts';
@@ -55,18 +64,26 @@
 	});
 
 	let listing = $derived(data.listing);
+	/** The language the listing is written in, which is not always the app's. */
+	let listingLang = $derived(textLanguage(listing.description ?? ''));
 	/** Set once the member took the one-tap application PDF, so the message can say it is attached. */
 	let pdfTaken = $state(false);
-	// The message fold starts open while the household has not applied yet
-	// (spec 7.6), and opens on a failed save and when the member comes back to
-	// text they wrote before the app reloaded.
-	let messageOpen = $state(untrack(() => ['new', 'saved'].includes(data.status?.status ?? 'new')));
+	// The message fold starts closed (spec 7.6): the tag's write button opens
+	// it, as do a failed save and coming back to text written before the app
+	// reloaded.
+	let messageOpen = $state(false);
 	let messagePart = $state<HTMLDetailsElement>();
 	let replyOpen = $state(untrack(() => data.status?.status === 'applied'));
 	let statusSteps = $state<HTMLFieldSetElement>();
 	function changeStatus() {
 		statusSteps?.scrollIntoView({ block: 'center' });
-		statusSteps?.querySelector<HTMLElement>('input:checked')?.focus({ preventScroll: true });
+		focusStatus();
+	}
+	function focusStatus() {
+		const step =
+			statusSteps?.querySelector<HTMLElement>('input:checked') ??
+			statusSteps?.querySelector<HTMLElement>('input');
+		step?.focus({ preventScroll: true });
 	}
 	async function writeToLandlord() {
 		messageOpen = true;
@@ -99,8 +116,27 @@
 	/** Saving from the photo viewer: pending while the request runs, failed when it did not save. */
 	let photoSave = $state<'idle' | 'pending' | 'failed' | 'saved'>('idle');
 
-	/** Back from the photos: the strip shows, and focuses, the photo the viewer was on. */
+	function openPhotos(at: number) {
+		photosOpen = true;
+		photoViewer?.open(at);
+	}
+
+	/** The photo number under the score that opened the viewer, when one did. */
+	let openedFrom: HTMLElement | null = null;
+	function openPhotoFrom(event: MouseEvent & { currentTarget: HTMLElement }, at: number) {
+		openedFrom = event.currentTarget;
+		openPhotos(at);
+	}
+
+	/**
+	 * Back from the photos: to the number that opened them, else the strip
+	 * shows, and focuses, the photo the viewer was on.
+	 */
 	function returnToPhoto(at: number) {
+		photosOpen = false;
+		const from = openedFrom;
+		openedFrom = null;
+		if (from?.isConnected) return from.focus({ preventScroll: true });
 		const photo = gallery?.querySelectorAll<HTMLButtonElement>('.photo')[at];
 		photo?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 		photo?.focus({ preventScroll: true });
@@ -193,12 +229,121 @@
 	}
 
 	let timeZone = $derived(data.preferences.time_zone);
+	/** "1 feb.", never broken across lines. */
+	function shortDate(value: string): string {
+		return unbroken(formatShortDate(value, timeZone));
+	}
+	/** "i dag" or "1 feb.", for something already done. */
+	function day(value: string): string {
+		return formatDay(value, timeZone);
+	}
+	let closesIn = $derived(listing.closes_at ? formatUntil(listing.closes_at, timeZone) : null);
+	let ended = $derived(data.status?.status === 'rejected' || data.status?.status === 'declined');
+	let applying = $derived(['new', 'saved'].includes(data.status?.status ?? 'new'));
 
 	// The status saves as soon as it is picked, and follows the stored status when
 	// it changes elsewhere (such as "Did you send it?" in the message composer).
 	// A save never reloads while another is queued, so a quick second pick sticks.
 	let selectedStatus = $derived<ListingStatusName>(data.status?.status ?? 'new');
-	const statusSave = new Autosave();
+	const statusSave = new Autosave({
+		onResult: (outcome) => {
+			if (outcome.type === 'success') offerStatusUndo(outcome.data, 'steps');
+		}
+	});
+
+	// What was just done to the listing, in a slip at the bottom of the screen
+	// with its undo, as on the feed (spec 7.3).
+	type Notice =
+		| {
+				kind: 'status';
+				id: string;
+				status: ListingStatusName;
+				from: 'tag' | 'steps';
+				failed?: boolean;
+		  }
+		| { kind: 'hidden'; failed?: boolean };
+	let notice = $state<Notice | null>(null);
+	// The slip waits while a pointer or keyboard focus is on it, and under the open photos.
+	let noticeHeld = $state(false);
+	let photosOpen = $state(false);
+	$effect(() => {
+		if (!notice) noticeHeld = false;
+	});
+	$effect(() => {
+		if (!notice || noticeHeld || photosOpen) return;
+		const shown = notice;
+		const timer = setTimeout(() => {
+			if (notice === shown) notice = null;
+		}, 10_000);
+		return () => clearTimeout(timer);
+	});
+	// The slip is about one listing: it does not follow to the next.
+	let listingId = $derived(data.listing.id);
+	$effect(() => {
+		void listingId;
+		notice = null;
+		tagError = false;
+	});
+
+	function offerStatusUndo(saved: Record<string, unknown> | undefined, from: 'tag' | 'steps') {
+		const undo = saved?.undo as { id: string; status: ListingStatusName } | undefined;
+		notice = undo ? { kind: 'status', ...undo, from } : null;
+	}
+
+	let tagActions = $state<HTMLDivElement>();
+	let tagError = $state(false);
+	let tagPending = false;
+
+	/** A pressed button was replaced by the next one: keyboard focus moves on to that. */
+	async function focusTag(act: 'save' | 'hide') {
+		await tick();
+		if (document.activeElement && document.activeElement !== document.body) return;
+		tagActions?.querySelector<HTMLElement>(`[data-act='${act}']`)?.focus({ preventScroll: true });
+	}
+
+	/**
+	 * Save, Hide and Show again on the tag. The answer is not applied to
+	 * `form`, which would move focus to the top of the page.
+	 */
+	function tagSubmit(act: 'save' | 'hide' | 'show'): SubmitFunction {
+		return ({ cancel }) => {
+			if (tagPending) return cancel();
+			tagPending = true;
+			return async ({ result: outcome, update }) => {
+				tagPending = false;
+				if (outcome.type === 'redirect') return update();
+				tagError = outcome.type !== 'success';
+				if (outcome.type !== 'success') return;
+				await refreshAll();
+				if (act === 'save') {
+					offerStatusUndo(outcome.data, 'tag');
+					glow.lightUp();
+				} else {
+					notice = act === 'hide' ? { kind: 'hidden' } : null;
+				}
+				await focusTag(act === 'save' ? 'save' : 'hide');
+			};
+		};
+	}
+
+	const undoSubmit: SubmitFunction = () => {
+		const undone = notice;
+		return async ({ result: outcome, update }) => {
+			if (outcome.type === 'redirect') return update();
+			await refreshAll();
+			if (outcome.type !== 'success') {
+				if (undone) notice = { ...undone, failed: true };
+				return;
+			}
+			notice = null;
+			if (undone?.kind === 'status' && undone.from === 'steps') {
+				await tick();
+				focusStatus();
+			} else {
+				await focusTag(undone?.kind === 'hidden' ? 'hide' : 'save');
+			}
+		};
+	};
 	let storedViewing = $derived(
 		data.status?.viewing_at ? instantToLocal(data.status.viewing_at, timeZone) : ''
 	);
@@ -234,12 +379,13 @@
 	<title>{listingName(listing)} · {m.app_name()}</title>
 </svelte:head>
 
-<!-- One listing in four parts: the key tag (judge it), your application (act
-     on it), the home (read about it) and the money. On a wide screen the
-     application stands in its own column beside the rest. -->
+<!-- One listing in four parts: the key tag (judge it, save or hide it), the
+     home (read about it), the money, and your application, one tap away from
+     the tag. On a wide screen the application stands in its own column beside
+     the rest. -->
 <div class="listing-page">
 	<header class="head">
-		<p class="back"><a href={resolve('/(app)')}>← {m.listing_back()}</a></p>
+		<p class="back"><a class="tap" href={resolve('/(app)')}>← {m.listing_back()}</a></p>
 		<h1 class="listing-heading">{listingName(listing)}</h1>
 		{#if (listing.title && listing.address) || listing.area}
 			<!-- Waits while the heading travels in (page transitions, +layout.svelte). -->
@@ -251,8 +397,21 @@
 		{/if}
 		{#if listing.removed_at}
 			<p class="warning" role="status">
-				{m.listing_removed_at_source({ date: formatDate(listing.removed_at) })}
+				{m.listing_removed_at_source({ date: shortDate(listing.removed_at) })}
 			</p>
+		{/if}
+		{#if data.hidden}
+			<div class="hidden-line">
+				<p>
+					{m.hidden_by({
+						who: memberName(data.hidden.hidden_by),
+						date: day(data.hidden.hidden_at)
+					})}
+				</p>
+				<form method="POST" action="?/unhide" use:enhance={tagSubmit('show')}>
+					<button type="submit" class="link">{m.unhide_listing()}</button>
+				</form>
+			</div>
 		{/if}
 	</header>
 
@@ -277,9 +436,9 @@
 					type="button"
 					class="photo"
 					aria-label={m.listing_photo_open({ n: i + 1, total: listing.images.length })}
-					onclick={() => photoViewer?.open(i)}
+					onclick={() => openPhotos(i)}
 				>
-					<img src={image} alt="" loading="lazy" referrerpolicy="no-referrer" />
+					<ListingPhoto src={image} first={i === 0} />
 					{#if i === 0}
 						<!-- A paper tag: how many photos, and that they open. -->
 						<span class="photo-count" aria-hidden="true">
@@ -328,9 +487,15 @@
 								if (photoSave === 'pending') return cancel();
 								photoSave = 'pending';
 								return async ({ result: outcome, update }) => {
-									await update({ reset: false });
-									photoSave = outcome.type === 'success' ? 'saved' : 'failed';
-									if (outcome.type === 'success') glow.lightUp();
+									if (outcome.type !== 'success') {
+										photoSave = 'failed';
+										if (outcome.type === 'redirect') await update();
+										return;
+									}
+									await refreshAll();
+									photoSave = 'saved';
+									offerStatusUndo(outcome.data, 'tag');
+									glow.lightUp();
 								};
 							}}
 						>
@@ -362,171 +527,507 @@
 	{/if}
 
 	<!-- The same key tag as on the feed, with the score's breakdown behind the stub. -->
-	<div
-		class="coupon tag"
-		class:signed={data.status?.status === 'signed'}
-		class:dimmed={data.hidden}
-	>
-		<button
-			type="button"
-			class="stub"
-			aria-expanded={scoreOpen}
-			aria-controls="score-breakdown"
-			aria-label={result.missing.length > 0
-				? m.feed_score_button_missing({ score: result.score, count: result.missing.length })
-				: m.feed_score_button({ score: result.score })}
-			onclick={() => (scoreOpen = !scoreOpen)}
+	<div class="tag-room">
+		<div
+			class="coupon tag"
+			class:signed={data.status?.status === 'signed'}
+			class:dimmed={data.hidden}
 		>
-			<span class="stub-label">{m.listing_box_score()}</span>
-			<span class="stub-score">{result.score}</span>
-			<!-- As on the feed: the stub opens the breakdown, and counts what is missing. -->
-			<span class="stub-why" aria-hidden="true">{m.feed_score_why()}</span>
-			{#if result.missing.length > 0}
-				<span class="stub-missing" aria-hidden="true">
-					{m.listing_missing_short({ count: result.missing.length })}
+			<button
+				type="button"
+				class="stub"
+				aria-expanded={scoreOpen}
+				aria-controls="score-breakdown"
+				aria-label={result.missing.length > 0
+					? m.feed_score_button_missing({ score: result.score, count: result.missing.length })
+					: m.feed_score_button({ score: result.score })}
+				onclick={() => (scoreOpen = !scoreOpen)}
+			>
+				<span class="stub-label">{m.listing_box_score()}</span>
+				<span class="stub-score">{result.score}</span>
+				<!-- As on the feed: the stub opens the breakdown, and counts what is missing. -->
+				<span class="stub-why" aria-hidden="true">
+					{scoreOpen ? m.feed_score_close() : m.feed_score_why()}
 				</span>
-			{/if}
-		</button>
-		<div class="coupon-body">
-			{#if (data.status?.status === 'viewing_booked' && data.status.viewing_at) || stamp}
-				<div class="stamps">
-					{#if data.status?.status === 'viewing_booked' && data.status.viewing_at}
-						<span class="stamp status">
-							{m.status_viewing_on({ date: formatDateTime(data.status.viewing_at, timeZone) })}
-						</span>
-					{/if}
-					{#if stamp === 'strong_match'}
-						<span class="stamp good">{m.listing_strong_match()}</span>
-					{:else if stamp === 'hidden_over_budget'}
-						<span class="stamp">{m.listing_hidden_over_budget()}</span>
-					{:else if stamp === 'too_far'}
-						<span class="stamp">{m.listing_hidden_too_far()}</span>
-					{:else if stamp === 'over_budget'}
-						<span class="stamp">{m.listing_over_budget()}</span>
-					{/if}
-				</div>
-			{/if}
-			<dl class="fact-boxes">
-				{#each [{ label: m.listing_box_rent(), value: listing.rent_sek }, { label: m.listing_field_rooms(), value: listing.rooms }, { label: m.listing_box_size(), value: listing.size_m2 }] as box (box.label)}
-					<div class:missing={box.value === null}>
-						<dt class="box-label">{box.label}</dt>
-						<dd>
-							{box.value === null ? m.listing_missing() : formatNumber(Number(box.value))}
-						</dd>
+				{#if result.missing.length > 0}
+					<span class="stub-missing" aria-hidden="true">
+						{m.listing_missing_short({ count: result.missing.length })}
+					</span>
+				{/if}
+			</button>
+			<div class="coupon-body">
+				{#if (data.status && data.status.status !== 'new') || stamp}
+					<div class="stamps">
+						{#if data.status && data.status.status !== 'new'}
+							<!-- Where the household is with this home, and who said so. -->
+							<span class="status-mark">
+								<span class="stamp status" class:ended>
+									{data.status.status === 'viewing_booked' && data.status.viewing_at
+										? m.status_viewing_on({
+												date: formatShortDateTime(data.status.viewing_at, timeZone)
+											})
+										: statusLabel[data.status.status]()}
+								</span>
+								<span class="muted small">
+									{m.listing_status_by({
+										who: memberName(data.status.changed_by),
+										date: day(data.status.changed_at)
+									})}
+								</span>
+							</span>
+						{/if}
+						{#if stamp === 'strong_match'}
+							<span class="stamp good">{m.listing_strong_match()}</span>
+						{:else if stamp === 'hidden_over_budget'}
+							<span class="stamp">{m.listing_hidden_over_budget()}</span>
+						{:else if stamp === 'too_far'}
+							<span class="stamp">{m.listing_hidden_too_far()}</span>
+						{:else if stamp === 'over_budget'}
+							<span class="stamp">{m.listing_over_budget()}</span>
+						{/if}
 					</div>
-				{/each}
-			</dl>
-			{#if cost || check}
-				<p class="coupon-cost">
-					{#if cost}
-						<a href="#money">
-							{cost.incomplete
-								? m.cost_card_total_at_least({ total: formatNumber(cost.total) })
-								: m.cost_card_total({ total: formatNumber(cost.total) })}
-						</a>
+				{/if}
+				<dl class="fact-boxes">
+					{#each [{ label: m.listing_box_rent(), value: listing.rent_sek }, { label: m.listing_field_rooms(), value: listing.rooms }, { label: m.listing_box_size(), value: listing.size_m2 }] as box (box.label)}
+						<div class:missing={box.value === null}>
+							<dt class="box-label">{box.label}</dt>
+							<dd>
+								{box.value === null ? m.listing_missing() : formatNumber(Number(box.value))}
+							</dd>
+						</div>
+					{/each}
+				</dl>
+				{#if cost || check}
+					<p class="coupon-cost">
+						{#if cost}
+							<a class="tap" href="#money">
+								{cost.incomplete
+									? m.cost_card_total_at_least({ total: formatNumber(cost.total) })
+									: m.cost_card_total({ total: formatNumber(cost.total) })}
+							</a>
+						{/if}
+						{#if check}
+							<RentCheckBadge {check} multiple={data.costs.incomeMultiple} />
+						{/if}
+					</p>
+				{/if}
+				<!-- First- or second-hand decides whether many read on at all. -->
+				<p class="coupon-meta kind">
+					{[
+						typeLabel[listing.type](),
+						listing.contract_type === 'unknown' ? null : contractLabel[listing.contract_type]()
+					]
+						.filter(Boolean)
+						.join(' · ')}
+				</p>
+				<p class="coupon-meta">
+					{m.listing_posted({ date: day(postedAt) })}
+					{#if listing.available_from}
+						· {m.listing_available_from({ date: shortDate(listing.available_from) })}
 					{/if}
-					{#if check}
-						<RentCheckBadge {check} multiple={data.costs.incomeMultiple} />
+					{#if listing.closes_at}
+						· <strong class="closes">
+							{closesIn
+								? m.listing_closes_in({
+										date: shortDate(listing.closes_at),
+										when: closesIn
+									})
+								: m.listing_closes({ date: shortDate(listing.closes_at) })}
+						</strong>
 					{/if}
 				</p>
-			{/if}
-			<p class="coupon-meta">
-				{m.listing_posted({ date: formatDate(postedAt) })}
-				{#if listing.available_from}
-					· {m.listing_available_from({ date: formatDate(listing.available_from) })}
-				{/if}
-				{#if listing.closes_at}
-					· <strong class="closes">
-						{m.listing_closes({ date: formatDate(listing.closes_at) })}
-					</strong>
-				{/if}
-			</p>
-			{#await data.summary}
-				{#if listing.description}
-					<p class="muted small summary-wait" role="status">{m.summary_loading()}</p>
-				{/if}
-			{:then summary}
-				{#if summary}<SummaryNote {summary} />{/if}
-			{:catch}
-				<!-- Without a summary the tag is as before. -->
-			{/await}
-			{#if result.hidden === 'over_budget'}
-				<p class="warning">{m.listing_hidden_over_budget_long()}</p>
-			{:else if result.overBudget}
-				<p class="warning">{m.listing_over_budget_long()}</p>
-			{/if}
-			{#if result.hidden === 'too_far'}
-				<p class="warning">{m.listing_hidden_too_far_long()}</p>
-			{/if}
-			{#if scoreOpen}
-				<div id="score-breakdown" class="score-why">
-					{#if result.missing.length > 0}
-						<p class="small">
-							{m.listing_missing_factors({
-								factors: result.missing.map((factor) => factorLabel[factor]()).join(', ')
-							})}
-						</p>
+				{#await data.summary}
+					{#if listing.description}
+						<p class="muted small summary-wait" role="status">{m.summary_loading()}</p>
 					{/if}
-					<ul class="breakdown">
-						{#each result.factors as factor (factor.factor)}
-							<li class:off={factor.unused}>
-								<span>
-									{factorLabel[factor.factor]()}
-									<span class="muted hint">{factorHint[factor.factor]()}</span>
-								</span>
-								<span class="breakdown-value">
-									{#if !factor.unused && factor.missing}
-										<span class="badge muted">{m.listing_missing()}</span>
-									{:else if !factor.unused}
-										{Math.round(factor.value * 100)}
+				{:then summary}
+					{#if summary}<SummaryNote {summary} {listingLang} />{/if}
+				{:catch}
+					<!-- Without a summary the tag is as before. -->
+				{/await}
+				{#if result.hidden === 'over_budget'}
+					<p class="warning">{m.listing_hidden_over_budget_long()}</p>
+				{:else if result.overBudget}
+					<p class="warning">{m.listing_over_budget_long()}</p>
+				{/if}
+				{#if result.hidden === 'too_far'}
+					<p class="warning">{m.listing_hidden_too_far_long()}</p>
+				{/if}
+				{#if scoreOpen}
+					<div id="score-breakdown" class="score-why">
+						{#if result.missing.length > 0}
+							<p class="small">
+								{m.listing_missing_factors({
+									factors: result.missing.map((factor) => factorLabel[factor]()).join(', ')
+								})}
+							</p>
+						{/if}
+						<ul class="breakdown">
+							{#each result.factors as factor (factor.factor)}
+								<li class:off={factor.unused}>
+									<span>
+										{factorLabel[factor.factor]()}
+										<!-- This home's own value; the rule only where there is none. -->
+										<span class="muted hint">
+											{factorDetail(factor, {
+												listing,
+												result,
+												preferences: data.preferences,
+												postedAt
+											}) ?? factorHint[factor.factor]()}
+										</span>
+									</span>
+									<span class="breakdown-value">
+										{#if !factor.unused && factor.missing}
+											<span class="badge muted">{m.listing_missing()}</span>
+										{:else if !factor.unused}
+											{Math.round(factor.value * 100)}
+										{/if}
+									</span>
+									<span class="muted">
+										{factor.unused
+											? m.feed_breakdown_unused()
+											: m.feed_breakdown_weight({ weight: factor.weight })}
+									</span>
+									{#if factor.factor === 'condition' && data.conditionReason && !factor.unused}
+										<!-- What the AI's rating rests on (issue #18). -->
+										<span class="hint reason">
+											{m.condition_ai_reason({ reason: data.conditionReason.reason })}
+											{#each data.conditionReason.phrases as phrase (phrase)}
+												<q class="muted" lang={textLanguage(phrase, listingLang)}>{phrase}</q>
+											{/each}
+											{#if data.conditionReason.photos.length > 0}
+												<span class="reason-photos">
+													<span class="muted">{m.condition_ai_photos()}</span>
+													{#each data.conditionReason.photos as n (n)}
+														<button
+															type="button"
+															class="secondary"
+															aria-label={m.listing_photo_open({ n, total: listing.images.length })}
+															onclick={(event) => openPhotoFrom(event, n - 1)}
+														>
+															{n}
+														</button>
+													{/each}
+												</span>
+											{/if}
+										</span>
 									{/if}
-								</span>
-								<span class="muted">
-									{factor.unused
-										? m.feed_breakdown_unused()
-										: m.feed_breakdown_weight({ weight: factor.weight })}
-								</span>
+								</li>
+							{/each}
+						</ul>
+						<p class="muted small">{m.listing_score_explained()}</p>
+						<!-- What the stamp, the monthly cost and the rent check mean, as on the feed. -->
+						{#if stamp === 'strong_match'}
+							<p class="muted small">
+								{m.listing_strong_match_hint({ threshold: data.preferences.alert_threshold })}
+							</p>
+						{/if}
+						{#if cost}<p class="muted small">{m.cost_card_hint()}</p>{/if}
+						{#if check}
+							<p class="muted small">
+								{m.rent_check_hint({ times: formatNumber(data.costs.incomeMultiple) })}
+							</p>
+						{/if}
+					</div>
+				{/if}
+				<div class="coupon-foot">
+					<div class="coupon-actions" bind:this={tagActions}>
+						{#if data.hidden}
+							<form
+								class="hide-form"
+								method="POST"
+								action="?/unhide"
+								use:enhance={tagSubmit('show')}
+							>
+								<button type="submit" class="link save" data-act="hide">
+									{m.feed_show_again()}
+								</button>
+							</form>
+						{:else}
+							<!-- Hide sits at the far end from Save, as on the feed. -->
+							<form class="hide-form" method="POST" action="?/hide" use:enhance={tagSubmit('hide')}>
+								<button type="submit" class="link hide-button" data-act="hide">
+									{m.feed_hide()}
+								</button>
+							</form>
+						{/if}
+						{#if (data.status?.status ?? 'new') !== 'new'}
+							<button type="button" class="link save" data-act="save" onclick={changeStatus}>
+								{m.listing_change_status()}
+							</button>
+						{:else if !data.hidden}
+							<form method="POST" action="?/status" use:enhance={tagSubmit('save')}>
+								<input type="hidden" name="status" value="saved" />
+								<button type="submit" class="save-button" data-act="save">
+									<svg viewBox="0 0 12 16" aria-hidden="true">
+										<path d="M1 1h10v14l-5-4-5 4z" />
+									</svg>
+									{m.feed_save()}
+								</button>
+							</form>
+						{/if}
+						<button
+							type="button"
+							class="write-button"
+							class:secondary={!applying}
+							onclick={writeToLandlord}
+						>
+							{m.listing_write_to_landlord()}
+						</button>
+					</div>
+					{#if tagError || form?.hideError}
+						<p class="error" role="alert">{m.error_generic()}</p>
+					{/if}
+					<ul class="source-links">
+						{#each listing.sources as source (source.source)}
+							<li>
+								{#if source.url}
+									<a href={source.url} target="_blank" rel="noopener noreferrer external">
+										{m.listing_open_at({ source: sourceText(source.source) })}
+									</a>
+								{:else}
+									<span class="badge">{sourceText(source.source)}</span>
+								{/if}
 							</li>
 						{/each}
 					</ul>
-					<p class="muted small">{m.listing_score_explained()}</p>
 				</div>
-			{/if}
-			<div class="coupon-foot">
-				<ul class="source-links">
-					{#each listing.sources as source (source.source)}
-						<li>
-							{#if source.url}
-								<a href={source.url} target="_blank" rel="noopener noreferrer external">
-									{m.listing_open_at({ source: sourceText(source.source) })}
-								</a>
-							{:else}
-								<span class="badge">{sourceText(source.source)}</span>
-							{/if}
-						</li>
-					{/each}
-					<li>
-						<button type="button" class="link write-link" onclick={writeToLandlord}>
-							{m.listing_write_to_landlord()}
-						</button>
-					</li>
-				</ul>
+				{#each data.queues as queue (queue.id)}
+					{@const params = {
+						queue: sourceText(queue.landlord_id ?? ''),
+						month: formatQueueMonth(queue.joined_on, getLocale())
+					}}
+					<p class="queue-line small">
+						<a href={resolve('/(app)/search/queues')}>
+							{queue.user_id === data.userId
+								? m.queue_listing_you(params)
+								: m.queue_listing_member({ ...params, name: data.members[queue.user_id] ?? '' })}
+						</a>
+					</p>
+				{/each}
 			</div>
-			{#each data.queues as queue (queue.id)}
-				{@const params = {
-					queue: sourceText(queue.landlord_id ?? ''),
-					month: formatQueueMonth(queue.joined_on, getLocale())
-				}}
-				<p class="queue-line small">
-					<a href={resolve('/(app)/search/queues')}>
-						{queue.user_id === data.userId
-							? m.queue_listing_you(params)
-							: m.queue_listing_member({ ...params, name: data.members[queue.user_id] ?? '' })}
-					</a>
-				</p>
-			{/each}
 		</div>
 	</div>
+
+	<section class="group home" aria-labelledby="home-title">
+		<h2 id="home-title">{m.listing_group_home()}</h2>
+		<div class="sheet">
+			<div class="part">
+				<h3 class="visually-hidden">{m.listing_facts_title()}</h3>
+				<dl class="facts">
+					<div>
+						<dt class="box-label">{m.listing_field_type()}</dt>
+						<dd>{typeLabel[listing.type]()}</dd>
+					</div>
+					<div>
+						<dt class="box-label">{m.listing_field_contract()}</dt>
+						<dd>{contractLabel[listing.contract_type]()}</dd>
+					</div>
+					<div>
+						<dt class="box-label">{m.listing_field_available_from()}</dt>
+						<dd>
+							{#if listing.available_from}
+								{shortDate(listing.available_from)}{#if listing.available_to}
+									– {shortDate(listing.available_to)}{/if}
+							{:else}
+								<span class="badge muted">{m.listing_unknown()}</span>
+							{/if}
+						</dd>
+					</div>
+					{#if listing.closes_at}
+						<div>
+							<dt class="box-label">{m.listing_field_closes_at()}</dt>
+							<dd>{shortDate(listing.closes_at)}</dd>
+						</div>
+					{/if}
+					{#each [{ label: m.listing_field_furnished(), value: listing.furnished }, { label: m.listing_field_balcony(), value: listing.balcony }, { label: m.listing_field_garden(), value: listing.garden }] as fact (fact.label)}
+						<div>
+							<dt class="box-label">{fact.label}</dt>
+							<dd>
+								{#if fact.value === null}
+									<span class="badge muted">{m.listing_unknown()}</span>
+								{:else}
+									{yesNo(fact.value)}
+								{/if}
+							</dd>
+						</div>
+					{/each}
+					<div>
+						<dt class="box-label">{m.listing_field_build_year()}</dt>
+						<dd>
+							{#if listing.build_year}
+								{listing.build_year}
+							{:else}
+								<span class="badge muted">{m.listing_unknown()}</span>
+							{/if}
+						</dd>
+					</div>
+					{#if listing.renovation_year}
+						<div>
+							<dt class="box-label">{m.listing_field_renovation_year()}</dt>
+							<dd>{listing.renovation_year}</dd>
+						</div>
+					{/if}
+					{#if result.distanceKm !== null}
+						<div>
+							<dt class="box-label">{m.listing_field_distance()}</dt>
+							<dd>{m.listing_distance({ km: formatNumber(result.distanceKm) })}</dd>
+						</div>
+					{/if}
+					<div>
+						<dt class="box-label">{m.listing_field_first_seen()}</dt>
+						<dd>{shortDate(listing.first_seen_at)}</dd>
+					</div>
+				</dl>
+			</div>
+			<div class="part place">
+				<h3>{m.listing_map_title()}</h3>
+				{#if pin.features.length > 0}
+					<!-- MapLibre and the tiles are fetched only for a listing with a position. -->
+					<div class="place-map">
+						{#await import('#lib/map/ListingMap.svelte')}
+							<p class="muted" role="status">{m.map_loading()}</p>
+						{:then { default: ListingMap }}
+							<ListingMap
+								pins={pin}
+								areas={data.areas}
+								radiusKm={Number(data.preferences.radius_km)}
+								selectedId={listing.id}
+								hoverId=""
+								fitKey={listing.id}
+								coverBottom={0}
+								label={m.listing_map_label({ name: listingName(listing) })}
+								cooperative
+								failedText={m.listing_map_failed()}
+								onselect={() => {}}
+								onhover={() => {}}
+							/>
+						{:catch}
+							<p class="warning" role="status">{m.listing_map_failed()}</p>
+						{/await}
+					</div>
+				{:else}
+					<p class="muted small">{m.listing_map_no_position()}</p>
+				{/if}
+				{#if mapUrl}
+					<p class="place-link">
+						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
+						<a class="tap" href={mapUrl} target="_blank" rel="noopener noreferrer">
+							{m.listing_map_open()} ↗
+						</a>
+					</p>
+				{/if}
+			</div>
+			<div class="part travel">
+				<h3>{m.travel_title()}</h3>
+				{#await data.travel}
+					<p class="muted small" role="status">{m.travel_loading()}</p>
+				{:then travel}
+					<TravelTimes {travel} />
+				{:catch}
+					<p class="warning small" role="status">{m.error_generic()}</p>
+				{/await}
+			</div>
+			{#if listing.description}
+				<div class="part">
+					<h3 class="visually-hidden">{m.listing_description_title()}</h3>
+					<p class="description" lang={listingLang}>{listing.description}</p>
+				</div>
+			{/if}
+		</div>
+	</section>
+
+	<section class="group money" id="money" aria-labelledby="money-title">
+		<h2 id="money-title">{m.listing_group_money()}</h2>
+		<div class="sheet">
+			<div class="money-parts">
+				<div class="part">
+					<h3>{m.cost_title()}</h3>
+					{#if cost}
+						<table class="cost-table">
+							<tbody>
+								<tr>
+									<th scope="row">{m.listing_field_rent()}</th>
+									<td>{formatRent(cost.rent)}</td>
+								</tr>
+								{#each cost.lines as line (line.item)}
+									<tr>
+										<th scope="row">
+											{costLabel[line.item]()}
+											<span class="muted small">· {costBasis(line)}</span>
+										</th>
+										<td>{costAmount(line)}</td>
+									</tr>
+								{/each}
+							</tbody>
+							<tfoot>
+								<tr>
+									<th scope="row">{cost.incomplete ? m.cost_total_at_least() : m.cost_total()}</th>
+									<td>{formatRent(cost.total)}</td>
+								</tr>
+							</tfoot>
+						</table>
+					{:else}
+						<p class="muted">{m.cost_no_rent()}</p>
+					{/if}
+					{#if check && data.rentLimit !== null}
+						<p class="cost-check">
+							<RentCheckBadge {check} multiple={data.costs.incomeMultiple} />
+							<span class="small">
+								{m.rent_check_detail({
+									times: formatNumber(data.costs.incomeMultiple),
+									limit: formatRent(data.rentLimit)
+								})}
+							</span>
+						</p>
+					{:else if data.rentLimit === null}
+						<p class="muted small">
+							{m.rent_check_no_income()}
+							<a class="tap" href={resolve('/(app)/finances')}>{m.rent_check_no_income_link()}</a>
+						</p>
+					{/if}
+				</div>
+
+				<div class="part">
+					<h3>{m.move_in_title()}</h3>
+					{#if moveIn}
+						<p class="muted small">{m.move_in_intro()}</p>
+						<table class="cost-table">
+							<tbody>
+								{#each moveIn.lines as line (line.item)}
+									<tr>
+										<th scope="row">
+											{moveInLabel[line.item]()}
+											<span class="muted small">· {moveInBasis(line)}</span>
+										</th>
+										<td>{line.amount === 0 ? '–' : formatAmount(line.amount)}</td>
+									</tr>
+								{/each}
+							</tbody>
+							<tfoot>
+								<tr>
+									<th scope="row">{m.move_in_total()}</th>
+									<td>{formatAmount(moveIn.total)}</td>
+								</tr>
+							</tfoot>
+						</table>
+						{#if moveIn.refundable > 0}
+							<p class="muted small">
+								{m.move_in_refundable({ amount: formatAmount(moveIn.refundable) })}
+							</p>
+						{/if}
+					{:else}
+						<p class="muted">{m.move_in_no_rent()}</p>
+					{/if}
+				</div>
+			</div>
+			<p class="part muted small">
+				{m.cost_explained()}
+				<a class="tap" href={resolve('/(app)/finances/costs')}>{m.cost_edit_link()}</a>
+			</p>
+		</div>
+	</section>
 
 	<section class="group application" aria-labelledby="application-title">
 		<h2 id="application-title">{m.listing_group_application()}</h2>
@@ -629,26 +1130,7 @@
 							</ul>
 						{/if}
 					</details>
-
-					{#if data.hidden}
-						<form method="POST" action="?/unhide" use:enhance class="hide-form">
-							<button type="submit" class="link">{m.unhide_listing()}</button>
-						</form>
-					{:else}
-						<form method="POST" action="?/hide" use:enhance class="hide-form">
-							<button type="submit" class="link">{m.hide_listing()}</button>
-						</form>
-					{/if}
 				</div>
-				<p class="muted small hide-hint">
-					{data.hidden
-						? m.hidden_by({
-								who: memberName(data.hidden.hidden_by),
-								date: formatDate(data.hidden.hidden_at)
-							})
-						: m.hide_listing_hint()}
-				</p>
-				{#if form?.hideError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
 			</div>
 
 			{#if !ratingAtTop && (ratingPlace === 'card' || seenIt)}
@@ -674,7 +1156,7 @@
 				</a>
 				<p class="muted small">
 					{m.application_pdf_hint()}
-					<a href={resolve('/(app)/finances/summary')}>{m.application_pdf_change()}</a>
+					<a class="tap" href={resolve('/(app)/finances/summary')}>{m.application_pdf_change()}</a>
 				</p>
 			</div>
 
@@ -745,7 +1227,7 @@
 											class="inline"
 										>
 											<input type="hidden" name="id" value={note.id} />
-											<button type="submit" class="link">{m.notes_delete()}</button>
+											<button type="submit" class="link tap">{m.notes_delete()}</button>
 										</form>
 									{/if}
 								</div>
@@ -760,226 +1242,13 @@
 						<textarea name="body" rows="2" maxlength="5000" required></textarea>
 					</label>
 					<button type="submit" class="secondary">{m.notes_add()}</button>
-					{#if form?.noteError}<p class="error" role="alert">{m.notes_invalid()}</p>{/if}
+					{#if form?.noteError}
+						<p class="error" role="alert">
+							{form.noteError === 'invalid' ? m.notes_invalid() : m.error_generic()}
+						</p>
+					{/if}
 				</form>
 			</div>
-		</div>
-	</section>
-
-	<section class="group home" aria-labelledby="home-title">
-		<h2 id="home-title">{m.listing_group_home()}</h2>
-		<div class="sheet">
-			<div class="part">
-				<h3 class="visually-hidden">{m.listing_facts_title()}</h3>
-				<dl class="facts">
-					<div>
-						<dt class="box-label">{m.listing_field_type()}</dt>
-						<dd>{typeLabel[listing.type]()}</dd>
-					</div>
-					<div>
-						<dt class="box-label">{m.listing_field_contract()}</dt>
-						<dd>{contractLabel[listing.contract_type]()}</dd>
-					</div>
-					<div>
-						<dt class="box-label">{m.listing_field_available_from()}</dt>
-						<dd>
-							{#if listing.available_from}
-								{formatDate(listing.available_from)}{#if listing.available_to}
-									– {formatDate(listing.available_to)}{/if}
-							{:else}
-								<span class="badge muted">{m.listing_unknown()}</span>
-							{/if}
-						</dd>
-					</div>
-					{#if listing.closes_at}
-						<div>
-							<dt class="box-label">{m.listing_field_closes_at()}</dt>
-							<dd>{formatDate(listing.closes_at)}</dd>
-						</div>
-					{/if}
-					{#each [{ label: m.listing_field_furnished(), value: listing.furnished }, { label: m.listing_field_balcony(), value: listing.balcony }, { label: m.listing_field_garden(), value: listing.garden }] as fact (fact.label)}
-						<div>
-							<dt class="box-label">{fact.label}</dt>
-							<dd>
-								{#if fact.value === null}
-									<span class="badge muted">{m.listing_unknown()}</span>
-								{:else}
-									{yesNo(fact.value)}
-								{/if}
-							</dd>
-						</div>
-					{/each}
-					<div>
-						<dt class="box-label">{m.listing_field_build_year()}</dt>
-						<dd>
-							{#if listing.build_year}
-								{listing.build_year}
-							{:else}
-								<span class="badge muted">{m.listing_unknown()}</span>
-							{/if}
-						</dd>
-					</div>
-					{#if listing.renovation_year}
-						<div>
-							<dt class="box-label">{m.listing_field_renovation_year()}</dt>
-							<dd>{listing.renovation_year}</dd>
-						</div>
-					{/if}
-					{#if result.distanceKm !== null}
-						<div>
-							<dt class="box-label">{m.listing_field_distance()}</dt>
-							<dd>{m.listing_distance({ km: formatNumber(result.distanceKm) })}</dd>
-						</div>
-					{/if}
-					<div>
-						<dt class="box-label">{m.listing_field_first_seen()}</dt>
-						<dd>{formatDate(listing.first_seen_at)}</dd>
-					</div>
-				</dl>
-			</div>
-			<div class="part place">
-				<h3 class="box-label">{m.listing_map_title()}</h3>
-				{#if pin.features.length > 0}
-					<!-- MapLibre and the tiles are fetched only for a listing with a position. -->
-					<div class="place-map">
-						{#await import('#lib/map/ListingMap.svelte')}
-							<p class="muted" role="status">{m.map_loading()}</p>
-						{:then { default: ListingMap }}
-							<ListingMap
-								pins={pin}
-								areas={data.areas}
-								radiusKm={Number(data.preferences.radius_km)}
-								selectedId={listing.id}
-								hoverId=""
-								fitKey={listing.id}
-								coverBottom={0}
-								label={m.listing_map_label({ name: listingName(listing) })}
-								cooperative
-								failedText={m.listing_map_failed()}
-								onselect={() => {}}
-								onhover={() => {}}
-							/>
-						{:catch}
-							<p class="warning" role="status">{m.listing_map_failed()}</p>
-						{/await}
-					</div>
-				{:else}
-					<p class="muted small">{m.listing_map_no_position()}</p>
-				{/if}
-				{#if mapUrl}
-					<p class="place-link">
-						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
-						<a href={mapUrl} target="_blank" rel="noopener noreferrer">{m.listing_map_open()} ↗</a>
-					</p>
-				{/if}
-			</div>
-			<div class="part travel">
-				<h3>{m.travel_title()}</h3>
-				{#await data.travel}
-					<p class="muted small" role="status">{m.travel_loading()}</p>
-				{:then travel}
-					<TravelTimes {travel} />
-				{:catch}
-					<p class="warning small" role="status">{m.error_generic()}</p>
-				{/await}
-			</div>
-			{#if listing.description}
-				<div class="part">
-					<h3 class="visually-hidden">{m.listing_description_title()}</h3>
-					<p class="description">{listing.description}</p>
-				</div>
-			{/if}
-		</div>
-	</section>
-
-	<section class="group money" id="money" aria-labelledby="money-title">
-		<h2 id="money-title">{m.listing_group_money()}</h2>
-		<div class="sheet">
-			<div class="money-parts">
-				<div class="part">
-					<h3>{m.cost_title()}</h3>
-					{#if cost}
-						<table class="cost-table">
-							<tbody>
-								<tr>
-									<th scope="row">{m.listing_field_rent()}</th>
-									<td>{formatRent(cost.rent)}</td>
-								</tr>
-								{#each cost.lines as line (line.item)}
-									<tr>
-										<th scope="row">
-											{costLabel[line.item]()}
-											<span class="muted small">· {costBasis(line)}</span>
-										</th>
-										<td>{costAmount(line)}</td>
-									</tr>
-								{/each}
-							</tbody>
-							<tfoot>
-								<tr>
-									<th scope="row">{cost.incomplete ? m.cost_total_at_least() : m.cost_total()}</th>
-									<td>{formatRent(cost.total)}</td>
-								</tr>
-							</tfoot>
-						</table>
-					{:else}
-						<p class="muted">{m.cost_no_rent()}</p>
-					{/if}
-					{#if check && data.rentLimit !== null}
-						<p class="cost-check">
-							<RentCheckBadge {check} multiple={data.costs.incomeMultiple} />
-							<span class="small">
-								{m.rent_check_detail({
-									times: formatNumber(data.costs.incomeMultiple),
-									limit: formatRent(data.rentLimit)
-								})}
-							</span>
-						</p>
-					{:else if data.rentLimit === null}
-						<p class="muted small">
-							{m.rent_check_no_income()}
-							<a href={resolve('/(app)/finances')}>{m.rent_check_no_income_link()}</a>
-						</p>
-					{/if}
-				</div>
-
-				<div class="part">
-					<h3>{m.move_in_title()}</h3>
-					{#if moveIn}
-						<p class="muted small">{m.move_in_intro()}</p>
-						<table class="cost-table">
-							<tbody>
-								{#each moveIn.lines as line (line.item)}
-									<tr>
-										<th scope="row">
-											{moveInLabel[line.item]()}
-											<span class="muted small">· {moveInBasis(line)}</span>
-										</th>
-										<td>{line.amount === 0 ? '–' : formatAmount(line.amount)}</td>
-									</tr>
-								{/each}
-							</tbody>
-							<tfoot>
-								<tr>
-									<th scope="row">{m.move_in_total()}</th>
-									<td>{formatAmount(moveIn.total)}</td>
-								</tr>
-							</tfoot>
-						</table>
-						{#if moveIn.refundable > 0}
-							<p class="muted small">
-								{m.move_in_refundable({ amount: formatAmount(moveIn.refundable) })}
-							</p>
-						{/if}
-					{:else}
-						<p class="muted">{m.move_in_no_rent()}</p>
-					{/if}
-				</div>
-			</div>
-			<p class="part muted small">
-				{m.cost_explained()}
-				<a href={resolve('/(app)/finances/costs')}>{m.cost_edit_link()}</a>
-			</p>
 		</div>
 	</section>
 
@@ -991,13 +1260,58 @@
 	{/if}
 </div>
 
+{#if notice}
+	<div
+		class="undo-slip"
+		role="status"
+		onpointerenter={() => (noticeHeld = true)}
+		onpointerleave={() => (noticeHeld = false)}
+		onfocusin={() => (noticeHeld = true)}
+		onfocusout={() => (noticeHeld = false)}
+	>
+		<span class="undo-text">
+			{#if notice.failed}
+				{notice.kind === 'status' ? m.listing_undo_failed() : m.error_generic()}
+			{:else if notice.kind === 'hidden'}
+				{m.listing_hidden_notice()}
+			{:else}
+				{notice.status === 'new'
+					? m.feed_saved_undone()
+					: m.listing_status_notice({ status: statusLabel[notice.status]() })}
+			{/if}
+		</span>
+		{#if !(notice.failed && notice.kind === 'status')}
+			<form
+				method="POST"
+				action={notice.kind === 'status' ? '?/undoStatus' : '?/unhide'}
+				use:enhance={undoSubmit}
+			>
+				{#if notice.kind === 'status'}<input type="hidden" name="id" value={notice.id} />{/if}
+				<button type="submit" class="link">{m.feed_undo()}</button>
+			</form>
+		{/if}
+		<button
+			type="button"
+			class="link close"
+			aria-label={m.feed_notice_close()}
+			onclick={() => (notice = null)}
+		>
+			<svg class="search-chip-x" viewBox="0 0 12 12" aria-hidden="true">
+				<path d="M3 3l6 6M9 3l-6 6" />
+			</svg>
+		</button>
+	</div>
+{/if}
+
 <style>
-	/* Phone: one column in the order a decision takes. */
+	/* Phone: one column in the order a decision takes: judge, read, count, apply. */
 	.listing-page {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		grid-template-areas: 'head' 'rating' 'gallery' 'tag' 'application' 'home' 'money' 'delete';
+		grid-template-areas: 'head' 'rating' 'gallery' 'tag' 'home' 'money' 'application' 'delete';
 		row-gap: 1.25rem;
+		/* A word too long for the screen (enlarged text) breaks instead of widening the page. */
+		overflow-wrap: break-word;
 	}
 
 	.head {
@@ -1012,8 +1326,10 @@
 		grid-area: rating;
 	}
 
-	.tag {
+	/* Measured, so the tag can change shape when its text is enlarged. */
+	.tag-room {
 		grid-area: tag;
+		container: tag / inline-size;
 	}
 
 	.application {
@@ -1043,10 +1359,28 @@
 
 	.head h1 {
 		margin: 0.5rem 0 0.15rem;
+		/* A long street name breaks when the text is enlarged. */
+		overflow-wrap: anywhere;
+		hyphens: auto;
 	}
 
 	.head .warning {
 		margin-top: 0.75rem;
+	}
+
+	.hidden-line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 0.75rem;
+	}
+
+	.hidden-line > * {
+		margin: 0;
+	}
+
+	.hidden-line button {
+		min-height: 2.75rem;
 	}
 
 	/* Photos: a strip that scrolls sideways and snaps */
@@ -1080,7 +1414,7 @@
 
 	/* Every photo the same 4:3 card, so the strip's width is known before
 	   the photos load and nothing jumps; the viewer shows the whole photo. */
-	.gallery img {
+	.gallery :global(img) {
 		display: block;
 		height: 13rem;
 		aspect-ratio: 4 / 3;
@@ -1275,7 +1609,7 @@
 	}
 
 	@media (hover: hover) {
-		.gallery .photo:hover img {
+		.gallery .photo:hover :global(img) {
 			opacity: 0.88;
 		}
 	}
@@ -1294,7 +1628,7 @@
 	}
 
 	.tag .stub-score {
-		font-size: 2.3rem;
+		font-size: 2rem;
 	}
 
 	.tag .coupon-body {
@@ -1306,18 +1640,12 @@
 	}
 
 	.tag .fact-boxes dd {
-		font-size: 1.15rem;
+		font-size: 1.2rem;
 	}
 
 	/* Labels may wrap here: the boxes share the width with a wider stub */
 	.tag .fact-boxes dt {
 		white-space: normal;
-	}
-
-	@media (max-width: 24rem) {
-		.tag .stub-score {
-			font-size: 2rem;
-		}
 	}
 
 	.tag .stamps {
@@ -1330,6 +1658,39 @@
 
 	.tag .coupon-meta {
 		margin-top: 0.35rem;
+	}
+
+	.tag .coupon-meta.kind {
+		margin-top: 0.5rem;
+		color: var(--color-text);
+	}
+
+	.status-mark {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.1rem 0.5rem;
+	}
+
+	/* One full-width button on a phone; in the row where there is room. */
+	.write-button {
+		flex: 1 1 100%;
+		min-width: 0;
+		min-height: 2.75rem;
+		padding-inline: 0.5rem;
+		margin-top: 0.25rem;
+	}
+
+	@container tag (min-width: 34rem) {
+		.write-button {
+			flex: none;
+			margin-top: 0;
+			padding-inline: 1rem;
+		}
+	}
+
+	.coupon-foot .error {
+		margin: 0.5rem 0 0;
 	}
 
 	.closes {
@@ -1356,6 +1717,116 @@
 		font-size: 0.8rem;
 	}
 
+	/* Under its factor, across all three columns */
+	.score-why .reason {
+		grid-column: 1 / -1;
+		margin: -0.2rem 0 0.2rem;
+		overflow-wrap: anywhere;
+	}
+
+	.score-why .reason q {
+		display: block;
+		font-style: italic;
+	}
+
+	.reason-photos {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem;
+		margin-top: 0.3rem;
+	}
+
+	/* Numbers to tap: they open the photos the rating rests on */
+	.reason-photos button {
+		min-width: 2.75rem;
+		min-height: 2.75rem;
+		padding: 0;
+		font-family: var(--font-carbon);
+		font-size: 1rem;
+		letter-spacing: 0;
+	}
+
+	/* Enlarged text (200% on a phone): the score moves above the facts, which
+	   stack, and a factor's name takes its own line. The limits are in rem, so
+	   they follow the text size and not only the screen. */
+	@container tag (max-width: 15rem) {
+		.coupon.tag {
+			--hole-y: 2rem;
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.tag button.stub {
+			align-items: flex-start;
+			padding: 0.75rem 0.85rem 0.6rem 2.25rem;
+			border-right: none;
+			border-bottom: 2px dashed var(--color-keyline);
+		}
+
+		.tag .fact-boxes {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.tag .fact-boxes div {
+			border-right: none;
+		}
+
+		.tag .fact-boxes div + div {
+			border-top: 1px solid var(--color-keyline);
+		}
+
+		.score-why .breakdown {
+			grid-template-columns: auto minmax(0, 1fr);
+		}
+
+		.score-why .breakdown li > span:first-child {
+			grid-column: 1 / -1;
+		}
+
+		.source-links {
+			flex-direction: column;
+		}
+	}
+
+	.status-part {
+		container: status / inline-size;
+	}
+
+	/* Enlarged text: the steps stand in a column, each name beside its circle. */
+	@container status (max-width: 13rem) {
+		.steps {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.steps li + li::before {
+			display: none;
+		}
+
+		.steps .step {
+			grid-template-columns: auto minmax(0, 1fr);
+			align-items: center;
+			justify-items: start;
+			text-align: left;
+		}
+	}
+
+	.money .part {
+		container-type: inline-size;
+	}
+
+	/* Enlarged text: the amount may break after the figure, and a long name inside a word. */
+	@container (max-width: 13rem) {
+		.money .cost-table td {
+			padding-left: 0.5rem;
+			white-space: normal;
+		}
+
+		.money .cost-table th {
+			overflow-wrap: anywhere;
+			hyphens: auto;
+		}
+	}
+
 	.score-why li.off > span {
 		color: var(--color-muted);
 	}
@@ -1375,7 +1846,7 @@
 		flex-wrap: wrap;
 		gap: 0.1rem 1rem;
 		list-style: none;
-		margin: 0;
+		margin: 0.35rem 0 0;
 		padding: 0;
 	}
 
@@ -1388,8 +1859,7 @@
 		margin: 0.45rem 0 0;
 	}
 
-	.source-links a,
-	.source-links .write-link {
+	.source-links a {
 		display: inline-block;
 		padding-block: 0.6rem;
 		margin-block: -0.45rem;
@@ -1443,7 +1913,7 @@
 	.part h3,
 	.part summary {
 		margin: 0 0 0.6rem;
-		font-size: 1.1rem;
+		font-size: 1.05rem;
 	}
 
 	.part :global(h3) {
@@ -1532,22 +2002,6 @@
 
 	.history-fold .history {
 		margin: 0 0 0.5rem;
-	}
-
-	.hide-form {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 0 0.6rem;
-		margin: 0;
-	}
-
-	.hide-form button {
-		min-height: 2.75rem;
-	}
-
-	.hide-hint {
-		margin: 0;
 	}
 
 	.history-fold[open] {
@@ -1654,7 +2108,7 @@
 			scroll-padding-inline: 4px;
 		}
 
-		.gallery img {
+		.gallery :global(img) {
 			height: 15rem;
 		}
 

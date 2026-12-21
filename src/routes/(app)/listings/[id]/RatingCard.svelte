@@ -227,14 +227,14 @@
 <style>
 	.rating-card h3 {
 		margin: 0 0 0.6rem;
-		font-size: 1.1rem;
+		font-size: 1.05rem;
 	}
 
 	.rating-card.prompt h3 {
 		font-family: var(--font-body);
 		text-transform: none;
 		letter-spacing: 0;
-		font-size: 1.35rem;
+		font-size: 1.25rem;
 	}
 
 	.intro,
@@ -333,7 +333,7 @@
 
 	.rating-row.overall .rating-step {
 		min-height: 3rem;
-		font-size: 1.1rem;
+		font-size: 1.05rem;
 	}
 
 	.aspects {

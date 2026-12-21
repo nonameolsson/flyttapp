@@ -67,6 +67,7 @@ const supabase = {
 					id = `00000000-0000-4000-9000-${String(++clock).padStart(12, '0')}`;
 					notes.push({ id, body: row.body });
 				} else if (!writeError) {
+					id = `00000000-0000-4000-8000-${String(clock + 1).padStart(12, '0')}`;
 					const changed_at = `2026-12-21T10:00:${String(++clock).padStart(2, '0')}Z`;
 					statuses.push({ status: row.status, viewing_at: row.viewing_at, changed_at });
 				}

@@ -10,6 +10,7 @@
 		listingName,
 		statusLabel
 	} from '#lib/listings/labels.ts';
+	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import { bestColumns } from '#lib/listings/compare.ts';
 	import { scoreListing } from '#lib/scoring.ts';
 	import { monthlyCost, moveInCost } from '#lib/costs.ts';
@@ -168,7 +169,7 @@
 		{#each columns as { listing, name } (listing.id)}
 			<span class="cell" role="columnheader">
 				{#if listing.image}
-					<img src={listing.image} alt="" loading="lazy" referrerpolicy="no-referrer" />
+					<ListingPhoto src={listing.image} />
 				{/if}
 				<a href={resolve('/(app)/listings/[id]', { id: listing.id })}>{name}</a>
 				{#if listing.area}<span class="muted small">{listing.area}</span>{/if}
@@ -265,7 +266,7 @@
 		line-height: 1.25;
 	}
 
-	.head img {
+	.head :global(img) {
 		width: 100%;
 		aspect-ratio: 4 / 3;
 		object-fit: cover;

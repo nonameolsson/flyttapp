@@ -28,10 +28,10 @@ import {
 } from '#lib/listings/ask.ts';
 import { summaryIn } from '#lib/listings/summary.ts';
 import { currentStatus } from '#lib/listings/status.ts';
-import { detectCondition } from '#lib/listings/text.ts';
 import { scoreListing } from '#lib/scoring.ts';
 import { aiModel, describeError } from '#lib/server/ai.ts';
 import { actionApproval, actionTools } from '#lib/server/listing-actions.ts';
+import { conditionFor } from '#lib/server/listing-condition.ts';
 import { textHash } from '#lib/server/listing-summary.ts';
 import { loadCommute } from '#lib/server/places.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
@@ -87,7 +87,8 @@ export async function loadChatData(
 				listing_source (source, posted_at),
 				listing_status (status, viewing_at, changed_at),
 				listing_hidden (hidden_at),
-				listing_summary (text_hash, summary_sv, summary_en, red_flags)`
+				listing_summary (text_hash, summary_sv, summary_en, red_flags),
+				listing_condition (text_hash, level)`
 			)
 			.order('first_seen_at', { ascending: false })
 			.limit(LISTING_LIMIT),
@@ -113,7 +114,6 @@ export async function loadChatData(
 	const now = new Date();
 	const listings: AskListing[] = listingsResult.data.map((row) => {
 		const status = currentStatus(row.listing_status);
-		const text = `${row.title ?? ''}\n${row.description ?? ''}`;
 		const summary =
 			row.listing_summary && row.listing_summary.text_hash === textHash(row.title, row.description)
 				? summaryIn(row.listing_summary, locale).text
@@ -123,7 +123,7 @@ export async function loadChatData(
 					{
 						...row,
 						sources: row.listing_source,
-						condition: detectCondition(text),
+						condition: conditionFor(row.listing_condition, row.title, row.description),
 						commute: commute[row.id] ?? null
 					},
 					preferences,
