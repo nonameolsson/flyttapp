@@ -13,6 +13,7 @@ På Android trycker du Dela på inlägget och väljer Flyttapp, så öppnas Läg
 Har ni redan en annons med samma länk säger appen det och länkar till den, så att samma inlägg inte blir två annonser. Vill du ändå spara trycker du Spara ändå.
 
 Spec: 5.
+
 ## 2026-12-21 — Added — Visa introduktionen igen
 
 Gå igenom de första stegen en gång till utan att ta bort kontot.
