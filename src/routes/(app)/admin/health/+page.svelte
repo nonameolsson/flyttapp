@@ -111,7 +111,9 @@
 	{#if data.problems.http}
 		<p class="warning" role="alert">{m.admin_attn_http()}</p>
 	{/if}
-	{#if !data.database || data.database.cron_jobs.length === 0}
+	{#if !data.database}
+		<p class="muted">{m.admin_unread_database()}</p>
+	{:else if data.database.cron_jobs.length === 0}
 		<p class="muted">{m.admin_cron_none()}</p>
 	{:else}
 		<ul class="checks">
