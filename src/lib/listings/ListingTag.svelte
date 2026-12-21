@@ -20,6 +20,7 @@
 	import type { FeedItem, FeedView } from '#lib/listings/feed.ts';
 	import { statusLabel } from '#lib/listings/labels.ts';
 	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
+	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import StatusNext from '#lib/listings/StatusNext.svelte';
 	import StatusChoices from '#lib/listings/StatusChoices.svelte';
 	import RentCheckBadge from '#lib/listings/RentCheckBadge.svelte';
@@ -132,13 +133,7 @@
 	</button>
 	<div class="coupon-body">
 		{#if listing.image && !compact}
-			<img
-				class="coupon-photo"
-				src={listing.image}
-				alt=""
-				loading="lazy"
-				referrerpolicy="no-referrer"
-			/>
+			<ListingPhoto class="coupon-photo" src={listing.image} />
 		{/if}
 		<svelte:element this={headingLevel} class="coupon-heading">
 			<a class="coupon-title" href={resolve('/(app)/listings/[id]', { id: listing.id })}>

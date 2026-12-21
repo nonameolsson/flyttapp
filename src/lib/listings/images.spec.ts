@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { largeImage, viewerSide } from './images.ts';
+import { largeImage, thumbnail, viewerSide } from './images.ts';
 
 describe('largeImage', () => {
 	it('asks Stångåstaden for a larger image with the same aspect ratio', () => {
@@ -69,5 +69,19 @@ describe('viewerSide', () => {
 		expect(viewerSide(200, 300, 1)).toBe(800);
 		expect(viewerSide(3840, 2160, 2)).toBe(2000);
 		expect(viewerSide(390, 844, 0)).toBe(1200);
+	});
+});
+
+describe('thumbnail', () => {
+	it('asks Vercel for a small rendition where the source has only the original', () => {
+		expect(thumbnail('https://hkm.nu/a b.jpg?x=1&y=2')).toBe(
+			'/_vercel/image?url=https%3A%2F%2Fhkm.nu%2Fa%20b.jpg%3Fx%3D1%26y%3D2&w=640&q=75'
+		);
+	});
+
+	it('leaves other sources and unreadable addresses alone', () => {
+		const own = 'https://marknad.stangastaden.se/bilder/?fid=x&width=750&height=435';
+		expect(thumbnail(own)).toBe(own);
+		expect(thumbnail('not a url')).toBe('not a url');
 	});
 });

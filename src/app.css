@@ -1006,6 +1006,14 @@ button:disabled {
 	background: var(--color-action);
 }
 
+/* A text link with room for a thumb, without moving the lines around it. */
+.tap,
+button.link.tap {
+	display: inline-block;
+	padding-block: 0.6rem;
+	margin-block: -0.6rem;
+}
+
 button.link {
 	background: none;
 	border: none;
@@ -2170,7 +2178,7 @@ button.link.search-clear {
 	--hole-y: 50%;
 	position: relative;
 	display: grid;
-	grid-template-columns: var(--stub) 1fr;
+	grid-template-columns: var(--stub) minmax(0, 1fr);
 	border: 1px solid var(--color-keyline);
 	border-radius: var(--radius);
 	background:
@@ -2411,6 +2419,13 @@ button.link.search-clear {
 	margin: 0.4rem 0 0;
 }
 
+/* In their own rows these break when enlarged text leaves no room for one line. */
+.stamps .stamp,
+.coupon-cost .rent-check,
+.cost-check .rent-check {
+	white-space: normal;
+}
+
 .fact-boxes {
 	clear: both;
 	display: grid;
@@ -2471,9 +2486,12 @@ button.link.search-clear {
 	padding: 0.35rem 0 0;
 	border-top: 1px solid var(--color-border);
 	display: grid;
-	grid-template-columns: 1fr auto auto;
+	grid-template-columns: minmax(0, 1fr) auto auto;
 	gap: 0.1rem 0.75rem;
 	font-size: 0.85rem;
+	/* With enlarged text a long factor name breaks rather than widening the page. */
+	overflow-wrap: anywhere;
+	hyphens: auto;
 }
 
 .breakdown li {

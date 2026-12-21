@@ -1899,6 +1899,6 @@
 	"message_email_copied": "The text is copied, because it is too long for an email link. Paste it into the email.",
 	"message_shortcut_hint": "Ctrl + Enter (⌘ + Enter on a Mac) copies the text.",
 	"condition_ai_reason": "AI: {reason}",
-	"condition_ai_photos": "Photos: {photos}",
+	"condition_ai_photos": "Photos:",
 	"admin_stage_conditions": "AI condition ratings"
 }

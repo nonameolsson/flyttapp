@@ -93,6 +93,14 @@ function fakeAdmin(rows: PendingListingCondition[], saved: Record<string, unknow
 	return { admin: admin as never, upserts };
 }
 
+/** The photos' host, answering HEAD with each photo's size in bytes. */
+const photoHost = (sizes: Record<string, number> = {}) =>
+	vi.fn((url: string) =>
+		Promise.resolve(
+			new Response(null, { headers: { 'content-length': String(sizes[url] ?? 200_000) } })
+		)
+	) as unknown as typeof fetch;
+
 const later = () => Date.now() + 60_000;
 
 describe('conditionFor', () => {
@@ -128,7 +136,9 @@ describe('withConditions', () => {
 
 describe('rateCondition', () => {
 	it('answers with the rating and the model', async () => {
-		expect(await rateCondition(pending('a', 'Ljus'), { model: okModel() })).toEqual({
+		expect(
+			await rateCondition(pending('a', 'Ljus'), { model: okModel(), fetcher: photoHost() })
+		).toEqual({
 			...answer,
 			model: 'mock-model-id'
 		});
@@ -138,16 +148,43 @@ describe('rateCondition', () => {
 		const budget = createCallBudget(5);
 		const result = await rateCondition(pending('a', 'Ljus'), {
 			model: photoShyModel(400),
+			fetcher: photoHost(),
 			budget
 		});
 		expect(result).toMatchObject({ level: 'worn', photos: [] });
 		expect(budget.used).toBe(2);
 	});
 
+	it('leaves out only the photo that is too large, and keeps the numbers of the rest', async () => {
+		const [small, huge] = ['https://example.com/1.jpg', 'https://example.com/2.jpg'];
+		const model = okModel();
+		const result = await rateCondition(pending('a', 'Ljus', [huge, small]), {
+			model,
+			fetcher: photoHost({ [huge]: 8_000_000 })
+		});
+		const sent = JSON.stringify(model.doGenerateCalls[0].prompt);
+		expect(sent).not.toContain(huge);
+		expect(sent).toContain(small);
+		expect(sent).toContain('Photo 2:');
+		expect(sent).not.toContain('Photo 1:');
+		// The model named photo 1, which it never saw.
+		expect(result).toMatchObject({ level: 'worn', photos: [] });
+	});
+
+	it('sends a photo whose host does not say its size', async () => {
+		const model = okModel();
+		await rateCondition(pending('a', 'Ljus'), {
+			model,
+			fetcher: vi.fn(() => Promise.reject(new Error('timeout')))
+		});
+		expect(JSON.stringify(model.doGenerateCalls[0].prompt)).toContain('https://example.com/1.jpg');
+	});
+
 	it('does not ask again after other failures', async () => {
 		const budget = createCallBudget(5);
 		const result = await rateCondition(pending('a', 'Ljus'), {
 			model: photoShyModel(401),
+			fetcher: photoHost(),
 			budget
 		});
 		expect(result).toHaveProperty('error');
@@ -166,6 +203,7 @@ describe('runListingConditions', () => {
 		const result = await runListingConditions(admin, {
 			budget: createCallBudget(10),
 			deadline: later(),
+			fetcher: photoHost(),
 			model
 		});
 		expect(result).toEqual({ made: 2, reused: 2, failed: 0, left: 0, calls: 2 });
@@ -184,6 +222,7 @@ describe('runListingConditions', () => {
 		const result = await runListingConditions(admin, {
 			budget,
 			deadline: later(),
+			fetcher: photoHost(),
 			maxCalls: 3,
 			model: okModel()
 		});
@@ -196,6 +235,7 @@ describe('runListingConditions', () => {
 		const result = await runListingConditions(admin, {
 			budget: createCallBudget(10),
 			deadline: later(),
+			fetcher: photoHost(),
 			model: photoShyModel(401)
 		});
 		expect(result).toMatchObject({ made: 0, failed: 1 });

@@ -20,6 +20,8 @@
 	} from '#lib/listings/labels.ts';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
+	import { textLanguage } from '#lib/listings/language.ts';
+	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import PhotoViewer from '#lib/listings/PhotoViewer.svelte';
 	import { glow } from '#lib/theme/glow.svelte.ts';
 	import { instantToLocal, STATUS_ENDINGS, STATUS_STEPS, stepIndex } from '#lib/listings/status.ts';
@@ -54,6 +56,8 @@
 	});
 
 	let listing = $derived(data.listing);
+	/** The language the listing is written in, which is not always the app's. */
+	let listingLang = $derived(textLanguage(listing.description ?? ''));
 	/** Set once the member took the one-tap application PDF, so the message can say it is attached. */
 	let pdfTaken = $state(false);
 	// The message fold starts open while the household has not applied yet
@@ -92,8 +96,21 @@
 	/** Saving from the photo viewer: pending while the request runs, failed when it did not save. */
 	let photoSave = $state<'idle' | 'pending' | 'failed' | 'saved'>('idle');
 
-	/** Back from the photos: the strip shows, and focuses, the photo the viewer was on. */
+	/** The photo number under the score that opened the viewer, when one did. */
+	let openedFrom: HTMLElement | null = null;
+	function openPhotoFrom(event: MouseEvent & { currentTarget: HTMLElement }, at: number) {
+		openedFrom = event.currentTarget;
+		photoViewer?.open(at);
+	}
+
+	/**
+	 * Back from the photos: to the number that opened them, else the strip
+	 * shows, and focuses, the photo the viewer was on.
+	 */
 	function returnToPhoto(at: number) {
+		const from = openedFrom;
+		openedFrom = null;
+		if (from?.isConnected) return from.focus({ preventScroll: true });
 		const photo = gallery?.querySelectorAll<HTMLButtonElement>('.photo')[at];
 		photo?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 		photo?.focus({ preventScroll: true });
@@ -232,7 +249,7 @@
      application stands in its own column beside the rest. -->
 <div class="listing-page">
 	<header class="head">
-		<p class="back"><a href={resolve('/(app)')}>← {m.listing_back()}</a></p>
+		<p class="back"><a class="tap" href={resolve('/(app)')}>← {m.listing_back()}</a></p>
 		<h1 class="listing-heading">{listingName(listing)}</h1>
 		{#if (listing.title && listing.address) || listing.area}
 			<!-- Waits while the heading travels in (page transitions, +layout.svelte). -->
@@ -272,7 +289,7 @@
 					aria-label={m.listing_photo_open({ n: i + 1, total: listing.images.length })}
 					onclick={() => photoViewer?.open(i)}
 				>
-					<img src={image} alt="" loading="lazy" referrerpolicy="no-referrer" />
+					<ListingPhoto src={image} first={i === 0} />
 					{#if i === 0}
 						<!-- A paper tag: how many photos, and that they open. -->
 						<span class="photo-count" aria-hidden="true">
@@ -355,185 +372,195 @@
 	{/if}
 
 	<!-- The same key tag as on the feed, with the score's breakdown behind the stub. -->
-	<div
-		class="coupon tag"
-		class:signed={data.status?.status === 'signed'}
-		class:dimmed={data.hidden}
-	>
-		<button
-			type="button"
-			class="stub"
-			aria-expanded={scoreOpen}
-			aria-controls="score-breakdown"
-			aria-label={result.missing.length > 0
-				? m.feed_score_button_missing({ score: result.score, count: result.missing.length })
-				: m.feed_score_button({ score: result.score })}
-			onclick={() => (scoreOpen = !scoreOpen)}
+	<div class="tag-room">
+		<div
+			class="coupon tag"
+			class:signed={data.status?.status === 'signed'}
+			class:dimmed={data.hidden}
 		>
-			<span class="stub-label">{m.listing_box_score()}</span>
-			<span class="stub-score">{result.score}</span>
-			<!-- As on the feed: the stub opens the breakdown, and counts what is missing. -->
-			<span class="stub-why" aria-hidden="true">{m.feed_score_why()}</span>
-			{#if result.missing.length > 0}
-				<span class="stub-missing" aria-hidden="true">
-					{m.listing_missing_short({ count: result.missing.length })}
-				</span>
-			{/if}
-		</button>
-		<div class="coupon-body">
-			{#if (data.status?.status === 'viewing_booked' && data.status.viewing_at) || stamp}
-				<div class="stamps">
-					{#if data.status?.status === 'viewing_booked' && data.status.viewing_at}
-						<span class="stamp status">
-							{m.status_viewing_on({ date: formatDateTime(data.status.viewing_at, timeZone) })}
-						</span>
-					{/if}
-					{#if stamp === 'strong_match'}
-						<span class="stamp good">{m.listing_strong_match()}</span>
-					{:else if stamp === 'hidden_over_budget'}
-						<span class="stamp">{m.listing_hidden_over_budget()}</span>
-					{:else if stamp === 'too_far'}
-						<span class="stamp">{m.listing_hidden_too_far()}</span>
-					{:else if stamp === 'over_budget'}
-						<span class="stamp">{m.listing_over_budget()}</span>
-					{/if}
-				</div>
-			{/if}
-			<dl class="fact-boxes">
-				{#each [{ label: m.listing_box_rent(), value: listing.rent_sek }, { label: m.listing_field_rooms(), value: listing.rooms }, { label: m.listing_box_size(), value: listing.size_m2 }] as box (box.label)}
-					<div class:missing={box.value === null}>
-						<dt class="box-label">{box.label}</dt>
-						<dd>
-							{box.value === null ? m.listing_missing() : formatNumber(Number(box.value))}
-						</dd>
+			<button
+				type="button"
+				class="stub"
+				aria-expanded={scoreOpen}
+				aria-controls="score-breakdown"
+				aria-label={result.missing.length > 0
+					? m.feed_score_button_missing({ score: result.score, count: result.missing.length })
+					: m.feed_score_button({ score: result.score })}
+				onclick={() => (scoreOpen = !scoreOpen)}
+			>
+				<span class="stub-label">{m.listing_box_score()}</span>
+				<span class="stub-score">{result.score}</span>
+				<!-- As on the feed: the stub opens the breakdown, and counts what is missing. -->
+				<span class="stub-why" aria-hidden="true">{m.feed_score_why()}</span>
+				{#if result.missing.length > 0}
+					<span class="stub-missing" aria-hidden="true">
+						{m.listing_missing_short({ count: result.missing.length })}
+					</span>
+				{/if}
+			</button>
+			<div class="coupon-body">
+				{#if (data.status?.status === 'viewing_booked' && data.status.viewing_at) || stamp}
+					<div class="stamps">
+						{#if data.status?.status === 'viewing_booked' && data.status.viewing_at}
+							<span class="stamp status">
+								{m.status_viewing_on({ date: formatDateTime(data.status.viewing_at, timeZone) })}
+							</span>
+						{/if}
+						{#if stamp === 'strong_match'}
+							<span class="stamp good">{m.listing_strong_match()}</span>
+						{:else if stamp === 'hidden_over_budget'}
+							<span class="stamp">{m.listing_hidden_over_budget()}</span>
+						{:else if stamp === 'too_far'}
+							<span class="stamp">{m.listing_hidden_too_far()}</span>
+						{:else if stamp === 'over_budget'}
+							<span class="stamp">{m.listing_over_budget()}</span>
+						{/if}
 					</div>
-				{/each}
-			</dl>
-			{#if cost || check}
-				<p class="coupon-cost">
-					{#if cost}
-						<a href="#money">
-							{cost.incomplete
-								? m.cost_card_total_at_least({ total: formatNumber(cost.total) })
-								: m.cost_card_total({ total: formatNumber(cost.total) })}
-						</a>
+				{/if}
+				<dl class="fact-boxes">
+					{#each [{ label: m.listing_box_rent(), value: listing.rent_sek }, { label: m.listing_field_rooms(), value: listing.rooms }, { label: m.listing_box_size(), value: listing.size_m2 }] as box (box.label)}
+						<div class:missing={box.value === null}>
+							<dt class="box-label">{box.label}</dt>
+							<dd>
+								{box.value === null ? m.listing_missing() : formatNumber(Number(box.value))}
+							</dd>
+						</div>
+					{/each}
+				</dl>
+				{#if cost || check}
+					<p class="coupon-cost">
+						{#if cost}
+							<a class="tap" href="#money">
+								{cost.incomplete
+									? m.cost_card_total_at_least({ total: formatNumber(cost.total) })
+									: m.cost_card_total({ total: formatNumber(cost.total) })}
+							</a>
+						{/if}
+						{#if check}
+							<RentCheckBadge {check} multiple={data.costs.incomeMultiple} />
+						{/if}
+					</p>
+				{/if}
+				<p class="coupon-meta">
+					{m.listing_posted({ date: formatDate(postedAt) })}
+					{#if listing.available_from}
+						· {m.listing_available_from({ date: formatDate(listing.available_from) })}
 					{/if}
-					{#if check}
-						<RentCheckBadge {check} multiple={data.costs.incomeMultiple} />
+					{#if listing.closes_at}
+						· <strong class="closes">
+							{m.listing_closes({ date: formatDate(listing.closes_at) })}
+						</strong>
 					{/if}
 				</p>
-			{/if}
-			<p class="coupon-meta">
-				{m.listing_posted({ date: formatDate(postedAt) })}
-				{#if listing.available_from}
-					· {m.listing_available_from({ date: formatDate(listing.available_from) })}
-				{/if}
-				{#if listing.closes_at}
-					· <strong class="closes">
-						{m.listing_closes({ date: formatDate(listing.closes_at) })}
-					</strong>
-				{/if}
-			</p>
-			{#await data.summary}
-				{#if listing.description}
-					<p class="muted small summary-wait" role="status">{m.summary_loading()}</p>
-				{/if}
-			{:then summary}
-				{#if summary}<SummaryNote {summary} />{/if}
-			{:catch}
-				<!-- Without a summary the tag is as before. -->
-			{/await}
-			{#if result.hidden === 'over_budget'}
-				<p class="warning">{m.listing_hidden_over_budget_long()}</p>
-			{:else if result.overBudget}
-				<p class="warning">{m.listing_over_budget_long()}</p>
-			{/if}
-			{#if result.hidden === 'too_far'}
-				<p class="warning">{m.listing_hidden_too_far_long()}</p>
-			{/if}
-			{#if scoreOpen}
-				<div id="score-breakdown" class="score-why">
-					{#if result.missing.length > 0}
-						<p class="small">
-							{m.listing_missing_factors({
-								factors: result.missing.map((factor) => factorLabel[factor]()).join(', ')
-							})}
-						</p>
+				{#await data.summary}
+					{#if listing.description}
+						<p class="muted small summary-wait" role="status">{m.summary_loading()}</p>
 					{/if}
-					<ul class="breakdown">
-						{#each result.factors as factor (factor.factor)}
-							<li class:off={factor.unused}>
-								<span>
-									{factorLabel[factor.factor]()}
-									<span class="muted hint">{factorHint[factor.factor]()}</span>
-								</span>
-								<span class="breakdown-value">
-									{#if !factor.unused && factor.missing}
-										<span class="badge muted">{m.listing_missing()}</span>
-									{:else if !factor.unused}
-										{Math.round(factor.value * 100)}
-									{/if}
-								</span>
-								<span class="muted">
-									{factor.unused
-										? m.feed_breakdown_unused()
-										: m.feed_breakdown_weight({ weight: factor.weight })}
-								</span>
-								{#if factor.factor === 'condition' && data.conditionReason && !factor.unused}
-									<!-- What the AI's rating rests on (issue #18). -->
-									<span class="hint reason">
-										{m.condition_ai_reason({ reason: data.conditionReason.reason })}
-										{#each data.conditionReason.phrases as phrase (phrase)}
-											<q class="muted">{phrase}</q>
-										{/each}
-										{#if data.conditionReason.photos.length > 0}
-											<span class="muted">
-												{m.condition_ai_photos({
-													photos: data.conditionReason.photos.join(', ')
-												})}
-											</span>
+				{:then summary}
+					{#if summary}<SummaryNote {summary} {listingLang} />{/if}
+				{:catch}
+					<!-- Without a summary the tag is as before. -->
+				{/await}
+				{#if result.hidden === 'over_budget'}
+					<p class="warning">{m.listing_hidden_over_budget_long()}</p>
+				{:else if result.overBudget}
+					<p class="warning">{m.listing_over_budget_long()}</p>
+				{/if}
+				{#if result.hidden === 'too_far'}
+					<p class="warning">{m.listing_hidden_too_far_long()}</p>
+				{/if}
+				{#if scoreOpen}
+					<div id="score-breakdown" class="score-why">
+						{#if result.missing.length > 0}
+							<p class="small">
+								{m.listing_missing_factors({
+									factors: result.missing.map((factor) => factorLabel[factor]()).join(', ')
+								})}
+							</p>
+						{/if}
+						<ul class="breakdown">
+							{#each result.factors as factor (factor.factor)}
+								<li class:off={factor.unused}>
+									<span>
+										{factorLabel[factor.factor]()}
+										<span class="muted hint">{factorHint[factor.factor]()}</span>
+									</span>
+									<span class="breakdown-value">
+										{#if !factor.unused && factor.missing}
+											<span class="badge muted">{m.listing_missing()}</span>
+										{:else if !factor.unused}
+											{Math.round(factor.value * 100)}
 										{/if}
 									</span>
+									<span class="muted">
+										{factor.unused
+											? m.feed_breakdown_unused()
+											: m.feed_breakdown_weight({ weight: factor.weight })}
+									</span>
+									{#if factor.factor === 'condition' && data.conditionReason && !factor.unused}
+										<!-- What the AI's rating rests on (issue #18). -->
+										<span class="hint reason">
+											{m.condition_ai_reason({ reason: data.conditionReason.reason })}
+											{#each data.conditionReason.phrases as phrase (phrase)}
+												<q class="muted" lang={textLanguage(phrase, listingLang)}>{phrase}</q>
+											{/each}
+											{#if data.conditionReason.photos.length > 0}
+												<span class="reason-photos">
+													<span class="muted">{m.condition_ai_photos()}</span>
+													{#each data.conditionReason.photos as n (n)}
+														<button
+															type="button"
+															class="secondary"
+															aria-label={m.listing_photo_open({ n, total: listing.images.length })}
+															onclick={(event) => openPhotoFrom(event, n - 1)}
+														>
+															{n}
+														</button>
+													{/each}
+												</span>
+											{/if}
+										</span>
+									{/if}
+								</li>
+							{/each}
+						</ul>
+						<p class="muted small">{m.listing_score_explained()}</p>
+					</div>
+				{/if}
+				<div class="coupon-foot">
+					<ul class="source-links">
+						{#each listing.sources as source (source.source)}
+							<li>
+								{#if source.url}
+									<a href={source.url} target="_blank" rel="noopener noreferrer external">
+										{m.listing_open_at({ source: sourceText(source.source) })}
+									</a>
+								{:else}
+									<span class="badge">{sourceText(source.source)}</span>
 								{/if}
 							</li>
 						{/each}
-					</ul>
-					<p class="muted small">{m.listing_score_explained()}</p>
-				</div>
-			{/if}
-			<div class="coupon-foot">
-				<ul class="source-links">
-					{#each listing.sources as source (source.source)}
 						<li>
-							{#if source.url}
-								<a href={source.url} target="_blank" rel="noopener noreferrer external">
-									{m.listing_open_at({ source: sourceText(source.source) })}
-								</a>
-							{:else}
-								<span class="badge">{sourceText(source.source)}</span>
-							{/if}
+							<button type="button" class="link write-link" onclick={writeToLandlord}>
+								{m.listing_write_to_landlord()}
+							</button>
 						</li>
-					{/each}
-					<li>
-						<button type="button" class="link write-link" onclick={writeToLandlord}>
-							{m.listing_write_to_landlord()}
-						</button>
-					</li>
-				</ul>
+					</ul>
+				</div>
+				{#each data.queues as queue (queue.id)}
+					{@const params = {
+						queue: sourceText(queue.landlord_id ?? ''),
+						month: formatQueueMonth(queue.joined_on, getLocale())
+					}}
+					<p class="queue-line small">
+						<a href={resolve('/(app)/search/queues')}>
+							{queue.user_id === data.userId
+								? m.queue_listing_you(params)
+								: m.queue_listing_member({ ...params, name: data.members[queue.user_id] ?? '' })}
+						</a>
+					</p>
+				{/each}
 			</div>
-			{#each data.queues as queue (queue.id)}
-				{@const params = {
-					queue: sourceText(queue.landlord_id ?? ''),
-					month: formatQueueMonth(queue.joined_on, getLocale())
-				}}
-				<p class="queue-line small">
-					<a href={resolve('/(app)/search/queues')}>
-						{queue.user_id === data.userId
-							? m.queue_listing_you(params)
-							: m.queue_listing_member({ ...params, name: data.members[queue.user_id] ?? '' })}
-					</a>
-				</p>
-			{/each}
 		</div>
 	</div>
 
@@ -683,7 +710,7 @@
 				</a>
 				<p class="muted small">
 					{m.application_pdf_hint()}
-					<a href={resolve('/(app)/finances/summary')}>{m.application_pdf_change()}</a>
+					<a class="tap" href={resolve('/(app)/finances/summary')}>{m.application_pdf_change()}</a>
 				</p>
 			</div>
 
@@ -736,7 +763,7 @@
 											class="inline"
 										>
 											<input type="hidden" name="id" value={note.id} />
-											<button type="submit" class="link">{m.notes_delete()}</button>
+											<button type="submit" class="link tap">{m.notes_delete()}</button>
 										</form>
 									{/if}
 								</div>
@@ -860,7 +887,9 @@
 				{#if mapUrl}
 					<p class="place-link">
 						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
-						<a href={mapUrl} target="_blank" rel="noopener noreferrer">{m.listing_map_open()} ↗</a>
+						<a class="tap" href={mapUrl} target="_blank" rel="noopener noreferrer">
+							{m.listing_map_open()} ↗
+						</a>
 					</p>
 				{/if}
 			</div>
@@ -877,7 +906,7 @@
 			{#if listing.description}
 				<div class="part">
 					<h3 class="visually-hidden">{m.listing_description_title()}</h3>
-					<p class="description">{listing.description}</p>
+					<p class="description" lang={listingLang}>{listing.description}</p>
 				</div>
 			{/if}
 		</div>
@@ -929,7 +958,7 @@
 					{:else if data.rentLimit === null}
 						<p class="muted small">
 							{m.rent_check_no_income()}
-							<a href={resolve('/(app)/finances')}>{m.rent_check_no_income_link()}</a>
+							<a class="tap" href={resolve('/(app)/finances')}>{m.rent_check_no_income_link()}</a>
 						</p>
 					{/if}
 				</div>
@@ -969,7 +998,7 @@
 			</div>
 			<p class="part muted small">
 				{m.cost_explained()}
-				<a href={resolve('/(app)/finances/costs')}>{m.cost_edit_link()}</a>
+				<a class="tap" href={resolve('/(app)/finances/costs')}>{m.cost_edit_link()}</a>
 			</p>
 		</div>
 	</section>
@@ -989,6 +1018,8 @@
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-areas: 'head' 'rating' 'gallery' 'tag' 'application' 'home' 'money' 'delete';
 		row-gap: 1.25rem;
+		/* A word too long for the screen (enlarged text) breaks instead of widening the page. */
+		overflow-wrap: break-word;
 	}
 
 	.head {
@@ -1003,8 +1034,10 @@
 		grid-area: rating;
 	}
 
-	.tag {
+	/* Measured, so the tag can change shape when its text is enlarged. */
+	.tag-room {
 		grid-area: tag;
+		container: tag / inline-size;
 	}
 
 	.application {
@@ -1034,6 +1067,9 @@
 
 	.head h1 {
 		margin: 0.5rem 0 0.15rem;
+		/* A long street name breaks when the text is enlarged. */
+		overflow-wrap: anywhere;
+		hyphens: auto;
 	}
 
 	.head .warning {
@@ -1071,7 +1107,7 @@
 
 	/* Every photo the same 4:3 card, so the strip's width is known before
 	   the photos load and nothing jumps; the viewer shows the whole photo. */
-	.gallery img {
+	.gallery :global(img) {
 		display: block;
 		height: 13rem;
 		aspect-ratio: 4 / 3;
@@ -1266,7 +1302,7 @@
 	}
 
 	@media (hover: hover) {
-		.gallery .photo:hover img {
+		.gallery .photo:hover :global(img) {
 			opacity: 0.88;
 		}
 	}
@@ -1285,7 +1321,7 @@
 	}
 
 	.tag .stub-score {
-		font-size: 2.3rem;
+		font-size: 2rem;
 	}
 
 	.tag .coupon-body {
@@ -1297,18 +1333,12 @@
 	}
 
 	.tag .fact-boxes dd {
-		font-size: 1.15rem;
+		font-size: 1.2rem;
 	}
 
 	/* Labels may wrap here: the boxes share the width with a wider stub */
 	.tag .fact-boxes dt {
 		white-space: normal;
-	}
-
-	@media (max-width: 24rem) {
-		.tag .stub-score {
-			font-size: 2rem;
-		}
 	}
 
 	.tag .stamps {
@@ -1357,6 +1387,104 @@
 	.score-why .reason q {
 		display: block;
 		font-style: italic;
+	}
+
+	.reason-photos {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem;
+		margin-top: 0.3rem;
+	}
+
+	/* Numbers to tap: they open the photos the rating rests on */
+	.reason-photos button {
+		min-width: 2.75rem;
+		min-height: 2.75rem;
+		padding: 0;
+		font-family: var(--font-carbon);
+		font-size: 1rem;
+		letter-spacing: 0;
+	}
+
+	/* Enlarged text (200% on a phone): the score moves above the facts, which
+	   stack, and a factor's name takes its own line. The limits are in rem, so
+	   they follow the text size and not only the screen. */
+	@container tag (max-width: 15rem) {
+		.coupon.tag {
+			--hole-y: 2rem;
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.tag button.stub {
+			align-items: flex-start;
+			padding: 0.75rem 0.85rem 0.6rem 2.25rem;
+			border-right: none;
+			border-bottom: 2px dashed var(--color-keyline);
+		}
+
+		.tag .fact-boxes {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.tag .fact-boxes div {
+			border-right: none;
+		}
+
+		.tag .fact-boxes div + div {
+			border-top: 1px solid var(--color-keyline);
+		}
+
+		.score-why .breakdown {
+			grid-template-columns: auto minmax(0, 1fr);
+		}
+
+		.score-why .breakdown li > span:first-child {
+			grid-column: 1 / -1;
+		}
+
+		.source-links {
+			flex-direction: column;
+		}
+	}
+
+	.status-part {
+		container: status / inline-size;
+	}
+
+	/* Enlarged text: the steps stand in a column, each name beside its circle. */
+	@container status (max-width: 13rem) {
+		.steps {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.steps li + li::before {
+			display: none;
+		}
+
+		.steps .step {
+			grid-template-columns: auto minmax(0, 1fr);
+			align-items: center;
+			justify-items: start;
+			text-align: left;
+		}
+	}
+
+	.money .part {
+		container-type: inline-size;
+	}
+
+	/* Enlarged text: the amount may break after the figure, and a long name inside a word. */
+	@container (max-width: 13rem) {
+		.money .cost-table td {
+			padding-left: 0.5rem;
+			white-space: normal;
+		}
+
+		.money .cost-table th {
+			overflow-wrap: anywhere;
+			hyphens: auto;
+		}
 	}
 
 	.score-why li.off > span {
@@ -1446,7 +1574,7 @@
 	.part h3,
 	.part summary {
 		margin: 0 0 0.6rem;
-		font-size: 1.1rem;
+		font-size: 1.05rem;
 	}
 
 	.part :global(h3) {
@@ -1650,7 +1778,7 @@
 			scroll-padding-inline: 4px;
 		}
 
-		.gallery img {
+		.gallery :global(img) {
 			height: 15rem;
 		}
 

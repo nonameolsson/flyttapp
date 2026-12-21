@@ -282,6 +282,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
   .ics) and display labels.
+  Show a listing's small photo with `ListingPhoto.svelte`: `thumbnail()` in
+  `images.ts` asks Vercel's image service for hosts in `image-service.ts`
+  (also read by `vite.config.ts`), with the original as the fallback.
 - `src/lib/supabase/database.types.ts`: hand-written types for the schema;
   update them with every migration.
 - `src/env.ts`: environment variables (SvelteKit 3 `defineEnvVars`), read via

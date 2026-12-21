@@ -7,7 +7,8 @@ import {
 	conditionSchema,
 	MAX_CONDITION_PHOTOS,
 	normalizeCondition,
-	type ConditionFields
+	type ConditionFields,
+	type ConditionListing
 } from '#lib/listings/condition.ts';
 import { detectCondition, type Condition } from '#lib/listings/text.ts';
 import type {
@@ -17,6 +18,7 @@ import type {
 } from '#lib/supabase/database.types.ts';
 import { generateStructured, type CallBudget } from './ai.ts';
 import { describeFailures, textHash } from './listing-summary.ts';
+import { USER_AGENT } from './sources/types.ts';
 
 /**
  * Rates the condition of new and changed listings with AI (issue #18), in the
@@ -72,16 +74,55 @@ export async function withConditions<
 	}));
 }
 
-type Options = { budget?: CallBudget; timeoutMs?: number; model?: LanguageModel };
+/**
+ * The largest photo sent, in bytes. The API takes images of up to 10 MB in
+ * base64, which is a third larger than the file.
+ */
+const MAX_PHOTO_BYTES = 7_400_000;
+const PHOTO_CHECK_TIMEOUT_MS = 3_000;
+
+/** Whether the photo's host says that it is too large to send. When the host does not say, it is sent. */
+async function isTooLarge(url: string, fetcher: typeof fetch): Promise<boolean> {
+	try {
+		const response = await fetcher(url, {
+			method: 'HEAD',
+			headers: { 'user-agent': USER_AGENT },
+			signal: AbortSignal.timeout(PHOTO_CHECK_TIMEOUT_MS)
+		});
+		return response.ok && Number(response.headers.get('content-length')) > MAX_PHOTO_BYTES;
+	} catch {
+		return false;
+	}
+}
+
+type Options = {
+	budget?: CallBudget;
+	timeoutMs?: number;
+	model?: LanguageModel;
+	/** Asks the photos' hosts for their sizes; tests pass their own. */
+	fetcher?: typeof fetch;
+};
 
 /**
  * Asks the model for one listing's rating, or answers why there is none. One
- * photo the API cannot fetch or read fails the whole request (HTTP 400), so
- * the text is then tried on its own.
+ * photo the API cannot take fails the whole request (HTTP 400), so photos
+ * that are too large are left out first, and when it fails for another reason
+ * the text is tried on its own.
  */
 export async function rateCondition(
-	listing: Omit<PendingListingCondition, 'id' | 'text_hash' | 'photos_hash'>,
+	listing: ConditionListing,
 	options: Options = {}
+): Promise<Made | { error: string }> {
+	const { fetcher = fetch } = options;
+	const photos = await Promise.all(
+		listing.photos.map(async (url) => (url && (await isTooLarge(url, fetcher)) ? null : url))
+	);
+	return askForCondition({ ...listing, photos }, options);
+}
+
+async function askForCondition(
+	listing: ConditionListing,
+	options: Options
 ): Promise<Made | { error: string }> {
 	const result = await generateStructured({
 		task: 'listing-condition',
@@ -94,8 +135,8 @@ export async function rateCondition(
 		model: options.model
 	});
 	if (!result.ok) {
-		if (listing.photos.length > 0 && /\bHTTP 400\b/.test(result.error ?? ''))
-			return rateCondition({ ...listing, photos: [] }, options);
+		if (listing.photos.some(Boolean) && /\bHTTP 400\b/.test(result.error ?? ''))
+			return askForCondition({ ...listing, photos: [] }, options);
 		return { error: result.error ?? result.reason };
 	}
 	const fields = normalizeCondition(result.output, listing);
@@ -163,7 +204,13 @@ export const CONDITION_CALLS_PER_RUN = 25;
  */
 export async function runListingConditions(
 	admin: Admin,
-	options: { budget: CallBudget; deadline: number; maxCalls?: number; model?: LanguageModel }
+	options: {
+		budget: CallBudget;
+		deadline: number;
+		maxCalls?: number;
+		model?: LanguageModel;
+		fetcher?: typeof fetch;
+	}
 ): Promise<ConditionRunResult> {
 	const { budget, deadline, maxCalls = CONDITION_CALLS_PER_RUN } = options;
 	const usedBefore = budget.used;
@@ -197,8 +244,9 @@ export async function runListingConditions(
 			queue.splice(0, Math.min(CONCURRENCY, callsLeft)).map(async (listings) => {
 				const made = await rateCondition(listings[0], {
 					budget,
-					timeoutMs: Math.min(timeLeft - 2_000, 30_000),
-					model: options.model
+					timeoutMs: Math.min(timeLeft - PHOTO_CHECK_TIMEOUT_MS - 1_000, 30_000),
+					model: options.model,
+					fetcher: options.fetcher
 				});
 				if ('error' in made) return fail(made.error);
 				for (const [i, listing] of listings.entries()) {
