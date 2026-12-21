@@ -20,6 +20,9 @@ export type ListingSourceName = 'manual' | 'facebook' | FetchedSourceName;
 export type PlaceCategory =
 	'work' | 'school' | 'family' | 'other' | 'grocery' | 'health' | 'centre' | 'bus';
 export type TravelMode = 'walking' | 'cycling' | 'driving';
+
+/** The daily digest (spec 7.4): none, instead of alerts, or next to them. */
+export type DigestMode = 'off' | 'only' | 'with_alerts';
 export type LandlordSuggestionStatus = 'pending' | 'added' | 'declined';
 
 /** One pending entry of public.admin_landlord_suggestions(). */
@@ -335,6 +338,11 @@ export type Database = {
 					commute_target_min: number;
 					commute_max_min: number;
 					commute_place_ids: string[];
+					/** The daily digest (spec 7.4) and when it is sent, "08:00:00" in the member's time zone. */
+					digest_mode: DigestMode;
+					digest_time: string;
+					/** Set by the database when the member leaves digest-only mode. */
+					instant_alerts_from: string | null;
 					updated_at: string;
 				};
 				Insert: never;
@@ -786,6 +794,24 @@ export type Database = {
 				Update: { sent_at?: string | null };
 				Relationships: [];
 			};
+			digest: {
+				Row: {
+					id: string;
+					user_id: string;
+					slot_at: string;
+					created_at: string;
+					sent_at: string | null;
+					listings: number;
+				};
+				Insert: {
+					user_id: string;
+					slot_at: string;
+					listings?: number;
+					sent_at?: string | null;
+				};
+				Update: { sent_at?: string | null };
+				Relationships: [];
+			};
 			vacancy_page_notice: {
 				Row: {
 					id: string;
@@ -1036,6 +1062,11 @@ export type Database = {
 			pending_alerts: {
 				Args: never;
 				Returns: PendingAlertRecipient[];
+			};
+			/** Daily digests due now (spec 7.4). */
+			pending_digests: {
+				Args: never;
+				Returns: PendingDigestRecipient[];
 			};
 			pending_reminders: {
 				Args: never;
@@ -1304,7 +1335,9 @@ export type NotificationKind =
 	/** The other member left the household (spec 7.1). */
 	| 'member_left'
 	/** A followed landlord's vacancy page changed without a new listing (issue #51). */
-	| 'vacancy_page';
+	| 'vacancy_page'
+	/** The daily digest of new listings (spec 7.4). */
+	| 'digest';
 
 export type NotificationRow = {
 	id: string;
@@ -1476,6 +1509,15 @@ export type PendingAlertRecipient = {
 		/** Filled in by the server for the commute factor; not from pending_alerts(). */
 		commute?: (number | null)[] | null;
 	})[];
+};
+
+/** One entry of public.pending_digests(): a member whose digest is due, and the new listings. */
+export type PendingDigestRecipient = Omit<PendingAlertRecipient, 'listings'> & {
+	/** The digest time it is for. */
+	slot_at: string;
+	/** Listings first seen from here are new. */
+	since: string;
+	listings: PendingAlertRecipient['listings'];
 };
 
 /** A thing to ask about before applying, from the AI summary (issue #55). */

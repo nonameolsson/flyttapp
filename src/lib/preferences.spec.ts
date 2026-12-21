@@ -29,6 +29,8 @@ function alertForm(overrides: Record<string, string | null> = {}): FormData {
 		quiet_hours_start: '22:00',
 		quiet_hours_end: '07:00',
 		reminder_saved_days: '3',
+		digest_mode: 'off',
+		digest_time: '08:00',
 		...overrides
 	});
 	if (!('reminder_hours_before' in overrides)) {
@@ -105,8 +107,20 @@ describe('parseAlertForm', () => {
 				quiet_hours_start: '22:00',
 				quiet_hours_end: '07:00',
 				reminder_hours_before: [24, 2],
-				reminder_saved_days: 3
+				reminder_saved_days: 3,
+				digest_mode: 'off',
+				digest_time: '08:00'
 			}
+		});
+	});
+
+	it('reads the daily digest and refuses an unknown mode or time', () => {
+		const result = parseAlertForm(alertForm({ digest_mode: 'only', digest_time: '07:30' }));
+		expect(result.ok && result.value.digest_mode).toBe('only');
+		expect(result.ok && result.value.digest_time).toBe('07:30');
+		expect(parseAlertForm(alertForm({ digest_mode: 'weekly', digest_time: '25:00' }))).toEqual({
+			ok: false,
+			errors: { digest_mode: 'invalid', digest_time: 'invalid' }
 		});
 	});
 
