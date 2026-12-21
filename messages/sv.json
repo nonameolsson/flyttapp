@@ -223,6 +223,8 @@
 	"new_listing_duplicate_named": "Ni har redan en annons med den här länken: {name}.",
 	"new_listing_duplicate_open": "Öppna den",
 	"new_listing_save_anyway": "Spara ändå",
+	"new_listing_paste_busy": "Läser texten…",
+	"new_listing_saving": "Sparar…",
 	"listing_error_required": "Skriv en adress eller en rubrik. Det räcker med den ena.",
 	"listing_error_too_long": "Texten är för lång: högst {max} tecken.",
 	"listing_error_url": "Länken måste börja med https:// eller http://.",

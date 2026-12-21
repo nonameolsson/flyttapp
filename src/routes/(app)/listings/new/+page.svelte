@@ -36,6 +36,8 @@
 		(form && 'parsed' in form && form.values) || (shared && data.shared?.values) || {}
 	);
 	let saveForm = $state<HTMLFormElement>();
+	// Which form is on its way to the server; both buttons wait until it is back.
+	let busy = $state<'parse' | 'save' | null>(null);
 	let errors = $derived<ListingFormErrors>((form && 'errors' in form && form.errors) || {});
 	let invalidFields = $derived(LISTING_FORM_ORDER.filter((field) => errors[field]));
 
@@ -69,7 +71,9 @@
 	<form
 		method="POST"
 		action="?/parse"
-		use:enhance={({ formData }) => {
+		use:enhance={({ formData, cancel }) => {
+			if (busy) return cancel();
+			busy = 'parse';
 			// Send what the member typed or changed, so the text fills only the
 			// other fields. Values the page filled in itself (from an earlier
 			// paste) are left out, so pasting another post replaces them.
@@ -79,14 +83,19 @@
 					formData.set(`${CURRENT_PREFIX}${name}`, value);
 				}
 			}
-			return ({ update }) => update({ reset: false });
+			return async ({ update }) => {
+				await update({ reset: false });
+				busy = null;
+			};
 		}}
 	>
 		<label>
 			{m.new_listing_paste_label()}
 			<textarea name="pasted" rows="6" maxlength="20000" value={pastedText}></textarea>
 		</label>
-		<button type="submit">{m.new_listing_paste_button()}</button>
+		<button type="submit" disabled={busy !== null}>
+			{busy === 'parse' ? m.new_listing_paste_busy() : m.new_listing_paste_button()}
+		</button>
 		{#if form && 'pasteEmpty' in form}<p class="error" role="alert">
 				{m.new_listing_paste_empty()}
 			</p>{/if}
@@ -150,7 +159,23 @@
 
 <!-- Keyed on the form result so the fields pick up values read from a paste. -->
 {#key form}
-	<form method="POST" action="?/save" class="settings" bind:this={saveForm}>
+	<form
+		method="POST"
+		action="?/save"
+		class="settings"
+		bind:this={saveForm}
+		use:enhance={({ cancel }) => {
+			// A second tap while the first is on its way would save the home twice.
+			if (busy) return cancel();
+			busy = 'save';
+			return async ({ update }) => {
+				// On success the page moves to the new listing; on a refusal the
+				// form shows why. Either way the fields keep what was typed.
+				await update({ reset: false });
+				busy = null;
+			};
+		}}
+	>
 		<fieldset>
 			<legend>{m.new_listing_basics()}</legend>
 			<label>
@@ -390,8 +415,8 @@
 		</fieldset>
 
 		{#if duplicate}<input type="hidden" name="confirm_duplicate" value={duplicate.url} />{/if}
-		<button type="submit">
-			{duplicate ? m.new_listing_save_anyway() : m.new_listing_save()}
+		<button type="submit" disabled={busy !== null}>
+			{#if busy === 'save'}{m.new_listing_saving()}{:else if duplicate}{m.new_listing_save_anyway()}{:else}{m.new_listing_save()}{/if}
 		</button>
 	</form>
 {/key}

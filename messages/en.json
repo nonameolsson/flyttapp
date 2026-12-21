@@ -223,6 +223,8 @@
 	"new_listing_duplicate_named": "You already have a listing with this link: {name}.",
 	"new_listing_duplicate_open": "Open it",
 	"new_listing_save_anyway": "Save anyway",
+	"new_listing_paste_busy": "Reading the text…",
+	"new_listing_saving": "Saving…",
 	"listing_error_required": "Enter an address or a heading. One of them is enough.",
 	"listing_error_too_long": "The text is too long: at most {max} characters.",
 	"listing_error_url": "The link must start with https:// or http://.",

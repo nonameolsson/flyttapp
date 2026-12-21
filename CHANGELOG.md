@@ -4,6 +4,12 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Fixed — Annonsen sparas bara en gång
+
+Medan en ny annons sparas står det Sparar… på knappen, och ett andra tryck sparar den inte en gång till.
+
+Likadant visar Fyll i från texten att texten läses.
+
 ## 2026-12-21 — Improved — Tydligare fel när en annons inte sparas
 
 När en annons inte går att spara står det nu under varje fält vad som är fel, till exempel att hyran ska vara ett heltal.
