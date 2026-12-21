@@ -10,7 +10,7 @@ Skriv vad ni letar efter överst i Bostäder, till exempel ”trea under 9 000 k
 
 Sökningen blir filter som syns under sökfältet, och du tar bort ett filter med ett tryck. Det som inte går att filtrera på, som ”nära skolan”, står under fältet. Texten läses av AI, och när AI inte är på läses den med enkla regler. Filtren finns kvar när du öppnar en bostad och går tillbaka.
 
-Spec: 7.2.
+Spec: 7.2. PR: #164.
 
 ## 2026-12-21 — Improved — Flödet på smala telefoner
 
