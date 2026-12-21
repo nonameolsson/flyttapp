@@ -335,15 +335,23 @@
 				<div id="score-breakdown" class="score-why">
 					<ul class="breakdown">
 						{#each result.factors as factor (factor.factor)}
-							<li class:missing={factor.missing} class:off={factor.weight === 0}>
+							<li class:missing={factor.missing} class:off={factor.unused}>
 								<span>
 									{factorLabel[factor.factor]()}
 									<span class="muted hint">{factorHint[factor.factor]()}</span>
 								</span>
 								<span class="breakdown-value">
-									{factor.missing ? m.listing_missing() : Math.round(factor.value * 100)}
+									{factor.unused
+										? ''
+										: factor.missing
+											? m.listing_missing()
+											: Math.round(factor.value * 100)}
 								</span>
-								<span class="muted">{m.feed_breakdown_weight({ weight: factor.weight })}</span>
+								<span class="muted">
+									{factor.unused
+										? m.feed_breakdown_unused()
+										: m.feed_breakdown_weight({ weight: factor.weight })}
+								</span>
 							</li>
 						{/each}
 					</ul>

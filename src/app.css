@@ -750,6 +750,19 @@ a {
 	border-bottom: 3px solid transparent;
 }
 
+/* On the narrowest phones (320px) the four tabs still fit, in smaller caps,
+   rather than one of them being cut at the edge. */
+@media (max-width: 22rem) {
+	.app-header nav {
+		gap: 0.6rem;
+	}
+
+	.app-header nav a {
+		font-size: 0.82rem;
+		letter-spacing: 0.03em;
+	}
+}
+
 @media (hover: hover) {
 	.app-header nav a:hover {
 		color: var(--color-shell-text);
@@ -1146,11 +1159,18 @@ li {
 	color: var(--color-success);
 }
 
-/* Where an application stands, and what is new: navy stamps */
-.stamp.status,
-.stamp.new {
+/* Where an application stands: the accent's stamp */
+.stamp.status {
 	color: var(--color-accent);
 	background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+}
+
+/* What is new: the one stamp inked solid, in the action colour, so a member
+   coming from an alert finds it first */
+.stamp.new {
+	color: var(--color-action-text);
+	background: var(--color-action);
+	border-color: var(--color-action);
 }
 
 /* Listing feed (spec 7.2) */
@@ -1169,8 +1189,8 @@ li {
 }
 
 /* On a phone the tab above already says Bostäder: the heading is only read
-   out, and its links move to the end of the count line. */
-.feed-count .phone-actions {
+   out, and its buttons wait at the end of the list. */
+.phone-actions {
 	display: none;
 }
 
@@ -1183,22 +1203,11 @@ li {
 		margin: 0;
 	}
 
-	.feed-count .phone-actions {
+	.phone-actions {
 		display: flex;
-		gap: 0.75rem;
-		margin-left: auto;
-	}
-
-	.feed-count .phone-actions a {
-		display: inline-flex;
-		align-items: center;
-		min-height: 2.25rem;
-		color: var(--color-text);
-		text-underline-offset: 0.2em;
-	}
-
-	.feed-count .fetched {
-		margin-left: 0;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin: 1rem 0 0;
 	}
 
 	.feed-header .feed-title {
@@ -1317,11 +1326,76 @@ dialog.sheet::backdrop {
 	margin: 0.5rem 0 0;
 }
 
-/* Shortcuts are for a keyboard; a phone has none to offer. */
-@media (hover: none) {
-	.sheet .shortcuts {
-		display: none;
-	}
+/* The sliders in groups of two, each with its value at the end of its name */
+.weight-group {
+	margin: 0.5rem 0 0;
+	padding: 0;
+	border: none;
+}
+
+.weight-group legend {
+	padding: 0;
+	font-family: var(--font-label);
+	font-size: 0.8rem;
+	font-weight: 700;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--color-muted);
+}
+
+.slider-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.75rem;
+}
+
+.slider-head output {
+	min-width: 1.5rem;
+	text-align: right;
+}
+
+label.slider input[type='range'] {
+	display: block;
+	width: 100%;
+	height: 2.25rem;
+	margin: 0;
+	padding: 0;
+	border: none;
+	background: none;
+}
+
+.weights-threshold {
+	margin: 0.25rem 0 0.5rem;
+}
+
+.weights-threshold summary {
+	min-height: 2.75rem;
+	display: flex;
+	align-items: center;
+	font-size: 0.9rem;
+}
+
+.bulk-hide {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: 0.5rem 0.75rem;
+}
+
+.bulk-hide label {
+	flex: 1 1 10rem;
+}
+
+.bulk-score {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	font-weight: 400;
+}
+
+.bulk-score input {
+	width: 5rem;
 }
 
 label.slider {
@@ -1369,18 +1443,57 @@ label.slider .muted {
 	flex: 1;
 }
 
+/* The list's header: Nya and the order as chips, the count at the end */
 .feed-count {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.25rem 0.75rem;
+	gap: 0.4rem;
+	margin: 0 0 0.35rem;
+}
+
+.feed-count .count-text,
+.feed-meta {
 	font-family: var(--font-label);
 	font-weight: 700;
 	letter-spacing: 0.08em;
 	text-transform: uppercase;
 	font-size: 0.8rem;
 	color: var(--color-muted);
+}
+
+.feed-count .count-text {
+	margin-left: auto;
+}
+
+/* The toggles' tap area reaches past the short line they sit in */
+.feed-meta button.link.count-toggle::after {
+	content: '';
+	position: absolute;
+	inset: -0.5rem -0.25rem;
+}
+
+.feed-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 0.75rem;
 	margin: 0 0 0.5rem;
+}
+
+/* A keyboard's shortcuts, shown where there is one */
+.shortcuts-hint {
+	display: none;
+	text-transform: none;
+	letter-spacing: 0;
+	font-family: var(--font-body);
+	font-weight: 400;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.shortcuts-hint {
+		display: inline;
+	}
 }
 
 /* One feed control, the chip: a solid hairline at rest (the muted colour, at
@@ -1414,13 +1527,34 @@ label.slider .muted {
 }
 
 .chip[aria-pressed='true'] {
-	color: var(--color-text);
+	color: var(--color-surface);
 	border-color: var(--color-text);
-	background: color-mix(in srgb, var(--color-text) 10%, transparent);
+	background: var(--color-text);
 }
 
 .chip .view-count {
 	color: var(--color-carbon);
+}
+
+.chip[aria-pressed='true'] .view-count {
+	color: inherit;
+}
+
+.icon {
+	width: 1.1rem;
+	height: 1.1rem;
+	flex: none;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.75;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.chip-check {
+	width: 0.8rem;
+	height: 0.8rem;
+	stroke-width: 2;
 }
 
 /* The views are tabs: the chosen one is underlined in the text colour. */
@@ -1478,15 +1612,8 @@ label.slider .muted {
 	flex: 1 1 auto;
 }
 
-.feed-layouts {
-	display: flex;
+.feed-bar .feed-layouts {
 	flex: none;
-	gap: 0.25rem;
-	padding-bottom: 0.15rem;
-}
-
-.feed-layouts .chip {
-	padding: 0.3rem 0.5rem;
 }
 
 /* On the narrowest phones the tabs and the switch keep one row by tightening */
@@ -1496,36 +1623,81 @@ label.slider .muted {
 		font-size: 0.85rem;
 	}
 
-	.feed-layouts .chip {
+	.feed-bar .feed-layouts button {
 		padding-inline: 0.35rem;
-		font-size: 0.8rem;
 	}
 }
 
-/* What shapes the list: weights and filters, new listings, the order */
-.feed-tools {
+/* The search and, beside it, the weights and filters */
+.search-line {
 	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.4rem;
+	align-items: flex-start;
+	gap: 0.5rem;
 	margin: 0 0 0.6rem;
 }
 
-.tools-open {
+.search-line .search-box {
+	flex: 1 1 auto;
 	min-width: 0;
-	max-width: 100%;
+	max-width: 40rem;
 }
 
-.tools-note {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	max-width: 12rem;
-	color: var(--color-text);
-	text-transform: none;
+.search-line .feed-search {
+	margin: 0;
+	flex-wrap: nowrap;
+}
+
+.search-submit,
+.tools-open {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.4rem;
+	min-width: 2.75rem;
+	min-height: 2.75rem;
+	padding-inline: 0.75rem;
+}
+
+.tools-open {
+	position: relative;
+	flex: none;
+}
+
+/* How many weights differ from the defaults */
+.tools-badge {
+	min-width: 1.15rem;
+	padding: 0 0.25rem;
+	border-radius: 0.6rem;
+	background: var(--color-text);
+	color: var(--color-surface);
+	font-family: var(--font-carbon);
+	font-size: 0.75rem;
+	line-height: 1.15rem;
 	letter-spacing: 0;
-	font-family: var(--font-body);
-	font-weight: 400;
+}
+
+/* On a phone the two buttons beside the field are icons; their names are read out */
+@media (max-width: 39.99rem) {
+	.search-submit,
+	.tools-open {
+		padding-inline: 0.6rem;
+	}
+
+	.search-submit-text,
+	.tools-text {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	.tools-badge {
+		position: absolute;
+		top: -0.4rem;
+		right: -0.4rem;
+	}
 }
 
 /* The order is a select dressed as a chip; it always names the current order */
@@ -1646,8 +1818,10 @@ label.slider .muted {
 }
 
 button.link.search-edit {
+	/* A taller tap area than the line it sits in, without moving the line */
 	min-height: 1.5rem;
-	padding: 0 0.2rem;
+	padding: 0.6rem 0.2rem;
+	margin-block: -0.6rem;
 	font-size: inherit;
 	vertical-align: baseline;
 }
@@ -1684,6 +1858,13 @@ button.link.search-edit {
 .search-suggestion .carbon {
 	font-family: var(--font-carbon);
 	font-weight: 700;
+}
+
+.relaxations button.relax {
+	font-family: var(--font-body);
+	font-weight: 700;
+	letter-spacing: 0;
+	text-transform: none;
 }
 
 .relaxations {
@@ -1766,6 +1947,18 @@ button.link.search-edit {
 	border-color: var(--color-accent);
 }
 
+.chip-unit {
+	padding-right: 0.6rem;
+	color: var(--color-muted);
+}
+
+.chip-error {
+	display: block;
+	margin-top: 0.25rem;
+	font-size: 0.85rem;
+	color: var(--color-error);
+}
+
 .chip-input {
 	width: 7ch;
 	min-height: 0;
@@ -1798,7 +1991,7 @@ button.link.search-edit {
 	width: 0.7rem;
 	height: 0.7rem;
 	align-self: center;
-	padding: 0 0.6rem;
+	padding: 0 0.85rem;
 	border-left: 1px dashed currentColor;
 	fill: none;
 	stroke: currentColor;
@@ -1869,8 +2062,9 @@ button.link.search-clear {
 }
 
 /* The count line's actions are links in the same caps */
-.feed-count button.link.count-toggle {
-	min-height: 2.25rem;
+.feed-meta button.link.count-toggle {
+	position: relative;
+	min-height: 1.75rem;
 	font: inherit;
 	letter-spacing: inherit;
 	text-transform: inherit;
@@ -1879,8 +2073,10 @@ button.link.search-clear {
 	text-underline-offset: 0.2em;
 }
 
-.feed-count .fetched {
-	margin-left: auto;
+@media (min-width: 40rem) {
+	.feed-meta .fetched {
+		margin-left: auto;
+	}
 }
 
 /* Undo after save or hide: at the bottom of the screen, wherever the tag was */
@@ -1891,18 +2087,22 @@ button.link.search-clear {
 	z-index: 20;
 	transform: translateX(-50%);
 	width: min(calc(100% - 1.5rem), 36rem);
-	display: flex;
-	flex-wrap: wrap;
+	/* The message takes what is left; its actions and the close never wrap
+	   under it. */
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	grid-auto-flow: column;
+	grid-auto-columns: auto;
 	align-items: center;
-	gap: 0 1rem;
+	gap: 0 0.75rem;
 	background: var(--color-surface);
 	border: 1px solid var(--color-keyline);
 	border-radius: var(--radius);
 	padding: 0.25rem 0.35rem 0.25rem 0.85rem;
 }
 
-.undo-slip > span {
-	flex: 1 1 12rem;
+.undo-slip .undo-text {
+	min-width: 0;
 }
 
 .undo-slip form {
@@ -1915,11 +2115,17 @@ button.link.search-clear {
 }
 
 .undo-slip button.close {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
 	min-width: 2.75rem;
-	font-size: 1.25rem;
-	line-height: 1;
 	color: var(--color-muted);
 	text-decoration: none;
+}
+
+.undo-slip button.close .search-chip-x {
+	padding: 0;
+	border: none;
 }
 
 .card.empty {
@@ -2056,6 +2262,20 @@ button.link.search-clear {
 }
 
 /* "Varför?" under the score: the stub opens the breakdown */
+.stub-missing {
+	margin-top: 0.35rem;
+	padding: 0 0.3rem;
+	font-family: var(--font-label);
+	font-size: 0.7rem;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--color-muted);
+	border: 1px dashed var(--color-border);
+	border-radius: var(--radius);
+	white-space: nowrap;
+}
+
 .stub-why {
 	margin-top: 0.2rem;
 	padding-right: 0.7rem;
@@ -2184,7 +2404,6 @@ button.link.search-clear {
 	clear: both;
 	display: grid;
 	grid-template-columns: 1.45fr 1fr 1fr;
-	max-width: 24rem;
 	margin: 0.45rem 0 0;
 	border: 1px solid var(--color-keyline);
 	border-radius: var(--radius);
@@ -2271,6 +2490,11 @@ button.link.search-clear {
 	color: var(--color-muted);
 }
 
+/* A factor that plays no part for this member: muted, with no number */
+.breakdown li.unused {
+	color: var(--color-muted);
+}
+
 /* A warning on one listing (scam flags, spec 7.9) is a full slip inside the coupon body */
 .coupon-body .warning {
 	position: relative;
@@ -2293,9 +2517,11 @@ button.link.search-clear {
 
 /* The missing-data badge opens the score breakdown; its tap area reaches
    above and below the badge, so a thumb finds it. */
-.coupon-foot button.badge {
+.coupon-cost button.badge {
 	position: relative;
-	min-height: 0;
+	display: inline-flex;
+	align-items: center;
+	min-height: 1.75rem;
 	background: transparent;
 	color: var(--color-muted);
 	font-size: 0.85rem;
@@ -2304,30 +2530,22 @@ button.link.search-clear {
 	cursor: pointer;
 }
 
-.coupon-foot button.badge::after {
+.coupon-cost button.badge::after {
 	content: '';
 	position: absolute;
 	inset: -0.4rem -0.2rem;
 }
 
-.coupon-foot button.badge[aria-expanded='true'] {
+.coupon-cost button.badge[aria-expanded='true'] {
 	background: color-mix(in srgb, var(--color-keyline) 8%, transparent);
 	color: var(--color-text);
 }
 
 @media (hover: hover) {
-	.coupon-foot button.badge:hover {
+	.coupon-cost button.badge:hover {
 		background: color-mix(in srgb, var(--color-keyline) 8%, transparent);
 		color: var(--color-text);
 	}
-}
-
-.coupon-foot .badges {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 0.35rem;
-	min-width: 0;
 }
 
 /* Above the missing-data badge's tap area, which can reach into this row once it wraps */
@@ -2368,6 +2586,13 @@ button.link.search-clear {
 	text-transform: uppercase;
 	text-decoration: none;
 	color: var(--color-muted);
+}
+
+/* Dölj is a short word; its tap area is still a thumb wide */
+.coupon-actions button.link.hide-button {
+	min-width: 2.75rem;
+	padding-inline: 0.4rem;
+	margin-left: -0.4rem;
 }
 
 .coupon-actions button.link.save {
@@ -3257,6 +3482,15 @@ hr.perforation {
 
 .carbon {
 	white-space: nowrap;
+}
+
+/* A monospace space is a whole letter wide; grouped figures ("9 000") keep
+   together as one number. */
+.carbon,
+.fact-boxes dd,
+.stub-score,
+.view-count {
+	word-spacing: -0.4em;
 }
 
 .seat-body {

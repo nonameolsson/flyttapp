@@ -10,6 +10,7 @@ import {
 	listingView,
 	newSince,
 	NO_FILTERS,
+	parseIds,
 	parseNewIds,
 	savedGroup,
 	verdict
@@ -96,6 +97,14 @@ describe('compareFeedItems', () => {
 		expect(sorted.map((i) => i.listing.id)).toEqual([ID_A, 'twin', ID_B]);
 		const pinned = [fresh, twin, old].sort(compareFeedItems(new Set([ID_B])));
 		expect(pinned.map((i) => i.listing.id)).toEqual([ID_B, ID_A, 'twin']);
+	});
+});
+
+describe('parseIds', () => {
+	it('keeps listing ids up to the limit and drops anything else', () => {
+		expect([...parseIds(`${ID_A}, nope,${ID_B},${ID_A}`, 10)]).toEqual([ID_A, ID_B]);
+		expect(parseIds(`${ID_A},${ID_B}`, 1).size).toBe(1);
+		expect(parseIds(null, 10).size).toBe(0);
 	});
 });
 

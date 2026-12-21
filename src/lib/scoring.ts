@@ -35,6 +35,12 @@ export type FactorScore = {
 	weight: number;
 	/** True when the listing lacks the data, so the value is the neutral 0.5. */
 	missing: boolean;
+	/**
+	 * True when the factor plays no part for this member: its weight is 0, or
+	 * they have no wish for it (no move-in date, no commute places). The value
+	 * is then a neutral 0.5 that says nothing about the listing.
+	 */
+	unused: boolean;
 };
 
 export type ScoredListing = {
@@ -254,15 +260,19 @@ export function scoreListing(
 	// Without travel times the commute is neutral; it only counts as missing
 	// data once the member gives it a weight.
 	const commute = commuteScore(listing.commute, prefs);
-	const raw: Record<Factor, { value: number | null; missing?: boolean }> = {
+	const raw: Record<Factor, { value: number | null; missing?: boolean; noWish?: boolean }> = {
 		price: { value: priceScore(effectiveRent, prefs) },
 		size: { value: sizeScore(listing.rooms, prefs) },
 		freshness: { value: freshnessScore(listing, now) },
 		condition: { value: conditionScore(listing, now) },
 		outdoor: { value: outdoorScore(listing) },
 		distance: { value: km === null ? null : falling(km, CENTER_KM, Number(prefs.radius_km)) },
-		move_in: moveIn,
-		commute: { value: commute, missing: commute === null && (prefs.weight_commute ?? 0) > 0 }
+		move_in: { ...moveIn, noWish: !prefs.target_move_in },
+		commute: {
+			value: commute,
+			missing: commute === null && (prefs.weight_commute ?? 0) > 0,
+			noWish: commute === null && (prefs.weight_commute ?? 0) === 0
+		}
 	};
 
 	const weights: Record<Factor, number> = {
@@ -278,12 +288,13 @@ export function scoreListing(
 	};
 
 	const factors: FactorScore[] = FACTORS.map((factor) => {
-		const { value, missing } = raw[factor];
+		const { value, missing, noWish } = raw[factor];
 		return {
 			factor,
 			value: value ?? NEUTRAL,
 			weight: weights[factor],
-			missing: missing ?? value === null
+			missing: missing ?? value === null,
+			unused: weights[factor] === 0 || Boolean(noWish)
 		};
 	});
 

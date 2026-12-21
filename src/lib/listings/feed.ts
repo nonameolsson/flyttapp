@@ -145,16 +145,21 @@ export function compareFeedItems(
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Listing ids from an alert link (`/?new=id1,id2`); anything else is ignored. */
-export function parseNewIds(value: string | null): Set<string> {
+/** Listing ids from a comma-separated list; anything else is ignored. */
+export function parseIds(value: string | null, max: number): Set<string> {
 	if (!value) return new Set();
 	return new Set(
 		value
 			.split(',')
 			.map((id) => id.trim())
 			.filter((id) => UUID.test(id))
-			.slice(0, 50)
+			.slice(0, max)
 	);
+}
+
+/** Listing ids from an alert link (`/?new=id1,id2`); anything else is ignored. */
+export function parseNewIds(value: string | null): Set<string> {
+	return parseIds(value, 50);
 }
 
 /**

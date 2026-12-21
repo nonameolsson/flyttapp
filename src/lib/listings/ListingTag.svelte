@@ -105,7 +105,9 @@
 		class="stub"
 		aria-expanded={breakdownOpen}
 		aria-controls="breakdown-{listing.id}"
-		aria-label={m.feed_score_button({ score: result.score })}
+		aria-label={result.missing.length > 0 && !compact
+			? m.feed_score_button_missing({ score: result.score, count: result.missing.length })
+			: m.feed_score_button({ score: result.score })}
 		onclick={ontogglebreakdown}
 	>
 		<span class="stub-label">{m.listing_box_score()}</span>
@@ -113,6 +115,12 @@
 		{#if !compact}
 			<!-- The stub opens the score's breakdown; this says so. -->
 			<span class="stub-why" aria-hidden="true">{m.feed_score_why()}</span>
+			{#if result.missing.length > 0}
+				<!-- Missing data, dashed as everywhere; the stub opens what is missing. -->
+				<span class="stub-missing" aria-hidden="true">
+					{m.listing_missing_short({ count: result.missing.length })}
+				</span>
+			{/if}
 		{/if}
 		{#if listing.status === 'signed'}
 			<!-- The household's own home: the tag carries its key -->
@@ -160,6 +168,8 @@
 						date: formatShortDate(listing.available_from, timeZone, now)
 					})}
 				{/if}
+				<!-- Where it was found, on the date's line rather than a row of its own. -->
+				· {listing.sources.map((source) => sourceText(source.source)).join(', ')}
 			</p>
 		{/if}
 		{#if listing.summary && !compact}
@@ -250,12 +260,22 @@
 				out:slide={{ duration: prefersReducedMotion.current ? 0 : 160, easing: cubicOut }}
 			>
 				{#each result.factors as factor, i (factor.factor)}
-					<li class:missing={factor.missing} style:--row={i}>
+					<!-- A factor with weight 0 or no wish behind it says so, rather than a
+					     neutral 50 that reads as measured. -->
+					<li class:missing={factor.missing} class:unused={factor.unused} style:--row={i}>
 						<span>{factorLabel[factor.factor]()}</span>
 						<span class="breakdown-value">
-							{factor.missing ? m.listing_missing() : Math.round(factor.value * 100)}
+							{factor.unused
+								? ''
+								: factor.missing
+									? m.listing_missing()
+									: Math.round(factor.value * 100)}
 						</span>
-						<span class="muted">{m.feed_breakdown_weight({ weight: factor.weight })}</span>
+						<span class="muted">
+							{factor.unused
+								? m.feed_breakdown_unused()
+								: m.feed_breakdown_weight({ weight: factor.weight })}
+						</span>
 					</li>
 				{/each}
 				<!-- What the stamp and the monthly cost mean, where a phone can read it too. -->
@@ -270,24 +290,6 @@
 			</ul>
 		{/if}
 		<div class="coupon-foot">
-			{#if !compact}
-				<div class="badges">
-					{#each listing.sources as source (source.source)}
-						<span class="badge">{sourceText(source.source)}</span>
-					{/each}
-					{#if result.missing.length > 0}
-						<button
-							type="button"
-							class="badge muted"
-							aria-expanded={breakdownOpen}
-							aria-controls="breakdown-{listing.id}"
-							onclick={ontogglebreakdown}
-						>
-							{m.listing_missing_data({ count: result.missing.length })}
-						</button>
-					{/if}
-				</div>
-			{/if}
 			<div class="coupon-actions">
 				{#if compare && view === 'saved' && !listing.notInterested}
 					<label class="compare-pick">

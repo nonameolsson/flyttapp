@@ -8,7 +8,9 @@ Datumen är dagen funktionen kom till main.
 
 Det är lättare att se vad som har kommit: tryck på Nya överst i Bostäder för att bara se de nya bostäderna.
 
-En bostad räknas som ny om den kom efter ditt förra besök, och alltid ett dygn, så märkningen Ny försvinner inte bara för att du tittade in snabbt. Välj Nyast först för att sortera efter när bostäderna dök upp. På telefonen börjar listan nu nästan direkt under flikarna: vikter och filter öppnas i ett blad över listan, så att du ser hur den sorteras om. Ångra efter Dölj visas längst ner på skärmen, och Dölj står längre ifrån Spara.
+En bostad räknas som ny om den kom efter ditt förra besök, och alltid ett dygn, så märkningen Ny försvinner inte bara för att du tittade in snabbt. Välj Nyast först för att sortera efter när bostäderna dök upp. På telefonen tar knapparna ovanför listan mindre plats: vikter och filter öppnas från knappen bredvid sökfältet, i ett blad över listan, så att du ser hur den sorteras om. Där kan du också dölja alla bostäder under en viss poäng på en gång.
+
+Allt går att ångra längst ner på skärmen, även Spara och Rensa allt, och Dölj står längre ifrån Spara.
 
 Spec: 7.2. PR: #166.
 
