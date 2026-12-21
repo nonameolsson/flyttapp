@@ -234,6 +234,7 @@
 	"new_listing_paste_button": "Fill in from the text",
 	"new_listing_paste_empty": "Paste some text first.",
 	"new_listing_paste_done": "The fields below were filled in from the text. Check them before you save.",
+	"new_listing_shared_reading": "The fields are filled in from what you shared. AI is reading the text now, so they may change. You can save without waiting.",
 	"new_listing_shared_done": "The fields below were filled in from what you shared. Check them before you save.",
 	"new_listing_duplicate": "You already have a listing with this link.",
 	"new_listing_duplicate_named": "You already have a listing with this link: {name}.",

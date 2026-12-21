@@ -234,6 +234,7 @@
 	"new_listing_paste_button": "Fyll i från texten",
 	"new_listing_paste_empty": "Klistra in någon text först.",
 	"new_listing_paste_done": "Fälten nedan är ifyllda från texten. Kontrollera dem innan du sparar.",
+	"new_listing_shared_reading": "Fälten är ifyllda från det du delade. AI läser texten nu, så de kan ändras. Du kan spara utan att vänta.",
 	"new_listing_shared_done": "Fälten nedan är ifyllda från det du delade. Kontrollera dem innan du sparar.",
 	"new_listing_duplicate": "Ni har redan en annons med den här länken.",
 	"new_listing_duplicate_named": "Ni har redan en annons med den här länken: {name}.",

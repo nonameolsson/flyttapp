@@ -40,7 +40,9 @@
 	);
 	let pasteForm = $state<HTMLFormElement>();
 	let saveForm = $state<HTMLFormElement>();
-	// Which form is on its way to the server; both buttons wait until it is back.
+	let saveButton = $state<HTMLButtonElement>();
+	// Which form is on its way to the server. The buttons stay focusable while
+	// busy (aria-disabled), so a keyboard or screen reader keeps its place.
 	let busy = $state<'parse' | 'save' | null>(null);
 	let errors = $derived<ListingFormErrors>((form && 'errors' in form && form.errors) || {});
 	let invalidFields = $derived(LISTING_FORM_ORDER.filter((field) => errors[field]));
@@ -83,7 +85,7 @@
 
 	/** Puts back what the member typed while the text was being read. */
 	function restoreTyped(before: Record<string, string>, now: Record<string, string>) {
-		const focused = document.activeElement?.id;
+		const focused = document.activeElement;
 		return async () => {
 			await tick();
 			for (const [name, value] of Object.entries(now)) {
@@ -97,11 +99,32 @@
 					field.value = value;
 				}
 			}
-			if (focused?.startsWith('f-')) {
-				document.getElementById(focused)?.focus({ preventScroll: true });
+			// The entry form is drawn again, so a field in it is found by its id;
+			// anything else, such as the paste button, is still the same element.
+			const target = focused?.id.startsWith('f-') ? document.getElementById(focused.id) : focused;
+			if (target instanceof HTMLElement && target !== document.body) {
+				target.focus({ preventScroll: true });
 			}
 		};
 	}
+
+	// Stops a reading that is under way when the member saves without waiting.
+	let reading: AbortController | null = null;
+
+	// One status line, on the page from the start, so a change in it is read out.
+	let readStatus = $derived.by(() => {
+		if (busy === 'parse') {
+			return shared && data.shared?.readWithAi
+				? m.new_listing_shared_reading()
+				: m.new_listing_paste_busy();
+		}
+		if (form && 'parsed' in form) {
+			if (form.by === 'ai') return m.new_listing_paste_done_ai();
+			const done = m.new_listing_paste_done();
+			return form.by === 'failed' ? `${m.new_listing_paste_ai_failed()} ${done}` : done;
+		}
+		return shared ? m.new_listing_shared_done() : '';
+	});
 
 	const value = (name: string, fallback = '') => values[name] ?? fallback;
 </script>
@@ -118,7 +141,7 @@
 	<title>{m.new_listing_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<p><a href={resolve('/(app)')}>← {m.listing_back()}</a></p>
+<p class="back"><a href={resolve('/(app)')}>← {m.listing_back()}</a></p>
 <h1>{m.new_listing_title()}</h1>
 
 <section class="card">
@@ -128,9 +151,10 @@
 		method="POST"
 		action="?/parse"
 		bind:this={pasteForm}
-		use:enhance={({ formData, cancel }) => {
+		use:enhance={({ formData, cancel, controller }) => {
 			if (busy) return cancel();
 			busy = 'parse';
+			reading = controller;
 			// Send what the member typed or changed, so the text fills only the
 			// other fields. Values the page filled in itself (from an earlier
 			// paste) are left out, so pasting another post replaces them.
@@ -145,7 +169,7 @@
 				const restore = restoreTyped(before, formSnapshot());
 				await update({ reset: false });
 				await restore();
-				busy = null;
+				if (busy === 'parse') busy = null;
 			};
 		}}
 	>
@@ -162,17 +186,13 @@
 				aria-describedby={data.ai ? 'paste-ai-note' : undefined}></textarea>
 		</label>
 		{#if data.ai}<p class="muted small" id="paste-ai-note">{m.new_listing_paste_ai_note()}</p>{/if}
-		<button type="submit" disabled={busy !== null}>
+		<button type="submit" aria-disabled={busy !== null || undefined}>
 			{busy === 'parse' ? m.new_listing_paste_busy() : m.new_listing_paste_button()}
 		</button>
 		{#if form && 'pasteEmpty' in form}<p class="error" role="alert">
 				{m.new_listing_paste_empty()}
 			</p>{/if}
-		{#if shared}<p role="status" class="success">{m.new_listing_shared_done()}</p>{/if}
-		{#if form && 'parsed' in form}<p role="status" class="success">
-				{form.by === 'ai' ? m.new_listing_paste_done_ai() : m.new_listing_paste_done()}
-				{#if form.by === 'failed'}{m.new_listing_paste_ai_failed()}{/if}
-			</p>{/if}
+		<p role="status" class="read-status" class:success={busy !== 'parse'}>{readStatus}</p>
 	</form>
 	<details>
 		<summary>{m.new_listing_quick_title()}</summary>
@@ -264,13 +284,18 @@
 		bind:this={saveForm}
 		use:enhance={({ cancel }) => {
 			// A second tap while the first is on its way would save the home twice.
-			if (busy) return cancel();
+			if (busy === 'save') return cancel();
+			// Saved while the text is still being read: what the form shows now counts.
+			reading?.abort();
 			busy = 'save';
 			return async ({ update }) => {
 				// On success the page moves to the new listing; on a refusal the
 				// form shows why. Either way the fields keep what was typed.
 				await update({ reset: false });
 				busy = null;
+				// Refused without a field to fix: stay at the button, drawn again.
+				await tick();
+				if (invalidFields.length === 0) saveButton?.focus({ preventScroll: true });
 			};
 		}}
 	>
@@ -426,7 +451,7 @@
 				{#each [['balcony', m.listing_field_balcony()], ['garden', m.listing_field_garden()], ['furnished', m.listing_field_furnished()]] as [name, label] (name)}
 					<label>
 						{label}
-						<select {name} value={value(name)}>
+						<select {name} value={value(name)} id="f-{name}">
 							<option value="">{m.listing_unknown()}</option>
 							<option value="yes">{m.listing_yes()}</option>
 							<option value="no">{m.listing_no()}</option>
@@ -514,13 +539,47 @@
 
 		<input type="hidden" name="token" value={data.token} />
 		{#if duplicate}<input type="hidden" name="confirm_duplicate" value={duplicate.url} />{/if}
-		<button type="submit" disabled={busy !== null}>
+		<button type="submit" bind:this={saveButton} aria-disabled={busy === 'save' || undefined}>
 			{#if busy === 'save'}{m.new_listing_saving()}{:else if duplicate}{m.new_listing_save_anyway()}{:else}{m.new_listing_save()}{/if}
 		</button>
 	</form>
 {/key}
 
 <style>
+	/* A full-height target for a thumb, without moving the page down. */
+	.back {
+		margin-block: -0.5rem 0;
+	}
+
+	.back a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+	}
+
+	summary {
+		min-height: 2.75rem;
+	}
+
+	/* Fields shrink with the screen when the text is enlarged. */
+	fieldset {
+		grid-template-columns: minmax(0, 1fr);
+		min-width: 0;
+	}
+
+	fieldset input {
+		max-width: 100%;
+	}
+
+	.read-status:empty {
+		margin: 0;
+	}
+
+	button[aria-disabled='true'] {
+		border-style: dashed;
+		cursor: default;
+	}
+
 	.shortcut-address {
 		display: block;
 		margin: 0.4rem 0;
