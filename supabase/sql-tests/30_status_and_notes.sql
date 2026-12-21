@@ -59,6 +59,40 @@ select test.assert_raises(
 	'the status history cannot be deleted'
 );
 
+-- Undo takes back only one's own latest change, while it is fresh.
+insert into public.listing_status (listing_id, status)
+select id, 'rejected' from public.listing where address = 'Testgatan 1';
+select test.assert_raises(
+	$$select public.undo_listing_status(id) from public.listing_status where status = 'saved'$$,
+	'status_not_undoable',
+	'an earlier change cannot be undone'
+);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000b"}', false);
+select test.assert_raises(
+	$$select public.undo_listing_status(id) from public.listing_status where status = 'rejected'$$,
+	'status_not_undoable',
+	'Bob cannot undo Alice''s change'
+);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a"}', false);
+reset role;
+update public.listing_status set changed_at = changed_at - interval '11 minutes';
+set role authenticated;
+select test.assert_raises(
+	$$select public.undo_listing_status(id) from public.listing_status where status = 'rejected'$$,
+	'status_not_undoable',
+	'an old change cannot be undone'
+);
+reset role;
+update public.listing_status set changed_at = changed_at + interval '11 minutes';
+set role authenticated;
+select public.undo_listing_status(id) from public.listing_status where status = 'rejected';
+select test.assert(
+	(select count(*) from public.listing_status) = 2
+		and (select status = 'viewing_booked' from public.listing_status
+			order by changed_at desc limit 1),
+	'undoing the latest change brings back the status before it'
+);
+
 -- Alice adds a note and hides a listing.
 insert into public.listing_note (listing_id, body)
 select id, 'Ring hyresvärden om parkering.' from public.listing where address = 'Testgatan 1';

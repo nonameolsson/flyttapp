@@ -3,6 +3,7 @@ import { chooseDigest, digestNotice } from '#lib/digest.ts';
 import { remindersHeld } from '#lib/reminders.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 import { deliver } from './alerts.ts';
+import { withConditions } from './listing-condition.ts';
 import { recordNotifications } from './notifications.ts';
 import { loadCommute } from './places.ts';
 import type { PushSender } from './push.ts';
@@ -62,6 +63,8 @@ export async function sendDigests(
 		const areas = (recipient.areas ?? []).map((area) => ({
 			center: { lat: area.center_lat, lng: area.center_lng }
 		}));
+		// The AI's condition ratings (issue #18), as on the feed.
+		recipient.listings = await withConditions(admin, recipient.listings);
 		// The commute factor needs the cached travel times (spec 6, 7.8).
 		if (recipient.preferences.weight_commute > 0 && recipient.listings.length > 0) {
 			const commute = await loadCommute(

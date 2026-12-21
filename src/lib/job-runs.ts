@@ -4,6 +4,7 @@
 
 export const JOB_STAGES = [
 	'places',
+	'conditions',
 	'alerts',
 	'digests',
 	'reminders',

@@ -5,7 +5,16 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ShownSummary } from '#lib/listings/summary.ts';
 
-	let { summary }: { summary: ShownSummary } = $props();
+	import { textLanguage } from '#lib/listings/language.ts';
+
+	let {
+		summary,
+		listingLang
+	}: {
+		summary: ShownSummary;
+		/** The language the listing itself is written in, for its quotes. */
+		listingLang: 'sv' | 'en';
+	} = $props();
 </script>
 
 <div class="summary">
@@ -20,7 +29,7 @@
 				<li>
 					{flag.text}
 					{#if flag.quote}
-						<q class="muted">{flag.quote}</q>
+						<q class="muted" lang={textLanguage(flag.quote, listingLang)}>{flag.quote}</q>
 					{/if}
 				</li>
 			{/each}

@@ -1,6 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
 import { detectIncluded } from '#lib/costs.ts';
-import { detectCondition } from '#lib/listings/text.ts';
 import { loadMoney } from '#lib/server/money.ts';
 import { saveStatus } from '#lib/server/listing-changes.ts';
 import { currentStatus, parseStatusForm } from '#lib/listings/status.ts';
@@ -11,6 +10,7 @@ import { ratingMarks, type RatingMark } from '#lib/ratings.ts';
 import { householdKeys, sourceHealth, type HealthRun } from '#lib/server/sources/health.ts';
 import { summaryIn } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
+import { conditionFor } from '#lib/server/listing-condition.ts';
 import { textHash } from '#lib/server/listing-summary.ts';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { listingSearchText, queryFromUrl, wordsMatch } from '#lib/listings/feed-search.ts';
@@ -31,7 +31,8 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 				listing_image (url, position),
 				listing_status (status, viewing_at, changed_at),
 				listing_hidden (hidden_at),
-				listing_summary (text_hash, summary_sv, summary_en, red_flags)`
+				listing_summary (text_hash, summary_sv, summary_en, red_flags),
+				listing_condition (text_hash, level)`
 			)
 			.is('removed_at', null)
 			.order('first_seen_at', { ascending: false })
@@ -102,6 +103,7 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 			listing_status,
 			listing_hidden,
 			listing_summary,
+			listing_condition,
 			...listing
 		}) => {
 			const status = currentStatus(listing_status);
@@ -112,7 +114,7 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 					: null;
 			return {
 				...listing,
-				condition: detectCondition(`${listing.title ?? ''}\n${description ?? ''}`),
+				condition: conditionFor(listing_condition, listing.title, description),
 				// What the rent covers, for the monthly cost (spec 7.2).
 				included: detectIncluded(`${listing.title ?? ''}\n${description ?? ''}`),
 				sources: listing_source,

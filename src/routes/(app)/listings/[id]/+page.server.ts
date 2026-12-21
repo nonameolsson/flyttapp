@@ -2,7 +2,12 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { detectDeposit, detectIncluded } from '#lib/costs.ts';
 import { loadMoney } from '#lib/server/money.ts';
 import { loadCommute, loadListingTravel } from '#lib/server/places.ts';
-import { currentStatus, parseNoteForm, parseStatusForm } from '#lib/listings/status.ts';
+import {
+	currentStatus,
+	isSameStatus,
+	parseNoteForm,
+	parseStatusForm
+} from '#lib/listings/status.ts';
 import { formText } from '#lib/form.ts';
 import { parseChoiceForm, parseSentForm, shouldMarkApplied } from '#lib/messages.ts';
 import { presetOptions } from '#lib/finance/finance.ts';
@@ -10,9 +15,11 @@ import { parseDraftForm } from '#lib/listings/draft.ts';
 import { draftApplication } from '#lib/server/application-draft.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { parseRatingForm, splitRatings } from '#lib/ratings.ts';
+import { conditionIn } from '#lib/listings/condition.ts';
 import { summaryIn, type ShownSummary } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
+import { conditionFor } from '#lib/server/listing-condition.ts';
 import { documentStates, readReply, replyAvailable } from '#lib/server/landlord-reply.ts';
 import { saveNote, saveStatus } from '#lib/server/listing-changes.ts';
 import { isDay } from '#lib/listings/reply.ts';
@@ -41,7 +48,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 				listing_status (id, status, viewing_at, changed_by, changed_at),
 				listing_note (id, author_id, body, created_at),
 				listing_hidden (hidden_by, hidden_at),
-				listing_summary (text_hash, summary_sv, summary_en, red_flags, model)`
+				listing_summary (text_hash, summary_sv, summary_en, red_flags, model),
+				listing_condition (text_hash, level, reason_sv, reason_en, phrases, photos)`
 			)
 			.eq('id', params.id)
 			.maybeSingle(),
@@ -100,6 +108,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		listing_note,
 		listing_hidden,
 		listing_summary,
+		listing_condition,
 		...listing
 	} = listingResult.data;
 	// A rating error only hides the rating card's values.
@@ -118,6 +127,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		listing: {
 			...listing,
 			commute: commute[listing.id] ?? null,
+			condition: conditionFor(listing_condition, listing.title, listing.description),
 			sources: listing_source,
 			included: detectIncluded(`${listing.title ?? ''}\n${listing.description ?? ''}`),
 			deposit: detectDeposit(`${listing.title ?? ''}\n${listing.description ?? ''}`),
@@ -155,6 +165,11 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		},
 		// Streamed: missing travel times are computed first, which can take a moment (spec 7.8).
 		travel: loadListingTravel(locals.supabase, listing),
+		// Why the AI rated the condition as it did (issue #18), for the breakdown.
+		conditionReason:
+			listing_condition?.text_hash === textHash(listing.title, listing.description)
+				? conditionIn(listing_condition, getLocale())
+				: null,
 		// The AI summary (issue #55): the saved one, or streamed while it is made.
 		summary: listingSummary(locals.supabase, listing, listing_summary, getLocale())
 	};
@@ -162,29 +177,50 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 
 export const actions: Actions = {
 	status: async ({ request, locals, params }) => {
-		const { data: preferences } = await locals.supabase
-			.from('user_preferences')
-			.select('time_zone')
-			.eq('user_id', locals.user!.id)
-			.single();
+		const [{ data: preferences }, { data: history }] = await Promise.all([
+			locals.supabase
+				.from('user_preferences')
+				.select('time_zone')
+				.eq('user_id', locals.user!.id)
+				.single(),
+			locals.supabase
+				.from('listing_status')
+				.select('status, viewing_at, changed_at')
+				.eq('listing_id', params.id)
+		]);
 		const change = parseStatusForm(
 			await request.formData(),
 			preferences?.time_zone ?? 'Europe/Stockholm'
 		);
 		if (!change) return fail(400, { statusError: true });
+		// Picking what is already set adds no line to the history.
+		if (history && isSameStatus(currentStatus(history), change)) return { statusSaved: true };
 
-		if (!(await saveStatus(locals.supabase, params.id, change)))
-			return fail(500, { statusError: true });
-		return { statusSaved: true };
+		const id = await saveStatus(locals.supabase, params.id, change);
+		if (!id) return fail(500, { statusError: true });
+		// The page offers to undo exactly this change.
+		return { statusSaved: true, undo: { id, status: change.status } };
+	},
+
+	/** Takes back the member's own latest status change (spec 7.3). */
+	undoStatus: async ({ request, locals }) => {
+		const { error: undoError } = await locals.supabase.rpc('undo_listing_status', {
+			p_id: formText(await request.formData(), 'id')
+		});
+		if (undoError) {
+			console.error('Undoing a status change failed', undoError.code, undoError.message);
+			return fail(409, { undoError: true });
+		}
+		return { statusUndone: true };
 	},
 
 	note: async ({ request, locals, params }) => {
 		const form = await request.formData();
 		const body = parseNoteForm(form);
-		if (!body) return fail(400, { noteError: true });
+		if (!body) return fail(400, { noteError: 'invalid' as const });
 
 		const noteId = await saveNote(locals.supabase, params.id, body);
-		if (!noteId) return fail(500, { noteError: true });
+		if (!noteId) return fail(500, { noteError: 'failed' as const });
 		// Notes cannot be updated: a corrected one takes the old one's place.
 		// RLS allows deleting only your own.
 		const replaces = formText(form, 'replaces');

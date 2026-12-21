@@ -3,10 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { SIMRISHAMN } from '#lib/testing/areas.ts';
 import type {
 	Database,
+	ListingConditionRow,
 	PendingAlertRecipient,
 	UserPreferences
 } from '#lib/supabase/database.types.ts';
 import { sendAlerts } from './alerts.ts';
+import { textHash } from './listing-summary.ts';
 import type { PushOutcome, PushSender } from './push.ts';
 
 // 13:00 in Stockholm: outside the default quiet hours.
@@ -74,11 +76,17 @@ function recipient(): PendingAlertRecipient {
 }
 
 /** Just enough of the Supabase client for sendAlerts, recording each write. */
-function fakeAdmin(recipients: PendingAlertRecipient[], alreadyClaimed = false) {
+function fakeAdmin(
+	recipients: PendingAlertRecipient[],
+	alreadyClaimed = false,
+	ratings: Pick<ListingConditionRow, 'listing_id' | 'text_hash' | 'level'>[] = []
+) {
 	const writes: { table: string; op: string; value?: unknown; ids?: unknown }[] = [];
 	const admin = {
 		rpc: () => Promise.resolve({ data: recipients, error: null }),
 		from: (table: string) => ({
+			// The AI's condition ratings (issue #18).
+			select: () => ({ in: () => Promise.resolve({ data: ratings, error: null }) }),
 			upsert: (rows: { listing_id: string }[]) => {
 				writes.push({ table, op: 'upsert', value: rows });
 				return {
@@ -178,6 +186,23 @@ describe('sendAlerts', () => {
 		expect(await sendAlerts(admin, send, DAY)).toMatchObject({ sent: 0, held: 0 });
 		expect(send).not.toHaveBeenCalled();
 		expect(writes).toEqual([]);
+	});
+
+	it('scores with the AI condition rating rather than the keyword (issue #18)', async () => {
+		const member = recipient();
+		const only = { ...preferences, alert_threshold: 90 };
+		for (const key of Object.keys(only) as (keyof UserPreferences)[])
+			if (key.startsWith('weight_') && key !== 'weight_condition')
+				Object.assign(only, { [key]: 0 });
+		member.preferences = only;
+		const { admin } = fakeAdmin([member], false, [
+			{ listing_id: 'listing-1', text_hash: textHash(null, 'Nyrenoverad.'), level: 'worn' }
+		]);
+		expect(await sendAlerts(admin, sender('sent'), DAY)).toMatchObject({ sent: 0 });
+
+		// Without the rating the word alone reaches the threshold.
+		const { admin: unrated } = fakeAdmin([{ ...recipient(), preferences: only }]);
+		expect(await sendAlerts(unrated, sender('sent'), DAY)).toMatchObject({ sent: 1 });
 	});
 
 	it('does not send what another run already claimed', async () => {

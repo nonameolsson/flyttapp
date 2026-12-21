@@ -278,7 +278,13 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `src/lib/listings/draft.ts` (prompt, form, checks) and
   `src/lib/server/application-draft.ts` (as the member, finance facts only
   from `preview_summary()` for the ticked fields). Nothing is saved.
-  The fifth is the landlord's reply (issue #159, spec 7.3): the listing page's
+  The fifth is the condition rating (issue #18, spec 6): `src/lib/listings/condition.ts`
+  (levels and their values, prompt, checks) and `src/lib/server/listing-condition.ts`
+  (rated from the text and first photos by `runConditions()` before the
+  alerts, kept in `listing_condition`). Scoring never reads the table:
+  whoever loads listings to score passes `conditionFor()` (or
+  `withConditions()`) as `condition`, which falls back to `detectCondition()`.
+  The sixth is the landlord's reply (issue #159, spec 7.3): the listing page's
   `ReplyReader.svelte` posts a pasted email to `?/reply`;
   `src/lib/listings/reply.ts` (prompt, quote and date checks,
   `suggestedStatus()`) and `src/lib/server/landlord-reply.ts`. The member saves
@@ -287,7 +293,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `?/note`. The text is never stored on the server; the field keeps it in
   localStorage until the member is done (`parseKeptReply()`), and the login
   page clears it (`dropKeptReplies()`).
-  The sixth is pasted listings (issue #19, spec 5): `/listings/new` has the
+  The seventh is pasted listings (issue #19, spec 5): `/listings/new` has the
   small model read a pasted or shared post into the entry form,
   `src/lib/listings/paste-ai.ts` (prompt, schema, checks) and
   `src/lib/server/listing-paste.ts`; the rules (`pasteFormValues()`) are the
@@ -306,6 +312,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
   .ics) and display labels.
+  `factor-detail.ts` writes the listing page's score lines (the home's value
+  beside the member's wish). The status history is append-only except for
+  `undo_listing_status()`, behind the listing page's undo slip.
+  Show a listing's small photo with `ListingPhoto.svelte`: `thumbnail()` in
+  `images.ts` asks Vercel's image service for hosts in `image-service.ts`
+  (also read by `vite.config.ts`), with the original as the fallback.
 - `src/lib/supabase/database.types.ts`: hand-written types for the schema;
   update them with every migration.
 - `src/env.ts`: environment variables (SvelteKit 3 `defineEnvVars`), read via
@@ -393,7 +405,7 @@ before any write to production (data, schema, env vars, deploys).
   push alerts (`alert` rows) and reminders (`reminder` rows). It answers 502
   only when every source failed; its JSON answer (`results`, `alerts`,
   `reminders`) lands in `net._http_response`. Every stage after the fetch (travel
-  times, alerts, reminders, queue reminders, vacancy pages, pruning, AI
+  times, condition ratings, alerts, reminders, queue reminders, vacancy pages, pruning, AI
   summaries) also leaves a `job_run` row with its counts and errors
   (`recordStage()` in `src/lib/server/job-runs.ts`, issue #118), shown on
   Admin > Översikt.

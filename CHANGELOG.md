@@ -12,6 +12,30 @@ Tryck på en bricka för att öppna bostaden. Under svaret får du också ett pa
 
 Spec: 7.17.
 
+## 2026-12-21 — Improved — Spara, dölj och ångra på bostadens sida
+
+Spara, dölj eller skriv till hyresvärden direkt från nyckelbrickan överst på bostadens sida, och ångra om det blev fel.
+
+Brickan visar också er status och vem som satte den, om det är första- eller andrahand och hur många dagar som är kvar att söka. I telefonen kommer bostaden och kostnaderna före ansökan. Tryck på poängen för att se bostadens egna värden bredvid det du söker.
+
+Spec: 7.2, 7.3, 7.6.
+
+## 2026-12-21 — Improved — Bilderna laddar snabbare
+
+Bilderna på bostadens sida, i flödet och i jämförelsen hämtas i en mindre storlek, så att de syns fortare och drar mindre surf.
+
+Bostadens sida går också att läsa med dubbelt så stor text på telefonen, och små länkar är lättare att träffa.
+
+Spec: 7.2.
+
+## 2026-12-21 — Improved — Skicket bedöms av AI
+
+AI läser annonsens text och första bilder och bedömer bostadens skick, så att poängen inte bara går på ord som nyrenoverad.
+
+Tryck på poängen på en bostads sida för att se varför: en mening, orden i annonsen och vilka bilder det bygger på. Tryck på en bilds nummer för att öppna den. Nya bostäder bedöms när de hämtas och de som redan finns efter hand. Tills dess, och när AI är avstängt, går poängen på orden i texten som förut.
+
+Spec: 7.2.
+
 ## 2026-12-21 — Added — Låt chatten föreslå ändringar
 
 Under Fråga om bostäderna kan svaret nu föreslå en status, en visningstid eller en anteckning, och du godkänner med ett tryck.

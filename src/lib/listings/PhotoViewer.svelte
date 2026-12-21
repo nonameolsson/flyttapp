@@ -9,7 +9,8 @@
 	import { pushState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
-	import { largeImage, viewerSide } from '#lib/listings/images.ts';
+	import { dev } from '$app/env';
+	import { largeImage, thumbnail, viewerSide } from '#lib/listings/images.ts';
 	import { closesOnRelease, isVerticalDrag, SWIPE_HINT_KEY, wasTap } from '#lib/listings/viewer.ts';
 
 	let {
@@ -36,6 +37,8 @@
 	let side = $state(2000);
 	/** Photos whose larger rendition has loaded: until then the strip's own image shows. */
 	let ready = $state<Record<number, boolean>>({});
+	/** Photos whose small rendition failed: the saved photo shows instead. */
+	let smallFailed = $state<Record<number, boolean>>({});
 	/** Photos that could not be loaded at all. */
 	let failed = $state<Record<number, boolean>>({});
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping only, never rendered
@@ -111,12 +114,23 @@
 		onclose?.(index);
 	}
 
+	/** What a slide shows: the strip's own small photo until the larger one has loaded. */
+	function shownImage(i: number): string {
+		if (ready[i]) return largeImage(images[i], side);
+		return dev || smallFailed[i] ? images[i] : thumbnail(images[i]);
+	}
+
+	function onImageError(i: number) {
+		if (shownImage(i) !== images[i] && !ready[i]) smallFailed[i] = true;
+		else failed[i] = true;
+	}
+
 	/** Starts loading the larger rendition of one photo; it replaces the small one once loaded. */
 	function preload(i: number) {
 		if (i < 0 || i >= images.length || started.has(i)) return;
 		started.add(i);
 		const url = largeImage(images[i], side);
-		if (url === images[i]) return;
+		if (url === shownImage(i)) return;
 		const image = new Image();
 		image.referrerPolicy = 'no-referrer';
 		image.onload = () => (ready[i] = true);
@@ -270,18 +284,18 @@
 		tabindex="-1"
 	>
 		{#if opened}
-			{#each images as image, i (i)}
+			{#each images, i (i)}
 				<div class="slide">
 					{#if failed[i]}
 						<p class="missing">{m.listing_photo_failed()}</p>
 					{:else}
 						<img
-							src={ready[i] ? largeImage(image, side) : image}
+							src={shownImage(i)}
 							alt={m.listing_photo_alt({ n: i + 1, total: images.length, title })}
 							loading={Math.abs(i - index) <= 1 ? 'eager' : 'lazy'}
 							decoding="async"
 							referrerpolicy="no-referrer"
-							onerror={() => (failed[i] = true)}
+							onerror={() => onImageError(i)}
 						/>
 					{/if}
 				</div>

@@ -1,7 +1,9 @@
-// Listing photos at full size. The sources save the size their own pages show
+// Listing photos in the size they are shown. The sources save the size their own pages show
 // (a card or a strip); for the photo viewer the app asks the same image
 // service for a larger rendition. The viewer falls back to the saved address
 // when the larger one fails, so a guess here never costs the photo.
+
+import { RESIZED_HOSTS, THUMBNAIL_WIDTH } from './image-service.ts';
 
 /** The most the viewer ever asks for. */
 const MAX_SIDE = 2000;
@@ -16,6 +18,23 @@ const MIN_SIDE = 800;
 export function viewerSide(width: number, height: number, pixelRatio: number): number {
 	const needed = Math.max(width, height) * (pixelRatio > 0 ? pixelRatio : 1);
 	return Math.min(MAX_SIDE, Math.max(MIN_SIDE, Math.ceil(needed / 400) * 400));
+}
+
+/**
+ * A small rendition for the strip, the feed and compare, or the same address
+ * when the source already saves a small one. Vercel makes it, so it exists
+ * only on a deployment, and not once the month's quota is spent: fall back to
+ * the saved address when it fails (`ListingPhoto.svelte`).
+ */
+export function thumbnail(address: string): string {
+	let url: URL;
+	try {
+		url = new URL(address);
+	} catch {
+		return address;
+	}
+	if (url.protocol !== 'https:' || !RESIZED_HOSTS.includes(url.hostname)) return address;
+	return `/_vercel/image?url=${encodeURIComponent(address)}&w=${THUMBNAIL_WIDTH}&q=75`;
 }
 
 function sized(url: URL, width: number, height?: number): string {

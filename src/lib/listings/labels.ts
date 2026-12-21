@@ -160,6 +160,21 @@ export function formatDay(value: string, timeZone: string, now = new Date()): st
 	return formatShortDate(value, timeZone, now);
 }
 
+/** How far off a coming day is ("i dag", "om 7 dagar"), or null once it has passed. */
+export function formatUntil(value: string, timeZone: string, now = new Date()): string | null {
+	const days = Math.round(
+		(Date.parse(dayIn(value, timeZone)) - Date.parse(dayIn(now.toISOString(), timeZone))) /
+			86_400_000
+	);
+	if (days < 0) return null;
+	return new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }).format(days, 'day');
+}
+
+/** A short text that must not break across lines, such as a date in a sentence. */
+export function unbroken(text: string): string {
+	return text.replace(/ /g, '\u00a0');
+}
+
 /** "21 dec. 13:29": a short date and time in the user's time zone. */
 export function formatShortDateTime(value: string, timeZone: string, now = new Date()): string {
 	const time = new Date(value).toLocaleTimeString(locale(), {

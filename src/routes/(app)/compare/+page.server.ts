@@ -1,8 +1,8 @@
 import { error, redirect } from '@sveltejs/kit';
 import { detectDeposit, detectIncluded } from '#lib/costs.ts';
-import { detectCondition } from '#lib/listings/text.ts';
 import { currentStatus } from '#lib/listings/status.ts';
 import { parseCompareIds } from '#lib/listings/compare.ts';
+import { conditionFor } from '#lib/server/listing-condition.ts';
 import { loadMoney } from '#lib/server/money.ts';
 import { loadCommute } from '#lib/server/places.ts';
 import { splitRatings } from '#lib/ratings.ts';
@@ -34,7 +34,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				available_to, closes_at, contract_type, furnished, first_seen_at, removed_at,
 				listing_source (posted_at), listing_image (url, position),
 				listing_status (status, viewing_at, changed_at),
-				listing_note (author_id, body, created_at)`
+				listing_note (author_id, body, created_at),
+				listing_condition (text_hash, level)`
 				)
 				.in('id', ids),
 			locals.supabase.from('user_preferences').select('*').eq('user_id', locals.user!.id).single(),
@@ -60,8 +61,15 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const listings = ids.flatMap((id) => {
 		const row = byId.get(id);
 		if (!row) return [];
-		const { description, listing_source, listing_image, listing_status, listing_note, ...listing } =
-			row;
+		const {
+			description,
+			listing_source,
+			listing_image,
+			listing_status,
+			listing_note,
+			listing_condition,
+			...listing
+		} = row;
 		const text = `${listing.title ?? ''}\n${description ?? ''}`;
 		const status = currentStatus(listing_status);
 		return [
@@ -69,7 +77,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				...listing,
 				sources: listing_source,
 				commute: commute[listing.id] ?? null,
-				condition: detectCondition(text),
+				condition: conditionFor(listing_condition, listing.title, description),
 				included: detectIncluded(text),
 				deposit: detectDeposit(text),
 				image: [...listing_image].sort((a, b) => a.position - b.position)[0]?.url ?? null,

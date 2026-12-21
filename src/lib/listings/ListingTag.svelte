@@ -20,6 +20,7 @@
 	import type { FeedItem, FeedView } from '#lib/listings/feed.ts';
 	import { statusLabel } from '#lib/listings/labels.ts';
 	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
+	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import StatusNext from '#lib/listings/StatusNext.svelte';
 	import StatusChoices from '#lib/listings/StatusChoices.svelte';
 	import RentCheckBadge from '#lib/listings/RentCheckBadge.svelte';
@@ -138,7 +139,9 @@
 			{@render score()}
 			{#if !compact}
 				<!-- The stub opens the score's breakdown; this says so. -->
-				<span class="stub-why" aria-hidden="true">{m.feed_score_why()}</span>
+				<span class="stub-why" aria-hidden="true">
+					{breakdownOpen ? m.feed_score_close() : m.feed_score_why()}
+				</span>
 				{#if result.missing.length > 0}
 					<!-- Missing data, dashed as everywhere; the stub opens what is missing. -->
 					<span class="stub-missing" aria-hidden="true">
@@ -151,13 +154,7 @@
 	{/if}
 	<div class="coupon-body">
 		{#if listing.image && !compact}
-			<img
-				class="coupon-photo"
-				src={listing.image}
-				alt=""
-				loading="lazy"
-				referrerpolicy="no-referrer"
-			/>
+			<ListingPhoto class="coupon-photo" src={listing.image} />
 		{/if}
 		<svelte:element this={headingLevel} class="coupon-heading">
 			<a class="coupon-title" href={resolve('/(app)/listings/[id]', { id: listing.id })}>
