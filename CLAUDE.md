@@ -252,6 +252,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   listings, status history and notes in `src/lib/server/listing-chat.ts`
   (as the member, RLS) and the filtering, instructions and the answer's
   Markdown subset in `src/lib/listings/ask.ts`. Nothing of a chat is stored.
+  `src/lib/listings/ask-cards.ts` (issue #156) turns the tools' results into
+  key tags for the listings an answer links to, and reads the follow-up
+  questions off the answer's end (lines starting with `>>>`).
   The third is wishes from a description (issue #158): on the wizard's
   wishes step and under Sökning > Önskemål a member describes what they want,
   `src/lib/server/describe-wishes.ts` (the `describe` form action on both

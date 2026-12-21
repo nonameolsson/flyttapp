@@ -4,6 +4,9 @@
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import { MAX_QUESTION_CHARS, parseAnswer, type Inline } from '#lib/listings/ask.ts';
+	import { answerListings, splitFollowUps } from '#lib/listings/ask-cards.ts';
+	import AnswerCards from './AnswerCards.svelte';
+	import FollowUps from './FollowUps.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -59,11 +62,25 @@
 			.join('');
 	}
 
+	// What to ask next, from the last answer once it is whole.
+	let followUps = $derived.by(() => {
+		const last = chat.messages.at(-1);
+		if (chat.status !== 'ready' || last?.role !== 'assistant') return [];
+		// An answer waiting for the member's tap asks its own question first.
+		if (last.parts.some((part) => 'state' in part && part.state === 'approval-requested'))
+			return [];
+		return splitFollowUps(textOf(last)).followUps;
+	});
+
 	// The last answer is still looking things up: no words yet.
 	let looking = $derived.by(() => {
 		if (chat.status === 'submitted') return true;
 		const last = chat.messages.at(-1);
-		return chat.status === 'streaming' && last?.role === 'assistant' && !textOf(last).trim();
+		return (
+			chat.status === 'streaming' &&
+			last?.role === 'assistant' &&
+			!splitFollowUps(textOf(last)).answer
+		);
 	});
 </script>
 
@@ -91,16 +108,16 @@
 	<p class="fetching" role="status">{m.ask_unavailable()}</p>
 {:else}
 	<section class="chat" aria-live="polite" aria-busy={busy}>
-		{#each chat.messages as message (message.id)}
+		{#each chat.messages as message, index (message.id)}
 			{#if message.role === 'user'}
 				<div class="turn question">
 					<span class="who">{m.ask_you()}</span>
 					<p>{textOf(message)}</p>
 				</div>
-			{:else if textOf(message).trim()}
+			{:else if splitFollowUps(textOf(message)).answer}
 				<div class="turn answer card">
 					<span class="who">{m.ask_answer()}</span>
-					{#each parseAnswer(textOf(message)) as block, i (i)}
+					{#each parseAnswer(splitFollowUps(textOf(message)).answer) as block, i (i)}
 						{#if block.kind === 'list'}
 							<ul>
 								{#each block.items as item, j (j)}
@@ -116,6 +133,7 @@
 						{/if}
 					{/each}
 				</div>
+				<AnswerCards listings={answerListings(chat.messages, index)} />
 			{/if}
 		{/each}
 
@@ -132,6 +150,10 @@
 			</div>
 		{/if}
 	</section>
+
+	{#if followUps.length > 0}
+		<div class="next"><FollowUps questions={followUps} onask={ask} /></div>
+	{/if}
 
 	{#if chat.messages.length === 0}
 		<div class="examples">
@@ -233,6 +255,10 @@
 
 	.looking {
 		margin: 0;
+	}
+
+	.next {
+		margin-bottom: 1rem;
 	}
 
 	.examples ul {

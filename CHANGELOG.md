@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Improved — Bostäderna visas i svaret när du frågar
+
+När du frågar om bostäderna visas de som svaret nämner som nyckelbrickor under texten, med poäng, hyra och status.
+
+Tryck på en bricka för att öppna bostaden. Under svaret får du också ett par förslag på vad du kan fråga härnäst, och ett tryck ställer frågan.
+
+Spec: 7.17.
+
 ## 2026-12-21 — Improved — Se vad som saknas i poängen
 
 På en bostads sida står det nu vid poängen hur många uppgifter som saknas, som i flödet.

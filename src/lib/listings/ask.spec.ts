@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FOLLOW_UP_MARK } from './ask-cards.ts';
 import {
 	chatHistory,
 	chatInstructions,
@@ -226,5 +227,7 @@ describe('chatInstructions', () => {
 		expect(text).toContain('Monday 2026-12-21 13:00 (Europe/Stockholm)');
 		expect(text).toContain('12 listings');
 		expect(text).toContain('Alex');
+		// What splitFollowUps() reads the suggested questions by.
+		expect(text).toContain(`starting with "${FOLLOW_UP_MARK} "`);
 	});
 });

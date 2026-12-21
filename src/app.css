@@ -2248,7 +2248,8 @@ button.link.search-clear {
 	border-style: dashed;
 }
 
-.coupon button.stub {
+.coupon button.stub,
+.coupon div.stub {
 	justify-self: stretch;
 	position: relative;
 	z-index: 1;
@@ -2270,6 +2271,11 @@ button.link.search-clear {
 
 .coupon button.stub[aria-expanded='true'] {
 	background: color-mix(in srgb, var(--color-carbon) 7%, transparent);
+}
+
+/* A read-only tag's stub (the chat) is not a button. */
+.coupon div.stub {
+	cursor: auto;
 }
 
 /* "Varför?" under the score: the stub opens the breakdown */
