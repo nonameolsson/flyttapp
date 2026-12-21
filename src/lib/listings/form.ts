@@ -146,7 +146,8 @@ export function parseListingForm(form: FormData): ParsedListingForm {
 		errors.title = { reason: 'required' };
 	}
 
-	const type = text(form, 'type') as ListingType;
+	// Left as unknown: stored as other, as when a fetched listing does not say.
+	const type = (text(form, 'type') || 'other') as ListingType;
 	if (!TYPES.includes(type)) errors.type = { reason: 'choice' };
 	const contract = text(form, 'contract_type') as ContractType;
 	if (!CONTRACTS.includes(contract)) errors.contract_type = { reason: 'choice' };
