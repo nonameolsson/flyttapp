@@ -2248,6 +2248,11 @@ fieldset.reminder-hours legend {
 	margin-bottom: 0.25rem;
 }
 
+.digest-modes {
+	display: grid;
+	gap: 0.5rem;
+}
+
 .reminder-hours .chips {
 	display: flex;
 	flex-wrap: wrap;

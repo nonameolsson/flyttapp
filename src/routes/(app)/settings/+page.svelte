@@ -7,6 +7,7 @@
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import {
+		DIGEST_MODES,
 		REMINDER_DAY_OPTIONS,
 		REMINDER_HOUR_OPTIONS,
 		type AlertInput,
@@ -46,7 +47,15 @@
 		quiet_hours_start: () => m.settings_quiet_start(),
 		quiet_hours_end: () => m.settings_quiet_end(),
 		reminder_hours_before: () => m.settings_reminder_hours(),
-		reminder_saved_days: () => m.settings_reminder_saved_days()
+		reminder_saved_days: () => m.settings_reminder_saved_days(),
+		digest_mode: () => m.settings_digest_mode(),
+		digest_time: () => m.settings_digest_time()
+	};
+
+	const digestModeLabels: Record<(typeof DIGEST_MODES)[number], () => string> = {
+		off: () => m.settings_digest_off(),
+		only: () => m.settings_digest_only(),
+		with_alerts: () => m.settings_digest_with_alerts()
 	};
 
 	function errorText(field: Field): string {
@@ -56,6 +65,8 @@
 			case 'reminder_hours_before':
 			case 'reminder_saved_days':
 				return m.settings_error_reminder();
+			case 'digest_mode':
+				return m.settings_error_digest_mode();
 			default:
 				return m.settings_error_time();
 		}
@@ -66,6 +77,8 @@
 		'alert_threshold',
 		'quiet_hours_start',
 		'quiet_hours_end',
+		'digest_mode',
+		'digest_time',
 		'reminder_hours_before',
 		'reminder_saved_days'
 	];
@@ -110,7 +123,10 @@
 		threshold: whole(current.alert_threshold ?? value('alert_threshold', prefs.alert_threshold)),
 		quietStart:
 			current.quiet_hours_start ?? value('quiet_hours_start', prefs.quiet_hours_start.slice(0, 5)),
-		quietEnd: current.quiet_hours_end ?? value('quiet_hours_end', prefs.quiet_hours_end.slice(0, 5))
+		quietEnd:
+			current.quiet_hours_end ?? value('quiet_hours_end', prefs.quiet_hours_end.slice(0, 5)),
+		digestMode: current.digest_mode ?? value('digest_mode', prefs.digest_mode),
+		digestTime: current.digest_time ?? value('digest_time', prefs.digest_time.slice(0, 5))
 	});
 
 	// The slip comes into view while a save runs, just after, and while something needs fixing.
@@ -175,6 +191,12 @@
 				<span class="box-label">{m.settings_fact_quiet()}</span>
 				<span class="fact-value">{clock(read_.quietStart)}–{clock(read_.quietEnd)}</span>
 			</a>
+			<a href="#f-digest_mode">
+				<span class="box-label">{m.settings_fact_digest()}</span>
+				<span class="fact-value">
+					{read_.digestMode === 'off' ? m.settings_fact_digest_off() : clock(read_.digestTime)}
+				</span>
+			</a>
 		</div>
 	</div>
 </section>
@@ -230,6 +252,37 @@
 			{@render field('quiet_hours_end', prefs.quiet_hours_end.slice(0, 5), { type: 'time' })}
 		</div>
 		<p class="muted small">{m.settings_quiet_note()}</p>
+
+		<hr class="perforation" />
+
+		<!-- The daily digest of new listings (spec 7.4). -->
+		<h3 id="digest">{m.settings_digest()}</h3>
+		<fieldset class="field reminder-hours" aria-describedby="digest-hint">
+			<legend id="f-digest_mode">{m.settings_digest_mode()}</legend>
+			<div class="digest-modes">
+				{#each DIGEST_MODES as mode (mode)}
+					<label class="checkbox">
+						<input
+							type="radio"
+							name="digest_mode"
+							value={mode}
+							form={FORM_ID}
+							defaultChecked={value('digest_mode', prefs.digest_mode) === mode}
+						/>
+						{digestModeLabels[mode]()}
+					</label>
+				{/each}
+			</div>
+			<p class="muted small" id="digest-hint">{m.settings_digest_hint()}</p>
+			{#if errors.digest_mode}<p class="field-error" id="e-digest_mode">
+					{errorText('digest_mode')}
+				</p>{/if}
+		</fieldset>
+		{#if read_.digestMode !== 'off'}
+			{@render field('digest_time', prefs.digest_time.slice(0, 5), { type: 'time' })}
+		{:else}
+			<input type="hidden" name="digest_time" value={read_.digestTime} form={FORM_ID} />
+		{/if}
 
 		<hr class="perforation" />
 

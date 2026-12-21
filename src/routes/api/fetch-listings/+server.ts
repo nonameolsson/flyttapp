@@ -7,6 +7,7 @@ import { createAdminClient } from '#lib/server/supabase.ts';
 import {
 	fetchListings,
 	runAlerts,
+	runDigests,
 	runPlaces,
 	runQueueReminders,
 	runReminders,
@@ -25,7 +26,7 @@ import type { RequestHandler } from './$types';
  * computes the new listings' travel times (spec 7.8), so the commute factor
  * can score them (spec 6). Then it sends push alerts for new listings (spec
  * 7.4); this also sends alerts held during quiet hours, so it runs even if
- * every source failed. Then it sends reminders for saved listings and booked
+ * every source failed, and the daily digests that are due. Then it sends reminders for saved listings and booked
  * viewings (spec 7.7) and for housing queues to renew (spec 7.14), and
  * tells members when a followed landlord's vacancy page changed without a
  * new listing (issue #51). All are kept as in-app notifications; old ones
@@ -69,6 +70,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 		runPlaces(admin, { deadline: startedAt + PLACES_UNTIL_MS })
 	);
 	const alerts = await stage('alerts', () => runAlerts(admin, url.origin));
+	const digests = await stage('digests', () => runDigests(admin, url.origin));
 	const reminders = await stage('reminders', () => runReminders(admin, url.origin));
 	const queueReminders = await stage('queue_reminders', () => runQueueReminders(admin, url.origin));
 	const vacancyPages = await stage('vacancy_pages', () => runVacancyPageNotices(admin, url.origin));
@@ -86,7 +88,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	);
 
 	return json(
-		{ results, alerts, reminders, queueReminders, vacancyPages, places, summaries },
+		{ results, alerts, digests, reminders, queueReminders, vacancyPages, places, summaries },
 		{ status: results.length > 0 && failed.length === results.length ? 502 : 200 }
 	);
 };

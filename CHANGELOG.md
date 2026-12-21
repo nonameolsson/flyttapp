@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-21 — Added — Daglig sammanfattning av nya bostäder
+
+Få en notis om dagen med alla nya bostäder i stället för, eller utöver, en notis per bostad.
+
+Slå på den under Inställningar > Notiser och välj när den ska komma, som standard klockan 08. Den säger hur många nya bostäder som kommit i era områden sedan förra gången och visar de tre bästa enligt dina vikter. Ett tryck öppnar flödet med de nya bostäderna överst. En dag utan nya bostäder kommer ingen sammanfattning.
+
+Spec: 7.4. PR: #143.
+
 ## 2026-12-20 — Added — Kort sammanfattning av varje bostad
 
 Läs vad en bostad är i en mening, och vad ni bör fråga hyresvärden om innan ni söker.

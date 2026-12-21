@@ -160,7 +160,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   in the browser when a slider moves.
 - `src/lib/alerts.ts`: which listings alert whom, quiet hours and the
   notification text (spec 7.4); `src/lib/server/alerts.ts` and `push.ts` send
-  them, `src/lib/push/` turns notifications on in the browser and holds the
+  them. `src/lib/digest.ts` is the daily digest (issue #54, per member under
+  Notiser: off, only, or with alerts): the database says whose digest time
+  has passed and what is new since their last one (`pending_digests()`,
+  recorded in `digest`), `src/lib/server/digests.ts` sends it after the
+  alerts in the hourly run; `src/lib/push/` turns notifications on in the browser and holds the
   settings page's "This device" card.
 - `src/lib/notifications.ts`, `src/lib/notifications/` and
   `src/routes/(app)/notifications/`: the in-app notification list. Every

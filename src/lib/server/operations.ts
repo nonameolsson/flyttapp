@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '#lib/supabase/database.types.ts';
 import { aiEnabled, aiSwitchedOn, createCallBudget } from './ai.ts';
 import { sendAlerts, type AlertRunResult } from './alerts.ts';
+import { sendDigests, type DigestRunResult } from './digests.ts';
 import { runListingSummaries, type SummaryRunResult } from './listing-summary.ts';
 import { computeTravelTimes, refreshDefaultPlaces } from './places.ts';
 import { vapidDetails, webPushSender } from './push.ts';
@@ -139,6 +140,26 @@ export async function runAlerts(
 	if (logError) console.error('Logging the alert run failed', logError.message);
 
 	return outcome;
+}
+
+export type DigestsOutcome = DigestRunResult | { error: string };
+
+/**
+ * Sends the daily digests that are due (spec 7.4, issue #54). Without VAPID
+ * keys nothing is pushed, but digests are still kept in the in-app list.
+ */
+export async function runDigests(
+	admin: SupabaseClient<Database>,
+	origin: string
+): Promise<DigestsOutcome> {
+	const vapid = vapidDetails(origin);
+	try {
+		return await sendDigests(admin, vapid ? webPushSender(vapid) : null);
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		console.error('Sending digests failed', message);
+		return { error: message.slice(0, 1000) };
+	}
 }
 
 export type RemindersOutcome = ReminderRunResult | { error: string };

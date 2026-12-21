@@ -39,6 +39,7 @@
 	const stageLabel: Record<JobStage, () => string> = {
 		places: m.admin_stage_places,
 		alerts: m.admin_stage_alerts,
+		digests: m.admin_stage_digests,
 		reminders: m.admin_stage_reminders,
 		queue_reminders: m.admin_stage_queue_reminders,
 		vacancy_pages: m.admin_stage_vacancy_pages,

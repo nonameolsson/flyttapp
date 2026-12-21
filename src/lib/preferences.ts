@@ -1,5 +1,5 @@
 import { formText as text } from '#lib/form.ts';
-import type { Language, UserPreferences } from '#lib/supabase/database.types.ts';
+import type { DigestMode, Language, UserPreferences } from '#lib/supabase/database.types.ts';
 
 /** The search wishes a user sets on the Sökning page (spec 7.2). */
 export type SearchInput = Pick<
@@ -22,6 +22,8 @@ export type AlertInput = Pick<
 	| 'quiet_hours_end'
 	| 'reminder_hours_before'
 	| 'reminder_saved_days'
+	| 'digest_mode'
+	| 'digest_time'
 >;
 
 /** Every field either of the two forms holds. */
@@ -55,6 +57,9 @@ export const SETTINGS_LIMITS = {
 
 /** Hours before a last application day or viewing a member can be reminded (spec 7.7). */
 export const REMINDER_HOUR_OPTIONS = [48, 24, 6, 2, 1] as const;
+
+/** The daily digest (spec 7.4): none, instead of alerts, or next to them. */
+export const DIGEST_MODES = ['off', 'only', 'with_alerts'] as const satisfies readonly DigestMode[];
 
 /** Days a listing can stay only saved before a reminder; 0 is off (spec 7.7). */
 export const REMINDER_DAY_OPTIONS = [0, 1, 2, 3, 5, 7, 14] as const;
@@ -152,12 +157,19 @@ export function parseAlertForm(form: FormData): ParsedAlerts {
 		/^\d+$/.test(savedDays)
 			? Number(savedDays)
 			: null;
+	const modeValue = text(form, 'digest_mode');
+	const digest_mode = (DIGEST_MODES as readonly string[]).includes(modeValue)
+		? (modeValue as DigestMode)
+		: null;
+	const digest_time = time(form, 'digest_time');
 
 	if (alert_threshold === null) errors.alert_threshold = 'invalid';
 	if (quiet_hours_start === null) errors.quiet_hours_start = 'invalid';
 	if (quiet_hours_end === null) errors.quiet_hours_end = 'invalid';
 	if (hourValues.length !== reminder_hours_before.length) errors.reminder_hours_before = 'invalid';
 	if (reminder_saved_days === null) errors.reminder_saved_days = 'invalid';
+	if (digest_mode === null) errors.digest_mode = 'invalid';
+	if (digest_time === null) errors.digest_time = 'invalid';
 
 	if (Object.keys(errors).length > 0) return { ok: false, errors };
 
@@ -168,7 +180,9 @@ export function parseAlertForm(form: FormData): ParsedAlerts {
 			quiet_hours_start: quiet_hours_start!,
 			quiet_hours_end: quiet_hours_end!,
 			reminder_hours_before: [...reminder_hours_before],
-			reminder_saved_days: reminder_saved_days!
+			reminder_saved_days: reminder_saved_days!,
+			digest_mode: digest_mode!,
+			digest_time: digest_time!
 		}
 	};
 }
