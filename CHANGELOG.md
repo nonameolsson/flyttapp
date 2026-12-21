@@ -11,6 +11,7 @@ Gå igenom de första stegen en gång till utan att ta bort kontot.
 Tryck på Visa introduktionen under Inställningar > Konto. Du kommer till introduktionen med hushåll, ort, önskemål, inbjudan och enhet, och det du redan har sparat står ifyllt. Inget raderas, och den andra i hushållet påverkas inte.
 
 Spec: 7.1.
+
 ## 2026-12-21 — Added — Önskemål med egna ord
 
 Beskriv vad du letar efter med egna ord, så fyller appen i dina önskemål och vikter.
