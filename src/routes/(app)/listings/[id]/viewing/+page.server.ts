@@ -1,4 +1,5 @@
 import { error } from '@sveltejs/kit';
+import { textLanguage } from '#lib/listings/language.ts';
 import { currentStatus } from '#lib/listings/status.ts';
 import { summaryIn } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
@@ -53,6 +54,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 
 	return {
 		listing,
+		listingLanguage: textLanguage(description ?? ''),
 		viewingAt: status?.status === 'viewing_booked' ? status.viewing_at : null,
 		rows,
 		flags,

@@ -6,9 +6,11 @@
 	import { beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { formatShortDateTime, formatWeekdayTime, listingName } from '#lib/listings/labels.ts';
+	import { textLanguage } from '#lib/listings/language.ts';
 	import { externalMapUrl } from '#lib/map/pins.ts';
 	import { markNotificationsRead } from '#lib/notifications/read.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
 		keptViewingKey,
 		MAX_ANSWER_CHARS,
@@ -62,6 +64,46 @@
 	let addProblem = $state<{ kind: ViewingKind; text: string } | null>(null);
 	let noteProblem = $state<string | null>(null);
 
+	let leaveBlocked = $state(false);
+	/** The bar covers the bottom of the page: a focused field must stop above it. */
+	let barHeight = $state(0);
+	$effect(() => {
+		// On the page itself, which scrolls: a text field's cursor is scrolled into
+		// view by this and not by the field's own scroll-margin.
+		const page = document.documentElement;
+		page.style.scrollPaddingBottom = `calc(${barHeight}px + 0.75rem)`;
+		return () => page.style.removeProperty('scroll-padding-bottom');
+	});
+
+	/** What waits, for the bar and for a screen reader. */
+	let waiting = $derived(
+		sync.failed && sync.count > 0
+			? sync.count === 1
+				? m.viewing_waiting_one()
+				: m.viewing_waiting({ count: sync.count })
+			: null
+	);
+	let trouble = $derived(leaveBlocked ? 'leave' : waiting ? 'waiting' : null);
+
+	// Saving is shown but not read out: every tick and pause in typing would
+	// talk over the member. What is read out is that saving stopped working, that
+	// it works again, and that a note they chose to save was saved. A refused
+	// text has its own alert.
+	let announced = $state('');
+	let lastTrouble: typeof trouble = null;
+	$effect(() => {
+		const now = trouble;
+		untrack(() => {
+			if (now === 'leave') announced = m.viewing_offline_leave();
+			else if (now === 'waiting') announced = waiting ?? '';
+			else if (lastTrouble) announced = sync.count === 0 ? m.viewing_all_saved() : '';
+			lastTrouble = now;
+		});
+	});
+	$effect(() => {
+		if (sync.savedNotes.length > 0) announced = m.viewing_all_saved();
+	});
+
 	const problemText: Record<ViewingProblem, () => string> = {
 		invalid: () => m.viewing_invalid(),
 		personnummer: () => m.viewing_personnummer()
@@ -109,7 +151,6 @@
 	}
 
 	// Without a connection another page would replace this one with "offline".
-	let leaveBlocked = $state(false);
 	beforeNavigate((navigation) => {
 		if (navigation.willUnload || navigator.onLine) return;
 		navigation.cancel();
@@ -144,6 +185,9 @@
 				{m.listing_map_open()} ↗
 			</a>
 		{/if}
+		{#if Object.keys(data.members).length > 1}
+			<p class="shared small muted">{m.viewing_shared()}</p>
+		{/if}
 	</header>
 
 	{#each sections as section (section.kind)}
@@ -166,9 +210,10 @@
 					<p class="muted none">{m.viewing_questions_empty()}</p>
 				{/if}
 				<ul bind:this={list[section.kind]} tabindex="-1">
-					{#each section.items as item (item.item)}
+					{#each section.items as item, i (item.item)}
+						{@const problemId = `viewing-${section.kind}-${i}-problem`}
 						{@const open = Boolean(item.answer || opened[item.item] || typing?.item === item.item)}
-						<li class:problem={item.problem}>
+						<li>
 							<div class="line">
 								<label class="tick">
 									<input
@@ -178,8 +223,16 @@
 											sync.tick(item.kind, item.item, event.currentTarget.checked)}
 									/>
 									<span>
-										{item.text}
-										{#if item.quote}<q class="muted small">{item.quote}</q>{/if}
+										<!-- What a member wrote, or an older summary's question, can be in
+										     the other language. -->
+										<span lang={item.own ? textLanguage(item.text, getLocale()) : undefined}>
+											{item.text}
+										</span>
+										{#if item.quote}
+											<q class="muted small" lang={textLanguage(item.quote, data.listingLanguage)}>
+												{item.quote}
+											</q>
+										{/if}
 									</span>
 								</label>
 								{#if !open}
@@ -198,6 +251,7 @@
 									rows="1"
 									aria-label={m.viewing_answer({ item: item.text })}
 									aria-invalid={item.problem ? 'true' : undefined}
+									aria-describedby={item.problem ? problemId : undefined}
 									maxlength={MAX_ANSWER_CHARS}
 									value={typing?.item === item.item ? typing.text : item.answer}
 									onfocus={() => (typing = { item: item.item, text: item.answer })}
@@ -211,7 +265,7 @@
 									}}></textarea>
 							{/if}
 							{#if item.problem}
-								<p class="error small" role="alert">{problemText[item.problem]()}</p>
+								<p id={problemId} class="error small" role="alert">{problemText[item.problem]()}</p>
 							{/if}
 							{#if item.unsaved || (item.updatedAt && (item.done || item.answer)) || item.own}
 								<p class="meta small muted">
@@ -246,12 +300,21 @@
 							type="text"
 							autocomplete="off"
 							maxlength={MAX_ITEM_CHARS}
+							aria-invalid={addProblem?.kind === section.kind ? 'true' : undefined}
+							aria-describedby={addProblem?.kind === section.kind
+								? `add-${section.kind}-problem`
+								: undefined}
 							bind:value={adding[section.kind]}
+							oninput={() => {
+								if (addProblem?.kind === section.kind) addProblem = null;
+							}}
 						/>
 						<button type="submit" class="secondary">{m.viewing_add()}</button>
 					</div>
 					{#if addProblem?.kind === section.kind}
-						<p class="error small" role="alert">{addProblem.text}</p>
+						<p id="add-{section.kind}-problem" class="error small" role="alert">
+							{addProblem.text}
+						</p>
 					{/if}
 				</form>
 			</div>
@@ -284,26 +347,34 @@
 				<textarea
 					rows="3"
 					aria-labelledby="viewing-note"
-					aria-describedby="viewing-note-hint"
+					aria-invalid={noteProblem ? 'true' : undefined}
+					aria-describedby="viewing-note-hint{noteProblem ? ' viewing-note-problem' : ''}"
 					maxlength={MAX_NOTE_CHARS}
 					value={sync.pending.draft}
-					oninput={(event) => sync.draft(event.currentTarget.value)}></textarea>
+					oninput={(event) => {
+						noteProblem = null;
+						announced = '';
+						sync.draft(event.currentTarget.value);
+					}}></textarea>
 				<p id="viewing-note-hint" class="small muted">{m.viewing_note_hint()}</p>
 				<button type="submit" class="secondary">{m.viewing_note_add()}</button>
-				{#if noteProblem}<p class="error small" role="alert">{noteProblem}</p>{/if}
+				{#if noteProblem}<p id="viewing-note-problem" class="error small" role="alert">
+						{noteProblem}
+					</p>{/if}
 			</form>
 		</div>
 	</section>
 
 	<!-- Always in reach: whether everything is saved, and the way on to the rating. -->
-	<div class="done-bar">
-		<p class="small" class:trouble={hasProblem || leaveBlocked || sync.failed} role="status">
+	<p class="visually-hidden" role="status">{announced}</p>
+	<div class="done-bar" bind:offsetHeight={barHeight}>
+		<p class="small" class:warning={trouble || hasProblem}>
 			{#if leaveBlocked}
 				{m.viewing_offline_leave()}
 			{:else if hasProblem}
 				{m.viewing_needs_fix()}
-			{:else if sync.failed && sync.count > 0}
-				{sync.count === 1 ? m.viewing_waiting_one() : m.viewing_waiting({ count: sync.count })}
+			{:else if waiting}
+				{waiting}
 				<button type="button" class="link tap" onclick={sync.send}>{m.viewing_retry()}</button>
 			{:else if sync.count > 0}
 				{m.viewing_saving()}
@@ -320,6 +391,7 @@
 <style>
 	.viewing-page {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 1.25rem;
 		overflow-wrap: break-word;
 	}
@@ -333,7 +405,8 @@
 		overflow-wrap: anywhere;
 	}
 
-	header .button {
+	header .button,
+	header .shared {
 		margin-top: 0.75rem;
 	}
 
@@ -343,8 +416,14 @@
 		color: var(--color-carbon);
 	}
 
+	/* A whole date, unlike a figure, may break when the text is enlarged. */
+	.when .carbon {
+		white-space: normal;
+	}
+
 	.section-head {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
 		justify-content: space-between;
 		gap: 0.75rem;
@@ -418,8 +497,11 @@
 		field-sizing: content;
 	}
 
-	.problem textarea {
-		border-color: var(--color-error);
+	/* It grows with the text, so there is nothing to drag. */
+	@supports (field-sizing: content) {
+		li textarea {
+			resize: none;
+		}
 	}
 
 	li .error,
@@ -458,11 +540,12 @@
 
 	.add-line {
 		display: flex;
+		flex-wrap: wrap;
 		gap: 0.5rem;
 	}
 
 	.add-line input {
-		flex: 1;
+		flex: 1 1 8rem;
 		min-width: 0;
 		min-height: 2.75rem;
 	}
@@ -485,6 +568,7 @@
 		bottom: 0;
 		z-index: 10;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.75rem;
@@ -499,11 +583,26 @@
 		min-width: 0;
 	}
 
-	.done-bar .button {
-		flex: none;
+	.done-bar .warning {
+		flex: 1 0 100%;
 	}
 
-	.trouble {
-		color: var(--color-error);
+	.done-bar .button {
+		margin-left: auto;
+	}
+
+	/* A low screen, or large text on a small phone: the list needs the room more. */
+	@media (max-height: 24em) {
+		.done-bar {
+			position: static;
+		}
+	}
+
+	/* Beside the page's own ground the bar keeps to the column. */
+	@media (min-width: 48rem) {
+		.done-bar {
+			margin-inline: 0;
+			border-inline: 1px solid var(--color-keyline);
+		}
 	}
 </style>
