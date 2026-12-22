@@ -12,9 +12,11 @@
 		mailtoLink,
 		MESSAGE_MAX,
 		messageSubject,
+		parseSentForm,
 		parseStoredMessage,
 		placeholderValues,
 		pushUndo,
+		sentNote,
 		shouldMarkApplied,
 		storedMessageKey,
 		swapLink,
@@ -24,6 +26,9 @@
 		type StoredMessage,
 		type StoredUndo
 	} from '#lib/messages.ts';
+	import { listingChanges, setStatus, statusStep } from '#lib/listings/listing-changes.ts';
+	import { addNote, noteChanges } from '#lib/listings/note-changes.ts';
+	import { refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type {
@@ -44,21 +49,24 @@
 
 	let {
 		listingId,
+		userId,
+		name,
 		context,
 		templates: saved,
 		links,
 		status,
 		sources,
 		remembered = { templateId: null, language: null },
-		sentSaved = false,
-		sentApplied = false,
-		sentError = false,
 		pdfTaken = false,
 		draft,
-		onresume
+		onresume,
+		onstatus
 	}: {
 		/** Keys the text kept through a reload. */
 		listingId: string;
+		userId: string;
+		/** The listing's name, for a failure said on another page. */
+		name: string;
 		/** Everything a placeholder can be filled from, except the link chosen here. */
 		context: Omit<MessageContext, 'summaryLink'>;
 		templates: MessageTemplate[];
@@ -68,16 +76,14 @@
 		sources: { source: ListingSourceName; url: string | null }[];
 		/** The template and language this member last copied or opened a message with (spec 7.6). */
 		remembered?: { templateId: string | null; language: Language | null };
-		sentSaved?: boolean;
-		/** The save also set the status to Applied. */
-		sentApplied?: boolean;
-		sentError?: boolean;
 		/** The member downloaded the application PDF: offer a line saying it is attached. */
 		pdfTaken?: boolean;
 		/** The AI draft (issue #22): whether AI is on, and the household's saved summary fields to start from. */
 		draft: { available: boolean; options: SummaryOptions };
-		/** Called when the member's own text was brought back after a reload, so the page can open the fold. */
+		/** Called when the member's own text was brought back, so the page can open the fold. */
 		onresume?: () => void;
+		/** Called when saving the message also changes the status. */
+		onstatus?: () => void;
 	} = $props();
 
 	const languageName: Record<Language, () => string> = {
@@ -216,7 +222,6 @@
 	/** Set once the member copied the message or opened it somewhere. */
 	let offered = $state(false);
 	let copied = $state<'ok' | 'failed' | 'email' | null>(null);
-	let saving = $state(false);
 	let tooLong = $derived(body.length > MESSAGE_MAX);
 	let over = $derived(body.length - MESSAGE_MAX);
 
@@ -415,8 +420,10 @@
 		restored = true;
 	});
 
+	const stored = (): StoredMessage => ({ body, templateId, language, linkId, offered, undo });
+
 	$effect(() => {
-		const state: StoredMessage = { body, templateId, language, linkId, offered, undo };
+		const state = stored();
 		const changed = state.offered || state.body !== composed || state.undo.length > 0;
 		if (!restored) return;
 		try {
@@ -524,15 +531,79 @@
 	/** The listing's own page is where the message is usually pasted, so it gets the button. */
 	let mainSource = $derived(contactSources[0] ?? null);
 
+	/** What the sent message was saved as; "applied" when the status went with it. */
+	let sent = $state<'note' | 'applied' | null>(null);
+	let sentProblem = $state(false);
+	let sentForm = $state<HTMLFormElement>();
 	let savedNote = $state<HTMLElement>();
-	$effect(() => {
-		if (sentSaved) {
-			untrack(() => announce(sentApplied ? m.message_saved_applied() : m.message_saved_sent()));
+
+	/**
+	 * "Yes, I sent it" shows at the tap (spec 7.3): the note, the status and
+	 * the stamp here. When it cannot be saved the question comes back with the
+	 * text, also after a visit to another page.
+	 */
+	const submitSent: SubmitFunction = (input) => {
+		const parsed = parseSentForm(input.formData);
+		if (tooLong || !parsed.ok) {
+			sentProblem = !tooLong;
+			return input.cancel();
 		}
-	});
-	$effect(() => {
-		if (sentError) untrack(() => announce(m.error_generic()));
-	});
+		const before = { composed, copied, stored: $state.snapshot(stored()) };
+		const key = storedMessageKey(listingId);
+		const note = addNote(sentNote(parsed.body), userId);
+		const step =
+			parsed.markApplied && shouldMarkApplied(status)
+				? statusStep({ status: 'applied', viewing_at: null }, userId)
+				: null;
+		const elsewhere = m.save_failed_for({ name });
+		const here = () => textarea?.isConnected ?? false;
+
+		return noteChanges.submit({
+			// Its own id too: a note written right after does not take its place.
+			key: [listingId, note.id],
+			change: () => (notes) => note.apply(notes),
+			onstart: () => {
+				offered = false;
+				copied = null;
+				undo = [];
+				composed = body;
+				sentProblem = false;
+				sent = step ? 'applied' : 'note';
+				if (step) onstatus?.();
+				announce(step ? m.message_saved_applied() : m.message_saved_sent());
+				void tick().then(() => savedNote?.focus({ preventScroll: true }));
+			},
+			onsaved: (saved) => {
+				note.savedId = (saved?.noteId as string | undefined) ?? null;
+				if (step) step.savedId = (saved?.statusId as string | undefined) ?? null;
+				// The other member may have moved the listing on meanwhile.
+				if (sent) sent = saved?.sentApplied ? 'applied' : 'note';
+			},
+			onfailed: () => {
+				if (!here()) {
+					try {
+						// Nothing newer is kept: the question is there on the next visit.
+						if (!sessionStorage.getItem(key))
+							sessionStorage.setItem(key, JSON.stringify(before.stored));
+					} catch {
+						// Storage full or off: only the slip says it.
+					}
+					return;
+				}
+				sent = null;
+				offered = true;
+				copied = before.copied;
+				if (undo.length === 0) undo = before.stored.undo;
+				if (composed === before.stored.body) composed = before.composed;
+				onresume?.();
+				void refocus(() => sentForm?.querySelector<HTMLElement>("button[type='submit']"));
+			},
+			failed: () => (here() ? m.message_sent_failed() : elsewhere),
+			with: step
+				? listingChanges.submit({ key: listingId, change: () => setStatus(step), failed: null })
+				: undefined
+		})(input);
+	};
 </script>
 
 <!-- The listing page puts this under its own heading, in a fold. -->
@@ -726,30 +797,7 @@
 	{/if}
 
 	{#if offered}
-		<form
-			method="POST"
-			action="?/sent"
-			class="sent"
-			use:enhance={({ cancel }) => {
-				if (tooLong) {
-					cancel();
-					return;
-				}
-				saving = true;
-				return async ({ result, update }) => {
-					await update({ reset: false });
-					saving = false;
-					if (result.type === 'success') {
-						offered = false;
-						copied = null;
-						undo = [];
-						composed = body;
-						await tick();
-						savedNote?.focus();
-					}
-				};
-			}}
-		>
+		<form method="POST" action="?/sent" class="sent" bind:this={sentForm} use:enhance={submitSent}>
 			<h3>{m.message_sent_title()}</h3>
 			<p class="small">{m.message_sent_hint()}</p>
 			<input type="hidden" name="body" value={body} />
@@ -768,11 +816,10 @@
 				<button
 					type="submit"
 					class="secondary"
-					disabled={saving}
 					aria-disabled={tooLong || undefined}
 					aria-describedby={tooLong ? 'sent-too-long' : undefined}
 				>
-					{saving ? m.message_saving_sent() : m.message_save_sent()}
+					{m.message_save_sent()}
 				</button>
 				<button type="button" class="link" onclick={() => (offered = false)}>
 					{m.message_not_yet()}
@@ -780,13 +827,13 @@
 			</div>
 		</form>
 	{/if}
-	{#if sentSaved && !offered}
+	{#if sent && !offered}
 		<p class="saved" tabindex="-1" bind:this={savedNote}>
 			<span class="stamp good">{m.message_stamp_sent()}</span>
-			<span>{sentApplied ? m.message_saved_applied() : m.message_saved_sent()}</span>
+			<span>{sent === 'applied' ? m.message_saved_applied() : m.message_saved_sent()}</span>
 		</p>
 	{/if}
-	{#if sentError}<p class="error">{m.error_generic()}</p>{/if}
+	{#if sentProblem}<p class="error" role="alert">{m.error_generic()}</p>{/if}
 
 	{#if draft.available}
 		<details class="ai-draft">
