@@ -492,6 +492,10 @@ export type Database = {
 					created_at: string;
 					last_seen_at: string | null;
 					removed_at: string | null;
+					/** What this source last stated, to tell a change of its own (spec 7.4). */
+					stated_rent_sek: number | null;
+					stated_available_from: string | null;
+					stated_closes_at: string | null;
 				};
 				Insert: {
 					listing_id: string;
@@ -768,6 +772,28 @@ export type Database = {
 						referencedColumns: ['id'];
 					}
 				];
+			};
+			/** What a source changed about a home; written by ingest_listings() (spec 7.2, 7.4). */
+			listing_change: {
+				Row: ListingChangeRow;
+				Insert: never;
+				Update: never;
+				Relationships: [
+					{
+						foreignKeyName: 'listing_change_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			/** Which changes a member has been told about (server only, spec 7.4). */
+			listing_change_notice: {
+				Row: { change_id: string; user_id: string; created_at: string; sent_at: string | null };
+				Insert: { change_id: string; user_id: string };
+				Update: { sent_at?: string | null };
+				Relationships: [];
 			};
 			listing_hidden: {
 				Row: {
@@ -1094,6 +1120,7 @@ export type Database = {
 					created_at?: string;
 					read_at?: string | null;
 					opened_at?: string | null;
+					change_id?: string | null;
 				};
 				Update: { read_at?: string | null; opened_at?: string | null };
 				Relationships: [
@@ -1102,6 +1129,13 @@ export type Database = {
 						columns: ['listing_id'];
 						isOneToOne: false;
 						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					},
+					{
+						foreignKeyName: 'notification_change_id_fkey';
+						columns: ['change_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing_change';
 						referencedColumns: ['id'];
 					}
 				];
@@ -1348,6 +1382,11 @@ export type Database = {
 			pending_reminders: {
 				Args: never;
 				Returns: PendingReminderRecipient[];
+			};
+			/** Changes to homes the household follows, not told yet (spec 7.4). */
+			pending_listing_changes: {
+				Args: never;
+				Returns: PendingChangeRecipient[];
 			};
 			/** A moving plan with its first tasks (spec 7.19); returns the plan's id. */
 			create_move_plan: {
@@ -1730,7 +1769,9 @@ export type NotificationKind =
 	/** A moving-plan task whose date is near (spec 7.19). */
 	| 'move'
 	/** The other member changed a listing's status or booked a viewing (spec 7.4). */
-	| 'status_change';
+	| 'status_change'
+	/** A source changed a followed home's rent or dates, or lists it again (spec 7.4). */
+	| 'listing_change';
 
 export type NotificationRow = {
 	id: string;
@@ -1745,6 +1786,8 @@ export type NotificationRow = {
 	read_at: string | null;
 	/** It, or the page it leads to, was opened (spec 7.4). */
 	opened_at: string | null;
+	/** The change its title tells; only for `listing_change`. */
+	change_id: string | null;
 };
 
 /** One entry of public.pending_reminders(): a member and the listings that may need a reminder. */
@@ -1771,6 +1814,33 @@ export type PendingReminderRecipient = {
 		/** The reminders already sent to this member about the listing. */
 		sent: { kind: ReminderKind; target_at: string; lead_hours: number }[];
 	})[];
+};
+
+/** One change a source made to a home (spec 7.2, 7.4). */
+export type ListingChangeRow = {
+	id: string;
+	listing_id: string;
+	household_id: string;
+	/** 'returned': a home removed for a day or more is listed again. */
+	field: 'rent_sek' | 'available_from' | 'closes_at' | 'returned';
+	/** Kronor or a date (YYYY-MM-DD); for a home that is back, when it was removed. */
+	old_value: string;
+	/** Null for a home that is back. */
+	new_value: string | null;
+	changed_at: string;
+};
+
+/** One entry of public.pending_listing_changes(): a member and the homes that changed. */
+export type PendingChangeRecipient = {
+	user_id: string;
+	language: Language;
+	preferences: Pick<UserPreferences, 'quiet_hours_start' | 'quiet_hours_end' | 'time_zone'>;
+	subscriptions: Pick<PushSubscriptionRow, 'id' | 'endpoint' | 'p256dh' | 'auth'>[];
+	homes: {
+		listing: Pick<Listing, 'id' | 'title' | 'address' | 'area' | 'rent_sek' | 'rooms'>;
+		/** Oldest first. */
+		changes: Omit<ListingChangeRow, 'listing_id' | 'household_id'>[];
+	}[];
 };
 
 /** One entry of public.pending_status_notices(): a member and what the other member changed. */

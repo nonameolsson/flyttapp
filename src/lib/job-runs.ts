@@ -8,6 +8,7 @@ export const JOB_STAGES = [
 	'alerts',
 	'digests',
 	'reminders',
+	'listing_changes',
 	'queue_reminders',
 	'move_reminders',
 	'vacancy_pages',
