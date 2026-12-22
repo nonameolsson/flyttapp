@@ -12,11 +12,14 @@
 		formatWeekdayTime,
 		listingName
 	} from '#lib/listings/labels.ts';
+	import { addSpoken } from '#lib/listings/impression.ts';
 	import { textLanguage } from '#lib/listings/language.ts';
 	import { externalMapUrl } from '#lib/map/pins.ts';
 	import { markNotificationsRead } from '#lib/notifications/read.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { Dictation } from '#lib/speech/dictation.svelte.ts';
+	import MicButton from '#lib/speech/MicButton.svelte';
 	import {
 		keptViewingKey,
 		MAX_ANSWER_CHARS,
@@ -71,6 +74,7 @@
 		if (data.unreadNotifications > 0) void markNotificationsRead({ listingId: data.listing.id });
 	});
 
+	let noteField = $state<HTMLTextAreaElement>();
 	let items = $derived(viewingItems(sync.rows, data.flags, sync.pending));
 	let sections = $derived(
 		[
@@ -202,7 +206,14 @@
 		photos.send();
 	}
 
+	/** The note can be spoken (issue #196); the words land in the same draft as typed ones. */
+	const dictation = new Dictation((heard) => {
+		noteProblem = null;
+		sync.draft(addSpoken(sync.pending.draft, heard));
+	});
+
 	function saveNote() {
+		dictation.finish();
 		const problem = sync.saveDraft();
 		noteProblem = problem ? problemText[problem]() : null;
 	}
@@ -761,21 +772,26 @@
 			>
 				<textarea
 					rows="3"
+					bind:this={noteField}
 					aria-labelledby="viewing-note"
 					aria-invalid={noteProblem ? 'true' : undefined}
-					aria-describedby="viewing-note-hint{noteProblem ? ' viewing-note-problem' : ''}"
+					aria-describedby="viewing-note-hint viewing-note-speech{noteProblem
+						? ' viewing-note-problem'
+						: ''}"
 					maxlength={MAX_NOTE_CHARS}
 					value={sync.pending.draft}
 					oninput={(event) => {
 						noteProblem = null;
 						announced = '';
+						dictation.problem = null;
 						sync.draft(event.currentTarget.value);
 					}}
 					onblur={() => {
 						// Not when the phone locks or another app opens: the member may go on writing.
-						if (document.hasFocus()) saveNote();
+						if (document.hasFocus() && !dictation.listening) saveNote();
 					}}></textarea>
 				<p id="viewing-note-hint" class="small muted">{m.viewing_note_hint()}</p>
+				<MicButton {dictation} helpId="viewing-note-speech" field={noteField} />
 				<button type="submit" class="secondary">{m.viewing_note_add()}</button>
 				{#if noteProblem}
 					<p id="viewing-note-problem" class="error small" role="alert">{noteProblem}</p>
