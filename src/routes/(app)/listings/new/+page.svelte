@@ -154,6 +154,7 @@
 		carried = null;
 		undoable = null;
 		readingUndone = false;
+		ownKept = false;
 		pasteRefused = null;
 		position.clear();
 	}
@@ -271,6 +272,8 @@
 	// The page as it was before the last reading, until something is changed after it.
 	let undoable = $state.raw<{ before: ListingDraft; photo: boolean } | null>(null);
 	let readingUndone = $state(false);
+	// The last reading left fields alone that the member had filled in or emptied.
+	let ownKept = $state(false);
 
 	/** Takes back the last reading; what the member had before it is there again. */
 	async function undoReading() {
@@ -407,6 +410,13 @@
 	let canPaste = $state(false);
 	onMount(() => (canPaste = typeof navigator.clipboard?.readText === 'function'));
 	let pasteRefused = $state<'empty' | 'denied' | null>(null);
+	// Why there is no text to read; told above the box, clear of the keyboard.
+	let boxProblem = $derived.by(() => {
+		if (pasteRefused === 'denied') return m.new_listing_clipboard_denied();
+		if (pasteRefused === 'empty') return m.new_listing_clipboard_empty();
+		if (pasteBlank || (result && 'pasteEmpty' in result)) return m.new_listing_paste_empty();
+		return '';
+	});
 
 	async function pasteAndRead() {
 		if (busy) return;
@@ -570,6 +580,7 @@
 	) {
 		const putBack = restoreTyped(before.fields, formSnapshot());
 		readingUndone = false;
+		ownKept = typed.some((name) => cleared.includes(name) || !isUnset(name, before.fields[name]));
 		// Stay on a shared post's own address: moving on from it would clear the page.
 		await update({ reset: false, navigate: false });
 		await putBack();
@@ -615,11 +626,12 @@
 		if (read.linkOnly) return m.new_listing_link_only();
 		const failed = read.by === 'failed' ? `${m.new_listing_paste_ai_failed()} ` : '';
 		if (!found) return failed + m.new_listing_nothing_found();
-		if (failed) return failed + m.new_listing_check_closely();
-		if (read.by === 'photo') return m.new_listing_photo_done();
-		if (read.by === 'ai') return m.new_listing_paste_done_ai();
+		const own = ownKept ? ` ${m.new_listing_own_kept()}` : '';
+		if (failed) return failed + m.new_listing_check_closely() + own;
+		if (read.by === 'photo') return m.new_listing_photo_done() + own;
+		if (read.by === 'ai') return m.new_listing_paste_done_ai() + own;
 		if (read.by === null) return m.new_listing_shared_done();
-		return m.new_listing_paste_done();
+		return m.new_listing_paste_done() + own;
 	});
 
 	const value = (name: string, fallback = '') => values[name] ?? fallback;
@@ -773,6 +785,7 @@
 					photoProblem = null;
 					trouble = null;
 					pasteBlank = false;
+					pasteRefused = null;
 					const photo = await shrinkPhoto(file);
 					if (!photo) {
 						cancel();
@@ -870,6 +883,7 @@
 			bind:this={pasteForm}
 			use:enhance={({ formData, cancel, controller }) => {
 				if (busy) return cancel();
+				pasteRefused = null;
 				// Nothing to read: say so here, and leave the form as it is.
 				pasteBlank = pasteBox?.value.trim() === '';
 				if (pasteBlank) return cancel();
@@ -915,6 +929,7 @@
 			>
 				{readStatus}
 			</p>
+			{#if boxProblem}<p class="warning" role="alert" id="box-problem">{boxProblem}</p>{/if}
 			{#if photoUrl}
 				<button
 					type="button"
@@ -936,11 +951,13 @@
 					maxlength="20000"
 					value={pastedText}
 					oninput={boxEdited}
-					aria-describedby={read?.linkOnly
-						? 'read-status'
-						: data.ai && !read
-							? 'photo-note'
-							: undefined}></textarea>
+					aria-describedby={boxProblem
+						? 'box-problem'
+						: read?.linkOnly
+							? 'read-status'
+							: data.ai && !read
+								? 'photo-note'
+								: undefined}></textarea>
 			</label>
 			<p role="status" class="muted small box-changed">
 				{#if boxChanged}{m.new_listing_box_changed()}{/if}
@@ -971,14 +988,6 @@
 					</button>
 				{/if}
 			</div>
-			{#if pasteRefused}<p class="error" role="alert">
-					{pasteRefused === 'empty'
-						? m.new_listing_clipboard_empty()
-						: m.new_listing_clipboard_denied()}
-				</p>{/if}
-			{#if pasteBlank || (result && 'pasteEmpty' in result)}<p class="error" role="alert">
-					{m.new_listing_paste_empty()}
-				</p>{/if}
 			{@render troubleAt('read')}
 		</form>
 		{#if found}
@@ -1190,7 +1199,8 @@
 								aria-invalid={errors.address ? 'true' : undefined}
 								aria-describedby={errors.address ? 'e-address' : undefined}
 							/>
-							<span class="muted small">{m.new_listing_address_hint()}</span>
+							<!-- The error says the same thing. -->
+							{#if !needsEither}<span class="muted small">{m.new_listing_address_hint()}</span>{/if}
 							{@render fieldError('address')}
 						</label>
 						{#if position.here}
