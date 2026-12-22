@@ -5,11 +5,14 @@
 	let {
 		save,
 		idle = m.autosave_idle(),
+		saved = m.autosave_saved(),
 		invalid = m.autosave_invalid()
 	}: {
 		save: Autosave;
 		/** Shown before anything has been saved in this visit. */
 		idle?: string;
+		/** Shown after a save. */
+		saved?: string;
 		/** Shown when the server rejected a field; the field itself says why. */
 		invalid?: string;
 	} = $props();
@@ -20,7 +23,7 @@
 	{#if save.status === 'saving'}
 		{m.autosave_saving()}
 	{:else if save.status === 'saved'}
-		{m.autosave_saved()}
+		{saved}
 	{:else if save.status === 'invalid'}
 		{invalid}
 	{:else if save.status === 'failed'}
