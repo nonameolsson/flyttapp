@@ -11,6 +11,7 @@ export const JOB_STAGES = [
 	'queue_reminders',
 	'vacancy_pages',
 	'prune_notifications',
+	'viewing_photos',
 	'summaries'
 ] as const;
 

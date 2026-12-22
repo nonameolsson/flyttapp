@@ -10,6 +10,7 @@
 	import { formatTime, listingName } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { hasArrived, isViewingTime, keptViewings } from '#lib/viewing.ts';
+	import { keptPhotos } from '#lib/viewing/kept-photos.ts';
 	import type { UpcomingViewing } from '#lib/server/viewing.ts';
 
 	let {
@@ -23,7 +24,9 @@
 
 	let now = $state(Date.now());
 	/** The listings with changes this device has not sent. */
-	let unsaved = $state<string[]>([]);
+	let changes = $state<string[]>([]);
+	let pictures = $state<string[]>([]);
+	let unsaved = $derived([...changes, ...pictures]);
 	let position = $state<'off' | 'on' | 'denied'>('off');
 	let supported = $state(false);
 	let current = $derived(viewings.filter((viewing) => isViewingTime(viewing.viewingAt, now)));
@@ -34,10 +37,13 @@
 		const look = () => {
 			now = Date.now();
 			try {
-				unsaved = keptViewings(localStorage, userId);
+				changes = keptViewings(localStorage, userId);
 			} catch {
 				// Storage off: nothing was kept.
 			}
+			void keptPhotos(userId)
+				.then((kept) => (pictures = kept.map(({ listingId }) => listingId)))
+				.catch(() => {});
 		};
 		look();
 		// Often enough that a change sent as the checklist was left is not

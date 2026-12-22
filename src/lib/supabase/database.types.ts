@@ -867,6 +867,37 @@ export type Database = {
 					}
 				];
 			};
+			viewing_photo: {
+				Row: {
+					id: string;
+					listing_id: string;
+					household_id: string;
+					/** In the viewing-photos bucket; set by the database. */
+					path: string;
+					uploaded_by: string | null;
+					created_at: string;
+					/** Null until the file is there. */
+					uploaded_at: string | null;
+				};
+				Insert: { id: string; listing_id: string };
+				Update: { uploaded_at?: string };
+				Relationships: [
+					{
+						foreignKeyName: 'viewing_photo_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			/** Files of removed photos still to remove from Storage; server only. */
+			viewing_photo_removal: {
+				Row: { path: string; removed_at: string };
+				Insert: { path: string };
+				Update: { path?: string };
+				Relationships: [];
+			};
 			queue_reminder: {
 				Row: {
 					id: string;

@@ -410,6 +410,16 @@
 	let ratingPlace = $derived(
 		ratingOffer(current.status?.status ?? null, Boolean(data.ratings.mine || data.ratings.other))
 	);
+	let viewingPhotos = $derived(
+		data.viewingPhotos.map(({ id, uploaded_by, created_at }) => ({
+			id,
+			src: resolve('/(app)/listings/[id]/photos/[photo]', { id: data.listing.id, photo: id }),
+			caption: m.viewing_changed_by({
+				who: (uploaded_by && data.members[uploaded_by]) || m.member_unknown(),
+				time: formatShortDateTime(created_at, timeZone)
+			})
+		}))
+	);
 	let seenIt = $state(false);
 	let ratingSection = $state<HTMLElement>();
 	// "Rate it" on the viewing page leads here (#rating), whatever the status.
@@ -523,7 +533,12 @@
 			aria-label={m.rating_title()}
 		>
 			<div class="part">
-				<ViewingFindings items={data.viewingFindings} language={listingLang} />
+				<ViewingFindings
+					items={data.viewingFindings}
+					photos={viewingPhotos}
+					title={listingName(listing)}
+					language={listingLang}
+				/>
 				<RatingCard
 					ratings={data.ratings}
 					otherName={otherMember}
@@ -1250,7 +1265,12 @@
 
 			{#if !ratingAtTop && (ratingPlace === 'card' || seenIt)}
 				<div class="part rating-part" id="rating" bind:this={ratingSection}>
-					<ViewingFindings items={data.viewingFindings} language={listingLang} />
+					<ViewingFindings
+						items={data.viewingFindings}
+						photos={viewingPhotos}
+						title={listingName(listing)}
+						language={listingLang}
+					/>
 					<RatingCard
 						ratings={data.ratings}
 						otherName={otherMember}

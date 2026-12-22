@@ -245,6 +245,13 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   checklist without reception. `src/lib/viewing/ViewingSlip.svelte` is the
   feed's slip and the only place that reads the position (in the browser
   only). `/login?signed_out` clears what is kept; an expired session does not.
+  Photos (`viewing_photo`, bucket `viewing-photos`): `src/lib/viewing/photo.ts`
+  shrinks them in the browser, `viewing-photos.svelte.ts` beside the page sends
+  them (waiting ones in IndexedDB, `kept-photos.ts`) to `listings/[id]/photos/[photo]`,
+  which also redirects to a signed link. The row comes before the file, and a
+  deleted row queues its file in `viewing_photo_removal`; only
+  `removeQueuedPhotoFiles()` (`src/lib/server/viewing-photos.ts`, after a removal
+  and hourly) removes files, never SQL. `PhotoGrid.svelte` shows them.
 - `src/lib/server/ai.ts`: the AI features' one entry point (spec 9; Vercel
   AI SDK with Claude through `@ai-sdk/anthropic`, `ANTHROPIC_API_KEY`).
   `generateStructured()` asks for one zod-validated JSON answer and never
@@ -431,7 +438,7 @@ before any write to production (data, schema, env vars, deploys).
   push alerts (`alert` rows) and reminders (`reminder` rows). It answers 502
   only when every source failed; its JSON answer (`results`, `alerts`,
   `reminders`) lands in `net._http_response`. Every stage after the fetch (travel
-  times, condition ratings, alerts, reminders, queue reminders, vacancy pages, pruning, AI
+  times, condition ratings, alerts, reminders, queue reminders, vacancy pages, pruning, removed photos, AI
   summaries) also leaves a `job_run` row with its counts and errors
   (`recordStage()` in `src/lib/server/job-runs.ts`, issue #118), shown on
   Admin > Översikt.

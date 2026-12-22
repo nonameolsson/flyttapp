@@ -6,7 +6,20 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { markLabel, type ViewingItem, type ViewingMark } from '#lib/viewing.ts';
 
-	let { items, language }: { items: ViewingItem[]; language: 'sv' | 'en' } = $props();
+	import PhotoGrid, { type GridPhoto } from '#lib/viewing/PhotoGrid.svelte';
+
+	let {
+		items,
+		photos,
+		title,
+		language
+	}: {
+		items: ViewingItem[];
+		photos: GridPhoto[];
+		/** The home's name, for the photos at full size. */
+		title: string;
+		language: 'sv' | 'en';
+	} = $props();
 
 	const markCount: Record<ViewingMark, (inputs: { count: number }) => string> = {
 		good: m.viewing_count_good,
@@ -22,11 +35,13 @@
 		const answers = items.filter((item) => item.kind === 'question').length;
 		if (answers === 1) marks.push(m.viewing_count_answers_one());
 		else if (answers > 1) marks.push(m.viewing_count_answers({ count: answers }));
+		if (photos.length === 1) marks.push(m.viewing_count_photos_one());
+		else if (photos.length > 1) marks.push(m.viewing_count_photos({ count: photos.length }));
 		return new Intl.ListFormat(getLocale(), { type: 'unit' }).format(marks);
 	});
 </script>
 
-{#if items.length > 0}
+{#if items.length + photos.length > 0}
 	<details>
 		<summary>
 			<span>
@@ -45,6 +60,9 @@
 				</div>
 			{/each}
 		</dl>
+		{#if photos.length > 0}
+			<div class="photos"><PhotoGrid {photos} {title} /></div>
+		{/if}
 	</details>
 {/if}
 
@@ -87,6 +105,11 @@
 	dd {
 		margin: 0;
 		overflow-wrap: anywhere;
+	}
+
+	.photos {
+		padding-block: 0.6rem;
+		border-top: 1px solid var(--color-border);
 	}
 
 	.answer {

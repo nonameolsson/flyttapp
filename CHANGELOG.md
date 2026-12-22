@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Added — Bilder från visningen
+
+Ta bilder direkt i checklistan under visningen, så ser ni dem båda och hittar dem igen när ni sätter betyg.
+
+Bilderna görs mindre i telefonen och sparas utan uppgift om var de togs. Utan täckning väntar de i telefonen tills det går att skicka dem. Tryck på en bild för att se den stor eller ta bort den.
+
+Spec: 7.15.
+
 ## 2026-12-22 — Added — Checklista under visningen
 
 Öppna checklistan i telefonen under visningen: markera vattentryck, täckning och fukt som Bra, Sådär eller Dåligt, och skriv svaren från hyresvärden.

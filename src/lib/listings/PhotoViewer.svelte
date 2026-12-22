@@ -22,7 +22,7 @@
 		images: string[];
 		title: string;
 		/** What the household decides with, shown with the photos (address, score, Save). */
-		context?: Snippet;
+		context?: Snippet<[index: number]>;
 		/** Called after the viewer closed, with the photo it was on. */
 		onclose?: (index: number) => void;
 	} = $props();
@@ -76,7 +76,7 @@
 		showHintOnce();
 	}
 
-	function close() {
+	export function close() {
 		dialog?.close();
 	}
 
@@ -304,7 +304,7 @@
 	</div>
 
 	{#if context}
-		<div class="context">{@render context()}</div>
+		<div class="context">{@render context(index)}</div>
 	{/if}
 
 	{#if images.length > 1}

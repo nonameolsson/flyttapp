@@ -32,7 +32,10 @@
 		type ViewingNote,
 		type ViewingProblem
 	} from '#lib/viewing.ts';
+	import { MAX_PHOTOS } from '#lib/viewing/photo.ts';
+	import PhotoGrid, { type GridPhoto } from '#lib/viewing/PhotoGrid.svelte';
 	import type { PageProps } from './$types';
+	import { ViewingPhotos } from './viewing-photos.svelte.ts';
 	import { ViewingSync } from './viewing-sync.svelte.ts';
 
 	let { data }: PageProps = $props();
@@ -44,10 +47,23 @@
 				url: resolve('/(app)/listings/[id]/viewing', { id: data.listing.id }),
 				key: keptViewingKey(data.userId, data.listing.id),
 				rows: data.rows,
-				notes: data.notes
+				notes: data.notes,
+				photos: data.photos
+			})
+	);
+	const photoUrl = (photo: string) =>
+		resolve('/(app)/listings/[id]/photos/[photo]', { id: data.listing.id, photo });
+	const photos = untrack(
+		() =>
+			new ViewingPhotos({
+				userId: data.userId,
+				listingId: data.listing.id,
+				url: photoUrl,
+				onsaved: (photo) => sync.photoSaved(photo)
 			})
 	);
 	onMount(sync.start);
+	onMount(photos.start);
 	onMount(() => {
 		// A reminder about the viewing can lead straight here.
 		if (data.unreadNotifications > 0) void markNotificationsRead({ listingId: data.listing.id });
@@ -104,12 +120,13 @@
 		return () => page.style.removeProperty('scroll-padding-bottom');
 	});
 
+	let unsaved = $derived(sync.count + photos.count);
 	/** What waits, for the bar and for a screen reader. */
 	let waiting = $derived(
-		sync.failed && sync.count > 0
-			? sync.count === 1
+		(sync.failed && sync.count > 0) || (photos.failed && photos.count > 0)
+			? unsaved === 1
 				? m.viewing_waiting_one()
-				: m.viewing_waiting({ count: sync.count })
+				: m.viewing_waiting({ count: unsaved })
 			: null
 	);
 	let trouble = $derived(leaveBlocked ?? (waiting ? 'waiting' : null));
@@ -126,7 +143,7 @@
 			if (now === 'offline') announced = m.viewing_offline_leave();
 			else if (now === 'refused') announced = m.viewing_leave_refused();
 			else if (now === 'waiting') announced = waiting ?? '';
-			else if (lastTrouble) announced = sync.count === 0 ? m.viewing_all_saved() : '';
+			else if (lastTrouble) announced = unsaved === 0 ? m.viewing_all_saved() : '';
 			lastTrouble = now;
 		});
 	});
@@ -165,9 +182,53 @@
 		adding[kind] = '';
 	}
 
+	function retry() {
+		sync.send();
+		photos.send();
+	}
+
 	function saveNote() {
 		const problem = sync.saveDraft();
 		noteProblem = problem ? problemText[problem]() : null;
+	}
+
+	/** On the server first, then what this phone still has to send. */
+	let shownPhotos = $derived<GridPhoto[]>([
+		...sync.photos.map(({ id, uploaded_by, created_at }) => ({
+			id,
+			src: photos.local[id] ?? photoUrl(id),
+			caption: m.viewing_changed_by({
+				who: memberName(uploaded_by),
+				time: formatShortDateTime(created_at, data.timeZone)
+			})
+		})),
+		...photos.waiting
+			.filter(({ id }) => !sync.photos.some((photo) => photo.id === id))
+			.map(({ id }) => ({
+				id,
+				src: photos.local[id],
+				caption: m.viewing_not_saved(),
+				unsaved: true
+			}))
+	]);
+	let photoProblem = $state<string | null>(null);
+	let camera = $state<HTMLInputElement>();
+	let library = $state<HTMLInputElement>();
+
+	async function addPhotos(input: HTMLInputElement) {
+		const files = [...(input.files ?? [])];
+		// Emptied, so the same photo can be chosen again.
+		input.value = '';
+		photoProblem = null;
+		leaveBlocked = null;
+		const unreadable = await photos.add(files);
+		if (unreadable > 0) photoProblem = m.viewing_photo_unreadable();
+	}
+
+	async function removePhoto(id: string): Promise<boolean> {
+		if (!(await photos.remove(id))) return false;
+		sync.photoRemoved(id);
+		return true;
 	}
 
 	/** What was just removed, with its undo. */
@@ -246,10 +307,13 @@
 		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 		if (leaving) return event.preventDefault();
 		saveNote();
-		if (!navigator.onLine || refused() || sync.count === 0) return;
+		if (!navigator.onLine || refused() || unsaved === 0) return;
 		event.preventDefault();
 		leaving = true;
-		await Promise.race([sync.settled(), new Promise((done) => setTimeout(done, 3000))]);
+		await Promise.race([
+			Promise.all([sync.settled(), photos.settled()]),
+			new Promise((done) => setTimeout(done, 3000))
+		]);
 		leaving = false;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above, with a hash
 		await goto(`${listingUrl}#rating`);
@@ -305,7 +369,8 @@
 	</button>
 {/snippet}
 
-<div class="viewing-page" bind:this={page}>
+<!-- No preloading: data read as a finger lands is older than what the tap saves. -->
+<div class="viewing-page" data-sveltekit-preload-data="false" bind:this={page}>
 	<header>
 		<div class="top">
 			<a class="tap" href={listingUrl}>← {m.viewing_back()}</a>
@@ -343,6 +408,12 @@
 				{/if}
 			</button>
 		{/each}
+		<button type="button" class="secondary" onclick={() => jump('photos')}>
+			{m.viewing_photos()}
+			{#if shownPhotos.length > 0}
+				<span class="carbon">{shownPhotos.length}</span>
+			{/if}
+		</button>
 		<button type="button" class="secondary" onclick={() => jump('note')}>{m.viewing_note()}</button>
 	</nav>
 
@@ -488,6 +559,47 @@
 		</section>
 	{/each}
 
+	<section aria-labelledby="viewing-photos">
+		<div class="section-head"><h2 id="viewing-photos" tabindex="-1">{m.viewing_photos()}</h2></div>
+		<div class="sheet photos">
+			<div class="take">
+				<button type="button" class="secondary" onclick={() => camera?.click()}>
+					{m.viewing_photo_take()}
+				</button>
+				<button type="button" class="secondary" onclick={() => library?.click()}>
+					{m.viewing_photo_choose()}
+				</button>
+				<input
+					type="file"
+					accept="image/*"
+					capture="environment"
+					hidden
+					bind:this={camera}
+					onchange={(event) => addPhotos(event.currentTarget)}
+				/>
+				<input
+					type="file"
+					accept="image/*"
+					multiple
+					hidden
+					bind:this={library}
+					onchange={(event) => addPhotos(event.currentTarget)}
+				/>
+			</div>
+			<p class="small muted">{m.viewing_photo_hint()}</p>
+			{#if photos.preparing > 0}
+				<p class="small" role="status">{m.viewing_photo_preparing()}</p>
+			{/if}
+			{#if photos.full}
+				<p class="error small" role="alert">{m.viewing_photo_full({ max: MAX_PHOTOS })}</p>
+			{/if}
+			{#if photoProblem}<p class="error small" role="alert">{photoProblem}</p>{/if}
+			{#if shownPhotos.length > 0}
+				<PhotoGrid photos={shownPhotos} title={listingName(data.listing)} onremove={removePhoto} />
+			{/if}
+		</div>
+	</section>
+
 	<section aria-labelledby="viewing-note">
 		<div class="section-head"><h2 id="viewing-note" tabindex="-1">{m.viewing_note()}</h2></div>
 		<div class="sheet">
@@ -552,9 +664,9 @@
 				{m.viewing_needs_fix()}
 			{:else if waiting}
 				{waiting}
-				<button type="button" class="link tap" onclick={sync.send}>{m.viewing_retry()}</button>
-			{:else if sync.count > 0}
-				{m.viewing_saving()}
+				<button type="button" class="link tap" onclick={retry}>{m.viewing_retry()}</button>
+			{:else if unsaved > 0}
+				{photos.full ? m.viewing_photo_waiting() : m.viewing_saving()}
 			{:else if sync.pending.draft.trim()}
 				{m.viewing_note_open()}
 			{:else}
@@ -860,6 +972,27 @@
 	.add-line input {
 		flex: 1 1 8rem;
 		min-width: 0;
+		min-height: 2.75rem;
+	}
+
+	.photos {
+		display: grid;
+		gap: 0.6rem;
+		padding: 0.75rem;
+	}
+
+	.photos p {
+		margin: 0;
+	}
+
+	.take {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+
+	.take button {
+		flex: 1 1 8rem;
 		min-height: 2.75rem;
 	}
 

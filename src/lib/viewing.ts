@@ -1,3 +1,4 @@
+import type { ViewingPhoto } from '#lib/viewing/photo.ts';
 import { hasPersonnummer } from '#lib/finance/finance.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { distanceKm } from '#lib/scoring.ts';
@@ -70,7 +71,7 @@ export type ViewingNote = {
 };
 
 /** What both phones show: the page's endpoint answers with it. */
-export type ViewingState = { rows: ViewingRow[]; notes: ViewingNote[] };
+export type ViewingState = { rows: ViewingRow[]; notes: ViewingNote[]; photos: ViewingPhoto[] };
 
 /** A point worth asking from the listing's AI summary: stored by `item`, shown as `text`. */
 export type ViewingFlag = { item: string; text: string; quote: string | null };

@@ -11,6 +11,7 @@ import {
 	type ViewingState
 } from '#lib/viewing.ts';
 import { saveNote } from './listing-changes.ts';
+import { loadViewingPhotos } from './viewing-photos.ts';
 import { textHash } from './listing-summary.ts';
 
 /**
@@ -36,13 +37,14 @@ export async function loadViewingRows(
 	return data;
 }
 
-/** The checklist and the listing's notes as they are now; null when either could not be read. */
+/** The checklist, notes and photos as they are now; null when any could not be read. */
 export async function loadViewingState(
 	supabase: Client,
 	listingId: string
 ): Promise<ViewingState | null> {
-	const [rows, { data: notes, error }] = await Promise.all([
+	const [rows, photos, { data: notes, error }] = await Promise.all([
 		loadViewingRows(supabase, listingId),
+		loadViewingPhotos(supabase, listingId),
 		supabase
 			.from('listing_note')
 			.select('id, author_id, body, created_at')
@@ -50,7 +52,7 @@ export async function loadViewingState(
 			.order('created_at')
 	]);
 	if (error) console.error('Loading notes for the viewing failed', error.code, error.message);
-	return rows && notes ? { rows, notes } : null;
+	return rows && notes && photos ? { rows, notes, photos } : null;
 }
 
 type Summary = Pick<
