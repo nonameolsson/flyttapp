@@ -244,6 +244,15 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the saved view's mark; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.
+- `src/lib/viewing.ts`: the page used during a viewing (issue #193, spec
+  7.15), `src/routes/(app)/listings/[id]/viewing/`: the standard checks and their marks, the
+  shared items (`viewing_check`), what the browser keeps until it is saved,
+  and when the page is offered. `viewing-sync.svelte.ts` beside the page is
+  the queue that sends one change at a time to `+server.ts` and tries again;
+  it never reloads through SvelteKit, whose error page would replace the
+  checklist without reception. `src/lib/viewing/ViewingSlip.svelte` is the
+  feed's slip and the only place that reads the position (in the browser
+  only). `/login?signed_out` clears what is kept; an expired session does not.
 - `src/lib/server/ai.ts`: the AI features' one entry point (spec 9; Vercel
   AI SDK with Claude through `@ai-sdk/anthropic`, `ANTHROPIC_API_KEY`).
   `generateStructured()` asks for one zod-validated JSON answer and never
