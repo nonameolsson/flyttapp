@@ -1,21 +1,32 @@
 <script lang="ts">
 	// A listing's travel times to the household's places (spec 7.8): one row
-	// per place, one column per mode. Used on the listing page and in the
-	// map's sheet.
+	// per place, one column per mode, and under an own place a line with the
+	// bus and train time. Used on the listing page and in the map's sheet.
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
-	import { TRAVEL_MODES, travelPending, type TravelRow } from '#lib/places.ts';
-	import { placeCategoryLabel, travelModeLabel, travelText } from './labels.ts';
+	import { MATRIX_MODES, transitPending, travelPending, type TravelRow } from '#lib/places.ts';
+	import { placeCategoryLabel, transitText, travelModeLabel, travelText } from './labels.ts';
 
 	type Props = {
-		travel: { enabled: boolean; hasPosition: boolean; rows: TravelRow[] };
+		travel: {
+			enabled: boolean;
+			transitEnabled: boolean;
+			hasPosition: boolean;
+			rows: TravelRow[];
+		};
 		/** Fewer words, for the map's sheet. */
 		compact?: boolean;
 	};
 
 	let { travel, compact = false }: Props = $props();
 
+	let modes = $derived(travel.enabled ? MATRIX_MODES : []);
 	let pending = $derived(travel.enabled && travelPending(travel.rows));
+	let waitingForTransit = $derived(travel.transitEnabled && transitPending(travel.rows));
+	// Without OpenRouteService only the own places have anything to show.
+	let rows = $derived(
+		travel.enabled ? travel.rows : travel.rows.filter((row) => !row.place.is_default)
+	);
 </script>
 
 {#if !travel.hasPosition}
@@ -25,33 +36,42 @@
 		{m.travel_no_places()}
 		<a class="tap" href={resolve('/(app)/search/places')}>{m.travel_places_link()}</a>
 	</p>
-{:else if travel.enabled}
+{:else if travel.enabled || (travel.transitEnabled && rows.length > 0)}
 	<div class="travel-scroll">
 		<table class="travel-table" class:compact>
 			<thead>
 				<tr>
 					<th scope="col" class="visually-hidden">{m.travel_place()}</th>
-					{#each TRAVEL_MODES as mode (mode)}
+					{#each modes as mode (mode)}
 						<th scope="col">{travelModeLabel[mode]()}</th>
 					{/each}
 				</tr>
 			</thead>
 			<tbody>
-				{#each travel.rows as row (row.place.id)}
-					<tr>
+				{#each rows as row (row.place.id)}
+					{@const transit = travel.transitEnabled && !row.place.is_default}
+					<tr class:has-transit={transit}>
 						<th scope="row">
 							<span class="place-name">{row.place.name}</span>
 							{#if !compact || row.place.is_default}
 								<span class="place-kind">{placeCategoryLabel[row.place.category]()}</span>
 							{/if}
 						</th>
-						{#each TRAVEL_MODES as mode (mode)}
+						{#each modes as mode (mode)}
 							{@const minutes = row.minutes[mode]}
 							<td class:quiet={minutes === undefined || minutes === null}>
 								{travelText(minutes)}
 							</td>
 						{/each}
 					</tr>
+					{#if transit}
+						<tr>
+							<td class="transit" colspan={modes.length + 1}>
+								<span class="transit-mode">{travelModeLabel.transit()}:</span>
+								{transitText(row)}
+							</td>
+						</tr>
+					{/if}
 				{/each}
 			</tbody>
 		</table>
@@ -59,8 +79,16 @@
 	{#if pending}
 		<p class="muted small">{m.travel_pending()}</p>
 	{/if}
+	{#if waitingForTransit}
+		<p class="muted small">{m.transit_pending()}</p>
+	{/if}
 	{#if !compact}
-		<p class="muted small credit">{m.travel_credit()}</p>
+		{#if travel.transitEnabled && rows.some((row) => !row.place.is_default)}
+			<p class="muted small credit">{m.transit_note()}</p>
+		{/if}
+		{#if travel.enabled}
+			<p class="muted small credit">{m.travel_credit()}</p>
+		{/if}
 	{/if}
 {/if}
 
@@ -100,6 +128,23 @@
 	.travel-table td.quiet {
 		color: var(--color-muted);
 		font-size: 0.85rem;
+	}
+
+	.travel-table .has-transit th,
+	.travel-table .has-transit td {
+		border-bottom: 0;
+		padding-bottom: 0;
+	}
+
+	.travel-table td.transit {
+		padding: 0.1rem 0 0.45rem;
+		text-align: left;
+		white-space: normal;
+		font-size: 0.875rem;
+	}
+
+	.transit-mode {
+		color: var(--color-muted);
 	}
 
 	.place-name {

@@ -24,6 +24,7 @@
 		push: m.admin_env_feature_push,
 		adapter_issues: m.admin_env_feature_adapter_issues,
 		travel_times: m.admin_env_feature_travel_times,
+		transit: m.admin_env_feature_transit,
 		ai: m.admin_env_feature_ai
 	};
 
