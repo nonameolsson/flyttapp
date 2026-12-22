@@ -285,6 +285,10 @@ describe('a place name on the map', () => {
 		expect(shortName('Förskolan Solrosen avdelning Blåklockan')).toBe('Förskolan Solrosen…');
 	});
 
+	it('is shorter where the map is zoomed out', () => {
+		expect(shortName('Förskolan Solrosen', 14)).toBe('Förskolan…');
+	});
+
 	it('cuts inside a word that is too long on its own', () => {
 		expect(shortName('Verksamhetsutvecklingskontoret')).toBe('Verksamhetsutvecklingsko…');
 	});
@@ -309,6 +313,7 @@ describe('own places in the view', () => {
 	it('makes room at first for own places near a home, not for one in another town', () => {
 		expect(placesNearPins(places, pins).map((p) => p.properties.id)).toEqual(['near']);
 		expect(placesNearPins(places, pinFeatures([]))).toEqual([]);
+		expect(placesNearPins(places, pins, 1)).toEqual([]);
 	});
 
 	it('widens the bounds to the places it is given', () => {

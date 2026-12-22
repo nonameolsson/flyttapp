@@ -7,6 +7,7 @@
 //   cluster:<count>:<best score>
 //   area-key
 //   place:<work|school|family|other>
+//   places:<count>
 //   place-plate
 import { OWN_CATEGORIES, type OwnCategory } from '#lib/places.ts';
 import type { PinBand, PinMark } from './pins.ts';
@@ -19,6 +20,7 @@ export type PinImageSpec =
 	| { kind: 'cluster'; count: number; best: number }
 	| { kind: 'area-key' }
 	| { kind: 'place'; category: OwnCategory }
+	| { kind: 'places'; count: number }
 	| { kind: 'place-plate' };
 
 const BANDS: readonly PinBand[] = ['strong', 'normal', 'set_aside'];
@@ -36,6 +38,8 @@ export function pinImageName(spec: PinImageSpec): string {
 			return 'place-plate';
 		case 'place':
 			return `place:${spec.category}`;
+		case 'places':
+			return `places:${spec.count}`;
 	}
 }
 
@@ -47,6 +51,10 @@ export function parsePinImageName(name: string): PinImageSpec | null {
 	if (kind === 'place') {
 		const category = parts.join(':') as OwnCategory;
 		return OWN_CATEGORIES.includes(category) ? { kind, category } : null;
+	}
+	if (kind === 'places') {
+		const count = Number(parts.join(':'));
+		return count > 1 ? { kind, count } : null;
 	}
 	if (kind === 'cluster') {
 		const [count, best] = parts.map(Number);
@@ -258,7 +266,7 @@ function drawAreaKey(tokens: MapTokens, ratio: number): DrawnImage {
 }
 
 /** The symbol of each kind of own place, on a 24-unit grid. */
-const PLACE_SYMBOLS: Record<OwnCategory, string> = {
+export const PLACE_SYMBOLS: Record<OwnCategory, string> = {
 	// A briefcase, a mortarboard, a heart and a star.
 	work: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16',
 	school: 'M2 9.5 12 5l10 4.5L12 14zM6.5 12v5c3 2.4 8 2.4 11 0v-5M22 9.5V16',
@@ -268,9 +276,10 @@ const PLACE_SYMBOLS: Record<OwnCategory, string> = {
 
 /**
  * One of the household's own places: a round accent disc, so it is told from
- * the homes' key tags by its shape as well as its colour.
+ * the homes' key tags by its shape as well as its colour. Places too close to
+ * tell apart share one with their number.
  */
-function drawPlace(category: OwnCategory, tokens: MapTokens, ratio: number): DrawnImage {
+function drawPlace(what: OwnCategory | number, tokens: MapTokens, ratio: number): DrawnImage {
 	const size = 32;
 	const { canvas, ctx } = canvasFor(size, size, ratio);
 	const middle = size / 2;
@@ -283,6 +292,14 @@ function drawPlace(category: OwnCategory, tokens: MapTokens, ratio: number): Dra
 	ctx.arc(middle, middle, 13, 0, Math.PI * 2);
 	ctx.fillStyle = tokens.accent;
 	ctx.fill();
+	if (typeof what === 'number') {
+		ctx.font = `700 15px ${FONT}`;
+		ctx.textAlign = 'center';
+		ctx.textBaseline = 'middle';
+		ctx.fillStyle = tokens.surface;
+		ctx.fillText(String(what), middle, middle + 1);
+		return finish(ctx, canvas, ratio);
+	}
 	const symbol = 16;
 	ctx.translate(middle - symbol / 2, middle - symbol / 2);
 	ctx.scale(symbol / 24, symbol / 24);
@@ -290,7 +307,7 @@ function drawPlace(category: OwnCategory, tokens: MapTokens, ratio: number): Dra
 	ctx.lineCap = 'round';
 	ctx.lineWidth = 2.4;
 	ctx.strokeStyle = tokens.surface;
-	ctx.stroke(new Path2D(PLACE_SYMBOLS[category]));
+	ctx.stroke(new Path2D(PLACE_SYMBOLS[what]));
 	return finish(ctx, canvas, ratio);
 }
 
@@ -313,5 +330,6 @@ export function drawPinImage(spec: PinImageSpec, tokens: MapTokens, ratio: numbe
 	if (spec.kind === 'area-key') return drawAreaKey(tokens, ratio);
 	if (spec.kind === 'place-plate') return drawPlate(tokens, ratio);
 	if (spec.kind === 'place') return drawPlace(spec.category, tokens, ratio);
+	if (spec.kind === 'places') return drawPlace(spec.count, tokens, ratio);
 	return drawTag(spec, tokens, ratio);
 }

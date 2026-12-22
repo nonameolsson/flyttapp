@@ -9,6 +9,7 @@ describe('pin image names', () => {
 		{ kind: 'cluster', count: 12, best: 93 },
 		{ kind: 'area-key' },
 		{ kind: 'place', category: 'work' },
+		{ kind: 'places', count: 3 },
 		{ kind: 'place-plate' }
 	];
 
@@ -27,7 +28,8 @@ describe('pin image names', () => {
 			'pin:gold:1:0:none',
 			'pin:normal:x:0:none',
 			'cluster:a:b',
-			'place:bus'
+			'place:bus',
+			'places:1'
 		]) {
 			expect(parsePinImageName(name)).toBeNull();
 		}

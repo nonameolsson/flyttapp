@@ -14,12 +14,15 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		areaFeatures,
+		boundsOf,
 		fitBounds,
+		NEAR_PLACE_KM,
 		placesNearPins,
 		type Bounds,
 		type PinCollection,
 		type PlaceFeature
 	} from './pins.ts';
+	import { arrangePlaces, LINE_FROM, type TagBox } from './place-marks.ts';
 	import { drawPinImage, parsePinImageName } from './pin-image.ts';
 	import { mapPalette, readTokens, restyle, type StyleLayer } from './style.ts';
 
@@ -38,10 +41,18 @@
 		fitKey: string;
 		/** Pixels at the bottom that a sheet covers, so a selected pin lands above it. */
 		coverBottom: number;
+		/** The size of the buttons in the map's top left corner. */
+		tools?: { width: number; height: number };
 		/** Says what the map shows, for people who can't see it. */
 		label: string;
 		onselect: (id: string) => void;
 		onhover: (id: string) => void;
+		/** The place that was tapped, whose whole name is shown; '' for none, 'id,id' for a shared spot. */
+		placeId?: string;
+		/** What to say after a place's name when it is tapped: the way from the chosen home. */
+		placeNotes?: Record<string, string>;
+		/** An own place at most this far from a home is part of the first view. */
+		nearKm?: number;
 		/** The own places in view, told when the map has moved. */
 		onplaces?: (ids: string[]) => void;
 		/**
@@ -62,9 +73,13 @@
 		hoverId,
 		fitKey,
 		coverBottom,
+		tools = { width: 0, height: 0 },
 		label,
 		onselect,
 		onhover,
+		placeId = $bindable(''),
+		placeNotes = {},
+		nearKm = NEAR_PLACE_KM,
 		onplaces,
 		cooperative = false,
 		failedText = m.map_failed()
@@ -73,19 +88,24 @@
 	/** OpenFreeMap's quiet style; its colours are replaced with the app's. */
 	const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 	const PIN_LAYERS = ['pins', 'pins-cluster', 'focus'];
-	const PLACE_LAYERS = ['place-focus', 'place-name', 'own-places', 'places'];
-	/** An own place's disc, as drawn by pin-image.ts. */
-	const DISC_RADIUS = 14;
+	const PLACE_LAYERS = ['place-name', 'own-places', 'place-spots', 'places'];
 	/** How far from a place's mark a tap still counts, for a finger. */
 	const TAP_SLACK = 6;
 	const EDGE = 56;
+	/** Room over a chosen pin, whose tag stands above its spot. */
+	const PIN_ROOM = 40;
+	/** At least this much of the map is used when it fits homes and places above a sheet. */
+	const MIN_VIEW = 120;
+	/** A home's tag and a group's, as pin-image.ts draws them: the paper's size and how far over the spot it ends. */
+	const TAG = { width: 46, height: 26, above: 11 };
+	const GROUP_TAG = { width: 56, height: 38, above: 5 };
 
 	let container: HTMLDivElement;
 	let map: MapLibreMap | null = null;
 	let ready = $state(false);
 	let failed = $state(false);
-	/** The place that was tapped, whose whole name is shown; '' for none. */
-	let placeId = $state('');
+	/** The member has moved the map since it last went to the chosen home. */
+	let touched = false;
 
 	const pinImage: ExpressionSpecification = [
 		'concat',
@@ -103,54 +123,77 @@
 		return pins.features.find((feature) => feature.properties.id === id);
 	}
 
-	function move(options: { center?: [number, number]; zoom?: number }, instant = false) {
-		if (!map) return;
-		const padding = { top: 0, left: 0, right: 0, bottom: coverBottom };
-		if (instant || prefersReducedMotion.current) map.jumpTo({ ...options, padding });
-		else
-			map.easeTo({
-				...options,
-				padding,
-				duration: 300,
-				// Arrives fast and settles, like everything else that moves here.
-				easing: (t) => 1 - Math.pow(1 - t, 3)
-			});
+	/** Glides to a point, which lands in the middle of what the sheet leaves free. */
+	function move(options: { center: [number, number]; zoom?: number }, instant = false) {
+		map?.easeTo({
+			...options,
+			offset: [0, (tools.height + PIN_ROOM - coverBottom) / 2],
+			duration: instant || prefersReducedMotion.current ? 0 : 300,
+			// Arrives fast and settles, like everything else that moves here.
+			easing: (t) => 1 - Math.pow(1 - t, 3)
+		});
 	}
 
-	/**
-	 * The first view: the pins and the own places near them. A map of one home
-	 * stays on that home, and shows the places that happen to be close by.
-	 */
+	let ownPlaces = $derived(places.filter((place) => place.properties.own));
+
+	/** The first view: the pins and the own places near them. */
 	function firstView() {
-		return fitBounds(pins, areas, cooperative ? [] : placesNearPins(places, pins));
+		return fitBounds(pins, areas, placesNearPins(places, pins, nearKm));
 	}
 
 	/** Shows every pin and every own place; without pins the search areas. */
 	export function fitAll() {
-		fitTo(
-			fitBounds(
-				pins,
-				areas,
-				places.filter((place) => place.properties.own)
-			)
-		);
+		fitTo(fitBounds(pins, areas, ownPlaces));
+	}
+
+	/** Shows places together with the chosen home, or without one the middle of the homes. */
+	export function showPlaces(ids: string[]) {
+		const spots = places
+			.filter((place) => ids.includes(place.properties.id))
+			.map((place) => place.geometry.coordinates);
+		const chosen = pinFor(selectedId)?.geometry.coordinates;
+		if (chosen) spots.push(chosen);
+		if (spots.every((spot) => isFree(spot) && !underTools(spot))) return;
+		if (!chosen) {
+			const [[west, south], [east, north]] = fitBounds(pins, areas);
+			spots.push([(west + east) / 2, (south + north) / 2]);
+		}
+		const bounds = boundsOf(spots);
+		if (bounds) fitTo(bounds);
 	}
 
 	function fitTo(bounds: Bounds) {
 		if (!map) return;
+		touched = true;
+		const room = container.clientHeight - fitTop() - MIN_VIEW;
 		map.fitBounds(bounds, {
-			padding: { top: EDGE, left: EDGE, right: EDGE, bottom: EDGE + coverBottom },
+			padding: {
+				top: fitTop(),
+				left: EDGE,
+				right: EDGE,
+				bottom: Math.max(0, Math.min(EDGE + coverBottom, room))
+			},
 			maxZoom: 15,
 			duration: prefersReducedMotion.current ? 0 : 400
 		});
 	}
 
-	/** The own place whose disc is under the pointer. Discs lie over the homes' tags, so they answer first. */
-	function discAt(instance: MapLibreMap, { point }: MapMouseEvent): string | undefined {
-		return places.findLast(
-			({ properties, geometry }) =>
-				properties.own && instance.project(geometry.coordinates).dist(point) <= DISC_RADIUS
-		)?.properties.id;
+	/** Room at the top for a tag, under the buttons there. */
+	const fitTop = () => Math.max(EDGE, tools.height + PIN_ROOM);
+
+	function underTools(spot: [number, number]): boolean {
+		if (!map) return false;
+		const { x, y } = map.project(spot);
+		return x < tools.width + TAP_SLACK && y < tools.height + PIN_ROOM;
+	}
+
+	/** Whether a spot is on the map and not under the sheet. */
+	function isFree(spot: [number, number]): boolean {
+		if (!map) return false;
+		const { x, y } = map.project(spot);
+		return (
+			x >= 0 && y >= 0 && x <= container.clientWidth && y <= container.clientHeight - coverBottom
+		);
 	}
 
 	/** The place whose mark is at the pointer, or close enough to it for a finger. */
@@ -165,15 +208,180 @@
 		return hit ? String(hit.properties.id) : undefined;
 	}
 
+	/** Parts places that share a disc by zooming in; false when they share the spot too. */
+	function partPlaces(instance: MapLibreMap, ids: string[]): boolean {
+		const spots = ownPlaces
+			.filter((place) => ids.includes(place.properties.id))
+			.map((place) => place.geometry.coordinates);
+		const [[west, south], [east, north]] = [
+			[Math.min(...spots.map(([lng]) => lng)), Math.min(...spots.map(([, lat]) => lat))],
+			[Math.max(...spots.map(([lng]) => lng)), Math.max(...spots.map(([, lat]) => lat))]
+		];
+		const apart = instance.project([west, south]).dist(instance.project([east, north]));
+		const zoom = instance.getZoom() + Math.log2(90 / apart);
+		if (zoom > instance.getMaxZoom()) return false;
+		touched = true;
+		move({ center: [(west + east) / 2, (south + north) / 2], zoom });
+		return true;
+	}
+
 	function tellPlaces() {
 		if (!map || !onplaces) return;
-		const view = map.getBounds();
 		onplaces(
-			places
-				.filter((place) => place.properties.own && view.contains(place.geometry.coordinates))
+			ownPlaces
+				.filter((place) => isFree(place.geometry.coordinates))
 				.map((place) => place.properties.id)
 		);
 	}
+
+	/** What the arranged layers show now, so that drawing them does not go round in circles. */
+	const shown: Record<string, string> = {};
+	function show(source: string, features: Feature[]) {
+		const text = JSON.stringify(features);
+		if (shown[source] === text) return;
+		shown[source] = text;
+		const target = map?.getSource<GeoJSONSource>(source);
+		type Data = Parameters<GeoJSONSource['setData']>[0];
+		target?.setData({ type: 'FeatureCollection', features } as Data);
+	}
+
+	/**
+	 * Lays out what depends on where things are on the screen: the chosen and the
+	 * hovered pin, and the own places around the homes' tags.
+	 */
+	function arrange() {
+		if (!map || !ready) return;
+		const instance = map;
+		const tags: TagBox[] = [];
+		const groups: { x: number; y: number }[] = [];
+		const onScreen = instance.queryRenderedFeatures({ layers: ['pins', 'pins-cluster'] });
+		for (const { geometry, layer } of onScreen) {
+			const { coordinates } = geometry as { type: string; coordinates: [number, number] };
+			const at = instance.project(coordinates);
+			const group = layer.id === 'pins-cluster';
+			if (group) groups.push(at);
+			tags.push(tagBox(at, group ? GROUP_TAG : TAG));
+		}
+
+		show(
+			'focus',
+			[
+				[hoverId, 'hover'],
+				[selectedId, 'selected']
+			].flatMap(([id, ring]) => {
+				const pin = id ? pinFor(id) : undefined;
+				if (!pin) return [];
+				let at = instance.project(pin.geometry.coordinates);
+				// On top of a group's tag it would hide the count: it stands on the tag instead.
+				const under = groups.find((group) => overlap(tagBox(at, TAG), tagBox(group, GROUP_TAG)));
+				let { geometry } = pin;
+				if (under) {
+					at = instance.project(pin.geometry.coordinates);
+					at.y = under.y - GROUP_TAG.height;
+					geometry = { type: 'Point', coordinates: instance.unproject(at).toArray() };
+				}
+				tags.push(tagBox(at, TAG));
+				return [{ ...pin, geometry, properties: { ...pin.properties, ring } }];
+			})
+		);
+
+		const tapped = placeId ? placeId.split(',') : [];
+		const byId = new Map(places.map((place) => [place.properties.id, place]));
+		const marks = arrangePlaces(
+			ownPlaces.map(({ properties, geometry }) => {
+				const { x, y } = instance.project(geometry.coordinates);
+				return { id: properties.id, x, y };
+			}),
+			tags,
+			tapped.length === 1 ? tapped[0] : ''
+		).map((mark) => {
+			const first = byId.get(mark.ids[0])!;
+			const off = Math.hypot(mark.disc.x - mark.at.x, mark.disc.y - mark.at.y);
+			const spot = first.geometry.coordinates;
+			return {
+				ids: mark.ids,
+				place: first.properties,
+				spot,
+				at: off > 0 ? instance.unproject([mark.disc.x, mark.disc.y]).toArray() : spot,
+				line: off > LINE_FROM
+			};
+		});
+		show(
+			'own-places',
+			marks.map(({ ids, place, at }) => {
+				const many = ids.length > 1;
+				const named = many ? m.map_places_together({ count: ids.length }) : '';
+				const open = ids.includes(tapped[0]);
+				return {
+					type: 'Feature',
+					properties: {
+						id: ids.join(','),
+						image: many ? `places:${ids.length}` : `place:${place.category}`,
+						// The tapped one has its name on a plate.
+						label: open ? '' : named || place.label,
+						short: open ? '' : named || place.short
+					},
+					geometry: { type: 'Point', coordinates: at }
+				};
+			})
+		);
+		show(
+			'place-lines',
+			marks
+				.filter((mark) => mark.line)
+				.flatMap(({ ids, spot, at }) => [
+					{
+						type: 'Feature',
+						properties: { id: ids.join(',') },
+						geometry: { type: 'LineString', coordinates: [spot, at] }
+					},
+					{
+						type: 'Feature',
+						properties: { id: ids.join(',') },
+						geometry: { type: 'Point', coordinates: spot }
+					}
+				])
+		);
+		const open = tapped.flatMap((id) => byId.get(id) ?? []);
+		show(
+			'place-focus',
+			open.slice(0, 1).map(({ properties, geometry }) => ({
+				type: 'Feature',
+				properties: {
+					id: placeId,
+					name: open
+						.map(({ properties: { id, name } }) =>
+							[name, placeNotes[id]].filter(Boolean).join(' · ')
+						)
+						.join('\n')
+				},
+				geometry: {
+					type: 'Point',
+					coordinates:
+						marks.find((mark) => mark.ids.includes(properties.id))?.at ?? geometry.coordinates
+				}
+			}))
+		);
+	}
+
+	type Feature = {
+		type: string;
+		properties: Record<string, unknown>;
+		geometry: { type: string; coordinates: unknown };
+	};
+
+	function tagBox({ x, y }: { x: number; y: number }, tag: typeof TAG): TagBox {
+		const bottom = y - tag.above;
+		return {
+			left: x - tag.width / 2,
+			right: x + tag.width / 2,
+			top: bottom - tag.height,
+			bottom
+		};
+	}
+
+	const overlap = (a: TagBox, b: TagBox) =>
+		a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 	onMount(() => {
 		let removed = false;
@@ -197,6 +405,8 @@
 				places: { 'circle-color': tokens.surface, 'circle-stroke-color': tokens.muted },
 				'places-label': { ...name, 'text-color': tokens.muted },
 				'own-places': name,
+				'place-lines': { 'line-color': tokens.accent },
+				'place-spots': { 'circle-color': tokens.accent, 'circle-stroke-color': tokens.bg },
 				'place-name': { 'text-color': tokens.text }
 			};
 			for (const [layer, properties] of Object.entries(colours)) {
@@ -246,7 +456,7 @@
 				style: STYLE_URL,
 				bounds: firstView(),
 				fitBoundsOptions: {
-					padding: { top: EDGE, left: EDGE, right: EDGE, bottom: EDGE },
+					padding: { top: fitTop(), left: EDGE, right: EDGE, bottom: EDGE },
 					maxZoom: 15
 				},
 				attributionControl: false,
@@ -315,6 +525,8 @@
 					clusterProperties: { best: ['max', ['get', 'score']] }
 				});
 				instance.addSource('focus', { type: 'geojson', data: empty });
+				instance.addSource('own-places', { type: 'geojson', data: empty });
+				instance.addSource('place-lines', { type: 'geojson', data: empty });
 				instance.addSource('place-focus', { type: 'geojson', data: empty });
 
 				// The search radius: where "too far" begins.
@@ -333,8 +545,8 @@
 					type: 'symbol',
 					source: 'area-centers',
 					layout: {
+						// Hidden under a home's tag or a place's disc, rather than sticking out behind it.
 						'icon-image': 'area-key',
-						'icon-allow-overlap': true,
 						'text-field': ['get', 'name'],
 						'text-font': textFont,
 						'text-size': 12 * scale,
@@ -351,7 +563,6 @@
 					id: 'places',
 					type: 'circle',
 					source: 'places',
-					filter: ['!', ['get', 'own']],
 					paint: {
 						'circle-radius': 4.5,
 						'circle-stroke-width': 1.5
@@ -361,7 +572,6 @@
 					id: 'places-label',
 					type: 'symbol',
 					source: 'places',
-					filter: ['!', ['get', 'own']],
 					minzoom: 13,
 					layout: {
 						'text-field': ['get', 'label'],
@@ -375,9 +585,44 @@
 						'text-halo-width': 1.5
 					}
 				});
+				// The household's own places lie under the homes' tags; arrange() moves a
+				// disc that a tag would cover, with a line back to its spot.
+				instance.addLayer({
+					id: 'place-lines',
+					type: 'line',
+					source: 'place-lines',
+					paint: { 'line-width': 1.5 }
+				});
+				instance.addLayer({
+					id: 'place-spots',
+					type: 'circle',
+					source: 'place-lines',
+					filter: ['==', ['geometry-type'], 'Point'],
+					paint: { 'circle-radius': 3, 'circle-stroke-width': 1.5 }
+				});
+				instance.addLayer({
+					id: 'own-places',
+					type: 'symbol',
+					source: 'own-places',
+					layout: {
+						'icon-image': ['get', 'image'],
+						'icon-allow-overlap': true,
+						'text-field': ['step', ['zoom'], ['get', 'short'], 14, ['get', 'label']],
+						'text-font': textFont,
+						'text-size': 13 * scale,
+						'text-max-width': 9,
+						// The name moves to whichever side has room for it, clear of the homes.
+						'text-variable-anchor': ['top', 'left', 'right', 'bottom'],
+						'text-radial-offset': ems(17, 13),
+						'text-justify': 'auto',
+						'text-optional': true
+					},
+					paint: {
+						'text-halo-width': 2
+					}
+				});
 				const tagLayout = {
 					'icon-allow-overlap': true,
-					'icon-ignore-placement': true,
 					// Pins keep the way the scores rank, the best on top.
 					'symbol-sort-key': [
 						'coalesce',
@@ -393,7 +638,7 @@
 					filter: ['has', 'point_count'],
 					layout: {
 						...tagLayout,
-						// Above its point like a single pin, so an own place there leaves the count readable.
+						// Above its point like a single pin.
 						'icon-anchor': 'bottom',
 						'icon-image': [
 							'concat',
@@ -415,31 +660,6 @@
 						'icon-anchor': 'bottom'
 					}
 				});
-				// The household's own places lie over the pins, named at every zoom:
-				// a cluster would otherwise cover the workplace in the middle of town.
-				instance.addLayer({
-					id: 'own-places',
-					type: 'symbol',
-					source: 'places',
-					filter: ['get', 'own'],
-					layout: {
-						'icon-image': ['concat', 'place:', ['get', 'category']],
-						'icon-allow-overlap': true,
-						'icon-ignore-placement': true,
-						'text-field': ['get', 'label'],
-						'text-font': textFont,
-						'text-size': 13 * scale,
-						'text-max-width': 9,
-						// The name moves to whichever side has room for it.
-						'text-variable-anchor': ['top', 'left', 'right', 'bottom'],
-						'text-radial-offset': ems(17, 13),
-						'text-justify': 'auto',
-						'text-optional': true
-					},
-					paint: {
-						'text-halo-width': 2
-					}
-				});
 				// The selected and the hovered pin, drawn again on top with their ring.
 				instance.addLayer({
 					id: 'focus',
@@ -447,7 +667,6 @@
 					source: 'focus',
 					layout: {
 						'icon-allow-overlap': true,
-						'icon-ignore-placement': true,
 						'icon-anchor': 'bottom',
 						'icon-image': [
 							'concat',
@@ -457,17 +676,7 @@
 						] as unknown as ExpressionSpecification
 					}
 				});
-				// The place that was tapped, on top of everything with its whole name.
-				instance.addLayer({
-					id: 'place-focus',
-					type: 'symbol',
-					source: 'place-focus',
-					layout: {
-						'icon-image': ['case', ['get', 'own'], ['concat', 'place:', ['get', 'category']], ''],
-						'icon-allow-overlap': true,
-						'icon-ignore-placement': true
-					}
-				});
+				// The whole name of the place that was tapped, on top of everything.
 				instance.addLayer({
 					id: 'place-name',
 					type: 'symbol',
@@ -481,25 +690,32 @@
 						'text-field': ['get', 'name'],
 						'text-font': textFont,
 						'text-size': 14 * scale,
-						'text-max-width': 12,
-						'text-anchor': 'top',
-						'text-offset': [0, ems(22, 14)],
+						'text-max-width': 14,
+						'text-variable-anchor': ['top', 'bottom', 'right', 'left'],
+						'text-radial-offset': ems(22, 14),
 						'text-allow-overlap': true,
 						'text-ignore-placement': true
 					}
 				});
 				colourOwnLayers();
-				instance.on('moveend', tellPlaces);
+				instance.on('moveend', () => {
+					tellPlaces();
+					arrange();
+				});
+				// Once everything is drawn the homes' tags are where they will stay.
+				instance.on('idle', arrange);
+				for (const start of ['dragstart', 'zoomstart'] as const)
+					instance.on(start, (event) => {
+						if (event.originalEvent) touched = true;
+					});
 				ready = true;
 			});
 
 			instance.on('click', (event: MapMouseEvent) => {
-				const disc = discAt(instance, event);
-				const [hit] = disc
-					? []
-					: instance.queryRenderedFeatures(event.point, { layers: PIN_LAYERS });
-				// Beside a disc a home comes first. A place only says its name and leaves the chosen home as it is.
-				const place = disc ?? (hit ? undefined : placeAt(instance, event));
+				const [hit] = instance.queryRenderedFeatures(event.point, { layers: PIN_LAYERS });
+				// A home comes first. A place only says its name and leaves the chosen home as it is.
+				const place = hit ? undefined : placeAt(instance, event);
+				if (place?.includes(',') && partPlaces(instance, place.split(','))) return;
 				placeId = place && place !== placeId ? place : '';
 				if (place) return;
 				if (!hit) return onselect('');
@@ -510,6 +726,7 @@
 						.getSource<GeoJSONSource>('pins')!
 						.getClusterExpansionZoom(Number(hit.properties.cluster_id))
 						.then((zoom) => {
+							touched = true;
 							if (geometry.type === 'Point') move({ center: geometry.coordinates, zoom });
 						});
 					return;
@@ -518,9 +735,7 @@
 			});
 
 			instance.on('mousemove', (event: MapMouseEvent) => {
-				const [hit] = discAt(instance, event)
-					? []
-					: instance.queryRenderedFeatures(event.point, { layers: PIN_LAYERS });
+				const [hit] = instance.queryRenderedFeatures(event.point, { layers: PIN_LAYERS });
 				instance.getCanvas().style.cursor = hit || placeAt(instance, event) ? 'pointer' : '';
 				onhover(hit && hit.layer.id !== 'pins-cluster' ? String(hit.properties.id) : '');
 			});
@@ -537,32 +752,39 @@
 		};
 	});
 
-	// The pins follow the sliders and filters.
+	// The pins follow the sliders and filters. The chosen home is drawn on its own,
+	// so it is not also counted in a group behind it.
 	$effect(() => {
 		if (!ready || !map) return;
-		map.getSource<GeoJSONSource>('pins')?.setData(pins);
+		map.getSource<GeoJSONSource>('pins')?.setData({
+			...pins,
+			features: pins.features.filter((pin) => pin.properties.id !== selectedId)
+		});
 	});
 
+	// The default places; the own ones are laid out by arrange().
 	$effect(() => {
 		if (!ready || !map) return;
 		map.getSource<GeoJSONSource>('places')?.setData({
 			type: 'FeatureCollection',
-			features: places
+			features: places.filter((place) => !place.properties.own)
 		});
+	});
+
+	$effect(() => {
+		void [ready, places, coverBottom];
 		untrack(tellPlaces);
 	});
 
-	// A tapped place shows its whole name, in place of its usual mark.
+	$effect(() => {
+		void [ready, pins, places, placeId, placeNotes, selectedId, hoverId];
+		untrack(arrange);
+	});
+
+	// A tapped default place has its name on the plate instead.
 	$effect(() => {
 		if (!ready || !map) return;
-		const id = placeId;
-		map.getSource<GeoJSONSource>('place-focus')?.setData({
-			type: 'FeatureCollection',
-			features: places.filter((place) => place.properties.id === id)
-		});
-		const other: ExpressionSpecification = ['!=', ['get', 'id'], id];
-		map.setFilter('own-places', ['all', ['get', 'own'], other]);
-		map.setFilter('places-label', ['all', ['!', ['get', 'own']], other]);
+		map.setFilter('places-label', ['!=', ['get', 'id'], placeId]);
 	});
 
 	// A mark and a ring at each search area's center.
@@ -579,35 +801,29 @@
 		});
 	});
 
-	// The selected pin and the hovered one wear a ring.
-	$effect(() => {
-		if (!ready || !map) return;
-		const features = [
-			[hoverId, 'hover'],
-			[selectedId, 'selected']
-		].flatMap(([id, ring]) => {
-			const pin = id ? pinFor(id) : undefined;
-			return pin ? [{ ...pin, properties: { ...pin.properties, ring } }] : [];
-		});
-		map.getSource<GeoJSONSource>('focus')?.setData({
-			type: 'FeatureCollection',
-			features
-		});
-	});
-
 	// Selecting a pin, here or from the list, eases the map to it.
 	let movedTo = '';
+	let movedCover = 0;
 	let movedBefore = false;
 	$effect(() => {
 		const id = selectedId;
-		if (!ready || !map) return;
+		const cover = coverBottom;
+		// A map of one home opens on it and its places, and stays there.
+		if (!ready || !map || cooperative) return;
 		const pin = id ? untrack(() => pinFor(id)) : undefined;
 		if (!pin) {
 			movedTo = '';
 			return;
 		}
-		if (movedTo === id) return;
+		if (movedTo === id) {
+			// The sheet got its height, or the travel times: the home moves along above it.
+			if (cover !== movedCover && !touched) move({ center: pin.geometry.coordinates });
+			movedCover = cover;
+			return;
+		}
 		movedTo = id;
+		movedCover = cover;
+		touched = false;
 		// A selection that came with the page (the way back from a listing) is
 		// there from the start; only later ones glide.
 		const instant = !movedBefore;

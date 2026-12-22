@@ -390,7 +390,10 @@
 		<p class="success" role="status">{m.place_edited({ name: form.edited })}</p>
 	{/if}
 	{#if form && 'added' in form && form.added}
-		<p class="success" role="status">{m.place_added({ name: form.added })}</p>
+		<p class="success" role="status">
+			{m.place_added({ name: form.added })}
+			<a href="{resolve('/(app)')}?layout=map">{m.place_added_map()}</a>
+		</p>
 	{/if}
 
 	{#if !full}
