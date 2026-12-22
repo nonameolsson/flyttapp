@@ -11,6 +11,8 @@
 	import InboxLink from '#lib/notifications/InboxLink.svelte';
 	import { rememberLandlordNames } from '#lib/listings/labels.ts';
 	import { pageMove } from '#lib/motion/page-transition.ts';
+	import TabIcon, { type TabIconName } from '#lib/nav/TabIcon.svelte';
+	import { hidesTabs, topBar } from '#lib/nav/top-bar.ts';
 	import FailureSlip from '#lib/optimistic/FailureSlip.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import HouseKey from '#lib/theme/HouseKey.svelte';
@@ -38,20 +40,63 @@
 	type Link = {
 		route: '/(app)' | '/(app)/search' | '/(app)/finances' | '/(app)/settings' | '/(app)/admin';
 		label: () => string;
+		icon: TabIconName;
 	};
 
 	const links: Link[] = $derived([
-		{ route: '/(app)', label: () => m.nav_home() },
-		{ route: '/(app)/search', label: () => m.nav_search() },
-		{ route: '/(app)/finances', label: () => m.nav_finances() },
-		{ route: '/(app)/settings', label: () => m.nav_settings() },
+		{ route: '/(app)', label: () => m.nav_home(), icon: 'home' },
+		{ route: '/(app)/search', label: () => m.nav_search(), icon: 'search' },
+		{ route: '/(app)/finances', label: () => m.nav_finances(), icon: 'finances' },
+		{ route: '/(app)/settings', label: () => m.nav_settings(), icon: 'settings' },
 		// Only admins see the admin tab; the page itself checks again.
-		...(data.isAdmin ? [{ route: '/(app)/admin' as const, label: () => m.nav_admin() }] : [])
+		...(data.isAdmin
+			? [{ route: '/(app)/admin' as const, label: () => m.nav_admin(), icon: 'admin' as const }]
+			: [])
 	]);
 
 	// The tab the user is heading to. It lights up the moment it is tapped, so
 	// the tap is answered before the next page's data arrives.
 	const shownRoute = $derived(navigating.to?.route.id ?? page.route.id);
+
+	// A phone's top bar: the page's title and the way back (src/lib/nav/top-bar.ts).
+	const bar = $derived(page.error ? null : topBar(page.route.id, page.data));
+	/** The page's own heading has scrolled up under the bar, which then says it. */
+	let headingPassed = $state(false);
+	const namesParent = $derived(!!bar?.ownHeading && !headingPassed);
+
+	function headingWatch(main: HTMLElement) {
+		$effect(() => {
+			void page.url.pathname;
+			headingPassed = false;
+			const heading = bar?.ownHeading ? main.querySelector('h1') : null;
+			if (!heading) return;
+			const observer = new IntersectionObserver(
+				([entry]) => {
+					const top = entry.rootBounds?.top ?? 0;
+					headingPassed = !entry.isIntersecting && entry.boundingClientRect.top < top;
+				},
+				// The bar covers this much of the screen.
+				{ rootMargin: '-52px 0px 0px' }
+			);
+			observer.observe(heading);
+			return () => observer.disconnect();
+		});
+	}
+
+	/** The page this one was opened from by a tap, while it is the one before in the history. */
+	let openedFrom: string | null = null;
+
+	/**
+	 * Back to the page this one was opened from is a real step back, so a list
+	 * is where the member left it. From a notification or a shared link there
+	 * is no such page, and the arrow is a plain link.
+	 */
+	function goBack(event: MouseEvent & { currentTarget: HTMLAnchorElement }) {
+		if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		if (openedFrom !== event.currentTarget.pathname) return;
+		event.preventDefault();
+		history.back();
+	}
 
 	// Page transitions (DESIGN.md, Motion): the header stays, the page under it
 	// slides or crossfades. A listing's street sign travels from its key tag
@@ -113,7 +158,9 @@
 
 	// A page shown from memory catches up with the server, and the pages one tap
 	// away are fetched ahead (src/lib/instant/).
-	afterNavigate(({ to }) => {
+	afterNavigate(({ from, to, type }) => {
+		const opened = type === 'link' && from?.url.pathname !== to?.url.pathname;
+		openedFrom = opened ? (from?.url.pathname ?? null) : null;
 		if (to) void pageOpened(to.url);
 	});
 
@@ -162,15 +209,33 @@
 
 <a class="skip-link" href="#content">{m.nav_skip_link()}</a>
 
-<header class="app-header">
+<!-- One header, two layouts (app.css): on a wide screen the app's name over a
+     row of tabs, on a phone the page's title, with the tabs at the bottom. -->
+<header class="app-header" data-no-tabs={hidesTabs(page.route.id) || undefined}>
 	<div class="bar">
-		<a href={resolve('/(app)')} class="brand"><HouseKey lit={glow.lit} />{m.app_name()}</a>
+		{#if bar?.back}
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in top-bar.ts -->
+			<a class="bar-back" href={bar.back.href} aria-label={bar.back.label} onclick={goBack}>
+				<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+					<path d="M19.5 12H5M11 5.5 4.5 12l6.5 6.5" />
+				</svg>
+				{#if namesParent}<span>{bar.back.label}</span>{/if}
+			</a>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+		{/if}
+		<a href={resolve('/(app)')} class="brand" class:titled={bar} class:gives-way={bar?.back}>
+			<HouseKey lit={glow.lit} /><span class="brand-name">{m.app_name()}</span>
+		</a>
+		{#if bar && !namesParent}
+			<!-- The page's heading says the same to a screen reader. -->
+			<span class="bar-title" aria-hidden="true">{bar.title}</span>
+		{/if}
 		<div class="bar-end">
 			<InboxLink
 				unread={data.unreadNotifications}
 				current={page.route.id === '/(app)/notifications'}
 			/>
-			<form method="POST" action="/logout" class="inline">
+			<form method="POST" action="/logout" class="inline sign-out-link">
 				<button type="submit" class="link">{m.nav_sign_out()}</button>
 			</form>
 		</div>
@@ -183,6 +248,7 @@
 				aria-current={isIn(page.route.id, link.route) ? 'page' : undefined}
 				data-active={isIn(shownRoute, link.route) || undefined}
 			>
+				<TabIcon name={link.icon} />
 				{link.label()}
 				{#if link.route === '/(app)/settings' && whatsNew.count > 0}
 					<span class="tab-new" aria-hidden="true"></span>
@@ -197,7 +263,12 @@
 	{/if}
 </header>
 
-<main id="content" tabindex="-1">
+<main
+	id="content"
+	tabindex="-1"
+	data-title-in-bar={(bar && !bar.ownHeading) || undefined}
+	{@attach headingWatch}
+>
 	<!-- Offers the next setup step for this device on the feed only, not on every page. -->
 	{#if page.route.id === '/(app)'}<SetupNudge />{/if}
 	{@render children()}

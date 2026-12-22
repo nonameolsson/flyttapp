@@ -4,7 +4,7 @@
 	import { tick } from 'svelte';
 	import { layoutRows, type CompareGroupKey } from '#lib/listings/compare-rows.ts';
 	import type { CompareClaim } from '#lib/listings/compare-summary.ts';
-	import { COMPARE_PARAM } from '#lib/listings/compare.ts';
+	import { compareBackHref } from '#lib/nav/top-bar.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ActionData, PageProps } from './$types';
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
@@ -115,13 +115,8 @@
 </svelte:head>
 
 <p class="back">
-	<a
-		href="{resolve('/(app)')}?view=saved&{COMPARE_PARAM}={data.columns
-			.map((column) => column.id)
-			.join(',')}"
-	>
-		{m.compare_back()}
-	</a>
+	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in top-bar.ts -->
+	<a href={compareBackHref(data.columns)}>{m.compare_back()}</a>
 </p>
 <h1>{m.compare_title()}</h1>
 

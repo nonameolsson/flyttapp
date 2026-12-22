@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Improved — Flikarna sitter längst ner i mobilen
+
+På mobilen når du flikarna med tummen längst ner på skärmen, och raden högst upp är hälften så hög.
+
+Högst upp står sidans namn, med en pil tillbaka när du har öppnat något. Pilen tar dig till samma ställe i listan som du lämnade. Logga ut finns under Inställningar > Konto. På datorn är allt som förut.
+
+Spec: 9.
+
 ## 2026-12-22 — Added — Bilder från visningen
 
 Ta bilder direkt i checklistan under visningen, så ser ni dem båda och hittar dem igen när ni sätter betyg.

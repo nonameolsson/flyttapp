@@ -187,6 +187,13 @@
 		margin-top: 0.25rem;
 	}
 
+	/* The top bar shows the heading there, so the content starts by itself. */
+	@media (max-width: 39.99rem) {
+		.section-content {
+			margin-top: 0.75rem;
+		}
+	}
+
 	@media (min-width: 64rem) {
 		.sections {
 			display: grid;
