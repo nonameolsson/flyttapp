@@ -309,6 +309,8 @@
 
 <section id="links" aria-labelledby="links-title">
 	<h2 id="links-title" class="section-title">{m.summary_links_title()}</h2>
+	<!-- Says that a link was copied: the button's own new text may not be read out. -->
+	<p class="visually-hidden" role="status">{copied ? m.summary_link_copied() : ''}</p>
 	{#if data.links.length === 0}
 		<p class="muted">{m.summary_links_none()}</p>
 	{:else}
@@ -318,7 +320,9 @@
 				{@const isNew = form && 'created' in form && form.created === link.id}
 				<li class="share-link" class:ended={state !== 'active'} class:fresh={isNew}>
 					<div class="share-link-head">
-						<h3 class="share-link-title">{link.label ?? m.summary_link_untitled()}</h3>
+						<h3 class="share-link-title" id="link-title-{link.id}">
+							{link.label ?? m.summary_link_untitled()}
+						</h3>
 						<span class="stamp" class:status={state === 'active'}>
 							{state === 'active'
 								? m.summary_link_active()
@@ -363,15 +367,28 @@
 						<div class="share-link-url">
 							<label class="visually-hidden" for="url-{link.id}">{m.summary_link_url()}</label>
 							<input id="url-{link.id}" class="url" value={link.url} readonly />
-							<button type="button" class="secondary" onclick={() => copy(link)}>
+							<button
+								type="button"
+								class="secondary"
+								aria-describedby="link-title-{link.id}"
+								onclick={() => copy(link)}
+							>
 								{copied === link.id ? m.summary_link_copied() : m.summary_link_copy()}
 							</button>
 						</div>
 					{/if}
 					<div class="share-link-actions">
 						{#if state === 'active'}
-							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the full share URL -->
-							<a href={link.url} target="_blank" rel="noopener">{m.summary_link_open()}</a>
+							<!-- eslint-disable svelte/no-navigation-without-resolve -- the full share URL -->
+							<a
+								href={link.url}
+								target="_blank"
+								rel="noopener"
+								aria-describedby="link-title-{link.id}"
+							>
+								{m.summary_link_open()}
+							</a>
+							<!-- eslint-enable svelte/no-navigation-without-resolve -->
 							<form
 								method="POST"
 								action="?/revoke"
@@ -382,7 +399,12 @@
 								}}
 							>
 								<input type="hidden" name="id" value={link.id} />
-								<button type="submit" class="danger" disabled={pending === `revoke-${link.id}`}>
+								<button
+									type="submit"
+									class="danger"
+									aria-describedby="link-title-{link.id}"
+									disabled={pending === `revoke-${link.id}`}
+								>
 									{m.summary_link_revoke()}
 								</button>
 							</form>
@@ -394,7 +416,12 @@
 								use:enhance={submitting(`remove-${link.id}`)}
 							>
 								<input type="hidden" name="id" value={link.id} />
-								<button type="submit" class="link" disabled={pending === `remove-${link.id}`}>
+								<button
+									type="submit"
+									class="link"
+									aria-describedby="link-title-{link.id}"
+									disabled={pending === `remove-${link.id}`}
+								>
 									{m.summary_link_delete()}
 								</button>
 							</form>

@@ -16,6 +16,7 @@
 	} from '#lib/finance/finance.ts';
 	import { employmentLabel, formatWhole } from '#lib/finance/summary.ts';
 	import '#lib/finance/finance.css';
+	import { keptOpen } from '#lib/kept-open.ts';
 	import { formatNumber, formatRent } from '#lib/listings/labels.ts';
 	import { travellingMark } from '#lib/motion/tab-mark.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -79,6 +80,8 @@
 		if (answer !== undefined) return answer;
 		return form && 'member' in form && form.member === memberId ? form : null;
 	}
+
+	const stayOpen = keptOpen();
 
 	function nameOf(member: { display_name: string | null; email: string }): string {
 		return member.display_name || member.email;
@@ -371,7 +374,7 @@
 
 				<details
 					class="part finance-more"
-					open={Boolean(stored?.pets || stored?.smoking != null || hasErrors) || undefined}
+					open={stayOpen(member.id, Boolean(stored?.pets || stored?.smoking != null || hasErrors))}
 				>
 					<summary>
 						{isYou ? m.finances_more() : m.finances_more_named({ name: nameOf(member) })}

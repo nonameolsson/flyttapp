@@ -256,6 +256,11 @@
 			gap: 0.1rem;
 		}
 
+		.fields dt code {
+			overflow-wrap: anywhere;
+			white-space: normal;
+		}
+
 		.fields dd {
 			margin-bottom: 0.5rem;
 		}

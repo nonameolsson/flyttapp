@@ -3,6 +3,7 @@
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import type { CostField } from '#lib/costs.ts';
+	import { keptOpen } from '#lib/kept-open.ts';
 	import { formatNumber } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -24,6 +25,7 @@
 	} = $props();
 
 	const save = new Autosave();
+	const stayOpen = keptOpen();
 
 	let answer = $derived<object | null | undefined>(save.answer === undefined ? form : save.answer);
 	let errors = $derived<Partial<Record<CostField, true>>>(
@@ -41,7 +43,7 @@
 	}
 </script>
 
-<details class="cost-adjust" open={wrong || undefined}>
+<details class="cost-adjust" open={stayOpen('costs', wrong)}>
 	<summary>{m.cost_adjust()}</summary>
 	<form method="POST" action="?/costs" novalidate use:enhance={save.submit} {@attach save.form}>
 		<p class="muted small">{m.cost_adjust_note()}{note ? ` ${note}` : ''}</p>

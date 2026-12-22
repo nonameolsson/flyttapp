@@ -197,8 +197,10 @@ fieldset.plain legend {
 	scroll-margin-top: 1rem;
 }
 
-/* Income and savings side by side, also on a phone: two short figures */
-.money-pair {
+/* Income and savings share a row where each has room for a six-figure amount
+   beside its unit: else they stack (most phones, or enlarged text). */
+.pair.money-pair {
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
 	gap: 0.3rem 0.6rem;
 }
 
@@ -214,12 +216,6 @@ fieldset.plain legend {
 
 .money-pair .field label {
 	align-self: end;
-}
-
-@media (max-width: 22.49rem) {
-	.money-pair {
-		grid-template-columns: minmax(0, 1fr);
-	}
 }
 
 .finance-page .money-hint {
@@ -594,12 +590,13 @@ fieldset.plain legend {
 
 .share-link-url {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 0.5rem;
 	align-items: stretch;
 }
 
 .share-link-url input.url {
-	flex: 1;
+	flex: 1 1 10rem;
 	min-width: 0;
 	font-size: 0.85rem;
 	color: var(--color-muted);
@@ -730,6 +727,8 @@ main.shared {
 }
 
 .check-row {
+	/* Under the tick box's label; no indent once large text needs the width. */
+	--indent: clamp(0px, 100vw - 18rem, 1.75rem);
 	padding: 0.5rem 0;
 	border-bottom: 1px solid var(--color-border);
 }
@@ -782,11 +781,11 @@ main.shared {
 }
 
 .check-hint {
-	margin: 0 0 0 1.75rem;
+	margin: 0 0 0 var(--indent);
 }
 
 .check-more {
-	margin-left: 1.75rem;
+	margin-left: var(--indent);
 }
 
 .check-more > summary,
@@ -801,7 +800,7 @@ main.shared {
 
 .check-more .pair {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
 	gap: 0.5rem 0.75rem;
 	padding: 0.25rem 0 0.5rem;
 }

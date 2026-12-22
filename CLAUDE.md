@@ -230,7 +230,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   one at a time, and the keyboard's place goes back to the button, or to the
   answer (`data-answer`) when the button is gone. Ask first with `confirmed()`
   before anything that cannot be undone. A `<details>` around a form binds its
-  `open`, or it folds while the form is sent. `admin-dates.ts` writes the dates.
+  `open`, or it folds while the form is sent. A
+  `<details>` that a page opens on a condition takes `keptOpen()`
+  (`src/lib/kept-open.ts`), so it never folds under the member. `admin-dates.ts` writes the dates.
   Admin > Hushåll edits areas with the members' `AreaForm.svelte` (its `admin`
   prop).
 - `src/lib/finance/`: finance forms, summary options and the landlord summary
