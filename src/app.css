@@ -740,15 +740,16 @@ a {
 
 .inbox-count {
 	position: absolute;
-	/* Beside the bell's shoulder, so "9+" does not hide the bell. */
+	/* Capped, as the bar does not grow with enlarged text and the count would
+	   leave the screen. Beside the bell's shoulder, so "9+" does not hide the bell. */
 	top: 0;
-	left: 1.6rem;
-	min-width: 1.15rem;
+	left: min(1.6rem, 26px);
+	min-width: min(1.15rem, 24px);
 	padding: 0.05rem 0.2rem;
 	box-sizing: border-box;
 	font-family: var(--font-carbon);
 	font-weight: 700;
-	font-size: 0.72rem;
+	font-size: min(0.72rem, 15px);
 	line-height: 1;
 	text-align: center;
 	color: var(--color-action-text);
@@ -1274,6 +1275,19 @@ textarea:focus-visible {
 
 textarea {
 	resize: vertical;
+}
+
+/* iPhone sizes its own date and time fields without the padding and border, so
+   they grew out of the card. Without the native look they follow the rules
+   above; an empty one keeps its height, and the value starts at the left. */
+input:is([type='date'], [type='time'], [type='datetime-local'], [type='month']) {
+	appearance: none;
+	min-width: 0;
+	min-height: calc(1lh + 1.1rem + 2px);
+}
+
+input::-webkit-date-and-time-value {
+	text-align: left;
 }
 
 select {
@@ -3551,8 +3565,39 @@ fieldset.reminder-hours legend {
 	gap: 0.25rem;
 }
 
-.settings-sheet .also {
+.settings-sheet .also,
+.settings-sheet .card > p {
 	margin: 0;
+}
+
+.settings-sheet .card > p + h2 {
+	margin-top: 0.5rem;
+}
+
+/* A group of choices is labelled like a field: the capitals are the headings'. */
+.settings-sheet fieldset.reminder-hours legend {
+	font-size: 1rem;
+	letter-spacing: 0.02em;
+	text-transform: none;
+}
+
+.settings-sheet .paused {
+	display: grid;
+	justify-items: start;
+	gap: 0.5rem;
+}
+
+.settings-sheet .paused :is(p, form) {
+	margin: 0;
+}
+
+/* The link in the save slip leads to the field: its label comes along. */
+.settings-sheet .field :is(input, select) {
+	scroll-margin-top: 2.5rem;
+}
+
+.settings-sheet .pair[hidden] {
+	display: none;
 }
 
 .reminder-hours .chips {
@@ -3662,6 +3707,13 @@ hr.perforation {
 .threshold-output {
 	min-width: 2.5rem;
 	font-size: 1.35rem;
+	white-space: nowrap;
+}
+
+.threshold-output .of {
+	margin-left: 0.3em;
+	font-size: 0.875rem;
+	color: var(--color-muted);
 }
 
 .slider-row input[type='range'] {
@@ -3670,7 +3722,9 @@ hr.perforation {
 }
 
 #threshold-hint .stamp {
-	margin-left: 0.25rem;
+	display: block;
+	width: fit-content;
+	margin: 0.4rem 0 0.25rem;
 	font-size: 0.75rem;
 }
 
@@ -3860,6 +3914,26 @@ hr.perforation {
 	position: sticky;
 	bottom: var(--dock);
 	z-index: 2;
+}
+
+/* Nothing to say yet. Still in the page, so what comes is read out. */
+.save-bar.resting {
+	padding: 0;
+	border: 0;
+	background: none;
+}
+
+.save-bar.resting .save-status {
+	min-height: 0;
+}
+
+/* The slip covers the lower edge while it floats: a field in focus stops above it. */
+:root:has(.save-bar.floating) {
+	scroll-padding-bottom: calc(var(--dock) + 4rem);
+}
+
+:root:has(.save-bar.floating .save-errors) {
+	scroll-padding-bottom: calc(var(--dock) + 7.5rem);
 }
 
 .save-row {

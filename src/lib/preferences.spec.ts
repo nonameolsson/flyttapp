@@ -128,6 +128,19 @@ describe('parseAlertForm', () => {
 		});
 	});
 
+	it('turns quiet hours off with the box unticked, whatever the times hold', () => {
+		const form = alertForm({ quiet_hours: 'off', quiet_hours_start: '' });
+		const off = parseAlertForm(form);
+		expect(off.ok && [off.value.quiet_hours_start, off.value.quiet_hours_end]).toEqual([
+			'00:00',
+			'00:00'
+		]);
+
+		// Ticked, the box is sent after the hidden "off".
+		form.append('quiet_hours', 'on');
+		expect(parseAlertForm(form)).toMatchObject({ errors: { quiet_hours_start: 'invalid' } });
+	});
+
 	it('reads what to be told of the other member’s changes and refuses an unknown choice', () => {
 		const result = parseAlertForm(alertForm({ notify_status_changes: 'important' }));
 		expect(result.ok && result.value.notify_status_changes).toBe('important');

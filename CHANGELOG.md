@@ -14,6 +14,14 @@ När ni har sökt en bostad står er ansökan först, och knappen Klistra in sva
 
 Spec: 7.2, 7.5, 7.15.
 
+## 2026-12-22 — Improved — Enklare att välja vilka notiser du får
+
+Under Inställningar > Notiser väljer du nu rakt på sak: en notis per bostad, en sammanfattning om dagen eller båda.
+
+Är notiserna av på telefonen slår du på dem direkt på sidan. Tysta timmar stänger du av med en ruta, och sammanfattningen skickas på en hel timme. Fält för tid och datum ryms i sina rutor på iPhone, i hela appen. Får en ändring inget svar säger sidan till, så att du kan försöka igen.
+
+Spec: 7.4. Page: /settings.
+
 ## 2026-12-22 — Improved — Nyheter i korthet
 
 Det du inte har läst ligger överst under Nyheter, och äldre nyheter är hopfällda så att sidan går snabbt att titta igenom.
