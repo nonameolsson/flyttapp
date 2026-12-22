@@ -80,6 +80,8 @@
 	import ReplyReader from './ReplyReader.svelte';
 	import SummaryNote from './SummaryNote.svelte';
 	import Fold from './Fold.svelte';
+	import RentComparison from './RentComparison.svelte';
+	import RentRules from './RentRules.svelte';
 	import { agreement, ratingOffer, ratingValues } from '#lib/ratings.ts';
 	import { markNotificationsOpened } from '#lib/notifications/read.ts';
 	import { afterNavigate } from '$app/navigation';
@@ -106,6 +108,8 @@
 		area: false,
 		cost: false,
 		moveIn: false,
+		compare: false,
+		rules: false,
 		notes: false,
 		rating: false
 	});
@@ -160,6 +164,8 @@
 	let replyFold = $state<FoldHandle>();
 	let costFold = $state<FoldHandle>();
 	let travelFold = $state<FoldHandle>();
+	let compareFold = $state<FoldHandle>();
+	let rulesFold = $state<FoldHandle>();
 	let factsFold = $state<FoldHandle>();
 	let changesTitle = $state<HTMLElement>();
 	let ratingFold = $state<FoldHandle>();
@@ -353,6 +359,28 @@
 	// landlord's rule (spec 7.2, 7.5).
 	let cost = $derived(monthlyCost(listing, data.costs));
 	let check = $derived(rentCheck(listing.rent_sek, data.rentLimit));
+
+	// The rent beside that of similar homes (spec 7.2), for a home that can be compared.
+	let compared = $derived(data.rentComparison);
+	let comparisonAnswer = $derived.by(() => {
+		if (!compared) return '';
+		if (compared.state === 'few') return m.rent_compare_few();
+		if (compared.state === 'error') return m.rent_compare_error();
+		const figures = { rent: formatNumber(compared.perM2), median: formatNumber(compared.median) };
+		if (compared.verdict === 'same') return m.rent_compare_same(figures);
+		const percent = formatNumber(Math.abs(compared.difference));
+		return compared.verdict === 'above'
+			? m.rent_compare_above({ percent, ...figures })
+			: m.rent_compare_below({ percent, ...figures });
+	});
+	/** What the tag says when the rent is far from similar homes'. */
+	let rentApart = $derived.by(() => {
+		if (compared?.state !== 'compared' || !compared.farApart) return null;
+		const percent = formatNumber(Math.abs(compared.difference));
+		return compared.difference > 0
+			? m.rent_compare_tag_above({ percent })
+			: m.rent_compare_tag_below({ percent });
+	});
 
 	// What moving in costs once (spec 7.5).
 	let moveIn = $derived(moveInCost(listing, data.costs));
@@ -1420,6 +1448,11 @@
 						{/if}
 					</p>
 				{/if}
+				{#if rentApart}
+					<p class="coupon-meta rent-apart">
+						<a href="#money" onclick={toFold(compareFold)}>{rentApart}</a>
+					</p>
+				{/if}
 				<!-- First- or second-hand decides whether many read on at all. -->
 				<p class="coupon-meta kind">
 					{#each kind as part, i (part)}{i > 0 ? ' ' : ''}<span>
@@ -1960,6 +1993,35 @@
 					</p>
 				</div>
 			</Fold>
+
+			{#if compared}
+				<Fold
+					title={m.rent_compare_title()}
+					answer={comparisonAnswer}
+					bind:open={folds.compare}
+					bind:this={compareFold}
+				>
+					<RentComparison
+						answer={compared}
+						similar={data.similarHomes}
+						type={listing.type}
+						onrules={toFold(rulesFold)}
+					/>
+				</Fold>
+			{/if}
+
+			<!-- An ad that names no contract may well be a second-hand one. -->
+			{#if listing.contract_type !== 'first_hand'}
+				{@const unknown = listing.contract_type === 'unknown'}
+				<Fold
+					title={m.rent_rules_title()}
+					answer={unknown ? m.rent_rules_answer_unknown() : m.rent_rules_answer()}
+					bind:open={folds.rules}
+					bind:this={rulesFold}
+				>
+					<RentRules {unknown} compared={compared?.state === 'compared'} />
+				</Fold>
+			{/if}
 		</div>
 	</section>
 
@@ -2458,6 +2520,12 @@
 
 	.tag .coupon-meta {
 		margin-top: 0.35rem;
+	}
+
+	/* A link on a line of its own, with room for a thumb above and below. */
+	.tag .rent-apart a {
+		display: block;
+		padding-block: 0.3rem;
 	}
 
 	/* News beside the fact it changed; the whole line leads to the list of changes. */
