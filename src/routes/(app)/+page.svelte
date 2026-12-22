@@ -864,7 +864,7 @@
 </svelte:head>
 
 <PullToRefresh
-	listings={data.listings}
+	{listings}
 	newIds={scored.filter(({ isNew }) => isNew).map(({ listing }) => listing.id)}
 	shownIds={visible.map(({ listing }) => listing.id)}
 	fetchedAt={data.lastFetchedAt && formatTime(data.lastFetchedAt, timeZone)}

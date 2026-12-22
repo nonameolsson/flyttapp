@@ -7,12 +7,13 @@
 	import { reloadPage } from '#lib/instant/instant.ts';
 	import { install } from '#lib/install/state.svelte.ts';
 	import { saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
+	import { labelParts } from '#lib/listings/search-chips.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { arrivals, direction, RELEASE_PX, tagOffset } from './pull.ts';
+	import { arrivals, direction, hasChanged, type Home, RELEASE_PX, tagOffset } from './pull.ts';
 
 	type Props = {
 		/** Every home the page has, whatever the view and filters. */
-		listings: readonly { id: string }[];
+		listings: readonly Home[];
 		/** Those the feed marks as new. */
 		newIds: readonly string[];
 		/** Those on screen with the view and filters as they are. */
@@ -96,7 +97,7 @@
 		face =
 			count === 0
 				? {
-						text: m.feed_refresh_none(),
+						text: hasChanged(before, listings) ? m.feed_refresh_changed() : m.feed_refresh_none(),
 						note: fetchedAt ? m.feed_refresh_sites_read({ time: fetchedAt }) : undefined,
 						done: true
 					}
@@ -219,7 +220,9 @@
 		>
 			<span class="pull-hole"></span>
 			<span class="pull-text">
-				{face.text}
+				{#each labelParts(face.text) as part, i (i)}{#if part.figure}<span class="carbon">
+							{part.text}
+						</span>{:else}{part.text}{/if}{/each}
 				{#if face.note}<span class="pull-note">{face.note}</span>{/if}
 			</span>
 			{#if face.arrived}
@@ -280,7 +283,8 @@
 		align-items: center;
 		gap: min(0.6rem, 2.5vw);
 		min-height: 2.5rem;
-		max-width: calc(100% - 1.5rem);
+		/* As wide as the row it hangs over, so it never cuts a word in two. */
+		width: min(100% - 1.5rem, 44.5rem);
 		box-sizing: border-box;
 		padding: 0.35rem min(0.85rem, 4vw);
 		font-family: var(--font-label);
@@ -289,7 +293,6 @@
 		line-height: 1.2;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		text-align: center;
 		color: var(--color-text);
 		background: var(--color-surface);
 		border: 1px solid var(--color-keyline);
@@ -312,8 +315,14 @@
 	}
 
 	button.pull-tag {
+		text-align: start;
 		min-height: 2.75rem;
 		cursor: pointer;
+	}
+
+	.pull-text {
+		flex: 1;
+		min-width: 0;
 	}
 
 	.pull-note {
