@@ -27,7 +27,8 @@ export function travelText(minutes: number | null | undefined): string {
 	if (minutes === undefined) return m.travel_not_yet();
 	if (minutes === null) return m.travel_no_route();
 	const { hours, minutes: rest } = splitMinutes(minutes);
-	return hours > 0 ? m.travel_hours({ hours, minutes: rest }) : m.travel_minutes({ minutes: rest });
+	if (hours === 0) return m.travel_minutes({ minutes: rest });
+	return rest === 0 ? m.travel_whole_hours({ hours }) : m.travel_hours({ hours, minutes: rest });
 }
 
 /**
@@ -35,12 +36,25 @@ export function travelText(minutes: number | null | undefined): string {
  * arrive 06:30–08:30". In a small town the number of trips says more than
  * the minutes.
  */
-export function transitText({ place, minutes, transit }: TravelRow): string {
+export function transitText(row: TravelRow): string {
+	const { place, minutes, transit } = row;
 	const time = minutes.transit;
 	const to = clockTime(place.arrive_by);
 	if (time === undefined) return m.transit_searching();
 	if (time === null || !transit) return m.transit_none({ to });
-	if (transit.changes === null) return m.transit_walk({ time: travelText(time) });
+	if (transit.changes === null) {
+		// The table's own walking time comes from another service and can differ a little.
+		return typeof minutes.walking === 'number'
+			? m.transit_walk_known()
+			: m.transit_walk({ time: travelText(time) });
+	}
+	return `${travelText(time)}, ${transitDetail(row)}`;
+}
+
+/** What follows the minutes of a trip: its changes and how many arrive in time. */
+export function transitDetail({ place, transit }: TravelRow): string {
+	if (!transit || transit.changes === null) return '';
+	const to = clockTime(place.arrive_by);
 	const changes =
 		transit.changes === 0
 			? m.transit_changes_none()
@@ -56,5 +70,5 @@ export function transitText({ place, minutes, transit }: TravelRow): string {
 				: transit.departures >= MAX_TRIPS
 					? m.transit_trips_at_least({ count: transit.departures, ...window })
 					: m.transit_trips({ count: transit.departures, ...window });
-	return `${travelText(time)}, ${changes} · ${trips}`;
+	return `${changes} · ${trips}`;
 }

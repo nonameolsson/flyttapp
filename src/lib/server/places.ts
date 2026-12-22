@@ -3,6 +3,7 @@ import { ORS_API_KEY } from '$app/env/private';
 import type { AreaCenter } from '#lib/area.ts';
 import {
 	chooseDefaultPlaces,
+	commutePlaces,
 	matrixChunks,
 	ORS_PROFILES,
 	overpassQuery,
@@ -19,7 +20,7 @@ import { recordApiUsage } from './api-usage.ts';
 import { queryOverpass, timeLimit } from './overpass.ts';
 import { USER_AGENT } from './sources/types.ts';
 import { createAdminClient } from './supabase.ts';
-import { computeTransitTimes, transitEnabled } from './transit.ts';
+import { computeTransitTimes, transitEnabled, transitQuotaUsedUp } from './transit.ts';
 
 /**
  * Places and travel times on the server (spec 7.8): default places from
@@ -342,6 +343,8 @@ export type ListingTravel = {
 	enabled: boolean;
 	/** Whether bus and train times are set up (RESROBOT_API_KEY). */
 	transitEnabled: boolean;
+	/** Some bus and train times are missing, and the month's calls are used up. */
+	transitPaused: boolean;
 	hasPosition: boolean;
 	rows: TravelRow[];
 };
@@ -356,7 +359,7 @@ export type ListingTravel = {
 export async function loadListingTravel(
 	supabase: SupabaseClient<Database>,
 	listing: { id: string; lat: number | null; lng: number | null },
-	{ compute = true }: { compute?: boolean } = {}
+	{ compute = true, known }: { compute?: boolean; known?: TravelRow[] } = {}
 ): Promise<ListingTravel> {
 	const enabled = travelTimesEnabled();
 	const hasPosition = listing.lat !== null && listing.lng !== null;
@@ -377,10 +380,21 @@ export async function loadListingTravel(
 		return travelRows(places.data ?? [], times.data ?? []);
 	};
 
-	let rows = await read();
-	if (!compute || !hasPosition || rows.length === 0) {
-		return { enabled, transitEnabled: transitEnabled(), hasPosition, rows };
-	}
+	const answer = async (rows: TravelRow[]): Promise<ListingTravel> => ({
+		enabled,
+		transitEnabled: transitEnabled(),
+		transitPaused:
+			compute &&
+			hasPosition &&
+			transitEnabled() &&
+			transitPending(rows) &&
+			(await transitQuotaUsedUp(createAdminClient())),
+		hasPosition,
+		rows
+	});
+
+	let rows = known ?? (await read());
+	if (!compute || !hasPosition || rows.length === 0) return answer(rows);
 	const options = { listingId: listing.id, deadline: Date.now() + 8_000 };
 	const runs: Promise<{ saved: number }>[] = [];
 	if (enabled && travelPending(rows)) {
@@ -401,17 +415,43 @@ export async function loadListingTravel(
 		if (results.some((result) => result.status === 'fulfilled' && result.value.saved > 0))
 			rows = await read();
 	}
-	return { enabled, transitEnabled: transitEnabled(), hasPosition, rows };
+	return answer(rows);
 }
 
 // ---------------------------------------------------------------------------
 // The commute factor's travel times
 // ---------------------------------------------------------------------------
 
+/** How many places the member's commute counts; 0 when they can't be read. */
+async function countCommutePlaces(
+	supabase: SupabaseClient<Database>,
+	prefs: Parameters<typeof commutePlaces>[1],
+	member?: string
+): Promise<number> {
+	let query = supabase.from('place').select('id, is_default').eq('hidden', false);
+	if (member) {
+		const { data: profile } = await supabase
+			.from('profile')
+			.select('household_id')
+			.eq('id', member)
+			.maybeSingle();
+		if (!profile?.household_id) return 0;
+		query = query.eq('household_id', profile.household_id);
+	}
+	const { data, error } = await query;
+	if (error) {
+		console.error('Counting commute places failed', error.message);
+		return 0;
+	}
+	return commutePlaces(data, prefs).length;
+}
+
 /**
  * Minutes from each listing to the member's commute places by their mode
- * (spec 6, 7.8), by listing id. With the member's client RLS keeps it to
- * their household; the server passes the listings of one household.
+ * (spec 6, 7.8), by listing id; undefined for a place whose time is still
+ * being looked up, so the score can say so. With the member's client RLS keeps
+ * it to their household; the admin client passes the listings of one household
+ * and that `member`.
  */
 export async function loadCommute(
 	supabase: SupabaseClient<Database>,
@@ -419,19 +459,29 @@ export async function loadCommute(
 		Database['public']['Tables']['user_preferences']['Row'],
 		'commute_mode' | 'commute_place_ids'
 	>,
-	listingIds?: string[]
-): Promise<Record<string, (number | null)[]>> {
-	const { data, error } = await supabase.rpc('commute_minutes', {
-		p_mode: prefs.commute_mode,
-		p_places: prefs.commute_place_ids,
-		p_listings: listingIds ?? null
-	});
+	listingIds?: string[],
+	member?: string
+): Promise<Record<string, (number | null | undefined)[]>> {
+	const [{ data, error }, count] = await Promise.all([
+		supabase.rpc('commute_minutes', {
+			p_mode: prefs.commute_mode,
+			p_places: prefs.commute_place_ids,
+			p_listings: listingIds ?? null
+		}),
+		countCommutePlaces(supabase, prefs, member)
+	]);
 	// The score just treats the commute as unknown without them.
 	if (error) {
 		console.error('Loading commute times failed', error.message);
 		return {};
 	}
 	return Object.fromEntries(
-		data.map((row) => [row.listing_id, row.minutes.map((m) => (m === null ? null : Number(m)))])
+		data.map((row) => {
+			const minutes: (number | null | undefined)[] = row.minutes.map((m) =>
+				m === null ? null : Number(m)
+			);
+			while (minutes.length < count) minutes.push(undefined);
+			return [row.listing_id, minutes];
+		})
 	);
 }

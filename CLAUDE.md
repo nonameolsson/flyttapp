@@ -54,7 +54,8 @@ own places and each search area's default places (OpenStreetMap) under
 Sökning > Platser, and walking, cycling and driving times per listing from
 OpenRouteService (`ORS_API_KEY`), cached in `commute_time`; commute time is
 a scoring factor with per-member places, mode and target times
-(`commute_minutes()`, `loadCommute()`). Bus and train times to own places come
+(`commute_minutes()`, `loadCommute()`; a place still being looked up is
+`undefined` and marks the score incomplete, `commuteStops()` names the places). Bus and train times to own places come
 from ResRobot (`RESROBOT_API_KEY`, issue #197) as the mode `transit`. Housing queues
 (spec 7.14) are built early: each member notes their queues and renewal
 interval under Sökning > Köer and is reminded before a renewal, in the same
@@ -231,7 +232,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   share.
 - `src/lib/places.ts`: places and travel times (spec 7.8): choosing an
   area's default places from Overpass, matrix chunks, travel rows and the
-  place form; `src/lib/places/` holds labels and `TravelTimes.svelte`.
+  place form; `src/lib/places/` holds labels,
+  `TravelTimes.svelte` and `PlaceArrival.svelte` (a place's arrival time, which
+  saves itself).
   `src/lib/server/places.ts` looks up default places (Overpass), addresses
   (OpenRouteService geocoder) and travel times (OpenRouteService matrix,
   missing pairs from `pending_commute_times()`); `runPlaces()` in

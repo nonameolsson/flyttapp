@@ -42,6 +42,13 @@ export function transitEnabled(): boolean {
 	return Boolean(RESROBOT_API_KEY);
 }
 
+/** Whether this month's calls are used up; false when that can't be read. */
+export async function transitQuotaUsedUp(admin: Admin): Promise<boolean> {
+	const { data, error } = await admin.rpc('api_usage_this_month', { p_service: 'resrobot_trip' });
+	if (error) console.error('Counting bus time calls failed', error.message);
+	return !error && (data ?? 0) >= API_MONTHLY_QUOTA.resrobot_trip;
+}
+
 export type TransitResult = {
 	calls: number;
 	saved: number;

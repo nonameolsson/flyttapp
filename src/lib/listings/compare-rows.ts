@@ -79,7 +79,7 @@ export type CompareMember = {
 	name: string | null;
 	prefs: ScoringPreferences & { commute_mode: TravelMode };
 	/** Minutes to the member's commute places, by listing id (`loadCommute()`). */
-	commute: Record<string, (number | null)[]>;
+	commute: Record<string, (number | null | undefined)[]>;
 };
 
 /** Travel times from every home to one place by one mode, in the homes' order. */
