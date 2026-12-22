@@ -93,6 +93,8 @@
 	/** How far from a place's mark a tap still counts, for a finger. */
 	const TAP_SLACK = 6;
 	const EDGE = 56;
+	/** The column at the right with the credits and the zoom buttons, and a little air. */
+	const BUTTONS = 76;
 	/** Room over a chosen pin, whose tag stands above its spot. */
 	const PIN_ROOM = 40;
 	/** At least this much of the map is used when it fits homes and places above a sheet. */
@@ -160,16 +162,16 @@
 			.map((place) => place.geometry.coordinates);
 		const chosen = pinFor(selectedId)?.geometry.coordinates;
 		if (chosen) spots.push(chosen);
-		if (spots.every((spot) => isFree(spot) && !underTools(spot))) return;
+		if (spots.every(isClear)) return;
 		if (!chosen) {
 			const [[west, south], [east, north]] = fitBounds(pins, areas);
 			spots.push([(west + east) / 2, (south + north) / 2]);
 		}
 		const bounds = boundsOf(spots, chosen ? 0.002 : undefined);
-		if (bounds) fitTo(bounds);
+		if (bounds) fitTo(bounds, BUTTONS);
 	}
 
-	function fitTo(bounds: Bounds) {
+	function fitTo(bounds: Bounds, right = sideRoom()) {
 		if (!map) return;
 		touched = true;
 		const room = container.clientHeight - fitTop() - MIN_VIEW;
@@ -177,7 +179,7 @@
 			padding: {
 				top: fitTop(),
 				left: EDGE,
-				right: sideRoom(),
+				right,
 				bottom: Math.max(0, Math.min(EDGE + coverBottom, room))
 			},
 			maxZoom: 15,
@@ -186,15 +188,21 @@
 	}
 
 	/** Room at the right: on a small map the credits and the zoom buttons would cover a home there. */
-	const sideRoom = () => (cooperative ? 76 : EDGE);
+	const sideRoom = () => (cooperative ? BUTTONS : EDGE);
 
 	/** Room at the top for a tag, under the buttons there. */
 	const fitTop = () => Math.max(EDGE, tools.height + PIN_ROOM);
 
-	function underTools(spot: [number, number]): boolean {
+	/** Whether a spot and the name under it are in view, clear of the buttons, the sheet and the edges. */
+	function isClear(spot: [number, number]): boolean {
 		if (!map) return false;
 		const { x, y } = map.project(spot);
-		return x < tools.width + TAP_SLACK && y < tools.height + PIN_ROOM;
+		return (
+			x > TAP_SLACK * 4 &&
+			x < container.clientWidth - BUTTONS &&
+			y < container.clientHeight - coverBottom - EDGE &&
+			y > (x < tools.width + TAP_SLACK ? tools.height : 0) + PIN_ROOM
+		);
 	}
 
 	/** Whether a spot is on the map and not under the sheet. */
@@ -368,12 +376,16 @@
 					tags.some((tag) =>
 						overlap(tag, { left: x - half, right: x + half, top, bottom: top + 28 })
 					);
+				const upright = taken(y + 18) && !taken(y - 46) ? 'bottom' : 'top';
+				// Near an edge, or the buttons at the right, the plate reaches inwards.
+				const inwards =
+					x + half > container.clientWidth - BUTTONS ? '-right' : x - half < 0 ? '-left' : '';
 				return {
 					type: 'Feature',
 					properties: {
 						id: placeId,
 						name: lines.join('\n'),
-						side: taken(y + 18) && !taken(y - 46) ? 'bottom' : 'top'
+						side: upright + inwards
 					},
 					geometry: { type: 'Point', coordinates }
 				};
@@ -733,11 +745,19 @@
 						'text-max-width': 14,
 						'text-anchor': ['get', 'side'],
 						'text-offset': [
-							'case',
-							['==', ['get', 'side'], 'bottom'],
-							['literal', [0, -ems(22, 14)]],
+							'match',
+							['get', 'side'],
+							...(['top', 'bottom'] as const).flatMap((side) => {
+								const down = (side === 'top' ? 1 : -1) * ems(22, 14);
+								const across = ems(8, 14);
+								return [
+									[side, ['literal', [0, down]]],
+									[`${side}-left`, ['literal', [-across, down]]],
+									[`${side}-right`, ['literal', [across, down]]]
+								].flat(1);
+							}),
 							['literal', [0, ems(22, 14)]]
-						] as ExpressionSpecification,
+						] as unknown as ExpressionSpecification,
 						'text-allow-overlap': true,
 						'text-ignore-placement': true
 					}

@@ -195,7 +195,9 @@
 				if (!response.ok) throw new Error(`HTTP ${response.status}`);
 				return response.json() as Promise<{ minutes: Record<string, number | null> }>;
 			})
-			.then(({ minutes }) => (waysTo[id] = minutes))
+			.then(({ minutes }) => {
+				waysTo[id] = minutes;
+			})
 			// Without the times the rows go by distance, which is known here.
 			.catch(() => {});
 		return () => controller.abort();
