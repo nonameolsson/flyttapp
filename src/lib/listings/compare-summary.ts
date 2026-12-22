@@ -70,7 +70,7 @@ function memberLines(
 	if (prefs.target_move_in) lines.push(`Wants to move in: ${prefs.target_move_in}`);
 	if (Object.keys(member.commute).length > 0) {
 		lines.push(
-			`Travels by ${prefs.commute_mode}: good up to ${prefs.commute_target_min} min, too long from ${prefs.commute_max_min} min`
+			`Travels by ${prefs.commute_mode === 'transit' ? 'bus and train' : prefs.commute_mode}: good up to ${prefs.commute_target_min} min, too long from ${prefs.commute_max_min} min`
 		);
 	}
 	lines.push('What weighs, and how well each home fits it (0 to 100):');

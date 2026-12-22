@@ -12,28 +12,48 @@ describe('quotaUse', () => {
 describe('apiQuotas', () => {
 	const now = new Date('2026-12-21T12:00:00Z');
 
-	it("sets today's calls against each service's quota", () => {
+	it("sets today's and this month's calls against each service's quota", () => {
 		const quotas = apiQuotas(
-			[
-				{ service: 'ors_matrix', day: '2026-12-21', calls: 420 },
-				{ service: 'ors_matrix', day: '2026-12-20', calls: 450 },
-				{ service: 'ors_geocode', day: '2026-12-19', calls: 3 }
-			],
+			{
+				api: [
+					{ service: 'ors_matrix', day: '2026-12-21', calls: 420 },
+					{ service: 'ors_matrix', day: '2026-12-20', calls: 450 },
+					{ service: 'ors_geocode', day: '2026-12-19', calls: 3 },
+					{ service: 'resrobot_trip', day: '2026-12-19', calls: 90 }
+				],
+				api_month: [{ service: 'resrobot_trip', calls: 8000 }]
+			},
 			now
 		);
 		expect(quotas).toEqual([
-			{ service: 'ors_matrix', today: { used: 420, limit: 500, near: true }, peak: 450 },
-			{ service: 'ors_geocode', today: { used: 0, limit: 1000, near: false }, peak: 3 }
+			{
+				service: 'ors_matrix',
+				period: 'day',
+				use: { used: 420, limit: 500, near: true },
+				peak: 450
+			},
+			{
+				service: 'ors_geocode',
+				period: 'day',
+				use: { used: 0, limit: 1000, near: false },
+				peak: 3
+			},
+			{
+				service: 'resrobot_trip',
+				period: 'month',
+				use: { used: 8000, limit: 10_000, near: true },
+				peak: 90
+			}
 		]);
 	});
 
 	it('counts by the UTC day', () => {
 		const lateEvening = new Date('2026-12-21T23:30:00Z');
 		const [matrix] = apiQuotas(
-			[{ service: 'ors_matrix', day: '2026-12-21', calls: 5 }],
+			{ api: [{ service: 'ors_matrix', day: '2026-12-21', calls: 5 }] },
 			lateEvening
 		);
-		expect(matrix.today.used).toBe(5);
+		expect(matrix.use.used).toBe(5);
 	});
 });
 

@@ -45,7 +45,7 @@ export type AttentionInput = {
 	failingSources: number;
 	failingStages: number;
 	alertsFailed: boolean;
-	quotas: { today: QuotaUse }[];
+	quotas: { use: QuotaUse }[];
 	pendingSuggestions: number | null;
 	householdsWithoutAreas: number | null;
 };
@@ -68,7 +68,7 @@ export function attentionItems(input: AttentionInput, now: Date): AttentionItem[
 		alerts: Number(input.alertsFailed),
 		env: health.env,
 		migrations: health.migrations,
-		quota: input.quotas.filter((quota) => quota.today.near).length,
+		quota: input.quotas.filter((quota) => quota.use.near).length,
 		suggestions: input.pendingSuggestions ?? 0,
 		no_areas: input.householdsWithoutAreas ?? 0
 	};
