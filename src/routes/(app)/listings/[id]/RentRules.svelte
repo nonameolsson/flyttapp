@@ -26,7 +26,7 @@
 <ul class="small">
 	{#each LINKS as link (link.href)}
 		<li>
-			<a class="tap" href={link.href} target="_blank" rel="noopener noreferrer external">
+			<a href={link.href} target="_blank" rel="noopener noreferrer external">
 				{link.label()}
 			</a>
 		</li>
@@ -51,5 +51,14 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
+	}
+
+	/* Each link has a row of its own, tall enough for a thumb (`.tap` links
+	   stacked like this overlap). With large text a long law name may break. */
+	a {
+		display: block;
+		padding-block: 0.75rem;
+		overflow-wrap: anywhere;
+		hyphens: auto;
 	}
 </style>

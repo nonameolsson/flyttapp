@@ -1979,7 +1979,7 @@
 					bind:open={folds.compare}
 				>
 					<div class="amounts">
-						<table class="cost-table">
+						<table class="cost-table compare-table">
 							<tbody>
 								<tr>
 									<th scope="row">{m.rent_compare_this()}</th>
@@ -2708,6 +2708,23 @@
 		.money .cost-table th {
 			overflow-wrap: anywhere;
 			hyphens: auto;
+		}
+
+		/* The comparison's two rows put the rent per m² under its name instead. */
+		.money .compare-table th,
+		.money .compare-table td {
+			display: block;
+		}
+
+		.money .compare-table th {
+			padding-bottom: 0;
+			border-bottom: none;
+		}
+
+		.money .compare-table td {
+			padding-left: 0;
+			text-align: left;
+			white-space: nowrap;
 		}
 	}
 
