@@ -86,6 +86,7 @@
 		parseCompareIds,
 		togglePicked
 	} from '#lib/listings/compare.ts';
+	import ViewingSlip from '#lib/viewing/ViewingSlip.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -836,6 +837,8 @@
 <svelte:head>
 	<title>{m.feed_title()} · {m.app_name()}</title>
 </svelte:head>
+
+<ViewingSlip viewings={data.viewings} userId={data.userId} timeZone={data.preferences.time_zone} />
 
 <div class="feed-header">
 	<h1 class="feed-title">{m.feed_title()}</h1>
