@@ -25,6 +25,10 @@ export const LISTING_FORM_FIELDS = [
 ] as const;
 
 export type ListingFormField = (typeof LISTING_FORM_FIELDS)[number];
+
+/** The position's hidden fields: only sent when the member tapped "I'm standing here". */
+export const POSITION_FIELDS = ['lat', 'lng'] as const;
+
 /** Why a field was not accepted, so the form can say it next to the field. */
 export type ListingFormError =
 	| { reason: 'required' }
@@ -60,6 +64,9 @@ export const LISTING_FORM_ORDER: ListingFormField[] = [
 // A unit typed after a figure ("8 500 kr", "8500:-", "9 000 kr/mån", "52 kvm").
 const TRAILING_UNIT = /(?::-|kr|sek|kvm|m2|m²)?(?:\/(?:mån(?:ad)?|month))?$/i;
 
+// A web address without https://: a domain name, then perhaps a path.
+const BARE_LINK = /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/?#]\S*)?$/i;
+
 export type ParsedListingForm =
 	| {
 			ok: true;
@@ -79,6 +86,18 @@ export function sourceForUrl(url: string | null): 'manual' | 'facebook' {
 	} catch {
 		return 'manual';
 	}
+}
+
+/**
+ * The listing's position from the form's hidden fields, to about a metre, or
+ * null without one. Both have to be real coordinates: half a position is none.
+ */
+export function parsePosition(form: FormData): { lat: number; lng: number } | null {
+	const [lat, lng] = POSITION_FIELDS.map((name) => {
+		const raw = text(form, name);
+		return /^-?\d+(\.\d+)?$/.test(raw) ? Math.round(Number(raw) * 1e5) / 1e5 : NaN;
+	});
+	return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
 }
 
 /**
@@ -133,6 +152,8 @@ export function parseListingForm(form: FormData): ParsedListingForm {
 	}
 
 	let url = optionalText('url', 2000);
+	// A link copied without its start, such as www.example.com/hem.
+	if (url !== null && BARE_LINK.test(url)) url = `https://${url}`;
 	if (url !== null && !/^https?:\/\/[^\s]+$/.test(url)) {
 		errors.url = { reason: 'url' };
 		url = null;
@@ -170,7 +191,8 @@ export function parseListingForm(form: FormData): ParsedListingForm {
 		closes_at: optionalDate('closes_at'),
 		contract_type: contract,
 		furnished: optionalBoolean('furnished'),
-		description: optionalText('description', 20000)
+		description: optionalText('description', 20000),
+		...parsePosition(form)
 	};
 
 	if (Object.keys(errors).length > 0) return { ok: false, errors };
