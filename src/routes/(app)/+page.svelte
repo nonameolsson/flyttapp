@@ -1716,6 +1716,7 @@
 		{:then { default: MapView }}
 			<MapView
 				items={visible}
+				leftOut={Math.max(0, viewCounts[filters.view] - visible.length)}
 				areas={data.areas}
 				places={data.places}
 				radiusKm={Number(data.preferences.radius_km)}

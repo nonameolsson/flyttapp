@@ -49,6 +49,8 @@
 		incomeMultiple: number;
 		/** The map's tag: no photo, no posting dates and no source badges. */
 		compact?: boolean;
+		/** Without the distance from the town's centre, where one from the member is shown. */
+		hideDistance?: boolean;
 		/** Under a group heading in the saved view the title is a level deeper. */
 		headingLevel?: 'h2' | 'h3';
 		breakdownOpen?: boolean;
@@ -82,6 +84,7 @@
 		alertThreshold,
 		incomeMultiple,
 		compact = false,
+		hideDistance = false,
 		headingLevel = 'h2',
 		breakdownOpen = false,
 		ontogglebreakdown = () => {},
@@ -293,7 +296,7 @@
 				{[
 					listing.area,
 					name === typeLabel[listing.type]() ? null : typeLabel[listing.type](),
-					result.distanceKm !== null
+					result.distanceKm !== null && !hideDistance
 						? m.listing_distance({ km: formatNumber(result.distanceKm) })
 						: null
 				]

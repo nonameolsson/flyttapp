@@ -16,6 +16,7 @@ export type MapTokens = {
 	lightInk: string;
 	carbon: string;
 	accent: string;
+	action: string;
 	keyline: string;
 };
 
@@ -31,6 +32,7 @@ const TOKEN_VARS: Record<keyof MapTokens, string> = {
 	lightInk: '--color-light-ink',
 	carbon: '--color-carbon',
 	accent: '--color-accent',
+	action: '--color-action',
 	keyline: '--color-keyline'
 };
 
