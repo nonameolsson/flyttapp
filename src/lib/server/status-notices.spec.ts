@@ -18,7 +18,8 @@ function recipient(overrides: Partial<PendingStatusRecipient> = {}): PendingStat
 		preferences: {
 			quiet_hours_start: '22:00:00',
 			quiet_hours_end: '07:00:00',
-			time_zone: 'Europe/Stockholm'
+			time_zone: 'Europe/Stockholm',
+			notify_status_changes: 'all'
 		},
 		subscriptions: [
 			{ id: 'sub-1', endpoint: 'https://push.example.com/1', p256dh: 'k', auth: 'a' }
@@ -123,6 +124,16 @@ describe('sendStatusNotices', () => {
 		const back = recipient();
 		back.changes[0].status = 'new';
 		const { admin, writes } = fakeAdmin([back]);
+		const send = sender('sent');
+		await sendStatusNotices(admin, send, { now: DAY });
+		expect(send).not.toHaveBeenCalled();
+		expect(steps(writes)).toEqual(['status_notice.delete']);
+	});
+
+	it('clears a save without telling a member who wants only the important ones', async () => {
+		const quiet = recipient();
+		quiet.preferences.notify_status_changes = 'important';
+		const { admin, writes } = fakeAdmin([quiet]);
 		const send = sender('sent');
 		await sendStatusNotices(admin, send, { now: DAY });
 		expect(send).not.toHaveBeenCalled();

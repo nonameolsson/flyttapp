@@ -183,7 +183,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   their text (spec 7.7); `src/lib/server/reminders.ts` sends them after the
   alerts in the same hourly run, logged in the `reminder` table.
 - `src/lib/status-notices.ts`: telling a member when the other one changes a
-  status or books a viewing (spec 7.4): the text and what was taken back. A
+  status or books a viewing (spec 7.4): the text, what was taken back and
+  what counts as important (`wantsToKnow()`). A
   trigger on `listing_status` queues each change in `status_notice`
   (`pending_status_notices()` gives what has settled);
   `src/lib/server/status-notices.ts` sends it. Call `tellOtherMember()` after

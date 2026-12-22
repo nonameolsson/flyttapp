@@ -25,6 +25,9 @@ export type TravelMode = 'walking' | 'cycling' | 'driving' | 'transit';
 
 /** The daily digest (spec 7.4): none, instead of alerts, or next to them. */
 export type DigestMode = 'off' | 'only' | 'with_alerts';
+
+/** What a member is told of the other member's status changes (spec 7.4). */
+export type StatusChangesMode = 'all' | 'important' | 'off';
 export type LandlordSuggestionStatus = 'pending' | 'added' | 'declined';
 
 /** One pending entry of public.admin_landlord_suggestions(). */
@@ -387,7 +390,7 @@ export type Database = {
 					/** The latest moving plan after which the member was asked about it. */
 					search_asked_plan_id: string | null;
 					/** Told when the other member changes a listing's status or books a viewing (spec 7.4). */
-					notify_status_changes: boolean;
+					notify_status_changes: StatusChangesMode;
 					/** The member's last message template and language (spec 7.6); null: the defaults. */
 					message_template_id: string | null;
 					message_language: Language | null;
@@ -1763,7 +1766,10 @@ export type PendingReminderRecipient = {
 export type PendingStatusRecipient = {
 	user_id: string;
 	language: Language;
-	preferences: Pick<UserPreferences, 'quiet_hours_start' | 'quiet_hours_end' | 'time_zone'>;
+	preferences: Pick<
+		UserPreferences,
+		'quiet_hours_start' | 'quiet_hours_end' | 'time_zone' | 'notify_status_changes'
+	>;
 	subscriptions: Pick<PushSubscriptionRow, 'id' | 'endpoint' | 'p256dh' | 'auth'>[];
 	/** One per listing: its latest status, and the one the member last knew. */
 	changes: {

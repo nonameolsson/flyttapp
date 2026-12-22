@@ -20,7 +20,7 @@ update public.profile set household_id = '00000000-0000-0000-0000-00000000dd02'
 insert into public.listing (id, household_id, address, rent_sek, rooms) values
 	('00000000-0000-0000-0000-00000000dda1', '00000000-0000-0000-0000-00000000dd01', 'Notisgatan 1', 9000, 3);
 
--- The function's answer for one member, with the 15 seconds passed.
+-- The function's answer for one member, a minute later.
 create function test.status_changes(p_user uuid)
 returns jsonb
 language sql
@@ -120,6 +120,24 @@ select test.assert(
 	'a member who changes the status is not told about the older change'
 );
 
+-- A viewing without its time waits a few minutes for it.
+delete from public.status_notice;
+set role authenticated;
+insert into public.listing_status (listing_id, status) values ('00000000-0000-0000-0000-00000000dda1', 'viewing_booked');
+reset role;
+select test.assert(
+	test.status_changes('00000000-0000-0000-0000-0000000000d1') = '[]'::jsonb,
+	'a viewing without a time is not told after a minute'
+);
+update public.status_notice set created_at = now() - interval '4 minutes';
+select test.assert(
+	(select r -> 'preferences' ->> 'notify_status_changes' = 'all'
+			and r -> 'changes' -> 0 ->> 'status' = 'viewing_booked'
+			and r -> 'changes' -> 0 -> 'viewing_at' = 'null'::jsonb
+		from jsonb_array_elements(public.pending_status_notices()) r),
+	'after that it is, with what the member wants to be told'
+);
+
 -- Three days on it is no longer news.
 update public.status_notice set created_at = now() - interval '4 days';
 select test.assert(public.pending_status_notices() = '[]'::jsonb, 'an old change is not sent');
@@ -128,7 +146,7 @@ delete from public.status_notice;
 -- Turned off: nothing is queued.
 set role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000d1"}', false);
-update public.user_preferences set notify_status_changes = false;
+update public.user_preferences set notify_status_changes = 'off';
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000d2"}', false);
 insert into public.listing_status (listing_id, status) values ('00000000-0000-0000-0000-00000000dda1', 'declined');
 reset role;

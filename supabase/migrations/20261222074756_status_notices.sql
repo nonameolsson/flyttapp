@@ -12,10 +12,11 @@
 -- and two checks that only widen. Until the new app is live the rows wait.
 
 alter table public.user_preferences
-	add column notify_status_changes boolean not null default true;
+	add column notify_status_changes text not null default 'all'
+		check (notify_status_changes in ('all', 'important', 'off'));
 
 comment on column public.user_preferences.notify_status_changes is
-	'Whether the member is told when the other member changes a listing''s status or books a viewing (spec 7.4).';
+	'What the member is told of the other member''s status changes: all, important (viewings, answers and contracts) or off (spec 7.4). The app decides what is important.';
 
 -- ---------------------------------------------------------------------------
 -- The queue
@@ -55,7 +56,7 @@ begin
 		join public.user_preferences up on up.user_id = p.id
 		where p.household_id = new.household_id
 			and p.id <> new.changed_by
-			and up.notify_status_changes;
+			and up.notify_status_changes <> 'off';
 	return null;
 end;
 $$;
@@ -79,7 +80,8 @@ create trigger listing_status_queue_notice
 -- One change per listing: its latest status, and `before`, the status as the
 -- member last knew it, so a change that was taken back can be left out. A
 -- listing waits until its newest change is 15 seconds old, longer than the
--- app offers Undo. Hidden listings are left out, and after three days a
+-- app offers Undo, and a viewing without a time for 3 minutes: the time is
+-- often filled in just after, and is then told with it. Hidden listings are left out, and after three days a
 -- change is no longer news. `p_listing` limits it to one listing.
 create function public.pending_status_notices(p_listing uuid default null)
 returns jsonb
@@ -94,7 +96,8 @@ as $$
 				jsonb_build_object('status_id', n.status_id, 'created_at', n.created_at)
 				order by s.changed_at
 			) as notices,
-			min(s.changed_at) as first_change
+			min(s.changed_at) as first_change,
+			max(n.created_at) as last_queued
 		from public.status_notice n
 		join public.listing_status s on s.id = n.status_id
 		where n.created_at > now() - interval '3 days'
@@ -108,7 +111,8 @@ as $$
 		'preferences', jsonb_build_object(
 			'quiet_hours_start', up.quiet_hours_start,
 			'quiet_hours_end', up.quiet_hours_end,
-			'time_zone', up.time_zone
+			'time_zone', up.time_zone,
+			'notify_status_changes', up.notify_status_changes
 		),
 		'subscriptions', (
 			select coalesce(jsonb_agg(jsonb_build_object(
@@ -154,6 +158,11 @@ as $$
 		) earlier on true
 		left join public.profile who on who.id = latest.changed_by
 		where w.user_id = p.id
+			and (
+				latest.status <> 'viewing_booked'
+				or latest.viewing_at is not null
+				or w.last_queued <= now() - interval '3 minutes'
+			)
 			and not exists (select 1 from public.listing_hidden h where h.listing_id = l.id)
 	) changes
 	where changes.list is not null;

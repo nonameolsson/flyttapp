@@ -1,6 +1,12 @@
 import { waitUntil } from '@vercel/functions';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { statusNotices, statusNoticesHeld, statusPushes, takenBack } from '#lib/status-notices.ts';
+import {
+	statusNotices,
+	statusNoticesHeld,
+	statusPushes,
+	takenBack,
+	wantsToKnow
+} from '#lib/status-notices.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 import { deliver } from './alerts.ts';
 import { recordNotifications } from './notifications.ts';
@@ -82,14 +88,17 @@ export async function sendStatusNotices(
 		}
 		const ours = new Set(taken.map((row) => row.status_id));
 		const changes = recipient.changes.filter(
-			(change) => !takenBack(change) && change.notices.some((notice) => ours.has(notice.status_id))
+			(change) =>
+				!takenBack(change) &&
+				wantsToKnow(change, recipient.preferences.notify_status_changes, now) &&
+				change.notices.some((notice) => ours.has(notice.status_id))
 		);
 		if (changes.length === 0) continue;
 
-		const notices = statusNotices(changes, recipient);
+		const notices = statusNotices(changes, recipient, now);
 		const { delivered, removed } =
 			send && devices.length > 0
-				? await deliver(admin, devices, statusPushes(notices, recipient.language), send)
+				? await deliver(admin, devices, statusPushes(changes, recipient, now), send)
 				: { delivered: false, removed: 0 };
 		result.removedSubscriptions += removed;
 
