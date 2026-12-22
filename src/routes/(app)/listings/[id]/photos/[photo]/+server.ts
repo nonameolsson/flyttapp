@@ -7,6 +7,7 @@ import {
 	saveViewingPhoto,
 	viewingPhotoLink
 } from '#lib/server/viewing-photos.ts';
+import { parsePhotoItem } from '#lib/viewing.ts';
 import { isJpeg, isPhotoId, MAX_PHOTO_BYTES } from '#lib/viewing/photo.ts';
 import type { RequestHandler } from './$types';
 
@@ -50,7 +51,13 @@ export const PUT: RequestHandler = async ({ request, locals, params }) => {
 		photo: await readJpeg(form.get('photo')),
 		small: await readJpeg(form.get('small'))
 	};
-	const photo = await saveViewingPhoto(locals.supabase, params.id, params.photo, files);
+	const photo = await saveViewingPhoto(
+		locals.supabase,
+		params.id,
+		params.photo,
+		files,
+		parsePhotoItem(form.get('item'))
+	);
 	if (photo === 'full') return json({ problem: 'full' }, { status: 409 });
 	if (photo === 'failed') error(500, 'failed');
 	return json({ photo });

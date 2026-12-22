@@ -21,7 +21,7 @@ const REMOVED_PER_CALL = 100;
 
 const JPEG = { contentType: 'image/jpeg' };
 
-const COLUMNS = 'id, uploaded_by, created_at';
+const COLUMNS = 'id, item, uploaded_by, created_at';
 
 /** The listing's photos, oldest first; null when they could not be read. */
 export async function loadViewingPhotos(
@@ -47,11 +47,12 @@ export async function saveViewingPhoto(
 	supabase: Client,
 	listingId: string,
 	id: string,
-	files: { photo: Uint8Array; small: Uint8Array }
+	files: { photo: Uint8Array; small: Uint8Array },
+	item: string | null
 ): Promise<ViewingPhoto | 'full' | 'failed'> {
 	const { error: rowError } = await supabase
 		.from('viewing_photo')
-		.insert({ id, listing_id: listingId });
+		.insert({ id, listing_id: listingId, item });
 	if (rowError?.message.includes('too_many_photos')) return 'full';
 	if (rowError && rowError.code !== '23505') {
 		console.error('Adding a viewing photo failed', rowError.code, rowError.message);

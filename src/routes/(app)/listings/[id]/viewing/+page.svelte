@@ -2,7 +2,7 @@
 	// The page for use during a viewing (issue #193, spec 7.15): the address,
 	// the shared checklist, questions for the landlord and a note, with rows
 	// large enough for one thumb. Saves by itself (viewing-sync.svelte.ts).
-	import { flushSync, onMount, untrack } from 'svelte';
+	import { flushSync, onDestroy, onMount, untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
@@ -23,6 +23,7 @@
 		MAX_ITEM_CHARS,
 		MAX_NOTE_CHARS,
 		VIEWING_MARKS,
+		itemLabel,
 		markLabel,
 		sameItem,
 		textProblem,
@@ -32,8 +33,9 @@
 		type ViewingNote,
 		type ViewingProblem
 	} from '#lib/viewing.ts';
-	import { MAX_PHOTOS } from '#lib/viewing/photo.ts';
-	import PhotoGrid, { type GridPhoto } from '#lib/viewing/PhotoGrid.svelte';
+	import { MAX_PHOTOS, type GridPhoto } from '#lib/viewing/photo.ts';
+	import PhotoGrid from '#lib/viewing/PhotoGrid.svelte';
+	import PhotoStage from '#lib/viewing/PhotoStage.svelte';
 	import type { PageProps } from './$types';
 	import { ViewingPhotos } from './viewing-photos.svelte.ts';
 	import { ViewingSync } from './viewing-sync.svelte.ts';
@@ -109,6 +111,7 @@
 	$effect(() => {
 		void sync.edits;
 		leaveBlocked = null;
+		photoProblem = null;
 	});
 	/** The bar covers the bottom of the page: a focused field must stop above it. */
 	let barHeight = $state(0);
@@ -122,13 +125,25 @@
 
 	let unsaved = $derived(sync.count + photos.count);
 	/** What waits, for the bar and for a screen reader. */
-	let waiting = $derived(
-		(sync.failed && sync.count > 0) || (photos.failed && photos.count > 0)
-			? unsaved === 1
-				? m.viewing_waiting_one()
-				: m.viewing_waiting({ count: unsaved })
-			: null
-	);
+	let waiting = $derived.by(() => {
+		if (!(sync.failed && sync.count > 0) && !(photos.failed && photos.count > 0)) return null;
+		const what = [
+			...(photos.count > 0 ? [photoCount(photos.count)] : []),
+			...(sync.count > 0
+				? [sync.count === 1 ? m.viewing_change_one() : m.viewing_changes({ count: sync.count })]
+				: [])
+		];
+		return m.viewing_waiting({ what: new Intl.ListFormat(getLocale()).format(what) });
+	});
+	/** Whether the phone can be put away yet: how far the photos have come. */
+	let sending = $derived.by(() => {
+		if (photos.count === 0) return m.viewing_saving();
+		if (photos.full) return m.viewing_photo_waiting();
+		const total = photos.sent + photos.count;
+		return total === 1
+			? m.viewing_photo_sending_one()
+			: m.viewing_photo_sending({ n: photos.sent + 1, total });
+	});
 	let trouble = $derived(leaveBlocked ?? (waiting ? 'waiting' : null));
 
 	// Saving is shown but not read out: every tick and pause in typing would
@@ -192,81 +207,161 @@
 		noteProblem = problem ? problemText[problem]() : null;
 	}
 
+	const photoCount = (count: number) =>
+		count === 1 ? m.viewing_count_photos_one() : m.viewing_count_photos({ count });
+	/** What a photo shows comes first: that is what tells it from the others. */
+	const caption = (item: string | null, rest: string) =>
+		item ? `${itemLabel(item)} · ${rest}` : rest;
+
 	/** On the server first, then what this phone still has to send. */
-	let shownPhotos = $derived<GridPhoto[]>([
-		...sync.photos.map(({ id, uploaded_by, created_at }) => ({
-			id,
-			src: photos.local[id]?.photo ?? photoUrl(id),
-			small: photos.local[id]?.small ?? `${photoUrl(id)}?size=small`,
-			caption: m.viewing_changed_by({
-				who: memberName(uploaded_by),
-				time: formatShortDateTime(created_at, data.timeZone)
-			})
-		})),
-		...photos.waiting
-			.filter(({ id }) => !sync.photos.some((photo) => photo.id === id))
-			.map(({ id }) => ({
+	let shownPhotos = $derived.by<GridPhoto[]>(() => {
+		const badge =
+			photos.failed || photos.full ? m.viewing_not_saved() : m.viewing_photo_on_its_way();
+		return [
+			...sync.photos.map(({ id, item, uploaded_by, created_at }) => ({
 				id,
-				src: photos.local[id].photo,
-				small: photos.local[id].small,
-				caption: m.viewing_not_saved(),
-				unsaved: true
-			}))
-	]);
+				item,
+				src: photos.local[id]?.photo ?? photoUrl(id),
+				small: photos.local[id]?.small ?? `${photoUrl(id)}?size=small`,
+				caption: caption(
+					item,
+					m.viewing_changed_by({
+						who: memberName(uploaded_by),
+						time: formatShortDateTime(created_at, data.timeZone)
+					})
+				)
+			})),
+			...photos.waiting
+				.filter(({ id }) => !sync.photos.some((photo) => photo.id === id))
+				.map(({ id, item }) => ({
+					id,
+					item,
+					src: photos.local[id].photo,
+					small: photos.local[id].small,
+					caption: caption(item, badge),
+					badge
+				}))
+		].filter(({ id }) => !photos.hidden.includes(id));
+	});
 	let photoProblem = $state<string | null>(null);
 	let camera = $state<HTMLInputElement>();
 	let library = $state<HTMLInputElement>();
 	let photoHeading = $state<HTMLElement>();
+	let stage = $state<{ open: (id: string, opener: HTMLElement) => void }>();
+	const openPhoto = (id: string, opener: HTMLElement) => stage?.open(id, opener);
+
+	/** How many more the listing takes. */
+	let room = $derived(MAX_PHOTOS - shownPhotos.length - photos.preparing);
+	/** Close enough to the limit to choose what else is worth a photo. */
+	const NEAR_FULL = 5;
+	const noRoom = () => m.viewing_photo_no_room({ max: MAX_PHOTOS });
+	let photoItem: string | null = null;
+
+	/** Opens the camera for a check, or for the home; only within a tap. */
+	function takePhoto(item: string | null, input = camera) {
+		if (room <= 0) {
+			photoProblem = announced = noRoom();
+			return;
+		}
+		photoItem = item;
+		input?.click();
+	}
 
 	async function addPhotos(input: HTMLInputElement) {
-		const files = [...(input.files ?? [])];
+		const chosen = [...(input.files ?? [])];
 		// Emptied, so the same photo can be chosen again.
 		input.value = '';
 		photoProblem = null;
-		if (files.length === 0) return;
+		if (chosen.length === 0) return;
 		leaveBlocked = null;
+		// A photo just removed makes room on the server too.
+		settleRemoved();
+		const files = chosen.slice(0, Math.max(0, room));
+		const leftOut = chosen.length - files.length;
 		announced = m.viewing_photo_preparing();
-		const unreadable = await photos.add(files);
+		const unreadable = await photos.add(files, photoItem);
 		if (unreadable > 0) photoProblem = m.viewing_photo_unreadable();
+		else if (leftOut > 0)
+			photoProblem = m.viewing_photo_left_out({ count: photoCount(leftOut), max: MAX_PHOTOS });
 		const count = files.length - unreadable;
 		const total = shownPhotos.length;
-		announced =
+		announced = [
 			count === 0
 				? ''
 				: count === 1
 					? m.viewing_photo_added({ total })
-					: m.viewing_photos_added({ count, total });
+					: m.viewing_photos_added({ count, total }),
+			photoProblem ?? ''
+		]
+			.join(' ')
+			.trim();
 	}
 
-	async function removePhoto(id: string): Promise<boolean> {
-		if (!(await photos.remove(id))) return false;
-		sync.photoRemoved(id);
-		return true;
+	/** On the server too, now that it can no longer be undone. */
+	async function removePhoto(id: string) {
+		if (await photos.remove(id)) sync.photoRemoved(id);
+		else photoStayed = true;
+		photos.restore(id);
 	}
 
-	/** What was just removed, with its undo. */
-	let removed = $state.raw<ViewingItem | null>(null);
+	/** What was just removed, an item or a photo's id, with its undo. */
+	let removed = $state.raw<ViewingItem | string | null>(null);
+	let removedPhoto = $derived(typeof removed === 'string' ? removed : null);
 	let removedHeld = $state(false);
+	/** A photo's removal did not reach the server, so it is back. */
+	let photoStayed = $state(false);
 	$effect(() => {
 		if (!removed || removedHeld) return;
-		const timer = setTimeout(() => (removed = null), 10_000);
+		const timer = setTimeout(settleRemoved, 10_000);
 		return () => clearTimeout(timer);
 	});
+	// A photo cannot be put back once it is gone from the server, so it is
+	// removed there only when the undo has passed or the member goes on.
+	function settleRemoved() {
+		const last = removed;
+		removed = null;
+		if (typeof last === 'string') void removePhoto(last);
+	}
+	onDestroy(settleRemoved);
+
+	function justRemoved(what: ViewingItem | string) {
+		settleRemoved();
+		photoStayed = false;
+		removed = what;
+		removedHeld = false;
+	}
 
 	function remove(item: ViewingItem) {
 		sync.remove(item.kind, item.item);
-		removed = item;
-		removedHeld = false;
+		justRemoved(item);
 		// The row and its button are gone: focus stays in the list.
 		list[item.kind]?.focus();
 	}
 
+	function hidePhoto(id: string) {
+		photos.hide(id);
+		justRemoved(id);
+		photoProblem = null;
+	}
+
 	function undoRemove() {
-		if (!removed) return;
-		const item = removed;
-		sync.restore(item);
+		const last = removed;
 		removed = null;
-		list[item.kind]?.focus();
+		if (typeof last === 'string') photos.restore(last);
+		else if (last) {
+			sync.restore(last);
+			list[last.kind]?.focus();
+		}
+	}
+
+	/** The same from the slip, which goes away with its button. */
+	function undoFromSlip() {
+		const id = removedPhoto;
+		undoRemove();
+		if (id === null) return;
+		flushSync();
+		const tile = page?.querySelector<HTMLElement>(`[data-photo="${CSS.escape(id)}"]`);
+		(tile ?? photoHeading)?.focus({ preventScroll: true });
 	}
 
 	function jump(section: string) {
@@ -320,7 +415,9 @@
 		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 		if (leaving) return event.preventDefault();
 		saveNote();
-		if (!navigator.onLine || refused() || unsaved === 0) return;
+		const removing = removedPhoto !== null;
+		settleRemoved();
+		if (!navigator.onLine || refused() || (unsaved === 0 && !removing)) return;
 		event.preventDefault();
 		leaving = true;
 		await Promise.race([
@@ -337,7 +434,8 @@
 	<title>{m.viewing_title()} · {listingName(data.listing)} · {m.app_name()}</title>
 </svelte:head>
 
-<svelte:window ononline={() => (leaveBlocked = null)} />
+<!-- Closed within the undo's time: the member did remove it. -->
+<svelte:window ononline={() => (leaveBlocked = null)} onpagehide={settleRemoved} />
 
 {#snippet status(item: ViewingItem)}
 	<span class="state small muted">
@@ -443,6 +541,7 @@
 					{#each section.items as item, i (item.item)}
 						{@const check = item.kind === 'check'}
 						{@const problemId = `viewing-${section.kind}-${i}-problem`}
+						{@const own = shownPhotos.filter((photo) => photo.item === item.item)}
 						{@const open = Boolean(item.answer || opened[item.item] || typing?.item === item.item)}
 						<li>
 							{#if check}
@@ -486,6 +585,17 @@
 										{check ? m.viewing_write() : m.viewing_reply()}
 									</button>
 								{/if}
+								{#if check}
+									<button
+										type="button"
+										class="link"
+										aria-label={m.viewing_photo_for({ item: item.text })}
+										aria-disabled={room <= 0}
+										onclick={() => takePhoto(item.item)}
+									>
+										{m.viewing_photo_short()}
+									</button>
+								{/if}
 								{#if !check}
 									{@render status(item)}
 									{#if item.own}{@render removeButton(item)}{/if}
@@ -513,6 +623,9 @@
 										typing = null;
 										if (item.unsaved) sync.send();
 									}}></textarea>
+							{/if}
+							{#if check && own.length > 0}
+								<PhotoGrid photos={own} all={shownPhotos} layout="strip" onopen={openPhoto} />
 							{/if}
 							{#if item.theirs}
 								<!-- Both wrote at once: neither text goes without a member saying so. -->
@@ -578,10 +691,20 @@
 		</div>
 		<div class="sheet photos">
 			<div class="take">
-				<button type="button" class="secondary" onclick={() => camera?.click()}>
+				<button
+					type="button"
+					class="secondary"
+					aria-disabled={room <= 0}
+					onclick={() => takePhoto(null)}
+				>
 					{m.viewing_photo_take()}
 				</button>
-				<button type="button" class="secondary" onclick={() => library?.click()}>
+				<button
+					type="button"
+					class="secondary"
+					aria-disabled={room <= 0}
+					onclick={() => takePhoto(null, library)}
+				>
 					{m.viewing_photo_choose()}
 				</button>
 				<input
@@ -602,18 +725,25 @@
 				/>
 			</div>
 			<p class="small muted">{m.viewing_photo_hint()}</p>
-			{#if photos.preparing > 0}
-				<p class="small">{m.viewing_photo_preparing()}</p>
-			{/if}
-			{#if photos.full}
+			<!-- Not while a removal can be undone: it makes the room once that has passed. -->
+			{#if photos.full && !removedPhoto}
 				<p class="error small" role="alert">{m.viewing_photo_full({ max: MAX_PHOTOS })}</p>
+			{:else if room <= NEAR_FULL}
+				<p class="small">
+					<span class="carbon">
+						{m.viewing_photo_room({ count: MAX_PHOTOS - room, max: MAX_PHOTOS })}
+					</span>
+					{#if room <= 0}{noRoom()}{/if}
+				</p>
 			{/if}
-			{#if photoProblem}<p class="error small" role="alert">{photoProblem}</p>{/if}
-			<!-- Also without photos: the last one can go while it is shown. -->
-			<PhotoGrid
+			<PhotoGrid photos={shownPhotos} latest onopen={openPhoto} />
+			<PhotoStage
+				bind:this={stage}
 				photos={shownPhotos}
 				title={listingName(data.listing)}
-				onremove={removePhoto}
+				onremove={hidePhoto}
+				removed={removedPhoto}
+				onundo={undoRemove}
 				onempty={() => photoHeading?.focus({ preventScroll: true })}
 			/>
 		</div>
@@ -676,22 +806,37 @@
 	<!-- Always in reach: whether everything is saved, and the way on to the rating. -->
 	<p class="visually-hidden" role="status">{announced}</p>
 	<div class="done-bar" bind:offsetHeight={barHeight}>
-		<p class="small" class:warning={trouble || hasProblem}>
+		<p class="small" class:warning={trouble || hasProblem || photoProblem}>
 			{#if leaveBlocked}
 				{leaveBlocked === 'offline' ? m.viewing_offline_leave() : m.viewing_leave_refused()}
+			{:else if photoProblem}
+				{photoProblem}
 			{:else if hasProblem}
 				{m.viewing_needs_fix()}
 			{:else if waiting}
 				{waiting}
 				<button type="button" class="link tap" onclick={retry}>{m.viewing_retry()}</button>
 			{:else if unsaved > 0}
-				{photos.full ? m.viewing_photo_waiting() : m.viewing_saving()}
+				{sending}
 			{:else if sync.pending.draft.trim()}
 				{m.viewing_note_open()}
 			{:else}
 				{m.viewing_all_saved()}
 			{/if}
 		</p>
+		<!-- Photos and checks take turns: the camera is wherever the member is. -->
+		<button
+			type="button"
+			class="secondary camera"
+			aria-disabled={room <= 0}
+			onmousedown={(event) => event.preventDefault()}
+			onclick={() => takePhoto(null)}
+		>
+			<svg viewBox="0 0 24 24" aria-hidden="true">
+				<path d="M3 8h4l2-3h6l2 3h4v11H3z" /><circle cx="12" cy="13" r="3.5" />
+			</svg>
+			<span>{m.viewing_photo_short()}</span>
+		</button>
 		<!-- Pressing it keeps the focus in a field until the click: saving a note at the
 		     press would move the page, and the button, before the tap has landed. -->
 		<a
@@ -706,7 +851,21 @@
 	</div>
 </div>
 
-{#if removed}
+{#if photoStayed}
+	<div class="undo-slip" role="alert" style:bottom="calc({barHeight}px + 0.5rem)">
+		<span class="undo-text">{m.viewing_photo_remove_failed()}</span>
+		<button
+			type="button"
+			class="link close"
+			aria-label={m.feed_notice_close()}
+			onclick={() => (photoStayed = false)}
+		>
+			<svg class="search-chip-x" viewBox="0 0 12 12" aria-hidden="true">
+				<path d="M3 3l6 6M9 3l-6 6" />
+			</svg>
+		</button>
+	</div>
+{:else if removed}
 	<div
 		class="undo-slip"
 		role="status"
@@ -716,13 +875,17 @@
 		onfocusin={() => (removedHeld = true)}
 		onfocusout={() => (removedHeld = false)}
 	>
-		<span class="undo-text">{m.viewing_removed({ item: removed.text })}</span>
-		<button type="button" class="link" onclick={undoRemove}>{m.feed_undo()}</button>
+		<span class="undo-text">
+			{typeof removed === 'string'
+				? m.viewing_photo_removed()
+				: m.viewing_removed({ item: removed.text })}
+		</span>
+		<button type="button" class="link" onclick={undoFromSlip}>{m.feed_undo()}</button>
 		<button
 			type="button"
 			class="link close"
 			aria-label={m.feed_notice_close()}
-			onclick={() => (removed = null)}
+			onclick={settleRemoved}
 		>
 			<svg class="search-chip-x" viewBox="0 0 12 12" aria-hidden="true">
 				<path d="M3 3l6 6M9 3l-6 6" />
@@ -1068,8 +1231,61 @@
 		padding-block: 0.3rem;
 	}
 
-	.done-bar .button {
-		margin-left: auto;
+	/* The text gives way first, so both buttons stay on one line. */
+	.done-bar p:not(.warning) {
+		flex: 1 1 5rem;
+	}
+
+	.done-bar .button,
+	.camera {
+		min-height: 2.75rem;
+	}
+
+	.camera {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+
+	.camera svg {
+		width: 1.35rem;
+		height: 1.35rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.75;
+		stroke-linejoin: round;
+	}
+
+	/* The narrowest phones: each check on one row, and the bar on one line. */
+	@media (max-width: 22.5em) {
+		.controls {
+			column-gap: 0.6rem;
+		}
+
+		.marks {
+			flex-basis: 10rem;
+		}
+
+		.marks button {
+			padding-inline: 0.2rem;
+		}
+
+		.done-bar {
+			gap: 0.5rem;
+		}
+
+		.done-bar p:not(.warning) {
+			flex-basis: 4rem;
+		}
+
+		.camera {
+			padding-inline: 0.7rem;
+		}
+
+		.camera span {
+			position: absolute;
+			clip-path: inset(50%);
+		}
 	}
 
 	/* A small phone: the button above says the same as the first heading. */

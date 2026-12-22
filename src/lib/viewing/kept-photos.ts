@@ -12,6 +12,10 @@ export type KeptPhoto = {
 	/** Bytes rather than a Blob, which Safari has lost between visits. */
 	photo: ArrayBuffer;
 	small: ArrayBuffer;
+	/** The check it was taken for. */
+	item: string | null;
+	/** The listing had no room for it: opening the checklist is not enough to send it. */
+	full?: true;
 };
 
 const DATABASE = 'flyttapp-viewing-photos';
@@ -50,6 +54,12 @@ const getAll = (store: IDBObjectStore) => store.getAll() as IDBRequest<KeptPhoto
 
 export async function keepPhoto(photo: KeptPhoto): Promise<void> {
 	await run('readwrite', (store) => store.put(photo));
+}
+
+/** Notes that the listing had no room for a kept photo, for the feed to say. */
+export async function markKeptPhotoFull(id: string): Promise<void> {
+	const kept = await run('readonly', (store) => store.get(id) as IDBRequest<KeptPhoto | undefined>);
+	if (kept && !kept.full) await keepPhoto({ ...kept, full: true });
 }
 
 export async function dropKeptPhoto(id: string): Promise<void> {

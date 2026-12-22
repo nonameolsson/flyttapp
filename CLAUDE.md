@@ -282,7 +282,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   redirects to a signed link (`?size=small`). The row comes before the files,
   and a deleted row queues them in `viewing_photo_removal`; only
   `removeQueuedPhotoFiles()` (`src/lib/server/viewing-photos.ts`, after a removal
-  and hourly) removes files, never SQL. `PhotoGrid.svelte` shows them.
+  and hourly) removes files, never SQL. A photo taken on a check carries its
+  key (`viewing_photo.item`, `itemLabel()`). `PhotoGrid.svelte` shows them
+  small (grid, strip or preview) and one `PhotoStage.svelte` per page at full
+  size. A removal hides the photo (`ViewingPhotos.hide()`) and reaches the
+  server when its undo has passed. `unsent.svelte.ts` lets the rating page
+  follow photos still being sent (`UnsentPhotos.svelte`).
 - `src/lib/server/ai.ts`: the AI features' one entry point (spec 9; Vercel
   AI SDK with Claude through `@ai-sdk/anthropic`, `ANTHROPIC_API_KEY`).
   `generateStructured()` asks for one zod-validated JSON answer and never

@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Ta bilder direkt i checklistan under visningen, så ser ni dem båda och hittar dem igen när ni sätter betyg.
 
-Bilderna görs mindre i telefonen och sparas utan uppgift om var de togs. Utan täckning väntar de i telefonen tills det går att skicka dem. Tryck på en bild för att se den stor eller ta bort den.
+Bilderna görs mindre i telefonen och sparas utan uppgift om var de togs. Utan täckning väntar de i telefonen tills det går att skicka dem. Fotar du från en punkt i listan, till exempel Fukt eller lukt, visas bilden där. Tryck på en bild för att se den stor eller ta bort den, och ångra om det blev fel.
 
 Spec: 7.15.
 

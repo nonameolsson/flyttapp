@@ -69,6 +69,7 @@
 	import { externalMapUrl, listingPin } from '#lib/map/pins.ts';
 	import MessageComposer from './MessageComposer.svelte';
 	import RatingCard from './RatingCard.svelte';
+	import { itemLabel } from '#lib/viewing.ts';
 	import ViewingFindings from './ViewingFindings.svelte';
 	import ReplyReader from './ReplyReader.svelte';
 	import SummaryNote from './SummaryNote.svelte';
@@ -416,19 +417,21 @@
 		ratingOffer(current.status?.status ?? null, Boolean(ratings.mine || ratings.other))
 	);
 	let viewingPhotos = $derived(
-		data.viewingPhotos.map(({ id, uploaded_by, created_at }) => {
+		data.viewingPhotos.map(({ id, item, uploaded_by, created_at }) => {
 			const src = resolve('/(app)/listings/[id]/photos/[photo]', {
 				id: data.listing.id,
 				photo: id
 			});
+			const taken = m.viewing_changed_by({
+				who: (uploaded_by && data.members[uploaded_by]) || m.member_unknown(),
+				time: formatShortDateTime(created_at, timeZone)
+			});
 			return {
 				id,
+				item,
 				src,
 				small: `${src}?size=small`,
-				caption: m.viewing_changed_by({
-					who: (uploaded_by && data.members[uploaded_by]) || m.member_unknown(),
-					time: formatShortDateTime(created_at, timeZone)
-				})
+				caption: item ? `${itemLabel(item)} · ${taken}` : taken
 			};
 		})
 	);
@@ -547,6 +550,8 @@
 		>
 			<div class="part">
 				<ViewingFindings
+					listingId={listing.id}
+					userId={data.userId}
 					items={data.viewingFindings}
 					photos={viewingPhotos}
 					title={listingName(listing)}
@@ -1312,6 +1317,8 @@
 			{#if !ratingAtTop && (ratingPlace === 'card' || seenIt)}
 				<div class="part rating-part" id="rating" bind:this={ratingSection}>
 					<ViewingFindings
+						listingId={listing.id}
+						userId={data.userId}
 						items={data.viewingFindings}
 						photos={viewingPhotos}
 						title={listingName(listing)}

@@ -16,7 +16,27 @@ const QUALITIES = [0.8, 0.6, 0.4];
 export type PhotoFiles = { photo: Blob; small: Blob };
 
 /** A photo as the page reads it; its files have their own addresses. */
-export type ViewingPhoto = { id: string; uploaded_by: string | null; created_at: string };
+export type ViewingPhoto = {
+	id: string;
+	/** The check it was taken for, by its key or text; null for one of the home. */
+	item: string | null;
+	uploaded_by: string | null;
+	created_at: string;
+};
+
+/** A photo as a page shows it, small and at full size. */
+export type GridPhoto = {
+	id: string;
+	src: string;
+	/** The same photo, small enough for a tile. */
+	small: string;
+	/** The check it was taken for, or null. */
+	item: string | null;
+	/** What it shows, who took it and when. */
+	caption: string;
+	/** Not on the server yet: on its way, or stuck on this phone. */
+	badge?: string;
+};
 
 /** The size to redraw to: the same shape, never larger than it was. */
 export function fitWithin(

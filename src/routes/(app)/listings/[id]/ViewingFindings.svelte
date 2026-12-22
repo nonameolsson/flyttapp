@@ -1,25 +1,54 @@
 <script lang="ts">
 	// What the household marked and wrote during the viewing (spec 7.15), folded
-	// above the rating: the numbers at a glance, the words one tap away.
+	// above the rating: the numbers and a few photos at a glance, the words and
+	// the rest of the photos, each with its check, one tap away.
 	import { textLanguage } from '#lib/listings/language.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { markLabel, type ViewingItem, type ViewingMark } from '#lib/viewing.ts';
-
-	import PhotoGrid, { type GridPhoto } from '#lib/viewing/PhotoGrid.svelte';
+	import { itemLabel, markLabel, type ViewingItem, type ViewingMark } from '#lib/viewing.ts';
+	import type { GridPhoto } from '#lib/viewing/photo.ts';
+	import PhotoGrid from '#lib/viewing/PhotoGrid.svelte';
+	import PhotoStage from '#lib/viewing/PhotoStage.svelte';
+	import UnsentPhotos from '#lib/viewing/UnsentPhotos.svelte';
 
 	let {
+		listingId,
+		userId,
 		items,
 		photos,
 		title,
 		language
 	}: {
+		listingId: string;
+		userId: string;
 		items: ViewingItem[];
 		photos: GridPhoto[];
 		/** The home's name, for the photos at full size. */
 		title: string;
 		language: 'sv' | 'en';
 	} = $props();
+
+	let open = $state(false);
+	let stage = $state<{ open: (id: string, opener: HTMLElement) => void }>();
+	const openPhoto = (id: string, opener: HTMLElement) => stage?.open(id, opener);
+
+	/** What was marked or answered, then checks that only have a photo. */
+	let rows = $derived.by(() => {
+		const noted = items.map(({ item, text, own, mark, answer }) => ({
+			item,
+			text,
+			own,
+			mark,
+			answer
+		}));
+		for (const { item } of photos)
+			if (item && !noted.some((row) => row.item === item)) {
+				const text = itemLabel(item);
+				noted.push({ item, text, own: text === item, mark: null, answer: '' });
+			}
+		return noted;
+	});
+	let ofHome = $derived(photos.filter((photo) => !photo.item));
 
 	const markCount: Record<ViewingMark, (inputs: { count: number }) => string> = {
 		good: m.viewing_count_good,
@@ -41,34 +70,55 @@
 	});
 </script>
 
-{#if items.length + photos.length > 0}
-	<details>
-		<summary>
-			<span>
-				{m.viewing_findings()}
-				{#if summary}<span class="counts small muted">{summary}</span>{/if}
-			</span>
-		</summary>
-		<dl>
-			{#each items as item (item.item)}
-				<div>
-					<dt lang={item.own ? textLanguage(item.text, language) : undefined}>{item.text}</dt>
-					<dd>
-						{#if item.mark}<strong>{markLabel[item.mark]()}</strong>{/if}
-						{#if item.answer}<span class="answer">{item.answer}</span>{/if}
-					</dd>
-				</div>
-			{/each}
-		</dl>
-		{#if photos.length > 0}
-			<div class="photos"><PhotoGrid {photos} {title} /></div>
+<div class="findings">
+	{#if items.length + photos.length > 0}
+		<details bind:open>
+			<summary>
+				<span>
+					{m.viewing_findings()}
+					{#if summary}<span class="counts small muted">{summary}</span>{/if}
+				</span>
+			</summary>
+			<dl>
+				{#each rows as row (row.item)}
+					{@const own = photos.filter((photo) => photo.item === row.item)}
+					<div>
+						<dt lang={row.own ? textLanguage(row.text, language) : undefined}>{row.text}</dt>
+						<dd>
+							{#if row.mark}<strong>{markLabel[row.mark]()}</strong>{/if}
+							{#if row.answer}<span class="answer">{row.answer}</span>{/if}
+							{#if own.length > 0}
+								<PhotoGrid photos={own} all={photos} layout="strip" onopen={openPhoto} />
+							{/if}
+						</dd>
+					</div>
+				{/each}
+			</dl>
+			{#if ofHome.length > 0}
+				<div class="photos"><PhotoGrid photos={ofHome} all={photos} onopen={openPhoto} /></div>
+			{/if}
+		</details>
+		{#if !open && photos.length > 0}
+			<div class="preview">
+				<PhotoGrid photos={photos.slice(0, 4)} all={photos} layout="preview" onopen={openPhoto} />
+			</div>
 		{/if}
-	</details>
-{/if}
+		<PhotoStage bind:this={stage} {photos} {title} />
+	{/if}
+	<UnsentPhotos {listingId} {userId} shown={photos} />
+</div>
 
 <style>
-	details {
+	.findings:not(:empty) {
 		margin-bottom: 0.9rem;
+	}
+
+	details,
+	.preview {
+		padding-bottom: 0.35rem;
+	}
+
+	.findings:has(details) {
 		padding-bottom: 0.35rem;
 		border-bottom: 1px solid var(--color-border);
 	}

@@ -1,7 +1,13 @@
-import { dropKeptPhoto, keepPhoto, keptPhotos } from '#lib/viewing/kept-photos.ts';
+import {
+	dropKeptPhoto,
+	keepPhoto,
+	keptPhotos,
+	markKeptPhotoFull
+} from '#lib/viewing/kept-photos.ts';
 import { shrinkPhoto, type PhotoFiles, type ViewingPhoto } from '#lib/viewing/photo.ts';
+import { unsent } from '#lib/viewing/unsent.svelte.ts';
 
-type Waiting = PhotoFiles & { id: string; at: number };
+type Waiting = PhotoFiles & { id: string; at: number; item: string | null };
 
 type Options = {
 	userId: string;
@@ -33,11 +39,18 @@ export class ViewingPhotos {
 	failed = $state(false);
 	/** The listing has no room for more. */
 	full = $state(false);
+	/** Sent since nothing waited, for "photo 3 of 14". */
+	sent = $state(0);
+	/** Reached the server in this visit, for the page that comes after this one. */
+	arrived = $state.raw<string[]>([]);
+	/** Removed by the member, but not on the server while it can be undone. */
+	hidden = $state.raw<string[]>([]);
 	/** Photos of this visit, shown from the phone rather than fetched again. */
 	local = $state.raw<Record<string, { photo: string; small: string }>>({});
 
 	#options: Options;
 	#sending = false;
+	#removing = 0;
 	#left = false;
 	#retryMs = RETRY_MIN_MS;
 	#retry: ReturnType<typeof setTimeout> | undefined;
@@ -46,6 +59,11 @@ export class ViewingPhotos {
 		this.#options = options;
 	}
 
+	get listingId(): string {
+		return this.#options.listingId;
+	}
+
+	/** Not on the server yet, those being made small included. */
 	get count(): number {
 		return this.waiting.length + this.preparing;
 	}
@@ -53,6 +71,7 @@ export class ViewingPhotos {
 	/** Attach to the page: picks up what was kept, and sends when it can. */
 	start = () => {
 		this.#left = false;
+		unsent.queue = this;
 		const wake = () => {
 			if (document.visibilityState !== 'visible') return;
 			this.#retryMs = RETRY_MIN_MS;
@@ -76,9 +95,9 @@ export class ViewingPhotos {
 	async #pickUp() {
 		try {
 			const kept = await keptPhotos(this.#options.userId);
-			for (const { id, at, photo, small, listingId } of kept)
+			for (const { id, at, photo, small, item, listingId } of kept)
 				if (listingId === this.#options.listingId && !this.waiting.some((one) => one.id === id))
-					this.#add({ id, at, photo: jpeg(photo), small: jpeg(small) });
+					this.#add({ id, at, item, photo: jpeg(photo), small: jpeg(small) });
 		} catch {
 			// The browser keeps nothing: photos live as long as the page.
 		}
@@ -96,20 +115,22 @@ export class ViewingPhotos {
 		};
 	}
 
-	/** Answers how many of the files could not be read. */
-	async add(files: File[]): Promise<number> {
+	/** Adds photos of a check, or of the home. Answers how many files could not be read. */
+	async add(files: File[], item: string | null): Promise<number> {
 		const { userId, listingId } = this.#options;
 		let unreadable = 0;
+		if (this.count === 0) this.sent = 0;
 		this.preparing += files.length;
 		// One at a time: a phone has room for few full-size photos in memory.
 		for (const file of files) {
 			const files = await shrinkPhoto(file);
 			if (files) {
-				const photo = { id: crypto.randomUUID(), at: Date.now(), ...files };
+				const photo = { id: crypto.randomUUID(), at: Date.now(), item, ...files };
 				try {
 					await keepPhoto({
 						id: photo.id,
 						at: photo.at,
+						item,
 						userId,
 						listingId,
 						photo: await files.photo.arrayBuffer(),
@@ -126,14 +147,34 @@ export class ViewingPhotos {
 		return unreadable;
 	}
 
+	/** Off the page at once; `remove()` or `restore()` follows. */
+	hide(id: string) {
+		this.hidden = [...this.hidden, id];
+	}
+
+	restore(id: string) {
+		this.hidden = this.hidden.filter((one) => one !== id);
+	}
+
 	/** False when the server could not be reached; the photo is then still there. */
 	async remove(id: string): Promise<boolean> {
+		this.#removing += 1;
+		try {
+			return await this.#remove(id);
+		} finally {
+			this.#removing -= 1;
+		}
+	}
+
+	async #remove(id: string): Promise<boolean> {
 		// Also when it is only waiting: it may just have arrived.
 		const waited = this.waiting.some((one) => one.id === id);
 		if (!waited || !this.full) {
 			try {
 				const response = await fetch(this.#options.url(id), {
 					method: 'DELETE',
+					// The page may be on its way out: the undo was never used.
+					keepalive: true,
 					redirect: 'error',
 					signal: AbortSignal.timeout(TIMEOUT_MS)
 				});
@@ -142,6 +183,7 @@ export class ViewingPhotos {
 				if (!waited) return false;
 			}
 		}
+		this.arrived = this.arrived.filter((one) => one !== id);
 		await this.#done(id);
 		if (this.full) {
 			this.full = false;
@@ -153,7 +195,7 @@ export class ViewingPhotos {
 	/** Until what can be sent now has been sent, or could not be. */
 	async settled() {
 		this.send();
-		while (this.#sending || (this.preparing > 0 && !this.failed))
+		while (this.#removing > 0 || this.#sending || (this.preparing > 0 && !this.failed))
 			await new Promise((done) => setTimeout(done, 50));
 	}
 
@@ -171,6 +213,7 @@ export class ViewingPhotos {
 				const outcome = await this.#put(photo);
 				if (outcome === 'full') {
 					this.full = true;
+					void markKeptPhotoFull(photo.id).catch(() => {});
 					return;
 				}
 				if (outcome === 'failed') {
@@ -184,8 +227,11 @@ export class ViewingPhotos {
 				this.full = false;
 				this.#retryMs = RETRY_MIN_MS;
 				// Removed while it was on its way: the removal follows it.
-				if (this.waiting.some((one) => one.id === photo.id)) this.#options.onsaved(outcome);
-				else void fetch(this.#options.url(photo.id), { method: 'DELETE' }).catch(() => {});
+				if (this.waiting.some((one) => one.id === photo.id)) {
+					this.sent += 1;
+					this.arrived = [...this.arrived, photo.id];
+					this.#options.onsaved(outcome);
+				} else void fetch(this.#options.url(photo.id), { method: 'DELETE' }).catch(() => {});
 				await this.#done(photo.id);
 			}
 			this.failed = false;
@@ -198,6 +244,7 @@ export class ViewingPhotos {
 		const body = new FormData();
 		body.set('photo', photo.photo);
 		body.set('small', photo.small);
+		if (photo.item) body.set('item', photo.item);
 		try {
 			const response = await fetch(this.#options.url(photo.id), {
 				method: 'PUT',

@@ -39,6 +39,8 @@
 	let index = $state(0);
 	/** The id of the photo shown, which `index` follows. */
 	let shown: string | undefined;
+	/** The page has chosen another photo to show, whatever is in its place now. */
+	let moved = false;
 	/** Slides are rendered only once the viewer has opened, so nothing large loads before. */
 	let opened = $state(false);
 	/** The longest side to ask the sources for on this screen. */
@@ -85,6 +87,12 @@
 		// Jump, don't glide, to the photo that was tapped.
 		track?.scrollTo({ left: at * track.clientWidth, behavior: 'instant' });
 		showHintOnce();
+	}
+
+	/** Goes to another photo as the list changes: the next one before this is removed. */
+	export function follow(id: string) {
+		shown = id;
+		moved = true;
 	}
 
 	export function close() {
@@ -159,7 +167,8 @@
 		if (!ids || shown === undefined) return;
 		const at = ids.indexOf(shown);
 		untrack(() => {
-			if (!dialog?.open || at === index) return;
+			if (!dialog?.open || (at === index && !moved)) return;
+			moved = false;
 			if (at < 0) return close();
 			index = at;
 			track?.scrollTo({ left: at * track.clientWidth, behavior: 'instant' });

@@ -50,8 +50,14 @@ select test.assert_raises(
 	'row-level security',
 	'a file without a row is refused'
 );
-insert into public.viewing_photo (id, listing_id) values
-	('00000000-0000-0000-0000-00000019b001', '00000000-0000-0000-0000-0000000193b1');
+insert into public.viewing_photo (id, listing_id, item) values
+	('00000000-0000-0000-0000-00000019b001', '00000000-0000-0000-0000-0000000193b1', 'damp');
+select test.assert_raises(
+	$$insert into public.viewing_photo (id, listing_id, item) values
+		(gen_random_uuid(), '00000000-0000-0000-0000-0000000193b1', '19811218-9876')$$,
+	'viewing_photo_item_check',
+	'a personal identity number is not stored as what a photo shows'
+);
 select test.assert(
 	(select path = household_id || '/' || listing_id || '/' || id || '.jpg'
 			and small_path = household_id || '/' || listing_id || '/' || id || '-small.jpg'
@@ -104,6 +110,7 @@ select public.export_my_data()::jsonb as bea \gset
 select test.assert(
 	(select jsonb_array_length(l -> 'viewing_photo') = 1
 			and l -> 'viewing_photo' -> 0 ->> 'uploaded_by' = 'other member'
+			and l -> 'viewing_photo' -> 0 ->> 'item' = 'damp'
 			and not (l -> 'viewing_photo' -> 0 ?| array['path', 'small_path'])
 		from jsonb_array_elements((:'bea'::jsonb) -> 'listing') l
 		where l ->> 'id' = '00000000-0000-0000-0000-0000000193b1'),

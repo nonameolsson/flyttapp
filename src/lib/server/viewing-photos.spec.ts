@@ -4,7 +4,7 @@ import { removeQueuedPhotoFiles, saveViewingPhoto } from './viewing-photos.ts';
 type Client = Parameters<typeof saveViewingPhoto>[0];
 type Failure = { code?: string; message: string; status?: number } | null;
 
-const photo = { id: 'p1', uploaded_by: 'alex', created_at: '2026-12-22T09:00:00Z' };
+const photo = { id: 'p1', item: 'damp', uploaded_by: 'alex', created_at: '2026-12-22T09:00:00Z' };
 
 /** A member's client: what each step answers, and what was sent to Storage. */
 function member(steps: {
@@ -14,6 +14,7 @@ function member(steps: {
 	uploadSmall?: Failure;
 }) {
 	const uploads: string[] = [];
+	const inserts: unknown[] = [];
 	const updates: unknown[] = [];
 	const answer = (data: unknown) => {
 		const query = {
@@ -25,7 +26,10 @@ function member(steps: {
 	};
 	const supabase = {
 		from: () => ({
-			insert: () => Promise.resolve({ error: steps.insert ?? null }),
+			insert: (values: unknown) => {
+				inserts.push(values);
+				return Promise.resolve({ error: steps.insert ?? null });
+			},
 			select: () =>
 				answer({
 					path: 'h/l/p1.jpg',
@@ -48,16 +52,23 @@ function member(steps: {
 			})
 		}
 	};
-	return { supabase: supabase as unknown as Client, uploads, updates };
+	return { supabase: supabase as unknown as Client, inserts, uploads, updates };
 }
 
 const save = (supabase: Client) =>
-	saveViewingPhoto(supabase, 'l', 'p1', { photo: new Uint8Array([1]), small: new Uint8Array([2]) });
+	saveViewingPhoto(
+		supabase,
+		'l',
+		'p1',
+		{ photo: new Uint8Array([1]), small: new Uint8Array([2]) },
+		'damp'
+	);
 
 describe('saveViewingPhoto', () => {
 	it('adds the row, both files, and that they are there', async () => {
-		const { supabase, uploads, updates } = member({});
+		const { supabase, inserts, uploads, updates } = member({});
 		expect(await save(supabase)).toEqual(photo);
+		expect(inserts).toEqual([{ id: 'p1', listing_id: 'l', item: 'damp' }]);
 		expect(uploads).toEqual(['h/l/p1.jpg', 'h/l/p1-small.jpg']);
 		expect(updates).toHaveLength(1);
 	});

@@ -966,12 +966,14 @@ export type Database = {
 					/** In the viewing-photos bucket; set by the database. */
 					path: string;
 					small_path: string;
+					/** The check it was taken for; null for one of the home. */
+					item: string | null;
 					uploaded_by: string | null;
 					created_at: string;
 					/** Null until the file is there. */
 					uploaded_at: string | null;
 				};
-				Insert: { id: string; listing_id: string };
+				Insert: { id: string; listing_id: string; item?: string | null };
 				Update: { uploaded_at?: string };
 				Relationships: [
 					{
