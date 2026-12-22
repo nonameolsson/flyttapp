@@ -14,7 +14,7 @@ const fine: AttentionInput = {
 	failingSources: 0,
 	failingStages: 0,
 	alertsFailed: false,
-	quotas: [{ today: { used: 10, limit: 500, near: false } }],
+	quotas: [{ use: { used: 10, limit: 500, near: false } }],
 	pendingSuggestions: 0,
 	householdsWithoutAreas: 0
 };
@@ -43,7 +43,7 @@ describe('attentionItems', () => {
 				failingSources: 1,
 				failingStages: 1,
 				alertsFailed: true,
-				quotas: [{ today: { used: 450, limit: 500, near: true } }],
+				quotas: [{ use: { used: 450, limit: 500, near: true } }],
 				pendingSuggestions: 3,
 				householdsWithoutAreas: 1
 			},

@@ -8,6 +8,7 @@ import {
 	FETCH_SECRET,
 	GITHUB_ISSUES_TOKEN,
 	ORS_API_KEY,
+	RESROBOT_API_KEY,
 	SUPABASE_SECRET_KEY,
 	VAPID_PRIVATE_KEY,
 	VAPID_SUBJECT
@@ -83,6 +84,7 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 		VAPID_PRIVATE_KEY,
 		VAPID_SUBJECT,
 		ORS_API_KEY,
+		RESROBOT_API_KEY,
 		ANTHROPIC_API_KEY,
 		GITHUB_ISSUES_TOKEN
 	});
@@ -95,7 +97,7 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 		.map((s) => s.source);
 	const lastAlertRun = alertRuns.data?.[0] ?? null;
 	const now = new Date();
-	const quotas = usage.data ? apiQuotas(usage.data.api, now) : [];
+	const quotas = usage.data ? apiQuotas(usage.data, now) : [];
 	const pendingSuggestions = suggestions.data?.length ?? null;
 	const lastRunAt =
 		[runs[0]?.started_at, stageRuns[0]?.started_at]

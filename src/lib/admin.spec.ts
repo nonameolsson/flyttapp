@@ -20,6 +20,7 @@ describe('checkEnv', () => {
 			VAPID_PRIVATE_KEY: undefined,
 			VAPID_SUBJECT: undefined,
 			ORS_API_KEY: undefined,
+			RESROBOT_API_KEY: undefined,
 			ANTHROPIC_API_KEY: undefined,
 			GITHUB_ISSUES_TOKEN: undefined
 		});
@@ -32,6 +33,7 @@ describe('checkEnv', () => {
 			VAPID_PRIVATE_KEY: 'missing',
 			VAPID_SUBJECT: 'missing',
 			ORS_API_KEY: 'missing',
+			RESROBOT_API_KEY: 'missing',
 			ANTHROPIC_API_KEY: 'missing',
 			GITHUB_ISSUES_TOKEN: 'missing'
 		});
@@ -49,6 +51,7 @@ describe('checkEnv', () => {
 			VAPID_PRIVATE_KEY: 'x',
 			VAPID_SUBJECT: undefined,
 			ORS_API_KEY: 'x',
+			RESROBOT_API_KEY: 'x',
 			ANTHROPIC_API_KEY: undefined,
 			GITHUB_ISSUES_TOKEN: undefined
 		});
@@ -80,6 +83,7 @@ describe('checkEnv', () => {
 			VAPID_PRIVATE_KEY: undefined,
 			VAPID_SUBJECT: undefined,
 			ORS_API_KEY: undefined,
+			RESROBOT_API_KEY: undefined,
 			ANTHROPIC_API_KEY: undefined,
 			GITHUB_ISSUES_TOKEN: undefined
 		});
@@ -129,6 +133,7 @@ describe('healthProblems', () => {
 		VAPID_PRIVATE_KEY: undefined,
 		VAPID_SUBJECT: undefined,
 		ORS_API_KEY: undefined,
+		RESROBOT_API_KEY: undefined,
 		ANTHROPIC_API_KEY: undefined,
 		GITHUB_ISSUES_TOKEN: undefined
 	});

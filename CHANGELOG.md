@@ -12,6 +12,14 @@ Fältet finns där du sätter betyg på bostaden. Varje förslag visar dina egna
 
 Spec: 7.3, 7.15, 10.
 
+## 2026-12-22 — Added — Restider med buss och tåg
+
+Se hur lång tid det tar med buss och tåg från varje bostad till jobbet, skolan och era andra egna platser.
+
+Bostadens sida och kartan visar tiden från dörr till dörr, antal byten och hur många resor som är framme under de två timmarna innan. Resorna söks för en vanlig tisdag, framme senast 08:30. Ändra tiden för varje plats under Sökning > Platser. Där kan du också välja Buss och tåg som färdsätt för restiden i din poäng. Nya bostäder får sina resor efter hand.
+
+Spec: 7.8, 6.
+
 ## 2026-12-22 — Added — Checklista under visningen
 
 Öppna checklistan i telefonen under visningen: markera vattentryck, täckning och fukt som Bra, Sådär eller Dåligt, och skriv svaren från hyresvärden.
