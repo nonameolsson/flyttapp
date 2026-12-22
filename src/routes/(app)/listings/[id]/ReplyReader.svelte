@@ -710,6 +710,7 @@
 							action="?/note"
 							use:enhance={save('note', () => m.reply_note_saved())}
 						>
+							<input type="hidden" name="source" value="reply" />
 							<h4>{m.reply_note_title()}</h4>
 							<textarea
 								name="body"

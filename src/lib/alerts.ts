@@ -84,6 +84,8 @@ export type PushPayload = {
 	url: string;
 	/** Notifications with the same tag replace each other. */
 	tag: string;
+	/** Sound again when it replaces one with the same tag that is still on the screen. */
+	renotify?: boolean;
 	/** The member's unread notifications with this one, for the number on the app's icon. */
 	unread?: number;
 };
@@ -98,11 +100,13 @@ export type Notice = PushPayload & {
 	listingId: string | null;
 	/** What a source changed about it, for the in-app list to follow up. */
 	changeId?: string;
+	/** The note whose text it shows, so that removing the note removes it from the list. */
+	noteId?: string;
 };
 
 /** The part of a notice that is sent to the device. */
-export function pushPart({ title, body, url, tag }: PushPayload): PushPayload {
-	return { title, body, url, tag };
+export function pushPart({ title, body, url, tag, renotify }: PushPayload): PushPayload {
+	return { title, body, url, tag, ...(renotify && { renotify }) };
 }
 
 const numberLocale: Record<Language, string> = { sv: 'sv-SE', en: 'en-GB' };

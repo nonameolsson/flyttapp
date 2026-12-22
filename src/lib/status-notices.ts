@@ -28,7 +28,10 @@ export function takenBack(change: StatusNoticeChange): boolean {
 
 /** True when it is the member's quiet hours now, so their pushes wait. */
 export function statusNoticesHeld(
-	preferences: PendingStatusRecipient['preferences'],
+	preferences: Pick<
+		PendingStatusRecipient['preferences'],
+		'quiet_hours_start' | 'quiet_hours_end' | 'time_zone'
+	>,
 	now = new Date()
 ): boolean {
 	return isQuietTime(

@@ -57,7 +57,8 @@
 		reminder_saved_days: () => m.settings_reminder_saved_days(),
 		digest_mode: () => m.settings_digest_mode(),
 		digest_time: () => m.settings_digest_time(),
-		notify_status_changes: () => m.settings_status_changes()
+		notify_status_changes: () => m.settings_status_changes(),
+		notify_notes: () => m.settings_notes()
 	};
 
 	const digestModeLabels: Record<(typeof DIGEST_MODES)[number], () => string> = {
@@ -81,6 +82,7 @@
 				return m.settings_error_reminder();
 			case 'digest_mode':
 			case 'notify_status_changes':
+			case 'notify_notes':
 				return m.settings_error_digest_mode();
 			default:
 				return m.settings_error_time();
@@ -96,7 +98,8 @@
 		'quiet_hours_end',
 		'reminder_hours_before',
 		'reminder_saved_days',
-		'notify_status_changes'
+		'notify_status_changes',
+		'notify_notes'
 	];
 	let invalidFields = $derived(ORDER.filter((field) => errors[field]));
 
@@ -442,7 +445,15 @@
 				value={prefs.notify_status_changes}
 				form={FORM_ID}
 			/>
+			<input
+				type="hidden"
+				name="notify_notes"
+				value={prefs.notify_notes ? 'on' : 'off'}
+				form={FORM_ID}
+			/>
 		{:else}
+			<!-- About both of the settings below. -->
+			<p class="muted small" id="status-changes-hint">{m.settings_status_changes_hint()}</p>
 			<fieldset class="field reminder-hours" aria-describedby="status-changes-hint">
 				<legend id="f-notify_status_changes">{m.settings_status_changes()}</legend>
 				<div class="digest-modes">
@@ -460,11 +471,30 @@
 						</label>
 					{/each}
 				</div>
-				<p class="muted small" id="status-changes-hint">{m.settings_status_changes_hint()}</p>
 				{#if errors.notify_status_changes}<p class="field-error" id="e-notify_status_changes">
 						{errorText('notify_status_changes')}
 					</p>{/if}
 			</fieldset>
+			<div class="field">
+				<input type="hidden" name="notify_notes" value="off" form={FORM_ID} />
+				<label class="checkbox" id="f-notify_notes">
+					<input
+						type="checkbox"
+						name="notify_notes"
+						value="on"
+						form={FORM_ID}
+						defaultChecked={form && 'values' in form && form.values?.notify_notes !== undefined
+							? form.values.notify_notes === 'on'
+							: prefs.notify_notes}
+						aria-describedby="notes-hint status-changes-hint"
+					/>
+					{m.settings_notes()}
+				</label>
+				<p class="muted small" id="notes-hint">{m.settings_notes_hint()}</p>
+				{#if errors.notify_notes}<p class="field-error" id="e-notify_notes">
+						{errorText('notify_notes')}
+					</p>{/if}
+			</div>
 		{/if}
 
 		<hr class="perforation" />

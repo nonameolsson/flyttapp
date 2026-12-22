@@ -1,6 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
-import type { Database, PendingStatusRecipient } from '#lib/supabase/database.types.ts';
+import type {
+	Database,
+	PendingNoteRecipient,
+	PendingStatusRecipient
+} from '#lib/supabase/database.types.ts';
 import type { PushOutcome, PushSender } from './push.ts';
 import { sendStatusNotices } from './status-notices.ts';
 
@@ -46,9 +50,18 @@ function recipient(overrides: Partial<PendingStatusRecipient> = {}): PendingStat
 }
 
 /** Just enough of the Supabase client, recording each write. `taken`: the rows this run gets off the queue. */
-function fakeAdmin(recipients: PendingStatusRecipient[], taken = ['status-1']) {
+function fakeAdmin(
+	recipients: PendingStatusRecipient[],
+	taken = ['status-1'],
+	noteRecipients: PendingNoteRecipient[] = []
+) {
 	const writes: { table: string; op: string; value?: unknown }[] = [];
-	const rpc = vi.fn(() => Promise.resolve({ data: recipients, error: null }));
+	const rpc = vi.fn((name: string) =>
+		Promise.resolve({
+			data: name === 'pending_note_notices' ? noteRecipients : recipients,
+			error: null
+		})
+	);
 	const admin = {
 		rpc,
 		from: (table: string) => ({
@@ -60,7 +73,10 @@ function fakeAdmin(recipients: PendingStatusRecipient[], taken = ['status-1']) {
 						writes.push({ table, op: 'delete', value: ids });
 						return {
 							select: () =>
-								Promise.resolve({ data: taken.map((status_id) => ({ status_id })), error: null })
+								Promise.resolve({
+									data: taken.map((id) => ({ status_id: id, note_id: id })),
+									error: null
+								})
 						};
 					}
 				})
@@ -152,5 +168,57 @@ describe('sendStatusNotices', () => {
 		});
 		expect(send).not.toHaveBeenCalled();
 		expect(steps(writes)).toEqual(['status_notice.delete', 'notification.insert']);
+	});
+});
+
+const noteNotice = { note_id: 'note-1', created_at: '2027-01-05T11:59:00Z' };
+
+/** The same made-up member, whose other member wrote a note. */
+function noteRecipient(): PendingNoteRecipient {
+	const { user_id, language, preferences, subscriptions } = recipient();
+	return {
+		user_id,
+		language,
+		preferences,
+		subscriptions,
+		homes: [
+			{
+				notices: [{ ...noteNotice, body: 'Frågade om balkongen' }],
+				listing: { id: 'listing-1', title: null, address: 'Testgatan 1', area: 'Exempelby' },
+				author_name: 'Sam'
+			}
+		]
+	};
+}
+
+describe('sendStatusNotices with notes', () => {
+	it('pushes the note, opening the home at its notes', async () => {
+		const { admin, writes } = fakeAdmin([], ['note-1'], [noteRecipient()]);
+		const send = sender('sent');
+		expect(await sendStatusNotices(admin, send, { now: DAY })).toMatchObject({ sent: 1 });
+		expect(send.mock.calls[0][1]).toMatchObject({
+			title: 'Sam skrev om Testgatan 1',
+			body: '”Frågade om balkongen”',
+			url: '/listings/listing-1#note-note-1'
+		});
+		expect(steps(writes)).toEqual(['note_notice.delete', 'notification.insert']);
+		expect(writes[1].value).toMatchObject([
+			{ kind: 'note', listing_id: 'listing-1', note_id: 'note-1' }
+		]);
+	});
+
+	it('holds it during quiet hours and puts it back when no device received it', async () => {
+		const night = fakeAdmin([], ['note-1'], [noteRecipient()]);
+		expect(await sendStatusNotices(night.admin, sender('sent'), { now: NIGHT })).toMatchObject({
+			held: 1
+		});
+		expect(night.writes).toEqual([]);
+
+		const { admin, writes } = fakeAdmin([], ['note-1'], [noteRecipient()]);
+		expect(await sendStatusNotices(admin, sender('failed'), { now: DAY })).toMatchObject({
+			failed: 1
+		});
+		expect(steps(writes)).toEqual(['note_notice.delete', 'note_notice.insert']);
+		expect(writes[1].value).toEqual([{ ...noteNotice, user_id: 'user-b' }]);
 	});
 });

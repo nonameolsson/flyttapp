@@ -28,8 +28,8 @@ export const POST: RequestHandler = async ({ request, locals, url }) => {
 	const timeZone = zone && isValidTimeZone(zone) ? zone : FALLBACK_TIME_ZONE;
 	const result = await saveAction(locals.supabase, { userId: locals.user.id, timeZone }, change);
 	if (!result.ok) error(STATUS[result.problem], result.problem);
-	// A note is not told about; for an unchanged status nothing is queued to send.
+	// For an undo or an unchanged status nothing is queued to send.
 	const saved = changeOf(change.name, change.input, timeZone);
-	if (saved && saved.change.name !== 'add_note') tellOtherMember(url.origin, saved.listingId);
+	if (saved) tellOtherMember(url.origin, saved.listingId);
 	return json(result.outcome);
 };

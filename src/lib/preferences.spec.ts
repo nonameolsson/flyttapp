@@ -32,6 +32,7 @@ function alertForm(overrides: Record<string, string | null> = {}): FormData {
 		digest_mode: 'off',
 		digest_time: '08:00',
 		notify_status_changes: 'all',
+		notify_notes: 'on',
 		...overrides
 	});
 	if (!('reminder_hours_before' in overrides)) {
@@ -111,7 +112,8 @@ describe('parseAlertForm', () => {
 				reminder_saved_days: 3,
 				digest_mode: 'off',
 				digest_time: '08:00',
-				notify_status_changes: 'all'
+				notify_status_changes: 'all',
+				notify_notes: true
 			}
 		});
 	});
@@ -139,6 +141,15 @@ describe('parseAlertForm', () => {
 		// Ticked, the box is sent after the hidden "off".
 		form.append('quiet_hours', 'on');
 		expect(parseAlertForm(form)).toMatchObject({ errors: { quiet_hours_start: 'invalid' } });
+	});
+
+	it('reads whether to be told of the other member’s notes', () => {
+		const off = alertForm({ notify_notes: 'off' });
+		expect(parseAlertForm(off)).toMatchObject({ ok: true, value: { notify_notes: false } });
+		off.append('notify_notes', 'on');
+		expect(parseAlertForm(off)).toMatchObject({ ok: true, value: { notify_notes: true } });
+		off.delete('notify_notes');
+		expect(parseAlertForm(off)).toMatchObject({ errors: { notify_notes: 'invalid' } });
 	});
 
 	it('reads what to be told of the other member’s changes and refuses an unknown choice', () => {
@@ -183,7 +194,8 @@ describe('parseAlertForm', () => {
 				reminder_saved_days: 3,
 				digest_mode: 'off',
 				digest_time: '08:00',
-				notify_status_changes: 'all'
+				notify_status_changes: 'all',
+				notify_notes: true
 			}
 		});
 	});
