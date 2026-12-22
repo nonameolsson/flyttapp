@@ -11,6 +11,7 @@ Dra nedåt högst upp bland bostäderna i den installerade appen, så hämtas de
 Appen säger om det kom någon ny bostad, och det den andra i hushållet har ändrat syns också. Går det inte att uppdatera, till exempel utan täckning, får du veta det och listan ligger kvar. Hos hyresvärdarna och Qasa letar appen som vanligt en gång i timmen.
 
 Spec: 7.2.
+
 ## 2026-12-22 — Added — Fota en lapp om en ledig bostad
 
 Ser du en lapp om en ledig lägenhet på en dörr eller anslagstavla kan du fota den, så fyller AI i annonsen.
