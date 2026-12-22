@@ -11,7 +11,8 @@ export const JOB_STAGES = [
 	'queue_reminders',
 	'vacancy_pages',
 	'prune_notifications',
-	'summaries'
+	'summaries',
+	'surroundings'
 ] as const;
 
 export type JobStage = (typeof JOB_STAGES)[number];

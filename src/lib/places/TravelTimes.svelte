@@ -106,7 +106,7 @@
 	.travel-table th,
 	.travel-table td {
 		padding: 0.35rem 0;
-		border-bottom: 1px solid var(--color-keyline);
+		border-bottom: 1px solid var(--color-border);
 		text-align: left;
 		font-weight: normal;
 		vertical-align: baseline;

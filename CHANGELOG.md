@@ -12,6 +12,14 @@ Fältet finns där du sätter betyg på bostaden. Varje förslag visar dina egna
 
 Spec: 7.3, 7.15, 10.
 
+## 2026-12-22 — Added — Så är området runt bostaden
+
+Se på bostadens sida vad som finns nära, vad som kan höras och när solen når balkongen.
+
+Under Om området står avståndet fågelvägen till närmaste matbutik, busshållplats, apotek, park eller strand, förskola och skola, och om en större väg, järnväg eller bar ligger nära. Du ser också möjliga soltimmar i mars, juni och december. Står det i annonsen åt vilket håll balkongen vetter är det redan ifyllt, annars väljer du själv, och valet gäller för er båda. Uppgifterna kommer från OpenStreetMap, som kan sakna saker, och de påverkar inte poängen.
+
+Spec: 7.18.
+
 ## 2026-12-22 — Improved — Meddelanden, svar och betyg sparas direkt
 
 När du svarar att du skickat meddelandet till hyresvärden syns anteckningen och Ansökt direkt.
