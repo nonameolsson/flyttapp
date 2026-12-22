@@ -382,6 +382,10 @@ export type Database = {
 					digest_time: string;
 					/** Set by the database when the member leaves digest-only mode. */
 					instant_alerts_from: string | null;
+					/** The member said the search is over (spec 7.19): no alerts or digests until turned on again. */
+					alerts_paused: boolean;
+					/** The latest moving plan after which the member was asked about it. */
+					search_asked_plan_id: string | null;
 					/** Told when the other member changes a listing's status or books a viewing (spec 7.4). */
 					notify_status_changes: boolean;
 					/** The member's last message template and language (spec 7.6); null: the defaults. */
@@ -853,6 +857,60 @@ export type Database = {
 					}
 				];
 			};
+			/** A household's plan for moving to a signed home (spec 7.19). */
+			move_plan: {
+				Row: MovePlanRow;
+				Insert: { listing_id: string; move_in_on: string };
+				Update: { move_in_on?: string };
+				Relationships: [
+					{
+						foreignKeyName: 'move_plan_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: true;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			move_task: {
+				Row: MoveTaskRow;
+				Insert: MoveTaskFields & {
+					plan_id: string;
+					kind?: MoveTaskKind;
+					home_of?: string | null;
+					notice_months?: number | null;
+				};
+				Update: MoveTaskFields & { done_at?: string | null };
+				Relationships: [
+					{
+						foreignKeyName: 'move_task_plan_id_fkey';
+						columns: ['plan_id'];
+						isOneToOne: false;
+						referencedRelation: 'move_plan';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			move_reminder: {
+				Row: {
+					id: string;
+					task_id: string;
+					user_id: string;
+					due_on: string;
+					lead_days: number;
+					created_at: string;
+					sent_at: string | null;
+				};
+				Insert: {
+					task_id: string;
+					user_id: string;
+					due_on: string;
+					lead_days: number;
+					sent_at?: string | null;
+				};
+				Update: { sent_at?: string | null };
+				Relationships: [];
+			};
 			/** Each member's own rating after a viewing (spec 7.15); RLS shows only the member's own rows. */
 			listing_rating: {
 				Row: ListingRatingRow;
@@ -1246,6 +1304,25 @@ export type Database = {
 				Args: never;
 				Returns: PendingReminderRecipient[];
 			};
+			/** A moving plan with its first tasks (spec 7.19); returns the plan's id. */
+			create_move_plan: {
+				Args: { p_listing: string; p_move_in_on: string; p_tasks: NewMoveTask[] };
+				Returns: string;
+			};
+			/** Changes the move-in date and the dates of open tasks nobody changed by hand. */
+			reschedule_move_plan: {
+				Args: {
+					p_plan: string;
+					p_move_in_on: string;
+					p_dates: { id: string; due_on: string | null }[];
+				};
+				Returns: undefined;
+			};
+			/** Reminders for moving plans that are due now (spec 7.19). */
+			pending_move_reminders: {
+				Args: Record<never, never>;
+				Returns: PendingMoveReminderRecipient[];
+			};
 			/** Status changes the other member made, ready to be told (spec 7.4). */
 			pending_status_notices: {
 				Args: { p_listing?: string | null };
@@ -1605,6 +1682,8 @@ export type NotificationKind =
 	| 'digest'
 	/** The other member's replay of the setup steps renamed the household or changed its town (spec 7.1). */
 	| 'household_changed'
+	/** A moving-plan task whose date is near (spec 7.19). */
+	| 'move'
 	/** The other member changed a listing's status or booked a viewing (spec 7.4). */
 	| 'status_change';
 
@@ -1686,6 +1765,81 @@ export type HousingQueueRow = Required<HousingQueueFields> & {
 	joined_on: string;
 	created_at: string;
 	updated_at: string;
+};
+
+/** What a moving task is about (spec 7.19); 'custom' is a member's own. */
+export type MoveTaskKind =
+	| 'notice'
+	| 'contract'
+	| 'movers'
+	| 'electricity'
+	| 'broadband'
+	| 'insurance'
+	| 'mail'
+	| 'cleaning'
+	| 'photos'
+	| 'registration'
+	| 'keys'
+	| 'custom';
+
+export type MovePlanRow = {
+	id: string;
+	household_id: string;
+	listing_id: string;
+	move_in_on: string;
+	created_by: string | null;
+	created_at: string;
+	updated_at: string;
+};
+
+/** The columns of a moving task that members set (spec 7.19). */
+export type MoveTaskFields = {
+	/** Null shows the kind's own title. */
+	title?: string | null;
+	due_on?: string | null;
+	/** Changed by hand: the date stays when the move-in date moves. */
+	due_changed?: boolean;
+	/** Null means both members. */
+	assignee_id?: string | null;
+	note?: string | null;
+};
+
+export type MoveTaskRow = Required<MoveTaskFields> & {
+	id: string;
+	household_id: string;
+	plan_id: string;
+	kind: MoveTaskKind;
+	due_set_at: string;
+	/** Whose old home the task is about; null when both leave it, or it is about none. */
+	home_of: string | null;
+	/** The notice period of the rented home the task is about, if any. */
+	notice_months: number | null;
+	done_at: string | null;
+	created_at: string;
+	updated_at: string;
+};
+
+/** A task of a new plan, as create_move_plan() takes it. */
+export type NewMoveTask = Pick<
+	MoveTaskRow,
+	'kind' | 'due_on' | 'assignee_id' | 'home_of' | 'notice_months'
+>;
+
+/** One entry of public.pending_move_reminders(): a member and their moving tasks with reminders due. */
+export type PendingMoveReminderRecipient = {
+	user_id: string;
+	language: Language;
+	preferences: Pick<UserPreferences, 'quiet_hours_start' | 'quiet_hours_end' | 'time_zone'>;
+	subscriptions: Pick<PushSubscriptionRow, 'id' | 'endpoint' | 'p256dh' | 'auth'>[];
+	tasks: (Pick<MoveTaskRow, 'id' | 'kind' | 'title' | 'home_of'> & {
+		due_on: string;
+		/** The name of whoever `home_of` is. */
+		home_name: string | null;
+		/** The home of the plan, which its page belongs to. */
+		listing_id: string;
+		/** Every reminder for this date that has come and was not sent, largest first. */
+		lead_days: number[];
+	})[];
 };
 
 /** The values of a rating after a viewing, 1 to 5 each (spec 7.15). */

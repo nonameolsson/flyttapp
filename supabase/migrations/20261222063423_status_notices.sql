@@ -172,7 +172,7 @@ alter table public.notification
 		kind in (
 			'alert', 'alert_summary', 'deadline', 'viewing', 'saved', 'removed',
 			'reminder_summary', 'queue', 'member_left', 'vacancy_page', 'digest',
-			'household_changed', 'status_change'
+			'household_changed', 'move', 'status_change'
 		)
 	);
 
@@ -180,7 +180,7 @@ alter table public.job_run
 	drop constraint job_run_stage_check,
 	add constraint job_run_stage_check check (stage in (
 		'places', 'conditions', 'alerts', 'digests', 'reminders', 'queue_reminders',
-		'vacancy_pages', 'status_notices', 'prune_notifications', 'summaries', 'surroundings'
+		'move_reminders', 'vacancy_pages', 'status_notices', 'prune_notifications', 'summaries', 'surroundings'
 	));
 
 -- ---------------------------------------------------------------------------

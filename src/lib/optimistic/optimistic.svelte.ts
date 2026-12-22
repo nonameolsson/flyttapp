@@ -164,3 +164,30 @@ export function confirmed(question: () => string, submit?: SubmitFunction): Subm
 		return submit?.(input);
 	};
 }
+
+/**
+ * For a form that waits for the server. When the request gets no usable answer
+ * (no reception), `update()` would replace the whole page with the error page
+ * and drop what was typed; this keeps the page and says so in the slip.
+ */
+export function kept({
+	reset = true,
+	after
+}: {
+	/** Empty the form after a save. */
+	reset?: boolean;
+	/** Runs when the page shows the answer. */
+	after?: (type: 'success' | 'redirect' | 'failure') => void;
+} = {}): SubmitFunction {
+	return () => {
+		saveFailure.clear();
+		return async ({ result, update }) => {
+			if (result.type === 'error') {
+				saveFailure.show(m.form_not_sent());
+				return;
+			}
+			await update({ reset });
+			after?.(result.type);
+		};
+	};
+}

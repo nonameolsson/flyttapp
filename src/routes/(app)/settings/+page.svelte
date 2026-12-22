@@ -5,6 +5,7 @@
 	import { beforeNavigate } from '$app/navigation';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
+	import { kept, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import {
 		DIGEST_MODES,
@@ -23,6 +24,10 @@
 	let prefs = $derived(data.preferences);
 	// Alerts save as each field is set or left.
 	const save = new Autosave({ refresh: false });
+
+	const resume = kept({
+		after: () => void refocus(() => document.getElementById('alerts-resumed'))
+	});
 
 	/** The latest answer: from this visit's saves, or from a form post without JavaScript. */
 	let answer = $derived<Record<string, unknown> | null | undefined>(
@@ -162,6 +167,23 @@
 {/snippet}
 
 <h1>{m.settings_nav_alerts()}</h1>
+
+{#if prefs.alerts_paused}
+	<!-- Turned off by the member once the search was over (spec 7.19). -->
+	<div class="card paused">
+		<p>{m.settings_alerts_paused()}</p>
+		<form method="POST" action="?/resume" use:enhance={resume}>
+			<button type="submit">{m.settings_alerts_resume()}</button>
+		</form>
+		{#if form && 'resumeFailed' in form}
+			<p class="error" role="alert">{m.error_generic()}</p>
+		{/if}
+	</div>
+{:else if form && 'resumed' in form}
+	<p class="success" role="status" id="alerts-resumed" tabindex="-1">
+		{m.settings_alerts_resumed()}
+	</p>
+{/if}
 
 <!--
 	One form for the alerts. The form wraps the card, and fields outside the

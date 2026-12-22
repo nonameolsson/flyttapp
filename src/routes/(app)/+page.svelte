@@ -88,6 +88,7 @@
 		togglePicked
 	} from '#lib/listings/compare.ts';
 	import ViewingSlip from '#lib/viewing/ViewingSlip.svelte';
+	import MoveSlip from '#lib/move-plan/MoveSlip.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -840,6 +841,7 @@
 </svelte:head>
 
 <ViewingSlip viewings={data.viewings} userId={data.userId} timeZone={data.preferences.time_zone} />
+{#if data.moving}<MoveSlip slip={data.moving} />{/if}
 
 <div class="feed-header">
 	<h1 class="feed-title">{m.feed_title()}</h1>

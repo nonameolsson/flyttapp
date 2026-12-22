@@ -19,6 +19,8 @@ import { conditionIn } from '#lib/listings/condition.ts';
 import { summaryIn, type ShownSummary } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
+import { namesOf, planSlip, SLIP_TASK_COLUMNS } from '#lib/server/move-plan.ts';
+import { todayIn } from '#lib/queues.ts';
 import { conditionFor } from '#lib/server/listing-condition.ts';
 import { documentStates, readReply, replyAvailable } from '#lib/server/landlord-reply.ts';
 import { saveNote, saveStatus } from '#lib/server/listing-changes.ts';
@@ -48,7 +50,8 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		ratingsResult,
 		householdResult,
 		aiAvailable,
-		viewingRows
+		viewingRows,
+		movePlanResult
 	] = await Promise.all([
 		locals.supabase
 			.from('listing')
@@ -94,7 +97,13 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		aiEnabled() ? aiSwitchedOn(locals.supabase) : Promise.resolve(false),
 		// The checklist from the viewing (spec 7.15), shown where the home is
 		// rated. A failed read only hides it.
-		loadViewingRows(locals.supabase, params.id)
+		loadViewingRows(locals.supabase, params.id),
+		// The moving plan (spec 7.19): how far it has come and what is next.
+		locals.supabase
+			.from('move_plan')
+			.select(`id, move_in_on, move_task (${SLIP_TASK_COLUMNS})`)
+			.eq('listing_id', params.id)
+			.maybeSingle()
 	]);
 
 	if (listingResult.error) {
@@ -125,6 +134,9 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 	} = listingResult.data;
 	// A rating error only hides the rating card's values.
 	if (ratingsResult.error) console.error('Loading ratings failed', ratingsResult.error.message);
+	// A plan error only hides the link to it.
+	if (movePlanResult.error)
+		console.error('Loading the moving plan failed', movePlanResult.error.message);
 	// A queue error only hides the "in the queue since" line.
 	if (queuesResult.error) console.error('Loading queues failed', queuesResult.error.message);
 	const sourceIds = new Set<string>(listing_source.map((s) => s.source));
@@ -197,6 +209,14 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			url: new URL(`/s/${token}`, url.origin).href
 		})),
 		queues,
+		movePlan: movePlanResult.data && {
+			...planSlip(movePlanResult.data, listing, {
+				today: todayIn(preferencesResult.data.time_zone),
+				language: getLocale(),
+				reader: { me: locals.user!.id, names: namesOf(membersResult.data ?? []) }
+			}),
+			askSearch: false
+		},
 		// Reading a landlord's reply (issue #159) needs AI; without it the field is hidden.
 		replyAvailable: aiAvailable,
 		draft: {
