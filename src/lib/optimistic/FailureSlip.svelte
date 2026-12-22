@@ -9,6 +9,11 @@
 {#if saveFailure.current}
 	<div class="undo-slip failure-slip" role="alert">
 		<span class="undo-text">{saveFailure.current.text}</span>
+		{#if saveFailure.current.retry}
+			<button type="button" class="link" onclick={saveFailure.current.retry}>
+				{m.autosave_retry()}
+			</button>
+		{/if}
 		<button
 			type="button"
 			class="link close"
@@ -23,8 +28,9 @@
 {/if}
 
 <style>
-	/* Over the slip that offers an undo, should both be there. */
+	/* Above the feed's slip that offers an undo, should both be there. */
 	.failure-slip {
 		z-index: 21;
+		bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + var(--undo-slip-space, 0px));
 	}
 </style>

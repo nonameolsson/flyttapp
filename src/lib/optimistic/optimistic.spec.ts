@@ -52,6 +52,24 @@ beforeEach(() => {
 });
 
 describe('Optimistic', () => {
+	it('offers to try again until the same thing is changed anew', async () => {
+		const changes = new Optimistic<string>();
+		const first = tap(changes, { key: 'a', change: to('saved'), retry: true });
+		await first.answer(failure);
+		expect(saveFailure.current?.retry).toBeTypeOf('function');
+
+		tap(changes, { key: 'b', change: to('saved') });
+		expect(saveFailure.current).not.toBeNull();
+		tap(changes, { key: 'a', change: to('applied') });
+		expect(saveFailure.current).toBeNull();
+	});
+
+	it('offers no retry for a change that did not ask for it', async () => {
+		const { answer } = tap(new Optimistic<string>(), { key: 'a', change: to('saved') });
+		await answer(failure);
+		expect(saveFailure.current?.retry).toBeUndefined();
+	});
+
 	it('shows a change at the tap and keeps it until fresh data is on the page', async () => {
 		const changes = new Optimistic<string>();
 		const { answer } = tap(changes, { key: 'a', change: to('saved') });
