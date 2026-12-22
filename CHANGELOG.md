@@ -10,7 +10,7 @@ Ekonomi har nu bara Om er och Ansökan, och uppskattningarna ändrar ni med Just
 
 Under Om er finns checklistan, arbete och inkomst, boendereferensen och hur många ni är, som förut låg under Inställningar > Hushåll. Presentationen, underlaget, delningslänkarna och mallarna ligger under Ansökan. Flytthjälp och övriga flyttkostnader räknas inte längre med i vad det kostar att flytta in. Sparande är valfritt, och en hyra över tre gånger-regeln kallas inte längre en inkomst som inte räcker.
 
-Spec: 7.5, 7.2, 7.6. Page: /finances.
+Spec: 7.5, 7.2, 7.6. PR: #259. Page: /finances.
 
 ## 2026-12-22 — Added — Säg hur man når er, vilka som ska bo där och när ni kan flytta in
 
