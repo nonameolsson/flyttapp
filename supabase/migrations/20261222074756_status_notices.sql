@@ -180,7 +180,8 @@ alter table public.job_run
 	drop constraint job_run_stage_check,
 	add constraint job_run_stage_check check (stage in (
 		'places', 'conditions', 'alerts', 'digests', 'reminders', 'queue_reminders',
-		'move_reminders', 'vacancy_pages', 'status_notices', 'prune_notifications', 'summaries', 'surroundings'
+		'move_reminders', 'vacancy_pages', 'status_notices', 'prune_notifications',
+		'viewing_photos', 'summaries', 'surroundings'
 	));
 
 -- ---------------------------------------------------------------------------

@@ -4,12 +4,15 @@ import {
 	dropKeptViewings,
 	hasArrived,
 	isViewingTime,
+	itemLabel,
 	keepViewing,
 	keptViewingKey,
 	keptViewings,
 	MAX_ANSWER_CHARS,
+	MAX_ITEM_CHARS,
 	nothingPending,
 	parseKeptViewing,
+	parsePhotoItem,
 	parseViewingChange,
 	pendingCount,
 	sameItem,
@@ -252,5 +255,19 @@ describe('when the page is offered', () => {
 		expect(hasArrived({ ...near, lat: 55.553 }, home)).toBe(false);
 		expect(hasArrived({ ...near, accuracy: 3000 }, home)).toBe(false);
 		expect(hasArrived(near, { lat: null, lng: null })).toBe(false);
+	});
+});
+
+describe('a photo of a check', () => {
+	it('is named by the standard check, or by the text a member wrote', () => {
+		expect(itemLabel('damp')).not.toBe('damp');
+		expect(itemLabel('Får sängen plats?')).toBe('Får sängen plats?');
+		expect(itemLabel('constructor')).toBe('constructor');
+	});
+
+	it('is saved without its check when that cannot be stored', () => {
+		expect(parsePhotoItem(' damp ')).toBe('damp');
+		for (const raw of [null, '', '  ', 7, 'a'.repeat(MAX_ITEM_CHARS + 1), '19811218-9876'])
+			expect(parsePhotoItem(raw)).toBeNull();
 	});
 });

@@ -26,6 +26,7 @@ import { readImpression } from '#lib/server/impression.ts';
 import { documentStates, readReply, replyAvailable } from '#lib/server/landlord-reply.ts';
 import { saveNote, saveStatus } from '#lib/server/listing-changes.ts';
 import { loadViewingRows, viewingFlags } from '#lib/server/viewing.ts';
+import { loadViewingPhotos } from '#lib/server/viewing-photos.ts';
 import { CLOSES_AFTER_MS, isViewingTime, viewingFindings } from '#lib/viewing.ts';
 import { isDay } from '#lib/listings/reply.ts';
 import { ensureListingSummary, textHash } from '#lib/server/listing-summary.ts';
@@ -52,6 +53,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		householdResult,
 		aiAvailable,
 		viewingRows,
+		viewingPhotos,
 		movePlanResult
 	] = await Promise.all([
 		locals.supabase
@@ -99,6 +101,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		// The checklist from the viewing (spec 7.15), shown where the home is
 		// rated. A failed read only hides it.
 		loadViewingRows(locals.supabase, params.id),
+		loadViewingPhotos(locals.supabase, params.id),
 		// The moving plan (spec 7.19): how far it has come and what is next.
 		locals.supabase
 			.from('move_plan')
@@ -190,6 +193,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			status?.status === 'viewing_booked' &&
 			(!status.viewing_at || Date.parse(status.viewing_at) + CLOSES_AFTER_MS > Date.now())
 		),
+		viewingPhotos: viewingPhotos ?? [],
 		viewingFindings: viewingFindings(
 			viewingRows ?? [],
 			viewingFlags(listing, listing_summary, getLocale())

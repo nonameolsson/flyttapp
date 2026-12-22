@@ -12,6 +12,14 @@ Notisen säger vem som gjorde vad och öppnar bostaden. Den kommer ungefär en h
 
 Spec: 7.4, 7.3.
 
+## 2026-12-22 — Added — Bilder från visningen
+
+Ta bilder direkt i checklistan under visningen, så ser ni dem båda och hittar dem igen när ni sätter betyg.
+
+Bilderna görs mindre i telefonen och sparas utan uppgift om var de togs. Utan täckning väntar de i telefonen tills det går att skicka dem. Fotar du från en punkt i listan, till exempel Fukt eller lukt, visas bilden där. Tryck på en bild för att se den stor eller ta bort den, och ångra om det blev fel.
+
+Spec: 7.15.
+
 ## 2026-12-22 — Added — Berätta hur visningen var
 
 Prata in eller skriv vad du tyckte efter en visning, så gör AI det till en kort anteckning och föreslår betyg.
