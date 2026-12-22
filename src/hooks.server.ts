@@ -5,9 +5,12 @@ import { building } from '$app/env';
 import { getTextDirection } from '#lib/paraglide/runtime.js';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { isPublicPath } from '#lib/auth.ts';
+import { startupLinks } from '#lib/install/startup-images.ts';
 import { rememberReturnPath } from '#lib/server/return-path.ts';
 import { createUserClient } from '#lib/server/supabase.ts';
 import { SHELL_COLORS, THEME_COOKIE, themeOrDefault } from '#lib/theme/theme.ts';
+
+const STARTUP_LINKS = startupLinks();
 
 const handleParaglide: Handle = ({ event, resolve }) =>
 	paraglideMiddleware(event.request, ({ request, locale }) => {
@@ -23,6 +26,7 @@ const handleParaglide: Handle = ({ event, resolve }) =>
 						.replace('%theme%', theme)
 						.replace('%theme.light%', SHELL_COLORS[theme].light)
 						.replace('%theme.dark%', SHELL_COLORS[theme].dark)
+						.replace('%startup.images%', STARTUP_LINKS)
 			}
 		);
 	});

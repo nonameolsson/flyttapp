@@ -7,7 +7,8 @@
 		<!-- The header's shell colours the browser bar and the installed app's title bar. -->
 		<meta name="theme-color" content="%theme.light%" media="(prefers-color-scheme: light)" />
 		<meta name="theme-color" content="%theme.dark%" media="(prefers-color-scheme: dark)" />
-		%sveltekit.head%
+		<!-- What iPhone shows while the installed app starts (src/lib/install/startup-images.ts). -->
+		%startup.images% %sveltekit.head%
 		<script>
 			// Text follows the iPhone's own text size in the installed app, where pages
 			// cannot be pinched (src/lib/zoom). Safari does not know text-scale above, so
