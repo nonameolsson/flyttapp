@@ -190,6 +190,7 @@
 	"listing_photo_next": "Next photo",
 	"listing_photo_position": "Photo {n} of {total}",
 	"listing_photo_failed": "The photo could not be loaded",
+	"listing_photo_slow": "Fetching the photo. The connection is slow right now.",
 	"listing_photos_one": "photo",
 	"listing_photos_many": "photos",
 	"listing_no_photos": "No photos",
