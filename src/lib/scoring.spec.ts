@@ -216,6 +216,20 @@ describe('distanceKm', () => {
 });
 
 describe('commute factor', () => {
+	it('says when some places are still being looked up', () => {
+		const some = scoreListing(
+			listing({ commute: [10, undefined] }),
+			{ ...prefs, weight_commute: 5 },
+			[],
+			NOW
+		);
+		expect(some.missing).toContain('commute');
+		expect(some.factors.find((f) => f.factor === 'commute')).toMatchObject({
+			missing: false,
+			waiting: 1
+		});
+	});
+
 	it('is 1 at or below the target, falling to 0 at the maximum, averaged over places', () => {
 		const limits = { commute_target_min: 15, commute_max_min: 45 };
 		expect(commuteScore([10], limits)).toBe(1);
@@ -223,6 +237,9 @@ describe('commute factor', () => {
 		expect(commuteScore([10, 45], limits)).toBe(0.5);
 		expect(commuteScore([null], limits)).toBe(0);
 		expect(commuteScore([], limits)).toBeNull();
+		// A place still being looked up is neutral, and alone it says nothing.
+		expect(commuteScore([10, undefined], limits)).toBe(0.75);
+		expect(commuteScore([undefined], limits)).toBeNull();
 		expect(commuteScore(null, limits)).toBeNull();
 	});
 

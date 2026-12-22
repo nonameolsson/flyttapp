@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TravelRow } from '#lib/places.ts';
-import { transitText } from './labels.ts';
+import { transitText, travelText } from './labels.ts';
 
 function row(minutes: TravelRow['minutes'], changes: number | null, departures = 0): TravelRow {
 	return {
@@ -9,6 +9,13 @@ function row(minutes: TravelRow['minutes'], changes: number | null, departures =
 		transit: { changes, departures }
 	};
 }
+
+describe('travelText', () => {
+	it('leaves out zero minutes', () => {
+		expect(travelText(60)).toBe('1 h');
+		expect(travelText(65)).toBe('1 h 5 min');
+	});
+});
 
 describe('transitText', () => {
 	it('says the time, the changes and the trips that arrive in time', () => {

@@ -99,7 +99,8 @@ export async function sendAlerts(
 			const commute = await loadCommute(
 				admin,
 				recipient.preferences,
-				recipient.listings.map((listing) => listing.id)
+				recipient.listings.map((listing) => listing.id),
+				recipient.user_id
 			);
 			recipient.listings = recipient.listings.map((listing) => ({
 				...listing,

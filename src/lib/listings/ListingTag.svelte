@@ -325,7 +325,13 @@
 					<!-- A factor with weight 0 or no wish behind it says so, rather than a
 					     neutral 50 that reads as measured. -->
 					<li class:missing={factor.missing} class:unused={factor.unused} style:--row={i}>
-						<span>{factorLabel[factor.factor]()}</span>
+						<span>
+							{factorLabel[factor.factor]()}
+							{#if factor.waiting && !factor.unused}
+								<!-- Some commute times are still being looked up: the value can change. -->
+								<span class="badge muted">{m.factor_waiting({ count: factor.waiting })}</span>
+							{/if}
+						</span>
 						<span class="breakdown-value">
 							{factor.unused
 								? ''

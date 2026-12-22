@@ -29,7 +29,7 @@
 	<input type="hidden" name="id" value={place.id} />
 	<label>
 		<span>
-			{m.place_arrive_short()}<span class="visually-hidden">, {place.name}</span>
+			{m.place_arrive_label()}<span class="visually-hidden">, {place.name}</span>
 		</span>
 		<input
 			name="arrive_by"

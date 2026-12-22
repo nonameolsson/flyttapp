@@ -2,13 +2,13 @@
 	// The feed as a map (spec 7.8): the listings the list would show, as pins,
 	// with the selected listing's key tag in a bottom sheet on the phone and in
 	// a right-hand column on a wide screen. Loaded only when the map is chosen.
-	import { onMount, untrack } from 'svelte';
+	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { FeedItem, FeedView } from '#lib/listings/feed.ts';
 	import { formatNumber, listingName } from '#lib/listings/labels.ts';
 	import ListingTag from '#lib/listings/ListingTag.svelte';
-	import type { TravelRow } from '#lib/places.ts';
+	import type { CommuteSettings, TravelRow } from '#lib/places.ts';
 	import TravelTimes from '#lib/places/TravelTimes.svelte';
 	import type { PlaceCategory } from '#lib/supabase/database.types.ts';
 	import ListingMap from './ListingMap.svelte';
@@ -28,6 +28,8 @@
 			is_default: boolean;
 		}[];
 		radiusKm: number;
+		/** The member's commute, which the sheet's travel times lead with. */
+		commute: CommuteSettings;
 		/** The selected listing's id, '' for none. */
 		selected: string;
 		/** Another view or filter: the map fits its pins again. */
@@ -51,6 +53,7 @@
 		areas,
 		places,
 		radiusKm,
+		commute,
 		selected,
 		fitKey,
 		view,
@@ -82,22 +85,36 @@
 	type Travel = {
 		enabled: boolean;
 		transitEnabled: boolean;
+		transitPaused: boolean;
 		hasPosition: boolean;
 		rows: TravelRow[];
 	};
-	let travel = $state<{ id: string; value: Travel | null }>({ id: '', value: null });
+	let travel = $state<{ id: string; value: Travel | null; failed?: boolean }>({
+		id: '',
+		value: null
+	});
+	/** Asks again for the same listing after a failure. */
+	const retryTravel = () => (travelAttempt += 1);
+	let travelAttempt = $state(0);
+	// Only the id: a reload of the feed must not cancel a request under way.
+	let travelFor = $derived(places.length > 0 ? (selectedItem?.listing.id ?? '') : '');
 	$effect(() => {
-		const id = selectedItem?.listing.id ?? '';
-		if (!id || places.length === 0 || untrack(() => travel.id) === id) return;
+		void travelAttempt;
+		const id = travelFor;
+		if (!id) return;
 		travel = { id, value: null };
 		const controller = new AbortController();
 		fetch(resolve('/(app)/listings/[id]/travel', { id }), { signal: controller.signal })
-			.then((response) => (response.ok ? (response.json() as Promise<Travel>) : null))
+			.then((response) => {
+				if (!response.ok) throw new Error(`HTTP ${response.status}`);
+				return response.json() as Promise<Travel>;
+			})
 			.then((value) => {
-				if (untrack(() => travel.id) === id) travel = { id, value };
+				travel = { id, value };
 			})
 			.catch(() => {
-				// Aborted or offline: the sheet simply shows no travel times.
+				// Aborted when another listing is picked; otherwise the sheet says so.
+				if (!controller.signal.aborted) travel = { id, value: null, failed: true };
 			});
 		return () => controller.abort();
 	});
@@ -211,7 +228,14 @@
 						<div class="sheet-travel">
 							<h3 class="box-label">{m.travel_title()}</h3>
 							{#if travel.id === selectedItem.listing.id && travel.value}
-								<TravelTimes travel={travel.value} compact />
+								<TravelTimes travel={travel.value} compact {commute} />
+							{:else if travel.id === selectedItem.listing.id && travel.failed}
+								<p class="small" role="alert">
+									{m.travel_failed()}
+									<button type="button" class="link" onclick={retryTravel}>
+										{m.autosave_retry()}
+									</button>
+								</p>
 							{:else}
 								<p class="muted small" role="status">{m.travel_loading()}</p>
 							{/if}

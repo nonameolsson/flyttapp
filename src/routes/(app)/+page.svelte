@@ -1555,6 +1555,7 @@
 				areas={data.areas}
 				places={data.places}
 				radiusKm={Number(data.preferences.radius_km)}
+				commute={data.preferences}
 				selected={filters.selected}
 				fitKey={[
 					filters.view,

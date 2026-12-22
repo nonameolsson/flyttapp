@@ -54,7 +54,8 @@ own places and each search area's default places (OpenStreetMap) under
 Sökning > Platser, and walking, cycling and driving times per listing from
 OpenRouteService (`ORS_API_KEY`), cached in `commute_time`; commute time is
 a scoring factor with per-member places, mode and target times
-(`commute_minutes()`, `loadCommute()`). Bus and train times to own places come
+(`commute_minutes()`, `loadCommute()`; a place still being looked up is
+`undefined` and marks the score incomplete, `commuteStops()` names the places). Bus and train times to own places come
 from ResRobot (`RESROBOT_API_KEY`, issue #197) as the mode `transit`. Housing queues
 (spec 7.14) are built early: each member notes their queues and renewal
 interval under Sökning > Köer and is reminded before a renewal, in the same

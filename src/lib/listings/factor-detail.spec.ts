@@ -18,14 +18,17 @@ const listing: ScoringListing = {
 	available_from: '2027-02-01',
 	first_seen_at: '2026-12-20T08:00:00Z',
 	condition: 'good',
-	commute: [12.4, null]
+	commute: null
 };
 const preferences = {
 	rent_max: 9000,
 	rooms_min: 2,
 	rooms_max: 3,
 	target_move_in: '2027-03-01',
-	time_zone: 'Europe/Stockholm'
+	time_zone: 'Europe/Stockholm',
+	commute_mode: 'transit' as const,
+	commute_target_min: 30,
+	commute_max_min: 75
 };
 
 /** The line for one factor, with plain spaces. */
@@ -37,6 +40,11 @@ function line(factor: Factor, over: Partial<ScoringListing> = {}, state = {}) {
 				listing: { ...listing, ...over },
 				result: { effectiveRent: 8450, distanceKm: 1.24 },
 				preferences,
+				commute: [
+					{ name: 'Jobbet', minutes: 72 },
+					{ name: 'Skolan', minutes: null },
+					{ name: 'Farmor', minutes: undefined }
+				],
 				postedAt: '2026-12-20T08:00:00Z',
 				now
 			}
@@ -51,7 +59,9 @@ describe('factorDetail', () => {
 		expect(line('freshness')).toBe('publicerad i går');
 		expect(line('distance')).toBe('1,2 km från centrum');
 		expect(line('move_in')).toBe('ledig 1 feb. 2027, du vill flytta 1 mars 2027');
-		expect(line('commute')).toBe('12 min, ingen väg hittad');
+		expect(line('commute')).toBe(
+			'Buss och tåg: Jobbet 1 h 12 min, Skolan ingen väg, Farmor söks. Mål 30 min, max 75 min'
+		);
 	});
 
 	it('says what the condition rests on, with the newest year', () => {
