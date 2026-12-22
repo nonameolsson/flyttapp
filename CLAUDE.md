@@ -248,6 +248,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   where it was left, `TabIcon.svelte` holds the icons of the tab bar at
   the bottom. The layout is CSS (`.app-header`, `.tab-bar` in `src/app.css`);
   anything that floats at the bottom of the screen uses `bottom: var(--dock)`.
+- `src/lib/install/startup-images.ts`: the installed app's splash screen (spec 9):
+  the iPhone screen sizes with a picture each in `static/startup`, linked from the
+  root layout. A new iPhone size is a line there and a run of
+  `node --experimental-strip-types scripts/startup-images/build.mjs`. Android draws
+  its own from the manifest's `background_color` and icon.
 - `src/lib/motion/`: page transitions (which way a navigation moves; the
   view transition itself starts in the (app) layout's `onNavigate`), stamps
   that land once, and `atRest()`, which heavy work on a new page waits for

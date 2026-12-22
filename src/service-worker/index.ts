@@ -11,7 +11,12 @@ import { showAppBadge } from '#lib/notifications/app-badge.ts';
 
 const CACHE = `flyttapp-${version}`;
 const OFFLINE = '/offline';
-const ASSETS = new Set([...immutable, ...assets].map((file) => `/${file.path.replace(/^\//, '')}`));
+// Not the startup pictures: iPhone reads its own one when the app is installed.
+const ASSETS = new Set(
+	[...immutable, ...assets]
+		.map((file) => `/${file.path.replace(/^\//, '')}`)
+		.filter((path) => !path.startsWith('/startup/'))
+);
 
 /** This version's files, and older versions' built files, whose names never change meaning. */
 const isAsset = (pathname: string) =>

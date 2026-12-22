@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Added — En startbild när appen öppnas
+
+Öppnar du Flyttapp från hemskärmen möts du av husnyckeln i stället för en vit sida medan appen startar.
+
+Har du redan appen på en iPhone behöver du ta bort den från hemskärmen och lägga till den igen för att få startbilden. Då behöver du också logga in och slå på notiser på nytt. På Android kommer den av sig själv, men det kan ta några dagar.
+
+Spec: 9.
+
 ## 2026-12-22 — Added — Säg hur man når er, vilka som ska bo där och när ni kan flytta in
 
 Underlaget till hyresvärden kan nu visa telefonnummer och e-post, hur många vuxna och barn som ska bo i bostaden och när ni vill flytta in.
