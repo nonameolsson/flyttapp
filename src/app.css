@@ -2172,6 +2172,20 @@ button.link.search-clear {
 	border: none;
 }
 
+/* Said once: homes can be swiped too. A row of its own under the message and
+   its buttons, whose columns the page counts. */
+.undo-slip > :not(.swipe-hint) {
+	grid-row: 1;
+}
+
+.undo-slip .swipe-hint {
+	grid-row: 2;
+	margin: 0;
+	padding: 0 0.5rem 0.5rem 0;
+	font-size: 0.875rem;
+	color: var(--color-muted);
+}
+
 .card.empty {
 	display: grid;
 	gap: 0.5rem;
@@ -2221,9 +2235,11 @@ main:has(.tag-slot.swiping) {
 	position: absolute;
 	inset: 0;
 	display: flex;
-	align-items: center;
-	gap: 0.4rem;
-	padding: 0 1rem;
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: center;
+	gap: 0.25rem;
+	padding: 0 0.5rem;
 	border: 1px dashed var(--color-muted);
 	border-radius: var(--radius);
 	color: var(--color-muted);
@@ -2231,11 +2247,19 @@ main:has(.tag-slot.swiping) {
 	font-weight: 700;
 	font-size: 0.9rem;
 	letter-spacing: 0.08em;
+	line-height: 1.15;
 	text-transform: uppercase;
 }
 
+/* The word stands under its icon, one word a line, so it is out from under the
+   tag well before letting go counts, with large text too. */
+.swipe-says span {
+	width: min-content;
+}
+
 .swipe-says.left {
-	flex-direction: row-reverse;
+	align-items: flex-end;
+	text-align: right;
 }
 
 .swipe-says.armed {
@@ -2248,6 +2272,17 @@ main:has(.tag-slot.swiping) {
 	border-color: var(--color-action);
 	background: var(--color-action);
 	color: var(--color-action-text);
+}
+
+/* High contrast mode drops the fill, so the system's own marks the change. */
+@media (forced-colors: active) {
+	.swipe-says.armed,
+	.swipe-says.right.armed {
+		forced-color-adjust: none;
+		border-color: Highlight;
+		background: Highlight;
+		color: HighlightText;
+	}
 }
 
 .swipe-says svg {

@@ -87,6 +87,7 @@
 		parseCompareIds,
 		togglePicked
 	} from '#lib/listings/compare.ts';
+	import { swipeHintDue } from '#lib/listings/swipe-hint.ts';
 	import ViewingSlip from '#lib/viewing/ViewingSlip.svelte';
 	import MoveSlip from '#lib/move-plan/MoveSlip.svelte';
 	import type { PageProps } from './$types';
@@ -666,7 +667,7 @@
 	// What was just done, in a slip at the bottom of the screen with its undo:
 	// a listing saved or hidden, the search cleared, or many listings hidden.
 	let notice = $state<
-		| { kind: 'saved' | 'hidden'; id: string; name: string }
+		| { kind: 'saved' | 'hidden'; id: string; name: string; swipeHint?: boolean }
 		| { kind: 'cleared'; before: Cleared }
 		| { kind: 'bulk'; ids: string[] }
 		| null
@@ -1380,6 +1381,16 @@
 		>
 			{@render chipX()}
 		</button>
+		{#if (notice.kind === 'saved' || notice.kind === 'hidden') && notice.swipeHint}
+			<!-- Not read out: with a screen reader on, a swipe is its own gesture. -->
+			<p
+				class="swipe-hint"
+				style:grid-column="1 / span {notice.kind === 'saved' && filters.view !== 'saved' ? 4 : 3}"
+				aria-hidden="true"
+			>
+				{m.feed_swipe_hint()}
+			</p>
+		{/if}
 	</div>
 {/if}
 
@@ -1403,8 +1414,10 @@
 			full: pickedInView.length >= COMPARE_MAX,
 			onchange: () => (picked = togglePicked(pickedInView, listing.id))
 		}}
-		onsaved={() => (notice = { kind: 'saved', id: listing.id, name })}
-		onhidden={() => (notice = { kind: 'hidden', id: listing.id, name })}
+		onsaved={(bySwipe) =>
+			(notice = { kind: 'saved', id: listing.id, name, swipeHint: swipeHintDue(bySwipe) })}
+		onhidden={(bySwipe) =>
+			(notice = { kind: 'hidden', id: listing.id, name, swipeHint: swipeHintDue(bySwipe) })}
 		onfailed={(id) => dropNotice([id])}
 		unstated={unstatedOf(listing.id)}
 		swipe

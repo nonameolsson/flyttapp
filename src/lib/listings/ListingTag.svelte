@@ -56,8 +56,8 @@
 		swing?: boolean;
 		/** The saved view lets the household pick tags to compare. */
 		compare?: { picked: boolean; full: boolean; onchange: () => void };
-		onsaved?: () => void;
-		onhidden?: () => void;
+		onsaved?: (bySwipe: boolean) => void;
+		onhidden?: (bySwipe: boolean) => void;
 		/** A save or hide that `onsaved` or `onhidden` told of was taken back. */
 		onfailed?: (id: string) => void;
 		/** Searched values this listing does not state, shown when the search lets such listings in (issue #155). */
@@ -122,14 +122,18 @@
 		});
 	}
 	const hide: SubmitFunction = (input) => {
-		if (sameTap()) return input.cancel();
-		return change(() => setHidden(true), onhidden)(input);
+		// A swipe is never the second half of a double tap.
+		if (!swiped && sameTap()) return input.cancel();
+		return change(
+			() => setHidden(true),
+			() => onhidden?.(swiped)
+		)(input);
 	};
 	const save: SubmitFunction = (input) => {
 		const answer = change(
 			() => setStatus(statusStep({ status: 'saved', viewing_at: null }, null)),
 			() => {
-				onsaved?.();
+				onsaved?.(swiped);
 				glow.lightUp();
 			}
 		)(input);
@@ -145,25 +149,27 @@
 	let saveForm = $state<HTMLFormElement>();
 	let hideForm = $state<HTMLFormElement>();
 	let showForm = $state<HTMLFormElement>();
+	/** True while a swipe submits a form; its handler above runs within the call. */
 	let swiped = false;
+	function submitSwiped(form: HTMLFormElement | undefined) {
+		swiped = true;
+		form?.requestSubmit();
+		swiped = false;
+	}
 	let swiping = $state.raw<SwipeShown | null>(null);
 	const swipes = swipeable({
 		actions: () => ({
 			right: showForm
-				? { label: m.feed_show_again(), leaves: true, run: () => showForm?.requestSubmit() }
+				? { label: m.feed_show_again(), leaves: true, run: () => submitSwiped(showForm) }
 				: saveForm && {
 						label: m.feed_save(),
 						leaves: false,
-						run: () => {
-							swiped = true;
-							saveForm?.requestSubmit();
-							swiped = false;
-						}
+						run: () => submitSwiped(saveForm)
 					},
 			left: hideForm && {
 				label: m.feed_hide(),
 				leaves: true,
-				run: () => hideForm?.requestSubmit()
+				run: () => submitSwiped(hideForm)
 			}
 		}),
 		onshow: (shown) => (swiping = shown)
@@ -190,7 +196,7 @@
 					<path d="M5 2h10v16l-5-4.5L5 18z" />
 				{/if}
 			</svg>
-			{swiping.label}
+			<span>{swiping.label}</span>
 		</div>
 	{/if}
 	<div

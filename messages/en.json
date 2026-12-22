@@ -486,6 +486,7 @@
 	"feed_clear_filters": "Clear all",
 	"feed_save": "Save",
 	"feed_hidden_undo": "{name} is now under Hidden.",
+	"feed_swipe_hint": "Tip: swipe a home right to save it, left to hide it.",
 	"feed_undo": "Undo",
 	"feed_score_button": "Score {score}. Show what the score is based on.",
 	"feed_breakdown_weight": "weight {weight}",
