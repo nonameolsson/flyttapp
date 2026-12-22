@@ -1530,6 +1530,8 @@
 	"map_order_place": "Closest to {name}",
 	"map_order_near": "Nearest to you",
 	"map_near": "Near me",
+	"map_near_show": "Show me",
+	"map_near_close": "Close message",
 	"map_near_list": "Nearest to you",
 	"map_near_asking": "Looking for you …",
 	"map_near_sorted": "The homes are in order of how close they are to you.",

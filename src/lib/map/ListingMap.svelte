@@ -44,6 +44,8 @@
 		fitKey: string;
 		/** Pixels at the bottom that a sheet covers, so a selected pin lands above it. */
 		coverBottom: number;
+		/** How far the button at the bottom left reaches in over the map. */
+		followLeft?: number;
 		/** The size of the buttons in the map's top left corner. */
 		tools?: { width: number; height: number };
 		/** Says what the map shows, for people who can't see it. */
@@ -82,6 +84,7 @@
 		hoverId,
 		fitKey,
 		coverBottom,
+		followLeft = 0,
 		tools = { width: 0, height: 0 },
 		label,
 		onselect,
@@ -110,6 +113,8 @@
 	const PIN_ROOM = 40;
 	/** At least this much of the map is used when it fits homes and places above a sheet. */
 	const MIN_VIEW = 120;
+	/** The same for the member and the nearest home, which must not end up under the sheet. */
+	const FOLLOW_MIN_VIEW = 40;
 	/** A home's tag and a group's, as pin-image.ts draws them: their size, a tag's tail included, and how far over the spot they end. */
 	const TAG = { width: 46, height: 32, above: 5 };
 	const GROUP_TAG = { width: 56, height: 38, above: 5 };
@@ -182,14 +187,14 @@
 		if (bounds) fitTo(bounds, BUTTONS);
 	}
 
-	function fitTo(bounds: Bounds, right = sideRoom()) {
+	function fitTo(bounds: Bounds, right = sideRoom(), minView = MIN_VIEW, left = EDGE) {
 		if (!map) return;
 		touched = true;
-		const room = container.clientHeight - fitTop() - MIN_VIEW;
+		const room = container.clientHeight - fitTop() - minView;
 		map.fitBounds(bounds, {
 			padding: {
 				top: fitTop(),
-				left: EDGE,
+				left,
 				right,
 				bottom: Math.max(0, Math.min(EDGE + coverBottom, room))
 			},
@@ -985,7 +990,14 @@
 				return;
 			}
 			const bounds = boundsOf(spots, 0.002);
-			if (bounds) fitTo(bounds, BUTTONS);
+			if (!bounds || !map) return;
+			// The member and the nearest home stay above the sheet, also when
+			// little of the map is left for them, and beside the button there.
+			const beside = Math.min(
+				followLeft + TAG.width / 2 + 8,
+				container.clientWidth - BUTTONS - FOLLOW_MIN_VIEW
+			);
+			fitTo(bounds, BUTTONS, FOLLOW_MIN_VIEW, Math.max(EDGE, beside));
 		});
 	});
 

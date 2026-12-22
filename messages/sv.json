@@ -1530,6 +1530,8 @@
 	"map_order_place": "Närmast {name}",
 	"map_order_near": "Närmast dig",
 	"map_near": "Nära mig",
+	"map_near_show": "Visa mig",
+	"map_near_close": "Stäng meddelandet",
 	"map_near_list": "Närmast dig",
 	"map_near_asking": "Letar efter dig …",
 	"map_near_sorted": "Bostäderna står i ordning efter hur nära dig de är.",

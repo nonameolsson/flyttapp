@@ -108,6 +108,13 @@
 	let byDistance = $derived(here ? nearestFirst(items, here) : []);
 	let kmOf = $derived(new Map(byDistance.map(({ listing, km }) => [listing.id, km])));
 	let nearest = $derived(byDistance[0]);
+	/** No home is close: the note names the nearest one, and the map keeps both in view. */
+	let far = $derived(!selected && nearest !== undefined && nearest.km > NEAR_KM);
+	/** On, but the map looks elsewhere: the button then brings it back. */
+	let lookingAway = $derived(near.on && !near.following);
+	let nearButton: HTMLButtonElement | undefined = $state();
+	let nearWidth = $state(0);
+	let peekLink: HTMLAnchorElement | undefined = $state();
 	let follow = $derived(
 		near.following && near.fix
 			? followSpots(
@@ -147,12 +154,40 @@
 		}
 		if (!here || selected) return '';
 		if (!nearest) return m.map_near_unplaced();
-		if (nearest.km <= NEAR_KM) return '';
+		if (!far) return '';
 		return m.map_near_far({
 			name: listingName(nearest.listing),
 			distance: distanceText(nearest.km)
 		});
 	});
+
+	// What a screen reader is told: once for each new message, not for every new
+	// distance in the same one.
+	let nearMessage = $derived(nearNote || (here && !selected ? m.map_near_sorted() : ''));
+	let nearKind = $derived(
+		[
+			near.problem,
+			near.asking,
+			Boolean(near.fix && tooInexact(near.fix)),
+			Boolean(here),
+			Boolean(selected),
+			nearest === undefined,
+			far && nearest?.listing.id
+		].join()
+	);
+	let nearSaid = $derived.by(() => {
+		void nearKind;
+		return untrack(() => nearMessage);
+	});
+
+	/** A home chosen in a list. The list beside the phone's map goes away with that. */
+	async function choose(id: string, row: HTMLElement) {
+		const fromNearList = row.closest('.near-rows') !== null;
+		onselect(id);
+		if (!fromNearList) return;
+		await tick();
+		peekLink?.focus({ preventScroll: true });
+	}
 
 	let pins = $derived(pinFeatures(items));
 	/** The own places, those the member's commute counts first: they get their names first. */
@@ -425,7 +460,7 @@
 			class:strong={verdict === 'strong_match'}
 			onfocus={() => (hoverId = listing.id)}
 			onblur={() => (hoverId = '')}
-			onclick={() => onselect(listing.id)}
+			onclick={(event) => choose(listing.id, event.currentTarget)}
 		>
 			<span class="row-score">{result.score}</span>
 			<span class="row-name">{listingName(listing)}</span>
@@ -462,6 +497,7 @@
 				{hoverId}
 				{fitKey}
 				{coverBottom}
+				followLeft={nearWidth}
 				tools={{ width: toolsWidth, height: toolsHeight + 8 }}
 				label={mapLabel}
 				bind:placeId
@@ -537,15 +573,18 @@
 			<button
 				type="button"
 				class="near"
+				class:on={near.on}
 				style:bottom="calc({coverBottom}px + 0.5rem)"
-				aria-pressed={near.following}
+				bind:this={nearButton}
+				bind:offsetWidth={nearWidth}
+				aria-pressed={lookingAway ? undefined : near.following}
 				onclick={toggleNear}
 			>
 				<svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
 					<circle cx="8" cy="8" r="4.5" />
 					<path d="M8 1v3M8 12v3M1 8h3M12 8h3" />
 				</svg>
-				{m.map_near()}
+				{lookingAway ? m.map_near_show() : m.map_near()}
 			</button>
 			<p class="visually-hidden" role="status">{placeSaid}</p>
 		</div>
@@ -557,16 +596,25 @@
 			bind:clientHeight={panelHeight}
 		>
 			<div class="near-status" bind:clientHeight={noteHeight}>
-				<div class:near-note={nearNote} class:visually-hidden={!nearNote}>
-					<p role="status">
-						{nearNote || (here && !selected ? m.map_near_sorted() : '')}
-					</p>
-					{#if near.problem}
-						<button type="button" class="link" onclick={() => (near.problem = null)}>
-							{m.map_close()}
-						</button>
-					{/if}
-				</div>
+				<p class="visually-hidden" role="status">{nearSaid}</p>
+				{#if nearNote}
+					<div class="near-note">
+						<p aria-hidden="true">{nearNote}</p>
+						{#if near.problem}
+							<button
+								type="button"
+								class="link"
+								aria-label={m.map_near_close()}
+								onclick={() => {
+									near.problem = null;
+									nearButton?.focus();
+								}}
+							>
+								{m.map_close()}
+							</button>
+						{/if}
+					</div>
+				{/if}
 			</div>
 			{#if selectedItem}
 				<div class="sheet-card">
@@ -646,7 +694,7 @@
 								{result.score}
 							</span>
 							<h2 class="peek-name">
-								<a href={resolve('/(app)/listings/[id]', { id: listing.id })}>
+								<a bind:this={peekLink} href={resolve('/(app)/listings/[id]', { id: listing.id })}>
 									{listingName(listing)}
 								</a>
 							</h2>
@@ -679,7 +727,8 @@
 				<div class="near-sheet">
 					<!-- A note above says what the list starts with. -->
 					<h2 class:visually-hidden={nearNote}>{m.map_near_list()}</h2>
-					<ul class="near-rows">
+					<!-- With no home close, one row leaves the map room to show the way there. -->
+					<ul class="near-rows" class:one={far}>
 						{#each byDistance as item (item.listing.id)}
 							{@render row(item, null)}
 						{/each}
@@ -815,8 +864,8 @@
 		transition: bottom 240ms cubic-bezier(0.16, 1, 0.3, 1);
 	}
 
-	/* Filled while the map follows the member. */
-	.near[aria-pressed='true'] {
+	/* Filled while "Near me" is on. */
+	.near.on {
 		background: var(--color-accent);
 		border-color: var(--color-accent);
 		color: var(--color-accent-text);
@@ -1076,6 +1125,10 @@
 		overscroll-behavior: contain;
 	}
 
+	.near-rows.one {
+		max-height: min(4.75rem, 26dvh);
+	}
+
 	.near-note {
 		display: flex;
 		align-items: center;
@@ -1094,6 +1147,7 @@
 	}
 
 	.near-note button {
+		min-width: 2.75rem;
 		min-height: 2.75rem;
 		flex: none;
 	}
