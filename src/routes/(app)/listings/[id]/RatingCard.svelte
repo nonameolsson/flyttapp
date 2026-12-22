@@ -2,7 +2,9 @@
 	// The household rating after a viewing (spec 7.15): each member rates on
 	// their own, and once both have, the card shows where they agree. The
 	// database hides the other member's values until this member has rated.
+	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance } from '$app/forms';
+	import type { RatingSuggestion } from '#lib/listings/impression.ts';
 	import { confirmed } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -16,8 +18,10 @@
 		ratingValues,
 		type AspectAgreement,
 		type ListingRatings,
-		type RatingField
+		type RatingField,
+		type RatingValues
 	} from '#lib/ratings.ts';
+	import ImpressionField from './ImpressionField.svelte';
 
 	type Props = {
 		ratings: ListingRatings;
@@ -27,9 +31,25 @@
 		prompt?: boolean;
 		error?: 'empty' | 'invalid' | 'personnummer' | null;
 		saved?: boolean;
+		listingId: string;
+		userId: string;
+		/** Whether AI can tidy what the member says into a note and values (issue #196). */
+		aiAvailable: boolean;
+		/** Whether "Tell us how it was" is unfolded. */
+		telling: boolean;
 	};
 
-	let { ratings, otherName, prompt = false, error = null, saved = false }: Props = $props();
+	let {
+		ratings,
+		otherName,
+		prompt = false,
+		error = null,
+		saved = false,
+		listingId,
+		userId,
+		aiAvailable,
+		telling = $bindable()
+	}: Props = $props();
 
 	let mine = $derived(ratings.mine);
 	let other = $derived(ratings.other);
@@ -38,7 +58,37 @@
 	let showForm = $derived(!mine || editing);
 
 	let initial = $derived(ratingValues(mine ?? {}));
-	let detailsOpen = $derived(RATING_ASPECTS.some((aspect) => initial[aspect] !== null));
+	/** What is picked in the form and not saved yet, by hand or from the member's own words. */
+	let picks = $state<Partial<RatingValues>>({});
+	let suggestions = $state.raw<RatingSuggestion[]>([]);
+	/** Picked by hand: a suggestion never replaces it. */
+	const byHand = new SvelteSet<RatingField>();
+	let shown = $derived({ ...initial, ...picks });
+	let detailsOpen = $derived(
+		RATING_ASPECTS.some(
+			(aspect) => initial[aspect] !== null || suggestions.some(({ field }) => field === aspect)
+		)
+	);
+
+	function pick(field: RatingField, step: number | null) {
+		byHand.add(field);
+		picks[field] = step;
+	}
+
+	/** Fills the form with the values read from the member's words; nothing is saved. */
+	function suggest(read: RatingSuggestion[]) {
+		for (const { field } of suggestions) if (!byHand.has(field)) delete picks[field];
+		suggestions = read;
+		for (const { field, value } of read) if (!byHand.has(field)) picks[field] = value;
+		if (read.length > 0) editing = true;
+	}
+
+	function stopEditing() {
+		editing = false;
+		picks = {};
+		suggestions = [];
+		byHand.clear();
+	}
 	let result = $derived(
 		both && mine && other ? agreement(ratingValues(mine), ratingValues(other)) : null
 	);
@@ -64,6 +114,7 @@
 </script>
 
 {#snippet steps(field: RatingField)}
+	{@const suggestion = suggestions.find((s) => s.field === field)}
 	<fieldset class="rating-row" class:overall={field === 'overall'}>
 		<legend>{ratingLabel[field]()}</legend>
 		<div class="rating-steps">
@@ -73,7 +124,8 @@
 						type="radio"
 						name={field}
 						value={step}
-						checked={initial[field] === step}
+						checked={shown[field] === step}
+						onchange={() => pick(field, step)}
 						aria-label={m.rating_step_of({ value: step })}
 					/>
 					<span aria-hidden="true">{step}</span>
@@ -84,17 +136,33 @@
 					type="radio"
 					name={field}
 					value=""
-					checked={initial[field] === null}
+					checked={shown[field] === null}
+					onchange={() => pick(field, null)}
 					aria-label={m.rating_none()}
 				/>
 				<span aria-hidden="true">–</span>
 			</label>
 		</div>
+		{#if suggestion}
+			<p class="muted small suggestion">
+				{m.rating_suggested({ value: suggestion.value })}
+				<q>{suggestion.quote}</q>
+			</p>
+		{/if}
 	</fieldset>
 {/snippet}
 
 <div class="rating-card" class:prompt>
 	<h3>{prompt ? m.rating_prompt_title() : m.rating_title()}</h3>
+
+	<ImpressionField
+		{listingId}
+		{userId}
+		{aiAvailable}
+		bind:open={telling}
+		filledIn={suggestions.length}
+		onratings={suggest}
+	/>
 
 	{#if showForm}
 		{#if !mine}
@@ -113,7 +181,7 @@
 			use:enhance={() =>
 				async ({ result: actionResult, update }) => {
 					await update({ reset: false });
-					if (actionResult.type === 'success') editing = false;
+					if (actionResult.type === 'success') stopEditing();
 				}}
 		>
 			{@render steps('overall')}
@@ -133,7 +201,7 @@
 			<div class="actions">
 				<button type="submit">{m.rating_save()}</button>
 				{#if editing}
-					<button type="button" class="link" onclick={() => (editing = false)}>
+					<button type="button" class="link" onclick={stopEditing}>
 						{m.rating_cancel()}
 					</button>
 				{/if}
@@ -273,6 +341,15 @@
 		font-weight: 700;
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
+	}
+
+	.rating-card p.suggestion {
+		margin: 0.3rem 0 0;
+		overflow-wrap: anywhere;
+	}
+
+	.suggestion q {
+		font-style: italic;
 	}
 
 	/* Five punched squares and an empty one: coarse on purpose, not a slider. */

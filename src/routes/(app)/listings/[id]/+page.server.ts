@@ -20,6 +20,7 @@ import { summaryIn, type ShownSummary } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { conditionFor } from '#lib/server/listing-condition.ts';
+import { readImpression } from '#lib/server/impression.ts';
 import { documentStates, readReply, replyAvailable } from '#lib/server/landlord-reply.ts';
 import { saveNote, saveStatus } from '#lib/server/listing-changes.ts';
 import { isDay } from '#lib/listings/reply.ts';
@@ -155,6 +156,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		})),
 		queues,
 		// Reading a landlord's reply (issue #159) needs AI; without it the field is hidden.
+		// Also whether what a member says after a viewing can be tidied (issue #196).
 		replyAvailable: aiAvailable,
 		draft: {
 			available: aiAvailable,
@@ -323,6 +325,23 @@ export const actions: Actions = {
 			reply: result.reply,
 			documents: await documentStates(locals.supabase, result.reply.documents)
 		};
+	},
+
+	/**
+	 * What a member said after a viewing, tidied into a note and suggested
+	 * values (issue #196). Nothing is saved here: the note goes through `note`
+	 * and the values through `rate`, once the member has looked at them.
+	 */
+	impression: async ({ request, locals }) => {
+		const text = formText(await request.formData(), 'impression');
+		if (!(await replyAvailable(locals.supabase)))
+			return fail(503, { impressionError: 'unavailable' as const });
+		const result = await readImpression(text);
+		if (!result.ok) {
+			const status = result.error === 'failed' || result.error === 'unavailable' ? 503 : 400;
+			return fail(status, { impressionError: result.error });
+		}
+		return { impression: result.impression };
 	},
 
 	/** The last application day the landlord gave, confirmed by the member (spec 7.3, 7.7). */

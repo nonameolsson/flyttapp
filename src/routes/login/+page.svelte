@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { dropKeptImpressions } from '#lib/listings/impression.ts';
 	import { dropKeptReplies } from '#lib/listings/reply.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
@@ -16,10 +17,11 @@
 	let entering = $state(false);
 	let open = $derived(sent || entering);
 
-	// Signing out lands here: a landlord's reply kept on this device goes with it.
+	// Signing out lands here: texts kept on this device go with it.
 	onMount(() => {
 		try {
 			dropKeptReplies(localStorage, 'all');
+			dropKeptImpressions(localStorage, 'all');
 		} catch {
 			// Storage off: nothing was kept.
 		}

@@ -410,6 +410,17 @@
 		ratingOffer(current.status?.status ?? null, Boolean(data.ratings.mine || data.ratings.other))
 	);
 	let seenIt = $state(false);
+	/** "Tell us how it was" in the rating card; unfolded when the page opens after the viewing. */
+	let telling = $state(untrack(() => data.viewingPassed && !data.ratings.mine));
+	/** From the notes to the field in the rating card, which may be further up. */
+	async function tellHow() {
+		seenIt = true;
+		telling = true;
+		await tick();
+		const field = document.getElementById('impression-text');
+		field?.scrollIntoView({ block: 'center' });
+		field?.focus({ preventScroll: true });
+	}
 	let ratingAtTop = $derived(ratingPlace === 'card' && data.viewingPassed);
 	let otherMember = $derived(
 		Object.entries(data.members).find(([id]) => id !== data.userId)?.[1] ?? null
@@ -494,13 +505,19 @@
 	{#if ratingAtTop}
 		<section class="sheet rating-top" aria-label={m.rating_title()}>
 			<div class="part">
-				<RatingCard
-					ratings={data.ratings}
-					otherName={otherMember}
-					prompt={!data.ratings.mine}
-					error={ratingError}
-					saved={ratingSaved}
-				/>
+				{#key listing.id}
+					<RatingCard
+						ratings={data.ratings}
+						otherName={otherMember}
+						prompt={!data.ratings.mine}
+						error={ratingError}
+						saved={ratingSaved}
+						listingId={listing.id}
+						userId={data.userId}
+						aiAvailable={data.replyAvailable}
+						bind:telling
+					/>
+				{/key}
 			</div>
 		</section>
 	{/if}
@@ -1212,12 +1229,18 @@
 
 			{#if !ratingAtTop && (ratingPlace === 'card' || seenIt)}
 				<div class="part rating-part">
-					<RatingCard
-						ratings={data.ratings}
-						otherName={otherMember}
-						error={ratingError}
-						saved={ratingSaved}
-					/>
+					{#key listing.id}
+						<RatingCard
+							ratings={data.ratings}
+							otherName={otherMember}
+							error={ratingError}
+							saved={ratingSaved}
+							listingId={listing.id}
+							userId={data.userId}
+							aiAvailable={data.replyAvailable}
+							bind:telling
+						/>
+					{/key}
 				</div>
 			{/if}
 
@@ -1318,7 +1341,12 @@
 						<textarea name="body" rows="2" maxlength="5000" required bind:this={noteField}
 						></textarea>
 					</label>
-					<button type="submit" class="secondary">{m.notes_add()}</button>
+					<div class="note-actions">
+						<button type="submit" class="secondary">{m.notes_add()}</button>
+						{#if ratingPlace}
+							<button type="button" class="link" onclick={tellHow}>{m.impression_link()}</button>
+						{/if}
+					</div>
 					{#if form?.noteError}
 						<p class="error" role="alert">
 							{form.noteError === 'invalid' ? m.notes_invalid() : m.error_generic()}
@@ -2087,6 +2115,20 @@
 	.note-form {
 		margin: 0.75rem 0 0;
 		gap: 0.5rem;
+	}
+
+	.note-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.25rem 1rem;
+	}
+
+	/* Needs scripts, like the field it leads to. */
+	@media (scripting: none) {
+		.note-actions .link {
+			display: none;
+		}
 	}
 
 	.note-form button {
