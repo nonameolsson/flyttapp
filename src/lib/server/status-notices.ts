@@ -168,10 +168,11 @@ function statusQueue(
 
 function noteQueue(
 	admin: SupabaseClient<Database>,
-	listingId: string | undefined
+	listingId: string | undefined,
+	done: boolean
 ): Queue<PendingNoteRecipient, NoteNoticeHome> {
 	return {
-		load: () => admin.rpc('pending_note_notices', { p_listing: listingId ?? null }),
+		load: () => admin.rpc('pending_note_notices', { p_listing: listingId ?? null, p_done: done }),
 		items: (recipient) => recipient.homes,
 		take: async (userId, homes) => {
 			const { data, error } = await admin
@@ -195,7 +196,7 @@ function noteQueue(
 					homes.flatMap((home) =>
 						home.notices
 							.filter((notice) => ours.has(notice.note_id))
-							.map((notice) => ({ ...notice, user_id: userId }))
+							.map(({ note_id, created_at }) => ({ note_id, created_at, user_id: userId }))
 					)
 				)
 	};
@@ -205,7 +206,11 @@ function noteQueue(
 export async function sendStatusNotices(
 	admin: SupabaseClient<Database>,
 	send: PushSender | null,
-	{ listingId, now = new Date() }: { listingId?: string; now?: Date } = {}
+	{
+		listingId,
+		done = false,
+		now = new Date()
+	}: { listingId?: string; done?: boolean; now?: Date } = {}
 ): Promise<StatusNoticeRunResult> {
 	const result: StatusNoticeRunResult = {
 		members: 0,
@@ -216,7 +221,7 @@ export async function sendStatusNotices(
 		removedSubscriptions: 0
 	};
 	await sendQueue(admin, send, statusQueue(admin, listingId, now), now, result);
-	await sendQueue(admin, send, noteQueue(admin, listingId), now, result);
+	await sendQueue(admin, send, noteQueue(admin, listingId, done), now, result);
 	return result;
 }
 
@@ -240,14 +245,19 @@ export async function runStatusNotices(
  * the answer has gone out and the change has settled. Call it wherever a
  * status or a member's note is saved. A failure is logged; the hourly run then sends it.
  */
-export function tellOtherMember(origin: string, listingId: string): void {
+export function tellOtherMember(
+	origin: string,
+	listingId: string,
+	{ done = false }: { done?: boolean } = {}
+): void {
 	waitUntil(
 		(async () => {
 			await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
 			try {
 				const vapid = vapidDetails(origin);
 				await sendStatusNotices(createAdminClient(), vapid ? webPushSender(vapid) : null, {
-					listingId
+					listingId,
+					done
 				});
 			} catch (err) {
 				console.error(

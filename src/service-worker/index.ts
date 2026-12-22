@@ -76,7 +76,14 @@ sw.addEventListener('fetch', (event) => {
 	);
 });
 
-type PushPayload = { title: string; body: string; url: string; tag: string; unread?: number };
+type PushPayload = {
+	title: string;
+	body: string;
+	url: string;
+	tag: string;
+	renotify?: boolean;
+	unread?: number;
+};
 
 function readPayload(event: PushEvent): PushPayload | null {
 	try {
@@ -88,6 +95,7 @@ function readPayload(event: PushEvent): PushPayload | null {
 			// Only paths inside the app.
 			url: typeof data.url === 'string' && /^\/(?!\/)/.test(data.url) ? data.url : '/',
 			tag: data.tag ?? 'flyttapp',
+			renotify: data.renotify === true,
 			unread: Number.isInteger(data.unread) ? data.unread : undefined
 		};
 	} catch {
@@ -108,6 +116,8 @@ sw.addEventListener('push', (event) => {
 			sw.registration.showNotification(payload.title, {
 				body: payload.body,
 				tag: payload.tag,
+				// Not in TypeScript's NotificationOptions yet.
+				...({ renotify: payload.renotify === true } as NotificationOptions),
 				icon: '/icons/icon-192.png',
 				// Android draws the badge from its alpha channel only: a white ticket on transparent.
 				badge: '/icons/badge-96.png',
@@ -141,6 +151,19 @@ async function markOpened(url: string): Promise<void> {
 	}
 }
 
+/** Asks an open window to show the page itself; false when it does not answer. */
+function askToShow(client: Client, url: string): Promise<boolean> {
+	return new Promise((resolve) => {
+		const channel = new MessageChannel();
+		const timer = setTimeout(() => resolve(false), 1000);
+		channel.port1.onmessage = () => {
+			clearTimeout(timer);
+			resolve(true);
+		};
+		client.postMessage({ type: 'notification-tapped', url }, [channel.port2]);
+	});
+}
+
 // Opens the listing, reusing an open app window when there is one.
 sw.addEventListener('notificationclick', (event) => {
 	event.notification.close();
@@ -152,9 +175,9 @@ sw.addEventListener('notificationclick', (event) => {
 			const open = windows.find((client) => new URL(client.url).origin === sw.location.origin);
 			if (open) {
 				await open.focus();
-				// An address that differs only by its fragment does not load the page
-				// again, so the page that shows it is told (spec 7.4).
-				open.postMessage({ type: 'notification-tapped', url: path });
+				// The app moves there itself, which keeps what is being written. A
+				// page outside it (signing in) does not answer and is loaded.
+				if (await askToShow(open, path)) return;
 				return open.navigate(target).then(() => undefined);
 			}
 			return sw.clients.openWindow(target).then(() => undefined);

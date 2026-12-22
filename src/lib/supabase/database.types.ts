@@ -776,8 +776,15 @@ export type Database = {
 					created_at: string;
 					/** The app wrote it, so the other member is not told (spec 7.4). */
 					written_by_app: boolean;
+					/** From the viewing checklist or a spoken impression (spec 7.4, 7.15). */
+					written_during: 'viewing' | 'impression' | null;
 				};
-				Insert: { listing_id: string; body: string; written_by_app?: boolean };
+				Insert: {
+					listing_id: string;
+					body: string;
+					written_by_app?: boolean;
+					written_during?: 'viewing' | 'impression';
+				};
 				Update: never;
 				Relationships: [
 					{
@@ -1455,7 +1462,7 @@ export type Database = {
 			};
 			/** Notes the other member wrote, ready to be told (spec 7.4). */
 			pending_note_notices: {
-				Args: { p_listing?: string | null };
+				Args: { p_listing?: string | null; p_done?: boolean };
 				Returns: PendingNoteRecipient[];
 			};
 			/** Renewal reminders for housing queues that are due now (spec 7.14). */
@@ -1942,12 +1949,12 @@ export type PendingNoteRecipient = {
 	language: Language;
 	preferences: Pick<UserPreferences, 'quiet_hours_start' | 'quiet_hours_end' | 'time_zone'>;
 	subscriptions: Pick<PushSubscriptionRow, 'id' | 'endpoint' | 'p256dh' | 'auth'>[];
-	/** One per listing: its notes not yet told, and the newest one's text. */
+	/** One per listing: its notes not yet told, oldest first. */
 	homes: {
-		notices: { note_id: string; created_at: string }[];
+		/** `body` is null for an impression the member may not read yet (spec 7.15). */
+		notices: { note_id: string; created_at: string; body: string | null }[];
 		listing: Pick<Listing, 'id' | 'title' | 'address' | 'area'>;
 		author_name: string | null;
-		body: string;
 	}[];
 };
 

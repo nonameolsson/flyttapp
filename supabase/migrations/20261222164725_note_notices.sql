@@ -5,7 +5,11 @@
 -- once it has settled. Notes the app writes itself (a sent message, a
 -- landlord's reply) are marked written_by_app and not queued.
 --
--- Safe to apply while the current app runs: two columns with defaults, one new
+-- A note from a viewing waits until the member has left the checklist or been
+-- quiet for ten minutes, and a spoken impression keeps its text from a member
+-- who has not rated the home yet (spec 7.15).
+--
+-- Safe to apply while the current app runs: three columns with defaults, one new
 -- table, a trigger that writes only to it, one new function, a nullable column
 -- and a check that only widens. Until the new app is live the rows wait.
 
@@ -15,7 +19,13 @@ alter table public.listing_note
 comment on column public.listing_note.written_by_app is
 	'The app wrote the note (a sent message, a landlord''s reply), so the other member is not told of it (spec 7.4).';
 
-grant insert (written_by_app) on public.listing_note to authenticated;
+alter table public.listing_note
+	add column written_during text check (written_during in ('viewing', 'impression'));
+
+comment on column public.listing_note.written_during is
+	'Set for a note from the viewing checklist, or a spoken impression after a viewing (spec 7.4, 7.15).';
+
+grant insert (written_by_app, written_during) on public.listing_note to authenticated;
 
 alter table public.user_preferences
 	add column notify_notes boolean not null default true;
@@ -73,14 +83,16 @@ create trigger listing_note_queue_notice
 -- Everything the server needs to tell members, as one JSON array with an
 -- entry per member:
 --   { user_id, language, preferences: {...}, subscriptions: [...],
---     homes: [{ notices: [{ note_id, created_at }], listing: {...},
---               author_name, body }] }
--- One entry per listing, with the newest note's text. A listing waits until
+--     homes: [{ notices: [{ note_id, created_at, body }], listing: {...},
+--               author_name }] }
+-- One entry per listing, with its notes oldest first. A listing waits until
 -- its newest note is 15 seconds old, so one removed at once is never told and
--- several written together are told as one. Hidden listings are left out, and
--- after three days a note is no longer news. `p_listing` limits it to one
--- listing.
-create function public.pending_note_notices(p_listing uuid default null)
+-- several written together are told as one. When the newest is from the
+-- viewing checklist it waits ten minutes, unless `p_done` says the writer has
+-- left the checklist. The body of a spoken impression is null until the member
+-- has rated the home themselves. Hidden listings are left out, and after three
+-- days a note is no longer news. `p_listing` limits it to one listing.
+create function public.pending_note_notices(p_listing uuid default null, p_done boolean default false)
 returns jsonb
 language sql
 stable
@@ -90,10 +102,19 @@ as $$
 	with waiting as (
 		select n.user_id, l.listing_id,
 			jsonb_agg(
-				jsonb_build_object('note_id', n.note_id, 'created_at', n.created_at)
+				jsonb_build_object(
+					'note_id', n.note_id,
+					'created_at', n.created_at,
+					'body', case
+						when l.written_during = 'impression' and not exists (
+							select 1 from public.listing_rating r
+							where r.listing_id = l.listing_id and r.user_id = n.user_id
+						) then null
+						else l.body
+					end
+				)
 				order by l.created_at
 			) as notices,
-			(array_agg(l.body order by l.created_at desc))[1] as body,
 			(array_agg(l.author_id order by l.created_at desc))[1] as author_id,
 			max(l.created_at) as last_written
 		from public.note_notice n
@@ -101,7 +122,12 @@ as $$
 		where n.created_at > now() - interval '3 days'
 			and (p_listing is null or l.listing_id = p_listing)
 		group by n.user_id, l.listing_id
-		having max(n.created_at) <= now() - interval '15 seconds'
+		having max(n.created_at) <= now() - case
+			when not p_done
+				and (array_agg(l.written_during order by l.created_at desc))[1] = 'viewing'
+				then interval '10 minutes'
+			else interval '15 seconds'
+		end
 	)
 	select coalesce(jsonb_agg(jsonb_build_object(
 		'user_id', p.id,
@@ -128,8 +154,7 @@ as $$
 			'listing', jsonb_build_object(
 				'id', l.id, 'title', l.title, 'address', l.address, 'area', l.area
 			),
-			'author_name', who.display_name,
-			'body', w.body
+			'author_name', who.display_name
 		) order by w.last_written) as list
 		from waiting w
 		join public.listing l on l.id = w.listing_id and l.household_id = p.household_id
@@ -140,8 +165,8 @@ as $$
 	where homes.list is not null;
 $$;
 
-revoke all on function public.pending_note_notices(uuid) from public, anon, authenticated;
-grant execute on function public.pending_note_notices(uuid) to service_role;
+revoke all on function public.pending_note_notices(uuid, boolean) from public, anon, authenticated;
+grant execute on function public.pending_note_notices(uuid, boolean) to service_role;
 
 -- ---------------------------------------------------------------------------
 -- The in-app list

@@ -397,6 +397,22 @@
 		return m.viewing_changed_by({ who: memberName(item.updatedBy), time });
 	}
 
+	// What was noted here is told to the other member as one, once the member
+	// has left (spec 7.4). Left open, the hourly run tells it after ten quiet minutes.
+	let tellOnLeave = () => {};
+	onMount(() => {
+		const url = location.pathname;
+		tellOnLeave = () => {
+			if (newNotes.length + sync.pending.notes.length === 0) return;
+			void fetch(url, { method: 'PUT', keepalive: true }).catch(() => {});
+		};
+		return () => tellOnLeave();
+	});
+
+	let other = $derived(
+		Object.entries(data.members).find(([id]) => id !== data.userId)?.[1] ?? null
+	);
+
 	beforeNavigate((navigation) => {
 		if (navigation.willUnload) return;
 		// Without a connection another page would replace this one with "offline".
@@ -446,7 +462,13 @@
 </svelte:head>
 
 <!-- Closed within the undo's time: the member did remove it. -->
-<svelte:window ononline={() => (leaveBlocked = null)} onpagehide={settleRemoved} />
+<svelte:window
+	ononline={() => (leaveBlocked = null)}
+	onpagehide={() => {
+		settleRemoved();
+		tellOnLeave();
+	}}
+/>
 
 {#snippet status(item: ViewingItem)}
 	<span class="state small muted">
@@ -793,6 +815,7 @@
 				<p id="viewing-note-hint" class="small muted">{m.viewing_note_hint()}</p>
 				<MicButton {dictation} helpId="viewing-note-speech" field={noteField} />
 				<button type="submit" class="secondary">{m.viewing_note_add()}</button>
+				{#if other}<p class="small muted">{m.notes_told({ name: other })}</p>{/if}
 				{#if noteProblem}
 					<p id="viewing-note-problem" class="error small" role="alert">{noteProblem}</p>
 				{/if}

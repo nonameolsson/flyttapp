@@ -48,11 +48,11 @@ reset role;
 select test.assert(
 	(select jsonb_array_length(h) = 1
 			and jsonb_array_length(h -> 0 -> 'notices') = 2
-			and h -> 0 ->> 'body' = 'Andra'
+			and h -> 0 -> 'notices' -> 1 ->> 'body' = 'Andra'
 			and h -> 0 ->> 'author_name' = 'Nora'
 			and h -> 0 -> 'listing' ->> 'address' = 'Lappgatan 1'
 		from test.note_homes() h),
-	'several notes on a home are one notice, with the newest text'
+	'several notes on a home are one entry, oldest first'
 );
 
 insert into public.listing_hidden (listing_id, household_id)
@@ -84,6 +84,39 @@ delete from public.listing_note where body = 'Tredje';
 select test.assert(
 	not exists (select 1 from public.notification where title = 'Med anteckning'),
 	'a removed note takes its notification with it'
+);
+
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000f8"}', false);
+set role authenticated;
+update public.user_preferences set notify_notes = true;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000f7"}', false);
+insert into public.listing_note (listing_id, body, written_during)
+	values ('00000000-0000-0000-0000-00000000ffa1', 'På visningen', 'viewing');
+reset role;
+select test.assert(test.note_homes() = '[]'::jsonb, 'a note from a viewing waits while the writer may still be there');
+select test.assert(
+	(select jsonb_array_length(r -> 'homes') = 1
+		from jsonb_array_elements(public.pending_note_notices('00000000-0000-0000-0000-00000000ffa1', true)) r),
+	'it is told once the writer has left the checklist'
+);
+update public.note_notice set created_at = created_at - interval '10 minutes';
+select test.assert(jsonb_array_length(test.note_homes()) = 1, 'or after ten quiet minutes');
+delete from public.listing_note where listing_id = '00000000-0000-0000-0000-00000000ffa1';
+
+set role authenticated;
+insert into public.listing_note (listing_id, body, written_during)
+	values ('00000000-0000-0000-0000-00000000ffa1', 'Mörkt kök', 'impression');
+reset role;
+select test.assert(
+	(select h -> 0 -> 'notices' -> 0 -> 'body' = 'null'::jsonb from test.note_homes() h),
+	'an impression keeps its words from a member who has not rated'
+);
+insert into public.listing_rating (listing_id, household_id, user_id, overall) values
+	('00000000-0000-0000-0000-00000000ffa1', '00000000-0000-0000-0000-00000000ff01',
+		'00000000-0000-0000-0000-0000000000f8', 4);
+select test.assert(
+	(select h -> 0 -> 'notices' -> 0 ->> 'body' = 'Mörkt kök' from test.note_homes() h),
+	'and shows them after the rating'
 );
 
 drop function test.note_homes();

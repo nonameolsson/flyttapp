@@ -452,6 +452,8 @@
 				form={FORM_ID}
 			/>
 		{:else}
+			<!-- About both of the settings below. -->
+			<p class="muted small" id="status-changes-hint">{m.settings_status_changes_hint()}</p>
 			<fieldset class="field reminder-hours" aria-describedby="status-changes-hint">
 				<legend id="f-notify_status_changes">{m.settings_status_changes()}</legend>
 				<div class="digest-modes">
@@ -493,8 +495,6 @@
 						{errorText('notify_notes')}
 					</p>{/if}
 			</div>
-			<!-- About both of the above. -->
-			<p class="muted small" id="status-changes-hint">{m.settings_status_changes_hint()}</p>
 		{/if}
 
 		<hr class="perforation" />

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { reloadPage } from '#lib/instant/instant.ts';
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
@@ -53,7 +52,15 @@
 	import { changeText, earlierRent, recentChange } from '#lib/home-changes.ts';
 	import { ratingChanges } from '#lib/listings/rating-changes.ts';
 	import MoveSlip from '#lib/move-plan/MoveSlip.svelte';
-	import { addNote, isUnsaved, noteChanges, removeNote } from '#lib/listings/note-changes.ts';
+	import {
+		addNote,
+		isUnsaved,
+		linkedNote,
+		newNotesFrom,
+		noteChanges,
+		noteDrafts
+	} from '#lib/listings/note-changes.ts';
+	import { noteRemovals } from '#lib/listings/note-removal.svelte.ts';
 	import { confirmed, refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import { scoreListing } from '#lib/scoring.ts';
 	import {
@@ -151,7 +158,11 @@
 			hidden: data.hidden
 		})
 	);
-	let notes = $derived(noteChanges.over(data.listing.id, data.notes));
+	let notes = $derived(
+		noteChanges
+			.over(data.listing.id, data.notes)
+			.filter((note) => !noteRemovals.hidden.has(note.id))
+	);
 	/** The language the listing is written in, which is not always the app's. */
 	let listingLang = $derived(textLanguage(listing.description ?? ''));
 	/** Set once the member took the one-tap application PDF, so the message can say it is attached. */
@@ -781,19 +792,23 @@
 			ratingFold ? ratingFold.show() : ratingSection?.scrollIntoView({ block: 'start' })
 		);
 	});
-	// A notice about a note leads here (#notes, spec 7.4).
-	onMount(() => {
-		if (location.hash === '#notes') void tick().then(() => notesFold?.show());
-		// A push tapped while this home is open loads nothing by itself: the
-		// service worker says so, and the new note is fetched and shown.
-		const tapped = (event: MessageEvent<{ type?: string; url?: string }>) => {
-			if (event.data?.type !== 'notification-tapped' || !event.data.url) return;
-			const target = new URL(event.data.url, location.origin);
-			if (target.pathname !== location.pathname || target.hash !== '#notes') return;
-			void reloadPage().then(() => notesFold?.show());
-		};
-		navigator.serviceWorker?.addEventListener('message', tapped);
-		return () => navigator.serviceWorker?.removeEventListener('message', tapped);
+	// A notice about a note leads to it (#note-<id>, spec 7.4): the notes open,
+	// the new ones are marked, and the page goes to the first of them.
+	let linked = $state<string | null>(null);
+	let toShow = $state<string | null>(null);
+	let newNotes = $derived(newNotesFrom(notes, linked, data.userId));
+	afterNavigate(() => {
+		linked = toShow = linkedNote(location.hash);
+		if (linked || location.hash === '#notes') void tick().then(() => notesFold?.show());
+	});
+	$effect(() => {
+		const id = toShow;
+		if (!id || !notes.some((note) => note.id === id)) return;
+		toShow = null;
+		void tick().then(async () => {
+			await notesFold?.show(`#note-${id}`);
+			document.getElementById(`note-${id}`)?.scrollIntoView({ block: 'center' });
+		});
 	});
 	let ratingAtTop = $derived(ratingPlace === 'card' && data.viewingPassed);
 	let otherMember = $derived(
@@ -836,21 +851,52 @@
 			// Its own id too: a note written right after does not take its place.
 			key: [listing.id, note.id],
 			change: () => (list) => note.apply(list),
-			onstart: () => (field.value = ''),
+			onstart: () => {
+				field.value = '';
+				noteDrafts.delete(draftKey);
+			},
 			onsaved: (saved) => (note.savedId = (saved?.noteId as string | undefined) ?? null),
 			onfailed: () => {
-				if (here()) field.value = [body, field.value].filter(Boolean).join('\n\n');
+				if (!here()) return;
+				field.value = [body, field.value].filter(Boolean).join('\n\n');
+				noteDrafts.set(draftKey, field.value);
 			},
 			failed: () => (here() ? m.note_save_failed() : elsewhere())
 		})(input);
 	};
 
-	const deleteNoteSubmit = (id: string) =>
-		confirmed(
-			() => m.notes_delete_confirm(),
-			(input) => noteChanges.submit({ key: listing.id, change: () => removeNote(id) })(input)
-		);
+	// What is written in the field stays while the member looks at another page.
+	let draftKey = $derived(`${data.userId}/${data.listing.id}`);
+	$effect(() => {
+		const key = draftKey;
+		if (noteField) noteField.value = noteDrafts.get(key) ?? '';
+	});
+
+	/** Gone at once, and sent when the time for undo has passed. */
+	const deleteNoteSubmit =
+		(id: string): SubmitFunction =>
+		(input) => {
+			input.cancel();
+			const at = notes.findIndex((note) => note.id === id);
+			const next = notes[at + 1] ?? notes[at - 1];
+			notice = null;
+			noteRemovals.remove({
+				noteId: id,
+				listingId: listing.id,
+				action: input.action.href,
+				body: input.formData
+			});
+			// The pressed button went with its note.
+			void refocus(() => (next && document.getElementById(`note-${next.id}`)) || noteField);
+		};
+
+	function undoRemoval() {
+		const id = noteRemovals.undo();
+		if (id) void tick().then(() => document.getElementById(`note-${id}`)?.focus());
+	}
 </script>
+
+<svelte:window onpagehide={() => noteRemovals.send()} />
 
 <svelte:head>
 	<title>{listingName(listing)} · {m.app_name()}</title>
@@ -950,7 +996,10 @@
 		{:else}
 			<ul class="notes">
 				{#each notes as note (note.id)}
-					<li>
+					<li id="note-{note.id}" tabindex="-1" data-new={newNotes.has(note.id) || undefined}>
+						{#if newNotes.has(note.id)}
+							<span class="stamp new">{m.notifications_unread()}</span>
+						{/if}
 						<p class="note-body">{note.body}</p>
 						<div class="muted small note-meta">
 							{m.notes_by({
@@ -977,8 +1026,18 @@
 		<form method="POST" action="?/note" use:enhance={addNoteSubmit} class="note-form">
 			<label>
 				{m.notes_new()}
-				<textarea name="body" rows="2" maxlength="5000" required bind:this={noteField}></textarea>
+				<textarea
+					name="body"
+					rows="2"
+					maxlength="5000"
+					required
+					bind:this={noteField}
+					aria-describedby={otherMember ? 'notes-told' : undefined}
+					oninput={(event) => noteDrafts.set(draftKey, event.currentTarget.value)}></textarea>
 			</label>
+			{#if otherMember}
+				<p id="notes-told" class="muted small">{m.notes_told({ name: otherMember })}</p>
+			{/if}
 			<div class="note-actions">
 				<button type="submit" class="secondary">{m.notes_add()}</button>
 				{#if visiting}
@@ -2118,6 +2177,13 @@
 	</div>
 {/if}
 
+{#if !notice && noteRemovals.waiting?.listingId === listing.id}
+	<div class="undo-slip high" role="status">
+		<span class="undo-text">{m.note_removed()}</span>
+		<button type="button" class="link" onclick={undoRemoval}>{m.feed_undo()}</button>
+	</div>
+{/if}
+
 <!-- "Ändrat 20 dec. Sista dagen var 23 dec." -->
 {#snippet changeNote(at: string, text: string)}
 	<p class="coupon-meta change-note">
@@ -2913,6 +2979,17 @@
 
 	.notes {
 		margin-top: 0;
+	}
+
+	/* A note the member was brought to: tinted, with its stamp. */
+	.notes li[data-new] {
+		background: color-mix(in srgb, var(--color-keyline) 10%, transparent);
+		padding-inline: 0.5rem;
+	}
+
+	.notes li:focus {
+		outline: 1px dashed var(--color-keyline);
+		outline-offset: 2px;
 	}
 
 	.note-form {

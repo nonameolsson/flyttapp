@@ -321,7 +321,10 @@ export const actions: Actions = {
 		if (!body) return fail(400, { noteError: 'invalid' as const });
 
 		const writtenByApp = formText(form, 'source') === 'reply';
-		const noteId = await saveNote(locals.supabase, params.id, body, { writtenByApp });
+		const noteId = await saveNote(locals.supabase, params.id, body, {
+			writtenByApp,
+			...(formText(form, 'source') === 'impression' && { writtenDuring: 'impression' as const })
+		});
 		if (!noteId) return fail(500, { noteError: 'failed' as const });
 		if (!writtenByApp) tellOtherMember(url.origin, params.id);
 		// Notes cannot be updated: a corrected one takes the old one's place.

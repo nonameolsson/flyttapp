@@ -34,11 +34,19 @@ export async function saveNote(
 	supabase: Client,
 	listingId: string,
 	body: string,
-	{ writtenByApp = false } = {}
+	{
+		writtenByApp = false,
+		writtenDuring
+	}: { writtenByApp?: boolean; writtenDuring?: 'viewing' | 'impression' } = {}
 ): Promise<string | null> {
 	const { data, error } = await supabase
 		.from('listing_note')
-		.insert({ listing_id: listingId, body, ...(writtenByApp && { written_by_app: true }) })
+		.insert({
+			listing_id: listingId,
+			body,
+			...(writtenByApp && { written_by_app: true }),
+			...(writtenDuring && { written_during: writtenDuring })
+		})
 		.select('id')
 		.single();
 	if (error) console.error('Saving note failed', error.code, error.message);

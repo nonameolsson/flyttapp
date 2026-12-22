@@ -15,6 +15,13 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 	return json(state, { headers: { 'cache-control': 'private, no-store' } });
 };
 
+/** The member left the checklist: what they noted there is told now, as one (spec 7.4). */
+export const PUT: RequestHandler = ({ locals, params, url }) => {
+	if (!locals.user) error(401, 'Not signed in');
+	tellOtherMember(url.origin, params.id, { done: true });
+	return new Response(null, { status: 204 });
+};
+
 export const POST: RequestHandler = async ({ request, locals, params, url }) => {
 	if (!locals.user) error(401, 'Not signed in');
 	const parsed = parseViewingChange(await request.json().catch(() => null));

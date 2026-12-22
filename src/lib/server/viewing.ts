@@ -105,7 +105,8 @@ export async function saveViewingChange(
 			return 'failed';
 		}
 		if (same.length > 0) return 'saved';
-		return (await saveNote(supabase, listingId, change.body)) === null ? 'failed' : 'saved';
+		const id = await saveNote(supabase, listingId, change.body, { writtenDuring: 'viewing' });
+		return id === null ? 'failed' : 'saved';
 	}
 
 	if (change.type === 'remove') {

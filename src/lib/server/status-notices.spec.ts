@@ -183,10 +183,9 @@ function noteRecipient(): PendingNoteRecipient {
 		subscriptions,
 		homes: [
 			{
-				notices: [noteNotice],
+				notices: [{ ...noteNotice, body: 'Frågade om balkongen' }],
 				listing: { id: 'listing-1', title: null, address: 'Testgatan 1', area: 'Exempelby' },
-				author_name: 'Sam',
-				body: 'Frågade om balkongen'
+				author_name: 'Sam'
 			}
 		]
 	};
@@ -199,8 +198,8 @@ describe('sendStatusNotices with notes', () => {
 		expect(await sendStatusNotices(admin, send, { now: DAY })).toMatchObject({ sent: 1 });
 		expect(send.mock.calls[0][1]).toMatchObject({
 			title: 'Sam skrev om Testgatan 1',
-			body: 'Frågade om balkongen',
-			url: '/listings/listing-1#notes'
+			body: '”Frågade om balkongen”',
+			url: '/listings/listing-1#note-note-1'
 		});
 		expect(steps(writes)).toEqual(['note_notice.delete', 'notification.insert']);
 		expect(writes[1].value).toMatchObject([

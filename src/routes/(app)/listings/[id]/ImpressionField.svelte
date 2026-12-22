@@ -178,6 +178,8 @@
 		dictation.finish();
 		const before = { text, note };
 		if (note === null) input.formData.set('body', text);
+		// The other member is not shown its words before they have rated (spec 7.15).
+		input.formData.set('source', 'impression');
 		const body = parseNoteForm(input.formData);
 		if (!body) {
 			problem = errorText('empty');
