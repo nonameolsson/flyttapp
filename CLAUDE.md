@@ -351,7 +351,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   back and says so (`FailureSlip.svelte`, in the (app) layout). Use it for a
   new quick action instead of awaiting `update()`; `src/lib/listings/listing-changes.ts`
   (status, hidden; shared by the feed, map and listing page) and
-  `note-changes.ts` hold the changes. A button that takes another's place
+  `note-changes.ts` hold the changes, `rating-changes.ts` the member's own
+  rating (never the other's, which the database keeps blind). A key names what
+  a change replaces: a later change with all the same keys silences the
+  earlier one's failure, so something new (a note) adds its own id as a second
+  key. A form that disappears at the tap gets its input back in `onfailed`. A button that takes another's place
   checks `sameTap()`, so a double tap does not press it. Ask before a form is
   sent with `confirmed()`: `use:enhance` ignores a prevented submit event.
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition

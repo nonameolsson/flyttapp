@@ -111,6 +111,17 @@ describe('Optimistic', () => {
 		expect(saveFailure.current).toBeNull();
 	});
 
+	it('says that each failed when two new things under one key do', async () => {
+		const changes = new Optimistic<string>();
+		const failed = [vi.fn(), vi.fn()];
+		const one = tap(changes, { key: ['a', 'n1'], change: to('one'), onfailed: failed[0] });
+		const two = tap(changes, { key: ['a', 'n2'], change: to('two'), onfailed: failed[1] });
+		await one.answer(failure);
+		await two.answer(failure);
+		expect(failed[0]).toHaveBeenCalledOnce();
+		expect(failed[1]).toHaveBeenCalledOnce();
+	});
+
 	it('waits for a new reload when its own was dropped', async () => {
 		const changes = new Optimistic<string>();
 		const { answer } = tap(changes, { key: 'a', change: to('saved') });

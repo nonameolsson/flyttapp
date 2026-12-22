@@ -9,11 +9,10 @@ import {
 	parseStatusForm
 } from '#lib/listings/status.ts';
 import { formText } from '#lib/form.ts';
-import { parseChoiceForm, parseSentForm, shouldMarkApplied } from '#lib/messages.ts';
+import { parseChoiceForm, parseSentForm, sentNote, shouldMarkApplied } from '#lib/messages.ts';
 import { presetOptions } from '#lib/finance/finance.ts';
 import { parseDraftForm } from '#lib/listings/draft.ts';
 import { draftApplication } from '#lib/server/application-draft.ts';
-import { m } from '#lib/paraglide/messages.js';
 import { parseRatingForm, splitRatings } from '#lib/ratings.ts';
 import { conditionIn } from '#lib/listings/condition.ts';
 import { summaryIn, type ShownSummary } from '#lib/listings/summary.ts';
@@ -266,36 +265,34 @@ export const actions: Actions = {
 		const parsed = parseSentForm(await request.formData());
 		if (!parsed.ok) return fail(400, { sentError: true });
 
-		const { error: noteError } = await locals.supabase
-			.from('listing_note')
-			.insert({ listing_id: params.id, body: `${m.message_note_heading()}\n\n${parsed.body}` });
-		if (noteError) {
-			console.error('Saving the sent message failed', noteError.code, noteError.message);
-			return fail(500, { sentError: true });
-		}
+		const noteId = await saveNote(locals.supabase, params.id, sentNote(parsed.body));
+		if (!noteId) return fail(500, { sentError: true });
 
-		let applied = false;
+		let statusId: string | null = null;
 		if (parsed.markApplied) {
 			const { data: history } = await locals.supabase
 				.from('listing_status')
 				.select('status, changed_at')
 				.eq('listing_id', params.id);
 			if (shouldMarkApplied(currentStatus(history ?? [])?.status)) {
-				const { error: statusError } = await locals.supabase
-					.from('listing_status')
-					.insert({ listing_id: params.id, status: 'applied', viewing_at: null });
-				if (statusError) {
-					console.error(
-						'Marking the listing applied failed',
-						statusError.code,
-						statusError.message
-					);
+				statusId = await saveStatus(locals.supabase, params.id, {
+					status: 'applied',
+					viewing_at: null
+				});
+				if (!statusId) {
+					// Both or neither: the page takes both back, and saving again
+					// must not leave the note there twice.
+					const { error: removeError } = await locals.supabase
+						.from('listing_note')
+						.delete()
+						.eq('id', noteId)
+						.eq('listing_id', params.id);
+					if (removeError) console.error('Removing the sent note failed', removeError.code);
 					return fail(500, { sentError: true });
 				}
-				applied = true;
 			}
 		}
-		return { sentSaved: true, sentApplied: applied };
+		return { sentSaved: true, sentApplied: statusId !== null, noteId, statusId };
 	},
 
 	/**
