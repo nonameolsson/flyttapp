@@ -8,9 +8,11 @@ Datumen är dagen funktionen kom till main.
 
 På en bostads sida ser du nu det som avgör direkt, och resten står som en rad var med svaret på.
 
-Hyra, storlek, kontrakt, sista ansökningsdag och knapparna för att dölja, spara och skriva ryms på mobilens första skärm. Under dem står bostaden, läget, kostnaderna och er ansökan. Varje rad säger det viktigaste, till exempel vad inflytten kostar, och trycker du på den öppnas detaljerna. Det du har öppnat är öppet även när du går till nästa bostad. Ansökan som PDF finns nu under Meddelande till hyresvärden.
+Hyra, storlek, kontrakt, sista ansökningsdag och knapparna för att dölja, spara och skriva ryms på mobilens första skärm. Under dem säger varje rad det viktigaste, till exempel vad inflytten kostar, och trycker du på den öppnas detaljerna. Ansökan som PDF finns nu under Meddelande till hyresvärden.
 
-Spec: 7.2, 7.5.
+När ni har sökt en bostad står er ansökan först, och knappen Klistra in svaret tar dig till hyresvärdens svar. Efter en visning sätter du betyg direkt med siffrorna 1 till 5.
+
+Spec: 7.2, 7.5, 7.15.
 
 ## 2026-12-22 — Improved — Flikarna sitter längst ner i mobilen
 

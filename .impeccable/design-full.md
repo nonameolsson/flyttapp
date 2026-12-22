@@ -228,7 +228,7 @@ On touch screens text fields and selects are at least 16px, so iOS does not zoom
 
 `summary` drops the browser marker for one authored SVG chevron (12x8 path, 2px stroke in the accent colour), rotated -90deg when closed and turning in 150ms ease-out. The same chevron sits in every select.
 
-**Fold with an answer** (`Fold.svelte`, the listing page): the subject's name in condensed caps beside the chevron, a carbon count when there are several, and under the name its answer in body type (0.95rem, two lines at most; six with enlarged text). The answer gives way to the detail when it opens. The whole row is the target, 44px at least. Folds in a row share a sheet with a 1px rule between them; the dashed perforation is kept for a change of kind.
+**Fold with an answer** (`Fold.svelte`, the listing page): the subject's name in condensed caps beside the chevron, a carbon count when there are several, and under the name its answer in body type (0.95rem, two lines at most; three on a small phone, six with enlarged text). The answer folds away as the detail grows, in the same 220ms, so the rows below never jump. A link elsewhere on the page opens a fold with `show()`: at full height at once, so the scroll lands on its name, and the focus goes with it. The whole row is the target, 44px at least. Folds in a row share a sheet with a 1px rule between them; the dashed perforation is kept for a change of kind.
 
 ### Navigation
 

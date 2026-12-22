@@ -2,7 +2,7 @@
 	// One subject on the listing page (spec 7.2): its name and its answer in a
 	// line or two, with all the detail behind the tap. The answer gives way to
 	// the detail, which says the same and more.
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 
 	type Props = {
 		title: string;
@@ -11,7 +11,6 @@
 		answer?: string | Snippet | null;
 		open?: boolean;
 		id?: string;
-		element?: HTMLDetailsElement;
 		class?: string;
 		children: Snippet;
 	};
@@ -22,21 +21,50 @@
 		answer = null,
 		open = $bindable(false),
 		id,
-		element = $bindable(),
 		class: extra = '',
 		children
 	}: Props = $props();
+
+	let element = $state<HTMLDetailsElement>();
+	/** Opened from elsewhere on the page: at its full height at once, so a scroll to it lands right. */
+	let atOnce = $state(false);
+
+	/** Opens it without the movement. */
+	export async function unfold() {
+		atOnce = true;
+		open = true;
+		await tick();
+		requestAnimationFrame(() => requestAnimationFrame(() => (atOnce = false)));
+	}
+
+	/** Opens it and goes there, the keyboard too: to the field named, or to the fold's own name. */
+	export async function show(field?: string) {
+		await unfold();
+		element?.scrollIntoView({ block: 'start' });
+		const target = field ? element?.querySelector<HTMLElement>(field) : null;
+		target?.focus({ preventScroll: true });
+		if (!target || document.activeElement !== target)
+			element?.querySelector('summary')?.focus({ preventScroll: true });
+	}
 </script>
 
-<details class={['part', 'fold', extra]} {id} bind:open bind:this={element}>
+<details
+	class={['part', 'fold', extra]}
+	{id}
+	data-at-once={atOnce || undefined}
+	bind:open
+	bind:this={element}
+>
 	<summary>
 		<h3>
 			{title}
 			{#if count > 0}<span class="count">{count}</span>{/if}
 		</h3>
-		{#if answer && !open}
-			<span class="answer">
-				{#if typeof answer === 'string'}{answer}{:else}{@render answer()}{/if}
+		{#if answer}
+			<span class="answer-room">
+				<span class="answer">
+					{#if typeof answer === 'string'}{answer}{:else}{@render answer()}{/if}
+				</span>
 			</span>
 		{/if}
 	</summary>
@@ -71,8 +99,28 @@
 		color: var(--color-carbon);
 	}
 
-	.answer {
+	/* The answer leaves as the detail grows, so the rows below never jump up. */
+	.answer-room {
 		grid-column: 2;
+		display: grid;
+		grid-template-rows: minmax(0, 1fr);
+		transition:
+			grid-template-rows 220ms cubic-bezier(0.16, 1, 0.3, 1),
+			visibility 220ms;
+	}
+
+	details[open] .answer-room {
+		grid-template-rows: minmax(0, 0fr);
+		visibility: hidden;
+	}
+
+	details[data-at-once]::details-content,
+	details[data-at-once] .answer-room {
+		transition: none;
+	}
+
+	.answer {
+		min-height: 0;
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
@@ -85,6 +133,14 @@
 		letter-spacing: 0;
 		text-transform: none;
 		text-wrap: pretty;
+	}
+
+	/* A small phone: a third line, or the answer is cut short. */
+	@container fold (max-width: 19rem) {
+		.answer {
+			-webkit-line-clamp: 3;
+			line-clamp: 3;
+		}
 	}
 
 	/* Enlarged text: two lines would cut the answer short. */

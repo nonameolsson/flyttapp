@@ -50,6 +50,10 @@
 		prompt?: boolean;
 		/** 2 at the top of the page, 3 inside one of its sections. */
 		headingLevel?: 2 | 3;
+		/** Not where the fold around it already names it. */
+		heading?: boolean;
+		/** A rating picked before and not saved is back in the form. */
+		onresume?: () => void;
 		error?: Problem | null;
 		saved?: boolean;
 		/** Whether AI can tidy what the member says into a note and values (issue #196). */
@@ -68,6 +72,8 @@
 		otherName,
 		prompt = false,
 		headingLevel = 3,
+		heading = true,
+		onresume,
 		error = null,
 		saved = false,
 		aiAvailable,
@@ -135,7 +141,10 @@
 				localStorage.getItem(keptRatingKey(userId, listingId)),
 				Date.now()
 			);
-			if (kept) putBack(kept);
+			if (kept) {
+				putBack(kept);
+				onresume?.();
+			}
 		} catch {
 			// Storage off (private mode): the form starts as saved.
 		}
@@ -253,6 +262,7 @@
 				for (const [field, step] of Object.entries(ratingValues(parsed.rating)))
 					if (step !== null) pick(field as RatingField, step);
 				comment = parsed.rating.comment || null;
+				onresume?.();
 				void focusOn("button[type='submit']");
 			},
 			failed: () => text
@@ -345,21 +355,11 @@
 {/snippet}
 
 <div class="rating-card" class:prompt bind:this={card}>
-	<svelte:element this={`h${headingLevel}`} class="title">
-		{prompt ? m.rating_prompt_title() : m.rating_title()}
-	</svelte:element>
-
-	<ImpressionField
-		{listingId}
-		{userId}
-		{aiAvailable}
-		bind:open={telling}
-		filledIn={suggestions.length}
-		ratingUnsaved={showForm && hasDraft}
-		onratings={suggest}
-		onshowrating={showRating}
-		headingLevel={headingLevel + 1}
-	/>
+	{#if heading}
+		<svelte:element this={`h${headingLevel}`} class="title">
+			{prompt ? m.rating_prompt_title() : m.rating_title()}
+		</svelte:element>
+	{/if}
 
 	{#if removed}
 		<div class="removed">
@@ -511,6 +511,19 @@
 		</div>
 		{#if error}<p class="error" role="alert">{errorText[error]()}</p>{/if}
 	{/if}
+
+	<!-- The other way in: in your own words, which can fill in the scale above. -->
+	<ImpressionField
+		{listingId}
+		{userId}
+		{aiAvailable}
+		bind:open={telling}
+		filledIn={suggestions.length}
+		ratingUnsaved={showForm && hasDraft}
+		onratings={suggest}
+		onshowrating={showRating}
+		headingLevel={headingLevel + 1}
+	/>
 </div>
 
 <style>

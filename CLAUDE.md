@@ -433,6 +433,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   (`src/routes/(app)/listings/[id]/`): a name, its answer in a line, and the
   detail when it is opened (`folds` on the page). Add a feature there as a
   fold with an answer, not as an open block.
+  Go to a fold from elsewhere with its `show()`, never `scrollIntoView()` right
+  after opening it. A home applied for when the page opens shows its application
+  before the home (`applicationFirst`).
   `factor-detail.ts` writes the listing page's score lines (the home's value
   beside the member's wish). The status history is append-only except for
   `undo_listing_status()`, behind the listing page's undo slip.

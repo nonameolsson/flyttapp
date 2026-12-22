@@ -1,4 +1,6 @@
 import { m } from '#lib/paraglide/messages.js';
+import type { MonthlyCost } from '#lib/costs.ts';
+import { formatNumber } from './labels.ts';
 
 /** What the facts line reads of a listing. */
 type Facts = {
@@ -7,22 +9,71 @@ type Facts = {
 	furnished: boolean | null;
 	build_year: number | null;
 	renovation_year: number | null;
+	/** Whether pets and smoking are allowed, where the text says so (`rulesInText()`). */
+	pets?: boolean | null;
+	smoking?: boolean | null;
 };
 
 /**
  * What the listing says about the home beyond its size and rent, in one line:
- * "Balkong eller uteplats, omöblerad, byggår 1972". What it does not say, and a
- * balcony or garden it does not have, is under the fold.
+ * "Balkong eller uteplats, omöblerad, byggår 1972". A balcony it says is not
+ * there is named too; what it does not say is under the fold.
  */
 export function factsText(listing: Facts): string {
+	const has = (value: boolean | null | undefined, yes: () => string, no: () => string) =>
+		value === null || value === undefined ? null : value ? yes() : no();
 	const facts = [
-		listing.balcony && m.listing_field_balcony(),
-		listing.garden && m.listing_field_garden(),
-		listing.furnished !== null && (listing.furnished ? m.facts_furnished() : m.facts_unfurnished()),
+		has(listing.balcony, m.listing_field_balcony, m.facts_no_balcony),
+		has(listing.garden, m.listing_field_garden, m.facts_no_garden),
+		has(listing.furnished, m.facts_furnished, m.facts_unfurnished),
+		has(listing.pets, m.facts_pets, m.facts_no_pets),
+		has(listing.smoking, m.facts_smoking, m.facts_no_smoking),
 		listing.build_year && m.facts_built({ year: listing.build_year }),
 		listing.renovation_year && m.facts_renovated({ year: listing.renovation_year })
 	].filter((fact) => typeof fact === 'string');
 	if (facts.length === 0) return m.facts_none();
 	const line = facts.map((fact) => fact.toLowerCase()).join(', ');
 	return line[0].toUpperCase() + line.slice(1);
+}
+
+const PETS_NO =
+	/(?:inga|ej|inte|utan|no)\s+(?:hus|päls)?(?:djur|pets)|djurs?fri|(?:djur|pets)\s+(?:är\s+|are\s+)?(?:\p{L}+\s+)?(?:ej|inte|not)(?!\p{L})/iu;
+const PETS_YES =
+	/(?:djur|pets)\s+(?:är\s+|are\s+)?(?:tillåt|välkom|accepteras|går bra|ok(?:ej)?(?!\p{L})|allowed|welcome)/iu;
+const SMOKING_NO =
+	/rökfri|(?:ej|inga|icke|inte|no|non)[\s-]*(?:rök|smok)|smoke-?free|rökning\s+(?:är\s+)?(?:\p{L}+\s+)?(?:ej|inte|förbjud)/iu;
+
+/** Pets and smoking, only where the listing's own words settle it; null when they do not. */
+export function rulesInText(text: string | null): { pets: boolean | null; smoking: false | null } {
+	const pets = PETS_NO.test(text ?? '') ? false : PETS_YES.test(text ?? '') ? true : null;
+	return { pets, smoking: SMOKING_NO.test(text ?? '') ? false : null };
+}
+
+/** The start of a text, cut between words, for a line that shows what it is about. */
+export function openingText(text: string, most = 80): string {
+	const line = text.replace(/\s+/g, ' ').trim();
+	if (line.length <= most) return line;
+	const cut = line.slice(0, most + 1);
+	const space = cut.lastIndexOf(' ');
+	return cut.slice(0, space > 0 ? space : most).replace(/[\s.,;:!?–-]+$/, '') + '…';
+}
+
+/** What the monthly cost is made of: "Hyra 8 900 + 1 018 kr el, internet och övrigt". */
+export function costAnswer(
+	cost: Pick<MonthlyCost, 'rent' | 'total' | 'lines'>,
+	label: (item: MonthlyCost['lines'][number]['item']) => string,
+	locale: string
+): string {
+	const list = (lines: MonthlyCost['lines']) =>
+		new Intl.ListFormat(locale, { type: 'conjunction' }).format(
+			lines.map((line) => label(line.item).toLowerCase())
+		);
+	const rent = formatNumber(cost.rent);
+	const extra = cost.lines.filter((line) => (line.amount ?? 0) > 0);
+	const unknown = cost.lines.filter((line) => line.amount === null);
+	const answer =
+		extra.length > 0
+			? m.cost_answer({ rent, extra: formatNumber(cost.total - cost.rent), items: list(extra) })
+			: m.cost_answer_rent({ rent });
+	return unknown.length > 0 ? m.cost_answer_unknown({ answer, items: list(unknown) }) : answer;
 }
