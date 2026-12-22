@@ -5,12 +5,16 @@
 	import { resolve } from '$app/paths';
 	import { formatNumber, listingName } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { FEW_HOMES, MIN_HOMES, type RentAnswer } from '#lib/rent-comparison.ts';
 	import type { ListingType } from '#lib/supabase/database.types.ts';
 	import type { PageData } from './$types';
 
-	const SCB_URL =
-		'https://www.scb.se/hitta-statistik/statistik-efter-amne/boende-bebyggelse-och-mark/bostader-och-boende/hyror-i-bostadslagenheter/';
+	// SCB's page about the statistics, in the reader's language.
+	const SCB_URL = {
+		sv: 'https://www.scb.se/hitta-statistik/statistik-efter-amne/boende-bebyggelse-och-mark/bostader-och-boende/hyror-i-bostadslagenheter/',
+		en: 'https://www.scb.se/bo0406-en'
+	};
 
 	let {
 		answer,
@@ -101,8 +105,8 @@
 			})}
 		</p>
 		<p class="muted basis">{m.rent_compare_scb_note()}</p>
-		<a class="small" href={SCB_URL} target="_blank" rel="noopener noreferrer external">
-			{m.rent_compare_scb_link()} ↗
+		<a class="small" href={SCB_URL[getLocale()]} target="_blank" rel="noopener noreferrer external">
+			{m.rent_compare_scb_link()} <span aria-hidden="true">↗</span>
 		</a>
 	{:else if answer.state === 'few'}
 		<p>{m.rent_compare_few_detail({ min: MIN_HOMES, place: answer.place })}</p>
@@ -204,7 +208,7 @@
 	/* A link has a row of its own, tall enough for a thumb. */
 	a {
 		display: block;
-		padding-block: 0.6rem;
+		padding-block: 0.75rem;
 		overflow-wrap: anywhere;
 	}
 
@@ -222,6 +226,11 @@
 
 	/* Enlarged text: the rent per m² goes under its name instead. */
 	@container (max-width: 13rem) {
+		/* A long word breaks at a hyphen, not anywhere. */
+		p {
+			hyphens: auto;
+		}
+
 		th,
 		td {
 			display: block;
