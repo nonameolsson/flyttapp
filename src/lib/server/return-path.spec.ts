@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Cookies } from '@sveltejs/kit';
-import { rememberSharedListing, takeReturnPath } from './return-path.ts';
+import { rememberReturnPath, takeReturnPath } from './return-path.ts';
 
 function jar() {
 	const store = new Map<string, string>();
@@ -19,22 +19,37 @@ describe('the return path', () => {
 		const { cookies } = jar();
 		const text = 'Fin trea på Ågatan, 8 500 kr & balkong. '.repeat(40);
 		const url = at(`/listings/new?text=${encodeURIComponent(text)}`);
-		rememberSharedListing(cookies, url);
+		rememberReturnPath(cookies, url);
 		expect(takeReturnPath(cookies)).toBe(`${url.pathname}${url.search}`);
 		expect(takeReturnPath(cookies)).toBe('/');
 	});
 
+	it('brings a home from a shared link back, without its query', () => {
+		const { cookies } = jar();
+		const home = '/listings/bbbbbbbb-0000-4000-8000-000000000001';
+		rememberReturnPath(cookies, at(`${home}?next=https://evil.example`));
+		expect(takeReturnPath(cookies)).toBe(home);
+		expect(takeReturnPath(cookies)).toBe('/');
+	});
+
+	it('remembers only a home’s own page', () => {
+		const { cookies, store } = jar();
+		rememberReturnPath(cookies, at('/listings/ask'));
+		rememberReturnPath(cookies, at('/listings/bbbbbbbb-0000-4000-8000-000000000001/viewing.ics'));
+		expect(store.size).toBe(0);
+	});
+
 	it('remembers nothing for other pages or an empty share', () => {
 		const { cookies, store } = jar();
-		rememberSharedListing(cookies, at('/finances?text=hej'));
-		rememberSharedListing(cookies, at('/listings/new'));
+		rememberReturnPath(cookies, at('/finances?text=hej'));
+		rememberReturnPath(cookies, at('/listings/new'));
 		expect(store.size).toBe(0);
 	});
 
 	it('never sets a cookie too long for the browser', () => {
 		const { cookies, store } = jar();
 		const noise = Array.from({ length: 9000 }, (_, i) => ((i * 7919) % 9973).toString(36)).join('');
-		rememberSharedListing(cookies, at(`/listings/new?text=${noise}`));
+		rememberReturnPath(cookies, at(`/listings/new?text=${noise}`));
 		expect(store.size).toBe(0);
 	});
 
