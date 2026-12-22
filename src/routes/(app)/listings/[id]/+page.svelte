@@ -69,6 +69,7 @@
 	import { externalMapUrl, listingPin } from '#lib/map/pins.ts';
 	import MessageComposer from './MessageComposer.svelte';
 	import RatingCard from './RatingCard.svelte';
+	import { itemLabel } from '#lib/viewing.ts';
 	import ViewingFindings from './ViewingFindings.svelte';
 	import ReplyReader from './ReplyReader.svelte';
 	import SummaryNote from './SummaryNote.svelte';
@@ -415,6 +416,25 @@
 	let ratingPlace = $derived(
 		ratingOffer(current.status?.status ?? null, Boolean(ratings.mine || ratings.other))
 	);
+	let viewingPhotos = $derived(
+		data.viewingPhotos.map(({ id, item, uploaded_by, created_at }) => {
+			const src = resolve('/(app)/listings/[id]/photos/[photo]', {
+				id: data.listing.id,
+				photo: id
+			});
+			const taken = m.viewing_changed_by({
+				who: (uploaded_by && data.members[uploaded_by]) || m.member_unknown(),
+				time: formatShortDateTime(created_at, timeZone)
+			});
+			return {
+				id,
+				item,
+				src,
+				small: `${src}?size=small`,
+				caption: item ? `${itemLabel(item)} · ${taken}` : taken
+			};
+		})
+	);
 	let seenIt = $state(false);
 	/** "Tell us how it was" in the rating card; unfolded when the page opens after the viewing. */
 	let telling = $state(untrack(() => data.viewingPassed && !data.ratings.mine));
@@ -552,7 +572,14 @@
 			aria-label={m.rating_title()}
 		>
 			<div class="part">
-				<ViewingFindings items={data.viewingFindings} language={listingLang} />
+				<ViewingFindings
+					listingId={listing.id}
+					userId={data.userId}
+					items={data.viewingFindings}
+					photos={viewingPhotos}
+					title={listingName(listing)}
+					language={listingLang}
+				/>
 				{#key listing.id}
 					<RatingCard
 						name={listingName(listing)}
@@ -1317,7 +1344,14 @@
 
 			{#if !ratingAtTop && (ratingPlace === 'card' || seenIt)}
 				<div class="part rating-part" id="rating" bind:this={ratingSection}>
-					<ViewingFindings items={data.viewingFindings} language={listingLang} />
+					<ViewingFindings
+						listingId={listing.id}
+						userId={data.userId}
+						items={data.viewingFindings}
+						photos={viewingPhotos}
+						title={listingName(listing)}
+						language={listingLang}
+					/>
 					{#key listing.id}
 						<RatingCard
 							name={listingName(listing)}

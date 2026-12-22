@@ -5,7 +5,7 @@
 	// back to the page. The native dialog keeps focus inside and gives Escape
 	// for free; a shallow history entry makes "back" close the photos instead
 	// of leaving the listing.
-	import { tick, type Snippet } from 'svelte';
+	import { tick, untrack, type Snippet } from 'svelte';
 	import { pushState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
@@ -15,34 +15,44 @@
 
 	let {
 		images,
+		ids,
 		title,
 		onclose,
 		context
 	}: {
 		images: string[];
+		/**
+		 * One per photo, for a list that can change while the viewer is open:
+		 * it then stays on the photo shown, and closes when that one is gone.
+		 */
+		ids?: string[];
 		title: string;
 		/** What the household decides with, shown with the photos (address, score, Save). */
-		context?: Snippet;
-		/** Called after the viewer closed, with the photo it was on. */
-		onclose?: (index: number) => void;
+		context?: Snippet<[index: number]>;
+		/** Called after the viewer closed, with the photo it was on, and its id if it is gone. */
+		onclose?: (index: number, gone?: string) => void;
 	} = $props();
 
 	let dialog: HTMLDialogElement | undefined = $state();
 	let track: HTMLDivElement | undefined = $state();
 	let closeButton: HTMLButtonElement | undefined = $state();
 	let index = $state(0);
+	/** The id of the photo shown, which `index` follows. */
+	let shown: string | undefined;
+	/** The page has chosen another photo to show, whatever is in its place now. */
+	let moved = false;
 	/** Slides are rendered only once the viewer has opened, so nothing large loads before. */
 	let opened = $state(false);
 	/** The longest side to ask the sources for on this screen. */
 	let side = $state(2000);
 	/** Photos whose larger rendition has loaded: until then the strip's own image shows. */
-	let ready = $state<Record<number, boolean>>({});
+	let ready = $state<Record<string, boolean>>({});
 	/** Photos whose small rendition failed: the saved photo shows instead. */
-	let smallFailed = $state<Record<number, boolean>>({});
+	let smallFailed = $state<Record<string, boolean>>({});
 	/** Photos that could not be loaded at all. */
-	let failed = $state<Record<number, boolean>>({});
+	let failed = $state<Record<string, boolean>>({});
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping only, never rendered
-	const started = new Set<number>();
+	const started = new Set<string>();
 
 	let hint = $state(false);
 	let drag = $state<{ x: number; y: number; dy: number; vertical: boolean } | null>(null);
@@ -63,6 +73,9 @@
 		if (!dialog) return;
 		side = viewerSide(window.innerWidth, window.innerHeight, window.devicePixelRatio);
 		index = at;
+		shown = ids?.[at];
+		// What could not be loaded last time gets another try.
+		failed = {};
 		opened = true;
 		dialog.showModal();
 		if (!ownsEntry) {
@@ -76,7 +89,13 @@
 		showHintOnce();
 	}
 
-	function close() {
+	/** Goes to another photo as the list changes: the next one before this is removed. */
+	export function follow(id: string) {
+		shown = id;
+		moved = true;
+	}
+
+	export function close() {
 		dialog?.close();
 	}
 
@@ -111,35 +130,49 @@
 			ownsEntry = false;
 			history.back();
 		}
-		onclose?.(index);
+		onclose?.(index, shown !== undefined && !ids?.includes(shown) ? shown : undefined);
 	}
 
 	/** What a slide shows: the strip's own small photo until the larger one has loaded. */
 	function shownImage(i: number): string {
-		if (ready[i]) return largeImage(images[i], side);
-		return dev || smallFailed[i] ? images[i] : thumbnail(images[i]);
+		if (ready[images[i]]) return largeImage(images[i], side);
+		return dev || smallFailed[images[i]] ? images[i] : thumbnail(images[i]);
 	}
 
 	function onImageError(i: number) {
-		if (shownImage(i) !== images[i] && !ready[i]) smallFailed[i] = true;
-		else failed[i] = true;
+		if (shownImage(i) !== images[i] && !ready[images[i]]) smallFailed[images[i]] = true;
+		else failed[images[i]] = true;
 	}
 
 	/** Starts loading the larger rendition of one photo; it replaces the small one once loaded. */
 	function preload(i: number) {
-		if (i < 0 || i >= images.length || started.has(i)) return;
-		started.add(i);
-		const url = largeImage(images[i], side);
+		if (i < 0 || i >= images.length || started.has(images[i])) return;
+		const source = images[i];
+		started.add(source);
+		const url = largeImage(source, side);
 		if (url === shownImage(i)) return;
 		const image = new Image();
 		image.referrerPolicy = 'no-referrer';
-		image.onload = () => (ready[i] = true);
+		image.onload = () => (ready[source] = true);
 		image.src = url;
 	}
 
 	$effect(() => {
 		if (!opened) return;
 		for (const i of [index, index + 1, index - 1]) preload(i);
+	});
+
+	// The household's own photos come and go while they are shown (spec 7.15).
+	$effect(() => {
+		if (!ids || shown === undefined) return;
+		const at = ids.indexOf(shown);
+		untrack(() => {
+			if (!dialog?.open || (at === index && !moved)) return;
+			moved = false;
+			if (at < 0) return close();
+			index = at;
+			track?.scrollTo({ left: at * track.clientWidth, behavior: 'instant' });
+		});
 	});
 
 	function go(to: number) {
@@ -154,6 +187,7 @@
 	function onScroll() {
 		if (!track || track.clientWidth === 0) return;
 		index = Math.round(track.scrollLeft / track.clientWidth);
+		shown = ids?.[index];
 	}
 
 	function onKeydown(event: KeyboardEvent) {
@@ -284,9 +318,9 @@
 		tabindex="-1"
 	>
 		{#if opened}
-			{#each images, i (i)}
+			{#each images as image, i (ids?.[i] ?? i)}
 				<div class="slide">
-					{#if failed[i]}
+					{#if failed[image]}
 						<p class="missing">{m.listing_photo_failed()}</p>
 					{:else}
 						<img
@@ -304,7 +338,7 @@
 	</div>
 
 	{#if context}
-		<div class="context">{@render context()}</div>
+		<div class="context">{@render context(index)}</div>
 	{/if}
 
 	{#if images.length > 1}
@@ -381,6 +415,12 @@
 		min-width: 0;
 		padding: 0 max(0.75rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom))
 			max(0.75rem, env(safe-area-inset-left));
+	}
+
+	/* The page's ring is made for paper, and in light schemes it is the shell's own
+	   colour: whatever the page puts here gets the ring of the viewer's keys. */
+	.context :global(:focus-visible) {
+		outline-color: var(--color-shell-text);
 	}
 
 	.count {

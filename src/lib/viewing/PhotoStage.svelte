@@ -1,0 +1,155 @@
+<script lang="ts">
+	// The viewing's photos at full size (spec 7.15), with what each one shows
+	// and, on the checklist, a way to remove it. Where the photos are shown
+	// small is up to the page: any tile opens this one.
+	import PhotoViewer from '#lib/listings/PhotoViewer.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { GridPhoto } from '#lib/viewing/photo.ts';
+
+	let {
+		photos,
+		title,
+		onremove,
+		removed = null,
+		onundo,
+		onempty
+	}: {
+		photos: GridPhoto[];
+		title: string;
+		/** Leave out where photos are only shown. Takes the photo off the page at once. */
+		onremove?: (id: string) => void;
+		/** The photo that was just removed and can still be brought back. */
+		removed?: string | null;
+		onundo?: () => void;
+		/** No photo is left to give the focus back to. */
+		onempty?: () => void;
+	} = $props();
+
+	let viewer: { open: (at: number) => void; follow: (id: string) => void } | undefined = $state();
+	let opener: HTMLElement | undefined;
+	/** The last photo, removed here: the viewer closes as for any photo that is gone. */
+	let removedHere: string | undefined;
+	/** The other member removed the photo being looked at. */
+	let gone = $state(false);
+
+	export function open(id: string, from: HTMLElement) {
+		const at = photos.findIndex((photo) => photo.id === id);
+		if (at < 0) return;
+		gone = false;
+		opener = from;
+		viewer?.open(at);
+	}
+
+	function remove(event: MouseEvent, photo: GridPhoto) {
+		// The next photo comes up under the finger: a double tap must not take it too.
+		if (event.detail > 1) return;
+		const at = photos.indexOf(photo);
+		const next = photos[at + 1] ?? photos[at - 1];
+		if (next) viewer?.follow(next.id);
+		else removedHere = photo.id;
+		onremove?.(photo.id);
+	}
+
+	function undo() {
+		if (removed) viewer?.follow(removed);
+		onundo?.();
+	}
+
+	/** Back to the photo that was shown last, where it was opened if it is there too. */
+	function closed(index: number, goneId?: string) {
+		gone = goneId !== undefined && goneId !== removedHere;
+		const id = photos[Math.min(index, photos.length - 1)]?.id;
+		const tile =
+			id !== undefined && opener?.dataset.photo !== id
+				? document.querySelector<HTMLElement>(`[data-photo="${CSS.escape(id)}"]`)
+				: null;
+		if (tile) tile.focus();
+		else if (opener?.isConnected) opener.focus();
+		else onempty?.();
+	}
+</script>
+
+<p class="small gone" role="status">{gone ? m.viewing_photo_gone() : ''}</p>
+
+<PhotoViewer
+	bind:this={viewer}
+	images={photos.map((photo) => photo.src)}
+	ids={photos.map((photo) => photo.id)}
+	{title}
+	onclose={closed}
+>
+	{#snippet context(index: number)}
+		{@const photo = photos[index]}
+		{#if photo}
+			<div class="context">
+				<p>{photo.caption}</p>
+				{#if onremove}
+					<button type="button" class="remove" onclick={(event) => remove(event, photo)}>
+						{m.viewing_photo_remove()}
+					</button>
+				{/if}
+			</div>
+			{#if onremove}
+				<div class="undo" role="status">
+					{#if removed}
+						<span>{m.viewing_photo_removed()}</span>
+						<button type="button" class="link" onclick={undo}>{m.feed_undo()}</button>
+					{/if}
+				</div>
+			{/if}
+		{/if}
+	{/snippet}
+</PhotoViewer>
+
+<style>
+	/* Out of the way but still there, so a screen reader hears it fill. */
+	.gone:empty {
+		position: absolute;
+	}
+
+	.gone {
+		margin: 0;
+	}
+
+	.context,
+	.undo {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem 1rem;
+	}
+
+	.context p {
+		margin: 0;
+	}
+
+	/* The space is there from the start: the button above must not move under a thumb. */
+	.undo {
+		justify-content: flex-start;
+		min-height: 2.75rem;
+	}
+
+	.undo .link {
+		min-height: 2.75rem;
+		color: var(--color-shell-text);
+		font-weight: 700;
+	}
+
+	.remove {
+		min-height: 2.75rem;
+		background: var(--color-shell);
+		border: 1px solid var(--color-shell-muted);
+		color: var(--color-shell-text);
+	}
+
+	@media (hover: hover) {
+		.remove:hover {
+			border-color: var(--color-shell-text);
+		}
+	}
+
+	.remove:active {
+		background: color-mix(in srgb, var(--color-shell-text) 18%, var(--color-shell));
+	}
+</style>

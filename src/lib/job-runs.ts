@@ -12,6 +12,7 @@ export const JOB_STAGES = [
 	'move_reminders',
 	'vacancy_pages',
 	'prune_notifications',
+	'viewing_photos',
 	'summaries',
 	'surroundings'
 ] as const;

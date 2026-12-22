@@ -6,6 +6,7 @@
 	import { dropDrafts } from '#lib/listings/new-draft.ts';
 	import { dropKeptReplies } from '#lib/listings/reply.ts';
 	import { dropKeptViewings } from '#lib/viewing.ts';
+	import { dropKeptPhotos } from '#lib/viewing/kept-photos.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
@@ -32,6 +33,7 @@
 			// The same goes for a listing being added.
 			dropDrafts(localStorage, left ? 'all' : 'old');
 			dropKeptViewings(localStorage, left ? 'all' : 'old');
+			void dropKeptPhotos(left ? 'all' : 'old').catch(() => {});
 		} catch {
 			// Storage off: nothing was kept.
 		}
