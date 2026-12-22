@@ -61,6 +61,7 @@
 		type MoveInLine
 	} from '#lib/costs.ts';
 	import RentCheckBadge from '#lib/listings/RentCheckBadge.svelte';
+	import ShareListing from '#lib/listings/ShareListing.svelte';
 	import AboutArea from '#lib/surroundings/AboutArea.svelte';
 	import TravelTimes from '#lib/places/TravelTimes.svelte';
 	import { commuteStops, type TravelRow } from '#lib/places.ts';
@@ -991,19 +992,23 @@
 					{#if form?.hideError}
 						<p class="error" role="alert">{m.error_generic()}</p>
 					{/if}
-					<ul class="source-links">
-						{#each listing.sources as source (source.source)}
-							<li>
-								{#if source.url}
-									<a href={source.url} target="_blank" rel="noopener noreferrer external">
-										{m.listing_open_at({ source: sourceText(source.source) })}
-									</a>
-								{:else}
-									<span class="badge">{sourceText(source.source)}</span>
-								{/if}
-							</li>
-						{/each}
-					</ul>
+					{#key listing.id}
+						<ShareListing {listing} {otherMember} {timeZone}>
+							<ul class="source-links">
+								{#each listing.sources as source (source.source)}
+									<li>
+										{#if source.url}
+											<a href={source.url} target="_blank" rel="noopener noreferrer external">
+												{m.listing_open_at({ source: sourceText(source.source) })}
+											</a>
+										{:else}
+											<span class="badge">{sourceText(source.source)}</span>
+										{/if}
+									</li>
+								{/each}
+							</ul>
+						</ShareListing>
+					{/key}
 				</div>
 				{#each data.queues as queue (queue.id)}
 					{@const params = {

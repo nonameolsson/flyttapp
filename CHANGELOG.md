@@ -12,6 +12,14 @@ Under Inställningar > Notiser ser du direkt om telefonen eller datorn du använ
 
 Spec: 7.4.
 
+## 2026-12-22 — Added — Dela en bostad
+
+Tryck på Dela på en bostads sida och skicka den i ett sms, ett mejl eller en annan app från telefonens egen delningsmeny.
+
+Välj vem den ska till. Den du bor med får en länk som öppnar bostaden i Flyttapp, även om hen först måste logga in, och alla andra får länken till annonsen. Adress, ort, rum, storlek, hyra och sista ansökningsdag följer med som text, men aldrig poäng, anteckningar eller ekonomi. Saknar webbläsaren en delningsmeny kopieras texten och länken i stället.
+
+Spec: 7.3.
+
 ## 2026-12-22 — Added — Notis när den andra bokar visning eller ändrar status
 
 Få en notis när den andra i hushållet sparar en bostad, bokar en visning eller ändrar status.

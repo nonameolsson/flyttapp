@@ -30,6 +30,7 @@
 	import { addNote, noteChanges } from '#lib/listings/note-changes.ts';
 	import { refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { copyNow, copyText } from '#lib/copy.ts';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type {
 		Language,
@@ -225,31 +226,6 @@
 	let tooLong = $derived(body.length > MESSAGE_MAX);
 	let over = $derived(body.length - MESSAGE_MAX);
 
-	/**
-	 * Copies within the tap itself, so a link can still open after it. Works
-	 * where the async clipboard is refused, as long as the page has focus.
-	 */
-	function copyNow(text: string): boolean {
-		const active = document.activeElement as HTMLElement | null;
-		const area = document.createElement('textarea');
-		area.value = text;
-		area.setAttribute('readonly', '');
-		area.style.position = 'fixed';
-		area.style.top = '0';
-		area.style.opacity = '0';
-		document.body.append(area);
-		area.select();
-		let ok: boolean;
-		try {
-			ok = document.execCommand('copy');
-		} catch {
-			ok = false;
-		}
-		area.remove();
-		active?.focus({ preventScroll: true });
-		return ok;
-	}
-
 	function copiedOk() {
 		copied = 'ok';
 		offered = true;
@@ -268,13 +244,8 @@
 	}
 
 	async function copy(): Promise<void> {
-		try {
-			await navigator.clipboard.writeText(body);
-			copiedOk();
-		} catch {
-			if (copyNow(body)) copiedOk();
-			else copyFailed();
-		}
+		if (await copyText(body)) copiedOk();
+		else copyFailed();
 	}
 
 	/**
