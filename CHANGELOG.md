@@ -4,7 +4,7 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
-## 2026-12-22 — Changed — Restiden visar ditt eget färdsätt först
+## 2026-12-22 — Improved — Restiden visar ditt eget färdsätt först
 
 Räknar du med restid i poängen visas nu ditt eget färdsätt först på varje bostad, och du ser när en plats ligger över din maxtid.
 
