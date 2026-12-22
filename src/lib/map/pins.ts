@@ -137,14 +137,16 @@ export function boundsOf(points: readonly [number, number][], minSpan = MIN_SPAN
 export function fitBounds(
 	pins: PinCollection,
 	areas: readonly { center: AreaCenter }[],
-	places: readonly PlaceFeature[] = []
+	places: readonly PlaceFeature[] = [],
+	minSpan = MIN_SPAN
 ): Bounds {
 	const homes: [number, number][] =
 		pins.features.length > 0
 			? pins.features.map((f) => f.geometry.coordinates)
 			: areas.map(({ center }) => [center.lng, center.lat]);
 	return (
-		boundsOf([...homes, ...places.map((place) => place.geometry.coordinates)]) ?? DEFAULT_BOUNDS
+		boundsOf([...homes, ...places.map((place) => place.geometry.coordinates)], minSpan) ??
+		DEFAULT_BOUNDS
 	);
 }
 

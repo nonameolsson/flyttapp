@@ -234,6 +234,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   scheme's CSS tokens; `pin-image.ts` draws the key-tag pins on a canvas;
   `ListingMap.svelte` is the only place MapLibre is imported (lazily, from
   `onMount`), and `MapView.svelte` adds the bottom sheet and desktop column.
+  `place-marks.ts` lays the household's own places out around the homes' tags
+  each time the map has moved (`arrange()` in `ListingMap.svelte`).
   The feed page loads `MapView` only when `?layout=map`.
   A listing's own page shows its pin in a small `ListingMap` (`listingPin()`,
   cooperative gestures so the page still scrolls) and links to a maps app.
@@ -431,6 +433,13 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
   .ics) and display labels.
+  The listing page shows each subject below the tag as a `Fold.svelte`
+  (`src/routes/(app)/listings/[id]/`): a name, its answer in a line, and the
+  detail when it is opened (`folds` on the page). Add a feature there as a
+  fold with an answer, not as an open block.
+  Go to a fold from elsewhere with its `show()`, never `scrollIntoView()` right
+  after opening it. A home applied for when the page opens shows its application
+  before the home (`applicationFirst`).
   `factor-detail.ts` writes the listing page's score lines (the home's value
   beside the member's wish). The status history is append-only except for
   `undo_listing_status()`, behind the listing page's undo slip.

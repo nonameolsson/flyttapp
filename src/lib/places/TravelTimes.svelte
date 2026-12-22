@@ -346,6 +346,7 @@
 	}
 
 	.credit {
+		max-width: 65ch;
 		margin: 0.5rem 0 0;
 	}
 </style>

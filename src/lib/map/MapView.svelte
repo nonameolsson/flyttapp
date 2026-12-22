@@ -636,7 +636,10 @@
 		display: inline-flex;
 		align-items: center;
 		border-radius: var(--radius);
+		font-family: var(--font-label);
 		font-weight: 700;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
 		text-decoration: none;
 	}
 
@@ -791,6 +794,7 @@
 	}
 
 	.peek {
+		position: relative;
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr);
 		column-gap: 0.75rem;
@@ -810,6 +814,14 @@
 		margin: 0;
 		font-size: 1.05rem;
 		line-height: 1.25;
+	}
+
+	/* The score, the street and the facts are one target that opens the home. */
+	.peek-name a::after {
+		content: '';
+		position: absolute;
+		inset: 0 0 auto;
+		height: 2.75rem;
 	}
 
 	.peek-name a {

@@ -88,7 +88,7 @@
 	/** OpenFreeMap's quiet style; its colours are replaced with the app's. */
 	const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 	const PIN_LAYERS = ['pins', 'pins-cluster', 'focus'];
-	const PLACE_LAYERS = ['place-name', 'own-places', 'place-spots', 'places'];
+	const PLACE_LAYERS = ['place-name', 'own-places', 'own-names', 'place-spots', 'places'];
 	/** How far from a place's mark a tap still counts, for a finger. */
 	const TAP_SLACK = 6;
 	const EDGE = 56;
@@ -96,8 +96,8 @@
 	const PIN_ROOM = 40;
 	/** At least this much of the map is used when it fits homes and places above a sheet. */
 	const MIN_VIEW = 120;
-	/** A home's tag and a group's, as pin-image.ts draws them: the paper's size and how far over the spot it ends. */
-	const TAG = { width: 46, height: 26, above: 11 };
+	/** A home's tag and a group's, as pin-image.ts draws them: their size, a tag's tail included, and how far over the spot they end. */
+	const TAG = { width: 46, height: 32, above: 5 };
 	const GROUP_TAG = { width: 56, height: 38, above: 5 };
 
 	let container: HTMLDivElement;
@@ -138,7 +138,13 @@
 
 	/** The first view: the pins and the own places near them. */
 	function firstView() {
-		return fitBounds(pins, areas, placesNearPins(places, pins, nearKm));
+		// A map of one home is small: it goes closer, to the streets around it.
+		return fitBounds(
+			pins,
+			areas,
+			placesNearPins(places, pins, nearKm),
+			cooperative ? 0.012 : undefined
+		);
 	}
 
 	/** Shows every pin and every own place; without pins the search areas. */
@@ -158,7 +164,7 @@
 			const [[west, south], [east, north]] = fitBounds(pins, areas);
 			spots.push([(west + east) / 2, (south + north) / 2]);
 		}
-		const bounds = boundsOf(spots);
+		const bounds = boundsOf(spots, chosen ? 0.002 : undefined);
 		if (bounds) fitTo(bounds);
 	}
 
@@ -170,13 +176,16 @@
 			padding: {
 				top: fitTop(),
 				left: EDGE,
-				right: EDGE,
+				right: sideRoom(),
 				bottom: Math.max(0, Math.min(EDGE + coverBottom, room))
 			},
 			maxZoom: 15,
 			duration: prefersReducedMotion.current ? 0 : 400
 		});
 	}
+
+	/** Room at the right: on a small map the credits and the zoom buttons would cover a home there. */
+	const sideRoom = () => (cooperative ? 76 : EDGE);
 
 	/** Room at the top for a tag, under the buttons there. */
 	const fitTop = () => Math.max(EDGE, tools.height + PIN_ROOM);
@@ -345,22 +354,29 @@
 		const open = tapped.flatMap((id) => byId.get(id) ?? []);
 		show(
 			'place-focus',
-			open.slice(0, 1).map(({ properties, geometry }) => ({
-				type: 'Feature',
-				properties: {
-					id: placeId,
-					name: open
-						.map(({ properties: { id, name } }) =>
-							[name, placeNotes[id]].filter(Boolean).join(' · ')
-						)
-						.join('\n')
-				},
-				geometry: {
-					type: 'Point',
-					coordinates:
-						marks.find((mark) => mark.ids.includes(properties.id))?.at ?? geometry.coordinates
-				}
-			}))
+			open.slice(0, 1).map(({ properties, geometry }) => {
+				const coordinates =
+					marks.find((mark) => mark.ids.includes(properties.id))?.at ?? geometry.coordinates;
+				const lines = open.map(({ properties: { id, name } }) =>
+					[name, placeNotes[id]].filter(Boolean).join(' · ')
+				);
+				// The plate goes under the place, or over it when a home's tag is below.
+				const { x, y } = instance.project(coordinates);
+				const half = Math.min(110, Math.max(...lines.map((line) => line.length)) * 4 + 8);
+				const taken = (top: number) =>
+					tags.some((tag) =>
+						overlap(tag, { left: x - half, right: x + half, top, bottom: top + 28 })
+					);
+				return {
+					type: 'Feature',
+					properties: {
+						id: placeId,
+						name: lines.join('\n'),
+						side: taken(y + 18) && !taken(y - 46) ? 'bottom' : 'top'
+					},
+					geometry: { type: 'Point', coordinates }
+				};
+			})
 		);
 	}
 
@@ -404,7 +420,7 @@
 				'area-centers': name,
 				places: { 'circle-color': tokens.surface, 'circle-stroke-color': tokens.muted },
 				'places-label': { ...name, 'text-color': tokens.muted },
-				'own-places': name,
+				'own-names': name,
 				'place-lines': { 'line-color': tokens.accent },
 				'place-spots': { 'circle-color': tokens.accent, 'circle-stroke-color': tokens.bg },
 				'place-name': { 'text-color': tokens.text }
@@ -456,7 +472,7 @@
 				style: STYLE_URL,
 				bounds: firstView(),
 				fitBoundsOptions: {
-					padding: { top: fitTop(), left: EDGE, right: EDGE, bottom: EDGE },
+					padding: { top: fitTop(), left: EDGE, right: sideRoom(), bottom: EDGE },
 					maxZoom: 15
 				},
 				attributionControl: false,
@@ -600,29 +616,49 @@
 					filter: ['==', ['geometry-type'], 'Point'],
 					paint: { 'circle-radius': 3, 'circle-stroke-width': 1.5 }
 				});
+				// The names have a layer under all the discs, which take their room first.
+				instance.addLayer({
+					id: 'own-names',
+					type: 'symbol',
+					source: 'own-places',
+					layout: {
+						'text-field': ['step', ['zoom'], ['get', 'short'], 14, ['get', 'label']],
+						'text-font': textFont,
+						'text-size': 13 * scale,
+						'text-max-width': 9,
+						'text-padding': 0,
+						// A name moves to whichever side has room for it, clear of the homes.
+						'text-variable-anchor': [
+							'top',
+							'left',
+							'right',
+							'top-left',
+							'top-right',
+							'bottom',
+							'bottom-left',
+							'bottom-right'
+						],
+						'text-radial-offset': ems(17, 13),
+						'text-justify': 'auto'
+					},
+					paint: {
+						'text-halo-width': 2
+					}
+				});
 				instance.addLayer({
 					id: 'own-places',
 					type: 'symbol',
 					source: 'own-places',
 					layout: {
 						'icon-image': ['get', 'image'],
-						'icon-allow-overlap': true,
-						'text-field': ['step', ['zoom'], ['get', 'short'], 14, ['get', 'label']],
-						'text-font': textFont,
-						'text-size': 13 * scale,
-						'text-max-width': 9,
-						// The name moves to whichever side has room for it, clear of the homes.
-						'text-variable-anchor': ['top', 'left', 'right', 'bottom'],
-						'text-radial-offset': ems(17, 13),
-						'text-justify': 'auto',
-						'text-optional': true
-					},
-					paint: {
-						'text-halo-width': 2
+						'icon-padding': 0,
+						'icon-allow-overlap': true
 					}
 				});
 				const tagLayout = {
 					'icon-allow-overlap': true,
+					// The images have their own margin; more would push names away.
+					'icon-padding': 0,
 					// Pins keep the way the scores rank, the best on top.
 					'symbol-sort-key': [
 						'coalesce',
@@ -691,8 +727,13 @@
 						'text-font': textFont,
 						'text-size': 14 * scale,
 						'text-max-width': 14,
-						'text-variable-anchor': ['top', 'bottom', 'right', 'left'],
-						'text-radial-offset': ems(22, 14),
+						'text-anchor': ['get', 'side'],
+						'text-offset': [
+							'case',
+							['==', ['get', 'side'], 'bottom'],
+							['literal', [0, -ems(22, 14)]],
+							['literal', [0, ems(22, 14)]]
+						] as ExpressionSpecification,
 						'text-allow-overlap': true,
 						'text-ignore-placement': true
 					}
