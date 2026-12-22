@@ -99,10 +99,8 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 	'/(app)/search/landlords': () => search(m.search_nav_landlords()),
 	'/(app)/search/queues': () => search(m.queues_title()),
 
-	'/(app)/finances': () => finances(m.finances_nav_incomes()),
-	'/(app)/finances/costs': () => finances(m.finances_nav_costs()),
-	'/(app)/finances/summary': () => finances(m.summary_title()),
-	'/(app)/finances/templates': () => finances(m.templates_title()),
+	'/(app)/finances': () => finances(m.finances_nav_about()),
+	'/(app)/finances/summary': () => finances(m.finances_nav_application()),
 
 	'/(app)/settings': () => settings(m.settings_alerts_title()),
 	'/(app)/settings/household': () => settings(m.household_title()),

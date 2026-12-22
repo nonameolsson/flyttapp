@@ -3935,6 +3935,10 @@ input.figure {
 	display: block;
 }
 
+.unit-input:has(> .unit) {
+	container: unit-input / inline-size;
+}
+
 input.has-unit {
 	padding-right: 4.75rem;
 }
@@ -3959,6 +3963,25 @@ input[aria-invalid='true'] {
 
 input.has-unit[aria-invalid='true'] {
 	padding-right: calc(4.75rem - 1px);
+}
+
+/* No room for the figure and its unit side by side (a narrow field or
+   enlarged text): the unit goes under the field, which gets its width back. */
+@container unit-input (max-width: 10.99rem) {
+	input.has-unit {
+		padding-right: 0.65rem;
+	}
+
+	input.has-unit[aria-invalid='true'] {
+		padding-right: calc(0.65rem - 1px);
+	}
+
+	.unit-input .unit {
+		position: static;
+		display: block;
+		transform: none;
+		text-align: right;
+	}
 }
 
 .field-error {

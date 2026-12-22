@@ -3,6 +3,7 @@
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import type { FinanceGap } from '#lib/finance/finance.ts';
+	import { keptOpen } from '#lib/kept-open.ts';
 	import {
 		applicationReadiness,
 		CHECK_NOTE_MAX,
@@ -39,6 +40,7 @@
 	} = $props();
 
 	const locale = getLocale();
+	const stayOpen = keptOpen();
 
 	/** Today in Sweden, as the stale check compares dates. */
 	const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' });
@@ -58,7 +60,8 @@
 		income_proof: m.application_hint_income_proof,
 		references: m.application_hint_references,
 		credit_check: m.application_hint_credit_check,
-		previous_landlord: m.application_hint_previous_landlord
+		// Part of the housing reference now; never listed.
+		previous_landlord: m.application_hint_references
 	};
 
 	// Not reactive on purpose: each Autosave holds its own state, and the map only finds it.
@@ -104,7 +107,9 @@
 			action="?/check"
 			use:enhance={save.submit}
 			{@attach save.form}
-			aria-label={applicationItemLabel(entry.item, locale)}
+			aria-label="{applicationItemLabel(entry.item, locale)}, {nameOf(
+				members.find((p) => p.id === memberId)!
+			)}"
 		>
 			<input type="hidden" name="member" value={memberId} />
 			<input type="hidden" name="item" value={entry.item} />
@@ -128,7 +133,7 @@
 			{#if entry.state !== 'ready'}
 				<p class="muted small check-hint" id="hint-{key}">{hint[entry.item]()}</p>
 			{/if}
-			<details class="check-more" open={Boolean(problem) || undefined}>
+			<details class="check-more" open={stayOpen(key, Boolean(problem))}>
 				<summary class="small">
 					{entry.check?.ready_on || entry.check?.note
 						? [entry.check.ready_on, entry.check.note].filter(Boolean).join(' · ')
@@ -195,7 +200,13 @@
 						{@render row(member.userId, entry)}
 					{/each}
 				</ul>
-				<details class="ready-optional" open={optional.some((e) => e.check) || undefined}>
+				<details
+					class="ready-optional"
+					open={stayOpen(
+						member.userId,
+						optional.some((e) => e.check)
+					)}
+				>
 					<summary class="small">{m.application_optional()}</summary>
 					<ul class="check-list">
 						{#each optional as entry (entry.item)}

@@ -44,11 +44,12 @@ the documents each member has ready (never the documents themselves;
 `application_check`, `src/lib/finance/readiness.ts`), and a one-tap
 "Ansökan som PDF" on each listing that uses the household's saved default
 summary options (`/finances/summary.pdf?listing=<id>`). Application messages (spec
-7.6) are built early too: household templates under Household and a message
-composer on each listing. Each listing also shows an estimated monthly
+7.6) are built early too: household templates under Ekonomi > Ansökan and a
+message composer on each listing. Each listing also shows an estimated monthly
 cost and a rent-to-income check (spec 7.2, 7.5; `src/lib/costs.ts`), with
-the estimates and income multiple under Ekonomi > Kostnader, and a
-move-in cost (first rent, deposit read from the listing text, moving help;
+the estimates changed with "Justera" beside them (`CostAdjust.svelte`,
+`saveCosts()`), the income multiple under Ekonomi > Om er, and a
+move-in cost (first rent with fees and the deposit read from the listing text;
 `moveInCost()` in the same file). The feed's map (spec 7.8) has places and travel times:
 own places and each search area's default places (OpenStreetMap) under
 Sökning > Platser, and walking, cycling and driving times per listing from
@@ -134,9 +135,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   rooms, distance and move-in; `areas/` a list, and `areas/[id]` to add or
   edit one; `places/` own and default places for travel times; `landlords/` suggestions;
   `queues/` housing queues; `towns/` the town picker's API),
-  `finances/` (Inkomster on `/finances`, `costs/` monthly cost estimates and the
-  income multiple, `summary/` the landlord summary, `templates/` message
-  templates) and `settings/` (Notiser on `/settings`, `household/` members and
+  `finances/` (Om er on `/finances`: the checklist, work and income, the
+  housing reference, the income multiple and the household's size; `summary/`
+  Ansökan: the landlord summary, share links, introduction and message
+  templates; `costs/` and `templates/` only redirect) and `settings/` (Notiser on `/settings`, `household/` members and
   invitations, `device/`, `account/`). `household/[...rest]/+server.ts`
   redirects the old `/household/...` addresses (`src/lib/legacy-routes.ts`).
   Each page saves only its own preference columns:
@@ -228,7 +230,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   one at a time, and the keyboard's place goes back to the button, or to the
   answer (`data-answer`) when the button is gone. Ask first with `confirmed()`
   before anything that cannot be undone. A `<details>` around a form binds its
-  `open`, or it folds while the form is sent. `admin-dates.ts` writes the dates.
+  `open`, or it folds while the form is sent. A
+  `<details>` that a page opens on a condition takes `keptOpen()`
+  (`src/lib/kept-open.ts`), so it never folds under the member. `admin-dates.ts` writes the dates.
   Admin > Hushåll edits areas with the members' `AreaForm.svelte` (its `admin`
   prop).
 - `src/lib/finance/`: finance forms, summary options and the landlord summary

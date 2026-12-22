@@ -6,28 +6,17 @@
 
 	let { children }: LayoutProps = $props();
 
-	// The money in parts: incomes, costs, and what goes to a landlord: the
-	// summary and the message templates (spec 7.5, 7.6).
+	// Two parts (spec 7.5, 7.6): who the household is, and what goes to a landlord.
 	const sections: Section[] = $derived([
 		{
 			route: '/(app)/finances',
 			href: resolve('/(app)/finances'),
-			label: m.finances_nav_incomes()
-		},
-		{
-			route: '/(app)/finances/costs',
-			href: resolve('/(app)/finances/costs'),
-			label: m.finances_nav_costs()
+			label: m.finances_nav_about()
 		},
 		{
 			route: '/(app)/finances/summary',
 			href: resolve('/(app)/finances/summary'),
-			label: m.finances_nav_summary()
-		},
-		{
-			route: '/(app)/finances/templates',
-			href: resolve('/(app)/finances/templates'),
-			label: m.finances_nav_templates()
+			label: m.finances_nav_application()
 		}
 	]);
 </script>

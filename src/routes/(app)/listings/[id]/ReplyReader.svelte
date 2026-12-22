@@ -678,9 +678,13 @@
 								{@const state = documents.find((d) => document.item && d.item === document.item)}
 								<li>
 									<span class="document">
-										{document.item
-											? applicationItemLabel(document.item, getLocale() === 'en' ? 'en' : 'sv')
-											: document.name}
+										<!-- A landlord asking for a credit report wants the document, not the
+											     checklist's "checked our own". -->
+										{document.item === 'credit_check'
+											? m.application_item_credit_report()
+											: document.item
+												? applicationItemLabel(document.item, getLocale() === 'en' ? 'en' : 'sv')
+												: document.name}
 										{#if state?.ready}
 											<span class="badge">{m.reply_document_ready()}</span>
 										{:else if state?.missing.length}

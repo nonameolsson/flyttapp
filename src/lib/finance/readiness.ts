@@ -4,7 +4,7 @@ import type {
 	ApplicationItem,
 	FinanceFields
 } from '#lib/supabase/database.types.ts';
-import { hasPersonnummer, WITH_EMPLOYER } from './finance.ts';
+import { hasPersonnummer, housingReference, WITH_EMPLOYER } from './finance.ts';
 
 /**
  * "Ready to apply" (spec 7.5): which documents each member has ready for a
@@ -12,24 +12,28 @@ import { hasPersonnummer, WITH_EMPLOYER } from './finance.ts';
  * are ready, since when and a short note. Pure, so it is easy to test.
  */
 
-/** The checklist in the order it is shown; the first four are what landlords usually ask for. */
+/**
+ * The checklist in the order it is shown. `references` is the housing
+ * reference; the database still knows `previous_landlord`, which became part
+ * of it.
+ */
 export const APPLICATION_ITEMS = [
 	'id',
 	'employment_certificate',
 	'income_proof',
 	'references',
-	'credit_check',
-	'previous_landlord'
+	'credit_check'
 ] as const satisfies readonly ApplicationItem[];
 
-/** Shown and tickable, but not counted: not every landlord asks for them. */
-export const OPTIONAL_ITEMS: readonly ApplicationItem[] = ['credit_check', 'previous_landlord'];
+/** Shown and tickable, but not counted: landlords run their own credit check. */
+export const OPTIONAL_ITEMS: readonly ApplicationItem[] = ['credit_check'];
 
 /** 🟡 Default: an employment certificate or proof of income older than this is stale. */
 export const STALE_MONTHS = 3;
 const DATED_ITEMS: readonly ApplicationItem[] = ['employment_certificate', 'income_proof'];
 
-export const CHECK_NOTE_MAX = 300;
+/** Room for the two notes that became one on the housing reference. */
+export const CHECK_NOTE_MAX = 700;
 
 export type ItemState = 'ready' | 'stale' | 'missing' | 'not_needed';
 
@@ -37,7 +41,7 @@ export type ReadinessItem = {
 	item: ApplicationItem;
 	state: ItemState;
 	optional: boolean;
-	/** Ready because the finance profile has it (references), not because it was ticked. */
+	/** Ready because the finance profile has the reference, not because it was ticked. */
 	derived: boolean;
 	check: ApplicationCheckRow | null;
 };
@@ -88,7 +92,10 @@ function itemState(
 			DATED_ITEMS.includes(item) && check.ready_on !== null && check.ready_on < staleBefore;
 		return { state: stale ? 'stale' : 'ready', derived: false };
 	}
-	if (item === 'references' && profile?.reference_info?.trim()) {
+	if (
+		item === 'references' &&
+		housingReference(profile?.current_housing, profile?.reference_info)
+	) {
 		return { state: 'ready', derived: true };
 	}
 	if (!needed(item, profile)) return { state: 'not_needed', derived: false };
@@ -149,7 +156,9 @@ function isDate(raw: string): boolean {
 export function parseCheckForm(form: FormData): ParsedCheck {
 	const user_id = formText(form, 'member');
 	const item = formText(form, 'item') as ApplicationItem;
-	if (!user_id || !APPLICATION_ITEMS.includes(item)) return { ok: false, problem: 'invalid' };
+	if (!user_id || !(APPLICATION_ITEMS as readonly ApplicationItem[]).includes(item)) {
+		return { ok: false, problem: 'invalid' };
+	}
 
 	const rawDate = formText(form, 'ready_on');
 	if (rawDate !== '' && !isDate(rawDate)) return { ok: false, problem: 'date' };

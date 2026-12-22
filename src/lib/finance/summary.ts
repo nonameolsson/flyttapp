@@ -57,12 +57,11 @@ export function applicationItemLabel(item: ApplicationItem, locale: Language): s
 			return m.application_item_employment_certificate({}, o);
 		case 'income_proof':
 			return m.application_item_income_proof({}, o);
-		case 'references':
-			return m.application_item_references({}, o);
 		case 'credit_check':
 			return m.application_item_credit_check({}, o);
+		// The housing reference, which a letter from the landlord is part of.
 		default:
-			return m.application_item_previous_landlord({}, o);
+			return m.application_item_references({}, o);
 	}
 }
 
@@ -218,7 +217,8 @@ function memberRows(member: SummaryMember, locale: Language): SummaryRow[] {
 			figure: true
 		});
 	}
-	if (member.current_housing) {
+	// Left out when the reference already says it.
+	if (member.current_housing && !member.reference_info?.includes(member.current_housing)) {
 		rows.push({ label: m.summary_row_housing({}, o), value: member.current_housing });
 	}
 	if (member.reference_info) {
@@ -249,7 +249,9 @@ function documentLines(payload: SummaryPayload, locale: Language): string[] {
 	const o = { locale };
 	return payload.members.flatMap((member, i) => {
 		const name = member.name ?? m.summary_member_fallback({ n: i + 1 }, o);
-		return (member.documents ?? []).map((entry) => {
+		// Having looked up one's own credit record is nothing to send a landlord.
+		const sent = (member.documents ?? []).filter((entry) => entry.item !== 'credit_check');
+		return sent.map((entry) => {
 			const item = applicationItemLabel(entry.item, locale);
 			return entry.ready_on
 				? m.summary_document_dated(

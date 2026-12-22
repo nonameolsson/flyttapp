@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { historyIndex, isStepUp, openerAt, withOpened, type Opener } from './opened-from.ts';
 
 const opener = (path: string): Opener => ({ path, name: path, y: 0, steps: 1 });
-const [feed, home, costs] = ['/', '/listings/a', '/finances/costs'].map(opener);
+const [feed, home, costs] = ['/', '/listings/a', '/finances/summary'].map(opener);
 
 describe('withOpened', () => {
-	const two = withOpened(withOpened({}, 5, '/listings/a', feed), 6, '/finances/costs', home);
+	const two = withOpened(withOpened({}, 5, '/listings/a', feed), 6, '/finances/summary', home);
 
 	it('keeps the steps behind the page', () => {
 		expect(two).toEqual({
 			5: { ...feed, on: '/listings/a' },
-			6: { ...home, on: '/finances/costs' }
+			6: { ...home, on: '/finances/summary' }
 		});
 	});
 
@@ -74,8 +74,8 @@ describe('historyIndex', () => {
 describe('openerAt', () => {
 	it('keeps that a page was opened from another tab', () => {
 		const across = { ...home, across: true as const };
-		const entries = withOpened({}, 6, '/finances/costs', across);
-		expect(openerAt(entries, 6, '/finances/costs')).toEqual(across);
+		const entries = withOpened({}, 6, '/finances/summary', across);
+		expect(openerAt(entries, 6, '/finances/summary')).toEqual(across);
 		expect(openerAt(withOpened({}, 6, '/listings/a', feed), 6, '/listings/a')).toEqual(feed);
 	});
 });

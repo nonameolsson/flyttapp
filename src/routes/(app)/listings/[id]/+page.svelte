@@ -88,6 +88,7 @@
 	import ReplyReader from './ReplyReader.svelte';
 	import SummaryNote from './SummaryNote.svelte';
 	import Fold from './Fold.svelte';
+	import CostAdjust from './CostAdjust.svelte';
 	import RentComparison from './RentComparison.svelte';
 	import RentRules from './RentRules.svelte';
 	import { agreement, ratingOffer, ratingValues } from '#lib/ratings.ts';
@@ -400,9 +401,7 @@
 
 	const moveInLabel: Record<MoveInLine['item'], () => string> = {
 		first_rent: () => m.move_in_item_first_rent(),
-		deposit: () => m.move_in_item_deposit(),
-		moving_help: () => m.move_in_item_moving_help(),
-		other: () => m.move_in_item_other()
+		deposit: () => m.move_in_item_deposit()
 	};
 
 	function moveInBasis(line: MoveInLine): string {
@@ -2061,10 +2060,46 @@
 							<a class="tap" href={resolve('/(app)/finances')}>{m.rent_check_no_income_link()}</a>
 						</p>
 					{/if}
-					<p class="muted small">
-						{m.cost_explained()}
-						<a class="tap" href={resolve('/(app)/finances/costs')}>{m.cost_edit_link()}</a>
-					</p>
+					<p class="muted small">{m.cost_explained()}</p>
+					<CostAdjust
+						{form}
+						note={m.costs_estimates_note()}
+						fields={[
+							{
+								name: 'cost_electricity_per_m2',
+								label: m.costs_electricity(),
+								unit: m.unit_sek_m2_month(),
+								value: data.costs.electricityPerM2,
+								hint: m.costs_electricity_hint()
+							},
+							{
+								name: 'cost_heating_per_m2',
+								label: m.costs_heating(),
+								unit: m.unit_sek_m2_month(),
+								value: data.costs.heatingPerM2,
+								hint: m.costs_heating_hint()
+							},
+							{
+								name: 'cost_water_month',
+								label: m.costs_water(),
+								unit: m.unit_sek_month(),
+								value: data.costs.waterMonth
+							},
+							{
+								name: 'cost_internet_month',
+								label: m.costs_internet(),
+								unit: m.unit_sek_month(),
+								value: data.costs.internetMonth
+							},
+							{
+								name: 'cost_other_month',
+								label: m.costs_other(),
+								unit: m.unit_sek_month(),
+								value: data.costs.otherMonth,
+								hint: m.costs_other_hint()
+							}
+						]}
+					/>
 				</div>
 			</Fold>
 
@@ -2110,9 +2145,18 @@
 					{:else}
 						<p class="muted">{m.move_in_no_rent()}</p>
 					{/if}
-					<p class="small">
-						<a class="tap" href={resolve('/(app)/finances/costs')}>{m.cost_edit_link()}</a>
-					</p>
+					<CostAdjust
+						{form}
+						fields={[
+							{
+								name: 'move_in_deposit_months',
+								label: m.costs_deposit_months(),
+								unit: m.unit_rents(),
+								value: data.costs.depositMonths,
+								hint: m.costs_deposit_months_hint()
+							}
+						]}
+					/>
 				</div>
 			</Fold>
 

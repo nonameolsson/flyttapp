@@ -1,8 +1,10 @@
 import { error, fail } from '@sveltejs/kit';
 import {
 	LINK_DAYS,
+	parseIntroForm,
 	parseLinkDays,
 	parseSummaryOptions,
+	presetOptions,
 	summaryQuery,
 	type SummaryOptions,
 	type SummaryPreset
@@ -10,6 +12,12 @@ import {
 import { buildSummary } from '#lib/finance/summary.ts';
 import { formText } from '#lib/form.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
+import {
+	addTemplate,
+	loadTemplates,
+	removeTemplate,
+	saveTemplate
+} from '#lib/server/message-templates.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
@@ -24,7 +32,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const preset = household.data ?? { summary_fields: null, summary_language: null };
 	const options = parseSummaryOptions(url.searchParams, getLocale(), preset);
 
-	const [preview, links, views] = await Promise.all([
+	const [preview, links, views, templates] = await Promise.all([
 		locals.supabase.rpc('preview_summary', { p_fields: options.fields, p_rent: options.rent }),
 		locals.supabase
 			.from('share_link')
@@ -33,13 +41,18 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		locals.supabase
 			.from('share_link_view')
 			.select('share_link_id, viewed_at')
-			.order('viewed_at', { ascending: false })
+			.order('viewed_at', { ascending: false }),
+		loadTemplates(locals.supabase)
 	]);
 	if (preview.error || !preview.data) {
 		console.error('Summary preview failed', preview.error?.message);
 		error(500, 'The summary could not be loaded');
 	}
 	if (links.error || views.error) error(500, 'Share links could not be loaded');
+	if (templates.error) {
+		console.error('Loading message templates failed', templates.error.message);
+		error(500, 'Templates could not be loaded');
+	}
 
 	// Views per link: how many, and the latest.
 	const viewsByLink = new Map<string, { count: number; last: string }>();
@@ -54,6 +67,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		query: summaryQuery(options),
 		doc: buildSummary(preview.data, { locale: options.language }),
 		isPreset: isSamePreset(preset, options),
+		hasPreset: Boolean(preset.summary_fields?.length),
+		templates: templates.data,
 		/** Chosen groups that have nothing to show, or are changed elsewhere. */
 		missing: {
 			contact:
@@ -73,15 +88,46 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
 /** Whether the options are the household's saved defaults (the rent aside). */
 function isSamePreset(preset: SummaryPreset, options: SummaryOptions): boolean {
-	const saved = preset.summary_fields ?? [];
+	if (!preset.summary_fields?.length) return false;
+	// Read as the page reads it, so a saved default with a group since renamed still counts.
+	const saved = presetOptions(preset, options.language);
 	return (
-		saved.length === options.fields.length &&
-		options.fields.every((field) => saved.includes(field)) &&
-		preset.summary_language === options.language
+		saved.language === options.language &&
+		saved.fields.length === options.fields.length &&
+		options.fields.every((field) => saved.fields.includes(field))
 	);
 }
 
 export const actions: Actions = {
+	/** The household's short introduction for landlords. */
+	intro: async ({ request, locals }) => {
+		const form = await request.formData();
+		const introValue = formText(form, 'summary_intro');
+		const parsed = parseIntroForm(form);
+		if (!parsed.ok) return fail(400, { introProblem: parsed.problem, introValue });
+		const { data: profile } = await locals.supabase
+			.from('profile')
+			.select('household_id')
+			.eq('id', locals.user!.id)
+			.single();
+		const { error: saveError } = await locals.supabase
+			.from('household')
+			.update({ summary_intro: parsed.value })
+			.eq('id', profile?.household_id ?? '');
+		if (saveError) {
+			console.error('Saving the introduction failed', saveError.code, saveError.message);
+			return fail(500, { introProblem: 'failed' as const, introValue });
+		}
+		return { introSaved: true };
+	},
+
+	addTemplate: async ({ request, locals }) =>
+		addTemplate(locals.supabase, await request.formData()),
+	saveTemplate: async ({ request, locals }) =>
+		saveTemplate(locals.supabase, await request.formData()),
+	removeTemplate: async ({ request, locals }) =>
+		removeTemplate(locals.supabase, await request.formData()),
+
 	/** Saves the chosen options as the household's default, for the one-tap PDF (spec 7.5). */
 	preset: async ({ request, locals }) => {
 		const form = await request.formData();

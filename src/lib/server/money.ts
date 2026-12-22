@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { costSettings, rentLimit, type CostSettings } from '#lib/costs.ts';
+import { fail } from '@sveltejs/kit';
+import { costSettings, parseCostForm, rentLimit, type CostSettings } from '#lib/costs.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 
 /**
@@ -28,4 +29,42 @@ export async function loadMoney(
 			costs.incomeMultiple
 		)
 	};
+}
+
+/** The typed values, so a rejected form keeps what the user wrote. */
+function typedValues(form: FormData): Record<string, string> {
+	const values: Record<string, string> = {};
+	for (const [key, value] of form) {
+		if (typeof value === 'string') values[key] = value;
+	}
+	return values;
+}
+
+/**
+ * A form action's answer to saving the cost estimates or the income multiple:
+ * only the fields the form sent are changed.
+ */
+export async function saveCosts(
+	supabase: SupabaseClient<Database>,
+	userId: string,
+	form: FormData
+) {
+	const parsed = parseCostForm(form);
+	if (!parsed.ok) return fail(400, { errors: parsed.errors, values: typedValues(form) });
+	if (Object.keys(parsed.value).length === 0) return { costsSaved: true };
+
+	const { data: profile } = await supabase
+		.from('profile')
+		.select('household_id')
+		.eq('id', userId)
+		.single();
+	const { error: saveError } = await supabase
+		.from('household')
+		.update(parsed.value)
+		.eq('id', profile?.household_id ?? '');
+	if (saveError) {
+		console.error('Saving cost settings failed', saveError.code, saveError.message);
+		return fail(500, { saveFailed: true, values: typedValues(form) });
+	}
+	return { costsSaved: true };
 }

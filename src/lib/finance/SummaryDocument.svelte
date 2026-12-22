@@ -8,7 +8,11 @@
 	 * fact boxes, then one section per member. Used for the preview and the
 	 * shared link; the PDF draws the same SummaryDoc.
 	 */
-	let { doc, level = 2, footer }: { doc: SummaryDoc; level?: 1 | 2; footer?: Snippet } = $props();
+	let {
+		doc,
+		level = 2,
+		footer
+	}: { doc: SummaryDoc; level?: 1 | 2 | 3; footer?: Snippet } = $props();
 </script>
 
 <article class="summary-sheet" lang={doc.locale}>

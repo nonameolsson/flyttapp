@@ -21,13 +21,6 @@
 	let pending = $state<string | null>(null);
 	/** Set when the name field changes after a save, so "saved" stops showing. */
 	let nameEdited = $state(false);
-	/** The same for the numbers of who will live there. */
-	let sizeEdited = $state(false);
-	/** The last refusal, gone as soon as a number is changed. */
-	let sizeError = $derived(!sizeEdited && form && 'sizeError' in form ? form.sizeError : null);
-	let sizeWrong = $derived<string[]>(
-		!sizeEdited && form && 'sizeWrong' in form ? (form.sizeWrong as string[]) : []
-	);
 
 	function submitting(key: string, lost?: () => string): SubmitFunction {
 		return async (input) => {
@@ -36,10 +29,7 @@
 			return async (answer) => {
 				await done?.(answer);
 				pending = null;
-				if (answer.result.type !== 'error') {
-					if (key === 'rename') nameEdited = false;
-					if (key === 'size') sizeEdited = false;
-				}
+				if (answer.result.type !== 'error' && key === 'rename') nameEdited = false;
 			};
 		};
 	}
@@ -309,48 +299,6 @@
 		<p role="status" class="success manifest-foot">{m.household_member_removed()}</p>
 	{/if}
 </section>
-
-{#if data.size}
-	<section class="card household-size" aria-labelledby="size-title">
-		<h2 id="size-title">{m.household_size_title()}</h2>
-		<p class="muted small">{m.household_size_intro()}</p>
-		<form
-			method="POST"
-			action="?/size"
-			use:enhance={submitting('size')}
-			oninput={() => (sizeEdited = true)}
-			novalidate
-		>
-			<div class="pair">
-				{#each [['adults', m.household_size_adults(), data.size.adults], ['children', m.household_size_children(), data.size.children]] as const as [name, label, count] (name)}
-					<div class="field">
-						<label for="f-{name}">{label}</label>
-						<input
-							id="f-{name}"
-							{name}
-							inputmode="numeric"
-							autocomplete="off"
-							class="figure"
-							defaultValue={String(count)}
-							aria-invalid={sizeWrong.includes(name) ? true : undefined}
-							aria-describedby={sizeWrong.includes(name) ? 'size-error' : undefined}
-						/>
-					</div>
-				{/each}
-			</div>
-			{#if sizeError}
-				<p class="error" role="alert" id="size-error">{sizeError}</p>
-			{/if}
-			<button type="submit" class="secondary" disabled={pending === 'size'}>
-				{pending === 'size' ? m.household_saving() : m.household_size_save()}
-			</button>
-			<!-- Always there, so a screen reader hears the text arrive. -->
-			<p role="status" class="success">
-				{form && 'sizeSaved' in form && !sizeEdited ? m.household_size_saved() : ''}
-			</p>
-		</form>
-	</section>
-{/if}
 
 <section class="leave" aria-labelledby="leave-title">
 	<details open={leaveOpen || undefined}>

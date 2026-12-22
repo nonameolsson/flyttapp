@@ -96,6 +96,30 @@ describe('buildSummary', () => {
 		expect(en.documents?.lines[1]).toBe('Employment certificate (Alice), dated 2 November 2026');
 	});
 
+	it('never sends a look at the own credit record to the landlord', () => {
+		const doc = buildSummary(
+			{
+				fields: ['documents'],
+				members: [{ name: 'Alice', documents: [{ item: 'credit_check' }] }]
+			},
+			{ locale: 'sv' }
+		);
+		expect(doc.documents).toBeNull();
+	});
+
+	it('says the current housing once, as part of the reference', () => {
+		const rows = (current_housing: string, reference_info?: string) =>
+			buildSummary(
+				{ fields: ['housing', 'references'], members: [{ current_housing, reference_info }] },
+				{ locale: 'sv' }
+			).members[0].rows.map((row) => [row.label, row.value]);
+		expect(rows('Trea', 'Trea\nFråga kontoret')).toEqual([
+			['Boendereferens', 'Trea\nFråga kontoret']
+		]);
+		// An older link with only the current housing still shows it.
+		expect(rows('Trea')).toEqual([['Nuvarande boende', 'Trea']]);
+	});
+
 	it('has no documents section without ready documents', () => {
 		expect(buildSummary(payload, { locale: 'sv' }).documents).toBeNull();
 		expect(buildSummary({ fields: ['documents'], members: [{}] }, { locale: 'sv' }).empty).toBe(
