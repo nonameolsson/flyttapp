@@ -59,7 +59,7 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends }) 
 		isAdmin: admin,
 		landlordNames: landlordRows ?? [],
 		unreadNotifications: unreadNotifications ?? 0,
-		// The changelog's addresses, newest first, so the tabs can mark what this device has not seen.
+		// The changelog's addresses, newest first, so the tabs can mark what the member has not seen.
 		changelogAnchors: SHIPPED_ANCHORS
 	};
 };
