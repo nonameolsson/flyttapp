@@ -2709,8 +2709,8 @@
 	"rating_answer_before": "Sätt betyg var för sig när ni har sett den",
 	"status_remove_saved": "Ta bort från sparade",
 	"listing_change_short": "Ändra",
-	"home_change_rent_lowered": "Hyran sänkt från {from} till {to} kr",
-	"home_change_rent_raised": "Hyran höjd från {from} till {to} kr",
+	"home_change_rent_lowered": "Hyran sänkt från {from} till {to} kr",
+	"home_change_rent_raised": "Hyran höjd från {from} till {to} kr",
 	"home_change_last_day": "Sista ansökningsdag flyttad från {from} till {to}",
 	"home_change_move_in": "Inflyttning flyttad från {from} till {to}",
 	"home_change_returned": "Bostaden annonseras igen",
@@ -2720,6 +2720,9 @@
 	"listing_rent_was_higher": "Hyran sänktes {date}, var {rent}",
 	"listing_rent_was_lower": "Hyran höjdes {date}, var {rent}",
 	"listing_changes_title": "Ändrat i annonsen",
+	"listing_closes_moved": "Sista dagen flyttades {date}, var {before}",
+	"listing_move_in_moved": "Inflyttningen flyttades {date}, var {before}",
+	"listing_returned": "Annonseras igen sedan {date}",
 	"settings_also_changes": "En bostad ni har sparat, sökt eller ska se på får ny hyra, inflyttning eller sista dag, eller annonseras igen.",
 	"admin_stage_listing_changes": "Ändrade bostäder"
 }

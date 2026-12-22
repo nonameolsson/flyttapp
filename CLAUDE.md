@@ -191,8 +191,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   alerts in the same hourly run, logged in the `reminder` table.
 - `src/lib/home-changes.ts`: what a source changed about a home (issue #219,
   spec 7.2, 7.4): the wording, several changes as one (`netChanges()`), the
-  feed's mark and the listing page's earlier rent. `ingest_listings()` records
-  them in `listing_change` (`private.record_listing_changes()`, comparing a
+  feed's mark, the listing page's earlier rent and its moved dates
+  (`recentChange()`). `ingest_listings()` records them in `listing_change` (`private.record_listing_changes()`, comparing a
   source with its own last values, `listing_source.stated_*`);
   `src/lib/server/home-changes.ts` sends what `pending_listing_changes()` says
   after the reminders, logged in `listing_change_notice`. A new version of

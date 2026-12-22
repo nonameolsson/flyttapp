@@ -49,7 +49,7 @@
 		undoStatus,
 		type StatusStep
 	} from '#lib/listings/listing-changes.ts';
-	import { changeText, earlierRent } from '#lib/home-changes.ts';
+	import { changeText, earlierRent, recentChange } from '#lib/home-changes.ts';
 	import { ratingChanges } from '#lib/listings/rating-changes.ts';
 	import MoveSlip from '#lib/move-plan/MoveSlip.svelte';
 	import { addNote, isUnsaved, noteChanges, removeNote } from '#lib/listings/note-changes.ts';
@@ -457,6 +457,10 @@
 	});
 	/** The rent before the one the home has now. */
 	let rentBefore = $derived(earlierRent(data.changes, listing.rent_sek));
+	// Said beside the dates themselves, since a notification about them opens the page here.
+	let returned = $derived(recentChange(data.changes, 'returned', null));
+	let closesMoved = $derived(recentChange(data.changes, 'closes_at', listing.closes_at));
+	let moveInMoved = $derived(recentChange(data.changes, 'available_from', listing.available_from));
 	let notSaid = $derived(facts.filter((fact) => fact.value === null).map((fact) => fact.label));
 
 	let timeZone = $derived(data.preferences.time_zone);
@@ -1377,7 +1381,7 @@
 					{/each}
 				</dl>
 				{#if rentBefore}
-					<p class="coupon-meta rent-before">
+					<p class="coupon-meta change-note">
 						{(rentBefore.to < rentBefore.from
 							? m.listing_rent_was_higher
 							: m.listing_rent_was_lower)({
@@ -1406,11 +1410,32 @@
 							{i < kind.length - 1 ? `${part} ·` : part}
 						</span>{/each}
 				</p>
+				{#if moveInMoved}
+					<p class="coupon-meta change-note">
+						{m.listing_move_in_moved({
+							date: shortDate(moveInMoved.changed_at),
+							before: shortDate(moveInMoved.old_value)
+						})}
+					</p>
+				{/if}
 				{#if listing.closes_at && applying}
 					<p class="coupon-meta closes">
 						{closesIn
 							? m.listing_closes_in({ date: shortDate(listing.closes_at), when: closesIn })
 							: m.listing_closes({ date: shortDate(listing.closes_at) })}
+					</p>
+					{#if closesMoved}
+						<p class="coupon-meta change-note">
+							{m.listing_closes_moved({
+								date: shortDate(closesMoved.changed_at),
+								before: shortDate(closesMoved.old_value)
+							})}
+						</p>
+					{/if}
+				{/if}
+				{#if returned && !listing.removed_at}
+					<p class="coupon-meta change-note">
+						{m.listing_returned({ date: shortDate(returned.changed_at) })}
 					</p>
 				{/if}
 				{#if commuteLine}
@@ -1660,14 +1685,16 @@
 				{/if}
 				{#if data.changes.length > 0}
 					<h4 class="box-label changes-title">{m.listing_changes_title()}</h4>
-					<ul class="changes">
-						{#each data.changes as change (change.id)}
-							<li>
-								<span class="muted">{shortDate(change.changed_at)}</span>
-								{changeText(change, getLocale())}
-							</li>
-						{/each}
-					</ul>
+					<div class="changes-list">
+						<ul class="changes">
+							{#each data.changes as change (change.id)}
+								<li>
+									<span class="muted">{shortDate(change.changed_at)}</span>
+									<span>{changeText(change, getLocale())}</span>
+								</li>
+							{/each}
+						</ul>
+					</div>
 				{/if}
 			</Fold>
 			{#if listing.description && shortText}
@@ -2397,7 +2424,7 @@
 		margin-top: 0.35rem;
 	}
 
-	.tag .coupon-meta.rent-before {
+	.tag .coupon-meta.change-note {
 		color: var(--color-text);
 	}
 
@@ -2829,18 +2856,36 @@
 		margin: 0.9rem 0 0.2rem;
 	}
 
+	.changes-list {
+		container-type: inline-size;
+	}
+
+	/* The days in a column of their own, as wide as the longest ("27 dec. 2025"). */
 	.changes {
+		display: grid;
+		grid-template-columns: max-content minmax(0, 1fr);
+		column-gap: 0.75rem;
 		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
 
-	/* The day in a column of its own, so the lines can be read down. */
 	.changes li {
 		display: grid;
-		grid-template-columns: 4rem minmax(0, 1fr);
-		gap: 0.5rem;
+		grid-column: 1 / -1;
+		grid-template-columns: subgrid;
 		padding: 0.2rem 0;
+	}
+
+	/* Little room, as with large text on a phone: the day above its line. */
+	@container (max-width: 14rem) {
+		.changes li {
+			display: block;
+		}
+
+		.changes li > span {
+			display: block;
+		}
 	}
 
 	/* Tall enough to see the streets around it, short enough to scroll past. */

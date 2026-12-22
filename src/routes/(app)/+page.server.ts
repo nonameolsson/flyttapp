@@ -15,7 +15,7 @@ import { householdKeys, sourceHealth, type HealthRun } from '#lib/server/sources
 import { summaryIn } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { conditionFor } from '#lib/server/listing-condition.ts';
-import { earlierRent, rentLoweredBy, rentMarkSince } from '#lib/home-changes.ts';
+import { earlierRent, rentLoweredBy, markSince } from '#lib/home-changes.ts';
 import { textHash } from '#lib/server/listing-summary.ts';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { listingSearchText, queryFromUrl, wordsMatch } from '#lib/listings/feed-search.ts';
@@ -44,7 +44,7 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 				.is('removed_at', null)
 				// Only what can give the mark for a lowered rent (spec 7.2).
 				.eq('listing_change.field', 'rent_sek')
-				.gte('listing_change.changed_at', rentMarkSince())
+				.gte('listing_change.changed_at', markSince())
 				.order('first_seen_at', { ascending: false })
 				.limit(FEED_LISTING_LIMIT),
 			locals.supabase.from('user_preferences').select('*').eq('user_id', locals.user!.id).single(),

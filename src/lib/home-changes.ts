@@ -1,4 +1,5 @@
 import { isQuietTime, listingSummary, type Notice } from '#lib/alerts.ts';
+import { unbroken } from '#lib/listings/labels.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { memberTimeZone } from '#lib/reminders.ts';
 import type {
@@ -25,8 +26,8 @@ export type ChangedHome = PendingChangeRecipient['homes'][number];
 /** Changes in more homes than this at once become one push. */
 export const MAX_SINGLE_HOMES = 3;
 
-/** How long a lowered rent is marked in the feed. */
-export const RENT_MARK_DAYS = 14;
+/** How long a change is marked: a lowered rent in the feed, a moved date on the listing page. */
+export const MARK_DAYS = 14;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -57,7 +58,7 @@ function days(change: HomeChange, language: Language): { from: string; to: strin
 		timeZone: 'UTC',
 		...(from.slice(0, 4) === to.slice(0, 4) ? {} : { year: 'numeric' })
 	});
-	const text = (day: string) => format.format(new Date(`${day}T12:00:00Z`));
+	const text = (day: string) => unbroken(format.format(new Date(`${day}T12:00:00Z`)));
 	return { from: text(from), to: text(to) };
 }
 
@@ -97,6 +98,14 @@ export function changesHeld(
 	);
 }
 
+/** `parts` as one text. A Swedish date can end with a full stop of its own ("28 dec."). */
+function sentences(parts: string[]): string {
+	return parts
+		.filter(Boolean)
+		.map((part, i, all) => (i === all.length - 1 || part.endsWith('.') ? part : `${part}.`))
+		.join(' ');
+}
+
 /** One entry per home for the in-app list; a home whose changes cancel out has none. */
 export function changeNotices(homes: ChangedHome[], language: Language): Notice[] {
 	return homes.flatMap(({ listing, changes }) => {
@@ -106,7 +115,7 @@ export function changeNotices(homes: ChangedHome[], language: Language): Notice[
 		return [
 			{
 				title,
-				body: [listingSummary(listing, language), ...more].filter(Boolean).join('. '),
+				body: sentences([listingSummary(listing, language), ...more]),
 				url: `/listings/${listing.id}`,
 				// Its own tag per change: a push that replaces one still on the
 				// screen arrives without a sound.
@@ -178,9 +187,27 @@ export function earlierRent(
 	return { from: Number(last.old_value), to: rent, at: last.changed_at };
 }
 
-/** From when a change of the rent is recent enough to mark in the feed. */
-export function rentMarkSince(now = new Date()): string {
-	return new Date(now.getTime() - RENT_MARK_DAYS * DAY_MS).toISOString();
+/** From when a change is recent enough to mark. */
+export function markSince(now = new Date()): string {
+	return new Date(now.getTime() - MARK_DAYS * DAY_MS).toISOString();
+}
+
+/**
+ * The latest recent change of a field other than the rent, for the listing
+ * page to say beside what it changed. Null when there is none, or when the
+ * page shows another value by now (a second source, a day the member confirmed).
+ */
+export function recentChange(
+	changes: HomeChange[],
+	field: 'returned' | 'closes_at' | 'available_from',
+	shown: string | null,
+	now = new Date()
+): HomeChange | null {
+	const last = changes
+		.filter((change) => change.field === field)
+		.sort((a, b) => Date.parse(b.changed_at) - Date.parse(a.changed_at))[0];
+	if (!last || Date.parse(last.changed_at) < Date.parse(markSince(now))) return null;
+	return field === 'returned' || last.new_value === shown ? last : null;
 }
 
 /** How many kronor lower the rent is after its latest change, or null when it was not lowered. */

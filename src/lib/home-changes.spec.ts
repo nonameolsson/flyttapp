@@ -6,8 +6,9 @@ import {
 	changesHeld,
 	earlierRent,
 	netChanges,
+	recentChange,
 	rentLoweredBy,
-	rentMarkSince,
+	markSince,
 	type ChangedHome,
 	type HomeChange
 } from './home-changes';
@@ -81,15 +82,15 @@ describe('changeText', () => {
 			'Hyran sänkt från 9 800 till 9 200 kr'
 		);
 		expect(plain(changeText(change('rent_sek', '9200', '9800'), 'en'))).toBe(
-			'Rent raised from 9,200 to 9,800 kr'
+			'Rent raised from SEK 9,200 to SEK 9,800'
 		);
 	});
 
 	it('gives the years only when they differ', () => {
-		expect(changeText(change('closes_at', '2027-01-20', '2027-01-25'), 'en')).toBe(
+		expect(plain(changeText(change('closes_at', '2027-01-20', '2027-01-25'), 'en'))).toBe(
 			'Last day to apply moved from 20 Jan to 25 Jan'
 		);
-		expect(changeText(change('available_from', '2026-12-01', '2027-02-01'), 'en')).toBe(
+		expect(plain(changeText(change('available_from', '2026-12-01', '2027-02-01'), 'en'))).toBe(
 			'Move-in moved from 1 Dec 2026 to 1 Feb 2027'
 		);
 	});
@@ -103,12 +104,29 @@ describe('changeNotices', () => {
 		);
 		expect(rest).toEqual([]);
 		expect(notice).toMatchObject({
-			title: 'Rent lowered from 9,800 to 9,200 kr',
-			body: 'Påhittegatan 4, Exempelby · 9,200 kr/month · 3 rooms. Last day to apply moved from 20 Jan to 25 Jan',
+			title: 'Rent lowered from SEK\u00a09,800 to SEK\u00a09,200',
+			body: 'Påhittegatan 4, Exempelby · 9,200 kr/month · 3 rooms. Last day to apply moved from 20\u00a0Jan to 25\u00a0Jan',
 			url: '/listings/home-Påhittegatan 4',
 			kind: 'listing_change'
 		});
 	});
+});
+
+it('ends each sentence with one full stop, also after a shortened Swedish month', () => {
+	const [notice] = changeNotices(
+		[
+			home([
+				change('rent_sek', '9800', '9200'),
+				change('closes_at', '2027-01-20', '2027-01-25'),
+				change('available_from', '2027-02-01', '2027-03-01')
+			])
+		],
+		'sv'
+	);
+	expect(plain(notice.body)).toContain(
+		'3 rum. Sista ansökningsdag flyttad från 20 jan. till 25 jan. Inflyttning'
+	);
+	expect(notice.body).not.toContain('..');
 });
 
 describe('changePushes', () => {
@@ -131,7 +149,7 @@ describe('changePushes', () => {
 			url: '/notifications'
 		});
 		expect(pushes[0].body.split('\n')).toEqual([
-			'Cgatan 3: Rent lowered from 9,800 to 9,200 kr',
+			'Cgatan 3: Rent lowered from SEK\u00a09,800 to SEK\u00a09,200',
 			'Agatan 1: The home is listed again',
 			'And 2 more.'
 		]);
@@ -174,6 +192,29 @@ describe('earlierRent', () => {
 	});
 });
 
-it('marks a lowered rent for 14 days', () => {
-	expect(rentMarkSince(new Date('2027-01-20T12:00:00Z'))).toBe('2027-01-06T12:00:00.000Z');
+describe('recentChange', () => {
+	const now = new Date('2027-01-20T12:00:00Z');
+	const moved = change('closes_at', '2027-01-20', '2027-01-25', '2027-01-10T09:00:00Z');
+
+	it('is the latest change of the day the page shows', () => {
+		const earlier = change('closes_at', '2027-01-18', '2027-01-20', '2027-01-08T09:00:00Z');
+		expect(recentChange([earlier, moved], 'closes_at', '2027-01-25', now)).toBe(moved);
+	});
+
+	it('says nothing once it is old, or the page shows another day', () => {
+		expect(
+			recentChange([moved], 'closes_at', '2027-01-25', new Date('2027-01-25T12:00:00Z'))
+		).toBeNull();
+		expect(recentChange([moved], 'closes_at', '2027-01-30', now)).toBeNull();
+		expect(recentChange([moved], 'available_from', '2027-01-25', now)).toBeNull();
+	});
+
+	it('tells that a home is back', () => {
+		const back = change('returned', '2027-01-05T09:00:00Z', null, '2027-01-15T09:00:00Z');
+		expect(recentChange([back], 'returned', null, now)).toBe(back);
+	});
+});
+
+it('marks a change for 14 days', () => {
+	expect(markSince(new Date('2027-01-20T12:00:00Z'))).toBe('2027-01-06T12:00:00.000Z');
 });

@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Du får en notis när en bostad ni har sparat får ny hyra eller nya datum, eller annonseras igen efter att ha varit borta.
 
-Det gäller bostäder ni har sparat, sökt, ska se på eller har fått erbjudande om, och båda i hushållet får veta det. På bostadens sida står vad hyran var tidigare och när den ändrades, och under Fakta finns alla ändringar i annonsen. I listan är en bostad med sänkt hyra märkt i två veckor. Det räknas från och med nu, så äldre ändringar syns inte.
+Det gäller bostäder ni har sparat, sökt, ska se på eller har fått erbjudande om, och båda i hushållet får veta det. På bostadens sida står vad hyran var tidigare och när den ändrades, och under Fakta finns alla ändringar i annonsen. Högst upp på sidan står det i två veckor om sista dagen eller inflyttningen har flyttats, eller om bostaden annonseras igen. I listan är en bostad med sänkt hyra märkt i två veckor. Det räknas från och med nu, så äldre ändringar syns inte.
 
 Spec: 7.2, 7.4, 7.7. PR: #237.
 
