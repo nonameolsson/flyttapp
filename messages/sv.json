@@ -1255,9 +1255,9 @@
 	"cost_no_rent": "Hyran är okänd, så månadskostnaden kan inte räknas ut.",
 	"cost_explained": "Det som inte står i annonsen är uppskattat från hushållets inställningar. Pendling ingår inte.",
 	"cost_edit_link": "Ändra uppskattningarna",
-	"rent_check_within": "Inkomsten räcker ({times} × hyran)",
-	"rent_check_close": "Inkomsten räcker nästan ({times} × hyran)",
-	"rent_check_over": "Inkomsten räcker inte ({times} × hyran)",
+	"rent_check_within": "Inkomsten räcker ({times} × hyran)",
+	"rent_check_close": "Inkomsten räcker nästan ({times} × hyran)",
+	"rent_check_over": "Inkomsten räcker inte ({times} × hyran)",
 	"rent_check_hint": "Många hyresvärdar kräver att hushållets inkomst före skatt är {times} gånger hyran.",
 	"rent_check_detail": "Med {times}×-regeln räcker er sammanlagda inkomst till en hyra på högst {limit}.",
 	"rent_check_no_income": "Fyll i inkomster för att se om inkomsten räcker för hyran.",
@@ -2676,5 +2676,6 @@
 	"cost_answer_rent": "Hyra {rent} kr, inget mer att betala",
 	"cost_answer_unknown": "{answer}. Okänt: {items}",
 	"rating_answer_before": "Sätt betyg var för sig när ni har sett den",
-	"status_remove_saved": "Ta bort från sparade"
+	"status_remove_saved": "Ta bort från sparade",
+	"listing_change_short": "Ändra"
 }

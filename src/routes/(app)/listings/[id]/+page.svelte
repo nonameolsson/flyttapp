@@ -443,6 +443,8 @@
 	let applying = $derived(status === 'new' || status === 'saved');
 	/** How well it fits is settled once they have applied. */
 	let tagStamp = $derived(applying ? stamp : null);
+	/** You saved it: the stamp stands where the button was, so the tag keeps its height. */
+	let savedByYou = $derived(status === 'saved' && current.status?.changed_by === data.userId);
 	/** The tag's main step: the letter, then the landlord's reply, then nothing left to send. */
 	let mainStep = $derived(
 		applying
@@ -499,28 +501,35 @@
 
 	let tagActions = $state<HTMLDivElement>();
 
-	// On a phone the tag's two main actions stay in reach: once they have
-	// scrolled up, a bar on the tabs holds them, until the household's own
-	// application, which has them itself, comes into view.
+	// On a phone the tag's two main actions stay in reach: a bar on the tabs
+	// holds them while the tag's own are scrolled away, or not yet wholly above
+	// the tabs on a small screen, until the household's own application, which
+	// has them itself, comes into view.
 	let application = $state<HTMLElement>();
-	let actionsPassed = $state(false);
+	let actionsAway = $state(false);
 	let applicationShown = $state(false);
 	let dock = $state<HTMLDivElement>();
 	$effect(() => {
 		if (!tagActions || !application) return;
-		const seen = new IntersectionObserver(
-			(entries) => {
-				for (const { target, isIntersecting, boundingClientRect, rootBounds } of entries) {
-					if (target === application) applicationShown = isIntersecting;
-					else actionsPassed = !isIntersecting && boundingClientRect.top < (rootBounds?.top ?? 0);
-				}
+		// What the bars cover at the top and the bottom; a phone's own bar makes the tabs taller.
+		const tabs = document.querySelector<HTMLElement>('.tab-bar')?.offsetHeight ?? 0;
+		const actions = new IntersectionObserver(
+			([{ isIntersecting, intersectionRatio, boundingClientRect, rootBounds }]) => {
+				const below = boundingClientRect.bottom > (rootBounds?.bottom ?? Infinity);
+				actionsAway = !isIntersecting || (below && intersectionRatio < 0.98);
 			},
-			// What the bars cover at the top and the bottom.
-			{ rootMargin: '-52px 0px -112px' }
+			{ rootMargin: `-52px 0px -${tabs}px`, threshold: [0, 0.98, 1] }
 		);
-		seen.observe(tagActions);
-		seen.observe(application);
-		return () => seen.disconnect();
+		const own = new IntersectionObserver(
+			([{ isIntersecting }]) => (applicationShown = isIntersecting),
+			{ rootMargin: `-52px 0px -${tabs + 56}px` }
+		);
+		actions.observe(tagActions);
+		own.observe(application);
+		return () => {
+			actions.disconnect();
+			own.disconnect();
+		};
 	});
 
 	/** Saved from the bar: the keyboard stays in it. */
@@ -1294,9 +1303,9 @@
 				{/if}
 			</button>
 			<div class="coupon-body">
-				{#if status !== 'new' || tagStamp}
+				{#if (status !== 'new' && !savedByYou) || tagStamp}
 					<div class="stamps">
-						{#if current.status && current.status.status !== 'new'}
+						{#if current.status && status !== 'new' && !savedByYou}
 							<!-- Where the household is with this home, and who said so when it was not you. -->
 							<span class="status-mark">
 								<span class="stamp status" class:ended>
@@ -1485,9 +1494,18 @@
 								</button>
 							</form>
 						{/if}
-						{#if (current.status?.status ?? 'new') !== 'new'}
-							<button type="button" class="link save" data-act="save" onclick={changeStatus}>
-								{m.listing_change_status()}
+						{#if status !== 'new'}
+							{#if savedByYou}<span class="stamp status">{statusLabel.saved()}</span>{/if}
+							<button
+								type="button"
+								class="link save"
+								class:beside-stamp={savedByYou}
+								data-act="save"
+								aria-label={m.listing_change_status()}
+								onclick={changeStatus}
+							>
+								<span class="whole">{m.listing_change_status()}</span>
+								<span class="short">{m.listing_change_short()}</span>
 							</button>
 						{:else if !current.hidden}
 							<form method="POST" action="?/status" use:enhance={saveOnTag}>
@@ -1840,7 +1858,7 @@
 	{/if}
 </div>
 
-{#if actionsPassed && !applicationShown && !photosOpen}
+{#if actionsAway && !applicationShown && !photosOpen}
 	<div class="listing-dock" bind:this={dock}>
 		{#if (current.status?.status ?? 'new') !== 'new'}
 			<button type="button" class="secondary" onclick={changeStatus}>
@@ -2316,6 +2334,26 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.1rem 0.5rem;
+	}
+
+	/* Beside the stamp on a small phone, so the row stays one line. */
+	.save .short {
+		display: none;
+	}
+
+	@container tag (max-width: 22rem) {
+		.beside-stamp .whole {
+			display: none;
+		}
+
+		.beside-stamp .short {
+			display: inline;
+		}
+
+		.tag .fact-boxes .missing dd {
+			padding-inline: 0.15rem;
+			letter-spacing: 0;
+		}
 	}
 
 	/* One full-width button on a phone; in the row where there is room. */
