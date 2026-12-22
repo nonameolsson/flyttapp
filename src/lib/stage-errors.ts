@@ -45,7 +45,8 @@ const STAGE_SERVICE: Record<JobStage, StageService | null> = {
 	queue_reminders: 'push',
 	vacancy_pages: 'landlord',
 	prune_notifications: null,
-	summaries: 'anthropic'
+	summaries: 'anthropic',
+	surroundings: 'overpass'
 };
 
 const SERVICE_ENV: Record<StageService, string | null> = {
@@ -82,7 +83,8 @@ export const stageLabel: Record<JobStage, () => string> = {
 	queue_reminders: m.admin_stage_queue_reminders,
 	vacancy_pages: m.admin_stage_vacancy_pages,
 	prune_notifications: m.admin_stage_prune_notifications,
-	summaries: m.admin_stage_summaries
+	summaries: m.admin_stage_summaries,
+	surroundings: m.admin_stage_surroundings
 };
 
 const serviceName: Record<StageService, () => string> = {
