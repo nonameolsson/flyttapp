@@ -12,6 +12,7 @@
 	import { rememberLandlordNames } from '#lib/listings/labels.ts';
 	import { pageMove } from '#lib/motion/page-transition.ts';
 	import TabIcon, { type TabIconName } from '#lib/nav/TabIcon.svelte';
+	import { openedFrom, rememberLoaded, rememberOpened } from '#lib/nav/opened-from.ts';
 	import { hidesTabs, topBar } from '#lib/nav/top-bar.ts';
 	import FailureSlip from '#lib/optimistic/FailureSlip.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -83,9 +84,6 @@
 		});
 	}
 
-	/** The page this one was opened from by a tap, while it is the one before in the history. */
-	let openedFrom: string | null = null;
-
 	/**
 	 * Back to the page this one was opened from is a real step back, so a list
 	 * is where the member left it. From a notification or a shared link there
@@ -93,7 +91,7 @@
 	 */
 	function goBack(event: MouseEvent & { currentTarget: HTMLAnchorElement }) {
 		if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-		if (openedFrom !== event.currentTarget.pathname) return;
+		if (openedFrom() !== event.currentTarget.pathname) return;
 		event.preventDefault();
 		history.back();
 	}
@@ -159,8 +157,9 @@
 	// A page shown from memory catches up with the server, and the pages one tap
 	// away are fetched ahead (src/lib/instant/).
 	afterNavigate(({ from, to, type }) => {
-		const opened = type === 'link' && from?.url.pathname !== to?.url.pathname;
-		openedFrom = opened ? (from?.url.pathname ?? null) : null;
+		const opened = type === 'link' && from && from.url.pathname !== to?.url.pathname;
+		if (opened) rememberOpened(from.url.pathname);
+		else if (type === 'enter') rememberLoaded();
 		if (to) void pageOpened(to.url);
 	});
 
@@ -241,7 +240,7 @@
 		</div>
 	</div>
 	<!-- Load every tab's code up front: there are few, and it keeps taps quick. -->
-	<nav data-sveltekit-preload-code="eager" {@attach tabRow}>
+	<nav aria-label={m.nav_label()} data-sveltekit-preload-code="eager" {@attach tabRow}>
 		{#each links as link (link.route)}
 			<a
 				href={resolve(link.route)}

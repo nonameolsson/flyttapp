@@ -407,14 +407,26 @@ body {
 
 @media (max-width: 39.99rem) {
 	:root:has(.app-header) {
-		--app-tabs-height: 3rem;
+		--app-tabs-height: 48px;
 	}
 
 	:root:has(.app-header:not([data-no-tabs])) {
-		--tab-bar-height: calc(3.5rem + env(safe-area-inset-bottom));
+		--tab-bar-height: calc(56px + env(safe-area-inset-bottom));
 		--bottom-inset: 0px;
 		--dock: calc(var(--tab-bar-height) + 0.5rem);
 		scroll-padding-bottom: calc(var(--tab-bar-height) + 0.75rem);
+	}
+}
+
+/* A low screen: a small phone on its side, or a page zoomed far in. The top
+   bar scrolls away and the tabs are lower, so the page keeps the room. */
+@media (max-width: 39.99rem) and (max-height: 26rem) {
+	:root:has(.app-header) {
+		--app-tabs-height: 0px;
+	}
+
+	:root:has(.app-header:not([data-no-tabs])) {
+		--tab-bar-height: calc(44px + env(safe-area-inset-bottom));
 	}
 }
 
@@ -872,10 +884,12 @@ a {
 
 /* The phone's shell: one slim bar with the page's title, and the tabs at the
    bottom of the screen where the thumb is. A phone on its side is as wide as
-   a small computer and too low for two bars, so it keeps the tabs on top. */
+   a small computer and too low for two bars, so it keeps the tabs on top.
+   The bars, their icons and their targets are set in px: when the text is set
+   large the room goes to the words, not to the bars. */
 @media (max-width: 39.99rem) {
 	.app-header {
-		--bar-height: 3rem;
+		--bar-height: 48px;
 		top: 0;
 		padding-block: 0;
 	}
@@ -887,8 +901,17 @@ a {
 	/* The key alone, beside the page's title; its name is still read out. */
 	.app-header .brand.titled {
 		flex: none;
-		min-width: 2.75rem;
+		min-width: 44px;
 		overflow: visible;
+	}
+
+	.app-header .brand .house-key {
+		width: 34px;
+	}
+
+	.app-header .inbox-link {
+		width: 44px;
+		height: 44px;
 	}
 
 	.app-header .brand.titled .brand-name {
@@ -908,13 +931,13 @@ a {
 		display: inline-flex;
 		flex: none;
 		align-items: center;
-		gap: 0.35rem;
-		min-width: 2.75rem;
-		max-width: calc(100% - 3.25rem);
-		height: 2.75rem;
+		gap: 6px;
+		min-width: 44px;
+		max-width: calc(100% - 52px);
+		height: 44px;
 		/* The arrow lines up with the page's edge, its touch reaches past it. */
-		margin-left: -0.35rem;
-		padding-left: 0.35rem;
+		margin-left: -6px;
+		padding-left: 6px;
 		box-sizing: border-box;
 		color: var(--color-shell-text);
 		text-decoration: none;
@@ -924,20 +947,27 @@ a {
 		flex: none;
 	}
 
+	/* Up to two lines: no other place on the page shows the whole title. */
 	.app-header .bar-back span,
 	.app-header .bar-title {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
 		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
+		line-height: 1.05;
+	}
+
+	.app-header .bar-back span {
+		font-size: min(1rem, 5.5vw);
 	}
 
 	.app-header .bar-title {
-		display: block;
 		flex: 1;
 		min-width: 0;
 		font-family: var(--font-label);
 		font-weight: 700;
-		/* Whole titles, also when the text is set large. */
 		font-size: min(1.25rem, 6.25vw);
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
@@ -990,12 +1020,12 @@ a {
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 0.15rem;
+		gap: 2px;
 		height: 100%;
-		padding: 0 0.15rem;
+		padding: 0 2px;
 		border-bottom: none;
-		/* Never wider than the screen, however large the text is set. */
-		font-size: min(0.78rem, 3.5vw);
+		/* As large as five names side by side allow, when the text is set large. */
+		font-size: min(0.78rem, 4.5vw);
 		line-height: 1.2;
 		letter-spacing: 0.04em;
 	}
@@ -1005,25 +1035,54 @@ a {
 		position: absolute;
 		top: -1px;
 		left: 50%;
-		width: 2.5rem;
-		height: 3px;
-		margin-left: -1.25rem;
+		width: 40px;
+		margin-left: -20px;
 	}
 
+	/* A border, which stays in a high-contrast mode, where backgrounds go. */
 	.app-header nav a[data-active]::before {
-		background: var(--color-shell-text);
+		border-top: 3px solid var(--color-shell-text);
+	}
+
+	/* Inside the tab: around it the ring would fall off the screen. */
+	.app-header nav a:focus-visible {
+		outline-offset: -4px;
 	}
 
 	.app-header .tab-icon {
 		display: block;
-		width: 1.5rem;
-		height: 1.5rem;
+		width: 24px;
+		height: 24px;
 	}
 
 	/* On the icon's shoulder. */
 	.app-header nav .tab-new {
-		top: 0.45rem;
-		right: calc(50% - 1rem);
+		top: 7px;
+		right: calc(50% - 16px);
+		width: 8px;
+		height: 8px;
+	}
+}
+
+@media (max-width: 39.99rem) and (max-height: 26rem) {
+	.app-header {
+		position: relative;
+	}
+
+	.app-header nav a {
+		flex-direction: row;
+		gap: 6px;
+	}
+
+	.app-header nav .tab-new {
+		right: 0;
+	}
+}
+
+/* Too narrow for an icon beside every name: the names say more. */
+@media (max-width: 29.99rem) and (max-height: 26rem) {
+	.app-header .tab-icon {
+		display: none;
 	}
 }
 
