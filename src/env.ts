@@ -61,7 +61,7 @@ export const variables = defineEnvVars({
 	OVERPASS_URL: {
 		schema: optional,
 		description:
-			"The Overpass server that OpenStreetMap data is read from (default places, and what is around each home). Leave empty for the public overpass-api.de; set another server's /api/interpreter address if the app outgrows it."
+			"The Overpass server that OpenStreetMap data is read from (default places, and what is around each home). Leave empty for the public servers (overpass.private.coffee, then overpass-api.de); set another server's /api/interpreter address if the app outgrows it."
 	},
 	RESROBOT_API_KEY: {
 		schema: optional,

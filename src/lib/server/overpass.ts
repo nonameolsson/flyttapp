@@ -4,11 +4,19 @@ import { USER_AGENT } from './sources/types.ts';
 
 /**
  * OpenStreetMap's Overpass API, for default places (spec 7.8) and what is
- * around a home (spec 7.18). The public server is shared by everyone, so the
+ * around a home (spec 7.18). The public servers are shared by everyone, so the
  * answers are saved and few are asked for at a time.
  */
 
-const PUBLIC_SERVER = 'https://overpass-api.de/api/interpreter';
+/** Asked in order: the next one only when the one before did not answer. */
+const PUBLIC_SERVERS = [
+	// Open to any project, without a key.
+	'https://overpass.private.coffee/api/interpreter',
+	// Meant for the OpenStreetMap community, and often overloaded.
+	'https://overpass-api.de/api/interpreter'
+];
+/** Too little time to be worth asking another server. */
+const MIN_ATTEMPT_MS = 2_000;
 
 /** A request's time limit: `max`, or less so that it ends by `deadline`. */
 export function timeLimit(max: number, deadline?: number): AbortSignal {
@@ -16,12 +24,15 @@ export function timeLimit(max: number, deadline?: number): AbortSignal {
 	return AbortSignal.timeout(Math.max(1_000, Math.min(max, left)));
 }
 
-export async function queryOverpass<T extends OverpassElement>(
+type OverpassAnswer<T> = { elements?: T[]; remark?: string };
+
+async function ask<T extends OverpassElement>(
+	server: string,
 	query: string,
-	options: { deadline?: number; fetcher?: typeof fetch } = {}
+	signal: AbortSignal,
+	fetcher: typeof fetch
 ): Promise<T[]> {
-	const { deadline, fetcher = fetch } = options;
-	const response = await fetcher(OVERPASS_URL ?? PUBLIC_SERVER, {
+	const response = await fetcher(server, {
 		method: 'POST',
 		headers: {
 			'content-type': 'application/x-www-form-urlencoded',
@@ -29,12 +40,46 @@ export async function queryOverpass<T extends OverpassElement>(
 			'user-agent': USER_AGENT
 		},
 		body: new URLSearchParams({ data: query }),
-		signal: timeLimit(30_000, deadline)
+		signal
 	});
-	if (!response.ok) throw new Error(`Overpass answered HTTP ${response.status}`);
-	const body = (await response.json()) as { elements?: T[]; remark?: string };
+	if (!response.ok) throw new Error(`answered HTTP ${response.status}`);
+	const text = await response.text();
+	let body: OverpassAnswer<T>;
+	try {
+		body = JSON.parse(text) as OverpassAnswer<T>;
+	} catch {
+		// An overloaded server can answer 200 with an error page.
+		throw new Error('answered with something other than JSON');
+	}
 	// A query that ran out of time or memory answers 200 with what it had so far.
 	if (body.remark?.includes('error'))
-		throw new Error(`Overpass stopped early: ${body.remark.slice(0, 200)}`);
+		throw new Error(`stopped early: ${body.remark.slice(0, 200)}`);
 	return body.elements ?? [];
+}
+
+/**
+ * Asks OVERPASS_URL when it is set, otherwise the public servers in turn.
+ * Fails only when none answered, with what each of them said.
+ */
+export async function queryOverpass<T extends OverpassElement>(
+	query: string,
+	options: { deadline?: number; fetcher?: typeof fetch } = {}
+): Promise<T[]> {
+	const { deadline, fetcher = fetch } = options;
+	const servers = OVERPASS_URL ? [OVERPASS_URL] : PUBLIC_SERVERS;
+	const failures: string[] = [];
+	for (const [i, server] of servers.entries()) {
+		const left = deadline === undefined ? Infinity : deadline - Date.now();
+		if (i > 0 && left < MIN_ATTEMPT_MS) break;
+		// A server that hangs leaves the ones after it their share of the time.
+		// Whole milliseconds: AbortSignal.timeout() refuses a fraction.
+		const share = Math.floor(left / (servers.length - i));
+		try {
+			return await ask<T>(server, query, timeLimit(Math.min(30_000, share), deadline), fetcher);
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err);
+			failures.push(`Overpass (${new URL(server).host}) ${message}`);
+		}
+	}
+	throw new Error(failures.join('; '));
 }
