@@ -245,6 +245,8 @@
 
 		td {
 			text-align: left;
+			/* The unit wraps rather than running out of the card. */
+			white-space: normal;
 		}
 	}
 </style>
