@@ -86,7 +86,11 @@ function fakeAdmin(
 		rpc: () => Promise.resolve({ data: recipients, error: null }),
 		from: (table: string) => ({
 			// The AI's condition ratings (issue #18).
-			select: () => ({ in: () => Promise.resolve({ data: ratings, error: null }) }),
+			select: () => ({
+				// Two notifications already unread, for the number on the app's icon.
+				eq: () => ({ is: () => Promise.resolve({ count: 2, error: null }) }),
+				in: () => Promise.resolve({ data: ratings, error: null })
+			}),
 			upsert: (rows: { listing_id: string }[]) => {
 				writes.push({ table, op: 'upsert', value: rows });
 				return {
@@ -146,7 +150,13 @@ describe('sendAlerts', () => {
 		const send = sender('sent');
 		await sendAlerts(admin, send, DAY);
 
-		expect(Object.keys(send.mock.calls[0][1]).sort()).toEqual(['body', 'tag', 'title', 'url']);
+		expect(Object.keys(send.mock.calls[0][1]).sort()).toEqual([
+			'body',
+			'tag',
+			'title',
+			'unread',
+			'url'
+		]);
 		const insert = writes.find((w) => w.table === 'notification');
 		expect(insert?.value).toEqual([
 			{
@@ -159,6 +169,13 @@ describe('sendAlerts', () => {
 				created_at: DAY.toISOString()
 			}
 		]);
+	});
+
+	it('sends the unread count this alert makes, for the app icon', async () => {
+		const { admin } = fakeAdmin([recipient()]);
+		const send = sender('sent');
+		await sendAlerts(admin, send, DAY);
+		expect(send.mock.calls[0][1].unread).toBe(3);
 	});
 
 	it('keeps nothing in the list when no device received the alert', async () => {

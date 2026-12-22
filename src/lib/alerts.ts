@@ -84,6 +84,8 @@ export type PushPayload = {
 	url: string;
 	/** Notifications with the same tag replace each other. */
 	tag: string;
+	/** The member's unread notifications with this one, for the number on the app's icon. */
+	unread?: number;
 };
 
 /**

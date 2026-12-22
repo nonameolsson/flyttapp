@@ -1446,7 +1446,7 @@
 	"notifications_title": "Notifications",
 	"notifications_link_unread": "Notifications, {count} unread",
 	"notifications_unread": "New",
-	"notifications_intro": "Everything the app has sent you in the last 90 days: new homes that reach your threshold, and reminders.",
+	"notifications_intro": "Everything the app has sent you in the last 90 days.",
 	"notifications_empty_title": "No notifications yet",
 	"notifications_empty_body": "When a new home reaches your threshold, or a last application day or viewing comes up, the notification lands here, even if you have already dismissed it on your phone.",
 	"notifications_settings_link": "Notification settings",
