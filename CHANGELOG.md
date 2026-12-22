@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Varje bostad visar hur många gånger hyran er inkomst är, i stället för att mäta alla bostäder mot samma regel.
 
-På bostadens sida finns en ny rad, Vad hyresvärden kräver. För Simrishamns Bostäder och MKB står där vad de själva skriver, med en länk till reglerna. För andra säger appen att den inte vet, så att ni kan fråga innan ni söker. Inställningen Inkomst gånger hyran är borttagen.
+På bostadens sida finns en ny rad, Vad hyresvärden kräver. För Simrishamns Bostäder och MKB står där vad de själva skriver, med en länk till reglerna. För andra säger appen att den inte vet, med en fråga ni kan ställa till hyresvärden innan ni söker. Har bara en av er fyllt i inkomst står det också. Inställningen Inkomst gånger hyran är borttagen.
 
 Spec: 7.5, 7.2. PR: #262. Page: /.
 

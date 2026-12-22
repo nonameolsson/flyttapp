@@ -8,21 +8,26 @@ import type { Database } from '#lib/supabase/database.types.ts';
  * Row-level security keeps both to the signed-in user's household. The income
  * stays on the server: give a page only `incomeRatio()` for each home.
  */
-export async function loadMoney(
-	supabase: SupabaseClient<Database>
-): Promise<{ costs: CostSettings; income: number | null }> {
+export async function loadMoney(supabase: SupabaseClient<Database>): Promise<{
+	costs: CostSettings;
+	income: number | null;
+	/** The members who have filled in an income; null when it could not be read. */
+	filledIn: string[] | null;
+}> {
 	const [household, finances] = await Promise.all([
 		// '*' so the page keeps working (with default estimates) before the
 		// migration that adds the cost columns is applied.
 		supabase.from('household').select('*').maybeSingle(),
-		supabase.from('finance_profile').select('monthly_income')
+		supabase.from('finance_profile').select('user_id, monthly_income')
 	]);
 	if (household.error) console.error('Loading cost settings failed', household.error.message);
 	if (finances.error) console.error('Loading incomes failed', finances.error.message);
 
 	return {
 		costs: costSettings(household.data ?? {}),
-		income: combinedIncome((finances.data ?? []).map((row) => row.monthly_income))
+		income: combinedIncome((finances.data ?? []).map((row) => row.monthly_income)),
+		filledIn:
+			finances.data?.filter((row) => row.monthly_income !== null).map((row) => row.user_id) ?? null
 	};
 }
 

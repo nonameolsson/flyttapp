@@ -412,6 +412,26 @@ export function combinedIncome(incomes: (number | null)[]): number | null {
 	return sum > 0 ? sum : null;
 }
 
+/** Whether the combined income holds every member's, or could not be read at all. */
+export type IncomeState = 'known' | 'partial' | 'missing' | 'failed';
+
+/**
+ * What a page may say about the household's incomes, and whose is to be filled
+ * in: the reader's own first, else the other member's.
+ */
+export function incomeStanding(
+	money: { income: number | null; filledIn: string[] | null },
+	members: string[],
+	reader: string
+): { state: IncomeState; fillIn: string } {
+	const { income, filledIn } = money;
+	const lacking = members.filter((id) => !filledIn?.includes(id));
+	const fillIn = lacking.includes(reader) ? reader : (lacking[0] ?? reader);
+	if (filledIn === null) return { state: 'failed', fillIn };
+	if (income === null) return { state: 'missing', fillIn };
+	return { state: lacking.length > 0 ? 'partial' : 'known', fillIn };
+}
+
 /**
  * How many times the rent the combined income is, to one decimal; null when
  * either is unknown. A fact, not a verdict: landlords count differently (spec

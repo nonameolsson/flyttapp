@@ -10,6 +10,7 @@ import {
 	parseCostForm,
 	combinedIncome,
 	incomeRatio,
+	incomeStanding,
 	type CostListing
 } from './costs.ts';
 
@@ -313,5 +314,28 @@ describe('moveInCost', () => {
 
 	it('cannot be worked out without a rent', () => {
 		expect(moveInCost({ ...base, rent_sek: null }, DEFAULT_COSTS)).toBeNull();
+	});
+});
+
+describe('incomeStanding', () => {
+	const members = ['anna', 'bo'];
+	const standing = (income: number | null, filledIn: string[] | null, reader = 'anna') =>
+		incomeStanding({ income, filledIn }, members, reader);
+
+	it('knows every income', () => {
+		expect(standing(50000, ['anna', 'bo']).state).toBe('known');
+	});
+
+	it('says whose income is lacking', () => {
+		expect(standing(30000, ['anna'])).toEqual({ state: 'partial', fillIn: 'bo' });
+		expect(standing(30000, ['anna'], 'bo')).toEqual({ state: 'partial', fillIn: 'bo' });
+	});
+
+	it('asks for the reader’s own when none is filled in', () => {
+		expect(standing(null, [], 'bo')).toEqual({ state: 'missing', fillIn: 'bo' });
+	});
+
+	it('does not call a failed read a missing income', () => {
+		expect(standing(null, null).state).toBe('failed');
 	});
 });

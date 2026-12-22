@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { afterNavigate } from '$app/navigation';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { resolve } from '$app/paths';
@@ -14,7 +15,7 @@
 		type FinanceGap,
 		type FinanceProblem
 	} from '#lib/finance/finance.ts';
-	import { employmentLabel, formatWhole } from '#lib/finance/summary.ts';
+	import { employmentLabel, formatSek, formatWhole } from '#lib/finance/summary.ts';
 	import '#lib/finance/finance.css';
 	import { keptOpen } from '#lib/kept-open.ts';
 	import { travellingMark } from '#lib/motion/tab-mark.ts';
@@ -31,6 +32,10 @@
 	let byMember = $derived(new Map(data.finances.map((row) => [row.user_id, row])));
 	let gaps = $derived(new Map(data.members.map((p) => [p.id, financeGaps(byMember.get(p.id))])));
 	let income = $derived(combinedIncome(data.finances.map((row) => row.monthly_income)));
+	/** Someone's income is not in the sum. */
+	let incomePartial = $derived(
+		data.members.some((p) => (byMember.get(p.id)?.monthly_income ?? null) === null)
+	);
 	let adults = $derived(data.household.adults ?? data.members.length);
 
 	const gapLabel: Record<FinanceGap, () => string> = {
@@ -52,6 +57,19 @@
 	onMount(() => (switching = true));
 	let picked = $state<string | null>(null);
 	let shown = $derived(picked ?? data.profile.id);
+
+	/** A link to a member's sheet, or to a field in it, shows that member first. */
+	async function toLinked() {
+		const target = document.getElementById(location.hash.slice(1));
+		const member = data.members.find((p) => target?.id.endsWith(p.id));
+		if (!target || !member) return;
+		picked = member.id;
+		await tick();
+		const field = target instanceof HTMLInputElement;
+		target.scrollIntoView({ block: field ? 'center' : 'start' });
+		if (field) target.focus({ preventScroll: true });
+	}
+	afterNavigate(() => void toLinked());
 
 	// Each member's card and the household's forms save as a field is set or left.
 	// Not reactive on purpose: each Autosave holds its own state, and the map only finds it.
@@ -132,6 +150,8 @@
 		sizeAnswer && 'sizeWrong' in sizeAnswer ? (sizeAnswer.sizeWrong as string[]) : []
 	);
 </script>
+
+<svelte:window onhashchange={() => void toLinked()} />
 
 <svelte:head>
 	<title>{m.finances_nav_about()} · {m.finances_title()} · {m.app_name()}</title>
@@ -408,9 +428,11 @@
 			{#if income !== null}
 				<div class="part">
 					<h3>{m.finances_income_together()}</h3>
-					<p class="readback">
-						{m.finances_combined_income({ income: formatWhole(income, locale) })}
+					<p class="together">
+						<span class="amount">{formatSek(income, locale)}</span>
+						{m.finances_combined_income()}
 					</p>
+					{#if incomePartial}<p class="small">{m.finances_income_partial()}</p>{/if}
 					<p class="muted small">{m.finances_income_private()}</p>
 				</div>
 			{/if}
@@ -458,3 +480,16 @@
 		<a class="button" href={resolve('/(app)/finances/summary')}>{m.finances_make_summary()}</a>
 	</p>
 </div>
+
+<style>
+	.together {
+		margin: 0;
+	}
+
+	.amount {
+		font-family: var(--font-carbon);
+		font-weight: 700;
+		color: var(--color-carbon);
+		white-space: nowrap;
+	}
+</style>

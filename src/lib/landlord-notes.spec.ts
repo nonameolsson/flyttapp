@@ -25,6 +25,9 @@ describe('LANDLORD_NOTES', () => {
 		expect(LANDLORD_ADAPTERS).toContain(id);
 		expect(note.url).toMatch(/^https:\/\//);
 		expect(note.readAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-		expect(note.en.points).toHaveLength(note.sv.points.length);
+		const topics = note.sv.points.map((point) => point.topic);
+		expect(new Set(topics).size).toBe(topics.length);
+		expect(note.en.points.map((point) => point.topic)).toEqual(topics);
+		expect(Boolean(note.en.basis)).toBe(Boolean(note.sv.basis));
 	});
 });

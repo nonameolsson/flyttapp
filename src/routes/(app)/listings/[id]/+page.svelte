@@ -1563,7 +1563,9 @@
 							</a>
 						{/if}
 						{#if incomeText}
-							<a class="tap" href="#landlord" onclick={toFold(landlordFold)}>{incomeText}</a>
+							<a class="tap" href="#landlord" onclick={toFold(landlordFold)}>
+								{incomeText}<span class="visually-hidden">{m.income_ratio_to_landlord()}</span>
+							</a>
 						{/if}
 					</p>
 				{/if}
@@ -2087,7 +2089,12 @@
 				bind:open={folds.landlord}
 				bind:this={landlordFold}
 			>
-				<LandlordAsks note={data.landlordNote} {incomeText} incomeMissing={data.incomeMissing} />
+				<LandlordAsks
+					note={data.landlordNote}
+					{incomeText}
+					income={data.incomeStanding}
+					onwrite={() => void messageFold?.show()}
+				/>
 			</Fold>
 
 			<Fold

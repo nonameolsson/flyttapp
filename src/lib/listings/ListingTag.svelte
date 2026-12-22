@@ -268,7 +268,7 @@
 				</span>
 			{/if}
 			{#if listing.incomeRatio}
-				<span>{m.income_ratio({ times: formatNumber(listing.incomeRatio) })}</span>
+				<span>{m.income_ratio_short({ times: formatNumber(listing.incomeRatio) })}</span>
 			{/if}
 		</p>
 	{/if}

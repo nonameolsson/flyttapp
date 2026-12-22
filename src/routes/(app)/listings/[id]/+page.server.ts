@@ -1,6 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { landlordNoteFor } from '#lib/landlord-notes.ts';
-import { detectDeposit, detectIncluded, incomeRatio } from '#lib/costs.ts';
+import { detectDeposit, detectIncluded, incomeRatio, incomeStanding } from '#lib/costs.ts';
 import { loadMoney, saveCosts } from '#lib/server/money.ts';
 import { loadListingTravel } from '#lib/server/places.ts';
 import {
@@ -88,7 +88,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			.is('revoked_at', null)
 			.gt('expires_at', new Date().toISOString())
 			.order('created_at', { ascending: false }),
-		// Cost estimates and the rent-to-income limit (spec 7.2, 7.5).
+		// Cost estimates and the combined income (spec 7.2, 7.5).
 		loadMoney(locals.supabase),
 		// The household's queues with catalog landlords (spec 7.14), matched
 		// to the listing's sources below.
@@ -231,7 +231,11 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		costs: money.costs,
 		// Never the income itself, only how many times the rent it is (spec 7.5).
 		incomeRatio: incomeRatio(money.income, listing.rent_sek),
-		incomeMissing: money.income === null,
+		incomeStanding: incomeStanding(
+			money,
+			(membersResult.data ?? []).map((p) => p.id),
+			locals.user!.id
+		),
 		// Only this home's note, in the reader's language (spec 7.5).
 		landlordNote: landlordNoteFor([...sourceIds], getLocale()),
 		userId: locals.user!.id,

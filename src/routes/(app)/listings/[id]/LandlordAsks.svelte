@@ -3,7 +3,8 @@
 	// compares with the rent. Two facts and no verdict: nothing is worked out
 	// from the landlord's words.
 	import { resolve } from '$app/paths';
-	import type { LandlordNote } from '#lib/landlord-notes.ts';
+	import type { IncomeState } from '#lib/costs.ts';
+	import type { LandlordNote, LandlordTopic } from '#lib/landlord-notes.ts';
 	import { formatDateInWords } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -11,26 +12,46 @@
 		note: LandlordNote | null;
 		/** Null without an income or a rent. */
 		incomeText: string | null;
-		incomeMissing: boolean;
+		/** Whether every income is in it, and whose is to be filled in. */
+		income: { state: IncomeState; fillIn: string };
+		/** Opens the message to the landlord. */
+		onwrite: () => void;
 	};
 
-	let { note, incomeText, incomeMissing }: Props = $props();
+	let { note, incomeText, income, onwrite }: Props = $props();
+
+	const topicLabel: Record<LandlordTopic, () => string> = {
+		income: m.landlord_topic_income,
+		debts: m.landlord_topic_debts,
+		people: m.landlord_topic_people,
+		queue: m.landlord_topic_queue,
+		other: m.landlord_topic_other
+	};
 </script>
+
+{#snippet fillIn()}
+	<a class="tap" href="{resolve('/(app)/finances')}#f-monthly_income-{income.fillIn}">
+		{m.income_ratio_fill_in()}
+	</a>
+{/snippet}
 
 <div class="asks">
 	{#if incomeText}
 		<p><strong>{incomeText}.</strong></p>
-	{:else if incomeMissing}
-		<p class="muted">
-			{m.income_ratio_missing()}
-			<a class="tap" href={resolve('/(app)/finances')}>{m.income_ratio_missing_link()}</a>
-		</p>
+		{#if income.state === 'partial'}
+			<p>{m.income_ratio_partial()} {@render fillIn()}</p>
+		{/if}
+		{#if note?.basis}<p>{note.basis}</p>{/if}
+	{:else if income.state === 'missing'}
+		<p>{@render fillIn()}. {m.income_ratio_missing()}</p>
+	{:else if income.state === 'failed'}
+		<p>{m.income_ratio_failed()}</p>
 	{/if}
 
 	{#if note}
 		<ul>
-			{#each note.points as point (point)}
-				<li>{point}</li>
+			{#each note.points as point (point.topic)}
+				<li><strong>{topicLabel[point.topic]()}:</strong> {point.text}</li>
 			{/each}
 		</ul>
 		<a class="policy small" href={note.url} target="_blank" rel="noopener noreferrer external">
@@ -39,6 +60,12 @@
 		<p class="muted small">{m.landlord_asks_read({ date: formatDateInWords(note.readAt) })}</p>
 	{:else}
 		<p>{m.landlord_asks_unknown()}</p>
+		<p>{m.landlord_asks_question()}</p>
+		<p>
+			<button type="button" class="link tap" onclick={onwrite}>
+				{m.listing_write_to_landlord()}
+			</button>
+		</p>
 		<p class="muted small">{m.landlord_asks_differ()}</p>
 	{/if}
 </div>
