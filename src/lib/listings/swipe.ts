@@ -40,7 +40,32 @@ export function swipeDistance(width: number): number {
 	return Math.min(Math.max(width / 3, MIN_DISTANCE), MAX_DISTANCE);
 }
 
+/** How far a tag gives when there is nothing to do on that side; less than the page's margin. */
+const GIVE = 10;
+
+/** The tag follows a little and stops, so it feels held rather than broken. */
+export function give(dx: number): number {
+	return Math.sign(dx) * GIVE * (1 - Math.exp(-Math.abs(dx) / 60));
+}
+
+/** A flick counts before the full distance, once the tag's label is out from under it. */
+const FLICK_DISTANCE = 56;
+/** Pixels per millisecond. */
+const FLICK_SPEED = 0.5;
+/** The last stretch of the movement, which the speed is measured over. */
+const FLICK_MS = 80;
+
+/** Whether a tag let go at this offset and speed was flicked onwards, not back. */
+export function isFlick(offset: number, speed: number): boolean {
+	return (
+		Math.abs(offset) >= FLICK_DISTANCE &&
+		Math.abs(speed) >= FLICK_SPEED &&
+		Math.sign(offset) === Math.sign(speed)
+	);
+}
+
 export type SwipeAction = {
+	icon: 'save' | 'hide' | 'show';
 	/** What the tag's empty space says while it is dragged. */
 	label: string;
 	run: () => void;
@@ -48,10 +73,10 @@ export type SwipeAction = {
 	leaves: boolean;
 };
 
-export type SwipeShown = { side: SwipeSide; label: string; armed: boolean };
+export type SwipeShown = Pick<SwipeAction, 'icon' | 'label'> & { side: SwipeSide; armed: boolean };
 
 type SwipeOptions = {
-	/** Read when a swipe begins; a side without an action does not move. */
+	/** Read when a swipe begins; a side without an action only gives a little. */
 	actions: () => Partial<Record<SwipeSide, SwipeAction>>;
 	/** What to show beside the tag, or null when it is back in its place. */
 	onshow: (shown: SwipeShown | null) => void;
@@ -71,10 +96,13 @@ export function swipeable({ actions, onshow }: SwipeOptions): Attachment<HTMLEle
 		let possible: Partial<Record<SwipeSide, SwipeAction>> | null = null;
 		let shown: SwipeShown | null = null;
 		let offset = 0;
+		/** Where the finger was in the last moments, for its speed. */
+		let trail: { x: number; at: number }[] = [];
 		let settling: Animation | undefined;
 		/** The click some browsers send after a swipe must not open the home. */
 		let swiped = false;
 
+		const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 		const tag = () => element.querySelector<HTMLElement>('[data-swiped]');
 
 		function show(next: SwipeShown | null) {
@@ -86,13 +114,14 @@ export function swipeable({ actions, onshow }: SwipeOptions): Attachment<HTMLEle
 		function move(dx: number) {
 			const side: SwipeSide = dx > 0 ? 'right' : 'left';
 			const action = possible?.[side];
-			offset = action ? dx : 0;
+			offset = action ? dx : reduced() ? 0 : give(dx);
 			const target = tag();
 			if (target) target.style.translate = offset ? `${offset}px` : '';
 			show(
 				action && offset
 					? {
 							side,
+							icon: action.icon,
 							label: action.label,
 							armed: Math.abs(offset) >= swipeDistance(element.offsetWidth)
 						}
@@ -107,7 +136,7 @@ export function swipeable({ actions, onshow }: SwipeOptions): Attachment<HTMLEle
 			offset = to;
 			if (!target) return done();
 			target.style.translate = to ? `${to}px` : '';
-			if (from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) return done();
+			if (from === to || reduced()) return done();
 			const animation = target.animate([{ translate: `${from}px` }, { translate: `${to}px` }], {
 				duration: ms,
 				easing: to ? 'ease-in' : EASE
@@ -127,11 +156,16 @@ export function swipeable({ actions, onshow }: SwipeOptions): Attachment<HTMLEle
 			if ((event.target as Element).closest(OWN_GESTURE)) return;
 			if (!startsSwipe(event.clientX, innerWidth)) return;
 			start = { id: event.pointerId, x: event.clientX, y: event.clientY };
+			trail = [];
 		}
 
 		function drag(event: PointerEvent) {
 			if (!start || event.pointerId !== start.id) return;
 			const dx = event.clientX - start.x;
+			trail = [
+				...trail.filter(({ at }) => event.timeStamp - at <= FLICK_MS),
+				{ x: event.clientX, at: event.timeStamp }
+			];
 			if (!possible) {
 				const axis = swipeAxis(dx, event.clientY - start.y);
 				if (axis === null) return;
@@ -141,11 +175,11 @@ export function swipeable({ actions, onshow }: SwipeOptions): Attachment<HTMLEle
 				}
 				possible = actions();
 				swiped = true;
-				// The tag starts from where it is, not a jump of the slop.
-				start.x = event.clientX;
-				return;
+				// The tag starts from where it is, not a jump of the slop. A quick
+				// finger may already be further along, and the tag goes with it.
+				start.x += Math.sign(dx) * SLOP;
 			}
-			move(dx);
+			move(event.clientX - start.x);
 		}
 
 		function up(event: PointerEvent) {
@@ -153,17 +187,21 @@ export function swipeable({ actions, onshow }: SwipeOptions): Attachment<HTMLEle
 			// Only the click of this very touch: a key press or a screen reader's
 			// click has no pointerdown before it to clear this.
 			setTimeout(() => (swiped = false), 50);
-			const armed = shown?.armed ? shown : null;
-			const action = armed && possible?.[armed.side];
+			// A finger that rested before it was lifted leaves nothing recent here.
+			const recent = trail.filter(({ at }) => event.timeStamp - at <= FLICK_MS);
+			const [first, last] = [recent[0], recent.at(-1)];
+			const speed =
+				first && last && last.at > first.at ? (last.x - first.x) / (last.at - first.at) : 0;
+			const action = shown && (shown.armed || isFlick(offset, speed)) && possible?.[shown.side];
 			start = null;
 			possible = null;
-			if (!armed || !action) return back();
+			if (!action) return back();
 			if (!action.leaves) {
 				back();
 				action.run();
 				return;
 			}
-			const out = (armed.side === 'right' ? 1 : -1) * innerWidth;
+			const out = Math.sign(offset) * innerWidth;
 			settle(out, OUT_MS, () => {
 				action.run();
 				// Normally the tag is gone by the next frame. When the action did not

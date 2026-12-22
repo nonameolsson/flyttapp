@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Svep en bostad åt höger för att spara den och åt vänster för att dölja den, direkt i listan på mobilen.
 
-Medan du drar syns vad som händer när du släpper, och drar du tillbaka händer inget. Ångra finns kvar som förut, och knapparna Spara och Dölj också. Under Dolda visar ett svep åt höger bostaden igen.
+Medan du drar syns vad som händer när du släpper, och drar du tillbaka händer inget. Knapparna Spara och Dölj finns kvar, och Ångra gäller alla bostäder du döljer i följd. Under Dolda visar ett svep åt höger bostaden igen. Går något inte att spara kan du försöka igen direkt.
 
 Spec: 7.2.
 

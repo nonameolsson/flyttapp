@@ -58,6 +58,8 @@
 		compare?: { picked: boolean; full: boolean; onchange: () => void };
 		onsaved?: (bySwipe: boolean) => void;
 		onhidden?: (bySwipe: boolean) => void;
+		/** A hidden home was asked back into the feed. */
+		onshown?: () => void;
 		/** A save or hide that `onsaved` or `onhidden` told of was taken back. */
 		onfailed?: (id: string) => void;
 		/** Searched values this listing does not state, shown when the search lets such listings in (issue #155). */
@@ -86,6 +88,7 @@
 		compare,
 		onsaved,
 		onhidden,
+		onshown,
 		onfailed,
 		unstated,
 		note,
@@ -109,16 +112,21 @@
 
 	// Each of these shows at the tap and is saved in the background. Should that
 	// fail, this tag may be gone from the page, so what to say is settled now.
-	function change(to: Parameters<typeof listingChanges.submit>[0]['change'], onstart?: () => void) {
+	function change(
+		to: Parameters<typeof listingChanges.submit>[0]['change'],
+		failed: (about: { name: string }) => string,
+		onstart?: () => void
+	) {
 		const id = listing.id;
-		const text = m.save_failed_for({ name });
+		const text = failed({ name });
 		const tell = onfailed;
 		return listingChanges.submit({
 			key: id,
 			change: to,
 			onstart,
 			onfailed: () => tell?.(id),
-			failed: () => text
+			failed: () => text,
+			retry: true
 		});
 	}
 	const hide: SubmitFunction = (input) => {
@@ -126,12 +134,14 @@
 		if (!swiped && sameTap()) return input.cancel();
 		return change(
 			() => setHidden(true),
+			m.feed_hide_failed,
 			() => onhidden?.(swiped)
 		)(input);
 	};
 	const save: SubmitFunction = (input) => {
 		const answer = change(
 			() => setStatus(statusStep({ status: 'saved', viewing_at: null }, null)),
+			m.feed_save_failed,
 			() => {
 				onsaved?.(swiped);
 				glow.lightUp();
@@ -145,7 +155,7 @@
 
 	// Swiping presses the tag's own buttons, so a swipe saves, hides, undoes and
 	// fails as they do. Right brings a home closer (save, or show again in the
-	// Hidden view), left puts it away; a side without a button does not move.
+	// Hidden view), left puts it away; a side without a button only gives a little.
 	let saveForm = $state<HTMLFormElement>();
 	let hideForm = $state<HTMLFormElement>();
 	let showForm = $state<HTMLFormElement>();
@@ -160,13 +170,20 @@
 	const swipes = swipeable({
 		actions: () => ({
 			right: showForm
-				? { label: m.feed_show_again(), leaves: true, run: () => submitSwiped(showForm) }
+				? {
+						icon: 'show',
+						label: m.feed_show_again(),
+						leaves: true,
+						run: () => submitSwiped(showForm)
+					}
 				: saveForm && {
+						icon: 'save',
 						label: m.feed_save(),
 						leaves: false,
 						run: () => submitSwiped(saveForm)
 					},
 			left: hideForm && {
+				icon: 'hide',
 				label: m.feed_hide(),
 				leaves: true,
 				run: () => submitSwiped(hideForm)
@@ -190,10 +207,15 @@
 		<!-- What letting go will do, in the space the tag leaves. The buttons say it to a screen reader. -->
 		<div class="swipe-says {swiping.side}" class:armed={swiping.armed} aria-hidden="true">
 			<svg viewBox="0 0 20 20">
-				{#if swiping.side === 'left'}
-					<path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5zM4 17 16 3" />
-				{:else}
+				{#if swiping.icon === 'save'}
 					<path d="M5 2h10v16l-5-4.5L5 18z" />
+				{:else}
+					<path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z" />
+					<path
+						d={swiping.icon === 'hide'
+							? 'M4 17 16 3'
+							: 'M10 8.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z'}
+					/>
 				{/if}
 			</svg>
 			<span>{swiping.label}</span>
@@ -427,7 +449,8 @@
 								method="POST"
 								action="?/unhide"
 								bind:this={showForm}
-								use:enhance={(input) => change(() => setHidden(false))(input)}
+								use:enhance={(input) =>
+									change(() => setHidden(false), m.feed_show_failed, onshown)(input)}
 							>
 								<input type="hidden" name="id" value={listing.id} />
 								<button type="submit" class="link save">{m.feed_show_again()}</button>

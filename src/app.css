@@ -2172,7 +2172,7 @@ button.link.search-clear {
 	border: none;
 }
 
-/* Said once: homes can be swiped too. A row of its own under the message and
+/* Said the first few times: homes can be swiped too. A row of its own under the message and
    its buttons, whose columns the page counts. */
 .undo-slip > :not(.swipe-hint) {
 	grid-row: 1;
@@ -2274,9 +2274,19 @@ main:has(.tag-slot.swiping) {
 	color: var(--color-action-text);
 }
 
+/* The dark schemes' accent is a lamplight amber, too loud for putting something
+   away: hide is a quiet fill there, so save stays the brighter of the two. */
+@media (prefers-color-scheme: dark) {
+	.swipe-says.left.armed {
+		border-color: var(--color-muted);
+		background: var(--color-border);
+		color: var(--color-text);
+	}
+}
+
 /* High contrast mode drops the fill, so the system's own marks the change. */
 @media (forced-colors: active) {
-	.swipe-says.armed,
+	.swipe-says.left.armed,
 	.swipe-says.right.armed {
 		forced-color-adjust: none;
 		border-color: Highlight;

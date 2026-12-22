@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { startsSwipe, swipeAxis, swipeDistance } from './swipe.ts';
+import { give, isFlick, startsSwipe, swipeAxis, swipeDistance } from './swipe.ts';
 
 describe('startsSwipe', () => {
 	it('leaves the sides of the screen to the phone', () => {
@@ -30,5 +30,26 @@ describe('swipeDistance', () => {
 		expect(swipeDistance(366)).toBe(122);
 		expect(swipeDistance(180)).toBe(72);
 		expect(swipeDistance(700)).toBe(128);
+	});
+});
+
+describe('give', () => {
+	it('follows the finger a little and never past the page margin', () => {
+		expect(give(0)).toBeCloseTo(0);
+		expect(give(20)).toBeGreaterThan(2);
+		expect(give(300)).toBeLessThanOrEqual(10);
+		expect(give(-300)).toBeGreaterThanOrEqual(-10);
+	});
+});
+
+describe('isFlick', () => {
+	it('takes a quick movement onwards once the label is out', () => {
+		expect(isFlick(70, 0.9)).toBe(true);
+		expect(isFlick(-70, -0.9)).toBe(true);
+	});
+	it('leaves a slow, a short and a returning one alone', () => {
+		expect(isFlick(70, 0.2)).toBe(false);
+		expect(isFlick(40, 1.5)).toBe(false);
+		expect(isFlick(90, -0.9)).toBe(false);
 	});
 });
