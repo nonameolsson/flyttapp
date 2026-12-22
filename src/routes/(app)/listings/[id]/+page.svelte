@@ -190,6 +190,17 @@
 		});
 	});
 	let placePoints = $derived(placeFeatures(data.travelNow.map((row) => row.place)));
+	/** The own places the map shows as it is now, named in its label. */
+	let placesInView = $state<string[]>([]);
+	let mapLabel = $derived.by(() => {
+		const name = listingName(listing);
+		const names = placePoints
+			.filter((place) => placesInView.includes(place.properties.id))
+			.map((place) => place.properties.name);
+		return names.length === 0
+			? m.listing_map_label({ name })
+			: m.listing_map_label_places({ name, places: names.join(', ') });
+	});
 	let mapUrl = $derived(externalMapUrl(listing));
 	// The breakdown unfolds from the tag's stub, as on the feed.
 	let scoreOpen = $state(false);
@@ -1188,11 +1199,12 @@
 								hoverId=""
 								fitKey={listing.id}
 								coverBottom={0}
-								label={m.listing_map_label({ name: listingName(listing) })}
+								label={mapLabel}
 								cooperative
 								failedText={m.listing_map_failed()}
 								onselect={() => {}}
 								onhover={() => {}}
+								onplaces={(ids: string[]) => (placesInView = ids)}
 							/>
 						{:catch}
 							<p class="warning" role="status">{m.listing_map_failed()}</p>

@@ -42,6 +42,8 @@
 		label: string;
 		onselect: (id: string) => void;
 		onhover: (id: string) => void;
+		/** The own places in view, told when the map has moved. */
+		onplaces?: (ids: string[]) => void;
 		/**
 		 * For a map inside a page that scrolls: it pans with two fingers or zooms
 		 * with Ctrl/⌘ and the wheel, so the page still scrolls past it.
@@ -63,6 +65,7 @@
 		label,
 		onselect,
 		onhover,
+		onplaces,
 		cooperative = false,
 		failedText = m.map_failed()
 	}: Props = $props();
@@ -70,12 +73,19 @@
 	/** OpenFreeMap's quiet style; its colours are replaced with the app's. */
 	const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 	const PIN_LAYERS = ['pins', 'pins-cluster', 'focus'];
+	const PLACE_LAYERS = ['place-focus', 'place-name', 'own-places', 'places'];
+	/** An own place's disc, as drawn by pin-image.ts. */
+	const DISC_RADIUS = 14;
+	/** How far from a place's mark a tap still counts, for a finger. */
+	const TAP_SLACK = 6;
 	const EDGE = 56;
 
 	let container: HTMLDivElement;
 	let map: MapLibreMap | null = null;
 	let ready = $state(false);
 	let failed = $state(false);
+	/** The place that was tapped, whose whole name is shown; '' for none. */
+	let placeId = $state('');
 
 	const pinImage: ExpressionSpecification = [
 		'concat',
@@ -135,6 +145,36 @@
 		});
 	}
 
+	/** The own place whose disc is under the pointer. Discs lie over the homes' tags, so they answer first. */
+	function discAt(instance: MapLibreMap, { point }: MapMouseEvent): string | undefined {
+		return places.findLast(
+			({ properties, geometry }) =>
+				properties.own && instance.project(geometry.coordinates).dist(point) <= DISC_RADIUS
+		)?.properties.id;
+	}
+
+	/** The place whose mark is at the pointer, or close enough to it for a finger. */
+	function placeAt(instance: MapLibreMap, { point }: MapMouseEvent): string | undefined {
+		const [hit] = instance.queryRenderedFeatures(
+			[
+				[point.x - TAP_SLACK, point.y - TAP_SLACK],
+				[point.x + TAP_SLACK, point.y + TAP_SLACK]
+			],
+			{ layers: PLACE_LAYERS }
+		);
+		return hit ? String(hit.properties.id) : undefined;
+	}
+
+	function tellPlaces() {
+		if (!map || !onplaces) return;
+		const view = map.getBounds();
+		onplaces(
+			places
+				.filter((place) => place.properties.own && view.contains(place.geometry.coordinates))
+				.map((place) => place.properties.id)
+		);
+	}
+
 	onMount(() => {
 		let removed = false;
 		let tokens = readTokens();
@@ -143,6 +183,28 @@
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const drawn = new Set<string>();
 		const dark = matchMedia('(prefers-color-scheme: dark)');
+
+		/** The colours of the layers this file adds, set when they are added and when the scheme changes. */
+		function colourOwnLayers() {
+			if (!map) return;
+			const name = {
+				'text-color': tokens.text,
+				'text-halo-color': tokens.bg
+			};
+			const colours: Record<string, Record<string, string>> = {
+				'area-rings': { 'line-color': tokens.accent },
+				'area-centers': name,
+				places: { 'circle-color': tokens.surface, 'circle-stroke-color': tokens.muted },
+				'places-label': { ...name, 'text-color': tokens.muted },
+				'own-places': name,
+				'place-name': { 'text-color': tokens.text }
+			};
+			for (const [layer, properties] of Object.entries(colours)) {
+				if (!map.getLayer(layer)) continue;
+				for (const [property, value] of Object.entries(properties))
+					map.setPaintProperty(layer, property, value);
+			}
+		}
 
 		function recolour() {
 			if (!map) return;
@@ -157,6 +219,7 @@
 					// A property this layer does not have: nothing to recolour.
 				}
 			}
+			colourOwnLayers();
 		}
 
 		// Light or dark can change while the map is open; pins are drawn again in the new colours.
@@ -218,8 +281,8 @@
 			instance.on('styleimagemissing', (event) => {
 				const spec = parsePinImageName(event.id);
 				if (!spec || instance.hasImage(event.id)) return;
-				const { image, pixelRatio } = drawPinImage(spec, tokens, ratio);
-				instance.addImage(event.id, image, { pixelRatio });
+				const { image, ...options } = drawPinImage(spec, tokens, ratio);
+				instance.addImage(event.id, image, options);
 				drawn.add(event.id);
 			});
 
@@ -232,6 +295,11 @@
 				recolour();
 				// The style's own label font, which its glyph server has.
 				const textFont = ['Noto Sans Regular'];
+				// Names follow the page's text size, up to where they would fill the map.
+				const rootSize = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+				const scale = Math.min(1.6, Math.max(1, rootSize / 16));
+				/** A distance in pixels as the ems a layer's text offset is given in. */
+				const ems = (pixels: number, size: number) => pixels / (size * scale);
 
 				const empty = { type: 'FeatureCollection', features: [] } as const;
 				instance.addSource('area-rings', { type: 'geojson', data: empty });
@@ -247,6 +315,7 @@
 					clusterProperties: { best: ['max', ['get', 'score']] }
 				});
 				instance.addSource('focus', { type: 'geojson', data: empty });
+				instance.addSource('place-focus', { type: 'geojson', data: empty });
 
 				// The search radius: where "too far" begins.
 				instance.addLayer({
@@ -254,7 +323,6 @@
 					type: 'line',
 					source: 'area-rings',
 					paint: {
-						'line-color': tokens.accent,
 						'line-width': 1.5,
 						'line-opacity': 0.7,
 						'line-dasharray': [3, 3]
@@ -269,14 +337,12 @@
 						'icon-allow-overlap': true,
 						'text-field': ['get', 'name'],
 						'text-font': textFont,
-						'text-size': 12,
+						'text-size': 12 * scale,
 						'text-anchor': 'top',
-						'text-offset': [0, 1],
+						'text-offset': [0, ems(12, 12)],
 						'text-optional': true
 					},
 					paint: {
-						'text-color': tokens.text,
-						'text-halo-color': tokens.bg,
 						'text-halo-width': 1.5
 					}
 				});
@@ -288,9 +354,7 @@
 					filter: ['!', ['get', 'own']],
 					paint: {
 						'circle-radius': 4.5,
-						'circle-color': tokens.surface,
-						'circle-stroke-width': 1.5,
-						'circle-stroke-color': tokens.muted
+						'circle-stroke-width': 1.5
 					}
 				});
 				instance.addLayer({
@@ -300,16 +364,14 @@
 					filter: ['!', ['get', 'own']],
 					minzoom: 13,
 					layout: {
-						'text-field': ['get', 'name'],
+						'text-field': ['get', 'label'],
 						'text-font': textFont,
-						'text-size': 11,
+						'text-size': 11 * scale,
 						'text-anchor': 'top',
-						'text-offset': [0, 0.7],
+						'text-offset': [0, ems(8, 11)],
 						'text-optional': true
 					},
 					paint: {
-						'text-color': tokens.muted,
-						'text-halo-color': tokens.bg,
 						'text-halo-width': 1.5
 					}
 				});
@@ -364,19 +426,17 @@
 						'icon-image': ['concat', 'place:', ['get', 'category']],
 						'icon-allow-overlap': true,
 						'icon-ignore-placement': true,
-						'text-field': ['get', 'name'],
+						'text-field': ['get', 'label'],
 						'text-font': textFont,
-						'text-size': 13,
+						'text-size': 13 * scale,
 						'text-max-width': 9,
 						// The name moves to whichever side has room for it.
 						'text-variable-anchor': ['top', 'left', 'right', 'bottom'],
-						'text-radial-offset': 1.3,
+						'text-radial-offset': ems(17, 13),
 						'text-justify': 'auto',
 						'text-optional': true
 					},
 					paint: {
-						'text-color': tokens.text,
-						'text-halo-color': tokens.bg,
 						'text-halo-width': 2
 					}
 				});
@@ -397,11 +457,51 @@
 						] as unknown as ExpressionSpecification
 					}
 				});
+				// The place that was tapped, on top of everything with its whole name.
+				instance.addLayer({
+					id: 'place-focus',
+					type: 'symbol',
+					source: 'place-focus',
+					layout: {
+						'icon-image': ['case', ['get', 'own'], ['concat', 'place:', ['get', 'category']], ''],
+						'icon-allow-overlap': true,
+						'icon-ignore-placement': true
+					}
+				});
+				instance.addLayer({
+					id: 'place-name',
+					type: 'symbol',
+					source: 'place-focus',
+					layout: {
+						'icon-image': 'place-plate',
+						'icon-text-fit': 'both',
+						'icon-text-fit-padding': [4, 8, 4, 8],
+						'icon-allow-overlap': true,
+						'icon-ignore-placement': true,
+						'text-field': ['get', 'name'],
+						'text-font': textFont,
+						'text-size': 14 * scale,
+						'text-max-width': 12,
+						'text-anchor': 'top',
+						'text-offset': [0, ems(22, 14)],
+						'text-allow-overlap': true,
+						'text-ignore-placement': true
+					}
+				});
+				colourOwnLayers();
+				instance.on('moveend', tellPlaces);
 				ready = true;
 			});
 
 			instance.on('click', (event: MapMouseEvent) => {
-				const [hit] = instance.queryRenderedFeatures(event.point, { layers: PIN_LAYERS });
+				const disc = discAt(instance, event);
+				const [hit] = disc
+					? []
+					: instance.queryRenderedFeatures(event.point, { layers: PIN_LAYERS });
+				// Beside a disc a home comes first. A place only says its name and leaves the chosen home as it is.
+				const place = disc ?? (hit ? undefined : placeAt(instance, event));
+				placeId = place && place !== placeId ? place : '';
+				if (place) return;
 				if (!hit) return onselect('');
 				if (hit.layer.id === 'pins-cluster') {
 					// A cluster opens up: zoom to where its pins part.
@@ -418,8 +518,10 @@
 			});
 
 			instance.on('mousemove', (event: MapMouseEvent) => {
-				const [hit] = instance.queryRenderedFeatures(event.point, { layers: PIN_LAYERS });
-				instance.getCanvas().style.cursor = hit ? 'pointer' : '';
+				const [hit] = discAt(instance, event)
+					? []
+					: instance.queryRenderedFeatures(event.point, { layers: PIN_LAYERS });
+				instance.getCanvas().style.cursor = hit || placeAt(instance, event) ? 'pointer' : '';
 				onhover(hit && hit.layer.id !== 'pins-cluster' ? String(hit.properties.id) : '');
 			});
 			instance.getCanvasContainer().addEventListener('mouseleave', () => onhover(''));
@@ -447,6 +549,20 @@
 			type: 'FeatureCollection',
 			features: places
 		});
+		untrack(tellPlaces);
+	});
+
+	// A tapped place shows its whole name, in place of its usual mark.
+	$effect(() => {
+		if (!ready || !map) return;
+		const id = placeId;
+		map.getSource<GeoJSONSource>('place-focus')?.setData({
+			type: 'FeatureCollection',
+			features: places.filter((place) => place.properties.id === id)
+		});
+		const other: ExpressionSpecification = ['!=', ['get', 'id'], id];
+		map.setFilter('own-places', ['all', ['get', 'own'], other]);
+		map.setFilter('places-label', ['all', ['!', ['get', 'own']], other]);
 	});
 
 	// A mark and a ring at each search area's center.

@@ -11,6 +11,7 @@ import {
 	hasPosition,
 	placeFeatures,
 	placesNearPins,
+	shortName,
 	listingPin,
 	pinBand,
 	pinMark,
@@ -275,6 +276,17 @@ describe('placeFeatures', () => {
 			['b', false]
 		]);
 		expect(features[0].geometry.coordinates).toEqual([14.3, 55.5]);
+	});
+});
+
+describe('a place name on the map', () => {
+	it('keeps a short name and cuts a long one at a word', () => {
+		expect(shortName('Jobbet')).toBe('Jobbet');
+		expect(shortName('Förskolan Solrosen avdelning Blåklockan')).toBe('Förskolan Solrosen…');
+	});
+
+	it('cuts inside a word that is too long on its own', () => {
+		expect(shortName('Verksamhetsutvecklingskontoret')).toBe('Verksamhetsutvecklingsko…');
 	});
 });
 

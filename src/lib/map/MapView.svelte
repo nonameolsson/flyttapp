@@ -12,7 +12,13 @@
 	import TravelTimes from '#lib/places/TravelTimes.svelte';
 	import type { PlaceCategory } from '#lib/supabase/database.types.ts';
 	import ListingMap from './ListingMap.svelte';
-	import { countWithoutPosition, hasPosition, pinFeatures, placeFeatures } from './pins.ts';
+	import {
+		countWithoutPosition,
+		hasPosition,
+		pinFeatures,
+		placeFeatures,
+		placesNearPins
+	} from './pins.ts';
 
 	type Props = {
 		/** The listings the list would show, best score first. */
@@ -73,9 +79,27 @@
 
 	let pins = $derived(pinFeatures(items));
 	let placePoints = $derived(placeFeatures(places));
+	/** The own places the map shows as it is now. */
+	let inView = $state<string[]>([]);
+	// A place far from the homes is not in the first view: the map says so, and shows it on a tap.
+	let outside = $derived.by(() => {
+		if (!mapSeen) return [];
+		const near = new Set(placesNearPins(placePoints, pins).map((place) => place.properties.id));
+		return placePoints.filter(
+			({ properties: { id, own } }) => own && !near.has(id) && !inView.includes(id)
+		);
+	});
+	/** The map has said what it shows. */
+	let mapSeen = $state(false);
+	let fitButton: HTMLButtonElement | undefined = $state();
+	function showOutside() {
+		// The button goes away once the places are in view.
+		fitButton?.focus();
+		map?.fitAll();
+	}
 	let mapLabel = $derived.by(() => {
 		const count = pins.features.length;
-		const own = placePoints.filter((place) => place.properties.own);
+		const own = placePoints.filter((place) => inView.includes(place.properties.id));
 		return own.length === 0
 			? m.map_label({ count })
 			: m.map_label_places({
@@ -187,10 +211,23 @@
 				label={mapLabel}
 				{onselect}
 				onhover={(id: string) => (hoverId = id)}
+				onplaces={(ids: string[]) => {
+					inView = ids;
+					mapSeen = true;
+				}}
 			/>
-			<button type="button" class="fit-all" onclick={() => map?.fitAll()}>
-				{m.map_fit_all()}
-			</button>
+			<div class="map-tools">
+				<button type="button" bind:this={fitButton} onclick={() => map?.fitAll()}>
+					{m.map_fit_all()}
+				</button>
+				{#if outside.length > 0}
+					<button type="button" class="outside" onclick={showOutside}>
+						{outside.length === 1
+							? m.map_outside_one({ name: outside[0].properties.label })
+							: m.map_outside({ count: outside.length })}
+					</button>
+				{/if}
+			</div>
 		</div>
 
 		<aside
@@ -325,11 +362,21 @@
 		inset: 0;
 	}
 
-	.fit-all {
+	.map-tools {
 		position: absolute;
 		/* Under the credits, which open across the top of a phone until the map moves. */
 		top: 3.6rem;
 		left: 0.5rem;
+		display: grid;
+		justify-items: start;
+		gap: 0.4rem;
+		max-width: calc(100% - 1rem);
+		/* Between the buttons the map still takes taps. */
+		pointer-events: none;
+	}
+
+	.map-tools button {
+		pointer-events: auto;
 		min-height: 2.75rem;
 		padding: 0.3rem 0.7rem;
 		background: var(--color-surface);
@@ -339,9 +386,15 @@
 	}
 
 	@media (hover: hover) {
-		.fit-all:hover {
+		.map-tools button:hover {
 			background: color-mix(in srgb, var(--color-keyline) 10%, var(--color-surface));
 		}
+	}
+
+	.map-tools .outside {
+		text-align: left;
+		text-transform: none;
+		letter-spacing: normal;
 	}
 
 	.map-panel {
@@ -466,7 +519,7 @@
 
 	/* A wide screen: the map on the left, a fixed column on the right. */
 	@media (min-width: 64rem) {
-		.fit-all {
+		.map-tools {
 			top: 0.5rem;
 		}
 

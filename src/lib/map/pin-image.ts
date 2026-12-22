@@ -7,6 +7,7 @@
 //   cluster:<count>:<best score>
 //   area-key
 //   place:<work|school|family|other>
+//   place-plate
 import { OWN_CATEGORIES, type OwnCategory } from '#lib/places.ts';
 import type { PinBand, PinMark } from './pins.ts';
 import type { MapTokens } from './style.ts';
@@ -17,7 +18,8 @@ export type PinImageSpec =
 	| { kind: 'pin'; band: PinBand; score: number; isNew: boolean; mark: PinMark; ring: PinRing }
 	| { kind: 'cluster'; count: number; best: number }
 	| { kind: 'area-key' }
-	| { kind: 'place'; category: OwnCategory };
+	| { kind: 'place'; category: OwnCategory }
+	| { kind: 'place-plate' };
 
 const BANDS: readonly PinBand[] = ['strong', 'normal', 'set_aside'];
 const MARKS: readonly PinMark[] = ['none', 'acted', 'signed'];
@@ -30,6 +32,8 @@ export function pinImageName(spec: PinImageSpec): string {
 			return `cluster:${spec.count}:${spec.best}`;
 		case 'area-key':
 			return 'area-key';
+		case 'place-plate':
+			return 'place-plate';
 		case 'place':
 			return `place:${spec.category}`;
 	}
@@ -38,6 +42,7 @@ export function pinImageName(spec: PinImageSpec): string {
 /** The inverse of `pinImageName`; null for a name this module did not make. */
 export function parsePinImageName(name: string): PinImageSpec | null {
 	if (name === 'area-key') return { kind: 'area-key' };
+	if (name === 'place-plate') return { kind: 'place-plate' };
 	const [kind, ...parts] = name.split(':');
 	if (kind === 'place') {
 		const category = parts.join(':') as OwnCategory;
@@ -63,7 +68,13 @@ export function parsePinImageName(name: string): PinImageSpec | null {
 	return null;
 }
 
-export type DrawnImage = { image: ImageData; pixelRatio: number };
+export type DrawnImage = {
+	image: ImageData;
+	pixelRatio: number;
+	/** The parts that stretch, in image pixels, for an image fitted around a text. */
+	stretchX?: [number, number][];
+	stretchY?: [number, number][];
+};
 
 const FONT = '"Courier Prime", "Courier New", monospace';
 /** Room around a tag for the focus ring. */
@@ -283,8 +294,24 @@ function drawPlace(category: OwnCategory, tokens: MapTokens, ratio: number): Dra
 	return finish(ctx, canvas, ratio);
 }
 
+/** The paper label behind a tapped place's whole name; the map stretches it to fit. */
+function drawPlate(tokens: MapTokens, ratio: number): DrawnImage {
+	const size = 16;
+	const { canvas, ctx } = canvasFor(size, size, ratio);
+	ctx.beginPath();
+	ctx.roundRect(0.5, 0.5, size - 1, size - 1, 3);
+	ctx.fillStyle = tokens.surface;
+	ctx.fill();
+	ctx.strokeStyle = tokens.keyline;
+	ctx.lineWidth = 1;
+	ctx.stroke();
+	const middle: [number, number][] = [[5 * ratio, 11 * ratio]];
+	return { ...finish(ctx, canvas, ratio), stretchX: middle, stretchY: middle };
+}
+
 export function drawPinImage(spec: PinImageSpec, tokens: MapTokens, ratio: number): DrawnImage {
 	if (spec.kind === 'area-key') return drawAreaKey(tokens, ratio);
+	if (spec.kind === 'place-plate') return drawPlate(tokens, ratio);
 	if (spec.kind === 'place') return drawPlace(spec.category, tokens, ratio);
 	return drawTag(spec, tokens, ratio);
 }

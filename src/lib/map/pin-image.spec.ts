@@ -8,7 +8,8 @@ describe('pin image names', () => {
 		{ kind: 'pin', band: 'normal', score: 100, isNew: false, mark: 'signed', ring: 'hover' },
 		{ kind: 'cluster', count: 12, best: 93 },
 		{ kind: 'area-key' },
-		{ kind: 'place', category: 'work' }
+		{ kind: 'place', category: 'work' },
+		{ kind: 'place-plate' }
 	];
 
 	it('names what to draw, and reads the name back', () => {

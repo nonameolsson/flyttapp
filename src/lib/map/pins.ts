@@ -279,7 +279,14 @@ export function externalMapUrl(listing: {
 
 export type PlaceFeature = {
 	type: 'Feature';
-	properties: { id: string; name: string; category: PlaceCategory; own: boolean };
+	properties: {
+		id: string;
+		name: string;
+		/** The name as the map writes it, shortened when it is long. */
+		label: string;
+		category: PlaceCategory;
+		own: boolean;
+	};
 	geometry: { type: 'Point'; coordinates: [number, number] };
 };
 
@@ -305,11 +312,24 @@ export function placeFeatures(
 			properties: {
 				id: place.id,
 				name: place.name,
+				label: shortName(place.name),
 				category: place.category,
 				own: !place.is_default
 			},
 			geometry: { type: 'Point', coordinates: [place.lng, place.lat] }
 		}));
+}
+
+/** A name may be 100 characters; on the map it must not cover the homes around it. */
+const MAX_LABEL = 24;
+
+/** The name cut at a word where there is one to cut at, else inside the word. */
+export function shortName(name: string): string {
+	const letters = [...name.trim()];
+	if (letters.length <= MAX_LABEL) return letters.join('');
+	const cut = letters.slice(0, MAX_LABEL).join('');
+	const space = cut.lastIndexOf(' ');
+	return `${(space > MAX_LABEL / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
 /** An own place farther than this from every home does not widen the map's first view. */
