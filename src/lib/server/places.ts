@@ -16,6 +16,7 @@ import {
 } from '#lib/places.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 import { recordApiUsage } from './api-usage.ts';
+import { queryOverpass, timeLimit } from './overpass.ts';
 import { USER_AGENT } from './sources/types.ts';
 import { createAdminClient } from './supabase.ts';
 import { computeTransitTimes, transitEnabled } from './transit.ts';
@@ -31,13 +32,6 @@ import { computeTransitTimes, transitEnabled } from './transit.ts';
 type Admin = SupabaseClient<Database>;
 type Fetch = typeof fetch;
 
-/** A request's time limit: `max`, or less so that it ends by `deadline`. */
-function timeLimit(max: number, deadline?: number): AbortSignal {
-	const left = deadline === undefined ? max : deadline - Date.now();
-	return AbortSignal.timeout(Math.max(1_000, Math.min(max, left)));
-}
-
-const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
 // HeiGIT moved the OpenRouteService API from api.openrouteservice.org (now
 // 410 Gone) to api.heigit.org, one path per service; the same key works.
 const ORS_GEOCODE_URL = 'https://api.heigit.org/pelias/v1/search';
@@ -100,26 +94,6 @@ export async function geocodeAddress(
 // Default places
 // ---------------------------------------------------------------------------
 
-async function fetchOverpass(
-	center: AreaCenter,
-	fetcher: Fetch,
-	deadline?: number
-): Promise<OverpassElement[]> {
-	const response = await fetcher(OVERPASS_URL, {
-		method: 'POST',
-		headers: {
-			'content-type': 'application/x-www-form-urlencoded',
-			accept: 'application/json',
-			'user-agent': USER_AGENT
-		},
-		body: new URLSearchParams({ data: overpassQuery(center) }),
-		signal: timeLimit(30_000, deadline)
-	});
-	if (!response.ok) throw new Error(`Overpass answered HTTP ${response.status}`);
-	const body = (await response.json()) as { elements?: OverpassElement[] };
-	return body.elements ?? [];
-}
-
 export type DefaultPlacesResult = { areas: number; places: number; errors: string[] };
 
 /**
@@ -150,7 +124,7 @@ export async function refreshDefaultPlaces(
 		const center = { lat: area.center_lat, lng: area.center_lng };
 		let elements: OverpassElement[];
 		try {
-			elements = await fetchOverpass(center, fetcher, deadline);
+			elements = await queryOverpass(overpassQuery(center), { deadline, fetcher });
 		} catch (err) {
 			// Tried again next hour; the town centre needs no lookup, so it is saved now.
 			const message = err instanceof Error ? err.message : String(err);

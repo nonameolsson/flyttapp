@@ -58,6 +58,11 @@ export const variables = defineEnvVars({
 		description:
 			'An OpenRouteService API key (free, openrouteservice.org). When set, members can look up addresses for their places and every listing gets walking, cycling and driving times to them. Leave empty to turn travel times off.'
 	},
+	OVERPASS_URL: {
+		schema: optional,
+		description:
+			"The Overpass server that OpenStreetMap data is read from (default places, and what is around each home). Leave empty for the public overpass-api.de; set another server's /api/interpreter address if the app outgrows it."
+	},
 	RESROBOT_API_KEY: {
 		schema: optional,
 		description:
