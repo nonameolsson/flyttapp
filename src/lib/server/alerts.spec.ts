@@ -163,6 +163,7 @@ describe('sendAlerts', () => {
 				user_id: 'user-a',
 				kind: 'alert',
 				listing_id: 'listing-1',
+				change_id: null,
 				title: send.mock.calls[0][1].title,
 				body: send.mock.calls[0][1].body,
 				url: '/listings/listing-1',

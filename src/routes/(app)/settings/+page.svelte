@@ -472,6 +472,7 @@
 		<!-- What has no setting here, so nothing that arrives is a surprise. -->
 		<h2 id="also">{m.settings_also()}</h2>
 		<ul class="also">
+			<li>{m.settings_also_changes()}</li>
 			<li>
 				{m.settings_also_queues()}
 				<a href={resolve('/(app)/search/queues')}>{m.settings_also_queues_link()}</a>

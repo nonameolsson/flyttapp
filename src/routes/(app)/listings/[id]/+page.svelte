@@ -49,6 +49,7 @@
 		undoStatus,
 		type StatusStep
 	} from '#lib/listings/listing-changes.ts';
+	import { changeText, earlierRent, recentChange } from '#lib/home-changes.ts';
 	import { ratingChanges } from '#lib/listings/rating-changes.ts';
 	import MoveSlip from '#lib/move-plan/MoveSlip.svelte';
 	import { addNote, isUnsaved, noteChanges, removeNote } from '#lib/listings/note-changes.ts';
@@ -159,6 +160,8 @@
 	let replyFold = $state<FoldHandle>();
 	let costFold = $state<FoldHandle>();
 	let travelFold = $state<FoldHandle>();
+	let factsFold = $state<FoldHandle>();
+	let changesTitle = $state<HTMLElement>();
 	let ratingFold = $state<FoldHandle>();
 	let replyOpen = $state(untrack(() => current.status?.status === 'applied'));
 	let statusSteps = $state<HTMLFieldSetElement>();
@@ -181,6 +184,14 @@
 			event.preventDefault();
 			void fold.show();
 		};
+	}
+	/** Opens Facts at the list of what the source changed. */
+	async function toChanges(event: MouseEvent) {
+		if (!factsFold) return;
+		event.preventDefault();
+		await factsFold.unfold();
+		changesTitle?.scrollIntoView({ block: 'center' });
+		changesTitle?.focus({ preventScroll: true });
 	}
 	// Times found while the page is open count at once, in the score and on the tag.
 	let found = $state.raw<{ id: string; rows: TravelRow[] }>();
@@ -454,6 +465,12 @@
 		});
 		return rows;
 	});
+	/** The rent before the one the home has now. */
+	let rentBefore = $derived(earlierRent(data.changes, listing.rent_sek));
+	// Said beside the dates themselves, since a notification about them opens the page here.
+	let returned = $derived(recentChange(data.changes, 'returned', null));
+	let closesMoved = $derived(recentChange(data.changes, 'closes_at', listing.closes_at));
+	let moveInMoved = $derived(recentChange(data.changes, 'available_from', listing.available_from));
 	let notSaid = $derived(facts.filter((fact) => fact.value === null).map((fact) => fact.label));
 
 	let timeZone = $derived(data.preferences.time_zone);
@@ -1373,6 +1390,15 @@
 						</div>
 					{/each}
 				</dl>
+				{#if rentBefore}
+					{@const rent = unbroken(formatAmount(rentBefore.from))}
+					{@render changeNote(
+						rentBefore.at,
+						rentBefore.since === rentBefore.at
+							? m.listing_rent_was({ rent })
+							: m.listing_rent_was_until({ rent, date: shortDate(rentBefore.since) })
+					)}
+				{/if}
 				{#if cost || check}
 					<p class="coupon-cost">
 						{#if cost}
@@ -1393,12 +1419,27 @@
 							{i < kind.length - 1 ? `${part} ·` : part}
 						</span>{/each}
 				</p>
+				{#if moveInMoved}
+					{@render changeNote(
+						moveInMoved.changed_at,
+						m.listing_move_in_moved({ before: shortDate(moveInMoved.old_value) })
+					)}
+				{/if}
 				{#if listing.closes_at && applying}
 					<p class="coupon-meta closes">
 						{closesIn
 							? m.listing_closes_in({ date: shortDate(listing.closes_at), when: closesIn })
 							: m.listing_closes({ date: shortDate(listing.closes_at) })}
 					</p>
+					{#if closesMoved}
+						{@render changeNote(
+							closesMoved.changed_at,
+							m.listing_closes_moved({ before: shortDate(closesMoved.old_value) })
+						)}
+					{/if}
+				{/if}
+				{#if returned && !listing.removed_at}
+					{@render changeNote(returned.changed_at, changeText(returned, getLocale(), timeZone))}
 				{/if}
 				{#if commuteLine}
 					<p class="coupon-meta">
@@ -1629,7 +1670,12 @@
 			{:catch}
 				<!-- Without a summary the listing's own text leads. -->
 			{/await}
-			<Fold title={m.listing_facts_title()} answer={factsText(told)} bind:open={folds.facts}>
+			<Fold
+				title={m.listing_facts_title()}
+				answer={factsText(told)}
+				bind:open={folds.facts}
+				bind:this={factsFold}
+			>
 				<dl class="facts">
 					{#each facts as { label, value } (label)}
 						{#if value !== null}
@@ -1644,6 +1690,21 @@
 					<p class="muted small not-said">
 						{m.facts_not_said({ facts: notSaid.join(', ').toLowerCase() })}
 					</p>
+				{/if}
+				{#if data.changes.length > 0}
+					<h4 id="changes" class="box-label changes-title" tabindex="-1" bind:this={changesTitle}>
+						{m.listing_changes_title()}
+					</h4>
+					<div class="changes-list">
+						<ul class="changes">
+							{#each data.changes as change (change.id)}
+								<li>
+									<span class="muted">{shortDate(change.changed_at)}</span>
+									<span>{changeText(change, getLocale(), timeZone)}</span>
+								</li>
+							{/each}
+						</ul>
+					</div>
 				{/if}
 			</Fold>
 			{#if listing.description && shortText}
@@ -1977,6 +2038,16 @@
 		</button>
 	</div>
 {/if}
+
+<!-- "Ändrat 20 dec. Sista dagen var 23 dec." -->
+{#snippet changeNote(at: string, text: string)}
+	<p class="coupon-meta change-note">
+		<a href="#changes" onclick={toChanges}>
+			<span class="box-label">{m.listing_changed_on({ date: shortDate(at) })}</span>
+			{text}
+		</a>
+	</p>
+{/snippet}
 
 <style>
 	/* Phone: one column in the order a decision takes: judge, read, count, apply. */
@@ -2371,6 +2442,20 @@
 
 	.tag .coupon-meta {
 		margin-top: 0.35rem;
+	}
+
+	/* News beside the fact it changed; the whole line leads to the list of changes. */
+	.change-note a {
+		display: inline-block;
+		position: relative;
+		z-index: 1;
+		padding-block: 0.2rem;
+		color: var(--color-text);
+	}
+
+	.change-note .box-label {
+		margin-right: 0.3rem;
+		color: inherit;
 	}
 
 	.tag .coupon-meta.kind {
@@ -2795,6 +2880,42 @@
 
 	.facts dd {
 		margin: 0.1rem 0 0;
+	}
+
+	.changes-title {
+		margin: 0.9rem 0 0.2rem;
+	}
+
+	.changes-list {
+		container-type: inline-size;
+	}
+
+	/* The days in a column of their own, as wide as the longest ("27 dec. 2025"). */
+	.changes {
+		display: grid;
+		grid-template-columns: max-content minmax(0, 1fr);
+		column-gap: 0.75rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.changes li {
+		display: grid;
+		grid-column: 1 / -1;
+		grid-template-columns: subgrid;
+		padding: 0.2rem 0;
+	}
+
+	/* Little room, as with large text on a phone: the day above its line. */
+	@container (max-width: 14rem) {
+		.changes li {
+			display: block;
+		}
+
+		.changes li > span {
+			display: block;
+		}
 	}
 
 	/* Tall enough to see the streets around it, short enough to scroll past. */

@@ -96,6 +96,8 @@ export type Notice = PushPayload & {
 	kind: NotificationKind;
 	/** The listing it is about; null for a summary of several. */
 	listingId: string | null;
+	/** What a source changed about it, for the in-app list to follow up. */
+	changeId?: string;
 };
 
 /** The part of a notice that is sent to the device. */

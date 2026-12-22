@@ -98,6 +98,7 @@
 	}: Props = $props();
 
 	let { listing, result, hidden, verdict: stamp, isNew, fromAlert, cost, check } = $derived(item);
+	let tooExpensive = $derived(stamp === 'over_budget' || stamp === 'hidden_over_budget');
 	let name = $derived(listingName(listing));
 	/** Its page was asked for and is on its way. */
 	let opening = $derived(
@@ -332,7 +333,7 @@
 			{#if note}
 				<p class="coupon-unstated"><span class="badge muted">{note}</span></p>
 			{/if}
-			{#if isNew || fromAlert || (listing.status === 'viewing_booked' && listing.viewingAt) || stamp || statusStamp}
+			{#if isNew || fromAlert || (listing.status === 'viewing_booked' && listing.viewingAt) || stamp || statusStamp || listing.rentLoweredBy}
 				<div class="stamps">
 					{#if fromAlert}<span class="stamp new">{m.listing_from_alert()}</span>{/if}
 					{#if statusStamp}
@@ -350,6 +351,11 @@
 							})}
 						</span>
 					{/if}
+					{#if listing.rentLoweredBy && !tooExpensive}
+						<span class="stamp good">
+							{m.listing_rent_lowered({ amount: formatNumber(listing.rentLoweredBy) })}
+						</span>
+					{/if}
 					{#if stamp === 'strong_match'}
 						<span class="stamp good" {@attach isNew && landOnce(`${listing.id}:good`)}>
 							{m.listing_strong_match()}
@@ -360,6 +366,12 @@
 						<span class="stamp">{m.listing_hidden_too_far()}</span>
 					{:else if stamp === 'over_budget'}
 						<span class="stamp">{m.listing_over_budget()}</span>
+					{/if}
+					<!-- Lower but not low enough: a fact after the warning, not good news. -->
+					{#if listing.rentLoweredBy && tooExpensive}
+						<span class="stamp status">
+							{m.listing_rent_lowered({ amount: formatNumber(listing.rentLoweredBy) })}
+						</span>
 					{/if}
 				</div>
 			{/if}

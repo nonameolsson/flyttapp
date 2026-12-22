@@ -43,6 +43,8 @@ export type FeedListing = Pick<
 	notInterested: boolean;
 	/** The household's rating after a viewing, for the saved view (spec 7.15). */
 	rating?: RatingMark | null;
+	/** Kronor the rent was lowered by lately (spec 7.2). */
+	rentLoweredBy?: number | null;
 	/** The AI summary's line and how many things to ask about (issue #55). */
 	summary?: { text: string; flags: number } | null;
 };
