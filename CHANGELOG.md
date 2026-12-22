@@ -4,6 +4,16 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Added — Fota en lapp om en ledig bostad
+
+Ser du en lapp om en ledig lägenhet på en dörr eller anslagstavla kan du fota den, så fyller AI i annonsen.
+
+Knappen Fota en lapp finns när du lägger till en annons. Texten på lappen visas bredvid formuläret, så att du kan rätta den innan du sparar, och bilden sparas inte. Tryck på Jag står här för att spara platsen, så syns bostaden på kartan och får restider.
+
+Du hittar sidan med Lägg till högst upp i listan. Det du har skrivit finns kvar om täckningen försvinner, om du lämnar sidan eller läser en text igen, och formuläret fälls ihop när AI har hittat uppgifterna.
+
+Spec: 5.
+
 ## 2026-12-22 — Added — Antal olästa på appens ikon
 
 Appens ikon på hemskärmen visar hur många olästa notiser du har, även när appen är stängd.
