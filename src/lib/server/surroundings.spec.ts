@@ -23,7 +23,7 @@ function database(answers: Record<string, unknown[]>) {
 
 vi.mock('./supabase.ts', () => ({ createAdminClient: () => database({}) }));
 
-const { loadSurroundings, refreshSurroundings } = await import('./surroundings.ts');
+const { loadSurroundings, NotLookedUp, refreshSurroundings } = await import('./surroundings.ts');
 
 const answer = (body: unknown, status = 200) =>
 	vi.fn<typeof fetch>(() => Promise.resolve(new Response(JSON.stringify(body), { status })));
@@ -75,7 +75,7 @@ describe('loadSurroundings', () => {
 	it('uses what is saved without asking', async () => {
 		const fetcher = answer({});
 		const features = [{ kind: 'school', name: null, lines: [[[54.501, 16.5]]] }];
-		const area = await loadSurroundings(saved({ features }), LISTING, fetcher);
+		const area = await loadSurroundings(saved({ features }), LISTING, { fetcher });
 		expect(area!.closeBy.find(({ kinds }) => kinds[0] === 'school')!.nearest!.metres).toBeCloseTo(
 			111,
 			0
@@ -85,11 +85,9 @@ describe('loadSurroundings', () => {
 
 	it('looks a new place up at once', async () => {
 		const fetcher = answer({ elements: [SCHOOL] });
-		const area = await loadSurroundings(
-			saved({ features: null, attempted_at: null }),
-			LISTING,
+		const area = await loadSurroundings(saved({ features: null, attempted_at: null }), LISTING, {
 			fetcher
-		);
+		});
 		expect(area!.closeBy.find(({ kinds }) => kinds[0] === 'school')!.nearest!.kind).toBe('school');
 	});
 
@@ -97,13 +95,24 @@ describe('loadSurroundings', () => {
 		const fetcher = answer({}, 504);
 		const attempted_at = new Date().toISOString();
 		expect(
-			await loadSurroundings(saved({ features: null, attempted_at }), LISTING, fetcher)
+			await loadSurroundings(saved({ features: null, attempted_at }), LISTING, { fetcher })
 		).toBeNull();
 		expect(fetcher).not.toHaveBeenCalled();
 		expect(
-			await loadSurroundings(saved({ features: null, attempted_at: null }), LISTING, fetcher)
+			await loadSurroundings(saved({ features: null, attempted_at: null }), LISTING, { fetcher })
 		).toBeNull();
 		expect(fetcher).toHaveBeenCalledTimes(1);
+	});
+
+	it('looks nothing up for a page fetched ahead of a tap', async () => {
+		const fetcher = answer({ elements: [] });
+		await expect(
+			loadSurroundings(saved({ features: null, attempted_at: null }), LISTING, {
+				fetcher,
+				compute: false
+			})
+		).rejects.toBeInstanceOf(NotLookedUp);
+		expect(fetcher).not.toHaveBeenCalled();
 	});
 
 	it('has nothing for a listing without a position', async () => {
