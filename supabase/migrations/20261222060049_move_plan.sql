@@ -167,9 +167,7 @@ alter table public.notification
 		)
 	);
 
--- The hourly run records the stage too (issue #118). 'surroundings' belongs to
--- issue #198, built at the same time: naming it here lets the two migrations
--- be applied in either order.
+-- The hourly run records the stage too (issue #118).
 alter table public.job_run
 	drop constraint job_run_stage_check,
 	add constraint job_run_stage_check check (stage in (

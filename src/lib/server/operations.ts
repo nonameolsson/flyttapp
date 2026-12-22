@@ -7,6 +7,7 @@ import { runListingConditions, type ConditionRunResult } from './listing-conditi
 import { runListingSummaries, type SummaryRunResult } from './listing-summary.ts';
 import { sendMoveReminders, type MoveReminderRunResult } from './move-reminders.ts';
 import { computeTravelTimes, refreshDefaultPlaces } from './places.ts';
+import { refreshSurroundings, type SurroundingsRunResult } from './surroundings.ts';
 import { computeTransitTimes, type TransitResult } from './transit.ts';
 import { vapidDetails, webPushSender } from './push.ts';
 import { sendQueueReminders, type QueueReminderRunResult } from './queue-reminders.ts';
@@ -326,6 +327,22 @@ export async function runPlaces(
 		outcome.transit = { error: message.slice(0, 1000) };
 	}
 	return outcome;
+}
+
+export type SurroundingsOutcome = SurroundingsRunResult | { error: string };
+
+/** Looks up what is around new listings' homes (spec 7.18), a few per run, by `deadline`. */
+export async function runSurroundings(
+	admin: SupabaseClient<Database>,
+	deadline: number
+): Promise<SurroundingsOutcome> {
+	try {
+		return await refreshSurroundings(admin, { deadline });
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		console.error('Surroundings failed', message);
+		return { error: message.slice(0, 1000) };
+	}
 }
 
 export type ConditionsOutcome =
