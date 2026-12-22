@@ -49,6 +49,7 @@
 		type StatusStep
 	} from '#lib/listings/listing-changes.ts';
 	import { ratingChanges } from '#lib/listings/rating-changes.ts';
+	import MoveSlip from '#lib/move-plan/MoveSlip.svelte';
 	import { addNote, isUnsaved, noteChanges, removeNote } from '#lib/listings/note-changes.ts';
 	import { confirmed, refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import { scoreListing } from '#lib/scoring.ts';
@@ -940,6 +941,24 @@
 		</div>
 	</div>
 
+	{#if data.movePlan || current.status?.status === 'signed'}
+		<!-- Once signed, the move comes first (spec 7.19): the plan, or the offer to make one. -->
+		<div class="moving">
+			<MoveSlip
+				here
+				slip={data.movePlan ?? {
+					kind: 'offer',
+					listing: {
+						id: listing.id,
+						title: listing.title,
+						address: listing.address,
+						type: listing.type
+					}
+				}}
+			/>
+		</div>
+	{/if}
+
 	<section class="group home" aria-labelledby="home-title">
 		<h2 id="home-title">{m.listing_group_home()}</h2>
 		<div class="sheet">
@@ -1431,7 +1450,9 @@
 		<form
 			method="POST"
 			action="?/delete"
-			use:enhance={confirmed(() => m.listing_delete_confirm())}
+			use:enhance={confirmed(() =>
+				data.movePlan ? m.listing_delete_confirm_plan() : m.listing_delete_confirm()
+			)}
 			class="delete"
 		>
 			<button type="submit" class="danger">{m.listing_delete()}</button>
@@ -1483,7 +1504,7 @@
 	.listing-page {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		grid-template-areas: 'head' 'rating' 'gallery' 'tag' 'home' 'money' 'application' 'delete';
+		grid-template-areas: 'head' 'rating' 'gallery' 'tag' 'moving' 'home' 'money' 'application' 'delete';
 		row-gap: 1.25rem;
 		/* A word too long for the screen (enlarged text) breaks instead of widening the page. */
 		overflow-wrap: break-word;
@@ -1505,6 +1526,10 @@
 	.tag-room {
 		grid-area: tag;
 		container: tag / inline-size;
+	}
+
+	.moving {
+		grid-area: moving;
 	}
 
 	.application {
@@ -2282,11 +2307,12 @@
 				'rating application'
 				'gallery application'
 				'tag application'
+				'moving application'
 				'home application'
 				'money application'
 				'delete application'
 				'. application';
-			grid-template-rows: repeat(7, auto) 1fr;
+			grid-template-rows: repeat(8, auto) 1fr;
 			column-gap: 1.5rem;
 		}
 

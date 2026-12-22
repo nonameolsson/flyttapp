@@ -12,6 +12,14 @@ Fältet finns där du sätter betyg på bostaden. Varje förslag visar dina egna
 
 Spec: 7.3, 7.15, 10.
 
+## 2026-12-22 — Added — Flyttplan när kontraktet är skrivet
+
+När en bostad har fått status Kontrakt skrivet kan ni göra en flyttplan: en gemensam checklista med datum för uppsägning, el, flyttanmälan och resten.
+
+Ni svarar på när ni flyttar in och om ni hyr i dag, och appen föreslår datumen. Planen säger hur länge ni betalar dubbel hyra, och ni ändrar som ni vill och väljer vem som gör vad. Flyttas inflyttningsdagen följer datumen med, utom de ni själva har ändrat. Appen påminner innan något ska vara klart, och planen ligger överst bland bostäderna tills flytten är över. Då frågar appen om sökandet är slut, och du kan stänga av dina larm.
+
+Spec: 7.19, 7.3, 7.4, 7.7.
+
 ## 2026-12-22 — Improved — Sidorna öppnas direkt
 
 Flikar, avsnitt och bostäder öppnas i samma stund som du trycker, och bakåt går lika fort.
