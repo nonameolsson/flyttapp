@@ -19,6 +19,10 @@ supabase/config.jsonc
 # Vendored Laws of UX skill (copied from nonameolsson/laws-of-ux)
 .claude/skills/laws-of-ux/
 
+# Vendored Web Interface Guidelines skill (npx skills add refreshes it and its lock)
+.claude/skills/web-design-guidelines/
+skills-lock.json
+
 # DESIGN.md is the map that `impeccable design-compact` writes; Prettier would
 # fold its plain lines into the lists
 DESIGN.md
