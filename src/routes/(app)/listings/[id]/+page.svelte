@@ -378,7 +378,14 @@
 	let compared = $derived(data.rentComparison);
 	let comparisonAnswer = $derived.by(() => {
 		if (!compared) return '';
-		if (compared.state === 'few') return m.rent_compare_few();
+		if (compared.state === 'few') {
+			if (!compared.scb) return m.rent_compare_few();
+			return m.rent_compare_scb({
+				rent: formatNumber(compared.scb.perM2),
+				place: compared.place,
+				median: formatNumber(compared.scb.median)
+			});
+		}
 		if (compared.state === 'error') return m.rent_compare_error();
 		const figures = { rent: formatNumber(compared.perM2), median: formatNumber(compared.median) };
 		if (compared.verdict === 'same') return m.rent_compare_same(figures);
@@ -2162,7 +2169,9 @@
 
 			{#if compared}
 				<Fold
-					title={m.rent_compare_title()}
+					title={compared.state === 'few' && compared.scb
+						? m.rent_compare_scb_title()
+						: m.rent_compare_title()}
 					answer={comparisonAnswer}
 					bind:open={folds.compare}
 					bind:this={compareFold}

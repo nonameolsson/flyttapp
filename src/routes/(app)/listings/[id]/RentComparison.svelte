@@ -9,6 +9,9 @@
 	import type { ListingType } from '#lib/supabase/database.types.ts';
 	import type { PageData } from './$types';
 
+	const SCB_URL =
+		'https://www.scb.se/hitta-statistik/statistik-efter-amne/boende-bebyggelse-och-mark/bostader-och-boende/hyror-i-bostadslagenheter/';
+
 	let {
 		answer,
 		similar,
@@ -69,7 +72,39 @@
 </script>
 
 <div class="compare">
-	{#if answer.state === 'few'}
+	{#if answer.state === 'few' && answer.scb}
+		{@const scb = answer.scb}
+		<p>{m.rent_compare_scb_why({ min: MIN_HOMES, place: answer.place })}</p>
+		<table class="cost-table">
+			<tbody>
+				<tr>
+					<th scope="row">{m.rent_compare_this()}</th>
+					<td>{m.rent_compare_per_m2({ amount: formatNumber(scb.perM2) })}</td>
+				</tr>
+				<tr>
+					<th scope="row">{m.rent_compare_scb_median({ place: answer.place })}</th>
+					<td>{m.rent_compare_per_m2({ amount: formatNumber(scb.median) })}</td>
+				</tr>
+			</tbody>
+		</table>
+
+		{#if scb.contract === 'second_hand'}
+			<p class="sublet">{m.rent_compare_scb_sublet()}</p>
+			<a class="rules-link" href="#money" onclick={onrules}>{m.rent_compare_sublet_link()}</a>
+		{/if}
+
+		<p class="muted basis">
+			{m.rent_compare_scb_basis({
+				year: String(scb.year),
+				place: answer.place,
+				margin: formatNumber(scb.margin)
+			})}
+		</p>
+		<p class="muted basis">{m.rent_compare_scb_note()}</p>
+		<a class="small" href={SCB_URL} target="_blank" rel="noopener noreferrer external">
+			{m.rent_compare_scb_link()} ↗
+		</a>
+	{:else if answer.state === 'few'}
 		<p>{m.rent_compare_few_detail({ min: MIN_HOMES, place: answer.place })}</p>
 	{:else if answer.state === 'error'}
 		<p>{m.rent_compare_error_detail()}</p>
@@ -145,6 +180,10 @@
 
 	table {
 		font-size: 1rem;
+	}
+
+	p + table {
+		margin-top: 0.6rem;
 	}
 
 	h4 {

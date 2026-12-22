@@ -123,6 +123,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   from the town table. The listing page's two rows are `RentComparison.svelte`
   and `RentRules.svelte` (which rent rule applies to a second-hand home; read
   the laws before changing it).
+  With too few alike homes the row shows SCB's median rent per m² in the
+  municipality (`src/lib/rent-scb.ts`, built by `scripts/rents/build-scb.mjs`
+  and renewed each October), with no verdict.
 - `src/lib/server/sources/`: one adapter per listing source, mapping into the
   common listing model; `index.ts` runs them for `/api/fetch-listings` once per
   distinct area key and saves each household's share through the
