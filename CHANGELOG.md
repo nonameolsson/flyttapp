@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Fixed — Byt person under Ekonomi på datorn
+
+Under Ekonomi > Om er visar flikarna med era namn nu en person i taget även på datorn, som de redan gör i telefonen.
+
+Länken Fyll i nedan i checklistan öppnar också rätt person. Sparades något inte står det Inte sparat på personens flik, även när du har bytt till den andra.
+
+Spec: 7.5. Page: /finances.
+
 ## 2026-12-22 — Added — Vad hyresgäster i kommunen betalar
 
 Finns det för få liknande bostäder att jämföra hyran med visar bostaden nu SCB:s mittvärde för hyresgäster i kommunen per kvadratmeter.

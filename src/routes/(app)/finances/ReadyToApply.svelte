@@ -29,7 +29,8 @@
 		checks,
 		gaps,
 		missingText,
-		nameOf
+		nameOf,
+		onpick
 	}: {
 		members: { id: string; display_name: string | null; email: string }[];
 		finances: FinanceProfileRow[];
@@ -37,6 +38,8 @@
 		gaps: Map<string, FinanceGap[]>;
 		missingText: (list: FinanceGap[]) => string;
 		nameOf: (member: { display_name: string | null; email: string }) => string;
+		/** A link leads to this member's sheet, which must show before the page can scroll to it. */
+		onpick: (memberId: string) => void;
 	} = $props();
 
 	const locale = getLocale();
@@ -191,7 +194,9 @@
 				<h3 class:email={!person.display_name}>{nameOf(person)}</h3>
 				{#if missing.length > 0}
 					<p class="small ready-gaps">
-						<a href="#member-{member.userId}">{m.application_profile_gaps()}</a>
+						<a href="#member-{member.userId}" onclick={() => onpick(member.userId)}>
+							{m.application_profile_gaps()}
+						</a>
 						<span class="muted">{missingText(missing)}</span>
 					</p>
 				{/if}
