@@ -5,8 +5,13 @@
 	import { formatNumber, formatTime } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { FACINGS, isFacing, possibleSun, SUN_TIME_ZONE, type Facing } from '#lib/sun.ts';
-	import { CLOSE_BY_RADIUS_M, NOISE_RADIUS_M, type AreaProfile } from '#lib/surroundings.ts';
-	import { distanceText, facingLabel, kindLabel, monthLabel } from './labels.ts';
+	import {
+		CLOSE_BY_LINES,
+		CLOSE_BY_RADIUS_M,
+		NOISE_RADIUS_M,
+		type AreaProfile
+	} from '#lib/surroundings.ts';
+	import { distanceText, facingLabel, kindLabel, lineLabel, monthLabel } from './labels.ts';
 
 	type Props = {
 		listingId: string;
@@ -48,84 +53,6 @@
 		}
 	}
 </script>
-
-{#await profile}
-	<p class="muted small" role="status">{m.area_loading()}</p>
-{:then area}
-	{#if area}
-		<h4>{m.area_close_title()}</h4>
-		<table>
-			<thead class="visually-hidden">
-				<tr>
-					<th scope="col">{m.area_col_place()}</th>
-					<th scope="col">{m.area_col_distance()}</th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each area.closeBy as line (line.kinds[0])}
-					<tr>
-						<th scope="row">
-							{line.nearest
-								? kindLabel[line.nearest.kind]()
-								: line.kinds.map((kind) => kindLabel[kind]()).join(` ${m.area_or()} `)}
-							{#if line.nearest?.name}
-								<span class="detail">{line.nearest.name}</span>
-							{/if}
-						</th>
-						{#if line.nearest}
-							<td>{distanceText(line.nearest.metres)}</td>
-						{:else}
-							<td class="quiet">{m.area_none_on_map()}</td>
-						{/if}
-					</tr>
-				{/each}
-			</tbody>
-		</table>
-		<p class="muted small">
-			{m.area_close_hint({ distance: distanceText(CLOSE_BY_RADIUS_M) })}
-		</p>
-
-		<h4>{m.area_noise_title()}</h4>
-		{#if area.noise.length > 0}
-			<ul>
-				{#each area.noise as source (source.kind)}
-					<li>
-						{m.area_noise_away({
-							what: kindLabel[source.kind](),
-							distance: distanceText(source.metres)
-						})}
-						{#if source.name}<span class="muted small">{source.name}</span>{/if}
-					</li>
-				{/each}
-			</ul>
-		{/if}
-		{#if !area.noise.some((source) => source.kind !== 'bar')}
-			<p>{m.area_noise_none({ distance: distanceText(NOISE_RADIUS_M) })}</p>
-		{/if}
-		<p class="muted small">
-			{m.area_noise_hint()}
-			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
-			<a class="tap" href={NOISE_SERVICE} target="_blank" rel="noopener noreferrer">
-				{m.area_noise_link()} ↗
-			</a>
-		</p>
-		<p class="muted small">
-			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
-			<a
-				class="tap"
-				href="https://www.openstreetmap.org/copyright"
-				target="_blank"
-				rel="noopener noreferrer"
-			>
-				{m.area_credit()}
-			</a>
-		</p>
-	{:else}
-		<p class="muted small" role="status">{m.area_unavailable()}</p>
-	{/if}
-{:catch}
-	<p class="muted small" role="status">{m.area_unavailable()}</p>
-{/await}
 
 <h4>{m.area_sun_title()}</h4>
 <label>
@@ -175,6 +102,94 @@
 </div>
 <p class="muted small">{m.area_sun_hint()}</p>
 
+{#snippet closeBy(lines: AreaProfile['closeBy'], loading: boolean)}
+	<h4>{m.area_close_title()}</h4>
+	<table aria-hidden={loading}>
+		<thead class="visually-hidden">
+			<tr>
+				<th scope="col">{m.area_col_place()}</th>
+				<th scope="col">{m.area_col_distance()}</th>
+			</tr>
+		</thead>
+		<tbody>
+			{#each lines as { kinds, nearest } (kinds[0])}
+				<tr>
+					<th scope="row">
+						{nearest ? kindLabel[nearest.kind]() : lineLabel(kinds)}
+						{#if nearest?.name}
+							<span class="detail">{nearest.name}</span>
+						{:else if loading}
+							<!-- Most lines get a name: hold its place, so the page does not jump. -->
+							<span class="detail">&nbsp;</span>
+						{/if}
+					</th>
+					<td>
+						{#if nearest}
+							{distanceText(nearest.metres)}
+						{:else if !loading}
+							<span class="badge muted">{m.area_none_on_map()}</span>
+						{/if}
+					</td>
+				</tr>
+			{/each}
+		</tbody>
+	</table>
+{/snippet}
+
+{#await profile}
+	{@render closeBy(
+		CLOSE_BY_LINES.map((kinds) => ({ kinds, nearest: null })),
+		true
+	)}
+	<div class="wait">
+		<p class="muted small" role="status">{m.area_loading()}</p>
+	</div>
+{:then area}
+	{#if area}
+		{@render closeBy(area.closeBy, false)}
+		<p class="muted small">
+			{m.area_close_hint({ distance: distanceText(CLOSE_BY_RADIUS_M) })}
+		</p>
+
+		<h4>{m.area_noise_title()}</h4>
+		{#if area.noise.length > 0}
+			<ul>
+				{#each area.noise as source (source.kind)}
+					<li>
+						{m.area_noise_away({
+							what: kindLabel[source.kind](),
+							distance: distanceText(source.metres)
+						})}
+						{#if source.name}<span class="muted small">{source.name}</span>{/if}
+					</li>
+				{/each}
+			</ul>
+		{/if}
+		{#if !area.noise.some((source) => source.kind !== 'bar')}
+			<p>{m.area_noise_none({ distance: distanceText(NOISE_RADIUS_M) })}</p>
+		{/if}
+		<p class="muted small">{m.area_noise_hint()}</p>
+		<ul class="links small">
+			<li>
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
+				<a href={NOISE_SERVICE} target="_blank" rel="noopener noreferrer">
+					{m.area_noise_link()} ↗
+				</a>
+			</li>
+			<li>
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
+				<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
+					{m.area_credit()}
+				</a>
+			</li>
+		</ul>
+	{:else}
+		<p class="muted small" role="status">{m.area_unavailable()}</p>
+	{/if}
+{:catch}
+	<p class="muted small" role="status">{m.area_unavailable()}</p>
+{/await}
+
 <style>
 	h4 {
 		margin: 1.25rem 0 0.35rem;
@@ -198,13 +213,12 @@
 		text-align: left;
 		font-weight: normal;
 		vertical-align: baseline;
-		overflow-wrap: anywhere;
+		overflow-wrap: break-word;
 	}
 
 	tbody td {
 		padding-left: 0.75rem;
 		text-align: right;
-		white-space: nowrap;
 	}
 
 	.quiet {
@@ -216,6 +230,42 @@
 		display: block;
 		font-size: 0.8rem;
 		color: var(--color-muted);
+	}
+
+	/* With much enlarged text there is no room for two columns. */
+	@container (max-width: 14rem) {
+		tbody tr,
+		tbody th,
+		tbody td {
+			display: block;
+		}
+
+		tbody th {
+			padding-bottom: 0;
+			border-bottom: none;
+		}
+
+		tbody td {
+			padding: 0 0 0.35rem;
+			text-align: left;
+		}
+	}
+
+	/* About as tall as the hint and the noise lines that follow. */
+	.wait {
+		min-height: 15rem;
+	}
+
+	.links {
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: 1.5rem;
+	}
+
+	.links a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
 	}
 
 	ul {

@@ -930,8 +930,14 @@
 					<p class="warning small" role="status">{m.error_generic()}</p>
 				{/await}
 			</div>
-			{#if listing.lat !== null && listing.lng !== null}
+			{#if listing.description}
 				<div class="part">
+					<h3 class="visually-hidden">{m.listing_description_title()}</h3>
+					<p class="description" lang={listingLang}>{listing.description}</p>
+				</div>
+			{/if}
+			{#if listing.lat !== null && listing.lng !== null}
+				<div class="part area">
 					<h3>{m.area_title()}</h3>
 					<AboutArea
 						listingId={listing.id}
@@ -939,12 +945,6 @@
 						lng={listing.lng}
 						profile={data.surroundings}
 					/>
-				</div>
-			{/if}
-			{#if listing.description}
-				<div class="part">
-					<h3 class="visually-hidden">{m.listing_description_title()}</h3>
-					<p class="description" lang={listingLang}>{listing.description}</p>
 				</div>
 			{/if}
 		</div>
@@ -1899,6 +1899,11 @@
 	.part {
 		margin: 0;
 		padding: 1rem;
+	}
+
+	/* The area's tables follow their own width (AboutArea.svelte). */
+	.area {
+		container-type: inline-size;
 	}
 
 	.part + .part,

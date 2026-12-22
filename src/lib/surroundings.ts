@@ -214,7 +214,8 @@ export type AreaProfile = {
 	noise: Nearest<NoiseKind>[];
 };
 
-const CLOSE_BY_LINES: CloseByKind[][] = [
+/** The lines the page shows, also while the map data is on its way. */
+export const CLOSE_BY_LINES: CloseByKind[][] = [
 	['preschool'],
 	['school'],
 	['grocery'],

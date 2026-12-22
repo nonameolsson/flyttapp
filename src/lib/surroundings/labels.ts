@@ -33,8 +33,13 @@ export const monthLabel: Record<SunMonth, () => string> = {
 	december: m.area_sun_december
 };
 
+/** A line's name while nothing is found for it: a park or a beach share one. */
+export function lineLabel(kinds: readonly CloseByKind[]): string {
+	return kinds.length > 1 ? m.area_kind_park_or_beach() : kindLabel[kinds[0]]();
+}
+
 /** "120 m" or "1,2 km". */
 export function distanceText(metres: number): string {
 	const { unit, value } = roundDistance(metres);
-	return `${formatNumber(value)} ${unit}`;
+	return `${formatNumber(value)}\u00a0${unit}`;
 }
