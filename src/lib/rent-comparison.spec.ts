@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rentComparison } from './rent-comparison.ts';
+import { SCB_RENT_YEAR, SCB_RENTS, SCB_WITHOUT_RENT } from './rent-scb.ts';
 
 const listing = {
 	type: 'apartment',
@@ -65,9 +66,33 @@ describe('rentComparison', () => {
 		expect(compared({ rooms: null }).rooms).toBeNull();
 	});
 
-	it('says when there are too few homes, and when the read failed', () => {
-		expect(rentComparison(listing, undefined)).toEqual({ state: 'few', place: 'Simrishamn' });
-		expect(rentComparison(listing, null)).toEqual({ state: 'few', place: 'Simrishamn' });
+	it('stands SCB’s figure in when there are too few homes', () => {
+		const [median, margin] = SCB_RENTS.Simrishamn;
+		const few = {
+			state: 'few',
+			place: 'Simrishamn',
+			scb: { perM2: 118, median, margin, year: SCB_RENT_YEAR, contract: 'second_hand' }
+		};
+		// Nothing more: no percent and no verdict comes from this figure.
+		expect(rentComparison(listing, undefined)).toEqual(few);
+		expect(rentComparison(listing, null)).toEqual(few);
+		expect(rentComparison({ ...listing, type: 'house' }, null)).toEqual(few);
+	});
+
+	it('says only that there are too few where SCB’s figure does not fit', () => {
+		expect(rentComparison({ ...listing, type: 'room' }, null)).toEqual({
+			state: 'few',
+			place: 'Simrishamn'
+		});
+		for (const municipality of [...SCB_WITHOUT_RENT, 'Ingenstans']) {
+			expect(rentComparison({ ...listing, municipality }, null)).toEqual({
+				state: 'few',
+				place: municipality
+			});
+		}
+	});
+
+	it('says when the read failed', () => {
 		expect(rentComparison(listing, undefined, true)).toEqual({ state: 'error' });
 	});
 

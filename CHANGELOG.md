@@ -11,6 +11,13 @@ Under Ekonomi > Om er visar flikarna med era namn nu en person i taget även på
 Länken Fyll i nedan i checklistan öppnar också rätt person. Sparades något inte står det Inte sparat på personens flik, även när du har bytt till den andra.
 
 Spec: 7.5. Page: /finances.
+## 2026-12-22 — Added — Vad hyresgäster i kommunen betalar
+
+Finns det för få liknande bostäder att jämföra hyran med visar bostaden nu SCB:s mittvärde för hyresgäster i kommunen per kvadratmeter.
+
+Siffran kommer från SCB och är bara en grov hållpunkt: den gäller vad hyresgäster betalar i dag, inte vad nya annonser begär, och alla storlekar räknas ihop. Den säger inte om hyran är för hög eller för låg och påverkar inte poängen.
+
+Spec: 7.2. PR: #263.
 
 ## 2026-12-22 — Improved — Inkomsten mot hyran, utan omdöme
 
