@@ -353,6 +353,7 @@
 	// The photo itself stays in this page's memory, to compare the reading with.
 	let notePhoto = $state.raw<Blob | null>(null);
 	let photoUrl = $state<string | null>(null);
+	let noteButton: HTMLButtonElement | undefined = $state();
 	let photoViewer: { open: (at: number) => void } | undefined = $state();
 	$effect(() => {
 		const address = notePhoto && URL.createObjectURL(notePhoto);
@@ -1076,6 +1077,7 @@
 				<button
 					type="button"
 					class="note-photo"
+					bind:this={noteButton}
 					aria-haspopup="dialog"
 					aria-label={m.new_listing_photo_show()}
 					onclick={() => photoViewer?.open(0)}
@@ -1629,7 +1631,12 @@
 
 <!-- Full screen, so two fingers can enlarge small handwriting. -->
 {#if photoUrl}
-	<PhotoViewer bind:this={photoViewer} images={[photoUrl]} title={m.new_listing_photo_title()} />
+	<PhotoViewer
+		bind:this={photoViewer}
+		images={[photoUrl]}
+		title={m.new_listing_photo_title()}
+		small={() => noteButton?.querySelector('img')}
+	/>
 {/if}
 
 <style>
