@@ -150,27 +150,31 @@
 								})}
 								· {invitation.kind === 'account'
 									? m.admin_invitation_kind_account()
-									: m.admin_invitation_kind_row()}
+									: invitation.kind === 'asked'
+										? m.admin_invitation_kind_asked()
+										: m.admin_invitation_kind_row()}
 							</span>
 						</span>
 						<span class="invitation-actions">
-							<form
-								method="POST"
-								action="?/resendInvitation"
-								use:enhance={submitting(`resend-${key}`)}
-								class="inline"
-							>
-								<input type="hidden" name="email" value={invitation.email} />
-								<input type="hidden" name="household" value={household.id} />
-								<button
-									type="submit"
-									class="link"
-									disabled={pending === `resend-${key}`}
-									aria-label={m.admin_invitation_resend_named({ email: invitation.email })}
+							{#if invitation.kind !== 'asked'}
+								<form
+									method="POST"
+									action="?/resendInvitation"
+									use:enhance={submitting(`resend-${key}`)}
+									class="inline"
 								>
-									{m.admin_invitation_resend()}
-								</button>
-							</form>
+									<input type="hidden" name="email" value={invitation.email} />
+									<input type="hidden" name="household" value={household.id} />
+									<button
+										type="submit"
+										class="link"
+										disabled={pending === `resend-${key}`}
+										aria-label={m.admin_invitation_resend_named({ email: invitation.email })}
+									>
+										{m.admin_invitation_resend()}
+									</button>
+								</form>
+							{/if}
 							<form
 								method="POST"
 								action="?/cancelInvitation"

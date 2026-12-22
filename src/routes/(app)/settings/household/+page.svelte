@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import InvitationCard from '#lib/household/InvitationCard.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
@@ -55,6 +56,18 @@
 
 <h1>{m.household_title()}</h1>
 
+{#if data.invitation}
+	<InvitationCard
+		invitation={data.invitation}
+		currentHousehold={data.household.name}
+		error={form && 'invitationError' in form ? form.invitationError : null}
+	/>
+{:else if form && 'invitationError' in form && form.invitationError}
+	<p class="error" role="alert">{form.invitationError}</p>
+{:else if form && 'invitationDeclined' in form}
+	<p class="success" role="status">{m.invitation_declined()}</p>
+{/if}
+
 <section class="manifest" aria-labelledby="household-name">
 	<header class="manifest-head">
 		<h2 id="household-name" class="manifest-title">{data.household.name}</h2>
@@ -103,11 +116,14 @@
 									member.email
 								)}{/if}
 						</p>
-						{#if isYou}<span class="stamp status">{m.household_you()}</span>{/if}
+						{#if isYou}<span class="stamp status">{m.household_you()}</span>
+						{:else if member.waitingSince}
+							<span class="stamp status">{m.household_waiting()}</span>
+						{/if}
 					</div>
 					{#if member.display_name}
 						<p class="seat-meta email">{@render email(member.email)}</p>
-					{:else}
+					{:else if !member.waitingSince}
 						<p class="seat-meta">
 							<span class="badge muted">{m.household_no_name()}</span>
 							{#if isYou}
@@ -115,7 +131,56 @@
 							{/if}
 						</p>
 					{/if}
-					{#if !isYou}
+					{#if member.waitingSince}
+						<p class="seat-meta">
+							{m.household_invited()}
+							<span class="carbon">{formatDate(member.waitingSince)}</span>
+						</p>
+						<p class="seat-note">{m.household_waiting_note()}</p>
+						<div class="seat-actions">
+							<form
+								method="POST"
+								action="?/resend"
+								use:enhance={submitting(`resend-${member.id}`)}
+								class="inline"
+							>
+								<input type="hidden" name="id" value={member.id} />
+								<button
+									type="submit"
+									class="link seat-action"
+									aria-label={m.household_resend_to({ email: member.email })}
+									disabled={pending === `resend-${member.id}`}
+								>
+									{pending === `resend-${member.id}` ? m.household_sending() : m.household_resend()}
+								</button>
+							</form>
+							<form
+								method="POST"
+								action="?/withdraw"
+								use:enhance={submitting(`withdraw-${member.id}`)}
+								class="inline"
+							>
+								<input type="hidden" name="id" value={member.id} />
+								<button
+									type="submit"
+									class="link seat-action"
+									aria-label={m.household_cancel_invitation_to({ email: member.email })}
+									disabled={pending === `withdraw-${member.id}`}
+								>
+									{pending === `withdraw-${member.id}`
+										? m.household_cancelling()
+										: m.household_cancel_invitation()}
+								</button>
+							</form>
+						</div>
+						{#if form && 'waitingId' in form && form.waitingId === member.id}
+							{#if 'waitingError' in form}
+								<p class="error" role="alert">{form.waitingError}</p>
+							{:else if 'waitingSent' in form}
+								<p class="success" role="status">{form.waitingSent}</p>
+							{/if}
+						{/if}
+					{:else if !isYou}
 						{@const name = member.display_name || member.email}
 						<form
 							method="POST"
@@ -232,6 +297,9 @@
 			{m.household_invitation_cancelled({ email: form.cancelledEmail })}
 		</p>
 	{/if}
+	{#if form && 'withdrawn' in form && form.withdrawn}
+		<p role="status" class="success manifest-foot">{form.withdrawn}</p>
+	{/if}
 	{#if form && 'removed' in form && form.removed}
 		<p role="status" class="success manifest-foot">{m.household_member_removed()}</p>
 	{/if}
@@ -265,3 +333,11 @@
 		</form>
 	</details>
 </section>
+
+<style>
+	.seat-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1.25rem;
+	}
+</style>

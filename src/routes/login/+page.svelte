@@ -87,10 +87,13 @@
 			{#if error}<p class="error" role="alert">{error}</p>{/if}
 			<button type="submit">{m.login_with_password()}</button>
 			<button type="submit" formaction="?/send" class="link">{m.login_send_link_instead()}</button>
+			<button type="submit" formaction="?/forgot" class="link">{m.login_forgot_password()}</button>
 		</form>
 		<p>{m.login_no_account()} <a href={resolve('/signup')}>{m.signup_title()}</a></p>
 	{:else}
-		<p role="status">{m.login_link_sent({ email })}</p>
+		<p role="status">
+			{form && 'forgot' in form ? m.login_forgot_sent({ email }) : m.login_link_sent({ email })}
+		</p>
 		<details open={Boolean(form?.error)}>
 			<summary>{m.login_have_code()}</summary>
 			<form method="POST" action="?/verify" use:enhance>

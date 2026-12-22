@@ -19,7 +19,7 @@ vocabulary for features; refer to them in issues, PRs and commits.
 The app foundation is in place: SvelteKit + TypeScript scaffold, Supabase
 schema with row-level security, email sign-in with open sign-up (spec 7.1),
 households of two members (a member can remove the other or leave;
-`leave_household()`, wrapped by `src/lib/server/household.ts`, which notifies the member who stays; the person who goes sees why on `/onboarding`, from `profile.left_household_*`; delete their own account, `src/lib/server/account.ts`; and download their data, `export_my_data()`), and per-user settings. On top of it: listings (manual entry with
+`leave_household()`, wrapped by `src/lib/server/household.ts`, which notifies the member who stays; the person who goes sees why on `/onboarding`, from `profile.left_household_*`; delete their own account, `src/lib/server/account.ts`; and download their data, `export_my_data()`). An invited person counts as a member from the moment the email is sent and shows as waiting until they sign in (`household_waiting_members()`); someone with a household of their own is asked in the app instead (`my_household_invitation()`, `InvitationCard.svelte`), and per-user settings. On top of it: listings (manual entry with
 Facebook paste, hourly fetching from Qasa and Simrishamns Bostäder) and
 per-user scoring with sliders, and status tracking, shared notes and "not
 interested" per listing (spec 7.3). That completes milestone 1 (spec section

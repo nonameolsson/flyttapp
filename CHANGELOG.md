@@ -4,6 +4,22 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Added — Bjud in någon som redan har ett hushåll
+
+Den du bjuder in kan nu gå med även om hen redan har ett eget hushåll, och svarar själv på frågan i appen.
+
+Innan hen går med står det vad som händer med det gamla hushållet. En inbjuden som inte har loggat in än visas som väntande under Inställningar > Hushåll. Där kan du skicka mejlet igen eller dra tillbaka inbjudan.
+
+Spec: 7.1. Page: /settings/household.
+
+## 2026-12-22 — Improved — Glömt lösenordet och utloggning
+
+Har du glömt lösenordet får du en länk från inloggningssidan som leder direkt till att välja ett nytt.
+
+Loggar du ut gäller det nu bara enheten du använder, inte alla. Vill du logga ut överallt, till exempel om du har tappat telefonen, finns det under Inställningar > Konto.
+
+Spec: 7.1. Page: /settings/account.
+
 ## 2026-12-22 — Fixed — Mejl till den som läggs till i hushållet
 
 Lägger du till någon som har ett konto men aldrig har loggat in får hen nu ett mejl med en länk in i appen.

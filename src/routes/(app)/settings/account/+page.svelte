@@ -56,6 +56,20 @@
 
 	let showPasswords = $state(false);
 
+	// From "Forgot password?" on the sign-in page: straight to the new password.
+	let choosePassword = $state(false);
+	let newPassword: HTMLInputElement | undefined = $state();
+	afterNavigate(() => {
+		if (page.url.searchParams.get('password') !== 'new') return;
+		choosePassword = true;
+		void replaceState(resolve('/(app)/settings/account'), page.state);
+	});
+	$effect(() => {
+		if (!choosePassword) return;
+		const opened = setTimeout(() => newPassword?.focus());
+		return () => clearTimeout(opened);
+	});
+
 	// Back from a replay of the setup steps: say it is done, once.
 	let replayDone = $state(false);
 	afterNavigate(() => {
@@ -153,6 +167,9 @@
 <!-- Near the top: a phone's top bar has no sign-out. -->
 <form method="POST" action="/logout" class="sign-out">
 	<button type="submit" class="secondary">{m.nav_sign_out()}</button>
+	<button type="submit" class="link" name="everywhere" value="on">
+		{m.sign_out_everywhere()}
+	</button>
 </form>
 
 <details
@@ -202,13 +219,17 @@
 
 <details
 	class="card collapsible"
-	open={Boolean(passwordProblem) || (form && 'passwordSaved' in form) || undefined}
+	data-instant={choosePassword || undefined}
+	open={choosePassword ||
+		Boolean(passwordProblem) ||
+		(form && 'passwordSaved' in form) ||
+		undefined}
 >
 	<summary>
 		<h2>{m.password_title()}</h2>
 		<span class="badge muted">{m.password_optional()}</span>
 	</summary>
-	<p class="muted">{m.password_intro()}</p>
+	<p class="muted">{choosePassword ? m.password_choose_new() : m.password_intro()}</p>
 	<form method="POST" action="?/password" use:enhance>
 		<!-- Lets password managers save the password for the right account. -->
 		<input
@@ -223,6 +244,7 @@
 			<label for="f-password">{m.password_new()}</label>
 			<input
 				id="f-password"
+				bind:this={newPassword}
 				type={showPasswords ? 'text' : 'password'}
 				name="password"
 				autocomplete="new-password"

@@ -8,11 +8,22 @@ vi.mock('$app/env/private', () => env);
 type Sent = { error: { code: string; message: string } | null };
 const inviteUserByEmail =
 	vi.fn<(email: string, options: { redirectTo: string }) => Promise<Sent>>();
+const deleteUser = vi.fn<(id: string) => Promise<{ error: { message: string } | null }>>();
+const insert = vi.fn<(row: object) => Promise<{ error: null }>>();
 vi.mock('#lib/server/supabase.ts', () => ({
-	createAdminClient: () => ({ auth: { admin: { inviteUserByEmail } } })
+	createAdminClient: () => ({
+		auth: { admin: { inviteUserByEmail, deleteUser } },
+		from: () => ({ ...one({ id: 'invited', language: 'en' }), insert })
+	})
 }));
 
-const { inviteMember } = await import('./invite.ts');
+/** A query that ends in one row. */
+const one = (row: object) => {
+	const single = () => Promise.resolve({ data: row, error: null });
+	return { select: () => ({ single, eq: () => ({ single }) }) };
+};
+
+const { inviteMember, resendInvitation, withdrawInvitation } = await import('./invite.ts');
 const { m } = await import('#lib/paraglide/messages.js');
 
 const EMAIL = 'alex@example.com';
@@ -31,6 +42,8 @@ function locals(result: 'joined' | 'invited') {
 beforeEach(() => {
 	env.SUPABASE_SECRET_KEY = 'test-key';
 	inviteUserByEmail.mockReset().mockResolvedValue({ error: null });
+	deleteUser.mockReset().mockResolvedValue({ error: null });
+	insert.mockReset().mockResolvedValue({ error: null });
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -83,5 +96,69 @@ describe('inviteMember, for a new address', () => {
 		const { locals: l, cancel } = locals('invited');
 		expect(await inviteMember(l, EMAIL, ORIGIN)).toMatchObject({ ok: false, status: 502 });
 		expect(cancel).toHaveBeenCalledOnce();
+	});
+});
+
+describe('inviteMember, for someone with a household of their own', () => {
+	it('asks them in the app, in their language, and sends no email', async () => {
+		const l = {
+			user: { id: 'me' },
+			supabase: {
+				rpc: vi.fn().mockResolvedValue({ data: 'asked', error: null }),
+				from: (table: string) =>
+					one(table === 'household' ? { name: 'Hemma' } : { display_name: 'Sam' })
+			}
+		} as unknown as App.Locals;
+		expect(await inviteMember(l, EMAIL, ORIGIN)).toEqual({
+			ok: true,
+			message: m.household_invite_asked({ email: EMAIL })
+		});
+		expect(insert).toHaveBeenCalledWith(
+			expect.objectContaining({
+				user_id: 'invited',
+				title: m.invitation_title({ name: 'Sam', household: 'Hemma' }, { locale: 'en' }),
+				url: '/settings/household'
+			})
+		);
+		expect(inviteUserByEmail).not.toHaveBeenCalled();
+	});
+});
+
+describe('a member who has not signed in yet', () => {
+	function waiting(ids: string[]) {
+		const rpc = vi.fn((name: string) =>
+			Promise.resolve({
+				data: name === 'household_waiting_members' ? ids.map((user_id) => ({ user_id })) : null,
+				error: null
+			})
+		);
+		return {
+			rpc,
+			locals: { supabase: { rpc, from: () => one({ email: EMAIL }) } } as unknown as App.Locals
+		};
+	}
+
+	it('gets the email again', async () => {
+		expect(await resendInvitation(waiting(['new']).locals, 'new', ORIGIN)).toEqual({
+			ok: true,
+			message: m.household_invite_sent({ email: EMAIL })
+		});
+		expect(inviteUserByEmail).toHaveBeenCalledOnce();
+	});
+
+	it('is taken out, and the unused account is deleted, on a withdrawal', async () => {
+		const { locals: l, rpc } = waiting(['new']);
+		expect(await withdrawInvitation(l, 'new')).toMatchObject({ ok: true });
+		expect(rpc).toHaveBeenCalledWith('remove_household_member', { p_user_id: 'new' });
+		expect(deleteUser).toHaveBeenCalledWith('new');
+	});
+
+	it('never touches the account of someone who has signed in', async () => {
+		const { locals: l, rpc } = waiting([]);
+		expect(await withdrawInvitation(l, 'used')).toMatchObject({ ok: false, status: 404 });
+		expect(await resendInvitation(l, 'used', ORIGIN)).toMatchObject({ ok: false, status: 404 });
+		expect(rpc).not.toHaveBeenCalledWith('remove_household_member', expect.anything());
+		expect(deleteUser).not.toHaveBeenCalled();
+		expect(inviteUserByEmail).not.toHaveBeenCalled();
 	});
 });
