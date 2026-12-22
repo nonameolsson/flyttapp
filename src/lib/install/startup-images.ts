@@ -8,10 +8,16 @@
 
 export type StartupScreen = { width: number; height: number; ratio: number };
 
-/** iPhone screens, upright, in CSS pixels, from the smallest. */
+/**
+ * iPhone screens, upright, in CSS pixels, from the smallest. With Larger Text
+ * under Display Zoom an iPhone says that it is a smaller one.
+ */
 export const STARTUP_SCREENS: StartupScreen[] = [
+	{ width: 320, height: 568, ratio: 2 }, // SE and 8 with Larger Text
+	{ width: 320, height: 693, ratio: 3 }, // the 5.4 to 6.3 inch ones with Larger Text
 	{ width: 375, height: 667, ratio: 2 }, // SE (2nd and 3rd), 8
-	{ width: 375, height: 812, ratio: 3 }, // 12 mini, 13 mini, X, XS, 11 Pro
+	{ width: 375, height: 812, ratio: 2 }, // XR and 11 with Larger Text
+	{ width: 375, height: 812, ratio: 3 }, // 12 mini, 13 mini, X, XS, 11 Pro; the largest with Larger Text
 	{ width: 390, height: 844, ratio: 3 }, // 12, 13, 14, 16e, 17e
 	{ width: 393, height: 852, ratio: 3 }, // 14 Pro, 15, 15 Pro, 16
 	{ width: 402, height: 874, ratio: 3 }, // 16 Pro, 17, 17 Pro, 18 Pro
@@ -21,7 +27,6 @@ export const STARTUP_SCREENS: StartupScreen[] = [
 	{ width: 428, height: 926, ratio: 3 }, // 12 Pro Max, 13 Pro Max, 14 Plus
 	{ width: 430, height: 932, ratio: 3 }, // 14 Pro Max, 15 Plus, 15 Pro Max, 16 Plus
 	{ width: 440, height: 956, ratio: 3 }, // 16 Pro Max, 17 Pro Max, 18 Pro Max
-	// Worked out from Apple's pixel counts and WebKit's page widths, not tried.
 	{ width: 466, height: 678, ratio: 3 }, // Duo, closed
 	{ width: 669, height: 951, ratio: 3 } // Duo, open
 ];
@@ -34,3 +39,13 @@ export const startupImage = ({ width, height, ratio }: StartupScreen): string =>
 export const startupMedia = ({ width, height, ratio }: StartupScreen): string =>
 	`(device-width: ${width}px) and (device-height: ${height}px)` +
 	` and (-webkit-device-pixel-ratio: ${ratio}) and (orientation: portrait)`;
+
+/**
+ * The links that go in every page's head (src/app.html). Written by the server
+ * (hooks.server.ts), so the browser needs no code for them.
+ */
+export const startupLinks = (): string =>
+	STARTUP_SCREENS.map(
+		(screen) =>
+			`<link rel="apple-touch-startup-image" media="${startupMedia(screen)}" href="${startupImage(screen)}" />`
+	).join('');

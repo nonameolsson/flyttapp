@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Öppnar du Flyttapp från hemskärmen möts du av husnyckeln i stället för en vit sida medan appen startar.
 
-Har du redan appen på en iPhone behöver du ta bort den från hemskärmen och lägga till den igen för att få startbilden. Då behöver du också logga in och slå på notiser på nytt. På Android kommer den av sig själv, men det kan ta några dagar.
+Har du redan appen på en iPhone behöver du ta bort den från hemskärmen och lägga till den igen för att få startbilden. Se först till att allt du har skrivit eller fotat är sparat, för det som bara finns i telefonen försvinner. Sedan loggar du in och slår på notiser på nytt. På Android kommer den av sig själv, men det kan ta några dagar.
 
 Spec: 9.
 

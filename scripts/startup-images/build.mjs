@@ -8,11 +8,12 @@
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { crc32, deflateSync } from 'node:zlib';
 import { STARTUP_SCREENS, startupImage } from '../../src/lib/install/startup-images.ts';
+import { SHELL_COLORS } from '../../src/lib/theme/theme.ts';
 
 const STATIC = new URL('../../static', import.meta.url);
 
 // Lampljus, whatever scheme is chosen in the app: the icon that was tapped has it too.
-const SHELL = [0x3a, 0x2a, 0x22];
+const SHELL = SHELL_COLORS.lamp.light.match(/[0-9a-f]{2}/g).map((part) => parseInt(part, 16));
 const MARK = [0xfb, 0xf3, 0xe6];
 const LIGHT = [0xf2, 0xb8, 0x4b];
 const RULE = [0xe0, 0xa4, 0x3c];

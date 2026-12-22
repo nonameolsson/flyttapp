@@ -249,8 +249,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   the bottom. The layout is CSS (`.app-header`, `.tab-bar` in `src/app.css`);
   anything that floats at the bottom of the screen uses `bottom: var(--dock)`.
 - `src/lib/install/startup-images.ts`: the installed app's splash screen (spec 9):
-  the iPhone screen sizes with a picture each in `static/startup`, linked from the
-  root layout. A new iPhone size is a line there and a run of
+  the iPhone screen sizes (also those of Display Zoom's Larger Text) with a picture
+  each in `static/startup`; `hooks.server.ts` puts the links in `src/app.html`. A new iPhone size is a line there and a run of
   `node --experimental-strip-types scripts/startup-images/build.mjs`. Android draws
   its own from the manifest's `background_color` and icon.
 - `src/lib/motion/`: page transitions (which way a navigation moves; the
