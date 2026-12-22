@@ -4,6 +4,7 @@
 	import type { SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { listingName } from '#lib/listings/labels.ts';
+	import { travellingMark } from '#lib/motion/tab-mark.ts';
 	import {
 		doubleRent,
 		genitive,
@@ -412,7 +413,12 @@
 	{/if}
 
 	{#if split}
-		<div class="feed-views views" role="group" aria-label={m.move_view_label()}>
+		<div
+			class="feed-views views"
+			role="group"
+			aria-label={m.move_view_label()}
+			{@attach travellingMark}
+		>
 			<button type="button" aria-pressed={!onlyMine} onclick={() => (onlyMine = false)}>
 				{m.move_view_all()}
 			</button>

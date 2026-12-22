@@ -7,8 +7,9 @@ import { isStepUp } from '#lib/nav/opened-from.ts';
  * - `forward`: a page opened from another one (a listing from the feed, the
  *   notifications from anywhere) slides in from the right.
  * - `back`: the way back slides it out again.
- * - `switch`: changing tab or section crossfades, without movement: they lie
- *   beside each other, not on top.
+ * - `switch`: changing tab or section. They lie beside each other, not on top:
+ *   on a phone the pages pass sideways in the order of the tabs (`tabWay()`),
+ *   on a wide screen they crossfade.
  * - `none`: the same page with other filters, no previous page, or another
  *   section of admin: nine short pages gone through in a row, where the empty
  *   moment in the middle of a crossfade reads as a flash.
@@ -35,6 +36,12 @@ export type MoveBy =
 	| { type: 'arrow' }
 	| { type: 'history'; steps: number; across: boolean }
 	| { type: 'link'; across: boolean };
+
+/** Which way a phone's pages pass: towards a tab further on in the row, or one before; null when there is no telling. */
+export function tabWay(from: number, to: number): 'next' | 'before' | null {
+	if (from < 0 || to < 0 || from === to) return null;
+	return to > from ? 'next' : 'before';
+}
 
 const inAdmin = (page: MovePage) => `${page.routeId}/`.startsWith('/(app)/admin/');
 

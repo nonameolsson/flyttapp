@@ -93,6 +93,7 @@
 		togglePicked
 	} from '#lib/listings/compare.ts';
 	import { closeUp } from '#lib/motion/close-up.ts';
+	import { travellingMark } from '#lib/motion/tab-mark.ts';
 	import { swipeHintDue } from '#lib/listings/swipe-hint.ts';
 	import ViewingSlip from '#lib/viewing/ViewingSlip.svelte';
 	import PullToRefresh from '#lib/pull/PullToRefresh.svelte';
@@ -993,7 +994,7 @@
 
 <!-- One row of tabs: the three views, and the list or the map. -->
 <div class="feed-bar">
-	<div class="feed-views" role="group" aria-label={m.feed_views_label()}>
+	<div class="feed-views" role="group" aria-label={m.feed_views_label()} {@attach travellingMark}>
 		{#each views as { view, label } (view)}
 			<button type="button" aria-pressed={filters.view === view} onclick={() => showView(view)}>
 				{label()}
@@ -1001,7 +1002,12 @@
 			</button>
 		{/each}
 	</div>
-	<div class="feed-views feed-layouts" role="group" aria-label={m.feed_layout_label()}>
+	<div
+		class="feed-views feed-layouts"
+		role="group"
+		aria-label={m.feed_layout_label()}
+		{@attach travellingMark}
+	>
 		{#each layouts as { layout, label } (layout)}
 			<button
 				type="button"

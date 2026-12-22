@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Improved — Flikarna visar vart du går
+
+Byter du flik glider markeringen från den gamla fliken till den nya, och på telefonen glider sidorna med åt samma håll.
+
+Det gäller flikarna i hela appen, också avdelningarna under Sökning, Ekonomi och Inställningar och valet mellan Alla, Sparade och Dolda. På telefonen rör sig flikens ikon till när du öppnar den: dörren svänger, plånboken öppnas och kugghjulet vrids ett hack. Har du valt minskad rörelse i telefonen står markeringen på plats direkt.
+
+Spec: 9.
+
 ## 2026-12-22 — Added — Säg hur man når er, vilka som ska bo där och när ni kan flytta in
 
 Underlaget till hyresvärden kan nu visa telefonnummer och e-post, hur många vuxna och barn som ska bo i bostaden och när ni vill flytta in.

@@ -248,7 +248,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   where it was left, `TabIcon.svelte` holds the icons of the tab bar at
   the bottom. The layout is CSS (`.app-header`, `.tab-bar` in `src/app.css`);
   anything that floats at the bottom of the screen uses `bottom: var(--dock)`.
-- `src/lib/motion/`: page transitions (which way a navigation moves; the
+- `src/lib/motion/`: the open tab's mark sliding to the next tab
+  (`tab-mark.ts`, `{@attach travellingMark}` on every row of tabs), page transitions (which way a navigation moves; the
   view transition itself starts in the (app) layout's `onNavigate`), stamps
   that land once, and `atRest()`, which heavy work on a new page waits for
   so that the page does not stutter on its way in
