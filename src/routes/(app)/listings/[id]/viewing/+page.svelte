@@ -56,6 +56,7 @@
 		if (data.unreadNotifications > 0) void markNotificationsRead({ listingId: data.listing.id });
 	});
 
+	let noteField = $state<HTMLTextAreaElement>();
 	let items = $derived(viewingItems(sync.rows, data.flags, sync.pending));
 	let sections = $derived(
 		[
@@ -510,6 +511,7 @@
 			>
 				<textarea
 					rows="3"
+					bind:this={noteField}
 					aria-labelledby="viewing-note"
 					aria-invalid={noteProblem ? 'true' : undefined}
 					aria-describedby="viewing-note-hint viewing-note-speech{noteProblem
@@ -527,7 +529,7 @@
 						if (document.hasFocus() && !dictation.listening) saveNote();
 					}}></textarea>
 				<p id="viewing-note-hint" class="small muted">{m.viewing_note_hint()}</p>
-				<MicButton {dictation} helpId="viewing-note-speech" />
+				<MicButton {dictation} helpId="viewing-note-speech" field={noteField} />
 				<button type="submit" class="secondary">{m.viewing_note_add()}</button>
 				{#if noteProblem}
 					<p id="viewing-note-problem" class="error small" role="alert">{noteProblem}</p>

@@ -14,9 +14,19 @@
 		/** The id of the line that says how to talk instead of type, for the field's description. */
 		helpId: string;
 		disabled?: boolean;
+		/** The text field, which takes the focus when the button has to go. */
+		field?: HTMLElement;
+		/** The id of a line on the page that says where the sound goes, instead of the button's own. */
+		privacyId?: string;
 	};
-	let { dictation, helpId, disabled = false }: Props = $props();
+	let { dictation, helpId, disabled = false, field, privacyId }: Props = $props();
 	const uid = $props.id();
+	let button = $state<HTMLButtonElement>();
+
+	// Before the button leaves the page: afterwards the focus is already lost.
+	$effect.pre(() => {
+		if (!dictation.available && button && document.activeElement === button) field?.focus();
+	});
 
 	const problemText: Record<DictationProblem, () => string> = {
 		blocked: () => m.speech_blocked(),
@@ -42,9 +52,6 @@
 
 <!-- The keyboard's own microphone works everywhere, also where there is no button. -->
 <p class="muted small" id={helpId}>{m.speech_help()}</p>
-{#if dictation.interim}
-	<p class="interim" aria-hidden="true">{dictation.interim}</p>
-{/if}
 {#if dictation.available}
 	<div class="talk">
 		<!-- Pressing it keeps the focus in the field: leaving the field can save it. -->
@@ -52,8 +59,9 @@
 			type="button"
 			class="secondary"
 			class:listening={dictation.listening}
-			aria-describedby="{uid}-privacy"
+			aria-describedby={privacyId ?? `${uid}-privacy`}
 			{disabled}
+			bind:this={button}
 			onmousedown={(event) => event.preventDefault()}
 			onclick={toggle}
 		>
@@ -68,7 +76,13 @@
 			</svg>
 			{dictation.listening ? m.speech_stop() : m.speech_start()}
 		</button>
-		<p class="muted small" id="{uid}-privacy">{m.speech_privacy()}</p>
+		<!-- Below the button and always as high, so nothing moves under the finger while talking. -->
+		{#if dictation.listening}
+			<div class="interim" aria-hidden="true"><p>{dictation.interim}</p></div>
+		{/if}
+		{#if !privacyId}
+			<p class="muted small" id="{uid}-privacy">{m.speech_privacy()}</p>
+		{/if}
 	</div>
 {/if}
 <p class="visually-hidden" role="status">{dictation.listening ? m.speech_listening() : ''}</p>
@@ -81,8 +95,13 @@
 		margin: 0;
 	}
 
-	/* Words the browser may still change. */
+	/* Words the browser may still change; the latest two lines of them. */
 	.interim {
+		display: flex;
+		flex-direction: column;
+		justify-content: flex-end;
+		height: 2lh;
+		overflow: hidden;
 		color: var(--color-muted);
 		font-style: italic;
 		overflow-wrap: anywhere;
@@ -91,6 +110,11 @@
 	.talk {
 		display: grid;
 		gap: 0.35rem;
+	}
+
+	/* From the top while it fits; the start gives way when it does not. */
+	.interim p {
+		margin-bottom: auto;
 	}
 
 	button {

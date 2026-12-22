@@ -81,6 +81,8 @@
 	/** What is picked in the form and not saved yet, by hand or from the member's own words. */
 	let picks = $state<Partial<RatingValues>>({});
 	let suggestions = $state.raw<RatingSuggestion[]>([]);
+	/** The language of the member's own words, which may not be the app's. */
+	let spokenIn = $state<'sv' | 'en'>('sv');
 	/** Picked by hand: a suggestion never replaces it. */
 	const byHand = new SvelteSet<RatingField>();
 	let shown = $derived({ ...initial, ...picks });
@@ -96,7 +98,8 @@
 	}
 
 	/** Fills the form with the values read from the member's words; nothing is saved. */
-	function suggest(read: RatingSuggestion[]) {
+	function suggest(read: RatingSuggestion[], language: 'sv' | 'en') {
+		spokenIn = language;
 		for (const { field } of suggestions) if (!byHand.has(field)) delete picks[field];
 		suggestions = read;
 		for (const { field, value } of read) if (!byHand.has(field)) picks[field] = value;
@@ -198,7 +201,11 @@
 
 {#snippet steps(field: RatingField)}
 	{@const suggestion = suggestions.find((s) => s.field === field)}
-	<fieldset class="rating-row" class:overall={field === 'overall'}>
+	<fieldset
+		class="rating-row"
+		class:overall={field === 'overall'}
+		aria-describedby={suggestion ? `suggestion-${field}` : undefined}
+	>
 		<legend>{ratingLabel[field]()}</legend>
 		<div class="rating-steps">
 			{#each RATING_STEPS as step (step)}
@@ -227,9 +234,9 @@
 			</label>
 		</div>
 		{#if suggestion}
-			<p class="muted small suggestion">
+			<p class="muted small suggestion" id="suggestion-{field}">
 				{m.rating_suggested({ value: suggestion.value })}
-				<q>{suggestion.quote}</q>
+				<q lang={spokenIn}>{suggestion.quote}</q>
 			</p>
 		{/if}
 	</fieldset>

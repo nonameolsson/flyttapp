@@ -19,9 +19,11 @@
 		type ReadImpression
 	} from '#lib/listings/impression.ts';
 	import { formatNumber } from '#lib/listings/labels.ts';
+	import { textLanguage } from '#lib/listings/language.ts';
 	import { addNote, noteChanges } from '#lib/listings/note-changes.ts';
 	import { parseNoteForm } from '#lib/listings/status.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { Dictation } from '#lib/speech/dictation.svelte.ts';
 	import MicButton from '#lib/speech/MicButton.svelte';
 
@@ -33,8 +35,11 @@
 		open: boolean;
 		/** How many suggested values wait in the rating form. */
 		filledIn: number;
-		/** The values read from the text, for the rating form; a new reading replaces the last. */
-		onratings: (ratings: RatingSuggestion[]) => void;
+		/**
+		 * The values read from the text and the language it is in, for the rating
+		 * form; a new reading replaces the last.
+		 */
+		onratings: (ratings: RatingSuggestion[], language: 'sv' | 'en') => void;
 	};
 
 	let { listingId, userId, aiAvailable, open = $bindable(), filledIn, onratings }: Props = $props();
@@ -56,7 +61,11 @@
 
 	const dictation = new Dictation((heard) => (text = addSpoken(text, heard)));
 
-	let restored = $state(false);
+	/**
+	 * The page's scripts run. Until then a sent form would load the page again
+	 * and lose the text, so the button waits; the field can be written in.
+	 */
+	let ready = $state(false);
 	onMount(() => {
 		try {
 			dropKeptImpressions(localStorage, 'old');
@@ -65,18 +74,19 @@
 				Date.now()
 			);
 			if (kept) {
-				text = kept;
+				// Written before the scripts ran: after what was kept.
+				text = [kept, text].filter((part) => part.trim()).join('\n\n');
 				open = true;
 			}
 		} catch {
 			// Storage off (private mode): the field starts empty.
 		}
-		restored = true;
+		ready = true;
 	});
 
 	$effect(() => {
 		const kept = text;
-		if (!restored) return;
+		if (!ready) return;
 		try {
 			const key = keptImpressionKey(userId, listingId);
 			if (kept.trim()) localStorage.setItem(key, JSON.stringify({ at: Date.now(), text: kept }));
@@ -114,7 +124,7 @@
 				const impression = answer.data.impression as ReadImpression;
 				note = impression.note || null;
 				noRatings = impression.ratings.length === 0;
-				onratings(impression.ratings);
+				onratings(impression.ratings, textLanguage(text, getLocale()));
 				await tick();
 				result?.focus();
 			} else {
@@ -187,15 +197,28 @@
 				bind:value={text}
 				bind:this={field}
 				oninput={() => (saved = false)}></textarea>
-			<MicButton {dictation} helpId="impression-help" disabled={reading} />
+			<MicButton
+				{dictation}
+				helpId="impression-help"
+				disabled={reading}
+				{field}
+				privacyId={aiAvailable ? 'impression-privacy' : undefined}
+			/>
 			<p class="visually-hidden" role="status">{reading ? m.impression_reading() : ''}</p>
 			{#if aiAvailable}
-				<p class="muted small">{m.impression_privacy()}</p>
-				<button type="submit" class="secondary" aria-disabled={reading || undefined}>
+				<p class="muted small" id="impression-privacy">
+					{dictation.available ? m.impression_privacy_sound() : m.impression_privacy_text()}
+				</p>
+				<button
+					type="submit"
+					class="secondary"
+					disabled={!ready}
+					aria-disabled={reading || undefined}
+				>
 					{reading ? m.impression_reading() : m.impression_tidy()}
 				</button>
 			{:else}
-				<button type="submit" class="secondary">{m.impression_save_raw()}</button>
+				<button type="submit" class="secondary" disabled={!ready}>{m.impression_save_raw()}</button>
 			{/if}
 			{#if problem}<p class="error" id="impression-problem" role="alert">{problem}</p>{/if}
 		</form>
@@ -204,6 +227,14 @@
 			<form method="POST" action="?/note" use:enhance={save}>
 				<button type="submit" class="link">{m.impression_save_raw()}</button>
 			</form>
+		{/if}
+
+		{#if aiAvailable}
+			<details class="handling">
+				<summary>{m.impression_handling()}</summary>
+				{#if dictation.available}<p class="muted small">{m.speech_privacy()}</p>{/if}
+				<p class="muted small">{m.impression_privacy()}</p>
+			</details>
 		{/if}
 
 		{#if note !== null || noRatings || filledIn > 0}
@@ -274,6 +305,19 @@
 	p,
 	h4 {
 		margin: 0;
+	}
+
+	/* Quieter than the fold it sits in. */
+	.handling summary {
+		color: var(--color-muted);
+		font: inherit;
+		font-size: 0.9rem;
+		letter-spacing: normal;
+		text-transform: none;
+	}
+
+	.handling p + p {
+		margin-top: 0.5rem;
 	}
 
 	h4 {
