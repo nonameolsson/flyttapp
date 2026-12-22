@@ -234,9 +234,11 @@ fieldset.plain legend {
 	border: 1px solid var(--color-keyline);
 	border-radius: var(--radius);
 	overflow: hidden;
+	isolation: isolate;
 }
 
 .member-switch button {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -259,9 +261,20 @@ fieldset.plain legend {
 	border-left: 1px solid var(--color-keyline);
 }
 
+/* The chosen half's paper slides over from the other one (src/lib/motion/tab-mark.ts). */
+.member-switch button::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+}
+
 .member-switch button[aria-pressed='true'] {
-	background: var(--color-surface);
 	color: var(--color-text);
+}
+
+.member-switch button[aria-pressed='true']::before {
+	background: var(--color-surface);
 }
 
 .switch-name {

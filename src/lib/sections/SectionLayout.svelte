@@ -19,6 +19,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { navigating, page } from '$app/state';
+	import { travellingMark } from '#lib/motion/tab-mark.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/**
@@ -40,8 +41,12 @@
 		children: Snippet;
 	} = $props();
 
-	// Lights up the section being opened at the tap, like the main tabs.
-	const shownRoute = $derived(navigating.to?.route.id ?? page.route.id);
+	// Lights up the section being opened at the tap, like the main tabs. On the
+	// way out of the menu's pages the open one stays lit until they are gone.
+	const nextRoute = $derived(navigating.to?.route.id);
+	const shownRoute = $derived(
+		sections.some((section) => isIn(nextRoute, section)) ? nextRoute : page.route.id
+	);
 
 	/** A section is open on its own page and on the pages under it. */
 	function isIn(route: string | null | undefined, section: Section): boolean {
@@ -72,6 +77,7 @@
 	 * fade, and brings the open section into view.
 	 */
 	function row(list: HTMLElement) {
+		let shown = false;
 		const update = () => {
 			const more = list.scrollWidth - list.clientWidth;
 			list.toggleAttribute('data-more-start', list.scrollLeft > 1);
@@ -114,7 +120,11 @@
 			if (!open) return;
 			const middle = list.getBoundingClientRect();
 			const box = open.getBoundingClientRect();
-			list.scrollLeft += box.left + box.width / 2 - (middle.left + middle.width / 2);
+			const by = box.left + box.width / 2 - (middle.left + middle.width / 2);
+			// The menu opens in place; from there on the row glides, along with the mark.
+			const glide = shown && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+			list.scrollBy({ left: by, behavior: glide ? 'smooth' : 'instant' });
+			shown = true;
 			update();
 		});
 
@@ -127,7 +137,7 @@
 
 <div class="sections" style:--columns={columns}>
 	<nav class="section-nav" aria-label={label} data-sveltekit-preload-code="eager">
-		<ul {@attach row}>
+		<ul {@attach row} {@attach travellingMark}>
 			{#each sections as section (section.route)}
 				<li>
 					<!-- The links come resolved from the page that lists the sections. -->
@@ -219,6 +229,7 @@
 		text-align: center;
 		line-height: 1.1;
 		transition:
+			color 150ms ease-out,
 			background-color 150ms ease-out,
 			border-color 150ms ease-out;
 	}
@@ -360,10 +371,21 @@
 			white-space: nowrap;
 		}
 
+		/* The open section's mark travels from the one before (tab-mark.ts). */
+		.section-nav a::before {
+			content: '';
+			position: absolute;
+			inset: auto 0 -3px;
+		}
+
 		.section-nav a[data-active] {
 			background: none;
+			border-color: transparent;
 			color: var(--color-text);
-			border-bottom-color: var(--color-text);
+		}
+
+		.section-nav a[data-active]::before {
+			border-top: 3px solid var(--color-text);
 		}
 
 		/* Inside the row, whose edge would cut the ring. */
@@ -418,6 +440,8 @@
 			padding: 0.25rem 0.75rem;
 			background: transparent;
 			border-color: transparent;
+			/* The hovered ground goes at once, or it would veil the arriving stub. */
+			transition: color 150ms ease-out;
 		}
 
 		@media (hover: hover) {
@@ -427,9 +451,28 @@
 			}
 		}
 
+		/* The open section's stub slides down the column (tab-mark.ts), under
+		   the names. Between a phone and a computer the stubs have a ground of
+		   their own that would hide it, so there it only changes colour. */
+		.section-nav ul {
+			isolation: isolate;
+		}
+
+		.section-nav a::before {
+			content: '';
+			position: absolute;
+			inset: -1px;
+			z-index: -1;
+			border-radius: var(--radius);
+		}
+
 		.section-nav a[data-active] {
+			background: transparent;
+			border-color: transparent;
+		}
+
+		.section-nav a[data-active]::before {
 			background: var(--color-accent);
-			border-color: var(--color-accent);
 		}
 
 		.section-content {
