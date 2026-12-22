@@ -78,6 +78,9 @@
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { WEIGHT_FIELDS, type Weights } from '#lib/preferences.ts';
 	import { FACTORS, scoreListing, type Factor } from '#lib/scoring.ts';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { draggableSheet } from '#lib/sheet/drag.ts';
+	import Grip from '#lib/sheet/Grip.svelte';
 	import { monthlyCost, rentCheck } from '#lib/costs.ts';
 	import { listingHasPosition } from '#lib/map/pins.ts';
 	import { areasNeedFetch } from '#lib/area.ts';
@@ -801,6 +804,16 @@
 		{ label: () => m.weights_group_time(), factors: ['freshness', 'move_in'] }
 	];
 	let sheet = $state<HTMLDialogElement>();
+	/** Dragged up, or the grip tapped, on a phone. */
+	let sheetTall = $state(false);
+	/** On a low screen half of it is little more than the sheet's own head: it is always tall. */
+	const lowScreen = new MediaQuery('(max-width: 39.99rem) and (max-height: 38rem)');
+	const toolsSheet = draggableSheet({
+		enabled: () => matchMedia('(max-width: 39.99rem)').matches,
+		tall: () => sheetTall,
+		setTall: (tall) => (sheetTall = tall),
+		onclose: () => sheet?.close()
+	});
 	// "Dölj allt under N" in the sheet: the listings in view under that score.
 	let bulkBelow = $state(40);
 	let bulkIds = $derived(
@@ -846,6 +859,8 @@
 			document.getElementById('listings')?.scrollIntoView({ block: 'start' });
 		}
 		sheet?.showModal();
+		// It opens low again, so at its start too.
+		if (sheet) sheet.scrollTop = 0;
 	}
 
 	/** The slip's undo for "Rensa allt": the search and filters as they were. */
@@ -1250,16 +1265,27 @@
 <dialog
 	id="feed-sheet"
 	class="sheet"
+	class:tall={sheetTall}
 	bind:this={sheet}
+	{@attach toolsSheet}
+	onclose={() => (sheetTall = false)}
 	aria-labelledby="feed-sheet-title"
 	onclick={(event) => {
 		// A tap beside the sheet closes it.
 		if (event.target === sheet) sheet?.close();
 	}}
 >
-	<div class="sheet-head">
+	<div class="sheet-head" data-sheet-handle>
 		<h2 id="feed-sheet-title">{m.feed_tools_title()}</h2>
-		<button type="button" class="link" onclick={() => sheet?.close()}>{m.feed_sheet_done()}</button>
+		<button type="button" class="link" data-sheet-close onclick={() => sheet?.close()}>
+			{m.feed_sheet_done()}
+		</button>
+		<!-- Last, so that the sheet opens with focus on its own button. -->
+		<Grip
+			tall={sheetTall}
+			label={lowScreen.current ? undefined : m.feed_sheet_tall()}
+			ontoggle={() => (sheetTall = !sheetTall && !lowScreen.current)}
+		/>
 	</div>
 	{#if sortShown}
 		<section class="sheet-section sheet-order" aria-labelledby="order-title">
@@ -1412,6 +1438,10 @@
 			</p>
 		</section>
 	{/if}
+	<!-- A tall sheet's own "Done" is out of a thumb's reach. -->
+	<div class="sheet-foot">
+		<button type="button" onclick={() => sheet?.close()}>{m.feed_sheet_done()}</button>
+	</div>
 </dialog>
 
 {#if notice}
