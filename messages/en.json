@@ -2525,5 +2525,14 @@
 	"settings_alerts_resume": "Turn alerts on again",
 	"settings_alerts_resumed": "Alerts are on again, for homes that come in from now on.",
 	"admin_stage_move_reminders": "Moving reminders",
-	"privacy_data_move": "Moving plan, if you make one: move-in date, tasks with dates, who does what, notice period and your notes."
+	"privacy_data_move": "Moving plan, if you make one: move-in date, tasks with dates, who does what, notice period and your notes.",
+	"share_button": "Share",
+	"share_to_member": "Send to {name}",
+	"share_to_member_hint": "The link opens the home in Flyttapp.",
+	"share_to_others": "Send to someone else",
+	"share_to_others_hint": "The link goes to the ad at {source}, as Flyttapp needs a login.",
+	"share_no_ad_hint": "Only the text is sent: there is no ad to link to.",
+	"share_private_hint": "Scores, notes and finances are never included.",
+	"share_copied": "Copied. Paste it into a text message or an email.",
+	"share_copy_failed": "Copying did not work. Select the text and copy it yourself."
 }

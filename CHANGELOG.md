@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Added — Dela en bostad
+
+Tryck på Dela på en bostads sida och skicka den i ett sms, ett mejl eller en annan app från telefonens egen delningsmeny.
+
+Välj vem den ska till. Den du bor med får en länk som öppnar bostaden i Flyttapp, och alla andra får länken till annonsen. Adress, rum, storlek och hyra följer med som text, men aldrig poäng, anteckningar eller ekonomi. Saknar webbläsaren en delningsmeny kopieras texten och länken i stället.
+
+Spec: 7.3.
+
 ## 2026-12-22 — Added — Fota en lapp om en ledig bostad
 
 Ser du en lapp om en ledig lägenhet på en dörr eller anslagstavla kan du fota den, så fyller AI i annonsen.

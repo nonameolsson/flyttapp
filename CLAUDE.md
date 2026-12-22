@@ -407,6 +407,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `factor-detail.ts` writes the listing page's score lines (the home's value
   beside the member's wish). The status history is append-only except for
   `undo_listing_status()`, behind the listing page's undo slip.
+  `share.ts` and `ShareListing.svelte` are Dela on the listing page: the text
+  (only what the ad says, nothing private) and which ad to link to.
   Show a listing's small photo with `ListingPhoto.svelte`: `thumbnail()` in
   `images.ts` asks Vercel's image service for hosts in `image-service.ts`
   (also read by `vite.config.ts`), with the original as the fallback.
