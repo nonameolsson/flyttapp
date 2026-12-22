@@ -176,7 +176,8 @@ function drawTag(
 	const textX = x + 10 + (w - 10) / 2 + 2;
 	ctx.textAlign = 'center';
 	ctx.textBaseline = 'middle';
-	ctx.fillStyle = signed ? tokens.shellText : tokens.carbon;
+	const lit = isPin && spec.band === 'strong';
+	ctx.fillStyle = signed ? tokens.shellText : lit ? tokens.lightInk : tokens.carbon;
 	if (isPin) {
 		ctx.font = `700 14px ${FONT}`;
 		ctx.fillText(String(spec.score), textX, y + h / 2 + 0.5);

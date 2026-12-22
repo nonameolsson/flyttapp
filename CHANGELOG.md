@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Platserna ni har lagt till, som jobbet eller skolan, syns nu tydligt på kartan med en symbol och sitt namn.
 
-Kartan visar från början de platser som ligger nära bostäderna, och Zooma till alla tar med resten. På en bostads egen karta syns de platser som ligger i närheten. Platser lägger ni till under Sökning > Platser.
+Kartan visar från början de platser som ligger nära bostäderna, och Zooma till alla tar med resten. På en bostads egen karta syns de platser som ligger i närheten. Platser lägger ni till under Sökning > Platser. I mörkt läge går poängen på de orange nyckelbrickorna nu att läsa.
 
 Spec: 7.8.
 

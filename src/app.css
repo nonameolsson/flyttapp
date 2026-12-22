@@ -165,6 +165,8 @@
 	--color-warn-tint: #f8e4dc;
 	--color-keyline: #3a2a22;
 	--color-light: #f2b84b;
+	/* Figures on the light colour, which stays the same in the dark: carbon as it is by day. */
+	--color-light-ink: #7a2e3a;
 	--chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%233a2a22' stroke-width='2'/%3E%3C/svg%3E");
 	accent-color: #3a2a22;
 }
@@ -217,6 +219,7 @@
 	--color-warn-tint: #f8e4dc;
 	--color-keyline: #1f4a3d;
 	--color-light: #f2c25a;
+	--color-light-ink: #7a2e3a;
 	--chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%231f4a3d' stroke-width='2'/%3E%3C/svg%3E");
 	accent-color: #1f4a3d;
 }
@@ -268,6 +271,7 @@
 	--color-warn-tint: #f8e4dc;
 	--color-keyline: #2d3557;
 	--color-light: #f4b860;
+	--color-light-ink: #5b3a8a;
 	--chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%232d3557' stroke-width='2'/%3E%3C/svg%3E");
 	accent-color: #2d3557;
 }
@@ -319,6 +323,7 @@
 	--color-warn-tint: #fbeaea;
 	--color-keyline: #14295a;
 	--color-light: #f2b84b;
+	--color-light-ink: #4b2a7a;
 	--chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%2314295a' stroke-width='2'/%3E%3C/svg%3E");
 	accent-color: #14295a;
 }
