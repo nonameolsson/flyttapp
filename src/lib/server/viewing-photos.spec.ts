@@ -7,7 +7,12 @@ type Failure = { code?: string; message: string; status?: number } | null;
 const photo = { id: 'p1', uploaded_by: 'alex', created_at: '2026-12-22T09:00:00Z' };
 
 /** A member's client: what each step answers, and what was sent to Storage. */
-function member(steps: { insert?: Failure; uploadedAt?: string | null; upload?: Failure }) {
+function member(steps: {
+	insert?: Failure;
+	uploadedAt?: string | null;
+	upload?: Failure;
+	uploadSmall?: Failure;
+}) {
 	const uploads: string[] = [];
 	const updates: unknown[] = [];
 	const answer = (data: unknown) => {
@@ -21,7 +26,12 @@ function member(steps: { insert?: Failure; uploadedAt?: string | null; upload?: 
 	const supabase = {
 		from: () => ({
 			insert: () => Promise.resolve({ error: steps.insert ?? null }),
-			select: () => answer({ path: 'h/l/p1.jpg', uploaded_at: steps.uploadedAt ?? null }),
+			select: () =>
+				answer({
+					path: 'h/l/p1.jpg',
+					small_path: 'h/l/p1-small.jpg',
+					uploaded_at: steps.uploadedAt ?? null
+				}),
 			update: (values: unknown) => {
 				updates.push(values);
 				return answer(photo);
@@ -31,7 +41,9 @@ function member(steps: { insert?: Failure; uploadedAt?: string | null; upload?: 
 			from: () => ({
 				upload: (path: string) => {
 					uploads.push(path);
-					return Promise.resolve({ error: steps.upload ?? null });
+					return Promise.resolve({
+						error: (path.includes('small') ? steps.uploadSmall : steps.upload) ?? null
+					});
 				}
 			})
 		}
@@ -39,13 +51,14 @@ function member(steps: { insert?: Failure; uploadedAt?: string | null; upload?: 
 	return { supabase: supabase as unknown as Client, uploads, updates };
 }
 
-const save = (supabase: Client) => saveViewingPhoto(supabase, 'l', 'p1', new Uint8Array([1]));
+const save = (supabase: Client) =>
+	saveViewingPhoto(supabase, 'l', 'p1', { photo: new Uint8Array([1]), small: new Uint8Array([2]) });
 
 describe('saveViewingPhoto', () => {
-	it('adds the row, the file, and that the file is there', async () => {
+	it('adds the row, both files, and that they are there', async () => {
 		const { supabase, uploads, updates } = member({});
 		expect(await save(supabase)).toEqual(photo);
-		expect(uploads).toEqual(['h/l/p1.jpg']);
+		expect(uploads).toEqual(['h/l/p1.jpg', 'h/l/p1-small.jpg']);
 		expect(updates).toHaveLength(1);
 	});
 
@@ -53,7 +66,7 @@ describe('saveViewingPhoto', () => {
 		const again = { code: '23505', message: 'duplicate key' };
 		const rowOnly = member({ insert: again });
 		expect(await save(rowOnly.supabase)).toEqual(photo);
-		expect(rowOnly.uploads).toHaveLength(1);
+		expect(rowOnly.uploads).toHaveLength(2);
 
 		const fileToo = member({ insert: again, upload: { status: 409, message: 'exists' } });
 		expect(await save(fileToo.supabase)).toEqual(photo);
@@ -71,6 +84,9 @@ describe('saveViewingPhoto', () => {
 		const down = member({ upload: { status: 500, message: 'down' } });
 		expect(await save(down.supabase)).toBe('failed');
 		expect(down.updates).toEqual([]);
+		const smallDown = member({ uploadSmall: { status: 500, message: 'down' } });
+		expect(await save(smallDown.supabase)).toBe('failed');
+		expect(smallDown.updates).toEqual([]);
 	});
 });
 

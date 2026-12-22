@@ -10,7 +10,8 @@ export type KeptPhoto = {
 	listingId: string;
 	at: number;
 	/** Bytes rather than a Blob, which Safari has lost between visits. */
-	bytes: ArrayBuffer;
+	photo: ArrayBuffer;
+	small: ArrayBuffer;
 };
 
 const DATABASE = 'flyttapp-viewing-photos';

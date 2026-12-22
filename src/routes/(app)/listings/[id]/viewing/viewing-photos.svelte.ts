@@ -1,7 +1,7 @@
 import { dropKeptPhoto, keepPhoto, keptPhotos } from '#lib/viewing/kept-photos.ts';
-import { shrinkPhoto, type ViewingPhoto } from '#lib/viewing/photo.ts';
+import { shrinkPhoto, type PhotoFiles, type ViewingPhoto } from '#lib/viewing/photo.ts';
 
-type Waiting = { id: string; at: number; file: Blob };
+type Waiting = PhotoFiles & { id: string; at: number };
 
 type Options = {
 	userId: string;
@@ -16,6 +16,8 @@ const RETRY_MIN_MS = 5_000;
 const RETRY_MAX_MS = 60_000;
 /** A photo is a few hundred kilobytes: longer than a tick may take on a weak signal. */
 const TIMEOUT_MS = 60_000;
+
+const jpeg = (bytes: ArrayBuffer) => new Blob([bytes], { type: 'image/jpeg' });
 
 /**
  * Sends the viewing's photos (issue #193), one at a time and beside the
@@ -32,7 +34,7 @@ export class ViewingPhotos {
 	/** The listing has no room for more. */
 	full = $state(false);
 	/** Photos of this visit, shown from the phone rather than fetched again. */
-	local = $state.raw<Record<string, string>>({});
+	local = $state.raw<Record<string, { photo: string; small: string }>>({});
 
 	#options: Options;
 	#sending = false;
@@ -64,16 +66,19 @@ export class ViewingPhotos {
 			clearTimeout(this.#retry);
 			window.removeEventListener('online', wake);
 			document.removeEventListener('visibilitychange', wake);
-			for (const url of Object.values(this.local)) URL.revokeObjectURL(url);
+			for (const { photo, small } of Object.values(this.local)) {
+				URL.revokeObjectURL(photo);
+				URL.revokeObjectURL(small);
+			}
 		};
 	};
 
 	async #pickUp() {
 		try {
 			const kept = await keptPhotos(this.#options.userId);
-			for (const { id, at, bytes, listingId } of kept)
+			for (const { id, at, photo, small, listingId } of kept)
 				if (listingId === this.#options.listingId && !this.waiting.some((one) => one.id === id))
-					this.#add({ id, at, file: new Blob([bytes], { type: 'image/jpeg' }) });
+					this.#add({ id, at, photo: jpeg(photo), small: jpeg(small) });
 		} catch {
 			// The browser keeps nothing: photos live as long as the page.
 		}
@@ -82,7 +87,13 @@ export class ViewingPhotos {
 
 	#add(photo: Waiting) {
 		this.waiting = [...this.waiting, photo].sort((a, b) => a.at - b.at);
-		this.local = { ...this.local, [photo.id]: URL.createObjectURL(photo.file) };
+		this.local = {
+			...this.local,
+			[photo.id]: {
+				photo: URL.createObjectURL(photo.photo),
+				small: URL.createObjectURL(photo.small)
+			}
+		};
 	}
 
 	/** Answers how many of the files could not be read. */
@@ -92,12 +103,18 @@ export class ViewingPhotos {
 		this.preparing += files.length;
 		// One at a time: a phone has room for few full-size photos in memory.
 		for (const file of files) {
-			const small = await shrinkPhoto(file);
-			if (small) {
-				const photo = { id: crypto.randomUUID(), at: Date.now(), file: small };
+			const files = await shrinkPhoto(file);
+			if (files) {
+				const photo = { id: crypto.randomUUID(), at: Date.now(), ...files };
 				try {
-					const bytes = await small.arrayBuffer();
-					await keepPhoto({ id: photo.id, at: photo.at, userId, listingId, bytes });
+					await keepPhoto({
+						id: photo.id,
+						at: photo.at,
+						userId,
+						listingId,
+						photo: await files.photo.arrayBuffer(),
+						small: await files.small.arrayBuffer()
+					});
 				} catch {
 					// Not kept: it is still sent from here.
 				}
@@ -178,11 +195,14 @@ export class ViewingPhotos {
 	}
 
 	async #put(photo: Waiting): Promise<ViewingPhoto | 'full' | 'failed'> {
+		const body = new FormData();
+		body.set('photo', photo.photo);
+		body.set('small', photo.small);
 		try {
 			const response = await fetch(this.#options.url(photo.id), {
 				method: 'PUT',
-				headers: { 'content-type': 'image/jpeg', accept: 'application/json' },
-				body: photo.file,
+				headers: { accept: 'application/json' },
+				body,
 				// Signed out: the redirect to the sign-in page is not an answer.
 				redirect: 'error',
 				signal: AbortSignal.timeout(TIMEOUT_MS)

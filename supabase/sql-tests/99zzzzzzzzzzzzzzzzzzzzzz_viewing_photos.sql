@@ -54,11 +54,13 @@ insert into public.viewing_photo (id, listing_id) values
 	('00000000-0000-0000-0000-00000019b001', '00000000-0000-0000-0000-0000000193b1');
 select test.assert(
 	(select path = household_id || '/' || listing_id || '/' || id || '.jpg'
+			and small_path = household_id || '/' || listing_id || '/' || id || '-small.jpg'
 			and uploaded_by = auth.uid() and uploaded_at is null
 		from public.viewing_photo),
-	'the database names the file and the member'
+	'the database names the files and the member'
 );
 insert into storage.objects (bucket_id, name) select 'viewing-photos', path from public.viewing_photo;
+insert into storage.objects (bucket_id, name) select 'viewing-photos', small_path from public.viewing_photo;
 update public.viewing_photo set uploaded_at = now();
 select test.assert_raises(
 	$$insert into public.viewing_photo (id, listing_id, path) values
@@ -80,8 +82,8 @@ select test.assert_raises(
 -- Bea sees the photo and its file; Cleo sees neither and removes nothing.
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000019b2"}', false);
 select test.assert(
-	(select count(*) = 1 from public.viewing_photo) and (select count(*) = 1 from storage.objects),
-	'the other member sees the photo'
+	(select count(*) = 1 from public.viewing_photo) and (select count(*) = 2 from storage.objects),
+	'the other member sees the photo in both sizes'
 );
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000019b3"}', false);
 select test.assert(
@@ -102,7 +104,7 @@ select public.export_my_data()::jsonb as bea \gset
 select test.assert(
 	(select jsonb_array_length(l -> 'viewing_photo') = 1
 			and l -> 'viewing_photo' -> 0 ->> 'uploaded_by' = 'other member'
-			and not (l -> 'viewing_photo' -> 0 ? 'path')
+			and not (l -> 'viewing_photo' -> 0 ?| array['path', 'small_path'])
 		from jsonb_array_elements((:'bea'::jsonb) -> 'listing') l
 		where l ->> 'id' = '00000000-0000-0000-0000-0000000193b1'),
 	'the export lists the photo'
@@ -122,26 +124,26 @@ select test.assert_raises(
 delete from public.viewing_photo where id = '00000000-0000-0000-0000-00000019b001';
 reset role;
 select test.assert(
-	(select count(*) = 1 from public.viewing_photo_removal
-		where path like '%/00000000-0000-0000-0000-00000019b001.jpg'),
-	'removing a photo queues its file'
+	(select count(*) = 2 from public.viewing_photo_removal
+		where path like '%/00000000-0000-0000-0000-00000019b001%.jpg'),
+	'removing a photo queues both its files'
 );
 set role authenticated;
 insert into public.viewing_photo (id, listing_id) values
 	('00000000-0000-0000-0000-00000019b001', '00000000-0000-0000-0000-0000000193b1');
 reset role;
 select test.assert(
-	(select count(*) = 0 from public.viewing_photo_removal), 'sent again, its file is kept'
+	(select count(*) = 0 from public.viewing_photo_removal), 'sent again, its files are kept'
 );
 delete from public.listing where id = '00000000-0000-0000-0000-0000000193b2';
 select test.assert(
-	(select count(*) = 40 from public.viewing_photo_removal), 'a removed listing queues its photos'
+	(select count(*) = 80 from public.viewing_photo_removal), 'a removed listing queues its photos'
 );
 select set_config('request.jwt.claims', '{}', false);
 delete from public.household
 	where id = (select household_id from public.listing where id = '00000000-0000-0000-0000-0000000193b1');
 select test.assert(
-	(select count(*) = 41 from public.viewing_photo_removal), 'a removed household queues its photos'
+	(select count(*) = 82 from public.viewing_photo_removal), 'a removed household queues its photos'
 );
 
 -- The server reads and clears the queue.

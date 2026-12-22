@@ -5,7 +5,8 @@
 -- member can see, so no file is ever without one. `uploaded_at` says that the
 -- file is there. When a row goes, whatever removed it (the member, the
 -- listing, the household), its path is queued in `viewing_photo_removal`, and
--- the app removes the file through the Storage API: SQL cannot.
+-- the app removes the file through the Storage API: SQL cannot. Each photo is
+-- two files, both made in the browser: the photo and a small one for the grid.
 --
 -- Safe to apply while the current app runs: new tables and a bucket, one more
 -- job_run stage, and public.export_my_data() also returns the photos.
@@ -22,6 +23,7 @@ create table public.viewing_photo (
 		references public.household (id) on delete cascade,
 	-- In the bucket; set by the trigger, never by the member.
 	path text not null unique,
+	small_path text not null unique,
 	-- Null once that account is deleted: the photo stays with the household.
 	uploaded_by uuid default auth.uid() references public.profile (id) on delete set null,
 	created_at timestamptz not null default now(),
@@ -63,8 +65,9 @@ begin
 		raise exception 'too_many_photos' using errcode = 'P0001';
 	end if;
 	new.path := new.household_id || '/' || new.listing_id || '/' || new.id || '.jpg';
-	-- Sent again after its row was cleared away: the file is wanted after all.
-	delete from public.viewing_photo_removal r where r.path = new.path;
+	new.small_path := new.household_id || '/' || new.listing_id || '/' || new.id || '-small.jpg';
+	-- Sent again after its row was cleared away: the files are wanted after all.
+	delete from public.viewing_photo_removal r where r.path in (new.path, new.small_path);
 	return new;
 end;
 $$;
@@ -83,7 +86,7 @@ security definer
 set search_path = ''
 as $$
 begin
-	insert into public.viewing_photo_removal (path) values (old.path)
+	insert into public.viewing_photo_removal (path) values (old.path), (old.small_path)
 	on conflict (path) do nothing;
 	return null;
 end;
@@ -142,14 +145,18 @@ create policy "Members can see their household's viewing photo files"
 	on storage.objects for select to authenticated
 	using (
 		bucket_id = 'viewing-photos'
-		and exists (select 1 from public.viewing_photo p where p.path = objects.name)
+		and exists (
+			select 1 from public.viewing_photo p where objects.name in (p.path, p.small_path)
+		)
 	);
 
 create policy "Members can upload files for their household's viewing photos"
 	on storage.objects for insert to authenticated
 	with check (
 		bucket_id = 'viewing-photos'
-		and exists (select 1 from public.viewing_photo p where p.path = objects.name)
+		and exists (
+			select 1 from public.viewing_photo p where objects.name in (p.path, p.small_path)
+		)
 	);
 
 -- The hourly run removes the queued files, as a stage of its own (issue #118).
@@ -328,7 +335,8 @@ begin
 						select coalesce(jsonb_agg(
 								private.export_row(
 									to_jsonb(vp), v_user_id,
-									array['household_id', 'listing_id', 'path'], array['uploaded_by']
+									array['household_id', 'listing_id', 'path', 'small_path'],
+									array['uploaded_by']
 								) order by vp.created_at, vp.id
 							), '[]')
 						from public.viewing_photo vp

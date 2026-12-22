@@ -907,6 +907,7 @@ export type Database = {
 					household_id: string;
 					/** In the viewing-photos bucket; set by the database. */
 					path: string;
+					small_path: string;
 					uploaded_by: string | null;
 					created_at: string;
 					/** Null until the file is there. */

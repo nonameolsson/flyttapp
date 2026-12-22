@@ -196,7 +196,8 @@
 	let shownPhotos = $derived<GridPhoto[]>([
 		...sync.photos.map(({ id, uploaded_by, created_at }) => ({
 			id,
-			src: photos.local[id] ?? photoUrl(id),
+			src: photos.local[id]?.photo ?? photoUrl(id),
+			small: photos.local[id]?.small ?? `${photoUrl(id)}?size=small`,
 			caption: m.viewing_changed_by({
 				who: memberName(uploaded_by),
 				time: formatShortDateTime(created_at, data.timeZone)
@@ -206,7 +207,8 @@
 			.filter(({ id }) => !sync.photos.some((photo) => photo.id === id))
 			.map(({ id }) => ({
 				id,
-				src: photos.local[id],
+				src: photos.local[id].photo,
+				small: photos.local[id].small,
 				caption: m.viewing_not_saved(),
 				unsaved: true
 			}))
@@ -214,15 +216,26 @@
 	let photoProblem = $state<string | null>(null);
 	let camera = $state<HTMLInputElement>();
 	let library = $state<HTMLInputElement>();
+	let photoHeading = $state<HTMLElement>();
 
 	async function addPhotos(input: HTMLInputElement) {
 		const files = [...(input.files ?? [])];
 		// Emptied, so the same photo can be chosen again.
 		input.value = '';
 		photoProblem = null;
+		if (files.length === 0) return;
 		leaveBlocked = null;
+		announced = m.viewing_photo_preparing();
 		const unreadable = await photos.add(files);
 		if (unreadable > 0) photoProblem = m.viewing_photo_unreadable();
+		const count = files.length - unreadable;
+		const total = shownPhotos.length;
+		announced =
+			count === 0
+				? ''
+				: count === 1
+					? m.viewing_photo_added({ total })
+					: m.viewing_photos_added({ count, total });
 	}
 
 	async function removePhoto(id: string): Promise<boolean> {
@@ -560,7 +573,9 @@
 	{/each}
 
 	<section aria-labelledby="viewing-photos">
-		<div class="section-head"><h2 id="viewing-photos" tabindex="-1">{m.viewing_photos()}</h2></div>
+		<div class="section-head">
+			<h2 id="viewing-photos" tabindex="-1" bind:this={photoHeading}>{m.viewing_photos()}</h2>
+		</div>
 		<div class="sheet photos">
 			<div class="take">
 				<button type="button" class="secondary" onclick={() => camera?.click()}>
@@ -588,15 +603,19 @@
 			</div>
 			<p class="small muted">{m.viewing_photo_hint()}</p>
 			{#if photos.preparing > 0}
-				<p class="small" role="status">{m.viewing_photo_preparing()}</p>
+				<p class="small">{m.viewing_photo_preparing()}</p>
 			{/if}
 			{#if photos.full}
 				<p class="error small" role="alert">{m.viewing_photo_full({ max: MAX_PHOTOS })}</p>
 			{/if}
 			{#if photoProblem}<p class="error small" role="alert">{photoProblem}</p>{/if}
-			{#if shownPhotos.length > 0}
-				<PhotoGrid photos={shownPhotos} title={listingName(data.listing)} onremove={removePhoto} />
-			{/if}
+			<!-- Also without photos: the last one can go while it is shown. -->
+			<PhotoGrid
+				photos={shownPhotos}
+				title={listingName(data.listing)}
+				onremove={removePhoto}
+				onempty={() => photoHeading?.focus({ preventScroll: true })}
+			/>
 		</div>
 	</section>
 

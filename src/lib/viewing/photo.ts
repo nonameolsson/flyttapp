@@ -7,10 +7,15 @@ export const MAX_PHOTOS = 40;
 export const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 
 const LONGEST_SIDE = 1600;
+/** For the grid: a tile is about 130 px wide, on screens with three pixels to each. */
+const SMALL_SIDE = 480;
 /** Tried in turn until the photo fits. */
 const QUALITIES = [0.8, 0.6, 0.4];
 
-/** A photo as the page reads it; the file has its own address. */
+/** The two files of a photo: full size, and small for the grid. */
+export type PhotoFiles = { photo: Blob; small: Blob };
+
+/** A photo as the page reads it; its files have their own addresses. */
 export type ViewingPhoto = { id: string; uploaded_by: string | null; created_at: string };
 
 /** The size to redraw to: the same shape, never larger than it was. */
@@ -54,32 +59,47 @@ async function decode(file: Blob): Promise<ImageBitmap | HTMLImageElement> {
 	}
 }
 
-/** A small JPEG of the photo, or null when the browser cannot read the file. */
-export async function shrinkPhoto(file: Blob): Promise<Blob | null> {
+type Drawable = ImageBitmap | HTMLImageElement | HTMLCanvasElement;
+
+/** Draws the image on the canvas, no larger than the longest side, as a JPEG that fits. */
+async function redraw(
+	canvas: HTMLCanvasElement,
+	image: Drawable,
+	longest: number
+): Promise<Blob | null> {
+	const size =
+		image instanceof HTMLImageElement
+			? fitWithin(image.naturalWidth, image.naturalHeight, longest)
+			: fitWithin(image.width, image.height, longest);
+	Object.assign(canvas, size);
+	const context = canvas.getContext('2d');
+	if (!context) return null;
+	context.imageSmoothingQuality = 'high';
+	context.drawImage(image, 0, 0, size.width, size.height);
+	for (const quality of QUALITIES) {
+		const file = await new Promise<Blob | null>((done) =>
+			canvas.toBlob(done, 'image/jpeg', quality)
+		);
+		if (file && file.size <= MAX_PHOTO_BYTES) return file;
+	}
+	return null;
+}
+
+/** The photo as two JPEGs, or null when the browser cannot read the file. */
+export async function shrinkPhoto(file: Blob): Promise<PhotoFiles | null> {
 	const canvas = document.createElement('canvas');
+	const smallCanvas = document.createElement('canvas');
 	try {
 		const image = await decode(file);
-		const size =
-			image instanceof HTMLImageElement
-				? fitWithin(image.naturalWidth, image.naturalHeight)
-				: fitWithin(image.width, image.height);
-		Object.assign(canvas, size);
-		const context = canvas.getContext('2d');
-		if (!context) return null;
-		context.imageSmoothingQuality = 'high';
-		context.drawImage(image, 0, 0, size.width, size.height);
+		const photo = await redraw(canvas, image, LONGEST_SIDE);
 		if (!(image instanceof HTMLImageElement)) image.close();
-		for (const quality of QUALITIES) {
-			const small = await new Promise<Blob | null>((done) =>
-				canvas.toBlob(done, 'image/jpeg', quality)
-			);
-			if (small && small.size <= MAX_PHOTO_BYTES) return small;
-		}
-		return null;
+		// From the redrawn one: the camera's own is slow to draw twice.
+		const small = photo && (await redraw(smallCanvas, canvas, SMALL_SIDE));
+		return photo && small ? { photo, small } : null;
 	} catch {
 		return null;
 	} finally {
 		// iOS keeps a canvas's memory until it has no size.
-		canvas.width = canvas.height = 0;
+		for (const one of [canvas, smallCanvas]) one.width = one.height = 0;
 	}
 }

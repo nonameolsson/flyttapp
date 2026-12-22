@@ -265,10 +265,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   feed's slip and the only place that reads the position (in the browser
   only). `/login?signed_out` clears what is kept; an expired session does not.
   Photos (`viewing_photo`, bucket `viewing-photos`): `src/lib/viewing/photo.ts`
-  shrinks them in the browser, `viewing-photos.svelte.ts` beside the page sends
-  them (waiting ones in IndexedDB, `kept-photos.ts`) to `listings/[id]/photos/[photo]`,
-  which also redirects to a signed link. The row comes before the file, and a
-  deleted row queues its file in `viewing_photo_removal`; only
+  makes two JPEGs of each in the browser (full size, and small for the grid),
+  `viewing-photos.svelte.ts` beside the page sends them (waiting ones in
+  IndexedDB, `kept-photos.ts`) to `listings/[id]/photos/[photo]`, which also
+  redirects to a signed link (`?size=small`). The row comes before the files,
+  and a deleted row queues them in `viewing_photo_removal`; only
   `removeQueuedPhotoFiles()` (`src/lib/server/viewing-photos.ts`, after a removal
   and hourly) removes files, never SQL. `PhotoGrid.svelte` shows them.
 - `src/lib/server/ai.ts`: the AI features' one entry point (spec 9; Vercel

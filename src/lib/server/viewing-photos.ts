@@ -19,6 +19,8 @@ const UNFINISHED_MS = 24 * 60 * 60 * 1000;
 const REMOVED_PER_RUN = 1000;
 const REMOVED_PER_CALL = 100;
 
+const JPEG = { contentType: 'image/jpeg' };
+
 const COLUMNS = 'id, uploaded_by, created_at';
 
 /** The listing's photos, oldest first; null when they could not be read. */
@@ -38,14 +40,14 @@ export async function loadViewingPhotos(
 }
 
 /**
- * Saves a photo: its row, its file, and then that the file is there. The page
+ * Saves a photo: its row, its two files, and then that they are there. The page
  * sends a photo again when no answer came, so each step may already be done.
  */
 export async function saveViewingPhoto(
 	supabase: Client,
 	listingId: string,
 	id: string,
-	bytes: Uint8Array
+	files: { photo: Uint8Array; small: Uint8Array }
 ): Promise<ViewingPhoto | 'full' | 'failed'> {
 	const { error: rowError } = await supabase
 		.from('viewing_photo')
@@ -58,7 +60,7 @@ export async function saveViewingPhoto(
 
 	const { data: row, error: readError } = await supabase
 		.from('viewing_photo')
-		.select('path, uploaded_at')
+		.select('path, small_path, uploaded_at')
 		.eq('id', id)
 		.eq('listing_id', listingId)
 		.maybeSingle();
@@ -68,14 +70,16 @@ export async function saveViewingPhoto(
 	}
 
 	if (!row.uploaded_at) {
-		const { error: fileError } = await supabase.storage
-			.from(BUCKET)
-			.upload(row.path, bytes, { contentType: 'image/jpeg' });
-		// 409: the file came the last time, but the answer did not.
-		if (fileError && !isDuplicate(fileError)) {
-			console.error('Uploading a viewing photo failed', fileError.message);
-			return 'failed';
-		}
+		const uploads = await Promise.all([
+			supabase.storage.from(BUCKET).upload(row.path, files.photo, JPEG),
+			supabase.storage.from(BUCKET).upload(row.small_path, files.small, JPEG)
+		]);
+		for (const { error: fileError } of uploads)
+			// 409: the file came the last time, but the answer did not.
+			if (fileError && !isDuplicate(fileError)) {
+				console.error('Uploading a viewing photo failed', fileError.message);
+				return 'failed';
+			}
 	}
 
 	const { data: saved, error: savedError } = await supabase
@@ -99,11 +103,12 @@ function isDuplicate(error: { status?: number; statusCode?: string | number }): 
 export async function viewingPhotoLink(
 	supabase: Client,
 	listingId: string,
-	id: string
+	id: string,
+	size: 'full' | 'small'
 ): Promise<string | null> {
 	const { data: row, error } = await supabase
 		.from('viewing_photo')
-		.select('path')
+		.select('path, small_path')
 		.eq('id', id)
 		.eq('listing_id', listingId)
 		.maybeSingle();
@@ -111,12 +116,12 @@ export async function viewingPhotoLink(
 	if (!row) return null;
 	const { data: link, error: linkError } = await supabase.storage
 		.from(BUCKET)
-		.createSignedUrl(row.path, LINK_SECONDS);
+		.createSignedUrl(size === 'small' ? row.small_path : row.path, LINK_SECONDS);
 	if (linkError) console.error('Linking to a viewing photo failed', linkError.message);
 	return link?.signedUrl ?? null;
 }
 
-/** Removes the photo's row, which queues its file; false when that failed. */
+/** Removes the photo's row, which queues its files; false when that failed. */
 export async function removeViewingPhoto(
 	supabase: Client,
 	listingId: string,

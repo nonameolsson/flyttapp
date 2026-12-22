@@ -415,14 +415,21 @@
 		ratingOffer(current.status?.status ?? null, Boolean(ratings.mine || ratings.other))
 	);
 	let viewingPhotos = $derived(
-		data.viewingPhotos.map(({ id, uploaded_by, created_at }) => ({
-			id,
-			src: resolve('/(app)/listings/[id]/photos/[photo]', { id: data.listing.id, photo: id }),
-			caption: m.viewing_changed_by({
-				who: (uploaded_by && data.members[uploaded_by]) || m.member_unknown(),
-				time: formatShortDateTime(created_at, timeZone)
-			})
-		}))
+		data.viewingPhotos.map(({ id, uploaded_by, created_at }) => {
+			const src = resolve('/(app)/listings/[id]/photos/[photo]', {
+				id: data.listing.id,
+				photo: id
+			});
+			return {
+				id,
+				src,
+				small: `${src}?size=small`,
+				caption: m.viewing_changed_by({
+					who: (uploaded_by && data.members[uploaded_by]) || m.member_unknown(),
+					time: formatShortDateTime(created_at, timeZone)
+				})
+			};
+		})
 	);
 	let seenIt = $state(false);
 	let ratingSection = $state<HTMLElement>();
