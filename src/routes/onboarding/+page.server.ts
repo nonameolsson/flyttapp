@@ -393,7 +393,8 @@ export const actions: Actions = {
 		const email = formText(await event.request.formData(), 'email').toLowerCase();
 		const result = await inviteMember(event.locals, email, event.url.origin);
 		if (!result.ok) return fail(result.status, { values: { email }, error: result.message });
-		// They are in, but do not know it: stay on the step, which says so.
+		// They are in, but do not know it: stay on the step, which says so (the form's
+		// address names the step, or the wizard would open its first unanswered one).
 		if (result.emailFailed) return { emailWarning: result.message };
 		const profile = await loadProfile(event.locals);
 		onward(await wizardState(event.locals, profile), 'invite');

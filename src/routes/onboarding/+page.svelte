@@ -466,7 +466,7 @@
 						{m.onboarding_invite_pending({ email: data.pendingInvite })}
 					</p>
 				{/if}
-				<form method="POST" action="?/invite" use:enhance={submitting}>
+				<form method="POST" action="?step=invite&/invite" use:enhance={submitting}>
 					<div class="field">
 						<label for="invite-email">{m.household_invite_email_label()}</label>
 						<input

@@ -27,6 +27,7 @@ Lägger du till någon som har ett konto men aldrig har loggat in får hen nu et
 Förut kom hen med i hushållet utan att få veta det. Går mejlet inte att skicka säger appen till, så att du kan be hen logga in själv.
 
 Spec: 7.1. Page: /settings/household.
+
 ## 2026-12-22 — Added — Nära mig på kartan
 
 Går du i ett kvarter kan kartan nu visa var du är och vilka lediga bostäder som ligger närmast.
