@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Improved — Era platser syns på kartan
+
+Platserna ni har lagt till, som jobbet eller skolan, syns nu tydligt på kartan med en symbol och sitt namn.
+
+Välj en bostad och tryck på en plats för att se hur lång tid det tar dit. På mobilen tar den valda bostaden bara en liten del av kartan, och Visa mer ger allt om den. På datorn kan bostäderna bredvid kartan ordnas efter vilken som är närmast jobbet. Knappen Era platser listar dem och leder till att ändra dem. På en bostads egen karta syns de platser som ligger i närheten.
+
+Spec: 7.8. PR: #233. Page: /search/places.
+
 ## 2026-12-22 — Improved — Sidor glider in och ut i mobilen
 
 Öppnar du en bostad på mobilen glider sidan in från höger, och går du tillbaka glider den ut igen och visar sidan under.

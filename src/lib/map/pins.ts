@@ -2,7 +2,8 @@
 // listings become pins, what a pin looks like, and where the map starts.
 import type { AreaCenter } from '#lib/area.ts';
 import type { FeedItem } from '#lib/listings/feed.ts';
-import type { ListingStatusName } from '#lib/supabase/database.types.ts';
+import { distanceKm } from '#lib/scoring.ts';
+import type { ListingStatusName, PlaceCategory } from '#lib/supabase/database.types.ts';
 
 /**
  * How a pin is filled. Strong matches (at the member's alert threshold, the
@@ -106,7 +107,8 @@ export const DEFAULT_BOUNDS: Bounds = [
 /** How far a single point is padded, in degrees, so the map does not zoom into it. */
 const MIN_SPAN = 0.04;
 
-function boundsOf(points: readonly [number, number][]): Bounds | null {
+/** The box around some points, at least `minSpan` degrees wide; null without any. */
+export function boundsOf(points: readonly [number, number][], minSpan = MIN_SPAN): Bounds | null {
 	if (points.length === 0) return null;
 	let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
 	for (const [lng, lat] of points) {
@@ -117,8 +119,8 @@ function boundsOf(points: readonly [number, number][]): Bounds | null {
 	}
 	// A lone point, or points on top of each other, get a small area around them.
 	const pad = (low: number, high: number): [number, number] =>
-		high - low < MIN_SPAN
-			? [(low + high) / 2 - MIN_SPAN / 2, (low + high) / 2 + MIN_SPAN / 2]
+		high - low < minSpan
+			? [(low + high) / 2 - minSpan / 2, (low + high) / 2 + minSpan / 2]
 			: [low, high];
 	[west, east] = pad(west, east);
 	[south, north] = pad(south, north);
@@ -129,13 +131,21 @@ function boundsOf(points: readonly [number, number][]): Bounds | null {
 }
 
 /**
- * What the map first shows: all the pins; without pins the household's search
- * areas; without those southern Sweden.
+ * What the map shows: all the pins and the given places; without pins the
+ * household's search areas and those places; without any southern Sweden.
  */
-export function fitBounds(pins: PinCollection, areas: readonly { center: AreaCenter }[]): Bounds {
+export function fitBounds(
+	pins: PinCollection,
+	areas: readonly { center: AreaCenter }[],
+	places: readonly PlaceFeature[] = [],
+	minSpan = MIN_SPAN
+): Bounds {
+	const homes: [number, number][] =
+		pins.features.length > 0
+			? pins.features.map((f) => f.geometry.coordinates)
+			: areas.map(({ center }) => [center.lng, center.lat]);
 	return (
-		boundsOf(pins.features.map((f) => f.geometry.coordinates)) ??
-		boundsOf(areas.map(({ center }) => [center.lng, center.lat])) ??
+		boundsOf([...homes, ...places.map((place) => place.geometry.coordinates)], minSpan) ??
 		DEFAULT_BOUNDS
 	);
 }
@@ -272,20 +282,29 @@ export function externalMapUrl(listing: {
 
 export type PlaceFeature = {
 	type: 'Feature';
-	properties: { id: string; name: string; own: boolean };
+	properties: {
+		id: string;
+		name: string;
+		/** The name as the map writes it, shortened when it is long. */
+		label: string;
+		/** Shorter still, for a map zoomed out to a whole town. */
+		short: string;
+		category: PlaceCategory;
+		own: boolean;
+	};
 	geometry: { type: 'Point'; coordinates: [number, number] };
 };
 
 /**
- * The household's visible places (spec 7.8) as small rings on the map: own
- * places stronger than the defaults. A town centre is left out, since its
- * area's key mark is already there.
+ * The household's visible places (spec 7.8) on the map: own places as discs
+ * with a symbol and their name, the defaults as small rings. A town centre is
+ * left out, since its area's key mark is already there.
  */
 export function placeFeatures(
 	places: readonly {
 		id: string;
 		name: string;
-		category: string;
+		category: PlaceCategory;
 		lat: number;
 		lng: number;
 		is_default: boolean;
@@ -295,7 +314,50 @@ export function placeFeatures(
 		.filter((place) => place.category !== 'centre' && listingHasPosition(place))
 		.map((place) => ({
 			type: 'Feature',
-			properties: { id: place.id, name: place.name, own: !place.is_default },
+			properties: {
+				id: place.id,
+				name: place.name,
+				label: shortName(place.name),
+				short: shortName(place.name, 14),
+				category: place.category,
+				own: !place.is_default
+			},
 			geometry: { type: 'Point', coordinates: [place.lng, place.lat] }
 		}));
+}
+
+/** A name may be 100 characters; on the map it must not cover the homes around it. */
+const MAX_LABEL = 24;
+
+/** The name cut at a word where there is one to cut at, else inside the word. */
+export function shortName(name: string, max = MAX_LABEL): string {
+	const letters = [...name.trim()];
+	if (letters.length <= max) return letters.join('');
+	const cut = letters.slice(0, max).join('');
+	const space = cut.lastIndexOf(' ');
+	return `${(space > max / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+/** An own place farther than this from every home does not widen the map's first view. */
+export const NEAR_PLACE_KM = 15;
+/** The same for a listing's own map, which is there to show the streets around it. */
+export const NEAR_HOME_KM = 3;
+
+/**
+ * The own places the map's first view makes room for. A workplace in another
+ * town would zoom the homes together, so it waits for "Zoom to all".
+ */
+export function placesNearPins(
+	places: readonly PlaceFeature[],
+	pins: PinCollection,
+	km = NEAR_PLACE_KM
+): PlaceFeature[] {
+	const at = ([lng, lat]: [number, number]) => ({ lat, lng });
+	return places.filter(
+		(place) =>
+			place.properties.own &&
+			pins.features.some(
+				(pin) => distanceKm(at(pin.geometry.coordinates), at(place.geometry.coordinates)) <= km
+			)
+	);
 }

@@ -65,12 +65,13 @@
 	import ShareListing from '#lib/listings/ShareListing.svelte';
 	import AboutArea from '#lib/surroundings/AboutArea.svelte';
 	import { areaAnswer } from '#lib/surroundings/labels.ts';
+	import { travelBy } from '#lib/places/labels.ts';
 	import TravelTimes from '#lib/places/TravelTimes.svelte';
 	import { commuteStops, type TravelRow } from '#lib/places.ts';
 	import type { ListingStatusName, TravelMode } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
 	import { autoHidden, verdict } from '#lib/listings/feed.ts';
-	import { externalMapUrl, listingPin } from '#lib/map/pins.ts';
+	import { externalMapUrl, listingPin, NEAR_HOME_KM, placeFeatures } from '#lib/map/pins.ts';
 	import MessageComposer from './MessageComposer.svelte';
 	import RatingCard from './RatingCard.svelte';
 	import { itemLabel } from '#lib/viewing.ts';
@@ -244,6 +245,35 @@
 			hidden: autoHidden(status, result),
 			verdict: stamp
 		});
+	});
+	let placePoints = $derived(placeFeatures(data.travelNow.map((row) => row.place)));
+	/** The own places the map shows as it is now, named in its label. */
+	let placesInView = $state<string[]>([]);
+	let mapSeen = $state(false);
+	/** Own places the small map leaves out; a button shows them. */
+	let placesOutside = $derived(
+		mapSeen
+			? placePoints.filter(({ properties: { id, own } }) => own && !placesInView.includes(id))
+			: []
+	);
+	let placeMap: { showPlaces: (ids: string[]) => void } | undefined = $state();
+	/** The way there, said with a tapped place's name. */
+	let placeNotes = $derived(
+		Object.fromEntries(
+			(found?.id === listing.id ? found.rows : data.travelNow).map(({ place, minutes }) => [
+				place.id,
+				travelBy(minutes[data.preferences.commute_mode], data.preferences.commute_mode)
+			])
+		)
+	);
+	let mapLabel = $derived.by(() => {
+		const name = listingName(listing);
+		const names = placePoints
+			.filter((place) => placesInView.includes(place.properties.id))
+			.map((place) => place.properties.name);
+		return names.length === 0
+			? m.listing_map_label({ name })
+			: m.listing_map_label_places({ name, places: names.join(', ') });
 	});
 	let mapUrl = $derived(externalMapUrl(listing));
 	// The breakdown unfolds from the tag's stub, as on the feed.
@@ -1676,7 +1706,15 @@
 									hoverId=""
 									fitKey={listing.id}
 									coverBottom={0}
-									label={m.listing_map_label({ name: listingName(listing) })}
+									bind:this={placeMap}
+									places={placePoints}
+									{placeNotes}
+									nearKm={NEAR_HOME_KM}
+									onplaces={(ids: string[]) => {
+										placesInView = ids;
+										mapSeen = true;
+									}}
+									label={mapLabel}
 									cooperative
 									failedText={m.listing_map_failed()}
 									onselect={() => {}}
@@ -1687,6 +1725,22 @@
 							{/await}
 						{/if}
 					</div>
+					{#if placesOutside.length > 0}
+						<p class="places-outside">
+							<button
+								type="button"
+								class="link"
+								onclick={() =>
+									placeMap?.showPlaces(placesOutside.map((place) => place.properties.id))}
+							>
+								{placesOutside.length <= 2
+									? m.map_outside_one({
+											name: placesOutside.map((place) => place.properties.label).join(', ')
+										})
+									: m.map_outside({ count: placesOutside.length })}
+							</button>
+						</p>
+					{/if}
 					{@render mapLink()}
 				</Fold>
 				<Fold
@@ -2746,6 +2800,15 @@
 	/* Tall enough to see the streets around it, short enough to scroll past. */
 	.place-map {
 		height: 15rem;
+	}
+
+	.places-outside {
+		margin: 0.4rem 0 0;
+	}
+
+	.places-outside button {
+		min-height: 2.75rem;
+		text-align: left;
 	}
 
 	.place-link {
