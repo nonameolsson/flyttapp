@@ -12,6 +12,14 @@ Bilderna görs mindre i telefonen och sparas utan uppgift om var de togs. Utan t
 
 Spec: 7.15.
 
+## 2026-12-22 — Improved — Meddelanden, svar och betyg sparas direkt
+
+När du svarar att du skickat meddelandet till hyresvärden syns anteckningen och Ansökt direkt.
+
+Detsamma gäller det du sparar från hyresvärdens svar och ditt eget betyg efter en visning. Går något inte att spara säger appen till, och det du skrev finns kvar så att du kan försöka igen. Den andras betyg hämtas som förut först när ditt är sparat.
+
+Spec: 7.3, 7.6, 7.15.
+
 ## 2026-12-22 — Added — Restider med buss och tåg
 
 Se hur lång tid det tar med buss och tåg från varje bostad till jobbet, skolan och era andra egna platser.

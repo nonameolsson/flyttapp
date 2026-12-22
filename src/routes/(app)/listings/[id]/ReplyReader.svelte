@@ -10,13 +10,22 @@
 	import { onMount, tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
-	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { applicationItemLabel } from '#lib/finance/summary.ts';
 	import { formatNumber, statusLabel } from '#lib/listings/labels.ts';
 	import {
+		lastDayChanges,
+		listingChanges,
+		setStatus,
+		statusStep
+	} from '#lib/listings/listing-changes.ts';
+	import { addNote, noteChanges, type NoteRef } from '#lib/listings/note-changes.ts';
+	import { isSameStatus, parseNoteForm, parseStatusForm } from '#lib/listings/status.ts';
+	import { refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
+	import {
 		MAX_REPLY_CHARS,
 		dropKeptReplies,
+		isDay,
 		keptReplyKey,
 		parseKeptReply,
 		statusQuote,
@@ -34,7 +43,10 @@
 	type Props = {
 		listingId: string;
 		userId: string;
-		status: ListingStatusName;
+		/** The listing's name, for a failure said on another page. */
+		name: string;
+		current: { status: ListingStatusName; viewing_at: string | null } | null;
+		timeZone: string;
 		/** The booked viewing as local time (YYYY-MM-DDTHH:MM), or empty. */
 		viewing: string;
 		/** Display names by member id. */
@@ -43,12 +55,26 @@
 		onresume: () => void;
 		/** Takes the member to the page's own status steps. */
 		onstatus: () => void;
+		/** Called when a save here changes the status. */
+		onsave: () => void;
 	};
 
 	type DocumentState = { item: ApplicationItem; ready: boolean; missing: string[] };
 	type Part = 'status' | 'lastDay' | 'note';
 
-	let { listingId, userId, status, viewing, members, onresume, onstatus }: Props = $props();
+	let {
+		listingId,
+		userId,
+		name,
+		current,
+		timeZone,
+		viewing,
+		members,
+		onresume,
+		onstatus,
+		onsave
+	}: Props = $props();
+	let status = $derived(current?.status ?? 'new');
 
 	let text = $state('');
 	/** The paste form gives way to the suggestions once a reply is read. */
@@ -72,10 +98,24 @@
 	/** The saved note, so a corrected one replaces it. */
 	let noteId = $state<string | null>(null);
 
-	let saving = $state<Part | null>(null);
-	let failed = $state<Part | null>(null);
-	/** What each saved suggestion says in place of its form. */
+	let failed = $state<Partial<Record<Part, boolean>>>({});
+	/** What each saved suggestion says in place of its form, from the tap on. */
 	let saved = $state<Partial<Record<Part, string>>>({});
+	/** Saves without an answer yet, by their number: not kept on the device as saved. */
+	let pending = $state<Partial<Record<Part, number>>>({});
+	let saves = 0;
+
+	/**
+	 * This reply's note through its rewordings. One saved again before the
+	 * first has its id still replaces it: the id is read when it is sent.
+	 */
+	type ReplyNote = { key: string | null; savedId: string | null; earlier: NoteRef[] };
+	const replyNote = (id: string | null): ReplyNote => ({
+		key: id,
+		savedId: id,
+		earlier: id ? [{ id, savedId: id }] : []
+	});
+	let noteSaves = replyNote(null);
 
 	/** The answer to the landlord that was copied, or that could not be. */
 	let copied = $state<'done' | 'failed' | null>(null);
@@ -83,6 +123,7 @@
 	/** The part whose saved line takes the focus; one brought back after a reload does not. */
 	let justSaved: Part | null = null;
 
+	let root = $state<HTMLElement>();
 	let result = $state<HTMLElement>();
 	let field = $state<HTMLTextAreaElement>();
 
@@ -159,6 +200,7 @@
 		documents = states;
 		savedStatus = null;
 		noteId = null;
+		noteSaves = replyNote(null);
 		// One proposed time is filled in; between several the member chooses.
 		picked = null;
 		pickViewing(read.viewings.length === 1 ? read.viewings[0] : undefined);
@@ -168,11 +210,49 @@
 			lines.push(m.reply_answer_by({ date: dayText(read.lastDay.date) }));
 		note = lines.filter(Boolean).join('\n');
 		saved = {};
-		failed = null;
+		pending = {};
+		failed = {};
 		pasting = false;
 	}
 
 	// ---- Kept on this device until the member is done ----
+
+	/** What is kept: a save still under way counts as not done, so nothing is lost if it fails. */
+	function keeping(): Omit<KeptReply, 'at'> {
+		const done = { ...saved };
+		for (const part of Object.keys(pending) as Part[]) delete done[part];
+		return {
+			text,
+			pasting,
+			reply,
+			savedStatus: pending.status ? null : savedStatus,
+			picked,
+			viewingDay,
+			viewingTime,
+			lastDay,
+			note,
+			noteId,
+			saved: done
+		};
+	}
+
+	function resume(kept: Omit<KeptReply, 'at'>) {
+		({ text, pasting, reply, savedStatus, picked, lastDay, note, noteId, saved } = kept);
+		({ viewingDay, viewingTime } = kept);
+		noteSaves = replyNote(noteId);
+		onresume();
+	}
+
+	/** Changes what is kept once this page has been left; null leaves it as it is. */
+	function amend(change: (kept: KeptReply | null) => Omit<KeptReply, 'at'> | null) {
+		try {
+			const key = keptReplyKey(userId, listingId);
+			const next = change(parseKeptReply(localStorage.getItem(key), Date.now()));
+			if (next) localStorage.setItem(key, JSON.stringify({ ...next, at: Date.now() }));
+		} catch {
+			// Storage full or off: nothing is kept.
+		}
+	}
 
 	let restored = $state(false);
 	onMount(() => {
@@ -182,11 +262,7 @@
 				localStorage.getItem(keptReplyKey(userId, listingId)),
 				Date.now()
 			);
-			if (kept) {
-				({ text, pasting, reply, savedStatus, picked, lastDay, note, noteId, saved } = kept);
-				({ viewingDay, viewingTime } = kept);
-				onresume();
-			}
+			if (kept) resume(kept);
 		} catch {
 			// Storage off (private mode): the field starts empty.
 		}
@@ -194,24 +270,12 @@
 	});
 
 	$effect(() => {
-		const state: Omit<KeptReply, 'at'> = {
-			text,
-			pasting,
-			reply,
-			savedStatus,
-			picked,
-			viewingDay,
-			viewingTime,
-			lastDay,
-			note,
-			noteId,
-			saved: { ...saved }
-		};
+		const now = keeping();
 		if (!restored) return;
 		try {
 			const key = keptReplyKey(userId, listingId);
 			if (text.trim() || reply)
-				localStorage.setItem(key, JSON.stringify({ at: Date.now(), ...state }));
+				localStorage.setItem(key, JSON.stringify({ at: Date.now(), ...now }));
 			else localStorage.removeItem(key);
 		} catch {
 			// Storage full or off: nothing is kept, the field still works.
@@ -241,24 +305,113 @@
 
 	/** Saves one suggestion; its form gives way to a line that says what was saved. */
 	function save(part: Part, done: () => string): SubmitFunction {
-		return ({ cancel }) => {
-			if (saving) return cancel();
-			saving = part;
-			failed = null;
-			const message = done();
-			const status = part === 'status' ? suggestion : null;
-			return async ({ result: answer }) => {
-				saving = null;
-				if (answer.type !== 'success') {
-					failed = part;
-					return;
+		return (input) => {
+			const follow = follows(part, done());
+			switch (part) {
+				case 'status': {
+					const change = parseStatusForm(input.formData, timeZone);
+					if (!change) break;
+					const step = isSameStatus(current, change) ? null : statusStep(change, userId);
+					return listingChanges.submit({
+						...follow,
+						// Also the reader's own: a status picked on the steps meanwhile is another change.
+						key: [listingId, 'reply-status'],
+						change: () => step && setStatus(step),
+						onstart: () => {
+							follow.onstart();
+							onsave();
+						},
+						onsaved: (data) => {
+							if (step) step.savedId = (data?.undo as { id: string } | undefined)?.id ?? null;
+							follow.onsaved(null);
+						}
+					})(input);
 				}
+				case 'lastDay': {
+					const day = input.formData.get('closes_at');
+					if (typeof day !== 'string' || !isDay(day)) break;
+					return lastDayChanges.submit({
+						...follow,
+						key: listingId,
+						change: () => () => day,
+						onsaved: () => follow.onsaved(null)
+					})(input);
+				}
+				case 'note': {
+					const body = parseNoteForm(input.formData);
+					if (!body) break;
+					const wordings = noteSaves;
+					const step = addNote(body, userId, [...wordings.earlier]);
+					wordings.earlier.push(step);
+					wordings.key ??= step.id;
+					return noteChanges.submit({
+						...follow,
+						key: [listingId, wordings.key],
+						change: () => (notes) => step.apply(notes),
+						before: (formData) => {
+							if (wordings.savedId) formData.set('replaces', wordings.savedId);
+						},
+						onsaved: (data) => {
+							step.savedId = (data?.noteId as string | undefined) ?? null;
+							wordings.savedId = step.savedId ?? wordings.savedId;
+							follow.onsaved(wordings.savedId);
+						}
+					})(input);
+				}
+			}
+			failed[part] = true;
+			input.cancel();
+		};
+	}
+
+	/** What the reader does at the tap, once it is saved, and when it was not. */
+	function follows(part: Part, message: string) {
+		const mine = ++saves;
+		const answered = reply;
+		const before = $state.snapshot(keeping());
+		const status = part === 'status' ? suggestion : null;
+		const elsewhere = m.save_failed_for({ name });
+		const open = () => root?.isConnected ?? false;
+		return {
+			onstart() {
 				if (status) savedStatus = status;
-				if (part === 'note') noteId = (answer.data?.noteId as string | undefined) ?? null;
+				delete failed[part];
 				justSaved = part;
 				saved[part] = message;
-				await refreshAll();
-			};
+				pending[part] = mine;
+			},
+			onsaved(id: string | null) {
+				if (!open()) {
+					amend((kept) =>
+						kept?.reply && JSON.stringify(kept.reply) === JSON.stringify(answered)
+							? {
+									...kept,
+									savedStatus: status ?? kept.savedStatus,
+									noteId: id ?? kept.noteId,
+									saved: { ...kept.saved, [part]: message }
+								}
+							: null
+					);
+				} else if (reply === answered) {
+					if (id) noteId = id;
+					if (pending[part] === mine) delete pending[part];
+				}
+			},
+			onfailed() {
+				// Left: kept as not saved. Cleared since ("Done"): it comes back.
+				if (!open()) return amend((kept) => (kept ? null : before));
+				if (reply !== answered) {
+					if (reply || text.trim()) return;
+					resume({ ...before, reply: answered });
+				}
+				delete saved[part];
+				delete pending[part];
+				failed[part] = true;
+				void refocus(() =>
+					result?.querySelector<HTMLElement>(`[data-part='${part}'] button[type='submit']`)
+				);
+			},
+			failed: () => (open() && reply === answered ? m.reply_error_save() : elsewhere)
 		};
 	}
 
@@ -271,6 +424,8 @@
 
 	/** Back to the form, still filled in, with the focus in its first field. */
 	async function change(part: Part) {
+		// Save turned into this button under the finger.
+		if (sameTap()) return;
 		delete saved[part];
 		await tick();
 		result
@@ -290,7 +445,11 @@
 		reply = null;
 		pasting = true;
 		savedStatus = null;
+		noteId = null;
+		noteSaves = replyNote(null);
 		saved = {};
+		pending = {};
+		failed = {};
 		problem = null;
 		textInvalid = false;
 		text = '';
@@ -300,7 +459,8 @@
 </script>
 
 {#snippet outcome(part: Part)}
-	{#if failed === part}<p class="error" role="alert">{m.reply_error_save()}</p>{/if}
+	<!-- Read out by the slip that says the same. -->
+	{#if failed[part]}<p class="error">{m.reply_error_save()}</p>{/if}
 {/snippet}
 
 {#snippet savedLine(part: Part, message: string, label: string, onclick: () => unknown)}
@@ -315,7 +475,7 @@
 	{/each}
 {/snippet}
 
-<div class="reader">
+<div class="reader" bind:this={root}>
 	<p class="visually-hidden" role="status">{reading ? m.reply_reading() : ''}</p>
 	{#if reply && !pasting}
 		<button type="button" class="link" onclick={pasteAgain}>{m.reply_paste_again()}</button>
@@ -451,7 +611,7 @@
 									{/if}
 									<p class="muted small">{m.reply_viewing_hint()}</p>
 								{/if}
-								<button type="submit" aria-disabled={saving !== null || undefined}>
+								<button type="submit">
 									{isViewing ? m.status_viewing_save() : m.reply_status_save()}
 								</button>
 								{@render outcome('status')}
@@ -495,11 +655,7 @@
 										? m.reply_last_day_hint()
 										: m.reply_last_day_no_reminder({ status: statusLabel[status]() })}
 								</p>
-								<button
-									type="submit"
-									class="secondary"
-									aria-disabled={saving !== null || undefined}
-								>
+								<button type="submit" class="secondary">
 									{m.reply_last_day_save()}
 								</button>
 								{@render outcome('lastDay')}
@@ -555,7 +711,6 @@
 							use:enhance={save('note', () => m.reply_note_saved())}
 						>
 							<h4>{m.reply_note_title()}</h4>
-							{#if noteId}<input type="hidden" name="replaces" value={noteId} />{/if}
 							<textarea
 								name="body"
 								rows="3"
@@ -563,7 +718,7 @@
 								required
 								aria-label={m.reply_note_label()}
 								bind:value={note}></textarea>
-							<button type="submit" class="secondary" aria-disabled={saving !== null || undefined}>
+							<button type="submit" class="secondary">
 								{m.reply_note_save()}
 							</button>
 							{@render outcome('note')}
