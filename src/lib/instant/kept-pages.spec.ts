@@ -7,6 +7,7 @@ import {
 	layoutsAbove,
 	MAX_AGE_MS,
 	pageKey,
+	reloadAddress,
 	WARM_HEADER
 } from './kept-pages.ts';
 
@@ -39,6 +40,62 @@ function setup() {
 	};
 	return { server, network, onchanged, pages, open, visit };
 }
+
+describe('reload', () => {
+	const FEED = new URL(`${ORIGIN}/?view=saved#listings`);
+
+	it('asks for the layouts with data and the page', () => {
+		expect(reloadAddress(FEED)).toBe(
+			`${ORIGIN}/__data.json?view=saved&x-sveltekit-trailing-slash=1&x-sveltekit-invalidated=011`
+		);
+		expect(reloadAddress(new URL(`${ORIGIN}/admin`))).toBeNull();
+		// The first 0: a root layout with data would need a 1.
+		expect(existsSync('src/routes/+layout.server.ts')).toBe(false);
+	});
+
+	it('hands its answer to SvelteKit once, and drops the pages kept before', async () => {
+		const { server, network, pages, visit } = setup();
+		await visit('/search');
+		server.body = body('two');
+		expect(await pages.reload(FEED)).toBe(true);
+		expect(pages.has('/search')).toBe(false);
+		const asked = network.mock.calls.length;
+		const ask = async () => (await pages.fetch(reloadAddress(FEED)!)).text();
+		expect(await ask()).toBe(body('two'));
+		expect(network).toHaveBeenCalledTimes(asked);
+		server.body = body('three');
+		expect(await ask()).toBe(body('three'));
+	});
+
+	it('leaves everything as it was without a usable answer', async () => {
+		const { server, pages, visit } = setup();
+		await visit('/search');
+		server.offline = true;
+		expect(await pages.reload(FEED)).toBe(false);
+		server.offline = false;
+		server.status = 503;
+		expect(await pages.reload(FEED)).toBe(false);
+		server.status = 200;
+		server.body = JSON.stringify({ type: 'data', nodes: [null, null, { type: 'error' }] });
+		expect(await pages.reload(FEED)).toBe(false);
+		expect(pages.has('/search')).toBe(true);
+	});
+
+	it('lets SvelteKit follow a redirect to sign-in', async () => {
+		const { server, pages } = setup();
+		server.body = JSON.stringify({ type: 'redirect', location: '/login' });
+		expect(await pages.reload(FEED)).toBe(true);
+	});
+
+	it('does not hand over an answer from before a change', async () => {
+		const { server, pages } = setup();
+		const reloading = pages.reload(FEED);
+		await pages.fetch(`${ORIGIN}/?/status`, { method: 'POST' });
+		expect(await reloading).toBe(true);
+		server.body = body('after');
+		expect(await (await pages.fetch(reloadAddress(FEED)!)).text()).toBe(body('after'));
+	});
+});
 
 describe('KeptPages', () => {
 	it('shows an opened page from memory and says when the server has news', async () => {
