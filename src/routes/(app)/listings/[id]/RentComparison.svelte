@@ -5,9 +5,16 @@
 	import { resolve } from '$app/paths';
 	import { formatNumber, listingName } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { FEW_HOMES, MIN_HOMES, type RentAnswer } from '#lib/rent-comparison.ts';
 	import type { ListingType } from '#lib/supabase/database.types.ts';
 	import type { PageData } from './$types';
+
+	// SCB's page about the statistics, in the reader's language.
+	const SCB_URL = {
+		sv: 'https://www.scb.se/hitta-statistik/statistik-efter-amne/boende-bebyggelse-och-mark/bostader-och-boende/hyror-i-bostadslagenheter/',
+		en: 'https://www.scb.se/bo0406-en'
+	};
 
 	let {
 		answer,
@@ -69,7 +76,40 @@
 </script>
 
 <div class="compare">
-	{#if answer.state === 'few'}
+	{#if answer.state === 'few' && answer.scb}
+		{@const scb = answer.scb}
+		<table class="cost-table">
+			<tbody>
+				<tr>
+					<th scope="row">{m.rent_compare_this()}</th>
+					<td>{m.rent_compare_per_m2({ amount: formatNumber(scb.perM2) })}</td>
+				</tr>
+				<tr>
+					<th scope="row">{m.rent_compare_scb_median({ place: answer.place })}</th>
+					<td>
+						{m.rent_compare_scb_figure({
+							amount: formatNumber(scb.median),
+							margin: formatNumber(scb.margin)
+						})}
+					</td>
+				</tr>
+			</tbody>
+		</table>
+
+		<p>{m.rent_compare_scb_verdict()}</p>
+		<p>{m.rent_compare_scb_included()}</p>
+		{#if scb.contract === 'second_hand'}
+			<p class="sublet">{m.rent_compare_scb_sublet()}</p>
+			<a class="rules-link" href="#money" onclick={onrules}>{m.rent_compare_sublet_link()}</a>
+		{/if}
+
+		<p class="muted basis">{m.rent_compare_scb_basis({ year: String(scb.year) })}</p>
+		<p class="muted basis">{m.rent_compare_scb_few({ min: MIN_HOMES })}</p>
+		<a class="small" href={SCB_URL[getLocale()]} target="_blank" rel="noopener noreferrer external">
+			{m.rent_compare_scb_link()} <span aria-hidden="true">↗</span>
+			<span class="visually-hidden">{m.rent_compare_scb_new_tab()}</span>
+		</a>
+	{:else if answer.state === 'few'}
 		<p>{m.rent_compare_few_detail({ min: MIN_HOMES, place: answer.place })}</p>
 	{:else if answer.state === 'error'}
 		<p>{m.rent_compare_error_detail()}</p>
@@ -165,7 +205,7 @@
 	/* A link has a row of its own, tall enough for a thumb. */
 	a {
 		display: block;
-		padding-block: 0.6rem;
+		padding-block: 0.75rem;
 		overflow-wrap: anywhere;
 	}
 
@@ -183,6 +223,11 @@
 
 	/* Enlarged text: the rent per m² goes under its name instead. */
 	@container (max-width: 13rem) {
+		/* A long word breaks at a hyphen, not anywhere. */
+		p {
+			hyphens: auto;
+		}
+
 		th,
 		td {
 			display: block;
@@ -197,6 +242,8 @@
 
 		td {
 			text-align: left;
+			/* The unit wraps rather than running out of the card. */
+			white-space: normal;
 		}
 	}
 </style>

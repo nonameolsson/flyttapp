@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Added — Vad hyresgäster i kommunen betalar
+
+Finns det för få liknande bostäder att jämföra hyran med visar bostaden nu SCB:s mittvärde för hyresgäster i kommunen per kvadratmeter.
+
+Siffran kommer från SCB och är bara en grov hållpunkt: den gäller vad hyresgäster betalar i dag, inte vad nya annonser begär, och alla storlekar räknas ihop. Den säger inte om hyran är för hög eller för låg och påverkar inte poängen.
+
+Spec: 7.2. PR: #263.
+
 ## 2026-12-22 — Improved — Inkomsten mot hyran, utan omdöme
 
 Varje bostad visar hur många gånger hyran er inkomst är, i stället för att mäta alla bostäder mot samma regel.
