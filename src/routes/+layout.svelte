@@ -1,9 +1,13 @@
 <script lang="ts">
 	import '../app.css';
+	import { onMount } from 'svelte';
+	import { holdPageSize } from '#lib/zoom/page-zoom.ts';
 	import favicon from '#lib/assets/favicon.svg';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	onMount(holdPageSize);
 </script>
 
 <svelte:head>

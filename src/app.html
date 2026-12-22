@@ -9,6 +9,31 @@
 		<meta name="theme-color" content="%theme.dark%" media="(prefers-color-scheme: dark)" />
 		%sveltekit.head%
 		<script>
+			// Text follows the iPhone's own text size in the installed app, where pages
+			// cannot be pinched (src/lib/zoom). Safari does not know text-scale above, so
+			// the size is read from Apple's body font, 17px as standard. Never under the
+			// app's own size (iPhone zooms into fields under 16px), and at most double,
+			// which is what the pages are made for. Here, so the first paint is right.
+			(function () {
+				if (navigator.standalone !== true || !(navigator.maxTouchPoints > 0)) return;
+				if (!CSS.supports('font', '-apple-system-body')) return;
+				var root = document.documentElement;
+				function fit() {
+					var probe = document.createElement('span');
+					probe.style.cssText = 'font:-apple-system-body;position:absolute;visibility:hidden';
+					root.appendChild(probe);
+					var scale = parseFloat(getComputedStyle(probe).fontSize) / 17;
+					probe.remove();
+					root.style.fontSize = scale > 1 ? Math.min(scale, 2) * 100 + '%' : '';
+				}
+				fit();
+				// The setting is changed outside the app.
+				document.addEventListener('visibilitychange', function () {
+					if (!document.hidden) fit();
+				});
+			})();
+		</script>
+		<script>
 			// Keeps the browser's install offer until the app starts (src/lib/install/state.svelte.ts).
 			addEventListener('beforeinstallprompt', function (event) {
 				event.preventDefault();

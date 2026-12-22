@@ -367,8 +367,8 @@
 	outline-offset: 2px;
 }
 
-/* Phone and touch. Pinch-zoom stays on (people who need larger text rely on
-   it); what goes is the accidental zoom: a double tap on a button zooms no
+/* Phone and touch. Pinch-zoom stays on in a browser tab (people who need larger
+   text rely on it) but not in the installed app, below; what goes everywhere is the accidental zoom: a double tap on a button zooms no
    more, and taps fire without the old delay. The map handles its own
    gestures (MapLibre sets touch-action: none on its canvas). */
 html {
@@ -376,6 +376,17 @@ html {
 	-webkit-text-size-adjust: 100%;
 	text-size-adjust: 100%;
 	-webkit-tap-highlight-color: color-mix(in srgb, var(--color-accent) 18%, transparent);
+}
+
+/* The installed app keeps its pages at one size, like any other app; the
+   phone's own text size applies instead (app.html: text-scale on Android, a
+   script on iPhone). Photos at full
+   size still enlarge, and a page that is enlarged anyway can be shrunk again
+   (src/lib/zoom/page-zoom.ts). */
+@media (display-mode: standalone), (display-mode: minimal-ui) {
+	html:not([data-enlarged], :has(dialog[data-zoomable][open])) {
+		touch-action: pan-x pan-y;
+	}
 }
 
 body {

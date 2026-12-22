@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Fixed — Appen zoomar inte längre av misstag
+
+I den installerade appen behåller sidorna sin storlek när du råkar nypa med två fingrar.
+
+Foton i helskärm och kartan går fortfarande att förstora, och bilden av en lapp du har fotat öppnas nu också i helskärm. Texten i appen följer den textstorlek du har valt i telefonen, nu även på iPhone, upp till dubbel storlek. Öppnar du Flyttapp i webbläsaren kan du zooma som vanligt.
+
+Spec: 9.
+
 ## 2026-12-22 — Added — Bjud in någon som redan har ett hushåll
 
 Den du bjuder in kan nu gå med även om hen redan har ett eget hushåll, och svarar själv på frågan i appen.
