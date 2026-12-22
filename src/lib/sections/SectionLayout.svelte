@@ -9,6 +9,10 @@
 		attention?: number;
 		/** What the count says to a screen reader; by default "N to act on". */
 		attentionLabel?: string;
+		/** The count is ordinary work, nothing broken: it is not red. */
+		calm?: boolean;
+		/** Other pages where this section is the open one. */
+		under?: string[];
 	};
 </script>
 
@@ -42,11 +46,26 @@
 	/** A section is open on its own page and on the pages under it. */
 	function isIn(route: string | null | undefined, section: Section): boolean {
 		if (!route) return false;
-		if (route === section.route) return true;
+		if (route === section.route || section.under?.includes(route)) return true;
 		// The first section is the parent of the others, so only its own page counts.
 		const nested = sections.some((s) => s !== section && s.route.startsWith(`${section.route}/`));
 		return !nested && route.startsWith(`${section.route}/`);
 	}
+
+	let lastTap = { at: -Infinity, x: 0, y: 0 };
+
+	/** A tap brings the open section to the middle, so the second half of a double tap meets another one. */
+	function ignoreDoubleTap(event: MouseEvent) {
+		const { timeStamp: at, clientX: x, clientY: y } = event;
+		// The keyboard's clicks have no place.
+		if (event.detail === 0) return;
+		const same = at - lastTap.at < 400 && Math.hypot(x - lastTap.x, y - lastTap.y) < 24;
+		lastTap = { at, x, y };
+		if (same) event.preventDefault();
+	}
+
+	/** The dot at the row's edge and some air, in pixels. */
+	const DOT_ROOM = 28;
 
 	/**
 	 * The phone's row scrolls sideways: marks which ends have more, for the
@@ -59,16 +78,29 @@
 			list.toggleAttribute('data-more-end', more > 1 && list.scrollLeft < more - 1);
 			// A count scrolled out of view leaves a dot at that edge.
 			const edge = list.getBoundingClientRect();
-			const counts = [...list.querySelectorAll('.attention')].map((c) => c.getBoundingClientRect());
-			const menu = list.parentElement;
-			menu?.toggleAttribute(
-				'data-waiting-start',
-				more > 1 && counts.some((c) => c.left < edge.left)
-			);
-			menu?.toggleAttribute(
-				'data-waiting-end',
-				more > 1 && counts.some((c) => c.right > edge.right)
-			);
+			const past: Record<'start' | 'end', HTMLElement[]> = { start: [], end: [] };
+			for (const count of list.querySelectorAll<HTMLElement>('.attention')) {
+				const box = count.getBoundingClientRect();
+				// Where the dot stands a count is all but faded out, so it makes way for it.
+				const side =
+					more <= 1
+						? null
+						: box.right < edge.left + DOT_ROOM
+							? 'start'
+							: box.left > edge.right - DOT_ROOM
+								? 'end'
+								: null;
+				count.toggleAttribute('data-past', side !== null);
+				if (side) past[side].push(count);
+			}
+			for (const side of ['start', 'end'] as const) {
+				const name = `data-waiting-${side}`;
+				if (past[side].length === 0) list.parentElement?.removeAttribute(name);
+				else {
+					const calm = past[side].every((count) => count.classList.contains('calm'));
+					list.parentElement?.setAttribute(name, calm ? 'calm' : '');
+				}
+			}
 		};
 		list.addEventListener('scroll', update, { passive: true });
 		const observer = new ResizeObserver(update);
@@ -104,10 +136,11 @@
 						href={section.href}
 						aria-current={isIn(page.route.id, section) ? 'page' : undefined}
 						data-active={isIn(shownRoute, section) || undefined}
+						onclick={ignoreDoubleTap}
 					>
 						<span class="label">{section.label}</span>
 						{#if section.attention}
-							<span class="attention">
+							<span class="attention" class:calm={section.calm}>
 								<span aria-hidden="true">{section.attention}</span>
 								<span class="visually-hidden">
 									{section.attentionLabel ?? m.admin_nav_attention({ count: section.attention })}
@@ -220,6 +253,12 @@
 		text-align: center;
 	}
 
+	/* Ordinary work that waits, so that red keeps meaning broken */
+	.attention.calm {
+		background: var(--color-muted);
+		color: var(--color-bg);
+	}
+
 	/* On the phone's stubs the count sits on the corner, so the label keeps its width */
 	@media (max-width: 63.99rem) {
 		.attention {
@@ -290,6 +329,11 @@
 			background: var(--color-action);
 		}
 
+		.section-nav:global([data-waiting-start='calm'])::before,
+		.section-nav:global([data-waiting-end='calm'])::after {
+			background: var(--color-muted);
+		}
+
 		.section-nav:global([data-waiting-start])::before {
 			left: 0.375rem;
 		}
@@ -329,6 +373,10 @@
 
 		.attention {
 			position: static;
+		}
+
+		.attention:global([data-past]) {
+			opacity: 0;
 		}
 
 		.section-content {

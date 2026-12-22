@@ -26,8 +26,8 @@ const TRAILING_SLASH = 'x-sveltekit-trailing-slash';
  * Pages that may be shown from memory, and how many layouts lie above them:
  * SvelteKit asks for the page's own data with a 0 per layout and a 1. Pages
  * left out always wait for the server: forms that start from another
- * member's data (an area), the viewing checklist with its own syncing, the
- * notification list, and admin.
+ * member's data (an area), the viewing checklist with its own syncing, and
+ * the notification list. Admin's health page has no data of its own.
  */
 const KEPT_ROUTES: { path: RegExp; layouts: number }[] = [
 	{ path: /^\/$/, layouts: 2 },
@@ -35,7 +35,11 @@ const KEPT_ROUTES: { path: RegExp; layouts: number }[] = [
 	{ path: /^\/compare$/, layouts: 2 },
 	{ path: /^\/search(\/(areas|places|landlords|queues))?$/, layouts: 3 },
 	{ path: /^\/finances(\/(costs|summary|templates))?$/, layouts: 3 },
-	{ path: /^\/settings(\/(household|device|account))?$/, layouts: 3 }
+	{ path: /^\/settings(\/(household|device|account))?$/, layouts: 3 },
+	{
+		path: /^\/admin(\/(fetch|alerts|ai|listings|households|landlords|admins|log))?$/,
+		layouts: 3
+	}
 ];
 
 /** Requests that are not GET but change nothing a kept page shows. */

@@ -1,6 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { SUPABASE_SECRET_KEY } from '$app/env/private';
-import { parseAreaForm } from '#lib/area.ts';
+import { areaFormValues, parseAreaForm, type AreaErrors } from '#lib/area.ts';
 import { databaseErrorMessage } from '#lib/errors.ts';
 import { formText } from '#lib/form.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -8,6 +8,7 @@ import { requireAdmin } from '#lib/server/admin.ts';
 import { emailAddedMember, inviteEmailError, sendInvitationEmail } from '#lib/server/invite.ts';
 import { loadLandlords } from '#lib/server/landlords.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
+import { townFromRow } from '#lib/towns.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Households: every household with its members and search areas, and starting a new one. */
@@ -24,13 +25,27 @@ export const load: PageServerLoad = async ({ locals }) => {
 	if (accounts.error) console.error('Admin: loading accounts failed', accounts.error.message);
 	if (invitations.error)
 		console.error('Admin: loading invitations failed', invitations.error.message);
+	// The towns the areas were picked from, for their forms.
+	const townIds = [
+		...new Set((overview.data ?? []).flatMap((h) => h.areas.flatMap((a) => a.town_id ?? [])))
+	];
+	const towns = townIds.length
+		? await locals.supabase
+				.from('town')
+				.select('id, name, municipality, county, lat, lng')
+				.in('id', townIds)
+		: null;
+	if (towns?.error) console.error('Admin: loading towns failed', towns.error.message);
 	return {
+		towns: (towns?.data ?? []).map(townFromRow),
 		households: overview.data ?? [],
 		accounts: accounts.data ?? [],
 		invitations: invitations.data ?? [],
 		landlords
 	};
 };
+
+const noAreaErrors: AreaErrors = {};
 
 export const actions: Actions = {
 	/** Starts a household for someone new and invites them (or adds them, if they have an account). */
@@ -141,7 +156,12 @@ export const actions: Actions = {
 			(await loadLandlords(locals.supabase)).map((landlord) => landlord.id)
 		);
 		if (!parsed.ok) {
-			return fail(400, { household, areaError: m.admin_area_invalid() });
+			return fail(400, {
+				household,
+				area: 'new',
+				areaErrors: parsed.errors,
+				areaValues: areaFormValues(form)
+			});
 		}
 		const area = parsed.value;
 		const { error } = await locals.supabase.rpc('admin_add_search_area', {
@@ -150,14 +170,23 @@ export const actions: Actions = {
 			p_center_lat: area.center_lat,
 			p_center_lng: area.center_lng,
 			p_qasa_area: area.qasa_area,
-			p_landlords: area.landlords
+			p_landlords: area.landlords,
+			p_town_id: area.town_id
 		});
-		if (error) return fail(400, { household, areaError: databaseErrorMessage(error.message) });
+		if (error) {
+			return fail(400, {
+				household,
+				area: 'new',
+				areaErrors: noAreaErrors,
+				areaValues: areaFormValues(form),
+				areaError: databaseErrorMessage(error.message)
+			});
+		}
 		return { household, areaSaved: true };
 	},
 
 	/** Edits an area in place, so it keeps its id and the household's areas count as changed. */
-	updateArea: async ({ request, locals }) => {
+	saveArea: async ({ request, locals }) => {
 		await requireAdmin(locals);
 		const form = await request.formData();
 		const household = formText(form, 'household');
@@ -167,7 +196,12 @@ export const actions: Actions = {
 			(await loadLandlords(locals.supabase)).map((landlord) => landlord.id)
 		);
 		if (!parsed.ok) {
-			return fail(400, { household, areaError: m.admin_area_invalid() });
+			return fail(400, {
+				household,
+				area: id,
+				areaErrors: parsed.errors,
+				areaValues: areaFormValues(form)
+			});
 		}
 		const area = parsed.value;
 		const { error } = await locals.supabase.rpc('admin_update_search_area', {
@@ -176,9 +210,18 @@ export const actions: Actions = {
 			p_center_lat: area.center_lat,
 			p_center_lng: area.center_lng,
 			p_qasa_area: area.qasa_area,
-			p_landlords: area.landlords
+			p_landlords: area.landlords,
+			p_town_id: area.town_id
 		});
-		if (error) return fail(400, { household, areaError: databaseErrorMessage(error.message) });
+		if (error) {
+			return fail(400, {
+				household,
+				area: id,
+				areaErrors: noAreaErrors,
+				areaValues: areaFormValues(form),
+				areaError: databaseErrorMessage(error.message)
+			});
+		}
 		return { household, areaSaved: true };
 	},
 

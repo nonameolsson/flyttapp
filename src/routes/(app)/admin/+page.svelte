@@ -1,5 +1,7 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { adminTime } from '#lib/admin-dates.ts';
 	import { isFetched } from '#lib/landlords.ts';
 	import { latestBySource } from '#lib/admin.ts';
 	import { latestByStage } from '#lib/job-runs.ts';
@@ -8,22 +10,11 @@
 	import type { AdminPart, AttentionItem, AttentionKind } from '#lib/admin-attention.ts';
 	import { isoWeek } from '#lib/usage.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { ApiService, FetchedSourceName } from '#lib/supabase/database.types.ts';
 	import ActionLog from './ActionLog.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-
-	const locale = $derived(getLocale() === 'sv' ? 'sv-SE' : 'en-GB');
-	const formatTime = (iso: string) =>
-		new Date(iso).toLocaleString(locale, {
-			day: 'numeric',
-			month: 'numeric',
-			hour: '2-digit',
-			minute: '2-digit',
-			timeZone: 'Europe/Stockholm'
-		});
 
 	const landlordNames = $derived(new Map((data.landlords ?? []).map((l) => [l.id, l.name])));
 	const source = (name: string) =>
@@ -36,6 +27,7 @@
 	const failedStages = $derived(stages.filter((row) => row.errors));
 	const lastFetch = $derived(data.scrapeRuns[0]?.started_at ?? null);
 	const households = $derived(data.overview.households);
+	const withoutAreas = $derived((households ?? []).filter((h) => h.areas.length === 0));
 	const lastAlertRun = $derived(data.overview.lastAlertRun);
 	const usage = $derived(data.overview.usage);
 	const sum = (values: (number | null)[]) => values.reduce<number>((a, b) => a + (b ?? 0), 0);
@@ -71,7 +63,7 @@
 	const attentionText: Record<AttentionKind, (count: number) => string> = {
 		cron: () => m.admin_attn_cron(),
 		http: () => m.admin_attn_http(),
-		stale: () => m.admin_attn_stale({ time: data.lastRunAt ? formatTime(data.lastRunAt) : '–' }),
+		stale: () => m.admin_attn_stale({ time: data.lastRunAt ? adminTime(data.lastRunAt) : '–' }),
 		sources: () => m.admin_attn_sources({ sources: data.failingSources.map(source).join(', ') }),
 		stages: () =>
 			m.admin_attn_stages({
@@ -88,7 +80,13 @@
 					.join(', ')
 			}),
 		suggestions: (count) => m.admin_landlords_pending({ count }),
-		no_areas: (count) => m.admin_attn_no_areas({ count })
+		no_areas: () => {
+			const names = withoutAreas.slice(0, 3).map((h) => h.name);
+			const more = withoutAreas.length - names.length;
+			return m.admin_attn_no_areas({
+				households: names.join(', ') + (more > 0 ? ` +${more}` : '')
+			});
+		}
 	};
 	const attentionPart: Record<AttentionKind, AdminPart> = {
 		cron: 'health',
@@ -103,6 +101,40 @@
 		suggestions: 'landlords',
 		no_areas: 'households'
 	};
+	type LedgerPart = Exclude<AdminPart, 'usage'> | 'listings';
+	const LEDGER: LedgerPart[] = [
+		'fetch',
+		'stages',
+		'alerts',
+		'ai',
+		'listings',
+		'households',
+		'landlords',
+		'admins',
+		'health'
+	];
+	const rowOf = $derived<Record<LedgerPart, Snippet>>({
+		fetch: fetchRow,
+		stages: stagesRow,
+		alerts: alertsRow,
+		ai: aiRow,
+		listings: listingsRow,
+		households: householdsRow,
+		landlords: landlordsRow,
+		admins: adminsRow,
+		health: healthRow
+	});
+	/**
+	 * The last fetch always shows, as a sign that things run; another section
+	 * only when something is up with it. The rest is folded: the menu has them.
+	 */
+	const needing = $derived(new Set(data.attention.map((item) => attentionPart[item.kind])));
+	const isShown = (part: LedgerPart) =>
+		part === 'fetch' ||
+		(part === 'listings' ? isUnread('households') : needing.has(part) || isUnread(part));
+	const shownRows = $derived(LEDGER.filter(isShown));
+	const quietRows = $derived(LEDGER.filter((part) => !isShown(part)));
+
 	const problems = $derived(data.attention.filter((item) => item.level === 'problem'));
 	const todos = $derived(data.attention.filter((item) => item.level === 'todo'));
 </script>
@@ -118,7 +150,11 @@
 	{#each items as item (item.kind)}
 		<li>
 			<span>{attentionText[item.kind](item.count)}</span>
-			<a href="{resolve(item.route)}{item.hash}">
+			<a
+				href="{resolve(item.route)}{item.kind === 'no_areas'
+					? `#household-${withoutAreas[0]?.id}`
+					: item.hash}"
+			>
 				{m.admin_attention_open({ section: partLabel[attentionPart[item.kind]]() })}
 			</a>
 		</li>
@@ -160,14 +196,14 @@
 	<span class="muted">{m.admin_unread_fact()}</span>
 {/snippet}
 
-<ul class="ledger" aria-label={m.admin_ledger_label()}>
+{#snippet fetchRow()}
 	<li>
 		<a href={resolve('/(app)/admin/fetch')}>
 			<h2>{m.admin_nav_fetch()}</h2>
 			<span class="facts">
 				{#if lastFetch}
 					<span class="fact">
-						{m.admin_fact_last()} <span class="figure">{formatTime(lastFetch)}</span>
+						{m.admin_fact_last()} <span class="figure">{adminTime(lastFetch)}</span>
 					</span>
 					{@render fact(latestRuns.length, m.admin_fact_sources())}
 					{@render fact(sum(latestRuns.map((r) => r.found)), m.admin_fact_found())}
@@ -180,6 +216,9 @@
 			</span>
 		</a>
 	</li>
+{/snippet}
+
+{#snippet stagesRow()}
 	<li>
 		<a href="{resolve('/(app)/admin/fetch')}#admin-stages">
 			<h2>{m.admin_stages_title()}</h2>
@@ -187,7 +226,7 @@
 				{#if stages.length > 0}
 					<span class="fact">
 						{m.admin_fact_last()}
-						<span class="figure">{formatTime(data.jobRuns[0].started_at)}</span>
+						<span class="figure">{adminTime(data.jobRuns[0].started_at)}</span>
 					</span>
 					<span class="fact">
 						{m.admin_fact_stages_done({
@@ -198,7 +237,7 @@
 					{#each failedStages as row (row.stage)}
 						<span class="fact">
 							{stageLabel[row.stage]()}
-							<span class="figure">{formatTime(row.started_at)}</span>
+							<span class="figure">{adminTime(row.started_at)}</span>
 							<span class="stamp">{m.admin_stage_failed()}</span>
 						</span>
 					{/each}
@@ -210,13 +249,16 @@
 			</span>
 		</a>
 	</li>
+{/snippet}
+
+{#snippet alertsRow()}
 	<li>
 		<a href={resolve('/(app)/admin/alerts')}>
 			<h2>{m.admin_nav_alerts()}</h2>
 			<span class="facts">
 				{#if lastAlertRun}
 					<span class="fact">
-						{m.admin_fact_last()} <span class="figure">{formatTime(lastAlertRun.started_at)}</span>
+						{m.admin_fact_last()} <span class="figure">{adminTime(lastAlertRun.started_at)}</span>
 					</span>
 					{@render fact(lastAlertRun.sent ?? '–', m.admin_fact_sent())}
 					{@render fact(lastAlertRun.held ?? '–', m.admin_fact_held())}
@@ -228,6 +270,9 @@
 			</span>
 		</a>
 	</li>
+{/snippet}
+
+{#snippet aiRow()}
 	<li>
 		<a href={resolve('/(app)/admin/ai')}>
 			<h2>{m.admin_nav_ai()}</h2>
@@ -245,6 +290,9 @@
 			</span>
 		</a>
 	</li>
+{/snippet}
+
+{#snippet listingsRow()}
 	<li>
 		<a href={resolve('/(app)/admin/listings')}>
 			<h2>{m.admin_nav_listings()}</h2>
@@ -257,6 +305,9 @@
 			</span>
 		</a>
 	</li>
+{/snippet}
+
+{#snippet householdsRow()}
 	<li>
 		<a href={resolve('/(app)/admin/households')}>
 			<h2>{m.admin_nav_households()}</h2>
@@ -270,6 +321,9 @@
 			</span>
 		</a>
 	</li>
+{/snippet}
+
+{#snippet landlordsRow()}
 	<li>
 		<a href={resolve('/(app)/admin/landlords')}>
 			<h2>{m.admin_nav_landlords()}</h2>
@@ -287,6 +341,9 @@
 			</span>
 		</a>
 	</li>
+{/snippet}
+
+{#snippet adminsRow()}
 	<li>
 		<a href={resolve('/(app)/admin/admins')}>
 			<h2>{m.admin_nav_admins()}</h2>
@@ -299,6 +356,9 @@
 			</span>
 		</a>
 	</li>
+{/snippet}
+
+{#snippet healthRow()}
 	<li>
 		<a href={resolve('/(app)/admin/health')}>
 			<h2>{m.admin_nav_health()}</h2>
@@ -331,7 +391,25 @@
 			</span>
 		</a>
 	</li>
+{/snippet}
+
+{#snippet rows(parts: LedgerPart[])}
+	{#each parts as part (part)}
+		{@render rowOf[part]()}
+	{/each}
+{/snippet}
+
+<ul class="ledger" aria-label={m.admin_ledger_label()}>
+	{@render rows(shownRows)}
 </ul>
+{#if quietRows.length > 0}
+	<details class="quiet">
+		<summary>{m.admin_ledger_quiet({ count: quietRows.length })}</summary>
+		<ul class="ledger" aria-label={m.admin_ledger_quiet({ count: quietRows.length })}>
+			{@render rows(quietRows)}
+		</ul>
+	</details>
+{/if}
 
 <section class="usage" aria-labelledby="admin-usage">
 	<h2 id="admin-usage">{m.admin_usage_title()}</h2>
@@ -492,6 +570,10 @@
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius);
+	}
+
+	.quiet {
+		margin-top: 0.25rem;
 	}
 
 	.ledger li {

@@ -9,7 +9,9 @@ import { isStepUp } from '#lib/nav/opened-from.ts';
  * - `back`: the way back slides it out again.
  * - `switch`: changing tab or section crossfades, without movement: they lie
  *   beside each other, not on top.
- * - `none`: the same page with other filters, or no previous page.
+ * - `none`: the same page with other filters, no previous page, or another
+ *   section of admin: nine short pages gone through in a row, where the empty
+ *   moment in the middle of a crossfade reads as a flash.
  */
 export type PageMove = 'forward' | 'back' | 'switch' | 'none';
 
@@ -34,8 +36,15 @@ export type MoveBy =
 	| { type: 'history'; steps: number; across: boolean }
 	| { type: 'link'; across: boolean };
 
+const inAdmin = (page: MovePage) => `${page.routeId}/`.startsWith('/(app)/admin/');
+
 export function pageMove(from: MovePage | null, to: MovePage | null, by: MoveBy): PageMove {
 	if (!from?.routeId || !to?.routeId) return 'none';
+	const move = moveBetween(from, to, by);
+	return move === 'switch' && inAdmin(from) && inAdmin(to) ? 'none' : move;
+}
+
+function moveBetween(from: MovePage, to: MovePage, by: MoveBy): PageMove {
 	// Filters and views on the same page change only the query.
 	if (from.path === to.path) return 'none';
 	if (by.type === 'arrow') return 'back';
@@ -44,7 +53,7 @@ export function pageMove(from: MovePage | null, to: MovePage | null, by: MoveBy)
 	if (by.type === 'history' && by.steps < 0) {
 		if (by.across) return 'back';
 		// A step back undoes the move that opened the page, and so looks like its reverse.
-		const opened = pageMove(to, from, { type: 'link', across: false });
+		const opened = moveBetween(to, from, { type: 'link', across: false });
 		return opened === 'forward' ? 'back' : opened === 'back' ? 'forward' : 'switch';
 	}
 	if (from.opener === to.path) return 'back';

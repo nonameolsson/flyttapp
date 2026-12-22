@@ -19,6 +19,10 @@ const area = page('/(app)/search/areas/[id]', '/search/areas/b', '/search/areas'
 const costs = page('/(app)/finances/costs', '/finances/costs');
 const alerts = page('/(app)/settings', '/settings');
 
+const admin = page('/(app)/admin', '/admin');
+const fetching = page('/(app)/admin/fetch', '/admin/fetch');
+const log = page('/(app)/admin/log', '/admin/log', '/admin');
+
 const link: MoveBy = { type: 'link', across: false };
 const across: MoveBy = { type: 'link', across: true };
 const tab: MoveBy = { type: 'tab' };
@@ -55,6 +59,16 @@ describe('pageMove', () => {
 		expect(pageMove(plan, home, link)).toBe('back');
 		expect(pageMove(area, areas, link)).toBe('back');
 		expect(pageMove(bell, feed, link)).toBe('back');
+	});
+
+	it("changes admin's sections at once, but still moves in and out of its pages", () => {
+		expect(pageMove(admin, fetching, link)).toBe('none');
+		expect(pageMove(fetching, admin, link)).toBe('none');
+		expect(pageMove(fetching, admin, history(-1))).toBe('none');
+		expect(pageMove(admin, log, link)).toBe('forward');
+		expect(pageMove(log, admin, history(-1))).toBe('back');
+		expect(pageMove(feed, admin, tab)).toBe('switch');
+		expect(pageMove(fetching, alerts, link)).toBe('switch');
 	});
 
 	it('undoes the move that opened the page on a step back in the history', () => {

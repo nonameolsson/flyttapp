@@ -277,7 +277,7 @@ export type AdminHousehold = {
 	invitations: { email: string; created_at: string }[];
 	areas: Pick<
 		SearchAreaRow,
-		'id' | 'name' | 'center_lat' | 'center_lng' | 'qasa_area' | 'landlords'
+		'id' | 'name' | 'center_lat' | 'center_lng' | 'qasa_area' | 'landlords' | 'town_id'
 	>[];
 	listings: number;
 	last_listing_at: string | null;
@@ -1602,6 +1602,7 @@ export type Database = {
 					p_center_lng: number;
 					p_qasa_area: string | null;
 					p_landlords: string[];
+					p_town_id: number | null;
 				};
 				Returns: string;
 			};
@@ -1614,6 +1615,7 @@ export type Database = {
 					p_center_lng: number;
 					p_qasa_area: string | null;
 					p_landlords: string[];
+					p_town_id: number | null;
 				};
 				Returns: undefined;
 			};
