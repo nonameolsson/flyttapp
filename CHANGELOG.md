@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Improved — Meddelanden, svar och betyg sparas direkt
+
+När du svarar att du skickat meddelandet till hyresvärden syns anteckningen och Ansökt direkt.
+
+Detsamma gäller det du sparar från hyresvärdens svar och ditt eget betyg efter en visning. Går något inte att spara säger appen till, och det du skrev finns kvar så att du kan försöka igen. Den andras betyg hämtas som förut först när ditt är sparat.
+
+Spec: 7.3, 7.6, 7.15.
+
 ## 2026-12-22 — Added — Checklista under visningen
 
 Öppna checklistan i telefonen under visningen: markera vattentryck, täckning och fukt som Bra, Sådär eller Dåligt, och skriv svaren från hyresvärden.

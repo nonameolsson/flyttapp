@@ -316,6 +316,11 @@ export function parseTemplateForm(form: FormData): ParsedTemplate {
 export type ParsedSentMessage = { ok: true; body: string; markApplied: boolean } | { ok: false };
 
 /** The message a member says they sent, to save as a note (spec 7.6). */
+/** The note a sent message is saved as. */
+export function sentNote(body: string): string {
+	return `${m.message_note_heading()}\n\n${body}`;
+}
+
 export function parseSentForm(form: FormData): ParsedSentMessage {
 	const body = formText(form, 'body');
 	if (!body || body.length > MESSAGE_MAX) return { ok: false };
