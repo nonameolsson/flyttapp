@@ -164,6 +164,17 @@ describe('parseListingForm', () => {
 		expect(parsed.ok && parsed.value.listing.type).toBe('other');
 	});
 
+	it('refuses a last day before the first, and says so at the last', () => {
+		const dates = (available_from: string, available_to: string) =>
+			parseListingForm(listingForm({ available_from, available_to }));
+		expect(dates('2027-02-01', '2027-01-31')).toEqual({
+			ok: false,
+			errors: { available_to: { reason: 'before_start' } }
+		});
+		expect(dates('2027-02-01', '2027-02-01').ok).toBe(true);
+		expect(dates('', '2027-01-31').ok).toBe(true);
+	});
+
 	it('accepts figures typed with their unit', () => {
 		for (const [rent, expected] of [
 			['8 500 kr', 8500],

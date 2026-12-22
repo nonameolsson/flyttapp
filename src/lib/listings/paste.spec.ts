@@ -185,6 +185,15 @@ describe('mergePasteValues', () => {
 		expect(mergePasteValues({ type: 'apartment' }, parsed).type).toBe('apartment');
 	});
 
+	it('leaves a field the member emptied empty', () => {
+		const merged = mergePasteValues({ title: '', rent_sek: '' }, parsed, [
+			'rent_sek',
+			'contract_type',
+			'not_a_field'
+		]);
+		expect(merged).toEqual({ ...parsed, rent_sek: '', contract_type: 'unknown' });
+	});
+
 	it('is the parsed values when nothing was sent along', () => {
 		expect(mergePasteValues({}, parsed)).toEqual(parsed);
 	});

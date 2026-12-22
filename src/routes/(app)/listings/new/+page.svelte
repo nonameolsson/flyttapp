@@ -6,6 +6,7 @@
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { Os } from '#lib/device.ts';
 	import { install } from '#lib/install/state.svelte.ts';
 	import { findContacts } from '#lib/listings/contact.ts';
 	import {
@@ -22,9 +23,12 @@
 	import { listingErrorText, listingFieldLabel } from '#lib/listings/form-errors.ts';
 	import {
 		bookmarkletHref,
+		CLEARED_FIELD,
 		CURRENT_PREFIX,
 		foundKeyFacts,
-		missingKeyFields
+		isUnset,
+		missingKeyFields,
+		PASTE_MAX_LENGTH
 	} from '#lib/listings/paste.ts';
 	import {
 		draftHasContent,
@@ -40,7 +44,8 @@
 
 	let { data, form }: PageProps = $props();
 
-	// What was being added when the page was left, brought back from this device.
+	// What was being added when the page was left, brought back from this device,
+	// or the page as it was before a reading that was undone.
 	let restored = $state.raw<ListingDraft | null>(null);
 	// Emptied with "Start over", so that it can be undone.
 	let discarded = $state.raw<ListingDraft | null>(null);
@@ -52,8 +57,8 @@
 	// A form result wins; before one, what was shared to the app fills the form.
 	let values = $derived<Record<string, string>>(
 		(result && 'values' in result && result.values) ||
-			(!result && data.shared?.values) ||
 			(!result && restored?.fields) ||
+			(!result && data.shared?.values) ||
 			{}
 	);
 	let shared = $derived(!result && data.shared !== null);
@@ -69,6 +74,7 @@
 	let kept = $state.raw<Reading | null>(null);
 	let read = $derived.by((): Reading | null => {
 		if (result?.parsed) return result;
+		if (!result && restored) return restored.reading;
 		if (!result && data.shared) return { ...data.shared, by: null };
 		return kept ?? restored?.reading ?? null;
 	});
@@ -144,7 +150,11 @@
 		trouble = null;
 		pasteBlank = false;
 		typed = [];
+		cleared = [];
 		carried = null;
+		undoable = null;
+		readingUndone = false;
+		pasteRefused = null;
 		position.clear();
 	}
 
@@ -161,7 +171,18 @@
 			if (draft) void restore(draft);
 		}
 		drafting = true;
+		void startShared();
 	});
+
+	/**
+	 * What was shared is already filled in by simple rules; have the AI read it
+	 * too. Only once the page is cleared above, which stops any reading.
+	 */
+	async function startShared() {
+		await tick();
+		if (shared && data.shared?.readWithAi) pasteForm?.requestSubmit();
+		if (shared && data.shared?.linkOnly) askForText();
+	}
 
 	// The draft of a listing that is not saved yet (new-draft.ts).
 	let drafting = false;
@@ -181,6 +202,7 @@
 			token: restored?.token ?? data.token,
 			fields: formSnapshot(),
 			typed,
+			cleared,
 			box: pasteBox?.value ?? '',
 			reading: read && {
 				values: read.values,
@@ -217,6 +239,7 @@
 		discarded = null;
 		photographed = draft.photographed;
 		typed = draft.typed;
+		cleared = draft.cleared;
 		carried = typed.includes('description') ? null : (draft.fields.description ?? null);
 		position.restore(draft.position);
 		boxText = draft.box;
@@ -244,6 +267,27 @@
 		undoButton?.focus();
 	}
 	let undoButton = $state<HTMLButtonElement>();
+
+	// The page as it was before the last reading, until something is changed after it.
+	let undoable = $state.raw<{ before: ListingDraft; photo: boolean } | null>(null);
+	let readingUndone = $state(false);
+
+	/** Takes back the last reading; what the member had before it is there again. */
+	async function undoReading() {
+		if (!undoable || busy) return;
+		const { before, photo } = undoable;
+		undoable = null;
+		dismissed = form;
+		kept = null;
+		trouble = null;
+		photoProblem = null;
+		if (photo) photoUrl = null;
+		readingUndone = true;
+		// A position taken since then is not part of the reading.
+		await restore({ ...before, position: position.here });
+		// The button that was pressed is gone.
+		readButton?.focus({ preventScroll: true });
+	}
 
 	// A photo of a note: the button opens the camera or the pictures, and the
 	// chosen photo is shrunk here before it is sent (spec 5, 10).
@@ -316,6 +360,8 @@
 	let contacts = $derived(found ? findContacts(boxText) : []);
 	// The fields the member filled in themselves: no reading replaces them.
 	let typed: string[] = [];
+	// The fields the member emptied after they had a value: no reading fills them again.
+	let cleared: string[] = [];
 	// The description as last carried over from the box, until the next reading.
 	let carried: string | null = null;
 
@@ -326,6 +372,9 @@
 	function boxEdited() {
 		if (!pasteBox) return;
 		boxText = pasteBox.value;
+		undoable = null;
+		pasteBlank = false;
+		pasteRefused = null;
 		const text = boxText.trim();
 		const field = document.getElementById('f-description');
 		if (
@@ -352,6 +401,37 @@
 
 	let pasteBox = $state<HTMLTextAreaElement>();
 	let pasteBlank = $state(false);
+	let readButton = $state<HTMLButtonElement>();
+
+	// One tap for what was just copied. Not every browser lets a page read it.
+	let canPaste = $state(false);
+	onMount(() => (canPaste = typeof navigator.clipboard?.readText === 'function'));
+	let pasteRefused = $state<'empty' | 'denied' | null>(null);
+
+	async function pasteAndRead() {
+		if (busy) return;
+		pasteRefused = null;
+		pasteBlank = false;
+		let copied: string;
+		try {
+			copied = await navigator.clipboard.readText();
+		} catch {
+			pasteRefused = 'denied';
+			pasteBox?.focus();
+			return;
+		}
+		// Something else started, or was written, while the browser asked.
+		if (busy || !pasteBox || pasteBox.value.trim() !== '') return;
+		if (copied.trim() === '') {
+			pasteRefused = 'empty';
+			return;
+		}
+		pasteBox.value = copied.slice(0, PASTE_MAX_LENGTH);
+		boxText = pasteBox.value;
+		// The paste button goes away now that there is a text.
+		readButton?.focus({ preventScroll: true });
+		pasteForm?.requestSubmit();
+	}
 	let summary = $state<HTMLElement>();
 	let pasteForm = $state<HTMLFormElement>();
 	let saveForm = $state<HTMLFormElement>();
@@ -362,8 +442,11 @@
 	let errors = $derived<ListingFormErrors>((result && 'errors' in result && result.errors) || {});
 	let invalidFields = $derived(LISTING_FORM_ORDER.filter((field) => errors[field]));
 	// An address or a heading is enough, so together they are one thing to fix.
-	let toFix = $derived(
+	let needsEither = $derived(
 		errors.address?.reason === 'required' && errors.title?.reason === 'required'
+	);
+	let toFix = $derived(
+		needsEither
 			? invalidFields
 					.filter((field) => field !== 'title')
 					.map((field) => ({
@@ -396,15 +479,9 @@
 		if (first) void untrack(() => goToField(first));
 	});
 
-	// What was shared is already filled in by simple rules; have the AI read it too.
-	onMount(() => {
-		if (shared && data.shared?.readWithAi) pasteForm?.requestSubmit();
-		if (shared && data.shared?.linkOnly) askForText();
-	});
-
-	// The iPhone help is shown only there; the server cannot tell, so after loading.
-	let onIos = $state(false);
-	onMount(() => (onIos = install.platform?.os === 'ios'));
+	// Each device gets its own help; the server cannot tell which, so after loading.
+	let os = $state<Os | null>(null);
+	onMount(() => (os = install.platform?.os ?? null));
 	let shortcutAddress = $derived(`${page.url.origin}/listings/new?text=`);
 	let addressCopied = $state(false);
 
@@ -459,6 +536,10 @@
 	 */
 	function addTyped(formData: FormData) {
 		for (const [name, value] of Object.entries(formSnapshot())) {
+			if (cleared.includes(name)) {
+				formData.append(CLEARED_FIELD, name);
+				continue;
+			}
 			if (!typed.includes(name)) {
 				if (value === (filledIn[name] ?? '')) continue;
 				// The box's own text, not something typed in the form.
@@ -468,20 +549,36 @@
 		}
 	}
 
+	/** Notes that the member changed a field, and whether they emptied it. */
+	function fieldEdited(name: string) {
+		undoable = null;
+		live = formSnapshot();
+		if (!name) return;
+		if (!typed.includes(name)) typed = [...typed, name];
+		if (!isUnset(name, live[name])) cleared = cleared.filter((other) => other !== name);
+		// Emptied before anything was read into it: still open for a reading.
+		else if (!cleared.includes(name) && !isUnset(name, filledIn[name])) {
+			cleared = [...cleared, name];
+		}
+	}
+
 	/** Puts a finished reading in the form, unless the member saved in the meantime. */
 	async function showReading(
 		kind: 'parse' | 'photo',
-		before: Record<string, string>,
-		update: (options: { reset: boolean }) => Promise<void>
+		before: ListingDraft,
+		update: (options: { reset: boolean; navigate: boolean }) => Promise<void>
 	) {
-		const restore = restoreTyped(before, formSnapshot());
-		await update({ reset: false });
-		await restore();
+		const putBack = restoreTyped(before.fields, formSnapshot());
+		readingUndone = false;
+		// Stay on a shared post's own address: moving on from it would clear the page.
+		await update({ reset: false, navigate: false });
+		await putBack();
 		live = formSnapshot();
 		boxText = pasteBox?.value ?? '';
 		carried = null;
 		if (busy !== kind) return;
 		busy = null;
+		undoable = { before, photo: kind === 'photo' };
 		// Never fold away a field the member is in.
 		const writing = document.activeElement?.id.startsWith('f-') ?? false;
 		entryOpen = !found || wide() || writing;
@@ -512,14 +609,17 @@
 				: m.new_listing_paste_busy();
 		}
 		// The latest photo gave nothing: do not praise an earlier reading beside it.
-		if (!read || photoProblem || busy === 'photo') return '';
+		if (photoProblem || busy === 'photo') return '';
+		if (readingUndone) return m.new_listing_reading_undone();
+		if (!read) return '';
 		if (read.linkOnly) return m.new_listing_link_only();
 		const failed = read.by === 'failed' ? `${m.new_listing_paste_ai_failed()} ` : '';
 		if (!found) return failed + m.new_listing_nothing_found();
+		if (failed) return failed + m.new_listing_check_closely();
 		if (read.by === 'photo') return m.new_listing_photo_done();
 		if (read.by === 'ai') return m.new_listing_paste_done_ai();
 		if (read.by === null) return m.new_listing_shared_done();
-		return failed + m.new_listing_paste_done();
+		return m.new_listing_paste_done();
 	});
 
 	const value = (name: string, fallback = '') => values[name] ?? fallback;
@@ -632,7 +732,7 @@
 
 <p class="back"><a href={resolve('/(app)')}>← {m.listing_back()}</a></p>
 <h1>{m.new_listing_title()}</h1>
-{#if restored && !result}
+{#if restored && !result && !readingUndone}
 	<div class="fetching draft-slip">
 		<p role="status">{m.new_listing_draft_restored()}</p>
 		<button type="button" class="secondary" onclick={startOver}>
@@ -684,7 +784,7 @@
 					}
 					formData.set('photo', photo, 'photo.jpg');
 					addTyped(formData);
-					const before = formSnapshot();
+					const before = currentDraft();
 					return async ({ result, update }) => {
 						if (reading !== controller) return;
 						if (result.type === 'failure' || result.type === 'error') {
@@ -778,7 +878,7 @@
 				photoProblem = null;
 				trouble = null;
 				addTyped(formData);
-				const before = formSnapshot();
+				const before = currentDraft();
 				return async ({ result, update }) => {
 					if (result.type === 'error') {
 						// No reception: update() would replace the page, and with it everything here.
@@ -802,8 +902,16 @@
 				role="status"
 				id="read-status"
 				class="read-status"
-				class:success={busy !== 'parse' && found && readStatus !== ''}
-				class:warning={busy !== 'parse' && read !== null && !found && readStatus !== ''}
+				class:success={busy !== 'parse' &&
+					found &&
+					!readingUndone &&
+					read?.by !== 'failed' &&
+					readStatus !== ''}
+				class:warning={busy !== 'parse' &&
+					read !== null &&
+					!found &&
+					!readingUndone &&
+					readStatus !== ''}
 			>
 				{readStatus}
 			</p>
@@ -837,13 +945,37 @@
 			<p role="status" class="muted small box-changed">
 				{#if boxChanged}{m.new_listing_box_changed()}{/if}
 			</p>
-			<button
-				type="submit"
-				class:secondary={found || boxText.trim() === ''}
-				aria-disabled={busy !== null || undefined}
-			>
-				{#if busy === 'parse'}{m.new_listing_paste_busy()}{:else if found}{m.new_listing_paste_again()}{:else}{m.new_listing_paste_button()}{/if}
-			</button>
+			<div class="photo-buttons">
+				{#if canPaste && boxText.trim() === ''}
+					<button
+						type="button"
+						class:secondary={data.ai || found}
+						aria-disabled={busy !== null || undefined}
+						onclick={pasteAndRead}
+					>
+						{m.new_listing_paste_clipboard()}
+					</button>
+				{/if}
+				<!-- The status above says that it is reading; the button keeps its name. -->
+				<button
+					type="submit"
+					bind:this={readButton}
+					class:secondary={found || boxText.trim() === ''}
+					aria-disabled={busy !== null || undefined}
+				>
+					{found ? m.new_listing_paste_again() : m.new_listing_paste_button()}
+				</button>
+				{#if undoable && busy === null}
+					<button type="button" class="secondary" onclick={undoReading}>
+						{m.new_listing_reading_undo()}
+					</button>
+				{/if}
+			</div>
+			{#if pasteRefused}<p class="error" role="alert">
+					{pasteRefused === 'empty'
+						? m.new_listing_clipboard_empty()
+						: m.new_listing_clipboard_denied()}
+				</p>{/if}
 			{#if pasteBlank || (result && 'pasteEmpty' in result)}<p class="error" role="alert">
 					{m.new_listing_paste_empty()}
 				</p>{/if}
@@ -891,7 +1023,7 @@
 		{/if}
 		<details>
 			<summary>{m.new_listing_quick_title()}</summary>
-			{#if onIos}
+			{#if os === 'ios'}
 				<p>{m.new_listing_ios_intro()}</p>
 				{#if PUBLIC_IOS_SHORTCUT_URL}
 					<!-- An iCloud link, outside the app. -->
@@ -917,11 +1049,11 @@
 					</ol>
 				{/if}
 				<p>{m.new_listing_ios_use()}</p>
-			{:else}
-				<p>{m.new_listing_quick_phone()}</p>
+			{:else if os === 'android'}
+				<p>{m.new_listing_quick_android()}</p>
 			{/if}
 			<!-- Only on a device with a mouse: a phone has no bookmarks bar to drag to. -->
-			<div class="bookmarklet" class:hidden={onIos}>
+			<div class="bookmarklet" class:hidden={os === 'ios' || os === 'android'}>
 				<p id="bookmarklet-how">{m.new_listing_quick_computer()}</p>
 				<!-- A bookmarklet is a javascript: link by design; it runs only from the bookmarks bar. -->
 				<!-- eslint-disable svelte/no-navigation-without-resolve -->
@@ -944,6 +1076,7 @@
 				<p role="status" class="muted small">
 					{#if bookmarkletClicked}{m.new_listing_bookmarklet_drag()}{/if}
 				</p>
+				<p class="muted small">{m.new_listing_quick_phone()}</p>
 			</div>
 		</details>
 	</section>
@@ -976,9 +1109,7 @@
 				bind:this={saveForm}
 				novalidate
 				oninput={(event) => {
-					const name = (event.target as HTMLInputElement).name;
-					if (name && !typed.includes(name)) typed = [...typed, name];
-					live = formSnapshot();
+					fieldEdited((event.target as HTMLInputElement).name);
 				}}
 				use:enhance={({ cancel, submitter }) => {
 					// A second tap while the first is on its way would save the home twice.
@@ -1010,7 +1141,7 @@
 						}
 						// On success the page moves to the new listing; on a refusal the
 						// form shows why. Either way the fields keep what was typed.
-						await update({ reset: false });
+						await update({ reset: false, navigate: false });
 						live = null;
 						busy = null;
 						if (result.type === 'failure' && result.data && 'saveFailed' in result.data) {
@@ -1073,7 +1204,7 @@
 								name="area"
 								defaultValue={value('area')}
 								maxlength="200"
-								placeholder="Simrishamn"
+								placeholder={data.exampleArea ?? undefined}
 								id="f-area"
 								aria-invalid={errors.area ? 'true' : undefined}
 								aria-describedby={errors.area ? 'e-area' : undefined}
@@ -1088,10 +1219,15 @@
 								maxlength="300"
 								id="f-title"
 								aria-invalid={errors.title ? 'true' : undefined}
-								aria-describedby={errors.title ? 'e-title' : undefined}
+								aria-describedby={errors.title
+									? needsEither
+										? 'e-address'
+										: 'e-title'
+									: undefined}
 							/>
 							<span class="muted small">{m.new_listing_heading_hint()}</span>
-							{@render fieldError('title')}
+							<!-- Either one is enough: said once, at the address. -->
+							{#if !needsEither}{@render fieldError('title')}{/if}
 						</label>
 						<div class="row">
 							<label>
@@ -1147,6 +1283,7 @@
 								<input
 									inputmode="numeric"
 									name="rent_sek"
+									class="figure"
 									defaultValue={value('rent_sek')}
 									id="f-rent_sek"
 									aria-invalid={errors.rent_sek ? 'true' : undefined}
@@ -1159,6 +1296,7 @@
 								<input
 									inputmode="numeric"
 									name="utilities_sek"
+									class="figure"
 									defaultValue={value('utilities_sek')}
 									id="f-utilities_sek"
 									aria-invalid={errors.utilities_sek ? 'true' : undefined}
@@ -1173,6 +1311,7 @@
 								<input
 									inputmode="decimal"
 									name="rooms"
+									class="figure"
 									defaultValue={value('rooms')}
 									id="f-rooms"
 									aria-invalid={errors.rooms ? 'true' : undefined}
@@ -1185,6 +1324,7 @@
 								<input
 									inputmode="decimal"
 									name="size_m2"
+									class="figure"
 									defaultValue={value('size_m2')}
 									id="f-size_m2"
 									aria-invalid={errors.size_m2 ? 'true' : undefined}
@@ -1220,6 +1360,7 @@
 									<input
 										inputmode="numeric"
 										name="build_year"
+										class="figure"
 										defaultValue={value('build_year')}
 										id="f-build_year"
 										aria-invalid={errors.build_year ? 'true' : undefined}
@@ -1232,6 +1373,7 @@
 									<input
 										inputmode="numeric"
 										name="renovation_year"
+										class="figure"
 										defaultValue={value('renovation_year')}
 										id="f-renovation_year"
 										aria-invalid={errors.renovation_year ? 'true' : undefined}

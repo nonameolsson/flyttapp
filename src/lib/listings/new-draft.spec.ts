@@ -15,6 +15,7 @@ const empty: ListingDraft = {
 	token: 'a-token',
 	fields: { token: 'a-token', address: '', contract_type: 'unknown' },
 	typed: [],
+	cleared: [],
 	box: '',
 	reading: null,
 	photographed: false,

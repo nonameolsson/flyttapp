@@ -21,6 +21,8 @@ const draftSchema = z.object({
 	fields: text,
 	/** The fields the member filled in, which a new reading must not replace. */
 	typed: z.array(z.string()),
+	/** The fields the member emptied, which a new reading must leave empty. */
+	cleared: z.array(z.string()).default([]),
 	/** The text box, as it stands. */
 	box: z.string(),
 	reading: z

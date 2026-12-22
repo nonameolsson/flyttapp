@@ -37,6 +37,7 @@ export type ListingFormError =
 	| { reason: 'number'; decimals: boolean }
 	| { reason: 'range'; min: number; max: number }
 	| { reason: 'date' }
+	| { reason: 'before_start' }
 	| { reason: 'choice' };
 
 export type ListingFormErrors = Partial<Record<ListingFormField, ListingFormError>>;
@@ -194,6 +195,15 @@ export function parseListingForm(form: FormData): ParsedListingForm {
 		description: optionalText('description', 20000),
 		...parsePosition(form)
 	};
+
+	// Dates are YYYY-MM-DD, so they compare as text. One day is a let too.
+	if (
+		listing.available_from &&
+		listing.available_to &&
+		listing.available_to < listing.available_from
+	) {
+		errors.available_to = { reason: 'before_start' };
+	}
 
 	if (Object.keys(errors).length > 0) return { ok: false, errors };
 	return { ok: true, value: { listing, source: sourceForUrl(url), url } };
