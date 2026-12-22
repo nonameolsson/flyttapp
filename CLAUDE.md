@@ -505,6 +505,13 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `nonameolsson/laws-of-ux` (1.0.0, commit `b0dca63`), committed because cloud
   sessions do not load plugin marketplaces from `settings.json`. Change it
   there and copy it again, don't edit it here.
+  `skills/web-design-guidelines/` (`/web-design-guidelines <files>`) checks UI
+  code against Vercel's Web Interface Guidelines and lists findings by line.
+  Vendored from `vercel-labs/agent-skills`, pinned in `skills-lock.json`;
+  to refresh it, add it again with `npx skills add vercel-labs/agent-skills`
+  (`--skill web-design-guidelines --agent claude-code --copy`), don't edit
+  it by hand. Where its rules differ from the spec or DESIGN.md (Title Case
+  headings, page zoom), the spec and DESIGN.md win.
 - `.mcp.json`: the Supabase (read-only, this project) and Vercel MCP servers
   for Claude Code; sign in with `/mcp`. Holds no secrets.
 - `supabase/`: migrations, email templates, local config and SQL tests; see
