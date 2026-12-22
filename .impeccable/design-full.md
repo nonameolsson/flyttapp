@@ -234,7 +234,7 @@ Shell header: the house-key mark and brand in tracked caps, a doorbell that open
 
 ### Notification list
 
-The doorbell (`InboxLink.svelte`) is a 24px line bell in shell muted, shell text when something is unread or the list is open; its count is a small 3px tag in the action colour with a carbon-type figure (at most "9+") and a 2px shell border. The list (`/notifications`) groups notices by day under label-caps headings over a dashed perforation. Each notice is a stock slip: the time typed in carbon behind a dashed perforation, the title in condensed caps, the body muted. Unread slips carry the full keyline and a "Ny" stamp; the whole slip is the tap target.
+The doorbell (`InboxLink.svelte`) is a 24px line bell in shell muted, shell text when something is unread or the list is open; its count is a small 3px tag in the action colour with a carbon-type figure (at most "9+") and a 2px shell border, beside the bell's shoulder so it does not hide the bell. The list (`/notifications`) has its settings link beside the heading and groups notices by day under label-caps headings over a dashed perforation. Each notice is a stock slip: the time typed in carbon behind a dashed perforation, the title in condensed caps, the body muted. Unread slips carry the full keyline and a "Ny" stamp; the whole slip is the tap target.
 
 ### Cards and fieldsets
 

@@ -3,7 +3,7 @@ import { moveReminderNotices } from '#lib/move-plan.ts';
 import { remindersHeld } from '#lib/reminders.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 import { deliver } from './alerts.ts';
-import { recordNotifications } from './notifications.ts';
+import { recordNotifications, unreadWith } from './notifications.ts';
 import type { PushSender } from './push.ts';
 
 /**
@@ -81,7 +81,13 @@ export async function sendMoveReminders(
 		const notices = moveReminderNotices(toSend, recipient.language, recipient.user_id);
 		const { delivered, removed } =
 			send && devices.length > 0
-				? await deliver(admin, devices, notices, send)
+				? await deliver(
+						admin,
+						devices,
+						notices,
+						send,
+						await unreadWith(admin, recipient.user_id, notices)
+					)
 				: { delivered: false, removed: 0 };
 		result.removedSubscriptions += removed;
 

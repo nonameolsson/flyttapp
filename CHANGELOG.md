@@ -28,6 +28,14 @@ Du hittar sidan med Lägg till högst upp i listan. Det du har skrivit finns kva
 
 Spec: 5.
 
+## 2026-12-22 — Added — Antal olästa på appens ikon
+
+Appens ikon på hemskärmen visar hur många olästa notiser du har, även när appen är stängd.
+
+Siffran är densamma som vid dörrklockan och försvinner när du har läst notiserna. På iPhone behöver appen ligga på hemskärmen och notiser vara tillåtna. Den syns också när appen är installerad på en dator. Android visar ingen siffra, utan markerar själv ikonen när en notis väntar.
+
+Spec: 7.4.
+
 ## 2026-12-22 — Added — Bilder från visningen
 
 Ta bilder direkt i checklistan under visningen, så ser ni dem båda och hittar dem igen när ni sätter betyg.

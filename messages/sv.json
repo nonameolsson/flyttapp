@@ -1459,7 +1459,7 @@
 	"notifications_title": "Notiser",
 	"notifications_link_unread": "Notiser, {count} olästa",
 	"notifications_unread": "Ny",
-	"notifications_intro": "Allt appen har skickat till dig de senaste 90 dagarna: nya bostäder som når din gräns och påminnelser.",
+	"notifications_intro": "Allt appen har skickat till dig de senaste 90 dagarna.",
 	"notifications_empty_title": "Inga notiser än",
 	"notifications_empty_body": "När en ny bostad når din gräns, eller en sista ansökningsdag eller visning närmar sig, hamnar notisen här, även om du redan har stängt den på telefonen.",
 	"notifications_settings_link": "Ställ in notiser",
