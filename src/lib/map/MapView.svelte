@@ -73,6 +73,16 @@
 
 	let pins = $derived(pinFeatures(items));
 	let placePoints = $derived(placeFeatures(places));
+	let mapLabel = $derived.by(() => {
+		const count = pins.features.length;
+		const own = placePoints.filter((place) => place.properties.own);
+		return own.length === 0
+			? m.map_label({ count })
+			: m.map_label_places({
+					count,
+					places: own.map((place) => place.properties.name).join(', ')
+				});
+	});
 	let withoutPosition = $derived(countWithoutPosition(items));
 	let selectedItem = $derived(items.find(({ listing }) => listing.id === selected));
 	// The rest of the listings in view, for the column beside the map.
@@ -174,7 +184,7 @@
 				{hoverId}
 				{fitKey}
 				{coverBottom}
-				label={m.map_label({ count: pins.features.length })}
+				label={mapLabel}
 				{onselect}
 				onhover={(id: string) => (hoverId = id)}
 			/>

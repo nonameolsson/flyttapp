@@ -68,7 +68,7 @@
 	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
 	import { autoHidden, verdict } from '#lib/listings/feed.ts';
-	import { externalMapUrl, listingPin } from '#lib/map/pins.ts';
+	import { externalMapUrl, listingPin, placeFeatures } from '#lib/map/pins.ts';
 	import MessageComposer from './MessageComposer.svelte';
 	import RatingCard from './RatingCard.svelte';
 	import { itemLabel } from '#lib/viewing.ts';
@@ -189,6 +189,7 @@
 			verdict: stamp
 		});
 	});
+	let placePoints = $derived(placeFeatures(data.travelNow.map((row) => row.place)));
 	let mapUrl = $derived(externalMapUrl(listing));
 	// The breakdown unfolds from the tag's stub, as on the feed.
 	let scoreOpen = $state(false);
@@ -1181,6 +1182,7 @@
 							<ListingMap
 								pins={pin}
 								areas={data.areas}
+								places={placePoints}
 								radiusKm={Number(data.preferences.radius_km)}
 								selectedId={listing.id}
 								hoverId=""

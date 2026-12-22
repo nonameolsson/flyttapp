@@ -7,7 +7,8 @@ describe('pin image names', () => {
 		{ kind: 'pin', band: 'set_aside', score: 5, isNew: false, mark: 'acted', ring: 'selected' },
 		{ kind: 'pin', band: 'normal', score: 100, isNew: false, mark: 'signed', ring: 'hover' },
 		{ kind: 'cluster', count: 12, best: 93 },
-		{ kind: 'area-key' }
+		{ kind: 'area-key' },
+		{ kind: 'place', category: 'work' }
 	];
 
 	it('names what to draw, and reads the name back', () => {
@@ -19,7 +20,14 @@ describe('pin image names', () => {
 	});
 
 	it('does not draw names that are not its own', () => {
-		for (const name of ['', 'airport', 'pin:gold:1:0:none', 'pin:normal:x:0:none', 'cluster:a:b']) {
+		for (const name of [
+			'',
+			'airport',
+			'pin:gold:1:0:none',
+			'pin:normal:x:0:none',
+			'cluster:a:b',
+			'place:bus'
+		]) {
 			expect(parsePinImageName(name)).toBeNull();
 		}
 		expect(parsePinImageName('pin:normal:50:0:none:glow')).toBeNull();

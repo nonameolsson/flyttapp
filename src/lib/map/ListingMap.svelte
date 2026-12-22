@@ -12,7 +12,14 @@
 		MapMouseEvent
 	} from 'maplibre-gl';
 	import { m } from '#lib/paraglide/messages.js';
-	import { areaFeatures, fitBounds, type PinCollection, type PlaceFeature } from './pins.ts';
+	import {
+		areaFeatures,
+		fitBounds,
+		placesNearPins,
+		type Bounds,
+		type PinCollection,
+		type PlaceFeature
+	} from './pins.ts';
 	import { drawPinImage, parsePinImageName } from './pin-image.ts';
 	import { mapPalette, readTokens, restyle, type StyleLayer } from './style.ts';
 
@@ -21,7 +28,7 @@
 		areas: { id: string; name: string; center: { lat: number; lng: number } }[];
 		/** The search radius drawn around each area's center. */
 		radiusKm: number;
-		/** The household's places (spec 7.8), drawn as small rings under the pins. */
+		/** The household's places (spec 7.8), own ones with a symbol and their name. */
 		places?: PlaceFeature[];
 		/** The selected listing's id, '' for none. */
 		selectedId: string;
@@ -100,10 +107,28 @@
 			});
 	}
 
-	/** Shows every pin; without pins the search areas. */
+	/**
+	 * The first view: the pins and the own places near them. A map of one home
+	 * stays on that home, and shows the places that happen to be close by.
+	 */
+	function firstView() {
+		return fitBounds(pins, areas, cooperative ? [] : placesNearPins(places, pins));
+	}
+
+	/** Shows every pin and every own place; without pins the search areas. */
 	export function fitAll() {
+		fitTo(
+			fitBounds(
+				pins,
+				areas,
+				places.filter((place) => place.properties.own)
+			)
+		);
+	}
+
+	function fitTo(bounds: Bounds) {
 		if (!map) return;
-		map.fitBounds(fitBounds(pins, areas), {
+		map.fitBounds(bounds, {
 			padding: { top: EDGE, left: EDGE, right: EDGE, bottom: EDGE + coverBottom },
 			maxZoom: 15,
 			duration: prefersReducedMotion.current ? 0 : 400
@@ -156,7 +181,7 @@
 			const instance = new maplibregl.Map({
 				container,
 				style: STYLE_URL,
-				bounds: fitBounds(pins, areas),
+				bounds: firstView(),
 				fitBoundsOptions: {
 					padding: { top: EDGE, left: EDGE, right: EDGE, bottom: EDGE },
 					maxZoom: 15
@@ -255,22 +280,24 @@
 						'text-halo-width': 1.5
 					}
 				});
-				// The household's places: own ones in the accent, defaults quieter.
+				// The default places (shops, health care, bus) are quiet rings under the pins.
 				instance.addLayer({
 					id: 'places',
 					type: 'circle',
 					source: 'places',
+					filter: ['!', ['get', 'own']],
 					paint: {
-						'circle-radius': ['case', ['get', 'own'], 6, 4.5],
+						'circle-radius': 4.5,
 						'circle-color': tokens.surface,
-						'circle-stroke-width': ['case', ['get', 'own'], 2.5, 1.5],
-						'circle-stroke-color': ['case', ['get', 'own'], tokens.accent, tokens.muted]
+						'circle-stroke-width': 1.5,
+						'circle-stroke-color': tokens.muted
 					}
 				});
 				instance.addLayer({
 					id: 'places-label',
 					type: 'symbol',
 					source: 'places',
+					filter: ['!', ['get', 'own']],
 					minzoom: 13,
 					layout: {
 						'text-field': ['get', 'name'],
@@ -304,6 +331,8 @@
 					filter: ['has', 'point_count'],
 					layout: {
 						...tagLayout,
+						// Above its point like a single pin, so an own place there leaves the count readable.
+						'icon-anchor': 'bottom',
 						'icon-image': [
 							'concat',
 							'cluster:',
@@ -322,6 +351,33 @@
 						...tagLayout,
 						'icon-image': pinImage,
 						'icon-anchor': 'bottom'
+					}
+				});
+				// The household's own places lie over the pins, named at every zoom:
+				// a cluster would otherwise cover the workplace in the middle of town.
+				instance.addLayer({
+					id: 'own-places',
+					type: 'symbol',
+					source: 'places',
+					filter: ['get', 'own'],
+					layout: {
+						'icon-image': ['concat', 'place:', ['get', 'category']],
+						'icon-allow-overlap': true,
+						'icon-ignore-placement': true,
+						'text-field': ['get', 'name'],
+						'text-font': textFont,
+						'text-size': 13,
+						'text-max-width': 9,
+						// The name moves to whichever side has room for it.
+						'text-variable-anchor': ['top', 'left', 'right', 'bottom'],
+						'text-radial-offset': 1.3,
+						'text-justify': 'auto',
+						'text-optional': true
+					},
+					paint: {
+						'text-color': tokens.text,
+						'text-halo-color': tokens.bg,
+						'text-halo-width': 2
 					}
 				});
 				// The selected and the hovered pin, drawn again on top with their ring.
@@ -458,7 +514,7 @@
 		const key = fitKey;
 		if (key === fitted) return;
 		fitted = key;
-		if (ready) untrack(fitAll);
+		if (ready) untrack(() => fitTo(firstView()));
 	});
 
 	$effect(() => {

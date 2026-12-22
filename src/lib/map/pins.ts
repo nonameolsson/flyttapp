@@ -2,7 +2,8 @@
 // listings become pins, what a pin looks like, and where the map starts.
 import type { AreaCenter } from '#lib/area.ts';
 import type { FeedItem } from '#lib/listings/feed.ts';
-import type { ListingStatusName } from '#lib/supabase/database.types.ts';
+import { distanceKm } from '#lib/scoring.ts';
+import type { ListingStatusName, PlaceCategory } from '#lib/supabase/database.types.ts';
 
 /**
  * How a pin is filled. Strong matches (at the member's alert threshold, the
@@ -129,14 +130,20 @@ function boundsOf(points: readonly [number, number][]): Bounds | null {
 }
 
 /**
- * What the map first shows: all the pins; without pins the household's search
- * areas; without those southern Sweden.
+ * What the map shows: all the pins and the given places; without pins the
+ * household's search areas and those places; without any southern Sweden.
  */
-export function fitBounds(pins: PinCollection, areas: readonly { center: AreaCenter }[]): Bounds {
+export function fitBounds(
+	pins: PinCollection,
+	areas: readonly { center: AreaCenter }[],
+	places: readonly PlaceFeature[] = []
+): Bounds {
+	const homes: [number, number][] =
+		pins.features.length > 0
+			? pins.features.map((f) => f.geometry.coordinates)
+			: areas.map(({ center }) => [center.lng, center.lat]);
 	return (
-		boundsOf(pins.features.map((f) => f.geometry.coordinates)) ??
-		boundsOf(areas.map(({ center }) => [center.lng, center.lat])) ??
-		DEFAULT_BOUNDS
+		boundsOf([...homes, ...places.map((place) => place.geometry.coordinates)]) ?? DEFAULT_BOUNDS
 	);
 }
 
@@ -272,20 +279,20 @@ export function externalMapUrl(listing: {
 
 export type PlaceFeature = {
 	type: 'Feature';
-	properties: { id: string; name: string; own: boolean };
+	properties: { id: string; name: string; category: PlaceCategory; own: boolean };
 	geometry: { type: 'Point'; coordinates: [number, number] };
 };
 
 /**
- * The household's visible places (spec 7.8) as small rings on the map: own
- * places stronger than the defaults. A town centre is left out, since its
- * area's key mark is already there.
+ * The household's visible places (spec 7.8) on the map: own places as discs
+ * with a symbol and their name, the defaults as small rings. A town centre is
+ * left out, since its area's key mark is already there.
  */
 export function placeFeatures(
 	places: readonly {
 		id: string;
 		name: string;
-		category: string;
+		category: PlaceCategory;
 		lat: number;
 		lng: number;
 		is_default: boolean;
@@ -295,7 +302,34 @@ export function placeFeatures(
 		.filter((place) => place.category !== 'centre' && listingHasPosition(place))
 		.map((place) => ({
 			type: 'Feature',
-			properties: { id: place.id, name: place.name, own: !place.is_default },
+			properties: {
+				id: place.id,
+				name: place.name,
+				category: place.category,
+				own: !place.is_default
+			},
 			geometry: { type: 'Point', coordinates: [place.lng, place.lat] }
 		}));
+}
+
+/** An own place farther than this from every home does not widen the map's first view. */
+export const NEAR_PLACE_KM = 15;
+
+/**
+ * The own places the map's first view makes room for. A workplace in another
+ * town would zoom the homes together, so it waits for "Zoom to all".
+ */
+export function placesNearPins(
+	places: readonly PlaceFeature[],
+	pins: PinCollection
+): PlaceFeature[] {
+	const at = ([lng, lat]: [number, number]) => ({ lat, lng });
+	return places.filter(
+		(place) =>
+			place.properties.own &&
+			pins.features.some(
+				(pin) =>
+					distanceKm(at(pin.geometry.coordinates), at(place.geometry.coordinates)) <= NEAR_PLACE_KM
+			)
+	);
 }

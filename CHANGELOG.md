@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Improved — Era platser syns på kartan
+
+Platserna ni har lagt till, som jobbet eller skolan, syns nu tydligt på kartan med en symbol och sitt namn.
+
+Kartan visar från början de platser som ligger nära bostäderna, och Zooma till alla tar med resten. På en bostads egen karta syns de platser som ligger i närheten. Platser lägger ni till under Sökning > Platser.
+
+Spec: 7.8.
+
 ## 2026-12-22 — Improved — Flikarna sitter längst ner i mobilen
 
 På mobilen når du flikarna med tummen längst ner på skärmen, och raden högst upp är hälften så hög.

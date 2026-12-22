@@ -10,6 +10,7 @@ import {
 	fitBounds,
 	hasPosition,
 	placeFeatures,
+	placesNearPins,
 	listingPin,
 	pinBand,
 	pinMark,
@@ -274,5 +275,38 @@ describe('placeFeatures', () => {
 			['b', false]
 		]);
 		expect(features[0].geometry.coordinates).toEqual([14.3, 55.5]);
+	});
+});
+
+describe('own places in the view', () => {
+	const place = (id: string, lat: number, lng: number, is_default = false) => ({
+		id,
+		name: id,
+		category: is_default ? ('grocery' as const) : ('work' as const),
+		lat,
+		lng,
+		is_default
+	});
+	const pins = pinFeatures([item('home')]);
+	const places = placeFeatures([
+		place('near', 55.5565, 14.45),
+		place('far', 55.6, 13.0),
+		place('shop', 55.56, 14.36, true)
+	]);
+
+	it('makes room at first for own places near a home, not for one in another town', () => {
+		expect(placesNearPins(places, pins).map((p) => p.properties.id)).toEqual(['near']);
+		expect(placesNearPins(places, pinFeatures([]))).toEqual([]);
+	});
+
+	it('widens the bounds to the places it is given', () => {
+		const [[west], [east]] = fitBounds(pins, [], places);
+		expect(west).toBe(13);
+		expect(east).toBe(14.45);
+	});
+
+	it('shows places alone when there are no homes or areas', () => {
+		const [[west], [east]] = fitBounds(pinFeatures([]), [], [places[0]]);
+		expect((west + east) / 2).toBeCloseTo(14.45);
 	});
 });

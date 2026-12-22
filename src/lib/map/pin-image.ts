@@ -6,6 +6,8 @@
 //   pin:<band>:<score>:<isNew>:<mark>[:selected|:hover]
 //   cluster:<count>:<best score>
 //   area-key
+//   place:<work|school|family|other>
+import { OWN_CATEGORIES, type OwnCategory } from '#lib/places.ts';
 import type { PinBand, PinMark } from './pins.ts';
 import type { MapTokens } from './style.ts';
 
@@ -14,7 +16,8 @@ export type PinRing = 'selected' | 'hover' | null;
 export type PinImageSpec =
 	| { kind: 'pin'; band: PinBand; score: number; isNew: boolean; mark: PinMark; ring: PinRing }
 	| { kind: 'cluster'; count: number; best: number }
-	| { kind: 'area-key' };
+	| { kind: 'area-key' }
+	| { kind: 'place'; category: OwnCategory };
 
 const BANDS: readonly PinBand[] = ['strong', 'normal', 'set_aside'];
 const MARKS: readonly PinMark[] = ['none', 'acted', 'signed'];
@@ -27,6 +30,8 @@ export function pinImageName(spec: PinImageSpec): string {
 			return `cluster:${spec.count}:${spec.best}`;
 		case 'area-key':
 			return 'area-key';
+		case 'place':
+			return `place:${spec.category}`;
 	}
 }
 
@@ -34,6 +39,10 @@ export function pinImageName(spec: PinImageSpec): string {
 export function parsePinImageName(name: string): PinImageSpec | null {
 	if (name === 'area-key') return { kind: 'area-key' };
 	const [kind, ...parts] = name.split(':');
+	if (kind === 'place') {
+		const category = parts.join(':') as OwnCategory;
+		return OWN_CATEGORIES.includes(category) ? { kind, category } : null;
+	}
 	if (kind === 'cluster') {
 		const [count, best] = parts.map(Number);
 		return Number.isFinite(count) && Number.isFinite(best) ? { kind, count, best } : null;
@@ -236,6 +245,45 @@ function drawAreaKey(tokens: MapTokens, ratio: number): DrawnImage {
 	return finish(ctx, canvas, ratio);
 }
 
+/** The symbol of each kind of own place, on a 24-unit grid. */
+const PLACE_SYMBOLS: Record<OwnCategory, string> = {
+	// A briefcase, a mortarboard, a heart and a star.
+	work: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16',
+	school: 'M2 9.5 12 5l10 4.5L12 14zM6.5 12v5c3 2.4 8 2.4 11 0v-5M22 9.5V16',
+	family: 'M12 19.5 4.6 12a4.6 4.6 0 0 1 7.4-5.2A4.6 4.6 0 0 1 19.4 12z',
+	other: 'm12 4 2.4 5.2 5.6.7-4.1 3.9 1 5.6-4.9-2.7-4.9 2.7 1-5.6L4 9.9l5.6-.7z'
+};
+
+/**
+ * One of the household's own places: a round accent disc, so it is told from
+ * the homes' key tags by its shape as well as its colour.
+ */
+function drawPlace(category: OwnCategory, tokens: MapTokens, ratio: number): DrawnImage {
+	const size = 32;
+	const { canvas, ctx } = canvasFor(size, size, ratio);
+	const middle = size / 2;
+	// A ring in the ground colour keeps the disc apart from a tag beside it.
+	ctx.beginPath();
+	ctx.arc(middle, middle, 15, 0, Math.PI * 2);
+	ctx.fillStyle = tokens.bg;
+	ctx.fill();
+	ctx.beginPath();
+	ctx.arc(middle, middle, 13, 0, Math.PI * 2);
+	ctx.fillStyle = tokens.accent;
+	ctx.fill();
+	const symbol = 16;
+	ctx.translate(middle - symbol / 2, middle - symbol / 2);
+	ctx.scale(symbol / 24, symbol / 24);
+	ctx.lineJoin = 'round';
+	ctx.lineCap = 'round';
+	ctx.lineWidth = 2.4;
+	ctx.strokeStyle = tokens.surface;
+	ctx.stroke(new Path2D(PLACE_SYMBOLS[category]));
+	return finish(ctx, canvas, ratio);
+}
+
 export function drawPinImage(spec: PinImageSpec, tokens: MapTokens, ratio: number): DrawnImage {
-	return spec.kind === 'area-key' ? drawAreaKey(tokens, ratio) : drawTag(spec, tokens, ratio);
+	if (spec.kind === 'area-key') return drawAreaKey(tokens, ratio);
+	if (spec.kind === 'place') return drawPlace(spec.category, tokens, ratio);
+	return drawTag(spec, tokens, ratio);
 }
