@@ -59,7 +59,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		locals.supabase
 			.from('listing')
 			.select(
-				`*, listing_source (source, url, posted_at), listing_image (url, position),
+				`*, listing_source (source, url, posted_at, removed_at), listing_image (url, position),
 				listing_status (id, status, viewing_at, changed_by, changed_at),
 				listing_note (id, author_id, body, created_at),
 				listing_hidden (hidden_by, hidden_at),
