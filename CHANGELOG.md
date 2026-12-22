@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Added — Säg hur man når er, vilka som ska bo där och när ni kan flytta in
+
+Underlaget till hyresvärden kan nu visa telefonnummer och e-post, hur många vuxna och barn som ska bo i bostaden och när ni vill flytta in.
+
+Telefonnumret lägger du in under Inställningar > Konto, där du också väljer om din e-postadress ska synas. Antalet vuxna och barn ändrar ni under Inställningar > Hushåll. Inflyttningsdagen är den senaste av era önskade dagar och bostadens startdag. Kontaktuppgifterna väljer ni själva, medan antal och inflyttningsdag är med från början. Har ni sparat ett eget val eller skapat en delningslänk visar de samma saker som förut, och AI-utkastet får aldrig telefonnumret eller e-postadressen.
+
+Spec: 7.5. PR: #256. Page: /finances/summary.
+
 ## 2026-12-22 — Added — Få veta när den andra skriver en anteckning
 
 Skriver den andra en anteckning om en bostad får du en notis med början av texten.

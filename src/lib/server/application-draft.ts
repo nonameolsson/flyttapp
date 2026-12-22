@@ -56,7 +56,9 @@ export async function draftApplication(
 			console.error('Loading finance facts for a draft failed', summaryError?.message);
 			return { ok: false, reason: 'failed' };
 		}
-		facts = householdFacts(buildSummary(payload, { locale: request.language }));
+		facts = householdFacts(
+			buildSummary(payload, { locale: request.language, availableFrom: listing.available_from })
+		);
 	}
 
 	const result = await generateStructured({

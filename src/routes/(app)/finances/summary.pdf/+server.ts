@@ -24,7 +24,7 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 		listingId
 			? locals.supabase
 					.from('listing')
-					.select('title, address, rent_sek')
+					.select('title, address, rent_sek, available_from')
 					.eq('id', listingId)
 					.maybeSingle()
 			: Promise.resolve(null)
@@ -48,7 +48,8 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 	const locale = options.language;
 	const doc = buildSummary(data, {
 		locale,
-		listing: listingRow ? listingRow.address || listingRow.title : null
+		listing: listingRow ? listingRow.address || listingRow.title : null,
+		availableFrom: listingRow?.available_from
 	});
 	const generated = m.summary_generated(
 		{ date: formatLongDate(new Date().toISOString(), locale) },

@@ -157,6 +157,9 @@ export function parseIntroForm(form: FormData): ParsedIntro {
 /** The field groups in the order they are offered; savings are a separate choice. */
 export const SUMMARY_FIELDS = [
 	'names',
+	'contact',
+	'household_size',
+	'move_in',
 	'intro',
 	'employment',
 	'income',
@@ -166,6 +169,9 @@ export const SUMMARY_FIELDS = [
 	'pets_smoking',
 	'documents'
 ] as const satisfies readonly SummaryField[];
+
+/** The groups an AI draft may use: contact details never go to the provider (spec 10). */
+export const AI_SUMMARY_FIELDS = SUMMARY_FIELDS.filter((field) => field !== 'contact');
 
 export type SavingsMode = 'none' | 'range' | 'exact';
 
@@ -179,6 +185,8 @@ export type SummaryOptions = {
 /** What a new summary includes before the household changes anything. */
 export const DEFAULT_SUMMARY_FIELDS: SummaryField[] = [
 	'names',
+	'household_size',
+	'move_in',
 	'intro',
 	'employment',
 	'income',

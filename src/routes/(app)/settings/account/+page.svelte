@@ -8,6 +8,7 @@
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import DeleteAccount from '#lib/account/DeleteAccount.svelte';
 	import type { WizardStep } from '#lib/onboarding.ts';
+	import { formatPhone } from '#lib/contact.ts';
 	import { PASSWORD_MIN_LENGTH } from '#lib/password.ts';
 	import type { PageProps } from './$types';
 
@@ -26,6 +27,13 @@
 	/** The latest answer: from this visit's saves, or from a form post without JavaScript. */
 	let profileAnswer = $derived<Record<string, unknown> | null | undefined>(
 		profileSave.answer === undefined ? form : profileSave.answer
+	);
+	const contactSave = new Autosave();
+	let contactAnswer = $derived<Record<string, unknown> | null | undefined>(
+		contactSave.answer === undefined ? form : contactSave.answer
+	);
+	let contactProblem = $derived(
+		contactAnswer && 'contactProblem' in contactAnswer ? contactAnswer.contactProblem : null
 	);
 	let passwordProblem = $derived(form && 'passwordProblem' in form ? form.passwordProblem : null);
 
@@ -163,6 +171,51 @@
 		</noscript>
 	</form>
 </section>
+
+{#if data.contact}
+	<section class="card" id="contact" aria-labelledby="contact-title">
+		<h2 id="contact-title">{m.contact_title()}</h2>
+		<p class="muted">{m.contact_intro()}</p>
+		<form
+			method="POST"
+			action="?/contact"
+			use:enhance={contactSave.submit}
+			{@attach contactSave.form}
+			novalidate
+		>
+			<div class="field">
+				<label for="f-phone">{m.contact_phone()}</label>
+				<input
+					id="f-phone"
+					type="tel"
+					name="phone"
+					autocomplete="tel"
+					maxlength="30"
+					defaultValue={value('phone', data.contact.phone && formatPhone(data.contact.phone))}
+					aria-invalid={contactProblem ? true : undefined}
+					aria-describedby={contactProblem ? 'phone-error' : 'phone-hint'}
+				/>
+				{#if contactProblem}
+					<p class="field-error" id="phone-error" role="alert">
+						{contactProblem === 'personnummer'
+							? m.contact_phone_personnummer()
+							: m.contact_phone_invalid()}
+					</p>
+				{:else}
+					<p class="muted small" id="phone-hint">{m.contact_phone_hint()}</p>
+				{/if}
+			</div>
+			<label class="checkbox">
+				<input type="checkbox" name="share_email" defaultChecked={data.contact.share_email} />
+				<span class="share-email">{m.contact_share_email({ email: data.profile.email })}</span>
+			</label>
+			<SaveState save={contactSave} idle={m.autosave_idle()} />
+			<noscript>
+				<button type="submit" class="secondary">{m.contact_save()}</button>
+			</noscript>
+		</form>
+	</section>
+{/if}
 
 <!-- Near the top: a phone's top bar has no sign-out. -->
 <form method="POST" action="/logout" class="sign-out">
@@ -321,3 +374,11 @@
 	alone={data.memberCount <= 1}
 	error={form && 'deleteError' in form ? form.deleteError : null}
 />
+
+<style>
+	/* A long address breaks rather than widening the card. */
+	.share-email {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+</style>

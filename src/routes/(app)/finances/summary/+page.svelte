@@ -140,6 +140,26 @@
 	<noscript><button type="submit" class="secondary">{m.summary_update()}</button></noscript>
 </form>
 
+<!-- Where the answers of the chosen groups come from, when they are not on this page. -->
+{#if data.missing.contact}
+	<p class="muted small">
+		{m.summary_hint_contact()}
+		<a href="{resolve('/(app)/settings/account')}#contact">{m.summary_hint_contact_link()}</a>
+	</p>
+{/if}
+{#if data.missing.moveIn}
+	<p class="muted small">
+		{m.summary_hint_move_in()}
+		<a href={resolve('/(app)/search')}>{m.summary_hint_move_in_link()}</a>
+	</p>
+{/if}
+{#if data.missing.household}
+	<p class="muted small">
+		{m.summary_hint_household()}
+		<a href={resolve('/(app)/settings/household')}>{m.summary_hint_household_link()}</a>
+	</p>
+{/if}
+
 <h2 class="section-title">{m.summary_preview()}</h2>
 {#if data.doc.empty}
 	<p class="card muted">{m.summary_empty()}</p>
