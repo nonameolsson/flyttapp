@@ -43,8 +43,8 @@ const line = (elements: GeomElement[], kind: string) =>
 describe('surroundingsQuery', () => {
 	it('asks around the middle of the cell, a little wider than what is shown', () => {
 		const query = surroundingsQuery(cellCenter({ cell_lat: 54500, cell_lng: 16500 }));
-		expect(query).toContain('nwr["shop"="supermarket"](around:2065,54.50000,16.50000);');
-		expect(query).toContain('(around:265,54.50000,16.50000)');
+		expect(query).toContain('nwr["shop"="supermarket"](54.48143,16.46802,54.51857,16.53198);');
+		expect(query).toContain('"railway"~"^(rail|light_rail|narrow_gauge|subway|tram)$"](54.49762,');
 		expect(query).toContain('out geom;');
 	});
 });
