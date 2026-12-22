@@ -13,6 +13,7 @@
 	import InboxLink from '#lib/notifications/InboxLink.svelte';
 	import { unread } from '#lib/notifications/unread.svelte.ts';
 	import { rememberLandlordNames } from '#lib/listings/labels.ts';
+	import { pageMoves } from '#lib/motion/at-rest.ts';
 	import { pageMove, type MoveBy, type MovePage } from '#lib/motion/page-transition.ts';
 	import TabIcon, { type TabIconName } from '#lib/nav/TabIcon.svelte';
 	import {
@@ -322,6 +323,7 @@
 				if (endMove === cleanUp) endMove = null;
 			};
 			endMove = cleanUp;
+			pageMoves(transition);
 			transition.finished.then(cleanUp, cleanUp);
 		});
 	});

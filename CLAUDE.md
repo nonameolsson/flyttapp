@@ -219,8 +219,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   the bottom. The layout is CSS (`.app-header`, `.tab-bar` in `src/app.css`);
   anything that floats at the bottom of the screen uses `bottom: var(--dock)`.
 - `src/lib/motion/`: page transitions (which way a navigation moves; the
-  view transition itself starts in the (app) layout's `onNavigate`) and
-  stamps that land once. The motion rules are in
+  view transition itself starts in the (app) layout's `onNavigate`), stamps
+  that land once, and `atRest()`, which heavy work on a new page waits for
+  so that the page does not stutter on its way in. The motion rules are in
   `.impeccable/design-full.md`, Motion (DESIGN.md is its short map).
 - `src/lib/error-page/`: what the error pages say (404, a missing listing,
   offline, anything else) and `ErrorNotice.svelte`, rendered by
