@@ -19,6 +19,7 @@
 	import TravelTimes from '#lib/places/TravelTimes.svelte';
 	import { distanceKm } from '#lib/scoring.ts';
 	import { draggableSheet } from '#lib/sheet/drag.ts';
+	import Grip from '#lib/sheet/Grip.svelte';
 	import type { PlaceCategory } from '#lib/supabase/database.types.ts';
 	import ListingMap from './ListingMap.svelte';
 	import { detectPlatform, type Os } from '#lib/device.ts';
@@ -628,6 +629,8 @@
 
 	/** A finger is moving the sheet: the map's buttons stay until it has come to rest. */
 	let sheetMoving = $state(false);
+	let focusInSheet = false;
+	let moreButton: HTMLButtonElement | undefined = $state();
 	const homeSheet = draggableSheet({
 		enabled: () => !wide,
 		tall: () => expanded,
@@ -635,7 +638,15 @@
 		// The bar and the short content, with the card's edge.
 		low: () => (barHeight || 46) + (peekHeight || 100) + 8,
 		onclose: () => onselect(''),
-		onmoving: (moving) => (sheetMoving = moving)
+		onmoving: (moving) => {
+			sheetMoving = moving;
+			const focused = document.activeElement;
+			if (moving) focusInSheet = focused?.closest('.sheet-card') != null;
+			// What had the focus went away with the other content.
+			else if (focusInSheet && focused === document.body) {
+				(peekLink ?? moreButton)?.focus({ preventScroll: true });
+			}
+		}
 	});
 	const listSheet = draggableSheet({
 		enabled: () => !wide && !tight,
@@ -887,20 +898,26 @@
 			</div>
 			{#if selectedItem}
 				<div class="sheet-card" {@attach homeSheet}>
-					<div class="sheet-bar" data-sheet-handle bind:clientHeight={barHeight}>
+					<div
+						class="sheet-bar"
+						class:roomy={large}
+						data-sheet-handle
+						bind:clientHeight={barHeight}
+					>
 						{#if !wide}
 							<button
 								type="button"
 								class="link close"
+								bind:this={moreButton}
 								aria-expanded={expanded}
 								onclick={() => (expandedFor = expanded ? '' : selected)}
 							>
 								{expanded ? m.map_sheet_less() : m.map_sheet_more()}
 							</button>
 						{/if}
-						<!-- Dragged up or down; the buttons beside it do the same. -->
-						<span class="grip" aria-hidden="true"></span>
-						{#if !wide}
+						<Grip tall={expanded} ontoggle={() => (expandedFor = expanded ? '' : selected)} />
+						<!-- With large text there is no room: the home's name opens it too. -->
+						{#if !wide && !large}
 							<a
 								class="close tap open-home"
 								href={resolve('/(app)/listings/[id]', { id: selectedItem.listing.id })}
@@ -1012,7 +1029,7 @@
 							>
 								{listOpen ? m.map_near_fewer() : m.map_near_more()}
 							</button>
-							<span class="grip" aria-hidden="true"></span>
+							<Grip tall={listOpen} ontoggle={() => (listOpen = !listOpen)} />
 							{@render turnOff()}
 						</div>
 					{/if}
@@ -1359,6 +1376,7 @@
 
 	.sheet-bar {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		position: sticky;
@@ -1371,28 +1389,29 @@
 		-webkit-user-select: none;
 	}
 
-	.grip {
-		flex: 1;
+	/* As wide as there is room for. */
+	.sheet-bar :global(.sheet-grip) {
+		flex: 1 1 3rem;
+		width: auto;
 		height: 2.75rem;
-		position: relative;
 	}
 
-	.grip::before {
-		content: '';
-		position: absolute;
-		top: 50%;
-		left: 50%;
-		width: 2.5rem;
-		height: 0.25rem;
-		margin: -0.125rem 0 0 -1.25rem;
-		border-radius: var(--radius);
-		background: var(--color-border);
+	/* Large text: the grip has a line of its own above the buttons. */
+	.sheet-bar.roomy :global(.sheet-grip) {
+		order: -1;
+		flex-basis: 100%;
+		height: 24px;
 	}
 
 	.close {
 		min-height: 2.75rem;
 		padding: 0 0.5rem;
 		font-weight: 700;
+		white-space: nowrap;
+	}
+
+	.sheet-bar.roomy .close {
+		padding: 0;
 	}
 
 	.peek {
@@ -1780,7 +1799,7 @@
 			position: static;
 		}
 
-		.grip {
+		.sheet-bar :global(.sheet-grip) {
 			display: none;
 		}
 

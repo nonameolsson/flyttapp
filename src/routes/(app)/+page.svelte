@@ -79,6 +79,7 @@
 	import { WEIGHT_FIELDS, type Weights } from '#lib/preferences.ts';
 	import { FACTORS, scoreListing, type Factor } from '#lib/scoring.ts';
 	import { draggableSheet } from '#lib/sheet/drag.ts';
+	import Grip from '#lib/sheet/Grip.svelte';
 	import { monthlyCost, rentCheck } from '#lib/costs.ts';
 	import { listingHasPosition } from '#lib/map/pins.ts';
 	import { areasNeedFetch } from '#lib/area.ts';
@@ -854,6 +855,8 @@
 		if (matchMedia('(max-width: 39.99rem)').matches) {
 			document.getElementById('listings')?.scrollIntoView({ block: 'start' });
 		}
+		// On a low screen half of it is little more than the sheet's own head.
+		sheetTall = matchMedia('(max-width: 39.99rem) and (max-height: 30rem)').matches;
 		sheet?.showModal();
 	}
 
@@ -1273,13 +1276,7 @@
 		<h2 id="feed-sheet-title">{m.feed_tools_title()}</h2>
 		<button type="button" class="link" onclick={() => sheet?.close()}>{m.feed_sheet_done()}</button>
 		<!-- Last, so that the sheet opens with focus on its own button. -->
-		<button
-			type="button"
-			class="grip"
-			aria-label={m.feed_sheet_tall()}
-			aria-pressed={sheetTall}
-			onclick={() => (sheetTall = !sheetTall)}
-		></button>
+		<Grip tall={sheetTall} label={m.feed_sheet_tall()} ontoggle={() => (sheetTall = !sheetTall)} />
 	</div>
 	{#if sortShown}
 		<section class="sheet-section sheet-order" aria-labelledby="order-title">

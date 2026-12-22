@@ -315,7 +315,8 @@ export function draggableSheet(options: SheetOptions): Attachment<HTMLElement> {
 		function mouseDown(event: PointerEvent) {
 			const target = event.target as Element;
 			if (event.pointerType === 'touch' || event.button !== 0) return;
-			if (!target.closest('[data-sheet-handle]') || target.closest('a, button:not(.grip)')) return;
+			if (!target.closest('[data-sheet-handle]') || target.closest('a, button:not(.sheet-grip)'))
+				return;
 			release?.();
 			if (!begin(target, event.clientX, event.clientY)) return;
 			const onMove = (event: PointerEvent) =>

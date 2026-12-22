@@ -1743,9 +1743,31 @@ dialog.sheet::backdrop {
 	font-weight: 700;
 }
 
+/* The mark on a bottom sheet that a finger can drag (Grip.svelte). */
+.sheet-grip {
+	position: relative;
+	width: 100%;
+	min-height: 0;
+	padding: 0;
+	background: none;
+	border: none;
+}
+
+.sheet-grip::before {
+	content: '';
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 2.5rem;
+	height: 0.25rem;
+	margin: -0.125rem 0 0 -1.25rem;
+	border-radius: var(--radius);
+	background: var(--color-muted);
+}
+
 /* The phone's grip: the whole head drags the sheet, a tap on the grip makes it
    tall or low. */
-.sheet-head .grip {
+.sheet-head .sheet-grip {
 	display: none;
 }
 
@@ -1757,28 +1779,11 @@ dialog.sheet::backdrop {
 		-webkit-user-select: none;
 	}
 
-	.sheet-head .grip {
+	.sheet-head .sheet-grip {
 		display: block;
 		position: absolute;
 		inset: 0 0 auto;
-		width: 100%;
 		height: 1.5rem;
-		min-height: 0;
-		padding: 0;
-		background: none;
-		border: none;
-	}
-
-	.sheet-head .grip::before {
-		content: '';
-		position: absolute;
-		top: 50%;
-		left: 50%;
-		width: 2.5rem;
-		height: 0.25rem;
-		margin: -0.125rem 0 0 -1.25rem;
-		border-radius: var(--radius);
-		background: var(--color-border);
 	}
 }
 
