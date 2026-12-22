@@ -27,6 +27,9 @@
 	let offset = $state(0);
 	/** Where the header ends: the tag comes out from under it. */
 	let top = $state(0);
+	let tag = $state<HTMLElement>();
+	/** More than 1 when large text makes the tag taller: it then comes further down. */
+	let stretch = $state(1);
 	let result = $state('');
 	let failed = '';
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -53,6 +56,7 @@
 	function place() {
 		const header = document.querySelector('.app-header');
 		top = header ? header.getBoundingClientRect().bottom + window.scrollY : 0;
+		stretch = Math.max(1, ((tag?.offsetHeight ?? 0) + 8) / RELEASE_PX);
 	}
 
 	async function refresh() {
@@ -61,6 +65,9 @@
 		place();
 		phase = 'running';
 		offset = RELEASE_PX;
+		// Taken away first, so that failing again shows and is read out again.
+		if (failed && saveFailure.current?.text === failed) saveFailure.clear();
+		failed = '';
 		const before = listings;
 		const [reached] = await Promise.all([reloadPage(), wait(SHOWN_AT_LEAST_MS)]);
 		if (gone) return;
@@ -70,8 +77,6 @@
 			close();
 			return;
 		}
-		if (failed && saveFailure.current?.text === failed) saveFailure.clear();
-		failed = '';
 		await tick();
 		const count = countNew(before, listings);
 		result =
@@ -163,11 +168,12 @@
 	</p>
 	<div class="pull" style:top="{top}px" aria-hidden="true">
 		<div
+			bind:this={tag}
 			class="pull-tag"
 			class:following={phase === 'pulling'}
 			class:out={phase !== 'idle'}
 			class:running={phase === 'running'}
-			style:--offset="{offset}px"
+			style:--offset="{offset * stretch}px"
 			style:--turn="{Math.min(offset / RELEASE_PX, 1) * 270}deg"
 		>
 			<span class="pull-hole"></span>
@@ -184,8 +190,13 @@
 {/if}
 
 <style>
-	.refresh-button:not(:focus-visible) {
+	/* Over the page also when it shows, so nothing moves under it. */
+	.refresh-button {
 		position: absolute;
+		z-index: 4;
+	}
+
+	.refresh-button:not(:focus-visible) {
 		width: 1px;
 		height: 1px;
 		min-height: 0;
@@ -213,16 +224,18 @@
 	.pull-tag {
 		display: flex;
 		align-items: center;
-		gap: 0.6rem;
+		gap: min(0.6rem, 2.5vw);
 		min-height: 2.5rem;
+		max-width: calc(100% - 1.5rem);
 		box-sizing: border-box;
-		padding: 0.35rem 0.85rem;
+		padding: 0.35rem min(0.85rem, 4vw);
 		font-family: var(--font-label);
 		font-weight: 700;
 		font-size: 0.9rem;
+		line-height: 1.2;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		white-space: nowrap;
+		text-align: center;
 		color: var(--color-text);
 		background: var(--color-surface);
 		border: 1px solid var(--color-keyline);
@@ -244,6 +257,7 @@
 	}
 
 	.pull-hole {
+		flex: none;
 		width: 0.6rem;
 		height: 0.6rem;
 		box-sizing: border-box;
@@ -253,6 +267,7 @@
 	}
 
 	.pull-icon {
+		flex: none;
 		width: 1.1rem;
 		height: 1.1rem;
 		fill: none;
