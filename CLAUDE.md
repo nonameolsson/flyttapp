@@ -221,6 +221,13 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   the app (pure, tested); `src/lib/install/` holds the live install state
   (`beforeinstallprompt`, caught early in `src/app.html`), the illustrated
   install steps and the setup slip on the feed.
+- `src/lib/admin-forms.svelte.ts` (`AdminForms`): how the admin pages send a form:
+  one at a time, and the keyboard's place goes back to the button, or to the
+  answer (`data-answer`) when the button is gone. Ask first with `confirmed()`
+  before anything that cannot be undone. A `<details>` around a form binds its
+  `open`, or it folds while the form is sent. `admin-dates.ts` writes the dates.
+  Admin > Hushåll edits areas with the members' `AreaForm.svelte` (its `admin`
+  prop).
 - `src/lib/finance/`: finance forms, summary options and the landlord summary
   text (`summary.ts`) that the page, the share link (`src/routes/s/[token]`,
   public) and the PDF (`src/lib/server/summary-pdf.ts`) all render. The
@@ -474,6 +481,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `share.ts` and `ShareListing.svelte` are Dela on the listing page: the text
   (only what the ad says, nothing private) and which ad to link to.
   A home's link opened while signed out is kept through sign-in (`return-path.ts`).
+  `PhotoViewer.svelte` shows photos at full size; pass `small` (the page's own
+  picture of a photo) so it grows out of it and goes back (`photo-flight.ts`).
+  It enlarges a photo itself (`photo-zoom.ts`), never through the page's zoom.
   Show a listing's small photo with `ListingPhoto.svelte`: `thumbnail()` in
   `images.ts` asks Vercel's image service for hosts in `image-service.ts`
   (also read by `vite.config.ts`), with the original as the fallback.

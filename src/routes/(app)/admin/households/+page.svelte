@@ -281,7 +281,7 @@
 							<span class="muted small">
 								{area.center_lat}, {area.center_lng}
 								{#if area.qasa_area}· {source('qasa')} {area.qasa_area}{/if}
-								{#each area.landlords as landlord (landlord)}{' '}· {source(landlord)}{/each}
+								{#each area.landlords as landlord (landlord)}{` · ${source(landlord)}`}{/each}
 							</span>
 						</span>
 						<details class="edit">

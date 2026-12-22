@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closesOnRelease, isVerticalDrag, wasTap } from './viewer.ts';
+import { closesOnRelease, isVerticalDrag, releaseSpeed, traced, wasTap } from './viewer.ts';
 
 describe('isVerticalDrag', () => {
 	it('is not a drag inside the tap slop', () => {
@@ -29,6 +29,36 @@ describe('closesOnRelease', () => {
 
 	it('never closes on a drag up', () => {
 		expect(closesOnRelease(-200, 844)).toBe(false);
+	});
+
+	it('closes on a short, quick flick', () => {
+		expect(closesOnRelease(50, 844, 0.9)).toBe(true);
+		expect(closesOnRelease(50, 844, 0.2)).toBe(false);
+		expect(closesOnRelease(15, 844, 2)).toBe(false);
+	});
+
+	it('stays when the finger was on its way back up', () => {
+		expect(closesOnRelease(200, 844, -0.9)).toBe(false);
+	});
+});
+
+describe('releaseSpeed', () => {
+	const flick = [0, 20, 40, 60].reduce(
+		(trail, y, i) => traced(trail, { y, at: i * 16 }),
+		[] as ReturnType<typeof traced>
+	);
+
+	it('is how fast the finger moved at the end', () => {
+		expect(releaseSpeed(flick, 48)).toBeCloseTo(1.25);
+	});
+
+	it('is nothing when the finger rested before it let go', () => {
+		expect(releaseSpeed(flick, 400)).toBe(0);
+	});
+
+	it('forgets a slow start', () => {
+		const trail = traced(traced([{ y: 0, at: 0 }], { y: 10, at: 500 }), { y: 60, at: 550 });
+		expect(releaseSpeed(trail, 550)).toBeCloseTo(1);
 	});
 });
 
