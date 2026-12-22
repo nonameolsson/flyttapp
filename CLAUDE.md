@@ -189,6 +189,14 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   application day or a viewing, after days in Saved, a removed listing) and
   their text (spec 7.7); `src/lib/server/reminders.ts` sends them after the
   alerts in the same hourly run, logged in the `reminder` table.
+- `src/lib/home-changes.ts`: what a source changed about a home (issue #219,
+  spec 7.2, 7.4): the wording, several changes as one (`netChanges()`), the
+  feed's mark and the listing page's earlier rent. `ingest_listings()` records
+  them in `listing_change` (`private.record_listing_changes()`, comparing a
+  source with its own last values, `listing_source.stated_*`);
+  `src/lib/server/home-changes.ts` sends what `pending_listing_changes()` says
+  after the reminders, logged in `listing_change_notice`. A new version of
+  `ingest_listings()` must keep both.
 - `src/lib/status-notices.ts`: telling a member when the other one changes a
   status or books a viewing (spec 7.4): the text, what was taken back and
   what counts as important (`wantsToKnow()`). A
@@ -561,7 +569,7 @@ before any write to production (data, schema, env vars, deploys).
   push alerts (`alert` rows) and reminders (`reminder` rows). It answers 502
   only when every source failed; its JSON answer (`results`, `alerts`,
   `reminders`) lands in `net._http_response`. Every stage after the fetch (travel
-  times, condition ratings, alerts, reminders, queue reminders, vacancy pages, status notices, pruning, removed photos, AI
+  times, condition ratings, alerts, reminders, listing changes, queue reminders, vacancy pages, status notices, pruning, removed photos, AI
   summaries, what is around homes) also leaves a `job_run` row with its counts and errors
   (`recordStage()` in `src/lib/server/job-runs.ts`, issue #118), shown on
   Admin > Översikt.

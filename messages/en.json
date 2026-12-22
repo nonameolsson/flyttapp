@@ -2708,5 +2708,18 @@
 	"cost_answer_unknown": "{answer}. Unknown: {items}",
 	"rating_answer_before": "Rate it separately once you've seen it",
 	"status_remove_saved": "Remove from saved",
-	"listing_change_short": "Change"
+	"listing_change_short": "Change",
+	"home_change_rent_lowered": "Rent lowered from {from} to {to} kr",
+	"home_change_rent_raised": "Rent raised from {from} to {to} kr",
+	"home_change_last_day": "Last day to apply moved from {from} to {to}",
+	"home_change_move_in": "Move-in moved from {from} to {to}",
+	"home_change_returned": "The home is listed again",
+	"home_change_summary_title": "{count} of your homes have changed",
+	"home_change_summary_more": "And {count} more.",
+	"listing_rent_lowered": "Rent cut by SEK {amount}",
+	"listing_rent_was_higher": "Rent lowered {date}, was {rent}",
+	"listing_rent_was_lower": "Rent raised {date}, was {rent}",
+	"listing_changes_title": "Changed in the ad",
+	"settings_also_changes": "A home you have saved, applied for or booked a viewing of gets a new rent, move-in date or last day, or is listed again.",
+	"admin_stage_listing_changes": "Changed homes"
 }

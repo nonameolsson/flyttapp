@@ -64,7 +64,8 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 				listing_note (id, author_id, body, created_at),
 				listing_hidden (hidden_by, hidden_at),
 				listing_summary (text_hash, summary_sv, summary_en, red_flags, model),
-				listing_condition (text_hash, level, reason_sv, reason_en, phrases, photos)`
+				listing_condition (text_hash, level, reason_sv, reason_en, phrases, photos),
+				listing_change (id, field, old_value, new_value, changed_at)`
 			)
 			.eq('id', params.id)
 			.maybeSingle(),
@@ -134,6 +135,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		listing_hidden,
 		listing_summary,
 		listing_condition,
+		listing_change,
 		...listing
 	} = listingResult.data;
 	// A rating error only hides the rating card's values.
@@ -179,6 +181,8 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		},
 		status,
 		history,
+		// What the source changed since the app found it (spec 7.2), newest first.
+		changes: [...listing_change].sort((a, b) => b.changed_at.localeCompare(a.changed_at)),
 		ratings: splitRatings(ratingsResult.data ?? []),
 		// Decided here, so the page renders the same on the server and in the browser.
 		viewingPassed: Boolean(status?.viewing_at && new Date(status.viewing_at) < new Date()),

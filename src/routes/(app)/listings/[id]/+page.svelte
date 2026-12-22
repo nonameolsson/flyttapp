@@ -49,6 +49,7 @@
 		undoStatus,
 		type StatusStep
 	} from '#lib/listings/listing-changes.ts';
+	import { changeText, earlierRent } from '#lib/home-changes.ts';
 	import { ratingChanges } from '#lib/listings/rating-changes.ts';
 	import MoveSlip from '#lib/move-plan/MoveSlip.svelte';
 	import { addNote, isUnsaved, noteChanges, removeNote } from '#lib/listings/note-changes.ts';
@@ -454,6 +455,8 @@
 		});
 		return rows;
 	});
+	/** The rent before the one the home has now. */
+	let rentBefore = $derived(earlierRent(data.changes, listing.rent_sek));
 	let notSaid = $derived(facts.filter((fact) => fact.value === null).map((fact) => fact.label));
 
 	let timeZone = $derived(data.preferences.time_zone);
@@ -1373,6 +1376,16 @@
 						</div>
 					{/each}
 				</dl>
+				{#if rentBefore}
+					<p class="coupon-meta rent-before">
+						{(rentBefore.to < rentBefore.from
+							? m.listing_rent_was_higher
+							: m.listing_rent_was_lower)({
+							rent: unbroken(formatAmount(rentBefore.from)),
+							date: shortDate(rentBefore.at)
+						})}
+					</p>
+				{/if}
 				{#if cost || check}
 					<p class="coupon-cost">
 						{#if cost}
@@ -1644,6 +1657,17 @@
 					<p class="muted small not-said">
 						{m.facts_not_said({ facts: notSaid.join(', ').toLowerCase() })}
 					</p>
+				{/if}
+				{#if data.changes.length > 0}
+					<h4 class="box-label changes-title">{m.listing_changes_title()}</h4>
+					<ul class="changes">
+						{#each data.changes as change (change.id)}
+							<li>
+								<span class="muted">{shortDate(change.changed_at)}</span>
+								{changeText(change, getLocale())}
+							</li>
+						{/each}
+					</ul>
 				{/if}
 			</Fold>
 			{#if listing.description && shortText}
@@ -2373,6 +2397,10 @@
 		margin-top: 0.35rem;
 	}
 
+	.tag .coupon-meta.rent-before {
+		color: var(--color-text);
+	}
+
 	.tag .coupon-meta.kind {
 		margin-top: 0.5rem;
 		color: var(--color-text);
@@ -2795,6 +2823,24 @@
 
 	.facts dd {
 		margin: 0.1rem 0 0;
+	}
+
+	.changes-title {
+		margin: 0.9rem 0 0.2rem;
+	}
+
+	.changes {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	/* The day in a column of its own, so the lines can be read down. */
+	.changes li {
+		display: grid;
+		grid-template-columns: 4rem minmax(0, 1fr);
+		gap: 0.5rem;
+		padding: 0.2rem 0;
 	}
 
 	/* Tall enough to see the streets around it, short enough to scroll past. */

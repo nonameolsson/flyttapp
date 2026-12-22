@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest';
+import {
+	changeNotices,
+	changePushes,
+	changeText,
+	changesHeld,
+	earlierRent,
+	netChanges,
+	rentLoweredBy,
+	rentMarkSince,
+	type ChangedHome,
+	type HomeChange
+} from './home-changes';
+
+/** Intl puts no-break spaces in numbers. */
+const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ');
+
+let count = 0;
+function change(
+	field: HomeChange['field'],
+	old_value: string,
+	new_value: string | null,
+	changed_at = '2027-01-10T09:00:00Z'
+): HomeChange {
+	count += 1;
+	return { id: `change-${count}`, field, old_value, new_value, changed_at };
+}
+
+function home(changes: HomeChange[], address = 'Påhittegatan 4'): ChangedHome {
+	return {
+		listing: {
+			id: `home-${address}`,
+			title: null,
+			address,
+			area: 'Exempelby',
+			rent_sek: 9200,
+			rooms: 3
+		},
+		changes
+	};
+}
+
+describe('netChanges', () => {
+	it('tells several changes of one value as one, from first to last', () => {
+		const net = netChanges([
+			change('rent_sek', '9500', '9200', '2027-01-11T09:00:00Z'),
+			change('rent_sek', '9800', '9500', '2027-01-10T09:00:00Z')
+		]);
+		expect(net).toHaveLength(1);
+		expect(net[0]).toMatchObject({ old_value: '9800', new_value: '9200' });
+	});
+
+	it('leaves out a value that ended where it began', () => {
+		expect(
+			netChanges([
+				change('rent_sek', '9800', '9500', '2027-01-10T09:00:00Z'),
+				change('rent_sek', '9500', '9800', '2027-01-10T10:00:00Z')
+			])
+		).toEqual([]);
+	});
+
+	it('puts that the home is back first, then the rent and the last day', () => {
+		const net = netChanges([
+			change('available_from', '2027-02-01', '2027-03-01'),
+			change('closes_at', '2027-01-20', '2027-01-25'),
+			change('rent_sek', '9800', '9200'),
+			change('returned', '2027-01-05T09:00:00Z', null)
+		]);
+		expect(net.map((c) => c.field)).toEqual([
+			'returned',
+			'rent_sek',
+			'closes_at',
+			'available_from'
+		]);
+	});
+});
+
+describe('changeText', () => {
+	it('says a lowered and a raised rent', () => {
+		expect(plain(changeText(change('rent_sek', '9800', '9200'), 'sv'))).toBe(
+			'Hyran sänkt från 9 800 till 9 200 kr'
+		);
+		expect(plain(changeText(change('rent_sek', '9200', '9800'), 'en'))).toBe(
+			'Rent raised from 9,200 to 9,800 kr'
+		);
+	});
+
+	it('gives the years only when they differ', () => {
+		expect(changeText(change('closes_at', '2027-01-20', '2027-01-25'), 'en')).toBe(
+			'Last day to apply moved from 20 Jan to 25 Jan'
+		);
+		expect(changeText(change('available_from', '2026-12-01', '2027-02-01'), 'en')).toBe(
+			'Move-in moved from 1 Dec 2026 to 1 Feb 2027'
+		);
+	});
+});
+
+describe('changeNotices', () => {
+	it('makes one notice of a home, starting with its street', () => {
+		const [notice, ...rest] = changeNotices(
+			[home([change('rent_sek', '9800', '9200'), change('closes_at', '2027-01-20', '2027-01-25')])],
+			'en'
+		);
+		expect(rest).toEqual([]);
+		expect(notice).toMatchObject({
+			title: 'Rent lowered from 9,800 to 9,200 kr',
+			body: 'Påhittegatan 4, Exempelby · 9,200 kr/month · 3 rooms. Last day to apply moved from 20 Jan to 25 Jan',
+			url: '/listings/home-Påhittegatan 4',
+			kind: 'listing_change'
+		});
+	});
+});
+
+describe('changePushes', () => {
+	const homes = [
+		home([change('returned', '2027-01-05T09:00:00Z', null)], 'Agatan 1'),
+		home([change('closes_at', '2027-01-20', '2027-01-25')], 'Bgatan 2'),
+		home([change('rent_sek', '9800', '9200')], 'Cgatan 3'),
+		home([change('available_from', '2027-02-01', '2027-03-01')], 'Dgatan 4')
+	];
+
+	it('pushes up to three homes one by one', () => {
+		expect(changePushes(homes.slice(0, 3), 'sv')).toHaveLength(3);
+	});
+
+	it('makes more one push, lowered rents first', () => {
+		const pushes = changePushes(homes, 'en');
+		expect(pushes).toHaveLength(1);
+		expect(pushes[0]).toMatchObject({
+			title: '4 of your homes have changed',
+			url: '/notifications'
+		});
+		expect(pushes[0].body.split('\n')).toEqual([
+			'Cgatan 3: Rent lowered from 9,800 to 9,200 kr',
+			'Agatan 1: The home is listed again',
+			'And 2 more.'
+		]);
+	});
+});
+
+describe('changesHeld', () => {
+	it('follows the quiet hours in the member’s time zone', () => {
+		const preferences = {
+			quiet_hours_start: '22:00:00',
+			quiet_hours_end: '07:00:00',
+			time_zone: 'Europe/Stockholm'
+		};
+		expect(changesHeld(preferences, new Date('2027-01-05T22:00:00Z'))).toBe(true);
+		expect(changesHeld(preferences, new Date('2027-01-05T12:00:00Z'))).toBe(false);
+	});
+});
+
+describe('earlierRent', () => {
+	const lowered = change('rent_sek', '9800', '9200', '2027-01-10T09:00:00Z');
+
+	it('is the rent before the latest change', () => {
+		const earlier = earlierRent(
+			[change('rent_sek', '10000', '9800', '2027-01-01T09:00:00Z'), lowered],
+			9200
+		);
+		expect(earlier).toEqual({ from: 9800, to: 9200, at: '2027-01-10T09:00:00Z' });
+		expect(rentLoweredBy(earlier)).toBe(600);
+	});
+
+	it('gives no mark once the rent went up again', () => {
+		const raised = change('rent_sek', '9200', '9900', '2027-01-12T09:00:00Z');
+		expect(rentLoweredBy(earlierRent([lowered, raised], 9900))).toBeNull();
+	});
+
+	it('says nothing when the rent shown comes from somewhere else', () => {
+		expect(earlierRent([lowered], 9400)).toBeNull();
+		expect(earlierRent([lowered], null)).toBeNull();
+		expect(earlierRent([], 9200)).toBeNull();
+	});
+});
+
+it('marks a lowered rent for 14 days', () => {
+	expect(rentMarkSince(new Date('2027-01-20T12:00:00Z'))).toBe('2027-01-06T12:00:00.000Z');
+});

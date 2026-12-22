@@ -332,7 +332,7 @@
 			{#if note}
 				<p class="coupon-unstated"><span class="badge muted">{note}</span></p>
 			{/if}
-			{#if isNew || fromAlert || (listing.status === 'viewing_booked' && listing.viewingAt) || stamp || statusStamp}
+			{#if isNew || fromAlert || (listing.status === 'viewing_booked' && listing.viewingAt) || stamp || statusStamp || listing.rentLoweredBy}
 				<div class="stamps">
 					{#if fromAlert}<span class="stamp new">{m.listing_from_alert()}</span>{/if}
 					{#if statusStamp}
@@ -348,6 +348,11 @@
 							{m.status_viewing_on({
 								date: formatShortDateTime(listing.viewingAt, timeZone, now)
 							})}
+						</span>
+					{/if}
+					{#if listing.rentLoweredBy}
+						<span class="stamp good">
+							{m.listing_rent_lowered({ amount: formatNumber(listing.rentLoweredBy) })}
 						</span>
 					{/if}
 					{#if stamp === 'strong_match'}

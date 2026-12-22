@@ -15,6 +15,7 @@ import { householdKeys, sourceHealth, type HealthRun } from '#lib/server/sources
 import { summaryIn } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { conditionFor } from '#lib/server/listing-condition.ts';
+import { earlierRent, rentLoweredBy, rentMarkSince } from '#lib/home-changes.ts';
 import { textHash } from '#lib/server/listing-summary.ts';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { listingSearchText, queryFromUrl, wordsMatch } from '#lib/listings/feed-search.ts';
@@ -37,9 +38,13 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 				listing_status (status, viewing_at, changed_at),
 				listing_hidden (hidden_at),
 				listing_summary (text_hash, summary_sv, summary_en, red_flags),
-				listing_condition (text_hash, level)`
+				listing_condition (text_hash, level),
+				listing_change (field, old_value, new_value, changed_at)`
 				)
 				.is('removed_at', null)
+				// Only what can give the mark for a lowered rent (spec 7.2).
+				.eq('listing_change.field', 'rent_sek')
+				.gte('listing_change.changed_at', rentMarkSince())
 				.order('first_seen_at', { ascending: false })
 				.limit(FEED_LISTING_LIMIT),
 			locals.supabase.from('user_preferences').select('*').eq('user_id', locals.user!.id).single(),
@@ -113,6 +118,7 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 			listing_hidden,
 			listing_summary,
 			listing_condition,
+			listing_change,
 			...listing
 		}) => {
 			const status = currentStatus(listing_status);
@@ -133,6 +139,7 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 				notInterested: listing_hidden !== null,
 				commute: commute[listing.id] ?? null,
 				rating: marks[listing.id] ?? null,
+				rentLoweredBy: rentLoweredBy(earlierRent(listing_change, listing.rent_sek)),
 				summary: summary && { text: summary.text, flags: summary.flags.length }
 			};
 		}

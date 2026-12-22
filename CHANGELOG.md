@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Added — Notis när en sparad bostad ändras
+
+Du får en notis när en bostad ni har sparat får ny hyra eller nya datum, eller annonseras igen efter att ha varit borta.
+
+Det gäller bostäder ni har sparat, sökt, ska se på eller har fått erbjudande om, och båda i hushållet får veta det. På bostadens sida står vad hyran var tidigare och när den ändrades, och under Fakta finns alla ändringar i annonsen. I listan är en bostad med sänkt hyra märkt i två veckor. Det räknas från och med nu, så äldre ändringar syns inte.
+
+Spec: 7.2, 7.4, 7.7.
+
 ## 2026-12-22 — Improved — Era platser syns på kartan
 
 Platserna ni har lagt till, som jobbet eller skolan, syns nu tydligt på kartan med en symbol och sitt namn.
