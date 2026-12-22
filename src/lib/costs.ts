@@ -28,7 +28,6 @@ export type CostSettings = {
 	waterMonth: number;
 	internetMonth: number;
 	otherMonth: number;
-	incomeMultiple: number;
 	/** Deposit in monthly rents when the listing does not say. */
 	depositMonths: number;
 };
@@ -39,7 +38,6 @@ export const DEFAULT_COSTS: CostSettings = {
 	waterMonth: 200,
 	internetMonth: 350,
 	otherMonth: 0,
-	incomeMultiple: 3,
 	depositMonths: 0
 };
 
@@ -50,7 +48,6 @@ type CostColumns = Pick<
 	| 'cost_water_month'
 	| 'cost_internet_month'
 	| 'cost_other_month'
-	| 'income_multiple'
 	| 'move_in_deposit_months'
 >;
 
@@ -67,7 +64,6 @@ export function costSettings(household: Partial<CostColumns>): CostSettings {
 		waterMonth: numberOr(household.cost_water_month, DEFAULT_COSTS.waterMonth),
 		internetMonth: numberOr(household.cost_internet_month, DEFAULT_COSTS.internetMonth),
 		otherMonth: numberOr(household.cost_other_month, DEFAULT_COSTS.otherMonth),
-		incomeMultiple: numberOr(household.income_multiple, DEFAULT_COSTS.incomeMultiple),
 		depositMonths: numberOr(household.move_in_deposit_months, DEFAULT_COSTS.depositMonths)
 	};
 }
@@ -408,30 +404,42 @@ export function moveInCost(listing: MoveInListing, settings: CostSettings): Move
 	};
 }
 
-// --- Rent to income ---
+// --- Income beside the rent ---
 
-export type RentCheck = 'within' | 'close' | 'over';
-
-/** A rent up to this much over the limit counts as close. */
-const CLOSE_MARGIN = 0.1;
-
-/**
- * The highest rent the combined monthly income (before tax) meets under the
- * landlord's rule, or null without an income. Only this limit leaves the
- * server, never the income itself.
- */
-export function rentLimit(incomes: (number | null)[], multiple: number): number | null {
-	const known = incomes.filter((income): income is number => income !== null && income > 0);
-	if (known.length === 0 || multiple <= 0) return null;
-	return Math.floor(known.reduce((sum, income) => sum + income, 0) / multiple);
+/** The members' monthly incomes before tax together; null when none is filled in. */
+export function combinedIncome(incomes: (number | null)[]): number | null {
+	const sum = incomes.reduce<number>((total, income) => total + (income ?? 0), 0);
+	return sum > 0 ? sum : null;
 }
 
-/** Whether a rent is within the rule, close to it, or above it; null when either is unknown. */
-export function rentCheck(rent: number | null, limit: number | null): RentCheck | null {
-	if (rent === null || limit === null) return null;
-	if (rent <= limit) return 'within';
-	if (rent <= limit * (1 + CLOSE_MARGIN)) return 'close';
-	return 'over';
+/** Whether the combined income holds every member's, or could not be read at all. */
+export type IncomeState = 'known' | 'partial' | 'missing' | 'failed';
+
+/**
+ * What a page may say about the household's incomes, and whose is to be filled
+ * in: the reader's own first, else the other member's.
+ */
+export function incomeStanding(
+	money: { income: number | null; filledIn: string[] | null },
+	members: string[],
+	reader: string
+): { state: IncomeState; fillIn: string } {
+	const { income, filledIn } = money;
+	const lacking = members.filter((id) => !filledIn?.includes(id));
+	const fillIn = lacking.includes(reader) ? reader : (lacking[0] ?? reader);
+	if (filledIn === null) return { state: 'failed', fillIn };
+	if (income === null) return { state: 'missing', fillIn };
+	return { state: lacking.length > 0 ? 'partial' : 'known', fillIn };
+}
+
+/**
+ * How many times the rent the combined income is, to one decimal; null when
+ * either is unknown. A fact, not a verdict: landlords count differently (spec
+ * 7.5). Worked out on the server, so the income never leaves it.
+ */
+export function incomeRatio(income: number | null, rent: number | null): number | null {
+	if (income === null || rent === null || rent <= 0) return null;
+	return Math.round((income / rent) * 10) / 10;
 }
 
 // --- The household's settings form ---
@@ -442,7 +450,6 @@ export const COST_FIELDS = {
 	cost_water_month: { min: 0, max: 100000, decimals: false },
 	cost_internet_month: { min: 0, max: 100000, decimals: false },
 	cost_other_month: { min: 0, max: 100000, decimals: false },
-	income_multiple: { min: 1, max: 10, decimals: true },
 	move_in_deposit_months: { min: 0, max: 12, decimals: true }
 } as const;
 

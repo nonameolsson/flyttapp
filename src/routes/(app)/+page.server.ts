@@ -1,5 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
-import { detectIncluded } from '#lib/costs.ts';
+import { detectIncluded, incomeRatio } from '#lib/costs.ts';
 import { loadMoney } from '#lib/server/money.ts';
 import { upcomingViewings } from '#lib/server/viewing.ts';
 import { loadFeedPlans, moveSlip } from '#lib/server/move-plan.ts';
@@ -139,6 +139,7 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 				notInterested: listing_hidden !== null,
 				commute: commute[listing.id] ?? null,
 				rating: marks[listing.id] ?? null,
+				incomeRatio: incomeRatio(money.income, listing.rent_sek),
 				rentLoweredBy: rentLoweredBy(earlierRent(listing_change, listing.rent_sek)),
 				summary: summary && { text: summary.text, flags: summary.flags.length }
 			};
@@ -155,7 +156,6 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 		preferences: preferencesResult.data,
 		failingSources,
 		costs: money.costs,
-		rentLimit: money.rentLimit,
 		places: placesResult.data ?? [],
 		viewings,
 		userId: locals.user!.id,

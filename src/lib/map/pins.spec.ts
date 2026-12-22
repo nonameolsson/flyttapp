@@ -69,7 +69,6 @@ function item(
 		hidden: options.hidden ?? null,
 		verdict: options.verdict ?? null,
 		cost: null,
-		check: null,
 		isNew: options.isNew ?? false
 	};
 }

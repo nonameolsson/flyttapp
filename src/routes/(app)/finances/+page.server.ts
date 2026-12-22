@@ -4,7 +4,6 @@ import { parseFinanceForm } from '#lib/finance/finance.ts';
 import { parseCheckForm } from '#lib/finance/readiness.ts';
 import { formText } from '#lib/form.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { saveCosts } from '#lib/server/money.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -90,10 +89,6 @@ export const actions: Actions = {
 		}
 		return { member, saved: true };
 	},
-
-	/** The income rule the rent is compared with (spec 7.5). */
-	multiple: async ({ request, locals }) =>
-		saveCosts(locals.supabase, locals.user!.id, await request.formData()),
 
 	/** Adults and children who will live in the home, for the landlord summary (spec 7.5). */
 	size: async ({ request, locals }) => {
