@@ -48,6 +48,18 @@
 		return !nested && route.startsWith(`${section.route}/`);
 	}
 
+	let lastTap = { at: -Infinity, x: 0, y: 0 };
+
+	/** A tap brings the open section to the middle, so the second half of a double tap meets another one. */
+	function ignoreDoubleTap(event: MouseEvent) {
+		const { timeStamp: at, clientX: x, clientY: y } = event;
+		// The keyboard's clicks have no place.
+		if (event.detail === 0) return;
+		const same = at - lastTap.at < 400 && Math.hypot(x - lastTap.x, y - lastTap.y) < 24;
+		lastTap = { at, x, y };
+		if (same) event.preventDefault();
+	}
+
 	/**
 	 * The phone's row scrolls sideways: marks which ends have more, for the
 	 * fade, and brings the open section into view.
@@ -104,6 +116,7 @@
 						href={section.href}
 						aria-current={isIn(page.route.id, section) ? 'page' : undefined}
 						data-active={isIn(shownRoute, section) || undefined}
+						onclick={ignoreDoubleTap}
 					>
 						<span class="label">{section.label}</span>
 						{#if section.attention}

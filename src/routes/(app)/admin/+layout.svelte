@@ -55,5 +55,17 @@
 </script>
 
 <SectionLayout {sections} label={m.admin_nav_label()}>
-	{@render children()}
+	<div class="admin">{@render children()}</div>
 </SectionLayout>
+
+<style>
+	/* A card with a form spaces its lines itself; their own margins doubled it. */
+	.admin :global(.card:has(> form) > :is(p, form, ul)) {
+		margin-block: 0;
+	}
+
+	/* Room for a thumb. */
+	.admin :global(summary) {
+		min-height: 2.75rem;
+	}
+</style>

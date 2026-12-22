@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { scrollable } from '#lib/scrollable.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
@@ -83,7 +84,7 @@
 	{#if data.alertRuns.length === 0}
 		<p class="muted">{m.admin_alerts_empty()}</p>
 	{:else}
-		<div class="table-wrap">
+		<div class="table-wrap" {@attach scrollable}>
 			<table class="admin-table">
 				<thead>
 					<tr>

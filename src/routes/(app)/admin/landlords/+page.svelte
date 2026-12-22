@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { boioUrl, fetchText, isFetched, type LandlordErrors } from '#lib/landlords.ts';
 	import type { AdapterRequest } from '#lib/server/adapter-issue.ts';
@@ -35,6 +36,10 @@
 			};
 		};
 	}
+
+	/** Forms opened so far. A closed one is not on the page at all: with
+	 * about 200 landlords they made the page slow to open. */
+	const opened = new SvelteSet<string>();
 
 	type Fields = { name: string; municipality: string; website: string; vacancy_url?: string };
 
@@ -221,9 +226,10 @@
 			{#each shown as landlord (landlord.id)}
 				{@const used = data.usage[landlord.id] ?? 0}
 				{@const page = landlord.vacancy_url ? data.vacancyPages[landlord.id] : undefined}
+				{@const answered = form && 'key' in form && form.key === landlord.id}
 				<li id="landlord-{landlord.id}">
-					<details open={(form && 'key' in form && form.key === landlord.id) || undefined}>
-						<summary>
+					<details open={answered || undefined}>
+						<summary onclick={() => opened.add(landlord.id)}>
 							<span class="entry-title">
 								<strong>{landlord.name}</strong>
 								<span class="muted small">
@@ -234,88 +240,94 @@
 								{fetchText(landlord)}
 							</span>
 						</summary>
-						<form method="POST" action="?/save" use:enhance={submitting(`save-${landlord.id}`)}>
-							<input type="hidden" name="id" value={landlord.id} />
-							{@render fields(landlord.id, {
-								name: landlord.name,
-								municipality: landlord.municipality,
-								website: landlord.website ?? '',
-								vacancy_url: landlord.vacancy_url ?? ''
-							})}
-							{#if page}
-								<p class="muted small">
-									{page.changes > 0 && page.last_change_at
-										? m.admin_vacancy_page_changes({
-												count: page.changes,
-												date: formatDate(page.last_change_at)
-											})
-										: m.admin_vacancy_page_quiet()}
-									{m.admin_vacancy_page_checked({ date: formatDate(page.checked_at) })}
-									<a href={landlord.vacancy_url} target="_blank" rel="noopener noreferrer external">
-										{m.admin_vacancy_page_open()}
-									</a>
-								</p>
-							{/if}
-							<p class="muted small">
-								{m.admin_landlord_id({ id: landlord.id })}
-								{#if landlord.boio_slug}
-									·
-									<a
-										href={boioUrl(landlord.boio_slug)}
-										target="_blank"
-										rel="noopener noreferrer external"
-									>
-										{m.admin_landlord_boio()}
-									</a>
+						{#if answered || opened.has(landlord.id)}
+							<form method="POST" action="?/save" use:enhance={submitting(`save-${landlord.id}`)}>
+								<input type="hidden" name="id" value={landlord.id} />
+								{@render fields(landlord.id, {
+									name: landlord.name,
+									municipality: landlord.municipality,
+									website: landlord.website ?? '',
+									vacancy_url: landlord.vacancy_url ?? ''
+								})}
+								{#if page}
+									<p class="muted small">
+										{page.changes > 0 && page.last_change_at
+											? m.admin_vacancy_page_changes({
+													count: page.changes,
+													date: formatDate(page.last_change_at)
+												})
+											: m.admin_vacancy_page_quiet()}
+										{m.admin_vacancy_page_checked({ date: formatDate(page.checked_at) })}
+										<a
+											href={landlord.vacancy_url}
+											target="_blank"
+											rel="noopener noreferrer external"
+										>
+											{m.admin_vacancy_page_open()}
+										</a>
+									</p>
 								{/if}
-							</p>
-							<div class="actions">
-								<button
-									type="submit"
-									class="secondary"
-									disabled={pending === `save-${landlord.id}`}
+								<p class="muted small">
+									{m.admin_landlord_id({ id: landlord.id })}
+									{#if landlord.boio_slug}
+										·
+										<a
+											href={boioUrl(landlord.boio_slug)}
+											target="_blank"
+											rel="noopener noreferrer external"
+										>
+											{m.admin_landlord_boio()}
+										</a>
+									{/if}
+								</p>
+								<div class="actions">
+									<button
+										type="submit"
+										class="secondary"
+										disabled={pending === `save-${landlord.id}`}
+									>
+										{m.area_save()}
+									</button>
+								</div>
+							</form>
+							{#if form && 'saved' in form && form.saved && form.key === landlord.id}
+								<p role="status" class="success">{m.admin_landlord_saved({ name: form.saved })}</p>
+							{/if}
+							{#if !isFetched(landlord)}
+								<form
+									method="POST"
+									action="?/requestAdapter"
+									use:enhance={submitting(`adapter-${landlord.id}`)}
+									class="inline"
 								>
-									{m.area_save()}
-								</button>
-							</div>
-						</form>
-						{#if form && 'saved' in form && form.saved && form.key === landlord.id}
-							<p role="status" class="success">{m.admin_landlord_saved({ name: form.saved })}</p>
-						{/if}
-						{#if !isFetched(landlord)}
+									<input type="hidden" name="id" value={landlord.id} />
+									<p class="muted small">{m.admin_adapter_request_hint()}</p>
+									<button
+										type="submit"
+										class="secondary"
+										disabled={pending === `adapter-${landlord.id}`}
+									>
+										{m.admin_adapter_request()}
+									</button>
+									{@render adapterNote(adapterFor(landlord.id))}
+								</form>
+							{/if}
 							<form
 								method="POST"
-								action="?/requestAdapter"
-								use:enhance={submitting(`adapter-${landlord.id}`)}
+								action="?/remove"
+								use:enhance={submitting(`remove-${landlord.id}`)}
 								class="inline"
 							>
 								<input type="hidden" name="id" value={landlord.id} />
-								<p class="muted small">{m.admin_adapter_request_hint()}</p>
-								<button
-									type="submit"
-									class="secondary"
-									disabled={pending === `adapter-${landlord.id}`}
-								>
-									{m.admin_adapter_request()}
+								<input type="hidden" name="name" value={landlord.name} />
+								{#if used > 0}
+									<p class="muted small">{m.admin_landlord_remove_note({ count: used })}</p>
+								{/if}
+								<button type="submit" class="danger" disabled={pending === `remove-${landlord.id}`}>
+									{m.admin_landlord_remove()}
 								</button>
-								{@render adapterNote(adapterFor(landlord.id))}
 							</form>
 						{/if}
-						<form
-							method="POST"
-							action="?/remove"
-							use:enhance={submitting(`remove-${landlord.id}`)}
-							class="inline"
-						>
-							<input type="hidden" name="id" value={landlord.id} />
-							<input type="hidden" name="name" value={landlord.name} />
-							{#if used > 0}
-								<p class="muted small">{m.admin_landlord_remove_note({ count: used })}</p>
-							{/if}
-							<button type="submit" class="danger" disabled={pending === `remove-${landlord.id}`}>
-								{m.admin_landlord_remove()}
-							</button>
-						</form>
 					</details>
 				</li>
 			{/each}

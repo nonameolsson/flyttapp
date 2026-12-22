@@ -2,6 +2,7 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { skippedReason, type JobRunRow } from '#lib/job-runs.ts';
+	import { scrollable } from '#lib/scrollable.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
@@ -155,7 +156,7 @@
 	{:else if data.runs.length === 0}
 		<p class="muted">{m.admin_ai_runs_empty()}</p>
 	{:else}
-		<div class="table-wrap">
+		<div class="table-wrap" {@attach scrollable}>
 			<table class="admin-table">
 				<thead>
 					<tr>
@@ -222,7 +223,7 @@
 	{:else if data.queue.queue.length === 0}
 		<p class="muted">{m.admin_ai_queue_empty()}</p>
 	{:else}
-		<div class="table-wrap">
+		<div class="table-wrap" {@attach scrollable}>
 			<table class="admin-table">
 				<thead>
 					<tr>
@@ -268,7 +269,7 @@
 	{:else if data.queue.recent.length === 0}
 		<p class="muted">{m.admin_ai_recent_empty()}</p>
 	{:else}
-		<div class="table-wrap">
+		<div class="table-wrap" {@attach scrollable}>
 			<table class="admin-table">
 				<thead>
 					<tr>

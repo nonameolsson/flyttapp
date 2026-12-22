@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { invitationAgeDays, isStaleInvitation } from '#lib/admin.ts';
 	import { fetchText } from '#lib/landlords.ts';
@@ -36,6 +37,10 @@
 
 	/** The form whose request is running: its button is disabled until the answer comes back. */
 	let pending = $state<string | null>(null);
+
+	/** Forms opened so far. A closed one is not on the page at all: each lists every
+	 * landlord (about 200), twice per household or more. */
+	const opened = new SvelteSet<string>();
 
 	function submitting(key: string): SubmitFunction {
 		return async (input) => {
@@ -251,17 +256,26 @@
 							</button>
 						</form>
 						<details class="edit">
-							<summary aria-label={m.admin_area_edit_named({ name: area.name })}>
+							<summary
+								aria-label={m.admin_area_edit_named({ name: area.name })}
+								onclick={() => opened.add(area.id)}
+							>
 								{m.admin_area_edit()}
 							</summary>
-							<form method="POST" action="?/updateArea" use:enhance={submitting(`edit-${area.id}`)}>
-								<input type="hidden" name="id" value={area.id} />
-								<input type="hidden" name="household" value={household.id} />
-								{@render areaFields(area)}
-								<button type="submit" class="secondary" disabled={pending === `edit-${area.id}`}>
-									{m.area_save()}
-								</button>
-							</form>
+							{#if opened.has(area.id)}
+								<form
+									method="POST"
+									action="?/updateArea"
+									use:enhance={submitting(`edit-${area.id}`)}
+								>
+									<input type="hidden" name="id" value={area.id} />
+									<input type="hidden" name="household" value={household.id} />
+									{@render areaFields(area)}
+									<button type="submit" class="secondary" disabled={pending === `edit-${area.id}`}>
+										{m.area_save()}
+									</button>
+								</form>
+							{/if}
 						</details>
 					</li>
 				{/each}
@@ -269,14 +283,16 @@
 		{/if}
 
 		<details>
-			<summary>{m.admin_area_add_title()}</summary>
-			<form method="POST" action="?/addArea" use:enhance={submitting(`add-${household.id}`)}>
-				<input type="hidden" name="household" value={household.id} />
-				{@render areaFields()}
-				<button type="submit" class="secondary" disabled={pending === `add-${household.id}`}>
-					{m.area_add()}
-				</button>
-			</form>
+			<summary onclick={() => opened.add(household.id)}>{m.admin_area_add_title()}</summary>
+			{#if opened.has(household.id)}
+				<form method="POST" action="?/addArea" use:enhance={submitting(`add-${household.id}`)}>
+					<input type="hidden" name="household" value={household.id} />
+					{@render areaFields()}
+					<button type="submit" class="secondary" disabled={pending === `add-${household.id}`}>
+						{m.area_add()}
+					</button>
+				</form>
+			{/if}
 		</details>
 
 		{#if form && 'household' in form && form.household === household.id}
@@ -399,7 +415,7 @@
 		display: grid;
 		gap: 0.25rem;
 		padding-block: 0.75rem;
-		border-top: 1px solid var(--border, currentColor);
+		border-top: 1px solid var(--color-border);
 	}
 
 	.household {
@@ -436,6 +452,12 @@
 		margin: 0;
 		padding: 0.3rem 0;
 		border-bottom: 1px dashed var(--color-border);
+	}
+
+	/* Room for a thumb: these stand close together, and some take things away. */
+	.areas button.link,
+	.invitations button.link {
+		min-height: 2.75rem;
 	}
 
 	.invitation-actions {

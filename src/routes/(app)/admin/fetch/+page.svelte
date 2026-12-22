@@ -4,6 +4,7 @@
 	import { latestByStage, skippedReason } from '#lib/job-runs.ts';
 	import { stageErrorText, stageLabel } from '#lib/stage-errors.ts';
 	import { fetchErrorKind, type FetchErrorKind, type SourceState } from '#lib/source-status.ts';
+	import { scrollable } from '#lib/scrollable.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { FetchedSourceName } from '#lib/supabase/database.types.ts';
@@ -101,7 +102,7 @@
 	{#if !data.sourceStatus}
 		<p class="muted">{m.admin_status_empty()}</p>
 	{:else}
-		<div class="table-wrap">
+		<div class="table-wrap" {@attach scrollable}>
 			<table class="admin-table status-table">
 				<thead>
 					<tr>
@@ -170,7 +171,7 @@
 	{#if stages.length === 0}
 		<p class="muted">{m.admin_stages_empty()}</p>
 	{:else}
-		<div class="table-wrap">
+		<div class="table-wrap" {@attach scrollable}>
 			<table class="admin-table status-table">
 				<thead>
 					<tr>
@@ -246,7 +247,7 @@
 			{#if form.fetched.results.length === 0}
 				<p class="muted">{m.admin_fetch_nothing()}</p>
 			{:else}
-				<div class="table-wrap">
+				<div class="table-wrap" {@attach scrollable}>
 					<table class="admin-table">
 						<thead>
 							<tr>
@@ -314,7 +315,7 @@
 	{#if data.paused.length === 0}
 		<p class="muted">{m.admin_paused_none()}</p>
 	{:else}
-		<div class="table-wrap">
+		<div class="table-wrap" {@attach scrollable}>
 			<table class="admin-table">
 				<thead>
 					<tr>
@@ -356,7 +357,7 @@
 	{#if data.scrapeRuns.length === 0}
 		<p class="muted">{m.admin_history_empty()}</p>
 	{:else}
-		<div class="table-wrap">
+		<div class="table-wrap" {@attach scrollable}>
 			<table class="admin-table">
 				<thead>
 					<tr>

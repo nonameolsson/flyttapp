@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollable } from '#lib/scrollable.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { EnvFeature } from '#lib/admin.ts';
@@ -132,7 +133,7 @@
 		</ul>
 	{/if}
 	{#if data.database && data.database.http_responses.length > 0}
-		<div class="table-wrap">
+		<div class="table-wrap" {@attach scrollable}>
 			<table class="admin-table">
 				<caption>{m.admin_http_title()}</caption>
 				<thead>
@@ -165,7 +166,7 @@
 		</div>
 	{/if}
 	{#if data.database && data.database.cron_runs.length > 0}
-		<div class="table-wrap">
+		<div class="table-wrap" {@attach scrollable}>
 			<table class="admin-table">
 				<caption>{m.admin_cron_runs_title()}</caption>
 				<thead>

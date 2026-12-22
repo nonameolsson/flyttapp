@@ -113,7 +113,7 @@
 		justify-content: space-between;
 		gap: 0.5rem 1rem;
 		padding-block: 0.75rem;
-		border-top: 1px solid var(--border, currentColor);
+		border-top: 1px solid var(--color-border);
 	}
 
 	.admins li:first-child {
