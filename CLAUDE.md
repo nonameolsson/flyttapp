@@ -500,6 +500,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `.claude/`: Impeccable design skills (`/impeccable`, see impeccable.style),
   its subagents and its design-check hook. Vendored; refresh with
   `npx impeccable update`, don't edit by hand.
+  `skills/laws-of-ux/` (`/laws-of-ux`) audits UI against the 30 Laws of UX. It
+  is a copy of `plugins/laws-of-ux/skills/laws-of-ux` in
+  `nonameolsson/laws-of-ux` (1.0.0, commit `b0dca63`), committed because cloud
+  sessions do not load plugin marketplaces from `settings.json`. Change it
+  there and copy it again, don't edit it here.
 - `.mcp.json`: the Supabase (read-only, this project) and Vercel MCP servers
   for Claude Code; sign in with `/mcp`. Holds no secrets.
 - `supabase/`: migrations, email templates, local config and SQL tests; see
