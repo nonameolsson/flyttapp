@@ -416,11 +416,29 @@
 		ratingOffer(current.status?.status ?? null, Boolean(ratings.mine || ratings.other))
 	);
 	let seenIt = $state(false);
+	/** "Tell us how it was" in the rating card; unfolded when the page opens after the viewing. */
+	let telling = $state(untrack(() => data.viewingPassed && !data.ratings.mine));
+	/** From the notes to the field in the rating card, which may be further up. */
+	async function tellHow() {
+		seenIt = true;
+		telling = true;
+		await tick();
+		// Folded to a line once it is read or saved: then the button that unfolds it.
+		const field =
+			document.getElementById('impression-text') ?? document.getElementById('impression-told');
+		field?.scrollIntoView({ block: 'center' });
+		// The fold's content cannot take the focus until it has begun to unfold.
+		for (let frame = 0; field && document.activeElement !== field && frame < 10; frame++) {
+			await new Promise(requestAnimationFrame);
+			field.focus({ preventScroll: true });
+		}
+	}
 	let ratingSection = $state<HTMLElement>();
 	// "Rate it" on the viewing page leads here (#rating), whatever the status.
 	onMount(() => {
 		if (location.hash !== '#rating') return;
 		seenIt = true;
+		if (!data.ratings.mine) telling = true;
 		void tick().then(() => ratingSection?.scrollIntoView({ block: 'start' }));
 	});
 	let ratingAtTop = $derived(ratingPlace === 'card' && data.viewingPassed);
@@ -492,7 +510,12 @@
 		{/if}
 		{#if data.viewingNow}
 			<p class="viewing-now">
-				<a class="button" href={resolve('/(app)/listings/[id]/viewing', { id: listing.id })}>
+				<!-- Quieter once the viewing is over: then "How was the viewing?" comes first. -->
+				<a
+					class="button"
+					class:secondary={ratingAtTop}
+					href={resolve('/(app)/listings/[id]/viewing', { id: listing.id })}
+				>
 					{m.viewing_open()}
 				</a>
 			</p>
@@ -530,16 +553,21 @@
 		>
 			<div class="part">
 				<ViewingFindings items={data.viewingFindings} language={listingLang} />
-				<RatingCard
-					listingId={listing.id}
-					userId={data.userId}
-					name={listingName(listing)}
-					{ratings}
-					otherName={otherMember}
-					prompt={!ratings.mine}
-					error={ratingError}
-					saved={ratingSaved}
-				/>
+				{#key listing.id}
+					<RatingCard
+						name={listingName(listing)}
+						{ratings}
+						otherName={otherMember}
+						prompt={!ratings.mine}
+						headingLevel={2}
+						error={ratingError}
+						saved={ratingSaved}
+						listingId={listing.id}
+						userId={data.userId}
+						aiAvailable={data.replyAvailable}
+						bind:telling
+					/>
+				{/key}
 			</div>
 		</section>
 	{/if}
@@ -1290,15 +1318,19 @@
 			{#if !ratingAtTop && (ratingPlace === 'card' || seenIt)}
 				<div class="part rating-part" id="rating" bind:this={ratingSection}>
 					<ViewingFindings items={data.viewingFindings} language={listingLang} />
-					<RatingCard
-						listingId={listing.id}
-						userId={data.userId}
-						name={listingName(listing)}
-						{ratings}
-						otherName={otherMember}
-						error={ratingError}
-						saved={ratingSaved}
-					/>
+					{#key listing.id}
+						<RatingCard
+							name={listingName(listing)}
+							{ratings}
+							otherName={otherMember}
+							error={ratingError}
+							saved={ratingSaved}
+							listingId={listing.id}
+							userId={data.userId}
+							aiAvailable={data.replyAvailable}
+							bind:telling
+						/>
+					{/key}
 				</div>
 			{/if}
 
@@ -1404,7 +1436,12 @@
 						<textarea name="body" rows="2" maxlength="5000" required bind:this={noteField}
 						></textarea>
 					</label>
-					<button type="submit" class="secondary">{m.notes_add()}</button>
+					<div class="note-actions">
+						<button type="submit" class="secondary">{m.notes_add()}</button>
+						{#if ratingPlace}
+							<button type="button" class="link" onclick={tellHow}>{m.impression_link()}</button>
+						{/if}
+					</div>
 					{#if form?.noteError}
 						<p class="error" role="alert">
 							{form.noteError === 'invalid' ? m.notes_invalid() : m.error_generic()}
@@ -2188,6 +2225,20 @@
 	.note-form {
 		margin: 0.75rem 0 0;
 		gap: 0.5rem;
+	}
+
+	.note-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.25rem 1rem;
+	}
+
+	/* Needs scripts, like the field it leads to. */
+	@media (scripting: none) {
+		.note-actions .link {
+			display: none;
+		}
 	}
 
 	.note-form button {
