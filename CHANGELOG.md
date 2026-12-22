@@ -10,7 +10,7 @@ På en bostad ser du nu hur hyran per kvadratmeter står sig mot liknande bostä
 
 Raden finns under Kostnader när det finns minst åtta liknande bostäder att jämföra med, och den säger hur många jämförelsen bygger på. Hyrs bostaden ut i andra hand står det också vilka hyresregler som gäller, beroende på om uthyraren hyr eller äger den. Jämförelsen ändrar inte poängen.
 
-Spec: 7.2.
+Spec: 7.2. PR: #246.
 
 ## 2026-12-22 — Improved — Tydligare när du bjuder in någon
 
