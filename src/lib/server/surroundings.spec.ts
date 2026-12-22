@@ -24,6 +24,7 @@ function database(answers: Record<string, unknown[]>) {
 vi.mock('./supabase.ts', () => ({ createAdminClient: () => database({}) }));
 
 const { loadSurroundings, NotLookedUp, refreshSurroundings } = await import('./surroundings.ts');
+const { queryOverpass } = await import('./overpass.ts');
 
 const answer = (body: unknown, status = 200) =>
 	vi.fn<typeof fetch>(() => Promise.resolve(new Response(JSON.stringify(body), { status })));
@@ -42,7 +43,8 @@ describe('refreshSurroundings', () => {
 		const admin = database({ pending_surroundings: [CELL] });
 		const fetcher = answer({ elements: [SCHOOL] });
 		expect(await refreshSurroundings(admin, { fetcher })).toEqual({ saved: 1 });
-		expect(fetcher.mock.calls[0][0]).toBe('https://overpass-api.de/api/interpreter');
+		expect(fetcher.mock.calls[0][0]).toBe('https://overpass.private.coffee/api/interpreter');
+		expect(fetcher).toHaveBeenCalledTimes(1);
 		expect(upserts[0]).toEqual({ ...CELL, attempted_at: expect.any(String) as string });
 		expect(upserts[1]).toMatchObject({ ...CELL, features: [{ kind: 'school' }] });
 	});
@@ -55,13 +57,66 @@ describe('refreshSurroundings', () => {
 	});
 
 	it.each([
-		['a busy server', answer({}, 429), 'Overpass answered HTTP 429'],
+		['is down', () => Promise.resolve(new Response('Bad gateway', { status: 502 }))],
+		['cannot be reached', () => Promise.reject(new TypeError('fetch failed'))],
+		['answers with an error page', () => Promise.resolve(new Response('<html></html>'))]
+	])('asks the second public server when the first %s', async (_, first) => {
+		const fetcher = answer({ elements: [SCHOOL] }).mockImplementationOnce(first);
+		const admin = database({ pending_surroundings: [CELL] });
+		expect(await refreshSurroundings(admin, { fetcher })).toEqual({ saved: 1 });
+		expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+			'https://overpass.private.coffee/api/interpreter',
+			'https://overpass-api.de/api/interpreter'
+		]);
+	});
+
+	it('leaves the second server time when the first one hangs', async () => {
+		const fetcher = answer({ elements: [SCHOOL] }).mockImplementationOnce(
+			(_, init) =>
+				new Promise((_resolve, reject) => {
+					init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason as Error));
+				})
+		);
+		const features = await queryOverpass('', { deadline: Date.now() + 4_600, fetcher });
+		expect(features).toHaveLength(1);
+		expect(fetcher).toHaveBeenCalledTimes(2);
+	});
+
+	it('asks the first server whatever time is left', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		try {
+			for (const left of [10_000, 9_999]) {
+				const fetcher = answer({ elements: [] });
+				await queryOverpass('', { deadline: Date.now() + left, fetcher });
+				expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+					'https://overpass.private.coffee/api/interpreter'
+				]);
+			}
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('says what each server answered when none could', async () => {
+		const admin = database({ pending_surroundings: [CELL, { ...CELL, cell_lat: 54600 }] });
+		const fetcher = answer({}, 502);
+		expect(await refreshSurroundings(admin, { fetcher })).toEqual({
+			saved: 0,
+			error:
+				'Overpass (overpass.private.coffee) answered HTTP 502; Overpass (overpass-api.de) answered HTTP 502'
+		});
+		expect(fetcher).toHaveBeenCalledTimes(2);
+	});
+
+	it.each([
+		['a busy server', answer({}, 429), 'Overpass (overpass.example.com) answered HTTP 429'],
 		[
 			'a query cut short, which answers 200',
 			answer({ elements: [SCHOOL], remark: 'runtime error: Query timed out' }),
-			'Overpass stopped early: runtime error: Query timed out'
+			'Overpass (overpass.example.com) stopped early: runtime error: Query timed out'
 		]
 	])('stops at %s and saves nothing', async (_, fetcher, error) => {
+		env.OVERPASS_URL = 'https://overpass.example.com/api/interpreter';
 		const admin = database({ pending_surroundings: [CELL, { ...CELL, cell_lat: 54600 }] });
 		expect(await refreshSurroundings(admin, { fetcher })).toEqual({ saved: 0, error });
 		expect(fetcher).toHaveBeenCalledTimes(1);
@@ -101,7 +156,8 @@ describe('loadSurroundings', () => {
 		expect(
 			await loadSurroundings(saved({ features: null, attempted_at: null }), LISTING, { fetcher })
 		).toBeNull();
-		expect(fetcher).toHaveBeenCalledTimes(1);
+		// Once per public server.
+		expect(fetcher).toHaveBeenCalledTimes(2);
 	});
 
 	it('looks nothing up for a page fetched ahead of a tap', async () => {
