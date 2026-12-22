@@ -5,7 +5,7 @@
 	import { invitationAgeDays, isStaleInvitation } from '#lib/admin.ts';
 	import { fetchText } from '#lib/landlords.ts';
 	import { sourceLabel } from '#lib/listings/labels.ts';
-	import { kept } from '#lib/optimistic/optimistic.svelte.ts';
+	import { confirmed, kept } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { AdminHousehold, FetchedSourceName } from '#lib/supabase/database.types.ts';
@@ -241,7 +241,10 @@
 						<form
 							method="POST"
 							action="?/removeArea"
-							use:enhance={submitting(`remove-${area.id}`)}
+							use:enhance={confirmed(
+								() => m.admin_area_remove_confirm({ name: area.name, household: household.name }),
+								submitting(`remove-${area.id}`)
+							)}
 							class="inline"
 						>
 							<input type="hidden" name="id" value={area.id} />
@@ -317,7 +320,10 @@
 			<form
 				method="POST"
 				action="?/removeHousehold"
-				use:enhance={submitting(`household-${household.id}`)}
+				use:enhance={confirmed(
+					() => m.admin_household_remove_confirm({ name: household.name }),
+					submitting(`household-${household.id}`)
+				)}
 				class="inline"
 			>
 				<input type="hidden" name="id" value={household.id} />

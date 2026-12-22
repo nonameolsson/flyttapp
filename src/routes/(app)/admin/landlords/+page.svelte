@@ -3,6 +3,7 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { boioUrl, fetchText, isFetched, type LandlordErrors } from '#lib/landlords.ts';
 	import type { AdapterRequest } from '#lib/server/adapter-issue.ts';
+	import { confirmed } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
@@ -315,7 +316,10 @@
 							<form
 								method="POST"
 								action="?/remove"
-								use:enhance={submitting(`remove-${landlord.id}`)}
+								use:enhance={confirmed(
+									() => m.admin_landlord_remove_confirm({ name: landlord.name }),
+									submitting(`remove-${landlord.id}`)
+								)}
 								class="inline"
 							>
 								<input type="hidden" name="id" value={landlord.id} />

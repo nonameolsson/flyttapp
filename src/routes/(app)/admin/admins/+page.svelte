@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { confirmed } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
@@ -52,7 +53,13 @@
 					<form
 						method="POST"
 						action="?/remove"
-						use:enhance={submitting(admin.user_id)}
+						use:enhance={confirmed(
+							() =>
+								admin.is_self
+									? m.admin_admins_remove_self_confirm()
+									: m.admin_admins_remove_confirm({ name: admin.display_name ?? admin.email }),
+							submitting(admin.user_id)
+						)}
 						class="inline"
 					>
 						<input type="hidden" name="id" value={admin.user_id} />
