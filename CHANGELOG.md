@@ -4,6 +4,16 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Improved — Lugnare sida för varje bostad
+
+På en bostads sida ser du nu det som avgör direkt, och resten står som en rad var med svaret på.
+
+Hyra, storlek, kontrakt, sista ansökningsdag och knapparna för att dölja, spara och skriva ryms på mobilens första skärm. Under dem säger varje rad det viktigaste, till exempel vad inflytten kostar, och trycker du på den öppnas detaljerna. Ansökan som PDF finns nu under Meddelande till hyresvärden.
+
+När ni har sökt en bostad står er ansökan först, och knappen Klistra in svaret tar dig till hyresvärdens svar. Efter en visning sätter du betyg direkt med siffrorna 1 till 5.
+
+Spec: 7.2, 7.5, 7.15.
+
 ## 2026-12-22 — Improved — Enklare att välja vilka notiser du får
 
 Under Inställningar > Notiser väljer du nu rakt på sak: en notis per bostad, en sammanfattning om dagen eller båda.

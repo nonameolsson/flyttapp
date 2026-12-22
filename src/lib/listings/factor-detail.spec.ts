@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { factorDetail } from './factor-detail.ts';
+import { factorDetail, longestStops } from './factor-detail.ts';
 import { formatUntil } from './labels.ts';
 import type { Factor, ScoringListing } from '#lib/scoring.ts';
 
@@ -93,5 +93,20 @@ describe('formatUntil', () => {
 		expect(formatUntil('2026-12-28', 'Europe/Stockholm', now)).toBe('om 7 dagar');
 		expect(formatUntil('2026-12-21', 'Europe/Stockholm', now)).toBe('i dag');
 		expect(formatUntil('2026-12-20', 'Europe/Stockholm', now)).toBeNull();
+	});
+});
+
+describe('longestStops', () => {
+	it('names the trips that decide: no way there, then the longest', () => {
+		const stops = [
+			{ name: 'Skolan', minutes: 4 },
+			{ name: 'Jobbet', minutes: 28 },
+			{ name: 'Farmor', minutes: 51 },
+			{ name: 'Verkstan', minutes: undefined }
+		];
+		expect(longestStops(stops, 2).map((stop) => stop.name)).toEqual(['Jobbet', 'Farmor']);
+		expect(
+			longestStops([...stops, { name: 'Ön', minutes: null }], 2).map((stop) => stop.name)
+		).toEqual(['Farmor', 'Ön']);
 	});
 });

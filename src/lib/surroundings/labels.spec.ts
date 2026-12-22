@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nameText, sunText } from './labels.ts';
+import { areaAnswer, nameText, sunText } from './labels.ts';
 
 describe('nameText', () => {
 	it.each([
@@ -20,5 +20,20 @@ describe('sunText', () => {
 		[45, '45\u00a0min']
 	])('%d minutes', (minutes, expected) => {
 		expect(sunText(minutes)).toBe(expected);
+	});
+});
+
+describe('areaAnswer', () => {
+	it('says what could decide it', () => {
+		const area = {
+			closeBy: [],
+			noise: [{ kind: 'road' as const, name: null, metres: 40 }]
+		};
+		expect(areaAnswer(area)).toBe('Större väg 40\u00a0m');
+	});
+
+	it('says that nothing noisy is near, and when the map data is missing', () => {
+		expect(areaAnswer({ closeBy: [], noise: [] })).toMatch(/^Vi hittade ingen/);
+		expect(areaAnswer(null)).toMatch(/^Vi kunde inte hämta/);
 	});
 });

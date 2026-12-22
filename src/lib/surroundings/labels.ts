@@ -2,7 +2,10 @@ import { formatNumber } from '#lib/listings/labels.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Facing, SunMonth } from '#lib/sun.ts';
 import {
+	highlights,
+	NOISE_RADIUS_M,
 	roundDistance,
+	type AreaProfile,
 	type CloseByKind,
 	type Nearest,
 	type NoiseKind
@@ -61,6 +64,18 @@ export function highlightTexts(places: readonly Nearest[]): string[] {
 		const label = kindLabel[kind]();
 		return `${i === 0 ? label : label.toLowerCase()} ${distanceText(metres)}`;
 	});
+}
+
+/**
+ * About the area in one line: what could decide it, or that nothing noisy is
+ * near. Null is map data that could not be had.
+ */
+export function areaAnswer(area: AreaProfile | null): string {
+	if (!area) return m.area_unavailable();
+	const texts = highlightTexts(highlights(area));
+	return texts.length > 0
+		? texts.join(' · ')
+		: m.area_noise_none({ distance: distanceText(NOISE_RADIUS_M) });
 }
 
 /** "8 h 45 min", "9 h" or "45 min". */

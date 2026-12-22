@@ -17,7 +17,8 @@
 		items,
 		photos,
 		title,
-		language
+		language,
+		onunsent
 	}: {
 		listingId: string;
 		userId: string;
@@ -26,6 +27,8 @@
 		/** The home's name, for the photos at full size. */
 		title: string;
 		language: 'sv' | 'en';
+		/** Photos from the viewing are still on this phone. */
+		onunsent?: () => void;
 	} = $props();
 
 	let open = $state(false);
@@ -105,11 +108,11 @@
 		{/if}
 		<PhotoStage bind:this={stage} {photos} {title} />
 	{/if}
-	<UnsentPhotos {listingId} {userId} shown={photos} />
+	<UnsentPhotos {listingId} {userId} shown={photos} onleft={onunsent} />
 </div>
 
 <style>
-	.findings:not(:empty) {
+	.findings:has(p, details) {
 		margin-bottom: 0.9rem;
 	}
 

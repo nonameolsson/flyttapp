@@ -1,7 +1,6 @@
 <script lang="ts">
-	// About the area (spec 7.18): first what could decide it, then when the sun
-	// can reach the balcony, what is close to the home and what may be noisy
-	// nearby. The sun needs only the position, so it shows without map data.
+	// About the area (spec 7.18): when the sun can reach the balcony, what is
+	// close to the home and what may be noisy nearby. The sun needs only the position, so it shows without map data.
 	import { enhance } from '$app/forms';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
@@ -11,7 +10,6 @@
 	import {
 		CLOSE_BY_LINES,
 		CLOSE_BY_RADIUS_M,
-		highlights,
 		NOISE_RADIUS_M,
 		type AreaProfile,
 		type Nearest
@@ -19,7 +17,6 @@
 	import {
 		distanceText,
 		facingLabel,
-		highlightTexts,
 		kindLabel,
 		lineLabel,
 		monthLabel,
@@ -59,7 +56,6 @@
 		return () => (current = false);
 	});
 
-	let top = $derived(area ? highlightTexts(highlights(area)) : []);
 	let found = $derived(area ? area.closeBy.flatMap(({ nearest }) => nearest ?? []) : []);
 	let missing = $derived(
 		area ? area.closeBy.flatMap(({ kinds, nearest }) => (nearest ? [] : lineLabel(kinds))) : []
@@ -70,20 +66,12 @@
 	);
 </script>
 
-<!-- One element for all three states, so a screen reader hears the answer arrive. -->
-<p class="top" class:muted={!area} role="status">
-	{#if area === undefined}
-		{m.area_loading()}
-	{:else if area === null}
-		{m.area_unavailable()}
-	{:else if top.length > 0}
-		{#each top as text, i (text)}{i > 0 ? ' ' : ''}<span>
-				{i < top.length - 1 ? `${text} ·` : text}
-			</span>{/each}
-	{:else}
-		{m.area_noise_none({ distance: distanceText(NOISE_RADIUS_M) })}
-	{/if}
-</p>
+<!-- What the map says in short is on the fold's own line (areaAnswer()). -->
+{#if !area}
+	<p class="wait-line muted" role="status">
+		{area === null ? m.area_unavailable() : m.area_loading()}
+	</p>
+{/if}
 
 <div class="head">
 	<h4>{m.area_sun_title()}</h4>
@@ -236,15 +224,8 @@
 		font-size: 1rem;
 	}
 
-	.top {
+	.wait-line {
 		margin: 0;
-	}
-
-	/* On a phone the answer often takes two lines: hold their place. */
-	@container (max-width: 30rem) {
-		.top {
-			min-height: 3em;
-		}
 	}
 
 	/* The sun's heading, and where its last save stands. */
@@ -266,11 +247,6 @@
 
 	td .badge {
 		white-space: nowrap;
-	}
-
-	/* A place and its distance stay together when they fit on a line. */
-	.top span {
-		display: inline-block;
 	}
 
 	table {
