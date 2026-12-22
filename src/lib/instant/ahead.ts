@@ -12,6 +12,8 @@ const SECTIONS: Record<string, string[]> = {
 	'/finances': ['costs', 'summary', 'templates'],
 	'/settings': ['household', 'device', 'account']
 };
+const ADMIN = '/admin';
+const ADMIN_SECTIONS = ['fetch', 'alerts', 'ai', 'listings', 'households', 'landlords', 'admins'];
 /** Homes fetched ahead at most between two page openings; scrolling far should not ask for them all. */
 const MAX_HOMES = 12;
 /** How long a home stays on screen before it is worth fetching. */
@@ -19,6 +21,12 @@ const DWELL_MS = 400;
 
 /** The pages one tap away from a page, nearest first. */
 export function nextPages(pathname: string): string[] {
+	// Only from inside admin: to everyone else its pages do not exist. Its
+	// sections come first, since an admin goes through several in a row.
+	if (`${pathname}/`.startsWith(`${ADMIN}/`)) {
+		const pages = [ADMIN, ...ADMIN_SECTIONS.map((name) => `${ADMIN}/${name}`), ...TABS];
+		return pages.filter((path) => path !== pathname);
+	}
 	const tab = TABS.find((path) => path !== '/' && `${pathname}/`.startsWith(`${path}/`));
 	const sections = tab ? SECTIONS[tab].map((name) => `${tab}/${name}`) : [];
 	return [...TABS, ...sections].filter((path) => path !== pathname);
