@@ -7,6 +7,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { areasNeedFetch } from '#lib/area.ts';
 	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
+	import { unseenLabel } from '#lib/changelog/pages.ts';
 	import { whatsNew } from '#lib/changelog/seen.svelte.ts';
 	import { pageOpened } from '#lib/instant/instant.ts';
 	import SetupNudge from '#lib/install/SetupNudge.svelte';
@@ -51,8 +52,8 @@
 		}
 	});
 
-	// Changelog entries this device has not seen mark the Settings tab, until Nyheter is opened.
-	$effect(() => whatsNew.follow(data.changelogAnchors));
+	// Changelog entries the member has not seen, on any device, mark the Settings tab, until Nyheter is opened.
+	$effect(() => whatsNew.follow(data.changelogAnchors, data.profile.changelog_seen));
 
 	// Unread notifications, in the header and on the app's icon.
 	$effect.pre(() => unread.follow(data.unreadNotifications));
@@ -344,7 +345,11 @@
 </script>
 
 <svelte:document
-	onvisibilitychange={() => document.visibilityState === 'visible' && unread.refresh()}
+	onvisibilitychange={() => {
+		if (document.visibilityState !== 'visible') return;
+		void unread.refresh();
+		void whatsNew.refresh();
+	}}
 />
 
 <a class="skip-link" href="#content">{m.nav_skip_link()}</a>
@@ -363,7 +368,7 @@
 			{link.label()}
 			{#if link.route === '/(app)/settings' && whatsNew.count > 0}
 				<span class="tab-new" aria-hidden="true"></span>
-				<span class="visually-hidden">{m.changelog_unseen({ count: whatsNew.count })}</span>
+				<span class="visually-hidden">{unseenLabel(whatsNew.count)}</span>
 			{/if}
 		</a>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
