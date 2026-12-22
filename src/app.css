@@ -3210,9 +3210,7 @@ main:has(.tag-slot.swiping) {
 }
 
 /* In their own rows these break when enlarged text leaves no room for one line. */
-.stamps .stamp,
-.coupon-cost .rent-check,
-.cost-check .rent-check {
+.stamps .stamp {
 	min-width: 0;
 	white-space: normal;
 }
@@ -4645,7 +4643,7 @@ button.link.seat-action {
 	font-weight: 400;
 }
 
-/* Monthly cost and rent-to-income check on a coupon (spec 7.2, 7.5) */
+/* Monthly cost and income beside the rent on a coupon (spec 7.2, 7.5) */
 
 .coupon-cost {
 	display: flex;
@@ -4655,44 +4653,6 @@ button.link.seat-action {
 	margin: 0.35rem 0 0;
 	font-size: 0.85rem;
 	color: var(--color-muted);
-}
-
-.rent-check {
-	font-family: var(--font-label);
-	font-size: 0.8rem;
-	font-weight: 700;
-	letter-spacing: 0.06em;
-	text-transform: uppercase;
-	white-space: nowrap;
-}
-
-.rent-check::before {
-	content: '';
-	display: inline-block;
-	width: 0.5rem;
-	height: 0.5rem;
-	margin-right: 0.3rem;
-	border-radius: 50%;
-	background: currentColor;
-	vertical-align: 0.05rem;
-}
-
-.rent-check.within {
-	color: var(--color-success);
-}
-
-.rent-check.close {
-	color: var(--color-accent);
-}
-
-.rent-check.close::before {
-	background: transparent;
-	border: 2px solid currentColor;
-	box-sizing: border-box;
-}
-
-.rent-check.over {
-	color: var(--color-error);
 }
 
 .cost-table {
@@ -4720,14 +4680,6 @@ button.link.seat-action {
 	font-weight: 700;
 	border-bottom: none;
 	border-top: 2px solid var(--color-keyline);
-}
-
-.cost-check {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	gap: 0.25rem 0.6rem;
-	margin: 0.75rem 0 0;
 }
 
 /* Colour schemes (settings > device): each option shows a little header,

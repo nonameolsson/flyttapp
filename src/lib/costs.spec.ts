@@ -8,8 +8,9 @@ import {
 	monthlyCost,
 	moveInCost,
 	parseCostForm,
-	rentCheck,
-	rentLimit,
+	combinedIncome,
+	incomeRatio,
+	incomeStanding,
 	type CostListing
 } from './costs.ts';
 
@@ -157,20 +158,24 @@ describe('costSettings', () => {
 	});
 });
 
-describe('rent to income', () => {
-	it('sums the incomes that are filled in and divides by the multiple', () => {
-		expect(rentLimit([30000, 15000], 3)).toBe(15000);
-		expect(rentLimit([30000, null], 3)).toBe(10000);
-		expect(rentLimit([null, null], 3)).toBeNull();
-		expect(rentLimit([], 3)).toBeNull();
+describe('income beside the rent', () => {
+	it('sums the incomes that are filled in', () => {
+		expect(combinedIncome([30000, 15000])).toBe(45000);
+		expect(combinedIncome([30000, null])).toBe(30000);
+		expect(combinedIncome([null, null])).toBeNull();
+		expect(combinedIncome([])).toBeNull();
 	});
 
-	it('says within, close or over', () => {
-		expect(rentCheck(10000, 10000)).toBe('within');
-		expect(rentCheck(10900, 10000)).toBe('close');
-		expect(rentCheck(11500, 10000)).toBe('over');
-		expect(rentCheck(null, 10000)).toBeNull();
-		expect(rentCheck(9000, null)).toBeNull();
+	it('says how many times the rent the income is, to one decimal', () => {
+		expect(incomeRatio(30000, 10000)).toBe(3);
+		expect(incomeRatio(30000, 11500)).toBe(2.6);
+		expect(incomeRatio(8000, 10000)).toBe(0.8);
+	});
+
+	it('says nothing without an income or a rent', () => {
+		expect(incomeRatio(null, 10000)).toBeNull();
+		expect(incomeRatio(30000, null)).toBeNull();
+		expect(incomeRatio(30000, 0)).toBeNull();
 	});
 });
 
@@ -183,7 +188,6 @@ describe('parseCostForm', () => {
 			cost_water_month: '200',
 			cost_internet_month: '350',
 			cost_other_month: '0',
-			income_multiple: '3',
 			move_in_deposit_months: '0',
 			...values
 		};
@@ -202,7 +206,6 @@ describe('parseCostForm', () => {
 				cost_water_month: 200,
 				cost_internet_month: 350,
 				cost_other_month: 1200,
-				income_multiple: 3,
 				move_in_deposit_months: 0
 			}
 		});
@@ -216,13 +219,9 @@ describe('parseCostForm', () => {
 	});
 
 	it('refuses empty, negative and out-of-range values', () => {
-		expect(
-			parseCostForm(
-				form({ cost_water_month: '', cost_internet_month: '-5', income_multiple: '0.5' })
-			)
-		).toEqual({
+		expect(parseCostForm(form({ cost_water_month: '', cost_internet_month: '-5' }))).toEqual({
 			ok: false,
-			errors: { cost_water_month: true, cost_internet_month: true, income_multiple: true }
+			errors: { cost_water_month: true, cost_internet_month: true }
 		});
 		expect(parseCostForm(form({ cost_water_month: '12.5' })).ok).toBe(false);
 	});
@@ -315,5 +314,28 @@ describe('moveInCost', () => {
 
 	it('cannot be worked out without a rent', () => {
 		expect(moveInCost({ ...base, rent_sek: null }, DEFAULT_COSTS)).toBeNull();
+	});
+});
+
+describe('incomeStanding', () => {
+	const members = ['anna', 'bo'];
+	const standing = (income: number | null, filledIn: string[] | null, reader = 'anna') =>
+		incomeStanding({ income, filledIn }, members, reader);
+
+	it('knows every income', () => {
+		expect(standing(50000, ['anna', 'bo']).state).toBe('known');
+	});
+
+	it('says whose income is lacking', () => {
+		expect(standing(30000, ['anna'])).toEqual({ state: 'partial', fillIn: 'bo' });
+		expect(standing(30000, ['anna'], 'bo')).toEqual({ state: 'partial', fillIn: 'bo' });
+	});
+
+	it('asks for the reader’s own when none is filled in', () => {
+		expect(standing(null, [], 'bo')).toEqual({ state: 'missing', fillIn: 'bo' });
+	});
+
+	it('does not call a failed read a missing income', () => {
+		expect(standing(null, null).state).toBe('failed');
 	});
 });
