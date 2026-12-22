@@ -1,33 +1,89 @@
 import { describe, expect, it } from 'vitest';
-import { pageMove } from './page-transition.ts';
+import { pageMove, type MoveBy, type MovePage } from './page-transition.ts';
 
-const at = (routeId: string, path: string) => ({ routeId, path });
+const page = (routeId: string, path: string, parent: string | null = null): MovePage => ({
+	routeId,
+	path,
+	parent
+});
+
+const feed = page('/(app)', '/');
+const home = page('/(app)/listings/[id]', '/listings/a', '/');
+const plan = page('/(app)/listings/[id]/move', '/listings/a/move', '/listings/a');
+const ask = page('/(app)/listings/ask', '/listings/ask', '/');
+const bell = page('/(app)/notifications', '/notifications', '/');
+const wishes = page('/(app)/search', '/search');
+const places = page('/(app)/search/places', '/search/places');
+const areas = page('/(app)/search/areas', '/search/areas');
+const area = page('/(app)/search/areas/[id]', '/search/areas/b', '/search/areas');
+const costs = page('/(app)/finances/costs', '/finances/costs');
+const alerts = page('/(app)/settings', '/settings');
+
+const link: MoveBy = { type: 'link', across: false };
+const across: MoveBy = { type: 'link', across: true };
+const tab: MoveBy = { type: 'tab' };
+const arrow: MoveBy = { type: 'arrow' };
+const history = (steps: number, across = false): MoveBy => ({ type: 'history', steps, across });
 
 describe('pageMove', () => {
-	it('slides forward when a thing is opened from a list', () => {
-		expect(pageMove(at('/(app)', '/'), at('/(app)/listings/[id]', '/listings/a'))).toBe('forward');
-		expect(
-			pageMove(
-				at('/(app)/search/areas', '/search/areas'),
-				at('/(app)/search/areas/[id]', '/search/areas/b')
-			)
-		).toBe('forward');
+	it('slides forward when a page is opened from another one', () => {
+		expect(pageMove(feed, home, link)).toBe('forward');
+		expect(pageMove(feed, ask, link)).toBe('forward');
+		expect(pageMove(home, plan, link)).toBe('forward');
+		expect(pageMove(areas, area, link)).toBe('forward');
+		expect(pageMove(wishes, bell, link)).toBe('forward');
+		expect(pageMove(bell, home, link)).toBe('forward');
 	});
 
-	it('slides back on the way out', () => {
-		expect(pageMove(at('/(app)/listings/[id]', '/listings/a'), at('/(app)', '/'))).toBe('back');
+	it('slides forward to a page of another tab opened by a link, and back out of it', () => {
+		expect(pageMove(home, costs, across)).toBe('forward');
+		expect(pageMove(bell, alerts, across)).toBe('forward');
+		expect(pageMove(costs, home, arrow)).toBe('back');
+		expect(pageMove(costs, home, history(-1, true))).toBe('back');
+		expect(pageMove(alerts, bell, history(-1, true))).toBe('back');
+		expect(pageMove(home, costs, history(1, true))).toBe('forward');
+		expect(pageMove({ ...costs, opener: '/listings/a' }, home, link)).toBe('back');
 	});
 
-	it('crossfades between tabs and sections', () => {
-		expect(pageMove(at('/(app)', '/'), at('/(app)/search', '/search'))).toBe('switch');
-		expect(
-			pageMove(at('/(app)/search', '/search'), at('/(app)/search/areas', '/search/areas'))
-		).toBe('switch');
+	it('slides back by the arrow, wherever it leads', () => {
+		expect(pageMove(home, feed, arrow)).toBe('back');
+		expect(pageMove(home, bell, arrow)).toBe('back');
+		expect(pageMove(bell, wishes, arrow)).toBe('back');
+	});
+
+	it('slides back by a link up, or when a form leads back to its list', () => {
+		expect(pageMove(plan, home, link)).toBe('back');
+		expect(pageMove(area, areas, link)).toBe('back');
+		expect(pageMove(bell, feed, link)).toBe('back');
+	});
+
+	it('undoes the move that opened the page on a step back in the history', () => {
+		expect(pageMove(home, feed, history(-1))).toBe('back');
+		expect(pageMove(home, bell, history(-1))).toBe('back');
+		expect(pageMove(home, plan, history(-1))).toBe('forward');
+		expect(pageMove(areas, wishes, history(-1))).toBe('switch');
+		expect(pageMove(feed, home, history(1))).toBe('forward');
+	});
+
+	it('crossfades between tabs, also when a tab opens on a page deeper in', () => {
+		expect(pageMove(feed, wishes, tab)).toBe('switch');
+		expect(pageMove(home, wishes, tab)).toBe('switch');
+		expect(pageMove(wishes, home, tab)).toBe('switch');
+	});
+
+	it('slides back when the open tab leads to the page under this one', () => {
+		expect(pageMove(home, feed, tab)).toBe('back');
+		expect(pageMove(area, wishes, tab)).toBe('switch');
+	});
+
+	it('crossfades between sections, also from a page opened in one of them', () => {
+		expect(pageMove(wishes, areas, link)).toBe('switch');
+		expect(pageMove(area, places, link)).toBe('switch');
 	});
 
 	it('stays still for filters on the same page and without a previous page', () => {
-		expect(pageMove(at('/(app)', '/'), at('/(app)', '/'))).toBe('none');
-		expect(pageMove(null, at('/(app)', '/'))).toBe('none');
-		expect(pageMove(at('/(app)', '/'), { routeId: null, path: '/x' })).toBe('none');
+		expect(pageMove(feed, feed, link)).toBe('none');
+		expect(pageMove(null, feed, link)).toBe('none');
+		expect(pageMove(feed, { ...home, routeId: null }, link)).toBe('none');
 	});
 });

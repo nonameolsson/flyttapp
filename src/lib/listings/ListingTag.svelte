@@ -6,6 +6,7 @@
 	import { slide } from 'svelte/transition';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { navigating } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		factorLabel,
@@ -98,6 +99,10 @@
 
 	let { listing, result, hidden, verdict: stamp, isNew, fromAlert, cost, check } = $derived(item);
 	let name = $derived(listingName(listing));
+	/** Its page was asked for and is on its way. */
+	let opening = $derived(
+		navigating.to?.url.pathname === resolve('/(app)/listings/[id]', { id: listing.id })
+	);
 
 	// The status: a stamp on the tag, one tap to the next step, and every
 	// status under "Change" (spec 7.3).
@@ -224,6 +229,7 @@
 	<div
 		class="coupon"
 		data-swiped
+		data-opening={opening || undefined}
 		class:dimmed={hidden || (listing.notInterested && view === 'all')}
 		class:signed={listing.status === 'signed'}
 		class:swing

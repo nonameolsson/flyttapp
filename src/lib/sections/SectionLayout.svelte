@@ -134,8 +134,9 @@
 		max-width: none;
 	}
 
-	/* Holds still while the section under it changes (page transitions). */
-	.section-nav {
+	/* Holds still while the section under it changes (page transitions). On the
+	   way to or from another tab it belongs to the page, and moves with it. */
+	:global(:root[data-same-tab]) .section-nav {
 		view-transition-name: section-nav;
 	}
 
