@@ -12,6 +12,14 @@ Notisen säger vem som gjorde vad och öppnar bostaden. Den kommer ungefär en h
 
 Spec: 7.4, 7.3.
 
+## 2026-12-22 — Added — Berätta hur visningen var
+
+Prata in eller skriv vad du tyckte efter en visning, så gör AI det till en kort anteckning och föreslår betyg.
+
+Fältet finns där du sätter betyg på bostaden. Varje förslag visar dina egna ord, och inget sparas förrän du gör det. Tryck på mikrofonen på mobilens tangentbord, eller på Prata in där webbläsaren kan lyssna. Knappen finns också vid anteckningen i visningens checklista. Appen får bara texten, aldrig ljudet.
+
+Spec: 7.3, 7.15, 10.
+
 ## 2026-12-22 — Added — Flyttplan när kontraktet är skrivet
 
 När en bostad har fått status Kontrakt skrivet kan ni göra en flyttplan: en gemensam checklista med datum för uppsägning, el, flyttanmälan och resten.

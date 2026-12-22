@@ -2,8 +2,16 @@
 	// The household rating after a viewing (spec 7.15): each member rates on
 	// their own, and once both have, the card shows where they agree. The
 	// database hides the other member's values until this member has rated.
+	import { onMount, tick } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
+	import {
+		keptRatingKey,
+		parseKeptRating,
+		type RatingDraft,
+		type RatingSuggestion
+	} from '#lib/listings/impression.ts';
 	import {
 		ratingChanges,
 		removeRating,
@@ -24,8 +32,10 @@
 		ratingValues,
 		type AspectAgreement,
 		type ListingRatings,
-		type RatingField
+		type RatingField,
+		type RatingValues
 	} from '#lib/ratings.ts';
+	import ImpressionField from './ImpressionField.svelte';
 
 	type Props = {
 		listingId: string;
@@ -38,8 +48,14 @@
 		otherName: string | null;
 		/** Shown at the top of the page after the viewing: "How was the viewing?" */
 		prompt?: boolean;
+		/** 2 at the top of the page, 3 inside one of its sections. */
+		headingLevel?: 2 | 3;
 		error?: Problem | null;
 		saved?: boolean;
+		/** Whether AI can tidy what the member says into a note and values (issue #196). */
+		aiAvailable: boolean;
+		/** Whether "Tell us how it was" is unfolded. */
+		telling: boolean;
 	};
 
 	type Problem = 'empty' | 'invalid' | 'personnummer';
@@ -51,8 +67,11 @@
 		ratings,
 		otherName,
 		prompt = false,
+		headingLevel = 3,
 		error = null,
-		saved = false
+		saved = false,
+		aiAvailable,
+		telling = $bindable()
 	}: Props = $props();
 
 	let mine = $derived(ratings.mine);
@@ -68,7 +87,124 @@
 	let showForm = $derived(!mine || editingFor === listingId || unsaved !== undefined);
 
 	let initial = $derived(ratingValues(unsaved ?? mine ?? {}));
-	let detailsOpen = $derived(RATING_ASPECTS.some((aspect) => initial[aspect] !== null));
+	/** What is picked in the form and not saved yet, by hand or from the member's own words. */
+	let picks = $state<Partial<RatingValues>>({});
+	let suggestions = $state.raw<RatingSuggestion[]>([]);
+	/** The language of the member's own words, which may not be the app's. */
+	let spokenIn = $state<'sv' | 'en'>('sv');
+	/** Picked by hand: a suggestion never replaces it. */
+	const byHand = new SvelteSet<RatingField>();
+	/** The comment as written and not saved; null while it is as saved. */
+	let comment = $state<string | null>(null);
+	let shown = $derived({ ...initial, ...picks });
+	let isSuggested = (field: RatingField) => suggestions.some((s) => s.field === field);
+	/** What the member talked about comes first; the other aspects stay folded. */
+	let suggested = $derived(RATING_ASPECTS.filter(isSuggested));
+	let others = $derived(RATING_ASPECTS.filter((aspect) => !isSuggested(aspect)));
+	/** Aspects picked by hand came back from this device, so they must be seen. */
+	let restoredPicks = $state(false);
+	let detailsOpen = $derived(restoredPicks || others.some((aspect) => initial[aspect] !== null));
+	let hasDraft = $derived(Object.keys(picks).length > 0 || comment !== null);
+	/** Removed just now, until it is brought back or something else is filled in. */
+	let removed = $state.raw<{ what: 'suggestions' | 'changes'; draft: RatingDraft } | null>(null);
+	let removedLine = $state<HTMLElement>();
+
+	const draft = (): RatingDraft => ({
+		picks: { ...picks },
+		byHand: [...byHand],
+		suggestions,
+		language: spokenIn,
+		comment
+	});
+
+	function putBack(kept: RatingDraft) {
+		picks = { ...kept.picks };
+		suggestions = kept.suggestions;
+		spokenIn = kept.language;
+		comment = kept.comment;
+		byHand.clear();
+		for (const field of kept.byHand) byHand.add(field);
+		restoredPicks = others.some((aspect) => picks[aspect] != null);
+		editingFor = listingId;
+	}
+
+	let ready = $state(false);
+	onMount(() => {
+		try {
+			const kept = parseKeptRating(
+				localStorage.getItem(keptRatingKey(userId, listingId)),
+				Date.now()
+			);
+			if (kept) putBack(kept);
+		} catch {
+			// Storage off (private mode): the form starts as saved.
+		}
+		ready = true;
+	});
+
+	$effect(() => {
+		const kept = hasDraft ? JSON.stringify({ at: Date.now(), ...draft() }) : null;
+		if (!ready) return;
+		try {
+			const key = keptRatingKey(userId, listingId);
+			if (kept) localStorage.setItem(key, kept);
+			else localStorage.removeItem(key);
+		} catch {
+			// Storage full or off: nothing is kept, the form still works.
+		}
+	});
+
+	function pick(field: RatingField, step: number | null) {
+		byHand.add(field);
+		picks[field] = step;
+		removed = null;
+	}
+
+	/** Fills the form with the values read from the member's words; nothing is saved. */
+	function suggest(read: RatingSuggestion[], language: 'sv' | 'en') {
+		spokenIn = language;
+		removed = null;
+		for (const { field } of suggestions) if (!byHand.has(field)) delete picks[field];
+		suggestions = read;
+		for (const { field, value } of read) if (!byHand.has(field)) picks[field] = value;
+		if (read.length > 0) editingFor = listingId;
+	}
+
+	/** The picks are saved, on their way or no longer wanted. */
+	function clearPicks() {
+		picks = {};
+		suggestions = [];
+		byHand.clear();
+		comment = null;
+		restoredPicks = false;
+	}
+
+	/** Takes away the values from the member's words; what was picked by hand stays. */
+	async function removeSuggestions() {
+		removed = { what: 'suggestions', draft: draft() };
+		for (const { field } of suggestions) if (!byHand.has(field)) delete picks[field];
+		restoredPicks = RATING_ASPECTS.some((aspect) => picks[aspect] != null);
+		suggestions = [];
+		await tick();
+		removedLine?.focus();
+	}
+
+	async function undoRemoval() {
+		if (!removed) return;
+		putBack(removed.draft);
+		removed = null;
+		await showRating();
+	}
+
+	/** To the first value waiting to be saved, or the form's first row. */
+	async function showRating() {
+		await tick();
+		const row =
+			card?.querySelector<HTMLElement>('.rating-row:has(.suggestion)') ??
+			card?.querySelector<HTMLElement>('.rating-row');
+		row?.scrollIntoView({ block: 'center' });
+		row?.querySelector<HTMLElement>('input:checked')?.focus({ preventScroll: true });
+	}
 	let result = $derived(
 		both && mine && other ? agreement(ratingValues(mine), ratingValues(other)) : null
 	);
@@ -105,12 +241,18 @@
 				problem = null;
 				editingFor = null;
 				savedFor = id;
+				removed = null;
 				unsavedRatings.delete(id);
+				clearPicks();
 				void focusOn('.edit');
 			},
 			onfailed: () => {
 				savedFor = null;
 				unsavedRatings.set(id, parsed.rating);
+				// Kept on this device again too.
+				for (const [field, step] of Object.entries(ratingValues(parsed.rating)))
+					if (step !== null) pick(field as RatingField, step);
+				comment = parsed.rating.comment || null;
 				void focusOn("button[type='submit']");
 			},
 			failed: () => text
@@ -141,10 +283,15 @@
 		editingFor = listingId;
 	}
 
-	function cancelEdit() {
+	async function cancelEdit() {
+		removed = hasDraft ? { what: 'changes', draft: draft() } : null;
 		editingFor = null;
 		problem = null;
 		unsavedRatings.delete(listingId);
+		clearPicks();
+		await tick();
+		if (removed) removedLine?.focus();
+		else void focusOn('.edit');
 	}
 
 	const errorText = {
@@ -155,7 +302,12 @@
 </script>
 
 {#snippet steps(field: RatingField)}
-	<fieldset class="rating-row" class:overall={field === 'overall'}>
+	{@const suggestion = suggestions.find((s) => s.field === field)}
+	<fieldset
+		class="rating-row"
+		class:overall={field === 'overall'}
+		aria-describedby={suggestion ? `suggestion-${field}` : undefined}
+	>
 		<legend>{ratingLabel[field]()}</legend>
 		<div class="rating-steps">
 			{#each RATING_STEPS as step (step)}
@@ -164,7 +316,8 @@
 						type="radio"
 						name={field}
 						value={step}
-						checked={initial[field] === step}
+						checked={shown[field] === step}
+						onchange={() => pick(field, step)}
 						aria-label={m.rating_step_of({ value: step })}
 					/>
 					<span aria-hidden="true">{step}</span>
@@ -175,17 +328,49 @@
 					type="radio"
 					name={field}
 					value=""
-					checked={initial[field] === null}
+					checked={shown[field] === null}
+					onchange={() => pick(field, null)}
 					aria-label={m.rating_none()}
 				/>
 				<span aria-hidden="true">–</span>
 			</label>
 		</div>
+		{#if suggestion}
+			<p class="muted small suggestion" id="suggestion-{field}">
+				{m.rating_suggested({ value: suggestion.value })}
+				<q lang={spokenIn}>{suggestion.quote}</q>
+			</p>
+		{/if}
 	</fieldset>
 {/snippet}
 
 <div class="rating-card" class:prompt bind:this={card}>
-	<h3>{prompt ? m.rating_prompt_title() : m.rating_title()}</h3>
+	<svelte:element this={`h${headingLevel}`} class="title">
+		{prompt ? m.rating_prompt_title() : m.rating_title()}
+	</svelte:element>
+
+	<ImpressionField
+		{listingId}
+		{userId}
+		{aiAvailable}
+		bind:open={telling}
+		filledIn={suggestions.length}
+		ratingUnsaved={showForm && hasDraft}
+		onratings={suggest}
+		onshowrating={showRating}
+		headingLevel={headingLevel + 1}
+	/>
+
+	{#if removed}
+		<div class="removed">
+			<p class="small" role="status" tabindex="-1" bind:this={removedLine}>
+				{removed.what === 'suggestions'
+					? m.rating_suggestions_removed()
+					: m.rating_changes_removed()}
+			</p>
+			<button type="button" class="link" onclick={undoRemoval}>{m.feed_undo()}</button>
+		</div>
+	{/if}
 
 	{#if showForm}
 		{#if !mine}
@@ -200,20 +385,33 @@
 		<form method="POST" action="?/rate" class="rating-form" use:enhance={rate}>
 			{@render steps('overall')}
 			<p class="muted small scale">{m.rating_scale_hint()}</p>
+			{#each suggested as aspect (aspect)}
+				{@render steps(aspect)}
+			{/each}
 			<details class="aspects" open={detailsOpen}>
-				<summary>{m.rating_aspects_title()}</summary>
-				{#each RATING_ASPECTS as aspect (aspect)}
+				<summary>
+					{suggested.length > 0 ? m.rating_aspects_other() : m.rating_aspects_title()}
+				</summary>
+				{#each others as aspect (aspect)}
 					{@render steps(aspect)}
 				{/each}
 			</details>
 			<label class="comment">
 				{m.rating_comment()}
-				<textarea name="comment" rows="2" maxlength={MAX_RATING_COMMENT}
-					>{(unsaved ?? mine)?.comment ?? ''}</textarea
-				>
+				<textarea
+					name="comment"
+					rows="2"
+					maxlength={MAX_RATING_COMMENT}
+					value={comment ?? (unsaved ?? mine)?.comment ?? ''}
+					oninput={(event) => (comment = event.currentTarget.value)}></textarea>
 			</label>
 			<div class="actions">
 				<button type="submit">{m.rating_save()}</button>
+				{#if suggestions.length > 0}
+					<button type="button" class="link" onclick={removeSuggestions}>
+						{m.rating_suggestions_remove()}
+					</button>
+				{/if}
 				{#if mine}
 					<button type="button" class="link" onclick={cancelEdit}>
 						{m.rating_cancel()}
@@ -278,7 +476,9 @@
 				</p>
 			{/if}
 			{#if mine.comment || other.comment}
-				<h4 class="box-label">{m.rating_comments()}</h4>
+				<svelte:element this={`h${headingLevel + 1}`} class="box-label comments-title">
+					{m.rating_comments()}
+				</svelte:element>
 				<ul class="comments">
 					{#if mine.comment}
 						<li><span class="who">{m.rating_you()}</span>{mine.comment}</li>
@@ -314,16 +514,24 @@
 </div>
 
 <style>
-	.rating-card h3 {
+	.rating-card .title {
 		margin: 0 0 0.6rem;
 		font-size: 1.05rem;
 	}
 
-	.rating-card.prompt h3 {
+	.rating-card.prompt .title {
 		font-family: var(--font-body);
 		text-transform: none;
 		letter-spacing: 0;
 		font-size: 1.25rem;
+	}
+
+	/* As .box-label, also where the page styles its own h3. */
+	.rating-card .comments-title {
+		margin: 0;
+		color: var(--color-muted);
+		font-size: 0.75rem;
+		letter-spacing: 0.12em;
 	}
 
 	.intro,
@@ -334,8 +542,25 @@
 	.turn {
 		margin: 0 0 0.75rem;
 		padding: 0.5rem 0.65rem;
-		border-left: 3px solid var(--color-accent);
+		border: 1px solid var(--color-keyline);
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+	}
+
+	.removed {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 1rem;
+		margin-bottom: 0.6rem;
+	}
+
+	.removed p {
+		margin: 0;
+	}
+
+	.removed button {
+		min-height: 2.75rem;
 	}
 
 	.rating-form {
@@ -361,6 +586,15 @@
 		font-weight: 700;
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
+	}
+
+	.rating-card p.suggestion {
+		margin: 0.3rem 0 0;
+		overflow-wrap: anywhere;
+	}
+
+	.suggestion q {
+		font-style: italic;
 	}
 
 	/* Five punched squares and an empty one: coarse on purpose, not a slider. */
