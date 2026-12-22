@@ -81,12 +81,15 @@ export function leaseEnd(noticeOn: string, months: number): string {
 }
 
 export type NoticeAdvice = {
-	/** The first and last day to give notice for the lease to end as the new home begins. */
+	/**
+	 * The first and last day to give notice for the lease to end as the new home
+	 * begins. When that has passed: today, and the last day with the same end.
+	 */
 	from: string;
 	to: string;
-	/** When the lease then ends; for a last day that has passed, with notice given today. */
+	/** When the lease then ends. */
 	ends: string;
-	/** The last day has passed: the homes overlap for `overlap` days. */
+	/** Too late for the lease to end as the new home begins: they overlap for `overlap` days. */
 	late: boolean;
 	overlap: number;
 };
@@ -99,14 +102,37 @@ export type NoticeAdvice = {
  */
 export function noticeAdvice(moveIn: string, months: number, today: string): NoticeAdvice {
 	const wanted = endOfMonth(addDays(moveIn, -1));
-	const to = endOfMonth(addMonths(`${wanted.slice(0, 7)}-01`, -months));
-	const late = to < today;
+	const last = endOfMonth(addMonths(`${wanted.slice(0, 7)}-01`, -months));
+	const late = last < today;
 	const ends = late ? leaseEnd(today, months) : wanted;
 	return {
-		from: `${to.slice(0, 7)}-01`,
-		to,
+		from: late ? today : `${last.slice(0, 7)}-01`,
+		// Notice on any day of a month ends the lease on the same day.
+		to: late ? endOfMonth(today) : last,
 		ends,
 		late,
+		overlap: Math.max(0, daysBetween(moveIn, ends) + 1)
+	};
+}
+
+/**
+ * What a notice date someone chose leads to when it is outside the advised
+ * days: a lease that ends before the move, or one that runs on after it.
+ */
+export function noticeDateProblem(
+	day: string,
+	moveIn: string,
+	months: number,
+	today: string
+): { when: 'before' | 'after'; limit: string; ends: string; overlap: number } | null {
+	const { from, to, late } = noticeAdvice(moveIn, months, today);
+	const when = day > to ? 'after' : day < from && !late ? 'before' : null;
+	if (!when) return null;
+	const ends = leaseEnd(day, months);
+	return {
+		when,
+		limit: when === 'after' ? to : from,
+		ends,
 		overlap: Math.max(0, daysBetween(moveIn, ends) + 1)
 	};
 }

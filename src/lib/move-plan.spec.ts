@@ -5,6 +5,7 @@ import {
 	leaseEnd,
 	moveReminderNotices,
 	noticeAdvice,
+	noticeDateProblem,
 	parseMoveInForm,
 	parsePlanForm,
 	parseTaskForm,
@@ -73,6 +74,48 @@ describe('noticeAdvice', () => {
 			late: true,
 			overlap: 59
 		});
+	});
+
+	it('gives the last day with the same end when it is too late, not today', () => {
+		expect(noticeAdvice('2027-01-22', 3, TODAY)).toEqual({
+			from: TODAY,
+			to: '2026-12-31',
+			ends: '2027-03-31',
+			late: true,
+			overlap: 69
+		});
+		expect(suggestedDate({ kind: 'notice', notice_months: 3 }, '2027-01-22', TODAY)).toBe(
+			'2026-12-31'
+		);
+	});
+});
+
+describe('noticeDateProblem', () => {
+	const on = (day: string, moveIn = '2027-05-01') => noticeDateProblem(day, moveIn, 3, TODAY);
+
+	it('accepts the days that end the lease as the new home begins', () => {
+		expect(on('2027-01-01')).toBeNull();
+		expect(on('2027-01-31')).toBeNull();
+	});
+
+	it('says what a later or an earlier date leads to', () => {
+		expect(on('2027-02-20')).toEqual({
+			when: 'after',
+			limit: '2027-01-31',
+			ends: '2027-05-31',
+			overlap: 31
+		});
+		expect(on('2026-12-30')).toMatchObject({
+			when: 'before',
+			limit: '2027-01-01',
+			ends: '2027-03-31'
+		});
+	});
+
+	it('counts from the end of this month when it is already late', () => {
+		expect(on('2026-12-30', '2027-01-22')).toBeNull();
+		expect(on('2026-12-20', '2027-01-22')).toBeNull();
+		expect(on('2027-01-02', '2027-01-22')).toMatchObject({ when: 'after', limit: '2026-12-31' });
 	});
 });
 

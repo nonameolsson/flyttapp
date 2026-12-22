@@ -6,6 +6,7 @@
 	import {
 		groupTasks,
 		noticeAdvice,
+		noticeDateProblem,
 		planState,
 		taskTitle,
 		type MoveGroup,
@@ -85,7 +86,11 @@
 	function noticeHint(months: number, moveIn: string): string {
 		const advice = noticeAdvice(moveIn, months, data.today);
 		const when = advice.late
-			? m.move_hint_notice_late({ ends: date(advice.ends), days: advice.overlap })
+			? m.move_hint_notice_late({
+					to: date(advice.to),
+					ends: date(advice.ends),
+					days: advice.overlap
+				})
 			: m.move_hint_notice({
 					from: shortDate(advice.from),
 					to: date(advice.to),
@@ -94,6 +99,16 @@
 		const basis =
 			months === 1 ? m.move_hint_notice_check_one() : m.move_hint_notice_check({ months });
 		return `${when} ${basis}`;
+	}
+
+	/** What a notice date outside those days leads to, or null when it is fine. */
+	function noticeWarning(due: string, months: number, moveIn: string): string | null {
+		const problem = noticeDateProblem(due, moveIn, months, data.today);
+		if (!problem) return null;
+		const ends = date(problem.ends);
+		return problem.when === 'after'
+			? m.move_notice_after({ to: date(problem.limit), ends, days: problem.overlap })
+			: m.move_notice_before({ from: date(problem.limit), ends });
 	}
 
 	/** What was just done, for a screen reader: a ticked task moves to another group. */
@@ -297,6 +312,9 @@
 							</p>
 							{#if !task.done_at}
 								{#if task.kind === 'notice' && task.notice_months}
+									{@const warning: string | null =
+										task.due_on && noticeWarning(task.due_on, task.notice_months, plan.move_in_on)}
+									{#if warning}<p class="warning notice-warning">{warning}</p>{/if}
 									<p class="hint">{noticeHint(task.notice_months, plan.move_in_on)}</p>
 								{:else if task.kind === 'registration'}
 									<p class="hint">
@@ -332,6 +350,10 @@
 									values={backId === task.id ? backValues : null}
 									errors={backId === task.id ? backErrors : null}
 									submit={saveTask}
+									warn={(due: string) =>
+										task.kind === 'notice' && task.notice_months
+											? noticeWarning(due, task.notice_months, plan.move_in_on)
+											: null}
 								/>
 								<form method="POST" action="?/remove" use:enhance={remove(task.id)} class="remove">
 									<input type="hidden" name="id" value={task.id} />
@@ -560,6 +582,12 @@
 	.hint,
 	.note {
 		max-width: 38rem;
+		font-size: 0.875rem;
+	}
+
+	.body .notice-warning {
+		max-width: 38rem;
+		margin: 0.35rem 0;
 		font-size: 0.875rem;
 	}
 

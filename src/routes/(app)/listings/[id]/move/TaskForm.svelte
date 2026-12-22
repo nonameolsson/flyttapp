@@ -13,7 +13,8 @@
 		members,
 		values = null,
 		errors = null,
-		submit = kept()
+		submit = kept(),
+		warn
 	}: {
 		task?: Pick<MoveTaskRow, 'id' | 'kind' | 'title' | 'due_on' | 'assignee_id' | 'note'> | null;
 		members: { id: string; label: string }[];
@@ -22,7 +23,13 @@
 		/** The form came back: what was wrong, or nothing when it could not be saved. */
 		errors?: TaskErrors | null;
 		submit?: SubmitFunction;
+		/** What a chosen date leads to, said before it is saved. */
+		warn?: (due: string) => string | null;
 	} = $props();
+
+	/** The date picked but not saved yet. */
+	let picked = $state<string | null>(null);
+	const warning = $derived(picked && picked !== task?.due_on ? warn?.(picked) : null);
 
 	const key = $derived(task?.id ?? 'new');
 	const start = $derived(
@@ -70,6 +77,7 @@
 				type="date"
 				name="due_on"
 				defaultValue={start.due_on}
+				oninput={(event) => (picked = event.currentTarget.value)}
 				aria-invalid={errors?.due_on ? true : undefined}
 				aria-describedby={errors?.due_on ? `due-error-${key}` : undefined}
 			/>
@@ -88,6 +96,11 @@
 			</label>
 		{/if}
 	</div>
+	{#if warn}
+		<div role="status">
+			{#if warning}<p class="warning">{warning}</p>{/if}
+		</div>
+	{/if}
 	{#if errors?.due_on}
 		<p class="error" role="alert" id="due-error-{key}">{m.move_error_day()}</p>
 	{/if}
@@ -151,6 +164,11 @@
 	.hint,
 	.error {
 		margin: -0.25rem 0 0;
+	}
+
+	.warning {
+		margin: 0;
+		font-size: 0.875rem;
 	}
 
 	button {
