@@ -14,7 +14,9 @@ import {
 	type ViewingKind,
 	type ViewingMark,
 	type ViewingProblem,
-	type ViewingRow
+	type ViewingNote,
+	type ViewingRow,
+	type ViewingState
 } from '#lib/viewing.ts';
 
 type Answer = { ok: true } | { ok: false; problem?: ViewingProblem; theirs?: OtherAnswer };
@@ -25,10 +27,12 @@ type Options = {
 	/** Where unsaved changes are kept on this device. */
 	key: string;
 	rows: ViewingRow[];
+	notes: ViewingNote[];
 };
 
 const TYPING_MS = 800;
-const POLL_MS = 20_000;
+/** Two people stand in the same home: soon enough to divide the list between them. */
+const POLL_MS = 5_000;
 const RETRY_MIN_MS = 5_000;
 const RETRY_MAX_MS = 60_000;
 /** A weak signal can leave a request hanging; past this it is tried again. */
@@ -45,8 +49,10 @@ const TIMEOUT_MS = 15_000;
 export class ViewingSync {
 	rows = $state<ViewingRow[]>([]);
 	pending = $state<Pending>(nothingPending());
-	/** Notes saved in this visit, shown after the ones the page came with. */
-	savedNotes = $state<string[]>([]);
+	/** The listing's notes, both members', oldest first. */
+	notes = $state<ViewingNote[]>([]);
+	/** How many notes this member has saved in this visit. */
+	savedNotes = $state(0);
 	sending = $state(false);
 	/** The last attempt did not reach the server. */
 	failed = $state(false);
@@ -61,12 +67,14 @@ export class ViewingSync {
 	#typing: ReturnType<typeof setTimeout> | undefined;
 	/** Counts answers to saves, so an older read never replaces a newer save. */
 	#version = 0;
+	#reading = false;
 	/** The saved answer behind each field the member has been in. */
 	#seen: Record<string, string> = {};
 
 	constructor(options: Options) {
 		this.#options = options;
 		this.rows = options.rows;
+		this.notes = options.notes;
 	}
 
 	get count(): number {
@@ -290,7 +298,7 @@ export class ViewingSync {
 			const result = await this.#post({ type: 'note', body });
 			if (!result.ok && !result.problem) return false;
 			this.pending.notes.shift();
-			if (result.ok) this.savedNotes.push(body);
+			if (result.ok) this.savedNotes += 1;
 			// Refused: back in the field, never thrown away.
 			else this.pending.draft = [body, this.pending.draft].filter(Boolean).join('\n\n');
 			this.#keep();
@@ -309,7 +317,7 @@ export class ViewingSync {
 				signal: AbortSignal.timeout(TIMEOUT_MS)
 			});
 			const answer = (await response.json()) as {
-				rows?: ViewingRow[] | null;
+				state?: ViewingState | null;
 				problem?: ViewingProblem;
 				theirs?: OtherAnswer;
 			};
@@ -317,15 +325,25 @@ export class ViewingSync {
 			if (response.status === 422) return { ok: false, problem: answer.problem ?? 'invalid' };
 			if (!response.ok) return { ok: false };
 			this.#version += 1;
-			if (answer.rows) this.rows = answer.rows;
+			if (answer.state) this.#show(answer.state);
 			return { ok: true };
 		} catch {
 			return { ok: false };
 		}
 	}
 
-	/** What the other member has ticked since. A failure says nothing: the next one tries again. */
+	#show({ rows, notes }: ViewingState) {
+		this.rows = rows;
+		this.notes = notes;
+	}
+
+	/**
+	 * What the other member has done since. One at a time, as an answer can take
+	 * longer than the pause. A failure says nothing: the next one tries again.
+	 */
 	async #read() {
+		if (this.#reading) return;
+		this.#reading = true;
 		const version = this.#version;
 		try {
 			const response = await fetch(this.#options.url, {
@@ -334,10 +352,12 @@ export class ViewingSync {
 				signal: AbortSignal.timeout(TIMEOUT_MS)
 			});
 			if (!response.ok) return;
-			const answer = (await response.json()) as { rows: ViewingRow[] };
-			if (version === this.#version && !this.sending) this.rows = answer.rows;
+			const state = (await response.json()) as ViewingState;
+			if (version === this.#version && !this.sending) this.#show(state);
 		} catch {
 			// No connection.
+		} finally {
+			this.#reading = false;
 		}
 	}
 }

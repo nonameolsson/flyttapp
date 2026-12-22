@@ -1,17 +1,17 @@
 import { error, json } from '@sveltejs/kit';
-import { loadViewingRows, saveViewingChange } from '#lib/server/viewing.ts';
+import { loadViewingState, saveViewingChange } from '#lib/server/viewing.ts';
 import { parseViewingChange } from '#lib/viewing.ts';
 import type { RequestHandler } from './$types';
 
 /**
- * The checklist as it is now, for the page to follow the other member's phone,
+ * The checklist and notes as they are now, for the page to follow the other member's phone,
  * and one change at a time from the page's queue (issue #193, spec 7.15). Not
  * a form action: the page saves again by itself when the connection is back.
  */
 export const GET: RequestHandler = async ({ locals, params }) => {
-	const rows = await loadViewingRows(locals.supabase, params.id);
-	if (!rows) error(500, 'failed');
-	return json({ rows }, { headers: { 'cache-control': 'private, no-store' } });
+	const state = await loadViewingState(locals.supabase, params.id);
+	if (!state) error(500, 'failed');
+	return json(state, { headers: { 'cache-control': 'private, no-store' } });
 };
 
 export const POST: RequestHandler = async ({ request, locals, params }) => {
@@ -28,5 +28,5 @@ export const POST: RequestHandler = async ({ request, locals, params }) => {
 	if (saved === 'failed') error(500, 'failed');
 	if (saved !== 'saved') return json({ theirs: saved.theirs }, { status: 409 });
 	// Null when only the reading failed: the page keeps what it shows.
-	return json({ rows: await loadViewingRows(locals.supabase, params.id) });
+	return json({ state: await loadViewingState(locals.supabase, params.id) });
 };

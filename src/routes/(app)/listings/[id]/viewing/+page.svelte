@@ -29,6 +29,7 @@
 		viewingItems,
 		type ViewingItem,
 		type ViewingKind,
+		type ViewingNote,
 		type ViewingProblem
 	} from '#lib/viewing.ts';
 	import type { PageProps } from './$types';
@@ -42,7 +43,8 @@
 			new ViewingSync({
 				url: resolve('/(app)/listings/[id]/viewing', { id: data.listing.id }),
 				key: keptViewingKey(data.userId, data.listing.id),
-				rows: data.rows
+				rows: data.rows,
+				notes: data.notes
 			})
 	);
 	onMount(sync.start);
@@ -71,6 +73,10 @@
 			return { ...section, items: own, done: own.filter((item) => item.done).length };
 		})
 	);
+	// What was there when the page opened is folded; what either member adds shows.
+	const before = untrack(() => new Set(data.notes.map((note) => note.id)));
+	let newNotes = $derived(sync.notes.filter((note) => !before.has(note.id)).toReversed());
+	let earlierNotes = $derived(sync.notes.filter((note) => before.has(note.id)).toReversed());
 	let mapUrl = $derived(externalMapUrl(data.listing));
 	let hasProblem = $derived(items.some((item) => item.problem || item.theirs));
 
@@ -125,7 +131,7 @@
 		});
 	});
 	$effect(() => {
-		if (sync.savedNotes.length > 0) announced = m.viewing_all_saved();
+		if (sync.savedNotes > 0) announced = m.viewing_all_saved();
 	});
 
 	const problemText: Record<ViewingProblem, () => string> = {
@@ -274,6 +280,18 @@
 			<q class="muted small" lang={textLanguage(item.quote, data.listingLanguage)}>{item.quote}</q>
 		{/if}
 	</span>
+{/snippet}
+
+{#snippet noteLine(note: ViewingNote)}
+	<li>
+		{note.body}
+		<span class="small muted">
+			{m.viewing_changed_by({
+				who: memberName(note.author_id),
+				time: formatShortDateTime(note.created_at, data.timeZone)
+			})}
+		</span>
+	</li>
 {/snippet}
 
 {#snippet removeButton(item: ViewingItem)}
@@ -502,29 +520,19 @@
 					<p id="viewing-note-problem" class="error small" role="alert">{noteProblem}</p>
 				{/if}
 			</form>
-			{#if sync.savedNotes.length + sync.pending.notes.length > 0}
+			{#if newNotes.length + sync.pending.notes.length > 0}
 				<ul class="saved-notes">
 					{#each sync.pending.notes as body, i (i)}
 						<li>{body} <span class="badge muted">{m.viewing_not_saved()}</span></li>
 					{/each}
-					{#each sync.savedNotes.toReversed() as body, i (i)}<li>{body}</li>{/each}
+					{#each newNotes as note (note.id)}{@render noteLine(note)}{/each}
 				</ul>
 			{/if}
-			{#if data.notes.length > 0}
+			{#if earlierNotes.length > 0}
 				<details class="earlier">
-					<summary>{m.viewing_earlier_notes({ count: data.notes.length })}</summary>
+					<summary>{m.viewing_earlier_notes({ count: earlierNotes.length })}</summary>
 					<ul class="saved-notes">
-						{#each data.notes.toReversed() as note (note.id)}
-							<li>
-								{note.body}
-								<span class="small muted">
-									{m.viewing_changed_by({
-										who: memberName(note.author_id),
-										time: formatShortDateTime(note.created_at, data.timeZone)
-									})}
-								</span>
-							</li>
-						{/each}
+						{#each earlierNotes as note (note.id)}{@render noteLine(note)}{/each}
 					</ul>
 				</details>
 			{/if}

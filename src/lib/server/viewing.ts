@@ -7,7 +7,8 @@ import {
 	type OtherAnswer,
 	type ViewingChange,
 	type ViewingFlag,
-	type ViewingRow
+	type ViewingRow,
+	type ViewingState
 } from '#lib/viewing.ts';
 import { saveNote } from './listing-changes.ts';
 import { textHash } from './listing-summary.ts';
@@ -33,6 +34,23 @@ export async function loadViewingRows(
 		.order('item');
 	if (error) console.error('Loading the viewing checklist failed', error.code, error.message);
 	return data;
+}
+
+/** The checklist and the listing's notes as they are now; null when either could not be read. */
+export async function loadViewingState(
+	supabase: Client,
+	listingId: string
+): Promise<ViewingState | null> {
+	const [rows, { data: notes, error }] = await Promise.all([
+		loadViewingRows(supabase, listingId),
+		supabase
+			.from('listing_note')
+			.select('id, author_id, body, created_at')
+			.eq('listing_id', listingId)
+			.order('created_at')
+	]);
+	if (error) console.error('Loading notes for the viewing failed', error.code, error.message);
+	return rows && notes ? { rows, notes } : null;
 }
 
 type Summary = Pick<

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/env/private', () => ({ ANTHROPIC_API_KEY: undefined }));
 
-const { saveViewingChange } = await import('./viewing.ts');
+const { loadViewingState, saveViewingChange } = await import('./viewing.ts');
 
 /** A client with one saved item, that notes what is written. */
 function client(saved: { answer: string | null; updated_by: string | null } | null) {
@@ -49,5 +49,42 @@ describe('two members on the same answer', () => {
 			expect(await save(supabase, 'Torrt', was)).toBe('saved');
 			expect(upserts).toHaveLength(1);
 		}
+	});
+});
+
+describe('what the other phone reads', () => {
+	const notes = [
+		{ id: 'n1', author_id: 'sam', body: 'Ljust kök', created_at: '2026-12-22T09:00:00Z' }
+	];
+	const read = (answers: Record<string, { data: unknown; error: { code: string } | null }>) => {
+		const from = (table: string) => {
+			const query = {
+				select: () => query,
+				eq: () => query,
+				order: () => query,
+				then: (done: (answer: unknown) => unknown) => Promise.resolve(answers[table]).then(done)
+			};
+			return query;
+		};
+		return loadViewingState({ from } as unknown as Parameters<typeof loadViewingState>[0], 'l1');
+	};
+
+	it('is the checklist and the notes together', async () => {
+		expect(
+			await read({
+				viewing_check: { data: [], error: null },
+				listing_note: { data: notes, error: null }
+			})
+		).toEqual({ rows: [], notes });
+	});
+
+	it('is nothing when the notes could not be read, so the page keeps what it shows', async () => {
+		vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+		expect(
+			await read({
+				viewing_check: { data: [], error: null },
+				listing_note: { data: null, error: { code: '500' } }
+			})
+		).toBeNull();
 	});
 });

@@ -61,6 +61,17 @@ export type ViewingRow = {
 	updated_at: string;
 };
 
+/** A note on the listing, oldest first where several are passed. */
+export type ViewingNote = {
+	id: string;
+	author_id: string | null;
+	body: string;
+	created_at: string;
+};
+
+/** What both phones show: the page's endpoint answers with it. */
+export type ViewingState = { rows: ViewingRow[]; notes: ViewingNote[] };
+
 /** A point worth asking from the listing's AI summary: stored by `item`, shown as `text`. */
 export type ViewingFlag = { item: string; text: string; quote: string | null };
 

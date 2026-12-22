@@ -4,13 +4,21 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
-## 2026-12-21 — Added — Checklista under visningen
+## 2026-12-22 — Added — Checklista under visningen
 
 Öppna checklistan i telefonen under visningen: markera vattentryck, täckning och fukt som Bra, Sådär eller Dåligt, och skriv svaren från hyresvärden.
 
 Lägg till egna punkter och frågor. Ni ser samma lista på båda telefonerna, och det ni noterade finns där ni sätter betyg. Utan täckning ligger allt kvar i telefonen och skickas när du är uppkopplad igen. Från en timme före visningen visar startsidan en knapp till listan, och om du vill öppnas den av sig själv när du är framme. Din plats lämnar aldrig telefonen.
 
 Spec: 7.15, 7.7.
+
+## 2026-12-22 — Improved — Spara och ändra utan att vänta
+
+När du sparar, döljer eller ändrar status på en bostad syns det direkt, i stället för efter en eller två sekunder.
+
+Detsamma gäller anteckningar, platser och köer. Skulle något inte gå att spara, till exempel utan täckning, går ändringen tillbaka och appen säger till. Svarar du Avbryt på frågan om något ska tas bort, så tas det inte längre bort ändå.
+
+Spec: 7.2, 7.3, 7.8, 7.14.
 
 ## 2026-12-21 — Improved — Bostäderna visas i svaret när du frågar
 

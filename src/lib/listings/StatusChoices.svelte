@@ -2,14 +2,22 @@
 	// Every status a listing can be given from its key tag, as one form: a pick
 	// saves at once, except a viewing, which asks for its time first (spec 7.3).
 	// Opened by "Change" on the tag (StatusNext.svelte).
-	import { enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { m } from '#lib/paraglide/messages.js';
 	import { statusLabel } from '#lib/listings/labels.ts';
-	import { instantToLocal, STATUS_ENDINGS, STATUS_STEPS, stepIndex } from '#lib/listings/status.ts';
+	import { listingChanges, setStatus, statusStep } from '#lib/listings/listing-changes.ts';
+	import {
+		instantToLocal,
+		parseStatusForm,
+		STATUS_ENDINGS,
+		STATUS_STEPS,
+		stepIndex
+	} from '#lib/listings/status.ts';
 	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 
 	type Props = {
 		id: string;
+		name: string;
 		status: ListingStatusName;
 		viewingAt: string | null;
 		timeZone: string;
@@ -18,33 +26,35 @@
 		ondone?: () => void;
 	};
 
-	let { id, status, viewingAt, timeZone, pick = null, ondone }: Props = $props();
+	let { id, name, status, viewingAt, timeZone, pick = null, ondone }: Props = $props();
 
 	// svelte-ignore state_referenced_locally
 	let picked = $state<ListingStatusName>(pick ?? status);
 	let viewing = $derived(viewingAt ? instantToLocal(viewingAt, timeZone) : '');
-	let saving = $state(false);
+
+	// The pick shows on the tag at once and the choices close; it is saved in
+	// the background.
+	const save: SubmitFunction = (input) => {
+		const failed = m.save_failed_for({ name });
+		return listingChanges.submit({
+			key: id,
+			change: (formData) => {
+				const change = parseStatusForm(formData, timeZone);
+				return change && setStatus(statusStep(change, null));
+			},
+			onstart: ondone,
+			failed: () => failed
+		})(input);
+	};
 
 	function choose(event: Event & { currentTarget: HTMLInputElement }) {
 		if (event.currentTarget.value !== 'viewing_booked') event.currentTarget.form?.requestSubmit();
 	}
 </script>
 
-<form
-	method="POST"
-	action="?/status"
-	class="status-choices"
-	use:enhance={() => {
-		saving = true;
-		return async ({ result, update }) => {
-			await update({ reset: false });
-			saving = false;
-			if (result.type === 'success') ondone?.();
-		};
-	}}
->
+<form method="POST" action="?/status" class="status-choices" use:enhance={save}>
 	<input type="hidden" name="id" value={id} />
-	<fieldset disabled={saving}>
+	<fieldset>
 		<legend class="visually-hidden">{m.status_current()}</legend>
 		<div class="group">
 			{#each STATUS_STEPS as step, i (step)}
@@ -96,10 +106,6 @@
 		min-width: 0;
 		display: grid;
 		gap: 0.6rem;
-	}
-
-	fieldset:disabled {
-		opacity: 0.6;
 	}
 
 	.group {
