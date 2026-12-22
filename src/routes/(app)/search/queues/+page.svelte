@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { confirmed, Optimistic } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
@@ -18,6 +19,42 @@
 
 	let { data, form }: PageProps = $props();
 
+	// "Renewed" and removing a queue show at the tap: its last renewal is then
+	// today, as the server will have it.
+	const changes = new Optimistic<(typeof data.queues)[number] | null>();
+	const queueRows = $derived(
+		data.queues.map((queue) => changes.over(queue.id, queue)).filter((queue) => queue !== null)
+	);
+	/** What was just done, until the next thing is. */
+	let done = $state<{ renewed: string } | 'removed' | null>(null);
+	$effect(() => {
+		void form;
+		done = null;
+	});
+
+	function renew(id: string) {
+		const today = data.today;
+		const after = queueRows.find((queue) => queue.id === id);
+		const next = after && nextRenewal({ ...after, last_renewed_on: today });
+		return changes.submit({
+			key: id,
+			change: () => (queue) => queue && { ...queue, last_renewed_on: today },
+			onstart: () => (done = next ? { renewed: next } : null),
+			onfailed: () => (done = null)
+		});
+	}
+
+	const remove = (id: string) =>
+		confirmed(
+			() => m.queue_remove_confirm(),
+			changes.submit({
+				key: id,
+				change: () => () => null,
+				onstart: () => (done = 'removed'),
+				onfailed: () => (done = null)
+			})
+		);
+
 	const language = $derived(getLocale());
 	const me = $derived(data.profile.id);
 
@@ -30,17 +67,13 @@
 				return { id: member.id, label: member.id === me ? m.queues_you({ name }) : name };
 			})
 	);
-	const groups = $derived(groupByMember(data.queues, members));
+	const groups = $derived(groupByMember(queueRows, members));
 	const areaLandlords = $derived([...new Set(data.areas.flatMap((area) => area.landlords))]);
 
 	/** The form that came back with errors or a failed save: "new" or a queue's id. */
 	const formId = $derived(form && 'id' in form ? form.id : null);
 	const formErrors = $derived<QueueErrors>((form && 'errors' in form && form.errors) || {});
 	const formValues = $derived((form && 'values' in form && form.values) || null);
-
-	function confirmRemove(event: SubmitEvent) {
-		if (!confirm(m.queue_remove_confirm())) event.preventDefault();
-	}
 
 	function dueText(due: string, state: ReturnType<typeof queueState>): string {
 		const date = formatQueueDate(due, language);
@@ -66,12 +99,16 @@
 <h1>{m.queues_title()}</h1>
 <p class="intro">{m.queues_intro()}</p>
 
-{#if form && 'renewed' in form && form.renewed && form.next}
+{#if done && done !== 'removed'}
+	<p class="success" role="status">
+		{m.queue_renewed({ date: formatQueueDate(done.renewed, language) })}
+	</p>
+{:else if form && 'renewed' in form && form.renewed && form.next}
 	<p class="success" role="status">
 		{m.queue_renewed({ date: formatQueueDate(form.next, language) })}
 	</p>
 {/if}
-{#if form && 'removed' in form && form.removed}
+{#if done === 'removed' || (form && 'removed' in form && form.removed)}
 	<p class="success" role="status">{m.queue_removed()}</p>
 {/if}
 {#if form && 'saved' in form && form.saved}
@@ -81,7 +118,7 @@
 	<p class="error" role="alert">{m.error_generic()}</p>
 {/if}
 
-{#if data.queues.length === 0}
+{#if queueRows.length === 0}
 	<section class="card empty">
 		<p>{m.queues_empty()}</p>
 	</section>
@@ -125,7 +162,11 @@
 								</a>
 							{/if}
 							{#if due}
-								<form method="POST" action="?/renew" use:enhance>
+								<form
+									method="POST"
+									action="?/renew"
+									use:enhance={(input) => renew(queue.id)(input)}
+								>
 									<input type="hidden" name="id" value={queue.id} />
 									<button
 										type="submit"
@@ -153,7 +194,7 @@
 								values={formId === queue.id ? formValues : null}
 								errors={formId === queue.id ? formErrors : {}}
 							/>
-							<form method="POST" action="?/remove" use:enhance onsubmit={confirmRemove}>
+							<form method="POST" action="?/remove" use:enhance={remove(queue.id)}>
 								<input type="hidden" name="id" value={queue.id} />
 								<button
 									type="submit"

@@ -316,6 +316,16 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   Inställningar tab while this device has unseen entries.
 - `src/lib/messages.ts`: application message templates and their placeholders
   (spec 7.6), filled in on the listing page (`MessageComposer.svelte`).
+- `src/lib/optimistic/`: changes that show at the tap (spec 7.3).
+  `Optimistic` lays unsaved changes over the server's data (`over()`) and its
+  `submit()` is the `use:enhance` handler: it sends changes to the same thing
+  in order, reloads after a save (`fresh.ts`) and on a failure takes the change
+  back and says so (`FailureSlip.svelte`, in the (app) layout). Use it for a
+  new quick action instead of awaiting `update()`; `src/lib/listings/listing-changes.ts`
+  (status, hidden; shared by the feed, map and listing page) and
+  `note-changes.ts` hold the changes. A button that takes another's place
+  checks `sameTap()`, so a double tap does not press it. Ask before a form is
+  sent with `confirmed()`: `use:enhance` ignores a prevented submit event.
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
   .ics) and display labels.

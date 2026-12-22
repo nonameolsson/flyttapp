@@ -1,8 +1,10 @@
 <script lang="ts">
 	// A saved listing's status on its tag (spec 7.3): the step that usually
 	// comes next is one tap, and "Change" opens every status under the tag.
-	import { enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { m } from '#lib/paraglide/messages.js';
+	import { listingChanges, setStatus, statusStep } from '#lib/listings/listing-changes.ts';
+	import { sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import { nextStep } from '#lib/listings/status.ts';
 	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 
@@ -24,6 +26,18 @@
 		offered: m.status_next_offered,
 		signed: m.status_next_signed
 	} as const;
+
+	const take: SubmitFunction = (input) => {
+		const status = next;
+		// These buttons may just have taken Save's place under the finger.
+		if (!status || sameTap()) return input.cancel();
+		const failed = m.save_failed_for({ name });
+		return listingChanges.submit({
+			key: id,
+			change: () => setStatus(statusStep({ status, viewing_at: null }, null)),
+			failed: () => failed
+		})(input);
+	};
 </script>
 
 {#if next && next !== 'saved'}
@@ -35,6 +49,7 @@
 			aria-expanded={open && pick === 'viewing_booked'}
 			aria-controls={panelId}
 			onclick={() => {
+				if (sameTap()) return;
 				pick = 'viewing_booked';
 				open = true;
 			}}
@@ -43,7 +58,7 @@
 			{nextLabel[next]()}
 		</button>
 	{:else}
-		<form method="POST" action="?/status" use:enhance>
+		<form method="POST" action="?/status" use:enhance={take}>
 			<input type="hidden" name="id" value={id} />
 			<input type="hidden" name="status" value={next} />
 			<button type="submit" class="next-step">
@@ -56,10 +71,12 @@
 <button
 	type="button"
 	class="link"
+	data-change-status
 	aria-expanded={open}
 	aria-controls={panelId}
 	aria-label={m.status_change_of({ name })}
 	onclick={() => {
+		if (sameTap()) return;
 		pick = null;
 		open = !open;
 	}}
