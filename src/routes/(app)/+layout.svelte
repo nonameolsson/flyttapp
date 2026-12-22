@@ -13,7 +13,7 @@
 	import InboxLink from '#lib/notifications/InboxLink.svelte';
 	import { unread } from '#lib/notifications/unread.svelte.ts';
 	import { rememberLandlordNames } from '#lib/listings/labels.ts';
-	import { pageMove } from '#lib/motion/page-transition.ts';
+	import { pageMove, type MoveBy, type MovePage } from '#lib/motion/page-transition.ts';
 	import TabIcon, { type TabIconName } from '#lib/nav/TabIcon.svelte';
 	import {
 		historyIndex,
@@ -140,6 +140,9 @@
 	/** How far down to open the next page, and where its arrow leads, when it was open before. */
 	let returning: { y: number; opener: Opener | null } | null = null;
 	let lastIndex: number | null = null;
+	/** The tab or arrow just tapped, and what set off the navigation under way (page transitions). */
+	let tapped: 'tab' | 'arrow' | null = null;
+	let movedBy: MoveBy = { type: 'link' };
 
 	function reopen(path: string, y: number, from: Opener | null) {
 		returning = { y, opener: from };
@@ -154,6 +157,7 @@
 	 */
 	function goBack(event: MouseEvent) {
 		if (!plainTap(event)) return;
+		tapped = 'arrow';
 		const from = openedFrom();
 		if (!from) return;
 		event.preventDefault();
@@ -163,11 +167,14 @@
 
 	/** A tab opens where it was left; the open tab goes to its start, and from there to the top. */
 	function openTab(event: MouseEvent, link: Link['route']) {
-		if (!phone.current || !plainTap(event)) return;
+		if (!plainTap(event)) return;
+		tapped = 'tab';
+		if (!phone.current) return;
 		const start = resolve(link);
 		if (isIn(page.route.id, link)) {
 			if (location.pathname + location.search !== start) return;
 			event.preventDefault();
+			tapped = null;
 			const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 			scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
 		} else if (places[start]) {
@@ -183,8 +190,19 @@
 		return place && !isIn(page.route.id, link) ? place.path : start;
 	}
 
-	beforeNavigate(({ willUnload }) => {
-		if (willUnload) return;
+	beforeNavigate((navigation) => {
+		if (navigation.willUnload) return;
+		// A step back from a page that its tab opened again leads to the tab before it.
+		const reopened = opener?.openPath === page.url.pathname && opener.steps === 0;
+		movedBy =
+			tapped !== null
+				? { type: tapped }
+				: navigation.type !== 'popstate'
+					? { type: 'link' }
+					: reopened
+						? { type: 'tab' }
+						: { type: 'history', steps: navigation.delta };
+		tapped = null;
 		// The feed changes its address without a navigation: `page.url` is then the old one.
 		const { pathname, search, searchParams } = page.shallow?.url ?? page.url;
 		left = page.error
@@ -232,16 +250,28 @@
 		}
 	}
 
+	/** A page as the transitions see it: which tab it lies in, and whether it was opened from another. */
+	const movePage = (at: { url: URL; route: { id: string | null } } | null): MovePage | null =>
+		at && {
+			routeId: at.route.id,
+			path: at.url.pathname,
+			tab: links.find((link) => isIn(at.route.id, link.route))?.route ?? null,
+			stacked: !!topBar(at.route.id, {})?.back
+		};
+	/** Puts the page back in order after the transition under way. */
+	let endMove: (() => void) | null = null;
+
 	// Page transitions (DESIGN.md, Motion): the header stays, the page under it
-	// slides or crossfades. A listing's street sign travels from its key tag
-	// to the listing page's heading and back. Browsers without view
+	// slides or crossfades. On a wide screen a listing's street sign travels from
+	// its key tag to the listing page's heading and back. Browsers without view
 	// transitions just change the page.
 	onNavigate((navigation) => {
 		if (!document.startViewTransition) return;
-		const move = pageMove(
-			navigation.from && { routeId: navigation.from.route.id, path: navigation.from.url.pathname },
-			navigation.to && { routeId: navigation.to.route.id, path: navigation.to.url.pathname }
-		);
+		// A transition still running makes way for this one.
+		endMove?.();
+		// Swiping back from the screen's edge has already moved the page.
+		if (navigation.type === 'popstate' && navigation.event.hasUAVisualTransition) return;
+		const move = pageMove(movePage(navigation.from), movePage(navigation.to), movedBy);
 		if (move === 'none') return;
 
 		const root = document.documentElement;
@@ -253,10 +283,12 @@
 						?.closest<HTMLElement>('.coupon-heading')
 				: null;
 		const named: HTMLElement[] = [];
+		let ended = false;
 		// Under reduced motion the heading does not travel: the page just crossfades.
-		const travel = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+		// Nor on a phone, where the whole page slides in and carries it along.
+		const travel = !phone.current && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 		const name = (element: HTMLElement | null | undefined, as = 'listing-title') => {
-			if (!element || !travel) return;
+			if (!element || !travel || ended) return;
 			element.style.viewTransitionName = as;
 			named.push(element);
 		};
@@ -283,9 +315,13 @@
 				if (move === 'back') name(tagHeading(navigation.from?.url.pathname));
 			});
 			const cleanUp = () => {
+				if (ended) return;
 				delete root.dataset.pageMove;
 				for (const element of named) element.style.viewTransitionName = '';
+				ended = true;
+				if (endMove === cleanUp) endMove = null;
 			};
+			endMove = cleanUp;
 			transition.finished.then(cleanUp, cleanUp);
 		});
 	});
