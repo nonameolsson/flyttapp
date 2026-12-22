@@ -14,14 +14,18 @@
 		/** The id of the line that says how to talk instead of type, for the field's description. */
 		helpId: string;
 		disabled?: boolean;
+		/** The first thing to press on the page's form, so it carries the main colour. */
+		lead?: boolean;
 		/** The text field, which takes the focus when the button has to go. */
 		field?: HTMLElement;
 		/** The id of a line on the page that says where the sound goes, instead of the button's own. */
 		privacyId?: string;
 	};
-	let { dictation, helpId, disabled = false, field, privacyId }: Props = $props();
+	let { dictation, helpId, disabled = false, lead = false, field, privacyId }: Props = $props();
 	const uid = $props.id();
 	let button = $state<HTMLButtonElement>();
+	/** Whether there is a button is known, so the other way need not be told for nothing. */
+	let checked = $state(false);
 
 	// Before the button leaves the page: afterwards the focus is already lost.
 	$effect.pre(() => {
@@ -41,6 +45,7 @@
 				standalone: isStandalone()
 			})
 		);
+		checked = true;
 		return () => dictation.finish();
 	});
 
@@ -50,14 +55,16 @@
 	}
 </script>
 
-<!-- The keyboard's own microphone works everywhere, also where there is no button. -->
-<p class="muted small" id={helpId}>{m.speech_help()}</p>
+<!-- Without a button there is still the microphone on a phone's keyboard. -->
+{#if checked && !dictation.available && !dictation.problem}
+	<p class="muted small keyboard" id={helpId}>{m.speech_help()}</p>
+{/if}
 {#if dictation.available}
 	<div class="talk">
 		<!-- Pressing it keeps the focus in the field: leaving the field can save it. -->
 		<button
 			type="button"
-			class="secondary"
+			class:secondary={!lead || dictation.listening}
 			class:listening={dictation.listening}
 			aria-describedby={privacyId ?? `${uid}-privacy`}
 			{disabled}
@@ -93,6 +100,13 @@
 <style>
 	p {
 		margin: 0;
+	}
+
+	/* A computer's keyboard has no microphone to press. */
+	@media (hover: hover) and (pointer: fine) {
+		.keyboard {
+			display: none;
+		}
 	}
 
 	/* Words the browser may still change; the latest two lines of them. */

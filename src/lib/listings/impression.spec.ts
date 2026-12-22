@@ -4,9 +4,11 @@ import {
 	cleanImpression,
 	dropKeptImpressions,
 	keptImpressionKey,
+	keptRatingKey,
 	MAX_IMPRESSION_CHARS,
 	normalizeImpression,
-	parseKeptImpression
+	parseKeptImpression,
+	parseKeptRating
 } from './impression.ts';
 
 const text =
@@ -128,5 +130,44 @@ describe('the text kept on the device', () => {
 		expect([...items.keys()]).toEqual([keptImpressionKey('u', 'new'), 'flyttapp:reply:u:l']);
 		dropKeptImpressions(storage, 'all', now);
 		expect([...items.keys()]).toEqual(['flyttapp:reply:u:l']);
+	});
+});
+
+describe('the unsaved rating kept on the device', () => {
+	const draft = {
+		picks: { light: 5, overall: null },
+		byHand: ['overall' as const],
+		suggestions: [{ field: 'light' as const, value: 5, quote: 'superljust' }],
+		language: 'sv' as const,
+		comment: null
+	};
+	const day = 24 * 60 * 60 * 1000;
+	const raw = JSON.stringify({ at: 0, ...draft });
+
+	it('is read back for a week, and only when it fits the form', () => {
+		expect(parseKeptRating(raw, 6 * day)).toEqual(draft);
+		expect(parseKeptRating(raw, 7 * day)).toBeNull();
+		expect(parseKeptRating(JSON.stringify({ at: 0, ...draft, picks: { light: 6 } }), 0)).toBeNull();
+		expect(parseKeptRating('{', 0)).toBeNull();
+		expect(parseKeptRating(null, 0)).toBeNull();
+	});
+
+	it('goes at sign-out and when old, like the text', () => {
+		const items = new Map([
+			[keptRatingKey('u', 'new'), JSON.stringify({ at: 5 * day, ...draft })],
+			[keptRatingKey('u', 'old'), raw]
+		]);
+		const storage = {
+			get length() {
+				return items.size;
+			},
+			key: (i: number) => [...items.keys()][i] ?? null,
+			getItem: (key: string) => items.get(key) ?? null,
+			removeItem: (key: string) => void items.delete(key)
+		};
+		dropKeptImpressions(storage, 'old', 8 * day);
+		expect([...items.keys()]).toEqual([keptRatingKey('u', 'new')]);
+		dropKeptImpressions(storage, 'all', 8 * day);
+		expect(items.size).toBe(0);
 	});
 });

@@ -11,6 +11,7 @@ Prata in eller skriv vad du tyckte efter en visning, så gör AI det till en kor
 Fältet finns där du sätter betyg på bostaden. Varje förslag visar dina egna ord, och inget sparas förrän du gör det. Tryck på mikrofonen på mobilens tangentbord, eller på Prata in där webbläsaren kan lyssna. Knappen finns också vid anteckningen i visningens checklista. Appen får bara texten, aldrig ljudet.
 
 Spec: 7.3, 7.15, 10.
+
 ## 2026-12-22 — Improved — Sidorna öppnas direkt
 
 Flikar, avsnitt och bostäder öppnas i samma stund som du trycker, och bakåt går lika fort.

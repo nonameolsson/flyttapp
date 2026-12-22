@@ -422,7 +422,9 @@
 		seenIt = true;
 		telling = true;
 		await tick();
-		const field = document.getElementById('impression-text');
+		// Folded to a line once it is read or saved: then the button that unfolds it.
+		const field =
+			document.getElementById('impression-text') ?? document.getElementById('impression-told');
 		field?.scrollIntoView({ block: 'center' });
 		// The fold's content cannot take the focus until it has begun to unfold.
 		for (let frame = 0; field && document.activeElement !== field && frame < 10; frame++) {

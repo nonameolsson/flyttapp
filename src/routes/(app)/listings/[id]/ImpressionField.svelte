@@ -40,9 +40,22 @@
 		 * form; a new reading replaces the last.
 		 */
 		onratings: (ratings: RatingSuggestion[], language: 'sv' | 'en') => void;
+		/** The rating form holds something not saved yet. */
+		ratingUnsaved: boolean;
+		/** Goes on to the rating form. */
+		onshowrating: () => void;
 	};
 
-	let { listingId, userId, aiAvailable, open = $bindable(), filledIn, onratings }: Props = $props();
+	let {
+		listingId,
+		userId,
+		aiAvailable,
+		open = $bindable(),
+		filledIn,
+		onratings,
+		ratingUnsaved,
+		onshowrating
+	}: Props = $props();
 
 	let text = $state('');
 	/** The tidied note while it waits to be saved or left out. */
@@ -54,10 +67,15 @@
 	/** The problem is with the text itself, not with reading it. */
 	let textInvalid = $state(false);
 	let saved = $state(false);
+	/** The note left out just now, until it is brought back or replaced. */
+	let leftOut = $state<string | null>(null);
+	/** The text is read or saved, so it folds to a line and the result comes first. */
+	let folded = $state(false);
 
 	let field = $state<HTMLTextAreaElement>();
 	let result = $state<HTMLElement>();
 	let savedLine = $state<HTMLElement>();
+	let leftOutLine = $state<HTMLElement>();
 
 	const dictation = new Dictation((heard) => (text = addSpoken(text, heard)));
 
@@ -123,10 +141,14 @@
 			if (answer.type === 'success' && answer.data?.impression) {
 				const impression = answer.data.impression as ReadImpression;
 				note = impression.note || null;
+				leftOut = null;
+				folded = true;
 				noRatings = impression.ratings.length === 0;
 				onratings(impression.ratings, textLanguage(text, getLocale()));
 				await tick();
-				result?.focus();
+				// Under the header, so the ratings below are in sight too.
+				result?.focus({ preventScroll: true });
+				result?.scrollIntoView({ block: 'start' });
 			} else {
 				const code: unknown = answer.type === 'failure' ? answer.data?.impressionError : 'failed';
 				problem = errorText(code);
@@ -158,6 +180,8 @@
 				problem = null;
 				textInvalid = false;
 				saved = true;
+				leftOut = null;
+				folded = true;
 				void tick().then(() => savedLine?.focus({ preventScroll: true }));
 			},
 			onsaved: (data) => (added.savedId = (data?.noteId as string | undefined) ?? null),
@@ -165,13 +189,28 @@
 				saved = false;
 				note = before.note;
 				text = [before.text, text].filter(Boolean).join('\n\n');
+				folded = before.note !== null;
 			},
 			failed: () => m.note_save_failed()
 		})(input);
 	};
 
 	async function leaveOut() {
+		leftOut = note;
 		note = null;
+		await tick();
+		leftOutLine?.focus();
+	}
+
+	async function takeBack() {
+		note = leftOut;
+		leftOut = null;
+		await tick();
+		result?.focus();
+	}
+
+	async function unfold() {
+		folded = false;
 		await tick();
 		field?.focus();
 	}
@@ -180,64 +219,84 @@
 <details class="impression" bind:open>
 	<summary>{m.impression_title()}</summary>
 	<div class="fields">
-		<form
-			method="POST"
-			action={aiAvailable ? '?/impression' : '?/note'}
-			use:enhance={aiAvailable ? read : save}
-		>
-			<label for="impression-text">{m.impression_label()}</label>
-			<textarea
-				id="impression-text"
-				name={aiAvailable ? 'impression' : 'body'}
-				rows="4"
-				maxlength={MAX_IMPRESSION_CHARS}
-				aria-describedby={textInvalid ? 'impression-problem impression-help' : 'impression-help'}
-				aria-invalid={textInvalid ? 'true' : undefined}
-				readonly={reading}
-				bind:value={text}
-				bind:this={field}
-				oninput={() => (saved = false)}></textarea>
-			<MicButton
-				{dictation}
-				helpId="impression-help"
-				disabled={reading}
-				{field}
-				privacyId={aiAvailable ? 'impression-privacy' : undefined}
-			/>
-			<p class="visually-hidden" role="status">{reading ? m.impression_reading() : ''}</p>
-			{#if aiAvailable}
-				<p class="muted small" id="impression-privacy">
-					{dictation.available ? m.impression_privacy_sound() : m.impression_privacy_text()}
-				</p>
-				<button
-					type="submit"
-					class="secondary"
-					disabled={!ready}
-					aria-disabled={reading || undefined}
-				>
-					{reading ? m.impression_reading() : m.impression_tidy()}
+		{#if folded}
+			<p class="told">
+				{#if text.trim()}
+					<span class="muted small">{m.impression_told()}</span>
+					<q class="small" lang={textLanguage(text, getLocale())}>{text}</q>
+				{/if}
+				<button type="button" class="link" id="impression-told" onclick={unfold}>
+					{text.trim() ? m.impression_change() : m.impression_more()}
 				</button>
-			{:else}
-				<button type="submit" class="secondary" disabled={!ready}>{m.impression_save_raw()}</button>
-			{/if}
-			{#if problem}<p class="error" id="impression-problem" role="alert">{problem}</p>{/if}
-		</form>
-
-		{#if aiAvailable && note === null && text.trim()}
-			<form method="POST" action="?/note" use:enhance={save}>
-				<button type="submit" class="link">{m.impression_save_raw()}</button>
+			</p>
+		{:else}
+			<form
+				method="POST"
+				action={aiAvailable ? '?/impression' : '?/note'}
+				use:enhance={aiAvailable ? read : save}
+			>
+				<label for="impression-text">{m.impression_label()}</label>
+				<p class="muted small" id="impression-intro">
+					{aiAvailable ? m.impression_intro() : m.impression_intro_raw()}
+				</p>
+				<textarea
+					id="impression-text"
+					name={aiAvailable ? 'impression' : 'body'}
+					rows="4"
+					maxlength={MAX_IMPRESSION_CHARS}
+					aria-describedby="{textInvalid
+						? 'impression-problem '
+						: ''}impression-intro impression-help"
+					aria-invalid={textInvalid ? 'true' : undefined}
+					readonly={reading}
+					bind:value={text}
+					bind:this={field}
+					oninput={() => (saved = false)}></textarea>
+				<MicButton
+					{dictation}
+					helpId="impression-help"
+					disabled={reading}
+					lead={!text.trim()}
+					{field}
+					privacyId={aiAvailable ? 'impression-privacy' : undefined}
+				/>
+				<p class="visually-hidden" role="status">{reading ? m.impression_reading() : ''}</p>
+				{#if aiAvailable}
+					<p class="muted small" id="impression-privacy">
+						{dictation.available ? m.impression_privacy_sound() : m.impression_privacy_text()}
+					</p>
+					<button
+						type="submit"
+						class:secondary={!text.trim() || dictation.listening}
+						disabled={!ready}
+						aria-disabled={reading || undefined}
+					>
+						{reading ? m.impression_reading() : m.impression_tidy()}
+					</button>
+				{:else}
+					<button type="submit" class="secondary" disabled={!ready}>
+						{m.impression_save_raw()}
+					</button>
+				{/if}
+				{#if problem}<p class="error" id="impression-problem" role="alert">{problem}</p>{/if}
 			</form>
+
+			{#if aiAvailable && note === null && text.trim()}
+				<form method="POST" action="?/note" use:enhance={save}>
+					<button type="submit" class="link">{m.impression_save_raw()}</button>
+				</form>
+			{/if}
+
+			{#if aiAvailable}
+				<details class="handling">
+					<summary>{m.impression_handling()}</summary>
+					{#if dictation.available}<p class="muted small">{m.speech_privacy()}</p>{/if}
+					<p class="muted small">{m.impression_privacy()}</p>
+				</details>
+			{/if}
 		{/if}
 
-		{#if aiAvailable}
-			<details class="handling">
-				<summary>{m.impression_handling()}</summary>
-				{#if dictation.available}<p class="muted small">{m.speech_privacy()}</p>{/if}
-				<p class="muted small">{m.impression_privacy()}</p>
-			</details>
-		{/if}
-
-		{#if note !== null || noRatings || filledIn > 0}
+		{#if note !== null || ((noRatings || filledIn > 0) && !saved && leftOut === null)}
 			<section class="found" tabindex="-1" aria-labelledby="impression-result" bind:this={result}>
 				<h4 id="impression-result">{m.impression_result()}</h4>
 				{#if note !== null}
@@ -271,10 +330,26 @@
 				{/if}
 			</section>
 		{/if}
+		{#if leftOut !== null}
+			<div class="actions">
+				<p class="small" role="status" tabindex="-1" bind:this={leftOutLine}>
+					{m.impression_note_left()}
+				</p>
+				<button type="button" class="link" onclick={takeBack}>{m.feed_undo()}</button>
+			</div>
+		{/if}
 		{#if saved}
-			<p class="success small" role="status" tabindex="-1" bind:this={savedLine}>
-				{m.impression_note_saved()}
-			</p>
+			<div class="actions">
+				<p class="success small" role="status" tabindex="-1" bind:this={savedLine}>
+					{m.impression_note_saved()}
+					{#if ratingUnsaved}<strong>{m.impression_rating_unsaved()}</strong>{/if}
+				</p>
+				{#if ratingUnsaved}
+					<button type="button" class="link" onclick={onshowrating}>
+						{m.impression_show_rating()}
+					</button>
+				{/if}
+			</div>
 		{/if}
 	</div>
 </details>
@@ -350,8 +425,32 @@
 		border-top: 2px dashed var(--color-keyline);
 	}
 
+	/* One line of it; "Change" opens the rest. */
+	.told {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+
+	.told span,
+	.told button {
+		flex: none;
+	}
+
+	.told q {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	/* Not done yet, so not in the colour of what is. */
+	.success strong {
+		color: var(--color-text);
+	}
+
 	.found:focus,
-	.success:focus {
+	.actions p:focus {
 		outline: none;
 	}
 

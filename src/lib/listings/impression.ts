@@ -7,7 +7,7 @@
 // speech is turned into text by the phone or the browser.
 import { z } from 'zod';
 import { withoutIdentityNumbers } from '#lib/listings/reply.ts';
-import { RATING_FIELDS, type RatingField } from '#lib/ratings.ts';
+import { MAX_RATING_COMMENT, RATING_FIELDS, type RatingField } from '#lib/ratings.ts';
 
 /** The longest text read; the same as a note, since it can be saved as one as it is. */
 export const MAX_IMPRESSION_CHARS = 5_000;
@@ -135,7 +135,48 @@ export function parseKeptImpression(raw: string | null, now: number): string | n
 	}
 }
 
-/** Removes texts kept on this device: those past their week, or every one when signed out. */
+/**
+ * A rating filled in but not saved yet, by hand or from the member's words.
+ * Saving the note drops the words, so without this a reload would lose the
+ * suggestions that came from them.
+ */
+const RATING_PREFIX = 'flyttapp:rating:';
+const stepSchema = z.number().int().min(1).max(5);
+const ratingDraftSchema = z.object({
+	at: z.number(),
+	picks: z.partialRecord(z.enum(RATING_FIELDS), stepSchema.nullable()),
+	byHand: z.array(z.enum(RATING_FIELDS)),
+	suggestions: z.array(
+		z.object({ field: z.enum(RATING_FIELDS), value: stepSchema, quote: z.string() })
+	),
+	language: z.enum(['sv', 'en']),
+	/** Null while the comment is as saved. */
+	comment: z.string().max(MAX_RATING_COMMENT).nullable()
+});
+
+export type RatingDraft = Omit<z.infer<typeof ratingDraftSchema>, 'at'>;
+
+export function keptRatingKey(userId: string, listingId: string): string {
+	return `${RATING_PREFIX}${userId}:${listingId}`;
+}
+
+/** The kept rating, or null when there is none or it is too old. */
+export function parseKeptRating(raw: string | null, now: number): RatingDraft | null {
+	if (!raw) return null;
+	try {
+		const kept = ratingDraftSchema.safeParse(JSON.parse(raw));
+		if (!kept.success || now - kept.data.at >= KEPT_DAYS * 24 * 60 * 60 * 1000) return null;
+		const { picks, byHand, suggestions, language, comment } = kept.data;
+		return { picks, byHand, suggestions, language, comment };
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Removes texts and unsaved ratings kept on this device: those past their
+ * week, or every one when signed out.
+ */
 export function dropKeptImpressions(
 	storage: Pick<Storage, 'length' | 'key' | 'getItem' | 'removeItem'>,
 	which: 'old' | 'all',
@@ -143,8 +184,12 @@ export function dropKeptImpressions(
 ): void {
 	const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
 	for (const key of keys) {
-		if (!key?.startsWith(KEPT_PREFIX)) continue;
-		if (which === 'all' || parseKeptImpression(storage.getItem(key), now) === null)
-			storage.removeItem(key);
+		const parse = key?.startsWith(KEPT_PREFIX)
+			? parseKeptImpression
+			: key?.startsWith(RATING_PREFIX)
+				? parseKeptRating
+				: null;
+		if (!key || !parse) continue;
+		if (which === 'all' || parse(storage.getItem(key), now) === null) storage.removeItem(key);
 	}
 }

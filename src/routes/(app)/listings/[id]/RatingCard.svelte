@@ -2,10 +2,16 @@
 	// The household rating after a viewing (spec 7.15): each member rates on
 	// their own, and once both have, the card shows where they agree. The
 	// database hides the other member's values until this member has rated.
+	import { onMount, tick } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
-	import type { RatingSuggestion } from '#lib/listings/impression.ts';
+	import {
+		keptRatingKey,
+		parseKeptRating,
+		type RatingDraft,
+		type RatingSuggestion
+	} from '#lib/listings/impression.ts';
 	import {
 		ratingChanges,
 		removeRating,
@@ -85,21 +91,76 @@
 	let spokenIn = $state<'sv' | 'en'>('sv');
 	/** Picked by hand: a suggestion never replaces it. */
 	const byHand = new SvelteSet<RatingField>();
+	/** The comment as written and not saved; null while it is as saved. */
+	let comment = $state<string | null>(null);
 	let shown = $derived({ ...initial, ...picks });
-	let detailsOpen = $derived(
-		RATING_ASPECTS.some(
-			(aspect) => initial[aspect] !== null || suggestions.some(({ field }) => field === aspect)
-		)
-	);
+	let isSuggested = (field: RatingField) => suggestions.some((s) => s.field === field);
+	/** What the member talked about comes first; the other aspects stay folded. */
+	let suggested = $derived(RATING_ASPECTS.filter(isSuggested));
+	let others = $derived(RATING_ASPECTS.filter((aspect) => !isSuggested(aspect)));
+	/** Aspects picked by hand came back from this device, so they must be seen. */
+	let restoredPicks = $state(false);
+	let detailsOpen = $derived(restoredPicks || others.some((aspect) => initial[aspect] !== null));
+	let hasDraft = $derived(Object.keys(picks).length > 0 || comment !== null);
+	/** Removed just now, until it is brought back or something else is filled in. */
+	let removed = $state.raw<{ what: 'suggestions' | 'changes'; draft: RatingDraft } | null>(null);
+	let removedLine = $state<HTMLElement>();
+
+	const draft = (): RatingDraft => ({
+		picks: { ...picks },
+		byHand: [...byHand],
+		suggestions,
+		language: spokenIn,
+		comment
+	});
+
+	function putBack(kept: RatingDraft) {
+		picks = { ...kept.picks };
+		suggestions = kept.suggestions;
+		spokenIn = kept.language;
+		comment = kept.comment;
+		byHand.clear();
+		for (const field of kept.byHand) byHand.add(field);
+		restoredPicks = others.some((aspect) => picks[aspect] != null);
+		editingFor = listingId;
+	}
+
+	let ready = $state(false);
+	onMount(() => {
+		try {
+			const kept = parseKeptRating(
+				localStorage.getItem(keptRatingKey(userId, listingId)),
+				Date.now()
+			);
+			if (kept) putBack(kept);
+		} catch {
+			// Storage off (private mode): the form starts as saved.
+		}
+		ready = true;
+	});
+
+	$effect(() => {
+		const kept = hasDraft ? JSON.stringify({ at: Date.now(), ...draft() }) : null;
+		if (!ready) return;
+		try {
+			const key = keptRatingKey(userId, listingId);
+			if (kept) localStorage.setItem(key, kept);
+			else localStorage.removeItem(key);
+		} catch {
+			// Storage full or off: nothing is kept, the form still works.
+		}
+	});
 
 	function pick(field: RatingField, step: number | null) {
 		byHand.add(field);
 		picks[field] = step;
+		removed = null;
 	}
 
 	/** Fills the form with the values read from the member's words; nothing is saved. */
 	function suggest(read: RatingSuggestion[], language: 'sv' | 'en') {
 		spokenIn = language;
+		removed = null;
 		for (const { field } of suggestions) if (!byHand.has(field)) delete picks[field];
 		suggestions = read;
 		for (const { field, value } of read) if (!byHand.has(field)) picks[field] = value;
@@ -111,6 +172,35 @@
 		picks = {};
 		suggestions = [];
 		byHand.clear();
+		comment = null;
+		restoredPicks = false;
+	}
+
+	/** Takes away the values from the member's words; what was picked by hand stays. */
+	async function removeSuggestions() {
+		removed = { what: 'suggestions', draft: draft() };
+		for (const { field } of suggestions) if (!byHand.has(field)) delete picks[field];
+		restoredPicks = RATING_ASPECTS.some((aspect) => picks[aspect] != null);
+		suggestions = [];
+		await tick();
+		removedLine?.focus();
+	}
+
+	async function undoRemoval() {
+		if (!removed) return;
+		putBack(removed.draft);
+		removed = null;
+		await showRating();
+	}
+
+	/** To the first value waiting to be saved, or the form's first row. */
+	async function showRating() {
+		await tick();
+		const row =
+			card?.querySelector<HTMLElement>('.rating-row:has(.suggestion)') ??
+			card?.querySelector<HTMLElement>('.rating-row');
+		row?.scrollIntoView({ block: 'center' });
+		row?.querySelector<HTMLElement>('input:checked')?.focus({ preventScroll: true });
 	}
 	let result = $derived(
 		both && mine && other ? agreement(ratingValues(mine), ratingValues(other)) : null
@@ -148,6 +238,7 @@
 				problem = null;
 				editingFor = null;
 				savedFor = id;
+				removed = null;
 				unsavedRatings.delete(id);
 				clearPicks();
 				void focusOn('.edit');
@@ -155,6 +246,10 @@
 			onfailed: () => {
 				savedFor = null;
 				unsavedRatings.set(id, parsed.rating);
+				// Kept on this device again too.
+				for (const [field, step] of Object.entries(ratingValues(parsed.rating)))
+					if (step !== null) pick(field as RatingField, step);
+				comment = parsed.rating.comment || null;
 				void focusOn("button[type='submit']");
 			},
 			failed: () => text
@@ -185,11 +280,15 @@
 		editingFor = listingId;
 	}
 
-	function cancelEdit() {
+	async function cancelEdit() {
+		removed = hasDraft ? { what: 'changes', draft: draft() } : null;
 		editingFor = null;
 		problem = null;
 		unsavedRatings.delete(listingId);
 		clearPicks();
+		await tick();
+		if (removed) removedLine?.focus();
+		else void focusOn('.edit');
 	}
 
 	const errorText = {
@@ -251,8 +350,21 @@
 		{aiAvailable}
 		bind:open={telling}
 		filledIn={suggestions.length}
+		ratingUnsaved={showForm && hasDraft}
 		onratings={suggest}
+		onshowrating={showRating}
 	/>
+
+	{#if removed}
+		<div class="removed">
+			<p class="small" role="status" tabindex="-1" bind:this={removedLine}>
+				{removed.what === 'suggestions'
+					? m.rating_suggestions_removed()
+					: m.rating_changes_removed()}
+			</p>
+			<button type="button" class="link" onclick={undoRemoval}>{m.feed_undo()}</button>
+		</div>
+	{/if}
 
 	{#if showForm}
 		{#if !mine}
@@ -267,21 +379,34 @@
 		<form method="POST" action="?/rate" class="rating-form" use:enhance={rate}>
 			{@render steps('overall')}
 			<p class="muted small scale">{m.rating_scale_hint()}</p>
+			{#each suggested as aspect (aspect)}
+				{@render steps(aspect)}
+			{/each}
 			<details class="aspects" open={detailsOpen}>
-				<summary>{m.rating_aspects_title()}</summary>
-				{#each RATING_ASPECTS as aspect (aspect)}
+				<summary>
+					{suggested.length > 0 ? m.rating_aspects_other() : m.rating_aspects_title()}
+				</summary>
+				{#each others as aspect (aspect)}
 					{@render steps(aspect)}
 				{/each}
 			</details>
 			<label class="comment">
 				{m.rating_comment()}
-				<textarea name="comment" rows="2" maxlength={MAX_RATING_COMMENT}
-					>{(unsaved ?? mine)?.comment ?? ''}</textarea
-				>
+				<textarea
+					name="comment"
+					rows="2"
+					maxlength={MAX_RATING_COMMENT}
+					value={comment ?? (unsaved ?? mine)?.comment ?? ''}
+					oninput={(event) => (comment = event.currentTarget.value)}></textarea>
 			</label>
 			<div class="actions">
 				<button type="submit">{m.rating_save()}</button>
-				{#if mine || suggestions.length > 0}
+				{#if suggestions.length > 0}
+					<button type="button" class="link" onclick={removeSuggestions}>
+						{m.rating_suggestions_remove()}
+					</button>
+				{/if}
+				{#if mine}
 					<button type="button" class="link" onclick={cancelEdit}>
 						{m.rating_cancel()}
 					</button>
@@ -403,6 +528,22 @@
 		padding: 0.5rem 0.65rem;
 		border-left: 3px solid var(--color-accent);
 		background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+	}
+
+	.removed {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 1rem;
+		margin-bottom: 0.6rem;
+	}
+
+	.removed p {
+		margin: 0;
+	}
+
+	.removed button {
+		min-height: 2.75rem;
 	}
 
 	.rating-form {
