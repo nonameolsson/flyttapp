@@ -155,7 +155,8 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 			today: todayIn(preferencesResult.data.time_zone),
 			now: new Date(),
 			askedPlanId: preferencesResult.data.search_asked_plan_id,
-			language: locale
+			language: locale,
+			me: locals.user!.id
 		}),
 		askAvailable: await askAvailable,
 		wordMatches,

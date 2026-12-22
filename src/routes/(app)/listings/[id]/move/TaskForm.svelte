@@ -3,20 +3,22 @@
 	import { enhance } from '$app/forms';
 	import { kept } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { MAX_MOVE_NOTE, MAX_MOVE_TITLE, taskTitle, type TaskErrors } from '#lib/move-plan.ts';
+	import { MAX_MOVE_NOTE, MAX_MOVE_TITLE, type TaskErrors } from '#lib/move-plan.ts';
 	import type { MoveTaskRow } from '#lib/supabase/database.types.ts';
 
 	/** Adds a task to the moving plan, or edits one (spec 7.19). */
 	let {
 		task = null,
+		appTitle = '',
 		members,
 		values = null,
 		errors = null,
 		submit = kept(),
 		warn
 	}: {
-		task?: Pick<MoveTaskRow, 'id' | 'kind' | 'title' | 'due_on' | 'assignee_id' | 'note'> | null;
+		task?: Pick<MoveTaskRow, 'id' | 'title' | 'due_on' | 'assignee_id' | 'note'> | null;
+		/** The app's own title for this task, in the reader's language. */
+		appTitle?: string;
 		members: { id: string; label: string }[];
 		/** What the member typed when the form came back. */
 		values?: Record<string, string> | null;
@@ -34,7 +36,7 @@
 	const key = $derived(task?.id ?? 'new');
 	const start = $derived(
 		values ?? {
-			title: task ? taskTitle(task, getLocale()) : '',
+			title: task ? task.title || appTitle : '',
 			due_on: task?.due_on ?? '',
 			assignee_id: task?.assignee_id ?? '',
 			note: task?.note ?? ''
@@ -43,7 +45,10 @@
 </script>
 
 <form method="POST" action={task ? '?/save' : '?/add'} use:enhance={submit} class="task-form">
-	{#if task}<input type="hidden" name="id" value={task.id} />{/if}
+	{#if task}
+		<input type="hidden" name="id" value={task.id} />
+		<input type="hidden" name="app_title" value={appTitle} />
+	{/if}
 	{#if errors && Object.keys(errors).length === 0}
 		<p class="error" role="alert">{m.error_generic()}</p>
 	{/if}
@@ -51,6 +56,7 @@
 	<label>
 		{m.move_field_title()}
 		<input
+			id="title-{key}"
 			name="title"
 			defaultValue={start.title}
 			maxlength={MAX_MOVE_TITLE}

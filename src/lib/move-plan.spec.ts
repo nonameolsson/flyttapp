@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+	doubleRent,
+	genitive,
 	groupTasks,
 	initialTasks,
+	isAsap,
 	leaseEnd,
 	moveReminderNotices,
 	noticeAdvice,
@@ -11,7 +14,8 @@ import {
 	parseTaskForm,
 	planState,
 	rescheduledDates,
-	suggestedDate
+	suggestedDate,
+	taskTitle
 } from './move-plan.ts';
 import type { MoveTaskKind } from './supabase/database.types.ts';
 
@@ -36,7 +40,8 @@ function task(
 		due_on,
 		done_at: over.done ? '2026-12-20T10:00:00Z' : null,
 		due_changed: false,
-		assignee_id: null,
+		assignee_id: null as string | null,
+		home_of: null as string | null,
 		notice_months: null as number | null
 	};
 }
@@ -150,15 +155,15 @@ describe('initialTasks', () => {
 				moveIn: '2027-05-01',
 				contractOn: null,
 				homes: [
-					{ assignee_id: A, notice_months: 3 },
-					{ assignee_id: B, notice_months: 1 }
+					{ home_of: A, notice_months: 3 },
+					{ home_of: B, notice_months: 1 }
 				]
 			},
 			TODAY
 		);
 		expect(tasks.filter((t) => t.kind === 'notice')).toEqual([
-			{ kind: 'notice', assignee_id: A, notice_months: 3, due_on: '2027-01-31' },
-			{ kind: 'notice', assignee_id: B, notice_months: 1, due_on: '2027-03-31' }
+			{ kind: 'notice', assignee_id: A, home_of: A, notice_months: 3, due_on: '2027-01-31' },
+			{ kind: 'notice', assignee_id: B, home_of: B, notice_months: 1, due_on: '2027-03-31' }
 		]);
 		expect(tasks).toHaveLength(8 + 3 * 2);
 	});
@@ -198,26 +203,96 @@ describe('rescheduledDates', () => {
 	});
 });
 
-describe('groupTasks', () => {
-	it('sorts by date: late, undated, the coming week, later, done', () => {
-		const groups = groupTasks(
-			[
-				task('later', '2026-12-29'),
-				task('week', '2026-12-28'),
-				task('today', TODAY),
-				task('late', '2026-12-21'),
-				task('undated', null),
-				task('done', '2026-12-01', { done: true })
-			],
-			TODAY
-		);
-		expect(groups.map((g) => [g.group, g.tasks.map((t) => t.id)])).toEqual([
-			['late', ['late']],
-			['undated', ['undated']],
-			['week', ['today', 'week']],
-			['later', ['later']],
-			['done', ['done']]
+describe('isAsap', () => {
+	// Moving in on 10 January: movers would have been booked six weeks before.
+	const movers = task('m', TODAY, { kind: 'movers' });
+	const at = (today: string, moveIn = '2027-01-10') =>
+		groupTasks([movers], moveIn, today).find((g) => g.tasks.length > 0)?.group;
+
+	it('holds for a date that had passed when the plan was made', () => {
+		expect(isAsap(movers, '2027-01-10')).toBe(true);
+		expect(isAsap({ ...movers, due_changed: true }, '2027-01-10')).toBe(false);
+		expect(isAsap(task('m', '2027-03-20', { kind: 'movers' }), '2027-05-01')).toBe(false);
+		expect(isAsap(task('r', TODAY, { kind: 'registration' }), '2026-12-01')).toBe(false);
+	});
+
+	it('is not late the next day, only once they have moved in', () => {
+		expect(at(TODAY)).toBe('week');
+		expect(at('2026-12-23')).toBe('week');
+		expect(at('2027-01-10')).toBe('week');
+		expect(at('2027-01-11')).toBe('late');
+	});
+
+	it('is not moved when the move-in date changes and it is still short of time', () => {
+		expect(rescheduledDates([movers], '2027-01-12', '2026-12-28')).toEqual([]);
+		expect(rescheduledDates([movers], '2027-05-01', '2026-12-28')).toEqual([
+			{ id: 'm', due_on: '2027-03-20' }
 		]);
+	});
+});
+
+describe('doubleRent', () => {
+	const notice = { ...task('n', '2026-12-31', { kind: 'notice' }), notice_months: 3 };
+	const keys = { ...task('k', '2027-04-01', { kind: 'keys' }), notice_months: 3 };
+	const on = (...tasks: Parameters<typeof doubleRent>[0]) => doubleRent(tasks, '2027-01-22', TODAY);
+
+	it('counts the days both homes are paid for', () => {
+		const expected = [{ home_of: null, days: 69, ends: '2027-03-31' }];
+		expect(on(notice, keys)).toEqual(expected);
+		expect(on({ ...notice, done_at: '2026-12-22T10:00:00Z' }, keys)).toEqual(expected);
+	});
+
+	it('follows a notice date set by hand', () => {
+		expect(on({ ...notice, due_on: '2027-01-10', due_changed: true })).toMatchObject([
+			{ days: 99, ends: '2027-04-30' }
+		]);
+	});
+
+	it('says nothing when the lease ends in time, or its end is not known', () => {
+		expect(doubleRent([notice], '2027-05-01', TODAY)).toEqual([]);
+		expect(on({ ...notice, done_at: '2026-12-22T10:00:00Z' })).toEqual([]);
+	});
+});
+
+describe('groupTasks', () => {
+	const shown = (tasks: ReturnType<typeof task>[], moveIn: string, today = TODAY) =>
+		groupTasks(tasks, moveIn, today).map((g) => [g.key, g.tasks.map((t) => t.id), g.moveInAt]);
+
+	it('sorts by date: late, the coming week, undated, month by month, done', () => {
+		expect(
+			shown(
+				[
+					task('later', '2026-12-29'),
+					task('week', '2026-12-28'),
+					task('today', TODAY),
+					task('late', '2026-12-21'),
+					task('undated', null),
+					task('before', '2027-02-03'),
+					task('on-the-day', '2027-02-10'),
+					task('done', '2026-12-01', { done: true })
+				],
+				'2027-02-10'
+			)
+		).toEqual([
+			['late', ['late'], null],
+			['week', ['today', 'week'], null],
+			['undated', ['undated'], null],
+			['2026-12', ['later'], null],
+			['2027-02', ['before', 'on-the-day'], 1],
+			['done', ['done'], null]
+		]);
+	});
+
+	it('has a place for the move-in day, also among no tasks, until it has passed', () => {
+		const one = [task('a', '2027-03-01')];
+		expect(shown(one, '2027-02-10')).toEqual([
+			['2027-02', [], 0],
+			['2027-03', ['a'], null]
+		]);
+		expect(shown(one, '2026-12-24')[0]).toEqual(['week', [], 0]);
+		expect(shown(one, '2026-12-21')).toEqual([['2027-03', ['a'], null]]);
+		expect(shown([], '2027-02-10')).toEqual([]);
+		expect(shown([task('a', null, { done: true })], '2027-02-10')).toEqual([['done', ['a'], null]]);
 	});
 });
 
@@ -236,6 +311,14 @@ describe('planState', () => {
 			over: false,
 			active: true
 		});
+	});
+
+	it('puts the member’s own and shared tasks before the other’s', () => {
+		const theirs = { ...task('theirs', '2026-12-24'), assignee_id: B };
+		const both = task('both', '2027-01-10');
+		expect(planState([theirs, both], '2027-02-01', TODAY, A).next?.id).toBe('both');
+		expect(planState([theirs, both], '2027-02-01', TODAY).next?.id).toBe('theirs');
+		expect(planState([theirs], '2027-02-01', TODAY, A).next?.id).toBe('theirs');
 	});
 
 	it('is over when all is done, or two weeks after the move', () => {
@@ -276,7 +359,7 @@ describe('parsePlanForm', () => {
 			value: {
 				moveIn: '2027-05-01',
 				contractOn: null,
-				homes: [{ assignee_id: A, notice_months: 3 }]
+				homes: [{ home_of: A, notice_months: 3 }]
 			}
 		});
 	});
@@ -293,7 +376,7 @@ describe('parsePlanForm', () => {
 			[A, B]
 		);
 		expect(result).toMatchObject({
-			value: { homes: [{ assignee_id: null, notice_months: 2 }] }
+			value: { homes: [{ home_of: null, notice_months: 2 }] }
 		});
 	});
 
@@ -326,8 +409,9 @@ describe('parseMoveInForm', () => {
 describe('parseTaskForm', () => {
 	const current = { kind: 'movers', due_on: '2027-03-20', due_changed: false } as const;
 
-	it('keeps the app’s own title in either language, and an unchanged date the app’s', () => {
-		const values = { title: 'Boka flyttfirma eller hyrbil', due_on: '2027-03-20' };
+	it('keeps the app’s own title, and an unchanged date the app’s', () => {
+		const title = 'Boka flyttfirma eller hyrbil';
+		const values = { title, app_title: title, due_on: '2027-03-20' };
 		expect(parseTaskForm(form(values), [A], current)).toMatchObject({
 			value: { title: null, due_changed: false, assignee_id: null }
 		});
@@ -349,27 +433,56 @@ describe('parseTaskForm', () => {
 	});
 });
 
+describe('taskTitle', () => {
+	const reader = { me: A, names: { [A]: 'Alex', [B]: 'Sam' } };
+	const of = (home_of: string | null, language: 'sv' | 'en' = 'sv') =>
+		taskTitle({ kind: 'cleaning', title: null, home_of }, language, reader);
+
+	it('says whose old home it is when the members leave different ones', () => {
+		expect(of(A)).toBe('Städa och besikta din gamla bostad');
+		expect(of(B)).toBe('Städa och besikta Sams gamla bostad');
+		expect(of(B, 'en')).toBe("Clean and inspect Sam's old home");
+		expect(of(null)).toBe('Städa och besikta gamla bostaden');
+		expect(of('someone-who-left')).toBe('Städa och besikta gamla bostaden');
+	});
+
+	it('writes the genitive', () => {
+		expect(genitive('Alex', 'sv')).toBe('Alex');
+		expect(genitive('sam@example.com', 'sv')).toBe('sams');
+		expect(genitive('Alex', 'en')).toBe("Alex's");
+	});
+});
+
 describe('moveReminderNotices', () => {
 	const due = (id: string, kind: MoveTaskKind = 'movers') => ({
 		id,
 		kind,
 		title: null,
 		due_on: '2027-01-31',
+		home_of: null as string | null,
+		home_name: null as string | null,
 		listing_id: 'home',
 		lead_days: [7]
 	});
 
 	it('says one thing per task in the member’s language, and to check the contract', () => {
-		const [notice] = moveReminderNotices([due('t', 'notice')], 'sv');
+		const [notice] = moveReminderNotices([due('t', 'notice')], 'sv', A);
 		expect(notice).toMatchObject({ kind: 'move', url: '/listings/home/move', tag: 'move-t' });
 		expect(notice.body).toContain('31 januari 2027');
 		expect(notice.body).toContain('Kontrollera');
 	});
 
+	it('says whose home a task is about', () => {
+		const task = { ...due('t', 'cleaning'), home_of: B, home_name: 'Sam' };
+		expect(moveReminderNotices([task], 'sv', A)[0].title).toContain('Sams gamla bostad');
+		expect(moveReminderNotices([task], 'sv', B)[0].title).toContain('din gamla bostad');
+	});
+
 	it('gathers more than three into one', () => {
 		const notices = moveReminderNotices(
 			['a', 'b', 'c', 'd'].map((id) => due(id)),
-			'en'
+			'en',
+			A
 		);
 		expect(notices).toHaveLength(1);
 		expect(notices[0].title).toContain('4');

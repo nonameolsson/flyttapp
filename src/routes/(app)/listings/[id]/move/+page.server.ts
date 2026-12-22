@@ -20,7 +20,7 @@ import type { Actions, PageServerLoad } from './$types';
  */
 
 const TASK_COLUMNS =
-	'id, kind, title, due_on, due_changed, assignee_id, notice_months, note, done_at';
+	'id, kind, title, due_on, due_changed, assignee_id, home_of, notice_months, note, done_at';
 
 async function preferencesOf(locals: App.Locals) {
 	const { data } = await locals.supabase
@@ -159,13 +159,15 @@ export const actions: Actions = {
 			.maybeSingle();
 		if (loadError) return failed('Loading a moving plan', loadError);
 		if (!plan) return fail(404, { actionError: true });
+		const dates = rescheduledDates(plan.move_task, parsed.day, day);
 		const { error: saveError } = await locals.supabase.rpc('reschedule_move_plan', {
 			p_plan: plan.id,
 			p_move_in_on: parsed.day,
-			p_dates: rescheduledDates(plan.move_task, parsed.day, day)
+			p_dates: dates
 		});
 		if (saveError) return failed('Changing the move-in date', saveError);
-		return { rescheduled: true };
+		const dated = plan.move_task.filter((task) => task.due_on && !task.done_at).length;
+		return { rescheduled: { moved: dates.length, kept: dated - dates.length } };
 	},
 
 	/** Ticks a task, or takes the tick back. */
@@ -181,6 +183,20 @@ export const actions: Actions = {
 		return { ticked: true };
 	},
 
+	/** "I'll take it", for a task that is both members'. */
+	take: async ({ request, locals }) => {
+		const { data, error: saveError } = await locals.supabase
+			.from('move_task')
+			.update({ assignee_id: locals.user!.id })
+			.eq('id', formText(await request.formData(), 'id'))
+			// The other member may have taken it a moment ago.
+			.is('assignee_id', null)
+			.select('id');
+		if (saveError) return failed('Taking a moving task', saveError);
+		if (data.length === 0) return fail(409, { actionError: true });
+		return { taken: true };
+	},
+
 	add: async ({ request, locals, params }) => {
 		const form = await request.formData();
 		const parsed = parseTaskForm(form, await memberIds(locals), null);
@@ -193,14 +209,16 @@ export const actions: Actions = {
 			.eq('listing_id', params.id)
 			.maybeSingle();
 		if (!plan) return fail(404, { actionError: true });
-		const { error: insertError } = await locals.supabase
+		const { data: added, error: insertError } = await locals.supabase
 			.from('move_task')
-			.insert({ plan_id: plan.id, ...parsed.value });
+			.insert({ plan_id: plan.id, ...parsed.value })
+			.select('id')
+			.single();
 		if (insertError) {
 			console.error('Adding a moving task failed', insertError.code, insertError.message);
 			return fail(500, { id: 'new', taskErrors: {}, taskValues: typedValues(form) });
 		}
-		return { added: parsed.value.title };
+		return { added: { id: added.id, title: parsed.value.title } };
 	},
 
 	save: async ({ request, locals }) => {

@@ -259,6 +259,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   what the feed's `MoveSlip.svelte` says (plan, offer or nothing);
   `src/lib/server/move-reminders.ts` sends what `pending_move_reminders()`
   says is due, after the queue reminders, logged in `move_reminder`.
+  A task's `home_of` says whose old home it is about, `assignee_id` who does it;
+  titles (`taskTitle()`) need the reader and the members' names.
   `user_preferences.alerts_paused` (search over) stops alerts, digests and
   vacancy page notices for that member, never reminders.
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the

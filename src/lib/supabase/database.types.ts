@@ -875,6 +875,7 @@ export type Database = {
 				Insert: MoveTaskFields & {
 					plan_id: string;
 					kind?: MoveTaskKind;
+					home_of?: string | null;
 					notice_months?: number | null;
 				};
 				Update: MoveTaskFields & { done_at?: string | null };
@@ -1776,6 +1777,8 @@ export type MoveTaskRow = Required<MoveTaskFields> & {
 	plan_id: string;
 	kind: MoveTaskKind;
 	due_set_at: string;
+	/** Whose old home the task is about; null when both leave it, or it is about none. */
+	home_of: string | null;
 	/** The notice period of the rented home the task is about, if any. */
 	notice_months: number | null;
 	done_at: string | null;
@@ -1784,7 +1787,10 @@ export type MoveTaskRow = Required<MoveTaskFields> & {
 };
 
 /** A task of a new plan, as create_move_plan() takes it. */
-export type NewMoveTask = Pick<MoveTaskRow, 'kind' | 'due_on' | 'assignee_id' | 'notice_months'>;
+export type NewMoveTask = Pick<
+	MoveTaskRow,
+	'kind' | 'due_on' | 'assignee_id' | 'home_of' | 'notice_months'
+>;
 
 /** One entry of public.pending_move_reminders(): a member and their moving tasks with reminders due. */
 export type PendingMoveReminderRecipient = {
@@ -1792,8 +1798,10 @@ export type PendingMoveReminderRecipient = {
 	language: Language;
 	preferences: Pick<UserPreferences, 'quiet_hours_start' | 'quiet_hours_end' | 'time_zone'>;
 	subscriptions: Pick<PushSubscriptionRow, 'id' | 'endpoint' | 'p256dh' | 'auth'>[];
-	tasks: (Pick<MoveTaskRow, 'id' | 'kind' | 'title'> & {
+	tasks: (Pick<MoveTaskRow, 'id' | 'kind' | 'title' | 'home_of'> & {
 		due_on: string;
+		/** The name of whoever `home_of` is. */
+		home_name: string | null;
 		/** The home of the plan, which its page belongs to. */
 		listing_id: string;
 		/** Every reminder for this date that has come and was not sent, largest first. */

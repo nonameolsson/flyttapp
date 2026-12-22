@@ -78,7 +78,7 @@ export async function sendMoveReminders(
 		const toSend = due.filter((task) => claimedTasks.has(task.id));
 		if (toSend.length === 0) continue;
 
-		const notices = moveReminderNotices(toSend, recipient.language);
+		const notices = moveReminderNotices(toSend, recipient.language, recipient.user_id);
 		const { delivered, removed } =
 			send && devices.length > 0
 				? await deliver(admin, devices, notices, send)

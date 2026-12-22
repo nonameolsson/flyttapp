@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 När en bostad har fått status Kontrakt skrivet kan ni göra en flyttplan: en gemensam checklista med datum för uppsägning, el, flyttanmälan och resten.
 
-Ni svarar på när ni flyttar in och om ni hyr i dag, och appen föreslår datumen. Ändra, lägg till och ta bort som ni vill, och välj vem som gör vad. Flyttas inflyttningsdagen följer datumen med, utom de ni själva har ändrat. Appen påminner innan något ska vara klart, och planen ligger överst bland bostäderna tills flytten är över. Då frågar appen om sökandet är slut, och du kan stänga av dina larm.
+Ni svarar på när ni flyttar in och om ni hyr i dag, och appen föreslår datumen. Ändra, lägg till och ta bort som ni vill, och välj vem som gör vad eller tryck Jag tar den. Planen visar också hur många dagar ni betalar för två bostäder. Flyttas inflyttningsdagen följer datumen med, utom de ni själva har ändrat. Appen påminner innan något ska vara klart, och planen ligger överst bland bostäderna tills flytten är över. Då frågar appen om sökandet är slut, och du kan stänga av dina larm.
 
 Spec: 7.19, 7.3, 7.4, 7.7.
 

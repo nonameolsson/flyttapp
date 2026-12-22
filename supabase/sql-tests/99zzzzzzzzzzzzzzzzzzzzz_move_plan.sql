@@ -49,9 +49,11 @@ select public.create_move_plan(
 	'00000000-0000-0000-0199-000000000001', :today + 60,
 	jsonb_build_array(
 		jsonb_build_object('kind', 'notice', 'due_on', :today + 10,
-			'assignee_id', '00000000-0000-0000-0000-000000001992', 'notice_months', 1),
+			'assignee_id', '00000000-0000-0000-0000-000000001992',
+			'home_of', '00000000-0000-0000-0000-000000001992', 'notice_months', 1),
 		jsonb_build_object('kind', 'keys', 'due_on', :today + 61,
-			'assignee_id', '00000000-0000-0000-0000-000000001992', 'notice_months', 1),
+			'assignee_id', '00000000-0000-0000-0000-000000001992',
+			'home_of', '00000000-0000-0000-0000-000000001992', 'notice_months', 1),
 		jsonb_build_object('kind', 'contract', 'due_on', null),
 		jsonb_build_object('kind', 'movers', 'due_on', :today + 5),
 		jsonb_build_object('kind', 'electricity', 'due_on', :today + 25),
@@ -78,6 +80,12 @@ select test.assert_raises(
 		values (%L, 'movers', '00000000-0000-0000-0000-000000001993')$$, :'plan'),
 	'move_member_not_in_household',
 	'a task cannot go to someone outside the household'
+);
+select test.assert_raises(
+	format($$insert into public.move_task (plan_id, kind, home_of)
+		values (%L, 'cleaning', '00000000-0000-0000-0000-000000001993')$$, :'plan'),
+	'move_member_not_in_household',
+	'nor be about the old home of someone outside it'
 );
 select test.assert_raises(
 	format($$insert into public.move_task (plan_id) values (%L)$$, :'plan'),
@@ -168,6 +176,14 @@ select test.assert(
 	'Eli''s notice reminds Eli only, with its earlier lead times'
 );
 select test.assert(
+	(select bool_and(t ->> 'home_of' = '00000000-0000-0000-0000-000000001992'
+			and t ->> 'home_name' is not null)
+		from jsonb_array_elements(public.pending_move_reminders()) r,
+			jsonb_array_elements(r -> 'tasks') t
+		where t ->> 'kind' = 'notice'),
+	'the reminder says whose home it is about'
+);
+select test.assert(
 	(select count(*) = 2 and count(distinct user_id) = 2 and bool_and(lead_days = '[7]')
 		from due where kind = 'movers'),
 	'a task for both reminds both'
@@ -250,6 +266,8 @@ select test.assert(
 		and (:'noa'::jsonb) -> 'move_plan' -> 0 ->> 'created_by' = 'you'
 		and (select count(*) from jsonb_array_elements((:'noa'::jsonb) -> 'move_plan' -> 0 -> 'move_task') t
 			where t ->> 'assignee_id' = 'other member') = 2
+		and (select count(*) from jsonb_array_elements((:'noa'::jsonb) -> 'move_plan' -> 0 -> 'move_task') t
+			where t ->> 'home_of' = 'other member') = 2
 		and not ((:'noa'::jsonb) -> 'move_plan' -> 0 ? 'household_id')
 		and jsonb_array_length((:'noa'::jsonb) -> 'move_reminder') = 3,
 	'the export holds the household''s plan and the user''s own reminders'
@@ -257,6 +275,8 @@ select test.assert(
 
 -- Eli leaves: the tasks about Eli's old home go, the others stay for Noa.
 update public.move_task set assignee_id = '00000000-0000-0000-0000-000000001992' where kind = 'movers';
+-- Noa had offered to hand in Eli's keys: still Eli's home.
+update public.move_task set assignee_id = '00000000-0000-0000-0000-000000001991' where kind = 'keys';
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000001992"}', false);
 select test.assert(public.leave_household() = 'left', 'Eli leaves');
 select test.assert((select count(*) from public.move_task) = 0, 'Eli no longer sees the plan');

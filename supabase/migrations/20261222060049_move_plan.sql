@@ -58,6 +58,9 @@ create table public.move_task (
 	due_set_at timestamptz not null default now(),
 	-- Who does it; null means both.
 	assignee_id uuid references public.profile (id) on delete set null,
+	-- Whose old home the task is about; null when both leave it, or it is about
+	-- none. Not who does it: either member can clean the other's.
+	home_of uuid references public.profile (id) on delete set null,
 	-- For the tasks about a rented home they leave: its notice period, which
 	-- their dates are worked out from.
 	notice_months smallint check (notice_months between 1 and 12),
@@ -75,6 +78,7 @@ comment on table public.move_task is
 create index move_task_plan_id_idx on public.move_task (plan_id);
 create index move_task_household_id_idx on public.move_task (household_id);
 create index move_task_assignee_id_idx on public.move_task (assignee_id);
+create index move_task_home_of_idx on public.move_task (home_of);
 
 create table public.move_reminder (
 	id uuid primary key default gen_random_uuid(),
@@ -135,9 +139,12 @@ begin
 	) then
 		raise exception 'move_plan_not_in_household' using errcode = 'P0001';
 	end if;
-	if new.assignee_id is not null and not exists (
-		select 1 from public.profile p
-		where p.id = new.assignee_id and p.household_id = new.household_id
+	if exists (
+		select 1 from unnest(array[new.assignee_id, new.home_of]) as member (id)
+		where member.id is not null and not exists (
+			select 1 from public.profile p
+			where p.id = member.id and p.household_id = new.household_id
+		)
 	) then
 		raise exception 'move_member_not_in_household' using errcode = 'P0001';
 	end if;
@@ -435,7 +442,7 @@ $$;
 -- ---------------------------------------------------------------------------
 
 -- Creates a plan with its first tasks, both or neither. `p_tasks` is an array
--- of { kind, due_on, assignee_id, notice_months }. Runs as the member, so RLS
+-- of { kind, due_on, assignee_id, home_of, notice_months }. Runs as the member, so RLS
 -- and the column grants apply.
 create function public.create_move_plan(p_listing uuid, p_move_in_on date, p_tasks jsonb)
 returns uuid
@@ -449,10 +456,10 @@ begin
 	insert into public.move_plan (listing_id, move_in_on)
 		values (p_listing, p_move_in_on)
 		returning id into v_plan;
-	insert into public.move_task (plan_id, kind, due_on, assignee_id, notice_months)
-		select v_plan, t.kind, t.due_on, t.assignee_id, t.notice_months
+	insert into public.move_task (plan_id, kind, due_on, assignee_id, home_of, notice_months)
+		select v_plan, t.kind, t.due_on, t.assignee_id, t.home_of, t.notice_months
 		from jsonb_to_recordset(p_tasks) as t (
-			kind text, due_on date, assignee_id uuid, notice_months smallint
+			kind text, due_on date, assignee_id uuid, home_of uuid, notice_months smallint
 		);
 	return v_plan;
 end;
@@ -491,7 +498,8 @@ grant execute on function public.reschedule_move_plan(uuid, date, jsonb) to auth
 -- member who has at least one:
 --   { user_id, language, preferences: { quiet_hours_start, quiet_hours_end,
 --     time_zone }, subscriptions: [...],
---     tasks: [{ id, kind, title, due_on, listing_id, lead_days: [...] }] }
+--     tasks: [{ id, kind, title, due_on, home_of, home_name, listing_id,
+--       lead_days: [...] }] }
 -- A task reminds the member it belongs to, or both, 7 days and 1 day before
 -- its date; giving notice, which costs a month's rent to miss, also 14 days
 -- before and on the day. `lead_days` lists every one that has come and was not
@@ -542,6 +550,11 @@ as $$
 				'kind', t.kind,
 				'title', t.title,
 				'due_on', t.due_on,
+				'home_of', t.home_of,
+				'home_name', (
+					select coalesce(nullif(h.display_name, ''), h.email)
+					from public.profile h where h.id = t.home_of
+				),
 				'listing_id', mp.listing_id,
 				'lead_days', leads.list
 			) order by t.due_on, t.id) as list
@@ -594,7 +607,7 @@ begin
 	-- The plan stays with the household. What was about the leaver's own old
 	-- home goes with them; the rest of their tasks belong to nobody in particular.
 	delete from public.move_task
-		where assignee_id = p_user_id and household_id = p_household_id and notice_months is not null;
+		where home_of = p_user_id and household_id = p_household_id;
 	update public.move_task set assignee_id = null
 		where assignee_id = p_user_id and household_id = p_household_id;
 	delete from public.move_reminder where user_id = p_user_id;
@@ -630,7 +643,7 @@ grant insert (listing_id, move_in_on) on public.move_plan to authenticated;
 grant update (move_in_on) on public.move_plan to authenticated;
 
 grant select, delete on public.move_task to authenticated;
-grant insert (plan_id, kind, title, due_on, due_changed, assignee_id, notice_months, note)
+grant insert (plan_id, kind, title, due_on, due_changed, assignee_id, home_of, notice_months, note)
 	on public.move_task to authenticated;
 grant update (title, due_on, due_changed, assignee_id, note, done_at)
 	on public.move_task to authenticated;
@@ -858,7 +871,7 @@ begin
 						select coalesce(jsonb_agg(
 								private.export_row(
 									to_jsonb(mt), v_user_id,
-									array['household_id', 'plan_id'], array['assignee_id']
+									array['household_id', 'plan_id'], array['assignee_id', 'home_of']
 								) order by mt.due_on, mt.id
 							), '[]')
 						from public.move_task mt

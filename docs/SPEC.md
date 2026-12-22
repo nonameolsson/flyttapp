@@ -393,14 +393,14 @@ A listing says "central location" and little more. In a town the household does 
 The search ends with a signed contract, but the work does not: notice on the old home, electricity, insurance, the address change. The dates depend on each other and a late notice costs a month's rent.
 
 - 🟡 Default (built 2026-12-22, issue #199): when a listing is **Signed** (7.3), its page and the feed offer **"Make a moving plan"**. Nothing is created without a tap. The feed's offer goes away after two weeks; the listing page keeps it.
-- It asks for the **move-in date** (suggested from the listing's own), a day for the contract and deposit (optional), and for each member **whether they rent today and their notice period** (default three months), since two members may leave different homes. Members who share a home answer once.
-- The plan is a **shared checklist** at `/listings/[id]/move`, sorted by date: late, without a date, the coming week, later, done. A task has a title, a date, who does it (one member or both) and a note, and can be ticked, changed, added and removed. It is linked from the listing and shown at the top of the feed while it is active; there is no tab for it.
+- It asks for the **move-in date** (suggested from the listing's own), a day for the deposit (optional), and for each member **whether they rent today and their notice period** (default three months), since two members may leave different homes. Members who share a home answer once.
+- The plan is a **shared checklist** at `/listings/[id]/move`, sorted by date: late, the coming week, without a date, then month by month, and done, with the **move-in day** marked in its place. A task has a title, a date, who does it (one member or both) and a note, and can be ticked, changed, added and removed. A task for both can be taken with one tap ("I'll take it"), and once a task is the other member's the list can show only one's own and shared ones. A tick can be undone from a slip. The plan comes right under the key tag on the listing's page and at the top of the feed while it is active, with what is next: the member's own or a shared task before the other member's, whose name it says. There is no tab for it.
 - 🟡 Default starting tasks and dates, which the household can change:
 
 | Task | Date |
 | --- | --- |
 | Give notice on the current home (per rented home) | The last day of the month whose notice ends the lease at the first month-end that covers the move |
-| Read and sign the contract, pay the deposit | The day the member gave, otherwise none |
+| Pay the deposit and keep the contract | The day the member gave, otherwise none |
 | Book movers or a van | 6 weeks before moving in |
 | Electricity and grid, new and old | 5 weeks before (the old grid company often wants a month) |
 | Broadband | 4 weeks before |
@@ -412,10 +412,12 @@ The search ends with a signed contract, but the work does not: notice on the old
 | Hand in the keys, get the deposit back (per rented home) | The day after the lease ends |
 
 - **Notice** follows the usual rule for rentals: a lease ends at the first month-end at least the notice period after notice is given. When it is already too late to avoid paying for two homes, the task's date is the last day of the current month (any day of it ends the lease on the same day), and the plan says when the lease ends and for how many days both homes are paid for. A notice date set by hand outside the advised days is saved, but the form and the task say what it leads to. The text always says to **check the contract**, and that the dates are suggestions, not legal advice.
-- A suggested date that has already passed becomes today. **Changing the move-in date** moves every open task whose date nobody has changed by hand; once notice is given, that home's cleaning and keys stay where they are.
+- When the members leave **different homes**, the tasks say whose ("Clean your old home", "Clean Sam's old home"), also when the other member does it. Under the move-in date the plan says for how many days rent is paid for each old home too. When the old lease ends before the move, the cleaning says to ask for the new keys a few days early.
+- A suggested date that has already passed becomes today. What is counted back from the move-in day then says "as soon as you can" and is late only once they have moved in. **Changing the move-in date** moves every open task whose date nobody has changed by hand; once notice is given, that home's cleaning and keys stay where they are. The page says how many tasks moved and how many stayed.
 - 🟡 **Reminders** a week and a day before a task's date, to the member who does it or to both; for giving notice also two weeks before and on the day. They follow quiet hours, are sent once (`move_reminder`), and go out from the hourly run after the queue reminders. A done task, or a listing that is no longer signed, gives none.
 - **After the move**, when everything is done or two weeks have passed, each member is asked once whether the search is over. A yes turns off that member's own alerts, digest and vacancy page notices (7.4), and nothing else: reminders go on, nothing is deleted, and they are turned on again under Settings > Notifications, without a backlog.
-- When a member leaves the household, tasks for their own old home are removed and their other tasks become both members'. Removing the listing removes its plan, and the question says so.
+- When everything is done the plan says so and welcomes them home.
+- When a member leaves the household, tasks about their own old home are removed, whoever does them, and their other tasks become both members'. Removing the listing removes its plan, and the question says so.
 - When a form cannot be sent, for example without reception, the page stays as it is with what was typed, and a slip says that it was not saved.
 - Never personal identity numbers, account numbers, door codes or uploaded contracts.
 - Not included: comparing or ordering electricity, broadband or movers, and no commissions.
@@ -452,7 +454,7 @@ The search ends with a signed contract, but the work does not: notice on the old
 | `housing_queue` | household_id, user_id, landlord_id or name, url, joined_on, renew_every_months (null: never), last_renewed_on, note |
 | `queue_reminder` | queue_id, user_id, due_on, lead_days (30, 7, 0, −7), sent_at |
 | `move_plan` | household_id, listing_id (one plan per listing), move_in_on, created_by |
-| `move_task` | plan_id, household_id, kind (a starting task, or custom), title (null: the kind's own), due_on, due_changed, assignee_id (null: both), notice_months, note, done_at |
+| `move_task` | plan_id, household_id, kind (a starting task, or custom), title (null: the kind's own), due_on, due_changed, assignee_id (null: both), home_of (whose old home it is about), notice_months, note, done_at |
 | `move_reminder` | task_id, user_id, due_on, lead_days (14, 7, 1, 0), sent_at |
 | `scam_flag` | listing_id, reason, source (rule or user), created_by, created_at |
 | `setup_export` | household_id, token, payload (JSON), created_at |

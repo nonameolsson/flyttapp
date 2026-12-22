@@ -148,7 +148,7 @@ export function suggestedDate(
 	today: string
 ): string | null {
 	const { kind, notice_months: months } = task;
-	let day: string | null = null;
+	let day: string | null;
 	if (kind === 'notice' || kind === 'cleaning' || kind === 'keys') {
 		if (!months) return null;
 		const advice = noticeAdvice(moveIn, months, today);
@@ -156,14 +156,40 @@ export function suggestedDate(
 		// Clean on the day before the lease's last; the keys are due the day
 		// after it, by noon unless something else is agreed.
 		else day = addDays(advice.ends, kind === 'cleaning' ? -1 : 1);
-	} else if (kind !== 'contract' && kind !== 'custom') {
-		day = addDays(moveIn, DAYS_FROM_MOVE_IN[kind]);
+	} else {
+		day = usualDate(kind, moveIn);
 	}
 	return day !== null && day < today ? today : day;
 }
 
+/** The date a task counted from the move-in date has when there is time for it. */
+function usualDate(kind: MoveTaskKind, moveIn: string): string | null {
+	return kind in DAYS_FROM_MOVE_IN
+		? addDays(moveIn, DAYS_FROM_MOVE_IN[kind as keyof typeof DAYS_FROM_MOVE_IN])
+		: null;
+}
+
+/**
+ * A task whose usual date had passed when the plan was made or moved: it got
+ * that day's date instead. Nothing is missed until they move in, so the page
+ * says "as soon as you can" and does not call it late the next morning.
+ */
+export function isAsap(
+	task: Pick<MoveTaskRow, 'kind' | 'due_on' | 'due_changed'>,
+	moveIn: string
+): boolean {
+	const usual = usualDate(task.kind, moveIn);
+	return (
+		usual !== null &&
+		task.due_on !== null &&
+		!task.due_changed &&
+		usual < task.due_on &&
+		task.due_on < moveIn
+	);
+}
+
 /** A rented home someone leaves: whose it is (null: both members') and its notice period. */
-export type OldHome = { assignee_id: string | null; notice_months: number };
+export type OldHome = { home_of: string | null; notice_months: number };
 
 /** The tasks a new plan starts with. Each rented home has its own notice, cleaning and keys. */
 export function initialTasks(
@@ -173,14 +199,15 @@ export function initialTasks(
 	return MOVE_TASK_KINDS.flatMap((kind): NewMoveTask[] => {
 		if (kind === 'custom') return [];
 		if (kind === 'contract')
-			return [{ kind, due_on: contractOn, assignee_id: null, notice_months: null }];
-		const about: OldHome[] | [{ assignee_id: null; notice_months: null }] =
+			return [{ kind, due_on: contractOn, assignee_id: null, home_of: null, notice_months: null }];
+		const about: OldHome[] | [{ home_of: null; notice_months: null }] =
 			kind === 'notice' || kind === 'cleaning' || kind === 'keys'
 				? homes
-				: [{ assignee_id: null, notice_months: null }];
+				: [{ home_of: null, notice_months: null }];
 		return about.map((home) => ({
 			kind,
 			...home,
+			assignee_id: home.home_of,
 			due_on: suggestedDate({ kind, ...home }, moveIn, today)
 		}));
 	});
@@ -188,7 +215,7 @@ export function initialTasks(
 
 type Movable = Pick<
 	MoveTaskRow,
-	'id' | 'kind' | 'notice_months' | 'assignee_id' | 'due_on' | 'due_changed' | 'done_at'
+	'id' | 'kind' | 'notice_months' | 'home_of' | 'due_on' | 'due_changed' | 'done_at'
 >;
 
 /**
@@ -207,28 +234,61 @@ export function rescheduledDates(
 			(task.kind === 'cleaning' || task.kind === 'keys') &&
 			tasks.some(
 				(other) =>
-					other.kind === 'notice' &&
-					other.done_at !== null &&
-					other.assignee_id === task.assignee_id &&
-					other.notice_months === task.notice_months
+					other.kind === 'notice' && other.done_at !== null && other.home_of === task.home_of
 			);
 		if (settled) return [];
 		const due_on = suggestedDate(task, moveIn, today);
+		// Still "as soon as you can", from the day it became so.
+		if (due_on === today && task.due_on && task.due_on < today && isAsap(task, moveIn)) return [];
 		return due_on === null || due_on === task.due_on ? [] : [{ id: task.id, due_on }];
 	});
 }
 
-export const MOVE_GROUPS = ['late', 'undated', 'week', 'later', 'done'] as const;
-export type MoveGroup = (typeof MOVE_GROUPS)[number];
+/**
+ * For how long both homes are paid for after the move, per rented home whose
+ * lease runs on. Before notice is given it follows from the date it is planned
+ * for; after that, from the day the keys are due.
+ */
+export function doubleRent(
+	tasks: readonly Movable[],
+	moveIn: string,
+	today: string
+): { home_of: string | null; days: number; ends: string }[] {
+	return tasks.flatMap((task) => {
+		if (task.kind !== 'notice' || !task.notice_months) return [];
+		let ends: string;
+		if (task.done_at) {
+			const keys = tasks.find((t) => t.kind === 'keys' && t.home_of === task.home_of);
+			if (!keys?.due_on || keys.due_changed) return [];
+			ends = addDays(keys.due_on, -1);
+		} else if (task.due_changed && task.due_on) {
+			ends = leaseEnd(task.due_on < today ? today : task.due_on, task.notice_months);
+		} else {
+			ends = noticeAdvice(moveIn, task.notice_months, today).ends;
+		}
+		const days = daysBetween(moveIn, ends) + 1;
+		return days > 0 && ends >= today ? [{ home_of: task.home_of, days, ends }] : [];
+	});
+}
 
-type Dated = Pick<MoveTaskRow, 'id' | 'kind' | 'due_on' | 'done_at'>;
+export type MoveGroup = 'late' | 'week' | 'undated' | 'later' | 'done';
 
-export function groupOf(task: Pick<MoveTaskRow, 'due_on' | 'done_at'>, today: string): MoveGroup {
+type Dated = Pick<MoveTaskRow, 'id' | 'kind' | 'due_on' | 'due_changed' | 'done_at'>;
+
+export function groupOf(
+	task: Pick<MoveTaskRow, 'kind' | 'due_on' | 'due_changed' | 'done_at'>,
+	moveIn: string,
+	today: string
+): MoveGroup {
 	if (task.done_at) return 'done';
 	if (!task.due_on) return 'undated';
+	// "As soon as you can" is late first when they have moved in without it.
+	if (isAsap(task, moveIn)) return moveIn < today ? 'late' : 'week';
 	if (task.due_on < today) return 'late';
-	return daysBetween(today, task.due_on) < 7 ? 'week' : 'later';
+	return isThisWeek(task.due_on, today) ? 'week' : 'later';
 }
+
+const isThisWeek = (day: string, today: string) => daysBetween(today, day) < 7;
 
 function byDate(a: Dated, b: Dated): number {
 	return (
@@ -238,22 +298,69 @@ function byDate(a: Dated, b: Dated): number {
 	);
 }
 
-/** The checklist by date: late, without a date, the coming week, later and done; empty groups left out. */
+export type TaskGroup<T> = {
+	/** The group, or for later tasks their month ("2027-02"). */
+	key: string;
+	group: MoveGroup;
+	month: string | null;
+	tasks: T[];
+	/** Where among the tasks the move-in day comes, in the one group it falls in. */
+	moveInAt: number | null;
+};
+
+/**
+ * The checklist as the page shows it: late, the coming week, without a date,
+ * then one group per month, and done. The move-in day has its place among
+ * them until it has passed or all is done. Empty groups are left out.
+ */
 export function groupTasks<T extends Dated>(
 	tasks: readonly T[],
+	moveIn: string,
 	today: string
-): { group: MoveGroup; tasks: T[] }[] {
-	return MOVE_GROUPS.map((group) => ({
-		group,
-		tasks: tasks.filter((task) => groupOf(task, today) === group).sort(byDate)
-	})).filter((entry) => entry.tasks.length > 0);
+): TaskGroup<T>[] {
+	const sorted = [...tasks].sort(byDate);
+	const inGroup = (group: MoveGroup) =>
+		sorted.filter((task) => groupOf(task, moveIn, today) === group);
+	const ahead = tasks.some((task) => !task.done_at) && moveIn >= today;
+	const inWeek = ahead && isThisWeek(moveIn, today);
+
+	const later = inGroup('later');
+	const monthOf = (day: string | null) => (day ?? '').slice(0, 7);
+	const months = new Set(later.map((task) => monthOf(task.due_on)));
+	if (ahead && !inWeek) months.add(monthOf(moveIn));
+
+	const entry = (group: MoveGroup, list: T[], month: string | null, hasMoveIn: boolean) => {
+		// Before that day's own tasks: they are done once you have the keys.
+		const at = list.findIndex((task) => (task.due_on ?? '') >= moveIn);
+		return {
+			key: month ?? group,
+			group,
+			month,
+			tasks: list,
+			moveInAt: hasMoveIn ? (at === -1 ? list.length : at) : null
+		};
+	};
+	return [
+		entry('late', inGroup('late'), null, false),
+		entry('week', inGroup('week'), null, inWeek),
+		entry('undated', inGroup('undated'), null, false),
+		...[...months].sort().map((month) =>
+			entry(
+				'later',
+				later.filter((task) => monthOf(task.due_on) === month),
+				month,
+				ahead && !inWeek && month === monthOf(moveIn)
+			)
+		),
+		entry('done', inGroup('done'), null, false)
+	].filter((group) => group.tasks.length > 0 || group.moveInAt !== null);
 }
 
 export type PlanState = {
 	done: number;
 	total: number;
 	late: number;
-	/** The open task whose date comes first. */
+	/** The open task whose date comes first, before the other member's own when `me` is given. */
 	next: { id: string; due_on: string } | null;
 	/** Everything is done, or two weeks have passed since the move. */
 	over: boolean;
@@ -261,17 +368,24 @@ export type PlanState = {
 	active: boolean;
 };
 
-export function planState(tasks: readonly Dated[], moveIn: string, today: string): PlanState {
+export function planState(
+	tasks: readonly (Dated & Pick<MoveTaskRow, 'assignee_id'>)[],
+	moveIn: string,
+	today: string,
+	me: string | null = null
+): PlanState {
 	const open = tasks.filter((task) => !task.done_at);
 	const dated = open
-		.filter((task): task is Dated & { due_on: string } => task.due_on !== null)
+		.filter((task): task is (typeof open)[number] & { due_on: string } => task.due_on !== null)
 		.sort(byDate);
+	const next =
+		dated.find((task) => me === null || !task.assignee_id || task.assignee_id === me) ?? dated[0];
 	const settled = daysBetween(moveIn, today) >= SEARCH_QUESTION_DAYS;
 	return {
 		done: tasks.length - open.length,
 		total: tasks.length,
-		late: dated.filter((task) => task.due_on < today).length,
-		next: dated[0] ? { id: dated[0].id, due_on: dated[0].due_on } : null,
+		late: dated.filter((task) => groupOf(task, moveIn, today) === 'late').length,
+		next: next ? { id: next.id, due_on: next.due_on } : null,
 		over: (tasks.length > 0 && open.length === 0) || settled,
 		// The old lease can run on for months: a plan stays while something is
 		// ahead, but one that was left half ticked does not stay for ever.
@@ -295,10 +409,44 @@ const titles: Record<Exclude<MoveTaskKind, 'custom'>, typeof m.move_task_notice>
 	keys: m.move_task_keys
 };
 
-/** The task's title: the member's own, or its kind's in the reader's language. */
-export function taskTitle(task: Pick<MoveTaskRow, 'kind' | 'title'>, language: Language): string {
-	if (task.title) return task.title;
-	return task.kind === 'custom' ? '' : titles[task.kind]({}, { locale: language });
+const mine: Partial<Record<MoveTaskKind, typeof m.move_task_notice_mine>> = {
+	notice: m.move_task_notice_mine,
+	cleaning: m.move_task_cleaning_mine,
+	keys: m.move_task_keys_mine
+};
+const theirs: Partial<Record<MoveTaskKind, typeof m.move_task_notice_theirs>> = {
+	notice: m.move_task_notice_theirs,
+	cleaning: m.move_task_cleaning_theirs,
+	keys: m.move_task_keys_theirs
+};
+
+/** Who reads a title, and the members' names by id: an old home is "yours" or named. */
+export type Reader = { me: string; names: Readonly<Record<string, string>> };
+
+/** "Sams", "Alex" and "Sam's", "Alex's". Without a name, what stands before the @. */
+export function genitive(name: string, language: Language): string {
+	const short = name.split('@')[0];
+	if (language === 'en') return `${short}'s`;
+	return /[sxz]$/i.test(short) ? short : `${short}s`;
+}
+
+/**
+ * The task's title: the member's own, or its kind's in the reader's language.
+ * When the members leave different homes, it says whose.
+ */
+export function taskTitle(
+	task: Pick<MoveTaskRow, 'kind' | 'title' | 'home_of'>,
+	language: Language,
+	{ me, names }: Reader
+): string {
+	const { kind, title, home_of } = task;
+	if (title) return title;
+	if (kind === 'custom') return '';
+	const locale = { locale: language };
+	if (home_of === me && mine[kind]) return mine[kind]({}, locale);
+	const name = home_of && names[home_of];
+	if (name && theirs[kind]) return theirs[kind]({ owner: genitive(name, language) }, locale);
+	return titles[kind]({}, locale);
 }
 
 // ---------------------------------------------------------------------------
@@ -358,7 +506,7 @@ export function parsePlanForm(
 		if (months < 1 || months > MAX_NOTICE_MONTHS) badNotice.push(id);
 		else
 			homes.push({
-				assignee_id: shared || members.length === 1 ? null : id,
+				home_of: shared || members.length === 1 ? null : id,
 				notice_months: months
 			});
 	}
@@ -387,8 +535,9 @@ export type TaskErrors = {
 
 /**
  * The form that adds or edits a task. With `current`, a title left as the
- * app's own stays the app's (so each member reads it in their language), and
- * a changed date is marked as set by hand.
+ * app's own (which the form sends along as `app_title`) stays the app's, so
+ * each member reads it in their language, and a changed date is marked as set
+ * by hand.
  */
 export function parseTaskForm(
 	form: FormData,
@@ -399,10 +548,7 @@ export function parseTaskForm(
 	const kind = current?.kind ?? 'custom';
 
 	const typed = formText(form, 'title');
-	const own =
-		kind !== 'custom' &&
-		(typed === '' ||
-			(['sv', 'en'] as const).some((l) => taskTitle({ kind, title: null }, l) === typed));
+	const own = kind !== 'custom' && (typed === '' || typed === formText(form, 'app_title'));
 	const title = own ? null : typed;
 	if (title === '') errors.title = 'required';
 	else if (title && title.length > MAX_MOVE_TITLE) errors.title = 'too_long';
@@ -449,15 +595,24 @@ type DueTask = PendingMoveReminderRecipient['tasks'][number];
  * The notifications for a member's due tasks, in their language. Several lead
  * times that came at once are one notification; many tasks become a summary.
  */
-export function moveReminderNotices(tasks: readonly DueTask[], language: Language): Notice[] {
+export function moveReminderNotices(
+	tasks: readonly DueTask[],
+	language: Language,
+	me: string
+): Notice[] {
 	const locale = { locale: language };
+	const titleOf = (task: DueTask) =>
+		taskTitle(task, language, {
+			me,
+			names: task.home_of && task.home_name ? { [task.home_of]: task.home_name } : {}
+		});
 	if (tasks.length > MAX_SINGLE_MOVE_REMINDERS) {
 		const first = tasks[0];
 		return [
 			{
 				title: m.move_reminder_summary_title({ count: tasks.length }, locale),
 				body: m.move_reminder_summary_body(
-					{ task: taskTitle(first, language), date: formatQueueDate(first.due_on, language) },
+					{ task: titleOf(first), date: formatQueueDate(first.due_on, language) },
 					locale
 				),
 				url: movePlanPath(first.listing_id),
@@ -470,7 +625,7 @@ export function moveReminderNotices(tasks: readonly DueTask[], language: Languag
 	return tasks.map((task) => {
 		const date = formatQueueDate(task.due_on, language);
 		return {
-			title: taskTitle(task, language),
+			title: titleOf(task),
 			body:
 				task.kind === 'notice'
 					? m.move_reminder_notice_body({ date }, locale)

@@ -30,6 +30,8 @@ function recipient(
 				kind: 'notice',
 				title: null,
 				due_on: '2027-01-31',
+				home_of: null,
+				home_name: null,
 				listing_id: 'home-1',
 				lead_days: [14]
 			}
