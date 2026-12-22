@@ -493,6 +493,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   A table with personal data also goes into `public.export_my_data()` (the
   member's data download, spec 10).
 - Paraglide loads its plugins from cdn.jsdelivr.net at build time.
+- Date and time fields have no native look (`appearance: none` in `src/app.css`):
+  iPhone sizes its own ones without padding and border, so they leave the card,
+  and Chromium does not show it.
 
 ## Spec conventions
 

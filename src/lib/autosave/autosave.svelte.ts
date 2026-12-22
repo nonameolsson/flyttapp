@@ -13,6 +13,9 @@ type Options = {
 	onResult?: (result: ActionResult) => boolean | void | Promise<boolean | void>;
 };
 
+/** A save without an answer for this long has failed: no reception, most often. */
+const ANSWER_MS = 20_000;
+
 /** Fields that never save on their own: passwords, and anything marked so. */
 function skips(target: EventTarget | null): boolean {
 	return (
@@ -123,15 +126,24 @@ export class Autosave {
 	}
 
 	/** For `use:enhance`. */
-	submit: SubmitFunction = ({ formElement }) => {
+	submit: SubmitFunction = ({ formElement, controller }) => {
 		this.#form ??= formElement;
 		this.#running = true;
 		this.#typing = false;
 		this.status = 'saving';
 		this.fresh = false;
 		const path = location.pathname;
+		// An aborted request gives no answer to act on, so say here that it failed.
+		// Trying again sends the whole form, with what was changed meanwhile.
+		const giveUp = setTimeout(() => {
+			controller.abort();
+			this.#running = false;
+			this.#queued = false;
+			this.status = 'failed';
+		}, ANSWER_MS);
 
 		return async ({ result, update }) => {
+			clearTimeout(giveUp);
 			this.#running = false;
 			// The user has moved to another page: don't pull them back with the answer.
 			if (location.pathname !== path) return;
