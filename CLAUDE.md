@@ -112,6 +112,16 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/hooks.server.ts`: language (Paraglide), the Supabase client per request,
   and the login guard. Public paths are listed in `src/lib/auth.ts`.
 - `src/lib/server/`: server-only code (Supabase clients, locale cookie).
+- `src/lib/rent-comparison.ts`: a listing's rent per m² beside that of similar
+  homes (spec 7.2). `private.comparable_rent()` decides what is alike and counts
+  fetched homes of every household, each once, never entered or pasted ones
+  (the low-rent warning of issue #21 is to use it too); members get only the
+  median, the quartiles and the count (`rent_comparison()`), and the
+  household's own alike homes from `similar_listings()`, which repeats the
+  rule: change both together. `listing.municipality` is filled by a trigger
+  from the town table. The listing page's two rows are `RentComparison.svelte`
+  and `RentRules.svelte` (which rent rule applies to a second-hand home; read
+  the laws before changing it).
 - `src/lib/server/sources/`: one adapter per listing source, mapping into the
   common listing model; `index.ts` runs them for `/api/fetch-listings` once per
   distinct area key and saves each household's share through the
@@ -505,6 +515,13 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `nonameolsson/laws-of-ux` (1.0.0, commit `b0dca63`), committed because cloud
   sessions do not load plugin marketplaces from `settings.json`. Change it
   there and copy it again, don't edit it here.
+  `skills/web-design-guidelines/` (`/web-design-guidelines <files>`) checks UI
+  code against Vercel's Web Interface Guidelines and lists findings by line.
+  Vendored from `vercel-labs/agent-skills`, pinned in `skills-lock.json`;
+  to refresh it, add it again with `npx skills add vercel-labs/agent-skills`
+  (`--skill web-design-guidelines --agent claude-code --copy`), don't edit
+  it by hand. Where its rules differ from the spec or DESIGN.md (Title Case
+  headings, page zoom), the spec and DESIGN.md win.
 - `.mcp.json`: the Supabase (read-only, this project) and Vercel MCP servers
   for Claude Code; sign in with `/mcp`. Holds no secrets.
 - `supabase/`: migrations, email templates, local config and SQL tests; see
