@@ -77,9 +77,20 @@ export function attentionItems(input: AttentionInput, now: Date): AttentionItem[
 		.map((kind) => ({ kind, ...KINDS[kind], count: counts[kind] }));
 }
 
-/** How many things wait in one admin section, for its place in the menu. */
+/**
+ * How many things wait in one admin section, for its place in the menu. The
+ * overview lists them all, so its own count is the lines there.
+ */
 export function attentionCount(items: AttentionItem[], route: string): number {
+	if (route === '/(app)/admin') return items.length;
 	return items.filter((item) => item.route === route).reduce((sum, item) => sum + item.count, 0);
+}
+
+/** Whether a section only has ordinary work waiting: its count is not red then. */
+export function onlyTodos(items: AttentionItem[], route: string): boolean {
+	return items
+		.filter((item) => route === '/(app)/admin' || item.route === route)
+		.every((item) => item.level === 'todo');
 }
 
 /** The parts of the admin overview that are read on their own and can fail on their own. */

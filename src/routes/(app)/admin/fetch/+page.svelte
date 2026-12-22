@@ -1,26 +1,18 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { adminTime } from '#lib/admin-dates.ts';
+	import { AdminForms } from '#lib/admin-forms.svelte.ts';
 	import { sourceLabel } from '#lib/listings/labels.ts';
 	import { latestByStage, skippedReason } from '#lib/job-runs.ts';
 	import { stageErrorText, stageLabel } from '#lib/stage-errors.ts';
 	import { fetchErrorKind, type FetchErrorKind, type SourceState } from '#lib/source-status.ts';
 	import { scrollable } from '#lib/scrollable.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { FetchedSourceName } from '#lib/supabase/database.types.ts';
+	import RunError from '../RunError.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
-
-	const locale = $derived(getLocale() === 'sv' ? 'sv-SE' : 'en-GB');
-	const formatTime = (iso: string) =>
-		new Date(iso).toLocaleString(locale, {
-			day: 'numeric',
-			month: 'numeric',
-			hour: '2-digit',
-			minute: '2-digit',
-			timeZone: 'Europe/Stockholm'
-		});
 
 	const landlordNames = $derived(new Map(data.landlords.map((l) => [l.id, l.name])));
 	const source = (name: string) =>
@@ -67,25 +59,15 @@
 	/** Sources that can be paused: every known one not already paused. */
 	const pausable = $derived(data.sources.filter((name) => !pausedNames.has(name)));
 
-	let running = $state(false);
-	/** The pause or resume form whose request is running. */
-	let pending = $state<string | null>(null);
+	const forms = new AdminForms();
 
-	const pausing =
-		(key: string): SubmitFunction =>
-		() => {
-			pending = key;
-			return async ({ update }) => {
-				await update();
-				pending = null;
-			};
-		};
-
-	const submitting: SubmitFunction = () => {
-		running = true;
-		return async ({ update }) => {
-			await update({ reset: false });
-			running = false;
+	/** The card whose form was sent, where its answer is shown. */
+	let from = $state<'status' | 'own'>('own');
+	const sent = (place: typeof from, key: string, reset = false): SubmitFunction => {
+		const submit = forms.submit(key, { reset });
+		return (input) => {
+			from = place;
+			return submit(input);
 		};
 	};
 </script>
@@ -94,11 +76,83 @@
 	<title>{m.admin_nav_fetch()} · {m.admin_title()} · {m.app_name()}</title>
 </svelte:head>
 
+{#snippet fetchAnswer()}
+	{#if form && 'fetchError' in form && form.fetchError}
+		{@const kind = fetchErrorKind(form.fetchError)}
+		<div role="alert" data-answer>
+			<RunError title={errorTitle[kind]()} raw={form.fetchError} />
+			<p class="small">{errorFix(kind, form.fetchSource ?? '–')}</p>
+		</div>
+	{/if}
+	{#if form && 'fetched' in form && form.fetched}
+		<div role="status" data-answer>
+			<p class="success">{m.admin_fetch_done({ seconds: form.fetched.seconds })}</p>
+			{#if form.fetched.results.length === 0}
+				<p class="muted">{m.admin_fetch_nothing()}</p>
+			{:else}
+				<div class="table-wrap" {@attach scrollable}>
+					<table class="admin-table">
+						<thead>
+							<tr>
+								<th scope="col">{m.admin_col_source()}</th>
+								<th scope="col">{m.admin_col_found()}</th>
+								<th scope="col">{m.admin_col_new()}</th>
+								<th scope="col">{m.admin_col_result()}</th>
+							</tr>
+						</thead>
+						<tbody>
+							{#each form.fetched.results as result (result.source)}
+								<tr>
+									<th scope="row">{source(result.source)}</th>
+									<td class="figure">{result.found}</td>
+									<td class="figure">{result.new}</td>
+									<td>
+										{#if result.error}
+											<RunError
+												title={errorTitle[fetchErrorKind(result.error)]()}
+												raw={result.error}
+											/>
+										{:else if result.paused}
+											<span class="muted">{m.admin_paused_short()}</span>
+										{:else if result.skipped}
+											<span class="muted">{m.admin_skipped({ reason: result.skipped })}</span>
+										{:else}
+											<span class="success">{m.admin_ok()}</span>
+										{/if}
+									</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			{/if}
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet pauseAnswer()}
+	{#if form && 'pauseError' in form}
+		<p class="error" role="alert" data-answer>{m.error_generic()}</p>
+	{:else if form && 'paused' in form && form.paused}
+		<p class="success" role="status" data-answer>
+			{m.admin_paused_done({ source: source(form.paused) })}
+		</p>
+	{:else if form && 'resumed' in form && form.resumed}
+		<p class="success" role="status" data-answer>
+			{m.admin_resumed_done({ source: source(form.resumed) })}
+		</p>
+	{/if}
+{/snippet}
+
 <h1>{m.admin_nav_fetch()}</h1>
 
 <section class="card" aria-labelledby="admin-status">
 	<h2 id="admin-status">{m.admin_status_title()}</h2>
 	<p class="muted small">{m.admin_status_hint()}</p>
+	{#if from === 'status'}
+		{@render fetchAnswer()}
+		{@render pauseAnswer()}
+	{/if}
 	{#if !data.sourceStatus}
 		<p class="muted">{m.admin_status_empty()}</p>
 	{:else}
@@ -128,7 +182,7 @@
 								</span>
 							</td>
 							<td class="nowrap">
-								{status.lastOkAt ? formatTime(status.lastOkAt) : m.admin_last_ok_never()}
+								{status.lastOkAt ? adminTime(status.lastOkAt) : m.admin_last_ok_never()}
 							</td>
 						</tr>
 						{#if explained && status.kind}
@@ -140,7 +194,7 @@
 											<p class="small muted">
 												{m.admin_failing_streak({
 													count: status.failuresInRow,
-													since: formatTime(status.failingSince)
+													since: adminTime(status.failingSince)
 												})}
 											</p>
 										{/if}
@@ -148,6 +202,44 @@
 											<strong>{m.admin_error_fix()}:</strong>
 											{errorFix(status.kind, status.source)}
 										</p>
+										{#if pausable.includes(status.source)}
+											{@const name = source(status.source)}
+											<div class="row-actions">
+												<form
+													method="POST"
+													action="?/pause"
+													use:enhance={sent('status', `pause-${status.source}`)}
+													class="inline"
+												>
+													<input type="hidden" name="source" value={status.source} />
+													<button
+														type="submit"
+														class="secondary"
+														disabled={forms.pending === `pause-${status.source}`}
+													>
+														{m.admin_pause_named({ source: name })}
+													</button>
+												</form>
+												<form
+													method="POST"
+													action="?/fetch"
+													use:enhance={sent('status', `fetch-${status.source}`)}
+													class="inline"
+												>
+													<input type="hidden" name="source" value={status.source} />
+													<button
+														type="submit"
+														class="secondary"
+														disabled={forms.pending === `fetch-${status.source}`}
+														aria-label={m.admin_fetch_again_named({ source: name })}
+													>
+														{forms.pending === `fetch-${status.source}`
+															? m.admin_fetch_running()
+															: m.admin_fetch_again()}
+													</button>
+												</form>
+											</div>
+										{/if}
 									{:else}
 										<p class="small muted">{m.admin_unused_note()}</p>
 									{/if}
@@ -185,7 +277,7 @@
 						{@const skipped = skippedReason(row)}
 						<tr class:has-detail={!!row.errors}>
 							<th scope="row">{stageLabel[row.stage]()}</th>
-							<td class="nowrap">{formatTime(row.started_at)}</td>
+							<td class="nowrap">{adminTime(row.started_at)}</td>
 							<td>
 								{#if row.errors}
 									<span class="state error">{m.admin_state_failing()}</span>
@@ -221,7 +313,7 @@
 
 <section class="card" aria-labelledby="admin-fetch">
 	<h2 id="admin-fetch">{m.admin_fetch_title()}</h2>
-	<form method="POST" action="?/fetch" use:enhance={submitting} class="run-form">
+	<form method="POST" action="?/fetch" use:enhance={sent('own', 'fetch')} class="run-form">
 		<label>
 			{m.admin_fetch_source()}
 			<select name="source">
@@ -233,66 +325,23 @@
 				{/each}
 			</select>
 		</label>
-		<button type="submit" disabled={running}>
-			{running ? m.admin_fetch_running() : m.admin_fetch_run()}
+		<button type="submit" disabled={forms.pending === 'fetch'}>
+			{forms.pending === 'fetch' ? m.admin_fetch_running() : m.admin_fetch_run()}
 		</button>
 	</form>
 	<p class="muted small">{m.admin_fetch_hint()}</p>
-	{#if form && 'fetchError' in form && form.fetchError}
-		<p class="error" role="alert">{form.fetchError}</p>
-	{/if}
-	{#if form && 'fetched' in form && form.fetched}
-		<div role="status">
-			<p class="success">{m.admin_fetch_done({ seconds: form.fetched.seconds })}</p>
-			{#if form.fetched.results.length === 0}
-				<p class="muted">{m.admin_fetch_nothing()}</p>
-			{:else}
-				<div class="table-wrap" {@attach scrollable}>
-					<table class="admin-table">
-						<thead>
-							<tr>
-								<th scope="col">{m.admin_col_source()}</th>
-								<th scope="col">{m.admin_col_found()}</th>
-								<th scope="col">{m.admin_col_new()}</th>
-								<th scope="col">{m.admin_col_result()}</th>
-							</tr>
-						</thead>
-						<tbody>
-							{#each form.fetched.results as result (result.source)}
-								<tr>
-									<th scope="row">{source(result.source)}</th>
-									<td class="figure">{result.found}</td>
-									<td class="figure">{result.new}</td>
-									<td>
-										{#if result.error}
-											<span class="error">{errorTitle[fetchErrorKind(result.error)]()}</span>
-											<span class="raw muted small">{result.error}</span>
-										{:else if result.paused}
-											<span class="muted">{m.admin_paused_short()}</span>
-										{:else if result.skipped}
-											<span class="muted">{m.admin_skipped({ reason: result.skipped })}</span>
-										{:else}
-											<span class="success">{m.admin_ok()}</span>
-										{/if}
-									</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
-			{/if}
-		</div>
-	{/if}
+	{#if from === 'own'}{@render fetchAnswer()}{/if}
 </section>
 
 <section class="card" aria-labelledby="admin-pause">
 	<h2 id="admin-pause">{m.admin_pause_title()}</h2>
 	<p class="muted small">{m.admin_pause_hint()}</p>
 	{#if pausable.length > 0}
-		<form method="POST" action="?/pause" use:enhance={pausing('pause')} class="run-form">
+		<form method="POST" action="?/pause" use:enhance={sent('own', 'pause', true)} class="run-form">
 			<label>
 				{m.admin_fetch_source()}
 				<select name="source" required>
+					<option value="">{m.admin_pause_choose()}</option>
 					{#each pausable as name (name)}
 						<option value={name}>{source(name)}</option>
 					{/each}
@@ -302,16 +351,10 @@
 				{m.admin_pause_reason()}
 				<input name="reason" maxlength="500" autocomplete="off" />
 			</label>
-			<button type="submit" disabled={pending === 'pause'}>{m.admin_pause_button()}</button>
+			<button type="submit" disabled={forms.pending === 'pause'}>{m.admin_pause_button()}</button>
 		</form>
 	{/if}
-	{#if form && 'pauseError' in form}
-		<p class="error" role="alert">{m.error_generic()}</p>
-	{:else if form && 'paused' in form && form.paused}
-		<p class="success" role="status">{m.admin_paused_done({ source: source(form.paused) })}</p>
-	{:else if form && 'resumed' in form && form.resumed}
-		<p class="success" role="status">{m.admin_resumed_done({ source: source(form.resumed) })}</p>
-	{/if}
+	{#if from === 'own'}{@render pauseAnswer()}{/if}
 	{#if data.paused.length === 0}
 		<p class="muted">{m.admin_paused_none()}</p>
 	{:else}
@@ -329,15 +372,19 @@
 					{#each data.paused as pause (pause.source)}
 						<tr>
 							<th scope="row">{source(pause.source)}</th>
-							<td class="nowrap">{formatTime(pause.paused_at)}</td>
+							<td class="nowrap">{adminTime(pause.paused_at)}</td>
 							<td>{pause.reason ?? '–'}</td>
 							<td>
-								<form method="POST" action="?/resume" use:enhance={pausing(pause.source)}>
+								<form
+									method="POST"
+									action="?/resume"
+									use:enhance={sent('own', `resume-${pause.source}`)}
+								>
 									<input type="hidden" name="source" value={pause.source} />
 									<button
 										type="submit"
 										class="secondary"
-										disabled={pending === pause.source}
+										disabled={forms.pending === `resume-${pause.source}`}
 										aria-label={m.admin_resume_label({ source: source(pause.source) })}
 									>
 										{m.admin_resume_button()}
@@ -363,22 +410,19 @@
 					<tr>
 						<th scope="col">{m.admin_col_time()}</th>
 						<th scope="col">{m.admin_col_source()}</th>
+						<th scope="col">{m.admin_col_result()}</th>
 						<th scope="col">{m.admin_col_found()}</th>
 						<th scope="col">{m.admin_col_new()}</th>
-						<th scope="col">{m.admin_col_result()}</th>
 					</tr>
 				</thead>
 				<tbody>
 					{#each data.scrapeRuns as run (run.id)}
 						<tr>
-							<td class="nowrap">{formatTime(run.started_at)}</td>
+							<td class="nowrap">{adminTime(run.started_at)}</td>
 							<th scope="row">{source(run.source)}</th>
-							<td class="figure">{run.found ?? '–'}</td>
-							<td class="figure">{run.new ?? '–'}</td>
 							<td>
 								{#if run.errors}
-									<span class="error">{errorTitle[fetchErrorKind(run.errors)]()}</span>
-									<span class="raw muted small">{run.errors}</span>
+									<RunError title={errorTitle[fetchErrorKind(run.errors)]()} raw={run.errors} />
 								{:else if run.skipped === 'paused'}
 									<span class="muted">{m.admin_paused_short()}</span>
 								{:else if run.found === null}
@@ -387,6 +431,8 @@
 									<span class="success">{m.admin_ok()}</span>
 								{/if}
 							</td>
+							<td class="figure">{run.found ?? '–'}</td>
+							<td class="figure">{run.new ?? '–'}</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -433,17 +479,14 @@
 		white-space: pre-wrap;
 	}
 
-	/* A failed run's result keeps whole words; the table scrolls on a phone instead. */
-	.admin-table td:has(> .raw) {
-		min-width: 12rem;
+	.admin-table button {
+		white-space: nowrap;
 	}
 
-	.admin-table td:has(> .raw) .error,
-	.raw {
-		overflow-wrap: break-word;
-	}
-
-	.raw {
-		display: block;
+	.row-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin-block: 0.5rem 0.25rem;
 	}
 </style>

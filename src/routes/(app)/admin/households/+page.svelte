@@ -1,29 +1,24 @@
+<script lang="ts" module>
+	/** What is typed under "Starta ett hushåll": kept while the admin looks at another section. */
+	const draft = $state({ name: '', email: '' });
+</script>
+
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { adminTime } from '#lib/admin-dates.ts';
+	import { AdminForms } from '#lib/admin-forms.svelte.ts';
 	import { invitationAgeDays, isStaleInvitation } from '#lib/admin.ts';
-	import { fetchText } from '#lib/landlords.ts';
+	import { areaFromRow } from '#lib/area.ts';
 	import { sourceLabel } from '#lib/listings/labels.ts';
-	import { confirmed, kept } from '#lib/optimistic/optimistic.svelte.ts';
+	import { confirmed } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { AdminHousehold, FetchedSourceName } from '#lib/supabase/database.types.ts';
+	import AreaForm from '../../search/AreaForm.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
-
-	type AdminArea = AdminHousehold['areas'][number];
-
-	const locale = $derived(getLocale() === 'sv' ? 'sv-SE' : 'en-GB');
-	const formatTime = (iso: string | null) =>
-		iso
-			? new Date(iso).toLocaleString(locale, {
-					dateStyle: 'short',
-					timeStyle: 'short',
-					timeZone: 'Europe/Stockholm'
-				})
-			: '–';
 
 	const landlordNames = $derived(new Map(data.landlords.map((l) => [l.id, l.name])));
 	const source = (name: string) =>
@@ -35,91 +30,107 @@
 		data.invitations.filter((invitation) => invitation.household_id === household);
 	const waitingEmails = $derived(new Set(data.invitations.map((i) => i.email)));
 
-	/** The form whose request is running: its button is disabled until the answer comes back. */
-	let pending = $state<string | null>(null);
+	const forms = new AdminForms();
 
-	/** Forms opened so far. A closed one is not on the page at all: each lists every
-	 * landlord (about 200), twice per household or more. */
+	/** Forms opened so far. A closed one is not on the page at all: there are
+	 * two or more per household. */
 	const opened = new SvelteSet<string>();
 
-	function submitting(key: string): SubmitFunction {
+	/** Counts saved new areas, so the form starts afresh after each. */
+	let added = $state(0);
+
+	/** Finds a household among many by its name, a member or a town. */
+	let query = $state('');
+	const shown = $derived.by(() => {
+		const q = query.trim().toLowerCase();
+		if (q === '') return data.households;
+		return data.households.filter((h) =>
+			[
+				h.name,
+				...h.members.flatMap((p) => [p.email, p.display_name]),
+				...h.areas.map((a) => a.name)
+			]
+				.concat(waitingFor(h.id).map((i) => i.email))
+				.some((text) => text?.toLowerCase().includes(q))
+		);
+	});
+
+	/** Saves an area; asks first when the form's own "Ta bort" was pressed. */
+	function savingArea(household: AdminHousehold, key: string, name = ''): SubmitFunction {
+		const submit = forms.submit(key);
 		return async (input) => {
-			pending = key;
-			const done = await kept({ reset: false })(input);
+			if (input.action.search.includes('removeArea')) {
+				return confirmed(
+					() => m.admin_area_remove_confirm({ name, household: household.name }),
+					submit
+				)(input);
+			}
+			const done = await submit(input);
 			return async (answer) => {
+				if (answer.result.type === 'success' && !name) added += 1;
 				await done?.(answer);
-				pending = null;
 			};
 		};
 	}
 
-	/** The answer stands at the end of the page, often below the screen: go to it. */
-	function creating(key: string): SubmitFunction {
-		return async (input) => {
-			const done = await submitting(key)(input);
-			return async (answer) => {
-				await done?.(answer);
-				if (answer.result.type === 'error') return;
-				await tick();
-				created?.focus({ preventScroll: true });
-				created?.scrollIntoView({ block: 'center' });
-			};
+	/** A few households need no search. */
+	const FILTER_FROM = 5;
+
+	/** The start form stands open while something is typed in it. */
+	let startOpen = $state(untrack(() => draft.name !== '' || draft.email !== ''));
+	/** Whether the last household was started for an account in the list at the end. */
+	let fromAccount = $state(false);
+
+	/** Starts a household from the form at the top, whose fields empty once it worked. */
+	const starting: SubmitFunction = async (input) => {
+		fromAccount = false;
+		const done = await forms.submit('create', { show: true })(input);
+		return async (answer) => {
+			await done?.(answer);
+			if (answer.result.type === 'success') Object.assign(draft, { name: '', email: '' });
+		};
+	};
+
+	/** What came back for one area's form, if this answer is about it. */
+	function answerFor(household: string, area: string) {
+		if (!form || !('areaValues' in form) || form.household !== household || form.area !== area) {
+			return { values: null, errors: {}, formError: null };
+		}
+		return {
+			values: form.areaValues ?? null,
+			errors: form.areaErrors ?? {},
+			formError: ('areaError' in form && form.areaError) || null
 		};
 	}
-	let created = $state<HTMLElement>();
+	const townOf = (id: number | null | undefined) =>
+		data.towns.find((town) => town.id === id) ?? null;
 </script>
 
-{#snippet areaFields(area?: AdminArea)}
-	<div class="row">
-		<label>
-			{m.area_name_label()}
-			<input name="name" maxlength="100" required value={area?.name ?? ''} />
-		</label>
-		<label>
-			{m.area_center_label()}
-			<input
-				name="center"
-				inputmode="decimal"
-				placeholder="55.5565, 14.3532"
-				required
-				value={area ? `${area.center_lat}, ${area.center_lng}` : ''}
-			/>
-		</label>
-	</div>
-	<label class="checkbox">
-		<input type="checkbox" name="qasa" checked={area ? area.qasa_area !== null : true} />
-		{m.area_qasa_label()}
-	</label>
-	<label>
-		{m.area_qasa_area_label()}
-		<input
-			name="qasa_area"
-			maxlength="103"
-			placeholder="se/…"
-			value={area?.qasa_area ?? ''}
-			autocapitalize="off"
-			spellcheck="false"
-		/>
-	</label>
-	{#each data.landlords as landlord (landlord.id)}
-		<label class="checkbox">
-			<input
-				type="checkbox"
-				name="landlords"
-				value={landlord.id}
-				checked={area?.landlords.includes(landlord.id) ?? false}
-			/>
-			<span>
-				{m.area_landlord_option({
-					landlord: landlord.name,
-					municipality: landlord.municipality
-				})}
-				<span class="muted small">
-					· {fetchText(landlord)}
-				</span>
-			</span>
-		</label>
-	{/each}
+{#snippet areaForm(household: AdminHousehold, area: AdminHousehold['areas'][number] | null)}
+	{@const key = area ? `edit-${area.id}` : `add-${household.id}`}
+	{@const answer = answerFor(household.id, area?.id ?? 'new')}
+	<AreaForm
+		area={area && areaFromRow(area)}
+		town={townOf(area?.town_id)}
+		catalog={data.landlords}
+		{...answer}
+		saved={false}
+		admin={{
+			household: household.id,
+			submit: savingArea(household, key, area?.name),
+			pending: forms.pending === key
+		}}
+	/>
+{/snippet}
+
+{#snippet startAnswer()}
+	{#if form && 'createError' in form && form.createError}
+		<p class="error" role="alert" data-answer>{form.createError}</p>
+	{:else if form && 'created' in form && form.created}
+		<p role="status" class="success" data-answer>{form.created}</p>
+	{:else if form && 'createWarning' in form && form.createWarning}
+		<p role="alert" class="warning" data-answer>{form.createWarning}</p>
+	{/if}
 {/snippet}
 
 <svelte:head>
@@ -130,18 +141,47 @@
 <p class="muted">{m.admin_households_intro()}</p>
 
 {#if form && 'householdRemoved' in form && form.householdRemoved}
-	<p role="status" class="success">{m.admin_household_removed()}</p>
+	<p role="status" class="success" data-answer>{m.admin_household_removed()}</p>
 {/if}
 
-{#each data.households as household (household.id)}
+<details class="card collapsible start" bind:open={startOpen}>
+	<summary><h2>{m.admin_create_title()}</h2></summary>
+	<p class="muted small">{m.admin_create_hint()}</p>
+	<form method="POST" action="?/createHousehold" use:enhance={starting}>
+		<div class="row">
+			<label>
+				{m.household_name_label()}
+				<input name="name" maxlength="100" required bind:value={draft.name} />
+			</label>
+			<label>
+				{m.login_email_label()}
+				<input name="email" type="email" autocomplete="off" required bind:value={draft.email} />
+			</label>
+		</div>
+		<button type="submit" disabled={forms.pending === 'create'}>{m.admin_create_submit()}</button>
+		{#if !fromAccount}{@render startAnswer()}{/if}
+	</form>
+</details>
+
+{#if data.households.length > FILTER_FROM}
+	<label class="filter">
+		<span>{m.admin_households_filter()}</span>
+		<input type="search" bind:value={query} autocomplete="off" spellcheck="false" />
+	</label>
+	<p class="muted small" role="status">
+		{m.admin_catalog_count({ shown: shown.length, total: data.households.length })}
+	</p>
+{/if}
+
+{#each shown as household (household.id)}
 	{@const waiting = waitingFor(household.id)}
 	<section class="card household" aria-labelledby="household-{household.id}">
 		<h2 id="household-{household.id}">{household.name}</h2>
 		<p class="muted small">
 			{m.admin_household_meta({
-				created: formatTime(household.created_at),
+				created: adminTime(household.created_at),
 				listings: household.listings,
-				latest: formatTime(household.last_listing_at)
+				latest: adminTime(household.last_listing_at)
 			})}
 		</p>
 		<p class="people">
@@ -168,7 +208,7 @@
 							{/if}
 							<span class="muted small">
 								· {m.admin_invitation_sent({
-									at: formatTime(invitation.sent_at),
+									at: adminTime(invitation.sent_at),
 									days: invitationAgeDays(invitation.sent_at)
 								})}
 								· {invitation.kind === 'account'
@@ -183,7 +223,7 @@
 								<form
 									method="POST"
 									action="?/resendInvitation"
-									use:enhance={submitting(`resend-${key}`)}
+									use:enhance={forms.submit(`resend-${key}`)}
 									class="inline"
 								>
 									<input type="hidden" name="email" value={invitation.email} />
@@ -191,7 +231,7 @@
 									<button
 										type="submit"
 										class="link"
-										disabled={pending === `resend-${key}`}
+										disabled={forms.pending === `resend-${key}`}
 										aria-label={m.admin_invitation_resend_named({ email: invitation.email })}
 									>
 										{m.admin_invitation_resend()}
@@ -201,7 +241,13 @@
 							<form
 								method="POST"
 								action="?/cancelInvitation"
-								use:enhance={submitting(`cancel-${key}`)}
+								use:enhance={confirmed(
+									() =>
+										invitation.kind === 'account'
+											? m.admin_invitation_cancel_confirm_account({ email: invitation.email })
+											: m.admin_invitation_cancel_confirm({ email: invitation.email }),
+									forms.submit(`cancel-${key}`)
+								)}
 								class="inline"
 							>
 								<input type="hidden" name="email" value={invitation.email} />
@@ -209,7 +255,7 @@
 								<button
 									type="submit"
 									class="link"
-									disabled={pending === `cancel-${key}`}
+									disabled={forms.pending === `cancel-${key}`}
 									aria-label={m.admin_invitation_cancel_named({ email: invitation.email })}
 								>
 									{m.admin_invitation_cancel()}
@@ -235,29 +281,9 @@
 							<span class="muted small">
 								{area.center_lat}, {area.center_lng}
 								{#if area.qasa_area}· {source('qasa')} {area.qasa_area}{/if}
-								{#each area.landlords as landlord (landlord)}· {source(landlord)}{/each}
+								{#each area.landlords as landlord (landlord)}{' '}· {source(landlord)}{/each}
 							</span>
 						</span>
-						<form
-							method="POST"
-							action="?/removeArea"
-							use:enhance={confirmed(
-								() => m.admin_area_remove_confirm({ name: area.name, household: household.name }),
-								submitting(`remove-${area.id}`)
-							)}
-							class="inline"
-						>
-							<input type="hidden" name="id" value={area.id} />
-							<input type="hidden" name="household" value={household.id} />
-							<button
-								type="submit"
-								class="link"
-								disabled={pending === `remove-${area.id}`}
-								aria-label={m.admin_area_remove_named({ name: area.name })}
-							>
-								{m.admin_area_remove()}
-							</button>
-						</form>
 						<details class="edit">
 							<summary
 								aria-label={m.admin_area_edit_named({ name: area.name })}
@@ -266,18 +292,7 @@
 								{m.admin_area_edit()}
 							</summary>
 							{#if opened.has(area.id)}
-								<form
-									method="POST"
-									action="?/updateArea"
-									use:enhance={submitting(`edit-${area.id}`)}
-								>
-									<input type="hidden" name="id" value={area.id} />
-									<input type="hidden" name="household" value={household.id} />
-									{@render areaFields(area)}
-									<button type="submit" class="secondary" disabled={pending === `edit-${area.id}`}>
-										{m.area_save()}
-									</button>
-								</form>
+								{@render areaForm(household, area)}
 							{/if}
 						</details>
 					</li>
@@ -288,13 +303,7 @@
 		<details>
 			<summary onclick={() => opened.add(household.id)}>{m.admin_area_add_title()}</summary>
 			{#if opened.has(household.id)}
-				<form method="POST" action="?/addArea" use:enhance={submitting(`add-${household.id}`)}>
-					<input type="hidden" name="household" value={household.id} />
-					{@render areaFields()}
-					<button type="submit" class="secondary" disabled={pending === `add-${household.id}`}>
-						{m.area_add()}
-					</button>
-				</form>
+				{#key added}{@render areaForm(household, null)}{/key}
 			{/if}
 		</details>
 
@@ -304,15 +313,15 @@
 			{:else if 'invitationResent' in form && form.invitationResent}
 				<p role="status" class="success">{form.invitationResent}</p>
 			{:else if 'invitationCancelled' in form && form.invitationCancelled}
-				<p role="status" class="success">{form.invitationCancelled}</p>
-			{:else if 'areaError' in form && form.areaError}
+				<p role="status" class="success" data-answer>{form.invitationCancelled}</p>
+			{:else if 'areaError' in form && form.areaError && !('areaValues' in form)}
 				<p class="error" role="alert">{form.areaError}</p>
 			{:else if 'householdError' in form && form.householdError}
 				<p class="error" role="alert">{form.householdError}</p>
 			{:else if 'areaSaved' in form && form.areaSaved}
-				<p role="status" class="success">{m.area_saved()}</p>
+				<p role="status" class="success" data-answer>{m.area_saved()}</p>
 			{:else if 'areaRemoved' in form && form.areaRemoved}
-				<p role="status" class="success">{m.admin_area_removed()}</p>
+				<p role="status" class="success" data-answer>{m.admin_area_removed()}</p>
 			{/if}
 		{/if}
 
@@ -322,12 +331,16 @@
 				action="?/removeHousehold"
 				use:enhance={confirmed(
 					() => m.admin_household_remove_confirm({ name: household.name }),
-					submitting(`household-${household.id}`)
+					forms.submit(`household-${household.id}`)
 				)}
 				class="inline"
 			>
 				<input type="hidden" name="id" value={household.id} />
-				<button type="submit" class="danger" disabled={pending === `household-${household.id}`}>
+				<button
+					type="submit"
+					class="danger"
+					disabled={forms.pending === `household-${household.id}`}
+				>
 					{m.admin_household_remove()}
 				</button>
 			</form>
@@ -338,6 +351,7 @@
 <section class="card accounts" aria-labelledby="admin-accounts">
 	<h2 id="admin-accounts">{m.admin_accounts_title()}</h2>
 	<p class="muted small">{m.admin_accounts_hint()}</p>
+	{#if fromAccount}{@render startAnswer()}{/if}
 	{#each data.accounts as account (account.id)}
 		<div class="account">
 			<p>
@@ -346,7 +360,7 @@
 			</p>
 			<p class="muted small">
 				{m.admin_account_meta({
-					created: formatTime(account.created_at),
+					created: adminTime(account.created_at),
 					state: account.onboarded_at
 						? m.admin_account_onboarded()
 						: m.admin_account_not_onboarded()
@@ -355,21 +369,24 @@
 					· {m.admin_account_left({
 						reason: m[`admin_account_reason_${account.left_household_reason}`](),
 						household: account.left_household_name ?? '–',
-						at: formatTime(account.left_household_at)
+						at: adminTime(account.left_household_at)
 					})}
 				{/if}
 			</p>
 			<form
 				method="POST"
 				action="?/createHousehold"
-				use:enhance={creating(`account-${account.id}`)}
+				use:enhance={(input) => {
+					fromAccount = true;
+					return forms.submit(`account-${account.id}`, { show: true })(input);
+				}}
 			>
 				<input type="hidden" name="email" value={account.email} />
 				<label>
 					{m.household_name_label()}
 					<input name="name" maxlength="100" required />
 				</label>
-				<button type="submit" disabled={pending === `account-${account.id}`}>
+				<button type="submit" disabled={forms.pending === `account-${account.id}`}>
 					{m.admin_account_start()}
 				</button>
 			</form>
@@ -379,44 +396,14 @@
 	{/each}
 </section>
 
-<section class="card" aria-labelledby="admin-create">
-	<h2 id="admin-create">{m.admin_create_title()}</h2>
-	<p class="muted small">{m.admin_create_hint()}</p>
-	<form method="POST" action="?/createHousehold" use:enhance={creating('create')}>
-		<div class="row">
-			<label>
-				{m.household_name_label()}
-				<input
-					name="name"
-					maxlength="100"
-					required
-					defaultValue={form && 'values' in form ? form.values?.name : ''}
-				/>
-			</label>
-			<label>
-				{m.login_email_label()}
-				<input
-					name="email"
-					type="email"
-					autocomplete="off"
-					required
-					defaultValue={form && 'values' in form ? form.values?.email : ''}
-				/>
-			</label>
-		</div>
-		<button type="submit" disabled={pending === 'create'}>{m.admin_create_submit()}</button>
-		{#if form && 'createError' in form && form.createError}
-			<p class="error" role="alert" tabindex="-1" bind:this={created}>{form.createError}</p>
-		{/if}
-		{#if form && 'created' in form && form.created}
-			<p role="status" class="success" tabindex="-1" bind:this={created}>{form.created}</p>
-		{:else if form && 'createWarning' in form && form.createWarning}
-			<p role="alert" class="warning" tabindex="-1" bind:this={created}>{form.createWarning}</p>
-		{/if}
-	</form>
-</section>
-
 <style>
+	.filter {
+		display: grid;
+		gap: 0.25rem;
+		max-width: 24rem;
+		margin-top: 1rem;
+	}
+
 	.account {
 		display: grid;
 		gap: 0.25rem;
@@ -461,7 +448,6 @@
 	}
 
 	/* Room for a thumb: these stand close together, and some take things away. */
-	.areas button.link,
 	.invitations button.link {
 		min-height: 2.75rem;
 	}
@@ -471,7 +457,7 @@
 		gap: 0.75rem;
 	}
 
-	.household details form {
+	.household details :global(form) {
 		margin-top: 0.5rem;
 	}
 

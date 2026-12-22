@@ -1,38 +1,22 @@
 <script lang="ts">
-	import { enhance, type SubmitFunction } from '$app/forms';
+	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { adminTime } from '#lib/admin-dates.ts';
+	import { AdminForms } from '#lib/admin-forms.svelte.ts';
 	import { skippedReason, type JobRunRow } from '#lib/job-runs.ts';
 	import { scrollable } from '#lib/scrollable.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { stageErrorText } from '#lib/stage-errors.ts';
+	import RunError from '../RunError.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
-	/** The form whose request is running: its button is disabled until the answer comes back. */
-	let pending = $state<string | null>(null);
+	const forms = new AdminForms();
 
-	function submitting(key: string): SubmitFunction {
-		return () => {
-			pending = key;
-			return async ({ update }) => {
-				await update({ reset: false });
-				pending = null;
-			};
-		};
-	}
-
+	/** The switch; AI also needs the key, and the overview says the same. */
 	const enabled = $derived(data.overview?.enabled ?? true);
-
-	const locale = $derived(getLocale() === 'sv' ? 'sv-SE' : 'en-GB');
-	const formatTime = (iso: string) =>
-		new Date(iso).toLocaleString(locale, {
-			day: 'numeric',
-			month: 'numeric',
-			hour: '2-digit',
-			minute: '2-digit',
-			timeZone: 'Europe/Stockholm'
-		});
+	const on = $derived(enabled && data.keySet);
 
 	const count = (row: JobRunRow, name: string) => row.counts[name] ?? '–';
 
@@ -69,6 +53,15 @@
 	);
 </script>
 
+{#snippet home(listing: { id: string; title: string | null; area: string | null }, when: string)}
+	<th scope="row" class="home">
+		<a href="{resolve('/(app)/admin/listings')}?q={listing.id}">
+			{listing.title || m.admin_ai_untitled()}
+		</a>
+		<span class="muted small">{[listing.area, when].filter(Boolean).join(' · ')}</span>
+	</th>
+{/snippet}
+
 <svelte:head>
 	<title>{m.admin_nav_ai()} · {m.admin_title()} · {m.app_name()}</title>
 </svelte:head>
@@ -80,31 +73,31 @@
 	<h2 id="admin-ai-status">{m.admin_ai_status_title()}</h2>
 	<ul class="checks">
 		<li>
-			<code>ANTHROPIC_API_KEY</code>
-			{#if data.keySet}
-				<span class="stamp good">{m.admin_env_set()}</span>
-			{:else}
-				<span class="badge muted">{m.admin_env_off()}</span>
-			{/if}
-		</li>
-		<li>
-			{m.admin_ai_switch_label()}
-			{#if enabled}
+			<strong>{m.admin_ai_switch_label()}</strong>
+			{#if on}
 				<span class="stamp good">{m.admin_ai_on()}</span>
 			{:else}
 				<span class="stamp">{m.admin_ai_off()}</span>
 			{/if}
 		</li>
+		<li>
+			<code>ANTHROPIC_API_KEY</code>
+			<span class="badge muted">{data.keySet ? m.admin_env_set() : m.admin_env_off()}</span>
+		</li>
+		<li>
+			{m.admin_ai_switch()}
+			<span class="badge muted">{enabled ? m.admin_ai_on() : m.admin_ai_off()}</span>
+		</li>
 	</ul>
 	{#if !data.keySet}
 		<p class="muted small">{m.admin_ai_no_key()}</p>
 	{/if}
-	<form method="POST" action="?/toggle" use:enhance={submitting('toggle')}>
+	<form method="POST" action="?/toggle" use:enhance={forms.submit('toggle')}>
 		<input type="hidden" name="enabled" value={enabled ? 'false' : 'true'} />
 		<button
 			type="submit"
 			class={enabled ? 'secondary' : undefined}
-			disabled={pending === 'toggle' || !data.overview}
+			disabled={forms.pending === 'toggle' || !data.overview}
 		>
 			{enabled ? m.admin_ai_turn_off() : m.admin_ai_turn_on()}
 		</button>
@@ -161,31 +154,34 @@
 				<thead>
 					<tr>
 						<th scope="col">{m.admin_col_time()}</th>
+						<th scope="col">{m.admin_col_result()}</th>
 						<th scope="col">{m.admin_ai_col_made()}</th>
 						<th scope="col">{m.admin_ai_col_reused()}</th>
 						<th scope="col">{m.admin_col_failed()}</th>
 						<th scope="col">{m.admin_ai_col_left()}</th>
-						<th scope="col">{m.admin_col_result()}</th>
 					</tr>
 				</thead>
 				<tbody>
 					{#each data.runs as run (run.run_id)}
 						{@const skip = skipped(run)}
 						<tr>
-							<th scope="row" class="nowrap">{formatTime(run.started_at)}</th>
-							<td class="figure">{skip ? '–' : count(run, 'made')}</td>
-							<td class="figure">{skip ? '–' : count(run, 'reused')}</td>
-							<td class="figure">{skip ? '–' : count(run, 'failed')}</td>
-							<td class="figure">{skip ? '–' : count(run, 'left')}</td>
+							<th scope="row" class="nowrap">{adminTime(run.started_at)}</th>
 							<td>
 								{#if run.errors}
-									<span class="error">{run.errors}</span>
+									<RunError
+										title={stageErrorText('summaries', run.errors).title}
+										raw={run.errors}
+									/>
 								{:else if skip}
 									<span class="muted">{skip}</span>
 								{:else}
 									<span class="success">{m.admin_ok()}</span>
 								{/if}
 							</td>
+							<td class="figure">{skip ? '–' : count(run, 'made')}</td>
+							<td class="figure">{skip ? '–' : count(run, 'reused')}</td>
+							<td class="figure">{skip ? '–' : count(run, 'failed')}</td>
+							<td class="figure">{skip ? '–' : count(run, 'left')}</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -193,9 +189,9 @@
 		</div>
 	{/if}
 	<p class="muted small">{m.admin_ai_runs_hint({ calls: data.callsPerRun })}</p>
-	<form method="POST" action="?/run" use:enhance={submitting('run')}>
-		<button type="submit" disabled={pending === 'run' || !data.keySet || !enabled}>
-			{pending === 'run' ? m.admin_ai_running() : m.admin_ai_run_now()}
+	<form method="POST" action="?/run" use:enhance={forms.submit('run')}>
+		<button type="submit" disabled={forms.pending === 'run' || !data.keySet || !enabled}>
+			{forms.pending === 'run' ? m.admin_ai_running() : m.admin_ai_run_now()}
 		</button>
 	</form>
 	<p class="muted small">{m.admin_ai_run_hint({ calls: data.callsPerRun })}</p>
@@ -229,8 +225,6 @@
 					<tr>
 						<th scope="col">#</th>
 						<th scope="col">{m.admin_ai_col_listing()}</th>
-						<th scope="col">{m.admin_ai_col_area()}</th>
-						<th scope="col">{m.admin_ai_col_seen()}</th>
 						<th scope="col">{m.admin_ai_col_reason()}</th>
 					</tr>
 				</thead>
@@ -238,13 +232,7 @@
 					{#each data.queue.queue as listing, i (listing.id)}
 						<tr>
 							<td class="figure">{i + 1}</td>
-							<th scope="row">
-								<a href="{resolve('/(app)/admin/listings')}?q={listing.id}">
-									{listing.title || m.admin_ai_untitled()}
-								</a>
-							</th>
-							<td>{listing.area ?? '–'}</td>
-							<td class="nowrap">{formatTime(listing.first_seen_at)}</td>
+							{@render home(listing, m.admin_ai_seen({ at: adminTime(listing.first_seen_at) }))}
 							<td>
 								{listing.changed ? m.admin_ai_reason_changed() : m.admin_ai_reason_new()}
 							</td>
@@ -273,9 +261,7 @@
 			<table class="admin-table">
 				<thead>
 					<tr>
-						<th scope="col">{m.admin_col_time()}</th>
 						<th scope="col">{m.admin_ai_col_listing()}</th>
-						<th scope="col">{m.admin_ai_col_area()}</th>
 						<th scope="col">{m.admin_ai_col_flags()}</th>
 						<th scope="col">{m.admin_ai_col_model()}</th>
 					</tr>
@@ -283,13 +269,7 @@
 				<tbody>
 					{#each data.queue.recent as summary (summary.id)}
 						<tr>
-							<td class="nowrap">{formatTime(summary.created_at)}</td>
-							<th scope="row">
-								<a href="{resolve('/(app)/admin/listings')}?q={summary.id}">
-									{summary.title || m.admin_ai_untitled()}
-								</a>
-							</th>
-							<td>{summary.area ?? '–'}</td>
+							{@render home(summary, adminTime(summary.created_at))}
 							<td class="figure">{summary.flags}</td>
 							<td><code>{summary.model}</code></td>
 						</tr>
@@ -302,12 +282,14 @@
 
 <section class="card" aria-labelledby="admin-ai-remake">
 	<h2 id="admin-ai-remake">{m.admin_ai_remake_title()}</h2>
-	<form method="POST" action="?/remake" use:enhance={submitting('remake')}>
+	<form method="POST" action="?/remake" use:enhance={forms.submit('remake')}>
 		<label>
 			{m.admin_ai_remake_label()}
 			<input name="listing" required autocomplete="off" />
 		</label>
-		<button type="submit" disabled={pending === 'remake'}>{m.admin_ai_remake_button()}</button>
+		<button type="submit" disabled={forms.pending === 'remake'}>
+			{m.admin_ai_remake_button()}
+		</button>
 	</form>
 	<p class="muted small">{m.admin_ai_remake_hint()}</p>
 	{#if remakeError}
@@ -340,11 +322,22 @@
 
 	.figures dd {
 		margin: 0;
-		font-size: 1.5rem;
+		font-size: 1.9rem;
+		line-height: 1.1;
 	}
 
 	.figures dt {
 		font-size: 0.85rem;
+	}
+
+	/* A home's title keeps whole lines on a phone, with where and when under it. */
+	.home {
+		min-width: 13rem;
+	}
+
+	.home .small {
+		display: block;
+		font-weight: 400;
 	}
 
 	q {
