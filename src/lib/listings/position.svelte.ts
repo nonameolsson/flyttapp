@@ -1,0 +1,51 @@
+/** Long enough for a phone to find itself outdoors after the question about permission. */
+const LOCATE_TIMEOUT_MS = 20_000;
+
+/** Why the phone's position could not be used. */
+export type PositionProblem = 'denied' | 'unavailable';
+
+/**
+ * Where the member stands, for a listing added on the spot (issue #195, spec
+ * 5). Asked for only at a tap, read once, and kept on the page until the form
+ * is saved.
+ */
+export class StandingPosition {
+	/** The position, with how many metres it may be off. */
+	here = $state.raw<{ lat: number; lng: number; accuracy: number } | null>(null);
+	locating = $state(false);
+	problem = $state<PositionProblem | null>(null);
+	// Counts the questions, so an answer that comes after a reset is dropped.
+	#asked = 0;
+
+	locate() {
+		if (this.locating) return;
+		this.problem = null;
+		if (!('geolocation' in navigator)) {
+			this.problem = 'unavailable';
+			return;
+		}
+		const asked = ++this.#asked;
+		this.locating = true;
+		navigator.geolocation.getCurrentPosition(
+			({ coords }) => {
+				if (asked !== this.#asked) return;
+				this.locating = false;
+				this.here = { lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy };
+			},
+			(error) => {
+				if (asked !== this.#asked) return;
+				this.locating = false;
+				this.problem = error.code === error.PERMISSION_DENIED ? 'denied' : 'unavailable';
+			},
+			{ enableHighAccuracy: true, timeout: LOCATE_TIMEOUT_MS, maximumAge: 0 }
+		);
+	}
+
+	/** Takes the position off the listing, or drops the question still being asked. */
+	clear() {
+		this.#asked += 1;
+		this.here = null;
+		this.locating = false;
+		this.problem = null;
+	}
+}

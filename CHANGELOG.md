@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Added — Fota en lapp om en ledig bostad
+
+Ser du en lapp om en ledig lägenhet på en dörr eller anslagstavla kan du fota den, så fyller AI i annonsen.
+
+Knappen Fota en lapp finns när du lägger till en annons. Texten på lappen visas bredvid formuläret, så att du kan rätta den innan du sparar, och bilden sparas inte. Tryck på Jag står här för att spara platsen, så syns bostaden på kartan och får restider. Det du redan har skrivit i formuläret försvinner inte längre när en text läses.
+
+Spec: 5.
+
 ## 2026-12-22 — Improved — Spara och ändra utan att vänta
 
 När du sparar, döljer eller ändrar status på en bostad syns det direkt, i stället för efter en eller två sekunder.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseListingForm, sourceForUrl } from './form.ts';
+import { parseListingForm, parsePosition, sourceForUrl } from './form.ts';
 
 function listingForm(overrides: Record<string, string> = {}): FormData {
 	const fields: Record<string, string> = {
@@ -39,7 +39,37 @@ describe('sourceForUrl', () => {
 	});
 });
 
+describe('parsePosition', () => {
+	it('reads a position to about a metre', () => {
+		expect(parsePosition(listingForm({ lat: '55.5571234567', lng: '-14.35' }))).toEqual({
+			lat: 55.55712,
+			lng: -14.35
+		});
+	});
+
+	it('is null without both coordinates, or when one is not real', () => {
+		for (const position of [
+			{},
+			{ lat: '55.5' },
+			{ lat: '55.5', lng: '' },
+			{ lat: '91', lng: '14' },
+			{ lat: '55', lng: '181' },
+			{ lat: 'NaN', lng: '14' },
+			{ lat: '1e1', lng: '14' }
+		] as Record<string, string>[]) {
+			expect(parsePosition(listingForm(position))).toBeNull();
+		}
+	});
+});
+
 describe('parseListingForm', () => {
+	it('saves the position only when the form has one', () => {
+		const at = parseListingForm(listingForm({ lat: '55.5', lng: '14.3' }));
+		expect(at.ok && at.value.listing).toMatchObject({ lat: 55.5, lng: 14.3 });
+		const without = parseListingForm(listingForm());
+		expect(without.ok && 'lat' in without.value.listing).toBe(false);
+	});
+
 	it('reads a valid form', () => {
 		const result = parseListingForm(listingForm());
 		expect(result).toEqual({

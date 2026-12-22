@@ -20,6 +20,9 @@
 		foundKeyFacts,
 		missingKeyFields
 	} from '#lib/listings/paste.ts';
+	import { StandingPosition } from '#lib/listings/position.svelte.ts';
+	import { shrinkPhoto } from '#lib/listings/shrink-photo.ts';
+	import type { SignProblem } from '#lib/listings/sign.ts';
 	import type { ContractType, ListingType } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
 
@@ -34,7 +37,7 @@
 	type Reading = {
 		values: Record<string, string>;
 		pasted: string;
-		by: 'ai' | 'rules' | 'failed' | null;
+		by: 'ai' | 'rules' | 'failed' | 'photo' | null;
 		linkOnly: boolean;
 		contractAssumed: boolean;
 	};
@@ -104,7 +107,36 @@
 	afterNavigate(() => {
 		live = null;
 		kept = null;
+		photographed = false;
+		photoProblem = null;
+		position.clear();
 	});
+
+	// A photo of a note: the button opens the camera or the pictures, and the
+	// chosen photo is shrunk here before it is sent (spec 5, 10).
+	let photoForm = $state<HTMLFormElement>();
+	let cameraInput = $state<HTMLInputElement>();
+	let libraryInput = $state<HTMLInputElement>();
+	let chosen: File | null = null;
+	let photoProblem = $state<SignProblem | null>(null);
+	// Whoever photographs a note stands at the home, so the position is offered in the summary.
+	let photographed = $state(false);
+	const position = new StandingPosition();
+
+	function photoChosen(input: HTMLInputElement) {
+		chosen = input.files?.[0] ?? null;
+		// The same photo can be chosen again after a problem.
+		input.value = '';
+		if (chosen) photoForm?.requestSubmit();
+	}
+
+	const photoProblemText: Record<SignProblem, () => string> = {
+		none: m.new_listing_photo_none,
+		several: m.new_listing_photo_several,
+		unreadable: m.new_listing_photo_unreadable,
+		invalid: m.new_listing_photo_invalid,
+		failed: m.new_listing_photo_failed
+	};
 
 	let pasteBox = $state<HTMLTextAreaElement>();
 	let pasteBlank = $state(false);
@@ -114,7 +146,8 @@
 	let saveButton = $state<HTMLButtonElement>();
 	// Which form is on its way to the server. The buttons stay focusable while
 	// busy (aria-disabled), so a keyboard or screen reader keeps its place.
-	let busy = $state<'parse' | 'save' | null>(null);
+	let busy = $state<'parse' | 'photo' | 'save' | null>(null);
+	let reads = $derived(busy === 'parse' || busy === 'photo');
 	let errors = $derived<ListingFormErrors>((form && 'errors' in form && form.errors) || {});
 	let invalidFields = $derived(LISTING_FORM_ORDER.filter((field) => errors[field]));
 
@@ -180,6 +213,37 @@
 		};
 	}
 
+	/**
+	 * Sends what the member typed or changed along, so a reading fills only the
+	 * other fields. Values the page filled in itself (from an earlier reading)
+	 * are left out, so reading another listing replaces them.
+	 */
+	function addTyped(formData: FormData) {
+		for (const [name, value] of Object.entries(formSnapshot())) {
+			if (value === (filledIn[name] ?? '')) continue;
+			formData.set(`${CURRENT_PREFIX}${name}`, value);
+		}
+	}
+
+	/** Puts a finished reading in the form, unless the member saved in the meantime. */
+	async function showReading(
+		kind: 'parse' | 'photo',
+		before: Record<string, string>,
+		update: (options: { reset: boolean }) => Promise<void>
+	) {
+		const restore = restoreTyped(before, formSnapshot());
+		await update({ reset: false });
+		await restore();
+		live = formSnapshot();
+		if (busy !== kind) return;
+		busy = null;
+		await tick();
+		// Show what was found, unless the member is busy in the form.
+		if (document.activeElement?.id.startsWith('f-')) return;
+		if (read?.linkOnly) askForText();
+		else summary?.scrollIntoView({ block: 'nearest' });
+	}
+
 	/** Only a link came: empty the box and put the member in it, ready to paste. */
 	function askForText() {
 		if (!pasteBox) return;
@@ -197,10 +261,12 @@
 				? m.new_listing_shared_reading()
 				: m.new_listing_paste_busy();
 		}
+		if (busy === 'photo') return m.new_listing_photo_busy();
 		if (!read) return '';
 		if (read.linkOnly) return m.new_listing_link_only();
 		const failed = read.by === 'failed' ? `${m.new_listing_paste_ai_failed()} ` : '';
 		if (!found) return failed + m.new_listing_nothing_found();
+		if (read.by === 'photo') return m.new_listing_photo_done();
 		if (read.by === 'ai') return m.new_listing_paste_done_ai();
 		if (read.by === null) return m.new_listing_shared_done();
 		return failed + m.new_listing_paste_done();
@@ -227,6 +293,35 @@
 	</span>
 {/snippet}
 
+<!-- Optional: the member's own position as the home's, for the map and travel times. -->
+{#snippet standingHere()}
+	<div class="standing-here">
+		<button
+			type="button"
+			class="secondary"
+			aria-describedby="standing-here-status"
+			aria-disabled={position.locating || undefined}
+			onclick={() => {
+				if (position.here) position.clear();
+				else position.locate();
+			}}
+		>
+			{#if position.locating}{m.new_listing_position_busy()}{:else if position.here}{m.new_listing_position_remove()}{:else}{m.new_listing_position_button()}{/if}
+		</button>
+		<p
+			role="status"
+			id="standing-here-status"
+			class="small"
+			class:muted={!position.problem}
+			class:error={position.problem}
+		>
+			{#if position.here}{m.new_listing_position_done({
+					meters: formatNumber(Math.max(1, Math.round(position.here.accuracy)))
+				})}{:else if position.problem === 'denied'}{m.new_listing_position_denied()}{:else if position.problem}{m.new_listing_position_unavailable()}{:else}{m.new_listing_position_hint()}{/if}
+		</p>
+	</div>
+{/snippet}
+
 {#snippet saveLabel()}
 	{#if busy === 'save'}{m.new_listing_saving()}{:else if duplicate}{m.new_listing_save_anyway()}{:else}{m.new_listing_save()}{/if}
 {/snippet}
@@ -250,7 +345,89 @@
 <h1>{m.new_listing_title()}</h1>
 
 <section class="card">
-	<h2>{m.new_listing_paste_title()}</h2>
+	<h2>{data.ai ? m.new_listing_paste_or_photo_title() : m.new_listing_paste_title()}</h2>
+	{#if data.ai}
+		<!-- The inputs have no name: only the shrunk photo is ever sent. -->
+		<form
+			method="POST"
+			action="?/photo"
+			enctype="multipart/form-data"
+			class="photo-form"
+			bind:this={photoForm}
+			use:enhance={async ({ formData, cancel, controller }) => {
+				const file = chosen;
+				chosen = null;
+				if (busy || !file) return cancel();
+				busy = 'photo';
+				reading = controller;
+				photoProblem = null;
+				pasteBlank = false;
+				const photo = await shrinkPhoto(file);
+				if (!photo) {
+					cancel();
+					// Saved while the photo was being opened: that goes on.
+					if (busy !== 'photo') return;
+					busy = null;
+					photoProblem = 'invalid';
+					return;
+				}
+				formData.set('photo', photo, 'photo.jpg');
+				addTyped(formData);
+				const before = formSnapshot();
+				return async ({ result, update }) => {
+					if (result.type === 'failure' || result.type === 'error') {
+						// The form stays as it was, with what it held before the photo.
+						if (busy === 'photo') busy = null;
+						photoProblem =
+							(result.type === 'failure' &&
+								(result.data?.photoProblem as SignProblem | undefined)) ||
+							'failed';
+						return;
+					}
+					if (result.type === 'success') photographed = true;
+					await showReading('photo', before, update);
+				};
+			}}
+		>
+			<input
+				type="file"
+				accept="image/*"
+				capture="environment"
+				hidden
+				bind:this={cameraInput}
+				onchange={(event) => photoChosen(event.currentTarget)}
+			/>
+			<input
+				type="file"
+				accept="image/*"
+				hidden
+				bind:this={libraryInput}
+				onchange={(event) => photoChosen(event.currentTarget)}
+			/>
+			<div class="photo-buttons">
+				<button
+					type="button"
+					class="secondary camera"
+					aria-describedby="photo-note"
+					aria-disabled={busy !== null || undefined}
+					onclick={() => busy === null && cameraInput?.click()}
+				>
+					{m.new_listing_photo_button()}
+				</button>
+				<button
+					type="button"
+					class="secondary"
+					aria-describedby="photo-note"
+					aria-disabled={busy !== null || undefined}
+					onclick={() => busy === null && libraryInput?.click()}
+				>
+					{m.new_listing_photo_choose()}
+				</button>
+			</div>
+			<p class="muted small" id="photo-note">{m.new_listing_photo_note()}</p>
+			{#if photoProblem}<p class="error" role="alert">{photoProblemText[photoProblem]()}</p>{/if}
+		</form>
+	{/if}
 	{#if !read}<p class="muted">{m.new_listing_paste_intro()}</p>{/if}
 	<form
 		method="POST"
@@ -263,29 +440,10 @@
 			if (pasteBlank) return cancel();
 			busy = 'parse';
 			reading = controller;
-			// Send what the member typed or changed, so the text fills only the
-			// other fields. Values the page filled in itself (from an earlier
-			// paste) are left out, so pasting another post replaces them.
-			if (saveForm) {
-				for (const [name, value] of new FormData(saveForm)) {
-					if (typeof value !== 'string' || value === (filledIn[name] ?? '')) continue;
-					formData.set(`${CURRENT_PREFIX}${name}`, value);
-				}
-			}
+			photoProblem = null;
+			addTyped(formData);
 			const before = formSnapshot();
-			return async ({ update }) => {
-				const restore = restoreTyped(before, formSnapshot());
-				await update({ reset: false });
-				await restore();
-				live = formSnapshot();
-				if (busy !== 'parse') return;
-				busy = null;
-				await tick();
-				// Show what was found, unless the member is busy in the form.
-				if (document.activeElement?.id.startsWith('f-')) return;
-				if (read?.linkOnly) askForText();
-				else summary?.scrollIntoView({ block: 'nearest' });
-			};
+			return ({ update }) => showReading('parse', before, update);
 		}}
 	>
 		{#if shared && data.shared?.url}
@@ -299,8 +457,8 @@
 			role="status"
 			id="read-status"
 			class="read-status"
-			class:success={busy !== 'parse' && found}
-			class:warning={busy !== 'parse' && read !== null && !found}
+			class:success={!reads && found}
+			class:warning={!reads && read !== null && !found}
 		>
 			{readStatus}
 		</p>
@@ -309,7 +467,7 @@
 			<textarea
 				name="pasted"
 				bind:this={pasteBox}
-				rows={found ? 2 : 6}
+				rows={found && read?.by !== 'photo' ? 2 : 6}
 				maxlength="20000"
 				value={pastedText}
 				aria-describedby={read?.linkOnly
@@ -349,6 +507,7 @@
 					{/each}
 				</ul>
 			{/if}
+			{#if photographed}{@render standingHere()}{/if}
 			{#if duplicate}{@render duplicateWarning(duplicate)}{/if}
 			<button type="submit" form="listing-form" aria-disabled={busy === 'save' || undefined}>
 				{@render saveLabel()}
@@ -427,8 +586,10 @@
 {/if}
 {#if duplicate && !found}{@render duplicateWarning(duplicate)}{/if}
 
-<!-- Keyed on the form result so the fields pick up values read from a paste. -->
-{#key form}
+<!-- Keyed on the form result (or, before one, on what was shared) so the fields
+     pick up the values that were read. They are set as defaults: drawing the
+     page again then never overwrites what the member has typed. -->
+{#key form ?? page.url.href}
 	<form
 		method="POST"
 		action="?/save"
@@ -463,7 +624,7 @@
 				<input
 					type="url"
 					name="url"
-					value={value('url')}
+					defaultValue={value('url')}
 					maxlength="2000"
 					placeholder="https://"
 					id="f-url"
@@ -477,7 +638,7 @@
 				{@render fieldName('address', m.new_listing_address())}
 				<input
 					name="address"
-					value={value('address')}
+					defaultValue={value('address')}
 					maxlength="300"
 					id="f-address"
 					aria-invalid={errors.address ? 'true' : undefined}
@@ -486,11 +647,16 @@
 				<span class="muted small">{m.new_listing_address_hint()}</span>
 				{@render fieldError('address')}
 			</label>
+			{#if position.here}
+				<input type="hidden" name="lat" value={position.here.lat} />
+				<input type="hidden" name="lng" value={position.here.lng} />
+			{/if}
+			{#if !(found && photographed)}{@render standingHere()}{/if}
 			<label>
 				{@render fieldName('area', m.new_listing_area())}
 				<input
 					name="area"
-					value={value('area')}
+					defaultValue={value('area')}
 					maxlength="200"
 					placeholder="Simrishamn"
 					id="f-area"
@@ -503,7 +669,7 @@
 				{m.new_listing_heading()}
 				<input
 					name="title"
-					value={value('title')}
+					defaultValue={value('title')}
 					maxlength="300"
 					id="f-title"
 					aria-invalid={errors.title ? 'true' : undefined}
@@ -562,7 +728,7 @@
 					<input
 						inputmode="numeric"
 						name="rent_sek"
-						value={value('rent_sek')}
+						defaultValue={value('rent_sek')}
 						id="f-rent_sek"
 						aria-invalid={errors.rent_sek ? 'true' : undefined}
 						aria-describedby={errors.rent_sek ? 'e-rent_sek' : undefined}
@@ -574,7 +740,7 @@
 					<input
 						inputmode="numeric"
 						name="utilities_sek"
-						value={value('utilities_sek')}
+						defaultValue={value('utilities_sek')}
 						id="f-utilities_sek"
 						aria-invalid={errors.utilities_sek ? 'true' : undefined}
 						aria-describedby={errors.utilities_sek ? 'e-utilities_sek' : undefined}
@@ -588,7 +754,7 @@
 					<input
 						inputmode="decimal"
 						name="rooms"
-						value={value('rooms')}
+						defaultValue={value('rooms')}
 						id="f-rooms"
 						aria-invalid={errors.rooms ? 'true' : undefined}
 						aria-describedby={errors.rooms ? 'e-rooms' : undefined}
@@ -600,7 +766,7 @@
 					<input
 						inputmode="decimal"
 						name="size_m2"
-						value={value('size_m2')}
+						defaultValue={value('size_m2')}
 						id="f-size_m2"
 						aria-invalid={errors.size_m2 ? 'true' : undefined}
 						aria-describedby={errors.size_m2 ? 'e-size_m2' : undefined}
@@ -630,7 +796,7 @@
 					<input
 						inputmode="numeric"
 						name="build_year"
-						value={value('build_year')}
+						defaultValue={value('build_year')}
 						id="f-build_year"
 						aria-invalid={errors.build_year ? 'true' : undefined}
 						aria-describedby={errors.build_year ? 'e-build_year' : undefined}
@@ -642,7 +808,7 @@
 					<input
 						inputmode="numeric"
 						name="renovation_year"
-						value={value('renovation_year')}
+						defaultValue={value('renovation_year')}
 						id="f-renovation_year"
 						aria-invalid={errors.renovation_year ? 'true' : undefined}
 						aria-describedby={errors.renovation_year ? 'e-renovation_year' : undefined}
@@ -656,7 +822,7 @@
 					<input
 						type="date"
 						name="available_from"
-						value={value('available_from')}
+						defaultValue={value('available_from')}
 						id="f-available_from"
 						aria-invalid={errors.available_from ? 'true' : undefined}
 						aria-describedby={errors.available_from ? 'e-available_from' : undefined}
@@ -668,7 +834,7 @@
 					<input
 						type="date"
 						name="available_to"
-						value={value('available_to')}
+						defaultValue={value('available_to')}
 						id="f-available_to"
 						aria-invalid={errors.available_to ? 'true' : undefined}
 						aria-describedby={errors.available_to ? 'e-available_to' : undefined}
@@ -680,7 +846,7 @@
 					<input
 						type="date"
 						name="closes_at"
-						value={value('closes_at')}
+						defaultValue={value('closes_at')}
 						id="f-closes_at"
 						aria-invalid={errors.closes_at ? 'true' : undefined}
 						aria-describedby={errors.closes_at ? 'e-closes_at' : undefined}
@@ -694,7 +860,7 @@
 					name="description"
 					rows="8"
 					maxlength="20000"
-					value={value('description')}
+					defaultValue={value('description')}
 					id="f-description"
 					aria-invalid={errors.description ? 'true' : undefined}
 					aria-describedby={errors.description ? 'e-description' : undefined}></textarea>
@@ -739,6 +905,32 @@
 	/* Jumped to from a list of fields: the label clears the pinned header. */
 	fieldset :is(input, select, textarea) {
 		scroll-margin-top: calc(var(--app-tabs-height) + 3.5rem);
+	}
+
+	.photo-form {
+		margin-bottom: 1rem;
+	}
+
+	.photo-buttons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+
+	.photo-form p,
+	.standing-here .small {
+		margin-block: 0.4rem 0;
+	}
+
+	.standing-here {
+		margin-bottom: 0.75rem;
+	}
+
+	/* A computer has no camera to point at a note: only the pictures there. */
+	@media (hover: hover) and (pointer: fine) {
+		.photo-buttons .camera {
+			display: none;
+		}
 	}
 
 	.read-status {

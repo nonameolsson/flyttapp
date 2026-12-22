@@ -16,6 +16,7 @@ import {
 } from '#lib/listings/paste.ts';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { readPastedListing } from '#lib/server/listing-paste.ts';
+import { readSignPhoto } from '#lib/server/listing-sign.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Form values as strings, so the form can be shown again as typed. */
@@ -25,6 +26,15 @@ function formValues(form: FormData): Record<string, string> {
 		if (typeof value === 'string') values[key] = value;
 	}
 	return values;
+}
+
+/** The entry form's own fields, when the page sent them along: kept, not overwritten. */
+function currentValues(form: FormData): Record<string, string> {
+	const current: Record<string, string> = {};
+	for (const field of LISTING_FORM_FIELDS) {
+		current[field] = formText(form, `${CURRENT_PREFIX}${field}`);
+	}
+	return current;
 }
 
 /** A listing the household already has with the same link, for the warning. */
@@ -129,11 +139,7 @@ export const actions: Actions = {
 		// Only a link came the first time: it belongs to the text that follows.
 		const pasted = withPendingLink(text, formText(form, 'pending_url'));
 
-		// The form's own fields, when the page sent them along: kept, not overwritten.
-		const current: Record<string, string> = {};
-		for (const field of LISTING_FORM_FIELDS) {
-			current[field] = formText(form, `${CURRENT_PREFIX}${field}`);
-		}
+		const current = currentValues(form);
 		// The link it was shared with wins over others in the text, as long as
 		// the box still holds that share and not another post.
 		const sharedUrl = formText(form, 'shared_url');
@@ -155,6 +161,37 @@ export const actions: Actions = {
 			values,
 			duplicate,
 			pasted: pasted.slice(0, PASTE_MAX_LENGTH)
+		};
+	},
+
+	/**
+	 * Reads a photo of a rental note, shrunk by the page, and fills in the form
+	 * (issue #195). The photo goes to the AI and is not kept.
+	 */
+	photo: async ({ request, locals }) => {
+		const form = await request.formData();
+		const photo = form.get('photo');
+		if (!(photo instanceof File)) return fail(400, { photoProblem: 'invalid' as const });
+		const [bytes, areas, useAi] = await Promise.all([
+			photo.arrayBuffer(),
+			areaNames(locals.supabase),
+			aiReads(locals.supabase)
+		]);
+		// Switched off since the page was opened: nothing else can read a photo.
+		if (!useAi) return fail(503, { photoProblem: 'failed' as const });
+		const read = await readSignPhoto({ photo: new Uint8Array(bytes), areas });
+		if (!read.ok) return fail(422, { photoProblem: read.problem });
+
+		const values = mergePasteValues(currentValues(form), read.values);
+		return {
+			parsed: true,
+			by: 'photo' as const,
+			linkOnly: false,
+			contractAssumed: false,
+			values,
+			duplicate: await findDuplicate(locals.supabase, values.url),
+			// The text on the note, to check and correct beside the form.
+			pasted: read.text
 		};
 	},
 
