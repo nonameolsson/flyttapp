@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pageMove, type MoveBy, type MovePage } from './page-transition.ts';
+import { pageMove, tabWay, type MoveBy, type MovePage } from './page-transition.ts';
 
 const page = (routeId: string, path: string, parent: string | null = null): MovePage => ({
 	routeId,
@@ -99,5 +99,17 @@ describe('pageMove', () => {
 		expect(pageMove(feed, feed, link)).toBe('none');
 		expect(pageMove(null, feed, link)).toBe('none');
 		expect(pageMove(feed, { ...home, routeId: null }, link)).toBe('none');
+	});
+});
+
+describe('tabWay', () => {
+	it('follows the order of the tabs', () => {
+		expect(tabWay(0, 3)).toBe('next');
+		expect(tabWay(2, 1)).toBe('before');
+	});
+
+	it('has no way from a page outside the tabs, or within one', () => {
+		expect(tabWay(-1, 2)).toBeNull();
+		expect(tabWay(2, 2)).toBeNull();
 	});
 });

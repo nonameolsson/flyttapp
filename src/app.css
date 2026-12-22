@@ -2672,10 +2672,10 @@ button.link.search-clear {
 	margin: 1rem 0;
 }
 
-/* Switching Lista / Karta only crossfades */
+/* Switching view, or Lista / Karta, only crossfades. Not when the page itself
+   opens: it slides in whole (`data-arrived` is set by the first switch). */
 @media (prefers-reduced-motion: no-preference) {
-	.map-view,
-	#listings {
+	main:has(.feed-bar [data-arrived]) :is(.map-view, #listings) {
 		animation: layout-in 160ms ease-out;
 	}
 
@@ -5014,6 +5014,24 @@ button.link.seat-action {
 		animation: page-uncover 240ms cubic-bezier(0.32, 0.72, 0, 1) both;
 	}
 
+	/* Tabs and sections lie beside each other: the two pages pass side by side,
+	   the way the tab's mark goes and in step with it (tab-mark.ts). */
+	:root[data-tab-way='next']::view-transition-old(root) {
+		animation: page-off-left 260ms cubic-bezier(0.32, 0.72, 0, 1) both;
+	}
+
+	:root[data-tab-way='next']::view-transition-new(root) {
+		animation: page-over 260ms cubic-bezier(0.32, 0.72, 0, 1) both;
+	}
+
+	:root[data-tab-way='before']::view-transition-old(root) {
+		animation: page-off 260ms cubic-bezier(0.32, 0.72, 0, 1) both;
+	}
+
+	:root[data-tab-way='before']::view-transition-new(root) {
+		animation: page-in-from-left 260ms cubic-bezier(0.32, 0.72, 0, 1) both;
+	}
+
 	/* On the way to or from a page without tabs the row drops out of the way:
 	   half faded, the page behind it would show through. */
 	::view-transition-old(tab-bar):only-child {
@@ -5060,6 +5078,18 @@ button.link.seat-action {
 @keyframes page-off {
 	to {
 		transform: translateX(100%);
+	}
+}
+
+@keyframes page-off-left {
+	to {
+		transform: translateX(-100%);
+	}
+}
+
+@keyframes page-in-from-left {
+	from {
+		transform: translateX(-100%);
 	}
 }
 
