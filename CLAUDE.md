@@ -407,6 +407,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `factor-detail.ts` writes the listing page's score lines (the home's value
   beside the member's wish). The status history is append-only except for
   `undo_listing_status()`, behind the listing page's undo slip.
+  `swipe.ts` lets the feed's tags be swiped (right saves, left hides; touch
+  only): it submits the tag's own forms, so undo and failures stay shared.
   `share.ts` and `ShareListing.svelte` are Dela on the listing page: the text
   (only what the ad says, nothing private) and which ad to link to.
   A home's link opened while signed out is kept through sign-in (`return-path.ts`).

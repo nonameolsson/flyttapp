@@ -32,6 +32,7 @@
 	} from '#lib/listings/listing-changes.ts';
 	import { refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import { landOnce } from '#lib/motion/land-once.ts';
+	import { swipeable, type SwipeShown } from '#lib/listings/swipe.ts';
 	import { glow } from '#lib/theme/glow.svelte.ts';
 
 	type Props = {
@@ -55,8 +56,10 @@
 		swing?: boolean;
 		/** The saved view lets the household pick tags to compare. */
 		compare?: { picked: boolean; full: boolean; onchange: () => void };
-		onsaved?: () => void;
-		onhidden?: () => void;
+		onsaved?: (bySwipe: boolean) => void;
+		onhidden?: (bySwipe: boolean) => void;
+		/** A hidden home was asked back into the feed. */
+		onshown?: () => void;
 		/** A save or hide that `onsaved` or `onhidden` told of was taken back. */
 		onfailed?: (id: string) => void;
 		/** Searched values this listing does not state, shown when the search lets such listings in (issue #155). */
@@ -65,6 +68,8 @@
 		note?: string;
 		/** Only the facts and the link: no breakdown, hiding, saving or status (the chat, spec 7.17). */
 		readOnly?: boolean;
+		/** On a touch screen the tag can be swiped right to save and left to hide. */
+		swipe?: boolean;
 	};
 
 	let {
@@ -83,10 +88,12 @@
 		compare,
 		onsaved,
 		onhidden,
+		onshown,
 		onfailed,
 		unstated,
 		note,
-		readOnly = false
+		readOnly = false,
+		swipe = false
 	}: Props = $props();
 
 	let { listing, result, hidden, verdict: stamp, isNew, fromAlert, cost, check } = $derived(item);
@@ -105,34 +112,85 @@
 
 	// Each of these shows at the tap and is saved in the background. Should that
 	// fail, this tag may be gone from the page, so what to say is settled now.
-	function change(to: Parameters<typeof listingChanges.submit>[0]['change'], onstart?: () => void) {
+	function change(
+		to: Parameters<typeof listingChanges.submit>[0]['change'],
+		failed: (about: { name: string }) => string,
+		onstart?: () => void
+	) {
 		const id = listing.id;
-		const text = m.save_failed_for({ name });
+		const text = failed({ name });
 		const tell = onfailed;
 		return listingChanges.submit({
 			key: id,
 			change: to,
 			onstart,
 			onfailed: () => tell?.(id),
-			failed: () => text
+			failed: () => text,
+			retry: true
 		});
 	}
 	const hide: SubmitFunction = (input) => {
-		if (sameTap()) return input.cancel();
-		return change(() => setHidden(true), onhidden)(input);
+		// A swipe is never the second half of a double tap.
+		if (!swiped && sameTap()) return input.cancel();
+		return change(
+			() => setHidden(true),
+			m.feed_hide_failed,
+			() => onhidden?.(swiped)
+		)(input);
 	};
 	const save: SubmitFunction = (input) => {
 		const answer = change(
 			() => setStatus(statusStep({ status: 'saved', viewing_at: null }, null)),
+			m.feed_save_failed,
 			() => {
-				onsaved?.();
+				onsaved?.(swiped);
 				glow.lightUp();
 			}
 		)(input);
 		// Save is gone from the tag: the keyboard moves on to changing the status.
-		void refocus(() => foot?.querySelector<HTMLElement>('[data-change-status]'));
+		// A swipe had no focus to move.
+		if (!swiped) void refocus(() => foot?.querySelector<HTMLElement>('[data-change-status]'));
 		return answer;
 	};
+
+	// Swiping presses the tag's own buttons, so a swipe saves, hides, undoes and
+	// fails as they do. Right brings a home closer (save, or show again in the
+	// Hidden view), left puts it away; a side without a button only gives a little.
+	let saveForm = $state<HTMLFormElement>();
+	let hideForm = $state<HTMLFormElement>();
+	let showForm = $state<HTMLFormElement>();
+	/** True while a swipe submits a form; its handler above runs within the call. */
+	let swiped = false;
+	function submitSwiped(form: HTMLFormElement | undefined) {
+		swiped = true;
+		form?.requestSubmit();
+		swiped = false;
+	}
+	let swiping = $state.raw<SwipeShown | null>(null);
+	const swipes = swipeable({
+		actions: () => ({
+			right: showForm
+				? {
+						icon: 'show',
+						label: m.feed_show_again(),
+						leaves: true,
+						run: () => submitSwiped(showForm)
+					}
+				: saveForm && {
+						icon: 'save',
+						label: m.feed_save(),
+						leaves: false,
+						run: () => submitSwiped(saveForm)
+					},
+			left: hideForm && {
+				icon: 'hide',
+				label: m.feed_hide(),
+				leaves: true,
+				run: () => submitSwiped(hideForm)
+			}
+		}),
+		onshow: (shown) => (swiping = shown)
+	});
 
 	function postedAt(sources: { posted_at: string | null }[], fallback: string): string {
 		return (
@@ -144,288 +202,317 @@
 	}
 </script>
 
-<li
-	class="coupon"
-	class:dimmed={hidden || (listing.notInterested && view === 'all')}
-	class:signed={listing.status === 'signed'}
-	class:swing
->
-	{#snippet score()}
-		<span class="stub-label">{m.listing_box_score()}</span>
-		<span class="stub-score">{result.score}</span>
-	{/snippet}
-	{#snippet keys()}
-		{#if listing.status === 'signed'}
-			<!-- The household's own home: the tag carries its key -->
-			<svg class="stub-key" viewBox="0 0 30 12" aria-hidden="true">
-				<path d="M2 6 6 2.4 10 6v4.5H2zM10 7h18M24 7v3M27 7v2" />
+<li class="tag-slot" class:swipeable={swipe} class:swiping {@attach swipe && swipes}>
+	{#if swiping}
+		<!-- What letting go will do, in the space the tag leaves. The buttons say it to a screen reader. -->
+		<div class="swipe-says {swiping.side}" class:armed={swiping.armed} aria-hidden="true">
+			<svg viewBox="0 0 20 20">
+				{#if swiping.icon === 'save'}
+					<path d="M5 2h10v16l-5-4.5L5 18z" />
+				{:else}
+					<path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z" />
+					<path
+						d={swiping.icon === 'hide'
+							? 'M4 17 16 3'
+							: 'M10 8.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z'}
+					/>
+				{/if}
 			</svg>
-			<span class="stub-label">{m.listing_your_keys()}</span>
-		{/if}
-	{/snippet}
-	{#if readOnly}
-		<div class="stub">
-			{@render score()}
-			{@render keys()}
+			<span>{swiping.label}</span>
 		</div>
-	{:else}
-		<button
-			type="button"
-			class="stub"
-			aria-expanded={breakdownOpen}
-			aria-controls="breakdown-{listing.id}"
-			aria-label={result.missing.length > 0 && !compact
-				? m.feed_score_button_missing({ score: result.score, count: result.missing.length })
-				: m.feed_score_button({ score: result.score })}
-			onclick={ontogglebreakdown}
-		>
-			{@render score()}
-			{#if !compact}
-				<!-- The stub opens the score's breakdown; this says so. -->
-				<span class="stub-why" aria-hidden="true">
-					{breakdownOpen ? m.feed_score_close() : m.feed_score_why()}
-				</span>
-				{#if result.missing.length > 0}
-					<!-- Missing data, dashed as everywhere; the stub opens what is missing. -->
-					<span class="stub-missing" aria-hidden="true">
-						{m.listing_missing_short({ count: result.missing.length })}
-					</span>
-				{/if}
-			{/if}
-			{@render keys()}
-		</button>
 	{/if}
-	<div class="coupon-body">
-		{#if listing.image && !compact}
-			<ListingPhoto class="coupon-photo" src={listing.image} />
-		{/if}
-		<svelte:element this={headingLevel} class="coupon-heading">
-			<a class="coupon-title" href={resolve('/(app)/listings/[id]', { id: listing.id })}>
-				{name}
-			</a>
-		</svelte:element>
-		<p class="coupon-meta">
-			{[
-				listing.area,
-				name === typeLabel[listing.type]() ? null : typeLabel[listing.type](),
-				result.distanceKm !== null
-					? m.listing_distance({ km: formatNumber(result.distanceKm) })
-					: null
-			]
-				.filter(Boolean)
-				.join(' · ')}
-		</p>
-		{#if !compact}
-			<p class="coupon-meta">
-				{dateBy === 'found'
-					? m.listing_found({ date: formatDay(listing.first_seen_at, timeZone, now) })
-					: m.listing_posted({
-							date: formatDay(postedAt(listing.sources, listing.first_seen_at), timeZone, now)
-						})}
-				{#if listing.available_from}
-					· {m.listing_available_from({
-						date: formatShortDate(listing.available_from, timeZone, now)
-					})}
-				{/if}
-				<!-- Where it was found, on the date's line rather than a row of its own. -->
-				· {listing.sources.map((source) => sourceText(source.source)).join(', ')}
-			</p>
-		{/if}
-		{#if listing.summary && !compact}
-			<!-- The AI summary, shortened (issue #55); the whole is on the listing's page. -->
-			<p class="coupon-summary">
-				{listing.summary.text}
-				{#if listing.summary.flags > 0}
-					<span class="muted">· {m.summary_feed_flags({ count: listing.summary.flags })}</span>
-				{/if}
-			</p>
-		{/if}
-		{#if unstated}
-			<p class="coupon-unstated">
-				<span class="badge muted">{m.feed_unstated_badge({ fields: unstated })}</span>
-			</p>
-		{/if}
-		{#if note}
-			<p class="coupon-unstated"><span class="badge muted">{note}</span></p>
-		{/if}
-		{#if isNew || fromAlert || (listing.status === 'viewing_booked' && listing.viewingAt) || stamp || statusStamp}
-			<div class="stamps">
-				{#if fromAlert}<span class="stamp new">{m.listing_from_alert()}</span>{/if}
-				{#if statusStamp}
-					<span class="stamp status" class:ended>
-						{statusLabel[listing.status]()}
-					</span>
-				{/if}
-				{#if isNew && !fromAlert}<span class="stamp new" {@attach landOnce(`${listing.id}:new`)}>
-						{m.listing_new()}
-					</span>{/if}
-				{#if listing.status === 'viewing_booked' && listing.viewingAt}
-					<span class="stamp status">
-						{m.status_viewing_on({
-							date: formatShortDateTime(listing.viewingAt, timeZone, now)
-						})}
-					</span>
-				{/if}
-				{#if stamp === 'strong_match'}
-					<span class="stamp good" {@attach isNew && landOnce(`${listing.id}:good`)}>
-						{m.listing_strong_match()}
-					</span>
-				{:else if stamp === 'hidden_over_budget'}
-					<span class="stamp">{m.listing_hidden_over_budget()}</span>
-				{:else if stamp === 'too_far'}
-					<span class="stamp">{m.listing_hidden_too_far()}</span>
-				{:else if stamp === 'over_budget'}
-					<span class="stamp">{m.listing_over_budget()}</span>
-				{/if}
-			</div>
-		{/if}
-		<dl class="fact-boxes">
-			{#each [{ label: m.listing_box_rent(), value: listing.rent_sek }, { label: m.listing_field_rooms(), value: listing.rooms }, { label: m.listing_box_size(), value: listing.size_m2 }] as box (box.label)}
-				<div class:missing={box.value === null}>
-					<dt class="box-label">{box.label}</dt>
-					<dd>
-						{box.value === null ? m.listing_missing() : formatNumber(Number(box.value))}
-					</dd>
-				</div>
-			{/each}
-		</dl>
-		{#if cost || check}
-			<p class="coupon-cost">
-				{#if cost}
-					<span title={m.cost_card_hint()}>
-						{cost.incomplete
-							? m.cost_card_total_at_least({ total: formatNumber(cost.total) })
-							: m.cost_card_total({ total: formatNumber(cost.total) })}
-					</span>
-				{/if}
-				{#if check}
-					<RentCheckBadge {check} multiple={incomeMultiple} />
-				{/if}
-			</p>
-		{/if}
-		{#if view === 'saved' && listing.rating && !compact}
-			<!-- The household's rating after a viewing (spec 7.15). -->
-			{#if listing.rating.mean !== null}
-				<p class="coupon-rating">
-					{m.rating_mark_mean({ mean: formatNumber(listing.rating.mean) })}
-				</p>
-			{:else if listing.rating.rated === 1}
-				<p class="coupon-rating muted">{m.rating_mark_one()}</p>
+	<div
+		class="coupon"
+		data-swiped
+		class:dimmed={hidden || (listing.notInterested && view === 'all')}
+		class:signed={listing.status === 'signed'}
+		class:swing
+	>
+		{#snippet score()}
+			<span class="stub-label">{m.listing_box_score()}</span>
+			<span class="stub-score">{result.score}</span>
+		{/snippet}
+		{#snippet keys()}
+			{#if listing.status === 'signed'}
+				<!-- The household's own home: the tag carries its key -->
+				<svg class="stub-key" viewBox="0 0 30 12" aria-hidden="true">
+					<path d="M2 6 6 2.4 10 6v4.5H2zM10 7h18M24 7v3M27 7v2" />
+				</svg>
+				<span class="stub-label">{m.listing_your_keys()}</span>
 			{/if}
-		{/if}
-		{#if breakdownOpen}
-			<!-- Unfolds from the tag; its rows are typed in one after another. -->
-			<ul
-				class="breakdown"
-				id="breakdown-{listing.id}"
-				in:slide={{ duration: prefersReducedMotion.current ? 0 : 240, easing: cubicOut }}
-				out:slide={{ duration: prefersReducedMotion.current ? 0 : 160, easing: cubicOut }}
+		{/snippet}
+		{#if readOnly}
+			<div class="stub">
+				{@render score()}
+				{@render keys()}
+			</div>
+		{:else}
+			<button
+				type="button"
+				class="stub"
+				aria-expanded={breakdownOpen}
+				aria-controls="breakdown-{listing.id}"
+				aria-label={result.missing.length > 0 && !compact
+					? m.feed_score_button_missing({ score: result.score, count: result.missing.length })
+					: m.feed_score_button({ score: result.score })}
+				onclick={ontogglebreakdown}
 			>
-				{#each result.factors as factor, i (factor.factor)}
-					<!-- A factor with weight 0 or no wish behind it says so, rather than a
-					     neutral 50 that reads as measured. -->
-					<li class:missing={factor.missing} class:unused={factor.unused} style:--row={i}>
-						<span>{factorLabel[factor.factor]()}</span>
-						<span class="breakdown-value">
-							{factor.unused
-								? ''
-								: factor.missing
-									? m.listing_missing()
-									: Math.round(factor.value * 100)}
+				{@render score()}
+				{#if !compact}
+					<!-- The stub opens the score's breakdown; this says so. -->
+					<span class="stub-why" aria-hidden="true">
+						{breakdownOpen ? m.feed_score_close() : m.feed_score_why()}
+					</span>
+					{#if result.missing.length > 0}
+						<!-- Missing data, dashed as everywhere; the stub opens what is missing. -->
+						<span class="stub-missing" aria-hidden="true">
+							{m.listing_missing_short({ count: result.missing.length })}
 						</span>
-						<span class="muted">
-							{factor.unused
-								? m.feed_breakdown_unused()
-								: m.feed_breakdown_weight({ weight: factor.weight })}
-						</span>
-					</li>
-				{/each}
-				<!-- What the stamp and the monthly cost mean, where a phone can read it too. -->
-				{#if stamp === 'strong_match'}
-					<li class="breakdown-note">
-						{m.listing_strong_match_hint({ threshold: alertThreshold })}
-					</li>
-				{/if}
-				{#if cost}
-					<li class="breakdown-note">{m.cost_card_hint()}</li>
-				{/if}
-			</ul>
-		{/if}
-		{#if !readOnly}
-			<div class="coupon-foot">
-				<div class="coupon-actions" bind:this={foot}>
-					{#if compare && view === 'saved' && !listing.notInterested}
-						<label class="compare-pick">
-							<input
-								type="checkbox"
-								checked={compare.picked}
-								disabled={!compare.picked && compare.full}
-								aria-label={m.compare_pick_of({ name })}
-								onchange={compare.onchange}
-							/>
-							<span aria-hidden="true">{m.compare_pick()}</span>
-						</label>
 					{/if}
-					{#if listing.notInterested}
-						<form
-							method="POST"
-							action="?/unhide"
-							use:enhance={(input) => change(() => setHidden(false))(input)}
-						>
-							<input type="hidden" name="id" value={listing.id} />
-							<button type="submit" class="link save">{m.feed_show_again()}</button>
-						</form>
-					{:else}
-						<!-- Hide sits at the far end from Save, so a thumb cannot miss one for the other. -->
-						<form class="hide-form" method="POST" action="?/hide" use:enhance={hide}>
-							<input type="hidden" name="id" value={listing.id} />
-							<button type="submit" class="link hide-button">
-								{m.feed_hide()}
-							</button>
-						</form>
-						{#if listing.status === 'new'}
-							<form method="POST" action="?/status" use:enhance={save}>
+				{/if}
+				{@render keys()}
+			</button>
+		{/if}
+		<div class="coupon-body">
+			{#if listing.image && !compact}
+				<ListingPhoto class="coupon-photo" src={listing.image} />
+			{/if}
+			<svelte:element this={headingLevel} class="coupon-heading">
+				<a class="coupon-title" href={resolve('/(app)/listings/[id]', { id: listing.id })}>
+					{name}
+				</a>
+			</svelte:element>
+			<p class="coupon-meta">
+				{[
+					listing.area,
+					name === typeLabel[listing.type]() ? null : typeLabel[listing.type](),
+					result.distanceKm !== null
+						? m.listing_distance({ km: formatNumber(result.distanceKm) })
+						: null
+				]
+					.filter(Boolean)
+					.join(' · ')}
+			</p>
+			{#if !compact}
+				<p class="coupon-meta">
+					{dateBy === 'found'
+						? m.listing_found({ date: formatDay(listing.first_seen_at, timeZone, now) })
+						: m.listing_posted({
+								date: formatDay(postedAt(listing.sources, listing.first_seen_at), timeZone, now)
+							})}
+					{#if listing.available_from}
+						· {m.listing_available_from({
+							date: formatShortDate(listing.available_from, timeZone, now)
+						})}
+					{/if}
+					<!-- Where it was found, on the date's line rather than a row of its own. -->
+					· {listing.sources.map((source) => sourceText(source.source)).join(', ')}
+				</p>
+			{/if}
+			{#if listing.summary && !compact}
+				<!-- The AI summary, shortened (issue #55); the whole is on the listing's page. -->
+				<p class="coupon-summary">
+					{listing.summary.text}
+					{#if listing.summary.flags > 0}
+						<span class="muted">· {m.summary_feed_flags({ count: listing.summary.flags })}</span>
+					{/if}
+				</p>
+			{/if}
+			{#if unstated}
+				<p class="coupon-unstated">
+					<span class="badge muted">{m.feed_unstated_badge({ fields: unstated })}</span>
+				</p>
+			{/if}
+			{#if note}
+				<p class="coupon-unstated"><span class="badge muted">{note}</span></p>
+			{/if}
+			{#if isNew || fromAlert || (listing.status === 'viewing_booked' && listing.viewingAt) || stamp || statusStamp}
+				<div class="stamps">
+					{#if fromAlert}<span class="stamp new">{m.listing_from_alert()}</span>{/if}
+					{#if statusStamp}
+						<span class="stamp status" class:ended>
+							{statusLabel[listing.status]()}
+						</span>
+					{/if}
+					{#if isNew && !fromAlert}<span class="stamp new" {@attach landOnce(`${listing.id}:new`)}>
+							{m.listing_new()}
+						</span>{/if}
+					{#if listing.status === 'viewing_booked' && listing.viewingAt}
+						<span class="stamp status">
+							{m.status_viewing_on({
+								date: formatShortDateTime(listing.viewingAt, timeZone, now)
+							})}
+						</span>
+					{/if}
+					{#if stamp === 'strong_match'}
+						<span class="stamp good" {@attach isNew && landOnce(`${listing.id}:good`)}>
+							{m.listing_strong_match()}
+						</span>
+					{:else if stamp === 'hidden_over_budget'}
+						<span class="stamp">{m.listing_hidden_over_budget()}</span>
+					{:else if stamp === 'too_far'}
+						<span class="stamp">{m.listing_hidden_too_far()}</span>
+					{:else if stamp === 'over_budget'}
+						<span class="stamp">{m.listing_over_budget()}</span>
+					{/if}
+				</div>
+			{/if}
+			<dl class="fact-boxes">
+				{#each [{ label: m.listing_box_rent(), value: listing.rent_sek }, { label: m.listing_field_rooms(), value: listing.rooms }, { label: m.listing_box_size(), value: listing.size_m2 }] as box (box.label)}
+					<div class:missing={box.value === null}>
+						<dt class="box-label">{box.label}</dt>
+						<dd>
+							{box.value === null ? m.listing_missing() : formatNumber(Number(box.value))}
+						</dd>
+					</div>
+				{/each}
+			</dl>
+			{#if cost || check}
+				<p class="coupon-cost">
+					{#if cost}
+						<span title={m.cost_card_hint()}>
+							{cost.incomplete
+								? m.cost_card_total_at_least({ total: formatNumber(cost.total) })
+								: m.cost_card_total({ total: formatNumber(cost.total) })}
+						</span>
+					{/if}
+					{#if check}
+						<RentCheckBadge {check} multiple={incomeMultiple} />
+					{/if}
+				</p>
+			{/if}
+			{#if view === 'saved' && listing.rating && !compact}
+				<!-- The household's rating after a viewing (spec 7.15). -->
+				{#if listing.rating.mean !== null}
+					<p class="coupon-rating">
+						{m.rating_mark_mean({ mean: formatNumber(listing.rating.mean) })}
+					</p>
+				{:else if listing.rating.rated === 1}
+					<p class="coupon-rating muted">{m.rating_mark_one()}</p>
+				{/if}
+			{/if}
+			{#if breakdownOpen}
+				<!-- Unfolds from the tag; its rows are typed in one after another. -->
+				<ul
+					class="breakdown"
+					id="breakdown-{listing.id}"
+					in:slide={{ duration: prefersReducedMotion.current ? 0 : 240, easing: cubicOut }}
+					out:slide={{ duration: prefersReducedMotion.current ? 0 : 160, easing: cubicOut }}
+				>
+					{#each result.factors as factor, i (factor.factor)}
+						<!-- A factor with weight 0 or no wish behind it says so, rather than a
+					     neutral 50 that reads as measured. -->
+						<li class:missing={factor.missing} class:unused={factor.unused} style:--row={i}>
+							<span>{factorLabel[factor.factor]()}</span>
+							<span class="breakdown-value">
+								{factor.unused
+									? ''
+									: factor.missing
+										? m.listing_missing()
+										: Math.round(factor.value * 100)}
+							</span>
+							<span class="muted">
+								{factor.unused
+									? m.feed_breakdown_unused()
+									: m.feed_breakdown_weight({ weight: factor.weight })}
+							</span>
+						</li>
+					{/each}
+					<!-- What the stamp and the monthly cost mean, where a phone can read it too. -->
+					{#if stamp === 'strong_match'}
+						<li class="breakdown-note">
+							{m.listing_strong_match_hint({ threshold: alertThreshold })}
+						</li>
+					{/if}
+					{#if cost}
+						<li class="breakdown-note">{m.cost_card_hint()}</li>
+					{/if}
+				</ul>
+			{/if}
+			{#if !readOnly}
+				<div class="coupon-foot">
+					<div class="coupon-actions" bind:this={foot}>
+						{#if compare && view === 'saved' && !listing.notInterested}
+							<label class="compare-pick">
+								<input
+									type="checkbox"
+									checked={compare.picked}
+									disabled={!compare.picked && compare.full}
+									aria-label={m.compare_pick_of({ name })}
+									onchange={compare.onchange}
+								/>
+								<span aria-hidden="true">{m.compare_pick()}</span>
+							</label>
+						{/if}
+						{#if listing.notInterested}
+							<form
+								method="POST"
+								action="?/unhide"
+								bind:this={showForm}
+								use:enhance={(input) =>
+									change(() => setHidden(false), m.feed_show_failed, onshown)(input)}
+							>
 								<input type="hidden" name="id" value={listing.id} />
-								<input type="hidden" name="status" value="saved" />
-								<button type="submit" class="save-button">
-									<svg viewBox="0 0 12 16" aria-hidden="true">
-										<path d="M1 1h10v14l-5-4-5 4z" />
-									</svg>
-									{m.feed_save()}
-								</button>
+								<button type="submit" class="link save">{m.feed_show_again()}</button>
 							</form>
 						{:else}
-							<StatusNext
-								id={listing.id}
-								{name}
-								status={listing.status}
-								panelId="status-panel-{listing.id}"
-								bind:open={statusOpen}
-								bind:pick={statusPick}
-							/>
+							<!-- Hide sits at the far end from Save, so a thumb cannot miss one for the other. -->
+							<form
+								class="hide-form"
+								method="POST"
+								action="?/hide"
+								bind:this={hideForm}
+								use:enhance={hide}
+							>
+								<input type="hidden" name="id" value={listing.id} />
+								<button type="submit" class="link hide-button">
+									{m.feed_hide()}
+								</button>
+							</form>
+							{#if listing.status === 'new'}
+								<form method="POST" action="?/status" bind:this={saveForm} use:enhance={save}>
+									<input type="hidden" name="id" value={listing.id} />
+									<input type="hidden" name="status" value="saved" />
+									<button type="submit" class="save-button">
+										<svg viewBox="0 0 12 16" aria-hidden="true">
+											<path d="M1 1h10v14l-5-4-5 4z" />
+										</svg>
+										{m.feed_save()}
+									</button>
+								</form>
+							{:else}
+								<StatusNext
+									id={listing.id}
+									{name}
+									status={listing.status}
+									panelId="status-panel-{listing.id}"
+									bind:open={statusOpen}
+									bind:pick={statusPick}
+								/>
+							{/if}
 						{/if}
-					{/if}
+					</div>
 				</div>
-			</div>
-		{/if}
-		{#if statusOpen && listing.status !== 'new'}
-			<div
-				id="status-panel-{listing.id}"
-				class="status-panel"
-				transition:slide={{ duration: prefersReducedMotion.current ? 0 : 200, easing: cubicOut }}
-			>
-				{#key statusPick}
-					<StatusChoices
-						id={listing.id}
-						{name}
-						status={listing.status}
-						viewingAt={listing.viewingAt}
-						{timeZone}
-						pick={statusPick}
-						ondone={() => (statusOpen = false)}
-					/>
-				{/key}
-			</div>
-		{/if}
+			{/if}
+			{#if statusOpen && listing.status !== 'new'}
+				<div
+					id="status-panel-{listing.id}"
+					class="status-panel"
+					transition:slide={{ duration: prefersReducedMotion.current ? 0 : 200, easing: cubicOut }}
+				>
+					{#key statusPick}
+						<StatusChoices
+							id={listing.id}
+							{name}
+							status={listing.status}
+							viewingAt={listing.viewingAt}
+							{timeZone}
+							pick={statusPick}
+							ondone={() => (statusOpen = false)}
+						/>
+					{/key}
+				</div>
+			{/if}
+		</div>
 	</div>
 </li>
