@@ -7,6 +7,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { areasNeedFetch } from '#lib/area.ts';
 	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
+	import { unseenLabel } from '#lib/changelog/pages.ts';
 	import { whatsNew } from '#lib/changelog/seen.svelte.ts';
 	import { pageOpened } from '#lib/instant/instant.ts';
 	import SetupNudge from '#lib/install/SetupNudge.svelte';
@@ -367,7 +368,7 @@
 			{link.label()}
 			{#if link.route === '/(app)/settings' && whatsNew.count > 0}
 				<span class="tab-new" aria-hidden="true"></span>
-				<span class="visually-hidden">{m.changelog_unseen({ count: whatsNew.count })}</span>
+				<span class="visually-hidden">{unseenLabel(whatsNew.count)}</span>
 			{/if}
 		</a>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->

@@ -40,6 +40,8 @@ export class WhatsNew {
 	count = $state(0);
 	/** The newest entry seen, as far as this tab knows: page data may be older. */
 	#seen: string | null = null;
+	/** What was unread when the page was opened: stamped for as long as the app is open. */
+	#fresh: readonly string[] = [];
 	/** What was last sent to the account, so the same thing is not sent twice. */
 	#sent: string | null = null;
 
@@ -57,14 +59,27 @@ export class WhatsNew {
 		else void this.#save(seen);
 	}
 
-	/** The page was opened: returns what was new until now, and marks it all seen. */
+	/**
+	 * What to stamp as unread, newest first, before the page has been opened. On
+	 * the server and while hydrating it goes by the account alone.
+	 */
+	fresh(anchors: readonly string[], account: string | null): string[] {
+		const now = unseen(anchors, newestSeen(anchors, [this.#seen, account]));
+		return anchors.filter((anchor) => this.#fresh.includes(anchor) || now.includes(anchor));
+	}
+
+	/**
+	 * The page was opened: marks it all seen, and returns what to stamp as
+	 * unread: what was new until now, and what was when it was opened before.
+	 */
 	open(anchors: readonly string[], account: string | null): string[] {
 		if (anchors.length === 0) return [];
-		const fresh = unseen(anchors, newestSeen(anchors, [this.#seen, account, read()]));
+		const now = unseen(anchors, newestSeen(anchors, [this.#seen, account, read()]));
+		this.#fresh = anchors.filter((anchor) => this.#fresh.includes(anchor) || now.includes(anchor));
 		this.#seen = anchors[0];
 		this.count = 0;
 		if (account !== anchors[0]) void this.#save(anchors[0]);
-		return fresh;
+		return [...this.#fresh];
 	}
 
 	/**

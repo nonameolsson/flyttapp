@@ -66,9 +66,12 @@ Spec: 7.14. PR: #101.
   and what changes for them. No list, table, code, quote, image or `###`
   heading. A small change can be the lead alone.
 - **The pointer line** is optional and comes last: `Spec: 7.14.`, `PR: #101.`,
-  or both in that order. The page does not show it. A new pull request does
-  not know its number when the entry is written: add `PR: #N.` once it is
-  open, or leave it out.
+  `Page: /search/queues.`, or several in that order. The page does not show it.
+  A new pull request does not know its number when the entry is written: add
+  `PR: #N.` once it is open, or leave it out. `Page:` gives the entry a link to
+  the page where the feature is found; leave it out when no single page fits.
+  The pages it can name are `CHANGE_PAGES` in `src/lib/changelog/entries.ts`
+  (their names are in `pages.ts`).
 - Newest first. Entries of the same day keep the file's order.
 
 ## Write it plain, in Swedish
@@ -100,9 +103,11 @@ When an entry is two of these, take the one a member would notice first.
 
 ## The New mark
 
-The (app) layout gets the entries' addresses from `+layout.server.ts`. A device
-keeps the newest address it has seen in `localStorage`
-(`src/lib/changelog/seen.svelte.ts`); entries above it put a dot on the
-Inställningar tab and a count on Nyheter until the page is opened. A device
-that has never opened the page starts from the newest entry, so a first visit
-marks nothing.
+The (app) layout gets the entries' addresses from `+layout.server.ts`. The
+newest address a member has seen is kept on their account
+(`profile.changelog_seen`, `src/lib/changelog/seen.svelte.ts`,
+`/api/changelog-seen`); entries above it put a dot on the Inställningar tab and
+a count on Nyheter until the page is opened on any of the member's devices. A
+member who has never opened the page starts from the newest entry, so a first
+visit marks nothing. On the page itself the unread entries come first and in
+full, and keep their stamp for as long as the app is open.

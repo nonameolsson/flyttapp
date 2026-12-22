@@ -44,6 +44,7 @@ describe('readChangelog', () => {
 				lead: 'Se vad som är nytt.',
 				rest: ['Det ligger under Inställningar. Det är bra.'],
 				pointer: 'Spec: 7.16. PR: #129.',
+				page: null,
 				line: 5
 			}
 		]);
@@ -94,8 +95,21 @@ describe('readChangelog', () => {
 	it('names a pointer line out of form', () => {
 		const { problems } = readChangelog(entry('2026-12-20 — Added — X', 'Lead.\n\nPR: 12'));
 		expect(problems).toEqual([
-			'line 5: a pointer line is "Spec: 7.3.", "PR: #12." or both, in that order'
+			'line 5: a pointer line is "Spec: 7.3.", "PR: #12.", "Page: /search." or several, in that order'
 		]);
+	});
+
+	it('reads the page an entry leads to, and names one it does not know', () => {
+		const known = readChangelog(
+			entry('2026-12-20 — Added — X', 'Lead.\n\nSpec: 7.4. Page: /settings.')
+		);
+		expect(known.problems).toEqual([]);
+		expect(known.entries[0].page).toBe('/settings');
+		const home = readChangelog(entry('2026-12-20 — Added — X', 'Lead.\n\nPage: /.'));
+		expect(home.entries[0].page).toBe('/');
+		expect(
+			readChangelog(entry('2026-12-20 — Added — X', 'Lead.\n\nPage: /nowhere.')).problems
+		).toEqual(['line 5: /nowhere is not a page an entry can lead to (CHANGE_PAGES)']);
 	});
 
 	it('names two entries with one address, and entries out of order', () => {

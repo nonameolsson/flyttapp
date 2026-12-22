@@ -833,7 +833,7 @@ a {
 	border-bottom-color: var(--color-shell-text);
 }
 
-/* News in the changelog not seen on this device: a small dot above the end
+/* News in the changelog the member has not seen: a small dot above the end
    of the tab's name. It takes no width, so the tabs still fit a phone. */
 .app-header nav a:has(.tab-new) {
 	position: relative;
@@ -848,7 +848,9 @@ a {
 	height: 0.5rem;
 	border-radius: 50%;
 	background: var(--color-action);
-	box-shadow: 0 0 0 2px var(--color-shell);
+	/* The action colour alone is too close to the bar's: the light ring shows it. */
+	box-sizing: content-box;
+	border: 1.5px solid var(--color-shell-text);
 }
 
 /* Page loading: a white strip that runs along the red rule. It waits 150ms,
@@ -4678,6 +4680,11 @@ button.link.seat-action {
 
 		details[open]::details-content {
 			block-size: auto;
+		}
+
+		/* Unfolded to show something in it: at once, so its place holds. */
+		details[data-instant]::details-content {
+			transition: none;
 		}
 	}
 }

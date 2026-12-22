@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
+	import { unseenLabel } from '#lib/changelog/pages.ts';
 	import { whatsNew } from '#lib/changelog/seen.svelte.ts';
 	import SectionLayout, { type Section } from '#lib/sections/SectionLayout.svelte';
 	import type { LayoutProps } from './$types';
@@ -36,7 +37,7 @@
 			href: resolve('/(app)/settings/changelog'),
 			label: m.settings_nav_changelog(),
 			attention: whatsNew.count,
-			attentionLabel: m.changelog_unseen({ count: whatsNew.count })
+			attentionLabel: unseenLabel(whatsNew.count)
 		}
 	]);
 </script>

@@ -72,6 +72,18 @@ describe('WhatsNew', () => {
 		expect(saved).toEqual(['d']);
 	});
 
+	it('keeps what was unread stamped while the app is open', () => {
+		const news = new WhatsNew();
+		expect(news.fresh(anchors, 'b')).toEqual(['d', 'c']);
+		news.open(anchors, 'b');
+		// Opened again, with page data from before and after the save.
+		expect(news.open(anchors, 'b')).toEqual(['d', 'c']);
+		expect(news.fresh(anchors, 'd')).toEqual(['d', 'c']);
+		expect(news.count).toBe(0);
+		// The next time the app is opened, nothing is.
+		expect(new WhatsNew().fresh(anchors, 'd')).toEqual([]);
+	});
+
 	it('keeps a save that failed and tries again on the next visit', async () => {
 		online = false;
 		new WhatsNew().open(anchors, 'b');
