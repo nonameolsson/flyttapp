@@ -104,7 +104,8 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	const token = crypto.randomUUID();
 	const shared = sharedListing(url.searchParams);
 	const ai = await aiReads(locals.supabase);
-	if (!shared) return { token, ai, shared: null };
+	const userId = locals.user!.id;
+	if (!shared) return { token, ai, userId, shared: null };
 	const values = pasteFormValues(
 		shared.pasted,
 		shared.url,
@@ -118,6 +119,7 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	return {
 		token,
 		ai,
+		userId,
 		shared: {
 			pasted: shared.pasted,
 			url: shared.url,

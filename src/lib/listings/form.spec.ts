@@ -177,3 +177,18 @@ describe('parseListingForm', () => {
 		}
 	});
 });
+
+describe('a link without https://', () => {
+	it.each([
+		['www.example.com/hem?id=1', 'https://www.example.com/hem?id=1'],
+		['example.se', 'https://example.se']
+	])('reads %j as a web address', (typed, url) => {
+		const parsed = parseListingForm(listingForm({ url: typed, address: 'Storgatan 1' }));
+		expect(parsed.ok && parsed.value.url).toBe(url);
+	});
+
+	it.each(['abc', 'ring mig', 'javascript:alert(1)'])('refuses %j', (typed) => {
+		const parsed = parseListingForm(listingForm({ url: typed, address: 'Storgatan 1' }));
+		expect(parsed).toMatchObject({ ok: false, errors: { url: { reason: 'url' } } });
+	});
+});

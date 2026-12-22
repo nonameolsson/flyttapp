@@ -1235,8 +1235,7 @@ li {
 }
 
 /* On a phone the tab above already says Bostäder: the heading is only read
-   out, and its buttons wait at the end of the list. */
-.phone-actions,
+   out, and its buttons are chips in the list's header. */
 .feed-count .phone-ask {
 	display: none;
 }
@@ -1253,13 +1252,6 @@ li {
 	.feed-count .phone-ask {
 		display: inline-flex;
 		text-decoration: none;
-	}
-
-	.phone-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-		margin: 1rem 0 0;
 	}
 
 	.feed-header .feed-title {

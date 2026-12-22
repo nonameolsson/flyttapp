@@ -64,6 +64,9 @@ export const LISTING_FORM_ORDER: ListingFormField[] = [
 // A unit typed after a figure ("8 500 kr", "8500:-", "9 000 kr/mån", "52 kvm").
 const TRAILING_UNIT = /(?::-|kr|sek|kvm|m2|m²)?(?:\/(?:mån(?:ad)?|month))?$/i;
 
+// A web address without https://: a domain name, then perhaps a path.
+const BARE_LINK = /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/?#]\S*)?$/i;
+
 export type ParsedListingForm =
 	| {
 			ok: true;
@@ -149,6 +152,8 @@ export function parseListingForm(form: FormData): ParsedListingForm {
 	}
 
 	let url = optionalText('url', 2000);
+	// A link copied without its start, such as www.example.com/hem.
+	if (url !== null && BARE_LINK.test(url)) url = `https://${url}`;
 	if (url !== null && !/^https?:\/\/[^\s]+$/.test(url)) {
 		errors.url = { reason: 'url' };
 		url = null;

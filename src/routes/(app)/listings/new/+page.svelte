@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { PUBLIC_IOS_SHORTCUT_URL } from '$app/env/public';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
@@ -7,7 +7,13 @@
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 	import { install } from '#lib/install/state.svelte.ts';
-	import { contractLabel, formatDate, formatNumber, typeLabel } from '#lib/listings/labels.ts';
+	import { findContacts } from '#lib/listings/contact.ts';
+	import {
+		contractLabel,
+		formatDateInWords,
+		formatNumber,
+		typeLabel
+	} from '#lib/listings/labels.ts';
 	import {
 		LISTING_FORM_ORDER,
 		type ListingFormErrors,
@@ -20,6 +26,12 @@
 		foundKeyFacts,
 		missingKeyFields
 	} from '#lib/listings/paste.ts';
+	import {
+		draftHasContent,
+		draftKey,
+		parseDraft,
+		type ListingDraft
+	} from '#lib/listings/new-draft.ts';
 	import { StandingPosition } from '#lib/listings/position.svelte.ts';
 	import { shrinkPhoto } from '#lib/listings/shrink-photo.ts';
 	import type { SignProblem } from '#lib/listings/sign.ts';
@@ -28,11 +40,23 @@
 
 	let { data, form }: PageProps = $props();
 
+	// What was being added when the page was left, brought back from this device.
+	let restored = $state.raw<ListingDraft | null>(null);
+	// Emptied with "Start over", so that it can be undone.
+	let discarded = $state.raw<ListingDraft | null>(null);
+	// Starting over also leaves the last form result behind.
+	let dismissed = $state.raw<PageProps['form']>(null);
+	let timesEmptied = $state(0);
+	let result = $derived(form === dismissed ? null : form);
+
 	// A form result wins; before one, what was shared to the app fills the form.
 	let values = $derived<Record<string, string>>(
-		(form && 'values' in form && form.values) || (!form && data.shared?.values) || {}
+		(result && 'values' in result && result.values) ||
+			(!result && data.shared?.values) ||
+			(!result && restored?.fields) ||
+			{}
 	);
-	let shared = $derived(!form && data.shared !== null);
+	let shared = $derived(!result && data.shared !== null);
 	/** What the page last read from a text: pasted here, or shared to the app. */
 	type Reading = {
 		values: Record<string, string>;
@@ -44,15 +68,17 @@
 	// Kept while a save is refused, so the summary and the text stay on the page.
 	let kept = $state.raw<Reading | null>(null);
 	let read = $derived.by((): Reading | null => {
-		if (form?.parsed) return form;
-		if (!form && data.shared) return { ...data.shared, by: null };
-		return kept;
+		if (result?.parsed) return result;
+		if (!result && data.shared) return { ...data.shared, by: null };
+		return kept ?? restored?.reading ?? null;
 	});
 	// A link on its own is not a text to show again: the box waits for the post's.
 	let pastedText = $derived(read && !read.linkOnly ? read.pasted : '');
 	// A listing the household already has with this link, shown before saving.
 	let duplicate = $derived(
-		(form && 'duplicate' in form && form.duplicate) || (!form && data.shared?.duplicate) || null
+		(result && 'duplicate' in result && result.duplicate) ||
+			(!result && data.shared?.duplicate) ||
+			null
 	);
 	let bookmarklet = $derived(bookmarkletHref(page.url.origin));
 	let bookmarkletClicked = $state(false);
@@ -95,7 +121,7 @@
 	});
 
 	const shownDate = (value: string | undefined) =>
-		value && !Number.isNaN(Date.parse(value)) ? formatDate(value) : '';
+		value && !Number.isNaN(Date.parse(value)) ? formatDateInWords(value) : '';
 
 	/** A figure as the listing will show it, or as typed while it is not one yet. */
 	function shownFigure(value: string): string {
@@ -103,28 +129,167 @@
 		return Number.isFinite(number) ? formatNumber(number) : value;
 	}
 
-	// Another share opened on the same page starts over.
-	afterNavigate(() => {
+	/** Puts the page back as it opens, before anything was read or written. */
+	function clearPage() {
+		reading?.abort();
+		reading = null;
+		busy = null;
 		live = null;
 		kept = null;
+		restored = null;
 		photographed = false;
 		photoProblem = null;
-		boxChanged = false;
+		photoUrl = null;
+		photoLarge = false;
+		trouble = null;
+		pasteBlank = false;
+		typed = [];
+		carried = null;
 		position.clear();
+	}
+
+	// Another share opened on the same page starts over; without one, what was
+	// left unsaved on this device comes back.
+	afterNavigate(() => {
+		clearPage();
+		discarded = null;
+		boxText = pastedText;
+		entryOpen = !found || wide() || invalidFields.length > 0;
+		moreOpen = found;
+		if (!data.shared && !form) {
+			const draft = readDraft();
+			if (draft) void restore(draft);
+		}
+		drafting = true;
 	});
+
+	// The draft of a listing that is not saved yet (new-draft.ts).
+	let drafting = false;
+
+	function readDraft(): ListingDraft | null {
+		try {
+			return parseDraft(localStorage.getItem(draftKey(data.userId)), Date.now());
+		} catch {
+			// Storage off: nothing was kept.
+			return null;
+		}
+	}
+
+	function currentDraft(): ListingDraft {
+		return {
+			at: Date.now(),
+			token: restored?.token ?? data.token,
+			fields: formSnapshot(),
+			typed,
+			box: pasteBox?.value ?? '',
+			reading: read && {
+				values: read.values,
+				pasted: read.pasted,
+				by: read.by,
+				linkOnly: read.linkOnly,
+				contractAssumed: read.contractAssumed
+			},
+			photographed,
+			position: position.here
+		};
+	}
+
+	function keepDraft() {
+		// What was only shared is still in the page's address.
+		if (!drafting || (shared && live === null)) return;
+		const draft = currentDraft();
+		try {
+			if (draftHasContent(draft)) {
+				localStorage.setItem(draftKey(data.userId), JSON.stringify(draft));
+			} else localStorage.removeItem(draftKey(data.userId));
+		} catch {
+			// Storage off or full: the page itself still holds everything.
+		}
+	}
+
+	$effect(() => {
+		void [live, read, photographed, position.here];
+		untrack(keepDraft);
+	});
+
+	async function restore(draft: ListingDraft) {
+		restored = draft;
+		discarded = null;
+		photographed = draft.photographed;
+		typed = draft.typed;
+		carried = typed.includes('description') ? null : (draft.fields.description ?? null);
+		position.restore(draft.position);
+		boxText = draft.box;
+		entryOpen = !found || wide();
+		moreOpen = found;
+		await tick();
+		if (pasteBox) pasteBox.value = draft.box;
+		live = formSnapshot();
+	}
+
+	/** Empties the page for another home; the slip can bring this one back. */
+	async function startOver() {
+		const draft = currentDraft();
+		clearPage();
+		dismissed = form;
+		timesEmptied += 1;
+		discarded = draft;
+		boxText = '';
+		entryOpen = true;
+		moreOpen = false;
+		await tick();
+		if (pasteBox) pasteBox.value = '';
+		live = formSnapshot();
+		// The button that was pressed is gone; the one that undoes it took its place.
+		undoButton?.focus();
+	}
+	let undoButton = $state<HTMLButtonElement>();
 
 	// A photo of a note: the button opens the camera or the pictures, and the
 	// chosen photo is shrunk here before it is sent (spec 5, 10).
 	let photoForm = $state<HTMLFormElement>();
 	let cameraInput = $state<HTMLInputElement>();
 	let libraryInput = $state<HTMLInputElement>();
-	let libraryButton = $state<HTMLButtonElement>();
 	let positionButton = $state<HTMLButtonElement>();
+	const SLOW_MS = 5_000;
 	let chosen: File | null = null;
 	let photoProblem = $state<SignProblem | null>(null);
 	// Whoever photographs a note stands at the home, so the position is offered in the summary.
 	let photographed = $state(false);
 	const position = new StandingPosition();
+	// The photo itself stays in this page's memory, to compare the reading with.
+	let photoUrl = $state<string | null>(null);
+	let photoLarge = $state(false);
+	$effect(() => {
+		const address = photoUrl;
+		return () => {
+			if (address) URL.revokeObjectURL(address);
+		};
+	});
+	// With poor reception a reading takes a while: say so rather than look stuck.
+	let slow = $state(false);
+	$effect(() => {
+		if (busy !== 'photo') return;
+		const timer = setTimeout(() => (slow = true), SLOW_MS);
+		return () => {
+			clearTimeout(timer);
+			slow = false;
+		};
+	});
+
+	// The warning under the position can push the save button off the screen.
+	let summarySave = $state<HTMLButtonElement>();
+	let positionAsked = false;
+	$effect(() => {
+		if (position.locating || !(position.here || position.problem) || !positionAsked) return;
+		positionAsked = false;
+		void tick().then(() => summarySave?.scrollIntoView({ block: 'nearest' }));
+	});
+
+	function askPosition() {
+		positionAsked = true;
+		position.locate();
+	}
 
 	function photoChosen(input: HTMLInputElement) {
 		chosen = input.files?.[0] ?? null;
@@ -139,12 +304,18 @@
 		reading?.abort();
 		reading = null;
 		busy = null;
-		// The cancel button goes away; the picture button is always there.
-		libraryButton?.focus();
 	}
 
+	/** The text box as it stands. */
+	let boxText = $state(untrack(() => pastedText));
+	const sameText = (a: string, b: string) =>
+		a.replace(/\r\n?/g, '\n').trim() === b.replace(/\r\n?/g, '\n').trim();
 	// The text in the box is no longer the one that was read.
-	let boxChanged = $state(false);
+	let boxChanged = $derived(found && !sameText(boxText, pastedText));
+	// On a note, the number to call is worth a look while it hangs there.
+	let contacts = $derived(found ? findContacts(boxText) : []);
+	// The fields the member filled in themselves: no reading replaces them.
+	let typed: string[] = [];
 	// The description as last carried over from the box, until the next reading.
 	let carried: string | null = null;
 
@@ -154,14 +325,21 @@
 	 */
 	function boxEdited() {
 		if (!pasteBox) return;
-		boxChanged = found && pasteBox.value !== pastedText;
-		const text = pasteBox.value.trim();
+		boxText = pasteBox.value;
+		const text = boxText.trim();
 		const field = document.getElementById('f-description');
-		if (!photographed || !read || text === '' || !(field instanceof HTMLTextAreaElement)) return;
-		if (field.value !== (carried ?? read.pasted.trim())) return;
-		field.value = text;
-		carried = field.value;
-		live = formSnapshot();
+		if (
+			photographed &&
+			read &&
+			text !== '' &&
+			!typed.includes('description') &&
+			field instanceof HTMLTextAreaElement
+		) {
+			field.value = text;
+			carried = field.value;
+			live = formSnapshot();
+		}
+		keepDraft();
 	}
 
 	const photoProblemText: Record<SignProblem, () => string> = {
@@ -181,14 +359,41 @@
 	// Which form is on its way to the server. The buttons stay focusable while
 	// busy (aria-disabled), so a keyboard or screen reader keeps its place.
 	let busy = $state<'parse' | 'photo' | 'save' | null>(null);
-	let reads = $derived(busy === 'parse' || busy === 'photo');
-	let errors = $derived<ListingFormErrors>((form && 'errors' in form && form.errors) || {});
+	let errors = $derived<ListingFormErrors>((result && 'errors' in result && result.errors) || {});
 	let invalidFields = $derived(LISTING_FORM_ORDER.filter((field) => errors[field]));
+	// An address or a heading is enough, so together they are one thing to fix.
+	let toFix = $derived(
+		errors.address?.reason === 'required' && errors.title?.reason === 'required'
+			? invalidFields
+					.filter((field) => field !== 'title')
+					.map((field) => ({
+						field,
+						label:
+							field === 'address' ? m.new_listing_address_or_heading() : listingFieldLabel(field)
+					}))
+			: invalidFields.map((field) => ({ field, label: listingFieldLabel(field) }))
+	);
+	// What went wrong with the last request, told beside the button that sent it.
+	let trouble = $state<{ at: 'read' | 'summary' | 'form'; text: string } | null>(null);
+
+	// Once something was read, the long form folds away behind the summary. On a
+	// computer there is room for both, so it stays open beside it.
+	const wide = () => matchMedia('(min-width: 64rem)').matches;
+	let entryOpen = $state(untrack(() => !found || invalidFields.length > 0));
+	let moreOpen = $state(untrack(() => found || invalidFields.length > 0));
+
+	/** Unfolds the form as far as a field and goes there. */
+	async function goToField(field: ListingFormField) {
+		entryOpen = true;
+		if (document.getElementById(`f-${field}`)?.closest('.more')) moreOpen = true;
+		await tick();
+		document.getElementById(`f-${field}`)?.focus();
+	}
 
 	// After a save that was not accepted, start at the first field to fix.
 	$effect(() => {
 		const first = invalidFields[0];
-		if (first) document.getElementById(`f-${first}`)?.focus();
+		if (first) void untrack(() => goToField(first));
 	});
 
 	// What was shared is already filled in by simple rules; have the AI read it too.
@@ -249,14 +454,16 @@
 
 	/**
 	 * Sends what the member typed or changed along, so a reading fills only the
-	 * other fields. Values the page filled in itself (from an earlier reading)
-	 * are left out, so reading another listing replaces them.
+	 * other fields, however many readings there are. Values the page filled in
+	 * itself (from an earlier reading) are left out, so reading another listing replaces them.
 	 */
 	function addTyped(formData: FormData) {
 		for (const [name, value] of Object.entries(formSnapshot())) {
-			if (value === (filledIn[name] ?? '')) continue;
-			// The box's own text, not something typed in the form.
-			if (name === 'description' && value === carried) continue;
+			if (!typed.includes(name)) {
+				if (value === (filledIn[name] ?? '')) continue;
+				// The box's own text, not something typed in the form.
+				if (name === 'description' && value === carried) continue;
+			}
 			formData.set(`${CURRENT_PREFIX}${name}`, value);
 		}
 	}
@@ -271,10 +478,14 @@
 		await update({ reset: false });
 		await restore();
 		live = formSnapshot();
-		boxChanged = false;
+		boxText = pasteBox?.value ?? '';
 		carried = null;
 		if (busy !== kind) return;
 		busy = null;
+		// Never fold away a field the member is in.
+		const writing = document.activeElement?.id.startsWith('f-') ?? false;
+		entryOpen = !found || wide() || writing;
+		moreOpen ||= found;
 		await tick();
 		// Show what was found, unless the member is busy in the form.
 		if (document.activeElement?.id.startsWith('f-')) return;
@@ -286,6 +497,7 @@
 	function askForText() {
 		if (!pasteBox) return;
 		pasteBox.value = '';
+		boxText = '';
 		pasteBox.focus();
 	}
 
@@ -299,9 +511,8 @@
 				? m.new_listing_shared_reading()
 				: m.new_listing_paste_busy();
 		}
-		if (busy === 'photo') return m.new_listing_photo_busy();
 		// The latest photo gave nothing: do not praise an earlier reading beside it.
-		if (!read || photoProblem) return '';
+		if (!read || photoProblem || busy === 'photo') return '';
 		if (read.linkOnly) return m.new_listing_link_only();
 		const failed = read.by === 'failed' ? `${m.new_listing_paste_ai_failed()} ` : '';
 		if (!found) return failed + m.new_listing_nothing_found();
@@ -345,7 +556,7 @@
 				onclick={() => {
 					if (position.locating) return;
 					if (position.here) position.clear();
-					else position.locate();
+					else askPosition();
 				}}
 			>
 				{position.here ? m.new_listing_position_remove() : m.new_listing_position_button()}
@@ -357,7 +568,7 @@
 					onclick={() => {
 						// This button goes away while the place is looked up again.
 						positionButton?.focus();
-						position.locate();
+						askPosition();
 					}}
 				>
 					{m.new_listing_position_retry()}
@@ -371,13 +582,33 @@
 			class:muted={!position.problem && !position.rough}
 			class:warning={position.problem || position.rough}
 		>
-			{#if position.locating}{m.new_listing_position_busy()}{:else if position.here}{(position.rough
+			{#if position.locating}{m.new_listing_position_busy()}{:else if position.problem}{position.problem ===
+				'denied'
+					? m.new_listing_position_denied()
+					: m.new_listing_position_unavailable()}
+				{#if position.here}{m.new_listing_position_kept()}{/if}{:else if position.here}{(position.rough
 					? m.new_listing_position_rough
 					: m.new_listing_position_done)({
 					meters: formatNumber(Math.max(1, Math.round(position.here.accuracy)))
-				})}{:else if position.problem === 'denied'}{m.new_listing_position_denied()}{:else if position.problem}{m.new_listing_position_unavailable()}{:else}{m.new_listing_position_hint()}{/if}
+				})}{:else}{m.new_listing_position_hint()}{/if}
 		</p>
 	</div>
+{/snippet}
+
+{#snippet troubleAt(place: 'read' | 'summary' | 'form')}
+	{#if trouble?.at === place}<p class="warning trouble" role="alert">{trouble.text}</p>{/if}
+{/snippet}
+
+{#snippet fieldLink(field: ListingFormField, label: string)}
+	<a
+		href="#f-{field}"
+		onclick={(event) => {
+			event.preventDefault();
+			void goToField(field);
+		}}
+	>
+		{label}
+	</a>
 {/snippet}
 
 {#snippet saveLabel()}
@@ -401,549 +632,682 @@
 
 <p class="back"><a href={resolve('/(app)')}>← {m.listing_back()}</a></p>
 <h1>{m.new_listing_title()}</h1>
+{#if restored && !result}
+	<div class="fetching draft-slip">
+		<p role="status">{m.new_listing_draft_restored()}</p>
+		<button type="button" class="secondary" onclick={startOver}>
+			{m.new_listing_draft_discard()}
+		</button>
+	</div>
+{:else if discarded}
+	<div class="fetching draft-slip">
+		<p role="status">{m.new_listing_draft_discarded()}</p>
+		<button
+			type="button"
+			class="secondary"
+			bind:this={undoButton}
+			onclick={() => discarded && restore(discarded)}
+		>
+			{m.new_listing_draft_undo()}
+		</button>
+	</div>
+{/if}
 
-<section class="card">
-	<h2>{data.ai ? m.new_listing_paste_or_photo_title() : m.new_listing_paste_title()}</h2>
-	{#if data.ai}
-		<!-- The inputs have no name: only the shrunk photo is ever sent. -->
+<div class="workbench">
+	<section class="card source">
+		<h2>{data.ai ? m.new_listing_paste_or_photo_title() : m.new_listing_paste_title()}</h2>
+		{#if data.ai}
+			<!-- The inputs have no name: only the shrunk photo is ever sent. -->
+			<form
+				method="POST"
+				action="?/photo"
+				enctype="multipart/form-data"
+				class="photo-form"
+				bind:this={photoForm}
+				use:enhance={async ({ formData, cancel, controller }) => {
+					const file = chosen;
+					chosen = null;
+					if (busy || !file) return cancel();
+					busy = 'photo';
+					reading = controller;
+					photoProblem = null;
+					trouble = null;
+					pasteBlank = false;
+					const photo = await shrinkPhoto(file);
+					if (!photo) {
+						cancel();
+						// Saved or cancelled while the photo was being opened: that stands.
+						if (busy !== 'photo' || reading !== controller) return;
+						busy = null;
+						photoProblem = 'invalid';
+						return;
+					}
+					formData.set('photo', photo, 'photo.jpg');
+					addTyped(formData);
+					const before = formSnapshot();
+					return async ({ result, update }) => {
+						if (reading !== controller) return;
+						if (result.type === 'failure' || result.type === 'error') {
+							// The form stays as it was, with what it held before the photo.
+							if (busy === 'photo') busy = null;
+							photoProblem =
+								(result.type === 'failure' &&
+									(result.data?.photoProblem as SignProblem | undefined)) ||
+								'failed';
+							return;
+						}
+						if (result.type === 'success') {
+							photographed = true;
+							photoUrl = URL.createObjectURL(photo);
+							photoLarge = false;
+						}
+						await showReading('photo', before, update);
+					};
+				}}
+			>
+				<input
+					type="file"
+					accept="image/*"
+					capture="environment"
+					hidden
+					bind:this={cameraInput}
+					onchange={(event) => photoChosen(event.currentTarget)}
+				/>
+				<input
+					type="file"
+					accept="image/*"
+					hidden
+					bind:this={libraryInput}
+					onchange={(event) => photoChosen(event.currentTarget)}
+				/>
+				<div class="photo-buttons">
+					<button
+						type="button"
+						class="camera"
+						class:secondary={found}
+						aria-describedby="photo-note"
+						aria-disabled={busy !== null || undefined}
+						onclick={() => busy === null && cameraInput?.click()}
+					>
+						{m.new_listing_photo_button()}
+					</button>
+					<!-- One button for both, so its place and the keyboard's stay the same. -->
+					<button
+						type="button"
+						class="secondary"
+						aria-describedby="photo-note"
+						aria-disabled={busy === 'parse' || busy === 'save' || undefined}
+						onclick={() => {
+							if (busy === 'photo') cancelPhoto();
+							else if (busy === null) libraryInput?.click();
+						}}
+					>
+						{busy === 'photo' ? m.new_listing_photo_cancel() : m.new_listing_photo_choose()}
+					</button>
+				</div>
+				<!-- The status takes the note's place, so nothing below moves. -->
+				<div class="photo-lines">
+					{#if !read}
+						<p class="muted small" class:away={busy === 'photo'} id="photo-note">
+							{m.new_listing_photo_note()}
+						</p>
+					{/if}
+					<p role="status" class="photo-status">
+						{#if busy === 'photo'}{slow
+								? m.new_listing_photo_slow()
+								: m.new_listing_photo_busy()}{/if}
+					</p>
+				</div>
+				{#if photoProblem}<p class="warning" role="alert">
+						{photoProblemText[photoProblem]()}
+					</p>{/if}
+			</form>
+		{/if}
+		{#if !read && !data.ai}<p class="muted">{m.new_listing_paste_intro()}</p>{/if}
 		<form
 			method="POST"
-			action="?/photo"
-			enctype="multipart/form-data"
-			class="photo-form"
-			bind:this={photoForm}
-			use:enhance={async ({ formData, cancel, controller }) => {
-				const file = chosen;
-				chosen = null;
-				if (busy || !file) return cancel();
-				busy = 'photo';
+			action="?/parse"
+			bind:this={pasteForm}
+			use:enhance={({ formData, cancel, controller }) => {
+				if (busy) return cancel();
+				// Nothing to read: say so here, and leave the form as it is.
+				pasteBlank = pasteBox?.value.trim() === '';
+				if (pasteBlank) return cancel();
+				busy = 'parse';
 				reading = controller;
 				photoProblem = null;
-				pasteBlank = false;
-				const photo = await shrinkPhoto(file);
-				if (!photo) {
-					cancel();
-					// Saved or cancelled while the photo was being opened: that stands.
-					if (busy !== 'photo' || reading !== controller) return;
-					busy = null;
-					photoProblem = 'invalid';
-					return;
-				}
-				formData.set('photo', photo, 'photo.jpg');
+				trouble = null;
 				addTyped(formData);
 				const before = formSnapshot();
 				return async ({ result, update }) => {
-					if (reading !== controller) return;
-					if (result.type === 'failure' || result.type === 'error') {
-						// The form stays as it was, with what it held before the photo.
-						if (busy === 'photo') busy = null;
-						photoProblem =
-							(result.type === 'failure' &&
-								(result.data?.photoProblem as SignProblem | undefined)) ||
-							'failed';
+					if (result.type === 'error') {
+						// No reception: update() would replace the page, and with it everything here.
+						if (busy !== 'parse') return;
+						busy = null;
+						trouble = { at: 'read', text: m.new_listing_not_read() };
 						return;
 					}
-					if (result.type === 'success') photographed = true;
-					await showReading('photo', before, update);
+					await showReading('parse', before, update);
 				};
 			}}
 		>
-			<input
-				type="file"
-				accept="image/*"
-				capture="environment"
-				hidden
-				bind:this={cameraInput}
-				onchange={(event) => photoChosen(event.currentTarget)}
-			/>
-			<input
-				type="file"
-				accept="image/*"
-				hidden
-				bind:this={libraryInput}
-				onchange={(event) => photoChosen(event.currentTarget)}
-			/>
-			<div class="photo-buttons">
-				<button
-					type="button"
-					class="secondary camera"
-					aria-describedby="photo-note"
-					aria-disabled={busy !== null || undefined}
-					onclick={() => busy === null && cameraInput?.click()}
-				>
-					{m.new_listing_photo_button()}
-				</button>
-				<button
-					type="button"
-					class="secondary"
-					bind:this={libraryButton}
-					aria-describedby="photo-note"
-					aria-disabled={busy !== null || undefined}
-					onclick={() => busy === null && libraryInput?.click()}
-				>
-					{m.new_listing_photo_choose()}
-				</button>
-				{#if busy === 'photo'}
-					<button type="button" class="secondary" onclick={cancelPhoto}>
-						{m.new_listing_photo_cancel()}
-					</button>
-				{/if}
-			</div>
-			<p class="muted small" id="photo-note">{m.new_listing_photo_note()}</p>
-			{#if photoProblem}<p class="warning" role="alert">{photoProblemText[photoProblem]()}</p>{/if}
-		</form>
-	{/if}
-	{#if !read}<p class="muted">{m.new_listing_paste_intro()}</p>{/if}
-	<form
-		method="POST"
-		action="?/parse"
-		bind:this={pasteForm}
-		use:enhance={({ formData, cancel, controller }) => {
-			if (busy) return cancel();
-			// Nothing to read: say so here, and leave the form as it is.
-			pasteBlank = pasteBox?.value.trim() === '';
-			if (pasteBlank) return cancel();
-			busy = 'parse';
-			reading = controller;
-			photoProblem = null;
-			addTyped(formData);
-			const before = formSnapshot();
-			return ({ update }) => showReading('parse', before, update);
-		}}
-	>
-		{#if shared && data.shared?.url}
-			<input type="hidden" name="shared_url" value={data.shared.url} />
-		{/if}
-		{#if read?.linkOnly}
-			<input type="hidden" name="pending_url" value={read.values.url} />
-		{/if}
-		<!-- Above the box, so a phone's keyboard does not cover it. -->
-		<p
-			role="status"
-			id="read-status"
-			class="read-status"
-			class:success={!reads && found}
-			class:warning={!reads && read !== null && !found}
-		>
-			{readStatus}
-		</p>
-		<label>
-			{m.new_listing_paste_label()}
-			<textarea
-				name="pasted"
-				bind:this={pasteBox}
-				rows={found && read?.by !== 'photo' ? 2 : 6}
-				maxlength="20000"
-				value={pastedText}
-				oninput={boxEdited}
-				aria-describedby={read?.linkOnly
-					? 'read-status'
-					: data.ai && !read
-						? 'paste-ai-note'
-						: undefined}></textarea>
-		</label>
-		<p role="status" class="muted small box-changed">
-			{#if boxChanged}{m.new_listing_box_changed()}{/if}
-		</p>
-		{#if data.ai && !read}<p class="muted small" id="paste-ai-note">
-				{m.new_listing_paste_ai_note()}
-			</p>{/if}
-		<button type="submit" class:secondary={found} aria-disabled={busy !== null || undefined}>
-			{#if busy === 'parse'}{m.new_listing_paste_busy()}{:else if found}{m.new_listing_paste_again()}{:else}{m.new_listing_paste_button()}{/if}
-		</button>
-		{#if pasteBlank || (form && 'pasteEmpty' in form)}<p class="error" role="alert">
-				{m.new_listing_paste_empty()}
-			</p>{/if}
-	</form>
-	{#if found}
-		<section class="read-summary" aria-labelledby="read-summary-title" bind:this={summary}>
-			<h3 id="read-summary-title">{m.new_listing_found_title()}</h3>
-			<dl class="fact-boxes">
-				{#each [{ label: m.listing_box_rent(), value: current.rent_sek }, { label: m.listing_field_rooms(), value: current.rooms }, { label: m.listing_box_size(), value: current.size_m2 }] as box (box.label)}
-					<div class:missing={!box.value?.trim()}>
-						<dt class="box-label">{box.label}</dt>
-						<dd>{box.value?.trim() ? shownFigure(box.value) : m.listing_missing()}</dd>
-					</div>
-				{/each}
-			</dl>
-			{#if place}<p class="summary-place">{place}</p>{/if}
-			{#if facts.length > 0}<p>{facts.join(' · ')}</p>{/if}
-			{#if missing.length > 0}
-				<p id="missing-title" class="muted missing-title">{m.new_listing_missing_title()}</p>
-				<ul class="missing-fields" aria-labelledby="missing-title">
-					{#each missing as field (field)}
-						<li><a href="#f-{field}">{listingFieldLabel(field)}</a></li>
-					{/each}
-				</ul>
+			{#if shared && data.shared?.url}
+				<input type="hidden" name="shared_url" value={data.shared.url} />
 			{/if}
-			{#if photographed}{@render standingHere()}{/if}
-			{#if duplicate}{@render duplicateWarning(duplicate)}{/if}
-			<button type="submit" form="listing-form" aria-disabled={busy === 'save' || undefined}>
-				{@render saveLabel()}
+			{#if read?.linkOnly}
+				<input type="hidden" name="pending_url" value={read.values.url} />
+			{/if}
+			<!-- Above the box, so a phone's keyboard does not cover it. -->
+			<p
+				role="status"
+				id="read-status"
+				class="read-status"
+				class:success={busy !== 'parse' && found && readStatus !== ''}
+				class:warning={busy !== 'parse' && read !== null && !found && readStatus !== ''}
+			>
+				{readStatus}
+			</p>
+			{#if photoUrl}
+				<button
+					type="button"
+					class="note-photo"
+					class:large={photoLarge}
+					aria-expanded={photoLarge}
+					aria-label={photoLarge ? m.new_listing_photo_shrink() : m.new_listing_photo_show()}
+					onclick={() => (photoLarge = !photoLarge)}
+				>
+					<img src={photoUrl} alt="" />
+				</button>
+			{/if}
+			<label>
+				{data.ai && !read ? m.new_listing_paste_or_label() : m.new_listing_paste_label()}
+				<textarea
+					name="pasted"
+					bind:this={pasteBox}
+					rows={found && read?.by !== 'photo' ? 2 : 6}
+					maxlength="20000"
+					value={pastedText}
+					oninput={boxEdited}
+					aria-describedby={read?.linkOnly
+						? 'read-status'
+						: data.ai && !read
+							? 'photo-note'
+							: undefined}></textarea>
+			</label>
+			<p role="status" class="muted small box-changed">
+				{#if boxChanged}{m.new_listing_box_changed()}{/if}
+			</p>
+			<button
+				type="submit"
+				class:secondary={found || boxText.trim() === ''}
+				aria-disabled={busy !== null || undefined}
+			>
+				{#if busy === 'parse'}{m.new_listing_paste_busy()}{:else if found}{m.new_listing_paste_again()}{:else}{m.new_listing_paste_button()}{/if}
 			</button>
-		</section>
-	{/if}
-	<details>
-		<summary>{m.new_listing_quick_title()}</summary>
-		{#if onIos}
-			<p>{m.new_listing_ios_intro()}</p>
-			{#if PUBLIC_IOS_SHORTCUT_URL}
-				<!-- An iCloud link, outside the app. -->
+			{#if pasteBlank || (result && 'pasteEmpty' in result)}<p class="error" role="alert">
+					{m.new_listing_paste_empty()}
+				</p>{/if}
+			{@render troubleAt('read')}
+		</form>
+		{#if found}
+			<section class="read-summary" aria-labelledby="read-summary-title" bind:this={summary}>
+				<h3 id="read-summary-title">{m.new_listing_found_title()}</h3>
+				<dl class="fact-boxes">
+					{#each [{ label: m.listing_box_rent(), value: current.rent_sek }, { label: m.listing_field_rooms(), value: current.rooms }, { label: m.listing_box_size(), value: current.size_m2 }] as box (box.label)}
+						<div class:missing={!box.value?.trim()}>
+							<dt class="box-label">{box.label}</dt>
+							<dd>{box.value?.trim() ? shownFigure(box.value) : m.listing_missing()}</dd>
+						</div>
+					{/each}
+				</dl>
+				{#if place}<p class="summary-place">{place}</p>{/if}
+				{#if facts.length > 0}<p>{facts.join(' · ')}</p>{/if}
+				{#each contacts as contact (contact)}
+					<p class="summary-contact">
+						{m.new_listing_contact({ contact })}
+						{#if photographed}<span class="muted small">{m.new_listing_contact_check()}</span>{/if}
+					</p>
+				{/each}
+				{#if missing.length > 0}
+					<p id="missing-title" class="muted missing-title">{m.new_listing_missing_title()}</p>
+					<ul class="missing-fields" aria-labelledby="missing-title">
+						{#each missing as field (field)}
+							<li>{@render fieldLink(field, listingFieldLabel(field))}</li>
+						{/each}
+					</ul>
+				{/if}
+				{#if photographed}{@render standingHere()}{/if}
+				{#if duplicate}{@render duplicateWarning(duplicate)}{/if}
+				{@render troubleAt('summary')}
+				<button
+					type="submit"
+					form="listing-form"
+					bind:this={summarySave}
+					aria-disabled={busy === 'save' || undefined}
+				>
+					{@render saveLabel()}
+				</button>
+			</section>
+		{/if}
+		<details>
+			<summary>{m.new_listing_quick_title()}</summary>
+			{#if onIos}
+				<p>{m.new_listing_ios_intro()}</p>
+				{#if PUBLIC_IOS_SHORTCUT_URL}
+					<!-- An iCloud link, outside the app. -->
+					<!-- eslint-disable svelte/no-navigation-without-resolve -->
+					<p>
+						<a class="button secondary" href={PUBLIC_IOS_SHORTCUT_URL} rel="external noreferrer">
+							{m.new_listing_ios_get()}
+						</a>
+					</p>
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				{:else}
+					<ol>
+						<li>{m.new_listing_ios_step_new()}</li>
+						<li>{m.new_listing_ios_step_input()}</li>
+						<li>{m.new_listing_ios_step_encode()}</li>
+						<li>
+							{m.new_listing_ios_step_open()}
+							<code class="shortcut-address">{shortcutAddress}</code>
+							<button type="button" class="secondary" onclick={copyShortcutAddress}>
+								{addressCopied ? m.new_listing_ios_copied() : m.new_listing_ios_copy()}
+							</button>
+						</li>
+					</ol>
+				{/if}
+				<p>{m.new_listing_ios_use()}</p>
+			{:else}
+				<p>{m.new_listing_quick_phone()}</p>
+			{/if}
+			<!-- Only on a device with a mouse: a phone has no bookmarks bar to drag to. -->
+			<div class="bookmarklet" class:hidden={onIos}>
+				<p id="bookmarklet-how">{m.new_listing_quick_computer()}</p>
+				<!-- A bookmarklet is a javascript: link by design; it runs only from the bookmarks bar. -->
 				<!-- eslint-disable svelte/no-navigation-without-resolve -->
 				<p>
-					<a class="button secondary" href={PUBLIC_IOS_SHORTCUT_URL} rel="external noreferrer">
-						{m.new_listing_ios_get()}
+					<a
+						class="button secondary"
+						draggable="true"
+						href={bookmarklet}
+						aria-describedby="bookmarklet-how"
+						onclick={(event) => {
+							// Clicked here it would only open this page again; say how it is used.
+							event.preventDefault();
+							bookmarkletClicked = true;
+						}}
+					>
+						{m.new_listing_bookmarklet()}
 					</a>
 				</p>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
-			{:else}
-				<ol>
-					<li>{m.new_listing_ios_step_new()}</li>
-					<li>{m.new_listing_ios_step_input()}</li>
-					<li>{m.new_listing_ios_step_encode()}</li>
-					<li>
-						{m.new_listing_ios_step_open()}
-						<code class="shortcut-address">{shortcutAddress}</code>
-						<button type="button" class="secondary" onclick={copyShortcutAddress}>
-							{addressCopied ? m.new_listing_ios_copied() : m.new_listing_ios_copy()}
-						</button>
-					</li>
-				</ol>
-			{/if}
-			<p>{m.new_listing_ios_use()}</p>
-		{:else}
-			<p>{m.new_listing_quick_phone()}</p>
+				<p role="status" class="muted small">
+					{#if bookmarkletClicked}{m.new_listing_bookmarklet_drag()}{/if}
+				</p>
+			</div>
+		</details>
+	</section>
+
+	<div class="entry-side">
+		{#if result && 'saveFailed' in result && !trouble}<p class="warning" role="alert">
+				{m.error_generic()}
+			</p>{/if}
+		{#if toFix.length > 0}
+			<div class="warning to-fix" role="alert">
+				<p>{m.new_listing_errors()}</p>
+				<ul class="missing-fields">
+					{#each toFix as { field, label } (field)}
+						<li>{@render fieldLink(field, label)}</li>
+					{/each}
+				</ul>
+			</div>
 		{/if}
-		<!-- Only on a device with a mouse: a phone has no bookmarks bar to drag to. -->
-		<div class="bookmarklet" class:hidden={onIos}>
-			<p id="bookmarklet-how">{m.new_listing_quick_computer()}</p>
-			<!-- A bookmarklet is a javascript: link by design; it runs only from the bookmarks bar. -->
-			<!-- eslint-disable svelte/no-navigation-without-resolve -->
-			<p>
-				<a
-					class="button secondary"
-					draggable="true"
-					href={bookmarklet}
-					aria-describedby="bookmarklet-how"
-					onclick={(event) => {
-						// Clicked here it would only open this page again; say how it is used.
-						event.preventDefault();
-						bookmarkletClicked = true;
-					}}
-				>
-					{m.new_listing_bookmarklet()}
-				</a>
-			</p>
-			<!-- eslint-enable svelte/no-navigation-without-resolve -->
-			<p role="status" class="muted small">
-				{#if bookmarkletClicked}{m.new_listing_bookmarklet_drag()}{/if}
-			</p>
-		</div>
-	</details>
-</section>
+		{#if duplicate && !found}{@render duplicateWarning(duplicate)}{/if}
 
-{#if form && 'saveFailed' in form}<p class="error" role="alert">{m.error_generic()}</p>{/if}
-{#if invalidFields.length > 0}
-	<div class="error" role="alert">
-		<p>{m.new_listing_errors()}</p>
-		<ul>
-			{#each invalidFields as field (field)}
-				<li><a href="#f-{field}">{listingFieldLabel(field)}</a></li>
-			{/each}
-		</ul>
-	</div>
-{/if}
-{#if duplicate && !found}{@render duplicateWarning(duplicate)}{/if}
-
-<!-- Keyed on the form result (or, before one, on what was shared) so the fields
+		<!-- Keyed on the form result (or, before one, on what was shared) so the fields
      pick up the values that were read. They are set as defaults: drawing the
      page again then never overwrites what the member has typed. -->
-{#key form ?? page.url.href}
-	<form
-		method="POST"
-		action="?/save"
-		class="settings"
-		id="listing-form"
-		bind:this={saveForm}
-		oninput={() => (live = formSnapshot())}
-		use:enhance={({ cancel, submitter }) => {
-			// A second tap while the first is on its way would save the home twice.
-			if (busy === 'save') return cancel();
-			// Saved while the text is still being read: what the form shows now counts.
-			reading?.abort();
-			busy = 'save';
-			kept = read;
-			return async ({ update }) => {
-				// On success the page moves to the new listing; on a refusal the
-				// form shows why. Either way the fields keep what was typed.
-				await update({ reset: false });
-				live = null;
-				busy = null;
-				// Refused without a field to fix: stay at the button, drawn again.
-				await tick();
-				if (invalidFields.length > 0) return;
-				(submitter?.isConnected ? submitter : saveButton)?.focus({ preventScroll: true });
-			};
-		}}
-	>
-		<fieldset>
-			<legend>{m.new_listing_basics()}</legend>
-			<label>
-				{m.new_listing_url()}
-				<input
-					type="url"
-					name="url"
-					defaultValue={value('url')}
-					maxlength="2000"
-					placeholder="https://"
-					id="f-url"
-					aria-invalid={errors.url ? 'true' : undefined}
-					aria-describedby={errors.url ? 'e-url' : undefined}
-				/>
-				<span class="muted small">{m.new_listing_url_hint()}</span>
-				{@render fieldError('url')}
-			</label>
-			<label>
-				{@render fieldName('address', m.new_listing_address())}
-				<input
-					name="address"
-					defaultValue={value('address')}
-					maxlength="300"
-					id="f-address"
-					aria-invalid={errors.address ? 'true' : undefined}
-					aria-describedby={errors.address ? 'e-address' : undefined}
-				/>
-				<span class="muted small">{m.new_listing_address_hint()}</span>
-				{@render fieldError('address')}
-			</label>
-			{#if position.here}
-				<input type="hidden" name="lat" value={position.here.lat} />
-				<input type="hidden" name="lng" value={position.here.lng} />
-			{/if}
-			{#if !(found && photographed)}{@render standingHere()}{/if}
-			<label>
-				{@render fieldName('area', m.new_listing_area())}
-				<input
-					name="area"
-					defaultValue={value('area')}
-					maxlength="200"
-					placeholder="Simrishamn"
-					id="f-area"
-					aria-invalid={errors.area ? 'true' : undefined}
-					aria-describedby={errors.area ? 'e-area' : undefined}
-				/>
-				{@render fieldError('area')}
-			</label>
-			<label>
-				{m.new_listing_heading()}
-				<input
-					name="title"
-					defaultValue={value('title')}
-					maxlength="300"
-					id="f-title"
-					aria-invalid={errors.title ? 'true' : undefined}
-					aria-describedby={errors.title ? 'e-title' : undefined}
-				/>
-				<span class="muted small">{m.new_listing_heading_hint()}</span>
-				{@render fieldError('title')}
-			</label>
-			<div class="row">
-				<label>
-					{@render fieldName('type', m.listing_field_type())}
-					<select
-						name="type"
-						value={value('type')}
-						id="f-type"
-						aria-invalid={errors.type ? 'true' : undefined}
-						aria-describedby={errors.type ? 'e-type' : undefined}
+		{#key result ?? restored ?? `${page.url.href} ${timesEmptied}`}
+			<form
+				method="POST"
+				action="?/save"
+				class="settings"
+				id="listing-form"
+				bind:this={saveForm}
+				novalidate
+				oninput={(event) => {
+					const name = (event.target as HTMLInputElement).name;
+					if (name && !typed.includes(name)) typed = [...typed, name];
+					live = formSnapshot();
+				}}
+				use:enhance={({ cancel, submitter }) => {
+					// A second tap while the first is on its way would save the home twice.
+					if (busy === 'save') return cancel();
+					// Saved while the text is still being read: what the form shows now counts.
+					reading?.abort();
+					busy = 'save';
+					kept = read;
+					trouble = null;
+					const at = submitter === summarySave ? 'summary' : 'form';
+					return async ({ result, update }) => {
+						if (result.type === 'error') {
+							// No reception: update() would replace the page, and with it everything here.
+							busy = null;
+							trouble = { at, text: m.new_listing_not_sent() };
+							await tick();
+							// The slip pushes the button down: keep both in sight.
+							if (at === 'summary') summarySave?.scrollIntoView({ block: 'nearest' });
+							return;
+						}
+						// Saved. A trip to the sign-in page is not: the draft waits here.
+						if (result.type === 'redirect' && result.location.startsWith('/listings/')) {
+							drafting = false;
+							try {
+								localStorage.removeItem(draftKey(data.userId));
+							} catch {
+								// Storage off: nothing was kept.
+							}
+						}
+						// On success the page moves to the new listing; on a refusal the
+						// form shows why. Either way the fields keep what was typed.
+						await update({ reset: false });
+						live = null;
+						busy = null;
+						if (result.type === 'failure' && result.data && 'saveFailed' in result.data) {
+							trouble = { at, text: m.error_generic() };
+						}
+						// Refused without a field to fix: stay at the button, drawn again.
+						await tick();
+						if (invalidFields.length > 0) return;
+						(submitter?.isConnected ? submitter : saveButton)?.focus({ preventScroll: true });
+					};
+				}}
+			>
+				<details
+					class="entry"
+					class:foldable={found}
+					open={!found || entryOpen}
+					ontoggle={(event) => {
+						if (found) entryOpen = event.currentTarget.open;
+					}}
+				>
+					<summary>{m.new_listing_edit()}</summary>
+					<fieldset>
+						<legend>{m.new_listing_basics()}</legend>
+						<label>
+							{m.new_listing_url()}
+							<input
+								type="url"
+								name="url"
+								defaultValue={value('url')}
+								maxlength="2000"
+								placeholder="https://"
+								id="f-url"
+								aria-invalid={errors.url ? 'true' : undefined}
+								aria-describedby={errors.url ? 'e-url' : undefined}
+							/>
+							<span class="muted small">{m.new_listing_url_hint()}</span>
+							{@render fieldError('url')}
+						</label>
+						<label>
+							{@render fieldName('address', m.new_listing_address())}
+							<input
+								name="address"
+								defaultValue={value('address')}
+								maxlength="300"
+								id="f-address"
+								aria-invalid={errors.address ? 'true' : undefined}
+								aria-describedby={errors.address ? 'e-address' : undefined}
+							/>
+							<span class="muted small">{m.new_listing_address_hint()}</span>
+							{@render fieldError('address')}
+						</label>
+						{#if position.here}
+							<input type="hidden" name="lat" value={position.here.lat} />
+							<input type="hidden" name="lng" value={position.here.lng} />
+						{/if}
+						{#if !(found && photographed)}{@render standingHere()}{/if}
+						<label>
+							{@render fieldName('area', m.new_listing_area())}
+							<input
+								name="area"
+								defaultValue={value('area')}
+								maxlength="200"
+								placeholder="Simrishamn"
+								id="f-area"
+								aria-invalid={errors.area ? 'true' : undefined}
+								aria-describedby={errors.area ? 'e-area' : undefined}
+							/>
+							{@render fieldError('area')}
+						</label>
+						<label>
+							{m.new_listing_heading()}
+							<input
+								name="title"
+								defaultValue={value('title')}
+								maxlength="300"
+								id="f-title"
+								aria-invalid={errors.title ? 'true' : undefined}
+								aria-describedby={errors.title ? 'e-title' : undefined}
+							/>
+							<span class="muted small">{m.new_listing_heading_hint()}</span>
+							{@render fieldError('title')}
+						</label>
+						<div class="row">
+							<label>
+								{@render fieldName('type', m.listing_field_type())}
+								<select
+									name="type"
+									value={value('type')}
+									id="f-type"
+									aria-invalid={errors.type ? 'true' : undefined}
+									aria-describedby={errors.type ? 'e-type' : undefined}
+								>
+									<option value="">{m.listing_unknown()}</option>
+									{#each Object.entries(typeLabel) as [key, label] (key)}
+										<option value={key}>{label()}</option>
+									{/each}
+								</select>
+								{@render fieldError('type')}
+							</label>
+							<label>
+								{@render fieldName('contract_type', m.listing_field_contract())}
+								<select
+									name="contract_type"
+									value={value('contract_type', 'unknown')}
+									id="f-contract_type"
+									aria-invalid={errors.contract_type ? 'true' : undefined}
+									aria-describedby={errors.contract_type
+										? 'e-contract_type'
+										: contractAssumed
+											? 'contract-assumed'
+											: undefined}
+								>
+									{#each Object.entries(contractLabel) as [key, label] (key)}
+										<option value={key}>{label()}</option>
+									{/each}
+								</select>
+								{#if contractAssumed}<span
+										class="muted small"
+										id="contract-assumed"
+										aria-hidden="true"
+									>
+										{m.new_listing_contract_assumed()}
+									</span>{/if}
+								{@render fieldError('contract_type')}
+							</label>
+						</div>
+					</fieldset>
+
+					<fieldset>
+						<legend>{m.new_listing_size_and_rent()}</legend>
+						<div class="row">
+							<label>
+								{@render fieldName('rent_sek', m.new_listing_rent())}
+								<input
+									inputmode="numeric"
+									name="rent_sek"
+									defaultValue={value('rent_sek')}
+									id="f-rent_sek"
+									aria-invalid={errors.rent_sek ? 'true' : undefined}
+									aria-describedby={errors.rent_sek ? 'e-rent_sek' : undefined}
+								/>
+								{@render fieldError('rent_sek')}
+							</label>
+							<label>
+								{m.new_listing_utilities()}
+								<input
+									inputmode="numeric"
+									name="utilities_sek"
+									defaultValue={value('utilities_sek')}
+									id="f-utilities_sek"
+									aria-invalid={errors.utilities_sek ? 'true' : undefined}
+									aria-describedby={errors.utilities_sek ? 'e-utilities_sek' : undefined}
+								/>
+								{@render fieldError('utilities_sek')}
+							</label>
+						</div>
+						<div class="row">
+							<label>
+								{@render fieldName('rooms', m.listing_field_rooms())}
+								<input
+									inputmode="decimal"
+									name="rooms"
+									defaultValue={value('rooms')}
+									id="f-rooms"
+									aria-invalid={errors.rooms ? 'true' : undefined}
+									aria-describedby={errors.rooms ? 'e-rooms' : undefined}
+								/>
+								{@render fieldError('rooms')}
+							</label>
+							<label>
+								{@render fieldName('size_m2', m.new_listing_size())}
+								<input
+									inputmode="decimal"
+									name="size_m2"
+									defaultValue={value('size_m2')}
+									id="f-size_m2"
+									aria-invalid={errors.size_m2 ? 'true' : undefined}
+									aria-describedby={errors.size_m2 ? 'e-size_m2' : undefined}
+								/>
+								{@render fieldError('size_m2')}
+							</label>
+						</div>
+					</fieldset>
+
+					<details
+						class="more"
+						open={moreOpen}
+						ontoggle={(event) => (moreOpen = event.currentTarget.open)}
 					>
-						<option value="">{m.listing_unknown()}</option>
-						{#each Object.entries(typeLabel) as [key, label] (key)}
-							<option value={key}>{label()}</option>
-						{/each}
-					</select>
-					{@render fieldError('type')}
-				</label>
-				<label>
-					{@render fieldName('contract_type', m.listing_field_contract())}
-					<select
-						name="contract_type"
-						value={value('contract_type', 'unknown')}
-						id="f-contract_type"
-						aria-invalid={errors.contract_type ? 'true' : undefined}
-						aria-describedby={errors.contract_type
-							? 'e-contract_type'
-							: contractAssumed
-								? 'contract-assumed'
-								: undefined}
-					>
-						{#each Object.entries(contractLabel) as [key, label] (key)}
-							<option value={key}>{label()}</option>
-						{/each}
-					</select>
-					{#if contractAssumed}<span class="muted small" id="contract-assumed" aria-hidden="true">
-							{m.new_listing_contract_assumed()}
-						</span>{/if}
-					{@render fieldError('contract_type')}
-				</label>
-			</div>
-		</fieldset>
+						<summary>{m.new_listing_details()}</summary>
+						<fieldset aria-label={m.new_listing_details()}>
+							<div class="row">
+								{#each [['balcony', m.listing_field_balcony()], ['garden', m.listing_field_garden()], ['furnished', m.listing_field_furnished()]] as [name, label] (name)}
+									<label>
+										{label}
+										<select {name} value={value(name)} id="f-{name}">
+											<option value="">{m.listing_unknown()}</option>
+											<option value="yes">{m.listing_yes()}</option>
+											<option value="no">{m.listing_no()}</option>
+										</select>
+									</label>
+								{/each}
+							</div>
+							<div class="row">
+								<label>
+									{m.listing_field_build_year()}
+									<input
+										inputmode="numeric"
+										name="build_year"
+										defaultValue={value('build_year')}
+										id="f-build_year"
+										aria-invalid={errors.build_year ? 'true' : undefined}
+										aria-describedby={errors.build_year ? 'e-build_year' : undefined}
+									/>
+									{@render fieldError('build_year')}
+								</label>
+								<label>
+									{m.listing_field_renovation_year()}
+									<input
+										inputmode="numeric"
+										name="renovation_year"
+										defaultValue={value('renovation_year')}
+										id="f-renovation_year"
+										aria-invalid={errors.renovation_year ? 'true' : undefined}
+										aria-describedby={errors.renovation_year ? 'e-renovation_year' : undefined}
+									/>
+									{@render fieldError('renovation_year')}
+								</label>
+							</div>
+							<div class="row">
+								<label>
+									{@render fieldName('available_from', m.listing_field_available_from())}
+									<input
+										type="date"
+										name="available_from"
+										defaultValue={value('available_from')}
+										id="f-available_from"
+										aria-invalid={errors.available_from ? 'true' : undefined}
+										aria-describedby={errors.available_from ? 'e-available_from' : undefined}
+									/>
+									{@render fieldError('available_from')}
+								</label>
+								<label>
+									{m.new_listing_available_to()}
+									<input
+										type="date"
+										name="available_to"
+										defaultValue={value('available_to')}
+										id="f-available_to"
+										aria-invalid={errors.available_to ? 'true' : undefined}
+										aria-describedby={errors.available_to ? 'e-available_to' : undefined}
+									/>
+									{@render fieldError('available_to')}
+								</label>
+								<label>
+									{m.listing_field_closes_at()}
+									<input
+										type="date"
+										name="closes_at"
+										defaultValue={value('closes_at')}
+										id="f-closes_at"
+										aria-invalid={errors.closes_at ? 'true' : undefined}
+										aria-describedby={errors.closes_at ? 'e-closes_at' : undefined}
+									/>
+									{@render fieldError('closes_at')}
+								</label>
+							</div>
+							<label>
+								{m.listing_description_title()}
+								<textarea
+									name="description"
+									rows="8"
+									maxlength="20000"
+									defaultValue={value('description')}
+									id="f-description"
+									aria-invalid={errors.description ? 'true' : undefined}
+									aria-describedby={errors.description ? 'e-description' : undefined}></textarea>
+								{@render fieldError('description')}
+							</label>
+						</fieldset>
+					</details>
+				</details>
 
-		<fieldset>
-			<legend>{m.new_listing_size_and_rent()}</legend>
-			<div class="row">
-				<label>
-					{@render fieldName('rent_sek', m.new_listing_rent())}
-					<input
-						inputmode="numeric"
-						name="rent_sek"
-						defaultValue={value('rent_sek')}
-						id="f-rent_sek"
-						aria-invalid={errors.rent_sek ? 'true' : undefined}
-						aria-describedby={errors.rent_sek ? 'e-rent_sek' : undefined}
-					/>
-					{@render fieldError('rent_sek')}
-				</label>
-				<label>
-					{m.new_listing_utilities()}
-					<input
-						inputmode="numeric"
-						name="utilities_sek"
-						defaultValue={value('utilities_sek')}
-						id="f-utilities_sek"
-						aria-invalid={errors.utilities_sek ? 'true' : undefined}
-						aria-describedby={errors.utilities_sek ? 'e-utilities_sek' : undefined}
-					/>
-					{@render fieldError('utilities_sek')}
-				</label>
-			</div>
-			<div class="row">
-				<label>
-					{@render fieldName('rooms', m.listing_field_rooms())}
-					<input
-						inputmode="decimal"
-						name="rooms"
-						defaultValue={value('rooms')}
-						id="f-rooms"
-						aria-invalid={errors.rooms ? 'true' : undefined}
-						aria-describedby={errors.rooms ? 'e-rooms' : undefined}
-					/>
-					{@render fieldError('rooms')}
-				</label>
-				<label>
-					{@render fieldName('size_m2', m.new_listing_size())}
-					<input
-						inputmode="decimal"
-						name="size_m2"
-						defaultValue={value('size_m2')}
-						id="f-size_m2"
-						aria-invalid={errors.size_m2 ? 'true' : undefined}
-						aria-describedby={errors.size_m2 ? 'e-size_m2' : undefined}
-					/>
-					{@render fieldError('size_m2')}
-				</label>
-			</div>
-		</fieldset>
-
-		<fieldset>
-			<legend>{m.new_listing_details()}</legend>
-			<div class="row">
-				{#each [['balcony', m.listing_field_balcony()], ['garden', m.listing_field_garden()], ['furnished', m.listing_field_furnished()]] as [name, label] (name)}
-					<label>
-						{label}
-						<select {name} value={value(name)} id="f-{name}">
-							<option value="">{m.listing_unknown()}</option>
-							<option value="yes">{m.listing_yes()}</option>
-							<option value="no">{m.listing_no()}</option>
-						</select>
-					</label>
-				{/each}
-			</div>
-			<div class="row">
-				<label>
-					{m.listing_field_build_year()}
-					<input
-						inputmode="numeric"
-						name="build_year"
-						defaultValue={value('build_year')}
-						id="f-build_year"
-						aria-invalid={errors.build_year ? 'true' : undefined}
-						aria-describedby={errors.build_year ? 'e-build_year' : undefined}
-					/>
-					{@render fieldError('build_year')}
-				</label>
-				<label>
-					{m.listing_field_renovation_year()}
-					<input
-						inputmode="numeric"
-						name="renovation_year"
-						defaultValue={value('renovation_year')}
-						id="f-renovation_year"
-						aria-invalid={errors.renovation_year ? 'true' : undefined}
-						aria-describedby={errors.renovation_year ? 'e-renovation_year' : undefined}
-					/>
-					{@render fieldError('renovation_year')}
-				</label>
-			</div>
-			<div class="row">
-				<label>
-					{@render fieldName('available_from', m.listing_field_available_from())}
-					<input
-						type="date"
-						name="available_from"
-						defaultValue={value('available_from')}
-						id="f-available_from"
-						aria-invalid={errors.available_from ? 'true' : undefined}
-						aria-describedby={errors.available_from ? 'e-available_from' : undefined}
-					/>
-					{@render fieldError('available_from')}
-				</label>
-				<label>
-					{m.new_listing_available_to()}
-					<input
-						type="date"
-						name="available_to"
-						defaultValue={value('available_to')}
-						id="f-available_to"
-						aria-invalid={errors.available_to ? 'true' : undefined}
-						aria-describedby={errors.available_to ? 'e-available_to' : undefined}
-					/>
-					{@render fieldError('available_to')}
-				</label>
-				<label>
-					{m.listing_field_closes_at()}
-					<input
-						type="date"
-						name="closes_at"
-						defaultValue={value('closes_at')}
-						id="f-closes_at"
-						aria-invalid={errors.closes_at ? 'true' : undefined}
-						aria-describedby={errors.closes_at ? 'e-closes_at' : undefined}
-					/>
-					{@render fieldError('closes_at')}
-				</label>
-			</div>
-			<label>
-				{m.listing_description_title()}
-				<textarea
-					name="description"
-					rows="8"
-					maxlength="20000"
-					defaultValue={value('description')}
-					id="f-description"
-					aria-invalid={errors.description ? 'true' : undefined}
-					aria-describedby={errors.description ? 'e-description' : undefined}></textarea>
-				{@render fieldError('description')}
-			</label>
-		</fieldset>
-
-		<input type="hidden" name="token" value={data.token} />
-		{#if duplicate}<input type="hidden" name="confirm_duplicate" value={duplicate.url} />{/if}
-		<button type="submit" bind:this={saveButton} aria-disabled={busy === 'save' || undefined}>
-			{@render saveLabel()}
-		</button>
-	</form>
-{/key}
+				<input type="hidden" name="token" value={restored?.token ?? data.token} />
+				{#if duplicate}<input type="hidden" name="confirm_duplicate" value={duplicate.url} />{/if}
+				<!-- Folded away, the summary has the only save button; unfolded, this one
+		     stays within reach, however far down the field is. -->
+				<div class="entry-save" class:pinned={found && entryOpen} hidden={found && !entryOpen}>
+					{@render troubleAt('form')}
+					<button type="submit" bind:this={saveButton} aria-disabled={busy === 'save' || undefined}>
+						{@render saveLabel()}
+					</button>
+				</div>
+			</form>
+		{/key}
+	</div>
+</div>
 
 <style>
 	/* A full-height target for a thumb, without moving the page down. */
@@ -974,10 +1338,94 @@
 	/* Jumped to from a list of fields: the label clears the pinned header. */
 	fieldset :is(input, select, textarea) {
 		scroll-margin-top: calc(var(--app-tabs-height) + 3.5rem);
+		/* And the save bar below. */
+		scroll-margin-bottom: 6rem;
 	}
 
 	.box-changed:empty {
 		display: none;
+	}
+
+	.draft-slip {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.4rem 1rem;
+		margin-bottom: 1rem;
+	}
+
+	.draft-slip p {
+		margin: 0;
+	}
+
+	/* The long form folds behind its summary once something was read. */
+	.entry:not(.foldable) > summary {
+		display: none;
+	}
+
+	.entry fieldset {
+		margin-block: 0 1rem;
+	}
+
+	.entry.foldable:not([open]) {
+		margin-bottom: 0;
+	}
+
+	.trouble,
+	.read-summary .trouble {
+		margin-block: 0.75rem;
+	}
+
+	.to-fix {
+		margin-bottom: 1rem;
+	}
+
+	.to-fix p {
+		margin: 0;
+	}
+
+	.to-fix .missing-fields {
+		margin: 0;
+	}
+
+	.entry-save .trouble {
+		margin-top: 0;
+	}
+
+	.entry-save.pinned {
+		position: sticky;
+		bottom: 0;
+		z-index: 1;
+		padding-block: 0.6rem calc(0.6rem + env(safe-area-inset-bottom));
+		background: var(--color-bg);
+		border-top: 1px solid var(--color-border);
+	}
+
+	.note-photo {
+		display: block;
+		max-width: 100%;
+		min-height: 2.75rem;
+		margin-bottom: 0.75rem;
+		padding: 0;
+		overflow: hidden;
+		background: none;
+		border: 1px solid var(--color-border);
+		cursor: zoom-in;
+	}
+
+	.note-photo img {
+		display: block;
+		max-width: 100%;
+		max-height: 7rem;
+	}
+
+	.note-photo.large {
+		cursor: zoom-out;
+	}
+
+	.note-photo.large img {
+		max-height: none;
 	}
 
 	.photo-form {
@@ -995,8 +1443,33 @@
 		margin-block: 0.4rem 0;
 	}
 
+	/* The main way in on a phone: the whole width, under the thumb. */
+	.photo-buttons .camera {
+		flex: 1 0 100%;
+	}
+
+	.photo-lines {
+		display: grid;
+	}
+
+	.photo-lines > * {
+		grid-area: 1 / 1;
+	}
+
+	.photo-lines .away {
+		visibility: hidden;
+	}
+
+	.photo-status:empty {
+		display: none;
+	}
+
 	.standing-here {
 		margin-bottom: 0.75rem;
+	}
+
+	.read-summary button[form] {
+		scroll-margin-bottom: 0.75rem;
 	}
 
 	/* A computer has no camera to point at a note: only the pictures there. */
@@ -1028,6 +1501,10 @@
 
 	.read-summary .fact-boxes {
 		margin-bottom: 0.6rem;
+	}
+
+	.summary-contact {
+		overflow-wrap: anywhere;
 	}
 
 	.summary-place {
@@ -1076,6 +1553,32 @@
 
 	.bookmarklet.hidden {
 		display: none;
+	}
+
+	/* On a computer what was read stays beside the fields it filled in. */
+	@media (min-width: 64rem) {
+		.workbench {
+			display: grid;
+			grid-template-columns: minmax(0, 27rem) minmax(0, 1fr);
+			gap: 1.5rem;
+			align-items: start;
+			max-width: none;
+		}
+
+		.source {
+			position: sticky;
+			top: calc(var(--app-tabs-height) + 0.75rem);
+			max-height: calc(100dvh - var(--app-tabs-height) - 1.5rem);
+			box-sizing: border-box;
+			margin-top: 0;
+			overflow-y: auto;
+		}
+
+		.entry-save.pinned {
+			position: static;
+			padding: 0;
+			border: 0;
+		}
 	}
 
 	@media (pointer: coarse) and (hover: none) {

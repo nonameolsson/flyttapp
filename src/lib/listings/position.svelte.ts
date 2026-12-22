@@ -22,10 +22,10 @@ export class StandingPosition {
 	// Counts the questions, so an answer that comes after a reset is dropped.
 	#asked = 0;
 
+	/** Looks the position up; one the member already has stays until a better one comes. */
 	locate() {
 		if (this.locating) return;
 		this.problem = null;
-		this.here = null;
 		if (!('geolocation' in navigator)) {
 			this.problem = 'unavailable';
 			return;
@@ -36,6 +36,8 @@ export class StandingPosition {
 			({ coords }) => {
 				if (asked !== this.#asked) return;
 				this.locating = false;
+				// A new try that came out worse does not replace what the member had.
+				if (this.here && this.here.accuracy < coords.accuracy) return;
 				this.here = { lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy };
 			},
 			(error) => {
@@ -45,6 +47,12 @@ export class StandingPosition {
 			},
 			{ enableHighAccuracy: true, timeout: LOCATE_TIMEOUT_MS, maximumAge: 0 }
 		);
+	}
+
+	/** Puts back a position from a kept draft. */
+	restore(here: StandingPosition['here']) {
+		this.clear();
+		this.here = here;
 	}
 
 	/** Takes the position off the listing, or drops the question still being asked. */

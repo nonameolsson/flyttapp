@@ -109,6 +109,16 @@ export function formatDate(value: string): string {
 	return date.toLocaleDateString(locale(), { timeZone: 'UTC' });
 }
 
+/** A date in words ("1 feb. 2027"), as people read it out. */
+export function formatDateInWords(value: string): string {
+	return new Date(`${value.slice(0, 10)}T00:00:00Z`).toLocaleDateString(locale(), {
+		timeZone: 'UTC',
+		day: 'numeric',
+		month: 'short',
+		year: 'numeric'
+	});
+}
+
 /** A date and time (ISO instant) for display in the user's time zone. */
 export function formatDateTime(value: string, timeZone: string): string {
 	return new Date(value).toLocaleString(locale(), {
