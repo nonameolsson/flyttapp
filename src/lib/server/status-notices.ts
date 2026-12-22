@@ -9,7 +9,7 @@ import {
 } from '#lib/status-notices.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 import { deliver } from './alerts.ts';
-import { recordNotifications } from './notifications.ts';
+import { recordNotifications, unreadWith } from './notifications.ts';
 import { vapidDetails, webPushSender, type PushSender } from './push.ts';
 import { createAdminClient } from './supabase.ts';
 
@@ -98,7 +98,13 @@ export async function sendStatusNotices(
 		const notices = statusNotices(changes, recipient, now);
 		const { delivered, removed } =
 			send && devices.length > 0
-				? await deliver(admin, devices, statusPushes(changes, recipient, now), send)
+				? await deliver(
+						admin,
+						devices,
+						statusPushes(changes, recipient, now),
+						send,
+						await unreadWith(admin, recipient.user_id, notices)
+					)
 				: { delivered: false, removed: 0 };
 		result.removedSubscriptions += removed;
 

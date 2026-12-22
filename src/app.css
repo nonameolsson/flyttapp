@@ -694,8 +694,9 @@ a {
 
 .inbox-count {
 	position: absolute;
-	top: 0.2rem;
-	right: 0.05rem;
+	/* Beside the bell's shoulder, so "9+" does not hide the bell. */
+	top: 0;
+	left: 1.6rem;
 	min-width: 1.15rem;
 	padding: 0.05rem 0.2rem;
 	box-sizing: border-box;

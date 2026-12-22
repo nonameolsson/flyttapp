@@ -75,6 +75,7 @@
 	import SummaryNote from './SummaryNote.svelte';
 	import { ratingOffer } from '#lib/ratings.ts';
 	import { markNotificationsRead } from '#lib/notifications/read.ts';
+	import { unread } from '#lib/notifications/unread.svelte.ts';
 	import { onMount, tick, untrack } from 'svelte';
 
 	let { data, form }: PageProps = $props();
@@ -83,7 +84,7 @@
 	// about it), so the header's count does not ask about it again.
 	$effect(() => {
 		const id = data.listing.id;
-		if (untrack(() => data.unreadNotifications) > 0) void markNotificationsRead({ listingId: id });
+		if (untrack(() => unread.count) > 0) void markNotificationsRead({ listingId: id });
 	});
 
 	// The last day, status, history, hidden, notes and rating as the member has

@@ -52,6 +52,8 @@ function fakeAdmin(recipients: PendingStatusRecipient[], taken = ['status-1']) {
 	const admin = {
 		rpc,
 		from: (table: string) => ({
+			// Two notifications already unread, for the number on the app's icon.
+			select: () => ({ eq: () => ({ is: () => Promise.resolve({ count: 2, error: null }) }) }),
 			delete: () => ({
 				eq: () => ({
 					in: (_: string, ids: string[]) => {
@@ -86,7 +88,8 @@ describe('sendStatusNotices', () => {
 		expect(result).toMatchObject({ members: 1, sent: 1, held: 0, failed: 0 });
 		expect(send.mock.calls[0][1]).toMatchObject({
 			title: 'Sam sparade en bostad',
-			url: '/listings/listing-1'
+			url: '/listings/listing-1',
+			unread: 3
 		});
 		expect(steps(writes)).toEqual(['status_notice.delete', 'notification.insert']);
 		expect(writes[1].value).toMatchObject([

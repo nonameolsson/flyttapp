@@ -1,12 +1,13 @@
 import { error } from '@sveltejs/kit';
-import { NOTIFICATION_PAGE_SIZE } from '#lib/notifications.ts';
+import { NOTIFICATION_LIST_DEPENDENCY, NOTIFICATION_PAGE_SIZE } from '#lib/notifications.ts';
 import type { PageServerLoad } from './$types';
 
 /**
  * The in-app notification list (spec 7.4, 7.7). Loading it marks nothing as
  * read, since links preload on hover; the page does that once it is shown.
  */
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, depends }) => {
+	depends(NOTIFICATION_LIST_DEPENDENCY);
 	const [{ data: notifications, error: listError }, { data: preferences }] = await Promise.all([
 		// RLS returns only the user's own notifications.
 		locals.supabase
