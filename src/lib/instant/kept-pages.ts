@@ -12,6 +12,8 @@
 /** Kept data older than this is not shown; the tap waits for the server. */
 export const MAX_AGE_MS = 10 * 60_000;
 const MAX_KEPT = 40;
+/** A reload the member asked for gives up after this long without an answer. */
+const RELOAD_TIMEOUT_MS = 15_000;
 
 /** Tells the server that nobody is looking yet, so nothing costly is made for the page. */
 export const WARM_HEADER = 'x-flyttapp-warm';
@@ -89,6 +91,21 @@ export function dataAddress(path: string): string | null {
 		: `${path}${DATA_SUFFIX}?${mask}`;
 }
 
+/**
+ * The address SvelteKit asks for when everything on a page is reloaded: every
+ * layout with data of its own and the page. The root layout has none.
+ */
+export function reloadAddress(url: URL): string | null {
+	const layouts = layoutsAbove(url.pathname);
+	if (layouts === null) return null;
+	const address = new URL(url);
+	address.hash = '';
+	address.pathname = url.pathname.replace(/\/$/, '') + DATA_SUFFIX;
+	if (url.pathname.endsWith('/')) address.searchParams.append(TRAILING_SLASH, '1');
+	address.searchParams.append(INVALIDATED, `0${'1'.repeat(layouts)}`);
+	return address.href;
+}
+
 type Kept = { text: string; type: string; at: number };
 
 /** Whether an answer is a page's data, rather than a redirect or an error. */
@@ -100,6 +117,14 @@ function isPageData(text: string): boolean {
 			nodes?: ({ type?: string } | null)[];
 		};
 		return first.type === 'data' && !first.nodes?.some((node) => node?.type === 'error');
+	} catch {
+		return false;
+	}
+}
+
+function isRedirect(text: string): boolean {
+	try {
+		return (JSON.parse(text) as { type?: string }).type === 'redirect';
 	} catch {
 		return false;
 	}
@@ -121,6 +146,8 @@ export class KeptPages {
 	#asking = new Map<string, Promise<boolean>>();
 	/** Counts changes. An answer asked for before a change is not kept after it. */
 	#changes = 0;
+	/** A reload already asked for by `reload()`, handed to SvelteKit when it asks. */
+	#reloaded: { address: string; answer: Omit<Kept, 'at'> } | null = null;
 	#fetch: typeof fetch;
 	#origin: string;
 	#now: () => number;
@@ -156,6 +183,12 @@ export class KeptPages {
 				this.#drop();
 				this.#onchanged();
 			}
+		}
+
+		if (method === 'GET' && this.#reloaded?.address === url.href) {
+			const { answer } = this.#reloaded;
+			this.#reloaded = null;
+			return new Response(answer.text, { headers: { 'content-type': answer.type } });
 		}
 
 		const key = method === 'GET' ? dataKey(url) : null;
@@ -212,6 +245,34 @@ export class KeptPages {
 	}
 
 	/**
+	 * Asks the server for everything on the page anew. False when no usable
+	 * answer came (offline, trouble on the server): everything is then left as
+	 * it was. SvelteKit would show its error page instead, so the question is
+	 * asked here first, and the answer waits for SvelteKit's own reload.
+	 */
+	async reload(url: URL): Promise<boolean> {
+		const address = reloadAddress(url);
+		if (!address) return false;
+		const changes = this.#changes;
+		try {
+			const answer = await this.#read(
+				await this.#fetch(address, { signal: AbortSignal.timeout(RELOAD_TIMEOUT_MS) })
+			);
+			if (!answer.ok) return false;
+			// A redirect (signed out) is for SvelteKit to follow.
+			if (!isPageData(answer.text) && !isRedirect(answer.text)) return false;
+			// A change was made meanwhile: SvelteKit asks again, for data with it.
+			if (changes !== this.#changes) return true;
+			// The other pages are to be as new as this one.
+			this.#drop();
+			this.#reloaded = { address, answer };
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
+	/**
 	 * Whether the page just opened was shown from memory and the server has
 	 * something else. Asked once per opening.
 	 */
@@ -256,5 +317,6 @@ export class KeptPages {
 		this.#changes++;
 		this.#kept.clear();
 		this.#asking.clear();
+		this.#reloaded = null;
 	}
 }
