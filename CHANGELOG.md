@@ -4,13 +4,21 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
-## 2026-12-21 — Added — Restider med buss och tåg
+## 2026-12-22 — Added — Restider med buss och tåg
 
 Se hur lång tid det tar med buss och tåg från varje bostad till jobbet, skolan och era andra egna platser.
 
 Bostadens sida och kartan visar tiden från dörr till dörr, antal byten och hur många resor som är framme under de två timmarna innan. Resorna söks för en vanlig tisdag, framme senast 08:30. Ändra tiden för varje plats under Sökning > Platser. Där kan du också välja Buss och tåg som färdsätt för restiden i din poäng. Nya bostäder får sina resor efter hand.
 
 Spec: 7.8, 6.
+
+## 2026-12-22 — Improved — Spara och ändra utan att vänta
+
+När du sparar, döljer eller ändrar status på en bostad syns det direkt, i stället för efter en eller två sekunder.
+
+Detsamma gäller anteckningar, platser och köer. Skulle något inte gå att spara, till exempel utan täckning, går ändringen tillbaka och appen säger till. Svarar du Avbryt på frågan om något ska tas bort, så tas det inte längre bort ändå.
+
+Spec: 7.2, 7.3, 7.8, 7.14.
 
 ## 2026-12-21 — Improved — Bostäderna visas i svaret när du frågar
 

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { confirmed, Optimistic } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		DEFAULT_ARRIVE_BY,
@@ -14,12 +15,32 @@
 
 	let { data, form }: PageProps = $props();
 
+	// Removing or hiding a place shows at the tap; showing one again computes
+	// its travel times on the server, which takes a while.
+	const changes = new Optimistic<{ removed: boolean; hidden: boolean }>();
+	let ownPlaces = $derived(
+		data.ownPlaces.filter(
+			(place) => !changes.over(place.id, { removed: false, hidden: false }).removed
+		)
+	);
+	let defaultPlaces = $derived(
+		data.defaultPlaces.map((place) => ({
+			...place,
+			hidden: changes.over(place.id, { removed: false, hidden: place.hidden }).hidden
+		}))
+	);
+	let removed = $state(false);
+	$effect(() => {
+		void form;
+		removed = false;
+	});
+
 	// The area's default places, grouped under the area's name.
 	let areaGroups = $derived(
 		data.areas
 			.map((area) => ({
 				area,
-				places: data.defaultPlaces.filter((place) => place.search_area_id === area.id)
+				places: defaultPlaces.filter((place) => place.search_area_id === area.id)
 			}))
 			.filter((group) => group.places.length > 0)
 	);
@@ -30,7 +51,7 @@
 			: { name: '', category: 'work', location: '', arrive_by: DEFAULT_ARRIVE_BY }
 	);
 	let errors = $derived((form && 'addErrors' in form && form.addErrors) || {});
-	let full = $derived(data.ownPlaces.length >= data.maxPlaces);
+	let full = $derived(ownPlaces.length >= data.maxPlaces);
 
 	/** True while a place is being added; looking up the address takes a moment. */
 	let adding = $state(false);
@@ -43,10 +64,7 @@
 	};
 
 	// The places a member can count their commute to: every visible place.
-	let commutePlaces = $derived([
-		...data.ownPlaces,
-		...data.defaultPlaces.filter((place) => !place.hidden)
-	]);
+	let commutePlaces = $derived([...ownPlaces, ...defaultPlaces.filter((place) => !place.hidden)]);
 	let commuteErrors = $derived<CommuteErrors>(
 		(form && 'commuteErrors' in form && form.commuteErrors) || {}
 	);
@@ -59,9 +77,23 @@
 		};
 	};
 
-	function confirmRemove(event: SubmitEvent) {
-		if (!confirm(m.place_remove_confirm())) event.preventDefault();
-	}
+	const removePlace = (id: string) =>
+		confirmed(
+			() => m.place_remove_confirm(),
+			changes.submit({
+				key: id,
+				change: () => (place) => ({ ...place, removed: true }),
+				onstart: () => (removed = true),
+				onfailed: () => (removed = false)
+			})
+		);
+
+	const hidePlace = (id: string, hidden: boolean) =>
+		changes.submit({
+			key: id,
+			change: () => (place) => ({ ...place, hidden }),
+			onstart: () => (removed = false)
+		});
 
 	function lookupText(reason: string): string {
 		return reason === 'not_found' ? m.place_error_not_found() : m.place_error_unavailable();
@@ -83,7 +115,7 @@
 	<p class="warning" role="status">{m.places_off()}</p>
 {/if}
 
-{#if form && 'removed' in form && form.removed}
+{#if removed || (form && 'removed' in form && form.removed)}
 	<p class="success" role="status">{m.place_removed()}</p>
 {/if}
 {#if form && 'actionError' in form && form.actionError}
@@ -94,11 +126,11 @@
 	<div class="section-head">
 		<h2 id="own-title">{m.places_own_title()}</h2>
 		<p class="feed-count">
-			{m.places_count({ count: data.ownPlaces.length, max: data.maxPlaces })}
+			{m.places_count({ count: ownPlaces.length, max: data.maxPlaces })}
 		</p>
 	</div>
 	<ul class="place-list">
-		{#each data.ownPlaces as place (place.id)}
+		{#each ownPlaces as place (place.id)}
 			<li>
 				<span class="place-main">
 					<span class="place-name">{place.name}</span>
@@ -107,7 +139,7 @@
 				{#if place.address}
 					<span class="place-address">{place.address}</span>
 				{/if}
-				<form method="POST" action="?/remove" use:enhance onsubmit={confirmRemove}>
+				<form method="POST" action="?/remove" use:enhance={removePlace(place.id)}>
 					<input type="hidden" name="id" value={place.id} />
 					<button type="submit" class="link">{m.place_remove()}</button>
 				</form>
@@ -154,7 +186,7 @@
 		{/each}
 	</ul>
 
-	{#if data.transit && data.ownPlaces.length > 0}
+	{#if data.transit && ownPlaces.length > 0}
 		<p class="muted small">{m.places_transit_hint()}</p>
 	{/if}
 
@@ -351,7 +383,7 @@
 						<span class="place-kind">{placeCategoryLabel[place.category]()}</span>
 						{#if place.hidden}<span class="badge muted">{m.place_hidden()}</span>{/if}
 					</span>
-					<form method="POST" action="?/hide" use:enhance>
+					<form method="POST" action="?/hide" use:enhance={hidePlace(place.id, !place.hidden)}>
 						<input type="hidden" name="id" value={place.id} />
 						<input type="hidden" name="hidden" value={place.hidden ? 'false' : 'true'} />
 						<button
