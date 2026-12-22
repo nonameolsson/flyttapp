@@ -136,6 +136,26 @@
 		digestTime: current.digest_time ?? value('digest_time', prefs.digest_time.slice(0, 5))
 	});
 
+	/** Digests go out with the hourly run, so the choice is a whole hour, and an older time as it was. */
+	let digestTimes = $derived(
+		[
+			...new Set([
+				...Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, '0')}:00`),
+				prefs.digest_time.slice(0, 5)
+			])
+		].sort()
+	);
+
+	// The same time twice means no quiet hours (spec 7.4): the box is then unticked,
+	// and the fields behind it hold the usual hours for when it is ticked.
+	let storedQuiet = $derived(prefs.quiet_hours_start !== prefs.quiet_hours_end);
+	let quietOn = $derived(
+		'quiet_hours_start' in current ? current.quiet_hours === 'on' : storedQuiet
+	);
+	let quietSame = $derived(
+		quietOn && !!current.quiet_hours_start && current.quiet_hours_start === current.quiet_hours_end
+	);
+
 	// The threshold gives no notification with the digest only, or with alerts turned off.
 	let alertsPerHome = $derived(!prefs.alerts_paused && read_.digestMode !== 'only');
 	let thresholdHint = $derived(
@@ -159,7 +179,12 @@
 {#snippet field(
 	name: Field,
 	stored: string | number | null,
-	options: { unit?: string; inputmode?: 'numeric' | 'decimal'; type?: 'text' | 'date' | 'time' }
+	options: {
+		unit?: string;
+		inputmode?: 'numeric' | 'decimal';
+		type?: 'text' | 'date' | 'time';
+		hint?: string;
+	}
 )}
 	{@const problem = errors[name]}
 	<div class="field">
@@ -177,7 +202,8 @@
 				class:has-unit={options.unit}
 				defaultValue={value(name, stored)}
 				aria-invalid={problem ? true : undefined}
-				aria-describedby={problem ? `e-${name}` : undefined}
+				aria-describedby={[problem && `e-${name}`, options.hint].filter(Boolean).join(' ') ||
+					undefined}
 				form={FORM_ID}
 			/>
 			{#if options.unit}<span class="unit" aria-hidden="true">{options.unit}</span>{/if}
@@ -188,18 +214,7 @@
 
 <h1>{m.settings_alerts_title()}</h1>
 
-{#if prefs.alerts_paused}
-	<!-- Turned off by the member once the search was over (spec 7.19). -->
-	<div class="card paused">
-		<p>{m.settings_alerts_paused()}</p>
-		<form method="POST" action="?/resume" use:enhance={resume}>
-			<button type="submit">{m.settings_alerts_resume()}</button>
-		</form>
-		{#if form && 'resumeFailed' in form}
-			<p class="error" role="alert">{m.error_generic()}</p>
-		{/if}
-	</div>
-{:else if form && 'resumed' in form}
+{#if form && 'resumed' in form && !prefs.alerts_paused}
 	<p class="success" role="status" id="alerts-resumed" tabindex="-1">
 		{m.settings_alerts_resumed()}
 	</p>
@@ -223,50 +238,68 @@
 	<section class="card" id="alerts" aria-label={m.settings_nav_alerts()}>
 		<DeviceState />
 
-		<!-- New listings (spec 7.4): the digest first, as it decides what the threshold does. -->
+		<p class="muted small">{m.autosave_idle()}</p>
+
+		<!-- New listings (spec 7.4): first how to hear of them, then the threshold the choice depends on. -->
 		<h2 id="new-homes">{m.settings_new_homes()}</h2>
-		<fieldset class="field reminder-hours" aria-describedby="digest-hint">
-			<legend id="f-digest_mode">{m.settings_digest_mode()}</legend>
-			<div class="digest-modes">
-				{#each DIGEST_MODES as mode (mode)}
-					<label class="checkbox">
-						<input
-							type="radio"
-							name="digest_mode"
-							value={mode}
-							form={FORM_ID}
-							defaultChecked={value('digest_mode', prefs.digest_mode) === mode}
-						/>
-						{digestModeLabels[mode]()}
-					</label>
-				{/each}
+		{#if prefs.alerts_paused}
+			<!-- Turned off by the member once the search was over (spec 7.19): the choices would do nothing. -->
+			<div class="warning paused">
+				<p>{m.settings_alerts_paused()}</p>
+				<form method="POST" action="?/resume" use:enhance={resume}>
+					<button type="submit">{m.settings_alerts_resume()}</button>
+				</form>
+				{#if form && 'resumeFailed' in form}
+					<p class="error" role="alert">{m.error_generic()}</p>
+				{/if}
 			</div>
-			<p class="muted small" id="digest-hint">{m.settings_digest_hint()}</p>
-			{#if errors.digest_mode}<p class="field-error" id="e-digest_mode">
-					{errorText('digest_mode')}
-				</p>{/if}
-		</fieldset>
-		{#if read_.digestMode !== 'off'}
-			{@render field('digest_time', prefs.digest_time.slice(0, 5), { type: 'time' })}
+			<input type="hidden" name="digest_mode" value={prefs.digest_mode} form={FORM_ID} />
 		{:else}
-			<input type="hidden" name="digest_time" value={read_.digestTime} form={FORM_ID} />
+			<fieldset
+				class="field reminder-hours"
+				aria-describedby={errors.digest_mode ? 'e-digest_mode' : undefined}
+			>
+				<legend id="f-digest_mode">{m.settings_digest_mode()}</legend>
+				<div class="digest-modes">
+					{#each DIGEST_MODES as mode (mode)}
+						<label class="checkbox">
+							<input
+								type="radio"
+								name="digest_mode"
+								value={mode}
+								form={FORM_ID}
+								defaultChecked={value('digest_mode', prefs.digest_mode) === mode}
+							/>
+							{digestModeLabels[mode]()}
+						</label>
+					{/each}
+				</div>
+				{#if errors.digest_mode}<p class="field-error" id="e-digest_mode">
+						{errorText('digest_mode')}
+					</p>{/if}
+			</fieldset>
 		{/if}
 
 		<div class="field">
 			<label for="f-alert_threshold">{labels.alert_threshold()}</label>
 			<span class="slider-row">
+				<!-- Steps of five are easy to hit with a thumb; a value between them, set before, stays. -->
 				<input
 					id="f-alert_threshold"
 					type="range"
 					name="alert_threshold"
 					min="0"
 					max="100"
+					step={prefs.alert_threshold % 5 === 0 ? 5 : 1}
 					defaultValue={value('alert_threshold', prefs.alert_threshold)}
+					aria-valuetext={m.settings_threshold_value({ score: read_.threshold ?? '–' })}
 					aria-invalid={errors.alert_threshold ? true : undefined}
 					aria-describedby="threshold-hint{errors.alert_threshold ? ' e-alert_threshold' : ''}"
 					form={FORM_ID}
 				/>
-				<output for="f-alert_threshold" class="threshold-output">{read_.threshold ?? '–'}</output>
+				<output for="f-alert_threshold" class="threshold-output">
+					{read_.threshold ?? '–'}<span class="of">{m.settings_threshold_of()}</span>
+				</output>
 			</span>
 			<p class="muted small" id="threshold-hint">
 				{thresholdHint({ score: read_.threshold ?? '–' })}
@@ -277,14 +310,66 @@
 				</p>{/if}
 		</div>
 
+		{#if read_.digestMode !== 'off' && !prefs.alerts_paused}
+			<div class="field">
+				<label for="f-digest_time">{m.settings_digest_time()}</label>
+				<select
+					id="f-digest_time"
+					name="digest_time"
+					class="figure"
+					form={FORM_ID}
+					aria-invalid={errors.digest_time ? true : undefined}
+					aria-describedby="digest-hint{errors.digest_time ? ' e-digest_time' : ''}"
+				>
+					{#each digestTimes as time (time)}
+						<option value={time} selected={read_.digestTime === time}>{time}</option>
+					{/each}
+				</select>
+				<p class="muted small" id="digest-hint">{m.settings_digest_hint()}</p>
+				{#if errors.digest_time}<p class="field-error" id="e-digest_time">
+						{errorText('digest_time')}
+					</p>{/if}
+			</div>
+		{:else}
+			<input type="hidden" name="digest_time" value={read_.digestTime} form={FORM_ID} />
+		{/if}
+
 		<hr class="perforation" />
 
 		<h2 id="quiet">{m.settings_quiet()}</h2>
-		<div class="pair">
-			{@render field('quiet_hours_start', prefs.quiet_hours_start.slice(0, 5), { type: 'time' })}
-			{@render field('quiet_hours_end', prefs.quiet_hours_end.slice(0, 5), { type: 'time' })}
+		<div class="field">
+			<input type="hidden" name="quiet_hours" value="off" form={FORM_ID} />
+			<label class="checkbox">
+				<input
+					type="checkbox"
+					name="quiet_hours"
+					value="on"
+					form={FORM_ID}
+					defaultChecked={storedQuiet}
+				/>
+				{m.settings_quiet_on()}
+			</label>
+			<!-- Kept in the form while hidden, so ticking the box saves their times. -->
+			<div class="pair" hidden={!quietOn}>
+				{@render field(
+					'quiet_hours_start',
+					storedQuiet ? prefs.quiet_hours_start.slice(0, 5) : '22:00',
+					{ type: 'time', hint: 'quiet-hint' }
+				)}
+				{@render field(
+					'quiet_hours_end',
+					storedQuiet ? prefs.quiet_hours_end.slice(0, 5) : '07:00',
+					{ type: 'time', hint: 'quiet-hint' }
+				)}
+			</div>
+			<p class="muted small" id="quiet-hint">
+				{!quietOn
+					? m.settings_quiet_off_note()
+					: quietSame
+						? m.settings_quiet_same()
+						: m.settings_quiet_note()}
+			</p>
 		</div>
-		<p class="muted small">{m.settings_quiet_note()}</p>
 
 		<hr class="perforation" />
 
@@ -346,27 +431,41 @@
 
 		<!-- What the other member does (spec 7.4). -->
 		<h2 id="together">{m.settings_together()}</h2>
-		<fieldset class="field reminder-hours" aria-describedby="status-changes-hint">
-			<legend id="f-notify_status_changes">{m.settings_status_changes()}</legend>
-			<div class="digest-modes">
-				{#each STATUS_CHANGES_MODES as mode (mode)}
-					<label class="checkbox">
-						<input
-							type="radio"
-							name="notify_status_changes"
-							value={mode}
-							form={FORM_ID}
-							defaultChecked={value('notify_status_changes', prefs.notify_status_changes) === mode}
-						/>
-						{statusChangesLabels[mode]()}
-					</label>
-				{/each}
-			</div>
-			<p class="muted small" id="status-changes-hint">{m.settings_status_changes_hint()}</p>
-			{#if errors.notify_status_changes}<p class="field-error" id="e-notify_status_changes">
-					{errorText('notify_status_changes')}
-				</p>{/if}
-		</fieldset>
+		{#if data.alone}
+			<p class="muted small">
+				{m.settings_together_alone()}
+				<a href={resolve('/(app)/settings/household')}>{m.settings_together_invite()}</a>
+			</p>
+			<input
+				type="hidden"
+				name="notify_status_changes"
+				value={prefs.notify_status_changes}
+				form={FORM_ID}
+			/>
+		{:else}
+			<fieldset class="field reminder-hours" aria-describedby="status-changes-hint">
+				<legend id="f-notify_status_changes">{m.settings_status_changes()}</legend>
+				<div class="digest-modes">
+					{#each STATUS_CHANGES_MODES as mode (mode)}
+						<label class="checkbox">
+							<input
+								type="radio"
+								name="notify_status_changes"
+								value={mode}
+								form={FORM_ID}
+								defaultChecked={value('notify_status_changes', prefs.notify_status_changes) ===
+									mode}
+							/>
+							{statusChangesLabels[mode]()}
+						</label>
+					{/each}
+				</div>
+				<p class="muted small" id="status-changes-hint">{m.settings_status_changes_hint()}</p>
+				{#if errors.notify_status_changes}<p class="field-error" id="e-notify_status_changes">
+						{errorText('notify_status_changes')}
+					</p>{/if}
+			</fieldset>
+		{/if}
 
 		<hr class="perforation" />
 
@@ -390,7 +489,7 @@
 	</section>
 
 	<!-- Saving needs no button: the slip comes into view while a save runs or needs a fix. -->
-	<div class="save-bar" class:floating={saveInView}>
+	<div class="save-bar" class:floating={saveInView} class:resting={save.status === 'idle'}>
 		{#if invalidFields.length}
 			<div class="warning save-errors" role="alert">
 				<p>{m.settings_invalid_rest()}</p>
@@ -401,10 +500,10 @@
 				</ul>
 			</div>
 		{:else}
-			<SaveState {save} />
+			<SaveState {save} idle="" />
 		{/if}
-		<noscript>
-			<button type="submit" form={FORM_ID}>{m.settings_save()}</button>
-		</noscript>
 	</div>
+	<noscript>
+		<button type="submit" form={FORM_ID}>{m.settings_save()}</button>
+	</noscript>
 </div>

@@ -3,14 +3,15 @@ import { parseAlertForm } from '#lib/preferences.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
-	const { data: preferences } = await locals.supabase
-		.from('user_preferences')
-		.select('*')
-		.eq('user_id', locals.user!.id)
-		.single();
+	const [{ data: preferences }, { count: members, error: membersError }] = await Promise.all([
+		locals.supabase.from('user_preferences').select('*').eq('user_id', locals.user!.id).single(),
+		locals.supabase.from('profile').select('id', { count: 'exact', head: true })
+	]);
 	if (!preferences) error(500, 'Preferences missing');
+	if (membersError) console.error('Counting the household failed', membersError.message);
 
-	return { preferences };
+	// Not known counts as two: the setting is then shown, never hidden by mistake.
+	return { preferences, alone: members === 1 };
 };
 
 /** The typed values, so a rejected form keeps what the user wrote. */

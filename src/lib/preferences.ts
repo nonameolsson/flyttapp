@@ -164,8 +164,11 @@ export function parseAlertForm(form: FormData): ParsedAlerts {
 	const errors: SettingsErrors = {};
 
 	const alert_threshold = integer(form, 'alert_threshold', 0, 100);
-	const quiet_hours_start = time(form, 'quiet_hours_start');
-	const quiet_hours_end = time(form, 'quiet_hours_end');
+	// Without quiet hours both times are the same (`isQuietTime()`), whatever the fields hold.
+	const quiet = form.getAll('quiet_hours');
+	const noQuiet = quiet.length > 0 && !quiet.includes('on');
+	const quiet_hours_start = noQuiet ? '00:00' : time(form, 'quiet_hours_start');
+	const quiet_hours_end = noQuiet ? '00:00' : time(form, 'quiet_hours_end');
 	const hourValues = form.getAll('reminder_hours_before').map(String);
 	const reminder_hours_before = REMINDER_HOUR_OPTIONS.filter((hours) =>
 		hourValues.includes(String(hours))
