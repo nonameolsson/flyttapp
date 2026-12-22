@@ -11,6 +11,7 @@ I den installerade appen behåller sidorna sin storlek när du råkar nypa med t
 Foton i helskärm och kartan går fortfarande att förstora, och bilden av en lapp du har fotat öppnas nu också i helskärm. Texten i appen följer den textstorlek du har valt i telefonen, nu även på iPhone, upp till dubbel storlek. Öppnar du Flyttapp i webbläsaren kan du zooma som vanligt.
 
 Spec: 9.
+
 ## 2026-12-22 — Fixed — Om området hämtas igen
 
 Det som finns nära en bostad, som mataffär, buss och skola, hämtas nu igen.
