@@ -1,6 +1,6 @@
 // Rules for the listing feed (spec 7.2) that don't depend on the page: which
 // listings count as new, which stamp a coupon gets, and filters in the URL.
-import type { MonthlyCost, RentCheck } from '#lib/costs.ts';
+import type { MonthlyCost } from '#lib/costs.ts';
 import type { RatingMark } from '#lib/ratings.ts';
 import type { ScoredListing } from '#lib/scoring.ts';
 import type {
@@ -43,6 +43,8 @@ export type FeedListing = Pick<
 	notInterested: boolean;
 	/** The household's rating after a viewing, for the saved view (spec 7.15). */
 	rating?: RatingMark | null;
+	/** How many times the rent the household's income is (spec 7.5). */
+	incomeRatio?: number | null;
 	/** Kronor the rent was lowered by lately (spec 7.2). */
 	rentLoweredBy?: number | null;
 	/** The AI summary's line and how many things to ask about (issue #55). */
@@ -60,7 +62,6 @@ export type FeedItem = {
 	hidden: ScoredListing['hidden'];
 	verdict: Verdict | null;
 	cost: MonthlyCost | null;
-	check: RentCheck | null;
 	isNew: boolean;
 	/** From the alert or digest that opened the feed (`?new=`): pinned first. */
 	fromAlert?: boolean;

@@ -71,7 +71,6 @@
 		timeZone: string;
 		now: Date;
 		alertThreshold: number;
-		incomeMultiple: number;
 		onselect: (id: string) => void;
 		onlist: () => void;
 		onmissing: () => void;
@@ -95,7 +94,6 @@
 		timeZone,
 		now,
 		alertThreshold,
-		incomeMultiple,
 		onselect,
 		onlist,
 		onmissing,
@@ -986,7 +984,6 @@
 									{timeZone}
 									{now}
 									{alertThreshold}
-									{incomeMultiple}
 									breakdownOpen={breakdownFor === selectedItem.listing.id}
 									ontogglebreakdown={() =>
 										(breakdownFor =
@@ -1031,7 +1028,6 @@
 										{timeZone}
 										{now}
 										{alertThreshold}
-										{incomeMultiple}
 										rest
 										breakdownOpen={breakdownFor === selectedItem.listing.id}
 										ontogglebreakdown={() =>

@@ -63,14 +63,7 @@
 	import { noteRemovals } from '#lib/listings/note-removal.svelte.ts';
 	import { confirmed, refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import { scoreListing } from '#lib/scoring.ts';
-	import {
-		monthlyCost,
-		moveInCost,
-		rentCheck,
-		type CostLine,
-		type MoveInLine
-	} from '#lib/costs.ts';
-	import RentCheckBadge from '#lib/listings/RentCheckBadge.svelte';
+	import { monthlyCost, moveInCost, type CostLine, type MoveInLine } from '#lib/costs.ts';
 	import ShareListing from '#lib/listings/ShareListing.svelte';
 	import AboutArea from '#lib/surroundings/AboutArea.svelte';
 	import { areaAnswer } from '#lib/surroundings/labels.ts';
@@ -90,6 +83,7 @@
 	import Fold from './Fold.svelte';
 	import CostAdjust from './CostAdjust.svelte';
 	import RentComparison from './RentComparison.svelte';
+	import LandlordAsks from './LandlordAsks.svelte';
 	import RentRules from './RentRules.svelte';
 	import { agreement, ratingOffer, ratingValues } from '#lib/ratings.ts';
 	import { markNotificationsOpened } from '#lib/notifications/read.ts';
@@ -116,6 +110,7 @@
 		travel: false,
 		area: false,
 		cost: false,
+		landlord: false,
 		moveIn: false,
 		compare: false,
 		rules: false,
@@ -176,6 +171,7 @@
 	let messageFold = $state<FoldHandle>();
 	let replyFold = $state<FoldHandle>();
 	let costFold = $state<FoldHandle>();
+	let landlordFold = $state<FoldHandle>();
 	let travelFold = $state<FoldHandle>();
 	let compareFold = $state<FoldHandle>();
 	let rulesFold = $state<FoldHandle>();
@@ -369,10 +365,12 @@
 	/** A text this short is shown as it is: a fold would hide nothing. */
 	let shortText = $derived((listing.description?.length ?? 0) < 200);
 
-	// What the home costs each month, and whether the income meets the
-	// landlord's rule (spec 7.2, 7.5).
+	// What the home costs each month (spec 7.2), and what its landlord asks for
+	// beside how the income compares with the rent (spec 7.5).
 	let cost = $derived(monthlyCost(listing, data.costs));
-	let check = $derived(rentCheck(listing.rent_sek, data.rentLimit));
+	let incomeText = $derived(
+		data.incomeRatio === null ? null : m.income_ratio({ times: formatNumber(data.incomeRatio) })
+	);
 
 	// The rent beside that of similar homes (spec 7.2), for a home that can be compared.
 	let compared = $derived(data.rentComparison);
@@ -1555,7 +1553,7 @@
 							: m.listing_rent_was_until({ rent, date: shortDate(rentBefore.since) })
 					)}
 				{/if}
-				{#if cost || check}
+				{#if cost || incomeText}
 					<p class="coupon-cost">
 						{#if cost}
 							<a class="tap" href="#money" onclick={toFold(costFold)}>
@@ -1564,8 +1562,10 @@
 									: m.cost_card_total({ total: formatNumber(cost.total) })}
 							</a>
 						{/if}
-						{#if check}
-							<RentCheckBadge {check} multiple={data.costs.incomeMultiple} />
+						{#if incomeText}
+							<a class="tap" href="#landlord" onclick={toFold(landlordFold)}>
+								{incomeText}<span class="visually-hidden">{m.income_ratio_to_landlord()}</span>
+							</a>
 						{/if}
 					</p>
 				{/if}
@@ -1691,18 +1691,13 @@
 							{/each}
 						</ul>
 						<p class="muted small">{m.listing_score_explained()}</p>
-						<!-- What the stamp, the monthly cost and the rent check mean, as on the feed. -->
+						<!-- What the stamp, and the monthly cost mean, as on the feed. -->
 						{#if stamp === 'strong_match'}
 							<p class="muted small">
 								{m.listing_strong_match_hint({ threshold: data.preferences.alert_threshold })}
 							</p>
 						{/if}
 						{#if cost}<p class="muted small">{m.cost_card_hint()}</p>{/if}
-						{#if check}
-							<p class="muted small">
-								{m.rent_check_hint({ times: formatNumber(data.costs.incomeMultiple) })}
-							</p>
-						{/if}
 					</div>
 				{/if}
 				<div class="coupon-foot">
@@ -2044,22 +2039,6 @@
 					{:else}
 						<p class="muted">{m.cost_no_rent()}</p>
 					{/if}
-					{#if check && data.rentLimit !== null}
-						<p class="cost-check">
-							<RentCheckBadge {check} multiple={data.costs.incomeMultiple} />
-							<span class="small">
-								{m.rent_check_detail({
-									times: formatNumber(data.costs.incomeMultiple),
-									limit: formatRent(data.rentLimit)
-								})}
-							</span>
-						</p>
-					{:else if data.rentLimit === null}
-						<p class="muted small">
-							{m.rent_check_no_income()}
-							<a class="tap" href={resolve('/(app)/finances')}>{m.rent_check_no_income_link()}</a>
-						</p>
-					{/if}
 					<p class="muted small">{m.cost_explained()}</p>
 					<CostAdjust
 						{form}
@@ -2101,6 +2080,21 @@
 						]}
 					/>
 				</div>
+			</Fold>
+
+			<Fold
+				id="landlord"
+				title={m.landlord_asks_title()}
+				answer={data.landlordNote?.answer ?? m.landlord_asks_unknown()}
+				bind:open={folds.landlord}
+				bind:this={landlordFold}
+			>
+				<LandlordAsks
+					note={data.landlordNote}
+					{incomeText}
+					income={data.incomeStanding}
+					onwrite={() => void messageFold?.show()}
+				/>
 			</Fold>
 
 			<Fold
@@ -3272,8 +3266,20 @@
 		margin-bottom: 0;
 	}
 
-	.cost-check {
-		margin-top: 0.6rem;
+	/* The two links stand on a line each on a phone: between them neither tap
+	   area reaches into the other's text, as `.tap` alone would let it. */
+	.coupon-cost {
+		row-gap: 0;
+	}
+
+	.coupon-cost .tap:not(:last-child) {
+		padding-bottom: 0.45rem;
+		margin-bottom: 0;
+	}
+
+	.coupon-cost .tap:not(:first-child) {
+		padding-top: 0.45rem;
+		margin-top: 0;
 	}
 
 	.not-said {
