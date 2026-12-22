@@ -205,6 +205,36 @@ function formatClock(instant: Date, language: Language, timeZone: string): strin
 	}).format(instant);
 }
 
+/** A last application day ("2027-01-15") as it reads on the day of `now`, also once it has passed. */
+export function deadlineTitle(
+	day: string,
+	language: Language,
+	timeZone: string,
+	now: Date
+): string {
+	const locale = { locale: language };
+	const when = relativeDay(day, now, timeZone);
+	if (when === 'today') return m.reminder_deadline_today({}, locale);
+	if (when === 'tomorrow') return m.reminder_deadline_tomorrow({}, locale);
+	const date = formatDay(day, language);
+	return day < dayIn(now, timeZone)
+		? m.reminder_deadline_passed({ date }, locale)
+		: m.reminder_deadline_on({ date }, locale);
+}
+
+/** A viewing as it reads at `now`, also once it has begun. */
+export function viewingTitle(at: Date, language: Language, timeZone: string, now: Date): string {
+	const locale = { locale: language };
+	const time = formatClock(at, language, timeZone);
+	const day = dayIn(at, timeZone);
+	const date = formatDay(day, language);
+	if (at <= now) return m.reminder_viewing_passed({ date, time }, locale);
+	const when = relativeDay(day, now, timeZone);
+	if (when === 'today') return m.reminder_viewing_today({ time }, locale);
+	if (when === 'tomorrow') return m.reminder_viewing_tomorrow({ time }, locale);
+	return m.reminder_viewing_on({ date, time }, locale);
+}
+
 /** "tors 7 jan. 14:00": a day and time that still reads right days later. */
 export function shortDayAndTime(instant: Date, language: Language, timeZone: string): string {
 	const day = formatDay(dayIn(instant, timeZone), language);
@@ -220,22 +250,10 @@ function title(
 ): string {
 	const locale = { locale: language };
 	switch (reminder.kind) {
-		case 'deadline': {
-			const day = reminder.listing.closes_at ?? '';
-			const when = relativeDay(day, now, timeZone);
-			if (when === 'today') return m.reminder_deadline_today({}, locale);
-			if (when === 'tomorrow') return m.reminder_deadline_tomorrow({}, locale);
-			return m.reminder_deadline_on({ date: formatDay(day, language) }, locale);
-		}
-		case 'viewing': {
-			const at = new Date(reminder.targetAt);
-			const time = formatClock(at, language, timeZone);
-			const day = dayIn(at, timeZone);
-			const when = relativeDay(day, now, timeZone);
-			if (when === 'today') return m.reminder_viewing_today({ time }, locale);
-			if (when === 'tomorrow') return m.reminder_viewing_tomorrow({ time }, locale);
-			return m.reminder_viewing_on({ date: formatDay(day, language), time }, locale);
-		}
+		case 'deadline':
+			return deadlineTitle(reminder.listing.closes_at ?? '', language, timeZone, now);
+		case 'viewing':
+			return viewingTitle(new Date(reminder.targetAt), language, timeZone, now);
 		case 'saved':
 			return savedDays === 1
 				? m.reminder_saved_title_one({}, locale)
@@ -270,7 +288,8 @@ export function reminderPayloads(
 			{
 				title: m.reminder_summary_title({ count: reminders.length }, locale),
 				body: m.reminder_summary_body({}, locale),
-				url: '/',
+				// The saved homes, which is where the text sends the member.
+				url: '/?view=saved',
 				tag: 'reminders',
 				kind: 'reminder_summary',
 				listingId: null

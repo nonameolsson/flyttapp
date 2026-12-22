@@ -111,10 +111,17 @@ export type SummaryListing = Pick<
 	'rent_sek' | 'rooms' | 'area' | 'address' | 'title'
 >;
 
-/** "9 000 kr/mån · 3 rum · Simrishamn" */
+/** "Storgatan 12, Simrishamn": the street first, which is what tells two homes apart. */
+function listingPlace({ address, area }: SummaryListing): string | null {
+	if (!address || !area) return address ?? area;
+	return address.toLowerCase().includes(area.toLowerCase()) ? address : `${address}, ${area}`;
+}
+
+/** "Storgatan 12, Simrishamn · 9 000 kr/mån · 3 rum" */
 export function listingSummary(listing: SummaryListing, language: Language): string {
 	const locale = { locale: language };
-	const parts: string[] = [];
+	const place = listingPlace(listing);
+	const parts: string[] = place ? [place] : [];
 	if (listing.rent_sek !== null) {
 		const rent = new Intl.NumberFormat(numberLocale[language]).format(listing.rent_sek);
 		parts.push(m.alert_rent({ rent }, locale));
@@ -123,8 +130,6 @@ export function listingSummary(listing: SummaryListing, language: Language): str
 		const rooms = new Intl.NumberFormat(numberLocale[language]).format(Number(listing.rooms));
 		parts.push(m.alert_rooms({ rooms }, locale));
 	}
-	const place = listing.area ?? listing.address;
-	if (place) parts.push(place);
 	return parts.join(' · ') || (listing.title ?? '');
 }
 

@@ -177,7 +177,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `src/routes/(app)/notifications/`: the in-app notification list. Every
   alert and reminder that reaches a device is also saved in the
   `notification` table (`src/lib/server/notifications.ts`, pruned after 90
-  days by the hourly run); the header's doorbell (`InboxLink.svelte`) shows
+  days by the hourly run); `notifications/notice.ts` words each row as of now, from its listing (days, status, "Snart"); `read_at` is seen (the count), `opened_at` opened (the "Ny" mark, `/api/notifications/open`, also called by the service worker for a tapped push); the header's doorbell (`InboxLink.svelte`) shows
   the unread count and can move elsewhere on its own. The same count is the
   number on the app's icon (`app-badge.ts`): `unread.svelte.ts` holds it in the
   browser and asks again when the app comes back on screen and at most once a minute while

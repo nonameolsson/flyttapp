@@ -40,6 +40,13 @@ select test.assert(
 	'a member sees her own notifications, unread'
 );
 
+-- She can open one, which is kept apart from having seen it (spec 7.4).
+update public.notification set opened_at = now() where kind = 'alert';
+select test.assert(
+	(select count(*) from public.notification where opened_at is not null and read_at is null) = 1,
+	'a member can mark a notification opened'
+);
+
 -- She can mark them read, but not change anything else or add any.
 update public.notification set read_at = now() where kind = 'alert';
 select test.assert(

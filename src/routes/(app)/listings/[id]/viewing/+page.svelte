@@ -15,8 +15,7 @@
 	import { addSpoken } from '#lib/listings/impression.ts';
 	import { textLanguage } from '#lib/listings/language.ts';
 	import { externalMapUrl } from '#lib/map/pins.ts';
-	import { markNotificationsRead } from '#lib/notifications/read.ts';
-	import { unread } from '#lib/notifications/unread.svelte.ts';
+	import { markNotificationsOpened } from '#lib/notifications/read.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { Dictation } from '#lib/speech/dictation.svelte.ts';
@@ -72,7 +71,7 @@
 	onMount(photos.start);
 	onMount(() => {
 		// A reminder about the viewing can lead straight here.
-		if (unread.count > 0) void markNotificationsRead({ listingId: data.listing.id });
+		void markNotificationsOpened({ listingId: data.listing.id });
 	});
 
 	let noteField = $state<HTMLTextAreaElement>();

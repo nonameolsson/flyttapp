@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Improved — Notiser som stämmer i dag
+
+Listan med notiser visar vad som gäller nu: rätt dag, bostadens gata och hur långt ni har kommit med den.
+
+Sista ansökningsdagar och visningar som närmar sig ligger överst under Snart. Märket Ny sitter kvar tills du har öppnat notisen, i högst en vecka. Öppnar du en notis på telefonen räknas den som läst, vart den än leder. Från en bostad du öppnat i listan kommer du tillbaka till Notiser.
+
+Spec: 7.4.
+
 ## 2026-12-22 — Added — Dela en bostad
 
 Tryck på Dela på en bostads sida och skicka den i ett sms, ett mejl eller en annan app från telefonens egen delningsmeny.

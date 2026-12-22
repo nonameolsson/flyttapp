@@ -132,7 +132,7 @@ describe('alertPayloads', () => {
 		expect(alertPayloads([alert('abc', 82, { rent_sek: 9500, rooms: 2.5 })], 'sv')).toEqual([
 			{
 				title: 'Ny bostad: 82/100',
-				body: '9\u00a0500 kr/mån · 2,5 rum · Simrishamn',
+				body: 'Testgatan 1, Simrishamn · 9\u00a0500 kr/mån · 2,5 rum',
 				url: '/listings/abc',
 				tag: 'listing-abc',
 				kind: 'alert',
@@ -141,8 +141,15 @@ describe('alertPayloads', () => {
 		]);
 		expect(alertPayloads([alert('abc', 82, { rent_sek: 9500 })], 'en')[0]).toMatchObject({
 			title: 'New listing: 82/100',
-			body: '9,500 kr/month · 3 rooms · Simrishamn'
+			body: 'Testgatan 1, Simrishamn · 9,500 kr/month · 3 rooms'
 		});
+	});
+
+	it('starts with the street, and names the town once', () => {
+		const body = (overrides: Partial<PendingListing>) =>
+			alertPayloads([alert('x', 75, { rent_sek: null, rooms: 3, ...overrides })], 'sv')[0].body;
+		expect(body({ address: 'Testgatan 1' })).toBe('Testgatan 1, Simrishamn · 3 rum');
+		expect(body({ address: 'Testgatan 1, SIMRISHAMN' })).toBe('Testgatan 1, SIMRISHAMN · 3 rum');
 	});
 
 	it('leaves out what the listing does not state', () => {
