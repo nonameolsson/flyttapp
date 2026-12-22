@@ -82,6 +82,12 @@
 	}
 	const sizeSave = saveFor('size');
 
+	/** A change on this member's sheet was refused or did not reach the server. */
+	function notSaved(memberId: string): boolean {
+		const { status } = saveFor(memberId);
+		return status === 'invalid' || status === 'failed';
+	}
+
 	/** One member's latest answer: from this visit's saves, or a post without JavaScript. */
 	function answerFor(memberId: string): Record<string, unknown> | null {
 		const answer = saveFor(memberId).answer;
@@ -275,12 +281,22 @@
 						onclick={() => (picked = member.id)}
 					>
 						<span class="switch-name">{nameOf(member)}</span>
-						{#if missing > 0}
+						{#if notSaved(member.id)}
+							<span class="switch-gap unsaved">{m.finances_switch_unsaved()}</span>
+						{:else if missing > 0}
 							<span class="switch-gap">{m.finances_switch_missing({ count: missing })}</span>
 						{/if}
 					</button>
 				{/each}
 			</div>
+			<!-- Leaving a field for the other tab saves it, and the sheet that says it failed is then hidden. -->
+			<p class="visually-hidden" role="status">
+				{#each data.members as member (member.id)}
+					{#if shown !== member.id && notSaved(member.id)}
+						{nameOf(member)}: {m.finances_switch_unsaved()}
+					{/if}
+				{/each}
+			</p>
 		{/if}
 
 		{#each data.members as member (member.id)}

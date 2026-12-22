@@ -253,6 +253,11 @@ fieldset.plain legend {
 	cursor: pointer;
 }
 
+/* Inside the button: the strip cuts off what is drawn outside it. */
+.member-switch button:focus-visible {
+	outline-offset: -4px;
+}
+
 .member-switch button + button {
 	border-left: 1px solid var(--color-keyline);
 }
@@ -304,6 +309,11 @@ fieldset.plain legend {
 	letter-spacing: 0.08em;
 	text-transform: uppercase;
 	color: var(--color-muted);
+}
+
+.switch-gap.unsaved {
+	color: var(--color-error);
+	font-weight: 700;
 }
 
 .finance-member.away {
@@ -751,7 +761,9 @@ main.shared {
 
 .check-main label.checkbox {
 	align-items: center;
+	min-width: 0;
 	min-height: 2.75rem;
+	overflow-wrap: anywhere;
 }
 
 .check-main input[type='checkbox'] {

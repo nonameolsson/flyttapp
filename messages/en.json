@@ -583,6 +583,7 @@
 	"finances_gap_employment": "employment",
 	"finances_gap_income": "income",
 	"finances_switch_missing": "{count} missing",
+	"finances_switch_unsaved": "Not saved",
 	"finances_missing": "Missing {list}",
 	"finances_member_since": "since {year}",
 	"finances_group_members": "Each of you",

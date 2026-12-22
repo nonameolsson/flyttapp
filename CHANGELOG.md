@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Under Ekonomi > Om er visar flikarna med era namn nu en person i taget även på datorn, som de redan gör i telefonen.
 
-Länken Fyll i nedan i checklistan öppnar också rätt person.
+Länken Fyll i nedan i checklistan öppnar också rätt person. Sparades något inte står det Inte sparat på personens flik, även när du har bytt till den andra.
 
 Spec: 7.5. Page: /finances.
 
