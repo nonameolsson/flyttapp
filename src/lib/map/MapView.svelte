@@ -18,6 +18,7 @@
 	import PlaceSymbol from '#lib/places/PlaceSymbol.svelte';
 	import TravelTimes from '#lib/places/TravelTimes.svelte';
 	import { distanceKm } from '#lib/scoring.ts';
+	import { draggableSheet } from '#lib/sheet/drag.ts';
 	import type { PlaceCategory } from '#lib/supabase/database.types.ts';
 	import ListingMap from './ListingMap.svelte';
 	import { detectPlatform, type Os } from '#lib/device.ts';
@@ -278,13 +279,6 @@
 	let tight = $derived(short || large || side);
 	/** The list beside the phone's map, grown tall. */
 	let listOpen = $state(false);
-	let listSwipe: number | null = null;
-	function listUp(event: PointerEvent) {
-		const moved = listSwipe === null ? 0 : event.clientY - listSwipe;
-		listSwipe = null;
-		if (moved < -40) listOpen = true;
-		else if (moved > 40) listOpen = false;
-	}
 
 	// The low list ends between two rows: two of them, or one where there is
 	// little room or nothing close.
@@ -632,19 +626,23 @@
 		else if (selected) onselect('');
 	}
 
-	// The grip: a swipe up unfolds the sheet, one down folds it and then puts it away.
-	let swipeFrom: number | null = null;
-	function gripDown(event: PointerEvent) {
-		swipeFrom = event.clientY;
-		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-	}
-	function gripUp(event: PointerEvent) {
-		const moved = swipeFrom === null ? 0 : event.clientY - swipeFrom;
-		swipeFrom = null;
-		if (moved < -40) expandedFor = selected;
-		else if (moved > 40 && expanded) expandedFor = '';
-		else if (moved > 40) onselect('');
-	}
+	/** A finger is moving the sheet: the map's buttons stay until it has come to rest. */
+	let sheetMoving = $state(false);
+	const homeSheet = draggableSheet({
+		enabled: () => !wide,
+		tall: () => expanded,
+		setTall: (tall) => (expandedFor = tall ? selected : ''),
+		// The bar and the short content, with the card's edge.
+		low: () => (barHeight || 46) + (peekHeight || 100) + 8,
+		onclose: () => onselect(''),
+		onmoving: (moving) => (sheetMoving = moving)
+	});
+	const listSheet = draggableSheet({
+		enabled: () => !wide && !tight,
+		tall: () => listOpen,
+		setTall: (tall) => (listOpen = tall),
+		onmoving: (moving) => (sheetMoving = moving)
+	});
 </script>
 
 <svelte:window onkeydown={onWindowKeydown} bind:innerWidth />
@@ -759,7 +757,10 @@
 
 <div class="map-view">
 	<div class="map-frame" style:--map-tools="{toolsHeight}px">
-		<div class="map-canvas" class:behind={expanded || (listOpen && !wide && !side && !selected)}>
+		<div
+			class="map-canvas"
+			class:behind={!sheetMoving && (expanded || (listOpen && !wide && !side && !selected))}
+		>
 			<ListingMap
 				bind:this={map}
 				{pins}
@@ -885,8 +886,8 @@
 				{/if}
 			</div>
 			{#if selectedItem}
-				<div class="sheet-card">
-					<div class="sheet-bar" bind:clientHeight={barHeight}>
+				<div class="sheet-card" {@attach homeSheet}>
+					<div class="sheet-bar" data-sheet-handle bind:clientHeight={barHeight}>
 						{#if !wide}
 							<button
 								type="button"
@@ -897,14 +898,8 @@
 								{expanded ? m.map_sheet_less() : m.map_sheet_more()}
 							</button>
 						{/if}
-						<!-- Swiped up or down; the buttons beside it do the same. -->
-						<span
-							class="grip"
-							aria-hidden="true"
-							onpointerdown={gripDown}
-							onpointerup={gripUp}
-							onpointercancel={() => (swipeFrom = null)}
-						></span>
+						<!-- Dragged up or down; the buttons beside it do the same. -->
+						<span class="grip" aria-hidden="true"></span>
 						{#if !wide}
 							<a
 								class="close tap open-home"
@@ -1006,9 +1001,9 @@
 					{/if}
 				</div>
 			{:else if !wide && byDistance.length > 0}
-				<div class="near-sheet" class:open={listOpen}>
+				<div class="near-sheet" class:open={listOpen} {@attach listSheet}>
 					{#if !tight}
-						<div class="sheet-bar">
+						<div class="sheet-bar" data-sheet-handle>
 							<button
 								type="button"
 								class="link close"
@@ -1017,13 +1012,7 @@
 							>
 								{listOpen ? m.map_near_fewer() : m.map_near_more()}
 							</button>
-							<span
-								class="grip"
-								aria-hidden="true"
-								onpointerdown={(event) => (listSwipe = event.clientY)}
-								onpointerup={listUp}
-								onpointercancel={() => (listSwipe = null)}
-							></span>
+							<span class="grip" aria-hidden="true"></span>
 							{@render turnOff()}
 						</div>
 					{/if}
@@ -1376,12 +1365,15 @@
 		top: 0;
 		z-index: 3;
 		background: var(--color-surface);
+		/* A finger on it drags the sheet. */
+		touch-action: none;
+		user-select: none;
+		-webkit-user-select: none;
 	}
 
 	.grip {
 		flex: 1;
 		height: 2.75rem;
-		touch-action: none;
 		position: relative;
 	}
 
@@ -1536,6 +1528,19 @@
 
 	.near-sheet.open .near-rows {
 		max-height: 42dvh;
+	}
+
+	/* Under a finger the sheet has a height of its own, and the list fills it. */
+	.near-sheet:global([data-dragged]) {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.near-sheet:global([data-dragged]) .near-rows {
+		flex: 1;
+		min-height: 0;
+		max-height: none;
+		align-content: start;
 	}
 
 	.near-left-out {

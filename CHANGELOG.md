@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Improved — Dra i rutorna längst ned på telefonen
+
+Rutorna som kommer upp nedifrån följer nu fingret: dra uppåt för att se mer och nedåt för att få undan dem.
+
+Det gäller en vald bostad på kartan, listan över de närmaste bostäderna och Vikter och filter. Ett snabbt drag räcker. Listan över de närmaste blir lägre men försvinner inte, den stänger du av med Stäng av. Knapparna finns kvar.
+
+Spec: 7.8, 7.2.
+
 ## 2026-12-22 — Improved — Tydligare när du bjuder in någon
 
 Går inbjudan inte iväg står det nu kvar vid personen tills ett mejl har skickats, och du kan dela länken själv.

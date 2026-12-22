@@ -487,6 +487,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   It calls `reloadPage()` (`src/lib/instant/instant.ts`), which asks the server
   first and hands the answer to SvelteKit's own reload: `refreshAll()` without
   an answer replaces the page with the error page.
+- `src/lib/sheet/drag.ts`: dragging the phone's bottom sheets (spec 7.2, 7.8):
+  the chosen home and the nearest homes in `MapView.svelte`, and the feed's
+  weights and filters. `draggableSheet()` is an attachment; mark the sheet's bar
+  `data-sheet-handle` with `touch-action: none`, and keep a button for
+  everything a drag does.
 - `src/lib/zoom/`: the installed app's pages do not zoom (spec 9). The rule is
   `touch-action` in `src/app.css`; `page-zoom.ts` adds iPhone's gesture event and
   the way back from an enlarged page. A dialog that should enlarge gets
