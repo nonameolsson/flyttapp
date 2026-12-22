@@ -28,6 +28,14 @@ Förut kom hen med i hushållet utan att få veta det. Går mejlet inte att skic
 
 Spec: 7.1. Page: /settings/household.
 
+## 2026-12-22 — Fixed — Om området hämtas igen
+
+Det som finns nära en bostad, som mataffär, buss och skola, hämtas nu igen.
+
+Kartservrarna som appen frågade låg nere samtidigt, så delen Om området blev tom och nya sökområden fick inga förvalda platser. Nu finns en server till att fråga. Bostäderna som saknar uppgifter fylls på några i timmen, eller när du öppnar dem.
+
+Spec: 7.18, 7.8.
+
 ## 2026-12-22 — Added — Nära mig på kartan
 
 Går du i ett kvarter kan kartan nu visa var du är och vilka lediga bostäder som ligger närmast.

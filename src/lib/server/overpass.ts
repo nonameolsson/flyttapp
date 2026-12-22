@@ -12,6 +12,9 @@ import { USER_AGENT } from './sources/types.ts';
 const PUBLIC_SERVERS = [
 	// Open to any project, without a key.
 	'https://overpass.private.coffee/api/interpreter',
+	// Open to any project too, on one small machine; at most four questions at
+	// a time, and never the same one twice in a row.
+	'https://ovp.dresel.systems/api/interpreter',
 	// Meant for the OpenStreetMap community, and often overloaded.
 	'https://overpass-api.de/api/interpreter'
 ];
@@ -48,8 +51,11 @@ async function ask<T extends OverpassElement>(
 	try {
 		body = JSON.parse(text) as OverpassAnswer<T>;
 	} catch {
-		// An overloaded server can answer 200 with an error page.
-		throw new Error('answered with something other than JSON');
+		// A broken or overloaded server can answer 200 with an error page.
+		const reason = /<strong[^>]*>Error<\/strong>:\s*([^<]+)/.exec(text)?.[1].trim();
+		throw new Error(
+			`answered with something other than JSON${reason ? ` (${reason.slice(0, 200)})` : ''}`
+		);
 	}
 	// A query that ran out of time or memory answers 200 with what it had so far.
 	if (body.remark?.includes('error'))
