@@ -1,0 +1,93 @@
+import { hasPersonnummer } from '#lib/finance/finance.ts';
+import { formText } from '#lib/form.ts';
+
+/**
+ * A member's contact details for the landlord summary (spec 7.5): the phone
+ * number's check and how it is written.
+ */
+
+export type PhoneProblem = 'invalid' | 'personnummer';
+
+/** An empty field gives a null number. */
+export type ParsedPhone = { ok: true; value: string | null } | { ok: false; problem: PhoneProblem };
+
+/** Swedish mobile numbers, national or with +46. */
+const MOBILE = /^(07|\+467)[02369][0-9]{7}$/;
+/** What the database accepts: a Swedish number with its 0, or + and a country code. */
+const STORED = /^(0[1-9][0-9]{5,8}|\+[1-9][0-9]{6,14})$/;
+
+/**
+ * Reads a phone number as people write it and stores it compact: digits only,
+ * with a leading + for a number with a country code. `070123-4567` looks like a
+ * personal identity number, so a number written like one is accepted only when
+ * it is a Swedish mobile number.
+ */
+export function parsePhone(raw: string): ParsedPhone {
+	const typed = raw.trim();
+	if (typed === '') return { ok: true, value: null };
+	const invalid = { ok: false, problem: 'invalid' } as const;
+	if (!/^\+?[0-9\s()-]+$/.test(typed)) return invalid;
+
+	// "+46 (0)70" and "0046 070": the 0 is dropped after the country code.
+	const compact = typed
+		.replace(/[\s()-]/g, '')
+		.replace(/^00/, '+')
+		.replace(/^\+460/, '+46');
+
+	const written = typed
+		.replace(/^\+/, '')
+		.replace(/[\s()]/g, '')
+		.replace(/-+/g, '-');
+	if (!MOBILE.test(compact) && hasPersonnummer(written)) {
+		return { ok: false, problem: 'personnummer' };
+	}
+	if (!STORED.test(compact)) return invalid;
+	if (compact.startsWith('+46') && !/^\+46[1-9][0-9]{6,8}$/.test(compact)) return invalid;
+	return { ok: true, value: compact };
+}
+
+/** A stored number as it is shown: mobile numbers in groups, others as they are. */
+export function formatPhone(stored: string): string {
+	const national = /^(07[0-9])([0-9]{3})([0-9]{2})([0-9]{2})$/.exec(stored);
+	if (national) return `${national[1]}-${national[2]} ${national[3]} ${national[4]}`;
+	const abroad = /^\+46(7[0-9])([0-9]{3})([0-9]{2})([0-9]{2})$/.exec(stored);
+	if (abroad) return `+46 ${abroad.slice(1).join(' ')}`;
+	return stored;
+}
+
+export type ParsedContact =
+	| { ok: true; value: { phone: string | null; share_email: boolean } }
+	| { ok: false; problem: PhoneProblem };
+
+export function parseContactForm(form: FormData): ParsedContact {
+	const phone = parsePhone(formText(form, 'phone'));
+	if (!phone.ok) return phone;
+	return { ok: true, value: { phone: phone.value, share_email: form.get('share_email') === 'on' } };
+}
+
+export const HOUSEHOLD_LIMITS = {
+	adults: { min: 1, max: 20 },
+	children: { min: 0, max: 20 }
+} as const;
+
+export type ParsedHouseholdSize =
+	{ ok: true; value: { adults: number | null; children: number } } | { ok: false };
+
+/**
+ * How many will live in the home. Adults equal to the number of members (or
+ * left empty) are stored as null, so they keep following the members.
+ */
+export function parseHouseholdSizeForm(form: FormData, members: number): ParsedHouseholdSize {
+	const count = (name: keyof typeof HOUSEHOLD_LIMITS, empty: number) => {
+		const raw = formText(form, name);
+		if (raw === '') return empty;
+		if (!/^[0-9]{1,2}$/.test(raw)) return null;
+		const value = Number(raw);
+		const { min, max } = HOUSEHOLD_LIMITS[name];
+		return value >= min && value <= max ? value : null;
+	};
+	const adults = count('adults', members);
+	const children = count('children', 0);
+	if (adults === null || children === null) return { ok: false };
+	return { ok: true, value: { adults: adults === members ? null : adults, children } };
+}

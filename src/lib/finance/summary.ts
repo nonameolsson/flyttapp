@@ -1,3 +1,4 @@
+import { formatPhone } from '#lib/contact.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type {
 	ApplicationItem,
@@ -43,6 +44,8 @@ type Options = {
 	locale: Language;
 	/** The listing's address (or title) when the summary is made for one listing. */
 	listing?: string | null;
+	/** That listing's start date (YYYY-MM-DD): the move-in date is never before it. */
+	availableFrom?: string | null;
 };
 
 export function applicationItemLabel(item: ApplicationItem, locale: Language): string {
@@ -66,6 +69,12 @@ export function applicationItemLabel(item: ApplicationItem, locale: Language): s
 /** A summary field group's name, as the summary page and the message composer offer it. */
 export function summaryFieldLabel(field: SummaryField): string {
 	switch (field) {
+		case 'contact':
+			return m.summary_field_contact();
+		case 'household_size':
+			return m.summary_field_household_size();
+		case 'move_in':
+			return m.summary_field_move_in();
 		case 'names':
 			return m.summary_field_names();
 		case 'intro':
@@ -170,6 +179,10 @@ export function formatLongDate(
 function memberRows(member: SummaryMember, locale: Language): SummaryRow[] {
 	const o = { locale };
 	const rows: SummaryRow[] = [];
+	if (member.phone) {
+		rows.push({ label: m.summary_row_phone({}, o), value: formatPhone(member.phone) });
+	}
+	if (member.email) rows.push({ label: m.summary_row_email({}, o), value: member.email });
 	if (member.employer) rows.push({ label: m.summary_row_employer({}, o), value: member.employer });
 	if (member.position) rows.push({ label: m.summary_row_position({}, o), value: member.position });
 	if (member.employment_type) {
@@ -221,6 +234,16 @@ function memberRows(member: SummaryMember, locale: Language): SummaryRow[] {
 	return rows;
 }
 
+/** "2 vuxna, 1 barn"; children are left out when there are none. */
+function householdSize(adults: number, children: number, locale: Language): string {
+	const o = { locale };
+	const grown = adults === 1 ? m.summary_adults_one({}, o) : m.summary_adults({ count: adults }, o);
+	if (children === 0) return grown;
+	const young =
+		children === 1 ? m.summary_children_one({}, o) : m.summary_children({ count: children }, o);
+	return `${grown}, ${young}`;
+}
+
 /** "Anställningsintyg (Alex), daterat 2 november 2026", one line per ready document. */
 function documentLines(payload: SummaryPayload, locale: Language): string[] {
 	const o = { locale };
@@ -240,10 +263,31 @@ function documentLines(payload: SummaryPayload, locale: Language): string[] {
 
 export function buildSummary(
 	payload: SummaryPayload,
-	{ locale, listing = null }: Options
+	{ locale, listing = null, availableFrom = null }: Options
 ): SummaryDoc {
 	const o = { locale };
 	const facts: SummaryRow[] = [];
+
+	if (payload.adults !== undefined) {
+		facts.push({
+			label: m.summary_fact_household({}, o),
+			value: householdSize(payload.adults, payload.children ?? 0, locale)
+		});
+	}
+	if (payload.fields.includes('move_in')) {
+		// As {move_in} in the messages (7.6): the later of the two, when the home
+		// is free and the household can move.
+		const moveIn = [payload.move_in, availableFrom]
+			.filter((d) => d != null)
+			.sort()
+			.at(-1);
+		if (moveIn) {
+			facts.push({
+				label: m.summary_fact_move_in({}, o),
+				value: formatLongDate(`${moveIn}T12:00:00Z`, locale)
+			});
+		}
+	}
 
 	if (payload.combined_income !== undefined) {
 		facts.push({

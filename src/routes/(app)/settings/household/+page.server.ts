@@ -1,4 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { parseHouseholdSizeForm } from '#lib/contact.ts';
 import { databaseErrorMessage } from '#lib/errors.ts';
 import { formText } from '#lib/form.ts';
 import { waitingInvite } from '#lib/household.ts';
@@ -22,7 +23,7 @@ const MAX_MEMBERS = 2;
 export const load: PageServerLoad = async ({ locals }) => {
 	// Row-level security limits these queries to this household. No await parent():
 	// it would wait for the layout's queries before these could start.
-	const [{ data: members }, { data: invitations }, { data: waiting }, invitation] =
+	const [{ data: members }, { data: invitations }, { data: waiting }, invitation, size] =
 		await Promise.all([
 			locals.supabase.from('profile').select('id, email, display_name').order('created_at'),
 			locals.supabase
@@ -32,8 +33,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 			// Supabase makes the account as it sends the email, so an invited person
 			// is a member before they have opened it.
 			locals.supabase.rpc('household_waiting_members'),
-			myInvitation(locals)
+			myInvitation(locals),
+			locals.supabase.from('household').select('adults, children').maybeSingle()
 		]);
+	if (size.error) console.error('Loading the household size failed', size.error.message);
 
 	const open = (invitations ?? []).filter((invitation) => invitation.accepted_at === null);
 	const seatsTaken = (members?.length ?? 0) + open.length;
@@ -48,6 +51,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 			};
 		}),
 		invitation,
+		/** How many will live in the home; null when it could not be read. */
+		size: size.data
+			? { adults: size.data.adults ?? members?.length ?? 1, children: size.data.children }
+			: null,
 		invitations: open,
 		canInvite: seatsTaken < MAX_MEMBERS,
 		maxMembers: MAX_MEMBERS
@@ -74,6 +81,28 @@ export const actions: Actions = {
 		if (error) return fail(400, { renameError: m.error_generic() });
 
 		return { renamed: true };
+	},
+
+	/** Adults and children who will live in the home, for the landlord summary (spec 7.5). */
+	size: async ({ request, locals }) => {
+		const form = await request.formData();
+		const [{ data: profile }, { count }] = await Promise.all([
+			locals.supabase.from('profile').select('household_id').eq('id', locals.user!.id).single(),
+			locals.supabase.from('profile').select('id', { count: 'exact', head: true })
+		]);
+		if (!count) return fail(500, { sizeError: m.error_generic() });
+		const parsed = parseHouseholdSizeForm(form, count);
+		if (!parsed.ok) return fail(400, { sizeError: m.household_size_invalid() });
+
+		const { error } = await locals.supabase
+			.from('household')
+			.update(parsed.value)
+			.eq('id', profile?.household_id ?? '');
+		if (error) {
+			console.error('Saving the household size failed', error.code, error.message);
+			return fail(500, { sizeError: m.error_generic() });
+		}
+		return { sizeSaved: true };
 	},
 
 	invite: async ({ request, locals, url }) => {

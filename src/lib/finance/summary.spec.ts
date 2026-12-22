@@ -118,3 +118,40 @@ describe('buildSummary', () => {
 		expect(formatBand([1000000, null], 'en')).toBe('Over SEK 1,000,000');
 	});
 });
+
+describe('contact details, household size and move-in date', () => {
+	const payload = {
+		fields: ['names', 'contact', 'household_size', 'move_in'],
+		adults: 2,
+		children: 1,
+		move_in: '2027-04-01',
+		members: [{ name: 'Alex', phone: '0701234567', email: 'alex@example.com' }]
+	} satisfies Parameters<typeof buildSummary>[0];
+
+	it('says them in Swedish and English', () => {
+		const sv = buildSummary(payload, { locale: 'sv' });
+		expect(sv.facts.map((f) => f.value)).toEqual(['2 vuxna, 1 barn', '1 april 2027']);
+		expect(sv.members[0].rows.map((r) => r.value)).toEqual(['070-123 45 67', 'alex@example.com']);
+		const en = buildSummary({ ...payload, adults: 1, children: 2 }, { locale: 'en' });
+		expect(en.facts.map((f) => f.value)).toEqual(['1 adult, 2 children', '1 April 2027']);
+	});
+
+	it('takes the listing start date when that is later', () => {
+		const moveIn = (availableFrom: string, move_in: string | undefined = payload.move_in) =>
+			buildSummary({ ...payload, move_in }, { locale: 'en', availableFrom }).facts.at(-1)?.value;
+		expect(moveIn('2027-05-01')).toBe('1 May 2027');
+		expect(moveIn('2027-02-01')).toBe('1 April 2027');
+		// Nobody has set a date: the listing's own.
+		const noDate = { ...payload, move_in: undefined };
+		const doc = buildSummary(noDate, { locale: 'en', availableFrom: '2027-02-01' });
+		expect(doc.facts.at(-1)?.value).toBe('1 February 2027');
+	});
+
+	it('leaves the date out when the group is not chosen', () => {
+		const doc = buildSummary(
+			{ fields: ['names'], members: [] },
+			{ locale: 'sv', availableFrom: '2027-05-01' }
+		);
+		expect(doc.facts).toEqual([]);
+	});
+});

@@ -112,7 +112,10 @@ export type SummaryField =
 	| 'references'
 	| 'pets_smoking'
 	| 'intro'
-	| 'documents';
+	| 'documents'
+	| 'contact'
+	| 'household_size'
+	| 'move_in';
 
 /** A document landlords usually ask for, on the "ready to apply" checklist (spec 7.5). */
 export type ApplicationItem =
@@ -145,6 +148,9 @@ export type SavingsBand = [number, number | null];
 /** One member in a summary; keys of fields that were not chosen are absent. */
 export type SummaryMember = {
 	name?: string;
+	/** The `contact` group: the member's phone number, and the email when they chose. */
+	phone?: string;
+	email?: string;
 	employer?: string;
 	position?: string;
 	employment_type?: EmploymentType;
@@ -170,6 +176,11 @@ export type SummaryPayload = {
 	rent_to_income?: number;
 	combined_savings?: number;
 	combined_savings_band?: SavingsBand;
+	/** The `household_size` group. */
+	adults?: number;
+	children?: number;
+	/** The `move_in` group: the later of the members' target move-in dates. */
+	move_in?: string;
 	members: SummaryMember[];
 };
 
@@ -303,6 +314,9 @@ export type Database = {
 					created_at: string;
 					/** A short introduction for landlords (spec 7.5). */
 					summary_intro: string | null;
+					/** How many will live in the home (spec 7.5); null adults counts the members. */
+					adults: number | null;
+					children: number;
 					/** Monthly cost estimates (spec 7.2): SEK per m² and month. */
 					cost_electricity_per_m2: number;
 					cost_heating_per_m2: number;
@@ -328,6 +342,8 @@ export type Database = {
 				Update: {
 					name?: string;
 					summary_intro?: string | null;
+					adults?: number | null;
+					children?: number;
 					cost_electricity_per_m2?: number;
 					cost_heating_per_m2?: number;
 					cost_water_month?: number;
@@ -357,9 +373,14 @@ export type Database = {
 					onboarded_at: string | null;
 					/** The newest changelog entry the member has seen, on any device (spec 7.16). */
 					changelog_seen: string | null;
+					/** For the landlord summary (spec 7.5), stored compact. */
+					phone: string | null;
+					share_email: boolean;
 				};
 				Insert: never;
 				Update: {
+					phone?: string | null;
+					share_email?: boolean;
 					display_name?: string | null;
 					language?: Language;
 					onboarded_at?: string | null;

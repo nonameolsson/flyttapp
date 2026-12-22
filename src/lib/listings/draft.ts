@@ -5,8 +5,8 @@
 // the prompt, the form and the checks, pure so they are tested without a key.
 import { z } from 'zod';
 import {
+	AI_SUMMARY_FIELDS,
 	hasPersonnummer,
-	SUMMARY_FIELDS,
 	summaryFields,
 	type SavingsMode
 } from '#lib/finance/finance.ts';
@@ -154,7 +154,7 @@ export function parseDraftForm(form: FormData): ParsedDraftForm {
 
 	const language: Language = formText(form, 'language') === 'en' ? 'en' : 'sv';
 	const ticked = form.getAll('f').filter((v): v is string => typeof v === 'string');
-	const chosen = SUMMARY_FIELDS.filter((field) => ticked.includes(field));
+	const chosen = AI_SUMMARY_FIELDS.filter((field) => ticked.includes(field));
 	const rawSavings = formText(form, 'savings');
 	const savings: SavingsMode =
 		rawSavings === 'exact' || rawSavings === 'range' ? rawSavings : 'none';

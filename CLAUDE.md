@@ -221,6 +221,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   the app (pure, tested); `src/lib/install/` holds the live install state
   (`beforeinstallprompt`, caught early in `src/app.html`), the illustrated
   install steps and the setup slip on the feed.
+- `src/lib/contact.ts`: a member's phone number (`parsePhone()`, stored
+  compact) and how many will live in the home, both for the landlord summary.
+  Contact details (`contact`) are never in `AI_SUMMARY_FIELDS`.
 - `src/lib/finance/`: finance forms, summary options and the landlord summary
   text (`summary.ts`) that the page, the share link (`src/routes/s/[token]`,
   public) and the PDF (`src/lib/server/summary-pdf.ts`) all render. The

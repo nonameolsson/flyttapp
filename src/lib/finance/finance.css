@@ -552,8 +552,9 @@ fieldset.plain legend {
 }
 
 .summary-facts {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+	/* Wraps so that a last box on its own fills its row. */
+	display: flex;
+	flex-wrap: wrap;
 	gap: 1px;
 	margin: 0;
 	background: var(--color-keyline);
@@ -563,6 +564,7 @@ fieldset.plain legend {
 }
 
 .summary-facts div {
+	flex: 1 1 8.5rem;
 	display: flex;
 	flex-direction: column;
 	gap: 0.1rem;

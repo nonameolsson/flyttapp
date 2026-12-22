@@ -54,6 +54,14 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		query: summaryQuery(options),
 		doc: buildSummary(preview.data, { locale: options.language }),
 		isPreset: isSamePreset(preset, options),
+		/** Chosen groups that have nothing to show, or are changed elsewhere. */
+		missing: {
+			contact:
+				options.fields.includes('contact') &&
+				!preview.data.members.some((member) => member.phone || member.email),
+			moveIn: options.fields.includes('move_in') && !preview.data.move_in,
+			household: options.fields.includes('household_size')
+		},
 		links: links.data.map((link) => ({
 			...link,
 			url: new URL(`/s/${link.token}`, url.origin).href,

@@ -2,7 +2,11 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { SUMMARY_FIELDS, type SavingsMode, type SummaryOptions } from '#lib/finance/finance.ts';
+	import {
+		AI_SUMMARY_FIELDS,
+		type SavingsMode,
+		type SummaryOptions
+	} from '#lib/finance/finance.ts';
 	import { summaryFieldLabel } from '#lib/finance/summary.ts';
 	import { formatDate, sourceText } from '#lib/listings/labels.ts';
 	import {
@@ -416,6 +420,8 @@
 
 	const ABOUT_FIELDS: SummaryField[] = [
 		'names',
+		'household_size',
+		'move_in',
 		'intro',
 		'employment',
 		'housing',
@@ -428,14 +434,14 @@
 	// The fields start from the household's saved summary defaults; only the
 	// ticked ones are sent.
 	let fields = $state<SummaryField[]>(
-		untrack(() => SUMMARY_FIELDS.filter((f) => draft.options.fields.includes(f)))
+		untrack(() => AI_SUMMARY_FIELDS.filter((f) => draft.options.fields.includes(f)))
 	);
 	let savings = $state<SavingsMode>(untrack(() => draft.options.savings));
 	let editingFields = $state(false);
 
 	/** "Namn, Inkomster, Sparande (spann)": what AI will be given, in one line. */
 	let uses = $derived.by(() => {
-		const names = SUMMARY_FIELDS.filter((f) => fields.includes(f)).map(fieldLabel);
+		const names = AI_SUMMARY_FIELDS.filter((f) => fields.includes(f)).map(fieldLabel);
 		if (savings === 'range') names.push(summaryFieldLabel('savings_range'));
 		if (savings === 'exact') names.push(summaryFieldLabel('savings'));
 		return names;

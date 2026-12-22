@@ -1,4 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { parseContactForm } from '#lib/contact.ts';
 import { checkNewEmail, EMAIL_CHANGE_DONE, emailChangeError } from '#lib/email.ts';
 import { isFounder, RESTART_COOKIE, wizardSteps } from '#lib/onboarding.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -15,12 +16,16 @@ import type { Actions, PageServerLoad } from './$types';
  * the "show the introduction again" card lists.
  */
 export const load: PageServerLoad = async ({ locals }) => {
-	const [{ data }, { count }, founder] = await Promise.all([
+	const [{ data }, { count }, founder, contact] = await Promise.all([
 		locals.supabase.auth.getUser(),
 		locals.supabase.from('profile').select('id', { count: 'exact', head: true }),
-		takesFounderSteps(locals)
+		takesFounderSteps(locals),
+		locals.supabase.from('profile').select('phone, share_email').eq('id', locals.user!.id).single()
 	]);
+	if (contact.error) console.error('Loading contact details failed', contact.error.message);
 	return {
+		/** Null when it could not be read: the card is left out rather than shown empty. */
+		contact: contact.data,
 		pendingEmail: data.user?.new_email ?? null,
 		memberCount: count ?? 1,
 		founder,
@@ -76,6 +81,23 @@ export const actions: Actions = {
 		if (before?.language !== parsed.value.language)
 			redirect(303, '/settings/account?profile_saved');
 		return { profileSaved: true };
+	},
+
+	/** The member's contact details for the landlord summary (spec 7.5). */
+	contact: async ({ request, locals }) => {
+		const form = await request.formData();
+		const parsed = parseContactForm(form);
+		if (!parsed.ok) return fail(400, { contactProblem: parsed.problem, values: typedValues(form) });
+
+		const { error: saveError } = await locals.supabase
+			.from('profile')
+			.update(parsed.value)
+			.eq('id', locals.user!.id);
+		if (saveError) {
+			console.error('Saving contact details failed', saveError.code, saveError.message);
+			return fail(500, { contactFailed: true, values: typedValues(form) });
+		}
+		return { contactSaved: true };
 	},
 
 	/**
