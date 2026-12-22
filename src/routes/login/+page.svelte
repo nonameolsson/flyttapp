@@ -6,6 +6,7 @@
 	import { dropKeptImpressions } from '#lib/listings/impression.ts';
 	import { dropDrafts } from '#lib/listings/new-draft.ts';
 	import { dropKeptReplies } from '#lib/listings/reply.ts';
+	import { forgetNearMe } from '#lib/map/near-me.svelte.ts';
 	import { forgetOpened } from '#lib/nav/opened-from.ts';
 	import { forgetTabPlaces } from '#lib/nav/tab-places.ts';
 	import { showAppBadge } from '#lib/notifications/app-badge.ts';
@@ -28,6 +29,7 @@
 	onMount(() => {
 		forgetOpened();
 		forgetTabPlaces();
+		forgetNearMe();
 		// So does the number on the app's icon.
 		void showAppBadge(0);
 		try {

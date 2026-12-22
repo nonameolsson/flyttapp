@@ -27,6 +27,13 @@ Lägger du till någon som har ett konto men aldrig har loggat in får hen nu et
 Förut kom hen med i hushållet utan att få veta det. Går mejlet inte att skicka säger appen till, så att du kan be hen logga in själv.
 
 Spec: 7.1. Page: /settings/household.
+## 2026-12-22 — Added — Nära mig på kartan
+
+Går du i ett kvarter kan kartan nu visa var du är och vilka lediga bostäder som ligger närmast.
+
+Tryck på Nära mig på bostadskartan, så står bostäderna i ordning efter avstånd och var och en visar hur långt det är fågelvägen. Är det gångavstånd ser du ungefär hur lång tid det tar, och Visa vägen öppnar vägbeskrivningen. Kartan följer med medan du går och håller de närmaste bostäderna i bild. Ligger ingen nära säger appen hur långt det är till närmaste. Din plats stannar i telefonen eller datorn och skickas aldrig till appen.
+
+Spec: 7.8. PR: #238. Page: /.
 
 ## 2026-12-22 — Added — Notis när en sparad bostad ändras
 

@@ -20,17 +20,34 @@
 	import { distanceKm } from '#lib/scoring.ts';
 	import type { PlaceCategory } from '#lib/supabase/database.types.ts';
 	import ListingMap from './ListingMap.svelte';
+	import { detectPlatform, type Os } from '#lib/device.ts';
+	import { statusLabel } from '#lib/listings/labels.ts';
+	import { NearMe } from './near-me.svelte.ts';
+	import {
+		distanceFrom,
+		followSpots,
+		isFar,
+		nearestFirst,
+		OUTSIDE_KM,
+		roundedDistance,
+		tooInexact,
+		WALK_KM,
+		walkMinutes
+	} from './near.ts';
 	import {
 		countWithoutPosition,
 		hasPosition,
 		pinFeatures,
 		placeFeatures,
-		shortName
+		shortName,
+		walkingDirectionsUrl
 	} from './pins.ts';
 
 	type Props = {
 		/** The listings the list would show, best score first. */
 		items: FeedItem[];
+		/** How many homes of the view the filters leave out. */
+		leftOut: number;
 		areas: { id: string; name: string; center: { lat: number; lng: number } }[];
 		/** The household's visible places (spec 7.8). */
 		places: {
@@ -65,6 +82,7 @@
 
 	let {
 		items,
+		leftOut,
 		areas,
 		places,
 		radiusKm,
@@ -85,14 +103,253 @@
 		onfailed
 	}: Props = $props();
 
-	// A wide screen has the column; a narrow one has the sheet.
+	// A wide screen has the column; a narrow one has the sheet, at the bottom or,
+	// on a phone held sideways, at the left.
 	let wide = $state(false);
+	let side = $state(false);
+	/** A low screen has room for one home in the list, not two. */
+	let short = $state(false);
+	/** Text set large, where a row is several times as tall. */
+	let large = $state(false);
+	let os = $state<Os>('desktop');
 	onMount(() => {
-		const query = matchMedia('(min-width: 64rem)');
-		const update = () => (wide = query.matches);
+		os = detectPlatform(navigator.userAgent, navigator.maxTouchPoints).os;
+		large = parseFloat(getComputedStyle(document.documentElement).fontSize) >= 20;
+		const queries = [
+			'(min-width: 64rem)',
+			'(orientation: landscape) and (max-height: 32rem) and (max-width: 63.99rem)',
+			'(max-height: 40rem)'
+		].map((query) => matchMedia(query));
+		const update = () => ([wide, side, short] = queries.map((query) => query.matches));
 		update();
-		query.addEventListener('change', update);
-		return () => query.removeEventListener('change', update);
+		for (const query of queries) query.addEventListener('change', update);
+		return () => {
+			for (const query of queries) query.removeEventListener('change', update);
+		};
+	});
+	let onPhone = $derived(os === 'ios' || os === 'android');
+
+	// "Near me" (issue #194): the position stays here in the browser.
+	const near = new NearMe();
+	onMount(() => {
+		near.resume();
+		return () => near.leave();
+	});
+	/** The position, when it is exact enough to measure from. */
+	let here = $derived(near.fix && !tooInexact(near.fix) ? near.fix : null);
+	let measured = $derived(here ? nearestFirst(items, here) : []);
+	/** So far from every home that the member is planning from somewhere else. */
+	let elsewhere = $derived(measured.length > 0 && measured[0].km > OUTSIDE_KM);
+	let byDistance = $derived(elsewhere ? [] : measured);
+	let kmOf = $derived(new Map(byDistance.map(({ listing, km }) => [listing.id, km])));
+	let nearest = $derived(byDistance[0]);
+	// What was said last, so a step either way at the line changes nothing.
+	let farBefore: boolean | null = null;
+	let farAway = $derived.by(() => {
+		farBefore = nearest ? isFar(farBefore, nearest.km) : null;
+		return farBefore === true;
+	});
+	/** No home is close: the list says so, and the map keeps the nearest in view. */
+	let far = $derived(!selected && farAway);
+	/** On, but the map looks elsewhere: the button then brings it back. */
+	let lookingAway = $derived(near.on && !near.following);
+	/** Waiting for a position, or for a better one on a phone. */
+	let busy = $derived(
+		near.asking || Boolean(onPhone && near.on && near.fix && tooInexact(near.fix))
+	);
+	let nearButton: HTMLButtonElement | undefined = $state();
+	let nearWidth = $state(0);
+	let peekLink: HTMLAnchorElement | undefined = $state();
+
+	/** A distance as it is, whatever the position may be off by. */
+	function plainDistance(km: number): string {
+		const { unit, value } = roundedDistance(km);
+		return unit === 'm'
+			? m.map_distance_m({ value: formatNumber(value) })
+			: m.map_distance_km({ value: formatNumber(value) });
+	}
+	/** How far a home is, as sure as the position allows, in the given words. */
+	function howFar(km: number, words: (input: { distance: string }) => string): string {
+		const said = distanceFrom(km, near.fix?.accuracy ?? 0);
+		if (said.close) return m.map_near_close_to();
+		const value = formatNumber(said.value);
+		const distance = said.unit === 'm' ? m.map_distance_m({ value }) : m.map_distance_km({ value });
+		return words({ distance: said.about ? m.map_near_about({ distance }) : distance });
+	}
+	/** Under the list's "as the crow flies", and on its own. */
+	const awayText = (km: number) => howFar(km, m.map_away);
+	const straightText = (km: number) => howFar(km, m.map_away_straight);
+
+	// The order before "Near me" put the homes by distance, to put it back.
+	let orderBefore = '';
+
+	function toggleNear() {
+		const wasOn = near.on;
+		const wasFollowing = near.following;
+		if (!wasOn) {
+			map?.rememberView();
+			orderBefore = chosenOrder;
+		}
+		near.toggle();
+		if (near.following) {
+			// The chosen home stays: the map then shows both.
+			chosenOrder = 'near';
+			placeId = '';
+			placesOpen = false;
+		} else afterNearOff(wasFollowing);
+	}
+
+	async function nearOff() {
+		const wasFollowing = near.following;
+		near.stop();
+		afterNearOff(wasFollowing);
+		// Once the grown list has gone the button can take focus.
+		await tick();
+		nearButton?.focus();
+	}
+
+	/** Puts the order back and, if the map was still following, the view. */
+	function afterNearOff(wasFollowing: boolean) {
+		chosenOrder = orderBefore;
+		heldIds = null;
+		listOpen = false;
+		if (wasFollowing) map?.restoreView();
+	}
+
+	// The list holds its order while it is touched, so that a row does not move
+	// away from under the thumb as the member walks. The distances still change.
+	const HOLD_MS = 4000;
+	let heldIds = $state<string[] | null>(null);
+	let holdTimer: ReturnType<typeof setTimeout> | undefined;
+	function hold() {
+		heldIds ??= byDistance.map(({ listing }) => listing.id);
+		clearTimeout(holdTimer);
+		holdTimer = setTimeout(() => (heldIds = null), HOLD_MS);
+	}
+	onMount(() => () => clearTimeout(holdTimer));
+	function holdsOrder(node: HTMLElement) {
+		const events = ['pointerdown', 'pointermove', 'scroll', 'focusin'];
+		for (const event of events) node.addEventListener(event, hold, { passive: true });
+		return () => {
+			for (const event of events) node.removeEventListener(event, hold);
+		};
+	}
+	let nearRows = $derived.by(() => {
+		if (!heldIds) return byDistance;
+		const at = (id: string) => {
+			const index = heldIds!.indexOf(id);
+			return index < 0 ? heldIds!.length : index;
+		};
+		return [...byDistance].sort((a, b) => at(a.listing.id) - at(b.listing.id));
+	});
+
+	// A home chosen in the list beside the phone's map, which goes away with
+	// that and comes back where it was.
+	let nearList: HTMLUListElement | undefined = $state();
+	let returnTo: { id: string; scroll: number } | null = null;
+	let lastId = $state('');
+
+	async function choose(id: string, row: HTMLElement) {
+		const list = row.closest('.near-rows');
+		if (list) returnTo = { id, scroll: list.scrollTop };
+		onselect(id);
+		if (!list) return;
+		await tick();
+		peekLink?.focus({ preventScroll: true });
+	}
+
+	$effect(() => {
+		if (selected || !returnTo) return;
+		const back = returnTo;
+		returnTo = null;
+		untrack(() => {
+			lastId = back.id;
+			void tick().then(() => {
+				if (!nearList) return;
+				nearList.scrollTop = back.scroll;
+				const row = nearList.querySelector<HTMLElement>(`[data-id="${CSS.escape(back.id)}"]`);
+				row?.focus({ preventScroll: true });
+				row?.scrollIntoView({ block: 'nearest' });
+			});
+		});
+	});
+
+	/** Little room: one line heads the list, and it does not grow. */
+	let tight = $derived(short || large || side);
+	/** The list beside the phone's map, grown tall. */
+	let listOpen = $state(false);
+	let listSwipe: number | null = null;
+	function listUp(event: PointerEvent) {
+		const moved = listSwipe === null ? 0 : event.clientY - listSwipe;
+		listSwipe = null;
+		if (moved < -40) listOpen = true;
+		else if (moved > 40) listOpen = false;
+	}
+
+	// The low list ends between two rows: two of them, or one where there is
+	// little room or nothing close.
+	let innerWidth = $state(0);
+	$effect(() => {
+		void [nearRows, far, tight, listOpen, innerWidth];
+		if (!nearList) return;
+		const rows = nearList.querySelectorAll<HTMLElement>(':scope > li[data-home]');
+		const last = rows[Math.min(far || tight ? 1 : 2, rows.length) - 1];
+		if (!last) return;
+		const height = last.offsetTop + last.offsetHeight - rows[0].offsetTop;
+		nearList.style.setProperty('--near-low', `${height}px`);
+	});
+
+	/** What "Near me" has to say; '' for nothing. That nothing is close is the list's heading. */
+	let nearNote = $derived.by(() => {
+		if (near.problem === 'denied') {
+			const steps =
+				os === 'ios'
+					? m.map_near_denied_ios()
+					: os === 'android'
+						? m.map_near_denied_android()
+						: m.map_near_denied_computer();
+			return `${near.stillDenied ? m.map_near_still() : m.map_near_denied()} ${steps}`;
+		}
+		if (near.problem === 'unavailable') return m.map_near_unavailable();
+		if (near.asking) return m.map_near_asking();
+		if (near.fix && tooInexact(near.fix)) {
+			const distance = plainDistance(near.fix.accuracy / 1000);
+			return onPhone ? m.map_near_inexact({ distance }) : m.map_near_inexact_computer({ distance });
+		}
+		if (!here || selected) return '';
+		if (elsewhere) return m.map_near_outside({ distance: plainDistance(measured[0].km) });
+		if (!nearest) return m.map_near_unplaced();
+		return '';
+	});
+
+	// What a screen reader is told: once for each new message, not for every new
+	// distance in the same one.
+	let nearMessage = $derived.by(() => {
+		if (nearNote) return nearNote;
+		if (far && nearest) {
+			return m.map_near_far({
+				name: listingName(nearest.listing),
+				distance: plainDistance(nearest.km)
+			});
+		}
+		return here && !selected ? m.map_near_sorted() : '';
+	});
+	let nearKind = $derived(
+		[
+			near.problem,
+			near.stillDenied,
+			near.asking,
+			Boolean(near.fix && tooInexact(near.fix)),
+			Boolean(here),
+			Boolean(selected),
+			elsewhere,
+			nearest === undefined,
+			far && nearest?.listing.id
+		].join()
+	);
+	let nearSaid = $derived.by(() => {
+		void nearKind;
+		return untrack(() => nearMessage);
 	});
 
 	let pins = $derived(pinFeatures(items));
@@ -120,6 +377,7 @@
 	function showOutside() {
 		// The button goes away once the places are in view.
 		fitButton?.focus();
+		near.unfollow();
 		map?.showPlaces(outside.map((place) => place.properties.id));
 	}
 
@@ -137,6 +395,7 @@
 
 	/** Shows one place on the map: from the list of places, or from the travel times. */
 	function showPlace(id: string) {
+		near.unfollow();
 		if (placesOpen) closePlaces();
 		expandedFor = '';
 		placeId = id;
@@ -173,8 +432,10 @@
 	let withoutPosition = $derived(countWithoutPosition(items));
 	let selectedItem = $derived(items.find(({ listing }) => listing.id === selected));
 
-	// The column beside the map: by score, or by the way to one of the places.
-	let order = $state('');
+	// The column beside the map: by score, by how near the member is, or by the
+	// way to one of the places. Without a position it goes back to the score.
+	let chosenOrder = $state(near.wanted ? 'near' : '');
+	let order = $derived(chosenOrder === 'near' && (!here || elsewhere) ? '' : chosenOrder);
 	let orderPlace = $derived(ownPlaces.find((place) => place.id === order));
 	/** The place the rows give the way to: the one they are ordered by, the tapped one, or the commute's first. */
 	let wayTo = $derived(
@@ -211,6 +472,10 @@
 		const others = items
 			.filter((item) => hasPosition(item) && item !== selectedItem)
 			.map((item) => ({ ...item, way: wayFrom(item) }));
+		if (order === 'near') {
+			const at = new Map(nearRows.map(({ listing }, index) => [listing.id, index]));
+			return others.sort((a, b) => at.get(a.listing.id)! - at.get(b.listing.id)!);
+		}
 		if (!orderPlace) return others;
 		// Homes without a time come after those with one, by distance.
 		return others.sort(
@@ -223,6 +488,37 @@
 	// A selection whose listing has left the view (hidden, filtered out) clears.
 	$effect(() => {
 		if (selected && !selectedItem) onselect('');
+	});
+
+	// Another home chosen: the map fits it in, at its own zoom again.
+	$effect(() => {
+		void selected;
+		untrack(() => (near.ownZoom = false));
+	});
+	/** What the map keeps in view while it follows the member. */
+	let follow = $derived.by(() => {
+		const fix = near.fix;
+		if (!near.following || !fix || elsewhere) return null;
+		if (near.ownZoom) {
+			return { spots: [[fix.lng, fix.lat] as [number, number]], keepZoom: true };
+		}
+		const chosen =
+			selectedItem && hasPosition(selectedItem)
+				? { lat: selectedItem.listing.lat, lng: selectedItem.listing.lng }
+				: null;
+		const homes = byDistance.map(({ listing, km }) => ({
+			lat: listing.lat!,
+			lng: listing.lng!,
+			km
+		}));
+		return { spots: followSpots(fix, homes, chosen), keepZoom: false };
+	});
+	// Another view or filter is looked at: the map stops following.
+	let followedKey = untrack(() => fitKey);
+	$effect(() => {
+		if (fitKey === followedKey) return;
+		followedKey = fitKey;
+		untrack(() => near.unfollow());
 	});
 
 	// The selected listing's travel times, fetched when it is picked (spec 7.8).
@@ -286,7 +582,14 @@
 
 	let hoverId = $state('');
 	let breakdownFor = $state('');
-	let map: { fitAll: () => void; showPlaces: (ids: string[]) => void } | undefined = $state();
+	let map:
+		| {
+				fitAll: () => void;
+				showPlaces: (ids: string[]) => void;
+				rememberView: () => void;
+				restoreView: () => void;
+		  }
+		| undefined = $state();
 
 	// On a phone the sheet opens low, so the home is seen among the places, and
 	// unfolds to the whole tag. Another home starts low again.
@@ -296,11 +599,26 @@
 	let toolsHeight = $state(0);
 	let barHeight = $state(0);
 	let peekHeight = $state(0);
-	let summaryHeight = $state(0);
+	let panelHeight = $state(0);
+	let noteHeight = $state(0);
+	let panelWidth = $state(0);
+	// The list's low height, which is what it covers also while it is grown tall.
+	let lowHeight = $state(0);
+	$effect(() => {
+		if (!listOpen) lowHeight = panelHeight;
+	});
 	/** What the low sheet covers: the map stays put behind the unfolded one. */
 	let coverBottom = $derived(
-		wide ? 0 : (selectedItem ? (barHeight || 46) + (peekHeight || 100) + 6 : summaryHeight) + 8
+		wide || side
+			? 0
+			: (selectedItem
+					? (barHeight || 46) + (peekHeight || 100) + 6 + (nearNote ? noteHeight : 0)
+					: listOpen
+						? lowHeight
+						: panelHeight) + 8
 	);
+	/** What the sheet covers at the left, on a phone held sideways. */
+	let coverLeft = $derived(side ? panelWidth + 8 : 0);
 
 	function onWindowKeydown(event: KeyboardEvent) {
 		const target = event.target as HTMLElement | null;
@@ -308,6 +626,7 @@
 		if (target?.closest('input, select, textarea, [role="dialog"]')) return;
 		// The last thing opened goes first.
 		if (placesOpen) closePlaces();
+		else if (listOpen && !selected) listOpen = false;
 		else if (expanded) expandedFor = '';
 		else if (placeId) placeId = '';
 		else if (selected) onselect('');
@@ -328,11 +647,119 @@
 	}
 </script>
 
-<svelte:window onkeydown={onWindowKeydown} />
+<svelte:window onkeydown={onWindowKeydown} bind:innerWidth />
+
+<!-- "Near me": among the top buttons on a wide or sideways screen, otherwise at
+     the bottom above the sheet, within reach of a thumb. -->
+{#snippet nearToggle(floating: boolean)}
+	<button
+		type="button"
+		class="near"
+		class:floating
+		class:on={near.on && !lookingAway}
+		class:away={lookingAway}
+		style:bottom={floating ? `calc(${coverBottom}px + 0.5rem)` : null}
+		bind:this={nearButton}
+		bind:offsetWidth={nearWidth}
+		aria-pressed={lookingAway ? undefined : near.following}
+		aria-busy={busy || undefined}
+		onclick={toggleNear}
+	>
+		<svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+			<circle cx="8" cy="8" r="4.5" />
+			<circle class="dot" cx="8" cy="8" r="2" />
+			<path d="M8 1v3M8 12v3M1 8h3M12 8h3" />
+		</svg>
+		<span class="near-text">
+			{lookingAway ? m.map_near_show() : busy ? m.map_near_busy() : m.map_near()}
+		</span>
+		{#if lookingAway}<span class="visually-hidden">, {m.map_near_on()}</span>{/if}
+	</button>
+{/snippet}
+
+{#snippet turnOff()}
+	<button type="button" class="link close" aria-label={m.map_near_off_label()} onclick={nearOff}>
+		{m.map_near_off()}
+	</button>
+{/snippet}
+
+<!-- The walk to a home from where the member stands. -->
+{#snippet wayThere(listing: FeedItem['listing'], km: number)}
+	{#if km <= WALK_KM}
+		<span>{m.map_near_walk({ minutes: walkMinutes(km) })} ·</span>
+	{/if}
+	{#if listing.lat !== null && listing.lng !== null}
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- an outside site -->
+		<a
+			class="tap"
+			href={walkingDirectionsUrl({ lat: listing.lat, lng: listing.lng })}
+			target="_blank"
+			rel="noopener noreferrer"
+		>
+			{m.map_near_directions()} ↗
+		</a>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	{/if}
+{/snippet}
+
+<!-- A home in the column or the sheet, with how far it is when that is known. -->
+{#snippet row({ listing, result, verdict, isNew }: FeedItem, way: ReturnType<typeof wayFrom>)}
+	{@const km = kmOf.get(listing.id)}
+	<li
+		data-home
+		class:last={lastId === listing.id}
+		class:hovered={hoverId === listing.id}
+		onmouseenter={() => (hoverId = listing.id)}
+		onmouseleave={() => (hoverId = '')}
+	>
+		<button
+			type="button"
+			data-id={listing.id}
+			class:strong={verdict === 'strong_match'}
+			onfocus={() => (hoverId = listing.id)}
+			onblur={() => (hoverId = '')}
+			onclick={(event) => choose(listing.id, event.currentTarget)}
+		>
+			<span class="row-score">
+				<span class="visually-hidden">{m.listing_box_score()}</span>
+				{result.score}
+			</span>
+			<span class="row-name">{listingName(listing)}</span>
+			<span class="row-facts">
+				<!-- Where the home stands for the household, before anything about it. -->
+				{#if listing.status !== 'new'}
+					<span class="row-mark">{statusLabel[listing.status]()}</span>
+				{:else if isNew}
+					<span class="row-mark new">{m.listing_new()}</span>
+				{/if}
+				{#if verdict === 'strong_match'}
+					<span class="row-mark good">{m.listing_strong_match()}</span>
+				{/if}
+				{#if lastId === listing.id}
+					<span class="visually-hidden">{m.map_near_last()}.</span>
+				{/if}
+				{#if km !== undefined}
+					<span class="away">{awayText(km)}</span> ·
+				{/if}
+				{facts(listing)}
+			</span>
+			{#if way && wayTo}
+				<span class="row-facts row-way">
+					{m.map_row_way({
+						name: shortName(wayTo.name),
+						time:
+							travelBy(way.minutes, commute.commute_mode) ||
+							m.map_straight({ km: formatNumber(Math.round(way.km * 10) / 10) })
+					})}
+				</span>
+			{/if}
+		</button>
+	</li>
+{/snippet}
 
 <div class="map-view">
-	<div class="map-frame">
-		<div class="map-canvas" class:behind={expanded}>
+	<div class="map-frame" style:--map-tools="{toolsHeight}px">
+		<div class="map-canvas" class:behind={expanded || (listOpen && !wide && !side && !selected)}>
 			<ListingMap
 				bind:this={map}
 				{pins}
@@ -340,13 +767,21 @@
 				places={placePoints}
 				{radiusKm}
 				selectedId={selectedItem?.listing.id ?? ''}
-				{hoverId}
+				hoverId={hoverId || (far && nearest ? nearest.listing.id : '')}
 				{fitKey}
 				{coverBottom}
+				{coverLeft}
+				followLeft={wide || side ? 0 : nearWidth}
 				tools={{ width: toolsWidth, height: toolsHeight + 8 }}
 				label={mapLabel}
 				bind:placeId
 				{placeNotes}
+				me={near.fix}
+				{follow}
+				onunfollow={() => near.unfollow()}
+				onzoom={() => {
+					if (near.following) near.ownZoom = true;
+				}}
 				{onselect}
 				onhover={(id: string) => (hoverId = id)}
 				onplaces={(ids: string[]) => {
@@ -355,9 +790,19 @@
 				}}
 			/>
 			<div class="map-tools" bind:clientWidth={toolsWidth} bind:clientHeight={toolsHeight}>
-				<button type="button" bind:this={fitButton} onclick={() => map?.fitAll()}>
+				<button
+					type="button"
+					bind:this={fitButton}
+					onclick={() => {
+						near.unfollow();
+						map?.fitAll();
+					}}
+				>
 					{m.map_fit_all()}
 				</button>
+				{#if wide || side}
+					{@render nearToggle(false)}
+				{/if}
 				{#if ownPlaces.length > 0}
 					<button
 						type="button"
@@ -371,7 +816,8 @@
 				{:else}
 					<a class="tool" href={resolve('/(app)/search/places')}>{m.map_place_add()}</a>
 				{/if}
-				{#if outside.length > 0}
+				<!-- Away while "Near me" is on: the map is about the surroundings then. -->
+				{#if outside.length > 0 && !near.on}
 					<button type="button" class="outside" onclick={showOutside}>
 						{outside.length <= 2
 							? m.map_outside_one({
@@ -403,6 +849,9 @@
 					</div>
 				{/if}
 			</div>
+			{#if !wide && !side}
+				{@render nearToggle(true)}
+			{/if}
 			<p class="visually-hidden" role="status">{placeSaid}</p>
 		</div>
 
@@ -410,7 +859,31 @@
 			class="map-panel"
 			class:open={Boolean(selectedItem)}
 			aria-label={selectedItem ? m.map_selected() : undefined}
+			bind:clientHeight={panelHeight}
+			bind:clientWidth={panelWidth}
 		>
+			<div class="near-status" bind:clientHeight={noteHeight}>
+				<p class="visually-hidden" role="status">{nearSaid}</p>
+				{#if nearNote}
+					<div class="near-note">
+						<p aria-hidden="true">{nearNote}</p>
+						{#if near.problem || (near.fix && tooInexact(near.fix))}
+							<button
+								type="button"
+								class="link"
+								aria-label={near.problem ? m.map_near_close() : m.map_near_off_label()}
+								onclick={() => {
+									if (!near.problem) return nearOff();
+									near.problem = null;
+									nearButton?.focus();
+								}}
+							>
+								{m.map_close()}
+							</button>
+						{/if}
+					</div>
+				{/if}
+			</div>
 			{#if selectedItem}
 				<div class="sheet-card">
 					<div class="sheet-bar" bind:clientHeight={barHeight}>
@@ -432,11 +905,25 @@
 							onpointerup={gripUp}
 							onpointercancel={() => (swipeFrom = null)}
 						></span>
+						{#if !wide}
+							<a
+								class="close tap open-home"
+								href={resolve('/(app)/listings/[id]', { id: selectedItem.listing.id })}
+							>
+								{m.map_near_open()}
+							</a>
+						{/if}
 						<button type="button" class="link close" onclick={() => onselect('')}>
 							{m.map_close()}
 						</button>
 					</div>
 					{#if wide || expanded}
+						{@const km = kmOf.get(selectedItem.listing.id)}
+						{#if km !== undefined}
+							<p class="sheet-away">
+								{straightText(km)} · {@render wayThere(selectedItem.listing, km)}
+							</p>
+						{/if}
 						<ul class="map-selected">
 							{#key selectedItem.listing.id}
 								<ListingTag
@@ -457,6 +944,7 @@
 									onhidden={() => onhidden(selectedItem)}
 									onshown={() => onshown(selectedItem)}
 									{onfailed}
+									hideDistance={Boolean(here)}
 								/>
 							{/key}
 						</ul>
@@ -485,11 +973,19 @@
 								{result.score}
 							</span>
 							<h2 class="peek-name">
-								<a href={resolve('/(app)/listings/[id]', { id: listing.id })}>
+								<a bind:this={peekLink} href={resolve('/(app)/listings/[id]', { id: listing.id })}>
 									{listingName(listing)}
 								</a>
 							</h2>
-							<p class="peek-facts">{facts(listing)}</p>
+							<p class="peek-facts">
+								{#if kmOf.has(listing.id)}
+									<span class="away">{straightText(kmOf.get(listing.id)!)}</span> ·
+								{/if}
+								{facts(listing)}
+							</p>
+							{#if kmOf.has(listing.id)}
+								<p class="peek-walk">{@render wayThere(listing, kmOf.get(listing.id)!)}</p>
+							{/if}
 							{#if places.length > 0}
 								{#if travel.id !== listing.id || (!travel.value && !travel.failed)}
 									<p class="peek-ways muted" role="status">{m.travel_loading()}</p>
@@ -509,20 +1005,92 @@
 						</div>
 					{/if}
 				</div>
+			{:else if !wide && byDistance.length > 0}
+				<div class="near-sheet" class:open={listOpen}>
+					{#if !tight}
+						<div class="sheet-bar">
+							<button
+								type="button"
+								class="link close"
+								aria-expanded={listOpen}
+								onclick={() => (listOpen = !listOpen)}
+							>
+								{listOpen ? m.map_near_fewer() : m.map_near_more()}
+							</button>
+							<span
+								class="grip"
+								aria-hidden="true"
+								onpointerdown={(event) => (listSwipe = event.clientY)}
+								onpointerup={listUp}
+								onpointercancel={() => (listSwipe = null)}
+							></span>
+							{@render turnOff()}
+						</div>
+					{/if}
+					<div class="near-head" class:tight>
+						<h2>{far ? m.map_near_far_head() : m.map_near_list()}</h2>
+						{#if tight && !large}
+							{@render turnOff()}
+						{/if}
+					</div>
+					<ul class="near-rows" bind:this={nearList} {@attach holdsOrder}>
+						{#each nearRows as item (item.listing.id)}
+							{@render row(item, null)}
+						{/each}
+						{#if leftOut > 0 || withoutPosition > 0}
+							<li class="near-left-out">
+								{#if leftOut > 0}
+									<span>{m.map_near_filtered({ count: leftOut })}</span>
+								{/if}
+								{#if withoutPosition > 0}
+									<span>{m.map_near_unplaced_count({ count: withoutPosition })}</span>
+								{/if}
+							</li>
+						{/if}
+					</ul>
+					<!-- With large text the homes come first: there is room for little else. -->
+					{#if large}
+						{@render turnOff()}
+					{/if}
+				</div>
 			{:else}
-				<p class="sheet-summary" role="status" bind:clientHeight={summaryHeight}>
+				<p class="sheet-summary" role="status">
 					{m.map_on_map({ count: pins.features.length })}
 				</p>
 			{/if}
 
 			{#if rows.length > 0}
 				<div class="rows-head">
-					<h2>{m.map_more()}</h2>
-					{#if ownPlaces.length > 0}
+					<h2>
+						{selectedItem
+							? m.map_more()
+							: order === 'near'
+								? far
+									? m.map_near_far_head()
+									: m.map_near_list()
+								: m.map_rows_all()}
+					</h2>
+					{#if near.on}
+						<button
+							type="button"
+							class="link"
+							aria-label={m.map_near_off_label()}
+							onclick={nearOff}
+						>
+							{m.map_near_off()}
+						</button>
+					{/if}
+					{#if ownPlaces.length > 0 || here}
 						<label>
 							<span>{m.map_order()}</span>
-							<select bind:value={order}>
+							<select
+								value={order}
+								onchange={(e) => (chosenOrder = orderBefore = e.currentTarget.value)}
+							>
 								<option value="">{m.map_order_score()}</option>
+								{#if here && !elsewhere}
+									<option value="near">{m.map_order_near()}</option>
+								{/if}
 								{#each ownPlaces as place (place.id)}
 									<option value={place.id}>
 										{m.map_order_place({ name: shortName(place.name) })}
@@ -532,37 +1100,9 @@
 						</label>
 					{/if}
 				</div>
-				<ul class="map-rows">
-					{#each rows as { listing, result, verdict, way } (listing.id)}
-						<li
-							class:hovered={hoverId === listing.id}
-							onmouseenter={() => (hoverId = listing.id)}
-							onmouseleave={() => (hoverId = '')}
-						>
-							<button
-								type="button"
-								class:strong={verdict === 'strong_match'}
-								onfocus={() => (hoverId = listing.id)}
-								onblur={() => (hoverId = '')}
-								onclick={() => onselect(listing.id)}
-							>
-								<span class="row-score">{result.score}</span>
-								<span class="row-name">{listingName(listing)}</span>
-								<span class="row-facts">
-									{facts(listing)}
-								</span>
-								{#if way && wayTo}
-									<span class="row-facts row-way">
-										{m.map_row_way({
-											name: shortName(wayTo.name),
-											time:
-												travelBy(way.minutes, commute.commute_mode) ||
-												m.map_straight({ km: formatNumber(Math.round(way.km * 10) / 10) })
-										})}
-									</span>
-								{/if}
-							</button>
-						</li>
+				<ul class="map-rows" {@attach holdsOrder}>
+					{#each rows as item (item.listing.id)}
+						{@render row(item, item.way)}
 					{/each}
 				</ul>
 			{/if}
@@ -588,7 +1128,8 @@
 	.map-frame {
 		position: relative;
 		height: calc(100dvh - 8.5rem - var(--app-tabs-height) - var(--tab-bar-height));
-		min-height: 24rem;
+		/* On a small or sideways screen low enough that the sheet stays above the tabs. */
+		min-height: min(24rem, max(18rem, 100dvh - 15rem));
 	}
 
 	.map-canvas {
@@ -619,12 +1160,14 @@
 
 	/* Behind an unfolded sheet the map's own buttons are out of reach. */
 	.map-canvas.behind .map-tools,
+	.map-canvas.behind .near.floating,
 	.map-canvas.behind :global(.maplibregl-control-container) {
 		visibility: hidden;
 	}
 
 	.map-tools > button,
-	.map-tools .tool {
+	.map-tools .tool,
+	.near {
 		pointer-events: auto;
 		min-height: 2.75rem;
 		padding: 0.3rem 0.7rem;
@@ -647,8 +1190,73 @@
 
 	@media (hover: hover) {
 		.map-tools button:hover,
-		.map-tools .tool:hover {
+		.map-tools .tool:hover,
+		.near:hover {
 			background: color-mix(in srgb, var(--color-keyline) 10%, var(--color-surface));
+		}
+
+		/* Filled stays filled under the pointer. */
+		.map-tools button.near.on:hover,
+		.near.floating.on:hover {
+			background: var(--color-accent);
+		}
+	}
+
+	.near {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+	}
+
+	.near.floating {
+		position: absolute;
+		left: 0.5rem;
+		transition: bottom 240ms cubic-bezier(0.16, 1, 0.3, 1);
+	}
+
+	/* Filled while the map follows the member. */
+	.near.on {
+		background: var(--color-accent);
+		border-color: var(--color-accent);
+		color: var(--color-accent-text);
+	}
+
+	/* On, but the map looks elsewhere: ringed, with the sight's middle filled. */
+	.near.away {
+		border: 2px solid var(--color-accent);
+	}
+
+	.near .icon {
+		width: 1rem;
+		height: 1rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.5;
+	}
+
+	.near .dot {
+		stroke: none;
+	}
+
+	.near.on .dot,
+	.near.away .dot {
+		fill: currentColor;
+	}
+
+	/* A narrow map, or large text: the sight alone, still named for those who can't see it. */
+	@container (max-width: 17rem) {
+		.near {
+			justify-content: center;
+			min-width: 2.75rem;
+		}
+
+		.near-text {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
 		}
 	}
 
@@ -868,6 +1476,228 @@
 		display: none;
 	}
 
+	.map-rows,
+	.near-rows {
+		gap: 0.35rem;
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	/* The nearest homes in the phone's sheet: one or two in sight, the rest by
+	   scrolling or by growing the sheet. */
+	.near-sheet {
+		background: var(--color-surface);
+		border: 1px solid var(--color-keyline);
+		border-radius: var(--radius);
+		padding: 0 0.4rem 0.4rem;
+	}
+
+	.near-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+	}
+
+	.near-head.tight h2 {
+		margin: 0.5rem 0;
+	}
+
+	/* However large the text, the sheet with the list leaves the top buttons and
+	   "Near me" free, and scrolls if it has to. */
+	@media (max-width: 63.99rem) {
+		.map-panel:has(.near-sheet) {
+			max-height: calc(100% - var(--map-tools) - 4.5rem);
+			overflow-y: auto;
+			overscroll-behavior: contain;
+			pointer-events: auto;
+		}
+	}
+
+	.near-sheet .close {
+		white-space: nowrap;
+	}
+
+	.near-sheet h2 {
+		margin: 0 0 0.35rem;
+		font-size: 0.85rem;
+		letter-spacing: 0.08em;
+		color: var(--color-muted);
+	}
+
+	.near-rows {
+		position: relative;
+		display: grid;
+		max-height: var(--near-low, 6.75rem);
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+
+	.near-sheet.open .near-rows {
+		max-height: 42dvh;
+	}
+
+	.near-left-out {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.2rem 0.75rem;
+		padding: 0.3rem 0.5rem;
+		font-size: 0.85rem;
+		color: var(--color-muted);
+	}
+
+	.row-mark {
+		display: inline-block;
+		margin-right: 0.3rem;
+		padding: 0 0.25rem;
+		border: 1px solid currentColor;
+		border-radius: var(--radius);
+		font-family: var(--font-label);
+		font-size: 0.75rem;
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--color-accent);
+	}
+
+	.row-mark.new {
+		color: var(--color-action-text);
+		background: var(--color-action);
+		border-color: var(--color-action);
+	}
+
+	.row-mark.good {
+		color: var(--color-success);
+	}
+
+	/* The home last opened from this list. */
+	.near-rows li.last button {
+		border-color: var(--color-keyline);
+		background: color-mix(in srgb, var(--color-keyline) 8%, var(--color-surface));
+	}
+
+	.open-home {
+		display: inline-flex;
+		align-items: center;
+		margin-left: auto;
+	}
+
+	.peek-walk {
+		grid-column: 1 / -1;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 0.35rem;
+	}
+
+	.near-note {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		margin-bottom: 0.35rem;
+		padding: 0.4rem 0.75rem;
+		background: var(--color-surface);
+		border: 1px solid var(--color-keyline);
+		border-radius: var(--radius);
+		font-size: 0.9rem;
+	}
+
+	.near-note p {
+		margin: 0;
+	}
+
+	.near-note button {
+		min-width: 2.75rem;
+		min-height: 2.75rem;
+		flex: none;
+	}
+
+	/* The note's height with its margin, for what the sheet covers. */
+	.near-status {
+		display: flow-root;
+	}
+
+	.sheet-away {
+		margin: 0 0 0.35rem;
+		padding: 0 0.5rem;
+		font-weight: 700;
+		font-size: 0.9rem;
+	}
+
+	.away {
+		color: var(--color-text);
+		font-weight: 700;
+	}
+
+	.map-rows button,
+	.near-rows button {
+		display: grid;
+		grid-template-columns: 3rem minmax(0, 1fr);
+		grid-template-areas: 'score name' 'score facts' 'score way';
+		align-items: center;
+		column-gap: 0.5rem;
+		width: 100%;
+		min-height: 3rem;
+		padding: 0.3rem 0.5rem;
+		text-align: left;
+		background: var(--color-surface);
+		color: var(--color-text);
+		border: 1px solid var(--color-border);
+		text-transform: none;
+		letter-spacing: normal;
+		font-weight: 400;
+	}
+
+	.map-rows li.hovered button {
+		border-color: var(--color-keyline);
+		background: color-mix(in srgb, var(--color-keyline) 8%, var(--color-surface));
+	}
+
+	@media (hover: hover) {
+		.map-rows button:hover,
+		.near-rows button:hover {
+			border-color: var(--color-keyline);
+			background: color-mix(in srgb, var(--color-keyline) 8%, var(--color-surface));
+		}
+	}
+
+	.map-rows button.strong,
+	.near-rows button.strong {
+		border-color: var(--color-keyline);
+	}
+
+	.row-score {
+		grid-area: score;
+		font-family: var(--font-carbon);
+		font-weight: 700;
+		font-size: 1.2rem;
+		color: var(--color-carbon);
+		text-align: center;
+	}
+
+	.row-name {
+		grid-area: name;
+		font-family: var(--font-label);
+		font-weight: 700;
+		letter-spacing: 0.03em;
+		text-transform: uppercase;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.row-facts {
+		grid-area: facts;
+		font-size: 0.85rem;
+		color: var(--color-muted);
+	}
+
+	.row-way {
+		grid-area: way;
+	}
+
 	.map-note {
 		display: flex;
 		flex-wrap: wrap;
@@ -890,6 +1720,24 @@
 	}
 
 	/* A wide screen: the map on the left, a fixed column on the right. */
+	/* A phone held sideways: the sheet stands at the left, under the buttons. */
+	@media (orientation: landscape) and (max-height: 32rem) and (max-width: 63.99rem) {
+		.map-panel {
+			inset: auto auto 0.5rem 0.5rem;
+			width: min(19rem, 48%);
+			max-height: calc(100% - var(--map-tools) - 1.25rem);
+			overflow-y: auto;
+			overscroll-behavior: contain;
+			pointer-events: auto;
+		}
+
+		.near-rows,
+		.near-sheet.open .near-rows {
+			max-height: none;
+			overflow: visible;
+		}
+	}
+
 	@media (min-width: 64rem) {
 		.map-frame {
 			display: grid;
@@ -964,74 +1812,6 @@
 
 		.map-rows {
 			display: grid;
-			gap: 0.35rem;
-			list-style: none;
-			margin: 0;
-			padding: 0;
-		}
-
-		.map-rows button {
-			display: grid;
-			grid-template-columns: 3rem minmax(0, 1fr);
-			grid-template-areas: 'score name' 'score facts' 'score way';
-			align-items: center;
-			column-gap: 0.5rem;
-			width: 100%;
-			min-height: 3rem;
-			padding: 0.3rem 0.5rem;
-			text-align: left;
-			background: var(--color-surface);
-			color: var(--color-text);
-			border: 1px solid var(--color-border);
-			text-transform: none;
-			letter-spacing: normal;
-			font-weight: 400;
-		}
-
-		.map-rows li.hovered button {
-			border-color: var(--color-keyline);
-			background: color-mix(in srgb, var(--color-keyline) 8%, var(--color-surface));
-		}
-
-		@media (hover: hover) {
-			.map-rows button:hover {
-				border-color: var(--color-keyline);
-				background: color-mix(in srgb, var(--color-keyline) 8%, var(--color-surface));
-			}
-		}
-
-		.map-rows button.strong {
-			border-color: var(--color-keyline);
-		}
-
-		.row-score {
-			grid-area: score;
-			font-family: var(--font-carbon);
-			font-weight: 700;
-			font-size: 1.2rem;
-			color: var(--color-carbon);
-			text-align: center;
-		}
-
-		.row-name {
-			grid-area: name;
-			font-family: var(--font-label);
-			font-weight: 700;
-			letter-spacing: 0.03em;
-			text-transform: uppercase;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-		}
-
-		.row-facts {
-			grid-area: facts;
-			font-size: 0.85rem;
-			color: var(--color-muted);
-		}
-
-		.row-way {
-			grid-area: way;
 		}
 
 		.sheet-summary {
@@ -1044,6 +1824,10 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
+		.near {
+			transition: none;
+		}
+
 		.sheet-card {
 			animation: none;
 		}
