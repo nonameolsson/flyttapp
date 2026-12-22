@@ -186,7 +186,7 @@
 	</div>
 {/snippet}
 
-<h1>{m.settings_nav_alerts()}</h1>
+<h1>{m.settings_alerts_title()}</h1>
 
 {#if prefs.alerts_paused}
 	<!-- Turned off by the member once the search was over (spec 7.19). -->

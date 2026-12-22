@@ -303,10 +303,10 @@
 		margin-bottom: 1rem;
 	}
 
-	/* Phone: the map fills the screen under the sticky tabs, and the sheet sits on it. */
+	/* Phone: the map fills the screen under the top bar and over the tabs, and the sheet sits on it. */
 	.map-frame {
 		position: relative;
-		height: calc(100dvh - 8rem);
+		height: calc(100dvh - 5.25rem - var(--app-tabs-height) - var(--tab-bar-height));
 		min-height: 24rem;
 	}
 
@@ -366,7 +366,7 @@
 		border-radius: var(--radius);
 		padding: 0 0.4rem 0.4rem;
 		/* Only the tag's own height; a long one scrolls inside the sheet. */
-		max-height: calc(100dvh - 12rem);
+		max-height: calc(100dvh - 9.25rem - var(--app-tabs-height) - var(--tab-bar-height));
 		overflow-y: auto;
 		/* Scrolling the tag does not carry on into the page behind it. */
 		overscroll-behavior: contain;

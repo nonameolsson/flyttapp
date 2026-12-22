@@ -495,7 +495,7 @@
 <div class="viewing-page" data-sveltekit-preload-data="false" bind:this={page}>
 	<header>
 		<div class="top">
-			<a class="tap" href={listingUrl}>← {m.viewing_back()}</a>
+			<a class="tap back" href={listingUrl}>← {m.viewing_back()}</a>
 			{#if mapUrl}
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
 				<a class="tap" href={mapUrl} target="_blank" rel="noopener noreferrer">

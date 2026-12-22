@@ -1395,9 +1395,10 @@
 
 	.entry-save.pinned {
 		position: sticky;
-		bottom: 0;
+		/* On a phone it rests on the tabs. */
+		bottom: var(--tab-bar-height);
 		z-index: 1;
-		padding-block: 0.6rem calc(0.6rem + env(safe-area-inset-bottom));
+		padding-block: 0.6rem calc(0.6rem + var(--bottom-inset));
 		background: var(--color-bg);
 		border-top: 1px solid var(--color-border);
 	}

@@ -210,6 +210,14 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `hooks.server.ts` puts on `<html data-theme>`, the picker under Settings >
   Enhet, the house-key logo and its window light (`glow.svelte.ts`). The
   tokens per scheme are at the top of `src/app.css`; see DESIGN.md.
+- `src/lib/nav/`: the phone's shell (under 40rem, or a low touch screen;
+  `PHONE_SHELL`): `top-bar.ts` gives each page
+  its title and way back in the top bar (add a line for a new page; a test
+  compares it with `src/routes`), `opened-from.ts` makes the arrow a real step
+  back to whatever page opened this one, `tab-places.ts` lets each tab open
+  where it was left, `TabIcon.svelte` holds the icons of the tab bar at
+  the bottom. The layout is CSS (`.app-header`, `.tab-bar` in `src/app.css`);
+  anything that floats at the bottom of the screen uses `bottom: var(--dock)`.
 - `src/lib/motion/`: page transitions (which way a navigation moves; the
   view transition itself starts in the (app) layout's `onNavigate`) and
   stamps that land once. The motion rules are in

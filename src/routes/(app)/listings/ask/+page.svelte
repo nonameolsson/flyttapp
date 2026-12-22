@@ -416,7 +416,7 @@
 	   so the next question never waits below a long answer. */
 	.docked {
 		position: sticky;
-		bottom: max(0.5rem, env(safe-area-inset-bottom));
+		bottom: var(--dock);
 		z-index: 2;
 		display: flex;
 		flex-wrap: wrap;

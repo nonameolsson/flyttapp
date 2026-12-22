@@ -389,11 +389,57 @@ body {
 	}
 }
 
-/* The header's tabs stay pinned at the top (see .app-header), so a jump to
-   an anchor stops below them rather than under them. */
+/* The header stays pinned at the top (see .app-header), so a jump to an
+   anchor stops below it rather than under it. On a phone the tabs are pinned
+   at the bottom too: what sticks to the bottom of the screen stands on them.
+
+   --app-tabs-height: what is pinned at the top: the tabs, on a phone the bar.
+   --tab-bar-height: the phone's tab bar with the safe area under it, or 0.
+   --bottom-inset: the safe area where no tab bar covers it, or 0.
+   --dock: where a thing that floats at the bottom of the screen stands.
+
+   The phone's shell is for narrow screens and for a phone on its side, which
+   is as wide as a small computer but low. Same query: PHONE_SHELL in
+   src/lib/nav/top-bar.ts, and SectionLayout.svelte. */
 :root {
 	--app-tabs-height: 2.75rem;
+	--tab-bar-height: 0px;
+	--bottom-inset: env(safe-area-inset-bottom);
+	--dock: max(0.75rem, env(safe-area-inset-bottom));
 	scroll-padding-top: calc(var(--app-tabs-height) + 0.75rem);
+}
+
+@media (max-width: 39.99rem), (max-width: 63.99rem) and (max-height: 28rem) and (pointer: coarse) {
+	:root:has(.app-header) {
+		--app-tabs-height: 48px;
+	}
+
+	:root:has(.app-header:not([data-no-tabs])) {
+		--tab-bar-height: calc(56px + env(safe-area-inset-bottom));
+		--bottom-inset: 0px;
+		--dock: calc(var(--tab-bar-height) + 0.5rem);
+		scroll-padding-bottom: calc(var(--tab-bar-height) + 0.75rem);
+	}
+}
+
+/* A low screen: a small phone on its side, or a page zoomed far in. The top
+   bar scrolls away and the tabs are lower, so the page keeps the room. */
+@media (max-width: 39.99rem) and (max-height: 28rem),
+	(max-width: 63.99rem) and (max-height: 28rem) and (pointer: coarse) {
+	:root:has(.app-header) {
+		--app-tabs-height: 0px;
+	}
+
+	:root:has(.app-header:not([data-no-tabs])) {
+		--tab-bar-height: calc(44px + env(safe-area-inset-bottom));
+	}
+}
+
+/* A phone's section menu is pinned under the bar too (SectionLayout.svelte). */
+@media (max-width: 39.99rem) and (min-height: 34.01rem) {
+	:root:has(.app-header):has(.section-nav) {
+		scroll-padding-top: calc(var(--app-tabs-height) + 45px + 0.75rem);
+	}
 }
 
 main:focus {
@@ -404,7 +450,7 @@ main {
 	max-width: 46rem;
 	margin: 0 auto;
 	/* The phone's notch and rounded corners in landscape (viewport-fit=cover). */
-	padding: 1rem max(0.75rem, env(safe-area-inset-right)) 2rem
+	padding: 1rem max(0.75rem, env(safe-area-inset-right)) calc(2rem + var(--tab-bar-height))
 		max(0.75rem, env(safe-area-inset-left));
 }
 
@@ -595,8 +641,8 @@ a {
    While the page scrolls, the brand bar scrolls away with it and the tabs
    and the rule stay pinned at the top: the header sticks at minus the
    bar's height (its top padding, the bar and the gap above the tabs). No
-   script, no header that jumps back in: the tabs are always one tap away,
-   on the phone and on desktop. */
+   script, no header that jumps back in: the tabs are always one tap away.
+   A phone gets a slimmer bar and the tabs at the bottom, further down. */
 .app-header {
 	--bar-height: 2.75rem;
 	position: sticky;
@@ -739,13 +785,6 @@ a {
 	scrollbar-width: none;
 }
 
-/* The four member tabs fit side by side on a 375px phone. */
-@media (max-width: 26rem) {
-	.app-header nav {
-		gap: 0.875rem;
-	}
-}
-
 /* Tabs past the edge fade out, so a narrow phone shows that the row scrolls
    (the attribute is set by the layout while there is more that way). */
 .app-header nav[data-more-end] {
@@ -783,19 +822,6 @@ a {
 	border-bottom: 3px solid transparent;
 }
 
-/* On the narrowest phones (320px) the four tabs still fit, in smaller caps,
-   rather than one of them being cut at the edge. */
-@media (max-width: 22rem) {
-	.app-header nav {
-		gap: 0.6rem;
-	}
-
-	.app-header nav a {
-		font-size: 0.82rem;
-		letter-spacing: 0.03em;
-	}
-}
-
 @media (hover: hover) {
 	.app-header nav a:hover {
 		color: var(--color-shell-text);
@@ -813,7 +839,7 @@ a {
 	position: relative;
 }
 
-.app-header nav .tab-new {
+.tab-new {
 	position: absolute;
 	top: 0.15rem;
 	/* Clear of the edge: on a phone the last tab can reach the screen's edge. */
@@ -852,6 +878,310 @@ a {
 
 .app-header :focus-visible {
 	outline-color: var(--color-shell-text);
+}
+
+.app-header .tab-icon,
+.app-header .bar-back,
+.app-header .bar-mark,
+.app-header .bar-action,
+.app-header .bar-title,
+.tab-bar {
+	display: none;
+}
+
+.tab-icon,
+.app-header .bar-back svg,
+.app-header .bar-action svg {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.75;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+/* The phone's shell: one slim bar with the page's title, and the tabs at the
+   bottom of the screen where the thumb is.
+   The bars, their icons and their targets are set in px: when the text is set
+   large the room goes to the words, not to the bars. */
+@media (max-width: 39.99rem), (max-width: 63.99rem) and (max-height: 28rem) and (pointer: coarse) {
+	.app-header {
+		--bar-height: 48px;
+		top: 0;
+		padding-block: 0;
+	}
+
+	.app-header .sign-out-link {
+		display: none;
+	}
+
+	.app-header nav,
+	.app-header .brand.gives-way {
+		display: none;
+	}
+
+	/* The key alone. As wide as the arrow, so every title starts at the same place. */
+	.app-header .bar-mark {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		width: 38px;
+	}
+
+	.app-header .house-key {
+		width: 34px;
+	}
+
+	.app-header .inbox-link,
+	.app-header .bar-action {
+		width: 44px;
+		height: 44px;
+	}
+
+	.app-header .bar-end {
+		gap: 4px;
+	}
+
+	.app-header .bar-back {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		gap: 6px;
+		min-width: 44px;
+		max-width: calc(100% - 52px);
+		height: 44px;
+		/* The arrow lines up with the page's edge, its touch reaches past it. */
+		margin-left: -6px;
+		padding-left: 6px;
+		box-sizing: border-box;
+		color: var(--color-shell-text);
+		text-decoration: none;
+	}
+
+	.app-header .bar-back svg {
+		flex: none;
+	}
+
+	/* Up to two lines: no other place on the page shows the whole title. */
+	.app-header .bar-back span,
+	.app-header .bar-title {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+		line-height: 1.05;
+	}
+
+	.app-header .bar-back span {
+		font-size: min(1rem, 5.5vw);
+	}
+
+	.app-header .bar-title {
+		flex: 1;
+		min-width: 0;
+		font-family: var(--font-label);
+		font-weight: 700;
+		font-size: min(1.25rem, 6.25vw);
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+	}
+
+	.app-header .bar-end {
+		margin-left: auto;
+	}
+
+	/* The bar shows them: the heading is only read out, the link is the arrow. */
+	main[data-title-in-bar] h1 {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	.app-header ~ main .back {
+		display: none;
+	}
+
+	.tab-bar {
+		position: fixed;
+		z-index: 5;
+		inset: auto 0 0;
+		display: flex;
+		gap: 0;
+		max-width: none;
+		height: var(--tab-bar-height);
+		margin: 0;
+		padding: 0 max(0.25rem, env(safe-area-inset-right)) env(safe-area-inset-bottom)
+			max(0.25rem, env(safe-area-inset-left));
+		box-sizing: border-box;
+		background: var(--color-shell);
+		border-top: 1px solid color-mix(in srgb, var(--color-shell-text) 22%, var(--color-shell));
+		view-transition-name: tab-bar;
+	}
+
+	.tab-bar[hidden] {
+		display: none;
+	}
+
+	/* Every tab gets an equal share of what its name leaves over. */
+	.tab-bar a {
+		position: relative;
+		flex: 1 0 auto;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 2px;
+		height: 100%;
+		padding: 0 2px;
+		font-family: var(--font-label);
+		font-weight: 700;
+		text-transform: uppercase;
+		text-decoration: none;
+		white-space: nowrap;
+		color: var(--color-shell-muted);
+		/* As large as five names side by side allow, when the text is set large. */
+		font-size: min(0.78rem, 4.5vw);
+		line-height: 1.2;
+		letter-spacing: 0.04em;
+	}
+
+	.tab-bar a[data-active] {
+		color: var(--color-shell-text);
+	}
+
+	.tab-bar a::before {
+		content: '';
+		position: absolute;
+		top: -1px;
+		left: 50%;
+		width: 40px;
+		margin-left: -20px;
+	}
+
+	/* A border, which stays in a high-contrast mode, where backgrounds go. */
+	.tab-bar a[data-active]::before {
+		border-top: 3px solid var(--color-shell-text);
+	}
+
+	/* Inside the tab: around it the ring would fall off the screen. */
+	.tab-bar a:focus-visible {
+		outline-color: var(--color-shell-text);
+		outline-offset: -4px;
+	}
+
+	.tab-bar .tab-icon {
+		display: block;
+		width: 24px;
+		height: 24px;
+	}
+
+	/* On the icon's shoulder. */
+	.tab-bar .tab-new {
+		top: 7px;
+		right: calc(50% - 16px);
+		width: 8px;
+		height: 8px;
+	}
+}
+
+@media (max-width: 39.99rem) and (max-height: 28rem),
+	(max-width: 63.99rem) and (max-height: 28rem) and (pointer: coarse) {
+	.app-header {
+		position: relative;
+	}
+
+	.tab-bar a {
+		flex-direction: row;
+		gap: 6px;
+	}
+
+	.tab-bar .tab-new {
+		right: 0;
+	}
+}
+
+/* Too narrow for an icon beside every name: the names say more. */
+@media (max-width: 29.99rem) and (max-height: 28rem) {
+	.tab-bar .tab-icon {
+		display: none;
+	}
+}
+
+/* The feed's own buttons, where its heading has none (.feed-actions). */
+@media (max-width: 39.99rem), (max-width: 63.99rem) and (max-height: 28rem) and (pointer: coarse) {
+	.app-header .bar-action {
+		display: grid;
+		place-items: center;
+		color: var(--color-shell-muted);
+		border-radius: var(--radius);
+	}
+}
+
+/* A home's two main actions, on the tabs once its key tag has scrolled away.
+   It makes room for typing, and a low screen has none for it. */
+.listing-dock {
+	display: none;
+}
+
+@media (max-width: 39.99rem) and (min-height: 28.01rem) {
+	:root:has(.app-header:not([data-no-tabs])):has(.listing-dock) {
+		--dock: calc(var(--tab-bar-height) + 57px + 0.5rem);
+		scroll-padding-bottom: calc(var(--tab-bar-height) + 57px + 0.75rem);
+	}
+
+	.listing-dock {
+		position: fixed;
+		inset: auto 0 var(--tab-bar-height);
+		z-index: 4;
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 6px max(0.75rem, env(safe-area-inset-right)) 6px
+			max(0.75rem, env(safe-area-inset-left));
+		background: var(--color-surface);
+		border-top: 1px solid var(--color-keyline);
+	}
+
+	.listing-dock button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.4rem;
+		min-height: 44px;
+		padding: 0.25rem 0.75rem;
+		font-size: min(0.95rem, 5vw);
+	}
+
+	.listing-dock form,
+	.listing-dock button {
+		margin: 0;
+	}
+
+	.listing-dock .write {
+		flex: 1;
+	}
+
+	:root:has(main :is(textarea, select, input:not([type='checkbox'], [type='radio'])):focus)
+		.listing-dock {
+		display: none;
+	}
+}
+
+@media (max-width: 39.99rem) and (prefers-reduced-motion: no-preference) {
+	.listing-dock {
+		animation: dock-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+	}
+}
+
+@keyframes dock-in {
+	from {
+		opacity: 0;
+		transform: translateY(100%);
+	}
 }
 
 /* Coupon stock */
@@ -1235,13 +1565,15 @@ li {
 	margin: 0;
 }
 
-/* On a phone the tab above already says Bostäder: the heading is only read
-   out, and its buttons are chips in the list's header. */
-.feed-count .phone-ask {
+/* On a phone the top bar already says Bostäder and holds the heading's
+   buttons, and the order is in the sheet with the weights. The list's header
+   is then only there when it says something the views do not. */
+.sheet-order,
+.count-order {
 	display: none;
 }
 
-@media (max-width: 39.99rem) {
+@media (max-width: 39.99rem), (max-width: 63.99rem) and (max-height: 28rem) and (pointer: coarse) {
 	.feed-header .feed-actions {
 		display: none;
 	}
@@ -1249,19 +1581,27 @@ li {
 	.feed-header {
 		margin: 0;
 	}
+}
 
-	.feed-count .phone-ask {
-		display: inline-flex;
-		text-decoration: none;
+@media (max-width: 39.99rem) {
+	.sheet-order {
+		display: block;
 	}
 
-	.feed-header .feed-title {
+	.count-order {
+		display: inline;
+	}
+
+	.feed-count .sort {
+		display: none;
+	}
+
+	.feed-count.plain {
 		position: absolute;
 		width: 1px;
 		height: 1px;
 		overflow: hidden;
 		clip-path: inset(50%);
-		white-space: nowrap;
 	}
 }
 
@@ -2128,7 +2468,7 @@ button.link.search-clear {
 .undo-slip {
 	position: fixed;
 	left: 50%;
-	bottom: max(0.75rem, env(safe-area-inset-bottom));
+	bottom: var(--dock);
 	z-index: 20;
 	transform: translateX(-50%);
 	width: min(calc(100% - 1.5rem), 36rem);
@@ -3507,7 +3847,7 @@ hr.perforation {
 
 .save-bar.floating {
 	position: sticky;
-	bottom: max(0.5rem, env(safe-area-inset-bottom));
+	bottom: var(--dock);
 	z-index: 2;
 }
 
@@ -3577,7 +3917,7 @@ hr.perforation {
 }
 
 .sign-out {
-	margin: 1.5rem 0 0;
+	margin: 1.25rem 0;
 }
 
 .delete-account {
@@ -4179,6 +4519,7 @@ button.link.seat-action {
 
 /* Over the moving page. */
 ::view-transition-group(app-header),
+::view-transition-group(tab-bar),
 ::view-transition-group(section-nav) {
 	z-index: 1;
 }
@@ -4374,7 +4715,7 @@ button.link.seat-action {
 
 .compare-bar {
 	position: sticky;
-	bottom: max(0.75rem, env(safe-area-inset-bottom));
+	bottom: var(--dock);
 	z-index: 5;
 	display: flex;
 	flex-wrap: wrap;

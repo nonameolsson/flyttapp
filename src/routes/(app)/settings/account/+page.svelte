@@ -150,6 +150,11 @@
 	</form>
 </section>
 
+<!-- Near the top: a phone's top bar has no sign-out. -->
+<form method="POST" action="/logout" class="sign-out">
+	<button type="submit" class="secondary">{m.nav_sign_out()}</button>
+</form>
+
 <details
 	class="card collapsible"
 	open={Boolean(emailProblem || pendingEmail || emailStep) || undefined}
@@ -287,10 +292,6 @@
 		{m.export_button()}
 	</a>
 </section>
-
-<form method="POST" action="/logout" class="sign-out">
-	<button type="submit" class="secondary">{m.nav_sign_out()}</button>
-</form>
 
 <DeleteAccount
 	action="?/deleteAccount"
