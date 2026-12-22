@@ -57,6 +57,18 @@
 			const more = list.scrollWidth - list.clientWidth;
 			list.toggleAttribute('data-more-start', list.scrollLeft > 1);
 			list.toggleAttribute('data-more-end', more > 1 && list.scrollLeft < more - 1);
+			// A count scrolled out of view leaves a dot at that edge.
+			const edge = list.getBoundingClientRect();
+			const counts = [...list.querySelectorAll('.attention')].map((c) => c.getBoundingClientRect());
+			const menu = list.parentElement;
+			menu?.toggleAttribute(
+				'data-waiting-start',
+				more > 1 && counts.some((c) => c.left < edge.left)
+			);
+			menu?.toggleAttribute(
+				'data-waiting-end',
+				more > 1 && counts.some((c) => c.right > edge.right)
+			);
 		};
 		list.addEventListener('scroll', update, { passive: true });
 		const observer = new ResizeObserver(update);
@@ -64,6 +76,8 @@
 
 		$effect(() => {
 			void shownRoute;
+			// A count that comes or goes changes what waits past the edge.
+			void sections;
 			const open = list.querySelector<HTMLElement>('[data-active]');
 			if (!open) return;
 			const middle = list.getBoundingClientRect();
@@ -260,6 +274,27 @@
 				black calc(100% - 2.5rem),
 				transparent
 			);
+		}
+
+		/* Something waits past the edge: the tab's dot, over the fade. */
+		.section-nav:global([data-waiting-start])::before,
+		.section-nav:global([data-waiting-end])::after {
+			content: '';
+			position: absolute;
+			top: 0.5rem;
+			z-index: 1;
+			width: 0.625rem;
+			height: 0.625rem;
+			border-radius: 50%;
+			background: var(--color-action);
+		}
+
+		.section-nav:global([data-waiting-start])::before {
+			left: 0.375rem;
+		}
+
+		.section-nav:global([data-waiting-end])::after {
+			right: 0.375rem;
 		}
 
 		/* A short row still reaches from edge to edge. */
