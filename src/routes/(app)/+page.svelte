@@ -1414,9 +1414,9 @@
 			full: pickedInView.length >= COMPARE_MAX,
 			onchange: () => (picked = togglePicked(pickedInView, listing.id))
 		}}
-		onsaved={(bySwipe) =>
+		onsaved={(bySwipe: boolean) =>
 			(notice = { kind: 'saved', id: listing.id, name, swipeHint: swipeHintDue(bySwipe) })}
-		onhidden={(bySwipe) =>
+		onhidden={(bySwipe: boolean) =>
 			(notice = { kind: 'hidden', id: listing.id, name, swipeHint: swipeHintDue(bySwipe) })}
 		onfailed={(id) => dropNotice([id])}
 		unstated={unstatedOf(listing.id)}
