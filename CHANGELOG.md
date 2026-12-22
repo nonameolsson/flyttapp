@@ -28,6 +28,14 @@ Appen hämtar det du troligen öppnar härnäst i förväg och frågar alltid se
 
 Spec: 9, 10.
 
+## 2026-12-22 — Fixed — Om området hittar kartuppgifter igen
+
+Är den ena kartservern nere hämtas det som finns nära bostaden från en annan.
+
+Tidigare stod det att uppgifterna inte kunde hämtas så länge en enda server var nere. Detsamma gäller vårdcentral, matbutik och busstation som läggs till för era områden under Sökning > Platser.
+
+Spec: 7.18, 7.8.
+
 ## 2026-12-22 — Added — Så är området runt bostaden
 
 Se på bostadens sida vad som finns nära, vad som kan höras och när solen når balkongen.
