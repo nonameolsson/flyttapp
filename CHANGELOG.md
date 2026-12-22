@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Added — Besked när uppkopplingen är långsam
+
+Dröjer en sida mer än tio sekunder säger appen att det tar tid, i stället för att stå still utan ett ord.
+
+Du kan trycka på Försök igen, men du behöver inte: sidan öppnas av sig själv när den kommer.
+
+Spec: 9.
+
 ## 2026-12-22 — Fixed — Försök igen fungerar när du saknar uppkoppling
 
 Öppnar du appen utan uppkoppling laddas sidan nu om när du trycker på Försök igen, och av sig själv när uppkopplingen är tillbaka.
@@ -16,7 +24,7 @@ Spec: 9.
 
 Öppnar du Flyttapp från hemskärmen möts du av husnyckeln i stället för en vit sida medan appen startar.
 
-Har du redan appen på en iPhone fungerar den som förut, och du behöver inte göra något. Vill du ha startbilden tar du bort appen från hemskärmen och lägger till den igen. Se först till att allt du har skrivit eller fotat är sparat, för det som bara finns i telefonen försvinner, och logga sedan in och slå på notiser på nytt. På Android kommer startbilden av sig själv, men det kan ta några dagar.
+På iPhone är bilden mörkare i mörkt läge. Har du redan appen på en iPhone fungerar den som förut, och du behöver inte göra något. Vill du ha startbilden tar du bort appen från hemskärmen och lägger till den igen. Se först till att allt du har skrivit eller fotat är sparat, för det som bara finns i telefonen försvinner, och logga sedan in och slå på notiser på nytt. På Android kommer startbilden av sig själv inom några dagar, och då försvinner strecket under nyckeln på appens ikon.
 
 Spec: 9.
 

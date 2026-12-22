@@ -31,21 +31,50 @@ export const STARTUP_SCREENS: StartupScreen[] = [
 	{ width: 669, height: 951, ratio: 3 } // Duo, open
 ];
 
-/** The picture's address, named by its size in the screen's own pixels. */
-export const startupImage = ({ width, height, ratio }: StartupScreen): string =>
-	`/startup/${width * ratio}x${height * ratio}.png`;
+/** How the phone is held, and whether it is set to dark. */
+export type StartupLook = { sideways: boolean; dark: boolean };
 
-/** Which screen a picture is for: iPhone uses it only when all of this is true. */
-export const startupMedia = ({ width, height, ratio }: StartupScreen): string =>
+/** Every way an iPhone can start; each screen has a picture for each. */
+export const STARTUP_LOOKS: StartupLook[] = [
+	{ sideways: false, dark: false },
+	{ sideways: false, dark: true },
+	{ sideways: true, dark: false },
+	{ sideways: true, dark: true }
+];
+
+/** The picture's own size, in the screen's own pixels. */
+export function startupSize({ width, height, ratio }: StartupScreen, { sideways }: StartupLook) {
+	const [across, down] = sideways ? [height, width] : [width, height];
+	return { width: across * ratio, height: down * ratio };
+}
+
+/** The picture's address, named by its size. */
+export function startupImage(screen: StartupScreen, look: StartupLook): string {
+	const { width, height } = startupSize(screen, look);
+	return `/startup/${width}x${height}${look.dark ? '-dark' : ''}.png`;
+}
+
+/**
+ * When a picture is for this phone: iPhone uses it only when all of this is
+ * true. Its device-width is the upright one however it is held.
+ */
+export const startupMedia = (
+	{ width, height, ratio }: StartupScreen,
+	{ sideways, dark }: StartupLook
+): string =>
 	`(device-width: ${width}px) and (device-height: ${height}px)` +
-	` and (-webkit-device-pixel-ratio: ${ratio}) and (orientation: portrait)`;
+	` and (-webkit-device-pixel-ratio: ${ratio})` +
+	` and (orientation: ${sideways ? 'landscape' : 'portrait'})` +
+	` and (prefers-color-scheme: ${dark ? 'dark' : 'light'})`;
 
 /**
  * The links that go in every page's head (src/app.html). Written by the server
  * (hooks.server.ts), so the browser needs no code for them.
  */
 export const startupLinks = (): string =>
-	STARTUP_SCREENS.map(
-		(screen) =>
-			`<link rel="apple-touch-startup-image" media="${startupMedia(screen)}" href="${startupImage(screen)}" />`
+	STARTUP_SCREENS.flatMap((screen) =>
+		STARTUP_LOOKS.map(
+			(look) =>
+				`<link rel="apple-touch-startup-image" media="${startupMedia(screen, look)}" href="${startupImage(screen, look)}" />`
+		)
 	).join('');

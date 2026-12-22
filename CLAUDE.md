@@ -249,10 +249,16 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   the bottom. The layout is CSS (`.app-header`, `.tab-bar` in `src/app.css`);
   anything that floats at the bottom of the screen uses `bottom: var(--dock)`.
 - `src/lib/install/startup-images.ts`: the installed app's splash screen (spec 9):
-  the iPhone screen sizes (also those of Display Zoom's Larger Text) with a picture
-  each in `static/startup`; `hooks.server.ts` puts the links in `src/app.html`. A new iPhone size is a line there and a run of
+  the iPhone screen sizes (also those of Display Zoom's Larger Text) with four pictures
+  each in `static/startup` (light and dark, upright and sideways); `hooks.server.ts` puts the links in `src/app.html`. A new iPhone size is a line there and a run of
   `node --experimental-strip-types scripts/startup-images/build.mjs`. Android draws
-  its own from the manifest's `background_color` and icon.
+  its own from the manifest's `background_color` and icon
+  (`icon-maskable-512.png`, drawn by the same script).
+- `src/lib/no-page/`: what the service worker shows when a page does not come:
+  `/offline` (no connection) and `/slow` (no answer for 10 seconds), both
+  `NoPage.svelte`, prerendered and in both languages. `late-page.ts` holds the
+  time limit and keeps the late page, which `/slow` opens when it comes; an
+  address that must be asked for only once goes in `mayBeSlow()`.
 - `src/lib/motion/`: the open tab's mark sliding to the next tab
   (`tab-mark.ts`, `{@attach travellingMark}` on every row of tabs), page transitions (which way a navigation moves; the
   view transition itself starts in the (app) layout's `onNavigate`), stamps

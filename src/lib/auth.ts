@@ -8,6 +8,7 @@ const PUBLIC_PATHS = [
 	'/signup',
 	'/privacy',
 	'/offline',
+	'/slow',
 	'/auth/confirm',
 	'/manifest.webmanifest',
 	'/service-worker.js',

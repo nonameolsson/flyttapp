@@ -1,19 +1,23 @@
 // Caches the app's built files and static assets so the installed PWA opens
 // quickly. Pages and data always come from the network, because they are
-// personal and must stay behind login. The one exception is the prerendered
-// offline page, shown when a navigation fails for lack of a connection. It also
-// shows push alerts (spec 7.4).
+// personal and must stay behind login. The exceptions are two prerendered pages:
+// /offline, shown when a navigation fails for lack of a connection, and /slow,
+// when it has had no answer for a while. It also shows push alerts (spec 7.4).
 
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
 import { self as sw } from '$app/service-worker';
+import { LatePage, mayBeSlow } from '#lib/no-page/late-page.ts';
 import { showAppBadge } from '#lib/notifications/app-badge.ts';
 
 const CACHE = `flyttapp-${version}`;
 const OFFLINE = '/offline';
+const SLOW = '/slow';
 // The public settings every page's script asks for before it starts, made by the
-// server and so in neither list below. Without them the offline page is dead.
+// server and so in neither list below. Without them the two pages are dead.
 const SETTINGS = '/_app/env.js';
+/** How long they may take: /slow needs them on the very connection that is slow. */
+const SETTINGS_WAIT_MS = 1_000;
 // Not the startup pictures: iPhone reads its own one when the app is installed.
 const ASSETS = new Set(
 	[...immutable, ...assets]
@@ -29,7 +33,7 @@ sw.addEventListener('install', (event) => {
 	event.waitUntil(
 		caches
 			.open(CACHE)
-			.then((cache) => cache.addAll([...ASSETS, OFFLINE, SETTINGS]))
+			.then((cache) => cache.addAll([...ASSETS, OFFLINE, SLOW, SETTINGS]))
 			.then(() => sw.skipWaiting())
 	);
 });
@@ -50,36 +54,62 @@ sw.addEventListener('activate', (event) => {
 	);
 });
 
+/** One of this version's own files, for when the network has no answer. */
+async function kept(path: string): Promise<Response> {
+	const cache = await caches.open(CACHE);
+	return (await cache.match(path)) ?? Response.error();
+}
+
+const latePage = new LatePage<Response>();
+
 sw.addEventListener('fetch', (event) => {
 	if (event.request.method !== 'GET') return;
+	const url = new URL(event.request.url);
 
-	// Network first. Only a failed fetch (no connection) gets the offline page;
-	// a 404 or 500 response is passed on as it is.
+	// Network first. Only a failed fetch (no connection) gets the offline page,
+	// and only one without an answer the slow one; a 404 or 500 response is
+	// passed on as it is.
 	if (event.request.mode === 'navigate') {
+		const ask = (again = false) => {
+			const asked = again
+				? // Past the browser's cache, where it would queue behind the request
+					// for the same address that is still waiting.
+					fetch(new Request(event.request, { cache: 'no-store' }))
+				: (event.preloadResponse as Promise<Response | undefined>).then(
+						(preloaded) => preloaded ?? fetch(event.request)
+					);
+			// The browser drops the request when another page is shown in its place,
+			// unless it is told that someone still waits for it.
+			event.waitUntil(
+				asked.then(
+					() => undefined,
+					() => undefined
+				)
+			);
+			return asked;
+		};
+		const answer = mayBeSlow(url.pathname) ? latePage.within(event.request.url, ask) : ask();
 		event.respondWith(
-			(async () => {
-				try {
-					const preloaded = (await event.preloadResponse) as Response | undefined;
-					return preloaded ?? (await fetch(event.request));
-				} catch {
-					const cache = await caches.open(CACHE);
-					return (await cache.match(OFFLINE)) ?? Response.error();
-				}
-			})()
+			answer.then(
+				(response) => response ?? kept(SLOW),
+				() => kept(OFFLINE)
+			)
 		);
 		return;
 	}
 
-	const url = new URL(event.request.url);
 	if (url.origin !== sw.location.origin) return;
 
-	// From the network as long as there is one, so that they are never old.
+	// From the network as long as it answers, so that they are never old.
 	if (url.pathname === SETTINGS) {
+		const waited = new Promise<null>((resolve) => {
+			setTimeout(() => resolve(null), SETTINGS_WAIT_MS);
+		});
 		event.respondWith(
-			fetch(event.request).catch(async () => {
-				const cache = await caches.open(CACHE);
-				return (await cache.match(SETTINGS)) ?? Response.error();
-			})
+			Promise.race([fetch(event.request), waited]).then(
+				(response) => response ?? kept(SETTINGS),
+				() => kept(SETTINGS)
+			)
 		);
 		return;
 	}
@@ -95,6 +125,14 @@ sw.addEventListener('fetch', (event) => {
 			.then((cached) => cached ?? caches.match(event.request, { ignoreVary: true }))
 			.then((cached) => cached ?? fetch(event.request))
 	);
+});
+
+// /slow asks to be told when the page it stands in for has come (or failed).
+sw.addEventListener('message', (event) => {
+	const { type, url } = (event.data ?? {}) as { type?: string; url?: string };
+	const port = event.ports[0];
+	if (type !== 'page-awaited' || !url || !port) return;
+	event.waitUntil(latePage.settled(url).then(() => port.postMessage('settled')));
 });
 
 type PushPayload = {

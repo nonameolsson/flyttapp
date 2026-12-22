@@ -1,19 +1,30 @@
-// Draws the pictures iPhone shows while the installed app starts, one per size
-// in src/lib/install/startup-images.ts, into static/startup:
+// Draws the pictures iPhone shows while the installed app starts, one per screen
+// size and look in src/lib/install/startup-images.ts, into static/startup, and
+// the icon Android starts with (static/icons/icon-maskable-512.png):
 //
 //   node --experimental-strip-types scripts/startup-images/build.mjs
 //
-// The house key of the app's icon (static/icons) on the icon's own ground, over the header's amber rule. The shapes are few and flat, so they
-// are drawn here, pixel by pixel, without an image library.
+// The house key of the app's icon on the icon's own ground, darker when the phone
+// is set to dark. On iPhone it stands over the header's amber rule. Android cuts
+// its icon to a circle, which would leave a stump of the rule, so it has none
+// there. The shapes are few and flat, so they are drawn here, pixel by pixel,
+// without an image library.
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { crc32, deflateSync } from 'node:zlib';
-import { STARTUP_SCREENS, startupImage } from '../../src/lib/install/startup-images.ts';
+import {
+	STARTUP_LOOKS,
+	STARTUP_SCREENS,
+	startupImage,
+	startupSize
+} from '../../src/lib/install/startup-images.ts';
 import { SHELL_COLORS } from '../../src/lib/theme/theme.ts';
 
 const STATIC = new URL('../../static', import.meta.url);
 
 // Lampljus, whatever scheme is chosen in the app: the icon that was tapped has it too.
-const SHELL = SHELL_COLORS.lamp.light.match(/[0-9a-f]{2}/g).map((part) => parseInt(part, 16));
+const rgb = (hex) => hex.match(/[0-9a-f]{2}/g).map((part) => parseInt(part, 16));
+const SHELL = rgb(SHELL_COLORS.lamp.light);
+const SHELL_DARK = rgb(SHELL_COLORS.lamp.dark);
 const MARK = [0xfb, 0xf3, 0xe6];
 const LIGHT = [0xf2, 0xb8, 0x4b];
 const RULE = [0xe0, 0xa4, 0x3c];
@@ -22,6 +33,9 @@ const RULE = [0xe0, 0xa4, 0x3c];
 const KEY_WIDTH = 152;
 const RULE_HEIGHT = 4;
 const RULE_GAP = 28;
+
+// Android's icon, in its own pixels: the key fits the circle that is never cut.
+const ICON = { size: 512, key: 302 };
 
 // The icon's key, in the units of HouseKey.svelte, whose blade is longer.
 const UNITS = { width: 28, height: 18 };
@@ -62,14 +76,14 @@ function keyColor(x, y) {
 	return Math.min(...walls) <= HOUSE_STROKE / 2 ? MARK : null;
 }
 
-function draw({ width: cssWidth, height: cssHeight, ratio }) {
-	const width = cssWidth * ratio;
-	const height = cssHeight * ratio;
-	const scale = (KEY_WIDTH * ratio) / UNITS.width;
+/** The key in the middle of the picture, all in the picture's own pixels. */
+function draw({ width, height, keyWidth, shell, rule }) {
+	const scale = keyWidth / UNITS.width;
 	const keyHeight = UNITS.height * scale;
-	const left = Math.round((width - KEY_WIDTH * ratio) / 2);
-	const top = Math.round((height - keyHeight) / 2 - RULE_GAP * ratio);
-	const ruleTop = Math.round(top + keyHeight + RULE_GAP * ratio);
+	const left = Math.round((width - keyWidth) / 2);
+	const top = Math.round((height - keyHeight) / 2 - (rule?.gap ?? 0));
+	const ruleTop = rule ? Math.round(top + keyHeight + rule.gap) : height;
+	const ruleEnd = ruleTop + (rule?.height ?? 0);
 	const SAMPLES = 4;
 
 	// One filter byte, then three bytes per pixel.
@@ -77,19 +91,18 @@ function draw({ width: cssWidth, height: cssHeight, ratio }) {
 	const pixels = Buffer.alloc(row * height);
 	for (let y = 0; y < height; y++) {
 		const inKey = y >= top && y < top + keyHeight;
-		const ground = y >= ruleTop && y < ruleTop + RULE_HEIGHT * ratio ? RULE : SHELL;
-		for (let x = 0; x < width; x++) {
-			let color = ground;
-			if (inKey && x >= left && x < width - left) {
-				const sum = [0, 0, 0];
-				for (let i = 0; i < SAMPLES * SAMPLES; i++) {
-					const sx = x + ((i % SAMPLES) + 0.5) / SAMPLES;
-					const sy = y + (Math.floor(i / SAMPLES) + 0.5) / SAMPLES;
-					const sample = keyColor((sx - left) / scale, (sy - top) / scale) ?? ground;
-					for (let c = 0; c < 3; c++) sum[c] += sample[c];
-				}
-				color = sum.map((value) => Math.round(value / (SAMPLES * SAMPLES)));
+		const ground = y >= ruleTop && y < ruleEnd ? RULE : shell;
+		pixels.fill(Buffer.from(ground), y * row + 1, (y + 1) * row);
+		if (!inKey) continue;
+		for (let x = left; x < width - left; x++) {
+			const sum = [0, 0, 0];
+			for (let i = 0; i < SAMPLES * SAMPLES; i++) {
+				const sx = x + ((i % SAMPLES) + 0.5) / SAMPLES;
+				const sy = y + (Math.floor(i / SAMPLES) + 0.5) / SAMPLES;
+				const sample = keyColor((sx - left) / scale, (sy - top) / scale) ?? ground;
+				for (let c = 0; c < 3; c++) sum[c] += sample[c];
 			}
+			const color = sum.map((value) => Math.round(value / (SAMPLES * SAMPLES)));
 			pixels.set(color, y * row + 1 + x * 3);
 		}
 	}
@@ -121,9 +134,25 @@ function png(width, height, pixels) {
 const folder = new URL(`${STATIC}/startup/`);
 mkdirSync(folder, { recursive: true });
 for (const old of readdirSync(folder)) if (old.endsWith('.png')) rmSync(new URL(old, folder));
-for (const screen of STARTUP_SCREENS) {
-	const file = new URL(`${STATIC}${startupImage(screen)}`);
-	const data = draw(screen);
-	writeFileSync(file, data);
-	console.log(`${startupImage(screen)} ${data.length} bytes`);
+
+function write(path, picture) {
+	const data = draw(picture);
+	writeFileSync(new URL(`${STATIC}${path}`), data);
+	console.log(`${path} ${data.length} bytes`);
 }
+
+for (const screen of STARTUP_SCREENS)
+	for (const look of STARTUP_LOOKS)
+		write(startupImage(screen, look), {
+			...startupSize(screen, look),
+			keyWidth: KEY_WIDTH * screen.ratio,
+			shell: look.dark ? SHELL_DARK : SHELL,
+			rule: { gap: RULE_GAP * screen.ratio, height: RULE_HEIGHT * screen.ratio }
+		});
+
+write('/icons/icon-maskable-512.png', {
+	width: ICON.size,
+	height: ICON.size,
+	keyWidth: ICON.key,
+	shell: SHELL
+});
