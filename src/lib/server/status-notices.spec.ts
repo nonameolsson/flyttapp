@@ -1,0 +1,156 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { describe, expect, it, vi } from 'vitest';
+import type { Database, PendingStatusRecipient } from '#lib/supabase/database.types.ts';
+import type { PushOutcome, PushSender } from './push.ts';
+import { sendStatusNotices } from './status-notices.ts';
+
+// 13:00 and 23:00 in Stockholm: outside and inside the quiet hours.
+const DAY = new Date('2027-01-05T12:00:00Z');
+const NIGHT = new Date('2027-01-05T22:00:00Z');
+
+const notice = { status_id: 'status-1', created_at: '2027-01-05T11:59:00Z' };
+
+/** A made-up member with one device, whose other member saved a home. */
+function recipient(overrides: Partial<PendingStatusRecipient> = {}): PendingStatusRecipient {
+	return {
+		user_id: 'user-b',
+		language: 'sv',
+		preferences: {
+			quiet_hours_start: '22:00:00',
+			quiet_hours_end: '07:00:00',
+			time_zone: 'Europe/Stockholm',
+			notify_status_changes: 'all'
+		},
+		subscriptions: [
+			{ id: 'sub-1', endpoint: 'https://push.example.com/1', p256dh: 'k', auth: 'a' }
+		],
+		changes: [
+			{
+				notices: [notice],
+				listing: {
+					id: 'listing-1',
+					title: null,
+					address: 'Testgatan 1',
+					area: 'Exempelby',
+					rent_sek: 8000,
+					rooms: 3
+				},
+				changed_by_name: 'Sam',
+				status: 'saved',
+				viewing_at: null,
+				before: { status: 'new', viewing_at: null }
+			}
+		],
+		...overrides
+	};
+}
+
+/** Just enough of the Supabase client, recording each write. `taken`: the rows this run gets off the queue. */
+function fakeAdmin(recipients: PendingStatusRecipient[], taken = ['status-1']) {
+	const writes: { table: string; op: string; value?: unknown }[] = [];
+	const rpc = vi.fn(() => Promise.resolve({ data: recipients, error: null }));
+	const admin = {
+		rpc,
+		from: (table: string) => ({
+			// Two notifications already unread, for the number on the app's icon.
+			select: () => ({ eq: () => ({ is: () => Promise.resolve({ count: 2, error: null }) }) }),
+			delete: () => ({
+				eq: () => ({
+					in: (_: string, ids: string[]) => {
+						writes.push({ table, op: 'delete', value: ids });
+						return {
+							select: () =>
+								Promise.resolve({ data: taken.map((status_id) => ({ status_id })), error: null })
+						};
+					}
+				})
+			}),
+			insert: (value: unknown) => {
+				writes.push({ table, op: 'insert', value });
+				return Promise.resolve({ error: null });
+			}
+		})
+	};
+	return { admin: admin as unknown as SupabaseClient<Database>, writes, rpc };
+}
+
+const sender = (outcome: PushOutcome) => vi.fn<PushSender>(() => Promise.resolve(outcome));
+const steps = (writes: { table: string; op: string }[]) =>
+	writes.map((write) => `${write.table}.${write.op}`);
+
+describe('sendStatusNotices', () => {
+	it('pushes the change, off the queue first, and keeps it in the list', async () => {
+		const { admin, writes, rpc } = fakeAdmin([recipient()]);
+		const send = sender('sent');
+		const result = await sendStatusNotices(admin, send, { listingId: 'listing-1', now: DAY });
+
+		expect(rpc).toHaveBeenCalledWith('pending_status_notices', { p_listing: 'listing-1' });
+		expect(result).toMatchObject({ members: 1, sent: 1, held: 0, failed: 0 });
+		expect(send.mock.calls[0][1]).toMatchObject({
+			title: 'Sam sparade en bostad',
+			url: '/listings/listing-1',
+			unread: 3
+		});
+		expect(steps(writes)).toEqual(['status_notice.delete', 'notification.insert']);
+		expect(writes[1].value).toMatchObject([
+			{ user_id: 'user-b', kind: 'status_change', listing_id: 'listing-1' }
+		]);
+	});
+
+	it('leaves it on the queue during quiet hours', async () => {
+		const { admin, writes } = fakeAdmin([recipient()]);
+		const send = sender('sent');
+		expect(await sendStatusNotices(admin, send, { now: NIGHT })).toMatchObject({ held: 1 });
+		expect(send).not.toHaveBeenCalled();
+		expect(writes).toEqual([]);
+	});
+
+	it('puts it back, as old as it was, when no device received it', async () => {
+		const { admin, writes } = fakeAdmin([recipient()]);
+		expect(await sendStatusNotices(admin, sender('failed'), { now: DAY })).toMatchObject({
+			sent: 0,
+			failed: 1
+		});
+		expect(steps(writes)).toEqual(['status_notice.delete', 'status_notice.insert']);
+		expect(writes[1].value).toEqual([{ ...notice, user_id: 'user-b' }]);
+	});
+
+	it('sends nothing another run took', async () => {
+		const { admin, writes } = fakeAdmin([recipient()], []);
+		const send = sender('sent');
+		expect(await sendStatusNotices(admin, send, { now: DAY })).toMatchObject({ sent: 0 });
+		expect(send).not.toHaveBeenCalled();
+		expect(steps(writes)).toEqual(['status_notice.delete']);
+	});
+
+	it('clears a change that was taken back without telling', async () => {
+		const back = recipient();
+		back.changes[0].status = 'new';
+		const { admin, writes } = fakeAdmin([back]);
+		const send = sender('sent');
+		await sendStatusNotices(admin, send, { now: DAY });
+		expect(send).not.toHaveBeenCalled();
+		expect(steps(writes)).toEqual(['status_notice.delete']);
+	});
+
+	it('clears a save without telling a member who wants only the important ones', async () => {
+		const quiet = recipient();
+		quiet.preferences.notify_status_changes = 'important';
+		const { admin, writes } = fakeAdmin([quiet]);
+		const send = sender('sent');
+		await sendStatusNotices(admin, send, { now: DAY });
+		expect(send).not.toHaveBeenCalled();
+		expect(steps(writes)).toEqual(['status_notice.delete']);
+	});
+
+	it('only keeps it in the list for a member without push, also at night', async () => {
+		const { admin, writes } = fakeAdmin([recipient({ subscriptions: [] })]);
+		const send = sender('sent');
+		expect(await sendStatusNotices(admin, send, { now: NIGHT })).toMatchObject({
+			recorded: 1,
+			held: 0
+		});
+		expect(send).not.toHaveBeenCalled();
+		expect(steps(writes)).toEqual(['status_notice.delete', 'notification.insert']);
+	});
+});

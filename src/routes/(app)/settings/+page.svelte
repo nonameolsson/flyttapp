@@ -11,6 +11,7 @@
 		DIGEST_MODES,
 		REMINDER_DAY_OPTIONS,
 		REMINDER_HOUR_OPTIONS,
+		STATUS_CHANGES_MODES,
 		type AlertInput,
 		type SettingsErrors
 	} from '#lib/preferences.ts';
@@ -54,13 +55,20 @@
 		reminder_hours_before: () => m.settings_reminder_hours(),
 		reminder_saved_days: () => m.settings_reminder_saved_days(),
 		digest_mode: () => m.settings_digest_mode(),
-		digest_time: () => m.settings_digest_time()
+		digest_time: () => m.settings_digest_time(),
+		notify_status_changes: () => m.settings_status_changes()
 	};
 
 	const digestModeLabels: Record<(typeof DIGEST_MODES)[number], () => string> = {
 		off: () => m.settings_digest_off(),
 		only: () => m.settings_digest_only(),
 		with_alerts: () => m.settings_digest_with_alerts()
+	};
+
+	const statusChangesLabels: Record<(typeof STATUS_CHANGES_MODES)[number], () => string> = {
+		all: () => m.settings_status_changes_all(),
+		important: () => m.settings_status_changes_important(),
+		off: () => m.settings_status_changes_off()
 	};
 
 	function errorText(field: Field): string {
@@ -71,6 +79,7 @@
 			case 'reminder_saved_days':
 				return m.settings_error_reminder();
 			case 'digest_mode':
+			case 'notify_status_changes':
 				return m.settings_error_digest_mode();
 			default:
 				return m.settings_error_time();
@@ -85,7 +94,8 @@
 		'digest_mode',
 		'digest_time',
 		'reminder_hours_before',
-		'reminder_saved_days'
+		'reminder_saved_days',
+		'notify_status_changes'
 	];
 	let invalidFields = $derived(ORDER.filter((field) => errors[field]));
 
@@ -322,6 +332,32 @@
 			</select>
 			<p class="muted small" id="reminder-saved-hint">{m.settings_reminder_saved_hint()}</p>
 		</div>
+
+		<hr class="perforation" />
+
+		<!-- What the other member does (spec 7.4). -->
+		<h3 id="together">{m.settings_together()}</h3>
+		<fieldset class="field reminder-hours" aria-describedby="status-changes-hint">
+			<legend id="f-notify_status_changes">{m.settings_status_changes()}</legend>
+			<div class="digest-modes">
+				{#each STATUS_CHANGES_MODES as mode (mode)}
+					<label class="checkbox">
+						<input
+							type="radio"
+							name="notify_status_changes"
+							value={mode}
+							form={FORM_ID}
+							defaultChecked={value('notify_status_changes', prefs.notify_status_changes) === mode}
+						/>
+						{statusChangesLabels[mode]()}
+					</label>
+				{/each}
+			</div>
+			<p class="muted small" id="status-changes-hint">{m.settings_status_changes_hint()}</p>
+			{#if errors.notify_status_changes}<p class="field-error" id="e-notify_status_changes">
+					{errorText('notify_status_changes')}
+				</p>{/if}
+		</fieldset>
 	</section>
 
 	<!-- Saving needs no button: the slip comes into view while a save runs or needs a fix. -->
