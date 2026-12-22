@@ -3,6 +3,8 @@
 // regenerate with `npx supabase gen types typescript --local` once a local
 // stack is running, and keep the file in step with new migrations.
 import type { JobRunRow } from '#lib/job-runs.ts';
+import type { Facing } from '#lib/sun.ts';
+import type { MapFeature } from '#lib/surroundings.ts';
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
@@ -437,6 +439,8 @@ export type Database = {
 					removed_by_admin_at: string | null;
 					/** When a member confirmed closes_at from the landlord's reply; a fetch then keeps it. */
 					closes_at_confirmed_at: string | null;
+					/** The way the balcony or windows face, picked by a member (spec 7.18). */
+					facing: Facing | null;
 				};
 				Insert: ListingFields & { created_by: string };
 				Update: Partial<ListingFields>;
@@ -645,6 +649,25 @@ export type Database = {
 					changes?: number | null;
 					departures?: number | null;
 					computed_at?: string;
+				};
+				Update: never;
+				Relationships: [];
+			};
+			/** Server only (secret key); members read it through listing_surroundings(). */
+			surroundings: {
+				Row: {
+					cell_lat: number;
+					cell_lng: number;
+					features: MapFeature[] | null;
+					fetched_at: string | null;
+					attempted_at: string;
+				};
+				Insert: {
+					cell_lat: number;
+					cell_lng: number;
+					features?: MapFeature[] | null;
+					fetched_at?: string | null;
+					attempted_at?: string;
 				};
 				Update: never;
 				Relationships: [];
@@ -1196,6 +1219,11 @@ export type Database = {
 				Args: { p_listing: string; p_day: string };
 				Returns: undefined;
 			};
+			/** Sets or clears the way a home's balcony or windows face (spec 7.18). */
+			set_listing_facing: {
+				Args: { p_listing: string; p_facing: Facing | null };
+				Returns: undefined;
+			};
 			/** Takes back the caller's own latest status change, within ten minutes (spec 7.3). */
 			undo_listing_status: {
 				Args: { p_id: string };
@@ -1437,6 +1465,22 @@ export type Database = {
 					lng: number;
 					mode: Exclude<TravelMode, 'transit'>;
 				}[];
+			};
+			/** What is saved around one of the household's listings (spec 7.18); nulls before the first lookup. */
+			listing_surroundings: {
+				Args: { p_listing: string };
+				Returns: {
+					cell_lat: number;
+					cell_lng: number;
+					features: MapFeature[] | null;
+					fetched_at: string | null;
+					attempted_at: string | null;
+				}[];
+			};
+			/** Server only (secret key): places to look up next (spec 7.18). */
+			pending_surroundings: {
+				Args: { p_limit?: number };
+				Returns: { cell_lat: number; cell_lng: number }[];
 			};
 			/** Server only (secret key): home and own place pairs without a current bus and train time. */
 			pending_transit_times: {
