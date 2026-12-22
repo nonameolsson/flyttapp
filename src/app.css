@@ -2200,9 +2200,71 @@ button.link.search-clear {
 /* A long feed renders only the tags near the screen. The mask already clips
    each tag to its shape, so the containment clips nothing more; the size is
    remembered once a tag has been drawn. */
-.listings > .coupon {
+.listings .coupon {
 	content-visibility: auto;
 	contain-intrinsic-size: auto 17rem;
+}
+
+/* The tag's place in the list. The tag can be swiped out of it on a touch
+   screen (src/lib/listings/swipe.ts); scrolling and pinching stay the browser's. */
+.tag-slot {
+	position: relative;
+}
+
+.tag-slot.swipeable {
+	touch-action: pan-y pinch-zoom;
+}
+
+.tag-slot.swiping {
+	z-index: 1;
+}
+
+/* A tag on its way out never makes the page wider. */
+main:has(.tag-slot.swiping) {
+	overflow-x: clip;
+}
+
+/* What letting go will do: outlined until the tag is dragged far enough. */
+.swipe-says {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	padding: 0 1rem;
+	border: 1px dashed var(--color-muted);
+	border-radius: var(--radius);
+	color: var(--color-muted);
+	font-family: var(--font-label);
+	font-weight: 700;
+	font-size: 0.9rem;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+.swipe-says.left {
+	flex-direction: row-reverse;
+}
+
+.swipe-says.armed {
+	border: 1px solid var(--color-accent);
+	background: var(--color-accent);
+	color: var(--color-accent-text);
+}
+
+.swipe-says.right.armed {
+	border-color: var(--color-action);
+	background: var(--color-action);
+	color: var(--color-action-text);
+}
+
+.swipe-says svg {
+	width: 1.25rem;
+	height: 1.25rem;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.8;
+	stroke-linejoin: round;
 }
 
 /* The coupon is a key tag: chamfered corners and a punched hole on the stub,

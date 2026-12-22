@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Added — Svep för att spara eller dölja
+
+Svep en bostad åt höger för att spara den och åt vänster för att dölja den, direkt i listan på mobilen.
+
+Medan du drar syns vad som händer när du släpper, och drar du tillbaka händer inget. Ångra finns kvar som förut, och knapparna Spara och Dölj också. Under Dolda visar ett svep åt höger bostaden igen.
+
+Spec: 7.2.
+
 ## 2026-12-22 — Added — Bilder från visningen
 
 Ta bilder direkt i checklistan under visningen, så ser ni dem båda och hittar dem igen när ni sätter betyg.

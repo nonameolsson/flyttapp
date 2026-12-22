@@ -1407,6 +1407,7 @@
 		onhidden={() => (notice = { kind: 'hidden', id: listing.id, name })}
 		onfailed={(id) => dropNotice([id])}
 		unstated={unstatedOf(listing.id)}
+		swipe
 	/>
 {/snippet}
 
