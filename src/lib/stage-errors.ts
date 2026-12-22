@@ -42,6 +42,7 @@ const STAGE_SERVICE: Record<JobStage, StageService | null> = {
 	digests: 'push',
 	reminders: 'push',
 	queue_reminders: 'push',
+	move_reminders: 'push',
 	vacancy_pages: 'landlord',
 	prune_notifications: null,
 	summaries: 'anthropic'
@@ -76,6 +77,7 @@ export const stageLabel: Record<JobStage, () => string> = {
 	digests: m.admin_stage_digests,
 	reminders: m.admin_stage_reminders,
 	queue_reminders: m.admin_stage_queue_reminders,
+	move_reminders: m.admin_stage_move_reminders,
 	vacancy_pages: m.admin_stage_vacancy_pages,
 	prune_notifications: m.admin_stage_prune_notifications,
 	summaries: m.admin_stage_summaries

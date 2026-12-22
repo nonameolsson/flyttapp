@@ -162,6 +162,21 @@
 
 <h1>{m.settings_nav_alerts()}</h1>
 
+{#if prefs.alerts_paused}
+	<!-- Turned off by the member once the search was over (spec 7.19). -->
+	<section class="card paused" aria-label={m.settings_nav_alerts()}>
+		<p>{m.settings_alerts_paused()}</p>
+		<form method="POST" action="?/resume" use:enhance>
+			<button type="submit">{m.settings_alerts_resume()}</button>
+		</form>
+		{#if form && 'resumeFailed' in form}
+			<p class="error" role="alert">{m.error_generic()}</p>
+		{/if}
+	</section>
+{:else if form && 'resumed' in form}
+	<p class="success" role="status">{m.settings_alerts_resumed()}</p>
+{/if}
+
 <!--
 	One form for the alerts. The form wraps the card, and fields outside the
 	<form> join it with form="alerts-form".

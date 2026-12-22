@@ -5,6 +5,7 @@ import { sendAlerts, type AlertRunResult } from './alerts.ts';
 import { sendDigests, type DigestRunResult } from './digests.ts';
 import { runListingConditions, type ConditionRunResult } from './listing-condition.ts';
 import { runListingSummaries, type SummaryRunResult } from './listing-summary.ts';
+import { sendMoveReminders, type MoveReminderRunResult } from './move-reminders.ts';
 import { computeTravelTimes, refreshDefaultPlaces } from './places.ts';
 import { vapidDetails, webPushSender } from './push.ts';
 import { sendQueueReminders, type QueueReminderRunResult } from './queue-reminders.ts';
@@ -203,6 +204,26 @@ export async function runQueueReminders(
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
 		console.error('Sending queue reminders failed', message);
+		return { error: message.slice(0, 1000) };
+	}
+}
+
+export type MoveRemindersOutcome = MoveReminderRunResult | { error: string };
+
+/**
+ * Sends the due reminders for moving plans (spec 7.19). Without VAPID keys
+ * nothing is pushed, but reminders are still kept in the in-app list.
+ */
+export async function runMoveReminders(
+	admin: SupabaseClient<Database>,
+	origin: string
+): Promise<MoveRemindersOutcome> {
+	const vapid = vapidDetails(origin);
+	try {
+		return await sendMoveReminders(admin, vapid ? webPushSender(vapid) : null);
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		console.error('Sending move reminders failed', message);
 		return { error: message.slice(0, 1000) };
 	}
 }

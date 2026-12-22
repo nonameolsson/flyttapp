@@ -39,7 +39,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		queuesResult,
 		ratingsResult,
 		householdResult,
-		aiAvailable
+		aiAvailable,
+		movePlanResult
 	] = await Promise.all([
 		locals.supabase
 			.from('listing')
@@ -82,7 +83,13 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		locals.supabase.rpc('listing_ratings', { p_listings: [params.id] }),
 		// The AI draft (issue #22) starts from the household's saved summary fields.
 		locals.supabase.from('household').select('summary_fields, summary_language').maybeSingle(),
-		aiEnabled() ? aiSwitchedOn(locals.supabase) : Promise.resolve(false)
+		aiEnabled() ? aiSwitchedOn(locals.supabase) : Promise.resolve(false),
+		// The moving plan (spec 7.19), for its link and how far it has come.
+		locals.supabase
+			.from('move_plan')
+			.select('id, move_task (done_at)')
+			.eq('listing_id', params.id)
+			.maybeSingle()
 	]);
 
 	if (listingResult.error) {
@@ -113,6 +120,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	} = listingResult.data;
 	// A rating error only hides the rating card's values.
 	if (ratingsResult.error) console.error('Loading ratings failed', ratingsResult.error.message);
+	// A plan error only hides the link to it.
+	if (movePlanResult.error)
+		console.error('Loading the moving plan failed', movePlanResult.error.message);
 	// A queue error only hides the "in the queue since" line.
 	if (queuesResult.error) console.error('Loading queues failed', queuesResult.error.message);
 	const sourceIds = new Set<string>(listing_source.map((s) => s.source));
@@ -154,6 +164,10 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			url: new URL(`/s/${token}`, url.origin).href
 		})),
 		queues,
+		movePlan: movePlanResult.data && {
+			done: movePlanResult.data.move_task.filter((task) => task.done_at).length,
+			total: movePlanResult.data.move_task.length
+		},
 		// Reading a landlord's reply (issue #159) needs AI; without it the field is hidden.
 		replyAvailable: aiAvailable,
 		draft: {

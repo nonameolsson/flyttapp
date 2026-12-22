@@ -86,6 +86,7 @@
 		parseCompareIds,
 		togglePicked
 	} from '#lib/listings/compare.ts';
+	import MoveSlip from '#lib/move-plan/MoveSlip.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -836,6 +837,8 @@
 <svelte:head>
 	<title>{m.feed_title()} · {m.app_name()}</title>
 </svelte:head>
+
+{#if data.moving}<MoveSlip slip={data.moving} />{/if}
 
 <div class="feed-header">
 	<h1 class="feed-title">{m.feed_title()}</h1>

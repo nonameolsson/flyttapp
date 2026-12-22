@@ -233,6 +233,15 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   database decides which reminders are due (`pending_queue_reminders()`);
   `src/lib/server/queue-reminders.ts` sends them after the listing
   reminders, logged in `queue_reminder`. The app never computes queue points.
+- `src/lib/move-plan.ts`: the moving plan of a signed home (spec 7.19): the
+  starting tasks and their dates (`suggestedDate()`, `noticeAdvice()`), what
+  moves with the move-in date, the forms and the reminder text. The page is
+  `src/routes/(app)/listings/[id]/move/`; `src/lib/server/move-plan.ts` picks
+  what the feed's `MoveSlip.svelte` says (plan, offer or nothing);
+  `src/lib/server/move-reminders.ts` sends what `pending_move_reminders()`
+  says is due, after the queue reminders, logged in `move_reminder`.
+  `user_preferences.alerts_paused` (search over) stops alerts, digests and
+  vacancy page notices for that member, never reminders.
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the saved view's mark; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.

@@ -1102,6 +1102,23 @@
 	<section class="group application" aria-labelledby="application-title">
 		<h2 id="application-title">{m.listing_group_application()}</h2>
 		<div class="sheet">
+			{#if data.movePlan || current.status?.status === 'signed'}
+				<!-- Once signed, the move (spec 7.19): an offer, made only at a tap. -->
+				<div class="part move-part">
+					<h3>{data.movePlan ? m.move_title() : m.move_offer_title()}</h3>
+					<p>
+						{data.movePlan
+							? m.move_progress({ done: data.movePlan.done, total: data.movePlan.total })
+							: m.move_offer_body()}
+					</p>
+					<a
+						class={['button', data.movePlan && 'secondary']}
+						href={resolve('/(app)/listings/[id]/move', { id: listing.id })}
+					>
+						{data.movePlan ? m.move_open() : m.move_create()}
+					</a>
+				</div>
+			{/if}
 			<div class="part status-part">
 				<div class="part-head">
 					<h3>{m.status_title()}</h3>
@@ -1333,7 +1350,9 @@
 		<form
 			method="POST"
 			action="?/delete"
-			use:enhance={confirmed(() => m.listing_delete_confirm())}
+			use:enhance={confirmed(() =>
+				data.movePlan ? m.listing_delete_confirm_plan() : m.listing_delete_confirm()
+			)}
 			class="delete"
 		>
 			<button type="submit" class="danger">{m.listing_delete()}</button>
