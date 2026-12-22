@@ -1,23 +1,13 @@
 <script lang="ts">
+	import { scrollable } from '#lib/scrollable.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { adminTime } from '#lib/admin-dates.ts';
 	import type { EnvFeature } from '#lib/admin.ts';
+	import RunError from '../RunError.svelte';
 	import type { PageProps } from './$types';
 
 	// Everything here comes from the admin layout's checks.
 	let { data }: PageProps = $props();
-
-	const locale = $derived(getLocale() === 'sv' ? 'sv-SE' : 'en-GB');
-	const formatTime = (iso: string | null) =>
-		iso
-			? new Date(iso).toLocaleString(locale, {
-					day: 'numeric',
-					month: 'numeric',
-					hour: '2-digit',
-					minute: '2-digit',
-					timeZone: 'Europe/Stockholm'
-				})
-			: '–';
 
 	// What an optional variable turns on (issue #119).
 	const envFeature: Record<EnvFeature, () => string> = {
@@ -27,6 +17,12 @@
 		transit: m.admin_env_feature_transit,
 		ai: m.admin_env_feature_ai
 	};
+
+	/** "7 * * * *" in words; anything but an hourly job as it is written. */
+	function schedule(cron: string): string {
+		const minute = /^(\d{1,2}) \* \* \* \*$/.exec(cron)?.[1];
+		return minute ? m.admin_cron_hourly({ minute }) : cron;
+	}
 
 	const missingMigrations = $derived(data.migrations.filter((row) => row.applied === false));
 	const migrationsUnknown = $derived(data.migrations.some((row) => row.applied === null));
@@ -121,7 +117,7 @@
 			{#each data.database.cron_jobs as job (job.id)}
 				<li>
 					<code>{job.name ?? job.id}</code>
-					<span class="carbon">{job.schedule}</span>
+					<span class="muted">{schedule(job.schedule)}</span>
 					{#if job.active}
 						<span class="stamp good">{m.admin_cron_active()}</span>
 					{:else}
@@ -132,7 +128,7 @@
 		</ul>
 	{/if}
 	{#if data.database && data.database.http_responses.length > 0}
-		<div class="table-wrap">
+		<div class="table-wrap" {@attach scrollable}>
 			<table class="admin-table">
 				<caption>{m.admin_http_title()}</caption>
 				<thead>
@@ -145,7 +141,7 @@
 				<tbody>
 					{#each data.database.http_responses as response, i (i)}
 						<tr>
-							<td class="nowrap">{formatTime(response.created)}</td>
+							<td class="nowrap">{adminTime(response.created)}</td>
 							<td class="figure">{response.status_code ?? '–'}</td>
 							<td>
 								{#if response.timed_out}
@@ -165,22 +161,28 @@
 		</div>
 	{/if}
 	{#if data.database && data.database.cron_runs.length > 0}
-		<div class="table-wrap">
+		<div class="table-wrap" {@attach scrollable}>
 			<table class="admin-table">
 				<caption>{m.admin_cron_runs_title()}</caption>
 				<thead>
 					<tr>
 						<th scope="col">{m.admin_col_time()}</th>
-						<th scope="col">{m.admin_col_status()}</th>
 						<th scope="col">{m.admin_col_result()}</th>
 					</tr>
 				</thead>
 				<tbody>
 					{#each data.database.cron_runs as run, i (i)}
 						<tr>
-							<td class="nowrap">{formatTime(run.start_time)}</td>
-							<td>{run.status ?? '–'}</td>
-							<td class="muted small">{run.message ?? ''}</td>
+							<td class="nowrap">{adminTime(run.start_time)}</td>
+							<td>
+								{#if run.status === 'succeeded'}
+									<span class="success">{m.admin_ok()}</span>
+								{:else if run.status === 'failed'}
+									<RunError title={m.admin_http_failed()} raw={run.message ?? '–'} />
+								{:else}
+									<span class="muted">{m.admin_cron_running()}</span>
+								{/if}
+							</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -190,8 +192,9 @@
 </section>
 
 <style>
-	.checks .carbon {
-		font-size: 0.9rem;
+	/* What a variable is for, on a line of its own under its name and state. */
+	.checks li > .small {
+		flex-basis: 100%;
 	}
 
 	details {

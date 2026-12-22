@@ -1,36 +1,19 @@
 <script lang="ts">
-	import { enhance, type SubmitFunction } from '$app/forms';
+	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { adminTime } from '#lib/admin-dates.ts';
+	import { AdminForms } from '#lib/admin-forms.svelte.ts';
 	import { formatNumber, formatRent, sourceText } from '#lib/listings/labels.ts';
+	import { confirmed } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
-	const locale = $derived(getLocale() === 'sv' ? 'sv-SE' : 'en-GB');
-	const formatTime = (iso: string | null) =>
-		iso
-			? new Date(iso).toLocaleString(locale, {
-					dateStyle: 'short',
-					timeStyle: 'short',
-					timeZone: 'Europe/Stockholm'
-				})
-			: '–';
+	const forms = new AdminForms();
 
-	/** The form whose request is running: its button is disabled until the answer comes back. */
-	let pending = $state<string | null>(null);
-
-	function submitting(key: string): SubmitFunction {
-		return () => {
-			pending = key;
-			return async ({ update }) => {
-				await update({ reset: false });
-				pending = null;
-			};
-		};
-	}
-
+	/** A form's address with the search in it: without it the answer would come to an empty page. */
+	const action = (name: string) => `?/${name}&q=${encodeURIComponent(data.query)}`;
 	const search = (q: string) => `${resolve('/(app)/admin/listings')}?q=${encodeURIComponent(q)}`;
 </script>
 
@@ -44,7 +27,14 @@
 <form method="GET" class="lookup" data-sveltekit-keepfocus>
 	<label>
 		{m.admin_listings_query_label()}
-		<input name="q" value={data.query} required autocomplete="off" maxlength="2000" />
+		<input
+			name="q"
+			value={data.query}
+			required
+			autocomplete="off"
+			maxlength="2000"
+			placeholder={m.admin_listings_query_example()}
+		/>
 	</label>
 	<button type="submit">{m.admin_listings_find()}</button>
 </form>
@@ -84,12 +74,12 @@
 		</p>
 		<p class="muted small">
 			{m.admin_listings_meta({
-				first: formatTime(listing.first_seen_at),
-				last: formatTime(listing.last_seen_at),
+				first: adminTime(listing.first_seen_at),
+				last: adminTime(listing.last_seen_at),
 				households: listing.households
 			})}
 			{#if listing.removed_at}
-				· {m.admin_listings_removed_at({ at: formatTime(listing.removed_at) })}
+				· {m.admin_listings_removed_at({ at: adminTime(listing.removed_at) })}
 			{/if}
 			{#if listing.entered_by_hand}
 				· {m.admin_listings_by_hand()}
@@ -115,15 +105,26 @@
 					{/if}
 					<p class="muted small">
 						{m.admin_listings_source_meta({
-							first: formatTime(source.first_seen_at),
-							last: formatTime(source.last_seen_at)
+							first: adminTime(source.first_seen_at),
+							last: adminTime(source.last_seen_at)
 						})}
 					</p>
 					{#if listing.sources.length > 1}
-						<form method="POST" action="?/split" use:enhance={submitting(`split-${source.id}`)}>
+						<form
+							method="POST"
+							action={action('split')}
+							use:enhance={confirmed(
+								() => m.admin_listings_split_confirm({ source: sourceText(source.source) }),
+								forms.submit(`split-${source.id}`)
+							)}
+						>
 							<input type="hidden" name="listing" value={listing.id} />
 							<input type="hidden" name="source" value={source.id} />
-							<button type="submit" class="secondary" disabled={pending === `split-${source.id}`}>
+							<button
+								type="submit"
+								class="secondary"
+								disabled={forms.pending === `split-${source.id}`}
+							>
 								{m.admin_listings_split()}
 							</button>
 						</form>
@@ -136,16 +137,28 @@
 		{/if}
 
 		{#if listing.removed_by_admin_at}
-			<form method="POST" action="?/restore" use:enhance={submitting(`restore-${listing.id}`)}>
+			<form
+				method="POST"
+				action={action('restore')}
+				use:enhance={forms.submit(`restore-${listing.id}`)}
+			>
 				<input type="hidden" name="id" value={listing.id} />
-				<button type="submit" class="secondary" disabled={pending === `restore-${listing.id}`}>
+				<button
+					type="submit"
+					class="secondary"
+					disabled={forms.pending === `restore-${listing.id}`}
+				>
 					{m.admin_listings_restore()}
 				</button>
 			</form>
 		{:else}
-			<form method="POST" action="?/remove" use:enhance={submitting(`remove-${listing.id}`)}>
+			<form
+				method="POST"
+				action={action('remove')}
+				use:enhance={forms.submit(`remove-${listing.id}`)}
+			>
 				<input type="hidden" name="id" value={listing.id} />
-				<button type="submit" class="danger" disabled={pending === `remove-${listing.id}`}>
+				<button type="submit" class="danger" disabled={forms.pending === `remove-${listing.id}`}>
 					{m.admin_listings_remove()}
 				</button>
 			</form>
@@ -156,15 +169,15 @@
 			{#if 'listingError' in form && form.listingError}
 				<p class="error" role="alert">{form.listingError}</p>
 			{:else if 'split' in form && form.split}
-				<p class="success" role="status">
+				<p class="success" role="status" data-answer>
 					{m.admin_listings_split_done()}
 					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- search() resolves the path -->
 					<a href={search(form.split)}>{m.admin_listings_open_new()}</a>
 				</p>
 			{:else if 'done' in form && form.done === 'removed'}
-				<p class="success" role="status">{m.admin_listings_removed_done()}</p>
+				<p class="success" role="status" data-answer>{m.admin_listings_removed_done()}</p>
 			{:else if 'done' in form && form.done === 'restored'}
-				<p class="success" role="status">{m.admin_listings_restored_done()}</p>
+				<p class="success" role="status" data-answer>{m.admin_listings_restored_done()}</p>
 			{/if}
 		{/if}
 	</section>

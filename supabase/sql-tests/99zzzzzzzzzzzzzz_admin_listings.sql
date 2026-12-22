@@ -93,6 +93,26 @@ select test.assert(
 		and not (public.admin_find_listings(:'merged_listing') -> 0 ? 'status'),
 	'a result lists its sources but not its household or status'
 );
+-- By address or title, whatever the case; what someone entered themselves is not found that way.
+reset role;
+insert into public.listing (household_id, created_by, title, address, type)
+values (:'jun_household', '00000000-0000-0000-0000-000000000a02', 'Egen trea', 'Handgatan 3', 'apartment')
+returning id as own_listing \gset
+set role authenticated;
+select test.assert(
+	jsonb_array_length(public.admin_find_listings('rättgatan 7')) = 2
+		and jsonb_array_length(public.admin_find_listings('RÄTTGATAN')) = 2,
+	'part of an address finds the listing in every household'
+);
+select test.assert(
+	public.admin_find_listings('Handgatan') = '[]'::jsonb
+		and jsonb_array_length(public.admin_find_listings(:'own_listing')) = 1,
+	'a home entered by hand is found by id only'
+);
+select test.assert(
+	public.admin_find_listings('ä') = '[]'::jsonb and public.admin_find_listings('%%%') = '[]'::jsonb,
+	'too short a text, or a wildcard, finds nothing'
+);
 select test.assert(
 	public.admin_find_listings('https://example.com/nothing') = '[]'::jsonb
 		and public.admin_find_listings('  ') = '[]'::jsonb,

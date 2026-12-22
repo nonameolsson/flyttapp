@@ -221,6 +221,13 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   the app (pure, tested); `src/lib/install/` holds the live install state
   (`beforeinstallprompt`, caught early in `src/app.html`), the illustrated
   install steps and the setup slip on the feed.
+- `src/lib/admin-forms.svelte.ts` (`AdminForms`): how the admin pages send a form:
+  one at a time, and the keyboard's place goes back to the button, or to the
+  answer (`data-answer`) when the button is gone. Ask first with `confirmed()`
+  before anything that cannot be undone. A `<details>` around a form binds its
+  `open`, or it folds while the form is sent. `admin-dates.ts` writes the dates.
+  Admin > Hushåll edits areas with the members' `AreaForm.svelte` (its `admin`
+  prop).
 - `src/lib/finance/`: finance forms, summary options and the landlord summary
   text (`summary.ts`) that the page, the share link (`src/routes/s/[token]`,
   public) and the PDF (`src/lib/server/summary-pdf.ts`) all render. The

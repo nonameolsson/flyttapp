@@ -3,6 +3,7 @@ import {
 	attentionCount,
 	attentionItems,
 	isStaleRun,
+	onlyTodos,
 	type AttentionInput
 } from './admin-attention.ts';
 
@@ -83,5 +84,19 @@ describe('attentionCount', () => {
 		const items = attentionItems({ ...fine, failingSources: 2, failingStages: 1 }, now);
 		expect(attentionCount(items, '/(app)/admin/fetch')).toBe(3);
 		expect(attentionCount(items, '/(app)/admin/health')).toBe(0);
+	});
+
+	it('counts the lines on the overview, which lists everything', () => {
+		const items = attentionItems({ ...fine, failingSources: 2, pendingSuggestions: 3 }, now);
+		expect(attentionCount(items, '/(app)/admin')).toBe(2);
+	});
+});
+
+describe('onlyTodos', () => {
+	it('tells ordinary work from something broken', () => {
+		const items = attentionItems({ ...fine, failingSources: 1, pendingSuggestions: 1 }, now);
+		expect(onlyTodos(items, '/(app)/admin/landlords')).toBe(true);
+		expect(onlyTodos(items, '/(app)/admin/fetch')).toBe(false);
+		expect(onlyTodos(items, '/(app)/admin')).toBe(false);
 	});
 });
