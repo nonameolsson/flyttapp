@@ -7,7 +7,15 @@
 	import { formatRent } from '#lib/listings/labels.ts';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
-	import type { SearchInput, SettingsErrors, SettingsProblem, Weights } from '#lib/preferences.ts';
+	import {
+		SECOND_HAND_WISHES,
+		SETTINGS_LIMITS,
+		type SearchInput,
+		type SecondHandInput,
+		type SettingsErrors,
+		type SettingsProblem,
+		type Weights
+	} from '#lib/preferences.ts';
 	import DescribeWishes from '#lib/wishes/DescribeWishes.svelte';
 	import { formValue, type DescribedWishes } from '#lib/wishes/describe.ts';
 	import { rentCutoff } from '#lib/scoring.ts';
@@ -16,7 +24,7 @@
 	let { data, form }: PageProps = $props();
 
 	const FORM_ID = 'search-form';
-	type Field = keyof SearchInput;
+	type Field = keyof SearchInput | keyof SecondHandInput;
 
 	let prefs = $derived(data.preferences);
 	// Distance counts from the nearest centre of the household's search areas (spec 7.10).
@@ -64,8 +72,21 @@
 		radius_km: () => radiusLabel,
 		rooms_min: () => m.settings_rooms_min(),
 		rooms_max: () => m.settings_rooms_max(),
-		target_move_in: () => m.settings_move_in()
+		target_move_in: () => m.settings_move_in(),
+		second_hand: () => m.settings_second_hand(),
+		second_hand_min_months: () => m.settings_second_hand_months()
 	};
+
+	const secondHandLabel = {
+		yes: () => m.settings_second_hand_yes(),
+		no: () => m.settings_second_hand_no(),
+		min_months: () => m.settings_second_hand_at_least()
+	};
+	/** The number belongs to the last answer: typing one there picks it. */
+	function pickMinMonths() {
+		const answer = sheet?.elements.namedItem('second_hand');
+		if (answer instanceof RadioNodeList) answer.value = 'min_months';
+	}
 
 	function errorText(field: Field, problem: SettingsProblem): string {
 		switch (field) {
@@ -81,6 +102,10 @@
 				return m.settings_error_rooms();
 			case 'rooms_max':
 				return problem === 'below_min' ? m.settings_error_rooms_below() : m.settings_error_rooms();
+			case 'second_hand':
+				return m.settings_error_second_hand();
+			case 'second_hand_min_months':
+				return m.settings_error_second_hand_months();
 			default:
 				return m.settings_error_date();
 		}
@@ -94,7 +119,9 @@
 		'rooms_min',
 		'rooms_max',
 		'radius_km',
-		'target_move_in'
+		'target_move_in',
+		'second_hand',
+		'second_hand_min_months'
 	];
 	let invalidFields = $derived(ORDER.filter((field) => errors[field]));
 
@@ -275,6 +302,53 @@
 		{/if}
 		{@render field('target_move_in', prefs.target_move_in, { type: 'date' })}
 
+		<hr class="perforation" />
+
+		<fieldset
+			class="second-hand"
+			aria-describedby={errors.second_hand_min_months ? 'e-second_hand_min_months' : undefined}
+		>
+			<legend>{labels.second_hand()}</legend>
+			{#each SECOND_HAND_WISHES as option (option)}
+				<div class="choice">
+					<label class="checkbox">
+						<input
+							type="radio"
+							id={option === 'yes' ? 'f-second_hand' : undefined}
+							name="second_hand"
+							value={option}
+							form={FORM_ID}
+							defaultChecked={value('second_hand', prefs.second_hand) === option}
+						/>
+						{secondHandLabel[option]()}
+					</label>
+					{#if option === 'min_months'}
+						<span class="unit-input months">
+							<input
+								id="f-second_hand_min_months"
+								name="second_hand_min_months"
+								type="text"
+								inputmode="numeric"
+								autocomplete="off"
+								class="figure has-unit"
+								maxlength={String(SETTINGS_LIMITS.second_hand_min_months.max).length}
+								aria-label={labels.second_hand_min_months()}
+								aria-invalid={errors.second_hand_min_months ? true : undefined}
+								defaultValue={value('second_hand_min_months', prefs.second_hand_min_months)}
+								form={FORM_ID}
+								oninput={pickMinMonths}
+							/>
+							<span class="unit" aria-hidden="true">{m.unit_months()}</span>
+						</span>
+					{/if}
+				</div>
+			{/each}
+			{#if errors.second_hand_min_months}
+				<p class="field-error" id="e-second_hand_min_months">
+					{errorText('second_hand_min_months', errors.second_hand_min_months)}
+				</p>
+			{/if}
+		</fieldset>
 		<p class="muted small">{m.settings_hidden_note()}</p>
 	</section>
 
@@ -297,3 +371,30 @@
 		</noscript>
 	</div>
 </div>
+
+<style>
+	.second-hand {
+		display: grid;
+		gap: 0.25rem;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+
+	.second-hand legend {
+		margin-bottom: 0.25rem;
+		padding: 0;
+	}
+
+	.choice {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.25rem 0.75rem;
+	}
+
+	.months {
+		width: 11rem;
+		margin-inline-start: 2rem;
+	}
+</style>

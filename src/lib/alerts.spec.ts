@@ -28,6 +28,8 @@ const preferences = {
 	rooms_min: 2,
 	rooms_max: 4,
 	target_move_in: null,
+	second_hand: 'yes',
+	second_hand_min_months: 12,
 	alert_threshold: 70,
 	quiet_hours_start: '22:00:00',
 	quiet_hours_end: '07:00:00',
@@ -54,6 +56,8 @@ function listing(overrides: Partial<PendingListing> = {}): PendingListing {
 		build_year: null,
 		renovation_year: null,
 		available_from: null,
+		available_to: null,
+		contract_type: 'unknown',
 		first_seen_at: NOW.toISOString(),
 		sources: [],
 		...overrides
@@ -88,6 +92,15 @@ describe('isQuietTime', () => {
 });
 
 describe('chooseAlerts', () => {
+	it('never alerts about a second-hand home the member ruled out', () => {
+		const listings = [listing({ contract_type: 'second_hand' })];
+		const threshold = { ...preferences, alert_threshold: 0 };
+		const choose = (second_hand: 'yes' | 'no') =>
+			chooseAlerts({ preferences: { ...threshold, second_hand }, listings }, [], NOW);
+		expect(choose('yes')).toHaveLength(1);
+		expect(choose('no')).toHaveLength(0);
+	});
+
 	it('alerts listings at or above the threshold, best first', () => {
 		const good = listing({ id: 'good' });
 		const better = listing({ id: 'better', garden: true });

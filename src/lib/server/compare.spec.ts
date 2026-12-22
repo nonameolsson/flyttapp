@@ -23,6 +23,8 @@ const listing = (id: string, over = {}) => ({
 	build_year: null,
 	renovation_year: null,
 	available_from: null,
+	available_to: null,
+	contract_type: 'unknown',
 	closes_at: null,
 	first_seen_at: '2026-12-17T08:00:00Z',
 	listing_source: [],
@@ -57,6 +59,8 @@ const prefs = (user_id: string) => ({
 	rooms_min: 2,
 	rooms_max: 4,
 	target_move_in: null,
+	second_hand: 'yes',
+	second_hand_min_months: 12,
 	time_zone: 'Europe/Stockholm'
 });
 

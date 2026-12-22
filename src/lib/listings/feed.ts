@@ -84,7 +84,8 @@ export function autoHidden(
 	return result.hidden;
 }
 
-export type Verdict = 'hidden_over_budget' | 'too_far' | 'over_budget' | 'strong_match';
+export type Verdict =
+	'hidden_over_budget' | 'second_hand' | 'short_let' | 'too_far' | 'over_budget' | 'strong_match';
 
 /**
  * The one verdict stamp a coupon carries. A warning always wins, so a coupon
@@ -95,6 +96,7 @@ export function verdict(
 	alertThreshold: number
 ): Verdict | null {
 	if (result.hidden === 'over_budget') return 'hidden_over_budget';
+	if (result.hidden === 'second_hand' || result.hidden === 'short_let') return result.hidden;
 	if (result.hidden === 'too_far') return 'too_far';
 	if (result.overBudget) return 'over_budget';
 	if (result.score >= alertThreshold) return 'strong_match';

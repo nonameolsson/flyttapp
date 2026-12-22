@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Added — Välj om andrahand räknas
+
+Du kan nu välja bort bostäder i andrahand, helt eller när uthyrningen är för kort för dig.
+
+Under Sökning > Önskemål svarar du Ja, Nej eller Bara om det är minst ett visst antal månader. En bostad som valet utesluter visas inte i din lista och ger dig varken notis eller plats i sammanfattningen, medan den andra i hushållet har sitt eget val. Bostäder ni har sparat ligger kvar. En annons som inte anger kontraktstyp, eller inget slutdatum, räknas alltid.
+
+Spec: 6, 7.4. Page: /search.
+
 ## 2026-12-22 — Improved — Fler bostäder på kartan
 
 En bostad som kommer utan läge, oftast från Boio eller Stångåstaden, får nu ett läge som uppskattas från adressen.
