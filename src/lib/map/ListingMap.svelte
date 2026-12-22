@@ -44,6 +44,8 @@
 		fitKey: string;
 		/** Pixels at the bottom that a sheet covers, so a selected pin lands above it. */
 		coverBottom: number;
+		/** The same at the left, where the sheet is on a phone held sideways. */
+		coverLeft?: number;
 		/** How far the button at the bottom left reaches in over the map. */
 		followLeft?: number;
 		/** The size of the buttons in the map's top left corner. */
@@ -69,10 +71,15 @@
 		failedText?: string;
 		/** Where the member stands ("Near me"), drawn as a dot; null when it is off. */
 		me?: Fix | null;
-		/** Spots to keep in view while the map follows the member; null when it does not. */
-		follow?: [lng: number, lat: number][] | null;
+		/**
+		 * Spots to keep in view while the map follows the member; null when it does
+		 * not. `keepZoom` when the member has zoomed, which following leaves alone.
+		 */
+		follow?: { spots: [lng: number, lat: number][]; keepZoom: boolean } | null;
 		/** The member moved the map by hand. */
 		onunfollow?: () => void;
+		/** The member zoomed the map by hand. */
+		onzoom?: () => void;
 	};
 
 	let {
@@ -84,6 +91,7 @@
 		hoverId,
 		fitKey,
 		coverBottom,
+		coverLeft = 0,
 		followLeft = 0,
 		tools = { width: 0, height: 0 },
 		label,
@@ -97,7 +105,8 @@
 		failedText = m.map_failed(),
 		me = null,
 		follow = null,
-		onunfollow
+		onunfollow,
+		onzoom
 	}: Props = $props();
 
 	/** OpenFreeMap's quiet style; its colours are replaced with the app's. */
@@ -146,7 +155,7 @@
 	function move(options: { center: [number, number]; zoom?: number }, instant = false) {
 		map?.easeTo({
 			...options,
-			offset: [0, (tools.height + PIN_ROOM - coverBottom) / 2],
+			offset: [coverLeft / 2, (tools.height + PIN_ROOM - coverBottom) / 2],
 			duration: instant || prefersReducedMotion.current ? 0 : 300,
 			// Arrives fast and settles, like everything else that moves here.
 			easing: (t) => 1 - Math.pow(1 - t, 3)
@@ -187,20 +196,42 @@
 		if (bounds) fitTo(bounds, BUTTONS);
 	}
 
-	function fitTo(bounds: Bounds, right = sideRoom(), minView = MIN_VIEW, left = EDGE) {
+	function fitTo(
+		bounds: Bounds,
+		right = sideRoom(),
+		minView = MIN_VIEW,
+		left = EDGE,
+		maxZoom = 15
+	) {
 		if (!map) return;
 		touched = true;
 		const room = container.clientHeight - fitTop() - minView;
 		map.fitBounds(bounds, {
 			padding: {
 				top: fitTop(),
-				left,
+				left: coverLeft ? coverLeft + EDGE / 2 : left,
 				right,
 				bottom: Math.max(0, Math.min(EDGE + coverBottom, room))
 			},
-			maxZoom: 15,
+			maxZoom,
 			duration: prefersReducedMotion.current ? 0 : 400
 		});
+	}
+
+	/** The view as it was before "Near me" moved it. */
+	let remembered: { center: [number, number]; zoom: number } | null = null;
+
+	export function rememberView() {
+		if (!map) return;
+		const { lng, lat } = map.getCenter();
+		remembered = { center: [lng, lat], zoom: map.getZoom() };
+	}
+
+	export function restoreView() {
+		if (!map || !remembered) return;
+		touched = true;
+		map.easeTo({ ...remembered, duration: prefersReducedMotion.current ? 0 : 400 });
+		remembered = null;
 	}
 
 	/** Room at the right: on a small map the credits and the zoom buttons would cover a home there. */
@@ -214,7 +245,7 @@
 		if (!map) return false;
 		const { x, y } = map.project(spot);
 		return (
-			x > TAP_SLACK * 4 &&
+			x > coverLeft + TAP_SLACK * 4 &&
 			x < container.clientWidth - BUTTONS &&
 			y < container.clientHeight - coverBottom - EDGE &&
 			y > (x < tools.width + TAP_SLACK ? tools.height : 0) + PIN_ROOM
@@ -226,7 +257,10 @@
 		if (!map) return false;
 		const { x, y } = map.project(spot);
 		return (
-			x >= 0 && y >= 0 && x <= container.clientWidth && y <= container.clientHeight - coverBottom
+			x >= coverLeft &&
+			y >= 0 &&
+			x <= container.clientWidth &&
+			y <= container.clientHeight - coverBottom
 		);
 	}
 
@@ -454,10 +488,12 @@
 				'place-lines': { 'line-color': tokens.accent },
 				'place-spots': { 'circle-color': tokens.accent, 'circle-stroke-color': tokens.bg },
 				'place-name': { 'text-color': tokens.text },
-				'me-area': { 'fill-color': tokens.accent },
-				'me-edge': { 'line-color': tokens.accent },
-				'me-halo': { 'circle-color': tokens.surface, 'circle-stroke-color': tokens.accent },
-				'me-dot': { 'circle-color': tokens.accent }
+				'me-area': { 'fill-color': tokens.action },
+				'me-edge': { 'line-color': tokens.action },
+				'me-halo': { 'circle-color': tokens.surface, 'circle-stroke-color': tokens.action },
+				'me-dot': { 'circle-color': tokens.action },
+				'me-heading': { 'text-color': tokens.action, 'text-halo-color': tokens.surface },
+				'me-label': { 'text-color': tokens.action, 'text-halo-color': tokens.surface }
 			};
 			for (const [layer, properties] of Object.entries(colours)) {
 				if (!map.getLayer(layer)) continue;
@@ -765,19 +801,51 @@
 						] as unknown as ExpressionSpecification
 					}
 				});
-				// Where the member stands: a ringed dot, small enough to leave the score
-				// of a home at the same spot free above it.
+				// Where the member stands: a ringed dot in the action colour, which no
+				// place or home has, named "You", with a wedge the way they walk.
 				instance.addLayer({
 					id: 'me-halo',
 					type: 'circle',
 					source: 'me',
-					paint: { 'circle-radius': 9, 'circle-stroke-width': 1.5 }
+					paint: { 'circle-radius': 11, 'circle-stroke-width': 2.5 }
 				});
 				instance.addLayer({
 					id: 'me-dot',
 					type: 'circle',
 					source: 'me',
-					paint: { 'circle-radius': 5.5 }
+					paint: { 'circle-radius': 6.5 }
+				});
+				instance.addLayer({
+					id: 'me-heading',
+					type: 'symbol',
+					source: 'me',
+					filter: ['has', 'heading'],
+					layout: {
+						'text-field': '▲',
+						'text-font': textFont,
+						'text-size': 13 * scale,
+						'text-offset': [0, -1.7],
+						'text-rotate': ['get', 'heading'],
+						'text-rotation-alignment': 'map',
+						'text-allow-overlap': true,
+						'text-ignore-placement': true
+					},
+					paint: { 'text-halo-width': 1.5 }
+				});
+				instance.addLayer({
+					id: 'me-label',
+					type: 'symbol',
+					source: 'me',
+					layout: {
+						'text-field': m.map_you(),
+						'text-font': textFont,
+						'text-size': 13 * scale,
+						'text-anchor': 'top',
+						'text-offset': [0, 1],
+						'text-allow-overlap': true,
+						'text-ignore-placement': true
+					},
+					paint: { 'text-halo-width': 2 }
 				});
 				// The whole name of the place that was tapped, on top of everything.
 				instance.addLayer({
@@ -820,12 +888,25 @@
 				});
 				// Once everything is drawn the homes' tags are where they will stay.
 				instance.on('idle', arrange);
-				for (const start of ['dragstart', 'zoomstart'] as const)
-					instance.on(start, (event) => {
-						if (!event.originalEvent) return;
-						touched = true;
-						onunfollow?.();
-					});
+				// A drag says "look elsewhere"; a zoom only how close. A pinch starts
+				// both, and counts as a zoom.
+				instance.on('dragstart', (event) => {
+					const touches = (event.originalEvent as TouchEvent | undefined)?.touches;
+					if (!event.originalEvent || (touches && touches.length > 1)) return;
+					touched = true;
+					onunfollow?.();
+				});
+				let zooming = false;
+				instance.on('zoomstart', (event) => {
+					if (!event.originalEvent) return;
+					touched = true;
+					zooming = true;
+				});
+				instance.on('zoomend', () => {
+					if (!zooming) return;
+					zooming = false;
+					onzoom?.();
+				});
 				ready = true;
 			});
 
@@ -934,6 +1015,13 @@
 			movedTo = '';
 			return;
 		}
+		// While the map follows the member it keeps both in view itself.
+		if (untrack(() => follow)) {
+			movedTo = id;
+			movedCover = cover;
+			touched = false;
+			return;
+		}
 		if (movedTo === id) {
 			// The sheet got its height, or the travel times: the home moves along above it.
 			if (cover !== movedCover && !touched) move({ center: pin.geometry.coordinates });
@@ -972,32 +1060,37 @@
 	$effect(() => {
 		const fix = me;
 		if (!ready || !map) return;
-		const feature = (type: string, coordinates: unknown) => [
-			{ type: 'Feature', properties: {}, geometry: { type, coordinates } }
+		const feature = (type: string, coordinates: unknown, properties = {}) => [
+			{ type: 'Feature', properties, geometry: { type, coordinates } }
 		];
-		show('me', fix ? feature('Point', [fix.lng, fix.lat]) : []);
+		const heading = fix?.heading == null ? {} : { heading: fix.heading };
+		show('me', fix ? feature('Point', [fix.lng, fix.lat], heading) : []);
 		show('me-area', fix ? feature('Polygon', [circleRing(fix, fix.accuracy / 1000)]) : []);
 	});
 
 	// Following the member: one spot is centred on, several are all fitted in.
 	$effect(() => {
-		const spots = follow;
-		void coverBottom;
-		if (!ready || !map || !spots) return;
+		const following = follow;
+		void [coverBottom, coverLeft];
+		if (!ready || !map || !following) return;
 		untrack(() => {
+			const { spots, keepZoom } = following;
 			if (spots.length === 1) {
-				move({ center: spots[0], zoom: Math.max(map!.getZoom(), 15) });
+				move({
+					center: spots[0],
+					...(keepZoom ? {} : { zoom: Math.max(map!.getZoom(), 15) })
+				});
 				return;
 			}
 			const bounds = boundsOf(spots, 0.002);
 			if (!bounds || !map) return;
-			// The member and the nearest home stay above the sheet, also when
-			// little of the map is left for them, and beside the button there.
+			// The member and the homes stay above the sheet, also when little of
+			// the map is left for them, and beside the button there.
 			const beside = Math.min(
 				followLeft + TAG.width / 2 + 8,
 				container.clientWidth - BUTTONS - FOLLOW_MIN_VIEW
 			);
-			fitTo(bounds, BUTTONS, FOLLOW_MIN_VIEW, Math.max(EDGE, beside));
+			fitTo(bounds, BUTTONS + TAG.width / 2, FOLLOW_MIN_VIEW, Math.max(EDGE, beside), 16);
 		});
 	});
 

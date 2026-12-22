@@ -250,7 +250,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   each time the map has moved (`arrange()` in `ListingMap.svelte`).
   "Near me" (issue #194) is `near.ts` (distances, what to keep in view) and
   `near-me.svelte.ts` (watches the position while the map is on screen); the
-  position never leaves the browser.
+  position never leaves the browser, and `sessionStorage` keeps only that it
+  is on.
   The feed page loads `MapView` only when `?layout=map`.
   A listing's own page shows its pin in a small `ListingMap` (`listingPin()`,
   cooperative gestures so the page still scrolls) and links to a maps app.

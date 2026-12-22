@@ -38,7 +38,7 @@ describe('NearMe', () => {
 		near.toggle();
 		expect(near.asking).toBe(true);
 		fake.find(55.55);
-		expect(near.fix).toEqual({ lat: 55.55, lng: 14.35, accuracy: 10 });
+		expect(near.fix).toEqual({ lat: 55.55, lng: 14.35, accuracy: 10, heading: null });
 		expect(near.following).toBe(true);
 		expect(near.asking).toBe(false);
 	});
@@ -66,6 +66,26 @@ describe('NearMe', () => {
 		near.toggle();
 		expect(near.problem).toBeNull();
 		expect(near.on).toBe(true);
+	});
+
+	it('says when the position is still refused after a new try', () => {
+		const near = new NearMe();
+		near.toggle();
+		fake.fail(1);
+		expect(near.stillDenied).toBe(false);
+		near.toggle();
+		fake.fail(1);
+		expect(near.stillDenied).toBe(true);
+	});
+
+	it('forgets a zoom made by hand when it follows again', () => {
+		const near = new NearMe();
+		near.toggle();
+		fake.find(55.55);
+		near.ownZoom = true;
+		near.unfollow();
+		near.toggle();
+		expect(near.ownZoom).toBe(false);
 	});
 
 	it('says when the position could not be found', () => {
@@ -96,6 +116,24 @@ describe('NearMe', () => {
 		expect(second.following).toBe(false);
 		fake.find(55.56);
 		expect(second.fix?.lat).toBe(55.56);
+	});
+
+	it('remembers over a reload that it was on, but never where', async () => {
+		const stored = new Map<string, string>();
+		vi.stubGlobal('sessionStorage', {
+			getItem: (key: string) => stored.get(key) ?? null,
+			setItem: (key: string, value: string) => stored.set(key, value),
+			removeItem: (key: string) => stored.delete(key)
+		});
+		const near = new NearMe();
+		near.toggle();
+		fake.find(55.55);
+		expect([...stored.values()]).toEqual(['1']);
+		vi.resetModules();
+		const reloaded = await import('./near-me.svelte.ts');
+		expect(new reloaded.NearMe().wanted).toBe(true);
+		reloaded.forgetNearMe();
+		expect(stored.size).toBe(0);
 	});
 
 	it('stays off on a new map once turned off', () => {
