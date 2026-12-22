@@ -92,6 +92,7 @@
 	import { closeUp } from '#lib/motion/close-up.ts';
 	import { swipeHintDue } from '#lib/listings/swipe-hint.ts';
 	import ViewingSlip from '#lib/viewing/ViewingSlip.svelte';
+	import PullToRefresh from '#lib/pull/PullToRefresh.svelte';
 	import MoveSlip from '#lib/move-plan/MoveSlip.svelte';
 	import type { PageProps } from './$types';
 
@@ -748,8 +749,7 @@
 	let noticeHeld = $state(false);
 	let slip = $state<HTMLDivElement>();
 
-	/** "Rensa allt": the search and the panel's filters, in one go, with an undo. */
-	async function clearFilters() {
+	function clearAll() {
 		const before: Cleared = {
 			filters: { ...filters },
 			query,
@@ -763,6 +763,29 @@
 		notice = { kind: 'cleared', before };
 		endSearch();
 		searchInput = '';
+	}
+
+	/**
+	 * The homes a pull brought in: the new ones, newest first. When the view or
+	 * the filters keep them out, those are cleared, with the slip's undo.
+	 */
+	async function showArrived(ids: readonly string[]) {
+		const inSight = () => visible.some(({ listing }) => ids.includes(listing.id));
+		if (!inSight()) {
+			clearAll();
+			filters = { ...filters, view: 'all' };
+			if (!inSight()) filters = { ...filters, showHidden: true };
+		}
+		filters = { ...filters, onlyNew: true };
+		query = { ...query, sort: 'newest' };
+		await tick();
+		document.getElementById('listings')?.scrollIntoView({ block: 'start' });
+		status = m.feed_search_done({ count: visible.length });
+	}
+
+	/** "Rensa allt": the search and the panel's filters, in one go, with an undo. */
+	async function clearFilters() {
+		clearAll();
 		await tick();
 		status = m.feed_search_cleared();
 		searchField?.focus();
@@ -909,6 +932,15 @@
 <svelte:head>
 	<title>{m.feed_title()} · {m.app_name()}</title>
 </svelte:head>
+
+<PullToRefresh
+	{listings}
+	newIds={scored.filter(({ isNew }) => isNew).map(({ listing }) => listing.id)}
+	shownIds={visible.map(({ listing }) => listing.id)}
+	fetchedAt={data.lastFetchedAt && formatTime(data.lastFetchedAt, timeZone)}
+	onshow={showArrived}
+	enabled={filters.layout === 'list'}
+/>
 
 <ViewingSlip viewings={data.viewings} userId={data.userId} timeZone={data.preferences.time_zone} />
 {#if data.moving}<MoveSlip slip={data.moving} />{/if}

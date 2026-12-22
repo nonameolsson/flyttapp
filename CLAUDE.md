@@ -435,6 +435,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   compares it with `src/routes`). `ahead.ts` fetches the tabs, the open tab's
   sections and the homes on screen, with `WARM_HEADER`: a `load` that makes
   something costly must not do so for such a request (see `listings/[id]`).
+- `src/lib/pull/`: pull down to refresh the feed (spec 7.2), only in the installed
+  app. `pull.ts` is the arithmetic, `PullToRefresh.svelte` the touch and the tag.
+  It calls `reloadPage()` (`src/lib/instant/instant.ts`), which asks the server
+  first and hands the answer to SvelteKit's own reload: `refreshAll()` without
+  an answer replaces the page with the error page.
 - `src/service-worker/`: PWA service worker; `static/manifest.webmanifest`.
   Keeps the app's own files (this version's and the one before), never pages
   or data.
