@@ -137,7 +137,6 @@ export function cardItem(brief: ListingBrief): FeedItem | null {
 		hidden: null,
 		verdict: null,
 		cost: null,
-		check: null,
 		isNew: false
 	};
 }

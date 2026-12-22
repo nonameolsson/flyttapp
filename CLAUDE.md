@@ -46,9 +46,12 @@ the documents each member has ready (never the documents themselves;
 summary options (`/finances/summary.pdf?listing=<id>`). Application messages (spec
 7.6) are built early too: household templates under Ekonomi > Ansökan and a
 message composer on each listing. Each listing also shows an estimated monthly
-cost and a rent-to-income check (spec 7.2, 7.5; `src/lib/costs.ts`), with
-the estimates changed with "Justera" beside them (`CostAdjust.svelte`,
-`saveCosts()`), the income multiple under Ekonomi > Om er, and a
+cost and how many times the rent the household's income is (spec 7.2, 7.5;
+`src/lib/costs.ts`; a fact, never a verdict, and the income itself stays on the
+server), with the estimates changed with "Justera" beside them
+(`CostAdjust.svelte`, `saveCosts()`), what the landlord asks for in its own
+policy's words (`src/lib/landlord-notes.ts`, `LandlordAsks.svelte`; a note says
+when it was read, and an unknown landlord is said to be unknown), and a
 move-in cost (first rent with fees and the deposit read from the listing text;
 `moveInCost()` in the same file). The feed's map (spec 7.8) has places and travel times:
 own places and each search area's default places (OpenStreetMap) under
@@ -139,7 +142,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   edit one; `places/` own and default places for travel times; `landlords/` suggestions;
   `queues/` housing queues; `towns/` the town picker's API),
   `finances/` (Om er on `/finances`: the checklist, work and income, the
-  housing reference, the income multiple and the household's size; `summary/`
+  housing reference, the combined income and the household's size; `summary/`
   Ansökan: the landlord summary, share links, introduction and message
   templates; `costs/` and `templates/` only redirect) and `settings/` (Notiser on `/settings`, `household/` members and
   invitations, `device/`, `account/`). `household/[...rest]/+server.ts`

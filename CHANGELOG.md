@@ -12,6 +12,14 @@ Siffran kommer från SCB och är bara en grov hållpunkt: den gäller vad hyresg
 
 Spec: 7.2. PR: #263.
 
+## 2026-12-22 — Improved — Inkomsten mot hyran, utan omdöme
+
+Varje bostad visar hur många gånger hyran er inkomst är, i stället för att mäta alla bostäder mot samma regel.
+
+På bostadens sida finns en ny rad, Vad hyresvärden kräver. För Simrishamns Bostäder och MKB står där vad de själva skriver, med en länk till reglerna. För andra säger appen att den inte vet, med en fråga ni kan ställa till hyresvärden innan ni söker. Har bara en av er fyllt i inkomst står det också. Inställningen Inkomst gånger hyran är borttagen.
+
+Spec: 7.5, 7.2. PR: #262. Page: /.
+
 ## 2026-12-22 — Improved — Ekonomi på två sidor
 
 Ekonomi har nu bara Om er och Ansökan, och uppskattningarna ändrar ni med Justera på en bostad.
