@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Improved — Dra i rutorna längst ned på telefonen
+
+Rutorna som kommer upp nedifrån följer nu fingret: dra uppåt för att se mer och nedåt för att få undan dem.
+
+Det gäller kartans rutor och Vikter och filter. En vald bostad visar mer under det du redan ser. Dra nedåt en gång till för att få undan en hög ruta. När knappen Stäng eller Klar tänds försvinner rutan om du släpper. Listan över de närmaste stänger du av med Stäng av.
+
+Spec: 7.8, 7.2.
+
 ## 2026-12-22 — Added — Jämför hyran med liknande bostäder
 
 På en bostad ser du nu om hyran per kvadratmeter är högre eller lägre än för liknande bostäder i samma kommun.
