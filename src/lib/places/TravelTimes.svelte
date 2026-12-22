@@ -59,16 +59,25 @@
 						</th>
 						{#each modes as mode (mode)}
 							{@const minutes = row.minutes[mode]}
-							<td class:quiet={minutes === undefined || minutes === null}>
-								{travelText(minutes)}
+							<td class:quiet={minutes === null}>
+								{#if minutes === undefined}
+									<span class="badge muted">{travelText(minutes)}</span>
+								{:else}
+									{travelText(minutes)}
+								{/if}
 							</td>
 						{/each}
 					</tr>
 					{#if transit}
 						<tr>
 							<td class="transit" colspan={modes.length + 1}>
+								<span class="visually-hidden">{row.place.name},</span>
 								<span class="transit-mode">{travelModeLabel.transit()}:</span>
-								{transitText(row)}
+								{#if row.minutes.transit === undefined}
+									<span class="badge muted">{m.transit_searching()}</span>
+								{:else}
+									{transitText(row)}
+								{/if}
 							</td>
 						</tr>
 					{/if}
@@ -94,7 +103,9 @@
 
 <style>
 	.travel-scroll {
+		position: relative;
 		overflow-x: auto;
+		container-type: inline-size;
 	}
 
 	.travel-table {
@@ -166,6 +177,48 @@
 	.compact td,
 	.compact thead th {
 		padding-left: 0.5rem;
+	}
+
+	.travel-table .badge {
+		font-size: 0.75rem;
+		white-space: nowrap;
+	}
+
+	/* On a phone or with enlarged text the name gets a line of its own,
+	   and the three times share the one under it. */
+	@container (max-width: 24rem) {
+		.travel-table tr {
+			display: grid;
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			column-gap: 0.5rem;
+			border-bottom: 1px solid var(--color-border);
+		}
+
+		.travel-table .has-transit {
+			border-bottom: 0;
+		}
+
+		.travel-table th,
+		.travel-table td,
+		.travel-table thead th {
+			padding-left: 0;
+			border-bottom: 0;
+			text-align: left;
+			white-space: normal;
+		}
+
+		.travel-table tbody th,
+		.travel-table td.transit {
+			grid-column: 1 / -1;
+		}
+
+		.travel-table tbody th {
+			padding-bottom: 0;
+		}
+
+		.place-kind {
+			display: inline;
+		}
 	}
 
 	.credit {

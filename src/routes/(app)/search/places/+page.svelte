@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { confirmed, Optimistic } from '#lib/optimistic/optimistic.svelte.ts';
+	import { confirmed, kept, Optimistic, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		DEFAULT_ARRIVE_BY,
@@ -9,7 +9,7 @@
 		TRAVEL_MODES,
 		type CommuteErrors
 	} from '#lib/places.ts';
-	import { clockTime } from '#lib/transit.ts';
+	import PlaceArrival from '#lib/places/PlaceArrival.svelte';
 	import { placeCategoryLabel, travelModeLabel } from '#lib/places/labels.ts';
 	import type { PageProps } from './$types';
 
@@ -53,15 +53,35 @@
 	let errors = $derived((form && 'addErrors' in form && form.addErrors) || {});
 	let full = $derived(ownPlaces.length >= data.maxPlaces);
 
+	/**
+	 * A form that waits for the server: the page and what is typed stay without
+	 * reception, and focus goes back to the button, which the wait and the
+	 * answer take it from.
+	 */
+	function waiting(
+		setBusy: (busy: boolean) => void,
+		options?: Parameters<typeof kept>[0]
+	): SubmitFunction {
+		return async (input) => {
+			setBusy(true);
+			const answer = await kept(options)(input);
+			return async (outcome) => {
+				await answer?.(outcome);
+				setBusy(false);
+				await refocus(() => input.submitter);
+			};
+		};
+	}
+
+	/** What a post without JavaScript answered about a place's arrival time. */
+	function postedArrival(id: string): 'saved' | 'rejected' | undefined {
+		if (form && 'arriveSaved' in form && form.arriveSaved === id) return 'saved';
+		if (form && 'arriveError' in form && form.arriveError === id) return 'rejected';
+	}
+
 	/** True while a place is being added; looking up the address takes a moment. */
 	let adding = $state(false);
-	const addPlace: SubmitFunction = () => {
-		adding = true;
-		return async ({ result, update }) => {
-			await update({ reset: result.type === 'success' });
-			adding = false;
-		};
-	};
+	const addPlace = waiting((busy) => (adding = busy));
 
 	// The places a member can count their commute to: every visible place.
 	let commutePlaces = $derived([...ownPlaces, ...defaultPlaces.filter((place) => !place.hidden)]);
@@ -69,13 +89,7 @@
 		(form && 'commuteErrors' in form && form.commuteErrors) || {}
 	);
 	let savingCommute = $state(false);
-	const saveCommute: SubmitFunction = () => {
-		savingCommute = true;
-		return async ({ update }) => {
-			await update({ reset: false });
-			savingCommute = false;
-		};
-	};
+	const saveCommute = waiting((busy) => (savingCommute = busy), { reset: false });
 
 	const removePlace = (id: string) =>
 		confirmed(
@@ -141,44 +155,18 @@
 				{/if}
 				<form method="POST" action="?/remove" use:enhance={removePlace(place.id)}>
 					<input type="hidden" name="id" value={place.id} />
-					<button type="submit" class="link">{m.place_remove()}</button>
+					<button
+						type="submit"
+						class="link"
+						aria-label={m.place_remove_label({ name: place.name })}
+					>
+						{m.place_remove()}
+					</button>
 				</form>
 				{#if data.transit}
-					<form
-						method="POST"
-						action="?/arrive"
-						class="arrive-form"
-						use:enhance={() =>
-							({ update }) =>
-								update({ reset: false })}
-					>
-						<input type="hidden" name="id" value={place.id} />
-						<label>
-							{m.place_arrive_short()}
-							<input
-								name="arrive_by"
-								type="time"
-								value={clockTime(place.arrive_by)}
-								required
-								aria-invalid={form && 'arriveError' in form && form.arriveError === place.id
-									? true
-									: undefined}
-							/>
-						</label>
-						<button
-							type="submit"
-							class="link"
-							aria-label={m.place_arrive_save_label({ name: place.name })}
-						>
-							{m.place_arrive_save()}
-						</button>
-						{#if form && 'arriveSaved' in form && form.arriveSaved === place.id}
-							<p class="success" role="status">{m.place_arrive_saved()}</p>
-						{/if}
-						{#if form && 'arriveError' in form && form.arriveError === place.id}
-							<p class="error" role="alert">{m.place_error_arrive()}</p>
-						{/if}
-					</form>
+					<div class="arrival">
+						<PlaceArrival {place} posted={postedArrival(place.id)} />
+					</div>
 				{/if}
 			</li>
 		{:else}
@@ -202,7 +190,7 @@
 					{m.place_name_label()}
 					<input
 						name="name"
-						value={values.name}
+						defaultValue={values.name}
 						maxlength="100"
 						required
 						autocomplete="off"
@@ -212,9 +200,11 @@
 				</label>
 				<label>
 					{m.place_category_label()}
-					<select name="category" value={values.category}>
+					<select name="category">
 						{#each OWN_CATEGORIES as category (category)}
-							<option value={category}>{placeCategoryLabel[category]()}</option>
+							<option value={category} selected={category === values.category}>
+								{placeCategoryLabel[category]()}
+							</option>
 						{/each}
 					</select>
 				</label>
@@ -229,7 +219,7 @@
 				{m.place_location_label()}
 				<input
 					name="location"
-					value={values.location}
+					defaultValue={values.location}
 					maxlength="300"
 					required
 					autocomplete="street-address"
@@ -255,7 +245,7 @@
 					<input
 						name="arrive_by"
 						type="time"
-						value={values.arrive_by || DEFAULT_ARRIVE_BY}
+						defaultValue={values.arrive_by || DEFAULT_ARRIVE_BY}
 						required
 						aria-invalid={errors.arrive_by ? true : undefined}
 					/>
@@ -290,9 +280,11 @@
 				<div class="add-row">
 					<label>
 						{m.commute_mode_label()}
-						<select name="commute_mode" value={commute.commute_mode}>
+						<select name="commute_mode">
 							{#each commute.commute_mode === 'transit' || data.transit ? TRAVEL_MODES : MATRIX_MODES as mode (mode)}
-								<option value={mode}>{travelModeLabel[mode]()}</option>
+								<option value={mode} selected={mode === commute.commute_mode}>
+									{travelModeLabel[mode]()}
+								</option>
 							{/each}
 						</select>
 					</label>
@@ -304,7 +296,7 @@
 							inputmode="numeric"
 							min="1"
 							max="180"
-							value={commute.commute_target_min}
+							defaultValue={commute.commute_target_min}
 							required
 							aria-invalid={commuteErrors.commute_target_min ? true : undefined}
 						/>
@@ -317,7 +309,7 @@
 							inputmode="numeric"
 							min="2"
 							max="240"
-							value={commute.commute_max_min}
+							defaultValue={commute.commute_max_min}
 							required
 							aria-invalid={commuteErrors.commute_max_min ? true : undefined}
 						/>
@@ -348,7 +340,7 @@
 								type="checkbox"
 								name="commute_place"
 								value={place.id}
-								checked={commute.commute_place_ids.includes(place.id)}
+								defaultChecked={commute.commute_place_ids.includes(place.id)}
 							/>
 							<span>
 								{place.name}
@@ -474,29 +466,30 @@
 		margin: 0;
 	}
 
-	.place-list .arrive-form {
+	/* A thumb's height and width, without moving the word from the edge. */
+	.place-list form > button.link {
+		min-width: 2.75rem;
+		min-height: 2.75rem;
+		padding-inline: 0.5rem;
+		margin-inline-end: -0.5rem;
+	}
+
+	.arrival {
 		grid-area: arrive;
+		min-width: 0;
+	}
+
+	.arrive {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0 0.75rem;
-	}
-
-	.arrive-form label,
-	.arrive {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
+		gap: 0 0.5rem;
 		font-size: 0.875rem;
 	}
 
-	.arrive-form input[type='time'],
 	.arrive input {
 		width: auto;
-	}
-
-	.arrive-form p {
-		margin: 0;
+		max-width: 100%;
 	}
 
 	.hidden-place .place-name {

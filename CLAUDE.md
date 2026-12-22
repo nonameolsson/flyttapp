@@ -218,7 +218,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   share.
 - `src/lib/places.ts`: places and travel times (spec 7.8): choosing an
   area's default places from Overpass, matrix chunks, travel rows and the
-  place form; `src/lib/places/` holds labels and `TravelTimes.svelte`.
+  place form; `src/lib/places/` holds labels,
+  `TravelTimes.svelte` and `PlaceArrival.svelte` (a place's arrival time, which
+  saves itself).
   `src/lib/server/places.ts` looks up default places (Overpass), addresses
   (OpenRouteService geocoder) and travel times (OpenRouteService matrix,
   missing pairs from `pending_commute_times()`); `runPlaces()` in

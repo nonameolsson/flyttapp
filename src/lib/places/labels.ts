@@ -40,7 +40,12 @@ export function transitText({ place, minutes, transit }: TravelRow): string {
 	const to = clockTime(place.arrive_by);
 	if (time === undefined) return m.transit_searching();
 	if (time === null || !transit) return m.transit_none({ to });
-	if (transit.changes === null) return m.transit_walk({ time: travelText(time) });
+	if (transit.changes === null) {
+		// The table's own walking time comes from another service and can differ a little.
+		return typeof minutes.walking === 'number'
+			? m.transit_walk_known()
+			: m.transit_walk({ time: travelText(time) });
+	}
 	const changes =
 		transit.changes === 0
 			? m.transit_changes_none()
