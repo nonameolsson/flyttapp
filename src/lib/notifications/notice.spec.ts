@@ -98,6 +98,17 @@ describe('noticeView', () => {
 		expect(view({ kind: 'removed', listing: gone })).toMatchObject({ mark: 'saved', over: false });
 	});
 
+	it('keeps what the other member did as news, also when it ended the search for a home', () => {
+		const rejected = { ...saved, status: 'rejected' as const, changed_at: '2027-01-13T08:00:00Z' };
+		expect(
+			view({
+				kind: 'status_change',
+				title: 'Nekad',
+				listing: listing({ listing_status: [saved, rejected] })
+			})
+		).toMatchObject({ mark: 'rejected', over: false, isNew: true });
+	});
+
 	it('puts the street first, also in a body sent without it', () => {
 		expect(view()).toMatchObject({ home: 'Testgatan 1', text: ', Exempelstad · 9 000 kr/mån' });
 		expect(view({ body: '9 000 kr/mån · Exempelstad' })).toMatchObject({

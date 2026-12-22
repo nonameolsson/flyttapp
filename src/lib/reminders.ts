@@ -54,7 +54,8 @@ export type DueReminder = {
 	claims: ReminderClaim[];
 };
 
-function zone(preferences: Pick<Preferences, 'time_zone'>): string {
+/** The member's time zone, or Sweden's when it is not one this runtime knows. */
+export function memberTimeZone(preferences: Pick<Preferences, 'time_zone'>): string {
 	return isValidTimeZone(preferences.time_zone) ? preferences.time_zone : FALLBACK_TIME_ZONE;
 }
 
@@ -72,7 +73,7 @@ export function endOfDay(date: string, timeZone: string): string | null {
  */
 export function sendTime(at: number, preferences: Preferences): number {
 	const { quiet_hours_start: start, quiet_hours_end: end } = preferences;
-	const timeZone = zone(preferences);
+	const timeZone = memberTimeZone(preferences);
 	if (!isQuietTime(new Date(at), start, end, timeZone)) return at;
 	const step = 15 * 60 * 1000;
 	let time = at;
@@ -143,7 +144,7 @@ export function dueReminders(
 		if (listing.status !== 'saved') continue;
 
 		if (listing.closes_at) {
-			const target = endOfDay(listing.closes_at, zone(preferences));
+			const target = endOfDay(listing.closes_at, memberTimeZone(preferences));
 			const reminder = target && beforeTarget(listing, 'deadline', target, preferences, sent, time);
 			if (reminder) due.push(reminder);
 			continue;
@@ -234,6 +235,12 @@ export function viewingTitle(at: Date, language: Language, timeZone: string, now
 	return m.reminder_viewing_on({ date, time }, locale);
 }
 
+/** "tors 7 jan. 14:00": a day and time that still reads right days later. */
+export function shortDayAndTime(instant: Date, language: Language, timeZone: string): string {
+	const day = formatDay(dayIn(instant, timeZone), language);
+	return `${day} ${formatClock(instant, language, timeZone)}`;
+}
+
 function title(
 	reminder: DueReminder,
 	language: Language,
@@ -289,7 +296,7 @@ export function reminderPayloads(
 			}
 		];
 	}
-	const timeZone = zone(preferences);
+	const timeZone = memberTimeZone(preferences);
 	return reminders.map((reminder) => {
 		const place = listingSummary(reminder.listing, language);
 		const savedDays = Math.round((reminder.claims[0]?.lead_hours ?? 0) / 24);
@@ -318,6 +325,6 @@ export function remindersHeld(
 		now,
 		preferences.quiet_hours_start,
 		preferences.quiet_hours_end,
-		zone(preferences)
+		memberTimeZone(preferences)
 	);
 }

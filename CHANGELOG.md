@@ -12,6 +12,14 @@ Sista ansökningsdagar och visningar som närmar sig ligger överst under Snart.
 
 Spec: 7.4.
 
+## 2026-12-22 — Added — Notis när den andra bokar visning eller ändrar status
+
+Få en notis när den andra i hushållet sparar en bostad, bokar en visning eller ändrar status.
+
+Notisen säger vem som gjorde vad och öppnar bostaden. Den kommer ungefär en halv minut efter ändringen, så att en ändring som ångras direkt inte stör, och under dina tysta timmar väntar den. Den finns också kvar i listan under klockan. Tas en bokad visning bort får du veta det också. Under Inställningar > Notiser väljer du att få veta allt, bara visningar, svar och kontrakt, eller inget.
+
+Spec: 7.4, 7.3.
+
 ## 2026-12-22 — Improved — Restiden visar ditt eget färdsätt först
 
 Räknar du med restid i poängen visas nu ditt eget färdsätt först på varje bostad, och du ser när en plats ligger över din maxtid.

@@ -112,8 +112,10 @@ export function noticeView(
 		(kind === 'deadline' || kind === 'viewing') &&
 		dayOf(item.created_at, timeZone) < dayOf(now.toISOString(), timeZone);
 	const passed = undated || (target !== null && target <= now.getTime());
+	// What the other member did is news, also when it took the home out of the search.
 	const outOfSearch =
-		mark === 'hidden' || mark === 'removed' || mark === 'rejected' || mark === 'declined';
+		kind !== 'status_change' &&
+		(mark === 'hidden' || mark === 'removed' || mark === 'rejected' || mark === 'declined');
 	const over = passed || answered || outOfSearch;
 	return {
 		item,
