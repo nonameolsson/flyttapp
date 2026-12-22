@@ -48,7 +48,8 @@
 	);
 	const quotaLabel: Record<ApiService, () => string> = {
 		ors_matrix: m.admin_usage_ors_matrix,
-		ors_geocode: m.admin_usage_ors_geocode
+		ors_geocode: m.admin_usage_ors_geocode,
+		resrobot_trip: m.admin_usage_resrobot_trip
 	};
 	const activeJob = $derived(data.database?.cron_jobs.some((job) => job.active) ?? null);
 
@@ -82,8 +83,8 @@
 		quota: () =>
 			m.admin_attn_quota({
 				quotas: data.overview.quotas
-					.filter((quota) => quota.today.near)
-					.map(({ today, service }) => `${today.used}/${today.limit} ${quotaLabel[service]()}`)
+					.filter((quota) => quota.use.near)
+					.map(({ use, service }) => `${use.used}/${use.limit} ${quotaLabel[service]()}`)
 					.join(', ')
 			}),
 		suggestions: (count) => m.admin_landlords_pending({ count }),
@@ -386,10 +387,10 @@
 					{/if}
 					{#each data.overview.quotas as quota (quota.service)}
 						<span class="fact">
-							<span class="figure">{quota.today.used}/{quota.today.limit}</span>
+							<span class="figure">{quota.use.used}/{quota.use.limit}</span>
 							{quotaLabel[quota.service]()},
 							{m.admin_usage_peak({ count: quota.peak })}
-							{#if quota.today.near}
+							{#if quota.use.near}
 								<span class="stamp">{m.admin_usage_near()}</span>
 							{/if}
 						</span>

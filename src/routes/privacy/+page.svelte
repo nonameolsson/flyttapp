@@ -37,6 +37,7 @@
 		<li>{m.privacy_sharing_links()}</li>
 		<li>{m.privacy_sharing_processors()}</li>
 		<li>{m.privacy_sharing_push()}</li>
+		<li>{m.privacy_sharing_travel()}</li>
 		<li>{m.privacy_sharing_ai()}</li>
 	</ul>
 

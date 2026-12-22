@@ -2,7 +2,14 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { confirmed, Optimistic } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { OWN_CATEGORIES, TRAVEL_MODES, type CommuteErrors } from '#lib/places.ts';
+	import {
+		DEFAULT_ARRIVE_BY,
+		MATRIX_MODES,
+		OWN_CATEGORIES,
+		TRAVEL_MODES,
+		type CommuteErrors
+	} from '#lib/places.ts';
+	import { clockTime } from '#lib/transit.ts';
 	import { placeCategoryLabel, travelModeLabel } from '#lib/places/labels.ts';
 	import type { PageProps } from './$types';
 
@@ -41,7 +48,7 @@
 	let values = $derived(
 		form && 'values' in form && form.values
 			? form.values
-			: { name: '', category: 'work', location: '' }
+			: { name: '', category: 'work', location: '', arrive_by: DEFAULT_ARRIVE_BY }
 	);
 	let errors = $derived((form && 'addErrors' in form && form.addErrors) || {});
 	let full = $derived(ownPlaces.length >= data.maxPlaces);
@@ -136,11 +143,52 @@
 					<input type="hidden" name="id" value={place.id} />
 					<button type="submit" class="link">{m.place_remove()}</button>
 				</form>
+				{#if data.transit}
+					<form
+						method="POST"
+						action="?/arrive"
+						class="arrive-form"
+						use:enhance={() =>
+							({ update }) =>
+								update({ reset: false })}
+					>
+						<input type="hidden" name="id" value={place.id} />
+						<label>
+							{m.place_arrive_short()}
+							<input
+								name="arrive_by"
+								type="time"
+								value={clockTime(place.arrive_by)}
+								required
+								aria-invalid={form && 'arriveError' in form && form.arriveError === place.id
+									? true
+									: undefined}
+							/>
+						</label>
+						<button
+							type="submit"
+							class="link"
+							aria-label={m.place_arrive_save_label({ name: place.name })}
+						>
+							{m.place_arrive_save()}
+						</button>
+						{#if form && 'arriveSaved' in form && form.arriveSaved === place.id}
+							<p class="success" role="status">{m.place_arrive_saved()}</p>
+						{/if}
+						{#if form && 'arriveError' in form && form.arriveError === place.id}
+							<p class="error" role="alert">{m.place_error_arrive()}</p>
+						{/if}
+					</form>
+				{/if}
 			</li>
 		{:else}
 			<li class="place-empty">{m.places_own_none()}</li>
 		{/each}
 	</ul>
+
+	{#if data.transit && ownPlaces.length > 0}
+		<p class="muted small">{m.places_transit_hint()}</p>
+	{/if}
 
 	{#if form && 'added' in form && form.added}
 		<p class="success" role="status">{m.place_added({ name: form.added })}</p>
@@ -201,6 +249,21 @@
 			{#if form && 'addError' in form && form.addError}
 				<p class="error" role="alert">{addErrorText(form.addError)}</p>
 			{/if}
+			{#if data.transit}
+				<label class="arrive">
+					{m.place_arrive_label()}
+					<input
+						name="arrive_by"
+						type="time"
+						value={values.arrive_by || DEFAULT_ARRIVE_BY}
+						required
+						aria-invalid={errors.arrive_by ? true : undefined}
+					/>
+				</label>
+				{#if errors.arrive_by}
+					<p class="error" role="alert">{m.place_error_arrive()}</p>
+				{/if}
+			{/if}
 			<button type="submit" disabled={adding}>
 				{adding ? m.place_adding() : m.place_add()}
 			</button>
@@ -228,7 +291,7 @@
 					<label>
 						{m.commute_mode_label()}
 						<select name="commute_mode" value={commute.commute_mode}>
-							{#each TRAVEL_MODES as mode (mode)}
+							{#each commute.commute_mode === 'transit' || data.transit ? TRAVEL_MODES : MATRIX_MODES as mode (mode)}
 								<option value={mode}>{travelModeLabel[mode]()}</option>
 							{/each}
 						</select>
@@ -260,6 +323,9 @@
 						/>
 					</label>
 				</div>
+				{#if data.transit}
+					<p class="muted small hint">{m.commute_transit_hint()}</p>
+				{/if}
 				{#if commuteErrors.commute_mode}
 					<p class="error" role="alert">{m.commute_error_mode()}</p>
 				{/if}
@@ -366,7 +432,7 @@
 	.place-list li {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
-		grid-template-areas: 'main action' 'address action';
+		grid-template-areas: 'main action' 'address action' 'arrive arrive';
 		align-items: center;
 		gap: 0.1rem 0.75rem;
 		min-height: 3rem;
@@ -405,6 +471,31 @@
 
 	.place-list form {
 		grid-area: action;
+		margin: 0;
+	}
+
+	.place-list .arrive-form {
+		grid-area: arrive;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 0.75rem;
+	}
+
+	.arrive-form label,
+	.arrive {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: 0.875rem;
+	}
+
+	.arrive-form input[type='time'],
+	.arrive input {
+		width: auto;
+	}
+
+	.arrive-form p {
 		margin: 0;
 	}
 
