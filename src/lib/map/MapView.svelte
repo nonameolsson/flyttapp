@@ -276,7 +276,7 @@
 		});
 	});
 
-	/** Little room: one line heads the list, and it does not grow. */
+	/** Little room: one line heads the list, and a tall sheet takes all of the map. */
 	let tight = $derived(short || large || side);
 	/** The list beside the phone's map, grown tall. */
 	let listOpen = $state(false);
@@ -290,8 +290,14 @@
 		const rows = nearList.querySelectorAll<HTMLElement>(':scope > li[data-home]');
 		const last = rows[Math.min(far || tight ? 1 : 2, rows.length) - 1];
 		if (!last) return;
-		const height = last.offsetTop + last.offsetHeight - rows[0].offsetTop;
-		nearList.style.setProperty('--near-low', `${height}px`);
+		const list = nearList;
+		// Also when a row gets its height later, as its font arrives.
+		const sizes = new ResizeObserver(() => {
+			const height = last.offsetTop + last.offsetHeight - rows[0].offsetTop;
+			list.style.setProperty('--near-low', `${height}px`);
+		});
+		for (const row of rows) sizes.observe(row);
+		return () => sizes.disconnect();
 	});
 
 	/** What "Near me" has to say; '' for nothing. That nothing is close is the list's heading. */
@@ -596,6 +602,7 @@
 	let peekHeight = $state(0);
 	let panelHeight = $state(0);
 	let noteHeight = $state(0);
+	let mapHeight = $state(0);
 	let panelWidth = $state(0);
 	// The list's low height, which is what it covers also while it is grown tall.
 	let lowHeight = $state(0);
@@ -630,28 +637,28 @@
 	/** A finger is moving the sheet: the map's buttons stay until it has come to rest. */
 	let sheetMoving = $state(false);
 	let focusInSheet = false;
-	let moreButton: HTMLButtonElement | undefined = $state();
 	const homeSheet = draggableSheet({
 		enabled: () => !wide,
 		tall: () => expanded,
 		setTall: (tall) => (expandedFor = tall ? selected : ''),
-		// The bar and the short content, with the card's edge.
+		// The bar and what is always shown, with the card's edge.
 		low: () => (barHeight || 46) + (peekHeight || 100) + 8,
 		onclose: () => onselect(''),
 		onmoving: (moving) => {
 			sheetMoving = moving;
 			const focused = document.activeElement;
 			if (moving) focusInSheet = focused?.closest('.sheet-card') != null;
-			// What had the focus went away with the other content.
+			// What had the focus was folded away.
 			else if (focusInSheet && focused === document.body) {
-				(peekLink ?? moreButton)?.focus({ preventScroll: true });
+				peekLink?.focus({ preventScroll: true });
 			}
 		}
 	});
 	const listSheet = draggableSheet({
-		enabled: () => !wide && !tight,
+		enabled: () => !wide,
 		tall: () => listOpen,
 		setTall: (tall) => (listOpen = tall),
+		growsFirst: true,
 		onmoving: (moving) => (sheetMoving = moving)
 	});
 </script>
@@ -687,7 +694,13 @@
 {/snippet}
 
 {#snippet turnOff()}
-	<button type="button" class="link close" aria-label={m.map_near_off_label()} onclick={nearOff}>
+	<button
+		type="button"
+		class="link close"
+		data-sheet-close
+		aria-label={m.map_near_off_label()}
+		onclick={nearOff}
+	>
 		{m.map_near_off()}
 	</button>
 {/snippet}
@@ -766,11 +779,39 @@
 	</li>
 {/snippet}
 
+<!-- The chosen home's walk and travel times, in a line each. -->
+{#snippet ways(listing: FeedItem['listing'])}
+	{#if kmOf.has(listing.id)}
+		<p class="peek-walk">{@render wayThere(listing, kmOf.get(listing.id)!)}</p>
+	{/if}
+	{#if places.length > 0}
+		{#if travel.id !== listing.id || (!travel.value && !travel.failed)}
+			<p class="peek-ways muted" role="status">{m.travel_loading()}</p>
+		{:else if travel.failed}
+			<p class="peek-ways" role="alert">
+				{m.travel_failed()}
+				<button type="button" class="link" onclick={retryTravel}>
+					{m.autosave_retry()}
+				</button>
+			</p>
+		{:else if shortWays}
+			<p class="peek-ways">
+				{travelModeLabel[commute.commute_mode]()}: {shortWays}
+			</p>
+		{/if}
+	{/if}
+{/snippet}
+
 <div class="map-view">
-	<div class="map-frame" style:--map-tools="{toolsHeight}px">
+	<div
+		class="map-frame"
+		style:--map-tools="{toolsHeight}px"
+		style:--sheet-room="calc({mapHeight - noteHeight}px - 1rem)"
+		bind:clientHeight={mapHeight}
+	>
 		<div
 			class="map-canvas"
-			class:behind={!sheetMoving && (expanded || (listOpen && !wide && !side && !selected))}
+			class:behind={!sheetMoving && (expanded || (listOpen && !wide && !selected))}
 		>
 			<ListingMap
 				bind:this={map}
@@ -870,6 +911,8 @@
 		<aside
 			class="map-panel"
 			class:open={Boolean(selectedItem)}
+			class:tight
+			class:grown={expanded || (listOpen && !wide && !selectedItem)}
 			aria-label={selectedItem ? m.map_selected() : undefined}
 			bind:clientHeight={panelHeight}
 			bind:clientWidth={panelWidth}
@@ -908,7 +951,6 @@
 							<button
 								type="button"
 								class="link close"
-								bind:this={moreButton}
 								aria-expanded={expanded}
 								onclick={() => (expandedFor = expanded ? '' : selected)}
 							>
@@ -925,11 +967,11 @@
 								{m.map_near_open()}
 							</a>
 						{/if}
-						<button type="button" class="link close" onclick={() => onselect('')}>
+						<button type="button" class="link close" data-sheet-close onclick={() => onselect('')}>
 							{m.map_close()}
 						</button>
 					</div>
-					{#if wide || expanded}
+					{#if wide}
 						{@const km = kmOf.get(selectedItem.listing.id)}
 						{#if km !== undefined}
 							<p class="sheet-away">
@@ -945,7 +987,6 @@
 									{now}
 									{alertThreshold}
 									{incomeMultiple}
-									compact={!wide}
 									breakdownOpen={breakdownFor === selectedItem.listing.id}
 									ontogglebreakdown={() =>
 										(breakdownFor =
@@ -960,24 +1001,8 @@
 								/>
 							{/key}
 						</ul>
-						{#if places.length > 0}
-							<div class="sheet-travel">
-								<h3 class="box-label">{m.travel_title()}</h3>
-								{#if travel.id === selectedItem.listing.id && travel.value}
-									<TravelTimes travel={travel.value} compact {commute} onplace={showPlace} />
-								{:else if travel.id === selectedItem.listing.id && travel.failed}
-									<p class="small" role="alert">
-										{m.travel_failed()}
-										<button type="button" class="link" onclick={retryTravel}>
-											{m.autosave_retry()}
-										</button>
-									</p>
-								{:else}
-									<p class="muted small" role="status">{m.travel_loading()}</p>
-								{/if}
-							</div>
-						{/if}
 					{:else}
+						<!-- Always here, so a drag reveals the rest under it and moves nothing. -->
 						{@const { listing, result } = selectedItem}
 						<div class="peek" bind:clientHeight={peekHeight}>
 							<span class="peek-score">
@@ -995,24 +1020,53 @@
 								{/if}
 								{facts(listing)}
 							</p>
-							{#if kmOf.has(listing.id)}
-								<p class="peek-walk">{@render wayThere(listing, kmOf.get(listing.id)!)}</p>
+							{#if !large}{@render ways(listing)}{/if}
+						</div>
+						{#if expanded}
+							<ul class="map-selected">
+								{#key selectedItem.listing.id}
+									<ListingTag
+										item={selectedItem}
+										{view}
+										{timeZone}
+										{now}
+										{alertThreshold}
+										{incomeMultiple}
+										rest
+										breakdownOpen={breakdownFor === selectedItem.listing.id}
+										ontogglebreakdown={() =>
+											(breakdownFor =
+												breakdownFor === selectedItem?.listing.id
+													? ''
+													: (selectedItem?.listing.id ?? ''))}
+										onsaved={() => onsaved(selectedItem)}
+										onhidden={() => onhidden(selectedItem)}
+										onshown={() => onshown(selectedItem)}
+										{onfailed}
+									/>
+								{/key}
+							</ul>
+							<!-- Large text fills the sheet by itself: these wait until it is unfolded. -->
+							{#if large}
+								<div class="peek">{@render ways(listing)}</div>
 							{/if}
-							{#if places.length > 0}
-								{#if travel.id !== listing.id || (!travel.value && !travel.failed)}
-									<p class="peek-ways muted" role="status">{m.travel_loading()}</p>
-								{:else if travel.failed}
-									<p class="peek-ways" role="alert">
-										{m.travel_failed()}
-										<button type="button" class="link" onclick={retryTravel}>
-											{m.autosave_retry()}
-										</button>
-									</p>
-								{:else if shortWays}
-									<p class="peek-ways">
-										{travelModeLabel[commute.commute_mode]()}: {shortWays}
-									</p>
-								{/if}
+						{/if}
+					{/if}
+					<!-- In the phone's sheet the line above says that they load or failed. -->
+					{#if places.length > 0 && (wide || (expanded && travel.id === selected && travel.value))}
+						<div class="sheet-travel">
+							<h3 class="box-label">{m.travel_title()}</h3>
+							{#if travel.id === selectedItem.listing.id && travel.value}
+								<TravelTimes travel={travel.value} compact {commute} onplace={showPlace} />
+							{:else if travel.id === selectedItem.listing.id && travel.failed}
+								<p class="small" role="alert">
+									{m.travel_failed()}
+									<button type="button" class="link" onclick={retryTravel}>
+										{m.autosave_retry()}
+									</button>
+								</p>
+							{:else}
+								<p class="muted small" role="status">{m.travel_loading()}</p>
 							{/if}
 						</div>
 					{/if}
@@ -1033,10 +1087,18 @@
 							{@render turnOff()}
 						</div>
 					{/if}
-					<div class="near-head" class:tight>
+					<div class="near-head" class:tight data-sheet-handle={tight || undefined}>
 						<h2>{far ? m.map_near_far_head() : m.map_near_list()}</h2>
 						{#if tight && !large}
 							{@render turnOff()}
+						{/if}
+						{#if tight}
+							<!-- No room for the button with words: the grip has its name. -->
+							<Grip
+								tall={listOpen}
+								label={m.map_near_more()}
+								ontoggle={() => (listOpen = !listOpen)}
+							/>
 						{/if}
 					</div>
 					<ul class="near-rows" bind:this={nearList} {@attach holdsOrder}>
@@ -1360,12 +1422,17 @@
 		border: 1px solid var(--color-keyline);
 		border-radius: var(--radius);
 		padding: 0 0.4rem 0.4rem;
-		/* Only the tag's own height; a long one scrolls inside the sheet. */
+		/* Only its content's height; more than there is room for scrolls inside the sheet. */
 		max-height: calc(100dvh - 12.5rem - var(--app-tabs-height) - var(--tab-bar-height));
 		overflow-y: auto;
 		/* Scrolling the tag does not carry on into the page behind it. */
 		overscroll-behavior: contain;
 		animation: sheet-up 240ms cubic-bezier(0.16, 1, 0.3, 1);
+	}
+
+	/* With little room the tall sheet covers the map's own buttons, which are hidden then. */
+	.tight .sheet-card {
+		max-height: var(--sheet-room);
 	}
 
 	@keyframes sheet-up {
@@ -1511,8 +1578,32 @@
 		gap: 0.75rem;
 	}
 
+	/* The grip above the heading; the whole head drags. */
+	.near-head.tight {
+		position: relative;
+		padding-top: 1rem;
+		touch-action: none;
+		user-select: none;
+		-webkit-user-select: none;
+	}
+
+	.near-head.tight :global(.sheet-grip) {
+		position: absolute;
+		inset: 0 0 auto;
+		height: 2.75rem;
+	}
+
+	.near-head.tight :global(.sheet-grip)::before {
+		top: 0.6rem;
+	}
+
+	.near-head.tight .close {
+		position: relative;
+		z-index: 1;
+	}
+
 	.near-head.tight h2 {
-		margin: 0.5rem 0;
+		margin: 0.35rem 0;
 	}
 
 	/* However large the text, the sheet with the list leaves the top buttons and
@@ -1523,6 +1614,10 @@
 			overflow-y: auto;
 			overscroll-behavior: contain;
 			pointer-events: auto;
+		}
+
+		.map-panel.tight.grown {
+			max-height: calc(100% - 1rem);
 		}
 	}
 
@@ -1547,6 +1642,17 @@
 
 	.near-sheet.open .near-rows {
 		max-height: 42dvh;
+	}
+
+	.tight .near-sheet.open {
+		display: flex;
+		flex-direction: column;
+		max-height: var(--sheet-room);
+	}
+
+	.tight .near-sheet.open .near-rows {
+		min-height: 0;
+		max-height: none;
 	}
 
 	/* Under a finger the sheet has a height of its own, and the list fills it. */
@@ -1755,10 +1861,8 @@
 			pointer-events: auto;
 		}
 
-		.near-rows,
-		.near-sheet.open .near-rows {
-			max-height: none;
-			overflow: visible;
+		.map-panel.grown {
+			max-height: calc(100% - 1rem);
 		}
 	}
 

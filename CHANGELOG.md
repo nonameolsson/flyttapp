@@ -8,7 +8,9 @@ Datumen är dagen funktionen kom till main.
 
 Rutorna som kommer upp nedifrån följer nu fingret: dra uppåt för att se mer och nedåt för att få undan dem.
 
-Det gäller en vald bostad på kartan, listan över de närmaste bostäderna och Vikter och filter. Ett snabbt drag räcker. Listan över de närmaste blir lägre men försvinner inte, den stänger du av med Stäng av. Knapparna finns kvar.
+Det gäller en vald bostad på kartan, listan över de närmaste bostäderna och Vikter och filter. När knappen Stäng eller Klar tänds försvinner rutan om du släpper. En hög ruta blir först låg, så att du inte stänger den av misstag. Listan över de närmaste stänger du av med Stäng av. Alla knappar finns kvar.
+
+En vald bostad visar nu mer under det du redan ser, i stället för att byta innehåll, och Klar finns även längst ned när Vikter och filter är hög.
 
 Spec: 7.8, 7.2.
 

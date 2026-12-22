@@ -4,13 +4,17 @@ import type { Attachment } from 'svelte/attachments';
 /**
  * Dragging the phone's bottom sheets (spec 7.2, 7.8): the sheet follows the
  * finger up to its tall height and down until it is put away, and comes to
- * rest at the nearest of the two, or where a flick sent it.
+ * rest at the nearest of the two, or where a flick sent it. A tall sheet folds
+ * first: putting it away takes a second pull.
  *
  * The bar at the top, marked `data-sheet-handle`, always drags (with
  * `touch-action: none` in the page's CSS). The rest of the sheet does when a
  * scroll would do nothing: down from the top of what scrolls, or up where
  * nothing scrolls. A mouse can drag the bar. Every drag has a button that
  * does the same.
+ *
+ * `data-closing` is on the sheet while letting go would put it away, and
+ * `data-past` while one that can't be is pulled below its low height.
  */
 
 /** How far the finger moves before it is a drag or not. */
@@ -20,13 +24,12 @@ const FLICK_SPEED = 0.5;
 const FLICK_MS = 80;
 /** A flick shorter than this was a tap that slipped. */
 const FLICK_DISTANCE = 24;
-/** How far past a stop a flick may be and still rest there. */
-const RUN_PAST = 48;
 /** How far a sheet gives past its last stop. */
 const GIVE = 16;
-
-/** The least there is between low and tall in a panel with little room. */
-const SHORT_WAY = 80;
+/** How far down a low sheet is pulled before letting go puts it away. */
+const CLOSE_DISTANCE = 120;
+/** How far below its low height a sheet is pulled before `data-past`. */
+const PAST = 24;
 
 const SETTLE_MS = 240;
 const AWAY_MS = 160;
@@ -48,11 +51,15 @@ export function held(height: number, stops: number[]): number {
 	return height;
 }
 
+/** The height at which a sheet goes away when let go: a third of it, or less of a high one. */
+export function closesAt(low: number): number {
+	return low - Math.min(CLOSE_DISTANCE, low / 3);
+}
+
 /**
- * The height a sheet dragged from `from` and let go at `height` rests at.
- * `speed` is upwards, in pixels per millisecond: a flick goes on to the next
- * stop that way, anything slower to the nearest. A flick that has just run past
- * a stop still rests there, so that a tall sheet folds before it goes away.
+ * The height a sheet dragged from `from` and let go at `height` rests at, 0
+ * being put away. `speed` is upwards, in pixels per millisecond: a flick goes
+ * on to the next stop that way, anything slower to the nearest.
  */
 export function restAt(height: number, speed: number, from: number, stops: number[]): number {
 	const sorted = [...stops].sort((a, b) => a - b);
@@ -60,15 +67,11 @@ export function restAt(height: number, speed: number, from: number, stops: numbe
 	if (Math.abs(speed) >= FLICK_SPEED && Math.abs(moved) >= FLICK_DISTANCE) {
 		const up = speed > 0;
 		// A flick back the way it came returns to the nearest stop that way.
-		const onwards = up === moved > 0;
-		const ahead = (stop: number) => {
-			const over = up ? stop - height : height - stop;
-			if (!onwards) return over > 0;
-			return over > -RUN_PAST && (up ? stop > from : stop < from);
-		};
-		const next = up ? sorted.find(ahead) : sorted.findLast(ahead);
+		const start = up === moved > 0 ? from : height;
+		const next = up ? sorted.find((stop) => stop > start) : sorted.findLast((stop) => stop < start);
 		return next ?? (up ? sorted.at(-1)! : sorted[0]);
 	}
+	if (sorted[0] === 0 && height < sorted[1]) return height <= closesAt(sorted[1]) ? 0 : sorted[1];
 	return sorted.reduce((best, stop) =>
 		Math.abs(stop - height) < Math.abs(best - height) ? stop : best
 	);
@@ -80,10 +83,12 @@ type SheetOptions = {
 	tall: () => boolean;
 	/** Makes the sheet tall or low. Its height may only depend on this. */
 	setTall: (tall: boolean) => void;
-	/** The low height, for a sheet whose low content is another one. Else it is measured. */
+	/** The low height, where it is known. Else it is measured. */
 	low?: () => number;
 	/** Puts the sheet away. Without it the low sheet stays where it is. */
 	onclose?: () => void;
+	/** Pulling up what scrolls makes a low sheet tall before anything scrolls. */
+	growsFirst?: boolean;
 	/** The sheet is being moved, or has come to rest. */
 	onmoving?: (moving: boolean) => void;
 };
@@ -111,17 +116,11 @@ export function draggableSheet(options: SheetOptions): Attachment<HTMLElement> {
 		let release: (() => void) | null = null;
 
 		const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-		/**
-		 * The tall height to drag to. Where there is so little room that the tall
-		 * sheet is no higher than the low one, only scrolling, the finger still has
-		 * a short way to go.
-		 */
+		/** The tall height, or all the room there is in a panel that scrolls. */
 		function reach(): number {
 			const panel = sheet.parentElement;
 			const room = panel && scrolls(panel) ? panel.clientHeight : Infinity;
-			const tall = Math.min(sheet.offsetHeight, room);
-			const cut = sheet.offsetHeight > room || sheet.scrollHeight > sheet.clientHeight;
-			return cut && tall - low < FLICK_DISTANCE ? low + SHORT_WAY : tall;
+			return Math.min(sheet.offsetHeight, room);
 		}
 
 		/** The sheet's own height when tall or low, whatever it is drawn at now. */
@@ -136,8 +135,8 @@ export function draggableSheet(options: SheetOptions): Attachment<HTMLElement> {
 			return measured;
 		}
 
-		/** Where it can rest, 0 being put away. */
-		const stops = () => [...(options.onclose ? [0] : []), low, high ?? low];
+		/** Where it can rest. A tall sheet folds, and is put away from there. */
+		const stops = () => [...(options.onclose && from <= low ? [0] : []), low, high ?? low];
 
 		function draw(next: number) {
 			height = next;
@@ -155,13 +154,15 @@ export function draggableSheet(options: SheetOptions): Attachment<HTMLElement> {
 			if (high !== low && options.tall() !== height > low) {
 				flushSync(() => options.setTall(height > low));
 			}
+			sheet.toggleAttribute('data-closing', stops()[0] === 0 && height <= closesAt(low));
+			sheet.toggleAttribute('data-past', !options.onclose && next < low - PAST);
 			sheet.style.maxHeight = 'none';
 			sheet.style.height = `${Math.max(height, low)}px`;
 			sheet.style.translate = height < low ? `0 ${low - height}px` : '';
 		}
 
 		function clear() {
-			sheet.removeAttribute('data-dragged');
+			for (const mark of ['data-dragged', 'data-closing', 'data-past']) sheet.removeAttribute(mark);
 			for (const property of ['height', 'max-height', 'translate', 'transition']) {
 				sheet.style.removeProperty(property);
 			}
@@ -169,6 +170,8 @@ export function draggableSheet(options: SheetOptions): Attachment<HTMLElement> {
 		}
 
 		function settle(to: number) {
+			sheet.toggleAttribute('data-closing', to === 0);
+			sheet.removeAttribute('data-past');
 			const before = { height: sheet.style.height, translate: sheet.style.translate || '0 0' };
 			const after = {
 				height: `${Math.max(to, low)}px`,
@@ -206,9 +209,9 @@ export function draggableSheet(options: SheetOptions): Attachment<HTMLElement> {
 				el && el !== sheet.parentElement?.parentElement;
 				el = el.parentElement
 			) {
-				if (el.scrollTop > 0) return false;
+				if (down && el.scrollTop > 0) return false;
 				if (down || el.scrollHeight <= el.clientHeight) continue;
-				if (scrolls(el)) return false;
+				if (scrolls(el) && !(options.growsFirst && !options.tall())) return false;
 			}
 			return down ? options.tall() || Boolean(options.onclose) : !options.tall();
 		}

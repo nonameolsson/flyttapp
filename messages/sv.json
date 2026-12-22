@@ -1541,6 +1541,7 @@
 	"map_place_from": "{time} från {name}",
 	"map_sheet_more": "Visa mer",
 	"map_sheet_less": "Visa mindre",
+	"map_score_why": "Så räknas poängen",
 	"map_order": "Ordna efter",
 	"map_order_score": "Poäng",
 	"map_order_place": "Närmast {name}",

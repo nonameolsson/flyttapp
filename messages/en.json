@@ -1541,6 +1541,7 @@
 	"map_place_from": "{time} from {name}",
 	"map_sheet_more": "Show more",
 	"map_sheet_less": "Show less",
+	"map_score_why": "How the score adds up",
 	"map_order": "Order by",
 	"map_order_score": "Score",
 	"map_order_place": "Closest to {name}",
