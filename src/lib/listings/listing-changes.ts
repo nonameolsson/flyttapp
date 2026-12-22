@@ -25,6 +25,9 @@ export type ListingState = {
 
 export const listingChanges = new Optimistic<ListingState>();
 
+/** A listing's last application day (YYYY-MM-DD), by listing id. */
+export const lastDayChanges = new Optimistic<string | null>();
+
 /** One status change: its row until the server's is loaded, and what an undo goes back to. */
 export type StatusStep = {
 	row: StatusRow;

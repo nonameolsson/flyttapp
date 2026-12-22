@@ -3,7 +3,14 @@
 	// their own, and once both have, the card shows where they agree. The
 	// database hides the other member's values until this member has rated.
 	import { enhance } from '$app/forms';
-	import { confirmed } from '#lib/optimistic/optimistic.svelte.ts';
+	import type { SubmitFunction } from '$app/forms';
+	import {
+		ratingChanges,
+		removeRating,
+		setRating,
+		unsavedRatings
+	} from '#lib/listings/rating-changes.ts';
+	import { confirmed, refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatNumber } from '#lib/listings/labels.ts';
@@ -12,6 +19,7 @@
 		MAX_RATING_COMMENT,
 		RATING_ASPECTS,
 		RATING_STEPS,
+		parseRatingForm,
 		ratingLabel,
 		ratingValues,
 		type AspectAgreement,
@@ -20,24 +28,46 @@
 	} from '#lib/ratings.ts';
 
 	type Props = {
+		listingId: string;
+		userId: string;
+		/** The listing's name, for a failure said on another page. */
+		name: string;
+		/** With the member's own rating as they left it, also before it is saved. */
 		ratings: ListingRatings;
 		/** The other member's name, or null in a household of one. */
 		otherName: string | null;
 		/** Shown at the top of the page after the viewing: "How was the viewing?" */
 		prompt?: boolean;
-		error?: 'empty' | 'invalid' | 'personnummer' | null;
+		error?: Problem | null;
 		saved?: boolean;
 	};
 
-	let { ratings, otherName, prompt = false, error = null, saved = false }: Props = $props();
+	type Problem = 'empty' | 'invalid' | 'personnummer';
+
+	let {
+		listingId,
+		userId,
+		name,
+		ratings,
+		otherName,
+		prompt = false,
+		error = null,
+		saved = false
+	}: Props = $props();
 
 	let mine = $derived(ratings.mine);
 	let other = $derived(ratings.other);
 	let both = $derived(Boolean(mine && other?.revealed));
-	let editing = $state(false);
-	let showForm = $derived(!mine || editing);
+	/** A rating that could not be saved, back in the form. */
+	let unsaved = $derived(unsavedRatings.get(listingId));
+	// By listing: the card stays when the page goes on to the next one.
+	let editingFor = $state<string | null>(null);
+	let savedFor = $state<string | null>(null);
+	let problem = $state<{ listingId: string; reason: Problem } | null>(null);
+	let shownProblem = $derived(problem?.listingId === listingId ? problem.reason : error);
+	let showForm = $derived(!mine || editingFor === listingId || unsaved !== undefined);
 
-	let initial = $derived(ratingValues(mine ?? {}));
+	let initial = $derived(ratingValues(unsaved ?? mine ?? {}));
 	let detailsOpen = $derived(RATING_ASPECTS.some((aspect) => initial[aspect] !== null));
 	let result = $derived(
 		both && mine && other ? agreement(ratingValues(mine), ratingValues(other)) : null
@@ -54,6 +84,67 @@
 
 	function value(n: number | null): string {
 		return n === null ? '–' : String(n);
+	}
+
+	let card = $state<HTMLElement>();
+	const focusOn = (selector: string) => refocus(() => card?.querySelector<HTMLElement>(selector));
+
+	/** The member's own rating shows at the tap; the comparison comes with the reload. */
+	const rate: SubmitFunction = (input) => {
+		const parsed = parseRatingForm(input.formData);
+		if (!parsed.ok) {
+			problem = { listingId, reason: parsed.reason };
+			return input.cancel();
+		}
+		const id = listingId;
+		const text = m.rating_save_failed_for({ name });
+		return ratingChanges.submit({
+			key: id,
+			change: () => setRating(id, userId, parsed.rating),
+			onstart: () => {
+				problem = null;
+				editingFor = null;
+				savedFor = id;
+				unsavedRatings.delete(id);
+				void focusOn('.edit');
+			},
+			onfailed: () => {
+				savedFor = null;
+				unsavedRatings.set(id, parsed.rating);
+				void focusOn("button[type='submit']");
+			},
+			failed: () => text
+		})(input);
+	};
+
+	const remove: SubmitFunction = (input) => {
+		// Save turned into this button under the finger.
+		if (sameTap()) return input.cancel();
+		const failedText = m.save_failed_for({ name });
+		return confirmed(
+			() => m.rating_delete_confirm(),
+			ratingChanges.submit({
+				key: listingId,
+				change: () => removeRating,
+				onstart: () => {
+					problem = null;
+					savedFor = null;
+				},
+				failed: () => failedText
+			})
+		)(input);
+	};
+
+	function edit() {
+		if (sameTap()) return;
+		savedFor = null;
+		editingFor = listingId;
+	}
+
+	function cancelEdit() {
+		editingFor = null;
+		problem = null;
+		unsavedRatings.delete(listingId);
 	}
 
 	const errorText = {
@@ -93,7 +184,7 @@
 	</fieldset>
 {/snippet}
 
-<div class="rating-card" class:prompt>
+<div class="rating-card" class:prompt bind:this={card}>
 	<h3>{prompt ? m.rating_prompt_title() : m.rating_title()}</h3>
 
 	{#if showForm}
@@ -106,16 +197,7 @@
 				{m.rating_other_rated_hint()}
 			</p>
 		{/if}
-		<form
-			method="POST"
-			action="?/rate"
-			class="rating-form"
-			use:enhance={() =>
-				async ({ result: actionResult, update }) => {
-					await update({ reset: false });
-					if (actionResult.type === 'success') editing = false;
-				}}
-		>
+		<form method="POST" action="?/rate" class="rating-form" use:enhance={rate}>
 			{@render steps('overall')}
 			<p class="muted small scale">{m.rating_scale_hint()}</p>
 			<details class="aspects" open={detailsOpen}>
@@ -127,21 +209,28 @@
 			<label class="comment">
 				{m.rating_comment()}
 				<textarea name="comment" rows="2" maxlength={MAX_RATING_COMMENT}
-					>{mine?.comment ?? ''}</textarea
+					>{(unsaved ?? mine)?.comment ?? ''}</textarea
 				>
 			</label>
 			<div class="actions">
 				<button type="submit">{m.rating_save()}</button>
-				{#if editing}
-					<button type="button" class="link" onclick={() => (editing = false)}>
+				{#if mine}
+					<button type="button" class="link" onclick={cancelEdit}>
 						{m.rating_cancel()}
 					</button>
 				{/if}
 			</div>
-			{#if error}<p class="error" role="alert">{errorText[error]()}</p>{/if}
+			{#if shownProblem}
+				<p class="error" role="alert">{errorText[shownProblem]()}</p>
+			{:else if unsaved}
+				<!-- Read out by the slip that says the same. -->
+				<p class="error">{errorText.invalid()}</p>
+			{/if}
 		</form>
 	{:else if mine}
-		{#if saved}<p class="success small" role="status">{m.rating_saved()}</p>{/if}
+		{#if saved || savedFor === listingId}<p class="success small" role="status">
+				{m.rating_saved()}
+			</p>{/if}
 		{#if result && other}
 			<!-- Both have rated: overall side by side, then where you agree and differ. -->
 			<table class="agreement">
@@ -205,19 +294,18 @@
 					? m.rating_mine({ overall: mine.overall })
 					: m.rating_mine_no_overall()}
 			</p>
-			{#if otherName}
+			{#if other}
+				<!-- Hidden until this member's rating is saved: only the database has it. -->
+				<p class="muted small" role="status">{m.rating_other_loading({ name: otherLabel })}</p>
+			{:else if otherName}
 				<p class="muted small">{m.rating_other_waiting({ name: otherName })}</p>
 			{/if}
 		{/if}
 		<div class="actions">
-			<button type="button" class="link" onclick={() => (editing = true)}>
+			<button type="button" class="link edit" onclick={edit}>
 				{m.rating_edit()}
 			</button>
-			<form
-				method="POST"
-				action="?/deleteRating"
-				use:enhance={confirmed(() => m.rating_delete_confirm())}
-			>
+			<form method="POST" action="?/deleteRating" use:enhance={remove}>
 				<button type="submit" class="link">{m.rating_delete()}</button>
 			</form>
 		</div>
