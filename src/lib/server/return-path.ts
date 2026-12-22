@@ -29,6 +29,11 @@ export function rememberReturnPath(cookies: Cookies, url: URL): void {
 	else if (url.pathname === '/listings/new' && sharedListing(url.searchParams))
 		path = `${url.pathname}${url.search}`;
 	else return;
+	rememberPath(cookies, path);
+}
+
+/** Remembers one of the app's own addresses, in place of any other. */
+export function rememberPath(cookies: Cookies, path: string): void {
 	const value = deflateRawSync(path).toString('base64url');
 	// Too long even compressed: signing in then lands on the feed, as before.
 	if (value.length > MAX_COOKIE_CHARS) return;

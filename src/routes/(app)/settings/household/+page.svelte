@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { tick } from 'svelte';
+	import InvitationCard from '#lib/household/InvitationCard.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
@@ -28,6 +30,21 @@
 		};
 	}
 
+	/** What came of adding someone, below the seats. */
+	let outcome = $state<HTMLElement>();
+
+	/** Adding someone takes the form away with the focus in it: go on from what came of it. */
+	const inviting: SubmitFunction = (input) => {
+		const done = submitting('invite')(input);
+		return async (answer) => {
+			await (
+				await done
+			)?.(answer);
+			await tick();
+			if (!input.formElement.isConnected) outcome?.focus();
+		};
+	};
+
 	const renameOpen = $derived(Boolean(form && 'renameError' in form && form.renameError));
 	const leaveOpen = $derived(Boolean(form && 'leaveError' in form && form.leaveError));
 	/** The last member can leave only by deleting the household. */
@@ -54,6 +71,18 @@
 </svelte:head>
 
 <h1>{m.household_title()}</h1>
+
+{#if data.invitation}
+	<InvitationCard
+		invitation={data.invitation}
+		currentHousehold={data.household.name}
+		error={form && 'invitationError' in form ? form.invitationError : null}
+	/>
+{:else if form && 'invitationError' in form && form.invitationError}
+	<p class="error" role="alert">{form.invitationError}</p>
+{:else if form && 'invitationDeclined' in form}
+	<p class="success" role="status">{m.invitation_declined()}</p>
+{/if}
 
 <section class="manifest" aria-labelledby="household-name">
 	<header class="manifest-head">
@@ -103,11 +132,14 @@
 									member.email
 								)}{/if}
 						</p>
-						{#if isYou}<span class="stamp status">{m.household_you()}</span>{/if}
+						{#if isYou}<span class="stamp status">{m.household_you()}</span>
+						{:else if member.waitingSince}
+							<span class="stamp status">{m.household_waiting()}</span>
+						{/if}
 					</div>
 					{#if member.display_name}
 						<p class="seat-meta email">{@render email(member.email)}</p>
-					{:else}
+					{:else if !member.waitingSince}
 						<p class="seat-meta">
 							<span class="badge muted">{m.household_no_name()}</span>
 							{#if isYou}
@@ -115,7 +147,56 @@
 							{/if}
 						</p>
 					{/if}
-					{#if !isYou}
+					{#if member.waitingSince}
+						<p class="seat-meta">
+							{m.household_invited()}
+							<span class="carbon">{formatDate(member.waitingSince)}</span>
+						</p>
+						<p class="seat-note">{m.household_waiting_note()}</p>
+						<div class="seat-actions">
+							<form
+								method="POST"
+								action="?/resend"
+								use:enhance={submitting(`resend-${member.id}`)}
+								class="inline"
+							>
+								<input type="hidden" name="id" value={member.id} />
+								<button
+									type="submit"
+									class="link seat-action"
+									aria-label={m.household_resend_to({ email: member.email })}
+									disabled={pending === `resend-${member.id}`}
+								>
+									{pending === `resend-${member.id}` ? m.household_sending() : m.household_resend()}
+								</button>
+							</form>
+							<form
+								method="POST"
+								action="?/withdraw"
+								use:enhance={submitting(`withdraw-${member.id}`)}
+								class="inline"
+							>
+								<input type="hidden" name="id" value={member.id} />
+								<button
+									type="submit"
+									class="link seat-action"
+									aria-label={m.household_cancel_invitation_to({ email: member.email })}
+									disabled={pending === `withdraw-${member.id}`}
+								>
+									{pending === `withdraw-${member.id}`
+										? m.household_cancelling()
+										: m.household_cancel_invitation()}
+								</button>
+							</form>
+						</div>
+						{#if form && 'waitingId' in form && form.waitingId === member.id}
+							{#if 'waitingError' in form}
+								<p class="error" role="alert">{form.waitingError}</p>
+							{:else if 'waitingSent' in form}
+								<p class="success" role="status">{form.waitingSent}</p>
+							{/if}
+						{/if}
+					{:else if !isYou}
 						{@const name = member.display_name || member.email}
 						<form
 							method="POST"
@@ -159,7 +240,9 @@
 						<span class="carbon">{formatDate(invitation.created_at)}</span>
 					</p>
 					{#if form?.inviteSuccess}
-						<p role="status" class="success">{form.inviteSuccess}</p>
+						<p role="status" class="success" tabindex="-1" bind:this={outcome}>
+							{form.inviteSuccess}
+						</p>
 					{/if}
 					<p class="seat-note">{m.household_pending_note()}</p>
 					<form
@@ -196,7 +279,7 @@
 				<div class="seat-body">
 					<p class="seat-name">{m.household_open_seat()}</p>
 					<p class="seat-note">{m.household_invite_intro()}</p>
-					<form method="POST" action="?/invite" use:enhance={submitting('invite')}>
+					<form method="POST" action="?/invite" use:enhance={inviting}>
 						<label>
 							{m.household_invite_email_label()}
 							<input
@@ -221,13 +304,23 @@
 		{/if}
 	</ol>
 
+	{#if form?.inviteWarning}
+		<p role="alert" class="error manifest-foot" tabindex="-1" bind:this={outcome}>
+			{form.inviteWarning}
+		</p>
+	{/if}
 	{#if form?.inviteSuccess && data.invitations.length === 0}
-		<p role="status" class="success manifest-foot">{form.inviteSuccess}</p>
+		<p role="status" class="success manifest-foot" tabindex="-1" bind:this={outcome}>
+			{form.inviteSuccess}
+		</p>
 	{/if}
 	{#if form && 'cancelledEmail' in form && form.cancelledEmail}
 		<p role="status" class="success manifest-foot">
 			{m.household_invitation_cancelled({ email: form.cancelledEmail })}
 		</p>
+	{/if}
+	{#if form && 'withdrawn' in form && form.withdrawn}
+		<p role="status" class="success manifest-foot">{form.withdrawn}</p>
 	{/if}
 	{#if form && 'removed' in form && form.removed}
 		<p role="status" class="success manifest-foot">{m.household_member_removed()}</p>
@@ -262,3 +355,11 @@
 		</form>
 	</details>
 </section>
+
+<style>
+	.seat-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1.25rem;
+	}
+</style>

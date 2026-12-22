@@ -187,15 +187,25 @@ export type AdminAccount = {
 	left_household_at: string | null;
 };
 
+/** An invitation the signed-in user can answer (public.my_household_invitation()). */
+export type HouseholdInvitationToMe = {
+	id: string;
+	household_name: string;
+	invited_by_name: string | null;
+	/** The user is alone in their household: accepting deletes it. */
+	deletes_household: boolean;
+};
+
 /**
  * A waiting invitation (public.admin_invitations(), issue #116): an open
- * invitation row, or a member whose account was created by the invitation
+ * invitation row, one that someone with a household of their own answers in
+ * the app ('asked'), or a member whose account was created by the invitation
  * and has never signed in.
  */
 export type AdminInvitation = {
 	household_id: string;
 	email: string;
-	kind: 'invitation' | 'account';
+	kind: 'invitation' | 'asked' | 'account';
 	user_id: string | null;
 	/** When the latest invitation email went out. */
 	sent_at: string;
@@ -1323,7 +1333,25 @@ export type Database = {
 			};
 			invite_household_member: {
 				Args: { p_email: string };
-				Returns: 'invited' | 'joined';
+				Returns: 'invited' | 'joined' | 'asked';
+			};
+			/** Members of the household who have never signed in (spec 7.1). */
+			household_waiting_members: {
+				Args: never;
+				Returns: { user_id: string; sent_at: string }[];
+			};
+			/** The open invitation to the signed-in user's address: none or one row. */
+			my_household_invitation: {
+				Args: never;
+				Returns: HouseholdInvitationToMe[];
+			};
+			accept_household_invitation: {
+				Args: { p_id: string; p_delete_household?: boolean };
+				Returns: undefined;
+			};
+			decline_household_invitation: {
+				Args: { p_id: string };
+				Returns: undefined;
 			};
 			remove_household_member: {
 				Args: { p_user_id: string };

@@ -20,7 +20,12 @@ import { m } from '#lib/paraglide/messages.js';
 import { parseSearchForm, SETTINGS_LIMITS } from '#lib/preferences.ts';
 import { deleteAccount } from '#lib/server/account.ts';
 import { describeAction, describeAvailable } from '#lib/server/describe-wishes.ts';
-import { notifyHouseholdChange } from '#lib/server/household.ts';
+import {
+	acceptInvitation,
+	declineInvitation,
+	myInvitation,
+	notifyHouseholdChange
+} from '#lib/server/household.ts';
 import { inviteMember } from '#lib/server/invite.ts';
 import { loadLandlords } from '#lib/server/landlords.ts';
 import { parseTownId, townFromRow } from '#lib/towns.ts';
@@ -122,8 +127,9 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 			household: null,
 			areas: [] as string[],
 			rentMax: null,
-			members: [] as { name: string; self: boolean }[],
+			members: [] as { name: string; self: boolean; waiting: boolean }[],
 			pendingInvite: null,
+			invitation: await myInvitation(locals),
 			listings: 0,
 			preferences: null,
 			catalog: [],
@@ -132,34 +138,46 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 		};
 	}
 
-	const [household, areas, preferences, members, invitations, listings, catalog, describe] =
-		await Promise.all([
-			locals.supabase
-				.from('household')
-				.select('name, areas_changed_at, areas_fetched_at')
-				.eq('id', profile.household_id)
-				.single(),
-			locals.supabase.from('search_area').select('name, qasa_area, landlords').order('created_at'),
-			locals.supabase
-				.from('user_preferences')
-				.select('rent_max, rooms_min, target_move_in')
-				.eq('user_id', locals.user!.id)
-				.single(),
-			locals.supabase.from('profile').select('id, email, display_name').order('created_at'),
-			locals.supabase
-				.from('household_invitation')
-				.select('email')
-				.is('accepted_at', null)
-				.order('created_at', { ascending: false })
-				.limit(1),
-			// Live listings, so the town's tag can say how many were found.
-			locals.supabase
-				.from('listing')
-				.select('id', { count: 'exact', head: true })
-				.is('removed_at', null),
-			step === 'town' ? loadLandlords(locals.supabase) : Promise.resolve([]),
-			step === 'home' ? describeAvailable(locals) : Promise.resolve(false)
-		]);
+	const [
+		household,
+		areas,
+		preferences,
+		members,
+		invitations,
+		listings,
+		catalog,
+		describe,
+		waiting
+	] = await Promise.all([
+		locals.supabase
+			.from('household')
+			.select('name, areas_changed_at, areas_fetched_at')
+			.eq('id', profile.household_id)
+			.single(),
+		locals.supabase.from('search_area').select('name, qasa_area, landlords').order('created_at'),
+		locals.supabase
+			.from('user_preferences')
+			.select('rent_max, rooms_min, target_move_in')
+			.eq('user_id', locals.user!.id)
+			.single(),
+		locals.supabase.from('profile').select('id, email, display_name').order('created_at'),
+		locals.supabase
+			.from('household_invitation')
+			.select('email')
+			.is('accepted_at', null)
+			.order('created_at', { ascending: false })
+			.limit(1),
+		// Live listings, so the town's tag can say how many were found.
+		locals.supabase
+			.from('listing')
+			.select('id', { count: 'exact', head: true })
+			.is('removed_at', null),
+		step === 'town' ? loadLandlords(locals.supabase) : Promise.resolve([]),
+		step === 'home' ? describeAvailable(locals) : Promise.resolve(false),
+		step === 'invite'
+			? locals.supabase.rpc('household_waiting_members').then(({ data }) => data ?? [])
+			: Promise.resolve([])
+	]);
 	if (!household.data) error(500, 'Household missing');
 
 	// What the first area fetches now, so the town step can say so before
@@ -180,9 +198,11 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 		rentMax: preferences.data?.rent_max ?? null,
 		members: (members.data ?? []).map((p) => ({
 			name: p.display_name?.trim() || p.email,
-			self: p.id === locals.user!.id
+			self: p.id === locals.user!.id,
+			waiting: waiting.some((w) => w.user_id === p.id)
 		})),
 		pendingInvite: invitations.data?.[0]?.email ?? null,
+		invitation: null,
 		listings: listings.count ?? 0,
 		preferences: preferences.data,
 		catalog: catalog.map((l) => ({
@@ -373,8 +393,24 @@ export const actions: Actions = {
 		const email = formText(await event.request.formData(), 'email').toLowerCase();
 		const result = await inviteMember(event.locals, email, event.url.origin);
 		if (!result.ok) return fail(result.status, { values: { email }, error: result.message });
+		// They are in, but do not know it: stay on the step, which says so (the form's
+		// address names the step, or the wizard would open its first unanswered one).
+		if (result.emailFailed) return { emailWarning: result.message };
 		const profile = await loadProfile(event.locals);
 		onward(await wizardState(event.locals, profile), 'invite');
+	},
+
+	/** Joins the household that invited someone who has none (spec 7.1). */
+	acceptInvitation: async ({ request, locals }) => {
+		const result = await acceptInvitation(locals, await request.formData());
+		if (!result.ok) return fail(400, { invitationError: result.message });
+		redirect(303, '/onboarding');
+	},
+
+	declineInvitation: async ({ request, locals }) => {
+		const result = await declineInvitation(locals, await request.formData());
+		if (!result.ok) return fail(400, { invitationError: result.message });
+		redirect(303, '/onboarding');
 	},
 
 	/**

@@ -1487,6 +1487,12 @@ legend {
 	color: var(--color-success);
 }
 
+/* Messages often name an address, which has nowhere else to break. */
+.error,
+.success {
+	overflow-wrap: break-word;
+}
+
 ul {
 	padding-left: 1.25rem;
 }

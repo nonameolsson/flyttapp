@@ -2,13 +2,47 @@ import { fail, redirect } from '@sveltejs/kit';
 import { formText } from '#lib/form.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { setLocaleCookie } from '#lib/server/locale.ts';
-import { takeReturnPath } from '#lib/server/return-path.ts';
-import type { Actions, PageServerLoad } from './$types';
+import { rememberPath, takeReturnPath } from '#lib/server/return-path.ts';
+import { NEW_PASSWORD_PATH } from '#lib/password.ts';
+import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 function readEmail(form: FormData): string {
 	return formText(form, 'email').toLowerCase();
+}
+
+/** Emails a sign-in link to someone who has an account. */
+async function sendLink({ request, locals, url }: RequestEvent) {
+	const email = readEmail(await request.formData());
+	if (!EMAIL_PATTERN.test(email)) {
+		return fail(400, { email, error: m.error_invalid_email() });
+	}
+
+	const { error } = await locals.supabase.auth.signInWithOtp({
+		email,
+		options: {
+			// Accounts are invite-only (spec 2, 7.1): never create one here.
+			shouldCreateUser: false,
+			emailRedirectTo: `${url.origin}/auth/confirm`
+		}
+	});
+
+	if (error) {
+		console.error('Sending sign-in email failed', error.code, error.message);
+		const notInvited = error.code === 'otp_disabled' || /signups? not allowed/i.test(error.message);
+		const rateLimited = error.code === 'over_email_send_rate_limit' || error.status === 429;
+		return fail(400, {
+			email,
+			error: notInvited
+				? m.login_not_invited()
+				: rateLimited
+					? m.login_error_rate_limit()
+					: m.login_error_send()
+		});
+	}
+
+	return { sent: true, email };
 }
 
 export const load: PageServerLoad = ({ url }) => ({
@@ -18,37 +52,17 @@ export const load: PageServerLoad = ({ url }) => ({
 
 export const actions: Actions = {
 	// Sends a magic link email that also contains a one-time code.
-	send: async ({ request, locals, url }) => {
-		const email = readEmail(await request.formData());
-		if (!EMAIL_PATTERN.test(email)) {
-			return fail(400, { email, error: m.error_invalid_email() });
+	send: sendLink,
+
+	// "Forgot password?": the same email, and signing in with it leads to
+	// where a new password is chosen (spec 7.1).
+	forgot: async (event) => {
+		const result = await sendLink(event);
+		if ('sent' in result) {
+			rememberPath(event.cookies, NEW_PASSWORD_PATH);
+			return { ...result, forgot: true };
 		}
-
-		const { error } = await locals.supabase.auth.signInWithOtp({
-			email,
-			options: {
-				// Accounts are invite-only (spec 2, 7.1): never create one here.
-				shouldCreateUser: false,
-				emailRedirectTo: `${url.origin}/auth/confirm`
-			}
-		});
-
-		if (error) {
-			console.error('Sending sign-in email failed', error.code, error.message);
-			const notInvited =
-				error.code === 'otp_disabled' || /signups? not allowed/i.test(error.message);
-			const rateLimited = error.code === 'over_email_send_rate_limit' || error.status === 429;
-			return fail(400, {
-				email,
-				error: notInvited
-					? m.login_not_invited()
-					: rateLimited
-						? m.login_error_rate_limit()
-						: m.login_error_send()
-			});
-		}
-
-		return { sent: true, email };
+		return result;
 	},
 
 	// Signs in with the member's own password, if they have set one (spec 7.1).

@@ -50,6 +50,42 @@ export function memberLeftNotice(
 	};
 }
 
+/** The in-app notification for the inviter when the invited person accepts. */
+export function memberJoinedNotice(
+	name: string | null,
+	language: Language
+): { title: string; body: string; url: string } {
+	const locale = { locale: language };
+	const known = name?.trim();
+	return {
+		title: known
+			? m.member_joined_title({ name: known }, locale)
+			: m.member_joined_title_unnamed({}, locale),
+		body: m.member_joined_body({}, locale),
+		url: MEMBERS_URL
+	};
+}
+
+/**
+ * The in-app notification for someone with a household of their own who is
+ * invited to another (spec 7.1). They answer on the Members page.
+ */
+export function invitedNotice(
+	inviterName: string | null,
+	household: string,
+	language: Language
+): { title: string; body: string; url: string } {
+	const locale = { locale: language };
+	const name = inviterName?.trim();
+	return {
+		title: name
+			? m.invitation_title({ name, household }, locale)
+			: m.invitation_title_unnamed({ household }, locale),
+		body: m.invitation_notice_body({}, locale),
+		url: MEMBERS_URL
+	};
+}
+
 /** What a replay of the setup steps changed for both members. */
 export type HouseholdChange = 'name' | 'town';
 
