@@ -12,6 +12,14 @@ Notisen säger vem som gjorde vad och öppnar bostaden. Den kommer ungefär en h
 
 Spec: 7.4, 7.3.
 
+## 2026-12-22 — Improved — Restiden visar ditt eget färdsätt först
+
+Räknar du med restid i poängen visas nu ditt eget färdsätt först på varje bostad, och du ser när en plats ligger över din maxtid.
+
+Poängen säger vilka platser den bygger på och när någon restid fortfarande söks. Under Sökning > Platser kan du ändra namn och adress på en plats, ångra om du tar bort fel, och ställa in hur mycket restiden väger. Inställningarna sparas direkt.
+
+Spec: 6, 7.8.
+
 ## 2026-12-22 — Added — Dra för att uppdatera
 
 Dra nedåt högst upp bland bostäderna i den installerade appen, så hämtas det senaste direkt.

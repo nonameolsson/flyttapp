@@ -1,40 +1,105 @@
 <script lang="ts">
-	import { enhance, type SubmitFunction } from '$app/forms';
-	import { confirmed, Optimistic } from '#lib/optimistic/optimistic.svelte.ts';
+	import { deserialize, enhance, type SubmitFunction } from '$app/forms';
+	import { resolve } from '$app/paths';
+	import { onDestroy, tick } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
+	import SaveState from '#lib/autosave/SaveState.svelte';
+	import { fresh } from '#lib/optimistic/fresh.ts';
+	import { kept, Optimistic, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		DEFAULT_ARRIVE_BY,
 		MATRIX_MODES,
 		OWN_CATEGORIES,
 		TRAVEL_MODES,
-		type CommuteErrors
+		placeLocation,
+		type CommuteErrors,
+		type PlaceFormErrors
 	} from '#lib/places.ts';
-	import { clockTime } from '#lib/transit.ts';
+	import PlaceArrival from '#lib/places/PlaceArrival.svelte';
 	import { placeCategoryLabel, travelModeLabel } from '#lib/places/labels.ts';
+	import type { TravelMode } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
-	// Removing or hiding a place shows at the tap; showing one again computes
-	// its travel times on the server, which takes a while.
-	const changes = new Optimistic<{ removed: boolean; hidden: boolean }>();
-	let ownPlaces = $derived(
-		data.ownPlaces.filter(
-			(place) => !changes.over(place.id, { removed: false, hidden: false }).removed
-		)
-	);
+	// Hiding a place shows at the tap; showing one again computes its travel
+	// times on the server, which takes a while.
+	const changes = new Optimistic<{ hidden: boolean }>();
+
+	// A removed place leaves the list at once and the server when its undo has
+	// passed, since its travel times and the commute's choice go with it.
+	const goneIds = new SvelteSet<string>();
+	let removal = $state.raw<{ id: string; name: string } | null>(null);
+	let removalHeld = $state(false);
+	let removeFailed = $state('');
+	let ownPlaces = $derived(data.ownPlaces.filter((place) => !goneIds.has(place.id)));
+	const placesUrl = resolve('/(app)/search/places');
+
+	$effect(() => {
+		if (!removal || removalHeld) return;
+		const timer = setTimeout(() => void settleRemoval(), 10_000);
+		return () => clearTimeout(timer);
+	});
+	onDestroy(() => void settleRemoval());
+
+	/** Sends the removal that waits for its undo, if there is one. */
+	async function settleRemoval() {
+		const gone = removal;
+		if (!gone) return;
+		removal = null;
+		removalHeld = false;
+		const body = new FormData();
+		body.set('id', gone.id);
+		let removed = false;
+		try {
+			const response = await fetch(`${placesUrl}?/remove`, {
+				method: 'POST',
+				body,
+				headers: { accept: 'application/json', 'x-sveltekit-action': 'true' },
+				// The page may be on its way out: the undo was never used.
+				keepalive: true
+			});
+			removed = deserialize(await response.text()).type === 'success';
+		} catch {
+			// No reception: the place is still there.
+		}
+		if (removed) await fresh(() => goneIds.delete(gone.id));
+		else {
+			goneIds.delete(gone.id);
+			removeFailed = gone.name;
+		}
+	}
+
+	let ownTitle = $state<HTMLElement>();
+
+	const removePlace =
+		(place: { id: string; name: string }): SubmitFunction =>
+		({ cancel }) => {
+			cancel();
+			void settleRemoval();
+			removeFailed = '';
+			goneIds.add(place.id);
+			removal = { id: place.id, name: place.name };
+			// The button goes with its row.
+			ownTitle?.focus({ preventScroll: true });
+		};
+
+	function undoRemoval() {
+		if (!removal) return;
+		goneIds.delete(removal.id);
+		removal = null;
+		removalHeld = false;
+		ownTitle?.focus({ preventScroll: true });
+	}
+
 	let defaultPlaces = $derived(
 		data.defaultPlaces.map((place) => ({
 			...place,
-			hidden: changes.over(place.id, { removed: false, hidden: place.hidden }).hidden
+			hidden: changes.over(place.id, { hidden: place.hidden }).hidden
 		}))
 	);
-	let removed = $state(false);
-	$effect(() => {
-		void form;
-		removed = false;
-	});
-
 	// The area's default places, grouped under the area's name.
 	let areaGroups = $derived(
 		data.areas
@@ -53,46 +118,92 @@
 	let errors = $derived((form && 'addErrors' in form && form.addErrors) || {});
 	let full = $derived(ownPlaces.length >= data.maxPlaces);
 
+	/**
+	 * A form that waits for the server: the page and what is typed stay without
+	 * reception, and focus goes back to the button, which the wait and the
+	 * answer take it from.
+	 */
+	function waiting(setBusy: (busy: boolean) => void, onsaved?: () => void): SubmitFunction {
+		return async (input) => {
+			setBusy(true);
+			// A removal waiting for its undo still takes up one of the places.
+			await settleRemoval();
+			const answer = await kept()(input);
+			return async (outcome) => {
+				await answer?.(outcome);
+				setBusy(false);
+				if (onsaved && outcome.result.type === 'success') onsaved();
+				else await refocus(() => input.submitter);
+			};
+		};
+	}
+
+	/** What a post without JavaScript answered about a place's arrival time. */
+	function postedArrival(id: string): 'saved' | 'rejected' | undefined {
+		if (form && 'arriveSaved' in form && form.arriveSaved === id) return 'saved';
+		if (form && 'arriveError' in form && form.arriveError === id) return 'rejected';
+	}
+
 	/** True while a place is being added; looking up the address takes a moment. */
 	let adding = $state(false);
-	const addPlace: SubmitFunction = () => {
-		adding = true;
-		return async ({ result, update }) => {
-			await update({ reset: result.type === 'success' });
-			adding = false;
-		};
-	};
+	const addPlace = waiting((busy) => (adding = busy));
 
-	// The places a member can count their commute to: every visible place.
-	let commutePlaces = $derived([...ownPlaces, ...defaultPlaces.filter((place) => !place.hidden)]);
-	let commuteErrors = $derived<CommuteErrors>(
-		(form && 'commuteErrors' in form && form.commuteErrors) || {}
+	// One own place at a time is changed in its row.
+	let editing = $state('');
+	let savingEdit = $state(false);
+	function openEdit(id: string) {
+		editing = id;
+	}
+	async function closeEdit() {
+		const id = editing;
+		editing = '';
+		await tick();
+		document.getElementById(`edit-${id}`)?.focus({ preventScroll: true });
+	}
+	const editPlace = waiting(
+		(busy) => (savingEdit = busy),
+		() => void closeEdit()
 	);
-	let savingCommute = $state(false);
-	const saveCommute: SubmitFunction = () => {
-		savingCommute = true;
-		return async ({ update }) => {
-			await update({ reset: false });
-			savingCommute = false;
-		};
-	};
+	const focusFirst = (node: HTMLInputElement) => node.focus();
+	/** What the server said about the place being changed. */
+	let edit = $derived(form && 'editId' in form && form.editId === editing ? form : null);
+	let editErrors = $derived<PlaceFormErrors>(
+		(edit && 'editErrors' in edit && edit.editErrors) || {}
+	);
+	let editLookup = $derived((edit && 'editLookup' in edit && edit.editLookup) || '');
 
-	const removePlace = (id: string) =>
-		confirmed(
-			() => m.place_remove_confirm(),
-			changes.submit({
-				key: id,
-				change: () => (place) => ({ ...place, removed: true }),
-				onstart: () => (removed = true),
-				onfailed: () => (removed = false)
-			})
-		);
+	// The member's commute saves itself, like the arrival times above it.
+	const commuteSave = new Autosave();
+	let pickedMode = $state<TravelMode>();
+	let pickedWeight = $state<number>();
+	let commuteMode = $derived(pickedMode ?? data.commute?.commute_mode ?? 'walking');
+	// The places a commute can count: every visible one, by bus and train only the own.
+	let commuteChoices = $derived([
+		...ownPlaces,
+		...(commuteMode === 'transit' ? [] : defaultPlaces.filter((place) => !place.hidden))
+	]);
+	let commuteErrors = $derived.by<CommuteErrors>(() => {
+		const answer = commuteSave.answer === undefined ? form : commuteSave.answer;
+		return (answer && 'commuteErrors' in answer && (answer.commuteErrors as CommuteErrors)) || {};
+	});
+
+	/** Before the form saves: keep what depends on the changed field in step. */
+	function commuteChanged({ target, currentTarget }: Event & { currentTarget: HTMLFormElement }) {
+		if (target instanceof HTMLSelectElement) pickedMode = target.value as TravelMode;
+		if (!(target instanceof HTMLInputElement)) return;
+		if (target.name !== 'commute_which' || target.value !== 'some') return;
+		// Choosing starts from what counted until now: every own place.
+		const boxes = [
+			...currentTarget.querySelectorAll<HTMLInputElement>('input[name="commute_place"]')
+		];
+		if (boxes.some((box) => box.checked)) return;
+		for (const box of boxes) box.checked = ownPlaces.some((place) => place.id === box.value);
+	}
 
 	const hidePlace = (id: string, hidden: boolean) =>
 		changes.submit({
 			key: id,
-			change: () => (place) => ({ ...place, hidden }),
-			onstart: () => (removed = false)
+			change: () => (place) => ({ ...place, hidden })
 		});
 
 	function lookupText(reason: string): string {
@@ -105,9 +216,77 @@
 	}
 </script>
 
+<svelte:window onpagehide={settleRemoval} />
+
 <svelte:head>
 	<title>{m.places_title()} · {m.search_title()} · {m.app_name()}</title>
 </svelte:head>
+
+{#snippet placeFields(
+	key: string,
+	values: { name: string; category: string; location: string },
+	errors: PlaceFormErrors,
+	lookup: string,
+	focus = false
+)}
+	<div class="add-row">
+		<label class="grow">
+			{m.place_name_label()}
+			<input
+				name="name"
+				defaultValue={values.name}
+				maxlength="100"
+				required
+				autocomplete="off"
+				aria-invalid={errors.name ? true : undefined}
+				aria-describedby={errors.name ? `${key}-name-error` : undefined}
+				{@attach focus ? focusFirst : undefined}
+			/>
+		</label>
+		<label>
+			{m.place_category_label()}
+			<select
+				name="category"
+				aria-invalid={errors.category ? true : undefined}
+				aria-describedby={errors.category ? `${key}-category-error` : undefined}
+			>
+				{#each OWN_CATEGORIES as category (category)}
+					<option value={category} selected={category === values.category}>
+						{placeCategoryLabel[category]()}
+					</option>
+				{/each}
+			</select>
+		</label>
+	</div>
+	{#if errors.name}
+		<p class="error" role="alert" id="{key}-name-error">{m.place_error_name()}</p>
+	{/if}
+	{#if errors.category}
+		<p class="error" role="alert" id="{key}-category-error">{m.place_error_category()}</p>
+	{/if}
+	<label>
+		{m.place_location_label()}
+		<input
+			name="location"
+			defaultValue={values.location}
+			maxlength="300"
+			required
+			autocomplete="street-address"
+			aria-invalid={errors.location || lookup ? true : undefined}
+			aria-describedby={errors.location || lookup
+				? `${key}-location-error ${key}-location-hint`
+				: `${key}-location-hint`}
+		/>
+	</label>
+	<p class="muted small hint" id="{key}-location-hint">
+		{data.travelTimes ? m.place_location_hint() : m.place_location_hint_off()}
+	</p>
+	{#if errors.location || lookup}
+		<p class="error" role="alert" id="{key}-location-error">
+			{lookup ? lookupText(lookup) : m.place_error_location()}
+		</p>
+	{/if}
+{/snippet}
 
 <h1>{m.places_title()}</h1>
 <p class="intro">{m.places_intro()}</p>
@@ -115,8 +294,11 @@
 	<p class="warning" role="status">{m.places_off()}</p>
 {/if}
 
-{#if removed || (form && 'removed' in form && form.removed)}
-	<p class="success" role="status">{m.place_removed()}</p>
+{#if form && 'removed' in form && form.removed}
+	<p class="success" role="status">{m.place_removed_named({ name: form.removed })}</p>
+{/if}
+{#if removeFailed}
+	<p class="error" role="alert">{m.place_remove_failed({ name: removeFailed })}</p>
 {/if}
 {#if form && 'actionError' in form && form.actionError}
 	<p class="error" role="alert">{m.error_generic()}</p>
@@ -124,7 +306,7 @@
 
 <section class="card" aria-labelledby="own-title">
 	<div class="section-head">
-		<h2 id="own-title">{m.places_own_title()}</h2>
+		<h2 id="own-title" tabindex="-1" bind:this={ownTitle}>{m.places_own_title()}</h2>
 		<p class="feed-count">
 			{m.places_count({ count: ownPlaces.length, max: data.maxPlaces })}
 		</p>
@@ -136,49 +318,63 @@
 					<span class="place-name">{place.name}</span>
 					<span class="place-kind">{placeCategoryLabel[place.category]()}</span>
 				</span>
-				{#if place.address}
-					<span class="place-address">{place.address}</span>
-				{/if}
-				<form method="POST" action="?/remove" use:enhance={removePlace(place.id)}>
-					<input type="hidden" name="id" value={place.id} />
-					<button type="submit" class="link">{m.place_remove()}</button>
-				</form>
-				{#if data.transit}
-					<form
-						method="POST"
-						action="?/arrive"
-						class="arrive-form"
-						use:enhance={() =>
-							({ update }) =>
-								update({ reset: false })}
+				<div class="place-actions">
+					<button
+						type="button"
+						class="link"
+						id="edit-{place.id}"
+						aria-label={m.place_edit_label({ name: place.name })}
+						aria-expanded={editing === place.id}
+						onclick={() => (editing === place.id ? closeEdit() : openEdit(place.id))}
 					>
+						{m.place_edit()}
+					</button>
+					<form method="POST" action="?/remove" use:enhance={removePlace(place)}>
 						<input type="hidden" name="id" value={place.id} />
-						<label>
-							{m.place_arrive_short()}
-							<input
-								name="arrive_by"
-								type="time"
-								value={clockTime(place.arrive_by)}
-								required
-								aria-invalid={form && 'arriveError' in form && form.arriveError === place.id
-									? true
-									: undefined}
-							/>
-						</label>
 						<button
 							type="submit"
 							class="link"
-							aria-label={m.place_arrive_save_label({ name: place.name })}
+							aria-label={m.place_remove_label({ name: place.name })}
 						>
-							{m.place_arrive_save()}
+							{m.place_remove()}
 						</button>
-						{#if form && 'arriveSaved' in form && form.arriveSaved === place.id}
-							<p class="success" role="status">{m.place_arrive_saved()}</p>
-						{/if}
-						{#if form && 'arriveError' in form && form.arriveError === place.id}
-							<p class="error" role="alert">{m.place_error_arrive()}</p>
-						{/if}
 					</form>
+				</div>
+				{#if place.address}
+					<span class="place-address">{place.address}</span>
+				{/if}
+				{#if editing === place.id}
+					{@const typed = edit && 'editValues' in edit ? edit.editValues : null}
+					<form method="POST" action="?/edit" class="add-form edit-form" use:enhance={editPlace}>
+						<input type="hidden" name="id" value={place.id} />
+						{@render placeFields(
+							`edit-${place.id}`,
+							typed ?? {
+								name: place.name,
+								category: place.category,
+								location: placeLocation(place)
+							},
+							editErrors,
+							editLookup,
+							true
+						)}
+						{#if edit && 'editFailed' in edit && edit.editFailed}
+							<p class="error" role="alert">{m.error_generic()}</p>
+						{/if}
+						<div class="edit-actions">
+							<button type="submit" disabled={savingEdit}>
+								{savingEdit ? m.place_edit_saving() : m.place_edit_save()}
+							</button>
+							<button type="button" class="link" onclick={closeEdit}>
+								{m.place_edit_cancel()}
+							</button>
+						</div>
+					</form>
+				{/if}
+				{#if data.transit}
+					<div class="arrival">
+						<PlaceArrival {place} posted={postedArrival(place.id)} />
+					</div>
 				{/if}
 			</li>
 		{:else}
@@ -190,6 +386,9 @@
 		<p class="muted small">{m.places_transit_hint()}</p>
 	{/if}
 
+	{#if form && 'edited' in form && form.edited}
+		<p class="success" role="status">{m.place_edited({ name: form.edited })}</p>
+	{/if}
 	{#if form && 'added' in form && form.added}
 		<p class="success" role="status">{m.place_added({ name: form.added })}</p>
 	{/if}
@@ -197,55 +396,7 @@
 	{#if !full}
 		<h3>{m.place_add_title()}</h3>
 		<form method="POST" action="?/add" class="add-form" use:enhance={addPlace}>
-			<div class="add-row">
-				<label class="grow">
-					{m.place_name_label()}
-					<input
-						name="name"
-						value={values.name}
-						maxlength="100"
-						required
-						autocomplete="off"
-						aria-invalid={errors.name ? true : undefined}
-						aria-describedby={errors.name ? 'name-error' : undefined}
-					/>
-				</label>
-				<label>
-					{m.place_category_label()}
-					<select name="category" value={values.category}>
-						{#each OWN_CATEGORIES as category (category)}
-							<option value={category}>{placeCategoryLabel[category]()}</option>
-						{/each}
-					</select>
-				</label>
-			</div>
-			{#if errors.name}
-				<p class="error" role="alert" id="name-error">{m.place_error_name()}</p>
-			{/if}
-			{#if errors.category}
-				<p class="error" role="alert">{m.place_error_category()}</p>
-			{/if}
-			<label>
-				{m.place_location_label()}
-				<input
-					name="location"
-					value={values.location}
-					maxlength="300"
-					required
-					autocomplete="street-address"
-					aria-invalid={errors.location || (form && 'lookup' in form) ? true : undefined}
-					aria-describedby="location-hint"
-				/>
-			</label>
-			<p class="muted small hint" id="location-hint">
-				{data.travelTimes ? m.place_location_hint() : m.place_location_hint_off()}
-			</p>
-			{#if errors.location}
-				<p class="error" role="alert">{m.place_error_location()}</p>
-			{/if}
-			{#if form && 'lookup' in form && form.lookup}
-				<p class="error" role="alert">{lookupText(form.lookup)}</p>
-			{/if}
+			{@render placeFields('add', values, errors, (form && 'lookup' in form && form.lookup) || '')}
 			{#if form && 'addError' in form && form.addError}
 				<p class="error" role="alert">{addErrorText(form.addError)}</p>
 			{/if}
@@ -255,13 +406,14 @@
 					<input
 						name="arrive_by"
 						type="time"
-						value={values.arrive_by || DEFAULT_ARRIVE_BY}
+						defaultValue={values.arrive_by || DEFAULT_ARRIVE_BY}
 						required
 						aria-invalid={errors.arrive_by ? true : undefined}
+						aria-describedby={errors.arrive_by ? 'add-arrive-error' : undefined}
 					/>
 				</label>
 				{#if errors.arrive_by}
-					<p class="error" role="alert">{m.place_error_arrive()}</p>
+					<p class="error" role="alert" id="add-arrive-error">{m.place_error_arrive()}</p>
 				{/if}
 			{/if}
 			<button type="submit" disabled={adding}>
@@ -278,21 +430,51 @@
 	<section class="card" aria-labelledby="commute-title">
 		<h2 id="commute-title">{m.commute_title()}</h2>
 		<p class="intro">{m.commute_intro()}</p>
-		<p class="muted small">
-			{commute.weight_commute > 0
-				? m.commute_weight_on({ weight: commute.weight_commute })
-				: m.commute_weight_off()}
-		</p>
-		{#if commutePlaces.length === 0}
+		{#if ownPlaces.length === 0 && commuteChoices.length === 0 && commuteMode !== 'transit'}
 			<p class="muted">{m.commute_no_places()}</p>
 		{:else}
-			<form method="POST" action="?/commute" class="commute-form" use:enhance={saveCommute}>
+			{@const weight = pickedWeight ?? commute.weight_commute}
+			<form
+				method="POST"
+				action="?/commute"
+				class="commute-form"
+				use:enhance={commuteSave.submit}
+				{@attach commuteSave.form}
+				onchangecapture={commuteChanged}
+			>
+				<div>
+					<label class="slider">
+						<span class="slider-head">
+							<span>{m.commute_weight_label()}</span>
+							<output class="carbon">{weight}</output>
+						</span>
+						<input
+							type="range"
+							name="weight_commute"
+							min="0"
+							max="10"
+							step="1"
+							defaultValue={commute.weight_commute}
+							aria-describedby="commute-weight-hint"
+							oninput={(event) => (pickedWeight = event.currentTarget.valueAsNumber)}
+						/>
+					</label>
+					<p class="muted small" id="commute-weight-hint">
+						{weight > 0 ? m.weights_scale() : m.commute_weight_off()}
+					</p>
+				</div>
 				<div class="add-row">
 					<label>
 						{m.commute_mode_label()}
-						<select name="commute_mode" value={commute.commute_mode}>
+						<select
+							name="commute_mode"
+							aria-invalid={commuteErrors.commute_mode ? true : undefined}
+							aria-describedby={commuteErrors.commute_mode ? 'commute-mode-error' : undefined}
+						>
 							{#each commute.commute_mode === 'transit' || data.transit ? TRAVEL_MODES : MATRIX_MODES as mode (mode)}
-								<option value={mode}>{travelModeLabel[mode]()}</option>
+								<option value={mode} selected={mode === commute.commute_mode}>
+									{travelModeLabel[mode]()}
+								</option>
 							{/each}
 						</select>
 					</label>
@@ -304,9 +486,12 @@
 							inputmode="numeric"
 							min="1"
 							max="180"
-							value={commute.commute_target_min}
+							defaultValue={commute.commute_target_min}
 							required
 							aria-invalid={commuteErrors.commute_target_min ? true : undefined}
+							aria-describedby={commuteErrors.commute_target_min
+								? 'commute-target-error'
+								: undefined}
 						/>
 					</label>
 					<label>
@@ -317,55 +502,71 @@
 							inputmode="numeric"
 							min="2"
 							max="240"
-							value={commute.commute_max_min}
+							defaultValue={commute.commute_max_min}
 							required
 							aria-invalid={commuteErrors.commute_max_min ? true : undefined}
+							aria-describedby={commuteErrors.commute_max_min ? 'commute-max-error' : undefined}
 						/>
 					</label>
 				</div>
-				{#if data.transit}
-					<p class="muted small hint">{m.commute_transit_hint()}</p>
-				{/if}
 				{#if commuteErrors.commute_mode}
-					<p class="error" role="alert">{m.commute_error_mode()}</p>
+					<p class="error" role="alert" id="commute-mode-error">{m.commute_error_mode()}</p>
 				{/if}
 				{#if commuteErrors.commute_target_min}
-					<p class="error" role="alert">{m.commute_error_target()}</p>
+					<p class="error" role="alert" id="commute-target-error">{m.commute_error_target()}</p>
 				{/if}
 				{#if commuteErrors.commute_max_min}
-					<p class="error" role="alert">
+					<p class="error" role="alert" id="commute-max-error">
 						{commuteErrors.commute_max_min === 'below_target'
 							? m.commute_error_below()
 							: m.commute_error_max()}
 					</p>
 				{/if}
-				<fieldset class="commute-places">
-					<legend>{m.commute_places_label()}</legend>
-					<p class="muted small hint">{m.commute_places_hint()}</p>
-					{#each commutePlaces as place (place.id)}
-						<label class="check">
-							<input
-								type="checkbox"
-								name="commute_place"
-								value={place.id}
-								checked={commute.commute_place_ids.includes(place.id)}
-							/>
-							<span>
-								{place.name}
-								<span class="place-kind">{placeCategoryLabel[place.category]()}</span>
-							</span>
-						</label>
-					{/each}
-				</fieldset>
-				<div class="commute-actions">
-					<button type="submit" disabled={savingCommute}>{m.commute_save()}</button>
-					{#if form && 'commuteSaved' in form && form.commuteSaved}
-						<p class="success" role="status">{m.commute_saved()}</p>
-					{/if}
-					{#if form && 'commuteFailed' in form && form.commuteFailed}
-						<p class="error" role="alert">{m.error_generic()}</p>
-					{/if}
-				</div>
+				{#if commuteChoices.length === 0}
+					<p class="muted">{m.commute_transit_none()}</p>
+				{:else}
+					<fieldset
+						class="commute-places"
+						aria-describedby={commuteErrors.commute_place ? 'commute-place-error' : undefined}
+					>
+						<legend>{m.commute_places_label()}</legend>
+						{#each [{ value: 'all', label: m.commute_which_all() }, { value: 'some', label: m.commute_which_some() }] as which (which.value)}
+							<label class="check">
+								<input
+									type="radio"
+									name="commute_which"
+									value={which.value}
+									defaultChecked={commute.commute_place_ids.length > 0 === (which.value === 'some')}
+								/>
+								<span>{which.label}</span>
+							</label>
+						{/each}
+						<div class="chosen-places">
+							{#each commuteChoices as place (place.id)}
+								<label class="check">
+									<input
+										type="checkbox"
+										name="commute_place"
+										value={place.id}
+										defaultChecked={commute.commute_place_ids.includes(place.id)}
+									/>
+									<span>
+										{place.name}
+										<span class="place-kind">{placeCategoryLabel[place.category]()}</span>
+									</span>
+								</label>
+							{/each}
+						</div>
+						{#if commuteMode === 'transit'}
+							<p class="muted small">{m.commute_transit_hint()}</p>
+						{/if}
+						{#if commuteErrors.commute_place}
+							<p class="error" role="alert" id="commute-place-error">{m.commute_error_places()}</p>
+						{/if}
+					</fieldset>
+				{/if}
+				<SaveState save={commuteSave} />
+				<noscript><button type="submit">{m.place_edit_save()}</button></noscript>
 			</form>
 		{/if}
 	</section>
@@ -405,10 +606,34 @@
 	<p class="muted small">{m.places_osm_credit()}</p>
 </section>
 
+{#if removal}
+	<div
+		class="undo-slip"
+		role="status"
+		onpointerenter={() => (removalHeld = true)}
+		onpointerleave={() => (removalHeld = false)}
+		onfocusin={() => (removalHeld = true)}
+		onfocusout={() => (removalHeld = false)}
+	>
+		<span class="undo-text">{m.place_removed_named({ name: removal.name })}</span>
+		<button type="button" class="link" onclick={undoRemoval}>{m.feed_undo()}</button>
+		<button
+			type="button"
+			class="link close"
+			aria-label={m.feed_notice_close()}
+			onclick={() => settleRemoval()}
+		>
+			<svg class="search-chip-x" viewBox="0 0 12 12" aria-hidden="true">
+				<path d="M3 3l6 6M9 3l-6 6" />
+			</svg>
+		</button>
+	</div>
+{/if}
+
 <style>
 	.intro {
 		margin: 0 0 1rem;
-		max-width: 40rem;
+		max-width: 34rem;
 	}
 
 	.section-head {
@@ -432,12 +657,11 @@
 	.place-list li {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
-		grid-template-areas: 'main action' 'address action' 'arrive arrive';
+		grid-template-areas: 'main action' 'address address' 'edit edit' 'arrive arrive';
 		align-items: center;
-		gap: 0.1rem 0.75rem;
-		min-height: 3rem;
+		gap: 0 0.75rem;
 		margin: 0;
-		padding: 0.5rem 0;
+		padding: 0.25rem 0;
 	}
 
 	.place-list li + li {
@@ -466,37 +690,66 @@
 
 	.place-address {
 		grid-area: address;
+		padding-bottom: 0.35rem;
 		overflow-wrap: anywhere;
 	}
 
 	.place-list form {
-		grid-area: action;
 		margin: 0;
 	}
 
-	.place-list .arrive-form {
-		grid-area: arrive;
+	.place-list li > form:not(.edit-form),
+	.place-actions {
+		grid-area: action;
+	}
+
+	.place-actions {
+		display: flex;
+		gap: 0.25rem;
+	}
+
+	.place-list .edit-form {
+		grid-area: edit;
+		padding: 0.25rem 0 0.75rem;
+	}
+
+	.edit-actions {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0 0.75rem;
+		gap: 0.25rem 1rem;
 	}
 
-	.arrive-form label,
+	.edit-actions button.link {
+		min-height: 2.75rem;
+	}
+
+	/* A thumb's height and width, without moving the word from the edge. */
+	.place-list form > button.link,
+	.place-actions > button.link {
+		min-width: 2.75rem;
+		min-height: 2.75rem;
+		padding-inline: 0.5rem;
+		margin-inline-end: -0.5rem;
+		white-space: nowrap;
+	}
+
+	.arrival {
+		grid-area: arrive;
+		min-width: 0;
+	}
+
 	.arrive {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.5rem;
+		gap: 0 0.5rem;
 		font-size: 0.875rem;
 	}
 
-	.arrive-form input[type='time'],
 	.arrive input {
 		width: auto;
-	}
-
-	.arrive-form p {
-		margin: 0;
+		max-width: 100%;
 	}
 
 	.hidden-place .place-name {
@@ -559,26 +812,35 @@
 		padding: 0;
 	}
 
+	/* The boxes matter only when the places are chosen; without JavaScript too. */
+	.commute-places:not(:has(input[value='some']:checked)) .chosen-places {
+		display: none;
+	}
+
+	.chosen-places {
+		padding-left: 1.75rem;
+	}
+
 	.check {
 		display: flex;
-		align-items: baseline;
+		align-items: center;
 		gap: 0.5rem;
 		min-height: 2.75rem;
-		padding: 0.25rem 0;
+		margin: 0;
 	}
 
 	.check .place-kind {
 		margin-left: 0.4rem;
 	}
 
-	.commute-actions {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem 1rem;
+	.check input {
+		flex: none;
+		width: 1.25rem;
+		height: 1.25rem;
+		margin: 0;
 	}
 
-	.commute-actions p {
-		margin: 0;
+	#own-title:focus:not(:focus-visible) {
+		outline: none;
 	}
 </style>

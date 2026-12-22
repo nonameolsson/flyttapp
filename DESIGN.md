@@ -150,7 +150,7 @@ Spacing: xs 0.25rem, sm 0.5rem, md 0.75rem, lg 1rem
 Radius: sm 3px
 North Star: "The Key Ring"
 Rules:
-- The Carbon Rule. Every filled figure is typed in Courier Prime 700 in the carbon colour; the score is always carbon, whatever its value.
+- The Carbon Rule. Every filled figure is typed in Courier Prime 700 in the carbon colour; the score is always carbon, whatever its value. Tables of travel times are the exception: only the member's own mode is carbon, so it reads first.
 - The Action Rule. The action colour is for the main action and things that need attention.
 - The Light Rule. The light colour is lamplight: the header rule, the logo's window, the lit room.
 - The Paper Rule. Key tags are paper, not panels: separate them with keylines, rules and ground, never with `box-shadow`.

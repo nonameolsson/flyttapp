@@ -102,7 +102,7 @@ export async function loadChatData(
 	const areas = (areasResult.data ?? []).map(areaFromRow);
 
 	// The commute factor's minutes; the score is still made without them.
-	let commute: Record<string, (number | null)[]> = {};
+	let commute: Record<string, (number | null | undefined)[]> = {};
 	if (preferences) {
 		try {
 			commute = await loadCommute(supabase, preferences);
