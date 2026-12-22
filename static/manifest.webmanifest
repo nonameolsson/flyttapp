@@ -24,6 +24,20 @@
 			"url": "url"
 		}
 	},
+	"shortcuts": [
+		{
+			"name": "Fota en lapp",
+			"description": "Lägg till en bostad från en lapp eller en text",
+			"url": "/listings/new",
+			"icons": [
+				{
+					"src": "/icons/icon-192.png",
+					"sizes": "192x192",
+					"type": "image/png"
+				}
+			]
+		}
+	],
 	"icons": [
 		{
 			"src": "/icons/icon-192.png",
