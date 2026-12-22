@@ -157,6 +157,13 @@
 					</button>
 				</div>
 				{#if stillDenied}<p role="status" class="muted small">{m.push_still_denied()}</p>{/if}
+			{:else if pushState === 'unknown'}
+				<p role="status">{m.push_unknown()}</p>
+				<div class="push-actions">
+					<button type="button" class="secondary" onclick={recheck} disabled={busy}>
+						{m.push_unknown_retry()}
+					</button>
+				</div>
 			{:else if pushState === 'off'}
 				<p role="status">{m.push_off()}</p>
 				<p class="muted small">{m.push_ask_hint()}</p>
