@@ -9,7 +9,7 @@ import {
 } from '#lib/alerts.ts';
 import type { Database, Language } from '#lib/supabase/database.types.ts';
 import { withConditions } from './listing-condition.ts';
-import { recordNotifications } from './notifications.ts';
+import { recordNotifications, unreadWith } from './notifications.ts';
 import { loadCommute } from './places.ts';
 import type { PushSender, PushTarget } from './push.ts';
 
@@ -40,19 +40,22 @@ export type AlertRunResult = {
 
 /**
  * Sends every payload to every target and removes the targets that are gone.
- * Only the push part of each payload goes to the device.
+ * Only the push part of each payload goes to the device, with `unread`, the
+ * number for the app's icon (`unreadWith()`), when it is known.
  */
 export async function deliver(
 	admin: SupabaseClient<Database>,
 	targets: (PushTarget & { id: string })[],
 	payloads: PushPayload[],
-	send: PushSender
+	send: PushSender,
+	unread: number | null = null
 ): Promise<{ delivered: boolean; removed: number }> {
 	let delivered = false;
 	const gone = new Set<string>();
+	const count = unread === null ? {} : { unread };
 	for (const target of targets) {
 		for (const payload of payloads) {
-			const outcome = await send(target, pushPart(payload));
+			const outcome = await send(target, { ...pushPart(payload), ...count });
 			if (outcome === 'sent') delivered = true;
 			if (outcome === 'gone') {
 				gone.add(target.id);
@@ -147,7 +150,13 @@ export async function sendAlerts(
 		// stays so the same alert is never recorded twice.
 		const { delivered, removed } =
 			send && devices.length > 0
-				? await deliver(admin, devices, notices, send)
+				? await deliver(
+						admin,
+						devices,
+						notices,
+						send,
+						await unreadWith(admin, recipient.user_id, notices)
+					)
 				: { delivered: false, removed: 0 };
 		result.removedSubscriptions += removed;
 

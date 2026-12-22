@@ -12,6 +12,9 @@ export const NOTIFICATION_PAGE_SIZE = 100;
 /** The event the layout depends on for the unread count. */
 export const NOTIFICATIONS_DEPENDENCY = 'app:notifications';
 
+/** The event the list itself depends on, for one that arrives while it is open. */
+export const NOTIFICATION_LIST_DEPENDENCY = 'app:notification-list';
+
 export type NotificationItem = Pick<
 	NotificationRow,
 	'id' | 'kind' | 'listing_id' | 'title' | 'body' | 'url' | 'created_at' | 'read_at'

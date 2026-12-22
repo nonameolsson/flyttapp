@@ -4,7 +4,7 @@ import { remindersHeld } from '#lib/reminders.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 import { deliver } from './alerts.ts';
 import { withConditions } from './listing-condition.ts';
-import { recordNotifications } from './notifications.ts';
+import { recordNotifications, unreadWith } from './notifications.ts';
 import { loadCommute } from './places.ts';
 import type { PushSender } from './push.ts';
 
@@ -110,7 +110,13 @@ export async function sendDigests(
 
 		const { delivered, removed } =
 			send && devices.length > 0
-				? await deliver(admin, devices, [notice], send)
+				? await deliver(
+						admin,
+						devices,
+						[notice],
+						send,
+						await unreadWith(admin, recipient.user_id, [notice])
+					)
 				: { delivered: false, removed: 0 };
 		result.removedSubscriptions += removed;
 

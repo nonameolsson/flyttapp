@@ -1,9 +1,16 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { onMount } from 'svelte';
+	import { invalidate } from '$app/navigation';
+	import { untrack } from 'svelte';
 	import { formatDay, formatTime } from '#lib/listings/labels.ts';
 	import { markNotificationsRead } from '#lib/notifications/read.ts';
-	import { NOTIFICATION_PAGE_SIZE, groupByDay, safeNotificationPath } from '#lib/notifications.ts';
+	import { unread } from '#lib/notifications/unread.svelte.ts';
+	import {
+		NOTIFICATION_LIST_DEPENDENCY,
+		NOTIFICATION_PAGE_SIZE,
+		groupByDay,
+		safeNotificationPath
+	} from '#lib/notifications.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
@@ -11,17 +18,36 @@
 
 	const days = $derived(groupByDay(data.notifications, data.timeZone));
 
-	// The list has been seen: mark it read, so the header's count clears. The
-	// "new" stamps stay for this visit, so it is clear what came in.
-	onMount(() => {
-		if (!data.notifications.some((item) => !item.read_at)) return;
-		void markNotificationsRead({ upTo: data.notifications[0].created_at });
+	// What is shown has been seen: mark it read, so the count clears, also for
+	// one that arrives while the list is open. The "new" stamps stay until
+	// more comes in, so it is clear what is new. Marking reloads the count, not the list: ask once each.
+	let marked = '';
+	$effect(() => {
+		const newest = data.notifications[0]?.created_at;
+		if (!newest || newest === marked || !data.notifications.some((item) => !item.read_at)) return;
+		marked = newest;
+		void markNotificationsRead({ upTo: newest });
+	});
+
+	// The count rose on the way back to the app: fetch what came in.
+	let counted = untrack(() => unread.count);
+	$effect(() => {
+		const count = unread.count;
+		if (count > counted) void invalidate(NOTIFICATION_LIST_DEPENDENCY);
+		counted = count;
 	});
 </script>
 
 <svelte:head><title>{m.notifications_title()} · {m.app_name()}</title></svelte:head>
 
-<h1>{m.notifications_title()}</h1>
+<div class="notices-head">
+	<h1>{m.notifications_title()}</h1>
+	{#if data.notifications.length > 0}
+		<a class="notices-settings" href={resolve('/(app)/settings')}>
+			{m.notifications_settings_link()}
+		</a>
+	{/if}
+</div>
 
 {#if data.notifications.length === 0}
 	<section class="card notices-empty">
@@ -58,13 +84,23 @@
 	{#if data.notifications.length >= NOTIFICATION_PAGE_SIZE}
 		<p class="notices-more">{m.notifications_older({ count: NOTIFICATION_PAGE_SIZE })}</p>
 	{/if}
-
-	<p class="notices-settings">
-		<a href={resolve('/(app)/settings')}>{m.notifications_settings_link()}</a>
-	</p>
 {/if}
 
 <style>
+	.notices-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		column-gap: 1rem;
+	}
+
+	.notices-settings {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+	}
+
 	.notices-intro,
 	.notices-more {
 		color: var(--color-muted);
@@ -176,9 +212,5 @@
 		color: var(--color-muted);
 		font-size: 0.9rem;
 		overflow-wrap: anywhere;
-	}
-
-	.notices-settings {
-		margin-top: 1.5rem;
 	}
 </style>
