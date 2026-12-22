@@ -1,4 +1,5 @@
 import { error, json } from '@sveltejs/kit';
+import { tellOtherMember } from '#lib/server/status-notices.ts';
 import { loadViewingState, saveViewingChange } from '#lib/server/viewing.ts';
 import { parseViewingChange } from '#lib/viewing.ts';
 import type { RequestHandler } from './$types';
@@ -14,7 +15,14 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 	return json(state, { headers: { 'cache-control': 'private, no-store' } });
 };
 
-export const POST: RequestHandler = async ({ request, locals, params }) => {
+/** The member left the checklist: what they noted there is told now, as one (spec 7.4). */
+export const PUT: RequestHandler = ({ locals, params, url }) => {
+	if (!locals.user) error(401, 'Not signed in');
+	tellOtherMember(url.origin, params.id, { done: true });
+	return new Response(null, { status: 204 });
+};
+
+export const POST: RequestHandler = async ({ request, locals, params, url }) => {
 	if (!locals.user) error(401, 'Not signed in');
 	const parsed = parseViewingChange(await request.json().catch(() => null));
 	// The page shows why, and keeps the text for the member to change.
@@ -27,6 +35,7 @@ export const POST: RequestHandler = async ({ request, locals, params }) => {
 	);
 	if (saved === 'failed') error(500, 'failed');
 	if (saved !== 'saved') return json({ theirs: saved.theirs }, { status: 409 });
+	if (parsed.change.type === 'note') tellOtherMember(url.origin, params.id);
 	// Null when only the reading failed: the page keeps what it shows.
 	return json({ state: await loadViewingState(locals.supabase, params.id) });
 };

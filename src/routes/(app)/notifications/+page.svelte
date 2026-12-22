@@ -66,7 +66,12 @@
 
 {#snippet slip(view: NoticeView, soon: boolean)}
 	{@const { item } = view}
-	<li class="notice" data-new={view.isNew || undefined} data-over={view.over || undefined}>
+	<li
+		class="notice"
+		data-kind={item.kind}
+		data-new={view.isNew || undefined}
+		data-over={view.over || undefined}
+	>
 		{#if view.score !== null}
 			<p class="notice-score">
 				<span aria-hidden="true">{view.score}</span>
@@ -227,6 +232,7 @@
 		grid-template-columns: 1fr auto;
 		column-gap: 0.75rem;
 		align-items: start;
+		container-type: inline-size;
 	}
 
 	.notice-main .stamp {
@@ -244,6 +250,20 @@
 		color: var(--color-text);
 		text-decoration: none;
 		overflow-wrap: anywhere;
+	}
+
+	/* Little room for the words, as with large text: the stamp takes its own
+	   line instead of breaking them apart. */
+	@container (max-width: 11rem) {
+		.notice-title {
+			grid-column: 1 / -1;
+		}
+
+		.notice-main .stamp {
+			grid-column: 1 / -1;
+			justify-self: start;
+			margin-top: 0.35rem;
+		}
 	}
 
 	.notice-title:focus-visible {
@@ -271,6 +291,11 @@
 		overflow-wrap: anywhere;
 		/* A digest lists one home per line. */
 		white-space: pre-line;
+	}
+
+	/* The other member's own words, not the app's. */
+	.notice[data-kind='note'] .notice-text {
+		color: var(--color-text);
 	}
 
 	.notice-text strong {

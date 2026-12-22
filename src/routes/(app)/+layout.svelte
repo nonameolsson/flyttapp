@@ -9,7 +9,7 @@
 	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
 	import { unseenLabel } from '#lib/changelog/pages.ts';
 	import { whatsNew } from '#lib/changelog/seen.svelte.ts';
-	import { pageOpened } from '#lib/instant/instant.ts';
+	import { pageOpened, reloadPage } from '#lib/instant/instant.ts';
 	import SetupNudge from '#lib/install/SetupNudge.svelte';
 	import InboxLink from '#lib/notifications/InboxLink.svelte';
 	import { unread } from '#lib/notifications/unread.svelte.ts';
@@ -306,6 +306,21 @@
 			movePage(from)?.opener !== target.path;
 		return { type: 'link', across };
 	}
+	// A tapped push moves here without loading the app anew, so what is being
+	// written stays (spec 7.4). The reload fetches what the push was about.
+	onMount(() => {
+		const tapped = (event: MessageEvent<{ type?: string; url?: string }>) => {
+			if (event.data?.type !== 'notification-tapped' || !event.data.url) return;
+			const target = new URL(event.data.url, location.origin);
+			if (target.origin !== location.origin) return;
+			event.ports[0]?.postMessage('ok');
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- a path from our own push
+			void goto(target).then(reloadPage);
+		};
+		navigator.serviceWorker?.addEventListener('message', tapped);
+		return () => navigator.serviceWorker?.removeEventListener('message', tapped);
+	});
+
 	onMount(watchTaps);
 
 	/** Puts the page back in order after the transition under way. */

@@ -30,6 +30,7 @@ export type AlertInput = Pick<
 	| 'digest_mode'
 	| 'digest_time'
 	| 'notify_status_changes'
+	| 'notify_notes'
 >;
 
 /** Every field either of the two forms holds. */
@@ -186,6 +187,9 @@ export function parseAlertForm(form: FormData): ParsedAlerts {
 	const digest_time = time(form, 'digest_time');
 	const changesValue = text(form, 'notify_status_changes');
 	const notify_status_changes = STATUS_CHANGES_MODES.find((mode) => mode === changesValue) ?? null;
+	// A hidden "off" comes before the box's "on", so an unticked box is told
+	// apart from a form without the setting.
+	const noteValues = form.getAll('notify_notes');
 
 	if (alert_threshold === null) errors.alert_threshold = 'invalid';
 	if (quiet_hours_start === null) errors.quiet_hours_start = 'invalid';
@@ -195,6 +199,7 @@ export function parseAlertForm(form: FormData): ParsedAlerts {
 	if (digest_mode === null) errors.digest_mode = 'invalid';
 	if (digest_time === null) errors.digest_time = 'invalid';
 	if (notify_status_changes === null) errors.notify_status_changes = 'invalid';
+	if (noteValues.length === 0) errors.notify_notes = 'invalid';
 
 	const value: AlertInput = {
 		alert_threshold: alert_threshold!,
@@ -204,7 +209,8 @@ export function parseAlertForm(form: FormData): ParsedAlerts {
 		reminder_saved_days: reminder_saved_days!,
 		digest_mode: digest_mode!,
 		digest_time: digest_time!,
-		notify_status_changes: notify_status_changes!
+		notify_status_changes: notify_status_changes!,
+		notify_notes: noteValues.includes('on')
 	};
 	if (Object.keys(errors).length === 0) return { ok: true, value };
 

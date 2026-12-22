@@ -25,15 +25,28 @@ export async function saveStatus(
 	return data?.id ?? null;
 }
 
-/** Adds a note to the listing, written by the member; answers its id, or null when it was not saved. */
+/**
+ * Adds a note to the listing, written by the member; answers its id, or null
+ * when it was not saved. `writtenByApp`: the app made the text (a sent message,
+ * a landlord's reply), so the other member is not told of it (spec 7.4).
+ */
 export async function saveNote(
 	supabase: Client,
 	listingId: string,
-	body: string
+	body: string,
+	{
+		writtenByApp = false,
+		writtenDuring
+	}: { writtenByApp?: boolean; writtenDuring?: 'viewing' | 'impression' } = {}
 ): Promise<string | null> {
 	const { data, error } = await supabase
 		.from('listing_note')
-		.insert({ listing_id: listingId, body })
+		.insert({
+			listing_id: listingId,
+			body,
+			...(writtenByApp && { written_by_app: true }),
+			...(writtenDuring && { written_during: writtenDuring })
+		})
 		.select('id')
 		.single();
 	if (error) console.error('Saving note failed', error.code, error.message);

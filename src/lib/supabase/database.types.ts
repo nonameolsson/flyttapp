@@ -429,6 +429,8 @@ export type Database = {
 					search_asked_plan_id: string | null;
 					/** Told when the other member changes a listing's status or books a viewing (spec 7.4). */
 					notify_status_changes: StatusChangesMode;
+					/** Told when the other member writes a note (spec 7.4). */
+					notify_notes: boolean;
 					/** The member's last message template and language (spec 7.6); null: the defaults. */
 					message_template_id: string | null;
 					message_language: Language | null;
@@ -793,8 +795,17 @@ export type Database = {
 					author_id: string | null;
 					body: string;
 					created_at: string;
+					/** The app wrote it, so the other member is not told (spec 7.4). */
+					written_by_app: boolean;
+					/** From the viewing checklist or a spoken impression (spec 7.4, 7.15). */
+					written_during: 'viewing' | 'impression' | null;
 				};
-				Insert: { listing_id: string; body: string };
+				Insert: {
+					listing_id: string;
+					body: string;
+					written_by_app?: boolean;
+					written_during?: 'viewing' | 'impression';
+				};
 				Update: never;
 				Relationships: [
 					{
@@ -1154,6 +1165,7 @@ export type Database = {
 					read_at?: string | null;
 					opened_at?: string | null;
 					change_id?: string | null;
+					note_id?: string | null;
 				};
 				Update: { read_at?: string | null; opened_at?: string | null };
 				Relationships: [
@@ -1177,6 +1189,12 @@ export type Database = {
 			status_notice: {
 				Row: { status_id: string; user_id: string; created_at: string };
 				Insert: { status_id: string; user_id: string; created_at?: string };
+				Update: never;
+				Relationships: [];
+			};
+			note_notice: {
+				Row: { note_id: string; user_id: string; created_at: string };
+				Insert: { note_id: string; user_id: string; created_at?: string };
 				Update: never;
 				Relationships: [];
 			};
@@ -1462,6 +1480,11 @@ export type Database = {
 			pending_status_notices: {
 				Args: { p_listing?: string | null };
 				Returns: PendingStatusRecipient[];
+			};
+			/** Notes the other member wrote, ready to be told (spec 7.4). */
+			pending_note_notices: {
+				Args: { p_listing?: string | null; p_done?: boolean };
+				Returns: PendingNoteRecipient[];
 			};
 			/** Renewal reminders for housing queues that are due now (spec 7.14). */
 			pending_queue_reminders: {
@@ -1850,7 +1873,8 @@ export type NotificationKind =
 	/** The other member changed a listing's status or booked a viewing (spec 7.4). */
 	| 'status_change'
 	/** A source changed a followed home's rent or dates, or lists it again (spec 7.4). */
-	| 'listing_change';
+	| 'listing_change'
+	| 'note';
 
 export type NotificationRow = {
 	id: string;
@@ -1939,6 +1963,21 @@ export type PendingStatusRecipient = {
 		status: ListingStatusName;
 		viewing_at: string | null;
 		before: { status: ListingStatusName; viewing_at: string | null };
+	}[];
+};
+
+/** One entry of public.pending_note_notices(): a member and what the other member wrote. */
+export type PendingNoteRecipient = {
+	user_id: string;
+	language: Language;
+	preferences: Pick<UserPreferences, 'quiet_hours_start' | 'quiet_hours_end' | 'time_zone'>;
+	subscriptions: Pick<PushSubscriptionRow, 'id' | 'endpoint' | 'p256dh' | 'auth'>[];
+	/** One per listing: its notes not yet told, oldest first. */
+	homes: {
+		/** `body` is null for an impression the member may not read yet (spec 7.15). */
+		notices: { note_id: string; created_at: string; body: string | null }[];
+		listing: Pick<Listing, 'id' | 'title' | 'address' | 'area'>;
+		author_name: string | null;
 	}[];
 };
 
