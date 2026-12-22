@@ -24,6 +24,7 @@ export type AlertInput = Pick<
 	| 'reminder_saved_days'
 	| 'digest_mode'
 	| 'digest_time'
+	| 'notify_status_changes'
 >;
 
 /** Every field either of the two forms holds. */
@@ -140,7 +141,10 @@ export function parseSearchForm(form: FormData): ParsedSearch {
 	};
 }
 
-/** Reads and checks the alert threshold, quiet hours and reminders. */
+/**
+ * Reads and checks the alert threshold, quiet hours, reminders and whether to
+ * tell about the other member's changes (a checkbox, absent when off).
+ */
 export function parseAlertForm(form: FormData): ParsedAlerts {
 	const errors: SettingsErrors = {};
 
@@ -182,7 +186,8 @@ export function parseAlertForm(form: FormData): ParsedAlerts {
 			reminder_hours_before: [...reminder_hours_before],
 			reminder_saved_days: reminder_saved_days!,
 			digest_mode: digest_mode!,
-			digest_time: digest_time!
+			digest_time: digest_time!,
+			notify_status_changes: form.get('notify_status_changes') === 'on'
 		}
 	};
 }

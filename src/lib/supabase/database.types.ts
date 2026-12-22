@@ -382,6 +382,8 @@ export type Database = {
 					digest_time: string;
 					/** Set by the database when the member leaves digest-only mode. */
 					instant_alerts_from: string | null;
+					/** Told when the other member changes a listing's status or books a viewing (spec 7.4). */
+					notify_status_changes: boolean;
 					/** The member's last message template and language (spec 7.6); null: the defaults. */
 					message_template_id: string | null;
 					message_language: Language | null;
@@ -1001,6 +1003,13 @@ export type Database = {
 					}
 				];
 			};
+			/** Status changes a member has not been told about yet (spec 7.4). */
+			status_notice: {
+				Row: { status_id: string; user_id: string; created_at: string };
+				Insert: { status_id: string; user_id: string; created_at?: string };
+				Update: never;
+				Relationships: [];
+			};
 			finance_profile: {
 				Row: FinanceProfileRow;
 				Insert: { user_id: string } & FinanceFields;
@@ -1236,6 +1245,11 @@ export type Database = {
 			pending_reminders: {
 				Args: never;
 				Returns: PendingReminderRecipient[];
+			};
+			/** Status changes the other member made, ready to be told (spec 7.4). */
+			pending_status_notices: {
+				Args: { p_listing?: string | null };
+				Returns: PendingStatusRecipient[];
 			};
 			/** Renewal reminders for housing queues that are due now (spec 7.14). */
 			pending_queue_reminders: {
@@ -1590,7 +1604,9 @@ export type NotificationKind =
 	/** The daily digest of new listings (spec 7.4). */
 	| 'digest'
 	/** The other member's replay of the setup steps renamed the household or changed its town (spec 7.1). */
-	| 'household_changed';
+	| 'household_changed'
+	/** The other member changed a listing's status or booked a viewing (spec 7.4). */
+	| 'status_change';
 
 export type NotificationRow = {
 	id: string;
@@ -1628,6 +1644,23 @@ export type PendingReminderRecipient = {
 		/** The reminders already sent to this member about the listing. */
 		sent: { kind: ReminderKind; target_at: string; lead_hours: number }[];
 	})[];
+};
+
+/** One entry of public.pending_status_notices(): a member and what the other member changed. */
+export type PendingStatusRecipient = {
+	user_id: string;
+	language: Language;
+	preferences: Pick<UserPreferences, 'quiet_hours_start' | 'quiet_hours_end' | 'time_zone'>;
+	subscriptions: Pick<PushSubscriptionRow, 'id' | 'endpoint' | 'p256dh' | 'auth'>[];
+	/** One per listing: its latest status, and the one the member last knew. */
+	changes: {
+		notices: { status_id: string; created_at: string }[];
+		listing: Pick<Listing, 'id' | 'title' | 'address' | 'area' | 'rent_sek' | 'rooms'>;
+		changed_by_name: string | null;
+		status: ListingStatusName;
+		viewing_at: string | null;
+		before: { status: ListingStatusName; viewing_at: string | null };
+	}[];
 };
 
 /** The columns of a housing queue that members set (spec 7.14). */

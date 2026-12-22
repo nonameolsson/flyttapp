@@ -31,6 +31,7 @@ function alertForm(overrides: Record<string, string | null> = {}): FormData {
 		reminder_saved_days: '3',
 		digest_mode: 'off',
 		digest_time: '08:00',
+		notify_status_changes: 'on',
 		...overrides
 	});
 	if (!('reminder_hours_before' in overrides)) {
@@ -109,7 +110,8 @@ describe('parseAlertForm', () => {
 				reminder_hours_before: [24, 2],
 				reminder_saved_days: 3,
 				digest_mode: 'off',
-				digest_time: '08:00'
+				digest_time: '08:00',
+				notify_status_changes: true
 			}
 		});
 	});
@@ -122,6 +124,11 @@ describe('parseAlertForm', () => {
 			ok: false,
 			errors: { digest_mode: 'invalid', digest_time: 'invalid' }
 		});
+	});
+
+	it('reads an unticked box for the other member’s changes as off', () => {
+		const result = parseAlertForm(alertForm({ notify_status_changes: null }));
+		expect(result.ok && result.value.notify_status_changes).toBe(false);
 	});
 
 	it('leaves include_utilities alone, which an alert save must not reset', () => {

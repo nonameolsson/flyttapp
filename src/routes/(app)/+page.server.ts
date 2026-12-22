@@ -3,6 +3,7 @@ import { detectIncluded } from '#lib/costs.ts';
 import { loadMoney } from '#lib/server/money.ts';
 import { upcomingViewings } from '#lib/server/viewing.ts';
 import { saveStatus } from '#lib/server/listing-changes.ts';
+import { tellOtherMember } from '#lib/server/status-notices.ts';
 import { currentStatus, parseStatusForm } from '#lib/listings/status.ts';
 import { parseWeightsForm } from '#lib/preferences.ts';
 import { formText } from '#lib/form.ts';
@@ -185,7 +186,7 @@ export const actions: Actions = {
 
 	// Quick actions on a coupon, so the feed doesn't need a trip to the listing.
 	// A viewing can carry its time here too, as on the listing page.
-	status: async ({ request, locals }) => {
+	status: async ({ request, locals, url }) => {
 		const form = await request.formData();
 		const id = formText(form, 'id');
 		const { data: preferences } = await locals.supabase
@@ -196,6 +197,7 @@ export const actions: Actions = {
 		const change = parseStatusForm(form, preferences?.time_zone ?? 'Europe/Stockholm');
 		if (!id || !change) return fail(400, { actionError: true });
 		if (!(await saveStatus(locals.supabase, id, change))) return fail(500, { actionError: true });
+		tellOtherMember(url.origin, id);
 		return { statusSaved: id };
 	},
 

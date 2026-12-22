@@ -1398,7 +1398,7 @@
 	"notifications_title": "Notiser",
 	"notifications_link_unread": "Notiser, {count} olästa",
 	"notifications_unread": "Ny",
-	"notifications_intro": "Allt appen har skickat till dig de senaste 90 dagarna: nya bostäder som når din gräns och påminnelser.",
+	"notifications_intro": "Allt appen har skickat till dig de senaste 90 dagarna: nya bostäder som når din gräns, påminnelser och det den andra i hushållet har ändrat.",
 	"notifications_empty_title": "Inga notiser än",
 	"notifications_empty_body": "När en ny bostad når din gräns, eller en sista ansökningsdag eller visning närmar sig, hamnar notisen här, även om du redan har stängt den på telefonen.",
 	"notifications_settings_link": "Ställ in notiser",
@@ -2267,5 +2267,18 @@
 	"viewing_position_waiting": "Listan öppnas när du är framme, så länge appen är öppen.",
 	"viewing_position_off": "Stäng av",
 	"viewing_position_denied": "Telefonen delar inte din plats med appen. Öppna listan med knappen i stället.",
-	"privacy_data_viewing": "Visningar: det ni markerar och skriver i checklistan, delat i hushållet. Det som inte hunnit sparas ligger kvar i din webbläsare tills det är skickat eller du loggar ut, som längst 30 dagar. Slår du på att checklistan öppnas när du är framme jämförs din plats med bostadens i telefonen. Platsen skickas aldrig till appen och sparas inte."
+	"privacy_data_viewing": "Visningar: det ni markerar och skriver i checklistan, delat i hushållet. Det som inte hunnit sparas ligger kvar i din webbläsare tills det är skickat eller du loggar ut, som längst 30 dagar. Slår du på att checklistan öppnas när du är framme jämförs din plats med bostadens i telefonen. Platsen skickas aldrig till appen och sparas inte.",
+	"status_notice_other_member": "Den andra i hushållet",
+	"status_notice_saved": "{name} sparade en bostad",
+	"status_notice_removed": "{name} tog bort en bostad ur sparade",
+	"status_notice_viewing": "{name} bokade en visning",
+	"status_notice_viewing_at": "{name} bokade visning {date}",
+	"status_notice_viewing_moved": "{name} flyttade visningen till {date}",
+	"status_notice_status": "{name} ändrade status till {status}",
+	"status_notice_summary_title": "{count} bostäder har ändrats",
+	"status_notice_summary_body": "Den andra i hushållet har ändrat status eller bokat visning. Tryck för att se vad.",
+	"settings_together": "Den andra i hushållet",
+	"settings_status_changes": "Säg till när den andra bokar visning eller ändrar status",
+	"settings_status_changes_hint": "Gäller också när en bostad sparas. Notisen kommer efter ungefär en halv minut, så att en ändring som ångras direkt inte stör.",
+	"admin_stage_status_notices": "Ändringar i hushållet"
 }

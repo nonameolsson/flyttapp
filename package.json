@@ -50,6 +50,7 @@
 		"@ai-sdk/svelte": "^5.0.206",
 		"@supabase/ssr": "^0.12.7",
 		"@supabase/supabase-js": "^2.120.1",
+		"@vercel/functions": "^4.0.7",
 		"ai": "^7.1.15",
 		"maplibre-gl": "^5.24.2",
 		"pdf-lib": "^1.17.1",

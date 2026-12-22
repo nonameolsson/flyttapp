@@ -1398,7 +1398,7 @@
 	"notifications_title": "Notifications",
 	"notifications_link_unread": "Notifications, {count} unread",
 	"notifications_unread": "New",
-	"notifications_intro": "Everything the app has sent you in the last 90 days: new homes that reach your threshold, and reminders.",
+	"notifications_intro": "Everything the app has sent you in the last 90 days: new homes that reach your threshold, reminders, and what the other member changed.",
 	"notifications_empty_title": "No notifications yet",
 	"notifications_empty_body": "When a new home reaches your threshold, or a last application day or viewing comes up, the notification lands here, even if you have already dismissed it on your phone.",
 	"notifications_settings_link": "Notification settings",
@@ -2267,5 +2267,18 @@
 	"viewing_position_waiting": "The list opens when you arrive, as long as the app is open.",
 	"viewing_position_off": "Turn off",
 	"viewing_position_denied": "Your phone does not share your position with the app. Use the button to open the list instead.",
-	"privacy_data_viewing": "Viewings: what you tick and write in the checklist, shared in the household. What has not been saved yet stays in your browser until it is sent or you sign out, for 30 days at most. If you let the checklist open when you arrive, your position is compared with the home's on your phone. The position is never sent to the app and not stored."
+	"privacy_data_viewing": "Viewings: what you tick and write in the checklist, shared in the household. What has not been saved yet stays in your browser until it is sent or you sign out, for 30 days at most. If you let the checklist open when you arrive, your position is compared with the home's on your phone. The position is never sent to the app and not stored.",
+	"status_notice_other_member": "The other member",
+	"status_notice_saved": "{name} saved a home",
+	"status_notice_removed": "{name} removed a home from saved",
+	"status_notice_viewing": "{name} booked a viewing",
+	"status_notice_viewing_at": "{name} booked a viewing {date}",
+	"status_notice_viewing_moved": "{name} moved the viewing to {date}",
+	"status_notice_status": "{name} changed the status to {status}",
+	"status_notice_summary_title": "{count} homes have changed",
+	"status_notice_summary_body": "The other member changed a status or booked a viewing. Tap to see what.",
+	"settings_together": "The other member",
+	"settings_status_changes": "Tell me when they book a viewing or change a status",
+	"settings_status_changes_hint": "Also when a home is saved. The notification comes after about half a minute, so a change that is undone right away does not disturb you.",
+	"admin_stage_status_notices": "Changes in the household"
 }

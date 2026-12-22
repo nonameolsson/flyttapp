@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Added — Notis när den andra bokar visning eller ändrar status
+
+Få en notis när den andra i hushållet sparar en bostad, bokar en visning eller ändrar status.
+
+Notisen säger vem som gjorde vad och öppnar bostaden. Den kommer ungefär en halv minut efter ändringen, så att en ändring som ångras direkt inte stör, och under dina tysta timmar väntar den. Den finns också kvar i listan under klockan. Du stänger av den under Inställningar > Notiser.
+
+Spec: 7.4, 7.3.
+
 ## 2026-12-22 — Improved — Sidorna öppnas direkt
 
 Flikar, avsnitt och bostäder öppnas i samma stund som du trycker, och bakåt går lika fort.

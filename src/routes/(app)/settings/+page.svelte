@@ -49,7 +49,8 @@
 		reminder_hours_before: () => m.settings_reminder_hours(),
 		reminder_saved_days: () => m.settings_reminder_saved_days(),
 		digest_mode: () => m.settings_digest_mode(),
-		digest_time: () => m.settings_digest_time()
+		digest_time: () => m.settings_digest_time(),
+		notify_status_changes: () => m.settings_status_changes()
 	};
 
 	const digestModeLabels: Record<(typeof DIGEST_MODES)[number], () => string> = {
@@ -299,6 +300,24 @@
 				{/each}
 			</select>
 			<p class="muted small" id="reminder-saved-hint">{m.settings_reminder_saved_hint()}</p>
+		</div>
+
+		<hr class="perforation" />
+
+		<!-- What the other member does (spec 7.4). -->
+		<h3 id="together">{m.settings_together()}</h3>
+		<div class="field">
+			<label class="checkbox">
+				<input
+					type="checkbox"
+					name="notify_status_changes"
+					form={FORM_ID}
+					defaultChecked={prefs.notify_status_changes}
+					aria-describedby="status-changes-hint"
+				/>
+				{m.settings_status_changes()}
+			</label>
+			<p class="muted small" id="status-changes-hint">{m.settings_status_changes_hint()}</p>
 		</div>
 	</section>
 

@@ -27,6 +27,7 @@ import { CLOSES_AFTER_MS, isViewingTime, viewingFindings } from '#lib/viewing.ts
 import { isDay } from '#lib/listings/reply.ts';
 import { ensureListingSummary, textHash } from '#lib/server/listing-summary.ts';
 import { loadSurroundings } from '#lib/server/surroundings.ts';
+import { tellOtherMember } from '#lib/server/status-notices.ts';
 import { detectFacing, isFacing } from '#lib/sun.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
 import type { ListingRedFlag } from '#lib/supabase/database.types.ts';
@@ -222,7 +223,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 };
 
 export const actions: Actions = {
-	status: async ({ request, locals, params }) => {
+	status: async ({ request, locals, params, url }) => {
 		const [{ data: preferences }, { data: history }] = await Promise.all([
 			locals.supabase
 				.from('user_preferences')
@@ -244,6 +245,7 @@ export const actions: Actions = {
 
 		const id = await saveStatus(locals.supabase, params.id, change);
 		if (!id) return fail(500, { statusError: true });
+		tellOtherMember(url.origin, params.id);
 		// The page offers to undo exactly this change.
 		return { statusSaved: true, undo: { id, status: change.status } };
 	},
@@ -282,7 +284,7 @@ export const actions: Actions = {
 	},
 
 	/** A message the member sent the landlord: saved as a note, optionally marking the listing applied (spec 7.6). */
-	sent: async ({ request, locals, params }) => {
+	sent: async ({ request, locals, params, url }) => {
 		const parsed = parseSentForm(await request.formData());
 		if (!parsed.ok) return fail(400, { sentError: true });
 
@@ -313,6 +315,7 @@ export const actions: Actions = {
 				}
 			}
 		}
+		if (statusId) tellOtherMember(url.origin, params.id);
 		return { sentSaved: true, sentApplied: statusId !== null, noteId, statusId };
 	},
 

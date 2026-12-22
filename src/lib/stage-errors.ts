@@ -44,6 +44,7 @@ const STAGE_SERVICE: Record<JobStage, StageService | null> = {
 	reminders: 'push',
 	queue_reminders: 'push',
 	vacancy_pages: 'landlord',
+	status_notices: 'push',
 	prune_notifications: null,
 	summaries: 'anthropic',
 	surroundings: 'overpass'
@@ -82,6 +83,7 @@ export const stageLabel: Record<JobStage, () => string> = {
 	reminders: m.admin_stage_reminders,
 	queue_reminders: m.admin_stage_queue_reminders,
 	vacancy_pages: m.admin_stage_vacancy_pages,
+	status_notices: m.admin_stage_status_notices,
 	prune_notifications: m.admin_stage_prune_notifications,
 	summaries: m.admin_stage_summaries,
 	surroundings: m.admin_stage_surroundings

@@ -73,15 +73,18 @@ export function sourceText(source: string): string {
 	return landlordNames.get(source) ?? source;
 }
 
-export const statusLabel: Record<ListingStatusName, () => string> = {
-	new: () => m.status_new(),
-	saved: () => m.status_saved(),
-	applied: () => m.status_applied(),
-	viewing_booked: () => m.status_viewing_booked(),
-	offered: () => m.status_offered(),
-	rejected: () => m.status_rejected(),
-	declined: () => m.status_declined(),
-	signed: () => m.status_signed()
+export const statusLabel: Record<
+	ListingStatusName,
+	(inputs?: Record<string, never>, options?: { locale?: 'sv' | 'en' }) => string
+> = {
+	new: m.status_new,
+	saved: m.status_saved,
+	applied: m.status_applied,
+	viewing_booked: m.status_viewing_booked,
+	offered: m.status_offered,
+	rejected: m.status_rejected,
+	declined: m.status_declined,
+	signed: m.status_signed
 };
 
 function locale(): string {
