@@ -37,5 +37,17 @@ export async function pageOpened(url: URL) {
 	if ((await pages.outdated(key)) && pageKey(page.url) === key) await fresh(() => {});
 }
 
+/**
+ * Reloads the open page's data because the member asked for it, past what is
+ * kept in memory. False when the server could not be reached; the page then
+ * stays as it is.
+ */
+export async function reloadPage(): Promise<boolean> {
+	if (!pages || !(await pages.reload(new URL(page.url.href)))) return false;
+	await fresh(() => {});
+	ahead?.soon();
+	return true;
+}
+
 /** An attachment for a list of homes: their pages are fetched while they are on screen. */
 export const homesAhead = (list: HTMLElement) => ahead?.homes(list);
