@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Fixed — Om området hämtas igen
+
+Det som finns nära en bostad, som mataffär, buss och skola, hämtas nu igen.
+
+Kartservrarna som appen frågade låg nere samtidigt, så delen Om området blev tom och nya sökområden fick inga förvalda platser. Nu finns en server till att fråga. Bostäderna som saknar uppgifter fylls på några i timmen, eller när du öppnar dem.
+
+Spec: 7.18, 7.8.
+
 ## 2026-12-22 — Added — Notis när en sparad bostad ändras
 
 Du får en notis när en bostad ni har sparat får ny hyra eller nya datum, eller annonseras igen efter att ha varit borta.

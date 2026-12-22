@@ -43,6 +43,7 @@ export const BAR_RADIUS_M = 100;
 
 /** Cells are a thousandth of a degree, so a home is at most this far from its cell's middle. */
 const CELL_MARGIN_M = 65;
+const M_PER_DEGREE = 111_195;
 /** Of the objects that could be the nearest one, at most this many are kept. */
 const KEEP_PER_KIND = 12;
 
@@ -52,10 +53,18 @@ export function cellCenter(cell: Cell): { lat: number; lng: number } {
 	return { lat: cell.cell_lat / 1000, lng: cell.cell_lng / 1000 };
 }
 
-/** The Overpass QL query for everything around a cell, with shapes. */
+/**
+ * The Overpass QL query for everything around a cell, with shapes. It asks for
+ * a box, which the servers answer about three times faster than a circle;
+ * `areaProfile()` leaves out what is too far off in its corners.
+ */
 export function surroundingsQuery(center: { lat: number; lng: number }): string {
-	const around = (radius: number) =>
-		`(around:${radius + CELL_MARGIN_M},${center.lat.toFixed(5)},${center.lng.toFixed(5)})`;
+	const around = (radius: number) => {
+		const lat = (radius + CELL_MARGIN_M) / M_PER_DEGREE;
+		const lng = lat / Math.cos((center.lat * Math.PI) / 180);
+		const corners = [center.lat - lat, center.lng - lng, center.lat + lat, center.lng + lng];
+		return `(${corners.map((degrees) => degrees.toFixed(5)).join(',')})`;
+	};
 	const near = around(CLOSE_BY_RADIUS_M);
 	const noise = around(NOISE_RADIUS_M);
 	return [
@@ -122,8 +131,6 @@ function shapeOf(element: GeomElement): Point[][] {
 		.filter((member) => member.geometry && member.role !== 'inner')
 		.flatMap((member) => toLines(member.geometry!));
 }
-
-const M_PER_DEGREE = 111_195;
 
 /** Metres from a position to a stretch between two points (a flat map is exact enough this close). */
 function metresToSegment(from: { lat: number; lng: number }, a: Point, b: Point): number {
