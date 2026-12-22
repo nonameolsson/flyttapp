@@ -1,6 +1,9 @@
 /** Long enough for a phone to find itself outdoors after the question about permission. */
 const LOCATE_TIMEOUT_MS = 20_000;
 
+/** A position that may be off by more than this is shown as a warning: the pin and travel times would mislead. */
+export const ROUGH_POSITION_METERS = 100;
+
 /** Why the phone's position could not be used. */
 export type PositionProblem = 'denied' | 'unavailable';
 
@@ -14,12 +17,15 @@ export class StandingPosition {
 	here = $state.raw<{ lat: number; lng: number; accuracy: number } | null>(null);
 	locating = $state(false);
 	problem = $state<PositionProblem | null>(null);
+	/** The position is too inexact to trust without a look. */
+	rough = $derived(this.here !== null && this.here.accuracy > ROUGH_POSITION_METERS);
 	// Counts the questions, so an answer that comes after a reset is dropped.
 	#asked = 0;
 
 	locate() {
 		if (this.locating) return;
 		this.problem = null;
+		this.here = null;
 		if (!('geolocation' in navigator)) {
 			this.problem = 'unavailable';
 			return;

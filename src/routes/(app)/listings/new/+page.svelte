@@ -109,6 +109,7 @@
 		kept = null;
 		photographed = false;
 		photoProblem = null;
+		boxChanged = false;
 		position.clear();
 	});
 
@@ -117,6 +118,8 @@
 	let photoForm = $state<HTMLFormElement>();
 	let cameraInput = $state<HTMLInputElement>();
 	let libraryInput = $state<HTMLInputElement>();
+	let libraryButton = $state<HTMLButtonElement>();
+	let positionButton = $state<HTMLButtonElement>();
 	let chosen: File | null = null;
 	let photoProblem = $state<SignProblem | null>(null);
 	// Whoever photographs a note stands at the home, so the position is offered in the summary.
@@ -128,6 +131,37 @@
 		// The same photo can be chosen again after a problem.
 		input.value = '';
 		if (chosen) photoForm?.requestSubmit();
+	}
+
+	/** Stops reading a photo, for example the wrong one; the form stays as it was. */
+	function cancelPhoto() {
+		if (busy !== 'photo') return;
+		reading?.abort();
+		reading = null;
+		busy = null;
+		// The cancel button goes away; the picture button is always there.
+		libraryButton?.focus();
+	}
+
+	// The text in the box is no longer the one that was read.
+	let boxChanged = $state(false);
+	// The description as last carried over from the box, until the next reading.
+	let carried: string | null = null;
+
+	/**
+	 * A corrected word on a note, such as a phone number, is meant for the
+	 * listing: the description follows the box until the member edits it there.
+	 */
+	function boxEdited() {
+		if (!pasteBox) return;
+		boxChanged = found && pasteBox.value !== pastedText;
+		const text = pasteBox.value.trim();
+		const field = document.getElementById('f-description');
+		if (!photographed || !read || text === '' || !(field instanceof HTMLTextAreaElement)) return;
+		if (field.value !== (carried ?? read.pasted.trim())) return;
+		field.value = text;
+		carried = field.value;
+		live = formSnapshot();
 	}
 
 	const photoProblemText: Record<SignProblem, () => string> = {
@@ -221,6 +255,8 @@
 	function addTyped(formData: FormData) {
 		for (const [name, value] of Object.entries(formSnapshot())) {
 			if (value === (filledIn[name] ?? '')) continue;
+			// The box's own text, not something typed in the form.
+			if (name === 'description' && value === carried) continue;
 			formData.set(`${CURRENT_PREFIX}${name}`, value);
 		}
 	}
@@ -235,6 +271,8 @@
 		await update({ reset: false });
 		await restore();
 		live = formSnapshot();
+		boxChanged = false;
+		carried = null;
 		if (busy !== kind) return;
 		busy = null;
 		await tick();
@@ -262,7 +300,8 @@
 				: m.new_listing_paste_busy();
 		}
 		if (busy === 'photo') return m.new_listing_photo_busy();
-		if (!read) return '';
+		// The latest photo gave nothing: do not praise an earlier reading beside it.
+		if (!read || photoProblem) return '';
 		if (read.linkOnly) return m.new_listing_link_only();
 		const failed = read.by === 'failed' ? `${m.new_listing_paste_ai_failed()} ` : '';
 		if (!found) return failed + m.new_listing_nothing_found();
@@ -296,26 +335,45 @@
 <!-- Optional: the member's own position as the home's, for the map and travel times. -->
 {#snippet standingHere()}
 	<div class="standing-here">
-		<button
-			type="button"
-			class="secondary"
-			aria-describedby="standing-here-status"
-			aria-disabled={position.locating || undefined}
-			onclick={() => {
-				if (position.here) position.clear();
-				else position.locate();
-			}}
-		>
-			{#if position.locating}{m.new_listing_position_busy()}{:else if position.here}{m.new_listing_position_remove()}{:else}{m.new_listing_position_button()}{/if}
-		</button>
+		<div class="photo-buttons">
+			<button
+				type="button"
+				class="secondary"
+				bind:this={positionButton}
+				aria-describedby="standing-here-status"
+				aria-disabled={position.locating || undefined}
+				onclick={() => {
+					if (position.locating) return;
+					if (position.here) position.clear();
+					else position.locate();
+				}}
+			>
+				{position.here ? m.new_listing_position_remove() : m.new_listing_position_button()}
+			</button>
+			{#if position.rough}
+				<button
+					type="button"
+					class="secondary"
+					onclick={() => {
+						// This button goes away while the place is looked up again.
+						positionButton?.focus();
+						position.locate();
+					}}
+				>
+					{m.new_listing_position_retry()}
+				</button>
+			{/if}
+		</div>
 		<p
 			role="status"
 			id="standing-here-status"
 			class="small"
-			class:muted={!position.problem}
-			class:error={position.problem}
+			class:muted={!position.problem && !position.rough}
+			class:warning={position.problem || position.rough}
 		>
-			{#if position.here}{m.new_listing_position_done({
+			{#if position.locating}{m.new_listing_position_busy()}{:else if position.here}{(position.rough
+					? m.new_listing_position_rough
+					: m.new_listing_position_done)({
 					meters: formatNumber(Math.max(1, Math.round(position.here.accuracy)))
 				})}{:else if position.problem === 'denied'}{m.new_listing_position_denied()}{:else if position.problem}{m.new_listing_position_unavailable()}{:else}{m.new_listing_position_hint()}{/if}
 		</p>
@@ -365,8 +423,8 @@
 				const photo = await shrinkPhoto(file);
 				if (!photo) {
 					cancel();
-					// Saved while the photo was being opened: that goes on.
-					if (busy !== 'photo') return;
+					// Saved or cancelled while the photo was being opened: that stands.
+					if (busy !== 'photo' || reading !== controller) return;
 					busy = null;
 					photoProblem = 'invalid';
 					return;
@@ -375,6 +433,7 @@
 				addTyped(formData);
 				const before = formSnapshot();
 				return async ({ result, update }) => {
+					if (reading !== controller) return;
 					if (result.type === 'failure' || result.type === 'error') {
 						// The form stays as it was, with what it held before the photo.
 						if (busy === 'photo') busy = null;
@@ -417,15 +476,21 @@
 				<button
 					type="button"
 					class="secondary"
+					bind:this={libraryButton}
 					aria-describedby="photo-note"
 					aria-disabled={busy !== null || undefined}
 					onclick={() => busy === null && libraryInput?.click()}
 				>
 					{m.new_listing_photo_choose()}
 				</button>
+				{#if busy === 'photo'}
+					<button type="button" class="secondary" onclick={cancelPhoto}>
+						{m.new_listing_photo_cancel()}
+					</button>
+				{/if}
 			</div>
 			<p class="muted small" id="photo-note">{m.new_listing_photo_note()}</p>
-			{#if photoProblem}<p class="error" role="alert">{photoProblemText[photoProblem]()}</p>{/if}
+			{#if photoProblem}<p class="warning" role="alert">{photoProblemText[photoProblem]()}</p>{/if}
 		</form>
 	{/if}
 	{#if !read}<p class="muted">{m.new_listing_paste_intro()}</p>{/if}
@@ -470,12 +535,16 @@
 				rows={found && read?.by !== 'photo' ? 2 : 6}
 				maxlength="20000"
 				value={pastedText}
+				oninput={boxEdited}
 				aria-describedby={read?.linkOnly
 					? 'read-status'
 					: data.ai && !read
 						? 'paste-ai-note'
 						: undefined}></textarea>
 		</label>
+		<p role="status" class="muted small box-changed">
+			{#if boxChanged}{m.new_listing_box_changed()}{/if}
+		</p>
 		{#if data.ai && !read}<p class="muted small" id="paste-ai-note">
 				{m.new_listing_paste_ai_note()}
 			</p>{/if}
@@ -905,6 +974,10 @@
 	/* Jumped to from a list of fields: the label clears the pinned header. */
 	fieldset :is(input, select, textarea) {
 		scroll-margin-top: calc(var(--app-tabs-height) + 3.5rem);
+	}
+
+	.box-changed:empty {
+		display: none;
 	}
 
 	.photo-form {
