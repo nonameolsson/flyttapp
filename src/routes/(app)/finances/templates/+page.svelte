@@ -3,6 +3,7 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
+	import { confirmed } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		defaultTemplate,
@@ -56,10 +57,6 @@
 		const answer = key === 'new' ? undefined : saveFor(key).answer;
 		if (answer !== undefined) return answer;
 		return form && 'template' in form && form.template === key ? form : null;
-	}
-
-	function confirmRemove(event: SubmitEvent) {
-		if (!confirm(m.template_remove_confirm())) event.preventDefault();
 	}
 
 	type Fields = { name: string; body_sv: string; body_en: string };
@@ -202,7 +199,12 @@
 				body_sv: template.body_sv ?? '',
 				body_en: template.body_en ?? ''
 			})}
-			<form method="POST" action="?/remove" use:enhance onsubmit={confirmRemove} class="inline">
+			<form
+				method="POST"
+				action="?/remove"
+				use:enhance={confirmed(() => m.template_remove_confirm())}
+				class="inline"
+			>
 				<input type="hidden" name="id" value={template.id} />
 				<button type="submit" class="danger">{m.template_remove()}</button>
 			</form>

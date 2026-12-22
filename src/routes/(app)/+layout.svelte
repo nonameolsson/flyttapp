@@ -10,6 +10,7 @@
 	import InboxLink from '#lib/notifications/InboxLink.svelte';
 	import { rememberLandlordNames } from '#lib/listings/labels.ts';
 	import { pageMove } from '#lib/motion/page-transition.ts';
+	import FailureSlip from '#lib/optimistic/FailureSlip.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import HouseKey from '#lib/theme/HouseKey.svelte';
 	import { glow } from '#lib/theme/glow.svelte.ts';
@@ -194,3 +195,5 @@
 	{#if page.route.id === '/(app)'}<SetupNudge />{/if}
 	{@render children()}
 </main>
+
+<FailureSlip />

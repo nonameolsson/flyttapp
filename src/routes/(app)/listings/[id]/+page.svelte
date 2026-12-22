@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
-	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -31,7 +30,25 @@
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import PhotoViewer from '#lib/listings/PhotoViewer.svelte';
 	import { glow } from '#lib/theme/glow.svelte.ts';
-	import { instantToLocal, STATUS_ENDINGS, STATUS_STEPS, stepIndex } from '#lib/listings/status.ts';
+	import {
+		instantToLocal,
+		isSameStatus,
+		parseNoteForm,
+		parseStatusForm,
+		STATUS_ENDINGS,
+		STATUS_STEPS,
+		stepIndex
+	} from '#lib/listings/status.ts';
+	import {
+		listingChanges,
+		setHidden,
+		setStatus,
+		statusStep,
+		undoStatus,
+		type StatusStep
+	} from '#lib/listings/listing-changes.ts';
+	import { addNote, isUnsaved, noteChanges, removeNote } from '#lib/listings/note-changes.ts';
+	import { confirmed, refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import { scoreListing } from '#lib/scoring.ts';
 	import {
 		monthlyCost,
@@ -64,6 +81,16 @@
 	});
 
 	let listing = $derived(data.listing);
+	// Status, history, hidden and notes as the member has left them: a change
+	// shows at the tap, before the server has answered.
+	let current = $derived(
+		listingChanges.over(data.listing.id, {
+			status: data.status,
+			history: data.history,
+			hidden: data.hidden
+		})
+	);
+	let notes = $derived(noteChanges.over(data.listing.id, data.notes));
 	/** The language the listing is written in, which is not always the app's. */
 	let listingLang = $derived(textLanguage(listing.description ?? ''));
 	/** Set once the member took the one-tap application PDF, so the message can say it is attached. */
@@ -73,9 +100,11 @@
 	// reloaded.
 	let messageOpen = $state(false);
 	let messagePart = $state<HTMLDetailsElement>();
-	let replyOpen = $state(untrack(() => data.status?.status === 'applied'));
+	let replyOpen = $state(untrack(() => current.status?.status === 'applied'));
 	let statusSteps = $state<HTMLFieldSetElement>();
 	function changeStatus() {
+		// Save turned into this button under the finger.
+		if (sameTap()) return;
 		statusSteps?.scrollIntoView({ block: 'center' });
 		focusStatus();
 	}
@@ -98,9 +127,9 @@
 	let stamp = $derived(verdict(result, data.preferences.alert_threshold));
 	// Where the home is (spec 7.8): its own pin, as on the feed's map.
 	let pin = $derived.by(() => {
-		const status = data.status?.status ?? 'new';
+		const status = current.status?.status ?? 'new';
 		return listingPin({
-			listing: { ...listing, notInterested: data.hidden !== null },
+			listing: { ...listing, notInterested: current.hidden !== null },
 			status,
 			score: result.score,
 			hidden: autoHidden(status, result),
@@ -113,8 +142,8 @@
 	let photoViewer: { open: (at: number) => void } | undefined = $state();
 	let gallery: HTMLDivElement | undefined = $state();
 
-	/** Saving from the photo viewer: pending while the request runs, failed when it did not save. */
-	let photoSave = $state<'idle' | 'pending' | 'failed' | 'saved'>('idle');
+	/** Saving from the photo viewer: failed when it was shown and then taken back. */
+	let photoSave = $state<'idle' | 'failed' | 'saved'>('idle');
 
 	function openPhotos(at: number) {
 		photosOpen = true;
@@ -238,31 +267,23 @@
 		return formatDay(value, timeZone);
 	}
 	let closesIn = $derived(listing.closes_at ? formatUntil(listing.closes_at, timeZone) : null);
-	let ended = $derived(data.status?.status === 'rejected' || data.status?.status === 'declined');
-	let applying = $derived(['new', 'saved'].includes(data.status?.status ?? 'new'));
+	let ended = $derived(
+		current.status?.status === 'rejected' || current.status?.status === 'declined'
+	);
+	let applying = $derived(['new', 'saved'].includes(current.status?.status ?? 'new'));
 
 	// The status saves as soon as it is picked, and follows the stored status when
 	// it changes elsewhere (such as "Did you send it?" in the message composer).
-	// A save never reloads while another is queued, so a quick second pick sticks.
-	let selectedStatus = $derived<ListingStatusName>(data.status?.status ?? 'new');
-	const statusSave = new Autosave({
-		onResult: (outcome) => {
-			if (outcome.type === 'success') offerStatusUndo(outcome.data, 'steps');
-		}
-	});
+	let selectedStatus = $derived<ListingStatusName>(current.status?.status ?? 'new');
+	const statusSave = new Autosave({ refresh: false });
 
 	// What was just done to the listing, in a slip at the bottom of the screen
 	// with its undo, as on the feed (spec 7.3).
 	type Notice =
-		| {
-				kind: 'status';
-				id: string;
-				status: ListingStatusName;
-				from: 'tag' | 'steps';
-				failed?: boolean;
-		  }
-		| { kind: 'hidden'; failed?: boolean };
+		{ kind: 'status'; status: ListingStatusName; from: 'tag' | 'steps' } | { kind: 'hidden' };
 	let notice = $state<Notice | null>(null);
+	/** The change the slip can undo, and the status it replaced. */
+	let undoable: { step: StatusStep; before: typeof current.status } | null = null;
 	// The slip waits while a pointer or keyboard focus is on it, and under the open photos.
 	let noticeHeld = $state(false);
 	let photosOpen = $state(false);
@@ -282,77 +303,111 @@
 	$effect(() => {
 		void listingId;
 		notice = null;
-		tagError = false;
 	});
 
-	function offerStatusUndo(saved: Record<string, unknown> | undefined, from: 'tag' | 'steps') {
-		const undo = saved?.undo as { id: string; status: ListingStatusName } | undefined;
-		notice = undo ? { kind: 'status', ...undo, from } : null;
-	}
-
 	let tagActions = $state<HTMLDivElement>();
-	let tagError = $state(false);
-	let tagPending = false;
 
 	/** A pressed button was replaced by the next one: keyboard focus moves on to that. */
-	async function focusTag(act: 'save' | 'hide') {
-		await tick();
-		if (document.activeElement && document.activeElement !== document.body) return;
-		tagActions?.querySelector<HTMLElement>(`[data-act='${act}']`)?.focus({ preventScroll: true });
-	}
+	const focusTag = (act: 'save' | 'hide') =>
+		refocus(() => tagActions?.querySelector<HTMLElement>(`[data-act='${act}']`));
 
 	/**
-	 * Save, Hide and Show again on the tag. The answer is not applied to
-	 * `form`, which would move focus to the top of the page.
+	 * A status change, shown at once and saved in the background. `follow` is
+	 * the steps' own save, which says how it goes beside them.
 	 */
-	function tagSubmit(act: 'save' | 'hide' | 'show'): SubmitFunction {
-		return ({ cancel }) => {
-			if (tagPending) return cancel();
-			tagPending = true;
-			return async ({ result: outcome, update }) => {
-				tagPending = false;
-				if (outcome.type === 'redirect') return update();
-				tagError = outcome.type !== 'success';
-				if (outcome.type !== 'success') return;
-				await refreshAll();
-				if (act === 'save') {
-					offerStatusUndo(outcome.data, 'tag');
-					glow.lightUp();
-				} else {
-					notice = act === 'hide' ? { kind: 'hidden' } : null;
-				}
-				await focusTag(act === 'save' ? 'save' : 'hide');
-			};
+	function statusSubmit(
+		from: 'tag' | 'steps',
+		hooks: { onstart?: () => void; onfailed?: (picked: ListingStatusName) => void } = {},
+		follow?: SubmitFunction
+	): SubmitFunction {
+		return (input) => {
+			const change = parseStatusForm(input.formData, timeZone);
+			const same = !change || isSameStatus(current.status, change);
+			const step = change && statusStep(change, data.userId);
+			const before = current.status;
+			return listingChanges.submit({
+				key: listing.id,
+				change: () => (same || !step ? null : setStatus(step)),
+				onstart: () => {
+					if (!same && step) {
+						undoable = { step, before };
+						notice = { kind: 'status', status: step.row.status, from };
+					}
+					hooks.onstart?.();
+				},
+				onsaved: (saved) => {
+					const undo = saved?.undo as { id: string } | undefined;
+					if (step) step.savedId = undo?.id ?? null;
+				},
+				onfailed: () => {
+					if (undoable?.step === step) notice = null;
+					if (change) hooks.onfailed?.(change.status);
+				},
+				failed: hooks.onfailed ? null : failedText(),
+				with: follow
+			})(input);
 		};
 	}
 
-	const undoSubmit: SubmitFunction = () => {
-		const undone = notice;
-		return async ({ result: outcome, update }) => {
-			if (outcome.type === 'redirect') return update();
-			await refreshAll();
-			if (outcome.type !== 'success') {
-				if (undone) notice = { ...undone, failed: true };
-				return;
-			}
-			notice = null;
-			if (undone?.kind === 'status' && undone.from === 'steps') {
-				await tick();
-				focusStatus();
-			} else {
-				await focusTag(undone?.kind === 'hidden' ? 'hide' : 'save');
-			}
+	/** What the slip says if this does not save; by then another listing may be open. */
+	function failedText(): () => string {
+		const text = m.save_failed_for({ name: listingName(listing) });
+		return () => text;
+	}
+
+	/** Save on the tag: the button is gone at once, so the keyboard moves on to the status. */
+	const saveOnTag: SubmitFunction = (input) => {
+		const answer = statusSubmit('tag', { onstart: () => glow.lightUp() })(input);
+		void focusTag('save');
+		return answer;
+	};
+
+	/** Hide and Show again. */
+	function hideSubmit(hide: boolean): SubmitFunction {
+		return (input) => {
+			if (sameTap()) return input.cancel();
+			const answer = listingChanges.submit({
+				key: listing.id,
+				change: () => setHidden(hide, data.userId),
+				onstart: () => (notice = hide ? { kind: 'hidden' } : null),
+				onfailed: () => {
+					if (notice?.kind === 'hidden') notice = null;
+				},
+				failed: failedText()
+			})(input);
+			void focusTag('hide');
+			return answer;
 		};
+	}
+
+	const undoSubmit: SubmitFunction = (input) => {
+		if (notice?.kind !== 'status' || !undoable) return hideSubmit(false)(input);
+		const { step, before } = undoable;
+		const fromSteps = notice.from === 'steps';
+		const answer = listingChanges.submit({
+			key: listing.id,
+			change: () => undoStatus(step, before),
+			onstart: () => (notice = null),
+			before: (formData) => {
+				// Its save has been answered by now; when it failed there is nothing to undo.
+				if (!step.savedId) return false;
+				formData.set('id', step.savedId);
+			},
+			failed: () => m.listing_undo_failed()
+		})(input);
+		if (fromSteps) void tick().then(focusStatus);
+		else void focusTag('save');
+		return answer;
 	};
 	let storedViewing = $derived(
-		data.status?.viewing_at ? instantToLocal(data.status.viewing_at, timeZone) : ''
+		current.status?.viewing_at ? instantToLocal(current.status.viewing_at, timeZone) : ''
 	);
 
 	// The rating after a viewing (spec 7.15): on the page from a booked
 	// viewing on, behind "We've seen it" before that, and at the top of the
 	// page once the viewing time has passed.
 	let ratingPlace = $derived(
-		ratingOffer(data.status?.status ?? null, Boolean(data.ratings.mine || data.ratings.other))
+		ratingOffer(current.status?.status ?? null, Boolean(data.ratings.mine || data.ratings.other))
 	);
 	let seenIt = $state(false);
 	let ratingAtTop = $derived(ratingPlace === 'card' && data.viewingPassed);
@@ -366,13 +421,34 @@
 		return (id && data.members[id]) || m.member_unknown();
 	}
 
-	function confirmDeleteNote(event: SubmitEvent) {
-		if (!confirm(m.notes_delete_confirm())) event.preventDefault();
-	}
+	let noteField = $state<HTMLTextAreaElement>();
 
-	function confirmDelete(event: SubmitEvent) {
-		if (!confirm(m.listing_delete_confirm())) event.preventDefault();
-	}
+	/** The note joins the list and the field empties at once; a note that is not saved goes back there. */
+	const addNoteSubmit: SubmitFunction = (input) => {
+		const body = parseNoteForm(input.formData);
+		const field = noteField;
+		if (!body || !field) return;
+		const note = addNote(body, data.userId);
+		const id = listing.id;
+		const elsewhere = failedText();
+		const here = () => field.isConnected && listing.id === id;
+		return noteChanges.submit({
+			key: listing.id,
+			change: () => (list) => note.apply(list),
+			onstart: () => (field.value = ''),
+			onsaved: (saved) => (note.savedId = (saved?.noteId as string | undefined) ?? null),
+			onfailed: () => {
+				if (here()) field.value = [body, field.value].filter(Boolean).join('\n\n');
+			},
+			failed: () => (here() ? m.note_save_failed() : elsewhere())
+		})(input);
+	};
+
+	const deleteNoteSubmit = (id: string) =>
+		confirmed(
+			() => m.notes_delete_confirm(),
+			(input) => noteChanges.submit({ key: listing.id, change: () => removeNote(id) })(input)
+		);
 </script>
 
 <svelte:head>
@@ -400,15 +476,15 @@
 				{m.listing_removed_at_source({ date: shortDate(listing.removed_at) })}
 			</p>
 		{/if}
-		{#if data.hidden}
+		{#if current.hidden}
 			<div class="hidden-line">
 				<p>
 					{m.hidden_by({
-						who: memberName(data.hidden.hidden_by),
-						date: day(data.hidden.hidden_at)
+						who: memberName(current.hidden.hidden_by),
+						date: day(current.hidden.hidden_at)
 					})}
 				</p>
-				<form method="POST" action="?/unhide" use:enhance={tagSubmit('show')}>
+				<form method="POST" action="?/unhide" use:enhance={hideSubmit(false)}>
 					<button type="submit" class="link">{m.unhide_listing()}</button>
 				</form>
 			</div>
@@ -481,28 +557,22 @@
 							method="POST"
 							action="?/status"
 							class="photo-save"
-							use:enhance={({ cancel }) => {
-								// Save stays focusable while it saves, so a failed save leaves
-								// focus on it for the retry; a second tap waits.
-								if (photoSave === 'pending') return cancel();
-								photoSave = 'pending';
-								return async ({ result: outcome, update }) => {
-									if (outcome.type !== 'success') {
-										photoSave = 'failed';
-										if (outcome.type === 'redirect') await update();
-										return;
-									}
-									await refreshAll();
+							use:enhance={statusSubmit('tag', {
+								onstart: () => {
 									photoSave = 'saved';
-									offerStatusUndo(outcome.data, 'tag');
 									glow.lightUp();
-								};
-							}}
+								},
+								// Said here: the slip is under the photos.
+								onfailed: () => {
+									photoSave = 'failed';
+									void refocus(() => document.querySelector<HTMLElement>('.photo-save button'));
+								}
+							})}
 						>
 							<input type="hidden" name="status" value="saved" />
-							<button type="submit" class="save-button" aria-disabled={photoSave === 'pending'}>
+							<button type="submit" class="save-button">
 								<svg viewBox="0 0 12 16" aria-hidden="true"><path d="M1 1h10v14l-5-4-5 4z" /></svg>
-								{photoSave === 'pending' ? m.listing_photo_saving() : m.feed_save()}
+								{m.feed_save()}
 							</button>
 						</form>
 					{:else}
@@ -530,8 +600,8 @@
 	<div class="tag-room">
 		<div
 			class="coupon tag"
-			class:signed={data.status?.status === 'signed'}
-			class:dimmed={data.hidden}
+			class:signed={current.status?.status === 'signed'}
+			class:dimmed={current.hidden}
 		>
 			<button
 				type="button"
@@ -556,22 +626,22 @@
 				{/if}
 			</button>
 			<div class="coupon-body">
-				{#if (data.status && data.status.status !== 'new') || stamp}
+				{#if (current.status && current.status.status !== 'new') || stamp}
 					<div class="stamps">
-						{#if data.status && data.status.status !== 'new'}
+						{#if current.status && current.status.status !== 'new'}
 							<!-- Where the household is with this home, and who said so. -->
 							<span class="status-mark">
 								<span class="stamp status" class:ended>
-									{data.status.status === 'viewing_booked' && data.status.viewing_at
+									{current.status.status === 'viewing_booked' && current.status.viewing_at
 										? m.status_viewing_on({
-												date: formatShortDateTime(data.status.viewing_at, timeZone)
+												date: formatShortDateTime(current.status.viewing_at, timeZone)
 											})
-										: statusLabel[data.status.status]()}
+										: statusLabel[current.status.status]()}
 								</span>
 								<span class="muted small">
 									{m.listing_status_by({
-										who: memberName(data.status.changed_by),
-										date: day(data.status.changed_at)
+										who: memberName(current.status.changed_by),
+										date: day(current.status.changed_at)
 									})}
 								</span>
 							</span>
@@ -733,12 +803,12 @@
 				{/if}
 				<div class="coupon-foot">
 					<div class="coupon-actions" bind:this={tagActions}>
-						{#if data.hidden}
+						{#if current.hidden}
 							<form
 								class="hide-form"
 								method="POST"
 								action="?/unhide"
-								use:enhance={tagSubmit('show')}
+								use:enhance={hideSubmit(false)}
 							>
 								<button type="submit" class="link save" data-act="hide">
 									{m.feed_show_again()}
@@ -746,18 +816,18 @@
 							</form>
 						{:else}
 							<!-- Hide sits at the far end from Save, as on the feed. -->
-							<form class="hide-form" method="POST" action="?/hide" use:enhance={tagSubmit('hide')}>
+							<form class="hide-form" method="POST" action="?/hide" use:enhance={hideSubmit(true)}>
 								<button type="submit" class="link hide-button" data-act="hide">
 									{m.feed_hide()}
 								</button>
 							</form>
 						{/if}
-						{#if (data.status?.status ?? 'new') !== 'new'}
+						{#if (current.status?.status ?? 'new') !== 'new'}
 							<button type="button" class="link save" data-act="save" onclick={changeStatus}>
 								{m.listing_change_status()}
 							</button>
-						{:else if !data.hidden}
-							<form method="POST" action="?/status" use:enhance={tagSubmit('save')}>
+						{:else if !current.hidden}
+							<form method="POST" action="?/status" use:enhance={saveOnTag}>
 								<input type="hidden" name="status" value="saved" />
 								<button type="submit" class="save-button" data-act="save">
 									<svg viewBox="0 0 12 16" aria-hidden="true">
@@ -776,7 +846,7 @@
 							{m.listing_write_to_landlord()}
 						</button>
 					</div>
-					{#if tagError || form?.hideError}
+					{#if form?.hideError}
 						<p class="error" role="alert">{m.error_generic()}</p>
 					{/if}
 					<ul class="source-links">
@@ -1040,7 +1110,14 @@
 				<form
 					method="POST"
 					action="?/status"
-					use:enhance={statusSave.submit}
+					use:enhance={statusSubmit(
+						'steps',
+						{
+							// The pick stays, so "Try again" beside it sends it once more.
+							onfailed: (picked) => void tick().then(() => (selectedStatus = picked))
+						},
+						statusSave.submit
+					)}
 					{@attach statusSave.form}
 					class="status-form"
 				>
@@ -1096,7 +1173,7 @@
 					{#if form?.statusError}<p class="error" role="alert">{m.status_invalid()}</p>{/if}
 				</form>
 
-				{#if data.status?.status === 'viewing_booked' && data.status.viewing_at}
+				{#if current.status?.status === 'viewing_booked' && current.status.viewing_at}
 					<p class="small">
 						<a href={resolve('/(app)/listings/[id]/viewing.ics', { id: listing.id })} download>
 							{m.status_download_ics()}
@@ -1114,11 +1191,11 @@
 				<div class="status-foot">
 					<details class="history-fold">
 						<summary>{m.status_history()}</summary>
-						{#if data.history.length === 0}
+						{#if current.history.length === 0}
 							<p class="muted small">{m.status_history_empty()}</p>
 						{:else}
 							<ul class="history small">
-								{#each data.history as change (change.id)}
+								{#each current.history as change (change.id)}
 									<li>
 										{m.status_history_entry({
 											status: statusLabel[change.status](),
@@ -1174,7 +1251,7 @@
 					links={data.links}
 					{pdfTaken}
 					draft={data.draft}
-					status={data.status?.status ?? null}
+					status={current.status?.status ?? null}
 					sources={listing.sources}
 					remembered={{
 						templateId: data.preferences.message_template_id,
@@ -1194,7 +1271,7 @@
 						<ReplyReader
 							listingId={listing.id}
 							userId={data.userId}
-							status={data.status?.status ?? 'new'}
+							status={current.status?.status ?? 'new'}
 							viewing={storedViewing}
 							members={data.members}
 							onresume={() => (replyOpen = true)}
@@ -1206,11 +1283,11 @@
 
 			<div class="part notes-part">
 				<h3>{m.notes_title()}</h3>
-				{#if data.notes.length === 0}
+				{#if notes.length === 0}
 					<p class="muted small">{m.notes_empty()}</p>
 				{:else}
 					<ul class="notes">
-						{#each data.notes as note (note.id)}
+						{#each notes as note (note.id)}
 							<li>
 								<p class="note-body">{note.body}</p>
 								<div class="muted small note-meta">
@@ -1218,12 +1295,11 @@
 										who: memberName(note.author_id),
 										date: formatDateTime(note.created_at, timeZone)
 									})}
-									{#if note.author_id === data.userId}
+									{#if note.author_id === data.userId && !isUnsaved(note)}
 										<form
 											method="POST"
 											action="?/deleteNote"
-											use:enhance
-											onsubmit={confirmDeleteNote}
+											use:enhance={deleteNoteSubmit(note.id)}
 											class="inline"
 										>
 											<input type="hidden" name="id" value={note.id} />
@@ -1236,10 +1312,11 @@
 					</ul>
 				{/if}
 				{#if form?.noteDeleteError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
-				<form method="POST" action="?/note" use:enhance class="note-form">
+				<form method="POST" action="?/note" use:enhance={addNoteSubmit} class="note-form">
 					<label>
 						{m.notes_new()}
-						<textarea name="body" rows="2" maxlength="5000" required></textarea>
+						<textarea name="body" rows="2" maxlength="5000" required bind:this={noteField}
+						></textarea>
 					</label>
 					<button type="submit" class="secondary">{m.notes_add()}</button>
 					{#if form?.noteError}
@@ -1253,7 +1330,12 @@
 	</section>
 
 	{#if listing.created_by}
-		<form method="POST" action="?/delete" use:enhance onsubmit={confirmDelete} class="delete">
+		<form
+			method="POST"
+			action="?/delete"
+			use:enhance={confirmed(() => m.listing_delete_confirm())}
+			class="delete"
+		>
 			<button type="submit" class="danger">{m.listing_delete()}</button>
 			{#if form?.deleteError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
 		</form>
@@ -1270,9 +1352,7 @@
 		onfocusout={() => (noticeHeld = false)}
 	>
 		<span class="undo-text">
-			{#if notice.failed}
-				{notice.kind === 'status' ? m.listing_undo_failed() : m.error_generic()}
-			{:else if notice.kind === 'hidden'}
+			{#if notice.kind === 'hidden'}
 				{m.listing_hidden_notice()}
 			{:else}
 				{notice.status === 'new'
@@ -1280,16 +1360,13 @@
 					: m.listing_status_notice({ status: statusLabel[notice.status]() })}
 			{/if}
 		</span>
-		{#if !(notice.failed && notice.kind === 'status')}
-			<form
-				method="POST"
-				action={notice.kind === 'status' ? '?/undoStatus' : '?/unhide'}
-				use:enhance={undoSubmit}
-			>
-				{#if notice.kind === 'status'}<input type="hidden" name="id" value={notice.id} />{/if}
-				<button type="submit" class="link">{m.feed_undo()}</button>
-			</form>
-		{/if}
+		<form
+			method="POST"
+			action={notice.kind === 'status' ? '?/undoStatus' : '?/unhide'}
+			use:enhance={undoSubmit}
+		>
+			<button type="submit" class="link">{m.feed_undo()}</button>
+		</form>
 		<button
 			type="button"
 			class="link close"
@@ -1556,11 +1633,6 @@
 		.photo-save .save-button:hover {
 			background: color-mix(in srgb, var(--color-shell-text) 14%, transparent);
 		}
-	}
-
-	.photo-save .save-button[aria-disabled='true'] {
-		opacity: 0.6;
-		cursor: progress;
 	}
 
 	/* On the shell, the stamp is drawn in the shell's own light text; an
