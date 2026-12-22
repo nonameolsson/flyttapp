@@ -8,11 +8,17 @@ Datumen är dagen funktionen kom till main.
 
 Rutorna som kommer upp nedifrån följer nu fingret: dra uppåt för att se mer och nedåt för att få undan dem.
 
-Det gäller en vald bostad på kartan, listan över de närmaste bostäderna och Vikter och filter. När knappen Stäng eller Klar tänds försvinner rutan om du släpper. En hög ruta blir först låg, så att du inte stänger den av misstag. Listan över de närmaste stänger du av med Stäng av. Alla knappar finns kvar.
-
-En vald bostad visar nu mer under det du redan ser, i stället för att byta innehåll, och Klar finns även längst ned när Vikter och filter är hög.
+Det gäller kartans rutor och Vikter och filter. En vald bostad visar mer under det du redan ser. Dra nedåt en gång till för att få undan en hög ruta. När knappen Stäng eller Klar tänds försvinner rutan om du släpper. Listan över de närmaste stänger du av med Stäng av.
 
 Spec: 7.8, 7.2.
+
+## 2026-12-22 — Added — Jämför hyran med liknande bostäder
+
+På en bostad ser du nu om hyran per kvadratmeter är högre eller lägre än för liknande bostäder i samma kommun.
+
+Raden finns under Kostnader och visar vad bostaden skulle kosta med mittvärdet och vilka liknande bostäder ni själva har. Skiljer hyran mycket står det även överst på bostaden, och är den ovanligt låg får du en varning. För andrahandsbostäder, och annonser utan angivet kontrakt, står det vilka hyresregler som gäller. Jämförelsen ändrar inte poängen.
+
+Spec: 7.2. PR: #246.
 
 ## 2026-12-22 — Improved — Tydligare när du bjuder in någon
 
