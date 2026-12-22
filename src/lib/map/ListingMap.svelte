@@ -16,6 +16,7 @@
 	import {
 		areaFeatures,
 		boundsOf,
+		circleRing,
 		fitBounds,
 		NEAR_PLACE_KM,
 		placesNearPins,
@@ -24,6 +25,7 @@
 		type PlaceFeature
 	} from './pins.ts';
 	import { arrangePlaces, LINE_FROM, type TagBox } from './place-marks.ts';
+	import type { Fix } from './near.ts';
 	import { drawPinImage, parsePinImageName } from './pin-image.ts';
 	import { mapPalette, readTokens, restyle, type StyleLayer } from './style.ts';
 
@@ -63,6 +65,12 @@
 		cooperative?: boolean;
 		/** What it says when the map can't load. */
 		failedText?: string;
+		/** Where the member stands ("Near me"), drawn as a dot; null when it is off. */
+		me?: Fix | null;
+		/** Spots to keep in view while the map follows the member; null when it does not. */
+		follow?: [lng: number, lat: number][] | null;
+		/** The member moved the map by hand. */
+		onunfollow?: () => void;
 	};
 
 	let {
@@ -83,7 +91,10 @@
 		nearKm = NEAR_PLACE_KM,
 		onplaces,
 		cooperative = false,
-		failedText = m.map_failed()
+		failedText = m.map_failed(),
+		me = null,
+		follow = null,
+		onunfollow
 	}: Props = $props();
 
 	/** OpenFreeMap's quiet style; its colours are replaced with the app's. */
@@ -239,6 +250,7 @@
 		const zoom = instance.getZoom() + Math.log2(90 / apart);
 		if (zoom > instance.getMaxZoom()) return false;
 		touched = true;
+		onunfollow?.();
 		move({ center: [(west + east) / 2, (south + north) / 2], zoom });
 		return true;
 	}
@@ -436,7 +448,11 @@
 				'own-names': name,
 				'place-lines': { 'line-color': tokens.accent },
 				'place-spots': { 'circle-color': tokens.accent, 'circle-stroke-color': tokens.bg },
-				'place-name': { 'text-color': tokens.text }
+				'place-name': { 'text-color': tokens.text },
+				'me-area': { 'fill-color': tokens.accent },
+				'me-edge': { 'line-color': tokens.accent },
+				'me-halo': { 'circle-color': tokens.surface, 'circle-stroke-color': tokens.accent },
+				'me-dot': { 'circle-color': tokens.accent }
 			};
 			for (const [layer, properties] of Object.entries(colours)) {
 				if (!map.getLayer(layer)) continue;
@@ -560,6 +576,22 @@
 				instance.addSource('own-places', { type: 'geojson', data: empty });
 				instance.addSource('place-lines', { type: 'geojson', data: empty });
 				instance.addSource('place-focus', { type: 'geojson', data: empty });
+				instance.addSource('me', { type: 'geojson', data: empty });
+				instance.addSource('me-area', { type: 'geojson', data: empty });
+
+				// How far off the member's position may be, under everything of ours.
+				instance.addLayer({
+					id: 'me-area',
+					type: 'fill',
+					source: 'me-area',
+					paint: { 'fill-opacity': 0.1 }
+				});
+				instance.addLayer({
+					id: 'me-edge',
+					type: 'line',
+					source: 'me-area',
+					paint: { 'line-width': 1, 'line-opacity': 0.5 }
+				});
 
 				// The search radius: where "too far" begins.
 				instance.addLayer({
@@ -728,6 +760,20 @@
 						] as unknown as ExpressionSpecification
 					}
 				});
+				// Where the member stands: a ringed dot, small enough to leave the score
+				// of a home at the same spot free above it.
+				instance.addLayer({
+					id: 'me-halo',
+					type: 'circle',
+					source: 'me',
+					paint: { 'circle-radius': 9, 'circle-stroke-width': 1.5 }
+				});
+				instance.addLayer({
+					id: 'me-dot',
+					type: 'circle',
+					source: 'me',
+					paint: { 'circle-radius': 5.5 }
+				});
 				// The whole name of the place that was tapped, on top of everything.
 				instance.addLayer({
 					id: 'place-name',
@@ -771,7 +817,9 @@
 				instance.on('idle', arrange);
 				for (const start of ['dragstart', 'zoomstart'] as const)
 					instance.on(start, (event) => {
-						if (event.originalEvent) touched = true;
+						if (!event.originalEvent) return;
+						touched = true;
+						onunfollow?.();
 					});
 				ready = true;
 			});
@@ -792,6 +840,7 @@
 						.getClusterExpansionZoom(Number(hit.properties.cluster_id))
 						.then((zoom) => {
 							touched = true;
+							onunfollow?.();
 							if (geometry.type === 'Point') move({ center: geometry.coordinates, zoom });
 						});
 					return;
@@ -912,6 +961,32 @@
 		if (key === fitted) return;
 		fitted = key;
 		if (ready) untrack(() => fitTo(firstView()));
+	});
+
+	// The dot and, around it, how far off it may be.
+	$effect(() => {
+		const fix = me;
+		if (!ready || !map) return;
+		const feature = (type: string, coordinates: unknown) => [
+			{ type: 'Feature', properties: {}, geometry: { type, coordinates } }
+		];
+		show('me', fix ? feature('Point', [fix.lng, fix.lat]) : []);
+		show('me-area', fix ? feature('Polygon', [circleRing(fix, fix.accuracy / 1000)]) : []);
+	});
+
+	// Following the member: one spot is centred on, several are all fitted in.
+	$effect(() => {
+		const spots = follow;
+		void coverBottom;
+		if (!ready || !map || !spots) return;
+		untrack(() => {
+			if (spots.length === 1) {
+				move({ center: spots[0], zoom: Math.max(map!.getZoom(), 15) });
+				return;
+			}
+			const bounds = boundsOf(spots, 0.002);
+			if (bounds) fitTo(bounds, BUTTONS);
+		});
 	});
 
 	$effect(() => {

@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Added — Nära mig på kartan
+
+Går du i ett kvarter kan kartan nu visa var du är och vilka lediga bostäder som ligger närmast.
+
+Tryck på Nära mig på bostadskartan. Bostäderna står då i ordning efter avstånd, och var och en visar hur långt det är fågelvägen. Ligger ingen nära säger appen hur långt det är till närmaste. Din plats stannar i telefonen eller datorn och skickas aldrig till appen.
+
+Spec: 7.8. Page: /.
+
 ## 2026-12-22 — Improved — Era platser syns på kartan
 
 Platserna ni har lagt till, som jobbet eller skolan, syns nu tydligt på kartan med en symbol och sitt namn.
