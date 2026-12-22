@@ -214,14 +214,15 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `PHONE_SHELL`): `top-bar.ts` gives each page
   its title and way back in the top bar (add a line for a new page; a test
   compares it with `src/routes`), `opened-from.ts` makes the arrow a real step
-  back to whatever page opened this one, `tab-places.ts` lets each tab open
+  back to whatever page opened this one (`across`: a tab's own page opened from another tab, which has an arrow only then), `tab-places.ts` lets each tab open
   where it was left, `TabIcon.svelte` holds the icons of the tab bar at
   the bottom. The layout is CSS (`.app-header`, `.tab-bar` in `src/app.css`);
   anything that floats at the bottom of the screen uses `bottom: var(--dock)`.
 - `src/lib/motion/`: page transitions (which way a navigation moves; the
   view transition itself starts in the (app) layout's `onNavigate`), stamps
   that land once, and `atRest()`, which heavy work on a new page waits for
-  so that the page does not stutter on its way in. The motion rules are in
+  so that the page does not stutter on its way in
+  (`at-rest.ts`, which also passes on taps made while a page moves). The motion rules are in
   `.impeccable/design-full.md`, Motion (DESIGN.md is its short map).
 - `src/lib/error-page/`: what the error pages say (404, a missing listing,
   offline, anything else) and `ErrorNotice.svelte`, rendered by

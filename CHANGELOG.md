@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Öppnar du en bostad på mobilen glider sidan in från höger, och går du tillbaka glider den ut igen och visar sidan under.
 
-Det gäller allt du öppnar, till exempel notiser och sökområden. Byter du flik tonar sidan bara över, för flikarna ligger bredvid varandra. Har du valt mindre rörelse i telefonens inställningar tonar alla sidor över utan att röra sig.
+Det gäller allt du öppnar, till exempel notiser och sökområden. Går du från en bostad till Ekonomi eller Sökning finns en pil tillbaka till bostaden. En bostad du har tryckt på är markerad tills den öppnas. Byter du flik tonar sidan bara över, för flikarna ligger bredvid varandra. Har du valt mindre rörelse i telefonens inställningar tonar alla sidor över utan att röra sig.
 
 Spec: 9.
 
