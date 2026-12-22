@@ -21,6 +21,7 @@ import { getLocale } from '#lib/paraglide/runtime.js';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { namesOf, planSlip, SLIP_TASK_COLUMNS } from '#lib/server/move-plan.ts';
 import { todayIn } from '#lib/queues.ts';
+import { rentComparison } from '#lib/rent-comparison.ts';
 import { conditionFor } from '#lib/server/listing-condition.ts';
 import { readImpression } from '#lib/server/impression.ts';
 import { documentStates, readReply, replyAvailable } from '#lib/server/landlord-reply.ts';
@@ -54,7 +55,8 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		aiAvailable,
 		viewingRows,
 		viewingPhotos,
-		movePlanResult
+		movePlanResult,
+		comparisonResult
 	] = await Promise.all([
 		locals.supabase
 			.from('listing')
@@ -108,7 +110,9 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			.from('move_plan')
 			.select(`id, move_in_on, move_task (${SLIP_TASK_COLUMNS})`)
 			.eq('listing_id', params.id)
-			.maybeSingle()
+			.maybeSingle(),
+		// The rent beside that of similar homes (spec 7.2).
+		locals.supabase.rpc('rent_comparison', { p_listing: params.id })
 	]);
 
 	if (listingResult.error) {
@@ -143,6 +147,9 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 	// A plan error only hides the link to it.
 	if (movePlanResult.error)
 		console.error('Loading the moving plan failed', movePlanResult.error.message);
+	// A comparison error only hides its row.
+	if (comparisonResult.error)
+		console.error('Comparing the rent failed', comparisonResult.error.message);
 	// A queue error only hides the "in the queue since" line.
 	if (queuesResult.error) console.error('Loading queues failed', queuesResult.error.message);
 	const sourceIds = new Set<string>(listing_source.map((s) => s.source));
@@ -179,6 +186,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			deposit: detectDeposit(`${listing.title ?? ''}\n${listing.description ?? ''}`),
 			images: [...listing_image].sort((a, b) => a.position - b.position).map((i) => i.url)
 		},
+		rentComparison: rentComparison(listing, comparisonResult.data?.[0]),
 		status,
 		history,
 		// What the source changed since the app found it (spec 7.2), newest first.

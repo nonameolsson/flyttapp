@@ -112,6 +112,13 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/hooks.server.ts`: language (Paraglide), the Supabase client per request,
   and the login guard. Public paths are listed in `src/lib/auth.ts`.
 - `src/lib/server/`: server-only code (Supabase clients, locale cookie).
+- `src/lib/rent-comparison.ts`: a listing's rent per m² beside that of similar
+  homes (spec 7.2). `private.comparable_rent()` decides what is alike and counts
+  fetched homes of every household, each once, never entered or pasted ones
+  (the low-rent warning of issue #21 is to use it too); members get only the
+  median and the count (`rent_comparison()`). `listing.municipality` is filled
+  by a trigger from the town table. `RentRules.svelte` on the listing page says
+  which rent rule applies to a second-hand home; read the laws before changing it.
 - `src/lib/server/sources/`: one adapter per listing source, mapping into the
   common listing model; `index.ts` runs them for `/api/fetch-listings` once per
   distinct area key and saves each household's share through the

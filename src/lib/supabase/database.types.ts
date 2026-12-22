@@ -467,6 +467,8 @@ export type Database = {
 					closes_at_confirmed_at: string | null;
 					/** The way the balcony or windows face, picked by a member (spec 7.18). */
 					facing: Facing | null;
+					/** Worked out by a trigger from the position or the area's name (spec 7.2). */
+					municipality: string | null;
 				};
 				Insert: ListingFields & { created_by: string };
 				Update: Partial<ListingFields>;
@@ -1622,6 +1624,14 @@ export type Database = {
 			listing_text_hash: {
 				Args: { p_title: string | null; p_description: string | null };
 				Returns: string;
+			};
+			/**
+			 * The median rent per m² of fetched homes like one of the household's, and how many
+			 * (spec 7.2). No row when there are too few to say.
+			 */
+			rent_comparison: {
+				Args: { p_listing: string };
+				Returns: { median_per_m2: number; homes: number }[];
 			};
 			listing_ratings: {
 				Args: { p_listings: string[] };

@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Added — Jämför hyran med liknande bostäder
+
+På en bostad ser du nu hur hyran per kvadratmeter står sig mot liknande bostäder i samma kommun.
+
+Raden finns under Kostnader när det finns minst åtta liknande bostäder att jämföra med, och den säger hur många jämförelsen bygger på. Hyrs bostaden ut i andra hand står det också vilka hyresregler som gäller, beroende på om uthyraren hyr eller äger den. Jämförelsen ändrar inte poängen.
+
+Spec: 7.2.
+
 ## 2026-12-22 — Improved — Tydligare när du bjuder in någon
 
 Går inbjudan inte iväg står det nu kvar vid personen tills ett mejl har skickats, och du kan dela länken själv.

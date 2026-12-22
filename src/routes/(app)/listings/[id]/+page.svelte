@@ -80,6 +80,7 @@
 	import ReplyReader from './ReplyReader.svelte';
 	import SummaryNote from './SummaryNote.svelte';
 	import Fold from './Fold.svelte';
+	import RentRules from './RentRules.svelte';
 	import { agreement, ratingOffer, ratingValues } from '#lib/ratings.ts';
 	import { markNotificationsOpened } from '#lib/notifications/read.ts';
 	import { afterNavigate } from '$app/navigation';
@@ -106,6 +107,8 @@
 		area: false,
 		cost: false,
 		moveIn: false,
+		compare: false,
+		rules: false,
 		notes: false,
 		rating: false
 	});
@@ -347,6 +350,18 @@
 	// landlord's rule (spec 7.2, 7.5).
 	let cost = $derived(monthlyCost(listing, data.costs));
 	let check = $derived(rentCheck(listing.rent_sek, data.rentLimit));
+
+	// The rent beside that of similar homes (spec 7.2), when there are enough of them.
+	let compared = $derived(data.rentComparison);
+	const contractPhrase = {
+		first_hand: m.rent_compare_contract_first_hand,
+		second_hand: m.rent_compare_contract_second_hand
+	};
+	const comparisonBasis = {
+		apartment: m.rent_compare_basis_apartment,
+		house: m.rent_compare_basis_house,
+		room: m.rent_compare_basis_room
+	};
 
 	// What moving in costs once (spec 7.5).
 	let moveIn = $derived(moveInCost(listing, data.costs));
@@ -1953,6 +1968,46 @@
 					</p>
 				</div>
 			</Fold>
+
+			{#if compared}
+				<Fold
+					title={m.rent_compare_title()}
+					answer={m.rent_compare_answer({
+						rent: formatNumber(compared.perM2),
+						median: formatNumber(compared.median)
+					})}
+					bind:open={folds.compare}
+				>
+					<div class="amounts">
+						<table class="cost-table">
+							<tbody>
+								<tr>
+									<th scope="row">{m.rent_compare_this()}</th>
+									<td>{m.rent_compare_per_m2({ amount: formatNumber(compared.perM2) })}</td>
+								</tr>
+								<tr>
+									<th scope="row">{m.rent_compare_median()}</th>
+									<td>{m.rent_compare_per_m2({ amount: formatNumber(compared.median) })}</td>
+								</tr>
+							</tbody>
+						</table>
+						<p class="small">
+							{comparisonBasis[compared.type]({
+								count: formatNumber(compared.homes),
+								contract: contractPhrase[compared.contract](),
+								place: compared.place
+							})}
+						</p>
+						<p class="muted small">{m.rent_compare_note()}</p>
+					</div>
+				</Fold>
+			{/if}
+
+			{#if listing.contract_type === 'second_hand'}
+				<Fold title={m.rent_rules_title()} answer={m.rent_rules_answer()} bind:open={folds.rules}>
+					<RentRules />
+				</Fold>
+			{/if}
 		</div>
 	</section>
 
