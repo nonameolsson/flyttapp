@@ -1405,7 +1405,7 @@
 	"compare_summary_failed": "The differences could not be summarised. Try again in a moment.",
 	"compare_summary_off": "AI is switched off right now. The table shows the same details.",
 	"household_remove_member": "Remove from household",
-	"household_remove_member_named": "Remove {name} from the household",
+	"household_remove_member_named": "Remove from household: {name}",
 	"household_remove_member_confirm": "Remove {name} from the household? They will no longer see your listings and notes, and their finance details are deleted. They can create a household of their own or be invited again.",
 	"household_removing": "Removing…",
 	"household_member_removed": "They have been removed from the household. The seat is free again.",

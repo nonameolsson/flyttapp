@@ -1405,7 +1405,7 @@
 	"compare_summary_failed": "Det gick inte att sammanfatta skillnaderna. Försök igen om en stund.",
 	"compare_summary_off": "AI är avstängt just nu. Tabellen visar samma uppgifter.",
 	"household_remove_member": "Ta bort ur hushållet",
-	"household_remove_member_named": "Ta bort {name} ur hushållet",
+	"household_remove_member_named": "Ta bort ur hushållet: {name}",
 	"household_remove_member_confirm": "Ta bort {name} ur hushållet? Hen ser inte längre era annonser och anteckningar, och hens ekonomiuppgifter tas bort. Hen kan skapa ett eget hushåll eller bjudas in igen.",
 	"household_removing": "Tar bort…",
 	"household_member_removed": "Personen är borttagen ur hushållet. Platsen är ledig igen.",

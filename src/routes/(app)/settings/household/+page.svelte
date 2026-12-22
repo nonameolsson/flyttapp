@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { tick } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
@@ -27,6 +28,21 @@
 			};
 		};
 	}
+
+	/** What came of adding someone, below the seats. */
+	let outcome = $state<HTMLElement>();
+
+	/** Adding someone takes the form away with the focus in it: go on from what came of it. */
+	const inviting: SubmitFunction = (input) => {
+		const done = submitting('invite')(input);
+		return async (answer) => {
+			await (
+				await done
+			)?.(answer);
+			await tick();
+			if (!input.formElement.isConnected) outcome?.focus();
+		};
+	};
 
 	const renameOpen = $derived(Boolean(form && 'renameError' in form && form.renameError));
 	const leaveOpen = $derived(Boolean(form && 'leaveError' in form && form.leaveError));
@@ -159,7 +175,9 @@
 						<span class="carbon">{formatDate(invitation.created_at)}</span>
 					</p>
 					{#if form?.inviteSuccess}
-						<p role="status" class="success">{form.inviteSuccess}</p>
+						<p role="status" class="success" tabindex="-1" bind:this={outcome}>
+							{form.inviteSuccess}
+						</p>
 					{/if}
 					<p class="seat-note">{m.household_pending_note()}</p>
 					<form
@@ -196,7 +214,7 @@
 				<div class="seat-body">
 					<p class="seat-name">{m.household_open_seat()}</p>
 					<p class="seat-note">{m.household_invite_intro()}</p>
-					<form method="POST" action="?/invite" use:enhance={submitting('invite')}>
+					<form method="POST" action="?/invite" use:enhance={inviting}>
 						<label>
 							{m.household_invite_email_label()}
 							<input
@@ -222,10 +240,14 @@
 	</ol>
 
 	{#if form?.inviteWarning}
-		<p role="alert" class="error manifest-foot">{form.inviteWarning}</p>
+		<p role="alert" class="error manifest-foot" tabindex="-1" bind:this={outcome}>
+			{form.inviteWarning}
+		</p>
 	{/if}
 	{#if form?.inviteSuccess && data.invitations.length === 0}
-		<p role="status" class="success manifest-foot">{form.inviteSuccess}</p>
+		<p role="status" class="success manifest-foot" tabindex="-1" bind:this={outcome}>
+			{form.inviteSuccess}
+		</p>
 	{/if}
 	{#if form && 'cancelledEmail' in form && form.cancelledEmail}
 		<p role="status" class="success manifest-foot">
