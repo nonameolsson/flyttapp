@@ -120,7 +120,9 @@ describe('parseAlertForm', () => {
 		const result = parseAlertForm(alertForm({ digest_mode: 'only', digest_time: '07:30' }));
 		expect(result.ok && result.value.digest_mode).toBe('only');
 		expect(result.ok && result.value.digest_time).toBe('07:30');
-		expect(parseAlertForm(alertForm({ digest_mode: 'weekly', digest_time: '25:00' }))).toEqual({
+		expect(
+			parseAlertForm(alertForm({ digest_mode: 'weekly', digest_time: '25:00' }))
+		).toMatchObject({
 			ok: false,
 			errors: { digest_mode: 'invalid', digest_time: 'invalid' }
 		});
@@ -129,7 +131,7 @@ describe('parseAlertForm', () => {
 	it('reads what to be told of the other member’s changes and refuses an unknown choice', () => {
 		const result = parseAlertForm(alertForm({ notify_status_changes: 'important' }));
 		expect(result.ok && result.value.notify_status_changes).toBe('important');
-		expect(parseAlertForm(alertForm({ notify_status_changes: 'on' }))).toEqual({
+		expect(parseAlertForm(alertForm({ notify_status_changes: 'on' }))).toMatchObject({
 			ok: false,
 			errors: { notify_status_changes: 'invalid' }
 		});
@@ -148,7 +150,7 @@ describe('parseAlertForm', () => {
 		expect(off.ok && off.value.reminder_saved_days).toBe(0);
 
 		const odd = parseAlertForm(alertForm({ reminder_hours_before: '5', reminder_saved_days: '4' }));
-		expect(odd).toEqual({
+		expect(odd).toMatchObject({
 			ok: false,
 			errors: { reminder_hours_before: 'invalid', reminder_saved_days: 'invalid' }
 		});
@@ -160,7 +162,16 @@ describe('parseAlertForm', () => {
 		);
 		expect(result).toEqual({
 			ok: false,
-			errors: { alert_threshold: 'invalid', quiet_hours_start: 'invalid' }
+			errors: { alert_threshold: 'invalid', quiet_hours_start: 'invalid' },
+			// The rest is saved all the same.
+			value: {
+				quiet_hours_end: '07:00',
+				reminder_hours_before: [24, 2],
+				reminder_saved_days: 3,
+				digest_mode: 'off',
+				digest_time: '08:00',
+				notify_status_changes: 'all'
+			}
 		});
 	});
 });

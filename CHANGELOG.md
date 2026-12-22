@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Improved — Tydligare inställningar för notiser
+
+Under Inställningar > Notiser ser du direkt om telefonen eller datorn du använder får notiser.
+
+Är de av leder en länk dit du slår på dem. Längst ner står vad du också får notis om, till exempel köer som ska förnyas. Är något fel ifyllt sparas allt annat ändå, och sidan går att läsa med stor text.
+
+Spec: 7.4.
+
 ## 2026-12-22 — Added — Notis när den andra bokar visning eller ändrar status
 
 Få en notis när den andra i hushållet sparar en bostad, bokar en visning eller ändrar status.

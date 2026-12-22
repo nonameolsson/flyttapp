@@ -3196,25 +3196,58 @@ fieldset.reminder-hours legend {
 
 .digest-modes {
 	display: grid;
-	gap: 0.5rem;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.25rem;
+}
+
+.settings-sheet .also {
+	margin: 0;
 }
 
 .reminder-hours .chips {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 0.5rem 1.25rem;
+	gap: 0 1.25rem;
 }
 
-.settings-sheet .card h3 {
+/* Enlarged text wraps inside the card instead of widening it. */
+.settings-sheet .card,
+.settings-sheet .field {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.settings-sheet .slider-row input[type='range'] {
+	min-width: 0;
+}
+
+/* Choices on the settings pages: each row is a thumb-sized target */
+.settings-sheet label.checkbox {
+	min-height: 2.75rem;
+	align-items: center;
+	overflow-wrap: anywhere;
+}
+
+.settings-sheet label.checkbox input {
+	flex: none;
+	width: 1.25rem;
+	height: 1.25rem;
 	margin: 0;
 }
 
-/* Range pairs stay side by side, also on a phone */
+/* Range pairs stay side by side, also on a phone, until enlarged text leaves
+   no room for two: then they stack. Never more than two columns. */
 .pair {
 	display: grid;
-	grid-template-columns: 1fr 1fr;
+	grid-template-columns: repeat(
+		auto-fill,
+		minmax(min(100%, max(7.5rem, (100% - 0.75rem) / 2)), 1fr)
+	);
 	gap: 0.75rem;
 	align-items: start;
+}
+
+.pair > * {
+	min-width: 0;
 }
 
 /* Typed figures are carbon, like the figures on a coupon */
