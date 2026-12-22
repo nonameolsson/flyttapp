@@ -5,6 +5,7 @@ import { databaseErrorMessage } from '#lib/errors.ts';
 import { formText } from '#lib/form.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { requireAdmin } from '#lib/server/admin.ts';
+import { emailAddedMember } from '#lib/server/invite.ts';
 import { loadLandlords } from '#lib/server/landlords.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -48,7 +49,8 @@ export const actions: Actions = {
 			return fail(400, { values, createError: databaseErrorMessage(error?.message) });
 		}
 		if (data.result === 'joined') {
-			return { created: m.household_member_joined({ email }) };
+			const { message, emailFailed } = await emailAddedMember(email, url.origin);
+			return emailFailed ? { createWarning: message } : { created: message };
 		}
 
 		// A new person: Supabase sends the invitation email, and creating their
@@ -83,7 +85,8 @@ export const actions: Actions = {
 
 		const { data: waiting, error } = await locals.supabase.rpc('admin_invitations');
 		if (error) return fail(400, { household, invitationError: m.error_generic() });
-		if (!waiting?.some((invitation) => invitation.email === email)) {
+		// Someone who is asked in the app has an account in use: no email to send.
+		if (!waiting?.some((i) => i.email === email && i.kind !== 'asked')) {
 			return fail(404, { household, invitationError: m.error_not_found() });
 		}
 		if (!SUPABASE_SECRET_KEY) {

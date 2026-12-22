@@ -3,6 +3,7 @@
 	import { enhance } from '$app/forms';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import InvitationCard from '#lib/household/InvitationCard.svelte';
 	import DeleteAccount from '#lib/account/DeleteAccount.svelte';
 	import { areasNeedFetch } from '#lib/area.ts';
 	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
@@ -249,6 +250,14 @@
 
 		{#if data.step === 'household'}
 			{#if data.leftNote}<p class="left-note" role="status">{data.leftNote}</p>{/if}
+			{#if data.invitation}
+				<InvitationCard
+					invitation={data.invitation}
+					error={form && 'invitationError' in form ? String(form.invitationError) : null}
+				/>
+			{:else if form && 'invitationError' in form}
+				<p class="error" role="alert">{form.invitationError}</p>
+			{/if}
 			<p class="why">
 				{data.members.length >= 2 ? m.onboarding_intro_full() : m.onboarding_intro()}
 			</p>
@@ -438,7 +447,15 @@
 			</form>
 		{:else if data.step === 'invite'}
 			{#if other}
-				<p class="why">{m.onboarding_invite_member({ name: other.name })}</p>
+				{#if form && 'emailWarning' in form && form.emailWarning}
+					<p class="error" role="alert">{form.emailWarning}</p>
+				{:else}
+					<p class="why">
+						{other.waiting
+							? m.onboarding_invite_waiting({ name: other.name })
+							: m.onboarding_invite_member({ name: other.name })}
+					</p>
+				{/if}
 				<a class="button" href="{resolve('/onboarding')}?step=device">{m.onboarding_continue()}</a>
 				<!-- The household is full: nothing to skip, so only the way back. -->
 				{@render secondary(false)}
@@ -449,7 +466,7 @@
 						{m.onboarding_invite_pending({ email: data.pendingInvite })}
 					</p>
 				{/if}
-				<form method="POST" action="?/invite" use:enhance={submitting}>
+				<form method="POST" action="?step=invite&/invite" use:enhance={submitting}>
 					<div class="field">
 						<label for="invite-email">{m.household_invite_email_label()}</label>
 						<input
