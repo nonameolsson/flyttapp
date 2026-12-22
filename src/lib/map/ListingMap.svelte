@@ -566,7 +566,16 @@
 			});
 			map = instance;
 			instance.touchZoomRotate.disableRotation();
-			instance.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right');
+			// Own places, and homes that came without a position, are placed by
+			// openrouteservice's geocoder (spec 7.8), so the map credits it.
+			instance.addControl(
+				new maplibregl.AttributionControl({
+					compact: true,
+					customAttribution:
+						'© <a href="https://openrouteservice.org" target="_blank" rel="noopener noreferrer">openrouteservice.org</a> (HeiGIT)'
+				}),
+				'top-right'
+			);
 			// MapLibre opens the compact attribution on load; start it folded,
 			// so it does not cover the top of a phone's map (the ⓘ unfolds it).
 			void instance.once('load', () => {

@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Improved — Fler bostäder på kartan
+
+En bostad som kommer utan läge, oftast från Boio eller Stångåstaden, får nu ett läge som uppskattas från adressen.
+
+Då syns den på kartan, får restider och avsnittet Om området, och avståndet räknas i poängen. Läget kan bli fel, så appen säger att det är uppskattat, och Öppna i kartappen söker på adressen. Visar sig bostaden ligga utanför din radie ligger den kvar i listan, stämplad För långt bort, men du får ingen notis om den. Hittas inte rätt gata och husnummer får bostaden inget läge, som förut.
+
+Spec: 5, 7.8.
+
 ## 2026-12-22 — Fixed — Byt person under Ekonomi på datorn
 
 Under Ekonomi > Om er visar flikarna med era namn nu en person i taget även på datorn, som de redan gör i telefonen.

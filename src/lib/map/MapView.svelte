@@ -712,7 +712,7 @@
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- an outside site -->
 		<a
 			class="tap"
-			href={walkingDirectionsUrl({ lat: listing.lat, lng: listing.lng })}
+			href={walkingDirectionsUrl({ ...listing, lat: listing.lat, lng: listing.lng })}
 			target="_blank"
 			rel="noopener noreferrer"
 		>
@@ -1016,6 +1016,9 @@
 									<span class="away">{straightText(kmOf.get(listing.id)!)}</span> ·
 								{/if}
 								{facts(listing)}
+								{#if listing.position_looked_up}
+									· {m.listing_position_short()}
+								{/if}
 							</p>
 							{#if !large}{@render ways(listing)}{/if}
 						</div>

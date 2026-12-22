@@ -492,6 +492,8 @@ export type Database = {
 					facing: Facing | null;
 					/** Worked out by a trigger from the position or the area's name (spec 7.2). */
 					municipality: string | null;
+					/** The position is looked up from the address, not stated by a source (spec 7.8). */
+					position_looked_up: boolean;
 				};
 				Insert: ListingFields & { created_by: string };
 				Update: Partial<ListingFields>;
@@ -1700,6 +1702,29 @@ export type Database = {
 			listing_ratings: {
 				Args: { p_listings: string[] };
 				Returns: ListingRatingView[];
+			};
+			/** Server only (secret key): addresses of homes without a position to look up (spec 5). */
+			pending_geocodes: {
+				Args: { p_limit?: number };
+				Returns: {
+					address_key: string;
+					town_key: string;
+					address: string;
+					area: string | null;
+					municipality: string | null;
+					town_lat: number | null;
+					town_lng: number | null;
+				}[];
+			};
+			/** Server only (secret key): saves a looked-up address (nulls: not found). */
+			save_geocoded_address: {
+				Args: {
+					p_address_key: string;
+					p_town_key: string;
+					p_lat: number | null;
+					p_lng: number | null;
+				};
+				Returns: number;
 			};
 			/** Server only (secret key): listings missing a travel time, per mode. */
 			pending_commute_times: {

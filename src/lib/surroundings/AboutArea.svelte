@@ -32,9 +32,11 @@
 		detected: Facing | null;
 		/** Null when the map data could not be had. */
 		profile: Promise<AreaProfile | null>;
+		/** The position is looked up from the address, so distances are a guess. */
+		estimated?: boolean;
 	};
 
-	let { lat, lng, saved, detected, profile }: Props = $props();
+	let { lat, lng, saved, detected, profile, estimated = false }: Props = $props();
 
 	const NOISE_SERVICE = 'https://www.trafikverket.se/buller-fastighet';
 
@@ -65,6 +67,10 @@
 		missing.map((label, i) => (i === 0 ? label : label.toLowerCase())).join(', ')
 	);
 </script>
+
+{#if estimated}
+	<p class="muted small">{m.area_position_estimated()}</p>
+{/if}
 
 <!-- What the map says in short is on the fold's own line (areaAnswer()). -->
 {#if !area}

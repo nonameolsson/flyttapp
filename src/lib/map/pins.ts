@@ -1,6 +1,7 @@
 // The map view of the feed (spec 7.8), the parts that need no map: which
 // listings become pins, what a pin looks like, and where the map starts.
 import type { AreaCenter } from '#lib/area.ts';
+import { parseAddress, townOfArea } from '#lib/geocode.ts';
 import type { FeedItem } from '#lib/listings/feed.ts';
 import { distanceKm } from '#lib/scoring.ts';
 import type { ListingStatusName, PlaceCategory } from '#lib/supabase/database.types.ts';
@@ -258,22 +259,46 @@ export function listingPin(item: {
 	};
 }
 
-/**
- * A link that opens the home in the phone's or computer's own maps (for
- * directions and street view): by its position, else by its address. Null
- * when there is neither.
- */
-export function externalMapUrl(listing: {
+/** What a link to the phone's or computer's maps needs to know about a home. */
+type MapHome = {
 	lat: number | null;
 	lng: number | null;
 	address: string | null;
 	area: string | null;
-}): string | null {
-	let query: string;
-	if (listingHasPosition(listing)) query = `${listing.lat},${listing.lng}`;
-	else if (listing.address?.trim())
-		query = [listing.address.trim(), listing.area?.trim()].filter(Boolean).join(', ');
-	else return null;
+	position_looked_up?: boolean;
+};
+
+/**
+ * Where the maps app is asked to go: the home's position, else its address. A
+ * position looked up from the address (spec 7.8) may be wrong, so such a home
+ * is named by the address and the maps app searches for it itself.
+ */
+function mapQuery(home: MapHome): string | null {
+	const address = home.address?.trim()
+		? [home.address.trim(), home.area?.trim()].filter(Boolean).join(', ')
+		: null;
+	if (address && home.position_looked_up) return streetAndTown(home) ?? address;
+	return listingHasPosition(home) ? `${home.lat},${home.lng}` : address;
+}
+
+/**
+ * The street, number and town of a home's address, without the flat's number,
+ * the postal code or a town said twice. Null when no street can be read.
+ */
+function streetAndTown({ address, area }: MapHome): string | null {
+	const parsed = address ? parseAddress(address) : null;
+	if (!parsed) return null;
+	const street = `${parsed.street} ${parsed.number}${(parsed.letter ?? '').toUpperCase()}`;
+	return [street, parsed.town ?? townOfArea(area)].filter(Boolean).join(', ');
+}
+
+/**
+ * A link that opens the home in the phone's or computer's own maps (for
+ * directions and street view). Null when there is neither position nor address.
+ */
+export function externalMapUrl(home: MapHome): string | null {
+	const query = mapQuery(home);
+	if (!query) return null;
 	const url = new URL('https://www.google.com/maps/search/');
 	url.searchParams.set('api', '1');
 	url.searchParams.set('query', query);
@@ -281,10 +306,10 @@ export function externalMapUrl(listing: {
 }
 
 /** A link that asks the phone's or computer's maps for the walk to a home from where one stands. */
-export function walkingDirectionsUrl({ lat, lng }: { lat: number; lng: number }): string {
+export function walkingDirectionsUrl(home: MapHome & { lat: number; lng: number }): string {
 	const url = new URL('https://www.google.com/maps/dir/');
 	url.searchParams.set('api', '1');
-	url.searchParams.set('destination', `${lat},${lng}`);
+	url.searchParams.set('destination', mapQuery(home) ?? `${home.lat},${home.lng}`);
 	url.searchParams.set('travelmode', 'walking');
 	return url.href;
 }

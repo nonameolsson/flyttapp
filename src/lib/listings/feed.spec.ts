@@ -25,6 +25,11 @@ describe('autoHidden', () => {
 		expect(autoHidden('new', { hidden: 'too_far' })).toBe('too_far');
 	});
 
+	it('never hides on the distance from a looked-up position', () => {
+		expect(autoHidden('new', { hidden: 'too_far' }, true)).toBeNull();
+		expect(autoHidden('new', { hidden: 'over_budget' }, true)).toBe('over_budget');
+	});
+
 	it('never hides a listing the household acted on', () => {
 		expect(autoHidden('applied', { hidden: 'too_far' })).toBeNull();
 		expect(autoHidden('saved', { hidden: 'over_budget' })).toBeNull();

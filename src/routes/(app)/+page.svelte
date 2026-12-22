@@ -511,7 +511,7 @@
 				return {
 					listing,
 					result,
-					hidden: autoHidden(listing.status, result),
+					hidden: autoHidden(listing.status, result, listing.position_looked_up),
 					verdict: verdict(result, data.preferences.alert_threshold),
 					// What the home costs each month (spec 7.2).
 					cost: monthlyCost(listing, data.costs),

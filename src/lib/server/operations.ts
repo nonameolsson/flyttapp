@@ -7,6 +7,7 @@ import { runListingConditions, type ConditionRunResult } from './listing-conditi
 import { runListingSummaries, type SummaryRunResult } from './listing-summary.ts';
 import { sendMoveReminders, type MoveReminderRunResult } from './move-reminders.ts';
 import { computeTravelTimes, refreshDefaultPlaces } from './places.ts';
+import { findHomePositions, type HomePositionsResult } from './home-positions.ts';
 import { refreshSurroundings, type SurroundingsRunResult } from './surroundings.ts';
 import { computeTransitTimes, type TransitResult } from './transit.ts';
 import { vapidDetails, webPushSender } from './push.ts';
@@ -269,6 +270,8 @@ export async function runVacancyPageNotices(
 }
 
 export type PlacesOutcome = {
+	/** Homes without a position looked up from their address (hourly run). */
+	positions: HomePositionsResult | { error: string };
 	defaultPlaces: { areas: number; places: number; errors: number } | { error: string };
 	travelTimes:
 		{ requests: number; saved: number; left: number; error?: string } | { error: string };
@@ -277,9 +280,11 @@ export type PlacesOutcome = {
 };
 
 /**
- * Looks up default places for new or moved search areas and computes the
- * travel times that are missing (spec 7.8): for every household in the
- * hourly run, or for one after its areas changed. Ends by `deadline`
+ * Finds the position of homes that came without one (spec 5; the hourly run
+ * only, first so that the rest sees it), looks up default places for new or
+ * moved search areas and computes the travel times that are missing (spec
+ * 7.8): for every household in the hourly run, or for one after its areas
+ * changed. Ends by `deadline`
  * (milliseconds since the epoch), cutting requests short, so the run that
  * calls it ends in time; what is left is done next time. Bus and train times
  * are only for the hourly run and a listing's own page: they take one call
@@ -290,11 +295,22 @@ export async function runPlaces(
 	options: { householdId?: string; deadline?: number } = {}
 ): Promise<PlacesOutcome> {
 	const outcome: PlacesOutcome = {
+		positions: { lookups: 0, found: 0, notFound: 0, homes: 0 },
 		defaultPlaces: { areas: 0, places: 0, errors: 0 },
 		travelTimes: { requests: 0, saved: 0, left: 0 },
 		transit: { calls: 0, saved: 0, left: 0 }
 	};
 	const late = () => options.deadline !== undefined && Date.now() > options.deadline;
+	if (late()) return outcome;
+	if (!options.householdId) {
+		try {
+			outcome.positions = await findHomePositions(admin, { deadline: options.deadline });
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err);
+			console.error('Home positions failed', message);
+			outcome.positions = { error: message.slice(0, 1000) };
+		}
+	}
 	if (late()) return outcome;
 	try {
 		const result = await refreshDefaultPlaces(admin, {
