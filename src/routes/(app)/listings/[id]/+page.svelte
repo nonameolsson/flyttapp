@@ -382,7 +382,6 @@
 			if (!compared.scb) return m.rent_compare_few();
 			return m.rent_compare_scb({
 				rent: formatNumber(compared.scb.perM2),
-				place: compared.place,
 				median: formatNumber(compared.scb.median)
 			});
 		}
@@ -2169,9 +2168,7 @@
 
 			{#if compared}
 				<Fold
-					title={compared.state === 'few' && compared.scb
-						? m.rent_compare_scb_title()
-						: m.rent_compare_title()}
+					title={m.rent_compare_title()}
 					answer={comparisonAnswer}
 					bind:open={folds.compare}
 					bind:this={compareFold}

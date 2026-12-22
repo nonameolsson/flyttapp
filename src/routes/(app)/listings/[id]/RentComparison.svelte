@@ -78,7 +78,6 @@
 <div class="compare">
 	{#if answer.state === 'few' && answer.scb}
 		{@const scb = answer.scb}
-		<p>{m.rent_compare_scb_why({ min: MIN_HOMES, place: answer.place })}</p>
 		<table class="cost-table">
 			<tbody>
 				<tr>
@@ -87,26 +86,28 @@
 				</tr>
 				<tr>
 					<th scope="row">{m.rent_compare_scb_median({ place: answer.place })}</th>
-					<td>{m.rent_compare_per_m2({ amount: formatNumber(scb.median) })}</td>
+					<td>
+						{m.rent_compare_scb_figure({
+							amount: formatNumber(scb.median),
+							margin: formatNumber(scb.margin)
+						})}
+					</td>
 				</tr>
 			</tbody>
 		</table>
 
+		<p>{m.rent_compare_scb_verdict()}</p>
+		<p>{m.rent_compare_scb_included()}</p>
 		{#if scb.contract === 'second_hand'}
 			<p class="sublet">{m.rent_compare_scb_sublet()}</p>
 			<a class="rules-link" href="#money" onclick={onrules}>{m.rent_compare_sublet_link()}</a>
 		{/if}
 
-		<p class="muted basis">
-			{m.rent_compare_scb_basis({
-				year: String(scb.year),
-				place: answer.place,
-				margin: formatNumber(scb.margin)
-			})}
-		</p>
-		<p class="muted basis">{m.rent_compare_scb_note()}</p>
+		<p class="muted basis">{m.rent_compare_scb_basis({ year: String(scb.year) })}</p>
+		<p class="muted basis">{m.rent_compare_scb_few({ min: MIN_HOMES })}</p>
 		<a class="small" href={SCB_URL[getLocale()]} target="_blank" rel="noopener noreferrer external">
 			{m.rent_compare_scb_link()} <span aria-hidden="true">↗</span>
+			<span class="visually-hidden">{m.rent_compare_scb_new_tab()}</span>
 		</a>
 	{:else if answer.state === 'few'}
 		<p>{m.rent_compare_few_detail({ min: MIN_HOMES, place: answer.place })}</p>
@@ -184,10 +185,6 @@
 
 	table {
 		font-size: 1rem;
-	}
-
-	p + table {
-		margin-top: 0.6rem;
 	}
 
 	h4 {

@@ -6,7 +6,7 @@ Datumen är dagen funktionen kom till main.
 
 ## 2026-12-22 — Added — Vad hyresgäster i kommunen betalar
 
-Finns det för få liknande bostäder att jämföra hyran med visar bostaden nu vad hyresgäster i kommunen brukar betala per kvadratmeter.
+Finns det för få liknande bostäder att jämföra hyran med visar bostaden nu SCB:s mittvärde för hyresgäster i kommunen per kvadratmeter.
 
 Siffran kommer från SCB och är bara en grov hållpunkt: den gäller vad hyresgäster betalar i dag, inte vad nya annonser begär, och alla storlekar räknas ihop. Den säger inte om hyran är för hög eller för låg och påverkar inte poängen.
 
