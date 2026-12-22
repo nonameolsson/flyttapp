@@ -138,7 +138,8 @@
 		}
 		const added = addNote(body, userId);
 		return noteChanges.submit({
-			key: listingId,
+			// Its own key too, so a later note does not silence this one's failure.
+			key: [listingId, added.id],
 			change: () => (list) => added.apply(list),
 			onstart: () => {
 				text = '';
