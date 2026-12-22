@@ -8,9 +8,17 @@ Datumen är dagen funktionen kom till main.
 
 Skriver den andra en anteckning om en bostad får du en notis med början av texten.
 
-Notisen öppnar bostaden vid anteckningarna. Anteckningar som appen skriver själv, som ett skickat meddelande eller ett svar från värden, ger ingen egen notis. Du kan stänga av det under Inställningar > Notiser.
+Notisen öppnar bostaden vid den nya anteckningen. Anteckningar från en visning samlas till en notis. En borttagen anteckning kan du nu ångra. Anteckningar som appen skriver själv, som ett skickat meddelande eller ett svar från värden, ger ingen egen notis. Du kan stänga av det under Inställningar > Notiser.
 
 Spec: 7.3, 7.4. Page: /settings.
+
+## 2026-12-22 — Improved — Dra i rutorna längst ned på telefonen
+
+Rutorna som kommer upp nedifrån följer nu fingret: dra uppåt för att se mer och nedåt för att få undan dem.
+
+Det gäller kartans rutor och Vikter och filter. En vald bostad visar mer under det du redan ser. Dra nedåt en gång till för att få undan en hög ruta. När knappen Stäng eller Klar tänds försvinner rutan om du släpper. Listan över de närmaste stänger du av med Stäng av.
+
+Spec: 7.8, 7.2.
 
 ## 2026-12-22 — Added — Jämför hyran med liknande bostäder
 
