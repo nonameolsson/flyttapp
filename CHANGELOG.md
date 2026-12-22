@@ -10,7 +10,7 @@ Finns det för få liknande bostäder att jämföra hyran med visar bostaden nu 
 
 Siffran kommer från SCB och är bara en grov hållpunkt: den gäller vad hyresgäster betalar i dag, inte vad nya annonser begär, och alla storlekar räknas ihop. Den säger inte om hyran är för hög eller för låg och påverkar inte poängen.
 
-Spec: 7.2. PR: #000.
+Spec: 7.2. PR: #263.
 
 ## 2026-12-22 — Improved — Ekonomi på två sidor
 
