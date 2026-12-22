@@ -14,6 +14,7 @@ import { presetOptions } from '#lib/finance/finance.ts';
 import { parseDraftForm } from '#lib/listings/draft.ts';
 import { draftApplication } from '#lib/server/application-draft.ts';
 import { parseRatingForm, splitRatings } from '#lib/ratings.ts';
+import { WARM_HEADER } from '#lib/instant/kept-pages.ts';
 import { conditionIn } from '#lib/listings/condition.ts';
 import { summaryIn, type ShownSummary } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
@@ -29,7 +30,10 @@ import { createAdminClient } from '#lib/server/supabase.ts';
 import type { ListingRedFlag } from '#lib/supabase/database.types.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, params, url }) => {
+export const load: PageServerLoad = async ({ locals, params, url, request }) => {
+	// Fetched ahead of a tap (src/lib/instant/): nobody is reading yet, so what
+	// is missing is left out rather than made. Opening the page asks again.
+	const make = !request.headers.has(WARM_HEADER);
 	const [
 		listingResult,
 		preferencesResult,
@@ -183,14 +187,14 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			)
 		},
 		// Streamed: missing travel times are computed first, which can take a moment (spec 7.8).
-		travel: loadListingTravel(locals.supabase, listing),
+		travel: loadListingTravel(locals.supabase, listing, { compute: make }),
 		// Why the AI rated the condition as it did (issue #18), for the breakdown.
 		conditionReason:
 			listing_condition?.text_hash === textHash(listing.title, listing.description)
 				? conditionIn(listing_condition, getLocale())
 				: null,
 		// The AI summary (issue #55): the saved one, or streamed while it is made.
-		summary: listingSummary(locals.supabase, listing, listing_summary, getLocale())
+		summary: listingSummary(locals.supabase, listing, listing_summary, getLocale(), make)
 	};
 };
 
@@ -459,11 +463,12 @@ function listingSummary(
 	supabase: App.Locals['supabase'],
 	listing: Parameters<typeof ensureListingSummary>[1],
 	saved: SavedSummary | null,
-	locale: string
+	locale: string,
+	make: boolean
 ): ShownSummary | null | Promise<ShownSummary | null> {
 	if (saved && saved.text_hash === textHash(listing.title, listing.description))
 		return summaryIn(saved, locale);
-	if (!aiEnabled() || !listing.description?.trim()) return null;
+	if (!make || !aiEnabled() || !listing.description?.trim()) return null;
 	return aiSwitchedOn(supabase)
 		.then((on) => (on ? ensureListingSummary(createAdminClient(), listing, saved) : null))
 		.then((summary) => summary && summaryIn(summary, locale))

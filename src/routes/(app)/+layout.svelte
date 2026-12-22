@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { onNavigate } from '$app/navigation';
+	import { afterNavigate, onNavigate } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { untrack } from 'svelte';
 	import { areasNeedFetch } from '#lib/area.ts';
 	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
 	import { whatsNew } from '#lib/changelog/seen.svelte.ts';
+	import { pageOpened } from '#lib/instant/instant.ts';
 	import SetupNudge from '#lib/install/SetupNudge.svelte';
 	import InboxLink from '#lib/notifications/InboxLink.svelte';
 	import { rememberLandlordNames } from '#lib/listings/labels.ts';
@@ -108,6 +109,12 @@
 			};
 			transition.finished.then(cleanUp, cleanUp);
 		});
+	});
+
+	// A page shown from memory catches up with the server, and the pages one tap
+	// away are fetched ahead (src/lib/instant/).
+	afterNavigate(({ to }) => {
+		if (to) void pageOpened(to.url);
 	});
 
 	/**

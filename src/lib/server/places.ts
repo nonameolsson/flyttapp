@@ -377,10 +377,12 @@ export type ListingTravel = {
  * member's client reads them (RLS); any that are missing are computed first,
  * with the secret key, so a listing's own page always has them. Bus and
  * train times come one place at a time, so a few may be left for later.
+ * With `compute: false` it only reads what is there.
  */
 export async function loadListingTravel(
 	supabase: SupabaseClient<Database>,
-	listing: { id: string; lat: number | null; lng: number | null }
+	listing: { id: string; lat: number | null; lng: number | null },
+	{ compute = true }: { compute?: boolean } = {}
 ): Promise<ListingTravel> {
 	const enabled = travelTimesEnabled();
 	const hasPosition = listing.lat !== null && listing.lng !== null;
@@ -402,7 +404,7 @@ export async function loadListingTravel(
 	};
 
 	let rows = await read();
-	if (!hasPosition || rows.length === 0) {
+	if (!compute || !hasPosition || rows.length === 0) {
 		return { enabled, transitEnabled: transitEnabled(), hasPosition, rows };
 	}
 	const options = { listingId: listing.id, deadline: Date.now() + 8_000 };
