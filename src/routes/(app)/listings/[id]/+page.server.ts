@@ -14,6 +14,7 @@ import { presetOptions } from '#lib/finance/finance.ts';
 import { parseDraftForm } from '#lib/listings/draft.ts';
 import { draftApplication } from '#lib/server/application-draft.ts';
 import { parseRatingForm, splitRatings } from '#lib/ratings.ts';
+import { WARM_HEADER } from '#lib/instant/kept-pages.ts';
 import { conditionIn } from '#lib/listings/condition.ts';
 import { summaryIn, type ShownSummary } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
@@ -32,7 +33,10 @@ import { createAdminClient } from '#lib/server/supabase.ts';
 import type { ListingRedFlag } from '#lib/supabase/database.types.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, params, url }) => {
+export const load: PageServerLoad = async ({ locals, params, url, request }) => {
+	// Fetched ahead of a tap (src/lib/instant/): nobody is reading yet, so
+	// nothing that costs a call elsewhere is made.
+	const make = !request.headers.has(WARM_HEADER);
 	const [
 		listingResult,
 		preferencesResult,
@@ -133,6 +137,23 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const commute = await loadCommute(locals.supabase, preferencesResult.data, [listing.id]);
 	const history = [...listing_status].sort((a, b) => b.changed_at.localeCompare(a.changed_at));
 	const status = currentStatus(history);
+	const surroundings = loadSurroundings(locals.supabase, listing, { compute: make });
+	if (!make) {
+		// Without its summary or surroundings the page would say it has none until
+		// the check is done. Better not kept: the tap then shows them being made.
+		const summaryMissing =
+			aiAvailable &&
+			Boolean(listing.description?.trim()) &&
+			listing_summary?.text_hash !== textHash(listing.title, listing.description);
+		if (summaryMissing) void surroundings.catch(() => {});
+		const ready =
+			!summaryMissing &&
+			(await surroundings.then(
+				() => true,
+				() => false
+			));
+		if (!ready) error(409, 'Not made yet');
+	}
 	return {
 		listing: {
 			...listing,
@@ -189,11 +210,11 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			)
 		},
 		// Streamed: missing travel times are computed first, which can take a moment (spec 7.8).
-		travel: loadListingTravel(locals.supabase, listing),
+		travel: loadListingTravel(locals.supabase, listing, { compute: make }),
 		// The way the balcony faces when the listing says so; the member's own pick wins.
 		facingInText: detectFacing(`${listing.title ?? ''}\n${listing.description ?? ''}`),
 		// Streamed: what is around the home (spec 7.18), looked up now if it is missing.
-		surroundings: loadSurroundings(locals.supabase, listing),
+		surroundings,
 		// Why the AI rated the condition as it did (issue #18), for the breakdown.
 		conditionReason:
 			listing_condition?.text_hash === textHash(listing.title, listing.description)

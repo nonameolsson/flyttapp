@@ -143,7 +143,8 @@ export async function runListingSummaries(
 	while (queue.length > 0) {
 		const left = options.deadline - Date.now();
 		if (left < 5_000 || options.budget.remaining === 0) break;
-		const batch = queue.splice(0, CONCURRENCY);
+		// No more at once than there are calls left: the rest wait, they have not failed.
+		const batch = queue.splice(0, Math.min(CONCURRENCY, options.budget.remaining));
 		await Promise.all(
 			batch.map(async ({ id, text_hash, ...listing }) => {
 				// Another listing in this run may have the same text.
