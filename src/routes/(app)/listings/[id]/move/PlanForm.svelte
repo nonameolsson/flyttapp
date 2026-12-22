@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { kept, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { DEFAULT_NOTICE_MONTHS, MAX_NOTICE_MONTHS, type PlanErrors } from '#lib/move-plan.ts';
 
@@ -28,6 +29,12 @@
 	let rents = $state<Record<string, string>>(
 		untrack(() => Object.fromEntries(members.map(({ id }) => [id, values?.[`rents-${id}`] ?? ''])))
 	);
+	/** The plan takes the form's place: on to its heading. */
+	const create = kept({
+		after: (type) => {
+			if (type === 'redirect') void refocus(() => document.getElementById('move-title'));
+		}
+	});
 	const asked = $derived(sameHome ? members.slice(0, 1) : members);
 
 	function question(member: { name: string }, index: number): string {
@@ -36,7 +43,7 @@
 	}
 </script>
 
-<form method="POST" action="?/create" use:enhance class="plan-form">
+<form method="POST" action="?/create" use:enhance={create} class="plan-form">
 	<label>
 		{m.move_form_date()}
 		<input

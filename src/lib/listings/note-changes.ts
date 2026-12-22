@@ -13,7 +13,11 @@ let count = 0;
 /** Not in the database yet, so it cannot be deleted either. */
 export const isUnsaved = (note: { id: string }) => note.id.startsWith(UNSAVED);
 
-export function addNote(body: string, author: string) {
+/** A note as the page knows it: under its own id until the database's is known. */
+export type NoteRef = { id: string; savedId: string | null };
+
+/** A new note; `replaces` are the earlier wordings it takes the place of. */
+export function addNote(body: string, author: string, replaces: readonly NoteRef[] = []) {
 	const note: Note = {
 		id: `${UNSAVED}${++count}`,
 		author_id: author,
@@ -21,11 +25,15 @@ export function addNote(body: string, author: string) {
 		created_at: new Date().toISOString()
 	};
 	return {
+		id: note.id,
 		/** The note's id in the database, once it is saved. */
 		savedId: null as string | null,
 		apply(notes: Notes): Notes {
+			const kept = notes.filter(
+				({ id }) => !replaces.some((earlier) => id === earlier.id || id === earlier.savedId)
+			);
 			// Loaded already, by another reload than this note's own.
-			return notes.some((other) => other.id === this.savedId) ? notes : [...notes, note];
+			return kept.some((other) => other.id === this.savedId) ? kept : [...kept, note];
 		}
 	};
 }

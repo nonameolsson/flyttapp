@@ -17,7 +17,7 @@ vi.mock('$app/navigation', () => ({
 		)
 }));
 
-const { Optimistic, saveFailure } = await import('./optimistic.svelte.ts');
+const { kept, Optimistic, saveFailure } = await import('./optimistic.svelte.ts');
 
 type Options = Parameters<InstanceType<typeof Optimistic<string>>['submit']>[0];
 
@@ -111,6 +111,17 @@ describe('Optimistic', () => {
 		expect(saveFailure.current).toBeNull();
 	});
 
+	it('says that each failed when two new things under one key do', async () => {
+		const changes = new Optimistic<string>();
+		const failed = [vi.fn(), vi.fn()];
+		const one = tap(changes, { key: ['a', 'n1'], change: to('one'), onfailed: failed[0] });
+		const two = tap(changes, { key: ['a', 'n2'], change: to('two'), onfailed: failed[1] });
+		await one.answer(failure);
+		await two.answer(failure);
+		expect(failed[0]).toHaveBeenCalledOnce();
+		expect(failed[1]).toHaveBeenCalledOnce();
+	});
+
 	it('waits for a new reload when its own was dropped', async () => {
 		const changes = new Optimistic<string>();
 		const { answer } = tap(changes, { key: 'a', change: to('saved') });
@@ -135,5 +146,34 @@ describe('Optimistic', () => {
 		app.reloads[1](true);
 		await settle();
 		expect([changes.has('a'), changes.has('b')]).toEqual([false, false]);
+	});
+});
+
+describe('kept', () => {
+	async function send(result: Partial<ActionResult>, options?: Parameters<typeof kept>[0]) {
+		const update = vi.fn(() => Promise.resolve());
+		const answer = await kept(options)({} as never);
+		await answer?.({ result, update } as never);
+		return update;
+	}
+
+	it('keeps the page and what was typed when the request got no answer', async () => {
+		const after = vi.fn();
+		const update = await send(
+			{ type: 'error', error: { status: 500, message: 'offline' } },
+			{ after }
+		);
+		expect(update).not.toHaveBeenCalled();
+		expect(after).not.toHaveBeenCalled();
+		expect(saveFailure.current).not.toBeNull();
+	});
+
+	it('shows any other answer as usual, and takes the slip away', async () => {
+		saveFailure.show('not saved');
+		const after = vi.fn();
+		const update = await send(success, { reset: false, after });
+		expect(update).toHaveBeenCalledWith({ reset: false });
+		expect(after).toHaveBeenCalledWith('success');
+		expect(saveFailure.current).toBeNull();
 	});
 });

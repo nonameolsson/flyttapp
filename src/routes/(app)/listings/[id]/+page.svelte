@@ -40,6 +40,7 @@
 		stepIndex
 	} from '#lib/listings/status.ts';
 	import {
+		lastDayChanges,
 		listingChanges,
 		setHidden,
 		setStatus,
@@ -47,6 +48,7 @@
 		undoStatus,
 		type StatusStep
 	} from '#lib/listings/listing-changes.ts';
+	import { ratingChanges } from '#lib/listings/rating-changes.ts';
 	import { addNote, isUnsaved, noteChanges, removeNote } from '#lib/listings/note-changes.ts';
 	import { confirmed, refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import { scoreListing } from '#lib/scoring.ts';
@@ -81,9 +83,13 @@
 		if (untrack(() => data.unreadNotifications) > 0) void markNotificationsRead({ listingId: id });
 	});
 
-	let listing = $derived(data.listing);
-	// Status, history, hidden and notes as the member has left them: a change
-	// shows at the tap, before the server has answered.
+	// The last day, status, history, hidden, notes and rating as the member has
+	// left them: a change shows at the tap, before the server has answered.
+	let listing = $derived({
+		...data.listing,
+		closes_at: lastDayChanges.over(data.listing.id, data.listing.closes_at)
+	});
+	let ratings = $derived(ratingChanges.over(data.listing.id, data.ratings));
 	let current = $derived(
 		listingChanges.over(data.listing.id, {
 			status: data.status,
@@ -121,9 +127,6 @@
 		messagePart?.scrollIntoView({ block: 'start' });
 		messagePart?.querySelector('summary')?.focus({ preventScroll: true });
 	}
-	$effect(() => {
-		if (form && 'sentError' in form) messageOpen = true;
-	});
 	let result = $derived(scoreListing(listing, data.preferences, data.areas));
 	let stamp = $derived(verdict(result, data.preferences.alert_threshold));
 	// Where the home is (spec 7.8): its own pin, as on the feed's map.
@@ -408,7 +411,7 @@
 	// viewing on, behind "We've seen it" before that, and at the top of the
 	// page once the viewing time has passed.
 	let ratingPlace = $derived(
-		ratingOffer(current.status?.status ?? null, Boolean(data.ratings.mine || data.ratings.other))
+		ratingOffer(current.status?.status ?? null, Boolean(ratings.mine || ratings.other))
 	);
 	let seenIt = $state(false);
 	let ratingSection = $state<HTMLElement>();
@@ -441,7 +444,8 @@
 		const elsewhere = failedText();
 		const here = () => field.isConnected && listing.id === id;
 		return noteChanges.submit({
-			key: listing.id,
+			// Its own id too: a note written right after does not take its place.
+			key: [listing.id, note.id],
 			change: () => (list) => note.apply(list),
 			onstart: () => (field.value = ''),
 			onsaved: (saved) => (note.savedId = (saved?.noteId as string | undefined) ?? null),
@@ -525,9 +529,12 @@
 			<div class="part">
 				<ViewingFindings items={data.viewingFindings} language={listingLang} />
 				<RatingCard
-					ratings={data.ratings}
+					listingId={listing.id}
+					userId={data.userId}
+					name={listingName(listing)}
+					{ratings}
 					otherName={otherMember}
-					prompt={!data.ratings.mine}
+					prompt={!ratings.mine}
 					error={ratingError}
 					saved={ratingSaved}
 				/>
@@ -1269,7 +1276,10 @@
 				<div class="part rating-part" id="rating" bind:this={ratingSection}>
 					<ViewingFindings items={data.viewingFindings} language={listingLang} />
 					<RatingCard
-						ratings={data.ratings}
+						listingId={listing.id}
+						userId={data.userId}
+						name={listingName(listing)}
+						{ratings}
 						otherName={otherMember}
 						error={ratingError}
 						saved={ratingSaved}
@@ -1295,28 +1305,30 @@
 
 			<details class="part fold-part message-part" bind:open={messageOpen} bind:this={messagePart}>
 				<summary><h3>{m.message_title()}</h3></summary>
-				<MessageComposer
-					listingId={listing.id}
-					onresume={() => (messageOpen = true)}
-					context={{
-						listing,
-						names: data.memberNames,
-						targetMoveIn: data.preferences.target_move_in
-					}}
-					templates={data.templates}
-					links={data.links}
-					{pdfTaken}
-					draft={data.draft}
-					status={current.status?.status ?? null}
-					sources={listing.sources}
-					remembered={{
-						templateId: data.preferences.message_template_id,
-						language: data.preferences.message_language
-					}}
-					sentSaved={Boolean(form && 'sentSaved' in form && form.sentSaved)}
-					sentApplied={Boolean(form && 'sentApplied' in form && form.sentApplied)}
-					sentError={Boolean(form && 'sentError' in form && form.sentError)}
-				/>
+				{#key listing.id}
+					<MessageComposer
+						listingId={listing.id}
+						onresume={() => (messageOpen = true)}
+						context={{
+							listing,
+							names: data.memberNames,
+							targetMoveIn: data.preferences.target_move_in
+						}}
+						templates={data.templates}
+						links={data.links}
+						{pdfTaken}
+						draft={data.draft}
+						status={current.status?.status ?? null}
+						sources={listing.sources}
+						remembered={{
+							templateId: data.preferences.message_template_id,
+							language: data.preferences.message_language
+						}}
+						userId={data.userId}
+						name={listingName(listing)}
+						onstatus={() => (notice = null)}
+					/>
+				{/key}
 			</details>
 
 			{#if data.replyAvailable}
@@ -1327,9 +1339,12 @@
 						<ReplyReader
 							listingId={listing.id}
 							userId={data.userId}
-							status={current.status?.status ?? 'new'}
+							name={listingName(listing)}
+							current={current.status}
+							{timeZone}
 							viewing={storedViewing}
 							members={data.members}
+							onsave={() => (notice = null)}
 							onresume={() => (replyOpen = true)}
 							onstatus={changeStatus}
 						/>

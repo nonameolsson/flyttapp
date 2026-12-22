@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { SubmitFunction } from '$app/forms';
 	import { enhance } from '$app/forms';
+	import { kept } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { MAX_MOVE_NOTE, MAX_MOVE_TITLE, taskTitle, type TaskErrors } from '#lib/move-plan.ts';
@@ -12,7 +13,7 @@
 		members,
 		values = null,
 		errors = null,
-		submit
+		submit = kept()
 	}: {
 		task?: Pick<MoveTaskRow, 'id' | 'kind' | 'title' | 'due_on' | 'assignee_id' | 'note'> | null;
 		members: { id: string; label: string }[];
@@ -34,12 +35,7 @@
 	);
 </script>
 
-<form
-	method="POST"
-	action={task ? '?/save' : '?/add'}
-	use:enhance={(input) => submit?.(input)}
-	class="task-form"
->
+<form method="POST" action={task ? '?/save' : '?/add'} use:enhance={submit} class="task-form">
 	{#if task}<input type="hidden" name="id" value={task.id} />{/if}
 	{#if errors && Object.keys(errors).length === 0}
 		<p class="error" role="alert">{m.error_generic()}</p>
@@ -107,13 +103,13 @@
 			aria-invalid={errors?.note ? true : undefined}
 			aria-describedby="note-hint-{key}"></textarea>
 	</label>
-	<p class={errors?.note ? 'error' : 'hint'} id="note-hint-{key}">
-		{errors?.note === 'personnummer'
-			? m.move_error_personnummer()
-			: errors?.note
-				? m.move_error_note()
-				: m.move_field_note_hint()}
-	</p>
+	{#if errors?.note}
+		<p class="error" role="alert" id="note-hint-{key}">
+			{errors.note === 'personnummer' ? m.move_error_personnummer() : m.move_error_note()}
+		</p>
+	{:else}
+		<p class="hint" id="note-hint-{key}">{m.move_field_note_hint()}</p>
+	{/if}
 
 	<button type="submit" class={task ? undefined : 'secondary'}>
 		{task ? m.move_save() : m.move_add()}
@@ -123,6 +119,8 @@
 <style>
 	.task-form {
 		display: grid;
+		/* May shrink below the fields' own width, for enlarged text. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.6rem;
 		max-width: 36rem;
 		margin: 0;
@@ -130,6 +128,7 @@
 
 	label {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.2rem;
 	}
 

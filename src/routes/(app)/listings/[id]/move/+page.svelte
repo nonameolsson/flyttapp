@@ -12,7 +12,13 @@
 		type PlanErrors,
 		type TaskErrors
 	} from '#lib/move-plan.ts';
-	import { confirmed, Optimistic, refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
+	import {
+		confirmed,
+		kept,
+		Optimistic,
+		refocus,
+		sameTap
+	} from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatQueueDate } from '#lib/queues.ts';
@@ -118,30 +124,43 @@
 			changes.submit({
 				key: id,
 				change: () => () => null,
-				onstart: () => (announced = m.move_removed()),
+				onstart: () => {
+					announced = m.move_removed();
+					// On to the task that takes its place, or the one before.
+					const order = groups.flatMap((entry) => entry.tasks);
+					const at = order.findIndex((task) => task.id === id);
+					const next = order[at + 1] ?? order[at - 1];
+					void refocus(() => document.getElementById(next ? `tick-${next.id}` : 'move-title'));
+				},
 				onfailed: () => (announced = '')
 			})
 		);
 
 	let editing = $state<string | null>(null);
 	/** Closes the task's form once it is saved. */
-	const saveTask: SubmitFunction =
-		() =>
-		async ({ result, update }) => {
-			await update({ reset: false });
-			if (result.type !== 'success') return;
+	const saveTask = kept({
+		reset: false,
+		after: (type) => {
+			if (type !== 'success') return;
 			const saved = editing;
 			editing = null;
+			announced = m.move_saved();
 			void refocus(() => document.getElementById(`edit-${saved}`));
-		};
+		}
+	});
 
 	let changingDate = $state(false);
-	const saveDate: SubmitFunction =
-		() =>
-		async ({ result, update }) => {
-			await update({ reset: false });
-			if (result.type === 'success') changingDate = false;
-		};
+	const saveDate = kept({
+		reset: false,
+		after: (type) => {
+			if (type !== 'success') return;
+			changingDate = false;
+			void refocus(() => document.getElementById('change-date'));
+		}
+	});
+	const answerSearch = kept({
+		after: () => void refocus(() => document.getElementById('search-answer'))
+	});
 
 	/** The task form that came back: "new" or a task's id. */
 	const backId = $derived(form && 'id' in form ? form.id : null);
@@ -168,7 +187,7 @@
 		← {listingName(data.listing)}
 	</a>
 </p>
-<h1>{m.move_title()}</h1>
+<h1 id="move-title" tabindex="-1">{m.move_title()}</h1>
 
 <p class="visually-hidden" role="status">{announced}</p>
 {#if form && 'actionError' in form && form.actionError}
@@ -198,7 +217,7 @@
 	{/if}
 
 	<details class="change-date" bind:open={changingDate}>
-		<summary>{m.move_change_date()}</summary>
+		<summary id="change-date">{m.move_change_date()}</summary>
 		<form method="POST" action="?/reschedule" use:enhance={saveDate} class="date-form">
 			<label>
 				{m.move_form_date()}
@@ -211,13 +230,13 @@
 					aria-describedby="date-hint"
 				/>
 			</label>
-			<p class={moveInError ? 'error small' : 'muted small'} id="date-hint">
-				{moveInError === 'required'
-					? m.move_error_date_required()
-					: moveInError
-						? m.move_error_date()
-						: m.move_change_date_hint()}
-			</p>
+			{#if moveInError}
+				<p class="error small" role="alert" id="date-hint">
+					{moveInError === 'required' ? m.move_error_date_required() : m.move_error_date()}
+				</p>
+			{:else}
+				<p class="muted small" id="date-hint">{m.move_change_date_hint()}</p>
+			{/if}
 			<button type="submit">{m.move_change_date_save()}</button>
 		</form>
 	</details>
@@ -226,7 +245,7 @@
 		<section class="card search-over" aria-labelledby="search-title">
 			<h2 id="search-title">{m.move_search_title()}</h2>
 			<p>{m.move_search_body()}</p>
-			<form method="POST" action="?/search" use:enhance class="answers">
+			<form method="POST" action="?/search" use:enhance={answerSearch} class="answers">
 				<button type="submit" name="over" value="yes">{m.move_search_yes()}</button>
 				<button type="submit" name="over" value="no" class="secondary">
 					{m.move_search_no()}
@@ -234,7 +253,7 @@
 			</form>
 		</section>
 	{:else if form && 'searchOver' in form}
-		<p class="success" role="status">
+		<p class="success" role="status" id="search-answer" tabindex="-1">
 			{form.searchOver ? m.move_search_off() : m.move_search_on()}
 		</p>
 	{/if}
@@ -350,7 +369,7 @@
 		<form
 			method="POST"
 			action="?/removePlan"
-			use:enhance={confirmed(() => m.move_remove_plan_confirm())}
+			use:enhance={confirmed(() => m.move_remove_plan_confirm(), kept())}
 		>
 			<button type="submit" class="danger">{m.move_remove_plan()}</button>
 		</form>
@@ -550,6 +569,13 @@
 
 	.note {
 		white-space: pre-line;
+	}
+
+	/* The whole 44px of touch, without moving the text around it. */
+	.back .tap,
+	.task .tap {
+		padding-block: 0.85rem;
+		margin-block: -0.85rem;
 	}
 
 	.edit .remove {
