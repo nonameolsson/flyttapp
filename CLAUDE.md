@@ -308,6 +308,16 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   settings for the commute factor; `loadCommute()` gives the feed, compare,
   listing page and alerts the minutes `scoreListing()` needs. The hourly run
   computes travel times before alerts.
+- `src/lib/geocode.ts`: the position of fetched homes that come without one
+  (issue #260, spec 5): tidying the address and judging the geocoder's matches
+  (right street and house number, own town or municipality);
+  `src/lib/server/home-positions.ts` looks up what `pending_geocodes()` lists,
+  first in the hourly run's places stage, and saves each answer, also "not
+  found", with `save_geocoded_address()` (table `geocoded_address`, shared by
+  all households). A trigger on `listing` puts a looked-up position back when
+  a fetch writes none and sets `listing.position_looked_up`; a source's own
+  position always wins (`ingest_listings()`).
+  `scripts/geocode/try-addresses.mjs` tries addresses with a key.
 - `src/lib/surroundings.ts`: about the area (spec 7.18, issue #198): the
   Overpass query, what is saved per place and `areaProfile()`, the distances
   from one home; `src/lib/sun.ts` computes possible sun hours and

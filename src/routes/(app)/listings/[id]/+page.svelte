@@ -1964,6 +1964,9 @@
 						</p>
 					{/if}
 					{@render mapLink()}
+					{#if listing.position_looked_up}
+						<p class="muted small">{m.listing_position_from_address()}</p>
+					{/if}
 				</Fold>
 				<Fold
 					id="travel"

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ORS_API_KEY } from '$app/env/private';
 import type { AreaCenter } from '#lib/area.ts';
+import { addressParams, readCandidates, type AddressCandidate } from '#lib/geocode.ts';
 import {
 	chooseDefaultPlaces,
 	commutePlaces,
@@ -27,7 +28,8 @@ import { computeTransitTimes, transitEnabled, transitQuotaUsedUp } from './trans
  * OpenStreetMap (Overpass), addresses from OpenRouteService's geocoder, and
  * travel times from OpenRouteService's matrix, saved in `commute_time` so
  * each is asked for once. Nothing about a household goes to these services
- * other than coordinates and the address a member typed.
+ * other than coordinates and the address a member typed. The address of a
+ * fetched home without a position is looked up too (spec 5).
  */
 
 type Admin = SupabaseClient<Database>;
@@ -88,6 +90,34 @@ export async function geocodeAddress(
 	} catch (err) {
 		console.error('Address lookup failed', err instanceof Error ? err.message : err);
 		return { ok: false, reason: 'unavailable' };
+	}
+}
+
+/**
+ * Looks up one home's street address (spec 5) for `lookUpAddress()`: the
+ * geocoder's candidates, or null when it could not be asked, with why.
+ */
+export async function searchHomeAddress(
+	text: string,
+	near: { lat: number; lng: number } | null,
+	{ deadline, fetcher = fetch }: { deadline?: number; fetcher?: Fetch } = {}
+): Promise<{ candidates: AddressCandidate[] | null; error?: string }> {
+	if (!ORS_API_KEY) return { candidates: null, error: 'ORS_API_KEY is not set' };
+	try {
+		const response = await fetcher(`${ORS_GEOCODE_URL}?${addressParams(text, near)}`, {
+			headers: { authorization: ORS_API_KEY, accept: 'application/json', 'user-agent': USER_AGENT },
+			signal: timeLimit(10_000, deadline)
+		});
+		await recordApiUsage(createAdminClient(), 'ors_geocode');
+		// The text itself was refused: nothing to find, and no reason to stop.
+		if (response.status === 400) return { candidates: [] };
+		if (!response.ok) {
+			return { candidates: null, error: `OpenRouteService answered HTTP ${response.status}` };
+		}
+		return { candidates: readCandidates(await response.json()) };
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		return { candidates: null, error: `Address lookup: ${message}` };
 	}
 }
 
