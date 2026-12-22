@@ -1,4 +1,5 @@
 import { error, fail, redirect } from '@sveltejs/kit';
+import { landlordNoteFor } from '#lib/landlord-notes.ts';
 import { detectDeposit, detectIncluded, incomeRatio } from '#lib/costs.ts';
 import { loadMoney, saveCosts } from '#lib/server/money.ts';
 import { loadListingTravel } from '#lib/server/places.ts';
@@ -231,6 +232,8 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		// Never the income itself, only how many times the rent it is (spec 7.5).
 		incomeRatio: incomeRatio(money.income, listing.rent_sek),
 		incomeMissing: money.income === null,
+		// Only this home's note, in the reader's language (spec 7.5).
+		landlordNote: landlordNoteFor([...sourceIds], getLocale()),
 		userId: locals.user!.id,
 		memberNames: (membersResult.data ?? []).map((p) => p.display_name),
 		templates: templatesResult.data ?? [],

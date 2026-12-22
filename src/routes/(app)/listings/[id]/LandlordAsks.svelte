@@ -56,6 +56,8 @@
 	ul {
 		margin: 0;
 		padding-left: 1.1rem;
+		/* With large text a long word breaks at a syllable. */
+		hyphens: auto;
 	}
 
 	li + li {

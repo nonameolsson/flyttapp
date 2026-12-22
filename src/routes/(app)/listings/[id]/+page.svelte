@@ -80,7 +80,6 @@
 	import ViewingFindings from './ViewingFindings.svelte';
 	import ReplyReader from './ReplyReader.svelte';
 	import SummaryNote from './SummaryNote.svelte';
-	import { landlordNoteFor } from '#lib/landlord-notes.ts';
 	import Fold from './Fold.svelte';
 	import CostAdjust from './CostAdjust.svelte';
 	import RentComparison from './RentComparison.svelte';
@@ -371,12 +370,6 @@
 	let cost = $derived(monthlyCost(listing, data.costs));
 	let incomeText = $derived(
 		data.incomeRatio === null ? null : m.income_ratio({ times: formatNumber(data.incomeRatio) })
-	);
-	let landlordNote = $derived(
-		landlordNoteFor(
-			listing.sources.map((s) => s.source),
-			getLocale()
-		)
 	);
 
 	// The rent beside that of similar homes (spec 7.2), for a home that can be compared.
@@ -2090,11 +2083,11 @@
 			<Fold
 				id="landlord"
 				title={m.landlord_asks_title()}
-				answer={landlordNote?.answer ?? m.landlord_asks_unknown()}
+				answer={data.landlordNote?.answer ?? m.landlord_asks_unknown()}
 				bind:open={folds.landlord}
 				bind:this={landlordFold}
 			>
-				<LandlordAsks note={landlordNote} {incomeText} incomeMissing={data.incomeMissing} />
+				<LandlordAsks note={data.landlordNote} {incomeText} incomeMissing={data.incomeMissing} />
 			</Fold>
 
 			<Fold
@@ -3264,6 +3257,22 @@
 
 	.amounts > p:last-child {
 		margin-bottom: 0;
+	}
+
+	/* The two links stand on a line each on a phone: between them neither tap
+	   area reaches into the other's text, as `.tap` alone would let it. */
+	.coupon-cost {
+		row-gap: 0;
+	}
+
+	.coupon-cost .tap:not(:last-child) {
+		padding-bottom: 0.45rem;
+		margin-bottom: 0;
+	}
+
+	.coupon-cost .tap:not(:first-child) {
+		padding-top: 0.45rem;
+		margin-top: 0;
 	}
 
 	.not-said {
