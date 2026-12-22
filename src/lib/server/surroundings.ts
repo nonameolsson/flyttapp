@@ -73,15 +73,18 @@ export async function refreshSurroundings(
 	return result;
 }
 
+export class NotLookedUp extends Error {}
+
 /**
  * What is around one listing, for its page; looked up now when the hourly
  * run has not come to it. Null when the map data could not be had, which the
- * page says; it never fails the page.
+ * page says; it never fails the page. With `compute: false` nothing is looked
+ * up, and it rejects with `NotLookedUp` when a lookup is due.
  */
 export async function loadSurroundings(
 	supabase: Admin,
 	listing: { id: string; lat: number | null; lng: number | null },
-	fetcher: typeof fetch = fetch
+	{ fetcher = fetch, compute = true }: { fetcher?: typeof fetch; compute?: boolean } = {}
 ): Promise<AreaProfile | null> {
 	if (listing.lat === null || listing.lng === null) return null;
 	const home = { lat: listing.lat, lng: listing.lng };
@@ -93,6 +96,7 @@ export async function loadSurroundings(
 		if (saved.features) return areaProfile(saved.features, home);
 		if (saved.attempted_at && Date.now() - Date.parse(saved.attempted_at) < PAGE_RETRY_MS)
 			return null;
+		if (!compute) throw new NotLookedUp();
 		const features = await lookUp(
 			createAdminClient(),
 			{ cell_lat: saved.cell_lat, cell_lng: saved.cell_lng },
@@ -100,6 +104,7 @@ export async function loadSurroundings(
 		);
 		return areaProfile(features, home);
 	} catch (err) {
+		if (err instanceof NotLookedUp) throw err;
 		console.error('Surroundings failed', err instanceof Error ? err.message : err);
 		return null;
 	}

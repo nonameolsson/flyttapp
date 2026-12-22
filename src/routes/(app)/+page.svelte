@@ -5,6 +5,7 @@
 	import { replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { homesAhead } from '#lib/instant/instant.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		factorHint,
@@ -1578,9 +1579,9 @@
 						{groupLabel[group]()}
 						<span class="view-count">{items.length}</span>
 					</h2>
-					<!-- The listing page's code arrives while the tag is on screen, so a tap
-					     only waits for its data. -->
-					<ul class="listings" data-sveltekit-preload-code="viewport">
+					<!-- The listing page's code and data arrive while the tag is on screen, so
+					     a tap waits for nothing. -->
+					<ul class="listings" data-sveltekit-preload-code="viewport" {@attach homesAhead}>
 						{#each items as item (item.listing.id)}
 							{@render coupon(item)}
 						{/each}
@@ -1613,6 +1614,7 @@
 			id="listings"
 			aria-busy={searching}
 			data-sveltekit-preload-code="viewport"
+			{@attach homesAhead}
 		>
 			{#each visible as item (item.listing.id)}
 				{@render coupon(item)}

@@ -378,7 +378,20 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   update them with every migration.
 - `src/env.ts`: environment variables (SvelteKit 3 `defineEnvVars`), read via
   `$app/env/public` and `$app/env/private`.
+- `src/lib/instant/`: pages that open at the tap (spec 9, Instant pages).
+  `src/hooks.client.ts` puts `KeptPages` (`kept-pages.ts`) in place of
+  `window.fetch`, where SvelteKit asks for a page's data: a page kept in memory
+  is answered at once and checked with the server, and `pageOpened()` in the
+  (app) layout reloads it when there was news. Any request that is not GET drops
+  everything kept, except those in `HARMLESS`. Only pages in `KEPT_ROUTES` are
+  kept: add a page there unless old data in it could do harm (a form with
+  another member's data read once), with the number of layouts above it (a test
+  compares it with `src/routes`). `ahead.ts` fetches the tabs, the open tab's
+  sections and the homes on screen, with `WARM_HEADER`: a `load` that makes
+  something costly must not do so for such a request (see `listings/[id]`).
 - `src/service-worker/`: PWA service worker; `static/manifest.webmanifest`.
+  Keeps the app's own files (this version's and the one before), never pages
+  or data.
 - `messages/sv.json`, `messages/en.json`: UI text (Paraglide). Swedish is the
   base locale. Add every new string to both files.
 - `.claude/`: Impeccable design skills (`/impeccable`, see impeccable.style),
