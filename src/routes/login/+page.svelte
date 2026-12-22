@@ -21,6 +21,8 @@
 	let email = $derived(form?.email ?? '');
 	let error = $derived(form?.error ?? (data.linkError ? m.login_error_link() : null));
 
+	const linkFirst = $derived(data.linkError || data.invited);
+
 	// The door opens when a link is sent, and on the way in after a password.
 	let entering = $state(false);
 	let open = $derived(sent || entering);
@@ -75,22 +77,42 @@
 	{/if}
 	{#if !sent}
 		<h2>{m.login_title()}</h2>
-		<p>{m.login_intro()}</p>
-		<form method="POST" action="?/password" use:enhance={signIn}>
-			<label>
-				{m.login_email_label()}
-				<input type="email" name="email" value={email} autocomplete="username" required />
-			</label>
-			<label>
-				{m.login_password_label()}
-				<input type="password" name="password" autocomplete="current-password" />
-				<span class="muted small">{m.login_password_hint()}</span>
-			</label>
-			{#if error}<p class="error" role="alert">{error}</p>{/if}
-			<button type="submit">{m.login_with_password()}</button>
-			<button type="submit" formaction="?/send" class="link">{m.login_send_link_instead()}</button>
-			<button type="submit" formaction="?/forgot" class="link">{m.login_forgot_password()}</button>
-		</form>
+		{#if linkFirst}
+			<!-- An old link, or an invited person's first visit: they need a link, not a password. -->
+			{#if data.invited}<p>{m.login_invited_intro()}</p>{/if}
+			<form method="POST" action="?{data.invited ? 'invited' : 'error=link'}&/send" use:enhance>
+				{#if error}<p class="error" role="alert">{error}</p>{/if}
+				<label>
+					{m.login_email_label()}
+					<input type="email" name="email" defaultValue={email} autocomplete="username" required />
+				</label>
+				<button type="submit">
+					{data.invited ? m.login_send_link() : m.login_send_new_link()}
+				</button>
+			</form>
+			<p><a href={resolve('/login')}>{m.login_password_instead()}</a></p>
+		{:else}
+			<p>{m.login_intro()}</p>
+			<form method="POST" action="?/password" use:enhance={signIn}>
+				<label>
+					{m.login_email_label()}
+					<input type="email" name="email" value={email} autocomplete="username" required />
+				</label>
+				<label>
+					{m.login_password_label()}
+					<input type="password" name="password" autocomplete="current-password" />
+					<span class="muted small">{m.login_password_hint()}</span>
+				</label>
+				{#if error}<p class="error" role="alert">{error}</p>{/if}
+				<button type="submit">{m.login_with_password()}</button>
+				<button type="submit" formaction="?/send" class="link">
+					{m.login_send_link_instead()}
+				</button>
+				<button type="submit" formaction="?/forgot" class="link">
+					{m.login_forgot_password()}
+				</button>
+			</form>
+		{/if}
 		<p>{m.login_no_account()} <a href={resolve('/signup')}>{m.signup_title()}</a></p>
 	{:else}
 		<p role="status">

@@ -12,6 +12,29 @@ export const MEMBERS_URL = '/settings/household';
 /** Where a changed town is seen: the search areas. */
 export const AREAS_URL = '/search/areas';
 
+/** The id of what came of the latest invitation, where the focus goes on. */
+export const INVITE_OUTCOME = 'invite-outcome';
+
+/**
+ * Since when a member who has not signed in yet has been invited, and whether
+ * an email has gone out since (spec 7.1). Adding an account that already exists
+ * leaves a new invitation row, while `sentAt` stays at an older email, or at
+ * when the account was made, until the next one has been sent.
+ */
+export function waitingInvite(
+	sentAt: string,
+	email: string,
+	invitations: { email: string; created_at: string }[]
+): { since: string; emailed: boolean } {
+	const invited = invitations
+		.filter((invitation) => invitation.email === email)
+		.map((invitation) => invitation.created_at)
+		.sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+	if (!invited || Date.parse(sentAt) >= Date.parse(invited))
+		return { since: sentAt, emailed: true };
+	return { since: invited, emailed: false };
+}
+
 /**
  * The note on /onboarding for someone who is no longer in a household, or
  * null when there is nothing to say. Who removed them is never shown.
@@ -82,6 +105,26 @@ export function invitedNotice(
 			? m.invitation_title({ name, household }, locale)
 			: m.invitation_title_unnamed({ household }, locale),
 		body: m.invitation_notice_body({}, locale),
+		url: MEMBERS_URL
+	};
+}
+
+/**
+ * The in-app notification for someone who already uses the app and was added
+ * to a household, as no email tells them (spec 7.1).
+ */
+export function addedNotice(
+	inviterName: string | null,
+	household: string,
+	language: Language
+): { title: string; body: string; url: string } {
+	const locale = { locale: language };
+	const name = inviterName?.trim();
+	return {
+		title: name
+			? m.added_title({ name, household }, locale)
+			: m.added_title_unnamed({ household }, locale),
+		body: m.member_joined_body({}, locale),
 		url: MEMBERS_URL
 	};
 }

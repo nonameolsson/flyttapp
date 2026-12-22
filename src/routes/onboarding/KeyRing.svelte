@@ -87,7 +87,8 @@
 			</li>
 		{/each}
 	</ol>
-	{#if saved}
+	<!-- The invitation is told in words on the next step. -->
+	{#if saved && saved !== 'invite'}
 		<p class="visually-hidden" role="status">
 			{m.onboarding_saved({ step: labels[saved]() })}
 		</p>

@@ -5,7 +5,7 @@ import { databaseErrorMessage } from '#lib/errors.ts';
 import { formText } from '#lib/form.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { requireAdmin } from '#lib/server/admin.ts';
-import { emailAddedMember } from '#lib/server/invite.ts';
+import { emailAddedMember, inviteEmailError, sendInvitationEmail } from '#lib/server/invite.ts';
 import { loadLandlords } from '#lib/server/landlords.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -49,25 +49,21 @@ export const actions: Actions = {
 			return fail(400, { values, createError: databaseErrorMessage(error?.message) });
 		}
 		if (data.result === 'joined') {
-			const { message, emailFailed } = await emailAddedMember(email, url.origin);
+			const { message, emailFailed } = await emailAddedMember(email, url.origin, () =>
+				Promise.resolve({
+					name: null,
+					household: name
+				})
+			);
 			return emailFailed ? { createWarning: message } : { created: message };
 		}
 
 		// A new person: Supabase sends the invitation email, and creating their
 		// account adds them to the new household (see handle_new_user()).
-		const undo = () =>
-			locals.supabase.rpc('admin_remove_household', { p_household: data.household_id });
-		if (!SUPABASE_SECRET_KEY) {
-			await undo();
-			return fail(500, { values, createError: m.error_invites_not_configured() });
-		}
-		const { error: sendError } = await createAdminClient().auth.admin.inviteUserByEmail(email, {
-			redirectTo: `${url.origin}/auth/confirm`
-		});
-		if (sendError) {
-			console.error('Sending invitation failed', sendError.message);
-			await undo();
-			return fail(502, { values, createError: m.error_invite_email_failed() });
+		const sent = await sendInvitationEmail(email, url.origin);
+		if (sent !== 'sent') {
+			await locals.supabase.rpc('admin_remove_household', { p_household: data.household_id });
+			return fail(502, { values, createError: inviteEmailError(sent) });
 		}
 		return { created: m.household_invite_sent({ email }) };
 	},
@@ -89,15 +85,9 @@ export const actions: Actions = {
 		if (!waiting?.some((i) => i.email === email && i.kind !== 'asked')) {
 			return fail(404, { household, invitationError: m.error_not_found() });
 		}
-		if (!SUPABASE_SECRET_KEY) {
-			return fail(500, { household, invitationError: m.error_invites_not_configured() });
-		}
-		const { error: sendError } = await createAdminClient().auth.admin.inviteUserByEmail(email, {
-			redirectTo: `${url.origin}/auth/confirm`
-		});
-		if (sendError) {
-			console.error('Resending invitation failed', sendError.message);
-			return fail(502, { household, invitationError: m.error_invite_email_failed() });
+		const sent = await sendInvitationEmail(email, url.origin);
+		if (sent !== 'sent') {
+			return fail(502, { household, invitationError: inviteEmailError(sent) });
 		}
 		return { household, invitationResent: m.admin_invitation_resent({ email }) };
 	},

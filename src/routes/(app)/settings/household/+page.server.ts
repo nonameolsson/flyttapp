@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { databaseErrorMessage } from '#lib/errors.ts';
 import { formText } from '#lib/form.ts';
+import { waitingInvite } from '#lib/household.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
 	acceptInvitation,
@@ -8,7 +9,12 @@ import {
 	leaveHousehold,
 	myInvitation
 } from '#lib/server/household.ts';
-import { inviteMember, resendInvitation, withdrawInvitation } from '#lib/server/invite.ts';
+import {
+	cancelInvitation,
+	inviteMember,
+	resendInvitation,
+	withdrawInvitation
+} from '#lib/server/invite.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const MAX_MEMBERS = 2;
@@ -21,8 +27,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			locals.supabase.from('profile').select('id, email, display_name').order('created_at'),
 			locals.supabase
 				.from('household_invitation')
-				.select('id, email, created_at')
-				.is('accepted_at', null)
+				.select('id, email, created_at, accepted_at')
 				.order('created_at'),
 			// Supabase makes the account as it sends the email, so an invited person
 			// is a member before they have opened it.
@@ -30,16 +35,20 @@ export const load: PageServerLoad = async ({ locals }) => {
 			myInvitation(locals)
 		]);
 
-	const seatsTaken = (members?.length ?? 0) + (invitations?.length ?? 0);
+	const open = (invitations ?? []).filter((invitation) => invitation.accepted_at === null);
+	const seatsTaken = (members?.length ?? 0) + open.length;
 
 	return {
-		members: (members ?? []).map((member) => ({
-			...member,
-			/** When the latest invitation went out, for someone who has not signed in yet. */
-			waitingSince: waiting?.find((w) => w.user_id === member.id)?.sent_at ?? null
-		})),
+		members: (members ?? []).map((member) => {
+			const sentAt = waiting?.find((w) => w.user_id === member.id)?.sent_at;
+			return {
+				...member,
+				/** Set for someone who has not signed in yet. */
+				waiting: sentAt ? waitingInvite(sentAt, member.email, invitations ?? []) : null
+			};
+		}),
 		invitation,
-		invitations: invitations ?? [],
+		invitations: open,
 		canInvite: seatsTaken < MAX_MEMBERS,
 		maxMembers: MAX_MEMBERS
 	};
@@ -77,14 +86,9 @@ export const actions: Actions = {
 
 	cancel: async ({ request, locals }) => {
 		const id = formText(await request.formData(), 'id');
-		const { data: cancelled, error } = await locals.supabase
-			.from('household_invitation')
-			.delete()
-			.eq('id', id)
-			.is('accepted_at', null)
-			.select('email');
-		if (error) return fail(400, { cancelId: id, cancelError: m.error_generic() });
-		return { cancelledEmail: cancelled?.[0]?.email ?? null };
+		const result = await cancelInvitation(locals, id);
+		if (!result.ok) return fail(result.status, { cancelId: id, cancelError: result.message });
+		return { withdrawn: result.message };
 	},
 
 	// The same two for a member who was emailed and has not signed in yet.

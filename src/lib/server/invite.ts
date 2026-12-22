@@ -1,18 +1,19 @@
 import { SUPABASE_SECRET_KEY } from '$app/env/private';
 import { databaseErrorMessage } from '#lib/errors.ts';
-import { invitedNotice } from '#lib/household.ts';
+import { addedNotice, invitedNotice } from '#lib/household.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { createAdminClient } from './supabase.ts';
 
 /**
- * `emailFailed`: they are in the household, but the email that should tell
+ * `email`: the address it was about. `emailFailed`: they are in the household, but the email that should tell
  * them could not be sent, and the message says so.
  */
 export type InviteResult =
-	| { ok: true; message: string; emailFailed?: true }
+	| { ok: true; message: string; email: string; emailFailed?: true }
 	| { ok: false; status: number; message: string };
 
-type EmailResult = 'sent' | 'not_needed' | 'not_configured' | 'failed';
+/** `limited`: the email service's hourly limit is reached. */
+type EmailResult = 'sent' | 'not_needed' | 'not_configured' | 'limited' | 'failed';
 
 /**
  * Sends Supabase's invitation email, with a link that signs the person in. An
@@ -30,42 +31,76 @@ export async function sendInvitationEmail(email: string, origin: string): Promis
 	if (!error) return 'sent';
 	if (error.code === 'email_exists') return 'not_needed';
 	console.error('Sending invitation failed', error.code, error.message);
+	if (error.code === 'over_email_send_rate_limit' || error.status === 429) return 'limited';
 	return 'failed';
 }
 
+/** Why an invitation that did not go out failed. */
+export function inviteEmailError(sent: Exclude<EmailResult, 'sent'>): string {
+	if (sent === 'not_configured') return m.error_invites_not_configured();
+	return sent === 'limited' ? m.error_invite_email_limit() : m.error_invite_email_failed();
+}
+
+/** Who invited someone, and to which household, for the notification. */
+type Inviter = { name: string | null; household: string };
+
 /**
- * Tells someone whose existing account was just added to a household. Members
- * who use the app see it there; one who has never signed in gets the
- * invitation email, or they would never know. They stay added if it fails.
+ * Tells someone whose existing account was just added to a household. One who
+ * has never signed in gets the invitation email, or they would never know, and
+ * stays added if it fails; one who uses the app gets a notification there.
  */
 export async function emailAddedMember(
 	email: string,
-	origin: string
+	origin: string,
+	inviter: () => Promise<Inviter>
 ): Promise<{ message: string; emailFailed?: true }> {
 	const sent = await sendInvitationEmail(email, origin);
 	if (sent === 'sent') return { message: m.household_member_joined_emailed({ email }) };
-	if (sent === 'not_needed') return { message: m.household_member_joined({ email }) };
-	return { message: m.household_member_joined_email_failed({ email }), emailFailed: true };
+	if (sent === 'not_needed') {
+		await tellInApp(email, inviter, addedNotice);
+		return { message: m.household_member_joined({ email }) };
+	}
+	return {
+		message:
+			sent === 'limited'
+				? m.household_member_joined_email_limit({ email })
+				: m.household_member_joined_email_failed({ email }),
+		emailFailed: true
+	};
+}
+
+/** The signed-in member and their household. */
+async function memberInviting(locals: App.Locals): Promise<Inviter> {
+	const [{ data: me }, { data: household }] = await Promise.all([
+		locals.supabase.from('profile').select('display_name').eq('id', locals.user!.id).single(),
+		locals.supabase.from('household').select('name').single()
+	]);
+	return { name: me?.display_name ?? null, household: household?.name ?? '' };
 }
 
 /**
- * Tells someone who has a household of their own that they are invited to this
- * one, in their in-app list. The invitation waits on their Members page either
- * way, so a failure is only logged.
+ * Puts a notice about an invitation in the in-app list of someone with an
+ * account. The app shows how things stand either way, so a failure is only
+ * logged.
  */
-async function tellInvited(locals: App.Locals, email: string): Promise<void> {
+async function tellInApp(
+	email: string,
+	inviter: () => Promise<Inviter>,
+	notice: typeof invitedNotice
+): Promise<void> {
 	try {
 		const admin = createAdminClient();
-		const [{ data: me }, { data: household }, { data: invited, error }] = await Promise.all([
-			locals.supabase.from('profile').select('display_name').eq('id', locals.user!.id).single(),
-			locals.supabase.from('household').select('name').single(),
+		const [{ name, household }, { data: person, error }] = await Promise.all([
+			inviter(),
 			admin.from('profile').select('id, language').eq('email', email).single()
 		]);
 		if (error) throw error;
-		const notice = invitedNotice(me?.display_name ?? null, household?.name ?? '', invited.language);
-		const { error: insertError } = await admin
-			.from('notification')
-			.insert({ user_id: invited.id, kind: 'household_changed', listing_id: null, ...notice });
+		const { error: insertError } = await admin.from('notification').insert({
+			user_id: person.id,
+			kind: 'household_changed',
+			listing_id: null,
+			...notice(name, household, person.language)
+		});
 		if (insertError) throw insertError;
 	} catch (err) {
 		console.error('Telling the invited person failed', err);
@@ -90,14 +125,9 @@ export async function resendInvitation(
 	const email = await waitingMember(locals, id);
 	if (!email) return { ok: false, status: 404, message: m.household_not_waiting() };
 	const sent = await sendInvitationEmail(email, origin);
-	if (sent === 'sent') return { ok: true, message: m.household_invite_sent({ email }) };
+	if (sent === 'sent') return { ok: true, email, message: m.household_invite_sent({ email }) };
 	if (sent === 'not_needed') return { ok: false, status: 404, message: m.household_not_waiting() };
-	return {
-		ok: false,
-		status: 502,
-		message:
-			sent === 'not_configured' ? m.error_invites_not_configured() : m.error_invite_email_failed()
-	};
+	return { ok: false, status: 502, message: inviteEmailError(sent) };
 }
 
 /**
@@ -116,14 +146,27 @@ export async function withdrawInvitation(locals: App.Locals, id: string): Promis
 	} catch (err) {
 		console.error('Deleting an unused account failed', err);
 	}
-	return { ok: true, message: m.household_invitation_cancelled({ email }) };
+	return { ok: true, email, message: m.household_invitation_cancelled({ email }) };
+}
+
+/** Withdraws an invitation that someone with a household of their own has not answered. */
+export async function cancelInvitation(locals: App.Locals, id: string): Promise<InviteResult> {
+	const { data: cancelled, error } = await locals.supabase
+		.from('household_invitation')
+		.delete()
+		.eq('id', id)
+		.is('accepted_at', null)
+		.select('email');
+	if (error) return { ok: false, status: 400, message: m.error_generic() };
+	const email = cancelled?.[0]?.email;
+	if (!email) return { ok: false, status: 404, message: m.household_not_waiting() };
+	return { ok: true, email, message: m.household_invitation_cancelled({ email }) };
 }
 
 /**
  * Invites someone to the member's household by email (spec 7.1). An address
  * with an account and a household of their own is asked in the app; one
- * with an account only joins at once, and is emailed if it has never been used
- * (emailAddedMember()); a new person gets Supabase's invitation email, and
+ * with an account only joins at once, and is told (emailAddedMember()); a new person gets Supabase's invitation email, and
  * creating their account adds them (see handle_new_user()). Used by
  * Settings > Household and the setup wizard.
  */
@@ -137,29 +180,29 @@ export async function inviteMember(
 	});
 	if (error) return { ok: false, status: 400, message: databaseErrorMessage(error.message) };
 
-	if (result === 'joined') return { ok: true, ...(await emailAddedMember(email, origin)) };
-
-	if (result === 'asked') {
-		await tellInvited(locals, email);
-		return { ok: true, message: m.household_invite_asked({ email }) };
+	const inviter = () => memberInviting(locals);
+	if (result === 'joined') {
+		return { ok: true, email, ...(await emailAddedMember(email, origin, inviter)) };
 	}
 
-	const cancelInvitation = () =>
-		locals.supabase
+	if (result === 'asked') {
+		await tellInApp(email, inviter, invitedNotice);
+		return { ok: true, email, message: m.household_invite_asked({ email }) };
+	}
+
+	const sent = await sendInvitationEmail(email, origin);
+	if (sent !== 'sent') {
+		await locals.supabase
 			.from('household_invitation')
 			.delete()
 			.eq('email', email)
 			.is('accepted_at', null);
-
-	const sent = await sendInvitationEmail(email, origin);
-	if (sent === 'not_configured') {
-		await cancelInvitation();
-		return { ok: false, status: 500, message: m.error_invites_not_configured() };
-	}
-	if (sent !== 'sent') {
-		await cancelInvitation();
-		return { ok: false, status: 502, message: m.error_invite_email_failed() };
+		return {
+			ok: false,
+			status: sent === 'not_configured' ? 500 : 502,
+			message: inviteEmailError(sent)
+		};
 	}
 
-	return { ok: true, message: m.household_invite_sent({ email }) };
+	return { ok: true, email, message: m.household_invite_sent({ email }) };
 }

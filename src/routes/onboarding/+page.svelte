@@ -1,9 +1,13 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { INVITE_OUTCOME } from '#lib/household.ts';
 	import InvitationCard from '#lib/household/InvitationCard.svelte';
+	import WaitingInvite from '#lib/household/WaitingInvite.svelte';
+	import FailureSlip from '#lib/optimistic/FailureSlip.svelte';
+	import { kept, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import DeleteAccount from '#lib/account/DeleteAccount.svelte';
 	import { areasNeedFetch } from '#lib/area.ts';
 	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
@@ -87,6 +91,19 @@
 
 	const other = $derived(data.members.find((member) => !member.self) ?? null);
 
+	/** What came of the invitation, said on the step after it. */
+	const invited = $derived.by(() => {
+		if (data.saved !== 'invite') return null;
+		if (other) {
+			return other.waiting
+				? m.household_invite_sent({ email: other.email })
+				: m.household_member_joined({ email: other.email });
+		}
+		return data.pendingInvite
+			? m.household_invite_asked({ email: data.pendingInvite.email })
+			: null;
+	});
+
 	const townNote = $derived.by(() => {
 		if (data.areas.length === 0) return null;
 		if (areaRefresh.running || (data.household && areasNeedFetch(data.household))) {
@@ -114,7 +131,7 @@
 				case 'home':
 					return { step, value: data.rentMax === null ? null : formatAmount(data.rentMax) };
 				case 'invite':
-					return { step, value: other?.name ?? data.pendingInvite };
+					return { step, value: other?.name ?? data.pendingInvite?.email ?? null };
 				case 'device':
 					return { step, value: deviceOn ? m.onboarding_tag_device_on() : null };
 			}
@@ -169,15 +186,22 @@
 	}
 
 	let busy = $state(false);
-	function submitting() {
+	/** Without an answer (no reception) the step and what was typed stay. */
+	const submitting: SubmitFunction = async (input) => {
 		busy = true;
 		stepping = true;
-		return async ({ update }: { update: () => Promise<void> }) => {
-			await update();
+		const inviting = data.step === 'invite';
+		const done = await kept({ lost: inviting ? m.invite_unanswered : undefined })(input);
+		return async (answer) => {
+			await done?.(answer);
 			busy = false;
 			stepping = false;
+			// The step may have changed under the pressed button.
+			if (inviting && answer.result.type !== 'error') {
+				await refocus(() => document.getElementById(INVITE_OUTCOME));
+			}
 		};
-	}
+	};
 
 	const title = $derived.by(() => {
 		switch (data.step) {
@@ -447,25 +471,43 @@
 			</form>
 		{:else if data.step === 'invite'}
 			{#if other}
-				{#if form && 'emailWarning' in form && form.emailWarning}
-					<p class="error" role="alert">{form.emailWarning}</p>
-				{:else}
-					<p class="why">
-						{other.waiting
-							? m.onboarding_invite_waiting({ name: other.name })
-							: m.onboarding_invite_member({ name: other.name })}
-					</p>
+				<p class="why">
+					{other.waiting
+						? m.onboarding_invite_waiting({ name: other.name })
+						: m.onboarding_invite_member({ name: other.name })}
+				</p>
+				{#if other.waiting}
+					<div>
+						<WaitingInvite
+							member={other}
+							emailed={other.waiting.emailed}
+							problem={form && 'emailWarning' in form ? String(form.emailWarning) : formError}
+							sent={form && 'inviteSent' in form ? String(form.inviteSent) : null}
+							query="step=invite&"
+						/>
+					</div>
 				{/if}
 				<a class="button" href="{resolve('/onboarding')}?step=device">{m.onboarding_continue()}</a>
 				<!-- The household is full: nothing to skip, so only the way back. -->
 				{@render secondary(false)}
-			{:else}
-				<p class="why">{m.household_invite_intro()}</p>
-				{#if data.pendingInvite}
-					<p class="success" role="status">
-						{m.onboarding_invite_pending({ email: data.pendingInvite })}
-					</p>
+			{:else if data.pendingInvite}
+				<p class="why">{m.onboarding_invite_pending({ email: data.pendingInvite.email })}</p>
+				{#if formError}
+					<p class="error" role="alert" tabindex="-1" id={INVITE_OUTCOME}>{formError}</p>
 				{/if}
+				<form method="POST" action="?step=invite&/cancel" use:enhance={submitting}>
+					<input type="hidden" name="id" value={data.pendingInvite.id} />
+					<button type="submit" class="link withdraw" disabled={busy}>
+						{m.household_cancel_invitation()}
+					</button>
+				</form>
+				<a class="button" href="{resolve('/onboarding')}?step=device">{m.onboarding_continue()}</a>
+				{@render secondary(false)}
+			{:else}
+				{#if form && 'withdrawn' in form}
+					<p class="success" role="status" tabindex="-1" id={INVITE_OUTCOME}>{form.withdrawn}</p>
+				{/if}
+				<p class="why">{m.household_invite_intro()}</p>
 				<form method="POST" action="?step=invite&/invite" use:enhance={submitting}>
 					<div class="field">
 						<label for="invite-email">{m.household_invite_email_label()}</label>
@@ -476,15 +518,20 @@
 							autocomplete="off"
 							autocapitalize="off"
 							spellcheck="false"
-							value={values.email ?? ''}
+							defaultValue={values.email ?? ''}
 							required
+							aria-invalid={formError ? true : undefined}
+							aria-describedby={formError ? INVITE_OUTCOME : undefined}
 						/>
 					</div>
-					{#if formError}<p class="error" role="alert">{formError}</p>{/if}
-					{@render actions(m.household_invite_send())}
+					{#if formError}
+						<p class="error" role="alert" tabindex="-1" id={INVITE_OUTCOME}>{formError}</p>
+					{/if}
+					{@render actions(busy ? m.household_sending() : m.household_invite_send())}
 				</form>
 			{/if}
 		{:else if data.step === 'device'}
+			{#if invited}<p class="success" role="status">{invited}</p>{/if}
 			<p class="why">{m.onboarding_device_why()}</p>
 			<DeviceStep />
 			<form method="POST" action="?/finish" use:enhance={submitting}>
@@ -512,6 +559,8 @@
 		</div>
 	{/if}
 </main>
+
+<FailureSlip />
 
 {#snippet actions(label: string)}
 	<div class="step-actions">
@@ -744,6 +793,20 @@
 	.step-tag > a.button {
 		width: 100%;
 		min-height: 3rem;
+	}
+
+	/* A link has no centred label of its own, as a button has. */
+	.step-tag > a.button {
+		display: grid;
+		place-content: center;
+	}
+
+	.step-tag > .success {
+		margin: 0;
+	}
+
+	button.link.withdraw {
+		min-height: 2.75rem;
 	}
 
 	.step-links {

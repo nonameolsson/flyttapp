@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Improved — Tydligare när du bjuder in någon
+
+Går inbjudan inte iväg står det nu kvar vid personen tills ett mejl har skickats, och du kan dela länken själv.
+
+Har för många mejl skickats den senaste timmen får du veta att du behöver vänta. Skrev du fel adress när du kom igång kan du dra tillbaka inbjudan direkt i det steget. Den som redan använder Flyttapp får en notis i appen när du lägger till hen. En gammal inloggningslänk leder nu till en sida där man får en ny.
+
+Spec: 7.1. Page: /settings/household.
+
 ## 2026-12-22 — Fixed — Appen zoomar inte längre av misstag
 
 I den installerade appen behåller sidorna sin storlek när du råkar nypa med två fingrar.

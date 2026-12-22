@@ -2,7 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { parseAreaForm } from '#lib/area.ts';
 import { databaseErrorMessage } from '#lib/errors.ts';
 import { formText } from '#lib/form.ts';
-import { leftHouseholdNote } from '#lib/household.ts';
+import { leftHouseholdNote, waitingInvite } from '#lib/household.ts';
 import {
 	canSkip,
 	currentStep,
@@ -26,7 +26,12 @@ import {
 	myInvitation,
 	notifyHouseholdChange
 } from '#lib/server/household.ts';
-import { inviteMember } from '#lib/server/invite.ts';
+import {
+	cancelInvitation,
+	inviteMember,
+	resendInvitation,
+	withdrawInvitation
+} from '#lib/server/invite.ts';
 import { loadLandlords } from '#lib/server/landlords.ts';
 import { parseTownId, townFromRow } from '#lib/towns.ts';
 import { parseWeightOverrides } from '#lib/wishes/describe.ts';
@@ -39,6 +44,15 @@ import type { Actions, PageServerLoad, RequestEvent } from './$types';
  * finished it (profile.onboarded_at) are sent to the feed, unless they
  * opened it again from Settings > Account on this device (a replay).
  */
+
+type WizardMember = {
+	id: string;
+	name: string;
+	email: string;
+	self: boolean;
+	/** Set for someone who has not signed in yet; read only where the wizard speaks of the invitation. */
+	waiting: ReturnType<typeof waitingInvite> | null;
+};
 
 type Profile = {
 	household_id: string | null;
@@ -127,7 +141,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 			household: null,
 			areas: [] as string[],
 			rentMax: null,
-			members: [] as { name: string; self: boolean; waiting: boolean }[],
+			members: [] as WizardMember[],
 			pendingInvite: null,
 			invitation: await myInvitation(locals),
 			listings: 0,
@@ -163,10 +177,8 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 		locals.supabase.from('profile').select('id, email, display_name').order('created_at'),
 		locals.supabase
 			.from('household_invitation')
-			.select('email')
-			.is('accepted_at', null)
-			.order('created_at', { ascending: false })
-			.limit(1),
+			.select('id, email, created_at, accepted_at')
+			.order('created_at', { ascending: false }),
 		// Live listings, so the town's tag can say how many were found.
 		locals.supabase
 			.from('listing')
@@ -174,7 +186,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 			.is('removed_at', null),
 		step === 'town' ? loadLandlords(locals.supabase) : Promise.resolve([]),
 		step === 'home' ? describeAvailable(locals) : Promise.resolve(false),
-		step === 'invite'
+		step === 'invite' || base.saved === 'invite'
 			? locals.supabase.rpc('household_waiting_members').then(({ data }) => data ?? [])
 			: Promise.resolve([])
 	]);
@@ -196,12 +208,17 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 		household: household.data,
 		areas: (areas.data ?? []).map((a) => a.name),
 		rentMax: preferences.data?.rent_max ?? null,
-		members: (members.data ?? []).map((p) => ({
-			name: p.display_name?.trim() || p.email,
-			self: p.id === locals.user!.id,
-			waiting: waiting.some((w) => w.user_id === p.id)
-		})),
-		pendingInvite: invitations.data?.[0]?.email ?? null,
+		members: (members.data ?? []).map((p): WizardMember => {
+			const sentAt = waiting.find((w) => w.user_id === p.id)?.sent_at;
+			return {
+				id: p.id,
+				name: p.display_name?.trim() || p.email,
+				email: p.email,
+				self: p.id === locals.user!.id,
+				waiting: sentAt ? waitingInvite(sentAt, p.email, invitations.data ?? []) : null
+			};
+		}),
+		pendingInvite: invitations.data?.find((i) => i.accepted_at === null) ?? null,
 		invitation: null,
 		listings: listings.count ?? 0,
 		preferences: preferences.data,
@@ -398,6 +415,30 @@ export const actions: Actions = {
 		if (result.emailFailed) return { emailWarning: result.message };
 		const profile = await loadProfile(event.locals);
 		onward(await wizardState(event.locals, profile), 'invite');
+	},
+
+	// What can be done about the invitation while it waits, as under Settings >
+	// Household. Withdrawing one gives its address back, to be corrected.
+	resend: async ({ request, locals, url }) => {
+		const result = await resendInvitation(
+			locals,
+			formText(await request.formData(), 'id'),
+			url.origin
+		);
+		if (!result.ok) return fail(result.status, { emailWarning: result.message });
+		return { inviteSent: result.message };
+	},
+
+	withdraw: async ({ request, locals }) => {
+		const result = await withdrawInvitation(locals, formText(await request.formData(), 'id'));
+		if (!result.ok) return fail(result.status, { error: result.message });
+		return { values: { email: result.email }, withdrawn: result.message };
+	},
+
+	cancel: async ({ request, locals }) => {
+		const result = await cancelInvitation(locals, formText(await request.formData(), 'id'));
+		if (!result.ok) return fail(result.status, { error: result.message });
+		return { values: { email: result.email }, withdrawn: result.message };
 	},
 
 	/** Joins the household that invited someone who has none (spec 7.1). */
