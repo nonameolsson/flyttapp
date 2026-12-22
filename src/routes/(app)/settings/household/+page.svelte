@@ -26,7 +26,7 @@
 	/** The last refusal, gone as soon as a number is changed. */
 	let sizeError = $derived(!sizeEdited && form && 'sizeError' in form ? form.sizeError : null);
 	let sizeWrong = $derived<string[]>(
-		!sizeEdited && form && 'sizeWrong' in form ? (form.sizeWrong ?? []) : []
+		!sizeEdited && form && 'sizeWrong' in form ? (form.sizeWrong as string[]) : []
 	);
 
 	function submitting(key: string, lost?: () => string): SubmitFunction {

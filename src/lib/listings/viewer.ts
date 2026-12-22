@@ -14,9 +14,36 @@ export function isVerticalDrag(dx: number, dy: number): boolean {
 	return Math.abs(dy) > TAP_SLOP && Math.abs(dy) > Math.abs(dx);
 }
 
-/** A drag down closes when it went a sixth of the screen, or at least 80px. */
-export function closesOnRelease(dy: number, screenHeight: number): boolean {
-	return dy > Math.max(80, screenHeight / 6);
+/** Where a finger was, and when. */
+export type Trace = { y: number; at: number };
+
+/** Only a finger's last moments say how fast it let go. */
+const TRACE_MS = 100;
+
+/** The finger's way so far, without what is too old to say how fast it moves. */
+export function traced(trail: Trace[], next: Trace): Trace[] {
+	return [...trail.filter((point) => next.at - point.at <= TRACE_MS), next];
+}
+
+/** How fast the finger moved down as it let go, in px per ms; 0 when it had stopped. */
+export function releaseSpeed(trail: Trace[], at: number): number {
+	const recent = trail.filter((point) => at - point.at <= TRACE_MS);
+	if (recent.length < 2) return 0;
+	const [first, last] = [recent[0], recent[recent.length - 1]];
+	return (last.y - first.y) / Math.max(1, last.at - first.at);
+}
+
+/** Faster than this is a flick, which closes once it is clearly meant. */
+const FLICK_SPEED = 0.5;
+const FLICK_REACH = 24;
+
+/**
+ * A drag down closes when it went a sixth of the screen, or at least 80px, or
+ * when it was a quick flick. One on its way back up has changed its mind.
+ */
+export function closesOnRelease(dy: number, screenHeight: number, speed = 0): boolean {
+	if (speed < -FLICK_SPEED) return false;
+	return dy > Math.max(80, screenHeight / 6) || (dy > FLICK_REACH && speed > FLICK_SPEED);
 }
 
 /** Whether a touch that ended here was a tap (not a drag or a pinch). */

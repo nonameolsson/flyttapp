@@ -12,6 +12,22 @@ Telefonnumret lägger du in under Inställningar > Konto, där du också väljer
 
 Spec: 7.5. PR: #256. Page: /finances/summary.
 
+## 2026-12-22 — Improved — Titta närmare på bilderna och dölj därifrån
+
+Dubbeltryck på en bild, eller dra isär två fingrar, för att se den närmare.
+
+En snabb knyck nedåt stänger bilden. En ny bostad kan du nu dölja direkt från bilderna, och ångra om du ändrar dig. En bild som inte gick att hämta kan du försöka hämta igen.
+
+Spec: 7.2.
+
+## 2026-12-22 — Improved — Bilder växer fram när du öppnar dem
+
+Trycker du på en bild växer den från sin plats på sidan till helskärm, och går tillbaka dit när du stänger den.
+
+Drar du bilden nedåt ser du sidan bakom, och släpper du åker bilden hem därifrån. Det gäller bostadens bilder, era bilder från en visning och bilden av en lapp du har fotat. Har du valt minskad rörelse i telefonen visas bilden direkt.
+
+Spec: 7.2.
+
 ## 2026-12-22 — Improved — Dra i rutorna längst ned på telefonen
 
 Rutorna som kommer upp nedifrån följer nu fingret: dra uppåt för att se mer och nedåt för att få undan dem.
