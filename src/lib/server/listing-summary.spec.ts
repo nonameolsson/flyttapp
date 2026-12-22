@@ -130,6 +130,20 @@ describe('runListingSummaries', () => {
 		expect(result).toEqual({ made: 0, reused: 0, failed: 0, left: 3, calls: 0, cap: 0 });
 	});
 
+	it('leaves what the budget does not reach waiting, not failed', async () => {
+		const { admin, upserts } = fakeAdmin(
+			['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((id) => pending(id, `Lägenhet ${id}`))
+		);
+		// Not a multiple of the calls made at once, so the last batch is a smaller one.
+		const result = await runListingSummaries(admin, {
+			budget: createCallBudget(6),
+			deadline: Date.now() + 60_000,
+			model: mockModel()
+		});
+		expect(result).toEqual({ made: 6, reused: 0, failed: 0, left: 2, calls: 6, cap: 6 });
+		expect(upserts).toHaveLength(6);
+	});
+
 	it('counts failed calls and keeps why they failed', async () => {
 		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const { admin, upserts } = fakeAdmin([pending('a', 'Ett'), pending('b', 'Två')]);
