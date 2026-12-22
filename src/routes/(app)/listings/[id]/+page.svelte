@@ -307,6 +307,12 @@
 		openPhotos(at);
 	}
 
+	/** A photo in the strip, unless a number under the score opened the viewer. */
+	function photoInStrip(at: number) {
+		if (openedFrom) return null;
+		return gallery?.querySelectorAll('.photo')[at]?.querySelector('img');
+	}
+
 	/**
 	 * Back from the photos: to the number that opened them, else the strip
 	 * shows, and focuses, the photo the viewer was on.
@@ -1256,6 +1262,7 @@
 			bind:this={photoViewer}
 			images={listing.images}
 			title={listingName(listing)}
+			small={photoInStrip}
 			onclose={returnToPhoto}
 		>
 			{#snippet context()}
@@ -2385,6 +2392,11 @@
 	}
 
 	@media (hover: hover) {
+		/* Eased: a photo may land here, from full size, under the pointer. */
+		.gallery .photo :global(img) {
+			transition: opacity 150ms ease-out;
+		}
+
 		.gallery .photo:hover :global(img) {
 			opacity: 0.88;
 		}

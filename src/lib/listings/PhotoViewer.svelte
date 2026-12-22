@@ -5,19 +5,32 @@
 	// back to the page. The native dialog keeps focus inside and gives Escape
 	// for free; a shallow history entry makes "back" close the photos instead
 	// of leaving the listing.
+	//
+	// The photo grows out of its small picture on the page and goes back into it
+	// (`small`). Closing is over at once for everything but the eye: the dialog
+	// has closed, and focus and taps are back on the page, while its last picture
+	// fades (`display` and `overlay` in the transition below).
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { pushState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 	import { dev } from '$app/env';
 	import { largeImage, thumbnail, viewerSide } from '#lib/listings/images.ts';
-	import { resetPageSize } from '#lib/zoom/page-zoom.ts';
-	import { closesOnRelease, isVerticalDrag, SWIPE_HINT_KEY, wasTap } from '#lib/listings/viewer.ts';
+	import { AS_FULL, asSmall, seenPart } from '#lib/listings/photo-flight.ts';
+	import { isEnlarged, resetPageSize } from '#lib/zoom/page-zoom.ts';
+	import {
+		closesOnRelease,
+		isVerticalDrag,
+		SWIPE_HINT_KEY,
+		TAP_SLOP,
+		wasTap
+	} from '#lib/listings/viewer.ts';
 
 	let {
 		images,
 		ids,
 		title,
+		small,
 		onclose,
 		context
 	}: {
@@ -28,6 +41,8 @@
 		 */
 		ids?: string[];
 		title: string;
+		/** The small picture of a photo on the page, which it grows out of and goes back into. */
+		small?: (index: number) => HTMLImageElement | null | undefined;
 		/** What the household decides with, shown with the photos (address, score, Save). */
 		context?: Snippet<[index: number]>;
 		/** Called after the viewer closed, with the photo it was on, and its id if it is gone. */
@@ -66,18 +81,43 @@
 	 * (after Save) replaces the entry's state without going back.
 	 */
 	let ownsEntry = false;
+	let swipedBack = false;
+
+	/** The curve and times of the phone's sliding pages: in, and quicker out. */
+	const FLIGHT_EASING = 'cubic-bezier(0.32, 0.72, 0, 1)';
+	const FLIGHT_IN = 280;
+	const FLIGHT_OUT = 240;
+	/** The photo on its way between the two sizes, above everything else in the viewer. */
+	let flier: HTMLImageElement | undefined = $state();
+	/** The photo is on its way, so the one in the track is hidden. */
+	let flying = $state(false);
+	let flight: Animation | undefined;
+	/** The small picture whose photo is up here: its place on the page is empty. */
+	let lifted: HTMLImageElement | undefined;
+	/**
+	 * The photo that was opened, and its shape, until its final picture has
+	 * loaded: the small one is laid out at the size that one will have, so
+	 * nothing jumps once the photo has landed.
+	 */
+	let fitted = $state<{ image: string; ratio: number } | null>(null);
 
 	const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 	/** Opens the viewer at one photo; called from the strip on the page. */
 	export async function open(at: number) {
 		if (!dialog) return;
+		endFlight();
 		side = viewerSide(window.innerWidth, window.innerHeight, window.devicePixelRatio);
 		index = at;
 		shown = ids?.[at];
 		// What could not be loaded last time gets another try.
 		failed = {};
 		opened = true;
+		const from = small?.(at);
+		fitted =
+			from && from.naturalWidth > 0
+				? { image: images[at], ratio: from.naturalWidth / from.naturalHeight }
+				: null;
 		dialog.showModal();
 		if (!ownsEntry) {
 			void pushState('', { ...page.state, photoViewer: true });
@@ -87,7 +127,131 @@
 		await tick();
 		// Jump, don't glide, to the photo that was tapped.
 		track?.scrollTo({ left: at * track.clientWidth, behavior: 'instant' });
-		showHintOnce();
+		if (from && (await flyIn(from, at))) return;
+		if (dialog.open) showHintOnce();
+	}
+
+	/** The photo as it lies in the track. */
+	function slideImage(at: number): HTMLImageElement | null | undefined {
+		return track?.children[at]?.querySelector('img');
+	}
+
+	/** Takes the photo off the page: it is in one place at a time. */
+	function lift(from: HTMLImageElement) {
+		if (lifted === from) return;
+		putBack();
+		lifted = from;
+		from.style.visibility = 'hidden';
+	}
+
+	function putBack() {
+		lifted?.style.removeProperty('visibility');
+		lifted = undefined;
+	}
+
+	/** Lays the flying photo out as `picture`; false when it cannot be shown at once. */
+	function board(picture: HTMLImageElement, box: DOMRect): boolean {
+		if (!flier || box.width === 0 || box.height === 0) return false;
+		if (flier.src !== picture.currentSrc) flier.src = picture.currentSrc;
+		flier.style.left = `${box.left}px`;
+		flier.style.top = `${box.top}px`;
+		flier.style.width = `${box.width}px`;
+		flier.style.height = `${box.height}px`;
+		return flier.complete && flier.naturalWidth > 0;
+	}
+
+	/** The photo grows out of its small picture; false when it cannot, and the viewer only fades in. */
+	async function flyIn(from: HTMLImageElement, at: number): Promise<boolean> {
+		const slide = slideImage(at);
+		const seen = seenPart(from);
+		if (!flier || !slide || !seen || reduceMotion()) return false;
+		const full = slide.getBoundingClientRect();
+		flying = true;
+		if (!board(from, full)) {
+			// The page shows this picture already, so it is a matter of a frame or two.
+			await Promise.race([
+				flier.decode().catch(() => {}),
+				new Promise((resolve) => setTimeout(resolve, 100))
+			]);
+			// Closed, or paged on, in the meantime.
+			if (!dialog?.open || !flying) return true;
+			if (!flier.complete || flier.naturalWidth === 0) {
+				flying = false;
+				return false;
+			}
+		}
+		lift(from);
+		const start = asSmall(full, from.getBoundingClientRect(), seen);
+		const going = flier.animate([start, AS_FULL], {
+			duration: FLIGHT_IN,
+			easing: FLIGHT_EASING,
+			fill: 'both'
+		});
+		flight = going;
+		void going.finished
+			.then(async () => {
+				if (flight !== going || !dialog?.open) return;
+				// The small picture stays on top until the one below can be seen.
+				await slide.decode().catch(() => {});
+				if (flight !== going || !dialog?.open) return;
+				endFlight();
+				showHintOnce();
+			})
+			.catch(() => {});
+		return true;
+	}
+
+	/** Back into the small picture, from wherever the finger let go. */
+	function flyOut(to: HTMLImageElement, from: DOMRect, picture: HTMLImageElement) {
+		const seen = seenPart(to);
+		if (!flier || !seen || !board(picture, from)) return false;
+		flying = true;
+		lift(to);
+		const end = asSmall(from, to.getBoundingClientRect(), seen);
+		land(
+			flier.animate([AS_FULL, end], {
+				duration: FLIGHT_OUT,
+				easing: FLIGHT_EASING,
+				fill: 'both'
+			})
+		);
+		return true;
+	}
+
+	/** The small picture is back before the flying one goes, so its place is never empty. */
+	function land(going: Animation) {
+		flight = going;
+		void going.finished
+			.then(() => {
+				if (flight === going) endFlight();
+				if (!dialog?.open) putBack();
+			})
+			.catch(() => {});
+	}
+
+	/** The photo in the track takes over at once. */
+	function endFlight() {
+		const going = flight;
+		flight = undefined;
+		flying = false;
+		going?.cancel();
+	}
+
+	/** Closing: the photo goes home, when its small picture is on the page and in view. */
+	function flyHome(to: HTMLImageElement | null | undefined, from: DOMRect | undefined) {
+		if (!to || reduceMotion()) return false;
+		// Closed while it was still opening: the same way back.
+		if (flight?.playState === 'running' && lifted === to) {
+			flight.updatePlaybackRate(-1.2);
+			land(flight);
+			return true;
+		}
+		const slide = slideImage(index);
+		// Its own picture may still be loading under the small one.
+		const picture = flying || !slide?.complete ? flier : slide;
+		if (!from || !picture) return false;
+		endFlight();
+		return flyOut(to, from, picture);
 	}
 
 	/** Goes to another photo as the list changes: the next one before this is removed. */
@@ -117,12 +281,21 @@
 	}
 
 	/** "Back" (the phone's gesture or the browser's button) closes the photos. */
-	function onPopState() {
+	function onPopState(event: PopStateEvent) {
 		ownsEntry = false;
-		if (dialog?.open) dialog.close();
+		if (!dialog?.open) return;
+		// Swiped back from the screen's edge: the phone has already shown the page.
+		swipedBack = event.hasUAVisualTransition === true;
+		dialog.close();
 	}
 
 	function onDialogClose() {
+		const gone = shown !== undefined && !ids?.includes(shown) ? shown : undefined;
+		const still = swipedBack || gone !== undefined || isEnlarged(window.visualViewport?.scale);
+		swipedBack = false;
+		const home = still ? null : small?.(index);
+		// Where the finger let go of it, before the drag is forgotten.
+		const from = slideImage(index)?.getBoundingClientRect();
 		// The page behind has its own size, whatever the photo was enlarged to.
 		resetPageSize();
 		drag = null;
@@ -133,7 +306,12 @@
 			ownsEntry = false;
 			history.back();
 		}
-		onclose?.(index, shown !== undefined && !ids?.includes(shown) ? shown : undefined);
+		// The page scrolls to the small picture and focuses it before it is measured.
+		onclose?.(index, gone);
+		if (!flyHome(home, from)) {
+			endFlight();
+			putBack();
+		}
 	}
 
 	/** What a slide shows: the strip's own small photo until the larger one has loaded. */
@@ -147,6 +325,15 @@
 		else failed[images[i]] = true;
 	}
 
+	/** The final picture is here, or never will be: from now on it has its own size. */
+	function settleSize(image: string) {
+		if (fitted?.image === image) fitted = null;
+	}
+
+	function onImageLoad(i: number) {
+		if (shownImage(i) === largeImage(images[i], side)) settleSize(images[i]);
+	}
+
 	/** Starts loading the larger rendition of one photo; it replaces the small one once loaded. */
 	function preload(i: number) {
 		if (i < 0 || i >= images.length || started.has(images[i])) return;
@@ -156,7 +343,11 @@
 		if (url === shownImage(i)) return;
 		const image = new Image();
 		image.referrerPolicy = 'no-referrer';
-		image.onload = () => (ready[source] = true);
+		image.onload = () => {
+			ready[source] = true;
+			settleSize(source);
+		};
+		image.onerror = () => settleSize(source);
 		image.src = url;
 	}
 
@@ -180,6 +371,7 @@
 
 	function go(to: number) {
 		if (!track) return;
+		endFlight();
 		const next = Math.max(0, Math.min(images.length - 1, to));
 		// Glide to a neighbour; jump straight to the first or last photo
 		// rather than sweeping past every one in between.
@@ -235,7 +427,17 @@
 		const t = event.touches[0];
 		const dx = t.clientX - drag.x;
 		const dy = t.clientY - drag.y;
-		if (!drag.vertical && isVerticalDrag(dx, dy)) drag.vertical = true;
+		if (!drag.vertical && isVerticalDrag(dx, dy)) {
+			drag.vertical = true;
+			// A photo still on its way is there now, and follows the finger.
+			if (flight?.playState === 'running') flight.finish();
+			// The page comes into view behind: this photo's place there is empty.
+			const home = small?.(index);
+			if (home) {
+				home.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+				lift(home);
+			}
+		} else if (!drag.vertical && Math.abs(dx) > TAP_SLOP) endFlight();
 		if (drag.vertical) drag.dy = Math.max(0, dy);
 	}
 
@@ -273,6 +475,7 @@
 <dialog
 	bind:this={dialog}
 	class="viewer"
+	class:pulling={pulled > 0}
 	data-zoomable
 	aria-label={m.listing_photos_title({ title })}
 	onkeydown={onKeydown}
@@ -288,6 +491,7 @@
 	}}
 	style:--pulled={pulled || null}
 >
+	<div class="ground"></div>
 	<div class="bar">
 		{#if images.length > 1}
 			<p class="count" aria-live="polite">
@@ -313,7 +517,7 @@
 	<div
 		class="track"
 		class:hint
-		class:pulling={pulled > 0}
+		class:flying
 		class:settling
 		bind:this={track}
 		onscroll={onScroll}
@@ -333,6 +537,9 @@
 							loading={Math.abs(i - index) <= 1 ? 'eager' : 'lazy'}
 							decoding="async"
 							referrerpolicy="no-referrer"
+							class:fitted={fitted?.image === image}
+							style:--ratio={fitted?.image === image ? fitted.ratio : null}
+							onload={() => onImageLoad(i)}
 							onerror={() => onImageError(i)}
 						/>
 					{/if}
@@ -365,6 +572,16 @@
 			<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" /></svg>
 		</button>
 	{/if}
+
+	<img
+		bind:this={flier}
+		class="flier"
+		class:settling
+		hidden={!flying}
+		alt=""
+		decoding="sync"
+		referrerpolicy="no-referrer"
+	/>
 </dialog>
 
 <style>
@@ -379,30 +596,97 @@
 		margin: 0;
 		padding: 0;
 		border: none;
-		background: var(--color-shell);
+		background: none;
 		color: var(--color-shell-text);
 		overscroll-behavior: contain;
+		grid-template-rows: auto minmax(0, 1fr) auto;
+		grid-template-areas: 'bar' 'track' 'context';
+		/* Closed, it is still seen for a moment, a little longer than the photo
+		   needs to get home. Above the page where a browser has no `overlay`. */
+		z-index: 1000;
+		transition:
+			display 300ms allow-discrete,
+			overlay 300ms allow-discrete;
 	}
 
 	.viewer[open] {
 		display: grid;
-		grid-template-rows: auto minmax(0, 1fr) auto;
-		grid-template-areas: 'bar' 'track' 'context';
-		animation: viewer-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+	}
+
+	/* Closed is closed: what is fading is only a picture. */
+	.viewer:not([open]) {
+		pointer-events: none;
 	}
 
 	.viewer::backdrop {
+		background: none;
+	}
+
+	/* The dark comes in under the photo, and the keys with it. */
+	.ground {
+		position: absolute;
+		inset: 0;
 		background: var(--color-shell);
 	}
 
-	@keyframes viewer-in {
-		from {
+	.ground,
+	.bar,
+	.track,
+	.context,
+	.step {
+		opacity: 0;
+		transition: opacity 200ms ease-out;
+	}
+
+	.viewer[open] :is(.ground, .bar, .track, .context, .step) {
+		opacity: 1;
+	}
+
+	/* The keys come after the dark and leave before it: their words never lie
+	   on the page's own. */
+	:is(.bar, .context, .step) {
+		transition-duration: 70ms;
+	}
+
+	.viewer[open] :is(.bar, .context, .step) {
+		transition: opacity 120ms ease-out 200ms;
+	}
+
+	@starting-style {
+		.viewer[open] :is(.ground, .bar, .track, .context, .step) {
 			opacity: 0;
 		}
 	}
 
+	/* Dragged down: the page comes into view behind the photo, and the keys
+	   leave first, so the page's text never shows through theirs. */
+	.viewer[open].pulling .ground {
+		opacity: calc(1 - var(--pulled) / 500);
+		transition: none;
+	}
+
+	.viewer[open].pulling :is(.bar, .context) {
+		opacity: calc(1 - var(--pulled) / 90);
+		transition: none;
+	}
+
+	/* The photo between its two sizes. */
+	.flier {
+		position: fixed;
+		max-width: none;
+		margin: 0;
+		object-fit: cover;
+		transform-origin: 0 0;
+		pointer-events: none;
+	}
+
+	.track.flying {
+		visibility: hidden;
+	}
+
 	/* The same shell as the app's header: the lamplight rule is 4px there too. */
 	.bar {
+		position: relative;
 		grid-area: bar;
 		display: flex;
 		align-items: center;
@@ -415,6 +699,7 @@
 	/* The listing the photos belong to: a quiet line under the photo, so the
 	   household can judge and act without going back to the page. */
 	.context {
+		position: relative;
 		grid-area: context;
 		min-width: 0;
 		padding: 0 max(0.75rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom))
@@ -488,6 +773,7 @@
 	/* One photo per screen; swipe snaps to the next. Vertical drags are the
 	   viewer's own (drag down to close), so the browser only pans sideways. */
 	.track {
+		position: relative;
 		grid-area: track;
 		display: flex;
 		min-height: 0;
@@ -504,13 +790,12 @@
 		display: none;
 	}
 
-	/* Dragged down: the photo follows the finger and dims toward closing. */
-	.track.pulling {
+	/* Dragged down: the photo follows the finger. */
+	.pulling :is(.track, .flier) {
 		translate: 0 calc(var(--pulled) * 1px);
-		opacity: calc(1 - var(--pulled) / 600);
 	}
 
-	.track.settling {
+	:is(.track, .flier).settling {
 		transition:
 			translate 200ms cubic-bezier(0.16, 1, 0.3, 1),
 			opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -528,6 +813,7 @@
 	}
 
 	.slide {
+		container-type: size;
 		/* A flex box stretched to the track's height, so the photo's
 		   max-height has a definite height to resolve against (in a grid
 		   row of auto height it resolved to nothing and tall photos were
@@ -549,6 +835,13 @@
 		max-height: 100%;
 		object-fit: contain;
 		border-radius: var(--radius);
+	}
+
+	/* The small picture, at the size the photo itself will have. */
+	.slide img.fitted {
+		width: min(100cqw, 100cqh * var(--ratio));
+		height: auto;
+		aspect-ratio: var(--ratio);
 	}
 
 	/* A photo that could not be loaded: a dashed frame that says so. */
@@ -592,7 +885,7 @@
 			display: none;
 		}
 
-		.viewer[open] {
+		.viewer {
 			grid-template-rows: minmax(0, 1fr) auto auto;
 			grid-template-areas: 'track' 'context' 'bar';
 		}
@@ -617,7 +910,7 @@
 	/* A phone on its side has little height to spare: the listing and the
 	   bar share one row under the photo, the lamplight rule across both. */
 	@media (hover: none) and (orientation: landscape) and (max-height: 32rem) {
-		.viewer[open] {
+		.viewer {
 			grid-template-columns: minmax(0, 1fr) auto;
 			grid-template-rows: minmax(0, 1fr) auto;
 			grid-template-areas: 'track track' 'context bar';
@@ -634,15 +927,11 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.viewer[open] {
-			animation: none;
-		}
-
 		.track.hint {
 			animation: none;
 		}
 
-		.track.pulling {
+		.pulling :is(.track, .flier) {
 			translate: none;
 		}
 	}

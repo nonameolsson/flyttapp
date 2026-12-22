@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Improved — Bilder växer fram när du öppnar dem
+
+Trycker du på en bild växer den från sin plats på sidan till helskärm, och går tillbaka dit när du stänger den.
+
+Drar du bilden nedåt ser du sidan bakom, och släpper du åker bilden hem därifrån. Det gäller bostadens bilder, era bilder från en visning och bilden av en lapp du har fotat. Har du valt minskad rörelse i telefonen visas bilden direkt.
+
+Spec: 7.2.
+
 ## 2026-12-22 — Improved — Tydligare när du bjuder in någon
 
 Går inbjudan inte iväg står det nu kvar vid personen tills ett mejl har skickats, och du kan dela länken själv.

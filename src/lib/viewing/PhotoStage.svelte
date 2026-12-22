@@ -55,14 +55,18 @@
 		onundo?.();
 	}
 
+	/** A photo's tile on the page: the one that opened the viewer, if it is that photo's. */
+	function tileOf(index: number): HTMLElement | null | undefined {
+		const id = photos[index]?.id;
+		if (id === undefined) return null;
+		if (opener?.isConnected && opener.dataset.photo === id) return opener;
+		return document.querySelector<HTMLElement>(`[data-photo="${CSS.escape(id)}"]`);
+	}
+
 	/** Back to the photo that was shown last, where it was opened if it is there too. */
 	function closed(index: number, goneId?: string) {
 		gone = goneId !== undefined && goneId !== removedHere;
-		const id = photos[Math.min(index, photos.length - 1)]?.id;
-		const tile =
-			id !== undefined && opener?.dataset.photo !== id
-				? document.querySelector<HTMLElement>(`[data-photo="${CSS.escape(id)}"]`)
-				: null;
+		const tile = tileOf(Math.min(index, photos.length - 1));
 		if (tile) tile.focus();
 		else if (opener?.isConnected) opener.focus();
 		else onempty?.();
@@ -76,6 +80,7 @@
 	images={photos.map((photo) => photo.src)}
 	ids={photos.map((photo) => photo.id)}
 	{title}
+	small={(index: number) => tileOf(index)?.querySelector('img')}
 	onclose={closed}
 >
 	{#snippet context(index: number)}

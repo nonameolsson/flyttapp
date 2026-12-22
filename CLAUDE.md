@@ -464,6 +464,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `share.ts` and `ShareListing.svelte` are Dela on the listing page: the text
   (only what the ad says, nothing private) and which ad to link to.
   A home's link opened while signed out is kept through sign-in (`return-path.ts`).
+  `PhotoViewer.svelte` shows photos at full size; pass `small` (the page's own
+  picture of a photo) so it grows out of it and goes back (`photo-flight.ts`).
   Show a listing's small photo with `ListingPhoto.svelte`: `thumbnail()` in
   `images.ts` asks Vercel's image service for hosts in `image-service.ts`
   (also read by `vite.config.ts`), with the original as the fallback.
