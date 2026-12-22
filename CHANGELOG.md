@@ -12,6 +12,12 @@ Notisen säger vem som gjorde vad och öppnar bostaden. Den kommer ungefär en h
 
 Spec: 7.4, 7.3.
 
+## 2026-12-22 — Added — Dra för att uppdatera
+
+Dra nedåt högst upp bland bostäderna i den installerade appen, så hämtas det senaste direkt.
+
+Kom det en ny bostad trycker du på Visa för att se den, även om dina filter döljer den. Det den andra i hushållet har ändrat syns också. Går det inte att uppdatera, till exempel utan täckning, får du veta det och listan ligger kvar. Hos hyresvärdarna och Qasa letar appen som vanligt en gång i timmen.
+
 ## 2026-12-22 — Added — Svep för att spara eller dölja
 
 Svep en bostad åt höger för att spara den och åt vänster för att dölja den, direkt i listan på mobilen.
