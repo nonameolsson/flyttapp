@@ -1,6 +1,6 @@
 import { globSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { compareBackHref, hidesTabs, topBar } from './top-bar.ts';
+import { compareBackHref, hidesTabs, pageName, topBar } from './top-bar.ts';
 
 const listing = { id: 'a', address: 'Exempelgatan 12', title: null, type: 'apartment' as const };
 
@@ -33,9 +33,33 @@ describe('topBar', () => {
 		expect(topBar('/(app)/search/areas', {})?.back).toBeUndefined();
 	});
 
+	it('gives a section its tab as the title: the section menu says the rest', () => {
+		expect(topBar('/(app)/settings', {})?.title).toBe(topBar('/(app)/settings/account', {})?.title);
+		expect(topBar('/(app)/settings', {})?.title).not.toBe(
+			topBar('/(app)/notifications', {})?.title
+		);
+	});
+
 	it('knows nothing of other pages', () => {
 		expect(topBar(null, {})).toBeNull();
 		expect(topBar('/(app)/[...rest]', {})).toBeNull();
+	});
+});
+
+describe('pageName', () => {
+	const name = (route: string, query = '') =>
+		pageName(route, { listing }, new URLSearchParams(query));
+
+	it('names what an arrow leads back to', () => {
+		expect(name('/(app)')).toBe('Alla bostäder');
+		expect(name('/(app)', 'view=saved')).toBe('Sparade');
+		expect(name('/(app)/listings/[id]')).toBe('Exempelgatan 12');
+		expect(name('/(app)/search/areas')).toBe('Sökområden');
+	});
+
+	it('has none for a page it does not know, or without its data', () => {
+		expect(name('/(app)/[...rest]')).toBeNull();
+		expect(pageName('/(app)/listings/[id]', {}, new URLSearchParams())).toBeNull();
 	});
 });
 

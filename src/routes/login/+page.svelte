@@ -5,6 +5,8 @@
 	import { dropKeptImpressions } from '#lib/listings/impression.ts';
 	import { dropDrafts } from '#lib/listings/new-draft.ts';
 	import { dropKeptReplies } from '#lib/listings/reply.ts';
+	import { forgetOpened } from '#lib/nav/opened-from.ts';
+	import { forgetTabPlaces } from '#lib/nav/tab-places.ts';
 	import { dropKeptViewings } from '#lib/viewing.ts';
 	import { dropKeptPhotos } from '#lib/viewing/kept-photos.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -22,6 +24,8 @@
 
 	// Signing out lands here: texts kept on this device go with it.
 	onMount(() => {
+		forgetOpened();
+		forgetTabPlaces();
 		try {
 			dropKeptReplies(localStorage, 'all');
 			dropKeptImpressions(localStorage, 'all');

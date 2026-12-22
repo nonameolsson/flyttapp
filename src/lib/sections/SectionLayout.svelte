@@ -18,8 +18,9 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	/**
-	 * A page split into sections, with a section menu: stubs above the content
-	 * on the phone, a sticky column beside it on desktop (admin, household).
+	 * A page split into sections, with a section menu: one row on the phone that
+	 * stays under the top bar, stubs above the content on a wider screen, and a
+	 * sticky column beside it on desktop.
 	 */
 	let {
 		sections,
@@ -30,7 +31,7 @@
 		sections: Section[];
 		/** The menu's accessible name. */
 		label: string;
-		/** Stubs per row on the phone. */
+		/** Stubs per row on a screen between a phone and a computer. */
 		columns?: number;
 		children: Snippet;
 	} = $props();
@@ -46,11 +47,41 @@
 		const nested = sections.some((s) => s !== section && s.route.startsWith(`${section.route}/`));
 		return !nested && route.startsWith(`${section.route}/`);
 	}
+
+	/**
+	 * The phone's row scrolls sideways: marks which ends have more, for the
+	 * fade, and brings the open section into view.
+	 */
+	function row(list: HTMLElement) {
+		const update = () => {
+			const more = list.scrollWidth - list.clientWidth;
+			list.toggleAttribute('data-more-start', list.scrollLeft > 1);
+			list.toggleAttribute('data-more-end', more > 1 && list.scrollLeft < more - 1);
+		};
+		list.addEventListener('scroll', update, { passive: true });
+		const observer = new ResizeObserver(update);
+		observer.observe(list);
+
+		$effect(() => {
+			void shownRoute;
+			const open = list.querySelector<HTMLElement>('[data-active]');
+			if (!open) return;
+			const middle = list.getBoundingClientRect();
+			const box = open.getBoundingClientRect();
+			list.scrollLeft += box.left + box.width / 2 - (middle.left + middle.width / 2);
+			update();
+		});
+
+		return () => {
+			list.removeEventListener('scroll', update);
+			observer.disconnect();
+		};
+	}
 </script>
 
 <div class="sections" style:--columns={columns}>
 	<nav class="section-nav" aria-label={label} data-sveltekit-preload-code="eager">
-		<ul>
+		<ul {@attach row}>
 			{#each sections as section (section.route)}
 				<li>
 					<!-- The links come resolved from the page that lists the sections. -->
@@ -82,8 +113,9 @@
 </div>
 
 <style>
-	/* Section menu: ticket stubs on the phone, all in view; a column of
-	   stubs beside the content on desktop. The open section is navy. */
+	/* Section menu: ticket stubs, all in view; a column of stubs beside the
+	   content on desktop. The open section is navy. On a phone it is one row of
+	   names, underlined like the feed's views, that stays under the top bar. */
 	.sections {
 		max-width: none;
 	}
@@ -187,10 +219,91 @@
 		margin-top: 0.25rem;
 	}
 
-	/* The top bar shows the heading there, so the content starts by itself. */
-	@media (max-width: 39.99rem) {
+	/* The phone's shell: PHONE_SHELL in src/lib/nav/top-bar.ts. */
+	@media (max-width: 39.99rem),
+		(max-width: 63.99rem) and (max-height: 28rem) and (pointer: coarse) {
+		.section-nav {
+			position: sticky;
+			/* Under the bar and its rule. */
+			top: calc(var(--app-tabs-height) + 4px);
+			z-index: 3;
+			margin: -1rem calc(-1 * max(0.75rem, env(safe-area-inset-right))) 0
+				calc(-1 * max(0.75rem, env(safe-area-inset-left)));
+			background: var(--color-bg);
+			border-bottom: 1px solid var(--color-border);
+		}
+
+		.section-nav ul {
+			display: flex;
+			gap: 0;
+			padding-inline: max(0.25rem, env(safe-area-inset-left))
+				max(0.25rem, env(safe-area-inset-right));
+			overflow-x: auto;
+			overscroll-behavior-x: contain;
+			scrollbar-width: none;
+		}
+
+		/* Sections past the edge fade out, so the row shows that it scrolls. */
+		.section-nav ul:global([data-more-end]) {
+			mask-image: linear-gradient(to right, black calc(100% - 2.5rem), transparent);
+		}
+
+		.section-nav ul:global([data-more-start]) {
+			mask-image: linear-gradient(to right, transparent, black 2.5rem);
+		}
+
+		.section-nav ul:global([data-more-start][data-more-end]) {
+			mask-image: linear-gradient(
+				to right,
+				transparent,
+				black 2.5rem,
+				black calc(100% - 2.5rem),
+				transparent
+			);
+		}
+
+		/* A short row still reaches from edge to edge. */
+		.section-nav li {
+			flex: 1 0 auto;
+		}
+
+		.section-nav a {
+			min-height: 44px;
+			box-sizing: border-box;
+			padding: 3px 0.5rem 0;
+			background: none;
+			border: none;
+			border-bottom: 3px solid transparent;
+			border-radius: 0;
+			color: var(--color-muted);
+			font-size: min(0.95rem, 5vw);
+			white-space: nowrap;
+		}
+
+		.section-nav a[data-active] {
+			background: none;
+			color: var(--color-text);
+			border-bottom-color: var(--color-text);
+		}
+
+		/* Inside the row, whose edge would cut the ring. */
+		.section-nav a:focus-visible {
+			outline-offset: -4px;
+		}
+
+		.attention {
+			position: static;
+		}
+
 		.section-content {
-			margin-top: 0.75rem;
+			margin-top: 1rem;
+		}
+	}
+
+	/* Too low for one more bar: it scrolls away with the page. */
+	@media (max-height: 34rem) {
+		.section-nav {
+			position: static;
 		}
 	}
 

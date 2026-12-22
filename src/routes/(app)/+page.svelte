@@ -741,6 +741,8 @@
 		...(query.sort === 'size' ? [{ value: 'size' as const, label: m.feed_sort_size() }] : [])
 	]);
 
+	let sortShown = $derived(filters.layout === 'list' && filters.view !== 'saved');
+
 	let toolsNote = $derived(
 		changedWeights(weights) > 0
 			? m.feed_tools_weights_changed({ count: changedWeights(weights) })
@@ -1157,6 +1159,16 @@
 		<h2 id="feed-sheet-title">{m.feed_tools_title()}</h2>
 		<button type="button" class="link" onclick={() => sheet?.close()}>{m.feed_sheet_done()}</button>
 	</div>
+	{#if sortShown}
+		<section class="sheet-section sheet-order" aria-labelledby="order-title">
+			<h3 id="order-title">{m.feed_sort_label()}</h3>
+			<select bind:value={query.sort} aria-labelledby="order-title">
+				{#each sortOptions as option (option.value)}
+					<option value={option.value}>{option.label}</option>
+				{/each}
+			</select>
+		</section>
+	{/if}
 	<section class="sheet-section" aria-labelledby="weights-title">
 		<h3 id="weights-title">{m.weights_title()}</h3>
 		<p class="muted">{m.weights_intro()}</p>
@@ -1418,7 +1430,13 @@
 {:else}
 	{#if !viewEmpty}
 		<!-- The list's own header: new listings, the order and how many there are. -->
-		<div class="feed-count">
+		<div
+			class="feed-count"
+			class:plain={newCount === 0 &&
+				!filters.onlyNew &&
+				query.sort === 'score' &&
+				visible.length === viewCounts[filters.view]}
+		>
 			{#if newCount > 0 || filters.onlyNew}
 				<button
 					type="button"
@@ -1435,7 +1453,7 @@
 					<span class="view-count">{newCount}</span>
 				</button>
 			{/if}
-			{#if filters.layout === 'list' && filters.view !== 'saved'}
+			{#if sortShown}
 				<label class="chip sort">
 					<span class="visually-hidden">{m.feed_sort_label()}</span>
 					<select bind:value={query.sort}>
@@ -1445,23 +1463,14 @@
 					</select>
 				</label>
 			{/if}
-			{#if data.askAvailable}
-				<!-- On a phone, where the header's buttons are gone. -->
-				<a class="chip phone-ask" href={resolve('/(app)/listings/ask')} aria-label={m.ask_link()}>
-					{m.ask_send()}
-				</a>
-			{/if}
-			<!-- Also for a phone: a note on a door is added where it hangs. -->
-			<a
-				class="chip phone-ask"
-				href={resolve('/(app)/listings/new')}
-				aria-label={m.feed_add_listing()}
-			>
-				{m.feed_add_short()}
-			</a>
 			{#if visible.length > 0}
 				<!-- Read out when a toggle or filter changes what the list shows. -->
-				<span class="count-text" role="status">{countText}</span>
+				<span class="count-text" role="status">
+					{#if sortShown && query.sort !== 'score'}
+						<span class="count-order">{sortLabel(query)} ·</span>
+					{/if}
+					{countText}
+				</span>
 			{/if}
 		</div>
 		{#if visible.length > 0}

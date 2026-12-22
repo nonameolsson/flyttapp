@@ -314,6 +314,37 @@
 
 	let tagActions = $state<HTMLDivElement>();
 
+	// On a phone the tag's two main actions stay in reach: once they have
+	// scrolled up, a bar on the tabs holds them, until the household's own
+	// application, which has them itself, comes into view.
+	let application = $state<HTMLElement>();
+	let actionsPassed = $state(false);
+	let applicationShown = $state(false);
+	let dock = $state<HTMLDivElement>();
+	$effect(() => {
+		if (!tagActions || !application) return;
+		const seen = new IntersectionObserver(
+			(entries) => {
+				for (const { target, isIntersecting, boundingClientRect, rootBounds } of entries) {
+					if (target === application) applicationShown = isIntersecting;
+					else actionsPassed = !isIntersecting && boundingClientRect.top < (rootBounds?.top ?? 0);
+				}
+			},
+			// What the bars cover at the top and the bottom.
+			{ rootMargin: '-52px 0px -112px' }
+		);
+		seen.observe(tagActions);
+		seen.observe(application);
+		return () => seen.disconnect();
+	});
+
+	/** Saved from the bar: the keyboard stays in it. */
+	const saveOnDock: SubmitFunction = (input) => {
+		const answer = statusSubmit('tag', { onstart: () => glow.lightUp() })(input);
+		void refocus(() => dock?.querySelector<HTMLElement>('button'));
+		return answer;
+	};
+
 	/** A pressed button was replaced by the next one: keyboard focus moves on to that. */
 	const focusTag = (act: 'save' | 'hide') =>
 		refocus(() => tagActions?.querySelector<HTMLElement>(`[data-act='${act}']`));
@@ -1223,7 +1254,7 @@
 		</div>
 	</section>
 
-	<section class="group application" aria-labelledby="application-title">
+	<section class="group application" aria-labelledby="application-title" bind:this={application}>
 		<h2 id="application-title">{m.listing_group_application()}</h2>
 		<div class="sheet">
 			<div class="part status-part">
@@ -1500,6 +1531,27 @@
 		</form>
 	{/if}
 </div>
+
+{#if actionsPassed && !applicationShown && !photosOpen}
+	<div class="listing-dock" bind:this={dock}>
+		{#if (current.status?.status ?? 'new') !== 'new'}
+			<button type="button" class="secondary" onclick={changeStatus}>
+				{m.listing_change_status()}
+			</button>
+		{:else if !current.hidden}
+			<form method="POST" action="?/status" use:enhance={saveOnDock}>
+				<input type="hidden" name="status" value="saved" />
+				<button type="submit" class="secondary save-button">
+					<svg viewBox="0 0 12 16" aria-hidden="true"><path d="M1 1h10v14l-5-4-5 4z" /></svg>
+					{m.feed_save()}
+				</button>
+			</form>
+		{/if}
+		<button type="button" class="write" class:secondary={!applying} onclick={writeToLandlord}>
+			{m.listing_write_to_landlord()}
+		</button>
+	</div>
+{/if}
 
 {#if notice}
 	<div

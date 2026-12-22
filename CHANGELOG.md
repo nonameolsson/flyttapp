@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 På mobilen når du flikarna med tummen längst ner på skärmen, och raden högst upp är hälften så hög.
 
-Högst upp står sidans namn, med en pil tillbaka när du har öppnat något. Pilen tar dig till samma ställe i listan som du lämnade. Logga ut finns under Inställningar > Konto. På datorn är allt som förut.
+Högst upp står sidans namn, med en pil tillbaka när du har öppnat något. Pilen tar dig till sidan du kom från, på samma ställe, och varje flik öppnas där du lämnade den. Delarna under Sökning, Ekonomi och Inställningar ligger kvar högst upp när du bläddrar, och på en bostad följer Spara och Skriv till hyresvärden med. Plustecknet i Bostäder lägger till en annons, och ordningen väljer du bland vikter och filter. Logga ut finns under Inställningar > Konto.
 
 Spec: 9.
 

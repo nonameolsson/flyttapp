@@ -1,15 +1,61 @@
 import { describe, expect, it } from 'vitest';
-import { historyIndex, withOpened } from './opened-from.ts';
+import { historyIndex, isStepUp, openerAt, withOpened, type Opener } from './opened-from.ts';
+
+const opener = (path: string): Opener => ({ path, name: path, y: 0, steps: 1 });
+const [feed, home, costs] = ['/', '/listings/a', '/finances/costs'].map(opener);
 
 describe('withOpened', () => {
+	const two = withOpened(withOpened({}, 5, '/listings/a', feed), 6, '/finances/costs', home);
+
 	it('keeps the steps behind the page', () => {
-		const home = withOpened({}, 5, '/');
-		expect(withOpened(home, 6, '/listings/a')).toEqual({ 5: '/', 6: '/listings/a' });
+		expect(two).toEqual({
+			5: { ...feed, on: '/listings/a' },
+			6: { ...home, on: '/finances/costs' }
+		});
 	});
 
 	it('forgets the pages that lay ahead, as the browser does', () => {
-		const entries = { 5: '/', 6: '/listings/a', 7: '/finances' };
-		expect(withOpened(entries, 6, '/listings/b')).toEqual({ 5: '/', 6: '/listings/b' });
+		expect(Object.keys(withOpened({ ...two, 7: two[6] }, 6, '/search', costs))).toEqual(['5', '6']);
+	});
+
+	it('forgets what stood at a page that was opened from nowhere', () => {
+		expect(Object.keys(withOpened(two, 6, '/listings/b', null))).toEqual(['5']);
+	});
+});
+
+describe('openerAt', () => {
+	const entries = withOpened({}, 5, '/listings/a', feed);
+
+	it('is the page behind the open one', () => {
+		expect(openerAt(entries, 5, '/listings/a')).toEqual(feed);
+		expect(openerAt({}, 5, '/listings/a')).toBeNull();
+	});
+
+	it('counts the jumps within the page', () => {
+		expect(openerAt(entries, 7, '/listings/a')).toEqual({ ...feed, steps: 3 });
+	});
+
+	it('stays out of the history when the page behind is not in it', () => {
+		const carried = withOpened({}, 5, '/listings/a', { ...feed, steps: 0 });
+		expect(openerAt(carried, 7, '/listings/a')?.steps).toBe(0);
+	});
+
+	it('knows nothing of another page further on', () => {
+		expect(openerAt(entries, 6, '/search')).toBeNull();
+	});
+});
+
+describe('isStepUp', () => {
+	it('is the way from a page under another one to that one', () => {
+		expect(isStepUp('/listings/a/move', '/listings/a')).toBe(true);
+		expect(isStepUp('/search/areas/b?new', '/search/areas')).toBe(true);
+	});
+
+	it('is not the way in, across or to the feed', () => {
+		expect(isStepUp('/listings/a', '/listings/a/move')).toBe(false);
+		expect(isStepUp('/notifications', '/listings/a')).toBe(false);
+		expect(isStepUp('/listings/ab', '/listings/a')).toBe(false);
+		expect(isStepUp('/notifications', '/')).toBe(false);
 	});
 });
 

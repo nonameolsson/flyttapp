@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { afterNavigate, onNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto, onNavigate } from '$app/navigation';
 	import { navigating, page } from '$app/state';
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { areasNeedFetch } from '#lib/area.ts';
 	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
 	import { whatsNew } from '#lib/changelog/seen.svelte.ts';
@@ -12,8 +13,21 @@
 	import { rememberLandlordNames } from '#lib/listings/labels.ts';
 	import { pageMove } from '#lib/motion/page-transition.ts';
 	import TabIcon, { type TabIconName } from '#lib/nav/TabIcon.svelte';
-	import { openedFrom, rememberLoaded, rememberOpened } from '#lib/nav/opened-from.ts';
-	import { hidesTabs, topBar } from '#lib/nav/top-bar.ts';
+	import {
+		historyIndex,
+		isStepUp,
+		openedFrom,
+		rememberLoaded,
+		rememberOpened,
+		type Opener
+	} from '#lib/nav/opened-from.ts';
+	import {
+		readTabPlaces,
+		rememberTabPlace,
+		type TabPlace,
+		type TabPlaces
+	} from '#lib/nav/tab-places.ts';
+	import { hidesTabs, pageName, PHONE_SHELL, topBar } from '#lib/nav/top-bar.ts';
 	import FailureSlip from '#lib/optimistic/FailureSlip.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import HouseKey from '#lib/theme/HouseKey.svelte';
@@ -84,16 +98,119 @@
 		});
 	}
 
+	const plainTap = (event: MouseEvent) =>
+		!(event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
+
+	/** The page the open one was opened from: where the arrow leads, and what it says. */
+	let opener = $state.raw<(Opener & { openPath: string }) | null>(null);
+	const back = $derived(
+		!bar?.back
+			? null
+			: opener?.openPath === page.url.pathname
+				? { href: opener.path, name: opener.name, label: m.nav_back_to({ name: opener.name }) }
+				: { href: bar.back.href, name: bar.back.label, label: bar.back.label }
+	);
+
+	// On a phone each tab opens where the member left it (src/lib/nav/tab-places.ts).
+	const phone = new MediaQuery(PHONE_SHELL, false);
+	let places = $state.raw<TabPlaces>({});
+	onMount(() => (places = readTabPlaces()));
+
+	/** The page being left, for the arrow of the next one and for its own tab. */
+	let left: { path: string; name: string | null; y: number; opener: Opener | null } | null = null;
+	/** How far down to open the next page, and where its arrow leads, when it was open before. */
+	let returning: { y: number; opener: Opener | null } | null = null;
+	let lastIndex: number | null = null;
+
+	function reopen(path: string, y: number, from: Opener | null) {
+		returning = { y, opener: from };
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- a page that was open before
+		void goto(path);
+	}
+
 	/**
 	 * Back to the page this one was opened from is a real step back, so a list
 	 * is where the member left it. From a notification or a shared link there
 	 * is no such page, and the arrow is a plain link.
 	 */
-	function goBack(event: MouseEvent & { currentTarget: HTMLAnchorElement }) {
-		if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-		if (openedFrom() !== event.currentTarget.pathname) return;
+	function goBack(event: MouseEvent) {
+		if (!plainTap(event)) return;
+		const from = openedFrom();
+		if (!from) return;
 		event.preventDefault();
-		history.back();
+		if (from.steps > 0) history.go(-from.steps);
+		else reopen(from.path, from.y, null);
+	}
+
+	/** A tab opens where it was left; the open tab goes to its start, and from there to the top. */
+	function openTab(event: MouseEvent, link: Link['route']) {
+		if (!phone.current || !plainTap(event)) return;
+		const start = resolve(link);
+		if (isIn(page.route.id, link)) {
+			if (location.pathname + location.search !== start) return;
+			event.preventDefault();
+			const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+			scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
+		} else if (places[start]) {
+			event.preventDefault();
+			const { path, y, opener: from } = places[start];
+			reopen(path, y, from);
+		}
+	}
+
+	function tabHref(link: Link['route']): string {
+		const start = resolve(link);
+		const place: TabPlace | undefined = phone.current ? places[start] : undefined;
+		return place && !isIn(page.route.id, link) ? place.path : start;
+	}
+
+	beforeNavigate(({ willUnload }) => {
+		if (willUnload) return;
+		// The feed changes its address without a navigation: `page.url` is then the old one.
+		const { pathname, search, searchParams } = page.shallow?.url ?? page.url;
+		left = page.error
+			? null
+			: {
+					path: pathname + search,
+					name: pageName(page.route.id, page.data, searchParams),
+					y: scrollY,
+					opener: opener?.openPath === pathname ? opener : null
+				};
+	});
+
+	/** Keeps where the new page was opened from, and the place in the tab that was left. */
+	function keepTrail(
+		from: { url: URL; route: { id: string | null } } | null,
+		to: { url: URL; route: { id: string | null } },
+		type: string
+	) {
+		const index = historyIndex();
+		if (type === 'enter') {
+			rememberLoaded((path) =>
+				pageName(`/(app)${path === '/' ? '' : path}`, {}, new URLSearchParams())
+			);
+		} else if (returning) {
+			rememberOpened(returning.opener);
+			scrollTo(0, returning.y);
+		} else if (
+			type !== 'popstate' &&
+			index !== lastIndex &&
+			from?.url.pathname !== to.url.pathname
+		) {
+			const opened = type === 'link' && left?.name && !isStepUp(left.path, to.url.pathname);
+			rememberOpened(opened ? { path: left!.path, name: left!.name!, y: left!.y, steps: 1 } : null);
+		}
+		returning = null;
+		lastIndex = index;
+
+		const now = openedFrom();
+		opener = now && { ...now, openPath: to.url.pathname };
+
+		const tab = links.find((link) => isIn(from?.route.id, link.route));
+		if (tab && left && !isIn(to.route.id, tab.route)) {
+			const { path, y, opener: behind } = left;
+			places = rememberTabPlace(places, resolve(tab.route), { path, y, opener: behind });
+		}
 	}
 
 	// Page transitions (DESIGN.md, Motion): the header stays, the page under it
@@ -157,10 +274,9 @@
 	// A page shown from memory catches up with the server, and the pages one tap
 	// away are fetched ahead (src/lib/instant/).
 	afterNavigate(({ from, to, type }) => {
-		const opened = type === 'link' && from && from.url.pathname !== to?.url.pathname;
-		if (opened) rememberOpened(from.url.pathname);
-		else if (type === 'enter') rememberLoaded();
-		if (to) void pageOpened(to.url);
+		if (!to) return;
+		keepTrail(from, to, type);
+		void pageOpened(to.url);
 	});
 
 	/**
@@ -208,21 +324,46 @@
 
 <a class="skip-link" href="#content">{m.nav_skip_link()}</a>
 
+<!-- Load every tab's code up front: there are few, and it keeps taps quick. -->
+{#snippet tabs()}
+	{#each links as link (link.route)}
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in tabHref() -->
+		<a
+			href={tabHref(link.route)}
+			aria-current={isIn(page.route.id, link.route) ? 'page' : undefined}
+			data-active={isIn(shownRoute, link.route) || undefined}
+			onclick={(event) => openTab(event, link.route)}
+		>
+			<TabIcon name={link.icon} />
+			{link.label()}
+			{#if link.route === '/(app)/settings' && whatsNew.count > 0}
+				<span class="tab-new" aria-hidden="true"></span>
+				<span class="visually-hidden">{m.changelog_unseen({ count: whatsNew.count })}</span>
+			{/if}
+		</a>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	{/each}
+{/snippet}
+
 <!-- One header, two layouts (app.css): on a wide screen the app's name over a
-     row of tabs, on a phone the page's title, with the tabs at the bottom. -->
+     row of tabs, on a phone the page's title. The phone's tabs come last in
+     the page, as they stand on the screen; only one of the two rows is shown. -->
 <header class="app-header" data-no-tabs={hidesTabs(page.route.id) || undefined}>
 	<div class="bar">
-		{#if bar?.back}
+		{#if back}
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in top-bar.ts -->
-			<a class="bar-back" href={bar.back.href} aria-label={bar.back.label} onclick={goBack}>
+			<a class="bar-back" href={back.href} aria-label={back.label} onclick={goBack}>
 				<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
 					<path d="M19.5 12H5M11 5.5 4.5 12l6.5 6.5" />
 				</svg>
-				{#if namesParent}<span>{bar.back.label}</span>{/if}
+				{#if namesParent}<span>{back.name}</span>{/if}
 			</a>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+		{:else if bar}
+			<!-- Only a mark: the Bostäder tab leads home. Its window still lights up. -->
+			<span class="bar-mark"><HouseKey lit={glow.lit} /></span>
 		{/if}
-		<a href={resolve('/(app)')} class="brand" class:titled={bar} class:gives-way={bar?.back}>
+		<a href={resolve('/(app)')} class="brand" class:gives-way={bar}>
 			<HouseKey lit={glow.lit} /><span class="brand-name">{m.app_name()}</span>
 		</a>
 		{#if bar && !namesParent}
@@ -230,6 +371,25 @@
 			<span class="bar-title" aria-hidden="true">{bar.title}</span>
 		{/if}
 		<div class="bar-end">
+			{#if page.route.id === '/(app)' && !page.error}
+				<!-- On a phone, where the feed's own buttons are gone. -->
+				{#if page.data.askAvailable}
+					<a class="bar-action" href={resolve('/(app)/listings/ask')} aria-label={m.ask_link()}>
+						<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+							<path d="M4 5.5h16v11h-8.5L7 20.5v-4H4zM8.5 9.5h7M8.5 12.75h4.5" />
+						</svg>
+					</a>
+				{/if}
+				<a
+					class="bar-action"
+					href={resolve('/(app)/listings/new')}
+					aria-label={m.feed_add_listing()}
+				>
+					<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+						<path d="M12 5v14M5 12h14" />
+					</svg>
+				</a>
+			{/if}
 			<InboxLink
 				unread={data.unreadNotifications}
 				current={page.route.id === '/(app)/notifications'}
@@ -239,22 +399,8 @@
 			</form>
 		</div>
 	</div>
-	<!-- Load every tab's code up front: there are few, and it keeps taps quick. -->
 	<nav aria-label={m.nav_label()} data-sveltekit-preload-code="eager" {@attach tabRow}>
-		{#each links as link (link.route)}
-			<a
-				href={resolve(link.route)}
-				aria-current={isIn(page.route.id, link.route) ? 'page' : undefined}
-				data-active={isIn(shownRoute, link.route) || undefined}
-			>
-				<TabIcon name={link.icon} />
-				{link.label()}
-				{#if link.route === '/(app)/settings' && whatsNew.count > 0}
-					<span class="tab-new" aria-hidden="true"></span>
-					<span class="visually-hidden">{m.changelog_unseen({ count: whatsNew.count })}</span>
-				{/if}
-			</a>
-		{/each}
+		{@render tabs()}
 	</nav>
 	{#if navigating.to}
 		<!-- Runs along the red rule while the next page loads; hidden for quick ones. -->
@@ -272,5 +418,14 @@
 	{#if page.route.id === '/(app)'}<SetupNudge />{/if}
 	{@render children()}
 </main>
+
+<nav
+	class="tab-bar"
+	aria-label={m.nav_label()}
+	data-sveltekit-preload-code="eager"
+	hidden={hidesTabs(page.route.id)}
+>
+	{@render tabs()}
+</nav>
 
 <FailureSlip />
