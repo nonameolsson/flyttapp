@@ -16,6 +16,9 @@ supabase/config.jsonc
 .claude/skills/impeccable/
 .claude/agents/impeccable-*.md
 
+# Vendored Laws of UX skill (copied from nonameolsson/laws-of-ux)
+.claude/skills/laws-of-ux/
+
 # DESIGN.md is the map that `impeccable design-compact` writes; Prettier would
 # fold its plain lines into the lists
 DESIGN.md
