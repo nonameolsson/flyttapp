@@ -522,6 +522,7 @@
 					oninput={(event) => {
 						noteProblem = null;
 						announced = '';
+						dictation.problem = null;
 						sync.draft(event.currentTarget.value);
 					}}
 					onblur={() => {

@@ -26,6 +26,7 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { Dictation } from '#lib/speech/dictation.svelte.ts';
 	import MicButton from '#lib/speech/MicButton.svelte';
+	import SpeechHandling from '#lib/speech/SpeechHandling.svelte';
 
 	type Props = {
 		listingId: string;
@@ -44,6 +45,8 @@
 		ratingUnsaved: boolean;
 		/** Goes on to the rating form. */
 		onshowrating: () => void;
+		/** The level of the result's heading: one below the card's. */
+		headingLevel: number;
 	};
 
 	let {
@@ -54,7 +57,8 @@
 		filledIn,
 		onratings,
 		ratingUnsaved,
-		onshowrating
+		onshowrating,
+		headingLevel
 	}: Props = $props();
 
 	let text = $state('');
@@ -77,7 +81,17 @@
 	let savedLine = $state<HTMLElement>();
 	let leftOutLine = $state<HTMLElement>();
 
-	const dictation = new Dictation((heard) => (text = addSpoken(text, heard)));
+	const dictation = new Dictation((heard) => {
+		text = addSpoken(text, heard);
+		changed();
+	});
+
+	/** The text is another now, so what was said about the last one no longer holds. */
+	function changed() {
+		saved = false;
+		if (textInvalid) problem = null;
+		textInvalid = false;
+	}
 
 	/**
 	 * The page's scripts run. Until then a sent form would load the page again
@@ -130,6 +144,7 @@
 	const read: SubmitFunction = ({ formData, cancel }) => {
 		if (reading) return cancel();
 		dictation.finish();
+		dictation.problem = null;
 		// With the words that settled just now.
 		formData.set('impression', text);
 		reading = true;
@@ -153,6 +168,7 @@
 				const code: unknown = answer.type === 'failure' ? answer.data?.impressionError : 'failed';
 				problem = errorText(code);
 				textInvalid = code === 'empty' || code === 'too_long';
+				if (textInvalid) void tick().then(() => field?.focus());
 			}
 		};
 	};
@@ -166,6 +182,7 @@
 		if (!body) {
 			problem = errorText('empty');
 			textInvalid = true;
+			void tick().then(() => field?.focus());
 			return input.cancel();
 		}
 		const added = addNote(body, userId);
@@ -251,7 +268,10 @@
 					readonly={reading}
 					bind:value={text}
 					bind:this={field}
-					oninput={() => (saved = false)}></textarea>
+					oninput={() => {
+						changed();
+						dictation.problem = null;
+					}}></textarea>
 				<MicButton
 					{dictation}
 					helpId="impression-help"
@@ -288,17 +308,17 @@
 			{/if}
 
 			{#if aiAvailable}
-				<details class="handling">
-					<summary>{m.impression_handling()}</summary>
-					{#if dictation.available}<p class="muted small">{m.speech_privacy()}</p>{/if}
+				<SpeechHandling sound={dictation.available}>
 					<p class="muted small">{m.impression_privacy()}</p>
-				</details>
+				</SpeechHandling>
 			{/if}
 		{/if}
 
 		{#if note !== null || ((noRatings || filledIn > 0) && !saved && leftOut === null)}
 			<section class="found" tabindex="-1" aria-labelledby="impression-result" bind:this={result}>
-				<h4 id="impression-result">{m.impression_result()}</h4>
+				<svelte:element this={`h${headingLevel}`} class="result-title" id="impression-result">
+					{m.impression_result()}
+				</svelte:element>
 				{#if note !== null}
 					<form method="POST" action="?/note" use:enhance={save}>
 						<label for="impression-note">{m.impression_note()}</label>
@@ -377,26 +397,17 @@
 		padding-bottom: 1rem;
 	}
 
-	p,
-	h4 {
+	p {
 		margin: 0;
 	}
 
-	/* Quieter than the fold it sits in. */
-	.handling summary {
-		color: var(--color-muted);
-		font: inherit;
-		font-size: 0.9rem;
+	/* The same whichever level the page needs. */
+	.found .result-title {
+		margin: 0;
+		font-family: var(--font-body);
+		font-size: 1rem;
 		letter-spacing: normal;
 		text-transform: none;
-	}
-
-	.handling p + p {
-		margin-top: 0.5rem;
-	}
-
-	h4 {
-		font-size: 1rem;
 	}
 
 	textarea {
@@ -458,7 +469,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.25rem 1rem;
+		gap: 0.75rem 1rem;
 	}
 
 	/* The text is read and saved with scripts. */

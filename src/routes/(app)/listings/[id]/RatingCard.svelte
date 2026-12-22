@@ -48,6 +48,8 @@
 		otherName: string | null;
 		/** Shown at the top of the page after the viewing: "How was the viewing?" */
 		prompt?: boolean;
+		/** 2 at the top of the page, 3 inside one of its sections. */
+		headingLevel?: 2 | 3;
 		error?: Problem | null;
 		saved?: boolean;
 		/** Whether AI can tidy what the member says into a note and values (issue #196). */
@@ -65,6 +67,7 @@
 		ratings,
 		otherName,
 		prompt = false,
+		headingLevel = 3,
 		error = null,
 		saved = false,
 		aiAvailable,
@@ -342,7 +345,9 @@
 {/snippet}
 
 <div class="rating-card" class:prompt bind:this={card}>
-	<h3>{prompt ? m.rating_prompt_title() : m.rating_title()}</h3>
+	<svelte:element this={`h${headingLevel}`} class="title">
+		{prompt ? m.rating_prompt_title() : m.rating_title()}
+	</svelte:element>
 
 	<ImpressionField
 		{listingId}
@@ -353,6 +358,7 @@
 		ratingUnsaved={showForm && hasDraft}
 		onratings={suggest}
 		onshowrating={showRating}
+		headingLevel={headingLevel + 1}
 	/>
 
 	{#if removed}
@@ -470,7 +476,9 @@
 				</p>
 			{/if}
 			{#if mine.comment || other.comment}
-				<h4 class="box-label">{m.rating_comments()}</h4>
+				<svelte:element this={`h${headingLevel + 1}`} class="box-label comments-title">
+					{m.rating_comments()}
+				</svelte:element>
 				<ul class="comments">
 					{#if mine.comment}
 						<li><span class="who">{m.rating_you()}</span>{mine.comment}</li>
@@ -506,16 +514,24 @@
 </div>
 
 <style>
-	.rating-card h3 {
+	.rating-card .title {
 		margin: 0 0 0.6rem;
 		font-size: 1.05rem;
 	}
 
-	.rating-card.prompt h3 {
+	.rating-card.prompt .title {
 		font-family: var(--font-body);
 		text-transform: none;
 		letter-spacing: 0;
 		font-size: 1.25rem;
+	}
+
+	/* As .box-label, also where the page styles its own h3. */
+	.rating-card .comments-title {
+		margin: 0;
+		color: var(--color-muted);
+		font-size: 0.75rem;
+		letter-spacing: 0.12em;
 	}
 
 	.intro,
@@ -526,7 +542,8 @@
 	.turn {
 		margin: 0 0 0.75rem;
 		padding: 0.5rem 0.65rem;
-		border-left: 3px solid var(--color-accent);
+		border: 1px solid var(--color-keyline);
+		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--color-accent) 8%, transparent);
 	}
 

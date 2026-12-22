@@ -510,7 +510,12 @@
 		{/if}
 		{#if data.viewingNow}
 			<p class="viewing-now">
-				<a class="button" href={resolve('/(app)/listings/[id]/viewing', { id: listing.id })}>
+				<!-- Quieter once the viewing is over: then "How was the viewing?" comes first. -->
+				<a
+					class="button"
+					class:secondary={ratingAtTop}
+					href={resolve('/(app)/listings/[id]/viewing', { id: listing.id })}
+				>
 					{m.viewing_open()}
 				</a>
 			</p>
@@ -554,6 +559,7 @@
 						{ratings}
 						otherName={otherMember}
 						prompt={!ratings.mine}
+						headingLevel={2}
 						error={ratingError}
 						saved={ratingSaved}
 						listingId={listing.id}

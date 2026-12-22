@@ -7,6 +7,7 @@
 	import { isStandalone } from '#lib/install/state.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import SpeechHandling from './SpeechHandling.svelte';
 	import { speechRecognition, type Dictation, type DictationProblem } from './dictation.svelte.ts';
 
 	type Props = {
@@ -88,7 +89,8 @@
 			<div class="interim" aria-hidden="true"><p>{dictation.interim}</p></div>
 		{/if}
 		{#if !privacyId}
-			<p class="muted small" id="{uid}-privacy">{m.speech_privacy()}</p>
+			<p class="muted small" id="{uid}-privacy">{m.speech_privacy_short()}</p>
+			<SpeechHandling />
 		{/if}
 	</div>
 {/if}
