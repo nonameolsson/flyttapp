@@ -89,17 +89,19 @@
 	const FLIGHT_OUT = 240;
 	/** The photo on its way between the two sizes, above everything else in the viewer. */
 	let flier: HTMLImageElement | undefined = $state();
-	/** The photo is on its way, so the one in the track is hidden. */
+	/** The photo is on its way. */
 	let flying = $state(false);
+	/** Which photo that is. Only it is hidden: the track takes swipes all the while. */
+	let flown = $state(-1);
 	let flight: Animation | undefined;
 	/** The small picture whose photo is up here: its place on the page is empty. */
 	let lifted: HTMLImageElement | undefined;
 	/**
-	 * The photo that was opened, and its shape, until its final picture has
-	 * loaded: the small one is laid out at the size that one will have, so
-	 * nothing jumps once the photo has landed.
+	 * The page's small pictures, for the photos whose final picture has not
+	 * loaded: each lies in the photo's place, at the size the photo will have,
+	 * so nothing is blank on a slow connection and nothing jumps.
 	 */
-	let fitted = $state<{ image: string; ratio: number } | null>(null);
+	let waiting = $state<Record<string, { ratio: number; picture: string }>>({});
 
 	const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -114,10 +116,15 @@
 		failed = {};
 		opened = true;
 		const from = small?.(at);
-		fitted =
-			from && from.naturalWidth > 0
-				? { image: images[at], ratio: from.naturalWidth / from.naturalHeight }
-				: null;
+		waiting = {};
+		images.forEach((image, i) => {
+			const picture = small?.(i);
+			if (!picture?.naturalWidth || ready[image]) return;
+			waiting[image] = {
+				ratio: picture.naturalWidth / picture.naturalHeight,
+				picture: picture.currentSrc
+			};
+		});
 		dialog.showModal();
 		if (!ownsEntry) {
 			void pushState('', { ...page.state, photoViewer: true });
@@ -167,6 +174,7 @@
 		if (!flier || !slide || !seen || reduceMotion()) return false;
 		const full = slide.getBoundingClientRect();
 		flying = true;
+		flown = at;
 		if (!board(from, full)) {
 			// The page shows this picture already, so it is a matter of a frame or two.
 			await Promise.race([
@@ -191,8 +199,9 @@
 		void going.finished
 			.then(async () => {
 				if (flight !== going || !dialog?.open) return;
-				// The small picture stays on top until the one below can be seen.
-				await slide.decode().catch(() => {});
+				// A picture that is here is drawn first; one that is not has its small
+				// one lying in its place.
+				if (slide.complete) await slide.decode().catch(() => {});
 				if (flight !== going || !dialog?.open) return;
 				endFlight();
 				showHintOnce();
@@ -206,6 +215,7 @@
 		const seen = seenPart(to);
 		if (!flier || !seen || !board(picture, from)) return false;
 		flying = true;
+		flown = index;
 		lift(to);
 		const end = asSmall(from, to.getBoundingClientRect(), seen);
 		land(
@@ -247,9 +257,9 @@
 			return true;
 		}
 		const slide = slideImage(index);
-		// Its own picture may still be loading under the small one.
-		const picture = flying || !slide?.complete ? flier : slide;
-		if (!from || !picture) return false;
+		if (!from || !slide) return false;
+		// Its own picture may still be loading, and then the small one goes back.
+		const picture = slide.complete && slide.naturalWidth > 0 ? slide : to;
 		endFlight();
 		return flyOut(to, from, picture);
 	}
@@ -327,7 +337,7 @@
 
 	/** The final picture is here, or never will be: from now on it has its own size. */
 	function settleSize(image: string) {
-		if (fitted?.image === image) fitted = null;
+		delete waiting[image];
 	}
 
 	function onImageLoad(i: number) {
@@ -517,7 +527,6 @@
 	<div
 		class="track"
 		class:hint
-		class:flying
 		class:settling
 		bind:this={track}
 		onscroll={onScroll}
@@ -537,8 +546,11 @@
 							loading={Math.abs(i - index) <= 1 ? 'eager' : 'lazy'}
 							decoding="async"
 							referrerpolicy="no-referrer"
-							class:fitted={fitted?.image === image}
-							style:--ratio={fitted?.image === image ? fitted.ratio : null}
+							class:waiting={waiting[image]}
+							class:flown={flying && i === flown}
+							style:--ratio={waiting[image]?.ratio}
+							style:background-image={waiting[image] &&
+								`url(${JSON.stringify(waiting[image].picture)})`}
 							onload={() => onImageLoad(i)}
 							onerror={() => onImageError(i)}
 						/>
@@ -680,8 +692,8 @@
 		pointer-events: none;
 	}
 
-	.track.flying {
-		visibility: hidden;
+	.slide img.flown {
+		opacity: 0;
 	}
 
 	/* The same shell as the app's header: the lamplight rule is 4px there too. */
@@ -838,7 +850,8 @@
 	}
 
 	/* The small picture, at the size the photo itself will have. */
-	.slide img.fitted {
+	.slide img.waiting {
+		background-size: 100% 100%;
 		width: min(100cqw, 100cqh * var(--ratio));
 		height: auto;
 		aspect-ratio: var(--ratio);

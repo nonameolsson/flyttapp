@@ -2250,19 +2250,22 @@
 
 	/* In the photo viewer: a paper tag on the shell, the score in carbon on
 	   paper (as on the key tag), the rent and the street sign beside it.
-	   The tag takes what Save leaves, and a long address ends in an ellipsis
-	   rather than pushing Save to a second line. */
+	   The tag takes what Save leaves, and a long address ends in an ellipsis. */
 	/* As tall as Save, so the photo stays put when Save becomes a stamp. */
 	.photo-context {
 		min-height: 2.75rem;
-		display: grid;
-		grid-template-columns: minmax(0, max-content) auto;
+		display: flex;
+		flex-wrap: wrap;
 		justify-content: space-between;
 		align-items: center;
 		gap: 0.5rem 0.75rem;
 	}
 
+	/* Room for the score, the rent and the start of the address; with less than
+	   that beside it (large text), Save goes below. */
 	.photo-tag {
+		flex: 1 1 11rem;
+		max-width: max-content;
 		position: relative;
 		display: flex;
 		align-items: stretch;
@@ -2274,14 +2277,15 @@
 		border-radius: var(--radius);
 	}
 
-	/* Carbon-large, as on the key tag's stub, set tight to keep the tag low. */
+	/* Carbon-large, as on the key tag's stub, set tight to keep the tag low. The
+	   largest text on the smallest phone gives a little, so the rent still fits. */
 	.photo-tag-score {
 		display: grid;
 		place-items: center;
-		padding: 0 0.5rem;
+		padding: 0 min(0.5rem, 3vw);
 		border-right: 2px dashed var(--color-keyline);
 		font-family: var(--font-carbon);
-		font-size: 1.9rem;
+		font-size: min(1.9rem, 14vw);
 		line-height: 1;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
@@ -2292,7 +2296,7 @@
 	.photo-tag-rent {
 		align-self: center;
 		flex: none;
-		padding: 0.25rem 0 0.25rem 0.6rem;
+		padding: 0.25rem 0 0.25rem min(0.6rem, 3vw);
 		font-family: var(--font-carbon);
 		font-size: 1rem;
 		font-weight: 700;
@@ -2303,7 +2307,7 @@
 	.photo-tag-name {
 		align-self: center;
 		min-width: 0;
-		padding: 0.25rem 0.6rem;
+		padding: 0.25rem min(0.6rem, 3vw);
 		overflow: hidden;
 		font-family: var(--font-label);
 		font-size: 0.95rem;
@@ -2317,7 +2321,7 @@
 	/* A form carries a bottom margin everywhere else; here it would lift Save
 	   off the tag's line and make the row taller than the stamp that follows. */
 	.photo-save {
-		justify-self: end;
+		flex: none;
 		margin: 0;
 	}
 
@@ -2350,7 +2354,7 @@
 	   ended application keeps the feed's red, lifted toward that text so it
 	   reads on the dark ground. */
 	.photo-status {
-		justify-self: end;
+		flex: none;
 		color: var(--color-shell-text);
 	}
 
@@ -2368,7 +2372,7 @@
 
 	/* A failed save is a warning slip across the row, as everywhere else. */
 	.photo-save-failed {
-		grid-column: 1 / -1;
+		flex: 1 0 100%;
 		margin: 0;
 		font-size: 0.875rem;
 	}
