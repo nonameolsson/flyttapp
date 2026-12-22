@@ -10,10 +10,12 @@
 	import {
 		factorHint,
 		factorLabel,
+		formatShortDateTime,
 		formatTime,
 		listingName,
 		sourceLabel,
 		sourceText,
+		statusLabel,
 		typeLabel
 	} from '#lib/listings/labels.ts';
 	import {
@@ -87,6 +89,8 @@
 		parseCompareIds,
 		togglePicked
 	} from '#lib/listings/compare.ts';
+	import { closeUp } from '#lib/motion/close-up.ts';
+	import { swipeHintDue } from '#lib/listings/swipe-hint.ts';
 	import ViewingSlip from '#lib/viewing/ViewingSlip.svelte';
 	import PullToRefresh from '#lib/pull/PullToRefresh.svelte';
 	import MoveSlip from '#lib/move-plan/MoveSlip.svelte';
@@ -667,17 +671,80 @@
 	// What was just done, in a slip at the bottom of the screen with its undo:
 	// a listing saved or hidden, the search cleared, or many listings hidden.
 	let notice = $state<
-		| { kind: 'saved' | 'hidden'; id: string; name: string }
+		| { kind: 'saved' | 'shown'; id: string; name: string; swipeHint?: boolean }
+		// `stake` is how far the household has come with a home, which is worth
+		// more than a glance: such a slip stays until it is closed.
+		| { kind: 'hidden'; id: string; name: string; stake: string; swipeHint?: boolean }
 		| { kind: 'cleared'; before: Cleared }
-		| { kind: 'bulk'; ids: string[] }
+		| { kind: 'bulk'; ids: string[]; stakes: { id: string; text: string }[] }
 		| null
 	>(null);
 	/** A change was taken back: the slip does not go on saying it was made. */
 	function dropNotice(ids: readonly string[]) {
 		if (!notice || notice.kind === 'cleared') return;
-		const about = notice.kind === 'bulk' ? notice.ids : [notice.id];
-		if (about.some((id) => ids.includes(id))) notice = null;
+		if (notice.kind === 'bulk') {
+			// The others in the run are still hidden, and can still be undone.
+			const left = notice.ids.filter((id) => !ids.includes(id));
+			const stakes = notice.stakes.filter(({ id }) => !ids.includes(id));
+			if (left.length < notice.ids.length)
+				notice = left.length > 0 ? { kind: 'bulk', ids: left, stakes } : null;
+		} else if (ids.includes(notice.id)) notice = null;
 	}
+
+	const inProgress = ['applied', 'viewing_booked', 'offered', 'signed'];
+	/** How far a home has come, when hiding it would cost something. */
+	function stakeOf(listing: FeedItem['listing']): string {
+		if (!inProgress.includes(listing.status)) return '';
+		return listing.status === 'viewing_booked' && listing.viewingAt
+			? m.status_viewing_on({ date: formatShortDateTime(listing.viewingAt, timeZone, now) })
+			: statusLabel[listing.status]();
+	}
+
+	/** A home was hidden. Homes hidden in a run share one slip, so its undo covers them all. */
+	function sayHidden(listing: FeedItem['listing'], swipeHint = false) {
+		void closeUp('#listings .tag-slot');
+		const { id } = listing;
+		const name = listingName(listing);
+		const stake = stakeOf(listing);
+		if (notice?.kind !== 'hidden' && notice?.kind !== 'bulk') {
+			notice = { kind: 'hidden', id, name, stake, swipeHint };
+			return;
+		}
+		const earlier =
+			notice.kind === 'bulk'
+				? notice
+				: {
+						ids: [notice.id],
+						stakes: notice.stake
+							? [{ id: notice.id, text: `${notice.name} (${notice.stake})` }]
+							: []
+					};
+		notice = {
+			kind: 'bulk',
+			ids: [...earlier.ids.filter((other) => other !== id), id],
+			stakes: [
+				...earlier.stakes.filter((other) => other.id !== id),
+				...(stake ? [{ id, text: `${name} (${stake})` }] : [])
+			]
+		};
+	}
+
+	function sayShown(listing: FeedItem['listing']) {
+		void closeUp('#listings .tag-slot');
+		notice = { kind: 'shown', id: listing.id, name: listingName(listing) };
+	}
+
+	let noticeStays = $derived(
+		(notice?.kind === 'hidden' && notice.stake !== '') ||
+			(notice?.kind === 'bulk' && notice.stakes.length > 0)
+	);
+	// The slip for a failed save stands above this one (FailureSlip.svelte).
+	let slipHeight = $state(0);
+	$effect(() => {
+		if (!notice) return;
+		document.documentElement.style.setProperty('--undo-slip-space', `${slipHeight + 8}px`);
+		return () => document.documentElement.style.removeProperty('--undo-slip-space');
+	});
 	// The slip waits while a pointer or keyboard focus is on it.
 	let noticeHeld = $state(false);
 	let slip = $state<HTMLDivElement>();
@@ -799,11 +866,14 @@
 
 	// The slip goes after a while, but not while it is pointed at or focused.
 	$effect(() => {
-		if (!notice || noticeHeld) return;
+		if (!notice || noticeHeld || noticeStays) return;
 		const shown = notice;
-		const timer = setTimeout(() => {
-			if (notice === shown) notice = null;
-		}, 8000);
+		const timer = setTimeout(
+			() => {
+				if (notice === shown) notice = null;
+			},
+			'swipeHint' in shown && shown.swipeHint ? 15000 : 8000
+		);
 		return () => clearTimeout(timer);
 	});
 
@@ -1288,9 +1358,19 @@
 						change: () => setHidden(true),
 						onstart: () => {
 							sheet?.close();
-							notice = { kind: 'bulk', ids };
+							void closeUp('#listings .tag-slot');
+							const about = new Set(ids);
+							const stakes = visible.flatMap(({ listing }) => {
+								const stake = about.has(listing.id) ? stakeOf(listing) : '';
+								return stake
+									? [{ id: listing.id, text: `${listingName(listing)} (${stake})` }]
+									: [];
+							});
+							notice = { kind: 'bulk', ids, stakes };
 						},
-						onfailed: () => dropNotice(ids)
+						onfailed: () => dropNotice(ids),
+						failed: () => m.feed_bulk_hide_failed(),
+						retry: true
 					})(input);
 				}}
 			>
@@ -1329,6 +1409,7 @@
 		class="undo-slip"
 		role="status"
 		bind:this={slip}
+		bind:offsetHeight={slipHeight}
 		onpointerenter={() => (noticeHeld = true)}
 		onpointerleave={() => (noticeHeld = false)}
 		onfocusin={() => (noticeHeld = true)}
@@ -1348,7 +1429,8 @@
 							notice = null;
 							status = m.feed_saved_undone();
 						},
-						failed: () => m.save_failed_for({ name: saved.name })
+						failed: () => m.feed_unsave_failed({ name: saved.name }),
+						retry: true
 					})(input)}
 			>
 				<input type="hidden" name="id" value={saved.id} />
@@ -1362,7 +1444,11 @@
 			{/if}
 		{:else if notice.kind === 'hidden'}
 			{@const { id: hiddenId, name: hiddenName } = notice}
-			<span class="undo-text">{m.feed_hidden_undo({ name: notice.name })}</span>
+			<span class="undo-text">
+				{notice.stake
+					? m.feed_hidden_stake({ name: notice.name, stake: notice.stake })
+					: m.feed_hidden_undo({ name: notice.name })}
+			</span>
 			<form
 				method="POST"
 				action="?/unhide"
@@ -1371,10 +1457,29 @@
 						key: hiddenId,
 						change: () => setHidden(false),
 						onstart: () => (notice = null),
-						failed: () => m.save_failed_for({ name: hiddenName })
+						failed: () => m.feed_show_failed({ name: hiddenName }),
+						retry: true
 					})(input)}
 			>
 				<input type="hidden" name="id" value={notice.id} />
+				<button type="submit" class="link" data-undo>{m.feed_undo()}</button>
+			</form>
+		{:else if notice.kind === 'shown'}
+			{@const { id: shownId, name: shownName } = notice}
+			<span class="undo-text">{m.feed_shown_notice({ name: shownName })}</span>
+			<form
+				method="POST"
+				action="?/hide"
+				use:enhance={(input) =>
+					listingChanges.submit({
+						key: shownId,
+						change: () => setHidden(true),
+						onstart: () => (notice = null),
+						failed: () => m.feed_hide_failed({ name: shownName }),
+						retry: true
+					})(input)}
+			>
+				<input type="hidden" name="id" value={shownId} />
 				<button type="submit" class="link" data-undo>{m.feed_undo()}</button>
 			</form>
 		{:else if notice.kind === 'bulk'}
@@ -1383,6 +1488,9 @@
 				{notice.ids.length === 1
 					? m.feed_bulk_notice_one()
 					: m.feed_bulk_notice({ count: notice.ids.length })}
+				{#if notice.stakes.length > 0}
+					{m.feed_bulk_notice_stake({ homes: joinList(notice.stakes.map(({ text }) => text)) })}
+				{/if}
 			</span>
 			<form
 				method="POST"
@@ -1391,7 +1499,9 @@
 					listingChanges.submit({
 						key: bulk,
 						change: () => setHidden(false),
-						onstart: () => (notice = null)
+						onstart: () => (notice = null),
+						failed: () => m.feed_bulk_show_failed(),
+						retry: true
 					})(input)}
 			>
 				<input type="hidden" name="ids" value={notice.ids.join(',')} />
@@ -1412,6 +1522,16 @@
 		>
 			{@render chipX()}
 		</button>
+		{#if (notice.kind === 'saved' || notice.kind === 'hidden') && notice.swipeHint}
+			<!-- Not read out: with a screen reader on, a swipe is its own gesture. -->
+			<p
+				class="swipe-hint"
+				style:grid-column="1 / span {notice.kind === 'saved' && filters.view !== 'saved' ? 4 : 3}"
+				aria-hidden="true"
+			>
+				{m.feed_swipe_hint()}
+			</p>
+		{/if}
 	</div>
 {/if}
 
@@ -1435,10 +1555,13 @@
 			full: pickedInView.length >= COMPARE_MAX,
 			onchange: () => (picked = togglePicked(pickedInView, listing.id))
 		}}
-		onsaved={() => (notice = { kind: 'saved', id: listing.id, name })}
-		onhidden={() => (notice = { kind: 'hidden', id: listing.id, name })}
+		onsaved={(bySwipe: boolean) =>
+			(notice = { kind: 'saved', id: listing.id, name, swipeHint: swipeHintDue(bySwipe) })}
+		onhidden={(bySwipe: boolean) => sayHidden(listing, swipeHintDue(bySwipe))}
+		onshown={() => sayShown(listing)}
 		onfailed={(id) => dropNotice([id])}
 		unstated={unstatedOf(listing.id)}
+		swipe
 	/>
 {/snippet}
 
@@ -1606,8 +1729,8 @@
 				onmissing={showWithoutPosition}
 				onsaved={({ listing }: FeedItem) =>
 					(notice = { kind: 'saved', id: listing.id, name: listingName(listing) })}
-				onhidden={({ listing }: FeedItem) =>
-					(notice = { kind: 'hidden', id: listing.id, name: listingName(listing) })}
+				onhidden={({ listing }: FeedItem) => sayHidden(listing)}
+				onshown={({ listing }: FeedItem) => sayShown(listing)}
 				onfailed={(id: string) => dropNotice([id])}
 			/>
 		{:catch}

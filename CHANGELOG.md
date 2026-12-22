@@ -10,6 +10,12 @@ Dra nedåt högst upp bland bostäderna i den installerade appen, så hämtas de
 
 Kom det en ny bostad trycker du på Visa för att se den, även om dina filter döljer den. Det den andra i hushållet har ändrat syns också. Går det inte att uppdatera, till exempel utan täckning, får du veta det och listan ligger kvar. Hos hyresvärdarna och Qasa letar appen som vanligt en gång i timmen.
 
+## 2026-12-22 — Added — Svep för att spara eller dölja
+
+Svep en bostad åt höger för att spara den och åt vänster för att dölja den, direkt i listan på mobilen.
+
+Medan du drar syns vad som händer när du släpper, och drar du tillbaka händer inget. Knapparna Spara och Dölj finns kvar, och Ångra gäller alla bostäder du döljer i följd. Under Dolda visar ett svep åt höger bostaden igen. Går något inte att spara kan du försöka igen direkt.
+
 Spec: 7.2.
 
 ## 2026-12-22 — Added — Fota en lapp om en ledig bostad
