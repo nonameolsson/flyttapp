@@ -26,7 +26,6 @@
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import StatusNext from '#lib/listings/StatusNext.svelte';
 	import StatusChoices from '#lib/listings/StatusChoices.svelte';
-	import RentCheckBadge from '#lib/listings/RentCheckBadge.svelte';
 	import {
 		listingChanges,
 		setHidden,
@@ -47,8 +46,6 @@
 		dateBy?: 'posted' | 'found';
 		/** The member's alert threshold, which makes a match "strong". */
 		alertThreshold: number;
-		/** The landlord's income multiple, for the rent check. */
-		incomeMultiple: number;
 		/** The chat's tag: no photo, no posting dates and no source badges. */
 		compact?: boolean;
 		/** Only what the map's sheet does not already say: the actions, stamps, cost and breakdown. */
@@ -86,7 +83,6 @@
 		now,
 		dateBy = 'posted',
 		alertThreshold,
-		incomeMultiple,
 		compact = false,
 		rest = false,
 		hideDistance = false,
@@ -105,7 +101,7 @@
 		swipe = false
 	}: Props = $props();
 
-	let { listing, result, hidden, verdict: stamp, isNew, fromAlert, cost, check } = $derived(item);
+	let { listing, result, hidden, verdict: stamp, isNew, fromAlert, cost } = $derived(item);
 	let tooExpensive = $derived(stamp === 'over_budget' || stamp === 'hidden_over_budget');
 	let name = $derived(listingName(listing));
 	/** Its page was asked for and is on its way. */
@@ -262,7 +258,7 @@
 {/snippet}
 
 {#snippet costs()}
-	{#if cost || check}
+	{#if cost || listing.incomeRatio}
 		<p class="coupon-cost">
 			{#if cost}
 				<span title={m.cost_card_hint()}>
@@ -271,8 +267,8 @@
 						: m.cost_card_total({ total: formatNumber(cost.total) })}
 				</span>
 			{/if}
-			{#if check}
-				<RentCheckBadge {check} multiple={incomeMultiple} />
+			{#if listing.incomeRatio}
+				<span>{m.income_ratio({ times: formatNumber(listing.incomeRatio) })}</span>
 			{/if}
 		</p>
 	{/if}

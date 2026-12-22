@@ -1,17 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fail } from '@sveltejs/kit';
-import { costSettings, parseCostForm, rentLimit, type CostSettings } from '#lib/costs.ts';
+import { combinedIncome, costSettings, parseCostForm, type CostSettings } from '#lib/costs.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 
 /**
- * The household's cost estimates and the highest rent its combined income
- * meets under the landlord's rule (spec 7.2, 7.5). Row-level security keeps
- * both to the signed-in user's household. The incomes stay on the server:
- * only the limit goes to the page.
+ * The household's cost estimates and its combined income (spec 7.2, 7.5).
+ * Row-level security keeps both to the signed-in user's household. The income
+ * stays on the server: give a page only `incomeRatio()` for each home.
  */
 export async function loadMoney(
 	supabase: SupabaseClient<Database>
-): Promise<{ costs: CostSettings; rentLimit: number | null }> {
+): Promise<{ costs: CostSettings; income: number | null }> {
 	const [household, finances] = await Promise.all([
 		// '*' so the page keeps working (with default estimates) before the
 		// migration that adds the cost columns is applied.
@@ -21,13 +20,9 @@ export async function loadMoney(
 	if (household.error) console.error('Loading cost settings failed', household.error.message);
 	if (finances.error) console.error('Loading incomes failed', finances.error.message);
 
-	const costs = costSettings(household.data ?? {});
 	return {
-		costs,
-		rentLimit: rentLimit(
-			(finances.data ?? []).map((row) => row.monthly_income),
-			costs.incomeMultiple
-		)
+		costs: costSettings(household.data ?? {}),
+		income: combinedIncome((finances.data ?? []).map((row) => row.monthly_income))
 	};
 }
 
@@ -41,7 +36,7 @@ function typedValues(form: FormData): Record<string, string> {
 }
 
 /**
- * A form action's answer to saving the cost estimates or the income multiple:
+ * A form action's answer to saving the cost estimates:
  * only the fields the form sent are changed.
  */
 export async function saveCosts(

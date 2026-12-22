@@ -81,7 +81,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { draggableSheet } from '#lib/sheet/drag.ts';
 	import Grip from '#lib/sheet/Grip.svelte';
-	import { monthlyCost, rentCheck } from '#lib/costs.ts';
+	import { monthlyCost } from '#lib/costs.ts';
 	import { listingHasPosition } from '#lib/map/pins.ts';
 	import { areasNeedFetch } from '#lib/area.ts';
 	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
@@ -513,10 +513,8 @@
 					result,
 					hidden: autoHidden(listing.status, result),
 					verdict: verdict(result, data.preferences.alert_threshold),
-					// What the home costs each month, and whether the income meets
-					// the landlord's rule (spec 7.2, 7.5).
+					// What the home costs each month (spec 7.2).
 					cost: monthlyCost(listing, data.costs),
-					check: rentCheck(listing.rent_sek, data.rentLimit),
 					fromAlert: alertIds.has(listing.id),
 					isNew:
 						alertIds.has(listing.id) ||
@@ -1593,7 +1591,6 @@
 		{now}
 		dateBy={query.sort === 'newest' && filters.view !== 'saved' ? 'found' : 'posted'}
 		alertThreshold={data.preferences.alert_threshold}
-		incomeMultiple={data.costs.incomeMultiple}
 		headingLevel={filters.view === 'saved' ? 'h3' : 'h2'}
 		breakdownOpen={breakdownFor === listing.id}
 		ontogglebreakdown={() => (breakdownFor = breakdownFor === listing.id ? null : listing.id)}
@@ -1770,7 +1767,6 @@
 				{timeZone}
 				{now}
 				alertThreshold={data.preferences.alert_threshold}
-				incomeMultiple={data.costs.incomeMultiple}
 				onselect={(id: string) => (filters = { ...filters, selected: id })}
 				onlist={() => showLayout('list')}
 				onmissing={showWithoutPosition}

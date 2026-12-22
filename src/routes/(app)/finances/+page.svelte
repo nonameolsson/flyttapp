@@ -4,7 +4,7 @@
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { resolve } from '$app/paths';
-	import { costSettings, rentLimit } from '#lib/costs.ts';
+	import { combinedIncome } from '#lib/costs.ts';
 	import {
 		EMPLOYMENT_TYPES,
 		FINANCE_LIMITS,
@@ -17,7 +17,6 @@
 	import { employmentLabel, formatWhole } from '#lib/finance/summary.ts';
 	import '#lib/finance/finance.css';
 	import { keptOpen } from '#lib/kept-open.ts';
-	import { formatNumber, formatRent } from '#lib/listings/labels.ts';
 	import { travellingMark } from '#lib/motion/tab-mark.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -31,15 +30,7 @@
 
 	let byMember = $derived(new Map(data.finances.map((row) => [row.user_id, row])));
 	let gaps = $derived(new Map(data.members.map((p) => [p.id, financeGaps(byMember.get(p.id))])));
-	let anyIncome = $derived(data.finances.some((row) => row.monthly_income != null));
-	let income = $derived(data.finances.reduce((sum, row) => sum + (row.monthly_income ?? 0), 0));
-	let multiple = $derived(costSettings(data.household).incomeMultiple);
-	let limit = $derived(
-		rentLimit(
-			data.finances.map((row) => row.monthly_income),
-			multiple
-		)
-	);
+	let income = $derived(combinedIncome(data.finances.map((row) => row.monthly_income)));
 	let adults = $derived(data.household.adults ?? data.members.length);
 
 	const gapLabel: Record<FinanceGap, () => string> = {
@@ -71,7 +62,6 @@
 		if (!save) saves.set(key, (save = new Autosave()));
 		return save;
 	}
-	const multipleSave = saveFor('multiple');
 	const sizeSave = saveFor('size');
 
 	/** One member's latest answer: from this visit's saves, or a post without JavaScript. */
@@ -134,8 +124,6 @@
 	}
 
 	/** A household form's latest answer: from this visit's saves, or a post without JavaScript. */
-	let multipleAnswer = $derived(multipleSave.answer === undefined ? form : multipleSave.answer);
-	let multipleWrong = $derived(Boolean(multipleAnswer && 'errors' in multipleAnswer));
 	let sizeAnswer = $derived(sizeSave.answer === undefined ? form : sizeSave.answer);
 	let sizeError = $derived(
 		sizeAnswer && 'sizeError' in sizeAnswer ? (sizeAnswer.sizeError as string) : null
@@ -417,54 +405,15 @@
 	<section class="group household" aria-labelledby="household-title">
 		<h2 id="household-title">{m.finances_household_title()}</h2>
 		<div class="sheet">
-			<form
-				class="part"
-				method="POST"
-				action="?/multiple"
-				novalidate
-				use:enhance={multipleSave.submit}
-				{@attach multipleSave.form}
-			>
-				<h3>{m.costs_income_title()}</h3>
-				{#if anyIncome}
+			{#if income !== null}
+				<div class="part">
+					<h3>{m.finances_income_together()}</h3>
 					<p class="readback">
 						{m.finances_combined_income({ income: formatWhole(income, locale) })}
 					</p>
-				{/if}
-				<div class="field">
-					<label for="f-income_multiple">{m.costs_income_multiple()}</label>
-					<span class="unit-input">
-						<input
-							id="f-income_multiple"
-							name="income_multiple"
-							inputmode="decimal"
-							autocomplete="off"
-							class="figure has-unit"
-							defaultValue={formatNumber(multiple)}
-							aria-invalid={multipleWrong ? true : undefined}
-							aria-describedby="multiple-hint{multipleWrong ? ' multiple-error' : ''}"
-						/>
-						<span class="unit" aria-hidden="true">×</span>
-					</span>
-					<p class="muted small" id="multiple-hint">{m.costs_income_multiple_hint()}</p>
-					{#if multipleWrong}
-						<p class="field-error" id="multiple-error">{m.costs_error_number()}</p>
-					{/if}
+					<p class="muted small">{m.finances_income_private()}</p>
 				</div>
-				<p class="muted small">
-					{limit === null
-						? m.rent_check_no_income()
-						: m.costs_income_readback({
-								times: formatNumber(multiple),
-								limit: formatRent(limit)
-							})}
-					{m.costs_income_private()}
-				</p>
-				<div class="save-row">
-					<SaveState save={multipleSave} />
-					<noscript><button type="submit" class="secondary">{m.costs_save()}</button></noscript>
-				</div>
-			</form>
+			{/if}
 			<form
 				class="part"
 				method="POST"
