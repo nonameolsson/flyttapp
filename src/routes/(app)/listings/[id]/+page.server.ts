@@ -56,7 +56,8 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		viewingRows,
 		viewingPhotos,
 		movePlanResult,
-		comparisonResult
+		comparisonResult,
+		similarResult
 	] = await Promise.all([
 		locals.supabase
 			.from('listing')
@@ -111,8 +112,10 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			.select(`id, move_in_on, move_task (${SLIP_TASK_COLUMNS})`)
 			.eq('listing_id', params.id)
 			.maybeSingle(),
-		// The rent beside that of similar homes (spec 7.2).
-		locals.supabase.rpc('rent_comparison', { p_listing: params.id })
+		// The rent beside that of similar homes (spec 7.2), and which of the
+		// household's own homes are like it.
+		locals.supabase.rpc('rent_comparison', { p_listing: params.id }),
+		locals.supabase.rpc('similar_listings', { p_listing: params.id })
 	]);
 
 	if (listingResult.error) {
@@ -147,9 +150,13 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 	// A plan error only hides the link to it.
 	if (movePlanResult.error)
 		console.error('Loading the moving plan failed', movePlanResult.error.message);
-	// A comparison error only hides its row.
-	if (comparisonResult.error)
-		console.error('Comparing the rent failed', comparisonResult.error.message);
+	// A comparison error is said in its row; without the similar homes the
+	// comparison still stands.
+	if (comparisonResult.error || similarResult.error)
+		console.error(
+			'Comparing the rent failed',
+			comparisonResult.error?.message ?? similarResult.error?.message
+		);
 	// A queue error only hides the "in the queue since" line.
 	if (queuesResult.error) console.error('Loading queues failed', queuesResult.error.message);
 	const sourceIds = new Set<string>(listing_source.map((s) => s.source));
@@ -186,7 +193,12 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			deposit: detectDeposit(`${listing.title ?? ''}\n${listing.description ?? ''}`),
 			images: [...listing_image].sort((a, b) => a.position - b.position).map((i) => i.url)
 		},
-		rentComparison: rentComparison(listing, comparisonResult.data?.[0]),
+		rentComparison: rentComparison(
+			listing,
+			comparisonResult.data?.[0],
+			Boolean(comparisonResult.error)
+		),
+		similarHomes: similarResult.data ?? [],
 		status,
 		history,
 		// What the source changed since the app found it (spec 7.2), newest first.

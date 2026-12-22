@@ -93,20 +93,21 @@ create index listing_comparable_idx on public.listing (municipality, contract_ty
 -- The comparison
 -- ---------------------------------------------------------------------------
 
--- The median rent per m² of the homes like p_listing, and how many there are.
--- No row when there are fewer than 8, or when the listing lacks what it takes
+-- The median rent per m² of the homes like p_listing, the two figures the
+-- middle half of them lies between, and how many there are. No row when there are fewer than 8, or when the listing lacks what it takes
 -- to compare (municipality, first- or second-hand, type, rent and size).
 --
 -- Like it: same municipality, contract type and type (a room, a flat or a
 -- house), a size from 80 % to 125 % of its own, and for a flat or a house the
 -- same number of rooms, give or take half a room; seen in the last 12 months,
--- also when no longer available.
+-- also when no longer available. A let that ends within four months is priced
+-- as a short one and is not counted.
 --
 -- It counts fetched homes of every household, each home once, and never
 -- p_listing itself. A listing a member entered or pasted is private to the
 -- household and is never counted.
 create function private.comparable_rent(p_listing uuid)
-returns table (median_per_m2 integer, homes integer)
+returns table (median_per_m2 integer, low_per_m2 integer, high_per_m2 integer, homes integer)
 language sql
 stable
 security definer
@@ -138,6 +139,10 @@ as $$
 			and (
 				t.type = 'room' or t.rooms is null
 				or l.rooms between t.rooms - 0.5 and t.rooms + 0.5
+			)
+			and (
+				l.available_to is null
+				or l.available_to - coalesce(l.available_from, l.first_seen_at::date) >= 120
 			)
 	),
 	-- The sources' own ids tell that two households' listings are one home.
@@ -174,6 +179,8 @@ as $$
 	)
 	select
 		round(percentile_cont(0.5) within group (order by o.per_m2))::integer,
+		round(percentile_cont(0.25) within group (order by o.per_m2))::integer,
+		round(percentile_cont(0.75) within group (order by o.per_m2))::integer,
 		count(*)::integer
 	from others o
 	having count(*) >= 8;
@@ -181,16 +188,16 @@ $$;
 
 revoke all on function private.comparable_rent(uuid) from public;
 
--- For a member, about one of the household's own listings. Only the median and
--- the count leave the database.
+-- For a member, about one of the household's own listings. Only these figures
+-- and the count leave the database.
 create function public.rent_comparison(p_listing uuid)
-returns table (median_per_m2 integer, homes integer)
+returns table (median_per_m2 integer, low_per_m2 integer, high_per_m2 integer, homes integer)
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-	select c.median_per_m2, c.homes
+	select c.median_per_m2, c.low_per_m2, c.high_per_m2, c.homes
 	from private.comparable_rent(p_listing) c
 	where exists (
 		select 1 from public.listing l
@@ -200,3 +207,59 @@ $$;
 
 revoke all on function public.rent_comparison(uuid) from public, anon;
 grant execute on function public.rent_comparison(uuid) to authenticated;
+
+-- The household's own fetched homes that the rule above calls like p_listing,
+-- to look at: the ones still listed and closest in size first. Security
+-- invoker, so row-level security keeps it to the household's listings.
+create function public.similar_listings(p_listing uuid)
+returns table (
+	id uuid,
+	title text,
+	address text,
+	rooms numeric,
+	size_m2 numeric,
+	rent_sek integer,
+	removed_at timestamptz
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+	with target as (
+		select l.id, l.household_id, l.municipality, l.contract_type, l.type, l.rooms, l.size_m2
+		from public.listing l
+		where l.id = p_listing
+			and l.municipality is not null
+			and l.contract_type in ('first_hand', 'second_hand')
+			and l.type in ('apartment', 'house', 'room')
+			and l.rent_sek > 0
+			and l.size_m2 > 0
+	)
+	select l.id, l.title, l.address, l.rooms, l.size_m2, l.rent_sek, l.removed_at
+	from target t
+	join public.listing l
+		on l.household_id = t.household_id
+		and l.municipality = t.municipality
+		and l.contract_type = t.contract_type
+		and l.type = t.type
+	where l.id <> t.id
+		and l.created_by is null
+		and l.removed_by_admin_at is null
+		and l.last_seen_at > now() - interval '12 months'
+		and l.rent_sek > 0
+		and l.size_m2 between t.size_m2 * 0.8 and t.size_m2 * 1.25
+		and (
+			t.type = 'room' or t.rooms is null
+			or l.rooms between t.rooms - 0.5 and t.rooms + 0.5
+		)
+		and (
+			l.available_to is null
+			or l.available_to - coalesce(l.available_from, l.first_seen_at::date) >= 120
+		)
+	order by l.removed_at is not null, abs(l.size_m2 - t.size_m2), l.last_seen_at desc, l.id
+	limit 5;
+$$;
+
+revoke all on function public.similar_listings(uuid) from public, anon;
+grant execute on function public.similar_listings(uuid) to authenticated;

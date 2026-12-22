@@ -6,9 +6,9 @@ Datumen är dagen funktionen kom till main.
 
 ## 2026-12-22 — Added — Jämför hyran med liknande bostäder
 
-På en bostad ser du nu hur hyran per kvadratmeter står sig mot liknande bostäder i samma kommun.
+På en bostad ser du nu om hyran per kvadratmeter är högre eller lägre än för liknande bostäder i samma kommun.
 
-Raden finns under Kostnader när det finns minst åtta liknande bostäder att jämföra med, och den säger hur många jämförelsen bygger på. Hyrs bostaden ut i andra hand står det också vilka hyresregler som gäller, beroende på om uthyraren hyr eller äger den. Jämförelsen ändrar inte poängen.
+Raden finns under Kostnader och visar vad bostaden skulle kosta med mittvärdet och vilka liknande bostäder ni själva har. Skiljer hyran mycket står det även överst på bostaden, och är den ovanligt låg får du en varning. För andrahandsbostäder, och annonser utan angivet kontrakt, står det vilka hyresregler som gäller. Jämförelsen ändrar inte poängen.
 
 Spec: 7.2. PR: #246.
 

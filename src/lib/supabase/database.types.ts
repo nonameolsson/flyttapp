@@ -1631,7 +1631,25 @@ export type Database = {
 			 */
 			rent_comparison: {
 				Args: { p_listing: string };
-				Returns: { median_per_m2: number; homes: number }[];
+				Returns: {
+					median_per_m2: number;
+					low_per_m2: number;
+					high_per_m2: number;
+					homes: number;
+				}[];
+			};
+			/** The household's own homes the comparison calls alike, at most five. */
+			similar_listings: {
+				Args: { p_listing: string };
+				Returns: {
+					id: string;
+					title: string | null;
+					address: string | null;
+					rooms: number | null;
+					size_m2: number;
+					rent_sek: number;
+					removed_at: string | null;
+				}[];
 			};
 			listing_ratings: {
 				Args: { p_listings: string[] };

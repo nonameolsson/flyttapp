@@ -71,6 +71,11 @@ select pg_temp.fetched(17, 114, 'like-7');
 select test.assert(
 	pg_temp.compared(pg_temp.id(1)) = '107 of 8', 'the median of eight, the home itself left out'
 );
+select test.assert(
+	(select low_per_m2 || '-' || high_per_m2 from private.comparable_rent(pg_temp.id(1)))
+		= '104-110',
+	'the middle half of the eight'
+);
 
 -- ---------------------------------------------------------------------------
 -- Each home once
@@ -115,7 +120,7 @@ insert into public.listing_source (listing_id, household_id, source, external_id
 	(pg_temp.id(203), pg_temp.household(2), 'qasa', 'found-203');
 
 -- Fetched, but unlike the home or no longer telling anything.
-select pg_temp.fetched(300 + n, 10, 'other-' || n) from generate_series(1, 8) as n;
+select pg_temp.fetched(300 + n, 10, 'other-' || n) from generate_series(1, 9) as n;
 update public.listing set contract_type = 'second_hand' where id = pg_temp.id(301);
 update public.listing set type = 'house' where id = pg_temp.id(302);
 update public.listing set rooms = 3 where id = pg_temp.id(303);
@@ -124,10 +129,13 @@ update public.listing set size_m2 = 40 where id = pg_temp.id(305);
 update public.listing set area = 'Gällivare' where id = pg_temp.id(306);
 update public.listing set last_seen_at = now() - interval '13 months' where id = pg_temp.id(307);
 update public.listing set removed_at = now(), removed_by_admin_at = now() where id = pg_temp.id(308);
+-- A summer let.
+update public.listing set available_from = '2027-06-01', available_to = '2027-08-31'
+where id = pg_temp.id(309);
 
 select test.assert(
 	pg_temp.compared(pg_temp.id(1)) = '107 of 8',
-	'entered listings, unlike homes, old ones and broken ones are not counted'
+	'entered listings, unlike homes, short lets, old ones and broken ones are not counted'
 );
 
 -- A home no longer available still counts, and so do one with half a room
@@ -141,6 +149,13 @@ select pg_temp.fetched(403, 90, 'small');
 update public.listing set size_m2 = 48, rent_sek = 90 * 48 where id = pg_temp.id(403);
 select test.assert(
 	pg_temp.compared(pg_temp.id(1)) = '104 of 11', 'gone, half a room more and a bit smaller count'
+);
+
+-- A let of half a year counts.
+update public.listing set available_from = '2027-01-01', available_to = '2027-06-30'
+where id = pg_temp.id(403);
+select test.assert(
+	pg_temp.compared(pg_temp.id(1)) = '104 of 11', 'a longer let with an end counts'
 );
 
 -- ---------------------------------------------------------------------------
@@ -206,6 +221,26 @@ select test.assert(
 	(select count(*) from public.rent_comparison('00000000-0000-0000-0000-000000023102')) = 0,
 	'and nothing for another household''s'
 );
+select test.assert(
+	(select count(*) from public.similar_listings('00000000-0000-0000-0000-000000023001')) = 5,
+	'a member sees at most five similar homes of the household''s own'
+);
+select test.assert(
+	(select bool_and(removed_at is null and size_m2 = 60)
+		from public.similar_listings('00000000-0000-0000-0000-000000023001')),
+	'the ones still listed and closest in size come first'
+);
+select test.assert(
+	not exists (
+		select 1 from public.similar_listings('00000000-0000-0000-0000-000000023001')
+		where id in ('00000000-0000-0000-0000-000000023001', '00000000-0000-0000-0000-000000023101')
+	),
+	'never the home itself or another household''s'
+);
+select test.assert(
+	(select count(*) from public.similar_listings('00000000-0000-0000-0000-000000023102')) = 0,
+	'nothing about another household''s listing'
+);
 select test.assert_raises(
 	$$select * from private.comparable_rent('00000000-0000-0000-0000-000000023001')$$,
 	'permission denied',
@@ -223,5 +258,10 @@ select test.assert_raises(
 	$$select * from public.rent_comparison('00000000-0000-0000-0000-000000023001')$$,
 	'permission denied',
 	'anon cannot ask'
+);
+select test.assert_raises(
+	$$select * from public.similar_listings('00000000-0000-0000-0000-000000023001')$$,
+	'permission denied',
+	'anon cannot list'
 );
 reset role;
