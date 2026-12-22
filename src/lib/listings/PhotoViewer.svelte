@@ -547,10 +547,11 @@
 	let mouseFrom: Point | null = null;
 	function onPointerDown(event: PointerEvent) {
 		if (event.pointerType !== 'mouse' || event.button !== 0 || !enlarged) return;
+		if (!(event.target instanceof Node && track?.contains(event.target))) return;
 		mouseFrom = { x: event.clientX, y: event.clientY };
 		gliding = false;
 		grip = { zoom, at: fromMiddle(event.clientX, event.clientY), spread: 0 };
-		track?.setPointerCapture(event.pointerId);
+		track.setPointerCapture(event.pointerId);
 	}
 
 	function onPointerMove(event: PointerEvent) {
@@ -700,6 +701,10 @@
 	onclick={onClick}
 	onclose={onDialogClose}
 	onfocusout={onFocusOut}
+	onpointerdown={onPointerDown}
+	onpointermove={onPointerMove}
+	onpointerup={onPointerUp}
+	onpointercancel={onPointerUp}
 	ontouchstart={onTouchStart}
 	ontouchmove={onTouchMove}
 	ontouchend={onTouchEnd}
@@ -741,10 +746,6 @@
 		bind:this={track}
 		onscroll={onScroll}
 		style:--lean={index === images.length - 1 ? '3.5rem' : '-3.5rem'}
-		onpointerdown={onPointerDown}
-		onpointermove={onPointerMove}
-		onpointerup={onPointerUp}
-		onpointercancel={onPointerUp}
 		onanimationend={() => (hint = false)}
 		ontransitionend={() => (settling = false)}
 		tabindex="-1"

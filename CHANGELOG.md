@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Improved — Titta närmare på bilderna och dölj därifrån
+
+Dubbeltryck på en bild, eller dra isär två fingrar, för att se den närmare.
+
+En snabb knyck nedåt stänger bilden. En ny bostad kan du nu dölja direkt från bilderna, och ångra om du ändrar dig. En bild som inte gick att hämta kan du försöka hämta igen.
+
+Spec: 7.2.
+
 ## 2026-12-22 — Improved — Bilder växer fram när du öppnar dem
 
 Trycker du på en bild växer den från sin plats på sidan till helskärm, och går tillbaka dit när du stänger den.
@@ -11,6 +19,14 @@ Trycker du på en bild växer den från sin plats på sidan till helskärm, och 
 Drar du bilden nedåt ser du sidan bakom, och släpper du åker bilden hem därifrån. Det gäller bostadens bilder, era bilder från en visning och bilden av en lapp du har fotat. Har du valt minskad rörelse i telefonen visas bilden direkt.
 
 Spec: 7.2.
+
+## 2026-12-22 — Improved — Dra i rutorna längst ned på telefonen
+
+Rutorna som kommer upp nedifrån följer nu fingret: dra uppåt för att se mer och nedåt för att få undan dem.
+
+Det gäller kartans rutor och Vikter och filter. En vald bostad visar mer under det du redan ser. Dra nedåt en gång till för att få undan en hög ruta. När knappen Stäng eller Klar tänds försvinner rutan om du släpper. Listan över de närmaste stänger du av med Stäng av.
+
+Spec: 7.8, 7.2.
 
 ## 2026-12-22 — Added — Jämför hyran med liknande bostäder
 

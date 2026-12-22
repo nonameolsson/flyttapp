@@ -476,6 +476,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   A home's link opened while signed out is kept through sign-in (`return-path.ts`).
   `PhotoViewer.svelte` shows photos at full size; pass `small` (the page's own
   picture of a photo) so it grows out of it and goes back (`photo-flight.ts`).
+  It enlarges a photo itself (`photo-zoom.ts`), never through the page's zoom.
   Show a listing's small photo with `ListingPhoto.svelte`: `thumbnail()` in
   `images.ts` asks Vercel's image service for hosts in `image-service.ts`
   (also read by `vite.config.ts`), with the original as the fallback.
@@ -499,6 +500,13 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   It calls `reloadPage()` (`src/lib/instant/instant.ts`), which asks the server
   first and hands the answer to SvelteKit's own reload: `refreshAll()` without
   an answer replaces the page with the error page.
+- `src/lib/sheet/drag.ts`: dragging the phone's bottom sheets (spec 7.2, 7.8):
+  the chosen home and the nearest homes in `MapView.svelte`, and the feed's
+  weights and filters. `draggableSheet()` is an attachment; mark the sheet's bar
+  `data-sheet-handle` with `touch-action: none`, its closing button
+  `data-sheet-close` (lit while letting go would close), and keep a button for
+  everything a drag does. A tall sheet reveals more under what the low one
+  shows; it never swaps it. `Grip.svelte` is the mark in the bar.
 - `src/lib/zoom/`: the installed app's pages do not zoom (spec 9). The rule is
   `touch-action` in `src/app.css`; `page-zoom.ts` adds iPhone's gesture event and
   the way back from an enlarged page. A dialog that should enlarge gets
