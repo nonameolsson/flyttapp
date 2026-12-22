@@ -407,7 +407,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `CHANGELOG.md` and `src/lib/changelog/`: what the app gained, one entry per
   feature (spec 7.16), read by `entries.ts` and shown on
   `src/routes/(app)/settings/changelog/` (Nyheter); `seen.svelte.ts` marks the
-  Inställningar tab while this device has unseen entries.
+  Inställningar tab while the member has unseen entries, on any device
+  (`profile.changelog_seen`, moved only forward by `/api/changelog-seen`).
 - `src/lib/messages.ts`: application message templates and their placeholders
   (spec 7.6), filled in on the listing page (`MessageComposer.svelte`).
 - `src/lib/optimistic/`: changes that show at the tap (spec 7.3).

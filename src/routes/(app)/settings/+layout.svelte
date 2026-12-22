@@ -31,7 +31,7 @@
 			label: m.settings_nav_account()
 		},
 		{
-			// What the app gained, from CHANGELOG.md; counts what this device has not seen.
+			// What the app gained, from CHANGELOG.md; counts what the member has not seen.
 			route: '/(app)/settings/changelog',
 			href: resolve('/(app)/settings/changelog'),
 			label: m.settings_nav_changelog(),

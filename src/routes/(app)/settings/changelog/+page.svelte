@@ -5,6 +5,9 @@
 	import { SHIPPED, SHIPPED_ANCHORS } from '#lib/changelog/shipped.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
 
 	// What the app gained, from CHANGELOG.md, newest day first (spec 7.16).
 	const days = byDay(SHIPPED);
@@ -25,11 +28,11 @@
 		}).format(new Date(`${date}T00:00:00Z`));
 	}
 
-	// Opening the page marks everything seen on this device; what was new stays
+	// Opening the page marks everything seen, on all the member's devices; what was new stays
 	// stamped for this visit, so it is clear what came in.
 	let fresh = $state<ReadonlySet<string>>(new Set());
 	onMount(() => {
-		fresh = new Set(whatsNew.open(SHIPPED_ANCHORS));
+		fresh = new Set(whatsNew.open(SHIPPED_ANCHORS, data.profile.changelog_seen));
 	});
 </script>
 

@@ -1,6 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { byDay, entryAnchor, readChangelog, sentences, slug, unseen } from './entries.ts';
+import {
+	byDay,
+	entryAnchor,
+	newestSeen,
+	readChangelog,
+	sentences,
+	slug,
+	unseen
+} from './entries.ts';
 
 describe('CHANGELOG.md', () => {
 	const file = readFileSync(new URL('../../../CHANGELOG.md', import.meta.url), 'utf8');
@@ -125,6 +133,17 @@ describe('byDay', () => {
 			['2026-12-20', ['A', 'B']],
 			['2026-12-19', ['C']]
 		]);
+	});
+});
+
+describe('newestSeen', () => {
+	const anchors = ['c', 'b', 'a'];
+	it('picks the newest, whatever the order', () => {
+		expect(newestSeen(anchors, ['a', null, 'b'])).toBe('b');
+	});
+	it('passes over addresses no longer there', () => {
+		expect(newestSeen(anchors, ['gone', 'a'])).toBe('a');
+		expect(newestSeen(anchors, ['gone', null])).toBeNull();
 	});
 });
 

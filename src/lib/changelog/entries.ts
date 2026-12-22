@@ -164,8 +164,16 @@ export function byDay(entries: ChangelogEntry[]): { date: string; entries: Chang
 	return days;
 }
 
+/** The newest of some seen addresses, or null when none of them is in the file. */
+export function newestSeen(
+	anchors: readonly string[],
+	seen: readonly (string | null)[]
+): string | null {
+	return anchors.find((anchor) => seen.includes(anchor)) ?? null;
+}
+
 /**
- * The entries newer than the newest one this device has seen, by address.
+ * The entries newer than the newest one the member has seen, by address.
  * With nothing seen yet, or a seen address no longer in the file, none are new:
  * a first visit marks nothing.
  */

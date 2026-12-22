@@ -51,8 +51,8 @@
 		}
 	});
 
-	// Changelog entries this device has not seen mark the Settings tab, until Nyheter is opened.
-	$effect(() => whatsNew.follow(data.changelogAnchors));
+	// Changelog entries the member has not seen, on any device, mark the Settings tab, until Nyheter is opened.
+	$effect(() => whatsNew.follow(data.changelogAnchors, data.profile.changelog_seen));
 
 	// Unread notifications, in the header and on the app's icon.
 	$effect.pre(() => unread.follow(data.unreadNotifications));
@@ -344,7 +344,11 @@
 </script>
 
 <svelte:document
-	onvisibilitychange={() => document.visibilityState === 'visible' && unread.refresh()}
+	onvisibilitychange={() => {
+		if (document.visibilityState !== 'visible') return;
+		void unread.refresh();
+		void whatsNew.refresh();
+	}}
 />
 
 <a class="skip-link" href="#content">{m.nav_skip_link()}</a>

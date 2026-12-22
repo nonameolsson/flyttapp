@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Improved — Läst på en enhet, läst på alla
+
+Öppnar du Nyheter på datorn försvinner pricken på Inställningar i mobilen också, och tvärtom.
+
+Det du har läst följer ditt konto. Den du bor med har sin egen prick kvar tills hen själv har öppnat sidan.
+
+Spec: 7.16.
+
 ## 2026-12-22 — Improved — Flikarna sitter längst ner i mobilen
 
 På mobilen når du flikarna med tummen längst ner på skärmen, och raden högst upp är hälften så hög.
