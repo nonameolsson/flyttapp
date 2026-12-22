@@ -36,6 +36,13 @@
 	} from '#lib/listings/feed.ts';
 	import ListingTag from '#lib/listings/ListingTag.svelte';
 	import {
+		listingChanges,
+		setHidden,
+		setStatus,
+		statusStep,
+		withChanges
+	} from '#lib/listings/listing-changes.ts';
+	import {
 		chipText,
 		EMPTY_QUERY,
 		hasQuery,
@@ -82,6 +89,10 @@
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+
+	// The listings as the member has left them: a save, a status or a hide shows
+	// at the tap, before the server has answered.
+	let listings = $derived(data.listings.map(withChanges));
 
 	// The sliders start from the saved weights; moving one re-ranks at once,
 	// and letting go of it keeps the new weights for next time. The feed is
@@ -138,7 +149,7 @@
 	let picked = $state<string[]>(untrack(() => parseCompareIds(shownParams().get(COMPARE_PARAM))));
 	// Only what is still saved can be compared.
 	let pickedInView = $derived(
-		picked.filter((id) => data.listings.some((l) => l.id === id && listingView(l) === 'saved'))
+		picked.filter((id) => listings.some((l) => l.id === id && listingView(l) === 'saved'))
 	);
 
 	let filtering = $derived(hasFilters(filters) || hasQuery(query));
@@ -482,7 +493,7 @@
 	const timeZone = untrack(() => data.preferences.time_zone);
 
 	let scored: FeedItem[] = $derived(
-		data.listings
+		listings
 			.map((listing) => {
 				const result = scoreListing(listing, { ...data.preferences, ...weights }, data.areas, now);
 				return {
@@ -541,9 +552,9 @@
 
 	// How many listings each view holds, whatever the source and type filters.
 	let viewCounts = $derived({
-		all: data.listings.filter((listing) => !listing.notInterested).length,
-		saved: data.listings.filter((listing) => listingView(listing) === 'saved').length,
-		not_interested: data.listings.filter((listing) => listing.notInterested).length
+		all: listings.filter((listing) => !listing.notInterested).length,
+		saved: listings.filter((listing) => listingView(listing) === 'saved').length,
+		not_interested: listings.filter((listing) => listing.notInterested).length
 	});
 
 	let inViewAll = $derived(filtered.filter(({ listing }) => inViewOf(listing, filters)));
@@ -657,6 +668,12 @@
 		| { kind: 'bulk'; ids: string[] }
 		| null
 	>(null);
+	/** A change was taken back: the slip does not go on saying it was made. */
+	function dropNotice(ids: readonly string[]) {
+		if (!notice || notice.kind === 'cleared') return;
+		const about = notice.kind === 'bulk' ? notice.ids : [notice.id];
+		if (about.some((id) => ids.includes(id))) notice = null;
+	}
 	// The slip waits while a pointer or keyboard focus is on it.
 	let noticeHeld = $state(false);
 	let slip = $state<HTMLDivElement>();
@@ -1226,15 +1243,17 @@
 				class="bulk-hide"
 				method="POST"
 				action="?/hideMany"
-				use:enhance={() => {
+				use:enhance={(input) => {
 					const ids = bulkIds;
-					return async ({ result, update }) => {
-						await update();
-						if (result.type === 'success') {
+					return listingChanges.submit({
+						key: ids,
+						change: () => setHidden(true),
+						onstart: () => {
 							sheet?.close();
 							notice = { kind: 'bulk', ids };
-						}
-					};
+						},
+						onfailed: () => dropNotice(ids)
+					})(input);
 				}}
 			>
 				<input type="hidden" name="ids" value={bulkIds.join(',')} />
@@ -1283,14 +1302,16 @@
 			<form
 				method="POST"
 				action="?/status"
-				use:enhance={() =>
-					async ({ result, update }) => {
-						await update();
-						if (result.type === 'success') {
+				use:enhance={(input) =>
+					listingChanges.submit({
+						key: saved.id,
+						change: () => setStatus(statusStep({ status: 'new', viewing_at: null }, null)),
+						onstart: () => {
 							notice = null;
 							status = m.feed_saved_undone();
-						}
-					}}
+						},
+						failed: () => m.save_failed_for({ name: saved.name })
+					})(input)}
 			>
 				<input type="hidden" name="id" value={saved.id} />
 				<input type="hidden" name="status" value="new" />
@@ -1302,20 +1323,24 @@
 				</button>
 			{/if}
 		{:else if notice.kind === 'hidden'}
+			{@const { id: hiddenId, name: hiddenName } = notice}
 			<span class="undo-text">{m.feed_hidden_undo({ name: notice.name })}</span>
 			<form
 				method="POST"
 				action="?/unhide"
-				use:enhance={() =>
-					async ({ result, update }) => {
-						await update();
-						if (result.type === 'success') notice = null;
-					}}
+				use:enhance={(input) =>
+					listingChanges.submit({
+						key: hiddenId,
+						change: () => setHidden(false),
+						onstart: () => (notice = null),
+						failed: () => m.save_failed_for({ name: hiddenName })
+					})(input)}
 			>
 				<input type="hidden" name="id" value={notice.id} />
 				<button type="submit" class="link" data-undo>{m.feed_undo()}</button>
 			</form>
 		{:else if notice.kind === 'bulk'}
+			{@const bulk = [...notice.ids]}
 			<span class="undo-text">
 				{notice.ids.length === 1
 					? m.feed_bulk_notice_one()
@@ -1324,11 +1349,12 @@
 			<form
 				method="POST"
 				action="?/unhideMany"
-				use:enhance={() =>
-					async ({ result, update }) => {
-						await update();
-						if (result.type === 'success') notice = null;
-					}}
+				use:enhance={(input) =>
+					listingChanges.submit({
+						key: bulk,
+						change: () => setHidden(false),
+						onstart: () => (notice = null)
+					})(input)}
 			>
 				<input type="hidden" name="ids" value={notice.ids.join(',')} />
 				<button type="submit" class="link" data-undo>{m.feed_undo()}</button>
@@ -1373,11 +1399,12 @@
 		}}
 		onsaved={() => (notice = { kind: 'saved', id: listing.id, name })}
 		onhidden={() => (notice = { kind: 'hidden', id: listing.id, name })}
+		onfailed={(id) => dropNotice([id])}
 		unstated={unstatedOf(listing.id)}
 	/>
 {/snippet}
 
-{#if data.listings.length === 0}
+{#if listings.length === 0}
 	<section class="card">
 		<p>{m.feed_empty()}</p>
 		<p><a href={resolve('/(app)/listings/new')}>{m.feed_add_listing()}</a></p>
@@ -1535,6 +1562,7 @@
 					(notice = { kind: 'saved', id: listing.id, name: listingName(listing) })}
 				onhidden={({ listing }: FeedItem) =>
 					(notice = { kind: 'hidden', id: listing.id, name: listingName(listing) })}
+				onfailed={(id: string) => dropNotice([id])}
 			/>
 		{:catch}
 			<p class="warning" role="status">{m.map_failed()}</p>

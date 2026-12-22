@@ -4,7 +4,7 @@
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
-	import { enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
@@ -24,6 +24,13 @@
 	import StatusNext from '#lib/listings/StatusNext.svelte';
 	import StatusChoices from '#lib/listings/StatusChoices.svelte';
 	import RentCheckBadge from '#lib/listings/RentCheckBadge.svelte';
+	import {
+		listingChanges,
+		setHidden,
+		setStatus,
+		statusStep
+	} from '#lib/listings/listing-changes.ts';
+	import { refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import { landOnce } from '#lib/motion/land-once.ts';
 	import { glow } from '#lib/theme/glow.svelte.ts';
 
@@ -50,6 +57,8 @@
 		compare?: { picked: boolean; full: boolean; onchange: () => void };
 		onsaved?: () => void;
 		onhidden?: () => void;
+		/** A save or hide that `onsaved` or `onhidden` told of was taken back. */
+		onfailed?: (id: string) => void;
 		/** Searched values this listing does not state, shown when the search lets such listings in (issue #155). */
 		unstated?: string;
 		/** A short word on the listing's state, e.g. that it is no longer advertised. */
@@ -74,6 +83,7 @@
 		compare,
 		onsaved,
 		onhidden,
+		onfailed,
 		unstated,
 		note,
 		readOnly = false
@@ -90,6 +100,39 @@
 	let statusStamp = $derived(
 		listing.status !== 'new' && !(listing.status === 'viewing_booked' && listing.viewingAt)
 	);
+
+	let foot = $state<HTMLDivElement>();
+
+	// Each of these shows at the tap and is saved in the background. Should that
+	// fail, this tag may be gone from the page, so what to say is settled now.
+	function change(to: Parameters<typeof listingChanges.submit>[0]['change'], onstart?: () => void) {
+		const id = listing.id;
+		const text = m.save_failed_for({ name });
+		const tell = onfailed;
+		return listingChanges.submit({
+			key: id,
+			change: to,
+			onstart,
+			onfailed: () => tell?.(id),
+			failed: () => text
+		});
+	}
+	const hide: SubmitFunction = (input) => {
+		if (sameTap()) return input.cancel();
+		return change(() => setHidden(true), onhidden)(input);
+	};
+	const save: SubmitFunction = (input) => {
+		const answer = change(
+			() => setStatus(statusStep({ status: 'saved', viewing_at: null }, null)),
+			() => {
+				onsaved?.();
+				glow.lightUp();
+			}
+		)(input);
+		// Save is gone from the tag: the keyboard moves on to changing the status.
+		void refocus(() => foot?.querySelector<HTMLElement>('[data-change-status]'));
+		return answer;
+	};
 
 	function postedAt(sources: { posted_at: string | null }[], fallback: string): string {
 		return (
@@ -310,7 +353,7 @@
 		{/if}
 		{#if !readOnly}
 			<div class="coupon-foot">
-				<div class="coupon-actions">
+				<div class="coupon-actions" bind:this={foot}>
 					{#if compare && view === 'saved' && !listing.notInterested}
 						<label class="compare-pick">
 							<input
@@ -324,40 +367,24 @@
 						</label>
 					{/if}
 					{#if listing.notInterested}
-						<form method="POST" action="?/unhide" use:enhance>
+						<form
+							method="POST"
+							action="?/unhide"
+							use:enhance={(input) => change(() => setHidden(false))(input)}
+						>
 							<input type="hidden" name="id" value={listing.id} />
 							<button type="submit" class="link save">{m.feed_show_again()}</button>
 						</form>
 					{:else}
 						<!-- Hide sits at the far end from Save, so a thumb cannot miss one for the other. -->
-						<form
-							class="hide-form"
-							method="POST"
-							action="?/hide"
-							use:enhance={() =>
-								async ({ result, update }) => {
-									await update();
-									if (result.type === 'success') onhidden?.();
-								}}
-						>
+						<form class="hide-form" method="POST" action="?/hide" use:enhance={hide}>
 							<input type="hidden" name="id" value={listing.id} />
 							<button type="submit" class="link hide-button">
 								{m.feed_hide()}
 							</button>
 						</form>
 						{#if listing.status === 'new'}
-							<form
-								method="POST"
-								action="?/status"
-								use:enhance={() =>
-									async ({ result, update }) => {
-										await update();
-										if (result.type === 'success') {
-											onsaved?.();
-											glow.lightUp();
-										}
-									}}
-							>
+							<form method="POST" action="?/status" use:enhance={save}>
 								<input type="hidden" name="id" value={listing.id} />
 								<input type="hidden" name="status" value="saved" />
 								<button type="submit" class="save-button">
@@ -390,6 +417,7 @@
 				{#key statusPick}
 					<StatusChoices
 						id={listing.id}
+						{name}
 						status={listing.status}
 						viewingAt={listing.viewingAt}
 						{timeZone}

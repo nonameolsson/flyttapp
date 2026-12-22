@@ -42,6 +42,8 @@
 		onmissing: () => void;
 		onsaved: (item: FeedItem) => void;
 		onhidden: (item: FeedItem) => void;
+		/** A save or hide was taken back. */
+		onfailed: (id: string) => void;
 	};
 
 	let {
@@ -60,7 +62,8 @@
 		onlist,
 		onmissing,
 		onsaved,
-		onhidden
+		onhidden,
+		onfailed
 	}: Props = $props();
 
 	let pins = $derived(pinFeatures(items));
@@ -195,6 +198,7 @@
 											: (selectedItem?.listing.id ?? ''))}
 								onsaved={() => onsaved(selectedItem)}
 								onhidden={() => onhidden(selectedItem)}
+								{onfailed}
 							/>
 						{/key}
 					</ul>

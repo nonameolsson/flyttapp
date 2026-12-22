@@ -3,6 +3,7 @@
 	// their own, and once both have, the card shows where they agree. The
 	// database hides the other member's values until this member has rated.
 	import { enhance } from '$app/forms';
+	import { confirmed } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatNumber } from '#lib/listings/labels.ts';
@@ -53,10 +54,6 @@
 
 	function value(n: number | null): string {
 		return n === null ? '–' : String(n);
-	}
-
-	function confirmDelete(event: SubmitEvent) {
-		if (!confirm(m.rating_delete_confirm())) event.preventDefault();
 	}
 
 	const errorText = {
@@ -216,7 +213,11 @@
 			<button type="button" class="link" onclick={() => (editing = true)}>
 				{m.rating_edit()}
 			</button>
-			<form method="POST" action="?/deleteRating" use:enhance onsubmit={confirmDelete}>
+			<form
+				method="POST"
+				action="?/deleteRating"
+				use:enhance={confirmed(() => m.rating_delete_confirm())}
+			>
 				<button type="submit" class="link">{m.rating_delete()}</button>
 			</form>
 		</div>

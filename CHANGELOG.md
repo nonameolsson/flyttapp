@@ -4,13 +4,21 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
-## 2026-12-21 — Added — Så är området runt bostaden
+## 2026-12-22 — Added — Så är området runt bostaden
 
 Se på bostadens sida vad som finns nära, vad som kan höras och när solen når balkongen.
 
 Under Om området står avståndet fågelvägen till närmaste matbutik, busshållplats, apotek, park eller strand, förskola och skola, och om en större väg, järnväg eller bar ligger nära. Du ser också möjliga soltimmar i mars, juni och december. Står det i annonsen åt vilket håll balkongen vetter är det redan ifyllt, annars väljer du själv, och valet gäller för er båda. Uppgifterna kommer från OpenStreetMap, som kan sakna saker, och de påverkar inte poängen.
 
 Spec: 7.18.
+
+## 2026-12-22 — Improved — Spara och ändra utan att vänta
+
+När du sparar, döljer eller ändrar status på en bostad syns det direkt, i stället för efter en eller två sekunder.
+
+Detsamma gäller anteckningar, platser och köer. Skulle något inte gå att spara, till exempel utan täckning, går ändringen tillbaka och appen säger till. Svarar du Avbryt på frågan om något ska tas bort, så tas det inte längre bort ändå.
+
+Spec: 7.2, 7.3, 7.8, 7.14.
 
 ## 2026-12-21 — Improved — Bostäderna visas i svaret när du frågar
 
