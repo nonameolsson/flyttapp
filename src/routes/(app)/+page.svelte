@@ -511,7 +511,7 @@
 				return {
 					listing,
 					result,
-					hidden: autoHidden(listing.status, result),
+					hidden: autoHidden(listing.status, result, listing.position_looked_up),
 					verdict: verdict(result, data.preferences.alert_threshold),
 					// What the home costs each month, and whether the income meets
 					// the landlord's rule (spec 7.2, 7.5).

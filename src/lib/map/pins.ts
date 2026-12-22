@@ -1,6 +1,7 @@
 // The map view of the feed (spec 7.8), the parts that need no map: which
 // listings become pins, what a pin looks like, and where the map starts.
 import type { AreaCenter } from '#lib/area.ts';
+import { parseAddress, townOfArea } from '#lib/geocode.ts';
 import type { FeedItem } from '#lib/listings/feed.ts';
 import { distanceKm } from '#lib/scoring.ts';
 import type { ListingStatusName, PlaceCategory } from '#lib/supabase/database.types.ts';
@@ -276,8 +277,19 @@ function mapQuery(home: MapHome): string | null {
 	const address = home.address?.trim()
 		? [home.address.trim(), home.area?.trim()].filter(Boolean).join(', ')
 		: null;
-	if (address && home.position_looked_up) return address;
+	if (address && home.position_looked_up) return streetAndTown(home) ?? address;
 	return listingHasPosition(home) ? `${home.lat},${home.lng}` : address;
+}
+
+/**
+ * The street, number and town of a home's address, without the flat's number,
+ * the postal code or a town said twice. Null when no street can be read.
+ */
+function streetAndTown({ address, area }: MapHome): string | null {
+	const parsed = address ? parseAddress(address) : null;
+	if (!parsed) return null;
+	const street = `${parsed.street} ${parsed.number}${(parsed.letter ?? '').toUpperCase()}`;
+	return [street, parsed.town ?? townOfArea(area)].filter(Boolean).join(', ');
 }
 
 /**

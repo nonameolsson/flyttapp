@@ -273,7 +273,7 @@
 			listing: { ...listing, notInterested: current.hidden !== null },
 			status,
 			score: result.score,
-			hidden: autoHidden(status, result),
+			hidden: autoHidden(status, result, listing.position_looked_up),
 			verdict: stamp
 		});
 	});
@@ -1616,7 +1616,11 @@
 							<p class="warning">{m.listing_over_budget_long()}</p>
 						{/if}
 						{#if result.hidden === 'too_far'}
-							<p class="warning">{m.listing_hidden_too_far_long()}</p>
+							<p class="warning">
+								{listing.position_looked_up
+									? m.listing_too_far_looked_up()
+									: m.listing_hidden_too_far_long()}
+							</p>
 						{/if}
 						{#if result.missing.length > 0}
 							<p class="small">
@@ -1909,7 +1913,8 @@
 						listing.area,
 						result.distanceKm === null
 							? null
-							: m.listing_distance({ km: formatNumber(result.distanceKm) })
+							: m.listing_distance({ km: formatNumber(result.distanceKm) }),
+						listing.position_looked_up ? m.listing_position_short() : null
 					]
 						.filter(Boolean)
 						.join(' · ')}
@@ -1948,16 +1953,8 @@
 						{/if}
 					</div>
 					{#if listing.position_looked_up}
-						<p class="muted small position-note">
-							{m.listing_position_from_address()}
-							<a
-								href="https://www.openstreetmap.org/copyright"
-								target="_blank"
-								rel="noopener noreferrer"
-							>
-								{m.listing_position_data()}
-							</a>
-						</p>
+						<p class="muted small position-note">{m.listing_position_from_address()}</p>
+						{@render mapLink()}
 					{/if}
 					{#if placesOutside.length > 0}
 						<p class="places-outside">
@@ -1975,7 +1972,20 @@
 							</button>
 						</p>
 					{/if}
-					{@render mapLink()}
+					{#if listing.position_looked_up}
+						<p class="muted small position-credit">
+							© openrouteservice.org (HeiGIT).
+							<a
+								href="https://www.openstreetmap.org/copyright"
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								{m.listing_position_data()}
+							</a>
+						</p>
+					{:else}
+						{@render mapLink()}
+					{/if}
 				</Fold>
 				<Fold
 					id="travel"
@@ -2009,6 +2019,7 @@
 							saved={listing.facing}
 							detected={data.facingInText}
 							profile={data.surroundings}
+							estimated={listing.position_looked_up}
 						/>
 					</div>
 				</Fold>
@@ -3270,6 +3281,15 @@
 	.position-note,
 	.places-outside {
 		margin: 0.4rem 0 0;
+	}
+
+	/* A licence line: there to be found, not to compete with the actions. */
+	.position-credit {
+		margin: 0.6rem 0 0;
+	}
+
+	.position-credit a {
+		color: inherit;
 	}
 
 	.places-outside button {

@@ -6,9 +6,9 @@ Datumen är dagen funktionen kom till main.
 
 ## 2026-12-22 — Improved — Fler bostäder på kartan
 
-En bostad som kommer utan läge, oftast från Boio eller Stångåstaden, får nu sin plats från adressen.
+En bostad som kommer utan läge, oftast från Boio eller Stångåstaden, får nu ett läge som uppskattas från adressen.
 
-Då syns den på kartan, får restider och Om området, och avståndet räknas i poängen. Under kartan står det att platsen är hämtad från adressen. En ny bostad som då visar sig ligga utanför din radie döljs, men en ni har sparat eller sökt ligger kvar. Hittas inte rätt gata och husnummer får bostaden ingen plats, som förut.
+Då syns den på kartan, får restider och avsnittet Om området, och avståndet räknas i poängen. Läget kan bli fel, så appen säger att det är uppskattat, och Öppna i kartappen söker på adressen. Visar sig bostaden ligga utanför din radie ligger den kvar i listan, stämplad För långt bort, men du får ingen notis om den. Hittas inte rätt gata och husnummer får bostaden inget läge, som förut.
 
 Spec: 5, 7.8.
 

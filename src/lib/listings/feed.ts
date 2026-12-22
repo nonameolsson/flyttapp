@@ -70,13 +70,17 @@ export type FeedItem = {
 /**
  * Listings outside a hard filter (too expensive, too far away) are hidden
  * from the feed, but only while nobody has acted on them: a listing the
- * household saved or applied for must never drop out of sight.
+ * household saved or applied for must never drop out of sight. Nor does a
+ * distance counted from a looked-up position (spec 7.8) hide one, as the
+ * position may be wrong: the home keeps its "too far" stamp in the list.
  */
 export function autoHidden(
 	status: ListingStatusName,
-	result: Pick<ScoredListing, 'hidden'>
+	result: Pick<ScoredListing, 'hidden'>,
+	positionLookedUp = false
 ): ScoredListing['hidden'] {
-	return status === 'new' ? result.hidden : null;
+	if (status !== 'new' || (positionLookedUp && result.hidden === 'too_far')) return null;
+	return result.hidden;
 }
 
 export type Verdict = 'hidden_over_budget' | 'too_far' | 'over_budget' | 'strong_match';

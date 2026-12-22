@@ -1019,6 +1019,9 @@
 									<span class="away">{straightText(kmOf.get(listing.id)!)}</span> ·
 								{/if}
 								{facts(listing)}
+								{#if listing.position_looked_up}
+									· {m.listing_position_short()}
+								{/if}
 							</p>
 							{#if !large}{@render ways(listing)}{/if}
 						</div>

@@ -261,6 +261,17 @@ describe('the link to a maps app', () => {
 		expect(walk.searchParams.get('destination')).toBe('Storgatan 1, Simrishamn');
 	});
 
+	it('searches for the street, number and town of a looked-up home', () => {
+		const query = (address: string, area: string) =>
+			new URL(
+				externalMapUrl({ lat: 58.4, lng: 15.6, address, area, position_looked_up: true })!
+			).searchParams.get('query');
+		expect(query('Storgatan 1 A lgh 1102, 582 24 Linköping', 'Linköping')).toBe(
+			'Storgatan 1A, Linköping'
+		);
+		expect(query('Ryds Allé 1.111', 'Linköping')).toBe('Ryds Allé 1, Linköping');
+	});
+
 	it('falls back to the address and area', () => {
 		const url = new URL(
 			externalMapUrl({ lat: null, lng: null, address: 'Storgatan 1', area: 'Simrishamn' })!

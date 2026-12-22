@@ -318,6 +318,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   a fetch writes none and sets `listing.position_looked_up`; a source's own
   position always wins (`ingest_listings()`).
   `scripts/geocode/try-addresses.mjs` tries addresses with a key.
+  A looked-up position is a guess: pass it to `autoHidden()` (it never hides a
+  home), say `listing_position_short` where it counts, and give outside maps
+  links the listing itself (`externalMapUrl()` then searches by address).
 - `src/lib/surroundings.ts`: about the area (spec 7.18, issue #198): the
   Overpass query, what is saved per place and `areaProfile()`, the distances
   from one home; `src/lib/sun.ts` computes possible sun hours and
