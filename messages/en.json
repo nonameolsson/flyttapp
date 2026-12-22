@@ -34,6 +34,8 @@
 	"household_invite_send": "Send invitation",
 	"household_invite_sent": "The invitation was sent to {email}.",
 	"household_member_joined": "{email} has joined the household.",
+	"household_member_joined_emailed": "{email} has joined the household and got an email with a link to sign in.",
+	"household_member_joined_email_failed": "{email} has joined the household, but the email could not be sent. Ask them to sign in to Flyttapp with their email address.",
 	"household_rename_save": "Save name",
 	"household_seats": "{filled} of {max} seats",
 	"household_seat": "Seat",

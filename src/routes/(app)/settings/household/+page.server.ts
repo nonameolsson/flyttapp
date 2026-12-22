@@ -56,6 +56,7 @@ export const actions: Actions = {
 		const email = formText(await request.formData(), 'email').toLowerCase();
 		const result = await inviteMember(locals, email, url.origin);
 		if (!result.ok) return fail(result.status, { email, inviteError: result.message });
+		if (result.emailFailed) return { inviteWarning: result.message };
 		return { inviteSuccess: result.message };
 	},
 

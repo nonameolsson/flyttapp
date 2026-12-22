@@ -366,6 +366,8 @@
 		{/if}
 		{#if form && 'created' in form && form.created}
 			<p role="status" class="success">{form.created}</p>
+		{:else if form && 'createWarning' in form && form.createWarning}
+			<p role="alert" class="error">{form.createWarning}</p>
 		{/if}
 	</form>
 </section>

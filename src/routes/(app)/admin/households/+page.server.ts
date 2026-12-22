@@ -5,6 +5,7 @@ import { databaseErrorMessage } from '#lib/errors.ts';
 import { formText } from '#lib/form.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { requireAdmin } from '#lib/server/admin.ts';
+import { emailAddedMember } from '#lib/server/invite.ts';
 import { loadLandlords } from '#lib/server/landlords.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -48,7 +49,8 @@ export const actions: Actions = {
 			return fail(400, { values, createError: databaseErrorMessage(error?.message) });
 		}
 		if (data.result === 'joined') {
-			return { created: m.household_member_joined({ email }) };
+			const { message, emailFailed } = await emailAddedMember(email, url.origin);
+			return emailFailed ? { createWarning: message } : { created: message };
 		}
 
 		// A new person: Supabase sends the invitation email, and creating their

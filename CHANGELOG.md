@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Fixed — Mejl till den som läggs till i hushållet
+
+Lägger du till någon som har ett konto men aldrig har loggat in får hen nu ett mejl med en länk in i appen.
+
+Förut kom hen med i hushållet utan att få veta det. Går mejlet inte att skicka säger appen till, så att du kan be hen logga in själv.
+
+Spec: 7.1. Page: /settings/household.
+
 ## 2026-12-22 — Added — Notis när en sparad bostad ändras
 
 Du får en notis när en bostad ni har sparat får ny hyra eller nya datum, eller annonseras igen efter att ha varit borta.

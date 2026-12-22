@@ -438,7 +438,11 @@
 			</form>
 		{:else if data.step === 'invite'}
 			{#if other}
-				<p class="why">{m.onboarding_invite_member({ name: other.name })}</p>
+				{#if form && 'emailWarning' in form && form.emailWarning}
+					<p class="error" role="alert">{form.emailWarning}</p>
+				{:else}
+					<p class="why">{m.onboarding_invite_member({ name: other.name })}</p>
+				{/if}
 				<a class="button" href="{resolve('/onboarding')}?step=device">{m.onboarding_continue()}</a>
 				<!-- The household is full: nothing to skip, so only the way back. -->
 				{@render secondary(false)}

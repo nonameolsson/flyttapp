@@ -221,6 +221,9 @@
 		{/if}
 	</ol>
 
+	{#if form?.inviteWarning}
+		<p role="alert" class="error manifest-foot">{form.inviteWarning}</p>
+	{/if}
 	{#if form?.inviteSuccess && data.invitations.length === 0}
 		<p role="status" class="success manifest-foot">{form.inviteSuccess}</p>
 	{/if}

@@ -34,6 +34,8 @@
 	"household_invite_send": "Skicka inbjudan",
 	"household_invite_sent": "Inbjudan har skickats till {email}.",
 	"household_member_joined": "{email} är nu med i hushållet.",
+	"household_member_joined_emailed": "{email} är nu med i hushållet och har fått ett mejl med en länk för att logga in.",
+	"household_member_joined_email_failed": "{email} är nu med i hushållet, men mejlet kunde inte skickas. Be hen logga in på Flyttapp med sin e-postadress.",
 	"household_rename_save": "Spara namnet",
 	"household_seats": "{filled} av {max} platser",
 	"household_seat": "Plats",
