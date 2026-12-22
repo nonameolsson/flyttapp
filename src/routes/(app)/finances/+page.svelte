@@ -15,6 +15,7 @@
 	} from '#lib/finance/finance.ts';
 	import { employmentLabel, formatWhole } from '#lib/finance/summary.ts';
 	import '#lib/finance/finance.css';
+	import { travellingMark } from '#lib/motion/tab-mark.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { FinanceProfileRow } from '#lib/supabase/database.types.ts';
@@ -318,7 +319,12 @@
 		<h2 id="members-title">{m.finances_group_members()}</h2>
 		<p class="muted small never-note">{m.finances_never()}</p>
 		{#if switching && data.members.length > 1}
-			<div class="member-switch" role="group" aria-label={m.finances_group_members()}>
+			<div
+				class="member-switch"
+				role="group"
+				aria-label={m.finances_group_members()}
+				{@attach travellingMark}
+			>
 				{#each data.members as member (member.id)}
 					{@const missing = gaps.get(member.id)?.length ?? 0}
 					<button

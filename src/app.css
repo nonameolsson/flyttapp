@@ -834,9 +834,18 @@ a {
 	box-sizing: border-box;
 	height: var(--app-tabs-height);
 	line-height: 1.25rem;
+	position: relative;
 	padding: 0.65rem 0 0.6rem;
 	white-space: nowrap;
 	border-bottom: 3px solid transparent;
+	transition: color 160ms ease-out;
+}
+
+/* The open tab's mark. It travels here from the tab before (src/lib/motion/tab-mark.ts). */
+.app-header nav a::before {
+	content: '';
+	position: absolute;
+	inset: auto 0 -3px;
 }
 
 @media (hover: hover) {
@@ -847,15 +856,14 @@ a {
 
 .app-header nav a[data-active] {
 	color: var(--color-shell-text);
-	border-bottom-color: var(--color-shell-text);
+}
+
+.app-header nav a[data-active]::before {
+	border-top: 3px solid var(--color-shell-text);
 }
 
 /* News in the changelog the member has not seen: a small dot above the end
    of the tab's name. It takes no width, so the tabs still fit a phone. */
-.app-header nav a:has(.tab-new) {
-	position: relative;
-}
-
 .tab-new {
 	position: absolute;
 	top: 0.15rem;
@@ -1066,12 +1074,14 @@ a {
 		font-size: min(0.78rem, 4.5vw);
 		line-height: 1.2;
 		letter-spacing: 0.04em;
+		transition: color 160ms ease-out;
 	}
 
 	.tab-bar a[data-active] {
 		color: var(--color-shell-text);
 	}
 
+	/* The open tab's mark, which travels like the wide screen's. */
 	.tab-bar a::before {
 		content: '';
 		position: absolute;
@@ -1120,6 +1130,76 @@ a {
 
 	.tab-bar .tab-new {
 		right: 0;
+	}
+}
+
+/* The icon of the tab that opens answers the tap once, each with what it is:
+   the door swings, the pin lands, the wallet opens, the wheel turns a notch
+   and the tick is drawn (src/lib/nav/TabIcon.svelte). */
+@media (prefers-reduced-motion: no-preference) {
+	.tab-bar [data-arrived] .moving {
+		transform-box: fill-box;
+		/* The line keeps its weight while the shape is stretched. */
+		vector-effect: non-scaling-stroke;
+		/* In full: the minifier turns a shorthand without a name into none. */
+		animation-duration: 360ms;
+		animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+	}
+
+	.tab-bar [data-arrived] .door {
+		transform-origin: left;
+		animation-name: icon-door;
+		animation-duration: 480ms;
+	}
+
+	.tab-bar [data-arrived] .pin {
+		animation-name: icon-pin;
+	}
+
+	.tab-bar [data-arrived] .flap {
+		transform-origin: bottom;
+		animation-name: icon-flap;
+		animation-duration: 480ms;
+	}
+
+	.tab-bar [data-arrived] .wheel {
+		transform-origin: center;
+		animation-name: icon-wheel;
+	}
+
+	.tab-bar [data-arrived] .tick {
+		stroke-dasharray: 1;
+		animation-name: icon-tick;
+	}
+}
+
+@keyframes icon-door {
+	35% {
+		transform: scaleX(0.25);
+	}
+}
+
+@keyframes icon-pin {
+	from {
+		transform: translateY(-4px);
+	}
+}
+
+@keyframes icon-flap {
+	35% {
+		transform: scaleY(1.7);
+	}
+}
+
+@keyframes icon-wheel {
+	from {
+		transform: rotate(-45deg);
+	}
+}
+
+@keyframes icon-tick {
+	from {
+		stroke-dashoffset: 1;
 	}
 }
 
@@ -2134,6 +2214,15 @@ label.slider .muted {
 	font-size: 0.95rem;
 	letter-spacing: 0.08em;
 	line-height: 1.15;
+	position: relative;
+	transition: color 160ms ease-out;
+}
+
+/* The chosen view's mark, which travels like the main tabs'. */
+.feed-views button::before {
+	content: '';
+	position: absolute;
+	inset: auto 0 -2px;
 }
 
 @media (hover: hover) {
@@ -2144,7 +2233,10 @@ label.slider .muted {
 
 .feed-views button[aria-pressed='true'] {
 	color: var(--color-text);
-	border-bottom-color: var(--color-text);
+}
+
+.feed-views button[aria-pressed='true']::before {
+	border-top: 2px solid var(--color-text);
 }
 
 .view-count {
@@ -4803,6 +4895,31 @@ button.link.seat-action {
 	animation-duration: 120ms;
 }
 
+/* The tab rows show as they are, not as a picture that fades: the open tab's
+   mark is on its way while the page changes, and would be seen twice. On a
+   phone the header holds titles instead of tabs, and they do fade. */
+::view-transition-old(tab-bar),
+::view-transition-old(section-nav) {
+	animation: none;
+	opacity: 0;
+}
+
+::view-transition-new(tab-bar),
+::view-transition-new(section-nav) {
+	animation: none;
+}
+
+@media (min-width: 40rem) and (min-height: 28.01rem), (min-width: 40rem) and (pointer: fine) {
+	::view-transition-old(app-header) {
+		animation: none;
+		opacity: 0;
+	}
+
+	::view-transition-new(app-header) {
+		animation: none;
+	}
+}
+
 /* The page is always the whole screen: nothing to move or resize. */
 ::view-transition-group(root) {
 	animation: none;
@@ -4900,6 +5017,7 @@ button.link.seat-action {
 	/* On the way to or from a page without tabs the row drops out of the way:
 	   half faded, the page behind it would show through. */
 	::view-transition-old(tab-bar):only-child {
+		opacity: 1;
 		animation: bar-down 200ms cubic-bezier(0.32, 0.72, 0, 1) both;
 	}
 

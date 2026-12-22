@@ -16,6 +16,7 @@
 	import { rememberLandlordNames } from '#lib/listings/labels.ts';
 	import { moreToCome, pageMoves, pageShown, watchTaps } from '#lib/motion/at-rest.ts';
 	import { pageMove, type MoveBy, type MovePage } from '#lib/motion/page-transition.ts';
+	import { travellingMark } from '#lib/motion/tab-mark.ts';
 	import TabIcon, { type TabIconName } from '#lib/nav/TabIcon.svelte';
 	import {
 		historyIndex,
@@ -536,7 +537,12 @@
 			</form>
 		</div>
 	</div>
-	<nav aria-label={m.nav_label()} data-sveltekit-preload-code="eager" {@attach tabRow}>
+	<nav
+		aria-label={m.nav_label()}
+		data-sveltekit-preload-code="eager"
+		{@attach tabRow}
+		{@attach travellingMark}
+	>
 		{@render tabs()}
 	</nav>
 	{#if navigating.to}
@@ -561,6 +567,7 @@
 	aria-label={m.nav_label()}
 	data-sveltekit-preload-code="eager"
 	hidden={hidesTabs(page.route.id)}
+	{@attach travellingMark}
 >
 	{@render tabs()}
 </nav>
