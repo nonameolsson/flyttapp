@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 När du lägger till en annons räcker det att kopiera inlägget och trycka på Klistra in, så läses texten direkt.
 
-Blev läsningen fel tar Ångra läsningen dig tillbaka till det du hade innan. Ett fält du har tömt förblir tomt, även om du läser texten igen. Är sista dagen före den första säger formuläret till innan annonsen sparas. Ett inlägg du delar till appen läses nu av AI utan att du trycker på något.
+Klistra in en annan läser nästa inlägg som en ny bostad. Blev läsningen fel tar Ångra läsningen dig tillbaka, och det du själv har skrivit är kvar. Ett fält du har tömt förblir tomt, även om du läser texten igen. Är sista dagen före den första säger formuläret till direkt. Ett inlägg du delar till appen läses nu av AI utan att du trycker på något.
 
 Spec: 5. Page: /listings/new.
 

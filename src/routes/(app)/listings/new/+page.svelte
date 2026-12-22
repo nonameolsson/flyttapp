@@ -16,6 +16,7 @@
 		typeLabel
 	} from '#lib/listings/labels.ts';
 	import {
+		endsBeforeStart,
 		LISTING_FORM_ORDER,
 		type ListingFormErrors,
 		type ListingFormField
@@ -28,12 +29,15 @@
 		foundKeyFacts,
 		isUnset,
 		missingKeyFields,
-		PASTE_MAX_LENGTH
+		PASTE_MAX_LENGTH,
+		samePost
 	} from '#lib/listings/paste.ts';
 	import {
 		draftHasContent,
 		draftKey,
+		editedSince,
 		parseDraft,
+		withoutReading,
 		type ListingDraft
 	} from '#lib/listings/new-draft.ts';
 	import { StandingPosition } from '#lib/listings/position.svelte.ts';
@@ -103,6 +107,15 @@
 		Boolean(read?.contractAssumed) && current.contract_type === 'second_hand'
 	);
 	let place = $derived([current.address, current.area].filter((part) => part?.trim()).join(', '));
+	/** A year typed one figure at a time is a valid date on the way: 0002, 0020. */
+	const fullDate = (value: string | undefined) => (value ?? '') >= '1000';
+
+	// Told as soon as both dates are there, not only when a save is refused.
+	let periodWrong = $derived(
+		fullDate(current.available_from) &&
+			fullDate(current.available_to) &&
+			endsBeforeStart(current.available_from, current.available_to)
+	);
 	let facts = $derived.by(() => {
 		const contract = contractLabel[current.contract_type as ContractType]?.() ?? '';
 		const from = shownDate(current.available_from);
@@ -115,13 +128,15 @@
 				: contractAssumed
 					? m.new_listing_assumed({ value: contract })
 					: contract,
-			from && to
-				? m.new_listing_period({ from, to })
-				: from
-					? m.new_listing_period_from({ from })
-					: to
-						? m.new_listing_period_to({ to })
-						: '',
+			periodWrong
+				? ''
+				: from && to
+					? m.new_listing_period({ from, to })
+					: from
+						? m.new_listing_period_from({ from })
+						: to
+							? m.new_listing_period_to({ to })
+							: '',
 			closes ? m.new_listing_closes({ date: closes }) : ''
 		].filter((fact) => fact !== '');
 	});
@@ -145,16 +160,18 @@
 		restored = null;
 		photographed = false;
 		photoProblem = null;
-		photoUrl = null;
+		notePhoto = null;
 		photoLarge = false;
 		trouble = null;
-		pasteBlank = false;
 		typed = [];
 		cleared = [];
 		carried = null;
 		undoable = null;
 		readingUndone = false;
-		ownKept = false;
+		boxAtUndo = null;
+		ownKept = [];
+		startedFresh = false;
+		beforePaste = null;
 		pasteRefused = null;
 		position.clear();
 	}
@@ -269,27 +286,56 @@
 	}
 	let undoButton = $state<HTMLButtonElement>();
 
-	// The page as it was before the last reading, until something is changed after it.
-	let undoable = $state.raw<{ before: ListingDraft; photo: boolean } | null>(null);
+	// What the last reading replaced, to go back to, and what it put there: the
+	// difference from that is what the member has written since.
+	type Undo = {
+		before: ListingDraft;
+		photo: Blob | null;
+		discarded: ListingDraft | null;
+		after: { fields: Record<string, string>; box: string };
+	};
+	let undoable = $state.raw<Undo | null>(null);
 	let readingUndone = $state(false);
-	// The last reading left fields alone that the member had filled in or emptied.
-	let ownKept = $state(false);
+	// The text in the box when a reading was undone: no news to be read again.
+	let boxAtUndo = $state<string | null>(null);
+	// The member's own fields that the last reading, or undoing it, left alone.
+	let ownKept = $state.raw<string[]>([]);
+	// The last reading was of another post, so the changes to the one before went with it.
+	let startedFresh = $state(false);
 
-	/** Takes back the last reading; what the member had before it is there again. */
+	/** Takes back the last reading; what the member had before it, and wrote after it, is there. */
 	async function undoReading() {
 		if (!undoable || busy) return;
-		const { before, photo } = undoable;
+		const { before, photo, discarded: emptied, after } = undoable;
+		const now = currentDraft();
+		const draft = withoutReading(before, after.fields, now);
 		undoable = null;
 		dismissed = form;
 		kept = null;
 		trouble = null;
 		photoProblem = null;
-		if (photo) photoUrl = null;
+		pasteRefused = null;
+		notePhoto = photo;
+		ownKept = editedSince(after.fields, now);
+		startedFresh = false;
 		readingUndone = true;
-		// A position taken since then is not part of the reading.
-		await restore({ ...before, position: position.here });
+		await restore({
+			...draft,
+			box: sameText(now.box, after.box) ? draft.box : now.box,
+			// A position taken since then is not part of the reading.
+			position: position.here ?? draft.position
+		});
+		discarded = emptied;
+		boxAtUndo = boxText;
+		await tick();
 		// The button that was pressed is gone.
-		readButton?.focus({ preventScroll: true });
+		(readButton ?? pasteButton ?? pasteBox)?.focus({ preventScroll: true });
+		reveal(status);
+	}
+
+	/** Scrolls no further than it takes to see it, clear of the bars. */
+	function reveal(element: HTMLElement | undefined) {
+		element?.scrollIntoView({ block: 'nearest' });
 	}
 
 	// A photo of a note: the button opens the camera or the pictures, and the
@@ -305,10 +351,12 @@
 	let photographed = $state(false);
 	const position = new StandingPosition();
 	// The photo itself stays in this page's memory, to compare the reading with.
+	let notePhoto = $state.raw<Blob | null>(null);
 	let photoUrl = $state<string | null>(null);
 	let photoLarge = $state(false);
 	$effect(() => {
-		const address = photoUrl;
+		const address = notePhoto && URL.createObjectURL(notePhoto);
+		photoUrl = address;
 		return () => {
 			if (address) URL.revokeObjectURL(address);
 		};
@@ -358,7 +406,9 @@
 	const sameText = (a: string, b: string) =>
 		a.replace(/\r\n?/g, '\n').trim() === b.replace(/\r\n?/g, '\n').trim();
 	// The text in the box is no longer the one that was read.
-	let boxChanged = $derived(found && !sameText(boxText, pastedText));
+	let boxChanged = $derived(
+		found && boxText.trim() !== '' && boxText !== boxAtUndo && !sameText(boxText, pastedText)
+	);
 	// On a note, the number to call is worth a look while it hangs there.
 	let contacts = $derived(found ? findContacts(boxText) : []);
 	// The fields the member filled in themselves: no reading replaces them.
@@ -375,8 +425,6 @@
 	function boxEdited() {
 		if (!pasteBox) return;
 		boxText = pasteBox.value;
-		undoable = null;
-		pasteBlank = false;
 		pasteRefused = null;
 		const text = boxText.trim();
 		const field = document.getElementById('f-description');
@@ -403,43 +451,55 @@
 	};
 
 	let pasteBox = $state<HTMLTextAreaElement>();
-	let pasteBlank = $state(false);
+	let pasteButton = $state<HTMLButtonElement>();
+	let status = $state<HTMLElement>();
+	let problemSlip = $state<HTMLElement>();
 	let readButton = $state<HTMLButtonElement>();
 
-	// One tap for what was just copied. Not every browser lets a page read it.
-	let canPaste = $state(false);
+	// One tap for what was just copied. Not every browser lets a page read it;
+	// most do, so the button is there from the start and nothing moves for them.
+	let canPaste = $state(true);
 	onMount(() => (canPaste = typeof navigator.clipboard?.readText === 'function'));
 	let pasteRefused = $state<'empty' | 'denied' | null>(null);
+	// The page before the text in the box was pasted by the button, which undoing goes back to.
+	let beforePaste: { text: string; draft: ListingDraft } | null = null;
 	// Why there is no text to read; told above the box, clear of the keyboard.
 	let boxProblem = $derived.by(() => {
 		if (pasteRefused === 'denied') return m.new_listing_clipboard_denied();
 		if (pasteRefused === 'empty') return m.new_listing_clipboard_empty();
-		if (pasteBlank || (result && 'pasteEmpty' in result)) return m.new_listing_paste_empty();
+		if (result && 'pasteEmpty' in result) return m.new_listing_paste_empty();
+		if (read?.linkOnly && busy === null && !readingUndone) return m.new_listing_link_only();
 		return '';
+	});
+	// On a small phone it would otherwise be above the screen.
+	$effect(() => {
+		if (boxProblem !== '') reveal(problemSlip);
 	});
 
 	async function pasteAndRead() {
-		if (busy) return;
+		if (busy || !pasteBox) return;
 		pasteRefused = null;
-		pasteBlank = false;
+		const boxBefore = pasteBox.value;
 		let copied: string;
 		try {
 			copied = await navigator.clipboard.readText();
 		} catch {
 			pasteRefused = 'denied';
 			pasteBox?.focus();
+			await tick();
+			reveal(problemSlip);
 			return;
 		}
 		// Something else started, or was written, while the browser asked.
-		if (busy || !pasteBox || pasteBox.value.trim() !== '') return;
+		if (busy || !pasteBox || pasteBox.value !== boxBefore) return;
 		if (copied.trim() === '') {
 			pasteRefused = 'empty';
 			return;
 		}
+		const draft = currentDraft();
 		pasteBox.value = copied.slice(0, PASTE_MAX_LENGTH);
 		boxText = pasteBox.value;
-		// The paste button goes away now that there is a text.
-		readButton?.focus({ preventScroll: true });
+		beforePaste = { text: boxText, draft };
 		pasteForm?.requestSubmit();
 	}
 	let summary = $state<HTMLElement>();
@@ -451,20 +511,28 @@
 	let busy = $state<'parse' | 'photo' | 'save' | null>(null);
 	let errors = $derived<ListingFormErrors>((result && 'errors' in result && result.errors) || {});
 	let invalidFields = $derived(LISTING_FORM_ORDER.filter((field) => errors[field]));
+	// The same, but the dates are checked against each other as they stand now.
+	let shownErrors = $derived.by((): ListingFormErrors => {
+		const shown = { ...errors };
+		if (shown.available_to?.reason === 'before_start') delete shown.available_to;
+		if (periodWrong) shown.available_to ??= { reason: 'before_start' };
+		return shown;
+	});
+	let stillInvalid = $derived(invalidFields.filter((field) => shownErrors[field]));
 	// An address or a heading is enough, so together they are one thing to fix.
 	let needsEither = $derived(
 		errors.address?.reason === 'required' && errors.title?.reason === 'required'
 	);
 	let toFix = $derived(
 		needsEither
-			? invalidFields
+			? stillInvalid
 					.filter((field) => field !== 'title')
 					.map((field) => ({
 						field,
 						label:
 							field === 'address' ? m.new_listing_address_or_heading() : listingFieldLabel(field)
 					}))
-			: invalidFields.map((field) => ({ field, label: listingFieldLabel(field) }))
+			: stillInvalid.map((field) => ({ field, label: listingFieldLabel(field) }))
 	);
 	// What went wrong with the last request, told beside the button that sent it.
 	let trouble = $state<{ at: 'read' | 'summary' | 'form'; text: string } | null>(null);
@@ -561,7 +629,6 @@
 
 	/** Notes that the member changed a field, and whether they emptied it. */
 	function fieldEdited(name: string) {
-		undoable = null;
 		live = formSnapshot();
 		if (!name) return;
 		if (!typed.includes(name)) typed = [...typed, name];
@@ -572,24 +639,64 @@
 		}
 	}
 
+	/** What a reading starts from. */
+	type Start = {
+		/** The page to go back to when it is undone. */
+		before: ListingDraft;
+		/** The form as it was sent. */
+		sent: Record<string, string>;
+		photo: Blob | null;
+		/** It is a post about another home: nothing of the last one follows along. */
+		another: boolean;
+	};
+
 	/** Puts a finished reading in the form, unless the member saved in the meantime. */
 	async function showReading(
 		kind: 'parse' | 'photo',
-		before: ListingDraft,
+		{ before, sent, photo, another }: Start,
 		update: (options: { reset: boolean; navigate: boolean }) => Promise<void>
 	) {
-		const putBack = restoreTyped(before.fields, formSnapshot());
+		// With what was written while it was read, so that undoing keeps that too.
+		const now = currentDraft();
+		const start: ListingDraft = {
+			...now,
+			reading: before.reading,
+			box: kind === 'parse' ? before.box : now.box,
+			photographed: before.photographed
+		};
+		const putBack = restoreTyped(sent, now.fields);
 		readingUndone = false;
-		ownKept = typed.some((name) => cleared.includes(name) || !isUnset(name, before.fields[name]));
+		boxAtUndo = null;
+		startedFresh = false;
+		if (another) {
+			const written = (name: string) => sent[name] !== now.fields[name];
+			startedFresh = typed.some((name) => !written(name));
+			typed = typed.filter(written);
+			cleared = cleared.filter(written);
+			position.clear();
+			photographed = false;
+			notePhoto = null;
+		}
 		// Stay on a shared post's own address: moving on from it would clear the page.
 		await update({ reset: false, navigate: false });
 		await putBack();
 		live = formSnapshot();
 		boxText = pasteBox?.value ?? '';
 		carried = null;
+		beforePaste = null;
 		if (busy !== kind) return;
 		busy = null;
-		undoable = { before, photo: kind === 'photo' };
+		ownKept = typed.filter((name) => cleared.includes(name) || !isUnset(name, live?.[name]));
+		const replaced = LISTING_FORM_ORDER.some(
+			(name) => !isUnset(name, now.fields[name]) && live?.[name] !== now.fields[name]
+		);
+		// Nothing found and nothing replaced: there is nothing to take back.
+		undoable =
+			found || replaced
+				? { before: start, photo, discarded, after: { fields: live, box: boxText } }
+				: null;
+		// The form is no longer empty, as the slip says; undoing brings it back.
+		if (found) discarded = null;
 		// Never fold away a field the member is in.
 		const writing = document.activeElement?.id.startsWith('f-') ?? false;
 		entryOpen = !found || wide() || writing;
@@ -597,8 +704,13 @@
 		await tick();
 		// Show what was found, unless the member is busy in the form.
 		if (document.activeElement?.id.startsWith('f-')) return;
-		if (read?.linkOnly) askForText();
-		else summary?.scrollIntoView({ block: 'nearest' });
+		if (read?.linkOnly) {
+			askForText();
+			return;
+		}
+		reveal(summary);
+		// Where both do not fit, how it went comes first.
+		reveal(status);
 	}
 
 	/** Only a link came: empty the box and put the member in it, ready to paste. */
@@ -621,12 +733,20 @@
 		}
 		// The latest photo gave nothing: do not praise an earlier reading beside it.
 		if (photoProblem || busy === 'photo') return '';
-		if (readingUndone) return m.new_listing_reading_undone();
+		if (readingUndone) {
+			const own = ownKept.length > 0 ? ` ${m.new_listing_own_kept()}` : '';
+			return m.new_listing_reading_undone() + own;
+		}
 		if (!read) return '';
-		if (read.linkOnly) return m.new_listing_link_only();
+		// Told above the box, where the text is to go.
+		if (read.linkOnly) return '';
 		const failed = read.by === 'failed' ? `${m.new_listing_paste_ai_failed()} ` : '';
 		if (!found) return failed + m.new_listing_nothing_found();
-		const own = ownKept ? ` ${m.new_listing_own_kept()}` : '';
+		const own = startedFresh
+			? ` ${m.new_listing_started_fresh()}`
+			: ownKept.length > 0
+				? ` ${m.new_listing_own_kept()}`
+				: '';
 		if (failed) return failed + m.new_listing_check_closely() + own;
 		if (read.by === 'photo') return m.new_listing_photo_done() + own;
 		if (read.by === 'ai') return m.new_listing_paste_done_ai() + own;
@@ -634,11 +754,18 @@
 		return m.new_listing_paste_done() + own;
 	});
 
+	// The member's own fields, named beside what was read, unless named as missing there.
+	let keptFields = $derived(
+		readingUndone
+			? []
+			: LISTING_FORM_ORDER.filter((field) => ownKept.includes(field) && !missing.includes(field))
+	);
+
 	const value = (name: string, fallback = '') => values[name] ?? fallback;
 </script>
 
 {#snippet fieldError(field: ListingFormField)}
-	{@const error = errors[field]}
+	{@const error = shownErrors[field]}
 	<!-- Read once, as the field's description, not again as part of its label. -->
 	{#if error}<span class="field-error" id="e-{field}" aria-hidden="true">
 			{listingErrorText(error)}
@@ -723,6 +850,24 @@
 	</a>
 {/snippet}
 
+{#snippet pasteAction()}
+	<!-- Stays in its place while the text is read, so a second tap does nothing. -->
+	{#if canPaste}
+		<button
+			type="button"
+			class="paste"
+			class:secondary={boxText.trim() !== '' || found}
+			bind:this={pasteButton}
+			aria-disabled={busy !== null || undefined}
+			onclick={pasteAndRead}
+		>
+			{!found && (boxText.trim() === '' || busy !== null)
+				? m.new_listing_paste_clipboard()
+				: m.new_listing_paste_another()}
+		</button>
+	{/if}
+{/snippet}
+
 {#snippet saveLabel()}
 	{#if busy === 'save'}{m.new_listing_saving()}{:else if duplicate}{m.new_listing_save_anyway()}{:else}{m.new_listing_save()}{/if}
 {/snippet}
@@ -784,7 +929,6 @@
 					reading = controller;
 					photoProblem = null;
 					trouble = null;
-					pasteBlank = false;
 					pasteRefused = null;
 					const photo = await shrinkPhoto(file);
 					if (!photo) {
@@ -798,6 +942,7 @@
 					formData.set('photo', photo, 'photo.jpg');
 					addTyped(formData);
 					const before = currentDraft();
+					const start = { before, sent: before.fields, photo: notePhoto, another: false };
 					return async ({ result, update }) => {
 						if (reading !== controller) return;
 						if (result.type === 'failure' || result.type === 'error') {
@@ -811,10 +956,10 @@
 						}
 						if (result.type === 'success') {
 							photographed = true;
-							photoUrl = URL.createObjectURL(photo);
+							notePhoto = photo;
 							photoLarge = false;
 						}
-						await showReading('photo', before, update);
+						await showReading('photo', start, update);
 					};
 				}}
 			>
@@ -833,11 +978,12 @@
 					bind:this={libraryInput}
 					onchange={(event) => photoChosen(event.currentTarget)}
 				/>
-				<div class="photo-buttons">
+				<div class="photo-buttons ways">
+					{@render pasteAction()}
 					<button
 						type="button"
 						class="camera"
-						class:secondary={found}
+						class:secondary={canPaste || found}
 						aria-describedby="photo-note"
 						aria-disabled={busy !== null || undefined}
 						onclick={() => busy === null && cameraInput?.click()}
@@ -883,16 +1029,27 @@
 			bind:this={pasteForm}
 			use:enhance={({ formData, cancel, controller }) => {
 				if (busy) return cancel();
+				const text = pasteBox?.value ?? '';
+				if (text.trim() === '') return cancel();
 				pasteRefused = null;
-				// Nothing to read: say so here, and leave the form as it is.
-				pasteBlank = pasteBox?.value.trim() === '';
-				if (pasteBlank) return cancel();
+				const pasted = beforePaste?.text === text ? beforePaste.draft : null;
+				// "Paste another" says so itself; a text put in the box by hand has to tell.
+				const another =
+					read !== null &&
+					!read.linkOnly &&
+					(pasted ? !sameText(text, read.pasted) : !samePost(text, read.pasted));
 				busy = 'parse';
 				reading = controller;
 				photoProblem = null;
 				trouble = null;
-				addTyped(formData);
-				const before = currentDraft();
+				if (!another) addTyped(formData);
+				const start = {
+					before: pasted ?? currentDraft(),
+					sent: formSnapshot(),
+					photo: notePhoto,
+					another
+				};
+				void tick().then(() => reveal(status));
 				return async ({ result, update }) => {
 					if (result.type === 'error') {
 						// No reception: update() would replace the page, and with it everything here.
@@ -901,7 +1058,7 @@
 						trouble = { at: 'read', text: m.new_listing_not_read() };
 						return;
 					}
-					await showReading('parse', before, update);
+					await showReading('parse', start, update);
 				};
 			}}
 		>
@@ -911,25 +1068,11 @@
 			{#if read?.linkOnly}
 				<input type="hidden" name="pending_url" value={read.values.url} />
 			{/if}
+			{#if !data.ai && canPaste}<div class="photo-buttons ways">{@render pasteAction()}</div>{/if}
 			<!-- Above the box, so a phone's keyboard does not cover it. -->
-			<p
-				role="status"
-				id="read-status"
-				class="read-status"
-				class:success={busy !== 'parse' &&
-					found &&
-					!readingUndone &&
-					read?.by !== 'failed' &&
-					readStatus !== ''}
-				class:warning={busy !== 'parse' &&
-					read !== null &&
-					!found &&
-					!readingUndone &&
-					readStatus !== ''}
-			>
-				{readStatus}
-			</p>
-			{#if boxProblem}<p class="warning" role="alert" id="box-problem">{boxProblem}</p>{/if}
+			{#if boxProblem}<p class="warning" role="alert" id="box-problem" bind:this={problemSlip}>
+					{boxProblem}
+				</p>{/if}
 			{#if photoUrl}
 				<button
 					type="button"
@@ -947,47 +1090,56 @@
 				<textarea
 					name="pasted"
 					bind:this={pasteBox}
-					rows={found && read?.by !== 'photo' ? 2 : 6}
+					rows={found ? (read?.by === 'photo' ? 6 : 2) : 3}
 					maxlength="20000"
 					value={pastedText}
 					oninput={boxEdited}
 					aria-describedby={boxProblem
 						? 'box-problem'
-						: read?.linkOnly
-							? 'read-status'
-							: data.ai && !read
-								? 'photo-note'
-								: undefined}></textarea>
+						: data.ai && !read
+							? 'photo-note'
+							: undefined}></textarea>
 			</label>
 			<p role="status" class="muted small box-changed">
 				{#if boxChanged}{m.new_listing_box_changed()}{/if}
 			</p>
-			<div class="photo-buttons">
-				{#if canPaste && boxText.trim() === ''}
+			<div class="photo-buttons read-buttons">
+				<!-- The status below says that it is reading; the button keeps its name. -->
+				{#if boxText.trim() !== ''}
 					<button
-						type="button"
-						class:secondary={data.ai || found}
+						type="submit"
+						bind:this={readButton}
+						class:secondary={found}
 						aria-disabled={busy !== null || undefined}
-						onclick={pasteAndRead}
 					>
-						{m.new_listing_paste_clipboard()}
+						{found ? m.new_listing_paste_again() : m.new_listing_paste_button()}
 					</button>
 				{/if}
-				<!-- The status above says that it is reading; the button keeps its name. -->
-				<button
-					type="submit"
-					bind:this={readButton}
-					class:secondary={found || boxText.trim() === ''}
-					aria-disabled={busy !== null || undefined}
-				>
-					{found ? m.new_listing_paste_again() : m.new_listing_paste_button()}
-				</button>
 				{#if undoable && busy === null}
 					<button type="button" class="secondary" onclick={undoReading}>
 						{m.new_listing_reading_undo()}
 					</button>
 				{/if}
 			</div>
+			<!-- Under the box, which therefore stays where it is, and next to what was found. -->
+			<p
+				role="status"
+				id="read-status"
+				class="read-status"
+				bind:this={status}
+				class:success={busy !== 'parse' &&
+					found &&
+					!readingUndone &&
+					read?.by !== 'failed' &&
+					readStatus !== ''}
+				class:warning={busy !== 'parse' &&
+					read !== null &&
+					!found &&
+					!readingUndone &&
+					readStatus !== ''}
+			>
+				{readStatus}
+			</p>
 			{@render troubleAt('read')}
 		</form>
 		{#if found}
@@ -1003,6 +1155,20 @@
 				</dl>
 				{#if place}<p class="summary-place">{place}</p>{/if}
 				{#if facts.length > 0}<p>{facts.join(' · ')}</p>{/if}
+				{#if periodWrong}
+					<p class="warning">
+						{m.listing_error_before_start()}
+						{@render fieldLink('available_to', m.new_listing_available_to())}
+					</p>
+				{/if}
+				{#if keptFields.length > 0}
+					<p id="kept-title" class="muted missing-title">{m.new_listing_kept_title()}</p>
+					<ul class="missing-fields" aria-labelledby="kept-title">
+						{#each keptFields as field (field)}
+							<li>{@render fieldLink(field, listingFieldLabel(field))}</li>
+						{/each}
+					</ul>
+				{/if}
 				{#each contacts as contact (contact)}
 					<p class="summary-contact">
 						{m.new_listing_contact({ contact })}
@@ -1024,6 +1190,7 @@
 					type="submit"
 					form="listing-form"
 					bind:this={summarySave}
+					class:secondary={entryOpen}
 					aria-disabled={busy === 'save' || undefined}
 				>
 					{@render saveLabel()}
@@ -1033,6 +1200,7 @@
 		<details>
 			<summary>{m.new_listing_quick_title()}</summary>
 			{#if os === 'ios'}
+				<p>{m.new_listing_ios_first()}</p>
 				<p>{m.new_listing_ios_intro()}</p>
 				{#if PUBLIC_IOS_SHORTCUT_URL}
 					<!-- An iCloud link, outside the app. -->
@@ -1412,8 +1580,8 @@
 										name="available_to"
 										defaultValue={value('available_to')}
 										id="f-available_to"
-										aria-invalid={errors.available_to ? 'true' : undefined}
-										aria-describedby={errors.available_to ? 'e-available_to' : undefined}
+										aria-invalid={shownErrors.available_to ? 'true' : undefined}
+										aria-describedby={shownErrors.available_to ? 'e-available_to' : undefined}
 									/>
 									{@render fieldError('available_to')}
 								</label>
@@ -1596,13 +1764,25 @@
 		margin-block: 0.4rem 0;
 	}
 
-	/* The main way in on a phone: the whole width, under the thumb. */
-	.photo-buttons .camera {
-		flex: 1 0 100%;
+	/* The ways in: the first one the whole width, under the thumb, the rest share a row. */
+	.ways > * {
+		flex: 1 1 auto;
+	}
+
+	.ways > :first-child:nth-last-child(n + 3) {
+		flex-basis: 100%;
+	}
+
+	.read-buttons:not(:has(button)) {
+		display: none;
 	}
 
 	.photo-lines {
 		display: grid;
+	}
+
+	.photo-lines:not(:has(> :not(:empty))) {
+		display: none;
 	}
 
 	.photo-lines > * {
@@ -1630,14 +1810,15 @@
 		.photo-buttons .camera {
 			display: none;
 		}
+
+		.ways > *,
+		.ways > :first-child:nth-last-child(n + 3) {
+			flex: 0 1 auto;
+		}
 	}
 
 	.read-status {
 		margin-block: 0;
-	}
-
-	.read-status:not(:empty) {
-		margin-bottom: 0.75rem;
 	}
 
 	/* What was read, on its own piece of the card above the full form. */

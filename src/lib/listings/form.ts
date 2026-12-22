@@ -68,6 +68,15 @@ const TRAILING_UNIT = /(?::-|kr|sek|kvm|m2|m²)?(?:\/(?:mån(?:ad)?|month))?$/i;
 // A web address without https://: a domain name, then perhaps a path.
 const BARE_LINK = /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/?#]\S*)?$/i;
 
+/** Whether a let ends before it starts. The dates are YYYY-MM-DD, so they compare as text. */
+export function endsBeforeStart(
+	from: string | null | undefined,
+	to: string | null | undefined
+): boolean {
+	// One day is a let too.
+	return Boolean(from && to && to < from);
+}
+
 export type ParsedListingForm =
 	| {
 			ok: true;
@@ -196,12 +205,7 @@ export function parseListingForm(form: FormData): ParsedListingForm {
 		...parsePosition(form)
 	};
 
-	// Dates are YYYY-MM-DD, so they compare as text. One day is a let too.
-	if (
-		listing.available_from &&
-		listing.available_to &&
-		listing.available_to < listing.available_from
-	) {
+	if (endsBeforeStart(listing.available_from, listing.available_to)) {
 		errors.available_to = { reason: 'before_start' };
 	}
 

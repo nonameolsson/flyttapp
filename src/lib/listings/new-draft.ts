@@ -2,6 +2,7 @@
 // a closed app or lost reception does not throw it away (spec 5). Pure; the
 // page src/routes/(app)/listings/new/ reads and writes the storage.
 import { z } from 'zod';
+import { isUnset } from './paste.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KEPT_DAYS = 7;
@@ -62,6 +63,37 @@ export function draftHasContent(draft: ListingDraft): boolean {
 				value.trim() !== '' && NOT_CONTENT[name] !== null && NOT_CONTENT[name] !== value
 		)
 	);
+}
+
+/**
+ * The fields the member filled in after a reading put `after` in the form. One
+ * they emptied is not among them: without the reading there is nothing to empty.
+ */
+export function editedSince(
+	after: Record<string, string>,
+	now: Pick<ListingDraft, 'fields' | 'typed'>
+): string[] {
+	return now.typed.filter(
+		(name) => now.fields[name] !== after[name] && !isUnset(name, now.fields[name])
+	);
+}
+
+/** The page as it was `before` a reading, with what the member wrote after it kept. */
+export function withoutReading(
+	before: ListingDraft,
+	after: Record<string, string>,
+	now: ListingDraft
+): ListingDraft {
+	const edited = editedSince(after, now);
+	return {
+		...before,
+		fields: {
+			...before.fields,
+			...Object.fromEntries(edited.map((name) => [name, now.fields[name]]))
+		},
+		typed: [...new Set([...before.typed, ...edited])],
+		cleared: before.cleared.filter((name) => !edited.includes(name))
+	};
 }
 
 /** The kept draft, or null when there is none, it is too old or it does not fit any more. */

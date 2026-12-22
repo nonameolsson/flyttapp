@@ -235,6 +235,24 @@ export function mergePasteValues(
 	return merged;
 }
 
+/** Words that tell one post from another: anything with a figure, or of some length. */
+function tellingWords(text: string): Set<string> {
+	const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+	return new Set(words.filter((word) => word.length >= 4 || /\p{N}/u.test(word)));
+}
+
+/**
+ * Whether two texts are the same post, one of them corrected or longer, rather
+ * than posts about two homes: at least half of the shorter one is in the other.
+ * Unsure, for want of words, counts as the same, which keeps what was typed.
+ */
+export function samePost(a: string, b: string): boolean {
+	const [short, long] = [tellingWords(a), tellingWords(b)].sort((x, y) => x.size - y.size);
+	if (short.size === 0) return true;
+	const common = [...short].filter((word) => long.has(word)).length;
+	return common / short.size >= 0.5;
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**

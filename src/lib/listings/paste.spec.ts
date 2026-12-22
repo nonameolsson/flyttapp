@@ -13,6 +13,7 @@ import {
 	pasteFormValues,
 	postArea,
 	postTitle,
+	samePost,
 	sharedListing,
 	withPendingLink,
 	worthReading
@@ -343,5 +344,25 @@ describe('bookmarkletHref', () => {
 		const href = bookmarkletHref('https://flyttapp.example');
 		expect(href.startsWith('javascript:')).toBe(true);
 		expect(href).toContain('"https://flyttapp.example/listings/new"');
+	});
+});
+
+describe('samePost', () => {
+	const post =
+		'Fin tvåa på Påhittade gatan 3, Exempelstad. 55 kvm, hyra 6500 kr/mån, ledig 1 mars.';
+
+	it('knows a corrected or longer text as the same post', () => {
+		expect(samePost(post, post.replace('6500', '6800'))).toBe(true);
+		expect(samePost(post, `${post} Ring Test Testsson för visning, husdjur är tillåtna.`)).toBe(
+			true
+		);
+	});
+
+	it('tells a post about another home apart', () => {
+		expect(samePost(post, 'Trea på Testgatan 9, 70 kvm med balkong, hyra 8000 kr/mån')).toBe(false);
+	});
+
+	it('takes texts without telling words as the same', () => {
+		expect(samePost(post, 'en ny')).toBe(true);
 	});
 });
