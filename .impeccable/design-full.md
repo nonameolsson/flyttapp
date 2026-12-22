@@ -236,7 +236,7 @@ On a phone (under 40rem, or on its side: a low touch screen) the same header is 
 
 ### Notification list
 
-The doorbell (`InboxLink.svelte`) is a 24px line bell in shell muted, shell text when something is unread or the list is open; its count is a small 3px tag in the action colour with a carbon-type figure (at most "9+") and a 2px shell border. The list (`/notifications`) groups notices by day under label-caps headings over a dashed perforation. Each notice is a stock slip: the time typed in carbon behind a dashed perforation, the title in condensed caps, the body muted. Unread slips carry the full keyline and a "Ny" stamp; the whole slip is the tap target.
+The doorbell (`InboxLink.svelte`) is a 24px line bell in shell muted, shell text when something is unread or the list is open; its count is a small 3px tag in the action colour with a carbon-type figure (at most "9+") and a 2px shell border, beside the bell's shoulder so it does not hide the bell. The list (`/notifications`) has its settings link beside the heading and groups notices by day under label-caps headings over a dashed perforation. Each notice is a stock slip: the time typed in carbon behind a dashed perforation, the title in condensed caps, the body muted. Unread slips carry the full keyline and a "Ny" stamp; the whole slip is the tap target.
 
 ### Cards and fieldsets
 
@@ -285,6 +285,7 @@ Small, once, and only to acknowledge something or to show where you went. Arriva
 
 - **Door opens:** 900ms, after a link is sent or on the way in after a password (the redirect waits 800ms).
 - **Saved:** the key tag swings on its hole (700ms, ±1.6deg, `cubic-bezier(0.16, 1, 0.3, 1)`) and the logo's window lights.
+- **Swipe:** on a touch screen the feed's key tag follows the finger sideways (right saves, or shows again in Hidden; left hides). The space it leaves says what letting go will do: dashed keyline and muted label until a third of the tag's width (72 to 128px), then filled, action colour to the right and accent to the left (in dark mode a quiet border-coloured fill, since the accent there is amber). A quick flick counts from 56px. Let go early and the tag returns (220ms); a tag that leaves the list goes on out (160ms). Under reduced motion it still follows the finger, but nothing plays after it. A side with nothing to do gives at most 10px. When a tag leaves the list, the ones below glide up (160ms, `src/lib/motion/close-up.ts`).
 - **Stamp lands:** "Ny" and "Bra matchning" stamps on new listings land once per tab (320ms, scale 1.35 to 1; `src/lib/motion/land-once.ts`), not again when you come back to the feed.
 
 ## Do's and Don'ts

@@ -7,6 +7,7 @@
 	import { dropKeptReplies } from '#lib/listings/reply.ts';
 	import { forgetOpened } from '#lib/nav/opened-from.ts';
 	import { forgetTabPlaces } from '#lib/nav/tab-places.ts';
+	import { showAppBadge } from '#lib/notifications/app-badge.ts';
 	import { dropKeptViewings } from '#lib/viewing.ts';
 	import { dropKeptPhotos } from '#lib/viewing/kept-photos.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -26,6 +27,8 @@
 	onMount(() => {
 		forgetOpened();
 		forgetTabPlaces();
+		// So does the number on the app's icon.
+		void showAppBadge(0);
 		try {
 			dropKeptReplies(localStorage, 'all');
 			dropKeptImpressions(localStorage, 'all');

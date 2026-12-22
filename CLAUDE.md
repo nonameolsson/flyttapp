@@ -177,7 +177,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   alert and reminder that reaches a device is also saved in the
   `notification` table (`src/lib/server/notifications.ts`, pruned after 90
   days by the hourly run); the header's doorbell (`InboxLink.svelte`) shows
-  the unread count and can move elsewhere on its own.
+  the unread count and can move elsewhere on its own. The same count is the
+  number on the app's icon (`app-badge.ts`): `unread.svelte.ts` holds it in the
+  browser and asks again when the app comes back on screen and at most once a minute while
+  moving between pages, and a push carries
+  it to the service worker (`unread`, the last argument of `deliver()`, from
+  `unreadWith()`; pass it from every new sender).
 - `src/lib/reminders.ts`: which reminders are due for whom (before a last
   application day or a viewing, after days in Saved, a removed listing) and
   their text (spec 7.7); `src/lib/server/reminders.ts` sends them after the
@@ -415,6 +420,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `factor-detail.ts` writes the listing page's score lines (the home's value
   beside the member's wish). The status history is append-only except for
   `undo_listing_status()`, behind the listing page's undo slip.
+  `swipe.ts` lets the feed's tags be swiped (right saves, left hides; touch
+  only): it submits the tag's own forms, so undo and failures stay shared.
   Show a listing's small photo with `ListingPhoto.svelte`: `thumbnail()` in
   `images.ts` asks Vercel's image service for hosts in `image-service.ts`
   (also read by `vite.config.ts`), with the original as the fallback.

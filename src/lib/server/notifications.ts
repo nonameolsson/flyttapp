@@ -33,6 +33,33 @@ export async function recordNotifications(
 	if (error) console.error('Recording notifications failed', error);
 }
 
+/** How many notifications a member has not read, or null when it cannot be said. */
+export async function countUnread(
+	supabase: SupabaseClient<Database>,
+	userId: string
+): Promise<number | null> {
+	const { count, error } = await supabase
+		.from('notification')
+		.select('id', { count: 'exact', head: true })
+		.eq('user_id', userId)
+		.is('read_at', null);
+	if (error) console.error('Counting unread notifications failed', error.message);
+	return error ? null : count;
+}
+
+/**
+ * The member's unread count once these notices are in their list, which is
+ * after a device has received them (`recordNotifications()`).
+ */
+export async function unreadWith(
+	admin: SupabaseClient<Database>,
+	userId: string,
+	notices: Notice[]
+): Promise<number | null> {
+	const unread = await countUnread(admin, userId);
+	return unread === null ? null : unread + notices.length;
+}
+
 /** Deletes notifications older than the retention period. */
 export async function pruneNotifications(
 	admin: SupabaseClient<Database>,

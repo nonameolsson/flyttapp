@@ -42,6 +42,7 @@
 		onmissing: () => void;
 		onsaved: (item: FeedItem) => void;
 		onhidden: (item: FeedItem) => void;
+		onshown: (item: FeedItem) => void;
 		/** A save or hide was taken back. */
 		onfailed: (id: string) => void;
 	};
@@ -63,6 +64,7 @@
 		onmissing,
 		onsaved,
 		onhidden,
+		onshown,
 		onfailed
 	}: Props = $props();
 
@@ -203,6 +205,7 @@
 											: (selectedItem?.listing.id ?? ''))}
 								onsaved={() => onsaved(selectedItem)}
 								onhidden={() => onhidden(selectedItem)}
+								onshown={() => onshown(selectedItem)}
 								{onfailed}
 							/>
 						{/key}
