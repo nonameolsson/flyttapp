@@ -94,7 +94,7 @@ describe('digestNotice', () => {
 		expect(notice.title).toBe('2 nya bostäder sedan i går');
 		expect(notice.body.split('\n')).toHaveLength(2);
 		expect(notice.body.replace(/[\u00a0\u202f]/g, ' ').split('\n')[0]).toMatch(
-			/^\d+ · 8 000 kr\/mån · 3 rum · Simrishamn$/
+			/^\d+ · Exempelgatan [\w-]+, Simrishamn · 8 000 kr\/mån · 3 rum$/
 		);
 		expect(notice).toMatchObject({
 			url: `/?new=${UUIDS[0]},${UUIDS[1]}`,

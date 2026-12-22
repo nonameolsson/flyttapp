@@ -1081,8 +1081,9 @@ export type Database = {
 					url: string;
 					created_at?: string;
 					read_at?: string | null;
+					opened_at?: string | null;
 				};
-				Update: { read_at?: string | null };
+				Update: { read_at?: string | null; opened_at?: string | null };
 				Relationships: [
 					{
 						foreignKeyName: 'notification_listing_id_fkey';
@@ -1714,7 +1715,10 @@ export type NotificationRow = {
 	body: string;
 	url: string;
 	created_at: string;
+	/** Seen in the list, or opened. */
 	read_at: string | null;
+	/** It, or the page it leads to, was opened (spec 7.4). */
+	opened_at: string | null;
 };
 
 /** One entry of public.pending_reminders(): a member and the listings that may need a reminder. */
