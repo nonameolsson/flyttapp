@@ -18,6 +18,7 @@ import {
 	type ViewingRow,
 	type ViewingState
 } from '#lib/viewing.ts';
+import type { ViewingPhoto } from '#lib/viewing/photo.ts';
 
 type Answer = { ok: true } | { ok: false; problem?: ViewingProblem; theirs?: OtherAnswer };
 
@@ -28,6 +29,7 @@ type Options = {
 	key: string;
 	rows: ViewingRow[];
 	notes: ViewingNote[];
+	photos: ViewingPhoto[];
 };
 
 const TYPING_MS = 800;
@@ -51,6 +53,8 @@ export class ViewingSync {
 	pending = $state<Pending>(nothingPending());
 	/** The listing's notes, both members', oldest first. */
 	notes = $state<ViewingNote[]>([]);
+	/** The photos on the server, both members', oldest first. */
+	photos = $state<ViewingPhoto[]>([]);
 	/** How many notes this member has saved in this visit. */
 	savedNotes = $state(0);
 	sending = $state(false);
@@ -75,6 +79,7 @@ export class ViewingSync {
 		this.#options = options;
 		this.rows = options.rows;
 		this.notes = options.notes;
+		this.photos = options.photos;
 	}
 
 	get count(): number {
@@ -332,9 +337,21 @@ export class ViewingSync {
 		}
 	}
 
-	#show({ rows, notes }: ViewingState) {
+	/** A photo was saved or removed beside this queue: no older read may undo it. */
+	photoSaved(photo: ViewingPhoto) {
+		this.#version += 1;
+		if (!this.photos.some(({ id }) => id === photo.id)) this.photos.push(photo);
+	}
+
+	photoRemoved(id: string) {
+		this.#version += 1;
+		this.photos = this.photos.filter((photo) => photo.id !== id);
+	}
+
+	#show({ rows, notes, photos }: ViewingState) {
 		this.rows = rows;
 		this.notes = notes;
+		this.photos = photos;
 	}
 
 	/**

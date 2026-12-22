@@ -3,6 +3,7 @@ import { error, json } from '@sveltejs/kit';
 import { FETCH_SECRET } from '$app/env/private';
 import { createCallBudget } from '#lib/server/ai.ts';
 import { JOB_RUN_RETENTION_DAYS, recordStage } from '#lib/server/job-runs.ts';
+import { removeQueuedPhotoFiles } from '#lib/server/viewing-photos.ts';
 import { pruneNotifications } from '#lib/server/notifications.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
 import {
@@ -98,6 +99,8 @@ export const POST: RequestHandler = async ({ request, url }) => {
 		if (error) console.error('Pruning job runs failed', error.message);
 		return { ...notifications, jobRuns: count ?? 0 };
 	});
+	// The files of removed photos: a deleted listing or household queues them.
+	const viewingPhotos = await stage('viewing_photos', () => removeQueuedPhotoFiles(admin));
 	// Different services, and nothing waits for either: side by side.
 	const [summaries, surroundings] = await Promise.all([
 		stage('summaries', () => runSummaries(admin, startedAt + LAST_STAGES_UNTIL_MS, aiBudget)),
@@ -115,6 +118,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 			vacancyPages,
 			places,
 			conditions,
+			viewingPhotos,
 			summaries,
 			surroundings
 		},

@@ -1,3 +1,4 @@
+import type { ViewingPhoto } from '#lib/viewing/photo.ts';
 import { hasPersonnummer } from '#lib/finance/finance.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { distanceKm } from '#lib/scoring.ts';
@@ -46,6 +47,11 @@ export const checkLabel: Record<CheckItem, () => string> = {
 	noise: () => m.viewing_item_noise()
 };
 
+/** An item's name: a standard check's in the reader's language, and otherwise its own text. */
+export function itemLabel(item: string): string {
+	return Object.hasOwn(checkLabel, item) ? checkLabel[item as CheckItem]() : item;
+}
+
 export const MAX_ITEM_CHARS = 300;
 export const MAX_ANSWER_CHARS = 500;
 export const MAX_NOTE_CHARS = 5000;
@@ -70,7 +76,7 @@ export type ViewingNote = {
 };
 
 /** What both phones show: the page's endpoint answers with it. */
-export type ViewingState = { rows: ViewingRow[]; notes: ViewingNote[] };
+export type ViewingState = { rows: ViewingRow[]; notes: ViewingNote[]; photos: ViewingPhoto[] };
 
 /** A point worth asking from the listing's AI summary: stored by `item`, shown as `text`. */
 export type ViewingFlag = { item: string; text: string; quote: string | null };
@@ -195,6 +201,12 @@ export function sameItem(items: readonly ViewingItem[], text: string): ViewingIt
 export function textProblem(text: string, max: number): ViewingProblem | null {
 	if (text.trim().length > max) return 'invalid';
 	return hasPersonnummer(text) ? 'personnummer' : null;
+}
+
+/** The check a posted photo was taken for, or null: a photo is saved either way. */
+export function parsePhotoItem(raw: unknown): string | null {
+	const item = typeof raw === 'string' ? raw.trim() : '';
+	return item && !textProblem(item, MAX_ITEM_CHARS) ? item : null;
 }
 
 /** One change as the page posts it. */

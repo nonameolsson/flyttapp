@@ -31,7 +31,7 @@ const PATTERNS: [StageErrorKind, RegExp][] = [
 	],
 	[
 		'database',
-		/\b(Loading|Saving|Counting|Pruning) [\w ]+ failed\b|permission denied|PGRST\d+|42P01|42883/
+		/\b(Loading|Saving|Counting|Pruning|Removing) [\w ]+ failed\b|permission denied|PGRST\d+|42P01|42883/
 	]
 ];
 
@@ -46,6 +46,7 @@ const STAGE_SERVICE: Record<JobStage, StageService | null> = {
 	move_reminders: 'push',
 	vacancy_pages: 'landlord',
 	prune_notifications: null,
+	viewing_photos: null,
 	summaries: 'anthropic',
 	surroundings: 'overpass'
 };
@@ -85,6 +86,7 @@ export const stageLabel: Record<JobStage, () => string> = {
 	move_reminders: m.admin_stage_move_reminders,
 	vacancy_pages: m.admin_stage_vacancy_pages,
 	prune_notifications: m.admin_stage_prune_notifications,
+	viewing_photos: m.admin_stage_viewing_photos,
 	summaries: m.admin_stage_summaries,
 	surroundings: m.admin_stage_surroundings
 };

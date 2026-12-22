@@ -1,0 +1,85 @@
+// Photos not sent yet, kept in the browser's database: a photo taken through
+// the page is nowhere else, not even in the phone's own library. The rest of
+// a viewing's unsaved changes are in localStorage (viewing.ts), which has no
+// room for pictures. Every function throws when the browser keeps nothing
+// (private mode), and the callers go on without.
+
+export type KeptPhoto = {
+	id: string;
+	userId: string;
+	listingId: string;
+	at: number;
+	/** Bytes rather than a Blob, which Safari has lost between visits. */
+	photo: ArrayBuffer;
+	small: ArrayBuffer;
+	/** The check it was taken for. */
+	item: string | null;
+	/** The listing had no room for it: opening the checklist is not enough to send it. */
+	full?: true;
+};
+
+const DATABASE = 'flyttapp-viewing-photos';
+const STORE = 'photos';
+/** As long as the other unsaved changes. */
+const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+
+function open(): Promise<IDBDatabase> {
+	return new Promise((resolve, reject) => {
+		const request = indexedDB.open(DATABASE, 1);
+		request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: 'id' });
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => reject(request.error ?? new Error('Not opened'));
+	});
+}
+
+async function run<T>(
+	mode: IDBTransactionMode,
+	work: (store: IDBObjectStore) => IDBRequest<T>
+): Promise<T> {
+	const database = await open();
+	try {
+		return await new Promise((resolve, reject) => {
+			const transaction = database.transaction(STORE, mode);
+			const request = work(transaction.objectStore(STORE));
+			transaction.oncomplete = () => resolve(request.result);
+			transaction.onerror = transaction.onabort = () =>
+				reject(transaction.error ?? new Error('Not saved'));
+		});
+	} finally {
+		database.close();
+	}
+}
+
+const getAll = (store: IDBObjectStore) => store.getAll() as IDBRequest<KeptPhoto[]>;
+
+export async function keepPhoto(photo: KeptPhoto): Promise<void> {
+	await run('readwrite', (store) => store.put(photo));
+}
+
+/** Notes that the listing had no room for a kept photo, for the feed to say. */
+export async function markKeptPhotoFull(id: string): Promise<void> {
+	const kept = await run('readonly', (store) => store.get(id) as IDBRequest<KeptPhoto | undefined>);
+	if (kept && !kept.full) await keepPhoto({ ...kept, full: true });
+}
+
+export async function dropKeptPhoto(id: string): Promise<void> {
+	await run('readwrite', (store) => store.delete(id));
+}
+
+/** This member's photos on this device, oldest first; those too old are left out. */
+export async function keptPhotos(userId: string, now = Date.now()): Promise<KeptPhoto[]> {
+	const all = await run('readonly', getAll);
+	return all
+		.filter((photo) => photo.userId === userId && now - photo.at < KEPT_MS)
+		.sort((a, b) => a.at - b.at);
+}
+
+/** Removes what is kept: what is too old, or everything when a member signs out. */
+export async function dropKeptPhotos(which: 'old' | 'all', now = Date.now()): Promise<void> {
+	if (which === 'all') {
+		await run('readwrite', (store) => store.clear());
+		return;
+	}
+	const all = await run('readonly', getAll);
+	for (const photo of all) if (now - photo.at >= KEPT_MS) await dropKeptPhoto(photo.id);
+}

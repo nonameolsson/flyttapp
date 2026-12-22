@@ -5,6 +5,7 @@
 	import { dropKeptImpressions } from '#lib/listings/impression.ts';
 	import { dropKeptReplies } from '#lib/listings/reply.ts';
 	import { dropKeptViewings } from '#lib/viewing.ts';
+	import { dropKeptPhotos } from '#lib/viewing/kept-photos.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
@@ -29,6 +30,7 @@
 				new URLSearchParams(location.search).has(name)
 			);
 			dropKeptViewings(localStorage, left ? 'all' : 'old');
+			void dropKeptPhotos(left ? 'all' : 'old').catch(() => {});
 		} catch {
 			// Storage off: nothing was kept.
 		}

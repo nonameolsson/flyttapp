@@ -10,6 +10,7 @@
 	import { formatTime, listingName } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { hasArrived, isViewingTime, keptViewings } from '#lib/viewing.ts';
+	import { keptPhotos } from '#lib/viewing/kept-photos.ts';
 	import type { UpcomingViewing } from '#lib/server/viewing.ts';
 
 	let {
@@ -23,21 +24,37 @@
 
 	let now = $state(Date.now());
 	/** The listings with changes this device has not sent. */
-	let unsaved = $state<string[]>([]);
+	let changes = $state<string[]>([]);
+	let pictures = $state<string[]>([]);
+	/** Those whose photos the listing had no room for. */
+	let full = $state<string[]>([]);
+	let unsaved = $derived([...changes, ...pictures]);
 	let position = $state<'off' | 'on' | 'denied'>('off');
 	let supported = $state(false);
 	let current = $derived(viewings.filter((viewing) => isViewingTime(viewing.viewingAt, now)));
 	let elsewhere = $derived(unsaved.find((id) => !current.some((viewing) => viewing.id === id)));
 	let withPosition = $derived(current.filter(({ lat, lng }) => lat !== null && lng !== null));
 
+	/** What waits for a viewing, in the words of what it is. */
+	function what(id: string): string {
+		if (!pictures.includes(id)) return m.viewing_slip_changes();
+		return changes.includes(id) ? m.viewing_slip_changes_and_photos() : m.viewing_slip_photos();
+	}
+
 	onMount(() => {
 		const look = () => {
 			now = Date.now();
 			try {
-				unsaved = keptViewings(localStorage, userId);
+				changes = keptViewings(localStorage, userId);
 			} catch {
 				// Storage off: nothing was kept.
 			}
+			void keptPhotos(userId)
+				.then((kept) => {
+					pictures = kept.map(({ listingId }) => listingId);
+					full = kept.filter((photo) => photo.full).map(({ listingId }) => listingId);
+				})
+				.catch(() => {});
 		};
 		look();
 		// Often enough that a change sent as the checklist was left is not
@@ -114,7 +131,11 @@
 				<p class="title">{m.viewing_slip_now({ address: listingName(viewing) })}</p>
 				<p class="time">{m.viewing_slip_time({ time: formatTime(viewing.viewingAt, timeZone) })}</p>
 				{#if unsaved.includes(viewing.id)}
-					<p class="warning" role="status">{m.viewing_slip_unsaved_here()}</p>
+					<p class="warning" role="status">
+						{full.includes(viewing.id)
+							? m.viewing_slip_full()
+							: m.viewing_slip_unsaved_here({ what: what(viewing.id) })}
+					</p>
 				{/if}
 				<a class="button" href={resolve('/(app)/listings/[id]/viewing', { id: viewing.id })}>
 					{m.viewing_open()}
@@ -145,7 +166,9 @@
 
 {#if elsewhere}
 	<p class="warning" role="status">
-		{m.viewing_slip_unsaved()}
+		{full.includes(elsewhere)
+			? m.viewing_slip_full()
+			: m.viewing_slip_unsaved({ what: what(elsewhere) })}
 		<a class="tap" href={resolve('/(app)/listings/[id]/viewing', { id: elsewhere })}>
 			{m.viewing_slip_unsaved_open()}
 		</a>

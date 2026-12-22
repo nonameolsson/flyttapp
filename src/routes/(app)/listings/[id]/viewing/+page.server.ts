@@ -3,10 +3,11 @@ import { textLanguage } from '#lib/listings/language.ts';
 import { currentStatus } from '#lib/listings/status.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { loadViewingRows, viewingFlags } from '#lib/server/viewing.ts';
+import { loadViewingPhotos } from '#lib/server/viewing-photos.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params }) => {
-	const [listingResult, rows, preferencesResult, membersResult] = await Promise.all([
+	const [listingResult, rows, photos, preferencesResult, membersResult] = await Promise.all([
 		locals.supabase
 			.from('listing')
 			.select(
@@ -18,6 +19,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			.eq('id', params.id)
 			.maybeSingle(),
 		loadViewingRows(locals.supabase, params.id),
+		loadViewingPhotos(locals.supabase, params.id),
 		locals.supabase
 			.from('user_preferences')
 			.select('time_zone')
@@ -34,7 +36,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	}
 	if (!listingResult.data) error(404, 'Not found');
 	// An empty list here would look as if the answers were gone.
-	if (!rows) error(500, 'Checklist could not be loaded');
+	if (!rows || !photos) error(500, 'Checklist could not be loaded');
 
 	const { listing_status, listing_note, listing_summary, description, ...listing } =
 		listingResult.data;
@@ -50,6 +52,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		viewingAt,
 		viewingToday: viewingAt !== null && day(new Date(viewingAt)) === day(new Date()),
 		rows,
+		photos,
 		flags,
 		notes: [...listing_note].sort((a, b) => a.created_at.localeCompare(b.created_at)),
 		members: Object.fromEntries(
