@@ -3,14 +3,20 @@
 import { resolve } from '$app/paths';
 import { showAppBadge } from './app-badge.ts';
 
+/** Moving between pages asks for the count again when it is older than this. */
+const OLD_MS = 60_000;
+
 class Unread {
 	count = $state(0);
 	/** Counts what the pages' data said, so a slower answer never replaces it. */
 	#follows = 0;
+	/** When the count was last heard or asked for. */
+	#at = 0;
 
 	/** The count that came with a page's data. */
 	follow(count: number): void {
 		this.#follows++;
+		this.#at = Date.now();
 		this.#show(count);
 	}
 
@@ -22,6 +28,7 @@ class Unread {
 	 */
 	async refresh(): Promise<void> {
 		const follows = this.#follows;
+		this.#at = Date.now();
 		try {
 			const response = await fetch(resolve('/api/notifications/unread'));
 			if (!response.ok) return;
@@ -30,6 +37,11 @@ class Unread {
 		} catch {
 			// Offline or signed out: what is shown stays.
 		}
+	}
+
+	/** While the app is in use, where the layout's data is not loaded again. */
+	refreshIfOld(): void {
+		if (Date.now() - this.#at >= OLD_MS) void this.refresh();
 	}
 
 	#show(count: number) {

@@ -120,6 +120,8 @@
 	// away are fetched ahead (src/lib/instant/).
 	afterNavigate(({ to }) => {
 		if (to) void pageOpened(to.url);
+		// The list marks what it shows as read, and the count follows from that.
+		if (to?.route.id !== '/(app)/notifications') unread.refreshIfOld();
 	});
 
 	/**
