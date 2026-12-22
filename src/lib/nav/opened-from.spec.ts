@@ -70,3 +70,12 @@ describe('historyIndex', () => {
 		expect(historyIndex({ 'sveltekit:metadata': {} })).toBeNull();
 	});
 });
+
+describe('openerAt', () => {
+	it('keeps that a page was opened from another tab', () => {
+		const across = { ...home, across: true as const };
+		const entries = withOpened({}, 6, '/finances/costs', across);
+		expect(openerAt(entries, 6, '/finances/costs')).toEqual(across);
+		expect(openerAt(withOpened({}, 6, '/listings/a', feed), 6, '/listings/a')).toEqual(feed);
+	});
+});

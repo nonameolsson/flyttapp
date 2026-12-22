@@ -12,6 +12,14 @@ Välj en bostad och tryck på en plats för att se hur lång tid det tar dit. P�
 
 Spec: 7.8. PR: #233. Page: /search/places.
 
+## 2026-12-22 — Improved — Sidor glider in och ut i mobilen
+
+Öppnar du en bostad på mobilen glider sidan in från höger, och går du tillbaka glider den ut igen och visar sidan under.
+
+Det gäller allt du öppnar, till exempel notiser och sökområden. Går du från en bostad till Ekonomi eller Sökning finns en pil tillbaka till bostaden. En bostad du har tryckt på är markerad tills den öppnas. Byter du flik tonar sidan bara över, för flikarna ligger bredvid varandra. Har du valt mindre rörelse i telefonens inställningar tonar alla sidor över utan att röra sig.
+
+Spec: 9.
+
 ## 2026-12-22 — Improved — Lugnare sida för varje bostad
 
 På en bostads sida ser du nu det som avgör direkt, och resten står som en rad var med svaret på.

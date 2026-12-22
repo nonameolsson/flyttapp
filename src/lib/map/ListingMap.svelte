@@ -11,6 +11,7 @@
 		Map as MapLibreMap,
 		MapMouseEvent
 	} from 'maplibre-gl';
+	import { atRest } from '#lib/motion/at-rest.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		areaFeatures,
@@ -460,6 +461,9 @@
 		}
 
 		void (async () => {
+			// Starting a map takes long enough to stop the page halfway in.
+			await atRest();
+			if (removed) return;
 			const [maplibregl] = await Promise.all([
 				import('maplibre-gl'),
 				// The score is typed in the stub's own face, so it has to be loaded first.

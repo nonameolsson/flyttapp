@@ -1,29 +1,54 @@
+import { isStepUp } from '#lib/nav/opened-from.ts';
+
 /**
- * Page transitions between the app's pages (DESIGN.md, Motion). The header
- * and a section menu stay put; only the page under them moves:
+ * Page transitions between the app's pages (DESIGN.md, Motion). The header,
+ * the phone's tabs and a section menu stay put; only the page under them moves:
  *
- * - `forward`: opening one thing from a list (a listing from the feed, an
- *   area from the areas list) slides the new page in from the right.
- * - `back`: the way back slides the list in from the left.
- * - `switch`: changing tab or section crossfades, without movement.
+ * - `forward`: a page opened from another one (a listing from the feed, the
+ *   notifications from anywhere) slides in from the right.
+ * - `back`: the way back slides it out again.
+ * - `switch`: changing tab or section crossfades, without movement: they lie
+ *   beside each other, not on top.
  * - `none`: the same page with other filters, or no previous page.
  */
 export type PageMove = 'forward' | 'back' | 'switch' | 'none';
 
-/** How many `[param]` segments a route id has: one per thing opened. */
-function depth(routeId: string): number {
-	return routeId.split('/').filter((segment) => segment.startsWith('[')).length;
-}
+export type MovePage = {
+	routeId: string | null;
+	path: string;
+	/** The page it belongs under (top-bar.ts), or null for a tab's own pages. */
+	parent: string | null;
+	/** The page its arrow leads to, when it was opened from one. */
+	opener?: string | null;
+};
 
-export function pageMove(
-	from: { routeId: string | null; path: string } | null,
-	to: { routeId: string | null; path: string } | null
-): PageMove {
+/**
+ * What set the move off: a tab, the top bar's arrow, a step in the browser's
+ * history (`steps` below 0 is back) or anything else, such as a link.
+ * `across`: the page on top is one of another tab's own, opened by a link
+ * (the costs from a home), and has an arrow for that reason.
+ */
+export type MoveBy =
+	| { type: 'tab' }
+	| { type: 'arrow' }
+	| { type: 'history'; steps: number; across: boolean }
+	| { type: 'link'; across: boolean };
+
+export function pageMove(from: MovePage | null, to: MovePage | null, by: MoveBy): PageMove {
 	if (!from?.routeId || !to?.routeId) return 'none';
 	// Filters and views on the same page change only the query.
 	if (from.path === to.path) return 'none';
-	const delta = depth(to.routeId) - depth(from.routeId);
-	if (delta > 0) return 'forward';
-	if (delta < 0) return 'back';
-	return 'switch';
+	if (by.type === 'arrow') return 'back';
+	// The open tab leads to its own start, which may lie under the open page.
+	if (by.type === 'tab') return from.parent === to.path ? 'back' : 'switch';
+	if (by.type === 'history' && by.steps < 0) {
+		if (by.across) return 'back';
+		// A step back undoes the move that opened the page, and so looks like its reverse.
+		const opened = pageMove(to, from, { type: 'link', across: false });
+		return opened === 'forward' ? 'back' : opened === 'back' ? 'forward' : 'switch';
+	}
+	if (from.opener === to.path) return 'back';
+	if (by.across) return 'forward';
+	if (to.parent !== null) return isStepUp(from.path, to.path) ? 'back' : 'forward';
+	return from.parent === to.path ? 'back' : 'switch';
 }
