@@ -24,6 +24,7 @@
 		<li>{m.privacy_data_finances()}</li>
 		<li>{m.privacy_data_devices()}</li>
 		<li>{m.privacy_data_listings()}</li>
+		<li>{m.privacy_data_viewing()}</li>
 		<li>{m.privacy_data_move()}</li>
 	</ul>
 	<p>{m.privacy_data_never()}</p>
@@ -37,6 +38,7 @@
 		<li>{m.privacy_sharing_links()}</li>
 		<li>{m.privacy_sharing_processors()}</li>
 		<li>{m.privacy_sharing_push()}</li>
+		<li>{m.privacy_sharing_travel()}</li>
 		<li>{m.privacy_sharing_ai()}</li>
 	</ul>
 

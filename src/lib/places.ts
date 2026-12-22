@@ -1,7 +1,13 @@
 import { parseCoordinates, type AreaCenter } from '#lib/area.ts';
 import { formText } from '#lib/form.ts';
 import { distanceKm } from '#lib/scoring.ts';
-import type { PlaceCategory, PlaceRow, TravelMode } from '#lib/supabase/database.types.ts';
+import { parseClockTime } from '#lib/transit.ts';
+import type {
+	CommuteTimeRow,
+	PlaceCategory,
+	PlaceRow,
+	TravelMode
+} from '#lib/supabase/database.types.ts';
 
 /**
  * Places and travel times (spec 7.8). A household adds its own places (work,
@@ -9,17 +15,22 @@ import type { PlaceCategory, PlaceRow, TravelMode } from '#lib/supabase/database
  * OpenStreetMap: the nearest grocery stores, health centre and hospital, the
  * bus station and the town centre (the area's own center). Travel times from
  * each listing to each visible place, walking, cycling and driving, are
- * computed once with OpenRouteService and cached in `commute_time`.
+ * computed once with OpenRouteService and cached in `commute_time`. Bus and
+ * train times, to own places only, come from ResRobot (transit.ts).
  */
 
 export const OWN_CATEGORIES = ['work', 'school', 'family', 'other'] as const;
 export const DEFAULT_CATEGORIES = ['centre', 'grocery', 'health', 'bus'] as const;
-export const TRAVEL_MODES = ['walking', 'cycling', 'driving'] as const satisfies TravelMode[];
+/** The modes OpenRouteService's matrix answers for, to every visible place. */
+export const MATRIX_MODES = ['walking', 'cycling', 'driving'] as const satisfies TravelMode[];
+export const TRAVEL_MODES = [...MATRIX_MODES, 'transit'] as const satisfies TravelMode[];
+
+export type MatrixMode = (typeof MATRIX_MODES)[number];
 
 export type OwnCategory = (typeof OWN_CATEGORIES)[number];
 
 /** OpenRouteService's profile for each mode. */
-export const ORS_PROFILES: Record<TravelMode, string> = {
+export const ORS_PROFILES: Record<MatrixMode, string> = {
 	walking: 'foot-walking',
 	cycling: 'cycling-regular',
 	driving: 'driving-car'
@@ -176,13 +187,15 @@ export function toMinutes(seconds: number | null | undefined): number | null {
 
 export type PlaceSummary = Pick<
 	PlaceRow,
-	'id' | 'name' | 'category' | 'lat' | 'lng' | 'is_default' | 'search_area_id'
+	'id' | 'name' | 'category' | 'lat' | 'lng' | 'is_default' | 'search_area_id' | 'arrive_by'
 >;
 
 export type TravelRow = {
 	place: PlaceSummary;
 	/** Minutes per mode; null when there is no route, undefined while not computed. */
 	minutes: Partial<Record<TravelMode, number | null>>;
+	/** What a bus and train time says besides its minutes; unset while not computed. */
+	transit?: { changes: number | null; departures: number };
 };
 
 /** Own places first, then default places in a fixed order of category. */
@@ -201,21 +214,29 @@ export function sortPlaces<T extends Pick<PlaceRow, 'name' | 'category' | 'is_de
 /** One row per place, with the travel times found for it. */
 export function travelRows(
 	places: readonly PlaceSummary[],
-	times: readonly { place_id: string; mode: TravelMode; minutes: number | null }[]
+	times: readonly (Pick<CommuteTimeRow, 'place_id' | 'mode' | 'minutes'> &
+		Partial<Pick<CommuteTimeRow, 'changes' | 'departures'>>)[]
 ): TravelRow[] {
 	return sortPlaces(places).map((place) => {
-		const minutes: TravelRow['minutes'] = {};
+		const row: TravelRow = { place, minutes: {} };
 		for (const time of times) {
-			if (time.place_id === place.id)
-				minutes[time.mode] = time.minutes === null ? null : Number(time.minutes);
+			if (time.place_id !== place.id) continue;
+			row.minutes[time.mode] = time.minutes === null ? null : Number(time.minutes);
+			if (time.mode === 'transit')
+				row.transit = { changes: time.changes ?? null, departures: time.departures ?? 0 };
 		}
-		return { place, minutes };
+		return row;
 	});
 }
 
-/** Whether some place still lacks a time by some mode. */
+/** Whether some place still lacks a time OpenRouteService can give. */
 export function travelPending(rows: readonly TravelRow[]): boolean {
-	return rows.some((row) => TRAVEL_MODES.some((mode) => row.minutes[mode] === undefined));
+	return rows.some((row) => MATRIX_MODES.some((mode) => row.minutes[mode] === undefined));
+}
+
+/** Whether some own place still lacks a bus and train time (ResRobot). */
+export function transitPending(rows: readonly TravelRow[]): boolean {
+	return rows.some((row) => !row.place.is_default && row.minutes.transit === undefined);
 }
 
 /** Whole minutes and hours, as a duration is read: { hours: 1, minutes: 5 }. */
@@ -228,6 +249,9 @@ export function splitMinutes(minutes: number): { hours: number; minutes: number 
 // The place form
 // ---------------------------------------------------------------------------
 
+/** When a trip should arrive unless the member says otherwise (matches the database). */
+export const DEFAULT_ARRIVE_BY = '08:30';
+
 export type PlaceInput = {
 	name: string;
 	category: OwnCategory;
@@ -235,9 +259,11 @@ export type PlaceInput = {
 	location: string;
 	/** Set when the location is coordinates, so no lookup is needed. */
 	coordinates: AreaCenter | null;
+	/** When bus and train trips should arrive (HH:MM). */
+	arriveBy: string;
 };
 
-export type PlaceFormErrors = Partial<Record<'name' | 'category' | 'location', true>>;
+export type PlaceFormErrors = Partial<Record<'name' | 'category' | 'location' | 'arrive_by', true>>;
 
 export function parsePlaceForm(
 	form: FormData
@@ -245,14 +271,23 @@ export function parsePlaceForm(
 	const name = formText(form, 'name');
 	const category = formText(form, 'category') as OwnCategory;
 	const location = formText(form, 'location');
+	// Not asked for while bus and train times are off.
+	const arriveBy = parseClockTime(formText(form, 'arrive_by') || DEFAULT_ARRIVE_BY);
 	const errors: PlaceFormErrors = {};
 	if (name.length < 1 || name.length > 100) errors.name = true;
 	if (!OWN_CATEGORIES.includes(category)) errors.category = true;
 	if (location.length < 2 || location.length > 300) errors.location = true;
+	if (!arriveBy) errors.arrive_by = true;
 	if (Object.keys(errors).length > 0) return { ok: false, errors };
 	return {
 		ok: true,
-		value: { name, category, location, coordinates: parseCoordinates(location) }
+		value: {
+			name,
+			category,
+			location,
+			coordinates: parseCoordinates(location),
+			arriveBy: arriveBy!
+		}
 	};
 }
 

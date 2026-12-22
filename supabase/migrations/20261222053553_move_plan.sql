@@ -686,7 +686,7 @@ grant select, insert, update, delete on public.move_reminder to service_role;
 -- Download my data
 -- ---------------------------------------------------------------------------
 
--- Same as before (20261221205019_admin_action_log.sql), plus "move_plan" (the
+-- Same as before (20261221225431_viewing_check.sql), plus "move_plan" (the
 -- household's, with its tasks) and "move_reminder" (the user's own).
 create or replace function public.export_my_data()
 returns jsonb
@@ -834,6 +834,16 @@ begin
 									where mine.listing_id = l.id and mine.user_id = v_user_id
 								)
 							)
+					),
+					'viewing_check', (
+						select coalesce(jsonb_agg(
+								private.export_row(
+									to_jsonb(vc), v_user_id,
+									array['household_id', 'listing_id'], array['updated_by']
+								) order by vc.created_at, vc.item
+							), '[]')
+						from public.viewing_check vc
+						where vc.listing_id = l.id and vc.household_id = v_household_id
 					)
 				)
 				order by l.first_seen_at, l.id

@@ -19,7 +19,7 @@ export type ListingSourceName = 'manual' | 'facebook' | FetchedSourceName;
 /** Own places (work, school, family, other) and default places (spec 7.8). */
 export type PlaceCategory =
 	'work' | 'school' | 'family' | 'other' | 'grocery' | 'health' | 'centre' | 'bus';
-export type TravelMode = 'walking' | 'cycling' | 'driving';
+export type TravelMode = 'walking' | 'cycling' | 'driving' | 'transit';
 
 /** The daily digest (spec 7.4): none, instead of alerts, or next to them. */
 export type DigestMode = 'off' | 'only' | 'with_alerts';
@@ -596,6 +596,8 @@ export type Database = {
 					/** A default place's OpenStreetMap object, or "center". */
 					osm_id: string | null;
 					hidden: boolean;
+					/** Local time bus and train trips should arrive by (HH:MM:SS). */
+					arrive_by: string;
 					created_by: string | null;
 					created_at: string;
 				};
@@ -605,6 +607,7 @@ export type Database = {
 					lat: number;
 					lng: number;
 					address?: string | null;
+					arrive_by?: string;
 					/** The rest are server only (secret key). */
 					household_id?: string;
 					search_area_id?: string | null;
@@ -618,6 +621,7 @@ export type Database = {
 					lng?: number;
 					address?: string | null;
 					hidden?: boolean;
+					arrive_by?: string;
 				};
 				Relationships: [];
 			};
@@ -629,6 +633,10 @@ export type Database = {
 					/** Null when there is no route. */
 					minutes: number | null;
 					distance_m: number | null;
+					/** Transit only: changes, or null when it is quicker to walk all the way. */
+					changes: number | null;
+					/** Transit only: trips arriving in the two hours before the place's arrive_by. */
+					departures: number | null;
 					computed_at: string;
 				};
 				/** Server only (secret key). */
@@ -638,6 +646,8 @@ export type Database = {
 					mode: TravelMode;
 					minutes: number | null;
 					distance_m: number | null;
+					changes?: number | null;
+					departures?: number | null;
 					computed_at?: string;
 				};
 				Update: never;
@@ -883,6 +893,40 @@ export type Database = {
 				Relationships: [
 					{
 						foreignKeyName: 'listing_rating_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			/** The household's shared checklist and questions for a viewing (spec 7.15). */
+			viewing_check: {
+				Row: {
+					listing_id: string;
+					household_id: string;
+					kind: 'check' | 'question';
+					/** A key from CHECK_ITEMS, or the item's own text. */
+					item: string;
+					done: boolean;
+					mark: 'good' | 'fair' | 'poor' | null;
+					answer: string | null;
+					created_at: string;
+					updated_by: string | null;
+					updated_at: string;
+				};
+				Insert: {
+					listing_id: string;
+					kind?: 'check' | 'question';
+					item: string;
+					done?: boolean;
+					mark?: 'good' | 'fair' | 'poor' | null;
+					answer?: string | null;
+				};
+				Update: { done?: boolean; mark?: 'good' | 'fair' | 'poor' | null; answer?: string | null };
+				Relationships: [
+					{
+						foreignKeyName: 'viewing_check_listing_id_fkey';
 						columns: ['listing_id'];
 						isOneToOne: false;
 						referencedRelation: 'listing';
@@ -1436,8 +1480,26 @@ export type Database = {
 					household_id: string;
 					lat: number;
 					lng: number;
-					mode: TravelMode;
+					mode: Exclude<TravelMode, 'transit'>;
 				}[];
+			};
+			/** Server only (secret key): home and own place pairs without a current bus and train time. */
+			pending_transit_times: {
+				Args: { p_listing?: string | null; p_limit?: number };
+				Returns: {
+					listing_id: string;
+					place_id: string;
+					from_lat: number;
+					from_lng: number;
+					to_lat: number;
+					to_lng: number;
+					arrive_by: string;
+				}[];
+			};
+			/** Server only (secret key): an external API's calls so far this UTC month. */
+			api_usage_this_month: {
+				Args: { p_service: ApiService };
+				Returns: number;
 			};
 			search_towns: {
 				Args: { p_query: string };
@@ -1936,7 +1998,7 @@ export type SourceStatusRow = {
 };
 
 /** An external API whose calls are counted per day (api_usage, issue #123). */
-export type ApiService = 'ors_matrix' | 'ors_geocode';
+export type ApiService = 'ors_matrix' | 'ors_geocode' | 'resrobot_trip';
 
 /** The admin overview's usage numbers (admin_usage(), issue #123). */
 export type AdminUsage = {
@@ -1950,6 +2012,8 @@ export type AdminUsage = {
 	push_subscriptions: number;
 	/** Calls per service and UTC day (yyyy-mm-dd), the last 7 days, newest first. */
 	api: { service: ApiService; day: string; calls: number }[];
+	/** Calls per service so far this UTC month. */
+	api_month: { service: ApiService; calls: number }[];
 };
 
 /** The admin AI page's numbers (admin_ai_overview()). */

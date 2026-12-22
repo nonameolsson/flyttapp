@@ -1,6 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
 import { detectIncluded } from '#lib/costs.ts';
 import { loadMoney } from '#lib/server/money.ts';
+import { upcomingViewings } from '#lib/server/viewing.ts';
 import { loadFeedPlans, moveSlip } from '#lib/server/move-plan.ts';
 import { saveStatus } from '#lib/server/listing-changes.ts';
 import { currentStatus, parseStatusForm } from '#lib/listings/status.ts';
@@ -22,7 +23,7 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals, parent, url }) => {
 	// "Ask about the listings" (spec 7.17) is offered only when AI is on.
 	const askAvailable = aiEnabled() ? aiSwitchedOn(locals.supabase) : Promise.resolve(false);
-	const [listingsResult, preferencesResult, runsResult, money, placesResult, movePlans] =
+	const [listingsResult, preferencesResult, runsResult, money, placesResult, viewings, movePlans] =
 		await Promise.all([
 			locals.supabase
 				.from('listing')
@@ -52,6 +53,8 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 				.from('place')
 				.select('id, name, category, lat, lng, is_default')
 				.eq('hidden', false),
+			// "Time for the viewing" (spec 7.15).
+			upcomingViewings(locals.supabase),
 			// The moving plan at the top of the feed (spec 7.19).
 			loadFeedPlans(locals.supabase)
 		]);
@@ -146,6 +149,8 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 		costs: money.costs,
 		rentLimit: money.rentLimit,
 		places: placesResult.data ?? [],
+		viewings,
+		userId: locals.user!.id,
 		moving: moveSlip(movePlans, listingsResult.data, {
 			today: todayIn(preferencesResult.data.time_zone),
 			now: new Date(),

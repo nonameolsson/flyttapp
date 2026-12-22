@@ -54,7 +54,8 @@ own places and each search area's default places (OpenStreetMap) under
 Sökning > Platser, and walking, cycling and driving times per listing from
 OpenRouteService (`ORS_API_KEY`), cached in `commute_time`; commute time is
 a scoring factor with per-member places, mode and target times
-(`commute_minutes()`, `loadCommute()`). Housing queues
+(`commute_minutes()`, `loadCommute()`). Bus and train times to own places come
+from ResRobot (`RESROBOT_API_KEY`, issue #197) as the mode `transit`. Housing queues
 (spec 7.14) are built early: each member notes their queues and renewal
 interval under Sökning > Köer and is reminded before a renewal, in the same
 hourly run as the listing reminders. After a viewing each member rates a
@@ -228,6 +229,13 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   settings for the commute factor; `loadCommute()` gives the feed, compare,
   listing page and alerts the minutes `scoreListing()` needs. The hourly run
   computes travel times before alerts.
+- `src/lib/transit.ts`: bus and train times (spec 7.8, issue #197): the day to
+  ask about, the ResRobot question and reading its answer;
+  `src/lib/server/transit.ts` looks up what `pending_transit_times()` lists,
+  one call per home and own place, capped per run and per month
+  (`API_MONTHLY_QUOTA`, `api_usage_this_month()`), in the hourly run and on a
+  listing's own page. Kept apart from OpenRouteService: `MATRIX_MODES`,
+  `pending_commute_times()` and `travelPending()` know nothing of `transit`.
 - `src/lib/queues.ts`: housing queues (spec 7.14): time in the queue, the
   next renewal date and its state, the form and the reminder text. The
   database decides which reminders are due (`pending_queue_reminders()`);
@@ -245,6 +253,15 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the saved view's mark; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.
+- `src/lib/viewing.ts`: the page used during a viewing (issue #193, spec
+  7.15), `src/routes/(app)/listings/[id]/viewing/`: the standard checks and their marks, the
+  shared items (`viewing_check`), what the browser keeps until it is saved,
+  and when the page is offered. `viewing-sync.svelte.ts` beside the page is
+  the queue that sends one change at a time to `+server.ts` and tries again;
+  it never reloads through SvelteKit, whose error page would replace the
+  checklist without reception. `src/lib/viewing/ViewingSlip.svelte` is the
+  feed's slip and the only place that reads the position (in the browser
+  only). `/login?signed_out` clears what is kept; an expired session does not.
 - `src/lib/server/ai.ts`: the AI features' one entry point (spec 9; Vercel
   AI SDK with Claude through `@ai-sdk/anthropic`, `ANTHROPIC_API_KEY`).
   `generateStructured()` asks for one zod-validated JSON answer and never

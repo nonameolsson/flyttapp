@@ -7,6 +7,7 @@ import { runListingConditions, type ConditionRunResult } from './listing-conditi
 import { runListingSummaries, type SummaryRunResult } from './listing-summary.ts';
 import { sendMoveReminders, type MoveReminderRunResult } from './move-reminders.ts';
 import { computeTravelTimes, refreshDefaultPlaces } from './places.ts';
+import { computeTransitTimes, type TransitResult } from './transit.ts';
 import { vapidDetails, webPushSender } from './push.ts';
 import { sendQueueReminders, type QueueReminderRunResult } from './queue-reminders.ts';
 import { sendReminders, type ReminderRunResult } from './reminders.ts';
@@ -270,6 +271,8 @@ export type PlacesOutcome = {
 	defaultPlaces: { areas: number; places: number; errors: number } | { error: string };
 	travelTimes:
 		{ requests: number; saved: number; left: number; error?: string } | { error: string };
+	/** Bus and train times (ResRobot). */
+	transit: TransitResult | { error: string };
 };
 
 /**
@@ -277,7 +280,9 @@ export type PlacesOutcome = {
  * travel times that are missing (spec 7.8): for every household in the
  * hourly run, or for one after its areas changed. Ends by `deadline`
  * (milliseconds since the epoch), cutting requests short, so the run that
- * calls it ends in time; what is left is done next time.
+ * calls it ends in time; what is left is done next time. Bus and train times
+ * are only for the hourly run and a listing's own page: they take one call
+ * per home and place, too slow to wait for when an area or place changes.
  */
 export async function runPlaces(
 	admin: SupabaseClient<Database>,
@@ -285,7 +290,8 @@ export async function runPlaces(
 ): Promise<PlacesOutcome> {
 	const outcome: PlacesOutcome = {
 		defaultPlaces: { areas: 0, places: 0, errors: 0 },
-		travelTimes: { requests: 0, saved: 0, left: 0 }
+		travelTimes: { requests: 0, saved: 0, left: 0 },
+		transit: { calls: 0, saved: 0, left: 0 }
 	};
 	const late = () => options.deadline !== undefined && Date.now() > options.deadline;
 	if (late()) return outcome;
@@ -310,6 +316,14 @@ export async function runPlaces(
 		const message = err instanceof Error ? err.message : String(err);
 		console.error('Travel times failed', message);
 		outcome.travelTimes = { error: message.slice(0, 1000) };
+	}
+	if (late() || options.householdId) return outcome;
+	try {
+		outcome.transit = await computeTransitTimes(admin, { deadline: options.deadline });
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		console.error('Bus and train times failed', message);
+		outcome.transit = { error: message.slice(0, 1000) };
 	}
 	return outcome;
 }
