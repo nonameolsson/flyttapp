@@ -33,12 +33,15 @@ export type SharedAd = { source: string; url: string };
 
 /**
  * The ad to send to someone without a login: one still up, and rather not
- * Facebook, where a post often shows only to members of its group.
+ * Facebook, where a post often shows only to members of its group. A removed
+ * home has none: an admin's removal marks the listing, not its sources.
  */
-export function shareableAd(
-	sources: readonly { source: string; url: string | null; removed_at: string | null }[]
-): SharedAd | null {
-	const open = sources.flatMap(({ source, url, removed_at }) =>
+export function shareableAd(listing: {
+	removed_at: string | null;
+	sources: readonly { source: string; url: string | null; removed_at: string | null }[];
+}): SharedAd | null {
+	if (listing.removed_at) return null;
+	const open = listing.sources.flatMap(({ source, url, removed_at }) =>
 		url && !removed_at && /^https?:\/\//i.test(url) ? [{ source, url }] : []
 	);
 	return open.find((ad) => ad.source !== 'facebook') ?? open[0] ?? null;

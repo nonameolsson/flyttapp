@@ -2534,5 +2534,5 @@
 	"share_no_ad_hint": "Bara texten skickas: det finns ingen annons att länka till.",
 	"share_private_hint": "Poäng, anteckningar och ekonomi följer aldrig med.",
 	"share_copied": "Kopierat. Klistra in det i ett sms eller mejl.",
-	"share_copy_failed": "Det gick inte att kopiera. Markera texten och kopiera den själv."
+	"share_copy_failed": "Det gick inte att kopiera. Texten är markerad, så välj Kopiera i menyn."
 }

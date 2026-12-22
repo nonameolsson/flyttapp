@@ -2534,5 +2534,5 @@
 	"share_no_ad_hint": "Only the text is sent: there is no ad to link to.",
 	"share_private_hint": "Scores, notes and finances are never included.",
 	"share_copied": "Copied. Paste it into a text message or an email.",
-	"share_copy_failed": "Copying did not work. Select the text and copy it yourself."
+	"share_copy_failed": "Copying did not work. The text is selected, so choose Copy in the menu."
 }

@@ -45,24 +45,31 @@ describe('shareableAd', () => {
 		removed_at
 	});
 
+	const adOf = (sources: ReturnType<typeof ad>[], removed_at: string | null = null) =>
+		shareableAd({ removed_at, sources });
+
 	it('has no ad for a home without a link', () => {
-		expect(shareableAd([])).toBeNull();
-		expect(shareableAd([ad('manual', null)])).toBeNull();
-		expect(shareableAd([ad('manual', 'javascript:alert(1)')])).toBeNull();
+		expect(adOf([])).toBeNull();
+		expect(adOf([ad('manual', null)])).toBeNull();
+		expect(adOf([ad('manual', 'javascript:alert(1)')])).toBeNull();
 	});
 
 	it('passes over ads that were taken down', () => {
 		expect(
-			shareableAd([
+			adOf([
 				ad('qasa', 'https://example.com/1', '2026-12-20T08:00:00Z'),
 				ad('boio', 'https://example.com/2')
 			])
 		).toEqual({ source: 'boio', url: 'https://example.com/2' });
 	});
 
+	it('has no ad for a home that was removed', () => {
+		expect(adOf([ad('qasa', 'https://example.com/1')], '2026-12-20T08:00:00Z')).toBeNull();
+	});
+
 	it('takes Facebook only when nothing else has the home', () => {
 		const facebook = ad('facebook', 'https://example.com/post');
-		expect(shareableAd([facebook, ad('qasa', 'https://example.com/1')])?.source).toBe('qasa');
-		expect(shareableAd([facebook])?.source).toBe('facebook');
+		expect(adOf([facebook, ad('qasa', 'https://example.com/1')])?.source).toBe('qasa');
+		expect(adOf([facebook])?.source).toBe('facebook');
 	});
 });

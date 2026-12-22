@@ -12,10 +12,7 @@
 	 * gets the original ad, as they cannot sign in.
 	 */
 	type Props = {
-		listing: Parameters<typeof shareText>[0] & {
-			id: string;
-			sources: Parameters<typeof shareableAd>[0];
-		};
+		listing: Parameters<typeof shareText>[0] & Parameters<typeof shareableAd>[0] & { id: string };
 		/** The other member of the household, when there is one. */
 		otherMember: string | null;
 		/** What stands beside the button. */
@@ -29,16 +26,21 @@
 	/** What could not be copied, shown to be copied by hand. */
 	let uncopied = $state('');
 	let button = $state<HTMLButtonElement>();
+	let choices = $state<HTMLDivElement>();
 	let field = $state<HTMLTextAreaElement>();
 
 	let text = $derived(shareText(listing));
-	let ad = $derived(shareableAd(listing.sources));
+	let ad = $derived(shareableAd(listing));
 
-	function start() {
+	async function start() {
 		outcome = null;
 		// Alone in the household there is nothing to choose between.
-		if (otherMember) open = !open;
-		else void send(ad?.url);
+		if (!otherMember) return send(ad?.url);
+		open = !open;
+		if (!open) return;
+		// Dela often stands at the screen's lower edge, with the choices below it.
+		await tick();
+		choices?.scrollIntoView({ block: 'nearest' });
 	}
 
 	async function send(url: string | undefined) {
@@ -96,20 +98,30 @@
 	</button>
 </div>
 {#if otherMember}
-	<div id="{id}-choices" class="share-choices" hidden={!open}>
+	<div id="{id}-choices" class="share-choices" bind:this={choices} hidden={!open}>
 		<p class="share-text">{text}</p>
 		<ul>
 			<li>
-				<button type="button" class="secondary" onclick={sendToMember}>
+				<button
+					type="button"
+					class="secondary"
+					aria-describedby="{id}-member"
+					onclick={sendToMember}
+				>
 					{m.share_to_member({ name: otherMember })}
 				</button>
-				<span class="muted small">{m.share_to_member_hint()}</span>
+				<span id="{id}-member" class="muted small">{m.share_to_member_hint()}</span>
 			</li>
 			<li>
-				<button type="button" class="secondary" onclick={() => send(ad?.url)}>
+				<button
+					type="button"
+					class="secondary"
+					aria-describedby="{id}-others"
+					onclick={() => send(ad?.url)}
+				>
 					{m.share_to_others()}
 				</button>
-				<span class="muted small">
+				<span id="{id}-others" class="muted small">
 					{ad ? m.share_to_others_hint({ source: sourceText(ad.source) }) : m.share_no_ad_hint()}
 				</span>
 			</li>
@@ -185,6 +197,8 @@
 		margin-top: 0.35rem;
 		padding-top: 0.6rem;
 		border-top: 1px dashed var(--color-keyline);
+		/* Clear of the screen's edge, and of what is pinned there. */
+		scroll-margin-bottom: calc(var(--dock, 0px) + 0.75rem);
 	}
 
 	.share-choices[hidden] {
