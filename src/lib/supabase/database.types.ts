@@ -1120,6 +1120,7 @@ export type Database = {
 					created_at?: string;
 					read_at?: string | null;
 					opened_at?: string | null;
+					change_id?: string | null;
 				};
 				Update: { read_at?: string | null; opened_at?: string | null };
 				Relationships: [
@@ -1128,6 +1129,13 @@ export type Database = {
 						columns: ['listing_id'];
 						isOneToOne: false;
 						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					},
+					{
+						foreignKeyName: 'notification_change_id_fkey';
+						columns: ['change_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing_change';
 						referencedColumns: ['id'];
 					}
 				];
@@ -1778,6 +1786,8 @@ export type NotificationRow = {
 	read_at: string | null;
 	/** It, or the page it leads to, was opened (spec 7.4). */
 	opened_at: string | null;
+	/** The change its title tells; only for `listing_change`. */
+	change_id: string | null;
 };
 
 /** One entry of public.pending_reminders(): a member and the listings that may need a reminder. */

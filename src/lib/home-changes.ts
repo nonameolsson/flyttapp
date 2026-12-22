@@ -1,5 +1,6 @@
 import { isQuietTime, listingSummary, type Notice } from '#lib/alerts.ts';
 import { unbroken } from '#lib/listings/labels.ts';
+import { dayOf } from '#lib/notifications.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { memberTimeZone } from '#lib/reminders.ts';
 import type {
@@ -31,20 +32,38 @@ export const MARK_DAYS = 14;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** What matters most first: a notice's title is its first change. */
-const FIELD_ORDER = ['returned', 'rent_sek', 'closes_at', 'available_from'] as const;
+const FIELDS = ['rent_sek', 'closes_at', 'available_from', 'returned'] as const;
 
-/** `changes` as one per field, from the first old value to the last new one. A value that ended where it began is left out. */
+/** Whether the value went down: a lower rent, an earlier day. Days as text sort by date. */
+function isLess({ field, old_value, new_value }: HomeChange): boolean {
+	if (new_value === null) return false;
+	return field === 'rent_sek' ? Number(new_value) < Number(old_value) : new_value < old_value;
+}
+
+/**
+ * What matters most first (0), since a notice's title is its first change: a
+ * last day that is sooner cannot wait, and a lowered rent is why many look again.
+ */
+function urgency(change: HomeChange): number {
+	if (change.field === 'closes_at' && isLess(change)) return 0;
+	if (change.field === 'rent_sek') return isLess(change) ? 1 : 3;
+	return change.field === 'returned' ? 2 : 4;
+}
+
+/**
+ * `changes` as one per field, from the first old value to the last new one, the
+ * most urgent first. A value that ended where it began is left out.
+ */
 export function netChanges(changes: HomeChange[]): HomeChange[] {
 	const sorted = [...changes].sort((a, b) => Date.parse(a.changed_at) - Date.parse(b.changed_at));
-	return FIELD_ORDER.flatMap((field) => {
+	return FIELDS.flatMap((field) => {
 		const own = sorted.filter((change) => change.field === field);
 		const last = own.at(-1);
 		if (!last) return [];
 		if (field === 'returned') return [last];
 		const { old_value } = own[0];
 		return old_value === last.new_value ? [] : [{ ...last, old_value }];
-	});
+	}).sort((a, b) => urgency(a) - urgency(b));
 }
 
 const dateLocale: Record<Language, string> = { sv: 'sv-SE', en: 'en-GB' };
@@ -62,26 +81,42 @@ function days(change: HomeChange, language: Language): { from: string; to: strin
 	return { from: text(from), to: text(to) };
 }
 
-/** "Hyran sänkt från 9 800 till 9 200 kr": one change in a line. */
-export function changeText(change: HomeChange, language: Language): string {
+/** "Hyran sänkt från 9 800 till 9 200 kr": one change in a line. `timeZone` is for the day a home went away. */
+export function changeText(change: HomeChange, language: Language, timeZone: string): string {
 	const locale = { locale: language };
 	switch (change.field) {
 		case 'returned':
-			return m.home_change_returned({}, locale);
+			return m.home_change_returned(
+				{
+					from: days(
+						{
+							...change,
+							old_value: dayOf(change.old_value, timeZone),
+							new_value: dayOf(change.changed_at, timeZone)
+						},
+						language
+					).from
+				},
+				locale
+			);
 		case 'rent_sek': {
 			const amount = new Intl.NumberFormat(dateLocale[language]);
 			const values = {
 				from: amount.format(Number(change.old_value)),
 				to: amount.format(Number(change.new_value))
 			};
-			return Number(change.new_value) < Number(change.old_value)
+			return isLess(change)
 				? m.home_change_rent_lowered(values, locale)
 				: m.home_change_rent_raised(values, locale);
 		}
 		case 'closes_at':
-			return m.home_change_last_day(days(change, language), locale);
+			return isLess(change)
+				? m.home_change_last_day_sooner(days(change, language), locale)
+				: m.home_change_last_day_later(days(change, language), locale);
 		case 'available_from':
-			return m.home_change_move_in(days(change, language), locale);
+			return isLess(change)
+				? m.home_change_move_in_sooner(days(change, language), locale)
+				: m.home_change_move_in_later(days(change, language), locale);
 	}
 }
 
@@ -107,21 +142,29 @@ function sentences(parts: string[]): string {
 }
 
 /** One entry per home for the in-app list; a home whose changes cancel out has none. */
-export function changeNotices(homes: ChangedHome[], language: Language): Notice[] {
+export function changeNotices(
+	homes: ChangedHome[],
+	language: Language,
+	timeZone: string
+): Notice[] {
 	return homes.flatMap(({ listing, changes }) => {
 		const net = netChanges(changes);
 		if (net.length === 0) return [];
-		const [title, ...more] = net.map((change) => changeText(change, language));
+		const [title, ...more] = net.map((change) => changeText(change, language, timeZone));
+		// A new rent is in the text already.
+		const rentTold = net.some((change) => change.field === 'rent_sek');
+		const summary = listingSummary(rentTold ? { ...listing, rent_sek: null } : listing, language);
 		return [
 			{
 				title,
-				body: sentences([listingSummary(listing, language), ...more]),
+				body: sentences([summary, ...more]),
 				url: `/listings/${listing.id}`,
 				// Its own tag per change: a push that replaces one still on the
 				// screen arrives without a sound.
 				tag: `change-${net[0].id}`,
 				kind: 'listing_change' as const,
-				listingId: listing.id
+				listingId: listing.id,
+				changeId: net[0].id
 			}
 		];
 	});
@@ -130,28 +173,23 @@ export function changeNotices(homes: ChangedHome[], language: Language): Notice[
 /** Homes a summary names; the rest is counted. */
 const MAX_SUMMARY_LINES = 2;
 
-function isRentLowered(change: HomeChange): boolean {
-	return change.field === 'rent_sek' && Number(change.new_value) < Number(change.old_value);
-}
-
 /**
  * What is pushed for those homes: a notification each, or one summary that
- * opens the in-app list. The summary names two homes, lowered rents first.
+ * opens the in-app list. The summary names two homes, the most urgent first.
  */
-export function changePushes(homes: ChangedHome[], language: Language): Notice[] {
-	const notices = changeNotices(homes, language);
+export function changePushes(homes: ChangedHome[], language: Language, timeZone: string): Notice[] {
+	const notices = changeNotices(homes, language, timeZone);
 	if (notices.length <= MAX_SINGLE_HOMES) return notices;
 	const locale = { locale: language };
 	const lines = homes
 		.flatMap(({ listing, changes }) => {
-			const net = netChanges(changes);
-			if (net.length === 0) return [];
-			const told = net.find(isRentLowered) ?? net[0];
+			const told = netChanges(changes)[0];
+			if (!told) return [];
 			const home = listing.address ?? listing.title ?? listing.area;
-			const text = changeText(told, language);
-			return [{ lowered: isRentLowered(told), text: home ? `${home}: ${text}` : text }];
+			const text = changeText(told, language, timeZone);
+			return [{ rank: urgency(told), text: home ? `${home}: ${text}` : text }];
 		})
-		.sort((a, b) => Number(b.lowered) - Number(a.lowered))
+		.sort((a, b) => a.rank - b.rank)
 		.slice(0, MAX_SUMMARY_LINES)
 		.map(({ text }) => text);
 	return [
@@ -169,27 +207,41 @@ export function changePushes(homes: ChangedHome[], language: Language): Notice[]
 	];
 }
 
-/** The rent a home had before the one it has now. */
-export type EarlierRent = { from: number; to: number; at: string };
-
-/**
- * The latest change of the rent, or null when there is none or the rent shown
- * is another one (a second source took over the listing).
- */
-export function earlierRent(
-	changes: Pick<HomeChange, 'field' | 'old_value' | 'new_value' | 'changed_at'>[],
-	rent: number | null
-): EarlierRent | null {
-	const last = changes
-		.filter((change) => change.field === 'rent_sek')
-		.sort((a, b) => Date.parse(b.changed_at) - Date.parse(a.changed_at))[0];
-	if (!last || rent === null || Number(last.new_value) !== rent) return null;
-	return { from: Number(last.old_value), to: rent, at: last.changed_at };
-}
-
 /** From when a change is recent enough to mark. */
 export function markSince(now = new Date()): string {
 	return new Date(now.getTime() - MARK_DAYS * DAY_MS).toISOString();
+}
+
+/** The rent a home had before the one it has now. */
+export type EarlierRent = {
+	from: number;
+	to: number;
+	/** When the rent last changed. */
+	at: string;
+	/** When it left `from`: earlier than `at` when it changed more than once. */
+	since: string;
+};
+
+/**
+ * What the rent was before it changed, the changes of the last 14 days counted
+ * as one, so a raise and a smaller cut after it is no lowered rent. Null when
+ * it never changed or is back where it was, or when the rent shown is another
+ * one (a second source took over the listing).
+ */
+export function earlierRent(
+	changes: Pick<HomeChange, 'field' | 'old_value' | 'new_value' | 'changed_at'>[],
+	rent: number | null,
+	now = new Date()
+): EarlierRent | null {
+	const own = changes
+		.filter((change) => change.field === 'rent_sek')
+		.sort((a, b) => Date.parse(a.changed_at) - Date.parse(b.changed_at));
+	const last = own.at(-1);
+	if (!last || rent === null || Number(last.new_value) !== rent) return null;
+	const since = Date.parse(markSince(now));
+	const first = own.find((change) => Date.parse(change.changed_at) >= since) ?? last;
+	const from = Number(first.old_value);
+	return from === rent ? null : { from, to: rent, at: last.changed_at, since: first.changed_at };
 }
 
 /**
@@ -210,7 +262,7 @@ export function recentChange(
 	return field === 'returned' || last.new_value === shown ? last : null;
 }
 
-/** How many kronor lower the rent is after its latest change, or null when it was not lowered. */
+/** How many kronor lower the rent is than before, or null when it was not lowered. */
 export function rentLoweredBy(earlier: EarlierRent | null): number | null {
 	return earlier && earlier.to < earlier.from ? earlier.from - earlier.to : null;
 }

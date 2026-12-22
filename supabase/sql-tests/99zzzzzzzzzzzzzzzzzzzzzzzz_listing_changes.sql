@@ -230,6 +230,35 @@ select test.assert(
 	'a member is told once, each on their own'
 );
 
+-- A new last day: until they have applied, and not when a reminder has told it.
+insert into public.listing_change (listing_id, household_id, field, old_value, new_value)
+	select id, household_id, 'closes_at', '2027-01-28', '2027-01-25'
+	from public.listing where household_id = '00000000-0000-0000-0000-00000000ee01';
+select test.assert(
+	jsonb_array_length(test.pending('00000000-0000-0000-0000-0000000000e1') -> 0 -> 'changes') = 1,
+	'a new last day is told while the home is saved'
+);
+insert into public.reminder (listing_id, user_id, kind, target_at, lead_hours, sent_at)
+	select id, '00000000-0000-0000-0000-0000000000e1', 'deadline', '2027-01-25T23:00:00Z', 24, now()
+	from public.listing where household_id = '00000000-0000-0000-0000-00000000ee01';
+select test.assert(
+	test.pending('00000000-0000-0000-0000-0000000000e1') = '[]'::jsonb
+		and jsonb_array_length(test.pending('00000000-0000-0000-0000-0000000000e2') -> 0 -> 'changes') = 2,
+	'not to a member whose reminder just told it'
+);
+insert into public.listing_status (listing_id, household_id, status, changed_by)
+	select id, household_id, 'applied', '00000000-0000-0000-0000-0000000000e1'
+	from public.listing where household_id = '00000000-0000-0000-0000-00000000ee01';
+select test.assert(
+	(select jsonb_array_length(h -> 0 -> 'changes') = 1 and h -> 0 -> 'changes' -> 0 ->> 'field' = 'rent_sek'
+		from test.pending('00000000-0000-0000-0000-0000000000e2') h),
+	'nor once they have applied, while a new rent still is'
+);
+delete from public.listing_status
+	where household_id = '00000000-0000-0000-0000-00000000ee01' and status = 'applied';
+delete from public.reminder where kind = 'deadline' and user_id = '00000000-0000-0000-0000-0000000000e1';
+delete from public.listing_change where field = 'closes_at';
+
 insert into public.listing_hidden (listing_id, household_id)
 	select id, household_id from public.listing where household_id = '00000000-0000-0000-0000-00000000ee01';
 select test.assert(public.pending_listing_changes() = '[]'::jsonb, 'a hidden home is left out');
@@ -273,8 +302,9 @@ select test.assert(
 );
 reset role;
 
-insert into public.notification (user_id, kind, title, body, url) values
-	('00000000-0000-0000-0000-0000000000e1', 'listing_change', 'x', '', '/');
+insert into public.notification (user_id, kind, title, body, url, change_id)
+	select '00000000-0000-0000-0000-0000000000e1', 'listing_change', 'x', '', '/', id
+	from public.listing_change limit 1;
 insert into public.job_run (run_id, stage, started_at, finished_at, counts)
 	values (gen_random_uuid(), 'listing_changes', now(), now(), '{}');
 select test.assert(true, 'listing_change and listing_changes are allowed');

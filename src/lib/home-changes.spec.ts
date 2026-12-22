@@ -16,6 +16,7 @@ import {
 /** Intl puts no-break spaces in numbers. */
 const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ');
 
+const TZ = 'Europe/Stockholm';
 let count = 0;
 function change(
 	field: HomeChange['field'],
@@ -60,7 +61,7 @@ describe('netChanges', () => {
 		).toEqual([]);
 	});
 
-	it('puts that the home is back first, then the rent and the last day', () => {
+	it('puts a sooner last day first, then a lowered rent, that the home is back, and later days', () => {
 		const net = netChanges([
 			change('available_from', '2027-02-01', '2027-03-01'),
 			change('closes_at', '2027-01-20', '2027-01-25'),
@@ -68,30 +69,32 @@ describe('netChanges', () => {
 			change('returned', '2027-01-05T09:00:00Z', null)
 		]);
 		expect(net.map((c) => c.field)).toEqual([
-			'returned',
 			'rent_sek',
+			'returned',
 			'closes_at',
 			'available_from'
 		]);
+		const sooner = change('closes_at', '2027-01-25', '2027-01-20');
+		expect(netChanges([change('rent_sek', '9800', '9200'), sooner])[0]).toEqual(sooner);
 	});
 });
 
 describe('changeText', () => {
 	it('says a lowered and a raised rent', () => {
-		expect(plain(changeText(change('rent_sek', '9800', '9200'), 'sv'))).toBe(
+		expect(plain(changeText(change('rent_sek', '9800', '9200'), 'sv', TZ))).toBe(
 			'Hyran sänkt från 9 800 till 9 200 kr'
 		);
-		expect(plain(changeText(change('rent_sek', '9200', '9800'), 'en'))).toBe(
+		expect(plain(changeText(change('rent_sek', '9200', '9800'), 'en', TZ))).toBe(
 			'Rent raised from SEK 9,200 to SEK 9,800'
 		);
 	});
 
 	it('gives the years only when they differ', () => {
-		expect(plain(changeText(change('closes_at', '2027-01-20', '2027-01-25'), 'en'))).toBe(
-			'Last day to apply moved from 20 Jan to 25 Jan'
+		expect(plain(changeText(change('closes_at', '2027-01-20', '2027-01-25'), 'en', TZ))).toBe(
+			'More time to apply: until 25 Jan, was 20 Jan'
 		);
-		expect(plain(changeText(change('available_from', '2026-12-01', '2027-02-01'), 'en'))).toBe(
-			'Move-in moved from 1 Dec 2026 to 1 Feb 2027'
+		expect(plain(changeText(change('available_from', '2026-12-01', '2027-02-01'), 'en', TZ))).toBe(
+			'Later move-in: 1 Feb 2027, was 1 Dec 2026'
 		);
 	});
 });
@@ -100,12 +103,13 @@ describe('changeNotices', () => {
 	it('makes one notice of a home, starting with its street', () => {
 		const [notice, ...rest] = changeNotices(
 			[home([change('rent_sek', '9800', '9200'), change('closes_at', '2027-01-20', '2027-01-25')])],
-			'en'
+			'en',
+			TZ
 		);
 		expect(rest).toEqual([]);
 		expect(notice).toMatchObject({
 			title: 'Rent lowered from SEK\u00a09,800 to SEK\u00a09,200',
-			body: 'Påhittegatan 4, Exempelby · 9,200 kr/month · 3 rooms. Last day to apply moved from 20\u00a0Jan to 25\u00a0Jan',
+			body: 'Påhittegatan 4, Exempelby · 3 rooms. More time to apply: until 25\u00a0Jan, was 20\u00a0Jan',
 			url: '/listings/home-Påhittegatan 4',
 			kind: 'listing_change'
 		});
@@ -121,10 +125,11 @@ it('ends each sentence with one full stop, also after a shortened Swedish month'
 				change('available_from', '2027-02-01', '2027-03-01')
 			])
 		],
-		'sv'
+		'sv',
+		TZ
 	);
 	expect(plain(notice.body)).toContain(
-		'3 rum. Sista ansökningsdag flyttad från 20 jan. till 25 jan. Inflyttning'
+		'3 rum. Mer tid att söka: till 25 jan., var 20 jan. Inflyttning senare: 1 mars, var 1 feb.'
 	);
 	expect(notice.body).not.toContain('..');
 });
@@ -138,11 +143,11 @@ describe('changePushes', () => {
 	];
 
 	it('pushes up to three homes one by one', () => {
-		expect(changePushes(homes.slice(0, 3), 'sv')).toHaveLength(3);
+		expect(changePushes(homes.slice(0, 3), 'sv', TZ)).toHaveLength(3);
 	});
 
-	it('makes more one push, lowered rents first', () => {
-		const pushes = changePushes(homes, 'en');
+	it('makes more one push, the most urgent first', () => {
+		const pushes = changePushes(homes, 'en', TZ);
 		expect(pushes).toHaveLength(1);
 		expect(pushes[0]).toMatchObject({
 			title: '4 of your homes have changed',
@@ -150,7 +155,7 @@ describe('changePushes', () => {
 		});
 		expect(pushes[0].body.split('\n')).toEqual([
 			'Cgatan 3: Rent lowered from SEK\u00a09,800 to SEK\u00a09,200',
-			'Agatan 1: The home is listed again',
+			'Agatan 1: Listed again, had been gone since 5\u00a0Jan',
 			'And 2 more.'
 		]);
 	});
@@ -169,26 +174,48 @@ describe('changesHeld', () => {
 });
 
 describe('earlierRent', () => {
+	const now = new Date('2027-01-15T12:00:00Z');
 	const lowered = change('rent_sek', '9800', '9200', '2027-01-10T09:00:00Z');
 
-	it('is the rent before the latest change', () => {
-		const earlier = earlierRent(
-			[change('rent_sek', '10000', '9800', '2027-01-01T09:00:00Z'), lowered],
-			9200
-		);
-		expect(earlier).toEqual({ from: 9800, to: 9200, at: '2027-01-10T09:00:00Z' });
+	it('is the rent before the change', () => {
+		const earlier = earlierRent([lowered], 9200, now);
+		expect(earlier).toEqual({
+			from: 9800,
+			to: 9200,
+			at: lowered.changed_at,
+			since: lowered.changed_at
+		});
 		expect(rentLoweredBy(earlier)).toBe(600);
 	});
 
-	it('gives no mark once the rent went up again', () => {
-		const raised = change('rent_sek', '9200', '9900', '2027-01-12T09:00:00Z');
-		expect(rentLoweredBy(earlierRent([lowered, raised], 9900))).toBeNull();
+	it('counts several changes within 14 days as one', () => {
+		const first = change('rent_sek', '10000', '9800', '2027-01-05T09:00:00Z');
+		expect(earlierRent([lowered, first], 9200, now)).toEqual({
+			from: 10000,
+			to: 9200,
+			at: lowered.changed_at,
+			since: first.changed_at
+		});
 	});
 
-	it('says nothing when the rent shown comes from somewhere else', () => {
-		expect(earlierRent([lowered], 9400)).toBeNull();
-		expect(earlierRent([lowered], null)).toBeNull();
-		expect(earlierRent([], 9200)).toBeNull();
+	it('is no lowered rent when a larger raise came just before', () => {
+		const raised = change('rent_sek', '9000', '9800', '2027-01-05T09:00:00Z');
+		expect(rentLoweredBy(earlierRent([raised, lowered], 9200, now))).toBeNull();
+	});
+
+	it('is the latest step once all of them are older', () => {
+		const first = change('rent_sek', '10000', '9800', '2027-01-05T09:00:00Z');
+		expect(earlierRent([first, lowered], 9200, new Date('2027-03-01T12:00:00Z'))).toMatchObject({
+			from: 9800
+		});
+	});
+
+	it('says nothing when the rent is back, or comes from somewhere else', () => {
+		const back = change('rent_sek', '9200', '9800', '2027-01-12T09:00:00Z');
+		expect(earlierRent([lowered, back], 9800, now)).toBeNull();
+		expect(earlierRent([lowered], 9400, now)).toBeNull();
+		expect(earlierRent([lowered], null, now)).toBeNull();
+		expect(earlierRent([], 9200, now)).toBeNull();
 	});
 });
 

@@ -98,6 +98,7 @@
 	}: Props = $props();
 
 	let { listing, result, hidden, verdict: stamp, isNew, fromAlert, cost, check } = $derived(item);
+	let tooExpensive = $derived(stamp === 'over_budget' || stamp === 'hidden_over_budget');
 	let name = $derived(listingName(listing));
 	/** Its page was asked for and is on its way. */
 	let opening = $derived(
@@ -350,7 +351,7 @@
 							})}
 						</span>
 					{/if}
-					{#if listing.rentLoweredBy}
+					{#if listing.rentLoweredBy && !tooExpensive}
 						<span class="stamp good">
 							{m.listing_rent_lowered({ amount: formatNumber(listing.rentLoweredBy) })}
 						</span>
@@ -365,6 +366,12 @@
 						<span class="stamp">{m.listing_hidden_too_far()}</span>
 					{:else if stamp === 'over_budget'}
 						<span class="stamp">{m.listing_over_budget()}</span>
+					{/if}
+					<!-- Lower but not low enough: a fact after the warning, not good news. -->
+					{#if listing.rentLoweredBy && tooExpensive}
+						<span class="stamp status">
+							{m.listing_rent_lowered({ amount: formatNumber(listing.rentLoweredBy) })}
+						</span>
 					{/if}
 				</div>
 			{/if}

@@ -8,7 +8,7 @@
 -- (pending_listing_changes(), logged in listing_change_notice); the text is
 -- made in TypeScript (src/lib/home-changes.ts).
 --
--- Safe to apply while the current app runs: two new tables, three new nullable
+-- Safe to apply while the current app runs: two new tables, four new nullable
 -- columns, one new function, functions replaced with the same arguments and
 -- answers, and two checks that only widen. Until the new app is live the
 -- changes are recorded and wait.
@@ -465,6 +465,12 @@ as $$
 			'changes', changes.list
 		) order by changes.latest, l.id) as list
 		from public.listing l
+		join lateral (
+			select s.status from public.listing_status s
+			where s.listing_id = l.id
+			order by s.changed_at desc
+			limit 1
+		) st on st.status in ('saved', 'applied', 'viewing_booked', 'offered')
 		cross join lateral (
 			select max(c.changed_at) as latest,
 				jsonb_agg(jsonb_build_object(
@@ -484,17 +490,24 @@ as $$
 					order by s.changed_at desc
 					limit 1
 				) in ('saved', 'applied', 'viewing_booked', 'offered')
+				-- The last day matters until they have applied. When a reminder has
+				-- told the new day already, it is not told again.
+				and (
+					c.field <> 'closes_at'
+					or (
+						st.status = 'saved'
+						and not exists (
+							select 1 from public.reminder r
+							where r.listing_id = l.id and r.user_id = p.id
+								and r.kind = 'deadline' and r.sent_at >= c.changed_at
+						)
+					)
+				)
 		) changes
 		where l.household_id = p.household_id
 			and l.removed_at is null
 			and changes.list is not null
 			and not exists (select 1 from public.listing_hidden h where h.listing_id = l.id)
-			and (
-				select s.status from public.listing_status s
-				where s.listing_id = l.id
-				order by s.changed_at desc
-				limit 1
-			) in ('saved', 'applied', 'viewing_booked', 'offered')
 	) homes
 	where homes.list is not null;
 $$;
@@ -514,7 +527,13 @@ alter table public.notification
 			'reminder_summary', 'queue', 'member_left', 'vacancy_page', 'digest',
 			'household_changed', 'move', 'status_change', 'listing_change'
 		)
-	);
+	),
+	add column change_id uuid references public.listing_change (id) on delete set null;
+
+comment on column public.notification.change_id is
+	'The change its title tells, for listing_change; the list closes it once the home says something else (spec 7.4).';
+
+create index notification_change_id_idx on public.notification (change_id) where change_id is not null;
 
 alter table public.job_run
 	drop constraint job_run_stage_check,

@@ -8,9 +8,17 @@ Datumen är dagen funktionen kom till main.
 
 Du får en notis när en bostad ni har sparat får ny hyra eller nya datum, eller annonseras igen efter att ha varit borta.
 
-Det gäller bostäder ni har sparat, sökt, ska se på eller har fått erbjudande om, och båda i hushållet får veta det. På bostadens sida står vad hyran var tidigare och när den ändrades, och under Fakta finns alla ändringar i annonsen. Högst upp på sidan står det i två veckor om sista dagen eller inflyttningen har flyttats, eller om bostaden annonseras igen. I listan är en bostad med sänkt hyra märkt i två veckor. Det räknas från och med nu, så äldre ändringar syns inte.
+Det gäller bostäder ni har sparat, sökt, ska se på eller har fått erbjudande om, och båda i hushållet får veta det. Notisen säger om inflyttningen eller, tills ni har sökt, sista dagen blev tidigare eller senare. På bostadens sida står det bredvid hyran och datumen vad som ändrats, med en länk till alla ändringar under Fakta. I listan är en bostad med sänkt hyra märkt i två veckor. Det räknas från och med nu, så äldre ändringar syns inte.
 
 Spec: 7.2, 7.4, 7.7. PR: #237.
+
+## 2026-12-22 — Improved — Klistra in en annons med ett tryck
+
+När du lägger till en annons räcker det att kopiera inlägget och trycka på Klistra in, så läses texten direkt.
+
+Klistra in en annan läser nästa inlägg som en ny bostad. Blev läsningen fel tar Ångra läsningen dig tillbaka, och det du själv har skrivit är kvar. Ett fält du har tömt förblir tomt, även om du läser texten igen. Är sista dagen före den första säger formuläret till direkt. Ett inlägg du delar till appen läses nu av AI utan att du trycker på något.
+
+Spec: 5. Page: /listings/new.
 
 ## 2026-12-22 — Improved — Era platser syns på kartan
 

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { changeNotices, changePushes, changesHeld } from '#lib/home-changes.ts';
+import { memberTimeZone } from '#lib/reminders.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 import { deliver } from './alerts.ts';
 import { recordNotifications, unreadWith } from './notifications.ts';
@@ -76,14 +77,15 @@ export async function sendHomeChanges(
 			changes: home.changes.filter((change) => ids.includes(change.id))
 		}));
 
+		const timeZone = memberTimeZone(recipient.preferences);
 		// Changes that cancel out stay claimed and say nothing.
-		const notices = changeNotices(homes, recipient.language);
+		const notices = changeNotices(homes, recipient.language, timeZone);
 		const { delivered, removed } =
 			send && devices.length > 0 && notices.length > 0
 				? await deliver(
 						admin,
 						devices,
-						changePushes(homes, recipient.language),
+						changePushes(homes, recipient.language, timeZone),
 						send,
 						await unreadWith(admin, recipient.user_id, notices)
 					)

@@ -6,6 +6,8 @@ const NOW = new Date('2027-01-14T09:00:00Z');
 
 const listing = (overrides: Partial<NoticeListing> = {}): NoticeListing => ({
 	address: 'Testgatan 1',
+	rent_sek: null,
+	available_from: null,
 	closes_at: null,
 	removed_at: null,
 	listing_status: [],
@@ -26,6 +28,7 @@ const notice = (overrides: Partial<ListedNotice> = {}): ListedNotice => ({
 	read_at: null,
 	opened_at: null,
 	listing: listing(),
+	change: null,
 	...overrides
 });
 
@@ -36,6 +39,36 @@ const deadline = (closes_at: string, more: Partial<NoticeListing> = {}) => ({
 	kind: 'deadline' as const,
 	title: 'Sista ansökningsdag i morgon',
 	listing: listing({ closes_at, listing_status: [saved], ...more })
+});
+
+describe('a change at the source', () => {
+	const moved = (more: Partial<NoticeListing> = {}, now = NOW) =>
+		view(
+			{
+				kind: 'listing_change',
+				change: { field: 'closes_at', new_value: '2027-01-15' },
+				listing: listing({ closes_at: '2027-01-15', listing_status: [saved], ...more })
+			},
+			now
+		).over;
+
+	it('is over once the last day has passed, moved again or needs no answer', () => {
+		expect(moved()).toBe(false);
+		expect(moved({}, new Date('2027-01-16T09:00:00Z'))).toBe(true);
+		expect(moved({ closes_at: '2027-01-20' })).toBe(true);
+		expect(moved({ listing_status: [{ ...saved, status: 'applied' }] })).toBe(true);
+	});
+
+	it('is over when the rent has changed again', () => {
+		const rent = (rent_sek: number) =>
+			view({
+				kind: 'listing_change',
+				change: { field: 'rent_sek', new_value: '9200' },
+				listing: listing({ rent_sek, listing_status: [saved] })
+			}).over;
+		expect(rent(9200)).toBe(false);
+		expect(rent(8900)).toBe(true);
+	});
 });
 
 describe('noticeView', () => {

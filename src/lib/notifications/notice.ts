@@ -2,7 +2,11 @@ import { dayOf, type NotificationItem } from '#lib/notifications.ts';
 import { STATUS_ENDINGS, currentStatus } from '#lib/listings/status.ts';
 import { deadlineTitle, endOfDay, viewingTitle } from '#lib/reminders.ts';
 import { m } from '#lib/paraglide/messages.js';
-import type { Language, ListingStatusName } from '#lib/supabase/database.types.ts';
+import type {
+	Language,
+	ListingChangeRow,
+	ListingStatusName
+} from '#lib/supabase/database.types.ts';
 
 /**
  * How a kept notification reads in the list (spec 7.4) when it is opened,
@@ -13,6 +17,8 @@ import type { Language, ListingStatusName } from '#lib/supabase/database.types.t
 /** The home a notification is about, as it is now. */
 export type NoticeListing = {
 	address: string | null;
+	rent_sek: number | null;
+	available_from: string | null;
 	closes_at: string | null;
 	removed_at: string | null;
 	listing_status: { status: ListingStatusName; viewing_at: string | null; changed_at: string }[];
@@ -20,7 +26,11 @@ export type NoticeListing = {
 };
 
 /** `listing` is null for a summary. */
-export type ListedNotice = NotificationItem & { listing: NoticeListing | null };
+export type ListedNotice = NotificationItem & {
+	listing: NoticeListing | null;
+	/** What a source changed, for a notification that tells it. */
+	change: Pick<ListingChangeRow, 'field' | 'new_value'> | null;
+};
 
 /** What a home has come to since: a status, hidden by the household, or gone at its source. */
 export type NoticeMark = Exclude<ListingStatusName, 'new'> | 'hidden' | 'removed';
@@ -71,6 +81,30 @@ function bodyOf(item: ListedNotice): { home: string | null; text: string } {
 	return { home: address, text: ` · ${item.body}` };
 }
 
+/** Whether a told change still holds: the home says the same, and its last day can still be met. */
+function changeOver(
+	change: NonNullable<ListedNotice['change']>,
+	listing: NoticeListing,
+	status: ListingStatusName,
+	timeZone: string,
+	now: Date
+): boolean {
+	switch (change.field) {
+		case 'returned':
+			return false;
+		case 'rent_sek':
+			return listing.rent_sek !== Number(change.new_value);
+		case 'available_from':
+			return listing.available_from !== change.new_value;
+		case 'closes_at': {
+			if (!listing.closes_at || listing.closes_at !== change.new_value || status !== 'saved')
+				return true;
+			const end = endOfDay(listing.closes_at, timeZone);
+			return end !== null && Date.parse(end) <= now.getTime();
+		}
+	}
+}
+
 export function noticeView(
 	item: ListedNotice,
 	language: Language,
@@ -104,6 +138,8 @@ export function noticeView(
 			target = Date.parse(booked.viewing_at);
 			answered = status !== 'viewing_booked';
 		}
+	} else if (kind === 'listing_change' && listing && item.change) {
+		answered = changeOver(item.change, listing, status, timeZone, now);
 	}
 
 	// Without a date to count from, the sent title ("tomorrow") holds for its own day only.
