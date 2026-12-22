@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { dropKeptImpressions } from '#lib/listings/impression.ts';
 	import { dropDrafts } from '#lib/listings/new-draft.ts';
 	import { dropKeptReplies } from '#lib/listings/reply.ts';
 	import { dropKeptViewings } from '#lib/viewing.ts';
@@ -18,10 +19,11 @@
 	let entering = $state(false);
 	let open = $derived(sent || entering);
 
-	// Signing out lands here: a landlord's reply kept on this device goes with it.
+	// Signing out lands here: texts kept on this device go with it.
 	onMount(() => {
 		try {
 			dropKeptReplies(localStorage, 'all');
+			dropKeptImpressions(localStorage, 'all');
 			// Notes from a viewing not saved yet stay when the session only ran
 			// out: they are sent once the member has signed in again.
 			const left = ['signed_out', 'account_deleted'].some((name) =>

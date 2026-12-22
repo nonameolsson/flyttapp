@@ -14,6 +14,14 @@ Du hittar sidan med Lägg till högst upp i listan. Det du har skrivit finns kva
 
 Spec: 5.
 
+## 2026-12-22 — Added — Berätta hur visningen var
+
+Prata in eller skriv vad du tyckte efter en visning, så gör AI det till en kort anteckning och föreslår betyg.
+
+Fältet finns där du sätter betyg på bostaden. Varje förslag visar dina egna ord, och inget sparas förrän du gör det. Tryck på mikrofonen på mobilens tangentbord, eller på Prata in där webbläsaren kan lyssna. Knappen finns också vid anteckningen i visningens checklista. Appen får bara texten, aldrig ljudet.
+
+Spec: 7.3, 7.15, 10.
+
 ## 2026-12-22 — Added — Flyttplan när kontraktet är skrivet
 
 När en bostad har fått status Kontrakt skrivet kan ni göra en flyttplan: en gemensam checklista med datum för uppsägning, el, flyttanmälan och resten.
@@ -29,6 +37,14 @@ Flikar, avsnitt och bostäder öppnas i samma stund som du trycker, och bakåt g
 Appen hämtar det du troligen öppnar härnäst i förväg och frågar alltid servern igen när sidan visas. Har något ändrats uppdateras sidan av sig själv. Inget av det sparas i telefonen när appen stängs, och med datasparläge på hämtas inget i förväg.
 
 Spec: 9, 10.
+
+## 2026-12-22 — Fixed — Om området hittar kartuppgifter igen
+
+Är den ena kartservern nere hämtas det som finns nära bostaden från en annan.
+
+Tidigare stod det att uppgifterna inte kunde hämtas så länge en enda server var nere. Detsamma gäller vårdcentral, matbutik och busstation som läggs till för era områden under Sökning > Platser.
+
+Spec: 7.18, 7.8.
 
 ## 2026-12-22 — Added — Så är området runt bostaden
 

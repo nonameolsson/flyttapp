@@ -354,6 +354,15 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   the checks (every claim names a row), and `src/lib/server/compare.ts` loads
   it all, with the other member's weights from `compare_preferences()`.
   Nothing is saved.
+  The ninth is the spoken impression (issue #196, spec 7.3, 7.15): "Berätta hur
+  det var" (`ImpressionField.svelte` in the listing's `RatingCard.svelte`)
+  posts `?/impression`; `src/lib/listings/impression.ts` (prompt, quote checks,
+  the text kept in localStorage) and `src/lib/server/impression.ts`. The note
+  is saved through `?/note`; the values only fill the card's form (`picks`).
+  What is picked and not saved is kept in localStorage (`keptRatingKey()`),
+  cleared with the text at sign-out.
+  `src/lib/speech/` is the microphone button (the browser's speech
+  recognition; `dictation.svelte.ts`), also on the viewing page's note.
   Admin > AI (`src/routes/(app)/admin/ai/`) has the off switch
   (`app_setting.ai_enabled`, read by `aiSwitchedOn()`), the summary counts
   (`admin_ai_overview()`) and `remakeListingSummary()`.
