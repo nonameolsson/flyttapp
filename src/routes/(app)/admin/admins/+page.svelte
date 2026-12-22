@@ -1,27 +1,14 @@
 <script lang="ts">
-	import { enhance, type SubmitFunction } from '$app/forms';
+	import { enhance } from '$app/forms';
+	import { adminDate } from '#lib/admin-dates.ts';
+	import { AdminForms } from '#lib/admin-forms.svelte.ts';
+	import { confirmed } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
-	const locale = $derived(getLocale() === 'sv' ? 'sv-SE' : 'en-GB');
-	const formatDate = (iso: string) =>
-		new Date(iso).toLocaleDateString(locale, { dateStyle: 'medium', timeZone: 'Europe/Stockholm' });
-
-	/** The form whose request is running: its button is disabled until the answer comes back. */
-	let pending = $state<string | null>(null);
-
-	function submitting(key: string): SubmitFunction {
-		return () => {
-			pending = key;
-			return async ({ update }) => {
-				await update();
-				pending = null;
-			};
-		};
-	}
+	const forms = new AdminForms();
 
 	const last = $derived(data.admins.length <= 1);
 </script>
@@ -45,18 +32,24 @@
 					</p>
 					<p class="muted small">
 						{#if admin.display_name}{admin.email} ·
-						{/if}{m.admin_admins_since({ date: formatDate(admin.created_at) })}
+						{/if}{m.admin_admins_since({ date: adminDate(admin.created_at) })}
 					</p>
 				</div>
 				{#if !last}
 					<form
 						method="POST"
 						action="?/remove"
-						use:enhance={submitting(admin.user_id)}
+						use:enhance={confirmed(
+							() =>
+								admin.is_self
+									? m.admin_admins_remove_self_confirm()
+									: m.admin_admins_remove_confirm({ name: admin.display_name ?? admin.email }),
+							forms.submit(admin.user_id)
+						)}
 						class="inline"
 					>
 						<input type="hidden" name="id" value={admin.user_id} />
-						<button type="submit" class="danger" disabled={pending === admin.user_id}>
+						<button type="submit" class="danger" disabled={forms.pending === admin.user_id}>
 							{admin.is_self ? m.admin_admins_remove_self() : m.admin_admins_remove()}
 						</button>
 					</form>
@@ -72,14 +65,14 @@
 	{#if form && 'removeError' in form}
 		<p class="error" role="alert">{form.removeError}</p>
 	{:else if form && 'removed' in form}
-		<p class="success" role="status">{m.admin_admins_removed()}</p>
+		<p class="success" role="status" data-answer>{m.admin_admins_removed()}</p>
 	{/if}
 </section>
 
 <section class="card" aria-labelledby="admin-admins-add">
 	<h2 id="admin-admins-add">{m.admin_admins_add_title()}</h2>
 	<p class="muted small">{m.admin_admins_add_hint()}</p>
-	<form method="POST" action="?/add" use:enhance={submitting('add')}>
+	<form method="POST" action="?/add" use:enhance={forms.submit('add', { reset: true })}>
 		<label>
 			{m.login_email_label()}
 			<input
@@ -90,7 +83,7 @@
 				value={form && 'addError' in form ? form.email : ''}
 			/>
 		</label>
-		<button type="submit" disabled={pending === 'add'}>{m.admin_admins_add_button()}</button>
+		<button type="submit" disabled={forms.pending === 'add'}>{m.admin_admins_add_button()}</button>
 	</form>
 	{#if form && 'addError' in form}
 		<p class="error" role="alert">{form.addError}</p>
@@ -113,7 +106,7 @@
 		justify-content: space-between;
 		gap: 0.5rem 1rem;
 		padding-block: 0.75rem;
-		border-top: 1px solid var(--border, currentColor);
+		border-top: 1px solid var(--color-border);
 	}
 
 	.admins li:first-child {

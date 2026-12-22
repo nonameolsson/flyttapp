@@ -137,6 +137,17 @@ export function parseAreaForm(form: FormData, known: Iterable<string>): ParsedAr
 	};
 }
 
+/** Form values sent back with errors, so the member does not retype them. */
+export function areaFormValues(form: FormData): Record<string, string | string[]> {
+	return {
+		name: formText(form, 'name'),
+		center: formText(form, 'center'),
+		qasa: form.has('qasa') ? 'on' : '',
+		qasa_area: formText(form, 'qasa_area'),
+		landlords: form.getAll('landlords').filter((v): v is string => typeof v === 'string')
+	};
+}
+
 /**
  * Whether the household's areas changed since listings were last fetched for
  * them, so the app fetches at once instead of at the next hourly run.
