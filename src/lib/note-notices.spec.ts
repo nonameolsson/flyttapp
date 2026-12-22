@@ -39,7 +39,8 @@ describe('noteNotices', () => {
 				url: '/listings/listing-1#notes',
 				tag: 'note-note-1',
 				kind: 'note',
-				listingId: 'listing-1'
+				listingId: 'listing-1',
+				noteId: 'note-1'
 			}
 		]);
 	});

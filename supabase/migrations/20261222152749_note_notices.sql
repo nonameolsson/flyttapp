@@ -6,8 +6,8 @@
 -- landlord's reply) are marked written_by_app and not queued.
 --
 -- Safe to apply while the current app runs: two columns with defaults, one new
--- table, a trigger that writes only to it, one new function and a check that
--- only widens. Until the new app is live the rows wait.
+-- table, a trigger that writes only to it, one new function, a nullable column
+-- and a check that only widens. Until the new app is live the rows wait.
 
 alter table public.listing_note
 	add column written_by_app boolean not null default false;
@@ -156,6 +156,15 @@ alter table public.notification
 			'household_changed', 'move', 'status_change', 'listing_change', 'note'
 		)
 	);
+
+-- A removed note takes what the list said about it with it.
+alter table public.notification
+	add column note_id uuid references public.listing_note (id) on delete cascade;
+
+comment on column public.notification.note_id is
+	'The note whose text it shows, for note; removed with that note (spec 7.4).';
+
+create index notification_note_id_idx on public.notification (note_id) where note_id is not null;
 
 -- ---------------------------------------------------------------------------
 -- Row-level security and grants

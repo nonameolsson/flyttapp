@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { reloadPage } from '#lib/instant/instant.ts';
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
@@ -754,8 +755,17 @@
 	});
 	// A notice about a note leads here (#notes, spec 7.4).
 	onMount(() => {
-		if (location.hash !== '#notes') return;
-		void tick().then(() => notesFold?.show());
+		if (location.hash === '#notes') void tick().then(() => notesFold?.show());
+		// A push tapped while this home is open loads nothing by itself: the
+		// service worker says so, and the new note is fetched and shown.
+		const tapped = (event: MessageEvent<{ type?: string; url?: string }>) => {
+			if (event.data?.type !== 'notification-tapped' || !event.data.url) return;
+			const target = new URL(event.data.url, location.origin);
+			if (target.pathname !== location.pathname || target.hash !== '#notes') return;
+			void reloadPage().then(() => notesFold?.show());
+		};
+		navigator.serviceWorker?.addEventListener('message', tapped);
+		return () => navigator.serviceWorker?.removeEventListener('message', tapped);
 	});
 	let ratingAtTop = $derived(ratingPlace === 'card' && data.viewingPassed);
 	let otherMember = $derived(

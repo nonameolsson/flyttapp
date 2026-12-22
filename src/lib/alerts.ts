@@ -98,6 +98,8 @@ export type Notice = PushPayload & {
 	listingId: string | null;
 	/** What a source changed about it, for the in-app list to follow up. */
 	changeId?: string;
+	/** The note whose text it shows, so that removing the note removes it from the list. */
+	noteId?: string;
 };
 
 /** The part of a notice that is sent to the device. */

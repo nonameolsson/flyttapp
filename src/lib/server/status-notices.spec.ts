@@ -203,7 +203,9 @@ describe('sendStatusNotices with notes', () => {
 			url: '/listings/listing-1#notes'
 		});
 		expect(steps(writes)).toEqual(['note_notice.delete', 'notification.insert']);
-		expect(writes[1].value).toMatchObject([{ kind: 'note', listing_id: 'listing-1' }]);
+		expect(writes[1].value).toMatchObject([
+			{ kind: 'note', listing_id: 'listing-1', note_id: 'note-1' }
+		]);
 	});
 
 	it('holds it during quiet hours and puts it back when no device received it', async () => {

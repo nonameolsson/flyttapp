@@ -1135,6 +1135,7 @@ export type Database = {
 					read_at?: string | null;
 					opened_at?: string | null;
 					change_id?: string | null;
+					note_id?: string | null;
 				};
 				Update: { read_at?: string | null; opened_at?: string | null };
 				Relationships: [

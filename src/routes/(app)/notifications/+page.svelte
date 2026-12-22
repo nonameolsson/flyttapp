@@ -227,6 +227,7 @@
 		grid-template-columns: 1fr auto;
 		column-gap: 0.75rem;
 		align-items: start;
+		container-type: inline-size;
 	}
 
 	.notice-main .stamp {
@@ -244,6 +245,20 @@
 		color: var(--color-text);
 		text-decoration: none;
 		overflow-wrap: anywhere;
+	}
+
+	/* Little room for the words, as with large text: the stamp takes its own
+	   line instead of breaking them apart. */
+	@container (max-width: 11rem) {
+		.notice-title {
+			grid-column: 1 / -1;
+		}
+
+		.notice-main .stamp {
+			grid-column: 1 / -1;
+			justify-self: start;
+			margin-top: 0.35rem;
+		}
 	}
 
 	.notice-title:focus-visible {

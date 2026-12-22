@@ -45,7 +45,8 @@ export function noteNotices(homes: NoteNoticeHome[], language: Language): Notice
 			// arrives without a sound.
 			tag: `note-${home.notices.at(-1)?.note_id}`,
 			kind: 'note',
-			listingId: listing.id
+			listingId: listing.id,
+			noteId: home.notices.at(-1)?.note_id
 		};
 	});
 }

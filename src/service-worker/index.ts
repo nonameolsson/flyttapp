@@ -152,6 +152,9 @@ sw.addEventListener('notificationclick', (event) => {
 			const open = windows.find((client) => new URL(client.url).origin === sw.location.origin);
 			if (open) {
 				await open.focus();
+				// An address that differs only by its fragment does not load the page
+				// again, so the page that shows it is told (spec 7.4).
+				open.postMessage({ type: 'notification-tapped', url: path });
 				return open.navigate(target).then(() => undefined);
 			}
 			return sw.clients.openWindow(target).then(() => undefined);

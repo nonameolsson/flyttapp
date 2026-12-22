@@ -77,4 +77,13 @@ insert into public.notification (user_id, kind, listing_id, title, body, url) va
 	('00000000-0000-0000-0000-0000000000f8', 'note', '00000000-0000-0000-0000-00000000ffa1', 'x', '', '/');
 select test.assert(true, 'the note kind is allowed');
 
+insert into public.notification (user_id, kind, listing_id, note_id, title, body, url)
+	select '00000000-0000-0000-0000-0000000000f8', 'note', listing_id, id, 'Med anteckning', body, '/'
+	from public.listing_note where body = 'Tredje';
+delete from public.listing_note where body = 'Tredje';
+select test.assert(
+	not exists (select 1 from public.notification where title = 'Med anteckning'),
+	'a removed note takes its notification with it'
+);
+
 drop function test.note_homes();

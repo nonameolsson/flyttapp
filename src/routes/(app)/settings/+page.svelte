@@ -469,7 +469,6 @@
 						</label>
 					{/each}
 				</div>
-				<p class="muted small" id="status-changes-hint">{m.settings_status_changes_hint()}</p>
 				{#if errors.notify_status_changes}<p class="field-error" id="e-notify_status_changes">
 						{errorText('notify_status_changes')}
 					</p>{/if}
@@ -485,7 +484,7 @@
 						defaultChecked={form && 'values' in form && form.values?.notify_notes !== undefined
 							? form.values.notify_notes === 'on'
 							: prefs.notify_notes}
-						aria-describedby="notes-hint"
+						aria-describedby="notes-hint status-changes-hint"
 					/>
 					{m.settings_notes()}
 				</label>
@@ -494,6 +493,8 @@
 						{errorText('notify_notes')}
 					</p>{/if}
 			</div>
+			<!-- About both of the above. -->
+			<p class="muted small" id="status-changes-hint">{m.settings_status_changes_hint()}</p>
 		{/if}
 
 		<hr class="perforation" />
