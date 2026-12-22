@@ -253,7 +253,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   each in `static/startup`; `hooks.server.ts` puts the links in `src/app.html`. A new iPhone size is a line there and a run of
   `node --experimental-strip-types scripts/startup-images/build.mjs`. Android draws
   its own from the manifest's `background_color` and icon.
-- `src/lib/motion/`: page transitions (which way a navigation moves; the
+- `src/lib/motion/`: the open tab's mark sliding to the next tab
+  (`tab-mark.ts`, `{@attach travellingMark}` on every row of tabs), page transitions (which way a navigation moves; the
   view transition itself starts in the (app) layout's `onNavigate`), stamps
   that land once, and `atRest()`, which heavy work on a new page waits for
   so that the page does not stutter on its way in

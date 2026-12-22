@@ -9,6 +9,11 @@ Datumen är dagen funktionen kom till main.
 Öppnar du Flyttapp från hemskärmen möts du av husnyckeln i stället för en vit sida medan appen startar.
 
 Har du redan appen på en iPhone behöver du ta bort den från hemskärmen och lägga till den igen för att få startbilden. Se först till att allt du har skrivit eller fotat är sparat, för det som bara finns i telefonen försvinner. Sedan loggar du in och slår på notiser på nytt. På Android kommer den av sig själv, men det kan ta några dagar.
+## 2026-12-22 — Improved — Flikarna visar vart du går
+
+Byter du flik glider markeringen från den gamla fliken till den nya, och på telefonen glider sidorna med åt samma håll.
+
+Det gäller flikarna i hela appen, också avdelningarna under Sökning, Ekonomi och Inställningar och valet mellan Alla, Sparade och Dolda. På telefonen rör sig flikens ikon till när du öppnar den: dörren svänger, plånboken öppnas och kugghjulet vrids ett hack. Har du valt minskad rörelse i telefonen står markeringen på plats direkt.
 
 Spec: 9.
 

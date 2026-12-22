@@ -15,7 +15,8 @@
 	import { unread } from '#lib/notifications/unread.svelte.ts';
 	import { rememberLandlordNames } from '#lib/listings/labels.ts';
 	import { moreToCome, pageMoves, pageShown, watchTaps } from '#lib/motion/at-rest.ts';
-	import { pageMove, type MoveBy, type MovePage } from '#lib/motion/page-transition.ts';
+	import { pageMove, tabWay, type MoveBy, type MovePage } from '#lib/motion/page-transition.ts';
+	import { travellingMark } from '#lib/motion/tab-mark.ts';
 	import TabIcon, { type TabIconName } from '#lib/nav/TabIcon.svelte';
 	import {
 		historyIndex,
@@ -323,6 +324,15 @@
 
 	onMount(watchTaps);
 
+	/** Which way the open tab moves in a row: from the page that shows to the one on its way. */
+	function wayIn(row: string) {
+		const tabs = [...document.querySelectorAll(`${row} a`)];
+		return tabWay(
+			tabs.findIndex((tab) => tab.hasAttribute('aria-current')),
+			tabs.findIndex((tab) => tab.hasAttribute('data-active'))
+		);
+	}
+
 	/** Puts the page back in order after the transition under way. */
 	let endMove: (() => void) | null = null;
 
@@ -370,6 +380,10 @@
 		root.dataset.pageMove = move;
 		// Within a tab its section menu holds still; otherwise it belongs to the page.
 		root.toggleAttribute('data-same-tab', tabOf(navigation.from) === tabOf(navigation.to));
+		// On a phone, pages beside each other pass sideways: a tab's, or a section's within it.
+		const way = move === 'switch' ? (wayIn('.tab-bar') ?? wayIn('.section-nav')) : null;
+		if (way) root.dataset.tabWay = way;
+		else delete root.dataset.tabWay;
 		// Opening a listing: the tapped tag's heading is the one that travels.
 		const tag = move === 'forward' ? tagHeading(navigation.to?.url.pathname) : null;
 		name(tag);
@@ -387,6 +401,7 @@
 				if (ended) return;
 				delete root.dataset.pageMove;
 				root.removeAttribute('data-same-tab');
+				delete root.dataset.tabWay;
 				for (const element of named) element.style.viewTransitionName = '';
 				ended = true;
 				if (endMove === cleanUp) endMove = null;
@@ -536,7 +551,12 @@
 			</form>
 		</div>
 	</div>
-	<nav aria-label={m.nav_label()} data-sveltekit-preload-code="eager" {@attach tabRow}>
+	<nav
+		aria-label={m.nav_label()}
+		data-sveltekit-preload-code="eager"
+		{@attach tabRow}
+		{@attach travellingMark}
+	>
 		{@render tabs()}
 	</nav>
 	{#if navigating.to}
@@ -561,6 +581,7 @@
 	aria-label={m.nav_label()}
 	data-sveltekit-preload-code="eager"
 	hidden={hidesTabs(page.route.id)}
+	{@attach travellingMark}
 >
 	{@render tabs()}
 </nav>
