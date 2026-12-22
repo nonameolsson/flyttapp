@@ -10,7 +10,7 @@ Underlaget till hyresvärden kan nu visa telefonnummer och e-post, hur många vu
 
 Telefonnumret lägger du in under Inställningar > Konto, där du också väljer om din e-postadress ska synas. Antalet vuxna och barn ändrar ni under Inställningar > Hushåll. Inflyttningsdagen är den senaste av era önskade dagar och bostadens startdag. Kontaktuppgifterna väljer ni själva, medan antal och inflyttningsdag är med från början. Har ni sparat ett eget val eller skapat en delningslänk visar de samma saker som förut, och AI-utkastet får aldrig telefonnumret eller e-postadressen.
 
-Spec: 7.5. Page: /finances/summary.
+Spec: 7.5. PR: #256. Page: /finances/summary.
 
 ## 2026-12-22 — Improved — Dra i rutorna längst ned på telefonen
 
