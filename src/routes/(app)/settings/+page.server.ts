@@ -38,5 +38,18 @@ export const actions: Actions = {
 			return fail(500, { saveFailed: true, values: typedValues(form) });
 		}
 		return { saved: true };
+	},
+
+	/** Alerts turned off when the search was over (spec 7.19) come back. */
+	resume: async ({ locals }) => {
+		const { error: saveError } = await locals.supabase
+			.from('user_preferences')
+			.update({ alerts_paused: false })
+			.eq('user_id', locals.user!.id);
+		if (saveError) {
+			console.error('Turning alerts on again failed', saveError.message);
+			return fail(500, { resumeFailed: true });
+		}
+		return { resumed: true };
 	}
 };

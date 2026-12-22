@@ -11,6 +11,7 @@ import {
 	runAlerts,
 	runConditions,
 	runDigests,
+	runMoveReminders,
 	runPlaces,
 	runQueueReminders,
 	runReminders,
@@ -32,7 +33,8 @@ import type { RequestHandler } from './$types';
  * (issue #18). Then it sends push alerts for new listings (spec
  * 7.4); this also sends alerts held during quiet hours, so it runs even if
  * every source failed, and the daily digests that are due. Then it sends reminders for saved listings and booked
- * viewings (spec 7.7) and for housing queues to renew (spec 7.14), and
+ * viewings (spec 7.7), for housing queues to renew (spec 7.14) and for moving plans
+ * (spec 7.19), and
  * tells members when a followed landlord's vacancy page changed without a
  * new listing (issue #51), in an AI sentence when it can (issue #160). All are kept as in-app notifications; old ones
  * are pruned here. Last, with the time left, it writes the AI summary of
@@ -84,6 +86,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	const digests = await stage('digests', () => runDigests(admin, url.origin));
 	const reminders = await stage('reminders', () => runReminders(admin, url.origin));
 	const queueReminders = await stage('queue_reminders', () => runQueueReminders(admin, url.origin));
+	const moveReminders = await stage('move_reminders', () => runMoveReminders(admin, url.origin));
 	const vacancyPages = await stage('vacancy_pages', () =>
 		runVacancyPageNotices(admin, url.origin, aiBudget)
 	);
@@ -111,6 +114,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 			digests,
 			reminders,
 			queueReminders,
+			moveReminders,
 			vacancyPages,
 			places,
 			conditions,

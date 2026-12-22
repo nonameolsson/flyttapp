@@ -24,6 +24,10 @@ create table public.viewing_photo (
 	-- In the bucket; set by the trigger, never by the member.
 	path text not null unique,
 	small_path text not null unique,
+	-- The check it was taken for, as in viewing_check; null for one of the home.
+	-- No reference: a check has a row there only once it is marked.
+	item text
+		check (char_length(btrim(item)) between 1 and 300 and not private.has_personnummer(item)),
 	-- Null once that account is deleted: the photo stays with the household.
 	uploaded_by uuid default auth.uid() references public.profile (id) on delete set null,
 	created_at timestamptz not null default now(),
@@ -105,7 +109,7 @@ revoke all on public.viewing_photo from anon, authenticated;
 revoke all on public.viewing_photo_removal from anon, authenticated;
 
 grant select, delete on public.viewing_photo to authenticated;
-grant insert (id, listing_id) on public.viewing_photo to authenticated;
+grant insert (id, listing_id, item) on public.viewing_photo to authenticated;
 grant update (uploaded_at) on public.viewing_photo to authenticated;
 grant select, delete on public.viewing_photo to service_role;
 grant select, insert, delete on public.viewing_photo_removal to service_role;
@@ -164,15 +168,15 @@ alter table public.job_run
 	drop constraint job_run_stage_check,
 	add constraint job_run_stage_check check (stage in (
 		'places', 'conditions', 'alerts', 'digests', 'reminders', 'queue_reminders',
-		'vacancy_pages', 'prune_notifications', 'viewing_photos', 'summaries',
-		'surroundings'
+		'move_reminders', 'vacancy_pages', 'prune_notifications', 'viewing_photos',
+		'summaries', 'surroundings'
 	));
 
 -- ---------------------------------------------------------------------------
 -- Download my data
 -- ---------------------------------------------------------------------------
 
--- Same as before (20261221225431_viewing_check.sql), plus "viewing_photo"
+-- Same as before (20261222060049_move_plan.sql), plus "viewing_photo"
 -- under each listing.
 create or replace function public.export_my_data()
 returns jsonb
@@ -191,6 +195,7 @@ declare
 	v_queues jsonb := '[]';
 	v_checks jsonb := '[]';
 	v_listings jsonb := '[]';
+	v_move_plans jsonb := '[]';
 	v_templates jsonb := '[]';
 	v_share_links jsonb := '[]';
 begin
@@ -350,6 +355,26 @@ begin
 		from public.listing l
 		where l.household_id = v_household_id;
 
+		-- The household's moving plans with their tasks (spec 7.19).
+		select coalesce(jsonb_agg(
+				private.export_row(to_jsonb(mp), v_user_id, array['household_id'], array['created_by'])
+				|| jsonb_build_object(
+					'move_task', (
+						select coalesce(jsonb_agg(
+								private.export_row(
+									to_jsonb(mt), v_user_id,
+									array['household_id', 'plan_id'], array['assignee_id', 'home_of']
+								) order by mt.due_on, mt.id
+							), '[]')
+						from public.move_task mt
+						where mt.plan_id = mp.id and mt.household_id = v_household_id
+					)
+				) order by mp.created_at, mp.id
+			), '[]')
+		into v_move_plans
+		from public.move_plan mp
+		where mp.household_id = v_household_id;
+
 		select coalesce(jsonb_agg(
 				private.export_row(
 					to_jsonb(t), v_user_id, array['household_id'], array['created_by']
@@ -444,6 +469,13 @@ begin
 			from public.queue_reminder r
 			where r.user_id = v_user_id
 		),
+		'move_reminder', (
+			select coalesce(jsonb_agg(
+					private.export_row(to_jsonb(r), v_user_id, array['user_id']) order by r.created_at, r.id
+				), '[]')
+			from public.move_reminder r
+			where r.user_id = v_user_id
+		),
 		'digest', (
 			select coalesce(jsonb_agg(
 					private.export_row(to_jsonb(d), v_user_id, array['user_id']) order by d.created_at, d.id
@@ -501,6 +533,7 @@ begin
 		'housing_queue', v_queues,
 		'application_check', v_checks,
 		'listing', v_listings,
+		'move_plan', v_move_plans,
 		'message_template', v_templates,
 		'share_link', v_share_links
 	);
