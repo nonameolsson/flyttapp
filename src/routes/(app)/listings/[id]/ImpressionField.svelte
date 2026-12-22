@@ -276,7 +276,6 @@
 					{dictation}
 					helpId="impression-help"
 					disabled={reading}
-					lead={!text.trim()}
 					{field}
 					privacyId={aiAvailable ? 'impression-privacy' : undefined}
 				/>
@@ -287,7 +286,7 @@
 					</p>
 					<button
 						type="submit"
-						class:secondary={!text.trim() || dictation.listening}
+						class="secondary"
 						disabled={!ready}
 						aria-disabled={reading || undefined}
 					>

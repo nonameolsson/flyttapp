@@ -52,14 +52,25 @@ function stopText({ name, minutes }: CommuteStop): string {
 	return m.commute_stop({ name, time: unbroken(travelText(minutes)) });
 }
 
-/** "Bus and train: Work 72 min, School being looked up". Null while nothing is known. */
+/** The `most` trips worth naming, in their own order: no way there first, then the longest. */
+export function longestStops(stops: readonly CommuteStop[], most: number): CommuteStop[] {
+	const length = ({ minutes }: CommuteStop) =>
+		minutes === null ? Infinity : (minutes ?? -Infinity);
+	const chosen = new Set([...stops].sort((a, b) => length(b) - length(a) || 0).slice(0, most));
+	return stops.filter((stop) => chosen.has(stop));
+}
+
+/**
+ * "Bus and train: Work 72 min, School being looked up". With more stops than
+ * `most`, the longest are named. Null while nothing is known.
+ */
 export function commuteText(
 	stops: readonly CommuteStop[],
 	mode: TravelMode,
 	most = stops.length
 ): string | null {
 	if (stops.every((stop) => stop.minutes === undefined)) return null;
-	const named = stops.slice(0, most).map(stopText).join(', ');
+	const named = longestStops(stops, most).map(stopText).join(', ');
 	const places =
 		stops.length > most ? m.commute_stops_more({ named, count: stops.length - most }) : named;
 	return m.commute_line({ mode: travelModeLabel[mode](), places });
