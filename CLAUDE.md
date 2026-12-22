@@ -429,6 +429,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
   .ics) and display labels.
+  The listing page shows each subject below the tag as a `Fold.svelte`
+  (`src/routes/(app)/listings/[id]/`): a name, its answer in a line, and the
+  detail when it is opened (`folds` on the page). Add a feature there as a
+  fold with an answer, not as an open block.
   `factor-detail.ts` writes the listing page's score lines (the home's value
   beside the member's wish). The status history is append-only except for
   `undo_listing_status()`, behind the listing page's undo slip.

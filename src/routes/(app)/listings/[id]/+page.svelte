@@ -26,6 +26,7 @@
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { commuteText, factorDetail } from '#lib/listings/factor-detail.ts';
+	import { factsText } from '#lib/listings/facts.ts';
 	import { textLanguage } from '#lib/listings/language.ts';
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import PhotoViewer from '#lib/listings/PhotoViewer.svelte';
@@ -63,6 +64,7 @@
 	import RentCheckBadge from '#lib/listings/RentCheckBadge.svelte';
 	import ShareListing from '#lib/listings/ShareListing.svelte';
 	import AboutArea from '#lib/surroundings/AboutArea.svelte';
+	import { areaAnswer } from '#lib/surroundings/labels.ts';
 	import TravelTimes from '#lib/places/TravelTimes.svelte';
 	import { commuteStops, type TravelRow } from '#lib/places.ts';
 	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
@@ -75,6 +77,7 @@
 	import ViewingFindings from './ViewingFindings.svelte';
 	import ReplyReader from './ReplyReader.svelte';
 	import SummaryNote from './SummaryNote.svelte';
+	import Fold from './Fold.svelte';
 	import { ratingOffer } from '#lib/ratings.ts';
 	import { markNotificationsOpened } from '#lib/notifications/read.ts';
 	import { afterNavigate } from '$app/navigation';
@@ -88,9 +91,35 @@
 	afterNavigate(({ from, type }) => {
 		if (type === 'link') fromNotifications = from?.route.id === '/(app)/notifications';
 	});
+
+	// Each subject below the tag shows its answer and folds its detail away
+	// (spec 7.2). What the member unfolded stays so on the way back here, and
+	// from one home to the next.
+	let folds = $state({
+		questions: false,
+		facts: false,
+		text: false,
+		map: false,
+		travel: false,
+		area: false,
+		cost: false,
+		moveIn: false,
+		notes: false
+	});
+	// The map is fetched when it is first unfolded.
+	let mapWanted = $state(false);
+	$effect(() => {
+		if (folds.map) mapWanted = true;
+	});
+
 	export const snapshot = {
-		capture: () => fromNotifications,
-		restore: (value: boolean) => (fromNotifications = value)
+		capture: () => ({ fromNotifications, folds: $state.snapshot(folds) }),
+		restore: (kept: { fromNotifications: boolean; folds: typeof folds }) => {
+			// One kept by an earlier version of the app has another shape.
+			if (!kept?.folds) return;
+			fromNotifications = kept.fromNotifications;
+			Object.assign(folds, kept.folds);
+		}
 	};
 
 	// Opening a listing reads its notifications (an alert or a reminder
@@ -166,6 +195,13 @@
 			? commuteText(commute, data.preferences.commute_mode, 2)
 			: null
 	);
+	/** Under Travel times: the trips, or where to when the tag already has them. */
+	let travelAnswer = $derived.by(() => {
+		const rows = found?.id === listing.id ? found.rows : data.travelNow;
+		if (rows.length === 0) return m.travel_no_places();
+		const trips = commuteLine ? null : commuteText(commute, data.preferences.commute_mode, 2);
+		return trips ?? m.travel_to({ places: rows.map((row) => row.place.name).join(', ') });
+	});
 	let result = $derived(
 		scoreListing(
 			{ ...listing, commute: commute.map((stop) => stop.minutes) },
@@ -224,12 +260,25 @@
 		photo?.focus({ preventScroll: true });
 	}
 	// When the home was first posted anywhere, else when the app first saw it.
-	let postedAt = $derived(
+	let firstPosted = $derived(
 		listing.sources
 			.map((s) => s.posted_at)
 			.filter((d): d is string => Boolean(d))
-			.sort()[0] ?? listing.first_seen_at
+			.sort()[0] ?? null
 	);
+	let postedAt = $derived(firstPosted ?? listing.first_seen_at);
+	/** Type, contract and from when; a contract that is not stated is under Facts. */
+	let kind = $derived(
+		[
+			typeLabel[listing.type](),
+			listing.contract_type === 'unknown' ? null : contractLabel[listing.contract_type](),
+			listing.available_from
+				? m.listing_available_from({ date: shortDate(listing.available_from) })
+				: null
+		].filter((part) => part !== null)
+	);
+	/** A text this short is shown as it is: a fold would hide nothing. */
+	let shortText = $derived((listing.description?.length ?? 0) < 200);
 
 	// What the home costs each month, and whether the income meets the
 	// landlord's rule (spec 7.2, 7.5).
@@ -549,6 +598,18 @@
 		return (id && data.members[id]) || m.member_unknown();
 	}
 
+	/** The latest note, with who wrote it. */
+	let latestNote = $derived(
+		notes.reduce<(typeof notes)[number] | null>(
+			(latest, note) => (latest && latest.created_at >= note.created_at ? latest : note),
+			null
+		)
+	);
+	// A note that was not saved is said where it is written.
+	$effect(() => {
+		if (form?.noteError || form?.noteDeleteError) folds.notes = true;
+	});
+
 	let noteField = $state<HTMLTextAreaElement>();
 
 	/** The note joins the list and the field empties at once; a note that is not saved goes back there. */
@@ -847,7 +908,7 @@
 				{#if cost || check}
 					<p class="coupon-cost">
 						{#if cost}
-							<a class="tap" href="#money">
+							<a class="tap" href="#money" onclick={() => (folds.cost = true)}>
 								{cost.incomplete
 									? m.cost_card_total_at_least({ total: formatNumber(cost.total) })
 									: m.cost_card_total({ total: formatNumber(cost.total) })}
@@ -860,41 +921,22 @@
 				{/if}
 				<!-- First- or second-hand decides whether many read on at all. -->
 				<p class="coupon-meta kind">
-					{[
-						typeLabel[listing.type](),
-						listing.contract_type === 'unknown' ? null : contractLabel[listing.contract_type]()
-					]
-						.filter(Boolean)
-						.join(' · ')}
+					{#each kind as part, i (part)}{i > 0 ? ' ' : ''}<span>
+							{i < kind.length - 1 ? `${part} ·` : part}
+						</span>{/each}
 				</p>
-				<p class="coupon-meta">
-					{m.listing_posted({ date: day(postedAt) })}
-					{#if listing.available_from}
-						· {m.listing_available_from({ date: shortDate(listing.available_from) })}
-					{/if}
-					{#if listing.closes_at}
-						· <strong class="closes">
-							{closesIn
-								? m.listing_closes_in({
-										date: shortDate(listing.closes_at),
-										when: closesIn
-									})
-								: m.listing_closes({ date: shortDate(listing.closes_at) })}
-						</strong>
-					{/if}
-				</p>
-				{#if commuteLine}
-					<p class="coupon-meta"><a class="tap" href="#travel">{commuteLine}</a></p>
+				{#if listing.closes_at}
+					<p class="coupon-meta closes">
+						{closesIn
+							? m.listing_closes_in({ date: shortDate(listing.closes_at), when: closesIn })
+							: m.listing_closes({ date: shortDate(listing.closes_at) })}
+					</p>
 				{/if}
-				{#await data.summary}
-					{#if listing.description}
-						<p class="muted small summary-wait" role="status">{m.summary_loading()}</p>
-					{/if}
-				{:then summary}
-					{#if summary}<SummaryNote {summary} {listingLang} />{/if}
-				{:catch}
-					<!-- Without a summary the tag is as before. -->
-				{/await}
+				{#if commuteLine}
+					<p class="coupon-meta">
+						<a class="tap" href="#travel" onclick={() => (folds.travel = true)}>{commuteLine}</a>
+					</p>
+				{/if}
 				{#if result.hidden === 'over_budget'}
 					<p class="warning">{m.listing_hidden_over_budget_long()}</p>
 				{:else if result.overBudget}
@@ -1096,8 +1138,16 @@
 	<section class="group home" aria-labelledby="home-title">
 		<h2 id="home-title">{m.listing_group_home()}</h2>
 		<div class="sheet">
-			<div class="part">
-				<h3 class="visually-hidden">{m.listing_facts_title()}</h3>
+			{#await data.summary}
+				{#if listing.description}
+					<p class="part muted small" role="status">{m.summary_loading()}</p>
+				{/if}
+			{:then summary}
+				{#if summary}<SummaryNote {summary} {listingLang} bind:open={folds.questions} />{/if}
+			{:catch}
+				<!-- Without a summary the listing's own text leads. -->
+			{/await}
+			<Fold title={m.listing_facts_title()} answer={factsText(listing)} bind:open={folds.facts}>
 				<dl class="facts">
 					<div>
 						<dt class="box-label">{m.listing_field_type()}</dt>
@@ -1159,46 +1209,33 @@
 						</div>
 					{/if}
 					<div>
-						<dt class="box-label">{m.listing_field_first_seen()}</dt>
-						<dd>{shortDate(listing.first_seen_at)}</dd>
+						<dt class="box-label">
+							{firstPosted ? m.listing_field_posted() : m.listing_field_first_seen()}
+						</dt>
+						<dd>{shortDate(postedAt)}</dd>
 					</div>
 				</dl>
-			</div>
-			{#if listing.description}
+			</Fold>
+			{#if listing.description && shortText}
 				<div class="part">
-					<h3 class="visually-hidden">{m.listing_description_title()}</h3>
+					<h3>{m.listing_description_title()}</h3>
 					<p class="description" lang={listingLang}>{listing.description}</p>
 				</div>
+			{:else if listing.description}
+				{#snippet opening()}
+					<span lang={listingLang}>{listing.description?.slice(0, 400)}</span>
+				{/snippet}
+				<Fold title={m.listing_description_title()} answer={opening} bind:open={folds.text}>
+					<p class="description" lang={listingLang}>{listing.description}</p>
+				</Fold>
 			{/if}
-			<div class="part place">
-				<h3>{m.listing_map_title()}</h3>
-				{#if pin.features.length > 0}
-					<!-- MapLibre and the tiles are fetched only for a listing with a position. -->
-					<div class="place-map">
-						{#await import('#lib/map/ListingMap.svelte')}
-							<p class="muted" role="status">{m.map_loading()}</p>
-						{:then { default: ListingMap }}
-							<ListingMap
-								pins={pin}
-								areas={data.areas}
-								radiusKm={Number(data.preferences.radius_km)}
-								selectedId={listing.id}
-								hoverId=""
-								fitKey={listing.id}
-								coverBottom={0}
-								label={m.listing_map_label({ name: listingName(listing) })}
-								cooperative
-								failedText={m.listing_map_failed()}
-								onselect={() => {}}
-								onhover={() => {}}
-							/>
-						{:catch}
-							<p class="warning" role="status">{m.listing_map_failed()}</p>
-						{/await}
-					</div>
-				{:else}
-					<p class="muted small">{m.listing_map_no_position()}</p>
-				{/if}
+		</div>
+	</section>
+
+	<section class="group place" aria-labelledby="place-title">
+		<h2 id="place-title">{m.listing_group_place()}</h2>
+		<div class="sheet">
+			{#snippet mapLink()}
 				{#if mapUrl}
 					<p class="place-link">
 						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
@@ -1207,38 +1244,98 @@
 						</a>
 					</p>
 				{/if}
-			</div>
-			<div class="part travel" id="travel">
-				<h3>{m.travel_title()}</h3>
-				{#await data.travel}
-					<p class="muted small" role="status">{m.travel_loading()}</p>
-				{:then travel}
-					<TravelTimes {travel} commute={data.preferences} />
-				{:catch}
-					<p class="warning small" role="status">{m.error_generic()}</p>
-				{/await}
-			</div>
-			{#if listing.lat !== null && listing.lng !== null}
-				<div class="part area">
-					<h3>{m.area_title()}</h3>
-					<AboutArea
-						lat={listing.lat}
-						lng={listing.lng}
-						saved={listing.facing}
-						detected={data.facingInText}
-						profile={data.surroundings}
-					/>
+			{/snippet}
+			{#if listing.lat === null || listing.lng === null}
+				<div class="part">
+					<p class="muted small">{m.listing_no_position()}</p>
+					{@render mapLink()}
 				</div>
+			{:else}
+				<Fold
+					title={m.listing_map_title()}
+					answer={[
+						listing.area,
+						result.distanceKm === null
+							? null
+							: m.listing_distance({ km: formatNumber(result.distanceKm) })
+					]
+						.filter(Boolean)
+						.join(' · ')}
+					bind:open={folds.map}
+				>
+					<div class="place-map">
+						{#if mapWanted}
+							{#await import('#lib/map/ListingMap.svelte')}
+								<p class="muted" role="status">{m.map_loading()}</p>
+							{:then { default: ListingMap }}
+								<ListingMap
+									pins={pin}
+									areas={data.areas}
+									radiusKm={Number(data.preferences.radius_km)}
+									selectedId={listing.id}
+									hoverId=""
+									fitKey={listing.id}
+									coverBottom={0}
+									label={m.listing_map_label({ name: listingName(listing) })}
+									cooperative
+									failedText={m.listing_map_failed()}
+									onselect={() => {}}
+									onhover={() => {}}
+								/>
+							{:catch}
+								<p class="warning" role="status">{m.listing_map_failed()}</p>
+							{/await}
+						{/if}
+					</div>
+					{@render mapLink()}
+				</Fold>
+				<Fold id="travel" title={m.travel_title()} answer={travelAnswer} bind:open={folds.travel}>
+					{#await data.travel}
+						<p class="muted small" role="status">{m.travel_loading()}</p>
+					{:then travel}
+						<TravelTimes {travel} commute={data.preferences} />
+					{:catch}
+						<p class="warning small" role="status">{m.error_generic()}</p>
+					{/await}
+				</Fold>
+				{#snippet around()}
+					{#await data.surroundings}
+						{m.area_loading()}
+					{:then area}
+						{areaAnswer(area)}
+					{:catch}
+						{areaAnswer(null)}
+					{/await}
+				{/snippet}
+				<Fold title={m.area_title()} answer={around} bind:open={folds.area}>
+					<div class="area">
+						<AboutArea
+							lat={listing.lat}
+							lng={listing.lng}
+							saved={listing.facing}
+							detected={data.facingInText}
+							profile={data.surroundings}
+						/>
+					</div>
+				</Fold>
 			{/if}
 		</div>
 	</section>
 
-	<section class="group money" id="money" aria-labelledby="money-title">
+	<section class="group money" aria-labelledby="money-title">
 		<h2 id="money-title">{m.listing_group_money()}</h2>
 		<div class="sheet">
-			<div class="money-parts">
-				<div class="part">
-					<h3>{m.cost_title()}</h3>
+			<Fold
+				id="money"
+				title={m.cost_title()}
+				answer={cost
+					? cost.incomplete
+						? m.cost_card_total_at_least({ total: formatNumber(cost.total) })
+						: m.cost_card_total({ total: formatNumber(cost.total) })
+					: m.cost_no_rent()}
+				bind:open={folds.cost}
+			>
+				<div class="amounts">
 					{#if cost}
 						<table class="cost-table">
 							<tbody>
@@ -1282,10 +1379,26 @@
 							<a class="tap" href={resolve('/(app)/finances')}>{m.rent_check_no_income_link()}</a>
 						</p>
 					{/if}
+					<p class="muted small">
+						{m.cost_explained()}
+						<a class="tap" href={resolve('/(app)/finances/costs')}>{m.cost_edit_link()}</a>
+					</p>
 				</div>
+			</Fold>
 
-				<div class="part">
-					<h3>{m.move_in_title()}</h3>
+			<Fold
+				title={m.move_in_title()}
+				answer={moveIn
+					? moveIn.refundable > 0
+						? m.move_in_answer_deposit({
+								total: formatAmount(moveIn.total),
+								deposit: formatAmount(moveIn.refundable)
+							})
+						: m.move_in_answer({ total: formatAmount(moveIn.total) })
+					: m.move_in_no_rent()}
+				bind:open={folds.moveIn}
+			>
+				<div class="amounts">
 					{#if moveIn}
 						<p class="muted small">{m.move_in_intro()}</p>
 						<table class="cost-table">
@@ -1315,12 +1428,11 @@
 					{:else}
 						<p class="muted">{m.move_in_no_rent()}</p>
 					{/if}
+					<p class="small">
+						<a class="tap" href={resolve('/(app)/finances/costs')}>{m.cost_edit_link()}</a>
+					</p>
 				</div>
-			</div>
-			<p class="part muted small">
-				{m.cost_explained()}
-				<a class="tap" href={resolve('/(app)/finances/costs')}>{m.cost_edit_link()}</a>
-			</p>
+			</Fold>
 		</div>
 	</section>
 
@@ -1358,23 +1470,21 @@
 								</li>
 							{/each}
 						</ol>
-						<div class="endings">
-							<span class="endings-label">{m.status_group_endings()}</span>
-							{#each STATUS_ENDINGS as ending (ending)}
-								<label class="step">
-									<input type="radio" name="status" value={ending} bind:group={selectedStatus} />
-									<span>{statusLabel[ending]()}</span>
-								</label>
-							{/each}
-							{#if selectedStatus !== 'new'}
+						<!-- Nothing to end or take back before the first step. -->
+						{#if selectedStatus !== 'new'}
+							<div class="endings">
+								<span class="endings-label">{m.status_group_endings()}</span>
+								{#each STATUS_ENDINGS as ending (ending)}
+									<label class="step">
+										<input type="radio" name="status" value={ending} bind:group={selectedStatus} />
+										<span>{statusLabel[ending]()}</span>
+									</label>
+								{/each}
 								<label class="step unsave">
 									<input type="radio" name="status" value="new" bind:group={selectedStatus} />
 									<span>{m.status_unsave()}</span>
 								</label>
-							{/if}
-						</div>
-						{#if selectedStatus === 'new'}
-							<p class="muted small">{m.status_pick_hint()}</p>
+							</div>
 						{/if}
 					</fieldset>
 					{#if selectedStatus === 'viewing_booked'}
@@ -1421,12 +1531,10 @@
 					</p>
 				{/if}
 
-				<div class="status-foot">
-					<details class="history-fold">
-						<summary>{m.status_history()}</summary>
-						{#if current.history.length === 0}
-							<p class="muted small">{m.status_history_empty()}</p>
-						{:else}
+				{#if current.history.length > 0}
+					<div class="status-foot">
+						<details class="history-fold">
+							<summary>{m.status_history()}</summary>
 							<ul class="history small">
 								{#each current.history as change (change.id)}
 									<li>
@@ -1438,9 +1546,9 @@
 									</li>
 								{/each}
 							</ul>
-						{/if}
-					</details>
-				</div>
+						</details>
+					</div>
+				{/if}
 			</div>
 
 			{#if !ratingAtTop && (ratingPlace === 'card' || seenIt)}
@@ -1469,24 +1577,29 @@
 				</div>
 			{/if}
 
-			<!-- One tap: the household's default summary with this listing's rent and address (spec 7.5). -->
-			<div class="part apply-part">
-				<a
-					class="button secondary"
-					href="{resolve('/(app)/finances/summary.pdf')}?listing={listing.id}"
-					download
-					onclick={() => (pdfTaken = true)}
-				>
-					{m.application_pdf()}
-				</a>
-				<p class="muted small">
-					{m.application_pdf_hint()}
-					<a class="tap" href={resolve('/(app)/finances/summary')}>{m.application_pdf_change()}</a>
-				</p>
-			</div>
-
-			<details class="part fold-part message-part" bind:open={messageOpen} bind:this={messagePart}>
-				<summary><h3>{m.message_title()}</h3></summary>
+			<Fold
+				title={m.message_title()}
+				answer={m.message_answer()}
+				bind:open={messageOpen}
+				bind:element={messagePart}
+			>
+				<!-- One tap: the household's default summary with this listing's rent and address (spec 7.5). -->
+				<div class="apply-part">
+					<a
+						class="button secondary"
+						href="{resolve('/(app)/finances/summary.pdf')}?listing={listing.id}"
+						download
+						onclick={() => (pdfTaken = true)}
+					>
+						{m.application_pdf()}
+					</a>
+					<p class="muted small">
+						{m.application_pdf_hint()}
+						<a class="tap" href={resolve('/(app)/finances/summary')}>
+							{m.application_pdf_change()}
+						</a>
+					</p>
+				</div>
 				{#key listing.id}
 					<MessageComposer
 						listingId={listing.id}
@@ -1511,12 +1624,16 @@
 						onstatus={() => (notice = null)}
 					/>
 				{/key}
-			</details>
+			</Fold>
 
-			{#if data.replyAvailable}
+			{#if data.replyAvailable && (current.status?.status ?? 'new') !== 'new'}
 				<!-- Starts open while the household waits for an answer, or has a reply half done. -->
-				<details class="part fold-part reply-part" bind:open={replyOpen}>
-					<summary><h3>{m.reply_title()}</h3></summary>
+				<Fold
+					class="reply-part"
+					title={m.reply_title()}
+					answer={m.reply_answer()}
+					bind:open={replyOpen}
+				>
 					{#key listing.id}
 						<ReplyReader
 							listingId={listing.id}
@@ -1531,11 +1648,17 @@
 							onstatus={changeStatus}
 						/>
 					{/key}
-				</details>
+				</Fold>
 			{/if}
 
-			<div class="part notes-part">
-				<h3>{m.notes_title()}</h3>
+			<Fold
+				title={m.notes_title()}
+				count={notes.length}
+				answer={latestNote
+					? `${memberName(latestNote.author_id)}: ${latestNote.body}`
+					: m.notes_empty()}
+				bind:open={folds.notes}
+			>
 				{#if notes.length === 0}
 					<p class="muted small">{m.notes_empty()}</p>
 				{:else}
@@ -1583,7 +1706,7 @@
 						</p>
 					{/if}
 				</form>
-			</div>
+			</Fold>
 		</div>
 	</section>
 
@@ -1666,18 +1789,23 @@
 	.listing-page {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		grid-template-areas: 'head' 'rating' 'gallery' 'tag' 'moving' 'home' 'money' 'application' 'delete';
-		row-gap: 1.25rem;
+		grid-template-areas: 'head' 'rating' 'gallery' 'tag' 'moving' 'home' 'place' 'money' 'application' 'delete';
 		/* A word too long for the screen (enlarged text) breaks instead of widening the page. */
 		overflow-wrap: break-word;
+	}
+
+	/* Not a row gap: the areas without content would leave theirs behind. */
+	.listing-page > :not(.head) {
+		margin-top: 1.25rem;
 	}
 
 	.head {
 		grid-area: head;
 	}
 
-	.gallery {
+	.listing-page > .gallery {
 		grid-area: gallery;
+		margin-top: calc(1.25rem - 4px);
 	}
 
 	.rating-top {
@@ -1702,13 +1830,17 @@
 		grid-area: home;
 	}
 
+	.place {
+		grid-area: place;
+	}
+
 	.money {
 		grid-area: money;
 	}
 
 	.delete {
 		grid-area: delete;
-		margin: 0;
+		margin-bottom: 0;
 	}
 
 	.head > * {
@@ -1759,7 +1891,7 @@
 		margin-inline: -0.75rem;
 		/* Room for the focus ring: the scroll box clips everything outside it. */
 		padding: 4px 0.75rem;
-		margin-block: -4px;
+		margin-bottom: -4px;
 		scroll-padding-inline: 0.75rem;
 		scrollbar-width: thin;
 	}
@@ -1954,7 +2086,7 @@
 	/* No photos: say so, with the dashed badge for missing data. */
 	.no-photos {
 		grid-area: gallery;
-		margin: 0;
+		margin-bottom: 0;
 	}
 
 	.no-photos span {
@@ -2004,6 +2136,12 @@
 		font-size: 1.2rem;
 	}
 
+	/* The word, not a figure: at the figures' size it runs out of its box. */
+	.tag .fact-boxes .missing dd {
+		font-size: 0.75rem;
+		letter-spacing: 0.04em;
+	}
+
 	/* Labels may wrap here: the boxes share the width with a wider stub */
 	.tag .fact-boxes dt {
 		white-space: normal;
@@ -2024,6 +2162,11 @@
 	.tag .coupon-meta.kind {
 		margin-top: 0.5rem;
 		color: var(--color-text);
+	}
+
+	/* Each fact stays whole when it fits on a line. */
+	.kind span {
+		display: inline-block;
 	}
 
 	.status-mark {
@@ -2054,8 +2197,14 @@
 		margin: 0.5rem 0 0;
 	}
 
-	.closes {
+	/* The one date that costs them the home if it is missed. */
+	.tag .closes {
 		color: var(--color-text);
+		font-weight: 700;
+	}
+
+	.closes::first-letter {
+		text-transform: uppercase;
 	}
 
 	.score-why {
@@ -2171,7 +2320,7 @@
 		}
 	}
 
-	.money .part {
+	.amounts {
 		container-type: inline-size;
 	}
 
@@ -2235,19 +2384,20 @@
 		color: var(--color-muted);
 	}
 
-	.summary-wait {
-		margin: 0.75rem 0 0;
-	}
-
 	.sheet {
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius);
 	}
 
-	.part {
+	/* Also the parts that Fold and SummaryNote draw. */
+	.sheet :global(.part) {
 		margin: 0;
 		padding: 1rem;
+	}
+
+	.sheet :global(.part.fold) {
+		padding-block: 0.75rem;
 	}
 
 	/* The area's tables follow their own width (AboutArea.svelte). */
@@ -2255,9 +2405,13 @@
 		container-type: inline-size;
 	}
 
-	.part + .part,
-	.money-parts + .part {
+	.sheet :global(.part + .part) {
 		border-top: 2px dashed var(--color-keyline);
+	}
+
+	/* Folds in a row are one list: a thin rule between them, not a tear. */
+	.sheet :global(.fold + .fold) {
+		border-top: 1px solid var(--color-border);
 	}
 
 	.part-head {
@@ -2276,21 +2430,23 @@
 		margin: 0;
 	}
 
-	.part h3,
-	.part summary {
+	.part h3 {
 		margin: 0 0 0.6rem;
 		font-size: 1.05rem;
 	}
 
-	.part :global(h3) {
+	.sheet :global(.part h3) {
 		font-family: var(--font-label);
 		font-weight: 700;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
 	}
 
-	/* The one-tap application PDF, just above the message fold */
+	/* The one-tap application PDF, sent along with the message below it */
 	.apply-part {
+		margin-bottom: 1rem;
+		padding-bottom: 1rem;
+		border-bottom: 1px solid var(--color-border);
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
@@ -2306,32 +2462,9 @@
 		flex: 1 1 14rem;
 	}
 
-	/* The message and reply folds: the whole heading row opens them */
-	.fold-part summary {
-		margin: -1rem;
-		padding: 1rem;
-		min-height: 2.75rem;
-		cursor: pointer;
-	}
-
-	.fold-part summary h3 {
-		margin: 0;
-		font-size: inherit;
-	}
-
-	@media (hover: hover) {
-		.fold-part summary:hover {
-			background: color-mix(in srgb, var(--color-keyline) 6%, transparent);
-		}
-	}
-
-	.fold-part[open] summary {
-		margin-bottom: 0.25rem;
-	}
-
 	/* The suggestions are filled in on the page, so the field needs scripts. */
 	@media (scripting: none) {
-		.reply-part {
+		.sheet :global(.reply-part) {
 			display: none;
 		}
 	}
@@ -2430,10 +2563,6 @@
 		margin: 0.1rem 0 0;
 	}
 
-	.place h3 {
-		margin: 0 0 0.5rem;
-	}
-
 	/* Tall enough to see the streets around it, short enough to scroll past. */
 	.place-map {
 		height: 15rem;
@@ -2443,16 +2572,7 @@
 		margin: 0.6rem 0 0;
 	}
 
-	.money-parts {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-	}
-
-	.money-parts .part + .part {
-		border-top: 2px dashed var(--color-keyline);
-	}
-
-	.money-parts .part > p:last-child {
+	.amounts > p:last-child {
 		margin-bottom: 0;
 	}
 
@@ -2471,15 +2591,17 @@
 				'tag application'
 				'moving application'
 				'home application'
+				'place application'
 				'money application'
 				'delete application'
 				'. application';
-			grid-template-rows: repeat(8, auto) 1fr;
+			grid-template-rows: repeat(9, auto) 1fr;
 			column-gap: 1.5rem;
 		}
 
-		.application {
+		.listing-page > .application {
 			align-self: start;
+			margin-top: 0;
 		}
 
 		/* Flush with the column, with just room for the focus ring. */
@@ -2491,15 +2613,6 @@
 
 		.gallery :global(img) {
 			height: 15rem;
-		}
-
-		.money-parts {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-
-		.money-parts .part + .part {
-			border-top: none;
-			border-left: 2px dashed var(--color-keyline);
 		}
 	}
 </style>

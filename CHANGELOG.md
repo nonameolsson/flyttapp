@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Improved — Lugnare sida för varje bostad
+
+På en bostads sida ser du nu det som avgör direkt, och resten står som en rad var med svaret på.
+
+Hyra, storlek, kontrakt, sista ansökningsdag och knapparna för att dölja, spara och skriva ryms på mobilens första skärm. Under dem står bostaden, läget, kostnaderna och er ansökan. Varje rad säger det viktigaste, till exempel vad inflytten kostar, och trycker du på den öppnas detaljerna. Det du har öppnat är öppet även när du går till nästa bostad. Ansökan som PDF finns nu under Meddelande till hyresvärden.
+
+Spec: 7.2, 7.5.
+
 ## 2026-12-22 — Improved — Flikarna sitter längst ner i mobilen
 
 På mobilen når du flikarna med tummen längst ner på skärmen, och raden högst upp är hälften så hög.
