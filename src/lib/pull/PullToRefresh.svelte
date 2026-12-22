@@ -1,0 +1,288 @@
+<script lang="ts">
+	// Pull down at the top of the feed to ask the server for the homes as they
+	// are now (spec 7.2). Only in the installed app, which has no reload button:
+	// in a browser tab the browser's own pull to refresh does this. It asks our
+	// server, never the listing sites; those are fetched hourly.
+	import { onDestroy, tick } from 'svelte';
+	import { reloadPage } from '#lib/instant/instant.ts';
+	import { install } from '#lib/install/state.svelte.ts';
+	import { saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { countNew, direction, RELEASE_PX, tagOffset } from './pull.ts';
+
+	type Props = {
+		listings: readonly { id: string }[];
+		/** Off while the page shows something that is dragged itself (the map). */
+		enabled: boolean;
+	};
+	let { listings, enabled }: Props = $props();
+
+	/** Long enough to be seen when the server answers at once. */
+	const SHOWN_AT_LEAST_MS = 500;
+	const RESULT_MS = 1600;
+
+	const active = $derived(install.standalone && enabled);
+
+	let phase = $state<'idle' | 'pulling' | 'running' | 'done'>('idle');
+	let offset = $state(0);
+	/** Where the header ends: the tag comes out from under it. */
+	let top = $state(0);
+	let result = $state('');
+	let failed = '';
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let gone = false;
+
+	const ready = $derived(offset >= RELEASE_PX);
+	const text = $derived(
+		phase === 'running'
+			? m.feed_refresh_running()
+			: phase === 'done'
+				? result
+				: ready
+					? m.feed_refresh_release()
+					: m.feed_refresh_pull()
+	);
+
+	onDestroy(() => {
+		gone = true;
+		clearTimeout(timer);
+	});
+
+	const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+	function place() {
+		const header = document.querySelector('.app-header');
+		top = header ? header.getBoundingClientRect().bottom + window.scrollY : 0;
+	}
+
+	async function refresh() {
+		if (phase === 'running') return;
+		clearTimeout(timer);
+		place();
+		phase = 'running';
+		offset = RELEASE_PX;
+		const before = listings;
+		const [reached] = await Promise.all([reloadPage(), wait(SHOWN_AT_LEAST_MS)]);
+		if (gone) return;
+		if (!reached) {
+			failed = navigator.onLine ? m.feed_refresh_failed() : m.feed_refresh_offline();
+			saveFailure.show(failed);
+			close();
+			return;
+		}
+		if (failed && saveFailure.current?.text === failed) saveFailure.clear();
+		failed = '';
+		await tick();
+		const count = countNew(before, listings);
+		result =
+			count === 0
+				? m.feed_refresh_done()
+				: count === 1
+					? m.feed_refresh_new_one()
+					: m.feed_refresh_new_many({ count });
+		phase = 'done';
+		timer = setTimeout(close, RESULT_MS);
+	}
+
+	function close() {
+		phase = 'idle';
+		offset = 0;
+	}
+
+	/** Something under the finger that scrolls or is dragged on its own. */
+	function ownsTouch(target: EventTarget | null): boolean {
+		for (let el = target as Element | null; el && el !== document.body; el = el.parentElement) {
+			if (el.scrollTop > 0 || el.matches('dialog, input[type="range"]')) return true;
+		}
+		return false;
+	}
+
+	$effect(() => {
+		if (!active) return;
+		let start: { id: number; x: number; y: number } | null = null;
+
+		const begin = (event: TouchEvent) => {
+			const touch = event.touches[0];
+			if (event.touches.length > 1) return cancel();
+			if (phase === 'running' || window.scrollY > 0 || ownsTouch(event.target)) return;
+			start = { id: touch.identifier, x: touch.clientX, y: touch.clientY };
+		};
+		const move = (event: TouchEvent) => {
+			const touch = [...event.touches].find(({ identifier }) => identifier === start?.id);
+			if (!start || !touch) return;
+			const dx = touch.clientX - start.x;
+			const dy = touch.clientY - start.y;
+			if (phase !== 'pulling') {
+				const heading = direction(dx, dy);
+				if (heading === 'other') start = null;
+				if (heading !== 'pull') return;
+				clearTimeout(timer);
+				place();
+				phase = 'pulling';
+			}
+			// The page stays still under the tag, and a pull is not a tap.
+			if (event.cancelable) event.preventDefault();
+			offset = tagOffset(dy);
+		};
+		const cancel = () => {
+			start = null;
+			if (phase === 'pulling') close();
+		};
+		const end = () => {
+			if (phase === 'pulling' && ready) void refresh();
+			else if (phase === 'pulling') close();
+			start = null;
+		};
+
+		window.addEventListener('touchstart', begin, { passive: true });
+		window.addEventListener('touchmove', move, { passive: false });
+		window.addEventListener('touchend', end);
+		window.addEventListener('touchcancel', cancel);
+		// Android's installed app has a pull to refresh of its own, which reloads
+		// the whole app, and an iPhone's page would bounce.
+		const root = document.documentElement;
+		root.style.overscrollBehaviorY = 'none';
+		return () => {
+			window.removeEventListener('touchstart', begin);
+			window.removeEventListener('touchmove', move);
+			window.removeEventListener('touchend', end);
+			window.removeEventListener('touchcancel', cancel);
+			root.style.overscrollBehaviorY = '';
+			cancel();
+		};
+	});
+</script>
+
+{#if install.standalone}
+	<!-- The same for those who cannot pull: a screen reader or a keyboard finds it here. -->
+	<button type="button" class="secondary refresh-button" onclick={refresh}>
+		{m.feed_refresh_button()}
+	</button>
+	<p class="visually-hidden" role="status">
+		{phase === 'running' || phase === 'done' ? text : ''}
+	</p>
+	<div class="pull" style:top="{top}px" aria-hidden="true">
+		<div
+			class="pull-tag"
+			class:following={phase === 'pulling'}
+			class:out={phase !== 'idle'}
+			class:running={phase === 'running'}
+			style:--offset="{offset}px"
+			style:--turn="{Math.min(offset / RELEASE_PX, 1) * 270}deg"
+		>
+			<span class="pull-hole"></span>
+			<span class="pull-text">{text}</span>
+			<svg class="pull-icon" viewBox="0 0 20 20">
+				{#if phase === 'done'}
+					<path d="M4 10.5l4 4 8-9" />
+				{:else}
+					<path d="M16 10a6 6 0 1 1-1.8-4.3M16 2.8v3.4h-3.4" />
+				{/if}
+			</svg>
+		</div>
+	</div>
+{/if}
+
+<style>
+	.refresh-button:not(:focus-visible) {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		min-height: 0;
+		margin: -1px;
+		padding: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	/* From the header's lower edge down; scrolls with the page. */
+	.pull {
+		position: absolute;
+		inset-inline: 0;
+		z-index: 4;
+		height: 10rem;
+		overflow: hidden;
+		display: flex;
+		justify-content: center;
+		align-items: flex-start;
+		pointer-events: none;
+	}
+
+	/* A key tag: the hole, the words, and the sign that turns while it works. */
+	.pull-tag {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		min-height: 2.5rem;
+		box-sizing: border-box;
+		padding: 0.35rem 0.85rem;
+		font-family: var(--font-label);
+		font-weight: 700;
+		font-size: 0.9rem;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		white-space: nowrap;
+		color: var(--color-text);
+		background: var(--color-surface);
+		border: 1px solid var(--color-keyline);
+		border-radius: var(--radius);
+		visibility: hidden;
+		transform: translateY(calc(-100% + var(--offset)));
+		transition:
+			transform 160ms ease-in,
+			visibility 0s 160ms;
+	}
+
+	.pull-tag.out {
+		visibility: visible;
+		transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+	}
+
+	.pull-tag.following {
+		transition: none;
+	}
+
+	.pull-hole {
+		width: 0.6rem;
+		height: 0.6rem;
+		box-sizing: border-box;
+		border: 1px solid var(--color-keyline);
+		border-radius: 50%;
+		background: var(--color-bg);
+	}
+
+	.pull-icon {
+		width: 1.1rem;
+		height: 1.1rem;
+		fill: none;
+		stroke: var(--color-accent);
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.following .pull-icon {
+		transform: rotate(var(--turn));
+	}
+
+	.running .pull-icon {
+		animation: pull-turn 900ms linear infinite;
+	}
+
+	@keyframes pull-turn {
+		from {
+			transform: rotate(270deg);
+		}
+		to {
+			transform: rotate(630deg);
+		}
+	}
+
+	/* The tag still follows the finger; nothing moves by itself. */
+	@media (prefers-reduced-motion: reduce) {
+		.running .pull-icon {
+			animation: none;
+		}
+	}
+</style>

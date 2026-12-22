@@ -88,6 +88,7 @@
 		togglePicked
 	} from '#lib/listings/compare.ts';
 	import ViewingSlip from '#lib/viewing/ViewingSlip.svelte';
+	import PullToRefresh from '#lib/pull/PullToRefresh.svelte';
 	import MoveSlip from '#lib/move-plan/MoveSlip.svelte';
 	import type { PageProps } from './$types';
 
@@ -839,6 +840,8 @@
 <svelte:head>
 	<title>{m.feed_title()} · {m.app_name()}</title>
 </svelte:head>
+
+<PullToRefresh listings={data.listings} enabled={filters.layout === 'list'} />
 
 <ViewingSlip viewings={data.viewings} userId={data.userId} timeZone={data.preferences.time_zone} />
 {#if data.moving}<MoveSlip slip={data.moving} />{/if}

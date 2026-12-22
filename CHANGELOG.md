@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Added — Dra för att uppdatera
+
+Dra nedåt högst upp bland bostäderna i den installerade appen, så hämtas det senaste direkt.
+
+Appen säger om det kom någon ny bostad, och det den andra i hushållet har ändrat syns också. Går det inte att uppdatera, till exempel utan täckning, får du veta det och listan ligger kvar. Hos hyresvärdarna och Qasa letar appen som vanligt en gång i timmen.
+
+Spec: 7.2.
+
 ## 2026-12-22 — Added — Bilder från visningen
 
 Ta bilder direkt i checklistan under visningen, så ser ni dem båda och hittar dem igen när ni sätter betyg.

@@ -284,6 +284,7 @@ Small, once, and only to acknowledge something or to show where you went. Arriva
 - **Door opens:** 900ms, after a link is sent or on the way in after a password (the redirect waits 800ms).
 - **Saved:** the key tag swings on its hole (700ms, ±1.6deg, `cubic-bezier(0.16, 1, 0.3, 1)`) and the logo's window lights.
 - **Stamp lands:** "Ny" and "Bra matchning" stamps on new listings land once per tab (320ms, scale 1.35 to 1; `src/lib/motion/land-once.ts`), not again when you come back to the feed.
+- **Pull to refresh** (installed app, feed): a tag follows the finger out from under the header with growing resistance, its sign turning with the pull; let go, it settles (240ms) and the sign turns until the answer, then it goes back up (160ms). Under reduced motion the sign stands still and the words say it.
 
 ## Do's and Don'ts
 
