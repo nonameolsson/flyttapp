@@ -11,6 +11,9 @@ import { showAppBadge } from '#lib/notifications/app-badge.ts';
 
 const CACHE = `flyttapp-${version}`;
 const OFFLINE = '/offline';
+// The public settings every page's script asks for before it starts, made by the
+// server and so in neither list below. Without them the offline page is dead.
+const SETTINGS = '/_app/env.js';
 // Not the startup pictures: iPhone reads its own one when the app is installed.
 const ASSETS = new Set(
 	[...immutable, ...assets]
@@ -26,7 +29,7 @@ sw.addEventListener('install', (event) => {
 	event.waitUntil(
 		caches
 			.open(CACHE)
-			.then((cache) => cache.addAll([...ASSETS, OFFLINE]))
+			.then((cache) => cache.addAll([...ASSETS, OFFLINE, SETTINGS]))
 			.then(() => sw.skipWaiting())
 	);
 });
@@ -68,7 +71,20 @@ sw.addEventListener('fetch', (event) => {
 	}
 
 	const url = new URL(event.request.url);
-	if (url.origin !== sw.location.origin || !isAsset(url.pathname)) return;
+	if (url.origin !== sw.location.origin) return;
+
+	// From the network as long as there is one, so that they are never old.
+	if (url.pathname === SETTINGS) {
+		event.respondWith(
+			fetch(event.request).catch(async () => {
+				const cache = await caches.open(CACHE);
+				return (await cache.match(SETTINGS)) ?? Response.error();
+			})
+		);
+		return;
+	}
+
+	if (!isAsset(url.pathname)) return;
 
 	event.respondWith(
 		caches
