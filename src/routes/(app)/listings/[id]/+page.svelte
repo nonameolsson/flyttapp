@@ -1947,6 +1947,18 @@
 							{/await}
 						{/if}
 					</div>
+					{#if listing.position_looked_up}
+						<p class="muted small position-note">
+							{m.listing_position_from_address()}
+							<a
+								href="https://www.openstreetmap.org/copyright"
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								{m.listing_position_data()}
+							</a>
+						</p>
+					{/if}
 					{#if placesOutside.length > 0}
 						<p class="places-outside">
 							<button
@@ -1964,9 +1976,6 @@
 						</p>
 					{/if}
 					{@render mapLink()}
-					{#if listing.position_looked_up}
-						<p class="muted small">{m.listing_position_from_address()}</p>
-					{/if}
 				</Fold>
 				<Fold
 					id="travel"
@@ -3258,6 +3267,7 @@
 		height: 15rem;
 	}
 
+	.position-note,
 	.places-outside {
 		margin: 0.4rem 0 0;
 	}

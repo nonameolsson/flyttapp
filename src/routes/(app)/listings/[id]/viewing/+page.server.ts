@@ -11,7 +11,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		locals.supabase
 			.from('listing')
 			.select(
-				`id, title, description, address, area, type, lat, lng,
+				`id, title, description, address, area, type, lat, lng, position_looked_up,
 				listing_status (status, viewing_at, changed_at),
 				listing_note (id, author_id, body, created_at),
 				listing_summary (text_hash, summary_sv, summary_en, red_flags)`

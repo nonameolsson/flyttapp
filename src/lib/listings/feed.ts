@@ -25,6 +25,7 @@ export type FeedListing = Pick<
 	| 'area'
 	| 'lat'
 	| 'lng'
+	| 'position_looked_up'
 	| 'type'
 	| 'rooms'
 	| 'size_m2'

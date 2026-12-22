@@ -30,7 +30,7 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 			locals.supabase
 				.from('listing')
 				.select(
-					`id, title, description, address, area, lat, lng, type, rooms, size_m2, rent_sek,
+					`id, title, description, address, area, lat, lng, position_looked_up, type, rooms, size_m2, rent_sek,
 				utilities_sek, balcony, garden, build_year, renovation_year, available_from,
 				available_to, closes_at, contract_type, furnished, first_seen_at, removed_at, created_by,
 				listing_source (source, url, posted_at),

@@ -12,6 +12,7 @@ import {
 	placeFeatures,
 	placesNearPins,
 	shortName,
+	walkingDirectionsUrl,
 	listingPin,
 	pinBand,
 	pinMark,
@@ -39,6 +40,7 @@ function item(
 			area: 'Simrishamn',
 			lat: options.lat === undefined ? 55.5565 : options.lat,
 			lng: options.lng === undefined ? 14.3532 : options.lng,
+			position_looked_up: false,
 			type: 'apartment',
 			rooms: 2,
 			size_m2: 50,
@@ -243,6 +245,20 @@ describe('the link to a maps app', () => {
 		expect(
 			externalMapUrl({ lat: 55.56, lng: 14.35, address: 'Storgatan 1', area: 'Simrishamn' })
 		).toBe('https://www.google.com/maps/search/?api=1&query=55.56%2C14.35');
+	});
+
+	it('names a home whose position was looked up by its address', () => {
+		const home = {
+			lat: 55.56,
+			lng: 14.35,
+			address: 'Storgatan 1',
+			area: 'Simrishamn',
+			position_looked_up: true
+		};
+		const search = new URL(externalMapUrl(home)!);
+		expect(search.searchParams.get('query')).toBe('Storgatan 1, Simrishamn');
+		const walk = new URL(walkingDirectionsUrl(home));
+		expect(walk.searchParams.get('destination')).toBe('Storgatan 1, Simrishamn');
 	});
 
 	it('falls back to the address and area', () => {

@@ -109,6 +109,7 @@ export function cardItem(brief: ListingBrief): FeedItem | null {
 			area: brief.area,
 			lat: null,
 			lng: null,
+			position_looked_up: false,
 			type: brief.type,
 			rooms: brief.rooms,
 			size_m2: brief.size_m2,
