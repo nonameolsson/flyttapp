@@ -22,7 +22,8 @@ import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { conditionFor } from '#lib/server/listing-condition.ts';
 import { documentStates, readReply, replyAvailable } from '#lib/server/landlord-reply.ts';
 import { saveNote, saveStatus } from '#lib/server/listing-changes.ts';
-import { isViewingTime } from '#lib/viewing.ts';
+import { loadViewingRows, viewingFlags } from '#lib/server/viewing.ts';
+import { CLOSES_AFTER_MS, isViewingTime, viewingFindings } from '#lib/viewing.ts';
 import { isDay } from '#lib/listings/reply.ts';
 import { ensureListingSummary, textHash } from '#lib/server/listing-summary.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
@@ -40,7 +41,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		queuesResult,
 		ratingsResult,
 		householdResult,
-		aiAvailable
+		aiAvailable,
+		viewingRows
 	] = await Promise.all([
 		locals.supabase
 			.from('listing')
@@ -83,7 +85,10 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		locals.supabase.rpc('listing_ratings', { p_listings: [params.id] }),
 		// The AI draft (issue #22) starts from the household's saved summary fields.
 		locals.supabase.from('household').select('summary_fields, summary_language').maybeSingle(),
-		aiEnabled() ? aiSwitchedOn(locals.supabase) : Promise.resolve(false)
+		aiEnabled() ? aiSwitchedOn(locals.supabase) : Promise.resolve(false),
+		// The checklist from the viewing (spec 7.15), shown where the home is
+		// rated. A failed read only hides it.
+		loadViewingRows(locals.supabase, params.id)
 	]);
 
 	if (listingResult.error) {
@@ -143,6 +148,15 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			status?.status === 'viewing_booked' &&
 			status.viewing_at &&
 			isViewingTime(status.viewing_at, Date.now())
+		),
+		// Before the viewing: the page to prepare it on, one tap from the key tag.
+		viewingAhead: Boolean(
+			status?.status === 'viewing_booked' &&
+			(!status.viewing_at || Date.parse(status.viewing_at) + CLOSES_AFTER_MS > Date.now())
+		),
+		viewingFindings: viewingFindings(
+			viewingRows ?? [],
+			viewingFlags(listing, listing_summary, getLocale())
 		),
 		notes: [...listing_note].sort((a, b) => a.created_at.localeCompare(b.created_at)),
 		hidden: listing_hidden,

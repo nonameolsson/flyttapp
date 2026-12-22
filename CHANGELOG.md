@@ -6,9 +6,9 @@ Datumen är dagen funktionen kom till main.
 
 ## 2026-12-21 — Added — Checklista under visningen
 
-Öppna checklistan i telefonen under visningen: bocka av vattentryck, täckning och fukt, skriv svaren från hyresvärden och lägg till egna punkter.
+Öppna checklistan i telefonen under visningen: markera vattentryck, täckning och fukt som Bra, Sådär eller Dåligt, och skriv svaren från hyresvärden.
 
-Ni ser samma lista på båda telefonerna. Utan täckning ligger allt kvar i telefonen och skickas när du är uppkopplad igen. Från en timme före visningen visar startsidan en knapp till listan, och om du vill öppnas den av sig själv när du är framme. Din plats lämnar aldrig telefonen.
+Lägg till egna punkter och frågor. Ni ser samma lista på båda telefonerna, och det ni noterade finns där ni sätter betyg. Utan täckning ligger allt kvar i telefonen och skickas när du är uppkopplad igen. Från en timme före visningen visar startsidan en knapp till listan, och om du vill öppnas den av sig själv när du är framme. Din plats lämnar aldrig telefonen.
 
 Spec: 7.15, 7.7.
 

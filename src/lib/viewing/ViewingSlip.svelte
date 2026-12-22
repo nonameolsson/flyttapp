@@ -22,20 +22,28 @@
 	const OPENED_KEY = 'flyttapp:viewing-opened';
 
 	let now = $state(Date.now());
-	let unsaved = $state<string | null>(null);
+	/** The listings with changes this device has not sent. */
+	let unsaved = $state<string[]>([]);
 	let position = $state<'off' | 'on' | 'denied'>('off');
 	let supported = $state(false);
 	let current = $derived(viewings.filter((viewing) => isViewingTime(viewing.viewingAt, now)));
+	let elsewhere = $derived(unsaved.find((id) => !current.some((viewing) => viewing.id === id)));
 	let withPosition = $derived(current.filter(({ lat, lng }) => lat !== null && lng !== null));
 
 	onMount(() => {
-		const clock = setInterval(() => (now = Date.now()), 30_000);
+		const look = () => {
+			now = Date.now();
+			try {
+				unsaved = keptViewings(localStorage, userId);
+			} catch {
+				// Storage off: nothing was kept.
+			}
+		};
+		look();
+		// Often enough that a change sent as the checklist was left is not
+		// called unsaved for long.
+		const clock = setInterval(look, 3_000);
 		supported = 'geolocation' in navigator;
-		try {
-			unsaved = keptViewings(localStorage, userId)[0] ?? null;
-		} catch {
-			// Storage off: nothing was kept.
-		}
 		void resume();
 		return () => clearInterval(clock);
 	});
@@ -105,6 +113,9 @@
 			<div class="viewing">
 				<p class="title">{m.viewing_slip_now({ address: listingName(viewing) })}</p>
 				<p class="time">{m.viewing_slip_time({ time: formatTime(viewing.viewingAt, timeZone) })}</p>
+				{#if unsaved.includes(viewing.id)}
+					<p class="warning" role="status">{m.viewing_slip_unsaved_here()}</p>
+				{/if}
 				<a class="button" href={resolve('/(app)/listings/[id]/viewing', { id: viewing.id })}>
 					{m.viewing_open()}
 				</a>
@@ -132,10 +143,10 @@
 	</section>
 {/if}
 
-{#if unsaved && !current.some(({ id }) => id === unsaved)}
+{#if elsewhere}
 	<p class="warning" role="status">
 		{m.viewing_slip_unsaved()}
-		<a class="tap" href={resolve('/(app)/listings/[id]/viewing', { id: unsaved })}>
+		<a class="tap" href={resolve('/(app)/listings/[id]/viewing', { id: elsewhere })}>
 			{m.viewing_slip_unsaved_open()}
 		</a>
 	</p>

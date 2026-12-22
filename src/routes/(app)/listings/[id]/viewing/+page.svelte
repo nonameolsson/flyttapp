@@ -3,9 +3,15 @@
 	// the shared checklist, questions for the landlord and a note, with rows
 	// large enough for one thumb. Saves by itself (viewing-sync.svelte.ts).
 	import { flushSync, onMount, untrack } from 'svelte';
-	import { beforeNavigate } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { formatShortDateTime, formatWeekdayTime, listingName } from '#lib/listings/labels.ts';
+	import {
+		formatShortDate,
+		formatShortDateTime,
+		formatTime,
+		formatWeekdayTime,
+		listingName
+	} from '#lib/listings/labels.ts';
 	import { textLanguage } from '#lib/listings/language.ts';
 	import { externalMapUrl } from '#lib/map/pins.ts';
 	import { markNotificationsRead } from '#lib/notifications/read.ts';
@@ -16,6 +22,8 @@
 		MAX_ANSWER_CHARS,
 		MAX_ITEM_CHARS,
 		MAX_NOTE_CHARS,
+		VIEWING_MARKS,
+		markLabel,
 		sameItem,
 		textProblem,
 		viewingItems,
@@ -46,15 +54,25 @@
 	let items = $derived(viewingItems(sync.rows, data.flags, sync.pending));
 	let sections = $derived(
 		[
-			{ kind: 'check' as const, title: m.viewing_checks(), add: m.viewing_add_check() },
-			{ kind: 'question' as const, title: m.viewing_questions(), add: m.viewing_add_question() }
+			{
+				kind: 'check' as const,
+				title: m.viewing_checks(),
+				short: m.viewing_checks(),
+				add: m.viewing_add_check()
+			},
+			{
+				kind: 'question' as const,
+				title: m.viewing_questions(),
+				short: m.viewing_questions_short(),
+				add: m.viewing_add_question()
+			}
 		].map((section) => {
 			const own = items.filter((item) => item.kind === section.kind);
 			return { ...section, items: own, done: own.filter((item) => item.done).length };
 		})
 	);
 	let mapUrl = $derived(externalMapUrl(data.listing));
-	let hasProblem = $derived(items.some((item) => item.problem));
+	let hasProblem = $derived(items.some((item) => item.problem || item.theirs));
 
 	/** Answer fields opened by hand; one with an answer is always open. */
 	let opened = $state<Record<string, boolean>>({});
@@ -64,7 +82,12 @@
 	let addProblem = $state<{ kind: ViewingKind; text: string } | null>(null);
 	let noteProblem = $state<string | null>(null);
 
-	let leaveBlocked = $state(false);
+	let leaveBlocked = $state<'offline' | 'refused' | null>(null);
+	// The message is about the last try to leave: it goes with the next thing done.
+	$effect(() => {
+		void sync.edits;
+		leaveBlocked = null;
+	});
 	/** The bar covers the bottom of the page: a focused field must stop above it. */
 	let barHeight = $state(0);
 	$effect(() => {
@@ -83,7 +106,7 @@
 				: m.viewing_waiting({ count: sync.count })
 			: null
 	);
-	let trouble = $derived(leaveBlocked ? 'leave' : waiting ? 'waiting' : null);
+	let trouble = $derived(leaveBlocked ?? (waiting ? 'waiting' : null));
 
 	// Saving is shown but not read out: every tick and pause in typing would
 	// talk over the member. What is read out is that saving stopped working, that
@@ -94,7 +117,8 @@
 	$effect(() => {
 		const now = trouble;
 		untrack(() => {
-			if (now === 'leave') announced = m.viewing_offline_leave();
+			if (now === 'offline') announced = m.viewing_offline_leave();
+			else if (now === 'refused') announced = m.viewing_leave_refused();
 			else if (now === 'waiting') announced = waiting ?? '';
 			else if (lastTrouble) announced = sync.count === 0 ? m.viewing_all_saved() : '';
 			lastTrouble = now;
@@ -135,75 +159,179 @@
 		adding[kind] = '';
 	}
 
-	function saveNote(event: SubmitEvent) {
-		event.preventDefault();
-		const body = sync.pending.draft.trim();
-		if (!body) return;
-		const problem = textProblem(body, MAX_NOTE_CHARS);
+	function saveNote() {
+		const problem = sync.saveDraft();
 		noteProblem = problem ? problemText[problem]() : null;
-		if (!problem) sync.addNote(body);
 	}
+
+	/** What was just removed, with its undo. */
+	let removed = $state.raw<ViewingItem | null>(null);
+	let removedHeld = $state(false);
+	$effect(() => {
+		if (!removed || removedHeld) return;
+		const timer = setTimeout(() => (removed = null), 10_000);
+		return () => clearTimeout(timer);
+	});
 
 	function remove(item: ViewingItem) {
 		sync.remove(item.kind, item.item);
+		removed = item;
+		removedHeld = false;
 		// The row and its button are gone: focus stays in the list.
 		list[item.kind]?.focus();
 	}
 
-	// Without a connection another page would replace this one with "offline".
+	function undoRemove() {
+		if (!removed) return;
+		const item = removed;
+		sync.restore(item);
+		removed = null;
+		list[item.kind]?.focus();
+	}
+
+	function jump(section: string) {
+		const heading = document.getElementById(`viewing-${section}`);
+		heading?.scrollIntoView({ block: 'start' });
+		heading?.focus({ preventScroll: true });
+	}
+
+	function memberName(id: string | null): string {
+		return (id && data.members[id]) || m.member_unknown();
+	}
+
+	/** Short enough for the space every row keeps for it, so nothing moves when it appears. */
+	function changed(item: ViewingItem): string {
+		if (!item.updatedAt) return '';
+		const day = (value: string | number) =>
+			new Date(value).toLocaleDateString('en-CA', { timeZone: data.timeZone });
+		const time =
+			day(item.updatedAt) === day(Date.now())
+				? formatTime(item.updatedAt, data.timeZone)
+				: formatShortDate(item.updatedAt, data.timeZone);
+		return m.viewing_changed_by({ who: memberName(item.updatedBy), time });
+	}
+
 	beforeNavigate((navigation) => {
-		if (navigation.willUnload || navigator.onLine) return;
-		navigation.cancel();
-		leaveBlocked = true;
+		if (navigation.willUnload) return;
+		// Without a connection another page would replace this one with "offline".
+		if (!navigator.onLine) {
+			navigation.cancel();
+			leaveBlocked = 'offline';
+			return;
+		}
+		// What cannot be saved is lost with the page: say so once, at the field.
+		if (leaveBlocked !== 'refused' && refused()) {
+			navigation.cancel();
+			leaveBlocked = 'refused';
+			page?.querySelector<HTMLElement>('textarea[aria-invalid]')?.focus();
+		}
 	});
+
+	function refused(): boolean {
+		return hasProblem || textProblem(sync.pending.draft, MAX_NOTE_CHARS) !== null;
+	}
+
+	let page = $state<HTMLElement>();
+	let leaving = $state(false);
+	let listingUrl = $derived(resolve('/(app)/listings/[id]', { id: data.listing.id }));
+
+	/** Waits a moment for what is on its way, so the rating page has it too. */
+	async function finish(event: MouseEvent) {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		if (leaving) return event.preventDefault();
+		saveNote();
+		if (!navigator.onLine || refused() || sync.count === 0) return;
+		event.preventDefault();
+		leaving = true;
+		await Promise.race([sync.settled(), new Promise((done) => setTimeout(done, 3000))]);
+		leaving = false;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above, with a hash
+		await goto(`${listingUrl}#rating`);
+	}
 </script>
 
 <svelte:head>
 	<title>{m.viewing_title()} · {listingName(data.listing)} · {m.app_name()}</title>
 </svelte:head>
 
-<svelte:window ononline={() => (leaveBlocked = false)} />
+<svelte:window ononline={() => (leaveBlocked = null)} />
 
-<div class="viewing-page">
+{#snippet status(item: ViewingItem)}
+	<span class="state small muted">
+		{#if item.unsaved}
+			<span class="badge muted">{m.viewing_not_saved()}</span>
+		{:else if item.done || item.answer}
+			{changed(item)}
+		{/if}
+	</span>
+{/snippet}
+
+{#snippet label(item: ViewingItem)}
+	<span>
+		<!-- What a member wrote, or an older summary's question, can be in the other language. -->
+		<span lang={item.own ? textLanguage(item.text, getLocale()) : undefined}>{item.text}</span>
+		{#if item.quote}
+			<q class="muted small" lang={textLanguage(item.quote, data.listingLanguage)}>{item.quote}</q>
+		{/if}
+	</span>
+{/snippet}
+
+{#snippet removeButton(item: ViewingItem)}
+	<button
+		type="button"
+		class="link remove"
+		aria-label={m.viewing_remove_for({ item: item.text })}
+		onclick={() => remove(item)}
+	>
+		{m.viewing_remove()}
+	</button>
+{/snippet}
+
+<div class="viewing-page" bind:this={page}>
 	<header>
-		<p class="back">
-			<a class="tap" href={resolve('/(app)/listings/[id]', { id: data.listing.id })}>
-				← {m.viewing_back()}
-			</a>
-		</p>
+		<div class="top">
+			<a class="tap" href={listingUrl}>← {m.viewing_back()}</a>
+			{#if mapUrl}
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
+				<a class="tap" href={mapUrl} target="_blank" rel="noopener noreferrer">
+					{m.viewing_map()} ↗
+				</a>
+			{/if}
+		</div>
 		<h1>{listingName(data.listing)}</h1>
 		<p class="when">
 			{#if data.viewingAt}
-				<span class="carbon">{formatWeekdayTime(data.viewingAt, data.timeZone)}</span>
+				<span class="carbon">
+					{data.viewingToday
+						? m.viewing_today({ time: formatTime(data.viewingAt, data.timeZone) })
+						: formatWeekdayTime(data.viewingAt, data.timeZone)}
+				</span>
 			{:else}
 				<span class="badge muted">{m.viewing_none_booked()}</span>
 			{/if}
 		</p>
-		{#if mapUrl}
-			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
-			<a class="button secondary" href={mapUrl} target="_blank" rel="noopener noreferrer">
-				{m.listing_map_open()} ↗
-			</a>
-		{/if}
-		{#if Object.keys(data.members).length > 1}
-			<p class="shared small muted">{m.viewing_shared()}</p>
-		{/if}
 	</header>
+
+	<!-- The landlord is there only for a while: their questions are one tap away. -->
+	<nav class="jump" aria-label={m.viewing_jump()}>
+		{#each sections as section (section.kind)}
+			<button type="button" class="secondary" onclick={() => jump(section.kind)}>
+				{section.short}
+				{#if section.items.length > 0}
+					<span class="carbon" aria-hidden="true">{section.done}/{section.items.length}</span>
+					<span class="visually-hidden">
+						{m.viewing_progress_label({ done: section.done, total: section.items.length })}
+					</span>
+				{/if}
+			</button>
+		{/each}
+		<button type="button" class="secondary" onclick={() => jump('note')}>{m.viewing_note()}</button>
+	</nav>
 
 	{#each sections as section (section.kind)}
 		<section aria-labelledby="viewing-{section.kind}">
 			<div class="section-head">
-				<h2 id="viewing-{section.kind}">{section.title}</h2>
-				{#if section.items.length > 0}
-					<p class="carbon">
-						<span aria-hidden="true">
-							{m.viewing_progress({ done: section.done, total: section.items.length })}
-						</span>
-						<span class="visually-hidden">
-							{m.viewing_progress_label({ done: section.done, total: section.items.length })}
-						</span>
-					</p>
-				{/if}
+				<h2 id="viewing-{section.kind}" tabindex="-1">{section.title}</h2>
 			</div>
 			<div class="sheet">
 				{#if section.items.length === 0}
@@ -211,50 +339,70 @@
 				{/if}
 				<ul bind:this={list[section.kind]} tabindex="-1">
 					{#each section.items as item, i (item.item)}
+						{@const check = item.kind === 'check'}
 						{@const problemId = `viewing-${section.kind}-${i}-problem`}
 						{@const open = Boolean(item.answer || opened[item.item] || typing?.item === item.item)}
 						<li>
-							<div class="line">
-								<label class="tick">
+							{#if check}
+								<div class="line">{@render label(item)}{@render status(item)}</div>
+							{:else}
+								<label class="line tick">
 									<input
 										type="checkbox"
 										checked={item.done}
 										onchange={(event) =>
 											sync.tick(item.kind, item.item, event.currentTarget.checked)}
 									/>
-									<span>
-										<!-- What a member wrote, or an older summary's question, can be in
-										     the other language. -->
-										<span lang={item.own ? textLanguage(item.text, getLocale()) : undefined}>
-											{item.text}
-										</span>
-										{#if item.quote}
-											<q class="muted small" lang={textLanguage(item.quote, data.listingLanguage)}>
-												{item.quote}
-											</q>
-										{/if}
-									</span>
+									{@render label(item)}
 								</label>
+							{/if}
+							<div class="controls" class:under-text={!check}>
+								{#if check}
+									<div class="marks" role="group" aria-label={item.text}>
+										{#each VIEWING_MARKS as mark (mark)}
+											<button
+												type="button"
+												class="secondary"
+												aria-pressed={item.mark === mark}
+												onclick={() =>
+													sync.mark(item.kind, item.item, item.mark === mark ? null : mark)}
+											>
+												{markLabel[mark]()}
+											</button>
+										{/each}
+									</div>
+								{/if}
 								{#if !open}
 									<button
 										type="button"
-										class="secondary"
-										aria-label={m.viewing_write_for({ item: item.text })}
+										class="link"
+										aria-label={check
+											? m.viewing_note_for({ item: item.text })
+											: m.viewing_write_for({ item: item.text })}
 										onclick={(event) => openAnswer(item, event.currentTarget.closest('li'))}
 									>
-										{m.viewing_write()}
+										{check ? m.viewing_write() : m.viewing_reply()}
 									</button>
+								{/if}
+								{#if !check}
+									{@render status(item)}
+									{#if item.own}{@render removeButton(item)}{/if}
 								{/if}
 							</div>
 							{#if open}
 								<textarea
 									rows="1"
-									aria-label={m.viewing_answer({ item: item.text })}
-									aria-invalid={item.problem ? 'true' : undefined}
-									aria-describedby={item.problem ? problemId : undefined}
+									aria-label={check
+										? m.viewing_note_on({ item: item.text })
+										: m.viewing_answer({ item: item.text })}
+									aria-invalid={item.problem || item.theirs ? 'true' : undefined}
+									aria-describedby={item.problem || item.theirs ? problemId : undefined}
 									maxlength={MAX_ANSWER_CHARS}
 									value={typing?.item === item.item ? typing.text : item.answer}
-									onfocus={() => (typing = { item: item.item, text: item.answer })}
+									onfocus={() => {
+										typing = { item: item.item, text: item.answer };
+										sync.see(item.item, item.answer);
+									}}
 									oninput={(event) => {
 										typing = { item: item.item, text: event.currentTarget.value };
 										sync.answer(item.kind, item.item, event.currentTarget.value);
@@ -264,31 +412,32 @@
 										if (item.unsaved) sync.send();
 									}}></textarea>
 							{/if}
-							{#if item.problem}
+							{#if item.theirs}
+								<!-- Both wrote at once: neither text goes without a member saying so. -->
+								<div class="warning theirs">
+									<p id={problemId} class="small" role="alert">
+										{m.viewing_other_answer({ who: memberName(item.theirs.by) })}
+										<span class="other">{item.theirs.answer}</span>
+									</p>
+									<button
+										type="button"
+										class="secondary"
+										onclick={() => sync.settleAnswer(item.kind, item.item, 'both')}
+									>
+										{m.viewing_keep_both()}
+									</button>
+									<button
+										type="button"
+										class="link"
+										onclick={() => sync.settleAnswer(item.kind, item.item, 'mine')}
+									>
+										{m.viewing_keep_mine()}
+									</button>
+								</div>
+							{:else if item.problem}
 								<p id={problemId} class="error small" role="alert">{problemText[item.problem]()}</p>
 							{/if}
-							{#if item.unsaved || (item.updatedAt && (item.done || item.answer)) || item.own}
-								<p class="meta small muted">
-									{#if item.unsaved}
-										<span class="badge muted">{m.viewing_not_saved()}</span>
-									{:else if item.updatedAt && (item.done || item.answer)}
-										{m.viewing_changed_by({
-											who: (item.updatedBy && data.members[item.updatedBy]) || m.member_unknown(),
-											time: formatShortDateTime(item.updatedAt, data.timeZone)
-										})}
-									{/if}
-									{#if item.own}
-										<button
-											type="button"
-											class="link"
-											aria-label={m.viewing_remove_for({ item: item.text })}
-											onclick={() => remove(item)}
-										>
-											{m.viewing_remove()}
-										</button>
-									{/if}
-								</p>
-							{/if}
+							{#if check && item.own}{@render removeButton(item)}{/if}
 						</li>
 					{/each}
 				</ul>
@@ -322,28 +471,15 @@
 	{/each}
 
 	<section aria-labelledby="viewing-note">
-		<div class="section-head"><h2 id="viewing-note">{m.viewing_note()}</h2></div>
+		<div class="section-head"><h2 id="viewing-note" tabindex="-1">{m.viewing_note()}</h2></div>
 		<div class="sheet">
-			{#if data.notes.length + sync.savedNotes.length + sync.pending.notes.length > 0}
-				<ul class="saved-notes">
-					{#each data.notes as note (note.id)}
-						<li>
-							{note.body}
-							<span class="small muted">
-								{m.viewing_changed_by({
-									who: (note.author_id && data.members[note.author_id]) || m.member_unknown(),
-									time: formatShortDateTime(note.created_at, data.timeZone)
-								})}
-							</span>
-						</li>
-					{/each}
-					{#each sync.savedNotes as body, i (i)}<li>{body}</li>{/each}
-					{#each sync.pending.notes as body, i (i)}
-						<li>{body} <span class="badge muted">{m.viewing_not_saved()}</span></li>
-					{/each}
-				</ul>
-			{/if}
-			<form class="add" onsubmit={saveNote}>
+			<form
+				class="add"
+				onsubmit={(event) => {
+					event.preventDefault();
+					saveNote();
+				}}
+			>
 				<textarea
 					rows="3"
 					aria-labelledby="viewing-note"
@@ -355,14 +491,47 @@
 						noteProblem = null;
 						announced = '';
 						sync.draft(event.currentTarget.value);
+					}}
+					onblur={() => {
+						// Not when the phone locks or another app opens: the member may go on writing.
+						if (document.hasFocus()) saveNote();
 					}}></textarea>
 				<p id="viewing-note-hint" class="small muted">{m.viewing_note_hint()}</p>
 				<button type="submit" class="secondary">{m.viewing_note_add()}</button>
-				{#if noteProblem}<p id="viewing-note-problem" class="error small" role="alert">
-						{noteProblem}
-					</p>{/if}
+				{#if noteProblem}
+					<p id="viewing-note-problem" class="error small" role="alert">{noteProblem}</p>
+				{/if}
 			</form>
+			{#if sync.savedNotes.length + sync.pending.notes.length > 0}
+				<ul class="saved-notes">
+					{#each sync.pending.notes as body, i (i)}
+						<li>{body} <span class="badge muted">{m.viewing_not_saved()}</span></li>
+					{/each}
+					{#each sync.savedNotes.toReversed() as body, i (i)}<li>{body}</li>{/each}
+				</ul>
+			{/if}
+			{#if data.notes.length > 0}
+				<details class="earlier">
+					<summary>{m.viewing_earlier_notes({ count: data.notes.length })}</summary>
+					<ul class="saved-notes">
+						{#each data.notes.toReversed() as note (note.id)}
+							<li>
+								{note.body}
+								<span class="small muted">
+									{m.viewing_changed_by({
+										who: memberName(note.author_id),
+										time: formatShortDateTime(note.created_at, data.timeZone)
+									})}
+								</span>
+							</li>
+						{/each}
+					</ul>
+				</details>
+			{/if}
 		</div>
+		{#if Object.keys(data.members).length > 1}
+			<p class="shared small muted">{m.viewing_shared()}</p>
+		{/if}
 	</section>
 
 	<!-- Always in reach: whether everything is saved, and the way on to the rating. -->
@@ -370,7 +539,7 @@
 	<div class="done-bar" bind:offsetHeight={barHeight}>
 		<p class="small" class:warning={trouble || hasProblem}>
 			{#if leaveBlocked}
-				{m.viewing_offline_leave()}
+				{leaveBlocked === 'offline' ? m.viewing_offline_leave() : m.viewing_leave_refused()}
 			{:else if hasProblem}
 				{m.viewing_needs_fix()}
 			{:else if waiting}
@@ -378,15 +547,50 @@
 				<button type="button" class="link tap" onclick={sync.send}>{m.viewing_retry()}</button>
 			{:else if sync.count > 0}
 				{m.viewing_saving()}
+			{:else if sync.pending.draft.trim()}
+				{m.viewing_note_open()}
 			{:else}
 				{m.viewing_all_saved()}
 			{/if}
 		</p>
-		<a class="button" href="{resolve('/(app)/listings/[id]', { id: data.listing.id })}#rating">
+		<!-- Pressing it keeps the focus in a field until the click: saving a note at the
+		     press would move the page, and the button, before the tap has landed. -->
+		<a
+			class="button"
+			href="{listingUrl}#rating"
+			aria-disabled={leaving}
+			onmousedown={(event) => event.preventDefault()}
+			onclick={finish}
+		>
 			{m.viewing_done()}
 		</a>
 	</div>
 </div>
+
+{#if removed}
+	<div
+		class="undo-slip"
+		role="status"
+		style:bottom="calc({barHeight}px + 0.5rem)"
+		onpointerenter={() => (removedHeld = true)}
+		onpointerleave={() => (removedHeld = false)}
+		onfocusin={() => (removedHeld = true)}
+		onfocusout={() => (removedHeld = false)}
+	>
+		<span class="undo-text">{m.viewing_removed({ item: removed.text })}</span>
+		<button type="button" class="link" onclick={undoRemove}>{m.feed_undo()}</button>
+		<button
+			type="button"
+			class="link close"
+			aria-label={m.feed_notice_close()}
+			onclick={() => (removed = null)}
+		>
+			<svg class="search-chip-x" viewBox="0 0 12 12" aria-hidden="true">
+				<path d="M3 3l6 6M9 3l-6 6" />
+			</svg>
+		</button>
+	</div>
+{/if}
 
 <style>
 	.viewing-page {
@@ -400,14 +604,34 @@
 		margin: 0;
 	}
 
+	.top {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0 1rem;
+	}
+
+	.jump {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+	}
+
+	.jump button {
+		flex: 1 1 auto;
+		min-height: 2.75rem;
+		padding-inline: 0.3rem;
+		font-size: 0.875rem;
+		letter-spacing: 0.02em;
+	}
+
 	h1 {
 		margin: 0.75rem 0 0.15rem;
 		overflow-wrap: anywhere;
 	}
 
-	header .button,
-	header .shared {
-		margin-top: 0.75rem;
+	.shared {
+		margin: 0.75rem 0 0;
 	}
 
 	.carbon {
@@ -446,7 +670,8 @@
 		padding: 0;
 	}
 
-	ul:focus {
+	ul:focus,
+	h2:focus {
 		outline: none;
 	}
 
@@ -456,21 +681,37 @@
 		border-bottom: 1px solid var(--color-border);
 	}
 
-	/* The whole line ticks, tall enough for a thumb while walking around. */
-	.line {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
+	li {
+		padding-block: 0.6rem 0.35rem;
 	}
 
-	.tick {
-		flex: 1;
+	.line {
 		display: flex;
-		align-items: center;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		justify-content: space-between;
 		gap: 0.75rem;
-		min-width: 0;
-		min-height: 3.25rem;
+		font-family: var(--font-label);
 		font-size: 1.05rem;
+		font-weight: 700;
+	}
+
+	/* Enlarged text puts the status under the name instead of squeezing it. */
+	.line > span:first-child {
+		flex: 1 1 8rem;
+		min-width: 0;
+	}
+
+	.tick > span {
+		min-width: 0;
+	}
+
+	/* A question ticks on its whole line, tall enough for a thumb while walking around. */
+	.tick {
+		flex-wrap: nowrap;
+		align-items: center;
+		justify-content: flex-start;
+		min-height: 2.75rem;
 		cursor: pointer;
 	}
 
@@ -482,13 +723,90 @@
 		accent-color: var(--color-accent);
 	}
 
-	.tick span {
-		min-width: 0;
+	.line q {
+		display: block;
+		font-family: var(--font-body);
+		font-style: italic;
+		font-weight: 400;
 	}
 
-	.tick q {
+	/* The space is there from the start: saving must not move the rows under a thumb. */
+	.state {
+		flex: 0 0 6.5rem;
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		overflow: hidden;
+		height: 1.75rem;
+		font-family: var(--font-body);
+		font-weight: 400;
+		white-space: nowrap;
+	}
+
+	.controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 0.9rem;
+		min-height: 2.75rem;
+	}
+
+	/* In line with the question's text, past its box. */
+	.under-text {
+		padding-left: 2.35rem;
+	}
+
+	.controls .state {
+		flex: 1 1 6.5rem;
+		justify-content: flex-start;
+	}
+
+	.controls .link,
+	.remove {
+		min-height: 2.75rem;
+	}
+
+	/* One tap says how it was. Never coloured by value, like the score. */
+	.marks {
+		flex: 1 1 11rem;
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.3rem;
+	}
+
+	.marks button {
+		justify-self: stretch;
+		min-height: 2.75rem;
+		padding-inline: 0.4rem;
+	}
+
+	.marks button[aria-pressed='true'] {
+		background: var(--color-accent);
+		border-color: var(--color-accent);
+		color: var(--color-accent-text);
+	}
+
+	.theirs {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem 0.9rem;
+		margin-block: 0.35rem;
+	}
+
+	.theirs p {
+		flex: 1 0 100%;
+		margin: 0;
+	}
+
+	.theirs .link {
+		min-height: 2.75rem;
+	}
+
+	.other {
 		display: block;
-		font-style: italic;
+		font-weight: 700;
+		white-space: pre-line;
 	}
 
 	li textarea {
@@ -507,19 +825,6 @@
 	li .error,
 	.add .error {
 		margin: 0 0 0.35rem;
-	}
-
-	.meta {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
-		margin: 0 0 0.25rem;
-	}
-
-	.meta .link {
-		min-height: 2.75rem;
-		margin-left: auto;
 	}
 
 	.none {
@@ -548,6 +853,21 @@
 		flex: 1 1 8rem;
 		min-width: 0;
 		min-height: 2.75rem;
+	}
+
+	.saved-notes {
+		border-top: 1px solid var(--color-border);
+	}
+
+	.earlier {
+		border-top: 1px solid var(--color-border);
+	}
+
+	.earlier summary {
+		display: flex;
+		align-items: center;
+		min-height: 2.75rem;
+		padding-inline: 0.75rem;
 	}
 
 	.saved-notes li {
@@ -585,10 +905,23 @@
 
 	.done-bar .warning {
 		flex: 1 0 100%;
+		padding-block: 0.3rem;
 	}
 
 	.done-bar .button {
 		margin-left: auto;
+	}
+
+	/* A small phone: the button above says the same as the first heading. */
+	@media (max-height: 40em) {
+		.viewing-page {
+			gap: 0.75rem;
+		}
+
+		section:first-of-type h2 {
+			position: absolute;
+			clip-path: inset(50%);
+		}
 	}
 
 	/* A low screen, or large text on a small phone: the list needs the room more. */

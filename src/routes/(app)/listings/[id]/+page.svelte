@@ -48,6 +48,7 @@
 	import { externalMapUrl, listingPin } from '#lib/map/pins.ts';
 	import MessageComposer from './MessageComposer.svelte';
 	import RatingCard from './RatingCard.svelte';
+	import ViewingFindings from './ViewingFindings.svelte';
 	import ReplyReader from './ReplyReader.svelte';
 	import SummaryNote from './SummaryNote.svelte';
 	import { ratingOffer } from '#lib/ratings.ts';
@@ -413,6 +414,15 @@
 					{m.viewing_open()}
 				</a>
 			</p>
+		{:else if data.viewingAhead}
+			<p class="viewing-now">
+				<a
+					class="button secondary"
+					href={resolve('/(app)/listings/[id]/viewing', { id: listing.id })}
+				>
+					{m.viewing_prepare()}
+				</a>
+			</p>
 		{/if}
 		{#if data.hidden}
 			<div class="hidden-line">
@@ -437,6 +447,7 @@
 			aria-label={m.rating_title()}
 		>
 			<div class="part">
+				<ViewingFindings items={data.viewingFindings} language={listingLang} />
 				<RatingCard
 					ratings={data.ratings}
 					otherName={otherMember}
@@ -1162,6 +1173,7 @@
 
 			{#if !ratingAtTop && (ratingPlace === 'card' || seenIt)}
 				<div class="part rating-part" id="rating" bind:this={ratingSection}>
+					<ViewingFindings items={data.viewingFindings} language={listingLang} />
 					<RatingCard
 						ratings={data.ratings}
 						otherName={otherMember}

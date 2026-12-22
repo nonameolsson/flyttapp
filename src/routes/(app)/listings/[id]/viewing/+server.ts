@@ -25,7 +25,8 @@ export const POST: RequestHandler = async ({ request, locals, params }) => {
 		params.id,
 		parsed.change
 	);
-	if (!saved) error(500, 'failed');
+	if (saved === 'failed') error(500, 'failed');
+	if (saved !== 'saved') return json({ theirs: saved.theirs }, { status: 409 });
 	// Null when only the reading failed: the page keeps what it shows.
 	return json({ rows: await loadViewingRows(locals.supabase, params.id) });
 };

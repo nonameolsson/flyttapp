@@ -1,8 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { currentStatus } from '#lib/listings/status.ts';
+import { summaryIn } from '#lib/listings/summary.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
-import { CLOSES_AFTER_MS, type ViewingChange, type ViewingRow } from '#lib/viewing.ts';
+import {
+	CLOSES_AFTER_MS,
+	type OtherAnswer,
+	type ViewingChange,
+	type ViewingFlag,
+	type ViewingRow
+} from '#lib/viewing.ts';
 import { saveNote } from './listing-changes.ts';
+import { textHash } from './listing-summary.ts';
 
 /**
  * The checklist of a viewing (issue #193, spec 7.15), always with the
@@ -19,7 +27,7 @@ export async function loadViewingRows(
 ): Promise<ViewingRow[] | null> {
 	const { data, error } = await supabase
 		.from('viewing_check')
-		.select('kind, item, done, answer, updated_by, updated_at')
+		.select('kind, item, done, mark, answer, updated_by, updated_at')
 		.eq('listing_id', listingId)
 		.order('created_at')
 		.order('item');
@@ -27,17 +35,43 @@ export async function loadViewingRows(
 	return data;
 }
 
+type Summary = Pick<
+	Database['public']['Tables']['listing_summary']['Row'],
+	'text_hash' | 'summary_sv' | 'summary_en' | 'red_flags'
+>;
+
+/**
+ * "Worth asking" from the AI summary, when it was made from the text as it is
+ * now. Kept by its Swedish text, so members with different languages share it.
+ */
+export function viewingFlags(
+	listing: { title: string | null; description: string | null },
+	summary: Summary | null,
+	locale: string
+): ViewingFlag[] {
+	if (!summary || summary.text_hash !== textHash(listing.title, listing.description)) return [];
+	return summaryIn(summary, locale).flags.map((flag, i) => ({
+		item: summary.red_flags[i].sv,
+		...flag
+	}));
+}
+
+/** Saved, failed, or not saved because the other member has answered in the meantime. */
+export type SaveOutcome = 'saved' | 'failed' | { theirs: OtherAnswer };
+
 /**
  * Saves one change. An item's change carries only the fields the member
  * changed, so one member's tick and the other's answer do not overwrite each
- * other. Sending the same change again after a lost answer changes nothing.
+ * other. An answer written over one the member has not seen is not saved: the
+ * page asks what to do with both. Sending the same change again after a lost
+ * answer changes nothing.
  */
 export async function saveViewingChange(
 	supabase: Client,
 	member: { userId: string },
 	listingId: string,
 	change: ViewingChange
-): Promise<boolean> {
+): Promise<SaveOutcome> {
 	if (change.type === 'note') {
 		const { data: same, error } = await supabase
 			.from('listing_note')
@@ -48,9 +82,10 @@ export async function saveViewingChange(
 			.limit(1);
 		if (error) {
 			console.error('Checking for the same note failed', error.code, error.message);
-			return false;
+			return 'failed';
 		}
-		return same.length > 0 || (await saveNote(supabase, listingId, change.body)) !== null;
+		if (same.length > 0) return 'saved';
+		return (await saveNote(supabase, listingId, change.body)) === null ? 'failed' : 'saved';
 	}
 
 	if (change.type === 'remove') {
@@ -60,15 +95,33 @@ export async function saveViewingChange(
 			.eq('listing_id', listingId)
 			.eq('item', change.item);
 		if (error) console.error('Removing a viewing item failed', error.code, error.message);
-		return !error;
+		return error ? 'failed' : 'saved';
 	}
 
-	const { kind, item, done, answer } = change;
+	const { kind, item, done, mark, answer, was } = change;
+	if (answer !== undefined && was !== undefined) {
+		const { data: saved, error } = await supabase
+			.from('viewing_check')
+			.select('answer, updated_by')
+			.eq('listing_id', listingId)
+			.eq('item', item)
+			.maybeSingle();
+		if (error) {
+			console.error('Reading a viewing item failed', error.code, error.message);
+			return 'failed';
+		}
+		const theirs = saved?.answer ?? '';
+		if (theirs && theirs !== was && theirs !== answer && saved?.updated_by !== member.userId)
+			return { theirs: { answer: theirs, by: saved?.updated_by ?? null } };
+	}
 	const { error } = await supabase
 		.from('viewing_check')
-		.upsert({ listing_id: listingId, kind, item, done, answer }, { onConflict: 'listing_id,item' });
+		.upsert(
+			{ listing_id: listingId, kind, item, done, mark, answer },
+			{ onConflict: 'listing_id,item' }
+		);
 	if (error) console.error('Saving a viewing item failed', error.code, error.message);
-	return !error;
+	return error ? 'failed' : 'saved';
 }
 
 export type UpcomingViewing = {

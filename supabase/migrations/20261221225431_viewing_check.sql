@@ -1,8 +1,8 @@
 -- The checklist and questions of a viewing (issue #193, spec 7.15): what the
--- household wants to check in the home and ask the landlord, ticked and
+-- household wants to check in the home and ask the landlord, marked and
 -- answered on the phone during the viewing and shared by both members.
 --
--- An item has a row once someone has ticked, answered or added it. `item` is
+-- An item has a row once someone has marked, ticked, answered or added it. `item` is
 -- a key for the checklist's own items (src/lib/viewing.ts, 'water_pressure'),
 -- and otherwise the item's text: one a member wrote, or a "worth asking"
 -- point from the listing's AI summary (its Swedish text).
@@ -17,7 +17,9 @@ create table public.viewing_check (
 	kind text not null default 'check' check (kind in ('check', 'question')),
 	item text not null
 		check (char_length(btrim(item)) between 1 and 300 and not private.has_personnummer(item)),
+	-- A question is ticked once asked; a check is marked with how it was.
 	done boolean not null default false,
+	mark text check (mark in ('good', 'fair', 'poor')),
 	answer text check (char_length(answer) <= 500 and not private.has_personnummer(answer)),
 	created_at timestamptz not null default now(),
 	-- Who changed the item last; null once that account is deleted.
@@ -50,8 +52,8 @@ begin
 	-- Without a signed-in member it is the account's deletion clearing updated_by.
 	if auth.uid() is not null and (
 		tg_op = 'INSERT'
-		or (new.done, new.answer, new.item, new.kind)
-			is distinct from (old.done, old.answer, old.item, old.kind)
+		or (new.done, new.mark, new.answer, new.item, new.kind)
+			is distinct from (old.done, old.mark, old.answer, old.item, old.kind)
 	) then
 		new.updated_by := auth.uid();
 		new.updated_at := now();
@@ -72,8 +74,10 @@ revoke all on public.viewing_check from anon, authenticated;
 
 -- An upsert names its key columns in the update too, so they are granted.
 grant select, delete on public.viewing_check to authenticated;
-grant insert (listing_id, kind, item, done, answer) on public.viewing_check to authenticated;
-grant update (listing_id, kind, item, done, answer) on public.viewing_check to authenticated;
+grant insert (listing_id, kind, item, done, mark, answer)
+	on public.viewing_check to authenticated;
+grant update (listing_id, kind, item, done, mark, answer)
+	on public.viewing_check to authenticated;
 
 create policy "Members can read their household's viewing checks"
 	on public.viewing_check for select to authenticated

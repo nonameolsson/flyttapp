@@ -12,6 +12,16 @@ import { distanceKm } from '#lib/scoring.ts';
 export const VIEWING_KINDS = ['check', 'question'] as const;
 export type ViewingKind = (typeof VIEWING_KINDS)[number];
 
+/** How a check turned out, one tap each. A question is ticked and answered instead. */
+export const VIEWING_MARKS = ['good', 'fair', 'poor'] as const;
+export type ViewingMark = (typeof VIEWING_MARKS)[number];
+
+export const markLabel: Record<ViewingMark, () => string> = {
+	good: () => m.viewing_mark_good(),
+	fair: () => m.viewing_mark_fair(),
+	poor: () => m.viewing_mark_poor()
+};
+
 /** The checklist every viewing starts with, by the key it is stored under. */
 export const CHECK_ITEMS = [
 	'water_pressure',
@@ -45,6 +55,7 @@ export type ViewingRow = {
 	kind: ViewingKind;
 	item: string;
 	done: boolean;
+	mark: ViewingMark | null;
 	answer: string | null;
 	updated_by: string | null;
 	updated_at: string;
@@ -56,13 +67,21 @@ export type ViewingFlag = { item: string; text: string; quote: string | null };
 /** Why a change cannot be saved as it is. */
 export type ViewingProblem = 'invalid' | 'personnummer';
 
+/** The other member's answer to an item, saved while this member wrote theirs. */
+export type OtherAnswer = { answer: string; by: string | null };
+
 /** An item's change on its way to the server: only the fields the member changed. */
 export type PendingItem = {
 	kind: ViewingKind;
 	done?: boolean;
+	mark?: ViewingMark | null;
 	answer?: string;
+	/** The saved answer this member saw when writing theirs. */
+	was?: string;
 	remove?: true;
 	problem?: ViewingProblem;
+	/** Waits for the member to say what happens to the other's answer. */
+	theirs?: OtherAnswer;
 };
 
 /** Everything not saved yet, and the note being written. */
@@ -85,12 +104,15 @@ export type ViewingItem = {
 	item: string;
 	text: string;
 	quote: string | null;
+	/** Marked or answered; a question also when ticked as asked. */
 	done: boolean;
+	mark: ViewingMark | null;
 	answer: string;
 	/** Added by a member, so it can be removed. */
 	own: boolean;
 	unsaved: boolean;
 	problem: ViewingProblem | null;
+	theirs: OtherAnswer | null;
 	updatedBy: string | null;
 	updatedAt: string | null;
 };
@@ -115,22 +137,38 @@ export function viewingItems(
 		const row = saved.get(item);
 		const change = Object.hasOwn(pending.items, item) ? pending.items[item] : undefined;
 		if (change?.remove) return [];
+		const kind = base?.kind ?? row?.kind ?? change?.kind ?? 'check';
+		const mark = change?.mark === undefined ? (row?.mark ?? null) : change.mark;
+		const answer = change?.answer ?? row?.answer ?? '';
 		return [
 			{
-				kind: base?.kind ?? row?.kind ?? change?.kind ?? 'check',
+				kind,
 				item,
 				text: base?.text ?? item,
 				quote: base?.quote ?? null,
-				done: change?.done ?? row?.done ?? false,
-				answer: change?.answer ?? row?.answer ?? '',
+				done:
+					kind === 'check'
+						? mark !== null || answer.trim() !== ''
+						: (change?.done ?? row?.done ?? false),
+				mark,
+				answer,
 				own: !base,
 				unsaved: change !== undefined,
 				problem: change?.problem ?? null,
+				theirs: change?.theirs ?? null,
 				updatedBy: row?.updated_by ?? null,
 				updatedAt: row?.updated_at ?? null
 			}
 		];
 	});
+}
+
+/** What the household found out: the marked or answered items, for the listing page. */
+export function viewingFindings(
+	rows: readonly ViewingRow[],
+	flags: readonly ViewingFlag[]
+): ViewingItem[] {
+	return viewingItems(rows, flags, nothingPending()).filter((item) => item.mark || item.answer);
 }
 
 /** The item a member is about to add again, whatever its case, or undefined. */
@@ -150,7 +188,16 @@ export function textProblem(text: string, max: number): ViewingProblem | null {
 
 /** One change as the page posts it. */
 export type ViewingChange =
-	| { type: 'item'; kind: ViewingKind; item: string; done?: boolean; answer?: string | null }
+	| {
+			type: 'item';
+			kind: ViewingKind;
+			item: string;
+			done?: boolean;
+			mark?: ViewingMark | null;
+			answer?: string | null;
+			/** The answer the member saw, so the other's newer one is not replaced unseen. */
+			was?: string;
+	  }
 	| { type: 'remove'; item: string }
 	| { type: 'note'; body: string };
 
@@ -161,7 +208,7 @@ export type ParsedChange =
 export function parseViewingChange(raw: unknown): ParsedChange {
 	const invalid: ParsedChange = { ok: false, problem: 'invalid' };
 	if (typeof raw !== 'object' || raw === null) return invalid;
-	const { type, kind, item, done, answer, body } = raw as Record<string, unknown>;
+	const { type, kind, item, done, mark, answer, was, body } = raw as Record<string, unknown>;
 
 	if (type === 'note') {
 		if (typeof body !== 'string' || !body.trim()) return invalid;
@@ -176,7 +223,10 @@ export function parseViewingChange(raw: unknown): ParsedChange {
 	if (type === 'remove') return { ok: true, change: { type: 'remove', item: name } };
 	if (type !== 'item' || !VIEWING_KINDS.includes(kind as ViewingKind)) return invalid;
 	if (done !== undefined && typeof done !== 'boolean') return invalid;
+	if (mark !== undefined && mark !== null && !VIEWING_MARKS.includes(mark as ViewingMark))
+		return invalid;
 	if (answer !== undefined && answer !== null && typeof answer !== 'string') return invalid;
+	if (was !== undefined && typeof was !== 'string') return invalid;
 	const problem = textProblem(name, MAX_ITEM_CHARS) ?? textProblem(answer ?? '', MAX_ANSWER_CHARS);
 	if (problem) return { ok: false, problem };
 	return {
@@ -186,7 +236,9 @@ export function parseViewingChange(raw: unknown): ParsedChange {
 			kind: kind as ViewingKind,
 			item: name,
 			...(done === undefined ? {} : { done }),
-			...(answer === undefined ? {} : { answer: answer?.trim() || null })
+			...(mark === undefined ? {} : { mark: mark as ViewingMark | null }),
+			...(answer === undefined ? {} : { answer: answer?.trim() || null }),
+			...(was === undefined ? {} : { was: was.trim() })
 		}
 	};
 }
@@ -229,7 +281,11 @@ export function parseKeptViewing(raw: string | null, now: number): Pending | nul
 		pending.items[item] = {
 			kind: change.kind as ViewingKind,
 			...(typeof change.done === 'boolean' ? { done: change.done } : {}),
+			...(change.mark === null || VIEWING_MARKS.includes(change.mark as ViewingMark)
+				? { mark: change.mark }
+				: {}),
 			...(typeof change.answer === 'string' ? { answer: change.answer } : {}),
+			...(typeof change.was === 'string' ? { was: change.was } : {}),
 			...(change.remove === true ? { remove: true } : {})
 		};
 	}

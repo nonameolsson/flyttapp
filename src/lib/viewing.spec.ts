@@ -13,6 +13,7 @@ import {
 	parseViewingChange,
 	pendingCount,
 	sameItem,
+	viewingFindings,
 	viewingItems,
 	type Pending,
 	type ViewingRow
@@ -22,6 +23,7 @@ const row = (over: Partial<ViewingRow>): ViewingRow => ({
 	kind: 'check',
 	item: 'noise',
 	done: false,
+	mark: null,
 	answer: null,
 	updated_by: 'sam',
 	updated_at: '2027-01-15T13:00:00Z',
@@ -68,11 +70,11 @@ describe('viewingItems', () => {
 	it('puts unsaved changes over the saved row, one field at a time', () => {
 		const pending: Pending = {
 			...nothingPending(),
-			items: { noise: { kind: 'check', done: true } }
+			items: { noise: { kind: 'check', mark: 'good' } }
 		};
 		const items = viewingItems([row({ answer: 'Tyst' })], [], pending);
 		expect(items.find((i) => i.item === 'noise')).toMatchObject({
-			done: true,
+			mark: 'good',
 			answer: 'Tyst',
 			unsaved: true
 		});
@@ -84,6 +86,41 @@ describe('viewingItems', () => {
 		const items = viewingItems([row({ item: 'Hiss?' }), row({ item: 'constructor' })], [], pending);
 		expect(items.some((i) => i.item === 'Hiss?')).toBe(false);
 		expect(items.at(-1)).toMatchObject({ item: 'constructor', unsaved: false });
+	});
+
+	it('counts a check once marked or answered, and a question once ticked', () => {
+		const done = (rows: ViewingRow[], pending = nothingPending()) =>
+			viewingItems(rows, [], pending)
+				.filter((i) => i.done)
+				.map((i) => i.item);
+		expect(
+			done([
+				row({ mark: 'poor' }),
+				row({ item: 'damp', answer: 'Torrt' }),
+				row({ item: 'storage' }),
+				row({ item: 'Hiss?', kind: 'question', done: true }),
+				row({ item: 'Katt?', kind: 'question', answer: 'Ja' })
+			])
+		).toEqual(['damp', 'noise', 'Hiss?']);
+		// A mark taken back, not saved yet.
+		const pending: Pending = {
+			...nothingPending(),
+			items: { noise: { kind: 'check', mark: null } }
+		};
+		expect(done([row({ mark: 'poor' })], pending)).toEqual([]);
+	});
+
+	it('keeps what was found out for the rating: marks and answers, not bare ticks', () => {
+		const rows = [
+			row({ mark: 'fair' }),
+			row({ item: 'storage' }),
+			row({ item: 'Hiss?', kind: 'question', done: true }),
+			row({ item: flag.item, kind: 'question', answer: 'Nej' })
+		];
+		expect(viewingFindings(rows, [flag]).map((i) => i.text)).toEqual([
+			viewingItems(rows, [], nothingPending()).find((i) => i.item === 'noise')!.text,
+			flag.text
+		]);
 	});
 
 	it('finds an item that is already there', () => {
@@ -107,6 +144,19 @@ describe('parseViewingChange', () => {
 		);
 	});
 
+	it('takes a mark, its removal, and the answer the member had seen', () => {
+		const item = { type: 'item', kind: 'check', item: 'noise' };
+		for (const mark of ['good', null])
+			expect(parseViewingChange({ ...item, mark })).toEqual({
+				ok: true,
+				change: { ...item, mark }
+			});
+		expect(parseViewingChange({ ...item, answer: 'Tyst', was: ' Högt ' })).toEqual({
+			ok: true,
+			change: { ...item, answer: 'Tyst', was: 'Högt' }
+		});
+	});
+
 	it('refuses personal identity numbers anywhere', () => {
 		const refused = { ok: false, problem: 'personnummer' };
 		const text = 'Ring 19900101-1234';
@@ -125,6 +175,8 @@ describe('parseViewingChange', () => {
 			{ type: 'item', kind: 'other', item: 'x' },
 			{ type: 'item', kind: 'check', item: ' ' },
 			{ type: 'item', kind: 'check', item: 'x', done: 'yes' },
+			{ type: 'item', kind: 'check', item: 'x', mark: 'great' },
+			{ type: 'item', kind: 'check', item: 'x', answer: 'a', was: 1 },
 			{ type: 'item', kind: 'check', item: 'x', answer: 'a'.repeat(MAX_ANSWER_CHARS + 1) },
 			{ type: 'note', body: ' ' },
 			{ type: 'remove' }
@@ -148,7 +200,9 @@ function storage(entries: Record<string, string>) {
 describe('changes kept on the device', () => {
 	const now = Date.parse('2027-01-15T13:00:00Z');
 	const pending = {
-		items: { noise: { kind: 'check' as const, done: true, answer: 'Tyst' } },
+		items: {
+			noise: { kind: 'check' as const, mark: 'good' as const, answer: 'Tyst', was: 'Högt' }
+		},
 		notes: ['Ljust'],
 		draft: 'Kök'
 	};

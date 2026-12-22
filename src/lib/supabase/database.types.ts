@@ -842,6 +842,7 @@ export type Database = {
 					/** A key from CHECK_ITEMS, or the item's own text. */
 					item: string;
 					done: boolean;
+					mark: 'good' | 'fair' | 'poor' | null;
 					answer: string | null;
 					created_at: string;
 					updated_by: string | null;
@@ -852,9 +853,10 @@ export type Database = {
 					kind?: 'check' | 'question';
 					item: string;
 					done?: boolean;
+					mark?: 'good' | 'fair' | 'poor' | null;
 					answer?: string | null;
 				};
-				Update: { done?: boolean; answer?: string | null };
+				Update: { done?: boolean; mark?: 'good' | 'fair' | 'poor' | null; answer?: string | null };
 				Relationships: [
 					{
 						foreignKeyName: 'viewing_check_listing_id_fkey';

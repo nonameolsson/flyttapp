@@ -1,19 +1,23 @@
 import {
 	keepViewing,
 	MAX_ANSWER_CHARS,
+	MAX_NOTE_CHARS,
 	nothingPending,
 	parseKeptViewing,
 	pendingCount,
 	textProblem,
+	type OtherAnswer,
 	type Pending,
 	type PendingItem,
 	type ViewingChange,
+	type ViewingItem,
 	type ViewingKind,
+	type ViewingMark,
 	type ViewingProblem,
 	type ViewingRow
 } from '#lib/viewing.ts';
 
-type Answer = { ok: true } | { ok: false; problem?: ViewingProblem };
+type Answer = { ok: true } | { ok: false; problem?: ViewingProblem; theirs?: OtherAnswer };
 
 type Options = {
 	/** The page's own endpoint. */
@@ -46,6 +50,8 @@ export class ViewingSync {
 	sending = $state(false);
 	/** The last attempt did not reach the server. */
 	failed = $state(false);
+	/** Counts what the member has done, so a message about the last step can go. */
+	edits = $state(0);
 
 	#options: Options;
 	#again = false;
@@ -55,6 +61,8 @@ export class ViewingSync {
 	#typing: ReturnType<typeof setTimeout> | undefined;
 	/** Counts answers to saves, so an older read never replaces a newer save. */
 	#version = 0;
+	/** The saved answer behind each field the member has been in. */
+	#seen: Record<string, string> = {};
 
 	constructor(options: Options) {
 		this.#options = options;
@@ -95,8 +103,9 @@ export class ViewingSync {
 			clearTimeout(this.#retry);
 			window.removeEventListener('online', wake);
 			document.removeEventListener('visibilitychange', wake);
-			// A change still in its typing pause goes out as the page is left; one
+			// A note still in its field is saved too; a change still in its typing pause goes out as the page is left; one
 			// that fails now stays on the device, and the feed says so.
+			this.saveDraft();
 			this.#left = true;
 			this.#sendNow();
 		};
@@ -107,12 +116,38 @@ export class ViewingSync {
 		this.#sendNow();
 	}
 
+	mark(kind: ViewingKind, item: string, mark: ViewingMark | null) {
+		this.#change(kind, item, { mark });
+		this.#sendNow();
+	}
+
+	/** The member is in an answer's field and sees this text there. */
+	see(item: string, answer: string) {
+		this.#seen[item] = answer;
+	}
+
 	/** Every keystroke is kept; it is sent after a pause, or when the field is left. */
 	answer(kind: ViewingKind, item: string, answer: string) {
 		const problem = textProblem(answer, MAX_ANSWER_CHARS) ?? undefined;
-		this.#change(kind, item, { answer, problem });
+		const waiting = Object.hasOwn(this.pending.items, item) ? this.pending.items[item] : undefined;
+		const was = waiting?.was ?? this.#seen[item] ?? '';
+		this.#change(kind, item, { answer, problem, was });
 		clearTimeout(this.#typing);
 		this.#typing = setTimeout(() => this.#sendNow(), TYPING_MS);
+	}
+
+	/** Both answers in the field, or only this member's: either way they have seen the other's. */
+	settleAnswer(kind: ViewingKind, item: string, keep: 'both' | 'mine') {
+		const { answer = '', theirs } = this.pending.items[item];
+		if (!theirs) return;
+		const text = [keep === 'both' ? theirs.answer : '', answer].filter(Boolean).join('\n');
+		this.#change(kind, item, {
+			answer: text,
+			was: theirs.answer,
+			theirs: undefined,
+			problem: textProblem(text, MAX_ANSWER_CHARS) ?? undefined
+		});
+		this.#sendNow();
 	}
 
 	add(kind: ViewingKind, item: string) {
@@ -121,21 +156,47 @@ export class ViewingSync {
 	}
 
 	remove(kind: ViewingKind, item: string) {
+		this.edits += 1;
 		this.pending.items[item] = { kind, remove: true };
 		this.#keep();
 		this.#sendNow();
 	}
 
+	/** Puts a removed item back as it was. */
+	restore({ kind, item, done, mark, answer }: ViewingItem) {
+		this.edits += 1;
+		this.pending.items[item] = {
+			kind,
+			...(kind === 'question' ? { done } : { mark }),
+			...(answer ? { answer, was: '' } : {})
+		};
+		this.#keep();
+		this.#sendNow();
+	}
+
 	draft(text: string) {
+		this.edits += 1;
 		this.pending.draft = text;
 		this.#keep();
 	}
 
-	addNote(body: string) {
+	/** The note leaves its field and is saved; what cannot be saved stays there. */
+	saveDraft(): ViewingProblem | null {
+		const body = this.pending.draft.trim();
+		if (!body) return null;
+		const problem = textProblem(body, MAX_NOTE_CHARS);
+		if (problem) return problem;
 		this.pending.notes.push(body);
 		this.pending.draft = '';
 		this.#keep();
 		this.#sendNow();
+		return null;
+	}
+
+	/** Until what can be sent now has been sent, or could not be. */
+	async settled() {
+		this.#sendNow();
+		while (this.sending) await new Promise((done) => setTimeout(done, 50));
 	}
 
 	/** Sends what waits right now, for the "Try again" button and a field that is left. */
@@ -147,6 +208,7 @@ export class ViewingSync {
 	send = this.#sendNow;
 
 	#change(kind: ViewingKind, item: string, change: Partial<PendingItem>) {
+		this.edits += 1;
 		// Object.hasOwn: an item can be named "constructor".
 		const before = Object.hasOwn(this.pending.items, item) ? this.pending.items[item] : undefined;
 		this.pending.items[item] = { ...before, ...change, kind };
@@ -160,7 +222,7 @@ export class ViewingSync {
 			for (const [item, change] of Object.entries(pending.items)) {
 				if (!change.problem) continue;
 				delete change.answer;
-				if (change.done === undefined) delete pending.items[item];
+				if (change.done === undefined && change.mark === undefined) delete pending.items[item];
 			}
 			if (textProblem(pending.draft, Infinity)) pending.draft = '';
 			if (pendingCount(pending) > 0 || pending.draft.trim())
@@ -199,17 +261,23 @@ export class ViewingSync {
 	async #sendAll(): Promise<boolean> {
 		for (const item of Object.keys(this.pending.items)) {
 			const change = $state.snapshot(this.pending.items[item]);
-			if (change.problem) continue;
-			const { kind, done, answer, remove } = change;
+			if (change.problem || change.theirs) continue;
+			const { kind, done, mark, answer, was, remove } = change;
 			const result = await this.#post(
-				remove ? { type: 'remove', item } : { type: 'item', kind, item, done, answer }
+				remove ? { type: 'remove', item } : { type: 'item', kind, item, done, mark, answer, was }
 			);
 			const now = Object.hasOwn(this.pending.items, item) ? this.pending.items[item] : undefined;
 			const unchanged = JSON.stringify(now) === JSON.stringify(change);
 			if (result.ok) {
 				// Changed while it was on its way: what is new goes in the next turn.
+				if (answer !== undefined) this.#seen[item] = answer;
 				if (unchanged) delete this.pending.items[item];
-				else this.#again = true;
+				else {
+					if (now && answer !== undefined) now.was = answer;
+					this.#again = true;
+				}
+			} else if (result.theirs) {
+				if (now) now.theirs = result.theirs;
 			} else if (result.problem) {
 				if (unchanged && now) now.problem = result.problem;
 			} else {
@@ -243,7 +311,9 @@ export class ViewingSync {
 			const answer = (await response.json()) as {
 				rows?: ViewingRow[] | null;
 				problem?: ViewingProblem;
+				theirs?: OtherAnswer;
 			};
+			if (response.status === 409) return { ok: false, theirs: answer.theirs };
 			if (response.status === 422) return { ok: false, problem: answer.problem ?? 'invalid' };
 			if (!response.ok) return { ok: false };
 			this.#version += 1;

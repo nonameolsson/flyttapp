@@ -237,7 +237,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   aspects, the form, `agreement()` and the saved view's mark; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.
 - `src/lib/viewing.ts`: the page used during a viewing (issue #193, spec
-  7.15), `src/routes/(app)/listings/[id]/viewing/`: the standard checks, the
+  7.15), `src/routes/(app)/listings/[id]/viewing/`: the standard checks and their marks, the
   shared items (`viewing_check`), what the browser keeps until it is saved,
   and when the page is offered. `viewing-sync.svelte.ts` beside the page is
   the queue that sends one change at a time to `+server.ts` and tries again;

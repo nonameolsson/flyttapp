@@ -1,10 +1,8 @@
 import { error } from '@sveltejs/kit';
 import { textLanguage } from '#lib/listings/language.ts';
 import { currentStatus } from '#lib/listings/status.ts';
-import { summaryIn } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
-import { textHash } from '#lib/server/listing-summary.ts';
-import { loadViewingRows } from '#lib/server/viewing.ts';
+import { loadViewingRows, viewingFlags } from '#lib/server/viewing.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params }) => {
@@ -41,21 +39,16 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const { listing_status, listing_note, listing_summary, description, ...listing } =
 		listingResult.data;
 	const status = currentStatus(listing_status);
-	// "Worth asking" from the AI summary, when made from the text as it is now.
-	// Kept by its Swedish text, so members with different languages share it.
-	const current = listing_summary?.text_hash === textHash(listing.title, description);
-	const flags =
-		listing_summary && current
-			? summaryIn(listing_summary, getLocale()).flags.map((flag, i) => ({
-					item: listing_summary.red_flags[i].sv,
-					...flag
-				}))
-			: [];
+	const flags = viewingFlags({ title: listing.title, description }, listing_summary, getLocale());
+	const timeZone = preferencesResult.data?.time_zone ?? 'Europe/Stockholm';
+	const viewingAt = status?.status === 'viewing_booked' ? status.viewing_at : null;
+	const day = (value: Date) => value.toLocaleDateString('en-CA', { timeZone });
 
 	return {
 		listing,
 		listingLanguage: textLanguage(description ?? ''),
-		viewingAt: status?.status === 'viewing_booked' ? status.viewing_at : null,
+		viewingAt,
+		viewingToday: viewingAt !== null && day(new Date(viewingAt)) === day(new Date()),
 		rows,
 		flags,
 		notes: [...listing_note].sort((a, b) => a.created_at.localeCompare(b.created_at)),
@@ -63,6 +56,6 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			(membersResult.data ?? []).map((p) => [p.id, p.display_name || p.email])
 		),
 		userId: locals.user!.id,
-		timeZone: preferencesResult.data?.time_zone ?? 'Europe/Stockholm'
+		timeZone
 	};
 };
