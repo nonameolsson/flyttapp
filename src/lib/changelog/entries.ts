@@ -5,6 +5,27 @@
 export const CHANGE_KINDS = ['Added', 'Improved', 'Fixed'] as const;
 export type ChangeKind = (typeof CHANGE_KINDS)[number];
 
+/** The pages an entry can lead to (its `Page:`), named in pages.ts. */
+export const CHANGE_PAGES = [
+	'/',
+	'/listings/ask',
+	'/listings/new',
+	'/notifications',
+	'/search',
+	'/search/areas',
+	'/search/places',
+	'/search/queues',
+	'/finances',
+	'/finances/costs',
+	'/finances/summary',
+	'/finances/templates',
+	'/settings',
+	'/settings/household',
+	'/settings/device',
+	'/settings/account'
+] as const;
+export type ChangePage = (typeof CHANGE_PAGES)[number];
+
 export type ChangelogEntry = {
 	/** The day the feature reached main, YYYY-MM-DD. */
 	date: string;
@@ -16,8 +37,10 @@ export type ChangelogEntry = {
 	lead: string;
 	/** Up to five sentences more, as paragraphs. */
 	rest: string[];
-	/** The `Spec: 7.3. PR: #111.` line, or null; the page does not show it. */
+	/** The `Spec: 7.3. PR: #111. Page: /search.` line, or null; the page does not show it. */
 	pointer: string | null;
+	/** Where the feature is found, from the pointer line: the entry links there. */
+	page: ChangePage | null;
 	/** The line of its `##` heading, for problems. */
 	line: number;
 };
@@ -29,8 +52,9 @@ export type Changelog = {
 };
 
 const HEADING = new RegExp(`^## (\\d{4}-\\d{2}-\\d{2}) — (${CHANGE_KINDS.join('|')}) — (\\S.*)$`);
-const POINTER = /^(?:Spec|PR):/;
-const POINTER_FORM = /^(?:Spec: \d+(?:\.\d+)?(?:, \d+(?:\.\d+)?)*\.)?(?: ?PR: #\d+(?:, #\d+)*\.)?$/;
+const POINTER = /^(?:Spec|PR|Page):/;
+const POINTER_FORM =
+	/^(?:Spec: \d+(?:\.\d+)?(?:, \d+(?:\.\d+)?)*\.)?(?: ?PR: #\d+(?:, #\d+)*\.)?(?: ?Page: (\/[a-z/]*)\.)?$/;
 export const MAX_LEAD_WORDS = 25;
 export const MAX_SENTENCES = 5;
 
@@ -103,10 +127,18 @@ export function readChangelog(text: string): Changelog {
 			.filter((p) => p !== '');
 		const last = paragraphs.at(-1);
 		const pointer = last && POINTER.test(last) ? last : null;
+		let page: ChangePage | null = null;
 		if (pointer) {
 			paragraphs.pop();
-			if (!POINTER_FORM.test(pointer))
-				problem(line, 'a pointer line is "Spec: 7.3.", "PR: #12." or both, in that order');
+			const pointers = POINTER_FORM.exec(pointer);
+			if (!pointers)
+				problem(
+					line,
+					'a pointer line is "Spec: 7.3.", "PR: #12.", "Page: /search." or several, in that order'
+				);
+			const path = pointers?.[1];
+			page = CHANGE_PAGES.find((known) => known === path) ?? null;
+			if (path && !page) problem(line, `${path} is not a page an entry can lead to (CHANGE_PAGES)`);
 		}
 
 		const [lead = '', ...rest] = paragraphs;
@@ -134,6 +166,7 @@ export function readChangelog(text: string): Changelog {
 			lead,
 			rest,
 			pointer,
+			page,
 			line
 		});
 	}
@@ -164,8 +197,16 @@ export function byDay(entries: ChangelogEntry[]): { date: string; entries: Chang
 	return days;
 }
 
+/** The newest of some seen addresses, or null when none of them is in the file. */
+export function newestSeen(
+	anchors: readonly string[],
+	seen: readonly (string | null)[]
+): string | null {
+	return anchors.find((anchor) => seen.includes(anchor)) ?? null;
+}
+
 /**
- * The entries newer than the newest one this device has seen, by address.
+ * The entries newer than the newest one the member has seen, by address.
  * With nothing seen yet, or a seen address no longer in the file, none are new:
  * a first visit marks nothing.
  */

@@ -10,7 +10,23 @@ Platserna ni har lagt till, som jobbet eller skolan, syns nu tydligt på kartan 
 
 Kartan visar från början de platser som ligger nära bostäderna, och säger till om någon ligger utanför. Tryck på en plats för att se hela namnet. På en bostads egen karta syns de platser som ligger i närheten. Platser lägger ni till under Sökning > Platser. I mörkt läge går poängen på de orange nyckelbrickorna nu att läsa.
 
-Spec: 7.8.
+Spec: 7.8. PR: #233. Page: /search/places.
+
+## 2026-12-22 — Improved — Nyheter i korthet
+
+Det du inte har läst ligger överst under Nyheter, och äldre nyheter är hopfällda så att sidan går snabbt att titta igenom.
+
+Tryck på Läs mer för hela texten. Många nyheter har en länk till sidan de handlar om. Märket Oläst sitter kvar så länge appen är öppen, även om du tittar på något annat emellan.
+
+Spec: 7.16.
+
+## 2026-12-22 — Improved — Läst på en enhet, läst på alla
+
+Öppnar du Nyheter på datorn försvinner pricken på Inställningar i mobilen också, och tvärtom.
+
+Det du har läst följer ditt konto. Den du bor med har sin egen prick kvar tills hen själv har öppnat sidan.
+
+Spec: 7.16.
 
 ## 2026-12-22 — Improved — Flikarna sitter längst ner i mobilen
 
@@ -26,7 +42,7 @@ Under Inställningar > Notiser ser du direkt om telefonen eller datorn du använ
 
 Är de av leder en länk dit du slår på dem. Längst ner står vad du också får notis om, till exempel köer som ska förnyas. Är något fel ifyllt sparas allt annat ändå, och sidan går att läsa med stor text.
 
-Spec: 7.4.
+Spec: 7.4. Page: /settings.
 
 ## 2026-12-22 — Improved — Notiser som stämmer i dag
 
@@ -34,7 +50,7 @@ Listan med notiser visar vad som gäller nu: rätt dag, bostadens gata och hur l
 
 Sista ansökningsdagar och visningar som närmar sig ligger överst under Snart. Märket Ny sitter kvar tills du har öppnat notisen, i högst en vecka. Öppnar du en notis på telefonen räknas den som läst, vart den än leder. Från en bostad du öppnat i listan kommer du tillbaka till Notiser.
 
-Spec: 7.4.
+Spec: 7.4. Page: /notifications.
 
 ## 2026-12-22 — Added — Dela en bostad
 
@@ -50,7 +66,7 @@ Få en notis när den andra i hushållet sparar en bostad, bokar en visning elle
 
 Notisen säger vem som gjorde vad och öppnar bostaden. Den kommer ungefär en halv minut efter ändringen, så att en ändring som ångras direkt inte stör, och under dina tysta timmar väntar den. Den finns också kvar i listan under klockan. Tas en bokad visning bort får du veta det också. Under Inställningar > Notiser väljer du att få veta allt, bara visningar, svar och kontrakt, eller inget.
 
-Spec: 7.4, 7.3.
+Spec: 7.4, 7.3. Page: /settings.
 
 ## 2026-12-22 — Improved — Restiden visar ditt eget färdsätt först
 
@@ -58,7 +74,7 @@ Räknar du med restid i poängen visas nu ditt eget färdsätt först på varje 
 
 Poängen säger vilka platser den bygger på och när någon restid fortfarande söks. Under Sökning > Platser kan du ändra namn och adress på en plats, ångra om du tar bort fel, och ställa in hur mycket restiden väger. Inställningarna sparas direkt.
 
-Spec: 6, 7.8.
+Spec: 6, 7.8. Page: /search/places.
 
 ## 2026-12-22 — Added — Dra för att uppdatera
 
@@ -66,13 +82,15 @@ Dra nedåt högst upp bland bostäderna i den installerade appen, så hämtas de
 
 Kom det en ny bostad trycker du på Visa för att se den, även om dina filter döljer den. Det den andra i hushållet har ändrat syns också. Går det inte att uppdatera, till exempel utan täckning, får du veta det och listan ligger kvar. Hos hyresvärdarna och Qasa letar appen som vanligt en gång i timmen.
 
+Page: /.
+
 ## 2026-12-22 — Added — Svep för att spara eller dölja
 
 Svep en bostad åt höger för att spara den och åt vänster för att dölja den, direkt i listan på mobilen.
 
 Medan du drar syns vad som händer när du släpper, och drar du tillbaka händer inget. Knapparna Spara och Dölj finns kvar, och Ångra gäller alla bostäder du döljer i följd. Under Dolda visar ett svep åt höger bostaden igen. Går något inte att spara kan du försöka igen direkt.
 
-Spec: 7.2.
+Spec: 7.2. Page: /.
 
 ## 2026-12-22 — Added — Fota en lapp om en ledig bostad
 
@@ -82,7 +100,7 @@ Knappen Fota en lapp finns när du lägger till en annons. Texten på lappen vis
 
 Du hittar sidan med Lägg till högst upp i listan. Det du har skrivit finns kvar om täckningen försvinner, om du lämnar sidan eller läser en text igen, och formuläret fälls ihop när AI har hittat uppgifterna.
 
-Spec: 5.
+Spec: 5. Page: /listings/new.
 
 ## 2026-12-22 — Added — Antal olästa på appens ikon
 
@@ -154,7 +172,7 @@ Se hur lång tid det tar med buss och tåg från varje bostad till jobbet, skola
 
 Bostadens sida och kartan visar tiden från dörr till dörr, antal byten och hur många resor som är framme under de två timmarna innan. Resorna söks för en vanlig tisdag, framme senast 08:30. Ändra tiden för varje plats under Sökning > Platser. Där kan du också välja Buss och tåg som färdsätt för restiden i din poäng. Nya bostäder får sina resor efter hand.
 
-Spec: 7.8, 6.
+Spec: 7.8, 6. Page: /search/places.
 
 ## 2026-12-22 — Added — Checklista under visningen
 
@@ -178,7 +196,7 @@ När du frågar om bostäderna visas de som svaret nämner som nyckelbrickor und
 
 Tryck på en bricka för att öppna bostaden. Under svaret får du också ett par förslag på vad du kan fråga härnäst, och ett tryck ställer frågan. Samtalet finns kvar när du öppnar en bostad och går tillbaka, tills du stänger appen, och frågefältet följer med längst ner. I mobilen ligger Fråga nu ovanför listan. Halvskrivna länkar blinkar inte längre medan svaret skrivs, och med stor text får uppgifterna på brickorna plats.
 
-Spec: 7.17.
+Spec: 7.17. Page: /listings/ask.
 
 ## 2026-12-21 — Added — Skillnaderna i korthet när ni jämför
 
@@ -220,7 +238,7 @@ Under Fråga om bostäderna kan svaret nu föreslå en status, en visningstid el
 
 Skriv till exempel att ni har visning på torsdag klockan 17. Ett kort visar vilken bostad det gäller och exakt vad som ändras. Inget sparas förrän du godkänner det, och du kan ångra på samma kort. Chatten kan aldrig dölja eller ta bort bostäder.
 
-Spec: 7.17.
+Spec: 7.17. Page: /listings/ask.
 
 ## 2026-12-21 — Improved — Tydligare fält att skriva i
 
@@ -238,7 +256,7 @@ Klistra in eller dela en annons, så läser AI texten och fyller i hyra, rum, ad
 
 Överst ser du vad som hittades och vad som saknas, och du kan spara direkt därifrån. Det som inte framgår tydligt lämnas tomt. På iPhone kan du nu skicka ett inlägg till Flyttapp med en genväg; hur du gör står under Snabbare från Facebook när du lägger till en annons. Delar du något när du är utloggad finns det kvar när du har loggat in.
 
-Spec: 5.
+Spec: 5. Page: /listings/new.
 
 ## 2026-12-21 — Added — Läs hyresvärdens svar
 
@@ -304,7 +322,7 @@ På Android trycker du Dela på inlägget och väljer Flyttapp, så öppnas Läg
 
 Har ni redan en annons med samma länk säger appen det och länkar till den, så att samma inlägg inte blir två annonser. Vill du ändå spara trycker du Spara ändå.
 
-Spec: 5.
+Spec: 5. Page: /listings/new.
 
 ## 2026-12-21 — Improved — Se vad som är nytt i flödet
 
@@ -314,7 +332,7 @@ En bostad räknas som ny om den kom efter ditt förra besök, och alltid ett dyg
 
 Allt går att ångra längst ner på skärmen, även Spara och Rensa allt, och Dölj står längre ifrån Spara.
 
-Spec: 7.2. PR: #166.
+Spec: 7.2. PR: #166. Page: /.
 
 ## 2026-12-21 — Improved — Meddelandet till hyresvärden
 
@@ -340,7 +358,7 @@ Tryck på Visa introduktionen under Inställningar > Konto, eller gå direkt til
 
 Inget raderas. Byter du hushållets namn eller ort gäller det er båda och den andra får en notis, och en ny ort hämtar från sina egna hyresvärdar. Dina andra enheter påverkas inte.
 
-Spec: 7.1.
+Spec: 7.1. Page: /settings/account.
 
 ## 2026-12-21 — Fixed — Tydligare tips i tomma fält
 
@@ -354,7 +372,7 @@ Skriv vad ni letar efter överst i Bostäder, till exempel ”trea under 9 000 k
 
 Sökningen blir filter under fältet, som du tar bort med ett tryck eller ändrar direkt, som hyran. Bostäder som inte uppger till exempel balkong räknas för sig, så du kan visa dem också. Hittas inget föreslår flödet vilket filter du kan släppa. Det som inte går att filtrera på, som ”nära skolan”, står under fältet. Texten läses av AI, eller med enkla regler när AI är avstängt.
 
-Spec: 7.2. PR: #164.
+Spec: 7.2. PR: #164. Page: /.
 
 ## 2026-12-21 — Improved — Vad som ändrades på vakanssidan
 
@@ -370,7 +388,7 @@ Beskriv vad du letar efter med egna ord, så fyller appen i dina önskemål och 
 
 Skriv till exempel ”en lugn tvåa med trädgård nära centrum, högst 9 000 i månaden, från mars” under Sökning > Önskemål eller i steget om önskemål när du kommer igång. Du ser vad som fylls i och vad i texten som inte gick att använda innan något sparas. Texten läses av AI och sparas inte.
 
-Spec: 7.1. PR: #167.
+Spec: 7.1. PR: #167. Page: /search.
 
 ## 2026-12-21 — Improved — Flödet på smala telefoner
 
@@ -386,7 +404,7 @@ Fråga med egna ord om bostäderna ni har samlat, till exempel vilka treor med b
 
 Tryck på Fråga om bostäderna överst i Bostäder. Svaret bygger bara på hushållets egna annonser, statusar och anteckningar, och varje bostad det nämner är en länk till dess sida. Chatten läser bara, så status och anteckningar ändrar du som förut på bostadens sida. Inget av samtalet sparas. Svaren skrivs av AI och svarar på ditt språk.
 
-Spec: 7.17. PR: #152.
+Spec: 7.17. PR: #152. Page: /listings/ask.
 
 ## 2026-12-21 — Added — Daglig sammanfattning av nya bostäder
 
@@ -394,7 +412,7 @@ Få en notis om dagen med alla nya bostäder i stället för, eller utöver, en 
 
 Slå på den under Inställningar > Notiser och välj när den ska komma, som standard klockan 08. Den säger hur många nya bostäder som kommit i era områden sedan förra gången och visar de tre bästa enligt dina vikter. Ett tryck öppnar flödet med de nya bostäderna överst. En dag utan nya bostäder kommer ingen sammanfattning.
 
-Spec: 7.4. PR: #143.
+Spec: 7.4. PR: #143. Page: /settings.
 
 ## 2026-12-20 — Added — Kort sammanfattning av varje bostad
 
@@ -418,7 +436,7 @@ Välj vilken ort i Sverige som helst som sökområde, även byar och småorter.
 
 Listan har nu alla befolkade orter i Sverige, inte bara orter med minst 1 000 invånare. Orter du redan har valt ligger kvar som förut.
 
-Spec: 7.10. PR: #126.
+Spec: 7.10. PR: #126. Page: /search/areas.
 
 ## 2026-12-20 — Added — Kom igång steg för steg
 
@@ -450,7 +468,7 @@ Lediga bostäder hos Stångåstaden i Linköping hämtas nu varje timme.
 
 De syns i flödet för hushåll som har Linköping som sökområde och följer Stångåstaden.
 
-Spec: 5. PR: #108.
+Spec: 5. PR: #108. Page: /search/areas.
 
 ## 2026-12-20 — Added — Redo att söka och ansökan som PDF
 
@@ -458,7 +476,7 @@ Bocka av vilka papper varje medlem har klara, och gör en ansökan som PDF från
 
 Under Ekonomi > Underlag finns en lista över det hyresvärdar brukar be om, som anställningsbevis och referenser. Appen sparar bara att ett papper är klart och när, aldrig själva papperet. Knappen Ansökan som PDF på en bostad använder hushållets sparade val och lägger till bostadens hyra och adress.
 
-Spec: 7.5. PR: #104.
+Spec: 7.5. PR: #104. Page: /finances/summary.
 
 ## 2026-12-20 — Added — Betygsätt en bostad efter visningen
 
@@ -482,7 +500,7 @@ Skriv upp vilka bostadsköer du står i under Sökning > Köer, och få en påmi
 
 Sidan visar hur länge du har stått i varje kö och när den ska förnyas härnäst. Påminnelsen kommer 30 och 7 dagar innan, på dagen och en vecka efter. Appen räknar aldrig köpoäng, den länkar till hyresvärdens egen sida.
 
-Spec: 7.14. PR: #101.
+Spec: 7.14. PR: #101. Page: /search/queues.
 
 ## 2026-12-20 — Added — Restid i poängen
 
@@ -490,7 +508,7 @@ Låt restiden till dina egna platser väga in i poängen, med ett eget reglage.
 
 Under Sökning > Platser väljer du vilka platser som räknas, hur du tar dig dit och hur lång tid som är bra. En bostad längre bort än din längsta tid får låg poäng för restid.
 
-Spec: 6, 7.8. PR: #100.
+Spec: 6, 7.8. PR: #100. Page: /search/places.
 
 ## 2026-12-19 — Added — Platser och restider
 
@@ -498,7 +516,7 @@ Se hur lång tid det tar att gå, cykla och köra från varje bostad till platse
 
 Lägg till egna platser, som jobb och skola, under Sökning > Platser. Varje sökområde får också vanliga platser som affär, vårdcentral och busstation, som ni kan dölja. Restiderna syns på bostadens sida och på kartan.
 
-Spec: 7.8. PR: #95.
+Spec: 7.8. PR: #95. Page: /search/places.
 
 ## 2026-12-19 — Fixed — Bara ert hushålls källfel i flödet
 
@@ -526,7 +544,7 @@ Spec: 7.8. PR: #92.
 
 Under Sökning > Områden visas bara hyresvärdarna i områdets kommun, och du kan söka efter andra.
 
-Spec: 7.10. PR: #91.
+Spec: 7.10. PR: #91. Page: /search/areas.
 
 ## 2026-12-19 — Improved — Bättre på telefonen
 
@@ -542,13 +560,13 @@ Visa flödet som en karta, med varje bostad som en nål i färgen för sin poän
 
 Välj Lista eller Karta överst i flödet. Tryck på en nål för att se bostaden i ett blad nederst.
 
-Spec: 7.8. PR: #89.
+Spec: 7.8. PR: #89. Page: /.
 
 ## 2026-12-19 — Added — Ladda ner din data
 
 Ladda ner allt appen har sparat om dig som en fil under Inställningar > Konto.
 
-Spec: 7.1, 10. PR: #87.
+Spec: 7.1, 10. PR: #87. Page: /settings/account.
 
 ## 2026-12-19 — Added — En sida när du är offline
 
@@ -562,7 +580,7 @@ Alla larm och påminnelser sparas också i en lista i appen, som du når från k
 
 Klockan visar hur många du inte har läst. Du får dem i listan även på en enhet utan pushnotiser. Notiserna sparas i 90 dagar.
 
-Spec: 7.4, 7.7. PR: #79, #84.
+Spec: 7.4, 7.7. PR: #79, #84. Page: /notifications.
 
 ## 2026-12-19 — Improved — Appen ordnad efter uppgift
 
@@ -578,13 +596,13 @@ Byt adressen du loggar in med under Inställningar > Konto.
 
 Bytet gäller när du har bekräftat det från både den gamla och den nya adressen.
 
-Spec: 7.1. PR: #77.
+Spec: 7.1. PR: #77. Page: /settings/account.
 
 ## 2026-12-19 — Added — Radera ditt konto
 
 Radera ditt eget konto under Inställningar > Konto.
 
-Spec: 7.1, 10. PR: #76.
+Spec: 7.1, 10. PR: #76. Page: /settings/account.
 
 ## 2026-12-19 — Added — Felsidor som hjälper
 
@@ -598,13 +616,13 @@ Lämna hushållet, eller ta bort den andra medlemmen, under Inställningar > Hus
 
 Den sista medlemmen lämnar genom att radera hushållet.
 
-Spec: 7.1. PR: #74.
+Spec: 7.1. PR: #74. Page: /settings/household.
 
 ## 2026-12-19 — Added — HKM i Simrishamn
 
 Lediga bostäder hos HKM i Simrishamn hämtas nu varje timme.
 
-Spec: 5. PR: #73.
+Spec: 5. PR: #73. Page: /search/areas.
 
 ## 2026-12-19 — Added — Jämför sparade bostäder
 
@@ -624,7 +642,7 @@ PR: #70.
 
 Ekonomisidan har ett blad per medlem och en kolumn med det hyresvärden ser.
 
-PR: #68.
+PR: #68. Page: /finances.
 
 ## 2026-12-19 — Improved — Ett ändrat sökområde hämtas direkt
 
@@ -632,7 +650,7 @@ När du lägger till eller ändrar ett sökområde hämtas dess bostäder direkt
 
 Bostäder utanför hushållets områden försvinner ur flödet.
 
-Spec: 7.10. PR: #69.
+Spec: 7.10. PR: #69. Page: /search/areas.
 
 ## 2026-12-19 — Improved — Bostadens sida i tydliga delar
 
@@ -646,7 +664,7 @@ Varje bostad visar vad det kostar att flytta in: första hyran, depositionen och
 
 Depositionen läses ur annonsen när den står där. Annars används hushållets vanliga antal hyror, som du ställer in under Ekonomi > Kostnader.
 
-Spec: 7.5. PR: #66.
+Spec: 7.5. PR: #66. Page: /finances/costs.
 
 ## 2026-12-19 — Improved — Ett nytt utseende
 
@@ -654,7 +672,7 @@ Appen ser ut som ett hem, med nyckelbrickor för bostäderna och fyra färgschem
 
 Lampljus är förvalt, och Grön dörr, Skymning och Marin finns under Inställningar > Enhet. Sidbyten och brickor rör sig lugnt.
 
-PR: #64, #65.
+PR: #64, #65. Page: /settings/device.
 
 ## 2026-12-19 — Added — Månadskostnad och hyra mot inkomst
 
@@ -662,7 +680,7 @@ Varje bostad visar en uppskattad kostnad i månaden och om er inkomst räcker en
 
 Kostnaden är hyran plus el, värme, vatten, internet och era andra kostnader. Regeln är som standard att inkomsten ska vara tre gånger hyran. Båda ställer du in under Ekonomi > Kostnader.
 
-Spec: 7.2, 7.5. PR: #62.
+Spec: 7.2, 7.5. PR: #62. Page: /finances/costs.
 
 ## 2026-12-19 — Added — Påminnelser innan det är för sent
 
@@ -670,13 +688,13 @@ Få en påminnelse före sista ansökningsdag och före en visning.
 
 Du får också en påminnelse när en bostad har legat i Sparade ett tag, och när en sparad bostad tas bort ur annonserna.
 
-Spec: 7.7. PR: #61.
+Spec: 7.7. PR: #61. Page: /settings.
 
 ## 2026-12-19 — Added — Hyresvärdar från Boio
 
 Omkring 200 hyresvärdar från Boio finns nu att välja bland, och deras bostäder hämtas via Boio.
 
-Spec: 5, 7.10. PR: #60.
+Spec: 5, 7.10. PR: #60. Page: /search/areas.
 
 ## 2026-12-19 — Added — Skapa ett eget konto
 
@@ -696,25 +714,25 @@ Spec: 5, 7.10. PR: #47.
 
 Hitta sparade och dolda bostäder i flödets vyer Alla, Sparade och Dolda, och sätt status snabbare.
 
-Spec: 7.3. PR: #41.
+Spec: 7.3. PR: #41. Page: /.
 
 ## 2026-12-19 — Added — Välj orter ur en lista
 
 Välj sökområdets ort ur en lista över svenska orter, i stället för att skriva in den själv.
 
-Spec: 7.10. PR: #40.
+Spec: 7.10. PR: #40. Page: /search/areas.
 
 ## 2026-12-19 — Added — MKB i Malmö
 
 Lediga bostäder hos MKB i Malmö hämtas nu varje timme.
 
-Spec: 5. PR: #39.
+Spec: 5. PR: #39. Page: /search/areas.
 
 ## 2026-12-19 — Added — Lokala hyresvärdar
 
 Välj vilka lokala hyresvärdar varje sökområde ska följa, och föreslå en som saknas.
 
-Spec: 7.10. PR: #36.
+Spec: 7.10. PR: #36. Page: /search/areas.
 
 ## 2026-12-19 — Improved — Ändringar sparas direkt
 
@@ -728,13 +746,13 @@ Skriv mallar för meddelanden till hyresvärdar, och fyll i dem från varje bost
 
 Mallarna ligger under Ekonomi > Mallar. På en bostad fylls hyresvärdens namn, adressen och era uppgifter i åt dig.
 
-Spec: 7.6. PR: #33.
+Spec: 7.6. PR: #33. Page: /finances/templates.
 
 ## 2026-12-19 — Added — Installera appen steg för steg
 
 Appen visar hur du installerar den och slår på notiser, med steg som passar just din telefon och webbläsare.
 
-Spec: 7.4. PR: #32.
+Spec: 7.4. PR: #32. Page: /settings/device.
 
 ## 2026-12-19 — Improved — Snabbare sidbyten
 
@@ -748,7 +766,7 @@ Spara hushållets inkomster och gör en sammanfattning för hyresvärden, som PD
 
 Du väljer vilka uppgifter som syns. En länk slutar gälla efter en tid, och du kan dra tillbaka den när som helst. Appen sparar aldrig personnummer, bankuppgifter eller lönebesked.
 
-Spec: 7.5. PR: #26.
+Spec: 7.5. PR: #26. Page: /finances/summary.
 
 ## 2026-12-19 — Added — Boio och samma bostad från flera källor
 
@@ -760,7 +778,7 @@ Spec: 5. PR: #24.
 
 Hushållet väljer själv vilka orter det söker i, och får bara bostäder därifrån.
 
-Spec: 7.10. PR: #13.
+Spec: 7.10. PR: #13. Page: /search/areas.
 
 ## 2026-12-19 — Added — Pushnotiser för bra bostäder
 
@@ -768,7 +786,7 @@ Få en pushnotis när en ny bostad når över din gräns för poäng.
 
 Du väljer gränsen och tysta timmar under Inställningar > Notiser. Under tysta timmar väntar notisen till morgonen.
 
-Spec: 7.4. PR: #10.
+Spec: 7.4. PR: #10. Page: /settings.
 
 ## 2026-12-19 — Added — Status, anteckningar och inte intresserad
 
@@ -794,4 +812,4 @@ Spec: 6, 7.2. PR: #5.
 
 Två personer delar ett hushåll, med var sin inloggning och gemensamma bostäder.
 
-Spec: 7.1. PR: #4.
+Spec: 7.1. PR: #4. Page: /settings/household.
