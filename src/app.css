@@ -395,10 +395,12 @@ body {
 
    --app-tabs-height: what is pinned at the top: the tabs, on a phone the bar.
    --tab-bar-height: the phone's tab bar with the safe area under it, or 0.
+   --bottom-inset: the safe area where no tab bar covers it, or 0.
    --dock: where a thing that floats at the bottom of the screen stands. */
 :root {
 	--app-tabs-height: 2.75rem;
 	--tab-bar-height: 0px;
+	--bottom-inset: env(safe-area-inset-bottom);
 	--dock: max(0.75rem, env(safe-area-inset-bottom));
 	scroll-padding-top: calc(var(--app-tabs-height) + 0.75rem);
 }
@@ -410,6 +412,7 @@ body {
 
 	:root:has(.app-header:not([data-no-tabs])) {
 		--tab-bar-height: calc(3.5rem + env(safe-area-inset-bottom));
+		--bottom-inset: 0px;
 		--dock: calc(var(--tab-bar-height) + 0.5rem);
 		scroll-padding-bottom: calc(var(--tab-bar-height) + 0.75rem);
 	}
@@ -1406,8 +1409,7 @@ li {
 }
 
 /* On a phone the top bar already says Bostäder, and the heading's buttons
-   wait at the end of the list. */
-.phone-actions,
+   are chips in the list's header. */
 .feed-count .phone-ask {
 	display: none;
 }
@@ -1424,13 +1426,6 @@ li {
 	.feed-count .phone-ask {
 		display: inline-flex;
 		text-decoration: none;
-	}
-
-	.phone-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-		margin: 1rem 0 0;
 	}
 }
 

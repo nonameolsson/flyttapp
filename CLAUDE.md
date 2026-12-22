@@ -357,6 +357,14 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   fallback. A share made while signed out is kept in a cookie through sign-in
   (`src/lib/server/return-path.ts`); iPhone uses a Shortcut
   (`docs/ios-shortcut.md`).
+  The same page reads a photo of a rental note (issue #195) through `?/photo`:
+  `src/lib/listings/shrink-photo.ts` redraws it smaller in the browser,
+  `src/lib/listings/sign.ts` (prompt, schema) and `src/lib/server/listing-sign.ts`
+  read it into the paste flow; nothing of the photo is stored, and there is no
+  fallback without AI. `position.svelte.ts` is "Jag står här", the phone's
+  position as the listing's. What is not saved yet is kept in localStorage
+  (`new-draft.ts`, never the photo; cleared by the login page at sign-out), and
+  `typed` on the page names the fields no reading may replace.
   The eighth is the summary of a comparison (issue #161, spec 7.3): "Sammanfatta
   skillnaderna" on `src/routes/(app)/compare/` posts `?/summarize`;
   `src/lib/listings/compare-rows.ts` builds the table's rows once for the page
