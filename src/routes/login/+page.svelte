@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { dropKeptImpressions } from '#lib/listings/impression.ts';
 	import { dropKeptReplies } from '#lib/listings/reply.ts';
+	import { dropKeptViewings } from '#lib/viewing.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
@@ -22,6 +23,12 @@
 		try {
 			dropKeptReplies(localStorage, 'all');
 			dropKeptImpressions(localStorage, 'all');
+			// Notes from a viewing not saved yet stay when the session only ran
+			// out: they are sent once the member has signed in again.
+			const left = ['signed_out', 'account_deleted'].some((name) =>
+				new URLSearchParams(location.search).has(name)
+			);
+			dropKeptViewings(localStorage, left ? 'all' : 'old');
 		} catch {
 			// Storage off: nothing was kept.
 		}

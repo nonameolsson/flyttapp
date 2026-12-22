@@ -236,6 +236,15 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the saved view's mark; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.
+- `src/lib/viewing.ts`: the page used during a viewing (issue #193, spec
+  7.15), `src/routes/(app)/listings/[id]/viewing/`: the standard checks and their marks, the
+  shared items (`viewing_check`), what the browser keeps until it is saved,
+  and when the page is offered. `viewing-sync.svelte.ts` beside the page is
+  the queue that sends one change at a time to `+server.ts` and tries again;
+  it never reloads through SvelteKit, whose error page would replace the
+  checklist without reception. `src/lib/viewing/ViewingSlip.svelte` is the
+  feed's slip and the only place that reads the position (in the browser
+  only). `/login?signed_out` clears what is kept; an expired session does not.
 - `src/lib/server/ai.ts`: the AI features' one entry point (spec 9; Vercel
   AI SDK with Claude through `@ai-sdk/anthropic`, `ANTHROPIC_API_KEY`).
   `generateStructured()` asks for one zod-validated JSON answer and never
@@ -307,6 +316,13 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   the checks (every claim names a row), and `src/lib/server/compare.ts` loads
   it all, with the other member's weights from `compare_preferences()`.
   Nothing is saved.
+  The ninth is the spoken impression (issue #196, spec 7.3, 7.15): "Berätta hur
+  det var" (`ImpressionField.svelte` in the listing's `RatingCard.svelte`)
+  posts `?/impression`; `src/lib/listings/impression.ts` (prompt, quote checks,
+  the text kept in localStorage) and `src/lib/server/impression.ts`. The note
+  is saved through `?/note`; the values only fill the card's form (`picks`).
+  `src/lib/speech/` is the microphone button (the browser's speech
+  recognition; `dictation.svelte.ts`), also on the viewing page's note.
   Admin > AI (`src/routes/(app)/admin/ai/`) has the off switch
   (`app_setting.ai_enabled`, read by `aiSwitchedOn()`), the summary counts
   (`admin_ai_overview()`) and `remakeListingSummary()`.

@@ -9,8 +9,6 @@
 	import { onMount, tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
-	import { isStandalone } from '#lib/install/state.svelte.ts';
-	import { isAppleMobile } from '#lib/device.ts';
 	import {
 		addSpoken,
 		dropKeptImpressions,
@@ -24,12 +22,8 @@
 	import { addNote, noteChanges } from '#lib/listings/note-changes.ts';
 	import { parseNoteForm } from '#lib/listings/status.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
-	import {
-		Dictation,
-		speechRecognition,
-		type DictationProblem
-	} from '#lib/speech/dictation.svelte.ts';
+	import { Dictation } from '#lib/speech/dictation.svelte.ts';
+	import MicButton from '#lib/speech/MicButton.svelte';
 
 	type Props = {
 		listingId: string;
@@ -62,20 +56,8 @@
 
 	const dictation = new Dictation((heard) => (text = addSpoken(text, heard)));
 
-	const dictationText: Record<DictationProblem, () => string> = {
-		blocked: () => m.impression_mic_blocked(),
-		unsupported: () => m.impression_mic_unsupported(),
-		failed: () => m.impression_mic_failed()
-	};
-
 	let restored = $state(false);
 	onMount(() => {
-		dictation.setup(
-			speechRecognition(window, {
-				ios: isAppleMobile(navigator.userAgent, navigator.maxTouchPoints),
-				standalone: isStandalone()
-			})
-		);
 		try {
 			dropKeptImpressions(localStorage, 'old');
 			const kept = parseKeptImpression(
@@ -90,7 +72,6 @@
 			// Storage off (private mode): the field starts empty.
 		}
 		restored = true;
-		return () => dictation.finish();
 	});
 
 	$effect(() => {
@@ -104,12 +85,6 @@
 			// Storage full or off: nothing is kept, the field still works.
 		}
 	});
-
-	function talk() {
-		if (dictation.listening) return dictation.stop();
-		saved = false;
-		dictation.start(getLocale() === 'en' ? 'en-US' : 'sv-SE');
-	}
 
 	function errorText(code: unknown): string {
 		switch (code) {
@@ -211,40 +186,8 @@
 				bind:value={text}
 				bind:this={field}
 				oninput={() => (saved = false)}></textarea>
-			{#if dictation.interim}
-				<p class="interim" aria-hidden="true">{dictation.interim}</p>
-			{/if}
-			<p class="muted small" id="impression-help">{m.impression_help()}</p>
-			{#if dictation.available}
-				<div class="talk">
-					<button
-						type="button"
-						class="secondary"
-						class:listening={dictation.listening}
-						aria-describedby="impression-mic"
-						disabled={reading}
-						onclick={talk}
-					>
-						<svg viewBox="0 0 16 16" aria-hidden="true">
-							{#if dictation.listening}
-								<path d="M4 4h8v8H4z" />
-							{:else}
-								<path
-									d="M8 1a2.2 2.2 0 0 0-2.2 2.2v4a2.2 2.2 0 0 0 4.4 0v-4A2.2 2.2 0 0 0 8 1Zm-4.5 6a.7.7 0 0 1 1.4 0 3.1 3.1 0 0 0 6.2 0 .7.7 0 0 1 1.4 0 4.5 4.5 0 0 1-3.8 4.4v1.9h1.6a.7.7 0 0 1 0 1.4H5.7a.7.7 0 0 1 0-1.4h1.6v-1.9A4.5 4.5 0 0 1 3.5 7Z"
-								/>
-							{/if}
-						</svg>
-						{dictation.listening ? m.impression_mic_stop() : m.impression_mic_start()}
-					</button>
-					<p class="muted small" id="impression-mic">{m.impression_mic_privacy()}</p>
-				</div>
-			{/if}
-			<p class="visually-hidden" role="status">
-				{dictation.listening ? m.impression_listening() : reading ? m.impression_reading() : ''}
-			</p>
-			{#if dictation.problem}
-				<p class="error small" role="alert">{dictationText[dictation.problem]()}</p>
-			{/if}
+			<MicButton {dictation} helpId="impression-help" disabled={reading} />
+			<p class="visually-hidden" role="status">{reading ? m.impression_reading() : ''}</p>
 			{#if aiAvailable}
 				<p class="muted small">{m.impression_privacy()}</p>
 				<button type="submit" class="secondary" aria-disabled={reading || undefined}>
@@ -346,39 +289,9 @@
 		border-color: var(--color-keyline);
 	}
 
-	/* Words the browser may still change. */
-	.interim {
-		color: var(--color-muted);
-		font-style: italic;
-		overflow-wrap: anywhere;
-	}
-
-	.talk {
-		display: grid;
-		gap: 0.35rem;
-	}
-
 	button {
 		justify-self: start;
 		min-height: 2.75rem;
-	}
-
-	.talk button {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-	}
-
-	.talk svg {
-		width: 1.1rem;
-		height: 1.1rem;
-		fill: currentColor;
-	}
-
-	.talk button.listening {
-		background: var(--color-accent);
-		border-color: var(--color-accent);
-		color: var(--color-accent-text);
 	}
 
 	/* Busy, not disabled, so focus stays where it was. */

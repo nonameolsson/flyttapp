@@ -65,11 +65,12 @@
 	import { externalMapUrl, listingPin } from '#lib/map/pins.ts';
 	import MessageComposer from './MessageComposer.svelte';
 	import RatingCard from './RatingCard.svelte';
+	import ViewingFindings from './ViewingFindings.svelte';
 	import ReplyReader from './ReplyReader.svelte';
 	import SummaryNote from './SummaryNote.svelte';
 	import { ratingOffer } from '#lib/ratings.ts';
 	import { markNotificationsRead } from '#lib/notifications/read.ts';
-	import { tick, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 
 	let { data, form }: PageProps = $props();
 
@@ -419,8 +420,20 @@
 		await tick();
 		const field = document.getElementById('impression-text');
 		field?.scrollIntoView({ block: 'center' });
-		field?.focus({ preventScroll: true });
+		// The fold's content cannot take the focus until it has begun to unfold.
+		for (let frame = 0; field && document.activeElement !== field && frame < 10; frame++) {
+			await new Promise(requestAnimationFrame);
+			field.focus({ preventScroll: true });
+		}
 	}
+	let ratingSection = $state<HTMLElement>();
+	// "Rate it" on the viewing page leads here (#rating), whatever the status.
+	onMount(() => {
+		if (location.hash !== '#rating') return;
+		seenIt = true;
+		if (!data.ratings.mine) telling = true;
+		void tick().then(() => ratingSection?.scrollIntoView({ block: 'start' }));
+	});
 	let ratingAtTop = $derived(ratingPlace === 'card' && data.viewingPassed);
 	let otherMember = $derived(
 		Object.entries(data.members).find(([id]) => id !== data.userId)?.[1] ?? null
@@ -487,6 +500,22 @@
 				{m.listing_removed_at_source({ date: shortDate(listing.removed_at) })}
 			</p>
 		{/if}
+		{#if data.viewingNow}
+			<p class="viewing-now">
+				<a class="button" href={resolve('/(app)/listings/[id]/viewing', { id: listing.id })}>
+					{m.viewing_open()}
+				</a>
+			</p>
+		{:else if data.viewingAhead}
+			<p class="viewing-now">
+				<a
+					class="button secondary"
+					href={resolve('/(app)/listings/[id]/viewing', { id: listing.id })}
+				>
+					{m.viewing_prepare()}
+				</a>
+			</p>
+		{/if}
 		{#if current.hidden}
 			<div class="hidden-line">
 				<p>
@@ -503,8 +532,14 @@
 	</header>
 
 	{#if ratingAtTop}
-		<section class="sheet rating-top" aria-label={m.rating_title()}>
+		<section
+			class="sheet rating-top"
+			id="rating"
+			bind:this={ratingSection}
+			aria-label={m.rating_title()}
+		>
 			<div class="part">
+				<ViewingFindings items={data.viewingFindings} language={listingLang} />
 				{#key listing.id}
 					<RatingCard
 						ratings={data.ratings}
@@ -1197,6 +1232,14 @@
 						</a>
 					</p>
 				{/if}
+				{#if ratingPlace}
+					<!-- Prepared before the viewing, used during it (spec 7.15). -->
+					<p class="small">
+						<a class="tap" href={resolve('/(app)/listings/[id]/viewing', { id: listing.id })}>
+							{m.viewing_link()}
+						</a>
+					</p>
+				{/if}
 				{#if ratingPlace === 'link' && !seenIt}
 					<p class="small seen-it">
 						<button type="button" class="link" onclick={() => (seenIt = true)}>
@@ -1228,7 +1271,8 @@
 			</div>
 
 			{#if !ratingAtTop && (ratingPlace === 'card' || seenIt)}
-				<div class="part rating-part">
+				<div class="part rating-part" id="rating" bind:this={ratingSection}>
+					<ViewingFindings items={data.viewingFindings} language={listingLang} />
 					{#key listing.id}
 						<RatingCard
 							ratings={data.ratings}
@@ -1467,6 +1511,10 @@
 		/* A long street name breaks when the text is enlarged. */
 		overflow-wrap: anywhere;
 		hyphens: auto;
+	}
+
+	.head .viewing-now {
+		margin-top: 0.75rem;
 	}
 
 	.head .warning {

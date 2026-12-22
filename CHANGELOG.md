@@ -4,6 +4,22 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Added — Berätta hur visningen var
+
+Prata in eller skriv vad du tyckte efter en visning, så gör AI det till en kort anteckning och föreslår betyg.
+
+Fältet finns där du sätter betyg på bostaden. Varje förslag visar dina egna ord, och inget sparas förrän du gör det. Tryck på mikrofonen på mobilens tangentbord, eller på Prata in där webbläsaren kan lyssna. Knappen finns också vid anteckningen i visningens checklista. Appen får bara texten, aldrig ljudet.
+
+Spec: 7.3, 7.15, 10.
+
+## 2026-12-22 — Added — Checklista under visningen
+
+Öppna checklistan i telefonen under visningen: markera vattentryck, täckning och fukt som Bra, Sådär eller Dåligt, och skriv svaren från hyresvärden.
+
+Lägg till egna punkter och frågor. Ni ser samma lista på båda telefonerna, och det ni noterade finns där ni sätter betyg. Utan täckning ligger allt kvar i telefonen och skickas när du är uppkopplad igen. Från en timme före visningen visar startsidan en knapp till listan, och om du vill öppnas den av sig själv när du är framme. Din plats lämnar aldrig telefonen.
+
+Spec: 7.15, 7.7.
+
 ## 2026-12-22 — Improved — Spara och ändra utan att vänta
 
 När du sparar, döljer eller ändrar status på en bostad syns det direkt, i stället för efter en eller två sekunder.
