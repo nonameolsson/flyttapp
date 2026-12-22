@@ -10,7 +10,7 @@ Går du i ett kvarter kan kartan nu visa var du är och vilka lediga bostäder s
 
 Tryck på Nära mig på bostadskartan. Bostäderna står då i ordning efter avstånd, och var och en visar hur långt det är fågelvägen. Ligger ingen nära säger appen hur långt det är till närmaste. Din plats stannar i telefonen eller datorn och skickas aldrig till appen.
 
-Spec: 7.8. Page: /.
+Spec: 7.8. PR: #238. Page: /.
 
 ## 2026-12-22 — Improved — Era platser syns på kartan
 
