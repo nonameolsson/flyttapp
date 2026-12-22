@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countNew, direction, RELEASE_PX, tagOffset } from './pull.ts';
+import { arrivals, direction, RELEASE_PX, tagOffset } from './pull.ts';
 
 describe('direction', () => {
 	it('waits until the finger has moved a little', () => {
@@ -25,10 +25,10 @@ describe('tagOffset', () => {
 	});
 });
 
-describe('countNew', () => {
-	it('counts homes that were not in the list, not those that left it', () => {
-		const homes = (...ids: string[]) => ids.map((id) => ({ id }));
-		expect(countNew(homes('a', 'b'), homes('c', 'a', 'd'))).toBe(2);
-		expect(countNew(homes('a', 'b'), homes('a'))).toBe(0);
+describe('arrivals', () => {
+	it('names the new homes that were not in the list', () => {
+		const before = [{ id: 'a' }, { id: 'b' }];
+		expect(arrivals(before, ['c', 'a', 'd'])).toEqual(['c', 'd']);
+		expect(arrivals(before, ['a'])).toEqual([]);
 	});
 });

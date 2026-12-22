@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Dra nedåt högst upp bland bostäderna i den installerade appen, så hämtas det senaste direkt.
 
-Appen säger om det kom någon ny bostad, och det den andra i hushållet har ändrat syns också. Går det inte att uppdatera, till exempel utan täckning, får du veta det och listan ligger kvar. Hos hyresvärdarna och Qasa letar appen som vanligt en gång i timmen.
+Kom det en ny bostad trycker du på Visa för att se den, även om dina filter döljer den. Det den andra i hushållet har ändrat syns också. Går det inte att uppdatera, till exempel utan täckning, får du veta det och listan ligger kvar. Hos hyresvärdarna och Qasa letar appen som vanligt en gång i timmen.
 
 Spec: 7.2.
 

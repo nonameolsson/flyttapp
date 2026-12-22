@@ -8,43 +8,54 @@
 	import { install } from '#lib/install/state.svelte.ts';
 	import { saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { countNew, direction, RELEASE_PX, tagOffset } from './pull.ts';
+	import { arrivals, direction, RELEASE_PX, tagOffset } from './pull.ts';
 
 	type Props = {
+		/** Every home the page has, whatever the view and filters. */
 		listings: readonly { id: string }[];
+		/** Those the feed marks as new. */
+		newIds: readonly string[];
+		/** Those on screen with the view and filters as they are. */
+		shownIds: readonly string[];
+		/** When the listing sites were last read, as a time of day. */
+		fetchedAt: string | null;
+		/** Brings the homes that just came to the top of the list. */
+		onshow: (ids: readonly string[]) => void;
 		/** Off while the page shows something that is dragged itself (the map). */
 		enabled: boolean;
 	};
-	let { listings, enabled }: Props = $props();
+	let { listings, newIds, shownIds, fetchedAt, onshow, enabled }: Props = $props();
 
 	/** Long enough to be seen when the server answers at once. */
 	const SHOWN_AT_LEAST_MS = 500;
-	const RESULT_MS = 1600;
+	const NOTHING_MS = 2400;
+	const ARRIVED_MS = 8000;
 
 	const active = $derived(install.standalone && enabled);
 
 	let phase = $state<'idle' | 'pulling' | 'running' | 'done'>('idle');
 	let offset = $state(0);
-	/** Where the header ends: the tag comes out from under it. */
+	/** What the tag says. Kept while it goes back up, so the words hold still. */
+	let face = $state.raw<{ text: string; note?: string; done?: boolean; arrived?: string[] }>({
+		text: m.feed_refresh_pull()
+	});
+	/** Where the header ends: the tag hangs from it, also when the page scrolls. */
 	let top = $state(0);
 	let tag = $state<HTMLElement>();
 	/** More than 1 when large text makes the tag taller: it then comes further down. */
 	let stretch = $state(1);
-	let result = $state('');
 	let failed = '';
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let gone = false;
 
 	const ready = $derived(offset >= RELEASE_PX);
-	const text = $derived(
-		phase === 'running'
-			? m.feed_refresh_running()
-			: phase === 'done'
-				? result
-				: ready
-					? m.feed_refresh_release()
-					: m.feed_refresh_pull()
-	);
+
+	// The header's brand bar scrolls away under the tag.
+	$effect(() => {
+		if (phase === 'idle') return;
+		window.addEventListener('scroll', place, { passive: true });
+		return () => window.removeEventListener('scroll', place);
+	});
 
 	onDestroy(() => {
 		gone = true;
@@ -55,7 +66,7 @@
 
 	function place() {
 		const header = document.querySelector('.app-header');
-		top = header ? header.getBoundingClientRect().bottom + window.scrollY : 0;
+		top = header ? header.getBoundingClientRect().bottom : 0;
 		stretch = Math.max(1, ((tag?.offsetHeight ?? 0) + 8) / RELEASE_PX);
 	}
 
@@ -64,6 +75,7 @@
 		clearTimeout(timer);
 		place();
 		phase = 'running';
+		face = { text: m.feed_refresh_running() };
 		offset = RELEASE_PX;
 		// Taken away first, so that failing again shows and is read out again.
 		if (failed && saveFailure.current?.text === failed) saveFailure.clear();
@@ -78,15 +90,38 @@
 			return;
 		}
 		await tick();
-		const count = countNew(before, listings);
-		result =
+		const ids = arrivals(before, newIds);
+		const shown = ids.filter((id) => shownIds.includes(id)).length;
+		const count = shown || ids.length;
+		face =
 			count === 0
-				? m.feed_refresh_done()
-				: count === 1
-					? m.feed_refresh_new_one()
-					: m.feed_refresh_new_many({ count });
+				? {
+						text: m.feed_refresh_none(),
+						note: fetchedAt ? m.feed_refresh_sites_read({ time: fetchedAt }) : undefined,
+						done: true
+					}
+				: {
+						text: count === 1 ? m.feed_refresh_new_one() : m.feed_refresh_new_many({ count }),
+						note: shown ? undefined : m.feed_refresh_outside(),
+						done: true,
+						arrived: ids
+					};
 		phase = 'done';
-		timer = setTimeout(close, RESULT_MS);
+		await tick();
+		// The answer can be taller than the word before it.
+		place();
+		closeAfter(count === 0 ? NOTHING_MS : ARRIVED_MS);
+	}
+
+	/** Not while a keyboard or a screen reader stands on it. */
+	function closeAfter(ms: number) {
+		timer = setTimeout(() => (document.activeElement === tag ? closeAfter(ms) : close()), ms);
+	}
+
+	function show() {
+		clearTimeout(timer);
+		close();
+		onshow(face.arrived ?? []);
 	}
 
 	function close() {
@@ -128,6 +163,7 @@
 			// The page stays still under the tag, and a pull is not a tap.
 			if (event.cancelable) event.preventDefault();
 			offset = tagOffset(dy);
+			face = { text: ready ? m.feed_refresh_release() : m.feed_refresh_pull() };
 		};
 		const cancel = () => {
 			start = null;
@@ -164,11 +200,16 @@
 		{m.feed_refresh_button()}
 	</button>
 	<p class="visually-hidden" role="status">
-		{phase === 'running' || phase === 'done' ? text : ''}
+		{#if phase === 'running' || phase === 'done'}{face.text} {face.note}{/if}
 	</p>
-	<div class="pull" style:top="{top}px" aria-hidden="true">
-		<div
+	<div class="pull" style:top="{top}px">
+		<svelte:element
+			this={face.arrived ? 'button' : 'div'}
 			bind:this={tag}
+			type={face.arrived ? 'button' : undefined}
+			onclick={face.arrived ? show : undefined}
+			role={face.arrived ? undefined : 'presentation'}
+			aria-hidden={face.arrived ? undefined : true}
 			class="pull-tag"
 			class:following={phase === 'pulling'}
 			class:out={phase !== 'idle'}
@@ -177,15 +218,22 @@
 			style:--turn="{Math.min(offset / RELEASE_PX, 1) * 270}deg"
 		>
 			<span class="pull-hole"></span>
-			<span class="pull-text">{text}</span>
-			<svg class="pull-icon" viewBox="0 0 20 20">
-				{#if phase === 'done'}
-					<path d="M4 10.5l4 4 8-9" />
-				{:else}
-					<path d="M16 10a6 6 0 1 1-1.8-4.3M16 2.8v3.4h-3.4" />
-				{/if}
-			</svg>
-		</div>
+			<span class="pull-text">
+				{face.text}
+				{#if face.note}<span class="pull-note">{face.note}</span>{/if}
+			</span>
+			{#if face.arrived}
+				<span class="pull-show">{m.feed_refresh_show()}</span>
+			{:else}
+				<svg class="pull-icon" viewBox="0 0 20 20" aria-hidden="true">
+					{#if face.done}
+						<path d="M4 10.5l4 4 8-9" />
+					{:else}
+						<path d="M16 10a6 6 0 1 1-1.8-4.3M16 2.8v3.4h-3.4" />
+					{/if}
+				</svg>
+			{/if}
+		</svelte:element>
 	</div>
 {/if}
 
@@ -194,6 +242,10 @@
 	.refresh-button {
 		position: absolute;
 		z-index: 4;
+	}
+
+	.refresh-button:focus-visible {
+		background: var(--color-surface);
 	}
 
 	.refresh-button:not(:focus-visible) {
@@ -207,10 +259,12 @@
 		white-space: nowrap;
 	}
 
-	/* From the header's lower edge down; scrolls with the page. */
+	/* From the header's lower edge down, which stays when the page scrolls. */
 	.pull {
-		position: absolute;
-		inset-inline: 0;
+		position: fixed;
+		left: 0;
+		/* Of the screen, also when large text makes something on the page wider. */
+		width: 100vw;
 		z-index: 4;
 		height: 10rem;
 		overflow: hidden;
@@ -240,6 +294,7 @@
 		background: var(--color-surface);
 		border: 1px solid var(--color-keyline);
 		border-radius: var(--radius);
+		pointer-events: auto;
 		visibility: hidden;
 		transform: translateY(calc(-100% + var(--offset)));
 		transition:
@@ -254,6 +309,28 @@
 
 	.pull-tag.following {
 		transition: none;
+	}
+
+	button.pull-tag {
+		min-height: 2.75rem;
+		cursor: pointer;
+	}
+
+	.pull-note {
+		display: block;
+		font-family: var(--font-body);
+		font-weight: 400;
+		font-size: 0.85rem;
+		letter-spacing: 0;
+		text-transform: none;
+		color: var(--color-muted);
+	}
+
+	.pull-show {
+		flex: none;
+		color: var(--color-accent);
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
 	}
 
 	.pull-hole {

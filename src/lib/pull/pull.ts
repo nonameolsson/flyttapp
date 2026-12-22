@@ -26,8 +26,8 @@ export function tagOffset(dy: number): number {
 	return dy <= 0 ? 0 : REACH_PX * (1 - Math.exp(-dy / (2 * REACH_PX)));
 }
 
-/** How many homes are in the list now that were not there before. */
-export function countNew(before: readonly { id: string }[], after: readonly { id: string }[]) {
+/** The new homes that were not in the list before. One that came back is not new. */
+export function arrivals(before: readonly { id: string }[], newIds: readonly string[]): string[] {
 	const known = new Set(before.map(({ id }) => id));
-	return after.filter(({ id }) => !known.has(id)).length;
+	return newIds.filter((id) => !known.has(id));
 }
