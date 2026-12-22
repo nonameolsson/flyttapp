@@ -31,6 +31,7 @@ function alertForm(overrides: Record<string, string | null> = {}): FormData {
 		reminder_saved_days: '3',
 		digest_mode: 'off',
 		digest_time: '08:00',
+		notify_status_changes: 'all',
 		...overrides
 	});
 	if (!('reminder_hours_before' in overrides)) {
@@ -109,7 +110,8 @@ describe('parseAlertForm', () => {
 				reminder_hours_before: [24, 2],
 				reminder_saved_days: 3,
 				digest_mode: 'off',
-				digest_time: '08:00'
+				digest_time: '08:00',
+				notify_status_changes: 'all'
 			}
 		});
 	});
@@ -121,6 +123,15 @@ describe('parseAlertForm', () => {
 		expect(parseAlertForm(alertForm({ digest_mode: 'weekly', digest_time: '25:00' }))).toEqual({
 			ok: false,
 			errors: { digest_mode: 'invalid', digest_time: 'invalid' }
+		});
+	});
+
+	it('reads what to be told of the other member’s changes and refuses an unknown choice', () => {
+		const result = parseAlertForm(alertForm({ notify_status_changes: 'important' }));
+		expect(result.ok && result.value.notify_status_changes).toBe('important');
+		expect(parseAlertForm(alertForm({ notify_status_changes: 'on' }))).toEqual({
+			ok: false,
+			errors: { notify_status_changes: 'invalid' }
 		});
 	});
 

@@ -5,6 +5,7 @@ import { createCallBudget } from '#lib/server/ai.ts';
 import { JOB_RUN_RETENTION_DAYS, recordStage } from '#lib/server/job-runs.ts';
 import { removeQueuedPhotoFiles } from '#lib/server/viewing-photos.ts';
 import { pruneNotifications } from '#lib/server/notifications.ts';
+import { runStatusNotices } from '#lib/server/status-notices.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
 import {
 	fetchListings,
@@ -36,7 +37,8 @@ import type { RequestHandler } from './$types';
  * viewings (spec 7.7), for housing queues to renew (spec 7.14) and for moving plans
  * (spec 7.19), and
  * tells members when a followed landlord's vacancy page changed without a
- * new listing (issue #51), in an AI sentence when it can (issue #160). All are kept as in-app notifications; old ones
+ * new listing (issue #51), in an AI sentence when it can (issue #160), and
+ * about the other member's status changes not sent when they were made (spec 7.4). All are kept as in-app notifications; old ones
  * are pruned here. Last, with the time left, it writes the AI summary of
  * new listings (issue #55) and looks up what is around their homes (spec 7.18).
  */
@@ -90,6 +92,8 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	const vacancyPages = await stage('vacancy_pages', () =>
 		runVacancyPageNotices(admin, url.origin, aiBudget)
 	);
+	// Changes the other member made: held during quiet hours, or not delivered (spec 7.4).
+	const statusNotices = await stage('status_notices', () => runStatusNotices(admin, url.origin));
 	await stage('prune_notifications', async () => {
 		const notifications = await pruneNotifications(admin);
 		const { error, count } = await admin
@@ -116,6 +120,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 			queueReminders,
 			moveReminders,
 			vacancyPages,
+			statusNotices,
 			places,
 			conditions,
 			viewingPhotos,
