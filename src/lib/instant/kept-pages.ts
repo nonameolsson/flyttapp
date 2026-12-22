@@ -43,7 +43,8 @@ const HARMLESS = new Set([
 	'/listings/search',
 	'/listings/ask',
 	'/api/push-subscription',
-	'/api/notifications/read'
+	'/api/notifications/read',
+	'/api/notifications/open'
 ]);
 
 export function layoutsAbove(pathname: string): number | null {

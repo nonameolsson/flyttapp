@@ -119,21 +119,44 @@ sw.addEventListener('push', (event) => {
 	);
 });
 
+/**
+ * A tapped notification is opened, whichever page it leads to: the count goes
+ * down here, on the icon and in the open windows.
+ */
+async function markOpened(url: string): Promise<void> {
+	try {
+		const response = await fetch('/api/notifications/open', {
+			method: 'POST',
+			credentials: 'same-origin',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ url })
+		});
+		if (!response.ok) return;
+		const { unread } = (await response.json()) as { unread: number | null };
+		if (unread !== null) await showAppBadge(unread, sw.navigator);
+		const windows = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true });
+		for (const client of windows) client.postMessage({ type: 'notifications-opened' });
+	} catch {
+		// Offline or signed out: it stays unread until the list is seen.
+	}
+}
+
 // Opens the listing, reusing an open app window when there is one.
 sw.addEventListener('notificationclick', (event) => {
 	event.notification.close();
 	const path = (event.notification.data as { url?: string } | null)?.url ?? '/';
 	const target = new URL(path, sw.location.origin).href;
-	event.waitUntil(
-		sw.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windows) => {
+	const opened = sw.clients
+		.matchAll({ type: 'window', includeUncontrolled: true })
+		.then(async (windows) => {
 			const open = windows.find((client) => new URL(client.url).origin === sw.location.origin);
 			if (open) {
 				await open.focus();
 				return open.navigate(target).then(() => undefined);
 			}
 			return sw.clients.openWindow(target).then(() => undefined);
-		})
-	);
+		});
+	event.waitUntil(Promise.all([opened, markOpened(path)]));
 });
 
 type SubscriptionChangeEvent = ExtendableEvent & {

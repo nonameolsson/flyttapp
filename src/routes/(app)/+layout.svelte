@@ -57,6 +57,20 @@
 	// Unread notifications, in the header and on the app's icon.
 	$effect.pre(() => unread.follow(data.unreadNotifications));
 
+	// A tapped push is marked opened by the service worker while its page loads,
+	// so the count that came with the page may still include it.
+	onMount(() => {
+		const opened = (event: MessageEvent<{ type?: string } | null>) => {
+			if (event.data?.type === 'notifications-opened') void unread.refresh();
+		};
+		navigator.serviceWorker?.addEventListener('message', opened);
+		const late = unread.count > 0 ? setTimeout(() => void unread.refresh(), 3000) : undefined;
+		return () => {
+			navigator.serviceWorker?.removeEventListener('message', opened);
+			clearTimeout(late);
+		};
+	});
+
 	type Link = {
 		route: '/(app)' | '/(app)/search' | '/(app)/finances' | '/(app)/settings' | '/(app)/admin';
 		label: () => string;

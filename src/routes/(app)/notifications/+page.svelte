@@ -2,8 +2,14 @@
 	import { resolve } from '$app/paths';
 	import { invalidate } from '$app/navigation';
 	import { untrack } from 'svelte';
-	import { formatDay, formatTime } from '#lib/listings/labels.ts';
-	import { markNotificationsRead } from '#lib/notifications/read.ts';
+	import { formatDay, formatTime, statusLabel } from '#lib/listings/labels.ts';
+	import {
+		noticeView,
+		splitSoon,
+		type NoticeMark,
+		type NoticeView
+	} from '#lib/notifications/notice.ts';
+	import { markNotificationsOpened, markNotificationsRead } from '#lib/notifications/read.ts';
 	import { unread } from '#lib/notifications/unread.svelte.ts';
 	import {
 		NOTIFICATION_LIST_DEPENDENCY,
@@ -12,15 +18,35 @@
 		safeNotificationPath
 	} from '#lib/notifications.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	const days = $derived(groupByDay(data.notifications, data.timeZone));
+	const split = $derived(
+		splitSoon(data.notifications.map((item) => noticeView(item, getLocale(), data.timeZone)))
+	);
+	const days = $derived(
+		groupByDay(
+			split.rest.map((view) => ({ ...view, created_at: view.item.created_at })),
+			data.timeZone
+		)
+	);
+
+	function markLabel(mark: NoticeMark): string {
+		if (mark === 'hidden') return m.notifications_mark_hidden();
+		if (mark === 'removed') return m.notifications_mark_removed();
+		return statusLabel[mark]();
+	}
+
+	/** Opening a home opens everything about it, which its page then says too. */
+	function opened({ item }: NoticeView) {
+		if (!item.opened_at) void markNotificationsOpened({ id: item.id });
+	}
 
 	// What is shown has been seen: mark it read, so the count clears, also for
-	// one that arrives while the list is open. The "new" stamps stay until
-	// more comes in, so it is clear what is new. Marking reloads the count, not the list: ask once each.
+	// one that arrives while the list is open. The "new" stamps stay
+	// until each is opened. Marking reloads the count, not the list: ask once each.
 	let marked = '';
 	$effect(() => {
 		const newest = data.notifications[0]?.created_at;
@@ -37,6 +63,38 @@
 		counted = count;
 	});
 </script>
+
+{#snippet slip(view: NoticeView, soon: boolean)}
+	{@const { item } = view}
+	<li class="notice" data-new={view.isNew || undefined} data-over={view.over || undefined}>
+		{#if view.score !== null}
+			<p class="notice-score">
+				<span aria-hidden="true">{view.score}</span>
+				<span class="visually-hidden">{m.notifications_score({ score: view.score })}</span>
+			</p>
+		{/if}
+		<div class="notice-main">
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- a stored in-app path -->
+			<a class="notice-title" href={safeNotificationPath(item.url)} onclick={() => opened(view)}>
+				{view.title}
+			</a>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			{#if view.isNew}<span class="stamp new">{m.notifications_unread()}</span>{/if}
+			{#if item.body}
+				<p class="notice-text">
+					{#if view.home}<strong>{view.home}</strong>{/if}{view.text}
+				</p>
+			{/if}
+			<p class="notice-foot">
+				<time datetime={item.created_at}>
+					{#if soon}{formatDay(item.created_at, data.timeZone)}{/if}
+					{formatTime(item.created_at, data.timeZone)}
+				</time>
+				{#if view.mark}<span class="notice-mark">{markLabel(view.mark)}</span>{/if}
+			</p>
+		</div>
+	</li>
+{/snippet}
 
 <svelte:head><title>{m.notifications_title()} · {m.app_name()}</title></svelte:head>
 
@@ -58,25 +116,20 @@
 {:else}
 	<p class="notices-intro">{m.notifications_intro()}</p>
 
+	{#if split.soon.length > 0}
+		<section class="notice-day" aria-labelledby="soon">
+			<h2 id="soon">{m.notifications_soon()}</h2>
+			<ul class="notices">
+				{#each split.soon as view (view.item.id)}{@render slip(view, true)}{/each}
+			</ul>
+		</section>
+	{/if}
+
 	{#each days as day (day.day)}
 		<section class="notice-day" aria-labelledby="day-{day.day}">
 			<h2 id="day-{day.day}">{formatDay(day.items[0].created_at, data.timeZone)}</h2>
 			<ul class="notices">
-				{#each day.items as item (item.id)}
-					<li class="notice" data-unread={item.read_at ? undefined : ''}>
-						<time class="notice-time" datetime={item.created_at}>
-							{formatTime(item.created_at, data.timeZone)}
-						</time>
-						<div class="notice-main">
-							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- a stored in-app path -->
-							<a class="notice-title" href={safeNotificationPath(item.url)}>{item.title}</a>
-							{#if !item.read_at}
-								<span class="stamp new">{m.notifications_unread()}</span>
-							{/if}
-							{#if item.body}<p class="notice-text">{item.body}</p>{/if}
-						</div>
-					</li>
-				{/each}
+				{#each day.items as view (view.item.id)}{@render slip(view, false)}{/each}
 			</ul>
 		</section>
 	{/each}
@@ -133,12 +186,11 @@
 		gap: 0.5rem;
 	}
 
-	/* A notice is a slip of stock: the time typed in carbon, then what it
-	   was. The whole slip is the tap target. */
+	/* A notice is a slip of stock. A new home's has a stub with its match typed
+	   in carbon. The whole slip is the tap target. */
 	.notice {
 		position: relative;
-		display: grid;
-		grid-template-columns: 3.5rem 1fr;
+		display: flex;
 		gap: 0.75rem;
 		padding: 0.75rem 0.85rem;
 		background: var(--color-surface);
@@ -146,8 +198,8 @@
 		border-radius: var(--radius);
 	}
 
-	/* Unread: the full keyline, like a key tag still to be looked at. */
-	.notice[data-unread] {
+	/* Not opened yet: the full keyline, like a key tag still to be looked at. */
+	.notice[data-new] {
 		border-color: var(--color-keyline);
 	}
 
@@ -156,15 +208,20 @@
 		outline-offset: -3px;
 	}
 
-	.notice-time {
+	.notice-score {
+		flex: none;
+		min-width: 2.75rem;
+		margin: 0;
 		font-family: var(--font-carbon);
 		font-weight: 700;
+		font-size: 1.35rem;
+		line-height: 1.2;
 		color: var(--color-carbon);
-		padding-top: 0.1rem;
 		border-right: 2px dashed var(--color-border);
 	}
 
 	.notice-main {
+		flex: 1;
 		min-width: 0;
 		display: grid;
 		grid-template-columns: 1fr auto;
@@ -212,5 +269,38 @@
 		color: var(--color-muted);
 		font-size: 0.9rem;
 		overflow-wrap: anywhere;
+		/* A digest lists one home per line. */
+		white-space: pre-line;
+	}
+
+	.notice-text strong {
+		color: var(--color-text);
+	}
+
+	.notice-foot {
+		grid-column: 1 / -1;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0 0.75rem;
+		margin: 0.25rem 0 0;
+		color: var(--color-muted);
+		font-size: 0.85rem;
+	}
+
+	.notice-mark {
+		font-family: var(--font-label);
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+	}
+
+	/* Nothing left to do about it: the slip steps back. */
+	.notice[data-over] :is(.notice-title, .notice-score, .notice-text strong) {
+		color: var(--color-muted);
+	}
+
+	.notice[data-over] {
+		background: transparent;
 	}
 </style>

@@ -17,7 +17,7 @@ export const NOTIFICATION_LIST_DEPENDENCY = 'app:notification-list';
 
 export type NotificationItem = Pick<
 	NotificationRow,
-	'id' | 'kind' | 'listing_id' | 'title' | 'body' | 'url' | 'created_at' | 'read_at'
+	'id' | 'kind' | 'listing_id' | 'title' | 'body' | 'url' | 'created_at' | 'read_at' | 'opened_at'
 >;
 
 /** The calendar day (YYYY-MM-DD) of an instant in a time zone. */
