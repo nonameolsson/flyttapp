@@ -215,10 +215,13 @@ export function confirmed(question: () => string, submit?: SubmitFunction): Subm
  */
 export function kept({
 	reset = true,
+	lost = m.form_not_sent,
 	after
 }: {
 	/** Empty the form after a save. */
 	reset?: boolean;
+	/** What the slip says when there was no answer. */
+	lost?: () => string;
 	/** Runs when the page shows the answer. */
 	after?: (type: 'success' | 'redirect' | 'failure') => void;
 } = {}): SubmitFunction {
@@ -226,7 +229,7 @@ export function kept({
 		saveFailure.clear();
 		return async ({ result, update }) => {
 			if (result.type === 'error') {
-				saveFailure.show(m.form_not_sent());
+				saveFailure.show(lost());
 				return;
 			}
 			await update({ reset });

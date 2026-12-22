@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { tick } from 'svelte';
+	import { INVITE_OUTCOME } from '#lib/household.ts';
 	import InvitationCard from '#lib/household/InvitationCard.svelte';
+	import WaitingInvite from '#lib/household/WaitingInvite.svelte';
+	import { kept, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
@@ -12,38 +14,47 @@
 	const formatDate = (iso: string) =>
 		new Date(iso).toLocaleDateString(getLocale() === 'sv' ? 'sv-SE' : 'en-GB');
 
-	const seatsFilled = $derived(data.members.length);
+	/** Someone who has not signed in yet holds a seat, but has not taken it. */
+	const seatsFilled = $derived(data.members.filter((member) => !member.waiting).length);
 
 	/** The form whose request is running: its button is disabled until the answer comes back. */
 	let pending = $state<string | null>(null);
 	/** Set when the name field changes after a save, so "saved" stops showing. */
 	let nameEdited = $state(false);
 
-	function submitting(key: string): SubmitFunction {
-		return () => {
+	function submitting(key: string, lost?: () => string): SubmitFunction {
+		return async (input) => {
 			pending = key;
-			return async ({ update }) => {
-				await update();
+			const done = await kept({ lost })(input);
+			return async (answer) => {
+				await done?.(answer);
 				pending = null;
-				nameEdited = false;
+				if (answer.result.type !== 'error') nameEdited = false;
 			};
 		};
 	}
 
-	/** What came of adding someone, below the seats. */
-	let outcome = $state<HTMLElement>();
-
-	/** Adding someone takes the form away with the focus in it: go on from what came of it. */
-	const inviting: SubmitFunction = (input) => {
-		const done = submitting('invite')(input);
-		return async (answer) => {
-			await (
-				await done
-			)?.(answer);
-			await tick();
-			if (!input.formElement.isConnected) outcome?.focus();
+	/** Goes on from what came of an invitation, as the form with the focus in it may be gone. */
+	function inviting(key: string): SubmitFunction {
+		return async (input) => {
+			const done = await submitting(key, m.invite_unanswered)(input);
+			return async (answer) => {
+				await done?.(answer);
+				if (answer.result.type !== 'error') {
+					await refocus(() => document.getElementById(INVITE_OUTCOME));
+				}
+			};
 		};
-	};
+	}
+
+	/** Why the email to a waiting member was not sent, just now. */
+	function waitingProblem(id: string): string | null {
+		if (form && 'inviteWarning' in form) return form.inviteWarning ?? null;
+		return form && 'waitingError' in form && form.waitingId === id
+			? (form.waitingError ?? null)
+			: null;
+	}
+	const someoneWaits = $derived(data.members.some((member) => member.waiting));
 
 	const renameOpen = $derived(Boolean(form && 'renameError' in form && form.renameError));
 	const leaveOpen = $derived(Boolean(form && 'leaveError' in form && form.leaveError));
@@ -133,13 +144,13 @@
 								)}{/if}
 						</p>
 						{#if isYou}<span class="stamp status">{m.household_you()}</span>
-						{:else if member.waitingSince}
+						{:else if member.waiting}
 							<span class="stamp status">{m.household_waiting()}</span>
 						{/if}
 					</div>
 					{#if member.display_name}
 						<p class="seat-meta email">{@render email(member.email)}</p>
-					{:else if !member.waitingSince}
+					{:else if !member.waiting}
 						<p class="seat-meta">
 							<span class="badge muted">{m.household_no_name()}</span>
 							{#if isYou}
@@ -147,55 +158,20 @@
 							{/if}
 						</p>
 					{/if}
-					{#if member.waitingSince}
+					{#if member.waiting}
 						<p class="seat-meta">
 							{m.household_invited()}
-							<span class="carbon">{formatDate(member.waitingSince)}</span>
+							<span class="carbon">{formatDate(member.waiting.since)}</span>
 						</p>
-						<p class="seat-note">{m.household_waiting_note()}</p>
-						<div class="seat-actions">
-							<form
-								method="POST"
-								action="?/resend"
-								use:enhance={submitting(`resend-${member.id}`)}
-								class="inline"
-							>
-								<input type="hidden" name="id" value={member.id} />
-								<button
-									type="submit"
-									class="link seat-action"
-									aria-label={m.household_resend_to({ email: member.email })}
-									disabled={pending === `resend-${member.id}`}
-								>
-									{pending === `resend-${member.id}` ? m.household_sending() : m.household_resend()}
-								</button>
-							</form>
-							<form
-								method="POST"
-								action="?/withdraw"
-								use:enhance={submitting(`withdraw-${member.id}`)}
-								class="inline"
-							>
-								<input type="hidden" name="id" value={member.id} />
-								<button
-									type="submit"
-									class="link seat-action"
-									aria-label={m.household_cancel_invitation_to({ email: member.email })}
-									disabled={pending === `withdraw-${member.id}`}
-								>
-									{pending === `withdraw-${member.id}`
-										? m.household_cancelling()
-										: m.household_cancel_invitation()}
-								</button>
-							</form>
-						</div>
-						{#if form && 'waitingId' in form && form.waitingId === member.id}
-							{#if 'waitingError' in form}
-								<p class="error" role="alert">{form.waitingError}</p>
-							{:else if 'waitingSent' in form}
-								<p class="success" role="status">{form.waitingSent}</p>
-							{/if}
-						{/if}
+						<WaitingInvite
+							{member}
+							emailed={member.waiting.emailed}
+							problem={waitingProblem(member.id)}
+							sent={form?.inviteSuccess ??
+								(form && 'waitingSent' in form && form.waitingId === member.id
+									? form.waitingSent
+									: null)}
+						/>
 					{:else if !isYou}
 						{@const name = member.display_name || member.email}
 						<form
@@ -240,7 +216,7 @@
 						<span class="carbon">{formatDate(invitation.created_at)}</span>
 					</p>
 					{#if form?.inviteSuccess}
-						<p role="status" class="success" tabindex="-1" bind:this={outcome}>
+						<p role="status" class="success" tabindex="-1" id={INVITE_OUTCOME}>
 							{form.inviteSuccess}
 						</p>
 					{/if}
@@ -248,7 +224,7 @@
 					<form
 						method="POST"
 						action="?/cancel"
-						use:enhance={submitting(`cancel-${invitation.id}`)}
+						use:enhance={inviting(`cancel-${invitation.id}`)}
 						class="inline"
 					>
 						<input type="hidden" name="id" value={invitation.id} />
@@ -264,7 +240,7 @@
 						</button>
 					</form>
 					{#if form && 'cancelError' in form && form.cancelId === invitation.id}
-						<p class="error" role="alert">{form.cancelError}</p>
+						<p class="error" role="alert" tabindex="-1" id={INVITE_OUTCOME}>{form.cancelError}</p>
 					{/if}
 				</div>
 			</li>
@@ -279,13 +255,13 @@
 				<div class="seat-body">
 					<p class="seat-name">{m.household_open_seat()}</p>
 					<p class="seat-note">{m.household_invite_intro()}</p>
-					<form method="POST" action="?/invite" use:enhance={inviting}>
+					<form method="POST" action="?/invite" use:enhance={inviting('invite')}>
 						<label>
 							{m.household_invite_email_label()}
 							<input
 								type="email"
 								name="email"
-								value={form?.email ?? ''}
+								defaultValue={form?.email ?? ''}
 								autocomplete="off"
 								required
 								aria-invalid={form?.inviteError ? true : undefined}
@@ -304,23 +280,20 @@
 		{/if}
 	</ol>
 
-	{#if form?.inviteWarning}
-		<p role="alert" class="error manifest-foot" tabindex="-1" bind:this={outcome}>
-			{form.inviteWarning}
-		</p>
-	{/if}
-	{#if form?.inviteSuccess && data.invitations.length === 0}
-		<p role="status" class="success manifest-foot" tabindex="-1" bind:this={outcome}>
+	{#if form?.inviteSuccess && data.invitations.length === 0 && !someoneWaits}
+		<p role="status" class="success manifest-foot" tabindex="-1" id={INVITE_OUTCOME}>
 			{form.inviteSuccess}
 		</p>
 	{/if}
-	{#if form && 'cancelledEmail' in form && form.cancelledEmail}
-		<p role="status" class="success manifest-foot">
-			{m.household_invitation_cancelled({ email: form.cancelledEmail })}
+	{#if form && 'waitingError' in form && !someoneWaits}
+		<p role="alert" class="error manifest-foot" tabindex="-1" id={INVITE_OUTCOME}>
+			{form.waitingError}
 		</p>
 	{/if}
 	{#if form && 'withdrawn' in form && form.withdrawn}
-		<p role="status" class="success manifest-foot">{form.withdrawn}</p>
+		<p role="status" class="success manifest-foot" tabindex="-1" id={INVITE_OUTCOME}>
+			{form.withdrawn}
+		</p>
 	{/if}
 	{#if form && 'removed' in form && form.removed}
 		<p role="status" class="success manifest-foot">{m.household_member_removed()}</p>
@@ -355,11 +328,3 @@
 		</form>
 	</details>
 </section>
-
-<style>
-	.seat-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0 1.25rem;
-	}
-</style>

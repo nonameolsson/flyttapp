@@ -39,6 +39,19 @@ function locals(result: 'joined' | 'invited') {
 	return { locals: { supabase } as unknown as App.Locals, cancel };
 }
 
+/** Locals of Sam, in the household Hemma, whose invite_household_member() answers `result`. */
+const member = (result: 'joined' | 'asked') =>
+	({
+		user: { id: 'me' },
+		supabase: {
+			rpc: vi.fn().mockResolvedValue({ data: result, error: null }),
+			from: (table: string) =>
+				one(table === 'household' ? { name: 'Hemma' } : { display_name: 'Sam' })
+		}
+	}) as unknown as App.Locals;
+
+const LIMIT = { code: 'over_email_send_rate_limit', message: 'too many' };
+
 beforeEach(() => {
 	env.SUPABASE_SECRET_KEY = 'test-key';
 	inviteUserByEmail.mockReset().mockResolvedValue({ error: null });
@@ -51,6 +64,7 @@ describe('inviteMember, for an address with an account', () => {
 	it('emails someone who has never signed in', async () => {
 		expect(await inviteMember(locals('joined').locals, EMAIL, ORIGIN)).toEqual({
 			ok: true,
+			email: EMAIL,
 			message: m.household_member_joined_emailed({ email: EMAIL })
 		});
 		expect(inviteUserByEmail).toHaveBeenCalledWith(EMAIL, {
@@ -58,26 +72,44 @@ describe('inviteMember, for an address with an account', () => {
 		});
 	});
 
-	it('is content without an email when the account is already in use', async () => {
+	it('tells someone who uses the app there, in their language, instead of by email', async () => {
 		inviteUserByEmail.mockResolvedValue({ error: { code: 'email_exists', message: 'exists' } });
-		expect(await inviteMember(locals('joined').locals, EMAIL, ORIGIN)).toEqual({
+		expect(await inviteMember(member('joined'), EMAIL, ORIGIN)).toEqual({
 			ok: true,
+			email: EMAIL,
 			message: m.household_member_joined({ email: EMAIL })
 		});
+		expect(insert).toHaveBeenCalledWith(
+			expect.objectContaining({
+				user_id: 'invited',
+				title: m.added_title({ name: 'Sam', household: 'Hemma' }, { locale: 'en' })
+			})
+		);
 	});
 
 	it('keeps them in the household and says so when the email fails', async () => {
-		inviteUserByEmail.mockResolvedValue({
-			error: { code: 'over_email_send_rate_limit', message: 'too many' }
-		});
 		const failed = {
 			ok: true,
+			email: EMAIL,
 			emailFailed: true,
 			message: m.household_member_joined_email_failed({ email: EMAIL })
 		};
+		inviteUserByEmail.mockResolvedValue({ error: { code: 'unexpected', message: 'no' } });
 		expect(await inviteMember(locals('joined').locals, EMAIL, ORIGIN)).toEqual(failed);
 		env.SUPABASE_SECRET_KEY = undefined;
 		expect(await inviteMember(locals('joined').locals, EMAIL, ORIGIN)).toEqual(failed);
+	});
+
+	it('says to wait when the hourly limit of emails is reached', async () => {
+		inviteUserByEmail.mockResolvedValue({ error: LIMIT });
+		expect(await inviteMember(locals('joined').locals, EMAIL, ORIGIN)).toMatchObject({
+			emailFailed: true,
+			message: m.household_member_joined_email_limit({ email: EMAIL })
+		});
+		expect(await inviteMember(locals('invited').locals, EMAIL, ORIGIN)).toMatchObject({
+			ok: false,
+			message: m.error_invite_email_limit()
+		});
 	});
 });
 
@@ -86,6 +118,7 @@ describe('inviteMember, for a new address', () => {
 		const { locals: l, cancel } = locals('invited');
 		expect(await inviteMember(l, EMAIL, ORIGIN)).toEqual({
 			ok: true,
+			email: EMAIL,
 			message: m.household_invite_sent({ email: EMAIL })
 		});
 		expect(cancel).not.toHaveBeenCalled();
@@ -101,16 +134,9 @@ describe('inviteMember, for a new address', () => {
 
 describe('inviteMember, for someone with a household of their own', () => {
 	it('asks them in the app, in their language, and sends no email', async () => {
-		const l = {
-			user: { id: 'me' },
-			supabase: {
-				rpc: vi.fn().mockResolvedValue({ data: 'asked', error: null }),
-				from: (table: string) =>
-					one(table === 'household' ? { name: 'Hemma' } : { display_name: 'Sam' })
-			}
-		} as unknown as App.Locals;
-		expect(await inviteMember(l, EMAIL, ORIGIN)).toEqual({
+		expect(await inviteMember(member('asked'), EMAIL, ORIGIN)).toEqual({
 			ok: true,
+			email: EMAIL,
 			message: m.household_invite_asked({ email: EMAIL })
 		});
 		expect(insert).toHaveBeenCalledWith(
@@ -141,6 +167,7 @@ describe('a member who has not signed in yet', () => {
 	it('gets the email again', async () => {
 		expect(await resendInvitation(waiting(['new']).locals, 'new', ORIGIN)).toEqual({
 			ok: true,
+			email: EMAIL,
 			message: m.household_invite_sent({ email: EMAIL })
 		});
 		expect(inviteUserByEmail).toHaveBeenCalledOnce();

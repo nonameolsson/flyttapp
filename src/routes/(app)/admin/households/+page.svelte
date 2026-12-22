@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { invitationAgeDays, isStaleInvitation } from '#lib/admin.ts';
 	import { fetchText } from '#lib/landlords.ts';
 	import { sourceLabel } from '#lib/listings/labels.ts';
+	import { kept } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { AdminHousehold, FetchedSourceName } from '#lib/supabase/database.types.ts';
@@ -36,14 +38,30 @@
 	let pending = $state<string | null>(null);
 
 	function submitting(key: string): SubmitFunction {
-		return () => {
+		return async (input) => {
 			pending = key;
-			return async ({ update }) => {
-				await update({ reset: false });
+			const done = await kept({ reset: false })(input);
+			return async (answer) => {
+				await done?.(answer);
 				pending = null;
 			};
 		};
 	}
+
+	/** The answer stands at the end of the page, often below the screen: go to it. */
+	function creating(key: string): SubmitFunction {
+		return async (input) => {
+			const done = await submitting(key)(input);
+			return async (answer) => {
+				await done?.(answer);
+				if (answer.result.type === 'error') return;
+				await tick();
+				created?.focus({ preventScroll: true });
+				created?.scrollIntoView({ block: 'center' });
+			};
+		};
+	}
+	let created = $state<HTMLElement>();
 </script>
 
 {#snippet areaFields(area?: AdminArea)}
@@ -322,7 +340,7 @@
 			<form
 				method="POST"
 				action="?/createHousehold"
-				use:enhance={submitting(`account-${account.id}`)}
+				use:enhance={creating(`account-${account.id}`)}
 			>
 				<input type="hidden" name="email" value={account.email} />
 				<label>
@@ -342,7 +360,7 @@
 <section class="card" aria-labelledby="admin-create">
 	<h2 id="admin-create">{m.admin_create_title()}</h2>
 	<p class="muted small">{m.admin_create_hint()}</p>
-	<form method="POST" action="?/createHousehold" use:enhance={submitting('create')}>
+	<form method="POST" action="?/createHousehold" use:enhance={creating('create')}>
 		<div class="row">
 			<label>
 				{m.household_name_label()}
@@ -350,7 +368,7 @@
 					name="name"
 					maxlength="100"
 					required
-					value={form && 'values' in form ? form.values?.name : ''}
+					defaultValue={form && 'values' in form ? form.values?.name : ''}
 				/>
 			</label>
 			<label>
@@ -360,18 +378,18 @@
 					type="email"
 					autocomplete="off"
 					required
-					value={form && 'values' in form ? form.values?.email : ''}
+					defaultValue={form && 'values' in form ? form.values?.email : ''}
 				/>
 			</label>
 		</div>
 		<button type="submit" disabled={pending === 'create'}>{m.admin_create_submit()}</button>
 		{#if form && 'createError' in form && form.createError}
-			<p class="error" role="alert">{form.createError}</p>
+			<p class="error" role="alert" tabindex="-1" bind:this={created}>{form.createError}</p>
 		{/if}
 		{#if form && 'created' in form && form.created}
-			<p role="status" class="success">{form.created}</p>
+			<p role="status" class="success" tabindex="-1" bind:this={created}>{form.created}</p>
 		{:else if form && 'createWarning' in form && form.createWarning}
-			<p role="alert" class="error">{form.createWarning}</p>
+			<p role="alert" class="warning" tabindex="-1" bind:this={created}>{form.createWarning}</p>
 		{/if}
 	</form>
 </section>

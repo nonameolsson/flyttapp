@@ -47,6 +47,8 @@ async function sendLink({ request, locals, url }: RequestEvent) {
 
 export const load: PageServerLoad = ({ url }) => ({
 	linkError: url.searchParams.get('error') === 'link',
+	// The link a member shares with the person they invited (WaitingInvite.svelte).
+	invited: url.searchParams.has('invited'),
 	accountDeleted: url.searchParams.has('account_deleted')
 });
 
