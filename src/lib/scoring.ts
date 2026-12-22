@@ -35,6 +35,8 @@ export type FactorScore = {
 	weight: number;
 	/** True when the listing lacks the data, so the value is the neutral 0.5. */
 	missing: boolean;
+	/** Commute places whose time is still being looked up, counted as the neutral 0.5. */
+	waiting?: number;
 	/**
 	 * True when the factor plays no part for this member: its weight is 0, or
 	 * they have no wish for it (no move-in date, no commute places). The value
@@ -47,6 +49,7 @@ export type ScoredListing = {
 	/** 0 to 100. */
 	score: number;
 	factors: FactorScore[];
+	/** The factors without data, a commute with some times still missing included. */
 	missing: Factor[];
 	/** Rent (with utilities, if the user counts them) above the user's max rent. */
 	overBudget: boolean;
@@ -105,9 +108,10 @@ export type ScoringListing = Pick<
 	condition?: number | Condition | null;
 	/**
 	 * Minutes to each of the member's commute places by their mode (spec 7.8),
-	 * null where there is no route; absent or empty when not known.
+	 * null where there is no route, undefined where the time is still being
+	 * looked up; absent or empty when none is known.
 	 */
-	commute?: readonly (number | null)[] | null;
+	commute?: readonly (number | null | undefined)[] | null;
 };
 
 const NEUTRAL = 0.5;
@@ -227,16 +231,19 @@ function moveInScore(listing: ScoringListing, prefs: ScoringPreferences, now: Da
 
 /**
  * 1 at or below the member's target time, falling to 0 at their maximum,
- * averaged over their commute places. A place with no route counts as 0.
+ * averaged over their commute places. A place with no route counts as 0, one
+ * whose time is not known yet as the neutral 0.5; null when none is known.
  */
 export function commuteScore(
-	minutes: readonly (number | null)[] | null | undefined,
+	minutes: readonly (number | null | undefined)[] | null | undefined,
 	prefs: Pick<ScoringPreferences, 'commute_target_min' | 'commute_max_min'>
 ): number | null {
-	if (!minutes || minutes.length === 0) return null;
-	const values = minutes.map((value) =>
-		value === null ? 0 : falling(Number(value), prefs.commute_target_min, prefs.commute_max_min)
-	);
+	if (!minutes || minutes.every((value) => value === undefined)) return null;
+	const values = minutes.map((value) => {
+		if (value === undefined) return NEUTRAL;
+		if (value === null) return 0;
+		return falling(Number(value), prefs.commute_target_min, prefs.commute_max_min);
+	});
 	return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
@@ -271,6 +278,10 @@ export function scoreListing(
 	// Without travel times the commute is neutral; it only counts as missing
 	// data once the member gives it a weight.
 	const commute = commuteScore(listing.commute, prefs);
+	const waiting =
+		commute === null
+			? 0
+			: (listing.commute ?? []).filter((minutes) => minutes === undefined).length;
 	const raw: Record<Factor, { value: number | null; missing?: boolean; noWish?: boolean }> = {
 		price: { value: priceScore(effectiveRent, prefs) },
 		size: { value: sizeScore(listing.rooms, prefs) },
@@ -305,6 +316,7 @@ export function scoreListing(
 			value: value ?? NEUTRAL,
 			weight: weights[factor],
 			missing: missing ?? value === null,
+			...(factor === 'commute' && waiting > 0 ? { waiting } : {}),
 			unused: weights[factor] === 0 || Boolean(noWish)
 		};
 	});
@@ -320,7 +332,7 @@ export function scoreListing(
 	return {
 		score,
 		factors,
-		missing: factors.filter((f) => f.missing && !f.unused).map((f) => f.factor),
+		missing: factors.filter((f) => (f.missing || f.waiting) && !f.unused).map((f) => f.factor),
 		overBudget: effectiveRent !== null && effectiveRent > prefs.rent_max,
 		hidden,
 		effectiveRent,

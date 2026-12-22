@@ -25,7 +25,7 @@
 	} from '#lib/listings/labels.ts';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
-	import { factorDetail } from '#lib/listings/factor-detail.ts';
+	import { commuteText, factorDetail } from '#lib/listings/factor-detail.ts';
 	import { textLanguage } from '#lib/listings/language.ts';
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import PhotoViewer from '#lib/listings/PhotoViewer.svelte';
@@ -64,6 +64,7 @@
 	import ShareListing from '#lib/listings/ShareListing.svelte';
 	import AboutArea from '#lib/surroundings/AboutArea.svelte';
 	import TravelTimes from '#lib/places/TravelTimes.svelte';
+	import { commuteStops, type TravelRow } from '#lib/places.ts';
 	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
 	import { autoHidden, verdict } from '#lib/listings/feed.ts';
@@ -132,7 +133,39 @@
 		messagePart?.scrollIntoView({ block: 'start' });
 		messagePart?.querySelector('summary')?.focus({ preventScroll: true });
 	}
-	let result = $derived(scoreListing(listing, data.preferences, data.areas));
+	// Times found while the page is open count at once, in the score and on the tag.
+	let found = $state.raw<{ id: string; rows: TravelRow[] }>();
+	$effect(() => {
+		const id = data.listing.id;
+		let left = false;
+		data.travel.then(
+			({ rows }) => {
+				if (!left) found = { id, rows };
+			},
+			() => {}
+		);
+		return () => (left = true);
+	});
+	let commute = $derived(
+		commuteStops(found?.id === listing.id ? found.rows : data.travelNow, data.preferences)
+	);
+	/** The commute on the key tag, once the member lets it count (spec 6). */
+	let commuteLine = $derived(
+		data.preferences.weight_commute > 0
+			? commuteText(commute, data.preferences.commute_mode, 2)
+			: null
+	);
+	let result = $derived(
+		scoreListing(
+			{ ...listing, commute: commute.map((stop) => stop.minutes) },
+			data.preferences,
+			data.areas
+		)
+	);
+	/** Commute places still being looked up, while others have a time. */
+	let commuteWaiting = $derived(
+		result.factors.find((factor) => factor.factor === 'commute')?.waiting ?? 0
+	);
 	let stamp = $derived(verdict(result, data.preferences.alert_threshold));
 	// Where the home is (spec 7.8): its own pin, as on the feed's map.
 	let pin = $derived.by(() => {
@@ -802,6 +835,9 @@
 						</strong>
 					{/if}
 				</p>
+				{#if commuteLine}
+					<p class="coupon-meta"><a class="tap" href="#travel">{commuteLine}</a></p>
+				{/if}
 				{#await data.summary}
 					{#if listing.description}
 						<p class="muted small summary-wait" role="status">{m.summary_loading()}</p>
@@ -824,7 +860,17 @@
 						{#if result.missing.length > 0}
 							<p class="small">
 								{m.listing_missing_factors({
-									factors: result.missing.map((factor) => factorLabel[factor]()).join(', ')
+									factors: result.missing
+										.map((factor) =>
+											factor === 'commute' && commuteWaiting
+												? m.listing_missing_partly({
+														factor: factorLabel.commute(),
+														waiting: commuteWaiting,
+														count: commute.length
+													})
+												: factorLabel[factor]()
+										)
+										.join(', ')
 								})}
 							</p>
 						{/if}
@@ -839,6 +885,7 @@
 												listing,
 												result,
 												preferences: data.preferences,
+												commute,
 												postedAt
 											}) ?? factorHint[factor.factor]()}
 										</span>
@@ -1113,12 +1160,12 @@
 					</p>
 				{/if}
 			</div>
-			<div class="part travel">
+			<div class="part travel" id="travel">
 				<h3>{m.travel_title()}</h3>
 				{#await data.travel}
 					<p class="muted small" role="status">{m.travel_loading()}</p>
 				{:then travel}
-					<TravelTimes {travel} />
+					<TravelTimes {travel} commute={data.preferences} />
 				{:catch}
 					<p class="warning small" role="status">{m.error_generic()}</p>
 				{/await}

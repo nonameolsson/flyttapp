@@ -8,16 +8,27 @@ import {
 	formatShortDate,
 	unbroken
 } from '#lib/listings/labels.ts';
+import { travelModeLabel, travelText } from '#lib/places/labels.ts';
+import type { CommuteStop } from '#lib/places.ts';
 import type { FactorScore, ScoredListing, ScoringListing } from '#lib/scoring.ts';
-import type { UserPreferences } from '#lib/supabase/database.types.ts';
+import type { TravelMode, UserPreferences } from '#lib/supabase/database.types.ts';
 
 type Context = {
 	listing: ScoringListing;
 	result: Pick<ScoredListing, 'effectiveRent' | 'distanceKm'>;
 	preferences: Pick<
 		UserPreferences,
-		'rent_max' | 'rooms_min' | 'rooms_max' | 'target_move_in' | 'time_zone'
+		| 'rent_max'
+		| 'rooms_min'
+		| 'rooms_max'
+		| 'target_move_in'
+		| 'time_zone'
+		| 'commute_mode'
+		| 'commute_target_min'
+		| 'commute_max_min'
 	>;
+	/** The member's commute places with the minutes to each (spec 7.8). */
+	commute: readonly CommuteStop[];
 	/** When the home was first posted, or first seen by the app. */
 	postedAt: string;
 	now?: Date;
@@ -34,10 +45,30 @@ function conditionDetail({ condition, build_year, renovation_year }: ScoringList
 	return parts.join(', ') || null;
 }
 
+/** "Jobbet 72 min": one commute place, with what is known about the way there. */
+function stopText({ name, minutes }: CommuteStop): string {
+	if (minutes === undefined) return m.commute_stop_searching({ name });
+	if (minutes === null) return m.commute_stop_none({ name });
+	return m.commute_stop({ name, time: unbroken(travelText(minutes)) });
+}
+
+/** "Bus and train: Work 72 min, School being looked up". Null while nothing is known. */
+export function commuteText(
+	stops: readonly CommuteStop[],
+	mode: TravelMode,
+	most = stops.length
+): string | null {
+	if (stops.every((stop) => stop.minutes === undefined)) return null;
+	const named = stops.slice(0, most).map(stopText).join(', ');
+	const places =
+		stops.length > most ? m.commute_stops_more({ named, count: stops.length - most }) : named;
+	return m.commute_line({ mode: travelModeLabel[mode](), places });
+}
+
 /** The line under a factor's name, or null when the listing or the member gives nothing to show. */
 export function factorDetail(
 	factor: Pick<FactorScore, 'factor' | 'missing' | 'unused'>,
-	{ listing, result, preferences, postedAt, now = new Date() }: Context
+	{ listing, result, preferences, commute, postedAt, now = new Date() }: Context
 ): string | null {
 	if (factor.missing || factor.unused) return null;
 	const day = (value: string) => unbroken(formatShortDate(value, preferences.time_zone, now));
@@ -80,14 +111,14 @@ export function factorDetail(
 					})
 				: null;
 		case 'commute':
-			return listing.commute?.length
-				? listing.commute
-						.map((minutes) =>
-							minutes === null
-								? m.factor_detail_no_route()
-								: m.factor_detail_minutes({ minutes: Math.round(Number(minutes)) })
-						)
-						.join(', ')
-				: null;
+			return [
+				commuteText(commute, preferences.commute_mode),
+				m.commute_limits({
+					target: preferences.commute_target_min,
+					max: preferences.commute_max_min
+				})
+			]
+				.filter(Boolean)
+				.join('. ');
 	}
 }

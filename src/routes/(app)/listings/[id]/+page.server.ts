@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { detectDeposit, detectIncluded } from '#lib/costs.ts';
 import { loadMoney } from '#lib/server/money.ts';
-import { loadCommute, loadListingTravel } from '#lib/server/places.ts';
+import { loadListingTravel } from '#lib/server/places.ts';
 import {
 	currentStatus,
 	isSameStatus,
@@ -147,7 +147,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		(queue) => queue.landlord_id && sourceIds.has(queue.landlord_id)
 	);
 	// Travel times for the commute factor (spec 6, 7.8).
-	const commute = await loadCommute(locals.supabase, preferencesResult.data, [listing.id]);
+	const travelNow = await loadListingTravel(locals.supabase, listing, { compute: false });
 	const history = [...listing_status].sort((a, b) => b.changed_at.localeCompare(a.changed_at));
 	const status = currentStatus(history);
 	const surroundings = loadSurroundings(locals.supabase, listing, { compute: make });
@@ -170,7 +170,6 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 	return {
 		listing: {
 			...listing,
-			commute: commute[listing.id] ?? null,
 			condition: conditionFor(listing_condition, listing.title, listing.description),
 			sources: listing_source,
 			included: detectIncluded(`${listing.title ?? ''}\n${listing.description ?? ''}`),
@@ -232,7 +231,11 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			)
 		},
 		// Streamed: missing travel times are computed first, which can take a moment (spec 7.8).
-		travel: loadListingTravel(locals.supabase, listing, { compute: make }),
+		travel: make
+			? loadListingTravel(locals.supabase, listing, { known: travelNow.rows })
+			: Promise.resolve(travelNow),
+		// What is known already, for the score and the line on the key tag.
+		travelNow: travelNow.rows,
 		// The way the balcony faces when the listing says so; the member's own pick wins.
 		facingInText: detectFacing(`${listing.title ?? ''}\n${listing.description ?? ''}`),
 		// Streamed: what is around the home (spec 7.18), looked up now if it is missing.

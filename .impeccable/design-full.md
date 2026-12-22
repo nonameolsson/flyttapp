@@ -159,7 +159,7 @@ Every scheme meets WCAG AA for text on stock and ground, white on the action col
 
 ### Named Rules
 
-**The Carbon Rule.** Every filled figure is typed in Courier Prime 700 in the carbon colour; the score is always carbon, whatever its value. Colour never grades the score; stamps do.
+**The Carbon Rule.** Every filled figure is typed in Courier Prime 700 in the carbon colour; the score is always carbon, whatever its value. Colour never grades the score; stamps do. Tables of travel times are the exception: only the member's own mode is carbon, so it reads first.
 
 **The Action Rule.** The action colour is for the main action and things that need attention. It is never a decorative accent.
 
