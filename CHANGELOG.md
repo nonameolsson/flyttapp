@@ -11,6 +11,13 @@ Flikar, avsnitt och bostäder öppnas i samma stund som du trycker, och bakåt g
 Appen hämtar det du troligen öppnar härnäst i förväg och frågar alltid servern igen när sidan visas. Har något ändrats uppdateras sidan av sig själv. Inget av det sparas i telefonen när appen stängs, och med datasparläge på hämtas inget i förväg.
 
 Spec: 9, 10.
+## 2026-12-22 — Added — Så är området runt bostaden
+
+Se på bostadens sida vad som finns nära, vad som kan höras och när solen når balkongen.
+
+Under Om området står avståndet fågelvägen till närmaste matbutik, busshållplats, apotek, park eller strand, förskola och skola, och om en större väg, järnväg eller bar ligger nära. Du ser också möjliga soltimmar i mars, juni och december. Står det i annonsen åt vilket håll balkongen vetter är det redan ifyllt, annars väljer du själv, och valet gäller för er båda. Uppgifterna kommer från OpenStreetMap, som kan sakna saker, och de påverkar inte poängen.
+
+Spec: 7.18.
 
 ## 2026-12-22 — Improved — Meddelanden, svar och betyg sparas direkt
 

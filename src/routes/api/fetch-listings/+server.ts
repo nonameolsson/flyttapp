@@ -14,6 +14,7 @@ import {
 	runQueueReminders,
 	runReminders,
 	runSummaries,
+	runSurroundings,
 	runVacancyPageNotices
 } from '#lib/server/operations.ts';
 import type { RequestHandler } from './$types';
@@ -34,7 +35,7 @@ import type { RequestHandler } from './$types';
  * tells members when a followed landlord's vacancy page changed without a
  * new listing (issue #51), in an AI sentence when it can (issue #160). All are kept as in-app notifications; old ones
  * are pruned here. Last, with the time left, it writes the AI summary of
- * new listings (issue #55).
+ * new listings (issue #55) and looks up what is around their homes (spec 7.18).
  */
 
 // Every source runs in one call, with pauses between requests (Boio), then
@@ -50,8 +51,8 @@ function authorized(header: string | null, secret: string): boolean {
 
 /** Places, travel times and condition ratings end by here, leaving time for alerts and reminders. */
 const PLACES_UNTIL_MS = 180_000;
-/** AI summaries end by here, inside the function's 300 seconds. */
-const SUMMARIES_UNTIL_MS = 285_000;
+/** AI summaries and surroundings end by here, inside the function's 300 seconds. */
+const LAST_STAGES_UNTIL_MS = 285_000;
 
 export const POST: RequestHandler = async ({ request, url }) => {
 	const startedAt = Date.now();
@@ -94,9 +95,11 @@ export const POST: RequestHandler = async ({ request, url }) => {
 		if (error) console.error('Pruning job runs failed', error.message);
 		return { ...notifications, jobRuns: count ?? 0 };
 	});
-	const summaries = await stage('summaries', () =>
-		runSummaries(admin, startedAt + SUMMARIES_UNTIL_MS, aiBudget)
-	);
+	// Different services, and nothing waits for either: side by side.
+	const [summaries, surroundings] = await Promise.all([
+		stage('summaries', () => runSummaries(admin, startedAt + LAST_STAGES_UNTIL_MS, aiBudget)),
+		stage('surroundings', () => runSurroundings(admin, startedAt + LAST_STAGES_UNTIL_MS))
+	]);
 
 	return json(
 		{
@@ -108,7 +111,8 @@ export const POST: RequestHandler = async ({ request, url }) => {
 			vacancyPages,
 			places,
 			conditions,
-			summaries
+			summaries,
+			surroundings
 		},
 		{ status: results.length > 0 && failed.length === results.length ? 502 : 200 }
 	);

@@ -229,6 +229,17 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   settings for the commute factor; `loadCommute()` gives the feed, compare,
   listing page and alerts the minutes `scoreListing()` needs. The hourly run
   computes travel times before alerts.
+- `src/lib/surroundings.ts`: about the area (spec 7.18, issue #198): the
+  Overpass query, what is saved per place and `areaProfile()`, the distances
+  from one home; `src/lib/sun.ts` computes possible sun hours and
+  reads which way the balcony faces from the listing's text (pure; a member's
+  own pick is `listing.facing`, `set_listing_facing()`), and
+  `src/lib/surroundings/AboutArea.svelte` shows both on the listing page.
+  `src/lib/server/surroundings.ts` looks places up, a few per hourly run
+  (`runSurroundings()`) or when a listing's page lacks its own, into
+  `surroundings`, shared by homes within about 100 m; only
+  `private.surroundings_cell()` rounds positions. All Overpass calls go
+  through `queryOverpass()` in `src/lib/server/overpass.ts` (`OVERPASS_URL`).
 - `src/lib/transit.ts`: bus and train times (spec 7.8, issue #197): the day to
   ask about, the ResRobot question and reading its answer;
   `src/lib/server/transit.ts` looks up what `pending_transit_times()` lists,
@@ -457,7 +468,7 @@ before any write to production (data, schema, env vars, deploys).
   only when every source failed; its JSON answer (`results`, `alerts`,
   `reminders`) lands in `net._http_response`. Every stage after the fetch (travel
   times, condition ratings, alerts, reminders, queue reminders, vacancy pages, pruning, AI
-  summaries) also leaves a `job_run` row with its counts and errors
+  summaries, what is around homes) also leaves a `job_run` row with its counts and errors
   (`recordStage()` in `src/lib/server/job-runs.ts`, issue #118), shown on
   Admin > Översikt.
 - **What needs an admin** is decided in one place, `attentionItems()` in
