@@ -8,6 +8,7 @@ import {
 	sortPlaces,
 	splitMinutes,
 	toMinutes,
+	transitPending,
 	travelPending,
 	travelRows,
 	type OverpassElement
@@ -119,7 +120,8 @@ describe('travel rows', () => {
 			lat: 0,
 			lng: 0,
 			is_default: true,
-			search_area_id: 'a'
+			search_area_id: 'a',
+			arrive_by: '08:30:00'
 		},
 		{
 			id: 'w',
@@ -128,7 +130,8 @@ describe('travel rows', () => {
 			lat: 0,
 			lng: 0,
 			is_default: false,
-			search_area_id: null
+			search_area_id: null,
+			arrive_by: '08:30:00'
 		},
 		{
 			id: 'c',
@@ -137,7 +140,8 @@ describe('travel rows', () => {
 			lat: 0,
 			lng: 0,
 			is_default: true,
-			search_area_id: 'a'
+			search_area_id: 'a',
+			arrive_by: '08:30:00'
 		}
 	] as const;
 
@@ -156,6 +160,22 @@ describe('travel rows', () => {
 		expect(travelPending(rows)).toBe(true);
 		expect(travelPending(rows.slice(0, 1))).toBe(false);
 	});
+
+	it('keeps bus and train times apart: own places only, and never pending for the matrix', () => {
+		const matrix = (['walking', 'cycling', 'driving'] as const).map((mode) => ({
+			place_id: 'w',
+			mode,
+			minutes: 9
+		}));
+		const without = travelRows(places, matrix);
+		expect(travelPending(without.slice(0, 1))).toBe(false);
+		expect(transitPending(without)).toBe(true);
+		const none = { place_id: 'w', mode: 'transit' as const, minutes: null };
+		const withAnswer = travelRows(places, [...matrix, { ...none, changes: null, departures: 0 }]);
+		// "No trip" is an answer, and default places are never asked about.
+		expect(transitPending(withAnswer)).toBe(false);
+		expect(withAnswer[0].transit).toEqual({ changes: null, departures: 0 });
+	});
 });
 
 describe('parsePlaceForm', () => {
@@ -168,7 +188,8 @@ describe('parsePlaceForm', () => {
 				name: 'Jobbet',
 				category: 'work',
 				location: 'Storgatan 1, Exempelby',
-				coordinates: null
+				coordinates: null,
+				arriveBy: '08:30'
 			}
 		});
 	});
@@ -178,6 +199,16 @@ describe('parsePlaceForm', () => {
 			form({ name: 'Skolan', category: 'school', location: '55.5565, 14.3532' })
 		);
 		expect(parsed.ok && parsed.value.coordinates).toEqual({ lat: 55.5565, lng: 14.3532 });
+	});
+
+	it('reads when to arrive', () => {
+		const place = { name: 'Skolan', category: 'school', location: 'Skolgatan 1' };
+		const parsed = parsePlaceForm(form({ ...place, arrive_by: '07:45' }));
+		expect(parsed.ok && parsed.value.arriveBy).toBe('07:45');
+		expect(parsePlaceForm(form({ ...place, arrive_by: '25:00' }))).toEqual({
+			ok: false,
+			errors: { arrive_by: true }
+		});
 	});
 
 	it('refuses a missing name, a default category or no location', () => {

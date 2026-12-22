@@ -7,15 +7,18 @@ import {
 	ORS_PROFILES,
 	overpassQuery,
 	toMinutes,
+	transitPending,
 	travelPending,
 	travelRows,
+	type MatrixMode,
 	type OverpassElement,
 	type TravelRow
 } from '#lib/places.ts';
-import type { Database, TravelMode } from '#lib/supabase/database.types.ts';
+import type { Database } from '#lib/supabase/database.types.ts';
 import { recordApiUsage } from './api-usage.ts';
 import { USER_AGENT } from './sources/types.ts';
 import { createAdminClient } from './supabase.ts';
+import { computeTransitTimes, transitEnabled } from './transit.ts';
 
 /**
  * Places and travel times on the server (spec 7.8): default places from
@@ -214,7 +217,7 @@ export type TravelTimesResult = {
 type MatrixAnswer = { durations?: (number | null)[][]; distances?: (number | null)[][] };
 
 async function requestMatrix(
-	mode: TravelMode,
+	mode: MatrixMode,
 	sources: { lat: number; lng: number }[],
 	destinations: { lat: number; lng: number }[],
 	fetcher: Fetch,
@@ -306,7 +309,7 @@ async function computeMissingTimes(
 	}
 
 	for (const [key, rows] of groups) {
-		const [household, mode] = key.split('|') as [string, TravelMode];
+		const [household, mode] = key.split('|') as [string, MatrixMode];
 		const destinations = (places ?? []).filter((place) => place.household_id === household);
 		for (const chunk of matrixChunks(rows, destinations.length)) {
 			if (
@@ -363,6 +366,8 @@ async function computeMissingTimes(
 export type ListingTravel = {
 	/** Whether travel times are set up at all (ORS_API_KEY). */
 	enabled: boolean;
+	/** Whether bus and train times are set up (RESROBOT_API_KEY). */
+	transitEnabled: boolean;
 	hasPosition: boolean;
 	rows: TravelRow[];
 };
@@ -370,7 +375,8 @@ export type ListingTravel = {
 /**
  * The travel times from one listing to the household's visible places. The
  * member's client reads them (RLS); any that are missing are computed first,
- * with the secret key, so a listing's own page always has them.
+ * with the secret key, so a listing's own page always has them. Bus and
+ * train times come one place at a time, so a few may be left for later.
  */
 export async function loadListingTravel(
 	supabase: SupabaseClient<Database>,
@@ -383,9 +389,12 @@ export async function loadListingTravel(
 		const [places, times] = await Promise.all([
 			supabase
 				.from('place')
-				.select('id, name, category, lat, lng, is_default, search_area_id')
+				.select('id, name, category, lat, lng, is_default, search_area_id, arrive_by')
 				.eq('hidden', false),
-			supabase.from('commute_time').select('place_id, mode, minutes').eq('listing_id', listing.id)
+			supabase
+				.from('commute_time')
+				.select('place_id, mode, minutes, changes, departures')
+				.eq('listing_id', listing.id)
 		]);
 		if (places.error) console.error('Loading places failed', places.error.message);
 		if (times.error) console.error('Loading travel times failed', times.error.message);
@@ -393,19 +402,30 @@ export async function loadListingTravel(
 	};
 
 	let rows = await read();
-	if (enabled && hasPosition && rows.length > 0 && travelPending(rows)) {
-		try {
-			const result = await computeTravelTimes(createAdminClient(), {
-				listingId: listing.id,
-				maxRequests: 3,
-				deadline: Date.now() + 8_000
-			});
-			if (result.saved > 0) rows = await read();
-		} catch (err) {
-			console.error('Travel times failed', err instanceof Error ? err.message : err);
-		}
+	if (!hasPosition || rows.length === 0) {
+		return { enabled, transitEnabled: transitEnabled(), hasPosition, rows };
 	}
-	return { enabled, hasPosition, rows };
+	const options = { listingId: listing.id, deadline: Date.now() + 8_000 };
+	const runs: Promise<{ saved: number }>[] = [];
+	if (enabled && travelPending(rows)) {
+		runs.push(computeTravelTimes(createAdminClient(), { ...options, maxRequests: 3 }));
+	}
+	if (transitEnabled() && transitPending(rows)) {
+		runs.push(computeTransitTimes(createAdminClient(), options));
+	}
+	if (runs.length > 0) {
+		const results = await Promise.allSettled(runs);
+		for (const result of results) {
+			if (result.status === 'rejected')
+				console.error(
+					'Travel times failed',
+					result.reason instanceof Error ? result.reason.message : result.reason
+				);
+		}
+		if (results.some((result) => result.status === 'fulfilled' && result.value.saved > 0))
+			rows = await read();
+	}
+	return { enabled, transitEnabled: transitEnabled(), hasPosition, rows };
 }
 
 // ---------------------------------------------------------------------------

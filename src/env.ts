@@ -58,6 +58,11 @@ export const variables = defineEnvVars({
 		description:
 			'An OpenRouteService API key (free, openrouteservice.org). When set, members can look up addresses for their places and every listing gets walking, cycling and driving times to them. Leave empty to turn travel times off.'
 	},
+	RESROBOT_API_KEY: {
+		schema: optional,
+		description:
+			"A ResRobot v2.1 API key (free, trafiklab.se). When set, every listing gets bus and train times to the household's own places. Leave empty to turn those off."
+	},
 	ANTHROPIC_API_KEY: {
 		schema: optional,
 		description:
