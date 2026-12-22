@@ -188,6 +188,14 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   application day or a viewing, after days in Saved, a removed listing) and
   their text (spec 7.7); `src/lib/server/reminders.ts` sends them after the
   alerts in the same hourly run, logged in the `reminder` table.
+- `src/lib/status-notices.ts`: telling a member when the other one changes a
+  status or books a viewing (spec 7.4): the text, what was taken back and
+  what counts as important (`wantsToKnow()`). A
+  trigger on `listing_status` queues each change in `status_notice`
+  (`pending_status_notices()` gives what has settled);
+  `src/lib/server/status-notices.ts` sends it. Call `tellOtherMember()` after
+  every `saveStatus()` in a route: it sends about 17 seconds later with
+  `waitUntil()`, and the hourly run sends what was held or failed.
 - `src/lib/device.ts`: which phone and browser this is, and how it installs
   the app (pure, tested); `src/lib/install/` holds the live install state
   (`beforeinstallprompt`, caught early in `src/app.html`), the illustrated
@@ -528,7 +536,7 @@ before any write to production (data, schema, env vars, deploys).
   push alerts (`alert` rows) and reminders (`reminder` rows). It answers 502
   only when every source failed; its JSON answer (`results`, `alerts`,
   `reminders`) lands in `net._http_response`. Every stage after the fetch (travel
-  times, condition ratings, alerts, reminders, queue reminders, vacancy pages, pruning, removed photos, AI
+  times, condition ratings, alerts, reminders, queue reminders, vacancy pages, status notices, pruning, removed photos, AI
   summaries, what is around homes) also leaves a `job_run` row with its counts and errors
   (`recordStage()` in `src/lib/server/job-runs.ts`, issue #118), shown on
   Admin > Översikt.
