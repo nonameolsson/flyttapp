@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, type Snippet } from 'svelte';
+	import { onMount, tick, type Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import { copyText } from '#lib/copy.ts';
@@ -15,40 +15,63 @@
 		listing: Parameters<typeof shareText>[0] & Parameters<typeof shareableAd>[0] & { id: string };
 		/** The other member of the household, when there is one. */
 		otherMember: string | null;
+		timeZone: string;
 		/** What stands beside the button. */
 		children: Snippet;
 	};
-	let { listing, otherMember, children }: Props = $props();
+	let { listing, otherMember, timeZone, children }: Props = $props();
 
 	const id = $props.id();
 	let open = $state(false);
-	let outcome = $state<'copied' | 'failed' | null>(null);
+	/** What was copied, said beside the button. */
+	let copied = $state('');
 	/** What could not be copied, shown to be copied by hand. */
 	let uncopied = $state('');
 	let button = $state<HTMLButtonElement>();
 	let choices = $state<HTMLDivElement>();
 	let field = $state<HTMLTextAreaElement>();
+	/** Without a share menu the buttons copy, and say so. */
+	let copies = $state(false);
+	onMount(() => (copies = !navigator.share));
 
-	let text = $derived(shareText(listing));
+	let text = $derived(shareText(listing, timeZone));
 	let ad = $derived(shareableAd(listing));
+	let adHint = $derived(
+		!ad
+			? m.share_no_ad_hint()
+			: ad.source === 'facebook'
+				? m.share_facebook_hint()
+				: m.share_to_others_hint({ source: sourceText(ad.source) })
+	);
+
+	/** The choices open under the finger: the second half of a double tap picks none. */
+	const SAME_TAP_MS = 400;
+	let openedAt = 0;
 
 	async function start() {
-		outcome = null;
+		copied = uncopied = '';
 		// Alone in the household there is nothing to choose between.
-		if (!otherMember) return send(ad?.url);
+		if (!otherMember) return sendToOthers();
 		open = !open;
 		if (!open) return;
+		openedAt = performance.now();
 		// Dela often stands at the screen's lower edge, with the choices below it.
 		await tick();
 		choices?.scrollIntoView({ block: 'nearest' });
 	}
 
-	async function send(url: string | undefined) {
-		outcome = null;
+	/** `target` is where the link leads, for the line that says what was copied. */
+	async function send(link: { url: string; target: string } | null) {
+		if (open && performance.now() - openedAt < SAME_TAP_MS) return;
+		copied = uncopied = '';
 		// Called straight from the tap, which the share menu requires.
 		if (navigator.share) {
 			try {
-				await navigator.share({ title: listingName(listing), text, ...(url ? { url } : {}) });
+				await navigator.share({
+					title: listingName(listing),
+					text,
+					...(link ? { url: link.url } : {})
+				});
 				close();
 				return;
 			} catch (cause) {
@@ -57,14 +80,15 @@
 				if (name === 'AbortError' || name === 'InvalidStateError') return;
 			}
 		}
-		const message = url ? `${text}\n${url}` : text;
+		const message = link ? `${text}\n${link.url}` : text;
 		if (await copyText(message)) {
-			outcome = 'copied';
+			copied = link ? m.share_copied({ text, target: link.target }) : m.share_copied_text({ text });
 			close();
 			return;
 		}
+		// The text to copy by hand takes the choices' place.
 		uncopied = message;
-		outcome = 'failed';
+		open = false;
 		await tick();
 		field?.focus();
 		field?.select();
@@ -77,9 +101,21 @@
 		button?.focus({ preventScroll: true });
 	}
 
+	function closeOnEscape(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || !open) return;
+		const at = document.activeElement;
+		if (at === button || choices?.contains(at)) close();
+	}
+
 	const sendToMember = () =>
-		send(new URL(resolve('/(app)/listings/[id]', { id: listing.id }), location.origin).href);
+		send({
+			url: new URL(resolve('/(app)/listings/[id]', { id: listing.id }), location.origin).href,
+			target: m.app_name()
+		});
+	const sendToOthers = () => send(ad && { url: ad.url, target: sourceText(ad.source) });
 </script>
+
+<svelte:document onkeydown={closeOnEscape} />
 
 <div class="share-row">
 	{@render children()}
@@ -89,6 +125,7 @@
 		bind:this={button}
 		aria-expanded={otherMember ? open : undefined}
 		aria-controls={otherMember ? `${id}-choices` : undefined}
+		aria-describedby={otherMember ? undefined : `${id}-others`}
 		onclick={start}
 	>
 		<svg viewBox="0 0 14 16" aria-hidden="true">
@@ -97,9 +134,14 @@
 		{m.share_button()}
 	</button>
 </div>
+<!-- Always there, so a screen reader hears what is put in it. -->
+<p class="share-outcome success small" role="status">{copied}</p>
 {#if otherMember}
 	<div id="{id}-choices" class="share-choices" bind:this={choices} hidden={!open}>
-		<p class="share-text">{text}</p>
+		<p>
+			<span class="muted small">{m.share_sends()}</span>
+			<strong>{text}</strong>
+		</p>
 		<ul>
 			<li>
 				<button
@@ -108,7 +150,9 @@
 					aria-describedby="{id}-member"
 					onclick={sendToMember}
 				>
-					{m.share_to_member({ name: otherMember })}
+					{copies
+						? m.share_copy_member({ name: otherMember })
+						: m.share_to_member({ name: otherMember })}
 				</button>
 				<span id="{id}-member" class="muted small">{m.share_to_member_hint()}</span>
 			</li>
@@ -117,26 +161,27 @@
 					type="button"
 					class="secondary"
 					aria-describedby="{id}-others"
-					onclick={() => send(ad?.url)}
+					onclick={sendToOthers}
 				>
-					{m.share_to_others()}
+					{#if copies}
+						{ad ? m.share_copy_others() : m.share_copy_text()}
+					{:else}
+						{ad ? m.share_to_others() : m.share_text_to_others()}
+					{/if}
 				</button>
-				<span id="{id}-others" class="muted small">
-					{ad ? m.share_to_others_hint({ source: sourceText(ad.source) }) : m.share_no_ad_hint()}
-				</span>
+				<span id="{id}-others" class="muted small">{adHint}</span>
 			</li>
 		</ul>
 		<p class="muted small">{m.share_private_hint()}</p>
 	</div>
+{:else}
+	<!-- Alone, one tap shares: what goes along is said before it. -->
+	<p id="{id}-others" class="share-alone muted small">{adHint}</p>
 {/if}
-<!-- Always there, so a screen reader hears what is put in it. -->
-<p class="share-outcome small" role="status">
-	{#if outcome === 'copied'}{m.share_copied()}{/if}
-</p>
-{#if outcome === 'failed'}
+{#if uncopied}
 	<label class="share-failed">
-		<span class="small">{m.share_copy_failed()}</span>
-		<textarea readonly rows="3" bind:this={field} value={uncopied}></textarea>
+		<span class="error small">{m.share_copy_failed()}</span>
+		<textarea readonly rows="4" bind:this={field} value={uncopied}></textarea>
 	</label>
 {/if}
 
@@ -155,6 +200,8 @@
 	/* Enlarged text: the button moves below the links instead of squeezing them. */
 	.share-row > :global(ul) {
 		flex: 1 1 9rem;
+		/* The links' tap areas reach past them: stacked, they must not overlap. */
+		row-gap: 0.95rem;
 		min-width: 0;
 	}
 
@@ -173,6 +220,18 @@
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		text-decoration: none;
+	}
+
+	/* It unfolds, unlike a share button that opens the phone's menu at once. */
+	.share-button[aria-expanded]::after {
+		content: '';
+		width: 0.5rem;
+		height: 0.5rem;
+		background: var(--chevron) no-repeat center / contain;
+	}
+
+	.share-button[aria-expanded='true']::after {
+		transform: rotate(180deg);
 	}
 
 	@media (hover: hover) {
@@ -209,7 +268,7 @@
 		margin: 0;
 	}
 
-	.share-text {
+	.share-choices strong {
 		font-weight: 500;
 	}
 
@@ -217,7 +276,7 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
 		gap: 0.75rem 1rem;
-		margin: 0.6rem 0 0.75rem;
+		margin: 0.6rem 0;
 		padding: 0;
 		list-style: none;
 	}
@@ -230,14 +289,20 @@
 	}
 
 	.share-choices li button {
+		width: 100%;
 		min-width: 0;
 		min-height: 2.75rem;
 		overflow-wrap: anywhere;
 	}
 
-	.share-outcome {
+	.share-outcome,
+	.share-alone {
 		flex: 1 1 100%;
 		margin: 0;
+	}
+
+	.share-failed textarea {
+		field-sizing: content;
 	}
 
 	.share-failed {

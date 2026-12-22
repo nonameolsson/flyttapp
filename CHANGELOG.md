@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Tryck på Dela på en bostads sida och skicka den i ett sms, ett mejl eller en annan app från telefonens egen delningsmeny.
 
-Välj vem den ska till. Den du bor med får en länk som öppnar bostaden i Flyttapp, även om hen först måste logga in, och alla andra får länken till annonsen. Adress, rum, storlek och hyra följer med som text, men aldrig poäng, anteckningar eller ekonomi. Saknar webbläsaren en delningsmeny kopieras texten och länken i stället.
+Välj vem den ska till. Den du bor med får en länk som öppnar bostaden i Flyttapp, även om hen först måste logga in, och alla andra får länken till annonsen. Adress, ort, rum, storlek, hyra och sista ansökningsdag följer med som text, men aldrig poäng, anteckningar eller ekonomi. Saknar webbläsaren en delningsmeny kopieras texten och länken i stället.
 
 Spec: 7.3.
 

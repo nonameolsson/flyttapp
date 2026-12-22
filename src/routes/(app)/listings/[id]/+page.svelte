@@ -945,7 +945,7 @@
 						<p class="error" role="alert">{m.error_generic()}</p>
 					{/if}
 					{#key listing.id}
-						<ShareListing {listing} {otherMember}>
+						<ShareListing {listing} {otherMember} {timeZone}>
 							<ul class="source-links">
 								{#each listing.sources as source (source.source)}
 									<li>

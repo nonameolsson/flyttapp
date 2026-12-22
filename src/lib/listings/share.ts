@@ -1,29 +1,48 @@
 import { m } from '#lib/paraglide/messages.js';
 import type { ListingType } from '#lib/supabase/database.types.ts';
-import { formatNumber, formatRent, listingName } from './labels.ts';
+import {
+	formatNumber,
+	formatRent,
+	formatShortDate,
+	formatUntil,
+	listingName,
+	unbroken
+} from './labels.ts';
 
 /** Sharing a home from its page (spec 7.3): the text, and the ad to link to. */
 
 /**
- * The home in one line, "Exempelgatan 12, 3 rum, 74 m², 8 900 kr/mån". Only
- * what the ad itself says: never the score, the status, notes or finances.
+ * The home in one line, "Exempelgatan 12, Exempelstad, 3 rum, 74 m²,
+ * 8 900 kr/mån, sök senast 28 dec.". Only facts about the home: never the
+ * score, the status, notes or finances.
  */
-export function shareText(listing: {
-	address: string | null;
-	title: string | null;
-	area: string | null;
-	type: ListingType;
-	rooms: number | null;
-	size_m2: number | null;
-	rent_sek: number | null;
-}): string {
+export function shareText(
+	listing: {
+		address: string | null;
+		title: string | null;
+		area: string | null;
+		type: ListingType;
+		rooms: number | null;
+		size_m2: number | null;
+		rent_sek: number | null;
+		closes_at: string | null;
+	},
+	timeZone: string,
+	now = new Date()
+): string {
+	const name = listingName(listing);
+	const { area, closes_at } = listing;
 	return [
-		listingName(listing),
-		// Without an address, the area is all that says where the home is.
-		listing.address ? null : listing.area,
+		name,
+		// Street names repeat from town to town.
+		area && !name.toLowerCase().includes(area.toLowerCase()) ? area : null,
 		listing.rooms === null ? null : m.listing_rooms({ rooms: formatNumber(listing.rooms) }),
 		listing.size_m2 === null ? null : m.listing_size({ size: formatNumber(listing.size_m2) }),
-		listing.rent_sek === null ? null : formatRent(listing.rent_sek)
+		listing.rent_sek === null ? null : formatRent(listing.rent_sek),
+		// A day that has passed helps no one.
+		closes_at && formatUntil(closes_at, timeZone, now)
+			? m.listing_closes({ date: unbroken(formatShortDate(closes_at, timeZone, now)) })
+			: null
 	]
 		.filter(Boolean)
 		.join(', ');
