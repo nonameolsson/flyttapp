@@ -280,6 +280,15 @@ export function externalMapUrl(listing: {
 	return url.href;
 }
 
+/** A link that asks the phone's or computer's maps for the walk to a home from where one stands. */
+export function walkingDirectionsUrl({ lat, lng }: { lat: number; lng: number }): string {
+	const url = new URL('https://www.google.com/maps/dir/');
+	url.searchParams.set('api', '1');
+	url.searchParams.set('destination', `${lat},${lng}`);
+	url.searchParams.set('travelmode', 'walking');
+	return url.href;
+}
+
 export type PlaceFeature = {
 	type: 'Feature';
 	properties: {
