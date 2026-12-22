@@ -12,6 +12,14 @@ Tryck på Nära mig på bostadskartan. Bostäderna står då i ordning efter avs
 
 Spec: 7.8. PR: #238. Page: /.
 
+## 2026-12-22 — Improved — Klistra in en annons med ett tryck
+
+När du lägger till en annons räcker det att kopiera inlägget och trycka på Klistra in, så läses texten direkt.
+
+Klistra in en annan läser nästa inlägg som en ny bostad. Blev läsningen fel tar Ångra läsningen dig tillbaka, och det du själv har skrivit är kvar. Ett fält du har tömt förblir tomt, även om du läser texten igen. Är sista dagen före den första säger formuläret till direkt. Ett inlägg du delar till appen läses nu av AI utan att du trycker på något.
+
+Spec: 5. Page: /listings/new.
+
 ## 2026-12-22 — Improved — Era platser syns på kartan
 
 Platserna ni har lagt till, som jobbet eller skolan, syns nu tydligt på kartan med en symbol och sitt namn.

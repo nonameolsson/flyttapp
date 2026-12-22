@@ -3,7 +3,9 @@ import {
 	draftHasContent,
 	draftKey,
 	dropDrafts,
+	editedSince,
 	parseDraft,
+	withoutReading,
 	type ListingDraft
 } from './new-draft.ts';
 
@@ -15,6 +17,7 @@ const empty: ListingDraft = {
 	token: 'a-token',
 	fields: { token: 'a-token', address: '', contract_type: 'unknown' },
 	typed: [],
+	cleared: [],
 	box: '',
 	reading: null,
 	photographed: false,
@@ -76,5 +79,44 @@ describe('dropDrafts', () => {
 		const all = storageWith(entries);
 		dropDrafts(all, 'all', NOW);
 		expect(all.keys()).toEqual(['other']);
+	});
+});
+
+describe('withoutReading', () => {
+	const before: ListingDraft = {
+		...empty,
+		fields: { address: '', rent_sek: '7000', rooms: '' },
+		typed: ['rent_sek', 'rooms'],
+		cleared: ['rooms']
+	};
+	const after = { address: 'Påhittade gatan 3', rent_sek: '7000', rooms: '', size_m2: '55' };
+
+	it('goes back to what was there before the reading', () => {
+		const now = { ...before, fields: after };
+		expect(editedSince(after, now)).toEqual([]);
+		expect(withoutReading(before, after, now)).toEqual(before);
+	});
+
+	it('keeps what the member wrote after it', () => {
+		const now = {
+			...before,
+			fields: { ...after, rent_sek: '7100', rooms: '2' },
+			typed: ['rent_sek', 'rooms']
+		};
+		expect(editedSince(after, now)).toEqual(['rent_sek', 'rooms']);
+		const undone = withoutReading(before, after, now);
+		expect(undone.fields).toEqual({ address: '', rent_sek: '7100', rooms: '2' });
+		expect(undone.typed).toEqual(['rent_sek', 'rooms']);
+		expect(undone.cleared).toEqual([]);
+	});
+
+	it('leaves a field open that the member emptied of what was read', () => {
+		const now = {
+			...before,
+			fields: { ...after, address: '' },
+			typed: [...before.typed, 'address'],
+			cleared: ['rooms', 'address']
+		};
+		expect(withoutReading(before, after, now)).toEqual(before);
 	});
 });

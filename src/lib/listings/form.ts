@@ -37,6 +37,7 @@ export type ListingFormError =
 	| { reason: 'number'; decimals: boolean }
 	| { reason: 'range'; min: number; max: number }
 	| { reason: 'date' }
+	| { reason: 'before_start' }
 	| { reason: 'choice' };
 
 export type ListingFormErrors = Partial<Record<ListingFormField, ListingFormError>>;
@@ -66,6 +67,15 @@ const TRAILING_UNIT = /(?::-|kr|sek|kvm|m2|m²)?(?:\/(?:mån(?:ad)?|month))?$/i;
 
 // A web address without https://: a domain name, then perhaps a path.
 const BARE_LINK = /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/?#]\S*)?$/i;
+
+/** Whether a let ends before it starts. The dates are YYYY-MM-DD, so they compare as text. */
+export function endsBeforeStart(
+	from: string | null | undefined,
+	to: string | null | undefined
+): boolean {
+	// One day is a let too.
+	return Boolean(from && to && to < from);
+}
 
 export type ParsedListingForm =
 	| {
@@ -194,6 +204,10 @@ export function parseListingForm(form: FormData): ParsedListingForm {
 		description: optionalText('description', 20000),
 		...parsePosition(form)
 	};
+
+	if (endsBeforeStart(listing.available_from, listing.available_to)) {
+		errors.available_to = { reason: 'before_start' };
+	}
 
 	if (Object.keys(errors).length > 0) return { ok: false, errors };
 	return { ok: true, value: { listing, source: sourceForUrl(url), url } };
