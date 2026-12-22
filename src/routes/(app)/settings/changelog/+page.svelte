@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { byDay, type ChangeKind } from '#lib/changelog/entries.ts';
+	import { onMount, untrack } from 'svelte';
+	import { byDay, newestSeen, unseen, type ChangeKind } from '#lib/changelog/entries.ts';
 	import { whatsNew } from '#lib/changelog/seen.svelte.ts';
 	import { SHIPPED, SHIPPED_ANCHORS } from '#lib/changelog/shipped.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -30,7 +30,15 @@
 
 	// Opening the page marks everything seen, on all the member's devices; what was new stays
 	// stamped for this visit, so it is clear what came in.
-	let fresh = $state<ReadonlySet<string>>(new Set());
+	// From the account first, on the server too, so the stamps come with the page
+	// rather than pushing it down once it runs; then with what this device knows.
+	let fresh = $state<ReadonlySet<string>>(
+		new Set(
+			untrack(() =>
+				unseen(SHIPPED_ANCHORS, newestSeen(SHIPPED_ANCHORS, [data.profile.changelog_seen]))
+			)
+		)
+	);
 	onMount(() => {
 		fresh = new Set(whatsNew.open(SHIPPED_ANCHORS, data.profile.changelog_seen));
 	});
@@ -52,13 +60,20 @@
 					<p class="changelog-meta">
 						<span class="badge">{kindLabel[entry.kind]()}</span>
 						{#if fresh.has(entry.anchor)}
-							<span class="stamp new">{m.changelog_new()}</span>
+							<!-- Read out with the name instead, where moving by headings finds it. -->
+							<span class="stamp new" aria-hidden="true">{m.changelog_new()}</span>
 						{/if}
 					</p>
-					<h3>{entry.name}</h3>
-					<p class="changelog-lead">{entry.lead}</p>
+					<h3>
+						{#if fresh.has(entry.anchor)}
+							<span class="visually-hidden">{m.changelog_new()}:</span>
+						{/if}
+						<!-- Entries are in Swedish whatever the app's language (spec 7.16). -->
+						<span lang="sv">{entry.name}</span>
+					</h3>
+					<p class="changelog-lead" lang="sv">{entry.lead}</p>
 					{#each entry.rest as paragraph, i (i)}
-						<p>{paragraph}</p>
+						<p lang="sv">{paragraph}</p>
 					{/each}
 				</li>
 			{/each}
@@ -77,7 +92,7 @@
 	}
 
 	.changelog-day h2 {
-		font-size: 1.1rem;
+		font-size: 1.2rem;
 		margin-bottom: 0.5rem;
 	}
 
@@ -86,13 +101,14 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
+		/* A long word in large text breaks instead of widening the page. */
+		grid-template-columns: minmax(0, 1fr);
+		overflow-wrap: anywhere;
 		gap: 0.75rem;
 	}
 
 	.changelog-entry {
 		margin: 0;
-		/* A link to an entry lands under the pinned tabs, not behind them. */
-		scroll-margin-top: calc(var(--app-tabs-height) + 1.5rem);
 	}
 
 	.changelog-entry:target {
@@ -104,12 +120,11 @@
 		flex-wrap: wrap;
 		gap: 0.4rem;
 		align-items: center;
-		margin: 0 0 0.35rem;
 	}
 
 	.changelog-entry h3 {
 		margin: 0 0 0.35rem;
-		font-size: 1.15rem;
+		font-size: 1.2rem;
 	}
 
 	.changelog-entry p {
@@ -118,7 +133,7 @@
 	}
 
 	.changelog-entry .changelog-meta {
-		margin-top: 0;
+		margin: 0 0 0.5rem;
 	}
 
 	.changelog-lead {
