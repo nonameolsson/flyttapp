@@ -193,6 +193,16 @@ describe('reminderPayloads', () => {
 		expect(en.title).toBe('Last day to apply is today');
 	});
 
+	it('leads to the checklist on the day of the viewing', () => {
+		const url = (viewing_at: string) => {
+			const viewing = listing({ status: 'viewing_booked', viewing_at });
+			const due = dueReminders({ preferences, listings: [viewing] }, now);
+			return reminderPayloads(due, { preferences, language: 'sv' }, now)[0].url;
+		};
+		expect(url('2027-01-15T13:00:00Z')).toBe('/listings/listing-1/viewing');
+		expect(url('2027-01-16T07:30:00Z')).toBe('/listings/listing-1');
+	});
+
 	it('gives the viewing time in the member time zone', () => {
 		const viewing = listing({ status: 'viewing_booked', viewing_at: '2027-01-16T13:00:00Z' });
 		const due = dueReminders(

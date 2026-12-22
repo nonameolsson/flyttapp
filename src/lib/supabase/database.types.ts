@@ -856,6 +856,40 @@ export type Database = {
 					}
 				];
 			};
+			/** The household's shared checklist and questions for a viewing (spec 7.15). */
+			viewing_check: {
+				Row: {
+					listing_id: string;
+					household_id: string;
+					kind: 'check' | 'question';
+					/** A key from CHECK_ITEMS, or the item's own text. */
+					item: string;
+					done: boolean;
+					mark: 'good' | 'fair' | 'poor' | null;
+					answer: string | null;
+					created_at: string;
+					updated_by: string | null;
+					updated_at: string;
+				};
+				Insert: {
+					listing_id: string;
+					kind?: 'check' | 'question';
+					item: string;
+					done?: boolean;
+					mark?: 'good' | 'fair' | 'poor' | null;
+					answer?: string | null;
+				};
+				Update: { done?: boolean; mark?: 'good' | 'fair' | 'poor' | null; answer?: string | null };
+				Relationships: [
+					{
+						foreignKeyName: 'viewing_check_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
 			queue_reminder: {
 				Row: {
 					id: string;

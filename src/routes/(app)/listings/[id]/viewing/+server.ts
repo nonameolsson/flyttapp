@@ -1,0 +1,32 @@
+import { error, json } from '@sveltejs/kit';
+import { loadViewingState, saveViewingChange } from '#lib/server/viewing.ts';
+import { parseViewingChange } from '#lib/viewing.ts';
+import type { RequestHandler } from './$types';
+
+/**
+ * The checklist and notes as they are now, for the page to follow the other member's phone,
+ * and one change at a time from the page's queue (issue #193, spec 7.15). Not
+ * a form action: the page saves again by itself when the connection is back.
+ */
+export const GET: RequestHandler = async ({ locals, params }) => {
+	const state = await loadViewingState(locals.supabase, params.id);
+	if (!state) error(500, 'failed');
+	return json(state, { headers: { 'cache-control': 'private, no-store' } });
+};
+
+export const POST: RequestHandler = async ({ request, locals, params }) => {
+	if (!locals.user) error(401, 'Not signed in');
+	const parsed = parseViewingChange(await request.json().catch(() => null));
+	// The page shows why, and keeps the text for the member to change.
+	if (!parsed.ok) return json({ problem: parsed.problem }, { status: 422 });
+	const saved = await saveViewingChange(
+		locals.supabase,
+		{ userId: locals.user.id },
+		params.id,
+		parsed.change
+	);
+	if (saved === 'failed') error(500, 'failed');
+	if (saved !== 'saved') return json({ theirs: saved.theirs }, { status: 409 });
+	// Null when only the reading failed: the page keeps what it shows.
+	return json({ state: await loadViewingState(locals.supabase, params.id) });
+};
