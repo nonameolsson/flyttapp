@@ -1454,6 +1454,14 @@
 					{m.ask_send()}
 				</a>
 			{/if}
+			<!-- Also for a phone: a note on a door is added where it hangs. -->
+			<a
+				class="chip phone-ask"
+				href={resolve('/(app)/listings/new')}
+				aria-label={m.feed_add_listing()}
+			>
+				{m.feed_add_short()}
+			</a>
 			{#if visible.length > 0}
 				<!-- Read out when a toggle or filter changes what the list shows. -->
 				<span class="count-text" role="status">{countText}</span>
@@ -1625,12 +1633,5 @@
 				{@render coupon(item)}
 			{/each}
 		</ul>
-	{/if}
-	<!-- On a phone the header's buttons are gone; adding a listing by hand is
-	     rare, so it waits at the end of the list. -->
-	{#if !viewEmpty}
-		<p class="phone-actions">
-			<a class="button secondary" href={resolve('/(app)/listings/new')}>{m.feed_add_listing()}</a>
-		</p>
 	{/if}
 {/if}
