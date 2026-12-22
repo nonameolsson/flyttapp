@@ -882,6 +882,12 @@
 					</div>
 				</dl>
 			</div>
+			{#if listing.description}
+				<div class="part">
+					<h3 class="visually-hidden">{m.listing_description_title()}</h3>
+					<p class="description" lang={listingLang}>{listing.description}</p>
+				</div>
+			{/if}
 			<div class="part place">
 				<h3>{m.listing_map_title()}</h3>
 				{#if pin.features.length > 0}
@@ -930,19 +936,14 @@
 					<p class="warning small" role="status">{m.error_generic()}</p>
 				{/await}
 			</div>
-			{#if listing.description}
-				<div class="part">
-					<h3 class="visually-hidden">{m.listing_description_title()}</h3>
-					<p class="description" lang={listingLang}>{listing.description}</p>
-				</div>
-			{/if}
 			{#if listing.lat !== null && listing.lng !== null}
 				<div class="part area">
 					<h3>{m.area_title()}</h3>
 					<AboutArea
-						listingId={listing.id}
 						lat={listing.lat}
 						lng={listing.lng}
+						saved={listing.facing}
+						detected={data.facingInText}
 						profile={data.surroundings}
 					/>
 				</div>

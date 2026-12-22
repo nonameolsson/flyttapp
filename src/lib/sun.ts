@@ -19,6 +19,11 @@ function facingDegrees(facing: Facing): number {
 	return FACINGS.indexOf(facing) * 45;
 }
 
+/** Lower than this, the sun is behind whatever stands on the horizon. */
+const MIN_ELEVATION = 3;
+/** Farther to the side than this, the sun only grazes the wall. */
+const MAX_TURN = 75;
+
 const RAD = Math.PI / 180;
 const DAY_MS = 86_400_000;
 /** Noon UTC on 1 January 2000, which the formulas count days from. */
@@ -66,8 +71,8 @@ export type SunMonth = (typeof SUN_DAYS)[number]['month'];
 
 export type SunDay = {
 	month: SunMonth;
-	/** To the nearest half hour. */
-	hours: number;
+	/** Added up from the windows. */
+	minutes: number;
 	/** ISO times, to the nearest quarter of an hour. */
 	windows: { from: string; to: string }[];
 };
@@ -86,7 +91,7 @@ export function possibleSun(lat: number, lng: number, facing: Facing): SunDay[] 
 		for (let at = start; at <= start + DAY_MS; at += STEP_MS) {
 			const sun = sunPosition(at, lat, lng);
 			const turn = Math.abs(((sun.azimuth - wall + 540) % 360) - 180);
-			const lit = sun.elevation > 0 && turn < 90 && at < start + DAY_MS;
+			const lit = sun.elevation >= MIN_ELEVATION && turn <= MAX_TURN && at < start + DAY_MS;
 			if (lit) from ??= at;
 			else if (from !== null) {
 				windows.push({ from, to: at });
@@ -101,11 +106,51 @@ export function possibleSun(lat: number, lng: number, facing: Facing): SunDay[] 
 		const total = shown.reduce((sum, window) => sum + window.to - window.from, 0);
 		return {
 			month,
-			hours: Math.round(total / 1_800_000) / 2,
+			minutes: total / 60_000,
 			windows: shown.map((window) => ({
 				from: new Date(window.from).toISOString(),
 				to: new Date(window.to).toISOString()
 			}))
 		};
 	});
+}
+
+const WAY =
+	'(?:(?:syd|nord)[-\\s]?(?:väst(?:er)?|öst(?:er)?|ost)|söder|syd|norr|nord|väst(?:er)?|öst(?:er)?)';
+const JOIN = '\\s*(?:-\\s*)?(?:och|samt|eller|/|,|&|till)\\s*(?:mot\\s+)?';
+const WAY_EN = '(?:(?:north|south)[-\\s]?(?:west|east)|north|south|west|east)';
+const JOIN_EN = '\\s*(?:-\\s*)?(?:and|or|/|,|&|to)\\s*';
+const START = '(?<!\\p{L})';
+const END = '(?!\\p{L})';
+const OUTDOORS = '(?:balkong|uteplats|terrass|altan|loggia)\\p{L}*';
+
+/**
+ * How a listing says it: "sydvästläge", "söderbalkong", "västervänd uteplats",
+ * "balkong mot sydväst", "south-facing balcony", "balcony facing west". With
+ * two ways joined ("söder- och västerläge") both are caught.
+ */
+const FACING_PATTERNS = [
+	`${START}(?:(${WAY})${JOIN})?(${WAY})(?:läge\\p{L}*|vän[dt]\\p{L}*|balkong\\p{L}*)`,
+	`${START}${OUTDOORS}[^.!?\\n]{0,40}?\\s(?:mot|åt)\\s+(${WAY})(?:${JOIN}(${WAY}))?${END}`,
+	`${START}(?:(${WAY_EN})${JOIN_EN})?(${WAY_EN})[-\\s]facing${END}`,
+	`${START}(?:balcony|terrace|patio)[^.!?\\n]{0,40}?\\sfacing\\s+(${WAY_EN})(?:${JOIN_EN}(${WAY_EN}))?${END}`
+].map((pattern) => new RegExp(pattern, 'giu'));
+
+function toFacing(words: string): Facing {
+	const text = words.toLowerCase();
+	const northSouth = /^(syd|söder|south)/.test(text) ? 's' : /^(nor)/.test(text) ? 'n' : '';
+	const eastWest = /(väst|west)/.test(text) ? 'w' : /(öst|ost|east)/.test(text) ? 'e' : '';
+	return `${northSouth}${eastWest}` as Facing;
+}
+
+/**
+ * The way the balcony faces when the listing's text says it plainly. Null when
+ * it says nothing, or more than one way: the member then picks.
+ */
+export function detectFacing(text: string): Facing | null {
+	const found = new Set<Facing>();
+	for (const pattern of FACING_PATTERNS)
+		for (const [, ...ways] of text.matchAll(pattern))
+			for (const way of ways) if (way) found.add(toFacing(way));
+	return found.size === 1 ? [...found][0] : null;
 }

@@ -230,7 +230,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   computes travel times before alerts.
 - `src/lib/surroundings.ts`: about the area (spec 7.18, issue #198): the
   Overpass query, what is saved per place and `areaProfile()`, the distances
-  from one home; `src/lib/sun.ts` computes possible sun hours (pure), and
+  from one home; `src/lib/sun.ts` computes possible sun hours and
+  reads which way the balcony faces from the listing's text (pure; a member's
+  own pick is `listing.facing`, `set_listing_facing()`), and
   `src/lib/surroundings/AboutArea.svelte` shows both on the listing page.
   `src/lib/server/surroundings.ts` looks places up, a few per hourly run
   (`runSurroundings()`) or when a listing's page lacks its own, into

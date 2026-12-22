@@ -30,6 +30,8 @@ type Point = [number, number];
 export type MapFeature = {
 	kind: SurroundingKind;
 	name: string | null;
+	/** A road's number ("9", "E 22"), shown when it has no name. */
+	ref?: string;
 	lines: Point[][];
 };
 
@@ -186,8 +188,11 @@ export function chooseFeatures(
 		const lines = shapeOf(element);
 		const metres = metresTo(center, lines);
 		if (!Number.isFinite(metres)) continue;
-		const name = (tags.name ?? tags.brand ?? tags.ref ?? '').trim().slice(0, 100) || null;
-		byKind.set(kind, [...(byKind.get(kind) ?? []), { feature: { kind, name, lines }, metres }]);
+		const name = (tags.name ?? tags.brand ?? '').trim().slice(0, 100) || null;
+		// Several numbers on one stretch come as "9;11": the first is the main one.
+		const ref = kind === 'road' ? tags.ref?.split(';')[0].trim().slice(0, 20) : undefined;
+		const feature: MapFeature = { kind, name, ...(ref && { ref }), lines };
+		byKind.set(kind, [...(byKind.get(kind) ?? []), { feature, metres }]);
 	}
 	return [...CLOSE_BY_KINDS, ...NOISE_KINDS].flatMap((kind) => {
 		const found = (byKind.get(kind) ?? []).sort((a, b) => a.metres - b.metres);
@@ -204,6 +209,7 @@ export function chooseFeatures(
 export type Nearest<K extends SurroundingKind = SurroundingKind> = {
 	kind: K;
 	name: string | null;
+	ref?: string;
 	metres: number;
 };
 
@@ -214,14 +220,14 @@ export type AreaProfile = {
 	noise: Nearest<NoiseKind>[];
 };
 
-/** The lines the page shows, also while the map data is on its way. */
+/** The lines the page shows, everyday needs first, also while the map data is on its way. */
 export const CLOSE_BY_LINES: CloseByKind[][] = [
-	['preschool'],
-	['school'],
 	['grocery'],
+	['bus'],
 	['pharmacy'],
 	['park', 'beach'],
-	['bus']
+	['preschool'],
+	['school']
 ];
 
 /** What is close to one home, measured from its own position. */
@@ -236,7 +242,7 @@ export function areaProfile(
 			if (!kind) continue;
 			const metres = metresTo(home, feature.lines);
 			if (metres <= within && metres < (best?.metres ?? Infinity))
-				best = { kind, name: feature.name, metres };
+				best = { kind, name: feature.name, ...(feature.ref && { ref: feature.ref }), metres };
 		}
 		return best;
 	};
@@ -246,6 +252,16 @@ export function areaProfile(
 			(kind) => nearest([kind], kind === 'bar' ? BAR_RADIUS_M : NOISE_RADIUS_M) ?? []
 		)
 	};
+}
+
+/** What the part opens with: what could decide it, then the shop and the bus. */
+export function highlights(area: AreaProfile): Nearest[] {
+	return [
+		...area.noise.filter(({ kind }) => kind !== 'bar'),
+		...area.closeBy.flatMap(({ nearest }) =>
+			nearest && (nearest.kind === 'grocery' || nearest.kind === 'bus') ? [nearest] : []
+		)
+	];
 }
 
 /** Metres as they are read: to the nearest ten, and kilometres with a decimal from 1,000. */

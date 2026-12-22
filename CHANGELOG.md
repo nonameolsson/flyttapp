@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Se på bostadens sida vad som finns nära, vad som kan höras och när solen når balkongen.
 
-Under Om området står avståndet fågelvägen till närmaste förskola, skola, mataffär, apotek, park eller strand och busshållplats, och om en större väg, järnväg eller bar ligger nära. Välj åt vilket håll balkongen eller fönstren vetter, så ser du möjliga soltimmar i mars, juni och december. Uppgifterna kommer från OpenStreetMap, som kan sakna saker, och de påverkar inte poängen.
+Under Om området står avståndet fågelvägen till närmaste matbutik, busshållplats, apotek, park eller strand, förskola och skola, och om en större väg, järnväg eller bar ligger nära. Du ser också möjliga soltimmar i mars, juni och december. Står det i annonsen åt vilket håll balkongen vetter är det redan ifyllt, annars väljer du själv, och valet gäller för er båda. Uppgifterna kommer från OpenStreetMap, som kan sakna saker, och de påverkar inte poängen.
 
 Spec: 7.18.
 

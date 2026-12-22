@@ -1,69 +1,110 @@
 <script lang="ts">
-	// About the area (spec 7.18): what is close to the home, what may be noisy
-	// nearby, and when the sun can reach a wall that faces a way the member
-	// picks. The sun needs only the position, so it shows without map data.
-	import { formatNumber, formatTime } from '#lib/listings/labels.ts';
+	// About the area (spec 7.18): first what could decide it, then when the sun
+	// can reach the balcony, what is close to the home and what may be noisy
+	// nearby. The sun needs only the position, so it shows without map data.
+	import { enhance } from '$app/forms';
+	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
+	import SaveState from '#lib/autosave/SaveState.svelte';
+	import { formatTime } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { FACINGS, isFacing, possibleSun, SUN_TIME_ZONE, type Facing } from '#lib/sun.ts';
+	import { FACINGS, possibleSun, SUN_TIME_ZONE, type Facing } from '#lib/sun.ts';
 	import {
 		CLOSE_BY_LINES,
 		CLOSE_BY_RADIUS_M,
+		highlights,
 		NOISE_RADIUS_M,
-		type AreaProfile
+		type AreaProfile,
+		type Nearest
 	} from '#lib/surroundings.ts';
-	import { distanceText, facingLabel, kindLabel, lineLabel, monthLabel } from './labels.ts';
+	import {
+		distanceText,
+		facingLabel,
+		highlightTexts,
+		kindLabel,
+		lineLabel,
+		monthLabel,
+		nameText,
+		sunText
+	} from './labels.ts';
 
 	type Props = {
-		listingId: string;
 		lat: number;
 		lng: number;
+		/** The way the household has picked, and the way the listing's text says. */
+		saved: Facing | null;
+		detected: Facing | null;
 		/** Null when the map data could not be had. */
 		profile: Promise<AreaProfile | null>;
 	};
 
-	let { listingId, lat, lng, profile }: Props = $props();
+	let { lat, lng, saved, detected, profile }: Props = $props();
 
 	const NOISE_SERVICE = 'https://www.trafikverket.se/buller-fastighet';
 
-	// The way the balcony faces is remembered on this device, per home.
-	let storageKey = $derived(`facing:${listingId}`);
-	// Read after the page is up, so the server and the browser render the same first.
-	// eslint-disable-next-line svelte/prefer-writable-derived -- see above
-	let facing = $state<Facing | ''>('');
+	const save = new Autosave({ refresh: false });
+	let facing = $derived<Facing | ''>(saved ?? '');
+	// Not picked: what the listing says counts.
+	let wall = $derived(facing || detected);
+	let sun = $derived(wall ? possibleSun(lat, lng, wall) : null);
+
+	/** Undefined while it loads. */
+	let area = $state.raw<AreaProfile | null | undefined>(undefined);
 	$effect(() => {
-		facing = readFacing(storageKey);
+		let current = true;
+		area = undefined;
+		profile.then(
+			(answer) => current && (area = answer),
+			() => current && (area = null)
+		);
+		return () => (current = false);
 	});
-	let sun = $derived(facing ? possibleSun(lat, lng, facing) : null);
 
-	function readFacing(key: string): Facing | '' {
-		try {
-			const saved = localStorage.getItem(key);
-			return isFacing(saved) ? saved : '';
-		} catch {
-			return '';
-		}
-	}
-
-	function rememberFacing() {
-		try {
-			if (facing) localStorage.setItem(storageKey, facing);
-			else localStorage.removeItem(storageKey);
-		} catch {
-			// Private browsing: the choice lasts as long as the page.
-		}
-	}
+	let top = $derived(area ? highlightTexts(highlights(area)) : []);
+	let found = $derived(area ? area.closeBy.flatMap(({ nearest }) => nearest ?? []) : []);
+	let missing = $derived(
+		area ? area.closeBy.flatMap(({ kinds, nearest }) => (nearest ? [] : lineLabel(kinds))) : []
+	);
+	/** "Apotek, park eller strand" */
+	let missingText = $derived(
+		missing.map((label, i) => (i === 0 ? label : label.toLowerCase())).join(', ')
+	);
 </script>
 
-<h4>{m.area_sun_title()}</h4>
-<label>
-	{m.area_sun_facing()}
-	<select bind:value={facing} onchange={rememberFacing}>
-		<option value="">{m.area_sun_pick()}</option>
-		{#each FACINGS as way (way)}
-			<option value={way}>{facingLabel[way]()}</option>
-		{/each}
-	</select>
-</label>
+<!-- One element for all three states, so a screen reader hears the answer arrive. -->
+<p class="top" class:muted={!area} role="status">
+	{#if area === undefined}
+		{m.area_loading()}
+	{:else if area === null}
+		{m.area_unavailable()}
+	{:else if top.length > 0}
+		{#each top as text, i (text)}{i > 0 ? ' ' : ''}<span>
+				{i < top.length - 1 ? `${text} ·` : text}
+			</span>{/each}
+	{:else}
+		{m.area_noise_none({ distance: distanceText(NOISE_RADIUS_M) })}
+	{/if}
+</p>
+
+<div class="head">
+	<h4>{m.area_sun_title()}</h4>
+	<SaveState {save} idle="" />
+</div>
+<form method="POST" action="?/facing" use:enhance={save.submit} {@attach save.form}>
+	<label>
+		{m.area_sun_facing()}
+		<select name="facing" bind:value={facing}>
+			<option value="">
+				{detected
+					? m.area_sun_from_listing({ direction: facingLabel[detected]() })
+					: m.area_sun_pick()}
+			</option>
+			{#each FACINGS as way (way)}
+				<option value={way}>{facingLabel[way]()}</option>
+			{/each}
+		</select>
+	</label>
+	<noscript><button type="submit">{m.status_save()}</button></noscript>
+</form>
 <div aria-live="polite">
 	{#if sun}
 		<table>
@@ -90,7 +131,7 @@
 							{/if}
 						</th>
 						{#if day.windows.length > 0}
-							<td>{m.area_sun_hours({ hours: formatNumber(day.hours) })}</td>
+							<td>{sunText(day.minutes)}</td>
 						{:else}
 							<td class="quiet">{m.area_sun_none()}</td>
 						{/if}
@@ -102,93 +143,92 @@
 </div>
 <p class="muted small">{m.area_sun_hint()}</p>
 
-{#snippet closeBy(lines: AreaProfile['closeBy'], loading: boolean)}
-	<h4>{m.area_close_title()}</h4>
-	<table aria-hidden={loading}>
-		<thead class="visually-hidden">
-			<tr>
-				<th scope="col">{m.area_col_place()}</th>
-				<th scope="col">{m.area_col_distance()}</th>
-			</tr>
-		</thead>
-		<tbody>
-			{#each lines as { kinds, nearest } (kinds[0])}
-				<tr>
-					<th scope="row">
-						{nearest ? kindLabel[nearest.kind]() : lineLabel(kinds)}
-						{#if nearest?.name}
-							<span class="detail">{nearest.name}</span>
-						{:else if loading}
-							<!-- Most lines get a name: hold its place, so the page does not jump. -->
-							<span class="detail">&nbsp;</span>
-						{/if}
-					</th>
-					<td>
-						{#if nearest}
-							{distanceText(nearest.metres)}
-						{:else if !loading}
-							<span class="badge muted">{m.area_none_on_map()}</span>
-						{/if}
-					</td>
-				</tr>
-			{/each}
-		</tbody>
-	</table>
+{#snippet head()}
+	<thead class="visually-hidden">
+		<tr>
+			<th scope="col">{m.area_col_place()}</th>
+			<th scope="col">{m.area_col_distance()}</th>
+		</tr>
+	</thead>
 {/snippet}
 
-{#await profile}
-	{@render closeBy(
-		CLOSE_BY_LINES.map((kinds) => ({ kinds, nearest: null })),
-		true
-	)}
-	<div class="wait">
-		<p class="muted small" role="status">{m.area_loading()}</p>
-	</div>
-{:then area}
-	{#if area}
-		{@render closeBy(area.closeBy, false)}
-		<p class="muted small">
-			{m.area_close_hint({ distance: distanceText(CLOSE_BY_RADIUS_M) })}
-		</p>
+{#snippet row(place: Nearest)}
+	{@const name = nameText(place)}
+	<tr>
+		<th scope="row">
+			{kindLabel[place.kind]()}
+			{#if name}<span class="detail">{name}</span>{/if}
+		</th>
+		<td>{distanceText(place.metres)}</td>
+	</tr>
+{/snippet}
 
-		<h4>{m.area_noise_title()}</h4>
-		{#if area.noise.length > 0}
-			<ul>
-				{#each area.noise as source (source.kind)}
-					<li>
-						{m.area_noise_away({
-							what: kindLabel[source.kind](),
-							distance: distanceText(source.metres)
-						})}
-						{#if source.name}<span class="muted small">{source.name}</span>{/if}
-					</li>
+{#if area}
+	<h4>{m.area_close_title()}</h4>
+	<table>
+		{@render head()}
+		<tbody>
+			{#each found as place (place.kind)}
+				{@render row(place)}
+			{/each}
+			{#if missingText}
+				<tr>
+					<th scope="row">{missingText}</th>
+					<td><span class="badge muted">{m.area_none_on_map()}</span></td>
+				</tr>
+			{/if}
+		</tbody>
+	</table>
+	<p class="muted small">
+		{m.area_close_hint({ distance: distanceText(CLOSE_BY_RADIUS_M) })}
+		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
+		<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
+			{m.area_credit()}
+		</a>
+	</p>
+{:else if area === undefined}
+	<!-- Holds the rows' place, so the page does not jump when they arrive. -->
+	<div class="wait" aria-hidden="true">
+		<h4>{m.area_close_title()}</h4>
+		<table>
+			<tbody>
+				{#each CLOSE_BY_LINES as kinds (kinds[0])}
+					<tr>
+						<th scope="row">{lineLabel(kinds)}<span class="detail">&nbsp;</span></th>
+						<td></td>
+					</tr>
 				{/each}
-			</ul>
-		{/if}
-		{#if !area.noise.some((source) => source.kind !== 'bar')}
-			<p>{m.area_noise_none({ distance: distanceText(NOISE_RADIUS_M) })}</p>
-		{/if}
-		<p class="muted small">{m.area_noise_hint()}</p>
-		<ul class="links small">
-			<li>
-				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
-				<a href={NOISE_SERVICE} target="_blank" rel="noopener noreferrer">
-					{m.area_noise_link()} ↗
-				</a>
-			</li>
-			<li>
-				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
-				<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
-					{m.area_credit()}
-				</a>
-			</li>
-		</ul>
-	{:else}
-		<p class="muted small" role="status">{m.area_unavailable()}</p>
+			</tbody>
+		</table>
+	</div>
+{/if}
+
+<h4>{m.area_noise_title()}</h4>
+{#if area}
+	{#if area.noise.length > 0}
+		<table>
+			{@render head()}
+			<tbody>
+				{#each area.noise as place (place.kind)}
+					{@render row(place)}
+				{/each}
+			</tbody>
+		</table>
 	{/if}
-{:catch}
-	<p class="muted small" role="status">{m.area_unavailable()}</p>
-{/await}
+	{#if !area.noise.some(({ kind }) => kind !== 'bar')}
+		<p>{m.area_noise_none({ distance: distanceText(NOISE_RADIUS_M) })}</p>
+	{/if}
+	<p class="muted small">{m.area_noise_hint()}</p>
+{:else if area === undefined}
+	<div class="wait-noise"></div>
+{/if}
+<!-- Needs no map data, so it is there also when the lookup failed. -->
+<p class="small">
+	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
+	<a class="service" href={NOISE_SERVICE} target="_blank" rel="noopener noreferrer">
+		{m.area_noise_link()} ↗
+	</a>
+</p>
 
 <style>
 	h4 {
@@ -196,8 +236,41 @@
 		font-size: 1rem;
 	}
 
-	h4:first-child {
-		margin-top: 0;
+	.top {
+		margin: 0;
+	}
+
+	/* On a phone the answer often takes two lines: hold their place. */
+	@container (max-width: 30rem) {
+		.top {
+			min-height: 3em;
+		}
+	}
+
+	/* The sun's heading, and where its last save stands. */
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		align-items: baseline;
+		column-gap: 1rem;
+	}
+
+	.head :global(.save-status) {
+		margin: 0;
+	}
+
+	.wait-noise {
+		min-height: 6rem;
+	}
+
+	td .badge {
+		white-space: nowrap;
+	}
+
+	/* A place and its distance stay together when they fit on a line. */
+	.top span {
+		display: inline-block;
 	}
 
 	table {
@@ -209,7 +282,7 @@
 	tbody th,
 	tbody td {
 		padding: 0.35rem 0;
-		border-bottom: 1px solid var(--color-keyline);
+		border-bottom: 1px solid var(--color-border);
 		text-align: left;
 		font-weight: normal;
 		vertical-align: baseline;
@@ -219,6 +292,10 @@
 	tbody td {
 		padding-left: 0.75rem;
 		text-align: right;
+	}
+
+	tbody tr:last-child > * {
+		border-bottom: none;
 	}
 
 	.quiet {
@@ -251,27 +328,10 @@
 		}
 	}
 
-	/* About as tall as the hint and the noise lines that follow. */
-	.wait {
-		min-height: 15rem;
-	}
-
-	.links {
-		display: flex;
-		flex-wrap: wrap;
-		column-gap: 1.5rem;
-	}
-
-	.links a {
+	.service {
 		display: inline-flex;
 		align-items: center;
 		min-height: 2.75rem;
-	}
-
-	ul {
-		margin: 0;
-		padding: 0;
-		list-style: none;
 	}
 
 	p {
@@ -280,6 +340,10 @@
 
 	label {
 		max-width: 20rem;
+	}
+
+	select {
+		min-height: 2.75rem;
 	}
 
 	[aria-live] {

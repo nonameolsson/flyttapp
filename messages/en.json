@@ -2120,7 +2120,7 @@
 	"admin_stage_surroundings": "Area data",
 	"area_title": "About the area",
 	"area_loading": "Loading what is nearby …",
-	"area_unavailable": "Map data for the area is not available right now. We try again within an hour or so.",
+	"area_unavailable": "We could not get what is nearby and what you may hear. We will try again later.",
 	"area_close_title": "Close by",
 	"area_col_place": "What",
 	"area_col_distance": "Distance",
@@ -2138,10 +2138,9 @@
 	"area_kind_railway": "Railway or tram line",
 	"area_kind_bar": "Bar or pub",
 	"area_noise_title": "What you may hear",
-	"area_noise_away": "{what} {distance} away",
 	"area_noise_none": "We found no major road or railway within {distance}.",
-	"area_noise_hint": "Distances on the map, not measured noise. The Swedish Transport Administration shows calculated noise along state roads.",
-	"area_noise_link": "Noise at the property (in Swedish)",
+	"area_noise_hint": "Distances on the map, not measured noise.",
+	"area_noise_link": "The Transport Administration's calculated noise along state roads (in Swedish)",
 	"area_credit": "Map data © OpenStreetMap",
 	"area_sun_title": "Sun",
 	"area_sun_facing": "The balcony or windows face",
@@ -2159,7 +2158,8 @@
 	"area_sun_march": "March",
 	"area_sun_june": "June",
 	"area_sun_december": "December",
-	"area_sun_hours": "{hours} h",
+	"area_road_number": "road {number}",
+	"area_sun_from_listing": "{direction} (from the listing)",
 	"area_sun_none": "No sun",
-	"area_sun_hint": "Possible sun on the 21st of March, June and December. Trees and neighbouring buildings are not counted."
+	"area_sun_hint": "On the 21st of the month, not accounting for trees, buildings and roofs around it. Sun that is very low or only grazes the wall is not counted."
 }

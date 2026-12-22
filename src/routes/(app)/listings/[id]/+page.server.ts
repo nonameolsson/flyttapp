@@ -25,6 +25,7 @@ import { saveNote, saveStatus } from '#lib/server/listing-changes.ts';
 import { isDay } from '#lib/listings/reply.ts';
 import { ensureListingSummary, textHash } from '#lib/server/listing-summary.ts';
 import { loadSurroundings } from '#lib/server/surroundings.ts';
+import { detectFacing, isFacing } from '#lib/sun.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
 import type { ListingRedFlag } from '#lib/supabase/database.types.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -166,6 +167,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		},
 		// Streamed: missing travel times are computed first, which can take a moment (spec 7.8).
 		travel: loadListingTravel(locals.supabase, listing),
+		// The way the balcony faces when the listing says so; the member's own pick wins.
+		facingInText: detectFacing(`${listing.title ?? ''}\n${listing.description ?? ''}`),
 		// Streamed: what is around the home (spec 7.18), looked up now if it is missing.
 		surroundings: loadSurroundings(locals.supabase, listing),
 		// Why the AI rated the condition as it did (issue #18), for the breakdown.
@@ -341,6 +344,21 @@ export const actions: Actions = {
 			return fail(500, { lastDayError: true });
 		}
 		return { lastDaySaved: true };
+	},
+
+	/** The way the balcony or windows face (spec 7.18), shared by the household; empty clears it. */
+	facing: async ({ request, locals, params }) => {
+		const facing = formText(await request.formData(), 'facing');
+		if (facing && !isFacing(facing)) return fail(400, { facingError: true });
+		const { error: saveError } = await locals.supabase.rpc('set_listing_facing', {
+			p_listing: params.id,
+			p_facing: isFacing(facing) ? facing : null
+		});
+		if (saveError) {
+			console.error('Saving the facing failed', saveError.message);
+			return fail(500, { facingError: true });
+		}
+		return { facingSaved: true };
 	},
 
 	/** The member's own rating after a viewing (spec 7.15), saved over any earlier one. */

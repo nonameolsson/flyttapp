@@ -76,7 +76,10 @@ describe('loadSurroundings', () => {
 		const fetcher = answer({});
 		const features = [{ kind: 'school', name: null, lines: [[[54.501, 16.5]]] }];
 		const area = await loadSurroundings(saved({ features }), LISTING, fetcher);
-		expect(area!.closeBy[1].nearest!.metres).toBeCloseTo(111, 0);
+		expect(area!.closeBy.find(({ kinds }) => kinds[0] === 'school')!.nearest!.metres).toBeCloseTo(
+			111,
+			0
+		);
 		expect(fetcher).not.toHaveBeenCalled();
 	});
 
@@ -87,7 +90,7 @@ describe('loadSurroundings', () => {
 			LISTING,
 			fetcher
 		);
-		expect(area!.closeBy[1].nearest!.kind).toBe('school');
+		expect(area!.closeBy.find(({ kinds }) => kinds[0] === 'school')!.nearest!.kind).toBe('school');
 	});
 
 	it('does not ask again right after a failure, and never fails the page', async () => {

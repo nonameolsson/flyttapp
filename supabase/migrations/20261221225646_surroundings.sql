@@ -7,8 +7,10 @@
 -- places have a row still hints at where people look, so members cannot read
 -- the table; listing_surroundings() gives them their own listings' rows.
 --
--- Safe to apply while the current app runs: a new table, new functions, and
--- one more stage name allowed in job_run.
+-- Also the way a home's balcony or windows face, which the household shares.
+--
+-- Safe to apply while the current app runs: a new table, a new nullable
+-- column on listing, new functions, and one more stage name allowed in job_run.
 
 create table public.surroundings (
 	-- Thousandths of a degree: 55557 is 55.557.
@@ -109,3 +111,31 @@ alter table public.job_run
 		'places', 'conditions', 'alerts', 'digests', 'reminders', 'queue_reminders',
 		'vacancy_pages', 'prune_notifications', 'summaries', 'surroundings'
 	));
+
+-- The way the balcony or windows face, for the hours of sun: a fact about the
+-- home, so the household shares it. Members cannot edit fetched listings, so it
+-- has its own way in; no source writes it.
+alter table public.listing add column facing text
+	constraint listing_facing_check check (facing in ('n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'));
+
+comment on column public.listing.facing is
+	'The way the balcony or windows face, picked by a member (spec 7.18). Null: not picked; the page then reads it from the listing''s text.';
+
+-- Sets or (with null) clears it on one of the household's own listings.
+create function public.set_listing_facing(p_listing uuid, p_facing text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+	update public.listing set facing = p_facing
+		where id = p_listing and household_id = private.current_household_id();
+	if not found then
+		raise exception 'listing_not_found';
+	end if;
+end;
+$$;
+
+revoke all on function public.set_listing_facing(uuid, text) from public, anon;
+grant execute on function public.set_listing_facing(uuid, text) to authenticated;

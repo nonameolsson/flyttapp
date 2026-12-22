@@ -90,7 +90,28 @@ select test.assert_raises(
 select test.assert_raises(
 	'select * from public.pending_surroundings()', 'permission denied', 'members cannot list places'
 );
+-- The way the balcony faces is the household's.
+select public.set_listing_facing('00000000-0000-0000-0000-0000000f9111', 'sw');
+select test.assert(
+	(select facing = 'sw' from public.listing where id = '00000000-0000-0000-0000-0000000f9111'),
+	'a member sets the way the balcony faces'
+);
+select test.assert_raises(
+	$$select public.set_listing_facing('00000000-0000-0000-0000-0000000f9111', 'up')$$,
+	'listing_facing_check',
+	'only the eight directions'
+);
+select public.set_listing_facing('00000000-0000-0000-0000-0000000f9111', null);
+select test.assert(
+	(select facing is null from public.listing where id = '00000000-0000-0000-0000-0000000f9111'),
+	'and clears it'
+);
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000f92"}', false);
+select test.assert_raises(
+	$$select public.set_listing_facing('00000000-0000-0000-0000-0000000f9111', 'n')$$,
+	'listing_not_found',
+	'another household cannot set it'
+);
 select test.assert(
 	(select count(*) = 0 from public.listing_surroundings('00000000-0000-0000-0000-0000000f9111')),
 	'another household''s listing gives nothing'
@@ -102,6 +123,11 @@ select test.assert_raises(
 	$$select * from public.listing_surroundings('00000000-0000-0000-0000-0000000f9111')$$,
 	'permission denied',
 	'signed-out visitors cannot call it'
+);
+select test.assert_raises(
+	$$select public.set_listing_facing('00000000-0000-0000-0000-0000000f9111', 'n')$$,
+	'permission denied',
+	'signed-out visitors cannot set the way it faces'
 );
 reset role;
 

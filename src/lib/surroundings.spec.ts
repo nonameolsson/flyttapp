@@ -3,6 +3,7 @@ import {
 	areaProfile,
 	cellCenter,
 	chooseFeatures,
+	highlights,
 	metresTo,
 	roundDistance,
 	surroundingsQuery,
@@ -111,13 +112,29 @@ describe('areaProfile', () => {
 			node({ amenity: 'pub' }, 130)
 		];
 		expect(profileOf(elements).noise).toEqual([
-			{ kind: 'road', name: '999', metres: expect.closeTo(40, 0) as number }
+			{ kind: 'road', name: null, ref: '999', metres: expect.closeTo(40, 0) as number }
 		]);
 	});
 
 	it('leaves out roads and tracks in tunnels', () => {
 		const tunnel = way({ railway: 'rail', tunnel: 'yes' }, [20, -50], [20, 50]);
 		expect(profileOf([tunnel]).noise).toEqual([]);
+	});
+});
+
+describe('highlights', () => {
+	it('opens with what may be heard, then the shop and the bus', () => {
+		const elements = [
+			node({ amenity: 'school' }, 100),
+			node({ highway: 'bus_stop', ref: 'A' }, 120),
+			node({ shop: 'supermarket' }, 340),
+			node({ amenity: 'pub' }, 50),
+			way({ highway: 'primary' }, [40, -50], [40, 50])
+		];
+		const places = highlights(profileOf(elements));
+		expect(places.map(({ kind }) => kind)).toEqual(['road', 'grocery', 'bus']);
+		// Only a road goes by its number.
+		expect(places[2]).toEqual({ kind: 'bus', name: null, metres: expect.any(Number) as number });
 	});
 });
 

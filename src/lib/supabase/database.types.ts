@@ -3,6 +3,7 @@
 // regenerate with `npx supabase gen types typescript --local` once a local
 // stack is running, and keep the file in step with new migrations.
 import type { JobRunRow } from '#lib/job-runs.ts';
+import type { Facing } from '#lib/sun.ts';
 import type { MapFeature } from '#lib/surroundings.ts';
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
@@ -438,6 +439,8 @@ export type Database = {
 					removed_by_admin_at: string | null;
 					/** When a member confirmed closes_at from the landlord's reply; a fetch then keeps it. */
 					closes_at_confirmed_at: string | null;
+					/** The way the balcony or windows face, picked by a member (spec 7.18). */
+					facing: Facing | null;
 				};
 				Insert: ListingFields & { created_by: string };
 				Update: Partial<ListingFields>;
@@ -1139,6 +1142,11 @@ export type Database = {
 			/** The last application day a member confirmed from the landlord's reply (spec 7.3). */
 			set_listing_last_day: {
 				Args: { p_listing: string; p_day: string };
+				Returns: undefined;
+			};
+			/** Sets or clears the way a home's balcony or windows face (spec 7.18). */
+			set_listing_facing: {
+				Args: { p_listing: string; p_facing: Facing | null };
 				Returns: undefined;
 			};
 			/** Takes back the caller's own latest status change, within ten minutes (spec 7.3). */
