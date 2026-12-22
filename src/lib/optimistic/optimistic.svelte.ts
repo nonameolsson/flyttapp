@@ -1,18 +1,25 @@
 import { tick } from 'svelte';
-import type { SubmitFunction } from '$app/forms';
+import { enhance, type SubmitFunction } from '$app/forms';
 import { m } from '#lib/paraglide/messages.js';
 import { fresh } from './fresh.ts';
 
 type Layer<T> = { keys: readonly string[]; apply: (value: T) => T };
 
 /** What the slip in the (app) layout says when a change was taken back. */
-let failure = $state.raw<{ text: string } | null>(null);
+type Failure = {
+	text: string;
+	/** Sends the same change again. */
+	retry?: () => void;
+	/** What the change was about; a newer change to the same thing replaces the message. */
+	keys?: readonly string[];
+};
+let failure = $state.raw<Failure | null>(null);
 export const saveFailure = {
 	get current() {
 		return failure;
 	},
-	show(text: string) {
-		failure = { text };
+	show(text: string, more: Omit<Failure, 'text'> = {}) {
+		failure = { text, ...more };
 	},
 	clear() {
 		failure = null;
@@ -48,9 +55,33 @@ type SubmitOptions<T> = {
 	onfailed?: () => void;
 	/** What the slip says when the change is taken back; null when the page says it itself. */
 	failed?: (() => string) | null;
+	/**
+	 * The slip also offers to send the change again. For a change that is only
+	 * its form's fields, not one whose input goes back into the form.
+	 */
+	retry?: boolean;
 	/** Another handler that also follows the request, such as an Autosave's. */
 	with?: SubmitFunction;
 };
+
+/** Sends the fields of an earlier form again; the form itself may be gone from the page. */
+function resend(action: URL, fields: [string, string][], submit: SubmitFunction) {
+	const form = document.createElement('form');
+	form.method = 'POST';
+	form.action = action.href;
+	form.hidden = true;
+	for (const [name, value] of fields) {
+		const input = document.createElement('input');
+		input.type = 'hidden';
+		input.name = name;
+		input.value = value;
+		form.append(input);
+	}
+	document.body.append(form);
+	enhance(form, submit);
+	form.requestSubmit();
+	form.remove();
+}
 
 /**
  * Shows a change at the tap and saves it in the background (spec 7.3).
@@ -93,6 +124,12 @@ export class Optimistic<T> {
 	submit(options: SubmitOptions<T>): SubmitFunction {
 		return async (input) => {
 			const keys = typeof options.key === 'string' ? [options.key] : [...options.key];
+			// Read before `before` may change them.
+			const fields = [...input.formData].filter(
+				(field): field is [string, string] => typeof field[1] === 'string'
+			);
+			// An old "Try again" must not undo what the member has done since.
+			if (failure?.keys?.some((key) => keys.includes(key))) failure = null;
 			options.onstart?.();
 			const layer: Layer<T> = { keys, apply: options.change(input.formData) ?? ((v) => v) };
 			this.#layers = [...this.#layers, layer];
@@ -136,7 +173,13 @@ export class Optimistic<T> {
 				this.#drop(layer);
 				if (!replaced && result.type !== 'redirect') {
 					options.onfailed?.();
-					if (options.failed !== null) saveFailure.show(options.failed?.() ?? m.save_failed());
+					if (options.failed !== null) {
+						const retry = () => resend(input.action, fields, this.submit(options));
+						saveFailure.show(
+							options.failed?.() ?? m.save_failed(),
+							options.retry ? { retry, keys } : {}
+						);
+					}
 				}
 				done();
 				// Signed out meanwhile: on to the login page.
