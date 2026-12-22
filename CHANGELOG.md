@@ -12,6 +12,14 @@ Högst upp står sidans namn, med en pil tillbaka när du har öppnat något. Pi
 
 Spec: 9.
 
+## 2026-12-22 — Improved — Tydligare inställningar för notiser
+
+Under Inställningar > Notiser ser du direkt om telefonen eller datorn du använder får notiser.
+
+Är de av leder en länk dit du slår på dem. Längst ner står vad du också får notis om, till exempel köer som ska förnyas. Är något fel ifyllt sparas allt annat ändå, och sidan går att läsa med stor text.
+
+Spec: 7.4.
+
 ## 2026-12-22 — Improved — Notiser som stämmer i dag
 
 Listan med notiser visar vad som gäller nu: rätt dag, bostadens gata och hur långt ni har kommit med den.

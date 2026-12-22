@@ -6,6 +6,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import { kept, refocus } from '#lib/optimistic/optimistic.svelte.ts';
+	import DeviceState from '#lib/push/DeviceState.svelte';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import {
 		DIGEST_MODES,
@@ -49,7 +50,7 @@
 	}
 
 	const labels: Record<Field, () => string> = {
-		alert_threshold: () => m.settings_threshold(),
+		alert_threshold: () => (alertsPerHome ? m.settings_threshold() : m.settings_threshold_stamp()),
 		quiet_hours_start: () => m.settings_quiet_start(),
 		quiet_hours_end: () => m.settings_quiet_end(),
 		reminder_hours_before: () => m.settings_reminder_hours(),
@@ -88,11 +89,11 @@
 
 	// Fields in page order, so the error list and focus follow the page.
 	const ORDER: Field[] = [
+		'digest_mode',
+		'digest_time',
 		'alert_threshold',
 		'quiet_hours_start',
 		'quiet_hours_end',
-		'digest_mode',
-		'digest_time',
 		'reminder_hours_before',
 		'reminder_saved_days',
 		'notify_status_changes'
@@ -134,6 +135,16 @@
 		digestMode: current.digest_mode ?? value('digest_mode', prefs.digest_mode),
 		digestTime: current.digest_time ?? value('digest_time', prefs.digest_time.slice(0, 5))
 	});
+
+	// The threshold gives no notification with the digest only, or with alerts turned off.
+	let alertsPerHome = $derived(!prefs.alerts_paused && read_.digestMode !== 'only');
+	let thresholdHint = $derived(
+		prefs.alerts_paused
+			? m.settings_threshold_hint_paused
+			: alertsPerHome
+				? m.settings_threshold_hint
+				: m.settings_threshold_hint_digest
+	);
 
 	// The slip comes into view while a save runs, just after, and while something needs fixing.
 	let saveInView = $derived(
@@ -210,46 +221,10 @@
 	></form>
 
 	<section class="card" id="alerts" aria-label={m.settings_nav_alerts()}>
-		<p class="muted small">
-			{m.settings_alerts_device()}
-			<a href={resolve('/(app)/settings/device')}>{m.settings_alerts_device_link()}</a>
-		</p>
+		<DeviceState />
 
-		<div class="field">
-			<label for="f-alert_threshold">{m.settings_threshold()}</label>
-			<span class="slider-row">
-				<input
-					id="f-alert_threshold"
-					type="range"
-					name="alert_threshold"
-					min="0"
-					max="100"
-					defaultValue={value('alert_threshold', prefs.alert_threshold)}
-					aria-invalid={errors.alert_threshold ? true : undefined}
-					aria-describedby="threshold-hint{errors.alert_threshold ? ' e-alert_threshold' : ''}"
-					form={FORM_ID}
-				/>
-				<output for="f-alert_threshold" class="threshold-output">{read_.threshold ?? '–'}</output>
-			</span>
-			<p class="muted small" id="threshold-hint">
-				{m.settings_threshold_hint({ score: read_.threshold ?? '–' })}
-				<span class="stamp good">{m.listing_strong_match()}</span>
-			</p>
-			{#if errors.alert_threshold}<p class="field-error" id="e-alert_threshold">
-					{errorText('alert_threshold')}
-				</p>{/if}
-		</div>
-
-		<div class="pair">
-			{@render field('quiet_hours_start', prefs.quiet_hours_start.slice(0, 5), { type: 'time' })}
-			{@render field('quiet_hours_end', prefs.quiet_hours_end.slice(0, 5), { type: 'time' })}
-		</div>
-		<p class="muted small">{m.settings_quiet_note()}</p>
-
-		<hr class="perforation" />
-
-		<!-- The daily digest of new listings (spec 7.4). -->
-		<h3 id="digest">{m.settings_digest()}</h3>
+		<!-- New listings (spec 7.4): the digest first, as it decides what the threshold does. -->
+		<h2 id="new-homes">{m.settings_new_homes()}</h2>
 		<fieldset class="field reminder-hours" aria-describedby="digest-hint">
 			<legend id="f-digest_mode">{m.settings_digest_mode()}</legend>
 			<div class="digest-modes">
@@ -277,10 +252,44 @@
 			<input type="hidden" name="digest_time" value={read_.digestTime} form={FORM_ID} />
 		{/if}
 
+		<div class="field">
+			<label for="f-alert_threshold">{labels.alert_threshold()}</label>
+			<span class="slider-row">
+				<input
+					id="f-alert_threshold"
+					type="range"
+					name="alert_threshold"
+					min="0"
+					max="100"
+					defaultValue={value('alert_threshold', prefs.alert_threshold)}
+					aria-invalid={errors.alert_threshold ? true : undefined}
+					aria-describedby="threshold-hint{errors.alert_threshold ? ' e-alert_threshold' : ''}"
+					form={FORM_ID}
+				/>
+				<output for="f-alert_threshold" class="threshold-output">{read_.threshold ?? '–'}</output>
+			</span>
+			<p class="muted small" id="threshold-hint">
+				{thresholdHint({ score: read_.threshold ?? '–' })}
+				<span class="stamp good">{m.listing_strong_match()}</span>
+			</p>
+			{#if errors.alert_threshold}<p class="field-error" id="e-alert_threshold">
+					{errorText('alert_threshold')}
+				</p>{/if}
+		</div>
+
+		<hr class="perforation" />
+
+		<h2 id="quiet">{m.settings_quiet()}</h2>
+		<div class="pair">
+			{@render field('quiet_hours_start', prefs.quiet_hours_start.slice(0, 5), { type: 'time' })}
+			{@render field('quiet_hours_end', prefs.quiet_hours_end.slice(0, 5), { type: 'time' })}
+		</div>
+		<p class="muted small">{m.settings_quiet_note()}</p>
+
 		<hr class="perforation" />
 
 		<!-- Reminders for saved listings and viewings (spec 7.7). -->
-		<h3 id="reminders">{m.settings_reminders()}</h3>
+		<h2 id="reminders">{m.settings_reminders()}</h2>
 		<fieldset
 			class="field reminder-hours"
 			aria-describedby="reminder-hours-hint{errors.reminder_hours_before
@@ -336,7 +345,7 @@
 		<hr class="perforation" />
 
 		<!-- What the other member does (spec 7.4). -->
-		<h3 id="together">{m.settings_together()}</h3>
+		<h2 id="together">{m.settings_together()}</h2>
 		<fieldset class="field reminder-hours" aria-describedby="status-changes-hint">
 			<legend id="f-notify_status_changes">{m.settings_status_changes()}</legend>
 			<div class="digest-modes">
@@ -358,13 +367,33 @@
 					{errorText('notify_status_changes')}
 				</p>{/if}
 		</fieldset>
+
+		<hr class="perforation" />
+
+		<!-- What has no setting here, so nothing that arrives is a surprise. -->
+		<h2 id="also">{m.settings_also()}</h2>
+		<ul class="also">
+			<li>
+				{m.settings_also_queues()}
+				<a href={resolve('/(app)/search/queues')}>{m.settings_also_queues_link()}</a>
+			</li>
+			<li>{m.settings_also_move()}</li>
+			<li>
+				{m.settings_also_landlords()}
+				<a href={resolve('/(app)/search/areas')}>{m.settings_also_landlords_link()}</a>
+			</li>
+			<li>
+				{m.settings_also_household()}
+				<a href={resolve('/(app)/settings/household')}>{m.settings_also_household_link()}</a>
+			</li>
+		</ul>
 	</section>
 
 	<!-- Saving needs no button: the slip comes into view while a save runs or needs a fix. -->
 	<div class="save-bar" class:floating={saveInView}>
 		{#if invalidFields.length}
 			<div class="warning save-errors" role="alert">
-				<p>{m.settings_invalid()}</p>
+				<p>{m.settings_invalid_rest()}</p>
 				<ul>
 					{#each invalidFields as name (name)}
 						<li><a href="#f-{name}">{labels[name]()}</a></li>

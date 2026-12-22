@@ -172,7 +172,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   has passed and what is new since their last one (`pending_digests()`,
   recorded in `digest`), `src/lib/server/digests.ts` sends it after the
   alerts in the hourly run; `src/lib/push/` turns notifications on in the browser and holds the
-  settings page's "This device" card.
+  settings page's "This device" card and the line on Notiser that says whether
+  this device gets any (`DeviceState.svelte`).
 - `src/lib/notifications.ts`, `src/lib/notifications/` and
   `src/routes/(app)/notifications/`: the in-app notification list. Every
   alert and reminder that reaches a device is also saved in the

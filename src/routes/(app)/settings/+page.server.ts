@@ -23,20 +23,24 @@ function typedValues(form: FormData): Record<string, string> {
 }
 
 export const actions: Actions = {
-	/** Alert and reminder settings. The page submits it without reloading. */
+	/**
+	 * Alert and reminder settings. The page submits it without reloading. A field
+	 * that is wrong is sent back; the others are saved all the same.
+	 */
 	save: async ({ request, locals }) => {
 		const form = await request.formData();
 		const parsed = parseAlertForm(form);
-		if (!parsed.ok) return fail(400, { errors: parsed.errors, values: typedValues(form) });
-
-		const { error: saveError } = await locals.supabase
-			.from('user_preferences')
-			.update(parsed.value)
-			.eq('user_id', locals.user!.id);
+		const { error: saveError } = Object.keys(parsed.value).length
+			? await locals.supabase
+					.from('user_preferences')
+					.update(parsed.value)
+					.eq('user_id', locals.user!.id)
+			: { error: null };
 		if (saveError) {
 			console.error('Saving alert settings failed', saveError);
 			return fail(500, { saveFailed: true, values: typedValues(form) });
 		}
+		if (!parsed.ok) return fail(400, { errors: parsed.errors, values: typedValues(form) });
 		return { saved: true };
 	},
 

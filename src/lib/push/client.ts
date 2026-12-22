@@ -30,6 +30,22 @@ export function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
 	return bytes;
 }
 
+/** Where this browser stands with notifications; `not_configured` when the server has no keys. */
+export type PushStatus =
+	'not_configured' | Exclude<PushSupport, 'supported'> | 'denied' | 'off' | 'on';
+
+export async function pushStatus(
+	vapidPublicKey: string | null | undefined
+): Promise<{ status: PushStatus; subscription: PushSubscription | null }> {
+	const none = (status: PushStatus) => ({ status, subscription: null });
+	if (!vapidPublicKey) return none('not_configured');
+	const support = pushSupport();
+	if (support !== 'supported') return none(support);
+	if (Notification.permission === 'denied') return none('denied');
+	const subscription = await currentSubscription();
+	return { status: subscription ? 'on' : 'off', subscription };
+}
+
 async function registration(): Promise<ServiceWorkerRegistration> {
 	return navigator.serviceWorker.ready;
 }
