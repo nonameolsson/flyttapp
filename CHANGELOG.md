@@ -11,6 +11,7 @@ Datumen är dagen funktionen kom till main.
 Det gäller allt du öppnar, till exempel notiser och sökområden. Byter du flik tonar sidan bara över, för flikarna ligger bredvid varandra. Har du valt mindre rörelse i telefonens inställningar tonar alla sidor över utan att röra sig.
 
 Spec: 9.
+
 ## 2026-12-22 — Improved — Nyheter i korthet
 
 Det du inte har läst ligger överst under Nyheter, och äldre nyheter är hopfällda så att sidan går snabbt att titta igenom.
