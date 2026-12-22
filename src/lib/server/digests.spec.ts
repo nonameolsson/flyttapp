@@ -90,7 +90,11 @@ function fakeAdmin(recipients: PendingDigestRecipient[], alreadyClaimed = false)
 		rpc: () => Promise.resolve({ data: recipients, error: null }),
 		from: (table: string) => ({
 			// No condition ratings (issue #18): the keyword rule stands in.
-			select: () => ({ in: () => Promise.resolve({ data: [], error: null }) }),
+			select: () => ({
+				// Two notifications already unread, for the number on the app's icon.
+				eq: () => ({ is: () => Promise.resolve({ count: 2, error: null }) }),
+				in: () => Promise.resolve({ data: [], error: null })
+			}),
 			upsert: (rows: unknown[]) => {
 				writes.push({ table, op: 'upsert', value: rows });
 				return {
