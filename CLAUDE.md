@@ -483,6 +483,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   It calls `reloadPage()` (`src/lib/instant/instant.ts`), which asks the server
   first and hands the answer to SvelteKit's own reload: `refreshAll()` without
   an answer replaces the page with the error page.
+- `src/lib/zoom/`: the installed app's pages do not zoom (spec 9). The rule is
+  `touch-action` in `src/app.css`; `page-zoom.ts` adds iPhone's gesture event and
+  the way back from an enlarged page. A dialog that should enlarge gets
+  `data-zoomable`, as the photo viewer has.
 - `src/service-worker/`: PWA service worker; `static/manifest.webmanifest`.
   Keeps the app's own files (this version's and the one before), never pages
   or data.

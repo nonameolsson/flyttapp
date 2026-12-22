@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Fixed — Appen zoomar inte längre av misstag
+
+I den installerade appen behåller sidorna sin storlek när du råkar nypa med två fingrar.
+
+Foton i helskärm och kartan går fortfarande att förstora. Vill du ha större text följer appen telefonens egen textstorlek. Öppnar du Flyttapp i webbläsaren kan du zooma som vanligt.
+
+Spec: 9.
+
 ## 2026-12-22 — Added — Notis när en sparad bostad ändras
 
 Du får en notis när en bostad ni har sparat får ny hyra eller nya datum, eller annonseras igen efter att ha varit borta.

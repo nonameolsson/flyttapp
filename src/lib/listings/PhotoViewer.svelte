@@ -11,6 +11,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { dev } from '$app/env';
 	import { largeImage, thumbnail, viewerSide } from '#lib/listings/images.ts';
+	import { resetPageSize } from '#lib/zoom/page-zoom.ts';
 	import { closesOnRelease, isVerticalDrag, SWIPE_HINT_KEY, wasTap } from '#lib/listings/viewer.ts';
 
 	let {
@@ -122,6 +123,8 @@
 	}
 
 	function onDialogClose() {
+		// The page behind has its own size, whatever the photo was enlarged to.
+		resetPageSize();
 		drag = null;
 		// The hint shows once; closing must not leave it to replay on the next open.
 		hint = false;
@@ -270,6 +273,7 @@
 <dialog
 	bind:this={dialog}
 	class="viewer"
+	data-zoomable
 	aria-label={m.listing_photos_title({ title })}
 	onkeydown={onKeydown}
 	onclick={onClick}
