@@ -1,8 +1,8 @@
 <script lang="ts">
 	// A listing's photos at full size: the strip on the listing page opens
 	// this over the whole screen. Swipe or use the arrows to page through;
-	// drag down, Escape, the phone's back gesture or the close button to go
-	// back to the page. The native dialog keeps focus inside and gives Escape
+	// double tap or pinch to look closer; drag down, Escape, the phone's back
+	// gesture or the close button to go back to the page. The native dialog keeps focus inside and gives Escape
 	// for free; a shallow history entry makes "back" close the photos instead
 	// of leaving the listing.
 	//
@@ -11,19 +11,33 @@
 	// has closed, and focus and taps are back on the page, while its last picture
 	// fades (`display` and `overlay` in the transition below).
 	import { tick, untrack, type Snippet } from 'svelte';
+	import { on } from 'svelte/events';
 	import { pushState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 	import { dev } from '$app/env';
 	import { largeImage, thumbnail, viewerSide } from '#lib/listings/images.ts';
 	import { AS_FULL, asSmall, seenPart } from '#lib/listings/photo-flight.ts';
+	import {
+		DOUBLE_TAP_SCALE,
+		heldInside,
+		isDoubleTap,
+		WHOLE,
+		zoomAt,
+		type Point,
+		type Tap,
+		type Zoom
+	} from '#lib/listings/photo-zoom.ts';
 	import { isEnlarged, resetPageSize } from '#lib/zoom/page-zoom.ts';
 	import {
 		closesOnRelease,
 		isVerticalDrag,
+		releaseSpeed,
 		SWIPE_HINT_KEY,
 		TAP_SLOP,
-		wasTap
+		traced,
+		wasTap,
+		type Trace
 	} from '#lib/listings/viewer.ts';
 
 	let {
@@ -59,6 +73,8 @@
 	let moved = false;
 	/** Slides are rendered only once the viewer has opened, so nothing large loads before. */
 	let opened = $state(false);
+	/** The photos are on screen right now. */
+	let photosOpen = $state(false);
 	/** The longest side to ask the sources for on this screen. */
 	let side = $state(2000);
 	/** Photos whose larger rendition has loaded: until then the strip's own image shows. */
@@ -67,6 +83,10 @@
 	let smallFailed = $state<Record<string, boolean>>({});
 	/** Photos that could not be loaded at all. */
 	let failed = $state<Record<string, boolean>>({});
+	/** Photos whose final picture has come, or never will. */
+	let settled = $state<Record<string, boolean>>({});
+	/** The photo shown is taking long enough to say so. */
+	let slow = $state(false);
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping only, never rendered
 	const started = new Set<string>();
 
@@ -75,6 +95,19 @@
 	let settling = $state(false);
 	let fingers = 0;
 	let ignoreClick = false;
+	/** The finger's last moments: a quick flick down closes too. */
+	let trail: Trace[] = [];
+
+	/** The photo shown, enlarged in its own place (never the whole page). */
+	let zoom = $state.raw<Zoom>(WHOLE);
+	const enlarged = $derived(zoom.scale > 1);
+	/** Enlarged by a double tap or a key: it glides there. Fingers lead it themselves. */
+	let gliding = $state(false);
+	/** What the fingers (or the mouse) took hold of: the photo as it was, and where. */
+	let grip: { zoom: Zoom; at: Point; spread: number } | null = null;
+	let lastTap: Tap | null = null;
+	/** Where the first finger came down. */
+	let touchedAt: Point | null = null;
 	/**
 	 * The viewer pushed a history entry that "back" should spend on closing it.
 	 * Kept here rather than read from page.state: refreshing the page's data
@@ -117,6 +150,7 @@
 		opened = true;
 		const from = small?.(at);
 		waiting = {};
+		zoom = WHOLE;
 		images.forEach((image, i) => {
 			const picture = small?.(i);
 			if (!picture?.naturalWidth || ready[image]) return;
@@ -126,6 +160,7 @@
 			};
 		});
 		dialog.showModal();
+		photosOpen = true;
 		if (!ownsEntry) {
 			void pushState('', { ...page.state, photoViewer: true });
 			ownsEntry = true;
@@ -149,10 +184,13 @@
 		putBack();
 		lifted = from;
 		from.style.visibility = 'hidden';
+		// For what the page has laid over it, such as the number of photos.
+		from.dataset.lifted = '';
 	}
 
 	function putBack() {
 		lifted?.style.removeProperty('visibility');
+		lifted?.removeAttribute('data-lifted');
 		lifted = undefined;
 	}
 
@@ -300,6 +338,7 @@
 	}
 
 	function onDialogClose() {
+		photosOpen = false;
 		const gone = shown !== undefined && !ids?.includes(shown) ? shown : undefined;
 		const still = swipedBack || gone !== undefined || isEnlarged(window.visualViewport?.scale);
 		swipedBack = false;
@@ -309,6 +348,7 @@
 		// The page behind has its own size, whatever the photo was enlarged to.
 		resetPageSize();
 		drag = null;
+		grip = null;
 		// The hint shows once; closing must not leave it to replay on the next open.
 		hint = false;
 		settling = false;
@@ -322,6 +362,7 @@
 			endFlight();
 			putBack();
 		}
+		zoom = WHOLE;
 	}
 
 	/** What a slide shows: the strip's own small photo until the larger one has loaded. */
@@ -332,12 +373,17 @@
 
 	function onImageError(i: number) {
 		if (shownImage(i) !== images[i] && !ready[images[i]]) smallFailed[images[i]] = true;
-		else failed[images[i]] = true;
+		else {
+			failed[images[i]] = true;
+			// It may only have been the connection.
+			started.delete(images[i]);
+		}
 	}
 
 	/** The final picture is here, or never will be: from now on it has its own size. */
 	function settleSize(image: string) {
 		delete waiting[image];
+		settled[image] = true;
 	}
 
 	function onImageLoad(i: number) {
@@ -357,13 +403,48 @@
 			ready[source] = true;
 			settleSize(source);
 		};
-		image.onerror = () => settleSize(source);
+		image.onerror = () => {
+			settleSize(source);
+			// The next time it comes near, or the connection is back.
+			started.delete(source);
+		};
 		image.src = url;
 	}
 
-	$effect(() => {
-		if (!opened) return;
+	function preloadNear() {
 		for (const i of [index, index + 1, index - 1]) preload(i);
+	}
+
+	$effect(() => {
+		if (opened) preloadNear();
+	});
+
+	/** Another try at a photo that could not be loaded. */
+	function retry(image: string) {
+		delete failed[image];
+		delete smallFailed[image];
+		delete settled[image];
+		preloadNear();
+	}
+
+	/** The connection is back: what failed without it is fetched again. */
+	function onOnline() {
+		if (!dialog?.open) return;
+		for (const image of Object.keys(failed)) retry(image);
+		preloadNear();
+	}
+
+	// A slow connection is said, once it is clear that it is one.
+	const pending = $derived(
+		photosOpen && images[index] !== undefined && !settled[images[index]] && !failed[images[index]]
+			? images[index]
+			: null
+	);
+	$effect(() => {
+		slow = false;
+		if (!pending) return;
+		const timer = setTimeout(() => (slow = true), 3000);
+		return () => clearTimeout(timer);
 	});
 
 	// The household's own photos come and go while they are shown (spec 7.15).
@@ -375,6 +456,7 @@
 			moved = false;
 			if (at < 0) return close();
 			index = at;
+			zoom = WHOLE;
 			track?.scrollTo({ left: at * track.clientWidth, behavior: 'instant' });
 		});
 	});
@@ -382,6 +464,7 @@
 	function go(to: number) {
 		if (!track) return;
 		endFlight();
+		zoom = WHOLE;
 		const next = Math.max(0, Math.min(images.length - 1, to));
 		// Glide to a neighbour; jump straight to the first or last photo
 		// rather than sweeping past every one in between.
@@ -391,11 +474,104 @@
 
 	function onScroll() {
 		if (!track || track.clientWidth === 0) return;
-		index = Math.round(track.scrollLeft / track.clientWidth);
+		const at = Math.round(track.scrollLeft / track.clientWidth);
+		if (at !== index) zoom = WHOLE;
+		index = at;
 		shown = ids?.[index];
 	}
 
+	/** A place on the screen, from the middle of the photo's own. */
+	function fromMiddle(x: number, y: number): Point {
+		const room = track?.getBoundingClientRect();
+		if (!room) return { x: 0, y: 0 };
+		return { x: x - room.left - room.width / 2, y: y - room.top - room.height / 2 };
+	}
+
+	/** Shows the photo at this size, never moved past its own edges. */
+	function setZoom(next: Zoom) {
+		const photo = slideImage(index);
+		if (!photo || !track) return;
+		zoom = heldInside(
+			next,
+			{ width: photo.offsetWidth, height: photo.offsetHeight },
+			{ width: track.clientWidth, height: track.clientHeight }
+		);
+	}
+
+	/** A double tap or a key: closer to this place, or back to the whole photo. */
+	function glideTo(scale: number, at: Point) {
+		if (!slideImage(index)) return;
+		endFlight();
+		hint = false;
+		gliding = !reduceMotion();
+		setZoom(zoomAt(zoom, scale, at));
+	}
+
+	function takeHold(touches: TouchList) {
+		const [a, b] = [touches[0], touches[1] ?? touches[0]];
+		gliding = false;
+		grip = {
+			zoom,
+			at: fromMiddle((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2),
+			spread: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+		};
+	}
+
+	/** The photo follows what holds it: one finger or the mouse moves it, two also size it. */
+	function leadTo(at: Point, spread = 0) {
+		if (!grip) return;
+		const scale = grip.spread > 0 && spread > 0 ? spread / grip.spread : 1;
+		const sized = zoomAt(grip.zoom, grip.zoom.scale * scale, grip.at);
+		setZoom({ ...sized, x: sized.x + at.x - grip.at.x, y: sized.y + at.y - grip.at.y });
+	}
+
+	/**
+	 * Two fingers, and one on an enlarged photo, are the photo's own. Added by
+	 * hand, as it has to be able to stop the browser from scrolling.
+	 */
+	function onTrackTouchMove(event: TouchEvent) {
+		if (!grip || event.touches.length > 2) return;
+		if (event.cancelable) event.preventDefault();
+		const [a, b] = [event.touches[0], event.touches[1] ?? event.touches[0]];
+		leadTo(
+			fromMiddle((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2),
+			Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+		);
+	}
+
+	$effect(() => {
+		if (track) return on(track, 'touchmove', onTrackTouchMove, { passive: false });
+	});
+
+	/** With a mouse, an enlarged photo is dragged around. */
+	let mouseFrom: Point | null = null;
+	function onPointerDown(event: PointerEvent) {
+		if (event.pointerType !== 'mouse' || event.button !== 0 || !enlarged) return;
+		mouseFrom = { x: event.clientX, y: event.clientY };
+		gliding = false;
+		grip = { zoom, at: fromMiddle(event.clientX, event.clientY), spread: 0 };
+		track?.setPointerCapture(event.pointerId);
+	}
+
+	function onPointerMove(event: PointerEvent) {
+		if (mouseFrom) leadTo(fromMiddle(event.clientX, event.clientY));
+	}
+
+	function onPointerUp(event: PointerEvent) {
+		if (!mouseFrom) return;
+		ignoreClick = !wasTap(event.clientX - mouseFrom.x, event.clientY - mouseFrom.y, 1);
+		mouseFrom = null;
+		grip = null;
+	}
+
 	function onKeydown(event: KeyboardEvent) {
+		// As in any picture viewer: + and - size the photo.
+		if (event.key === '+' || event.key === '-') {
+			if (event.ctrlKey || event.metaKey) return;
+			event.preventDefault();
+			const step = event.key === '+' ? 1.5 : 1 / 1.5;
+			return glideTo(zoom.scale * step, { x: 0, y: 0 });
+		}
 		const to = {
 			ArrowRight: index + 1,
 			ArrowLeft: index - 1,
@@ -421,13 +597,25 @@
 	}
 
 	function onTouchStart(event: TouchEvent) {
+		if (event.touches.length === 1) {
+			touchedAt = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+		}
 		fingers = Math.max(fingers, event.touches.length);
-		if (event.touches.length !== 1) {
+		const onPhoto = event.target instanceof Node && track?.contains(event.target);
+		if (onPhoto && (event.touches.length === 2 || (enlarged && event.touches.length === 1))) {
+			if (event.touches.length === 2) endFlight();
+			takeHold(event.touches);
+			drag = null;
+			return;
+		}
+		// The whole page enlarged: moving around in it must never close the photos.
+		if (event.touches.length !== 1 || isEnlarged(window.visualViewport?.scale)) {
 			drag = null;
 			return;
 		}
 		const t = event.touches[0];
 		drag = { x: t.clientX, y: t.clientY, dy: 0, vertical: false };
+		trail = [{ y: t.clientY, at: event.timeStamp }];
 		settling = false;
 	}
 
@@ -449,17 +637,30 @@
 			}
 		} else if (!drag.vertical && Math.abs(dx) > TAP_SLOP) endFlight();
 		if (drag.vertical) drag.dy = Math.max(0, dy);
+		trail = traced(trail, { y: t.clientY, at: event.timeStamp });
 	}
 
 	function onTouchEnd(event: TouchEvent) {
 		const t = event.changedTouches[0];
-		const dx = drag && t ? t.clientX - drag.x : 0;
-		const dy = drag && t ? t.clientY - drag.y : 0;
+		const from = drag ?? touchedAt;
+		const dx = from && t ? t.clientX - from.x : 0;
+		const dy = from && t ? t.clientY - from.y : 0;
 		// A drag or a pinch ends with a click on some browsers: never let it close.
 		ignoreClick = !wasTap(dx, dy, fingers);
-		if (event.touches.length > 0) return;
+		if (event.touches.length > 0) {
+			// One finger is left of two: it goes on moving the photo.
+			if (grip) takeHold(event.touches);
+			return;
+		}
 		fingers = 0;
-		if (drag?.vertical && closesOnRelease(drag.dy, window.innerHeight)) {
+		if (grip) {
+			grip = null;
+			// All but whole again is whole.
+			if (zoom.scale < 1.05) zoom = WHOLE;
+			return;
+		}
+		const speed = releaseSpeed(trail, event.timeStamp);
+		if (drag?.vertical && closesOnRelease(drag.dy, window.innerHeight, speed)) {
 			close();
 			return;
 		}
@@ -474,13 +675,20 @@
 			return;
 		}
 		const target = event.target as HTMLElement;
+		if (enlarged ? track?.contains(target) : target.matches('.slide img')) {
+			const tap = { x: event.clientX, y: event.clientY, at: event.timeStamp };
+			const twice = isDoubleTap(lastTap, tap);
+			lastTap = twice ? null : tap;
+			if (twice) glideTo(enlarged ? 1 : DOUBLE_TAP_SCALE, fromMiddle(tap.x, tap.y));
+			return;
+		}
 		if (target === dialog || target.classList.contains('slide')) close();
 	}
 
 	const pulled = $derived(drag?.vertical ? drag.dy : 0);
 </script>
 
-<svelte:window onpopstate={onPopState} />
+<svelte:window onpopstate={onPopState} ononline={onOnline} />
 
 <dialog
 	bind:this={dialog}
@@ -497,6 +705,7 @@
 	ontouchend={onTouchEnd}
 	ontouchcancel={() => {
 		drag = null;
+		grip = null;
 		fingers = 0;
 	}}
 	style:--pulled={pulled || null}
@@ -528,8 +737,14 @@
 		class="track"
 		class:hint
 		class:settling
+		class:enlarged
 		bind:this={track}
 		onscroll={onScroll}
+		style:--lean={index === images.length - 1 ? '3.5rem' : '-3.5rem'}
+		onpointerdown={onPointerDown}
+		onpointermove={onPointerMove}
+		onpointerup={onPointerUp}
+		onpointercancel={onPointerUp}
 		onanimationend={() => (hint = false)}
 		ontransitionend={() => (settling = false)}
 		tabindex="-1"
@@ -538,7 +753,10 @@
 			{#each images as image, i (ids?.[i] ?? i)}
 				<div class="slide">
 					{#if failed[image]}
-						<p class="missing">{m.listing_photo_failed()}</p>
+						<div class="missing">
+							<p role="status">{m.listing_photo_failed()}</p>
+							<button type="button" onclick={() => retry(image)}>{m.error_retry()}</button>
+						</div>
 					{:else}
 						<img
 							src={shownImage(i)}
@@ -548,6 +766,11 @@
 							referrerpolicy="no-referrer"
 							class:waiting={waiting[image]}
 							class:flown={flying && i === flown}
+							class:gliding={gliding && i === index}
+							style:transform={enlarged && i === index
+								? `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`
+								: null}
+							draggable="false"
 							style:--ratio={waiting[image]?.ratio}
 							style:background-image={waiting[image] &&
 								`url(${JSON.stringify(waiting[image].picture)})`}
@@ -559,6 +782,8 @@
 			{/each}
 		{/if}
 	</div>
+
+	<p class="slow" role="status">{slow ? m.listing_photo_slow() : ''}</p>
 
 	{#if context}
 		<div class="context">{@render context(index)}</div>
@@ -660,6 +885,14 @@
 		transition-duration: 70ms;
 	}
 
+	.ground {
+		transition-delay: 60ms;
+	}
+
+	.viewer[open] .ground {
+		transition-delay: 0s;
+	}
+
 	.viewer[open] :is(.bar, .context, .step) {
 		transition: opacity 120ms ease-out 200ms;
 	}
@@ -673,12 +906,12 @@
 	/* Dragged down: the page comes into view behind the photo, and the keys
 	   leave first, so the page's text never shows through theirs. */
 	.viewer[open].pulling .ground {
-		opacity: calc(1 - var(--pulled) / 500);
+		opacity: calc(1 - max(0, var(--pulled) - 50) / 450);
 		transition: none;
 	}
 
 	.viewer[open].pulling :is(.bar, .context) {
-		opacity: calc(1 - var(--pulled) / 90);
+		opacity: calc(1 - var(--pulled) / 50);
 		transition: none;
 	}
 
@@ -794,8 +1027,27 @@
 		scroll-snap-type: x mandatory;
 		overscroll-behavior-x: contain;
 		scrollbar-width: none;
-		touch-action: pan-x pinch-zoom;
+		touch-action: pan-x;
 		outline: none;
+	}
+
+	/* Enlarged, the photo is moved around in its place and the strip stands still. */
+	.track.enlarged {
+		overflow-x: hidden;
+		touch-action: none;
+		cursor: grab;
+	}
+
+	.track.enlarged:active {
+		cursor: grabbing;
+	}
+
+	.track.enlarged .slide {
+		overflow: clip;
+	}
+
+	.slide img.gliding {
+		transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1);
 	}
 
 	.track::-webkit-scrollbar {
@@ -813,14 +1065,15 @@
 			opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
 	}
 
-	/* The first time on a touch screen: the strip leans to show the next photo. */
-	.track.hint {
+	/* The first time on a touch screen: the photos lean aside, so the edge of the
+	   next one shows (of the one before, on the last). */
+	.track.hint .slide {
 		animation: swipe-hint 900ms cubic-bezier(0.16, 1, 0.3, 1) 350ms;
 	}
 
 	@keyframes swipe-hint {
 		40% {
-			translate: -2.5rem 0;
+			translate: var(--lean) 0;
 		}
 	}
 
@@ -857,10 +1110,35 @@
 		aspect-ratio: var(--ratio);
 	}
 
+	/* A slow connection is said over the foot of the photo. */
+	.slow {
+		position: relative;
+		grid-area: track;
+		align-self: end;
+		justify-self: center;
+		margin: 0 0 1.25rem;
+		padding: 0.35rem 0.75rem;
+		border-radius: var(--radius);
+		background: var(--color-shell);
+		font-size: 0.9rem;
+		pointer-events: none;
+	}
+
+	.slow:empty {
+		visibility: hidden;
+	}
+
+	.viewer:not([open]) .slow,
+	.pulling .slow {
+		visibility: hidden;
+	}
+
 	/* A photo that could not be loaded: a dashed frame that says so. */
 	.missing {
 		display: grid;
-		place-items: center;
+		place-content: center;
+		justify-items: center;
+		gap: 0.75rem;
 		width: min(100%, 24rem);
 		aspect-ratio: 4 / 3;
 		margin: 0;
@@ -873,6 +1151,23 @@
 		letter-spacing: 0.08em;
 		text-align: center;
 		text-transform: uppercase;
+	}
+
+	.missing p {
+		margin: 0;
+	}
+
+	.missing button {
+		justify-self: center;
+		min-height: 2.75rem;
+		background: var(--color-shell);
+		border: 1px solid var(--color-shell-muted);
+		color: var(--color-shell-text);
+	}
+
+	.missing button:focus-visible {
+		outline: 2px solid var(--color-shell-text);
+		outline-offset: 2px;
 	}
 
 	/* The arrows sit over the photo's edges; on a phone the swipe is the
@@ -940,7 +1235,7 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.track.hint {
+		.track.hint .slide {
 			animation: none;
 		}
 

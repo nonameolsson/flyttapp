@@ -299,7 +299,7 @@
 	let gallery: HTMLDivElement | undefined = $state();
 
 	/** Saving from the photo viewer: failed when it was shown and then taken back. */
-	let photoSave = $state<'idle' | 'failed' | 'saved'>('idle');
+	let photoSave = $state<'idle' | 'failed' | 'saved' | 'hidden'>('idle');
 
 	function openPhotos(at: number) {
 		photosOpen = true;
@@ -676,19 +676,38 @@
 	};
 
 	/** Hide and Show again. */
-	function hideSubmit(hide: boolean): SubmitFunction {
+	function hideSubmit(
+		hide: boolean,
+		hooks: { onstart?: () => void; onfailed?: () => void } = {}
+	): SubmitFunction {
 		return (input) => {
 			if (sameTap()) return input.cancel();
 			const answer = listingChanges.submit({
 				key: listing.id,
 				change: () => setHidden(hide, data.userId),
-				onstart: () => (notice = hide ? { kind: 'hidden' } : null),
+				onstart: () => {
+					notice = hide ? { kind: 'hidden' } : null;
+					hooks.onstart?.();
+				},
 				onfailed: () => {
 					if (notice?.kind === 'hidden') notice = null;
+					hooks.onfailed?.();
 				},
-				failed: failedText()
+				failed: hooks.onfailed ? null : failedText()
 			})(input);
 			void focusTag('hide');
+			return answer;
+		};
+	}
+
+	/** Hide and Show again on the open photos, which say themselves how it went. */
+	function hideOnPhotos(hide: boolean): SubmitFunction {
+		return (input) => {
+			const answer = hideSubmit(hide, {
+				onstart: () => (photoSave = hide ? 'hidden' : 'idle'),
+				onfailed: () => (photoSave = 'failed')
+			})(input);
+			void refocus(() => document.querySelector<HTMLElement>('.photo-hide button'));
 			return answer;
 		};
 	}
@@ -1302,49 +1321,76 @@
 							<span aria-hidden="true">{result.score}</span>
 							<span class="visually-hidden">{m.listing_photo_score({ score: result.score })},</span>
 						</span>
-						{#if listing.rent_sek != null}
-							<!-- "8 450 kr" fits beside the address; a screen reader hears the month too. -->
-							<span class="photo-tag-rent">
-								<span aria-hidden="true">{formatAmount(listing.rent_sek)}</span>
-								<span class="visually-hidden">{formatRent(listing.rent_sek)},</span>
+						<span class="photo-tag-text">
+							{#if listing.rent_sek != null}
+								<!-- "8 450 kr" fits beside the address; a screen reader hears the month too. -->
+								<span class="photo-tag-rent">
+									<span aria-hidden="true">{formatAmount(listing.rent_sek)}</span>
+									<span class="visually-hidden">{formatRent(listing.rent_sek)},</span>
+								</span>
+							{/if}
+							<span class="photo-tag-name">{listingName(listing)}</span>
+						</span>
+					</p>
+					<div class="photo-acts">
+						{#if current.hidden}
+							<span class="stamp status photo-status" role="status">{m.ask_card_hidden()}</span>
+							<form
+								method="POST"
+								action="?/unhide"
+								class="photo-hide"
+								use:enhance={hideOnPhotos(false)}
+							>
+								<button type="submit" class="link">
+									{photoSave === 'hidden' ? m.feed_undo() : m.feed_show_again()}
+								</button>
+							</form>
+						{:else if selectedStatus === 'new'}
+							<!-- Hide at the far end from Save, as on the tag. -->
+							<form
+								method="POST"
+								action="?/hide"
+								class="photo-hide"
+								use:enhance={hideOnPhotos(true)}
+							>
+								<button type="submit" class="link">{m.feed_hide()}</button>
+							</form>
+							<form
+								method="POST"
+								action="?/status"
+								class="photo-save"
+								use:enhance={statusSubmit('tag', {
+									onstart: () => {
+										photoSave = 'saved';
+										glow.lightUp();
+									},
+									// Said here: the slip is under the photos.
+									onfailed: () => {
+										photoSave = 'failed';
+										void refocus(() => document.querySelector<HTMLElement>('.photo-save button'));
+									}
+								})}
+							>
+								<input type="hidden" name="status" value="saved" />
+								<button type="submit" class="save-button">
+									<svg viewBox="0 0 12 16" aria-hidden="true">
+										<path d="M1 1h10v14l-5-4-5 4z" />
+									</svg>
+									{m.feed_save()}
+								</button>
+							</form>
+						{:else}
+							<!-- Saved here, the stamp lands: the header's lamp is under the photos. -->
+							<span
+								class="stamp status photo-status"
+								class:ended={selectedStatus === 'rejected' || selectedStatus === 'declined'}
+								class:land={photoSave === 'saved'}
+								role="status"
+							>
+								{statusLabel[selectedStatus]()}
 							</span>
 						{/if}
-						<span class="photo-tag-name">{listingName(listing)}</span>
-					</p>
-					{#if selectedStatus === 'new'}
-						<form
-							method="POST"
-							action="?/status"
-							class="photo-save"
-							use:enhance={statusSubmit('tag', {
-								onstart: () => {
-									photoSave = 'saved';
-									glow.lightUp();
-								},
-								// Said here: the slip is under the photos.
-								onfailed: () => {
-									photoSave = 'failed';
-									void refocus(() => document.querySelector<HTMLElement>('.photo-save button'));
-								}
-							})}
-						>
-							<input type="hidden" name="status" value="saved" />
-							<button type="submit" class="save-button">
-								<svg viewBox="0 0 12 16" aria-hidden="true"><path d="M1 1h10v14l-5-4-5 4z" /></svg>
-								{m.feed_save()}
-							</button>
-						</form>
-					{:else}
-						<!-- Saved here, the stamp lands: the header's lamp is under the photos. -->
-						<span
-							class="stamp status photo-status"
-							class:ended={selectedStatus === 'rejected' || selectedStatus === 'declined'}
-							class:land={photoSave === 'saved'}
-							role="status"
-						>
-							{statusLabel[selectedStatus]()}
-						</span>
-					{/if}
+					</div>
 					{#if photoSave === 'failed'}
 						<p class="warning photo-save-failed" role="alert">{m.listing_photo_save_failed()}</p>
 					{/if}
@@ -2292,6 +2338,16 @@
 		text-transform: uppercase;
 	}
 
+	/* It goes with the photo it lies on, and comes back once that is home. */
+	.photo-count {
+		transition: opacity 120ms ease-out;
+	}
+
+	.photo:has(:global(img[data-lifted])) .photo-count {
+		opacity: 0;
+		transition-duration: 70ms;
+	}
+
 	.photo-count-n {
 		font-family: var(--font-carbon);
 		font-size: 0.9rem;
@@ -2312,7 +2368,7 @@
 
 	/* In the photo viewer: a paper tag on the shell, the score in carbon on
 	   paper (as on the key tag), the rent and the street sign beside it.
-	   The tag takes what Save leaves, and a long address ends in an ellipsis. */
+	   The tag takes what the buttons leave, and a long address gets two lines. */
 	/* As tall as Save, so the photo stays put when Save becomes a stamp. */
 	.photo-context {
 		min-height: 2.75rem;
@@ -2324,9 +2380,9 @@
 	}
 
 	/* Room for the score, the rent and the start of the address; with less than
-	   that beside it (large text), Save goes below. */
+	   that beside it (large text), Hide and Save go below. */
 	.photo-tag {
-		flex: 1 1 11rem;
+		flex: 1 1 14rem;
 		max-width: max-content;
 		position: relative;
 		display: flex;
@@ -2354,6 +2410,14 @@
 		color: var(--color-carbon);
 	}
 
+	/* With large text the address goes below the rent. */
+	.photo-tag-text {
+		display: flex;
+		flex-wrap: wrap;
+		align-content: center;
+		min-width: 0;
+	}
+
 	/* The rent stays whole; the address gives way first. */
 	.photo-tag-rent {
 		align-self: center;
@@ -2367,6 +2431,7 @@
 	}
 
 	.photo-tag-name {
+		flex: 1 1 6rem;
 		align-self: center;
 		min-width: 0;
 		padding: 0.25rem min(0.6rem, 3vw);
@@ -2374,10 +2439,55 @@
 		font-family: var(--font-label);
 		font-size: 0.95rem;
 		font-weight: 700;
+		line-height: 1.2;
 		letter-spacing: 0.04em;
-		text-overflow: ellipsis;
+		overflow-wrap: break-word;
 		text-transform: uppercase;
-		white-space: nowrap;
+		/* Two lines, so the street number is there too. */
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+	}
+
+	/* What can be done with the home. On a phone always a row of its own, so the
+	   photo keeps its size whatever stands here. */
+	.photo-acts {
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 0.5rem min(1rem, 3vw);
+		min-height: 2.75rem;
+	}
+
+	@media (max-width: 40rem) {
+		.photo-acts {
+			flex: 1 0 100%;
+		}
+
+		.photo-hide {
+			margin-right: auto;
+		}
+	}
+
+	.photo-hide {
+		order: -1;
+		flex: none;
+		margin-block: 0;
+	}
+
+	.photo-hide button {
+		min-width: 2.75rem;
+		min-height: 2.75rem;
+		padding-inline: 0.4rem;
+		color: var(--color-shell-text);
+		font-family: var(--font-label);
+		font-size: 0.9rem;
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		text-decoration: none;
+		text-transform: uppercase;
 	}
 
 	/* A form carries a bottom margin everywhere else; here it would lift Save

@@ -190,6 +190,7 @@
 	"listing_photo_next": "Nästa bild",
 	"listing_photo_position": "Bild {n} av {total}",
 	"listing_photo_failed": "Bilden gick inte att hämta",
+	"listing_photo_slow": "Bilden hämtas. Det går långsamt just nu.",
 	"listing_photos_one": "bild",
 	"listing_photos_many": "bilder",
 	"listing_no_photos": "Inga bilder",

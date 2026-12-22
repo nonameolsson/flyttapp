@@ -29,6 +29,8 @@
 	let opener: HTMLElement | undefined;
 	/** The last photo, removed here: the viewer closes as for any photo that is gone. */
 	let removedHere: string | undefined;
+	/** A photo was removed since the viewer opened: from then on its undo has a row. */
+	let undoRow = $state(false);
 	/** The other member removed the photo being looked at. */
 	let gone = $state(false);
 
@@ -36,6 +38,7 @@
 		const at = photos.findIndex((photo) => photo.id === id);
 		if (at < 0) return;
 		gone = false;
+		undoRow = false;
 		opener = from;
 		viewer?.open(at);
 	}
@@ -47,6 +50,7 @@
 		const next = photos[at + 1] ?? photos[at - 1];
 		if (next) viewer?.follow(next.id);
 		else removedHere = photo.id;
+		undoRow = true;
 		onremove?.(photo.id);
 	}
 
@@ -86,6 +90,14 @@
 	{#snippet context(index: number)}
 		{@const photo = photos[index]}
 		{#if photo}
+			{#if onremove}
+				<div class="undo" class:kept={undoRow} role="status">
+					{#if removed}
+						<span>{m.viewing_photo_removed()}</span>
+						<button type="button" class="link" onclick={undo}>{m.feed_undo()}</button>
+					{/if}
+				</div>
+			{/if}
 			<div class="context">
 				<p>{photo.caption}</p>
 				{#if onremove}
@@ -94,14 +106,6 @@
 					</button>
 				{/if}
 			</div>
-			{#if onremove}
-				<div class="undo" role="status">
-					{#if removed}
-						<span>{m.viewing_photo_removed()}</span>
-						<button type="button" class="link" onclick={undo}>{m.feed_undo()}</button>
-					{/if}
-				</div>
-			{/if}
 		{/if}
 	{/snippet}
 </PhotoViewer>
@@ -129,9 +133,13 @@
 		margin: 0;
 	}
 
-	/* The space is there from the start: the button above must not move under a thumb. */
+	/* Above the button, which must not move under a thumb; the row stays until
+	   the photos are closed, so the photo keeps its size. */
 	.undo {
 		justify-content: flex-start;
+	}
+
+	.undo.kept {
 		min-height: 2.75rem;
 	}
 
