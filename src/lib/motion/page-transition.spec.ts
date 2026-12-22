@@ -16,7 +16,7 @@ const wishes = page('/(app)/search', '/search');
 const places = page('/(app)/search/places', '/search/places');
 const areas = page('/(app)/search/areas', '/search/areas');
 const area = page('/(app)/search/areas/[id]', '/search/areas/b', '/search/areas');
-const costs = page('/(app)/finances/costs', '/finances/costs');
+const costs = page('/(app)/finances/summary', '/finances/summary');
 const alerts = page('/(app)/settings', '/settings');
 
 const admin = page('/(app)/admin', '/admin');

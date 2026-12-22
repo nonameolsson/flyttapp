@@ -9,5 +9,7 @@ import type { RequestHandler } from './$types';
 export const GET: RequestHandler = ({ params, url }) => {
 	const target = movedHouseholdPath(params.rest);
 	if (target === null) error(404, 'Not found');
-	redirect(308, `${target}${url.search}`);
+	// The query string goes before a part of the page (`#templates`).
+	const [path, part] = target.split('#');
+	redirect(308, `${path}${url.search}${part ? `#${part}` : ''}`);
 };

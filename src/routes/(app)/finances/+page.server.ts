@@ -1,27 +1,28 @@
 import { error, fail } from '@sveltejs/kit';
-import { linkState, parseFinanceForm, parseIntroForm } from '#lib/finance/finance.ts';
+import { parseHouseholdSizeForm } from '#lib/contact.ts';
+import { parseFinanceForm } from '#lib/finance/finance.ts';
 import { parseCheckForm } from '#lib/finance/readiness.ts';
 import { formText } from '#lib/form.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { saveCosts } from '#lib/server/money.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	// Row-level security limits every query to this household. No await parent():
 	// it would wait for the layout's queries before these could start.
-	const [members, finances, links, checks] = await Promise.all([
+	const [members, finances, checks] = await Promise.all([
 		locals.supabase.from('profile').select('id, email, display_name').order('created_at'),
 		locals.supabase.from('finance_profile').select('*'),
-		locals.supabase.from('share_link').select('expires_at, revoked_at'),
 		locals.supabase.from('application_check').select('*')
 	]);
-	if (members.error || finances.error || links.error) error(500, 'Finances could not be loaded');
+	if (members.error || finances.error) error(500, 'Finances could not be loaded');
 	// The checklist is a help: without it the card shows every item as missing.
 	if (checks.error) console.error('Loading the checklist failed', checks.error.message);
 
 	return {
 		members: members.data,
 		finances: finances.data,
-		checks: checks.data ?? [],
-		activeLinks: links.data.filter((link) => linkState(link) === 'active').length
+		checks: checks.data ?? []
 	};
 };
 
@@ -90,32 +91,31 @@ export const actions: Actions = {
 		return { member, saved: true };
 	},
 
-	/** The household's short introduction for landlords. */
-	intro: async ({ request, locals }) => {
+	/** The income rule the rent is compared with (spec 7.5). */
+	multiple: async ({ request, locals }) =>
+		saveCosts(locals.supabase, locals.user!.id, await request.formData()),
+
+	/** Adults and children who will live in the home, for the landlord summary (spec 7.5). */
+	size: async ({ request, locals }) => {
 		const form = await request.formData();
-		const parsed = parseIntroForm(form);
+		const [{ data: profile }, { count }] = await Promise.all([
+			locals.supabase.from('profile').select('household_id').eq('id', locals.user!.id).single(),
+			locals.supabase.from('profile').select('id', { count: 'exact', head: true })
+		]);
+		if (!count) return fail(500, { sizeError: m.error_generic() });
+		const parsed = parseHouseholdSizeForm(form, count);
 		if (!parsed.ok) {
-			return fail(400, {
-				introProblem: parsed.problem,
-				introValue: formText(form, 'summary_intro')
-			});
+			return fail(400, { sizeError: m.household_size_invalid(), sizeWrong: parsed.wrong });
 		}
-		const { data: profile } = await locals.supabase
-			.from('profile')
-			.select('household_id')
-			.eq('id', locals.user!.id)
-			.single();
+
 		const { error: saveError } = await locals.supabase
 			.from('household')
-			.update({ summary_intro: parsed.value })
+			.update(parsed.value)
 			.eq('id', profile?.household_id ?? '');
 		if (saveError) {
-			console.error('Saving the introduction failed', saveError.code, saveError.message);
-			return fail(500, {
-				introProblem: 'failed' as const,
-				introValue: formText(form, 'summary_intro')
-			});
+			console.error('Saving the household size failed', saveError.code, saveError.message);
+			return fail(500, { sizeError: m.error_generic() });
 		}
-		return { introSaved: true };
+		return { sizeSaved: true };
 	}
 };

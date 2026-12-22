@@ -10,10 +10,6 @@
 	margin: 1.25rem 0 0.5rem;
 }
 
-.ticket-action {
-	margin: 0.6rem 0 0.1rem;
-}
-
 /* Fieldsets that group fields inside a card, without a second frame */
 fieldset.plain {
 	border: none;
@@ -45,13 +41,13 @@ fieldset.plain legend {
 	margin-top: 0.25rem;
 }
 
-/* The incomes page: a tag on top, then a sheet per member and a sheet for
-   landlords, in one column beside the Ekonomi section menu. */
+/* The "About you" page: the checklist, a sheet per member and one for the
+   household, in one column beside the Ekonomi section menu. */
 
 .finance-page {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	grid-template-areas: 'head' 'ready' 'tag' 'members' 'landlord';
+	grid-template-areas: 'head' 'ready' 'members' 'household' 'next';
 	row-gap: 1.25rem;
 }
 
@@ -67,18 +63,19 @@ fieldset.plain legend {
 	margin: 0;
 }
 
-.finance-tag {
-	grid-area: tag;
-}
-
 .finance-page .members {
 	grid-area: members;
 	display: grid;
 	gap: 0.75rem;
 }
 
-.finance-page .landlord {
-	grid-area: landlord;
+.finance-page .household {
+	grid-area: household;
+}
+
+.finance-page .next {
+	grid-area: next;
+	margin: 0;
 }
 
 /* A group: its name over its sheets; parts inside are torn apart by perforations */
@@ -89,8 +86,17 @@ fieldset.plain legend {
 	color: var(--color-muted);
 }
 
-.finance-page .landlord h2 {
+.finance-page .household h2 {
 	margin-bottom: 0.45rem;
+}
+
+.finance-page .household form.part {
+	display: grid;
+	gap: 0.75rem;
+}
+
+.finance-page .household form.part > * {
+	margin-block: 0;
 }
 
 .finance-page .never-note {
@@ -150,7 +156,7 @@ fieldset.plain legend {
 	margin: 0;
 }
 
-.finance-page :is(h3, .roster-name).email {
+.finance-page h3.email {
 	font-family: var(--font-body);
 	text-transform: none;
 	letter-spacing: 0;
@@ -320,160 +326,6 @@ fieldset.plain legend {
 	display: grid;
 	gap: 0.75rem;
 	padding-top: 0.25rem;
-}
-
-.finance-page form.part > .save-row {
-	margin-top: 0.5rem;
-}
-
-.links-count {
-	font-family: var(--font-label);
-	font-weight: 700;
-	letter-spacing: 0.04em;
-}
-
-.links-part p {
-	margin: 0;
-}
-
-.links-manage a {
-	display: inline-flex;
-	align-items: center;
-	min-height: 2.75rem;
-	font-weight: 500;
-}
-
-/* The tag's totals: three ruled boxes; the savings take a row of their own
-   when the tag is narrow */
-.finance-facts {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	margin: 0.5rem 0 0;
-	border: 1px solid var(--color-keyline);
-	border-radius: var(--radius);
-}
-
-.finance-facts div {
-	padding: 0.2rem 0.5rem 0.3rem;
-	min-width: 0;
-}
-
-.finance-facts div:nth-child(1) {
-	border-right: 1px solid var(--color-keyline);
-}
-
-.finance-facts div:nth-child(3) {
-	grid-column: 1 / -1;
-	border-top: 1px solid var(--color-keyline);
-}
-
-.finance-facts dt {
-	display: block;
-}
-
-.finance-facts dd {
-	margin: 0;
-	font-family: var(--font-carbon);
-	font-weight: 700;
-	font-size: 1.1rem;
-	color: var(--color-carbon);
-	font-variant-numeric: tabular-nums;
-	white-space: nowrap;
-}
-
-.finance-facts div.missing dd {
-	display: inline-block;
-	font-family: var(--font-label);
-	font-size: 0.8rem;
-	letter-spacing: 0.08em;
-	color: var(--color-muted);
-	border: 1px dashed var(--color-border);
-	border-radius: var(--radius);
-	padding: 0 0.4rem;
-	margin-top: 0.1rem;
-}
-
-@media (min-width: 30rem) {
-	.finance-facts {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-	}
-
-	.finance-facts div:nth-child(2) {
-		border-right: 1px solid var(--color-keyline);
-	}
-
-	.finance-facts div:nth-child(3) {
-		grid-column: auto;
-		border-top: none;
-	}
-}
-
-/* Each member on one line: name, income, and what is missing or their job */
-.roster {
-	list-style: none;
-	margin: 0.6rem 0 0;
-	padding: 0;
-}
-
-.roster li {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	grid-template-areas: 'name income' 'state state';
-	align-items: baseline;
-	gap: 0 0.75rem;
-	margin: 0;
-	padding: 0.35rem 0 0.45rem;
-	border-bottom: 1px solid var(--color-border);
-}
-
-.roster-name {
-	grid-area: name;
-	display: inline-flex;
-	align-items: center;
-	min-height: 2rem;
-	font-family: var(--font-label);
-	font-size: 1.05rem;
-	font-weight: 700;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
-	color: inherit;
-	min-width: 0;
-}
-
-.roster-income {
-	grid-area: income;
-	white-space: nowrap;
-}
-
-.roster-income .small {
-	margin-left: 0.2rem;
-}
-
-.roster-state {
-	grid-area: state;
-	min-width: 0;
-}
-
-.roster-state .badge {
-	font-size: 0.75rem;
-	white-space: normal;
-}
-
-@media (min-width: 36rem) {
-	.roster li {
-		grid-template-columns: minmax(6rem, auto) minmax(0, 1fr) auto;
-		grid-template-areas: 'name state income';
-	}
-}
-
-.finance-tag .ticket-action {
-	margin-top: 0.75rem;
-}
-
-@media (min-width: 64rem) {
-	.member-switch {
-		display: none;
-	}
 }
 
 /* Summary options */
@@ -813,15 +665,6 @@ main.shared {
 }
 
 .summary-section .summary-note {
-	margin: 0;
-}
-
-.summary-actions form {
-	margin: 0;
-}
-
-.summary-actions .preset-state {
-	align-self: center;
 	margin: 0;
 }
 

@@ -32,19 +32,11 @@ const PAGES: Record<ChangePage, () => { href: string; name: string }> = {
 	}),
 	'/finances': () => ({
 		href: resolve('/(app)/finances'),
-		name: under(m.nav_finances(), m.finances_nav_incomes())
-	}),
-	'/finances/costs': () => ({
-		href: resolve('/(app)/finances/costs'),
-		name: under(m.nav_finances(), m.finances_nav_costs())
+		name: under(m.nav_finances(), m.finances_nav_about())
 	}),
 	'/finances/summary': () => ({
 		href: resolve('/(app)/finances/summary'),
-		name: under(m.nav_finances(), m.finances_nav_summary())
-	}),
-	'/finances/templates': () => ({
-		href: resolve('/(app)/finances/templates'),
-		name: under(m.nav_finances(), m.finances_nav_templates())
+		name: under(m.nav_finances(), m.finances_nav_application())
 	}),
 	'/settings': () => ({
 		href: resolve('/(app)/settings'),

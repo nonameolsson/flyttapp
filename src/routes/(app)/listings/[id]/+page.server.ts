@@ -1,6 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { detectDeposit, detectIncluded } from '#lib/costs.ts';
-import { loadMoney } from '#lib/server/money.ts';
+import { loadMoney, saveCosts } from '#lib/server/money.ts';
 import { loadListingTravel } from '#lib/server/places.ts';
 import {
 	currentStatus,
@@ -276,6 +276,10 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 };
 
 export const actions: Actions = {
+	/** The household's estimates, adjusted beside the costs; they apply to every home (spec 7.2, 7.5). */
+	costs: async ({ request, locals }) =>
+		saveCosts(locals.supabase, locals.user!.id, await request.formData()),
+
 	status: async ({ request, locals, params, url }) => {
 		const [{ data: preferences }, { data: history }] = await Promise.all([
 			locals.supabase

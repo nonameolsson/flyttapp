@@ -4,6 +4,7 @@ import {
 	DEFAULT_SUMMARY_FIELDS,
 	financeGaps,
 	hasPersonnummer,
+	housingReference,
 	linkState,
 	parseFinanceForm,
 	parseIntroForm,
@@ -49,7 +50,7 @@ describe('parseFinanceForm', () => {
 				monthly_income: '42 000',
 				savings: '180\u00a0000 kr',
 				current_housing: '',
-				reference_info: '',
+				reference_info: 'Hyresvärden kan nås via kontoret',
 				pets: 'En katt',
 				smoking: 'no'
 			})
@@ -64,7 +65,7 @@ describe('parseFinanceForm', () => {
 				monthly_income: 42000,
 				savings: 180000,
 				current_housing: null,
-				reference_info: null,
+				reference_info: 'Hyresvärden kan nås via kontoret',
 				pets: 'En katt',
 				smoking: false
 			}
@@ -79,6 +80,16 @@ describe('parseFinanceForm', () => {
 			monthly_income: null,
 			savings: null,
 			smoking: null
+		});
+	});
+
+	it('keeps both texts from a page that still had two fields', () => {
+		const parsed = parseFinanceForm(
+			formOf({ current_housing: 'Trea i Exempelstad', reference_info: 'Fråga kontoret' })
+		);
+		expect(parsed.ok && parsed.value).toMatchObject({
+			current_housing: null,
+			reference_info: 'Trea i Exempelstad\nFråga kontoret'
 		});
 	});
 
@@ -107,6 +118,16 @@ describe('parseFinanceForm', () => {
 	});
 });
 
+describe('housingReference', () => {
+	it('puts the current housing first and says nothing twice', () => {
+		expect(housingReference('Trea', 'Fråga kontoret')).toBe('Trea\nFråga kontoret');
+		expect(housingReference('Trea', 'Trea\nFråga kontoret')).toBe('Trea\nFråga kontoret');
+		expect(housingReference('Trea', null)).toBe('Trea');
+		expect(housingReference(null, ' Fråga kontoret ')).toBe('Fråga kontoret');
+		expect(housingReference(undefined, undefined)).toBe('');
+	});
+});
+
 describe('parseIntroForm', () => {
 	it('accepts text and refuses identity numbers', () => {
 		expect(parseIntroForm(formOf({ summary_intro: ' Hej! ' }))).toEqual({
@@ -122,11 +143,11 @@ describe('parseIntroForm', () => {
 });
 
 describe('summary options', () => {
-	it('starts with the defaults and savings as a range', () => {
+	it('starts with the defaults, without savings', () => {
 		const options = parseSummaryOptions(new URLSearchParams(), 'sv');
 		expect(options).toEqual({
-			fields: [...DEFAULT_SUMMARY_FIELDS, 'savings_range'],
-			savings: 'range',
+			fields: DEFAULT_SUMMARY_FIELDS,
+			savings: 'none',
 			rent: null,
 			language: 'sv'
 		});
@@ -143,6 +164,20 @@ describe('summary options', () => {
 			rent: 9500,
 			language: 'en'
 		});
+	});
+
+	it('reads the old current housing group as the housing reference', () => {
+		const preset = {
+			summary_fields: ['names', 'housing'] as SummaryField[],
+			summary_language: 'sv' as const
+		};
+		expect(parseSummaryOptions(new URLSearchParams(), 'sv', preset).fields).toEqual([
+			'names',
+			'references'
+		]);
+		expect(
+			parseSummaryOptions(new URLSearchParams('set=1&f=housing&f=references'), 'sv').fields
+		).toEqual(['references']);
 	});
 
 	it('can leave everything out', () => {
@@ -205,7 +240,7 @@ describe('share links', () => {
 
 describe('financeGaps', () => {
 	it('lists everything for a member who has not started', () => {
-		expect(financeGaps(undefined)).toEqual(['employment', 'income', 'savings']);
+		expect(financeGaps(undefined)).toEqual(['employment', 'income']);
 	});
 
 	it('asks an employee for the employer and start date', () => {
@@ -229,9 +264,11 @@ describe('financeGaps', () => {
 	});
 
 	it('does not ask a student or a self-employed member for an employer', () => {
-		expect(financeGaps({ employment_type: 'student', monthly_income: 9000 })).toEqual(['savings']);
-		expect(
-			financeGaps({ employment_type: 'self_employed', monthly_income: 40000, savings: 5000 })
-		).toEqual([]);
+		expect(financeGaps({ employment_type: 'student', monthly_income: 9000 })).toEqual([]);
+		expect(financeGaps({ employment_type: 'self_employed', monthly_income: 40000 })).toEqual([]);
+	});
+
+	it('never says savings are missing', () => {
+		expect(financeGaps({ employment_type: 'retired', monthly_income: 20000 })).toEqual([]);
 	});
 });

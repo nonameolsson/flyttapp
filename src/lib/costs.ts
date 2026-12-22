@@ -13,7 +13,7 @@ import type { Household, Listing, ListingType } from '#lib/supabase/database.typ
  * pattern for the type of home is assumed. Pure, so the feed and the listing
  * page compute it on read.
  *
- * Commute costs wait for places and travel distances (spec 7.8).
+ * Commuting is not part of the total.
  */
 
 export const COST_ITEMS = ['electricity', 'heating', 'water', 'internet'] as const;
@@ -31,9 +31,6 @@ export type CostSettings = {
 	incomeMultiple: number;
 	/** Deposit in monthly rents when the listing does not say. */
 	depositMonths: number;
-	/** One-time estimates, SEK. */
-	movingHelp: number;
-	moveInOther: number;
 };
 
 export const DEFAULT_COSTS: CostSettings = {
@@ -43,9 +40,7 @@ export const DEFAULT_COSTS: CostSettings = {
 	internetMonth: 350,
 	otherMonth: 0,
 	incomeMultiple: 3,
-	depositMonths: 0,
-	movingHelp: 5000,
-	moveInOther: 0
+	depositMonths: 0
 };
 
 type CostColumns = Pick<
@@ -57,8 +52,6 @@ type CostColumns = Pick<
 	| 'cost_other_month'
 	| 'income_multiple'
 	| 'move_in_deposit_months'
-	| 'move_in_moving_help'
-	| 'move_in_other'
 >;
 
 function numberOr(value: unknown, fallback: number): number {
@@ -75,9 +68,7 @@ export function costSettings(household: Partial<CostColumns>): CostSettings {
 		internetMonth: numberOr(household.cost_internet_month, DEFAULT_COSTS.internetMonth),
 		otherMonth: numberOr(household.cost_other_month, DEFAULT_COSTS.otherMonth),
 		incomeMultiple: numberOr(household.income_multiple, DEFAULT_COSTS.incomeMultiple),
-		depositMonths: numberOr(household.move_in_deposit_months, DEFAULT_COSTS.depositMonths),
-		movingHelp: numberOr(household.move_in_moving_help, DEFAULT_COSTS.movingHelp),
-		moveInOther: numberOr(household.move_in_other, DEFAULT_COSTS.moveInOther)
+		depositMonths: numberOr(household.move_in_deposit_months, DEFAULT_COSTS.depositMonths)
 	};
 }
 
@@ -356,13 +347,13 @@ export type MoveInBasis =
 	| 'stated'
 	/** The listing says there is no deposit. */
 	| 'none'
-	/** The household's usual number of rents, or one of its estimates. */
+	/** The household's usual number of rents. */
 	| 'estimate'
 	/** The listing does not say, and the household assumes none. */
 	| 'not_stated';
 
 export type MoveInLine = {
-	item: 'first_rent' | 'deposit' | 'moving_help' | 'other';
+	item: 'first_rent' | 'deposit';
 	amount: number;
 	basis: MoveInBasis;
 	/** For a deposit counted in rents. */
@@ -384,8 +375,8 @@ export type MoveInListing = Pick<Listing, 'rent_sek' | 'utilities_sek'> & {
 
 /**
  * What moving into the home costs once (spec 7.5): the first month's rent
- * with the fees the listing states, the deposit, moving help and other
- * one-time costs. Null when the rent is unknown.
+ * with the fees the listing states, and the deposit. Null when the rent is
+ * unknown.
  */
 export function moveInCost(listing: MoveInListing, settings: CostSettings): MoveInCost | null {
 	const rent = listing.rent_sek;
@@ -408,13 +399,6 @@ export function moveInCost(listing: MoveInListing, settings: CostSettings): Move
 		lines.push({ item: 'deposit', amount, basis: 'estimate', months: settings.depositMonths });
 	} else {
 		lines.push({ item: 'deposit', amount: 0, basis: 'not_stated' });
-	}
-
-	if (settings.movingHelp > 0) {
-		lines.push({ item: 'moving_help', amount: settings.movingHelp, basis: 'estimate' });
-	}
-	if (settings.moveInOther > 0) {
-		lines.push({ item: 'other', amount: settings.moveInOther, basis: 'estimate' });
 	}
 
 	return {
@@ -459,24 +443,27 @@ export const COST_FIELDS = {
 	cost_internet_month: { min: 0, max: 100000, decimals: false },
 	cost_other_month: { min: 0, max: 100000, decimals: false },
 	income_multiple: { min: 1, max: 10, decimals: true },
-	move_in_deposit_months: { min: 0, max: 12, decimals: true },
-	move_in_moving_help: { min: 0, max: 1000000, decimals: false },
-	move_in_other: { min: 0, max: 1000000, decimals: false }
+	move_in_deposit_months: { min: 0, max: 12, decimals: true }
 } as const;
 
 export type CostField = keyof typeof COST_FIELDS;
 export type CostValues = Record<CostField, number>;
 export type ParsedCosts =
-	{ ok: true; value: CostValues } | { ok: false; errors: Partial<Record<CostField, true>> };
+	| { ok: true; value: Partial<CostValues> }
+	| { ok: false; errors: Partial<Record<CostField, true>> };
 
-/** Reads the cost form. Decimals take a comma or a point; one decimal is kept. */
+/**
+ * Reads the fields a cost form sends: each place offers its own few, and only
+ * those are saved. Decimals take a comma or a point; one decimal is kept.
+ */
 export function parseCostForm(form: FormData): ParsedCosts {
-	const value = {} as CostValues;
+	const value: Partial<CostValues> = {};
 	const errors: Partial<Record<CostField, true>> = {};
 	for (const [field, rule] of Object.entries(COST_FIELDS) as [
 		CostField,
 		(typeof COST_FIELDS)[CostField]
 	][]) {
+		if (!form.has(field)) continue;
 		const raw = formText(form, field).replace(/\s/g, '').replace(',', '.');
 		const pattern = rule.decimals ? /^\d+(?:\.\d+)?$/ : /^\d+$/;
 		const n = Number(raw);

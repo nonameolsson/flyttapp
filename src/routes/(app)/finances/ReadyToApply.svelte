@@ -58,7 +58,8 @@
 		income_proof: m.application_hint_income_proof,
 		references: m.application_hint_references,
 		credit_check: m.application_hint_credit_check,
-		previous_landlord: m.application_hint_previous_landlord
+		// Part of the housing reference now; never listed.
+		previous_landlord: m.application_hint_references
 	};
 
 	// Not reactive on purpose: each Autosave holds its own state, and the map only finds it.

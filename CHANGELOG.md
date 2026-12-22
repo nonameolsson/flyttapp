@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Improved — Ekonomi på två sidor
+
+Ekonomi har nu bara Om er och Ansökan, och uppskattningarna ändrar ni med Justera på en bostad.
+
+Under Om er finns checklistan, arbete och inkomst, boendereferensen och hur många ni är, som förut låg under Inställningar > Hushåll. Presentationen, underlaget, delningslänkarna och mallarna ligger under Ansökan. Flytthjälp och övriga flyttkostnader räknas inte längre med i vad det kostar att flytta in. Sparande är valfritt, och en hyra över tre gånger-regeln kallas inte längre en inkomst som inte räcker.
+
+Spec: 7.5, 7.2, 7.6. Page: /finances.
+
 ## 2026-12-22 — Added — Säg hur man når er, vilka som ska bo där och när ni kan flytta in
 
 Underlaget till hyresvärden kan nu visa telefonnummer och e-post, hur många vuxna och barn som ska bo i bostaden och när ni vill flytta in.
@@ -810,7 +818,7 @@ Varje bostad visar vad det kostar att flytta in: första hyran, depositionen och
 
 Depositionen läses ur annonsen när den står där. Annars används hushållets vanliga antal hyror, som du ställer in under Ekonomi > Kostnader.
 
-Spec: 7.5. PR: #66. Page: /finances/costs.
+Spec: 7.5. PR: #66.
 
 ## 2026-12-19 — Improved — Ett nytt utseende
 
@@ -826,7 +834,7 @@ Varje bostad visar en uppskattad kostnad i månaden och om er inkomst räcker en
 
 Kostnaden är hyran plus el, värme, vatten, internet och era andra kostnader. Regeln är som standard att inkomsten ska vara tre gånger hyran. Båda ställer du in under Ekonomi > Kostnader.
 
-Spec: 7.2, 7.5. PR: #62. Page: /finances/costs.
+Spec: 7.2, 7.5. PR: #62.
 
 ## 2026-12-19 — Added — Påminnelser innan det är för sent
 
@@ -892,7 +900,7 @@ Skriv mallar för meddelanden till hyresvärdar, och fyll i dem från varje bost
 
 Mallarna ligger under Ekonomi > Mallar. På en bostad fylls hyresvärdens namn, adressen och era uppgifter i åt dig.
 
-Spec: 7.6. PR: #33. Page: /finances/templates.
+Spec: 7.6. PR: #33. Page: /finances/summary.
 
 ## 2026-12-19 — Added — Installera appen steg för steg
 

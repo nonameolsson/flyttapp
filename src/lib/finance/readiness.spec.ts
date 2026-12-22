@@ -38,8 +38,7 @@ describe('applicationReadiness', () => {
 			employment_certificate: 'missing',
 			income_proof: 'missing',
 			references: 'missing',
-			credit_check: 'missing',
-			previous_landlord: 'missing'
+			credit_check: 'missing'
 		});
 		expect(result).toMatchObject({ done: 1, total: 4 });
 	});
@@ -93,6 +92,16 @@ describe('applicationReadiness', () => {
 		);
 		const references = result.members[0].items.find((i) => i.item === 'references');
 		expect(references).toMatchObject({ state: 'ready', derived: true });
+	});
+
+	it('counts the old current housing text as the reference too', () => {
+		const result = applicationReadiness(
+			[A],
+			[{ ...employed, current_housing: 'Trea i Exempelstad' }],
+			[],
+			TODAY
+		);
+		expect(states(result).references).toBe('ready');
 	});
 
 	it('needs no certificate or proof of income without an employer or income', () => {
@@ -167,7 +176,7 @@ describe('parseCheckForm', () => {
 			ok: false,
 			problem: 'date'
 		});
-		expect(parseCheckForm(form({ member: A, item: 'id', note: 'x'.repeat(301) }))).toEqual({
+		expect(parseCheckForm(form({ member: A, item: 'id', note: 'x'.repeat(701) }))).toEqual({
 			ok: false,
 			problem: 'too_long'
 		});

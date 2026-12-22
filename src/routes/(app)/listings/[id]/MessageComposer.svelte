@@ -424,7 +424,6 @@
 		'move_in',
 		'intro',
 		'employment',
-		'housing',
 		'references',
 		'pets_smoking',
 		'documents'
@@ -882,7 +881,9 @@
 	{/if}
 
 	<p class="small manage">
-		<a class="tap" href={resolve('/(app)/finances/templates')}>{m.message_manage_templates()}</a>
+		<a class="tap" href="{resolve('/(app)/finances/summary')}#templates">
+			{m.message_manage_templates()}
+		</a>
 	</p>
 </div>
 

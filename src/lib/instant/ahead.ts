@@ -9,7 +9,7 @@ import { layoutsAbove, pageKey, type KeptPages } from './kept-pages.ts';
 const TABS = ['/', '/search', '/finances', '/settings'];
 const SECTIONS: Record<string, string[]> = {
 	'/search': ['areas', 'places', 'landlords', 'queues'],
-	'/finances': ['costs', 'summary', 'templates'],
+	'/finances': ['summary'],
 	'/settings': ['household', 'device', 'account']
 };
 const ADMIN = '/admin';

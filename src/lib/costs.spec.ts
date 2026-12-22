@@ -185,8 +185,6 @@ describe('parseCostForm', () => {
 			cost_other_month: '0',
 			income_multiple: '3',
 			move_in_deposit_months: '0',
-			move_in_moving_help: '5000',
-			move_in_other: '0',
 			...values
 		};
 		for (const [key, value] of Object.entries(all)) data.set(key, value);
@@ -205,11 +203,16 @@ describe('parseCostForm', () => {
 				cost_internet_month: 350,
 				cost_other_month: 1200,
 				income_multiple: 3,
-				move_in_deposit_months: 0,
-				move_in_moving_help: 5000,
-				move_in_other: 0
+				move_in_deposit_months: 0
 			}
 		});
+	});
+
+	it('reads only the fields a form sends', () => {
+		const deposit = new FormData();
+		deposit.set('move_in_deposit_months', '1,5');
+		expect(parseCostForm(deposit)).toEqual({ ok: true, value: { move_in_deposit_months: 1.5 } });
+		expect(parseCostForm(new FormData())).toEqual({ ok: true, value: {} });
 	});
 
 	it('refuses empty, negative and out-of-range values', () => {
@@ -270,14 +273,13 @@ describe('detectDeposit', () => {
 describe('moveInCost', () => {
 	const base = { rent_sek: 8000, utilities_sek: null, deposit: null };
 
-	it('adds the first rent and moving help, with no deposit when nothing says so', () => {
+	it('is the first rent, with no deposit when nothing says so', () => {
 		const cost = moveInCost(base, DEFAULT_COSTS)!;
 		expect(cost.lines).toEqual([
 			{ item: 'first_rent', amount: 8000, basis: 'first_rent' },
-			{ item: 'deposit', amount: 0, basis: 'not_stated' },
-			{ item: 'moving_help', amount: 5000, basis: 'estimate' }
+			{ item: 'deposit', amount: 0, basis: 'not_stated' }
 		]);
-		expect(cost.total).toBe(13000);
+		expect(cost.total).toBe(8000);
 		expect(cost.refundable).toBe(0);
 	});
 
@@ -288,7 +290,7 @@ describe('moveInCost', () => {
 		)!;
 		expect(months.lines[0]).toEqual({ item: 'first_rent', amount: 8300, basis: 'first_rent' });
 		expect(months.lines[1]).toEqual({ item: 'deposit', amount: 16000, basis: 'stated', months: 2 });
-		expect(months.total).toBe(8300 + 16000 + 5000);
+		expect(months.total).toBe(8300 + 16000);
 		expect(months.refundable).toBe(16000);
 
 		const amount = moveInCost(
@@ -299,11 +301,10 @@ describe('moveInCost', () => {
 	});
 
 	it("falls back to the household's usual deposit, but not when the listing says none", () => {
-		const settings = { ...DEFAULT_COSTS, depositMonths: 1.5, movingHelp: 0, moveInOther: 2000 };
+		const settings = { ...DEFAULT_COSTS, depositMonths: 1.5 };
 		expect(moveInCost(base, settings)!.lines).toEqual([
 			{ item: 'first_rent', amount: 8000, basis: 'first_rent' },
-			{ item: 'deposit', amount: 12000, basis: 'estimate', months: 1.5 },
-			{ item: 'other', amount: 2000, basis: 'estimate' }
+			{ item: 'deposit', amount: 12000, basis: 'estimate', months: 1.5 }
 		]);
 		expect(moveInCost({ ...base, deposit: { kind: 'none' } }, settings)!.lines[1]).toEqual({
 			item: 'deposit',

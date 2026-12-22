@@ -13,9 +13,10 @@
 		type TemplateErrors,
 		type TemplateProblem
 	} from '#lib/messages.ts';
-	import type { PageProps } from './$types';
+	import type { ActionData, PageData } from './$types';
 
-	let { data, form }: PageProps = $props();
+	/** The household's message templates (spec 7.6), a part of the Ansökan page. */
+	let { templates, form }: { templates: PageData['templates']; form: ActionData } = $props();
 
 	const fieldHelp: Record<Placeholder, () => string> = {
 		address: () => m.templates_field_address(),
@@ -67,8 +68,8 @@
 	 * already hold what was typed, and a late answer must not overwrite it.
 	 */
 	function fields(key: string, stored: Fields): Fields {
-		if (form && 'values' in form && form.values && form.template === key) {
-			const v = form.values as Record<string, string | null>;
+		if (form && 'templateValues' in form && form.templateValues && form.template === key) {
+			const v = form.templateValues as Record<string, string | null>;
 			return { name: v.name ?? '', body_sv: v.body_sv ?? '', body_en: v.body_en ?? '' };
 		}
 		return stored;
@@ -96,7 +97,7 @@
 	const blank: Fields = { name: '', body_sv: '', body_en: '' };
 	// The first template starts from the standard message, so there is something to adapt.
 	let newFields = $derived(
-		data.templates.length === 0
+		templates.length === 0
 			? { name: '', body_sv: starter.body_sv ?? '', body_en: starter.body_en ?? '' }
 			: blank
 	);
@@ -109,7 +110,7 @@
 	{@const save = isNew ? null : saveFor(key)}
 	<form
 		method="POST"
-		action={isNew ? '?/add' : '?/save'}
+		action={isNew ? '?/addTemplate' : '?/saveTemplate'}
 		novalidate={!isNew}
 		use:enhance={save ? save.submit : addTemplate}
 		{@attach (node: HTMLFormElement) => save?.form(node)}
@@ -150,11 +151,11 @@
 			{#if save}
 				<SaveState {save} />
 				<noscript><button type="submit">{m.template_save()}</button></noscript>
-				{#if form && 'saved' in form && form.saved && form.template === key}
+				{#if form && 'templateSaved' in form && form.templateSaved && form.template === key}
 					<p class="success" role="status">{m.template_saved()}</p>
 				{/if}
 			{:else}
-				{#if form && 'failed' in form && form.failed && form.template === key}
+				{#if form && 'templateFailed' in form && form.templateFailed && form.template === key}
 					<p class="error" role="alert">{m.error_generic()}</p>
 				{/if}
 				<button type="submit" disabled={adding}>
@@ -165,61 +166,59 @@
 	</form>
 {/snippet}
 
-<svelte:head>
-	<title>{m.templates_title()} · {m.finances_title()} · {m.app_name()}</title>
-</svelte:head>
+<section id="templates" aria-labelledby="templates-title">
+	<h2 id="templates-title" class="section-title">{m.templates_title()}</h2>
+	<p>{m.templates_intro()}</p>
 
-<h1>{m.templates_title()}</h1>
-<p>{m.templates_intro()}</p>
+	<details class="card fields">
+		<summary><h3>{m.templates_fields_title()}</h3></summary>
+		<dl>
+			{#each PLACEHOLDERS as name (name)}
+				<dt><code>{`{${name}}`}</code></dt>
+				<dd>{fieldHelp[name]()}</dd>
+			{/each}
+		</dl>
+		<p class="muted small">{m.templates_fields_missing()}</p>
+	</details>
 
-<details class="card fields">
-	<summary><h2>{m.templates_fields_title()}</h2></summary>
-	<dl>
-		{#each PLACEHOLDERS as name (name)}
-			<dt><code>{`{${name}}`}</code></dt>
-			<dd>{fieldHelp[name]()}</dd>
-		{/each}
-	</dl>
-	<p class="muted small">{m.templates_fields_missing()}</p>
-</details>
+	{#if form && 'templateRemoved' in form && form.templateRemoved}
+		<p class="success" role="status">{m.template_removed()}</p>
+	{/if}
+	{#if form && 'templateAdded' in form && form.templateAdded}
+		<p class="success" role="status">{m.template_saved()}</p>
+	{/if}
 
-{#if form && 'removed' in form && form.removed}
-	<p class="success" role="status">{m.template_removed()}</p>
-{/if}
-{#if form && 'added' in form && form.added}
-	<p class="success" role="status">{m.template_saved()}</p>
-{/if}
+	{#each templates as template (template.id)}
+		<section class="card" aria-label={template.name}>
+			<details bind:open={opened[template.id]}>
+				<summary><h3>{template.name}</h3></summary>
+				{@render templateForm(template.id, {
+					name: template.name,
+					body_sv: template.body_sv ?? '',
+					body_en: template.body_en ?? ''
+				})}
+				<form
+					method="POST"
+					action="?/removeTemplate"
+					use:enhance={confirmed(() => m.template_remove_confirm())}
+					class="inline"
+				>
+					<input type="hidden" name="id" value={template.id} />
+					<button type="submit" class="danger">{m.template_remove()}</button>
+				</form>
+			</details>
+		</section>
+	{/each}
 
-{#each data.templates as template (template.id)}
-	<section class="card" aria-label={template.name}>
-		<details bind:open={opened[template.id]}>
-			<summary><h2>{template.name}</h2></summary>
-			{@render templateForm(template.id, {
-				name: template.name,
-				body_sv: template.body_sv ?? '',
-				body_en: template.body_en ?? ''
-			})}
-			<form
-				method="POST"
-				action="?/remove"
-				use:enhance={confirmed(() => m.template_remove_confirm())}
-				class="inline"
-			>
-				<input type="hidden" name="id" value={template.id} />
-				<button type="submit" class="danger">{m.template_remove()}</button>
-			</form>
-		</details>
+	<section class="card">
+		<h3>{m.template_add_title()}</h3>
+		{#if templates.length === 0}<p class="muted">{m.templates_none()}</p>{/if}
+		{@render templateForm('new', newFields)}
 	</section>
-{/each}
-
-<section class="card">
-	<h2>{m.template_add_title()}</h2>
-	{#if data.templates.length === 0}<p class="muted">{m.templates_none()}</p>{/if}
-	{@render templateForm('new', newFields)}
 </section>
 
 <style>
-	summary h2 {
+	summary h3 {
 		margin: 0;
 		font-size: 0.95rem;
 	}
