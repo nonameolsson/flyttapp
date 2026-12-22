@@ -163,6 +163,7 @@
 	let factsFold = $state<FoldHandle>();
 	let changesTitle = $state<HTMLElement>();
 	let ratingFold = $state<FoldHandle>();
+	let notesFold = $state<FoldHandle>();
 	let replyOpen = $state(untrack(() => current.status?.status === 'applied'));
 	let statusSteps = $state<HTMLFieldSetElement>();
 	function changeStatus() {
@@ -751,6 +752,11 @@
 			ratingFold ? ratingFold.show() : ratingSection?.scrollIntoView({ block: 'start' })
 		);
 	});
+	// A notice about a note leads here (#notes, spec 7.4).
+	onMount(() => {
+		if (location.hash !== '#notes') return;
+		void tick().then(() => notesFold?.show());
+	});
 	let ratingAtTop = $derived(ratingPlace === 'card' && data.viewingPassed);
 	let otherMember = $derived(
 		Object.entries(data.members).find(([id]) => id !== data.userId)?.[1] ?? null
@@ -899,6 +905,7 @@
 			? `${memberName(latestNote.author_id)}: ${latestNote.body}`
 			: m.notes_empty()}
 		bind:open={folds.notes}
+		bind:this={notesFold}
 	>
 		{#if notes.length === 0}
 			<p class="muted small">{m.notes_empty()}</p>

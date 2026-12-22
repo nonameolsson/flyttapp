@@ -74,7 +74,8 @@ function isEnding(status: ListingStatusName): status is (typeof STATUS_ENDINGS)[
 /** The body with the street first, also in one sent before bodies began with it. */
 function bodyOf(item: ListedNotice): { home: string | null; text: string } {
 	const address = item.listing?.address;
-	if (!address || !item.body) return { home: null, text: item.body };
+	// A note's title names the home, and its body is the member's own words.
+	if (item.kind === 'note' || !address || !item.body) return { home: null, text: item.body };
 	if (item.body.startsWith(address))
 		return { home: address, text: item.body.slice(address.length) };
 	if (item.body.includes(address)) return { home: null, text: item.body };
@@ -151,6 +152,7 @@ export function noticeView(
 	// What the other member did is news, also when it took the home out of the search.
 	const outOfSearch =
 		kind !== 'status_change' &&
+		kind !== 'note' &&
 		(mark === 'hidden' || mark === 'removed' || mark === 'rejected' || mark === 'declined');
 	const over = passed || answered || outOfSearch;
 	return {

@@ -295,13 +295,15 @@ export const actions: Actions = {
 		return { statusUndone: true };
 	},
 
-	note: async ({ request, locals, params }) => {
+	note: async ({ request, locals, params, url }) => {
 		const form = await request.formData();
 		const body = parseNoteForm(form);
 		if (!body) return fail(400, { noteError: 'invalid' as const });
 
-		const noteId = await saveNote(locals.supabase, params.id, body);
+		const writtenByApp = formText(form, 'source') === 'reply';
+		const noteId = await saveNote(locals.supabase, params.id, body, { writtenByApp });
 		if (!noteId) return fail(500, { noteError: 'failed' as const });
+		if (!writtenByApp) tellOtherMember(url.origin, params.id);
 		// Notes cannot be updated: a corrected one takes the old one's place.
 		// RLS allows deleting only your own.
 		const replaces = formText(form, 'replaces');
@@ -321,7 +323,9 @@ export const actions: Actions = {
 		const parsed = parseSentForm(await request.formData());
 		if (!parsed.ok) return fail(400, { sentError: true });
 
-		const noteId = await saveNote(locals.supabase, params.id, sentNote(parsed.body));
+		const noteId = await saveNote(locals.supabase, params.id, sentNote(parsed.body), {
+			writtenByApp: true
+		});
 		if (!noteId) return fail(500, { sentError: true });
 
 		let statusId: string | null = null;

@@ -2820,5 +2820,10 @@
 	"added_title_unnamed": "Du är nu med i hushållet ”{household}”",
 	"login_invited_intro": "Du är inbjuden till ett hushåll. Skriv e-postadressen du blev inbjuden med, så får du ett mejl med en länk som loggar in dig.",
 	"login_send_new_link": "Skicka en ny länk",
-	"login_password_instead": "Logga in med lösenord i stället"
+	"login_password_instead": "Logga in med lösenord i stället",
+	"settings_notes": "När den andra skriver en anteckning",
+	"settings_notes_hint": "Notisen visar början av anteckningen, också på en låst skärm.",
+	"note_notice_title": "{name} skrev om {home}",
+	"note_notice_title_no_place": "{name} skrev om en bostad",
+	"note_notice_summary_title": "{name} skrev om {count} bostäder"
 }

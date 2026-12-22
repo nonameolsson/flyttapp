@@ -2820,5 +2820,10 @@
 	"added_title_unnamed": "You are now in the household “{household}”",
 	"login_invited_intro": "You are invited to a household. Enter the email address you were invited with, and you get an email with a link that signs you in.",
 	"login_send_new_link": "Send a new link",
-	"login_password_instead": "Sign in with a password instead"
+	"login_password_instead": "Sign in with a password instead",
+	"settings_notes": "When they write a note",
+	"settings_notes_hint": "The notification shows the start of the note, also on a locked screen.",
+	"note_notice_title": "{name} wrote about {home}",
+	"note_notice_title_no_place": "{name} wrote about a home",
+	"note_notice_summary_title": "{name} wrote about {count} homes"
 }

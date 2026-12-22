@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Added — Få veta när den andra skriver en anteckning
+
+Skriver den andra en anteckning om en bostad får du en notis med början av texten.
+
+Notisen öppnar bostaden vid anteckningarna. Anteckningar som appen skriver själv, som ett skickat meddelande eller ett svar från värden, ger ingen egen notis. Du kan stänga av det under Inställningar > Notiser.
+
+Spec: 7.3, 7.4. Page: /settings.
+
 ## 2026-12-22 — Improved — Tydligare när du bjuder in någon
 
 Går inbjudan inte iväg står det nu kvar vid personen tills ett mejl har skickats, och du kan dela länken själv.
