@@ -3,6 +3,7 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { dropKeptImpressions } from '#lib/listings/impression.ts';
+	import { dropDrafts } from '#lib/listings/new-draft.ts';
 	import { dropKeptReplies } from '#lib/listings/reply.ts';
 	import { dropKeptViewings } from '#lib/viewing.ts';
 	import { dropKeptPhotos } from '#lib/viewing/kept-photos.ts';
@@ -29,6 +30,8 @@
 			const left = ['signed_out', 'account_deleted'].some((name) =>
 				new URLSearchParams(location.search).has(name)
 			);
+			// The same goes for a listing being added.
+			dropDrafts(localStorage, left ? 'all' : 'old');
 			dropKeptViewings(localStorage, left ? 'all' : 'old');
 			void dropKeptPhotos(left ? 'all' : 'old').catch(() => {});
 		} catch {
