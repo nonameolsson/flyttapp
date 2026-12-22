@@ -345,9 +345,16 @@ export type Database = {
 					left_household_at: string | null;
 					/** When the member finished the first-run setup wizard; null sends them to /onboarding. */
 					onboarded_at: string | null;
+					/** The newest changelog entry the member has seen, on any device (spec 7.16). */
+					changelog_seen: string | null;
 				};
 				Insert: never;
-				Update: { display_name?: string | null; language?: Language; onboarded_at?: string | null };
+				Update: {
+					display_name?: string | null;
+					language?: Language;
+					onboarded_at?: string | null;
+					changelog_seen?: string | null;
+				};
 				Relationships: [];
 			};
 			user_preferences: {

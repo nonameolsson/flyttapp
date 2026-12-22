@@ -52,3 +52,6 @@ project.inlang/cache/
 
 # Turborepo
 .turbo
+
+# Nightjar (factory.json): its worktrees, logs and run ledger
+.factory/

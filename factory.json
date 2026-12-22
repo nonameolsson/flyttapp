@@ -1,0 +1,18 @@
+{
+	"$schema": "https://unpkg.com/@nonameolsson/nightjar/schema/factory.schema.json",
+	"tracker": { "type": "github" },
+	"codeHost": { "type": "github" },
+	"setup": "npm ci",
+	"check": "npm run lint && npm run check && npm test && npm run build",
+	"allowedCommands": [
+		"npm test",
+		"npm test *",
+		"npx vitest run *",
+		"npm run check",
+		"npm run lint",
+		"npm run format",
+		"npx prettier --write *"
+	],
+	"tests": [{ "files": ["src/**/*.spec.ts"], "run": "npx vitest run {files}" }],
+	"tripwires": ["supabase/migrations/**", "vercel.json"]
+}

@@ -43,6 +43,7 @@ const HARMLESS = new Set([
 	'/listings/search',
 	'/listings/ask',
 	'/api/push-subscription',
+	'/api/changelog-seen',
 	'/api/notifications/read',
 	'/api/notifications/open'
 ]);
