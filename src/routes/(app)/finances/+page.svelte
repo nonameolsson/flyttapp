@@ -56,11 +56,7 @@
 	let switching = $state(false);
 	let picked = $state<string | null>(null);
 	let shown = $derived(picked ?? data.profile.id);
-	onMount(() => {
-		const linked = data.members.find((member) => location.hash === `#member-${member.id}`);
-		if (linked) picked = linked.id;
-		switching = true;
-	});
+	onMount(() => (switching = true));
 
 	/** A link to a member's sheet, or to a field in it, shows that member first. */
 	async function toLinked() {

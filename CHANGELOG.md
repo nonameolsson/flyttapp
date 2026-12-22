@@ -11,6 +11,7 @@ Under Ekonomi > Om er visar flikarna med era namn nu en person i taget även på
 Länken Fyll i nedan i checklistan öppnar också rätt person.
 
 Spec: 7.5. Page: /finances.
+
 ## 2026-12-22 — Improved — Inkomsten mot hyran, utan omdöme
 
 Varje bostad visar hur många gånger hyran er inkomst är, i stället för att mäta alla bostäder mot samma regel.
