@@ -64,6 +64,16 @@ describe('parseContactForm', () => {
 	});
 });
 
+describe('parseContactForm with a wrong number', () => {
+	it('still reads the email choice', () => {
+		expect(parseContactForm(form({ phone: '12', share_email: 'on' }))).toEqual({
+			ok: false,
+			problem: 'invalid',
+			share_email: true
+		});
+	});
+});
+
 describe('parseHouseholdSizeForm', () => {
 	it('stores adults only when they differ from the members', () => {
 		expect(parseHouseholdSizeForm(form({ adults: '2', children: '1' }), 2)).toEqual({
@@ -83,7 +93,10 @@ describe('parseHouseholdSizeForm', () => {
 			{ children: '21' }
 		];
 		for (const values of wrong) {
-			expect(parseHouseholdSizeForm(form(values), 2)).toEqual({ ok: false });
+			expect(parseHouseholdSizeForm(form(values), 2)).toEqual({
+				ok: false,
+				wrong: Object.keys(values)
+			});
 		}
 	});
 });

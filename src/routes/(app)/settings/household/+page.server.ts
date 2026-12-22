@@ -92,7 +92,9 @@ export const actions: Actions = {
 		]);
 		if (!count) return fail(500, { sizeError: m.error_generic() });
 		const parsed = parseHouseholdSizeForm(form, count);
-		if (!parsed.ok) return fail(400, { sizeError: m.household_size_invalid() });
+		if (!parsed.ok) {
+			return fail(400, { sizeError: m.household_size_invalid(), sizeWrong: parsed.wrong });
+		}
 
 		const { error } = await locals.supabase
 			.from('household')

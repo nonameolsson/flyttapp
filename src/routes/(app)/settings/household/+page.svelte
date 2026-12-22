@@ -23,6 +23,11 @@
 	let nameEdited = $state(false);
 	/** The same for the numbers of who will live there. */
 	let sizeEdited = $state(false);
+	/** The last refusal, gone as soon as a number is changed. */
+	let sizeError = $derived(!sizeEdited && form && 'sizeError' in form ? form.sizeError : null);
+	let sizeWrong = $derived<string[]>(
+		!sizeEdited && form && 'sizeWrong' in form ? (form.sizeWrong ?? []) : []
+	);
 
 	function submitting(key: string, lost?: () => string): SubmitFunction {
 		return async (input) => {
@@ -327,21 +332,22 @@
 							autocomplete="off"
 							class="figure"
 							defaultValue={String(count)}
-							aria-invalid={form && 'sizeError' in form ? true : undefined}
-							aria-describedby={form && 'sizeError' in form ? 'size-error' : undefined}
+							aria-invalid={sizeWrong.includes(name) ? true : undefined}
+							aria-describedby={sizeWrong.includes(name) ? 'size-error' : undefined}
 						/>
 					</div>
 				{/each}
 			</div>
-			{#if form && 'sizeError' in form}
-				<p class="error" role="alert" id="size-error">{form.sizeError}</p>
+			{#if sizeError}
+				<p class="error" role="alert" id="size-error">{sizeError}</p>
 			{/if}
 			<button type="submit" class="secondary" disabled={pending === 'size'}>
 				{pending === 'size' ? m.household_saving() : m.household_size_save()}
 			</button>
-			{#if form && 'sizeSaved' in form && !sizeEdited}
-				<p role="status" class="success">{m.household_size_saved()}</p>
-			{/if}
+			<!-- Always there, so a screen reader hears the text arrive. -->
+			<p role="status" class="success">
+				{form && 'sizeSaved' in form && !sizeEdited ? m.household_size_saved() : ''}
+			</p>
 		</form>
 	</section>
 {/if}

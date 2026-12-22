@@ -87,16 +87,16 @@ export const actions: Actions = {
 	contact: async ({ request, locals }) => {
 		const form = await request.formData();
 		const parsed = parseContactForm(form);
-		if (!parsed.ok) return fail(400, { contactProblem: parsed.problem, values: typedValues(form) });
-
+		// A wrong number is pointed out; the email choice is still saved.
 		const { error: saveError } = await locals.supabase
 			.from('profile')
-			.update(parsed.value)
+			.update(parsed.ok ? parsed.value : { share_email: parsed.share_email })
 			.eq('id', locals.user!.id);
 		if (saveError) {
 			console.error('Saving contact details failed', saveError.code, saveError.message);
 			return fail(500, { contactFailed: true, values: typedValues(form) });
 		}
+		if (!parsed.ok) return fail(400, { contactProblem: parsed.problem, values: typedValues(form) });
 		return { contactSaved: true };
 	},
 

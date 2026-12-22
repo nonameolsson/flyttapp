@@ -207,7 +207,7 @@
 			</div>
 			<label class="checkbox">
 				<input type="checkbox" name="share_email" defaultChecked={data.contact.share_email} />
-				<span>{m.contact_share_email({ email: data.profile.email })}</span>
+				<span class="share-email">{m.contact_share_email({ email: data.profile.email })}</span>
 			</label>
 			<SaveState save={contactSave} idle={m.autosave_idle()} />
 			<noscript>
@@ -374,3 +374,11 @@
 	alone={data.memberCount <= 1}
 	error={form && 'deleteError' in form ? form.deleteError : null}
 />
+
+<style>
+	/* A long address breaks rather than widening the card. */
+	.share-email {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+</style>

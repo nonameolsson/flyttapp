@@ -57,12 +57,14 @@ export function formatPhone(stored: string): string {
 
 export type ParsedContact =
 	| { ok: true; value: { phone: string | null; share_email: boolean } }
-	| { ok: false; problem: PhoneProblem };
+	| { ok: false; problem: PhoneProblem; share_email: boolean };
 
+/** A wrong number still gives the email choice, which is saved on its own. */
 export function parseContactForm(form: FormData): ParsedContact {
 	const phone = parsePhone(formText(form, 'phone'));
-	if (!phone.ok) return phone;
-	return { ok: true, value: { phone: phone.value, share_email: form.get('share_email') === 'on' } };
+	const share_email = form.get('share_email') === 'on';
+	if (!phone.ok) return { ...phone, share_email };
+	return { ok: true, value: { phone: phone.value, share_email } };
 }
 
 export const HOUSEHOLD_LIMITS = {
@@ -70,15 +72,18 @@ export const HOUSEHOLD_LIMITS = {
 	children: { min: 0, max: 20 }
 } as const;
 
+export type HouseholdCount = keyof typeof HOUSEHOLD_LIMITS;
+
 export type ParsedHouseholdSize =
-	{ ok: true; value: { adults: number | null; children: number } } | { ok: false };
+	| { ok: true; value: { adults: number | null; children: number } }
+	| { ok: false; wrong: HouseholdCount[] };
 
 /**
  * How many will live in the home. Adults equal to the number of members (or
  * left empty) are stored as null, so they keep following the members.
  */
 export function parseHouseholdSizeForm(form: FormData, members: number): ParsedHouseholdSize {
-	const count = (name: keyof typeof HOUSEHOLD_LIMITS, empty: number) => {
+	const count = (name: HouseholdCount, empty: number) => {
 		const raw = formText(form, name);
 		if (raw === '') return empty;
 		if (!/^[0-9]{1,2}$/.test(raw)) return null;
@@ -88,6 +93,11 @@ export function parseHouseholdSizeForm(form: FormData, members: number): ParsedH
 	};
 	const adults = count('adults', members);
 	const children = count('children', 0);
-	if (adults === null || children === null) return { ok: false };
+	if (adults === null || children === null) {
+		const wrong: HouseholdCount[] = [];
+		if (adults === null) wrong.push('adults');
+		if (children === null) wrong.push('children');
+		return { ok: false, wrong };
+	}
 	return { ok: true, value: { adults: adults === members ? null : adults, children } };
 }
