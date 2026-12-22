@@ -76,17 +76,28 @@
 	import ReplyReader from './ReplyReader.svelte';
 	import SummaryNote from './SummaryNote.svelte';
 	import { ratingOffer } from '#lib/ratings.ts';
-	import { markNotificationsRead } from '#lib/notifications/read.ts';
-	import { unread } from '#lib/notifications/unread.svelte.ts';
+	import { markNotificationsOpened } from '#lib/notifications/read.ts';
+	import { afterNavigate } from '$app/navigation';
 	import { onMount, tick, untrack } from 'svelte';
 
 	let { data, form }: PageProps = $props();
 
+	// Opened from the notification list, the way back leads there. Kept with this
+	// step in the history, so it holds on the way back here and after a reload.
+	let fromNotifications = $state(false);
+	afterNavigate(({ from, type }) => {
+		if (type === 'link') fromNotifications = from?.route.id === '/(app)/notifications';
+	});
+	export const snapshot = {
+		capture: () => fromNotifications,
+		restore: (value: boolean) => (fromNotifications = value)
+	};
+
 	// Opening a listing reads its notifications (an alert or a reminder
-	// about it), so the header's count does not ask about it again.
+	// about it), so neither the header's count nor the list calls it new.
 	$effect(() => {
 		const id = data.listing.id;
-		if (untrack(() => unread.count) > 0) void markNotificationsRead({ listingId: id });
+		void markNotificationsOpened({ listingId: id });
 	});
 
 	// The last day, status, history, hidden, notes and rating as the member has
@@ -548,7 +559,13 @@
      the rest. -->
 <div class="listing-page">
 	<header class="head">
-		<p class="back"><a class="tap" href={resolve('/(app)')}>← {m.listing_back()}</a></p>
+		<p class="back">
+			{#if fromNotifications}
+				<a class="tap" href={resolve('/(app)/notifications')}>← {m.notifications_title()}</a>
+			{:else}
+				<a class="tap" href={resolve('/(app)')}>← {m.listing_back()}</a>
+			{/if}
+		</p>
 		<h1 class="listing-heading">{listingName(listing)}</h1>
 		{#if (listing.title && listing.address) || listing.area}
 			<!-- Waits while the heading travels in (page transitions, +layout.svelte). -->

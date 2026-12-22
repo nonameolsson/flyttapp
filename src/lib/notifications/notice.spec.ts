@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest';
+import { noticeView, splitSoon, type ListedNotice, type NoticeListing } from './notice.ts';
+
+const TZ = 'Europe/Stockholm';
+const NOW = new Date('2027-01-14T09:00:00Z');
+
+const listing = (overrides: Partial<NoticeListing> = {}): NoticeListing => ({
+	address: 'Testgatan 1',
+	closes_at: null,
+	removed_at: null,
+	listing_status: [],
+	listing_hidden: null,
+	...overrides
+});
+
+const saved = { status: 'saved' as const, viewing_at: null, changed_at: '2027-01-10T08:00:00Z' };
+
+const notice = (overrides: Partial<ListedNotice> = {}): ListedNotice => ({
+	id: 'n1',
+	kind: 'alert',
+	listing_id: 'l1',
+	title: 'Ny bostad: 82/100',
+	body: 'Testgatan 1, Exempelstad · 9 000 kr/mån',
+	url: '/listings/l1',
+	created_at: '2027-01-13T09:00:00Z',
+	read_at: null,
+	opened_at: null,
+	listing: listing(),
+	...overrides
+});
+
+const view = (overrides: Partial<ListedNotice> = {}, now = NOW) =>
+	noticeView(notice(overrides), 'sv', TZ, now);
+
+const deadline = (closes_at: string, more: Partial<NoticeListing> = {}) => ({
+	kind: 'deadline' as const,
+	title: 'Sista ansökningsdag i morgon',
+	listing: listing({ closes_at, listing_status: [saved], ...more })
+});
+
+describe('noticeView', () => {
+	it('takes the match out of a new home’s title', () => {
+		expect(view()).toMatchObject({ title: 'Ny bostad', score: 82, over: false, isNew: true });
+	});
+
+	it('counts a last day from now, not from when it was sent', () => {
+		expect(view(deadline('2027-01-15')).title).toBe('Sista ansökningsdag i morgon');
+		expect(view(deadline('2027-01-14'))).toMatchObject({
+			title: 'Sista ansökningsdag i dag',
+			over: false
+		});
+		expect(view(deadline('2027-01-13'))).toMatchObject({ over: true, isNew: false, soon: null });
+		expect(view(deadline('2027-01-13')).title).toMatch(/^Sista ansökningsdag var ons/);
+	});
+
+	it('is over once the household has applied', () => {
+		const applied = { ...saved, status: 'applied' as const, changed_at: '2027-01-12T08:00:00Z' };
+		expect(view(deadline('2027-01-15', { listing_status: [saved, applied] }))).toMatchObject({
+			mark: 'applied',
+			over: true
+		});
+	});
+
+	it('follows a viewing that was moved, and says when it has been', () => {
+		const booked = (viewing_at: string, changed_at: string) => ({
+			status: 'viewing_booked' as const,
+			viewing_at,
+			changed_at
+		});
+		const history = [
+			booked('2027-01-14T12:00:00Z', '2027-01-11T08:00:00Z'),
+			booked('2027-01-15T13:00:00Z', '2027-01-12T08:00:00Z')
+		];
+		const item = { kind: 'viewing' as const, listing: listing({ listing_status: history }) };
+		expect(view(item)).toMatchObject({ title: 'Visning i morgon kl. 14:00', over: false });
+		const after = view(item, new Date('2027-01-15T14:00:00Z'));
+		expect(after.title).toMatch(/^Visningen var .* kl\. 14:00$/);
+		expect(after.over).toBe(true);
+	});
+
+	it('keeps the sent title for its own day when the home no longer has a last day', () => {
+		const item = { ...deadline('2027-01-15'), listing: listing() };
+		expect(view(item)).toMatchObject({ over: true, soon: null });
+		expect(view({ ...item, created_at: '2027-01-14T07:00:00Z' })).toMatchObject({
+			title: 'Sista ansökningsdag i morgon',
+			over: false
+		});
+	});
+
+	it('marks homes that are out of the search', () => {
+		expect(view({ listing: listing({ listing_hidden: { hidden_at: 'x' } }) })).toMatchObject({
+			mark: 'hidden',
+			over: true
+		});
+		const gone = listing({ removed_at: '2027-01-13T09:00:00Z', listing_status: [saved] });
+		expect(view({ listing: gone })).toMatchObject({ mark: 'removed', over: true });
+		// The notice that says so still asks for a status.
+		expect(view({ kind: 'removed', listing: gone })).toMatchObject({ mark: 'saved', over: false });
+	});
+
+	it('keeps what the other member did as news, also when it ended the search for a home', () => {
+		const rejected = { ...saved, status: 'rejected' as const, changed_at: '2027-01-13T08:00:00Z' };
+		expect(
+			view({
+				kind: 'status_change',
+				title: 'Nekad',
+				listing: listing({ listing_status: [saved, rejected] })
+			})
+		).toMatchObject({ mark: 'rejected', over: false, isNew: true });
+	});
+
+	it('puts the street first, also in a body sent without it', () => {
+		expect(view()).toMatchObject({ home: 'Testgatan 1', text: ', Exempelstad · 9 000 kr/mån' });
+		expect(view({ body: '9 000 kr/mån · Exempelstad' })).toMatchObject({
+			home: 'Testgatan 1',
+			text: ' · 9 000 kr/mån · Exempelstad'
+		});
+		expect(view({ listing: null, body: 'A\nB' })).toMatchObject({ home: null, text: 'A\nB' });
+	});
+
+	it('is new until opened, for a week, whether it was seen or not', () => {
+		expect(view({ read_at: '2027-01-13T10:00:00Z' }).isNew).toBe(true);
+		expect(view({ opened_at: '2027-01-13T10:00:00Z' }).isNew).toBe(false);
+		expect(view({ created_at: '2027-01-06T09:00:00Z' }).isNew).toBe(false);
+	});
+});
+
+describe('splitSoon', () => {
+	it('lifts out coming days, nearest first, once per home', () => {
+		const views = [
+			view({ id: 'a' }),
+			view({ id: 'b', listing_id: 'l2', ...deadline('2027-01-16') }),
+			view({ id: 'c', listing_id: 'l3', ...deadline('2027-01-14') }),
+			view({ id: 'd', listing_id: 'l2', ...deadline('2027-01-16') })
+		];
+		const { soon, rest } = splitSoon(views);
+		expect(soon.map(({ item }) => item.id)).toEqual(['c', 'b']);
+		expect(rest.map(({ item, over }) => [item.id, over])).toEqual([
+			['a', false],
+			['d', true]
+		]);
+	});
+});

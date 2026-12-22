@@ -12,7 +12,12 @@ export const load: PageServerLoad = async ({ locals, depends }) => {
 		// RLS returns only the user's own notifications.
 		locals.supabase
 			.from('notification')
-			.select('id, kind, listing_id, title, body, url, created_at, read_at')
+			.select(
+				`id, kind, listing_id, title, body, url, created_at, read_at, opened_at,
+				listing (address, closes_at, removed_at,
+					listing_status (status, viewing_at, changed_at),
+					listing_hidden (hidden_at))`
+			)
 			.order('created_at', { ascending: false })
 			.limit(NOTIFICATION_PAGE_SIZE),
 		locals.supabase
