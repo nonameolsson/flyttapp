@@ -8,7 +8,8 @@ import { m } from '#lib/paraglide/messages.js';
 export type StageErrorKind =
 	'key' | 'quota' | 'moved' | 'service_down' | 'network' | 'database' | 'other';
 
-export type StageService = 'openrouteservice' | 'overpass' | 'anthropic' | 'push' | 'landlord';
+export type StageService =
+	'openrouteservice' | 'resrobot' | 'overpass' | 'anthropic' | 'push' | 'landlord';
 
 export type StageError = {
 	kind: StageErrorKind;
@@ -49,6 +50,7 @@ const STAGE_SERVICE: Record<JobStage, StageService | null> = {
 
 const SERVICE_ENV: Record<StageService, string | null> = {
 	openrouteservice: 'ORS_API_KEY',
+	resrobot: 'RESROBOT_API_KEY',
 	overpass: null,
 	anthropic: 'ANTHROPIC_API_KEY',
 	push: 'VAPID_PRIVATE_KEY',
@@ -60,11 +62,13 @@ export function stageError(stage: JobStage, error: string): StageError {
 	const kind = PATTERNS.find(([, pattern]) => pattern.test(error))?.[0] ?? 'other';
 	const service: StageService | null = /OpenRouteService/i.test(error)
 		? 'openrouteservice'
-		: /Overpass/i.test(error)
-			? 'overpass'
-			: /anthropic|claude/i.test(error)
-				? 'anthropic'
-				: STAGE_SERVICE[stage];
+		: /ResRobot/i.test(error)
+			? 'resrobot'
+			: /Overpass/i.test(error)
+				? 'overpass'
+				: /anthropic|claude/i.test(error)
+					? 'anthropic'
+					: STAGE_SERVICE[stage];
 	return { kind, service, envVar: service ? SERVICE_ENV[service] : null };
 }
 
@@ -83,6 +87,7 @@ export const stageLabel: Record<JobStage, () => string> = {
 
 const serviceName: Record<StageService, () => string> = {
 	openrouteservice: m.admin_service_openrouteservice,
+	resrobot: m.admin_service_resrobot,
 	overpass: m.admin_service_overpass,
 	anthropic: m.admin_service_anthropic,
 	push: m.admin_service_push,
