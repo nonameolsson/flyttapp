@@ -11,6 +11,7 @@ Svep en bostad åt höger för att spara den och åt vänster för att dölja de
 Medan du drar syns vad som händer när du släpper, och drar du tillbaka händer inget. Ångra finns kvar som förut, och knapparna Spara och Dölj också. Under Dolda visar ett svep åt höger bostaden igen.
 
 Spec: 7.2.
+
 ## 2026-12-22 — Added — Fota en lapp om en ledig bostad
 
 Ser du en lapp om en ledig lägenhet på en dörr eller anslagstavla kan du fota den, så fyller AI i annonsen.
