@@ -4061,13 +4061,14 @@ button.link.seat-action {
 }
 
 /* A fade-through: the old page is gone before the new one comes, so two
-   pages never show through each other. */
+   pages never show through each other. Short, because the next page is
+   usually here already (src/lib/instant/) and this is all there is to wait for. */
 ::view-transition-old(root) {
-	animation: page-out 90ms ease-out both;
+	animation: page-out 60ms ease-out both;
 }
 
 ::view-transition-new(root) {
-	animation: page-in 220ms cubic-bezier(0.16, 1, 0.3, 1) 70ms both;
+	animation: page-in 140ms cubic-bezier(0.16, 1, 0.3, 1) 40ms both;
 }
 
 @media (prefers-reduced-motion: no-preference) {

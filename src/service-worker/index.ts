@@ -12,6 +12,10 @@ const CACHE = `flyttapp-${version}`;
 const OFFLINE = '/offline';
 const ASSETS = new Set([...immutable, ...assets].map((file) => `/${file.path.replace(/^\//, '')}`));
 
+/** This version's files, and older versions' built files, whose names never change meaning. */
+const isAsset = (pathname: string) =>
+	ASSETS.has(pathname) || pathname.startsWith('/_app/immutable/');
+
 sw.addEventListener('install', (event) => {
 	event.waitUntil(
 		caches
@@ -25,9 +29,14 @@ sw.addEventListener('activate', (event) => {
 	event.waitUntil(
 		caches
 			.keys()
-			.then((keys) =>
-				Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)))
-			)
+			.then((keys) => {
+				// The version before stays: an app window still open from before the
+				// release fetches the rest of its code from there.
+				const old = keys.filter((key) => key.startsWith('flyttapp-') && key !== CACHE);
+				return Promise.all(old.slice(0, -1).map((key) => caches.delete(key)));
+			})
+			// Asks for a page while the service worker is still starting, instead of after.
+			.then(() => sw.registration.navigationPreload?.enable())
 			.then(() => sw.clients.claim())
 	);
 });
@@ -39,15 +48,31 @@ sw.addEventListener('fetch', (event) => {
 	// a 404 or 500 response is passed on as it is.
 	if (event.request.mode === 'navigate') {
 		event.respondWith(
-			fetch(event.request).catch(async () => (await caches.match(OFFLINE)) ?? Response.error())
+			(async () => {
+				try {
+					const preloaded = (await event.preloadResponse) as Response | undefined;
+					return preloaded ?? (await fetch(event.request));
+				} catch {
+					const cache = await caches.open(CACHE);
+					return (await cache.match(OFFLINE)) ?? Response.error();
+				}
+			})()
 		);
 		return;
 	}
 
 	const url = new URL(event.request.url);
-	if (url.origin !== sw.location.origin || !ASSETS.has(url.pathname)) return;
+	if (url.origin !== sw.location.origin || !isAsset(url.pathname)) return;
 
-	event.respondWith(caches.match(event.request).then((cached) => cached ?? fetch(event.request)));
+	event.respondWith(
+		caches
+			.open(CACHE)
+			// The files have one version each, whatever headers they were asked for with.
+			.then((cache) => cache.match(event.request, { ignoreVary: true }))
+			// A file of the version before, or one the cache lost.
+			.then((cached) => cached ?? caches.match(event.request, { ignoreVary: true }))
+			.then((cached) => cached ?? fetch(event.request))
+	);
 });
 
 type PushPayload = { title: string; body: string; url: string; tag: string };

@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Improved — Sidorna öppnas direkt
+
+Flikar, avsnitt och bostäder öppnas i samma stund som du trycker, och bakåt går lika fort.
+
+Appen hämtar det du troligen öppnar härnäst i förväg och frågar alltid servern igen när sidan visas. Har något ändrats uppdateras sidan av sig själv. Inget av det sparas i telefonen när appen stängs, och med datasparläge på hämtas inget i förväg.
+
+Spec: 9, 10.
+
 ## 2026-12-22 — Added — Så är området runt bostaden
 
 Se på bostadens sida vad som finns nära, vad som kan höras och när solen når balkongen.
