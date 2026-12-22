@@ -379,7 +379,8 @@ html {
 }
 
 /* The installed app keeps its pages at one size, like any other app; the
-   phone's own text size still applies (text-scale in app.html). Photos at full
+   phone's own text size applies instead (app.html: text-scale on Android, a
+   script on iPhone). Photos at full
    size still enlarge, and a page that is enlarged anyway can be shrunk again
    (src/lib/zoom/page-zoom.ts). */
 @media (display-mode: standalone), (display-mode: minimal-ui) {

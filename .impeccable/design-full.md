@@ -222,7 +222,7 @@ On touch screens every hover style is left out (`@media (hover: hover)`), so a t
 
 Coupon-white field, 1px border in the field colour (`--color-field`: the muted ink at 75% over the ground, at least 3:1 in every scheme; the paler rule colour is for cards and dividers only), 3px radius, 0.55rem 0.65rem padding, body font. Hover takes the border to the text colour; focus turns it to the accent with the 2px outline at 0 offset; `aria-invalid` turns it error red. Labels are condensed 700 stacked over the field. Selects drop the native arrow for the authored chevron.
 
-On touch screens text fields and selects are at least 16px, so iOS does not zoom in when one gets focus. Double-tap zoom is off everywhere (`touch-action: manipulation` on the page). Pinch-zoom stays on in a browser tab and is off in the installed app, which keeps its pages at one size; there only photos at full size (`dialog[data-zoomable]`) and the map enlarge, and the phone's own text size still applies (`src/lib/zoom/page-zoom.ts`).
+On touch screens text fields and selects are at least 16px, so iOS does not zoom in when one gets focus. Double-tap zoom is off everywhere (`touch-action: manipulation` on the page). Pinch-zoom stays on in a browser tab and is off in the installed app, which keeps its pages at one size; there only photos at full size (`dialog[data-zoomable]`) and the map enlarge, and text follows the phone's own text size instead, up to double (`src/lib/zoom/page-zoom.ts`, `src/app.html`).
 
 ### Disclosure and chevron
 

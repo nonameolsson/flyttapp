@@ -41,6 +41,7 @@
 		type ListingDraft
 	} from '#lib/listings/new-draft.ts';
 	import { StandingPosition } from '#lib/listings/position.svelte.ts';
+	import PhotoViewer from '#lib/listings/PhotoViewer.svelte';
 	import { shrinkPhoto } from '#lib/listings/shrink-photo.ts';
 	import type { SignProblem } from '#lib/listings/sign.ts';
 	import type { ContractType, ListingType } from '#lib/supabase/database.types.ts';
@@ -161,7 +162,6 @@
 		photographed = false;
 		photoProblem = null;
 		notePhoto = null;
-		photoLarge = false;
 		trouble = null;
 		typed = [];
 		cleared = [];
@@ -353,7 +353,7 @@
 	// The photo itself stays in this page's memory, to compare the reading with.
 	let notePhoto = $state.raw<Blob | null>(null);
 	let photoUrl = $state<string | null>(null);
-	let photoLarge = $state(false);
+	let photoViewer: { open: (at: number) => void } | undefined = $state();
 	$effect(() => {
 		const address = notePhoto && URL.createObjectURL(notePhoto);
 		photoUrl = address;
@@ -957,7 +957,6 @@
 						if (result.type === 'success') {
 							photographed = true;
 							notePhoto = photo;
-							photoLarge = false;
 						}
 						await showReading('photo', start, update);
 					};
@@ -1077,10 +1076,9 @@
 				<button
 					type="button"
 					class="note-photo"
-					class:large={photoLarge}
-					aria-expanded={photoLarge}
-					aria-label={photoLarge ? m.new_listing_photo_shrink() : m.new_listing_photo_show()}
-					onclick={() => (photoLarge = !photoLarge)}
+					aria-haspopup="dialog"
+					aria-label={m.new_listing_photo_show()}
+					onclick={() => photoViewer?.open(0)}
 				>
 					<img src={photoUrl} alt="" />
 				</button>
@@ -1629,6 +1627,11 @@
 	</div>
 </div>
 
+<!-- Full screen, so two fingers can enlarge small handwriting. -->
+{#if photoUrl}
+	<PhotoViewer bind:this={photoViewer} images={[photoUrl]} title={m.new_listing_photo_title()} />
+{/if}
+
 <style>
 	/* A full-height target for a thumb, without moving the page down. */
 	.back {
@@ -1739,14 +1742,6 @@
 		display: block;
 		max-width: 100%;
 		max-height: 7rem;
-	}
-
-	.note-photo.large {
-		cursor: zoom-out;
-	}
-
-	.note-photo.large img {
-		max-height: none;
 	}
 
 	.photo-form {

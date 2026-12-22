@@ -25,7 +25,8 @@ function mayZoom(): boolean {
 
 /** Holds the installed app's pages at their own size. Returns the clean-up. */
 export function holdPageSize(): () => void {
-	if (!isStandalone()) return () => {};
+	// A trackpad pinch on a computer is meant, never a slip of two fingers.
+	if (!isStandalone() || navigator.maxTouchPoints === 0) return () => {};
 
 	// Only WebKit has this event; it is how a pinch starts on iPhone.
 	const onGesture = (event: Event) => {
