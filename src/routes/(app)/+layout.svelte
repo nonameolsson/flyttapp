@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { browser } from '$app/env';
 	import { resolve } from '$app/paths';
 	import { afterNavigate, onNavigate } from '$app/navigation';
 	import { navigating, page } from '$app/state';
@@ -9,6 +10,7 @@
 	import { pageOpened } from '#lib/instant/instant.ts';
 	import SetupNudge from '#lib/install/SetupNudge.svelte';
 	import InboxLink from '#lib/notifications/InboxLink.svelte';
+	import { unread } from '#lib/notifications/unread.svelte.ts';
 	import { rememberLandlordNames } from '#lib/listings/labels.ts';
 	import { pageMove } from '#lib/motion/page-transition.ts';
 	import FailureSlip from '#lib/optimistic/FailureSlip.svelte';
@@ -34,6 +36,9 @@
 
 	// Changelog entries this device has not seen mark the Settings tab, until Nyheter is opened.
 	$effect(() => whatsNew.follow(data.changelogAnchors));
+
+	// Unread notifications, in the header and on the app's icon.
+	$effect.pre(() => unread.follow(data.unreadNotifications));
 
 	type Link = {
 		route: '/(app)' | '/(app)/search' | '/(app)/finances' | '/(app)/settings' | '/(app)/admin';
@@ -160,6 +165,10 @@
 	}
 </script>
 
+<svelte:document
+	onvisibilitychange={() => document.visibilityState === 'visible' && unread.refresh()}
+/>
+
 <a class="skip-link" href="#content">{m.nav_skip_link()}</a>
 
 <header class="app-header">
@@ -167,7 +176,7 @@
 		<a href={resolve('/(app)')} class="brand"><HouseKey lit={glow.lit} />{m.app_name()}</a>
 		<div class="bar-end">
 			<InboxLink
-				unread={data.unreadNotifications}
+				unread={browser ? unread.count : data.unreadNotifications}
 				current={page.route.id === '/(app)/notifications'}
 			/>
 			<form method="POST" action="/logout" class="inline">

@@ -45,6 +45,8 @@ function fakeAdmin(recipients: PendingMoveReminderRecipient[]) {
 	const admin = {
 		rpc: () => Promise.resolve({ data: recipients, error: null }),
 		from: (table: string) => ({
+			// Two notifications already unread, for the number on the app's icon.
+			select: () => ({ eq: () => ({ is: () => Promise.resolve({ count: 2, error: null }) }) }),
 			upsert: (rows: { task_id: string }[]) => {
 				writes.push({ table, op: 'upsert', value: rows });
 				return {

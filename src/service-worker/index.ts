@@ -7,6 +7,7 @@
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
 import { self as sw } from '$app/service-worker';
+import { showAppBadge } from '#lib/notifications/app-badge.ts';
 
 const CACHE = `flyttapp-${version}`;
 const OFFLINE = '/offline';
@@ -75,7 +76,7 @@ sw.addEventListener('fetch', (event) => {
 	);
 });
 
-type PushPayload = { title: string; body: string; url: string; tag: string };
+type PushPayload = { title: string; body: string; url: string; tag: string; unread?: number };
 
 function readPayload(event: PushEvent): PushPayload | null {
 	try {
@@ -86,7 +87,8 @@ function readPayload(event: PushEvent): PushPayload | null {
 			body: data.body ?? '',
 			// Only paths inside the app.
 			url: typeof data.url === 'string' && /^\/(?!\/)/.test(data.url) ? data.url : '/',
-			tag: data.tag ?? 'flyttapp'
+			tag: data.tag ?? 'flyttapp',
+			unread: Number.isInteger(data.unread) ? data.unread : undefined
 		};
 	} catch {
 		return null;
@@ -95,16 +97,25 @@ function readPayload(event: PushEvent): PushPayload | null {
 
 // Browsers (Safari in particular) require a notification for every push.
 sw.addEventListener('push', (event) => {
-	const payload = readPayload(event) ?? { title: 'Flyttapp', body: '', url: '/', tag: 'flyttapp' };
+	const payload: PushPayload = readPayload(event) ?? {
+		title: 'Flyttapp',
+		body: '',
+		url: '/',
+		tag: 'flyttapp'
+	};
 	event.waitUntil(
-		sw.registration.showNotification(payload.title, {
-			body: payload.body,
-			tag: payload.tag,
-			icon: '/icons/icon-192.png',
-			// Android draws the badge from its alpha channel only: a white ticket on transparent.
-			badge: '/icons/badge-96.png',
-			data: { url: payload.url }
-		})
+		Promise.all([
+			sw.registration.showNotification(payload.title, {
+				body: payload.body,
+				tag: payload.tag,
+				icon: '/icons/icon-192.png',
+				// Android draws the badge from its alpha channel only: a white ticket on transparent.
+				badge: '/icons/badge-96.png',
+				data: { url: payload.url }
+			}),
+			// The number on the app's icon. A test notification has none and leaves it.
+			payload.unread === undefined ? null : showAppBadge(payload.unread, sw.navigator)
+		])
 	);
 });
 
