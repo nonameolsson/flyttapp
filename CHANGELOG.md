@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-22 — Fixed — Byt person under Ekonomi på datorn
+
+Under Ekonomi > Om er visar flikarna med era namn nu en person i taget även på datorn, som de redan gör i telefonen.
+
+Länken Fyll i nedan i checklistan öppnar också rätt person.
+
+Spec: 7.5. Page: /finances.
+
 ## 2026-12-22 — Improved — Ekonomi på två sidor
 
 Ekonomi har nu bara Om er och Ansökan, och uppskattningarna ändrar ni med Justera på en bostad.

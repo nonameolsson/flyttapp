@@ -222,7 +222,7 @@ fieldset.plain legend {
 	margin: -0.35rem 0 0;
 }
 
-/* The switch between members on a phone: two halves of one keyline strip */
+/* The switch between members: two halves of one keyline strip */
 .member-switch {
 	display: grid;
 	grid-auto-columns: minmax(0, 1fr);
@@ -306,10 +306,8 @@ fieldset.plain legend {
 	color: var(--color-muted);
 }
 
-@media (max-width: 63.99rem) {
-	.finance-member.away {
-		display: none;
-	}
+.finance-member.away {
+	display: none;
 }
 
 /* The optional facts: the whole heading row opens them */

@@ -55,12 +55,16 @@
 		return m.finances_missing({ list: listFormat.format(list.map((gap) => gapLabel[gap]())) });
 	}
 
-	// On a phone one member's sheet shows at a time, picked with a switch.
+	// One member's sheet shows at a time, picked with a switch or by a link to it.
 	// Without JavaScript every sheet shows.
 	let switching = $state(false);
-	onMount(() => (switching = true));
 	let picked = $state<string | null>(null);
 	let shown = $derived(picked ?? data.profile.id);
+	onMount(() => {
+		const linked = data.members.find((member) => location.hash === `#member-${member.id}`);
+		if (linked) picked = linked.id;
+		switching = true;
+	});
 
 	// Each member's card and the household's forms save as a field is set or left.
 	// Not reactive on purpose: each Autosave holds its own state, and the map only finds it.
@@ -244,6 +248,7 @@
 		{gaps}
 		{missingText}
 		{nameOf}
+		onpick={(memberId: string) => (picked = memberId)}
 	/>
 
 	<section class="group members" aria-labelledby="members-title">
