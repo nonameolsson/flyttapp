@@ -44,7 +44,10 @@ export type SettingsProblem = 'invalid' | 'below_min';
 export type SettingsErrors = Partial<Record<keyof SettingsInput, SettingsProblem>>;
 
 export type ParsedSearch = { ok: true; value: SearchInput } | { ok: false; errors: SettingsErrors };
-export type ParsedAlerts = { ok: true; value: AlertInput } | { ok: false; errors: SettingsErrors };
+/** A field that is wrong does not hold back the others: `value` has those that can be saved. */
+export type ParsedAlerts =
+	| { ok: true; value: AlertInput }
+	| { ok: false; errors: SettingsErrors; value: Partial<AlertInput> };
 
 /** The profile part of the settings page: name and language. */
 export type ProfileInput = { display_name: string | null; language: Language };
@@ -190,21 +193,20 @@ export function parseAlertForm(form: FormData): ParsedAlerts {
 	if (digest_time === null) errors.digest_time = 'invalid';
 	if (notify_status_changes === null) errors.notify_status_changes = 'invalid';
 
-	if (Object.keys(errors).length > 0) return { ok: false, errors };
-
-	return {
-		ok: true,
-		value: {
-			alert_threshold: alert_threshold!,
-			quiet_hours_start: quiet_hours_start!,
-			quiet_hours_end: quiet_hours_end!,
-			reminder_hours_before: [...reminder_hours_before],
-			reminder_saved_days: reminder_saved_days!,
-			digest_mode: digest_mode!,
-			digest_time: digest_time!,
-			notify_status_changes: notify_status_changes!
-		}
+	const value: AlertInput = {
+		alert_threshold: alert_threshold!,
+		quiet_hours_start: quiet_hours_start!,
+		quiet_hours_end: quiet_hours_end!,
+		reminder_hours_before: [...reminder_hours_before],
+		reminder_saved_days: reminder_saved_days!,
+		digest_mode: digest_mode!,
+		digest_time: digest_time!,
+		notify_status_changes: notify_status_changes!
 	};
+	if (Object.keys(errors).length === 0) return { ok: true, value };
+
+	const valid = Object.entries(value).filter(([field]) => !(field in errors));
+	return { ok: false, errors, value: Object.fromEntries(valid) };
 }
 
 /** Reads the profile form. The language saves on its own so it can always change. */
