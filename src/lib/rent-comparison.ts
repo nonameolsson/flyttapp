@@ -1,9 +1,12 @@
+import { SCB_RENT_YEAR, SCB_RENTS } from '#lib/rent-scb.ts';
 import type { ContractType, Listing, ListingType } from '#lib/supabase/database.types.ts';
 
 /**
  * How a home's rent compares with similar homes (spec 7.2): rent per m² beside
  * the median the database works out (`rent_comparison()`), which only answers
- * when there are enough homes to compare with. Never part of the score.
+ * when there are enough homes to compare with. With too few, what tenants pay in
+ * the municipality according to SCB is shown instead (`rent-scb.ts`), as a
+ * rough guide without any verdict. Never part of the score.
  */
 
 /** The listing types that are compared, each with its own kind only. */
@@ -48,11 +51,25 @@ export type RentComparison = {
 	place: string;
 };
 
+/**
+ * What tenants pay today in the municipality, all sizes of rented flats
+ * together: no percent and no verdict comes from it.
+ */
+export type ScbRent = {
+	/** This home's rent per m² and month, whole kronor. */
+	perM2: number;
+	median: number;
+	/** SCB's margin of error, either way. */
+	margin: number;
+	year: number;
+	contract: Exclude<ContractType, 'unknown'>;
+};
+
 /** What the page can say about a home that could be compared. */
 export type RentAnswer =
 	| RentComparison
-	/** Not enough homes like it yet. */
-	| { state: 'few'; place: string }
+	/** Not enough homes like it yet; `scb` where SCB's figure stands in. */
+	| { state: 'few'; place: string; scb?: ScbRent }
 	/** The comparison could not be read. */
 	| { state: 'error' };
 
@@ -81,10 +98,16 @@ export function rentComparison(
 	if (!place || !rent_sek || !size_m2) return null;
 	if (type === 'other' || contract === 'unknown') return null;
 	if (failed) return { state: 'error' };
-	if (!row) return { state: 'few', place };
-
 	const size = Number(size_m2);
 	const perM2 = Math.round(rent_sek / size);
+	if (!row) {
+		// SCB counts flats and houses, not rooms.
+		const figure = type === 'room' ? undefined : SCB_RENTS[place];
+		if (!figure) return { state: 'few', place };
+		const [median, margin] = figure;
+		return { state: 'few', place, scb: { perM2, median, margin, year: SCB_RENT_YEAR, contract } };
+	}
+
 	const median = row.median_per_m2;
 	const difference = Math.round((perM2 / median - 1) * 100);
 	const rooms = listing.rooms === null ? null : Number(listing.rooms);
