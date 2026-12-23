@@ -11,11 +11,12 @@ const saved = {
 	id: 's1',
 	status: 'saved' as const,
 	viewing_at: null,
+	answer_by: null,
 	changed_by: 'sam',
 	changed_at: '2026-12-18T10:00:00Z'
 };
 const state: ListingState = { status: saved, history: [saved], hidden: null };
-const applied = () => statusStep({ status: 'applied', viewing_at: null }, 'alex');
+const applied = () => statusStep({ status: 'applied', viewing_at: null, answer_by: null }, 'alex');
 
 describe('a status change before the server has answered', () => {
 	it('is the status and the newest line of the history', () => {

@@ -60,9 +60,20 @@ export function nextStep(status: ListingStatusName): (typeof STATUS_STEPS)[numbe
 export type StatusChange = {
 	status: ListingStatusName;
 	viewing_at: string | null;
+	answer_by: string | null;
 	changed_by: string | null;
 	changed_at: string;
 };
+
+/** What a member picks: the status and the time or day that belongs to it. */
+export type StatusPick = Pick<StatusChange, 'status' | 'viewing_at' | 'answer_by'>;
+
+/** Whether the text is a day in the calendar, "2027-01-15". */
+export function isDay(value: string): boolean {
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+	const date = new Date(`${value}T00:00:00Z`);
+	return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
 
 /** The latest change in a status history, or null when the listing is still new. */
 export function currentStatus<T extends { changed_at: string }>(history: readonly T[]): T | null {
@@ -74,14 +85,12 @@ export function currentStatus<T extends { changed_at: string }>(history: readonl
 }
 
 /** Whether picking a status changes nothing, so it needs no line in the history. */
-export function isSameStatus(
-	current: { status: ListingStatusName; viewing_at: string | null } | null,
-	next: { status: ListingStatusName; viewing_at: string | null }
-): boolean {
+export function isSameStatus(current: StatusPick | null, next: StatusPick): boolean {
 	const time = (value: string | null | undefined) => (value ? Date.parse(value) : null);
 	return (
 		(current?.status ?? 'new') === next.status &&
-		time(current?.viewing_at) === time(next.viewing_at)
+		time(current?.viewing_at) === time(next.viewing_at) &&
+		(current?.answer_by ?? null) === next.answer_by
 	);
 }
 
@@ -139,9 +148,8 @@ export function instantToLocal(iso: string, timeZone: string): string {
 	return wall.toISOString().slice(0, 16);
 }
 
-export type StatusInput = {
-	status: ListingStatusName;
-	viewing_at: string | null;
+/** What the status form sends. */
+export type StatusInput = StatusPick & {
 	/** Whose queue place an application used (spec 7.14). */
 	queue_place_of?: string;
 	/** Both members registered, each with their own place. */
@@ -155,15 +163,22 @@ export const BOTH_PLACES = 'both';
 export function parseStatusForm(form: FormData, timeZone: string): StatusInput | null {
 	const status = formText(form, 'status') as ListingStatusName;
 	if (!STATUSES.includes(status)) return null;
+	const none = { status, viewing_at: null, answer_by: null };
 	const place = status === 'applied' ? formText(form, 'queue_place_of') : '';
-	if (place === BOTH_PLACES) return { status, viewing_at: null, queue_place_both: true };
-	if (place) return { status, viewing_at: null, queue_place_of: place };
-	if (status !== 'viewing_booked') return { status, viewing_at: null };
+	if (place === BOTH_PLACES) return { ...none, queue_place_both: true };
+	if (place) return { ...none, queue_place_of: place };
+
+	if (status === 'offered') {
+		const day = formText(form, 'answer_by');
+		if (!day) return none;
+		return isDay(day) ? { ...none, answer_by: day } : null;
+	}
+	if (status !== 'viewing_booked') return none;
 
 	const viewing = formText(form, 'viewing_at');
-	if (!viewing) return { status, viewing_at: null };
+	if (!viewing) return none;
 	const viewingAt = localToInstant(viewing, timeZone);
-	return viewingAt ? { status, viewing_at: viewingAt } : null;
+	return viewingAt ? { ...none, viewing_at: viewingAt } : null;
 }
 
 /** The columns for a queue place picked in a form: a member's id, both, or nothing. */

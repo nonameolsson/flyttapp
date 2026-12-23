@@ -59,7 +59,8 @@ describe('parseStatusForm', () => {
 	it('accepts known statuses only', () => {
 		expect(parseStatusForm(form({ status: 'applied' }), 'Europe/Stockholm')).toEqual({
 			status: 'applied',
-			viewing_at: null
+			viewing_at: null,
+			answer_by: null
 		});
 		expect(parseStatusForm(form({ status: 'maybe' }), 'Europe/Stockholm')).toBeNull();
 	});
@@ -70,10 +71,14 @@ describe('parseStatusForm', () => {
 				form({ status: 'viewing_booked', viewing_at: '2027-01-10T14:00' }),
 				'Europe/Stockholm'
 			)
-		).toEqual({ status: 'viewing_booked', viewing_at: '2027-01-10T13:00:00.000Z' });
+		).toEqual({
+			status: 'viewing_booked',
+			viewing_at: '2027-01-10T13:00:00.000Z',
+			answer_by: null
+		});
 		expect(
 			parseStatusForm(form({ status: 'saved', viewing_at: '2027-01-10T14:00' }), 'Europe/Stockholm')
-		).toEqual({ status: 'saved', viewing_at: null });
+		).toEqual({ status: 'saved', viewing_at: null, answer_by: null });
 		expect(
 			parseStatusForm(form({ status: 'viewing_booked', viewing_at: 'soon' }), 'Europe/Stockholm')
 		).toBeNull();
@@ -146,11 +151,47 @@ describe('nextStep', () => {
 
 describe('isSameStatus', () => {
 	it('compares the status and the viewing time as an instant', () => {
-		expect(isSameStatus(null, { status: 'new', viewing_at: null })).toBe(true);
-		expect(isSameStatus(null, { status: 'saved', viewing_at: null })).toBe(false);
-		const booked = { status: 'viewing_booked' as const, viewing_at: '2027-01-10T13:00:00+00:00' };
-		expect(isSameStatus(booked, { ...booked, viewing_at: '2027-01-10T13:00:00.000Z' })).toBe(true);
-		expect(isSameStatus(booked, { ...booked, viewing_at: null })).toBe(false);
+		expect(isSameStatus(null, { status: 'new', viewing_at: null, answer_by: null })).toBe(true);
+		expect(isSameStatus(null, { status: 'saved', viewing_at: null, answer_by: null })).toBe(false);
+		const booked = {
+			status: 'viewing_booked' as const,
+			viewing_at: '2027-01-10T13:00:00+00:00',
+			answer_by: null
+		};
+		expect(
+			isSameStatus(booked, { ...booked, viewing_at: '2027-01-10T13:00:00.000Z', answer_by: null })
+		).toBe(true);
+		expect(isSameStatus(booked, { ...booked, viewing_at: null, answer_by: null })).toBe(false);
+	});
+});
+
+describe('the day to answer an offer by', () => {
+	const parse = (values: Record<string, string>) =>
+		parseStatusForm(form(values), 'Europe/Stockholm');
+
+	it('is optional, and only an offer has one', () => {
+		const offer = { status: 'offered', viewing_at: null };
+		expect(parse({ status: 'offered' })).toEqual({ ...offer, answer_by: null });
+		expect(parse({ status: 'offered', answer_by: '' })).toEqual({ ...offer, answer_by: null });
+		expect(parse({ status: 'offered', answer_by: '2027-01-14' })).toEqual({
+			...offer,
+			answer_by: '2027-01-14'
+		});
+		expect(parse({ status: 'signed', answer_by: '2027-01-14' })).toMatchObject({
+			answer_by: null
+		});
+	});
+
+	it('is refused when it is not a day', () => {
+		expect(parse({ status: 'offered', answer_by: '2027-02-30' })).toBeNull();
+		expect(parse({ status: 'offered', answer_by: 'snart' })).toBeNull();
+	});
+
+	it('is a change of its own when moved', () => {
+		const current = { status: 'offered' as const, viewing_at: null, answer_by: '2027-01-14' };
+		expect(isSameStatus(current, { ...current })).toBe(true);
+		expect(isSameStatus(current, { ...current, answer_by: '2027-01-20' })).toBe(false);
+		expect(isSameStatus(current, { ...current, answer_by: null })).toBe(false);
 	});
 });
 

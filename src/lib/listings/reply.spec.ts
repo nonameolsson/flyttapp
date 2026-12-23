@@ -3,6 +3,7 @@ import {
 	cleanReply,
 	MAX_REPLY_CHARS,
 	normalizeReply,
+	offerAnswerDay,
 	replyPrompt,
 	dropKeptReplies,
 	keptReplyKey,
@@ -13,6 +14,7 @@ import {
 	type ReadReply,
 	type ReplyAnswer
 } from './reply.ts';
+import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 
 const today = '2026-12-21';
 const text = `Hej!
@@ -197,6 +199,7 @@ describe('a reply kept on the device', () => {
 		viewingDay: '2027-01-07',
 		viewingTime: '',
 		lastDay: '',
+		answerDay: '',
 		note: 'Min text',
 		noteId: null,
 		saved: { note: 'Sparad' }
@@ -231,5 +234,32 @@ describe('a reply kept on the device', () => {
 		expect([...items.keys()]).toEqual(['theme', keptReplyKey('u', 'new')]);
 		dropKeptReplies(storage, 'all', now);
 		expect([...items.keys()]).toEqual(['theme']);
+	});
+});
+
+describe('offerAnswerDay', () => {
+	const by = (kind: ReadReply['kind'], purpose: 'apply' | 'answer' = 'answer'): ReadReply => ({
+		...nothing,
+		kind,
+		lastDay: { date: '2027-01-14', purpose, quote: 'svara senast 14 januari' }
+	});
+	const current = (status: ListingStatusName, answer_by: string | null = null) => ({
+		status,
+		answer_by
+	});
+
+	it('is the day of a new offer, or of one saved without it', () => {
+		expect(offerAnswerDay(by('offer'), current('applied'))).toBe('2027-01-14');
+		expect(offerAnswerDay(by('offer'), null)).toBe('2027-01-14');
+		expect(offerAnswerDay(by('other'), current('offered'))).toBe('2027-01-14');
+		expect(offerAnswerDay(by('offer'), current('offered', '2027-01-10'))).toBe('2027-01-14');
+	});
+
+	it('is nothing without an offer to answer, or when saved already', () => {
+		expect(offerAnswerDay(by('other'), current('applied'))).toBeNull();
+		expect(offerAnswerDay(by('offer'), current('signed'))).toBeNull();
+		expect(offerAnswerDay(by('rejection'), current('offered'))).toBeNull();
+		expect(offerAnswerDay(by('offer', 'apply'), current('applied'))).toBeNull();
+		expect(offerAnswerDay(by('offer'), current('offered', '2027-01-14'))).toBeNull();
 	});
 });

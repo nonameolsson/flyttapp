@@ -30,6 +30,7 @@
 		groupSaved,
 		hasFilters,
 		listingView,
+		inFeedView,
 		newSince,
 		NO_FILTERS,
 		panelFilterCount,
@@ -571,7 +572,7 @@
 	}
 
 	function inViewOf(listing: FeedItem['listing'], f: FeedFilters): boolean {
-		return f.view === 'all' ? !listing.notInterested : listingView(listing) === f.view;
+		return inFeedView(listing, f.view);
 	}
 
 	// How each listing fares in the search: a match, no match, or one that
@@ -598,8 +599,8 @@
 
 	// How many listings each view holds, whatever the source and type filters.
 	let viewCounts = $derived({
-		all: listings.filter((listing) => !listing.notInterested).length,
-		saved: listings.filter((listing) => listingView(listing) === 'saved').length,
+		all: listings.filter((listing) => inFeedView(listing, 'all')).length,
+		saved: listings.filter((listing) => inFeedView(listing, 'saved')).length,
 		not_interested: listings.filter((listing) => listing.notInterested).length
 	});
 
@@ -1738,7 +1739,8 @@
 					const [id, name] = [saved.id, saved.name];
 					return listingChanges.submit({
 						key: id,
-						change: () => setStatus(statusStep({ status: 'new', viewing_at: null }, null)),
+						change: () =>
+							setStatus(statusStep({ status: 'new', viewing_at: null, answer_by: null }, null)),
 						onstart: () => {
 							notice = null;
 							status = m.feed_saved_undone();

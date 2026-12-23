@@ -28,6 +28,7 @@ const listing = {
 	type: 'apartment',
 	status: 'new',
 	viewing_at: null,
+	answer_by: null,
 	removed_at: null
 } as AskListing;
 
@@ -41,7 +42,12 @@ const chatData = (fields: Partial<AskListing> = {}): ChatData => ({
 });
 
 /** The household's data as the member's client sees it. */
-let statuses: { status: string; viewing_at: string | null; changed_at: string }[];
+let statuses: {
+	status: string;
+	viewing_at: string | null;
+	answer_by: string | null;
+	changed_at: string;
+}[];
 let notes: { id: string; body: string }[];
 let writeError: { code: string; message: string } | null;
 let clock: number;
@@ -69,7 +75,12 @@ const supabase = {
 				} else if (!writeError) {
 					id = `00000000-0000-4000-8000-${String(clock + 1).padStart(12, '0')}`;
 					const changed_at = `2026-12-21T10:00:${String(++clock).padStart(2, '0')}Z`;
-					statuses.push({ status: row.status, viewing_at: row.viewing_at, changed_at });
+					statuses.push({
+						status: row.status,
+						viewing_at: row.viewing_at,
+						answer_by: row.answer_by,
+						changed_at
+					});
 				}
 				const result = Promise.resolve({ data: id && { id }, error: writeError });
 				return Object.assign(result, { select: () => ({ single: () => result }) });
@@ -214,7 +225,7 @@ describe('a suggestion that cannot be right, or changes nothing', () => {
 		[
 			'set_viewing',
 			{ id: LISTING, date: '2026-12-24', time: '17:00' },
-			{ status: 'viewing_booked', viewing_at: '2026-12-24T16:00:00+00:00' }
+			{ status: 'viewing_booked', viewing_at: '2026-12-24T16:00:00+00:00', answer_by: null }
 		]
 	] as const)('never reaches the member: %s %o', async (name, input, today) => {
 		const answer = await send(
@@ -240,7 +251,7 @@ describe('saveAction', () => {
 	it('saves a viewing in the household time zone, once however often it is sent', async () => {
 		expect(await save(viewing)).toEqual({
 			ok: true,
-			outcome: { saved: true, undo: { status: 'new', viewing_at: null } }
+			outcome: { saved: true, undo: { status: 'new', viewing_at: null, answer_by: null } }
 		});
 		expect(await save(viewing)).toEqual({ ok: true, outcome: { saved: true } });
 		expect(history()).toEqual([['viewing_booked', AT]]);
@@ -249,7 +260,7 @@ describe('saveAction', () => {
 	it('brings back the status and the viewing time it replaced', async () => {
 		await save(viewing);
 		const result = await save(applied);
-		const undo = { status: 'viewing_booked', viewing_at: AT } as const;
+		const undo = { status: 'viewing_booked', viewing_at: AT, answer_by: null } as const;
 		expect(result).toEqual({ ok: true, outcome: { saved: true, undo } });
 		const undone = { ok: true, outcome: { saved: false, undone: true } };
 		expect(await save({ ...applied, undo })).toEqual(undone);
@@ -261,10 +272,31 @@ describe('saveAction', () => {
 		]);
 	});
 
+	it('brings back an offer with its day to answer', async () => {
+		statuses.push({
+			status: 'offered',
+			viewing_at: null,
+			answer_by: '2027-01-14',
+			changed_at: '2026-12-01T10:00:00Z'
+		});
+		const declined: ChangeRequest = {
+			name: 'set_status',
+			input: { id: LISTING, status: 'declined' }
+		};
+		const undo = { status: 'offered', viewing_at: null, answer_by: '2027-01-14' } as const;
+		expect(await save(declined)).toEqual({ ok: true, outcome: { saved: true, undo } });
+		await save({ ...declined, undo });
+		expect(statuses.at(-1)?.answer_by).toBe('2027-01-14');
+		// A card for "offered" on a home that is already offered changes nothing.
+		await save({ name: 'set_status', input: { id: LISTING, status: 'offered' } });
+		expect(statuses.at(-1)?.answer_by).toBe('2027-01-14');
+		expect(statuses).toHaveLength(3);
+	});
+
 	it('does not undo over a later change', async () => {
 		await save(applied);
 		await save({ name: 'set_status', input: { id: LISTING, status: 'offered' } });
-		const undo = { status: 'new', viewing_at: null } as const;
+		const undo = { status: 'new', viewing_at: null, answer_by: null } as const;
 		expect(await save({ ...applied, undo })).toEqual({ ok: false, problem: 'changed' });
 		expect(statuses).toHaveLength(2);
 	});

@@ -37,6 +37,7 @@ function recipient(): PendingReminderRecipient {
 				status: 'saved',
 				status_at: '2027-01-10T10:00:00Z',
 				viewing_at: null,
+				answer_by: null,
 				sent: []
 			}
 		]

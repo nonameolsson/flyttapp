@@ -802,6 +802,8 @@ export type Database = {
 					household_id: string;
 					status: ListingStatusName;
 					viewing_at: string | null;
+					/** The last day to answer, for "offered" (spec 7.3): YYYY-MM-DD. */
+					answer_by: string | null;
 					changed_by: string | null;
 					changed_at: string;
 					/** Whose queue place an application used (spec 7.14); only on "applied". */
@@ -812,6 +814,7 @@ export type Database = {
 					listing_id: string;
 					status: ListingStatusName;
 					viewing_at?: string | null;
+					answer_by?: string | null;
 					queue_place_of?: string | null;
 					queue_place_both?: boolean;
 				};
@@ -2099,7 +2102,7 @@ export type LandlordRow = Database['public']['Tables']['landlord']['Row'];
 export type LandlordSuggestion = Database['public']['Tables']['landlord_suggestion']['Row'];
 
 /** What a reminder is about (spec 7.7). */
-export type ReminderKind = 'deadline' | 'viewing' | 'saved' | 'removed';
+export type ReminderKind = 'deadline' | 'viewing' | 'saved' | 'removed' | 'answer';
 
 /** What an in-app notification is about: an alert, a reminder, or a summary of several. */
 export type NotificationKind =
@@ -2163,6 +2166,7 @@ export type PendingReminderRecipient = {
 		status: ListingStatusName;
 		status_at: string;
 		viewing_at: string | null;
+		answer_by: string | null;
 		/** The reminders already sent to this member about the listing. */
 		sent: { kind: ReminderKind; target_at: string; lead_hours: number }[];
 	})[];
@@ -2211,7 +2215,8 @@ export type PendingStatusRecipient = {
 		changed_by_name: string | null;
 		status: ListingStatusName;
 		viewing_at: string | null;
-		before: { status: ListingStatusName; viewing_at: string | null };
+		answer_by: string | null;
+		before: { status: ListingStatusName; viewing_at: string | null; answer_by: string | null };
 	}[];
 };
 

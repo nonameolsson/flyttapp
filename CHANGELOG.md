@@ -12,6 +12,22 @@ Svarar ni Inte än sparas bostaden, så att ni blir påminda före sista dagen. 
 
 Spec: 7.3, 7.14.
 
+## 2026-12-23 — Added — Sista dag att svara på ett erbjudande
+
+När ni får ett erbjudande kan ni nu ange sista dagen att svara, så påminns ni båda innan den går ut.
+
+Dagen väljs tillsammans med statusen Erbjuden och kan ändras efteråt. Klistrar ni in hyresvärdens svar föreslår appen dagen som står där. Den syns på bostaden och under Sparade, där erbjudandet med närmast svarsdag kommer först. För Simrishamns Bostäder står det också vad ett uteblivet svar kan kosta och vad ett påskrivet kontrakt gör med er köplats, med länk till reglerna.
+
+Spec: 7.3, 7.7. PR: #276.
+
+## 2026-12-23 — Fixed — Bostäder ni följer försvinner inte ur Sparade
+
+Bostäder ni har sparat eller sökt ligger nu kvar under Sparade även när annonsen har tagits bort hos källan.
+
+På bostaden står det när annonsen togs bort. Förut försvann bostaden därifrån, ofta innan hyresvärden hann erbjuda den.
+
+Spec: 7.3. PR: #276.
+
 ## 2026-12-23 — Added — Besiktningen som PDF till hyresvärden
 
 Ladda ner besiktningen som en PDF, på svenska eller engelska, och skicka den till hyresvärden.
