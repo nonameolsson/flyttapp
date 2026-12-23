@@ -37,7 +37,6 @@ function home(id: string, over: Partial<CompareListing> = {}): CompareListing {
 		renovation_year: null,
 		available_from: null,
 		available_to: null,
-		contract_type: 'unknown',
 		closes_at: null,
 		contract_type: 'first_hand',
 		first_seen_at: '2026-12-17T08:00:00Z',

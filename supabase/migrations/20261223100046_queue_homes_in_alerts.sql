@@ -1,7 +1,7 @@
 -- Alerts and the digest score listings, and a home let by queue time is scored
 -- without freshness (issue #269, spec 6). Which homes those are depends on the
 -- sources, so both functions now name them. Otherwise they are as they were
--- after 20261222212220_second_hand_wish.sql.
+-- after 20261223100044_second_hand_wish.sql.
 --
 -- Safe to apply while the current app runs: one more key in each listing's
 -- sources, which the old app ignores.
