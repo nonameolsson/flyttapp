@@ -4,6 +4,16 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-23 — Improved — Tydligare lista och ångra status
+
+Hittar en sökning inget säger listan nu om det finns bostäder utanför dina gränser, eller som inte uppger det du sökte på, och visar dem med ett tryck.
+
+Ändrar du status på en bostad i listan kan du ångra direkt. Varje bostad tar mindre plats med poängen överst, och Varför? börjar med vad som drar poängen upp och ner.
+
+Under Sparade hoppar du direkt till visningar, ansökta och de ni inte har sökt än.
+
+Spec: 7.2, 7.3. Page: /.
+
 ## 2026-12-23 — Improved — Se vilka bostäder som är bråttom
 
 I listan står det nu Sök senast i morgon, eller hur många dagar det är kvar, när sista ansökningsdagen är inom en vecka.

@@ -13,9 +13,9 @@
 	import {
 		factorLabel,
 		daysUntil,
+		formatComingDay,
 		formatDay,
 		formatNumber,
-		formatShortDate,
 		formatShortDateTime,
 		formatUntil,
 		listingName,
@@ -33,9 +33,12 @@
 		listingChanges,
 		setHidden,
 		setStatus,
-		statusStep
+		statusStep,
+		type StatusTold
 	} from '#lib/listings/listing-changes.ts';
 	import { refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
+	import { scoreReasons } from '#lib/listings/score-reasons.ts';
+	import { joinList } from '#lib/listings/search-chips.ts';
 	import { landOnce } from '#lib/motion/land-once.ts';
 	import { swipeable, type SwipeShown } from '#lib/listings/swipe.ts';
 	import { glow } from '#lib/theme/glow.svelte.ts';
@@ -72,7 +75,9 @@
 		onhidden?: (bySwipe: boolean) => void;
 		/** A hidden home was asked back into the feed. */
 		onshown?: () => void;
-		/** A save or hide that `onsaved` or `onhidden` told of was taken back. */
+		/** Its status was changed; the slip offers to undo it. */
+		onstatus?: (told: StatusTold) => void;
+		/** A save, status or hide that `onsaved`, `onstatus` or `onhidden` told of was taken back. */
 		onfailed?: (id: string) => void;
 		/** Searched values this listing does not state, shown when the search lets such listings in (issue #155). */
 		unstated?: string;
@@ -103,6 +108,7 @@
 		onsaved,
 		onhidden,
 		onshown,
+		onstatus,
 		onfailed,
 		unstated,
 		note,
@@ -133,6 +139,11 @@
 	);
 
 	let foot = $state<HTMLDivElement>();
+	// Settled now: by the time a save fails the tag may show another home, or be gone.
+	let statusFailed = $derived.by(() => {
+		const id = listing.id;
+		return () => onfailed?.(id);
+	});
 
 	// Each of these shows at the tap and is saved in the background. Should that
 	// fail, this tag may be gone from the page, so what to say is settled now.
@@ -224,7 +235,9 @@
 				.sort()[0] ?? fallback
 		);
 	}
-	const shortDay = (value: string) => unbroken(formatShortDate(value, timeZone, now));
+	const comingDay = (value: string) => unbroken(formatComingDay(value, timeZone, now));
+	const factorNames = (factors: Parameters<typeof scoreReasons>[0][number]['factor'][]) =>
+		joinList(factors.map((factor) => factorLabel[factor]().toLocaleLowerCase()));
 	const recentDay = (value: string) => unbroken(formatDay(value, timeZone, now));
 	/** Its dates and where it was found. A dot stays with what it follows when the line breaks. */
 	let dateLine = $derived(
@@ -235,10 +248,10 @@
 						date: recentDay(postedAt(listing.sources, listing.first_seen_at))
 					}),
 			listing.available_from
-				? m.listing_available_from({ date: shortDay(listing.available_from) })
+				? m.listing_available_short({ date: comingDay(listing.available_from) })
 				: null,
 			closes === 'later' && listing.closes_at
-				? m.listing_closes({ date: shortDay(listing.closes_at) })
+				? m.listing_closes({ date: comingDay(listing.closes_at) })
 				: null,
 			listing.sources.map((source) => sourceText(source.source)).join(', ')
 		]
@@ -303,8 +316,8 @@
 			{#if cost}
 				<span title={m.cost_card_hint()}>
 					{cost.incomplete
-						? m.cost_card_total_at_least({ total: formatNumber(cost.total) })
-						: m.cost_card_total({ total: formatNumber(cost.total) })}
+						? m.cost_card_short_at_least({ total: formatNumber(cost.total) })
+						: m.cost_card_short({ total: formatNumber(cost.total) })}
 				</span>
 			{/if}
 			{#if listing.incomeRatio}
@@ -316,13 +329,31 @@
 
 {#snippet breakdown()}
 	{#if breakdownOpen}
+		{@const reasons = scoreReasons(result.factors)}
 		<!-- Unfolds from the tag; its rows are typed in one after another. -->
 		<ul
 			class="breakdown"
 			id="breakdown-{listing.id}"
 			in:slide={{ duration: prefersReducedMotion.current ? 0 : 240, easing: cubicOut }}
 			out:slide={{ duration: prefersReducedMotion.current ? 0 : 160, easing: cubicOut }}
+			onintroend={(event) =>
+				// Opened low on the screen, most of it would be under the edge.
+				event.currentTarget.scrollIntoView({
+					block: 'nearest',
+					behavior: prefersReducedMotion.current ? 'auto' : 'smooth'
+				})}
 		>
+			<!-- Why, in words, before the figures behind it. -->
+			{#if reasons.up.length > 0 || reasons.down.length > 0}
+				<li class="breakdown-why">
+					{#if reasons.up.length > 0}
+						{m.feed_reasons_up({ factors: factorNames(reasons.up) })}
+					{/if}
+					{#if reasons.down.length > 0}
+						{m.feed_reasons_down({ factors: factorNames(reasons.down) })}
+					{/if}
+				</li>
+			{/if}
 			{#each result.factors as factor, i (factor.factor)}
 				<!-- A factor with weight 0 or no wish behind it says so, rather than a
 			     neutral 50 that reads as measured. -->
@@ -348,6 +379,7 @@
 					</span>
 				</li>
 			{/each}
+			<li class="breakdown-note">{m.feed_breakdown_scale()}</li>
 			<!-- What the stamp and the monthly cost mean, where a phone can read it too. -->
 			{#if stamp === 'strong_match'}
 				<li class="breakdown-note">
@@ -365,18 +397,6 @@
 	{#if !readOnly}
 		<div class="coupon-foot">
 			<div class="coupon-actions" bind:this={foot}>
-				{#if compare && view === 'saved' && !listing.notInterested}
-					<label class="compare-pick">
-						<input
-							type="checkbox"
-							checked={compare.picked}
-							disabled={!compare.picked && compare.full}
-							aria-label={m.compare_pick_of({ name })}
-							onchange={compare.onchange}
-						/>
-						<span aria-hidden="true">{m.compare_pick()}</span>
-					</label>
-				{/if}
 				{#if listing.notInterested}
 					<form
 						method="POST"
@@ -418,9 +438,12 @@
 							id={listing.id}
 							{name}
 							status={listing.status}
+							viewingAt={listing.viewingAt}
 							panelId="status-panel-{listing.id}"
 							bind:open={statusOpen}
 							bind:pick={statusPick}
+							onchanged={onstatus}
+							onfailed={statusFailed}
 						/>
 					{/if}
 				{/if}
@@ -442,6 +465,8 @@
 					{timeZone}
 					pick={statusPick}
 					ondone={() => (statusOpen = false)}
+					onchanged={onstatus}
+					onfailed={statusFailed}
 				/>
 			{/key}
 		</div>
@@ -553,11 +578,14 @@
 							listing.area,
 							name === typeLabel[listing.type]() ? null : typeLabel[listing.type](),
 							result.distanceKm !== null && !hideDistance
-								? m.listing_distance({ km: formatNumber(result.distanceKm) })
+								? unbroken(m.listing_distance_short({ km: formatNumber(result.distanceKm) }))
 								: null
 						]
 							.filter(Boolean)
 							.join('\u00a0· ')}
+						{#if result.distanceKm !== null && !hideDistance}
+							<span class="visually-hidden">{m.listing_distance_from()}</span>
+						{/if}
 					</p>
 					<p class="coupon-meta">{dateLine}</p>
 				{/if}
@@ -578,7 +606,24 @@
 				{#if note}
 					<p class="coupon-unstated"><span class="badge muted">{note}</span></p>
 				{/if}
-				{@render stamps()}
+				{#if compare && view === 'saved' && !listing.notInterested}
+					<!-- Beside the stamps, so that the actions below keep to one row. -->
+					<div class="stamps-row">
+						{@render stamps()}
+						<label class="compare-pick">
+							<input
+								type="checkbox"
+								checked={compare.picked}
+								disabled={!compare.picked && compare.full}
+								aria-label={m.compare_pick_of({ name })}
+								onchange={compare.onchange}
+							/>
+							<span aria-hidden="true">{m.compare_pick()}</span>
+						</label>
+					</div>
+				{:else}
+					{@render stamps()}
+				{/if}
 				<dl class="fact-boxes">
 					{#each [{ label: m.listing_box_rent(), value: listing.rent_sek }, { label: m.listing_field_rooms(), value: listing.rooms }, { label: m.listing_box_size(), value: listing.size_m2 }] as box (box.label)}
 						<div class:missing={box.value === null}>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance } from '$app/forms';
 	import { replaceState } from '$app/navigation';
@@ -44,7 +45,9 @@
 		setHidden,
 		setStatus,
 		statusStep,
-		withChanges
+		undoTold,
+		withChanges,
+		type StatusTold
 	} from '#lib/listings/listing-changes.ts';
 	import {
 		chipText,
@@ -303,7 +306,7 @@
 		if (found) remember(text);
 		await tick();
 		status = found
-			? `${guessText} ${m.feed_search_done({ count: visible.length })} ${answer.by === 'ai' ? m.feed_search_by_ai() : provenance(answer.by)}`
+			? `${guessText} ${resultText()} ${answer.by === 'ai' ? m.feed_search_by_ai() : provenance(answer.by)}`
 			: m.feed_search_nothing();
 	}
 
@@ -314,7 +317,7 @@
 	async function changed(focusIndex: number) {
 		if (!hasQuery(query)) endSearch();
 		await tick();
-		status = filtering ? m.feed_search_done({ count: visible.length }) : m.feed_search_cleared();
+		status = filtering ? resultText() : m.feed_search_cleared();
 		const left = chipList?.querySelectorAll<HTMLButtonElement>('[data-chip-remove]') ?? [];
 		(left[Math.min(focusIndex, left.length - 1)] ?? searchField)?.focus();
 	}
@@ -391,7 +394,7 @@
 		if (next) query = next;
 		await tick();
 		if (refocus) chipList?.querySelector<HTMLButtonElement>(`[data-chip-edit="${chip}"]`)?.focus();
-		if (apply && next) status = m.feed_search_done({ count: visible.length });
+		if (apply && next) status = resultText();
 	}
 
 	// The help under the field (F13, F14, F20): the last searches, a few to
@@ -613,6 +616,44 @@
 		})
 	);
 	let unstatedFields = $derived(unstatedText(unstated.flat()));
+	// Both at once: outside the limits and silent on a searched value. Only
+	// worth offering when nothing else is left.
+	let unstatedOutside = $derived(
+		visible.length > 0 || hiddenCount > 0 || unstated.length > 0 || filters.view !== 'all'
+			? 0
+			: scored.filter(
+					({ listing, hidden, isNew }) =>
+						hidden &&
+						matches.get(listing.id)?.match === 'unstated' &&
+						panelMatches(listing, filters) &&
+						inViewOf(listing, filters) &&
+						newEnough(isNew, filters)
+				).length
+	);
+
+	/** Why the list is empty, without calling homes that are only set aside no match. */
+	let emptyText = $derived.by(() => {
+		if (hiddenCount > 0 || unstatedOutside > 0)
+			return hasQuery(query)
+				? m.feed_none_within_search()
+				: filtering
+					? m.feed_none_within()
+					: m.feed_none_within_plain();
+		if (unstated.length > 0)
+			return m.feed_none_stated({ count: unstated.length, fields: unstatedFields });
+		return hasQuery(query) ? m.feed_none_match_search() : m.feed_none_match();
+	});
+	const resultText = () =>
+		visible.length > 0 ? m.feed_search_done({ count: visible.length }) : emptyText;
+
+	/** From the empty list: the homes it was silent about. The button then goes away. */
+	async function showSetAside(what: { outside?: boolean; unstated?: boolean }) {
+		if (what.outside) filters = { ...filters, showHidden: true };
+		if (what.unstated) showUnstated = true;
+		await tick();
+		status = resultText();
+		void keepPlace();
+	}
 
 	function unstatedOf(id: string): string | undefined {
 		const match = matches.get(id);
@@ -653,6 +694,16 @@
 		saved: () => m.feed_group_saved(),
 		closed: () => m.feed_group_closed()
 	};
+
+	/** To a group in Saved, with the keyboard: Tab goes on from its heading. */
+	function jumpTo(group: SavedGroup) {
+		const title = document.getElementById(`group-${group}`);
+		title?.focus({ preventScroll: true });
+		title?.scrollIntoView({
+			block: 'start',
+			behavior: prefersReducedMotion.current ? 'auto' : 'smooth'
+		});
+	}
 
 	function showView(view: FeedView) {
 		filters = { ...filters, view };
@@ -710,6 +761,7 @@
 	// What was just done, in a slip at the bottom of the screen with its undo:
 	// a listing saved or hidden, the search cleared, or many listings hidden.
 	let notice = $state<
+		| { kind: 'status'; id: string; told: StatusTold }
 		| { kind: 'saved' | 'shown'; id: string; name: string; swipeHint?: boolean }
 		// `stake` is how far the household has come with a home, which is worth
 		// more than a glance: such a slip stays until it is closed.
@@ -773,6 +825,12 @@
 		notice = { kind: 'shown', id: listing.id, name: listingName(listing) };
 	}
 
+	/** A status was changed on a tag. In Saved the home moves to another group. */
+	function sayStatus(told: StatusTold) {
+		notice = { kind: 'status', id: told.id, told };
+		void keepPlace(() => titleOf(told.id));
+	}
+
 	let noticeStays = $derived(
 		(notice?.kind === 'hidden' && notice.stake !== '') ||
 			(notice?.kind === 'bulk' && notice.stakes.length > 0)
@@ -796,6 +854,12 @@
 		switch (notice.kind) {
 			case 'saved':
 				return m.feed_saved_notice({ name: notice.name });
+			case 'status': {
+				const { name, step } = notice.told;
+				return step.row.status === 'new'
+					? m.feed_unsaved_notice({ name })
+					: m.feed_status_notice({ name, status: statusLabel[step.row.status]() });
+			}
 			case 'shown':
 				return m.feed_shown_notice({ name: notice.name });
 			case 'hidden':
@@ -946,6 +1010,8 @@
 		...(query.sort === 'size' ? [{ value: 'size' as const, label: m.feed_sort_size() }] : [])
 	]);
 
+	let orderText = $derived(sortOptions.find(({ value }) => value === query.sort)?.label ?? '');
+
 	let sortShown = $derived(filters.layout === 'list' && filters.view !== 'saved');
 
 	// The number on the sheet's button is filters, as a filter button's is
@@ -1003,6 +1069,8 @@
 	 */
 	const KEYS_KEY = 'feed-shortcuts';
 	let keysOn = $state(true);
+	/** What the keys are, unfolded beside their name. */
+	let keysShown = $state(false);
 	onMount(() => {
 		try {
 			keysOn = localStorage.getItem(KEYS_KEY) !== 'off';
@@ -1650,6 +1718,24 @@
 					{m.feed_saved_notice_show()}
 				</button>
 			{/if}
+		{:else if notice.kind === 'status'}
+			{@const told = notice.told}
+			<span class="undo-text">{noticeText}</span>
+			<form
+				method="POST"
+				action="?/undoStatus"
+				use:enhance={(input) => {
+					// Kept: the slip, and what it is about, is gone once it is pressed.
+					const undone = told;
+					return undoTold(undone, () => {
+						notice = null;
+						status = m.feed_status_undone({ name: undone.name });
+						void keepPlace(() => titleOf(undone.id));
+					})(input);
+				}}
+			>
+				<button type="submit" class="link" data-undo>{m.feed_undo()}</button>
+			</form>
 		{:else if notice.kind === 'hidden'}
 			{@const { id: hiddenId, name: hiddenName } = notice}
 			<span class="undo-text">{noticeText}</span>
@@ -1779,6 +1865,7 @@
 			sayShown(listing);
 			void keepPlace(() => next);
 		}}
+		onstatus={sayStatus}
 		onfailed={(id) => dropNotice([id])}
 		unstated={unstatedOf(listing.id)}
 		swipe
@@ -1797,11 +1884,12 @@
 			class="feed-count"
 			class:plain={newCount === 0 &&
 				!filters.onlyNew &&
-				hiddenCount === 0 &&
-				unstated.length === 0 &&
-				!filters.noPosition &&
-				query.sort === 'score' &&
-				visible.length === viewCounts[filters.view]}
+				(visible.length === 0 ||
+					(!sortShown &&
+						hiddenCount === 0 &&
+						unstated.length === 0 &&
+						!filters.noPosition &&
+						visible.length === viewCounts[filters.view]))}
 		>
 			{#if newCount > 0 || filters.onlyNew}
 				<button
@@ -1850,29 +1938,55 @@
 					<button
 						type="button"
 						class="link count-toggle"
-						aria-pressed={showUnstated}
 						onclick={() => (showUnstated = !showUnstated)}
 					>
-						{m.feed_unstated_toggle({ fields: unstatedFields, count: unstated.length })}
+						{showUnstated
+							? m.feed_unstated_hide({ fields: unstatedFields })
+							: m.feed_unstated_toggle({ fields: unstatedFields, count: unstated.length })}
 					</button>
 				{/if}
 				{#if filters.layout === 'list'}
 					<span class="shortcuts-hint">
-						{#if keysOn}{m.feed_shortcuts_hint()}{/if}
-						<button type="button" class="link count-toggle" onclick={toggleKeys}>
-							{keysOn ? m.feed_shortcuts_off() : m.feed_shortcuts_on()}
+						<button
+							type="button"
+							class="link count-toggle"
+							aria-expanded={keysShown}
+							onclick={() => (keysShown = !keysShown)}
+						>
+							{m.feed_shortcuts_title()}
 						</button>
+						{#if keysShown}
+							{#if keysOn}{m.feed_shortcuts_hint()}{/if}
+							<button type="button" class="link count-toggle" onclick={toggleKeys}>
+								{keysOn ? m.feed_shortcuts_off() : m.feed_shortcuts_on()}
+							</button>
+						{/if}
 					</span>
 				{/if}
 			{/if}
 			{#if visible.length > 0}
 				<!-- Read out when a toggle or filter changes what the list shows. -->
-				<span class="count-text" role="status">
-					{#if sortShown && query.sort !== 'score'}
-						<span class="count-order">{sortLabel(query)} ·</span>
-					{/if}
+				<span
+					class="count-text"
+					class:told-by-tab={!filtering && filters.view === 'all'}
+					role="status"
+				>
 					{countText}
 				</span>
+			{/if}
+			{#if sortShown && visible.length > 0}
+				<!-- On a phone the order and the weights behind it are in the sheet: this says
+				     which order it is, and opens it. -->
+				<button
+					type="button"
+					class="link count-toggle order-open"
+					aria-haspopup="dialog"
+					aria-controls="feed-sheet"
+					aria-label={m.feed_order_button({ order: orderText })}
+					onclick={openSheet}
+				>
+					{orderText}
+				</button>
 			{/if}
 		</div>
 	{/if}
@@ -1895,7 +2009,34 @@
 					</button>
 				</p>
 			{:else}
-				<p>{hasQuery(query) ? m.feed_none_match_search() : m.feed_none_match()}</p>
+				<p>{emptyText}</p>
+				<!-- First what matches but is set aside, then what a filter less would bring. -->
+				{#if hiddenCount > 0 || unstatedOutside > 0 || unstated.length > 0}
+					<ul class="relaxations">
+						{#if hiddenCount > 0 || unstatedOutside > 0}
+							<li>
+								<button
+									type="button"
+									class="secondary relax"
+									onclick={() => showSetAside({ outside: true, unstated: unstatedOutside > 0 })}
+								>
+									{m.feed_show_outside({ count: hiddenCount || unstatedOutside })}
+								</button>
+							</li>
+						{/if}
+						{#if unstated.length > 0}
+							<li>
+								<button
+									type="button"
+									class="secondary relax"
+									onclick={() => showSetAside({ unstated: true })}
+								>
+									{m.feed_show_unstated({ count: unstated.length, fields: unstatedFields })}
+								</button>
+							</li>
+						{/if}
+					</ul>
+				{/if}
 				{#if relaxations.length > 0}
 					<p class="muted small">{m.feed_search_relax()}</p>
 					<ul class="relaxations">
@@ -1950,16 +2091,32 @@
 					(notice = { kind: 'saved', id: listing.id, name: listingName(listing) })}
 				onhidden={({ listing }: FeedItem) => sayHidden(listing)}
 				onshown={({ listing }: FeedItem) => sayShown(listing)}
+				onstatus={sayStatus}
 				onfailed={(id: string) => dropNotice([id])}
 			/>
 		{:catch}
 			<p class="warning" role="status">{m.map_failed()}</p>
 		{/await}
 	{:else if filters.view === 'saved'}
-		<div id="listings" class:busy={searching} aria-busy={searching}>
+		{#if savedGroups.length > 1 && visible.length > 3}
+			<!-- Which groups there are, and the way to them without scrolling past the others. -->
+			<div class="group-jumps" role="group" aria-label={m.feed_groups_label()}>
+				{#each savedGroups as { group, items } (group)}
+					<button type="button" class="chip" onclick={() => jumpTo(group)}>
+						{groupLabel[group]()}
+						<span class="view-count">{items.length}</span>
+					</button>
+				{/each}
+			</div>
+		{/if}
+		<div id="listings" class="saved-groups" class:busy={searching} aria-busy={searching}>
 			{#each savedGroups as { group, items } (group)}
-				<section class="saved-group" aria-labelledby="group-{group}">
-					<h2 class="group-title" id="group-{group}">
+				<section
+					class="saved-group"
+					class:single={items.length === 1}
+					aria-labelledby="group-{group}"
+				>
+					<h2 class="group-title" id="group-{group}" tabindex="-1">
 						{groupLabel[group]()}
 						<span class="view-count">{items.length}</span>
 					</h2>

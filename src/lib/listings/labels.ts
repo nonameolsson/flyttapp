@@ -179,6 +179,13 @@ export function formatShortDate(value: string, timeZone: string, now = new Date(
 	return dayAndMonth(sameYear ? '' : 'year').format(new Date(`${day}T00:00:00Z`));
 }
 
+/** A coming day; the year only when the day is so far off that it could be misread. */
+export function formatComingDay(value: string, timeZone: string, now = new Date()): string {
+	const days = daysUntil(value, timeZone, now);
+	if (days < 0 || days > 300) return formatShortDate(value, timeZone, now);
+	return dayAndMonth('').format(new Date(`${dayIn(value, timeZone)}T00:00:00Z`));
+}
+
 /**
  * A recent day as words ("i dag", "i går", "för 3 dagar sedan"), older or
  * future days as a short date.
