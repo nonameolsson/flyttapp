@@ -6,7 +6,7 @@ Datumen är dagen funktionen kom till main.
 
 ## 2026-12-23 — Added — Ta bort ett läge som inte stämmer
 
-Har appen uppskattat en bostads läge från adressen och det hamnat fel kan du välja Läget stämmer inte under kartan på bostadens sida.
+Har appen uppskattat en bostads läge från adressen och det hamnat fel kan du ta bort läget under kartan på bostadens sida.
 
 Då försvinner läget, restiderna och Om området för den bostaden, och det uppskattas inte igen. Ångrar du dig väljer du Ta tillbaka läget. Ger källan senare ett eget läge används det.
 

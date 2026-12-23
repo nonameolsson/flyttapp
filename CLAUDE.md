@@ -324,7 +324,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   a fetch writes none and sets `listing.position_looked_up`; a source's own
   position always wins (`ingest_listings()`). A member can remove a wrong
   looked-up one from a home (`listing.position_rejected_at`,
-  `set_listing_position_rejected()`, "Läget stämmer inte" on the listing page);
+  `set_listing_position_rejected()`, "Fel plats? Ta bort läget" on the listing page);
   nothing is looked up for the home while the mark is set.
   `scripts/geocode/try-addresses.mjs` tries addresses with a key.
   A looked-up position is a guess: pass it to `autoHidden()` (it never hides a

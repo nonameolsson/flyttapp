@@ -754,6 +754,7 @@
 			if (document.activeElement && document.activeElement !== document.body) return;
 			positionFocus = undefined;
 			node.focus({ preventScroll: true });
+			node.scrollIntoView({ block: 'nearest' });
 		};
 	}
 
@@ -792,7 +793,7 @@
 					positionFocus = remove ? 'restore' : 'remove';
 					say(
 						remove
-							? m.listing_position_removed()
+							? m.listing_position_removed_short()
 							: before
 								? m.listing_position_restored()
 								: m.listing_position_restoring()
@@ -1728,6 +1729,9 @@
 								})}
 							</p>
 						{/if}
+						{#if listing.lat === null && listing.position_rejected_at}
+							<p class="small">{m.listing_missing_position_removed()}</p>
+						{/if}
 						<ul class="breakdown">
 							{#each result.factors as factor (factor.factor)}
 								<li class:off={factor.unused}>
@@ -1992,10 +1996,12 @@
 			{#if listing.lat === null || listing.lng === null}
 				<div class="part">
 					{#if listing.position_rejected_at}
-						<p class="muted small">
+						<p class="muted small position-removed">
 							{restoring === data.listing.id
 								? m.listing_position_restoring()
-								: m.listing_position_removed()}
+								: data.memberNames.length > 1
+									? m.listing_position_removed_both()
+									: m.listing_position_removed()}
 						</p>
 						<form method="POST" action="?/position" use:enhance={positionSubmit(false)}>
 							<button
@@ -2059,13 +2065,13 @@
 					</div>
 					{#if listing.position_looked_up}
 						<p class="muted small position-note">{m.listing_position_from_address()}</p>
+						{@render mapLink()}
 						<form method="POST" action="?/position" use:enhance={positionSubmit(true)}>
 							<input type="hidden" name="rejected" value="1" />
 							<button class="link position-action" {@attach takesFocus('remove')}>
 								{m.listing_position_wrong()}
 							</button>
 						</form>
-						{@render mapLink()}
 					{/if}
 					{#if placesOutside.length > 0}
 						<p class="places-outside">
@@ -3389,6 +3395,18 @@
 	/* A whole row to tap, as the links below it. */
 	.position-action {
 		min-height: 2.75rem;
+		/* Below the top bar and above what floats at the bottom. */
+		scroll-margin-block: 5rem calc(var(--dock) + 1rem);
+	}
+
+	.position-action[aria-disabled='true'] {
+		opacity: 0.5;
+		cursor: default;
+	}
+
+	/* The card's own padding is the space above its first line. */
+	.position-removed {
+		margin-top: 0;
 	}
 
 	/* A licence line: there to be found, not to compete with the actions. */
