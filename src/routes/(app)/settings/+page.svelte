@@ -524,7 +524,7 @@
 		{@attach slipSize}
 	>
 		{#if invalidFields.length}
-			<div class="warning save-errors" role="alert">
+			<div class="save-errors" role="alert">
 				<p>{m.settings_invalid_rest()}</p>
 				<ul>
 					{#each invalidFields as name (name)}

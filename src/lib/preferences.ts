@@ -5,7 +5,7 @@ import type {
 	StatusChangesMode,
 	UserPreferences
 } from '#lib/supabase/database.types.ts';
-import { decimalNumber, wholeNumber, type TypedUnit } from '#lib/typed-number.ts';
+import { isBlank, decimalNumber, wholeNumber, type TypedUnit } from '#lib/typed-number.ts';
 
 /** The search wishes a user sets on the Sökning page (spec 7.2). */
 export type SearchInput = Pick<
@@ -41,7 +41,13 @@ export type SettingsInput = SearchInput & AlertInput;
  * Why a field was rejected: `invalid` (not a value in the allowed range) or
  * `below_min` (a range's maximum is below its minimum).
  */
-export type SettingsProblem = 'invalid' | 'below_min';
+export type SettingsProblem =
+	| 'invalid'
+	| 'below_min'
+	/** Nothing typed, over the limit (rents), or half a room: each has its own advice. */
+	| 'empty'
+	| 'too_high'
+	| 'half';
 
 export type SettingsErrors = Partial<Record<keyof SettingsInput, SettingsProblem>>;
 
@@ -109,6 +115,19 @@ function decimal(
 	return value >= min && value <= max ? value : null;
 }
 
+/** What is wrong with a rent that `integer()` refused. */
+function rentProblem(form: FormData, name: string): SettingsProblem {
+	const typed = text(form, name);
+	if (isBlank(typed)) return 'empty';
+	return (wholeNumber(typed, 'money') ?? 0) > SETTINGS_LIMITS.rent.max ? 'too_high' : 'invalid';
+}
+
+/** What is wrong with a number of rooms: ads say "2,5", the app counts whole ones. */
+function roomsProblem(form: FormData, name: string): SettingsProblem {
+	const typed = decimalNumber(text(form, name), 'rooms');
+	return typed !== null && typed % 1 !== 0 ? 'half' : 'invalid';
+}
+
 function time(form: FormData, name: string): string | null {
 	const raw = text(form, name);
 	return /^([01]\d|2[0-3]):[0-5]\d$/.test(raw) ? raw : null;
@@ -140,13 +159,13 @@ export function parseSearchForm(form: FormData): ParsedSearch {
 	const rooms_max = integer(form, 'rooms_max', rooms.min, rooms.max, 'rooms');
 	const target_move_in = date(form, 'target_move_in');
 
-	if (rent_min === null) errors.rent_min = 'invalid';
-	if (rent_max === null) errors.rent_max = 'invalid';
+	if (rent_min === null) errors.rent_min = rentProblem(form, 'rent_min');
+	if (rent_max === null) errors.rent_max = rentProblem(form, 'rent_max');
 	else if (rent_min !== null && rent_max < rent_min) errors.rent_max = 'below_min';
 	if (over_budget_pct === null) errors.over_budget_pct = 'invalid';
 	if (radius_km === null) errors.radius_km = 'invalid';
-	if (rooms_min === null) errors.rooms_min = 'invalid';
-	if (rooms_max === null) errors.rooms_max = 'invalid';
+	if (rooms_min === null) errors.rooms_min = roomsProblem(form, 'rooms_min');
+	if (rooms_max === null) errors.rooms_max = roomsProblem(form, 'rooms_max');
 	else if (rooms_min !== null && rooms_max < rooms_min) errors.rooms_max = 'below_min';
 	if (target_move_in === undefined) errors.target_move_in = 'invalid';
 

@@ -8,9 +8,9 @@ Datumen är dagen funktionen kom till main.
 
 Under Sökning > Önskemål står det nu vid varje gräns vad den gör, och hur många av era bostäder som visas med dina gränser.
 
-Är ett fält fel sparas de andra ändå, och sidan säger vad som är fel. Du kan skriva 11.000, 11 000 kr, 10 km eller 10 %, även när du fyller i Ekonomi. Har inflyttningsdatumet passerat säger sidan till.
+Är ett fält fel sparas de andra ändå, och lämnar du sidan mitt i en ändring sparas den. Lägsta hyra heter nu Bra hyra: upp till den får en bostad full poäng för priset. Har inflyttningsdatumet passerat räknas det som så snart som möjligt.
 
-Beskriv med egna ord är nu en rad som du öppnar när du behöver den. Förslaget visar vad som ändras, från vad till vad, och går att ångra.
+Du kan skriva 11.000, 11 000 kr, 10 km eller 10 %, även när du fyller i Ekonomi. Förslaget från Beskriv med egna ord visar vad som ändras, från vad till vad, och går att ångra.
 
 Spec: 7.1, 7.2. Page: /search.
 

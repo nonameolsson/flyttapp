@@ -11,6 +11,7 @@
 	import { refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import {
 		parseSearchForm,
+		SETTINGS_LIMITS,
 		WEIGHT_FIELDS,
 		type SearchInput,
 		type SettingsErrors,
@@ -21,9 +22,9 @@
 	import DescribeWishes from '#lib/wishes/DescribeWishes.svelte';
 	import { formValue, parseWeightOverrides, type DescribedWishes } from '#lib/wishes/describe.ts';
 	import {
+		countShown,
 		moveInPassed,
 		pairOf,
-		shownCount,
 		unsentWeights,
 		WISH_PAIRS,
 		type WishPair
@@ -106,17 +107,22 @@
 	function errorText(field: Field, problem: SettingsProblem): string {
 		switch (field) {
 			case 'rent_min':
-				return m.settings_error_rent();
 			case 'rent_max':
-				return problem === 'below_min' ? m.settings_error_rent_below() : m.settings_error_rent();
+				if (problem === 'below_min') return m.settings_error_rent_below();
+				if (problem === 'empty') return m.wishes_error_rent_empty();
+				if (problem === 'too_high') {
+					return m.wishes_error_rent_high({ max: formatRent(SETTINGS_LIMITS.rent.max) });
+				}
+				return m.settings_error_rent();
 			case 'over_budget_pct':
 				return m.settings_error_pct();
 			case 'radius_km':
 				return m.settings_error_radius();
 			case 'rooms_min':
-				return m.settings_error_rooms();
+				return problem === 'half' ? m.wishes_error_rooms_half_min() : m.settings_error_rooms();
 			case 'rooms_max':
-				return problem === 'below_min' ? m.settings_error_rooms_below() : m.settings_error_rooms();
+				if (problem === 'below_min') return m.settings_error_rooms_below();
+				return problem === 'half' ? m.wishes_error_rooms_half_max() : m.settings_error_rooms();
 			default:
 				return m.settings_error_date();
 		}
@@ -146,6 +152,13 @@
 		)
 	);
 	let invalidFields = $derived(ORDER.filter((field) => shownErrors[field]));
+	/** What the slip lists: a range once, by its first field that is wrong. */
+	let listedFields = $derived(
+		invalidFields.filter(
+			(field, i) =>
+				!invalidFields.slice(0, i).some((other) => heldLabel(other) === heldLabel(field))
+		)
+	);
 
 	function fieldPair(target: EventTarget | null): WishPair | null {
 		return target instanceof HTMLInputElement ? pairOf(target.name) : null;
@@ -246,11 +259,14 @@
 	let passed = $derived(moveInPassed(wishes.target_move_in, today));
 
 	/** How many homes the limits leave, said where the save is confirmed. */
-	let count = $derived.by(() => {
-		if (!data.listings?.length) return '';
-		const shown = shownCount(data.listings, { ...prefs, ...wishes }, data.areas);
-		return m.wishes_count({ shown: String(shown), total: String(data.listings.length) });
-	});
+	let count = $derived(
+		data.listings?.length
+			? {
+					total: String(data.listings.length),
+					...countShown(data.listings, { ...prefs, ...wishes }, data.areas)
+				}
+			: null
+	);
 
 	// The slip comes into view while a save runs, just after, and while something needs fixing.
 	let saveInView = $derived(
@@ -310,7 +326,14 @@
 <p class="intro">{m.search_wishes_intro()}</p>
 
 {#if data.describe}
-	<DescribeWishes mode="save" class="card" folded {before} onapply={applyDescribed} />
+	<DescribeWishes
+		mode="save"
+		class="card"
+		folded
+		{before}
+		owner={prefs.user_id}
+		onapply={applyDescribed}
+	/>
 {/if}
 
 {#snippet capHint()}{m.settings_over_budget_readback({ rent: formatRent(cap) })}{/snippet}
@@ -328,6 +351,20 @@
 		{m.wishes_move_in_passed()}
 	{:else if !wishes.target_move_in}
 		{m.wishes_move_in_empty()}
+	{/if}
+{/snippet}
+
+{#snippet countLine()}
+	{#if count && count.shown > 0}
+		{m.wishes_count({ shown: String(count.shown), total: count.total })}
+		<a href={resolve('/(app)')}>{m.wishes_show_homes()}</a>
+	{:else if count}
+		{m.wishes_count_none({ total: count.total })}
+		{#if count.hiding}
+			<a href="#f-{count.hiding}">
+				{count.hiding === 'rent_max' ? m.wishes_hiding_rent() : m.wishes_hiding_radius()}
+			</a>
+		{/if}
 	{/if}
 {/snippet}
 
@@ -417,10 +454,7 @@
 		)}
 		{#if passed}
 			<div class="date-actions">
-				<button type="button" class="secondary" onclick={() => setMoveIn(today)}>
-					{m.wishes_move_in_today()}
-				</button>
-				<button type="button" class="link" onclick={() => setMoveIn('')}>
+				<button type="button" class="secondary" onclick={() => setMoveIn('')}>
 					{m.wishes_move_in_clear()}
 				</button>
 			</div>
@@ -430,12 +464,16 @@
 	<!-- Saving needs no button: the slip comes into view while a save runs or needs a fix. -->
 	<div class="save-bar" class:floating={saveInView} {@attach slipSize}>
 		{#if invalidFields.length}
-			<div class="warning save-errors" role="alert">
+			<div class="save-errors" role="alert">
 				<p>{m.settings_invalid_rest()}</p>
 				<ul>
-					{#each invalidFields as name (name)}
+					<!-- One reason fits beside its name; of several, each stands at its field. -->
+					{#each listedFields as name (name)}
 						<li>
-							<a href="#f-{name}">{heldLabel(name)}</a>: {errorText(name, shownErrors[name]!)}
+							<a href="#f-{name}">{heldLabel(name)}</a>{#if invalidFields.length === 1}: {errorText(
+									name,
+									shownErrors[name]!
+								)}{/if}
 						</li>
 					{/each}
 				</ul>
@@ -445,8 +483,8 @@
 		{:else}
 			<SaveState
 				{save}
-				idle={`${m.autosave_idle()} ${count}`}
-				saved={`${m.autosave_saved()}. ${count}`}
+				saved={count ? `${m.autosave_saved()}.` : m.autosave_saved()}
+				more={count ? countLine : undefined}
 			/>
 		{/if}
 		<noscript>

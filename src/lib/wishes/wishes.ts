@@ -1,12 +1,7 @@
 // What the wishes page (Sökning > Önskemål, spec 7.2) works out about the wishes.
 import { autoHidden } from '#lib/listings/feed.ts';
 import type { SearchInput, Weights } from '#lib/preferences.ts';
-import {
-	MOVE_IN_FULL_DAYS,
-	scoreListing,
-	type ScoringListing,
-	type ScoringPreferences
-} from '#lib/scoring.ts';
+import { scoreListing, type ScoringListing, type ScoringPreferences } from '#lib/scoring.ts';
 import type { AreaCenter } from '#lib/area.ts';
 import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 import type { DescribedWishes } from './describe.ts';
@@ -33,27 +28,41 @@ export type CountedListing = ScoringListing & {
 	status: ListingStatusName;
 };
 
-/** How many of the household's listings the feed shows with these limits (spec 6). */
-export function shownCount(
+/** The fields that hide homes, by the reason the score gives. */
+const LIMITS = { over_budget: 'rent_max', too_far: 'radius_km' } as const;
+
+export type Limit = (typeof LIMITS)[keyof typeof LIMITS];
+
+/**
+ * How many of the household's listings the feed shows with these limits
+ * (spec 6), and which limit hides the most of the others.
+ */
+export function countShown(
 	listings: readonly CountedListing[],
 	preferences: ScoringPreferences,
 	areas: { center: AreaCenter }[],
 	now = new Date()
-): number {
-	return listings.filter(
-		(listing) =>
-			autoHidden(
-				listing.status,
-				scoreListing(listing, preferences, areas, now),
-				listing.position_looked_up
-			) === null
-	).length;
+): { shown: number; hiding: Limit | null } {
+	const hidden = { over_budget: 0, too_far: 0 };
+	for (const listing of listings) {
+		const reason = autoHidden(
+			listing.status,
+			scoreListing(listing, preferences, areas, now),
+			listing.position_looked_up
+		);
+		if (reason) hidden[reason] += 1;
+	}
+	const total = hidden.over_budget + hidden.too_far;
+	return {
+		shown: listings.length - total,
+		hiding:
+			total === 0 ? null : LIMITS[hidden.over_budget >= hidden.too_far ? 'over_budget' : 'too_far']
+	};
 }
 
-/** Whether the move-in date is so far back that homes free today lose points for it. */
+/** Whether the move-in date is behind us; the score then counts it as today. */
 export function moveInPassed(target: string | null, today: string): boolean {
-	if (!target) return false;
-	return (Date.parse(today) - Date.parse(target)) / 86_400_000 > MOVE_IN_FULL_DAYS;
+	return target !== null && target < today;
 }
 
 /** The weights that still wait for a save, once one that carried `sent` is answered. */

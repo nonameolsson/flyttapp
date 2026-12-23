@@ -4261,6 +4261,12 @@ hr.perforation {
 	min-width: 8rem;
 }
 
+/* The slip itself is the warning: one border, not a box in a box. */
+.save-bar:has(.save-errors) {
+	background: var(--color-warn-tint);
+	border-color: var(--color-error);
+}
+
 .save-errors p,
 .save-errors ul {
 	margin: 0;

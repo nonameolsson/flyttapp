@@ -2,17 +2,19 @@
 	"Describe it in your own words" (issue #158): a text field that asks the AI
 	to fill in the wishes and weights, and the proposal it comes back with.
 	Nothing is saved here: `onapply` hands the proposal to the page, which puts
-	it in its own form. Shown only with JavaScript, since using the proposal
-	fills fields in place.
+	it in its own form. Hidden without JavaScript (in CSS, so the page does not
+	move when it loads), since using the proposal fills fields in place.
 -->
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { tick } from 'svelte';
+	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
 	import { m } from '#lib/paraglide/messages.js';
 	import { factorLabel, formatDate, formatNumber, formatRent } from '#lib/listings/labels.ts';
 	import type { SearchInput, WeightField, Weights } from '#lib/preferences.ts';
 	import type { Factor } from '#lib/scoring.ts';
 	import { undoOf } from './wishes.ts';
+	import { keepUsed, keptUsed, type UsedProposal } from './used-proposal.ts';
 	import {
 		DESCRIBED_SEARCH_ORDER,
 		MAX_DESCRIPTION_CHARS,
@@ -32,21 +34,23 @@
 		before?: () => { search: SearchInput; weights: Weights };
 		/** Shown as one row that opens at a tap. */
 		folded?: boolean;
+		/** The member, to keep a used proposal's undo while they look at other pages. */
+		owner?: string;
 	};
 
-	let { mode, onapply, class: extra = '', before, folded = false }: Props = $props();
-
-	let mounted = $state(false);
-	onMount(() => (mounted = true));
+	let { mode, onapply, class: extra = '', before, folded = false, owner }: Props = $props();
 
 	let text = $state('');
 	let busy = $state(false);
 	let error = $state<string | null>(null);
 	let proposal = $state<DescribedWishes | null>(null);
-	let applied = $state(false);
 	let undone = $state(false);
-	/** The used proposal, and what it replaced. */
-	let used = $state<{ proposal: DescribedWishes; previous: DescribedWishes } | null>(null);
+	/** The used proposal, and what it replaced; also from earlier in this visit. */
+	// svelte-ignore state_referenced_locally
+	let used = $state.raw<UsedProposal | null>(keptUsed(owner));
+	let applied = $state(false);
+	// svelte-ignore state_referenced_locally
+	let open = $state(used !== null);
 	/** Whether something changed after the proposal was used was left as it is by the undo. */
 	let keptLater = $state(false);
 	/** The wishes and weights as they are, also after a change while the proposal is open. */
@@ -105,15 +109,17 @@
 		return typeof value === 'number' ? formatNumber(value) : searchValue(field, value);
 	}
 
-	const rows = $derived.by(() => {
-		if (!proposal) return [];
-		const { search, weights } = proposal;
+	/** What a proposal changes, from what to what when `now` says what it was. */
+	function changes(
+		{ search, weights }: DescribedWishes,
+		now: { search: Partial<SearchInput>; weights: Partial<Weights> } | null
+	) {
 		const searchRows = DESCRIBED_SEARCH_ORDER.filter(
 			(field) => field in search && (!now || now.search[field] !== search[field])
 		).map((field) => ({
 			key: field,
 			label: searchLabel[field](),
-			earlier: now ? earlierValue(field, now.search[field]) : null,
+			earlier: now ? earlierValue(field, now.search[field] ?? null) : null,
 			value: searchValue(field, search[field])
 		}));
 		const weightRows = (Object.keys(weights) as WeightField[])
@@ -125,7 +131,18 @@
 				value: m.wishes_describe_weight_value({ weight: String(weights[field]) })
 			}));
 		return [...searchRows, ...weightRows];
-	});
+	}
+
+	const rows = $derived(proposal ? changes(proposal, now) : []);
+	/** What the used proposal changed, as long as it can be read beside the form. */
+	const usedRows = $derived(used ? changes(used.proposal, used.previous) : []);
+	const weightsChanged = $derived(usedRows.some((row) => row.key.startsWith('weight_')));
+
+	/** Remembers what was used, or that nothing is left to undo. */
+	function setUsed(value: UsedProposal | null) {
+		used = value;
+		if (owner) keepUsed(owner, value);
+	}
 
 	/** The values the proposal's fields have now. */
 	function replacedBy(described: DescribedWishes): DescribedWishes | null {
@@ -146,7 +163,7 @@
 		const previous = replacedBy(proposal);
 		const suggested = proposal;
 		await onapply(suggested);
-		used = previous && { proposal: suggested, previous };
+		setUsed(previous && { proposal: suggested, previous });
 		applied = true;
 		undone = false;
 		proposal = null;
@@ -159,7 +176,7 @@
 		const { kept, ...earlier } = undoable;
 		await onapply(earlier);
 		keptLater = kept;
-		used = null;
+		setUsed(null);
 		applied = false;
 		undone = true;
 		await tick();
@@ -173,22 +190,38 @@
 	}
 </script>
 
-{#if mounted}
-	{#if folded}
-		<details class="describe collapsible {extra}">
-			<summary>
-				<h2 id="describe-title">{m.wishes_describe_title()}</h2>
-				<span class="fold-hint muted">{m.wishes_describe_fold_hint()}</span>
-			</summary>
-			{@render body()}
-		</details>
-	{:else}
-		<section class="describe {extra}" aria-labelledby="describe-title">
+{#if folded}
+	<details class="describe collapsible {extra}" bind:open>
+		<summary>
 			<h2 id="describe-title">{m.wishes_describe_title()}</h2>
-			{@render body()}
-		</section>
-	{/if}
+			<span class="fold-hint muted">{m.wishes_describe_fold_hint()}</span>
+		</summary>
+		{@render body()}
+	</details>
+{:else}
+	<section class="describe {extra}" aria-labelledby="describe-title">
+		<h2 id="describe-title">{m.wishes_describe_title()}</h2>
+		{@render body()}
+	</section>
 {/if}
+
+{#snippet changeList(list: typeof rows)}
+	<dl>
+		{#each list as row (row.key)}
+			<div>
+				<dt>{row.label}</dt>
+				<dd class="figure">
+					{#if row.earlier !== null}
+						<span class="earlier" aria-live="off">{row.earlier}</span>
+						<span aria-hidden="true">→</span>
+						<span class="visually-hidden">{m.wishes_describe_becomes()}</span>
+					{/if}
+					<span class="new">{row.value}</span>
+				</dd>
+			</div>
+		{/each}
+	</dl>
+{/snippet}
 
 {#snippet body()}
 	<div class="body">
@@ -201,7 +234,7 @@
 				error = null;
 				applied = false;
 				undone = false;
-				used = null;
+				setUsed(null);
 				return ({ result }) => {
 					busy = false;
 					if (result.type === 'success' && result.data?.described) {
@@ -243,21 +276,7 @@
 				<div class="proposal">
 					{#if rows.length > 0}
 						<p class="lead">{now ? m.wishes_describe_changes() : m.wishes_describe_filled()}</p>
-						<dl>
-							{#each rows as row (row.key)}
-								<div>
-									<dt>{row.label}</dt>
-									<dd class="figure">
-										{#if row.earlier !== null}
-											<span class="earlier" aria-live="off">{row.earlier}</span>
-											<span aria-hidden="true">→</span>
-											<span class="visually-hidden">{m.wishes_describe_becomes()}</span>
-										{/if}
-										<span class="new">{row.value}</span>
-									</dd>
-								</div>
-							{/each}
-						</dl>
+						{@render changeList(rows)}
 					{:else}
 						<p>
 							{now && (Object.keys(proposal.search).length || Object.keys(proposal.weights).length)
@@ -285,7 +304,7 @@
 						</button>
 					</div>
 				</div>
-			{:else if applied || undone}
+			{:else if applied || undone || used}
 				<p class="success" role="status" tabindex="-1" bind:this={outcome}>
 					{undone
 						? keptLater
@@ -295,6 +314,18 @@
 							? m.wishes_describe_applied_save()
 							: m.wishes_describe_applied_fill()}
 				</p>
+				{#if usedRows.length > 0}
+					<div class="proposal used">
+						<p class="lead">{m.wishes_describe_changed()}</p>
+						{@render changeList(usedRows)}
+						{#if weightsChanged}
+							<p class="muted small">
+								{m.wishes_describe_weights_note()}
+								<a href={resolve('/(app)')}>{m.wishes_show_homes()}</a>
+							</p>
+						{/if}
+					</div>
+				{/if}
 				{#if undoable}
 					<button type="button" class="secondary" onclick={undo}>{m.feed_undo()}</button>
 				{/if}
@@ -312,6 +343,12 @@
 
 	details.describe:not([open]) {
 		gap: 0;
+	}
+
+	@media (scripting: none) {
+		.describe {
+			display: none;
+		}
 	}
 
 	h2 {
@@ -351,6 +388,12 @@
 
 	.proposal p {
 		margin: 0;
+	}
+
+	/* Used: a record of what was done, no longer something to answer. */
+	.used {
+		border-style: solid;
+		margin-bottom: 0.6rem;
 	}
 
 	.lead {

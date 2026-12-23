@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ScoringPreferences } from '#lib/scoring.ts';
 import {
+	countShown,
 	moveInPassed,
 	pairOf,
-	shownCount,
 	undoOf,
 	unsentWeights,
 	type CountedListing
@@ -53,15 +53,18 @@ function home(overrides: Partial<CountedListing> = {}): CountedListing {
 	};
 }
 
-describe('shownCount', () => {
+describe('countShown', () => {
 	it('leaves out homes that are too expensive or too far away', () => {
 		const homes = [home(), home({ rent_sek: 11001 }), home({ lat: 56 })];
-		expect(shownCount(homes, prefs, areas)).toBe(1);
-		expect(shownCount(homes, { ...prefs, rent_max: 12000, radius_km: 100 }, areas)).toBe(3);
+		expect(countShown(homes, prefs, areas).shown).toBe(1);
+		expect(countShown(homes, { ...prefs, rent_max: 12000, radius_km: 100 }, areas)).toEqual({
+			shown: 3,
+			hiding: null
+		});
 	});
 
 	it('counts homes with other room numbers or a lower rent, which are shown', () => {
-		expect(shownCount([home({ rooms: 1 }), home({ rent_sek: 3000 })], prefs, areas)).toBe(2);
+		expect(countShown([home({ rooms: 1 }), home({ rent_sek: 3000 })], prefs, areas).shown).toBe(2);
 	});
 
 	it('counts homes the feed never hides, as the feed does', () => {
@@ -69,16 +72,23 @@ describe('shownCount', () => {
 			home({ rent_sek: 20000, status: 'saved' }),
 			home({ lat: 56, position_looked_up: true })
 		];
-		expect(shownCount(homes, prefs, areas)).toBe(2);
+		expect(countShown(homes, prefs, areas).shown).toBe(2);
+	});
+
+	it('names the limit that hides the most', () => {
+		const dear = home({ rent_sek: 20000 });
+		const far = home({ lat: 56 });
+		expect(countShown([dear, dear, far], prefs, areas)).toEqual({ shown: 0, hiding: 'rent_max' });
+		expect(countShown([dear, far, far], prefs, areas)).toEqual({ shown: 0, hiding: 'radius_km' });
 	});
 });
 
 describe('moveInPassed', () => {
-	it('speaks up only when homes free today lose points', () => {
+	it('is true from the day after the date', () => {
 		expect(moveInPassed(null, '2026-12-23')).toBe(false);
 		expect(moveInPassed('2027-01-01', '2026-12-23')).toBe(false);
-		expect(moveInPassed('2026-12-09', '2026-12-23')).toBe(false);
-		expect(moveInPassed('2026-12-08', '2026-12-23')).toBe(true);
+		expect(moveInPassed('2026-12-23', '2026-12-23')).toBe(false);
+		expect(moveInPassed('2026-12-22', '2026-12-23')).toBe(true);
 	});
 });
 

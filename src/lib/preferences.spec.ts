@@ -122,6 +122,21 @@ describe('parseSearchForm', () => {
 		});
 	});
 
+	it('says what is wrong with a rent', () => {
+		const problem = (rent_max: string) => {
+			const result = parseSearchForm(searchForm({ rent_max }));
+			return result.ok ? null : result.errors.rent_max;
+		};
+		expect(problem(' ')).toBe('empty');
+		expect(problem('2 000 000')).toBe('too_high');
+		expect(problem('nio tusen')).toBe('invalid');
+	});
+
+	it('knows half a room from other wrong numbers', () => {
+		const result = parseSearchForm(searchForm({ rooms_min: '2,5', rooms_max: '40' }));
+		expect(result).toMatchObject({ errors: { rooms_min: 'half', rooms_max: 'invalid' } });
+	});
+
 	it('rejects values outside the allowed limits', () => {
 		const result = parseSearchForm(
 			searchForm({ over_budget_pct: '-1', target_move_in: 'soon', rent_min: 'abc' })
@@ -211,6 +226,21 @@ describe('parseAlertForm', () => {
 			ok: false,
 			errors: { reminder_hours_before: 'invalid', reminder_saved_days: 'invalid' }
 		});
+	});
+
+	it('says what is wrong with a rent', () => {
+		const problem = (rent_max: string) => {
+			const result = parseSearchForm(searchForm({ rent_max }));
+			return result.ok ? null : result.errors.rent_max;
+		};
+		expect(problem(' ')).toBe('empty');
+		expect(problem('2 000 000')).toBe('too_high');
+		expect(problem('nio tusen')).toBe('invalid');
+	});
+
+	it('knows half a room from other wrong numbers', () => {
+		const result = parseSearchForm(searchForm({ rooms_min: '2,5', rooms_max: '40' }));
+		expect(result).toMatchObject({ errors: { rooms_min: 'half', rooms_max: 'invalid' } });
 	});
 
 	it('rejects values outside the allowed limits', () => {

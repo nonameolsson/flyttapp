@@ -512,7 +512,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   Sökning > Önskemål and Notiser use it.
 - `src/lib/wishes/wishes.ts`: what Sökning > Önskemål works out in the browser:
   the ranges that are held back together (`pairOf()`) and how many homes the
-  limits leave (`shownCount()`, by `scoreListing()` and `autoHidden()`, so a new
+  limits leave and which hides the most (`countShown()`, by `scoreListing()` and `autoHidden()`, so a new
   hard filter counts there too when its columns are in `loadCounted()`).
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
