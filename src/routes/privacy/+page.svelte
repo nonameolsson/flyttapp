@@ -25,6 +25,7 @@
 		<li>{m.privacy_data_devices()}</li>
 		<li>{m.privacy_data_listings()}</li>
 		<li>{m.privacy_data_viewing()}</li>
+		<li>{m.privacy_data_inspection()}</li>
 		<li>{m.privacy_data_near()}</li>
 		<li>{m.privacy_data_move()}</li>
 	</ul>

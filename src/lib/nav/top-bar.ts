@@ -86,6 +86,13 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 		title: m.move_title(),
 		back: toListing(listing?.id, m.viewing_back())
 	}),
+	'/(app)/listings/[id]/move/inspection': ({ listing }) => ({
+		title: m.inspection_title(),
+		back: {
+			href: listing ? resolve('/(app)/listings/[id]/move', { id: listing.id }) : resolve('/(app)'),
+			label: m.move_title()
+		}
+	}),
 	'/(app)/listings/[id]/viewing': ({ listing }) => ({
 		title: listing ? listingName(listing) : '',
 		back: toListing(listing?.id, m.viewing_back()),
@@ -153,7 +160,12 @@ export function compareBackHref(columns: { id: string }[]): string {
 	return `${resolve('/(app)')}?view=saved&${COMPARE_PARAM}=${columns.map((c) => c.id).join(',')}`;
 }
 
-/** The viewing checklist has its own bar at the bottom, and nothing else to do there. */
+/**
+ * The viewing checklist and the move-in inspection have their own bar at the
+ * bottom, and nothing else to do there.
+ */
 export function hidesTabs(routeId: string | null): boolean {
-	return routeId === '/(app)/listings/[id]/viewing';
+	return (
+		routeId === '/(app)/listings/[id]/viewing' || routeId === '/(app)/listings/[id]/move/inspection'
+	);
 }
