@@ -9,7 +9,7 @@ import type { Actions, PageServerLoad } from './$types';
 /** Making a shared list from the homes picked in Saved, and the lists made (spec 7.3). */
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const ids = parsePickedIds(url.searchParams.get('ids'));
-	const [picked, lists, entries, views] = await Promise.all([
+	const [picked, lists, entries] = await Promise.all([
 		ids.length > 0
 			? locals.supabase
 					.from('listing')
@@ -20,28 +20,33 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			.from('shortlist')
 			.select('id, token, name, language, created_at, expires_at, revoked_at')
 			.order('created_at', { ascending: false }),
-		locals.supabase.from('shortlist_listing').select('shortlist_id'),
-		locals.supabase
-			.from('shortlist_view')
-			.select('shortlist_id, viewed_at')
-			.order('viewed_at', { ascending: false })
+		locals.supabase.from('shortlist_listing').select('shortlist_id')
 	]);
-	if (picked.error || lists.error || entries.error || views.error) {
-		error(500, 'Shared lists could not be loaded');
-	}
+	if (picked.error || lists.error || entries.error) error(500, 'Shared lists could not be loaded');
+
+	// Counted by the database, one list at a time: rows fetched to be counted
+	// here would stop at the API's row limit.
+	const views = await Promise.all(
+		lists.data.map((list) =>
+			locals.supabase
+				.from('shortlist_view')
+				.select('viewed_at', { count: 'exact' })
+				.eq('shortlist_id', list.id)
+				.order('viewed_at', { ascending: false })
+				.limit(1)
+		)
+	);
+	if (views.some((view) => view.error)) error(500, 'Shared lists could not be loaded');
 
 	return {
 		/** The picked homes the household still has, in the order picked. */
 		homes: ids.flatMap((id) => picked.data.filter((home) => home.id === id)),
-		lists: lists.data.map((list) => {
-			const seen = views.data.filter((view) => view.shortlist_id === list.id);
-			return {
-				...list,
-				url: new URL(`/homes/${list.token}`, url.origin).href,
-				homes: entries.data.filter((entry) => entry.shortlist_id === list.id).length,
-				views: { count: seen.length, last: seen[0]?.viewed_at ?? null }
-			};
-		}),
+		lists: lists.data.map((list, i) => ({
+			...list,
+			url: new URL(`/homes/${list.token}`, url.origin).href,
+			homes: entries.data.filter((entry) => entry.shortlist_id === list.id).length,
+			views: { count: views[i]?.count ?? 0, last: views[i]?.data?.[0]?.viewed_at ?? null }
+		})),
 		created: url.searchParams.get('new'),
 		language: getLocale(),
 		days: SHORTLIST_DAYS

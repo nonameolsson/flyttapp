@@ -95,14 +95,16 @@
 	}
 
 	.rent {
+		color: var(--color-carbon);
 		font-family: var(--font-carbon);
 		font-size: 1.25rem;
 		font-weight: 700;
 	}
 
 	.ad {
-		display: inline-block;
-		padding-block: 0.6rem;
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
 		font-weight: 700;
 	}
 </style>

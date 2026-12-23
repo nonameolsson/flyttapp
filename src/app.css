@@ -5229,8 +5229,9 @@ button.link.seat-action {
 }
 
 .shortlists-link a {
-	display: inline-block;
-	padding-block: 0.6rem;
+	display: inline-flex;
+	align-items: center;
+	min-height: 2.75rem;
 }
 
 /* The saved view's extra Compare box can need a second line on a phone. */

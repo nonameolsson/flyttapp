@@ -51,11 +51,14 @@
 <h1>{m.shortlist_title()}</h1>
 <p class="muted">{m.shortlist_lede()}</p>
 
+<!-- Said aloud: the button's new label alone is not announced. -->
+<p class="visually-hidden" role="status">{copied ? m.summary_link_copied() : ''}</p>
+
 {#if data.homes.length > 0}
 	<section class="card" aria-labelledby="new-title">
 		<h2 id="new-title">{m.shortlist_new()}</h2>
 		<h3 class="visually-hidden">{m.shortlist_homes()}</h3>
-		<ul>
+		<ul class="picked">
 			{#each data.homes as home (home.id)}
 				<li>
 					{[
@@ -91,7 +94,7 @@
 				/>
 				<p class="muted small" id="name-hint">{m.shortlist_name_hint()}</p>
 				{#if problem === 'name'}
-					<p class="field-error" id="name-error">{m.shortlist_error_name()}</p>
+					<p class="field-error" id="name-error" role="alert">{m.shortlist_error_name()}</p>
 				{/if}
 			</div>
 			<div class="field">
@@ -105,7 +108,7 @@
 					aria-describedby={problem === 'greeting' ? 'greeting-error' : undefined}
 					defaultValue={values?.greeting ?? ''}></textarea>
 				{#if problem === 'greeting'}
-					<p class="field-error" id="greeting-error">{m.shortlist_error_greeting()}</p>
+					<p class="field-error" id="greeting-error" role="alert">{m.shortlist_error_greeting()}</p>
 				{/if}
 			</div>
 			<div class="field">
@@ -123,7 +126,7 @@
 					aria-describedby={problem === 'days' ? 'days-error' : undefined}
 				/>
 				{#if problem === 'days'}
-					<p class="field-error" id="days-error">
+					<p class="field-error" id="days-error" role="alert">
 						{m.shortlist_error_days({ min: data.days.min, max: data.days.max })}
 					</p>
 				{/if}
@@ -254,3 +257,17 @@
 		</ul>
 	{/if}
 </section>
+
+<style>
+	.picked {
+		list-style: none;
+		padding: 0;
+		margin: 0 0 0.75rem;
+		overflow-wrap: anywhere;
+	}
+
+	.picked li {
+		padding-block: 0.35rem;
+		border-bottom: 1px solid var(--color-border);
+	}
+</style>

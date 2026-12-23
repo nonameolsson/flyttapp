@@ -1803,8 +1803,8 @@
 		</div>
 		<!-- After the list, so it sticks to the bottom of the screen and never covers the last card. -->
 		{#if pickedInView.length > 0}
-			<div class="compare-bar" role="status">
-				<span>
+			<div class="compare-bar">
+				<span role="status">
 					{#if pickedInView.length === 1}
 						{m.compare_one_picked()} · {m.compare_pick_more()}
 					{:else if pickedInView.length > COMPARE_MAX}
