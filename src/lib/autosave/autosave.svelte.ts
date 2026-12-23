@@ -1,8 +1,8 @@
 import { tick } from 'svelte';
 import type { ActionResult, SubmitFunction } from '$app/forms';
 import { refreshAll } from '$app/navigation';
-import { saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { resend, saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'invalid' | 'failed';
 
@@ -49,6 +49,44 @@ function formOf(target: EventTarget | null): HTMLFormElement | null {
 		: null;
 }
 
+type Fields = [string, string][];
+
+/** Which form a save came from: a page can have several, told apart by what each is about. */
+function formKey(action: URL, fields: Fields): string {
+	const about = fields.filter(([name]) => ['id', 'member', 'item'].includes(name));
+	return [action.pathname + action.search, ...about.map((field) => field.join('='))].join(' ');
+}
+
+/**
+ * Follows a save whose page has been left. Nobody sees that page's own line any
+ * more, so a save that failed is said in the slip, which can send it again.
+ */
+function followLate(action: URL, fields: Fields): SubmitFunction {
+	return () =>
+		({ result }) =>
+			sayLate(result, action, fields);
+}
+
+function sayLate(result: ActionResult | null, action: URL, fields: Fields) {
+	// A field the server refused was asked about before the page was left.
+	const failed =
+		result === null ||
+		result.type === 'error' ||
+		(result.type === 'failure' && result.status >= 500);
+	if (!failed) return;
+	saveFailure.show(m.autosave_failed(), {
+		keys: [formKey(action, fields)],
+		retry: () => {
+			saveFailure.clear();
+			resend(action, fields, followLate(action, fields));
+		}
+	});
+}
+
+function textFields(data: FormData): Fields {
+	return [...data].filter((field): field is [string, string] => typeof field[1] === 'string');
+}
+
 /**
  * Saves a form whenever one of its fields is committed, without a save button.
  *
@@ -75,6 +113,10 @@ export class Autosave {
 	#form: HTMLFormElement | null = null;
 	#running = false;
 	#queued = false;
+	/** What was left unsent when the page was left, sent once the running save is answered. */
+	#last: (() => void) | undefined;
+	/** The page is being left, though the address may not have changed yet. */
+	#left = false;
 	#freshTimer: ReturnType<typeof setTimeout> | undefined;
 	#options: Options;
 	#seen = new WeakSet<Event>();
@@ -82,6 +124,8 @@ export class Autosave {
 	#changed: HTMLElement | null = null;
 	/** The slip this form's failure put up, so only that one is taken down. */
 	#slip: typeof saveFailure.current = null;
+	/** Sees the form's own line leave the screen while its failure still holds. */
+	#watched: IntersectionObserver | undefined;
 
 	constructor(options: Options = {}) {
 		this.#options = options;
@@ -140,13 +184,25 @@ export class Autosave {
 		};
 	};
 
-	/** Not when the form's own line, which says the same, is in view. */
+	/** Waits while the form's own line, which says the same, is in view. */
 	async #showSlip() {
 		if (!this.#options.slip) return;
 		// The line says it first once the page has been updated.
 		await tick();
 		if (this.status !== 'failed' || !this.#form?.isConnected) return;
-		if (inView(this.#form.querySelector('.save-status'))) return;
+		const line = this.#form.querySelector('.save-status');
+		if (!line || !inView(line)) return this.#putUpSlip();
+		// It can still leave: scrolled away, or pushed down by something that unfolds.
+		this.#watched?.disconnect();
+		this.#watched = new IntersectionObserver(([entry]) => {
+			if (entry.isIntersecting) return;
+			this.#watched?.disconnect();
+			if (this.status === 'failed') this.#putUpSlip();
+		});
+		this.#watched.observe(line);
+	}
+
+	#putUpSlip() {
 		saveFailure.show(m.autosave_failed(), { retry: () => this.#retry() });
 		this.#slip = saveFailure.current;
 	}
@@ -163,6 +219,7 @@ export class Autosave {
 
 	/** Takes down this form's own slip; true when it was still up. */
 	#clearSlip(): boolean {
+		this.#watched?.disconnect();
 		const up = this.#slip !== null && saveFailure.current === this.#slip;
 		if (up) saveFailure.clear();
 		this.#slip = null;
@@ -179,32 +236,75 @@ export class Autosave {
 		this.#form.requestSubmit();
 	}
 
+	/** The form's fields as they are now, or null before it is on the page. */
+	fields(): FormData | null {
+		return this.#form && new FormData(this.#form);
+	}
+
+	/**
+	 * The page is being left: sends what is typed and not yet sent. It goes on
+	 * its own, since the form is about to be taken away. `from` is the page's
+	 * address: after Back the browser already shows the next one. See `leaving.ts`.
+	 */
+	leave(from: URL) {
+		this.#left = true;
+		if (!this.#form || !(this.#typing || this.#queued)) return;
+		// Only passed on: nothing on a page reads it.
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const action = new URL(this.#form.getAttribute('action') ?? '', from);
+		const fields = textFields(new FormData(this.#form));
+		this.#typing = false;
+		this.#queued = false;
+		const send = () => resend(action, fields, followLate(action, fields));
+		if (this.#running) this.#last = send;
+		else send();
+	}
+
+	/** Sends what `leave()` kept back; true when there was something. */
+	#sendLast(): boolean {
+		const send = this.#last;
+		if (!send) return false;
+		this.#last = undefined;
+		this.status = 'idle';
+		send();
+		return true;
+	}
+
 	/** For `use:enhance`. */
-	submit: SubmitFunction = ({ formElement, controller }) => {
+	submit: SubmitFunction = ({ formElement, controller, action, formData }) => {
 		this.#form ??= formElement;
 		this.#running = true;
+		this.#left = false;
 		this.#typing = false;
 		this.status = 'saving';
 		this.fresh = false;
 		this.#clearSlip();
 		const path = location.pathname;
+		const fields = textFields(formData);
+		// An old "Try again" must not undo what is saved now; another form's still holds.
+		if (saveFailure.current?.keys?.includes(formKey(action, fields))) saveFailure.clear();
 		// An aborted request gives no answer to act on, so say here that it failed.
 		// Trying again sends the whole form, with what was changed meanwhile.
 		const giveUp = setTimeout(() => {
 			controller.abort();
 			this.#running = false;
 			this.#queued = false;
+			if (this.#sendLast()) return;
 			this.status = 'failed';
-			void this.#showSlip();
+			if (this.#left || location.pathname !== path) sayLate(null, action, fields);
+			else void this.#showSlip();
 		}, ANSWER_MS);
 
 		return async ({ result, update }) => {
 			clearTimeout(giveUp);
 			this.#running = false;
+			if (this.#sendLast()) return;
 			// The user has moved to another page: don't pull them back with the answer.
-			if (location.pathname !== path) {
-				const lost = result.type === 'error' || result.type === 'failure';
-				if (lost && this.#options.slip) saveFailure.show(m.autosave_failed_left());
+			if (this.#left || location.pathname !== path) {
+				// A page that does not ask before it is left says here that a field was refused.
+				if (this.#options.slip && result.type === 'failure' && result.status < 500) {
+					saveFailure.show(m.autosave_failed_left());
+				} else sayLate(result, action, fields);
 				return;
 			}
 

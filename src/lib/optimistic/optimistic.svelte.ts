@@ -65,7 +65,7 @@ type SubmitOptions<T> = {
 };
 
 /** Sends the fields of an earlier form again; the form itself may be gone from the page. */
-function resend(action: URL, fields: [string, string][], submit: SubmitFunction) {
+export function resend(action: URL, fields: [string, string][], submit: SubmitFunction) {
 	const form = document.createElement('form');
 	form.method = 'POST';
 	form.action = action.href;
