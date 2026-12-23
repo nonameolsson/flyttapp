@@ -2,7 +2,7 @@
 	// The report itself: the rooms, the meters and keys, and the faults found
 	// later, shared by the household. Saves by itself (inspection-sync.svelte.ts)
 	// and keeps photos on the phone until the server has them.
-	import { flushSync, onDestroy, onMount, untrack } from 'svelte';
+	import { flushSync, onMount, untrack } from 'svelte';
 	import { beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
@@ -21,6 +21,7 @@
 		roomLabel,
 		shownFaults,
 		shownRooms,
+		shortText,
 		type DetailField,
 		type InspectionPhoto,
 		type InspectionProblem,
@@ -35,6 +36,9 @@
 	import PhotoStage from '#lib/viewing/PhotoStage.svelte';
 	import type { GridPhoto } from '#lib/viewing/photo.ts';
 	import { PhotoQueue } from '#lib/viewing/photo-queue.svelte.ts';
+	import { focusPhoto, Removal } from '#lib/viewing/removal.svelte.ts';
+	import SaveBar from '#lib/viewing/SaveBar.svelte';
+	import UndoSlip from '#lib/viewing/UndoSlip.svelte';
 	import type { PageData } from './$types';
 	import Faults from './Faults.svelte';
 	import { InspectionSync } from './inspection-sync.svelte.ts';
@@ -117,7 +121,7 @@
 	// Photos
 
 	const roomNames = $derived(new Map(rooms.map((room) => [room.id, roomLabel(room)])));
-	const faultTexts = $derived(new Map(faults.map((fault) => [fault.id, fault.body])));
+	const faultTexts = $derived(new Map(faults.map((fault) => [fault.id, shortText(fault.body)])));
 	/** What a photo shows, by the name the queue has for it. */
 	function shows(item: string | null): string | null {
 		const [kind, id] = item?.split(':') ?? [];
@@ -199,7 +203,7 @@
 		if (chosen.length === 0) return;
 		leaveBlocked = null;
 		// A photo just removed makes room on the server too.
-		settleRemoved();
+		removal.settle();
 		const files = chosen.slice(0, Math.max(0, room));
 		const leftOut = chosen.length - files.length;
 		announced = m.viewing_photo_preparing();
@@ -226,53 +230,28 @@
 
 	// Removing a photo, with its undo, as on the viewing page.
 
-	/** A photo that was just removed and can still be brought back. */
-	let removed = $state<string | null>(null);
-	let removedHeld = $state(false);
-	/** A photo's removal did not reach the server, so it is back. */
-	let photoStayed = $state(false);
-	$effect(() => {
-		if (!removed || removedHeld) return;
-		const timer = setTimeout(settleRemoved, 10_000);
-		return () => clearTimeout(timer);
-	});
-
-	/** On the server only once the undo has passed: it cannot be put back from there. */
-	function settleRemoved() {
-		const id = removed;
-		removed = null;
-		if (id) void removePhoto(id);
-	}
-	onDestroy(settleRemoved);
-
-	async function removePhoto(id: string) {
-		if (await photos.remove(id)) sync.photoRemoved(id);
-		else photoStayed = true;
-		photos.restore(id);
-	}
+	const removal = new Removal<string>((id) =>
+		photos.removeHidden(id, (gone) => sync.photoRemoved(gone))
+	);
 
 	function hidePhoto(id: string) {
-		settleRemoved();
-		photoStayed = false;
 		photos.hide(id);
-		removed = id;
-		removedHeld = false;
+		removal.start(id);
 		photoProblem = null;
 	}
 
 	function undoRemove() {
-		const id = removed;
-		removed = null;
+		const id = removal.take();
 		if (id) photos.restore(id);
 	}
 
+	/** The same from the slip, which goes away with its button. */
 	function undoFromSlip() {
-		const id = removed;
+		const id = removal.what;
 		undoRemove();
-		if (!id) return;
+		if (id === null) return;
 		flushSync();
-		const tile = page?.querySelector<HTMLElement>(`[data-photo="${CSS.escape(id)}"]`);
-		(tile ?? heading)?.focus({ preventScroll: true });
+		focusPhoto(page, id, heading);
 	}
 
 	/** A room or fault and its photos: those still on this phone go with it. */
@@ -280,26 +259,37 @@
 		for (const photo of photos.waiting) if (photo.item === item) void photos.remove(photo.id);
 	}
 
+	// A removed room or fault takes its button with it: focus goes to the
+	// section's heading, and what happened is read out.
 	function removeRoom(id: string) {
+		const room = rooms.find((one) => one.id === id);
 		dropPhotosOf(`room:${id}`);
 		sync.removeRoom(id);
 		heading?.focus();
+		if (room) announced = m.inspection_room_removed({ room: roomLabel(room) });
 	}
 
 	function removeFault(id: string) {
 		dropPhotosOf(`fault:${id}`);
 		sync.removeFault(id);
+		faultsSection?.focusHeading();
+		announced = m.inspection_fault_removed();
 	}
 
 	// Adding a room
 
 	let newRoom = $state('');
+	let newRoomField = $state<HTMLInputElement>();
 	let newRoomProblem = $state<string | null>(null);
 
 	function addRoom(event: SubmitEvent) {
 		event.preventDefault();
 		const name = newRoom.trim();
-		if (!name) return;
+		if (!name) {
+			newRoomProblem = m.inspection_room_name_missing();
+			newRoomField?.focus();
+			return;
+		}
 		const problem = textProblem(name, MAX_ROOM_NAME);
 		if (problem || rooms.length >= MAX_ROOMS) {
 			newRoomProblem = problem ? problemText[problem]() : m.inspection_rooms_full();
@@ -377,19 +367,14 @@
 		}
 	});
 
-	/** The bar covers the bottom of the page: a focused field must stop above it. */
 	let barHeight = $state(0);
-	$effect(() => {
-		const root = document.documentElement;
-		root.style.scrollPaddingBottom = `calc(${barHeight}px + 0.75rem)`;
-		return () => root.style.removeProperty('scroll-padding-bottom');
-	});
+	let faultsSection = $state<{ focusHeading: () => void }>();
 
 	let page = $state<HTMLElement>();
 	const planUrl = resolve('/(app)/listings/[id]/move', { id: listingId });
 </script>
 
-<svelte:window ononline={() => (leaveBlocked = null)} onpagehide={settleRemoved} />
+<svelte:window ononline={() => (leaveBlocked = null)} onpagehide={removal.settle} />
 
 <div class="inspection" data-sveltekit-preload-data="false" bind:this={page}>
 	<header>
@@ -452,6 +437,7 @@
 							: ''}
 						{memberName}
 						{problemText}
+						onannounce={(text: string) => (announced = text)}
 						onphoto={takePhoto}
 						onopen={openPhoto}
 						onremove={removeRoom}
@@ -463,6 +449,7 @@
 				<div class="add-line">
 					<input
 						id="new-room"
+						bind:this={newRoomField}
 						type="text"
 						autocomplete="off"
 						maxlength={MAX_ROOM_NAME}
@@ -537,7 +524,7 @@
 					{m.viewing_photo_choose()}
 				</button>
 			</div>
-			{#if photos.full && !removed}
+			{#if photos.full && removal.what === null}
 				<p class="error small" role="alert">
 					{m.viewing_photo_full({ max: MAX_INSPECTION_PHOTOS })}
 				</p>
@@ -554,6 +541,7 @@
 	</section>
 
 	<Faults
+		bind:this={faultsSection}
 		{faults}
 		{rooms}
 		{sync}
@@ -592,15 +580,18 @@
 		photos={shownPhotos}
 		title={m.inspection_title()}
 		onremove={hidePhoto}
-		{removed}
+		removed={removal.what}
 		onundo={undoRemove}
 		onempty={() => heading?.focus({ preventScroll: true })}
 	/>
 
 	<!-- Always in reach: whether everything is saved. -->
 	<p class="visually-hidden" role="status">{announced}</p>
-	<div class="done-bar" bind:offsetHeight={barHeight}>
-		<p class="small" class:warning={leaveBlocked || photoProblem || hasProblem || waiting}>
+	<SaveBar
+		bind:height={barHeight}
+		warning={!!(leaveBlocked || photoProblem || hasProblem || waiting)}
+	>
+		{#snippet message()}
 			{#if leaveBlocked}
 				{leaveBlocked === 'offline' ? m.viewing_offline_leave() : m.viewing_leave_refused()}
 			{:else if photoProblem}
@@ -624,49 +615,12 @@
 			{:else}
 				{m.viewing_all_saved()}
 			{/if}
-		</p>
+		{/snippet}
 		<a class="button" href={planUrl}>{m.inspection_done()}</a>
-	</div>
+	</SaveBar>
 </div>
 
-{#if photoStayed}
-	<div class="undo-slip" role="alert" style:bottom="calc({barHeight}px + 0.5rem)">
-		<span class="undo-text">{m.viewing_photo_remove_failed()}</span>
-		<button
-			type="button"
-			class="link close"
-			aria-label={m.feed_notice_close()}
-			onclick={() => (photoStayed = false)}
-		>
-			<svg class="search-chip-x" viewBox="0 0 12 12" aria-hidden="true">
-				<path d="M3 3l6 6M9 3l-6 6" />
-			</svg>
-		</button>
-	</div>
-{:else if removed}
-	<div
-		class="undo-slip"
-		role="status"
-		style:bottom="calc({barHeight}px + 0.5rem)"
-		onpointerenter={() => (removedHeld = true)}
-		onpointerleave={() => (removedHeld = false)}
-		onfocusin={() => (removedHeld = true)}
-		onfocusout={() => (removedHeld = false)}
-	>
-		<span class="undo-text">{m.viewing_photo_removed()}</span>
-		<button type="button" class="link" onclick={undoFromSlip}>{m.feed_undo()}</button>
-		<button
-			type="button"
-			class="link close"
-			aria-label={m.feed_notice_close()}
-			onclick={settleRemoved}
-		>
-			<svg class="search-chip-x" viewBox="0 0 12 12" aria-hidden="true">
-				<path d="M3 3l6 6M9 3l-6 6" />
-			</svg>
-		</button>
-	</div>
-{/if}
+<UndoSlip {removal} text={() => m.viewing_photo_removed()} onundo={undoFromSlip} {barHeight} />
 
 <style>
 	.inspection {
@@ -710,10 +664,6 @@
 
 	h2 {
 		margin: 0 0 0.4rem;
-	}
-
-	h2:focus {
-		outline: none;
 	}
 
 	.sheet {
@@ -784,49 +734,5 @@
 	.take button {
 		flex: 1 1 8rem;
 		min-height: 2.75rem;
-	}
-
-	.done-bar {
-		position: sticky;
-		bottom: 0;
-		z-index: 10;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
-		margin-inline: -0.75rem;
-		padding: 0.6rem 0.75rem max(0.6rem, env(safe-area-inset-bottom));
-		background: var(--color-surface);
-		border-top: 1px solid var(--color-keyline);
-	}
-
-	.done-bar p {
-		flex: 1 1 8rem;
-		min-width: 0;
-		margin: 0;
-	}
-
-	.done-bar .warning {
-		flex-basis: 100%;
-		padding-block: 0.3rem;
-	}
-
-	.done-bar .button {
-		min-height: 2.75rem;
-		margin-left: auto;
-	}
-
-	@media (max-height: 24em) {
-		.done-bar {
-			position: static;
-		}
-	}
-
-	@media (min-width: 48rem) {
-		.done-bar {
-			margin-inline: 0;
-			border-inline: 1px solid var(--color-keyline);
-		}
 	}
 </style>

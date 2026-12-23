@@ -166,6 +166,17 @@ export class PhotoQueue<Saved> {
 		this.hidden = this.hidden.filter((one) => one !== id);
 	}
 
+	/**
+	 * Removes a photo that was hidden, and shows it again when that failed.
+	 * `removed` runs before it is shown, so it cannot flash back.
+	 */
+	async removeHidden(id: string, removed: (id: string) => void): Promise<boolean> {
+		const done = await this.remove(id);
+		if (done) removed(id);
+		this.restore(id);
+		return done;
+	}
+
 	/** False when the server could not be reached; the photo is then still there. */
 	async remove(id: string): Promise<boolean> {
 		this.#removing += 1;

@@ -7,6 +7,7 @@
 		mentionsDoorCode,
 		isDay,
 		roomLabel,
+		shortText,
 		shownFaults,
 		type InspectionProblem,
 		type ShownRoom
@@ -54,10 +55,25 @@
 	let found = $state('');
 	let text = $state('');
 	let problem = $state<string | null>(null);
+	let field = $state<HTMLTextAreaElement>();
+	let heading = $state<HTMLElement>();
+
+	/** Where focus goes when a fault is gone. */
+	export function focusHeading() {
+		heading?.focus();
+	}
+
+	/** Names a fault's buttons: its day and the start of what it says. */
+	const faultName = (fault: { found_on: string; body: string }) =>
+		`${formatQueueDate(fault.found_on, language)}, ${shortText(fault.body)}`;
 
 	function add(event: SubmitEvent) {
 		event.preventDefault();
-		if (!text.trim()) return;
+		if (!text.trim()) {
+			problem = m.inspection_fault_missing();
+			field?.focus();
+			return;
+		}
 		const day = found || today;
 		if (!isDay(day) || faults.length >= MAX_FAULTS) {
 			problem = isDay(day) ? m.inspection_faults_full() : m.inspection_date_invalid();
@@ -80,7 +96,7 @@
 </script>
 
 <section aria-labelledby="inspection-later">
-	<h2 id="inspection-later">{m.inspection_later()}</h2>
+	<h2 id="inspection-later" tabindex="-1" bind:this={heading}>{m.inspection_later()}</h2>
 	<div class="sheet">
 		<ul>
 			{#each faults as fault (fault.id)}
@@ -105,7 +121,7 @@
 						<button
 							type="button"
 							class="link"
-							aria-label={m.viewing_photo_for({ item: fault.body })}
+							aria-label={m.viewing_photo_for({ item: faultName(fault) })}
 							aria-disabled={full}
 							onclick={() => onphoto(item, 'camera')}
 						>
@@ -114,7 +130,7 @@
 						<button
 							type="button"
 							class="link"
-							aria-label={m.inspection_choose_for({ room: fault.body })}
+							aria-label={m.inspection_choose_for({ room: faultName(fault) })}
 							aria-disabled={full}
 							onclick={() => onphoto(item, 'library')}
 						>
@@ -123,7 +139,7 @@
 						<button
 							type="button"
 							class="link"
-							aria-label={m.viewing_remove_for({ item: fault.body })}
+							aria-label={m.viewing_remove_for({ item: faultName(fault) })}
 							onclick={() => remove(fault.id)}
 						>
 							{m.viewing_remove()}
@@ -137,6 +153,7 @@
 			<label>
 				{m.inspection_fault_what()}
 				<textarea
+					bind:this={field}
 					rows="2"
 					maxlength={MAX_FAULT}
 					aria-invalid={problem ? 'true' : undefined}

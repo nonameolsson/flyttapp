@@ -17,6 +17,7 @@ import {
 	progress,
 	shownFaults,
 	shownRooms,
+	shortText,
 	startingRooms,
 	type InspectionRoom
 } from './inspection.ts';
@@ -226,5 +227,15 @@ describe('kept on the device', () => {
 		expect(Object.keys(entries)).toHaveLength(2);
 		dropKeptInspections(store(entries), 'all', now);
 		expect(Object.keys(entries)).toEqual(['flyttapp:viewing:alex:a']);
+	});
+});
+
+describe('shortText', () => {
+	it('keeps a short text and puts it on one line', () => {
+		expect(shortText(' A scratch\n on the worktop ')).toBe('A scratch on the worktop');
+	});
+	it('cuts a long text without splitting an emoji', () => {
+		expect(shortText('abc def ghi', 7)).toBe('abc def…');
+		expect(shortText('ab🙂cd', 3)).toBe('ab🙂…');
 	});
 });

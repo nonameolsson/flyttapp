@@ -24,6 +24,7 @@
 		changedBy,
 		memberName,
 		problemText,
+		onannounce,
 		onphoto,
 		onopen,
 		onremove
@@ -37,6 +38,8 @@
 		changedBy: string;
 		memberName: (id: string | null) => string;
 		problemText: Record<InspectionProblem, () => string>;
+		/** Read out to a screen reader. */
+		onannounce: (text: string) => void;
 		onphoto: (item: string, from: 'camera' | 'library') => void;
 		onopen: (id: string, opener: HTMLElement) => void;
 		onremove: (id: string) => void;
@@ -62,6 +65,7 @@
 	let changing = $state(false);
 	let renamed = $state('');
 	let nameProblem = $state<string | null>(null);
+	let summary = $state<HTMLElement>();
 
 	function openNote(event: MouseEvent) {
 		const li = (event.currentTarget as HTMLElement).closest('li');
@@ -72,9 +76,15 @@
 
 	function rename(event: SubmitEvent) {
 		event.preventDefault();
+		const before = name;
 		const problem = sync.rename(room.id, renamed);
 		nameProblem = problem ? problemText[problem]() : null;
-		if (!problem) changing = false;
+		if (problem) return;
+		changing = false;
+		// The form folds away: back to what opened it.
+		flushSync();
+		summary?.focus();
+		if (name !== before) onannounce(m.inspection_room_renamed({ room: name }));
 	}
 
 	/** Asked first when there is something to lose. */
@@ -115,6 +125,9 @@
 		<textarea
 			rows="1"
 			aria-label={m.inspection_note_on({ room: name })}
+			placeholder={room.condition === 'faults'
+				? m.inspection_note_hint_faults()
+				: m.inspection_note_hint()}
 			aria-invalid={room.problem || room.theirs ? 'true' : undefined}
 			aria-describedby={room.problem || room.theirs ? `problem-${room.id}` : undefined}
 			maxlength={MAX_ROOM_NOTE}
@@ -189,7 +202,7 @@
 				nameProblem = null;
 			}}
 		>
-			<summary aria-label={m.inspection_change_room_label({ room: name })}>
+			<summary bind:this={summary} aria-label={m.inspection_change_room_label({ room: name })}>
 				{m.inspection_change_room()}
 			</summary>
 			<form class="rename" onsubmit={rename}>

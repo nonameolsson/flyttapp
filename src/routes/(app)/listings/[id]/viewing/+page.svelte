@@ -2,7 +2,7 @@
 	// The page for use during a viewing (issue #193, spec 7.15): the address,
 	// the shared checklist, questions for the landlord and a note, with rows
 	// large enough for one thumb. Saves by itself (viewing-sync.svelte.ts).
-	import { flushSync, onDestroy, onMount, untrack } from 'svelte';
+	import { flushSync, onMount, untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
@@ -40,6 +40,9 @@
 	import PhotoGrid from '#lib/viewing/PhotoGrid.svelte';
 	import PhotoStage from '#lib/viewing/PhotoStage.svelte';
 	import { PhotoQueue } from '#lib/viewing/photo-queue.svelte.ts';
+	import { focusPhoto, Removal } from '#lib/viewing/removal.svelte.ts';
+	import SaveBar from '#lib/viewing/SaveBar.svelte';
+	import UndoSlip from '#lib/viewing/UndoSlip.svelte';
 	import type { PageProps } from './$types';
 	import { ViewingSync } from './viewing-sync.svelte.ts';
 
@@ -117,15 +120,7 @@
 		leaveBlocked = null;
 		photoProblem = null;
 	});
-	/** The bar covers the bottom of the page: a focused field must stop above it. */
 	let barHeight = $state(0);
-	$effect(() => {
-		// On the page itself, which scrolls: a text field's cursor is scrolled into
-		// view by this and not by the field's own scroll-margin.
-		const page = document.documentElement;
-		page.style.scrollPaddingBottom = `calc(${barHeight}px + 0.75rem)`;
-		return () => page.style.removeProperty('scroll-padding-bottom');
-	});
 
 	let unsaved = $derived(sync.count + photos.count);
 	/** What waits, for the bar and for a screen reader. */
@@ -286,7 +281,7 @@
 		if (chosen.length === 0) return;
 		leaveBlocked = null;
 		// A photo just removed makes room on the server too.
-		settleRemoved();
+		removal.settle();
 		const files = chosen.slice(0, Math.max(0, room));
 		const leftOut = chosen.length - files.length;
 		announced = m.viewing_photo_preparing();
@@ -308,56 +303,27 @@
 			.trim();
 	}
 
-	/** On the server too, now that it can no longer be undone. */
-	async function removePhoto(id: string) {
-		if (await photos.remove(id)) sync.photoRemoved(id);
-		else photoStayed = true;
-		photos.restore(id);
-	}
-
 	/** What was just removed, an item or a photo's id, with its undo. */
-	let removed = $state.raw<ViewingItem | string | null>(null);
-	let removedPhoto = $derived(typeof removed === 'string' ? removed : null);
-	let removedHeld = $state(false);
-	/** A photo's removal did not reach the server, so it is back. */
-	let photoStayed = $state(false);
-	$effect(() => {
-		if (!removed || removedHeld) return;
-		const timer = setTimeout(settleRemoved, 10_000);
-		return () => clearTimeout(timer);
+	const removal = new Removal<ViewingItem | string>((what) => {
+		if (typeof what === 'string') return photos.removeHidden(what, (id) => sync.photoRemoved(id));
 	});
-	// A photo cannot be put back once it is gone from the server, so it is
-	// removed there only when the undo has passed or the member goes on.
-	function settleRemoved() {
-		const last = removed;
-		removed = null;
-		if (typeof last === 'string') void removePhoto(last);
-	}
-	onDestroy(settleRemoved);
-
-	function justRemoved(what: ViewingItem | string) {
-		settleRemoved();
-		photoStayed = false;
-		removed = what;
-		removedHeld = false;
-	}
+	let removedPhoto = $derived(typeof removal.what === 'string' ? removal.what : null);
 
 	function remove(item: ViewingItem) {
 		sync.remove(item.kind, item.item);
-		justRemoved(item);
+		removal.start(item);
 		// The row and its button are gone: focus stays in the list.
 		list[item.kind]?.focus();
 	}
 
 	function hidePhoto(id: string) {
 		photos.hide(id);
-		justRemoved(id);
+		removal.start(id);
 		photoProblem = null;
 	}
 
 	function undoRemove() {
-		const last = removed;
-		removed = null;
+		const last = removal.take();
 		if (typeof last === 'string') photos.restore(last);
 		else if (last) {
 			sync.restore(last);
@@ -371,8 +337,7 @@
 		undoRemove();
 		if (id === null) return;
 		flushSync();
-		const tile = page?.querySelector<HTMLElement>(`[data-photo="${CSS.escape(id)}"]`);
-		(tile ?? photoHeading)?.focus({ preventScroll: true });
+		focusPhoto(page, id, photoHeading);
 	}
 
 	function jump(section: string) {
@@ -443,7 +408,7 @@
 		if (leaving) return event.preventDefault();
 		saveNote();
 		const removing = removedPhoto !== null;
-		settleRemoved();
+		removal.settle();
 		if (!navigator.onLine || refused() || (unsaved === 0 && !removing)) return;
 		event.preventDefault();
 		leaving = true;
@@ -465,7 +430,7 @@
 <svelte:window
 	ononline={() => (leaveBlocked = null)}
 	onpagehide={() => {
-		settleRemoved();
+		removal.settle();
 		tellOnLeave();
 	}}
 />
@@ -844,8 +809,8 @@
 
 	<!-- Always in reach: whether everything is saved, and the way on to the rating. -->
 	<p class="visually-hidden" role="status">{announced}</p>
-	<div class="done-bar" bind:offsetHeight={barHeight}>
-		<p class="small" class:warning={trouble || hasProblem || photoProblem}>
+	<SaveBar bind:height={barHeight} warning={!!(trouble || hasProblem || photoProblem)}>
+		{#snippet message()}
 			{#if leaveBlocked}
 				{leaveBlocked === 'offline' ? m.viewing_offline_leave() : m.viewing_leave_refused()}
 			{:else if photoProblem}
@@ -862,7 +827,7 @@
 			{:else}
 				{m.viewing_all_saved()}
 			{/if}
-		</p>
+		{/snippet}
 		<!-- Photos and checks take turns: the camera is wherever the member is. -->
 		<button
 			type="button"
@@ -887,51 +852,16 @@
 		>
 			{m.viewing_done()}
 		</a>
-	</div>
+	</SaveBar>
 </div>
 
-{#if photoStayed}
-	<div class="undo-slip" role="alert" style:bottom="calc({barHeight}px + 0.5rem)">
-		<span class="undo-text">{m.viewing_photo_remove_failed()}</span>
-		<button
-			type="button"
-			class="link close"
-			aria-label={m.feed_notice_close()}
-			onclick={() => (photoStayed = false)}
-		>
-			<svg class="search-chip-x" viewBox="0 0 12 12" aria-hidden="true">
-				<path d="M3 3l6 6M9 3l-6 6" />
-			</svg>
-		</button>
-	</div>
-{:else if removed}
-	<div
-		class="undo-slip"
-		role="status"
-		style:bottom="calc({barHeight}px + 0.5rem)"
-		onpointerenter={() => (removedHeld = true)}
-		onpointerleave={() => (removedHeld = false)}
-		onfocusin={() => (removedHeld = true)}
-		onfocusout={() => (removedHeld = false)}
-	>
-		<span class="undo-text">
-			{typeof removed === 'string'
-				? m.viewing_photo_removed()
-				: m.viewing_removed({ item: removed.text })}
-		</span>
-		<button type="button" class="link" onclick={undoFromSlip}>{m.feed_undo()}</button>
-		<button
-			type="button"
-			class="link close"
-			aria-label={m.feed_notice_close()}
-			onclick={settleRemoved}
-		>
-			<svg class="search-chip-x" viewBox="0 0 12 12" aria-hidden="true">
-				<path d="M3 3l6 6M9 3l-6 6" />
-			</svg>
-		</button>
-	</div>
-{/if}
+<UndoSlip
+	{removal}
+	text={(what: ViewingItem | string) =>
+		typeof what === 'string' ? m.viewing_photo_removed() : m.viewing_removed({ item: what.text })}
+	onundo={undoFromSlip}
+	{barHeight}
+/>
 
 <style>
 	.viewing-page {
@@ -1245,41 +1175,6 @@
 		display: inline-block;
 	}
 
-	.done-bar {
-		position: sticky;
-		bottom: 0;
-		z-index: 10;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
-		margin-inline: -0.75rem;
-		padding: 0.6rem 0.75rem max(0.6rem, env(safe-area-inset-bottom));
-		background: var(--color-surface);
-		border-top: 1px solid var(--color-keyline);
-	}
-
-	.done-bar p {
-		margin: 0;
-		min-width: 0;
-	}
-
-	.done-bar .warning {
-		flex: 1 0 100%;
-		padding-block: 0.3rem;
-	}
-
-	/* The text gives way first, so both buttons stay on one line. */
-	.done-bar p:not(.warning) {
-		flex: 1 1 5rem;
-	}
-
-	.done-bar .button,
-	.camera {
-		min-height: 2.75rem;
-	}
-
 	.camera {
 		display: inline-flex;
 		align-items: center;
@@ -1309,14 +1204,6 @@
 			padding-inline: 0.2rem;
 		}
 
-		.done-bar {
-			gap: 0.5rem;
-		}
-
-		.done-bar p:not(.warning) {
-			flex-basis: 4rem;
-		}
-
 		.camera {
 			padding-inline: 0.7rem;
 		}
@@ -1336,21 +1223,6 @@
 		section:first-of-type h2 {
 			position: absolute;
 			clip-path: inset(50%);
-		}
-	}
-
-	/* A low screen, or large text on a small phone: the list needs the room more. */
-	@media (max-height: 24em) {
-		.done-bar {
-			position: static;
-		}
-	}
-
-	/* Beside the page's own ground the bar keeps to the column. */
-	@media (min-width: 48rem) {
-		.done-bar {
-			margin-inline: 0;
-			border-inline: 1px solid var(--color-keyline);
 		}
 	}
 </style>

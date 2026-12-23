@@ -128,6 +128,14 @@ export function startingRooms(
 	return rooms.map((room, position) => ({ id: newId(), ...room, position }));
 }
 
+/** The start of a long text on one line, to name a fault by. */
+export function shortText(text: string, max = 40): string {
+	const line = text.replace(/\s+/g, ' ').trim();
+	// By code point, so an emoji is never cut in half.
+	const letters = [...line];
+	return letters.length > max ? `${letters.slice(0, max).join('').trimEnd()}…` : line;
+}
+
 /** Rooms looked at and with faults, for the line above them. */
 export function progress(rooms: readonly Pick<InspectionRoom, 'condition'>[]) {
 	return {

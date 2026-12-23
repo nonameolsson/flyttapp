@@ -3007,6 +3007,13 @@
 	"inspection_shared": "You both see the same inspection on your phones.",
 	"inspection_done": "Done",
 	"inspection_unsent": "Something in the inspection is not saved yet. Open it to send it.",
+	"inspection_room_renamed": "The room is now called {room}.",
+	"inspection_room_removed": "{room} removed.",
+	"inspection_fault_removed": "Fault removed.",
+	"inspection_room_name_missing": "Write the room's name.",
+	"inspection_fault_missing": "Write what the fault is.",
+	"inspection_note_hint_faults": "What is wrong, and where?",
+	"inspection_note_hint": "For example a scratch or a stain",
 	"listing_delete_confirm_inspection": "Delete this listing for the whole household? The move-in inspection and its photos are deleted too.",
 	"listing_delete_confirm_plan_inspection": "Delete this listing for the whole household? The moving plan and the move-in inspection with its photos are deleted too.",
 	"privacy_data_inspection": "Move-in inspection: rooms, notes, photos, meter readings, the number of keys and faults you find later, shared in the household. Photos are made smaller on your phone, and where they were taken is left out. What has not been saved yet stays in your browser until it is sent or you sign out, for 30 days at most."
