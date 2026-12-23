@@ -7,6 +7,7 @@
 	import {
 		applicationReadiness,
 		CHECK_NOTE_MAX,
+		STALE_MONTHS,
 		type ReadinessItem
 	} from '#lib/finance/readiness.ts';
 	import { applicationItemLabel, formatLongDate } from '#lib/finance/summary.ts';
@@ -109,7 +110,12 @@
 	}
 
 	function stateText(entry: ReadinessItem): string | null {
-		if (entry.state === 'stale') return m.application_state_stale();
+		if (entry.state === 'stale') {
+			return entry.item === 'employment_certificate'
+				? m.application_state_stale_month()
+				: m.application_state_stale();
+		}
+		if (entry.atContract) return m.application_state_at_contract();
 		if (entry.state === 'not_needed') return m.application_state_not_needed();
 		if (entry.derived) return m.application_state_from_profile();
 		return null;
@@ -121,11 +127,14 @@
 	{@const save = saveFor(key)}
 	{@const problem = problemText(save)}
 	{@const state = stateText(entry)}
+	<!-- Only where they say something, or where one was written before. -->
+	{@const dated = STALE_MONTHS[entry.item] !== undefined || Boolean(entry.check?.ready_on)}
+	{@const noting = (!entry.optional && !entry.atContract) || Boolean(entry.check?.note)}
 	{@const owner = nameOf(members.find((p) => p.id === memberId)!)}
-	{@const dated = entry.check?.ready_on
+	{@const readyOn = entry.check?.ready_on
 		? formatLongDate(`${entry.check.ready_on}T12:00:00Z`, locale)
 		: null}
-	{@const noted = [dated, entry.check?.note].filter(Boolean).join(' · ')}
+	{@const noted = [readyOn, entry.check?.note].filter(Boolean).join(' · ')}
 	<li class="check-row" data-state={entry.state}>
 		<form
 			method="POST"
@@ -161,30 +170,36 @@
 					</span>
 				</summary>
 				<p class="muted small check-hint" id="hint-{key}">{hintText(memberId, entry.item)}</p>
-				<div class="pair">
-					<div class="field">
-						<label for="d-{key}">{m.application_ready_on()}</label>
-						<input
-							id="d-{key}"
-							name="ready_on"
-							type="date"
-							class="figure"
-							defaultValue={entry.check?.ready_on ?? ''}
-						/>
+				{#if dated || noting}
+					<div class="pair">
+						{#if dated}
+							<div class="field">
+								<label for="d-{key}">{m.application_ready_on()}</label>
+								<input
+									id="d-{key}"
+									name="ready_on"
+									type="date"
+									class="figure"
+									defaultValue={entry.check?.ready_on ?? ''}
+								/>
+							</div>
+						{/if}
+						{#if noting}
+							<div class="field">
+								<label for="n-{key}">{m.application_note()}</label>
+								<input
+									id="n-{key}"
+									name="note"
+									maxlength={CHECK_NOTE_MAX}
+									autocomplete="off"
+									placeholder={dated ? m.application_note_placeholder() : undefined}
+									defaultValue={entry.check?.note ?? ''}
+									aria-invalid={problem ? true : undefined}
+								/>
+							</div>
+						{/if}
 					</div>
-					<div class="field">
-						<label for="n-{key}">{m.application_note()}</label>
-						<input
-							id="n-{key}"
-							name="note"
-							maxlength={CHECK_NOTE_MAX}
-							autocomplete="off"
-							placeholder={m.application_note_placeholder()}
-							defaultValue={entry.check?.note ?? ''}
-							aria-invalid={problem ? true : undefined}
-						/>
-					</div>
-				</div>
+				{/if}
 				{#if problem}<p class="field-error" role="alert">{problem}</p>{/if}
 			</details>
 			<noscript>
@@ -208,7 +223,10 @@
 		{#each readiness.members as member (member.userId)}
 			{@const person = members.find((p) => p.id === member.userId)!}
 			{@const missing = gaps.get(member.userId) ?? []}
-			{@const optional = member.items.filter((entry) => entry.optional)}
+			<!-- What this member does not need stands with what nobody has to have. -->
+			{@const aside = member.items.filter(
+				(entry) => entry.optional || entry.state === 'not_needed'
+			)}
 			<div class="part ready-member">
 				<div class="part-head">
 					<h3 class:email={!person.display_name}>{nameOf(person)}</h3>
@@ -227,7 +245,7 @@
 					</p>
 				{/if}
 				<ul class="check-list">
-					{#each member.items.filter((entry) => !entry.optional) as entry (entry.item)}
+					{#each member.items.filter((entry) => !aside.includes(entry)) as entry (entry.item)}
 						{@render row(member.userId, entry)}
 					{/each}
 				</ul>
@@ -235,12 +253,12 @@
 					class="ready-optional"
 					open={stayOpen(
 						member.userId,
-						optional.some((e) => e.check)
+						aside.some((entry) => entry.optional && entry.check)
 					)}
 				>
 					<summary class="small">{m.application_optional()}</summary>
 					<ul class="check-list">
-						{#each optional as entry (entry.item)}
+						{#each aside as entry (entry.item)}
 							{@render row(member.userId, entry)}
 						{/each}
 					</ul>

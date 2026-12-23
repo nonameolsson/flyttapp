@@ -10,7 +10,8 @@ import {
 	parseIntroForm,
 	parseLinkDays,
 	parseSummaryOptions,
-	summaryQuery
+	summaryQuery,
+	shownParts
 } from './finance.ts';
 
 function formOf(values: Record<string, string | string[]>): FormData {
@@ -238,6 +239,13 @@ describe('share links', () => {
 	});
 });
 
+describe('shownParts', () => {
+	it('counts the rent beside the income only when there is a rent', () => {
+		expect(shownParts({ fields: ['names', 'income', 'ratio'], rent: null })).toBe(2);
+		expect(shownParts({ fields: ['names', 'income', 'ratio'], rent: 9000 })).toBe(3);
+	});
+});
+
 describe('financeGaps', () => {
 	it('lists everything for a member who has not started', () => {
 		expect(financeGaps(undefined)).toEqual(['employment', 'income']);
@@ -265,7 +273,19 @@ describe('financeGaps', () => {
 
 	it('does not ask a student or a self-employed member for an employer', () => {
 		expect(financeGaps({ employment_type: 'student', monthly_income: 9000 })).toEqual([]);
-		expect(financeGaps({ employment_type: 'self_employed', monthly_income: 40000 })).toEqual([]);
+		expect(
+			financeGaps({
+				employment_type: 'self_employed',
+				employment_start: '2021-03-01',
+				monthly_income: 40000
+			})
+		).toEqual([]);
+	});
+
+	it('asks a self-employed member since when, as landlords do', () => {
+		expect(financeGaps({ employment_type: 'self_employed', monthly_income: 40000 })).toEqual([
+			'employment'
+		]);
 	});
 
 	it('never says savings are missing', () => {

@@ -3,6 +3,7 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import { formText } from '#lib/form.ts';
+	import { keptOpen } from '#lib/kept-open.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { confirmed, kept as keepPage, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -41,20 +42,13 @@
 		summary_link: m.templates_put_summary_link
 	};
 
-	const fieldHelp: Record<Placeholder, () => string> = {
-		address: () => m.templates_field_address(),
-		rent: () => m.templates_field_rent(),
-		landlord: () => m.templates_field_landlord(),
-		move_in: () => m.templates_field_move_in(),
-		our_names: () => m.templates_field_our_names(),
-		summary_link: () => m.templates_field_summary_link()
-	};
-
 	// Which templates are open. Kept here, so a reload after a save can't fold up
 	// the template being edited; one that came back from a post starts open.
 	let opened = $state<Record<string, boolean>>(
 		untrack(() => (form && 'template' in form && form.template ? { [form.template]: true } : {}))
 	);
+
+	const stayOpen = keptOpen();
 
 	// A saved template saves as each field is left; a new one is added with its button.
 	/** True while the new template is being added; its button waits for the answer. */
@@ -197,6 +191,62 @@
 	let newFields = $derived(draft ?? startFields);
 </script>
 
+{#snippet body(key: string, field: 'body_sv' | 'body_en', value: string, errors: TemplateErrors)}
+	{@const id = `${field}-${key}`}
+	{@const label = field === 'body_sv' ? m.template_body_sv_label() : m.template_body_en_label()}
+	{@const unknown = unknownFields(written[id] ?? value)}
+	<label for={id}>
+		{label}
+		<textarea
+			{id}
+			onfocus={(event) => touched.add(event.currentTarget)}
+			oninput={(event) => {
+				written[id] = event.currentTarget.value;
+				if (full === id) full = null;
+			}}
+			name={field}
+			rows="9"
+			maxlength={TEMPLATE_LIMITS.body}
+			lang={field === 'body_sv' ? 'sv' : 'en'}
+			aria-invalid={errors[field] || errors.body ? true : undefined}
+			aria-describedby={[
+				errors[field] ? `${field}-error-${key}` : null,
+				unknown.length > 0 ? `unknown-${id}` : null
+			]
+				.filter(Boolean)
+				.join(' ') || undefined}
+			defaultValue={value}></textarea>
+	</label>
+	<!-- With JavaScript only; without it the names under the texts can be typed. -->
+	{#if ready}
+		<div class="put" role="group" aria-label="{m.templates_put_label()}, {label}">
+			{#each PLACEHOLDERS as name (name)}
+				<!-- The text keeps the cursor while a button is pressed. -->
+				<button
+					type="button"
+					class="chip"
+					aria-controls={id}
+					onmousedown={(event) => event.preventDefault()}
+					onclick={() => put(id, name)}
+				>
+					+ {fieldName[name]()}
+				</button>
+			{/each}
+		</div>
+	{/if}
+	{#if full === id}
+		<p class="small unknown" role="alert">{m.templates_put_full()}</p>
+	{/if}
+	{#if unknown.length > 0}
+		<p class="small unknown" id="unknown-{id}">
+			{m.templates_unknown({ fields: unknown.map((name) => `{${name}}`).join(', ') })}
+		</p>
+	{/if}
+	{#if errors[field]}
+		<p class="error" role="alert" id="{field}-error-{key}">{problemText(errors[field])}</p>
+	{/if}
+{/snippet}
+
 {#snippet templateForm(key: string, stored: Fields)}
 	{@const values = fields(key, stored)}
 	{@const errors = errorsOf(key)}
@@ -225,61 +275,15 @@
 		{#if errors.name}
 			<p class="error" role="alert" id="name-error-{key}">{problemText(errors.name)}</p>
 		{/if}
-		{#each ['body_sv', 'body_en'] as const as field (field)}
-			{@const id = `${field}-${key}`}
-			{@const label = field === 'body_sv' ? m.template_body_sv_label() : m.template_body_en_label()}
-			{@const unknown = unknownFields(written[id] ?? values[field])}
-			<label for={id}>
-				{label}
-				<textarea
-					{id}
-					onfocus={(event) => touched.add(event.currentTarget)}
-					oninput={(event) => {
-						written[id] = event.currentTarget.value;
-						if (full === id) full = null;
-					}}
-					name={field}
-					rows="9"
-					maxlength={TEMPLATE_LIMITS.body}
-					lang={field === 'body_sv' ? 'sv' : 'en'}
-					aria-invalid={errors[field] || errors.body ? true : undefined}
-					aria-describedby={[
-						errors[field] ? `${field}-error-${key}` : null,
-						unknown.length > 0 ? `unknown-${id}` : null
-					]
-						.filter(Boolean)
-						.join(' ') || undefined}
-					defaultValue={values[field]}></textarea>
-			</label>
-			<!-- With JavaScript only; without it the names in the list above can be typed. -->
-			{#if ready}
-				<div class="put" role="group" aria-label="{m.templates_put_label()}, {label}">
-					{#each PLACEHOLDERS as name (name)}
-						<!-- The text keeps the cursor while a button is pressed. -->
-						<button
-							type="button"
-							class="chip"
-							aria-controls={id}
-							onmousedown={(event) => event.preventDefault()}
-							onclick={() => put(id, name)}
-						>
-							+ {fieldName[name]()}
-						</button>
-					{/each}
-				</div>
-			{/if}
-			{#if full === id}
-				<p class="small unknown" role="alert">{m.templates_put_full()}</p>
-			{/if}
-			{#if unknown.length > 0}
-				<p class="small unknown" id="unknown-{id}">
-					{m.templates_unknown({ fields: unknown.map((name) => `{${name}}`).join(', ') })}
-				</p>
-			{/if}
-			{#if errors[field]}
-				<p class="error" role="alert" id="{field}-error-{key}">{problemText(errors[field])}</p>
-			{/if}
-		{/each}
+		{@render body(key, 'body_sv', values.body_sv, errors)}
+		<details class="english" open={stayOpen(key, Boolean(values.body_en || errors.body_en))}>
+			<summary>{m.template_english_optional()}</summary>
+			{@render body(key, 'body_en', values.body_en, errors)}
+		</details>
+		<p class="muted small">{m.templates_fields_missing()}</p>
+		<noscript>
+			<p class="muted small">{PLACEHOLDERS.map((name) => `{${name}}`).join(' ')}</p>
+		</noscript>
 		{#if errors.body}<p class="error" role="alert">{problemText(errors.body)}</p>{/if}
 		<div class="actions">
 			{#if save}
@@ -303,17 +307,6 @@
 <section id="templates" aria-labelledby="templates-title">
 	<h2 id="templates-title" class="section-title">{m.templates_title()}</h2>
 	<p>{m.templates_intro()}</p>
-
-	<details class="card fields">
-		<summary><h3>{m.templates_fields_title()}</h3></summary>
-		<dl>
-			{#each PLACEHOLDERS as name (name)}
-				<dt><code>{`{${name}}`}</code></dt>
-				<dd><strong>{fieldName[name]()}.</strong> {fieldHelp[name]()}</dd>
-			{/each}
-		</dl>
-		<p class="muted small">{m.templates_fields_missing()}</p>
-	</details>
 
 	{#if form && 'templateRemoved' in form && form.templateRemoved}
 		<p class="success" role="status">{m.template_removed()}</p>
@@ -345,10 +338,18 @@
 	{/each}
 
 	<section class="card">
-		<h3>{m.template_add_title()}</h3>
 		{#if templates.length === 0}<p class="muted">{m.templates_none()}</p>{/if}
-		{#if draft}<p class="muted small">{m.template_draft_kept()}</p>{/if}
-		{@render templateForm('new', newFields)}
+		<!-- Open by itself only when something is written in it. -->
+		<details
+			open={stayOpen(
+				'add',
+				Boolean(draft) || Boolean(form && 'template' in form && form.template === 'new')
+			)}
+		>
+			<summary><h3>{m.template_add_title()}</h3></summary>
+			{#if draft}<p class="muted small">{m.template_draft_kept()}</p>{/if}
+			{@render templateForm('new', newFields)}
+		</details>
 	</section>
 </section>
 
@@ -365,40 +366,6 @@
 
 	details[open] > summary {
 		margin-bottom: 0.75rem;
-	}
-
-	.fields dl {
-		display: grid;
-		grid-template-columns: auto 1fr;
-		gap: 0.5rem 0.75rem;
-		margin: 0 0 0.75rem;
-	}
-
-	.fields dt code {
-		font-family: var(--font-carbon);
-		font-weight: 700;
-		color: var(--color-carbon);
-		white-space: nowrap;
-	}
-
-	.fields dd {
-		margin: 0;
-	}
-
-	@media (max-width: 30rem) {
-		.fields dl {
-			grid-template-columns: 1fr;
-			gap: 0.1rem;
-		}
-
-		.fields dt code {
-			overflow-wrap: anywhere;
-			white-space: normal;
-		}
-
-		.fields dd {
-			margin-bottom: 0.5rem;
-		}
 	}
 
 	.put {

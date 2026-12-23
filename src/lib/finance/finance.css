@@ -8,6 +8,8 @@
 
 .section-title {
 	margin: 1.25rem 0 0.5rem;
+	/* A long word at a large text size must not widen the page */
+	overflow-wrap: anywhere;
 }
 
 /* Fieldsets that group fields inside a card, without a second frame */
@@ -101,7 +103,7 @@ fieldset.plain legend {
 
 .finance-page .never-note {
 	margin: 0;
-	max-width: 38rem;
+	max-width: 32rem;
 }
 
 .finance-page .sheet {
@@ -363,7 +365,9 @@ fieldset.plain legend {
 
 .choice-grid input[type='checkbox'],
 .segmented input[type='radio'] {
-	width: auto;
+	flex: none;
+	width: 1.25rem;
+	height: 1.25rem;
 	margin: 0;
 }
 
@@ -781,6 +785,16 @@ main.shared {
 .check-main .save-status {
 	margin: 0 0 0 auto;
 	font-size: 0.85rem;
+}
+
+/* Nothing to say yet: read out when it changes, but no empty line under a badge */
+.check-main .save-status.idle {
+	position: absolute;
+	width: 1px;
+	min-height: 0;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
 }
 
 .check-row[data-state='not_needed'] .check-name,
