@@ -368,8 +368,11 @@ export type MoveInCost = {
 	total: number;
 	/** The part that comes back when moving out. */
 	refundable: number;
-	/** The listing is silent on a deposit, and one is likely enough to ask about. */
-	depositOpen: boolean;
+	/**
+	 * The listing is silent on a deposit and one is likely enough to ask about,
+	 * so the total is only the least it can be.
+	 */
+	incomplete: boolean;
 };
 
 export type MoveInListing = Pick<Listing, 'rent_sek' | 'utilities_sek' | 'contract_type'> & {
@@ -411,7 +414,7 @@ export function moveInCost(listing: MoveInListing, settings: CostSettings): Move
 		total: lines.reduce((sum, line) => sum + line.amount, 0),
 		refundable: lines.find((line) => line.item === 'deposit')?.amount ?? 0,
 		// First-hand leases rarely ask for one, and Qasa normally takes none.
-		depositOpen:
+		incomplete:
 			lines.some((line) => line.basis === 'not_stated') &&
 			listing.contract_type !== 'first_hand' &&
 			!listing.sources.some(({ source }) => source === 'qasa')

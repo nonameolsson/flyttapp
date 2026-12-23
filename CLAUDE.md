@@ -489,7 +489,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   (`profile.changelog_seen`, moved only forward by `/api/changelog-seen`), and
   `pages.ts` names the pages an entry can link to (its `Page:`).
 - `src/lib/messages.ts`: application message templates and their placeholders
-  (spec 7.6), filled in on the listing page (`MessageComposer.svelte`).
+  (spec 7.6), filled in on the listing page (`MessageComposer.svelte`), and the
+  changed letter kept in localStorage for a week (`dropKeptMessages()` at sign-out).
   `src/lib/template-draft.ts` keeps a new template that is not added yet in
   localStorage; the login page clears it at sign-out.
 - `src/lib/autosave/`: forms that save as a field is left. A form longer than
@@ -531,6 +532,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   (`src/routes/(app)/listings/[id]/`): a name, its answer in a line, and the
   detail when it is opened (`folds` on the page). Add a feature there as a
   fold with an answer, not as an open block.
+  `Questions.svelte` lists what to ask the landlord; its button puts them in the
+  letter (`addQuestions()` in `src/lib/messages.ts`, `ask()` on the composer). What the ad
+  leaves out is asked by `ownQuestions()` (`src/lib/listings/questions.ts`).
+  Radio buttons that save at once take `keyboardPick()` (`keyboard-pick.ts`), so
+  arrow keys do not save every step they pass.
   Go to a fold from elsewhere with its `show()`, never `scrollIntoView()` right
   after opening it. A home applied for when the page opens shows its application
   before the home (`applicationFirst`).

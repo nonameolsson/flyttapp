@@ -283,7 +283,7 @@ export function compareRows(
 			m.move_in_title(),
 			listings.map((listing) => {
 				const cost = moveInCost(listing, settings);
-				return cost && { total: cost.total, open: cost.depositOpen };
+				return cost && { total: cost.total, open: cost.incomplete };
 			}),
 			m.compare_unit_sek()
 		),

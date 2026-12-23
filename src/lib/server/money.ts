@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fail } from '@sveltejs/kit';
 import { combinedIncome, costSettings, parseCostForm, type CostSettings } from '#lib/costs.ts';
+import { mentionsPets } from '#lib/listings/questions.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 
 /**
@@ -13,12 +14,14 @@ export async function loadMoney(supabase: SupabaseClient<Database>): Promise<{
 	income: number | null;
 	/** The members who have filled in an income; null when it could not be read. */
 	filledIn: string[] | null;
+	/** Whether a member has said that they have pets. */
+	hasPets: boolean;
 }> {
 	const [household, finances] = await Promise.all([
 		// '*' so the page keeps working (with default estimates) before the
 		// migration that adds the cost columns is applied.
 		supabase.from('household').select('*').maybeSingle(),
-		supabase.from('finance_profile').select('user_id, monthly_income')
+		supabase.from('finance_profile').select('user_id, monthly_income, pets')
 	]);
 	if (household.error) console.error('Loading cost settings failed', household.error.message);
 	if (finances.error) console.error('Loading incomes failed', finances.error.message);
@@ -27,7 +30,8 @@ export async function loadMoney(supabase: SupabaseClient<Database>): Promise<{
 		costs: costSettings(household.data ?? {}),
 		income: combinedIncome((finances.data ?? []).map((row) => row.monthly_income)),
 		filledIn:
-			finances.data?.filter((row) => row.monthly_income !== null).map((row) => row.user_id) ?? null
+			finances.data?.filter((row) => row.monthly_income !== null).map((row) => row.user_id) ?? null,
+		hasPets: (finances.data ?? []).some((row) => mentionsPets(row.pets))
 	};
 }
 

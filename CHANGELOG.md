@@ -20,6 +20,14 @@ Lönebesked skickar ni när ni vet vem hyresvärden är, och id visar ni när ko
 
 Spec: 7.2, 7.5. Page: /finances.
 
+## 2026-12-23 — Improved — Tydligare sida för varje bostad
+
+Sista ansökningsdagen står nu först på bostadens lapp, och Spara och Skriv till hyresvärden är alltid framme i telefonen.
+
+Frågorna till hyresvärden läggs till i ditt meddelande med ett tryck, även det som annonsen inte säger. Ett brev du har ändrat finns kvar på enheten i en vecka. Lappen säger också hur länge en bostad med slutdatum hyrs ut och när en visning saknar tid. Efter en visning frågar sidan om ni vill gå vidare.
+
+Spec: 7.2, 7.3, 7.6, 7.15.
+
 ## 2026-12-23 — Improved — Tydligare lista och ångra status
 
 Hittar en sökning inget säger listan nu om bostäder utanför dina gränser matchar, och visar dem med ett tryck.
