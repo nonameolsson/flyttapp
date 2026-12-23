@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-23 — Added — Besiktningen som PDF till hyresvärden
+
+Ladda ner besiktningen som en PDF, på svenska eller engelska, och skicka den till hyresvärden.
+
+Den har rummen med anteckningar och bilder, mätarställningar, antal nycklar och fel som ni hittat senare. Det finns också en kort text att klistra in i mejlet. Ni skickar den själva, och det står i den att det är er egen anteckning.
+
+Spec: 7.19.
+
 ## 2026-12-23 — Improved — Anmäl intresse på köbostäder
 
 En bostad som fördelas efter kötid har nu knappen Anmäl intresse, som öppnar annonsen hos hyresvärden.

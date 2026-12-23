@@ -10,16 +10,16 @@ import type { SummaryDoc, SummaryRow } from '#lib/finance/summary.ts';
 
 const NAVY = rgb(0x14 / 255, 0x29 / 255, 0x5a / 255);
 const NAVY_MUTED = rgb(0xb4 / 255, 0xc0 / 255, 0xdc / 255);
-const RED = rgb(0xc6 / 255, 0x2a / 255, 0x26 / 255);
-const INK = rgb(0x14 / 255, 0x1c / 255, 0x2b / 255);
-const SLATE = rgb(0x4a / 255, 0x56 / 255, 0x70 / 255);
+export const RED = rgb(0xc6 / 255, 0x2a / 255, 0x26 / 255);
+export const INK = rgb(0x14 / 255, 0x1c / 255, 0x2b / 255);
+export const SLATE = rgb(0x4a / 255, 0x56 / 255, 0x70 / 255);
 const RULE = rgb(0xc3 / 255, 0xc9 / 255, 0xd4 / 255);
 const CARBON = rgb(0x4b / 255, 0x2a / 255, 0x7a / 255);
 const WHITE = rgb(1, 1, 1);
 
-const PAGE = { width: 595.28, height: 841.89 };
-const MARGIN = 48;
-const CONTENT = PAGE.width - 2 * MARGIN;
+export const PAGE = { width: 595.28, height: 841.89 };
+export const MARGIN = 48;
+export const CONTENT = PAGE.width - 2 * MARGIN;
 
 type Fonts = { body: PDFFont; bold: PDFFont; carbon: PDFFont };
 
@@ -59,7 +59,7 @@ export function wrap(value: string, font: PDFFont, size: number, width: number):
 }
 
 /** Tracked capitals, like the labels in the app. */
-function drawCaps(
+export function drawCaps(
 	page: PDFPage,
 	text: string,
 	opts: { x: number; y: number; size: number; font: PDFFont; color: ReturnType<typeof rgb> }
@@ -72,12 +72,36 @@ function drawCaps(
 	}
 }
 
-function capsWidth(text: string, font: PDFFont, size: number): number {
+export function capsWidth(text: string, font: PDFFont, size: number): number {
 	const upper = text.toLocaleUpperCase();
 	return font.widthOfTextAtSize(upper, size) + Math.max(0, upper.length - 1) * size * 0.12;
 }
 
-class Writer {
+/** Lines of tracked capitals that fit the width, broken between words where it can. */
+function wrapCaps(value: string, font: PDFFont, size: number, width: number): string[] {
+	const lines: string[] = [];
+	let line = '';
+	for (const word of value.split(/\s+/).filter(Boolean)) {
+		const candidate = line ? `${line} ${word}` : word;
+		if (capsWidth(candidate, font, size) <= width) {
+			line = candidate;
+			continue;
+		}
+		if (line) lines.push(line);
+		line = '';
+		for (const char of word) {
+			if (line && capsWidth(line + char, font, size) > width) {
+				lines.push(line);
+				line = '';
+			}
+			line += char;
+		}
+	}
+	if (line) lines.push(line);
+	return lines;
+}
+
+export class Writer {
 	page!: PDFPage;
 	y = 0;
 
@@ -124,16 +148,19 @@ class Writer {
 	}
 
 	heading(value: string) {
-		this.room(40);
+		const lines = wrapCaps(pdfText(value, this.fonts.bold), this.fonts.bold, 12, CONTENT);
+		this.room(24 + lines.length * 16);
 		this.y -= 8;
-		drawCaps(this.page, pdfText(value, this.fonts.bold), {
-			x: MARGIN,
-			y: this.y - 12,
-			size: 12,
-			font: this.fonts.bold,
-			color: INK
+		lines.forEach((line, i) => {
+			drawCaps(this.page, line, {
+				x: MARGIN,
+				y: this.y - 12 - i * 16,
+				size: 12,
+				font: this.fonts.bold,
+				color: INK
+			});
 		});
-		this.y -= 20;
+		this.y -= 20 + (lines.length - 1) * 16;
 		this.page.drawLine({
 			start: { x: MARGIN, y: this.y },
 			end: { x: MARGIN + CONTENT, y: this.y },
@@ -231,27 +258,16 @@ class Writer {
 	}
 }
 
-export async function summaryPdf(
-	doc: SummaryDoc,
-	generated: string
-): Promise<Uint8Array<ArrayBuffer>> {
-	const pdf = await PDFDocument.create();
-	pdf.setTitle(doc.household ? `${doc.title} – ${doc.household}` : doc.title);
-	pdf.setLanguage(doc.locale === 'sv' ? 'sv-SE' : 'en-GB');
-	pdf.setProducer('Flyttapp');
-	pdf.setCreator('Flyttapp');
-
-	const fonts: Fonts = {
-		body: await pdf.embedFont(StandardFonts.Helvetica),
-		bold: await pdf.embedFont(StandardFonts.HelveticaBold),
-		carbon: await pdf.embedFont(StandardFonts.CourierBold)
-	};
-	const w = new Writer(pdf, fonts);
-
-	// Navy band with the title, then the jet-red rule. The household's name and
-	// the listing the summary is for each take a line under the title.
-	const subLines = [doc.household, doc.subtitle].filter((line): line is string => Boolean(line));
-	const bandHeight = 54 + subLines.length * 16;
+/** The navy band with the title, then the jet-red rule; the writer goes on below it. */
+export function banner(
+	w: Writer,
+	{ title, lines, stamp }: { title: string; lines: string[]; stamp: string }
+) {
+	const { fonts } = w;
+	const under = lines.flatMap((line) => wrap(pdfText(line, fonts.body), fonts.body, 11, CONTENT));
+	// A long title would reach under the stamp at the top right.
+	const stampText = pdfText(stamp, fonts.bold);
+	const bandHeight = 54 + under.length * 16;
 	w.page.drawRectangle({
 		x: 0,
 		y: PAGE.height - bandHeight,
@@ -266,15 +282,15 @@ export async function summaryPdf(
 		height: 4,
 		color: RED
 	});
-	drawCaps(w.page, pdfText(doc.title, fonts.bold), {
+	drawCaps(w.page, pdfText(title, fonts.bold), {
 		x: MARGIN,
 		y: PAGE.height - 34,
 		size: 18,
 		font: fonts.bold,
 		color: WHITE
 	});
-	subLines.forEach((line, i) => {
-		w.page.drawText(pdfText(line, fonts.body), {
+	under.forEach((line, i) => {
+		w.page.drawText(line, {
 			x: MARGIN,
 			y: PAGE.height - 56 - i * 16,
 			size: 11,
@@ -282,16 +298,44 @@ export async function summaryPdf(
 			color: NAVY_MUTED
 		});
 	});
-	const stamp = pdfText(generated, fonts.bold);
-	const stampWidth = capsWidth(stamp, fonts.bold, 7.5);
-	drawCaps(w.page, stamp, {
+	const stampWidth = capsWidth(stampText, fonts.bold, 7.5);
+	drawCaps(w.page, stampText, {
 		x: PAGE.width - MARGIN - stampWidth,
-		y: PAGE.height - 30,
+		y: PAGE.height - (capsWidth(title, fonts.bold, 18) + stampWidth + 12 > CONTENT ? 14 : 30),
 		size: 7.5,
 		font: fonts.bold,
 		color: NAVY_MUTED
 	});
 	w.y = PAGE.height - bandHeight - 4 - 24;
+}
+
+export async function loadFonts(pdf: PDFDocument): Promise<Fonts> {
+	return {
+		body: await pdf.embedFont(StandardFonts.Helvetica),
+		bold: await pdf.embedFont(StandardFonts.HelveticaBold),
+		carbon: await pdf.embedFont(StandardFonts.CourierBold)
+	};
+}
+
+export async function summaryPdf(
+	doc: SummaryDoc,
+	generated: string
+): Promise<Uint8Array<ArrayBuffer>> {
+	const pdf = await PDFDocument.create();
+	pdf.setTitle(doc.household ? `${doc.title} – ${doc.household}` : doc.title);
+	pdf.setLanguage(doc.locale === 'sv' ? 'sv-SE' : 'en-GB');
+	pdf.setProducer('Flyttapp');
+	pdf.setCreator('Flyttapp');
+
+	const w = new Writer(pdf, await loadFonts(pdf));
+
+	// The household's name and the listing the summary is for each take a line
+	// under the title.
+	banner(w, {
+		title: doc.title,
+		lines: [doc.household, doc.subtitle].filter((line): line is string => Boolean(line)),
+		stamp: generated
+	});
 
 	if (doc.facts.length > 0) {
 		w.facts(doc.facts);
@@ -327,19 +371,23 @@ export async function summaryPdf(
 	return new Uint8Array(await pdf.save());
 }
 
-/** A file name without characters that trip up mail clients. */
-/**
- * The file's name: with the home's address when it is made for one, so that
- * several in a downloads folder can be told apart. Plain ASCII, for the header.
- */
-export function summaryFileName(doc: SummaryDoc, home: string | null = null): string {
-	const place = (home ?? '')
+/** A name as part of a file name: plain ASCII, without what trips up mail clients. */
+export function fileSlug(value: string): string {
+	return value
 		.normalize('NFD')
 		.replace(/[\u0300-\u036f]/g, '')
 		.toLowerCase()
 		.replace(/[^a-z0-9]+/g, '-')
 		.slice(0, 60)
 		.replace(/^-|-$/g, '');
+}
+
+/**
+ * The file's name: with the home's address when it is made for one, so that
+ * several in a downloads folder can be told apart. Plain ASCII, for the header.
+ */
+export function summaryFileName(doc: SummaryDoc, home: string | null = null): string {
+	const place = fileSlug(home ?? '');
 	if (!place) return doc.locale === 'sv' ? 'underlag-hyresvard.pdf' : 'tenant-summary.pdf';
 	return `${doc.locale === 'sv' ? 'underlag' : 'tenant-summary'}-${place}.pdf`;
 }

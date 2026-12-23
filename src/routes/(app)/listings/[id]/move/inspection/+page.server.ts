@@ -61,6 +61,10 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		// The move-in date, when the plan has one: the day the report is about.
 		moveIn: move_plan?.move_in_on ?? null,
 		members: Object.fromEntries((members.data ?? []).map((p) => [p.id, p.display_name || p.email])),
+		// Signed under the letter to the landlord: names only, never an address.
+		tenants: (members.data ?? [])
+			.flatMap((p) => p.display_name?.trim() || [])
+			.sort((a, b) => a.localeCompare(b, 'sv')),
 		userId: locals.user!.id
 	};
 };
