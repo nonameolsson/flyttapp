@@ -1,15 +1,34 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, type Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { enhance } from '$app/forms';
-	import { beforeNavigate } from '$app/navigation';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatRent } from '#lib/listings/labels.ts';
+	import { formatNumber, formatRent } from '#lib/listings/labels.ts';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
+	import { saveOnLeaving } from '#lib/autosave/leaving.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
-	import type { SearchInput, SettingsErrors, SettingsProblem, Weights } from '#lib/preferences.ts';
+	import { slipSize } from '#lib/autosave/slip-size.ts';
+	import { refocus } from '#lib/optimistic/optimistic.svelte.ts';
+	import {
+		parseSearchForm,
+		SETTINGS_LIMITS,
+		WEIGHT_FIELDS,
+		type SearchInput,
+		type SettingsErrors,
+		type SettingsProblem,
+		type Weights
+	} from '#lib/preferences.ts';
+	import { todayIn } from '#lib/queues.ts';
 	import DescribeWishes from '#lib/wishes/DescribeWishes.svelte';
-	import { formValue, type DescribedWishes } from '#lib/wishes/describe.ts';
+	import { formValue, parseWeightOverrides, type DescribedWishes } from '#lib/wishes/describe.ts';
+	import {
+		countShown,
+		moveInPassed,
+		pairOf,
+		unsentWeights,
+		WISH_PAIRS,
+		type WishPair
+	} from '#lib/wishes/wishes.ts';
 	import { rentCutoff } from '#lib/scoring.ts';
 	import type { PageProps } from './$types';
 
@@ -30,13 +49,26 @@
 	const save = new Autosave({
 		refresh: false,
 		onResult: (result) => {
-			// Weights from a description go with one save; after it they are the saved ones.
-			if (result.type === 'success') describedWeights = {};
+			// Weights from a description go with one save; after it they are the saved
+			// ones, also when a field beside them was refused. The save answered may
+			// have left before they came: then they go with the next one.
+			if (result.type === 'success' || (result.type === 'failure' && result.status < 500)) {
+				describedWeights = unsentWeights(describedWeights, sentWeights);
+			}
 		}
 	});
 
+	const submit: SubmitFunction = (input) => {
+		sentWeights = parseWeightOverrides(input.formData) ?? {};
+		return save.submit(input);
+	};
+
 	/** Weights from a used description proposal, sent with the next save (issue #158). */
 	let describedWeights = $state<Partial<Weights>>({});
+	/** The weights that went with the save that is running. */
+	let sentWeights: Partial<Weights> = {};
+	/** Weights from proposals used in this visit, over the ones the page came with. */
+	let usedWeights = $state<Partial<Weights>>({});
 
 	/** The latest answer: from this visit's saves, or from a form post without JavaScript. */
 	let answer = $derived<Record<string, unknown> | null | undefined>(
@@ -51,9 +83,14 @@
 	 * hold what was typed, and an answer arriving late would overwrite an edit
 	 * made since.
 	 */
-	function value(name: string, stored: string | number | null): string {
+	function value(name: Field, stored: string | number | null): string {
 		const typed = form && 'values' in form ? form.values?.[name] : undefined;
-		return typed ?? (stored === null ? '' : String(stored));
+		return typed ?? written(name, stored);
+	}
+
+	/** A value as its field shows it: figures as in the rest of the app ("11 000", "7,5"). */
+	function written(name: Field, stored: SearchInput[Field]): string {
+		return typeof stored === 'number' ? formatNumber(stored) : formValue(name, stored);
 	}
 
 	const labels: Record<Field, () => string> = {
@@ -70,17 +107,22 @@
 	function errorText(field: Field, problem: SettingsProblem): string {
 		switch (field) {
 			case 'rent_min':
-				return m.settings_error_rent();
 			case 'rent_max':
-				return problem === 'below_min' ? m.settings_error_rent_below() : m.settings_error_rent();
+				if (problem === 'below_min') return m.settings_error_rent_below();
+				if (problem === 'empty') return m.wishes_error_rent_empty();
+				if (problem === 'too_high') {
+					return m.wishes_error_rent_high({ max: formatRent(SETTINGS_LIMITS.rent.max) });
+				}
+				return m.settings_error_rent();
 			case 'over_budget_pct':
 				return m.settings_error_pct();
 			case 'radius_km':
 				return m.settings_error_radius();
 			case 'rooms_min':
-				return m.settings_error_rooms();
+				return problem === 'half' ? m.wishes_error_rooms_half_min() : m.settings_error_rooms();
 			case 'rooms_max':
-				return problem === 'below_min' ? m.settings_error_rooms_below() : m.settings_error_rooms();
+				if (problem === 'below_min') return m.settings_error_rooms_below();
+				return problem === 'half' ? m.wishes_error_rooms_half_max() : m.settings_error_rooms();
 			default:
 				return m.settings_error_date();
 		}
@@ -96,22 +138,84 @@
 		'radius_km',
 		'target_move_in'
 	];
-	let invalidFields = $derived(ORDER.filter((field) => errors[field]));
 
-	// --- What the form holds right now, for the rent cutoff readback ---
+	/**
+	 * The range being filled in, from one end to the other: that they don't fit
+	 * together is not an error until the member has left both.
+	 */
+	let openPair = $state<WishPair | null>(null);
+	let shownErrors = $derived<SettingsErrors>(
+		Object.fromEntries(
+			Object.entries(errors).filter(
+				([field, problem]) => !(problem === 'below_min' && openPair && pairOf(field) === openPair)
+			)
+		)
+	);
+	let invalidFields = $derived(ORDER.filter((field) => shownErrors[field]));
+	/** What the slip lists: a range once, by its first field that is wrong. */
+	let listedFields = $derived(
+		invalidFields.filter(
+			(field, i) =>
+				!invalidFields.slice(0, i).some((other) => heldLabel(other) === heldLabel(field))
+		)
+	);
+
+	function fieldPair(target: EventTarget | null): WishPair | null {
+		return target instanceof HTMLInputElement ? pairOf(target.name) : null;
+	}
+
+	function entered(event: FocusEvent) {
+		const pair = fieldPair(event.target);
+		if (pair === fieldPair(event.relatedTarget)) return;
+		// Someone who comes back to a range that is wrong still needs to see why.
+		const wrong = pair !== null && WISH_PAIRS[pair].some((field) => errors[field]);
+		openPair = wrong ? null : pair;
+	}
+
+	function left(event: FocusEvent) {
+		if (fieldPair(event.relatedTarget) === null) openPair = null;
+	}
+
+	const pairLabels: Record<WishPair, () => string> = {
+		rent: () => m.wishes_rent_pair(),
+		rooms: () => m.wishes_rooms_pair()
+	};
+
+	/** What the slip calls a field: both ends of a range are held back when one is wrong. */
+	function heldLabel(field: Field): string {
+		const pair = pairOf(field);
+		return pair ? pairLabels[pair]() : labels[field]();
+	}
+
+	// --- What the form holds right now, for the lines beside the fields ---
 
 	let sheet: HTMLFormElement | undefined = $state();
-	let current = $state<Record<string, string>>({});
+	/** The fields' values, read as the server reads them. One that is wrong keeps its last good value. */
+	let typed = $state<Partial<SearchInput>>({});
+	let wishes = $derived<SearchInput>({ ...prefs, ...typed });
 
 	function read() {
 		if (!sheet) return;
-		const values = new FormData(sheet);
-		current = Object.fromEntries(
-			[...values].filter((entry): entry is [string, string] => typeof entry[1] === 'string')
-		);
+		typed = { ...typed, ...parseSearchForm(new FormData(sheet)).value };
 	}
 
 	onMount(read);
+
+	/** Shows a figure as it was read once its field is left ("11.000 kr" becomes "11 000"). */
+	function changed(event: Event) {
+		read();
+		const field = event.target;
+		if (!sheet || !(field instanceof HTMLInputElement) || field.type !== 'text') return;
+		const good = parseSearchForm(new FormData(sheet)).value;
+		const pair = pairOf(field.name);
+		for (const name of pair ? WISH_PAIRS[pair] : [field.name as Field]) {
+			const value = good[name];
+			const input = sheet.elements.namedItem(name);
+			if (typeof value === 'number' && input instanceof HTMLInputElement) {
+				input.value = written(name, value);
+			}
+		}
+	}
 
 	/** Puts a checked proposal in the fields and saves it, as if the member had typed it. */
 	async function applyDescribed(described: DescribedWishes) {
@@ -119,44 +223,48 @@
 		for (const [name, stored] of Object.entries(described.search)) {
 			const element = sheet.elements.namedItem(name);
 			if (!(element instanceof HTMLInputElement)) continue;
-			const value = formValue(name as keyof SearchInput, stored);
-			if (element.type === 'checkbox') element.checked = value === 'on';
-			else element.value = value;
+			if (element.type === 'checkbox') element.checked = stored === true;
+			else element.value = written(name as Field, stored);
 		}
 		describedWeights = { ...described.weights };
+		usedWeights = { ...usedWeights, ...described.weights };
 		await tick();
 		read();
 		save.save();
 	}
 
-	// Leaving with a field the server refused would lose it: ask first.
-	beforeNavigate((navigation) => {
-		if (save.status !== 'invalid' && save.status !== 'failed') return;
-		// Closing the tab or a full page load: the browser asks on its own.
-		if (navigation.type === 'leave') return navigation.cancel();
-		if (!confirm(m.settings_leave_confirm())) navigation.cancel();
-	});
-	// --- Readback figures (spec 6: the price cutoff is rent_max plus the allowance) ---
-
-	function whole(raw: string | undefined): number | null {
-		const cleaned = (raw ?? '').replace(/[\s\u00a0\u202f]/g, '').replace(',', '.');
-		if (!/^\d+(\.\d+)?$/.test(cleaned)) return null;
-		return Number(cleaned);
+	/** What a proposal is compared with. */
+	function before(): { search: SearchInput; weights: Weights } {
+		const weights = Object.fromEntries(
+			WEIGHT_FIELDS.map((field) => [field, usedWeights[field] ?? prefs[field] ?? 0])
+		) as Weights;
+		return { search: { ...wishes }, weights };
 	}
 
-	let read_ = $derived({
-		rentMin: whole(current.rent_min ?? value('rent_min', prefs.rent_min)),
-		rentMax: whole(current.rent_max ?? value('rent_max', prefs.rent_max)),
-		pct: whole(current.over_budget_pct ?? value('over_budget_pct', prefs.over_budget_pct)),
-		roomsMin: whole(current.rooms_min ?? value('rooms_min', prefs.rooms_min)),
-		roomsMax: whole(current.rooms_max ?? value('rooms_max', prefs.rooms_max)),
-		km: whole(current.radius_km ?? value('radius_km', prefs.radius_km)),
-		moveIn: current.target_move_in ?? value('target_move_in', prefs.target_move_in)
-	});
+	/** Sets or clears the move-in date from a button, which then goes away. */
+	function setMoveIn(date: string) {
+		const field = sheet?.elements.namedItem('target_move_in');
+		if (!(field instanceof HTMLInputElement)) return;
+		field.value = date;
+		read();
+		save.save();
+		void refocus(() => field);
+	}
 
-	let cap = $derived(
-		read_.rentMax !== null && read_.pct !== null
-			? rentCutoff({ rent_max: read_.rentMax, over_budget_pct: read_.pct })
+	saveOnLeaving(save, (fields) => !parseSearchForm(fields).ok);
+
+	// Spec 6: the price cutoff is the highest rent plus the allowance.
+	let cap = $derived(rentCutoff(wishes));
+	let today = $derived(todayIn(prefs.time_zone));
+	let passed = $derived(moveInPassed(wishes.target_move_in, today));
+
+	/** How many homes the limits leave, said where the save is confirmed. */
+	let count = $derived(
+		data.listings?.length
+			? {
+					total: String(data.listings.length),
+					...countShown(data.listings, { ...prefs, ...wishes }, data.areas)
+				}
 			: null
 	);
 
@@ -173,14 +281,25 @@
 {#snippet field(
 	name: Field,
 	stored: string | number | null,
-	options: { unit?: string; inputmode?: 'numeric' | 'decimal'; type?: 'text' | 'date' | 'time' }
+	options: {
+		/** Shown in the field, so short; `unitName` is what a screen reader says. */
+		unit?: string;
+		unitName?: string;
+		inputmode?: 'numeric' | 'decimal';
+		type?: 'text' | 'date';
+		/** The id of a note that stands elsewhere, about both ends of a range. */
+		note?: string;
+	},
+	hint?: Snippet
 )}
-	{@const problem = errors[name]}
+	{@const problem = shownErrors[name]}
 	<div class="field">
 		<label for="f-{name}">
-			{labels[name]()}{#if options.unit}<span class="visually-hidden"> ({options.unit})</span>{/if}
+			{labels[name]()}{#if options.unit}<span class="visually-hidden">
+					({options.unitName ?? options.unit})
+				</span>{/if}
 		</label>
-		<span class="unit-input">
+		<span class="unit-input short-unit">
 			<input
 				id="f-{name}"
 				{name}
@@ -191,12 +310,15 @@
 				class:has-unit={options.unit}
 				defaultValue={value(name, stored)}
 				aria-invalid={problem ? true : undefined}
-				aria-describedby={problem ? `e-${name}` : undefined}
+				aria-describedby={[problem && `e-${name}`, hint && `h-${name}`, options.note]
+					.filter(Boolean)
+					.join(' ') || undefined}
 				form={FORM_ID}
 			/>
 			{#if options.unit}<span class="unit" aria-hidden="true">{options.unit}</span>{/if}
 		</span>
 		{#if problem}<p class="field-error" id="e-{name}">{errorText(name, problem)}</p>{/if}
+		{#if hint}<div class="hint" id="h-{name}">{@render hint()}</div>{/if}
 	</div>
 {/snippet}
 
@@ -204,21 +326,67 @@
 <p class="intro">{m.search_wishes_intro()}</p>
 
 {#if data.describe}
-	<DescribeWishes mode="save" class="card" onapply={applyDescribed} />
+	<DescribeWishes
+		mode="save"
+		class="card"
+		folded
+		{before}
+		owner={prefs.user_id}
+		onapply={applyDescribed}
+	/>
 {/if}
+
+{#snippet capHint()}{m.settings_over_budget_readback({ rent: formatRent(cap) })}{/snippet}
+
+{#snippet radiusHint()}
+	{m.wishes_radius_note()}
+	{#if data.areas.length > 1}{m.search_radius_areas({ areas: areaNames })}{/if}
+	{#if data.areas.length > 0}
+		<a href={resolve('/(app)/search/areas')}>{m.search_change_areas()}</a>
+	{/if}
+{/snippet}
+
+{#snippet moveInHint()}
+	{#if passed}
+		{m.wishes_move_in_passed()}
+	{:else if !wishes.target_move_in}
+		{m.wishes_move_in_empty()}
+	{/if}
+{/snippet}
+
+{#snippet countLine()}
+	{#if count && count.shown > 0}
+		{m.wishes_count({ shown: String(count.shown), total: count.total })}
+		<a href={resolve('/(app)')}>{m.wishes_show_homes()}</a>
+	{:else if count}
+		{m.wishes_count_none({ total: count.total })}
+		{#if count.hiding}
+			<a href="#f-{count.hiding}">
+				{count.hiding === 'rent_max' ? m.wishes_hiding_rent() : m.wishes_hiding_radius()}
+			</a>
+		{/if}
+	{/if}
+{/snippet}
 
 <!--
 	One form for the wishes. The form wraps the card, and fields outside the
 	<form> join it with form="search-form".
 -->
-<div class="settings-sheet" oninput={read} onchange={read} {@attach save.watch}>
+<div
+	class="settings-sheet"
+	oninput={read}
+	onchange={changed}
+	onfocusin={entered}
+	onfocusout={left}
+	{@attach save.watch}
+>
 	<form
 		id={FORM_ID}
 		method="POST"
 		action="?/save"
 		novalidate
 		bind:this={sheet}
-		use:enhance={save.submit}
+		use:enhance={submit}
 		{@attach save.form}
 	>
 		{#each Object.entries(describedWeights) as [name, weight] (name)}
@@ -226,28 +394,30 @@
 		{/each}
 	</form>
 
-	<section class="card" aria-label={m.search_nav_wishes()}>
-		<div class="pair">
-			{@render field('rent_min', prefs.rent_min, {
-				unit: m.unit_sek_month(),
-				inputmode: 'numeric'
-			})}
-			{@render field('rent_max', prefs.rent_max, {
-				unit: m.unit_sek_month(),
-				inputmode: 'numeric'
-			})}
+	<section class="card wishes" aria-label={m.search_nav_wishes()}>
+		<h2>{m.wishes_rent_title()}</h2>
+		<div class="field">
+			<div class="pair">
+				{@render field('rent_min', prefs.rent_min, {
+					unit: m.unit_sek(),
+					unitName: m.unit_sek_month(),
+					inputmode: 'numeric',
+					note: 'h-rent'
+				})}
+				{@render field('rent_max', prefs.rent_max, {
+					unit: m.unit_sek(),
+					unitName: m.unit_sek_month(),
+					inputmode: 'numeric'
+				})}
+			</div>
+			<p class="hint" id="h-rent">{m.wishes_rent_min_note()}</p>
 		</div>
-		<div class="pair">
-			{@render field('over_budget_pct', prefs.over_budget_pct, {
-				unit: m.unit_percent(),
-				inputmode: 'numeric'
-			})}
-		</div>
-		{#if cap !== null}
-			<p class="readback">
-				{m.settings_over_budget_readback({ rent: formatRent(cap) })}
-			</p>
-		{/if}
+		{@render field(
+			'over_budget_pct',
+			prefs.over_budget_pct,
+			{ unit: m.unit_percent(), inputmode: 'numeric' },
+			capHint
+		)}
 		<label class="checkbox">
 			<input
 				type="checkbox"
@@ -262,38 +432,120 @@
 
 		<hr class="perforation" />
 
-		<div class="pair">
-			{@render field('rooms_min', prefs.rooms_min, { inputmode: 'numeric' })}
-			{@render field('rooms_max', prefs.rooms_max, { inputmode: 'numeric' })}
+		<h2>{m.wishes_rest_title()}</h2>
+		<div class="field">
+			<div class="pair">
+				{@render field('rooms_min', prefs.rooms_min, { inputmode: 'numeric', note: 'h-rooms' })}
+				{@render field('rooms_max', prefs.rooms_max, { inputmode: 'numeric', note: 'h-rooms' })}
+			</div>
+			<p class="hint" id="h-rooms">{m.wishes_rooms_note()}</p>
 		</div>
-		{@render field('radius_km', prefs.radius_km, { unit: m.unit_km(), inputmode: 'decimal' })}
-		{#if data.areas.length > 0}
-			<p class="readback">
-				{#if data.areas.length > 1}{m.search_radius_areas({ areas: areaNames })}{/if}
-				<a href={resolve('/(app)/search/areas')}>{m.search_change_areas()}</a>
-			</p>
+		{@render field(
+			'radius_km',
+			prefs.radius_km,
+			{ unit: m.unit_km(), inputmode: 'decimal' },
+			radiusHint
+		)}
+		{@render field(
+			'target_move_in',
+			prefs.target_move_in,
+			{ type: 'date' },
+			passed || !wishes.target_move_in ? moveInHint : undefined
+		)}
+		{#if passed}
+			<div class="date-actions">
+				<button type="button" class="secondary" onclick={() => setMoveIn('')}>
+					{m.wishes_move_in_clear()}
+				</button>
+			</div>
 		{/if}
-		{@render field('target_move_in', prefs.target_move_in, { type: 'date' })}
-
-		<p class="muted small">{m.settings_hidden_note()}</p>
 	</section>
 
 	<!-- Saving needs no button: the slip comes into view while a save runs or needs a fix. -->
-	<div class="save-bar" class:floating={saveInView}>
+	<div class="save-bar" class:floating={saveInView} {@attach slipSize}>
 		{#if invalidFields.length}
-			<div class="warning save-errors" role="alert">
-				<p>{m.settings_invalid()}</p>
+			<div class="save-errors" role="alert">
+				<p>{m.settings_invalid_rest()}</p>
 				<ul>
-					{#each invalidFields as name (name)}
-						<li><a href="#f-{name}">{labels[name]()}</a></li>
+					<!-- One reason fits beside its name; of several, each stands at its field. -->
+					{#each listedFields as name (name)}
+						<li>
+							<a href="#f-{name}">{heldLabel(name)}</a>{#if invalidFields.length === 1}: {errorText(
+									name,
+									shownErrors[name]!
+								)}{/if}
+						</li>
 					{/each}
 				</ul>
 			</div>
+		{:else if save.status === 'invalid' && Object.keys(errors).length > 0}
+			<p class="save-status" role="status">{m.wishes_pair_waiting()}</p>
 		{:else}
-			<SaveState {save} />
+			<SaveState
+				{save}
+				saved={count ? `${m.autosave_saved()}.` : m.autosave_saved()}
+				more={count ? countLine : undefined}
+			/>
 		{/if}
 		<noscript>
 			<button type="submit" form={FORM_ID}>{m.settings_save()}</button>
 		</noscript>
 	</div>
 </div>
+
+<style>
+	/* A field and what is said about it stay close; the next one stands apart. */
+	.settings-sheet .wishes {
+		gap: 1.25rem;
+	}
+
+	.wishes h2 {
+		font-size: 1.05rem;
+	}
+
+	.wishes h2 + :global(*) {
+		margin-top: -0.5rem;
+	}
+
+	.wishes .hint {
+		margin: 0;
+		font-size: 0.9rem;
+		color: var(--color-muted);
+	}
+
+	.date-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.75rem;
+		margin-top: -0.75rem;
+	}
+
+	.date-actions button {
+		min-height: 2.75rem;
+	}
+
+	/* "kr", "%" and "km" fit beside the figure at every width. */
+	.short-unit input.has-unit,
+	.short-unit input.has-unit[aria-invalid='true'] {
+		padding-right: 2.75rem;
+	}
+
+	.unit-input.short-unit .unit {
+		position: absolute;
+		transform: translateY(-50%);
+	}
+
+	/* Except with large text on a small phone: there the unit goes under the figure. */
+	@container unit-input (max-width: 7rem) {
+		.short-unit input.has-unit,
+		.short-unit input.has-unit[aria-invalid='true'] {
+			padding-right: 0.65rem;
+		}
+
+		.unit-input.short-unit .unit {
+			position: static;
+			transform: none;
+		}
+	}
+</style>
