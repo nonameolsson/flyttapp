@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	addQuestions,
 	defaultTemplate,
 	fillTemplate,
 	mailtoLink,
@@ -315,5 +316,31 @@ describe('parseChoiceForm', () => {
 	});
 	it('refuses another language', () => {
 		expect(parseChoiceForm(form({ template: 'default', language: 'de' }))).toBeNull();
+	});
+});
+
+describe('addQuestions', () => {
+	const income = { sv: 'Vilken inkomst kräver ni?', en: 'What income do you require?' };
+	const deposit = { sv: 'Hur stor är depositionen?', en: 'How large is the deposit?' };
+
+	it('puts the questions above the sign-off', () => {
+		const letter = 'Hej!\n\nVi vill gärna komma på visning.\n\nVänliga hälsningar\nAnna och Bo';
+		expect(addQuestions(letter, [income, deposit], 'sv')).toBe(
+			'Hej!\n\nVi vill gärna komma på visning.\n\nFrågor om bostaden:\n- Vilken inkomst kräver ni?\n- Hur stor är depositionen?\n\nVänliga hälsningar\nAnna och Bo'
+		);
+	});
+
+	it("uses the letter's language, and ends a letter without a sign-off", () => {
+		expect(addQuestions('Hello,', [income], 'en')).toBe(
+			'Hello,\n\nQuestions about the home:\n- What income do you require?'
+		);
+	});
+
+	it('joins the list that is there, and adds nothing twice', () => {
+		const once = addQuestions('Hej!\n\nMvh\nAnna', [income], 'sv')!;
+		expect(addQuestions(once, [income, deposit], 'sv')).toBe(
+			'Hej!\n\nFrågor om bostaden:\n- Vilken inkomst kräver ni?\n- Hur stor är depositionen?\n\nMvh\nAnna'
+		);
+		expect(addQuestions(once, [income], 'sv')).toBeNull();
 	});
 });

@@ -508,6 +508,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   (`src/routes/(app)/listings/[id]/`): a name, its answer in a line, and the
   detail when it is opened (`folds` on the page). Add a feature there as a
   fold with an answer, not as an open block.
+  `Questions.svelte` lists what to ask the landlord; its button puts them in the
+  letter (`addQuestions()` in `src/lib/messages.ts`, `ask()` on the composer).
   Go to a fold from elsewhere with its `show()`, never `scrollIntoView()` right
   after opening it. A home applied for when the page opens shows its application
   before the home (`applicationFirst`).

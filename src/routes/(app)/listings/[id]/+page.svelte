@@ -16,6 +16,7 @@
 		formatRent,
 		formatShortDate,
 		formatShortDateTime,
+		daysUntil,
 		formatUntil,
 		listingName,
 		sourceText,
@@ -28,6 +29,8 @@
 	import { commuteText, factorDetail, longestStops } from '#lib/listings/factor-detail.ts';
 	import { costAnswer, factsText, openingText, rulesInText } from '#lib/listings/facts.ts';
 	import { textLanguage } from '#lib/listings/language.ts';
+	import type { ShownSummary } from '#lib/listings/summary.ts';
+	import type { Question } from '#lib/messages.ts';
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import PhotoViewer from '#lib/listings/PhotoViewer.svelte';
 	import { glow } from '#lib/theme/glow.svelte.ts';
@@ -38,7 +41,7 @@
 		parseStatusForm,
 		STATUS_ENDINGS,
 		STATUS_STEPS,
-		stepIndex
+		stepsTaken
 	} from '#lib/listings/status.ts';
 	import {
 		lastDayChanges,
@@ -79,6 +82,7 @@
 	import { itemLabel } from '#lib/viewing.ts';
 	import ViewingFindings from './ViewingFindings.svelte';
 	import ReplyReader from './ReplyReader.svelte';
+	import Questions from './Questions.svelte';
 	import SummaryNote from './SummaryNote.svelte';
 	import Fold from './Fold.svelte';
 	import CostAdjust from './CostAdjust.svelte';
@@ -129,7 +133,9 @@
 			// One kept by an earlier version of the app has another shape.
 			if (!kept?.folds) return;
 			fromNotifications = kept.fromNotifications;
-			Object.assign(folds, kept.folds);
+			// A row opened before the page had woken up stays open too.
+			for (const [name, open] of Object.entries(kept.folds))
+				if (open) folds[name as keyof typeof folds] = true;
 		}
 	};
 
@@ -169,6 +175,7 @@
 	let messageOpen = $state(false);
 	type FoldHandle = { unfold: () => Promise<void>; show: (field?: string) => Promise<void> };
 	let messageFold = $state<FoldHandle>();
+	let composer = $state<{ ask: (questions: Question[]) => void }>();
 	let replyFold = $state<FoldHandle>();
 	let costFold = $state<FoldHandle>();
 	let landlordFold = $state<FoldHandle>();
@@ -200,6 +207,11 @@
 			event.preventDefault();
 			void fold.show();
 		};
+	}
+	/** Puts questions in the letter and goes there, to the line that can take them back. */
+	function askLandlord(questions: Question[]) {
+		composer?.ask(questions);
+		void messageFold?.show('.text-undo');
 	}
 	/** Opens Facts at the list of what the source changed. */
 	async function toChanges(event: MouseEvent) {
@@ -248,7 +260,9 @@
 				mode,
 				2
 			);
-		return trips || m.travel_to({ places: rows.map((row) => row.place.name).join(', ') });
+		if (!trips) return m.travel_to({ places: rows.map((row) => row.place.name).join(', ') });
+		// The tag has the longest trips, so a short one here is not the whole answer.
+		return onTag.length > 0 ? m.travel_more({ trips }) : trips;
 	});
 	let result = $derived(
 		scoreListing(
@@ -350,6 +364,15 @@
 			.sort()[0] ?? null
 	);
 	let postedAt = $derived(firstPosted ?? listing.first_seen_at);
+	/** From when, and until when for a let that ends. A second-hand one says its end by itself. */
+	let availableText = $derived.by(() => {
+		const { available_from: from, available_to: to, contract_type: contract } = listing;
+		const until = contract === 'second_hand' ? null : to;
+		if (from && until)
+			return m.listing_available_between({ from: shortDate(from), to: shortDate(until) });
+		if (until) return m.listing_available_until({ date: shortDate(until) });
+		return from ? m.listing_available_from({ date: shortDate(from) }) : null;
+	});
 	/** Type, contract and from when. An unknown contract is said: it decides for many. */
 	let kind = $derived(
 		[
@@ -357,9 +380,7 @@
 			listing.contract_type === 'unknown'
 				? m.listing_contract_not_said()
 				: contractLabel[listing.contract_type](),
-			listing.available_from
-				? m.listing_available_from({ date: shortDate(listing.available_from) })
-				: null
+			availableText
 		].filter((part) => part !== null)
 	);
 	/** A text this short is shown as it is: a fold would hide nothing. */
@@ -372,6 +393,26 @@
 		data.incomeRatio === null ? null : m.income_ratio({ times: formatNumber(data.incomeRatio) })
 	);
 
+	/** On the tag: short, and honest about an income that is missing. */
+	let incomeOnTag = $derived.by(() => {
+		if (data.incomeRatio === null) return null;
+		const times = formatNumber(data.incomeRatio);
+		return data.incomeStanding.state === 'partial'
+			? m.income_ratio_short_partial({ times })
+			: m.income_ratio({ times });
+	});
+	/** The row about income: the landlord's rule when it is known, else how yours stands. */
+	let landlordAnswer = $derived(
+		data.landlordNote?.answer ??
+			incomeOnTag ??
+			(data.incomeStanding.state === 'missing'
+				? `${m.income_ratio_fill_in()}. ${m.income_ratio_missing()}`
+				: m.landlord_asks_unknown())
+	);
+	const incomeQuestion: Question = {
+		sv: m.landlord_income_question({}, { locale: 'sv' }),
+		en: m.landlord_income_question({}, { locale: 'en' })
+	};
 	// The rent beside that of similar homes (spec 7.2), for a home that can be compared.
 	let compared = $derived(data.rentComparison);
 	let comparisonAnswer = $derived.by(() => {
@@ -533,11 +574,21 @@
 		return formatDay(value, timeZone);
 	}
 	let closesIn = $derived(listing.closes_at ? formatUntil(listing.closes_at, timeZone) : null);
+	/** Three days or less to apply. */
+	let closesSoon = $derived(
+		listing.closes_at !== null && daysUntil(listing.closes_at, timeZone) <= 3
+	);
 	let ended = $derived(
 		current.status?.status === 'rejected' || current.status?.status === 'declined'
 	);
 	let status = $derived<ListingStatusName>(current.status?.status ?? 'new');
 	let applying = $derived(status === 'new' || status === 'saved');
+	/** Worth asking until they have applied, when the landlord's rules are not known. */
+	let askIncome = $derived(
+		!data.landlordNote && applying
+			? { text: m.landlord_income_question(), ask: incomeQuestion }
+			: null
+	);
 	/** How well it fits is settled once they have applied. */
 	let tagStamp = $derived(applying ? stamp : null);
 	/** You saved it: the stamp stands where the button was, so the tag keeps its height. */
@@ -566,6 +617,7 @@
 	// The status saves as soon as it is picked, and follows the stored status when
 	// it changes elsewhere (such as "Did you send it?" in the message composer).
 	let selectedStatus = $derived<ListingStatusName>(current.status?.status ?? 'new');
+	let taken = $derived(stepsTaken(selectedStatus, current.history));
 	const statusSave = new Autosave({ refresh: false });
 
 	// What was just done to the listing, in a slip at the bottom of the screen
@@ -600,10 +652,11 @@
 
 	// On a phone the tag's two main actions stay in reach while the household has
 	// not applied, when it is a matter of being quick: a bar on the tabs
-	// holds them while the tag's own are scrolled away, or not yet wholly above
-	// the tabs on a small screen, until the household's own application, which
-	// has them itself, comes into view.
+	// holds them once the tag's own have been scrolled past, until the
+	// household's own application, which has them itself, comes into view. Before
+	// that it would only cover the tag on a small screen.
 	let application = $state<HTMLElement>();
+	let applicationHeight = $state(0);
 	let actionsAway = $state(false);
 	let applicationShown = $state(false);
 	let dock = $state<HTMLDivElement>();
@@ -611,12 +664,10 @@
 		if (!tagActions || !application) return;
 		// What the bars cover at the top and the bottom; a phone's own bar makes the tabs taller.
 		const tabs = document.querySelector<HTMLElement>('.tab-bar')?.offsetHeight ?? 0;
+		// Everything below the top counts as in view: only scrolling past them brings the bar.
 		const actions = new IntersectionObserver(
-			([{ isIntersecting, intersectionRatio, boundingClientRect, rootBounds }]) => {
-				const below = boundingClientRect.bottom > (rootBounds?.bottom ?? Infinity);
-				actionsAway = !isIntersecting || (below && intersectionRatio < 0.98);
-			},
-			{ rootMargin: `-52px 0px -${tabs}px`, threshold: [0, 0.98, 1] }
+			([{ isIntersecting }]) => (actionsAway = !isIntersecting),
+			{ rootMargin: '-52px 0px 100000px' }
 		);
 		const own = new IntersectionObserver(
 			([{ isIntersecting }]) => (applicationShown = isIntersecting),
@@ -931,6 +982,16 @@
 	<title>{listingName(listing)} · {m.app_name()}</title>
 </svelte:head>
 
+{#snippet questions(flags?: ShownSummary['flags'])}
+	<Questions
+		{flags}
+		income={askIncome}
+		{listingLang}
+		bind:open={folds.questions}
+		onask={ended || status === 'signed' ? null : askLandlord}
+	/>
+{/snippet}
+
 {#snippet letter()}
 	<Fold
 		title={m.message_title()}
@@ -940,6 +1001,8 @@
 	>
 		{#key listing.id}
 			<MessageComposer
+				bind:this={composer}
+				{timeZone}
 				listingId={listing.id}
 				onresume={() => (messageOpen = true)}
 				context={{
@@ -1083,7 +1146,13 @@
 {/snippet}
 
 {#snippet yourApplication()}
-	<section class="group application" aria-labelledby="application-title" bind:this={application}>
+	<section
+		class="group application"
+		aria-labelledby="application-title"
+		bind:this={application}
+		bind:offsetHeight={applicationHeight}
+		style:--own-height="{applicationHeight}px"
+	>
 		<h2 id="application-title">{m.listing_group_application()}</h2>
 		<div class="sheet">
 			<div class="part status-part">
@@ -1108,8 +1177,8 @@
 					<fieldset class="status-steps" bind:this={statusSteps}>
 						<legend class="visually-hidden">{m.status_current()}</legend>
 						<ol class="steps">
-							{#each STATUS_STEPS as step, i (step)}
-								<li class:done={i < stepIndex(selectedStatus)}>
+							{#each STATUS_STEPS as step (step)}
+								<li class:done={taken.has(step)}>
 									<label class="step">
 										<input type="radio" name="status" value={step} bind:group={selectedStatus} />
 										<span>{statusLabel[step]()}</span>
@@ -1145,6 +1214,7 @@
 								type="datetime-local"
 								name="viewing_at"
 								data-autosave="off"
+								aria-describedby={storedViewing ? undefined : 'viewing-time-hint'}
 								defaultValue={storedViewing}
 								onblur={(event) => {
 									if (event.currentTarget.value !== event.currentTarget.defaultValue)
@@ -1152,6 +1222,9 @@
 								}}
 							/>
 						</label>
+						{#if !storedViewing}
+							<p class="small time-hint" id="viewing-time-hint">{m.status_viewing_hint()}</p>
+						{/if}
 					{/if}
 					<noscript><button type="submit">{m.status_save()}</button></noscript>
 					{#if form?.statusSaved}<p class="success" role="status">{m.status_saved_ok()}</p>{/if}
@@ -1521,7 +1594,9 @@
 										? m.status_viewing_on({
 												date: formatShortDateTime(current.status.viewing_at, timeZone)
 											})
-										: statusLabel[current.status.status]()}
+										: current.status.status === 'viewing_booked'
+											? m.status_viewing_no_time()
+											: statusLabel[current.status.status]()}
 								</span>
 								{#if current.status.changed_by !== data.userId}
 									<span class="muted small">
@@ -1551,6 +1626,25 @@
 						</div>
 					{/each}
 				</dl>
+				{#if listing.closes_at && applying}
+					<!-- The one date that costs them the home: first, and stamped on its last days. -->
+					<p class="coupon-meta closes">
+						{#if closesIn && closesSoon}
+							{m.listing_closes({ date: shortDate(listing.closes_at) })}
+							<span class="stamp">{closesIn}</span>
+						{:else if closesIn}
+							{m.listing_closes_in({ date: shortDate(listing.closes_at), when: closesIn })}
+						{:else}
+							{m.listing_closes({ date: shortDate(listing.closes_at) })}
+						{/if}
+					</p>
+					{#if closesMoved}
+						{@render changeNote(
+							closesMoved.changed_at,
+							m.listing_closes_moved({ before: shortDate(closesMoved.old_value) })
+						)}
+					{/if}
+				{/if}
 				{#if rentBefore}
 					{@const rent = unbroken(formatAmount(rentBefore.from))}
 					{@render changeNote(
@@ -1560,7 +1654,7 @@
 							: m.listing_rent_was_until({ rent, date: shortDate(rentBefore.since) })
 					)}
 				{/if}
-				{#if cost || incomeText}
+				{#if cost || incomeOnTag}
 					<p class="coupon-cost">
 						{#if cost}
 							<a class="tap" href="#money" onclick={toFold(costFold)}>
@@ -1569,9 +1663,11 @@
 									: m.cost_card_total({ total: formatNumber(cost.total) })}
 							</a>
 						{/if}
-						{#if incomeText}
-							<a class="tap" href="#landlord" onclick={toFold(landlordFold)}>
-								{incomeText}<span class="visually-hidden">{m.income_ratio_to_landlord()}</span>
+						{#if incomeOnTag}
+							<a class="tap income" href="#landlord" onclick={toFold(landlordFold)}>
+								{incomeOnTag}{#if data.landlordNote}<span class="visually-hidden">
+										{m.income_ratio_to_landlord()}
+									</span>{/if}
 							</a>
 						{/if}
 					</p>
@@ -1592,19 +1688,6 @@
 						moveInMoved.changed_at,
 						m.listing_move_in_moved({ before: shortDate(moveInMoved.old_value) })
 					)}
-				{/if}
-				{#if listing.closes_at && applying}
-					<p class="coupon-meta closes">
-						{closesIn
-							? m.listing_closes_in({ date: shortDate(listing.closes_at), when: closesIn })
-							: m.listing_closes({ date: shortDate(listing.closes_at) })}
-					</p>
-					{#if closesMoved}
-						{@render changeNote(
-							closesMoved.changed_at,
-							m.listing_closes_moved({ before: shortDate(closesMoved.old_value) })
-						)}
-					{/if}
 				{/if}
 				{#if returned && !listing.removed_at}
 					{@render changeNote(returned.changed_at, changeText(returned, getLocale(), timeZone))}
@@ -1833,9 +1916,11 @@
 					<p class="part muted small" role="status">{m.summary_loading()}</p>
 				{/if}
 			{:then summary}
-				{#if summary}<SummaryNote {summary} {listingLang} bind:open={folds.questions} />{/if}
+				{#if summary}<SummaryNote {summary} />{/if}
+				{@render questions(summary?.flags)}
 			{:catch}
 				<!-- Without a summary the listing's own text leads. -->
+				{@render questions()}
 			{/await}
 			<Fold
 				title={m.listing_facts_title()}
@@ -2114,8 +2199,8 @@
 
 			<Fold
 				id="landlord"
-				title={m.landlord_asks_title()}
-				answer={data.landlordNote?.answer ?? m.landlord_asks_unknown()}
+				title={data.landlordNote ? m.landlord_asks_title() : m.landlord_income_title()}
+				answer={landlordAnswer}
 				bind:open={folds.landlord}
 				bind:this={landlordFold}
 			>
@@ -2123,7 +2208,7 @@
 					note={data.landlordNote}
 					{incomeText}
 					income={data.incomeStanding}
-					onwrite={() => void messageFold?.show()}
+					onask={() => askLandlord([incomeQuestion])}
 				/>
 			</Fold>
 
@@ -2693,6 +2778,14 @@
 		font-size: 0.875rem;
 	}
 
+	/* The lower the phone's screen, the lower the photos: the tag's facts and
+	   actions are what the page opens for. */
+	@media (max-width: 39.99rem) {
+		.gallery :global(img) {
+			height: clamp(8.5rem, 21svh, 13rem);
+		}
+	}
+
 	/* No photos: say so, with the dashed badge for missing data. */
 	.no-photos {
 		grid-area: gallery;
@@ -2772,6 +2865,11 @@
 		font-weight: 700;
 	}
 
+	/* Beside the total and the last day it is only something to know. */
+	.tag .coupon-cost a.income {
+		font-weight: 400;
+	}
+
 	.tag .coupon-meta {
 		margin-top: 0.35rem;
 	}
@@ -2787,7 +2885,8 @@
 		display: inline-block;
 		position: relative;
 		z-index: 1;
-		padding-block: 0.2rem;
+		min-height: 2.75rem;
+		padding-block: 0.7rem;
 		color: var(--color-text);
 	}
 
@@ -2804,6 +2903,10 @@
 	/* Each fact stays whole when it fits on a line. */
 	.kind span {
 		display: inline-block;
+	}
+
+	.time-hint {
+		margin: 0;
 	}
 
 	.status-mark {
@@ -2858,6 +2961,10 @@
 	.tag .closes {
 		color: var(--color-text);
 		font-weight: 700;
+	}
+
+	.tag .closes .stamp {
+		margin-left: 0.35rem;
 	}
 
 	.closes::first-letter {
@@ -3299,20 +3406,19 @@
 		margin-bottom: 0;
 	}
 
-	/* The two links stand on a line each on a phone: between them neither tap
-	   area reaches into the other's text, as `.tap` alone would let it. */
-	.coupon-cost {
-		row-gap: 0;
-	}
-
-	.coupon-cost .tap:not(:last-child) {
-		padding-bottom: 0.45rem;
-		margin-bottom: 0;
-	}
-
-	.coupon-cost .tap:not(:first-child) {
-		padding-top: 0.45rem;
+	/* The two links stand on a line each on a phone, each with a thumb's room of
+	   its own: as `.tap` alone their areas would reach into each other's text. */
+	.tag .coupon-cost {
+		gap: 0 0.75rem;
 		margin-top: 0;
+	}
+
+	.tag .coupon-cost .tap {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+		margin-block: 0;
+		padding-block: 0;
 	}
 
 	.not-said {
@@ -3351,6 +3457,9 @@
 		.listing-page > .application {
 			align-self: start;
 			margin-top: 0;
+			/* In reach beside the home. One taller than the window stops at its end. */
+			position: sticky;
+			top: min(var(--app-tabs-height) + 0.75rem, 100dvh - var(--own-height, 0px) - 0.75rem);
 		}
 
 		/* Flush with the column, with just room for the focus ring. */

@@ -8,8 +8,9 @@
 		type SummaryOptions
 	} from '#lib/finance/finance.ts';
 	import { summaryFieldLabel } from '#lib/finance/summary.ts';
-	import { formatDate, sourceText } from '#lib/listings/labels.ts';
+	import { formatDate, formatShortDate, sourceText, unbroken } from '#lib/listings/labels.ts';
 	import {
+		addQuestions,
 		defaultTemplate,
 		expiresSoon,
 		fillTemplate,
@@ -27,8 +28,10 @@
 		templateBody,
 		type MessageContext,
 		type MessageTemplate,
+		type Question,
 		type StoredMessage,
-		type StoredUndo
+		type StoredUndo,
+		type UndoReason
 	} from '#lib/messages.ts';
 	import { listingChanges, setStatus, statusStep } from '#lib/listings/listing-changes.ts';
 	import { addNote, noteChanges } from '#lib/listings/note-changes.ts';
@@ -64,6 +67,7 @@
 		remembered = { templateId: null, language: null },
 		pdfTaken = false,
 		draft,
+		timeZone,
 		onresume,
 		onstatus
 	}: {
@@ -85,6 +89,7 @@
 		pdfTaken?: boolean;
 		/** The AI draft (issue #22): whether AI is on, and the household's saved summary fields to start from. */
 		draft: { available: boolean; options: SummaryOptions };
+		timeZone: string;
 		/** Called when the member's own text was brought back, so the page can open the fold. */
 		onresume?: () => void;
 		/** Called when saving the message also changes the status. */
@@ -348,6 +353,22 @@
 		body = `${body.trimEnd()}\n\n${attachedLine}`;
 		copied = null;
 	}
+
+	/** Puts questions to the landlord in the letter, above its sign-off, with a way back. */
+	export function ask(questions: readonly Question[]) {
+		const asked = drafting ? null : addQuestions(body, questions, chosen.language);
+		if (asked === null) return;
+		undo = pushUndo(undo, { text: body, templateId, language, linkId, reason: 'questions' });
+		body = asked;
+		copied = null;
+		announce(m.message_questions_added());
+	}
+
+	const stepText: Record<UndoReason, { done: () => string; undo: () => string }> = {
+		refill: { done: m.message_refilled, undo: m.message_undo },
+		draft: { done: m.message_ai_done, undo: m.message_ai_undo },
+		questions: { done: m.message_questions_added, undo: m.message_questions_undo }
+	};
 
 	/** The chosen link goes to a summary in another language than the letter. */
 	let linkMismatch = $derived(link && link.language !== chosen.language ? link.language : null);
@@ -664,7 +685,9 @@
 	{/if}
 	{#if linkEnding}
 		<p class="small fallback">
-			{m.message_link_expires({ date: formatDate(linkEnding) })}
+			{m.message_link_expires({
+				date: unbroken(formatShortDate(linkEnding, timeZone))
+			})}
 			<a href={resolve('/(app)/finances/summary')}>{m.message_link_extend()}</a>
 		</p>
 	{/if}
@@ -681,9 +704,9 @@
 	<!-- Right above the text it is about, and near the choice that changed it. -->
 	{#if lastStep}
 		<div class="text-undo" tabindex="-1" bind:this={slip}>
-			<span>{lastStep.reason === 'draft' ? m.message_ai_done() : m.message_refilled()}</span>
+			<span>{stepText[lastStep.reason].done()}</span>
 			<button type="button" class="link" onclick={takeBack}>
-				{lastStep.reason === 'draft' ? m.message_ai_undo() : m.message_undo()}
+				{stepText[lastStep.reason].undo()}
 			</button>
 			<button
 				type="button"
