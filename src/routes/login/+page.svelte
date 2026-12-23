@@ -14,6 +14,7 @@
 	import { dropKeptInspections } from '#lib/inspection.ts';
 	import { dropKeptViewings } from '#lib/viewing.ts';
 	import { dropKeptPhotos } from '#lib/viewing/kept-photos.ts';
+	import { dropTemplateDrafts } from '#lib/template-draft.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
@@ -46,7 +47,8 @@
 				new URLSearchParams(location.search).has(name)
 			);
 			if (left) forgetChangelogSeen();
-			// The same goes for a listing being added.
+			// The same goes for a listing or a message template being added.
+			dropTemplateDrafts(localStorage, left ? 'all' : 'old');
 			dropDrafts(localStorage, left ? 'all' : 'old');
 			dropKeptViewings(localStorage, left ? 'all' : 'old');
 			dropKeptInspections(localStorage, left ? 'all' : 'old');
