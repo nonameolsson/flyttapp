@@ -57,6 +57,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		viewingRows,
 		viewingPhotos,
 		movePlanResult,
+		inspectionResult,
 		comparisonResult,
 		similarResult
 	] = await Promise.all([
@@ -111,6 +112,13 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		locals.supabase
 			.from('move_plan')
 			.select(`id, move_in_on, move_task (${SLIP_TASK_COLUMNS})`)
+			.eq('listing_id', params.id)
+			.maybeSingle(),
+		// The move-in inspection (spec 7.19), which outlives its plan. A failed
+		// read only hides the link.
+		locals.supabase
+			.from('move_in_inspection')
+			.select('inspected_on')
 			.eq('listing_id', params.id)
 			.maybeSingle(),
 		// The rent beside that of similar homes (spec 7.2), and which of the
@@ -246,6 +254,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			url: new URL(`/s/${token}`, url.origin).href
 		})),
 		queues,
+		inspected: Boolean(inspectionResult.data),
 		movePlan: movePlanResult.data && {
 			...planSlip(movePlanResult.data, listing, {
 				today: todayIn(preferencesResult.data.time_zone),

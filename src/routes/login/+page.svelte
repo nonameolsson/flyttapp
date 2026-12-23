@@ -10,6 +10,7 @@
 	import { forgetOpened } from '#lib/nav/opened-from.ts';
 	import { forgetTabPlaces } from '#lib/nav/tab-places.ts';
 	import { showAppBadge } from '#lib/notifications/app-badge.ts';
+	import { dropKeptInspections } from '#lib/inspection.ts';
 	import { dropKeptViewings } from '#lib/viewing.ts';
 	import { dropKeptPhotos } from '#lib/viewing/kept-photos.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -46,6 +47,7 @@
 			// The same goes for a listing being added.
 			dropDrafts(localStorage, left ? 'all' : 'old');
 			dropKeptViewings(localStorage, left ? 'all' : 'old');
+			dropKeptInspections(localStorage, left ? 'all' : 'old');
 			void dropKeptPhotos(left ? 'all' : 'old').catch(() => {});
 		} catch {
 			// Storage off: nothing was kept.

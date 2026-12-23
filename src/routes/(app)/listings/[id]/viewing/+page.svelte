@@ -36,11 +36,11 @@
 		type ViewingNote,
 		type ViewingProblem
 	} from '#lib/viewing.ts';
-	import { MAX_PHOTOS, type GridPhoto } from '#lib/viewing/photo.ts';
+	import { MAX_PHOTOS, type GridPhoto, type ViewingPhoto } from '#lib/viewing/photo.ts';
 	import PhotoGrid from '#lib/viewing/PhotoGrid.svelte';
 	import PhotoStage from '#lib/viewing/PhotoStage.svelte';
+	import { PhotoQueue } from '#lib/viewing/photo-queue.svelte.ts';
 	import type { PageProps } from './$types';
-	import { ViewingPhotos } from './viewing-photos.svelte.ts';
 	import { ViewingSync } from './viewing-sync.svelte.ts';
 
 	let { data }: PageProps = $props();
@@ -60,7 +60,7 @@
 		resolve('/(app)/listings/[id]/photos/[photo]', { id: data.listing.id, photo });
 	const photos = untrack(
 		() =>
-			new ViewingPhotos({
+			new PhotoQueue<ViewingPhoto>({
 				userId: data.userId,
 				listingId: data.listing.id,
 				url: photoUrl,

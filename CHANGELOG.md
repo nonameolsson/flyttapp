@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-23 — Added — Besiktning när ni flyttar in
+
+När ni har skrivit kontrakt kan ni gå igenom nya bostaden rum för rum och skriva upp skadorna som fanns från början.
+
+För varje rum säger ni om det är bra eller har fel, skriver en anteckning och fotar. Mätarställningar och antal nycklar får plats, och fel som ni hittar senare får sitt eget datum. Ni delar besiktningen, och det ni skriver finns kvar utan täckning. Öppna den från flyttplanen eller bostadens sida.
+
+Spec: 7.19, 7.15, 8, 10.
+
 ## 2026-12-23 — Fixed — Knapparna täcker inte längre bostadens sida
 
 I telefonen döljer knapparna längst ner inte längre den sista raden på en bostads sida.

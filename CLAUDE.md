@@ -361,6 +361,15 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   titles (`taskTitle()`) need the reader and the members' names.
   `user_preferences.alerts_paused` (search over) stops alerts, digests and
   vacancy page notices for that member, never reminders.
+- `src/lib/inspection.ts`: the move-in inspection (issue #224, spec 7.19),
+  `src/routes/(app)/listings/[id]/move/inspection/`: rooms, meters, keys, faults
+  found later and what the browser keeps until it is saved;
+  `src/lib/server/inspection.ts` saves one change at a time, and
+  `inspection-sync.svelte.ts` beside the page is its queue. It is started with
+  `start_move_in_inspection()`. Its photos (`inspection_photo`) share the
+  viewing photos' bucket, removal queue (`queue_viewing_photo_removal()`) and
+  `PhotoQueue` (`src/lib/viewing/photo-queue.svelte.ts`, `scope: 'inspection'`
+  in `kept-photos.ts`).
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the saved view's mark; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.
@@ -375,15 +384,15 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   only). `/login?signed_out` clears what is kept; an expired session does not.
   Photos (`viewing_photo`, bucket `viewing-photos`): `src/lib/viewing/photo.ts`
   makes two JPEGs of each in the browser (full size, and small for the grid),
-  `viewing-photos.svelte.ts` beside the page sends them (waiting ones in
-  IndexedDB, `kept-photos.ts`) to `listings/[id]/photos/[photo]`, which also
+  `PhotoQueue` (`src/lib/viewing/photo-queue.svelte.ts`) sends them (waiting
+  ones in IndexedDB, `kept-photos.ts`) to `listings/[id]/photos/[photo]`, which also
   redirects to a signed link (`?size=small`). The row comes before the files,
   and a deleted row queues them in `viewing_photo_removal`; only
   `removeQueuedPhotoFiles()` (`src/lib/server/viewing-photos.ts`, after a removal
   and hourly) removes files, never SQL. A photo taken on a check carries its
   key (`viewing_photo.item`, `itemLabel()`). `PhotoGrid.svelte` shows them
   small (grid, strip or preview) and one `PhotoStage.svelte` per page at full
-  size. A removal hides the photo (`ViewingPhotos.hide()`) and reaches the
+  size. A removal hides the photo (`PhotoQueue.hide()`) and reaches the
   server when its undo has passed. `unsent.svelte.ts` lets the rating page
   follow photos still being sent (`UnsentPhotos.svelte`).
 - `src/lib/server/ai.ts`: the AI features' one entry point (spec 9; Vercel

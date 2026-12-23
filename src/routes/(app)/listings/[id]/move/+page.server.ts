@@ -47,7 +47,7 @@ async function memberIds(locals: App.Locals): Promise<string[]> {
 }
 
 export const load: PageServerLoad = async ({ locals, params }) => {
-	const [listing, plan, newest, members, preferences] = await Promise.all([
+	const [listing, plan, newest, members, preferences, inspection] = await Promise.all([
 		locals.supabase
 			.from('listing')
 			.select(
@@ -67,7 +67,13 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			.limit(1)
 			.maybeSingle(),
 		locals.supabase.from('profile').select('id, email, display_name').order('created_at'),
-		preferencesOf(locals)
+		preferencesOf(locals),
+		// A failed read only leaves out the link for a home no longer signed.
+		locals.supabase
+			.from('move_in_inspection')
+			.select('inspected_on')
+			.eq('listing_id', params.id)
+			.maybeSingle()
 	]);
 	// An invalid id is not a server error.
 	if (listing.error?.code === '22P02') error(404, 'Not found');
@@ -81,6 +87,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const { listing_status, ...home } = listing.data;
 	return {
 		listing: home,
+		inspected: Boolean(inspection.data),
+		userId: locals.user!.id,
 		signed: currentStatus(listing_status)?.status === 'signed',
 		plan: plan.data && {
 			id: plan.data.id,

@@ -26,7 +26,8 @@ const TRAILING_SLASH = 'x-sveltekit-trailing-slash';
  * Pages that may be shown from memory, and how many layouts lie above them:
  * SvelteKit asks for the page's own data with a 0 per layout and a 1. Pages
  * left out always wait for the server: forms that start from another
- * member's data (an area), the viewing checklist with its own syncing, and
+ * member's data (an area), the viewing checklist and the move-in inspection with
+ * their own syncing, and
  * the notification list. Admin's health page has no data of its own.
  */
 const KEPT_ROUTES: { path: RegExp; layouts: number }[] = [

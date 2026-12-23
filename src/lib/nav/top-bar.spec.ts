@@ -70,8 +70,9 @@ describe('compareBackHref', () => {
 });
 
 describe('hidesTabs', () => {
-	it('only leaves the viewing checklist to its own bar', () => {
+	it('only leaves the pages with their own bar without tabs', () => {
 		expect(hidesTabs('/(app)/listings/[id]/viewing')).toBe(true);
+		expect(hidesTabs('/(app)/listings/[id]/move/inspection')).toBe(true);
 		expect(hidesTabs('/(app)/listings/[id]')).toBe(false);
 	});
 });

@@ -105,6 +105,7 @@ describe('removeQueuedPhotoFiles', () => {
 	/** The server's client over a queue of paths. */
 	function server(queue: string[], fileError: Failure = null) {
 		const removed: string[] = [];
+		const pruned: string[] = [];
 		const from = (table: string) => ({
 			select: () => ({
 				order: () => ({
@@ -112,8 +113,8 @@ describe('removeQueuedPhotoFiles', () => {
 				})
 			}),
 			delete: () =>
-				table === 'viewing_photo'
-					? { is: () => ({ lt: () => Promise.resolve({ error: null }) }) }
+				table !== 'viewing_photo_removal'
+					? { is: () => ({ lt: () => (pruned.push(table), Promise.resolve({ error: null })) }) }
 					: {
 							in: (_: string, paths: string[]) => {
 								queue = queue.filter((path) => !paths.includes(path));
@@ -129,13 +130,15 @@ describe('removeQueuedPhotoFiles', () => {
 				}
 			})
 		};
-		return { admin: { from, storage } as unknown as Client, removed, left: () => queue };
+		return { admin: { from, storage } as unknown as Client, removed, pruned, left: () => queue };
 	}
 
 	it('removes the files, then forgets them', async () => {
 		const paths = Array.from({ length: 150 }, (_, i) => `h/l/${i}.jpg`);
-		const { admin, removed, left } = server(paths);
+		const { admin, removed, pruned, left } = server(paths);
 		expect(await removeQueuedPhotoFiles(admin)).toEqual({ removed: 150 });
+		// Rows whose file never came, of the viewing and of the move-in inspection.
+		expect(pruned).toEqual(['viewing_photo', 'inspection_photo']);
 		expect(removed).toHaveLength(150);
 		expect(left()).toEqual([]);
 	});

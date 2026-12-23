@@ -2,20 +2,28 @@ import {
 	dropKeptPhoto,
 	keepPhoto,
 	keptPhotos,
-	markKeptPhotoFull
+	markKeptPhotoFull,
+	type PhotoScope
 } from '#lib/viewing/kept-photos.ts';
-import { shrinkPhoto, type PhotoFiles, type ViewingPhoto } from '#lib/viewing/photo.ts';
+import { shrinkPhoto, type PhotoFiles } from '#lib/viewing/photo.ts';
 import { unsent } from '#lib/viewing/unsent.svelte.ts';
 
 type Waiting = PhotoFiles & { id: string; at: number; item: string | null };
 
-type Options = {
+type Options<Saved> = {
 	userId: string;
 	listingId: string;
+	/** The move-in inspection's photos are kept apart from the viewing's. */
+	scope?: PhotoScope;
 	/** The address of one photo. */
 	url: (id: string) => string;
 	/** A photo has reached the server. */
-	onsaved: (photo: ViewingPhoto) => void;
+	onsaved: (photo: Saved) => void;
+	/**
+	 * What to send as what the photo shows, or null while that is not on the
+	 * server yet, so the photo waits.
+	 */
+	resolveItem?: (item: string | null) => Promise<{ item: string | null } | null>;
 };
 
 const RETRY_MIN_MS = 5_000;
@@ -26,11 +34,11 @@ const TIMEOUT_MS = 60_000;
 const jpeg = (bytes: ArrayBuffer) => new Blob([bytes], { type: 'image/jpeg' });
 
 /**
- * Sends the viewing's photos (issue #193), one at a time and beside the
- * checklist's own queue, so a slow photo never holds up a tick. Each is kept
- * in the browser until the server has it.
+ * Sends the photos of a viewing (issue #193) or of a move-in inspection (issue
+ * #224), one at a time and beside the page's own queue, so a slow photo never
+ * holds up a tick. Each is kept in the browser until the server has it.
  */
-export class ViewingPhotos {
+export class PhotoQueue<Saved> {
 	/** Not on the server yet, oldest first. */
 	waiting = $state.raw<Waiting[]>([]);
 	/** Being made small. */
@@ -48,14 +56,14 @@ export class ViewingPhotos {
 	/** Photos of this visit, shown from the phone rather than fetched again. */
 	local = $state.raw<Record<string, { photo: string; small: string }>>({});
 
-	#options: Options;
+	#options: Options<Saved>;
 	#sending = false;
 	#removing = 0;
 	#left = false;
 	#retryMs = RETRY_MIN_MS;
 	#retry: ReturnType<typeof setTimeout> | undefined;
 
-	constructor(options: Options) {
+	constructor(options: Options<Saved>) {
 		this.#options = options;
 	}
 
@@ -71,7 +79,8 @@ export class ViewingPhotos {
 	/** Attach to the page: picks up what was kept, and sends when it can. */
 	start = () => {
 		this.#left = false;
-		unsent.queue = this;
+		// The rating page follows the viewing's photos only.
+		if (!this.#options.scope) unsent.queue = this;
 		const wake = () => {
 			if (document.visibilityState !== 'visible') return;
 			this.#retryMs = RETRY_MIN_MS;
@@ -94,7 +103,7 @@ export class ViewingPhotos {
 
 	async #pickUp() {
 		try {
-			const kept = await keptPhotos(this.#options.userId);
+			const kept = await keptPhotos(this.#options.userId, this.#options.scope);
 			for (const { id, at, photo, small, item, listingId } of kept)
 				if (listingId === this.#options.listingId && !this.waiting.some((one) => one.id === id))
 					this.#add({ id, at, item, photo: jpeg(photo), small: jpeg(small) });
@@ -133,6 +142,7 @@ export class ViewingPhotos {
 						item,
 						userId,
 						listingId,
+						scope: this.#options.scope,
 						photo: await files.photo.arrayBuffer(),
 						small: await files.small.arrayBuffer()
 					});
@@ -240,12 +250,20 @@ export class ViewingPhotos {
 		}
 	}
 
-	async #put(photo: Waiting): Promise<ViewingPhoto | 'full' | 'failed'> {
-		const body = new FormData();
-		body.set('photo', photo.photo);
-		body.set('small', photo.small);
-		if (photo.item) body.set('item', photo.item);
+	async #put(photo: Waiting): Promise<Saved | 'full' | 'failed'> {
 		try {
+			let { item } = photo;
+			if (this.#options.resolveItem) {
+				const resolved = await this.#options.resolveItem(item);
+				if (!resolved) return 'failed';
+				item = resolved.item;
+			}
+			const body = new FormData();
+			body.set('photo', photo.photo);
+			body.set('small', photo.small);
+			if (item) body.set('item', item);
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- never rendered
+			body.set('taken', new Date(photo.at).toISOString());
 			const response = await fetch(this.#options.url(photo.id), {
 				method: 'PUT',
 				headers: { accept: 'application/json' },
@@ -256,7 +274,7 @@ export class ViewingPhotos {
 			});
 			if (response.status === 409) return 'full';
 			if (!response.ok) return 'failed';
-			return ((await response.json()) as { photo: ViewingPhoto }).photo;
+			return ((await response.json()) as { photo: Saved }).photo;
 		} catch {
 			return 'failed';
 		}
