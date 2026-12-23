@@ -4,6 +4,22 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-23 — Improved — Ekonomi är kortare och tydligare
+
+Checklistan på Om er får plats på en rad per papper, och Ansökan säger vad som saknas i underlaget och var ni fyller i det.
+
+Sparas inte en ändring säger appen det längst ner på skärmen, där du är, och du kan försöka igen. En ny mall som du inte har lagt till finns kvar när du kommer tillbaka, och fält som adress och hyra sätter du in med en knapp. Anställningsintyg står bara som Behövs inte nu när appen vet att det stämmer. Er presentation skriver ni nu direkt ovanför underlaget, och det ni skickar heter underlag överallt.
+
+Spec: 7.5, 7.6. Page: /finances.
+
+## 2026-12-23 — Improved — Ekonomi följer hur det går till att hyra
+
+Checklistan Redo att söka säger nu vilka papper hyresvärdar brukar vilja se, även för pensionärer, studerande och egna företagare.
+
+Lönebesked skickar ni när ni vet vem hyresvärden är, och id visar ni när kontraktet skrivs. Därför står id-handlingen inte längre bland det som ni erbjuder er att skicka i ansökan. Hushållsel räknas nu med 10 kr per m² i stället för 7, eftersom elnätet inte var med; ett eget värde ligger kvar. Säger en annons i andra hand inget om deposition står det att en kan tillkomma.
+
+Spec: 7.2, 7.5. Page: /finances.
+
 ## 2026-12-23 — Added — Rätta en bostad du lagt till själv
 
 Blev något fel i en bostad du lagt till själv rättar du det nu med Ändra uppgifter på bostadens sida.

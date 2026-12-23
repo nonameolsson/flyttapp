@@ -7,7 +7,7 @@
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a"}', false);
 set role authenticated;
 select test.assert(
-	(select cost_electricity_per_m2 = 7 and cost_heating_per_m2 = 10 and cost_water_month = 200
+	(select cost_electricity_per_m2 = 10 and cost_heating_per_m2 = 10 and cost_water_month = 200
 		and cost_internet_month = 350 and cost_other_month = 0 and income_multiple = 3
 		from public.household),
 	'a household starts with the default estimates and the 3x rule'

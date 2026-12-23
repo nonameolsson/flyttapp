@@ -65,7 +65,7 @@
 		if (!target || !member) return;
 		picked = member.id;
 		await tick();
-		const field = target instanceof HTMLInputElement;
+		const field = target instanceof HTMLInputElement || target instanceof HTMLSelectElement;
 		target.scrollIntoView({ block: field ? 'center' : 'start' });
 		if (field) target.focus({ preventScroll: true });
 	}
@@ -77,7 +77,7 @@
 	const saves = new Map<string, Autosave>();
 	function saveFor(key: string): Autosave {
 		let save = saves.get(key);
-		if (!save) saves.set(key, (save = new Autosave()));
+		if (!save) saves.set(key, (save = new Autosave({ slip: true })));
 		return save;
 	}
 	const sizeSave = saveFor('size');
@@ -379,10 +379,14 @@
 							'monthly_income',
 							m.finances_income(),
 							m.unit_sek_month(),
-							stored
+							stored,
+							true
 						)}
 						{@render money(member.id, 'savings', m.finances_savings(), 'kr', stored, true)}
 					</div>
+					<p class="muted small money-hint" id="h-monthly_income-{member.id}">
+						{m.finances_income_hint()}
+					</p>
 					<p class="muted small money-hint" id="h-savings-{member.id}">
 						{m.finances_savings_hint()}
 					</p>

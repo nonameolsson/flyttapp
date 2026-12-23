@@ -1,11 +1,13 @@
 import { error, fail } from '@sveltejs/kit';
 import {
+	financeGaps,
 	LINK_DAYS,
 	parseIntroForm,
 	parseLinkDays,
 	parseSummaryOptions,
 	presetOptions,
 	summaryQuery,
+	WITH_EMPLOYER,
 	type SummaryOptions,
 	type SummaryPreset
 } from '#lib/finance/finance.ts';
@@ -18,6 +20,7 @@ import {
 	removeTemplate,
 	saveTemplate
 } from '#lib/server/message-templates.ts';
+import type { FinanceProfileRow, SummaryField } from '#lib/supabase/database.types.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
@@ -32,7 +35,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const preset = household.data ?? { summary_fields: null, summary_language: null };
 	const options = parseSummaryOptions(url.searchParams, getLocale(), preset);
 
-	const [preview, links, views, templates] = await Promise.all([
+	const [preview, links, views, templates, members, finances] = await Promise.all([
 		locals.supabase.rpc('preview_summary', { p_fields: options.fields, p_rent: options.rent }),
 		locals.supabase
 			.from('share_link')
@@ -42,7 +45,11 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			.from('share_link_view')
 			.select('share_link_id, viewed_at')
 			.order('viewed_at', { ascending: false }),
-		loadTemplates(locals.supabase)
+		loadTemplates(locals.supabase),
+		locals.supabase.from('profile').select('id, email, display_name').order('created_at'),
+		locals.supabase
+			.from('finance_profile')
+			.select('user_id, employer, employment_type, employment_start, monthly_income')
 	]);
 	if (preview.error || !preview.data) {
 		console.error('Summary preview failed', preview.error?.message);
@@ -53,6 +60,10 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		console.error('Loading message templates failed', templates.error.message);
 		error(500, 'Templates could not be loaded');
 	}
+
+	// Only says what is missing: without them the summary still works.
+	if (members.error) console.error('Loading the members failed', members.error.message);
+	if (finances.error) console.error('Loading the finances failed', finances.error.message);
 
 	// Views per link: how many, and the latest.
 	const viewsByLink = new Map<string, { count: number; last: string }>();
@@ -66,16 +77,20 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		options,
 		query: summaryQuery(options),
 		doc: buildSummary(preview.data, { locale: options.language }),
-		isPreset: isSamePreset(preset, options),
-		hasPreset: Boolean(preset.summary_fields?.length),
+		/** The choices are the ones a listing's PDF uses: the saved default, or the built-in one. */
+		inUse: isInUse(preset, options),
 		templates: templates.data,
-		/** Chosen groups that have nothing to show, or are changed elsewhere. */
+		/** What the chosen groups lack, and where to fill it in. */
 		missing: {
+			finances:
+				members.error || finances.error
+					? []
+					: missingFinances(members.data, finances.data, options.fields),
+			intro: options.fields.includes('intro') && !preview.data.introduction,
 			contact:
 				options.fields.includes('contact') &&
 				!preview.data.members.some((member) => member.phone || member.email),
-			moveIn: options.fields.includes('move_in') && !preview.data.move_in,
-			household: options.fields.includes('household_size')
+			moveIn: options.fields.includes('move_in') && !preview.data.move_in
 		},
 		links: links.data.map((link) => ({
 			...link,
@@ -86,16 +101,49 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	};
 };
 
-/** Whether the options are the household's saved defaults (the rent aside). */
-function isSamePreset(preset: SummaryPreset, options: SummaryOptions): boolean {
-	if (!preset.summary_fields?.length) return false;
+/** Whether the options are what a listing's one-tap PDF uses (the rent aside). */
+function isInUse(preset: SummaryPreset, options: SummaryOptions): boolean {
 	// Read as the page reads it, so a saved default with a group since renamed still counts.
-	const saved = presetOptions(preset, options.language);
+	const used = presetOptions(preset, getLocale());
 	return (
-		saved.language === options.language &&
-		saved.fields.length === options.fields.length &&
-		options.fields.every((field) => saved.fields.includes(field))
+		used.language === options.language &&
+		used.fields.length === options.fields.length &&
+		options.fields.every((field) => used.fields.includes(field))
 	);
+}
+
+type Finances = Pick<
+	FinanceProfileRow,
+	'user_id' | 'employer' | 'employment_type' | 'employment_start' | 'monthly_income'
+>;
+
+/** Each member's gaps in the chosen groups, with the first field to fill in on Om er. */
+function missingFinances(
+	members: { id: string; email: string; display_name: string | null }[],
+	finances: Finances[],
+	fields: readonly SummaryField[]
+) {
+	return members.flatMap((member) => {
+		const row = finances.find((entry) => entry.user_id === member.id);
+		return financeGaps(row)
+			.filter((gap) => fields.includes(gap))
+			.map((gap) => {
+				const type = row?.employment_type ?? null;
+				const field =
+					gap === 'income'
+						? 'monthly_income'
+						: type === null
+							? 'employment_type'
+							: WITH_EMPLOYER.includes(type) && !row?.employer
+								? 'employer'
+								: 'employment_start';
+				return {
+					gap,
+					name: member.display_name || member.email,
+					target: `f-${field}-${member.id}`
+				};
+			});
+	});
 }
 
 export const actions: Actions = {

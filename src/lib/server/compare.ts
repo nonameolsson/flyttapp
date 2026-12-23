@@ -109,8 +109,8 @@ export async function loadCompare(
 			.select(
 				`id, title, description, address, area, lat, lng, type, rooms, size_m2, rent_sek,
 				utilities_sek, balcony, garden, build_year, renovation_year, available_from,
-				closes_at, first_seen_at,
-				listing_source (posted_at), listing_image (url, position),
+				closes_at, contract_type, first_seen_at,
+				listing_source (posted_at, source), listing_image (url, position),
 				listing_status (status, viewing_at, changed_at),
 				listing_note (author_id, body, created_at),
 				listing_condition (text_hash, level)`

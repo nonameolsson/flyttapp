@@ -2381,6 +2381,8 @@
 							<p class="muted small">
 								{m.move_in_refundable({ amount: formatAmount(moveIn.refundable) })}
 							</p>
+						{:else if moveIn.incomplete}
+							<p class="muted small">{m.move_in_deposit_open()}</p>
 						{/if}
 					{:else}
 						<p class="muted">{m.move_in_no_rent()}</p>

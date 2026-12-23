@@ -42,7 +42,7 @@ too: finance profiles per member, a summary with chosen fields as a PDF and
 as share links that expire and can be revoked, a "Redo att söka" checklist of
 the documents each member has ready (never the documents themselves;
 `application_check`, `src/lib/finance/readiness.ts`), and a one-tap
-"Ansökan som PDF" on each listing that uses the household's saved default
+"Underlaget som PDF" on each listing that uses the household's saved default
 summary options (`/finances/summary.pdf?listing=<id>`). Application messages (spec
 7.6) are built early too: household templates under Ekonomi > Ansökan and a
 message composer on each listing. Each listing also shows an estimated monthly
@@ -491,6 +491,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/lib/messages.ts`: application message templates and their placeholders
   (spec 7.6), filled in on the listing page (`MessageComposer.svelte`), and the
   changed letter kept in localStorage for a week (`dropKeptMessages()` at sign-out).
+  `src/lib/template-draft.ts` keeps a new template that is not added yet in
+  localStorage; the login page clears it at sign-out.
+- `src/lib/autosave/`: forms that save as a field is left. A form longer than
+  the screen passes `slip: true`, so a save that did not arrive is also said in
+  `FailureSlip.svelte`.
 - `src/lib/optimistic/`: changes that show at the tap (spec 7.3).
   `Optimistic` lays unsaved changes over the server's data (`over()`) and its
   `submit()` is the `use:enhance` handler: it sends changes to the same thing

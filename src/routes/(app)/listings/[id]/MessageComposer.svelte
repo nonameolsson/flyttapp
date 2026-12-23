@@ -3,6 +3,7 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import {
+		SUMMARY_FIELD_PARTS,
 		AI_SUMMARY_FIELDS,
 		type SavingsMode,
 		type SummaryOptions
@@ -447,17 +448,8 @@
 		return field === 'documents' ? m.message_ai_field_documents() : summaryFieldLabel(field);
 	}
 
-	const ABOUT_FIELDS: SummaryField[] = [
-		'names',
-		'household_size',
-		'move_in',
-		'intro',
-		'employment',
-		'references',
-		'pets_smoking',
-		'documents'
-	];
-	const MONEY_FIELDS: SummaryField[] = ['income', 'ratio'];
+	const ABOUT_FIELDS = SUMMARY_FIELD_PARTS.about.filter((field) => field !== 'contact');
+	const MONEY_FIELDS = SUMMARY_FIELD_PARTS.money;
 
 	// The fields start from the household's saved summary defaults; only the
 	// ticked ones are sent.
