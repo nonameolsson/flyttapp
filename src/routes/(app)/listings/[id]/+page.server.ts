@@ -9,7 +9,8 @@ import {
 	isDay,
 	isSameStatus,
 	parseNoteForm,
-	parseStatusForm
+	parseStatusForm,
+	queuePlaceUsed
 } from '#lib/listings/status.ts';
 import { formText } from '#lib/form.ts';
 import { parseChoiceForm, parseSentForm, sentNote, shouldMarkApplied } from '#lib/messages.ts';
@@ -66,7 +67,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			.from('listing')
 			.select(
 				`*, listing_source (source, url, posted_at, removed_at), listing_image (url, position),
-				listing_status (id, status, viewing_at, answer_by, changed_by, changed_at, queue_place_of),
+				listing_status (id, status, viewing_at, answer_by, changed_by, changed_at, queue_place_of, queue_place_both),
 				listing_note (id, author_id, body, created_at),
 				listing_hidden (hidden_by, hidden_at),
 				listing_summary (text_hash, summary_sv, summary_en, red_flags, model),
@@ -96,7 +97,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		// below.
 		locals.supabase
 			.from('housing_queue')
-			.select('id, user_id, landlord_id, name, joined_on')
+			.select('id, user_id, landlord_id, name, joined_on, last_renewed_on, renew_every_months')
 			.order('joined_on'),
 		// Ratings after a viewing (spec 7.15): the database leaves out the
 		// other member's values until this member has rated.
@@ -332,7 +333,7 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const { data, error: placeError } = await locals.supabase
 			.from('listing_status')
-			.update({ queue_place_of: formText(form, 'queue_place_of') || null })
+			.update(queuePlaceUsed(formText(form, 'queue_place_of')))
 			.eq('id', formText(form, 'id'))
 			.eq('listing_id', params.id)
 			.select('id');

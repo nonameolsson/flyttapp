@@ -95,6 +95,11 @@ export const statusLabel: Record<
 	signed: m.status_signed
 };
 
+/** A status as its stamp says it: for a home let by queue time, "applied" is "registered". */
+export function statusText(status: ListingStatusName, byQueue = false): string {
+	return byQueue && status === 'applied' ? m.status_registered() : statusLabel[status]();
+}
+
 function locale(): string {
 	return getLocale() === 'sv' ? 'sv-SE' : 'en-GB';
 }

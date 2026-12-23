@@ -1,5 +1,6 @@
 import { isLandlordSource } from '#lib/landlords.ts';
-import type { ListingStatusName } from '#lib/supabase/database.types.ts';
+import { queueState } from '#lib/queues.ts';
+import type { HousingQueueRow, ListingStatusName } from '#lib/supabase/database.types.ts';
 
 /**
  * Applying for a home let by queue time (spec 7.3, 7.14): where to register
@@ -28,10 +29,8 @@ export function interestAd<S extends { source: string; url: string | null }>(
 }
 
 type Queue = {
-	user_id: string;
 	landlord_id: string | null;
 	name: string | null;
-	joined_on: string;
 };
 
 /** The household's queues that lead to this home: its landlords', and Boplats Syd for MKB. */
@@ -47,28 +46,113 @@ export function queuesFor<Q extends Queue>(
 	);
 }
 
+type Renewal = Pick<HousingQueueRow, 'joined_on' | 'last_renewed_on' | 'renew_every_months'>;
+
+/** Whether a queue's renewal date has passed: its queue time may be gone. */
+function renewalOverdue(queue: Renewal, today: string): boolean {
+	return queueState(queue, today) === 'overdue';
+}
+
+/** A member's standing in the queues for one landlord. */
+export type Standing = {
+	member: string;
+	/** Joined, the earliest of their queues that still counts. */
+	since: string;
+	/** Every queue of theirs has a renewal date that has passed. */
+	overdue: boolean;
+};
+
 /**
- * The member who has been in these queues the longest, when at least two
- * members are in them and one joined before the others.
+ * Each member's earliest queue, longest wait first. A queue whose renewal is
+ * overdue may no longer give any queue time: it counts only when the member has
+ * no other, and then stands last.
  */
-export function longestWaiting(queues: readonly Queue[]): string | null {
-	const since = new Map<string, string>();
+export function queueStandings(
+	queues: readonly (Renewal & { user_id: string })[],
+	today: string
+): Standing[] {
+	const members = new Map<string, Standing>();
 	for (const queue of queues) {
-		const first = since.get(queue.user_id);
-		if (!first || queue.joined_on < first) since.set(queue.user_id, queue.joined_on);
+		const next = {
+			member: queue.user_id,
+			since: queue.joined_on,
+			overdue: renewalOverdue(queue, today)
+		};
+		const held = members.get(queue.user_id);
+		if (!held || before(next, held)) members.set(queue.user_id, next);
 	}
-	const [first, second] = [...since].sort((a, b) => a[1].localeCompare(b[1]));
-	return second && first[1] < second[1] ? first[0] : null;
+	return [...members.values()].sort((a, b) => (before(a, b) ? -1 : before(b, a) ? 1 : 0));
 }
 
-/** The application whose queue place is shown: the latest "applied" (history is newest first). */
-export function application<T extends { status: ListingStatusName }>(
-	history: readonly T[]
-): T | null {
-	return history.find((change) => change.status === 'applied') ?? null;
+function before(a: Standing, b: Standing): boolean {
+	return a.overdue === b.overdue ? a.since < b.since : b.overdue;
 }
 
-/** Where the page remembers that it sent the member off to register interest. */
-export function askedKey(listingId: string): string {
-	return `queue-asked:${listingId}`;
+/** Whose login to register with, from the household's standings. */
+export type QueueAdvice =
+	/** No queue is noted: is anyone in it? */
+	| { kind: 'nobody' }
+	/** Every noted queue has a renewal date that has passed. */
+	| { kind: 'overdue' }
+	| { kind: 'only' | 'longest'; member: string; since: string }
+	| { kind: 'tie'; since: string };
+
+export function queueAdvice(standings: readonly Standing[]): QueueAdvice {
+	const [first, second] = standings;
+	if (!first) return { kind: 'nobody' };
+	if (first.overdue) return { kind: 'overdue' };
+	const { member, since } = first;
+	if (!second || second.overdue) return { kind: 'only', member, since };
+	return since < second.since ? { kind: 'longest', member, since } : { kind: 'tie', since };
+}
+
+/**
+ * The line of the history that says, or can say, whose queue place was used:
+ * one that already does, else the "applied" one, else the newest (a home can
+ * go straight to a viewing). Only the changes since it was last new or saved
+ * count. History is newest first.
+ */
+export function placeRow<
+	T extends {
+		status: ListingStatusName;
+		queue_place_of?: string | null;
+		queue_place_both?: boolean;
+	}
+>(history: readonly T[]): T | null {
+	const end = history.findIndex((row) => row.status === 'new' || row.status === 'saved');
+	const rows = end === -1 ? history : history.slice(0, end);
+	return (
+		rows.find((row) => row.queue_place_of || row.queue_place_both) ??
+		rows.find((row) => row.status === 'applied') ??
+		rows[0] ??
+		null
+	);
+}
+
+/** A name as an owner: "Sams", "Alex" in Swedish; "Sam's" in English. */
+export function possessive(name: string, locale: 'sv' | 'en'): string {
+	if (locale === 'en') return /s$/i.test(name) ? `${name}’` : `${name}’s`;
+	return /[sxz]$/i.test(name) ? name : `${name}s`;
+}
+
+const ASKED = 'queue-asked:';
+
+/** Where the page remembers that it sent this member off to register interest. */
+export function askedKey(userId: string, listingId: string): string {
+	return `${ASKED}${userId}:${listingId}`;
+}
+
+/** Whether the member was sent off to register and has not said how it went. */
+export function isAsked(storage: Pick<Storage, 'getItem'>, key: string): boolean {
+	try {
+		return storage.getItem(key) !== null;
+	} catch {
+		return false;
+	}
+}
+
+/** Signing out takes the unanswered questions with it. */
+export function dropKeptAsks(storage: Pick<Storage, 'length' | 'key' | 'removeItem'>): void {
+	const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
+	for (const key of keys) if (key?.startsWith(ASKED)) storage.removeItem(key);
 }
