@@ -87,6 +87,16 @@
 		const answer = sheet?.elements.namedItem('second_hand');
 		if (answer instanceof RadioNodeList) answer.value = 'min_months';
 	}
+	/** Under another answer a bad number is not saved, so it must not stay in the field. */
+	function dropBadMonths() {
+		const field = sheet?.elements.namedItem('second_hand_min_months');
+		if (!(field instanceof HTMLInputElement)) return;
+		const months = Number(field.value);
+		const { min, max } = SETTINGS_LIMITS.second_hand_min_months;
+		if (!Number.isInteger(months) || months < min || months > max) {
+			field.value = String(prefs.second_hand_min_months);
+		}
+	}
 
 	function errorText(field: Field, problem: SettingsProblem): string {
 		switch (field) {
@@ -319,6 +329,7 @@
 							value={option}
 							form={FORM_ID}
 							defaultChecked={value('second_hand', prefs.second_hand) === option}
+							onchange={option === 'min_months' ? undefined : dropBadMonths}
 						/>
 						{secondHandLabel[option]()}
 					</label>
@@ -334,6 +345,9 @@
 								maxlength={String(SETTINGS_LIMITS.second_hand_min_months.max).length}
 								aria-label={labels.second_hand_min_months()}
 								aria-invalid={errors.second_hand_min_months ? true : undefined}
+								aria-describedby={errors.second_hand_min_months
+									? 'e-second_hand_min_months'
+									: undefined}
 								defaultValue={value('second_hand_min_months', prefs.second_hand_min_months)}
 								form={FORM_ID}
 								oninput={pickMinMonths}
@@ -376,6 +390,8 @@
 	.second-hand {
 		display: grid;
 		gap: 0.25rem;
+		/* A fieldset is as wide as its content unless told otherwise. */
+		min-width: 0;
 		margin: 0;
 		padding: 0;
 		border: 0;
@@ -394,7 +410,7 @@
 	}
 
 	.months {
-		width: 11rem;
+		width: min(11rem, 100% - 2rem);
 		margin-inline-start: 2rem;
 	}
 </style>

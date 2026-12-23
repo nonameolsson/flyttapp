@@ -367,7 +367,10 @@
 		const hidden = autoHidden(current.status?.status ?? 'new', result, listing.position_looked_up);
 		if (hidden === 'second_hand') return m.listing_hidden_second_hand_long();
 		if (hidden !== 'short_let') return null;
-		return m.listing_hidden_short_let_long({ months: data.preferences.second_hand_min_months });
+		const months = data.preferences.second_hand_min_months;
+		return months === 1
+			? m.listing_hidden_short_let_one()
+			: m.listing_hidden_short_let_long({ months });
 	});
 	/** A length was asked for, and this ad cannot answer: the home is kept. */
 	let noEndDate = $derived(
