@@ -12,16 +12,19 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		factorLabel,
+		daysUntil,
+		formatComingDay,
 		formatDay,
 		formatNumber,
-		formatShortDate,
 		formatShortDateTime,
 		letPeriod,
+		formatUntil,
 		listingName,
 		sourceText,
-		typeLabel
+		typeLabel,
+		unbroken
 	} from '#lib/listings/labels.ts';
-	import type { FeedItem, FeedView } from '#lib/listings/feed.ts';
+	import { closing, type FeedItem, type FeedView } from '#lib/listings/feed.ts';
 	import { statusLabel } from '#lib/listings/labels.ts';
 	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
@@ -31,9 +34,12 @@
 		listingChanges,
 		setHidden,
 		setStatus,
-		statusStep
+		statusStep,
+		type StatusTold
 	} from '#lib/listings/listing-changes.ts';
 	import { refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
+	import { scoreReasons } from '#lib/listings/score-reasons.ts';
+	import { joinList } from '#lib/listings/search-chips.ts';
 	import { landOnce } from '#lib/motion/land-once.ts';
 	import { swipeable, type SwipeShown } from '#lib/listings/swipe.ts';
 	import { glow } from '#lib/theme/glow.svelte.ts';
@@ -47,6 +53,11 @@
 		dateBy?: 'posted' | 'found';
 		/** The member's alert threshold, which makes a match "strong". */
 		alertThreshold: number;
+		/**
+		 * In a list ordered by score every home at the top is a strong match, so
+		 * the stamp only says it on new ones there.
+		 */
+		matchOnlyNew?: boolean;
 		/** The chat's tag: no photo, no posting dates and no source badges. */
 		compact?: boolean;
 		/** Only what the map's sheet does not already say: the actions, stamps, cost and breakdown. */
@@ -65,7 +76,9 @@
 		onhidden?: (bySwipe: boolean) => void;
 		/** A hidden home was asked back into the feed. */
 		onshown?: () => void;
-		/** A save or hide that `onsaved` or `onhidden` told of was taken back. */
+		/** Its status was changed; the slip offers to undo it. */
+		onstatus?: (told: StatusTold) => void;
+		/** A save, status or hide that `onsaved`, `onstatus` or `onhidden` told of was taken back. */
 		onfailed?: (id: string) => void;
 		/** Searched values this listing does not state, shown when the search lets such listings in (issue #155). */
 		unstated?: string;
@@ -84,6 +97,7 @@
 		now,
 		dateBy = 'posted',
 		alertThreshold,
+		matchOnlyNew = false,
 		compact = false,
 		rest = false,
 		hideDistance = false,
@@ -95,6 +109,7 @@
 		onsaved,
 		onhidden,
 		onshown,
+		onstatus,
 		onfailed,
 		unstated,
 		note,
@@ -105,6 +120,11 @@
 	let { listing, result, hidden, verdict: stamp, isNew, fromAlert, cost } = $derived(item);
 	let tooExpensive = $derived(stamp === 'over_budget' || stamp === 'hidden_over_budget');
 	let name = $derived(listingName(listing));
+	let matchStamped = $derived(stamp === 'strong_match' && (!matchOnlyNew || isNew || fromAlert));
+	/** The last application day: a stamp when it is near, else on the date line. */
+	let closes = $derived(
+		closing(listing.status, listing.closes_at ? daysUntil(listing.closes_at, timeZone, now) : null)
+	);
 	/** Its page was asked for and is on its way. */
 	let opening = $derived(
 		navigating.to?.url.pathname === resolve('/(app)/listings/[id]', { id: listing.id })
@@ -120,6 +140,11 @@
 	);
 
 	let foot = $state<HTMLDivElement>();
+	// Settled now: by the time a save fails the tag may show another home, or be gone.
+	let statusFailed = $derived.by(() => {
+		const id = listing.id;
+		return () => onfailed?.(id);
+	});
 
 	// Each of these shows at the tap and is saved in the background. Should that
 	// fail, this tag may be gone from the page, so what to say is settled now.
@@ -211,15 +236,49 @@
 				.sort()[0] ?? fallback
 		);
 	}
+	const comingDay = (value: string) => unbroken(formatComingDay(value, timeZone, now));
+	const factorNames = (factors: Parameters<typeof scoreReasons>[0][number]['factor'][]) =>
+		joinList(factors.map((factor) => factorLabel[factor]().toLocaleLowerCase()));
+	const recentDay = (value: string) => unbroken(formatDay(value, timeZone, now));
+	/** Its dates and where it was found. A dot stays with what it follows when the line breaks. */
+	let dateLine = $derived(
+		[
+			dateBy === 'found'
+				? m.listing_found({ date: recentDay(listing.first_seen_at) })
+				: m.listing_posted({
+						date: recentDay(postedAt(listing.sources, listing.first_seen_at))
+					}),
+			// A let with an end says its whole period; the start is in it.
+			listing.contract_type === 'second_hand' && listing.available_to
+				? letPeriod(listing.available_from, listing.available_to, timeZone, now)
+				: listing.available_from
+					? m.listing_available_short({ date: comingDay(listing.available_from) })
+					: null,
+			listing.contract_type === 'second_hand' && !listing.available_to
+				? m.listing_let_no_end()
+				: null,
+			closes === 'later' && listing.closes_at
+				? m.listing_closes({ date: comingDay(listing.closes_at) })
+				: null,
+			listing.sources.map((source) => sourceText(source.source)).join(', ')
+		]
+			.filter(Boolean)
+			.join('\u00a0· ')
+	);
 </script>
 
 {#snippet stamps()}
-	{#if isNew || fromAlert || (listing.status === 'viewing_booked' && listing.viewingAt) || stamp || statusStamp || listing.rentLoweredBy}
+	{#if isNew || fromAlert || (listing.status === 'viewing_booked' && listing.viewingAt) || (stamp && stamp !== 'strong_match') || matchStamped || closes === 'soon' || statusStamp || listing.rentLoweredBy}
 		<div class="stamps">
 			{#if fromAlert}<span class="stamp new">{m.listing_from_alert()}</span>{/if}
 			{#if statusStamp}
 				<span class="stamp status" class:ended>
 					{statusLabel[listing.status]()}
+				</span>
+			{/if}
+			{#if closes === 'soon' && listing.closes_at}
+				<span class="stamp">
+					{m.listing_closes_soon({ when: formatUntil(listing.closes_at, timeZone, now) ?? '' })}
 				</span>
 			{/if}
 			{#if isNew && !fromAlert}<span class="stamp new" {@attach landOnce(`${listing.id}:new`)}>
@@ -237,7 +296,7 @@
 					{m.listing_rent_lowered({ amount: formatNumber(listing.rentLoweredBy) })}
 				</span>
 			{/if}
-			{#if stamp === 'strong_match'}
+			{#if matchStamped}
 				<span class="stamp good" {@attach isNew && landOnce(`${listing.id}:good`)}>
 					{m.listing_strong_match()}
 				</span>
@@ -268,8 +327,8 @@
 			{#if cost}
 				<span title={m.cost_card_hint()}>
 					{cost.incomplete
-						? m.cost_card_total_at_least({ total: formatNumber(cost.total) })
-						: m.cost_card_total({ total: formatNumber(cost.total) })}
+						? m.cost_card_short_at_least({ total: formatNumber(cost.total) })
+						: m.cost_card_short({ total: formatNumber(cost.total) })}
 				</span>
 			{/if}
 			{#if listing.incomeRatio}
@@ -281,13 +340,31 @@
 
 {#snippet breakdown()}
 	{#if breakdownOpen}
+		{@const reasons = scoreReasons(result.factors)}
 		<!-- Unfolds from the tag; its rows are typed in one after another. -->
 		<ul
 			class="breakdown"
 			id="breakdown-{listing.id}"
 			in:slide={{ duration: prefersReducedMotion.current ? 0 : 240, easing: cubicOut }}
 			out:slide={{ duration: prefersReducedMotion.current ? 0 : 160, easing: cubicOut }}
+			onintroend={(event) =>
+				// Opened low on the screen, most of it would be under the edge.
+				event.currentTarget.scrollIntoView({
+					block: 'nearest',
+					behavior: prefersReducedMotion.current ? 'auto' : 'smooth'
+				})}
 		>
+			<!-- Why, in words, before the figures behind it. -->
+			{#if reasons.up.length > 0 || reasons.down.length > 0}
+				<li class="breakdown-why">
+					{#if reasons.up.length > 0}
+						{m.feed_reasons_up({ factors: factorNames(reasons.up) })}
+					{/if}
+					{#if reasons.down.length > 0}
+						{m.feed_reasons_down({ factors: factorNames(reasons.down) })}
+					{/if}
+				</li>
+			{/if}
 			{#each result.factors as factor, i (factor.factor)}
 				<!-- A factor with weight 0 or no wish behind it says so, rather than a
 			     neutral 50 that reads as measured. -->
@@ -313,6 +390,7 @@
 					</span>
 				</li>
 			{/each}
+			<li class="breakdown-note">{m.feed_breakdown_scale()}</li>
 			<!-- What the stamp and the monthly cost mean, where a phone can read it too. -->
 			{#if stamp === 'strong_match'}
 				<li class="breakdown-note">
@@ -330,18 +408,6 @@
 	{#if !readOnly}
 		<div class="coupon-foot">
 			<div class="coupon-actions" bind:this={foot}>
-				{#if compare && view === 'saved' && !listing.notInterested}
-					<label class="compare-pick">
-						<input
-							type="checkbox"
-							checked={compare.picked}
-							disabled={!compare.picked && compare.full}
-							aria-label={m.compare_pick_of({ name })}
-							onchange={compare.onchange}
-						/>
-						<span aria-hidden="true">{m.compare_pick()}</span>
-					</label>
-				{/if}
 				{#if listing.notInterested}
 					<form
 						method="POST"
@@ -383,9 +449,12 @@
 							id={listing.id}
 							{name}
 							status={listing.status}
+							viewingAt={listing.viewingAt}
 							panelId="status-panel-{listing.id}"
 							bind:open={statusOpen}
 							bind:pick={statusPick}
+							onchanged={onstatus}
+							onfailed={statusFailed}
 						/>
 					{/if}
 				{/if}
@@ -407,6 +476,8 @@
 					{timeZone}
 					pick={statusPick}
 					ondone={() => (statusOpen = false)}
+					onchanged={onstatus}
+					onfailed={statusFailed}
 				/>
 			{/key}
 		</div>
@@ -483,20 +554,19 @@
 					class="stub"
 					aria-expanded={breakdownOpen}
 					aria-controls="breakdown-{listing.id}"
-					aria-label={result.missing.length > 0 && !compact
-						? m.feed_score_button_missing({ score: result.score, count: result.missing.length })
-						: m.feed_score_button({ score: result.score })}
+					aria-label={compact ? m.feed_score_button({ score: result.score }) : undefined}
 					onclick={ontogglebreakdown}
 				>
 					{@render score()}
 					{#if !compact}
-						<!-- The stub opens the score's breakdown; this says so. -->
-						<span class="stub-why" aria-hidden="true">
+						<!-- The stub opens the score's breakdown; this says so, also to speech
+						     control, which looks for the words on the button. -->
+						<span class="stub-why">
 							{breakdownOpen ? m.feed_score_close() : m.feed_score_why()}
 						</span>
 						{#if result.missing.length > 0}
 							<!-- Missing data, dashed as everywhere; the stub opens what is missing. -->
-							<span class="stub-missing" aria-hidden="true">
+							<span class="stub-missing">
 								{m.listing_missing_short({ count: result.missing.length })}
 							</span>
 						{/if}
@@ -519,34 +589,16 @@
 							listing.area,
 							name === typeLabel[listing.type]() ? null : typeLabel[listing.type](),
 							result.distanceKm !== null && !hideDistance
-								? m.listing_distance({ km: formatNumber(result.distanceKm) })
+								? unbroken(m.listing_distance_short({ km: formatNumber(result.distanceKm) }))
 								: null
 						]
 							.filter(Boolean)
-							.join(' · ')}
-					</p>
-					<p class="coupon-meta">
-						{dateBy === 'found'
-							? m.listing_found({ date: formatDay(listing.first_seen_at, timeZone, now) })
-							: m.listing_posted({
-									date: formatDay(postedAt(listing.sources, listing.first_seen_at), timeZone, now)
-								})}
-						<!-- A let with an end says its whole period; the start is in it. -->
-						{#if listing.contract_type === 'second_hand' && listing.available_to}
-							· {letPeriod(listing.available_from, listing.available_to, timeZone, now)}
-						{:else}
-							{#if listing.available_from}
-								· {m.listing_available_from({
-									date: formatShortDate(listing.available_from, timeZone, now)
-								})}
-							{/if}
-							{#if listing.contract_type === 'second_hand'}
-								· {m.listing_let_no_end()}
-							{/if}
+							.join('\u00a0· ')}
+						{#if result.distanceKm !== null && !hideDistance}
+							<span class="visually-hidden">{m.listing_distance_from()}</span>
 						{/if}
-						<!-- Where it was found, on the date's line rather than a row of its own. -->
-						· {listing.sources.map((source) => sourceText(source.source)).join(', ')}
 					</p>
+					<p class="coupon-meta">{dateLine}</p>
 				{/if}
 				{#if listing.summary && !compact}
 					<!-- The AI summary, shortened (issue #55); the whole is on the listing's page. -->
@@ -565,7 +617,24 @@
 				{#if note}
 					<p class="coupon-unstated"><span class="badge muted">{note}</span></p>
 				{/if}
-				{@render stamps()}
+				{#if compare && view === 'saved' && !listing.notInterested}
+					<!-- Beside the stamps, so that the actions below keep to one row. -->
+					<div class="stamps-row">
+						{@render stamps()}
+						<label class="compare-pick">
+							<input
+								type="checkbox"
+								checked={compare.picked}
+								disabled={!compare.picked && compare.full}
+								aria-label={m.compare_pick_of({ name })}
+								onchange={compare.onchange}
+							/>
+							<span aria-hidden="true">{m.compare_pick()}</span>
+						</label>
+					</div>
+				{:else}
+					{@render stamps()}
+				{/if}
 				<dl class="fact-boxes">
 					{#each [{ label: m.listing_box_rent(), value: listing.rent_sek }, { label: m.listing_field_rooms(), value: listing.rooms }, { label: m.listing_box_size(), value: listing.size_m2 }] as box (box.label)}
 						<div class:missing={box.value === null}>

@@ -5,7 +5,7 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { m } from '#lib/paraglide/messages.js';
 	import { statusLabel } from '#lib/listings/labels.ts';
-	import { listingChanges, setStatus, statusStep } from '#lib/listings/listing-changes.ts';
+	import { changeStatus, type StatusTold } from '#lib/listings/listing-changes.ts';
 	import {
 		instantToLocal,
 		parseStatusForm,
@@ -24,9 +24,21 @@
 		/** Open with a viewing picked, waiting for its time. */
 		pick?: ListingStatusName | null;
 		ondone?: () => void;
+		onchanged?: (told: StatusTold) => void;
+		onfailed?: () => void;
 	};
 
-	let { id, name, status, viewingAt, timeZone, pick = null, ondone }: Props = $props();
+	let {
+		id,
+		name,
+		status,
+		viewingAt,
+		timeZone,
+		pick = null,
+		ondone,
+		onchanged,
+		onfailed
+	}: Props = $props();
 
 	// svelte-ignore state_referenced_locally
 	let picked = $state<ListingStatusName>(pick ?? status);
@@ -34,18 +46,12 @@
 
 	// The pick shows on the tag at once and the choices close; it is saved in
 	// the background.
-	const save: SubmitFunction = (input) => {
-		const failed = m.save_failed_for({ name });
-		return listingChanges.submit({
-			key: id,
-			change: (formData) => {
-				const change = parseStatusForm(formData, timeZone);
-				return change && setStatus(statusStep(change, null));
-			},
+	const save: SubmitFunction = (input) =>
+		changeStatus({ id, name, status, viewingAt }, (form) => parseStatusForm(form, timeZone), {
 			onstart: ondone,
-			failed: () => failed
+			onchanged,
+			onfailed
 		})(input);
-	};
 
 	function choose(event: Event & { currentTarget: HTMLInputElement }) {
 		if (event.currentTarget.value !== 'viewing_booked') event.currentTarget.form?.requestSubmit();

@@ -528,7 +528,8 @@
 				{#if page.data.askAvailable}
 					<a class="bar-action" href={resolve('/(app)/listings/ask')} aria-label={m.ask_link()}>
 						<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
-							<path d="M4 5.5h16v11h-8.5L7 20.5v-4H4zM8.5 9.5h7M8.5 12.75h4.5" />
+							<path d="M4 3.5h16v13.5h-8.5L7 21v-4H4z" />
+							<path d="M9.9 8.4a2.1 2.1 0 1 1 3.2 1.8c-.7.4-1.1.8-1.1 1.6M12 14.1v.2" />
 						</svg>
 					</a>
 				{/if}

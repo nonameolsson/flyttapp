@@ -187,6 +187,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   second-hand homes (`secondHandRuledOut()`), which also leaves them out of the
   digest. Whoever loads listings to score needs `contract_type` and
   `available_to`, `pending_alerts()` and `pending_digests()` included.
+- `src/lib/listings/feed.ts`: the feed's rules (spec 7.2): what counts as new,
+  the order (homes that ended last, `hasEnded()`, also in `sortItems()`), the stamp,
+  when a tag names the last application day (`closing()`) and the filters in the URL.
+  The feed page builds 30 homes at a time (`buildMore()`), so a home may not be in
+  the page yet; an action that removes what had focus calls `keepPlace()`.
 - `src/lib/alerts.ts`: which listings alert whom, quiet hours and the
   notification text (spec 7.4); `src/lib/server/alerts.ts` and `push.ts` send
   them. `src/lib/digest.ts` is the daily digest (issue #54, per member under
@@ -528,6 +533,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   Go to a fold from elsewhere with its `show()`, never `scrollIntoView()` right
   after opening it. A home applied for when the page opens shows its application
   before the home (`applicationFirst`).
+  `score-reasons.ts` picks what raises and lowers a score, for the sentence above
+  the feed's breakdown. A status changed on a tag goes through `changeStatus()` in
+  `listing-changes.ts`, whose `onchanged` gives the slip what its undo needs.
   `factor-detail.ts` writes the listing page's score lines (the home's value
   beside the member's wish). The status history is append-only except for
   `undo_listing_status()`, behind the listing page's undo slip.
