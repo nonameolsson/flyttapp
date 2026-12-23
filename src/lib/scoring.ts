@@ -227,9 +227,10 @@ function moveInScore(listing: ScoringListing, prefs: ScoringPreferences, now: Da
 	// No target date: neutral, but the listing is not missing anything.
 	if (!prefs.target_move_in) return { value: NEUTRAL, missing: false };
 	if (!listing.available_from) return { value: NEUTRAL, missing: true };
-	// A date in the past means "available now".
-	const available = Math.max(dayNumber(listing.available_from), dayNumber(now));
-	const days = Math.abs(available - dayNumber(prefs.target_move_in));
+	// A date in the past means "available now", and a passed wish "as soon as possible".
+	const today = dayNumber(now);
+	const available = Math.max(dayNumber(listing.available_from), today);
+	const days = Math.abs(available - Math.max(dayNumber(prefs.target_move_in), today));
 	return { value: falling(days, MOVE_IN_FULL_DAYS, MOVE_IN_ZERO_DAYS), missing: false };
 }
 

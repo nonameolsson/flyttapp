@@ -5,6 +5,7 @@ import type {
 	Language,
 	SummaryField
 } from '#lib/supabase/database.types.ts';
+import { isBlank, wholeNumber } from '#lib/typed-number.ts';
 
 /** Finances and the landlord summary (spec 7.5): form parsing and options. */
 
@@ -91,13 +92,11 @@ export type FinanceErrors = Partial<Record<FinanceField, FinanceProblem>>;
 export type ParsedFinance =
 	{ ok: true; value: Required<FinanceFields> } | { ok: false; errors: FinanceErrors };
 
-/** Whole kronor; spaces are allowed as thousands separators ("32 000"). Empty gives null. */
+/** Whole kronor, as people type them ("32 000", "32.000 kr"). Empty gives null. */
 function amount(raw: string, max: number): number | null | undefined {
-	const cleaned = raw.replace(/[\s\u00a0\u202f]/g, '').replace(/(kr|sek)$/i, '');
-	if (cleaned === '') return null;
-	if (!/^\d+$/.test(cleaned)) return undefined;
-	const value = Number(cleaned);
-	return value <= max ? value : undefined;
+	if (isBlank(raw)) return null;
+	const value = wholeNumber(raw, 'money');
+	return value !== null && value <= max ? value : undefined;
 }
 
 function isDate(raw: string): boolean {
