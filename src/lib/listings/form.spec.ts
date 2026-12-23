@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseListingForm, parsePosition, sourceForUrl } from './form.ts';
+import { listingFormValues, parseListingForm, parsePosition, sourceForUrl } from './form.ts';
 
 function listingForm(overrides: Record<string, string> = {}): FormData {
 	const fields: Record<string, string> = {
@@ -201,5 +201,26 @@ describe('a link without https://', () => {
 	it.each(['abc', 'ring mig', 'javascript:alert(1)'])('refuses %j', (typed) => {
 		const parsed = parseListingForm(listingForm({ url: typed, address: 'Storgatan 1' }));
 		expect(parsed).toMatchObject({ ok: false, errors: { url: { reason: 'url' } } });
+	});
+});
+
+describe('listingFormValues', () => {
+	it.each(['sv', 'en'])('gives back the same home when nothing is changed (%s)', (locale) => {
+		const parsed = parseListingForm(
+			listingForm({
+				url: 'https://example.com/hem',
+				rent_sek: '12 500',
+				size_m2: '1068,5',
+				utilities_sek: '0',
+				available_from: '2027-02-01',
+				description: 'Ljus trea.\nNära havet.'
+			})
+		);
+		if (!parsed.ok) throw new Error('the example is not valid');
+		const values = listingFormValues(parsed.value.listing, parsed.value.url, locale);
+		expect(values.balcony).toBe('yes');
+		expect(values.garden).toBe('no');
+		expect(values.furnished).toBe('');
+		expect(parseListingForm(listingForm(values))).toEqual(parsed);
 	});
 });
