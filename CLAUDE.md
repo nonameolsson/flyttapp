@@ -524,6 +524,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   the ranges that are held back together (`pairOf()`) and how many homes the
   limits leave and which hides the most (`countShown()`, by `scoreListing()` and `autoHidden()`, so a new
   hard filter counts there too when its columns are in `loadCounted()`).
+- `src/lib/listings/ListingFields.svelte`: the fields of a home entered by hand (spec 5),
+  shared by `/listings/new` and `/listings/[id]/edit` ("Ändra uppgifter", only homes with
+  `created_by`; a fetched home is its source's). A new field goes there, in `form.ts`
+  (`parseListingForm()` and `listingFormValues()`) and in the edit page's `select`.
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
   .ics) and display labels.
