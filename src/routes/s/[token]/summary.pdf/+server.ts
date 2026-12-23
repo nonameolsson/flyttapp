@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import { buildSummary, formatLongDate } from '#lib/finance/summary.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { summaryFileName, summaryPdf } from '#lib/server/summary-pdf.ts';
-import { SHARED_HEADERS } from '../shared.ts';
+import { SHARED_HEADERS } from '#lib/server/shared-link.ts';
 import type { RequestHandler } from './$types';
 
 /** The summary behind a share link as a PDF, for the landlord (spec 7.5). */

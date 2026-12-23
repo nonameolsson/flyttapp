@@ -4,6 +4,16 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-23 — Added — Dela en lista med bostäder
+
+Välj bostäder under Sparade och skicka dem som en länk till någon utanför hushållet, till exempel en förälder eller vän.
+
+Tryck på Dela lista när ni har valt. Ni ser bostäderna så som mottagaren får dem innan länken skapas, och den som får länken behöver inget konto.
+
+Sidan visar adress, bild, hyra, rum, storlek, inflyttningsdag och länk till annonsen, på svenska eller engelska. Poäng, anteckningar, status, betyg, egna foton, restider och ekonomi visas aldrig. Länken gäller i 14 dagar om ni inte väljer annat (högst 90), kan återkallas, och ni ser när den har öppnats.
+
+Spec: 7.3. Page: /shortlists.
+
 ## 2026-12-23 — Added — Besiktning när ni flyttar in
 
 När ni har skrivit kontrakt kan ni gå igenom nya bostaden rum för rum och skriva upp skadorna som fanns från början.
