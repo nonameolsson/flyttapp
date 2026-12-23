@@ -115,6 +115,7 @@ export function cardItem(brief: ListingBrief): FeedItem | null {
 			size_m2: brief.size_m2,
 			rent_sek: brief.rent_sek,
 			available_from: brief.available_from,
+			available_to: null,
 			closes_at: null,
 			first_seen_at: '',
 			balcony: brief.balcony,

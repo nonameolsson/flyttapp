@@ -29,7 +29,12 @@ export type CountedListing = ScoringListing & {
 };
 
 /** The fields that hide homes, by the reason the score gives. */
-const LIMITS = { over_budget: 'rent_max', too_far: 'radius_km' } as const;
+const LIMITS = {
+	over_budget: 'rent_max',
+	too_far: 'radius_km',
+	second_hand: 'second_hand',
+	short_let: 'second_hand'
+} as const;
 
 export type Limit = (typeof LIMITS)[keyof typeof LIMITS];
 
@@ -43,21 +48,18 @@ export function countShown(
 	areas: { center: AreaCenter }[],
 	now = new Date()
 ): { shown: number; hiding: Limit | null } {
-	const hidden = { over_budget: 0, too_far: 0 };
+	const hidden: Record<Limit, number> = { rent_max: 0, radius_km: 0, second_hand: 0 };
 	for (const listing of listings) {
 		const reason = autoHidden(
 			listing.status,
 			scoreListing(listing, preferences, areas, now),
 			listing.position_looked_up
 		);
-		if (reason) hidden[reason] += 1;
+		if (reason) hidden[LIMITS[reason]] += 1;
 	}
-	const total = hidden.over_budget + hidden.too_far;
-	return {
-		shown: listings.length - total,
-		hiding:
-			total === 0 ? null : LIMITS[hidden.over_budget >= hidden.too_far ? 'over_budget' : 'too_far']
-	};
+	const total = hidden.rent_max + hidden.radius_km + hidden.second_hand;
+	const [most] = (Object.keys(hidden) as Limit[]).sort((a, b) => hidden[b] - hidden[a]);
+	return { shown: listings.length - total, hiding: total === 0 ? null : most };
 }
 
 /** Whether the move-in date is behind us; the score then counts it as today. */

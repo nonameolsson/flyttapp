@@ -1258,7 +1258,9 @@ a {
 		border-top: 1px solid var(--color-keyline);
 	}
 
-	.listing-dock button {
+	/* The queue home's main action is a link: it takes the same size as the buttons. */
+	.listing-dock button,
+	.listing-dock a.write {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
@@ -1269,12 +1271,17 @@ a {
 	}
 
 	.listing-dock form,
-	.listing-dock button {
+	.listing-dock button,
+	.listing-dock a.write {
 		margin: 0;
 	}
 
 	.listing-dock .write {
 		flex: 1;
+	}
+
+	.listing-dock a.write {
+		text-align: center;
 	}
 
 	:root:has(main :is(textarea, select, input:not([type='checkbox'], [type='radio'])):focus)
@@ -3268,6 +3275,14 @@ main:has(.tag-slot.swiping) {
 	letter-spacing: 0.12em;
 	text-transform: uppercase;
 	color: var(--color-muted);
+}
+
+.stub-label.stub-letting {
+	margin-top: 0.35rem;
+	/* "Andrahand" must fit the narrow stub. */
+	font-size: 0.65rem;
+	letter-spacing: 0.02em;
+	text-align: center;
 }
 
 .stub-score {

@@ -183,6 +183,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `municipalities`; their homes come through the Boio source (`viaBoio()`).
 - `src/lib/scoring.ts`: the score (spec 6). Pure, so the feed recomputes it
   in the browser when a slider moves.
+  Its hard filters (`hidden`) are rent, distance and the member's answer about
+  second-hand homes (`secondHandRuledOut()`), which also leaves them out of the
+  digest. Whoever loads listings to score needs `contract_type` and
+  `available_to`, `pending_alerts()` and `pending_digests()` included.
 - `src/lib/listings/feed.ts`: the feed's rules (spec 7.2): what counts as new,
   the order (homes that ended last, `hasEnded()`, also in `sortItems()`), the stamp,
   when a tag names the last application day (`closing()`) and the filters in the URL.

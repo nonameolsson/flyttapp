@@ -23,6 +23,8 @@ const preferences = {
 	rooms_min: 2,
 	rooms_max: 4,
 	target_move_in: null,
+	second_hand: 'yes',
+	second_hand_min_months: 12,
 	alert_threshold: 70
 } as UserPreferences;
 
@@ -46,6 +48,8 @@ function listing(id: string, rent: number): Listing {
 		build_year: null,
 		renovation_year: null,
 		available_from: null,
+		available_to: null,
+		contract_type: 'unknown',
 		first_seen_at: NOW.toISOString(),
 		sources: []
 	};
@@ -54,6 +58,18 @@ function listing(id: string, rent: number): Listing {
 const UUIDS = Array.from({ length: 6 }, (_, i) => `00000000-0000-4000-8000-00000000000${i + 1}`);
 
 describe('chooseDigest', () => {
+	it('neither counts nor marks a second-hand home the member ruled out', () => {
+		const listings = [
+			listing(UUIDS[0], 9000),
+			{ ...listing(UUIDS[1], 8000), contract_type: 'second_hand' as const }
+		];
+		const ruledOut = { ...preferences, second_hand: 'no' as const };
+		const digest = chooseDigest({ preferences: ruledOut, listings }, areas, NOW);
+		expect(digest.count).toBe(1);
+		expect(digest.ids).toEqual([UUIDS[0]]);
+		expect(chooseDigest({ preferences, listings }, areas, NOW).count).toBe(2);
+	});
+
 	it('counts every new listing and names the best few within the hard filters', () => {
 		const listings = [
 			listing(UUIDS[0], 9500),

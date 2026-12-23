@@ -31,6 +31,8 @@ const preferences = {
 	rooms_min: 2,
 	rooms_max: 4,
 	target_move_in: null,
+	second_hand: 'yes',
+	second_hand_min_months: 12,
 	commute_mode: 'driving',
 	commute_place_ids: [],
 	time_zone: 'Europe/Stockholm'

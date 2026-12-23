@@ -36,6 +36,7 @@ function home(id: string, over: Partial<CompareListing> = {}): CompareListing {
 		build_year: null,
 		renovation_year: null,
 		available_from: null,
+		available_to: null,
 		closes_at: null,
 		contract_type: 'first_hand',
 		first_seen_at: '2026-12-17T08:00:00Z',
@@ -90,7 +91,9 @@ const prefs = {
 	radius_km: 15,
 	rooms_min: 2,
 	rooms_max: 4,
-	target_move_in: null
+	target_move_in: null,
+	second_hand: 'yes' as const,
+	second_hand_min_months: 12
 };
 
 function input(over: Partial<CompareInput> = {}): CompareInput {
