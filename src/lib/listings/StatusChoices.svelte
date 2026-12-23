@@ -6,7 +6,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { keyboardPick } from '#lib/listings/keyboard-pick.ts';
 	import { statusLabel } from '#lib/listings/labels.ts';
-	import { listingChanges, setStatus, statusStep } from '#lib/listings/listing-changes.ts';
+	import { changeStatus, type StatusTold } from '#lib/listings/listing-changes.ts';
 	import {
 		instantToLocal,
 		parseStatusForm,
@@ -27,9 +27,22 @@
 		ondone?: () => void;
 		/** The page's own way to save, with its undo; else saved from here. */
 		submit?: SubmitFunction;
+		onchanged?: (told: StatusTold) => void;
+		onfailed?: () => void;
 	};
 
-	let { id, name, status, viewingAt, timeZone, pick = null, ondone, submit }: Props = $props();
+	let {
+		id,
+		name,
+		status,
+		viewingAt,
+		timeZone,
+		pick = null,
+		ondone,
+		submit,
+		onchanged,
+		onfailed
+	}: Props = $props();
 
 	// svelte-ignore state_referenced_locally
 	let picked = $state<ListingStatusName>(pick ?? status);
@@ -37,18 +50,12 @@
 
 	// The pick shows on the tag at once and the choices close; it is saved in
 	// the background.
-	const save: SubmitFunction = (input) => {
-		const failed = m.save_failed_for({ name });
-		return listingChanges.submit({
-			key: id,
-			change: (formData) => {
-				const change = parseStatusForm(formData, timeZone);
-				return change && setStatus(statusStep(change, null));
-			},
+	const save: SubmitFunction = (input) =>
+		changeStatus({ id, name, status, viewingAt }, (form) => parseStatusForm(form, timeZone), {
 			onstart: ondone,
-			failed: () => failed
+			onchanged,
+			onfailed
 		})(input);
-	};
 
 	let form = $state<HTMLFormElement>();
 	/** Reached with the arrow keys, and not saved until Enter or the next field. */

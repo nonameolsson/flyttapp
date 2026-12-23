@@ -1667,19 +1667,16 @@
 				class="stub"
 				aria-expanded={scoreOpen}
 				aria-controls="score-breakdown"
-				aria-label={result.missing.length > 0
-					? m.feed_score_button_missing({ score: result.score, count: result.missing.length })
-					: m.feed_score_button({ score: result.score })}
 				onclick={() => (scoreOpen = !scoreOpen)}
 			>
 				<span class="stub-label">{m.listing_box_score()}</span>
 				<span class="stub-score">{result.score}</span>
 				<!-- As on the feed: the stub opens the breakdown, and counts what is missing. -->
-				<span class="stub-why" aria-hidden="true">
+				<span class="stub-why">
 					{scoreOpen ? m.feed_score_close() : m.feed_score_why()}
 				</span>
 				{#if result.missing.length > 0}
-					<span class="stub-missing" aria-hidden="true">
+					<span class="stub-missing">
 						{m.listing_missing_short({ count: result.missing.length })}
 					</span>
 				{/if}
