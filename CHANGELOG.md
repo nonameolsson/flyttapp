@@ -8,9 +8,11 @@ Datumen är dagen funktionen kom till main.
 
 Sista ansökningsdagen står nu först på bostadens lapp, med en stämpel när det är tre dagar eller mindre kvar.
 
-Frågorna till hyresvärden läggs till i ditt meddelande med ett tryck, och du kan ta bort dem igen. Lappen säger också när hyran bara jämförs med en inkomst, när en visning saknar tid och hur länge en bostad med slutdatum hyrs ut. Bland stegen bockas bara de av som ni har gått igenom. I små telefoner täcker knapparna längst ner inte längre lappen, och på datorn följer Er ansökan med när du läser.
+Frågorna till hyresvärden läggs till i ditt meddelande med ett tryck, och du kan ta bort dem igen. Lappen säger också när hyran bara jämförs med en inkomst, när en visning saknar tid och hur länge en bostad med slutdatum hyrs ut. Bland stegen bockas bara de av som ni har gått igenom. I telefonen är Spara och Skriv till hyresvärden alltid framme, utan att täcka hyran, och på datorn följer Er ansökan med när du läser.
 
-Spec: 7.2, 7.3, 7.6.
+Saknas något i annonsen, till exempel deposition eller regler för husdjur, blir det en fråga du kan skicka med. Ett brev du har ändrat finns kvar på enheten i en vecka. Efter en visning frågar sidan om ni vill gå vidare.
+
+Spec: 7.2, 7.3, 7.6, 7.15.
 
 ## 2026-12-23 — Fixed — Knapparna täcker inte längre bostadens sida
 

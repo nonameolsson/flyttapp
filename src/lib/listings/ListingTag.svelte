@@ -11,6 +11,7 @@
 	import { navigating } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
+		distanceText,
 		factorLabel,
 		formatDay,
 		formatNumber,
@@ -513,9 +514,7 @@
 						{[
 							listing.area,
 							name === typeLabel[listing.type]() ? null : typeLabel[listing.type](),
-							result.distanceKm !== null && !hideDistance
-								? m.listing_distance({ km: formatNumber(result.distanceKm) })
-								: null
+							result.distanceKm !== null && !hideDistance ? distanceText(result.distanceKm) : null
 						]
 							.filter(Boolean)
 							.join(' · ')}

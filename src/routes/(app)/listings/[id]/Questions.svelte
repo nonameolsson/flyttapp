@@ -1,24 +1,24 @@
 <script lang="ts">
 	// What to ask the landlord before applying (spec 7.2): what the AI summary
 	// found unclear, each point with the listing's own words it rests on, and
-	// what they require when the app has not read it. One tap puts them in the
-	// letter.
+	// what the listing leaves out. One tap puts them in the letter.
 	import { m } from '#lib/paraglide/messages.js';
 	import { textLanguage } from '#lib/listings/language.ts';
 	import type { ShownSummary } from '#lib/listings/summary.ts';
+	import type { OwnQuestion } from '#lib/listings/questions.ts';
 	import type { Question } from '#lib/messages.ts';
 	import Fold from './Fold.svelte';
 
 	let {
 		flags = [],
-		income,
+		own,
 		listingLang,
 		open = $bindable(false),
 		onask
 	}: {
 		flags?: ShownSummary['flags'];
-		/** The question about income, when what the landlord requires is not known. */
-		income: { text: string; ask: Question } | null;
+		/** What the app itself asks, from what is missing. */
+		own: OwnQuestion[];
 		/** The language the listing itself is written in, for its quotes. */
 		listingLang: 'sv' | 'en';
 		open?: boolean;
@@ -26,7 +26,7 @@
 		onask: ((questions: Question[]) => void) | null;
 	} = $props();
 
-	let questions = $derived([...flags, ...(income ? [{ ...income, quote: null }] : [])]);
+	let questions = $derived([...flags, ...own.map((question) => ({ ...question, quote: null }))]);
 </script>
 
 {#if questions.length > 0}

@@ -171,6 +171,15 @@
 		padding-top: 0.75rem;
 	}
 
+	/* The detail starts under the row, not over its lower edge: the whole row closes it. */
+	details[open] summary {
+		margin-bottom: 0;
+	}
+
+	details[open] .detail {
+		padding-top: 0;
+	}
+
 	@media (hover: hover) {
 		summary:hover {
 			background: color-mix(in srgb, var(--color-keyline) 6%, transparent);

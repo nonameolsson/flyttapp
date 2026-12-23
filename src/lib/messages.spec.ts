@@ -7,6 +7,7 @@ import {
 	MESSAGE_MAX,
 	messageSubject,
 	parseSentForm,
+	dropKeptMessages,
 	expiresSoon,
 	parseChoiceForm,
 	parseStoredMessage,
@@ -181,6 +182,7 @@ describe('parseSentForm', () => {
 describe('parseStoredMessage', () => {
 	const known = { templateIds: ['default', 't2'], linkIds: ['l1'] };
 	const stored = {
+		at: Date.now(),
 		body: 'Hej!',
 		templateId: 't2',
 		language: 'en',
@@ -218,6 +220,33 @@ describe('parseStoredMessage', () => {
 		).toBeNull();
 	});
 
+	it('drops a letter after a week', () => {
+		const raw = JSON.stringify(stored);
+		const day = 24 * 60 * 60 * 1000;
+		expect(parseStoredMessage(raw, known, stored.at + 6 * day)).not.toBeNull();
+		expect(parseStoredMessage(raw, known, stored.at + 7 * day)).toBeNull();
+	});
+
+	it('clears old letters, or all of them at sign-out, and nothing else', () => {
+		const items = new Map([
+			[storedMessageKey('u', 'new'), JSON.stringify(stored)],
+			[storedMessageKey('u', 'old'), JSON.stringify({ ...stored, at: 0 })],
+			['theme', 'x']
+		]);
+		const storage = {
+			get length() {
+				return items.size;
+			},
+			key: (i: number) => [...items.keys()][i] ?? null,
+			getItem: (key: string) => items.get(key) ?? null,
+			removeItem: (key: string) => void items.delete(key)
+		};
+		dropKeptMessages(storage, 'old');
+		expect([...items.keys()]).toEqual([storedMessageKey('u', 'new'), 'theme']);
+		dropKeptMessages(storage, 'all');
+		expect([...items.keys()]).toEqual(['theme']);
+	});
+
 	const step = {
 		text: 'Min text',
 		templateId: 'default',
@@ -253,7 +282,7 @@ describe('parseStoredMessage', () => {
 	});
 
 	it('keys the storage by listing', () => {
-		expect(storedMessageKey('abc')).toBe('flyttapp:message:abc');
+		expect(storedMessageKey('u', 'abc')).toBe('flyttapp:message:u:abc');
 	});
 });
 

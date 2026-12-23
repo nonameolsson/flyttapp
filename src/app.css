@@ -3106,8 +3106,10 @@ main:has(.tag-slot.swiping) {
 	color: var(--color-shell-muted);
 }
 
+/* The scheme's own chevron is drawn for light stock. */
 .coupon.signed .stub-why::after {
-	display: none;
+	background: currentColor;
+	mask: var(--chevron) no-repeat center / contain;
 }
 
 @media (hover: hover) {

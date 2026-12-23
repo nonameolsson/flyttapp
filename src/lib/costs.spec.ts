@@ -280,6 +280,7 @@ describe('moveInCost', () => {
 		]);
 		expect(cost.total).toBe(8000);
 		expect(cost.refundable).toBe(0);
+		expect(cost.incomplete).toBe(true);
 	});
 
 	it('uses the deposit the listing states', () => {
@@ -291,6 +292,7 @@ describe('moveInCost', () => {
 		expect(months.lines[1]).toEqual({ item: 'deposit', amount: 16000, basis: 'stated', months: 2 });
 		expect(months.total).toBe(8300 + 16000);
 		expect(months.refundable).toBe(16000);
+		expect(months.incomplete).toBe(false);
 
 		const amount = moveInCost(
 			{ ...base, deposit: { kind: 'amount', amount: 10000 } },

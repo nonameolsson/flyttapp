@@ -76,6 +76,11 @@
 		max-width: 65ch;
 	}
 
+	p,
+	li {
+		text-wrap: pretty;
+	}
+
 	p {
 		margin: 0 0 0.6rem;
 	}
@@ -94,7 +99,7 @@
 	/* A row of its own, tall enough for a thumb. */
 	.policy {
 		display: block;
-		padding-block: 0.6rem;
+		padding-block: 0.75rem;
 		overflow-wrap: anywhere;
 	}
 

@@ -181,6 +181,21 @@ export function daysUntil(value: string, timeZone: string, now = new Date()): nu
 	);
 }
 
+/**
+ * How long a let is, in whole months: 1 February to 30 November is ten. Counted
+ * from today when it does not say when it starts; at least one.
+ */
+export function letMonths(from: string | null, to: string, now = new Date()): number {
+	const start = from ? new Date(from) : now;
+	const days = (Date.parse(to) - start.getTime()) / 86_400_000 + 1;
+	return Math.max(1, Math.round(days / 30.44));
+}
+
+/** "1,2 km från centrum". A distance that rounds to nothing is said in words. */
+export function distanceText(km: number): string {
+	return km < 0.1 ? m.listing_distance_centre() : m.listing_distance({ km: formatNumber(km) });
+}
+
 /** How far off a coming day is ("i dag", "om 7 dagar"), or null once it has passed. */
 export function formatUntil(value: string, timeZone: string, now = new Date()): string | null {
 	const days = daysUntil(value, timeZone, now);

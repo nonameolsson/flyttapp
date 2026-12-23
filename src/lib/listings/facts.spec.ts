@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { costAnswer, factsText, openingText, rulesInText } from './facts.ts';
+import { costAnswer, descriptionAnswer, factsText, openingText, rulesInText } from './facts.ts';
 
 const nothing = {
 	balcony: null,
@@ -47,11 +47,22 @@ describe('rulesInText', () => {
 		['No pets, non-smoking.', false, false],
 		['Pets are welcome.', true, null],
 		['Pets not allowed.', false, null],
+		['Husdjur efter överenskommelse.', 'agreed', null],
+		['Pets on request.', 'agreed', null],
 		['Inga problem med husdjur i kvarteret.', null, null],
 		['Ljus trea nära stranden.', null, null],
 		[null, null, null]
 	])('reads %j', (text, pets, smoking) => {
 		expect(rulesInText(text)).toEqual({ pets, smoking });
+	});
+});
+
+describe('descriptionAnswer', () => {
+	it('names what the text covers, else shows how it starts', () => {
+		expect(descriptionAnswer('Nytt kök och badrum. Tvättstuga i källaren.', 'sv')).toBe(
+			'Om kök, badrum, tvätt och förråd'
+		);
+		expect(descriptionAnswer('Ljus trea.', 'sv')).toBe('Ljus trea.');
 	});
 });
 

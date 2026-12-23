@@ -370,16 +370,19 @@ export function parseSentForm(form: FormData): ParsedSentMessage {
 }
 
 // ---------------------------------------------------------------------------
-// The composer's text, kept through a reload
+// The composer's text, kept on the device for a week
 // ---------------------------------------------------------------------------
 
 /**
- * What the composer keeps per listing in the browser's session storage, so a
- * member who leaves to paste the message at the source (and whose phone
- * reloads the app meanwhile) comes back to their own text and the "Did you
- * send it?" step. It never leaves the device.
+ * What the composer keeps per listing in the browser (localStorage), so a
+ * member who leaves to paste the message at the source, or finishes it
+ * tomorrow, comes back to their own text and the "Did you send it?" step. It
+ * never leaves the device, is dropped after a week and is cleared at sign-out
+ * (`dropKeptMessages()` on the login page).
  */
 export type StoredMessage = {
+	/** When the text was last changed, for how long it is kept. */
+	at: number;
 	body: string;
 	templateId: string;
 	language: Language;
@@ -418,9 +421,29 @@ export type StoredUndo = {
  * past the limit comes back to be shortened instead of being lost.
  */
 const STORED_MAX = MESSAGE_MAX * 4;
+const STORED_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const STORED_PREFIX = 'flyttapp:message:';
 
-export function storedMessageKey(listingId: string): string {
-	return `flyttapp:message:${listingId}`;
+/** Per member as well as per listing: two members may share a device. */
+export function storedMessageKey(userId: string, listingId: string): string {
+	return `${STORED_PREFIX}${userId}:${listingId}`;
+}
+
+/** Removes letters kept on this device: those past their week, or every one when signed out. */
+export function dropKeptMessages(
+	storage: Pick<Storage, 'length' | 'key' | 'getItem' | 'removeItem'>,
+	which: 'old' | 'all',
+	now = Date.now()
+): void {
+	const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
+	for (const key of keys) {
+		if (!key?.startsWith(STORED_PREFIX)) continue;
+		const kept =
+			which === 'old' &&
+			parseStoredMessage(storage.getItem(key), { templateIds: [], linkIds: [] }, now);
+		if (!kept) storage.removeItem(key);
+	}
 }
 
 /**
@@ -429,7 +452,8 @@ export function storedMessageKey(listingId: string): string {
  */
 export function parseStoredMessage(
 	raw: string | null,
-	known: { templateIds: string[]; linkIds: string[] }
+	known: { templateIds: string[]; linkIds: string[] },
+	now = Date.now()
 ): StoredMessage | null {
 	if (!raw) return null;
 	let value: unknown;
@@ -441,7 +465,9 @@ export function parseStoredMessage(
 	if (typeof value !== 'object' || value === null) return null;
 	const v = value as Record<string, unknown>;
 	if (typeof v.body !== 'string' || !v.body.trim() || v.body.length > STORED_MAX) return null;
+	if (typeof v.at !== 'number' || now - v.at >= STORED_DAYS * DAY_MS) return null;
 	return {
+		at: v.at,
 		body: v.body,
 		...storedChoices(v, known),
 		offered: v.offered === true,
