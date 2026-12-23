@@ -18,6 +18,8 @@ const prefs: ScoringPreferences = {
 	rooms_min: 2,
 	rooms_max: 3,
 	target_move_in: null,
+	second_hand: 'yes',
+	second_hand_min_months: 12,
 	weight_price: 5,
 	weight_size: 5,
 	weight_freshness: 5,
@@ -48,6 +50,8 @@ function home(overrides: Partial<CountedListing> = {}): CountedListing {
 		available_from: null,
 		first_seen_at: '2026-12-20T08:00:00Z',
 		condition: null,
+		contract_type: 'unknown',
+		available_to: null,
 		status: 'new',
 		...overrides
 	};
@@ -73,6 +77,14 @@ describe('countShown', () => {
 			home({ lat: 56, position_looked_up: true })
 		];
 		expect(countShown(homes, prefs, areas).shown).toBe(2);
+	});
+
+	it('leaves out second-hand homes the member ruled out, and says so', () => {
+		const homes = [home({ contract_type: 'second_hand' })];
+		expect(countShown(homes, { ...prefs, second_hand: 'no' }, areas)).toEqual({
+			shown: 0,
+			hiding: 'second_hand'
+		});
 	});
 
 	it('names the limit that hides the most', () => {

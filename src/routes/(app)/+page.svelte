@@ -8,6 +8,7 @@
 	import { page } from '$app/state';
 	import { homesAhead } from '#lib/instant/instant.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
 		factorHint,
 		factorLabel,
@@ -599,6 +600,17 @@
 	let hiddenCount = $derived(
 		filters.view === 'all' ? inView.filter(({ hidden }) => hidden).length : 0
 	);
+	// Which of the member's limits leave homes out, for the list that is empty of them.
+	let limitNames = $derived.by(() => {
+		const reasons = inView.flatMap(({ hidden }) => {
+			if (hidden === 'over_budget') return [m.feed_limit_rent()];
+			if (hidden === 'too_far') return [m.feed_limit_distance()];
+			return hidden ? [m.feed_limit_second_hand()] : [];
+		});
+		return new Intl.ListFormat(getLocale()).format(
+			reasons.filter((reason, i) => reasons.indexOf(reason) === i)
+		);
+	});
 	let newCount = $derived(withinLimits.filter(({ isNew }) => isNew).length);
 	let savedGroups = $derived(filters.view === 'saved' ? groupSaved(visible) : []);
 
@@ -634,12 +646,13 @@
 
 	/** Why the list is empty, without calling homes that are only set aside no match. */
 	let emptyText = $derived.by(() => {
-		if (hiddenCount > 0 || unstatedOutside > 0)
-			return hasQuery(query)
-				? m.feed_none_within_search()
-				: filtering
-					? m.feed_none_within()
-					: m.feed_none_within_plain();
+		if (hiddenCount > 0 || unstatedOutside > 0) {
+			if (hasQuery(query)) return m.feed_none_within_search();
+			if (filtering) return m.feed_none_within();
+			return hiddenCount > 0
+				? m.feed_all_outside_limits({ limits: limitNames })
+				: m.feed_none_within_plain();
+		}
 		if (unstated.length > 0)
 			return m.feed_none_stated({ count: unstated.length, fields: unstatedFields });
 		return hasQuery(query) ? m.feed_none_match_search() : m.feed_none_match();
@@ -2048,6 +2061,9 @@
 							</li>
 						{/if}
 					</ul>
+				{/if}
+				{#if hiddenCount > 0 && !filtering && !hasQuery(query)}
+					<p><a href={resolve('/(app)/search')}>{m.feed_change_wishes()}</a></p>
 				{/if}
 				{#if relaxations.length > 0}
 					<p class="muted small">{m.feed_search_relax()}</p>

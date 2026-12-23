@@ -2,6 +2,7 @@ import { formText as text } from '#lib/form.ts';
 import type {
 	DigestMode,
 	Language,
+	SecondHandWish,
 	StatusChangesMode,
 	UserPreferences
 } from '#lib/supabase/database.types.ts';
@@ -20,6 +21,18 @@ export type SearchInput = Pick<
 	| 'target_move_in'
 >;
 
+/**
+ * Whether second-hand homes count (spec 6). The setup wizard does not ask, so
+ * a form without the question changes nothing.
+ */
+export type SecondHandInput = Pick<UserPreferences, 'second_hand' | 'second_hand_min_months'>;
+
+export const SECOND_HAND_WISHES = [
+	'yes',
+	'no',
+	'min_months'
+] as const satisfies readonly SecondHandWish[];
+
 /** The alert and reminder settings a user sets under Settings > Notifications (spec 7.4, 7.7). */
 export type AlertInput = Pick<
 	UserPreferences,
@@ -35,7 +48,7 @@ export type AlertInput = Pick<
 >;
 
 /** Every field either of the two forms holds. */
-export type SettingsInput = SearchInput & AlertInput;
+export type SettingsInput = SearchInput & SecondHandInput & AlertInput;
 
 /**
  * Why a field was rejected: `invalid` (not a value in the allowed range) or
@@ -53,8 +66,8 @@ export type SettingsErrors = Partial<Record<keyof SettingsInput, SettingsProblem
 
 /** A field that is wrong does not hold back the others: `value` has those that can be saved. */
 export type ParsedSearch =
-	| { ok: true; value: SearchInput }
-	| { ok: false; errors: SettingsErrors; value: Partial<SearchInput> };
+	| { ok: true; value: SearchInput & Partial<SecondHandInput> }
+	| { ok: false; errors: SettingsErrors; value: Partial<SearchInput & SecondHandInput> };
 export type ParsedAlerts =
 	| { ok: true; value: AlertInput }
 	| { ok: false; errors: SettingsErrors; value: Partial<AlertInput> };
@@ -70,6 +83,7 @@ export const SETTINGS_LIMITS = {
 	over_budget_pct: { min: 0, max: 100 },
 	radius_km: { min: 0.5, max: 200 },
 	rooms: { min: 1, max: 20 },
+	second_hand_min_months: { min: 1, max: 24 },
 	alert_threshold: { min: 0, max: 100 },
 	display_name: { max: 100 }
 } as const;
@@ -169,7 +183,20 @@ export function parseSearchForm(form: FormData): ParsedSearch {
 	else if (rooms_min !== null && rooms_max < rooms_min) errors.rooms_max = 'below_min';
 	if (target_move_in === undefined) errors.target_move_in = 'invalid';
 
-	const value: SearchInput = {
+	const second: Partial<SecondHandInput> = {};
+	if (form.has('second_hand')) {
+		const answer = text(form, 'second_hand');
+		const wish = SECOND_HAND_WISHES.find((value) => value === answer);
+		const limits = SETTINGS_LIMITS.second_hand_min_months;
+		const months = integer(form, 'second_hand_min_months', limits.min, limits.max);
+		if (wish) second.second_hand = wish;
+		else errors.second_hand = 'invalid';
+		// Under another answer the number plays no part: a bad one is left as saved.
+		if (months !== null) second.second_hand_min_months = months;
+		else if (wish === 'min_months') errors.second_hand_min_months = 'invalid';
+	}
+
+	const value: SearchInput & Partial<SecondHandInput> = {
 		rent_min: rent_min!,
 		rent_max: rent_max!,
 		over_budget_pct: over_budget_pct!,
@@ -177,7 +204,8 @@ export function parseSearchForm(form: FormData): ParsedSearch {
 		radius_km: radius_km!,
 		rooms_min: rooms_min!,
 		rooms_max: rooms_max!,
-		target_move_in: target_move_in!
+		target_move_in: target_move_in!,
+		...second
 	};
 	if (Object.keys(errors).length === 0) return { ok: true, value };
 
@@ -190,6 +218,8 @@ export function parseSearchForm(form: FormData): ParsedSearch {
 	]) {
 		if (pair.some((field) => held.has(field))) pair.forEach((field) => held.add(field));
 	}
+	// "At least" saved without its number would count with an old one.
+	if (held.has('second_hand_min_months')) held.add('second_hand');
 	const valid = Object.entries(value).filter(([field]) => !held.has(field));
 	return { ok: false, errors, value: Object.fromEntries(valid) };
 }

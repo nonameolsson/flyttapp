@@ -1,6 +1,7 @@
 import type { SubmitFunction } from '$app/forms';
 import { m } from '#lib/paraglide/messages.js';
 import { Optimistic } from '#lib/optimistic/optimistic.svelte.ts';
+import type { StatusInput } from '#lib/listings/status.ts';
 import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 
 /**
@@ -16,6 +17,8 @@ type StatusRow = {
 	viewing_at: string | null;
 	changed_by: string | null;
 	changed_at: string;
+	/** Whose queue place an application used (spec 7.14). */
+	queue_place_of?: string | null;
 };
 
 export type ListingState = {
@@ -30,6 +33,16 @@ export const listingChanges = new Optimistic<ListingState>();
 /** A listing's last application day (YYYY-MM-DD), by listing id. */
 export const lastDayChanges = new Optimistic<string | null>();
 
+/** A home's position, as a member removes a wrong looked-up one or takes it back (spec 7.8). */
+export type ListingPosition = {
+	lat: number | null;
+	lng: number | null;
+	position_looked_up: boolean;
+	position_rejected_at: string | null;
+};
+
+export const positionChanges = new Optimistic<ListingPosition>();
+
 /** One status change: its row until the server's is loaded, and what an undo goes back to. */
 export type StatusStep = {
 	row: StatusRow;
@@ -39,10 +52,7 @@ export type StatusStep = {
 
 let count = 0;
 
-export function statusStep(
-	change: { status: ListingStatusName; viewing_at: string | null },
-	by: string | null
-): StatusStep {
+export function statusStep(change: StatusInput, by: string | null): StatusStep {
 	return {
 		row: {
 			id: `unsaved-${++count}`,
@@ -74,6 +84,19 @@ export function undoStatus(
 		...state,
 		status: before,
 		history: state.history.filter((row) => !isStep(row, step))
+	});
+}
+
+/** Corrects whose queue place the application `id` used (spec 7.14). */
+export function setQueuePlace(
+	id: string,
+	member: string | null
+): (state: ListingState) => ListingState {
+	const fix = (row: StatusRow) => (row.id === id ? { ...row, queue_place_of: member } : row);
+	return (state) => ({
+		...state,
+		status: state.status && fix(state.status),
+		history: state.history.map(fix)
 	});
 }
 

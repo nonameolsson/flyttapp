@@ -12,6 +12,38 @@ Den har rummen med anteckningar och bilder, mätarställningar, antal nycklar oc
 
 Spec: 7.19.
 
+## 2026-12-23 — Improved — Anmäl intresse på köbostäder
+
+En bostad som fördelas efter kötid har nu knappen Anmäl intresse, som öppnar annonsen hos hyresvärden.
+
+Står båda i hyresvärdens kö visar bostaden vem som har väntat längst. Efteråt frågar appen om ni anmälde er och vems köplats ni använde. Svaret sätter status Sökt och går att ändra eller ångra. Brevet och PDF:en finns kvar längre ner. Hur ny annonsen är räknas inte längre in i poängen för de här bostäderna.
+
+Spec: 6, 7.3, 7.14.
+
+## 2026-12-23 — Added — Hur bostaden hyrs ut
+
+Varje bostad visar nu om den går efter kötid, hyrs ut i andra hand eller om det inte är känt.
+
+Etiketten i flödet säger det kort, och på bostadens sida förklarar raden Hur den hyrs ut vad det betyder. För Simrishamns Bostäder, MKB och Stångåstaden finns en länk till köns regler. För andra hyresvärdar säger appen att den inte vet, och gissar aldrig från annonstexten. Poängen ändras inte.
+
+Spec: 7.2, 7.10, 5.
+
+## 2026-12-23 — Added — Välj om andrahand räknas
+
+Du kan nu välja bort bostäder i andrahand, helt eller när uthyrningen är för kort för dig.
+
+Under Sökning > Önskemål svarar du Ja, alla, Nej eller Bara om minst ett visst antal månader. En bostad som valet utesluter visas inte i din lista och ger dig varken notis eller plats i sammanfattningen, medan den andra i hushållet har sitt eget val. Bostäder ni har sparat ligger kvar. En annons som inte anger kontraktstyp, eller inget slutdatum, räknas alltid. Listan och bostadens sida visar när en andrahandsbostad hyrs ut och hur många månader det är, eller att slutdatumet saknas.
+
+Spec: 6, 7.4. PR: #271. Page: /search.
+
+## 2026-12-23 — Added — Ta bort ett läge som inte stämmer
+
+Har appen uppskattat en bostads läge från adressen och det hamnat fel kan du ta bort läget under kartan på bostadens sida.
+
+Då försvinner läget, restiderna och Om området för den bostaden, och det uppskattas inte igen. Ångrar du dig väljer du Ta tillbaka läget. Ger källan senare ett eget läge används det.
+
+Spec: 5, 7.8.
+
 ## 2026-12-23 — Added — Dela en lista med bostäder
 
 Välj bostäder under Sparade och skicka dem som en länk till någon utanför hushållet, till exempel en förälder eller vän.
