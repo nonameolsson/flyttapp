@@ -2,17 +2,19 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
-	import { beforeNavigate } from '$app/navigation';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import { kept, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import DeviceState from '#lib/push/DeviceState.svelte';
+	import { saveOnLeaving } from '#lib/autosave/leaving.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
+	import { slipSize } from '#lib/autosave/slip-size.ts';
 	import {
 		DIGEST_MODES,
 		REMINDER_DAY_OPTIONS,
 		REMINDER_HOUR_OPTIONS,
 		STATUS_CHANGES_MODES,
+		parseAlertForm,
 		type AlertInput,
 		type SettingsErrors
 	} from '#lib/preferences.ts';
@@ -118,13 +120,8 @@
 
 	onMount(read);
 
-	// Leaving with a field the server refused would lose it: ask first.
-	beforeNavigate((navigation) => {
-		if (save.status !== 'invalid' && save.status !== 'failed') return;
-		// Closing the tab or a full page load: the browser asks on its own.
-		if (navigation.type === 'leave') return navigation.cancel();
-		if (!confirm(m.settings_leave_confirm())) navigation.cancel();
-	});
+	saveOnLeaving(save, (fields) => !parseAlertForm(fields).ok);
+
 	// --- Readback figures (spec 6: the price cutoff is rent_max plus the allowance) ---
 
 	function whole(raw: string | undefined): number | null {
@@ -520,9 +517,14 @@
 	</section>
 
 	<!-- Saving needs no button: the slip comes into view while a save runs or needs a fix. -->
-	<div class="save-bar" class:floating={saveInView} class:resting={save.status === 'idle'}>
+	<div
+		class="save-bar"
+		class:floating={saveInView}
+		class:resting={save.status === 'idle'}
+		{@attach slipSize}
+	>
 		{#if invalidFields.length}
-			<div class="warning save-errors" role="alert">
+			<div class="save-errors" role="alert">
 				<p>{m.settings_invalid_rest()}</p>
 				<ul>
 					{#each invalidFields as name (name)}
