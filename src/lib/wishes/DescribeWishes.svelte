@@ -12,6 +12,7 @@
 	import { factorLabel, formatDate, formatNumber, formatRent } from '#lib/listings/labels.ts';
 	import type { SearchInput, WeightField, Weights } from '#lib/preferences.ts';
 	import type { Factor } from '#lib/scoring.ts';
+	import { undoOf } from './wishes.ts';
 	import {
 		DESCRIBED_SEARCH_ORDER,
 		MAX_DESCRIPTION_CHARS,
@@ -44,10 +45,14 @@
 	let proposal = $state<DescribedWishes | null>(null);
 	let applied = $state(false);
 	let undone = $state(false);
-	/** What the used proposal replaced. */
-	let previous = $state<DescribedWishes | null>(null);
-	/** The wishes and weights when the proposal came. */
-	let now = $state<{ search: SearchInput; weights: Weights } | null>(null);
+	/** The used proposal, and what it replaced. */
+	let used = $state<{ proposal: DescribedWishes; previous: DescribedWishes } | null>(null);
+	/** Whether something changed after the proposal was used was left as it is by the undo. */
+	let keptLater = $state(false);
+	/** The wishes and weights as they are, also after a change while the proposal is open. */
+	let now = $derived(proposal || used ? (before?.() ?? null) : null);
+	/** What an undo would put back: not what the member has changed since. */
+	let undoable = $derived(used && now ? undoOf(used.proposal, used.previous, now) : null);
 
 	let submitButton: HTMLButtonElement | undefined = $state();
 	let outcome: HTMLParagraphElement | undefined = $state();
@@ -138,8 +143,10 @@
 	// The pressed button goes away with the proposal: the keyboard goes on to what took its place.
 	async function apply() {
 		if (!proposal) return;
-		previous = replacedBy(proposal);
-		await onapply(proposal);
+		const previous = replacedBy(proposal);
+		const suggested = proposal;
+		await onapply(suggested);
+		used = previous && { proposal: suggested, previous };
 		applied = true;
 		undone = false;
 		proposal = null;
@@ -148,9 +155,11 @@
 	}
 
 	async function undo() {
-		if (!previous) return;
-		await onapply(previous);
-		previous = null;
+		if (!undoable) return;
+		const { kept, ...earlier } = undoable;
+		await onapply(earlier);
+		keptLater = kept;
+		used = null;
 		applied = false;
 		undone = true;
 		await tick();
@@ -192,10 +201,10 @@
 				error = null;
 				applied = false;
 				undone = false;
+				used = null;
 				return ({ result }) => {
 					busy = false;
 					if (result.type === 'success' && result.data?.described) {
-						now = before?.() ?? null;
 						proposal = result.data.described as DescribedWishes;
 					} else if (result.type === 'failure') {
 						proposal = null;
@@ -240,7 +249,7 @@
 									<dt>{row.label}</dt>
 									<dd class="figure">
 										{#if row.earlier !== null}
-											<span class="earlier">{row.earlier}</span>
+											<span class="earlier" aria-live="off">{row.earlier}</span>
 											<span aria-hidden="true">→</span>
 											<span class="visually-hidden">{m.wishes_describe_becomes()}</span>
 										{/if}
@@ -279,12 +288,14 @@
 			{:else if applied || undone}
 				<p class="success" role="status" tabindex="-1" bind:this={outcome}>
 					{undone
-						? m.wishes_describe_undone()
+						? keptLater
+							? m.wishes_describe_undone_kept()
+							: m.wishes_describe_undone()
 						: mode === 'save'
 							? m.wishes_describe_applied_save()
 							: m.wishes_describe_applied_fill()}
 				</p>
-				{#if previous}
+				{#if undoable}
 					<button type="button" class="secondary" onclick={undo}>{m.feed_undo()}</button>
 				{/if}
 			{/if}

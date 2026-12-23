@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { ScoringPreferences } from '#lib/scoring.ts';
-import { moveInPassed, pairOf, shownCount, type CountedListing } from './wishes.ts';
+import {
+	moveInPassed,
+	pairOf,
+	shownCount,
+	undoOf,
+	unsentWeights,
+	type CountedListing
+} from './wishes.ts';
 
 const prefs: ScoringPreferences = {
 	rent_min: 5000,
@@ -80,4 +87,53 @@ it('knows which range a field belongs to', () => {
 	expect(pairOf('rooms_min')).toBe('rooms');
 	expect(pairOf('radius_km')).toBeNull();
 	expect(pairOf(undefined)).toBeNull();
+});
+
+describe('unsentWeights', () => {
+	it('keeps weights that came after the save was sent', () => {
+		expect(unsentWeights({ weight_outdoor: 7 }, {})).toEqual({ weight_outdoor: 7 });
+	});
+
+	it('drops the ones the save carried, unless they changed meanwhile', () => {
+		const sent = { weight_outdoor: 7, weight_distance: 5 };
+		expect(unsentWeights(sent, sent)).toEqual({});
+		expect(unsentWeights({ weight_outdoor: 4, weight_distance: 5 }, sent)).toEqual({
+			weight_outdoor: 4
+		});
+	});
+});
+
+describe('undoOf', () => {
+	const proposal = { search: { rent_max: 9000, rooms_min: 2 }, weights: { weight_outdoor: 7 } };
+	const previous = { search: { rent_max: 11000, rooms_min: 2 }, weights: { weight_outdoor: 4 } };
+	const undo = (search: object, weights: object = {}) =>
+		undoOf(
+			{ ...proposal, unused: [] },
+			{ ...previous, unused: [] },
+			{
+				search: { ...prefs, rent_max: 9000, rooms_min: 2, ...search },
+				weights: { ...prefs, weight_outdoor: 7, ...weights }
+			}
+		);
+
+	it('puts back what the proposal changed', () => {
+		expect(undo({})).toEqual({
+			search: { rent_max: 11000 },
+			weights: { weight_outdoor: 4 },
+			unused: [],
+			kept: false
+		});
+	});
+
+	it('leaves what the member changed afterwards', () => {
+		expect(undo({ rent_max: 9500 })).toMatchObject({
+			search: {},
+			weights: { weight_outdoor: 4 },
+			kept: true
+		});
+	});
+
+	it('is nothing when everything was changed afterwards', () => {
+		expect(undo({ rent_max: 9500 }, { weight_outdoor: 6 })).toBeNull();
+	});
 });

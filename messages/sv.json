@@ -1507,6 +1507,7 @@
 	"wishes_describe_none": "inget",
 	"wishes_describe_becomes": "blir",
 	"wishes_describe_undone": "Förslaget är ångrat. Dina tidigare önskemål och vikter gäller igen.",
+	"wishes_describe_undone_kept": "Förslaget är ångrat. Det du ändrade själv efteråt är kvar.",
 	"search_radius_areas": "Räknas från centrum i den närmaste av {areas}.",
 	"search_change_areas": "Ändra sökområden",
 	"settings_nav_alerts": "Notiser",

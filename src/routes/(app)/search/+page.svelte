@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { onMount, tick, type Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { beforeNavigate } from '$app/navigation';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatNumber, formatRent } from '#lib/listings/labels.ts';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
+	import { slipSize } from '#lib/autosave/slip-size.ts';
 	import { refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import {
 		parseSearchForm,
@@ -18,11 +19,12 @@
 	} from '#lib/preferences.ts';
 	import { todayIn } from '#lib/queues.ts';
 	import DescribeWishes from '#lib/wishes/DescribeWishes.svelte';
-	import { formValue, type DescribedWishes } from '#lib/wishes/describe.ts';
+	import { formValue, parseWeightOverrides, type DescribedWishes } from '#lib/wishes/describe.ts';
 	import {
 		moveInPassed,
 		pairOf,
 		shownCount,
+		unsentWeights,
 		WISH_PAIRS,
 		type WishPair
 	} from '#lib/wishes/wishes.ts';
@@ -47,15 +49,23 @@
 		refresh: false,
 		onResult: (result) => {
 			// Weights from a description go with one save; after it they are the saved
-			// ones, also when a field beside them was refused.
+			// ones, also when a field beside them was refused. The save answered may
+			// have left before they came: then they go with the next one.
 			if (result.type === 'success' || (result.type === 'failure' && result.status < 500)) {
-				describedWeights = {};
+				describedWeights = unsentWeights(describedWeights, sentWeights);
 			}
 		}
 	});
 
+	const submit: SubmitFunction = (input) => {
+		sentWeights = parseWeightOverrides(input.formData) ?? {};
+		return save.submit(input);
+	};
+
 	/** Weights from a used description proposal, sent with the next save (issue #158). */
 	let describedWeights = $state<Partial<Weights>>({});
+	/** The weights that went with the save that is running. */
+	let sentWeights: Partial<Weights> = {};
 	/** Weights from proposals used in this visit, over the ones the page came with. */
 	let usedWeights = $state<Partial<Weights>>({});
 
@@ -267,6 +277,8 @@
 		unitName?: string;
 		inputmode?: 'numeric' | 'decimal';
 		type?: 'text' | 'date';
+		/** The id of a note that stands elsewhere, about both ends of a range. */
+		note?: string;
 	},
 	hint?: Snippet
 )}
@@ -288,8 +300,9 @@
 				class:has-unit={options.unit}
 				defaultValue={value(name, stored)}
 				aria-invalid={problem ? true : undefined}
-				aria-describedby={[problem && `e-${name}`, hint && `h-${name}`].filter(Boolean).join(' ') ||
-					undefined}
+				aria-describedby={[problem && `e-${name}`, hint && `h-${name}`, options.note]
+					.filter(Boolean)
+					.join(' ') || undefined}
 				form={FORM_ID}
 			/>
 			{#if options.unit}<span class="unit" aria-hidden="true">{options.unit}</span>{/if}
@@ -342,7 +355,7 @@
 		action="?/save"
 		novalidate
 		bind:this={sheet}
-		use:enhance={save.submit}
+		use:enhance={submit}
 		{@attach save.form}
 	>
 		{#each Object.entries(describedWeights) as [name, weight] (name)}
@@ -357,7 +370,8 @@
 				{@render field('rent_min', prefs.rent_min, {
 					unit: m.unit_sek(),
 					unitName: m.unit_sek_month(),
-					inputmode: 'numeric'
+					inputmode: 'numeric',
+					note: 'h-rent'
 				})}
 				{@render field('rent_max', prefs.rent_max, {
 					unit: m.unit_sek(),
@@ -365,7 +379,7 @@
 					inputmode: 'numeric'
 				})}
 			</div>
-			<p class="hint">{m.wishes_rent_min_note()}</p>
+			<p class="hint" id="h-rent">{m.wishes_rent_min_note()}</p>
 		</div>
 		{@render field(
 			'over_budget_pct',
@@ -390,10 +404,10 @@
 		<h2>{m.wishes_rest_title()}</h2>
 		<div class="field">
 			<div class="pair">
-				{@render field('rooms_min', prefs.rooms_min, { inputmode: 'numeric' })}
-				{@render field('rooms_max', prefs.rooms_max, { inputmode: 'numeric' })}
+				{@render field('rooms_min', prefs.rooms_min, { inputmode: 'numeric', note: 'h-rooms' })}
+				{@render field('rooms_max', prefs.rooms_max, { inputmode: 'numeric', note: 'h-rooms' })}
 			</div>
-			<p class="hint">{m.wishes_rooms_note()}</p>
+			<p class="hint" id="h-rooms">{m.wishes_rooms_note()}</p>
 		</div>
 		{@render field(
 			'radius_km',
@@ -420,7 +434,7 @@
 	</section>
 
 	<!-- Saving needs no button: the slip comes into view while a save runs or needs a fix. -->
-	<div class="save-bar" class:floating={saveInView}>
+	<div class="save-bar" class:floating={saveInView} {@attach slipSize}>
 		{#if invalidFields.length}
 			<div class="warning save-errors" role="alert">
 				<p>{m.settings_invalid_rest()}</p>
@@ -488,5 +502,18 @@
 	.unit-input.short-unit .unit {
 		position: absolute;
 		transform: translateY(-50%);
+	}
+
+	/* Except with large text on a small phone: there the unit goes under the figure. */
+	@container unit-input (max-width: 7rem) {
+		.short-unit input.has-unit,
+		.short-unit input.has-unit[aria-invalid='true'] {
+			padding-right: 0.65rem;
+		}
+
+		.unit-input.short-unit .unit {
+			position: static;
+			transform: none;
+		}
 	}
 </style>

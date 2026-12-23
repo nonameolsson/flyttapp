@@ -8,6 +8,7 @@
 	import { kept, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import DeviceState from '#lib/push/DeviceState.svelte';
 	import SaveState from '#lib/autosave/SaveState.svelte';
+	import { slipSize } from '#lib/autosave/slip-size.ts';
 	import {
 		DIGEST_MODES,
 		REMINDER_DAY_OPTIONS,
@@ -520,7 +521,12 @@
 	</section>
 
 	<!-- Saving needs no button: the slip comes into view while a save runs or needs a fix. -->
-	<div class="save-bar" class:floating={saveInView} class:resting={save.status === 'idle'}>
+	<div
+		class="save-bar"
+		class:floating={saveInView}
+		class:resting={save.status === 'idle'}
+		{@attach slipSize}
+	>
 		{#if invalidFields.length}
 			<div class="warning save-errors" role="alert">
 				<p>{m.settings_invalid_rest()}</p>
