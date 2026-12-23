@@ -339,7 +339,7 @@
 					<label class="checkbox">
 						<input
 							type="radio"
-							id={option === 'yes' ? 'f-second_hand' : undefined}
+							id={value('second_hand', prefs.second_hand) === option ? 'f-second_hand' : undefined}
 							name="second_hand"
 							value={option}
 							form={FORM_ID}
@@ -377,9 +377,7 @@
 					{errorText('second_hand_min_months', errors.second_hand_min_months)}
 				</p>
 			{/if}
-			{#if secondHandReadback}
-				<p class="readback">{secondHandReadback}</p>
-			{/if}
+			<p class="readback" aria-live="polite">{secondHandReadback}</p>
 		</fieldset>
 		<p class="muted small">{m.settings_hidden_note()}</p>
 	</section>
@@ -441,14 +439,17 @@
 		margin-inline-start: 0;
 	}
 
-	/* Two digits and a short unit fit side by side in less than other figures need. */
-	.months input.has-unit {
-		padding-right: 3rem;
-	}
+	/* Two digits and a short unit fit side by side in less than other figures
+	   need. Narrower still (large text), the unit goes under, as elsewhere. */
+	@container unit-input (min-width: 6rem) {
+		.months input.has-unit {
+			padding-right: 3rem;
+		}
 
-	.months .unit {
-		position: absolute;
-		transform: translateY(-50%);
+		.months .unit {
+			position: absolute;
+			transform: translateY(-50%);
+		}
 	}
 
 	/* A number under another answer does not count, and looks it. */
