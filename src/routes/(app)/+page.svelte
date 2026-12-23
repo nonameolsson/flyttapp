@@ -1719,7 +1719,24 @@
 					</button>
 				</p>
 			{:else}
-				<p>{hasQuery(query) ? m.feed_none_match_search() : m.feed_none_match()}</p>
+				<!-- Every home is outside the member's limits: say so, and keep a way to them. -->
+				{@const onlyLimits = hiddenCount > 0 && !filters.showHidden}
+				<p>
+					{#if hasQuery(query)}
+						{m.feed_none_match_search()}
+					{:else if onlyLimits && !filtering}
+						{m.feed_all_outside_limits()}
+					{:else}
+						{m.feed_none_match()}
+					{/if}
+				</p>
+				{#if onlyLimits}
+					<p>
+						<button type="button" class="secondary" onclick={() => (filters.showHidden = true)}>
+							{m.feed_limits_show({ count: hiddenCount })}
+						</button>
+					</p>
+				{/if}
 				{#if relaxations.length > 0}
 					<p class="muted small">{m.feed_search_relax()}</p>
 					<ul class="relaxations">
