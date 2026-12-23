@@ -1,3 +1,11 @@
+/* Until the condensed font is here, Arial at its width, so that rows of tabs and
+   labels break where they will and the page does not jump when it arrives. */
+@font-face {
+	font-family: 'Barlow Condensed Stand-in';
+	src: local('Arial Bold'), local('Arial-BoldMT'), local('Arial'), local('Roboto');
+	size-adjust: 67.5%;
+}
+
 /* Fonts, self-hosted: Barlow (body), Barlow Condensed (labels, headings), Courier Prime (carbon numerals) */
 @font-face {
 	font-family: 'Barlow';
@@ -126,7 +134,7 @@
 	   html[data-theme] comes from the theme cookie (src/lib/theme/theme.ts). */
 	--radius: 3px;
 	--font-body: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
-	--font-label: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+	--font-label: 'Barlow Condensed', 'Barlow Condensed Stand-in', 'Arial Narrow', sans-serif;
 	--font-carbon: 'Courier Prime', 'Courier New', monospace;
 	color-scheme: light dark;
 	font-family: var(--font-body);
@@ -1692,7 +1700,7 @@ li {
    buttons, and the order is in the sheet with the weights. The list's header
    is then only there when it says something the views do not. */
 .sheet-order,
-.count-order {
+.feed-count button.order-open {
 	display: none;
 }
 
@@ -1711,8 +1719,27 @@ li {
 		display: block;
 	}
 
-	.count-order {
-		display: inline;
+	.feed-count button.order-open {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+	}
+
+	.order-open::before {
+		content: '';
+		order: 1;
+		width: 0.6rem;
+		height: 0.6rem;
+		background: var(--chevron) no-repeat center / contain;
+	}
+
+	/* The tab above has the same number, and the link beside it the difference. */
+	.feed-count .count-text.told-by-tab {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
 	}
 
 	.feed-count .sort {
@@ -2082,17 +2109,21 @@ label.slider .muted {
 	flex: 1;
 }
 
-/* The list's header: Nya and the order as chips, the count at the end */
+/* The list's header, one row: Nya and the order as chips, what the list leaves
+   out, and the count at the end */
 .feed-count {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.4rem;
-	margin: 0 0 0.35rem;
+	gap: 0.4rem 0.75rem;
+	margin: 0 0 0.5rem;
+	/* A chip's height from the start: what is new is known only in the browser */
+	min-height: 2.5rem;
 }
 
+.feed-count,
 .feed-count .count-text,
-.feed-meta {
+.fetched {
 	font-family: var(--font-label);
 	font-weight: 700;
 	letter-spacing: 0.08em;
@@ -2106,18 +2137,16 @@ label.slider .muted {
 }
 
 /* The toggles' tap area reaches past the short line they sit in */
-.feed-meta button.link.count-toggle::after {
+.feed-count button.link.count-toggle::after {
 	content: '';
 	position: absolute;
 	inset: -0.5rem -0.25rem;
 }
 
-.feed-meta {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0 0.75rem;
-	margin: 0 0 0.5rem;
+/* How fresh the list is, after it: the first homes come sooner */
+.fetched {
+	margin: 0.75rem 0 0;
+	text-align: center;
 }
 
 /* A keyboard's shortcuts, shown where there is one */
@@ -2199,6 +2228,8 @@ label.slider .muted {
 /* The views are tabs: the chosen one is underlined in the text colour. */
 .feed-views {
 	display: flex;
+	/* With large text the tabs take the rows they need. */
+	flex-wrap: wrap;
 	min-width: 0;
 	margin: 0;
 	border-bottom: 1px solid var(--color-border);
@@ -2250,12 +2281,14 @@ label.slider .muted {
 	letter-spacing: 0;
 }
 
-/* The views and Lista / Karta share one row */
+/* The views and Lista / Karta share one row while both fit: many homes and large
+   text both make them wider, so what they need decides, not the screen's width */
 .feed-bar {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: end;
 	justify-content: space-between;
-	gap: 0.5rem;
+	gap: 0.25rem 0.5rem;
 	margin: 0 0 0.6rem;
 }
 
@@ -2264,18 +2297,26 @@ label.slider .muted {
 }
 
 .feed-bar .feed-layouts {
-	flex: none;
+	flex: 0 1 auto;
 }
 
-/* On the narrowest phones the tabs and the switch keep one row by tightening */
-@media (max-width: 22rem) {
+/* On a phone the views need little beside their words, and share out what is left */
+@media (max-width: 27rem) {
 	.feed-views button {
-		padding-inline: 0.4rem;
-		font-size: 0.85rem;
+		justify-content: center;
+		padding-inline: 0.35rem;
 	}
 
-	.feed-bar .feed-layouts button {
-		padding-inline: 0.35rem;
+	.feed-views:not(.feed-layouts) button {
+		flex: 1 1 auto;
+	}
+}
+
+@media (max-width: 23rem) {
+	.feed-views button {
+		padding-inline: 0.3rem;
+		font-size: 0.85rem;
+		letter-spacing: 0.04em;
 	}
 }
 
@@ -2314,11 +2355,11 @@ label.slider .muted {
 	flex: none;
 }
 
-/* How many weights differ from the defaults */
+/* How many of the sheet's filters are on */
 .tools-badge {
 	min-width: 1.15rem;
 	padding: 0 0.25rem;
-	border-radius: 0.6rem;
+	border-radius: var(--radius);
 	background: var(--color-text);
 	color: var(--color-surface);
 	font-family: var(--font-carbon);
@@ -2527,6 +2568,11 @@ button.link.search-edit {
 	list-style: none;
 }
 
+.weights-changed {
+	font-weight: 400;
+	color: var(--color-muted);
+}
+
 .weights-sorted {
 	color: var(--color-text);
 }
@@ -2702,10 +2748,56 @@ button.link.search-clear {
 	gap: 0.5rem;
 	margin: 0 0 0.45rem;
 	padding-bottom: 0.25rem;
-	font-size: 1rem;
-	letter-spacing: 0.1em;
-	color: var(--color-muted);
+	/* Above the names under it */
+	font-size: 1.35rem;
+	letter-spacing: 0.06em;
 	border-bottom: 1px dashed var(--color-keyline);
+	scroll-margin-top: 4rem;
+}
+
+.group-title:focus:not(:focus-visible) {
+	outline: none;
+}
+
+/* The groups in Saved, in one row that scrolls sideways when they are many */
+.group-jumps {
+	display: flex;
+	gap: 0.4rem;
+	margin: 0 0 0.6rem;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.group-jumps .chip {
+	flex: none;
+	letter-spacing: 0.04em;
+}
+
+@media (min-width: 64rem) {
+	/* Groups of one home share a row. */
+	.saved-groups {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 1.25rem 0.5rem;
+	}
+
+	/* All groups are in view at once, or nearly. */
+	.group-jumps {
+		display: none;
+	}
+
+	.saved-groups .saved-group {
+		grid-column: 1 / -1;
+		margin: 0;
+	}
+
+	.saved-groups .saved-group.single {
+		grid-column: auto;
+	}
+
+	.saved-groups .single .listings {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }
 
 .group-title .view-count {
@@ -2713,7 +2805,7 @@ button.link.search-clear {
 }
 
 /* The count line's actions are links in the same caps */
-.feed-meta button.link.count-toggle {
+.feed-count button.link.count-toggle {
 	position: relative;
 	min-height: 1.75rem;
 	font: inherit;
@@ -2722,12 +2814,6 @@ button.link.search-clear {
 	color: var(--color-text);
 	text-decoration: underline;
 	text-underline-offset: 0.2em;
-}
-
-@media (min-width: 40rem) {
-	.feed-meta .fetched {
-		margin-left: auto;
-	}
 }
 
 /* Undo after save or hide: at the bottom of the screen, wherever the tag was */
@@ -2810,18 +2896,30 @@ button.link.search-clear {
 	gap: 0.5rem;
 }
 
+.listings,
+.map-selected {
+	/* Never wider than the page, whatever a tag holds */
+	grid-template-columns: minmax(0, 1fr);
+}
+
+/* The homes that are not built yet, in a tag's usual height and gap */
+.homes-to-build {
+	height: calc(var(--homes) * 15.5rem - 0.5rem);
+}
+
 /* A long feed renders only the tags near the screen. The mask already clips
    each tag to its shape, so the containment clips nothing more; the size is
    remembered once a tag has been drawn. */
 .listings .coupon {
 	content-visibility: auto;
-	contain-intrinsic-size: auto 17rem;
+	contain-intrinsic-size: auto 15rem;
 }
 
 /* The tag's place in the list. The tag can be swiped out of it on a touch
    screen (src/lib/listings/swipe.ts); scrolling and pinching stay the browser's. */
 .tag-slot {
 	position: relative;
+	container: tag / inline-size;
 }
 
 /* The rest of a tag, under the score, name and facts of the map's sheet. */
@@ -2945,7 +3043,9 @@ main:has(.tag-slot.swiping) {
 	--cut: 0.95rem; /* 45° corner cut, measured from the corner along the diagonal */
 	--hole: 0.36rem;
 	--hole-x: 0.95rem;
-	--hole-y: 50%;
+	/* Level with the score, which stands at the top so that it is found at the same
+	   place on every tag and stays put when the tag grows. */
+	--hole-y: 2.3rem;
 	position: relative;
 	display: grid;
 	grid-template-columns: var(--stub) minmax(0, 1fr);
@@ -3039,9 +3139,9 @@ main:has(.tag-slot.swiping) {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	justify-content: center;
+	justify-content: flex-start;
 	gap: 0.1rem;
-	padding: 0.75rem 0 0.75rem calc(var(--hole-x) + var(--hole));
+	padding: 0.6rem 0 0.75rem calc(var(--hole-x) + var(--hole));
 	margin: 0;
 	background: transparent;
 	color: inherit;
@@ -3063,6 +3163,13 @@ main:has(.tag-slot.swiping) {
 }
 
 /* "Varför?" under the score: the stub opens the breakdown */
+/* Under the hole's height the lines have the whole stub, so they are centred in it:
+   beside the hole's padding they would run into the perforation. */
+.stub-missing,
+.stub-why {
+	margin-left: calc(-1 * (var(--hole-x) + var(--hole)));
+}
+
 .stub-missing {
 	margin-top: 0.35rem;
 	padding: 0 0.3rem;
@@ -3113,6 +3220,41 @@ main:has(.tag-slot.swiping) {
 @media (hover: hover) {
 	.coupon button.stub:hover {
 		background: color-mix(in srgb, var(--color-carbon) 7%, transparent);
+	}
+}
+
+/* Large text on a phone leaves no room for a stub beside the home: it is torn
+   off along the top instead. In rem, so the text's size counts, not the screen's. */
+@container tag (max-width: 15.5rem) {
+	.coupon {
+		--hole-y: 1.75rem;
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.coupon button.stub,
+	.coupon div.stub {
+		flex-flow: row wrap;
+		justify-content: flex-start;
+		align-items: center;
+		gap: 0 0.5rem;
+		min-height: 3.5rem;
+		padding: 0.35rem 0.7rem 0.35rem calc(var(--hole-x) + var(--hole) + 0.5rem);
+		border-right: none;
+		border-bottom: 2px dashed var(--color-keyline);
+	}
+
+	.stub-why,
+	.stub-missing {
+		margin: 0;
+	}
+}
+
+@container tag (max-width: 12rem) {
+	.coupon .coupon-photo {
+		float: none;
+		display: block;
+		width: 100%;
+		margin: 0 0 0.4rem;
 	}
 }
 
@@ -3197,9 +3339,10 @@ main:has(.tag-slot.swiping) {
 
 .coupon-photo {
 	float: right;
-	width: 4.5rem;
-	height: 3.5rem;
-	margin: 0 0 0.25rem 0.6rem;
+	width: 4rem;
+	/* No taller than the name and the line under it: the dates have the full width. */
+	height: 2.9rem;
+	margin: 0 0 0.1rem 0.4rem;
 	object-fit: cover;
 	border-radius: var(--radius);
 	background: var(--color-bg);
@@ -3288,6 +3431,7 @@ main:has(.tag-slot.swiping) {
 	list-style: none;
 	margin: 0.45rem 0 0.5rem;
 	padding: 0.35rem 0 0;
+	scroll-margin-block: 4rem calc(var(--dock) + 0.5rem);
 	border-top: 1px solid var(--color-border);
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto auto;
@@ -3309,11 +3453,17 @@ main:has(.tag-slot.swiping) {
 	text-align: right;
 }
 
-.breakdown li.breakdown-note {
+.breakdown li.breakdown-note,
+.breakdown li.breakdown-why {
 	display: block;
 	grid-column: 1 / -1;
 	margin-top: 0.25rem;
 	color: var(--color-muted);
+}
+
+.breakdown li.breakdown-why {
+	margin: 0 0 0.25rem;
+	color: var(--color-text);
 }
 
 .breakdown li.missing .breakdown-value {
@@ -3355,7 +3505,7 @@ main:has(.tag-slot.swiping) {
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: flex-end;
-	gap: 0 0.75rem;
+	gap: 0 0.5rem;
 	max-width: 100%;
 	margin-left: auto;
 }
@@ -3383,8 +3533,10 @@ main:has(.tag-slot.swiping) {
 	font-size: 0.9rem;
 	letter-spacing: 0.08em;
 	text-transform: uppercase;
-	text-decoration: none;
-	color: var(--color-muted);
+	/* Underlined and in the text's colour: the muted caps are labels. */
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+	color: var(--color-text);
 }
 
 /* Dölj is a short word; its tap area is still a thumb wide */
@@ -3400,7 +3552,7 @@ main:has(.tag-slot.swiping) {
 
 @media (hover: hover) {
 	.coupon-actions button.link:hover {
-		text-decoration: underline;
+		text-decoration-thickness: 2px;
 	}
 }
 
@@ -5236,9 +5388,18 @@ button.link.seat-action {
 }
 
 /* The saved view's extra Compare box can need a second line on a phone. */
-.coupon-actions:has(.compare-pick) {
-	flex-wrap: wrap;
-	justify-content: flex-end;
-	column-gap: 0.75rem;
-	row-gap: 0;
+/* The stamps, and at the end of their row the tick to compare. The tick's tap
+   area is taller than a stamp: it reaches over the lines around it. */
+.stamps-row {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+}
+
+.stamps-row .compare-pick {
+	flex: none;
+	margin: -0.35rem 0 -0.75rem auto;
 }
