@@ -15,7 +15,7 @@
 	import QueueAsk from './QueueAsk.svelte';
 	import QueuePlace from './QueuePlace.svelte';
 	import {
-		answerByText,
+		answerState,
 		contractLabel,
 		earliestAnswerDay,
 		factorHint,
@@ -32,6 +32,7 @@
 		distanceText,
 		formatUntil,
 		lettingShort,
+		offerDayText,
 		letMonths,
 		listingName,
 		sourceText,
@@ -41,6 +42,7 @@
 	} from '#lib/listings/labels.ts';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
+	import OfferRules from '#lib/listings/OfferRules.svelte';
 	import { commuteText, factorDetail, longestStops } from '#lib/listings/factor-detail.ts';
 	import { costAnswer, descriptionAnswer, factsText, rulesInText } from '#lib/listings/facts.ts';
 	import { textLanguage } from '#lib/listings/language.ts';
@@ -733,13 +735,15 @@
 			? interest
 				? 'register'
 				: 'write'
-			: ['applied', 'viewing_booked', 'offered'].includes(status)
-				? data.replyAvailable
-					? 'reply'
-					: interest
-						? null
-						: 'write'
-				: null
+			: status === 'offered'
+				? 'answer'
+				: ['applied', 'viewing_booked'].includes(status)
+					? data.replyAvailable
+						? 'reply'
+						: interest
+							? null
+							: 'write'
+					: null
 	);
 
 	// Sent off to register: the question waits here for when they come back, also
@@ -812,6 +816,11 @@
 		void messageFold?.show();
 	}
 	function toMainStep() {
+		// The day, the rules and the two answers are all with the status.
+		if (mainStep === 'answer') {
+			statusSteps?.closest('.status-part')?.scrollIntoView({ block: 'start' });
+			return focusStatus();
+		}
 		if (mainStep !== 'reply') return toLetter();
 		cameFrom = { button: document.activeElement, to: 'reply' };
 		void replyFold?.show('#reply-text');
@@ -931,6 +940,15 @@
 		follow?: SubmitFunction
 	): SubmitFunction {
 		return (input) => {
+			const { formData } = input;
+			if (
+				from === 'steps' &&
+				lastAnswerBy &&
+				formData.get('status') === 'offered' &&
+				!formData.has('answer_by') &&
+				current.status?.status !== 'offered'
+			)
+				formData.set('answer_by', lastAnswerBy);
 			const change = parseStatusForm(input.formData, timeZone);
 			const same = !change || isSameStatus(current.status, change);
 			const step = change && statusStep(change, data.userId);
@@ -1107,8 +1125,24 @@
 	);
 	/** The last day to answer the offer, as saved (spec 7.3). */
 	let storedAnswer = $derived(current.status?.answer_by ?? '');
-	/** A day that has already passed was typed, and put back. */
-	let answerPassed = $state(false);
+	/** A day that has already passed, as typed before it was put back. */
+	let answerRefused = $state('');
+	let answerField = $state<HTMLInputElement>();
+	/** The day of an earlier offer, when still to come: Offered fills it in again. */
+	let lastAnswerBy = $derived.by(() => {
+		const day = current.history.find((change) => change.answer_by)?.answer_by ?? null;
+		return day && day >= earliestAnswerDay(null, timeZone) ? day : null;
+	});
+	/** Saying no to an offer, or signing it where that costs something: said first. */
+	const asksFirst = (picked: string) =>
+		current.status?.status === 'offered' &&
+		(picked === 'declined' || (picked === 'signed' && !!data.offerRules.signing));
+	let confirming = $derived(asksFirst(selectedStatus));
+	/** From the tag's day line: to the field, which is further down. */
+	function toAnswerField() {
+		answerField?.scrollIntoView({ block: 'center' });
+		answerField?.focus({ preventScroll: true });
+	}
 
 	// The rating after a viewing (spec 7.15): on the page from a booked
 	// viewing on, behind "We've seen it" before that, and at the top of the
@@ -1452,7 +1486,13 @@
 		<span class="endings-label">{m.status_group_endings()}</span>
 		{#each STATUS_ENDINGS as ending (ending)}
 			<label class="step">
-				<input type="radio" name="status" value={ending} bind:group={selectedStatus} />
+				<input
+					type="radio"
+					name="status"
+					value={ending}
+					bind:group={selectedStatus}
+					data-autosave={asksFirst(ending) ? 'off' : undefined}
+				/>
 				<span>{statusLabel[ending]()}</span>
 			</label>
 		{/each}
@@ -1487,7 +1527,9 @@
 						bind:this={statusSteps}
 						aria-describedby={selectedStatus === 'new' ? 'status-steps-hint' : undefined}
 						{@attach keyboardPick(
-							() => statusSave.save(),
+							() => {
+								if (!confirming) statusSave.save();
+							},
 							(waits) => (pickWaits = waits)
 						)}
 					>
@@ -1502,7 +1544,13 @@
 							{#each STATUS_STEPS as step (step)}
 								<li class:done={taken.has(step)}>
 									<label class="step">
-										<input type="radio" name="status" value={step} bind:group={selectedStatus} />
+										<input
+											type="radio"
+											name="status"
+											value={step}
+											bind:group={selectedStatus}
+											data-autosave={asksFirst(step) ? 'off' : undefined}
+										/>
 										<span>{statusLabel[step]()}</span>
 									</label>
 								</li>
@@ -1527,7 +1575,7 @@
 						{/if}
 					</fieldset>
 					<p class="small enter-saves" role="status">
-						{#if pickWaits}
+						{#if pickWaits && !confirming}
 							{m.status_enter_saves({ status: statusLabel[selectedStatus]().toLowerCase() })}
 						{/if}
 					</p>
@@ -1555,24 +1603,68 @@
 							{m.status_answer_by()}
 							<!-- Saved when left, as the viewing time is. -->
 							<input
+								bind:this={answerField}
 								type="date"
 								name="answer_by"
 								data-autosave="off"
+								aria-describedby="answer-hint"
 								min={earliestAnswerDay(storedAnswer, timeZone)}
 								defaultValue={storedAnswer}
-								oninput={() => (answerPassed = false)}
+								oninput={() => (answerRefused = '')}
 								onblur={(event) => {
 									const field = event.currentTarget;
 									// A day that has passed goes back, so it never holds up the next status.
-									answerPassed = field.validity.rangeUnderflow;
-									if (answerPassed) field.value = field.defaultValue;
+									answerRefused = field.validity.rangeUnderflow ? field.value : '';
+									if (answerRefused) field.value = field.defaultValue;
 									else if (field.value !== field.defaultValue) statusSave.save();
 								}}
 							/>
 						</label>
-						{#if answerPassed}
-							<p class="error" role="alert">{m.status_answer_by_past()}</p>
+						{#if answerRefused}
+							<p class="error" role="alert">
+								{storedAnswer
+									? m.status_answer_by_refused({
+											refused: formatShortDate(answerRefused, timeZone),
+											kept: formatShortDate(storedAnswer, timeZone)
+										})
+									: m.status_answer_by_refused_none({
+											refused: formatShortDate(answerRefused, timeZone)
+										})}
+							</p>
 						{/if}
+						<p class="small muted answer-hint" id="answer-hint">
+							{#if data.preferences.reminder_hours_before.length === 0}
+								{m.status_answer_by_off()}
+								<a href={resolve('/(app)/settings')}>{m.status_answer_by_turn_on()}</a>.
+							{:else}
+								{m.status_answer_by_hint()}
+							{/if}
+							{m.status_answer_by_autosaves()}
+						</p>
+					{/if}
+					{#if confirming}
+						<div class="confirm-step">
+							<OfferRules
+								rules={data.offerRules}
+								only={selectedStatus === 'declined' ? 'refusal' : 'signing'}
+							/>
+							<div class="confirm-actions">
+								<button type="button" onclick={() => statusSave.save()}>
+									{selectedStatus === 'declined' ? m.offer_decline_yes() : m.offer_sign_yes()}
+								</button>
+								<button
+									type="button"
+									class="link"
+									onclick={() => {
+										selectedStatus = current.status?.status ?? 'new';
+										void tick().then(focusStatus);
+									}}
+								>
+									{m.offer_cancel()}
+								</button>
+								<span class="small muted">{m.status_unsaved()}</span>
+							</div>
+						</div>
 					{/if}
 					<noscript><button type="submit">{m.status_save()}</button></noscript>
 					{#if form?.statusSaved}<p class="success" role="status">{m.status_saved_ok()}</p>{/if}
@@ -1581,18 +1673,9 @@
 
 				{#if selectedStatus === 'offered'}
 					<!-- Information beside the offer, never a stop (spec 7.3). -->
-					{@const { refusal, signing } = data.offerRules}
-					<div class="offer-rules small">
-						<p>{refusal?.text ?? m.offer_ask_refusal()}</p>
-						{#if signing}
-							<p>{signing.text}</p>
-						{/if}
-						<!-- One link for each document, however many rules it holds. -->
-						{#each new Map([refusal, signing].flatMap( (rule) => (rule ? [[rule.url, rule.source]] : []) )) as [url, source] (url)}
-							<a class="tap" href={url} target="_blank" rel="noopener noreferrer external">
-								{source} <span aria-hidden="true">↗</span>
-							</a>
-						{/each}
+					<div class="offer-answer">
+						<p class="small">{m.offer_answer_where()}</p>
+						<OfferRules rules={data.offerRules} />
 					</div>
 				{/if}
 
@@ -1653,6 +1736,11 @@
 											who: memberName(change.changed_by),
 											date: formatDateTime(change.changed_at, timeZone)
 										})}
+										{#if change.answer_by}
+											· {m.status_history_answer({
+												date: formatShortDate(change.answer_by, timeZone)
+											})}
+										{/if}
 									</li>
 								{/each}
 							</ul>
@@ -2033,8 +2121,18 @@
 				</dl>
 				<!-- When and what: the days that decide, then the contract. -->
 				<div class="tag-group">
-					{#if status === 'offered' && storedAnswer}
-						<p class="coupon-meta closes">{answerByText(storedAnswer, timeZone)}</p>
+					{#if status === 'offered'}
+						<p class="coupon-meta closes">
+							<button
+								type="button"
+								class="link answer-day"
+								class:pressing={storedAnswer !== '' &&
+									answerState(storedAnswer, timeZone) !== 'later'}
+								onclick={toAnswerField}
+							>
+								{storedAnswer ? offerDayText(storedAnswer, timeZone) : m.listing_answer_add()}
+							</button>
+						</p>
 					{/if}
 					{#if listing.closes_at && applying}
 						<!-- The one date that costs them the home: first, and stamped on its last days. -->
@@ -2285,10 +2383,14 @@
 							<button
 								type="button"
 								class="write-button"
-								class:secondary={!applying && status !== 'applied'}
+								class:secondary={!applying && status !== 'applied' && status !== 'offered'}
 								onclick={toMainStep}
 							>
-								{mainStep === 'reply' ? m.listing_paste_reply() : m.listing_write_to_landlord()}
+								{mainStep === 'answer'
+									? m.listing_answer_offer()
+									: mainStep === 'reply'
+										? m.listing_paste_reply()
+										: m.listing_write_to_landlord()}
 							</button>
 						{/if}
 					</div>
@@ -2301,6 +2403,9 @@
 									{status}
 									viewingAt={current.status?.viewing_at ?? null}
 									answerBy={current.status?.answer_by ?? null}
+									{lastAnswerBy}
+									rules={data.offerRules}
+									remindersOff={data.preferences.reminder_hours_before.length === 0}
 									{timeZone}
 									submit={statusSubmit('tag', { onstart: () => (choosingStatus = false) })}
 								/>
@@ -3940,17 +4045,35 @@
 		margin: 0;
 	}
 
-	.offer-rules p {
-		max-width: 65ch;
-		margin: 0.75rem 0 0;
+	.offer-answer,
+	.confirm-step {
+		display: grid;
+		gap: 0.6rem;
+		margin-top: 0.75rem;
 	}
 
-	/* The link on a line of its own, tall enough for a thumb. */
-	.offer-rules a {
+	.offer-answer p,
+	.answer-hint {
+		max-width: 65ch;
+		margin: 0;
+	}
+
+	.confirm-actions {
 		display: flex;
-		width: fit-content;
-		max-width: 100%;
-		overflow-wrap: anywhere;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1rem;
+	}
+
+	.answer-day {
+		min-height: 2.75rem;
+		text-align: left;
+		font-weight: 700;
+		color: var(--color-text);
+	}
+
+	.answer-day.pressing {
+		color: var(--color-error);
 	}
 
 	.seen-it {

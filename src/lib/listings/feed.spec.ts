@@ -258,13 +258,21 @@ describe('views', () => {
 		expect(savedGroup('declined')).toBe('closed');
 	});
 
-	it('puts the offer to answer first in time at the top', () => {
+	it('puts the offer to answer first in time at the top, and passed days last', () => {
 		const item = (id: string, answerBy: string | null) => ({
 			id,
 			listing: { status: 'offered' as const, viewingAt: null, answerBy }
 		});
-		const [group] = groupSaved([item('a', null), item('b', '2027-01-20'), item('c', '2027-01-14')]);
-		expect(group.items.map((i) => i.id)).toEqual(['c', 'b', 'a']);
+		const [group] = groupSaved(
+			[
+				item('passed', '2027-01-02'),
+				item('a', null),
+				item('b', '2027-01-20'),
+				item('c', '2027-01-14')
+			],
+			'2027-01-14'
+		);
+		expect(group.items.map((i) => i.id)).toEqual(['c', 'b', 'a', 'passed']);
 	});
 
 	it('groups saved listings by stage, viewings soonest first', () => {
@@ -272,14 +280,15 @@ describe('views', () => {
 			id,
 			listing: { status, viewingAt, answerBy: null as string | null }
 		});
-		const groups = groupSaved([
+		const homes = [
 			item('a', 'saved'),
 			item('b', 'viewing_booked', null),
 			item('c', 'rejected'),
 			item('d', 'viewing_booked', '2027-01-12T13:00:00Z'),
 			item('e', 'viewing_booked', '2027-01-10T13:00:00Z'),
 			item('f', 'saved')
-		]);
+		];
+		const groups = groupSaved(homes, '2027-01-10');
 		expect(groups.map((g) => [g.group, g.items.map((i) => i.id)])).toEqual([
 			['viewing', ['e', 'd', 'b']],
 			['saved', ['a', 'f']],

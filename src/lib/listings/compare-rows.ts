@@ -70,6 +70,9 @@ export type CompareListing = Omit<ScoringListing, 'sources' | 'commute'> &
 		deposit: Deposit | null;
 		status: ListingStatusName;
 		viewingAt: string | null;
+		/** For an offered home: its last day to answer, and what saying no costs. */
+		answerBy?: string | null;
+		refusal?: string | null;
 		ratings: ListingRatings;
 	};
 
@@ -391,7 +394,22 @@ export function compareRows(
 				listings.map((l) => (l.viewingAt ? formatShortDateTime(l.viewingAt, timeZone, now) : null))
 			),
 			missing: m.compare_no_viewing()
-		}
+		},
+		// Only beside an offer: between two, saying yes to one is saying no to the other.
+		...(listings.some((l) => l.status === 'offered')
+			? [
+					plain(
+						'answer_by',
+						m.compare_answer_by(),
+						listings.map((l) => date(l.answerBy ?? null))
+					),
+					words(
+						'refusal',
+						m.compare_refusal(),
+						listings.map((l) => l.refusal ?? null)
+					)
+				]
+			: [])
 	];
 }
 
@@ -411,7 +429,9 @@ const GROUP_OF: Record<string, CompareGroupKey> = {
 	rating_agree: 'rating',
 	rating_differ: 'rating',
 	status: 'status',
-	viewing: 'status'
+	viewing: 'status',
+	answer_by: 'status',
+	refusal: 'status'
 };
 
 function groupOf(key: string): CompareGroupKey {

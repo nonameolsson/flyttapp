@@ -14,6 +14,8 @@
 		status: ListingStatusName;
 		viewingAt: string | null;
 		answerBy: string | null;
+		/** The offer has a rule about signing, said before that is saved. */
+		signingRule: boolean;
 		panelId: string;
 		open: boolean;
 		pick: ListingStatusName | null;
@@ -27,6 +29,7 @@
 		status,
 		viewingAt,
 		answerBy,
+		signingRule,
 		panelId,
 		open = $bindable(),
 		pick = $bindable(),
@@ -42,6 +45,12 @@
 		signed: m.status_next_signed
 	} as const;
 
+	/** A viewing needs its time, an offer may have a last day and signing one may
+	    cost the queue place: the step opens the choices with it picked. */
+	let opens = $derived(
+		next === 'viewing_booked' || next === 'offered' || (next === 'signed' && signingRule)
+	);
+
 	const take: SubmitFunction = (input) => {
 		const [before, step] = [status, next];
 		// These buttons may just have taken Save's place under the finger.
@@ -55,9 +64,7 @@
 </script>
 
 {#if next && next !== 'saved'}
-	{#if next === 'viewing_booked' || next === 'offered'}
-		<!-- A viewing needs its time and an offer may have a last day: the step
-		     opens the choices with it picked. -->
+	{#if opens}
 		<button
 			type="button"
 			class="next-step"

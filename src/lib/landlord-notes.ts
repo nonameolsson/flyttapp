@@ -144,7 +144,7 @@ export function landlordNoteFor(sources: string[], locale: Locale): LandlordNote
 }
 
 /** A line of a landlord's rules about an offer, with where it can be read. */
-export type OfferRule = { text: string; source: string; url: string };
+export type OfferRule = { text: string; source: string; url: string; readAt: string };
 
 export type OfferRules = {
 	/** What saying no, or not answering, can cost. Null when not read. */
@@ -165,17 +165,17 @@ type OfferRuleNote = { url: string; readAt: string } & Record<
  */
 export const OFFER_RULES: Record<string, { refusal?: OfferRuleNote; signing?: OfferRuleNote }> = {
 	simrishamns_bostader: {
-		// The policy says a block of 3 months and the website 4: "a few" is true of both.
+		// The policy says a block of 3 months and the website 4: both are said.
 		refusal: {
 			url: 'https://www.simrishamnsbostader.se/Content/Document/ca403834-d60c-4335-9c17-0a675f01e611',
 			readAt: '2026-12-23',
 			sv: {
 				source: 'Simrishamns Bostäders uthyrningspolicy',
-				text: 'Efter tre nej eller uteblivna svar kan ni inte söka nya lägenheter på några månader.'
+				text: 'Efter tre nej eller uteblivna svar kan ni inte söka nya lägenheter i tre till fyra månader.'
 			},
 			en: {
 				source: 'Simrishamns Bostäder’s letting policy (in Swedish)',
-				text: 'After three refusals or missed answers you cannot apply for new homes for a few months.'
+				text: 'After three refusals or missed answers you cannot apply for new homes for three to four months.'
 			}
 		},
 		signing: {
@@ -214,8 +214,8 @@ export function offerRulesFor(sources: string[], locale: Locale): OfferRules {
 			(source) => Object.hasOwn(OFFER_RULES, source) && OFFER_RULES[source][kind]
 		);
 		if (!id) return null;
-		const { url, [locale]: words } = OFFER_RULES[id][kind]!;
-		return { url, ...words };
+		const { url, readAt, [locale]: words } = OFFER_RULES[id][kind]!;
+		return { url, readAt, ...words };
 	};
 	return { refusal: rule('refusal'), signing: rule('signing') };
 }

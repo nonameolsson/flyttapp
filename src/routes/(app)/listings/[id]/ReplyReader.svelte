@@ -220,7 +220,8 @@
 		lastDay = read.lastDay?.purpose === 'apply' ? read.lastDay.date : '';
 		answerDay = read.lastDay?.purpose === 'answer' ? read.lastDay.date : '';
 		const lines = [read.summary && m.reply_note_heading({ summary: read.summary })];
-		if (read.lastDay?.purpose === 'answer')
+		// A day already saved with the status is not repeated in the note.
+		if (read.lastDay?.purpose === 'answer' && read.lastDay.date !== current?.answer_by)
 			lines.push(m.reply_answer_by({ date: dayText(read.lastDay.date) }));
 		note = lines.filter(Boolean).join('\n');
 		saved = {};
@@ -327,6 +328,14 @@
 					const change = parseStatusForm(input.formData, timeZone);
 					if (!change) break;
 					const step = isSameStatus(current, change) ? null : statusStep(change, userId);
+					// Saved with the status from here on: a note saying it too would go stale.
+					if (change.answer_by && reply?.lastDay?.purpose === 'answer') {
+						const line = m.reply_answer_by({ date: dayText(reply.lastDay.date) });
+						note = note
+							.split('\n')
+							.filter((other) => other !== line)
+							.join('\n');
+					}
 					return listingChanges.submit({
 						...follow,
 						// Also the reader's own: a status picked on the steps meanwhile is another change.
@@ -580,9 +589,18 @@
 											name="answer_by"
 											min={earliestAnswerDay(current?.answer_by ?? null, timeZone)}
 											bind:value={answerDay}
+											oninvalid={(event) =>
+												event.currentTarget.setCustomValidity(m.status_answer_by_past())}
+											oninput={(event) => event.currentTarget.setCustomValidity('')}
 										/>
 									</label>
 									{#if answerDay}<p class="small">{dayText(answerDay)}</p>{/if}
+									{#if current?.answer_by && current.answer_by !== answerDay}
+										<p class="small">
+											{m.reply_answer_by_saved_now({ date: dayText(current.answer_by) })}
+										</p>
+									{/if}
+									<p class="small muted">{m.status_answer_by_hint()}</p>
 								{/if}
 								{#if isViewing}
 									{#if reply.viewings.length > 1}

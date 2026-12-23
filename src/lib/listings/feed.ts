@@ -45,6 +45,8 @@ export type FeedListing = Pick<
 	viewingAt: string | null;
 	/** The last day to answer the offer (spec 7.3). */
 	answerBy: string | null;
+	/** The day of an earlier offer, which saying Offered again fills in. */
+	lastAnswerBy?: string | null;
 	notInterested: boolean;
 	/** When the source stopped listing the home, if it has. */
 	removed_at?: string | null;
@@ -277,22 +279,27 @@ export function savedGroup(status: ListingStatusName): SavedGroup | null {
 
 /**
  * Splits saved listings into their groups, keeping the given order within a
- * group except for offers and viewings, which come with the nearest day to
- * answer by and the soonest viewing first (unknown ones last).
+ * group except for offers and viewings. Offers come with the nearest day to
+ * answer by first, then those without a day, then those whose day has passed;
+ * viewings with the soonest first (unknown ones last).
  */
 export function groupSaved<
 	T extends {
 		listing: { status: ListingStatusName; viewingAt: string | null; answerBy: string | null };
 	}
->(items: readonly T[]): { group: SavedGroup; items: T[] }[] {
+>(
+	items: readonly T[],
+	/** The reader's day today, "2027-01-15". */
+	today: string
+): { group: SavedGroup; items: T[] }[] {
 	const groups = new Map<SavedGroup, T[]>(SAVED_GROUPS.map((g) => [g, []]));
 	for (const item of items) {
 		const group = savedGroup(item.listing.status);
 		if (group) groups.get(group)!.push(item);
 	}
-	groups
-		.get('offered')!
-		.sort((a, b) => (a.listing.answerBy ?? '\uffff').localeCompare(b.listing.answerBy ?? '\uffff'));
+	const offerOrder = ({ listing: { answerBy } }: T) =>
+		!answerBy ? '1' : answerBy >= today ? `0${answerBy}` : `2${answerBy}`;
+	groups.get('offered')!.sort((a, b) => offerOrder(a).localeCompare(offerOrder(b)));
 	groups
 		.get('viewing')!
 		.sort((a, b) =>

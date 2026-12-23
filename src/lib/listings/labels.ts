@@ -248,11 +248,23 @@ export function formatUntil(value: string, timeZone: string, now = new Date()): 
 	return relativeDays().format(days, 'day');
 }
 
-/** The day to answer an offer by (spec 7.3), and how far off it is. */
-export function answerByText(day: string, timeZone: string, now = new Date()): string {
+/** How pressing a last day to answer is: today and tomorrow are 'soon'. */
+export function answerState(
+	day: string,
+	timeZone: string,
+	now = new Date()
+): 'passed' | 'soon' | 'later' {
+	const today = dayIn(now.toISOString(), timeZone);
+	if (day < today) return 'passed';
+	const days = (Date.parse(day) - Date.parse(today)) / 86_400_000;
+	return days <= 1 ? 'soon' : 'later';
+}
+
+/** "Svara senast 27 dec., om 4 dagar", or once passed, asking how it went. */
+export function offerDayText(day: string, timeZone: string, now = new Date()): string {
 	const date = unbroken(formatShortDate(day, timeZone, now));
 	const when = formatUntil(day, timeZone, now);
-	return when ? m.listing_answer_by_in({ date, when }) : m.listing_answer_by_passed({ date });
+	return when ? m.offer_slip_by({ date, when }) : m.offer_slip_passed({ date });
 }
 
 /**

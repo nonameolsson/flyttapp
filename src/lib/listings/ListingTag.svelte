@@ -8,12 +8,12 @@
 	import { slide } from 'svelte/transition';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { navigating } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import { offerRulesFor } from '#lib/landlord-notes.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
-		answerByText,
+		answerState,
 		distanceText,
 		factorLabel,
 		daysUntil,
@@ -24,6 +24,7 @@
 		formatShortDateTime,
 		lettingShort,
 		letPeriod,
+		offerDayText,
 		formatUntil,
 		listingName,
 		sourceText,
@@ -159,15 +160,27 @@
 		return () => onfailed?.(id);
 	});
 
-	// What signing does to the queue place, said where Signed is picked (spec 7.3).
-	let signing = $derived(
-		listing.status === 'offered' && !readOnly
-			? offerRulesFor(
-					listing.sources.map((source) => source.source),
-					getLocale()
-				).signing
-			: null
+	// The landlord's own rules about an offer, said before saying no or signing (spec 7.3).
+	let rules = $derived(
+		offerRulesFor(
+			listing.sources.map((source) => source.source),
+			getLocale()
+		)
 	);
+	/** How pressing the offer's day to answer is, for the colour it is named in. */
+	let pressing = $derived(
+		listing.answerBy ? answerState(listing.answerBy, timeZone, now) : ('later' as const)
+	);
+	/** The hours before a day that the member is reminded; none is reminders off. */
+	let memberReminders = $derived(
+		(page.data as { preferences?: { reminder_hours_before: number[] } }).preferences
+			?.reminder_hours_before
+	);
+	/** The day line is a way in: to the day's field, or to how it went. */
+	function openOffer() {
+		statusPick = pressing === 'passed' ? null : 'offered';
+		statusOpen = true;
+	}
 
 	// Each of these shows at the tap and is saved in the background. Should that
 	// fail, this tag may be gone from the page, so what to say is settled now.
@@ -299,6 +312,26 @@
 					{statusLabel[listing.status]()}
 				</span>
 			{/if}
+			<!-- The offer's day beside its stamp: what decides how soon to act. -->
+			{#if listing.status === 'offered'}
+				{@const text = listing.answerBy
+					? offerDayText(listing.answerBy, timeZone, now)
+					: m.listing_answer_add()}
+				{#if !readOnly}
+					<button
+						type="button"
+						class="link answer-day"
+						class:pressing={pressing !== 'later'}
+						aria-expanded={statusOpen}
+						aria-controls="status-panel-{listing.id}"
+						onclick={openOffer}
+					>
+						{text}
+					</button>
+				{:else if listing.answerBy}
+					<span class="answer-day" class:pressing={pressing !== 'later'}>{text}</span>
+				{/if}
+			{/if}
 			{#if closes === 'soon' && listing.closes_at}
 				<span class="stamp">
 					{m.listing_closes_soon({ when: formatUntil(listing.closes_at, timeZone, now) ?? '' })}
@@ -344,29 +377,16 @@
 	{/if}
 {/snippet}
 
-{#snippet offer()}
+{#snippet removed()}
 	{#if listing.removed_at}
+		{@const date = formatShortDate(listing.removed_at, timeZone, now)}
 		<p class="coupon-meta">
-			{m.listing_tag_ad_removed({ date: formatShortDate(listing.removed_at, timeZone, now) })}
+			{listing.status === 'offered'
+				? m.listing_tag_ad_removed_offered({ date })
+				: listing.status === 'saved'
+					? m.listing_tag_ad_removed_saved({ date })
+					: m.listing_tag_ad_removed({ date })}
 		</p>
-	{/if}
-	{#if listing.status === 'offered'}
-		{#if listing.answerBy}
-			<p class="coupon-meta answer-by">{answerByText(listing.answerBy, timeZone, now)}</p>
-		{/if}
-		{#if signing}
-			<p class="coupon-meta">
-				{signing.text}
-				<a
-					class="tap rule-link"
-					href={signing.url}
-					target="_blank"
-					rel="noopener noreferrer external"
-				>
-					{signing.source} <span aria-hidden="true">↗</span>
-				</a>
-			</p>
-		{/if}
 	{/if}
 {/snippet}
 
@@ -503,6 +523,7 @@
 							status={listing.status}
 							viewingAt={listing.viewingAt}
 							answerBy={listing.answerBy}
+							signingRule={rules.signing !== null}
 							panelId="status-panel-{listing.id}"
 							bind:open={statusOpen}
 							bind:pick={statusPick}
@@ -527,6 +548,9 @@
 					status={listing.status}
 					viewingAt={listing.viewingAt}
 					answerBy={listing.answerBy}
+					lastAnswerBy={listing.lastAnswerBy}
+					{rules}
+					remindersOff={memberReminders?.length === 0}
 					{timeZone}
 					pick={statusPick}
 					ondone={() => (statusOpen = false)}
@@ -542,7 +566,7 @@
 	<li class="tag-slot tag-rest">
 		{@render actions()}
 		{@render stamps()}
-		{@render offer()}
+		{@render removed()}
 		<div class="tag-rest-facts">
 			{@render costs()}
 			<button
@@ -706,7 +730,6 @@
 				{:else}
 					{@render stamps()}
 				{/if}
-				{@render offer()}
 				<dl class="fact-boxes">
 					{#each [{ label: m.listing_box_rent(), value: listing.rent_sek }, { label: m.listing_field_rooms(), value: listing.rooms }, { label: m.listing_box_size(), value: listing.size_m2 }] as box (box.label)}
 						<div class:missing={box.value === null}>
@@ -717,6 +740,7 @@
 						</div>
 					{/each}
 				</dl>
+				{@render removed()}
 				{@render costs()}
 				{#if view === 'saved' && listing.rating && !compact}
 					<!-- The household's rating after a viewing (spec 7.15). -->

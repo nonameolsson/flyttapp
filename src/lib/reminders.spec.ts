@@ -237,12 +237,13 @@ describe('reminderPayloads', () => {
 
 describe('an offer with a last day to answer', () => {
 	const offer = listing({ status: 'offered', answer_by: '2027-01-15' });
-	// Well inside the 24 hours before midnight in Stockholm, outside quiet hours.
-	const evening = new Date('2027-01-14T20:07:00Z');
-	const due = (l: ReminderListing, now = evening) =>
+	// Just past nine in Stockholm, the day before the last day to answer.
+	const morning = new Date('2027-01-14T08:07:00Z');
+	const due = (l: ReminderListing, now = morning) =>
 		dueReminders({ preferences, listings: [l] }, now);
 
-	it('reminds before the end of that day, once per lead time', () => {
+	it('reminds in the morning, the day before and on the day', () => {
+		expect(due(offer, new Date('2027-01-14T07:07:00Z'))).toEqual([]);
 		expect(due(offer)).toEqual([
 			{
 				listing: offer,
@@ -253,16 +254,25 @@ describe('an offer with a last day to answer', () => {
 		]);
 		const sent = due(offer)[0].claims;
 		expect(due({ ...offer, sent })).toEqual([]);
-		expect(due({ ...offer, sent }, new Date('2027-01-15T20:30:00Z'))[0].claims).toMatchObject([
+		expect(due({ ...offer, sent }, new Date('2027-01-14T20:07:00Z'))).toEqual([]);
+		expect(due({ ...offer, sent }, new Date('2027-01-15T08:07:00Z'))[0].claims).toMatchObject([
 			{ lead_hours: 2 }
 		]);
+	});
+
+	it('waits until the quiet hours are over', () => {
+		const late = { ...preferences, quiet_hours_end: '10:30:00' };
+		const at = (now: string) =>
+			dueReminders({ preferences: late, listings: [offer] }, new Date(now));
+		expect(at('2027-01-14T09:07:00Z')).toEqual([]);
+		expect(at('2027-01-14T09:37:00Z')).toHaveLength(1);
 	});
 
 	it('reminds of a moved day only, from its own lead times', () => {
 		const sent = due(offer)[0].claims;
 		const moved = { ...offer, answer_by: '2027-01-20', sent };
 		expect(due(moved, new Date('2027-01-15T19:00:00Z'))).toEqual([]);
-		expect(due(moved, new Date('2027-01-19T20:07:00Z'))[0].targetAt).toBe(
+		expect(due(moved, new Date('2027-01-19T08:07:00Z'))[0].targetAt).toBe(
 			'2027-01-20T23:00:00.000Z'
 		);
 	});
@@ -281,7 +291,7 @@ describe('an offer with a last day to answer', () => {
 	});
 
 	it('names the day and opens the home', () => {
-		const [notice] = reminderPayloads(due(offer), { preferences, language: 'sv' }, evening);
+		const [notice] = reminderPayloads(due(offer), { preferences, language: 'sv' }, morning);
 		expect(notice).toMatchObject({
 			title: 'Svara på erbjudandet senast i morgon',
 			url: '/listings/listing-1',

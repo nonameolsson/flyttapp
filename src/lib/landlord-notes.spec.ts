@@ -36,7 +36,7 @@ describe('offerRulesFor', () => {
 	it('says what a missed answer can cost only for a landlord whose rules say it', () => {
 		const rules = offerRulesFor(['boio', 'simrishamns_bostader'], 'sv');
 		expect(rules.refusal?.text).toBe(
-			'Efter tre nej eller uteblivna svar kan ni inte söka nya lägenheter på några månader.'
+			'Efter tre nej eller uteblivna svar kan ni inte söka nya lägenheter i tre till fyra månader.'
 		);
 		expect(rules.refusal?.url).toMatch(/^https:\/\/www\.simrishamnsbostader\.se\//);
 		expect(rules.signing?.text).toContain('avaktiveras');

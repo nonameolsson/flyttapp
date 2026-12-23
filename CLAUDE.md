@@ -219,7 +219,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - An offer's last day to answer is `listing_status.answer_by`, only with
   `offered` (issue #270): reminded as kind `answer`, and what saying no or
   signing costs is `offerRulesFor()` in `src/lib/landlord-notes.ts`, only as a
-  landlord's own rules say it.
+  landlord's own rules say it. Saying no to an offer, or signing one with such
+  a rule, shows `OfferRules.svelte` and saves only on confirming (in
+  `StatusChoices.svelte` and the listing page's steps: a new way to change a
+  status must do the same). Its reminders go at 09:00 (`answerSendTime()`), and
+  `OfferSlip.svelte` names open offers at the top of the feed.
 - `src/lib/home-changes.ts`: what a source changed about a home (issue #219,
   spec 7.2, 7.4): the wording, several changes as one (`netChanges()`), the
   feed's mark, the listing page's earlier rent and its moved dates

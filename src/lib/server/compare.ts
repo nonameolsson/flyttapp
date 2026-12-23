@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { LanguageModel } from 'ai';
 import { areaFromRow } from '#lib/area.ts';
 import { detectDeposit, detectIncluded } from '#lib/costs.ts';
+import { offerRulesFor } from '#lib/landlord-notes.ts';
 import { listingName } from '#lib/listings/labels.ts';
 import {
 	compareRows,
@@ -19,6 +20,7 @@ import {
 } from '#lib/listings/compare-summary.ts';
 import { currentStatus } from '#lib/listings/status.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
 import { splitRatings } from '#lib/ratings.ts';
 import { aiEnabled, aiSwitchedOn, generateStructured } from '#lib/server/ai.ts';
 import { conditionFor } from '#lib/server/listing-condition.ts';
@@ -111,7 +113,7 @@ export async function loadCompare(
 				utilities_sek, balcony, garden, build_year, renovation_year, available_from,
 				available_to, contract_type, closes_at, first_seen_at,
 				listing_source (source, posted_at), listing_image (url, position),
-				listing_status (status, viewing_at, changed_at),
+				listing_status (status, viewing_at, answer_by, changed_at),
 				listing_note (author_id, body, created_at),
 				listing_condition (text_hash, level)`
 			)
@@ -175,6 +177,14 @@ export async function loadCompare(
 			deposit: detectDeposit(text),
 			status: status?.status ?? ('new' as const),
 			viewingAt: status?.viewing_at ?? null,
+			...(status?.status === 'offered' && {
+				answerBy: status.answer_by,
+				refusal:
+					offerRulesFor(
+						row.listing_source.map((source) => source.source),
+						getLocale()
+					).refusal?.text ?? m.compare_refusal_ask()
+			}),
 			ratings: splitRatings((ratings.data ?? []).filter((r) => r.listing_id === row.id))
 		};
 	});
