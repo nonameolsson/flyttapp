@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Välj bostäder under Sparade och skicka dem som en länk till någon utanför hushållet, till exempel en förälder eller vän.
 
-Tryck på Dela lista när ni har valt. Den som får länken behöver inget konto.
+Tryck på Dela lista när ni har valt. Ni ser bostäderna så som mottagaren får dem innan länken skapas, och den som får länken behöver inget konto.
 
 Sidan visar adress, bild, hyra, rum, storlek, inflyttningsdag och länk till annonsen, på svenska eller engelska. Poäng, anteckningar, status, betyg, egna foton, restider och ekonomi visas aldrig. Länken gäller i 14 dagar om ni inte väljer annat (högst 90), kan återkallas, och ni ser när den har öppnats.
 

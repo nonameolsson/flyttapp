@@ -1325,7 +1325,15 @@ export type Database = {
 				};
 				Insert: never;
 				Update: never;
-				Relationships: [];
+				Relationships: [
+					{
+						foreignKeyName: 'shortlist_listing_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
 			};
 			shortlist_view: {
 				Row: { id: number; shortlist_id: string; household_id: string; viewed_at: string };
@@ -1576,7 +1584,7 @@ export type Database = {
 				Returns: string;
 			};
 			shared_shortlist: {
-				Args: { p_token: string };
+				Args: { p_token: string; p_log?: boolean };
 				Returns: SharedShortlistPayload | null;
 			};
 			shared_summary: {

@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { linkState } from '#lib/finance/finance.ts';
-	import { formatRent, formatShortDate, listingName } from '#lib/listings/labels.ts';
+	import { formatShortDate } from '#lib/listings/labels.ts';
+	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import { confirmed, kept } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { SHORTLIST_LIMITS } from '#lib/shortlist.ts';
@@ -22,6 +24,21 @@
 	// Only where the phone or browser has a share menu.
 	let canShare = $state(false);
 	onMount(() => (canShare = 'share' in navigator));
+
+	// The keyboard's place: the new list once it is made, and the form's heading
+	// after a home was taken out of it.
+	afterNavigate(({ from, type }) => {
+		if (data.created) document.getElementById(`list-title-${data.created}`)?.focus();
+		else if (type === 'link' && from?.url.searchParams.has('ids'))
+			document.getElementById('new-title')?.focus();
+	});
+
+	const listHref = (ids: string[]) => `${resolve('/(app)/shortlists')}?ids=${ids.join(',')}`;
+
+	// A name of only spaces passes `required`.
+	function checkName(input: HTMLInputElement) {
+		input.setCustomValidity(input.value && !input.value.trim() ? m.shortlist_error_name() : '');
+	}
 
 	let copied = $state<string | null>(null);
 	async function copy(list: { id: string; url: string }) {
@@ -56,22 +73,38 @@
 
 {#if data.homes.length > 0}
 	<section class="card" aria-labelledby="new-title">
-		<h2 id="new-title">{m.shortlist_new()}</h2>
+		<h2 id="new-title" tabindex="-1">{m.shortlist_new()}</h2>
 		<h3 class="visually-hidden">{m.shortlist_homes()}</h3>
+		<!-- As the other person will see them. -->
 		<ul class="picked">
 			{#each data.homes as home (home.id)}
 				<li>
-					{[
-						listingName(home),
-						home.rent_sek === null ? null : formatRent(home.rent_sek),
-						home.removed_at ? m.shortlist_home_gone() : null
-					]
-						.filter(Boolean)
-						.join(' · ')}
+					{#if home.image}<ListingPhoto src={home.image} class="thumb" />{/if}
+					<div class="about">
+						<p class="name">{home.name}</p>
+						<p class="small">{[home.rent, ...home.facts].filter(Boolean).join(' · ')}</p>
+						{#if home.gone}
+							<p class="small muted">{m.shortlist_home_gone()}</p>
+						{:else if !home.url}
+							<p class="small muted">{m.shortlist_no_ad()}</p>
+						{/if}
+						{#if data.homes.length > 1}
+							<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in listHref -->
+							<a
+								class="drop"
+								href={listHref(data.homes.filter((other) => other.id !== home.id).map((o) => o.id))}
+								data-sveltekit-noscroll
+								data-sveltekit-replacestate
+							>
+								{m.shortlist_drop()}<span class="visually-hidden">: {home.name}</span>
+							</a>
+							<!-- eslint-enable svelte/no-navigation-without-resolve -->
+						{/if}
+					</div>
 				</li>
 			{/each}
 		</ul>
-		<p class="muted small">{m.shortlist_shows()}</p>
+		<p class="muted small shows">{m.shortlist_shows()}<br />{m.shortlist_hides()}</p>
 		<!-- The ids stay in the address, so a failed try keeps the homes and the form. -->
 		<form
 			method="POST"
@@ -89,7 +122,8 @@
 					name="name"
 					required
 					maxlength={SHORTLIST_LIMITS.name}
-					defaultValue={values?.name ?? ''}
+					defaultValue={values?.name ?? data.defaultName}
+					oninput={(event) => checkName(event.currentTarget)}
 					aria-describedby="name-hint{problem === 'name' ? ' name-error' : ''}"
 					aria-invalid={problem === 'name' ? true : undefined}
 				/>
@@ -151,6 +185,16 @@
 	</p>
 {/if}
 
+{#snippet again(list: (typeof data.lists)[number])}
+	{#if list.listingIds.length > 0}
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in listHref -->
+		<a href={listHref(list.listingIds)} aria-describedby="list-title-{list.id}">
+			{m.shortlist_again()}
+		</a>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	{/if}
+{/snippet}
+
 <section class="card" aria-labelledby="lists-title">
 	<h2 id="lists-title">{m.shortlist_links()}</h2>
 	{#if data.lists.length === 0}
@@ -162,7 +206,7 @@
 				{@const isNew = data.created === list.id}
 				<li class="share-link" class:ended={state !== 'active'} class:fresh={isNew}>
 					<div class="share-link-head">
-						<h3 class="share-link-title" id="list-title-{list.id}">{list.name}</h3>
+						<h3 class="share-link-title" id="list-title-{list.id}" tabindex="-1">{list.name}</h3>
 						<span class="stamp" class:good={state === 'active'}>
 							{state === 'active'
 								? m.summary_link_active()
@@ -171,8 +215,13 @@
 									: m.summary_link_revoked()}
 						</span>
 					</div>
+					{#if list.names.length > 0}
+						<p class="share-link-meta">{list.names.join(', ')}</p>
+					{/if}
 					<p class="share-link-meta">
-						{list.homes === 1 ? m.shortlist_count_one() : m.shortlist_count({ count: list.homes })} ·
+						{list.listingIds.length === 1
+							? m.shortlist_count_one()
+							: m.shortlist_count({ count: list.listingIds.length })} ·
 						{state === 'active'
 							? m.summary_link_meta({
 									created: date(list.created_at),
@@ -193,7 +242,9 @@
 							)}{/if}
 					</p>
 					{#if isNew && state === 'active'}
-						<p class="success" role="status">{m.shortlist_created()}</p>
+						<p class="success">
+							{canShare ? m.shortlist_created() : m.shortlist_created_copy()}
+						</p>
 					{/if}
 					{#if state === 'active'}
 						<div class="share-link-url">
@@ -214,6 +265,7 @@
 							{#if canShare}
 								<button
 									type="button"
+									class={isNew ? undefined : 'secondary'}
 									aria-describedby="list-title-{list.id}"
 									onclick={() => share(list)}
 								>
@@ -230,6 +282,7 @@
 								{m.summary_link_open()}
 							</a>
 							<!-- eslint-enable svelte/no-navigation-without-resolve -->
+							{@render again(list)}
 							<form
 								method="POST"
 								action="?/revoke"
@@ -242,6 +295,7 @@
 								</button>
 							</form>
 						{:else}
+							{@render again(list)}
 							<form method="POST" action="?/remove" class="inline" use:enhance={kept()}>
 								<input type="hidden" name="id" value={list.id} />
 								<button type="submit" class="link" aria-describedby="list-title-{list.id}">
@@ -268,7 +322,45 @@
 	}
 
 	.picked li {
-		padding-block: 0.35rem;
+		display: flex;
+		gap: 0.75rem;
+		padding-block: 0.5rem;
 		border-bottom: 1px solid var(--color-border);
+	}
+
+	.picked :global(.thumb) {
+		flex: none;
+		width: 4.5rem;
+		height: 3.5rem;
+		object-fit: cover;
+		border-radius: var(--radius);
+	}
+
+	.shows {
+		margin-top: 0;
+	}
+
+	.about {
+		min-width: 0;
+	}
+
+	.about p {
+		margin: 0;
+	}
+
+	.name {
+		font-weight: 700;
+	}
+
+	.drop,
+	.share-link-actions > a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+	}
+
+	/* Away from the everyday buttons. */
+	.share-link-actions form {
+		margin-inline-start: auto;
 	}
 </style>

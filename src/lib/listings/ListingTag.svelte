@@ -336,6 +336,16 @@
 						/>
 						<span aria-hidden="true">{m.compare_pick()}</span>
 					</label>
+					{#if compare.picked}
+						<!-- The bar with Share and Compare is far down the tab order. -->
+						<button
+							type="button"
+							class="to-picked"
+							onclick={() => document.querySelector<HTMLElement>('#compare-bar a')?.focus()}
+						>
+							{m.compare_to_picked()}
+						</button>
+					{/if}
 				{/if}
 				{#if listing.notInterested}
 					<form

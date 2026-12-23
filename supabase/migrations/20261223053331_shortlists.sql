@@ -117,8 +117,9 @@ grant execute on function public.create_shortlist(text, text, integer, text, uui
 -- so a page cannot show more: no title or description (a pasted home's can be
 -- the pasted text), score, note, status, rating, photo of the household's own,
 -- travel time or finances. Returns null when the token is unknown, expired or
--- revoked. Logs the view, unless a member of the household opens their own link.
-create function public.shared_shortlist(p_token text)
+-- revoked. Logs the view, unless a member of the household opens their own link
+-- or the app says it is a link preview that fetched it (p_log false).
+create function public.shared_shortlist(p_token text, p_log boolean default true)
 returns jsonb
 language plpgsql
 volatile
@@ -139,7 +140,7 @@ begin
 		return null;
 	end if;
 
-	if private.current_household_id() is distinct from v_list.household_id then
+	if p_log and private.current_household_id() is distinct from v_list.household_id then
 		insert into public.shortlist_view (shortlist_id, household_id)
 		values (v_list.id, v_list.household_id);
 	end if;
@@ -181,8 +182,8 @@ begin
 end;
 $$;
 
-revoke all on function public.shared_shortlist(text) from public;
-grant execute on function public.shared_shortlist(text) to anon, authenticated;
+revoke all on function public.shared_shortlist(text, boolean) from public;
+grant execute on function public.shared_shortlist(text, boolean) to anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Row-level security and grants

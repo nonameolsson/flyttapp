@@ -3,7 +3,9 @@ import { resolve } from '$app/paths';
 import { formText } from '#lib/form.ts';
 import { parsePickedIds } from '#lib/listings/compare.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
-import { parseShortlistForm, SHORTLIST_DAYS } from '#lib/shortlist.ts';
+import { formatShortDate, listingName } from '#lib/listings/labels.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { parseShortlistForm, previewHome, SHORTLIST_DAYS, shortlistHome } from '#lib/shortlist.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Making a shared list from the homes picked in Saved, and the lists made (spec 7.3). */
@@ -13,14 +15,19 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		ids.length > 0
 			? locals.supabase
 					.from('listing')
-					.select('id, address, title, type, rent_sek, removed_at')
+					.select(
+						'id, address, area, type, rooms, size_m2, rent_sek, available_from, removed_at, listing_image(url, position), listing_source(source, url, removed_at)'
+					)
 					.in('id', ids)
 			: Promise.resolve({ data: [], error: null }),
 		locals.supabase
 			.from('shortlist')
 			.select('id, token, name, language, created_at, expires_at, revoked_at')
 			.order('created_at', { ascending: false }),
-		locals.supabase.from('shortlist_listing').select('shortlist_id')
+		locals.supabase
+			.from('shortlist_listing')
+			.select('shortlist_id, listing_id, listing(address, type)')
+			.order('position')
 	]);
 	if (picked.error || lists.error || entries.error) error(500, 'Shared lists could not be loaded');
 
@@ -40,16 +47,30 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
 	return {
 		/** The picked homes the household still has, in the order picked. */
-		homes: ids.flatMap((id) => picked.data.filter((home) => home.id === id)),
+		homes: ids.flatMap((id) =>
+			picked.data
+				.filter((home) => home.id === id)
+				.map((home) => ({ id, ...shortlistHome(previewHome(home), getLocale()) }))
+		),
 		lists: lists.data.map((list, i) => ({
 			...list,
 			url: new URL(`/homes/${list.token}`, url.origin).href,
-			homes: entries.data.filter((entry) => entry.shortlist_id === list.id).length,
+			listingIds: entries.data
+				.filter((entry) => entry.shortlist_id === list.id)
+				.map((entry) => entry.listing_id),
+			names: entries.data.flatMap((entry) =>
+				entry.shortlist_id === list.id && entry.listing
+					? [listingName({ ...entry.listing, title: null })]
+					: []
+			),
 			views: { count: views[i]?.count ?? 0, last: views[i]?.data?.[0]?.viewed_at ?? null }
 		})),
 		created: url.searchParams.get('new'),
 		language: getLocale(),
-		days: SHORTLIST_DAYS
+		days: SHORTLIST_DAYS,
+		defaultName: m.shortlist_default_name({
+			date: formatShortDate(new Date().toISOString(), 'Europe/Stockholm')
+		})
 	};
 };
 

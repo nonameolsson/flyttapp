@@ -132,6 +132,7 @@ select test.assert_raises(
 	format('update public.shortlist set expires_at = now() where id = %L', :'list_id'),
 	'permission denied', 'only revoking can be written');
 select test.assert(public.shared_shortlist(:'token') is null, 'a revoked list shows nothing');
+select test.assert(public.shared_shortlist(:'token', false) is null, 'nor to a link preview');
 reset role;
 
 -- An expired list shows nothing.

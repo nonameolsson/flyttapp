@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { SharedShortlistHome } from '#lib/supabase/database.types.ts';
-import { buildShortlist, parseShortlistForm, shortlistHome } from './shortlist.ts';
+import {
+	buildShortlist,
+	isLinkPreview,
+	parseShortlistForm,
+	previewHome,
+	shortlistHome
+} from './shortlist.ts';
 
 function form(values: Record<string, string>): FormData {
 	const data = new FormData();
@@ -78,5 +84,45 @@ describe('buildShortlist', () => {
 		expect(doc.locale).toBe('en');
 		expect(doc.homes.map((h) => h.name)).toEqual(['Provgatan 1', 'Provgatan 2']);
 		expect(doc.validUntil).toContain('10 January 2027');
+	});
+});
+
+describe('previewHome', () => {
+	const listing = {
+		...home,
+		removed_at: null,
+		listing_image: [
+			{ url: 'https://example.com/b.jpg', position: 1 },
+			{ url: 'https://example.com/a.jpg', position: 0 }
+		],
+		listing_source: [
+			{ source: 'facebook', url: 'https://example.com/fb', removed_at: null },
+			{ source: 'qasa', url: 'https://example.com/qasa', removed_at: null }
+		]
+	};
+
+	it('takes the first photo, and the Facebook post only when there is no other ad', () => {
+		expect(previewHome(listing)).toMatchObject({
+			image: 'https://example.com/a.jpg',
+			url: 'https://example.com/qasa',
+			gone: false
+		});
+	});
+
+	it('links no ad for a home that is gone', () => {
+		expect(previewHome({ ...listing, removed_at: '2027-01-01' })).toMatchObject({
+			gone: true,
+			url: null
+		});
+	});
+});
+
+describe('isLinkPreview', () => {
+	it('knows a preview fetch from a person', () => {
+		expect(isLinkPreview('facebookexternalhit/1.1 Twitterbot/1.0')).toBe(true);
+		expect(isLinkPreview('WhatsApp/2.23')).toBe(true);
+		expect(
+			isLinkPreview('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1')
+		).toBe(false);
 	});
 });

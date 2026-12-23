@@ -43,6 +43,55 @@ const TYPES = {
 	other: m.listing_type_other
 };
 
+/** Fetchers that only draw a link's preview: not someone opening the list. */
+export function isLinkPreview(userAgent: string): boolean {
+	return /bot\b|crawl|spider|preview|facebookexternalhit|whatsapp|slack|discord|telegram|embedly/i.test(
+		userAgent
+	);
+}
+
+/**
+ * A picked home as the shared page will get it, for the sender's preview.
+ * Repeats what shared_shortlist() chooses: change both together.
+ */
+export function previewHome(listing: {
+	address: string | null;
+	area: string | null;
+	type: SharedShortlistHome['type'];
+	rooms: number | null;
+	size_m2: number | null;
+	rent_sek: number | null;
+	available_from: string | null;
+	removed_at: string | null;
+	listing_image: { url: string; position: number }[];
+	listing_source: { source: string; url: string | null; removed_at: string | null }[];
+}): SharedShortlistHome {
+	const by = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+	const image = [...listing.listing_image].sort(
+		(a, b) => a.position - b.position || by(a.url, b.url)
+	)[0];
+	const ad = listing.listing_source
+		.filter((source) => !source.removed_at && /^https?:\/\//i.test(source.url ?? ''))
+		.sort(
+			(a, b) =>
+				Number(a.source === 'facebook') - Number(b.source === 'facebook') ||
+				by(a.source, b.source) ||
+				by(a.url ?? '', b.url ?? '')
+		)[0];
+	return {
+		address: listing.address,
+		area: listing.area,
+		type: listing.type,
+		rooms: listing.rooms,
+		size_m2: listing.size_m2,
+		rent_sek: listing.rent_sek,
+		available_from: listing.available_from,
+		gone: listing.removed_at !== null,
+		image: image?.url ?? null,
+		url: listing.removed_at === null ? (ad?.url ?? null) : null
+	};
+}
+
 /** One home on the shared page, in the list's language. */
 export function shortlistHome(home: SharedShortlistHome, locale: Language) {
 	const options = { locale };
@@ -52,22 +101,32 @@ export function shortlistHome(home: SharedShortlistHome, locale: Language) {
 	// A pasted home's title can be the pasted text, so a home without an address
 	// is named by its type.
 	const name = home.address ?? type;
+	const rent = home.rent_sek === null ? null : formatWhole(home.rent_sek, locale);
+	const rooms = home.rooms === null ? null : number(home.rooms);
+	const size = home.size_m2 === null ? null : number(home.size_m2);
+	const missing = m.listing_missing({}, options);
+	const available =
+		home.available_from === null
+			? null
+			: m.listing_available_from({ date: formatLongDate(home.available_from, locale) }, options);
 	return {
 		name,
 		place:
 			[home.address ? type : null, home.area]
 				.filter((part) => part && !name.toLowerCase().includes(part.toLowerCase()))
 				.join(', ') || null,
-		rent:
-			home.rent_sek === null
-				? null
-				: m.listing_rent_per_month({ rent: formatWhole(home.rent_sek, locale) }, options),
+		rent: rent === null ? null : m.listing_rent_per_month({ rent }, options),
+		/** The key tag's three boxes: rent, rooms and size. */
+		boxes: [
+			{ label: m.listing_box_rent({}, options), value: rent },
+			{ label: m.listing_field_rooms({}, options), value: rooms },
+			{ label: m.listing_box_size({}, options), value: size }
+		].map((box) => ({ ...box, value: box.value ?? missing, missing: box.value === null })),
+		available,
 		facts: [
-			home.rooms === null ? null : m.listing_rooms({ rooms: number(home.rooms) }, options),
-			home.size_m2 === null ? null : m.listing_size({ size: number(home.size_m2) }, options),
-			home.available_from === null
-				? null
-				: m.listing_available_from({ date: formatLongDate(home.available_from, locale) }, options)
+			rooms === null ? null : m.listing_rooms({ rooms }, options),
+			size === null ? null : m.listing_size({ size }, options),
+			available
 		].filter((fact) => fact !== null),
 		gone: home.gone,
 		image: home.image,
@@ -83,6 +142,16 @@ export function buildShortlist(data: SharedShortlistPayload) {
 		greeting: data.greeting,
 		homes: data.homes.map((home) => shortlistHome(home, locale)),
 		validUntil: m.shared_valid_until({ date: formatLongDate(data.expires_at, locale) }, { locale }),
+		lead:
+			data.homes.length === 1
+				? m.shortlist_lead_one({}, { locale })
+				: m.shortlist_lead({ count: data.homes.length }, { locale }),
+		summary:
+			data.homes.length === 1
+				? m.shortlist_count_one({}, { locale })
+				: m.shortlist_count({ count: data.homes.length }, { locale }),
+		noAd: m.shortlist_no_ad({}, { locale }),
+		counted: m.shortlist_counted({}, { locale }),
 		empty: m.shortlist_empty({}, { locale }),
 		goneLabel: m.shortlist_home_gone({}, { locale }),
 		adLabel: m.shortlist_ad({}, { locale }),
