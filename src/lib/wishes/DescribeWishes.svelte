@@ -2,16 +2,19 @@
 	"Describe it in your own words" (issue #158): a text field that asks the AI
 	to fill in the wishes and weights, and the proposal it comes back with.
 	Nothing is saved here: `onapply` hands the proposal to the page, which puts
-	it in its own form. Shown only with JavaScript, since using the proposal
-	fills fields in place.
+	it in its own form. Hidden without JavaScript (in CSS, so the page does not
+	move when it loads), since using the proposal fills fields in place.
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { tick } from 'svelte';
+	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
 	import { m } from '#lib/paraglide/messages.js';
 	import { factorLabel, formatDate, formatNumber, formatRent } from '#lib/listings/labels.ts';
-	import type { SearchInput, WeightField } from '#lib/preferences.ts';
+	import type { SearchInput, WeightField, Weights } from '#lib/preferences.ts';
 	import type { Factor } from '#lib/scoring.ts';
+	import { undoOf } from './wishes.ts';
+	import { keepUsed, keptUsed, type UsedProposal } from './used-proposal.ts';
 	import {
 		DESCRIBED_SEARCH_ORDER,
 		MAX_DESCRIPTION_CHARS,
@@ -24,18 +27,39 @@
 		onapply: (described: DescribedWishes) => void | Promise<void>;
 		/** Extra classes for the section, e.g. 'card'. */
 		class?: string;
+		/**
+		 * The wishes and weights as they are now. With them the proposal shows only
+		 * what changes, from what to what, and can be undone after it is used.
+		 */
+		before?: () => { search: SearchInput; weights: Weights };
+		/** Shown as one row that opens at a tap. */
+		folded?: boolean;
+		/** The member, to keep a used proposal's undo while they look at other pages. */
+		owner?: string;
 	};
 
-	let { mode, onapply, class: extra = '' }: Props = $props();
-
-	let mounted = $state(false);
-	onMount(() => (mounted = true));
+	let { mode, onapply, class: extra = '', before, folded = false, owner }: Props = $props();
 
 	let text = $state('');
 	let busy = $state(false);
 	let error = $state<string | null>(null);
 	let proposal = $state<DescribedWishes | null>(null);
+	let undone = $state(false);
+	/** The used proposal, and what it replaced; also from earlier in this visit. */
+	// svelte-ignore state_referenced_locally
+	let used = $state.raw<UsedProposal | null>(keptUsed(owner));
 	let applied = $state(false);
+	// svelte-ignore state_referenced_locally
+	let open = $state(used !== null);
+	/** Whether something changed after the proposal was used was left as it is by the undo. */
+	let keptLater = $state(false);
+	/** The wishes and weights as they are, also after a change while the proposal is open. */
+	let now = $derived(proposal || used ? (before?.() ?? null) : null);
+	/** What an undo would put back: not what the member has changed since. */
+	let undoable = $derived(used && now ? undoOf(used.proposal, used.previous, now) : null);
+
+	let submitButton: HTMLButtonElement | undefined = $state();
+	let outcome: HTMLParagraphElement | undefined = $state();
 
 	function errorText(code: unknown): string {
 		switch (code) {
@@ -79,34 +103,128 @@
 		}
 	}
 
-	const rows = $derived.by(() => {
-		if (!proposal) return [];
-		const search = DESCRIBED_SEARCH_ORDER.filter((field) => field in proposal!.search).map(
-			(field) => ({
-				key: field,
-				label: searchLabel[field](),
-				value: searchValue(field, proposal!.search[field])
-			})
-		);
-		const weights = (Object.keys(proposal.weights) as WeightField[]).map((field) => ({
-			key: field,
-			label: factorLabel[field.replace('weight_', '') as Factor](),
-			value: m.wishes_describe_weight_value({ weight: String(proposal!.weights[field]) })
-		}));
-		return [...search, ...weights];
-	});
+	/** The value it had, short: the unit stands after the new one. */
+	function earlierValue(field: keyof SearchInput, value: unknown): string {
+		if (value === null) return m.wishes_describe_none();
+		return typeof value === 'number' ? formatNumber(value) : searchValue(field, value);
+	}
 
+	/** What a proposal changes, from what to what when `now` says what it was. */
+	function changes(
+		{ search, weights }: DescribedWishes,
+		now: { search: Partial<SearchInput>; weights: Partial<Weights> } | null
+	) {
+		const searchRows = DESCRIBED_SEARCH_ORDER.filter(
+			(field) => field in search && (!now || now.search[field] !== search[field])
+		).map((field) => ({
+			key: field,
+			label: searchLabel[field](),
+			earlier: now ? earlierValue(field, now.search[field] ?? null) : null,
+			value: searchValue(field, search[field])
+		}));
+		const weightRows = (Object.keys(weights) as WeightField[])
+			.filter((field) => !now || now.weights[field] !== weights[field])
+			.map((field) => ({
+				key: field,
+				label: factorLabel[field.replace('weight_', '') as Factor](),
+				earlier: now ? String(now.weights[field]) : null,
+				value: m.wishes_describe_weight_value({ weight: String(weights[field]) })
+			}));
+		return [...searchRows, ...weightRows];
+	}
+
+	const rows = $derived(proposal ? changes(proposal, now) : []);
+	/** What the used proposal changed, as long as it can be read beside the form. */
+	const usedRows = $derived(used ? changes(used.proposal, used.previous) : []);
+	const weightsChanged = $derived(usedRows.some((row) => row.key.startsWith('weight_')));
+
+	/** Remembers what was used, or that nothing is left to undo. */
+	function setUsed(value: UsedProposal | null) {
+		used = value;
+		if (owner) keepUsed(owner, value);
+	}
+
+	/** The values the proposal's fields have now. */
+	function replacedBy(described: DescribedWishes): DescribedWishes | null {
+		if (!now) return null;
+		const { search, weights } = now;
+		const pick = <T extends object>(from: T, keys: object) =>
+			Object.fromEntries(Object.keys(keys).map((key) => [key, from[key as keyof T]])) as Partial<T>;
+		return {
+			search: pick(search, described.search),
+			weights: pick(weights, described.weights),
+			unused: []
+		};
+	}
+
+	// The pressed button goes away with the proposal: the keyboard goes on to what took its place.
 	async function apply() {
 		if (!proposal) return;
-		await onapply(proposal);
+		const previous = replacedBy(proposal);
+		const suggested = proposal;
+		await onapply(suggested);
+		setUsed(previous && { proposal: suggested, previous });
 		applied = true;
+		undone = false;
 		proposal = null;
+		await tick();
+		outcome?.focus({ preventScroll: true });
+	}
+
+	async function undo() {
+		if (!undoable) return;
+		const { kept, ...earlier } = undoable;
+		await onapply(earlier);
+		keptLater = kept;
+		setUsed(null);
+		applied = false;
+		undone = true;
+		await tick();
+		outcome?.focus({ preventScroll: true });
+	}
+
+	async function discard() {
+		proposal = null;
+		await tick();
+		submitButton?.focus({ preventScroll: true });
 	}
 </script>
 
-{#if mounted}
+{#if folded}
+	<details class="describe collapsible {extra}" bind:open>
+		<summary>
+			<h2 id="describe-title">{m.wishes_describe_title()}</h2>
+			<span class="fold-hint muted">{m.wishes_describe_fold_hint()}</span>
+		</summary>
+		{@render body()}
+	</details>
+{:else}
 	<section class="describe {extra}" aria-labelledby="describe-title">
 		<h2 id="describe-title">{m.wishes_describe_title()}</h2>
+		{@render body()}
+	</section>
+{/if}
+
+{#snippet changeList(list: typeof rows)}
+	<dl>
+		{#each list as row (row.key)}
+			<div>
+				<dt>{row.label}</dt>
+				<dd class="figure">
+					{#if row.earlier !== null}
+						<span class="earlier" aria-live="off">{row.earlier}</span>
+						<span aria-hidden="true">→</span>
+						<span class="visually-hidden">{m.wishes_describe_becomes()}</span>
+					{/if}
+					<span class="new">{row.value}</span>
+				</dd>
+			</div>
+		{/each}
+	</dl>
+{/snippet}
+
+{#snippet body()}
+	<div class="body">
 		<form
 			method="POST"
 			action="?/describe"
@@ -115,6 +233,8 @@
 				busy = true;
 				error = null;
 				applied = false;
+				undone = false;
+				setUsed(null);
 				return ({ result }) => {
 					busy = false;
 					if (result.type === 'success' && result.data?.described) {
@@ -139,7 +259,12 @@
 				aria-describedby="describe-note"
 				bind:value={text}></textarea>
 			<p class="muted small" id="describe-note">{m.wishes_describe_note()}</p>
-			<button type="submit" class="secondary" disabled={busy || text.trim() === ''}>
+			<button
+				type="submit"
+				class="secondary"
+				bind:this={submitButton}
+				disabled={busy || text.trim() === ''}
+			>
 				{busy ? m.wishes_describe_reading() : m.wishes_describe_button()}
 			</button>
 		</form>
@@ -150,17 +275,14 @@
 			{:else if proposal}
 				<div class="proposal">
 					{#if rows.length > 0}
-						<p class="lead">{m.wishes_describe_filled()}</p>
-						<dl>
-							{#each rows as row (row.key)}
-								<div>
-									<dt>{row.label}</dt>
-									<dd class="figure">{row.value}</dd>
-								</div>
-							{/each}
-						</dl>
+						<p class="lead">{now ? m.wishes_describe_changes() : m.wishes_describe_filled()}</p>
+						{@render changeList(rows)}
 					{:else}
-						<p>{m.wishes_describe_error_nothing()}</p>
+						<p>
+							{now && (Object.keys(proposal.search).length || Object.keys(proposal.weights).length)
+								? m.wishes_describe_same()
+								: m.wishes_describe_error_nothing()}
+						</p>
 					{/if}
 					{#if proposal.unused.length > 0}
 						<p class="lead">{m.wishes_describe_unused()}</p>
@@ -177,24 +299,56 @@
 								{mode === 'save' ? m.wishes_describe_apply_save() : m.wishes_describe_apply_fill()}
 							</button>
 						{/if}
-						<button type="button" class="link" onclick={() => (proposal = null)}>
+						<button type="button" class="link" onclick={discard}>
 							{m.wishes_describe_discard()}
 						</button>
 					</div>
 				</div>
-			{:else if applied}
-				<p class="success" role="status">
-					{mode === 'save' ? m.wishes_describe_applied_save() : m.wishes_describe_applied_fill()}
+			{:else if applied || undone || used}
+				<p class="success" role="status" tabindex="-1" bind:this={outcome}>
+					{undone
+						? keptLater
+							? m.wishes_describe_undone_kept()
+							: m.wishes_describe_undone()
+						: mode === 'save'
+							? m.wishes_describe_applied_save()
+							: m.wishes_describe_applied_fill()}
 				</p>
+				{#if usedRows.length > 0}
+					<div class="proposal used">
+						<p class="lead">{m.wishes_describe_changed()}</p>
+						{@render changeList(usedRows)}
+						{#if weightsChanged}
+							<p class="muted small">
+								{m.wishes_describe_weights_note()}
+								<a href={resolve('/(app)')}>{m.wishes_show_homes()}</a>
+							</p>
+						{/if}
+					</div>
+				{/if}
+				{#if undoable}
+					<button type="button" class="secondary" onclick={undo}>{m.feed_undo()}</button>
+				{/if}
 			{/if}
 		</div>
-	</section>
-{/if}
+	</div>
+{/snippet}
 
 <style>
-	.describe {
+	.describe,
+	.body {
 		display: grid;
 		gap: 0.6rem;
+	}
+
+	details.describe:not([open]) {
+		gap: 0;
+	}
+
+	@media (scripting: none) {
+		.describe {
+			display: none;
+		}
 	}
 
 	h2 {
@@ -236,6 +390,12 @@
 		margin: 0;
 	}
 
+	/* Used: a record of what was done, no longer something to answer. */
+	.used {
+		border-style: solid;
+		margin-bottom: 0.6rem;
+	}
+
 	.lead {
 		font-weight: 600;
 	}
@@ -246,10 +406,27 @@
 		margin: 0;
 	}
 
+	.fold-hint {
+		font-size: 0.875rem;
+	}
+
+	.success:focus {
+		outline: none;
+	}
+
+	.earlier {
+		color: var(--color-muted);
+	}
+
+	.new {
+		white-space: nowrap;
+	}
+
 	dl div {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: space-between;
-		gap: 1rem;
+		gap: 0 1rem;
 	}
 
 	dt {
@@ -258,8 +435,8 @@
 
 	dd {
 		margin: 0;
+		margin-inline-start: auto;
 		text-align: right;
-		white-space: nowrap;
 	}
 
 	ul {

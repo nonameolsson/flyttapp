@@ -506,6 +506,19 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   sent with `confirmed()`: `use:enhance` ignores a prevented submit event.
   A form that waits for the server uses `kept()`, so a request without an
   answer (no reception) keeps the page and what was typed.
+- `src/lib/typed-number.ts`: reads a number as people type it ("11.000 kr",
+  "10 km"); use it for every typed amount instead of a regex of its own.
+- `src/lib/autosave/slip-size.ts`: put `{@attach slipSize}` on every `.save-bar`
+  slip. It keeps a field in focus clear of the slip and stops one that would
+  cover more than a third of the screen from floating.
+- `src/lib/autosave/leaving.ts`: `saveOnLeaving()` for a page with an autosaving
+  form, so leaving it never loses a change: what is typed is sent, a wrong field
+  is asked about, and a save that fails afterwards is said in the failure slip.
+  Sökning > Önskemål and Notiser use it.
+- `src/lib/wishes/wishes.ts`: what Sökning > Önskemål works out in the browser:
+  the ranges that are held back together (`pairOf()`) and how many homes the
+  limits leave and which hides the most (`countShown()`, by `scoreListing()` and `autoHidden()`, so a new
+  hard filter counts there too when its columns are in `loadCounted()`).
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
   .ics) and display labels.
