@@ -3,6 +3,7 @@ import { SIMRISHAMN } from './testing/areas.ts';
 import {
 	commuteScore,
 	distanceKm,
+	letLength,
 	scoreListing,
 	type ScoringListing,
 	type ScoringPreferences
@@ -368,5 +369,19 @@ describe('homes let by queue time', () => {
 			sources: [{ source: 'manual', posted_at: '2026-12-19T09:00:00Z' }]
 		});
 		expect(factor(score(sublet), 'freshness').leftOut).toBeUndefined();
+	});
+});
+
+describe('letLength', () => {
+	const now = new Date('2026-12-23T12:00:00Z');
+
+	it('counts whole months, both ends lived in', () => {
+		expect(letLength('2027-02-01', '2027-07-31', now)).toEqual({ months: 6, left: false });
+		expect(letLength('2027-02-01', '2027-07-30', now)).toEqual({ months: 5, left: false });
+	});
+
+	it('counts what is left of a let that has started', () => {
+		expect(letLength('2026-01-01', '2027-01-10', now)).toEqual({ months: 0, left: true });
+		expect(letLength(null, '2027-12-31', now)).toEqual({ months: 12, left: true });
 	});
 });

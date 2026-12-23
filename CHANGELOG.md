@@ -20,6 +20,14 @@ Etiketten i flödet säger det kort, och på bostadens sida förklarar raden Hur
 
 Spec: 7.2, 7.10, 5.
 
+## 2026-12-23 — Added — Välj om andrahand räknas
+
+Du kan nu välja bort bostäder i andrahand, helt eller när uthyrningen är för kort för dig.
+
+Under Sökning > Önskemål svarar du Ja, alla, Nej eller Bara om minst ett visst antal månader. En bostad som valet utesluter visas inte i din lista och ger dig varken notis eller plats i sammanfattningen, medan den andra i hushållet har sitt eget val. Bostäder ni har sparat ligger kvar. En annons som inte anger kontraktstyp, eller inget slutdatum, räknas alltid. Listan visar hur länge en andrahandsbostad hyrs ut, eller att slutdatumet saknas.
+
+Spec: 6, 7.4. PR: #271. Page: /search.
+
 ## 2026-12-23 — Fixed — Knapparna täcker inte längre bostadens sida
 
 I telefonen döljer knapparna längst ner inte längre den sista raden på en bostads sida.
@@ -27,14 +35,6 @@ I telefonen döljer knapparna längst ner inte längre den sista raden på en bo
 När ni har ansökt försvinner de helt, så att du kan läsa i lugn och ro. Ändra status och Klistra in svaret finns kvar överst på sidan och under Er ansökan. Innan ni har ansökt följer Spara och Skriv till hyresvärden med som förut.
 
 Spec: 9.
-
-## 2026-12-22 — Added — Välj om andrahand räknas
-
-Du kan nu välja bort bostäder i andrahand, helt eller när uthyrningen är för kort för dig.
-
-Under Sökning > Önskemål svarar du Ja, Nej eller Bara om det är minst ett visst antal månader. En bostad som valet utesluter visas inte i din lista och ger dig varken notis eller plats i sammanfattningen, medan den andra i hushållet har sitt eget val. Bostäder ni har sparat ligger kvar. En annons som inte anger kontraktstyp, eller inget slutdatum, räknas alltid.
-
-Spec: 6, 7.4. PR: #271. Page: /search.
 
 ## 2026-12-22 — Improved — Fler bostäder på kartan
 

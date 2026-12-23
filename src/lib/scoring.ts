@@ -259,11 +259,34 @@ export function secondHandRuledOut(
 	if (listing.contract_type !== 'second_hand') return null;
 	if (prefs.second_hand === 'no') return 'second_hand';
 	if (prefs.second_hand !== 'min_months' || !listing.available_to) return null;
-	const today = dayNumber(now);
-	const start = listing.available_from ? Math.max(dayNumber(listing.available_from), today) : today;
-	// Both days are lived in: 1 January to 31 December is twelve months.
-	const end = dayNumber(listing.available_to) + 1;
+	const { start, end } = letDays(listing.available_from, listing.available_to, now);
 	return end < monthsLater(start, prefs.second_hand_min_months) ? 'short_let' : null;
+}
+
+/** The days a let still offers: from its first day, or today, to the day after its last. */
+function letDays(from: string | null, to: string, now: Date) {
+	const today = dayNumber(now);
+	return {
+		start: from ? Math.max(dayNumber(from), today) : today,
+		// Both days are lived in: 1 January to 31 December is twelve months.
+		end: dayNumber(to) + 1,
+		started: !from || dayNumber(from) < today
+	};
+}
+
+/**
+ * The whole months a let still offers, and whether that is what is left of one
+ * that has started or has no first day.
+ */
+export function letLength(
+	from: string | null,
+	to: string,
+	now = new Date()
+): { months: number; left: boolean } {
+	const { start, end, started } = letDays(from, to, now);
+	let months = 0;
+	while (monthsLater(start, months + 1) <= end) months++;
+	return { months, left: started };
 }
 
 /**

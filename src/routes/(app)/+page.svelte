@@ -1733,9 +1733,10 @@
 				{#if onlyLimits}
 					<p>
 						<button type="button" class="secondary" onclick={() => (filters.showHidden = true)}>
-							{m.feed_limits_show({ count: hiddenCount })}
+							{m.feed_limits_show_anyway({ count: hiddenCount })}
 						</button>
 					</p>
+					<p><a href={resolve('/(app)/search')}>{m.feed_change_wishes()}</a></p>
 				{/if}
 				{#if relaxations.length > 0}
 					<p class="muted small">{m.feed_search_relax()}</p>

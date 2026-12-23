@@ -191,6 +191,21 @@
 		moveIn: current.target_move_in ?? value('target_move_in', prefs.target_move_in)
 	});
 
+	/** The answer about second-hand homes in words, with what it cannot judge. */
+	let secondHandReadback = $derived.by(() => {
+		const answer = current.second_hand ?? value('second_hand', prefs.second_hand);
+		if (answer === 'yes') return m.settings_second_hand_readback_yes();
+		if (answer === 'no') return m.settings_second_hand_readback_no();
+		const months = whole(
+			current.second_hand_min_months ??
+				value('second_hand_min_months', prefs.second_hand_min_months)
+		);
+		const { min, max } = SETTINGS_LIMITS.second_hand_min_months;
+		return months !== null && Number.isInteger(months) && months >= min && months <= max
+			? m.settings_second_hand_readback_months({ months })
+			: null;
+	});
+
 	let cap = $derived(
 		read_.rentMax !== null && read_.pct !== null
 			? rentCutoff({ rent_max: read_.rentMax, over_budget_pct: read_.pct })
@@ -324,7 +339,7 @@
 					<label class="checkbox">
 						<input
 							type="radio"
-							id={option === 'yes' ? 'f-second_hand' : undefined}
+							id={value('second_hand', prefs.second_hand) === option ? 'f-second_hand' : undefined}
 							name="second_hand"
 							value={option}
 							form={FORM_ID}
@@ -362,6 +377,7 @@
 					{errorText('second_hand_min_months', errors.second_hand_min_months)}
 				</p>
 			{/if}
+			<p class="readback" aria-live="polite">{secondHandReadback}</p>
 		</fieldset>
 		<p class="muted small">{m.settings_hidden_note()}</p>
 	</section>
@@ -397,9 +413,13 @@
 		border: 0;
 	}
 
+	/* A question like the labels around it, not the heading a legend is elsewhere. */
 	.second-hand legend {
 		margin-bottom: 0.25rem;
 		padding: 0;
+		font-size: 1rem;
+		letter-spacing: 0.02em;
+		text-transform: none;
 	}
 
 	.choice {
@@ -409,8 +429,32 @@
 		gap: 0.25rem 0.75rem;
 	}
 
+	/* Beside its answer, so the two read as one sentence; on its own line, indented. */
 	.months {
-		width: min(11rem, 100% - 2rem);
+		width: min(7rem, 100% - 2rem);
 		margin-inline-start: 2rem;
+	}
+
+	.choice .checkbox + .months {
+		margin-inline-start: 0;
+	}
+
+	/* Two digits and a short unit fit side by side in less than other figures
+	   need. Narrower still (large text), the unit goes under, as elsewhere. */
+	@container unit-input (min-width: 6rem) {
+		.months input.has-unit {
+			padding-right: 3rem;
+		}
+
+		.months .unit {
+			position: absolute;
+			transform: translateY(-50%);
+		}
+	}
+
+	/* A number under another answer does not count, and looks it. */
+	.choice:not(:has(input[type='radio']:checked)) .figure {
+		color: var(--color-muted);
+		border-style: dashed;
 	}
 </style>

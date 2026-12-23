@@ -551,6 +551,14 @@
 								date: formatShortDate(listing.available_from, timeZone, now)
 							})}
 						{/if}
+						{#if listing.contract_type === 'second_hand'}
+							<!-- How long the let lasts is what a member's answer is judged on. -->
+							· {listing.available_to
+								? m.listing_let_until({
+										date: formatShortDate(listing.available_to, timeZone, now)
+									})
+								: m.listing_let_no_end()}
+						{/if}
 						<!-- Where it was found, on the date's line rather than a row of its own. -->
 						· {listing.sources.map((source) => sourceText(source.source)).join(', ')}
 					</p>
