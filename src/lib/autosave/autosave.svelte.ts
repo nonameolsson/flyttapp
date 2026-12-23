@@ -1,7 +1,7 @@
 import type { ActionResult, SubmitFunction } from '$app/forms';
 import { refreshAll } from '$app/navigation';
-import { saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { resend, saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'invalid' | 'failed';
 
@@ -40,6 +40,38 @@ function formOf(target: EventTarget | null): HTMLFormElement | null {
 		: null;
 }
 
+type Fields = [string, string][];
+
+/**
+ * Follows a save whose page has been left. Nobody sees that page's own line any
+ * more, so a save that failed is said in the slip, which can send it again.
+ */
+function followLate(action: URL, fields: Fields, path: string): SubmitFunction {
+	return () =>
+		({ result }) =>
+			sayLate(result, action, fields, path);
+}
+
+function sayLate(result: ActionResult | null, action: URL, fields: Fields, path: string) {
+	// A field the server refused was asked about before the page was left.
+	const failed =
+		result === null ||
+		result.type === 'error' ||
+		(result.type === 'failure' && result.status >= 500);
+	if (!failed) return;
+	saveFailure.show(m.autosave_failed(), {
+		keys: [path],
+		retry: () => {
+			saveFailure.clear();
+			resend(action, fields, followLate(action, fields, path));
+		}
+	});
+}
+
+function textFields(data: FormData): Fields {
+	return [...data].filter((field): field is [string, string] => typeof field[1] === 'string');
+}
+
 /**
  * Saves a form whenever one of its fields is committed, without a save button.
  *
@@ -66,6 +98,10 @@ export class Autosave {
 	#form: HTMLFormElement | null = null;
 	#running = false;
 	#queued = false;
+	/** What was left unsent when the page was left, sent once the running save is answered. */
+	#last: (() => void) | undefined;
+	/** The page is being left, though the address may not have changed yet. */
+	#left = false;
 	#freshTimer: ReturnType<typeof setTimeout> | undefined;
 	#options: Options;
 	#seen = new WeakSet<Event>();
@@ -164,32 +200,76 @@ export class Autosave {
 		this.#form.requestSubmit();
 	}
 
+	/** The form's fields as they are now, or null before it is on the page. */
+	fields(): FormData | null {
+		return this.#form && new FormData(this.#form);
+	}
+
+	/**
+	 * The page is being left: sends what is typed and not yet sent. It goes on
+	 * its own, since the form is about to be taken away. `from` is the page's
+	 * address: after Back the browser already shows the next one. See `leaving.ts`.
+	 */
+	leave(from: URL) {
+		this.#left = true;
+		if (!this.#form || !(this.#typing || this.#queued)) return;
+		// Only passed on: nothing on a page reads it.
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const action = new URL(this.#form.getAttribute('action') ?? '', from);
+		const fields = textFields(new FormData(this.#form));
+		const path = from.pathname;
+		this.#typing = false;
+		this.#queued = false;
+		const send = () => resend(action, fields, followLate(action, fields, path));
+		if (this.#running) this.#last = send;
+		else send();
+	}
+
+	/** Sends what `leave()` kept back; true when there was something. */
+	#sendLast(): boolean {
+		const send = this.#last;
+		if (!send) return false;
+		this.#last = undefined;
+		this.status = 'idle';
+		send();
+		return true;
+	}
+
 	/** For `use:enhance`. */
-	submit: SubmitFunction = ({ formElement, controller }) => {
+	submit: SubmitFunction = ({ formElement, controller, action, formData }) => {
 		this.#form ??= formElement;
 		this.#running = true;
+		this.#left = false;
 		this.#typing = false;
 		this.status = 'saving';
 		this.fresh = false;
 		this.#clearSlip();
 		const path = location.pathname;
+		const fields = textFields(formData);
+		// An old "Try again" must not undo what is saved now.
+		if (saveFailure.current?.keys?.includes(path)) saveFailure.clear();
 		// An aborted request gives no answer to act on, so say here that it failed.
 		// Trying again sends the whole form, with what was changed meanwhile.
 		const giveUp = setTimeout(() => {
 			controller.abort();
 			this.#running = false;
 			this.#queued = false;
+			if (this.#sendLast()) return;
 			this.status = 'failed';
-			this.#showSlip();
+			if (this.#left || location.pathname !== path) sayLate(null, action, fields, path);
+			else this.#showSlip();
 		}, ANSWER_MS);
 
 		return async ({ result, update }) => {
 			clearTimeout(giveUp);
 			this.#running = false;
+			if (this.#sendLast()) return;
 			// The user has moved to another page: don't pull them back with the answer.
-			if (location.pathname !== path) {
-				const lost = result.type === 'error' || result.type === 'failure';
-				if (lost && this.#options.slip) saveFailure.show(m.autosave_failed_left());
+			if (this.#left || location.pathname !== path) {
+				// A page that does not ask before it is left says here that a field was refused.
+				if (this.#options.slip && result.type === 'failure' && result.status < 500) {
+					saveFailure.show(m.autosave_failed_left());
+				} else sayLate(result, action, fields, path);
 				return;
 			}
 

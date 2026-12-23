@@ -1,8 +1,10 @@
+import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 import { describe, expect, it } from 'vitest';
 import {
 	chipText,
 	EMPTY_QUERY,
 	fromModel,
+	guessWords,
 	hasQuery,
 	matchesQuery,
 	metaFromUrl,
@@ -11,6 +13,7 @@ import {
 	queryMatch,
 	queryToUrl,
 	ruleQuery,
+	oneLetterApart,
 	sortItems,
 	withChipText,
 	withoutChip,
@@ -284,7 +287,13 @@ describe('chips', () => {
 describe('sortItems', () => {
 	const item = (id: string, rent: number | null, size: number | null, seen: string) => ({
 		id,
-		listing: { id, rent_sek: rent, size_m2: size, first_seen_at: seen }
+		listing: {
+			id,
+			rent_sek: rent,
+			size_m2: size,
+			first_seen_at: seen,
+			status: 'new' as ListingStatusName
+		}
 	});
 	const items = [
 		item('a', 9000, 60, '2026-12-01'),
@@ -299,6 +308,45 @@ describe('sortItems', () => {
 	});
 	it('keeps pinned listings first, whatever the order', () => {
 		expect(sortItems(items, 'rent', new Set(['b'])).map((i) => i.id)).toEqual(['b', 'c', 'a']);
+	});
+});
+
+describe('homes that ended', () => {
+	it('come last in every order but the search’s own pins', () => {
+		const item = (id: string, rent: number, status: ListingStatusName) => ({
+			listing: { id, rent_sek: rent, size_m2: 50, first_seen_at: '2026-12-01', status }
+		});
+		const items = [
+			item('no', 5000, 'declined'),
+			item('a', 9000, 'new'),
+			item('b', 7000, 'applied')
+		];
+		expect(sortItems(items, 'rent').map((i) => i.listing.id)).toEqual(['b', 'a', 'no']);
+		expect(sortItems(items, 'rent', new Set(['no']))[0].listing.id).toBe('no');
+	});
+});
+
+describe('guessWords', () => {
+	it('tells words one letter apart', () => {
+		for (const other of ['storgatn', 'storgattan', 'storgatin', 'storgatna', 'torgatan'])
+			expect(oneLetterApart(other, 'storgatan'), other).toBe(true);
+		for (const other of ['storgatan', 'storgat', 'stargatin'])
+			expect(oneLetterApart(other, 'storgatan'), other).toBe(false);
+	});
+
+	const texts = ['Storgatan 3, Exempelstad, med hiss', 'Hamngatan 1', 'Hamngåtan 2'];
+	const names = ['Storgatan 3', 'Hamngatan 1', 'Hamngåtan 2', null];
+
+	it('reads a word no home mentions as the street it is close to', () => {
+		expect(guessWords(['storgatn', 'hiss'], texts, names)).toEqual({
+			words: ['storgatan', 'hiss'],
+			guessed: [{ from: 'storgatn', to: 'storgatan' }]
+		});
+	});
+
+	it('leaves words that match, short ones and those close to two names', () => {
+		const words = ['storgatan', 'his', 'hamngitan', 'takterrass'];
+		expect(guessWords(words, texts, names)).toEqual({ words, guessed: [] });
 	});
 });
 
