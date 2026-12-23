@@ -518,7 +518,8 @@ export type Database = {
 					position_looked_up: boolean;
 				};
 				Insert: ListingFields & { created_by: string };
-				Update: Partial<ListingFields>;
+				/** The mark goes with a day corrected by hand, on homes entered by hand only. */
+				Update: Partial<ListingFields> & { closes_at_confirmed_at?: string | null };
 				Relationships: [];
 			};
 			/** What a source returned for a key at its last fetch (server only, spec 7.10). */
@@ -564,7 +565,8 @@ export type Database = {
 					url?: string | null;
 					posted_at?: string | null;
 				};
-				Update: never;
+				/** Of a home entered by hand. */
+				Update: { source?: 'manual' | 'facebook'; url?: string | null };
 				Relationships: [
 					{
 						foreignKeyName: 'listing_source_listing_id_fkey';

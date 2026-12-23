@@ -84,6 +84,10 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 		back: toListings(),
 		ownHeading: true
 	}),
+	'/(app)/listings/[id]/edit': ({ listing }) => ({
+		title: m.listing_edit_title(),
+		back: toListing(listing?.id, m.viewing_back())
+	}),
 	'/(app)/listings/[id]/move': ({ listing }) => ({
 		title: m.move_title(),
 		back: toListing(listing?.id, m.viewing_back())

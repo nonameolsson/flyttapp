@@ -23,7 +23,7 @@ describe('topBar', () => {
 			back: { href: '/' },
 			ownHeading: true
 		});
-		for (const page of ['move', 'viewing']) {
+		for (const page of ['edit', 'move', 'viewing']) {
 			expect(topBar(`/(app)/listings/[id]/${page}`, { listing })?.back?.href).toBe('/listings/a');
 		}
 	});
