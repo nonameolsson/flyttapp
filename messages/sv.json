@@ -611,7 +611,7 @@
 	"finances_save": "Spara",
 	"finances_save_named": "Spara för {name}",
 	"finances_updated": "Senast ändrat {date}",
-	"finances_error_amount": "Skriv ett belopp i hela kronor, till exempel 35 000.",
+	"finances_error_amount": "Skriv beloppet i hela kronor, till exempel 35 000.",
 	"finances_error_date": "Välj ett datum.",
 	"finances_error_type": "Välj en anställningsform i listan.",
 	"finances_error_too_long": "Texten är för lång.",
