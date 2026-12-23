@@ -3059,5 +3059,10 @@
 	"listing_distance_from": "från centrum",
 	"feed_reasons_up": "Drar upp: {factors}.",
 	"feed_reasons_down": "Drar ner: {factors}.",
-	"feed_breakdown_scale": "Varje sak får 0 till 100. Vikten säger hur mycket den räknas."
+	"feed_breakdown_scale": "Varje sak får 0 till 100. Vikten säger hur mycket den räknas.",
+	"listing_edit_title": "Ändra uppgifter",
+	"listing_edit_intro": "Rätta det som blev fel. Anteckningar och status finns kvar.",
+	"listing_edit_save": "Spara ändringarna",
+	"listing_edit_position_saved": "Bostaden har en plats på kartan. Ta bort den om den är fel.",
+	"listing_edit_add": "Fyll i {field}"
 }

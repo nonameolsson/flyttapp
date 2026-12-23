@@ -1761,11 +1761,24 @@
 					</div>
 				{/if}
 				<dl class="fact-boxes" bind:this={factBoxes}>
-					{#each [{ label: m.listing_box_rent(), value: listing.rent_sek }, { label: m.listing_field_rooms(), value: listing.rooms }, { label: m.listing_box_size(), value: listing.size_m2 }] as box (box.label)}
+					{#each [{ label: m.listing_box_rent(), value: listing.rent_sek, field: 'rent_sek' }, { label: m.listing_field_rooms(), value: listing.rooms, field: 'rooms' }, { label: m.listing_box_size(), value: listing.size_m2, field: 'size_m2' }] as box (box.label)}
 						<div class:missing={box.value === null}>
 							<dt class="box-label">{box.label}</dt>
 							<dd>
-								{box.value === null ? m.listing_missing() : formatNumber(Number(box.value))}
+								{#if box.value !== null}
+									{formatNumber(Number(box.value))}
+								{:else if listing.created_by}
+									<!-- Entered by hand: whoever knows it can fill it in. -->
+									<a
+										class="fill-in"
+										href="{resolve('/(app)/listings/[id]/edit', { id: listing.id })}#f-{box.field}"
+										aria-label={m.listing_edit_add({ field: box.label.toLowerCase() })}
+									>
+										{m.listing_missing()}
+									</a>
+								{:else}
+									{m.listing_missing()}
+								{/if}
 							</dd>
 						</div>
 					{/each}
@@ -2112,6 +2125,13 @@
 				{#if notSaid.length > 0}
 					<p class="muted small not-said">
 						{m.facts_not_said({ facts: notSaid.join(', ').toLowerCase() })}
+					</p>
+				{/if}
+				{#if listing.created_by}
+					<p class="edit-link">
+						<a class="tap" href={resolve('/(app)/listings/[id]/edit', { id: listing.id })}>
+							{m.listing_edit_title()}
+						</a>
 					</p>
 				{/if}
 				{#if data.changes.length > 0}
@@ -2464,17 +2484,21 @@
 	{#if !applicationFirst}{@render yourApplication()}{/if}
 
 	{#if listing.created_by}
-		<form
-			method="POST"
-			action="?/delete"
-			use:enhance={confirmed(() =>
-				data.movePlan ? m.listing_delete_confirm_plan() : m.listing_delete_confirm()
-			)}
-			class="delete"
-		>
-			<button type="submit" class="danger">{m.listing_delete()}</button>
-			{#if form?.deleteError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
-		</form>
+		<div class="delete own-home">
+			<a class="button secondary" href={resolve('/(app)/listings/[id]/edit', { id: listing.id })}>
+				{m.listing_edit_title()}
+			</a>
+			<form
+				method="POST"
+				action="?/delete"
+				use:enhance={confirmed(() =>
+					data.movePlan ? m.listing_delete_confirm_plan() : m.listing_delete_confirm()
+				)}
+			>
+				<button type="submit" class="danger">{m.listing_delete()}</button>
+				{#if form?.deleteError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
+			</form>
+		</div>
 	{/if}
 </div>
 
@@ -2620,6 +2644,34 @@
 	.delete {
 		grid-area: delete;
 		margin-bottom: 0;
+	}
+
+	/* What a member can do with a home they entered themselves. */
+	.own-home {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: start;
+		justify-content: space-between;
+		gap: 0.75rem;
+	}
+
+	.own-home form {
+		margin: 0;
+	}
+
+	.edit-link {
+		margin-block: 0.5rem 0;
+	}
+
+	/* The whole box is the target, not only the word. */
+	.tag .fact-boxes div:has(.fill-in) {
+		position: relative;
+	}
+
+	.fill-in::after {
+		position: absolute;
+		inset: 0;
+		content: '';
 	}
 
 	.head > * {
