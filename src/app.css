@@ -1220,7 +1220,8 @@ a {
 	}
 }
 
-/* A home's two main actions, on the tabs once its key tag has scrolled away.
+/* A home's two main actions, on the tabs once its key tag has scrolled away,
+   until the household has applied. The page ends above it, not under it.
    It makes room for typing, and a low screen has none for it. */
 .listing-dock {
 	display: none;
@@ -1230,6 +1231,10 @@ a {
 	:root:has(.app-header:not([data-no-tabs])):has(.listing-dock) {
 		--dock: calc(var(--tab-bar-height) + 57px + 0.5rem);
 		scroll-padding-bottom: calc(var(--tab-bar-height) + 57px + 0.75rem);
+	}
+
+	:root:has(.app-header:not([data-no-tabs])):has(.listing-dock) main {
+		padding-bottom: calc(2rem + var(--tab-bar-height) + 57px);
 	}
 
 	.listing-dock {
