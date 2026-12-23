@@ -178,7 +178,7 @@ describe('settleAction', () => {
 	const states = (messages: UIMessage[]) => actionCards(messages[1].parts).map((c) => c.state);
 
 	it('answers one card and leaves the other waiting', () => {
-		const undo = { status: 'saved', viewing_at: null } as const;
+		const undo = { status: 'saved', viewing_at: null, answer_by: null } as const;
 		const messages = settleAction(waiting, 'set_status', { saved: true, undo });
 		expect(states(messages)).toEqual(['done', 'waiting']);
 		expect(actionCards(messages[1].parts)[0].undo).toEqual(undo);

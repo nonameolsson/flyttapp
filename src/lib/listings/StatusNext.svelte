@@ -34,23 +34,24 @@
 		const failed = m.save_failed_for({ name });
 		return listingChanges.submit({
 			key: id,
-			change: () => setStatus(statusStep({ status, viewing_at: null }, null)),
+			change: () => setStatus(statusStep({ status, viewing_at: null, answer_by: null }, null)),
 			failed: () => failed
 		})(input);
 	};
 </script>
 
 {#if next && next !== 'saved'}
-	{#if next === 'viewing_booked'}
-		<!-- A viewing needs its time: the step opens the choices with it picked. -->
+	{#if next === 'viewing_booked' || next === 'offered'}
+		<!-- A viewing needs its time and an offer may have a last day: the step
+		     opens the choices with it picked. -->
 		<button
 			type="button"
 			class="next-step"
-			aria-expanded={open && pick === 'viewing_booked'}
+			aria-expanded={open && pick === next}
 			aria-controls={panelId}
 			onclick={() => {
 				if (sameTap()) return;
-				pick = 'viewing_booked';
+				pick = next;
 				open = true;
 			}}
 		>

@@ -221,10 +221,19 @@ describe('views', () => {
 		expect(savedGroup('declined')).toBe('closed');
 	});
 
+	it('puts the offer to answer first in time at the top', () => {
+		const item = (id: string, answerBy: string | null) => ({
+			id,
+			listing: { status: 'offered' as const, viewingAt: null, answerBy }
+		});
+		const [group] = groupSaved([item('a', null), item('b', '2027-01-20'), item('c', '2027-01-14')]);
+		expect(group.items.map((i) => i.id)).toEqual(['c', 'b', 'a']);
+	});
+
 	it('groups saved listings by stage, viewings soonest first', () => {
 		const item = (id: string, status: ListingStatusName, viewingAt: string | null = null) => ({
 			id,
-			listing: { status, viewingAt }
+			listing: { status, viewingAt, answerBy: null as string | null }
 		});
 		const groups = groupSaved([
 			item('a', 'saved'),

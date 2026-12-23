@@ -29,6 +29,7 @@ function listing(overrides: Partial<ReminderListing> = {}): ReminderListing {
 		status: 'saved',
 		status_at: '2027-01-10T09:00:00Z',
 		viewing_at: null,
+		answer_by: null,
 		sent: [],
 		...overrides
 	};
@@ -123,7 +124,11 @@ describe('dueReminders', () => {
 	});
 
 	it('reminds before a booked viewing', () => {
-		const viewing = listing({ status: 'viewing_booked', viewing_at: '2027-01-20T13:00:00Z' });
+		const viewing = listing({
+			status: 'viewing_booked',
+			viewing_at: '2027-01-20T13:00:00Z',
+			answer_by: null
+		});
 		expect(
 			dueReminders({ preferences, listings: [viewing] }, new Date('2027-01-19T12:00:00Z'))
 		).toEqual([]);
@@ -204,7 +209,11 @@ describe('reminderPayloads', () => {
 	});
 
 	it('gives the viewing time in the member time zone', () => {
-		const viewing = listing({ status: 'viewing_booked', viewing_at: '2027-01-16T13:00:00Z' });
+		const viewing = listing({
+			status: 'viewing_booked',
+			viewing_at: '2027-01-16T13:00:00Z',
+			answer_by: null
+		});
 		const due = dueReminders(
 			{ preferences, listings: [viewing] },
 			new Date('2027-01-15T13:07:00Z')
@@ -223,5 +232,60 @@ describe('reminderPayloads', () => {
 		const payloads = reminderPayloads(many, { preferences, language: 'en' }, now);
 		expect(payloads).toHaveLength(1);
 		expect(payloads[0].title).toBe('4 reminders');
+	});
+});
+
+describe('an offer with a last day to answer', () => {
+	const offer = listing({ status: 'offered', answer_by: '2027-01-15' });
+	// Well inside the 24 hours before midnight in Stockholm, outside quiet hours.
+	const evening = new Date('2027-01-14T20:07:00Z');
+	const due = (l: ReminderListing, now = evening) =>
+		dueReminders({ preferences, listings: [l] }, now);
+
+	it('reminds before the end of that day, once per lead time', () => {
+		expect(due(offer)).toEqual([
+			{
+				listing: offer,
+				kind: 'answer',
+				targetAt: '2027-01-15T23:00:00.000Z',
+				claims: [{ kind: 'answer', target_at: '2027-01-15T23:00:00.000Z', lead_hours: 24 }]
+			}
+		]);
+		const sent = due(offer)[0].claims;
+		expect(due({ ...offer, sent })).toEqual([]);
+		expect(due({ ...offer, sent }, new Date('2027-01-15T20:30:00Z'))[0].claims).toMatchObject([
+			{ lead_hours: 2 }
+		]);
+	});
+
+	it('reminds of a moved day only, from its own lead times', () => {
+		const sent = due(offer)[0].claims;
+		const moved = { ...offer, answer_by: '2027-01-20', sent };
+		expect(due(moved, new Date('2027-01-15T19:00:00Z'))).toEqual([]);
+		expect(due(moved, new Date('2027-01-19T20:07:00Z'))[0].targetAt).toBe(
+			'2027-01-20T23:00:00.000Z'
+		);
+	});
+
+	it('sends nothing without a day, or once signed or declined', () => {
+		expect(due({ ...offer, answer_by: null })).toEqual([]);
+		expect(due({ ...offer, status: 'signed', answer_by: null })).toEqual([]);
+		expect(due({ ...offer, status: 'declined', answer_by: null })).toEqual([]);
+	});
+
+	it('still reminds when the source has taken the ad down', () => {
+		const gone = { ...offer, removed_at: '2027-01-13T09:00:00Z' };
+		expect(due(gone)[0].kind).toBe('answer');
+		// Once the day has passed, the removal is what is left to say.
+		expect(due(gone, new Date('2027-01-16T09:00:00Z'))[0].kind).toBe('removed');
+	});
+
+	it('names the day and opens the home', () => {
+		const [notice] = reminderPayloads(due(offer), { preferences, language: 'sv' }, evening);
+		expect(notice).toMatchObject({
+			title: 'Svara på erbjudandet senast i morgon',
+			url: '/listings/listing-1',
+			kind: 'answer'
+		});
 	});
 });

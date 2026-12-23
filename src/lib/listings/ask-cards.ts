@@ -124,6 +124,7 @@ export function cardItem(brief: ListingBrief): FeedItem | null {
 			image: null,
 			status: brief.status,
 			viewingAt: brief.viewing ? `${brief.viewing.replace(' ', 'T')}:00Z` : null,
+			answerBy: brief.answer_by,
 			notInterested: brief.not_interested
 		},
 		result: {

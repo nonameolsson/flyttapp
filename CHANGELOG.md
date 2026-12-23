@@ -12,6 +12,14 @@ När ni har ansökt försvinner de helt, så att du kan läsa i lugn och ro. Än
 
 Spec: 9.
 
+## 2026-12-23 — Added — Sista dag att svara på ett erbjudande
+
+När ni får ett erbjudande kan ni nu ange sista dagen att svara, så påminns ni båda innan den går ut.
+
+Dagen väljs tillsammans med statusen Erbjuden och kan ändras efteråt. Klistrar ni in hyresvärdens svar föreslår appen dagen som står där. Den syns på bostaden och under Sparade, där erbjudandet med närmast svarsdag kommer först. För Simrishamns Bostäder står det också vad ett uteblivet svar kan kosta och vad ett påskrivet kontrakt gör med er köplats, med länk till reglerna.
+
+Spec: 7.3, 7.7.
+
 ## 2026-12-22 — Improved — Fler bostäder på kartan
 
 En bostad som kommer utan läge, oftast från Boio eller Stångåstaden, får nu ett läge som uppskattas från adressen.

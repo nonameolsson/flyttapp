@@ -207,6 +207,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   application day or a viewing, after days in Saved, a removed listing) and
   their text (spec 7.7); `src/lib/server/reminders.ts` sends them after the
   alerts in the same hourly run, logged in the `reminder` table.
+- An offer's last day to answer is `listing_status.answer_by`, only with
+  `offered` (issue #270): reminded as kind `answer`, and what saying no or
+  signing costs is `offerRulesFor()` in `src/lib/landlord-notes.ts`, only as a
+  landlord's own rules say it.
 - `src/lib/home-changes.ts`: what a source changed about a home (issue #219,
   spec 7.2, 7.4): the wording, several changes as one (`netChanges()`), the
   feed's mark, the listing page's earlier rent and its moved dates

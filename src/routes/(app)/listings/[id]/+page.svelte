@@ -6,6 +6,7 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatQueueMonth } from '#lib/queues.ts';
 	import {
+		answerByText,
 		contractLabel,
 		factorHint,
 		factorLabel,
@@ -751,6 +752,8 @@
 	let storedViewing = $derived(
 		current.status?.viewing_at ? instantToLocal(current.status.viewing_at, timeZone) : ''
 	);
+	/** The last day to answer the offer, as saved (spec 7.3). */
+	let storedAnswer = $derived(current.status?.answer_by ?? '');
 
 	// The rating after a viewing (spec 7.15): on the page from a booked
 	// viewing on, behind "We've seen it" before that, and at the top of the
@@ -930,6 +933,15 @@
 <svelte:head>
 	<title>{listingName(listing)} · {m.app_name()}</title>
 </svelte:head>
+
+{#snippet offerRule(rule: { text: string; source: string; url: string })}
+	<p>
+		{rule.text}
+		<a class="tap" href={rule.url} target="_blank" rel="noopener noreferrer external">
+			{rule.source} ↗
+		</a>
+	</p>
+{/snippet}
 
 {#snippet letter()}
 	<Fold
@@ -1152,11 +1164,41 @@
 								}}
 							/>
 						</label>
+					{:else if selectedStatus === 'offered'}
+						<label>
+							{m.status_answer_by()}
+							<!-- Saved when left, as the viewing time is. -->
+							<input
+								type="date"
+								name="answer_by"
+								data-autosave="off"
+								defaultValue={storedAnswer}
+								onblur={(event) => {
+									if (event.currentTarget.value !== event.currentTarget.defaultValue)
+										statusSave.save();
+								}}
+							/>
+						</label>
 					{/if}
 					<noscript><button type="submit">{m.status_save()}</button></noscript>
 					{#if form?.statusSaved}<p class="success" role="status">{m.status_saved_ok()}</p>{/if}
 					{#if form?.statusError}<p class="error" role="alert">{m.status_invalid()}</p>{/if}
 				</form>
+
+				{#if selectedStatus === 'offered'}
+					<!-- Information beside the offer, never a stop (spec 7.3). -->
+					{@const { refusal, signing } = data.offerRules}
+					<div class="offer-rules small">
+						{#if refusal}
+							{@render offerRule(refusal)}
+						{:else}
+							<p>{m.offer_ask_refusal()}</p>
+						{/if}
+						{#if signing}
+							{@render offerRule(signing)}
+						{/if}
+					</div>
+				{/if}
 
 				{#if current.status?.status === 'viewing_booked' && current.status.viewing_at}
 					<p class="small">
@@ -1592,6 +1634,9 @@
 						moveInMoved.changed_at,
 						m.listing_move_in_moved({ before: shortDate(moveInMoved.old_value) })
 					)}
+				{/if}
+				{#if status === 'offered' && storedAnswer}
+					<p class="coupon-meta closes">{answerByText(storedAnswer, timeZone)}</p>
 				{/if}
 				{#if listing.closes_at && applying}
 					<p class="coupon-meta closes">
@@ -3128,6 +3173,19 @@
 
 	.status-form {
 		margin: 0;
+	}
+
+	.offer-rules p {
+		max-width: 65ch;
+		margin: 0.75rem 0 0;
+	}
+
+	/* The link on a line of its own, tall enough for a thumb. */
+	.offer-rules a {
+		display: flex;
+		width: fit-content;
+		max-width: 100%;
+		overflow-wrap: anywhere;
 	}
 
 	.seen-it {

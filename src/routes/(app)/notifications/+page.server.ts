@@ -15,7 +15,7 @@ export const load: PageServerLoad = async ({ locals, depends }) => {
 			.select(
 				`id, kind, listing_id, title, body, url, created_at, read_at, opened_at,
 				listing (address, rent_sek, available_from, closes_at, removed_at,
-					listing_status (status, viewing_at, changed_at),
+					listing_status (status, viewing_at, answer_by, changed_at),
 					listing_hidden (hidden_at)),
 				change:listing_change (field, new_value)`
 			)

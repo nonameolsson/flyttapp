@@ -1470,7 +1470,8 @@
 				use:enhance={(input) =>
 					listingChanges.submit({
 						key: saved.id,
-						change: () => setStatus(statusStep({ status: 'new', viewing_at: null }, null)),
+						change: () =>
+							setStatus(statusStep({ status: 'new', viewing_at: null, answer_by: null }, null)),
 						onstart: () => {
 							notice = null;
 							status = m.feed_saved_undone();

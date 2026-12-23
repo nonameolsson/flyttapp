@@ -42,7 +42,8 @@ function recipient(overrides: Partial<PendingStatusRecipient> = {}): PendingStat
 				changed_by_name: 'Sam',
 				status: 'saved',
 				viewing_at: null,
-				before: { status: 'new', viewing_at: null }
+				answer_by: null,
+				before: { status: 'new', viewing_at: null, answer_by: null }
 			}
 		],
 		...overrides

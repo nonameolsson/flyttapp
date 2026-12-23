@@ -1,6 +1,6 @@
 import { dayOf, type NotificationItem } from '#lib/notifications.ts';
 import { STATUS_ENDINGS, currentStatus } from '#lib/listings/status.ts';
-import { deadlineTitle, endOfDay, viewingTitle } from '#lib/reminders.ts';
+import { answerTitle, deadlineTitle, endOfDay, viewingTitle } from '#lib/reminders.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type {
 	Language,
@@ -21,7 +21,12 @@ export type NoticeListing = {
 	available_from: string | null;
 	closes_at: string | null;
 	removed_at: string | null;
-	listing_status: { status: ListingStatusName; viewing_at: string | null; changed_at: string }[];
+	listing_status: {
+		status: ListingStatusName;
+		viewing_at: string | null;
+		answer_by: string | null;
+		changed_at: string;
+	}[];
 	listing_hidden: { hidden_at: string } | null;
 };
 
@@ -139,6 +144,15 @@ export function noticeView(
 			target = Date.parse(booked.viewing_at);
 			answered = status !== 'viewing_booked';
 		}
+	} else if (kind === 'answer' && listing) {
+		// The day as it stands, or the last one when the offer has been answered.
+		const offer = currentStatus(listing.listing_status.filter((change) => change.answer_by));
+		if (offer?.answer_by) {
+			title = answerTitle(offer.answer_by, language, timeZone, now);
+			target = Date.parse(endOfDay(offer.answer_by, timeZone) ?? '') || null;
+			// A day taken away leaves nothing to remind of.
+			answered = status !== 'offered' || !currentStatus(listing.listing_status)?.answer_by;
+		}
 	} else if (kind === 'listing_change' && listing && item.change) {
 		answered = changeOver(item.change, listing, status, timeZone, now);
 	}
@@ -146,7 +160,7 @@ export function noticeView(
 	// Without a date to count from, the sent title ("tomorrow") holds for its own day only.
 	const undated =
 		target === null &&
-		(kind === 'deadline' || kind === 'viewing') &&
+		(kind === 'deadline' || kind === 'viewing' || kind === 'answer') &&
 		dayOf(item.created_at, timeZone) < dayOf(now.toISOString(), timeZone);
 	const passed = undated || (target !== null && target <= now.getTime());
 	// What the other member did is news, also when it took the home out of the search.

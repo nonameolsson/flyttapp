@@ -1,10 +1,11 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { landlordNoteFor } from '#lib/landlord-notes.ts';
+import { landlordNoteFor, offerRulesFor } from '#lib/landlord-notes.ts';
 import { detectDeposit, detectIncluded, incomeRatio, incomeStanding } from '#lib/costs.ts';
 import { loadMoney, saveCosts } from '#lib/server/money.ts';
 import { loadListingTravel } from '#lib/server/places.ts';
 import {
 	currentStatus,
+	isDay,
 	isSameStatus,
 	parseNoteForm,
 	parseStatusForm
@@ -30,7 +31,6 @@ import { saveNote, saveStatus } from '#lib/server/listing-changes.ts';
 import { loadViewingRows, viewingFlags } from '#lib/server/viewing.ts';
 import { loadViewingPhotos } from '#lib/server/viewing-photos.ts';
 import { CLOSES_AFTER_MS, isViewingTime, viewingFindings } from '#lib/viewing.ts';
-import { isDay } from '#lib/listings/reply.ts';
 import { ensureListingSummary, textHash } from '#lib/server/listing-summary.ts';
 import { loadSurroundings } from '#lib/server/surroundings.ts';
 import { tellOtherMember } from '#lib/server/status-notices.ts';
@@ -64,7 +64,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			.from('listing')
 			.select(
 				`*, listing_source (source, url, posted_at, removed_at), listing_image (url, position),
-				listing_status (id, status, viewing_at, changed_by, changed_at),
+				listing_status (id, status, viewing_at, answer_by, changed_by, changed_at),
 				listing_note (id, author_id, body, created_at),
 				listing_hidden (hidden_by, hidden_at),
 				listing_summary (text_hash, summary_sv, summary_en, red_flags, model),
@@ -238,6 +238,8 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		),
 		// Only this home's note, in the reader's language (spec 7.5).
 		landlordNote: landlordNoteFor([...sourceIds], getLocale()),
+		// What saying no to an offer can cost, and what signing does (spec 7.3).
+		offerRules: offerRulesFor([...sourceIds], getLocale()),
 		userId: locals.user!.id,
 		memberNames: (membersResult.data ?? []).map((p) => p.display_name),
 		templates: templatesResult.data ?? [],
@@ -298,7 +300,7 @@ export const actions: Actions = {
 				.single(),
 			locals.supabase
 				.from('listing_status')
-				.select('status, viewing_at, changed_at')
+				.select('status, viewing_at, answer_by, changed_at')
 				.eq('listing_id', params.id)
 		]);
 		const change = parseStatusForm(
@@ -373,7 +375,8 @@ export const actions: Actions = {
 			if (shouldMarkApplied(currentStatus(history ?? [])?.status)) {
 				statusId = await saveStatus(locals.supabase, params.id, {
 					status: 'applied',
-					viewing_at: null
+					viewing_at: null,
+					answer_by: null
 				});
 				if (!statusId) {
 					// Both or neither: the page takes both back, and saving again

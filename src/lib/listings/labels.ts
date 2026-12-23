@@ -183,6 +183,13 @@ export function formatUntil(value: string, timeZone: string, now = new Date()): 
 	return new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }).format(days, 'day');
 }
 
+/** The day to answer an offer by (spec 7.3), and how far off it is. */
+export function answerByText(day: string, timeZone: string, now = new Date()): string {
+	const date = unbroken(formatShortDate(day, timeZone, now));
+	const when = formatUntil(day, timeZone, now);
+	return when ? m.listing_answer_by_in({ date, when }) : m.listing_answer_by_passed({ date });
+}
+
 /** A short text that must not break across lines, such as a date in a sentence. */
 export function unbroken(text: string): string {
 	return text.replace(/ /g, '\u00a0');

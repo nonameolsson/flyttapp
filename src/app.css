@@ -3183,6 +3183,16 @@ main:has(.tag-slot.swiping) {
 	margin: 0.1rem 0 0;
 }
 
+/* The day to answer an offer by stands out, as a last application day does. */
+.coupon-meta.answer-by {
+	color: var(--color-text);
+	font-weight: 700;
+}
+
+.coupon-meta.answer-by::first-letter {
+	text-transform: uppercase;
+}
+
 /* The AI summary's line on a feed tag (issue #55): two lines at most. */
 .coupon-summary {
 	font-size: 0.9rem;

@@ -41,6 +41,8 @@ export type FeedListing = Pick<
 	image: string | null;
 	status: ListingStatusName;
 	viewingAt: string | null;
+	/** The last day to answer the offer (spec 7.3). */
+	answerBy: string | null;
 	notInterested: boolean;
 	/** The household's rating after a viewing, for the saved view (spec 7.15). */
 	rating?: RatingMark | null;
@@ -231,16 +233,22 @@ export function savedGroup(status: ListingStatusName): SavedGroup | null {
 
 /**
  * Splits saved listings into their groups, keeping the given order within a
- * group except for viewings, which come soonest first (unknown times last).
+ * group except for offers and viewings, which come with the nearest day to
+ * answer by and the soonest viewing first (unknown ones last).
  */
 export function groupSaved<
-	T extends { listing: { status: ListingStatusName; viewingAt: string | null } }
+	T extends {
+		listing: { status: ListingStatusName; viewingAt: string | null; answerBy: string | null };
+	}
 >(items: readonly T[]): { group: SavedGroup; items: T[] }[] {
 	const groups = new Map<SavedGroup, T[]>(SAVED_GROUPS.map((g) => [g, []]));
 	for (const item of items) {
 		const group = savedGroup(item.listing.status);
 		if (group) groups.get(group)!.push(item);
 	}
+	groups
+		.get('offered')!
+		.sort((a, b) => (a.listing.answerBy ?? '\uffff').localeCompare(b.listing.answerBy ?? '\uffff'));
 	groups
 		.get('viewing')!
 		.sort((a, b) =>

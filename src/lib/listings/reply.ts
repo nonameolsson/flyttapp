@@ -7,7 +7,7 @@
 // stored.
 import { z } from 'zod';
 import { APPLICATION_ITEMS } from '#lib/finance/readiness.ts';
-import { STATUSES, stepIndex } from '#lib/listings/status.ts';
+import { STATUSES, isDay, stepIndex } from '#lib/listings/status.ts';
 import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 
 /** The longest reply read; an email with a short thread under it fits. */
@@ -136,12 +136,6 @@ export function cleanReply(
 }
 
 /** A real calendar day as YYYY-MM-DD. */
-export function isDay(value: string): boolean {
-	if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-	const date = new Date(`${value}T00:00:00Z`);
-	return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-
 function tidy(text: string, max = MAX_LINE_CHARS): string {
 	const clean = text.replace(/\s+/g, ' ').trim();
 	return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
@@ -236,6 +230,20 @@ export function suggestedStatus(
 	return null;
 }
 
+/**
+ * The day the reply wants the offer answered by (spec 7.3), or null: it gives
+ * no such day, there is no offer to answer, or that day is saved already.
+ */
+export function offerAnswerDay(
+	reply: ReadReply,
+	current: { status: ListingStatusName; answer_by: string | null } | null
+): string | null {
+	if (reply.lastDay?.purpose !== 'answer' || reply.kind === 'rejection') return null;
+	const status = current?.status ?? 'new';
+	const offered = status === 'offered' || suggestedStatus(reply, status) === 'offered';
+	return offered && current?.answer_by !== reply.lastDay.date ? reply.lastDay.date : null;
+}
+
 /** The words the suggested status rests on. */
 export function statusQuote(reply: ReadReply): string | null {
 	return reply.quote ?? reply.viewings[0]?.quote ?? reply.lastDay?.quote ?? null;
@@ -292,6 +300,8 @@ const keptReplySchema = z.object({
 	viewingDay: z.string(),
 	viewingTime: z.string(),
 	lastDay: z.string(),
+	// A reply kept from before an offer's day could be saved has none.
+	answerDay: z.string().default(''),
 	note: z.string(),
 	noteId: z.string().nullable(),
 	saved: z.object({

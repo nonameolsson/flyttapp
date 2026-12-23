@@ -1,4 +1,5 @@
 import { Optimistic } from '#lib/optimistic/optimistic.svelte.ts';
+import type { StatusPick } from '#lib/listings/status.ts';
 import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 
 /**
@@ -12,6 +13,7 @@ type StatusRow = {
 	id: string;
 	status: ListingStatusName;
 	viewing_at: string | null;
+	answer_by: string | null;
 	changed_by: string | null;
 	changed_at: string;
 };
@@ -37,10 +39,7 @@ export type StatusStep = {
 
 let count = 0;
 
-export function statusStep(
-	change: { status: ListingStatusName; viewing_at: string | null },
-	by: string | null
-): StatusStep {
+export function statusStep(change: StatusPick, by: string | null): StatusStep {
 	return {
 		row: {
 			id: `unsaved-${++count}`,
@@ -92,6 +91,7 @@ type FeedState = {
 	id: string;
 	status: ListingStatusName;
 	viewingAt: string | null;
+	answerBy: string | null;
 	notInterested: boolean;
 };
 
@@ -103,6 +103,7 @@ export function withChanges<T extends FeedState>(listing: T): T {
 			id: '',
 			status: listing.status,
 			viewing_at: listing.viewingAt,
+			answer_by: listing.answerBy,
 			changed_by: null,
 			changed_at: ''
 		},
@@ -113,6 +114,7 @@ export function withChanges<T extends FeedState>(listing: T): T {
 		...listing,
 		status: status?.status ?? 'new',
 		viewingAt: status?.viewing_at ?? null,
+		answerBy: status?.answer_by ?? null,
 		notInterested: hidden !== null
 	};
 }

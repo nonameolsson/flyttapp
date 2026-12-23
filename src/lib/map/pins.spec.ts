@@ -55,6 +55,7 @@ function item(
 			image: null,
 			status: options.status ?? 'new',
 			viewingAt: null,
+			answerBy: null,
 			notInterested: options.notInterested ?? false
 		},
 		result: {

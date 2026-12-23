@@ -86,7 +86,9 @@ export function parsePreview(reason: string | undefined): ActionPreview | null {
 const undoSchema = z.union([
 	z.object({
 		status: z.enum(STATUSES as [ListingStatusName, ...ListingStatusName[]]),
-		viewing_at: z.iso.datetime({ offset: true }).nullable()
+		viewing_at: z.iso.datetime({ offset: true }).nullable(),
+		// A card saved before offers had a day says nothing about it.
+		answer_by: z.iso.date().nullable().default(null)
 	}),
 	z.object({ note: z.uuid() })
 ]);

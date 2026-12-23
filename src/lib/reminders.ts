@@ -15,6 +15,8 @@ import type {
  * - deadline: a saved listing with a last application day, the member's
  *   chosen hours before the end of that day.
  * - viewing: a booked viewing, the same hours before it.
+ * - answer: an offer with a last day to answer, the same hours before the end
+ *   of that day.
  * - saved: a saved listing with no known last day, after the member's chosen
  *   number of days in Saved.
  * - removed: the source stopped listing a home the household saved or
@@ -88,7 +90,7 @@ function claimKey(claim: ReminderClaim): string {
 /** Reminders before a target (deadline or viewing) that are due and not yet sent. */
 function beforeTarget(
 	listing: ReminderListing,
-	kind: 'deadline' | 'viewing',
+	kind: 'deadline' | 'viewing' | 'answer',
 	targetAt: string,
 	preferences: Preferences,
 	sent: Set<string>,
@@ -115,6 +117,17 @@ export function dueReminders(
 
 	for (const listing of recipient.listings) {
 		const sent = new Set(listing.sent.map(claimKey));
+
+		// Before the removal: an ad taken down is usual once the home is offered,
+		// and the day to answer still counts.
+		if (listing.status === 'offered' && listing.answer_by) {
+			const target = endOfDay(listing.answer_by, memberTimeZone(preferences));
+			if (target && time < Date.parse(target)) {
+				const reminder = beforeTarget(listing, 'answer', target, preferences, sent, time);
+				if (reminder) due.push(reminder);
+				continue;
+			}
+		}
 
 		if (listing.removed_at) {
 			const claim: ReminderClaim = {
@@ -222,6 +235,18 @@ export function deadlineTitle(
 		: m.reminder_deadline_on({ date }, locale);
 }
 
+/** A last day to answer an offer ("2027-01-15") as it reads on the day of `now`. */
+export function answerTitle(day: string, language: Language, timeZone: string, now: Date): string {
+	const locale = { locale: language };
+	const when = relativeDay(day, now, timeZone);
+	if (when === 'today') return m.reminder_answer_today({}, locale);
+	if (when === 'tomorrow') return m.reminder_answer_tomorrow({}, locale);
+	const date = formatDay(day, language);
+	return day < dayIn(now, timeZone)
+		? m.reminder_answer_passed({ date }, locale)
+		: m.reminder_answer_on({ date }, locale);
+}
+
 /** A viewing as it reads at `now`, also once it has begun. */
 export function viewingTitle(at: Date, language: Language, timeZone: string, now: Date): string {
 	const locale = { locale: language };
@@ -233,6 +258,11 @@ export function viewingTitle(at: Date, language: Language, timeZone: string, now
 	if (when === 'today') return m.reminder_viewing_today({ time }, locale);
 	if (when === 'tomorrow') return m.reminder_viewing_tomorrow({ time }, locale);
 	return m.reminder_viewing_on({ date, time }, locale);
+}
+
+/** "tors 14 jan.": a day ("2027-01-14") that still reads right days later. */
+export function shortDay(day: string, language: Language): string {
+	return formatDay(day, language);
 }
 
 /** "tors 7 jan. 14:00": a day and time that still reads right days later. */
@@ -254,6 +284,8 @@ function title(
 			return deadlineTitle(reminder.listing.closes_at ?? '', language, timeZone, now);
 		case 'viewing':
 			return viewingTitle(new Date(reminder.targetAt), language, timeZone, now);
+		case 'answer':
+			return answerTitle(reminder.listing.answer_by ?? '', language, timeZone, now);
 		case 'saved':
 			return savedDays === 1
 				? m.reminder_saved_title_one({}, locale)

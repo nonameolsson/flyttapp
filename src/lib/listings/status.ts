@@ -48,9 +48,20 @@ export function nextStep(status: ListingStatusName): (typeof STATUS_STEPS)[numbe
 export type StatusChange = {
 	status: ListingStatusName;
 	viewing_at: string | null;
+	answer_by: string | null;
 	changed_by: string | null;
 	changed_at: string;
 };
+
+/** What a member picks: the status and the time or day that belongs to it. */
+export type StatusPick = Pick<StatusChange, 'status' | 'viewing_at' | 'answer_by'>;
+
+/** Whether the text is a day in the calendar, "2027-01-15". */
+export function isDay(value: string): boolean {
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+	const date = new Date(`${value}T00:00:00Z`);
+	return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
 
 /** The latest change in a status history, or null when the listing is still new. */
 export function currentStatus<T extends { changed_at: string }>(history: readonly T[]): T | null {
@@ -62,14 +73,12 @@ export function currentStatus<T extends { changed_at: string }>(history: readonl
 }
 
 /** Whether picking a status changes nothing, so it needs no line in the history. */
-export function isSameStatus(
-	current: { status: ListingStatusName; viewing_at: string | null } | null,
-	next: { status: ListingStatusName; viewing_at: string | null }
-): boolean {
+export function isSameStatus(current: StatusPick | null, next: StatusPick): boolean {
 	const time = (value: string | null | undefined) => (value ? Date.parse(value) : null);
 	return (
 		(current?.status ?? 'new') === next.status &&
-		time(current?.viewing_at) === time(next.viewing_at)
+		time(current?.viewing_at) === time(next.viewing_at) &&
+		(current?.answer_by ?? null) === next.answer_by
 	);
 }
 
@@ -128,18 +137,22 @@ export function instantToLocal(iso: string, timeZone: string): string {
 }
 
 /** A status change from the status form, or null when it is not valid. */
-export function parseStatusForm(
-	form: FormData,
-	timeZone: string
-): { status: ListingStatusName; viewing_at: string | null } | null {
+export function parseStatusForm(form: FormData, timeZone: string): StatusPick | null {
 	const status = formText(form, 'status') as ListingStatusName;
 	if (!STATUSES.includes(status)) return null;
-	if (status !== 'viewing_booked') return { status, viewing_at: null };
+	const none = { status, viewing_at: null, answer_by: null };
+
+	if (status === 'offered') {
+		const day = formText(form, 'answer_by');
+		if (!day) return none;
+		return isDay(day) ? { ...none, answer_by: day } : null;
+	}
+	if (status !== 'viewing_booked') return none;
 
 	const viewing = formText(form, 'viewing_at');
-	if (!viewing) return { status, viewing_at: null };
+	if (!viewing) return none;
 	const viewingAt = localToInstant(viewing, timeZone);
-	return viewingAt ? { status, viewing_at: viewingAt } : null;
+	return viewingAt ? { ...none, viewing_at: viewingAt } : null;
 }
 
 /** A note from the note form: trimmed, 1 to 5,000 characters, or null. */

@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Every status a listing can be given from its key tag, as one form: a pick
-	// saves at once, except a viewing, which asks for its time first (spec 7.3).
+	// saves at once, except a viewing, which asks for its time first, and an
+	// offer, which asks for the last day to answer (spec 7.3).
 	// Opened by "Change" on the tag (StatusNext.svelte).
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { m } from '#lib/paraglide/messages.js';
@@ -20,13 +21,14 @@
 		name: string;
 		status: ListingStatusName;
 		viewingAt: string | null;
+		answerBy: string | null;
 		timeZone: string;
-		/** Open with a viewing picked, waiting for its time. */
+		/** Open with a viewing or an offer picked, waiting for its time or day. */
 		pick?: ListingStatusName | null;
 		ondone?: () => void;
 	};
 
-	let { id, name, status, viewingAt, timeZone, pick = null, ondone }: Props = $props();
+	let { id, name, status, viewingAt, answerBy, timeZone, pick = null, ondone }: Props = $props();
 
 	// svelte-ignore state_referenced_locally
 	let picked = $state<ListingStatusName>(pick ?? status);
@@ -48,7 +50,8 @@
 	};
 
 	function choose(event: Event & { currentTarget: HTMLInputElement }) {
-		if (event.currentTarget.value !== 'viewing_booked') event.currentTarget.form?.requestSubmit();
+		const { value, form } = event.currentTarget;
+		if (value !== 'viewing_booked' && value !== 'offered') form?.requestSubmit();
 	}
 </script>
 
@@ -71,6 +74,14 @@
 					<input type="datetime-local" name="viewing_at" value={viewing} />
 				</label>
 				<button type="submit">{m.status_viewing_save()}</button>
+			</div>
+		{:else if picked === 'offered'}
+			<div class="viewing">
+				<label>
+					{m.status_answer_by()}
+					<input type="date" name="answer_by" value={answerBy ?? ''} />
+				</label>
+				<button type="submit">{m.status_answer_by_save()}</button>
 			</div>
 		{/if}
 		<div class="group endings-group">
