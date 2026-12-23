@@ -362,6 +362,8 @@ export type MoveInCost = {
 	total: number;
 	/** The part that comes back when moving out. */
 	refundable: number;
+	/** The deposit is not known, so the total is only the least it can be. */
+	incomplete: boolean;
 };
 
 export type MoveInListing = Pick<Listing, 'rent_sek' | 'utilities_sek'> & {
@@ -400,7 +402,8 @@ export function moveInCost(listing: MoveInListing, settings: CostSettings): Move
 	return {
 		lines,
 		total: lines.reduce((sum, line) => sum + line.amount, 0),
-		refundable: lines.find((line) => line.item === 'deposit')?.amount ?? 0
+		refundable: lines.find((line) => line.item === 'deposit')?.amount ?? 0,
+		incomplete: lines.some((line) => line.basis === 'not_stated')
 	};
 }
 
