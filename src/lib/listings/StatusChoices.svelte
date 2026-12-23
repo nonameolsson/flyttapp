@@ -6,6 +6,7 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { tick } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { keyboardPick } from '#lib/listings/keyboard-pick.ts';
 	import { earliestAnswerDay, statusLabel } from '#lib/listings/labels.ts';
 	import { changeStatus, type StatusTold } from '#lib/listings/listing-changes.ts';
 	import {
@@ -27,6 +28,8 @@
 		/** Open with a viewing or an offer picked, waiting for its time or day. */
 		pick?: ListingStatusName | null;
 		ondone?: () => void;
+		/** The page's own way to save, with its undo; else saved from here. */
+		submit?: SubmitFunction;
 		onchanged?: (told: StatusTold) => void;
 		onfailed?: () => void;
 	};
@@ -40,6 +43,7 @@
 		timeZone,
 		pick = null,
 		ondone,
+		submit,
 		onchanged,
 		onfailed
 	}: Props = $props();
@@ -61,6 +65,15 @@
 			}
 		)(input);
 
+	let form = $state<HTMLFormElement>();
+	/** Reached with the arrow keys, and not saved until Enter or the next field. */
+	let waits = $state(false);
+	/** A viewing needs its time and an offer may have a last day: each has a button. */
+	let hasButton = $derived(picked === 'viewing_booked' || picked === 'offered');
+	function chosen() {
+		if (!hasButton) form?.requestSubmit();
+	}
+
 	async function choose(event: Event & { currentTarget: HTMLInputElement }) {
 		const { value, form } = event.currentTarget;
 		if (value === 'viewing_booked' || value === 'offered') return;
@@ -70,9 +83,15 @@
 	}
 </script>
 
-<form method="POST" action="?/status" class="status-choices" use:enhance={save}>
+<form
+	method="POST"
+	action="?/status"
+	class="status-choices"
+	use:enhance={submit ?? save}
+	bind:this={form}
+>
 	<input type="hidden" name="id" value={id} />
-	<fieldset>
+	<fieldset {@attach keyboardPick(chosen, (is) => (waits = is))}>
 		<legend class="visually-hidden">{m.status_current()}</legend>
 		<div class="group">
 			{#each STATUS_STEPS as step, i (step)}
@@ -122,6 +141,13 @@
 				{m.status_remove()}
 			</span>
 		</label>
+		<p class="small enter-saves" role="status">
+			{#if waits && !hasButton}
+				{m.status_enter_saves({
+					status: (picked === 'new' ? m.status_remove() : statusLabel[picked]()).toLowerCase()
+				})}
+			{/if}
+		</p>
 	</fieldset>
 </form>
 
@@ -137,6 +163,14 @@
 		min-width: 0;
 		display: grid;
 		gap: 0.6rem;
+	}
+
+	.enter-saves {
+		margin: 0;
+	}
+
+	.enter-saves:empty {
+		display: none;
 	}
 
 	.group {

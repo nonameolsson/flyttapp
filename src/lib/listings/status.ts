@@ -37,6 +37,18 @@ export function stepIndex(status: ListingStatusName): number {
 }
 
 /**
+ * The steps before a status that the home has really been through: a step that
+ * was skipped (offered without a viewing) is not ticked.
+ */
+export function stepsTaken(
+	status: ListingStatusName,
+	history: readonly { status: ListingStatusName }[]
+): Set<ListingStatusName> {
+	const been = new Set(history.map((change) => change.status));
+	return new Set(STATUS_STEPS.slice(0, Math.max(0, stepIndex(status))).filter((s) => been.has(s)));
+}
+
+/**
  * The step after a status, for a one-tap "next step": none after a contract,
  * after an ending, or before the listing is saved.
  */

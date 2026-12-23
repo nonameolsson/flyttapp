@@ -236,6 +236,8 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			(membersResult.data ?? []).map((p) => p.id),
 			locals.user!.id
 		),
+		// Not which, only that there is something to ask the landlord about.
+		hasPets: money.hasPets,
 		// Only this home's note, in the reader's language (spec 7.5).
 		landlordNote: landlordNoteFor([...sourceIds], getLocale()),
 		// What saying no to an offer can cost, and what signing does (spec 7.3).

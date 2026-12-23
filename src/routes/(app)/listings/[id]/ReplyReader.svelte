@@ -509,11 +509,15 @@
 			readonly={reading}
 			bind:value={text}
 			bind:this={field}></textarea>
-		<p class="small" id="reply-privacy">{m.reply_privacy()}</p>
+		<p class="small" id="reply-privacy">{m.reply_privacy_short()}</p>
 		<button type="submit" class="secondary" aria-disabled={reading || undefined}>
 			{reading ? m.reply_reading() : m.reply_button()}
 		</button>
 		{#if problem}<p class="error" id="reply-problem" role="alert">{problem}</p>{/if}
+		<details class="handling">
+			<summary>{m.reply_privacy_title()}</summary>
+			<p class="muted small">{m.reply_privacy_rest()}</p>
+		</details>
 	</form>
 
 	{#if reply}
@@ -784,6 +788,21 @@
 </div>
 
 <style>
+	/* Quieter than a fold with something to do in it. */
+	.handling summary {
+		min-height: 2.75rem;
+		color: var(--color-muted);
+		font: inherit;
+		font-size: 0.9rem;
+		letter-spacing: normal;
+		text-transform: none;
+		cursor: pointer;
+	}
+
+	.handling p {
+		margin: 0;
+	}
+
 	.reader,
 	.found {
 		display: grid;

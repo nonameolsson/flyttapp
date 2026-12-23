@@ -14,6 +14,7 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
 		answerByText,
+		distanceText,
 		factorLabel,
 		daysUntil,
 		formatComingDay,
@@ -620,13 +621,15 @@
 						{[
 							listing.area,
 							name === typeLabel[listing.type]() ? null : typeLabel[listing.type](),
-							result.distanceKm !== null && !hideDistance
-								? unbroken(m.listing_distance_short({ km: formatNumber(result.distanceKm) }))
-								: null
+							result.distanceKm === null || hideDistance
+								? null
+								: result.distanceKm < 0.1
+									? distanceText(result.distanceKm)
+									: unbroken(m.listing_distance_short({ km: formatNumber(result.distanceKm) }))
 						]
 							.filter(Boolean)
 							.join('\u00a0· ')}
-						{#if result.distanceKm !== null && !hideDistance}
+						{#if result.distanceKm !== null && result.distanceKm >= 0.1 && !hideDistance}
 							<span class="visually-hidden">{m.listing_distance_from()}</span>
 						{/if}
 					</p>

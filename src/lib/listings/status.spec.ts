@@ -8,6 +8,7 @@ import {
 	parseNoteForm,
 	parseStatusForm,
 	stepIndex,
+	stepsTaken,
 	viewingIcs
 } from './status.ts';
 
@@ -191,5 +192,18 @@ describe('the day to answer an offer by', () => {
 		expect(isSameStatus(current, { ...current })).toBe(true);
 		expect(isSameStatus(current, { ...current, answer_by: '2027-01-20' })).toBe(false);
 		expect(isSameStatus(current, { ...current, answer_by: null })).toBe(false);
+	});
+});
+
+describe('stepsTaken', () => {
+	it('leaves out a step that was skipped', () => {
+		const history = [{ status: 'offered' }, { status: 'applied' }, { status: 'saved' }] as const;
+		expect([...stepsTaken('offered', history)]).toEqual(['saved', 'applied']);
+	});
+
+	it('counts only the steps before the one the home is at', () => {
+		const history = [{ status: 'saved' }, { status: 'applied' }] as const;
+		expect([...stepsTaken('saved', history)]).toEqual([]);
+		expect([...stepsTaken('rejected', history)]).toEqual([]);
 	});
 });
