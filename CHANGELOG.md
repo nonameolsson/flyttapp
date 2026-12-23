@@ -18,7 +18,7 @@ När ni får ett erbjudande kan ni nu ange sista dagen att svara, så påminns n
 
 Dagen väljs tillsammans med statusen Erbjuden och kan ändras efteråt. Klistrar ni in hyresvärdens svar föreslår appen dagen som står där. Den syns på bostaden och under Sparade, där erbjudandet med närmast svarsdag kommer först. För Simrishamns Bostäder står det också vad ett uteblivet svar kan kosta och vad ett påskrivet kontrakt gör med er köplats, med länk till reglerna.
 
-Spec: 7.3, 7.7.
+Spec: 7.3, 7.7. PR: #276.
 
 ## 2026-12-22 — Improved — Fler bostäder på kartan
 
@@ -498,7 +498,7 @@ Klistra in ett mejl eller sms från hyresvärden på bostadens sida, så föresl
 
 Varje förslag visar vad hyresvärden skrev, och inget sparas förrän du godkänner det. Ber de om dokument ser du vilka som redan är klara under Redo att söka. Texten ligger kvar på din enhet tills du är klar, men sparas inte i appen. Den skickas till AI-tjänsten med de namn och kontaktuppgifter som står i den.
 
-Spec: 7.3, 7.7.
+Spec: 7.3, 7.7. PR: #276.
 
 ## 2026-12-21 — Improved — Se vad som saknas i poängen
 
