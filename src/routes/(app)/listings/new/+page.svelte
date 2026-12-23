@@ -21,7 +21,7 @@
 		type ListingFormErrors,
 		type ListingFormField
 	} from '#lib/listings/form.ts';
-	import { listingErrorText, listingFieldLabel } from '#lib/listings/form-errors.ts';
+	import { listingFieldLabel } from '#lib/listings/form-errors.ts';
 	import {
 		bookmarkletHref,
 		CLEARED_FIELD,
@@ -41,6 +41,8 @@
 		type ListingDraft
 	} from '#lib/listings/new-draft.ts';
 	import { StandingPosition } from '#lib/listings/position.svelte.ts';
+	import ListingFields from '#lib/listings/ListingFields.svelte';
+	import StandingHere from '#lib/listings/StandingHere.svelte';
 	import PhotoViewer from '#lib/listings/PhotoViewer.svelte';
 	import { shrinkPhoto } from '#lib/listings/shrink-photo.ts';
 	import type { SignProblem } from '#lib/listings/sign.ts';
@@ -343,7 +345,6 @@
 	let photoForm = $state<HTMLFormElement>();
 	let cameraInput = $state<HTMLInputElement>();
 	let libraryInput = $state<HTMLInputElement>();
-	let positionButton = $state<HTMLButtonElement>();
 	const SLOW_MS = 5_000;
 	let chosen: File | null = null;
 	let photoProblem = $state<SignProblem | null>(null);
@@ -381,11 +382,6 @@
 		positionAsked = false;
 		void tick().then(() => summarySave?.scrollIntoView({ block: 'nearest' }));
 	});
-
-	function askPosition() {
-		positionAsked = true;
-		position.locate();
-	}
 
 	function photoChosen(input: HTMLInputElement) {
 		chosen = input.files?.[0] ?? null;
@@ -765,74 +761,9 @@
 	const value = (name: string, fallback = '') => values[name] ?? fallback;
 </script>
 
-{#snippet fieldError(field: ListingFormField)}
-	{@const error = shownErrors[field]}
-	<!-- Read once, as the field's description, not again as part of its label. -->
-	{#if error}<span class="field-error" id="e-{field}" aria-hidden="true">
-			{listingErrorText(error)}
-		</span>{/if}
-{/snippet}
-
-<!-- A key fact the text did not give is marked where it is filled in. -->
-{#snippet fieldName(field: ListingFormField, label: string)}
-	<span>
-		{label}
-		{#if missing.includes(field)}<span class="badge muted missing-mark">
-				{m.listing_missing()}
-			</span>{/if}
-	</span>
-{/snippet}
-
 <!-- Optional: the member's own position as the home's, for the map and travel times. -->
 {#snippet standingHere()}
-	<div class="standing-here">
-		<div class="photo-buttons">
-			<button
-				type="button"
-				class="secondary"
-				bind:this={positionButton}
-				aria-describedby="standing-here-status"
-				aria-disabled={position.locating || undefined}
-				onclick={() => {
-					if (position.locating) return;
-					if (position.here) position.clear();
-					else askPosition();
-				}}
-			>
-				{position.here ? m.new_listing_position_remove() : m.new_listing_position_button()}
-			</button>
-			{#if position.rough}
-				<button
-					type="button"
-					class="secondary"
-					onclick={() => {
-						// This button goes away while the place is looked up again.
-						positionButton?.focus();
-						askPosition();
-					}}
-				>
-					{m.new_listing_position_retry()}
-				</button>
-			{/if}
-		</div>
-		<p
-			role="status"
-			id="standing-here-status"
-			class="small"
-			class:muted={!position.problem && !position.rough}
-			class:warning={position.problem || position.rough}
-		>
-			{#if position.locating}{m.new_listing_position_busy()}{:else if position.problem}{position.problem ===
-				'denied'
-					? m.new_listing_position_denied()
-					: m.new_listing_position_unavailable()}
-				{#if position.here}{m.new_listing_position_kept()}{/if}{:else if position.here}{(position.rough
-					? m.new_listing_position_rough
-					: m.new_listing_position_done)({
-					meters: formatNumber(Math.max(1, Math.round(position.here.accuracy)))
-				})}{:else}{m.new_listing_position_hint()}{/if}
-		</p>
-	</div>
+	<StandingHere {position} onask={() => (positionAsked = true)} />
 {/snippet}
 
 {#snippet troubleAt(place: 'read' | 'summary' | 'form')}
@@ -1340,278 +1271,20 @@
 					}}
 				>
 					<summary>{m.new_listing_edit()}</summary>
-					<fieldset>
-						<legend>{m.new_listing_basics()}</legend>
-						<label>
-							{m.new_listing_url()}
-							<input
-								type="url"
-								name="url"
-								defaultValue={value('url')}
-								maxlength="2000"
-								placeholder="https://"
-								id="f-url"
-								aria-invalid={errors.url ? 'true' : undefined}
-								aria-describedby={errors.url ? 'e-url' : undefined}
-							/>
-							<span class="muted small">{m.new_listing_url_hint()}</span>
-							{@render fieldError('url')}
-						</label>
-						<label>
-							{@render fieldName('address', m.new_listing_address())}
-							<input
-								name="address"
-								defaultValue={value('address')}
-								maxlength="300"
-								id="f-address"
-								aria-invalid={errors.address ? 'true' : undefined}
-								aria-describedby={errors.address ? 'e-address' : undefined}
-							/>
-							<!-- The error says the same thing. -->
-							{#if !needsEither}<span class="muted small">{m.new_listing_address_hint()}</span>{/if}
-							{@render fieldError('address')}
-						</label>
-						{#if position.here}
-							<input type="hidden" name="lat" value={position.here.lat} />
-							<input type="hidden" name="lng" value={position.here.lng} />
-						{/if}
-						{#if !(found && photographed)}{@render standingHere()}{/if}
-						<label>
-							{@render fieldName('area', m.new_listing_area())}
-							<input
-								name="area"
-								defaultValue={value('area')}
-								maxlength="200"
-								placeholder={data.exampleArea ?? undefined}
-								id="f-area"
-								aria-invalid={errors.area ? 'true' : undefined}
-								aria-describedby={errors.area ? 'e-area' : undefined}
-							/>
-							{@render fieldError('area')}
-						</label>
-						<label>
-							{m.new_listing_heading()}
-							<input
-								name="title"
-								defaultValue={value('title')}
-								maxlength="300"
-								id="f-title"
-								aria-invalid={errors.title ? 'true' : undefined}
-								aria-describedby={errors.title
-									? needsEither
-										? 'e-address'
-										: 'e-title'
-									: undefined}
-							/>
-							<span class="muted small">{m.new_listing_heading_hint()}</span>
-							<!-- Either one is enough: said once, at the address. -->
-							{#if !needsEither}{@render fieldError('title')}{/if}
-						</label>
-						<div class="row">
-							<label>
-								{@render fieldName('type', m.listing_field_type())}
-								<select
-									name="type"
-									value={value('type')}
-									id="f-type"
-									aria-invalid={errors.type ? 'true' : undefined}
-									aria-describedby={errors.type ? 'e-type' : undefined}
-								>
-									<option value="">{m.listing_unknown()}</option>
-									{#each Object.entries(typeLabel) as [key, label] (key)}
-										<option value={key}>{label()}</option>
-									{/each}
-								</select>
-								{@render fieldError('type')}
-							</label>
-							<label>
-								{@render fieldName('contract_type', m.listing_field_contract())}
-								<select
-									name="contract_type"
-									value={value('contract_type', 'unknown')}
-									id="f-contract_type"
-									aria-invalid={errors.contract_type ? 'true' : undefined}
-									aria-describedby={errors.contract_type
-										? 'e-contract_type'
-										: contractAssumed
-											? 'contract-assumed'
-											: undefined}
-								>
-									{#each Object.entries(contractLabel) as [key, label] (key)}
-										<option value={key}>{label()}</option>
-									{/each}
-								</select>
-								{#if contractAssumed}<span
-										class="muted small"
-										id="contract-assumed"
-										aria-hidden="true"
-									>
-										{m.new_listing_contract_assumed()}
-									</span>{/if}
-								{@render fieldError('contract_type')}
-							</label>
-						</div>
-					</fieldset>
-
-					<fieldset>
-						<legend>{m.new_listing_size_and_rent()}</legend>
-						<div class="row">
-							<label>
-								{@render fieldName('rent_sek', m.new_listing_rent())}
-								<input
-									inputmode="numeric"
-									name="rent_sek"
-									class="figure"
-									defaultValue={value('rent_sek')}
-									id="f-rent_sek"
-									aria-invalid={errors.rent_sek ? 'true' : undefined}
-									aria-describedby={errors.rent_sek ? 'e-rent_sek' : undefined}
-								/>
-								{@render fieldError('rent_sek')}
-							</label>
-							<label>
-								{m.new_listing_utilities()}
-								<input
-									inputmode="numeric"
-									name="utilities_sek"
-									class="figure"
-									defaultValue={value('utilities_sek')}
-									id="f-utilities_sek"
-									aria-invalid={errors.utilities_sek ? 'true' : undefined}
-									aria-describedby={errors.utilities_sek ? 'e-utilities_sek' : undefined}
-								/>
-								{@render fieldError('utilities_sek')}
-							</label>
-						</div>
-						<div class="row">
-							<label>
-								{@render fieldName('rooms', m.listing_field_rooms())}
-								<input
-									inputmode="decimal"
-									name="rooms"
-									class="figure"
-									defaultValue={value('rooms')}
-									id="f-rooms"
-									aria-invalid={errors.rooms ? 'true' : undefined}
-									aria-describedby={errors.rooms ? 'e-rooms' : undefined}
-								/>
-								{@render fieldError('rooms')}
-							</label>
-							<label>
-								{@render fieldName('size_m2', m.new_listing_size())}
-								<input
-									inputmode="decimal"
-									name="size_m2"
-									class="figure"
-									defaultValue={value('size_m2')}
-									id="f-size_m2"
-									aria-invalid={errors.size_m2 ? 'true' : undefined}
-									aria-describedby={errors.size_m2 ? 'e-size_m2' : undefined}
-								/>
-								{@render fieldError('size_m2')}
-							</label>
-						</div>
-					</fieldset>
-
-					<details
-						class="more"
-						open={moreOpen}
-						ontoggle={(event) => (moreOpen = event.currentTarget.open)}
+					<ListingFields
+						{value}
+						{errors}
+						{shownErrors}
+						{missing}
+						{contractAssumed}
+						{position}
+						exampleArea={data.exampleArea}
+						bind:moreOpen
 					>
-						<summary>{m.new_listing_details()}</summary>
-						<fieldset aria-label={m.new_listing_details()}>
-							<div class="row">
-								{#each [['balcony', m.listing_field_balcony()], ['garden', m.listing_field_garden()], ['furnished', m.listing_field_furnished()]] as [name, label] (name)}
-									<label>
-										{label}
-										<select {name} value={value(name)} id="f-{name}">
-											<option value="">{m.listing_unknown()}</option>
-											<option value="yes">{m.listing_yes()}</option>
-											<option value="no">{m.listing_no()}</option>
-										</select>
-									</label>
-								{/each}
-							</div>
-							<div class="row">
-								<label>
-									{m.listing_field_build_year()}
-									<input
-										inputmode="numeric"
-										name="build_year"
-										class="figure"
-										defaultValue={value('build_year')}
-										id="f-build_year"
-										aria-invalid={errors.build_year ? 'true' : undefined}
-										aria-describedby={errors.build_year ? 'e-build_year' : undefined}
-									/>
-									{@render fieldError('build_year')}
-								</label>
-								<label>
-									{m.listing_field_renovation_year()}
-									<input
-										inputmode="numeric"
-										name="renovation_year"
-										class="figure"
-										defaultValue={value('renovation_year')}
-										id="f-renovation_year"
-										aria-invalid={errors.renovation_year ? 'true' : undefined}
-										aria-describedby={errors.renovation_year ? 'e-renovation_year' : undefined}
-									/>
-									{@render fieldError('renovation_year')}
-								</label>
-							</div>
-							<div class="row">
-								<label>
-									{@render fieldName('available_from', m.listing_field_available_from())}
-									<input
-										type="date"
-										name="available_from"
-										defaultValue={value('available_from')}
-										id="f-available_from"
-										aria-invalid={errors.available_from ? 'true' : undefined}
-										aria-describedby={errors.available_from ? 'e-available_from' : undefined}
-									/>
-									{@render fieldError('available_from')}
-								</label>
-								<label>
-									{m.new_listing_available_to()}
-									<input
-										type="date"
-										name="available_to"
-										defaultValue={value('available_to')}
-										id="f-available_to"
-										aria-invalid={shownErrors.available_to ? 'true' : undefined}
-										aria-describedby={shownErrors.available_to ? 'e-available_to' : undefined}
-									/>
-									{@render fieldError('available_to')}
-								</label>
-								<label>
-									{m.listing_field_closes_at()}
-									<input
-										type="date"
-										name="closes_at"
-										defaultValue={value('closes_at')}
-										id="f-closes_at"
-										aria-invalid={errors.closes_at ? 'true' : undefined}
-										aria-describedby={errors.closes_at ? 'e-closes_at' : undefined}
-									/>
-									{@render fieldError('closes_at')}
-								</label>
-							</div>
-							<label>
-								{m.listing_description_title()}
-								<textarea
-									name="description"
-									rows="8"
-									maxlength="20000"
-									defaultValue={value('description')}
-									id="f-description"
-									aria-invalid={errors.description ? 'true' : undefined}
-									aria-describedby={errors.description ? 'e-description' : undefined}></textarea>
-								{@render fieldError('description')}
-							</label>
-						</fieldset>
-					</details>
+						{#snippet place()}
+							{#if !(found && photographed)}{@render standingHere()}{/if}
+						{/snippet}
+					</ListingFields>
 				</details>
 
 				<input type="hidden" name="token" value={restored?.token ?? data.token} />
@@ -1655,23 +1328,6 @@
 		min-height: 2.75rem;
 	}
 
-	/* Fields shrink with the screen when the text is enlarged. */
-	fieldset {
-		grid-template-columns: minmax(0, 1fr);
-		min-width: 0;
-	}
-
-	fieldset label {
-		grid-template-columns: minmax(0, 1fr);
-	}
-
-	/* Jumped to from a list of fields: the label clears the pinned header. */
-	fieldset :is(input, select, textarea) {
-		scroll-margin-top: calc(var(--app-tabs-height) + 3.5rem);
-		/* And the save bar below. */
-		scroll-margin-bottom: 6rem;
-	}
-
 	.box-changed:empty {
 		display: none;
 	}
@@ -1692,10 +1348,6 @@
 	/* The long form folds behind its summary once something was read. */
 	.entry:not(.foldable) > summary {
 		display: none;
-	}
-
-	.entry fieldset {
-		margin-block: 0 1rem;
 	}
 
 	.entry.foldable:not([open]) {
@@ -1761,8 +1413,7 @@
 		gap: 0.5rem;
 	}
 
-	.photo-form p,
-	.standing-here .small {
+	.photo-form p {
 		margin-block: 0.4rem 0;
 	}
 
@@ -1797,10 +1448,6 @@
 
 	.photo-status:empty {
 		display: none;
-	}
-
-	.standing-here {
-		margin-bottom: 0.75rem;
 	}
 
 	.read-summary button[form] {
@@ -1866,13 +1513,6 @@
 		align-items: center;
 		min-width: 2.75rem;
 		min-height: 2.75rem;
-	}
-
-	/* The mark comes and goes while typing, without moving the field. */
-	.missing-mark {
-		margin-block: -0.2rem;
-		font-size: 0.75rem;
-		line-height: 1.2;
 	}
 
 	button[aria-disabled='true'] {
