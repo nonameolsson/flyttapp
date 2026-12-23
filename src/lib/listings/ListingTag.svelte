@@ -242,6 +242,10 @@
 				</span>
 			{:else if stamp === 'hidden_over_budget'}
 				<span class="stamp">{m.listing_hidden_over_budget()}</span>
+			{:else if stamp === 'second_hand'}
+				<span class="stamp">{m.listing_hidden_second_hand()}</span>
+			{:else if stamp === 'short_let'}
+				<span class="stamp">{m.listing_hidden_short_let()}</span>
 			{:else if stamp === 'too_far'}
 				<span class="stamp">{m.listing_hidden_too_far()}</span>
 			{:else if stamp === 'over_budget'}

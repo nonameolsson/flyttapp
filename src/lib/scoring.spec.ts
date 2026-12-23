@@ -28,7 +28,9 @@ const prefs: ScoringPreferences = {
 	radius_km: 15,
 	rooms_min: 2,
 	rooms_max: 4,
-	target_move_in: null
+	target_move_in: null,
+	second_hand: 'yes',
+	second_hand_min_months: 12
 };
 
 /** A made-up listing in central Simrishamn. */
@@ -46,6 +48,8 @@ function listing(overrides: Partial<ScoringListing> = {}): ScoringListing {
 		build_year: null,
 		renovation_year: null,
 		available_from: null,
+		available_to: null,
+		contract_type: 'unknown',
 		first_seen_at: '2026-12-19T08:00:00Z',
 		sources: [],
 		...overrides
@@ -285,5 +289,55 @@ describe('commute factor', () => {
 		expect(wished.factors.filter((f) => f.unused)).toEqual([]);
 		const zero = scoreListing(listing(), { ...prefs, weight_size: 0 }, areas, NOW);
 		expect(zero.factors.find((f) => f.factor === 'size')?.unused).toBe(true);
+	});
+});
+
+describe('second-hand homes', () => {
+	const let_ = (overrides: Partial<ScoringListing> = {}) =>
+		listing({ contract_type: 'second_hand', ...overrides });
+	const hidden = (wish: ScoringPreferences['second_hand'], home: ScoringListing) =>
+		scoreListing(home, { ...prefs, second_hand: wish }, [SIMRISHAMN], NOW).hidden;
+
+	it('counts them until the member says otherwise', () => {
+		expect(hidden('yes', let_({ available_to: '2027-02-01' }))).toBeNull();
+	});
+
+	it('rules out every second-hand home for "no", and no other', () => {
+		expect(hidden('no', let_())).toBe('second_hand');
+		expect(hidden('no', listing({ contract_type: 'first_hand' }))).toBeNull();
+		expect(hidden('no', listing({ contract_type: 'unknown' }))).toBeNull();
+	});
+
+	it('rules out a let shorter than the months asked for', () => {
+		const six = let_({ available_from: '2027-01-01', available_to: '2027-06-30' });
+		const twelve = let_({ available_from: '2027-01-01', available_to: '2027-12-31' });
+		const dayShort = let_({ available_from: '2027-01-01', available_to: '2027-12-30' });
+		expect(hidden('min_months', six)).toBe('short_let');
+		expect(hidden('min_months', twelve)).toBeNull();
+		expect(hidden('min_months', dayShort)).toBe('short_let');
+	});
+
+	it('keeps a let without an end date', () => {
+		expect(hidden('min_months', let_({ available_from: '2027-01-01' }))).toBeNull();
+	});
+
+	it('counts from today when the first day is missing or past', () => {
+		// NOW is 19 December 2026.
+		expect(hidden('min_months', let_({ available_to: '2027-12-18' }))).toBeNull();
+		expect(hidden('min_months', let_({ available_to: '2027-12-17' }))).toBe('short_let');
+		const started = let_({ available_from: '2026-01-01', available_to: '2027-06-30' });
+		expect(hidden('min_months', started)).toBe('short_let');
+	});
+
+	it('takes a shorter month as a whole one', () => {
+		const home = let_({ available_from: '2027-01-31', available_to: '2027-02-27' });
+		const prefs1 = { ...prefs, second_hand: 'min_months' as const, second_hand_min_months: 1 };
+		expect(scoreListing(home, prefs1, [SIMRISHAMN], NOW).hidden).toBeNull();
+	});
+
+	it('says second-hand before too far, so a looked-up position cannot let it through', () => {
+		const home = let_({ lat: 59.33, lng: 18.07 });
+		expect(hidden('no', home)).toBe('second_hand');
+		expect(hidden('yes', home)).toBe('too_far');
 	});
 });

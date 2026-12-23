@@ -16,6 +16,8 @@ const listing: ScoringListing = {
 	build_year: 1962,
 	renovation_year: 2015,
 	available_from: '2027-02-01',
+	available_to: null,
+	contract_type: 'unknown',
 	first_seen_at: '2026-12-20T08:00:00Z',
 	condition: 'good',
 	commute: null
@@ -25,6 +27,8 @@ const preferences = {
 	rooms_min: 2,
 	rooms_max: 3,
 	target_move_in: '2027-03-01',
+	second_hand: 'yes',
+	second_hand_min_months: 12,
 	time_zone: 'Europe/Stockholm',
 	commute_mode: 'transit' as const,
 	commute_target_min: 30,

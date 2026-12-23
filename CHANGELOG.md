@@ -11,6 +11,13 @@ En bostad som fördelas efter kötid har nu knappen Anmäl intresse, som öppnar
 Efteråt frågar appen om ni anmälde er och vems köplats ni använde. Svaret sätter status Sökt och går att ändra eller ångra. Brevet och PDF:en finns kvar längre ner. Hur ny annonsen är räknas inte längre in i poängen för de här bostäderna.
 
 Spec: 6, 7.3, 7.14.
+## 2026-12-22 — Added — Välj om andrahand räknas
+
+Du kan nu välja bort bostäder i andrahand, helt eller när uthyrningen är för kort för dig.
+
+Under Sökning > Önskemål svarar du Ja, Nej eller Bara om det är minst ett visst antal månader. En bostad som valet utesluter visas inte i din lista och ger dig varken notis eller plats i sammanfattningen, medan den andra i hushållet har sitt eget val. Bostäder ni har sparat ligger kvar. En annons som inte anger kontraktstyp, eller inget slutdatum, räknas alltid.
+
+Spec: 6, 7.4. PR: #271. Page: /search.
 
 ## 2026-12-22 — Improved — Fler bostäder på kartan
 

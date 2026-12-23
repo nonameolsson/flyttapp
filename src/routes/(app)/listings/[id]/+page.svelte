@@ -374,6 +374,19 @@
 				: null
 		].filter((part) => part !== null)
 	);
+	/** A second-hand home the member's answer keeps off their feed (spec 6). */
+	let outOfList = $derived.by(() => {
+		const hidden = autoHidden(current.status?.status ?? 'new', result, listing.position_looked_up);
+		if (hidden === 'second_hand') return m.listing_hidden_second_hand_long();
+		if (hidden !== 'short_let') return null;
+		return m.listing_hidden_short_let_long({ months: data.preferences.second_hand_min_months });
+	});
+	/** A length was asked for, and this ad cannot answer: the home is kept. */
+	let noEndDate = $derived(
+		data.preferences.second_hand === 'min_months' &&
+			listing.contract_type === 'second_hand' &&
+			!listing.available_to
+	);
 	/** A text this short is shown as it is: a fold would hide nothing. */
 	let shortText = $derived((listing.description?.length ?? 0) < 200);
 
@@ -1636,6 +1649,10 @@
 							<span class="stamp good">{m.listing_strong_match()}</span>
 						{:else if tagStamp === 'hidden_over_budget'}
 							<span class="stamp">{m.listing_hidden_over_budget()}</span>
+						{:else if tagStamp === 'second_hand'}
+							<span class="stamp">{m.listing_hidden_second_hand()}</span>
+						{:else if tagStamp === 'short_let'}
+							<span class="stamp">{m.listing_hidden_short_let()}</span>
 						{:else if tagStamp === 'too_far'}
 							<span class="stamp">{m.listing_hidden_too_far()}</span>
 						{:else if tagStamp === 'over_budget'}
@@ -1689,6 +1706,11 @@
 							{i < kind.length - 1 ? `${part} ·` : part}
 						</span>{/each}
 				</p>
+				{#if outOfList}
+					<p class="coupon-meta warning">{outOfList}</p>
+				{:else if noEndDate}
+					<p class="coupon-meta">{m.listing_second_hand_no_end()}</p>
+				{/if}
 				{#if moveInMoved}
 					{@render changeNote(
 						moveInMoved.changed_at,

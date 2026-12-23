@@ -404,6 +404,8 @@ export type Database = {
 					quiet_hours_end: string;
 					time_zone: string;
 					target_move_in: string | null;
+					second_hand: SecondHandWish;
+					second_hand_min_months: number;
 					rent_min: number;
 					rent_max: number;
 					over_budget_pct: number;
@@ -1861,7 +1863,11 @@ export type ComparePreferences = Pick<
 	| 'rooms_min'
 	| 'rooms_max'
 	| 'target_move_in'
+	| 'second_hand'
+	| 'second_hand_min_months'
 >;
+/** Whether second-hand homes count for a member: always, never, or for a long enough let. */
+export type SecondHandWish = 'yes' | 'no' | 'min_months';
 export type UserPreferences = Database['public']['Tables']['user_preferences']['Row'];
 export type HouseholdInvitation = Database['public']['Tables']['household_invitation']['Row'];
 export type Listing = Database['public']['Tables']['listing']['Row'];
@@ -2225,6 +2231,8 @@ export type PendingAlertRecipient = {
 		| 'build_year'
 		| 'renovation_year'
 		| 'available_from'
+		| 'available_to'
+		| 'contract_type'
 		| 'first_seen_at'
 	> & {
 		sources: Pick<ListingSource, 'posted_at'>[];
