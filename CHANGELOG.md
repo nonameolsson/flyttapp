@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-23 — Fixed — Knapparna täcker inte längre bostadens sida
+
+I telefonen döljer knapparna längst ner inte längre den sista raden på en bostads sida.
+
+När ni har ansökt försvinner de helt, så att du kan läsa i lugn och ro. Ändra status och Klistra in svaret finns kvar överst på sidan och under Er ansökan. Innan ni har ansökt följer Spara och Skriv till hyresvärden med som förut.
+
+Spec: 9.
+
 ## 2026-12-22 — Improved — Fler bostäder på kartan
 
 En bostad som kommer utan läge, oftast från Boio eller Stångåstaden, får nu ett läge som uppskattas från adressen.
