@@ -5218,6 +5218,16 @@ button.link.seat-action {
 	min-height: 2.75rem;
 }
 
+.shortlists-link {
+	margin: 0 0 0.5rem;
+	text-align: end;
+}
+
+.shortlists-link a {
+	display: inline-block;
+	padding-block: 0.6rem;
+}
+
 /* The saved view's extra Compare box can need a second line on a phone. */
 .coupon-actions:has(.compare-pick) {
 	flex-wrap: wrap;

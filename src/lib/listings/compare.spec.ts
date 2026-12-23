@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
 	bestColumns,
 	parseCompareIds,
+	parsePickedIds,
+	PICK_MAX,
 	togglePicked,
 	COMPARE_PARAM,
 	comparePicksToUrl
@@ -21,13 +23,21 @@ describe('parseCompareIds', () => {
 	});
 });
 
+describe('parsePickedIds', () => {
+	it('keeps more than a comparison takes', () => {
+		expect(parsePickedIds(`${a},${b},${c},${d},nope`)).toEqual([a, b, c, d]);
+	});
+});
+
 describe('togglePicked', () => {
 	it('adds and removes', () => {
 		expect(togglePicked([a], b)).toEqual([a, b]);
 		expect(togglePicked([a, b], a)).toEqual([b]);
 	});
-	it('stops at three', () => {
-		expect(togglePicked([a, b, c], d)).toEqual([a, b, c]);
+	it('goes past three, for a shared list, and stops at its limit', () => {
+		expect(togglePicked([a, b, c], d)).toEqual([a, b, c, d]);
+		const full = Array.from({ length: PICK_MAX }, (_, i) => String(i));
+		expect(togglePicked(full, a)).toEqual(full);
 	});
 });
 

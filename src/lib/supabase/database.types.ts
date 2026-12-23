@@ -186,6 +186,28 @@ export type SummaryPayload = {
 
 export type SharedSummaryPayload = SummaryPayload & { language: Language; expires_at: string };
 
+/** What shared_shortlist() returns: these fields of a home, never more. */
+export type SharedShortlistHome = {
+	address: string | null;
+	area: string | null;
+	type: ListingType;
+	rooms: number | null;
+	size_m2: number | null;
+	rent_sek: number | null;
+	available_from: string | null;
+	gone: boolean;
+	image: string | null;
+	url: string | null;
+};
+
+export type SharedShortlistPayload = {
+	name: string;
+	greeting: string | null;
+	language: Language;
+	expires_at: string;
+	homes: SharedShortlistHome[];
+};
+
 /** One account without a household (public.admin_accounts()). */
 export type AdminAccount = {
 	id: string;
@@ -1277,6 +1299,40 @@ export type Database = {
 					}
 				];
 			};
+			shortlist: {
+				Row: {
+					id: string;
+					household_id: string;
+					token: string;
+					name: string;
+					greeting: string | null;
+					language: Language;
+					created_by: string | null;
+					created_at: string;
+					expires_at: string;
+					revoked_at: string | null;
+				};
+				Insert: never;
+				Update: { revoked_at: string };
+				Relationships: [];
+			};
+			shortlist_listing: {
+				Row: {
+					shortlist_id: string;
+					listing_id: string;
+					household_id: string;
+					position: number;
+				};
+				Insert: never;
+				Update: never;
+				Relationships: [];
+			};
+			shortlist_view: {
+				Row: { id: number; shortlist_id: string; household_id: string; viewed_at: string };
+				Insert: never;
+				Update: never;
+				Relationships: [];
+			};
 			app_admin: {
 				Row: { user_id: string; created_at: string };
 				Insert: never;
@@ -1508,6 +1564,20 @@ export type Database = {
 			preview_summary: {
 				Args: { p_fields: SummaryField[]; p_rent?: number | null };
 				Returns: SummaryPayload;
+			};
+			create_shortlist: {
+				Args: {
+					p_name: string;
+					p_greeting: string | null;
+					p_days: number;
+					p_language: Language;
+					p_listing_ids: string[];
+				};
+				Returns: string;
+			};
+			shared_shortlist: {
+				Args: { p_token: string };
+				Returns: SharedShortlistPayload | null;
 			};
 			shared_summary: {
 				Args: { p_token: string; p_kind?: 'page' | 'pdf' };

@@ -501,6 +501,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   sent with `confirmed()`: `use:enhance` ignores a prevented submit event.
   A form that waits for the server uses `kept()`, so a request without an
   answer (no reception) keeps the page and what was typed.
+- `src/lib/shortlist.ts`: a list of homes shared by link (spec 7.3): the form
+  and the wording of the public page `src/routes/homes/[token]/`. Picked in the
+  feed's saved view with the compare ticks, made and revoked on
+  `src/routes/(app)/shortlists/`. The page reads only `shared_shortlist()`: a
+  field it should show is added there, never read from the tables.
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
   .ics) and display labels.

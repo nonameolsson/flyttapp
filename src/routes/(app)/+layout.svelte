@@ -459,7 +459,10 @@
 		// holds still on the way in.
 		if (link === '/(app)') {
 			return (
-				route === link || route === '/(app)/compare' || !!route?.startsWith('/(app)/listings/')
+				route === link ||
+				route === '/(app)/compare' ||
+				route === '/(app)/shortlists' ||
+				!!route?.startsWith('/(app)/listings/')
 			);
 		}
 		return route === link || !!route?.startsWith(`${link}/`);

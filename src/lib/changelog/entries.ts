@@ -8,6 +8,7 @@ export type ChangeKind = (typeof CHANGE_KINDS)[number];
 /** The pages an entry can lead to (its `Page:`), named in pages.ts. */
 export const CHANGE_PAGES = [
 	'/',
+	'/shortlists',
 	'/listings/ask',
 	'/listings/new',
 	'/notifications',
