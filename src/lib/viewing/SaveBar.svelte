@@ -70,7 +70,7 @@
 
 	.done-bar > :global(:not(p)) {
 		min-height: min(2.75rem, 56px);
-		padding-block: min(0.5rem, 10px);
+		padding-block: min(0.6rem, 10px);
 	}
 
 	.done-bar > :global(.button) {
