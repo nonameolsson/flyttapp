@@ -131,6 +131,33 @@ function numbers(
 	};
 }
 
+/**
+ * A row of costs where some are "at least": part of them is unknown. Such a
+ * cost is never the best one, since what is missing could make it the dearest.
+ */
+function costs(
+	key: string,
+	label: string,
+	values: ({ total: number; open: boolean } | null)[],
+	unit: string
+): CompareRow {
+	const row = numbers(
+		key,
+		label,
+		values.map((cost) => cost?.total),
+		kronor,
+		'low',
+		unit
+	);
+	return {
+		...row,
+		values: values.map((cost, i) =>
+			cost?.open ? m.compare_at_least({ amount: kronor(cost.total) }) : row.values[i]
+		),
+		best: row.best.filter((i) => !values[i]?.open)
+	};
+}
+
 /** Kronor without the unit, which stands beside the row's label. */
 const kronor = (value: number) => formatNumber(Math.round(value));
 
@@ -197,9 +224,7 @@ export function compareRows(
 	input: CompareInput,
 	scores: ScoredListing[][] = compareScores(input)
 ): CompareRow[] {
-	const { listings, members, travel, costs, timeZone, now } = input;
-	const cost = listings.map((listing) => monthlyCost(listing, costs));
-	const moveIn = listings.map((listing) => moveInCost(listing, costs));
+	const { listings, members, travel, costs: settings, timeZone, now } = input;
 	const date = (value: string | null) => (value ? formatShortDate(value, timeZone, now) : null);
 	const plain = (key: string, label: string, values: (string | null)[]): CompareRow => ({
 		key,
@@ -244,42 +269,24 @@ export function compareRows(
 			),
 			remarks: scores[0].map((scored) => (scored.overBudget ? m.compare_over_limit() : null))
 		},
-		{
-			...numbers(
-				'cost',
-				m.cost_title(),
-				cost.map((c) => c?.total),
-				kronor,
-				'low',
-				m.unit_sek_month()
-			),
-			// "at least" when part of the cost is unknown.
-			values: cost.map((c) =>
-				c
-					? c.incomplete
-						? m.compare_at_least({ amount: kronor(c.total) })
-						: kronor(c.total)
-					: null
-			)
-		},
-		{
-			...numbers(
-				'move_in_cost',
-				m.move_in_title(),
-				moveIn.map((c) => c?.total),
-				kronor,
-				'low',
-				m.compare_unit_sek()
-			),
-			// "at least" when a deposit may come on top.
-			values: moveIn.map((c) =>
-				c
-					? c.depositOpen
-						? m.compare_at_least({ amount: kronor(c.total) })
-						: kronor(c.total)
-					: null
-			)
-		},
+		costs(
+			'cost',
+			m.cost_title(),
+			listings.map((listing) => {
+				const cost = monthlyCost(listing, settings);
+				return cost && { total: cost.total, open: cost.incomplete };
+			}),
+			m.unit_sek_month()
+		),
+		costs(
+			'move_in_cost',
+			m.move_in_title(),
+			listings.map((listing) => {
+				const cost = moveInCost(listing, settings);
+				return cost && { total: cost.total, open: cost.depositOpen };
+			}),
+			m.compare_unit_sek()
+		),
 		numbers(
 			'rooms',
 			m.listing_field_rooms(),

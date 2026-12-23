@@ -86,7 +86,7 @@ describe('buildSummary', () => {
 		expect(sv.documents?.heading).toBe('Bifogas separat');
 		expect(sv.documents?.lines).toEqual([
 			'Anställningsintyg (Alice), daterat 2 november 2026',
-			'Lönebesked eller inkomstintyg (Person 2), daterat 1 december 2026'
+			'Inkomstbevis (Person 2), daterat 1 december 2026'
 		]);
 		expect(sv.empty).toBe(false);
 

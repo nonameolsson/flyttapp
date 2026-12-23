@@ -1813,7 +1813,7 @@
 	"application_state_from_profile": "Filled in below",
 	"application_item_id": "ID document",
 	"application_item_employment_certificate": "Employment certificate",
-	"application_item_income_proof": "Payslips or proof of income",
+	"application_item_income_proof": "Proof of income",
 	"application_item_references": "Housing reference",
 	"application_item_credit_check": "Checked our own credit record",
 	"application_hint_id": "Passport, driving licence or ID card that hasn't expired. You usually show it only when the contract is signed, unless you sign with BankID. Don't send a copy in advance.",

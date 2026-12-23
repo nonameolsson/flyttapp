@@ -1813,7 +1813,7 @@
 	"application_state_from_profile": "Ifyllt nedan",
 	"application_item_id": "Id-handling",
 	"application_item_employment_certificate": "Anställningsintyg",
-	"application_item_income_proof": "Lönebesked eller inkomstintyg",
+	"application_item_income_proof": "Inkomstbevis",
 	"application_item_references": "Boendereferens",
 	"application_item_credit_check": "Kollat vår egen kreditupplysning",
 	"application_hint_id": "Pass, körkort eller id-kort som inte har gått ut. Det visar ni oftast först när kontraktet skrivs, om ni inte skriver under med BankID. Skicka ingen kopia i förväg.",
