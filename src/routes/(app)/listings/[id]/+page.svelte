@@ -648,13 +648,26 @@
 	}
 	function registering() {
 		setAsked(true);
-		void tick().then(() => askBox?.scrollIntoView({ block: 'nearest' }));
+		// With large text the question can be taller than the screen: then its first line leads.
+		void tick().then(() =>
+			askBox?.scrollIntoView({
+				block: askBox.offsetHeight > window.innerHeight / 2 ? 'start' : 'nearest'
+			})
+		);
 	}
 	const answerAsked: SubmitFunction = (input) => {
 		if (sameTap()) return input.cancel();
 		const id = listing.id;
-		return statusSubmit('tag', { onsaved: () => setAsked(false, id) })(input);
+		const answer = statusSubmit('tag', { onsaved: () => setAsked(false, id) })(input);
+		// The question is gone at once: the keyboard moves on to the status.
+		void focusTag('save');
+		return answer;
 	};
+	/** "Not yet" takes the question away: the keyboard goes back to "Register interest". */
+	function skipAsk() {
+		setAsked(false);
+		void refocus(() => tagActions?.querySelector<HTMLElement>('a.register'));
+	}
 
 	/** The household's queues with this landlord: who has waited longest, or that no one is in it. */
 	let longest = $derived(longestWaiting(data.queues));
@@ -1947,7 +1960,7 @@
 									userId={data.userId}
 									members={data.members}
 									submit={answerAsked}
-									onskip={() => setAsked(false)}
+									onskip={skipAsk}
 								/>
 							</div>
 						{/if}

@@ -1250,7 +1250,9 @@ a {
 		border-top: 1px solid var(--color-keyline);
 	}
 
-	.listing-dock button {
+	/* The queue home's main action is a link: it takes the same size as the buttons. */
+	.listing-dock button,
+	.listing-dock a.write {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
@@ -1261,7 +1263,8 @@ a {
 	}
 
 	.listing-dock form,
-	.listing-dock button {
+	.listing-dock button,
+	.listing-dock a.write {
 		margin: 0;
 	}
 
@@ -1270,10 +1273,6 @@ a {
 	}
 
 	.listing-dock a.write {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		margin: 0;
 		text-align: center;
 	}
 

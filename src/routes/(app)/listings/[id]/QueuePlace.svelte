@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { m } from '#lib/paraglide/messages.js';
-	import { sameTap } from '#lib/optimistic/optimistic.svelte.ts';
+	import { refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 
 	/** Whose queue place the application used (spec 7.14), beside the status; either member can correct it. */
 	let {
@@ -20,6 +20,7 @@
 	} = $props();
 
 	let picking = $state(false);
+	let changeButton = $state<HTMLButtonElement>();
 	let choices = $derived([userId, ...Object.keys(members).filter((id) => id !== userId), null]);
 	/** A member who has since left the household is not named. */
 	let known = $derived(place !== null && place in members ? place : null);
@@ -35,6 +36,7 @@
 			{m.queue_apply_used_unknown()}
 		{/if}
 		<button
+			bind:this={changeButton}
 			type="button"
 			class="link tap"
 			aria-expanded={picking}
@@ -52,6 +54,8 @@
 					use:enhance={(input) => {
 						if (sameTap()) return input.cancel();
 						picking = false;
+						// The choices fold away: the keyboard goes back to "Change".
+						void refocus(() => changeButton);
 						return submit(changeId, choice)(input);
 					}}
 				>
@@ -80,5 +84,12 @@
 		flex-wrap: wrap;
 		gap: 0.5rem;
 		margin-top: 0.5rem;
+	}
+
+	/* The place in use, filled like a pressed chip. */
+	button.secondary[aria-pressed='true'] {
+		color: var(--color-surface);
+		border-color: var(--color-text);
+		background: var(--color-text);
 	}
 </style>
