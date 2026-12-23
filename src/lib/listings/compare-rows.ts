@@ -64,8 +64,8 @@ export type CompareGroupKey = 'score' | 'costs' | 'home' | 'place' | 'dates' | '
 
 /** One home with everything the rows need. */
 export type CompareListing = Omit<ScoringListing, 'sources' | 'commute'> &
-	Pick<Listing, 'id' | 'type' | 'area' | 'size_m2' | 'closes_at'> & {
-		sources: Pick<ListingSource, 'posted_at'>[];
+	Pick<Listing, 'id' | 'type' | 'area' | 'size_m2' | 'closes_at' | 'contract_type'> & {
+		sources: Pick<ListingSource, 'posted_at' | 'source'>[];
 		included: Included;
 		deposit: Deposit | null;
 		status: ListingStatusName;
@@ -199,6 +199,7 @@ export function compareRows(
 ): CompareRow[] {
 	const { listings, members, travel, costs, timeZone, now } = input;
 	const cost = listings.map((listing) => monthlyCost(listing, costs));
+	const moveIn = listings.map((listing) => moveInCost(listing, costs));
 	const date = (value: string | null) => (value ? formatShortDate(value, timeZone, now) : null);
 	const plain = (key: string, label: string, values: (string | null)[]): CompareRow => ({
 		key,
@@ -261,14 +262,24 @@ export function compareRows(
 					: null
 			)
 		},
-		numbers(
-			'move_in_cost',
-			m.move_in_title(),
-			listings.map((l) => moveInCost(l, costs)?.total),
-			kronor,
-			'low',
-			m.compare_unit_sek()
-		),
+		{
+			...numbers(
+				'move_in_cost',
+				m.move_in_title(),
+				moveIn.map((c) => c?.total),
+				kronor,
+				'low',
+				m.compare_unit_sek()
+			),
+			// "at least" when a deposit may come on top.
+			values: moveIn.map((c) =>
+				c
+					? c.depositOpen
+						? m.compare_at_least({ amount: kronor(c.total) })
+						: kronor(c.total)
+					: null
+			)
+		},
 		numbers(
 			'rooms',
 			m.listing_field_rooms(),

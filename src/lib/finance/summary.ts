@@ -192,7 +192,10 @@ function memberRows(member: SummaryMember, locale: Language): SummaryRow[] {
 	}
 	if (member.employment_start) {
 		rows.push({
-			label: m.summary_row_since({}, o),
+			label:
+				member.employment_type === 'self_employed'
+					? m.summary_row_business_since({}, o)
+					: m.summary_row_since({}, o),
 			value: formatMonth(member.employment_start, locale)
 		});
 	}
@@ -249,8 +252,11 @@ function documentLines(payload: SummaryPayload, locale: Language): string[] {
 	const o = { locale };
 	return payload.members.flatMap((member, i) => {
 		const name = member.name ?? m.summary_member_fallback({ n: i + 1 }, o);
-		// Having looked up one's own credit record is nothing to send a landlord.
-		const sent = (member.documents ?? []).filter((entry) => entry.item !== 'credit_check');
+		// ID is shown when the contract is signed, not sent, and having looked up
+		// one's own credit record is nothing to send a landlord.
+		const sent = (member.documents ?? []).filter(
+			(entry) => entry.item !== 'id' && entry.item !== 'credit_check'
+		);
 		return sent.map((entry) => {
 			const item = applicationItemLabel(entry.item, locale);
 			return entry.ready_on

@@ -1,5 +1,10 @@
 import { formText } from '#lib/form.ts';
-import type { Household, Listing, ListingType } from '#lib/supabase/database.types.ts';
+import type {
+	Household,
+	Listing,
+	ListingSource,
+	ListingType
+} from '#lib/supabase/database.types.ts';
 
 /**
  * What a home really costs each month (spec 7.2), and whether the household's
@@ -33,7 +38,8 @@ export type CostSettings = {
 };
 
 export const DEFAULT_COSTS: CostSettings = {
-	electricityPerM2: 7,
+	// About 2,050 kWh a year in 60 m², electricity, tax and grid fee in Skåne (2026).
+	electricityPerM2: 10,
 	heatingPerM2: 10,
 	waterMonth: 200,
 	internetMonth: 350,
@@ -362,9 +368,12 @@ export type MoveInCost = {
 	total: number;
 	/** The part that comes back when moving out. */
 	refundable: number;
+	/** The listing is silent on a deposit, and one is likely enough to ask about. */
+	depositOpen: boolean;
 };
 
-export type MoveInListing = Pick<Listing, 'rent_sek' | 'utilities_sek'> & {
+export type MoveInListing = Pick<Listing, 'rent_sek' | 'utilities_sek' | 'contract_type'> & {
+	sources: Pick<ListingSource, 'source'>[];
 	/** What the text says about a deposit; read ahead of time like `included`. */
 	deposit: Deposit | null;
 };
@@ -400,7 +409,12 @@ export function moveInCost(listing: MoveInListing, settings: CostSettings): Move
 	return {
 		lines,
 		total: lines.reduce((sum, line) => sum + line.amount, 0),
-		refundable: lines.find((line) => line.item === 'deposit')?.amount ?? 0
+		refundable: lines.find((line) => line.item === 'deposit')?.amount ?? 0,
+		// First-hand leases rarely ask for one, and Qasa normally takes none.
+		depositOpen:
+			lines.some((line) => line.basis === 'not_stated') &&
+			listing.contract_type !== 'first_hand' &&
+			!listing.sources.some(({ source }) => source === 'qasa')
 	};
 }
 

@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-23 — Improved — Ekonomi följer hur det går till att hyra
+
+Checklistan Redo att söka säger nu vilka papper hyresvärdar brukar vilja se, även för pensionärer, studerande och egna företagare.
+
+Lönebesked skickar ni när ni vet vem hyresvärden är, och id visar ni när kontraktet skrivs. Därför står id-handlingen inte längre bland det som ni erbjuder er att skicka i ansökan. Hushållsel räknas nu med 10 kr per m² i stället för 7, eftersom elnätet inte var med; ett eget värde ligger kvar. Säger en annons i andra hand inget om deposition står det att en kan tillkomma.
+
+Spec: 7.2, 7.5. Page: /finances.
+
 ## 2026-12-23 — Fixed — Knapparna täcker inte längre bostadens sida
 
 I telefonen döljer knapparna längst ner inte längre den sista raden på en bostads sida.

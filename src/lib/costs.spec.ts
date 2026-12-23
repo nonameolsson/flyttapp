@@ -3,6 +3,7 @@ import {
 	assumedIncluded,
 	costSettings,
 	DEFAULT_COSTS,
+	type MoveInListing,
 	detectDeposit,
 	detectIncluded,
 	monthlyCost,
@@ -99,8 +100,8 @@ describe('assumedIncluded', () => {
 describe('monthlyCost', () => {
 	it('adds electricity and internet to a flat by default', () => {
 		const cost = monthlyCost(listing(), DEFAULT_COSTS)!;
-		// 8000 + 60 × 7 + 350
-		expect(cost.total).toBe(8770);
+		// 8000 + 60 × 10 + 350
+		expect(cost.total).toBe(8950);
 		expect(cost.incomplete).toBe(false);
 		expect(cost.lines.find((l) => l.item === 'heating')).toEqual({
 			item: 'heating',
@@ -131,8 +132,8 @@ describe('monthlyCost', () => {
 
 	it('estimates everything for a house', () => {
 		const cost = monthlyCost(listing({ type: 'house', size_m2: 100 }), DEFAULT_COSTS)!;
-		// 8000 + 700 + 1000 + 200 + 350
-		expect(cost.total).toBe(10250);
+		// 8000 + 1000 + 1000 + 200 + 350
+		expect(cost.total).toBe(10550);
 	});
 
 	it('marks the total incomplete without a size', () => {
@@ -270,7 +271,13 @@ describe('detectDeposit', () => {
 });
 
 describe('moveInCost', () => {
-	const base = { rent_sek: 8000, utilities_sek: null, deposit: null };
+	const base: MoveInListing = {
+		rent_sek: 8000,
+		utilities_sek: null,
+		deposit: null,
+		contract_type: 'first_hand',
+		sources: []
+	};
 
 	it('is the first rent, with no deposit when nothing says so', () => {
 		const cost = moveInCost(base, DEFAULT_COSTS)!;
@@ -280,6 +287,19 @@ describe('moveInCost', () => {
 		]);
 		expect(cost.total).toBe(8000);
 		expect(cost.refundable).toBe(0);
+	});
+
+	it('leaves the deposit open for a sublet that does not mention one, except at Qasa', () => {
+		const open = (over: Partial<MoveInListing>, settings = DEFAULT_COSTS) =>
+			moveInCost({ ...base, ...over }, settings)!.depositOpen;
+		expect(open({})).toBe(false);
+		expect(open({ contract_type: 'second_hand' })).toBe(true);
+		expect(open({ contract_type: 'unknown', sources: [{ source: 'facebook' }] })).toBe(true);
+		expect(open({ contract_type: 'second_hand', sources: [{ source: 'qasa' }] })).toBe(false);
+		expect(open({ contract_type: 'second_hand', deposit: { kind: 'none' } })).toBe(false);
+		expect(open({ contract_type: 'second_hand' }, { ...DEFAULT_COSTS, depositMonths: 2 })).toBe(
+			false
+		);
 	});
 
 	it('uses the deposit the listing states', () => {

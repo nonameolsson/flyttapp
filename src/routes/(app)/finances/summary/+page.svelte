@@ -94,6 +94,7 @@
 
 <h1>{m.finances_nav_application()}</h1>
 <p class="lede">{m.application_page_lede()}</p>
+<p class="muted small">{m.application_page_queue()}</p>
 
 <h2 class="section-title">{m.summary_preview()}</h2>
 

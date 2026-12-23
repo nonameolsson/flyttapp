@@ -76,6 +76,23 @@
 		return save;
 	}
 
+	/** Where to get an item; the proof of income depends on where the income comes from. */
+	function hintText(memberId: string, item: ApplicationItem): string {
+		if (item !== 'income_proof') return hint[item]();
+		switch (finances.find((row) => row.user_id === memberId)?.employment_type) {
+			case 'retired':
+				return m.application_hint_income_proof_retired();
+			case 'student':
+				return m.application_hint_income_proof_student();
+			case 'self_employed':
+				return m.application_hint_income_proof_self_employed();
+			case 'other':
+				return m.application_hint_income_proof_other();
+			default:
+				return hint[item]();
+		}
+	}
+
 	function problemText(save: Autosave): string | null {
 		const answer = save.answer;
 		if (!answer || !('checkProblem' in answer)) return null;
@@ -134,7 +151,7 @@
 			</div>
 			<!-- Where to get it, until it is ready. -->
 			{#if entry.state !== 'ready'}
-				<p class="muted small check-hint" id="hint-{key}">{hint[entry.item]()}</p>
+				<p class="muted small check-hint" id="hint-{key}">{hintText(memberId, entry.item)}</p>
 			{/if}
 			<details class="check-more" open={stayOpen(key, Boolean(problem))}>
 				<summary class="small">

@@ -2135,7 +2135,9 @@
 								total: formatAmount(moveIn.total),
 								deposit: formatAmount(moveIn.refundable)
 							})
-						: m.move_in_answer({ total: formatAmount(moveIn.total) })
+						: moveIn.depositOpen
+							? m.move_in_answer_open({ total: formatAmount(moveIn.total) })
+							: m.move_in_answer({ total: formatAmount(moveIn.total) })
 					: m.move_in_no_rent()}
 				bind:open={folds.moveIn}
 			>
@@ -2165,6 +2167,8 @@
 							<p class="muted small">
 								{m.move_in_refundable({ amount: formatAmount(moveIn.refundable) })}
 							</p>
+						{:else if moveIn.depositOpen}
+							<p class="muted small">{m.move_in_deposit_open()}</p>
 						{/if}
 					{:else}
 						<p class="muted">{m.move_in_no_rent()}</p>

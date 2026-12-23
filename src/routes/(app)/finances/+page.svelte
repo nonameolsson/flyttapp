@@ -379,10 +379,14 @@
 							'monthly_income',
 							m.finances_income(),
 							m.unit_sek_month(),
-							stored
+							stored,
+							true
 						)}
 						{@render money(member.id, 'savings', m.finances_savings(), 'kr', stored, true)}
 					</div>
+					<p class="muted small money-hint" id="h-monthly_income-{member.id}">
+						{m.finances_income_hint()}
+					</p>
 					<p class="muted small money-hint" id="h-savings-{member.id}">
 						{m.finances_savings_hint()}
 					</p>
