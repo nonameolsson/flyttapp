@@ -1,17 +1,20 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
 		SUMMARY_FIELD_PARTS,
 		AI_SUMMARY_FIELDS,
+		RENEWED_LINK_DAYS,
 		type SavingsMode,
 		type SummaryOptions
 	} from '#lib/finance/finance.ts';
 	import { summaryFieldLabel } from '#lib/finance/summary.ts';
-	import { formatDate, sourceText } from '#lib/listings/labels.ts';
+	import { formatShortDay, sourceText } from '#lib/listings/labels.ts';
 	import {
 		defaultTemplate,
+		emptyFields,
 		expiresSoon,
 		fillTemplate,
 		mailtoLink,
@@ -28,12 +31,13 @@
 		templateBody,
 		type MessageContext,
 		type MessageTemplate,
+		type Placeholder,
 		type StoredMessage,
 		type StoredUndo
 	} from '#lib/messages.ts';
 	import { listingChanges, setStatus, statusStep } from '#lib/listings/listing-changes.ts';
 	import { addNote, noteChanges } from '#lib/listings/note-changes.ts';
-	import { refocus } from '#lib/optimistic/optimistic.svelte.ts';
+	import { refocus, saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { copyNow, copyText } from '#lib/copy.ts';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -63,7 +67,6 @@
 		status,
 		sources,
 		remembered = { templateId: null, language: null },
-		pdfTaken = false,
 		draft,
 		onresume,
 		onstatus
@@ -82,8 +85,6 @@
 		sources: { source: ListingSourceName; url: string | null }[];
 		/** The template and language this member last copied or opened a message with (spec 7.6). */
 		remembered?: { templateId: string | null; language: Language | null };
-		/** The member downloaded the application PDF: offer a line saying it is attached. */
-		pdfTaken?: boolean;
 		/** The AI draft (issue #22): whether AI is on, and the household's saved summary fields to start from. */
 		draft: { available: boolean; options: SummaryOptions };
 		/** Called when the member's own text was brought back, so the page can open the fold. */
@@ -318,9 +319,9 @@
 
 	function linkName(l: ShareLink): string {
 		return m.message_link_option({
-			name: l.label || m.message_link_unnamed({ date: formatDate(l.created_at) }),
+			name: l.label || m.message_link_unnamed({ date: formatShortDay(l.created_at) }),
 			language: languageInline[l.language](),
-			date: formatDate(l.expires_at)
+			date: formatShortDay(l.expires_at)
 		});
 	}
 
@@ -331,7 +332,7 @@
 			languageInline[language](),
 			link
 				? m.message_choices_link({
-						name: link.label || m.message_link_unnamed({ date: formatDate(link.created_at) })
+						name: link.label || m.message_link_unnamed({ date: formatShortDay(link.created_at) })
 					})
 				: links.length > 0
 					? m.message_choices_no_link()
@@ -345,15 +346,67 @@
 	let attachedLine = $derived(m.message_pdf_attached_line({}, { locale: chosen.language }));
 	let hasAttachedLine = $derived(body.includes(attachedLine));
 
-	function addAttachedLine() {
+	/** Set once the member took the PDF: offers a line that says it is attached. */
+	let pdfTaken = $state(false);
+	let attachNote = $state<HTMLElement>();
+
+	async function addAttachedLine() {
 		body = `${body.trimEnd()}\n\n${attachedLine}`;
 		copied = null;
+		announce(m.message_pdf_attached_added());
+		// The button went with the offer; what replaced it says that the line is there.
+		await tick();
+		attachNote?.focus({ preventScroll: true });
 	}
 
 	/** The chosen link goes to a summary in another language than the letter. */
 	let linkMismatch = $derived(link && link.language !== chosen.language ? link.language : null);
 	/** The chosen link stops working soon, perhaps before the landlord reads the message. */
 	let linkEnding = $derived(link && expiresSoon(link.expires_at) ? link.expires_at : null);
+
+	/** The new link that took the place of one about to end, said until another is chosen. */
+	let renewed = $state<string | null>(null);
+	let renewing = $state(false);
+	let renewNote = $state<HTMLElement>();
+
+	const submitRenew: SubmitFunction = ({ cancel }) => {
+		if (renewing) return cancel();
+		renewing = true;
+		saveFailure.clear();
+		// Not update(): the page's form result would reset the composer's choices.
+		return async ({ result }) => {
+			const id = result.type === 'success' ? (result.data?.renewedLink as unknown) : null;
+			if (typeof id === 'string') await refreshAll();
+			renewing = false;
+			if (typeof id !== 'string' || !links.some((l) => l.id === id)) {
+				saveFailure.show(m.message_link_renew_failed());
+				return;
+			}
+			linkId = id;
+			renewed = id;
+			changeLink();
+			await tick();
+			renewNote?.focus({ preventScroll: true });
+		};
+	};
+
+	/** What the template asks for and the home or the household does not say; those lines are gone. */
+	const fieldName: Record<Placeholder, () => string> = {
+		address: m.templates_put_address,
+		rent: m.templates_put_rent,
+		landlord: m.templates_put_landlord,
+		move_in: m.templates_put_move_in,
+		our_names: m.templates_put_our_names,
+		summary_link: m.templates_put_summary_link
+	};
+	let leftOut = $derived(
+		body === composed
+			? emptyFields(chosen.body, placeholderValues(fullContext, chosen.language))
+					// Whether there is a link stands in the line of choices.
+					.filter((name) => name !== 'summary_link')
+					.map((name) => fieldName[name]())
+			: []
+	);
 
 	// ---- The letter is shown whole (no scroll inside the scrolling page) ----
 
@@ -656,18 +709,18 @@
 	{/if}
 	{#if linkEnding}
 		<p class="small fallback">
-			{m.message_link_expires({ date: formatDate(linkEnding) })}
-			<a href={resolve('/(app)/finances/summary')}>{m.message_link_extend()}</a>
+			{m.message_link_expires({ date: formatShortDay(linkEnding) })}
 		</p>
-	{/if}
-
-	{#if pdfTaken && !hasAttachedLine}
-		<div class="small attach-offer">
-			<span>{m.message_pdf_attached_offer()}</span>
-			<button type="button" class="link" onclick={addAttachedLine}>
-				{m.message_pdf_attached_add()}
+		<form method="POST" action="?/renewLink" class="renew" use:enhance={submitRenew}>
+			<input type="hidden" name="link" value={linkId} />
+			<button type="submit" class="link" aria-disabled={renewing || undefined}>
+				{m.message_link_renew({ days: RENEWED_LINK_DAYS })}
 			</button>
-		</div>
+		</form>
+	{:else if link && renewed === link.id}
+		<p class="small success" tabindex="-1" bind:this={renewNote}>
+			{m.message_link_renewed({ date: formatShortDay(link.expires_at) })}
+		</p>
 	{/if}
 
 	<!-- Right above the text it is about, and near the choice that changed it. -->
@@ -707,6 +760,9 @@
 		{m.message_body_hint()}
 		<span class="shortcut">{m.message_shortcut_hint()}</span>
 	</p>
+	{#if leftOut.length > 0}
+		<p class="muted small">{m.message_left_out({ fields: leftOut.join(', ') })}</p>
+	{/if}
 	{#if body.length >= COUNT_FROM}
 		<p class="small count" class:error={tooLong} id="message-length">
 			{m.message_length({
@@ -716,6 +772,38 @@
 			{#if tooLong}{m.message_length_over({ count: numberFormat.format(over) })}{/if}
 		</p>
 	{/if}
+
+	<!-- Before the buttons that send the message, which it goes with. One tap: the household's
+	     default summary with this listing's rent and address (spec 7.5). -->
+	<div class="pdf-part">
+		<a
+			class="button secondary"
+			href="{resolve('/(app)/finances/summary.pdf')}?listing={listingId}"
+			download
+			onclick={() => (pdfTaken = true)}
+		>
+			{m.application_pdf()}
+		</a>
+		{#if pdfTaken && hasAttachedLine}
+			<p class="small success" tabindex="-1" bind:this={attachNote}>
+				{m.message_pdf_attached_added()}
+			</p>
+		{:else if pdfTaken}
+			<div class="small attach-offer">
+				<span role="status">{m.message_pdf_attached_offer()}</span>
+				<button type="button" class="link" onclick={addAttachedLine}>
+					{m.message_pdf_attached_add()}
+				</button>
+			</div>
+		{:else}
+			<p class="muted small">
+				{m.application_pdf_hint()}
+				<a class="tap" href={resolve('/(app)/finances/summary')}>
+					{m.application_pdf_change()}
+				</a>
+			</p>
+		{/if}
+	</div>
 
 	{#if !offered}<p class="muted small">{m.message_intro()}</p>{/if}
 	<div class="send">
@@ -986,11 +1074,34 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0 0.75rem;
-		margin: 0 0 0.75rem;
+	}
+
+	.pdf-part {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1rem;
+		margin-block: 0.25rem 1rem;
+		padding-block: 0.75rem;
+		border-block: 1px solid var(--color-border);
+	}
+
+	.pdf-part .button {
+		min-height: 2.75rem;
+	}
+
+	.pdf-part > :not(.button) {
+		margin: 0;
+		flex: 1 1 14rem;
+	}
+
+	.renew {
+		margin: -0.5rem 0 0.5rem;
 	}
 
 	/* Thumb-sized hit areas that keep the words aligned with the text around them. */
 	.attach-offer button,
+	.renew button,
 	.text-undo button,
 	.choices-line button,
 	.sent-actions .link,

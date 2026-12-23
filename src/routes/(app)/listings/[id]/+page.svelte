@@ -161,8 +161,6 @@
 	);
 	/** The language the listing is written in, which is not always the app's. */
 	let listingLang = $derived(textLanguage(listing.description ?? ''));
-	/** Set once the member took the one-tap application PDF, so the message can say it is attached. */
-	let pdfTaken = $state(false);
 	// The message fold starts closed (spec 7.6): the tag's write button opens
 	// it, as do a failed save and coming back to text written before the app
 	// reloaded.
@@ -949,7 +947,6 @@
 				}}
 				templates={data.templates}
 				links={data.links}
-				{pdfTaken}
 				draft={data.draft}
 				status={current.status?.status ?? null}
 				sources={listing.sources}
@@ -962,23 +959,6 @@
 				onstatus={() => (notice = null)}
 			/>
 		{/key}
-		<!-- One tap: the household's default summary with this listing's rent and address (spec 7.5). -->
-		<div class="apply-part">
-			<a
-				class="button secondary"
-				href="{resolve('/(app)/finances/summary.pdf')}?listing={listing.id}"
-				download
-				onclick={() => (pdfTaken = true)}
-			>
-				{m.application_pdf()}
-			</a>
-			<p class="muted small">
-				{m.application_pdf_hint()}
-				<a class="tap" href={resolve('/(app)/finances/summary')}>
-					{m.application_pdf_change()}
-				</a>
-			</p>
-		</div>
 	</Fold>
 {/snippet}
 
@@ -3104,25 +3084,6 @@
 	}
 
 	/* The one-tap application PDF, sent along with the message above it */
-	.apply-part {
-		margin-top: 1rem;
-		padding-top: 1rem;
-		border-top: 1px solid var(--color-border);
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem 1rem;
-	}
-
-	.apply-part .button {
-		min-height: 2.75rem;
-	}
-
-	.apply-part p {
-		margin: 0;
-		flex: 1 1 14rem;
-	}
-
 	/* The suggestions are filled in on the page, so the field needs scripts. */
 	@media (scripting: none) {
 		.sheet :global(.reply-part) {

@@ -215,11 +215,14 @@ export function confirmed(question: () => string, submit?: SubmitFunction): Subm
  */
 export function kept({
 	reset = true,
+	navigate = true,
 	lost = m.form_not_sent,
 	after
 }: {
 	/** Empty the form after a save. */
 	reset?: boolean;
+	/** False keeps the address, when what follows the `?` holds the member's choices. */
+	navigate?: boolean;
 	/** What the slip says when there was no answer. */
 	lost?: () => string;
 	/** Runs when the page shows the answer. */
@@ -232,7 +235,7 @@ export function kept({
 				saveFailure.show(lost());
 				return;
 			}
-			await update({ reset });
+			await update({ reset, navigate });
 			after?.(result.type);
 		};
 	};

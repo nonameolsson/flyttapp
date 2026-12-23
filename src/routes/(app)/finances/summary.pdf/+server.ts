@@ -46,9 +46,10 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 	}
 
 	const locale = options.language;
+	const home = listingRow ? listingRow.address || listingRow.title : null;
 	const doc = buildSummary(data, {
 		locale,
-		listing: listingRow ? listingRow.address || listingRow.title : null,
+		listing: home,
 		availableFrom: listingRow?.available_from
 	});
 	const generated = m.summary_generated(
@@ -60,7 +61,7 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 	return new Response(bytes, {
 		headers: {
 			'content-type': 'application/pdf',
-			'content-disposition': `attachment; filename="${summaryFileName(doc)}"`,
+			'content-disposition': `attachment; filename="${summaryFileName(doc, home)}"`,
 			'cache-control': 'private, no-store'
 		}
 	});

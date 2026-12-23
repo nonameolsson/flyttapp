@@ -39,6 +39,11 @@ fieldset.plain legend {
 	}
 }
 
+/* Lines of a comfortable length on a computer */
+.finance-page p {
+	max-width: 65ch;
+}
+
 .card form > .save-row {
 	margin-top: 0.25rem;
 }
@@ -306,6 +311,9 @@ fieldset.plain legend {
 }
 
 .switch-gap {
+	max-width: 100%;
+	text-align: center;
+	text-wrap: balance;
 	font-family: var(--font-label);
 	font-size: 0.75rem;
 	letter-spacing: 0.08em;

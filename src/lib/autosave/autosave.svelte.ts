@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import type { ActionResult, SubmitFunction } from '$app/forms';
 import { refreshAll } from '$app/navigation';
 import { saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
@@ -30,6 +31,14 @@ function skips(target: EventTarget | null): boolean {
 		(target instanceof HTMLInputElement && target.type === 'password') ||
 		target.closest('[data-autosave="off"]') !== null
 	);
+}
+
+/** Whether an element can be read where the page stands, not behind the bars at its edges. */
+function inView(element: Element | null): boolean {
+	const box = element?.getBoundingClientRect();
+	if (!element || !box?.width) return false;
+	const at = document.elementFromPoint(box.left + 2, box.top + box.height / 2);
+	return at !== null && element.contains(at);
 }
 
 function formOf(target: EventTarget | null): HTMLFormElement | null {
@@ -126,12 +135,18 @@ export class Autosave {
 			document.removeEventListener('visibilitychange', onHide);
 			clearTimeout(this.#freshTimer);
 			// Without its form the change cannot be sent again; what the slip says still holds.
-			if (this.#clearSlip()) saveFailure.show(m.autosave_failed_left());
+			const lost = this.#options.slip && this.status === 'failed';
+			if (this.#clearSlip() || lost) saveFailure.show(m.autosave_failed_left());
 		};
 	};
 
-	#showSlip() {
+	/** Not when the form's own line, which says the same, is in view. */
+	async #showSlip() {
 		if (!this.#options.slip) return;
+		// The line says it first once the page has been updated.
+		await tick();
+		if (this.status !== 'failed' || !this.#form?.isConnected) return;
+		if (inView(this.#form.querySelector('.save-status'))) return;
 		saveFailure.show(m.autosave_failed(), { retry: () => this.#retry() });
 		this.#slip = saveFailure.current;
 	}
@@ -180,7 +195,7 @@ export class Autosave {
 			this.#running = false;
 			this.#queued = false;
 			this.status = 'failed';
-			this.#showSlip();
+			void this.#showSlip();
 		}, ANSWER_MS);
 
 		return async ({ result, update }) => {
@@ -206,12 +221,12 @@ export class Autosave {
 				} else if (result.type === 'failure') {
 					this.answer = result.data ?? null;
 					this.status = result.status < 500 ? 'invalid' : 'failed';
-					if (this.status === 'failed') this.#showSlip();
+					if (this.status === 'failed') void this.#showSlip();
 				} else if (result.type === 'redirect') {
 					await update();
 				} else {
 					this.status = 'failed';
-					this.#showSlip();
+					void this.#showSlip();
 				}
 			}
 

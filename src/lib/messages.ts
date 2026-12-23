@@ -64,7 +64,7 @@ const MESSAGE_TEXT: Record<
 			'Hyran på {rent} i månaden passar oss bra.',
 			'Vi kan flytta in från {move_in}.',
 			'',
-			'Här är en sammanfattning av vårt hushåll och vår ekonomi: {summary_link}',
+			'Här är vårt underlag, om hushållet och ekonomin: {summary_link}',
 			'',
 			'Vänliga hälsningar',
 			'{our_names}'
@@ -208,6 +208,14 @@ export function fillTemplate(body: string, values: Record<Placeholder, string | 
 		.join('\n')
 		.replace(/\n{3,}/g, '\n\n')
 		.trim();
+}
+
+/** The fields in a template that have no value, whose lines `fillTemplate()` leaves out. */
+export function emptyFields(
+	body: string,
+	values: Record<Placeholder, string | null>
+): Placeholder[] {
+	return PLACEHOLDERS.filter((name) => !values[name] && body.includes(`{${name}}`));
 }
 
 /**
