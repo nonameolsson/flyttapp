@@ -5,6 +5,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { StatusTold } from '#lib/listings/listing-changes.ts';
 	import type { FeedItem, FeedView } from '#lib/listings/feed.ts';
 	import { formatNumber, listingName } from '#lib/listings/labels.ts';
 	import ListingTag from '#lib/listings/ListingTag.svelte';
@@ -75,6 +76,7 @@
 		onlist: () => void;
 		onmissing: () => void;
 		onsaved: (item: FeedItem) => void;
+		onstatus: (told: StatusTold) => void;
 		onhidden: (item: FeedItem) => void;
 		onshown: (item: FeedItem) => void;
 		/** A save or hide was taken back. */
@@ -98,6 +100,7 @@
 		onlist,
 		onmissing,
 		onsaved,
+		onstatus,
 		onhidden,
 		onshown,
 		onfailed
@@ -991,6 +994,7 @@
 												? ''
 												: (selectedItem?.listing.id ?? ''))}
 									onsaved={() => onsaved(selectedItem)}
+									{onstatus}
 									onhidden={() => onhidden(selectedItem)}
 									onshown={() => onshown(selectedItem)}
 									{onfailed}
@@ -1039,6 +1043,7 @@
 													? ''
 													: (selectedItem?.listing.id ?? ''))}
 										onsaved={() => onsaved(selectedItem)}
+										{onstatus}
 										onhidden={() => onhidden(selectedItem)}
 										onshown={() => onshown(selectedItem)}
 										{onfailed}
