@@ -5,7 +5,6 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatQueueMonth } from '#lib/queues.ts';
-	import { lettingOf } from '#lib/letting.ts';
 	import {
 		application as latestApplication,
 		askedKey,
@@ -13,7 +12,6 @@
 		longestWaiting,
 		throughBoplats
 	} from '#lib/listings/queue-apply.ts';
-	import { isLandlordSource } from '#lib/landlords.ts';
 	import QueueAsk from './QueueAsk.svelte';
 	import QueuePlace from './QueuePlace.svelte';
 	import {
@@ -28,6 +26,7 @@
 		formatShortDate,
 		formatShortDateTime,
 		formatUntil,
+		lettingShort,
 		listingName,
 		sourceText,
 		statusLabel,
@@ -95,6 +94,7 @@
 	import Fold from './Fold.svelte';
 	import CostAdjust from './CostAdjust.svelte';
 	import RentComparison from './RentComparison.svelte';
+	import { lettingOf, queueLandlordOf, type Letting } from '#lib/letting.ts';
 	import LandlordAsks from './LandlordAsks.svelte';
 	import RentRules from './RentRules.svelte';
 	import { agreement, ratingOffer, ratingValues } from '#lib/ratings.ts';
@@ -125,6 +125,7 @@
 		landlord: false,
 		moveIn: false,
 		compare: false,
+		letting: false,
 		rules: false,
 		notes: false,
 		rating: false
@@ -362,13 +363,24 @@
 			.sort()[0] ?? null
 	);
 	let postedAt = $derived(firstPosted ?? listing.first_seen_at);
-	/** Type, contract and from when. An unknown contract is said: it decides for many. */
+	// How it is let (spec 7.2) decides what gets a home, so it is said, also when not known.
+	let letting = $derived(
+		lettingOf(
+			listing.contract_type,
+			listing.sources.map((s) => s.source)
+		)
+	);
+	let queueLandlord = $derived(queueLandlordOf(listing.sources.map((s) => s.source)));
+	const lettingText: Record<Letting, () => string> = {
+		queue: () => m.letting_queue(),
+		second_hand: () => m.letting_second_hand(),
+		unknown: () => m.letting_unknown()
+	};
+	/** Type, how it is let and from when. */
 	let kind = $derived(
 		[
 			typeLabel[listing.type](),
-			listing.contract_type === 'unknown'
-				? m.listing_contract_not_said()
-				: contractLabel[listing.contract_type](),
+			lettingShort[letting](),
 			listing.available_from
 				? m.listing_available_from({ date: shortDate(listing.available_from) })
 				: null
@@ -577,7 +589,7 @@
 			.join(' ')
 	);
 	/** Let by queue time: interest is registered at the landlord's, not written about. */
-	let byQueue = $derived(lettingOf(listing) === 'queue');
+	let byQueue = $derived(letting === 'queue');
 	let interest = $derived(byQueue ? interestAd(listing.sources) : null);
 	/** The tag's main step: the letter (for a queue home, registering), then the landlord's
 	    reply, then nothing left to send. */
@@ -631,7 +643,10 @@
 
 	/** The household's queues with this landlord: who has waited longest, or that no one is in it. */
 	let longest = $derived(longestWaiting(data.queues));
-	let queueLandlord = $derived(listing.sources.map((s) => s.source).find(isLandlordSource) ?? null);
+	/** MKB's queue is Boplats Syd's, not its own. */
+	let queueKeeper = $derived(
+		throughBoplats(listing.sources) ? 'Boplats Syd' : queueLandlord && sourceText(queueLandlord.id)
+	);
 
 	/** Whose queue place the application used (spec 7.14). */
 	let applied = $derived(applying ? null : latestApplication(current.history));
@@ -1954,8 +1969,8 @@
 									: m.queue_longest_member({ name: data.members[longest] ?? '' })}
 							</strong>
 						</p>
-					{:else if applying && data.queues.length === 0 && queueLandlord}
-						{@const params = { queue: sourceText(queueLandlord) }}
+					{:else if applying && data.queues.length === 0 && queueKeeper}
+						{@const params = { queue: queueKeeper }}
 						<p class="queue-line small">
 							{Object.keys(data.members).length > 1
 								? m.queue_nobody_household(params)
@@ -2000,6 +2015,23 @@
 			{:catch}
 				<!-- Without a summary the listing's own text leads. -->
 			{/await}
+			<Fold title={m.letting_title()} answer={lettingText[letting]()} bind:open={folds.letting}>
+				<p>{lettingText[letting]()}</p>
+				{#if queueLandlord && listing.closes_at}
+					<p>{m.queue_left_out_last_day({ date: shortDate(listing.closes_at) })}</p>
+				{/if}
+				{#if queueLandlord}
+					{#if queueLandlord.id === 'mkb_fastighets_ab'}
+						<p>{m.letting_note_mkb()}</p>
+					{/if}
+					<p class="muted small">
+						<a href={queueLandlord.url} target="_blank" rel="external noreferrer">
+							{m.letting_rules_link()}
+						</a>
+						· {m.letting_rules_read({ date: shortDate(queueLandlord.readAt) })}
+					</p>
+				{/if}
+			</Fold>
 			<Fold
 				title={m.listing_facts_title()}
 				answer={factsText(told)}

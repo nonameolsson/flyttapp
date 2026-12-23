@@ -3129,6 +3129,14 @@ main:has(.tag-slot.swiping) {
 	color: var(--color-muted);
 }
 
+.stub-label.stub-letting {
+	margin-top: 0.35rem;
+	/* "Andrahand" must fit the narrow stub. */
+	font-size: 0.65rem;
+	letter-spacing: 0.02em;
+	text-align: center;
+}
+
 .stub-score {
 	font-family: var(--font-carbon);
 	font-weight: 700;

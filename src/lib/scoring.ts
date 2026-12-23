@@ -348,7 +348,8 @@ export function scoreListing(
 
 	// Let by queue time, how new the ad is decides nothing (spec 6): freshness
 	// is left out of the sum, which a neutral value would not do.
-	const byQueue = lettingOf(listing) === 'queue';
+	const sourceNames = (listing.sources ?? []).map((s) => s.source);
+	const byQueue = lettingOf(listing.contract_type, sourceNames) === 'queue';
 
 	const factors: FactorScore[] = FACTORS.map((factor) => {
 		const { value, missing, noWish } = raw[factor];

@@ -16,6 +16,7 @@
 		formatNumber,
 		formatShortDate,
 		formatShortDateTime,
+		lettingShort,
 		listingName,
 		sourceText,
 		typeLabel
@@ -35,6 +36,7 @@
 	import { refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import { landOnce } from '#lib/motion/land-once.ts';
 	import { swipeable, type SwipeShown } from '#lib/listings/swipe.ts';
+	import { lettingOf } from '#lib/letting.ts';
 	import { glow } from '#lib/theme/glow.svelte.ts';
 
 	type Props = {
@@ -102,6 +104,12 @@
 	}: Props = $props();
 
 	let { listing, result, hidden, verdict: stamp, isNew, fromAlert, cost } = $derived(item);
+	let letting = $derived(
+		lettingOf(
+			listing.contract_type,
+			listing.sources.map((s) => s.source)
+		)
+	);
 	let tooExpensive = $derived(stamp === 'over_budget' || stamp === 'hidden_over_budget');
 	let name = $derived(listingName(listing));
 	/** Its page was asked for and is on its way. */
@@ -466,6 +474,10 @@
 				<span class="stub-score">{result.score}</span>
 			{/snippet}
 			{#snippet keys()}
+				<!-- How it is let (spec 7.2): in the stub, which has room, so no tag grows. -->
+				<span class="stub-label stub-letting" id="letting-{listing.id}">
+					{lettingShort[letting]()}
+				</span>
 				{#if listing.status === 'signed'}
 					<!-- The household's own home: the tag carries its key -->
 					<svg class="stub-key" viewBox="0 0 30 12" aria-hidden="true">
@@ -485,6 +497,7 @@
 					class="stub"
 					aria-expanded={breakdownOpen}
 					aria-controls="breakdown-{listing.id}"
+					aria-describedby="letting-{listing.id}"
 					aria-label={result.missing.length > 0 && !compact
 						? m.feed_score_button_missing({ score: result.score, count: result.missing.length })
 						: m.feed_score_button({ score: result.score })}

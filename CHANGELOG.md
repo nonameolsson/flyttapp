@@ -12,6 +12,14 @@ Står båda i hyresvärdens kö visar bostaden vem som har väntat längst. Efte
 
 Spec: 6, 7.3, 7.14.
 
+## 2026-12-23 — Added — Hur bostaden hyrs ut
+
+Varje bostad visar nu om den går efter kötid, hyrs ut i andra hand eller om det inte är känt.
+
+Etiketten i flödet säger det kort, och på bostadens sida förklarar raden Hur den hyrs ut vad det betyder. För Simrishamns Bostäder, MKB och Stångåstaden finns en länk till köns regler. För andra hyresvärdar säger appen att den inte vet, och gissar aldrig från annonstexten. Poängen ändras inte.
+
+Spec: 7.2, 7.10, 5.
+
 ## 2026-12-22 — Added — Välj om andrahand räknas
 
 Du kan nu välja bort bostäder i andrahand, helt eller när uthyrningen är för kort för dig.

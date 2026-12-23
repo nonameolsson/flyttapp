@@ -365,7 +365,7 @@ describe('homes let by queue time', () => {
 	it('scores a second-hand home with its freshness as before', () => {
 		const sublet = listing({
 			contract_type: 'second_hand',
-			sources: [{ source: 'simrishamns_bostader', posted_at: '2026-12-19T09:00:00Z' }]
+			sources: [{ source: 'manual', posted_at: '2026-12-19T09:00:00Z' }]
 		});
 		expect(factor(score(sublet), 'freshness').leftOut).toBeUndefined();
 	});
