@@ -593,12 +593,13 @@
 	let tagStamp = $derived(applying ? stamp : null);
 	/** You saved it: the stamp stands where the button was, so the tag keeps its height. */
 	let savedByYou = $derived(status === 'saved' && current.status?.changed_by === data.userId);
+	/** "Sista dag att anmäla: 28 dec." with one full stop, whether or not the month ends in one. */
+	function lastDayToRegister(day: string): string {
+		return m.queue_left_out_last_day({ date: shortDate(day).replace(/\.$/, '') });
+	}
 	/** Why how new the ad is does not count, with the last day to register. */
 	let queueFreshness = $derived(
-		[
-			m.queue_left_out_freshness(),
-			listing.closes_at ? m.queue_left_out_last_day({ date: shortDate(listing.closes_at) }) : null
-		]
+		[m.queue_left_out_freshness(), listing.closes_at ? lastDayToRegister(listing.closes_at) : null]
 			.filter(Boolean)
 			.join(' ')
 	);
@@ -2043,7 +2044,7 @@
 			<Fold title={m.letting_title()} answer={lettingText[letting]()} bind:open={folds.letting}>
 				<p>{lettingText[letting]()}</p>
 				{#if queueLandlord && listing.closes_at}
-					<p>{m.queue_left_out_last_day({ date: shortDate(listing.closes_at) })}</p>
+					<p>{lastDayToRegister(listing.closes_at)}</p>
 				{/if}
 				{#if queueLandlord}
 					{#if queueLandlord.id === 'mkb_fastighets_ab'}
