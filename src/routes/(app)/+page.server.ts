@@ -160,6 +160,10 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 				status: status?.status ?? 'new',
 				viewingAt: status?.viewing_at ?? null,
 				answerBy: status?.answer_by ?? null,
+				lastAnswerBy:
+					[...listing_status]
+						.sort((a, b) => b.changed_at.localeCompare(a.changed_at))
+						.find((row) => row.answer_by)?.answer_by ?? null,
 				notInterested: listing_hidden !== null,
 				commute: commute[listing.id] ?? null,
 				rating: marks[listing.id] ?? null,

@@ -3343,19 +3343,27 @@ main:has(.tag-slot.swiping) {
 }
 
 /* The day to answer an offer by stands out, as a last application day does. */
-.coupon-meta.answer-by {
+.long-gone > summary {
+	min-height: 2.75rem;
+	cursor: pointer;
+}
+
+/* The offer's day, beside its stamp. Above the title's link, which covers the tag. */
+.stamps .answer-day {
+	position: relative;
+	z-index: 1;
+	min-width: 0;
+	text-align: left;
 	color: var(--color-text);
 	font-weight: 700;
 }
 
-.coupon-meta.answer-by::first-letter {
-	text-transform: uppercase;
+.stamps button.answer-day {
+	min-height: 2.75rem;
 }
 
-/* A link of its own, above the title's, which covers the tag. */
-.coupon-meta .rule-link {
-	position: relative;
-	z-index: 1;
+.stamps .answer-day.pressing {
+	color: var(--color-error);
 }
 
 /* The AI summary's line on a feed tag (issue #55): two lines at most. */
@@ -5492,4 +5500,25 @@ html:has(.compare-bar) {
 .stamps-row .compare-pick {
 	flex: none;
 	margin: -0.35rem 0 -0.75rem auto;
+}
+
+/* An offer's day takes its own line, so the tick stays beside the stamp and
+   does not reach over the day. */
+.stamps-row:has(.answer-day) {
+	flex-wrap: wrap;
+	row-gap: 0;
+	margin-top: 0.4rem;
+}
+
+.stamps-row:has(.answer-day) > .stamps {
+	display: contents;
+}
+
+.stamps-row:has(.answer-day) .compare-pick {
+	margin-block: -0.35rem;
+}
+
+.stamps-row:has(.answer-day) .answer-day {
+	order: 1;
+	flex-basis: 100%;
 }

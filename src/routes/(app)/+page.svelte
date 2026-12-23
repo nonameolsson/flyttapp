@@ -1,4 +1,6 @@
 <script lang="ts">
+	import OfferSlip from '#lib/listings/OfferSlip.svelte';
+	import { todayIn } from '#lib/queues.ts';
 	import { onMount, tick, untrack } from 'svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -13,6 +15,7 @@
 	import {
 		factorHint,
 		factorLabel,
+		formatShortDate,
 		formatShortDateTime,
 		formatTime,
 		listingName,
@@ -629,7 +632,27 @@
 		);
 	});
 	let newCount = $derived(withinLimits.filter(({ isNew }) => isNew).length);
-	let savedGroups = $derived(filters.view === 'saved' ? groupSaved(visible) : []);
+	/** Offers not hidden, the nearest day to answer by first. */
+	let offers = $derived(
+		groupSaved(
+			scored.filter(({ listing }) => listing.status === 'offered' && !listing.notInterested),
+			todayIn(timeZone, now)
+		).flatMap(({ items }) =>
+			items.map(({ listing }) => ({
+				id: listing.id,
+				name: listingName(listing),
+				answerBy: listing.answerBy
+			}))
+		)
+	);
+	/** Said no to, or refused, and its ad gone for two weeks. */
+	const longGone = ({ listing }: FeedItem) =>
+		(listing.status === 'rejected' || listing.status === 'declined') &&
+		!!listing.removed_at &&
+		now.getTime() - Date.parse(listing.removed_at) > 14 * 86_400_000;
+	let savedGroups = $derived(
+		filters.view === 'saved' ? groupSaved(visible, todayIn(timeZone, now)) : []
+	);
 
 	// The listings the search leaves out only because they do not state a
 	// searched value, and which values those are.
@@ -796,7 +819,15 @@
 		| { kind: 'saved' | 'shown'; id: string; name: string; swipeHint?: boolean }
 		// `stake` is how far the household has come with a home, which is worth
 		// more than a glance: such a slip stays until it is closed.
-		| { kind: 'hidden'; id: string; name: string; stake: string; swipeHint?: boolean }
+		// `offer`: hiding it also ends the reminders of its day to answer.
+		| {
+				kind: 'hidden';
+				id: string;
+				name: string;
+				stake: string;
+				offer: boolean;
+				swipeHint?: boolean;
+		  }
 		| { kind: 'cleared'; before: Cleared }
 		| { kind: 'bulk'; ids: string[]; stakes: { id: string; text: string }[] }
 		| null
@@ -829,7 +860,11 @@
 		const name = listingName(listing);
 		const stake = stakeOf(listing);
 		if (notice?.kind !== 'hidden' && notice?.kind !== 'bulk') {
-			notice = { kind: 'hidden', id, name, stake, swipeHint };
+			const offer =
+				listing.status === 'offered' &&
+				!!listing.answerBy &&
+				listing.answerBy >= todayIn(timeZone, now);
+			notice = { kind: 'hidden', id, name, stake, offer, swipeHint };
 			return;
 		}
 		const earlier =
@@ -893,16 +928,20 @@
 				return m.feed_saved_notice({ name: notice.name });
 			case 'status': {
 				const { name, step } = notice.told;
-				return step.row.status === 'new'
-					? m.feed_unsaved_notice({ name })
-					: m.feed_status_notice({
+				if (step.row.status === 'new') return m.feed_unsaved_notice({ name });
+				const status = statusText(step.row.status, toldByQueue(notice.told.id));
+				return step.row.answer_by
+					? m.feed_status_notice_day({
 							name,
-							status: statusText(step.row.status, toldByQueue(notice.told.id))
-						});
+							status,
+							date: formatShortDate(step.row.answer_by, timeZone, now)
+						})
+					: m.feed_status_notice({ name, status });
 			}
 			case 'shown':
 				return m.feed_shown_notice({ name: notice.name });
 			case 'hidden':
+				if (notice.offer) return m.feed_hidden_offer({ name: notice.name });
 				return notice.stake
 					? m.feed_hidden_stake({ name: notice.name, stake: notice.stake })
 					: m.feed_hidden_undo({ name: notice.name });
@@ -939,7 +978,9 @@
 	 */
 	async function keepPlace(find?: () => HTMLElement | null | undefined) {
 		await tick();
-		if (document.activeElement && document.activeElement !== document.body) return;
+		const at = document.activeElement;
+		// In a panel that is folding away (inert), the focus is as good as lost.
+		if (at && at !== document.body && !at.closest('[inert]')) return;
 		const wanted = find?.();
 		const place = wanted?.isConnected
 			? wanted
@@ -1207,6 +1248,7 @@
 	enabled={filters.layout === 'list'}
 />
 
+<OfferSlip {offers} {timeZone} {now} />
 <ViewingSlip viewings={data.viewings} userId={data.userId} timeZone={data.preferences.time_zone} />
 <QueueAskSlip listings={toRegister} userId={data.userId} />
 {#if data.moving}<MoveSlip slip={data.moving} />{/if}
@@ -2167,6 +2209,7 @@
 		{/if}
 		<div id="listings" class="saved-groups" class:busy={searching} aria-busy={searching}>
 			{#each savedGroups as { group, items } (group)}
+				{@const gone = group === 'closed' ? items.filter(longGone) : []}
 				<section
 					class="saved-group"
 					class:single={items.length === 1}
@@ -2179,10 +2222,21 @@
 					<!-- The listing page's code and data arrive while the tag is on screen, so
 					     a tap waits for nothing. -->
 					<ul class="listings" data-sveltekit-preload-code="viewport" {@attach homesAhead}>
-						{#each items as item (item.listing.id)}
+						{#each items.filter((item) => !gone.includes(item)) as item (item.listing.id)}
 							{@render coupon(item)}
 						{/each}
 					</ul>
+					{#if gone.length > 0}
+						<!-- Homes that ended and are long gone at the source do not pile up. -->
+						<details class="long-gone">
+							<summary>{m.feed_closed_removed({ count: gone.length })}</summary>
+							<ul class="listings">
+								{#each gone as item (item.listing.id)}
+									{@render coupon(item)}
+								{/each}
+							</ul>
+						</details>
+					{/if}
 				</section>
 			{/each}
 		</div>

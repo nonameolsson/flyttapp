@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-23 — Improved — Svara på ett erbjudande
+
+Sista svarsdagen syns nu direkt vid stämpeln, och högst upp bland bostäderna så länge erbjudandet väntar.
+
+Säger ni nej, eller skriver kontrakt, visar appen hyresvärdens regel först och sparar när ni bekräftar. Påminnelserna om svarsdagen kommer klockan 9 i stället för sent på kvällen. Bostadens huvudknapp är Svara på erbjudandet.
+
+Spec: 7.3, 7.7. PR: #290.
+
 ## 2026-12-23 — Improved — Tydligare anmälan för köbostäder
 
 Före knappen Anmäl intresse står nu vems konto ni ska logga in med, eller att ni först behöver ställa er i kön.

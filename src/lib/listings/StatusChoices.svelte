@@ -1,13 +1,17 @@
 <script lang="ts">
 	// Every status a listing can be given from its key tag, as one form: a pick
-	// saves at once, except a viewing, which asks for its time first, and an
-	// offer, which asks for the last day to answer (spec 7.3).
+	// saves at once, except a viewing, which asks for its time first, an offer,
+	// which asks for the last day to answer, and saying no to an offer or signing
+	// it, which show the landlord's rule first (spec 7.3).
 	// Opened by "Change" on the tag (StatusNext.svelte).
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { resolve } from '$app/paths';
 	import { tick } from 'svelte';
+	import type { OfferRules as Rules } from '#lib/landlord-notes.ts';
+	import OfferRules from '#lib/listings/OfferRules.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { keyboardPick } from '#lib/listings/keyboard-pick.ts';
-	import { earliestAnswerDay, statusText } from '#lib/listings/labels.ts';
+	import { earliestAnswerDay, formatShortDate, statusText } from '#lib/listings/labels.ts';
 	import { changeStatus, type StatusTold } from '#lib/listings/listing-changes.ts';
 	import {
 		instantToLocal,
@@ -24,6 +28,12 @@
 		status: ListingStatusName;
 		viewingAt: string | null;
 		answerBy: string | null;
+		/** The day of an earlier offer, filled in again when still to come. */
+		lastAnswerBy?: string | null;
+		/** The landlord's rules about an offer. */
+		rules: Rules;
+		/** The member has turned reminders off. */
+		remindersOff?: boolean;
 		timeZone: string;
 		/** Let by queue time: "applied" is said as "registered". */
 		byQueue?: boolean;
@@ -42,6 +52,9 @@
 		status,
 		viewingAt,
 		answerBy,
+		lastAnswerBy = null,
+		rules,
+		remindersOff = false,
 		timeZone,
 		byQueue = false,
 		pick = null,
@@ -68,18 +81,46 @@
 			}
 		)(input);
 
+	// A day that has passed is said so here, not in the browser's own bubble.
+	let refused = $state('');
+	let first = $derived(earliestAnswerDay(answerBy, timeZone));
+	let day = $derived(
+		answerBy ??
+			(lastAnswerBy && lastAnswerBy >= earliestAnswerDay(null, timeZone) ? lastAnswerBy : '')
+	);
+	const send: SubmitFunction = (input) => {
+		const field = input.formData.get('answer_by');
+		const answer = typeof field === 'string' ? field : '';
+		if (answer && answer < first) {
+			refused = answer;
+			return input.cancel();
+		}
+		return (submit ?? save)(input);
+	};
+
 	let form = $state<HTMLFormElement>();
 	/** Reached with the arrow keys, and not saved until Enter or the next field. */
 	let waits = $state(false);
+	/** Saying no to an offer, or signing it where that costs something: said first. */
+	const asksFirst = (value: string) =>
+		status === 'offered' && (value === 'declined' || (value === 'signed' && !!rules.signing));
+	let confirming = $derived(asksFirst(picked));
 	/** A viewing needs its time and an offer may have a last day: each has a button. */
-	let hasButton = $derived(picked === 'viewing_booked' || picked === 'offered');
+	let hasButton = $derived(picked === 'viewing_booked' || picked === 'offered' || confirming);
+	let unsaved = $derived(hasButton && picked !== status);
+
+	async function cancel() {
+		picked = status;
+		await tick();
+		form?.querySelector<HTMLInputElement>('input[name="status"]:checked')?.focus();
+	}
 	function chosen() {
 		if (!hasButton) form?.requestSubmit();
 	}
 
 	async function choose(event: Event & { currentTarget: HTMLInputElement }) {
 		const { value, form } = event.currentTarget;
-		if (value === 'viewing_booked' || value === 'offered') return;
+		if (value === 'viewing_booked' || value === 'offered' || asksFirst(value)) return;
 		// After the time or day field has left the form, so it cannot stop the send.
 		await tick();
 		form?.requestSubmit();
@@ -90,11 +131,12 @@
 	method="POST"
 	action="?/status"
 	class="status-choices"
-	use:enhance={submit ?? save}
+	use:enhance={send}
 	bind:this={form}
+	novalidate
 >
 	<input type="hidden" name="id" value={id} />
-	<fieldset {@attach keyboardPick(chosen, (is) => (waits = is))}>
+	<fieldset class:unsaved {@attach keyboardPick(chosen, (is) => (waits = is))}>
 		<legend class="visually-hidden">{m.status_current()}</legend>
 		<div class="group">
 			{#each STATUS_STEPS as step, i (step)}
@@ -111,6 +153,7 @@
 					<input type="datetime-local" name="viewing_at" value={viewing} />
 				</label>
 				<button type="submit">{m.status_viewing_save()}</button>
+				{#if unsaved}<span class="small not-saved">{m.status_unsaved()}</span>{/if}
 			</div>
 		{:else if picked === 'offered'}
 			<div class="viewing">
@@ -119,11 +162,31 @@
 					<input
 						type="date"
 						name="answer_by"
-						min={earliestAnswerDay(answerBy, timeZone)}
-						value={answerBy ?? ''}
+						min={first}
+						value={day}
+						oninput={() => (refused = '')}
 					/>
 				</label>
 				<button type="submit">{m.status_answer_by_save()}</button>
+				{#if unsaved}<span class="small not-saved">{m.status_unsaved()}</span>{/if}
+				{#if refused}
+					<p class="error" role="alert">
+						{answerBy
+							? m.status_answer_by_refused({
+									refused: formatShortDate(refused, timeZone),
+									kept: formatShortDate(answerBy, timeZone)
+								})
+							: m.status_answer_by_refused_none({ refused: formatShortDate(refused, timeZone) })}
+					</p>
+				{/if}
+				<p class="small muted hint">
+					{#if remindersOff}
+						{m.status_answer_by_off()}
+						<a href={resolve('/(app)/settings')}>{m.status_answer_by_turn_on()}</a>
+					{:else}
+						{m.status_answer_by_hint()}
+					{/if}
+				</p>
 			</div>
 		{/if}
 		<div class="group endings-group">
@@ -135,6 +198,18 @@
 				</label>
 			{/each}
 		</div>
+		{#if confirming}
+			<div class="viewing">
+				<div class="rule">
+					<OfferRules {rules} only={picked === 'declined' ? 'refusal' : 'signing'} />
+				</div>
+				<button type="submit">
+					{picked === 'declined' ? m.offer_decline_yes() : m.offer_sign_yes()}
+				</button>
+				<button type="button" class="link" onclick={cancel}>{m.offer_cancel()}</button>
+				<span class="small not-saved">{m.status_unsaved()}</span>
+			</div>
+		{/if}
 		<label class="choice remove">
 			<input type="radio" name="status" value="new" bind:group={picked} onchange={choose} />
 			<span class="text">
@@ -271,21 +346,46 @@
 		}
 	}
 
+	/* What is picked and not yet saved is drawn as not yet stamped. */
+	.unsaved .choice input:checked ~ .text {
+		border-style: dashed;
+	}
+
+	/* A ruled part of the tag rather than a box inside it, so the date keeps its
+	   width on the narrowest phones. */
 	.viewing {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: end;
 		gap: 0.5rem;
-		padding: 0.6rem;
-		border: 1px dashed var(--color-keyline);
-		border-radius: var(--radius);
+		padding-top: 0.6rem;
+		border-top: 1px dashed var(--color-keyline);
 	}
 
 	.viewing label {
 		flex: 1 1 12rem;
+		min-width: 0;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.25rem;
 		font-size: 0.9rem;
+	}
+
+	.viewing input {
+		min-width: 0;
+		width: 100%;
+	}
+
+	.viewing .rule,
+	.viewing .error,
+	.hint {
+		flex-basis: 100%;
+		margin: 0;
+	}
+
+	.not-saved {
+		align-self: center;
+		color: var(--color-muted);
 	}
 
 	.viewing button {
