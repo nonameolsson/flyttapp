@@ -84,6 +84,38 @@ export type ParsedListingForm =
 	  }
 	| { ok: false; errors: ListingFormErrors };
 
+/** A saved home as the form's fields, to correct it. Figures get the language's own decimal sign. */
+export function listingFormValues(
+	listing: Omit<ListingFields, 'lat' | 'lng'>,
+	url: string | null,
+	locale: string
+): Record<ListingFormField, string> {
+	const figure = (value: number | null | undefined) =>
+		value == null ? '' : Number(value).toLocaleString(locale, { useGrouping: false });
+	const choice = (value: boolean | null | undefined) => (value == null ? '' : value ? 'yes' : 'no');
+	return {
+		url: url ?? '',
+		title: listing.title ?? '',
+		address: listing.address ?? '',
+		area: listing.area ?? '',
+		type: listing.type ?? 'other',
+		rooms: figure(listing.rooms),
+		size_m2: figure(listing.size_m2),
+		rent_sek: figure(listing.rent_sek),
+		utilities_sek: figure(listing.utilities_sek),
+		balcony: choice(listing.balcony),
+		garden: choice(listing.garden),
+		build_year: figure(listing.build_year),
+		renovation_year: figure(listing.renovation_year),
+		available_from: listing.available_from ?? '',
+		available_to: listing.available_to ?? '',
+		closes_at: listing.closes_at ?? '',
+		contract_type: listing.contract_type ?? 'unknown',
+		furnished: choice(listing.furnished),
+		description: listing.description ?? ''
+	};
+}
+
 const TYPES: ListingType[] = ['apartment', 'house', 'room', 'other'];
 const CONTRACTS: ContractType[] = ['first_hand', 'second_hand', 'unknown'];
 
