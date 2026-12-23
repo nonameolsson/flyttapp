@@ -3324,6 +3324,7 @@
 	"listing_tag_ad_removed_offered": "The ad was taken down {date}. That is usual once a home has been offered.",
 	"listing_tag_ad_removed_saved": "The ad was taken down {date}. It can probably no longer be applied for.",
 	"offer_slip_title": "You have an offer",
+	"offer_slip_title_many": "You have {count} offers",
 	"offer_slip_by": "Answer by {date}, {when}",
 	"offer_slip_passed": "The last day to answer was {date}. How did it go?",
 	"offer_slip_no_day": "No last day to answer is saved.",

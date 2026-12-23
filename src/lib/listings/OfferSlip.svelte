@@ -12,7 +12,11 @@
 
 {#if offers.length > 0}
 	<section class="offer-slip" aria-labelledby="offer-slip-title">
-		<h2 id="offer-slip-title">{m.offer_slip_title()}</h2>
+		<h2 id="offer-slip-title">
+			{offers.length === 1
+				? m.offer_slip_title()
+				: m.offer_slip_title_many({ count: offers.length })}
+		</h2>
 		<ul>
 			{#each offers as { id, name, answerBy } (id)}
 				<li>
