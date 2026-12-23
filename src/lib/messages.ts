@@ -53,6 +53,7 @@ const MESSAGE_TEXT: Record<
 		subject: (address: string) => string;
 		theHome: string;
 		rent: (sek: string) => string;
+		questions: string;
 	}
 > = {
 	sv: {
@@ -71,7 +72,8 @@ const MESSAGE_TEXT: Record<
 		].join('\n'),
 		subject: (address) => `Intresseanmälan: ${address}`,
 		theHome: 'bostaden',
-		rent: (sek) => `${sek} kr`
+		rent: (sek) => `${sek} kr`,
+		questions: 'Frågor om bostaden:'
 	},
 	en: {
 		body: [
@@ -89,7 +91,8 @@ const MESSAGE_TEXT: Record<
 		].join('\n'),
 		subject: (address) => `Rental application: ${address}`,
 		theHome: 'the home',
-		rent: (sek) => `SEK ${sek}`
+		rent: (sek) => `SEK ${sek}`,
+		questions: 'Questions about the home:'
 	}
 };
 
@@ -271,6 +274,45 @@ export function swapLink(body: string, from: string | null, to: string | null): 
 		.trim();
 }
 
+/** A question to the landlord, in both languages a letter can be written in. */
+export type Question = Record<Language, string>;
+
+/** How a letter signs off, so that questions land above it. */
+const SIGN_OFF =
+	/^(?:(?:med )?vänlig|hälsning|(?:många |bästa |varma )?hälsning|mvh|tack på förhand|(?:kind|best|warm|many) (?:regards|wishes)|regards|yours|sincerely|thank)/i;
+
+/**
+ * The letter with the questions as a list above its sign-off, or last when it
+ * has none. Those already in it are not added twice, and more questions join
+ * the list that is there. Null when there is nothing to add.
+ */
+export function addQuestions(
+	body: string,
+	questions: readonly Question[],
+	language: Language
+): string | null {
+	const added = questions
+		.map((question) => question[language].trim())
+		.filter((question) => question && !body.includes(question))
+		.map((question) => `- ${question}`);
+	if (added.length === 0) return null;
+
+	const lines = body.trimEnd().split('\n');
+	const intro = MESSAGE_TEXT[language].questions;
+	const list = lines.indexOf(intro);
+	if (list >= 0) {
+		let end = list + 1;
+		while (lines[end]?.startsWith('- ')) end += 1;
+		return lines.toSpliced(end, 0, ...added).join('\n');
+	}
+	const block = [intro, ...added];
+	const signOff = lines.findLastIndex((line) => SIGN_OFF.test(line.trim()));
+	// Only near the end: a line that thanks the landlord further up is part of the letter.
+	if (signOff > 0 && lines.length - signOff <= 6)
+		return lines.toSpliced(signOff, 0, ...block, '').join('\n');
+	return [...lines, '', ...block].join('\n').trimStart();
+}
+
 /** A summary link that stops working within this many days is pointed out (spec 7.6). */
 export const LINK_EXPIRY_WARNING_DAYS = 14;
 
@@ -357,16 +399,19 @@ export function parseSentForm(form: FormData): ParsedSentMessage {
 }
 
 // ---------------------------------------------------------------------------
-// The composer's text, kept through a reload
+// The composer's text, kept on the device for a week
 // ---------------------------------------------------------------------------
 
 /**
- * What the composer keeps per listing in the browser's session storage, so a
- * member who leaves to paste the message at the source (and whose phone
- * reloads the app meanwhile) comes back to their own text and the "Did you
- * send it?" step. It never leaves the device.
+ * What the composer keeps per listing in the browser (localStorage), so a
+ * member who leaves to paste the message at the source, or finishes it
+ * tomorrow, comes back to their own text and the "Did you send it?" step. It
+ * never leaves the device, is dropped after a week and is cleared at sign-out
+ * (`dropKeptMessages()` on the login page).
  */
 export type StoredMessage = {
+	/** When the text was last changed, for how long it is kept. */
+	at: number;
 	body: string;
 	templateId: string;
 	language: Language;
@@ -388,12 +433,16 @@ export function pushUndo(steps: StoredUndo[], step: StoredUndo): StoredUndo[] {
 	return [...steps, step].slice(-UNDO_DEPTH);
 }
 
+const UNDO_REASONS = ['refill', 'draft', 'questions'] as const;
+/** What replaced the text: a refill, an AI draft, or questions added to it. */
+export type UndoReason = (typeof UNDO_REASONS)[number];
+
 export type StoredUndo = {
 	text: string;
 	templateId: string;
 	language: Language;
 	linkId: string;
-	reason: 'refill' | 'draft';
+	reason: UndoReason;
 };
 
 /**
@@ -401,9 +450,29 @@ export type StoredUndo = {
  * past the limit comes back to be shortened instead of being lost.
  */
 const STORED_MAX = MESSAGE_MAX * 4;
+const STORED_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const STORED_PREFIX = 'flyttapp:message:';
 
-export function storedMessageKey(listingId: string): string {
-	return `flyttapp:message:${listingId}`;
+/** Per member as well as per listing: two members may share a device. */
+export function storedMessageKey(userId: string, listingId: string): string {
+	return `${STORED_PREFIX}${userId}:${listingId}`;
+}
+
+/** Removes letters kept on this device: those past their week, or every one when signed out. */
+export function dropKeptMessages(
+	storage: Pick<Storage, 'length' | 'key' | 'getItem' | 'removeItem'>,
+	which: 'old' | 'all',
+	now = Date.now()
+): void {
+	const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
+	for (const key of keys) {
+		if (!key?.startsWith(STORED_PREFIX)) continue;
+		const kept =
+			which === 'old' &&
+			parseStoredMessage(storage.getItem(key), { templateIds: [], linkIds: [] }, now);
+		if (!kept) storage.removeItem(key);
+	}
 }
 
 /**
@@ -412,7 +481,8 @@ export function storedMessageKey(listingId: string): string {
  */
 export function parseStoredMessage(
 	raw: string | null,
-	known: { templateIds: string[]; linkIds: string[] }
+	known: { templateIds: string[]; linkIds: string[] },
+	now = Date.now()
 ): StoredMessage | null {
 	if (!raw) return null;
 	let value: unknown;
@@ -424,7 +494,9 @@ export function parseStoredMessage(
 	if (typeof value !== 'object' || value === null) return null;
 	const v = value as Record<string, unknown>;
 	if (typeof v.body !== 'string' || !v.body.trim() || v.body.length > STORED_MAX) return null;
+	if (typeof v.at !== 'number' || now - v.at >= STORED_DAYS * DAY_MS) return null;
 	return {
+		at: v.at,
 		body: v.body,
 		...storedChoices(v, known),
 		offered: v.offered === true,
@@ -457,6 +529,7 @@ function parseStoredUndo(
 	if (typeof value !== 'object' || value === null) return null;
 	const v = value as Record<string, unknown>;
 	if (typeof v.text !== 'string' || !v.text.trim() || v.text.length > STORED_MAX) return null;
-	if (v.reason !== 'refill' && v.reason !== 'draft') return null;
-	return { text: v.text, ...storedChoices(v, known), reason: v.reason };
+	const reason = UNDO_REASONS.find((known) => known === v.reason);
+	if (!reason) return null;
+	return { text: v.text, ...storedChoices(v, known), reason };
 }

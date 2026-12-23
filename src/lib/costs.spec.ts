@@ -291,7 +291,7 @@ describe('moveInCost', () => {
 
 	it('leaves the deposit open for a sublet that does not mention one, except at Qasa', () => {
 		const open = (over: Partial<MoveInListing>, settings = DEFAULT_COSTS) =>
-			moveInCost({ ...base, ...over }, settings)!.depositOpen;
+			moveInCost({ ...base, ...over }, settings)!.incomplete;
 		expect(open({})).toBe(false);
 		expect(open({ contract_type: 'second_hand' })).toBe(true);
 		expect(open({ contract_type: 'unknown', sources: [{ source: 'facebook' }] })).toBe(true);
@@ -311,6 +311,7 @@ describe('moveInCost', () => {
 		expect(months.lines[1]).toEqual({ item: 'deposit', amount: 16000, basis: 'stated', months: 2 });
 		expect(months.total).toBe(8300 + 16000);
 		expect(months.refundable).toBe(16000);
+		expect(months.incomplete).toBe(false);
 
 		const amount = moveInCost(
 			{ ...base, deposit: { kind: 'amount', amount: 10000 } },

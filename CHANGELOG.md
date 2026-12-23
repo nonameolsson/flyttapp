@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Tappar du nätet när du skapar eller återkallar en länk är sidan kvar, och appen säger vad som är osäkert.
 
-Spara som standard finns nu där du väljer vad som visas, och listan över det som saknas tar med allt ni har valt att visa. På en bostad gör du en ny länk direkt i meddelandet när den gamla snart går ut. PDF:en ligger före knapparna som skickar meddelandet och har bostadens adress i filnamnet.
+Spara som standard finns nu där du väljer vad som visas, och listan över det som saknas tar med allt ni har valt att visa. På en bostad gör du en ny länk direkt i meddelandet när den gamla snart går ut. PDF:en har bostadens adress i filnamnet.
 
 Spec: 7.5, 7.6. Page: /finances/summary.
 
@@ -35,6 +35,14 @@ Checklistan Redo att söka säger nu vilka papper hyresvärdar brukar vilja se, 
 Lönebesked skickar ni när ni vet vem hyresvärden är, och id visar ni när kontraktet skrivs. Därför står id-handlingen inte längre bland det som ni erbjuder er att skicka i ansökan. Hushållsel räknas nu med 10 kr per m² i stället för 7, eftersom elnätet inte var med; ett eget värde ligger kvar. Säger en annons i andra hand inget om deposition står det att en kan tillkomma.
 
 Spec: 7.2, 7.5. Page: /finances.
+
+## 2026-12-23 — Improved — Tydligare sida för varje bostad
+
+Sista ansökningsdagen står nu först på bostadens lapp, och Spara och Skriv till hyresvärden är alltid framme i telefonen.
+
+Frågorna till hyresvärden läggs till i ditt meddelande med ett tryck, även det som annonsen inte säger. Ett brev du har ändrat finns kvar på enheten i en vecka. Lappen säger också hur länge en bostad med slutdatum hyrs ut och när en visning saknar tid. Efter en visning frågar sidan om ni vill gå vidare.
+
+Spec: 7.2, 7.3, 7.6, 7.15.
 
 ## 2026-12-23 — Improved — Tydligare lista och ångra status
 
