@@ -4,14 +4,19 @@
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { formatQueueMonth } from '#lib/queues.ts';
+	import { formatQueueMonth, todayIn } from '#lib/queues.ts';
 	import {
-		application as latestApplication,
 		askedKey,
 		interestAd,
-		longestWaiting,
-		throughBoplats
+		isAsked,
+		placeRow,
+		possessive,
+		queueAdvice,
+		queueStandings,
+		throughBoplats,
+		type Standing
 	} from '#lib/listings/queue-apply.ts';
+	import { endOfDay } from '#lib/reminders.ts';
 	import QueueAsk from './QueueAsk.svelte';
 	import QueuePlace from './QueuePlace.svelte';
 	import {
@@ -33,7 +38,7 @@
 		letMonths,
 		listingName,
 		sourceText,
-		statusLabel,
+		statusText,
 		typeLabel,
 		unbroken
 	} from '#lib/listings/labels.ts';
@@ -54,6 +59,7 @@
 		isSameStatus,
 		parseNoteForm,
 		parseStatusForm,
+		queuePlaceUsed,
 		STATUS_ENDINGS,
 		STATUS_STEPS,
 		stepsTaken
@@ -715,21 +721,22 @@
 	function lastDayToRegister(day: string): string {
 		return m.queue_left_out_last_day({ date: shortDate(day).replace(/\.$/, '') });
 	}
-	/** Why how new the ad is does not count, with the last day to register. */
-	let queueFreshness = $derived(
-		[m.queue_left_out_freshness(), listing.closes_at ? lastDayToRegister(listing.closes_at) : null]
-			.filter(Boolean)
-			.join(' ')
-	);
 	/** Let by queue time: interest is registered at the landlord's, not written about. */
 	let byQueue = $derived(letting === 'queue');
 	let interest = $derived(byQueue ? interestAd(listing.sources) : null);
-	/** The tag's main step: the letter (for a queue home, registering), then the landlord's
-	    reply, then nothing left to send. */
+	/** The last day has passed, or the landlord has taken the ad down. */
+	let registerClosed = $derived(
+		listing.removed_at !== null ||
+			(listing.closes_at !== null && daysUntil(listing.closes_at, timeZone) < 0)
+	);
+	/** The tag's main step: the letter (for a queue home, registering while it can be done),
+	    then the landlord's reply, then nothing left to send. */
 	let mainStep = $derived(
 		applying
 			? interest
-				? 'register'
+				? registerClosed
+					? 'closed'
+					: 'register'
 				: 'write'
 			: ['applied', 'viewing_booked', 'offered'].includes(status)
 				? data.replyAvailable
@@ -744,22 +751,22 @@
 	// if the phone has let the page go in between.
 	let asked = $state(false);
 	let askBox = $state<HTMLDivElement>();
+	let askShown = $derived(asked && (mainStep === 'register' || mainStep === 'closed'));
+	/** A question asked while the page is away is read out when the member is back. */
+	let pageShown = $state(true);
 	$effect(() => {
-		const key = askedKey(listing.id);
-		asked = readAsked(key);
-	});
-	function readAsked(key: string): boolean {
+		const key = askedKey(data.userId, listing.id);
 		try {
-			return localStorage.getItem(key) !== null;
+			asked = isAsked(localStorage, key);
 		} catch {
-			return false;
+			asked = false;
 		}
-	}
+	});
 	function setAsked(value: boolean, id = listing.id) {
 		if (id === listing.id) asked = value;
 		try {
-			if (value) localStorage.setItem(askedKey(id), '1');
-			else localStorage.removeItem(askedKey(id));
+			if (value) localStorage.setItem(askedKey(data.userId, id), '1');
+			else localStorage.removeItem(askedKey(data.userId, id));
 		} catch {
 			// Without storage the question lasts as long as the page.
 		}
@@ -773,38 +780,139 @@
 			})
 		);
 	}
+	const focusRegister = () => refocus(() => tagActions?.querySelector<HTMLElement>('a.register'));
+	/** An answer takes the question away at once; a save that fails brings it back. */
+	function answering(hooks: { onstart?: () => void } = {}) {
+		const id = listing.id;
+		return statusSubmit('ask', {
+			onstart: () => {
+				setAsked(false, id);
+				hooks.onstart?.();
+			},
+			onfailed: () => setAsked(true, id),
+			tell: true
+		});
+	}
 	const answerAsked: SubmitFunction = (input) => {
 		if (sameTap()) return input.cancel();
-		const id = listing.id;
-		const answer = statusSubmit('tag', { onsaved: () => setAsked(false, id) })(input);
+		const answer = answering()(input);
 		// The question is gone at once: the keyboard moves on to the status.
 		void focusTag('save');
 		return answer;
 	};
+	/** The home "Not yet" was said about, to tell them they will be reminded. */
+	let putAsideId = $state<string | null>(null);
 	/** "Not yet" takes the question away: the keyboard goes back to "Register interest". */
 	function skipAsk() {
+		putAsideId = listing.id;
 		setAsked(false);
-		void refocus(() => tagActions?.querySelector<HTMLElement>('a.register'));
+		void focusRegister();
 	}
+	/** "Not yet" saves the home, so that its last day is reminded about (spec 7.7). */
+	const saveNotYet: SubmitFunction = (input) => {
+		if (sameTap()) return input.cancel();
+		const id = listing.id;
+		const answer = answering({ onstart: () => (putAsideId = id) })(input);
+		void focusRegister();
+		return answer;
+	};
+	/** Whether a reminder about the last day is still to come. */
+	let reminderAhead = $derived.by(() => {
+		const end = listing.closes_at ? endOfDay(listing.closes_at, timeZone) : null;
+		if (!end) return false;
+		return data.preferences.reminder_hours_before.some(
+			(hours) => Date.parse(end) - hours * 3_600_000 > Date.now()
+		);
+	});
+	let remindedLine = $derived(
+		putAsideId === listing.id &&
+			status === 'saved' &&
+			!current.hidden &&
+			reminderAhead &&
+			!askShown &&
+			listing.closes_at
+			? m.queue_apply_saved_reminder({ date: shortDate(listing.closes_at).replace(/\.$/, '') })
+			: ''
+	);
 
-	/** The household's queues with this landlord: who has waited longest, or that no one is in it. */
-	let longest = $derived(longestWaiting(data.queues));
+	/** How many live in the household: alone there is no one's place to choose. */
+	let memberCount = $derived(Object.keys(data.members).length);
+	/** The household's queues with this landlord, longest wait first (spec 7.14). */
+	let standings = $derived(queueStandings(data.queues, todayIn(timeZone)));
+	let advice = $derived(queueAdvice(standings));
+	let queued = $derived(standings.map((standing) => standing.member));
 	/** MKB's queue is Boplats Syd's, not its own. */
 	let queueKeeper = $derived(
 		throughBoplats(listing.sources) ? 'Boplats Syd' : queueLandlord && sourceText(queueLandlord.id)
 	);
+	let queueMonth = $derived((joined: string) => formatQueueMonth(joined, getLocale()));
+	/** Whose login to register with: said before they leave for the landlord's site. */
+	let logIn = $derived.by(() => {
+		if (advice.kind === 'overdue') {
+			return memberCount > 1 ? m.queue_apply_overdue() : m.queue_apply_overdue_alone();
+		}
+		if (advice.kind === 'nobody' || memberCount < 2) return null;
+		const month = queueMonth(advice.since);
+		if (advice.kind === 'tie') return m.queue_apply_tie({ month });
+		const name = data.members[advice.member] ?? '';
+		if (advice.member === data.userId) {
+			return advice.kind === 'only'
+				? m.queue_apply_only_you({ month })
+				: m.queue_apply_log_in_you({ month });
+		}
+		return advice.kind === 'only'
+			? m.queue_apply_only({ name, month })
+			: m.queue_apply_log_in({ name, month });
+	});
+	/** The same in two words, for the button in the phone's bar. */
+	let logInShort = $derived.by(() => {
+		if ((advice.kind !== 'longest' && advice.kind !== 'only') || memberCount < 2) return null;
+		return advice.member === data.userId
+			? m.queue_apply_dock_you()
+			: m.queue_apply_dock_member({ name: data.members[advice.member] ?? '' });
+	});
+	/** Who is in the queue since when, in one line; who is first only while it matters. */
+	let queueLine = $derived.by(() => {
+		if (standings.length === 0) return null;
+		const first = advice.kind === 'longest' && byQueue && applying ? advice.member : null;
+		const part = ({ member, since, overdue }: Standing) => {
+			const params = { month: queueMonth(since), name: data.members[member] ?? '' };
+			let text = member === data.userId ? m.queue_in_you(params) : m.queue_in_member(params);
+			if (overdue) text = m.queue_in_overdue({ part: text });
+			else if (member === first) text = m.queue_in_longest({ part: text });
+			return text;
+		};
+		return m.queue_in_line({ list: standings.map(part).join(', ') });
+	});
 
-	/** Whose queue place the application used (spec 7.14). */
-	let applied = $derived(applying ? null : latestApplication(current.history));
+	/** Whose queue place was used (spec 7.14), for a home past applying. */
+	let placed = $derived.by(() => {
+		if (applying || memberCount < 2) return null;
+		const row = placeRow(current.history);
+		if (!row) return null;
+		if (row.queue_place_of || row.queue_place_both) return row;
+		const sent = ['applied', 'viewing_booked', 'offered', 'signed'].includes(status);
+		return byQueue && sent ? row : null;
+	});
 	const queuePlaceSubmit =
-		(id: string, member: string | null): SubmitFunction =>
+		(id: string, value: string): SubmitFunction =>
 		(input) => {
 			return listingChanges.submit({
 				key: [listing.id, `queue-place:${listing.id}`],
-				change: () => setQueuePlace(id, member),
+				change: () => setQueuePlace(id, queuePlaceUsed(value)),
 				failed: failedText()
 			})(input);
 		};
+	/** Said after the status in the slip, so the place is seen as saved. */
+	let placeSaid = $derived.by(() => {
+		if (!byQueue || !placed) return '';
+		if (placed.queue_place_both) return m.queue_apply_used_both();
+		const member = placed.queue_place_of;
+		if (!member || !(member in data.members)) return '';
+		return member === data.userId
+			? m.queue_apply_used_mine()
+			: m.queue_apply_used_theirs({ owner: possessive(data.members[member], getLocale()) });
+	});
 	function toLetter() {
 		cameFrom = { button: document.activeElement, to: 'letter' };
 		void messageFold?.show();
@@ -837,7 +945,8 @@
 	// What was just done to the listing, in a slip at the bottom of the screen
 	// with its undo, as on the feed (spec 7.3).
 	type Notice =
-		{ kind: 'status'; status: ListingStatusName; from: 'tag' | 'steps' } | { kind: 'hidden' };
+		| { kind: 'status'; status: ListingStatusName; from: 'tag' | 'steps' | 'ask' }
+		| { kind: 'hidden' };
 	let notice = $state<Notice | null>(null);
 	/** The change the slip can undo, and the status it replaced. */
 	let undoable: { step: StatusStep; before: typeof current.status } | null = null;
@@ -862,6 +971,7 @@
 		notice = null;
 		cameFrom = null;
 		choosingStatus = false;
+		putAsideId = null;
 	});
 
 	let tagActions = $state<HTMLDivElement>();
@@ -920,11 +1030,13 @@
 	 * the steps' own save, which says how it goes beside them.
 	 */
 	function statusSubmit(
-		from: 'tag' | 'steps',
+		from: 'tag' | 'steps' | 'ask',
 		hooks: {
 			onstart?: () => void;
 			onsaved?: () => void;
 			onfailed?: (picked: ListingStatusName) => void;
+			/** The failure is also said in the slip, though the caller does something about it. */
+			tell?: boolean;
 		} = {},
 		follow?: SubmitFunction
 	): SubmitFunction {
@@ -952,7 +1064,7 @@
 					if (undoable?.step === step) notice = null;
 					if (change) hooks.onfailed?.(change.status);
 				},
-				failed: hooks.onfailed ? null : failedText(),
+				failed: hooks.onfailed && !hooks.tell ? null : failedText(),
 				with: follow
 			})(input);
 		};
@@ -1085,10 +1197,17 @@
 		if (notice?.kind !== 'status' || !undoable) return hideSubmit(false)(input);
 		const { step, before } = undoable;
 		const fromSteps = notice.from === 'steps';
+		const fromAsk = notice.from === 'ask';
 		const answer = listingChanges.submit({
 			key: listing.id,
 			change: () => undoStatus(step, before),
-			onstart: () => (notice = null),
+			onstart: () => {
+				notice = null;
+				// What answered the question is taken back: the question is open again.
+				if (!fromAsk) return;
+				putAsideId = null;
+				setAsked(true);
+			},
 			before: (formData) => {
 				// Its save has been answered by now; when it failed there is nothing to undo.
 				if (!step.savedId) return false;
@@ -1278,6 +1397,7 @@
 </script>
 
 <svelte:window onpagehide={() => noteRemovals.send()} />
+<svelte:document onvisibilitychange={() => (pageShown = !document.hidden)} />
 
 <svelte:head>
 	<title>{listingName(listing)} · {m.app_name()}</title>
@@ -1304,10 +1424,17 @@
 	{/if}
 {/snippet}
 
+<!-- The mark of a link that leaves the app. -->
+{#snippet leaves()}
+	<svg class="leaves" viewBox="0 0 12 12" aria-hidden="true">
+		<path d="M5 2.5H2.5v7h7V7M7 2h3v3M10 2 5.5 6.5" />
+	</svg>
+{/snippet}
+
 {#snippet letter()}
 	<Fold
 		title={m.message_title()}
-		answer={m.message_answer()}
+		answer={byQueue && interest ? m.queue_message_answer() : m.message_answer()}
 		bind:open={messageOpen}
 		bind:this={messageFold}
 	>
@@ -1447,7 +1574,7 @@
 		{#each STATUS_ENDINGS as ending (ending)}
 			<label class="step">
 				<input type="radio" name="status" value={ending} bind:group={selectedStatus} />
-				<span>{statusLabel[ending]()}</span>
+				<span>{statusText(ending, byQueue)}</span>
 			</label>
 		{/each}
 	</div>
@@ -1497,7 +1624,7 @@
 								<li class:done={taken.has(step)}>
 									<label class="step">
 										<input type="radio" name="status" value={step} bind:group={selectedStatus} />
-										<span>{statusLabel[step]()}</span>
+										<span>{statusText(step, byQueue)}</span>
 									</label>
 								</li>
 							{/each}
@@ -1522,7 +1649,9 @@
 					</fieldset>
 					<p class="small enter-saves" role="status">
 						{#if pickWaits}
-							{m.status_enter_saves({ status: statusLabel[selectedStatus]().toLowerCase() })}
+							{m.status_enter_saves({
+								status: statusText(selectedStatus, byQueue).toLowerCase()
+							})}
 						{/if}
 					</p>
 					{#if selectedStatus === 'viewing_booked'}
@@ -1549,20 +1678,6 @@
 					{#if form?.statusSaved}<p class="success" role="status">{m.status_saved_ok()}</p>{/if}
 					{#if form?.statusError}<p class="error" role="alert">{m.status_invalid()}</p>{/if}
 				</form>
-
-				{#if applied && Object.keys(data.members).length > 1 && (byQueue || applied.queue_place_of)}
-					{#key applied.id}
-						{#if !applied.id.startsWith('unsaved-')}
-							<QueuePlace
-								changeId={applied.id}
-								place={applied.queue_place_of ?? null}
-								userId={data.userId}
-								members={data.members}
-								submit={queuePlaceSubmit}
-							/>
-						{/if}
-					{/key}
-				{/if}
 
 				{#if current.status?.status === 'viewing_booked' && current.status.viewing_at}
 					<p class="small status-link">
@@ -1603,7 +1718,7 @@
 								{#each current.history as change (change.id)}
 									<li>
 										{m.status_history_entry({
-											status: statusLabel[change.status](),
+											status: statusText(change.status, byQueue),
 											who: memberName(change.changed_by),
 											date: formatDateTime(change.changed_at, timeZone)
 										})}
@@ -1885,7 +2000,7 @@
 								class:land={photoSave === 'saved'}
 								role="status"
 							>
-								{statusLabel[selectedStatus]()}
+								{statusText(selectedStatus, byQueue)}
 							</span>
 						{/if}
 					</div>
@@ -1938,7 +2053,7 @@
 											})
 										: current.status.status === 'viewing_booked'
 											? m.status_viewing_no_time()
-											: statusLabel[current.status.status]()}
+											: statusText(current.status.status, byQueue)}
 								</span>
 								{#if current.status.changed_by !== data.userId}
 									<span class="muted small">
@@ -1989,16 +2104,23 @@
 				<div class="tag-group">
 					{#if listing.closes_at && applying}
 						<!-- The one date that costs them the home: first, and stamped on its last days. -->
-						<p class="coupon-meta closes">
-							{#if closesIn && closesSoon}
-								{m.listing_closes({ date: shortDate(listing.closes_at) })}
-								<span class="stamp">{closesIn}</span>
-							{:else if closesIn}
-								{m.listing_closes_in({ date: shortDate(listing.closes_at), when: closesIn })}
-							{:else}
-								{m.listing_closes({ date: shortDate(listing.closes_at) })}
-							{/if}
-						</p>
+						{@const date = shortDate(listing.closes_at)}
+						{@const by = byQueue ? m.listing_register({ date }) : m.listing_closes({ date })}
+						<!-- A queue home that can no longer be registered for says so beside its button. -->
+						{#if mainStep !== 'closed'}
+							<p class="coupon-meta closes">
+								{#if closesIn && closesSoon}
+									{by}
+									<span class="stamp">{closesIn}</span>
+								{:else if closesIn}
+									{byQueue
+										? m.listing_register_in({ date, when: closesIn })
+										: m.listing_closes_in({ date, when: closesIn })}
+								{:else}
+									{by}
+								{/if}
+							</p>
+						{/if}
 						{#if closesMoved}
 							{@render changeNote(
 								closesMoved.changed_at,
@@ -2124,7 +2246,10 @@
 												preferences: data.preferences,
 												commute,
 												postedAt
-											}) ?? (factor.leftOut ? queueFreshness : factorHint[factor.factor]())}
+											}) ??
+												(factor.leftOut
+													? m.queue_left_out_freshness()
+													: factorHint[factor.factor]())}
 										</span>
 									</span>
 									<span class="breakdown-value">
@@ -2176,6 +2301,63 @@
 					</div>
 				{/if}
 				<div class="coupon-foot">
+					{#if mainStep === 'register' && interest && !askShown}
+						<!-- Read before they leave: whose login, and where the button goes. -->
+						<div class="queue-before">
+							{#if advice.kind === 'nobody' && queueKeeper}
+								{@const params = { queue: queueKeeper }}
+								<p class="warning">
+									{memberCount > 1
+										? m.queue_apply_not_queued(params)
+										: m.queue_apply_not_queued_alone(params)}
+								</p>
+								<p class="queue-links small">
+									{#if throughBoplats(listing.sources)}
+										<a
+											class="tap"
+											href="https://boplatssyd.se"
+											target="_blank"
+											rel="noopener noreferrer external"
+										>
+											{m.queue_apply_join(params)}
+										</a>
+									{:else if queueLandlord}
+										<a
+											class="tap"
+											href={queueLandlord.url}
+											target="_blank"
+											rel="noopener noreferrer external"
+										>
+											{m.queue_apply_rules(params)}
+										</a>
+									{/if}
+									<a class="tap" href={resolve('/(app)/search/queues')}>
+										{memberCount > 1 ? m.queue_apply_already() : m.queue_apply_already_alone()}
+									</a>
+								</p>
+							{:else if logIn}
+								<p><strong>{logIn}</strong></p>
+							{/if}
+							<p class="muted small">
+								{throughBoplats(listing.sources)
+									? m.queue_apply_opens_boplats()
+									: m.queue_apply_opens({ site: sourceText(interest.source) })}
+							</p>
+						</div>
+					{:else if mainStep === 'closed' && !askShown}
+						<div class="queue-before">
+							<p>
+								{listing.closes_at && daysUntil(listing.closes_at, timeZone) < 0
+									? m.queue_apply_closed({ date: shortDate(listing.closes_at).replace(/\.$/, '') })
+									: m.queue_apply_removed()}
+							</p>
+							<p class="small">
+								<button type="button" class="link tap" onclick={registering}>
+									{memberCount > 1 ? m.queue_apply_made_it() : m.queue_apply_made_it_alone()}
+								</button>
+							</p>
+						</div>
+					{/if}
 					<div class="coupon-actions" bind:this={tagActions}>
 						{#if current.hidden}
 							<form
@@ -2197,7 +2379,7 @@
 							</form>
 						{/if}
 						{#if status !== 'new'}
-							{#if savedByYou}<span class="stamp status">{statusLabel.saved()}</span>{/if}
+							{#if savedByYou}<span class="stamp status">{statusText('saved')}</span>{/if}
 							<button
 								type="button"
 								class="link save"
@@ -2225,14 +2407,17 @@
 						{#if mainStep === 'register' && interest}
 							<a
 								class="button write-button register"
+								class:secondary={askShown}
 								href={interest.url}
 								target="_blank"
 								rel="noopener noreferrer external"
 								onclick={registering}
+								onauxclick={(event) => event.button === 1 && registering()}
 							>
-								{m.queue_apply_register()}
+								{askShown ? m.queue_apply_again() : m.queue_apply_register()}
+								{@render leaves()}
 							</a>
-						{:else if mainStep}
+						{:else if mainStep && mainStep !== 'closed'}
 							<button
 								type="button"
 								class="write-button"
@@ -2252,25 +2437,50 @@
 									{status}
 									viewingAt={current.status?.viewing_at ?? null}
 									{timeZone}
+									{byQueue}
 									submit={statusSubmit('tag', { onstart: () => (choosingStatus = false) })}
 								/>
 							{/key}
 						</div>
 					{/if}
-					{#if mainStep === 'register'}
-						{#if throughBoplats(listing.sources)}
-							<p class="muted small boplats">{m.queue_apply_boplats()}</p>
-						{/if}
-						{#if asked}
-							<div bind:this={askBox}>
-								<QueueAsk
+					{#if byQueue}
+						<p class="visually-hidden" aria-live="polite">
+							{askShown && pageShown
+								? [m.queue_apply_asked(), memberCount > 1 ? m.queue_apply_whose() : '']
+										.join(' ')
+										.trim()
+								: ''}
+						</p>
+					{/if}
+					{#if askShown}
+						<div class="queue-full" bind:this={askBox}>
+							<QueueAsk
+								userId={data.userId}
+								members={data.members}
+								{queued}
+								submit={answerAsked}
+								notYet={status === 'new' && !current.hidden ? saveNotYet : null}
+								onskip={skipAsk}
+							/>
+						</div>
+					{/if}
+					<p class="queue-full small" role="status">{remindedLine}</p>
+					{#if placed}
+						<div class="queue-full">
+							{#key placed.id}
+								<QueuePlace
+									changeId={placed.id.startsWith('unsaved-') ? null : placed.id}
+									place={placed.queue_place_of ?? null}
+									both={placed.queue_place_both ?? false}
 									userId={data.userId}
 									members={data.members}
-									submit={answerAsked}
-									onskip={skipAsk}
+									submit={queuePlaceSubmit}
 								/>
-							</div>
-						{/if}
+							{/key}
+						</div>
+					{/if}
+					{#if byQueue && status === 'applied' && listing.closes_at}
+						<p class="queue-full muted small">{m.queue_apply_next()}</p>
 					{/if}
 					{#if form?.hideError}
 						<p class="error" role="alert">{m.error_generic()}</p>
@@ -2293,37 +2503,11 @@
 						</ShareListing>
 					{/key}
 				</div>
-				{#each data.queues as queue (queue.id)}
-					{@const params = {
-						queue: queue.landlord_id ? sourceText(queue.landlord_id) : (queue.name ?? ''),
-						month: formatQueueMonth(queue.joined_on, getLocale())
-					}}
+				{#if queueLine}
 					<p class="queue-line small">
-						<a href={resolve('/(app)/search/queues')}>
-							{queue.user_id === data.userId
-								? m.queue_listing_you(params)
-								: m.queue_listing_member({ ...params, name: data.members[queue.user_id] ?? '' })}
-						</a>
+						{queueLine}
+						<a class="tap" href={resolve('/(app)/search/queues')}>{m.queue_in_link()}</a>
 					</p>
-				{/each}
-				{#if byQueue}
-					{#if longest}
-						<p class="queue-line small">
-							<strong>
-								{longest === data.userId
-									? m.queue_longest_you()
-									: m.queue_longest_member({ name: data.members[longest] ?? '' })}
-							</strong>
-						</p>
-					{:else if applying && data.queues.length === 0 && queueKeeper}
-						{@const params = { queue: queueKeeper }}
-						<p class="queue-line small">
-							{Object.keys(data.members).length > 1
-								? m.queue_nobody_household(params)
-								: m.queue_nobody_alone(params)}
-							<a class="tap" href={resolve('/(app)/search/queues')}>{m.queue_add_link()}</a>
-						</p>
-					{/if}
 				{/if}
 			</div>
 		</div>
@@ -2821,7 +3005,7 @@
 	{/if}
 </div>
 
-{#if applying && actionsAway && factsClear && !applicationShown && !photosOpen}
+{#if applying && actionsAway && factsClear && !applicationShown && !photosOpen && !(mainStep === 'closed' && current.hidden)}
 	<div class="listing-dock" bind:this={dock}>
 		{#if (current.status?.status ?? 'new') !== 'new'}
 			<button type="button" class="secondary" onclick={changeStatus}>
@@ -2838,15 +3022,21 @@
 		{/if}
 		{#if mainStep === 'register' && interest}
 			<a
-				class="button write"
+				class="button write register"
+				class:secondary={askShown}
 				href={interest.url}
 				target="_blank"
 				rel="noopener noreferrer external"
 				onclick={registering}
+				onauxclick={(event) => event.button === 1 && registering()}
 			>
-				{m.queue_apply_register()}
+				<span>
+					{askShown ? m.queue_apply_again() : m.queue_apply_register()}
+					{@render leaves()}
+				</span>
+				{#if logInShort && !askShown}<span class="dock-as">{logInShort}</span>{/if}
 			</a>
-		{:else}
+		{:else if mainStep !== 'closed'}
 			<button type="button" class="write" onclick={toMainStep}>
 				{m.listing_write_to_landlord()}
 			</button>
@@ -2869,7 +3059,8 @@
 			{:else}
 				{notice.status === 'new'
 					? m.feed_saved_undone()
-					: m.listing_status_notice({ status: statusLabel[notice.status]() })}
+					: m.listing_status_notice({ status: statusText(notice.status, byQueue) })}
+				{notice.status === 'applied' ? placeSaid : ''}
 			{/if}
 		</span>
 		<form
@@ -3622,8 +3813,59 @@
 		text-align: center;
 	}
 
-	.boplats {
+	/* A queue home's question, warnings and notes take the tag's whole width. */
+	.queue-before,
+	.queue-full {
+		flex-basis: 100%;
+		min-width: 0;
+	}
+
+	.queue-before p {
 		margin: 0.35rem 0 0;
+	}
+
+	.queue-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1.25rem;
+	}
+
+	p.queue-full {
+		margin: 0.5rem 0 0;
+	}
+
+	p.queue-full:empty {
+		margin: 0;
+	}
+
+	/* An outward arrow after a button that opens another site. */
+	.leaves {
+		width: 0.75em;
+		height: 0.75em;
+		margin-left: 0.35em;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.5;
+	}
+
+	.listing-dock a.register {
+		container-type: inline-size;
+		flex-direction: column;
+		gap: 0;
+		line-height: 1.15;
+	}
+
+	.dock-as {
+		font-size: 0.8em;
+		font-weight: 400;
+	}
+
+	/* With large text on a narrow phone, the bar keeps only what the button does. */
+	@container (max-width: 8em) {
+		.dock-as,
+		.listing-dock .leaves {
+			display: none;
+		}
 	}
 
 	.coupon-foot .error {

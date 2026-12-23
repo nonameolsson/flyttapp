@@ -9,6 +9,7 @@
 	import { homesAhead } from '#lib/instant/instant.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { lettingOf } from '#lib/letting.ts';
 	import {
 		factorHint,
 		factorLabel,
@@ -17,7 +18,7 @@
 		listingName,
 		sourceLabel,
 		sourceText,
-		statusLabel,
+		statusText,
 		typeLabel
 	} from '#lib/listings/labels.ts';
 	import {
@@ -102,6 +103,7 @@
 	import { travellingMark } from '#lib/motion/tab-mark.ts';
 	import { swipeHintDue } from '#lib/listings/swipe-hint.ts';
 	import ViewingSlip from '#lib/viewing/ViewingSlip.svelte';
+	import QueueAskSlip from '#lib/listings/QueueAskSlip.svelte';
 	import PullToRefresh from '#lib/pull/PullToRefresh.svelte';
 	import MoveSlip from '#lib/move-plan/MoveSlip.svelte';
 	import type { PageProps } from './$types';
@@ -111,6 +113,20 @@
 	// The listings as the member has left them: a save, a status or a hide shows
 	// at the tap, before the server has answered.
 	let listings = $derived(data.listings.map(withChanges));
+	const byQueue = (listing: FeedItem['listing']) =>
+		lettingOf(
+			listing.contract_type,
+			listing.sources.map((s) => s.source)
+		) === 'queue';
+	/** Queue homes the member may have been sent off to register interest for. */
+	let toRegister = $derived(
+		listings.filter(
+			(listing) =>
+				byQueue(listing) &&
+				!listing.notInterested &&
+				(listing.status === 'new' || listing.status === 'saved')
+		)
+	);
 
 	// The sliders start from the saved weights; moving one re-ranks at once,
 	// and letting go of it keeps the new weights for next time. The feed is
@@ -802,7 +818,7 @@
 		if (!inProgress.includes(listing.status)) return '';
 		return listing.status === 'viewing_booked' && listing.viewingAt
 			? m.status_viewing_on({ date: formatShortDateTime(listing.viewingAt, timeZone, now) })
-			: statusLabel[listing.status]();
+			: statusText(listing.status, byQueue(listing));
 	}
 
 	/** A home was hidden. Homes hidden in a run share one slip, so its undo covers them all. */
@@ -859,6 +875,12 @@
 	// The slip waits while a pointer or keyboard focus is on it.
 	let noticeHeld = $state(false);
 	let slip = $state<HTMLDivElement>();
+	/** Whether the home a status was just given is let by queue time. */
+	function toldByQueue(id: string): boolean {
+		const listing = listings.find((l) => l.id === id);
+		return listing !== undefined && byQueue(listing);
+	}
+
 	/** Where keyboard focus was before it went into the slip. */
 	let cameFrom: Element | null = null;
 
@@ -872,7 +894,10 @@
 				const { name, step } = notice.told;
 				return step.row.status === 'new'
 					? m.feed_unsaved_notice({ name })
-					: m.feed_status_notice({ name, status: statusLabel[step.row.status]() });
+					: m.feed_status_notice({
+							name,
+							status: statusText(step.row.status, toldByQueue(notice.told.id))
+						});
 			}
 			case 'shown':
 				return m.feed_shown_notice({ name: notice.name });
@@ -1182,6 +1207,7 @@
 />
 
 <ViewingSlip viewings={data.viewings} userId={data.userId} timeZone={data.preferences.time_zone} />
+<QueueAskSlip listings={toRegister} userId={data.userId} />
 {#if data.moving}<MoveSlip slip={data.moving} />{/if}
 
 <div class="feed-header">

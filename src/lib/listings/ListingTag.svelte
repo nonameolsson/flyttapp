@@ -27,7 +27,7 @@
 		unbroken
 	} from '#lib/listings/labels.ts';
 	import { closing, type FeedItem, type FeedView } from '#lib/listings/feed.ts';
-	import { statusLabel } from '#lib/listings/labels.ts';
+	import { statusText } from '#lib/listings/labels.ts';
 	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import StatusNext from '#lib/listings/StatusNext.svelte';
@@ -267,7 +267,9 @@
 				? m.listing_let_no_end()
 				: null,
 			closes === 'later' && listing.closes_at
-				? m.listing_closes({ date: comingDay(listing.closes_at) })
+				? (letting === 'queue' ? m.listing_register : m.listing_closes)({
+						date: comingDay(listing.closes_at)
+					})
 				: null,
 			listing.sources.map((source) => sourceText(source.source)).join(', ')
 		]
@@ -282,12 +284,14 @@
 			{#if fromAlert}<span class="stamp new">{m.listing_from_alert()}</span>{/if}
 			{#if statusStamp}
 				<span class="stamp status" class:ended>
-					{statusLabel[listing.status]()}
+					{statusText(listing.status, letting === 'queue')}
 				</span>
 			{/if}
 			{#if closes === 'soon' && listing.closes_at}
 				<span class="stamp">
-					{m.listing_closes_soon({ when: formatUntil(listing.closes_at, timeZone, now) ?? '' })}
+					{(letting === 'queue' ? m.listing_register_soon : m.listing_closes_soon)({
+						when: formatUntil(listing.closes_at, timeZone, now) ?? ''
+					})}
 				</span>
 			{/if}
 			{#if isNew && !fromAlert}<span class="stamp new" {@attach landOnce(`${listing.id}:new`)}>
@@ -462,6 +466,7 @@
 							{name}
 							status={listing.status}
 							viewingAt={listing.viewingAt}
+							byQueue={letting === 'queue'}
 							panelId="status-panel-{listing.id}"
 							bind:open={statusOpen}
 							bind:pick={statusPick}
@@ -486,6 +491,7 @@
 					status={listing.status}
 					viewingAt={listing.viewingAt}
 					{timeZone}
+					byQueue={letting === 'queue'}
 					pick={statusPick}
 					ondone={() => (statusOpen = false)}
 					onchanged={onstatus}

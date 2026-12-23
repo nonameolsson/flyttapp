@@ -13,6 +13,8 @@
 		name: string;
 		status: ListingStatusName;
 		viewingAt: string | null;
+		/** Let by queue time: "applied" is said as "registered". */
+		byQueue?: boolean;
 		panelId: string;
 		open: boolean;
 		pick: ListingStatusName | null;
@@ -25,6 +27,7 @@
 		name,
 		status,
 		viewingAt,
+		byQueue = false,
 		panelId,
 		open = $bindable(),
 		pick = $bindable(),
@@ -75,7 +78,7 @@
 			<input type="hidden" name="status" value={next} />
 			<button type="submit" class="next-step">
 				<svg viewBox="0 0 14 10" aria-hidden="true"><path d="M1 5h11M8 1l4 4-4 4" /></svg>
-				{nextLabel[next]()}
+				{byQueue && next === 'applied' ? m.status_next_registered() : nextLabel[next]()}
 			</button>
 		</form>
 	{/if}

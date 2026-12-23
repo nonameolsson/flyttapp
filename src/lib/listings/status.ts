@@ -144,13 +144,19 @@ export type StatusInput = {
 	viewing_at: string | null;
 	/** Whose queue place an application used (spec 7.14). */
 	queue_place_of?: string;
+	/** Both members registered, each with their own place. */
+	queue_place_both?: boolean;
 };
+
+/** The form value for "both members" where a queue place is picked. */
+export const BOTH_PLACES = 'both';
 
 /** A status change from the status form, or null when it is not valid. */
 export function parseStatusForm(form: FormData, timeZone: string): StatusInput | null {
 	const status = formText(form, 'status') as ListingStatusName;
 	if (!STATUSES.includes(status)) return null;
 	const place = status === 'applied' ? formText(form, 'queue_place_of') : '';
+	if (place === BOTH_PLACES) return { status, viewing_at: null, queue_place_both: true };
 	if (place) return { status, viewing_at: null, queue_place_of: place };
 	if (status !== 'viewing_booked') return { status, viewing_at: null };
 
@@ -158,6 +164,16 @@ export function parseStatusForm(form: FormData, timeZone: string): StatusInput |
 	if (!viewing) return { status, viewing_at: null };
 	const viewingAt = localToInstant(viewing, timeZone);
 	return viewingAt ? { status, viewing_at: viewingAt } : null;
+}
+
+/** The columns for a queue place picked in a form: a member's id, both, or nothing. */
+export function queuePlaceUsed(value: string): {
+	queue_place_of: string | null;
+	queue_place_both: boolean;
+} {
+	return value === BOTH_PLACES
+		? { queue_place_of: null, queue_place_both: true }
+		: { queue_place_of: value || null, queue_place_both: false };
 }
 
 /** A note from the note form: trimmed, 1 to 5,000 characters, or null. */

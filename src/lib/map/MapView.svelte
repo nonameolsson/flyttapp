@@ -24,7 +24,8 @@
 	import type { PlaceCategory } from '#lib/supabase/database.types.ts';
 	import ListingMap from './ListingMap.svelte';
 	import { detectPlatform, type Os } from '#lib/device.ts';
-	import { statusLabel } from '#lib/listings/labels.ts';
+	import { statusText } from '#lib/listings/labels.ts';
+	import { lettingOf } from '#lib/letting.ts';
 	import { NearMe } from './near-me.svelte.ts';
 	import {
 		distanceFrom,
@@ -751,7 +752,15 @@
 			<span class="row-facts">
 				<!-- Where the home stands for the household, before anything about it. -->
 				{#if listing.status !== 'new'}
-					<span class="row-mark">{statusLabel[listing.status]()}</span>
+					<span class="row-mark">
+						{statusText(
+							listing.status,
+							lettingOf(
+								listing.contract_type,
+								listing.sources.map((s) => s.source)
+							) === 'queue'
+						)}
+					</span>
 				{:else if isNew}
 					<span class="row-mark new">{m.listing_new()}</span>
 				{/if}

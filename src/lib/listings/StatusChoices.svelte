@@ -5,7 +5,7 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { m } from '#lib/paraglide/messages.js';
 	import { keyboardPick } from '#lib/listings/keyboard-pick.ts';
-	import { statusLabel } from '#lib/listings/labels.ts';
+	import { statusText } from '#lib/listings/labels.ts';
 	import { changeStatus, type StatusTold } from '#lib/listings/listing-changes.ts';
 	import {
 		instantToLocal,
@@ -22,6 +22,8 @@
 		status: ListingStatusName;
 		viewingAt: string | null;
 		timeZone: string;
+		/** Let by queue time: "applied" is said as "registered". */
+		byQueue?: boolean;
 		/** Open with a viewing picked, waiting for its time. */
 		pick?: ListingStatusName | null;
 		ondone?: () => void;
@@ -37,6 +39,7 @@
 		status,
 		viewingAt,
 		timeZone,
+		byQueue = false,
 		pick = null,
 		ondone,
 		submit,
@@ -83,7 +86,7 @@
 			{#each STATUS_STEPS as step, i (step)}
 				<label class="choice" class:done={i < stepIndex(status)}>
 					<input type="radio" name="status" value={step} bind:group={picked} onchange={choose} />
-					<span class="text">{statusLabel[step]()}</span>
+					<span class="text">{statusText(step, byQueue)}</span>
 				</label>
 			{/each}
 		</div>
@@ -101,7 +104,7 @@
 			{#each STATUS_ENDINGS as ending (ending)}
 				<label class="choice ending">
 					<input type="radio" name="status" value={ending} bind:group={picked} onchange={choose} />
-					<span class="text">{statusLabel[ending]()}</span>
+					<span class="text">{statusText(ending, byQueue)}</span>
 				</label>
 			{/each}
 		</div>
@@ -117,7 +120,7 @@
 		<p class="small enter-saves" role="status">
 			{#if waits && picked !== 'viewing_booked'}
 				{m.status_enter_saves({
-					status: (picked === 'new' ? m.status_remove() : statusLabel[picked]()).toLowerCase()
+					status: (picked === 'new' ? m.status_remove() : statusText(picked, byQueue)).toLowerCase()
 				})}
 			{/if}
 		</p>

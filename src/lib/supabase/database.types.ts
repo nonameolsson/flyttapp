@@ -806,15 +806,17 @@ export type Database = {
 					changed_at: string;
 					/** Whose queue place an application used (spec 7.14); only on "applied". */
 					queue_place_of: string | null;
+					queue_place_both: boolean;
 				};
 				Insert: {
 					listing_id: string;
 					status: ListingStatusName;
 					viewing_at?: string | null;
 					queue_place_of?: string | null;
+					queue_place_both?: boolean;
 				};
 				/** The one column that can be corrected. */
-				Update: { queue_place_of?: string | null };
+				Update: { queue_place_of?: string | null; queue_place_both?: boolean };
 				Relationships: [
 					{
 						foreignKeyName: 'listing_status_listing_id_fkey';

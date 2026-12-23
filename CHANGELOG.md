@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-23 — Improved — Tydligare anmälan för köbostäder
+
+Före knappen Anmäl intresse står nu vems konto ni ska logga in med, eller att ni först behöver ställa er i kön.
+
+Svarar ni Inte än sparas bostaden, så att ni blir påminda före sista dagen. Ni kan också svara att båda anmälde sig. Frågan finns kvar även i flödet tills ni svarat. Efter sista dagen går det inte längre att anmäla, och statusen heter Anmäld i stället för Sökt.
+
+Spec: 7.3, 7.14.
+
 ## 2026-12-23 — Added — Besiktningen som PDF till hyresvärden
 
 Ladda ner besiktningen som en PDF, på svenska eller engelska, och skicka den till hyresvärden.
