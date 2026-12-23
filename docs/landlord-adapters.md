@@ -94,8 +94,8 @@ adapter's `name` everywhere below.
   `source_<id>` with the landlord's short name, next to
   `source_mkb_fastighets_ab`.
 - **`docs/SPEC.md`**: a row in the section 5 table (what is read, what the
-  terms say, limits), a row in the decisions log (section 13), and bump the
-  version on the status line.
+  terms say, limits). Leave its status line and section 13 alone.
+- **`docs/decisions/`**: a new file with the decision (see its `README.md`).
 
 **No migration is needed**: the database accepts any landlord in the catalog
 as a source. If you still find you need one, say so loudly: the pull request

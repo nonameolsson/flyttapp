@@ -679,14 +679,18 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 
 ## Spec conventions
 
-- The spec is v1.0 and ready to build. Markers: **✅ Decided** (agreed with
+- The spec describes v1. Markers: **✅ Decided** (agreed with
   the household), **🟡 Default** (chosen so building can start; may change),
   **⏭️ Later** (not in v1). Do not build ⏭️ items unless asked.
 - Section 12 lists every question raised and its outcome; keep its numbering
   stable. When a default is confirmed or changed, update the inline text and
-  section 12, and add a row to the decisions log in section 13.
+  section 12, and add the decision as a new file in `docs/decisions/`
+  (`docs/decisions/README.md` has the form). Never add rows to the table in
+  section 13.
 - Keep the spec in English. The app UI is Swedish (default) and English.
-- Bump the status/version line at the top of the spec on meaningful changes.
+- The spec has no version number and no list of changes. Leave its status line
+  alone, and change only the sections your work is about: a line that every
+  pull request edits makes them all conflict.
 - Milestones are in section 11; build in that order unless told otherwise.
 
 ## Rules that come from the spec
