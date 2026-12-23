@@ -100,7 +100,7 @@ export function normalizeSummary(
 /** A summary in one language, as the page and the feed show it. */
 export type ShownSummary = {
 	text: string;
-	flags: { text: string; quote: string | null }[];
+	flags: { text: string; quote: string | null; ask: { sv: string; en: string } }[];
 };
 
 export function summaryIn(
@@ -112,7 +112,9 @@ export function summaryIn(
 		text: en ? row.summary_en : row.summary_sv,
 		flags: (row.red_flags ?? []).map((flag) => ({
 			text: en ? flag.en : flag.sv,
-			quote: flag.quote
+			quote: flag.quote,
+			// The letter to the landlord may be in the other language.
+			ask: { sv: flag.sv, en: flag.en }
 		}))
 	};
 }

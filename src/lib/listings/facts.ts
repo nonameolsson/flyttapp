@@ -2,6 +2,9 @@ import { m } from '#lib/paraglide/messages.js';
 import type { MonthlyCost } from '#lib/costs.ts';
 import { formatNumber } from './labels.ts';
 
+/** Whether pets are allowed; `agreed` when the landlord wants to be asked. */
+export type Pets = boolean | 'agreed' | null;
+
 /** What the facts line reads of a listing. */
 type Facts = {
 	balcony: boolean | null;
@@ -10,7 +13,7 @@ type Facts = {
 	build_year: number | null;
 	renovation_year: number | null;
 	/** Whether pets and smoking are allowed, where the text says so (`rulesInText()`). */
-	pets?: boolean | null;
+	pets?: Pets;
 	smoking?: boolean | null;
 };
 
@@ -26,7 +29,9 @@ export function factsText(listing: Facts): string {
 		has(listing.balcony, m.listing_field_balcony, m.facts_no_balcony),
 		has(listing.garden, m.listing_field_garden, m.facts_no_garden),
 		has(listing.furnished, m.facts_furnished, m.facts_unfurnished),
-		has(listing.pets, m.facts_pets, m.facts_no_pets),
+		listing.pets === 'agreed'
+			? m.facts_pets_agreed()
+			: has(listing.pets, m.facts_pets, m.facts_no_pets),
 		has(listing.smoking, m.facts_smoking, m.facts_no_smoking),
 		listing.build_year && m.facts_built({ year: listing.build_year }),
 		listing.renovation_year && m.facts_renovated({ year: listing.renovation_year })
@@ -36,6 +41,9 @@ export function factsText(listing: Facts): string {
 	return line[0].toUpperCase() + line.slice(1);
 }
 
+/** "Husdjur efter överenskommelse", "pets on request": neither a yes nor a no. */
+const PETS_AGREED =
+	/(?:djur|pets)\s+(?:är\s+|are\s+)?(?:\p{L}+\s+){0,3}?(?:(?:efter|enligt|i|vid)\s+(?:\p{L}+\s+)?(?:överens|samråd|förfrågan|godkännande)|(?:by|on|upon|with|subject to)\s+(?:\p{L}+\s+)?(?:agreement|request|approval|arrangement))/iu;
 const PETS_NO =
 	/(?:inga|ej|inte|utan|no)\s+(?:hus|päls)?(?:djur|pets)|djurs?fri|(?:djur|pets)\s+(?:är\s+|are\s+)?(?:\p{L}+\s+)?(?:ej|inte|not)(?!\p{L})/iu;
 const PETS_YES =
@@ -44,9 +52,38 @@ const SMOKING_NO =
 	/rökfri|(?:ej|inga|icke|inte|no|non)[\s-]*(?:rök|smok)|smoke-?free|rökning\s+(?:är\s+)?(?:\p{L}+\s+)?(?:ej|inte|förbjud)/iu;
 
 /** Pets and smoking, only where the listing's own words settle it; null when they do not. */
-export function rulesInText(text: string | null): { pets: boolean | null; smoking: false | null } {
-	const pets = PETS_NO.test(text ?? '') ? false : PETS_YES.test(text ?? '') ? true : null;
+export function rulesInText(text: string | null): { pets: Pets; smoking: false | null } {
+	const said = text ?? '';
+	const pets = PETS_AGREED.test(said)
+		? 'agreed'
+		: PETS_NO.test(said)
+			? false
+			: PETS_YES.test(said)
+				? true
+				: null;
 	return { pets, smoking: SMOKING_NO.test(text ?? '') ? false : null };
+}
+
+/** What a listing's text may tell about, in the order worth naming. */
+const TOPICS: [RegExp, () => string][] = [
+	[/kök|kitchen/i, () => m.topic_kitchen()],
+	[/badrum|dusch|bathroom|shower/i, () => m.topic_bathroom()],
+	[/tvättstuga|tvättmaskin|laundry|washing machine/i, () => m.topic_laundry()],
+	[/förråd|källare|vind|storage|basement/i, () => m.topic_storage()],
+	[/parkering|garage|p-plats|parking/i, () => m.topic_parking()],
+	[/hiss(?!\p{L})|\belevator|\blift\b/iu, () => m.topic_lift()],
+	[/djur|\bpets?\b/i, () => m.topic_pets()],
+	[/buss|tåg|station|\bbus\b|train/i, () => m.topic_transport()]
+];
+
+/** "Om kök, badrum och tvättstuga": what a long text covers; its opening when that is unclear. */
+export function descriptionAnswer(text: string, locale: string): string {
+	const topics = TOPICS.filter(([words]) => words.test(text)).map(([, name]) => name());
+	if (topics.length < 2) return openingText(text);
+	const list = new Intl.ListFormat(locale, { type: 'conjunction' }).format(topics.slice(0, 4));
+	return topics.length > 4
+		? m.description_about_more({ topics: list })
+		: m.description_about({ topics: list });
 }
 
 /** The start of a text, cut between words, for a line that shows what it is about. */

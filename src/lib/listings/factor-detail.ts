@@ -2,6 +2,7 @@
 // value beside the member's wish, instead of the rule that scores it.
 import { m } from '#lib/paraglide/messages.js';
 import {
+	distanceText,
 	formatAmount,
 	formatDay,
 	formatNumber,
@@ -14,10 +15,11 @@ import type { FactorScore, ScoredListing, ScoringListing } from '#lib/scoring.ts
 import type { TravelMode, UserPreferences } from '#lib/supabase/database.types.ts';
 
 type Context = {
-	listing: ScoringListing;
+	listing: ScoringListing & { available_to?: string | null };
 	result: Pick<ScoredListing, 'effectiveRent' | 'distanceKm'>;
 	preferences: Pick<
 		UserPreferences,
+		| 'rent_min'
 		| 'rent_max'
 		| 'rooms_min'
 		| 'rooms_max'
@@ -88,10 +90,16 @@ export function factorDetail(
 		case 'price':
 			return result.effectiveRent === null
 				? null
-				: m.factor_detail_price({
-						rent: formatAmount(result.effectiveRent),
-						limit: formatAmount(preferences.rent_max)
-					});
+				: result.effectiveRent > preferences.rent_min && preferences.rent_min > 0
+					? m.factor_detail_price_full({
+							rent: formatAmount(result.effectiveRent),
+							limit: formatAmount(preferences.rent_max),
+							full: formatAmount(preferences.rent_min)
+						})
+					: m.factor_detail_price({
+							rent: formatAmount(result.effectiveRent),
+							limit: formatAmount(preferences.rent_max)
+						});
 		case 'size': {
 			if (listing.rooms === null) return null;
 			const min = formatNumber(Number(preferences.rooms_min));
@@ -111,16 +119,19 @@ export function factorDetail(
 			if (listing.garden) return m.factor_detail_garden();
 			return listing.balcony ? m.factor_detail_balcony() : m.factor_detail_no_outdoor();
 		case 'distance':
-			return result.distanceKm === null
-				? null
-				: m.listing_distance({ km: formatNumber(result.distanceKm) });
+			return result.distanceKm === null ? null : distanceText(result.distanceKm);
 		case 'move_in':
-			return listing.available_from && preferences.target_move_in
-				? m.factor_detail_move_in({
+			if (!listing.available_from || !preferences.target_move_in) return null;
+			return listing.available_to
+				? m.factor_detail_move_in_until({
 						date: day(listing.available_from),
+						until: day(listing.available_to),
 						wanted: day(preferences.target_move_in)
 					})
-				: null;
+				: m.factor_detail_move_in({
+						date: day(listing.available_from),
+						wanted: day(preferences.target_move_in)
+					});
 		case 'commute':
 			return [
 				commuteText(commute, preferences.commute_mode),
