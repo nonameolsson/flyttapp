@@ -58,7 +58,7 @@ export type DescribedWishes = {
 export const DESCRIBE_INSTRUCTIONS = `You help a member of a household that is looking for a home to rent in Sweden. They describe what they want in their own words, in Swedish or English. Map the description onto their search settings and score weights.
 
 Search settings (null when the text does not say):
-- rent_min, rent_max: monthly rent in SEK, whole kronor. "at most 9 000" or "max 9k" is rent_max 9000; "between 7 and 9 thousand" is 7000 and 9000.
+- rent_min, rent_max: monthly rent in SEK, whole kronor. rent_max is the most they would pay; rent_min is a rent they would call good, not a lower limit. "at most 9 000" or "max 9k" is rent_max 9000; "between 7 and 9 thousand" is 7000 and 9000.
 - over_budget_pct: how many percent over rent_max they would still look at (0 to 100), only if they say so.
 - include_utilities: true if they want electricity and heating counted in the rent, false if they say not to.
 - radius_km: the longest distance from the town centre in km, only when a distance is given ("within 5 km"). "Near the centre" is a weight, not a distance.

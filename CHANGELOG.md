@@ -12,6 +12,16 @@ Etiketten i flödet säger det kort, och på bostadens sida förklarar raden Hur
 
 Spec: 7.2, 7.10, 5.
 
+## 2026-12-23 — Improved — Tydligare önskemål
+
+Under Sökning > Önskemål står det nu vid varje gräns vad den gör, och hur många av era bostäder som visas med dina gränser.
+
+Är ett fält fel sparas de andra ändå, och lämnar du sidan mitt i en ändring sparas den. Lägsta hyra heter nu Bra hyra: upp till den får en bostad full poäng för priset. Har inflyttningsdatumet passerat räknas det som så snart som möjligt.
+
+Du kan skriva 11.000, 11 000 kr, 10 km eller 10 %, även när du fyller i Ekonomi. Förslaget från Beskriv med egna ord visar vad som ändras, från vad till vad, och går att ångra.
+
+Spec: 7.1, 7.2. Page: /search.
+
 ## 2026-12-23 — Fixed — Knapparna täcker inte längre bostadens sida
 
 I telefonen döljer knapparna längst ner inte längre den sista raden på en bostads sida.
