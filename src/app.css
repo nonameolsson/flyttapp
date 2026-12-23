@@ -3193,6 +3193,12 @@ main:has(.tag-slot.swiping) {
 	text-transform: uppercase;
 }
 
+/* A link of its own, above the title's, which covers the tag. */
+.coupon-meta .rule-link {
+	position: relative;
+	z-index: 1;
+}
+
 /* The AI summary's line on a feed tag (issue #55): two lines at most. */
 .coupon-summary {
 	font-size: 0.9rem;

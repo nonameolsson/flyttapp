@@ -8,6 +8,7 @@ import {
 	groupSaved,
 	hasFilters,
 	listingView,
+	inFeedView,
 	newSince,
 	NO_FILTERS,
 	parseIds,
@@ -248,5 +249,24 @@ describe('views', () => {
 			['saved', ['a', 'f']],
 			['closed', ['c']]
 		]);
+	});
+});
+
+describe('inFeedView', () => {
+	const gone = { notInterested: false, removed_at: '2026-12-20T10:00:00Z' };
+
+	it('keeps a followed home whose ad is gone in the saved view only', () => {
+		expect(inFeedView({ ...gone, status: 'offered' }, 'saved')).toBe(true);
+		expect(inFeedView({ ...gone, status: 'offered' }, 'all')).toBe(false);
+	});
+
+	it('lists it nowhere once it is taken out of the saved view', () => {
+		expect(inFeedView({ ...gone, status: 'new' }, 'saved')).toBe(false);
+		expect(inFeedView({ ...gone, status: 'new' }, 'all')).toBe(false);
+	});
+
+	it('lists a home with its ad up among all homes', () => {
+		expect(inFeedView({ status: 'applied', notInterested: false }, 'all')).toBe(true);
+		expect(inFeedView({ status: 'applied', notInterested: true }, 'all')).toBe(false);
 	});
 });

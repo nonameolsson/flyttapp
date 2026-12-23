@@ -12,7 +12,7 @@
 	import type { SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { applicationItemLabel } from '#lib/finance/summary.ts';
-	import { formatNumber, statusLabel } from '#lib/listings/labels.ts';
+	import { earliestAnswerDay, formatNumber, statusLabel } from '#lib/listings/labels.ts';
 	import {
 		lastDayChanges,
 		listingChanges,
@@ -571,7 +571,12 @@
 									{/if}
 									<label>
 										{m.status_answer_by()}
-										<input type="date" name="answer_by" bind:value={answerDay} />
+										<input
+											type="date"
+											name="answer_by"
+											min={earliestAnswerDay(current?.answer_by ?? null, timeZone)}
+											bind:value={answerDay}
+										/>
 									</label>
 									{#if answerDay}<p class="small">{dayText(answerDay)}</p>{/if}
 								{/if}

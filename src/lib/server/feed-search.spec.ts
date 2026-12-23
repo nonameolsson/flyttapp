@@ -87,20 +87,39 @@ describe('matchWords', () => {
 		}
 	];
 
-	function fakeSupabase(result: { data: typeof rows | null; error: { message: string } | null }) {
-		const chain = {
-			select: () => chain,
-			is: () => chain,
-			order: () => chain,
-			limit: () => Promise.resolve(result)
+	/** Answers `result` for the live homes and `removed` for those whose ad is gone. */
+	function fakeSupabase(
+		result: { data: typeof rows | null; error: { message: string } | null },
+		removed: typeof rows = []
+	) {
+		const from = () => {
+			let gone = false;
+			const chain = {
+				select: () => chain,
+				is: () => chain,
+				not: () => {
+					gone = true;
+					return chain;
+				},
+				order: () => chain,
+				limit: () => chain,
+				then: (done: (value: unknown) => void) =>
+					done(gone ? { data: removed, error: null } : result)
+			};
+			return chain;
 		};
-		return { from: vi.fn(() => chain) } as unknown as Parameters<typeof matchWords>[0];
+		return { from: vi.fn(from) } as unknown as Parameters<typeof matchWords>[0];
 	}
 
 	it('answers the ids whose text or summary has every word', async () => {
 		const supabase = fakeSupabase({ data: rows, error: null });
 		expect(await matchWords(supabase, ['hiss'])).toEqual(['a', 'b']);
 		expect(await matchWords(supabase, ['hiss', 'diskmaskin'])).toEqual(['a']);
+	});
+
+	it('also matches a followed home whose ad is gone', async () => {
+		const supabase = fakeSupabase({ data: [rows[0]], error: null }, [rows[1]]);
+		expect(await matchWords(supabase, ['hiss'])).toEqual(['a', 'b']);
 	});
 
 	it('answers null when the listings cannot be read', async () => {

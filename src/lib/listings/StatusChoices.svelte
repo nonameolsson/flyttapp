@@ -4,8 +4,9 @@
 	// offer, which asks for the last day to answer (spec 7.3).
 	// Opened by "Change" on the tag (StatusNext.svelte).
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { tick } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { statusLabel } from '#lib/listings/labels.ts';
+	import { earliestAnswerDay, statusLabel } from '#lib/listings/labels.ts';
 	import { listingChanges, setStatus, statusStep } from '#lib/listings/listing-changes.ts';
 	import {
 		instantToLocal,
@@ -49,9 +50,12 @@
 		})(input);
 	};
 
-	function choose(event: Event & { currentTarget: HTMLInputElement }) {
+	async function choose(event: Event & { currentTarget: HTMLInputElement }) {
 		const { value, form } = event.currentTarget;
-		if (value !== 'viewing_booked' && value !== 'offered') form?.requestSubmit();
+		if (value === 'viewing_booked' || value === 'offered') return;
+		// After the time or day field has left the form, so it cannot stop the send.
+		await tick();
+		form?.requestSubmit();
 	}
 </script>
 
@@ -79,7 +83,12 @@
 			<div class="viewing">
 				<label>
 					{m.status_answer_by()}
-					<input type="date" name="answer_by" value={answerBy ?? ''} />
+					<input
+						type="date"
+						name="answer_by"
+						min={earliestAnswerDay(answerBy, timeZone)}
+						value={answerBy ?? ''}
+					/>
 				</label>
 				<button type="submit">{m.status_answer_by_save()}</button>
 			</div>
@@ -233,5 +242,7 @@
 
 	.viewing button {
 		min-height: 2.75rem;
+		/* A long word wraps rather than widening the tag at large text. */
+		overflow-wrap: anywhere;
 	}
 </style>

@@ -75,15 +75,24 @@ export async function matchWords(
 	words: readonly string[]
 ): Promise<string[] | null> {
 	if (words.length === 0) return [];
-	const { data, error } = await supabase
-		.from('listing')
-		.select('id, title, description, address, area, listing_summary (summary_sv, summary_en)')
-		.is('removed_at', null)
-		.order('first_seen_at', { ascending: false })
-		.limit(FEED_LISTING_LIMIT);
-	if (error) {
-		console.error('Matching search words failed', error.message);
+	const listings = () =>
+		supabase
+			.from('listing')
+			.select(
+				`id, title, description, address, area, listing_summary (summary_sv, summary_en),
+				listing_status (status)`
+			)
+			.order('first_seen_at', { ascending: false })
+			.limit(FEED_LISTING_LIMIT);
+	const [live, removed] = await Promise.all([
+		listings().is('removed_at', null),
+		// The saved view also has followed homes whose ad is gone.
+		listings().not('removed_at', 'is', null).not('listing_status', 'is', null)
+	]);
+	if (live.error) {
+		console.error('Matching search words failed', live.error.message);
 		return null;
 	}
+	const data = [...live.data, ...(removed.data ?? [])];
 	return data.filter((row) => wordsMatch(listingSearchText(row), words)).map((row) => row.id);
 }

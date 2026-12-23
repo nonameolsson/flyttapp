@@ -20,6 +20,14 @@ Dagen väljs tillsammans med statusen Erbjuden och kan ändras efteråt. Klistra
 
 Spec: 7.3, 7.7. PR: #276.
 
+## 2026-12-23 — Fixed — Bostäder ni följer försvinner inte ur Sparade
+
+Bostäder ni har sparat eller sökt ligger nu kvar under Sparade även när annonsen har tagits bort hos källan.
+
+På bostaden står det när annonsen togs bort. Förut försvann bostaden därifrån, ofta innan hyresvärden hann erbjuda den.
+
+Spec: 7.3. PR: #276.
+
 ## 2026-12-22 — Improved — Fler bostäder på kartan
 
 En bostad som kommer utan läge, oftast från Boio eller Stångåstaden, får nu ett läge som uppskattas från adressen.

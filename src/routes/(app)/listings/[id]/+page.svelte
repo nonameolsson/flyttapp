@@ -8,6 +8,7 @@
 	import {
 		answerByText,
 		contractLabel,
+		earliestAnswerDay,
 		factorHint,
 		factorLabel,
 		formatAmount,
@@ -754,6 +755,8 @@
 	);
 	/** The last day to answer the offer, as saved (spec 7.3). */
 	let storedAnswer = $derived(current.status?.answer_by ?? '');
+	/** A day that has already passed was typed, and put back. */
+	let answerPassed = $state(false);
 
 	// The rating after a viewing (spec 7.15): on the page from a booked
 	// viewing on, behind "We've seen it" before that, and at the top of the
@@ -933,15 +936,6 @@
 <svelte:head>
 	<title>{listingName(listing)} · {m.app_name()}</title>
 </svelte:head>
-
-{#snippet offerRule(rule: { text: string; source: string; url: string })}
-	<p>
-		{rule.text}
-		<a class="tap" href={rule.url} target="_blank" rel="noopener noreferrer external">
-			{rule.source} ↗
-		</a>
-	</p>
-{/snippet}
 
 {#snippet letter()}
 	<Fold
@@ -1172,13 +1166,21 @@
 								type="date"
 								name="answer_by"
 								data-autosave="off"
+								min={earliestAnswerDay(storedAnswer, timeZone)}
 								defaultValue={storedAnswer}
+								oninput={() => (answerPassed = false)}
 								onblur={(event) => {
-									if (event.currentTarget.value !== event.currentTarget.defaultValue)
-										statusSave.save();
+									const field = event.currentTarget;
+									// A day that has passed goes back, so it never holds up the next status.
+									answerPassed = field.validity.rangeUnderflow;
+									if (answerPassed) field.value = field.defaultValue;
+									else if (field.value !== field.defaultValue) statusSave.save();
 								}}
 							/>
 						</label>
+						{#if answerPassed}
+							<p class="error" role="alert">{m.status_answer_by_past()}</p>
+						{/if}
 					{/if}
 					<noscript><button type="submit">{m.status_save()}</button></noscript>
 					{#if form?.statusSaved}<p class="success" role="status">{m.status_saved_ok()}</p>{/if}
@@ -1189,14 +1191,16 @@
 					<!-- Information beside the offer, never a stop (spec 7.3). -->
 					{@const { refusal, signing } = data.offerRules}
 					<div class="offer-rules small">
-						{#if refusal}
-							{@render offerRule(refusal)}
-						{:else}
-							<p>{m.offer_ask_refusal()}</p>
-						{/if}
+						<p>{refusal?.text ?? m.offer_ask_refusal()}</p>
 						{#if signing}
-							{@render offerRule(signing)}
+							<p>{signing.text}</p>
 						{/if}
+						<!-- One link for each document, however many rules it holds. -->
+						{#each new Map([refusal, signing].flatMap( (rule) => (rule ? [[rule.url, rule.source]] : []) )) as [url, source] (url)}
+							<a class="tap" href={url} target="_blank" rel="noopener noreferrer external">
+								{source} <span aria-hidden="true">↗</span>
+							</a>
+						{/each}
 					</div>
 				{/if}
 

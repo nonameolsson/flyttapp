@@ -271,12 +271,27 @@
 {/snippet}
 
 {#snippet offer()}
+	{#if listing.removed_at}
+		<p class="coupon-meta">
+			{m.listing_tag_ad_removed({ date: formatShortDate(listing.removed_at, timeZone, now) })}
+		</p>
+	{/if}
 	{#if listing.status === 'offered'}
 		{#if listing.answerBy}
 			<p class="coupon-meta answer-by">{answerByText(listing.answerBy, timeZone, now)}</p>
 		{/if}
 		{#if signing}
-			<p class="coupon-meta">{signing.text}</p>
+			<p class="coupon-meta">
+				{signing.text}
+				<a
+					class="tap rule-link"
+					href={signing.url}
+					target="_blank"
+					rel="noopener noreferrer external"
+				>
+					{signing.source} <span aria-hidden="true">↗</span>
+				</a>
+			</p>
 		{/if}
 	{/if}
 {/snippet}

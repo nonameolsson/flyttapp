@@ -44,6 +44,8 @@ export type FeedListing = Pick<
 	/** The last day to answer the offer (spec 7.3). */
 	answerBy: string | null;
 	notInterested: boolean;
+	/** When the source stopped listing the home, if it has. */
+	removed_at?: string | null;
 	/** The household's rating after a viewing, for the saved view (spec 7.15). */
 	rating?: RatingMark | null;
 	/** How many times the rent the household's income is (spec 7.5). */
@@ -202,6 +204,19 @@ export function listingView(listing: {
 }): Exclude<FeedView, 'all'> | null {
 	if (listing.notInterested) return 'not_interested';
 	return listing.status === 'new' ? null : 'saved';
+}
+
+/**
+ * Whether a view lists a home. One whose ad is gone stays where the household
+ * follows it, as an offer usually comes after the ad is taken down, but is no
+ * longer among all homes.
+ */
+export function inFeedView(
+	listing: { status: ListingStatusName; notInterested: boolean; removed_at?: string | null },
+	view: FeedView
+): boolean {
+	if (view === 'all') return !listing.notInterested && !listing.removed_at;
+	return listingView(listing) === view;
 }
 
 /**

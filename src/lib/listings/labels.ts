@@ -190,6 +190,19 @@ export function answerByText(day: string, timeZone: string, now = new Date()): s
 	return when ? m.listing_answer_by_in({ date, when }) : m.listing_answer_by_passed({ date });
 }
 
+/**
+ * The first day an answer date field accepts: today, or the day already saved
+ * when that has passed, so the form it sits in can still be sent.
+ */
+export function earliestAnswerDay(
+	saved: string | null,
+	timeZone: string,
+	now = new Date()
+): string {
+	const today = dayIn(now.toISOString(), timeZone);
+	return saved && saved < today ? saved : today;
+}
+
 /** A short text that must not break across lines, such as a date in a sentence. */
 export function unbroken(text: string): string {
 	return text.replace(/ /g, '\u00a0');
