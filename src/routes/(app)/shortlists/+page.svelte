@@ -72,9 +72,10 @@
 			{/each}
 		</ul>
 		<p class="muted small">{m.shortlist_shows()}</p>
+		<!-- The ids stay in the address, so a failed try keeps the homes and the form. -->
 		<form
 			method="POST"
-			action="?/create"
+			action="?/create&ids={data.homes.map((home) => home.id).join(',')}"
 			use:enhance={(input) => {
 				pending = true;
 				return creating(input);
