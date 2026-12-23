@@ -8,6 +8,8 @@
 
 .section-title {
 	margin: 1.25rem 0 0.5rem;
+	/* A long word at a large text size must not widen the page */
+	overflow-wrap: anywhere;
 }
 
 /* Fieldsets that group fields inside a card, without a second frame */
@@ -35,6 +37,11 @@ fieldset.plain legend {
 	.pair.wide {
 		grid-template-columns: 1fr 1fr;
 	}
+}
+
+/* Lines of a comfortable length on a computer */
+.finance-page p {
+	max-width: 65ch;
 }
 
 .card form > .save-row {
@@ -101,7 +108,7 @@ fieldset.plain legend {
 
 .finance-page .never-note {
 	margin: 0;
-	max-width: 38rem;
+	max-width: 32rem;
 }
 
 .finance-page .sheet {
@@ -304,6 +311,9 @@ fieldset.plain legend {
 }
 
 .switch-gap {
+	max-width: 100%;
+	text-align: center;
+	text-wrap: balance;
 	font-family: var(--font-label);
 	font-size: 0.75rem;
 	letter-spacing: 0.08em;
@@ -363,7 +373,9 @@ fieldset.plain legend {
 
 .choice-grid input[type='checkbox'],
 .segmented input[type='radio'] {
-	width: auto;
+	flex: none;
+	width: 1.25rem;
+	height: 1.25rem;
 	margin: 0;
 }
 
@@ -534,6 +546,7 @@ fieldset.plain legend {
 	padding: 0;
 	margin: 0;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.5rem;
 }
 
@@ -562,6 +575,8 @@ fieldset.plain legend {
 
 .share-link-head {
 	display: flex;
+	/* With large text the stamp goes under the name instead of squeezing it. */
+	flex-wrap: wrap;
 	align-items: flex-start;
 	justify-content: space-between;
 	gap: 0.6rem;
@@ -577,6 +592,7 @@ fieldset.plain legend {
 	letter-spacing: 0.03em;
 	text-transform: uppercase;
 	margin: 0;
+	flex: 1 1 8rem;
 	min-width: 0;
 	overflow-wrap: anywhere;
 }
@@ -620,6 +636,10 @@ fieldset.plain legend {
 .share-link-actions a {
 	display: inline-flex;
 	align-items: center;
+	min-height: 2.75rem;
+}
+
+.share-link-actions button.link {
 	min-height: 2.75rem;
 }
 
@@ -686,10 +706,6 @@ main.shared {
 	margin: 0;
 }
 
-.preset-hint {
-	margin: -0.75rem 0 1.25rem;
-}
-
 /* "Redo att söka" (spec 7.5): a sheet per household, a part per member */
 .ready-to-apply {
 	grid-area: ready;
@@ -737,7 +753,11 @@ main.shared {
 .check-row {
 	/* Under the tick box's label; no indent once large text needs the width. */
 	--indent: clamp(0px, 100vw - 18rem, 1.75rem);
-	padding: 0.5rem 0;
+	/* The fold's own summary stands at the end of the tick box's row. */
+	--more: 4.25rem;
+	container-type: inline-size;
+	position: relative;
+	padding: 0.15rem 0;
 	border-bottom: 1px solid var(--color-border);
 }
 
@@ -755,7 +775,8 @@ main.shared {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.25rem 0.6rem;
+	gap: 0 0.6rem;
+	padding-right: var(--more);
 	min-height: 2.75rem;
 }
 
@@ -774,11 +795,22 @@ main.shared {
 
 .check-name {
 	font-weight: 700;
+	hyphens: auto;
 }
 
 .check-main .save-status {
 	margin: 0 0 0 auto;
 	font-size: 0.85rem;
+}
+
+/* Nothing to say yet: read out when it changes, but no empty line under a badge */
+.check-main .save-status.idle {
+	position: absolute;
+	width: 1px;
+	min-height: 0;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
 }
 
 .check-row[data-state='not_needed'] .check-name,
@@ -790,12 +822,43 @@ main.shared {
 	font-weight: 400;
 }
 
+.check-noted {
+	margin: -0.35rem 0 0.35rem var(--indent);
+	overflow-wrap: anywhere;
+}
+
 .check-hint {
-	margin: 0 0 0 var(--indent);
+	margin: 0 0 0.35rem;
+	max-width: 38rem;
 }
 
 .check-more {
 	margin-left: var(--indent);
+}
+
+.check-more > summary {
+	position: absolute;
+	top: 0.15rem;
+	right: 0;
+	justify-content: flex-end;
+	min-width: var(--more);
+}
+
+/* Enlarged text on a phone: the fold goes below the name, which needs the whole row. */
+@container (max-width: 14.5rem) {
+	.check-main {
+		padding-right: 0;
+	}
+
+	.check-more > summary {
+		position: static;
+		justify-content: flex-start;
+	}
+}
+
+.ready-count {
+	color: var(--color-muted);
+	font-variant-numeric: tabular-nums;
 }
 
 .check-more > summary,

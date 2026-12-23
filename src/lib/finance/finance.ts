@@ -28,6 +28,9 @@ export const WITH_EMPLOYER: readonly EmploymentType[] = [
 	'hourly'
 ];
 
+/** Employment types where a landlord asks since when: a business should often have run for a year. */
+const DATED_EMPLOYMENT: readonly EmploymentType[] = [...WITH_EMPLOYER, 'self_employed'];
+
 /** A part of a member's finances that a landlord usually asks for. */
 export type FinanceGap = 'employment' | 'income';
 
@@ -40,11 +43,50 @@ export function financeGaps(row: FinanceFields | undefined): FinanceGap[] {
 	const type = row?.employment_type ?? null;
 	if (
 		type === null ||
-		(WITH_EMPLOYER.includes(type) && (!row?.employer || !row?.employment_start))
+		(WITH_EMPLOYER.includes(type) && !row?.employer) ||
+		(DATED_EMPLOYMENT.includes(type) && !row?.employment_start)
 	) {
 		gaps.push('employment');
 	}
 	if (row?.monthly_income == null) gaps.push('income');
+	return gaps;
+}
+
+/** The first field to fill in for a gap, as named on Om er (`f-<field>-<member>`). */
+export function gapField(gap: FinanceGap, row: FinanceFields | undefined): FinanceField {
+	if (gap === 'income') return 'monthly_income';
+	const type = row?.employment_type ?? null;
+	if (type === null) return 'employment_type';
+	return WITH_EMPLOYER.includes(type) && !row?.employer ? 'employer' : 'employment_start';
+}
+
+/** A part of the summary that was chosen but that a member has nothing in. */
+export type SummaryGap = FinanceGap | 'savings' | 'references' | 'pets_smoking';
+
+/**
+ * What the chosen parts of the summary lack for one member, each with the field
+ * to fill in. Unlike `financeGaps()` it also names what is optional: a part
+ * chosen for the landlord to see is expected to say something.
+ */
+export function summaryGaps(
+	row: FinanceFields | undefined,
+	fields: readonly SummaryField[]
+): { gap: SummaryGap; field: FinanceField }[] {
+	const gaps: { gap: SummaryGap; field: FinanceField }[] = financeGaps(row)
+		.filter((gap) => fields.includes(gap))
+		.map((gap) => ({ gap, field: gapField(gap, row) }));
+	if ((fields.includes('savings') || fields.includes('savings_range')) && row?.savings == null) {
+		gaps.push({ gap: 'savings', field: 'savings' });
+	}
+	if (
+		fields.includes('references') &&
+		!housingReference(row?.current_housing, row?.reference_info)
+	) {
+		gaps.push({ gap: 'references', field: 'reference_info' });
+	}
+	if (fields.includes('pets_smoking') && !row?.pets && row?.smoking == null) {
+		gaps.push({ gap: 'pets_smoking', field: 'pets' });
+	}
 	return gaps;
 }
 
@@ -190,6 +232,15 @@ export const SUMMARY_FIELDS = [
 	'documents'
 ] as const satisfies readonly SummaryField[];
 
+/** The groups about money; the others are about the household. Savings are chosen beside these. */
+const MONEY_FIELDS: readonly SummaryField[] = ['income', 'ratio'];
+
+/** The same groups in the two parts they are chosen in, here and for an AI draft. */
+export const SUMMARY_FIELD_PARTS = {
+	about: SUMMARY_FIELDS.filter((field) => !MONEY_FIELDS.includes(field)),
+	money: SUMMARY_FIELDS.filter((field) => MONEY_FIELDS.includes(field))
+};
+
 /** Current housing was a group of its own; it is part of the housing reference now. */
 function offered(chosen: readonly string[]): SummaryField[] {
 	return SUMMARY_FIELDS.filter(
@@ -253,6 +304,8 @@ export function presetOptions(preset: SummaryPreset, fallbackLanguage: Language)
 }
 
 export const LINK_DAYS = { default: 7, min: 1, max: 90 } as const;
+/** A link made anew where the message is written: long enough not to end before it is read. */
+export const RENEWED_LINK_DAYS = 30;
 
 /**
  * Reads the summary options from the query string or a form. With no `set`
@@ -314,6 +367,11 @@ export function summaryQuery(options: SummaryOptions): string {
 	if (options.rent !== null) query.set('rent', String(options.rent));
 	query.set('lang', options.language);
 	return query.toString();
+}
+
+/** How many parts a landlord sees: the rent beside the income only counts once a rent is given. */
+export function shownParts({ fields, rent }: Pick<SummaryOptions, 'fields' | 'rent'>): number {
+	return fields.filter((field) => field !== 'ratio' || rent !== null).length;
 }
 
 /** Days a new link lasts; out-of-range or missing values give null. */

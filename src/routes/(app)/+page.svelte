@@ -93,7 +93,8 @@
 		COMPARE_MAX,
 		COMPARE_PARAM,
 		comparePicksToUrl,
-		parseCompareIds,
+		parsePickedIds,
+		PICK_MAX,
 		togglePicked
 	} from '#lib/listings/compare.ts';
 	import { closeUp } from '#lib/motion/close-up.ts';
@@ -162,10 +163,10 @@
 	// so a slider or a new listing never makes a screen reader talk.
 	let status = $state('');
 
-	// Saved listings picked to compare side by side (two or three), in the URL
-	// too, so the way back from the compare page keeps them.
-	let picked = $state<string[]>(untrack(() => parseCompareIds(shownParams().get(COMPARE_PARAM))));
-	// Only what is still saved can be compared.
+	// Saved listings picked to compare side by side (two or three) or to share
+	// as a list, in the URL too, so the way back keeps them.
+	let picked = $state<string[]>(untrack(() => parsePickedIds(shownParams().get(COMPARE_PARAM))));
+	// Only what is still saved can be picked.
 	let pickedInView = $derived(
 		picked.filter((id) => listings.some((l) => l.id === id && listingView(l) === 'saved'))
 	);
@@ -1850,7 +1851,7 @@
 		swing={notice?.kind === 'saved' && notice.id === listing.id}
 		compare={{
 			picked: pickedInView.includes(listing.id),
-			full: pickedInView.length >= COMPARE_MAX,
+			full: pickedInView.length >= PICK_MAX,
 			onchange: () => (picked = togglePicked(pickedInView, listing.id))
 		}}
 		onsaved={(bySwipe: boolean) =>
@@ -1988,6 +1989,17 @@
 					{orderText}
 				</button>
 			{/if}
+		</div>
+	{/if}
+
+	<!-- Above everything in Saved: a link that is out must be found to revoke it,
+	     also when nothing is saved, nothing matches or the map is shown. -->
+	{#if filters.view === 'saved'}
+		<div class="shortlists-link">
+			{#if filters.layout !== 'map' && visible.length > 0}
+				<p class="muted small">{m.shortlist_hint()}</p>
+			{/if}
+			<a href={resolve('/(app)/shortlists')}>{m.shortlist_title()}</a>
 		</div>
 	{/if}
 
@@ -2132,20 +2144,36 @@
 		</div>
 		<!-- After the list, so it sticks to the bottom of the screen and never covers the last card. -->
 		{#if pickedInView.length > 0}
-			<div class="compare-bar" role="status">
-				<span>
-					{pickedInView.length < 2
-						? m.compare_pick_more()
-						: m.compare_picked({ count: pickedInView.length })}
+			<div class="compare-bar" id="compare-bar">
+				<span role="status">
+					{#if pickedInView.length >= PICK_MAX}
+						{m.compare_picked({ count: pickedInView.length })} · {m.compare_full({ max: PICK_MAX })}
+					{:else if pickedInView.length === 1}
+						{m.compare_one_picked()} · {m.compare_pick_more()}
+					{:else if pickedInView.length > COMPARE_MAX}
+						{m.compare_picked({ count: pickedInView.length })} · {m.compare_too_many({
+							max: COMPARE_MAX
+						})}
+					{:else}
+						{m.compare_picked({ count: pickedInView.length })}
+					{/if}
 				</span>
 				<button type="button" class="link" onclick={clearPicked}>
 					{m.compare_clear()}
 				</button>
-				{#if pickedInView.length >= 2}
-					<a class="button" href="{resolve('/(app)/compare')}?ids={pickedInView.join(',')}">
-						{m.compare_open()}
+				<div class="compare-bar-actions">
+					<a
+						class="button secondary"
+						href="{resolve('/(app)/shortlists')}?ids={pickedInView.join(',')}"
+					>
+						{m.shortlist_share()}
 					</a>
-				{/if}
+					{#if pickedInView.length >= 2 && pickedInView.length <= COMPARE_MAX}
+						<a class="button" href="{resolve('/(app)/compare')}?ids={pickedInView.join(',')}">
+							{m.compare_open()}
+						</a>
+					{/if}
+				</div>
 			</div>
 		{/if}
 	{:else}

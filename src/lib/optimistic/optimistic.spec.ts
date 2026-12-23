@@ -190,7 +190,7 @@ describe('kept', () => {
 		saveFailure.show('not saved');
 		const after = vi.fn();
 		const update = await send(success, { reset: false, after });
-		expect(update).toHaveBeenCalledWith({ reset: false });
+		expect(update).toHaveBeenCalledWith({ reset: false, navigate: true });
 		expect(after).toHaveBeenCalledWith('success');
 		expect(saveFailure.current).toBeNull();
 	});

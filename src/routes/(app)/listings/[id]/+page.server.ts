@@ -11,7 +11,7 @@ import {
 } from '#lib/listings/status.ts';
 import { formText } from '#lib/form.ts';
 import { parseChoiceForm, parseSentForm, sentNote, shouldMarkApplied } from '#lib/messages.ts';
-import { presetOptions } from '#lib/finance/finance.ts';
+import { presetOptions, RENEWED_LINK_DAYS } from '#lib/finance/finance.ts';
 import { parseDraftForm } from '#lib/listings/draft.ts';
 import { draftApplication } from '#lib/server/application-draft.ts';
 import { parseRatingForm, splitRatings } from '#lib/ratings.ts';
@@ -57,6 +57,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		viewingRows,
 		viewingPhotos,
 		movePlanResult,
+		inspectionResult,
 		comparisonResult,
 		similarResult
 	] = await Promise.all([
@@ -111,6 +112,13 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		locals.supabase
 			.from('move_plan')
 			.select(`id, move_in_on, move_task (${SLIP_TASK_COLUMNS})`)
+			.eq('listing_id', params.id)
+			.maybeSingle(),
+		// The move-in inspection (spec 7.19), which outlives its plan. A failed
+		// read only hides the link.
+		locals.supabase
+			.from('move_in_inspection')
+			.select('inspected_on')
 			.eq('listing_id', params.id)
 			.maybeSingle(),
 		// The rent beside that of similar homes (spec 7.2), and which of the
@@ -248,6 +256,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			url: new URL(`/s/${token}`, url.origin).href
 		})),
 		queues,
+		inspected: Boolean(inspectionResult.data),
 		movePlan: movePlanResult.data && {
 			...planSlip(movePlanResult.data, listing, {
 				today: todayIn(preferencesResult.data.time_zone),
@@ -411,6 +420,39 @@ export const actions: Actions = {
 			return fail(500);
 		}
 		return { remembered: true };
+	},
+
+	/**
+	 * A new share link in place of one that soon ends (spec 7.6), showing the
+	 * same: the message is not left to make it. The old one ends by itself, as
+	 * it may already have been sent.
+	 */
+	renewLink: async ({ request, locals }) => {
+		const id = formText(await request.formData(), 'link');
+		const { data: old, error: readError } = await locals.supabase
+			.from('share_link')
+			.select('label, fields, rent_sek, language')
+			.eq('id', id)
+			.is('revoked_at', null)
+			.gt('expires_at', new Date().toISOString())
+			.maybeSingle();
+		if (readError || !old) {
+			if (readError) console.error('Reading a share link failed', readError.code);
+			return fail(readError ? 500 : 404);
+		}
+		const { data: link, error: insertError } = await locals.supabase
+			.from('share_link')
+			.insert({
+				...old,
+				expires_at: new Date(Date.now() + RENEWED_LINK_DAYS * 86_400_000).toISOString()
+			})
+			.select('id')
+			.single();
+		if (insertError) {
+			console.error('Renewing a share link failed', insertError.code, insertError.message);
+			return fail(500);
+		}
+		return { renewedLink: link.id };
 	},
 
 	/**

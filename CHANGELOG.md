@@ -12,6 +12,56 @@ Då försvinner läget, restiderna och Om området för den bostaden, och det up
 
 Spec: 5, 7.8.
 
+## 2026-12-23 — Added — Dela en lista med bostäder
+
+Välj bostäder under Sparade och skicka dem som en länk till någon utanför hushållet, till exempel en förälder eller vän.
+
+Tryck på Dela lista när ni har valt. Ni ser bostäderna så som mottagaren får dem innan länken skapas, och den som får länken behöver inget konto.
+
+Sidan visar adress, bild, hyra, rum, storlek, inflyttningsdag och länk till annonsen, på svenska eller engelska. Poäng, anteckningar, status, betyg, egna foton, restider och ekonomi visas aldrig. Länken gäller i 14 dagar om ni inte väljer annat (högst 90), kan återkallas, och ni ser när den har öppnats.
+
+Spec: 7.3. Page: /shortlists.
+
+## 2026-12-23 — Added — Besiktning när ni flyttar in
+
+När ni har skrivit kontrakt kan ni gå igenom nya bostaden rum för rum och skriva upp skadorna som fanns från början.
+
+För varje rum säger ni om det är bra eller har fel, skriver en anteckning och fotar. Mätarställningar och antal nycklar får plats, och fel som ni hittar senare får sitt eget datum. Ni delar besiktningen, och det ni skriver finns kvar utan täckning. Öppna den från flyttplanen eller bostadens sida.
+
+Spec: 7.19, 7.15, 8, 10.
+
+## 2026-12-23 — Improved — Ekonomi klarar dålig täckning och glömmer inget
+
+Tappar du nätet när du skapar eller återkallar en länk är sidan kvar, och appen säger vad som är osäkert.
+
+Spara som standard finns nu där du väljer vad som visas, och listan över det som saknas tar med allt ni har valt att visa. På en bostad gör du en ny länk direkt i meddelandet när den gamla snart går ut. PDF:en har bostadens adress i filnamnet.
+
+Spec: 7.5, 7.6. Page: /finances/summary.
+
+## 2026-12-23 — Improved — Ansökan säger till om hyresvärden inte kan nå er
+
+Saknar underlaget era kontaktuppgifter står det nu ovanför det, och du tar med dem med ett tryck.
+
+En länk till underlaget kan du skicka direkt med telefonens delningsmeny. Underlaget erbjuder anställningsintyg och inkomstbevis efter en visning, inte före. På Om er räknas ett anställningsintyg som gammalt efter en månad, och id-handlingen räknas inte med, eftersom ni visar den först vid kontraktet. Du som är egen företagare får frågan sedan när. Nya mallar och engelsk text är hopfällda tills du behöver dem.
+
+Spec: 7.5, 7.6. Page: /finances/summary.
+
+## 2026-12-23 — Improved — Ekonomi är kortare och tydligare
+
+Checklistan på Om er får plats på en rad per papper, och Ansökan säger vad som saknas i underlaget och var ni fyller i det.
+
+Sparas inte en ändring säger appen det längst ner på skärmen, där du är, och du kan försöka igen. En ny mall som du inte har lagt till finns kvar när du kommer tillbaka, och fält som adress och hyra sätter du in med en knapp. Anställningsintyg står bara som Behövs inte nu när appen vet att det stämmer. Er presentation skriver ni nu direkt ovanför underlaget, och det ni skickar heter underlag överallt.
+
+Spec: 7.5, 7.6. Page: /finances.
+
+## 2026-12-23 — Improved — Ekonomi följer hur det går till att hyra
+
+Checklistan Redo att söka säger nu vilka papper hyresvärdar brukar vilja se, även för pensionärer, studerande och egna företagare.
+
+Lönebesked skickar ni när ni vet vem hyresvärden är, och id visar ni när kontraktet skrivs. Därför står id-handlingen inte längre bland det som ni erbjuder er att skicka i ansökan. Hushållsel räknas nu med 10 kr per m² i stället för 7, eftersom elnätet inte var med; ett eget värde ligger kvar. Säger en annons i andra hand inget om deposition står det att en kan tillkomma.
+
+Spec: 7.2, 7.5. Page: /finances.
+
 ## 2026-12-23 — Added — Rätta en bostad du lagt till själv
 
 Blev något fel i en bostad du lagt till själv rättar du det nu med Ändra uppgifter på bostadens sida.

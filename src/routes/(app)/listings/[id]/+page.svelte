@@ -2108,21 +2108,31 @@
 		</div>
 	</div>
 
-	{#if data.movePlan || current.status?.status === 'signed'}
+	{#if data.movePlan || data.inspected || current.status?.status === 'signed'}
 		<!-- Once signed, the move comes first (spec 7.19): the plan, or the offer to make one. -->
 		<div class="moving">
-			<MoveSlip
-				here
-				slip={data.movePlan ?? {
-					kind: 'offer',
-					listing: {
-						id: listing.id,
-						title: listing.title,
-						address: listing.address,
-						type: listing.type
-					}
-				}}
-			/>
+			{#if data.movePlan || current.status?.status === 'signed'}
+				<MoveSlip
+					here
+					slip={data.movePlan ?? {
+						kind: 'offer',
+						listing: {
+							id: listing.id,
+							title: listing.title,
+							address: listing.address,
+							type: listing.type
+						}
+					}}
+				/>
+			{/if}
+			{#if data.inspected}
+				<!-- Kept when the plan is removed: it is the record of the home. -->
+				<p>
+					<a class="tap" href={resolve('/(app)/listings/[id]/move/inspection', { id: listing.id })}>
+						{m.inspection_link()} →
+					</a>
+				</p>
+			{/if}
 		</div>
 	{/if}
 
@@ -2496,6 +2506,8 @@
 							<p class="muted small">
 								{m.move_in_refundable({ amount: formatAmount(moveIn.refundable) })}
 							</p>
+						{:else if moveIn.incomplete}
+							<p class="muted small">{m.move_in_deposit_open()}</p>
 						{/if}
 					{:else}
 						<p class="muted">{m.move_in_no_rent()}</p>
@@ -2556,9 +2568,13 @@
 			<form
 				method="POST"
 				action="?/delete"
-				use:enhance={confirmed(() =>
-					data.movePlan ? m.listing_delete_confirm_plan() : m.listing_delete_confirm()
-				)}
+				use:enhance={confirmed(() => {
+					if (data.inspected)
+						return data.movePlan
+							? m.listing_delete_confirm_plan_inspection()
+							: m.listing_delete_confirm_inspection();
+					return data.movePlan ? m.listing_delete_confirm_plan() : m.listing_delete_confirm();
+				})}
 			>
 				<button type="submit" class="danger">{m.listing_delete()}</button>
 				{#if form?.deleteError}<p class="error" role="alert">{m.error_generic()}</p>{/if}

@@ -1,0 +1,49 @@
+<script lang="ts" generics="T">
+	// The slip above the save bar of the viewing and inspection pages: what was
+	// just removed with its undo, or that a removal did not reach the server.
+	import { m } from '#lib/paraglide/messages.js';
+	import type { Removal } from '#lib/viewing/removal.svelte.ts';
+
+	let {
+		removal,
+		text,
+		onundo,
+		barHeight
+	}: {
+		removal: Removal<T>;
+		/** Says what was removed. */
+		text: (what: T) => string;
+		onundo: () => void;
+		/** The bar the slip stands on. */
+		barHeight: number;
+	} = $props();
+</script>
+
+{#snippet close(onclick: () => void)}
+	<button type="button" class="link close" aria-label={m.feed_notice_close()} {onclick}>
+		<svg class="search-chip-x" viewBox="0 0 12 12" aria-hidden="true">
+			<path d="M3 3l6 6M9 3l-6 6" />
+		</svg>
+	</button>
+{/snippet}
+
+{#if removal.stayed}
+	<div class="undo-slip" role="alert" style:bottom="calc({barHeight}px + 0.5rem)">
+		<span class="undo-text">{m.viewing_photo_remove_failed()}</span>
+		{@render close(() => (removal.stayed = false))}
+	</div>
+{:else if removal.what !== null}
+	<div
+		class="undo-slip"
+		role="status"
+		style:bottom="calc({barHeight}px + 0.5rem)"
+		onpointerenter={() => (removal.held = true)}
+		onpointerleave={() => (removal.held = false)}
+		onfocusin={() => (removal.held = true)}
+		onfocusout={() => (removal.held = false)}
+	>
+		<span class="undo-text">{text(removal.what)}</span>
+		<button type="button" class="link" onclick={onundo}>{m.feed_undo()}</button>
+		{@render close(removal.settle)}
+	</div>
+{/if}

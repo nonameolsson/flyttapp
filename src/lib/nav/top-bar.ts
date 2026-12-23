@@ -42,6 +42,8 @@ export type TopBarData = {
 	area?: { name: string } | null;
 	landlord?: { name: string };
 	columns?: { id: string }[];
+	/** The homes picked for a new shared list. */
+	homes?: { id: string }[];
 };
 
 const toListings = () => ({ href: resolve('/(app)'), label: m.listing_back() });
@@ -66,6 +68,10 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 		title: m.compare_title(),
 		back: { href: compareBackHref(columns), label: m.compare_back() }
 	}),
+	'/(app)/shortlists': ({ homes = [] }) => ({
+		title: m.shortlist_title(),
+		back: { href: compareBackHref(homes), label: m.shortlist_back() }
+	}),
 	'/(app)/landlords/[id]/vacancies': ({ landlord }) => ({
 		title: m.vacancy_page_title({ landlord: landlord?.name ?? '' }),
 		back: toListings(),
@@ -85,6 +91,13 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 	'/(app)/listings/[id]/move': ({ listing }) => ({
 		title: m.move_title(),
 		back: toListing(listing?.id, m.viewing_back())
+	}),
+	'/(app)/listings/[id]/move/inspection': ({ listing }) => ({
+		title: m.inspection_title(),
+		back: {
+			href: listing ? resolve('/(app)/listings/[id]/move', { id: listing.id }) : resolve('/(app)'),
+			label: m.move_title()
+		}
 	}),
 	'/(app)/listings/[id]/viewing': ({ listing }) => ({
 		title: listing ? listingName(listing) : '',
@@ -148,12 +161,19 @@ export function pageName(
 	return bar?.name || bar?.title || null;
 }
 
-/** Back to the saved listings, with the compared ones still picked. */
+/** Back to the saved listings, with the compared or shared ones still picked. */
 export function compareBackHref(columns: { id: string }[]): string {
-	return `${resolve('/(app)')}?view=saved&${COMPARE_PARAM}=${columns.map((c) => c.id).join(',')}`;
+	const saved = `${resolve('/(app)')}?view=saved`;
+	if (columns.length === 0) return saved;
+	return `${saved}&${COMPARE_PARAM}=${columns.map((c) => c.id).join(',')}`;
 }
 
-/** The viewing checklist has its own bar at the bottom, and nothing else to do there. */
+/**
+ * The viewing checklist and the move-in inspection have their own bar at the
+ * bottom, and nothing else to do there.
+ */
 export function hidesTabs(routeId: string | null): boolean {
-	return routeId === '/(app)/listings/[id]/viewing';
+	return (
+		routeId === '/(app)/listings/[id]/viewing' || routeId === '/(app)/listings/[id]/move/inspection'
+	);
 }

@@ -186,6 +186,28 @@ export type SummaryPayload = {
 
 export type SharedSummaryPayload = SummaryPayload & { language: Language; expires_at: string };
 
+/** What shared_shortlist() returns: these fields of a home, never more. */
+export type SharedShortlistHome = {
+	address: string | null;
+	area: string | null;
+	type: ListingType;
+	rooms: number | null;
+	size_m2: number | null;
+	rent_sek: number | null;
+	available_from: string | null;
+	gone: boolean;
+	image: string | null;
+	url: string | null;
+};
+
+export type SharedShortlistPayload = {
+	name: string;
+	greeting: string | null;
+	language: Language;
+	expires_at: string;
+	homes: SharedShortlistHome[];
+};
+
 /** One account without a household (public.admin_accounts()). */
 export type AdminAccount = {
 	id: string;
@@ -1046,6 +1068,114 @@ export type Database = {
 					}
 				];
 			};
+			move_in_inspection: {
+				Row: {
+					listing_id: string;
+					household_id: string;
+					inspected_on: string;
+					/** Meter readings as they were read. */
+					electricity: string | null;
+					water: string | null;
+					heating: string | null;
+					keys: number | null;
+					tags: number | null;
+					created_by: string | null;
+					created_at: string;
+					updated_by: string | null;
+					updated_at: string;
+				};
+				Insert: { listing_id: string; inspected_on: string };
+				Update: {
+					inspected_on?: string;
+					electricity?: string | null;
+					water?: string | null;
+					heating?: string | null;
+					keys?: number | null;
+					tags?: number | null;
+				};
+				Relationships: [];
+			};
+			inspection_room: {
+				Row: {
+					id: string;
+					listing_id: string;
+					household_id: string;
+					kind: InspectionRoomKind;
+					/** "Bedroom 2", where there are several. */
+					number: number | null;
+					/** The member's own name for it. */
+					name: string | null;
+					position: number;
+					condition: 'good' | 'faults' | null;
+					note: string | null;
+					created_at: string;
+					updated_by: string | null;
+					updated_at: string;
+				};
+				Insert: {
+					id: string;
+					listing_id: string;
+					kind: InspectionRoomKind;
+					number?: number | null;
+					name?: string | null;
+					position?: number;
+					condition?: 'good' | 'faults' | null;
+					note?: string | null;
+				};
+				Update: {
+					name?: string | null;
+					condition?: 'good' | 'faults' | null;
+					note?: string | null;
+				};
+				Relationships: [];
+			};
+			inspection_fault: {
+				Row: {
+					id: string;
+					listing_id: string;
+					household_id: string;
+					room_id: string | null;
+					body: string;
+					found_on: string;
+					created_by: string | null;
+					created_at: string;
+				};
+				Insert: {
+					id: string;
+					listing_id: string;
+					room_id?: string | null;
+					body: string;
+					found_on: string;
+				};
+				Update: { room_id?: string | null; body?: string; found_on?: string };
+				Relationships: [];
+			};
+			inspection_photo: {
+				Row: {
+					id: string;
+					listing_id: string;
+					household_id: string;
+					room_id: string | null;
+					fault_id: string | null;
+					/** In the viewing-photos bucket; set by the database. */
+					path: string;
+					small_path: string;
+					taken_at: string;
+					uploaded_by: string | null;
+					created_at: string;
+					/** Null until the file is there. */
+					uploaded_at: string | null;
+				};
+				Insert: {
+					id: string;
+					listing_id: string;
+					room_id?: string | null;
+					fault_id?: string | null;
+					taken_at?: string;
+				};
+				Update: { uploaded_at?: string };
+				Relationships: [];
+			};
 			viewing_photo: {
 				Row: {
 					id: string;
@@ -1281,6 +1411,48 @@ export type Database = {
 					}
 				];
 			};
+			shortlist: {
+				Row: {
+					id: string;
+					household_id: string;
+					token: string;
+					name: string;
+					greeting: string | null;
+					language: Language;
+					created_by: string | null;
+					created_at: string;
+					expires_at: string;
+					revoked_at: string | null;
+				};
+				Insert: never;
+				Update: { revoked_at: string };
+				Relationships: [];
+			};
+			shortlist_listing: {
+				Row: {
+					shortlist_id: string;
+					listing_id: string;
+					household_id: string;
+					position: number;
+				};
+				Insert: never;
+				Update: never;
+				Relationships: [
+					{
+						foreignKeyName: 'shortlist_listing_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			shortlist_view: {
+				Row: { id: number; shortlist_id: string; household_id: string; viewed_at: string };
+				Insert: never;
+				Update: never;
+				Relationships: [];
+			};
 			app_admin: {
 				Row: { user_id: string; created_at: string };
 				Insert: never;
@@ -1469,6 +1641,19 @@ export type Database = {
 				Returns: PendingChangeRecipient[];
 			};
 			/** A moving plan with its first tasks (spec 7.19); returns the plan's id. */
+			start_move_in_inspection: {
+				Args: {
+					p_listing: string;
+					p_on: string;
+					p_rooms: {
+						id: string;
+						kind: InspectionRoomKind;
+						number: number | null;
+						position: number;
+					}[];
+				};
+				Returns: undefined;
+			};
 			create_move_plan: {
 				Args: { p_listing: string; p_move_in_on: string; p_tasks: NewMoveTask[] };
 				Returns: string;
@@ -1517,6 +1702,20 @@ export type Database = {
 			preview_summary: {
 				Args: { p_fields: SummaryField[]; p_rent?: number | null };
 				Returns: SummaryPayload;
+			};
+			create_shortlist: {
+				Args: {
+					p_name: string;
+					p_greeting: string | null;
+					p_days: number;
+					p_language: Language;
+					p_listing_ids: string[];
+				};
+				Returns: string;
+			};
+			shared_shortlist: {
+				Args: { p_token: string; p_log?: boolean };
+				Returns: SharedShortlistPayload | null;
 			};
 			shared_summary: {
 				Args: { p_token: string; p_kind?: 'page' | 'pdf' };
@@ -2091,6 +2290,10 @@ export type MoveTaskRow = Required<MoveTaskFields> & {
 	created_at: string;
 	updated_at: string;
 };
+
+/** The rooms of a move-in inspection (spec 7.19); 'other' is a member's own. */
+export type InspectionRoomKind =
+	'hall' | 'kitchen' | 'bathroom' | 'living_room' | 'bedroom' | 'other';
 
 /** A task of a new plan, as create_move_plan() takes it. */
 export type NewMoveTask = Pick<
