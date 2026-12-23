@@ -210,6 +210,27 @@ export function fillTemplate(body: string, values: Record<Placeholder, string | 
 		.trim();
 }
 
+/**
+ * The fields in a text that the app does not know, each once: a misspelt one
+ * would stand in the message as it was typed.
+ */
+export function unknownFields(body: string): string[] {
+	const names = [...body.matchAll(/\{([^{}\n]{1,40})\}/g)].map((match) => match[1]);
+	return [...new Set(names)].filter((name) => !(PLACEHOLDERS as readonly string[]).includes(name));
+}
+
+/** Puts a field where the cursor is, or in place of what is marked, with a space before it. */
+export function withField(
+	body: string,
+	field: Placeholder,
+	start: number,
+	end: number
+): { text: string; cursor: number } {
+	const before = body.slice(0, start);
+	const put = `${before === '' || /[\s(]$/.test(before) ? '' : ' '}{${field}}`;
+	return { text: before + put + body.slice(end), cursor: start + put.length };
+}
+
 /** The subject line of an email about the listing, in the message's language. */
 export function messageSubject(context: MessageContext, language: Language): string {
 	const { address } = placeholderValues(context, language);

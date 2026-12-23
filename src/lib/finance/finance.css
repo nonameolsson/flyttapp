@@ -686,10 +686,6 @@ main.shared {
 	margin: 0;
 }
 
-.preset-hint {
-	margin: -0.75rem 0 1.25rem;
-}
-
 /* "Redo att söka" (spec 7.5): a sheet per household, a part per member */
 .ready-to-apply {
 	grid-area: ready;
@@ -737,7 +733,10 @@ main.shared {
 .check-row {
 	/* Under the tick box's label; no indent once large text needs the width. */
 	--indent: clamp(0px, 100vw - 18rem, 1.75rem);
-	padding: 0.5rem 0;
+	/* The fold's own summary stands at the end of the tick box's row. */
+	--more: 4.25rem;
+	position: relative;
+	padding: 0.15rem 0;
 	border-bottom: 1px solid var(--color-border);
 }
 
@@ -755,7 +754,8 @@ main.shared {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.25rem 0.6rem;
+	gap: 0 0.6rem;
+	padding-right: var(--more);
 	min-height: 2.75rem;
 }
 
@@ -790,12 +790,31 @@ main.shared {
 	font-weight: 400;
 }
 
+.check-noted {
+	margin: -0.35rem 0 0.35rem var(--indent);
+	overflow-wrap: anywhere;
+}
+
 .check-hint {
-	margin: 0 0 0 var(--indent);
+	margin: 0 0 0.35rem;
+	max-width: 38rem;
 }
 
 .check-more {
 	margin-left: var(--indent);
+}
+
+.check-more > summary {
+	position: absolute;
+	top: 0.15rem;
+	right: 0;
+	justify-content: flex-end;
+	min-width: var(--more);
+}
+
+.ready-count {
+	color: var(--color-muted);
+	font-variant-numeric: tabular-nums;
 }
 
 .check-more > summary,

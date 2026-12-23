@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-23 — Improved — Ekonomi är kortare och tydligare
+
+Checklistan på Om er får plats på en rad per papper, och Ansökan säger vad som saknas i underlaget och var ni fyller i det.
+
+Sparas inte en ändring säger appen det längst ner på skärmen, där du är, och du kan försöka igen. En ny mall som du inte har lagt till finns kvar när du kommer tillbaka, och fält som adress och hyra sätter du in med en knapp. Anställningsintyg står bara som Behövs inte nu när appen vet att det stämmer. Er presentation skriver ni nu direkt ovanför underlaget, och det ni skickar heter underlag överallt.
+
+Spec: 7.5, 7.6. Page: /finances.
+
 ## 2026-12-23 — Improved — Ekonomi följer hur det går till att hyra
 
 Checklistan Redo att söka säger nu vilka papper hyresvärdar brukar vilja se, även för pensionärer, studerande och egna företagare.

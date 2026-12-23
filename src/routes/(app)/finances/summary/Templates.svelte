@@ -1,22 +1,45 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
+	import { formText } from '#lib/form.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
-	import { confirmed } from '#lib/optimistic/optimistic.svelte.ts';
+	import { confirmed, kept as keepPage } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		defaultTemplate,
 		PLACEHOLDERS,
 		TEMPLATE_LIMITS,
+		unknownFields,
+		withField,
 		type Placeholder,
 		type TemplateErrors,
 		type TemplateProblem
 	} from '#lib/messages.ts';
+	import {
+		parseTemplateDraft,
+		templateDraft,
+		templateDraftKey,
+		type TemplateFields
+	} from '#lib/template-draft.ts';
 	import type { ActionData, PageData } from './$types';
 
 	/** The household's message templates (spec 7.6), a part of the Ansökan page. */
-	let { templates, form }: { templates: PageData['templates']; form: ActionData } = $props();
+	let {
+		templates,
+		form,
+		userId
+	}: { templates: PageData['templates']; form: ActionData; userId: string } = $props();
+
+	/** The fields' names on the buttons that put them in a text. */
+	const fieldName: Record<Placeholder, () => string> = {
+		address: m.templates_put_address,
+		rent: m.templates_put_rent,
+		landlord: m.templates_put_landlord,
+		move_in: m.templates_put_move_in,
+		our_names: m.templates_put_our_names,
+		summary_link: m.templates_put_summary_link
+	};
 
 	const fieldHelp: Record<Placeholder, () => string> = {
 		address: () => m.templates_field_address(),
@@ -36,20 +59,84 @@
 	// A saved template saves as each field is left; a new one is added with its button.
 	/** True while the new template is being added; its button waits for the answer. */
 	let adding = $state(false);
-	const addTemplate: SubmitFunction = () => {
+	const addTemplate: SubmitFunction = async (input) => {
 		adding = true;
-		return async ({ update }) => {
-			await update({ reset: true });
+		const answered = await keepPage()(input);
+		return async (answer) => {
+			if (answer.result.type === 'success') {
+				draft = null;
+				forget();
+			}
+			await answered?.(answer);
+			// The emptied form's texts, for the note about unknown fields.
+			if (answer.result.type === 'success') written = {};
 			adding = false;
 		};
 	};
+
+	// A new template not added yet stays on this device, so leaving the page loses nothing.
+	let draft = $state.raw<TemplateFields | null>(null);
+	function forget() {
+		try {
+			localStorage.removeItem(templateDraftKey(userId));
+		} catch {
+			// Storage off: nothing was kept.
+		}
+	}
+	/** The buttons need JavaScript. */
+	let ready = $state(false);
+	onMount(() => {
+		ready = true;
+		// What came back from a post is newer.
+		if (form && 'templateValues' in form) return;
+		try {
+			draft = parseTemplateDraft(localStorage.getItem(templateDraftKey(userId)), Date.now());
+		} catch {
+			// Storage off: nothing was kept.
+		}
+	});
+	function keep(event: Event) {
+		const values = new FormData(event.currentTarget as HTMLFormElement);
+		const now = {
+			name: formText(values, 'name'),
+			body_sv: formText(values, 'body_sv'),
+			body_en: formText(values, 'body_en')
+		};
+		const raw = templateDraft(now, startFields, Date.now());
+		try {
+			if (raw) localStorage.setItem(templateDraftKey(userId), raw);
+			else forget();
+		} catch {
+			// Storage off or full: the page still holds the text.
+		}
+	}
+
+	/** Each text as it stands in its box, once it has been written in. */
+	let written = $state<Record<string, string>>({});
+
+	/** Puts a field in a text where the cursor is, or last in a text not touched yet. */
+	const touched = new WeakSet<HTMLTextAreaElement>();
+	async function put(id: string, field: Placeholder) {
+		const box = document.getElementById(id) as HTMLTextAreaElement;
+		const at = touched.has(box) ? [box.selectionStart, box.selectionEnd] : [];
+		const end = box.value.length;
+		const { text, cursor } = withField(box.value, field, at[0] ?? end, at[1] ?? end);
+		if (text.length > TEMPLATE_LIMITS.body) return;
+		box.value = text;
+		// Kept or saved like a typed change.
+		box.dispatchEvent(new Event('input', { bubbles: true }));
+		box.dispatchEvent(new Event('change', { bubbles: true }));
+		await tick();
+		box.focus();
+		box.setSelectionRange(cursor, cursor);
+	}
 
 	// Not reactive on purpose: each Autosave holds its own state, and the map only finds it.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const saves = new Map<string, Autosave>();
 	function saveFor(id: string): Autosave {
 		let save = saves.get(id);
-		if (!save) saves.set(id, (save = new Autosave()));
+		if (!save) saves.set(id, (save = new Autosave({ slip: true })));
 		return save;
 	}
 
@@ -96,11 +183,12 @@
 	const starter = defaultTemplate();
 	const blank: Fields = { name: '', body_sv: '', body_en: '' };
 	// The first template starts from the standard message, so there is something to adapt.
-	let newFields = $derived(
+	let startFields = $derived(
 		templates.length === 0
 			? { name: '', body_sv: starter.body_sv ?? '', body_en: starter.body_en ?? '' }
 			: blank
 	);
+	let newFields = $derived(draft ?? startFields);
 </script>
 
 {#snippet templateForm(key: string, stored: Fields)}
@@ -112,6 +200,7 @@
 		method="POST"
 		action={isNew ? '?/addTemplate' : '?/saveTemplate'}
 		novalidate={!isNew}
+		oninput={isNew ? keep : undefined}
 		use:enhance={save ? save.submit : addTemplate}
 		{@attach (node: HTMLFormElement) => save?.form(node)}
 	>
@@ -131,17 +220,49 @@
 			<p class="error" role="alert" id="name-error-{key}">{problemText(errors.name)}</p>
 		{/if}
 		{#each ['body_sv', 'body_en'] as const as field (field)}
-			<label>
+			{@const id = `${field}-${key}`}
+			{@const unknown = unknownFields(written[id] ?? values[field])}
+			<label for={id}>
 				{field === 'body_sv' ? m.template_body_sv_label() : m.template_body_en_label()}
 				<textarea
+					{id}
+					onfocus={(event) => touched.add(event.currentTarget)}
+					oninput={(event) => (written[id] = event.currentTarget.value)}
 					name={field}
 					rows="9"
 					maxlength={TEMPLATE_LIMITS.body}
 					lang={field === 'body_sv' ? 'sv' : 'en'}
 					aria-invalid={errors[field] || errors.body ? true : undefined}
-					aria-describedby={errors[field] ? `${field}-error-${key}` : undefined}
+					aria-describedby={[
+						errors[field] ? `${field}-error-${key}` : null,
+						unknown.length > 0 ? `unknown-${id}` : null
+					]
+						.filter(Boolean)
+						.join(' ') || undefined}
 					defaultValue={values[field]}></textarea>
 			</label>
+			<!-- With JavaScript only; without it the names in the list above can be typed. -->
+			{#if ready}
+				<div class="put" role="group" aria-label={m.templates_put_label()}>
+					{#each PLACEHOLDERS as name (name)}
+						<!-- The text keeps the cursor while a button is pressed. -->
+						<button
+							type="button"
+							class="chip"
+							aria-controls={id}
+							onmousedown={(event) => event.preventDefault()}
+							onclick={() => put(id, name)}
+						>
+							+ {fieldName[name]()}
+						</button>
+					{/each}
+				</div>
+			{/if}
+			{#if unknown.length > 0}
+				<p class="small unknown" id="unknown-{id}">
+					{m.templates_unknown({ fields: unknown.map((name) => `{${name}}`).join(', ') })}
+				</p>
+			{/if}
 			{#if errors[field]}
 				<p class="error" role="alert" id="{field}-error-{key}">{problemText(errors[field])}</p>
 			{/if}
@@ -158,7 +279,7 @@
 				{#if form && 'templateFailed' in form && form.templateFailed && form.template === key}
 					<p class="error" role="alert">{m.error_generic()}</p>
 				{/if}
-				<button type="submit" disabled={adding}>
+				<button type="submit" class="secondary" disabled={adding}>
 					{adding ? m.template_saving() : m.template_add()}
 				</button>
 			{/if}
@@ -175,7 +296,7 @@
 		<dl>
 			{#each PLACEHOLDERS as name (name)}
 				<dt><code>{`{${name}}`}</code></dt>
-				<dd>{fieldHelp[name]()}</dd>
+				<dd><strong>{fieldName[name]()}.</strong> {fieldHelp[name]()}</dd>
 			{/each}
 		</dl>
 		<p class="muted small">{m.templates_fields_missing()}</p>
@@ -200,7 +321,7 @@
 				<form
 					method="POST"
 					action="?/removeTemplate"
-					use:enhance={confirmed(() => m.template_remove_confirm())}
+					use:enhance={confirmed(() => m.template_remove_confirm({ name: template.name }))}
 					class="inline"
 				>
 					<input type="hidden" name="id" value={template.id} />
@@ -213,6 +334,7 @@
 	<section class="card">
 		<h3>{m.template_add_title()}</h3>
 		{#if templates.length === 0}<p class="muted">{m.templates_none()}</p>{/if}
+		{#if draft}<p class="muted small">{m.template_draft_kept()}</p>{/if}
 		{@render templateForm('new', newFields)}
 	</section>
 </section>
@@ -264,6 +386,22 @@
 		.fields dd {
 			margin-bottom: 0.5rem;
 		}
+	}
+
+	.put {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin-top: -0.25rem;
+	}
+
+	.put .chip {
+		min-height: 2.75rem;
+	}
+
+	.unknown {
+		margin: 0;
+		color: var(--color-error);
 	}
 
 	.actions {

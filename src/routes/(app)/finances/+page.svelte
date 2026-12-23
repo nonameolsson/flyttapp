@@ -65,7 +65,7 @@
 		if (!target || !member) return;
 		picked = member.id;
 		await tick();
-		const field = target instanceof HTMLInputElement;
+		const field = target instanceof HTMLInputElement || target instanceof HTMLSelectElement;
 		target.scrollIntoView({ block: field ? 'center' : 'start' });
 		if (field) target.focus({ preventScroll: true });
 	}
@@ -77,7 +77,7 @@
 	const saves = new Map<string, Autosave>();
 	function saveFor(key: string): Autosave {
 		let save = saves.get(key);
-		if (!save) saves.set(key, (save = new Autosave()));
+		if (!save) saves.set(key, (save = new Autosave({ slip: true })));
 		return save;
 	}
 	const sizeSave = saveFor('size');

@@ -72,7 +72,7 @@
 	const saves = new Map<string, Autosave>();
 	function saveFor(key: string): Autosave {
 		let save = saves.get(key);
-		if (!save) saves.set(key, (save = new Autosave()));
+		if (!save) saves.set(key, (save = new Autosave({ slip: true })));
 		return save;
 	}
 
@@ -121,6 +121,7 @@
 	{@const save = saveFor(key)}
 	{@const problem = problemText(save)}
 	{@const state = stateText(entry)}
+	{@const noted = [entry.check?.ready_on, entry.check?.note].filter(Boolean).join(' · ')}
 	<li class="check-row" data-state={entry.state}>
 		<form
 			method="POST"
@@ -140,7 +141,7 @@
 						name="ready"
 						checked={entry.check?.ready || entry.derived}
 						disabled={entry.derived && !entry.check?.ready}
-						aria-describedby={entry.state === 'ready' ? undefined : `hint-${key}`}
+						aria-describedby="hint-{key}"
 					/>
 					<span class="check-name">{applicationItemLabel(entry.item, locale)}</span>
 				</label>
@@ -149,16 +150,15 @@
 				{/if}
 				<SaveState {save} idle="" />
 			</div>
-			<!-- Where to get it, until it is ready. -->
-			{#if entry.state !== 'ready'}
-				<p class="muted small check-hint" id="hint-{key}">{hintText(memberId, entry.item)}</p>
-			{/if}
+			{#if noted}<p class="muted small check-noted">{noted}</p>{/if}
+			<!-- Where to get it, and its date and note: one tap away, so the list stays short. -->
 			<details class="check-more" open={stayOpen(key, Boolean(problem))}>
 				<summary class="small">
-					{entry.check?.ready_on || entry.check?.note
-						? [entry.check.ready_on, entry.check.note].filter(Boolean).join(' · ')
-						: m.application_more()}
+					{m.application_row_more()}<span class="visually-hidden">
+						: {applicationItemLabel(entry.item, locale)}
+					</span>
 				</summary>
+				<p class="muted small check-hint" id="hint-{key}">{hintText(memberId, entry.item)}</p>
 				<div class="pair">
 					<div class="field">
 						<label for="d-{key}">{m.application_ready_on()}</label>
@@ -208,7 +208,14 @@
 			{@const missing = gaps.get(member.userId) ?? []}
 			{@const optional = member.items.filter((entry) => entry.optional)}
 			<div class="part ready-member">
-				<h3 class:email={!person.display_name}>{nameOf(person)}</h3>
+				<div class="part-head">
+					<h3 class:email={!person.display_name}>{nameOf(person)}</h3>
+					{#if readiness.members.length > 1}
+						<span class="small ready-count">
+							{m.application_count({ done: member.done, total: member.total })}
+						</span>
+					{/if}
+				</div>
 				{#if missing.length > 0}
 					<p class="small ready-gaps">
 						<a href="#member-{member.userId}" onclick={() => onpick(member.userId)}>
