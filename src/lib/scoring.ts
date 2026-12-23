@@ -1,3 +1,4 @@
+import { lettingOf } from '#lib/letting.ts';
 import type { AreaCenter } from '#lib/area.ts';
 import { detectCondition, type Condition } from '#lib/listings/text.ts';
 import type { Listing, ListingSource, UserPreferences } from '#lib/supabase/database.types.ts';
@@ -43,6 +44,8 @@ export type FactorScore = {
 	 * is then a neutral 0.5 that says nothing about the listing.
 	 */
 	unused: boolean;
+	/** Left out of the sum altogether: freshness for a home let by queue time. */
+	leftOut?: boolean;
 };
 
 export type ScoredListing = {
@@ -99,7 +102,7 @@ export type ScoringListing = Pick<
 	| 'first_seen_at'
 > & {
 	description?: string | null;
-	sources?: Pick<ListingSource, 'posted_at'>[];
+	sources?: Pick<ListingSource, 'source' | 'posted_at'>[];
 	/**
 	 * The described condition: the AI rating's value from 0 to 1 (issue #18) or
 	 * what the keywords said, null when neither says; when absent the keywords
@@ -309,20 +312,27 @@ export function scoreListing(
 		commute: prefs.weight_commute ?? 0
 	};
 
+	// Let by queue time, how new the ad is decides nothing (spec 6): freshness
+	// is left out of the sum, which a neutral value would not do.
+	const byQueue = lettingOf(listing) === 'queue';
+
 	const factors: FactorScore[] = FACTORS.map((factor) => {
 		const { value, missing, noWish } = raw[factor];
+		const leftOut = factor === 'freshness' && byQueue;
 		return {
 			factor,
 			value: value ?? NEUTRAL,
 			weight: weights[factor],
 			missing: missing ?? value === null,
 			...(factor === 'commute' && waiting > 0 ? { waiting } : {}),
-			unused: weights[factor] === 0 || Boolean(noWish)
+			...(leftOut ? { leftOut } : {}),
+			unused: weights[factor] === 0 || Boolean(noWish) || leftOut
 		};
 	});
 
-	const totalWeight = factors.reduce((sum, f) => sum + f.weight, 0);
-	const weighted = factors.reduce((sum, f) => sum + f.weight * f.value, 0);
+	const counted = factors.filter((f) => !f.leftOut);
+	const totalWeight = counted.reduce((sum, f) => sum + f.weight, 0);
+	const weighted = counted.reduce((sum, f) => sum + f.weight * f.value, 0);
 	const score = totalWeight === 0 ? 50 : Math.round((100 * weighted) / totalWeight);
 
 	let hidden: ScoredListing['hidden'] = null;

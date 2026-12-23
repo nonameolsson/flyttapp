@@ -5,6 +5,17 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatQueueMonth } from '#lib/queues.ts';
+	import { lettingOf } from '#lib/letting.ts';
+	import {
+		application as latestApplication,
+		askedKey,
+		interestAd,
+		longestWaiting,
+		throughBoplats
+	} from '#lib/listings/queue-apply.ts';
+	import { isLandlordSource } from '#lib/landlords.ts';
+	import QueueAsk from './QueueAsk.svelte';
+	import QueuePlace from './QueuePlace.svelte';
 	import {
 		contractLabel,
 		factorHint,
@@ -44,6 +55,7 @@
 		lastDayChanges,
 		listingChanges,
 		setHidden,
+		setQueuePlace,
 		setStatus,
 		statusStep,
 		undoStatus,
@@ -542,16 +554,88 @@
 	let tagStamp = $derived(applying ? stamp : null);
 	/** You saved it: the stamp stands where the button was, so the tag keeps its height. */
 	let savedByYou = $derived(status === 'saved' && current.status?.changed_by === data.userId);
-	/** The tag's main step: the letter, then the landlord's reply, then nothing left to send. */
+	/** Why how new the ad is does not count, with the last day to register. */
+	let queueFreshness = $derived(
+		[
+			m.queue_left_out_freshness(),
+			listing.closes_at
+				? m.queue_left_out_last_day({ date: shortDate(listing.closes_at) })
+				: null
+		]
+			.filter(Boolean)
+			.join(' ')
+	);
+	/** Let by queue time: interest is registered at the landlord's, not written about. */
+	let byQueue = $derived(lettingOf(listing) === 'queue');
+	let interest = $derived(byQueue ? interestAd(listing.sources) : null);
+	/** The tag's main step: the letter (for a queue home, registering), then the landlord's
+	    reply, then nothing left to send. */
 	let mainStep = $derived(
 		applying
-			? 'write'
+			? interest
+				? 'register'
+				: 'write'
 			: ['applied', 'viewing_booked', 'offered'].includes(status)
 				? data.replyAvailable
 					? 'reply'
-					: 'write'
+					: interest
+						? null
+						: 'write'
 				: null
 	);
+
+	// Sent off to register: the question waits here for when they come back, also
+	// if the phone has let the page go in between.
+	let asked = $state(false);
+	let askBox = $state<HTMLDivElement>();
+	$effect(() => {
+		const key = askedKey(listing.id);
+		asked = readAsked(key);
+	});
+	function readAsked(key: string): boolean {
+		try {
+			return localStorage.getItem(key) !== null;
+		} catch {
+			return false;
+		}
+	}
+	function setAsked(value: boolean, id = listing.id) {
+		if (id === listing.id) asked = value;
+		try {
+			if (value) localStorage.setItem(askedKey(id), '1');
+			else localStorage.removeItem(askedKey(id));
+		} catch {
+			// Without storage the question lasts as long as the page.
+		}
+	}
+	function registering() {
+		setAsked(true);
+		void tick().then(() => askBox?.scrollIntoView({ block: 'nearest' }));
+	}
+	const answerAsked: SubmitFunction = (input) => {
+		if (sameTap()) return input.cancel();
+		const id = listing.id;
+		return statusSubmit('tag', { onsaved: () => setAsked(false, id) })(input);
+	};
+
+	/** The household's queues with this landlord: who has waited longest, or that no one is in it. */
+	let longest = $derived(longestWaiting(data.queues));
+	let queueLandlord = $derived(
+		listing.sources.map((s) => s.source).find(isLandlordSource) ?? null
+	);
+
+	/** Whose queue place the application used (spec 7.14). */
+	let applied = $derived(applying ? null : latestApplication(current.history));
+	const queuePlaceSubmit =
+		(member: string | null): SubmitFunction =>
+		(input) => {
+			const id = String(input.formData.get('id'));
+			return listingChanges.submit({
+				key: [listing.id, `queue-place:${listing.id}`],
+				change: () => setQueuePlace(id, member),
+				failed: failedText()
+			})(input);
+		};
 	function toMainStep() {
 		if (mainStep === 'reply') void replyFold?.show('#reply-text');
 		else void messageFold?.show();
@@ -646,7 +730,11 @@
 	 */
 	function statusSubmit(
 		from: 'tag' | 'steps',
-		hooks: { onstart?: () => void; onfailed?: (picked: ListingStatusName) => void } = {},
+		hooks: {
+			onstart?: () => void;
+			onsaved?: () => void;
+			onfailed?: (picked: ListingStatusName) => void;
+		} = {},
 		follow?: SubmitFunction
 	): SubmitFunction {
 		return (input) => {
@@ -667,6 +755,7 @@
 				onsaved: (saved) => {
 					const undo = saved?.undo as { id: string } | undefined;
 					if (step) step.savedId = undo?.id ?? null;
+					hooks.onsaved?.();
 				},
 				onfailed: () => {
 					if (undoable?.step === step) notice = null;
@@ -1156,6 +1245,20 @@
 					{#if form?.statusSaved}<p class="success" role="status">{m.status_saved_ok()}</p>{/if}
 					{#if form?.statusError}<p class="error" role="alert">{m.status_invalid()}</p>{/if}
 				</form>
+
+				{#if applied && Object.keys(data.members).length > 1 && (byQueue || applied.queue_place_of)}
+					{#key applied.id}
+						{#if !applied.id.startsWith('unsaved-')}
+							<QueuePlace
+								changeId={applied.id}
+								place={applied.queue_place_of ?? null}
+								userId={data.userId}
+								members={data.members}
+								submit={queuePlaceSubmit}
+							/>
+						{/if}
+					{/key}
+				{/if}
 
 				{#if current.status?.status === 'viewing_booked' && current.status.viewing_at}
 					<p class="small">
@@ -1658,7 +1761,8 @@
 												preferences: data.preferences,
 												commute,
 												postedAt
-											}) ?? factorHint[factor.factor]()}
+											}) ??
+												(factor.leftOut ? queueFreshness : factorHint[factor.factor]())}
 										</span>
 									</span>
 									<span class="breakdown-value">
@@ -1755,7 +1859,17 @@
 								</button>
 							</form>
 						{/if}
-						{#if mainStep}
+						{#if mainStep === 'register' && interest}
+							<a
+								class="button write-button register"
+								href={interest.url}
+								target="_blank"
+								rel="noopener noreferrer external"
+								onclick={registering}
+							>
+								{m.queue_apply_register()}
+							</a>
+						{:else if mainStep}
 							<button
 								type="button"
 								class="write-button"
@@ -1766,6 +1880,21 @@
 							</button>
 						{/if}
 					</div>
+					{#if mainStep === 'register'}
+						{#if throughBoplats(listing.sources)}
+							<p class="muted small boplats">{m.queue_apply_boplats()}</p>
+						{/if}
+						{#if asked}
+							<div bind:this={askBox}>
+								<QueueAsk
+									userId={data.userId}
+									members={data.members}
+									submit={answerAsked}
+									onskip={() => setAsked(false)}
+								/>
+							</div>
+						{/if}
+					{/if}
 					{#if form?.hideError}
 						<p class="error" role="alert">{m.error_generic()}</p>
 					{/if}
@@ -1789,7 +1918,7 @@
 				</div>
 				{#each data.queues as queue (queue.id)}
 					{@const params = {
-						queue: sourceText(queue.landlord_id ?? ''),
+						queue: queue.landlord_id ? sourceText(queue.landlord_id) : (queue.name ?? ''),
 						month: formatQueueMonth(queue.joined_on, getLocale())
 					}}
 					<p class="queue-line small">
@@ -1800,6 +1929,25 @@
 						</a>
 					</p>
 				{/each}
+				{#if byQueue}
+					{#if longest}
+						<p class="queue-line small">
+							<strong>
+								{longest === data.userId
+									? m.queue_longest_you()
+									: m.queue_longest_member({ name: data.members[longest] ?? '' })}
+							</strong>
+						</p>
+					{:else if applying && data.queues.length === 0 && queueLandlord}
+						{@const params = { queue: sourceText(queueLandlord) }}
+						<p class="queue-line small">
+							{Object.keys(data.members).length > 1
+								? m.queue_nobody_household(params)
+								: m.queue_nobody_alone(params)}
+							<a class="tap" href={resolve('/(app)/search/queues')}>{m.queue_add_link()}</a>
+						</p>
+					{/if}
+				{/if}
 			</div>
 		</div>
 	</div>
@@ -2246,7 +2394,17 @@
 				</button>
 			</form>
 		{/if}
-		{#if mainStep}
+		{#if mainStep === 'register' && interest}
+			<a
+				class="button write"
+				href={interest.url}
+				target="_blank"
+				rel="noopener noreferrer external"
+				onclick={registering}
+			>
+				{m.queue_apply_register()}
+			</a>
+		{:else if mainStep}
 			<button
 				type="button"
 				class="write"
@@ -2854,6 +3012,18 @@
 			margin-top: 0;
 			padding-inline: 1rem;
 		}
+	}
+
+	a.register {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		justify-self: stretch;
+		text-align: center;
+	}
+
+	.boplats {
+		margin: 0.35rem 0 0;
 	}
 
 	.coupon-foot .error {

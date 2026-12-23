@@ -1,4 +1,5 @@
 import { Optimistic } from '#lib/optimistic/optimistic.svelte.ts';
+import type { StatusInput } from '#lib/listings/status.ts';
 import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 
 /**
@@ -14,6 +15,8 @@ type StatusRow = {
 	viewing_at: string | null;
 	changed_by: string | null;
 	changed_at: string;
+	/** Whose queue place an application used (spec 7.14). */
+	queue_place_of?: string | null;
 };
 
 export type ListingState = {
@@ -38,7 +41,7 @@ export type StatusStep = {
 let count = 0;
 
 export function statusStep(
-	change: { status: ListingStatusName; viewing_at: string | null },
+	change: StatusInput,
 	by: string | null
 ): StatusStep {
 	return {
@@ -72,6 +75,19 @@ export function undoStatus(
 		...state,
 		status: before,
 		history: state.history.filter((row) => !isStep(row, step))
+	});
+}
+
+/** Corrects whose queue place the application `id` used (spec 7.14). */
+export function setQueuePlace(
+	id: string,
+	member: string | null
+): (state: ListingState) => ListingState {
+	const fix = (row: StatusRow) => (row.id === id ? { ...row, queue_place_of: member } : row);
+	return (state) => ({
+		...state,
+		status: state.status && fix(state.status),
+		history: state.history.map(fix)
 	});
 }
 

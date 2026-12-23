@@ -127,13 +127,19 @@ export function instantToLocal(iso: string, timeZone: string): string {
 	return wall.toISOString().slice(0, 16);
 }
 
+export type StatusInput = {
+	status: ListingStatusName;
+	viewing_at: string | null;
+	/** Whose queue place an application used (spec 7.14). */
+	queue_place_of?: string;
+};
+
 /** A status change from the status form, or null when it is not valid. */
-export function parseStatusForm(
-	form: FormData,
-	timeZone: string
-): { status: ListingStatusName; viewing_at: string | null } | null {
+export function parseStatusForm(form: FormData, timeZone: string): StatusInput | null {
 	const status = formText(form, 'status') as ListingStatusName;
 	if (!STATUSES.includes(status)) return null;
+	const place = status === 'applied' ? formText(form, 'queue_place_of') : '';
+	if (place) return { status, viewing_at: null, queue_place_of: place };
 	if (status !== 'viewing_booked') return { status, viewing_at: null };
 
 	const viewing = formText(form, 'viewing_at');

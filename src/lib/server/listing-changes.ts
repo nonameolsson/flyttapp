@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database, ListingStatusName } from '#lib/supabase/database.types.ts';
+import type { StatusInput } from '#lib/listings/status.ts';
+import type { Database } from '#lib/supabase/database.types.ts';
 
 /**
  * Saving a listing's status and notes (spec 7.3), shared by the listing page,
@@ -14,7 +15,7 @@ type Client = SupabaseClient<Database>;
 export async function saveStatus(
 	supabase: Client,
 	listingId: string,
-	change: { status: ListingStatusName; viewing_at: string | null }
+	change: StatusInput
 ): Promise<string | null> {
 	const { data, error } = await supabase
 		.from('listing_status')

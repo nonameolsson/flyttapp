@@ -308,6 +308,9 @@
 					</span>
 				</li>
 			{/each}
+			{#if result.factors.some((factor) => factor.leftOut)}
+				<li class="breakdown-note">{m.queue_left_out_freshness()}</li>
+			{/if}
 			<!-- What the stamp and the monthly cost mean, where a phone can read it too. -->
 			{#if stamp === 'strong_match'}
 				<li class="breakdown-note">

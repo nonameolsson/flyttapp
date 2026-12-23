@@ -1264,6 +1264,14 @@ a {
 		flex: 1;
 	}
 
+	.listing-dock a.write {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		margin: 0;
+		text-align: center;
+	}
+
 	:root:has(main :is(textarea, select, input:not([type='checkbox'], [type='radio'])):focus)
 		.listing-dock {
 		display: none;
