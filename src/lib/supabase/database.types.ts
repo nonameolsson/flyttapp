@@ -516,6 +516,8 @@ export type Database = {
 					municipality: string | null;
 					/** The position is looked up from the address, not stated by a source (spec 7.8). */
 					position_looked_up: boolean;
+					/** When a member removed the looked-up position (spec 7.8). */
+					position_rejected_at: string | null;
 				};
 				Insert: ListingFields & { created_by: string };
 				/** The mark goes with a day corrected by hand, on homes entered by hand only. */
@@ -1582,6 +1584,11 @@ export type Database = {
 			/** Sets or clears the way a home's balcony or windows face (spec 7.18). */
 			set_listing_facing: {
 				Args: { p_listing: string; p_facing: Facing | null };
+				Returns: undefined;
+			};
+			/** Removes a home's looked-up position, or takes it back (spec 7.8). */
+			set_listing_position_rejected: {
+				Args: { p_listing: string; p_rejected: boolean };
 				Returns: undefined;
 			};
 			/** Takes back the caller's own latest status change, within ten minutes (spec 7.3). */

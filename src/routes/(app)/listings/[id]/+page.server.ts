@@ -536,6 +536,20 @@ export const actions: Actions = {
 		return { facingSaved: true };
 	},
 
+	/** Removes a wrong looked-up position, or takes it back (spec 7.8), for the household. */
+	position: async ({ request, locals, params }) => {
+		const rejected = formText(await request.formData(), 'rejected') === '1';
+		const { error: saveError } = await locals.supabase.rpc('set_listing_position_rejected', {
+			p_listing: params.id,
+			p_rejected: rejected
+		});
+		if (saveError) {
+			console.error('Saving the position failed', saveError.code, saveError.message);
+			return fail(500, { positionError: true });
+		}
+		return { positionSaved: true };
+	},
+
 	/** The member's own rating after a viewing (spec 7.15), saved over any earlier one. */
 	rate: async ({ request, locals, params }) => {
 		const parsed = parseRatingForm(await request.formData());

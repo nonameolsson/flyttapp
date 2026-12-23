@@ -50,6 +50,7 @@
 	import {
 		lastDayChanges,
 		listingChanges,
+		positionChanges,
 		setHidden,
 		setStatus,
 		statusStep,
@@ -155,7 +156,13 @@
 	// left them: a change shows at the tap, before the server has answered.
 	let listing = $derived({
 		...data.listing,
-		closes_at: lastDayChanges.over(data.listing.id, data.listing.closes_at)
+		closes_at: lastDayChanges.over(data.listing.id, data.listing.closes_at),
+		...positionChanges.over(data.listing.id, {
+			lat: data.listing.lat,
+			lng: data.listing.lng,
+			position_looked_up: data.listing.position_looked_up,
+			position_rejected_at: data.listing.position_rejected_at
+		})
 	});
 	let ratings = $derived(ratingChanges.over(data.listing.id, data.ratings));
 	let current = $derived(
@@ -259,9 +266,12 @@
 		);
 		return () => (left = true);
 	});
-	let commute = $derived(
-		commuteStops(found?.id === listing.id ? found.rows : data.travelNow, data.preferences)
-	);
+	// A home without a position has no trip, also before the server has said so.
+	let travelRows = $derived.by(() => {
+		const rows = found?.id === listing.id ? found.rows : data.travelNow;
+		return listing.lat === null ? rows.map((row): TravelRow => ({ ...row, minutes: {} })) : rows;
+	});
+	let commute = $derived(commuteStops(travelRows, data.preferences));
 	/** The commute on the key tag, once the member lets it count (spec 6). */
 	let commuteLine = $derived(
 		data.preferences.weight_commute > 0
@@ -270,7 +280,7 @@
 	);
 	/** Under Travel times: the trips the tag leaves out, or where to when it has them all. */
 	let travelAnswer = $derived.by(() => {
-		const rows = found?.id === listing.id ? found.rows : data.travelNow;
+		const rows = travelRows;
 		if (rows.length === 0) return m.travel_no_places();
 		const onTag = commuteLine ? longestStops(commute, 2) : [];
 		const left = rows.filter((row) => !onTag.some((stop) => stop.name === row.place.name));
@@ -848,6 +858,79 @@
 			})(input);
 			void refocus(() => document.querySelector<HTMLElement>('.photo-hide button'));
 			return answer;
+		};
+	}
+
+	/** Where the home was before its position was removed, so it is back at the tap. */
+	let removedPosition: { id: string; lat: number; lng: number } | undefined;
+	/** The home whose position is asked back without the browser knowing where it was. */
+	let restoring = $state('');
+	/** What a screen reader hears about the position, and of which home. */
+	let positionSaid = $state.raw({ id: '', text: '' });
+	/** The button that takes the keyboard when it is next shown; the pressed one is gone. */
+	let positionFocus: 'remove' | 'restore' | undefined;
+
+	function takesFocus(button: 'remove' | 'restore') {
+		return (node: HTMLButtonElement) => {
+			if (positionFocus !== button) return;
+			if (document.activeElement && document.activeElement !== document.body) return;
+			positionFocus = undefined;
+			node.focus({ preventScroll: true });
+			node.scrollIntoView({ block: 'nearest' });
+		};
+	}
+
+	/** "Wrong position" and its undo (spec 7.8). */
+	function positionSubmit(remove: boolean): SubmitFunction {
+		return (input) => {
+			const id = data.listing.id;
+			if (sameTap() || (!remove && restoring === id)) return input.cancel();
+			const { lat, lng } = listing;
+			if (remove && lat !== null && lng !== null) removedPosition = { id, lat, lng };
+			const before = removedPosition?.id === id ? removedPosition : undefined;
+			const say = (text: string) => (positionSaid = { id, text });
+			return positionChanges.submit({
+				key: id,
+				change: () => (position) => {
+					if (remove) {
+						return {
+							lat: null,
+							lng: null,
+							position_looked_up: false,
+							position_rejected_at: new Date().toISOString()
+						};
+					}
+					// Where it was is not known here: the page keeps saying it is removed
+					// until the server answers.
+					if (!before) return position;
+					return {
+						lat: before.lat,
+						lng: before.lng,
+						position_looked_up: true,
+						position_rejected_at: null
+					};
+				},
+				onstart: () => {
+					restoring = !remove && !before ? id : '';
+					positionFocus = remove ? 'restore' : 'remove';
+					say(
+						remove
+							? m.listing_position_removed_short()
+							: before
+								? m.listing_position_restored()
+								: m.listing_position_restoring()
+					);
+				},
+				onsaved: () => {
+					if (!remove) say(m.listing_position_restored());
+				},
+				onfailed: () => {
+					restoring = '';
+					positionFocus = remove ? 'remove' : 'restore';
+					say('');
+				},
+				failed: failedText()
+			})(input);
 		};
 	}
 
@@ -1847,6 +1930,9 @@
 								})}
 							</p>
 						{/if}
+						{#if listing.lat === null && listing.position_rejected_at}
+							<p class="small">{m.listing_missing_position_removed()}</p>
+						{/if}
 						<p class="muted small">{m.listing_score_explained()}</p>
 						<ul class="breakdown">
 							{#each result.factors as factor (factor.factor)}
@@ -2129,6 +2215,10 @@
 
 	<section class="group place" aria-labelledby="place-title">
 		<h2 id="place-title">{m.listing_group_place()}</h2>
+		<!-- On the page before anything changes, so that the change is announced. -->
+		<p class="visually-hidden" role="status">
+			{positionSaid.id === data.listing.id ? positionSaid.text : ''}
+		</p>
 		<div class="sheet">
 			{#snippet mapLink()}
 				{#if mapUrl}
@@ -2142,7 +2232,26 @@
 			{/snippet}
 			{#if listing.lat === null || listing.lng === null}
 				<div class="part">
-					<p class="muted small">{m.listing_no_position()}</p>
+					{#if listing.position_rejected_at}
+						<p class="muted small position-removed">
+							{restoring === data.listing.id
+								? m.listing_position_restoring()
+								: data.memberNames.length > 1
+									? m.listing_position_removed_both()
+									: m.listing_position_removed()}
+						</p>
+						<form method="POST" action="?/position" use:enhance={positionSubmit(false)}>
+							<button
+								class="link position-action"
+								aria-disabled={restoring === data.listing.id}
+								{@attach takesFocus('restore')}
+							>
+								{m.listing_position_restore()}
+							</button>
+						</form>
+					{:else}
+						<p class="muted small">{m.listing_no_position()}</p>
+					{/if}
 					{@render mapLink()}
 				</div>
 			{:else}
@@ -2192,6 +2301,12 @@
 					{#if listing.position_looked_up}
 						<p class="muted small position-note">{m.listing_position_from_address()}</p>
 						{@render mapLink()}
+						<form method="POST" action="?/position" use:enhance={positionSubmit(true)}>
+							<input type="hidden" name="rejected" value="1" />
+							<button class="link position-action" {@attach takesFocus('remove')}>
+								{m.listing_position_wrong()}
+							</button>
+						</form>
 					{/if}
 					{#if placesOutside.length > 0}
 						<p class="places-outside">
@@ -3658,6 +3773,23 @@
 	.position-note,
 	.places-outside {
 		margin: 0.4rem 0 0;
+	}
+
+	/* A whole row to tap, as the links below it. */
+	.position-action {
+		min-height: 2.75rem;
+		/* Below the top bar and above what floats at the bottom. */
+		scroll-margin-block: 5rem calc(var(--dock) + 1rem);
+	}
+
+	.position-action[aria-disabled='true'] {
+		opacity: 0.5;
+		cursor: default;
+	}
+
+	/* The card's own padding is the space above its first line. */
+	.position-removed {
+		margin-top: 0;
 	}
 
 	/* A licence line: there to be found, not to compete with the actions. */
