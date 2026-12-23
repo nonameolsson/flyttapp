@@ -547,7 +547,7 @@
 			{/snippet}
 			{#snippet keys()}
 				<!-- How it is let (spec 7.2): in the stub, which has room, so no tag grows. -->
-				<span class="stub-label stub-letting" id="letting-{listing.id}">
+				<span class="stub-label stub-letting">
 					{lettingShort[letting]()}
 				</span>
 				{#if listing.status === 'signed'}
