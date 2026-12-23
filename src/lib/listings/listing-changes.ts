@@ -28,6 +28,16 @@ export const listingChanges = new Optimistic<ListingState>();
 /** A listing's last application day (YYYY-MM-DD), by listing id. */
 export const lastDayChanges = new Optimistic<string | null>();
 
+/** A home's position, as a member removes a wrong looked-up one or takes it back (spec 7.8). */
+export type ListingPosition = {
+	lat: number | null;
+	lng: number | null;
+	position_looked_up: boolean;
+	position_rejected_at: string | null;
+};
+
+export const positionChanges = new Optimistic<ListingPosition>();
+
 /** One status change: its row until the server's is loaded, and what an undo goes back to. */
 export type StatusStep = {
 	row: StatusRow;

@@ -43,6 +43,7 @@
 	import {
 		lastDayChanges,
 		listingChanges,
+		positionChanges,
 		setHidden,
 		setStatus,
 		statusStep,
@@ -144,7 +145,13 @@
 	// left them: a change shows at the tap, before the server has answered.
 	let listing = $derived({
 		...data.listing,
-		closes_at: lastDayChanges.over(data.listing.id, data.listing.closes_at)
+		closes_at: lastDayChanges.over(data.listing.id, data.listing.closes_at),
+		...positionChanges.over(data.listing.id, {
+			lat: data.listing.lat,
+			lng: data.listing.lng,
+			position_looked_up: data.listing.position_looked_up,
+			position_rejected_at: data.listing.position_rejected_at
+		})
 	});
 	let ratings = $derived(ratingChanges.over(data.listing.id, data.ratings));
 	let current = $derived(
@@ -222,9 +229,12 @@
 		);
 		return () => (left = true);
 	});
-	let commute = $derived(
-		commuteStops(found?.id === listing.id ? found.rows : data.travelNow, data.preferences)
-	);
+	// A home without a position has no trip, also before the server has said so.
+	let travelRows = $derived.by(() => {
+		const rows = found?.id === listing.id ? found.rows : data.travelNow;
+		return listing.lat === null ? rows.map((row): TravelRow => ({ ...row, minutes: {} })) : rows;
+	});
+	let commute = $derived(commuteStops(travelRows, data.preferences));
 	/** The commute on the key tag, once the member lets it count (spec 6). */
 	let commuteLine = $derived(
 		data.preferences.weight_commute > 0
@@ -233,7 +243,7 @@
 	);
 	/** Under Travel times: the trips the tag leaves out, or where to when it has them all. */
 	let travelAnswer = $derived.by(() => {
-		const rows = found?.id === listing.id ? found.rows : data.travelNow;
+		const rows = travelRows;
 		if (rows.length === 0) return m.travel_no_places();
 		const onTag = commuteLine ? longestStops(commute, 2) : [];
 		const left = rows.filter((row) => !onTag.some((stop) => stop.name === row.place.name));
@@ -724,6 +734,46 @@
 				onfailed: () => (photoSave = 'failed')
 			})(input);
 			void refocus(() => document.querySelector<HTMLElement>('.photo-hide button'));
+			return answer;
+		};
+	}
+
+	/** Where the home was before its position was removed, so it is back at the tap. */
+	let removedPosition: { id: string; lat: number; lng: number } | undefined;
+	let removeButton: HTMLButtonElement | undefined = $state();
+	let restoreButton: HTMLButtonElement | undefined = $state();
+
+	/** "Wrong position" and its undo (spec 7.8). */
+	function positionSubmit(remove: boolean): SubmitFunction {
+		return (input) => {
+			if (sameTap()) return input.cancel();
+			const id = data.listing.id;
+			const { lat, lng } = listing;
+			if (remove && lat !== null && lng !== null) removedPosition = { id, lat, lng };
+			const before = removedPosition?.id === id ? removedPosition : undefined;
+			const answer = positionChanges.submit({
+				key: id,
+				change: () => (position) => {
+					if (remove) {
+						return {
+							lat: null,
+							lng: null,
+							position_looked_up: false,
+							position_rejected_at: new Date().toISOString()
+						};
+					}
+					return before
+						? {
+								lat: before.lat,
+								lng: before.lng,
+								position_looked_up: true,
+								position_rejected_at: null
+							}
+						: { ...position, position_rejected_at: null };
+				},
+				failed: failedText()
+			})(input);
+			void refocus(() => (remove ? restoreButton : removeButton));
 			return answer;
 		};
 	}
@@ -1904,7 +1954,16 @@
 			{/snippet}
 			{#if listing.lat === null || listing.lng === null}
 				<div class="part">
-					<p class="muted small">{m.listing_no_position()}</p>
+					{#if listing.position_rejected_at}
+						<p class="muted small">{m.listing_position_removed()}</p>
+						<form method="POST" action="?/position" use:enhance={positionSubmit(false)}>
+							<button class="link" bind:this={restoreButton}>
+								{m.listing_position_restore()}
+							</button>
+						</form>
+					{:else}
+						<p class="muted small">{m.listing_no_position()}</p>
+					{/if}
 					{@render mapLink()}
 				</div>
 			{:else}
@@ -1955,6 +2014,10 @@
 					</div>
 					{#if listing.position_looked_up}
 						<p class="muted small position-note">{m.listing_position_from_address()}</p>
+						<form method="POST" action="?/position" use:enhance={positionSubmit(true)}>
+							<input type="hidden" name="rejected" value="1" />
+							<button class="link" bind:this={removeButton}>{m.listing_position_wrong()}</button>
+						</form>
 						{@render mapLink()}
 					{/if}
 					{#if placesOutside.length > 0}

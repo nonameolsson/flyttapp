@@ -322,7 +322,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   found", with `save_geocoded_address()` (table `geocoded_address`, shared by
   all households). A trigger on `listing` puts a looked-up position back when
   a fetch writes none and sets `listing.position_looked_up`; a source's own
-  position always wins (`ingest_listings()`).
+  position always wins (`ingest_listings()`). A member can remove a wrong
+  looked-up one from a home (`listing.position_rejected_at`,
+  `set_listing_position_rejected()`, "Läget stämmer inte" on the listing page);
+  nothing is looked up for the home while the mark is set.
   `scripts/geocode/try-addresses.mjs` tries addresses with a key.
   A looked-up position is a guess: pass it to `autoHidden()` (it never hides a
   home), say `listing_position_short` where it counts, and give outside maps

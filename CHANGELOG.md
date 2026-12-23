@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-23 — Added — Ta bort ett läge som inte stämmer
+
+Har appen uppskattat en bostads läge från adressen och det hamnat fel kan du välja Läget stämmer inte under kartan på bostadens sida.
+
+Då försvinner läget, restiderna och Om området för den bostaden, och det uppskattas inte igen. Ångrar du dig väljer du Ta tillbaka läget. Ger källan senare ett eget läge används det.
+
+Spec: 5, 7.8.
+
 ## 2026-12-22 — Improved — Fler bostäder på kartan
 
 En bostad som kommer utan läge, oftast från Boio eller Stångåstaden, får nu ett läge som uppskattas från adressen.
