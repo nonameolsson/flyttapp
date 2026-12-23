@@ -340,9 +340,8 @@
 					value=""
 					checked={shown[field] === null}
 					onchange={() => pick(field, null)}
-					aria-label={m.rating_none()}
 				/>
-				<span aria-hidden="true">–</span>
+				<span>{m.rating_none_short()}</span>
 			</label>
 		</div>
 		{#if suggestion}
@@ -372,10 +371,24 @@
 		</div>
 	{/if}
 
+	{#if showForm && !mine}
+		<p class="muted small intro">{m.rating_intro()}</p>
+	{/if}
+
+	<!-- The easiest way in on a phone: in your own words, which can fill in the scale below. -->
+	<ImpressionField
+		{listingId}
+		{userId}
+		{aiAvailable}
+		bind:open={telling}
+		filledIn={suggestions.length}
+		ratingUnsaved={showForm && hasDraft}
+		onratings={suggest}
+		onshowrating={showRating}
+		headingLevel={headingLevel + 1}
+	/>
+
 	{#if showForm}
-		{#if !mine}
-			<p class="muted small intro">{m.rating_intro()}</p>
-		{/if}
 		{#if other && !other.revealed && otherName}
 			<p class="turn small" role="status">
 				<strong>{m.rating_other_rated({ name: otherName })}</strong>
@@ -402,9 +415,15 @@
 					name="comment"
 					rows="2"
 					maxlength={MAX_RATING_COMMENT}
+					aria-describedby={otherName ? 'rating-comment-seen' : undefined}
 					value={comment ?? (unsaved ?? mine)?.comment ?? ''}
 					oninput={(event) => (comment = event.currentTarget.value)}></textarea>
 			</label>
+			{#if otherName}
+				<p class="muted small comment-seen" id="rating-comment-seen">
+					{m.rating_comment_seen({ name: otherName })}
+				</p>
+			{/if}
 			<div class="actions">
 				<button type="submit">{m.rating_save()}</button>
 				{#if suggestions.length > 0}
@@ -511,19 +530,6 @@
 		</div>
 		{#if error}<p class="error" role="alert">{errorText[error]()}</p>{/if}
 	{/if}
-
-	<!-- The other way in: in your own words, which can fill in the scale above. -->
-	<ImpressionField
-		{listingId}
-		{userId}
-		{aiAvailable}
-		bind:open={telling}
-		filledIn={suggestions.length}
-		ratingUnsaved={showForm && hasDraft}
-		onratings={suggest}
-		onshowrating={showRating}
-		headingLevel={headingLevel + 1}
-	/>
 </div>
 
 <style>
@@ -613,7 +619,7 @@
 	/* Five punched squares and an empty one: coarse on purpose, not a slider. */
 	.rating-steps {
 		display: grid;
-		grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 0.8fr);
+		grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(2.9rem, 1fr);
 		gap: 0.3rem;
 		max-width: 22rem;
 	}
@@ -623,7 +629,7 @@
 		display: grid;
 		place-items: center;
 		min-height: 2.75rem;
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--color-field);
 		border-radius: var(--radius);
 		background: var(--color-surface);
 		font-variant-numeric: tabular-nums;
@@ -640,6 +646,9 @@
 	}
 
 	.rating-step.none {
+		font-size: 0.8rem;
+		line-height: 1.15;
+		text-align: center;
 		color: var(--color-muted);
 		border-style: dashed;
 	}
@@ -672,6 +681,11 @@
 		font-size: 1.05rem;
 	}
 
+	/* Words, not a figure: at the figures' size they fill the box to its edges. */
+	.rating-row.overall .rating-step.none {
+		font-size: 0.8rem;
+	}
+
 	.aspects {
 		display: grid;
 		gap: 0.6rem;
@@ -691,6 +705,10 @@
 
 	.aspects[open] .rating-row + .rating-row {
 		margin-top: 0.6rem;
+	}
+
+	.rating-card p.comment-seen {
+		margin: -0.35rem 0 0;
 	}
 
 	.comment {
