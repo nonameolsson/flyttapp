@@ -31,6 +31,7 @@ export type FeedListing = Pick<
 	| 'size_m2'
 	| 'rent_sek'
 	| 'available_from'
+	| 'available_to'
 	| 'first_seen_at'
 	| 'balcony'
 	| 'garden'

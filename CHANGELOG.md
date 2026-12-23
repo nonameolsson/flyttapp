@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Du kan nu välja bort bostäder i andrahand, helt eller när uthyrningen är för kort för dig.
 
-Under Sökning > Önskemål svarar du Ja, Nej eller Bara om det är minst ett visst antal månader. En bostad som valet utesluter visas inte i din lista och ger dig varken notis eller plats i sammanfattningen, medan den andra i hushållet har sitt eget val. Bostäder ni har sparat ligger kvar. En annons som inte anger kontraktstyp, eller inget slutdatum, räknas alltid.
+Under Sökning > Önskemål svarar du Ja, alla, Nej eller Bara om minst ett visst antal månader. En bostad som valet utesluter visas inte i din lista och ger dig varken notis eller plats i sammanfattningen, medan den andra i hushållet har sitt eget val. Bostäder ni har sparat ligger kvar. En annons som inte anger kontraktstyp, eller inget slutdatum, räknas alltid. Listan visar hur länge en andrahandsbostad hyrs ut, eller att slutdatumet saknas.
 
 Spec: 6, 7.4. PR: #271. Page: /search.
 

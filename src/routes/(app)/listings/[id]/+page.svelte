@@ -62,7 +62,7 @@
 	} from '#lib/listings/note-changes.ts';
 	import { noteRemovals } from '#lib/listings/note-removal.svelte.ts';
 	import { confirmed, refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
-	import { scoreListing } from '#lib/scoring.ts';
+	import { letLength, scoreListing } from '#lib/scoring.ts';
 	import { monthlyCost, moveInCost, type CostLine, type MoveInLine } from '#lib/costs.ts';
 	import ShareListing from '#lib/listings/ShareListing.svelte';
 	import AboutArea from '#lib/surroundings/AboutArea.svelte';
@@ -362,15 +362,26 @@
 				: null
 		].filter((part) => part !== null)
 	);
-	/** A second-hand home the member's answer keeps off their feed (spec 6). */
-	let outOfList = $derived.by(() => {
-		const hidden = autoHidden(current.status?.status ?? 'new', result, listing.position_looked_up);
-		if (hidden === 'second_hand') return m.listing_hidden_second_hand_long();
-		if (hidden !== 'short_let') return null;
-		const months = data.preferences.second_hand_min_months;
-		return months === 1
-			? m.listing_hidden_short_let_one()
-			: m.listing_hidden_short_let_long({ months });
+	/**
+	 * Why the member's answer about second-hand homes rules this one out, and
+	 * whether it is off their feed or stays because the household tracks it.
+	 */
+	let outside = $derived.by(() => {
+		if (result.hidden !== 'second_hand' && result.hidden !== 'short_let') return null;
+		const kept = !autoHidden(current.status?.status ?? 'new', result, listing.position_looked_up);
+		if (result.hidden === 'second_hand') {
+			return { kept, why: m.listing_hidden_second_hand_long() };
+		}
+		// A let without an end date is never too short.
+		const { months: length, left } = letLength(listing.available_from, listing.available_to!);
+		const about = {
+			length: length === 0 ? m.listing_under_one() : String(length),
+			months: data.preferences.second_hand_min_months
+		};
+		const why = left
+			? m.listing_hidden_short_let_left(about)
+			: m.listing_hidden_short_let_long(about);
+		return { kept, why };
 	});
 	/** A length was asked for, and this ad cannot answer: the home is kept. */
 	let noEndDate = $derived(
@@ -1606,8 +1617,18 @@
 							{i < kind.length - 1 ? `${part} ·` : part}
 						</span>{/each}
 				</p>
-				{#if outOfList}
-					<p class="coupon-meta warning">{outOfList}</p>
+				{#if listing.contract_type === 'second_hand' && listing.available_to}
+					<p class="coupon-meta">
+						{m.listing_let_until_line({ date: shortDate(listing.available_to) })}
+					</p>
+				{/if}
+				{#if outside}
+					<p class="coupon-meta" class:warning={!outside.kept}>
+						{#if !outside.kept}{m.listing_not_in_list()}{/if}
+						{outside.why}
+						{#if outside.kept}{m.listing_kept_saved()}{/if}
+						<a href="{resolve('/(app)/search')}#f-second_hand">{m.listing_second_hand_change()}</a>
+					</p>
 				{:else if noEndDate}
 					<p class="coupon-meta">{m.listing_second_hand_no_end()}</p>
 				{/if}
