@@ -18,7 +18,7 @@
 	import SummaryDocument from '#lib/finance/SummaryDocument.svelte';
 	import { formatSekMonth, summaryFieldLabel } from '#lib/finance/summary.ts';
 	import '#lib/finance/finance.css';
-	import { confirmed } from '#lib/optimistic/optimistic.svelte.ts';
+	import { confirmed, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
@@ -46,12 +46,16 @@
 	}
 
 	let pending = $state<string | null>(null);
-	function submitting(key: string): SubmitFunction {
-		return () => {
+	/** `next` is where the keyboard goes when the pressed button is gone after the answer. */
+	function submitting(key: string, next?: string): SubmitFunction {
+		return ({ submitter }) => {
 			pending = key;
 			return async ({ update }) => {
 				await update();
 				pending = null;
+				void refocus(() =>
+					submitter?.isConnected || !next ? submitter : document.getElementById(next)
+				);
 			};
 		};
 	}
@@ -72,6 +76,13 @@
 	let withContact = $derived(
 		`?${summaryQuery({ ...options, fields: [...options.fields, 'contact'] })}`
 	);
+
+	/** The line goes away once its link is followed, so the keyboard's place moves to the line above. */
+	let addingContact = false;
+	afterNavigate(() => {
+		if (addingContact) void refocus(() => document.getElementById('preset-now'));
+		addingContact = false;
+	});
 
 	/** Phones, and some computers, have a share menu. */
 	let canShare = $state(false);
@@ -174,7 +185,7 @@
 
 <h2 class="section-title">{m.summary_preview()}</h2>
 
-<details class="card choices" bind:open={choosing}>
+<details class="card choices options" bind:open={choosing}>
 	<summary>{m.summary_change()}</summary>
 	<!-- A plain GET form: the choices live in the address, so the preview, the PDF and a reload agree. -->
 	<form
@@ -299,7 +310,7 @@
 
 <!-- The household's default: what the listing page's one-tap PDF uses (spec 7.5). -->
 <div class="preset">
-	<p class="muted small" role="status">
+	<p class="muted small" id="preset-now" role="status" tabindex="-1">
 		{#if data.inUse}
 			{presetSaved ? m.summary_preset_saved() : ''}
 			{m.summary_preset_in_use()}
@@ -308,7 +319,7 @@
 		{/if}
 	</p>
 	{#if !data.inUse && !data.doc.empty}
-		<form method="POST" action="?/preset" use:enhance={submitting('preset')}>
+		<form method="POST" action="?/preset" use:enhance={submitting('preset', 'preset-now')}>
 			<input type="hidden" name="set" value="1" />
 			{#each options.fields as field (field)}
 				{#if field !== 'savings' && field !== 'savings_range'}
@@ -328,10 +339,16 @@
 {#if !chosen.has('contact') && !data.doc.empty}
 	<p class="no-contact">
 		{m.summary_no_contact()}
-		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- this page with one more choice -->
-		<a href={withContact} data-sveltekit-noscroll data-sveltekit-replacestate>
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- this page with one more choice -->
+		<a
+			href={withContact}
+			data-sveltekit-noscroll
+			data-sveltekit-replacestate
+			onclick={() => (addingContact = true)}
+		>
 			{m.summary_add_contact()}
 		</a>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 	</p>
 {/if}
 
@@ -441,7 +458,7 @@
 </section>
 
 <section id="links" aria-labelledby="links-title">
-	<h2 id="links-title" class="section-title">{m.summary_links_title()}</h2>
+	<h2 id="links-title" class="section-title" tabindex="-1">{m.summary_links_title()}</h2>
 	<!-- Says that a link was copied: the button's own new text may not be read out. -->
 	<p class="visually-hidden" role="status">{copied ? m.summary_link_copied() : ''}</p>
 	{#if data.links.length === 0}
@@ -453,7 +470,7 @@
 				{@const isNew = form && 'created' in form && form.created === link.id}
 				<li class="share-link" class:ended={state !== 'active'} class:fresh={isNew}>
 					<div class="share-link-head">
-						<h3 class="share-link-title" id="link-title-{link.id}">
+						<h3 class="share-link-title" id="link-title-{link.id}" tabindex="-1">
 							{link.label ?? m.summary_link_untitled()}
 						</h3>
 						<span class="stamp" class:status={state === 'active'}>
@@ -543,7 +560,7 @@
 								class="inline"
 								use:enhance={confirmed(
 									() => m.summary_link_revoke_confirm({ name: linkName(link) }),
-									submitting(`revoke-${link.id}`)
+									submitting(`revoke-${link.id}`, `link-title-${link.id}`)
 								)}
 							>
 								<input type="hidden" name="id" value={link.id} />
@@ -561,7 +578,7 @@
 								method="POST"
 								action="?/remove"
 								class="inline"
-								use:enhance={submitting(`remove-${link.id}`)}
+								use:enhance={submitting(`remove-${link.id}`, 'links-title')}
 							>
 								<input type="hidden" name="id" value={link.id} />
 								<button
@@ -643,6 +660,22 @@
 		border-radius: var(--radius);
 	}
 
+	/* Room for the line above, so it never covers the field the keyboard is on. */
+	:global(html:has(.choices.options[open])) {
+		scroll-padding-bottom: calc(var(--dock) + 4rem);
+	}
+
+	.options {
+		container-type: inline-size;
+	}
+
+	/* Enlarged text on a phone: the line would cover the choices, so it stays below them. */
+	@container (max-width: 15rem) {
+		.choices-now {
+			position: static;
+		}
+	}
+
 	.choices-now a {
 		display: inline-flex;
 		align-items: center;
@@ -652,11 +685,6 @@
 	.missing,
 	.no-contact {
 		margin: 0 0 0.75rem;
-	}
-
-	/* The line that follows the bottom of the screen must not cover the choice in focus. */
-	:global(:root:has(.choices[open] > .choices-now)) {
-		scroll-padding-bottom: calc(var(--dock) + 4.5rem);
 	}
 
 	.missing p {

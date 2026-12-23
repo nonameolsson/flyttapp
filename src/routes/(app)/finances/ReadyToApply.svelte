@@ -10,7 +10,7 @@
 		STALE_MONTHS,
 		type ReadinessItem
 	} from '#lib/finance/readiness.ts';
-	import { applicationItemLabel } from '#lib/finance/summary.ts';
+	import { applicationItemLabel, formatLongDate } from '#lib/finance/summary.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type {
@@ -130,16 +130,18 @@
 	<!-- Only where they say something, or where one was written before. -->
 	{@const dated = STALE_MONTHS[entry.item] !== undefined || Boolean(entry.check?.ready_on)}
 	{@const noting = (!entry.optional && !entry.atContract) || Boolean(entry.check?.note)}
-	{@const noted = [entry.check?.ready_on, entry.check?.note].filter(Boolean).join(' · ')}
+	{@const owner = nameOf(members.find((p) => p.id === memberId)!)}
+	{@const readyOn = entry.check?.ready_on
+		? formatLongDate(`${entry.check.ready_on}T12:00:00Z`, locale)
+		: null}
+	{@const noted = [readyOn, entry.check?.note].filter(Boolean).join(' · ')}
 	<li class="check-row" data-state={entry.state}>
 		<form
 			method="POST"
 			action="?/check"
 			use:enhance={save.submit}
 			{@attach save.form}
-			aria-label="{applicationItemLabel(entry.item, locale)}, {nameOf(
-				members.find((p) => p.id === memberId)!
-			)}"
+			aria-label="{applicationItemLabel(entry.item, locale)}, {owner}"
 		>
 			<input type="hidden" name="member" value={memberId} />
 			<input type="hidden" name="item" value={entry.item} />
@@ -164,7 +166,7 @@
 			<details class="check-more" open={stayOpen(key, Boolean(problem))}>
 				<summary class="small">
 					{m.application_row_more()}<span class="visually-hidden">
-						: {applicationItemLabel(entry.item, locale)}
+						: {applicationItemLabel(entry.item, locale)}, {owner}
 					</span>
 				</summary>
 				<p class="muted small check-hint" id="hint-{key}">{hintText(memberId, entry.item)}</p>

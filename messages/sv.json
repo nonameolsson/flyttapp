@@ -2953,6 +2953,7 @@
 	"summary_missing_intro": "Er presentation",
 	"summary_link_from": "Länk från {date}",
 	"templates_put_label": "Sätt in ett fält i texten",
+	"templates_put_full": "Fältet får inte plats. Texten får vara högst 3 000 tecken.",
 	"templates_put_address": "Adress",
 	"templates_put_rent": "Hyra",
 	"templates_put_landlord": "Hyresvärd",
