@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -11,7 +11,9 @@
 		SUMMARY_FIELD_PARTS,
 		SUMMARY_FIELDS,
 		linkState,
-		parseLinkDays
+		parseLinkDays,
+		shownParts,
+		summaryQuery
 	} from '#lib/finance/finance.ts';
 	import SummaryDocument from '#lib/finance/SummaryDocument.svelte';
 	import { formatSekMonth, summaryFieldLabel } from '#lib/finance/summary.ts';
@@ -52,6 +54,36 @@
 				pending = null;
 			};
 		};
+	}
+
+	/** The button is off while it waits, which drops the keyboard's place: it goes to the new link. */
+	const sharing: SubmitFunction = () => {
+		pending = 'share';
+		return async ({ result, update }) => {
+			await update();
+			pending = null;
+			if (result.type !== 'success') return;
+			await tick();
+			document.getElementById(`send-${result.data?.created}`)?.focus();
+		};
+	};
+
+	/** The same choices with contact details, for the one-tap way to add them. */
+	let withContact = $derived(
+		`?${summaryQuery({ ...options, fields: [...options.fields, 'contact'] })}`
+	);
+
+	/** Phones, and some computers, have a share menu. */
+	let canShare = $state(false);
+	onMount(() => (canShare = typeof navigator.share === 'function'));
+	async function send(link: { id: string; url: string }) {
+		try {
+			await navigator.share({ title: data.doc.title, url: link.url });
+		} catch (cause) {
+			// Closed without sending, or a menu already open: nothing went wrong.
+			const name = cause instanceof Error ? cause.name : '';
+			if (name !== 'AbortError' && name !== 'InvalidStateError') await copy(link);
+		}
 	}
 
 	let copied = $state<string | null>(null);
@@ -166,6 +198,31 @@
 						</label>
 					{/each}
 				</div>
+				{#if part === 'money'}
+					<!-- What the rent beside the income is worked out from. -->
+					<div class="field">
+						<label for="f-rent">
+							{m.summary_rent_label()}<span class="visually-hidden"> ({m.unit_sek_month()})</span>
+						</label>
+						<span class="unit-input">
+							<input
+								id="f-rent"
+								name="rent"
+								inputmode="numeric"
+								autocomplete="off"
+								class="figure has-unit"
+								value={options.rent ?? ''}
+								aria-describedby="rent-hint"
+							/>
+							<span class="unit" aria-hidden="true">{m.unit_sek_month()}</span>
+						</span>
+						<p class="muted small" id="rent-hint">
+							{chosen.has('ratio') && options.rent === null
+								? m.summary_ratio_needs_rent()
+								: m.summary_rent_hint()}
+						</p>
+					</div>
+				{/if}
 			</fieldset>
 		{/each}
 
@@ -183,36 +240,12 @@
 
 		<hr class="perforation" />
 
-		<div class="pair wide">
-			<div class="field">
-				<label for="f-rent">
-					{m.summary_rent_label()}<span class="visually-hidden"> ({m.unit_sek_month()})</span>
-				</label>
-				<span class="unit-input">
-					<input
-						id="f-rent"
-						name="rent"
-						inputmode="numeric"
-						autocomplete="off"
-						class="figure has-unit"
-						value={options.rent ?? ''}
-						aria-describedby="rent-hint"
-					/>
-					<span class="unit" aria-hidden="true">{m.unit_sek_month()}</span>
-				</span>
-				<p class="muted small" id="rent-hint">
-					{chosen.has('ratio') && options.rent === null
-						? m.summary_ratio_needs_rent()
-						: m.summary_rent_hint()}
-				</p>
-			</div>
-			<div class="field">
-				<label for="f-lang">{m.summary_language()}</label>
-				<select id="f-lang" name="lang" value={options.language}>
-					<option value="sv">{m.language_sv()}</option>
-					<option value="en">{m.language_en()}</option>
-				</select>
-			</div>
+		<div class="field">
+			<label for="f-lang">{m.summary_language()}</label>
+			<select id="f-lang" name="lang" value={options.language}>
+				<option value="sv">{m.language_sv()}</option>
+				<option value="en">{m.language_en()}</option>
+			</select>
 		</div>
 		<noscript><button type="submit" class="secondary">{m.summary_update()}</button></noscript>
 	</form>
@@ -220,7 +253,7 @@
 	<p class="choices-now">
 		<span role="status">
 			{m.summary_shows_count({
-				count: options.fields.length,
+				count: shownParts(options),
 				total: SUMMARY_FIELDS.length + 1
 			})}
 		</span>
@@ -292,6 +325,16 @@
 </div>
 {#if presetProblem}<p class="error" role="alert">{m.error_generic()}</p>{/if}
 
+{#if !chosen.has('contact') && !data.doc.empty}
+	<p class="no-contact">
+		{m.summary_no_contact()}
+		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- this page with one more choice -->
+		<a href={withContact} data-sveltekit-noscroll data-sveltekit-replacestate>
+			{m.summary_add_contact()}
+		</a>
+	</p>
+{/if}
+
 {#if missing.length > 0}
 	<div class="missing">
 		<p>{m.summary_missing_title()}</p>
@@ -324,7 +367,7 @@
 	<form
 		method="POST"
 		action="?/share"
-		use:enhance={submitting('share')}
+		use:enhance={sharing}
 		onreset={() => (days = String(data.linkDays.default))}
 		novalidate
 	>
@@ -457,9 +500,21 @@
 						<div class="share-link-url">
 							<label class="visually-hidden" for="url-{link.id}">{m.summary_link_url()}</label>
 							<input id="url-{link.id}" class="url" value={link.url} readonly />
+							{#if canShare}
+								<button
+									type="button"
+									id="send-{link.id}"
+									class:secondary={!isNew}
+									aria-describedby="link-title-{link.id}"
+									onclick={() => send(link)}
+								>
+									{m.summary_link_share()}
+								</button>
+							{/if}
 							<button
 								type="button"
-								class="secondary"
+								id={canShare ? undefined : `send-${link.id}`}
+								class:secondary={canShare || !isNew}
 								aria-describedby="link-title-{link.id}"
 								onclick={() => copy(link)}
 							>
@@ -594,8 +649,14 @@
 		min-height: 2.75rem;
 	}
 
-	.missing {
-		margin-bottom: 0.75rem;
+	.missing,
+	.no-contact {
+		margin: 0 0 0.75rem;
+	}
+
+	/* The line that follows the bottom of the screen must not cover the choice in focus. */
+	:global(:root:has(.choices[open] > .choices-now)) {
+		scroll-padding-bottom: calc(var(--dock) + 4.5rem);
 	}
 
 	.missing p {
@@ -609,6 +670,7 @@
 		padding: 0;
 	}
 
+	.no-contact a,
 	.missing a {
 		display: inline-flex;
 		align-items: center;

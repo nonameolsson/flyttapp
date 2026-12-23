@@ -382,13 +382,10 @@
 							stored,
 							true
 						)}
-						{@render money(member.id, 'savings', m.finances_savings(), 'kr', stored, true)}
+						{@render money(member.id, 'savings', m.finances_savings(), 'kr', stored)}
 					</div>
 					<p class="muted small money-hint" id="h-monthly_income-{member.id}">
 						{m.finances_income_hint()}
-					</p>
-					<p class="muted small money-hint" id="h-savings-{member.id}">
-						{m.finances_savings_hint()}
 					</p>
 				</fieldset>
 
@@ -454,7 +451,6 @@
 						{m.finances_combined_income()}
 					</p>
 					{#if incomePartial}<p class="small">{m.finances_income_partial()}</p>{/if}
-					<p class="muted small">{m.finances_income_private()}</p>
 				</div>
 			{/if}
 			<form

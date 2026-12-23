@@ -27,6 +27,9 @@ export const WITH_EMPLOYER: readonly EmploymentType[] = [
 	'hourly'
 ];
 
+/** Employment types where a landlord asks since when: a business should often have run for a year. */
+const DATED_EMPLOYMENT: readonly EmploymentType[] = [...WITH_EMPLOYER, 'self_employed'];
+
 /** A part of a member's finances that a landlord usually asks for. */
 export type FinanceGap = 'employment' | 'income';
 
@@ -39,7 +42,8 @@ export function financeGaps(row: FinanceFields | undefined): FinanceGap[] {
 	const type = row?.employment_type ?? null;
 	if (
 		type === null ||
-		(WITH_EMPLOYER.includes(type) && (!row?.employer || !row?.employment_start))
+		(WITH_EMPLOYER.includes(type) && !row?.employer) ||
+		(DATED_EMPLOYMENT.includes(type) && !row?.employment_start)
 	) {
 		gaps.push('employment');
 	}
@@ -324,6 +328,11 @@ export function summaryQuery(options: SummaryOptions): string {
 	if (options.rent !== null) query.set('rent', String(options.rent));
 	query.set('lang', options.language);
 	return query.toString();
+}
+
+/** How many parts a landlord sees: the rent beside the income only counts once a rent is given. */
+export function shownParts({ fields, rent }: Pick<SummaryOptions, 'fields' | 'rent'>): number {
+	return fields.filter((field) => field !== 'ratio' || rent !== null).length;
 }
 
 /** Days a new link lasts; out-of-range or missing values give null. */

@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-23 — Improved — Ansökan säger till om hyresvärden inte kan nå er
+
+Saknar underlaget era kontaktuppgifter står det nu ovanför det, och du tar med dem med ett tryck.
+
+En länk till underlaget kan du skicka direkt med telefonens delningsmeny. Underlaget erbjuder anställningsintyg och inkomstbevis efter en visning, inte före. På Om er räknas ett anställningsintyg som gammalt efter en månad, och id-handlingen räknas inte med, eftersom ni visar den först vid kontraktet. Du som är egen företagare får frågan sedan när. Nya mallar och engelsk text är hopfällda tills du behöver dem.
+
+Spec: 7.5, 7.6. Page: /finances/summary.
+
 ## 2026-12-23 — Improved — Ekonomi är kortare och tydligare
 
 Checklistan på Om er får plats på en rad per papper, och Ansökan säger vad som saknas i underlaget och var ni fyller i det.
