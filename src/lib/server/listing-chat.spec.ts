@@ -69,10 +69,11 @@ const tables: Record<string, unknown[]> = {
 			removed_at: null,
 			listing_source: [{ source: 'qasa', posted_at: null }],
 			listing_status: [
-				{ status: 'saved', viewing_at: null, changed_at: '2026-12-20T09:00:00Z' },
+				{ status: 'saved', viewing_at: null, answer_by: null, changed_at: '2026-12-20T09:00:00Z' },
 				{
 					status: 'viewing_booked',
 					viewing_at: '2026-12-23T14:00:00Z',
+					answer_by: null,
 					changed_at: '2026-12-20T10:00:00Z'
 				}
 			],
@@ -92,7 +93,13 @@ const tables: Record<string, unknown[]> = {
 	],
 	search_area: [],
 	listing_status: [
-		{ status: 'saved', viewing_at: null, changed_by: OTHER, changed_at: '2026-12-20T09:00:00Z' }
+		{
+			status: 'saved',
+			viewing_at: null,
+			answer_by: null,
+			changed_by: OTHER,
+			changed_at: '2026-12-20T09:00:00Z'
+		}
 	],
 	listing_note: [
 		{

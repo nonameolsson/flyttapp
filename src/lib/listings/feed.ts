@@ -43,7 +43,11 @@ export type FeedListing = Pick<
 	image: string | null;
 	status: ListingStatusName;
 	viewingAt: string | null;
+	/** The last day to answer the offer (spec 7.3). */
+	answerBy: string | null;
 	notInterested: boolean;
+	/** When the source stopped listing the home, if it has. */
+	removed_at?: string | null;
 	/** The household's rating after a viewing, for the saved view (spec 7.15). */
 	rating?: RatingMark | null;
 	/** How many times the rent the household's income is (spec 7.5). */
@@ -232,6 +236,19 @@ export function listingView(listing: {
 }
 
 /**
+ * Whether a view lists a home. One whose ad is gone stays where the household
+ * follows it, as an offer usually comes after the ad is taken down, but is no
+ * longer among all homes.
+ */
+export function inFeedView(
+	listing: { status: ListingStatusName; notInterested: boolean; removed_at?: string | null },
+	view: FeedView
+): boolean {
+	if (view === 'all') return !listing.notInterested && !listing.removed_at;
+	return listingView(listing) === view;
+}
+
+/**
  * The groups of the saved view, in the order they need attention: what is
  * on offer, upcoming viewings, applications, listings only saved, and last
  * the ones that have ended.
@@ -260,16 +277,22 @@ export function savedGroup(status: ListingStatusName): SavedGroup | null {
 
 /**
  * Splits saved listings into their groups, keeping the given order within a
- * group except for viewings, which come soonest first (unknown times last).
+ * group except for offers and viewings, which come with the nearest day to
+ * answer by and the soonest viewing first (unknown ones last).
  */
 export function groupSaved<
-	T extends { listing: { status: ListingStatusName; viewingAt: string | null } }
+	T extends {
+		listing: { status: ListingStatusName; viewingAt: string | null; answerBy: string | null };
+	}
 >(items: readonly T[]): { group: SavedGroup; items: T[] }[] {
 	const groups = new Map<SavedGroup, T[]>(SAVED_GROUPS.map((g) => [g, []]));
 	for (const item of items) {
 		const group = savedGroup(item.listing.status);
 		if (group) groups.get(group)!.push(item);
 	}
+	groups
+		.get('offered')!
+		.sort((a, b) => (a.listing.answerBy ?? '\uffff').localeCompare(b.listing.answerBy ?? '\uffff'));
 	groups
 		.get('viewing')!
 		.sort((a, b) =>

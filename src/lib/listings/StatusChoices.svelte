@@ -1,11 +1,13 @@
 <script lang="ts">
 	// Every status a listing can be given from its key tag, as one form: a pick
-	// saves at once, except a viewing, which asks for its time first (spec 7.3).
+	// saves at once, except a viewing, which asks for its time first, and an
+	// offer, which asks for the last day to answer (spec 7.3).
 	// Opened by "Change" on the tag (StatusNext.svelte).
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { tick } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { keyboardPick } from '#lib/listings/keyboard-pick.ts';
-	import { statusLabel } from '#lib/listings/labels.ts';
+	import { earliestAnswerDay, statusLabel } from '#lib/listings/labels.ts';
 	import { changeStatus, type StatusTold } from '#lib/listings/listing-changes.ts';
 	import {
 		instantToLocal,
@@ -21,8 +23,9 @@
 		name: string;
 		status: ListingStatusName;
 		viewingAt: string | null;
+		answerBy: string | null;
 		timeZone: string;
-		/** Open with a viewing picked, waiting for its time. */
+		/** Open with a viewing or an offer picked, waiting for its time or day. */
 		pick?: ListingStatusName | null;
 		ondone?: () => void;
 		/** The page's own way to save, with its undo; else saved from here. */
@@ -36,6 +39,7 @@
 		name,
 		status,
 		viewingAt,
+		answerBy,
 		timeZone,
 		pick = null,
 		ondone,
@@ -51,21 +55,31 @@
 	// The pick shows on the tag at once and the choices close; it is saved in
 	// the background.
 	const save: SubmitFunction = (input) =>
-		changeStatus({ id, name, status, viewingAt }, (form) => parseStatusForm(form, timeZone), {
-			onstart: ondone,
-			onchanged,
-			onfailed
-		})(input);
+		changeStatus(
+			{ id, name, status, viewingAt, answerBy },
+			(form) => parseStatusForm(form, timeZone),
+			{
+				onstart: ondone,
+				onchanged,
+				onfailed
+			}
+		)(input);
 
 	let form = $state<HTMLFormElement>();
 	/** Reached with the arrow keys, and not saved until Enter or the next field. */
 	let waits = $state(false);
+	/** A viewing needs its time and an offer may have a last day: each has a button. */
+	let hasButton = $derived(picked === 'viewing_booked' || picked === 'offered');
 	function chosen() {
-		if (picked !== 'viewing_booked') form?.requestSubmit();
+		if (!hasButton) form?.requestSubmit();
 	}
 
-	function choose(event: Event & { currentTarget: HTMLInputElement }) {
-		if (event.currentTarget.value !== 'viewing_booked') event.currentTarget.form?.requestSubmit();
+	async function choose(event: Event & { currentTarget: HTMLInputElement }) {
+		const { value, form } = event.currentTarget;
+		if (value === 'viewing_booked' || value === 'offered') return;
+		// After the time or day field has left the form, so it cannot stop the send.
+		await tick();
+		form?.requestSubmit();
 	}
 </script>
 
@@ -95,6 +109,19 @@
 				</label>
 				<button type="submit">{m.status_viewing_save()}</button>
 			</div>
+		{:else if picked === 'offered'}
+			<div class="viewing">
+				<label>
+					{m.status_answer_by()}
+					<input
+						type="date"
+						name="answer_by"
+						min={earliestAnswerDay(answerBy, timeZone)}
+						value={answerBy ?? ''}
+					/>
+				</label>
+				<button type="submit">{m.status_answer_by_save()}</button>
+			</div>
 		{/if}
 		<div class="group endings-group">
 			<span class="group-label">{m.status_group_endings()}</span>
@@ -115,7 +142,7 @@
 			</span>
 		</label>
 		<p class="small enter-saves" role="status">
-			{#if waits && picked !== 'viewing_booked'}
+			{#if waits && !hasButton}
 				{m.status_enter_saves({
 					status: (picked === 'new' ? m.status_remove() : statusLabel[picked]()).toLowerCase()
 				})}
@@ -260,5 +287,7 @@
 
 	.viewing button {
 		min-height: 2.75rem;
+		/* A long word wraps rather than widening the tag at large text. */
+		overflow-wrap: anywhere;
 	}
 </style>

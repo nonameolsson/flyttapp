@@ -15,9 +15,9 @@ import {
 	type SetViewingInput
 } from '#lib/listings/ask-actions.ts';
 import { isListingId, type AskListing } from '#lib/listings/ask.ts';
-import { currentStatus } from '#lib/listings/status.ts';
+import { currentStatus, type StatusPick } from '#lib/listings/status.ts';
 import { saveNote, saveStatus } from '#lib/server/listing-changes.ts';
-import type { Database, ListingStatusName } from '#lib/supabase/database.types.ts';
+import type { Database } from '#lib/supabase/database.types.ts';
 
 /**
  * The changes the chat can suggest (issue #157, spec 7.17): a status, a
@@ -36,7 +36,11 @@ type ActionData = { listings: AskListing[]; timeZone: string };
 /** Whether two statuses are the same, viewing time included, so saving one over the other changes nothing. */
 function isSame(a: Today, b: Today): boolean {
 	const time = (iso: string | null) => (iso ? Date.parse(iso) : null);
-	return a.status === b.status && time(a.viewing_at) === time(b.viewing_at);
+	return (
+		a.status === b.status &&
+		time(a.viewing_at) === time(b.viewing_at) &&
+		a.answer_by === b.answer_by
+	);
 }
 
 function isNoteLength(text: string): boolean {
@@ -73,13 +77,13 @@ export const actionTools = {
 export type ActionProblem = 'invalid' | 'changed' | 'failed';
 type ActionResult = { ok: true; outcome: ActionOutcome } | { ok: false; problem: ActionProblem };
 
-type Today = { status: ListingStatusName; viewing_at: string | null };
+type Today = StatusPick;
 
 /** The listing's status today, or null when it is not one of the household's (RLS). */
 async function statusToday(supabase: Client, id: string): Promise<Today | ActionProblem> {
 	const { data, error } = await supabase
 		.from('listing')
-		.select('id, listing_status (status, viewing_at, changed_at)')
+		.select('id, listing_status (status, viewing_at, answer_by, changed_at)')
 		.eq('id', id)
 		.maybeSingle();
 	if (error) {
@@ -88,7 +92,11 @@ async function statusToday(supabase: Client, id: string): Promise<Today | Action
 	}
 	if (!data) return 'invalid';
 	const current = currentStatus(data.listing_status);
-	return { status: current?.status ?? 'new', viewing_at: current?.viewing_at ?? null };
+	return {
+		status: current?.status ?? 'new',
+		viewing_at: current?.viewing_at ?? null,
+		answer_by: current?.answer_by ?? null
+	};
 }
 
 /**
@@ -145,8 +153,13 @@ export async function saveAction(
 
 	const wanted: Today =
 		change.name === 'set_viewing'
-			? { status: 'viewing_booked', viewing_at: change.viewing_at }
-			: { status: change.status, viewing_at: null };
+			? { status: 'viewing_booked', viewing_at: change.viewing_at, answer_by: null }
+			: {
+					status: change.status,
+					viewing_at: null,
+					// The chat knows no days: an offer keeps the one it has.
+					answer_by: change.status === 'offered' ? today.answer_by : null
+				};
 	if (undo) {
 		// Sent twice: it is back already.
 		if (!isSame(today, undo)) {
@@ -188,12 +201,15 @@ export function actionApproval(data: ActionData) {
 		isSame(listing, wanted) && 'The listing already has that, so nothing would change';
 	return {
 		set_status: ({ id, status }: SetStatusInput) =>
-			ask(id, (listing) => unchanged(listing, { status, viewing_at: null })),
+			// The chat sets no day to answer by, so the listing's own stays.
+			ask(id, (listing) =>
+				unchanged(listing, { status, viewing_at: null, answer_by: listing.answer_by })
+			),
 		set_viewing: (input: SetViewingInput) => {
 			const viewing_at = viewingInstant(input, data.timeZone);
 			return ask(input.id, (listing) =>
 				viewing_at
-					? unchanged(listing, { status: 'viewing_booked', viewing_at })
+					? unchanged(listing, { status: 'viewing_booked', viewing_at, answer_by: null })
 					: 'Not a valid day and time'
 			);
 		},

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LANDLORD_NOTES, landlordNoteFor } from './landlord-notes.ts';
+import { LANDLORD_NOTES, landlordNoteFor, offerRulesFor } from './landlord-notes.ts';
 import { LANDLORD_ADAPTERS } from './landlords.ts';
 
 describe('landlordNoteFor', () => {
@@ -29,5 +29,22 @@ describe('LANDLORD_NOTES', () => {
 		expect(new Set(topics).size).toBe(topics.length);
 		expect(note.en.points.map((point) => point.topic)).toEqual(topics);
 		expect(Boolean(note.en.basis)).toBe(Boolean(note.sv.basis));
+	});
+});
+
+describe('offerRulesFor', () => {
+	it('says what a missed answer can cost only for a landlord whose rules say it', () => {
+		const rules = offerRulesFor(['boio', 'simrishamns_bostader'], 'sv');
+		expect(rules.refusal?.text).toBe(
+			'Efter tre nej eller uteblivna svar kan ni inte söka nya lägenheter på några månader.'
+		);
+		expect(rules.refusal?.url).toMatch(/^https:\/\/www\.simrishamnsbostader\.se\//);
+		expect(rules.signing?.text).toContain('avaktiveras');
+		expect(offerRulesFor(['mkb_fastighets_ab'], 'sv').refusal).toBeNull();
+		expect(offerRulesFor(['mkb_fastighets_ab'], 'en').signing?.text).toContain('Boplats Syd');
+		expect(offerRulesFor(['qasa', 'hkm', 'toString'], 'sv')).toEqual({
+			refusal: null,
+			signing: null
+		});
 	});
 });

@@ -15,7 +15,9 @@
 	import QueueAsk from './QueueAsk.svelte';
 	import QueuePlace from './QueuePlace.svelte';
 	import {
+		answerByText,
 		contractLabel,
+		earliestAnswerDay,
 		factorHint,
 		factorLabel,
 		formatAmount,
@@ -1103,6 +1105,10 @@
 	let storedViewing = $derived(
 		current.status?.viewing_at ? instantToLocal(current.status.viewing_at, timeZone) : ''
 	);
+	/** The last day to answer the offer, as saved (spec 7.3). */
+	let storedAnswer = $derived(current.status?.answer_by ?? '');
+	/** A day that has already passed was typed, and put back. */
+	let answerPassed = $state(false);
 
 	// The rating after a viewing (spec 7.15): on the page from a booked
 	// viewing on, behind "We've seen it" before that, and at the top of the
@@ -1544,11 +1550,51 @@
 						{#if !storedViewing}
 							<p class="small time-hint" id="viewing-time-hint">{m.status_viewing_hint()}</p>
 						{/if}
+					{:else if selectedStatus === 'offered'}
+						<label>
+							{m.status_answer_by()}
+							<!-- Saved when left, as the viewing time is. -->
+							<input
+								type="date"
+								name="answer_by"
+								data-autosave="off"
+								min={earliestAnswerDay(storedAnswer, timeZone)}
+								defaultValue={storedAnswer}
+								oninput={() => (answerPassed = false)}
+								onblur={(event) => {
+									const field = event.currentTarget;
+									// A day that has passed goes back, so it never holds up the next status.
+									answerPassed = field.validity.rangeUnderflow;
+									if (answerPassed) field.value = field.defaultValue;
+									else if (field.value !== field.defaultValue) statusSave.save();
+								}}
+							/>
+						</label>
+						{#if answerPassed}
+							<p class="error" role="alert">{m.status_answer_by_past()}</p>
+						{/if}
 					{/if}
 					<noscript><button type="submit">{m.status_save()}</button></noscript>
 					{#if form?.statusSaved}<p class="success" role="status">{m.status_saved_ok()}</p>{/if}
 					{#if form?.statusError}<p class="error" role="alert">{m.status_invalid()}</p>{/if}
 				</form>
+
+				{#if selectedStatus === 'offered'}
+					<!-- Information beside the offer, never a stop (spec 7.3). -->
+					{@const { refusal, signing } = data.offerRules}
+					<div class="offer-rules small">
+						<p>{refusal?.text ?? m.offer_ask_refusal()}</p>
+						{#if signing}
+							<p>{signing.text}</p>
+						{/if}
+						<!-- One link for each document, however many rules it holds. -->
+						{#each new Map([refusal, signing].flatMap( (rule) => (rule ? [[rule.url, rule.source]] : []) )) as [url, source] (url)}
+							<a class="tap" href={url} target="_blank" rel="noopener noreferrer external">
+								{source} <span aria-hidden="true">↗</span>
+							</a>
+						{/each}
+					</div>
+				{/if}
 
 				{#if applied && Object.keys(data.members).length > 1 && (byQueue || applied.queue_place_of)}
 					{#key applied.id}
@@ -1987,6 +2033,9 @@
 				</dl>
 				<!-- When and what: the days that decide, then the contract. -->
 				<div class="tag-group">
+					{#if status === 'offered' && storedAnswer}
+						<p class="coupon-meta closes">{answerByText(storedAnswer, timeZone)}</p>
+					{/if}
 					{#if listing.closes_at && applying}
 						<!-- The one date that costs them the home: first, and stamped on its last days. -->
 						<p class="coupon-meta closes">
@@ -2251,6 +2300,7 @@
 									name={listingName(listing)}
 									{status}
 									viewingAt={current.status?.viewing_at ?? null}
+									answerBy={current.status?.answer_by ?? null}
 									{timeZone}
 									submit={statusSubmit('tag', { onstart: () => (choosingStatus = false) })}
 								/>
@@ -3888,6 +3938,19 @@
 
 	.status-form {
 		margin: 0;
+	}
+
+	.offer-rules p {
+		max-width: 65ch;
+		margin: 0.75rem 0 0;
+	}
+
+	/* The link on a line of its own, tall enough for a thumb. */
+	.offer-rules a {
+		display: flex;
+		width: fit-content;
+		max-width: 100%;
+		overflow-wrap: anywhere;
 	}
 
 	.seen-it {

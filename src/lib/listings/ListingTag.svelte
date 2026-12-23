@@ -9,14 +9,18 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { navigating } from '$app/state';
+	import { offerRulesFor } from '#lib/landlord-notes.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
+		answerByText,
 		distanceText,
 		factorLabel,
 		daysUntil,
 		formatComingDay,
 		formatDay,
 		formatNumber,
+		formatShortDate,
 		formatShortDateTime,
 		lettingShort,
 		letPeriod,
@@ -155,6 +159,16 @@
 		return () => onfailed?.(id);
 	});
 
+	// What signing does to the queue place, said where Signed is picked (spec 7.3).
+	let signing = $derived(
+		listing.status === 'offered' && !readOnly
+			? offerRulesFor(
+					listing.sources.map((source) => source.source),
+					getLocale()
+				).signing
+			: null
+	);
+
 	// Each of these shows at the tap and is saved in the background. Should that
 	// fail, this tag may be gone from the page, so what to say is settled now.
 	function change(
@@ -185,7 +199,7 @@
 	};
 	const save: SubmitFunction = (input) => {
 		const answer = change(
-			() => setStatus(statusStep({ status: 'saved', viewing_at: null }, null)),
+			() => setStatus(statusStep({ status: 'saved', viewing_at: null, answer_by: null }, null)),
 			m.feed_save_failed,
 			() => {
 				onsaved?.(swiped);
@@ -330,6 +344,32 @@
 	{/if}
 {/snippet}
 
+{#snippet offer()}
+	{#if listing.removed_at}
+		<p class="coupon-meta">
+			{m.listing_tag_ad_removed({ date: formatShortDate(listing.removed_at, timeZone, now) })}
+		</p>
+	{/if}
+	{#if listing.status === 'offered'}
+		{#if listing.answerBy}
+			<p class="coupon-meta answer-by">{answerByText(listing.answerBy, timeZone, now)}</p>
+		{/if}
+		{#if signing}
+			<p class="coupon-meta">
+				{signing.text}
+				<a
+					class="tap rule-link"
+					href={signing.url}
+					target="_blank"
+					rel="noopener noreferrer external"
+				>
+					{signing.source} <span aria-hidden="true">↗</span>
+				</a>
+			</p>
+		{/if}
+	{/if}
+{/snippet}
+
 {#snippet costs()}
 	{#if cost || listing.incomeRatio}
 		<p class="coupon-cost">
@@ -462,6 +502,7 @@
 							{name}
 							status={listing.status}
 							viewingAt={listing.viewingAt}
+							answerBy={listing.answerBy}
 							panelId="status-panel-{listing.id}"
 							bind:open={statusOpen}
 							bind:pick={statusPick}
@@ -485,6 +526,7 @@
 					{name}
 					status={listing.status}
 					viewingAt={listing.viewingAt}
+					answerBy={listing.answerBy}
 					{timeZone}
 					pick={statusPick}
 					ondone={() => (statusOpen = false)}
@@ -500,6 +542,7 @@
 	<li class="tag-slot tag-rest">
 		{@render actions()}
 		{@render stamps()}
+		{@render offer()}
 		<div class="tag-rest-facts">
 			{@render costs()}
 			<button
@@ -663,6 +706,7 @@
 				{:else}
 					{@render stamps()}
 				{/if}
+				{@render offer()}
 				<dl class="fact-boxes">
 					{#each [{ label: m.listing_box_rent(), value: listing.rent_sek }, { label: m.listing_field_rooms(), value: listing.rooms }, { label: m.listing_box_size(), value: listing.size_m2 }] as box (box.label)}
 						<div class:missing={box.value === null}>

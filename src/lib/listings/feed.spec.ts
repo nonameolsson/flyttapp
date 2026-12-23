@@ -9,6 +9,7 @@ import {
 	groupSaved,
 	hasFilters,
 	listingView,
+	inFeedView,
 	newSince,
 	NO_FILTERS,
 	panelFilterCount,
@@ -257,10 +258,19 @@ describe('views', () => {
 		expect(savedGroup('declined')).toBe('closed');
 	});
 
+	it('puts the offer to answer first in time at the top', () => {
+		const item = (id: string, answerBy: string | null) => ({
+			id,
+			listing: { status: 'offered' as const, viewingAt: null, answerBy }
+		});
+		const [group] = groupSaved([item('a', null), item('b', '2027-01-20'), item('c', '2027-01-14')]);
+		expect(group.items.map((i) => i.id)).toEqual(['c', 'b', 'a']);
+	});
+
 	it('groups saved listings by stage, viewings soonest first', () => {
 		const item = (id: string, status: ListingStatusName, viewingAt: string | null = null) => ({
 			id,
-			listing: { status, viewingAt }
+			listing: { status, viewingAt, answerBy: null as string | null }
 		});
 		const groups = groupSaved([
 			item('a', 'saved'),
@@ -275,5 +285,24 @@ describe('views', () => {
 			['saved', ['a', 'f']],
 			['closed', ['c']]
 		]);
+	});
+});
+
+describe('inFeedView', () => {
+	const gone = { notInterested: false, removed_at: '2026-12-20T10:00:00Z' };
+
+	it('keeps a followed home whose ad is gone in the saved view only', () => {
+		expect(inFeedView({ ...gone, status: 'offered' }, 'saved')).toBe(true);
+		expect(inFeedView({ ...gone, status: 'offered' }, 'all')).toBe(false);
+	});
+
+	it('lists it nowhere once it is taken out of the saved view', () => {
+		expect(inFeedView({ ...gone, status: 'new' }, 'saved')).toBe(false);
+		expect(inFeedView({ ...gone, status: 'new' }, 'all')).toBe(false);
+	});
+
+	it('lists a home with its ad up among all homes', () => {
+		expect(inFeedView({ status: 'applied', notInterested: false }, 'all')).toBe(true);
+		expect(inFeedView({ status: 'applied', notInterested: true }, 'all')).toBe(false);
 	});
 });

@@ -142,3 +142,80 @@ export function landlordNoteFor(sources: string[], locale: Locale): LandlordNote
 	const { url, readAt, [locale]: words } = LANDLORD_NOTES[id];
 	return { url, readAt, ...words };
 }
+
+/** A line of a landlord's rules about an offer, with where it can be read. */
+export type OfferRule = { text: string; source: string; url: string };
+
+export type OfferRules = {
+	/** What saying no, or not answering, can cost. Null when not read. */
+	refusal: OfferRule | null;
+	/** What a signed contract does to the household's place in the queue. */
+	signing: OfferRule | null;
+};
+
+type OfferRuleNote = { url: string; readAt: string } & Record<
+	Locale,
+	{ source: string; text: string }
+>;
+
+/**
+ * What landlords' own rules say about an offer (spec 7.3), shown beside it as
+ * information, never a stop. Read the rules again before changing a line, and
+ * move `readAt`. MKB lets through Boplats Syd, whose queue rules apply.
+ */
+export const OFFER_RULES: Record<string, { refusal?: OfferRuleNote; signing?: OfferRuleNote }> = {
+	simrishamns_bostader: {
+		// The policy says a block of 3 months and the website 4: "a few" is true of both.
+		refusal: {
+			url: 'https://www.simrishamnsbostader.se/Content/Document/ca403834-d60c-4335-9c17-0a675f01e611',
+			readAt: '2026-12-23',
+			sv: {
+				source: 'Simrishamns Bostäders uthyrningspolicy',
+				text: 'Efter tre nej eller uteblivna svar kan ni inte söka nya lägenheter på några månader.'
+			},
+			en: {
+				source: 'Simrishamns Bostäder’s letting policy (in Swedish)',
+				text: 'After three refusals or missed answers you cannot apply for new homes for a few months.'
+			}
+		},
+		signing: {
+			url: 'https://www.simrishamnsbostader.se/Content/Document/ca403834-d60c-4335-9c17-0a675f01e611',
+			readAt: '2026-12-23',
+			sv: {
+				source: 'Simrishamns Bostäders uthyrningspolicy',
+				text: 'När ni skriver kontrakt avaktiveras ni automatiskt som sökande.'
+			},
+			en: {
+				source: 'Simrishamns Bostäder’s letting policy (in Swedish)',
+				text: 'When you sign a contract you are automatically removed as applicants.'
+			}
+		}
+	},
+	mkb_fastighets_ab: {
+		signing: {
+			url: 'https://www.boplatssyd.se/kundtjanst/fullstandiga-koregler',
+			readAt: '2026-12-23',
+			sv: {
+				source: 'Boplats Syds köregler',
+				text: 'När ni skriver ett kontrakt med besittningsskydd nollställs er kötid hos Boplats Syd.'
+			},
+			en: {
+				source: 'Boplats Syd’s queue rules (in Swedish)',
+				text: 'When you sign a contract with security of tenure, your queue time at Boplats Syd is reset to zero.'
+			}
+		}
+	}
+};
+
+/** The rules for a home, by the sources it was found at, as `landlordNoteFor()`. */
+export function offerRulesFor(sources: string[], locale: Locale): OfferRules {
+	const rule = (kind: 'refusal' | 'signing'): OfferRule | null => {
+		const id = sources.find(
+			(source) => Object.hasOwn(OFFER_RULES, source) && OFFER_RULES[source][kind]
+		);
+		if (!id) return null;
+		const { url, [locale]: words } = OFFER_RULES[id][kind]!;
+		return { url, ...words };
+	};
+	return { refusal: rule('refusal'), signing: rule('signing') };
+}

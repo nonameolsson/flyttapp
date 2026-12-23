@@ -608,7 +608,7 @@
 		const note = addNote(sentNote(parsed.body), userId);
 		const step =
 			parsed.markApplied && shouldMarkApplied(status)
-				? statusStep({ status: 'applied', viewing_at: null }, userId)
+				? statusStep({ status: 'applied', viewing_at: null, answer_by: null }, userId)
 				: null;
 		const elsewhere = m.save_failed_for({ name });
 		const here = () => textarea?.isConnected ?? false;

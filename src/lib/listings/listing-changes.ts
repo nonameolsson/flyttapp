@@ -15,6 +15,7 @@ type StatusRow = {
 	id: string;
 	status: ListingStatusName;
 	viewing_at: string | null;
+	answer_by: string | null;
 	changed_by: string | null;
 	changed_at: string;
 	/** Whose queue place an application used (spec 7.14). */
@@ -115,6 +116,7 @@ export type TagHome = {
 	name: string;
 	status: ListingStatusName;
 	viewingAt: string | null;
+	answerBy: string | null;
 };
 
 /**
@@ -123,7 +125,7 @@ export type TagHome = {
  */
 export function changeStatus(
 	home: TagHome,
-	read: (form: FormData) => { status: ListingStatusName; viewing_at: string | null } | null,
+	read: (form: FormData) => StatusInput | null,
 	hooks: {
 		onstart?: () => void;
 		/** Runs at the tap, with what an undo needs. */
@@ -146,7 +148,10 @@ export function changeStatus(
 						name: home.name,
 						step,
 						before: {
-							...statusStep({ status: home.status, viewing_at: home.viewingAt }, null).row
+							...statusStep(
+								{ status: home.status, viewing_at: home.viewingAt, answer_by: home.answerBy },
+								null
+							).row
 						}
 					});
 			},
@@ -191,6 +196,7 @@ type FeedState = {
 	id: string;
 	status: ListingStatusName;
 	viewingAt: string | null;
+	answerBy: string | null;
 	notInterested: boolean;
 };
 
@@ -202,6 +208,7 @@ export function withChanges<T extends FeedState>(listing: T): T {
 			id: '',
 			status: listing.status,
 			viewing_at: listing.viewingAt,
+			answer_by: listing.answerBy,
 			changed_by: null,
 			changed_at: ''
 		},
@@ -212,6 +219,7 @@ export function withChanges<T extends FeedState>(listing: T): T {
 		...listing,
 		status: status?.status ?? 'new',
 		viewingAt: status?.viewing_at ?? null,
+		answerBy: status?.answer_by ?? null,
 		notInterested: hidden !== null
 	};
 }
