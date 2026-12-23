@@ -2,7 +2,8 @@
 	// One subject on the listing page (spec 7.2): its name and its answer in a
 	// line or two, with all the detail behind the tap. The answer gives way to
 	// the detail, which says the same and more.
-	import { tick, type Snippet } from 'svelte';
+	import { browser } from '$app/env';
+	import { onMount, tick, type Snippet } from 'svelte';
 
 	type Props = {
 		title: string;
@@ -24,6 +25,19 @@
 		class: extra = '',
 		children
 	}: Props = $props();
+
+	// A tap before the page has woken up opens the row by itself: it stays as the
+	// member left it, instead of folding back when the page takes over.
+	const uid = $props.id();
+	const early = browser
+		? document.querySelector<HTMLDetailsElement>(`details[data-fold="${uid}"]`)?.open
+		: undefined;
+	// Not until it is mounted: a change made while the page wakes up is undone by it.
+	onMount(() => {
+		if (early === undefined || early === open) return;
+		if (early) void unfold();
+		else open = false;
+	});
 
 	let element = $state<HTMLDetailsElement>();
 	/** Opened from elsewhere on the page: at its full height at once, so a scroll to it lands right. */
@@ -51,6 +65,7 @@
 <details
 	class={['part', 'fold', extra]}
 	{id}
+	data-fold={uid}
 	data-at-once={atOnce || undefined}
 	bind:open
 	bind:this={element}
@@ -154,6 +169,15 @@
 
 	.detail {
 		padding-top: 0.75rem;
+	}
+
+	/* The detail starts under the row, not over its lower edge: the whole row closes it. */
+	details[open] summary {
+		margin-bottom: 0;
+	}
+
+	details[open] .detail {
+		padding-top: 0;
 	}
 
 	@media (hover: hover) {

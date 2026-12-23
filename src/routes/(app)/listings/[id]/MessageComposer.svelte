@@ -9,8 +9,9 @@
 		type SummaryOptions
 	} from '#lib/finance/finance.ts';
 	import { summaryFieldLabel } from '#lib/finance/summary.ts';
-	import { formatDate, sourceText } from '#lib/listings/labels.ts';
+	import { formatDate, formatShortDate, sourceText, unbroken } from '#lib/listings/labels.ts';
 	import {
+		addQuestions,
 		defaultTemplate,
 		expiresSoon,
 		fillTemplate,
@@ -28,8 +29,10 @@
 		templateBody,
 		type MessageContext,
 		type MessageTemplate,
+		type Question,
 		type StoredMessage,
-		type StoredUndo
+		type StoredUndo,
+		type UndoReason
 	} from '#lib/messages.ts';
 	import { listingChanges, setStatus, statusStep } from '#lib/listings/listing-changes.ts';
 	import { addNote, noteChanges } from '#lib/listings/note-changes.ts';
@@ -63,8 +66,8 @@
 		status,
 		sources,
 		remembered = { templateId: null, language: null },
-		pdfTaken = false,
 		draft,
+		timeZone,
 		onresume,
 		onstatus
 	}: {
@@ -82,10 +85,9 @@
 		sources: { source: ListingSourceName; url: string | null }[];
 		/** The template and language this member last copied or opened a message with (spec 7.6). */
 		remembered?: { templateId: string | null; language: Language | null };
-		/** The member downloaded the application PDF: offer a line saying it is attached. */
-		pdfTaken?: boolean;
 		/** The AI draft (issue #22): whether AI is on, and the household's saved summary fields to start from. */
 		draft: { available: boolean; options: SummaryOptions };
+		timeZone: string;
 		/** Called when the member's own text was brought back, so the page can open the fold. */
 		onresume?: () => void;
 		/** Called when saving the message also changes the status. */
@@ -341,6 +343,8 @@
 			.join(' · ')
 	);
 
+	/** Set once the member took the one-tap application PDF, to offer a line saying it is attached. */
+	let pdfTaken = $state(false);
 	/** "The summary is attached as a PDF", in the message's language. */
 	let attachedLine = $derived(m.message_pdf_attached_line({}, { locale: chosen.language }));
 	let hasAttachedLine = $derived(body.includes(attachedLine));
@@ -349,6 +353,25 @@
 		body = `${body.trimEnd()}\n\n${attachedLine}`;
 		copied = null;
 	}
+
+	/** Puts questions to the landlord in the letter, above its sign-off, with a way back. */
+	export function ask(questions: readonly Question[]) {
+		// The draft on its way would replace them.
+		if (drafting) return announce(m.message_ai_working());
+		const asked = addQuestions(body, questions, chosen.language);
+		// Already there: say so, and leave the letter as it is.
+		if (asked === null) return announce(m.message_questions_added());
+		undo = pushUndo(undo, { text: body, templateId, language, linkId, reason: 'questions' });
+		body = asked;
+		copied = null;
+		announce(m.message_questions_added());
+	}
+
+	const stepText: Record<UndoReason, { done: () => string; undo: () => string }> = {
+		refill: { done: m.message_refilled, undo: m.message_undo },
+		draft: { done: m.message_ai_done, undo: m.message_ai_undo },
+		questions: { done: m.message_questions_added, undo: m.message_questions_undo }
+	};
 
 	/** The chosen link goes to a summary in another language than the letter. */
 	let linkMismatch = $derived(link && link.language !== chosen.language ? link.language : null);
@@ -369,13 +392,13 @@
 	const COUNT_FROM = 4000;
 	const numberFormat = new Intl.NumberFormat(getLocale());
 
-	// ---- Kept through a reload (the member leaves to paste at the source) ----
+	// ---- Kept on this device for a week (the member leaves to paste, or finishes tomorrow) ----
 
 	let restored = false;
 	onMount(() => {
 		let kept: StoredMessage | null = null;
 		try {
-			kept = parseStoredMessage(sessionStorage.getItem(storedMessageKey(listingId)), {
+			kept = parseStoredMessage(localStorage.getItem(storedMessageKey(userId, listingId)), {
 				templateIds: templates.map((t) => t.id),
 				linkIds: links.map((l) => l.id)
 			});
@@ -389,6 +412,7 @@
 			previous = { templateId, language, linkId };
 			composed = compose();
 			body = kept.body;
+			keptText = { body, at: kept.at };
 			offered = kept.offered;
 			undo = kept.undo;
 			if (kept.offered || kept.body !== composed) onresume?.();
@@ -396,16 +420,21 @@
 		restored = true;
 	});
 
-	const stored = (): StoredMessage => ({ body, templateId, language, linkId, offered, undo });
+	/** The week runs from the last change to the text, not from the last look at it. */
+	let keptText = { body: '', at: 0 };
+	function stored(): StoredMessage {
+		if (keptText.body !== body) keptText = { body, at: Date.now() };
+		return { at: keptText.at, body, templateId, language, linkId, offered, undo };
+	}
 
 	$effect(() => {
 		const state = stored();
 		const changed = state.offered || state.body !== composed || state.undo.length > 0;
 		if (!restored) return;
 		try {
-			const key = storedMessageKey(listingId);
-			if (changed) sessionStorage.setItem(key, JSON.stringify(state));
-			else sessionStorage.removeItem(key);
+			const key = storedMessageKey(userId, listingId);
+			if (changed) localStorage.setItem(key, JSON.stringify(state));
+			else localStorage.removeItem(key);
 		} catch {
 			// Storage full or off: nothing is kept, the composer still works.
 		}
@@ -502,6 +531,8 @@
 	/** What the sent message was saved as; "applied" when the status went with it. */
 	let sent = $state<'note' | 'applied' | null>(null);
 	let sentProblem = $state(false);
+	/** Sent and saved: the letter is no longer what to do next. */
+	let done = $derived(sent !== null && !offered);
 	let sentForm = $state<HTMLFormElement>();
 	let savedNote = $state<HTMLElement>();
 
@@ -517,7 +548,7 @@
 			return input.cancel();
 		}
 		const before = { composed, copied, stored: $state.snapshot(stored()) };
-		const key = storedMessageKey(listingId);
+		const key = storedMessageKey(userId, listingId);
 		const note = addNote(sentNote(parsed.body), userId);
 		const step =
 			parsed.markApplied && shouldMarkApplied(status)
@@ -539,7 +570,11 @@
 				sent = step ? 'applied' : 'note';
 				if (step) onstatus?.();
 				announce(step ? m.message_saved_applied() : m.message_saved_sent());
-				void tick().then(() => savedNote?.focus({ preventScroll: true }));
+				void tick().then(() => {
+					// The stamp is at the top of the letter, and the button was below it.
+					savedNote?.focus({ preventScroll: true });
+					savedNote?.scrollIntoView({ block: 'center' });
+				});
 			},
 			onsaved: (saved) => {
 				note.savedId = (saved?.noteId as string | undefined) ?? null;
@@ -551,8 +586,8 @@
 				if (!here()) {
 					try {
 						// Nothing newer is kept: the question is there on the next visit.
-						if (!sessionStorage.getItem(key))
-							sessionStorage.setItem(key, JSON.stringify(before.stored));
+						if (!localStorage.getItem(key))
+							localStorage.setItem(key, JSON.stringify(before.stored));
 					} catch {
 						// Storage full or off: only the slip says it.
 					}
@@ -577,6 +612,13 @@
 <!-- The listing page puts this under its own heading, in a fold. -->
 <div class="composer">
 	<p class="visually-hidden" role="status">{announcement}</p>
+
+	{#if done}
+		<p class="saved" tabindex="-1" bind:this={savedNote}>
+			<span class="stamp good">{m.message_stamp_sent()}</span>
+			<span>{sent === 'applied' ? m.message_saved_applied() : m.message_saved_sent()}</span>
+		</p>
+	{/if}
 
 	<!-- Template, language and link: right nine times in ten, so folded into one line. -->
 	<p class="small choices-line">
@@ -634,9 +676,13 @@
 				</select>
 			</label>
 		{/if}
+		<p class="small manage">
+			<a href="{resolve('/(app)/finances/summary')}#templates">{m.message_manage_templates()}</a>
+			<a href={resolve('/(app)/finances/summary')}>{m.application_pdf_contents()}</a>
+		</p>
 	</div>
 	{#if links.length === 0}
-		<p class="muted small">
+		<p class="muted small no-links">
 			{m.message_no_links()}
 			<a href={resolve('/(app)/finances/summary')}>{m.message_create_link()}</a>
 		</p>
@@ -656,26 +702,19 @@
 	{/if}
 	{#if linkEnding}
 		<p class="small fallback">
-			{m.message_link_expires({ date: formatDate(linkEnding) })}
+			{m.message_link_expires({
+				date: unbroken(formatShortDate(linkEnding, timeZone))
+			})}
 			<a href={resolve('/(app)/finances/summary')}>{m.message_link_extend()}</a>
 		</p>
-	{/if}
-
-	{#if pdfTaken && !hasAttachedLine}
-		<div class="small attach-offer">
-			<span>{m.message_pdf_attached_offer()}</span>
-			<button type="button" class="link" onclick={addAttachedLine}>
-				{m.message_pdf_attached_add()}
-			</button>
-		</div>
 	{/if}
 
 	<!-- Right above the text it is about, and near the choice that changed it. -->
 	{#if lastStep}
 		<div class="text-undo" tabindex="-1" bind:this={slip}>
-			<span>{lastStep.reason === 'draft' ? m.message_ai_done() : m.message_refilled()}</span>
+			<span>{stepText[lastStep.reason].done()}</span>
 			<button type="button" class="link" onclick={takeBack}>
-				{lastStep.reason === 'draft' ? m.message_ai_undo() : m.message_undo()}
+				{stepText[lastStep.reason].undo()}
 			</button>
 			<button
 				type="button"
@@ -717,92 +756,7 @@
 		</p>
 	{/if}
 
-	{#if !offered}<p class="muted small">{m.message_intro()}</p>{/if}
-	<div class="send">
-		{#if mainSource}
-			{@const url = mainSource.url}
-			<a
-				class="button"
-				href={url}
-				target="_blank"
-				rel="noopener noreferrer external"
-				onclick={(event) => copyAndOpen(event, url)}
-			>
-				{m.message_copy_open_at({ source: sourceText(mainSource.source) })}
-			</a>
-			<button type="button" class="secondary" onclick={() => copy()}>{m.message_copy()}</button>
-		{:else}
-			<button type="button" onclick={() => copy()}>{m.message_copy()}</button>
-			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- a mailto: link -->
-			<a class="button secondary" href={mailtoLink(subject, mailBody)} onclick={openEmail}>
-				{m.message_open_email()}
-			</a>
-		{/if}
-	</div>
-	{#if copied === 'ok'}
-		<p class={tooLong ? 'copy-note' : 'success'}>
-			{tooLong
-				? m.message_copied_too_long({ count: numberFormat.format(over) })
-				: m.message_copied()}
-		</p>
-	{/if}
-	{#if copied === 'email'}<p class="copy-note">{m.message_email_copied()}</p>{/if}
-	{#if copied === 'failed'}<p class="copy-note">{m.message_copy_failed()}</p>{/if}
-
-	{#if mainSource}
-		<p class="small sources">
-			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- a mailto: link -->
-			<a href={mailtoLink(subject, mailBody)} onclick={openEmail}>
-				{m.message_open_email()}
-			</a>
-			{#each contactSources.slice(1) as s (s.source)}
-				·
-				<a href={s.url} target="_blank" rel="noopener noreferrer external" onclick={opened}>
-					{m.listing_open_at({ source: sourceText(s.source) })}
-				</a>
-			{/each}
-		</p>
-	{/if}
-
-	{#if offered}
-		<form method="POST" action="?/sent" class="sent" bind:this={sentForm} use:enhance={submitSent}>
-			<h3>{m.message_sent_title()}</h3>
-			<p class="small">{m.message_sent_hint()}</p>
-			<input type="hidden" name="body" value={body} />
-			{#if shouldMarkApplied(status)}
-				<label class="checkbox">
-					<input type="checkbox" name="applied" checked />
-					{m.message_mark_applied()}
-				</label>
-			{/if}
-			{#if tooLong}
-				<p class="small error" id="sent-too-long">
-					{m.message_sent_too_long({ max: numberFormat.format(MESSAGE_MAX) })}
-				</p>
-			{/if}
-			<div class="sent-actions">
-				<button
-					type="submit"
-					class="secondary"
-					aria-disabled={tooLong || undefined}
-					aria-describedby={tooLong ? 'sent-too-long' : undefined}
-				>
-					{m.message_save_sent()}
-				</button>
-				<button type="button" class="link" onclick={() => (offered = false)}>
-					{m.message_not_yet()}
-				</button>
-			</div>
-		</form>
-	{/if}
-	{#if sent && !offered}
-		<p class="saved" tabindex="-1" bind:this={savedNote}>
-			<span class="stamp good">{m.message_stamp_sent()}</span>
-			<span>{sent === 'applied' ? m.message_saved_applied() : m.message_saved_sent()}</span>
-		</p>
-	{/if}
-	{#if sentProblem}<p class="error" role="alert">{m.error_generic()}</p>{/if}
-
+	<!-- What can be done to the letter comes before it is sent. -->
 	{#if draft.available}
 		<details class="ai-draft">
 			<summary>{m.message_ai_title()}</summary>
@@ -871,12 +825,115 @@
 			</form>
 		</details>
 	{/if}
-
-	<p class="small manage">
-		<a class="tap" href="{resolve('/(app)/finances/summary')}#templates">
-			{m.message_manage_templates()}
+	<!-- One tap: the household's default summary with this listing's rent and address (spec 7.5). -->
+	<div class="pdf">
+		<a
+			class="button secondary"
+			href="{resolve('/(app)/finances/summary.pdf')}?listing={listingId}"
+			download
+			onclick={() => (pdfTaken = true)}
+		>
+			{m.application_pdf()}
 		</a>
-	</p>
+		<p class="muted small">{m.application_pdf_hint()}</p>
+		{#if pdfTaken && !hasAttachedLine}
+			<div class="small attach-offer">
+				<span>{m.message_pdf_attached_offer()}</span>
+				<button type="button" class="link" onclick={addAttachedLine}>
+					{m.message_pdf_attached_add()}
+				</button>
+			</div>
+		{/if}
+	</div>
+
+	<!-- Then the sending, last, when the text is as they want it. -->
+	{#if !offered && !done}<p class="muted small">{m.message_intro()}</p>{/if}
+	<div class="send">
+		{#if mainSource}
+			{@const url = mainSource.url}
+			<a
+				class={done ? 'button secondary' : 'button'}
+				href={url}
+				target="_blank"
+				rel="noopener noreferrer external"
+				onclick={(event) => copyAndOpen(event, url)}
+			>
+				{m.message_copy_open_at({ source: sourceText(mainSource.source) })}
+			</a>
+			<button type="button" class="secondary" onclick={() => copy()}>{m.message_copy()}</button>
+		{:else}
+			<button type="button" class:secondary={done} onclick={() => copy()}>
+				{m.message_copy()}
+			</button>
+			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- a mailto: link -->
+			<a class="button secondary" href={mailtoLink(subject, mailBody)} onclick={openEmail}>
+				{m.message_open_email()}
+			</a>
+		{/if}
+	</div>
+	{#if copied === 'ok'}
+		<p class={tooLong ? 'copy-note' : 'success'}>
+			{tooLong
+				? m.message_copied_too_long({ count: numberFormat.format(over) })
+				: m.message_copied()}
+		</p>
+	{/if}
+	{#if copied === 'email'}<p class="copy-note">{m.message_email_copied()}</p>{/if}
+	{#if copied === 'failed'}<p class="copy-note">{m.message_copy_failed()}</p>{/if}
+
+	{#if mainSource}
+		<details class="more-ways">
+			<summary>{m.message_more_ways()}</summary>
+			<ul>
+				<li>
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- a mailto: link -->
+					<a href={mailtoLink(subject, mailBody)} onclick={openEmail}>
+						{m.message_open_email()}
+					</a>
+				</li>
+				{#each contactSources.slice(1) as s (s.source)}
+					<li>
+						<a href={s.url} target="_blank" rel="noopener noreferrer external" onclick={opened}>
+							{m.listing_open_at({ source: sourceText(s.source) })}
+						</a>
+					</li>
+				{/each}
+			</ul>
+		</details>
+	{/if}
+
+	{#if offered}
+		<form method="POST" action="?/sent" class="sent" bind:this={sentForm} use:enhance={submitSent}>
+			<h3>{m.message_sent_title()}</h3>
+			<p class="small">{m.message_sent_hint()}</p>
+			<input type="hidden" name="body" value={body} />
+			{#if shouldMarkApplied(status)}
+				<label class="checkbox">
+					<input type="checkbox" name="applied" checked />
+					{m.message_mark_applied()}
+				</label>
+			{/if}
+			{#if tooLong}
+				<p class="small error" id="sent-too-long">
+					{m.message_sent_too_long({ max: numberFormat.format(MESSAGE_MAX) })}
+				</p>
+			{/if}
+			<div class="sent-actions">
+				<button
+					type="submit"
+					class="secondary"
+					aria-disabled={tooLong || undefined}
+					aria-describedby={tooLong ? 'sent-too-long' : undefined}
+				>
+					{m.message_save_sent()}
+				</button>
+				<button type="button" class="link" onclick={() => (offered = false)}>
+					{m.message_not_yet()}
+				</button>
+			</div>
+		</form>
+	{/if}
+	{#if sentProblem}<p class="error" role="alert">{m.error_generic()}</p>{/if}
 </div>
 
 <style>
@@ -986,7 +1043,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0 0.75rem;
-		margin: 0 0 0.75rem;
+		margin: 0;
 	}
 
 	/* Thumb-sized hit areas that keep the words aligned with the text around them. */
@@ -1030,17 +1087,38 @@
 	}
 
 	/* Text links still get a thumb-sized hit area. */
-	.sources a,
-	.manage a {
+	.more-ways a,
+	.manage a,
+	.no-links a {
 		display: inline-flex;
 		align-items: center;
 		min-height: 2.75rem;
-		white-space: nowrap;
 	}
 
-	.sources,
-	.manage {
-		margin-top: -0.5rem;
+	.no-links a {
+		display: flex;
+	}
+
+	.more-ways {
+		margin: 0 0 0.75rem;
+	}
+
+	.more-ways ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.pdf {
+		margin: 0 0 1rem;
+	}
+
+	.pdf .button {
+		min-height: 2.75rem;
+	}
+
+	.pdf p {
+		margin: 0.35rem 0 0;
 	}
 
 	/* A template without the chosen language: said plainly, not as a footnote. */
@@ -1048,11 +1126,18 @@
 		color: var(--color-text);
 	}
 
+	.fallback a {
+		display: flex;
+		align-items: center;
+		min-height: 2.75rem;
+	}
+
 	.ai-draft {
 		margin: 0.75rem 0;
 	}
 
-	.ai-draft summary {
+	.ai-draft summary,
+	.more-ways summary {
 		min-height: 2.75rem;
 		display: flex;
 		align-items: center;
@@ -1207,6 +1292,10 @@
 	}
 
 	.manage {
-		margin-bottom: 0;
+		display: flex;
+		flex-wrap: wrap;
+		grid-column: 1 / -1;
+		gap: 0 1.25rem;
+		margin: 0;
 	}
 </style>

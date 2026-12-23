@@ -14,11 +14,11 @@
 		incomeText: string | null;
 		/** Whether every income is in it, and whose is to be filled in. */
 		income: { state: IncomeState; fillIn: string };
-		/** Opens the message to the landlord. */
-		onwrite: () => void;
+		/** Puts the question about income in the message to the landlord. */
+		onask: () => void;
 	};
 
-	let { note, incomeText, income, onwrite }: Props = $props();
+	let { note, incomeText, income, onask }: Props = $props();
 
 	const topicLabel: Record<LandlordTopic, () => string> = {
 		income: m.landlord_topic_income,
@@ -62,8 +62,8 @@
 		<p>{m.landlord_asks_unknown()}</p>
 		<p>{m.landlord_asks_question()}</p>
 		<p>
-			<button type="button" class="link tap" onclick={onwrite}>
-				{m.listing_write_to_landlord()}
+			<button type="button" class="link tap" onclick={onask}>
+				{m.landlord_asks_add()}
 			</button>
 		</p>
 		<p class="muted small">{m.landlord_asks_differ()}</p>
@@ -74,6 +74,11 @@
 	/* A line stays short enough to read on a wide screen. */
 	.asks {
 		max-width: 65ch;
+	}
+
+	p,
+	li {
+		text-wrap: pretty;
 	}
 
 	p {
@@ -94,7 +99,7 @@
 	/* A row of its own, tall enough for a thumb. */
 	.policy {
 		display: block;
-		padding-block: 0.6rem;
+		padding-block: 0.75rem;
 		overflow-wrap: anywhere;
 	}
 

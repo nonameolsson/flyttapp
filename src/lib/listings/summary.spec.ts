@@ -81,7 +81,13 @@ describe('summaryIn', () => {
 	it('picks the member’s language', () => {
 		expect(summaryIn(row, 'sv')).toEqual({
 			text: 'Ljus tvåa',
-			flags: [{ text: 'Betalning före visning', quote: 'betalas innan visning' }]
+			flags: [
+				{
+					text: 'Betalning före visning',
+					quote: 'betalas innan visning',
+					ask: { sv: 'Betalning före visning', en: 'Payment before viewing' }
+				}
+			]
 		});
 		expect(summaryIn(row, 'en').flags[0].text).toBe('Payment before viewing');
 	});
