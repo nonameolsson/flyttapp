@@ -656,7 +656,6 @@
 	// household's own application, which has them itself, comes into view. Before
 	// that it would only cover the tag on a small screen.
 	let application = $state<HTMLElement>();
-	let applicationHeight = $state(0);
 	let actionsAway = $state(false);
 	let applicationShown = $state(false);
 	let dock = $state<HTMLDivElement>();
@@ -1146,13 +1145,7 @@
 {/snippet}
 
 {#snippet yourApplication()}
-	<section
-		class="group application"
-		aria-labelledby="application-title"
-		bind:this={application}
-		bind:offsetHeight={applicationHeight}
-		style:--own-height="{applicationHeight}px"
-	>
+	<section class="group application" aria-labelledby="application-title" bind:this={application}>
 		<h2 id="application-title">{m.listing_group_application()}</h2>
 		<div class="sheet">
 			<div class="part status-part">
@@ -3457,9 +3450,15 @@
 		.listing-page > .application {
 			align-self: start;
 			margin-top: 0;
-			/* In reach beside the home. One taller than the window stops at its end. */
+			/* In reach beside the home. An opened letter scrolls inside the column, so
+			   the row that was pressed stays where it was. */
 			position: sticky;
-			top: min(var(--app-tabs-height) + 0.75rem, 100dvh - var(--own-height, 0px) - 0.75rem);
+			top: calc(var(--app-tabs-height) + 0.75rem);
+			max-height: calc(100dvh - var(--app-tabs-height) - 1.5rem);
+			overflow-y: auto;
+			/* Room for the focus ring, which the scrolling would cut. */
+			margin-inline: -4px;
+			padding-inline: 4px;
 		}
 
 		/* Flush with the column, with just room for the focus ring. */

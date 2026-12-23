@@ -356,8 +356,11 @@
 
 	/** Puts questions to the landlord in the letter, above its sign-off, with a way back. */
 	export function ask(questions: readonly Question[]) {
-		const asked = drafting ? null : addQuestions(body, questions, chosen.language);
-		if (asked === null) return;
+		// The draft on its way would replace them.
+		if (drafting) return announce(m.message_ai_working());
+		const asked = addQuestions(body, questions, chosen.language);
+		// Already there: say so, and leave the letter as it is.
+		if (asked === null) return announce(m.message_questions_added());
 		undo = pushUndo(undo, { text: body, templateId, language, linkId, reason: 'questions' });
 		body = asked;
 		copied = null;
