@@ -45,8 +45,10 @@ export type SettingsProblem = 'invalid' | 'below_min';
 
 export type SettingsErrors = Partial<Record<keyof SettingsInput, SettingsProblem>>;
 
-export type ParsedSearch = { ok: true; value: SearchInput } | { ok: false; errors: SettingsErrors };
 /** A field that is wrong does not hold back the others: `value` has those that can be saved. */
+export type ParsedSearch =
+	| { ok: true; value: SearchInput }
+	| { ok: false; errors: SettingsErrors; value: Partial<SearchInput> };
 export type ParsedAlerts =
 	| { ok: true; value: AlertInput }
 	| { ok: false; errors: SettingsErrors; value: Partial<AlertInput> };
@@ -121,7 +123,8 @@ function date(form: FormData, name: string): string | null | undefined {
 
 /**
  * Reads and checks the search wishes. Limits match the checks in the
- * user_preferences table, so the database never sees an invalid value. Only the
+ * user_preferences table, so the database never sees an invalid value. A wrong
+ * field is left out of `value`, and the others can be saved. Only the
  * search form holds `include_utilities`, a checkbox that is absent when off, so
  * the alert form must not read it.
  */
@@ -147,21 +150,29 @@ export function parseSearchForm(form: FormData): ParsedSearch {
 	else if (rooms_min !== null && rooms_max < rooms_min) errors.rooms_max = 'below_min';
 	if (target_move_in === undefined) errors.target_move_in = 'invalid';
 
-	if (Object.keys(errors).length > 0) return { ok: false, errors };
-
-	return {
-		ok: true,
-		value: {
-			rent_min: rent_min!,
-			rent_max: rent_max!,
-			over_budget_pct: over_budget_pct!,
-			include_utilities: form.get('include_utilities') === 'on',
-			radius_km: radius_km!,
-			rooms_min: rooms_min!,
-			rooms_max: rooms_max!,
-			target_move_in: target_move_in!
-		}
+	const value: SearchInput = {
+		rent_min: rent_min!,
+		rent_max: rent_max!,
+		over_budget_pct: over_budget_pct!,
+		include_utilities: form.get('include_utilities') === 'on',
+		radius_km: radius_km!,
+		rooms_min: rooms_min!,
+		rooms_max: rooms_max!,
+		target_move_in: target_move_in!
 	};
+	if (Object.keys(errors).length === 0) return { ok: true, value };
+
+	// The two ends of a range wait for each other: one of them saved alone could
+	// pass the saved other end, which the table refuses.
+	const held = new Set(Object.keys(errors));
+	for (const pair of [
+		['rent_min', 'rent_max'],
+		['rooms_min', 'rooms_max']
+	]) {
+		if (pair.some((field) => held.has(field))) pair.forEach((field) => held.add(field));
+	}
+	const valid = Object.entries(value).filter(([field]) => !held.has(field));
+	return { ok: false, errors, value: Object.fromEntries(valid) };
 }
 
 /**

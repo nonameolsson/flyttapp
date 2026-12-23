@@ -122,7 +122,7 @@ const FRESHNESS_DAYS = 14;
 /** Within this distance of the center, the distance sub-score is 1. */
 const CENTER_KM = 0.5;
 /** Move-in within this many days of the target date scores 1 ... */
-const MOVE_IN_FULL_DAYS = 14;
+export const MOVE_IN_FULL_DAYS = 14;
 /** ... falling to 0 at this many days away. */
 const MOVE_IN_ZERO_DAYS = 120;
 /** The home's newest year (built or renovated) scores 1 at this age or less ... */

@@ -4,6 +4,16 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-23 — Improved — Tydligare önskemål
+
+Under Sökning > Önskemål står det nu vid varje gräns vad den gör, och hur många av era bostäder som visas med dina gränser.
+
+Är ett fält fel sparas de andra ändå, och sidan säger vad som är fel. Du kan skriva 11.000, 11 000 kr, 10 km eller 10 %, även när du fyller i Ekonomi. Har inflyttningsdatumet passerat säger sidan till.
+
+Beskriv med egna ord är nu en rad som du öppnar när du behöver den. Förslaget visar vad som ändras, från vad till vad, och går att ångra.
+
+Spec: 7.1, 7.2. Page: /search.
+
 ## 2026-12-23 — Fixed — Knapparna täcker inte längre bostadens sida
 
 I telefonen döljer knapparna längst ner inte längre den sista raden på en bostads sida.

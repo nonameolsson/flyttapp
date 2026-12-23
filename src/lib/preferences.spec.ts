@@ -83,9 +83,42 @@ describe('parseSearchForm', () => {
 
 	it('says when a range maximum is below its minimum', () => {
 		const result = parseSearchForm(searchForm({ rent_max: '7000', rooms_max: '1' }));
-		expect(result).toEqual({
+		expect(result).toMatchObject({
 			ok: false,
 			errors: { rent_max: 'below_min', rooms_max: 'below_min' }
+		});
+	});
+
+	it('keeps the fields that are right when another is wrong', () => {
+		const result = parseSearchForm(searchForm({ rooms_min: '', radius_km: '25' }));
+		expect(result).toEqual({
+			ok: false,
+			errors: { rooms_min: 'invalid' },
+			// The other end of the range waits too: alone it could pass the saved one.
+			value: {
+				rent_min: 8000,
+				rent_max: 10000,
+				over_budget_pct: 10,
+				include_utilities: true,
+				radius_km: 25,
+				target_move_in: '2027-04-01'
+			}
+		});
+	});
+
+	it('reads units and thousands dots', () => {
+		const result = parseSearchForm(
+			searchForm({
+				rent_min: '8.000',
+				rent_max: '11000 kr',
+				over_budget_pct: '10 %',
+				radius_km: '10 km',
+				rooms_min: '2 rum'
+			})
+		);
+		expect(result).toMatchObject({
+			ok: true,
+			value: { rent_min: 8000, rent_max: 11000, over_budget_pct: 10, radius_km: 10, rooms_min: 2 }
 		});
 	});
 
@@ -93,7 +126,7 @@ describe('parseSearchForm', () => {
 		const result = parseSearchForm(
 			searchForm({ over_budget_pct: '-1', target_move_in: 'soon', rent_min: 'abc' })
 		);
-		expect(result).toEqual({
+		expect(result).toMatchObject({
 			ok: false,
 			errors: { over_budget_pct: 'invalid', target_move_in: 'invalid', rent_min: 'invalid' }
 		});
