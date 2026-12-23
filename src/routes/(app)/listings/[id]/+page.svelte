@@ -625,7 +625,8 @@
 
 	let tagActions = $state<HTMLDivElement>();
 
-	// On a phone the tag's two main actions stay in reach: a bar on the tabs
+	// On a phone the tag's two main actions stay in reach while the household has
+	// not applied, when it is a matter of being quick: a bar on the tabs
 	// holds them while the tag's own are scrolled away, or not yet wholly above
 	// the tabs on a small screen, until the household's own application, which
 	// has them itself, comes into view.
@@ -2277,7 +2278,7 @@
 	{/if}
 </div>
 
-{#if actionsAway && !applicationShown && !photosOpen}
+{#if applying && actionsAway && !applicationShown && !photosOpen}
 	<div class="listing-dock" bind:this={dock}>
 		{#if (current.status?.status ?? 'new') !== 'new'}
 			<button type="button" class="secondary" onclick={changeStatus}>
@@ -2292,16 +2293,9 @@
 				</button>
 			</form>
 		{/if}
-		{#if mainStep}
-			<button
-				type="button"
-				class="write"
-				class:secondary={!applying && status !== 'applied'}
-				onclick={toMainStep}
-			>
-				{mainStep === 'reply' ? m.listing_paste_reply() : m.listing_write_to_landlord()}
-			</button>
-		{/if}
+		<button type="button" class="write" onclick={toMainStep}>
+			{m.listing_write_to_landlord()}
+		</button>
 	</div>
 {/if}
 
