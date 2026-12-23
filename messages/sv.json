@@ -1796,7 +1796,7 @@
 	"application_lede": "Det hyresvärdar brukar be om. Bocka av när ni har det klart, så hinner ni skaffa det som saknas innan rätt bostad dyker upp.",
 	"application_profile_gaps": "Fyll i nedan:",
 	"application_optional": "Valfritt",
-	"application_never": "Appen sparar aldrig själva dokumenten, bara om de är klara. Hyr en privatperson ut: vänta med lönebesked tills ni har varit på visning och vet vem det är.",
+	"application_never": "Appen sparar aldrig själva dokumenten. Hyr en privatperson ut: vänta med lönebesked tills ni har varit på visning och vet vem det är.",
 	"application_ready_on": "Daterat",
 	"application_note": "Anteckning",
 	"application_note_placeholder": "T.ex. beställt från HR",

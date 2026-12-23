@@ -1796,7 +1796,7 @@
 	"application_lede": "What landlords usually ask for. Tick each one once you have it, so you can get what's missing before the right home turns up.",
 	"application_profile_gaps": "Fill in below:",
 	"application_optional": "Optional",
-	"application_never": "The app never stores the documents themselves, only whether they're ready. If a private person is letting: hold back payslips until you have been to a viewing and know who they are.",
+	"application_never": "The app never stores the documents themselves. If a private person is letting: hold back payslips until you have been to a viewing and know who they are.",
 	"application_ready_on": "Dated",
 	"application_note": "Note",
 	"application_note_placeholder": "E.g. requested from HR",
