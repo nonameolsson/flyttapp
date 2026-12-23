@@ -69,6 +69,8 @@ export class Autosave {
 	#freshTimer: ReturnType<typeof setTimeout> | undefined;
 	#options: Options;
 	#seen = new WeakSet<Event>();
+	/** The field changed last, where the keyboard goes back to after "try again". */
+	#changed: HTMLElement | null = null;
 	/** The slip this form's failure put up, so only that one is taken down. */
 	#slip: typeof saveFailure.current = null;
 
@@ -107,7 +109,9 @@ export class Autosave {
 			if (ours(event)) this.#typing = true;
 		};
 		const onChange = (event: Event) => {
-			if (ours(event)) this.save();
+			if (!ours(event)) return;
+			this.#changed = event.target as HTMLElement;
+			this.save();
 		};
 		// The keyboard may still be up when the app is switched away: keep what was typed.
 		const onHide = () => {
@@ -128,8 +132,18 @@ export class Autosave {
 
 	#showSlip() {
 		if (!this.#options.slip) return;
-		saveFailure.show(m.autosave_failed(), { retry: () => this.save() });
+		saveFailure.show(m.autosave_failed(), { retry: () => this.#retry() });
 		this.#slip = saveFailure.current;
+	}
+
+	/**
+	 * Sends again from the slip. The pressed button goes with the slip, so with a
+	 * keyboard the field takes over; after a tap it would bring up the phone's keys.
+	 */
+	#retry() {
+		const byKeyboard = document.activeElement?.matches(':focus-visible') ?? false;
+		this.save();
+		if (byKeyboard) this.#changed?.focus();
 	}
 
 	/** Takes down this form's own slip; true when it was still up. */

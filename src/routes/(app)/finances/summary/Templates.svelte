@@ -4,7 +4,7 @@
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import { formText } from '#lib/form.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
-	import { confirmed, kept as keepPage } from '#lib/optimistic/optimistic.svelte.ts';
+	import { confirmed, kept as keepPage, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		defaultTemplate,
@@ -71,6 +71,8 @@
 			// The emptied form's texts, for the note about unknown fields.
 			if (answer.result.type === 'success') written = {};
 			adding = false;
+			// The answer takes the keyboard's place away from the button.
+			void refocus(() => input.submitter);
 		};
 	};
 
@@ -114,6 +116,9 @@
 	/** Each text as it stands in its box, once it has been written in. */
 	let written = $state<Record<string, string>>({});
 
+	/** The text a field did not fit in, until it is changed. */
+	let full = $state<string | null>(null);
+
 	/** Puts a field in a text where the cursor is, or last in a text not touched yet. */
 	const touched = new WeakSet<HTMLTextAreaElement>();
 	async function put(id: string, field: Placeholder) {
@@ -121,7 +126,8 @@
 		const at = touched.has(box) ? [box.selectionStart, box.selectionEnd] : [];
 		const end = box.value.length;
 		const { text, cursor } = withField(box.value, field, at[0] ?? end, at[1] ?? end);
-		if (text.length > TEMPLATE_LIMITS.body) return;
+		full = text.length > TEMPLATE_LIMITS.body ? id : null;
+		if (full) return;
 		box.value = text;
 		// Kept or saved like a typed change.
 		box.dispatchEvent(new Event('input', { bubbles: true }));
@@ -221,13 +227,17 @@
 		{/if}
 		{#each ['body_sv', 'body_en'] as const as field (field)}
 			{@const id = `${field}-${key}`}
+			{@const label = field === 'body_sv' ? m.template_body_sv_label() : m.template_body_en_label()}
 			{@const unknown = unknownFields(written[id] ?? values[field])}
 			<label for={id}>
-				{field === 'body_sv' ? m.template_body_sv_label() : m.template_body_en_label()}
+				{label}
 				<textarea
 					{id}
 					onfocus={(event) => touched.add(event.currentTarget)}
-					oninput={(event) => (written[id] = event.currentTarget.value)}
+					oninput={(event) => {
+						written[id] = event.currentTarget.value;
+						if (full === id) full = null;
+					}}
 					name={field}
 					rows="9"
 					maxlength={TEMPLATE_LIMITS.body}
@@ -243,7 +253,7 @@
 			</label>
 			<!-- With JavaScript only; without it the names in the list above can be typed. -->
 			{#if ready}
-				<div class="put" role="group" aria-label={m.templates_put_label()}>
+				<div class="put" role="group" aria-label="{m.templates_put_label()}, {label}">
 					{#each PLACEHOLDERS as name (name)}
 						<!-- The text keeps the cursor while a button is pressed. -->
 						<button
@@ -257,6 +267,9 @@
 						</button>
 					{/each}
 				</div>
+			{/if}
+			{#if full === id}
+				<p class="small unknown" role="alert">{m.templates_put_full()}</p>
 			{/if}
 			{#if unknown.length > 0}
 				<p class="small unknown" id="unknown-{id}">
