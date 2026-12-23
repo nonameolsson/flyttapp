@@ -5501,3 +5501,24 @@ html:has(.compare-bar) {
 	flex: none;
 	margin: -0.35rem 0 -0.75rem auto;
 }
+
+/* An offer's day takes its own line, so the tick stays beside the stamp and
+   does not reach over the day. */
+.stamps-row:has(.answer-day) {
+	flex-wrap: wrap;
+	row-gap: 0;
+	margin-top: 0.4rem;
+}
+
+.stamps-row:has(.answer-day) > .stamps {
+	display: contents;
+}
+
+.stamps-row:has(.answer-day) .compare-pick {
+	margin-block: -0.35rem;
+}
+
+.stamps-row:has(.answer-day) .answer-day {
+	order: 1;
+	flex-basis: 100%;
+}
