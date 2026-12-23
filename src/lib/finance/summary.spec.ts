@@ -85,22 +85,35 @@ describe('buildSummary', () => {
 		const sv = buildSummary(withDocuments, { locale: 'sv' });
 		expect(sv.documents?.heading).toBe('Bifogas separat');
 		expect(sv.documents?.lines).toEqual([
-			'Id-handling (Alice)',
 			'Anställningsintyg (Alice), daterat 2 november 2026',
-			'Lönebesked eller inkomstintyg (Person 2), daterat 1 december 2026'
+			'Inkomstbevis (Person 2), daterat 1 december 2026'
 		]);
 		expect(sv.empty).toBe(false);
 
 		const en = buildSummary(withDocuments, { locale: 'en' });
 		expect(en.documents?.heading).toBe('Sent separately');
-		expect(en.documents?.lines[1]).toBe('Employment certificate (Alice), dated 2 November 2026');
+		expect(en.documents?.lines[0]).toBe('Employment certificate (Alice), dated 2 November 2026');
 	});
 
-	it('never sends a look at the own credit record to the landlord', () => {
+	it('says since when a member has run a business, not been employed', () => {
+		const doc = buildSummary(
+			{
+				fields: ['employment'],
+				members: [{ employment_type: 'self_employed', employment_start: '2021-03-01' }]
+			},
+			{ locale: 'sv' }
+		);
+		expect(doc.members[0].rows).toContainEqual({
+			label: 'Företagare sedan',
+			value: 'mars 2021'
+		});
+	});
+
+	it('never offers to send ID, or a look at the own credit record', () => {
 		const doc = buildSummary(
 			{
 				fields: ['documents'],
-				members: [{ name: 'Alice', documents: [{ item: 'credit_check' }] }]
+				members: [{ name: 'Alice', documents: [{ item: 'id' }, { item: 'credit_check' }] }]
 			},
 			{ locale: 'sv' }
 		);

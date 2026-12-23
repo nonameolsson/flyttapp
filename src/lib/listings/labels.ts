@@ -146,6 +146,15 @@ export function formatDate(value: string): string {
 	return date.toLocaleDateString(locale(), { timeZone: 'UTC' });
 }
 
+/** A day soon or just past, without the year ("26 dec."), as when a shared link ends. */
+export function formatShortDay(value: string): string {
+	return new Date(value).toLocaleDateString(locale(), {
+		timeZone: 'Europe/Stockholm',
+		day: 'numeric',
+		month: 'short'
+	});
+}
+
 /** A date in words ("1 feb. 2027"), as people read it out. */
 export function formatDateInWords(value: string): string {
 	return new Date(`${value.slice(0, 10)}T00:00:00Z`).toLocaleDateString(locale(), {

@@ -4,15 +4,19 @@
 // room for pictures. Every function throws when the browser keeps nothing
 // (private mode), and the callers go on without.
 
+/** Whose queue a kept photo belongs to; the viewing's photos have none. */
+export type PhotoScope = 'inspection';
+
 export type KeptPhoto = {
 	id: string;
+	scope?: PhotoScope;
 	userId: string;
 	listingId: string;
 	at: number;
 	/** Bytes rather than a Blob, which Safari has lost between visits. */
 	photo: ArrayBuffer;
 	small: ArrayBuffer;
-	/** The check it was taken for. */
+	/** What it shows: the check of a viewing, or a room or fault of an inspection. */
 	item: string | null;
 	/** The listing had no room for it: opening the checklist is not enough to send it. */
 	full?: true;
@@ -66,11 +70,15 @@ export async function dropKeptPhoto(id: string): Promise<void> {
 	await run('readwrite', (store) => store.delete(id));
 }
 
-/** This member's photos on this device, oldest first; those too old are left out. */
-export async function keptPhotos(userId: string, now = Date.now()): Promise<KeptPhoto[]> {
+/** This member's photos of one kind on this device, oldest first; those too old are left out. */
+export async function keptPhotos(
+	userId: string,
+	scope?: PhotoScope,
+	now = Date.now()
+): Promise<KeptPhoto[]> {
 	const all = await run('readonly', getAll);
 	return all
-		.filter((photo) => photo.userId === userId && now - photo.at < KEPT_MS)
+		.filter((photo) => photo.userId === userId && photo.scope === scope && now - photo.at < KEPT_MS)
 		.sort((a, b) => a.at - b.at);
 }
 

@@ -8,6 +8,7 @@ const under = (tab: string, section: string) => `${tab} > ${section}`;
 
 const PAGES: Record<ChangePage, () => { href: string; name: string }> = {
 	'/': () => ({ href: resolve('/(app)'), name: m.nav_home() }),
+	'/shortlists': () => ({ href: resolve('/(app)/shortlists'), name: m.shortlist_title() }),
 	'/listings/ask': () => ({ href: resolve('/(app)/listings/ask'), name: m.ask_title() }),
 	'/listings/new': () => ({ href: resolve('/(app)/listings/new'), name: m.new_listing_title() }),
 	'/notifications': () => ({

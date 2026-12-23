@@ -8,6 +8,7 @@ import {
 	messageSubject,
 	parseSentForm,
 	dropKeptMessages,
+	emptyFields,
 	expiresSoon,
 	parseChoiceForm,
 	parseStoredMessage,
@@ -19,6 +20,8 @@ import {
 	shouldMarkApplied,
 	storedMessageKey,
 	templateBody,
+	unknownFields,
+	withField,
 	type MessageContext
 } from './messages.ts';
 
@@ -106,7 +109,7 @@ describe('fillTemplate', () => {
 		);
 		const text = fillTemplate(defaultTemplate().body_sv!, values);
 		expect(text).not.toContain('Hyran');
-		expect(text).not.toContain('sammanfattning');
+		expect(text).not.toContain('underlag');
 		expect(text).not.toMatch(/\n\n\n/);
 		expect(text).toContain('Vi kan flytta in från');
 	});
@@ -115,6 +118,37 @@ describe('fillTemplate', () => {
 		expect(fillTemplate('Hej {adress}, {address}', placeholderValues(context, 'sv'))).toBe(
 			'Hej {adress}, Exempelgatan 3'
 		);
+	});
+});
+
+describe('emptyFields', () => {
+	it('names the fields whose lines are left out', () => {
+		const values = placeholderValues(
+			{ ...context, summaryLink: null, listing: { ...context.listing, rent_sek: null } },
+			'sv'
+		);
+		expect(emptyFields(defaultTemplate().body_sv!, values)).toEqual(['rent', 'summary_link']);
+		expect(emptyFields('Hej {address}', values)).toEqual([]);
+	});
+});
+
+describe('unknownFields', () => {
+	it('names what the app cannot fill in, once', () => {
+		expect(unknownFields('{address} {adress}, {Rent} {adress}')).toEqual(['adress', 'Rent']);
+		expect(unknownFields(defaultTemplate().body_sv!)).toEqual([]);
+		expect(unknownFields('{ inte\nstängt }')).toEqual([]);
+	});
+});
+
+describe('withField', () => {
+	it('puts the field at the cursor, with a space before it when one is missing', () => {
+		expect(withField('Hyran är', 'rent', 8, 8)).toEqual({ text: 'Hyran är {rent}', cursor: 15 });
+		expect(withField('På  nu', 'address', 3, 3)).toEqual({ text: 'På {address} nu', cursor: 12 });
+		expect(withField('', 'our_names', 0, 0)).toEqual({ text: '{our_names}', cursor: 11 });
+	});
+
+	it('takes the place of what is marked', () => {
+		expect(withField('Hej värden!', 'landlord', 4, 10).text).toBe('Hej {landlord}!');
 	});
 });
 
