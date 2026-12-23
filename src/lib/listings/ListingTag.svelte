@@ -12,15 +12,18 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		factorLabel,
+		daysUntil,
 		formatDay,
 		formatNumber,
 		formatShortDate,
 		formatShortDateTime,
+		formatUntil,
 		listingName,
 		sourceText,
-		typeLabel
+		typeLabel,
+		unbroken
 	} from '#lib/listings/labels.ts';
-	import type { FeedItem, FeedView } from '#lib/listings/feed.ts';
+	import { closing, type FeedItem, type FeedView } from '#lib/listings/feed.ts';
 	import { statusLabel } from '#lib/listings/labels.ts';
 	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
@@ -46,6 +49,11 @@
 		dateBy?: 'posted' | 'found';
 		/** The member's alert threshold, which makes a match "strong". */
 		alertThreshold: number;
+		/**
+		 * In a list ordered by score every home at the top is a strong match, so
+		 * the stamp only says it on new ones there.
+		 */
+		matchOnlyNew?: boolean;
 		/** The chat's tag: no photo, no posting dates and no source badges. */
 		compact?: boolean;
 		/** Only what the map's sheet does not already say: the actions, stamps, cost and breakdown. */
@@ -83,6 +91,7 @@
 		now,
 		dateBy = 'posted',
 		alertThreshold,
+		matchOnlyNew = false,
 		compact = false,
 		rest = false,
 		hideDistance = false,
@@ -104,6 +113,11 @@
 	let { listing, result, hidden, verdict: stamp, isNew, fromAlert, cost } = $derived(item);
 	let tooExpensive = $derived(stamp === 'over_budget' || stamp === 'hidden_over_budget');
 	let name = $derived(listingName(listing));
+	let matchStamped = $derived(stamp === 'strong_match' && (!matchOnlyNew || isNew || fromAlert));
+	/** The last application day: a stamp when it is near, else on the date line. */
+	let closes = $derived(
+		closing(listing.status, listing.closes_at ? daysUntil(listing.closes_at, timeZone, now) : null)
+	);
 	/** Its page was asked for and is on its way. */
 	let opening = $derived(
 		navigating.to?.url.pathname === resolve('/(app)/listings/[id]', { id: listing.id })
@@ -210,15 +224,41 @@
 				.sort()[0] ?? fallback
 		);
 	}
+	const shortDay = (value: string) => unbroken(formatShortDate(value, timeZone, now));
+	const recentDay = (value: string) => unbroken(formatDay(value, timeZone, now));
+	/** Its dates and where it was found. A dot stays with what it follows when the line breaks. */
+	let dateLine = $derived(
+		[
+			dateBy === 'found'
+				? m.listing_found({ date: recentDay(listing.first_seen_at) })
+				: m.listing_posted({
+						date: recentDay(postedAt(listing.sources, listing.first_seen_at))
+					}),
+			listing.available_from
+				? m.listing_available_from({ date: shortDay(listing.available_from) })
+				: null,
+			closes === 'later' && listing.closes_at
+				? m.listing_closes({ date: shortDay(listing.closes_at) })
+				: null,
+			listing.sources.map((source) => sourceText(source.source)).join(', ')
+		]
+			.filter(Boolean)
+			.join('\u00a0· ')
+	);
 </script>
 
 {#snippet stamps()}
-	{#if isNew || fromAlert || (listing.status === 'viewing_booked' && listing.viewingAt) || stamp || statusStamp || listing.rentLoweredBy}
+	{#if isNew || fromAlert || (listing.status === 'viewing_booked' && listing.viewingAt) || (stamp && stamp !== 'strong_match') || matchStamped || closes === 'soon' || statusStamp || listing.rentLoweredBy}
 		<div class="stamps">
 			{#if fromAlert}<span class="stamp new">{m.listing_from_alert()}</span>{/if}
 			{#if statusStamp}
 				<span class="stamp status" class:ended>
 					{statusLabel[listing.status]()}
+				</span>
+			{/if}
+			{#if closes === 'soon' && listing.closes_at}
+				<span class="stamp">
+					{m.listing_closes_soon({ when: formatUntil(listing.closes_at, timeZone, now) ?? '' })}
 				</span>
 			{/if}
 			{#if isNew && !fromAlert}<span class="stamp new" {@attach landOnce(`${listing.id}:new`)}>
@@ -236,7 +276,7 @@
 					{m.listing_rent_lowered({ amount: formatNumber(listing.rentLoweredBy) })}
 				</span>
 			{/if}
-			{#if stamp === 'strong_match'}
+			{#if matchStamped}
 				<span class="stamp good" {@attach isNew && landOnce(`${listing.id}:good`)}>
 					{m.listing_strong_match()}
 				</span>
@@ -518,22 +558,9 @@
 								: null
 						]
 							.filter(Boolean)
-							.join(' · ')}
+							.join('\u00a0· ')}
 					</p>
-					<p class="coupon-meta">
-						{dateBy === 'found'
-							? m.listing_found({ date: formatDay(listing.first_seen_at, timeZone, now) })
-							: m.listing_posted({
-									date: formatDay(postedAt(listing.sources, listing.first_seen_at), timeZone, now)
-								})}
-						{#if listing.available_from}
-							· {m.listing_available_from({
-								date: formatShortDate(listing.available_from, timeZone, now)
-							})}
-						{/if}
-						<!-- Where it was found, on the date's line rather than a row of its own. -->
-						· {listing.sources.map((source) => sourceText(source.source)).join(', ')}
-					</p>
+					<p class="coupon-meta">{dateLine}</p>
 				{/if}
 				{#if listing.summary && !compact}
 					<!-- The AI summary, shortened (issue #55); the whole is on the listing's page. -->

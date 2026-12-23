@@ -180,7 +180,7 @@ All three are self-hosted from `static/fonts` (latin and latin-ext subsets).
 - **Title** (700, 1.2rem, 1.2, 0.03em, uppercase): coupon title.
 - **Brand** (700, 1.25rem, 0.14em, uppercase): wordmark in the header; header tabs use 1.05rem at 0.08em.
 - **Body** (400, 1rem, 1.5): text, inputs; meta lines at 0.85rem, small text at 0.875rem.
-- **Label** (700, 0.75rem, 0.12em, uppercase): stub and fact-box labels; the feed count line 0.8rem at 0.08em; badges and stamps 0.85rem; a key tag's actions and next-step button 0.9rem at 0.08em; form labels in condensed 700 at 0.02em, sentence case.
+- **Label** (700, 0.75rem, 0.12em, uppercase): stub and fact-box labels; the feed count line 0.8rem at 0.08em; badges and stamps 0.85rem; a key tag's actions and next-step button 0.9rem at 0.08em (an action without an outline is underlined in the text colour, as muted caps without a line are labels); form labels in condensed 700 at 0.02em, sentence case.
 - **Carbon Large** (700, 1.9rem, 1.05): stub score; 2.5rem on the listing detail.
 - **Carbon** (700, 1rem): fact-box values, slider outputs, breakdown cells.
 

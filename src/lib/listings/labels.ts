@@ -173,12 +173,17 @@ export function formatDay(value: string, timeZone: string, now = new Date()): st
 	return formatShortDate(value, timeZone, now);
 }
 
-/** How far off a coming day is ("i dag", "om 7 dagar"), or null once it has passed. */
-export function formatUntil(value: string, timeZone: string, now = new Date()): string | null {
-	const days = Math.round(
+/** How many days off a day is in the user's time zone: 0 today, negative once it has passed. */
+export function daysUntil(value: string, timeZone: string, now = new Date()): number {
+	return Math.round(
 		(Date.parse(dayIn(value, timeZone)) - Date.parse(dayIn(now.toISOString(), timeZone))) /
 			86_400_000
 	);
+}
+
+/** How far off a coming day is ("i dag", "om 7 dagar"), or null once it has passed. */
+export function formatUntil(value: string, timeZone: string, now = new Date()): string | null {
+	const days = daysUntil(value, timeZone, now);
 	if (days < 0) return null;
 	return new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }).format(days, 'day');
 }

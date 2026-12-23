@@ -4,6 +4,16 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-23 — Improved — Se vilka bostäder som är bråttom
+
+I listan står det nu Sök senast i morgon, eller hur många dagar det är kvar, när sista ansökningsdagen är inom en vecka.
+
+Ligger dagen längre fram står den på raden med datum. Bostäder där det blev nej hamnar sist i listan, och Bra matchning står bara på nya bostäder när de bästa visas först.
+
+Filtren ligger överst under Filter och vikter, och siffran på knappen visar hur många filter som är på. Stavar du en gata eller ort med en bokstav fel i sökningen hittar appen den ändå.
+
+Spec: 7.2. Page: /.
+
 ## 2026-12-23 — Fixed — Knapparna täcker inte längre bostadens sida
 
 I telefonen döljer knapparna längst ner inte längre den sista raden på en bostads sida.

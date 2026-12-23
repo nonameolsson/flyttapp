@@ -29,6 +29,7 @@
 		listingView,
 		newSince,
 		NO_FILTERS,
+		panelFilterCount,
 		parseNewIds,
 		verdict,
 		type FeedFilters,
@@ -152,6 +153,8 @@
 	let searching = $state(false);
 	// False when the last search gave no filter at all.
 	let searchFound = $state(true);
+	// Words with one wrong letter, and the street or place they were read as.
+	let guessed = $state<{ from: string; to: string }[]>([]);
 	// What the status region says: set only when the member does something,
 	// so a slider or a new listing never makes a screen reader talk.
 	let status = $state('');
@@ -245,6 +248,10 @@
 					: '';
 	}
 
+	let guessText = $derived(
+		guessed.map(({ from, to }) => m.feed_search_guessed({ from, to })).join(' ')
+	);
+
 	async function search(text: string) {
 		text = text.trim().slice(0, MAX_SEARCH_CHARS);
 		if (!text || searching) return;
@@ -255,6 +262,7 @@
 			unused: string[];
 			by: SearchReader;
 			wordMatches?: string[] | null;
+			guessed?: { from: string; to: string }[];
 		};
 		try {
 			const response = await fetch(resolve('/(app)/listings/search'), {
@@ -286,6 +294,7 @@
 		searchInput = found ? '' : text;
 		query = next;
 		unused = answer.unused;
+		guessed = answer.guessed ?? [];
 		searchBy = answer.by;
 		showUnstated = false;
 		searchMatches = answer.wordMatches
@@ -294,7 +303,7 @@
 		if (found) remember(text);
 		await tick();
 		status = found
-			? `${m.feed_search_done({ count: visible.length })} ${answer.by === 'ai' ? m.feed_search_by_ai() : provenance(answer.by)}`
+			? `${guessText} ${m.feed_search_done({ count: visible.length })} ${answer.by === 'ai' ? m.feed_search_by_ai() : provenance(answer.by)}`
 			: m.feed_search_nothing();
 	}
 
@@ -332,6 +341,7 @@
 		query = EMPTY_QUERY;
 		searchedText = '';
 		unused = [];
+		guessed = [];
 		searchBy = null;
 		searchMatches = null;
 		showUnstated = false;
@@ -793,7 +803,7 @@
 		searchField?.focus();
 	}
 
-	// Weights and filters open in a sheet over the list, so a slider visibly
+	// Filters and weights open in a sheet over the list, so a slider visibly
 	// re-ranks the tags behind it (on a phone the top of the list stays in view).
 	// The eight sliders in four groups, so the sheet reads in steps.
 	const WEIGHT_GROUPS: { label: () => string; factors: Factor[] }[] = [
@@ -845,11 +855,9 @@
 
 	let sortShown = $derived(filters.layout === 'list' && filters.view !== 'saved');
 
-	let toolsNote = $derived(
-		changedWeights(weights) > 0
-			? m.feed_tools_weights_changed({ count: changedWeights(weights) })
-			: ''
-	);
+	// The number on the sheet's button is filters, as a filter button's is
+	// elsewhere; changed weights are said beside the sliders.
+	let filtersOn = $derived(panelFilterCount(filters));
 
 	function openSheet() {
 		// On a phone the sheet covers the lower half: bring the list's top up
@@ -1110,13 +1118,13 @@
 					<details class="search-explain">
 						<summary>{m.feed_search_help_title()}</summary>
 						<p>{m.feed_search_help_body()}</p>
-						{#if data.askAvailable}
-							<p>
-								{m.feed_search_help_ask()}
-								<a href={resolve('/(app)/listings/ask')}>{m.ask_link()}</a>.
-							</p>
-						{/if}
 					</details>
+					{#if data.askAvailable}
+						<p class="search-help-ask">
+							{m.feed_search_help_ask()}
+							<a href={resolve('/(app)/listings/ask')}>{m.ask_link()}</a>.
+						</p>
+					{/if}
 				</div>
 			{/if}
 		</div>
@@ -1125,7 +1133,9 @@
 			class="secondary tools-open"
 			aria-haspopup="dialog"
 			aria-controls="feed-sheet"
-			aria-label={toolsNote ? `${m.feed_tools_title()}, ${toolsNote}` : m.feed_tools_title()}
+			aria-label={filtersOn > 0
+				? `${m.feed_tools_title()}, ${m.feed_tools_filters_on({ count: filtersOn })}`
+				: m.feed_tools_title()}
 			onclick={openSheet}
 		>
 			<svg class="icon" viewBox="0 0 20 20" aria-hidden="true">
@@ -1134,8 +1144,8 @@
 				<circle cx="7" cy="14" r="2" />
 			</svg>
 			<span class="tools-text">{m.feed_tools_title()}</span>
-			{#if changedWeights(weights) > 0}
-				<span class="tools-badge" aria-hidden="true">{changedWeights(weights)}</span>
+			{#if filtersOn > 0}
+				<span class="tools-badge" aria-hidden="true">{filtersOn}</span>
 			{/if}
 		</button>
 	</div>
@@ -1164,6 +1174,9 @@
 				{:else}
 					{#if unused.length > 0}
 						<span>· {m.feed_search_unused({ text: joinList(unused) })}</span>
+					{/if}
+					{#if guessText}
+						<span>· {guessText}</span>
 					{/if}
 					{#if wordsUnmatched}
 						<span>· {m.feed_search_words_unmatched()}</span>
@@ -1301,8 +1314,51 @@
 			</select>
 		</section>
 	{/if}
+	<section class="sheet-section" aria-labelledby="filters-title">
+		<h3 id="filters-title">{m.feed_filters_title()}</h3>
+		<div class="filters">
+			<label>
+				{m.feed_filter_source()}
+				<select bind:value={filters.source}>
+					<option value="">{m.feed_filter_all()}</option>
+					{#each Object.entries(sourceLabel) as [value, label] (value)}
+						<option {value}>{label()}</option>
+					{/each}
+				</select>
+			</label>
+			<label>
+				{m.feed_filter_type()}
+				<select bind:value={filters.type} onchange={typeChosen}>
+					<option value="">{m.feed_filter_all()}</option>
+					{#each Object.entries(typeLabel) as [value, label] (value)}
+						<option {value}>{label()}</option>
+					{/each}
+				</select>
+			</label>
+			{#if filtering}
+				<button
+					type="button"
+					class="secondary"
+					onclick={() => {
+						// Close first: the search field it focuses is behind the sheet.
+						sheet?.close();
+						void clearFilters();
+					}}
+				>
+					{m.feed_clear_filters()}
+				</button>
+			{/if}
+		</div>
+	</section>
 	<section class="sheet-section" aria-labelledby="weights-title">
-		<h3 id="weights-title">{m.weights_title()}</h3>
+		<h3 id="weights-title">
+			{m.weights_title()}
+			{#if changedWeights(weights) > 0}
+				<span class="weights-changed">
+					· {m.feed_tools_weights_changed({ count: changedWeights(weights) })}
+				</span>
+			{/if}
+		</h3>
 		<p class="muted">{m.weights_intro()}</p>
 		{#if query.sort !== 'score'}
 			<p class="weights-sorted small">{m.feed_weights_sorted({ order: sortLabel(query) })}</p>
@@ -1349,42 +1405,6 @@
 			<noscript><button type="submit">{m.weights_save()}</button></noscript>
 			{#if form?.weightsSaved}<p role="status" class="success">{m.weights_saved()}</p>{/if}
 		</form>
-	</section>
-	<section class="sheet-section" aria-labelledby="filters-title">
-		<h3 id="filters-title">{m.feed_filters_title()}</h3>
-		<div class="filters">
-			<label>
-				{m.feed_filter_source()}
-				<select bind:value={filters.source}>
-					<option value="">{m.feed_filter_all()}</option>
-					{#each Object.entries(sourceLabel) as [value, label] (value)}
-						<option {value}>{label()}</option>
-					{/each}
-				</select>
-			</label>
-			<label>
-				{m.feed_filter_type()}
-				<select bind:value={filters.type} onchange={typeChosen}>
-					<option value="">{m.feed_filter_all()}</option>
-					{#each Object.entries(typeLabel) as [value, label] (value)}
-						<option {value}>{label()}</option>
-					{/each}
-				</select>
-			</label>
-			{#if filtering}
-				<button
-					type="button"
-					class="secondary"
-					onclick={() => {
-						// Close first: the search field it focuses is behind the sheet.
-						sheet?.close();
-						void clearFilters();
-					}}
-				>
-					{m.feed_clear_filters()}
-				</button>
-			{/if}
-		</div>
 	</section>
 	{#if filters.view !== 'not_interested'}
 		<section class="sheet-section" aria-labelledby="bulk-title">
@@ -1591,6 +1611,7 @@
 		{now}
 		dateBy={query.sort === 'newest' && filters.view !== 'saved' ? 'found' : 'posted'}
 		alertThreshold={data.preferences.alert_threshold}
+		matchOnlyNew={query.sort === 'score' || filters.view === 'saved'}
 		headingLevel={filters.view === 'saved' ? 'h3' : 'h2'}
 		breakdownOpen={breakdownFor === listing.id}
 		ontogglebreakdown={() => (breakdownFor = breakdownFor === listing.id ? null : listing.id)}
@@ -1622,6 +1643,9 @@
 			class="feed-count"
 			class:plain={newCount === 0 &&
 				!filters.onlyNew &&
+				hiddenCount === 0 &&
+				unstated.length === 0 &&
+				!filters.noPosition &&
 				query.sort === 'score' &&
 				visible.length === viewCounts[filters.view]}
 		>
@@ -1652,17 +1676,6 @@
 				</label>
 			{/if}
 			{#if visible.length > 0}
-				<!-- Read out when a toggle or filter changes what the list shows. -->
-				<span class="count-text" role="status">
-					{#if sortShown && query.sort !== 'score'}
-						<span class="count-order">{sortLabel(query)} ·</span>
-					{/if}
-					{countText}
-				</span>
-			{/if}
-		</div>
-		{#if visible.length > 0}
-			<div class="feed-meta">
 				{#if hiddenCount > 0}
 					<!-- The label says what a press does; the count above says what is shown. -->
 					<button
@@ -1689,16 +1702,20 @@
 						{m.feed_unstated_toggle({ fields: unstatedFields, count: unstated.length })}
 					</button>
 				{/if}
-				{#if data.lastFetchedAt}
-					<span class="fetched">
-						{m.feed_fetched_at({ time: formatTime(data.lastFetchedAt, timeZone) })}
-					</span>
-				{/if}
 				{#if filters.layout === 'list'}
 					<span class="shortcuts-hint">{m.feed_shortcuts_hint()}</span>
 				{/if}
-			</div>
-		{/if}
+			{/if}
+			{#if visible.length > 0}
+				<!-- Read out when a toggle or filter changes what the list shows. -->
+				<span class="count-text" role="status">
+					{#if sortShown && query.sort !== 'score'}
+						<span class="count-order">{sortLabel(query)} ·</span>
+					{/if}
+					{countText}
+				</span>
+			{/if}
+		</div>
 	{/if}
 
 	{#if visible.length === 0}
@@ -1828,5 +1845,10 @@
 				{@render coupon(item)}
 			{/each}
 		</ul>
+	{/if}
+	{#if !viewEmpty && visible.length > 0 && data.lastFetchedAt}
+		<p class="fetched">
+			{m.feed_fetched_at({ time: formatTime(data.lastFetchedAt, timeZone) })}
+		</p>
 	{/if}
 {/if}
