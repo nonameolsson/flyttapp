@@ -1,3 +1,11 @@
+/* Until the condensed font is here, Arial at its width, so that rows of tabs and
+   labels break where they will and the page does not jump when it arrives. */
+@font-face {
+	font-family: 'Barlow Condensed Stand-in';
+	src: local('Arial Bold'), local('Arial-BoldMT'), local('Arial'), local('Roboto');
+	size-adjust: 67.5%;
+}
+
 /* Fonts, self-hosted: Barlow (body), Barlow Condensed (labels, headings), Courier Prime (carbon numerals) */
 @font-face {
 	font-family: 'Barlow';
@@ -126,7 +134,7 @@
 	   html[data-theme] comes from the theme cookie (src/lib/theme/theme.ts). */
 	--radius: 3px;
 	--font-body: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
-	--font-label: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+	--font-label: 'Barlow Condensed', 'Barlow Condensed Stand-in', 'Arial Narrow', sans-serif;
 	--font-carbon: 'Courier Prime', 'Courier New', monospace;
 	color-scheme: light dark;
 	font-family: var(--font-body);
@@ -2090,6 +2098,8 @@ label.slider .muted {
 	align-items: center;
 	gap: 0.4rem 0.75rem;
 	margin: 0 0 0.5rem;
+	/* A chip's height from the start: what is new is known only in the browser */
+	min-height: 2.5rem;
 }
 
 .feed-count,
@@ -2199,6 +2209,8 @@ label.slider .muted {
 /* The views are tabs: the chosen one is underlined in the text colour. */
 .feed-views {
 	display: flex;
+	/* With large text the tabs take the rows they need. */
+	flex-wrap: wrap;
 	min-width: 0;
 	margin: 0;
 	border-bottom: 1px solid var(--color-border);
@@ -2250,12 +2262,14 @@ label.slider .muted {
 	letter-spacing: 0;
 }
 
-/* The views and Lista / Karta share one row */
+/* The views and Lista / Karta share one row while both fit: many homes and large
+   text both make them wider, so what they need decides, not the screen's width */
 .feed-bar {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: end;
 	justify-content: space-between;
-	gap: 0.5rem;
+	gap: 0.25rem 0.5rem;
 	margin: 0 0 0.6rem;
 }
 
@@ -2264,18 +2278,26 @@ label.slider .muted {
 }
 
 .feed-bar .feed-layouts {
-	flex: none;
+	flex: 0 1 auto;
 }
 
-/* On the narrowest phones the tabs and the switch keep one row by tightening */
-@media (max-width: 22rem) {
+/* On a phone the views need little beside their words, and share out what is left */
+@media (max-width: 27rem) {
 	.feed-views button {
-		padding-inline: 0.4rem;
-		font-size: 0.85rem;
+		justify-content: center;
+		padding-inline: 0.35rem;
 	}
 
-	.feed-bar .feed-layouts button {
-		padding-inline: 0.35rem;
+	.feed-views:not(.feed-layouts) button {
+		flex: 1 1 auto;
+	}
+}
+
+@media (max-width: 23rem) {
+	.feed-views button {
+		padding-inline: 0.3rem;
+		font-size: 0.85rem;
+		letter-spacing: 0.04em;
 	}
 }
 
@@ -2318,7 +2340,7 @@ label.slider .muted {
 .tools-badge {
 	min-width: 1.15rem;
 	padding: 0 0.25rem;
-	border-radius: 0.6rem;
+	border-radius: var(--radius);
 	background: var(--color-text);
 	color: var(--color-surface);
 	font-family: var(--font-carbon);
@@ -2809,6 +2831,17 @@ button.link.search-clear {
 	gap: 0.5rem;
 }
 
+.listings,
+.map-selected {
+	/* Never wider than the page, whatever a tag holds */
+	grid-template-columns: minmax(0, 1fr);
+}
+
+/* The homes that are not built yet, in a tag's usual height and gap */
+.homes-to-build {
+	height: calc(var(--homes) * 17.5rem - 0.5rem);
+}
+
 /* A long feed renders only the tags near the screen. The mask already clips
    each tag to its shape, so the containment clips nothing more; the size is
    remembered once a tag has been drawn. */
@@ -2821,6 +2854,7 @@ button.link.search-clear {
    screen (src/lib/listings/swipe.ts); scrolling and pinching stay the browser's. */
 .tag-slot {
 	position: relative;
+	container: tag / inline-size;
 }
 
 /* The rest of a tag, under the score, name and facts of the map's sheet. */
@@ -3119,6 +3153,41 @@ main:has(.tag-slot.swiping) {
 @media (hover: hover) {
 	.coupon button.stub:hover {
 		background: color-mix(in srgb, var(--color-carbon) 7%, transparent);
+	}
+}
+
+/* Large text on a phone leaves no room for a stub beside the home: it is torn
+   off along the top instead. In rem, so the text's size counts, not the screen's. */
+@container tag (max-width: 15.5rem) {
+	.coupon {
+		--hole-y: 1.75rem;
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.coupon button.stub,
+	.coupon div.stub {
+		flex-flow: row wrap;
+		justify-content: flex-start;
+		align-items: center;
+		gap: 0 0.5rem;
+		min-height: 3.5rem;
+		padding: 0.35rem 0.7rem 0.35rem calc(var(--hole-x) + var(--hole) + 0.5rem);
+		border-right: none;
+		border-bottom: 2px dashed var(--color-keyline);
+	}
+
+	.stub-why,
+	.stub-missing {
+		margin: 0;
+	}
+}
+
+@container tag (max-width: 12rem) {
+	.coupon .coupon-photo {
+		float: none;
+		display: block;
+		width: 100%;
+		margin: 0 0 0.4rem;
 	}
 }
 

@@ -471,9 +471,13 @@
 		}, 120);
 	}
 
-	function suggest(text: string) {
+	async function suggest(text: string) {
+		// The suggestions go away. A keyboard goes back to the field; after a tap
+		// that would only open the phone's keyboard over the answer.
+		const byKeyboard = document.activeElement?.matches(':focus-visible') ?? false;
 		searchInput = text;
-		void search(text);
+		await search(text);
+		if (byKeyboard) searchField?.focus();
 	}
 
 	// "New": listings from the alert that opened the feed, and listings first
@@ -509,6 +513,7 @@
 		baseline = seen;
 		alertIds.clear();
 		filters = { ...filters, onlyNew: false };
+		void keepPlace();
 	}
 
 	const now = new Date();
@@ -653,6 +658,28 @@
 		filters = { ...filters, view };
 	}
 
+	/** From an empty view, whose button then goes away. */
+	function showAll() {
+		showView('all');
+		void keepPlace();
+	}
+
+	/** From the slip: the view the home went to. */
+	function showSaved() {
+		notice = null;
+		showView('saved');
+		void keepPlace();
+	}
+
+	/** Nothing picked to compare: back to the first home that was. */
+	function clearPicked() {
+		const [first] = pickedInView;
+		picked = [];
+		void keepPlace(() =>
+			titleOf(first)?.closest('.coupon')?.querySelector<HTMLElement>('.compare-pick input')
+		);
+	}
+
 	const layouts: { layout: FeedLayout; label: () => string }[] = [
 		{ layout: 'list', label: () => m.feed_layout_list() },
 		{ layout: 'map', label: () => m.feed_layout_map() }
@@ -760,6 +787,72 @@
 	// The slip waits while a pointer or keyboard focus is on it.
 	let noticeHeld = $state(false);
 	let slip = $state<HTMLDivElement>();
+	/** Where keyboard focus was before it went into the slip. */
+	let cameFrom: Element | null = null;
+
+	/** The slip's sentence, also read out from the page's status line. */
+	let noticeText = $derived.by(() => {
+		if (!notice) return '';
+		switch (notice.kind) {
+			case 'saved':
+				return m.feed_saved_notice({ name: notice.name });
+			case 'shown':
+				return m.feed_shown_notice({ name: notice.name });
+			case 'hidden':
+				return notice.stake
+					? m.feed_hidden_stake({ name: notice.name, stake: notice.stake })
+					: m.feed_hidden_undo({ name: notice.name });
+			case 'bulk': {
+				const count = notice.ids.length;
+				const text = count === 1 ? m.feed_bulk_notice_one() : m.feed_bulk_notice({ count });
+				return notice.stakes.length > 0
+					? `${text} ${m.feed_bulk_notice_stake({ homes: joinList(notice.stakes.map(({ text }) => text)) })}`
+					: text;
+			}
+			case 'cleared':
+				return m.feed_cleared_notice();
+		}
+	});
+	// A screen reader may miss a slip that arrives with its text, so the status
+	// line says it. What clears the search says so there itself.
+	$effect(() => {
+		if (notice && notice.kind !== 'cleared') status = noticeText;
+	});
+
+	const homeTitles = () => [...document.querySelectorAll<HTMLElement>('#listings .coupon-title')];
+	const titleOf = (id: string) =>
+		homeTitles().find((title) => title.getAttribute('href')?.endsWith(`/${id}`));
+	/** The home after this one, or before it when it is the last. */
+	function homeBeside(id: string) {
+		const titles = homeTitles();
+		const index = titles.findIndex((title) => title === titleOf(id));
+		return titles[index + 1] ?? titles[index - 1];
+	}
+
+	/**
+	 * Keeps the keyboard's place when an action takes away what had focus: it
+	 * goes to what `find` gives, else to the first home, else to the open view.
+	 */
+	async function keepPlace(find?: () => HTMLElement | null | undefined) {
+		await tick();
+		if (document.activeElement && document.activeElement !== document.body) return;
+		const wanted = find?.();
+		const place = wanted?.isConnected
+			? wanted
+			: (homeTitles()[0] ??
+				document.querySelector<HTMLElement>('.feed-views button[aria-pressed="true"]'));
+		place?.focus({ preventScroll: true });
+		// After a tap nothing moves; a keyboard needs to see where it is.
+		if (place?.matches(':focus-visible')) place.scrollIntoView({ block: 'nearest' });
+	}
+
+	/** Closed by hand: back to where the keyboard was, or to the home it was about. */
+	function closeSlip() {
+		const from = cameFrom instanceof HTMLElement ? cameFrom : null;
+		const id = notice && 'id' in notice ? notice.id : '';
+		notice = null;
+		void keepPlace(() => (from?.isConnected ? from : titleOf(id)));
+	}
 
 	function clearAll() {
 		const before: Cleared = {
@@ -882,6 +975,7 @@
 		searchFound = true;
 		notice = null;
 		status = m.feed_search_done({ count: visible.length });
+		void keepPlace(() => searchField);
 	}
 
 	$effect(() => {
@@ -903,9 +997,30 @@
 
 	/**
 	 * Keyboard shortcuts on a computer: j and k move between tags, s saves
-	 * and d (or h) hides the tag in focus, u undoes what the slip says.
+	 * and d (or h) hides the tag in focus, u undoes what the slip says. They
+	 * can be turned off beside the line that names them, and work only where
+	 * that line is shown: speech control may type single letters by accident.
 	 */
+	const KEYS_KEY = 'feed-shortcuts';
+	let keysOn = $state(true);
+	onMount(() => {
+		try {
+			keysOn = localStorage.getItem(KEYS_KEY) !== 'off';
+		} catch {
+			// Private mode: they start on.
+		}
+	});
+	function toggleKeys() {
+		keysOn = !keysOn;
+		try {
+			localStorage.setItem(KEYS_KEY, keysOn ? 'on' : 'off');
+		} catch {
+			// Private mode: the choice lasts for this page only.
+		}
+	}
+
 	function onKeydown(event: KeyboardEvent) {
+		if (!keysOn || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
 		if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
 		const target = event.target as HTMLElement | null;
 		if (target?.closest('input, select, textarea, [contenteditable], dialog')) return;
@@ -934,21 +1049,39 @@
 			);
 			if (!button) return;
 			event.preventDefault();
-			// Focus stays in the list once the action is done: on the same tag
-			// after a save, on the next one after a hide.
-			refocus = key === 's' ? titles[index] : (titles[index + 1] ?? titles[index - 1]);
+			// Focus stays on the tag after a save, and goes to the next one after a hide.
 			button.click();
 		}
 	}
 
-	/** Where keyboard focus goes back to when a shortcut's save or hide is done. */
-	let refocus: HTMLElement | undefined;
-	$effect(() => {
-		if (!notice || !refocus) return;
-		const target = refocus;
-		refocus = undefined;
-		void tick().then(() => target.focus());
-	});
+	// A long list is built as it is scrolled: the first homes, and an empty space
+	// as high as the rest, so the scrollbar and the way back to a place in the
+	// list are as if all of them were there.
+	const HOMES_AT_ONCE = 30;
+	let built = $state(HOMES_AT_ONCE);
+	let toBuild = $derived(Math.max(0, visible.length - built));
+
+	/** On the space after the built homes: builds more well before it is on screen. */
+	function buildMore(space: HTMLElement) {
+		const AHEAD = 1500;
+		const near = new IntersectionObserver(
+			([entry]) => {
+				if (!entry.isIntersecting || toBuild === 0) return;
+				const box = space.getBoundingClientRect();
+				const each = box.height / toBuild;
+				const missing = Math.ceil((innerHeight + AHEAD - box.top) / each);
+				built += Math.max(HOMES_AT_ONCE, missing);
+				// Asks again, should the space still be near.
+				void tick().then(() => {
+					near.unobserve(space);
+					if (space.isConnected) near.observe(space);
+				});
+			},
+			{ rootMargin: `${AHEAD}px 0px` }
+		);
+		near.observe(space);
+		return () => near.disconnect();
+	}
 </script>
 
 <svelte:window onkeydown={onKeydown} />
@@ -1470,122 +1603,135 @@
 
 {#if notice}
 	<!-- At the bottom of the screen, so it is seen wherever the tag was. It
-	     waits while it is pointed at or focused, and u undoes it. -->
+	     waits while it is pointed at or focused, and u undoes it. The status line
+	     above reads it out. -->
 	<div
 		class="undo-slip"
-		role="status"
+		role="group"
 		bind:this={slip}
 		bind:offsetHeight={slipHeight}
 		onpointerenter={() => (noticeHeld = true)}
 		onpointerleave={() => (noticeHeld = false)}
-		onfocusin={() => (noticeHeld = true)}
+		onfocusin={(event) => {
+			noticeHeld = true;
+			const from = event.relatedTarget as Element | null;
+			if (from && !slip?.contains(from)) cameFrom = from;
+		}}
 		onfocusout={() => (noticeHeld = false)}
 	>
 		{#if notice.kind === 'saved'}
 			{@const saved = notice}
-			<span class="undo-text">{m.feed_saved_notice({ name: saved.name })}</span>
+			<span class="undo-text">{noticeText}</span>
 			<form
 				method="POST"
 				action="?/status"
-				use:enhance={(input) =>
-					listingChanges.submit({
-						key: saved.id,
+				use:enhance={(input) => {
+					// Kept: the slip, and what it is about, is gone once it is pressed.
+					const [id, name] = [saved.id, saved.name];
+					return listingChanges.submit({
+						key: id,
 						change: () => setStatus(statusStep({ status: 'new', viewing_at: null }, null)),
 						onstart: () => {
 							notice = null;
 							status = m.feed_saved_undone();
+							void keepPlace(() => titleOf(id));
 						},
-						failed: () => m.feed_unsave_failed({ name: saved.name }),
+						failed: () => m.feed_unsave_failed({ name }),
 						retry: true
-					})(input)}
+					})(input);
+				}}
 			>
 				<input type="hidden" name="id" value={saved.id} />
 				<input type="hidden" name="status" value="new" />
 				<button type="submit" class="link" data-undo>{m.feed_undo()}</button>
 			</form>
 			{#if filters.view !== 'saved'}
-				<button type="button" class="link" onclick={() => ((notice = null), showView('saved'))}>
+				<button type="button" class="link" onclick={showSaved}>
 					{m.feed_saved_notice_show()}
 				</button>
 			{/if}
 		{:else if notice.kind === 'hidden'}
 			{@const { id: hiddenId, name: hiddenName } = notice}
-			<span class="undo-text">
-				{notice.stake
-					? m.feed_hidden_stake({ name: notice.name, stake: notice.stake })
-					: m.feed_hidden_undo({ name: notice.name })}
-			</span>
+			<span class="undo-text">{noticeText}</span>
 			<form
 				method="POST"
 				action="?/unhide"
-				use:enhance={(input) =>
-					listingChanges.submit({
-						key: hiddenId,
+				use:enhance={(input) => {
+					// Kept: the slip, and what it is about, is gone once it is pressed.
+					const [id, name] = [hiddenId, hiddenName];
+					return listingChanges.submit({
+						key: id,
 						change: () => setHidden(false),
-						onstart: () => (notice = null),
-						failed: () => m.feed_show_failed({ name: hiddenName }),
+						onstart: () => {
+							notice = null;
+							status = m.feed_shown_notice({ name });
+							void keepPlace(() => titleOf(id));
+						},
+						failed: () => m.feed_show_failed({ name }),
 						retry: true
-					})(input)}
+					})(input);
+				}}
 			>
 				<input type="hidden" name="id" value={notice.id} />
 				<button type="submit" class="link" data-undo>{m.feed_undo()}</button>
 			</form>
 		{:else if notice.kind === 'shown'}
 			{@const { id: shownId, name: shownName } = notice}
-			<span class="undo-text">{m.feed_shown_notice({ name: shownName })}</span>
+			<span class="undo-text">{noticeText}</span>
 			<form
 				method="POST"
 				action="?/hide"
-				use:enhance={(input) =>
-					listingChanges.submit({
-						key: shownId,
+				use:enhance={(input) => {
+					// Kept: the slip, and what it is about, is gone once it is pressed.
+					const [id, name] = [shownId, shownName];
+					return listingChanges.submit({
+						key: id,
 						change: () => setHidden(true),
-						onstart: () => (notice = null),
-						failed: () => m.feed_hide_failed({ name: shownName }),
+						onstart: () => {
+							notice = null;
+							status = m.feed_hidden_undo({ name });
+							void keepPlace(() => titleOf(id));
+						},
+						failed: () => m.feed_hide_failed({ name }),
 						retry: true
-					})(input)}
+					})(input);
+				}}
 			>
 				<input type="hidden" name="id" value={shownId} />
 				<button type="submit" class="link" data-undo>{m.feed_undo()}</button>
 			</form>
 		{:else if notice.kind === 'bulk'}
 			{@const bulk = [...notice.ids]}
-			<span class="undo-text">
-				{notice.ids.length === 1
-					? m.feed_bulk_notice_one()
-					: m.feed_bulk_notice({ count: notice.ids.length })}
-				{#if notice.stakes.length > 0}
-					{m.feed_bulk_notice_stake({ homes: joinList(notice.stakes.map(({ text }) => text)) })}
-				{/if}
-			</span>
+			<span class="undo-text">{noticeText}</span>
 			<form
 				method="POST"
 				action="?/unhideMany"
-				use:enhance={(input) =>
-					listingChanges.submit({
+				use:enhance={(input) => {
+					const [count, last] = [bulk.length, bulk[bulk.length - 1]];
+					return listingChanges.submit({
 						key: bulk,
 						change: () => setHidden(false),
-						onstart: () => (notice = null),
+						onstart: () => {
+							notice = null;
+							status = m.feed_bulk_shown({ count });
+							void keepPlace(() => titleOf(last));
+						},
 						failed: () => m.feed_bulk_show_failed(),
 						retry: true
-					})(input)}
+					})(input);
+				}}
 			>
 				<input type="hidden" name="ids" value={notice.ids.join(',')} />
 				<button type="submit" class="link" data-undo>{m.feed_undo()}</button>
 			</form>
 		{:else if notice.kind === 'cleared'}
 			{@const before = notice.before}
-			<span class="undo-text">{m.feed_cleared_notice()}</span>
+			<span class="undo-text">{noticeText}</span>
 			<button type="button" class="link" data-undo onclick={() => restoreCleared(before)}>
 				{m.feed_undo()}
 			</button>
 		{/if}
-		<button
-			type="button"
-			class="link close"
-			aria-label={m.feed_notice_close()}
-			onclick={() => (notice = null)}
-		>
+		<button type="button" class="link close" aria-label={m.feed_notice_close()} onclick={closeSlip}>
 			{@render chipX()}
 		</button>
 		{#if (notice.kind === 'saved' || notice.kind === 'hidden') && notice.swipeHint}
@@ -1623,8 +1769,16 @@
 		}}
 		onsaved={(bySwipe: boolean) =>
 			(notice = { kind: 'saved', id: listing.id, name, swipeHint: swipeHintDue(bySwipe) })}
-		onhidden={(bySwipe: boolean) => sayHidden(listing, swipeHintDue(bySwipe))}
-		onshown={() => sayShown(listing)}
+		onhidden={(bySwipe: boolean) => {
+			const next = homeBeside(listing.id);
+			sayHidden(listing, swipeHintDue(bySwipe));
+			if (!bySwipe) void keepPlace(() => next);
+		}}
+		onshown={() => {
+			const next = homeBeside(listing.id);
+			sayShown(listing);
+			void keepPlace(() => next);
+		}}
 		onfailed={(id) => dropNotice([id])}
 		unstated={unstatedOf(listing.id)}
 		swipe
@@ -1703,7 +1857,12 @@
 					</button>
 				{/if}
 				{#if filters.layout === 'list'}
-					<span class="shortcuts-hint">{m.feed_shortcuts_hint()}</span>
+					<span class="shortcuts-hint">
+						{#if keysOn}{m.feed_shortcuts_hint()}{/if}
+						<button type="button" class="link count-toggle" onclick={toggleKeys}>
+							{keysOn ? m.feed_shortcuts_off() : m.feed_shortcuts_on()}
+						</button>
+					</span>
 				{/if}
 			{/if}
 			{#if visible.length > 0}
@@ -1724,14 +1883,14 @@
 				<h2>{m.feed_saved_empty_title()}</h2>
 				<p>{m.feed_saved_empty()}</p>
 				<p>
-					<button type="button" class="secondary" onclick={() => showView('all')}>
+					<button type="button" class="secondary" onclick={showAll}>
 						{m.feed_show_all()}
 					</button>
 				</p>
 			{:else if filters.view === 'not_interested' && viewCounts.not_interested === 0}
 				<p>{m.feed_not_interested_empty()}</p>
 				<p>
-					<button type="button" class="secondary" onclick={() => showView('all')}>
+					<button type="button" class="secondary" onclick={showAll}>
 						{m.feed_show_all()}
 					</button>
 				</p>
@@ -1822,7 +1981,7 @@
 						? m.compare_pick_more()
 						: m.compare_picked({ count: pickedInView.length })}
 				</span>
-				<button type="button" class="link" onclick={() => (picked = [])}>
+				<button type="button" class="link" onclick={clearPicked}>
 					{m.compare_clear()}
 				</button>
 				{#if pickedInView.length >= 2}
@@ -1841,9 +2000,17 @@
 			data-sveltekit-preload-code="viewport"
 			{@attach homesAhead}
 		>
-			{#each visible as item (item.listing.id)}
+			{#each visible.slice(0, built) as item (item.listing.id)}
 				{@render coupon(item)}
 			{/each}
+			{#if toBuild > 0}
+				<li
+					class="homes-to-build"
+					aria-hidden="true"
+					style:--homes={toBuild}
+					{@attach buildMore}
+				></li>
+			{/if}
 		</ul>
 	{/if}
 	{#if !viewEmpty && visible.length > 0 && data.lastFetchedAt}

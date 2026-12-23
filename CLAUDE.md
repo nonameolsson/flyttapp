@@ -186,6 +186,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/lib/listings/feed.ts`: the feed's rules (spec 7.2): what counts as new,
   the order (homes that ended last, `hasEnded()`, also in `sortItems()`), the stamp,
   when a tag names the last application day (`closing()`) and the filters in the URL.
+  The feed page builds 30 homes at a time (`buildMore()`), so a home may not be in
+  the page yet; an action that removes what had focus calls `keepPlace()`.
 - `src/lib/alerts.ts`: which listings alert whom, quiet hours and the
   notification text (spec 7.4); `src/lib/server/alerts.ts` and `push.ts` send
   them. `src/lib/digest.ts` is the daily digest (issue #54, per member under

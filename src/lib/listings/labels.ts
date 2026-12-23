@@ -91,6 +91,32 @@ function locale(): string {
 	return getLocale() === 'sv' ? 'sv-SE' : 'en-GB';
 }
 
+/**
+ * Making a formatter is slow and using one is quick, and the feed writes
+ * several dates and figures on every tag: each is made once per language.
+ */
+function once<T>(make: (locale: string, key: string) => T): (key?: string) => T {
+	const made = new Map<string, T>();
+	return (key = '') => {
+		const id = `${locale()} ${key}`;
+		let formatter = made.get(id);
+		if (!formatter) made.set(id, (formatter = make(locale(), key)));
+		return formatter;
+	};
+}
+const oneDecimal = once((lang) => new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }));
+const relativeDays = once((lang) => new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }));
+const isoDay = once((_, timeZone) => new Intl.DateTimeFormat('en-CA', { timeZone }));
+const dayAndMonth = once(
+	(lang, year) =>
+		new Intl.DateTimeFormat(lang, {
+			timeZone: 'UTC',
+			day: 'numeric',
+			month: 'short',
+			...(year ? { year: 'numeric' } : {})
+		})
+);
+
 /** "8 500 kr/mån" or "SEK 8,500/month". */
 export function formatRent(value: number): string {
 	return m.listing_rent_per_month({ rent: Math.round(value).toLocaleString(locale()) });
@@ -103,7 +129,7 @@ export function formatAmount(value: number): string {
 
 /** "2,5" in Swedish, "2.5" in English. */
 export function formatNumber(value: number): string {
-	return value.toLocaleString(locale(), { maximumFractionDigits: 1 });
+	return oneDecimal().format(value);
 }
 
 /** A date (YYYY-MM-DD or ISO date-time) for display. */
@@ -143,19 +169,14 @@ export function formatWeekdayTime(value: string, timeZone: string): string {
 /** The calendar day (YYYY-MM-DD) of an instant or date in a time zone. */
 function dayIn(value: string, timeZone: string): string {
 	if (value.length === 10) return value;
-	return new Date(value).toLocaleDateString('en-CA', { timeZone });
+	return isoDay(timeZone).format(new Date(value));
 }
 
 /** "1 feb." or "1 Feb", with the year only when it is not the current one. */
 export function formatShortDate(value: string, timeZone: string, now = new Date()): string {
 	const day = dayIn(value, timeZone);
 	const sameYear = day.slice(0, 4) === dayIn(now.toISOString(), timeZone).slice(0, 4);
-	return new Date(`${day}T00:00:00Z`).toLocaleDateString(locale(), {
-		timeZone: 'UTC',
-		day: 'numeric',
-		month: 'short',
-		...(sameYear ? {} : { year: 'numeric' })
-	});
+	return dayAndMonth(sameYear ? '' : 'year').format(new Date(`${day}T00:00:00Z`));
 }
 
 /**
@@ -168,7 +189,7 @@ export function formatDay(value: string, timeZone: string, now = new Date()): st
 			86_400_000
 	);
 	if (days >= 0 && days < 7) {
-		return new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }).format(-days, 'day');
+		return relativeDays().format(-days, 'day');
 	}
 	return formatShortDate(value, timeZone, now);
 }
@@ -185,7 +206,7 @@ export function daysUntil(value: string, timeZone: string, now = new Date()): nu
 export function formatUntil(value: string, timeZone: string, now = new Date()): string | null {
 	const days = daysUntil(value, timeZone, now);
 	if (days < 0) return null;
-	return new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }).format(days, 'day');
+	return relativeDays().format(days, 'day');
 }
 
 /** A short text that must not break across lines, such as a date in a sentence. */

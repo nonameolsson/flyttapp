@@ -518,20 +518,19 @@
 					class="stub"
 					aria-expanded={breakdownOpen}
 					aria-controls="breakdown-{listing.id}"
-					aria-label={result.missing.length > 0 && !compact
-						? m.feed_score_button_missing({ score: result.score, count: result.missing.length })
-						: m.feed_score_button({ score: result.score })}
+					aria-label={compact ? m.feed_score_button({ score: result.score }) : undefined}
 					onclick={ontogglebreakdown}
 				>
 					{@render score()}
 					{#if !compact}
-						<!-- The stub opens the score's breakdown; this says so. -->
-						<span class="stub-why" aria-hidden="true">
+						<!-- The stub opens the score's breakdown; this says so, also to speech
+						     control, which looks for the words on the button. -->
+						<span class="stub-why">
 							{breakdownOpen ? m.feed_score_close() : m.feed_score_why()}
 						</span>
 						{#if result.missing.length > 0}
 							<!-- Missing data, dashed as everywhere; the stub opens what is missing. -->
-							<span class="stub-missing" aria-hidden="true">
+							<span class="stub-missing">
 								{m.listing_missing_short({ count: result.missing.length })}
 							</span>
 						{/if}

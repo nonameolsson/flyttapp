@@ -12,6 +12,8 @@ Ligger dagen längre fram står den på raden med datum. Bostäder där det blev
 
 Filtren ligger överst under Filter och vikter, och siffran på knappen visar hur många filter som är på. Stavar du en gata eller ort med en bokstav fel i sökningen hittar appen den ändå.
 
+Hela bostaden får plats även med stor text, långa listor startar snabbare, och på en dator går snabbtangenterna att stänga av.
+
 Spec: 7.2. Page: /.
 
 ## 2026-12-23 — Fixed — Knapparna täcker inte längre bostadens sida
