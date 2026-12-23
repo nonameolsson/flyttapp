@@ -5,7 +5,8 @@
 // kept in the URL, shown as chips the member can remove, and applied here in
 // the browser. Without AI, `ruleQuery()` reads the same text with a few rules.
 import { z } from 'zod';
-import type { ContractType, ListingType } from '#lib/supabase/database.types.ts';
+import { hasEnded } from '#lib/listings/feed.ts';
+import type { ContractType, ListingStatusName, ListingType } from '#lib/supabase/database.types.ts';
 
 /** The longest search text the member can send, in characters. */
 export const MAX_SEARCH_CHARS = 200;
@@ -473,6 +474,52 @@ export function wordsMatch(text: string, words: readonly string[]): boolean {
 	return words.every((word) => haystack.includes(word));
 }
 
+/** One letter added, left out, changed, or two that swapped places. */
+export function oneLetterApart(a: string, b: string): boolean {
+	if (a === b || Math.abs(a.length - b.length) > 1) return false;
+	let start = 0;
+	while (start < a.length && a[start] === b[start]) start++;
+	const rest = (word: string, from: number) => word.slice(from);
+	return (
+		rest(a, start + 1) === rest(b, start + 1) ||
+		rest(a, start + 1) === rest(b, start) ||
+		rest(a, start) === rest(b, start + 1) ||
+		(a[start] === b[start + 1] &&
+			a[start + 1] === b[start] &&
+			rest(a, start + 2) === rest(b, start + 2))
+	);
+}
+
+/** Shorter words are one letter from too many others to guess at. */
+const MIN_GUESS_LENGTH = 5;
+
+/**
+ * A word no home mentions, read as the street or place it is one letter from
+ * ("storgatn" is Storgatan). Only when there is a single such name, so the
+ * search never picks between two. `texts` are what the words are matched
+ * against, `names` the addresses and areas.
+ */
+export function guessWords(
+	words: readonly string[],
+	texts: readonly string[],
+	names: readonly (string | null)[]
+): { words: string[]; guessed: { from: string; to: string }[] } {
+	const guessed: { from: string; to: string }[] = [];
+	let known: Set<string> | null = null;
+	const read = words.map((word) => {
+		if (word.length < MIN_GUESS_LENGTH || texts.some((text) => wordsMatch(text, [word])))
+			return word;
+		known ??= new Set(
+			names.flatMap((name) => name?.toLocaleLowerCase('sv').match(/[\p{L}]+/gu) ?? [])
+		);
+		const near = [...known].filter((name) => oneLetterApart(word, name));
+		if (near.length !== 1) return word;
+		guessed.push({ from: word, to: near[0] });
+		return near[0];
+	});
+	return { words: [...new Set(read)], guessed };
+}
+
 /** The text a search's words are matched against: title, text, address, area and the AI summary. */
 export function listingSearchText(row: {
 	title: string | null;
@@ -494,11 +541,18 @@ export function listingSearchText(row: {
 }
 
 type Sortable = {
-	listing: { id: string; rent_sek: number | null; size_m2: number | null; first_seen_at: string };
+	listing: {
+		id: string;
+		rent_sek: number | null;
+		size_m2: number | null;
+		first_seen_at: string;
+		status: ListingStatusName;
+	};
 };
 
 /**
- * Orders the feed for a sort other than the score. Missing values go last;
+ * Orders the feed for a sort other than the score. Homes that ended go last,
+ * and before them those with a missing value;
  * ties keep the order they came in (by score).
  */
 export function sortItems<T extends Sortable>(
@@ -519,6 +573,8 @@ export function sortItems<T extends Sortable>(
 	return [...items].sort((a, b) => {
 		const pin = Number(isPinned(b)) - Number(isPinned(a));
 		if (pin !== 0) return pin;
+		const ended = Number(hasEnded(a.listing.status)) - Number(hasEnded(b.listing.status));
+		if (ended !== 0) return ended;
 		const x = value(a);
 		const y = value(b);
 		if (x === null && y === null) return 0;

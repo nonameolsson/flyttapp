@@ -1,3 +1,5 @@
+import type { SubmitFunction } from '$app/forms';
+import { m } from '#lib/paraglide/messages.js';
 import { Optimistic } from '#lib/optimistic/optimistic.svelte.ts';
 import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 
@@ -82,6 +84,80 @@ export function undoStatus(
 		...state,
 		status: before,
 		history: state.history.filter((row) => !isStep(row, step))
+	});
+}
+
+/** A status changed from a key tag, for the slip that offers to undo it. */
+export type StatusTold = {
+	id: string;
+	name: string;
+	step: StatusStep;
+	/** The status it replaced, which an undo shows again. */
+	before: StatusRow;
+};
+
+/** What a key tag knows of the listing whose status it changes. */
+export type TagHome = {
+	id: string;
+	name: string;
+	status: ListingStatusName;
+	viewingAt: string | null;
+};
+
+/**
+ * Saves a status from a key tag. The answer brings the change's id, which the
+ * slip's undo needs (`undoTold()`).
+ */
+export function changeStatus(
+	home: TagHome,
+	read: (form: FormData) => { status: ListingStatusName; viewing_at: string | null } | null,
+	hooks: {
+		onstart?: () => void;
+		/** Runs at the tap, with what an undo needs. */
+		onchanged?: (told: StatusTold) => void;
+		onfailed?: () => void;
+	} = {}
+): SubmitFunction {
+	return (input) => {
+		const change = read(input.formData);
+		const step = change && statusStep(change, null);
+		const failed = m.save_failed_for({ name: home.name });
+		return listingChanges.submit({
+			key: home.id,
+			change: () => step && setStatus(step),
+			onstart: () => {
+				hooks.onstart?.();
+				if (step)
+					hooks.onchanged?.({
+						id: home.id,
+						name: home.name,
+						step,
+						before: {
+							...statusStep({ status: home.status, viewing_at: home.viewingAt }, null).row
+						}
+					});
+			},
+			onsaved: (saved) => {
+				if (step) step.savedId = (saved?.undo as { id: string } | undefined)?.id ?? null;
+			},
+			onfailed: hooks.onfailed,
+			failed: () => failed
+		})(input);
+	};
+}
+
+/** The slip's undo of a status changed from a key tag. */
+export function undoTold({ id, step, before }: StatusTold, onstart: () => void): SubmitFunction {
+	return listingChanges.submit({
+		key: id,
+		change: () => undoStatus(step, before),
+		onstart,
+		before: (formData) => {
+			// Its save has been answered by now; when it failed there is nothing to undo.
+			if (!step.savedId) return false;
+			formData.set('id', step.savedId);
+		},
+		failed: () => m.feed_undo_failed()
 	});
 }
 
