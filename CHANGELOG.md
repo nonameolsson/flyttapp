@@ -12,6 +12,14 @@ Då försvinner läget, restiderna och Om området för den bostaden, och det up
 
 Spec: 5, 7.8.
 
+## 2026-12-23 — Added — Rätta en bostad du lagt till själv
+
+Blev något fel i en bostad du lagt till själv rättar du det nu med Ändra uppgifter på bostadens sida.
+
+Anteckningar, status och betyg finns kvar. Saknas hyra, rum eller storlek på lappen trycker du på rutan för att fylla i den.
+
+Spec: 5.
+
 ## 2026-12-23 — Improved — Tydligare sida för varje bostad
 
 Sista ansökningsdagen står nu först på bostadens lapp, och Spara och Skriv till hyresvärden är alltid framme i telefonen.

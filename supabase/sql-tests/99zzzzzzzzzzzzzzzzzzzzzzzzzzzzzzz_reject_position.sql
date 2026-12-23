@@ -111,4 +111,23 @@ select test.assert(
 	'a changed address drops the mark'
 );
 
+-- A home entered by hand keeps the position the member gave it: it is not a
+-- looked-up one, so it cannot be removed, and correcting the address (spec 5)
+-- leaves it alone.
+insert into public.listing (household_id, title, address, area, lat, lng, created_by)
+values ('00000000-0000-0000-0000-00000000b901', 'Egen lya', 'Egengatan 1', 'Linköping',
+	58.41, 15.61, '00000000-0000-0000-0000-000000000b91');
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000b91"}', false);
+select test.assert_raises(
+	format('select public.set_listing_position_rejected(%L, true)',
+		(select id from public.listing where address = 'Egengatan 1')),
+	'listing_not_found',
+	'a position a member gave cannot be removed'
+);
+update public.listing set address = 'Egengatan 3' where address = 'Egengatan 1';
+reset role;
+select test.assert(test.geo_at('Egengatan 3', 'b901') = '58.41,15.61',
+	'the corrected home keeps its position');
+
 drop table test.reject_ids;
