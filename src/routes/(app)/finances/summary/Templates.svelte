@@ -55,7 +55,7 @@
 	let adding = $state(false);
 	const addTemplate: SubmitFunction = async (input) => {
 		adding = true;
-		const answered = await keepPage()(input);
+		const answered = await keepPage({ navigate: false })(input);
 		return async (answer) => {
 			if (answer.result.type === 'success') {
 				draft = null;
@@ -65,8 +65,11 @@
 			// The emptied form's texts, for the note about unknown fields.
 			if (answer.result.type === 'success') written = {};
 			adding = false;
-			// The answer takes the keyboard's place away from the button.
-			void refocus(() => input.submitter);
+			// The answer takes the keyboard's place away: to the field to correct, or the button.
+			void refocus(
+				() =>
+					input.formElement.querySelector<HTMLElement>('[aria-invalid="true"]') ?? input.submitter
+			);
 		};
 	};
 
@@ -255,7 +258,7 @@
 	<form
 		method="POST"
 		action={isNew ? '?/addTemplate' : '?/saveTemplate'}
-		novalidate={!isNew}
+		novalidate
 		oninput={isNew ? keep : undefined}
 		use:enhance={save ? save.submit : addTemplate}
 		{@attach (node: HTMLFormElement) => save?.form(node)}
@@ -327,7 +330,10 @@
 				<form
 					method="POST"
 					action="?/removeTemplate"
-					use:enhance={confirmed(() => m.template_remove_confirm({ name: template.name }))}
+					use:enhance={confirmed(
+						() => m.template_remove_confirm({ name: template.name }),
+						keepPage({ navigate: false, lost: m.request_no_answer })
+					)}
 					class="inline"
 				>
 					<input type="hidden" name="id" value={template.id} />
@@ -397,5 +403,9 @@
 
 	textarea {
 		line-height: 1.45;
+	}
+
+	p {
+		max-width: 65ch;
 	}
 </style>

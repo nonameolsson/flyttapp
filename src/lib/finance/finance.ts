@@ -52,6 +52,44 @@ export function financeGaps(row: FinanceFields | undefined): FinanceGap[] {
 	return gaps;
 }
 
+/** The first field to fill in for a gap, as named on Om er (`f-<field>-<member>`). */
+export function gapField(gap: FinanceGap, row: FinanceFields | undefined): FinanceField {
+	if (gap === 'income') return 'monthly_income';
+	const type = row?.employment_type ?? null;
+	if (type === null) return 'employment_type';
+	return WITH_EMPLOYER.includes(type) && !row?.employer ? 'employer' : 'employment_start';
+}
+
+/** A part of the summary that was chosen but that a member has nothing in. */
+export type SummaryGap = FinanceGap | 'savings' | 'references' | 'pets_smoking';
+
+/**
+ * What the chosen parts of the summary lack for one member, each with the field
+ * to fill in. Unlike `financeGaps()` it also names what is optional: a part
+ * chosen for the landlord to see is expected to say something.
+ */
+export function summaryGaps(
+	row: FinanceFields | undefined,
+	fields: readonly SummaryField[]
+): { gap: SummaryGap; field: FinanceField }[] {
+	const gaps: { gap: SummaryGap; field: FinanceField }[] = financeGaps(row)
+		.filter((gap) => fields.includes(gap))
+		.map((gap) => ({ gap, field: gapField(gap, row) }));
+	if ((fields.includes('savings') || fields.includes('savings_range')) && row?.savings == null) {
+		gaps.push({ gap: 'savings', field: 'savings' });
+	}
+	if (
+		fields.includes('references') &&
+		!housingReference(row?.current_housing, row?.reference_info)
+	) {
+		gaps.push({ gap: 'references', field: 'reference_info' });
+	}
+	if (fields.includes('pets_smoking') && !row?.pets && row?.smoking == null) {
+		gaps.push({ gap: 'pets_smoking', field: 'pets' });
+	}
+	return gaps;
+}
+
 /** Limits that match the checks in the finance_profile table. */
 export const FINANCE_LIMITS = {
 	employer: 200,
@@ -266,6 +304,8 @@ export function presetOptions(preset: SummaryPreset, fallbackLanguage: Language)
 }
 
 export const LINK_DAYS = { default: 7, min: 1, max: 90 } as const;
+/** A link made anew where the message is written: long enough not to end before it is read. */
+export const RENEWED_LINK_DAYS = 30;
 
 /**
  * Reads the summary options from the query string or a form. With no `set`

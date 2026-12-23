@@ -11,6 +11,7 @@
 		SUMMARY_FIELD_PARTS,
 		SUMMARY_FIELDS,
 		linkState,
+		type SummaryGap,
 		parseLinkDays,
 		shownParts,
 		summaryQuery
@@ -18,7 +19,8 @@
 	import SummaryDocument from '#lib/finance/SummaryDocument.svelte';
 	import { formatSekMonth, summaryFieldLabel } from '#lib/finance/summary.ts';
 	import '#lib/finance/finance.css';
-	import { confirmed, refocus } from '#lib/optimistic/optimistic.svelte.ts';
+	import { formatShortDay } from '#lib/listings/labels.ts';
+	import { confirmed, refocus, saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
@@ -32,26 +34,29 @@
 	let chosen = $derived(new Set(options.fields));
 	let pdfHref = $derived(`${resolve('/(app)/finances/summary.pdf')}?${data.query}`);
 
-	function shortDate(iso: string): string {
-		return new Date(iso).toLocaleDateString(locale === 'sv' ? 'sv-SE' : 'en-GB', {
-			day: 'numeric',
-			month: 'short',
-			hour: undefined
-		});
-	}
-
 	/** Submits the options form so the preview follows each change. */
 	function refresh(event: Event) {
 		(event.currentTarget as HTMLFormElement).requestSubmit();
 	}
 
 	let pending = $state<string | null>(null);
-	/** `next` is where the keyboard goes when the pressed button is gone after the answer. */
-	function submitting(key: string, next?: string): SubmitFunction {
+	/**
+	 * `next` is where the keyboard goes when the pressed button is gone after the
+	 * answer; `lost` what the slip says when there was none. The page stays then:
+	 * `update()` would put the error page in its place.
+	 */
+	function submitting(
+		key: string,
+		next?: string,
+		lost: () => string = m.request_no_answer
+	): SubmitFunction {
 		return ({ submitter }) => {
 			pending = key;
-			return async ({ update }) => {
-				await update();
+			saveFailure.clear();
+			return async ({ result, update }) => {
+				if (result.type === 'error') saveFailure.show(lost());
+				// Stays on this address, which holds the choices and the rent typed in.
+				else await update({ navigate: false });
 				pending = null;
 				void refocus(() =>
 					submitter?.isConnected || !next ? submitter : document.getElementById(next)
@@ -61,12 +66,17 @@
 	}
 
 	/** The button is off while it waits, which drops the keyboard's place: it goes to the new link. */
-	const sharing: SubmitFunction = () => {
+	const sharing: SubmitFunction = ({ submitter }) => {
 		pending = 'share';
+		saveFailure.clear();
 		return async ({ result, update }) => {
-			await update();
+			if (result.type === 'error') saveFailure.show(m.summary_link_create_lost());
+			else await update({ navigate: false });
 			pending = null;
-			if (result.type !== 'success') return;
+			if (result.type !== 'success') {
+				void refocus(() => submitter);
+				return;
+			}
 			await tick();
 			document.getElementById(`send-${result.data?.created}`)?.focus();
 		};
@@ -135,15 +145,28 @@
 	}
 	afterNavigate(toLinked);
 
+	const gapText: Record<SummaryGap, (inputs: { name: string }) => string> = {
+		employment: m.summary_missing_employment,
+		income: m.summary_missing_income,
+		savings: m.summary_missing_savings,
+		references: m.summary_missing_references,
+		pets_smoking: m.summary_missing_pets_smoking
+	};
+
 	/** What the chosen groups lack, each with the place to fill it in. */
 	let missing = $derived([
 		...data.missing.finances.map(({ gap, name, target }) => ({
 			href: `${resolve('/(app)/finances')}#${target}`,
-			text:
-				gap === 'income'
-					? m.summary_missing_income({ name })
-					: m.summary_missing_employment({ name })
+			text: gapText[gap]({ name })
 		})),
+		...(data.missing.documents
+			? [
+					{
+						href: `${resolve('/(app)/finances')}#ready-title`,
+						text: m.summary_missing_documents()
+					}
+				]
+			: []),
 		...(data.missing.contact
 			? [
 					{
@@ -158,13 +181,34 @@
 		...(data.missing.intro ? [{ href: '#intro', text: m.summary_missing_intro() }] : [])
 	]);
 
+	/**
+	 * The line under the open choices follows the bottom of the screen. Its height
+	 * decides where a failed save's slip stands and how close to the edge the
+	 * keyboard may go, so neither ends up on the same spot as the line.
+	 */
+	let choicesLine = $state<HTMLElement>();
+	let choicesLineHeight = $state(0);
+	$effect(() => {
+		if (!choosing || !choicesLine || !choicesLineHeight) return;
+		if (getComputedStyle(choicesLine).position !== 'sticky') return;
+		const root = document.documentElement;
+		root.style.setProperty('--undo-slip-space', `${choicesLineHeight + 8}px`);
+		return () => root.style.removeProperty('--undo-slip-space');
+	});
+
 	/** A link as a member would tell it from the others: its name, or the day it was made. */
 	function linkName(link: { label: string | null; created_at: string }): string {
-		return link.label ?? m.summary_link_from({ date: shortDate(link.created_at) });
+		return link.label ?? m.summary_link_from({ date: formatShortDay(link.created_at) });
 	}
 
 	// The introduction saves as it is left.
 	const introSave = new Autosave({ slip: true });
+	/** How long it is once it is being written in. */
+	let introTyped = $state<number | null>(null);
+	let introLength = $derived(introTyped ?? data.household.summary_intro?.length ?? 0);
+	/** The count shows from here, so the limit is seen before the typing stops. */
+	const INTRO_COUNT_FROM = FINANCE_LIMITS.summary_intro - 300;
+	const numberFormat = new Intl.NumberFormat(locale);
 	let introAnswer = $derived(introSave.answer === undefined ? form : introSave.answer);
 	let introProblem = $derived(
 		introAnswer && 'introProblem' in introAnswer
@@ -174,6 +218,22 @@
 </script>
 
 <svelte:window onhashchange={toLinked} />
+
+{#snippet saveDefault(next: string, look: 'secondary' | 'link')}
+	<form method="POST" action="?/preset" use:enhance={submitting('preset', next)}>
+		<input type="hidden" name="set" value="1" />
+		{#each options.fields as field (field)}
+			{#if field !== 'savings' && field !== 'savings_range'}
+				<input type="hidden" name="f" value={field} />
+			{/if}
+		{/each}
+		<input type="hidden" name="savings" value={options.savings} />
+		<input type="hidden" name="lang" value={options.language} />
+		<button type="submit" class={look} disabled={pending === 'preset'}>
+			{m.summary_preset_save()}
+		</button>
+	</form>
+{/snippet}
 
 <svelte:head>
 	<title>{m.finances_nav_application()} · {m.finances_title()} · {m.app_name()}</title>
@@ -261,15 +321,20 @@
 		<noscript><button type="submit" class="secondary">{m.summary_update()}</button></noscript>
 	</form>
 	<!-- Follows the bottom of the screen: the summary itself is out of sight below. -->
-	<p class="choices-now">
-		<span role="status">
+	<div class="choices-now" bind:this={choicesLine} bind:offsetHeight={choicesLineHeight}>
+		<span role="status" id="choices-count" tabindex="-1">
 			{m.summary_shows_count({
 				count: shownParts(options),
 				total: SUMMARY_FIELDS.length + 1
 			})}
 		</span>
 		<a href="#preview">{m.summary_to_preview()}</a>
-	</p>
+		{#if !data.inUse && !data.doc.empty}
+			{@render saveDefault('choices-count', 'link')}
+		{:else if presetSaved}
+			<span class="choices-saved">{m.summary_preset_saved()}</span>
+		{/if}
+	</div>
 </details>
 
 <!-- Its text stands in the summary below, so it is written beside it. -->
@@ -283,12 +348,24 @@
 				name="summary_intro"
 				rows="4"
 				maxlength={FINANCE_LIMITS.summary_intro}
-				aria-describedby="intro-hint{introProblem ? ' intro-error' : ''}"
+				oninput={(event) => (introTyped = event.currentTarget.value.length)}
+				aria-describedby="intro-hint{introProblem ? ' intro-error' : ''}{introLength >=
+				INTRO_COUNT_FROM
+					? ' intro-count'
+					: ''}"
 				aria-invalid={introProblem && introProblem !== 'failed' ? true : undefined}
 				defaultValue={form && 'introValue' in form
 					? form.introValue
 					: (data.household.summary_intro ?? '')}></textarea>
 			<p class="muted small" id="intro-hint">{m.finances_intro_hint()}</p>
+			{#if introLength >= INTRO_COUNT_FROM}
+				<p class="small intro-count" id="intro-count">
+					{m.message_length({
+						count: numberFormat.format(introLength),
+						max: numberFormat.format(FINANCE_LIMITS.summary_intro)
+					})}
+				</p>
+			{/if}
 			{#if introProblem}
 				<p class="field-error" id="intro-error">
 					{introProblem === 'personnummer'
@@ -319,19 +396,7 @@
 		{/if}
 	</p>
 	{#if !data.inUse && !data.doc.empty}
-		<form method="POST" action="?/preset" use:enhance={submitting('preset', 'preset-now')}>
-			<input type="hidden" name="set" value="1" />
-			{#each options.fields as field (field)}
-				{#if field !== 'savings' && field !== 'savings_range'}
-					<input type="hidden" name="f" value={field} />
-				{/if}
-			{/each}
-			<input type="hidden" name="savings" value={options.savings} />
-			<input type="hidden" name="lang" value={options.language} />
-			<button type="submit" class="secondary" disabled={pending === 'preset'}>
-				{m.summary_preset_save()}
-			</button>
-		</form>
+		{@render saveDefault('preset-now', 'secondary')}
 	{/if}
 </div>
 {#if presetProblem}<p class="error" role="alert">{m.error_generic()}</p>{/if}
@@ -484,12 +549,12 @@
 					<p class="share-link-meta">
 						{state === 'active'
 							? m.summary_link_meta({
-									created: shortDate(link.created_at),
-									expires: shortDate(link.expires_at)
+									created: formatShortDay(link.created_at),
+									expires: formatShortDay(link.expires_at)
 								})
 							: m.summary_link_meta_ended({
-									created: shortDate(link.created_at),
-									ended: shortDate(link.revoked_at ?? link.expires_at)
+									created: formatShortDay(link.created_at),
+									ended: formatShortDay(link.revoked_at ?? link.expires_at)
 								})}
 						·
 						{link.views.count === 0
@@ -497,7 +562,7 @@
 							: link.views.count === 1
 								? m.summary_link_views_one()
 								: m.summary_link_views({ count: link.views.count })}{#if link.views.last}, {m.summary_link_last_view(
-								{ date: shortDate(link.views.last) }
+								{ date: formatShortDay(link.views.last) }
 							)}{/if}
 					</p>
 					<p class="share-link-fields">
@@ -560,7 +625,9 @@
 								class="inline"
 								use:enhance={confirmed(
 									() => m.summary_link_revoke_confirm({ name: linkName(link) }),
-									submitting(`revoke-${link.id}`, `link-title-${link.id}`)
+									submitting(`revoke-${link.id}`, `link-title-${link.id}`, () =>
+										m.summary_link_revoke_lost({ name: linkName(link) })
+									)
 								)}
 							>
 								<input type="hidden" name="id" value={link.id} />
@@ -662,7 +729,28 @@
 
 	/* Room for the line above, so it never covers the field the keyboard is on. */
 	:global(html:has(.choices.options[open])) {
-		scroll-padding-bottom: calc(var(--dock) + 4rem);
+		scroll-padding-bottom: calc(var(--dock) + var(--undo-slip-space, 0px) + 0.5rem);
+	}
+
+	.choices-now form {
+		margin: 0;
+	}
+
+	.choices-now button {
+		min-height: 2.75rem;
+	}
+
+	.choices-saved {
+		color: var(--color-success);
+	}
+
+	.intro-count {
+		font-variant-numeric: tabular-nums;
+	}
+
+	/* Lines of a comfortable length on a computer. */
+	p {
+		max-width: 65ch;
 	}
 
 	.options {
@@ -692,7 +780,11 @@
 		font-weight: 700;
 	}
 
+	/* Side by side: with many parts chosen the list must not push the summary away. */
 	.missing ul {
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: 1.25rem;
 		list-style: none;
 		margin: 0;
 		padding: 0;

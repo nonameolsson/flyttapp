@@ -2,7 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
-	import type { FinanceGap } from '#lib/finance/finance.ts';
+	import { gapField, type FinanceGap } from '#lib/finance/finance.ts';
 	import { keptOpen } from '#lib/kept-open.ts';
 	import {
 		applicationReadiness,
@@ -238,7 +238,13 @@
 				</div>
 				{#if missing.length > 0}
 					<p class="small ready-gaps">
-						<a href="#member-{member.userId}" onclick={() => onpick(member.userId)}>
+						<a
+							href="#f-{gapField(
+								missing[0],
+								finances.find((row) => row.user_id === member.userId)
+							)}-{member.userId}"
+							onclick={() => onpick(member.userId)}
+						>
 							{m.application_profile_gaps()}
 						</a>
 						<span class="muted">{missingText(missing)}</span>

@@ -11,7 +11,7 @@ import {
 } from '#lib/listings/status.ts';
 import { formText } from '#lib/form.ts';
 import { parseChoiceForm, parseSentForm, sentNote, shouldMarkApplied } from '#lib/messages.ts';
-import { presetOptions } from '#lib/finance/finance.ts';
+import { presetOptions, RENEWED_LINK_DAYS } from '#lib/finance/finance.ts';
 import { parseDraftForm } from '#lib/listings/draft.ts';
 import { draftApplication } from '#lib/server/application-draft.ts';
 import { parseRatingForm, splitRatings } from '#lib/ratings.ts';
@@ -411,6 +411,39 @@ export const actions: Actions = {
 			return fail(500);
 		}
 		return { remembered: true };
+	},
+
+	/**
+	 * A new share link in place of one that soon ends (spec 7.6), showing the
+	 * same: the message is not left to make it. The old one ends by itself, as
+	 * it may already have been sent.
+	 */
+	renewLink: async ({ request, locals }) => {
+		const id = formText(await request.formData(), 'link');
+		const { data: old, error: readError } = await locals.supabase
+			.from('share_link')
+			.select('label, fields, rent_sek, language')
+			.eq('id', id)
+			.is('revoked_at', null)
+			.gt('expires_at', new Date().toISOString())
+			.maybeSingle();
+		if (readError || !old) {
+			if (readError) console.error('Reading a share link failed', readError.code);
+			return fail(readError ? 500 : 404);
+		}
+		const { data: link, error: insertError } = await locals.supabase
+			.from('share_link')
+			.insert({
+				...old,
+				expires_at: new Date(Date.now() + RENEWED_LINK_DAYS * 86_400_000).toISOString()
+			})
+			.select('id')
+			.single();
+		if (insertError) {
+			console.error('Renewing a share link failed', insertError.code, insertError.message);
+			return fail(500);
+		}
+		return { renewedLink: link.id };
 	},
 
 	/**

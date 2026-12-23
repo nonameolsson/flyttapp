@@ -1,13 +1,12 @@
 import { error, fail } from '@sveltejs/kit';
 import {
-	financeGaps,
 	LINK_DAYS,
 	parseIntroForm,
 	parseLinkDays,
 	parseSummaryOptions,
 	presetOptions,
+	summaryGaps,
 	summaryQuery,
-	WITH_EMPLOYER,
 	type SummaryOptions,
 	type SummaryPreset
 } from '#lib/finance/finance.ts';
@@ -49,7 +48,9 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		locals.supabase.from('profile').select('id, email, display_name').order('created_at'),
 		locals.supabase
 			.from('finance_profile')
-			.select('user_id, employer, employment_type, employment_start, monthly_income')
+			.select(
+				'user_id, employer, employment_type, employment_start, monthly_income, savings, current_housing, reference_info, pets, smoking'
+			)
 	]);
 	if (preview.error || !preview.data) {
 		console.error('Summary preview failed', preview.error?.message);
@@ -90,7 +91,10 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			contact:
 				options.fields.includes('contact') &&
 				!preview.data.members.some((member) => member.phone || member.email),
-			moveIn: options.fields.includes('move_in') && !preview.data.move_in
+			moveIn: options.fields.includes('move_in') && !preview.data.move_in,
+			documents:
+				options.fields.includes('documents') &&
+				!preview.data.members.some((member) => member.documents?.length)
 		},
 		links: links.data.map((link) => ({
 			...link,
@@ -112,10 +116,7 @@ function isInUse(preset: SummaryPreset, options: SummaryOptions): boolean {
 	);
 }
 
-type Finances = Pick<
-	FinanceProfileRow,
-	'user_id' | 'employer' | 'employment_type' | 'employment_start' | 'monthly_income'
->;
+type Finances = Omit<FinanceProfileRow, 'household_id' | 'updated_at' | 'updated_by' | 'position'>;
 
 /** Each member's gaps in the chosen groups, with the first field to fill in on Om er. */
 function missingFinances(
@@ -123,27 +124,16 @@ function missingFinances(
 	finances: Finances[],
 	fields: readonly SummaryField[]
 ) {
-	return members.flatMap((member) => {
-		const row = finances.find((entry) => entry.user_id === member.id);
-		return financeGaps(row)
-			.filter((gap) => fields.includes(gap))
-			.map((gap) => {
-				const type = row?.employment_type ?? null;
-				const field =
-					gap === 'income'
-						? 'monthly_income'
-						: type === null
-							? 'employment_type'
-							: WITH_EMPLOYER.includes(type) && !row?.employer
-								? 'employer'
-								: 'employment_start';
-				return {
-					gap,
-					name: member.display_name || member.email,
-					target: `f-${field}-${member.id}`
-				};
-			});
-	});
+	return members.flatMap((member) =>
+		summaryGaps(
+			finances.find((entry) => entry.user_id === member.id),
+			fields
+		).map(({ gap, field }) => ({
+			gap,
+			name: member.display_name || member.email,
+			target: `f-${field}-${member.id}`
+		}))
+	);
 }
 
 export const actions: Actions = {

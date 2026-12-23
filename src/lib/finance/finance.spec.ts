@@ -3,6 +3,8 @@ import type { SummaryField } from '#lib/supabase/database.types.ts';
 import {
 	DEFAULT_SUMMARY_FIELDS,
 	financeGaps,
+	gapField,
+	summaryGaps,
 	hasPersonnummer,
 	housingReference,
 	linkState,
@@ -290,5 +292,37 @@ describe('financeGaps', () => {
 
 	it('never says savings are missing', () => {
 		expect(financeGaps({ employment_type: 'retired', monthly_income: 20000 })).toEqual([]);
+	});
+});
+
+describe('summaryGaps', () => {
+	const sam = { monthly_income: 12000, employment_type: 'permanent' as const, employer: 'X AB' };
+
+	it('names every chosen part that says nothing, with its field', () => {
+		expect(
+			summaryGaps(sam, ['employment', 'income', 'references', 'pets_smoking', 'savings_range'])
+		).toEqual([
+			{ gap: 'employment', field: 'employment_start' },
+			{ gap: 'savings', field: 'savings' },
+			{ gap: 'references', field: 'reference_info' },
+			{ gap: 'pets_smoking', field: 'pets' }
+		]);
+	});
+
+	it('leaves out what is not chosen or is filled in', () => {
+		expect(summaryGaps(sam, ['income'])).toEqual([]);
+		expect(
+			summaryGaps({ ...sam, savings: 0, smoking: false, reference_info: 'Hyr sedan 2020' }, [
+				'references',
+				'pets_smoking',
+				'savings'
+			])
+		).toEqual([]);
+	});
+
+	it('leads to the first empty field about the work', () => {
+		expect(gapField('employment', undefined)).toBe('employment_type');
+		expect(gapField('employment', { employment_type: 'hourly' })).toBe('employer');
+		expect(gapField('income', undefined)).toBe('monthly_income');
 	});
 });

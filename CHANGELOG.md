@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-23 — Improved — Ekonomi klarar dålig täckning och glömmer inget
+
+Tappar du nätet när du skapar eller återkallar en länk är sidan kvar, och appen säger vad som är osäkert.
+
+Spara som standard finns nu där du väljer vad som visas, och listan över det som saknas tar med allt ni har valt att visa. På en bostad gör du en ny länk direkt i meddelandet när den gamla snart går ut. PDF:en har bostadens adress i filnamnet.
+
+Spec: 7.5, 7.6. Page: /finances/summary.
+
 ## 2026-12-23 — Improved — Ansökan säger till om hyresvärden inte kan nå er
 
 Saknar underlaget era kontaktuppgifter står det nu ovanför det, och du tar med dem med ett tryck.

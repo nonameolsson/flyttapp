@@ -328,6 +328,18 @@ export async function summaryPdf(
 }
 
 /** A file name without characters that trip up mail clients. */
-export function summaryFileName(doc: SummaryDoc): string {
-	return doc.locale === 'sv' ? 'underlag-hyresvard.pdf' : 'tenant-summary.pdf';
+/**
+ * The file's name: with the home's address when it is made for one, so that
+ * several in a downloads folder can be told apart. Plain ASCII, for the header.
+ */
+export function summaryFileName(doc: SummaryDoc, home: string | null = null): string {
+	const place = (home ?? '')
+		.normalize('NFD')
+		.replace(/[\u0300-\u036f]/g, '')
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, '-')
+		.slice(0, 60)
+		.replace(/^-|-$/g, '');
+	if (!place) return doc.locale === 'sv' ? 'underlag-hyresvard.pdf' : 'tenant-summary.pdf';
+	return `${doc.locale === 'sv' ? 'underlag' : 'tenant-summary'}-${place}.pdf`;
 }
