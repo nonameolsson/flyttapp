@@ -1,4 +1,5 @@
 import { error, json } from '@sveltejs/kit';
+import { readPhotoForm } from '#lib/server/photo-upload.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
 import {
 	LINK_SECONDS,
@@ -8,7 +9,7 @@ import {
 	viewingPhotoLink
 } from '#lib/server/viewing-photos.ts';
 import { parsePhotoItem } from '#lib/viewing.ts';
-import { isJpeg, isPhotoId, MAX_PHOTO_BYTES } from '#lib/viewing/photo.ts';
+import { isPhotoId } from '#lib/viewing/photo.ts';
 import type { RequestHandler } from './$types';
 
 /**
@@ -31,26 +32,13 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 	});
 };
 
-async function readJpeg(file: FormDataEntryValue | null): Promise<Uint8Array> {
-	if (!(file instanceof File)) error(400, 'invalid');
-	if (file.size > MAX_PHOTO_BYTES) error(413, 'too large');
-	const bytes = new Uint8Array(await file.arrayBuffer());
-	if (!isJpeg(bytes)) error(415, 'not a JPEG');
-	return bytes;
-}
-
 /**
  * The browser has made both files, `photo` and `small`, and the id, so sending
  * the photo again is safe.
  */
 export const PUT: RequestHandler = async ({ request, locals, params }) => {
 	if (!isPhotoId(params.photo)) error(400, 'invalid');
-	if (Number(request.headers.get('content-length')) > 2 * MAX_PHOTO_BYTES) error(413, 'too large');
-	const form = await request.formData().catch(() => error(400, 'invalid'));
-	const files = {
-		photo: await readJpeg(form.get('photo')),
-		small: await readJpeg(form.get('small'))
-	};
+	const { form, files } = await readPhotoForm(request);
 	const photo = await saveViewingPhoto(
 		locals.supabase,
 		params.id,

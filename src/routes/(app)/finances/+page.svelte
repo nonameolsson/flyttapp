@@ -65,7 +65,14 @@
 		if (!target || !member) return;
 		picked = member.id;
 		await tick();
-		const field = target instanceof HTMLInputElement;
+		// The optional facts are folded; after the tick, or the page's own update folds them again.
+		// At its full height at once, so that the field can take the keyboard and the scroll lands right.
+		const folded = target.closest('details');
+		if (folded && !folded.open) {
+			folded.dataset.instant = '';
+			folded.open = true;
+		}
+		const field = target.matches('input, select, textarea');
 		target.scrollIntoView({ block: field ? 'center' : 'start' });
 		if (field) target.focus({ preventScroll: true });
 	}
@@ -77,7 +84,7 @@
 	const saves = new Map<string, Autosave>();
 	function saveFor(key: string): Autosave {
 		let save = saves.get(key);
-		if (!save) saves.set(key, (save = new Autosave()));
+		if (!save) saves.set(key, (save = new Autosave({ slip: true })));
 		return save;
 	}
 	const sizeSave = saveFor('size');
@@ -272,7 +279,7 @@
 				{@attach travellingMark}
 			>
 				{#each data.members as member (member.id)}
-					{@const missing = gaps.get(member.id)?.length ?? 0}
+					{@const missing = gaps.get(member.id) ?? []}
 					<button
 						type="button"
 						aria-pressed={shown === member.id}
@@ -283,8 +290,8 @@
 						<span class="switch-name">{nameOf(member)}</span>
 						{#if notSaved(member.id)}
 							<span class="switch-gap unsaved">{m.finances_switch_unsaved()}</span>
-						{:else if missing > 0}
-							<span class="switch-gap">{m.finances_switch_missing({ count: missing })}</span>
+						{:else if missing.length > 0}
+							<span class="switch-gap">{missingText(missing)}</span>
 						{/if}
 					</button>
 				{/each}
@@ -379,12 +386,13 @@
 							'monthly_income',
 							m.finances_income(),
 							m.unit_sek_month(),
-							stored
+							stored,
+							true
 						)}
-						{@render money(member.id, 'savings', m.finances_savings(), 'kr', stored, true)}
+						{@render money(member.id, 'savings', m.finances_savings(), 'kr', stored)}
 					</div>
-					<p class="muted small money-hint" id="h-savings-{member.id}">
-						{m.finances_savings_hint()}
+					<p class="muted small money-hint" id="h-monthly_income-{member.id}">
+						{m.finances_income_hint()}
 					</p>
 				</fieldset>
 
@@ -450,7 +458,6 @@
 						{m.finances_combined_income()}
 					</p>
 					{#if incomePartial}<p class="small">{m.finances_income_partial()}</p>{/if}
-					<p class="muted small">{m.finances_income_private()}</p>
 				</div>
 			{/if}
 			<form

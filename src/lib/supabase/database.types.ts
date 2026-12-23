@@ -1066,6 +1066,114 @@ export type Database = {
 					}
 				];
 			};
+			move_in_inspection: {
+				Row: {
+					listing_id: string;
+					household_id: string;
+					inspected_on: string;
+					/** Meter readings as they were read. */
+					electricity: string | null;
+					water: string | null;
+					heating: string | null;
+					keys: number | null;
+					tags: number | null;
+					created_by: string | null;
+					created_at: string;
+					updated_by: string | null;
+					updated_at: string;
+				};
+				Insert: { listing_id: string; inspected_on: string };
+				Update: {
+					inspected_on?: string;
+					electricity?: string | null;
+					water?: string | null;
+					heating?: string | null;
+					keys?: number | null;
+					tags?: number | null;
+				};
+				Relationships: [];
+			};
+			inspection_room: {
+				Row: {
+					id: string;
+					listing_id: string;
+					household_id: string;
+					kind: InspectionRoomKind;
+					/** "Bedroom 2", where there are several. */
+					number: number | null;
+					/** The member's own name for it. */
+					name: string | null;
+					position: number;
+					condition: 'good' | 'faults' | null;
+					note: string | null;
+					created_at: string;
+					updated_by: string | null;
+					updated_at: string;
+				};
+				Insert: {
+					id: string;
+					listing_id: string;
+					kind: InspectionRoomKind;
+					number?: number | null;
+					name?: string | null;
+					position?: number;
+					condition?: 'good' | 'faults' | null;
+					note?: string | null;
+				};
+				Update: {
+					name?: string | null;
+					condition?: 'good' | 'faults' | null;
+					note?: string | null;
+				};
+				Relationships: [];
+			};
+			inspection_fault: {
+				Row: {
+					id: string;
+					listing_id: string;
+					household_id: string;
+					room_id: string | null;
+					body: string;
+					found_on: string;
+					created_by: string | null;
+					created_at: string;
+				};
+				Insert: {
+					id: string;
+					listing_id: string;
+					room_id?: string | null;
+					body: string;
+					found_on: string;
+				};
+				Update: { room_id?: string | null; body?: string; found_on?: string };
+				Relationships: [];
+			};
+			inspection_photo: {
+				Row: {
+					id: string;
+					listing_id: string;
+					household_id: string;
+					room_id: string | null;
+					fault_id: string | null;
+					/** In the viewing-photos bucket; set by the database. */
+					path: string;
+					small_path: string;
+					taken_at: string;
+					uploaded_by: string | null;
+					created_at: string;
+					/** Null until the file is there. */
+					uploaded_at: string | null;
+				};
+				Insert: {
+					id: string;
+					listing_id: string;
+					room_id?: string | null;
+					fault_id?: string | null;
+					taken_at?: string;
+				};
+				Update: { uploaded_at?: string };
+				Relationships: [];
+			};
 			viewing_photo: {
 				Row: {
 					id: string;
@@ -1526,6 +1634,19 @@ export type Database = {
 				Returns: PendingChangeRecipient[];
 			};
 			/** A moving plan with its first tasks (spec 7.19); returns the plan's id. */
+			start_move_in_inspection: {
+				Args: {
+					p_listing: string;
+					p_on: string;
+					p_rooms: {
+						id: string;
+						kind: InspectionRoomKind;
+						number: number | null;
+						position: number;
+					}[];
+				};
+				Returns: undefined;
+			};
 			create_move_plan: {
 				Args: { p_listing: string; p_move_in_on: string; p_tasks: NewMoveTask[] };
 				Returns: string;
@@ -2162,6 +2283,10 @@ export type MoveTaskRow = Required<MoveTaskFields> & {
 	created_at: string;
 	updated_at: string;
 };
+
+/** The rooms of a move-in inspection (spec 7.19); 'other' is a member's own. */
+export type InspectionRoomKind =
+	'hall' | 'kitchen' | 'bathroom' | 'living_room' | 'bedroom' | 'other';
 
 /** A task of a new plan, as create_move_plan() takes it. */
 export type NewMoveTask = Pick<

@@ -412,6 +412,49 @@ begin
 						from public.viewing_photo vp
 						where vp.listing_id = l.id and vp.household_id = v_household_id
 							and vp.uploaded_at is not null
+					),
+					-- The inspection on moving in; the pictures are on its page.
+					'move_in_inspection', (
+						select private.export_row(
+								to_jsonb(mi), v_user_id,
+								array['household_id', 'listing_id'], array['created_by', 'updated_by']
+							)
+							|| jsonb_build_object(
+								'inspection_room', (
+									select coalesce(jsonb_agg(
+											private.export_row(
+												to_jsonb(ir), v_user_id,
+												array['household_id', 'listing_id'], array['updated_by']
+											) order by ir.position, ir.created_at, ir.id
+										), '[]')
+									from public.inspection_room ir
+									where ir.listing_id = l.id and ir.household_id = v_household_id
+								),
+								'inspection_fault', (
+									select coalesce(jsonb_agg(
+											private.export_row(
+												to_jsonb(f), v_user_id,
+												array['household_id', 'listing_id'], array['created_by']
+											) order by f.found_on, f.created_at, f.id
+										), '[]')
+									from public.inspection_fault f
+									where f.listing_id = l.id and f.household_id = v_household_id
+								),
+								'inspection_photo', (
+									select coalesce(jsonb_agg(
+											private.export_row(
+												to_jsonb(ip), v_user_id,
+												array['household_id', 'listing_id', 'path', 'small_path'],
+												array['uploaded_by']
+											) order by ip.taken_at, ip.id
+										), '[]')
+									from public.inspection_photo ip
+									where ip.listing_id = l.id and ip.household_id = v_household_id
+										and ip.uploaded_at is not null
+								)
+							)
+						from public.move_in_inspection mi
+						where mi.listing_id = l.id and mi.household_id = v_household_id
 					)
 				)
 				order by l.first_seen_at, l.id

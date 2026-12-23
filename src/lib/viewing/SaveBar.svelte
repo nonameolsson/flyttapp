@@ -1,0 +1,101 @@
+<script lang="ts">
+	// The bar at the bottom of the viewing and inspection pages: always in reach,
+	// saying whether everything is saved, with the page's way on.
+	import type { Snippet } from 'svelte';
+
+	let {
+		height = $bindable(0),
+		warning,
+		message,
+		children
+	}: {
+		/** What the bar covers, for whatever stands above it. */
+		height?: number;
+		/** The message gets a row of its own, as a warning. */
+		warning: boolean;
+		message: Snippet;
+		/** The buttons. */
+		children: Snippet;
+	} = $props();
+
+	// The bar covers the bottom of the page: a focused field must stop above it.
+	// Set on the page itself, which scrolls: a text field's cursor is scrolled
+	// into view by this and not by the field's own scroll-margin.
+	$effect(() => {
+		const page = document.documentElement;
+		page.style.scrollPaddingBottom = `calc(${height}px + 0.75rem)`;
+		return () => page.style.removeProperty('scroll-padding-bottom');
+	});
+</script>
+
+<div class="done-bar" bind:offsetHeight={height}>
+	<p class="small" class:warning>{@render message()}</p>
+	{@render children()}
+</div>
+
+<style>
+	/* The paddings and heights stop growing with very large text, so the bar
+	   does not take the screen. */
+	.done-bar {
+		position: sticky;
+		bottom: 0;
+		z-index: 10;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: min(0.75rem, 14px);
+		margin-inline: -0.75rem;
+		padding: min(0.6rem, 10px) 0.75rem max(min(0.6rem, 10px), env(safe-area-inset-bottom));
+		background: var(--color-surface);
+		border-top: 1px solid var(--color-keyline);
+	}
+
+	p {
+		margin: 0;
+		min-width: 0;
+	}
+
+	.warning {
+		flex: 1 0 100%;
+		padding-block: 0.3rem;
+	}
+
+	/* The text gives way first, down to its longest word, so the buttons stay
+	   on its line. */
+	p:not(.warning) {
+		flex: 1 1 0;
+		min-width: min-content;
+	}
+
+	.done-bar > :global(:not(p)) {
+		min-height: min(2.75rem, 56px);
+		padding-block: min(0.6rem, 10px);
+	}
+
+	.done-bar > :global(.button) {
+		margin-left: auto;
+	}
+
+	/* The narrowest phones. */
+	@media (max-width: 22.5em) {
+		.done-bar {
+			gap: 0.5rem;
+		}
+	}
+
+	/* A low screen, or large text on a small phone: the page needs the room more. */
+	@media (max-height: 24em) {
+		.done-bar {
+			position: static;
+		}
+	}
+
+	/* Beside the page's own ground the bar keeps to the column. */
+	@media (min-width: 48rem) {
+		.done-bar {
+			margin-inline: 0;
+			border-inline: 1px solid var(--color-keyline);
+		}
+	}
+</style>

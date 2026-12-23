@@ -42,7 +42,7 @@ too: finance profiles per member, a summary with chosen fields as a PDF and
 as share links that expire and can be revoked, a "Redo att söka" checklist of
 the documents each member has ready (never the documents themselves;
 `application_check`, `src/lib/finance/readiness.ts`), and a one-tap
-"Ansökan som PDF" on each listing that uses the household's saved default
+"Underlaget som PDF" on each listing that uses the household's saved default
 summary options (`/finances/summary.pdf?listing=<id>`). Application messages (spec
 7.6) are built early too: household templates under Ekonomi > Ansökan and a
 message composer on each listing. Each listing also shows an estimated monthly
@@ -366,6 +366,15 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   titles (`taskTitle()`) need the reader and the members' names.
   `user_preferences.alerts_paused` (search over) stops alerts, digests and
   vacancy page notices for that member, never reminders.
+- `src/lib/inspection.ts`: the move-in inspection (issue #224, spec 7.19),
+  `src/routes/(app)/listings/[id]/move/inspection/`: rooms, meters, keys, faults
+  found later and what the browser keeps until it is saved;
+  `src/lib/server/inspection.ts` saves one change at a time, and
+  `inspection-sync.svelte.ts` beside the page is its queue. It is started with
+  `start_move_in_inspection()`. Its photos (`inspection_photo`) share the
+  viewing photos' bucket, removal queue (`queue_viewing_photo_removal()`) and
+  `PhotoQueue` (`src/lib/viewing/photo-queue.svelte.ts`, `scope: 'inspection'`
+  in `kept-photos.ts`).
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the saved view's mark; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.
@@ -380,15 +389,15 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   only). `/login?signed_out` clears what is kept; an expired session does not.
   Photos (`viewing_photo`, bucket `viewing-photos`): `src/lib/viewing/photo.ts`
   makes two JPEGs of each in the browser (full size, and small for the grid),
-  `viewing-photos.svelte.ts` beside the page sends them (waiting ones in
-  IndexedDB, `kept-photos.ts`) to `listings/[id]/photos/[photo]`, which also
+  `PhotoQueue` (`src/lib/viewing/photo-queue.svelte.ts`) sends them (waiting
+  ones in IndexedDB, `kept-photos.ts`) to `listings/[id]/photos/[photo]`, which also
   redirects to a signed link (`?size=small`). The row comes before the files,
   and a deleted row queues them in `viewing_photo_removal`; only
   `removeQueuedPhotoFiles()` (`src/lib/server/viewing-photos.ts`, after a removal
   and hourly) removes files, never SQL. A photo taken on a check carries its
   key (`viewing_photo.item`, `itemLabel()`). `PhotoGrid.svelte` shows them
   small (grid, strip or preview) and one `PhotoStage.svelte` per page at full
-  size. A removal hides the photo (`ViewingPhotos.hide()`) and reaches the
+  size. A removal hides the photo (`PhotoQueue.hide()`) and reaches the
   server when its undo has passed. `unsent.svelte.ts` lets the rating page
   follow photos still being sent (`UnsentPhotos.svelte`).
 - `src/lib/server/ai.ts`: the AI features' one entry point (spec 9; Vercel
@@ -491,6 +500,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/lib/messages.ts`: application message templates and their placeholders
   (spec 7.6), filled in on the listing page (`MessageComposer.svelte`), and the
   changed letter kept in localStorage for a week (`dropKeptMessages()` at sign-out).
+  `src/lib/template-draft.ts` keeps a new template that is not added yet in
+  localStorage; the login page clears it at sign-out.
+- `src/lib/autosave/`: forms that save as a field is left. A form longer than
+  the screen passes `slip: true`, so a save that did not arrive is also said in
+  `FailureSlip.svelte`.
 - `src/lib/optimistic/`: changes that show at the tap (spec 7.3).
   `Optimistic` lays unsaved changes over the server's data (`over()`) and its
   `submit()` is the `use:enhance` handler: it sends changes to the same thing
