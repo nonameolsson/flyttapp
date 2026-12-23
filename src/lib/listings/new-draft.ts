@@ -36,7 +36,9 @@ const draftSchema = z.object({
 		})
 		.nullable(),
 	photographed: z.boolean(),
-	position: z.object({ lat: z.number(), lng: z.number(), accuracy: z.number() }).nullable()
+	position: z
+		.object({ lat: z.number(), lng: z.number(), accuracy: z.number().nullable() })
+		.nullable()
 });
 
 export type ListingDraft = z.infer<typeof draftSchema>;
