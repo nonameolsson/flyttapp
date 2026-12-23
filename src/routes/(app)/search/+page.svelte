@@ -2,10 +2,10 @@
 	import { onMount, tick, type Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { beforeNavigate } from '$app/navigation';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatNumber, formatRent } from '#lib/listings/labels.ts';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
+	import { saveOnLeaving } from '#lib/autosave/leaving.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { slipSize } from '#lib/autosave/slip-size.ts';
 	import { refocus } from '#lib/optimistic/optimistic.svelte.ts';
@@ -238,13 +238,7 @@
 		void refocus(() => field);
 	}
 
-	// Leaving with a field the server refused would lose it: ask first.
-	beforeNavigate((navigation) => {
-		if (save.status !== 'invalid' && save.status !== 'failed') return;
-		// Closing the tab or a full page load: the browser asks on its own.
-		if (navigation.type === 'leave') return navigation.cancel();
-		if (!confirm(m.settings_leave_confirm())) navigation.cancel();
-	});
+	saveOnLeaving(save, (fields) => !parseSearchForm(fields).ok);
 
 	// Spec 6: the price cutoff is the highest rent plus the allowance.
 	let cap = $derived(rentCutoff(wishes));

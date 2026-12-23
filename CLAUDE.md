@@ -506,6 +506,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/lib/autosave/slip-size.ts`: put `{@attach slipSize}` on every `.save-bar`
   slip. It keeps a field in focus clear of the slip and stops one that would
   cover more than a third of the screen from floating.
+- `src/lib/autosave/leaving.ts`: `saveOnLeaving()` for a page with an autosaving
+  form, so leaving it never loses a change: what is typed is sent, a wrong field
+  is asked about, and a save that fails afterwards is said in the failure slip.
+  Sökning > Önskemål and Notiser use it.
 - `src/lib/wishes/wishes.ts`: what Sökning > Önskemål works out in the browser:
   the ranges that are held back together (`pairOf()`) and how many homes the
   limits leave (`shownCount()`, by `scoreListing()` and `autoHidden()`, so a new
