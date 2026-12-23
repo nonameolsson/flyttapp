@@ -20,6 +20,7 @@ type StatusRow = {
 	changed_at: string;
 	/** Whose queue place an application used (spec 7.14). */
 	queue_place_of?: string | null;
+	queue_place_both?: boolean;
 };
 
 export type ListingState = {
@@ -88,12 +89,15 @@ export function undoStatus(
 	});
 }
 
+/** Which queue place an application used: a member's, both, or not said. */
+export type QueuePlaceUsed = { queue_place_of: string | null; queue_place_both: boolean };
+
 /** Corrects whose queue place the application `id` used (spec 7.14). */
 export function setQueuePlace(
 	id: string,
-	member: string | null
+	used: QueuePlaceUsed
 ): (state: ListingState) => ListingState {
-	const fix = (row: StatusRow) => (row.id === id ? { ...row, queue_place_of: member } : row);
+	const fix = (row: StatusRow) => (row.id === id ? { ...row, ...used } : row);
 	return (state) => ({
 		...state,
 		status: state.status && fix(state.status),

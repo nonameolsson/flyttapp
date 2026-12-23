@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
-	application,
+	askedKey,
+	dropKeptAsks,
 	interestAd,
-	longestWaiting,
+	isAsked,
+	placeRow,
+	possessive,
+	queueAdvice,
 	queuesFor,
+	queueStandings,
 	throughBoplats
 } from '#lib/listings/queue-apply.ts';
+import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 
 const queue = (user_id: string, landlord_id: string | null, joined_on: string, name = null) => ({
 	user_id,
@@ -48,34 +54,102 @@ describe('queuesFor', () => {
 	});
 });
 
-describe('longestWaiting', () => {
-	it('names who joined first, by their oldest queue', () => {
-		expect(
-			longestWaiting([
-				queue('a', 'hkm', '2024-05-01'),
-				queue('b', 'hkm', '2023-05-01'),
-				queue('a', 'stangastaden', '2022-05-01')
-			])
-		).toBe('a');
+const waiting = (user_id: string, joined_on: string, renew_every_months: number | null = null) => ({
+	user_id,
+	joined_on,
+	last_renewed_on: null,
+	renew_every_months
+});
+const advise = (...queues: ReturnType<typeof waiting>[]) =>
+	queueAdvice(queueStandings(queues, '2026-12-23'));
+
+describe('queueAdvice', () => {
+	it('names who has waited longest', () => {
+		expect(advise(waiting('a', '2025-06-01'), waiting('b', '2023-03-01'))).toEqual({
+			kind: 'longest',
+			member: 'b',
+			since: '2023-03-01'
+		});
 	});
 
-	it('names no one when only one is in the queue, or both joined the same day', () => {
-		expect(longestWaiting([queue('a', 'hkm', '2024-05-01')])).toBeNull();
+	it('takes each member by their earliest queue', () => {
 		expect(
-			longestWaiting([queue('a', 'hkm', '2024-05-01'), queue('b', 'hkm', '2024-05-01')])
-		).toBeNull();
-		expect(longestWaiting([])).toBeNull();
+			advise(waiting('a', '2025-06-01'), waiting('b', '2024-01-01'), waiting('a', '2022-02-01'))
+		).toEqual({ kind: 'longest', member: 'a', since: '2022-02-01' });
+	});
+
+	it('says when only one is in it, or both as long', () => {
+		expect(advise(waiting('a', '2024-05-01'))).toEqual({
+			kind: 'only',
+			member: 'a',
+			since: '2024-05-01'
+		});
+		expect(advise(waiting('a', '2024-05-01'), waiting('b', '2024-05-01'))).toEqual({
+			kind: 'tie',
+			since: '2024-05-01'
+		});
+		expect(advise()).toEqual({ kind: 'nobody' });
+	});
+
+	it('leaves out a queue whose renewal is overdue', () => {
+		expect(advise(waiting('a', '2020-01-01', 12), waiting('b', '2025-06-01'))).toEqual({
+			kind: 'only',
+			member: 'b',
+			since: '2025-06-01'
+		});
+		expect(advise(waiting('a', '2020-01-01', 12))).toEqual({ kind: 'overdue' });
 	});
 });
 
-describe('application', () => {
-	it('is the latest applied change', () => {
-		const history = [
-			{ id: 'c', status: 'viewing_booked' as const },
-			{ id: 'b', status: 'applied' as const },
-			{ id: 'a', status: 'applied' as const }
-		];
-		expect(application(history)?.id).toBe('b');
-		expect(application([])).toBeNull();
+describe('placeRow', () => {
+	const row = (status: ListingStatusName, queue_place_of: string | null = null, id = status) => ({
+		id,
+		status,
+		queue_place_of
+	});
+
+	it('takes the application, or the line that says whose place', () => {
+		expect(placeRow([row('viewing_booked'), row('applied'), row('saved')])?.status).toBe('applied');
+		expect(placeRow([row('viewing_booked', 'a'), row('applied')])?.status).toBe('viewing_booked');
+	});
+
+	it('takes the newest line of a home that went straight to a viewing', () => {
+		expect(placeRow([row('viewing_booked'), row('new')])?.status).toBe('viewing_booked');
+	});
+
+	it('forgets what was said before the home was saved again', () => {
+		expect(placeRow([row('saved'), row('applied', 'a')])).toBeNull();
+		expect(placeRow([row('applied'), row('saved'), row('applied', 'a')])).toEqual(row('applied'));
+	});
+});
+
+describe('possessive', () => {
+	it('writes a name as an owner', () => {
+		expect(possessive('Sam', 'sv')).toBe('Sams');
+		expect(possessive('Alex', 'sv')).toBe('Alex');
+		expect(possessive('Sam', 'en')).toBe('Sam’s');
+		expect(possessive('Iris', 'en')).toBe('Iris’');
+	});
+});
+
+describe('the unanswered question', () => {
+	const storage = (entries: Record<string, string>) => {
+		const map = new Map(Object.entries(entries));
+		return {
+			get length() {
+				return map.size;
+			},
+			key: (i: number) => [...map.keys()][i] ?? null,
+			getItem: (key: string) => map.get(key) ?? null,
+			removeItem: (key: string) => void map.delete(key)
+		};
+	};
+
+	it('is the member’s own, and goes at sign-out', () => {
+		const kept = storage({ [askedKey('a', 'home')]: '1', other: '1' });
+		expect(isAsked(kept, askedKey('a', 'home'))).toBe(true);
+		expect(isAsked(kept, askedKey('b', 'home'))).toBe(false);
+		dropKeptAsks(kept);
+		expect(kept.length).toBe(1);
 	});
 });

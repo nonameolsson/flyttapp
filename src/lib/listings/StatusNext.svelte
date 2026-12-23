@@ -13,6 +13,8 @@
 		name: string;
 		status: ListingStatusName;
 		viewingAt: string | null;
+		/** Let by queue time: "applied" is said as "registered". */
+		byQueue?: boolean;
 		answerBy: string | null;
 		/** The offer has a rule about signing, said before that is saved. */
 		signingRule: boolean;
@@ -28,6 +30,7 @@
 		name,
 		status,
 		viewingAt,
+		byQueue = false,
 		answerBy,
 		signingRule,
 		panelId,
@@ -85,7 +88,7 @@
 			<input type="hidden" name="status" value={next} />
 			<button type="submit" class="next-step">
 				<svg viewBox="0 0 14 10" aria-hidden="true"><path d="M1 5h11M8 1l4 4-4 4" /></svg>
-				{nextLabel[next]()}
+				{byQueue && next === 'applied' ? m.status_next_registered() : nextLabel[next]()}
 			</button>
 		</form>
 	{/if}

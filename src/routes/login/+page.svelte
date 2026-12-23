@@ -5,6 +5,7 @@
 	import { forgetChangelogSeen } from '#lib/changelog/seen.svelte.ts';
 	import { dropKeptImpressions } from '#lib/listings/impression.ts';
 	import { dropDrafts } from '#lib/listings/new-draft.ts';
+	import { dropKeptAsks } from '#lib/listings/queue-apply.ts';
 	import { dropKeptReplies } from '#lib/listings/reply.ts';
 	import { dropKeptMessages } from '#lib/messages.ts';
 	import { forgetNearMe } from '#lib/map/near-me.svelte.ts';
@@ -41,6 +42,7 @@
 			dropKeptReplies(localStorage, 'all');
 			dropKeptImpressions(localStorage, 'all');
 			dropKeptMessages(localStorage, 'all');
+			dropKeptAsks(localStorage);
 			// Notes from a viewing not saved yet stay when the session only ran
 			// out: they are sent once the member has signed in again.
 			const left = ['signed_out', 'account_deleted'].some((name) =>
