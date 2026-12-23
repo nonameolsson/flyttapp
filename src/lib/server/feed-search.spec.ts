@@ -113,18 +113,31 @@ describe('matchWords', () => {
 
 	it('answers the ids whose text or summary has every word', async () => {
 		const supabase = fakeSupabase({ data: rows, error: null });
-		expect(await matchWords(supabase, ['hiss'])).toEqual(['a', 'b']);
-		expect(await matchWords(supabase, ['hiss', 'diskmaskin'])).toEqual(['a']);
+		expect((await matchWords(supabase, ['hiss'])).ids).toEqual(['a', 'b']);
+		expect((await matchWords(supabase, ['hiss', 'diskmaskin'])).ids).toEqual(['a']);
+	});
+
+	it('reads a place with one wrong letter, and says so', async () => {
+		const supabase = fakeSupabase({ data: rows, error: null });
+		expect(await matchWords(supabase, ['simrishman'])).toEqual({
+			ids: ['a'],
+			words: ['simrishamn'],
+			guessed: [{ from: 'simrishman', to: 'simrishamn' }]
+		});
 	});
 
 	it('also matches a followed home whose ad is gone', async () => {
 		const supabase = fakeSupabase({ data: [rows[0]], error: null }, [rows[1]]);
-		expect(await matchWords(supabase, ['hiss'])).toEqual(['a', 'b']);
+		expect((await matchWords(supabase, ['hiss'])).ids).toEqual(['a', 'b']);
 	});
 
 	it('answers null when the listings cannot be read', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const supabase = fakeSupabase({ data: null, error: { message: 'boom' } });
-		expect(await matchWords(supabase, ['hiss'])).toBeNull();
+		expect(await matchWords(supabase, ['hiss'])).toEqual({
+			ids: null,
+			words: ['hiss'],
+			guessed: []
+		});
 	});
 });

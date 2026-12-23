@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	autoHidden,
 	changedWeights,
+	closing,
 	compareFeedItems,
 	filtersFromUrl,
 	filtersToUrl,
@@ -11,6 +12,7 @@ import {
 	inFeedView,
 	newSince,
 	NO_FILTERS,
+	panelFilterCount,
 	parseIds,
 	parseNewIds,
 	savedGroup,
@@ -90,8 +92,13 @@ describe('changedWeights', () => {
 });
 
 describe('compareFeedItems', () => {
-	const item = (id: string, first_seen_at: string, score: number) => ({
-		listing: { id, first_seen_at },
+	const item = (
+		id: string,
+		first_seen_at: string,
+		score: number,
+		status: ListingStatusName = 'new'
+	) => ({
+		listing: { id, first_seen_at, status },
 		result: { score }
 	});
 	const old = item(ID_A, '2026-12-10T08:00:00+00:00', 90);
@@ -103,6 +110,35 @@ describe('compareFeedItems', () => {
 		expect(sorted.map((i) => i.listing.id)).toEqual([ID_A, 'twin', ID_B]);
 		const pinned = [fresh, twin, old].sort(compareFeedItems(new Set([ID_B])));
 		expect(pinned.map((i) => i.listing.id)).toEqual([ID_B, ID_A, 'twin']);
+	});
+
+	it('puts homes that ended last, whatever their score', () => {
+		const no = item('no', '2026-12-10T08:00:00+00:00', 99, 'rejected');
+		const applied = item('applied', '2026-12-10T08:00:00+00:00', 95, 'applied');
+		const sorted = [no, fresh, applied, old].sort(compareFeedItems(new Set()));
+		expect(sorted.map((i) => i.listing.id)).toEqual(['applied', ID_A, ID_B, 'no']);
+	});
+});
+
+describe('closing', () => {
+	it('is soon within a week, later after that', () => {
+		expect(closing('new', 0)).toBe('soon');
+		expect(closing('saved', 7)).toBe('soon');
+		expect(closing('new', 8)).toBe('later');
+	});
+
+	it('says nothing without a day, after it, or once the household has applied', () => {
+		expect(closing('new', null)).toBeNull();
+		expect(closing('new', -1)).toBeNull();
+		expect(closing('applied', 1)).toBeNull();
+	});
+});
+
+describe('panelFilterCount', () => {
+	it('counts the source and the type', () => {
+		expect(panelFilterCount(NO_FILTERS)).toBe(0);
+		expect(panelFilterCount({ source: 'qasa', type: '' })).toBe(1);
+		expect(panelFilterCount({ source: 'qasa', type: 'house' })).toBe(2);
 	});
 });
 

@@ -3,7 +3,7 @@
 	// comes next is one tap, and "Change" opens every status under the tag.
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { m } from '#lib/paraglide/messages.js';
-	import { listingChanges, setStatus, statusStep } from '#lib/listings/listing-changes.ts';
+	import { changeStatus, type StatusTold } from '#lib/listings/listing-changes.ts';
 	import { sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import { nextStep } from '#lib/listings/status.ts';
 	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
@@ -12,12 +12,27 @@
 		id: string;
 		name: string;
 		status: ListingStatusName;
+		viewingAt: string | null;
+		answerBy: string | null;
 		panelId: string;
 		open: boolean;
 		pick: ListingStatusName | null;
+		onchanged?: (told: StatusTold) => void;
+		onfailed?: () => void;
 	};
 
-	let { id, name, status, panelId, open = $bindable(), pick = $bindable() }: Props = $props();
+	let {
+		id,
+		name,
+		status,
+		viewingAt,
+		answerBy,
+		panelId,
+		open = $bindable(),
+		pick = $bindable(),
+		onchanged,
+		onfailed
+	}: Props = $props();
 
 	let next = $derived(nextStep(status));
 	const nextLabel = {
@@ -28,15 +43,14 @@
 	} as const;
 
 	const take: SubmitFunction = (input) => {
-		const status = next;
+		const [before, step] = [status, next];
 		// These buttons may just have taken Save's place under the finger.
-		if (!status || sameTap()) return input.cancel();
-		const failed = m.save_failed_for({ name });
-		return listingChanges.submit({
-			key: id,
-			change: () => setStatus(statusStep({ status, viewing_at: null, answer_by: null }, null)),
-			failed: () => failed
-		})(input);
+		if (!step || sameTap()) return input.cancel();
+		return changeStatus(
+			{ id, name, status: before, viewingAt, answerBy },
+			() => ({ status: step, viewing_at: null, answer_by: null }),
+			{ onchanged, onfailed }
+		)(input);
 	};
 </script>
 
@@ -89,14 +103,14 @@
 	.next-step {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.45rem;
+		gap: 0.35rem;
 		min-height: 2.75rem;
-		padding: 0.3rem 0.75rem;
+		padding: 0.3rem 0.6rem;
 		background: transparent;
 		color: var(--color-accent);
 		border: 1px solid var(--color-keyline);
 		font-size: 0.9rem;
-		letter-spacing: 0.08em;
+		letter-spacing: 0.05em;
 		white-space: nowrap;
 	}
 

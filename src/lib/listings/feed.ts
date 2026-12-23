@@ -31,6 +31,7 @@ export type FeedListing = Pick<
 	| 'size_m2'
 	| 'rent_sek'
 	| 'available_from'
+	| 'closes_at'
 	| 'first_seen_at'
 	| 'balcony'
 	| 'garden'
@@ -139,19 +140,44 @@ export function changedWeights(weights: Readonly<Record<string, number>>): numbe
 	).length;
 }
 
+/** From how many days ahead a last application day is stamped on the tag. */
+export const CLOSES_SOON_DAYS = 7;
+
+/**
+ * Whether the tag names the last application day: `soon` as a stamp, `later`
+ * on the date line. Only while the household can still act on it, as after
+ * applying it asks nothing of them, and never once the day has passed.
+ * `days` is how far off the day is, negative when it has passed.
+ */
+export function closing(status: ListingStatusName, days: number | null): 'soon' | 'later' | null {
+	if (days === null || days < 0 || (status !== 'new' && status !== 'saved')) return null;
+	return days <= CLOSES_SOON_DAYS ? 'soon' : 'later';
+}
+
+/** A home that said no, or that the household said no to: last in every order. */
+export function hasEnded(status: ListingStatusName): boolean {
+	return status === 'rejected' || status === 'declined';
+}
+
+/** How many of the panel's filters are on (its button's number). */
+export function panelFilterCount(filters: Pick<FeedFilters, 'source' | 'type'>): number {
+	return Number(filters.source !== '') + Number(filters.type !== '');
+}
+
 /**
  * The feed's default order: listings from the alert that opened the feed
- * first, then by score. Other orders (newest, cheapest, largest) are
+ * first, then by score, with those that ended last. Other orders (newest, cheapest, largest) are
  * `sortItems()` in feed-search.ts, which keeps this order for ties.
  */
 export function compareFeedItems(
 	alertIds: ReadonlySet<string>
 ): (
-	a: { listing: { id: string }; result: { score: number } },
-	b: { listing: { id: string }; result: { score: number } }
+	a: { listing: { id: string; status: ListingStatusName }; result: { score: number } },
+	b: { listing: { id: string; status: ListingStatusName }; result: { score: number } }
 ) => number {
 	return (a, b) =>
 		Number(alertIds.has(b.listing.id)) - Number(alertIds.has(a.listing.id)) ||
+		Number(hasEnded(a.listing.status)) - Number(hasEnded(b.listing.status)) ||
 		b.result.score - a.result.score;
 }
 

@@ -238,9 +238,23 @@ export const actions: Actions = {
 			.single();
 		const change = parseStatusForm(form, preferences?.time_zone ?? 'Europe/Stockholm');
 		if (!id || !change) return fail(400, { actionError: true });
-		if (!(await saveStatus(locals.supabase, id, change))) return fail(500, { actionError: true });
+		const saved = await saveStatus(locals.supabase, id, change);
+		if (!saved) return fail(500, { actionError: true });
 		tellOtherMember(url.origin, id);
-		return { statusSaved: id };
+		// The slip offers to undo exactly this change.
+		return { statusSaved: id, undo: { id: saved } };
+	},
+
+	/** Takes back the member's own latest status change (spec 7.3). */
+	undoStatus: async ({ request, locals }) => {
+		const { error: undoError } = await locals.supabase.rpc('undo_listing_status', {
+			p_id: formText(await request.formData(), 'id')
+		});
+		if (undoError) {
+			console.error('Undoing a status change failed', undoError.code, undoError.message);
+			return fail(409, { undoError: true });
+		}
+		return { statusUndone: true };
 	},
 
 	hide: async ({ request, locals }) => {
