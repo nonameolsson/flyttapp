@@ -5,6 +5,7 @@ import type {
 	StatusChangesMode,
 	UserPreferences
 } from '#lib/supabase/database.types.ts';
+import { decimalNumber, wholeNumber, type TypedUnit } from '#lib/typed-number.ts';
 
 /** The search wishes a user sets on the Sökning page (spec 7.2). */
 export type SearchInput = Pick<
@@ -81,22 +82,28 @@ export const STATUS_CHANGES_MODES = [
 /** Days a listing can stay only saved before a reminder; 0 is off (spec 7.7). */
 export const REMINDER_DAY_OPTIONS = [0, 1, 2, 3, 5, 7, 14] as const;
 
-/** Spaces are allowed as thousands separators ("11 000"). */
-function digits(form: FormData, name: string): string {
-	return text(form, name).replace(/[\s\u00a0\u202f]/g, '');
+/** A whole number within the limits, as people type it ("11 000 kr", "10%"). */
+function integer(
+	form: FormData,
+	name: string,
+	min: number,
+	max: number,
+	unit: TypedUnit = 'none'
+): number | null {
+	const value = wholeNumber(text(form, name), unit);
+	return value !== null && value >= min && value <= max ? value : null;
 }
 
-function integer(form: FormData, name: string, min: number, max: number): number | null {
-	const raw = digits(form, name);
-	if (!/^-?\d+$/.test(raw)) return null;
-	const value = Number(raw);
-	return value >= min && value <= max ? value : null;
-}
-
-function decimal(form: FormData, name: string, min: number, max: number): number | null {
-	const raw = digits(form, name).replace(',', '.');
-	if (!/^\d+(\.\d+)?$/.test(raw)) return null;
-	const value = Math.round(Number(raw) * 10) / 10;
+function decimal(
+	form: FormData,
+	name: string,
+	min: number,
+	max: number,
+	unit: TypedUnit = 'none'
+): number | null {
+	const typed = decimalNumber(text(form, name), unit);
+	if (typed === null) return null;
+	const value = Math.round(typed * 10) / 10;
 	return value >= min && value <= max ? value : null;
 }
 
@@ -122,12 +129,12 @@ export function parseSearchForm(form: FormData): ParsedSearch {
 	const errors: SettingsErrors = {};
 	const { rent, rooms } = SETTINGS_LIMITS;
 
-	const rent_min = integer(form, 'rent_min', rent.min, rent.max);
-	const rent_max = integer(form, 'rent_max', rent.min, rent.max);
-	const over_budget_pct = integer(form, 'over_budget_pct', 0, 100);
-	const radius_km = decimal(form, 'radius_km', 0.5, 200);
-	const rooms_min = integer(form, 'rooms_min', rooms.min, rooms.max);
-	const rooms_max = integer(form, 'rooms_max', rooms.min, rooms.max);
+	const rent_min = integer(form, 'rent_min', rent.min, rent.max, 'money');
+	const rent_max = integer(form, 'rent_max', rent.min, rent.max, 'money');
+	const over_budget_pct = integer(form, 'over_budget_pct', 0, 100, 'percent');
+	const radius_km = decimal(form, 'radius_km', 0.5, 200, 'km');
+	const rooms_min = integer(form, 'rooms_min', rooms.min, rooms.max, 'rooms');
+	const rooms_max = integer(form, 'rooms_max', rooms.min, rooms.max, 'rooms');
 	const target_move_in = date(form, 'target_move_in');
 
 	if (rent_min === null) errors.rent_min = 'invalid';

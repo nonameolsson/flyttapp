@@ -610,7 +610,7 @@
 	"finances_save": "Save",
 	"finances_save_named": "Save for {name}",
 	"finances_updated": "Last changed {date}",
-	"finances_error_amount": "Enter an amount in whole kronor.",
+	"finances_error_amount": "Enter the amount in whole kronor, for example 35 000.",
 	"finances_error_date": "Choose a date.",
 	"finances_error_type": "Choose a type of employment from the list.",
 	"finances_error_too_long": "The text is too long.",
