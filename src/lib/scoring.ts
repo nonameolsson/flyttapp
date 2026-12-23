@@ -1,3 +1,4 @@
+import { lettingOf } from '#lib/letting.ts';
 import type { AreaCenter } from '#lib/area.ts';
 import { detectCondition, type Condition } from '#lib/listings/text.ts';
 import type { Listing, ListingSource, UserPreferences } from '#lib/supabase/database.types.ts';
@@ -10,8 +11,8 @@ import type { Listing, ListingSource, UserPreferences } from '#lib/supabase/data
  *     score = round(100 × Σ(weight × subscore) / Σ(weight))
  *
  * Missing data gives a neutral 0.5 and marks the factor as missing. Rent and
- * search radius are the only hard filters; everything else only moves the
- * score. Scores are computed on read, so a slider change re-ranks at once.
+ * search radius are hard filters, and so is the member's answer about
+ * second-hand homes; everything else only moves the score. Scores are computed on read, so a slider change re-ranks at once.
  */
 
 export const FACTORS = [
@@ -43,6 +44,8 @@ export type FactorScore = {
 	 * is then a neutral 0.5 that says nothing about the listing.
 	 */
 	unused: boolean;
+	/** Left out of the sum altogether: freshness for a home let by queue time. */
+	leftOut?: boolean;
 };
 
 export type ScoredListing = {
@@ -53,8 +56,8 @@ export type ScoredListing = {
 	missing: Factor[];
 	/** Rent (with utilities, if the user counts them) above the user's max rent. */
 	overBudget: boolean;
-	/** Outside a hard filter: too expensive or too far away. */
-	hidden: 'over_budget' | 'too_far' | null;
+	/** Outside a hard filter: too expensive, a second-hand home the member ruled out, or too far away. */
+	hidden: 'over_budget' | 'second_hand' | 'short_let' | 'too_far' | null;
 	/** The monthly cost compared with the budget. */
 	effectiveRent: number | null;
 	/** Kilometres from the nearest area center, when the listing has coordinates. */
@@ -81,6 +84,8 @@ export type ScoringPreferences = Pick<
 	| 'rooms_min'
 	| 'rooms_max'
 	| 'target_move_in'
+	| 'second_hand'
+	| 'second_hand_min_months'
 >;
 
 export type ScoringListing = Pick<
@@ -96,10 +101,12 @@ export type ScoringListing = Pick<
 	| 'build_year'
 	| 'renovation_year'
 	| 'available_from'
+	| 'available_to'
+	| 'contract_type'
 	| 'first_seen_at'
 > & {
 	description?: string | null;
-	sources?: Pick<ListingSource, 'posted_at'>[];
+	sources?: Pick<ListingSource, 'source' | 'posted_at'>[];
 	/**
 	 * The described condition: the AI rating's value from 0 to 1 (issue #18) or
 	 * what the keywords said, null when neither says; when absent the keywords
@@ -230,6 +237,59 @@ function moveInScore(listing: ScoringListing, prefs: ScoringPreferences, now: Da
 	return { value: falling(days, MOVE_IN_FULL_DAYS, MOVE_IN_ZERO_DAYS), missing: false };
 }
 
+/** The same day `months` later, or that month's last day when it is shorter. */
+function monthsLater(day: number, months: number): number {
+	const from = new Date(day * DAY_MS);
+	const year = from.getUTCFullYear();
+	const month = from.getUTCMonth() + months;
+	const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+	return Math.floor(Date.UTC(year, month, Math.min(from.getUTCDate(), last)) / DAY_MS);
+}
+
+/**
+ * Why the member's answer about second-hand homes rules this one out, or null
+ * (spec 6). A let counts from its first day, or today when that is missing or
+ * past, through its last. An unknown contract and a let without an end date
+ * are never ruled out.
+ */
+export function secondHandRuledOut(
+	listing: Pick<ScoringListing, 'contract_type' | 'available_from' | 'available_to'>,
+	prefs: Pick<ScoringPreferences, 'second_hand' | 'second_hand_min_months'>,
+	now = new Date()
+): 'second_hand' | 'short_let' | null {
+	if (listing.contract_type !== 'second_hand') return null;
+	if (prefs.second_hand === 'no') return 'second_hand';
+	if (prefs.second_hand !== 'min_months' || !listing.available_to) return null;
+	const { start, end } = letDays(listing.available_from, listing.available_to, now);
+	return end < monthsLater(start, prefs.second_hand_min_months) ? 'short_let' : null;
+}
+
+/** The days a let still offers: from its first day, or today, to the day after its last. */
+function letDays(from: string | null, to: string, now: Date) {
+	const today = dayNumber(now);
+	return {
+		start: from ? Math.max(dayNumber(from), today) : today,
+		// Both days are lived in: 1 January to 31 December is twelve months.
+		end: dayNumber(to) + 1,
+		started: !from || dayNumber(from) < today
+	};
+}
+
+/**
+ * The whole months a let still offers, and whether that is what is left of one
+ * that has started or has no first day.
+ */
+export function letLength(
+	from: string | null,
+	to: string,
+	now = new Date()
+): { months: number; left: boolean } {
+	const { start, end, started } = letDays(from, to, now);
+	let months = 0;
+	while (monthsLater(start, months + 1) <= end) months++;
+	return { months, left: started };
+}
+
 /**
  * 1 at or below the member's target time, falling to 0 at their maximum,
  * averaged over their commute places. A place with no route counts as 0, one
@@ -310,25 +370,37 @@ export function scoreListing(
 		commute: prefs.weight_commute ?? 0
 	};
 
+	// Let by queue time, how new the ad is decides nothing (spec 6): freshness
+	// is left out of the sum, which a neutral value would not do.
+	const sourceNames = (listing.sources ?? []).map((s) => s.source);
+	const byQueue = lettingOf(listing.contract_type, sourceNames) === 'queue';
+
 	const factors: FactorScore[] = FACTORS.map((factor) => {
 		const { value, missing, noWish } = raw[factor];
+		const leftOut = factor === 'freshness' && byQueue;
 		return {
 			factor,
 			value: value ?? NEUTRAL,
 			weight: weights[factor],
 			missing: missing ?? value === null,
 			...(factor === 'commute' && waiting > 0 ? { waiting } : {}),
-			unused: weights[factor] === 0 || Boolean(noWish)
+			...(leftOut ? { leftOut } : {}),
+			unused: weights[factor] === 0 || Boolean(noWish) || leftOut
 		};
 	});
 
-	const totalWeight = factors.reduce((sum, f) => sum + f.weight, 0);
-	const weighted = factors.reduce((sum, f) => sum + f.weight * f.value, 0);
+	const counted = factors.filter((f) => !f.leftOut);
+	const totalWeight = counted.reduce((sum, f) => sum + f.weight, 0);
+	const weighted = counted.reduce((sum, f) => sum + f.weight * f.value, 0);
 	const score = totalWeight === 0 ? 50 : Math.round((100 * weighted) / totalWeight);
 
-	let hidden: ScoredListing['hidden'] = null;
-	if (effectiveRent !== null && effectiveRent > rentCutoff(prefs)) hidden = 'over_budget';
-	else if (km !== null && km > Number(prefs.radius_km)) hidden = 'too_far';
+	// Too far comes last: a distance from a looked-up position hides nothing
+	// (`autoHidden()`), and must not let a ruled-out let through with it.
+	const tooDear = effectiveRent !== null && effectiveRent > rentCutoff(prefs);
+	let hidden: ScoredListing['hidden'] = tooDear
+		? 'over_budget'
+		: secondHandRuledOut(listing, prefs, now);
+	if (!hidden && km !== null && km > Number(prefs.radius_km)) hidden = 'too_far';
 
 	return {
 		score,

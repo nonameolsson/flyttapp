@@ -6,6 +6,15 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatQueueMonth } from '#lib/queues.ts';
 	import {
+		application as latestApplication,
+		askedKey,
+		interestAd,
+		longestWaiting,
+		throughBoplats
+	} from '#lib/listings/queue-apply.ts';
+	import QueueAsk from './QueueAsk.svelte';
+	import QueuePlace from './QueuePlace.svelte';
+	import {
 		answerByText,
 		contractLabel,
 		earliestAnswerDay,
@@ -18,9 +27,11 @@
 		formatRent,
 		formatShortDate,
 		formatShortDateTime,
+		letPeriod,
 		daysUntil,
 		distanceText,
 		formatUntil,
+		lettingShort,
 		letMonths,
 		listingName,
 		sourceText,
@@ -52,7 +63,9 @@
 	import {
 		lastDayChanges,
 		listingChanges,
+		positionChanges,
 		setHidden,
+		setQueuePlace,
 		setStatus,
 		statusStep,
 		undoStatus,
@@ -72,7 +85,7 @@
 	} from '#lib/listings/note-changes.ts';
 	import { noteRemovals } from '#lib/listings/note-removal.svelte.ts';
 	import { confirmed, refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
-	import { scoreListing } from '#lib/scoring.ts';
+	import { letLength, scoreListing, secondHandRuledOut } from '#lib/scoring.ts';
 	import { monthlyCost, moveInCost, type CostLine, type MoveInLine } from '#lib/costs.ts';
 	import ShareListing from '#lib/listings/ShareListing.svelte';
 	import AboutArea from '#lib/surroundings/AboutArea.svelte';
@@ -94,6 +107,7 @@
 	import Fold from './Fold.svelte';
 	import CostAdjust from './CostAdjust.svelte';
 	import RentComparison from './RentComparison.svelte';
+	import { lettingOf, queueLandlordOf, type Letting } from '#lib/letting.ts';
 	import LandlordAsks from './LandlordAsks.svelte';
 	import RentRules from './RentRules.svelte';
 	import { agreement, ratingOffer, ratingValues } from '#lib/ratings.ts';
@@ -124,6 +138,7 @@
 		landlord: false,
 		moveIn: false,
 		compare: false,
+		letting: false,
 		rules: false,
 		notes: false,
 		rating: false
@@ -157,7 +172,13 @@
 	// left them: a change shows at the tap, before the server has answered.
 	let listing = $derived({
 		...data.listing,
-		closes_at: lastDayChanges.over(data.listing.id, data.listing.closes_at)
+		closes_at: lastDayChanges.over(data.listing.id, data.listing.closes_at),
+		...positionChanges.over(data.listing.id, {
+			lat: data.listing.lat,
+			lng: data.listing.lng,
+			position_looked_up: data.listing.position_looked_up,
+			position_rejected_at: data.listing.position_rejected_at
+		})
 	});
 	let ratings = $derived(ratingChanges.over(data.listing.id, data.ratings));
 	let current = $derived(
@@ -261,9 +282,12 @@
 		);
 		return () => (left = true);
 	});
-	let commute = $derived(
-		commuteStops(found?.id === listing.id ? found.rows : data.travelNow, data.preferences)
-	);
+	// A home without a position has no trip, also before the server has said so.
+	let travelRows = $derived.by(() => {
+		const rows = found?.id === listing.id ? found.rows : data.travelNow;
+		return listing.lat === null ? rows.map((row): TravelRow => ({ ...row, minutes: {} })) : rows;
+	});
+	let commute = $derived(commuteStops(travelRows, data.preferences));
 	/** The commute on the key tag, once the member lets it count (spec 6). */
 	let commuteLine = $derived(
 		data.preferences.weight_commute > 0
@@ -272,7 +296,7 @@
 	);
 	/** Under Travel times: the trips the tag leaves out, or where to when it has them all. */
 	let travelAnswer = $derived.by(() => {
-		const rows = found?.id === listing.id ? found.rows : data.travelNow;
+		const rows = travelRows;
 		if (rows.length === 0) return m.travel_no_places();
 		const onTag = commuteLine ? longestStops(commute, 2) : [];
 		const left = rows.filter((row) => !onTag.some((stop) => stop.name === row.place.name));
@@ -400,6 +424,20 @@
 			.sort()[0] ?? null
 	);
 	let postedAt = $derived(firstPosted ?? listing.first_seen_at);
+	// How it is let (spec 7.2) decides what gets a home, so it is said, also when not known.
+	let letting = $derived(
+		lettingOf(
+			listing.contract_type,
+			listing.sources.map((s) => s.source)
+		)
+	);
+	let queueLandlord = $derived(queueLandlordOf(listing.sources.map((s) => s.source)));
+	const lettingText: Record<Letting, () => string> = {
+		queue: () => m.letting_queue(),
+		second_hand: () => m.letting_second_hand(),
+		unknown: () => m.letting_unknown()
+	};
+	let timeZone = $derived(data.preferences.time_zone);
 	/** A let that ends, which can rule a home out. A second-hand one says its end by itself. */
 	let limited = $derived.by(() => {
 		const { available_from: from, available_to: to, contract_type: contract } = listing;
@@ -408,16 +446,47 @@
 		const date = shortDate(to);
 		return months === 1 ? m.listing_let_month({ date }) : m.listing_let_months({ months, date });
 	});
-	/** Type, contract and from when. An unknown contract is said: it decides for many. */
+	/** Type, how it is let and from when. */
 	let kind = $derived(
 		[
 			typeLabel[listing.type](),
-			listing.contract_type === 'unknown'
-				? m.listing_contract_not_said()
-				: contractLabel[listing.contract_type](),
-			listing.available_from &&
-				m.listing_available_from({ date: shortDate(listing.available_from) })
+			lettingShort[letting](),
+			// A let with an end says its whole period; the start is in it.
+			listing.contract_type === 'second_hand' && listing.available_to
+				? letPeriod(listing.available_from, listing.available_to, timeZone)
+				: listing.available_from
+					? m.listing_available_from({ date: shortDate(listing.available_from) })
+					: null
 		].filter((part) => part !== null)
+	);
+	/**
+	 * Why the member's answer about second-hand homes rules this one out, and
+	 * whether it is off their feed or stays because the household tracks it.
+	 */
+	let outside = $derived.by(() => {
+		// Asked of the rule itself: a home that is also too dear says both.
+		const ruledOut = secondHandRuledOut(listing, data.preferences);
+		if (!ruledOut) return null;
+		const kept = !autoHidden(current.status?.status ?? 'new', result, listing.position_looked_up);
+		if (ruledOut === 'second_hand') {
+			return { kept, why: m.listing_hidden_second_hand_long() };
+		}
+		// A let without an end date is never too short.
+		const { months: length, left } = letLength(listing.available_from, listing.available_to!);
+		const about = {
+			length: length === 0 ? m.listing_under_one() : String(length),
+			months: data.preferences.second_hand_min_months
+		};
+		const why = left
+			? m.listing_hidden_short_let_left(about)
+			: m.listing_hidden_short_let_long(about);
+		return { kept, why };
+	});
+	/** A length was asked for, and this ad cannot answer: the home is kept. */
+	let noEndDate = $derived(
+		data.preferences.second_hand === 'min_months' &&
+			listing.contract_type === 'second_hand' &&
+			!listing.available_to
 	);
 	/** A text this short is shown as it is: a fold would hide nothing. */
 	let shortText = $derived((listing.description?.length ?? 0) < 200);
@@ -611,7 +680,6 @@
 	let moveInMoved = $derived(recentChange(data.changes, 'available_from', listing.available_from));
 	let notSaid = $derived(facts.filter((fact) => fact.value === null).map((fact) => fact.label));
 
-	let timeZone = $derived(data.preferences.time_zone);
 	/** "1 feb.", never broken across lines. */
 	function shortDate(value: string): string {
 		return unbroken(formatShortDate(value, timeZone));
@@ -645,16 +713,100 @@
 	let tagStamp = $derived(applying ? stamp : null);
 	/** You saved it: the stamp stands where the button was, so the tag keeps its height. */
 	let savedByYou = $derived(status === 'saved' && current.status?.changed_by === data.userId);
-	/** The tag's main step: the letter, then the landlord's reply, then nothing left to send. */
+	/** "Sista dag att anmäla: 28 dec." with one full stop, whether or not the month ends in one. */
+	function lastDayToRegister(day: string): string {
+		return m.queue_left_out_last_day({ date: shortDate(day).replace(/\.$/, '') });
+	}
+	/** Why how new the ad is does not count, with the last day to register. */
+	let queueFreshness = $derived(
+		[m.queue_left_out_freshness(), listing.closes_at ? lastDayToRegister(listing.closes_at) : null]
+			.filter(Boolean)
+			.join(' ')
+	);
+	/** Let by queue time: interest is registered at the landlord's, not written about. */
+	let byQueue = $derived(letting === 'queue');
+	let interest = $derived(byQueue ? interestAd(listing.sources) : null);
+	/** The tag's main step: the letter (for a queue home, registering), then the landlord's
+	    reply, then nothing left to send. */
 	let mainStep = $derived(
 		applying
-			? 'write'
+			? interest
+				? 'register'
+				: 'write'
 			: ['applied', 'viewing_booked', 'offered'].includes(status)
 				? data.replyAvailable
 					? 'reply'
-					: 'write'
+					: interest
+						? null
+						: 'write'
 				: null
 	);
+
+	// Sent off to register: the question waits here for when they come back, also
+	// if the phone has let the page go in between.
+	let asked = $state(false);
+	let askBox = $state<HTMLDivElement>();
+	$effect(() => {
+		const key = askedKey(listing.id);
+		asked = readAsked(key);
+	});
+	function readAsked(key: string): boolean {
+		try {
+			return localStorage.getItem(key) !== null;
+		} catch {
+			return false;
+		}
+	}
+	function setAsked(value: boolean, id = listing.id) {
+		if (id === listing.id) asked = value;
+		try {
+			if (value) localStorage.setItem(askedKey(id), '1');
+			else localStorage.removeItem(askedKey(id));
+		} catch {
+			// Without storage the question lasts as long as the page.
+		}
+	}
+	function registering() {
+		setAsked(true);
+		// With large text the question can be taller than the screen: then its first line leads.
+		void tick().then(() =>
+			askBox?.scrollIntoView({
+				block: askBox.offsetHeight > window.innerHeight / 2 ? 'start' : 'nearest'
+			})
+		);
+	}
+	const answerAsked: SubmitFunction = (input) => {
+		if (sameTap()) return input.cancel();
+		const id = listing.id;
+		const answer = statusSubmit('tag', { onsaved: () => setAsked(false, id) })(input);
+		// The question is gone at once: the keyboard moves on to the status.
+		void focusTag('save');
+		return answer;
+	};
+	/** "Not yet" takes the question away: the keyboard goes back to "Register interest". */
+	function skipAsk() {
+		setAsked(false);
+		void refocus(() => tagActions?.querySelector<HTMLElement>('a.register'));
+	}
+
+	/** The household's queues with this landlord: who has waited longest, or that no one is in it. */
+	let longest = $derived(longestWaiting(data.queues));
+	/** MKB's queue is Boplats Syd's, not its own. */
+	let queueKeeper = $derived(
+		throughBoplats(listing.sources) ? 'Boplats Syd' : queueLandlord && sourceText(queueLandlord.id)
+	);
+
+	/** Whose queue place the application used (spec 7.14). */
+	let applied = $derived(applying ? null : latestApplication(current.history));
+	const queuePlaceSubmit =
+		(id: string, member: string | null): SubmitFunction =>
+		(input) => {
+			return listingChanges.submit({
+				key: [listing.id, `queue-place:${listing.id}`],
+				change: () => setQueuePlace(id, member),
+				failed: failedText()
+			})(input);
+		};
 	function toLetter() {
 		cameFrom = { button: document.activeElement, to: 'letter' };
 		void messageFold?.show();
@@ -771,7 +923,11 @@
 	 */
 	function statusSubmit(
 		from: 'tag' | 'steps',
-		hooks: { onstart?: () => void; onfailed?: (picked: ListingStatusName) => void } = {},
+		hooks: {
+			onstart?: () => void;
+			onsaved?: () => void;
+			onfailed?: (picked: ListingStatusName) => void;
+		} = {},
 		follow?: SubmitFunction
 	): SubmitFunction {
 		return (input) => {
@@ -792,6 +948,7 @@
 				onsaved: (saved) => {
 					const undo = saved?.undo as { id: string } | undefined;
 					if (step) step.savedId = undo?.id ?? null;
+					hooks.onsaved?.();
 				},
 				onfailed: () => {
 					if (undoable?.step === step) notice = null;
@@ -850,6 +1007,79 @@
 			})(input);
 			void refocus(() => document.querySelector<HTMLElement>('.photo-hide button'));
 			return answer;
+		};
+	}
+
+	/** Where the home was before its position was removed, so it is back at the tap. */
+	let removedPosition: { id: string; lat: number; lng: number } | undefined;
+	/** The home whose position is asked back without the browser knowing where it was. */
+	let restoring = $state('');
+	/** What a screen reader hears about the position, and of which home. */
+	let positionSaid = $state.raw({ id: '', text: '' });
+	/** The button that takes the keyboard when it is next shown; the pressed one is gone. */
+	let positionFocus: 'remove' | 'restore' | undefined;
+
+	function takesFocus(button: 'remove' | 'restore') {
+		return (node: HTMLButtonElement) => {
+			if (positionFocus !== button) return;
+			if (document.activeElement && document.activeElement !== document.body) return;
+			positionFocus = undefined;
+			node.focus({ preventScroll: true });
+			node.scrollIntoView({ block: 'nearest' });
+		};
+	}
+
+	/** "Wrong position" and its undo (spec 7.8). */
+	function positionSubmit(remove: boolean): SubmitFunction {
+		return (input) => {
+			const id = data.listing.id;
+			if (sameTap() || (!remove && restoring === id)) return input.cancel();
+			const { lat, lng } = listing;
+			if (remove && lat !== null && lng !== null) removedPosition = { id, lat, lng };
+			const before = removedPosition?.id === id ? removedPosition : undefined;
+			const say = (text: string) => (positionSaid = { id, text });
+			return positionChanges.submit({
+				key: id,
+				change: () => (position) => {
+					if (remove) {
+						return {
+							lat: null,
+							lng: null,
+							position_looked_up: false,
+							position_rejected_at: new Date().toISOString()
+						};
+					}
+					// Where it was is not known here: the page keeps saying it is removed
+					// until the server answers.
+					if (!before) return position;
+					return {
+						lat: before.lat,
+						lng: before.lng,
+						position_looked_up: true,
+						position_rejected_at: null
+					};
+				},
+				onstart: () => {
+					restoring = !remove && !before ? id : '';
+					positionFocus = remove ? 'restore' : 'remove';
+					say(
+						remove
+							? m.listing_position_removed_short()
+							: before
+								? m.listing_position_restored()
+								: m.listing_position_restoring()
+					);
+				},
+				onsaved: () => {
+					if (!remove) say(m.listing_position_restored());
+				},
+				onfailed: () => {
+					restoring = '';
+					positionFocus = remove ? 'remove' : 'restore';
+					say('');
+				},
+				failed: failedText()
+			})(input);
 		};
 	}
 
@@ -1366,6 +1596,20 @@
 					</div>
 				{/if}
 
+				{#if applied && Object.keys(data.members).length > 1 && (byQueue || applied.queue_place_of)}
+					{#key applied.id}
+						{#if !applied.id.startsWith('unsaved-')}
+							<QueuePlace
+								changeId={applied.id}
+								place={applied.queue_place_of ?? null}
+								userId={data.userId}
+								members={data.members}
+								submit={queuePlaceSubmit}
+							/>
+						{/if}
+					{/key}
+				{/if}
+
 				{#if current.status?.status === 'viewing_booked' && current.status.viewing_at}
 					<p class="small status-link">
 						<a href={resolve('/(app)/listings/[id]/viewing.ics', { id: listing.id })} download>
@@ -1753,6 +1997,10 @@
 							<span class="stamp good">{m.listing_strong_match()}</span>
 						{:else if tagStamp === 'hidden_over_budget'}
 							<span class="stamp">{m.listing_hidden_over_budget()}</span>
+						{:else if tagStamp === 'second_hand'}
+							<span class="stamp">{m.listing_hidden_second_hand()}</span>
+						{:else if tagStamp === 'short_let'}
+							<span class="stamp">{m.listing_hidden_short_let()}</span>
 						{:else if tagStamp === 'too_far'}
 							<span class="stamp">{m.listing_hidden_too_far()}</span>
 						{:else if tagStamp === 'over_budget'}
@@ -1814,6 +2062,18 @@
 								{i < kind.length - 1 ? `${part} ·` : part}
 							</span>{/each}
 					</p>
+					{#if outside}
+						<p class="coupon-meta" class:warning={!outside.kept}>
+							{#if !outside.kept}{m.listing_not_in_list()}{/if}
+							{outside.why}
+							{#if outside.kept}{m.listing_kept_saved()}{/if}
+							<a href="{resolve('/(app)/search')}#f-second_hand">
+								{m.listing_second_hand_change()}
+							</a>
+						</p>
+					{:else if noEndDate}
+						<p class="coupon-meta">{m.listing_second_hand_no_end()}</p>
+					{/if}
 					{#if moveInMoved}
 						{@render changeNote(
 							moveInMoved.changed_at,
@@ -1896,6 +2156,9 @@
 								})}
 							</p>
 						{/if}
+						{#if listing.lat === null && listing.position_rejected_at}
+							<p class="small">{m.listing_missing_position_removed()}</p>
+						{/if}
 						<p class="muted small">{m.listing_score_explained()}</p>
 						<ul class="breakdown">
 							{#each result.factors as factor (factor.factor)}
@@ -1910,7 +2173,7 @@
 												preferences: data.preferences,
 												commute,
 												postedAt
-											}) ?? factorHint[factor.factor]()}
+											}) ?? (factor.leftOut ? queueFreshness : factorHint[factor.factor]())}
 										</span>
 									</span>
 									<span class="breakdown-value">
@@ -2008,7 +2271,17 @@
 								</button>
 							</form>
 						{/if}
-						{#if mainStep}
+						{#if mainStep === 'register' && interest}
+							<a
+								class="button write-button register"
+								href={interest.url}
+								target="_blank"
+								rel="noopener noreferrer external"
+								onclick={registering}
+							>
+								{m.queue_apply_register()}
+							</a>
+						{:else if mainStep}
 							<button
 								type="button"
 								class="write-button"
@@ -2034,6 +2307,21 @@
 							{/key}
 						</div>
 					{/if}
+					{#if mainStep === 'register'}
+						{#if throughBoplats(listing.sources)}
+							<p class="muted small boplats">{m.queue_apply_boplats()}</p>
+						{/if}
+						{#if asked}
+							<div bind:this={askBox}>
+								<QueueAsk
+									userId={data.userId}
+									members={data.members}
+									submit={answerAsked}
+									onskip={skipAsk}
+								/>
+							</div>
+						{/if}
+					{/if}
 					{#if form?.hideError}
 						<p class="error" role="alert">{m.error_generic()}</p>
 					{/if}
@@ -2057,7 +2345,7 @@
 				</div>
 				{#each data.queues as queue (queue.id)}
 					{@const params = {
-						queue: sourceText(queue.landlord_id ?? ''),
+						queue: queue.landlord_id ? sourceText(queue.landlord_id) : (queue.name ?? ''),
 						month: formatQueueMonth(queue.joined_on, getLocale())
 					}}
 					<p class="queue-line small">
@@ -2068,25 +2356,54 @@
 						</a>
 					</p>
 				{/each}
+				{#if byQueue}
+					{#if longest}
+						<p class="queue-line small">
+							<strong>
+								{longest === data.userId
+									? m.queue_longest_you()
+									: m.queue_longest_member({ name: data.members[longest] ?? '' })}
+							</strong>
+						</p>
+					{:else if applying && data.queues.length === 0 && queueKeeper}
+						{@const params = { queue: queueKeeper }}
+						<p class="queue-line small">
+							{Object.keys(data.members).length > 1
+								? m.queue_nobody_household(params)
+								: m.queue_nobody_alone(params)}
+							<a class="tap" href={resolve('/(app)/search/queues')}>{m.queue_add_link()}</a>
+						</p>
+					{/if}
+				{/if}
 			</div>
 		</div>
 	</div>
 
-	{#if data.movePlan || current.status?.status === 'signed'}
+	{#if data.movePlan || data.inspected || current.status?.status === 'signed'}
 		<!-- Once signed, the move comes first (spec 7.19): the plan, or the offer to make one. -->
 		<div class="moving">
-			<MoveSlip
-				here
-				slip={data.movePlan ?? {
-					kind: 'offer',
-					listing: {
-						id: listing.id,
-						title: listing.title,
-						address: listing.address,
-						type: listing.type
-					}
-				}}
-			/>
+			{#if data.movePlan || current.status?.status === 'signed'}
+				<MoveSlip
+					here
+					slip={data.movePlan ?? {
+						kind: 'offer',
+						listing: {
+							id: listing.id,
+							title: listing.title,
+							address: listing.address,
+							type: listing.type
+						}
+					}}
+				/>
+			{/if}
+			{#if data.inspected}
+				<!-- Kept when the plan is removed: it is the record of the home. -->
+				<p>
+					<a class="tap" href={resolve('/(app)/listings/[id]/move/inspection', { id: listing.id })}>
+						{m.inspection_link()} →
+					</a>
+				</p>
+			{/if}
 		</div>
 	{/if}
 
@@ -2106,6 +2423,23 @@
 				<!-- Without a summary the listing's own text leads. -->
 				{@render questions()}
 			{/await}
+			<Fold title={m.letting_title()} answer={lettingText[letting]()} bind:open={folds.letting}>
+				<p>{lettingText[letting]()}</p>
+				{#if queueLandlord && listing.closes_at}
+					<p>{lastDayToRegister(listing.closes_at)}</p>
+				{/if}
+				{#if queueLandlord}
+					{#if queueLandlord.id === 'mkb_fastighets_ab'}
+						<p>{m.letting_note_mkb()}</p>
+					{/if}
+					<p class="muted small">
+						<a href={queueLandlord.url} target="_blank" rel="external noreferrer">
+							{m.letting_rules_link()}
+						</a>
+						· {m.letting_rules_read({ date: shortDate(queueLandlord.readAt) })}
+					</p>
+				{/if}
+			</Fold>
 			<Fold
 				title={m.listing_facts_title()}
 				answer={factsText(told)}
@@ -2169,6 +2503,10 @@
 
 	<section class="group place" aria-labelledby="place-title">
 		<h2 id="place-title">{m.listing_group_place()}</h2>
+		<!-- On the page before anything changes, so that the change is announced. -->
+		<p class="visually-hidden" role="status">
+			{positionSaid.id === data.listing.id ? positionSaid.text : ''}
+		</p>
 		<div class="sheet">
 			{#snippet mapLink()}
 				{#if mapUrl}
@@ -2182,7 +2520,26 @@
 			{/snippet}
 			{#if listing.lat === null || listing.lng === null}
 				<div class="part">
-					<p class="muted small">{m.listing_no_position()}</p>
+					{#if listing.position_rejected_at}
+						<p class="muted small position-removed">
+							{restoring === data.listing.id
+								? m.listing_position_restoring()
+								: data.memberNames.length > 1
+									? m.listing_position_removed_both()
+									: m.listing_position_removed()}
+						</p>
+						<form method="POST" action="?/position" use:enhance={positionSubmit(false)}>
+							<button
+								class="link position-action"
+								aria-disabled={restoring === data.listing.id}
+								{@attach takesFocus('restore')}
+							>
+								{m.listing_position_restore()}
+							</button>
+						</form>
+					{:else}
+						<p class="muted small">{m.listing_no_position()}</p>
+					{/if}
 					{@render mapLink()}
 				</div>
 			{:else}
@@ -2232,6 +2589,12 @@
 					{#if listing.position_looked_up}
 						<p class="muted small position-note">{m.listing_position_from_address()}</p>
 						{@render mapLink()}
+						<form method="POST" action="?/position" use:enhance={positionSubmit(true)}>
+							<input type="hidden" name="rejected" value="1" />
+							<button class="link position-action" {@attach takesFocus('remove')}>
+								{m.listing_position_wrong()}
+							</button>
+						</form>
 					{/if}
 					{#if placesOutside.length > 0}
 						<p class="places-outside">
@@ -2431,6 +2794,8 @@
 							<p class="muted small">
 								{m.move_in_refundable({ amount: formatAmount(moveIn.refundable) })}
 							</p>
+						{:else if moveIn.incomplete}
+							<p class="muted small">{m.move_in_deposit_open()}</p>
 						{/if}
 					{:else}
 						<p class="muted">{m.move_in_no_rent()}</p>
@@ -2491,9 +2856,13 @@
 			<form
 				method="POST"
 				action="?/delete"
-				use:enhance={confirmed(() =>
-					data.movePlan ? m.listing_delete_confirm_plan() : m.listing_delete_confirm()
-				)}
+				use:enhance={confirmed(() => {
+					if (data.inspected)
+						return data.movePlan
+							? m.listing_delete_confirm_plan_inspection()
+							: m.listing_delete_confirm_inspection();
+					return data.movePlan ? m.listing_delete_confirm_plan() : m.listing_delete_confirm();
+				})}
 			>
 				<button type="submit" class="danger">{m.listing_delete()}</button>
 				{#if form?.deleteError}<p class="error" role="alert">{m.error_generic()}</p>{/if}
@@ -2517,9 +2886,21 @@
 				</button>
 			</form>
 		{/if}
-		<button type="button" class="write" onclick={toMainStep}>
-			{m.listing_write_to_landlord()}
-		</button>
+		{#if mainStep === 'register' && interest}
+			<a
+				class="button write"
+				href={interest.url}
+				target="_blank"
+				rel="noopener noreferrer external"
+				onclick={registering}
+			>
+				{m.queue_apply_register()}
+			</a>
+		{:else}
+			<button type="button" class="write" onclick={toMainStep}>
+				{m.listing_write_to_landlord()}
+			</button>
+		{/if}
 	</div>
 {/if}
 
@@ -3283,6 +3664,18 @@
 		}
 	}
 
+	a.register {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		justify-self: stretch;
+		text-align: center;
+	}
+
+	.boplats {
+		margin: 0.35rem 0 0;
+	}
+
 	.coupon-foot .error {
 		margin: 0.5rem 0 0;
 	}
@@ -3705,6 +4098,23 @@
 	.position-note,
 	.places-outside {
 		margin: 0.4rem 0 0;
+	}
+
+	/* A whole row to tap, as the links below it. */
+	.position-action {
+		min-height: 2.75rem;
+		/* Below the top bar and above what floats at the bottom. */
+		scroll-margin-block: 5rem calc(var(--dock) + 1rem);
+	}
+
+	.position-action[aria-disabled='true'] {
+		opacity: 0.5;
+		cursor: default;
+	}
+
+	/* The card's own padding is the space above its first line. */
+	.position-removed {
+		margin-top: 0;
 	}
 
 	/* A licence line: there to be found, not to compete with the actions. */

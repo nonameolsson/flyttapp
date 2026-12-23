@@ -22,6 +22,8 @@
 		formatNumber,
 		formatShortDate,
 		formatShortDateTime,
+		lettingShort,
+		letPeriod,
 		formatUntil,
 		listingName,
 		sourceText,
@@ -46,6 +48,7 @@
 	import { joinList } from '#lib/listings/search-chips.ts';
 	import { landOnce } from '#lib/motion/land-once.ts';
 	import { swipeable, type SwipeShown } from '#lib/listings/swipe.ts';
+	import { lettingOf } from '#lib/letting.ts';
 	import { glow } from '#lib/theme/glow.svelte.ts';
 
 	type Props = {
@@ -122,6 +125,12 @@
 	}: Props = $props();
 
 	let { listing, result, hidden, verdict: stamp, isNew, fromAlert, cost } = $derived(item);
+	let letting = $derived(
+		lettingOf(
+			listing.contract_type,
+			listing.sources.map((s) => s.source)
+		)
+	);
 	let tooExpensive = $derived(stamp === 'over_budget' || stamp === 'hidden_over_budget');
 	let name = $derived(listingName(listing));
 	let matchStamped = $derived(stamp === 'strong_match' && (!matchOnlyNew || isNew || fromAlert));
@@ -262,8 +271,14 @@
 				: m.listing_posted({
 						date: recentDay(postedAt(listing.sources, listing.first_seen_at))
 					}),
-			listing.available_from
-				? m.listing_available_short({ date: comingDay(listing.available_from) })
+			// A let with an end says its whole period; the start is in it.
+			listing.contract_type === 'second_hand' && listing.available_to
+				? letPeriod(listing.available_from, listing.available_to, timeZone, now)
+				: listing.available_from
+					? m.listing_available_short({ date: comingDay(listing.available_from) })
+					: null,
+			listing.contract_type === 'second_hand' && !listing.available_to
+				? m.listing_let_no_end()
 				: null,
 			closes === 'later' && listing.closes_at
 				? m.listing_closes({ date: comingDay(listing.closes_at) })
@@ -310,6 +325,10 @@
 				</span>
 			{:else if stamp === 'hidden_over_budget'}
 				<span class="stamp">{m.listing_hidden_over_budget()}</span>
+			{:else if stamp === 'second_hand'}
+				<span class="stamp">{m.listing_hidden_second_hand()}</span>
+			{:else if stamp === 'short_let'}
+				<span class="stamp">{m.listing_hidden_short_let()}</span>
 			{:else if stamp === 'too_far'}
 				<span class="stamp">{m.listing_hidden_too_far()}</span>
 			{:else if stamp === 'over_budget'}
@@ -420,6 +439,9 @@
 					</span>
 				</li>
 			{/each}
+			{#if result.factors.some((factor) => factor.leftOut)}
+				<li class="breakdown-note">{m.queue_left_out_freshness()}</li>
+			{/if}
 			<li class="breakdown-note">{m.feed_breakdown_scale()}</li>
 			<!-- What the stamp and the monthly cost mean, where a phone can read it too. -->
 			{#if stamp === 'strong_match'}
@@ -568,6 +590,10 @@
 				<span class="stub-score">{result.score}</span>
 			{/snippet}
 			{#snippet keys()}
+				<!-- How it is let (spec 7.2): in the stub, which has room, so no tag grows. -->
+				<span class="stub-label stub-letting">
+					{lettingShort[letting]()}
+				</span>
 				{#if listing.status === 'signed'}
 					<!-- The household's own home: the tag carries its key -->
 					<svg class="stub-key" viewBox="0 0 30 12" aria-hidden="true">
@@ -666,6 +692,16 @@
 							/>
 							<span aria-hidden="true">{m.compare_pick()}</span>
 						</label>
+						{#if compare.picked}
+							<!-- The bar with Share and Compare is far down the tab order. -->
+							<button
+								type="button"
+								class="to-picked"
+								onclick={() => document.querySelector<HTMLElement>('#compare-bar a')?.focus()}
+							>
+								{m.compare_to_picked()}
+							</button>
+						{/if}
 					</div>
 				{:else}
 					{@render stamps()}

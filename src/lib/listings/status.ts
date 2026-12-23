@@ -148,11 +148,19 @@ export function instantToLocal(iso: string, timeZone: string): string {
 	return wall.toISOString().slice(0, 16);
 }
 
+/** What the status form sends. */
+export type StatusInput = StatusPick & {
+	/** Whose queue place an application used (spec 7.14). */
+	queue_place_of?: string;
+};
+
 /** A status change from the status form, or null when it is not valid. */
-export function parseStatusForm(form: FormData, timeZone: string): StatusPick | null {
+export function parseStatusForm(form: FormData, timeZone: string): StatusInput | null {
 	const status = formText(form, 'status') as ListingStatusName;
 	if (!STATUSES.includes(status)) return null;
 	const none = { status, viewing_at: null, answer_by: null };
+	const place = status === 'applied' ? formText(form, 'queue_place_of') : '';
+	if (place) return { ...none, queue_place_of: place };
 
 	if (status === 'offered') {
 		const day = formText(form, 'answer_by');

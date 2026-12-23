@@ -3,6 +3,7 @@ import { landlordNoteFor, offerRulesFor } from '#lib/landlord-notes.ts';
 import { detectDeposit, detectIncluded, incomeRatio, incomeStanding } from '#lib/costs.ts';
 import { loadMoney, saveCosts } from '#lib/server/money.ts';
 import { loadListingTravel } from '#lib/server/places.ts';
+import { queuesFor } from '#lib/listings/queue-apply.ts';
 import {
 	currentStatus,
 	isDay,
@@ -12,7 +13,7 @@ import {
 } from '#lib/listings/status.ts';
 import { formText } from '#lib/form.ts';
 import { parseChoiceForm, parseSentForm, sentNote, shouldMarkApplied } from '#lib/messages.ts';
-import { presetOptions } from '#lib/finance/finance.ts';
+import { presetOptions, RENEWED_LINK_DAYS } from '#lib/finance/finance.ts';
 import { parseDraftForm } from '#lib/listings/draft.ts';
 import { draftApplication } from '#lib/server/application-draft.ts';
 import { parseRatingForm, splitRatings } from '#lib/ratings.ts';
@@ -57,6 +58,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		viewingRows,
 		viewingPhotos,
 		movePlanResult,
+		inspectionResult,
 		comparisonResult,
 		similarResult
 	] = await Promise.all([
@@ -64,7 +66,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			.from('listing')
 			.select(
 				`*, listing_source (source, url, posted_at, removed_at), listing_image (url, position),
-				listing_status (id, status, viewing_at, answer_by, changed_by, changed_at),
+				listing_status (id, status, viewing_at, answer_by, changed_by, changed_at, queue_place_of),
 				listing_note (id, author_id, body, created_at),
 				listing_hidden (hidden_by, hidden_at),
 				listing_summary (text_hash, summary_sv, summary_en, red_flags, model),
@@ -90,12 +92,11 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			.order('created_at', { ascending: false }),
 		// Cost estimates and the combined income (spec 7.2, 7.5).
 		loadMoney(locals.supabase),
-		// The household's queues with catalog landlords (spec 7.14), matched
-		// to the listing's sources below.
+		// The household's queues (spec 7.14), matched to the listing's sources
+		// below.
 		locals.supabase
 			.from('housing_queue')
-			.select('id, user_id, landlord_id, joined_on')
-			.not('landlord_id', 'is', null)
+			.select('id, user_id, landlord_id, name, joined_on')
 			.order('joined_on'),
 		// Ratings after a viewing (spec 7.15): the database leaves out the
 		// other member's values until this member has rated.
@@ -111,6 +112,13 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		locals.supabase
 			.from('move_plan')
 			.select(`id, move_in_on, move_task (${SLIP_TASK_COLUMNS})`)
+			.eq('listing_id', params.id)
+			.maybeSingle(),
+		// The move-in inspection (spec 7.19), which outlives its plan. A failed
+		// read only hides the link.
+		locals.supabase
+			.from('move_in_inspection')
+			.select('inspected_on')
 			.eq('listing_id', params.id)
 			.maybeSingle(),
 		// The rent beside that of similar homes (spec 7.2), and which of the
@@ -161,9 +169,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 	// A queue error only hides the "in the queue since" line.
 	if (queuesResult.error) console.error('Loading queues failed', queuesResult.error.message);
 	const sourceIds = new Set<string>(listing_source.map((s) => s.source));
-	const queues = (queuesResult.data ?? []).filter(
-		(queue) => queue.landlord_id && sourceIds.has(queue.landlord_id)
-	);
+	const queues = queuesFor(queuesResult.data ?? [], listing_source);
 	// Travel times for the commute factor (spec 6, 7.8).
 	const travelNow = await loadListingTravel(locals.supabase, listing, { compute: false });
 	const history = [...listing_status].sort((a, b) => b.changed_at.localeCompare(a.changed_at));
@@ -250,6 +256,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			url: new URL(`/s/${token}`, url.origin).href
 		})),
 		queues,
+		inspected: Boolean(inspectionResult.data),
 		movePlan: movePlanResult.data && {
 			...planSlip(movePlanResult.data, listing, {
 				today: todayIn(preferencesResult.data.time_zone),
@@ -318,6 +325,22 @@ export const actions: Actions = {
 		tellOtherMember(url.origin, params.id);
 		// The page offers to undo exactly this change.
 		return { statusSaved: true, undo: { id, status: change.status } };
+	},
+
+	/** Corrects whose queue place an application used (spec 7.14). */
+	queuePlace: async ({ request, locals, params }) => {
+		const form = await request.formData();
+		const { data, error: placeError } = await locals.supabase
+			.from('listing_status')
+			.update({ queue_place_of: formText(form, 'queue_place_of') || null })
+			.eq('id', formText(form, 'id'))
+			.eq('listing_id', params.id)
+			.select('id');
+		if (placeError || !data?.length) {
+			console.error('Correcting the queue place failed', placeError?.code, placeError?.message);
+			return fail(500, { queuePlaceError: true });
+		}
+		return { queuePlaceSaved: true };
 	},
 
 	/** Takes back the member's own latest status change (spec 7.3). */
@@ -417,6 +440,39 @@ export const actions: Actions = {
 	},
 
 	/**
+	 * A new share link in place of one that soon ends (spec 7.6), showing the
+	 * same: the message is not left to make it. The old one ends by itself, as
+	 * it may already have been sent.
+	 */
+	renewLink: async ({ request, locals }) => {
+		const id = formText(await request.formData(), 'link');
+		const { data: old, error: readError } = await locals.supabase
+			.from('share_link')
+			.select('label, fields, rent_sek, language')
+			.eq('id', id)
+			.is('revoked_at', null)
+			.gt('expires_at', new Date().toISOString())
+			.maybeSingle();
+		if (readError || !old) {
+			if (readError) console.error('Reading a share link failed', readError.code);
+			return fail(readError ? 500 : 404);
+		}
+		const { data: link, error: insertError } = await locals.supabase
+			.from('share_link')
+			.insert({
+				...old,
+				expires_at: new Date(Date.now() + RENEWED_LINK_DAYS * 86_400_000).toISOString()
+			})
+			.select('id')
+			.single();
+		if (insertError) {
+			console.error('Renewing a share link failed', insertError.code, insertError.message);
+			return fail(500);
+		}
+		return { renewedLink: link.id };
+	},
+
+	/**
 	 * An AI draft of the message to the landlord (issue #22): from the message
 	 * in the composer, the listing and only the finance fields ticked. Nothing
 	 * is saved; the draft goes back into the composer.
@@ -495,6 +551,20 @@ export const actions: Actions = {
 			return fail(500, { facingError: true });
 		}
 		return { facingSaved: true };
+	},
+
+	/** Removes a wrong looked-up position, or takes it back (spec 7.8), for the household. */
+	position: async ({ request, locals, params }) => {
+		const rejected = formText(await request.formData(), 'rejected') === '1';
+		const { error: saveError } = await locals.supabase.rpc('set_listing_position_rejected', {
+			p_listing: params.id,
+			p_rejected: rejected
+		});
+		if (saveError) {
+			console.error('Saving the position failed', saveError.code, saveError.message);
+			return fail(500, { positionError: true });
+		}
+		return { positionSaved: true };
 	},
 
 	/** The member's own rating after a viewing (spec 7.15), saved over any earlier one. */

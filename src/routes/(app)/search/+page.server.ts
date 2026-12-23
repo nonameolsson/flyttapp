@@ -27,7 +27,7 @@ async function loadCounted(supabase: App.Locals['supabase']): Promise<CountedLis
 		.from('listing')
 		.select(
 			`rent_sek, utilities_sek, lat, lng, position_looked_up, rooms, size_m2, balcony, garden,
-			build_year, renovation_year, available_from, first_seen_at,
+			build_year, renovation_year, available_from, available_to, contract_type, first_seen_at,
 			listing_status (status, changed_at), listing_hidden (hidden_at)`
 		)
 		.is('removed_at', null)

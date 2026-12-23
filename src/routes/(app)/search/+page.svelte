@@ -10,10 +10,12 @@
 	import { slipSize } from '#lib/autosave/slip-size.ts';
 	import { refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import {
-		parseSearchForm,
+		SECOND_HAND_WISHES,
 		SETTINGS_LIMITS,
-		WEIGHT_FIELDS,
 		type SearchInput,
+		type SecondHandInput,
+		parseSearchForm,
+		WEIGHT_FIELDS,
 		type SettingsErrors,
 		type SettingsProblem,
 		type Weights
@@ -35,7 +37,7 @@
 	let { data, form }: PageProps = $props();
 
 	const FORM_ID = 'search-form';
-	type Field = keyof SearchInput;
+	type Field = keyof SearchInput | keyof SecondHandInput;
 
 	let prefs = $derived(data.preferences);
 	// Distance counts from the nearest centre of the household's search areas (spec 7.10).
@@ -89,8 +91,10 @@
 	}
 
 	/** A value as its field shows it: figures as in the rest of the app ("11 000", "7,5"). */
-	function written(name: Field, stored: SearchInput[Field]): string {
-		return typeof stored === 'number' ? formatNumber(stored) : formValue(name, stored);
+	function written(name: Field, stored: (SearchInput & SecondHandInput)[Field]): string {
+		return typeof stored === 'number'
+			? formatNumber(stored)
+			: formValue(name as keyof SearchInput, stored);
 	}
 
 	const labels: Record<Field, () => string> = {
@@ -101,8 +105,31 @@
 		radius_km: () => radiusLabel,
 		rooms_min: () => m.settings_rooms_min(),
 		rooms_max: () => m.settings_rooms_max(),
-		target_move_in: () => m.settings_move_in()
+		target_move_in: () => m.settings_move_in(),
+		second_hand: () => m.settings_second_hand(),
+		second_hand_min_months: () => m.settings_second_hand_months()
 	};
+
+	const secondHandLabel = {
+		yes: () => m.settings_second_hand_yes(),
+		no: () => m.settings_second_hand_no(),
+		min_months: () => m.settings_second_hand_at_least()
+	};
+	/** The number belongs to the last answer: typing one there picks it. */
+	function pickMinMonths() {
+		const answer = sheet?.elements.namedItem('second_hand');
+		if (answer instanceof RadioNodeList) answer.value = 'min_months';
+	}
+	/** Under another answer a bad number is not saved, so it must not stay in the field. */
+	function dropBadMonths() {
+		const field = sheet?.elements.namedItem('second_hand_min_months');
+		if (!(field instanceof HTMLInputElement)) return;
+		const months = Number(field.value);
+		const { min, max } = SETTINGS_LIMITS.second_hand_min_months;
+		if (!Number.isInteger(months) || months < min || months > max) {
+			field.value = String(prefs.second_hand_min_months);
+		}
+	}
 
 	function errorText(field: Field, problem: SettingsProblem): string {
 		switch (field) {
@@ -123,6 +150,10 @@
 			case 'rooms_max':
 				if (problem === 'below_min') return m.settings_error_rooms_below();
 				return problem === 'half' ? m.wishes_error_rooms_half_max() : m.settings_error_rooms();
+			case 'second_hand':
+				return m.settings_error_second_hand();
+			case 'second_hand_min_months':
+				return m.settings_error_second_hand_months();
 			default:
 				return m.settings_error_date();
 		}
@@ -136,7 +167,9 @@
 		'rooms_min',
 		'rooms_max',
 		'radius_km',
-		'target_move_in'
+		'target_move_in',
+		'second_hand',
+		'second_hand_min_months'
 	];
 
 	/**
@@ -191,8 +224,8 @@
 
 	let sheet: HTMLFormElement | undefined = $state();
 	/** The fields' values, read as the server reads them. One that is wrong keeps its last good value. */
-	let typed = $state<Partial<SearchInput>>({});
-	let wishes = $derived<SearchInput>({ ...prefs, ...typed });
+	let typed = $state<Partial<SearchInput & SecondHandInput>>({});
+	let wishes = $derived<SearchInput & SecondHandInput>({ ...prefs, ...typed });
 
 	function read() {
 		if (!sheet) return;
@@ -251,6 +284,14 @@
 		void refocus(() => field);
 	}
 
+	/** The answer about second-hand homes in words, with what it cannot judge. */
+	let secondHandReadback = $derived.by(() => {
+		if (errors.second_hand_min_months) return null;
+		if (wishes.second_hand === 'yes') return m.settings_second_hand_readback_yes();
+		if (wishes.second_hand === 'no') return m.settings_second_hand_readback_no();
+		return m.settings_second_hand_readback_months({ months: wishes.second_hand_min_months });
+	});
+
 	saveOnLeaving(save, (fields) => !parseSearchForm(fields).ok);
 
 	// Spec 6: the price cutoff is the highest rent plus the allowance.
@@ -267,6 +308,12 @@
 				}
 			: null
 	);
+
+	const hidingLabel = {
+		rent_max: () => m.wishes_hiding_rent(),
+		radius_km: () => m.wishes_hiding_radius(),
+		second_hand: () => m.wishes_hiding_second_hand()
+	};
 
 	// The slip comes into view while a save runs, just after, and while something needs fixing.
 	let saveInView = $derived(
@@ -362,7 +409,7 @@
 		{m.wishes_count_none({ total: count.total })}
 		{#if count.hiding}
 			<a href="#f-{count.hiding}">
-				{count.hiding === 'rent_max' ? m.wishes_hiding_rent() : m.wishes_hiding_radius()}
+				{hidingLabel[count.hiding]()}
 			</a>
 		{/if}
 	{/if}
@@ -459,6 +506,59 @@
 				</button>
 			</div>
 		{/if}
+		<hr class="perforation" />
+
+		<fieldset
+			class="second-hand"
+			aria-describedby={errors.second_hand_min_months ? 'e-second_hand_min_months' : undefined}
+		>
+			<legend>{labels.second_hand()}</legend>
+			{#each SECOND_HAND_WISHES as option (option)}
+				<div class="choice">
+					<label class="checkbox">
+						<input
+							type="radio"
+							id={value('second_hand', prefs.second_hand) === option ? 'f-second_hand' : undefined}
+							name="second_hand"
+							value={option}
+							form={FORM_ID}
+							defaultChecked={value('second_hand', prefs.second_hand) === option}
+							onchange={option === 'min_months' ? undefined : dropBadMonths}
+						/>
+						{secondHandLabel[option]()}
+					</label>
+					{#if option === 'min_months'}
+						<span class="unit-input months">
+							<input
+								id="f-second_hand_min_months"
+								name="second_hand_min_months"
+								type="text"
+								inputmode="numeric"
+								autocomplete="off"
+								class="figure has-unit"
+								maxlength={String(SETTINGS_LIMITS.second_hand_min_months.max).length}
+								aria-label={labels.second_hand_min_months()}
+								aria-invalid={errors.second_hand_min_months ? true : undefined}
+								aria-describedby={errors.second_hand_min_months
+									? 'e-second_hand_min_months'
+									: undefined}
+								defaultValue={value('second_hand_min_months', prefs.second_hand_min_months)}
+								form={FORM_ID}
+								oninput={pickMinMonths}
+							/>
+							<span class="unit" aria-hidden="true">{m.unit_months()}</span>
+						</span>
+					{/if}
+				</div>
+			{/each}
+			{#if errors.second_hand_min_months}
+				<p class="field-error" id="e-second_hand_min_months">
+					{errorText('second_hand_min_months', errors.second_hand_min_months)}
+				</p>
+			{/if}
+			<p class="hint" aria-live="polite">{secondHandReadback}</p>
+		</fieldset>
+		<p class="hint">{m.settings_hidden_note()}</p>
 	</section>
 
 	<!-- Saving needs no button: the slip comes into view while a save runs or needs a fix. -->
@@ -547,5 +647,60 @@
 			position: static;
 			transform: none;
 		}
+	}
+
+	.second-hand {
+		display: grid;
+		gap: 0.25rem;
+		/* A fieldset is as wide as its content unless told otherwise. */
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+
+	/* A question like the labels around it, not the heading a legend is elsewhere. */
+	.second-hand legend {
+		margin-bottom: 0.25rem;
+		padding: 0;
+		font-size: 1rem;
+		letter-spacing: 0.02em;
+		text-transform: none;
+	}
+
+	.choice {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.25rem 0.75rem;
+	}
+
+	/* Beside its answer, so the two read as one sentence; on its own line, indented. */
+	.months {
+		width: min(7rem, 100% - 2rem);
+		margin-inline-start: 2rem;
+	}
+
+	.choice .checkbox + .months {
+		margin-inline-start: 0;
+	}
+
+	/* Two digits and a short unit fit side by side in less than other figures
+	   need. Narrower still (large text), the unit goes under, as elsewhere. */
+	@container unit-input (min-width: 6rem) {
+		.months input.has-unit {
+			padding-right: 3rem;
+		}
+
+		.months .unit {
+			position: absolute;
+			transform: translateY(-50%);
+		}
+	}
+
+	/* A number under another answer does not count, and looks it. */
+	.choice:not(:has(input[type='radio']:checked)) .figure {
+		color: var(--color-muted);
+		border-style: dashed;
 	}
 </style>

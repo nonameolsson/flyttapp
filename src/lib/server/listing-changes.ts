@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { StatusPick } from '#lib/listings/status.ts';
+import type { StatusInput } from '#lib/listings/status.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 
 /**
@@ -15,7 +15,7 @@ type Client = SupabaseClient<Database>;
 export async function saveStatus(
 	supabase: Client,
 	listingId: string,
-	change: StatusPick
+	change: StatusInput
 ): Promise<string | null> {
 	const { data, error } = await supabase
 		.from('listing_status')

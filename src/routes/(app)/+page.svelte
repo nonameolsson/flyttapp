@@ -8,6 +8,7 @@
 	import { page } from '$app/state';
 	import { homesAhead } from '#lib/instant/instant.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
 		factorHint,
 		factorLabel,
@@ -94,7 +95,8 @@
 		COMPARE_MAX,
 		COMPARE_PARAM,
 		comparePicksToUrl,
-		parseCompareIds,
+		parsePickedIds,
+		PICK_MAX,
 		togglePicked
 	} from '#lib/listings/compare.ts';
 	import { closeUp } from '#lib/motion/close-up.ts';
@@ -163,10 +165,10 @@
 	// so a slider or a new listing never makes a screen reader talk.
 	let status = $state('');
 
-	// Saved listings picked to compare side by side (two or three), in the URL
-	// too, so the way back from the compare page keeps them.
-	let picked = $state<string[]>(untrack(() => parseCompareIds(shownParams().get(COMPARE_PARAM))));
-	// Only what is still saved can be compared.
+	// Saved listings picked to compare side by side (two or three) or to share
+	// as a list, in the URL too, so the way back keeps them.
+	let picked = $state<string[]>(untrack(() => parsePickedIds(shownParams().get(COMPARE_PARAM))));
+	// Only what is still saved can be picked.
 	let pickedInView = $derived(
 		picked.filter((id) => listings.some((l) => l.id === id && listingView(l) === 'saved'))
 	);
@@ -599,6 +601,17 @@
 	let hiddenCount = $derived(
 		filters.view === 'all' ? inView.filter(({ hidden }) => hidden).length : 0
 	);
+	// Which of the member's limits leave homes out, for the list that is empty of them.
+	let limitNames = $derived.by(() => {
+		const reasons = inView.flatMap(({ hidden }) => {
+			if (hidden === 'over_budget') return [m.feed_limit_rent()];
+			if (hidden === 'too_far') return [m.feed_limit_distance()];
+			return hidden ? [m.feed_limit_second_hand()] : [];
+		});
+		return new Intl.ListFormat(getLocale()).format(
+			reasons.filter((reason, i) => reasons.indexOf(reason) === i)
+		);
+	});
 	let newCount = $derived(withinLimits.filter(({ isNew }) => isNew).length);
 	let savedGroups = $derived(filters.view === 'saved' ? groupSaved(visible) : []);
 
@@ -634,12 +647,13 @@
 
 	/** Why the list is empty, without calling homes that are only set aside no match. */
 	let emptyText = $derived.by(() => {
-		if (hiddenCount > 0 || unstatedOutside > 0)
-			return hasQuery(query)
-				? m.feed_none_within_search()
-				: filtering
-					? m.feed_none_within()
-					: m.feed_none_within_plain();
+		if (hiddenCount > 0 || unstatedOutside > 0) {
+			if (hasQuery(query)) return m.feed_none_within_search();
+			if (filtering) return m.feed_none_within();
+			return hiddenCount > 0
+				? m.feed_all_outside_limits({ limits: limitNames })
+				: m.feed_none_within_plain();
+		}
 		if (unstated.length > 0)
 			return m.feed_none_stated({ count: unstated.length, fields: unstatedFields });
 		return hasQuery(query) ? m.feed_none_match_search() : m.feed_none_match();
@@ -1852,7 +1866,7 @@
 		swing={notice?.kind === 'saved' && notice.id === listing.id}
 		compare={{
 			picked: pickedInView.includes(listing.id),
-			full: pickedInView.length >= COMPARE_MAX,
+			full: pickedInView.length >= PICK_MAX,
 			onchange: () => (picked = togglePicked(pickedInView, listing.id))
 		}}
 		onsaved={(bySwipe: boolean) =>
@@ -1993,6 +2007,17 @@
 		</div>
 	{/if}
 
+	<!-- Above everything in Saved: a link that is out must be found to revoke it,
+	     also when nothing is saved, nothing matches or the map is shown. -->
+	{#if filters.view === 'saved'}
+		<div class="shortlists-link">
+			{#if filters.layout !== 'map' && visible.length > 0}
+				<p class="muted small">{m.shortlist_hint()}</p>
+			{/if}
+			<a href={resolve('/(app)/shortlists')}>{m.shortlist_title()}</a>
+		</div>
+	{/if}
+
 	{#if visible.length === 0}
 		<section class="card empty">
 			{#if filters.view === 'saved' && viewCounts.saved === 0}
@@ -2038,6 +2063,9 @@
 							</li>
 						{/if}
 					</ul>
+				{/if}
+				{#if hiddenCount > 0 && !filtering && !hasQuery(query)}
+					<p><a href={resolve('/(app)/search')}>{m.feed_change_wishes()}</a></p>
 				{/if}
 				{#if relaxations.length > 0}
 					<p class="muted small">{m.feed_search_relax()}</p>
@@ -2134,20 +2162,36 @@
 		</div>
 		<!-- After the list, so it sticks to the bottom of the screen and never covers the last card. -->
 		{#if pickedInView.length > 0}
-			<div class="compare-bar" role="status">
-				<span>
-					{pickedInView.length < 2
-						? m.compare_pick_more()
-						: m.compare_picked({ count: pickedInView.length })}
+			<div class="compare-bar" id="compare-bar">
+				<span role="status">
+					{#if pickedInView.length >= PICK_MAX}
+						{m.compare_picked({ count: pickedInView.length })} · {m.compare_full({ max: PICK_MAX })}
+					{:else if pickedInView.length === 1}
+						{m.compare_one_picked()} · {m.compare_pick_more()}
+					{:else if pickedInView.length > COMPARE_MAX}
+						{m.compare_picked({ count: pickedInView.length })} · {m.compare_too_many({
+							max: COMPARE_MAX
+						})}
+					{:else}
+						{m.compare_picked({ count: pickedInView.length })}
+					{/if}
 				</span>
 				<button type="button" class="link" onclick={clearPicked}>
 					{m.compare_clear()}
 				</button>
-				{#if pickedInView.length >= 2}
-					<a class="button" href="{resolve('/(app)/compare')}?ids={pickedInView.join(',')}">
-						{m.compare_open()}
+				<div class="compare-bar-actions">
+					<a
+						class="button secondary"
+						href="{resolve('/(app)/shortlists')}?ids={pickedInView.join(',')}"
+					>
+						{m.shortlist_share()}
 					</a>
-				{/if}
+					{#if pickedInView.length >= 2 && pickedInView.length <= COMPARE_MAX}
+						<a class="button" href="{resolve('/(app)/compare')}?ids={pickedInView.join(',')}">
+							{m.compare_open()}
+						</a>
+					{/if}
+				</div>
 			</div>
 		{/if}
 	{:else}

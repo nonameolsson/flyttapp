@@ -4,6 +4,112 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-23 — Added — Sista dag att svara på ett erbjudande
+
+När ni får ett erbjudande kan ni nu ange sista dagen att svara, så påminns ni båda innan den går ut.
+
+Dagen väljs tillsammans med statusen Erbjuden och kan ändras efteråt. Klistrar ni in hyresvärdens svar föreslår appen dagen som står där. Den syns på bostaden och under Sparade, där erbjudandet med närmast svarsdag kommer först. För Simrishamns Bostäder står det också vad ett uteblivet svar kan kosta och vad ett påskrivet kontrakt gör med er köplats, med länk till reglerna.
+
+Spec: 7.3, 7.7. PR: #276.
+
+## 2026-12-23 — Fixed — Bostäder ni följer försvinner inte ur Sparade
+
+Bostäder ni har sparat eller sökt ligger nu kvar under Sparade även när annonsen har tagits bort hos källan.
+
+På bostaden står det när annonsen togs bort. Förut försvann bostaden därifrån, ofta innan hyresvärden hann erbjuda den.
+
+Spec: 7.3. PR: #276.
+
+## 2026-12-23 — Added — Besiktningen som PDF till hyresvärden
+
+Ladda ner besiktningen som en PDF, på svenska eller engelska, och skicka den till hyresvärden.
+
+Den har rummen med anteckningar och bilder, mätarställningar, antal nycklar och fel som ni hittat senare. Det finns också en kort text att klistra in i mejlet. Ni skickar den själva, och det står i den att det är er egen anteckning.
+
+Spec: 7.19.
+
+## 2026-12-23 — Improved — Anmäl intresse på köbostäder
+
+En bostad som fördelas efter kötid har nu knappen Anmäl intresse, som öppnar annonsen hos hyresvärden.
+
+Står båda i hyresvärdens kö visar bostaden vem som har väntat längst. Efteråt frågar appen om ni anmälde er och vems köplats ni använde. Svaret sätter status Sökt och går att ändra eller ångra. Brevet och PDF:en finns kvar längre ner. Hur ny annonsen är räknas inte längre in i poängen för de här bostäderna.
+
+Spec: 6, 7.3, 7.14.
+
+## 2026-12-23 — Added — Hur bostaden hyrs ut
+
+Varje bostad visar nu om den går efter kötid, hyrs ut i andra hand eller om det inte är känt.
+
+Etiketten i flödet säger det kort, och på bostadens sida förklarar raden Hur den hyrs ut vad det betyder. För Simrishamns Bostäder, MKB och Stångåstaden finns en länk till köns regler. För andra hyresvärdar säger appen att den inte vet, och gissar aldrig från annonstexten. Poängen ändras inte.
+
+Spec: 7.2, 7.10, 5.
+
+## 2026-12-23 — Added — Välj om andrahand räknas
+
+Du kan nu välja bort bostäder i andrahand, helt eller när uthyrningen är för kort för dig.
+
+Under Sökning > Önskemål svarar du Ja, alla, Nej eller Bara om minst ett visst antal månader. En bostad som valet utesluter visas inte i din lista och ger dig varken notis eller plats i sammanfattningen, medan den andra i hushållet har sitt eget val. Bostäder ni har sparat ligger kvar. En annons som inte anger kontraktstyp, eller inget slutdatum, räknas alltid. Listan och bostadens sida visar när en andrahandsbostad hyrs ut och hur många månader det är, eller att slutdatumet saknas.
+
+Spec: 6, 7.4. PR: #271. Page: /search.
+
+## 2026-12-23 — Added — Ta bort ett läge som inte stämmer
+
+Har appen uppskattat en bostads läge från adressen och det hamnat fel kan du ta bort läget under kartan på bostadens sida.
+
+Då försvinner läget, restiderna och Om området för den bostaden, och det uppskattas inte igen. Ångrar du dig väljer du Ta tillbaka läget. Ger källan senare ett eget läge används det.
+
+Spec: 5, 7.8.
+
+## 2026-12-23 — Added — Dela en lista med bostäder
+
+Välj bostäder under Sparade och skicka dem som en länk till någon utanför hushållet, till exempel en förälder eller vän.
+
+Tryck på Dela lista när ni har valt. Ni ser bostäderna så som mottagaren får dem innan länken skapas, och den som får länken behöver inget konto.
+
+Sidan visar adress, bild, hyra, rum, storlek, inflyttningsdag och länk till annonsen, på svenska eller engelska. Poäng, anteckningar, status, betyg, egna foton, restider och ekonomi visas aldrig. Länken gäller i 14 dagar om ni inte väljer annat (högst 90), kan återkallas, och ni ser när den har öppnats.
+
+Spec: 7.3. Page: /shortlists.
+
+## 2026-12-23 — Added — Besiktning när ni flyttar in
+
+När ni har skrivit kontrakt kan ni gå igenom nya bostaden rum för rum och skriva upp skadorna som fanns från början.
+
+För varje rum säger ni om det är bra eller har fel, skriver en anteckning och fotar. Mätarställningar och antal nycklar får plats, och fel som ni hittar senare får sitt eget datum. Ni delar besiktningen, och det ni skriver finns kvar utan täckning. Öppna den från flyttplanen eller bostadens sida.
+
+Spec: 7.19, 7.15, 8, 10.
+
+## 2026-12-23 — Improved — Ekonomi klarar dålig täckning och glömmer inget
+
+Tappar du nätet när du skapar eller återkallar en länk är sidan kvar, och appen säger vad som är osäkert.
+
+Spara som standard finns nu där du väljer vad som visas, och listan över det som saknas tar med allt ni har valt att visa. På en bostad gör du en ny länk direkt i meddelandet när den gamla snart går ut. PDF:en har bostadens adress i filnamnet.
+
+Spec: 7.5, 7.6. Page: /finances/summary.
+
+## 2026-12-23 — Improved — Ansökan säger till om hyresvärden inte kan nå er
+
+Saknar underlaget era kontaktuppgifter står det nu ovanför det, och du tar med dem med ett tryck.
+
+En länk till underlaget kan du skicka direkt med telefonens delningsmeny. Underlaget erbjuder anställningsintyg och inkomstbevis efter en visning, inte före. På Om er räknas ett anställningsintyg som gammalt efter en månad, och id-handlingen räknas inte med, eftersom ni visar den först vid kontraktet. Du som är egen företagare får frågan sedan när. Nya mallar och engelsk text är hopfällda tills du behöver dem.
+
+Spec: 7.5, 7.6. Page: /finances/summary.
+
+## 2026-12-23 — Improved — Ekonomi är kortare och tydligare
+
+Checklistan på Om er får plats på en rad per papper, och Ansökan säger vad som saknas i underlaget och var ni fyller i det.
+
+Sparas inte en ändring säger appen det längst ner på skärmen, där du är, och du kan försöka igen. En ny mall som du inte har lagt till finns kvar när du kommer tillbaka, och fält som adress och hyra sätter du in med en knapp. Anställningsintyg står bara som Behövs inte nu när appen vet att det stämmer. Er presentation skriver ni nu direkt ovanför underlaget, och det ni skickar heter underlag överallt.
+
+Spec: 7.5, 7.6. Page: /finances.
+
+## 2026-12-23 — Improved — Ekonomi följer hur det går till att hyra
+
+Checklistan Redo att söka säger nu vilka papper hyresvärdar brukar vilja se, även för pensionärer, studerande och egna företagare.
+
+Lönebesked skickar ni när ni vet vem hyresvärden är, och id visar ni när kontraktet skrivs. Därför står id-handlingen inte längre bland det som ni erbjuder er att skicka i ansökan. Hushållsel räknas nu med 10 kr per m² i stället för 7, eftersom elnätet inte var med; ett eget värde ligger kvar. Säger en annons i andra hand inget om deposition står det att en kan tillkomma.
+
+Spec: 7.2, 7.5. Page: /finances.
+
 ## 2026-12-23 — Added — Rätta en bostad du lagt till själv
 
 Blev något fel i en bostad du lagt till själv rättar du det nu med Ändra uppgifter på bostadens sida.
@@ -59,22 +165,6 @@ I telefonen döljer knapparna längst ner inte längre den sista raden på en bo
 När ni har ansökt försvinner de helt, så att du kan läsa i lugn och ro. Ändra status och Klistra in svaret finns kvar överst på sidan och under Er ansökan. Innan ni har ansökt följer Spara och Skriv till hyresvärden med som förut.
 
 Spec: 9.
-
-## 2026-12-23 — Added — Sista dag att svara på ett erbjudande
-
-När ni får ett erbjudande kan ni nu ange sista dagen att svara, så påminns ni båda innan den går ut.
-
-Dagen väljs tillsammans med statusen Erbjuden och kan ändras efteråt. Klistrar ni in hyresvärdens svar föreslår appen dagen som står där. Den syns på bostaden och under Sparade, där erbjudandet med närmast svarsdag kommer först. För Simrishamns Bostäder står det också vad ett uteblivet svar kan kosta och vad ett påskrivet kontrakt gör med er köplats, med länk till reglerna.
-
-Spec: 7.3, 7.7. PR: #276.
-
-## 2026-12-23 — Fixed — Bostäder ni följer försvinner inte ur Sparade
-
-Bostäder ni har sparat eller sökt ligger nu kvar under Sparade även när annonsen har tagits bort hos källan.
-
-På bostaden står det när annonsen togs bort. Förut försvann bostaden därifrån, ofta innan hyresvärden hann erbjuda den.
-
-Spec: 7.3. PR: #276.
 
 ## 2026-12-22 — Improved — Fler bostäder på kartan
 

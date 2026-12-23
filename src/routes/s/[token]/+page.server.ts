@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { buildSummary, formatLongDate } from '#lib/finance/summary.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { SHARED_HEADERS } from './shared.ts';
+import { SHARED_HEADERS } from '#lib/server/shared-link.ts';
 import type { PageServerLoad } from './$types';
 
 /** A landlord opening a share link (spec 7.5). No sign-in; the token is the key. */

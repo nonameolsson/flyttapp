@@ -11,7 +11,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * The household's own landlord summary as a PDF (spec 7.5). The options come
  * from the query, or from the household's saved defaults without one. With
- * `listing=<id>` (the listing page's "Ansökan som PDF"), the listing's rent
+ * `listing=<id>` (the listing page's "Underlaget som PDF"), the listing's rent
  * is the rent to compare with and its address names the summary.
  */
 export const GET: RequestHandler = async ({ locals, url }) => {
@@ -46,9 +46,10 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 	}
 
 	const locale = options.language;
+	const home = listingRow ? listingRow.address || listingRow.title : null;
 	const doc = buildSummary(data, {
 		locale,
-		listing: listingRow ? listingRow.address || listingRow.title : null,
+		listing: home,
 		availableFrom: listingRow?.available_from
 	});
 	const generated = m.summary_generated(
@@ -60,7 +61,7 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 	return new Response(bytes, {
 		headers: {
 			'content-type': 'application/pdf',
-			'content-disposition': `attachment; filename="${summaryFileName(doc)}"`,
+			'content-disposition': `attachment; filename="${summaryFileName(doc, home)}"`,
 			'cache-control': 'private, no-store'
 		}
 	});

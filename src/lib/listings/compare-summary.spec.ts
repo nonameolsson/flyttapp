@@ -36,7 +36,9 @@ function home(id: string, over: Partial<CompareListing> = {}): CompareListing {
 		build_year: null,
 		renovation_year: null,
 		available_from: null,
+		available_to: null,
 		closes_at: null,
+		contract_type: 'first_hand',
 		first_seen_at: '2026-12-17T08:00:00Z',
 		sources: [],
 		condition: null,
@@ -89,7 +91,9 @@ const prefs = {
 	radius_km: 15,
 	rooms_min: 2,
 	rooms_max: 4,
-	target_move_in: null
+	target_move_in: null,
+	second_hand: 'yes' as const,
+	second_hand_min_months: 12
 };
 
 function input(over: Partial<CompareInput> = {}): CompareInput {
@@ -116,6 +120,20 @@ const row = (over: Partial<CompareInput>, key: string) =>
 	compareRows(input(over)).find((r) => r.key === key);
 
 describe('compareRows', () => {
+	it('never marks a cost that is only "at least" as the best', () => {
+		const deposit = { kind: 'months' as const, months: 2 };
+		const open = home('b', { rent_sek: 9500, contract_type: 'second_hand', size_m2: null });
+		const listings = [home('a', { deposit }), open];
+		expect(row({ listings }, 'move_in_cost')).toMatchObject({
+			values: ['27\u00a0000', 'minst 9\u00a0500'],
+			best: []
+		});
+		// The unknown size leaves the electricity out of the monthly cost.
+		expect(row({ listings: [home('a', { rent_sek: 9400 }), open] }, 'cost')?.best).toEqual([]);
+		// A known cost below an "at least" is still the lowest.
+		expect(row({ listings: [home('a'), open] }, 'move_in_cost')?.best).toEqual([0]);
+	});
+
 	it('gives each member a score row, and one member only one', () => {
 		expect(row({}, 'score')?.label).toBe('Poäng för dig');
 		expect(row({}, 'score_other')?.label).toBe('Poäng för Sam');

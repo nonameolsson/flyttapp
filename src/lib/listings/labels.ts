@@ -1,6 +1,7 @@
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
-import type { Factor } from '#lib/scoring.ts';
+import type { Letting } from '#lib/letting.ts';
+import { letLength, type Factor } from '#lib/scoring.ts';
 import type {
 	ContractType,
 	ListingSourceName,
@@ -43,6 +44,13 @@ export const contractLabel: Record<ContractType, () => string> = {
 	first_hand: () => m.listing_contract_first_hand(),
 	second_hand: () => m.listing_contract_second_hand(),
 	unknown: () => m.listing_contract_unknown()
+};
+
+/** How a home is let, in the few words a key tag holds (spec 7.2). */
+export const lettingShort: Record<Letting, () => string> = {
+	queue: () => m.letting_short_queue(),
+	second_hand: () => m.listing_contract_second_hand(),
+	unknown: () => m.letting_short_unknown()
 };
 
 export const sourceLabel: Record<ListingSourceName, () => string> = {
@@ -136,6 +144,15 @@ export function formatNumber(value: number): string {
 export function formatDate(value: string): string {
 	const date = value.length === 10 ? new Date(`${value}T00:00:00Z`) : new Date(value);
 	return date.toLocaleDateString(locale(), { timeZone: 'UTC' });
+}
+
+/** A day soon or just past, without the year ("26 dec."), as when a shared link ends. */
+export function formatShortDay(value: string): string {
+	return new Date(value).toLocaleDateString(locale(), {
+		timeZone: 'Europe/Stockholm',
+		day: 'numeric',
+		month: 'short'
+	});
 }
 
 /** A date in words ("1 feb. 2027"), as people read it out. */
@@ -282,4 +299,22 @@ export function listingName(listing: {
 	type: ListingType;
 }): string {
 	return listing.address ?? listing.title ?? typeLabel[listing.type]();
+}
+
+/**
+ * Until when a second-hand home is let, with the months it still offers: the
+ * member's answer is given in months, so the home says them too (spec 6).
+ */
+export function letPeriod(
+	from: string | null,
+	to: string,
+	timeZone: string,
+	now = new Date()
+): string {
+	const { months, left } = letLength(from, to, now);
+	const length = months === 0 ? m.listing_under_one() : String(months);
+	const until = formatShortDate(to, timeZone, now);
+	return left || !from
+		? m.listing_let_left({ to: until, length })
+		: m.listing_let_period({ from: formatShortDate(from, timeZone, now), to: until, length });
 }

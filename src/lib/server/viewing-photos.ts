@@ -10,7 +10,8 @@ import type { ViewingPhoto } from '#lib/viewing/photo.ts';
 
 type Client = SupabaseClient<Database>;
 
-const BUCKET = 'viewing-photos';
+export const PHOTO_BUCKET = 'viewing-photos';
+const BUCKET = PHOTO_BUCKET;
 /** How long a link to a photo works. */
 export const LINK_SECONDS = 600;
 /** Rows whose file never came are cleared after this long. */
@@ -18,8 +19,6 @@ const UNFINISHED_MS = 24 * 60 * 60 * 1000;
 /** Files removed per hourly run; the rest wait for the next one. */
 const REMOVED_PER_RUN = 1000;
 const REMOVED_PER_CALL = 100;
-
-const JPEG = { contentType: 'image/jpeg' };
 
 const COLUMNS = 'id, item, uploaded_by, created_at';
 
@@ -70,18 +69,7 @@ export async function saveViewingPhoto(
 		return 'failed';
 	}
 
-	if (!row.uploaded_at) {
-		const uploads = await Promise.all([
-			supabase.storage.from(BUCKET).upload(row.path, files.photo, JPEG),
-			supabase.storage.from(BUCKET).upload(row.small_path, files.small, JPEG)
-		]);
-		for (const { error: fileError } of uploads)
-			// 409: the file came the last time, but the answer did not.
-			if (fileError && !isDuplicate(fileError)) {
-				console.error('Uploading a viewing photo failed', fileError.message);
-				return 'failed';
-			}
-	}
+	if (!row.uploaded_at && !(await uploadPhotoFiles(supabase, row, files))) return 'failed';
 
 	const { data: saved, error: savedError } = await supabase
 		.from('viewing_photo')
@@ -96,8 +84,29 @@ export async function saveViewingPhoto(
 	return saved;
 }
 
+const JPEG = { contentType: 'image/jpeg' };
+
 function isDuplicate(error: { status?: number; statusCode?: string | number }): boolean {
 	return error.status === 409 || String(error.statusCode) === '409';
+}
+
+/** A photo's two files, at the paths its row names; false when one did not get there. */
+export async function uploadPhotoFiles(
+	supabase: Client,
+	row: { path: string; small_path: string },
+	files: { photo: Uint8Array; small: Uint8Array }
+): Promise<boolean> {
+	const uploads = await Promise.all([
+		supabase.storage.from(BUCKET).upload(row.path, files.photo, JPEG),
+		supabase.storage.from(BUCKET).upload(row.small_path, files.small, JPEG)
+	]);
+	for (const { error: fileError } of uploads)
+		// 409: the file came the last time, but the answer did not.
+		if (fileError && !isDuplicate(fileError)) {
+			console.error('Uploading a photo failed', fileError.message);
+			return false;
+		}
+	return true;
 }
 
 /** A link to the photo's file that soon stops working, or null when there is none for this member. */
@@ -139,19 +148,22 @@ export async function removeViewingPhoto(
 
 /**
  * Removes the files whose rows are gone: the photo, its listing or its
- * household was removed (`viewing_photo_removal`). Runs after a member removes
- * a photo and every hour, which also takes what failed the last time.
+ * household was removed (`viewing_photo_removal`), also the move-in
+ * inspection's photos. Runs after a member removes a photo and every hour,
+ * which also takes what failed the last time.
  */
 export async function removeQueuedPhotoFiles(
 	admin: Client,
 	now = new Date()
 ): Promise<{ removed: number } | { removed: number; error: string }> {
-	const { error: staleError } = await admin
-		.from('viewing_photo')
-		.delete()
-		.is('uploaded_at', null)
-		.lt('created_at', new Date(now.getTime() - UNFINISHED_MS).toISOString());
-	if (staleError) return failure('Pruning unfinished viewing photos failed', staleError, 0);
+	for (const table of ['viewing_photo', 'inspection_photo'] as const) {
+		const { error: staleError } = await admin
+			.from(table)
+			.delete()
+			.is('uploaded_at', null)
+			.lt('created_at', new Date(now.getTime() - UNFINISHED_MS).toISOString());
+		if (staleError) return failure('Pruning unfinished photos failed', staleError, 0);
+	}
 
 	const { data: queued, error } = await admin
 		.from('viewing_photo_removal')

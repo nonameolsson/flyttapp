@@ -59,6 +59,35 @@ describe('parseSearchForm', () => {
 		});
 	});
 
+	it('reads the answer about second-hand homes', () => {
+		const form = searchForm({ second_hand: 'min_months', second_hand_min_months: '6' });
+		const result = parseSearchForm(form);
+		expect(result.ok && result.value).toMatchObject({
+			second_hand: 'min_months',
+			second_hand_min_months: 6
+		});
+	});
+
+	it('asks for a number of months only when the answer needs one', () => {
+		expect(
+			parseSearchForm(searchForm({ second_hand: 'min_months', second_hand_min_months: '25' }))
+		).toMatchObject({ ok: false, errors: { second_hand_min_months: 'invalid' } });
+		const held = parseSearchForm(
+			searchForm({ second_hand: 'min_months', second_hand_min_months: '25' })
+		);
+		expect(!held.ok && 'second_hand' in held.value).toBe(false);
+		const result = parseSearchForm(searchForm({ second_hand: 'no', second_hand_min_months: '' }));
+		expect(result.ok && result.value.second_hand).toBe('no');
+		expect(result.ok && 'second_hand_min_months' in result.value).toBe(false);
+	});
+
+	it('rejects an answer that is not one of the three', () => {
+		expect(parseSearchForm(searchForm({ second_hand: 'maybe' }))).toMatchObject({
+			ok: false,
+			errors: { second_hand: 'invalid' }
+		});
+	});
+
 	it('treats empty optional fields as unset', () => {
 		const result = parseSearchForm(searchForm({ target_move_in: '', include_utilities: null }));
 		expect(result.ok && result.value.target_move_in).toBeNull();

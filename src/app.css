@@ -1258,7 +1258,9 @@ a {
 		border-top: 1px solid var(--color-keyline);
 	}
 
-	.listing-dock button {
+	/* The queue home's main action is a link: it takes the same size as the buttons. */
+	.listing-dock button,
+	.listing-dock a.write {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
@@ -1269,12 +1271,17 @@ a {
 	}
 
 	.listing-dock form,
-	.listing-dock button {
+	.listing-dock button,
+	.listing-dock a.write {
 		margin: 0;
 	}
 
 	.listing-dock .write {
 		flex: 1;
+	}
+
+	.listing-dock a.write {
+		text-align: center;
 	}
 
 	:root:has(main :is(textarea, select, input:not([type='checkbox'], [type='radio'])):focus)
@@ -3268,6 +3275,14 @@ main:has(.tag-slot.swiping) {
 	letter-spacing: 0.12em;
 	text-transform: uppercase;
 	color: var(--color-muted);
+}
+
+.stub-label.stub-letting {
+	margin-top: 0.35rem;
+	/* "Andrahand" must fit the narrow stub. */
+	font-size: 0.65rem;
+	letter-spacing: 0.02em;
+	text-align: center;
 }
 
 .stub-score {
@@ -5396,12 +5411,69 @@ button.link.seat-action {
 	border-radius: var(--radius);
 }
 
+/* A focused control is scrolled clear of the bar. */
+html:has(.compare-bar) {
+	scroll-padding-bottom: calc(var(--dock) + 8rem);
+}
+
+/* Shown when a keyboard reaches it. */
+.to-picked:not(:focus) {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	min-height: 0;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.compare-bar-actions {
+	display: flex;
+	gap: 0.5rem;
+}
+
+/* On a phone: the count and Clear on one row, the two ways on in a row below. */
+@media (max-width: 30rem) {
+	.compare-bar-actions {
+		flex: 1 1 100%;
+	}
+
+	.compare-bar-actions > a {
+		flex: 1;
+		justify-content: center;
+		text-align: center;
+	}
+}
+
 .compare-bar > span {
 	flex: 1;
+	min-width: 0;
 	font-weight: 700;
 }
 
 .compare-bar button.link {
+	min-height: 2.75rem;
+}
+
+.shortlists-link {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 0 1rem;
+	margin: 0 0 0.5rem;
+}
+
+.shortlists-link p {
+	flex: 1 1 12rem;
+	margin: 0;
+}
+
+.shortlists-link a {
+	display: inline-flex;
+	align-items: center;
 	min-height: 2.75rem;
 }
 

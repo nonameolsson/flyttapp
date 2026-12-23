@@ -1,7 +1,7 @@
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { buildSummary } from '#lib/finance/summary.ts';
-import { pdfText, summaryPdf, wrap } from './summary-pdf.ts';
+import { pdfText, summaryFileName, summaryPdf, wrap } from './summary-pdf.ts';
 
 describe('summaryPdf', () => {
 	it('draws a summary with Swedish letters into a PDF', async () => {
@@ -51,5 +51,21 @@ describe('pdf text helpers', () => {
 			font.widthOfTextAtSize('ett två tre', 10)
 		);
 		expect(lines).toEqual(['ett två tre', 'fyra fem', 'sex']);
+	});
+});
+
+describe('summaryFileName', () => {
+	const doc = (locale: 'sv' | 'en') => buildSummary({ fields: [], members: [] }, { locale });
+
+	it('names the file after the home, in plain letters', () => {
+		expect(summaryFileName(doc('sv'), 'Östra Vallgatan 3 B, Åhus')).toBe(
+			'underlag-ostra-vallgatan-3-b-ahus.pdf'
+		);
+		expect(summaryFileName(doc('en'), 'Storgatan 1"\r\n')).toBe('tenant-summary-storgatan-1.pdf');
+	});
+
+	it('has a name without a home', () => {
+		expect(summaryFileName(doc('sv'))).toBe('underlag-hyresvard.pdf');
+		expect(summaryFileName(doc('en'), '!')).toBe('tenant-summary.pdf');
 	});
 });
