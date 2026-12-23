@@ -1,6 +1,6 @@
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
-import type { Factor } from '#lib/scoring.ts';
+import { letLength, type Factor } from '#lib/scoring.ts';
 import type {
 	ContractType,
 	ListingSourceName,
@@ -214,4 +214,22 @@ export function listingName(listing: {
 	type: ListingType;
 }): string {
 	return listing.address ?? listing.title ?? typeLabel[listing.type]();
+}
+
+/**
+ * Until when a second-hand home is let, with the months it still offers: the
+ * member's answer is given in months, so the home says them too (spec 6).
+ */
+export function letPeriod(
+	from: string | null,
+	to: string,
+	timeZone: string,
+	now = new Date()
+): string {
+	const { months, left } = letLength(from, to, now);
+	const length = months === 0 ? m.listing_under_one() : String(months);
+	const until = formatShortDate(to, timeZone, now);
+	return left || !from
+		? m.listing_let_left({ to: until, length })
+		: m.listing_let_period({ from: formatShortDate(from, timeZone, now), to: until, length });
 }

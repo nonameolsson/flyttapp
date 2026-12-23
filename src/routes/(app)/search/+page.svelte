@@ -379,7 +379,7 @@
 			{/if}
 			<p class="readback" aria-live="polite">{secondHandReadback}</p>
 		</fieldset>
-		<p class="muted small">{m.settings_hidden_note()}</p>
+		<p class="muted small hidden-note">{m.settings_hidden_note()}</p>
 	</section>
 
 	<!-- Saving needs no button: the slip comes into view while a save runs or needs a fix. -->
@@ -403,6 +403,10 @@
 </div>
 
 <style>
+	.hidden-note {
+		max-width: 65ch;
+	}
+
 	.second-hand {
 		display: grid;
 		gap: 0.25rem;

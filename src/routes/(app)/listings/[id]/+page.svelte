@@ -16,6 +16,7 @@
 		formatRent,
 		formatShortDate,
 		formatShortDateTime,
+		letPeriod,
 		formatUntil,
 		listingName,
 		sourceText,
@@ -62,7 +63,7 @@
 	} from '#lib/listings/note-changes.ts';
 	import { noteRemovals } from '#lib/listings/note-removal.svelte.ts';
 	import { confirmed, refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
-	import { letLength, scoreListing } from '#lib/scoring.ts';
+	import { letLength, scoreListing, secondHandRuledOut } from '#lib/scoring.ts';
 	import { monthlyCost, moveInCost, type CostLine, type MoveInLine } from '#lib/costs.ts';
 	import ShareListing from '#lib/listings/ShareListing.svelte';
 	import AboutArea from '#lib/surroundings/AboutArea.svelte';
@@ -350,6 +351,7 @@
 			.sort()[0] ?? null
 	);
 	let postedAt = $derived(firstPosted ?? listing.first_seen_at);
+	let timeZone = $derived(data.preferences.time_zone);
 	/** Type, contract and from when. An unknown contract is said: it decides for many. */
 	let kind = $derived(
 		[
@@ -357,9 +359,12 @@
 			listing.contract_type === 'unknown'
 				? m.listing_contract_not_said()
 				: contractLabel[listing.contract_type](),
-			listing.available_from
-				? m.listing_available_from({ date: shortDate(listing.available_from) })
-				: null
+			// A let with an end says its whole period; the start is in it.
+			listing.contract_type === 'second_hand' && listing.available_to
+				? letPeriod(listing.available_from, listing.available_to, timeZone)
+				: listing.available_from
+					? m.listing_available_from({ date: shortDate(listing.available_from) })
+					: null
 		].filter((part) => part !== null)
 	);
 	/**
@@ -367,9 +372,11 @@
 	 * whether it is off their feed or stays because the household tracks it.
 	 */
 	let outside = $derived.by(() => {
-		if (result.hidden !== 'second_hand' && result.hidden !== 'short_let') return null;
+		// Asked of the rule itself: a home that is also too dear says both.
+		const ruledOut = secondHandRuledOut(listing, data.preferences);
+		if (!ruledOut) return null;
 		const kept = !autoHidden(current.status?.status ?? 'new', result, listing.position_looked_up);
-		if (result.hidden === 'second_hand') {
+		if (ruledOut === 'second_hand') {
 			return { kept, why: m.listing_hidden_second_hand_long() };
 		}
 		// A let without an end date is never too short.
@@ -550,7 +557,6 @@
 	let moveInMoved = $derived(recentChange(data.changes, 'available_from', listing.available_from));
 	let notSaid = $derived(facts.filter((fact) => fact.value === null).map((fact) => fact.label));
 
-	let timeZone = $derived(data.preferences.time_zone);
 	/** "1 feb.", never broken across lines. */
 	function shortDate(value: string): string {
 		return unbroken(formatShortDate(value, timeZone));
@@ -1618,11 +1624,6 @@
 							{i < kind.length - 1 ? `${part} ·` : part}
 						</span>{/each}
 				</p>
-				{#if listing.contract_type === 'second_hand' && listing.available_to}
-					<p class="coupon-meta">
-						{m.listing_let_until_line({ date: shortDate(listing.available_to) })}
-					</p>
-				{/if}
 				{#if outside}
 					<p class="coupon-meta" class:warning={!outside.kept}>
 						{#if !outside.kept}{m.listing_not_in_list()}{/if}

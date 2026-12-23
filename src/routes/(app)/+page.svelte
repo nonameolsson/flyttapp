@@ -7,6 +7,7 @@
 	import { page } from '$app/state';
 	import { homesAhead } from '#lib/instant/instant.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
 		factorHint,
 		factorLabel,
@@ -580,6 +581,17 @@
 	let hiddenCount = $derived(
 		filters.view === 'all' ? inView.filter(({ hidden }) => hidden).length : 0
 	);
+	// Which of the member's limits leave homes out, for the list that is empty of them.
+	let limitNames = $derived.by(() => {
+		const reasons = inView.flatMap(({ hidden }) => {
+			if (hidden === 'over_budget') return [m.feed_limit_rent()];
+			if (hidden === 'too_far') return [m.feed_limit_distance()];
+			return hidden ? [m.feed_limit_second_hand()] : [];
+		});
+		return new Intl.ListFormat(getLocale()).format(
+			reasons.filter((reason, i) => reasons.indexOf(reason) === i)
+		);
+	});
 	let newCount = $derived(withinLimits.filter(({ isNew }) => isNew).length);
 	let savedGroups = $derived(filters.view === 'saved' ? groupSaved(visible) : []);
 
@@ -1725,7 +1737,7 @@
 					{#if hasQuery(query)}
 						{m.feed_none_match_search()}
 					{:else if onlyLimits && !filtering}
-						{m.feed_all_outside_limits()}
+						{m.feed_all_outside_limits({ limits: limitNames })}
 					{:else}
 						{m.feed_none_match()}
 					{/if}

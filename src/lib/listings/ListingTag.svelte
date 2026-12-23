@@ -16,6 +16,7 @@
 		formatNumber,
 		formatShortDate,
 		formatShortDateTime,
+		letPeriod,
 		listingName,
 		sourceText,
 		typeLabel
@@ -530,18 +531,18 @@
 							: m.listing_posted({
 									date: formatDay(postedAt(listing.sources, listing.first_seen_at), timeZone, now)
 								})}
-						{#if listing.available_from}
-							· {m.listing_available_from({
-								date: formatShortDate(listing.available_from, timeZone, now)
-							})}
-						{/if}
-						{#if listing.contract_type === 'second_hand'}
-							<!-- How long the let lasts is what a member's answer is judged on. -->
-							· {listing.available_to
-								? m.listing_let_until({
-										date: formatShortDate(listing.available_to, timeZone, now)
-									})
-								: m.listing_let_no_end()}
+						<!-- A let with an end says its whole period; the start is in it. -->
+						{#if listing.contract_type === 'second_hand' && listing.available_to}
+							· {letPeriod(listing.available_from, listing.available_to, timeZone, now)}
+						{:else}
+							{#if listing.available_from}
+								· {m.listing_available_from({
+									date: formatShortDate(listing.available_from, timeZone, now)
+								})}
+							{/if}
+							{#if listing.contract_type === 'second_hand'}
+								· {m.listing_let_no_end()}
+							{/if}
 						{/if}
 						<!-- Where it was found, on the date's line rather than a row of its own. -->
 						· {listing.sources.map((source) => sourceText(source.source)).join(', ')}
