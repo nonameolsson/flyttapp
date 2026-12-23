@@ -741,18 +741,32 @@
 
 	/** Where the home was before its position was removed, so it is back at the tap. */
 	let removedPosition: { id: string; lat: number; lng: number } | undefined;
-	let removeButton: HTMLButtonElement | undefined = $state();
-	let restoreButton: HTMLButtonElement | undefined = $state();
+	/** The home whose position is asked back without the browser knowing where it was. */
+	let restoring = $state('');
+	/** What a screen reader hears about the position, and of which home. */
+	let positionSaid = $state.raw({ id: '', text: '' });
+	/** The button that takes the keyboard when it is next shown; the pressed one is gone. */
+	let positionFocus: 'remove' | 'restore' | undefined;
+
+	function takesFocus(button: 'remove' | 'restore') {
+		return (node: HTMLButtonElement) => {
+			if (positionFocus !== button) return;
+			if (document.activeElement && document.activeElement !== document.body) return;
+			positionFocus = undefined;
+			node.focus({ preventScroll: true });
+		};
+	}
 
 	/** "Wrong position" and its undo (spec 7.8). */
 	function positionSubmit(remove: boolean): SubmitFunction {
 		return (input) => {
-			if (sameTap()) return input.cancel();
 			const id = data.listing.id;
+			if (sameTap() || (!remove && restoring === id)) return input.cancel();
 			const { lat, lng } = listing;
 			if (remove && lat !== null && lng !== null) removedPosition = { id, lat, lng };
 			const before = removedPosition?.id === id ? removedPosition : undefined;
-			const answer = positionChanges.submit({
+			const say = (text: string) => (positionSaid = { id, text });
+			return positionChanges.submit({
 				key: id,
 				change: () => (position) => {
 					if (remove) {
@@ -763,19 +777,37 @@
 							position_rejected_at: new Date().toISOString()
 						};
 					}
-					return before
-						? {
-								lat: before.lat,
-								lng: before.lng,
-								position_looked_up: true,
-								position_rejected_at: null
-							}
-						: { ...position, position_rejected_at: null };
+					// Where it was is not known here: the page keeps saying it is removed
+					// until the server answers.
+					if (!before) return position;
+					return {
+						lat: before.lat,
+						lng: before.lng,
+						position_looked_up: true,
+						position_rejected_at: null
+					};
+				},
+				onstart: () => {
+					restoring = !remove && !before ? id : '';
+					positionFocus = remove ? 'restore' : 'remove';
+					say(
+						remove
+							? m.listing_position_removed()
+							: before
+								? m.listing_position_restored()
+								: m.listing_position_restoring()
+					);
+				},
+				onsaved: () => {
+					if (!remove) say(m.listing_position_restored());
+				},
+				onfailed: () => {
+					restoring = '';
+					positionFocus = remove ? 'remove' : 'restore';
+					say('');
 				},
 				failed: failedText()
 			})(input);
-			void refocus(() => (remove ? restoreButton : removeButton));
-			return answer;
 		};
 	}
 
@@ -1942,6 +1974,10 @@
 
 	<section class="group place" aria-labelledby="place-title">
 		<h2 id="place-title">{m.listing_group_place()}</h2>
+		<!-- On the page before anything changes, so that the change is announced. -->
+		<p class="visually-hidden" role="status">
+			{positionSaid.id === data.listing.id ? positionSaid.text : ''}
+		</p>
 		<div class="sheet">
 			{#snippet mapLink()}
 				{#if mapUrl}
@@ -1956,9 +1992,17 @@
 			{#if listing.lat === null || listing.lng === null}
 				<div class="part">
 					{#if listing.position_rejected_at}
-						<p class="muted small">{m.listing_position_removed()}</p>
+						<p class="muted small">
+							{restoring === data.listing.id
+								? m.listing_position_restoring()
+								: m.listing_position_removed()}
+						</p>
 						<form method="POST" action="?/position" use:enhance={positionSubmit(false)}>
-							<button class="link" bind:this={restoreButton}>
+							<button
+								class="link position-action"
+								aria-disabled={restoring === data.listing.id}
+								{@attach takesFocus('restore')}
+							>
 								{m.listing_position_restore()}
 							</button>
 						</form>
@@ -2017,7 +2061,9 @@
 						<p class="muted small position-note">{m.listing_position_from_address()}</p>
 						<form method="POST" action="?/position" use:enhance={positionSubmit(true)}>
 							<input type="hidden" name="rejected" value="1" />
-							<button class="link" bind:this={removeButton}>{m.listing_position_wrong()}</button>
+							<button class="link position-action" {@attach takesFocus('remove')}>
+								{m.listing_position_wrong()}
+							</button>
 						</form>
 						{@render mapLink()}
 					{/if}
@@ -3338,6 +3384,11 @@
 	.position-note,
 	.places-outside {
 		margin: 0.4rem 0 0;
+	}
+
+	/* A whole row to tap, as the links below it. */
+	.position-action {
+		min-height: 2.75rem;
 	}
 
 	/* A licence line: there to be found, not to compete with the actions. */
