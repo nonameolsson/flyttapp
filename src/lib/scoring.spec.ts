@@ -158,9 +158,9 @@ describe('scoreListing', () => {
 	});
 
 	it('lets freshness decay over two weeks from the posting date', () => {
-		const week = listing({ sources: [{ posted_at: '2026-12-12T09:00:00Z' }] });
+		const week = listing({ sources: [{ source: 'manual', posted_at: '2026-12-12T09:00:00Z' }] });
 		expect(factor(scoreListing(week, prefs, [SIMRISHAMN], NOW), 'freshness').value).toBe(0.5);
-		const old = listing({ sources: [{ posted_at: '2026-11-01T09:00:00Z' }] });
+		const old = listing({ sources: [{ source: 'manual', posted_at: '2026-11-01T09:00:00Z' }] });
 		expect(factor(scoreListing(old, prefs, [SIMRISHAMN], NOW), 'freshness').value).toBe(0);
 	});
 
@@ -339,5 +339,34 @@ describe('second-hand homes', () => {
 		const home = let_({ lat: 59.33, lng: 18.07 });
 		expect(hidden('no', home)).toBe('second_hand');
 		expect(hidden('yes', home)).toBe('too_far');
+	});
+});
+
+describe('homes let by queue time', () => {
+	const home = (posted_at: string) =>
+		listing({ sources: [{ source: 'simrishamns_bostader', posted_at }] });
+	const score = (l: ReturnType<typeof home>) => scoreListing(l, prefs, [SIMRISHAMN], NOW);
+
+	it('scores two homes that differ only in publish date the same', () => {
+		expect(score(home('2026-12-19T09:00:00Z')).score).toBe(
+			score(home('2026-10-01T09:00:00Z')).score
+		);
+	});
+
+	it('leaves freshness out of the sum rather than at a neutral value, and says so', () => {
+		const result = score(home('2026-12-19T09:00:00Z'));
+		expect(factor(result, 'freshness')).toMatchObject({ leftOut: true, unused: true });
+		const counted = result.factors.filter((f) => f.factor !== 'freshness');
+		const weight = counted.reduce((sum, f) => sum + f.weight, 0);
+		const sum = counted.reduce((total, f) => total + f.weight * f.value, 0);
+		expect(result.score).toBe(Math.round((100 * sum) / weight));
+	});
+
+	it('scores a second-hand home with its freshness as before', () => {
+		const sublet = listing({
+			contract_type: 'second_hand',
+			sources: [{ source: 'simrishamns_bostader', posted_at: '2026-12-19T09:00:00Z' }]
+		});
+		expect(factor(score(sublet), 'freshness').leftOut).toBeUndefined();
 	});
 });

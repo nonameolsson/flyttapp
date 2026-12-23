@@ -16,7 +16,7 @@
 		place: string | null;
 		userId: string;
 		members: Record<string, string>;
-		submit: (member: string | null) => SubmitFunction;
+		submit: (id: string, member: string | null) => SubmitFunction;
 	} = $props();
 
 	let picking = $state(false);
@@ -34,7 +34,12 @@
 		{:else}
 			{m.queue_apply_used_unknown()}
 		{/if}
-		<button type="button" class="link tap" aria-expanded={picking} onclick={() => (picking = !picking)}>
+		<button
+			type="button"
+			class="link tap"
+			aria-expanded={picking}
+			onclick={() => (picking = !picking)}
+		>
 			{m.queue_apply_change()}
 		</button>
 	</p>
@@ -47,7 +52,7 @@
 					use:enhance={(input) => {
 						if (sameTap()) return input.cancel();
 						picking = false;
-						return submit(choice)(input);
+						return submit(changeId, choice)(input);
 					}}
 				>
 					<input type="hidden" name="id" value={changeId} />

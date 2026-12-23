@@ -65,7 +65,7 @@ export type CompareGroupKey = 'score' | 'costs' | 'home' | 'place' | 'dates' | '
 /** One home with everything the rows need. */
 export type CompareListing = Omit<ScoringListing, 'sources' | 'commute'> &
 	Pick<Listing, 'id' | 'type' | 'area' | 'size_m2' | 'closes_at'> & {
-		sources: Pick<ListingSource, 'posted_at'>[];
+		sources: Pick<ListingSource, 'source' | 'posted_at'>[];
 		included: Included;
 		deposit: Deposit | null;
 		status: ListingStatusName;

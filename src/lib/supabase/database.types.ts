@@ -2235,7 +2235,7 @@ export type PendingAlertRecipient = {
 		| 'contract_type'
 		| 'first_seen_at'
 	> & {
-		sources: Pick<ListingSource, 'posted_at'>[];
+		sources: Pick<ListingSource, 'source' | 'posted_at'>[];
 		/** Filled in by the server for the commute factor; not from pending_alerts(). */
 		commute?: (number | null | undefined)[] | null;
 		/** Filled in by the server from the AI rating or the keyword rule (issue #18). */

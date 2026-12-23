@@ -6,11 +6,12 @@ Datumen är dagen funktionen kom till main.
 
 ## 2026-12-23 — Improved — Anmäl intresse på köbostäder
 
-En bostad som fördelas efter kötid har nu knappen Anmäl intresse, som öppnar annonsen hos hyresvärden. Står båda i hyresvärdens kö visar bostaden vem som har väntat längst.
+En bostad som fördelas efter kötid har nu knappen Anmäl intresse, som öppnar annonsen hos hyresvärden.
 
-Efteråt frågar appen om ni anmälde er och vems köplats ni använde. Svaret sätter status Sökt och går att ändra eller ångra. Brevet och PDF:en finns kvar längre ner. Hur ny annonsen är räknas inte längre in i poängen för de här bostäderna.
+Står båda i hyresvärdens kö visar bostaden vem som har väntat längst. Efteråt frågar appen om ni anmälde er och vems köplats ni använde. Svaret sätter status Sökt och går att ändra eller ångra. Brevet och PDF:en finns kvar längre ner. Hur ny annonsen är räknas inte längre in i poängen för de här bostäderna.
 
 Spec: 6, 7.3, 7.14.
+
 ## 2026-12-22 — Added — Välj om andrahand räknas
 
 Du kan nu välja bort bostäder i andrahand, helt eller när uthyrningen är för kort för dig.

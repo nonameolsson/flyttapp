@@ -571,9 +571,7 @@
 	let queueFreshness = $derived(
 		[
 			m.queue_left_out_freshness(),
-			listing.closes_at
-				? m.queue_left_out_last_day({ date: shortDate(listing.closes_at) })
-				: null
+			listing.closes_at ? m.queue_left_out_last_day({ date: shortDate(listing.closes_at) }) : null
 		]
 			.filter(Boolean)
 			.join(' ')
@@ -633,16 +631,13 @@
 
 	/** The household's queues with this landlord: who has waited longest, or that no one is in it. */
 	let longest = $derived(longestWaiting(data.queues));
-	let queueLandlord = $derived(
-		listing.sources.map((s) => s.source).find(isLandlordSource) ?? null
-	);
+	let queueLandlord = $derived(listing.sources.map((s) => s.source).find(isLandlordSource) ?? null);
 
 	/** Whose queue place the application used (spec 7.14). */
 	let applied = $derived(applying ? null : latestApplication(current.history));
 	const queuePlaceSubmit =
-		(member: string | null): SubmitFunction =>
+		(id: string, member: string | null): SubmitFunction =>
 		(input) => {
-			const id = String(input.formData.get('id'));
 			return listingChanges.submit({
 				key: [listing.id, `queue-place:${listing.id}`],
 				change: () => setQueuePlace(id, member),
@@ -1783,8 +1778,7 @@
 												preferences: data.preferences,
 												commute,
 												postedAt
-											}) ??
-												(factor.leftOut ? queueFreshness : factorHint[factor.factor]())}
+											}) ?? (factor.leftOut ? queueFreshness : factorHint[factor.factor]())}
 										</span>
 									</span>
 									<span class="breakdown-value">

@@ -40,10 +40,7 @@ export type StatusStep = {
 
 let count = 0;
 
-export function statusStep(
-	change: StatusInput,
-	by: string | null
-): StatusStep {
+export function statusStep(change: StatusInput, by: string | null): StatusStep {
 	return {
 		row: {
 			id: `unsaved-${++count}`,
