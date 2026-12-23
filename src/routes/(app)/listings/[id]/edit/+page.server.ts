@@ -42,7 +42,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	if (!listing.created_by) redirect(303, `/listings/${listing.id}`);
 	return {
 		listing: { id: listing.id, title: listing.title, address: listing.address, type: listing.type },
-		values: listingFormValues(listing, source?.url ?? null, getLocale()) as Record<string, string>,
+		values: listingFormValues(listing, source?.url ?? null, getLocale()),
 		position:
 			listing.lat === null || listing.lng === null ? null : { lat: listing.lat, lng: listing.lng }
 	};
