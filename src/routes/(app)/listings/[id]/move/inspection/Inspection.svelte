@@ -42,6 +42,7 @@
 	import type { PageData } from './$types';
 	import Faults from './Faults.svelte';
 	import { InspectionSync } from './inspection-sync.svelte.ts';
+	import Report from './Report.svelte';
 	import RoomCard from './RoomCard.svelte';
 
 	let { data, state: saved }: { data: PageData; state: InspectionState } = $props();
@@ -553,6 +554,19 @@
 		onopen={openPhoto}
 		onremove={removeFault}
 		onadded={() => (announced = m.inspection_fault_added())}
+	/>
+
+	<Report
+		{listingId}
+		home={listingName(data.listing)}
+		{inspectedOn}
+		tenants={data.tenants}
+		{unsaved}
+		ondownload={() => {
+			// A photo just removed must not be in the report.
+			removal.settle();
+			sync.send();
+		}}
 	/>
 
 	{#if Object.keys(data.members).length > 1}

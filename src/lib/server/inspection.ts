@@ -268,3 +268,58 @@ export async function removeInspectionPhoto(
 	if (error) logged('Removing an inspection photo', error);
 	return !error;
 }
+
+/**
+ * How much photo a report carries at full size. Past this the file gets hard to
+ * email (25 MB is a common limit, and attaching adds a third), so the small
+ * files are used instead.
+ */
+export const REPORT_PHOTO_BYTES = 15 * 1024 * 1024;
+/** Photos fetched at once. */
+const AT_ONCE = 6;
+
+/**
+ * The files of a report's photos, by photo id: all full size, or all small when
+ * the full ones are over the budget. Null when one could not be fetched: a
+ * report with a photo missing would look complete.
+ */
+export async function loadReportPhotos(
+	supabase: Client,
+	listingId: string,
+	ids: readonly string[],
+	budget = REPORT_PHOTO_BYTES
+): Promise<{ files: Map<string, Uint8Array>; small: boolean } | null> {
+	if (ids.length === 0) return { files: new Map(), small: false };
+	const { data: rows, error } = await supabase
+		.from('inspection_photo')
+		.select('id, path, small_path')
+		.eq('listing_id', listingId);
+	if (error) logged('Reading the photos of an inspection report', error);
+	if (!rows) return null;
+	const paths = new Map(rows.map((row) => [row.id, row]));
+
+	for (const small of [false, true]) {
+		const files = new Map<string, Uint8Array>();
+		let total = 0;
+		for (let start = 0; start < ids.length && (small || total <= budget); start += AT_ONCE) {
+			const fetched = await Promise.all(
+				ids.slice(start, start + AT_ONCE).map(async (id) => {
+					const row = paths.get(id);
+					if (!row) return false;
+					const { data, error: fileError } = await supabase.storage
+						.from(PHOTO_BUCKET)
+						.download(small ? row.small_path : row.path);
+					if (fileError) logged('Fetching a photo for an inspection report', fileError);
+					if (!data) return false;
+					const bytes = new Uint8Array(await data.arrayBuffer());
+					files.set(id, bytes);
+					total += bytes.length;
+					return true;
+				})
+			);
+			if (fetched.includes(false)) return null;
+		}
+		if (small || total <= budget) return { files, small };
+	}
+	return null;
+}

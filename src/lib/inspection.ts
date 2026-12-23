@@ -1,5 +1,5 @@
 import { m } from '#lib/paraglide/messages.js';
-import type { InspectionRoomKind } from '#lib/supabase/database.types.ts';
+import type { InspectionRoomKind, Language } from '#lib/supabase/database.types.ts';
 import { textProblem } from '#lib/viewing.ts';
 
 /**
@@ -89,19 +89,25 @@ export type InspectionState = {
 
 export type InspectionProblem = 'invalid' | 'personnummer' | 'full';
 
-export const kindLabel: Record<InspectionRoomKind, () => string> = {
-	hall: () => m.inspection_room_hall(),
-	kitchen: () => m.inspection_room_kitchen(),
-	bathroom: () => m.inspection_room_bathroom(),
-	living_room: () => m.inspection_room_living_room(),
-	bedroom: () => m.inspection_room_bedroom(),
-	other: () => m.inspection_room_other()
+export const kindLabel: Record<InspectionRoomKind, (locale?: Language) => string> = {
+	hall: (locale) => m.inspection_room_hall({}, { locale }),
+	kitchen: (locale) => m.inspection_room_kitchen({}, { locale }),
+	bathroom: (locale) => m.inspection_room_bathroom({}, { locale }),
+	living_room: (locale) => m.inspection_room_living_room({}, { locale }),
+	bedroom: (locale) => m.inspection_room_bedroom({}, { locale }),
+	other: (locale) => m.inspection_room_other({}, { locale })
 };
 
-/** The member's own name for a room, or what the app calls its kind. */
-export function roomLabel(room: Pick<InspectionRoom, 'kind' | 'number' | 'name'>): string {
+/**
+ * The member's own name for a room, or what the app calls its kind, in the
+ * reader's language unless another is asked for.
+ */
+export function roomLabel(
+	room: Pick<InspectionRoom, 'kind' | 'number' | 'name'>,
+	locale?: Language
+): string {
 	if (room.name) return room.name;
-	const label = kindLabel[room.kind]();
+	const label = kindLabel[room.kind](locale);
 	return room.number ? `${label} ${room.number}` : label;
 }
 

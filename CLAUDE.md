@@ -374,7 +374,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `start_move_in_inspection()`. Its photos (`inspection_photo`) share the
   viewing photos' bucket, removal queue (`queue_viewing_photo_removal()`) and
   `PhotoQueue` (`src/lib/viewing/photo-queue.svelte.ts`, `scope: 'inspection'`
-  in `kept-photos.ts`).
+  in `kept-photos.ts`). Its PDF for the landlord is made on request, never stored:
+  `src/lib/inspection-report.ts` (what it holds and the email text),
+  `src/lib/server/inspection-pdf.ts` (draws it with `summary-pdf.ts`'s writer) and
+  `inspection/report.pdf`, which streams it, as Vercel refuses a larger response
+  that is not streamed.
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the saved view's mark; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.

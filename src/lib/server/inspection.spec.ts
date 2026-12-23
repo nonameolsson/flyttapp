@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InspectionChange } from '#lib/inspection.ts';
-import { saveInspectionChange } from './inspection.ts';
+import { loadReportPhotos, saveInspectionChange } from './inspection.ts';
 
 type Client = Parameters<typeof saveInspectionChange>[0];
 type Failure = { code?: string; message: string } | null;
@@ -111,5 +111,61 @@ describe('saveInspectionChange', () => {
 				found_on: '2027-03-09'
 			})
 		).toBe('saved');
+	});
+});
+
+/** A member's client with these photos: each full file is `full` bytes, each small one 1. */
+function gallery(ids: string[], full: number, missing: string[] = []) {
+	const downloads: string[] = [];
+	const supabase = {
+		from: () => ({
+			select: () => ({
+				eq: () =>
+					Promise.resolve({
+						data: ids.map((id) => ({ id, path: `${id}.jpg`, small_path: `${id}-small.jpg` })),
+						error: null
+					})
+			})
+		}),
+		storage: {
+			from: () => ({
+				download: (path: string) => {
+					downloads.push(path);
+					const size = path.endsWith('-small.jpg') ? 1 : full;
+					return Promise.resolve(
+						missing.includes(path)
+							? { data: null, error: { message: 'gone' } }
+							: { data: new Blob([new Uint8Array(size)]), error: null }
+					);
+				}
+			})
+		}
+	};
+	return { supabase: supabase as unknown as Client, downloads };
+}
+
+describe('loadReportPhotos', () => {
+	const ids = Array.from({ length: 14 }, (_, i) => `p${i}`);
+
+	it('fetches the full photos while they fit', async () => {
+		const { supabase, downloads } = gallery(ids, 10);
+		const photos = await loadReportPhotos(supabase, 'l', ids, 1000);
+		expect(photos?.small).toBe(false);
+		expect(photos?.files.size).toBe(14);
+		expect(downloads).toHaveLength(14);
+	});
+
+	it('takes the small ones instead when the full ones are too large', async () => {
+		const { supabase, downloads } = gallery(ids, 100);
+		const photos = await loadReportPhotos(supabase, 'l', ids, 500);
+		expect(photos?.small).toBe(true);
+		expect(photos?.files.get('p0')).toHaveLength(1);
+		// It stops fetching full photos once they are over.
+		expect(downloads.filter((path) => !path.endsWith('-small.jpg'))).toHaveLength(6);
+	});
+
+	it('makes no report with a photo missing', async () => {
+		const { supabase } = gallery(ids, 10, ['p3.jpg']);
+		expect(await loadReportPhotos(supabase, 'l', ids, 1000)).toBeNull();
 	});
 });
