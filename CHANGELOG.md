@@ -6,7 +6,7 @@ Datumen är dagen funktionen kom till main.
 
 ## 2026-12-23 — Improved — Tydligare lista och ångra status
 
-Hittar en sökning inget säger listan nu om det finns bostäder utanför dina gränser, eller som inte uppger det du sökte på, och visar dem med ett tryck.
+Hittar en sökning inget säger listan nu om bostäder utanför dina gränser matchar, och visar dem med ett tryck.
 
 Ändrar du status på en bostad i listan kan du ångra direkt. Varje bostad tar mindre plats med poängen överst, och Varför? börjar med vad som drar poängen upp och ner.
 
