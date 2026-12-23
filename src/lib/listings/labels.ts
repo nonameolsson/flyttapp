@@ -1,5 +1,6 @@
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
+import type { Letting } from '#lib/letting.ts';
 import type { Factor } from '#lib/scoring.ts';
 import type {
 	ContractType,
@@ -43,6 +44,13 @@ export const contractLabel: Record<ContractType, () => string> = {
 	first_hand: () => m.listing_contract_first_hand(),
 	second_hand: () => m.listing_contract_second_hand(),
 	unknown: () => m.listing_contract_unknown()
+};
+
+/** How a home is let, in the few words a key tag holds (spec 7.2). */
+export const lettingShort: Record<Letting, () => string> = {
+	queue: () => m.letting_short_queue(),
+	second_hand: () => m.listing_contract_second_hand(),
+	unknown: () => m.letting_short_unknown()
 };
 
 export const sourceLabel: Record<ListingSourceName, () => string> = {

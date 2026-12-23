@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-23 — Added — Hur bostaden hyrs ut
+
+Varje bostad visar nu om den går efter kötid, hyrs ut i andra hand eller om det inte är känt.
+
+Etiketten i flödet säger det kort, och på bostadens sida förklarar raden Hur den hyrs ut vad det betyder. För Simrishamns Bostäder, MKB och Stångåstaden finns en länk till köns regler. För andra hyresvärdar säger appen att den inte vet, och gissar aldrig från annonstexten. Poängen ändras inte.
+
+Spec: 7.2, 7.10, 5.
+
 ## 2026-12-22 — Improved — Fler bostäder på kartan
 
 En bostad som kommer utan läge, oftast från Boio eller Stångåstaden, får nu ett läge som uppskattas från adressen.
