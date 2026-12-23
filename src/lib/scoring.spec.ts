@@ -200,6 +200,12 @@ describe('scoreListing', () => {
 		const far = listing({ available_from: '2027-12-01' });
 		expect(factor(scoreListing(far, target, [SIMRISHAMN], NOW), 'move_in').value).toBe(0);
 	});
+
+	it('counts a passed move-in date as today', () => {
+		const passed = { ...prefs, target_move_in: '2026-01-01' };
+		const free = listing({ available_from: '2026-02-01' });
+		expect(factor(scoreListing(free, passed, [SIMRISHAMN], NOW), 'move_in').value).toBe(1);
+	});
 });
 
 describe('distanceKm', () => {

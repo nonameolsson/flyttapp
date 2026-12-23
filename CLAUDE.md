@@ -187,6 +187,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   second-hand homes (`secondHandRuledOut()`), which also leaves them out of the
   digest. Whoever loads listings to score needs `contract_type` and
   `available_to`, `pending_alerts()` and `pending_digests()` included.
+- `src/lib/listings/feed.ts`: the feed's rules (spec 7.2): what counts as new,
+  the order (homes that ended last, `hasEnded()`, also in `sortItems()`), the stamp,
+  when a tag names the last application day (`closing()`) and the filters in the URL.
+  The feed page builds 30 homes at a time (`buildMore()`), so a home may not be in
+  the page yet; an action that removes what had focus calls `keepPlace()`.
 - `src/lib/alerts.ts`: which listings alert whom, quiet hours and the
   notification text (spec 7.4); `src/lib/server/alerts.ts` and `push.ts` send
   them. `src/lib/digest.ts` is the daily digest (issue #54, per member under
@@ -505,6 +510,19 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   sent with `confirmed()`: `use:enhance` ignores a prevented submit event.
   A form that waits for the server uses `kept()`, so a request without an
   answer (no reception) keeps the page and what was typed.
+- `src/lib/typed-number.ts`: reads a number as people type it ("11.000 kr",
+  "10 km"); use it for every typed amount instead of a regex of its own.
+- `src/lib/autosave/slip-size.ts`: put `{@attach slipSize}` on every `.save-bar`
+  slip. It keeps a field in focus clear of the slip and stops one that would
+  cover more than a third of the screen from floating.
+- `src/lib/autosave/leaving.ts`: `saveOnLeaving()` for a page with an autosaving
+  form, so leaving it never loses a change: what is typed is sent, a wrong field
+  is asked about, and a save that fails afterwards is said in the failure slip.
+  Sökning > Önskemål and Notiser use it.
+- `src/lib/wishes/wishes.ts`: what Sökning > Önskemål works out in the browser:
+  the ranges that are held back together (`pairOf()`) and how many homes the
+  limits leave and which hides the most (`countShown()`, by `scoreListing()` and `autoHidden()`, so a new
+  hard filter counts there too when its columns are in `loadCounted()`).
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
   .ics) and display labels.
@@ -515,6 +533,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   Go to a fold from elsewhere with its `show()`, never `scrollIntoView()` right
   after opening it. A home applied for when the page opens shows its application
   before the home (`applicationFirst`).
+  `score-reasons.ts` picks what raises and lowers a score, for the sentence above
+  the feed's breakdown. A status changed on a tag goes through `changeStatus()` in
+  `listing-changes.ts`, whose `onchanged` gives the slip what its undo needs.
   `factor-detail.ts` writes the listing page's score lines (the home's value
   beside the member's wish). The status history is append-only except for
   `undo_listing_status()`, behind the listing page's undo slip.

@@ -24,9 +24,41 @@ Spec: 7.2, 7.10, 5.
 
 Du kan nu välja bort bostäder i andrahand, helt eller när uthyrningen är för kort för dig.
 
-Under Sökning > Önskemål svarar du Ja, alla, Nej eller Bara om minst ett visst antal månader. En bostad som valet utesluter visas inte i din lista och ger dig varken notis eller plats i sammanfattningen, medan den andra i hushållet har sitt eget val. Bostäder ni har sparat ligger kvar. En annons som inte anger kontraktstyp, eller inget slutdatum, räknas alltid. Listan visar hur länge en andrahandsbostad hyrs ut, eller att slutdatumet saknas.
+Under Sökning > Önskemål svarar du Ja, alla, Nej eller Bara om minst ett visst antal månader. En bostad som valet utesluter visas inte i din lista och ger dig varken notis eller plats i sammanfattningen, medan den andra i hushållet har sitt eget val. Bostäder ni har sparat ligger kvar. En annons som inte anger kontraktstyp, eller inget slutdatum, räknas alltid. Listan och bostadens sida visar när en andrahandsbostad hyrs ut och hur många månader det är, eller att slutdatumet saknas.
 
 Spec: 6, 7.4. PR: #271. Page: /search.
+
+## 2026-12-23 — Improved — Tydligare lista och ångra status
+
+Hittar en sökning inget säger listan nu om bostäder utanför dina gränser matchar, och visar dem med ett tryck.
+
+Ändrar du status på en bostad i listan kan du ångra direkt. Varje bostad tar mindre plats med poängen överst, och Varför? börjar med vad som drar poängen upp och ner.
+
+Under Sparade hoppar du direkt till visningar, ansökta och de ni inte har sökt än.
+
+Spec: 7.2, 7.3. Page: /.
+
+## 2026-12-23 — Improved — Se vilka bostäder som är bråttom
+
+I listan står det nu Sök senast i morgon, eller hur många dagar det är kvar, när sista ansökningsdagen är inom en vecka.
+
+Ligger dagen längre fram står den på raden med datum. Bostäder där det blev nej hamnar sist i listan, och Bra matchning står bara på nya bostäder när de bästa visas först.
+
+Filtren ligger överst under Filter och vikter, och siffran på knappen visar hur många filter som är på. Stavar du en gata eller ort med en bokstav fel i sökningen hittar appen den ändå.
+
+Hela bostaden får plats även med stor text, långa listor startar snabbare, och på en dator går snabbtangenterna att stänga av.
+
+Spec: 7.2. Page: /.
+
+## 2026-12-23 — Improved — Tydligare önskemål
+
+Under Sökning > Önskemål står det nu vid varje gräns vad den gör, och hur många av era bostäder som visas med dina gränser.
+
+Är ett fält fel sparas de andra ändå, och lämnar du sidan mitt i en ändring sparas den. Lägsta hyra heter nu Bra hyra: upp till den får en bostad full poäng för priset. Har inflyttningsdatumet passerat räknas det som så snart som möjligt.
+
+Du kan skriva 11.000, 11 000 kr, 10 km eller 10 %, även när du fyller i Ekonomi. Förslaget från Beskriv med egna ord visar vad som ändras, från vad till vad, och går att ångra.
+
+Spec: 7.1, 7.2. Page: /search.
 
 ## 2026-12-23 — Fixed — Knapparna täcker inte längre bostadens sida
 

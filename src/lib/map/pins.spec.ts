@@ -47,6 +47,7 @@ function item(
 			rent_sek: 9000,
 			available_from: null,
 			available_to: null,
+			closes_at: null,
 			first_seen_at: '2026-12-01T10:00:00Z',
 			balcony: null,
 			garden: null,
