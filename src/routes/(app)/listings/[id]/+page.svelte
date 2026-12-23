@@ -17,7 +17,10 @@
 		formatShortDate,
 		formatShortDateTime,
 		letPeriod,
+		daysUntil,
+		distanceText,
 		formatUntil,
+		letMonths,
 		listingName,
 		sourceText,
 		statusLabel,
@@ -27,8 +30,12 @@
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { commuteText, factorDetail, longestStops } from '#lib/listings/factor-detail.ts';
-	import { costAnswer, factsText, openingText, rulesInText } from '#lib/listings/facts.ts';
+	import { costAnswer, descriptionAnswer, factsText, rulesInText } from '#lib/listings/facts.ts';
 	import { textLanguage } from '#lib/listings/language.ts';
+	import { keyboardPick } from '#lib/listings/keyboard-pick.ts';
+	import { ownQuestions } from '#lib/listings/questions.ts';
+	import type { ShownSummary } from '#lib/listings/summary.ts';
+	import type { Question } from '#lib/messages.ts';
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import PhotoViewer from '#lib/listings/PhotoViewer.svelte';
 	import { glow } from '#lib/theme/glow.svelte.ts';
@@ -39,7 +46,7 @@
 		parseStatusForm,
 		STATUS_ENDINGS,
 		STATUS_STEPS,
-		stepIndex
+		stepsTaken
 	} from '#lib/listings/status.ts';
 	import {
 		lastDayChanges,
@@ -52,6 +59,7 @@
 	} from '#lib/listings/listing-changes.ts';
 	import { changeText, earlierRent, recentChange } from '#lib/home-changes.ts';
 	import { ratingChanges } from '#lib/listings/rating-changes.ts';
+	import StatusChoices from '#lib/listings/StatusChoices.svelte';
 	import MoveSlip from '#lib/move-plan/MoveSlip.svelte';
 	import {
 		addNote,
@@ -80,6 +88,7 @@
 	import { itemLabel } from '#lib/viewing.ts';
 	import ViewingFindings from './ViewingFindings.svelte';
 	import ReplyReader from './ReplyReader.svelte';
+	import Questions from './Questions.svelte';
 	import SummaryNote from './SummaryNote.svelte';
 	import Fold from './Fold.svelte';
 	import CostAdjust from './CostAdjust.svelte';
@@ -130,7 +139,9 @@
 			// One kept by an earlier version of the app has another shape.
 			if (!kept?.folds) return;
 			fromNotifications = kept.fromNotifications;
-			Object.assign(folds, kept.folds);
+			// A row opened before the page had woken up stays open too.
+			for (const [name, open] of Object.entries(kept.folds))
+				if (open) folds[name as keyof typeof folds] = true;
 		}
 	};
 
@@ -162,14 +173,13 @@
 	);
 	/** The language the listing is written in, which is not always the app's. */
 	let listingLang = $derived(textLanguage(listing.description ?? ''));
-	/** Set once the member took the one-tap application PDF, so the message can say it is attached. */
-	let pdfTaken = $state(false);
 	// The message fold starts closed (spec 7.6): the tag's write button opens
 	// it, as do a failed save and coming back to text written before the app
 	// reloaded.
 	let messageOpen = $state(false);
 	type FoldHandle = { unfold: () => Promise<void>; show: (field?: string) => Promise<void> };
 	let messageFold = $state<FoldHandle>();
+	let composer = $state<{ ask: (questions: Question[]) => void }>();
 	let replyFold = $state<FoldHandle>();
 	let costFold = $state<FoldHandle>();
 	let landlordFold = $state<FoldHandle>();
@@ -182,9 +192,19 @@
 	let notesFold = $state<FoldHandle>();
 	let replyOpen = $state(untrack(() => current.status?.status === 'applied'));
 	let statusSteps = $state<HTMLFieldSetElement>();
-	function changeStatus() {
+	/** Every status, unfolded on the tag itself as on the feed. */
+	let choosingStatus = $state(false);
+	function chooseStatus() {
 		// Save turned into this button under the finger.
 		if (sameTap()) return;
+		choosingStatus = !choosingStatus;
+		if (choosingStatus)
+			void tick().then(() =>
+				document.getElementById('tag-status')?.scrollIntoView({ block: 'nearest' })
+			);
+	}
+	/** From further down the page: to the steps, which are closer than the tag. */
+	function changeStatus() {
 		statusSteps?.scrollIntoView({ block: 'center' });
 		focusStatus();
 	}
@@ -201,6 +221,23 @@
 			event.preventDefault();
 			void fold.show();
 		};
+	}
+	/** The button that took the member down the page, and to where, for the way back. */
+	let cameFrom = $state.raw<{ button: Element | null; to: 'letter' | 'reply' } | null>(null);
+	function goBack() {
+		// The bar at the bottom goes away once its place is reached: then the tag's own button.
+		const from = cameFrom?.button?.isConnected
+			? (cameFrom.button as HTMLElement)
+			: tagActions?.querySelector<HTMLElement>('.write-button');
+		cameFrom = null;
+		from?.scrollIntoView({ block: 'center' });
+		from?.focus({ preventScroll: true });
+	}
+	/** Puts questions in the letter and goes there, to the line that can take them back. */
+	function askLandlord(questions: Question[]) {
+		cameFrom = { button: document.activeElement, to: 'letter' };
+		composer?.ask(questions);
+		void messageFold?.show('.text-undo');
 	}
 	/** Opens Facts at the list of what the source changed. */
 	async function toChanges(event: MouseEvent) {
@@ -245,11 +282,16 @@
 		const trips =
 			mode &&
 			commuteText(
-				timed.map((row) => ({ name: row.place.name, minutes: row.minutes[mode] })),
-				mode,
-				2
+				// Without "and 2 more": beside the tag's own that would be counted twice.
+				longestStops(
+					timed.map((row) => ({ name: row.place.name, minutes: row.minutes[mode] })),
+					2
+				),
+				mode
 			);
-		return trips || m.travel_to({ places: rows.map((row) => row.place.name).join(', ') });
+		if (!trips) return m.travel_to({ places: rows.map((row) => row.place.name).join(', ') });
+		// The tag has the longest trips, so a short one here is not the whole answer.
+		return onTag.length > 0 ? m.travel_more({ trips }) : trips;
 	});
 	let result = $derived(
 		scoreListing(
@@ -312,6 +354,12 @@
 	/** Saving from the photo viewer: failed when it was shown and then taken back. */
 	let photoSave = $state<'idle' | 'failed' | 'saved' | 'hidden'>('idle');
 
+	/** Reached with the keyboard, a photo at the edge comes in whole. */
+	function wholePhoto({ currentTarget: photo }: { currentTarget: HTMLElement }) {
+		if (photo.matches(':focus-visible'))
+			photo.scrollIntoView({ block: 'nearest', inline: 'start' });
+	}
+
 	function openPhotos(at: number) {
 		photosOpen = true;
 		photoViewer?.open(at);
@@ -352,6 +400,14 @@
 	);
 	let postedAt = $derived(firstPosted ?? listing.first_seen_at);
 	let timeZone = $derived(data.preferences.time_zone);
+	/** A let that ends, which can rule a home out. A second-hand one says its end by itself. */
+	let limited = $derived.by(() => {
+		const { available_from: from, available_to: to, contract_type: contract } = listing;
+		if (!to || contract === 'second_hand') return null;
+		const months = letMonths(from, to);
+		const date = shortDate(to);
+		return months === 1 ? m.listing_let_month({ date }) : m.listing_let_months({ months, date });
+	});
 	/** Type, contract and from when. An unknown contract is said: it decides for many. */
 	let kind = $derived(
 		[
@@ -406,6 +462,34 @@
 		data.incomeRatio === null ? null : m.income_ratio({ times: formatNumber(data.incomeRatio) })
 	);
 
+	/** On the tag: short, and honest about an income that is missing. */
+	let incomeOnTag = $derived.by(() => {
+		if (data.incomeRatio === null) return null;
+		const times = formatNumber(data.incomeRatio);
+		return data.incomeStanding.state === 'partial'
+			? m.income_ratio_tag_partial({ times })
+			: m.income_ratio_tag({ times });
+	});
+	/** The row about income: the landlord's rule when it is known, else how yours stands. */
+	let landlordAnswer = $derived(
+		data.landlordNote?.answer ??
+			incomeOnTag ??
+			(data.incomeStanding.state === 'missing'
+				? `${m.income_ratio_fill_in()}. ${m.income_ratio_missing()}`
+				: m.landlord_asks_unknown())
+	);
+	const incomeQuestion: Question = {
+		sv: m.landlord_income_question({}, { locale: 'sv' }),
+		en: m.landlord_income_question({}, { locale: 'en' })
+	};
+	let moveInAnswer = $derived.by(() => {
+		if (!moveIn) return m.move_in_no_rent();
+		const total = formatAmount(moveIn.total);
+		if (moveIn.incomplete) return m.move_in_answer_at_least({ total });
+		return moveIn.refundable > 0
+			? m.move_in_answer_deposit({ total, deposit: formatAmount(moveIn.refundable) })
+			: m.move_in_answer({ total });
+	});
 	// The rent beside that of similar homes (spec 7.2), for a home that can be compared.
 	let compared = $derived(data.rentComparison);
 	let comparisonAnswer = $derived.by(() => {
@@ -528,12 +612,15 @@
 			{ label: m.listing_field_furnished(), value: yesNo(listing.furnished) },
 			{ label: m.listing_field_balcony(), value: yesNo(listing.balcony) },
 			{ label: m.listing_field_garden(), value: yesNo(listing.garden) },
+			{
+				label: m.finances_pets(),
+				value: told.pets === 'agreed' ? m.pets_agreed() : yesNo(told.pets)
+			},
 			{ label: m.listing_field_build_year(), value: listing.build_year }
 		];
 		// Not missed when they are not there.
 		if (listing.renovation_year)
 			rows.push({ label: m.listing_field_renovation_year(), value: listing.renovation_year });
-		if (told.pets !== null) rows.push({ label: m.finances_pets(), value: yesNo(told.pets) });
 		if (told.smoking !== null)
 			rows.push({ label: m.finances_smoking(), value: yesNo(told.smoking) });
 		if (listing.closes_at)
@@ -541,7 +628,7 @@
 		if (result.distanceKm !== null)
 			rows.push({
 				label: m.listing_field_distance(),
-				value: m.listing_distance({ km: formatNumber(result.distanceKm) })
+				value: distanceText(result.distanceKm)
 			});
 		rows.push({
 			label: firstPosted ? m.listing_field_posted() : m.listing_field_first_seen(),
@@ -566,11 +653,26 @@
 		return formatDay(value, timeZone);
 	}
 	let closesIn = $derived(listing.closes_at ? formatUntil(listing.closes_at, timeZone) : null);
+	/** Three days or less to apply. */
+	let closesSoon = $derived(
+		listing.closes_at !== null && daysUntil(listing.closes_at, timeZone) <= 3
+	);
 	let ended = $derived(
 		current.status?.status === 'rejected' || current.status?.status === 'declined'
 	);
 	let status = $derived<ListingStatusName>(current.status?.status ?? 'new');
 	let applying = $derived(status === 'new' || status === 'saved');
+	/** Worth asking until they have applied, when the landlord's rules are not known. */
+	let askIncome = $derived(!data.landlordNote);
+	/** What the ad leaves out, to ask before applying; not what the AI already asks. */
+	const ownAsks = (flags: ShownSummary['flags'] = []) =>
+		applying
+			? ownQuestions(
+					{ ...listing, pets: told.pets },
+					{ hasPets: data.hasPets, askIncome },
+					flags.map((flag) => flag.ask)
+				)
+			: [];
 	/** How well it fits is settled once they have applied. */
 	let tagStamp = $derived(applying ? stamp : null);
 	/** You saved it: the stamp stands where the button was, so the tag keeps its height. */
@@ -585,9 +687,14 @@
 					: 'write'
 				: null
 	);
+	function toLetter() {
+		cameFrom = { button: document.activeElement, to: 'letter' };
+		void messageFold?.show();
+	}
 	function toMainStep() {
-		if (mainStep === 'reply') void replyFold?.show('#reply-text');
-		else void messageFold?.show();
+		if (mainStep !== 'reply') return toLetter();
+		cameFrom = { button: document.activeElement, to: 'reply' };
+		void replyFold?.show('#reply-text');
 	}
 	/** Applied for when the page opened: what comes next stands above the home. It stays put
 	    while the page is open, so a status picked further down does not move from under the finger. */
@@ -595,11 +702,19 @@
 		void listingId;
 		return untrack(() => !applying);
 	});
+	/** Signed when the page opened: no reply is waited for. */
+	let signedFirst = $derived.by(() => {
+		void listingId;
+		return untrack(() => status === 'signed');
+	});
 
 	// The status saves as soon as it is picked, and follows the stored status when
 	// it changes elsewhere (such as "Did you send it?" in the message composer).
 	let selectedStatus = $derived<ListingStatusName>(current.status?.status ?? 'new');
+	let taken = $derived(stepsTaken(selectedStatus, current.history));
 	const statusSave = new Autosave({ refresh: false });
+	/** Reached with the arrow keys, and not saved until Enter or the next field. */
+	let pickWaits = $state(false);
 
 	// What was just done to the listing, in a slip at the bottom of the screen
 	// with its undo, as on the feed (spec 7.3).
@@ -627,38 +742,46 @@
 	$effect(() => {
 		void listingId;
 		notice = null;
+		cameFrom = null;
+		choosingStatus = false;
 	});
 
 	let tagActions = $state<HTMLDivElement>();
 
 	// On a phone the tag's two main actions stay in reach while the household has
 	// not applied, when it is a matter of being quick: a bar on the tabs
-	// holds them while the tag's own are scrolled away, or not yet wholly above
-	// the tabs on a small screen, until the household's own application, which
-	// has them itself, comes into view.
+	// holds them while the tag's own are off the screen, until the household's own
+	// application, which has them itself, comes into view. It never lies over the
+	// rent, the rooms and the size: on a very low screen it waits for a scroll.
 	let application = $state<HTMLElement>();
+	let factBoxes = $state<HTMLElement>();
 	let actionsAway = $state(false);
+	let factsClear = $state(false);
 	let applicationShown = $state(false);
 	let dock = $state<HTMLDivElement>();
 	$effect(() => {
-		if (!tagActions || !application) return;
+		if (!tagActions || !application || !factBoxes) return;
 		// What the bars cover at the top and the bottom; a phone's own bar makes the tabs taller.
 		const tabs = document.querySelector<HTMLElement>('.tab-bar')?.offsetHeight ?? 0;
 		const actions = new IntersectionObserver(
-			([{ isIntersecting, intersectionRatio, boundingClientRect, rootBounds }]) => {
-				const below = boundingClientRect.bottom > (rootBounds?.bottom ?? Infinity);
-				actionsAway = !isIntersecting || (below && intersectionRatio < 0.98);
-			},
-			{ rootMargin: `-52px 0px -${tabs}px`, threshold: [0, 0.98, 1] }
+			([{ intersectionRatio }]) => (actionsAway = intersectionRatio < 0.9),
+			{ rootMargin: `-52px 0px -${tabs}px`, threshold: [0, 0.9] }
+		);
+		// Everything above the bar counts as clear, also when it is scrolled past in one jump.
+		const facts = new IntersectionObserver(
+			([{ intersectionRatio }]) => (factsClear = intersectionRatio >= 0.99),
+			{ rootMargin: `100000px 0px -${tabs + 57}px`, threshold: [0, 0.99] }
 		);
 		const own = new IntersectionObserver(
 			([{ isIntersecting }]) => (applicationShown = isIntersecting),
 			{ rootMargin: `-52px 0px -${tabs + 56}px` }
 		);
 		actions.observe(tagActions);
+		facts.observe(factBoxes);
 		own.observe(application);
 		return () => {
 			actions.disconnect();
+			facts.disconnect();
 			own.disconnect();
 		};
 	});
@@ -964,6 +1087,27 @@
 	<title>{listingName(listing)} · {m.app_name()}</title>
 </svelte:head>
 
+{#snippet questions(flags?: ShownSummary['flags'])}
+	<Questions
+		{flags}
+		own={ownAsks(flags)}
+		{listingLang}
+		bind:open={folds.questions}
+		onask={ended || status === 'signed' ? null : askLandlord}
+	/>
+{/snippet}
+
+{#snippet wayBack(here: 'letter' | 'reply')}
+	{#if cameFrom?.to === here}
+		<p class="way-back">
+			<button type="button" class="link" onclick={goBack}>
+				<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 11V1.5M2 5.5l4-4 4 4" /></svg>
+				{m.listing_back_to_home()}
+			</button>
+		</p>
+	{/if}
+{/snippet}
+
 {#snippet letter()}
 	<Fold
 		title={m.message_title()}
@@ -971,8 +1115,11 @@
 		bind:open={messageOpen}
 		bind:this={messageFold}
 	>
+		{@render wayBack('letter')}
 		{#key listing.id}
 			<MessageComposer
+				bind:this={composer}
+				{timeZone}
 				listingId={listing.id}
 				onresume={() => (messageOpen = true)}
 				context={{
@@ -982,7 +1129,6 @@
 				}}
 				templates={data.templates}
 				links={data.links}
-				{pdfTaken}
 				draft={data.draft}
 				status={current.status?.status ?? null}
 				sources={listing.sources}
@@ -995,28 +1141,11 @@
 				onstatus={() => (notice = null)}
 			/>
 		{/key}
-		<!-- One tap: the household's default summary with this listing's rent and address (spec 7.5). -->
-		<div class="apply-part">
-			<a
-				class="button secondary"
-				href="{resolve('/(app)/finances/summary.pdf')}?listing={listing.id}"
-				download
-				onclick={() => (pdfTaken = true)}
-			>
-				{m.application_pdf()}
-			</a>
-			<p class="muted small">
-				{m.application_pdf_hint()}
-				<a class="tap" href={resolve('/(app)/finances/summary')}>
-					{m.application_pdf_change()}
-				</a>
-			</p>
-		</div>
 	</Fold>
 {/snippet}
 
 {#snippet reply()}
-	{#if data.replyAvailable && status !== 'new'}
+	{#if data.replyAvailable && status !== 'new' && !(signedFirst && status === 'signed')}
 		<!-- Starts open while the household waits for an answer, or has a reply half done. -->
 		<Fold
 			class="reply-part"
@@ -1025,6 +1154,7 @@
 			bind:open={replyOpen}
 			bind:this={replyFold}
 		>
+			{@render wayBack('reply')}
 			{#key listing.id}
 				<ReplyReader
 					listingId={listing.id}
@@ -1115,6 +1245,18 @@
 	</Fold>
 {/snippet}
 
+{#snippet endings()}
+	<div class="endings">
+		<span class="endings-label">{m.status_group_endings()}</span>
+		{#each STATUS_ENDINGS as ending (ending)}
+			<label class="step">
+				<input type="radio" name="status" value={ending} bind:group={selectedStatus} />
+				<span>{statusLabel[ending]()}</span>
+			</label>
+		{/each}
+	</div>
+{/snippet}
+
 {#snippet yourApplication()}
 	<section class="group application" aria-labelledby="application-title" bind:this={application}>
 		<h2 id="application-title">{m.listing_group_application()}</h2>
@@ -1138,11 +1280,25 @@
 					{@attach statusSave.form}
 					class="status-form"
 				>
-					<fieldset class="status-steps" bind:this={statusSteps}>
-						<legend class="visually-hidden">{m.status_current()}</legend>
+					<fieldset
+						class="status-steps"
+						bind:this={statusSteps}
+						aria-describedby={selectedStatus === 'new' ? 'status-steps-hint' : undefined}
+						{@attach keyboardPick(
+							() => statusSave.save(),
+							(waits) => (pickWaits = waits)
+						)}
+					>
+						<!-- Said until they have used it once: five circles look like a picture of progress. -->
+						<legend class={selectedStatus === 'new' ? 'steps-ask' : 'visually-hidden'}>
+							{m.status_current()}
+						</legend>
+						{#if selectedStatus === 'new'}
+							<p class="muted small steps-hint" id="status-steps-hint">{m.status_steps_hint()}</p>
+						{/if}
 						<ol class="steps">
-							{#each STATUS_STEPS as step, i (step)}
-								<li class:done={i < stepIndex(selectedStatus)}>
+							{#each STATUS_STEPS as step (step)}
+								<li class:done={taken.has(step)}>
 									<label class="step">
 										<input type="radio" name="status" value={step} bind:group={selectedStatus} />
 										<span>{statusLabel[step]()}</span>
@@ -1151,16 +1307,14 @@
 							{/each}
 						</ol>
 						<!-- Nothing to end or take back before the first step. -->
-						{#if selectedStatus !== 'new'}
-							<div class="endings">
-								<span class="endings-label">{m.status_group_endings()}</span>
-								{#each STATUS_ENDINGS as ending (ending)}
-									<label class="step">
-										<input type="radio" name="status" value={ending} bind:group={selectedStatus} />
-										<span>{statusLabel[ending]()}</span>
-									</label>
-								{/each}
-							</div>
+						{#if selectedStatus === 'signed'}
+							<!-- There if it falls through, and quiet beside the good news. -->
+							<details class="signed-endings">
+								<summary>{m.status_endings_signed()}</summary>
+								{@render endings()}
+							</details>
+						{:else if selectedStatus !== 'new'}
+							{@render endings()}
 						{/if}
 						{#if selectedStatus === 'saved'}
 							<!-- Not an ending: it only takes the home off the list. -->
@@ -1170,6 +1324,11 @@
 							</label>
 						{/if}
 					</fieldset>
+					<p class="small enter-saves" role="status">
+						{#if pickWaits}
+							{m.status_enter_saves({ status: statusLabel[selectedStatus]().toLowerCase() })}
+						{/if}
+					</p>
 					{#if selectedStatus === 'viewing_booked'}
 						<label>
 							{m.status_viewing_at()}
@@ -1178,6 +1337,7 @@
 								type="datetime-local"
 								name="viewing_at"
 								data-autosave="off"
+								aria-describedby={storedViewing ? undefined : 'viewing-time-hint'}
 								defaultValue={storedViewing}
 								onblur={(event) => {
 									if (event.currentTarget.value !== event.currentTarget.defaultValue)
@@ -1185,6 +1345,9 @@
 								}}
 							/>
 						</label>
+						{#if !storedViewing}
+							<p class="small time-hint" id="viewing-time-hint">{m.status_viewing_hint()}</p>
+						{/if}
 					{/if}
 					<noscript><button type="submit">{m.status_save()}</button></noscript>
 					{#if form?.statusSaved}<p class="success" role="status">{m.status_saved_ok()}</p>{/if}
@@ -1192,20 +1355,16 @@
 				</form>
 
 				{#if current.status?.status === 'viewing_booked' && current.status.viewing_at}
-					<p class="small">
-						<a
-							class="tap"
-							href={resolve('/(app)/listings/[id]/viewing.ics', { id: listing.id })}
-							download
-						>
+					<p class="small status-link">
+						<a href={resolve('/(app)/listings/[id]/viewing.ics', { id: listing.id })} download>
 							{m.status_download_ics()}
 						</a>
 					</p>
 				{/if}
 				{#if visiting}
 					<!-- Prepared before the viewing, used during it (spec 7.15). -->
-					<p class="small">
-						<a class="tap" href={resolve('/(app)/listings/[id]/viewing', { id: listing.id })}>
+					<p class="small status-link">
+						<a href={resolve('/(app)/listings/[id]/viewing', { id: listing.id })}>
 							{m.viewing_link()}
 						</a>
 					</p>
@@ -1391,6 +1550,21 @@
 						bind:telling
 					/>
 				{/key}
+				{#if ratings.mine && status === 'viewing_booked' && !current.hidden}
+					<!-- What the rating is for: do they still want it? -->
+					<div class="going-on">
+						<h3>{m.going_on_title()}</h3>
+						<div class="going-on-actions">
+							<button type="button" class="secondary" onclick={() => toLetter()}>
+								{m.going_on_yes()}
+							</button>
+							<form method="POST" action="?/status" use:enhance={statusSubmit('tag')}>
+								<input type="hidden" name="status" value="declined" />
+								<button type="submit" class="link">{m.going_on_no()}</button>
+							</form>
+						</div>
+					</div>
+				{/if}
 			</div>
 		</section>
 	{/if}
@@ -1403,6 +1577,7 @@
 					class="photo"
 					aria-label={m.listing_photo_open({ n: i + 1, total: listing.images.length })}
 					onclick={() => openPhotos(i)}
+					onfocus={wholePhoto}
 				>
 					<ListingPhoto src={image} first={i === 0} />
 					{#if i === 0}
@@ -1551,7 +1726,9 @@
 										? m.status_viewing_on({
 												date: formatShortDateTime(current.status.viewing_at, timeZone)
 											})
-										: statusLabel[current.status.status]()}
+										: current.status.status === 'viewing_booked'
+											? m.status_viewing_no_time()
+											: statusLabel[current.status.status]()}
 								</span>
 								{#if current.status.changed_by !== data.userId}
 									<span class="muted small">
@@ -1575,7 +1752,7 @@
 						{/if}
 					</div>
 				{/if}
-				<dl class="fact-boxes">
+				<dl class="fact-boxes" bind:this={factBoxes}>
 					{#each [{ label: m.listing_box_rent(), value: listing.rent_sek }, { label: m.listing_field_rooms(), value: listing.rooms }, { label: m.listing_box_size(), value: listing.size_m2 }] as box (box.label)}
 						<div class:missing={box.value === null}>
 							<dt class="box-label">{box.label}</dt>
@@ -1585,79 +1762,96 @@
 						</div>
 					{/each}
 				</dl>
-				{#if rentBefore}
-					{@const rent = unbroken(formatAmount(rentBefore.from))}
-					{@render changeNote(
-						rentBefore.at,
-						rentBefore.since === rentBefore.at
-							? m.listing_rent_was({ rent })
-							: m.listing_rent_was_until({ rent, date: shortDate(rentBefore.since) })
-					)}
-				{/if}
-				{#if cost || incomeText}
-					<p class="coupon-cost">
-						{#if cost}
-							<a class="tap" href="#money" onclick={toFold(costFold)}>
-								{cost.incomplete
-									? m.cost_card_total_at_least({ total: formatNumber(cost.total) })
-									: m.cost_card_total({ total: formatNumber(cost.total) })}
-							</a>
+				<!-- When and what: the days that decide, then the contract. -->
+				<div class="tag-group">
+					{#if listing.closes_at && applying}
+						<!-- The one date that costs them the home: first, and stamped on its last days. -->
+						<p class="coupon-meta closes">
+							{#if closesIn && closesSoon}
+								{m.listing_closes({ date: shortDate(listing.closes_at) })}
+								<span class="stamp">{closesIn}</span>
+							{:else if closesIn}
+								{m.listing_closes_in({ date: shortDate(listing.closes_at), when: closesIn })}
+							{:else}
+								{m.listing_closes({ date: shortDate(listing.closes_at) })}
+							{/if}
+						</p>
+						{#if closesMoved}
+							{@render changeNote(
+								closesMoved.changed_at,
+								m.listing_closes_moved({ before: shortDate(closesMoved.old_value) })
+							)}
 						{/if}
-						{#if incomeText}
-							<a class="tap" href="#landlord" onclick={toFold(landlordFold)}>
-								{incomeText}<span class="visually-hidden">{m.income_ratio_to_landlord()}</span>
+					{/if}
+					{#if limited}<p class="coupon-meta limited">{limited}</p>{/if}
+					<!-- First- or second-hand decides whether many read on at all. -->
+					<p class="coupon-meta kind">
+						{#each kind as part, i (part)}{i > 0 ? ' ' : ''}<span>
+								{i < kind.length - 1 ? `${part} ·` : part}
+							</span>{/each}
+					</p>
+					{#if outside}
+						<p class="coupon-meta" class:warning={!outside.kept}>
+							{#if !outside.kept}{m.listing_not_in_list()}{/if}
+							{outside.why}
+							{#if outside.kept}{m.listing_kept_saved()}{/if}
+							<a href="{resolve('/(app)/search')}#f-second_hand">
+								{m.listing_second_hand_change()}
 							</a>
-						{/if}
-					</p>
-				{/if}
-				{#if rentApart}
-					<p class="coupon-meta rent-apart">
-						<a href="#money" onclick={toFold(compareFold)}>{rentApart}</a>
-					</p>
-				{/if}
-				<!-- First- or second-hand decides whether many read on at all. -->
-				<p class="coupon-meta kind">
-					{#each kind as part, i (part)}{i > 0 ? ' ' : ''}<span>
-							{i < kind.length - 1 ? `${part} ·` : part}
-						</span>{/each}
-				</p>
-				{#if outside}
-					<p class="coupon-meta" class:warning={!outside.kept}>
-						{#if !outside.kept}{m.listing_not_in_list()}{/if}
-						{outside.why}
-						{#if outside.kept}{m.listing_kept_saved()}{/if}
-						<a href="{resolve('/(app)/search')}#f-second_hand">{m.listing_second_hand_change()}</a>
-					</p>
-				{:else if noEndDate}
-					<p class="coupon-meta">{m.listing_second_hand_no_end()}</p>
-				{/if}
-				{#if moveInMoved}
-					{@render changeNote(
-						moveInMoved.changed_at,
-						m.listing_move_in_moved({ before: shortDate(moveInMoved.old_value) })
-					)}
-				{/if}
-				{#if listing.closes_at && applying}
-					<p class="coupon-meta closes">
-						{closesIn
-							? m.listing_closes_in({ date: shortDate(listing.closes_at), when: closesIn })
-							: m.listing_closes({ date: shortDate(listing.closes_at) })}
-					</p>
-					{#if closesMoved}
+						</p>
+					{:else if noEndDate}
+						<p class="coupon-meta">{m.listing_second_hand_no_end()}</p>
+					{/if}
+					{#if moveInMoved}
 						{@render changeNote(
-							closesMoved.changed_at,
-							m.listing_closes_moved({ before: shortDate(closesMoved.old_value) })
+							moveInMoved.changed_at,
+							m.listing_move_in_moved({ before: shortDate(moveInMoved.old_value) })
 						)}
 					{/if}
-				{/if}
-				{#if returned && !listing.removed_at}
-					{@render changeNote(returned.changed_at, changeText(returned, getLocale(), timeZone))}
-				{/if}
-				{#if commuteLine}
-					<p class="coupon-meta">
-						<a class="tap" href="#travel" onclick={toFold(travelFold)}>{commuteLine}</a>
-					</p>
-				{/if}
+					{#if returned && !listing.removed_at}
+						{@render changeNote(returned.changed_at, changeText(returned, getLocale(), timeZone))}
+					{/if}
+				</div>
+				<!-- What it costs, in money and in time. -->
+				<div class="tag-group">
+					{#if rentBefore}
+						{@const rent = unbroken(formatAmount(rentBefore.from))}
+						{@render changeNote(
+							rentBefore.at,
+							rentBefore.since === rentBefore.at
+								? m.listing_rent_was({ rent })
+								: m.listing_rent_was_until({ rent, date: shortDate(rentBefore.since) })
+						)}
+					{/if}
+					{#if cost || incomeOnTag}
+						<p class="coupon-cost">
+							{#if cost}
+								<a class="tap" href="#money" onclick={toFold(costFold)}>
+									{cost.incomplete
+										? m.cost_card_total_at_least({ total: formatNumber(cost.total) })
+										: m.cost_card_total({ total: formatNumber(cost.total) })}
+								</a>
+							{/if}
+							{#if incomeOnTag}
+								<a class="tap income" href="#landlord" onclick={toFold(landlordFold)}>
+									{incomeOnTag}{#if data.landlordNote}<span class="visually-hidden">
+											{m.income_ratio_to_landlord()}
+										</span>{/if}
+								</a>
+							{/if}
+						</p>
+					{/if}
+					{#if rentApart}
+						<p class="coupon-meta rent-apart">
+							<a href="#money" onclick={toFold(compareFold)}>{rentApart}</a>
+						</p>
+					{/if}
+					{#if commuteLine}
+						<p class="coupon-meta commute">
+							<a href="#travel" onclick={toFold(travelFold)}>{commuteLine}</a>
+						</p>
+					{/if}
+				</div>
 				{#if scoreOpen}
 					<div id="score-breakdown" class="score-why">
 						<!-- What the stamp above rests on. -->
@@ -1690,6 +1884,7 @@
 								})}
 							</p>
 						{/if}
+						<p class="muted small">{m.listing_score_explained()}</p>
 						<ul class="breakdown">
 							{#each result.factors as factor (factor.factor)}
 								<li class:off={factor.unused}>
@@ -1745,7 +1940,6 @@
 								</li>
 							{/each}
 						</ul>
-						<p class="muted small">{m.listing_score_explained()}</p>
 						<!-- What the stamp, and the monthly cost mean, as on the feed. -->
 						{#if stamp === 'strong_match'}
 							<p class="muted small">
@@ -1784,7 +1978,9 @@
 								class:beside-stamp={savedByYou}
 								data-act="save"
 								aria-label={m.listing_change_status()}
-								onclick={changeStatus}
+								aria-expanded={choosingStatus}
+								aria-controls="tag-status"
+								onclick={chooseStatus}
 							>
 								<span class="whole">{m.listing_change_status()}</span>
 								<span class="short">{m.listing_change_short()}</span>
@@ -1811,6 +2007,20 @@
 							</button>
 						{/if}
 					</div>
+					{#if choosingStatus && status !== 'new'}
+						<div class="status-panel" id="tag-status">
+							{#key current.status}
+								<StatusChoices
+									id={listing.id}
+									name={listingName(listing)}
+									{status}
+									viewingAt={current.status?.viewing_at ?? null}
+									{timeZone}
+									submit={statusSubmit('tag', { onstart: () => (choosingStatus = false) })}
+								/>
+							{/key}
+						</div>
+					{/if}
 					{#if form?.hideError}
 						<p class="error" role="alert">{m.error_generic()}</p>
 					{/if}
@@ -1877,9 +2087,11 @@
 					<p class="part muted small" role="status">{m.summary_loading()}</p>
 				{/if}
 			{:then summary}
-				{#if summary}<SummaryNote {summary} {listingLang} bind:open={folds.questions} />{/if}
+				{#if summary}<SummaryNote {summary} />{/if}
+				{@render questions(summary?.flags)}
 			{:catch}
 				<!-- Without a summary the listing's own text leads. -->
+				{@render questions()}
 			{/await}
 			<Fold
 				title={m.listing_facts_title()}
@@ -1924,10 +2136,11 @@
 					<p class="description" lang={listingLang}>{listing.description}</p>
 				</div>
 			{:else if listing.description}
-				{#snippet opening()}
-					<span lang={listingLang}>{openingText(listing.description ?? '')}</span>
-				{/snippet}
-				<Fold title={m.listing_description_title()} answer={opening} bind:open={folds.text}>
+				<Fold
+					title={m.listing_description_title()}
+					answer={descriptionAnswer(listing.description, getLocale())}
+					bind:open={folds.text}
+				>
 					<p class="description" lang={listingLang}>{listing.description}</p>
 				</Fold>
 			{/if}
@@ -1941,7 +2154,7 @@
 				{#if mapUrl}
 					<p class="place-link">
 						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
-						<a class="tap" href={mapUrl} target="_blank" rel="noopener noreferrer">
+						<a href={mapUrl} target="_blank" rel="noopener noreferrer">
 							{m.listing_map_open()} ↗
 						</a>
 					</p>
@@ -1957,9 +2170,7 @@
 					title={m.listing_map_title()}
 					answer={[
 						listing.area,
-						result.distanceKm === null
-							? null
-							: m.listing_distance({ km: formatNumber(result.distanceKm) }),
+						result.distanceKm === null ? null : distanceText(result.distanceKm),
 						listing.position_looked_up ? m.listing_position_short() : null
 					]
 						.filter(Boolean)
@@ -2158,8 +2369,8 @@
 
 			<Fold
 				id="landlord"
-				title={m.landlord_asks_title()}
-				answer={data.landlordNote?.answer ?? m.landlord_asks_unknown()}
+				title={data.landlordNote ? m.landlord_asks_title() : m.landlord_income_title()}
+				answer={landlordAnswer}
 				bind:open={folds.landlord}
 				bind:this={landlordFold}
 			>
@@ -2167,22 +2378,11 @@
 					note={data.landlordNote}
 					{incomeText}
 					income={data.incomeStanding}
-					onwrite={() => void messageFold?.show()}
+					onask={() => askLandlord([incomeQuestion])}
 				/>
 			</Fold>
 
-			<Fold
-				title={m.move_in_title()}
-				answer={moveIn
-					? moveIn.refundable > 0
-						? m.move_in_answer_deposit({
-								total: formatAmount(moveIn.total),
-								deposit: formatAmount(moveIn.refundable)
-							})
-						: m.move_in_answer({ total: formatAmount(moveIn.total) })
-					: m.move_in_no_rent()}
-				bind:open={folds.moveIn}
-			>
+			<Fold title={m.move_in_title()} answer={moveInAnswer} bind:open={folds.moveIn}>
 				<div class="amounts">
 					{#if moveIn}
 						<p class="muted small">{m.move_in_intro()}</p>
@@ -2200,7 +2400,9 @@
 							</tbody>
 							<tfoot>
 								<tr>
-									<th scope="row">{m.move_in_total()}</th>
+									<th scope="row">
+										{moveIn.incomplete ? m.cost_total_at_least() : m.move_in_total()}
+									</th>
 									<td>{formatAmount(moveIn.total)}</td>
 								</tr>
 							</tfoot>
@@ -2276,7 +2478,7 @@
 	{/if}
 </div>
 
-{#if applying && actionsAway && !applicationShown && !photosOpen}
+{#if applying && actionsAway && factsClear && !applicationShown && !photosOpen}
 	<div class="listing-dock" bind:this={dock}>
 		{#if (current.status?.status ?? 'new') !== 'new'}
 			<button type="button" class="secondary" onclick={changeStatus}>
@@ -2322,6 +2524,10 @@
 		>
 			<button type="submit" class="link">{m.feed_undo()}</button>
 		</form>
+		{#if notice.kind === 'hidden'}
+			<!-- Nothing more to do with this one. -->
+			<a class="to-list" href={resolve('/(app)')}>{m.listing_to_list()}</a>
+		{/if}
 		<button
 			type="button"
 			class="link close"
@@ -2737,6 +2943,14 @@
 		font-size: 0.875rem;
 	}
 
+	/* The lower the phone's screen, the lower the photos: the tag's facts and
+	   actions are what the page opens for. */
+	@media (max-width: 39.99rem) {
+		.gallery :global(img) {
+			height: clamp(6.5rem, 34svh - 8rem, 13rem);
+		}
+	}
+
 	/* No photos: say so, with the dashed badge for missing data. */
 	.no-photos {
 		grid-area: gallery;
@@ -2816,8 +3030,28 @@
 		font-weight: 700;
 	}
 
+	/* Beside the total and the last day it is only something to know. */
+	.tag .coupon-cost a.income {
+		font-weight: 400;
+	}
+
+	/* Two groups with a little air between them, and none lost inside. */
+	.tag-group {
+		margin-top: 0.4rem;
+	}
+
 	.tag .coupon-meta {
-		margin-top: 0.35rem;
+		margin-top: 0.15rem;
+	}
+
+	.tag .tag-group .coupon-meta:first-child {
+		margin-top: 0;
+	}
+
+	/* A let that ends can rule the home out: as loud as the last day. */
+	.tag .limited {
+		color: var(--color-text);
+		font-weight: 700;
 	}
 
 	/* A link on a line of its own, with room for a thumb above and below. */
@@ -2826,12 +3060,19 @@
 		padding-block: 0.3rem;
 	}
 
+	.tag .commute a {
+		display: flex;
+		align-items: center;
+		min-height: 2.75rem;
+	}
+
 	/* News beside the fact it changed; the whole line leads to the list of changes. */
 	.change-note a {
 		display: inline-block;
 		position: relative;
 		z-index: 1;
-		padding-block: 0.2rem;
+		min-height: 2.75rem;
+		padding-block: 0.7rem;
 		color: var(--color-text);
 	}
 
@@ -2841,13 +3082,109 @@
 	}
 
 	.tag .coupon-meta.kind {
-		margin-top: 0.5rem;
 		color: var(--color-text);
 	}
 
 	/* Each fact stays whole when it fits on a line. */
 	.kind span {
 		display: inline-block;
+	}
+
+	.time-hint {
+		margin: 0;
+	}
+
+	/* Clear of the phone's tabs when it is scrolled to. */
+	#tag-status {
+		scroll-margin-bottom: calc(var(--dock) + 0.5rem);
+	}
+
+	.steps-ask {
+		padding: 0;
+		font-weight: 700;
+	}
+
+	.steps-hint {
+		margin: 0 0 0.6rem;
+	}
+
+	.enter-saves {
+		margin: 0;
+	}
+
+	.enter-saves:empty {
+		display: none;
+	}
+
+	.signed-endings summary {
+		min-height: 2.75rem;
+		color: var(--color-muted);
+		font-size: 0.85rem;
+		cursor: pointer;
+	}
+
+	/* A row each, tall enough for a thumb: as `.tap` they would overlap. */
+	.status-link {
+		margin: 0;
+	}
+
+	.status-link a,
+	.place-link a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+	}
+
+	.way-back {
+		margin: 0 0 0.5rem;
+	}
+
+	.way-back button {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		min-height: 2.75rem;
+	}
+
+	.way-back svg {
+		width: 0.8rem;
+		height: 0.8rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.75;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.going-on {
+		margin-top: 0.75rem;
+		padding-top: 0.75rem;
+		border-top: 2px dashed var(--color-keyline);
+	}
+
+	.going-on-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.25rem 1.25rem;
+	}
+
+	.going-on-actions form {
+		margin: 0;
+	}
+
+	.going-on-actions button {
+		min-height: 2.75rem;
+	}
+
+	/* Its own row, or the message is squeezed on a small phone. */
+	.undo-slip .to-list {
+		grid-row: 2;
+		grid-column: 1;
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+		font-weight: 700;
 	}
 
 	.status-mark {
@@ -2902,6 +3239,10 @@
 	.tag .closes {
 		color: var(--color-text);
 		font-weight: 700;
+	}
+
+	.tag .closes .stamp {
+		margin-left: 0.35rem;
 	}
 
 	.closes::first-letter {
@@ -3143,26 +3484,6 @@
 		text-transform: uppercase;
 	}
 
-	/* The one-tap application PDF, sent along with the message above it */
-	.apply-part {
-		margin-top: 1rem;
-		padding-top: 1rem;
-		border-top: 1px solid var(--color-border);
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem 1rem;
-	}
-
-	.apply-part .button {
-		min-height: 2.75rem;
-	}
-
-	.apply-part p {
-		margin: 0;
-		flex: 1 1 14rem;
-	}
-
 	/* The suggestions are filled in on the page, so the field needs scripts. */
 	@media (scripting: none) {
 		.sheet :global(.reply-part) {
@@ -3343,20 +3664,19 @@
 		margin-bottom: 0;
 	}
 
-	/* The two links stand on a line each on a phone: between them neither tap
-	   area reaches into the other's text, as `.tap` alone would let it. */
-	.coupon-cost {
-		row-gap: 0;
-	}
-
-	.coupon-cost .tap:not(:last-child) {
-		padding-bottom: 0.45rem;
-		margin-bottom: 0;
-	}
-
-	.coupon-cost .tap:not(:first-child) {
-		padding-top: 0.45rem;
+	/* The two links stand on a line each on a phone, each with a thumb's room of
+	   its own: as `.tap` alone their areas would reach into each other's text. */
+	.tag .coupon-cost {
+		gap: 0 0.6rem;
 		margin-top: 0;
+	}
+
+	.tag .coupon-cost .tap {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+		margin-block: 0;
+		padding-block: 0;
 	}
 
 	.not-said {
@@ -3395,6 +3715,15 @@
 		.listing-page > .application {
 			align-self: start;
 			margin-top: 0;
+			/* In reach beside the home. An opened letter scrolls inside the column, so
+			   the row that was pressed stays where it was. */
+			position: sticky;
+			top: calc(var(--app-tabs-height) + 0.75rem);
+			max-height: calc(100dvh - var(--app-tabs-height) - 1.5rem);
+			overflow-y: auto;
+			/* Room for the focus ring, which the scrolling would cut. */
+			margin-inline: -4px;
+			padding-inline: 4px;
 		}
 
 		/* Flush with the column, with just room for the focus ring. */

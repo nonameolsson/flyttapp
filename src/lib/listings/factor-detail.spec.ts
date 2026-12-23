@@ -23,6 +23,7 @@ const listing: ScoringListing = {
 	commute: null
 };
 const preferences = {
+	rent_min: 0,
 	rent_max: 9000,
 	rooms_min: 2,
 	rooms_max: 3,
@@ -36,14 +37,19 @@ const preferences = {
 };
 
 /** The line for one factor, with plain spaces. */
-function line(factor: Factor, over: Partial<ScoringListing> = {}, state = {}) {
+function line(
+	factor: Factor,
+	over: Partial<ScoringListing & { available_to: string }> = {},
+	state = {},
+	rentMin = 0
+) {
 	return (
 		factorDetail(
 			{ factor, missing: false, unused: false, ...state },
 			{
 				listing: { ...listing, ...over },
 				result: { effectiveRent: 8450, distanceKm: 1.24 },
-				preferences,
+				preferences: { ...preferences, rent_min: rentMin },
 				commute: [
 					{ name: 'Jobbet', minutes: 72 },
 					{ name: 'Skolan', minutes: null },
@@ -68,6 +74,16 @@ describe('factorDetail', () => {
 		);
 	});
 
+	it('explains a rent that does not get full marks under the limit', () => {
+		expect(line('price', {}, {}, 5000)).toBe(
+			'8 450 kr, din gräns är 9 000 kr. 5 000 kr eller mindre ger 100'
+		);
+	});
+
+	it('says when a let ends', () => {
+		expect(line('move_in', { available_to: '2027-12-31' })).toContain('31 dec. 2027');
+	});
+
 	it('says what the condition rests on, with the newest year', () => {
 		expect(line('condition')).toBe('enligt orden i annonsen, renoverat 2015');
 		expect(line('condition', { condition: 0.8, renovation_year: null })).toBe(
@@ -79,7 +95,7 @@ describe('factorDetail', () => {
 	});
 
 	it('names the best outdoor space', () => {
-		expect(line('outdoor')).toBe('har balkong');
+		expect(line('outdoor')).toBe('har balkong. En trädgård ger 100');
 		expect(line('outdoor', { garden: true })).toBe('har trädgård');
 		expect(line('outdoor', { garden: false, balcony: false })).toBe(
 			'varken trädgård eller balkong'

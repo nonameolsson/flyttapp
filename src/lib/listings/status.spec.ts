@@ -8,6 +8,7 @@ import {
 	parseNoteForm,
 	parseStatusForm,
 	stepIndex,
+	stepsTaken,
 	viewingIcs
 } from './status.ts';
 
@@ -150,5 +151,18 @@ describe('isSameStatus', () => {
 		const booked = { status: 'viewing_booked' as const, viewing_at: '2027-01-10T13:00:00+00:00' };
 		expect(isSameStatus(booked, { ...booked, viewing_at: '2027-01-10T13:00:00.000Z' })).toBe(true);
 		expect(isSameStatus(booked, { ...booked, viewing_at: null })).toBe(false);
+	});
+});
+
+describe('stepsTaken', () => {
+	it('leaves out a step that was skipped', () => {
+		const history = [{ status: 'offered' }, { status: 'applied' }, { status: 'saved' }] as const;
+		expect([...stepsTaken('offered', history)]).toEqual(['saved', 'applied']);
+	});
+
+	it('counts only the steps before the one the home is at', () => {
+		const history = [{ status: 'saved' }, { status: 'applied' }] as const;
+		expect([...stepsTaken('saved', history)]).toEqual([]);
+		expect([...stepsTaken('rejected', history)]).toEqual([]);
 	});
 });

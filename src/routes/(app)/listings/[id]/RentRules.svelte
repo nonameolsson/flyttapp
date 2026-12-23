@@ -77,7 +77,13 @@
 		margin: 0 0 0.6rem;
 	}
 
+	p,
+	li {
+		text-wrap: pretty;
+	}
+
 	h4 {
+		text-wrap: balance;
 		margin: 1rem 0 0.25rem;
 		font-size: 1rem;
 	}
@@ -103,7 +109,7 @@
 	   stacked like this overlap). With large text a long law name may break. */
 	a {
 		display: block;
-		padding-block: 0.6rem;
+		padding-block: 0.75rem;
 		overflow-wrap: anywhere;
 		hyphens: auto;
 	}
