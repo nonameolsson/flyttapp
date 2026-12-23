@@ -191,6 +191,15 @@ export const SUMMARY_FIELDS = [
 	'documents'
 ] as const satisfies readonly SummaryField[];
 
+/** The groups about money; the others are about the household. Savings are chosen beside these. */
+const MONEY_FIELDS: readonly SummaryField[] = ['income', 'ratio'];
+
+/** The same groups in the two parts they are chosen in, here and for an AI draft. */
+export const SUMMARY_FIELD_PARTS = {
+	about: SUMMARY_FIELDS.filter((field) => !MONEY_FIELDS.includes(field)),
+	money: SUMMARY_FIELDS.filter((field) => MONEY_FIELDS.includes(field))
+};
+
 /** Current housing was a group of its own; it is part of the housing reference now. */
 function offered(chosen: readonly string[]): SummaryField[] {
 	return SUMMARY_FIELDS.filter(

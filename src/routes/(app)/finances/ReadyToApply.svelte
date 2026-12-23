@@ -9,7 +9,7 @@
 		CHECK_NOTE_MAX,
 		type ReadinessItem
 	} from '#lib/finance/readiness.ts';
-	import { applicationItemLabel } from '#lib/finance/summary.ts';
+	import { applicationItemLabel, formatLongDate } from '#lib/finance/summary.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type {
@@ -72,7 +72,7 @@
 	const saves = new Map<string, Autosave>();
 	function saveFor(key: string): Autosave {
 		let save = saves.get(key);
-		if (!save) saves.set(key, (save = new Autosave()));
+		if (!save) saves.set(key, (save = new Autosave({ slip: true })));
 		return save;
 	}
 
@@ -121,15 +121,18 @@
 	{@const save = saveFor(key)}
 	{@const problem = problemText(save)}
 	{@const state = stateText(entry)}
+	{@const owner = nameOf(members.find((p) => p.id === memberId)!)}
+	{@const dated = entry.check?.ready_on
+		? formatLongDate(`${entry.check.ready_on}T12:00:00Z`, locale)
+		: null}
+	{@const noted = [dated, entry.check?.note].filter(Boolean).join(' · ')}
 	<li class="check-row" data-state={entry.state}>
 		<form
 			method="POST"
 			action="?/check"
 			use:enhance={save.submit}
 			{@attach save.form}
-			aria-label="{applicationItemLabel(entry.item, locale)}, {nameOf(
-				members.find((p) => p.id === memberId)!
-			)}"
+			aria-label="{applicationItemLabel(entry.item, locale)}, {owner}"
 		>
 			<input type="hidden" name="member" value={memberId} />
 			<input type="hidden" name="item" value={entry.item} />
@@ -140,7 +143,7 @@
 						name="ready"
 						checked={entry.check?.ready || entry.derived}
 						disabled={entry.derived && !entry.check?.ready}
-						aria-describedby={entry.state === 'ready' ? undefined : `hint-${key}`}
+						aria-describedby="hint-{key}"
 					/>
 					<span class="check-name">{applicationItemLabel(entry.item, locale)}</span>
 				</label>
@@ -149,16 +152,15 @@
 				{/if}
 				<SaveState {save} idle="" />
 			</div>
-			<!-- Where to get it, until it is ready. -->
-			{#if entry.state !== 'ready'}
-				<p class="muted small check-hint" id="hint-{key}">{hintText(memberId, entry.item)}</p>
-			{/if}
+			{#if noted}<p class="muted small check-noted">{noted}</p>{/if}
+			<!-- Where to get it, and its date and note: one tap away, so the list stays short. -->
 			<details class="check-more" open={stayOpen(key, Boolean(problem))}>
 				<summary class="small">
-					{entry.check?.ready_on || entry.check?.note
-						? [entry.check.ready_on, entry.check.note].filter(Boolean).join(' · ')
-						: m.application_more()}
+					{m.application_row_more()}<span class="visually-hidden">
+						: {applicationItemLabel(entry.item, locale)}, {owner}
+					</span>
 				</summary>
+				<p class="muted small check-hint" id="hint-{key}">{hintText(memberId, entry.item)}</p>
 				<div class="pair">
 					<div class="field">
 						<label for="d-{key}">{m.application_ready_on()}</label>
@@ -208,7 +210,14 @@
 			{@const missing = gaps.get(member.userId) ?? []}
 			{@const optional = member.items.filter((entry) => entry.optional)}
 			<div class="part ready-member">
-				<h3 class:email={!person.display_name}>{nameOf(person)}</h3>
+				<div class="part-head">
+					<h3 class:email={!person.display_name}>{nameOf(person)}</h3>
+					{#if readiness.members.length > 1}
+						<span class="small ready-count">
+							{m.application_count({ done: member.done, total: member.total })}
+						</span>
+					{/if}
+				</div>
 				{#if missing.length > 0}
 					<p class="small ready-gaps">
 						<a href="#member-{member.userId}" onclick={() => onpick(member.userId)}>

@@ -104,11 +104,11 @@ describe('applicationReadiness', () => {
 		expect(states(result).references).toBe('ready');
 	});
 
-	it('needs no certificate or proof of income without an employer or income', () => {
+	it('needs no certificate from a student, and no proof of an income that is none', () => {
 		const result = applicationReadiness(
 			[A, B],
 			[
-				{ user_id: A, employment_type: 'student' },
+				{ user_id: A, employment_type: 'student', monthly_income: 0 },
 				{ ...employed, user_id: B }
 			],
 			[],
@@ -120,6 +120,24 @@ describe('applicationReadiness', () => {
 		});
 		expect(result.members[0].total).toBe(2);
 		expect(result).toMatchObject({ done: 0, total: 6 });
+	});
+
+	it('never says that a paper is not needed before it knows', () => {
+		const result = applicationReadiness(
+			[A, B],
+			[{ user_id: B, employment_type: 'student' }],
+			[],
+			TODAY
+		);
+		expect(states(result, 0)).toMatchObject({
+			employment_certificate: 'missing',
+			income_proof: 'missing'
+		});
+		expect(states(result, 1)).toMatchObject({
+			employment_certificate: 'not_needed',
+			income_proof: 'missing'
+		});
+		expect(result).toMatchObject({ done: 0, total: 7 });
 	});
 
 	it('needs proof of income for a retired member with income, but no certificate', () => {
@@ -136,7 +154,12 @@ describe('applicationReadiness', () => {
 	});
 
 	it('counts a ticked item as ready even when it would not be needed', () => {
-		const result = applicationReadiness([A], [], [check(A, 'income_proof', true)], TODAY);
+		const result = applicationReadiness(
+			[A],
+			[{ user_id: A, employment_type: 'student', monthly_income: 0 }],
+			[check(A, 'income_proof', true)],
+			TODAY
+		);
 		expect(states(result).income_proof).toBe('ready');
 		expect(result.members[0]).toMatchObject({ done: 1, total: 3 });
 	});

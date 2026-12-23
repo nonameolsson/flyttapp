@@ -70,14 +70,18 @@ function monthsBefore(today: string, months: number): string {
 	return target.toISOString().slice(0, 10);
 }
 
-/** Whether a member needs the item at all, from their finance profile. */
+/**
+ * Whether a member needs the item at all, from their finance profile. What the
+ * profile does not say yet counts as needed: the app never says that a paper
+ * is not needed because it does not know.
+ */
 function needed(item: ApplicationItem, profile: FinanceFields | undefined): boolean {
 	const employed = Boolean(
 		profile?.employer ||
 		(profile?.employment_type && WITH_EMPLOYER.includes(profile.employment_type))
 	);
-	if (item === 'employment_certificate') return employed;
-	if (item === 'income_proof') return employed || profile?.monthly_income != null;
+	if (item === 'employment_certificate') return employed || !profile?.employment_type;
+	if (item === 'income_proof') return employed || profile?.monthly_income !== 0;
 	return true;
 }
 
