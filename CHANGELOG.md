@@ -34,7 +34,7 @@ Spec: 7.9, 7.2, 7.4.
 
 Nu kan ni få Balders lediga hyresrätter direkt i flödet.
 
-Balder hyr ut i ett fyrtiotal kommuner, bland annat i Stockholms län, Göteborg, Norrköping och Västerås. Balder är förvalt när ni lägger till en ort där de hyr ut. Har ni redan ett område slår ni på Balder under Sökning > Områden. Ni får bostäderna i er egen kommun. För att söka dem behöver ni stå i Balders egen bostadskö, som är gratis.
+Balder hyr ut i ett fyrtiotal kommuner, bland annat i Stockholms län, Göteborg, Norrköping och Västerås. Balder är förvalt när ni lägger till en ort där de hyr ut. Har ni redan ett område slår ni på Balder under Sökning > Områden. Ni får bostäderna i er egen kommun, och för att söka dem behöver ni stå i Balders egen bostadskö, som är gratis. På bostadens sida står vad Balder kräver, till exempel en inkomst på minst tre gånger hyran före skatt.
 
 Spec: 5, 7.10. Page: /search/areas.
 
