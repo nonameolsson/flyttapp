@@ -11,6 +11,7 @@ Raden med varningstecken namnger nu alla tecken, även när den är stängd, och
 Stämpeln ”Varningstecken” är lättare att träffa med tummen. Med skärmläsare hör ni vilket tecken en knapp gäller och vad som hände när ni tryckte.
 
 Spec: 7.9.
+
 ## 2026-12-24 — Added — Be om bevis för andrahandsuthyrningen
 
 Vid andrahand ser ni i kollen vem som måste säga ja till uthyrningen och kan be uthyraren om bevis.
