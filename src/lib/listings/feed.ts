@@ -318,6 +318,9 @@ const SOURCES: readonly ListingSourceName[] = [
 	'mkb_fastighets_ab',
 	'hkm',
 	'stangastaden',
+	'telge_bostader',
+	'sollentunahem',
+	'sveafastigheter',
 	'bostadsformedlingen_stockholm',
 	'boio'
 ];

@@ -30,6 +30,15 @@ export const QUEUE_LANDLORDS: Record<string, Queue> = {
 		url: 'https://www.stangastaden.se/sokledigt/sa-soker-du-bostad/kopoang/',
 		readAt: '2026-12-23'
 	},
+	// By points, 10 a day; a few homes (BoLotto) go by lot among those who applied.
+	telge_bostader: {
+		url: 'https://www.telge.se/bostader/bli-hyresgast/var-bostadsko/',
+		readAt: '2026-12-24'
+	},
+	sollentunahem: {
+		url: 'https://www.sollentunahem.se/soeker-bostad/uthyrningspolicy-foer-bostad/',
+		readAt: '2026-12-24'
+	},
 	// An agency for many landlords; every home goes to the longest queue time.
 	bostadsformedlingen_stockholm: {
 		url: 'https://bostad.stockholm.se/sa-gar-det-till/regler/Regler/',

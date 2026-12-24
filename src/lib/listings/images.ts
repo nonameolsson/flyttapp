@@ -56,10 +56,13 @@ export function largeImage(address: string, longSide: number = MAX_SIDE): string
 	const height = Number(url.searchParams.get('height'));
 
 	switch (url.hostname) {
-		// Stångåstaden and Simrishamns Bostäder resize to the width and height
+		// Stångåstaden, and the landlords read by `rental-object-list.ts`, resize to the width and height
 		// asked for; keep the saved aspect ratio.
 		case 'marknad.stangastaden.se':
-		case 'www.simrishamnsbostader.se': {
+		case 'www.simrishamnsbostader.se':
+		case 'kundportal.telge.se':
+		case 'minasidor.sollentunahem.se':
+		case 'minasidor.sveafastigheter.se': {
 			if (!(width > 0) || !(height > 0) || Math.max(width, height) >= longSide) return address;
 			const scale = longSide / Math.max(width, height);
 			return sized(url, Math.round(width * scale), Math.round(height * scale));

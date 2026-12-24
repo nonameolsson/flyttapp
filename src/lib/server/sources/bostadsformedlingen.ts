@@ -1,7 +1,9 @@
+import { sharedAnswer } from './shared-answer.ts';
 import {
 	SourceBusy,
 	USER_AGENT,
 	isoDate,
+	municipalityKey,
 	num,
 	str,
 	type NormalizedListing,
@@ -33,8 +35,6 @@ export const BOSTADSFORMEDLINGEN = 'bostadsformedlingen_stockholm';
 
 const BASE_URL = 'https://bostad.stockholm.se';
 const LIST_URL = `${BASE_URL}/AllaAnnonser/`;
-/** How long an answer serves the other municipalities of the same run. */
-const SHARED_MS = 5 * 60_000;
 
 /** One ad as the list describes it (the fields the adapter reads). */
 export type BostadsformedlingenAd = {
@@ -172,13 +172,8 @@ export function mapBostadsformedlingenAd(ad: BostadsformedlingenAd): NormalizedL
 	};
 }
 
-const sameName = (name: string | null | undefined) => name?.trim().toLowerCase() ?? '';
-
-export function createBostadsformedlingen(now: () => number = Date.now): SourceAdapter {
-	let last: { at: number; fetcher: typeof fetch; ads: BostadsformedlingenAd[] } | null = null;
-
-	async function readAll(fetcher: typeof fetch): Promise<BostadsformedlingenAd[]> {
-		if (last && last.fetcher === fetcher && now() - last.at < SHARED_MS) return last.ads;
+export function createBostadsformedlingen(now?: () => number): SourceAdapter {
+	const readAll = sharedAnswer(async (fetcher): Promise<BostadsformedlingenAd[]> => {
 		const response = await fetcher(LIST_URL, {
 			headers: { accept: 'application/json', 'user-agent': USER_AGENT }
 		});
@@ -192,21 +187,16 @@ export function createBostadsformedlingen(now: () => number = Date.now): SourceA
 		if (!ads.some((ad) => str(ad.Kommun))) {
 			throw new Error('Bostadsförmedlingen: no ads in the answer (layout changed?)');
 		}
-		last = { at: now(), fetcher, ads };
 		return ads;
-	}
+	}, now);
 
 	return {
 		name: BOSTADSFORMEDLINGEN,
-		// An area typed by hand has no town; its name may still be a municipality's.
-		keyFor: (area) =>
-			area.landlords.includes(BOSTADSFORMEDLINGEN)
-				? sameName(area.municipality ?? area.name) || null
-				: null,
+		keyFor: municipalityKey(BOSTADSFORMEDLINGEN),
 		async fetchListings(key, fetcher) {
 			const ads = await readAll(fetcher);
 			return ads
-				.filter((ad) => sameName(ad.Kommun) === key && forEveryone(ad))
+				.filter((ad) => str(ad.Kommun)?.toLowerCase() === key && forEveryone(ad))
 				.map(mapBostadsformedlingenAd);
 		}
 	};

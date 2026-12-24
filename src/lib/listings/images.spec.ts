@@ -18,6 +18,15 @@ describe('largeImage', () => {
 		);
 	});
 
+	it.each(['kundportal.telge.se', 'minasidor.sollentunahem.se', 'minasidor.sveafastigheter.se'])(
+		'asks %s, on the same system, for a larger image too',
+		(host) => {
+			const image = (width: number, height: number) =>
+				`https://${host}/Content/ImageUrl?guid=abc-123&width=${width}&height=${height}&crop=False&extension=.jpg`;
+			expect(largeImage(image(1024, 768))).toBe(image(2000, 1500));
+		}
+	);
+
 	it('widens both of MKB’s width options', () => {
 		expect(
 			largeImage(

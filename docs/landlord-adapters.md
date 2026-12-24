@@ -60,7 +60,9 @@ vacancy page loads, JSON-LD in the page, and only then the HTML itself.
 
 Copy the pattern of an existing landlord adapter:
 `src/lib/server/sources/mkb-fastighet.ts` (one server-rendered HTML page) or
-`src/lib/server/sources/simrishamns-bostader.ts` (JSON that the page loads).
+`src/lib/server/sources/stangastaden.ts` (JSON that the page loads).
+If the vacancies come from `/rentalobject/Listapartment/published` on the
+landlord's site, it needs only a few lines in `rental-object-landlords.ts`.
 The landlord's id from the issue (for example `exempelbostader_ab`) is the
 adapter's `name` everywhere below.
 

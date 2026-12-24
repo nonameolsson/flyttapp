@@ -94,6 +94,18 @@ export function landlordKey(name: FetchedSourceName): SourceAdapter['keyFor'] {
 }
 
 /**
+ * keyFor for a source that covers many municipalities: it runs once for each
+ * municipality with an area that turned it on. An area typed by hand has no
+ * town, but its name may still be a municipality's.
+ */
+export function municipalityKey(name: FetchedSourceName): SourceAdapter['keyFor'] {
+	return (area) =>
+		area.landlords.includes(name)
+			? (area.municipality ?? area.name).trim().toLowerCase() || null
+			: null;
+}
+
+/**
  * How the app identifies itself to sources (spec 5: identify the client
  * honestly). Points to the public repository, not to any person.
  */
