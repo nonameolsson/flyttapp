@@ -39,6 +39,11 @@ export const QUEUE_LANDLORDS: Record<string, Queue> = {
 		url: 'https://www.sollentunahem.se/soeker-bostad/uthyrningspolicy-foer-bostad/',
 		readAt: '2026-12-24'
 	},
+	// By days in Balder's own queue, among those who meet its letting guidelines.
+	balder: {
+		url: 'https://www.balder.se/bostadsko',
+		readAt: '2026-12-24'
+	},
 	// An agency for many landlords; every home goes to the longest queue time.
 	bostadsformedlingen_stockholm: {
 		url: 'https://bostad.stockholm.se/sa-gar-det-till/regler/Regler/',

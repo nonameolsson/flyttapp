@@ -25,6 +25,7 @@ export type FetchedSourceName =
 	| 'telge_bostader'
 	| 'sollentunahem'
 	| 'sveafastigheter'
+	| 'balder'
 	| 'bostadsformedlingen_stockholm'
 	| 'boio';
 export type ListingSourceName = 'manual' | 'facebook' | FetchedSourceName;

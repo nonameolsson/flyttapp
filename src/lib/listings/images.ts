@@ -82,6 +82,13 @@ export function largeImage(address: string, longSide: number = MAX_SIDE): string
 			if (url.searchParams.has('width')) url.searchParams.set('width', String(longSide));
 			return url.toString();
 		}
+		// Balder's own image service; 1920 is the widest it makes.
+		case 'www.balder.se': {
+			if (url.pathname !== '/_next/image' || Number(url.searchParams.get('w')) >= 1920)
+				return address;
+			url.searchParams.set('w', '1920');
+			return url.toString();
+		}
 		default:
 			return address;
 	}

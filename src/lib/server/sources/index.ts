@@ -5,6 +5,7 @@ import type {
 	Json,
 	ScrapeRunSkipped
 } from '#lib/supabase/database.types.ts';
+import { balder } from './balder.ts';
 import { boio } from './boio.ts';
 import { bostadsformedlingen } from './bostadsformedlingen.ts';
 import { hkm } from './hkm.ts';
@@ -40,6 +41,7 @@ export const ADAPTERS: SourceAdapter[] = [
 	telgeBostader,
 	sollentunahem,
 	sveafastigheter,
+	balder,
 	bostadsformedlingen,
 	boio
 ];
@@ -107,6 +109,7 @@ export type HouseholdAreas = { id: string; areas: SourceArea[] };
 const BY_MUNICIPALITY: readonly string[] = [
 	stenaFastigheter.name,
 	sveafastigheter.name,
+	balder.name,
 	bostadsformedlingen.name
 ];
 
