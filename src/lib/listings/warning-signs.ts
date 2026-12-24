@@ -140,8 +140,7 @@ const NEGATION = words(
 	String.raw`(?:aldrig|inte|ej|ingen|inget|inga|never|not|no|nor|neither|without|don['’]t|doesn['’]t|isn['’]t)${END}`
 );
 /** "Deposition före visning krävs inte": the negation comes after. */
-const NEGATED_AFTER =
-	/^[^,.]{0,30}?(?<![\p{L}])(?:aldrig|inte|ej|never|not)(?![\p{L}])/u;
+const NEGATED_AFTER = /^[^,.]{0,30}?(?<![\p{L}])(?:aldrig|inte|ej|never|not)(?![\p{L}])/u;
 
 type Match = { at: number; end: number };
 
@@ -277,8 +276,7 @@ export function listingSigns({
 }: SignedHome): WarningSign[] {
 	if (sources.some((source) => !RULE_SOURCES.has(source))) return [];
 	const signs = textSigns(title, description);
-	if (lowRent !== null)
-		signs.push({ kind: 'low_rent', key: `low_rent:${lowRent}`, quote: null });
+	if (lowRent !== null) signs.push({ kind: 'low_rent', key: `low_rent:${lowRent}`, quote: null });
 	return signs;
 }
 

@@ -306,9 +306,10 @@
 </script>
 
 {#snippet stamps()}
-	{#if isNew || fromAlert || (listing.status === 'viewing_booked' && listing.viewingAt) || (stamp && stamp !== 'strong_match') || matchStamped || closes === 'soon' || statusStamp || listing.rentLoweredBy}
+	{#if isNew || fromAlert || (listing.status === 'viewing_booked' && listing.viewingAt) || (stamp && stamp !== 'strong_match') || matchStamped || closes === 'soon' || statusStamp || listing.rentLoweredBy || listing.warned}
 		<div class="stamps">
 			{#if fromAlert}<span class="stamp new">{m.listing_from_alert()}</span>{/if}
+			{#if listing.warned}<span class="stamp">{m.warning_title()}</span>{/if}
 			{#if statusStamp}
 				<span class="stamp status" class:ended>
 					{statusText(listing.status, letting === 'queue')}

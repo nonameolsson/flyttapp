@@ -16,6 +16,7 @@ import { householdKeys, sourceHealth, type HealthRun } from '#lib/server/sources
 import { summaryIn } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { conditionFor } from '#lib/server/listing-condition.ts';
+import { isWarned, listingSigns } from '#lib/listings/warning-signs.ts';
 import { earlierRent, rentLoweredBy, markSince } from '#lib/home-changes.ts';
 import { textHash } from '#lib/server/listing-summary.ts';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
@@ -39,7 +40,8 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 		listing_hidden (hidden_at),
 		listing_summary (text_hash, summary_sv, summary_en, red_flags),
 		listing_condition (text_hash, level),
-		listing_change (field, old_value, new_value, changed_at)`
+		listing_change (field, old_value, new_value, changed_at),
+		scam_flag (sign)`
 			)
 			// Only what can give the mark for a lowered rent (spec 7.2).
 			.eq('listing_change.field', 'rent_sek')
@@ -143,6 +145,7 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 			listing_summary,
 			listing_condition,
 			listing_change,
+			scam_flag,
 			...listing
 		}) => {
 			const status = currentStatus(listing_status);
@@ -154,6 +157,15 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 			return {
 				...listing,
 				condition: conditionFor(listing_condition, listing.title, description),
+				// The label for warning signs (spec 7.9); the rent is compared on the home's page only.
+				warned: isWarned(
+					listingSigns({
+						title: listing.title,
+						description,
+						sources: listing_source.map((s) => s.source)
+					}),
+					scam_flag
+				),
 				// What the rent covers, for the monthly cost (spec 7.2).
 				included: detectIncluded(`${listing.title ?? ''}\n${description ?? ''}`),
 				sources: listing_source,

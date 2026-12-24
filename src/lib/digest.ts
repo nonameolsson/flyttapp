@@ -1,4 +1,5 @@
 import { listingSummary, type Notice } from '#lib/alerts.ts';
+import { warningNote } from '#lib/listings/warning-labels.ts';
 import type { AreaCenter } from '#lib/area.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { scoreListing, secondHandRuledOut } from '#lib/scoring.ts';
@@ -71,7 +72,11 @@ export function digestNotice(digest: DigestContent, language: Language): Notice 
 		digest.best.length === 0
 			? m.digest_none_within_filters({}, locale)
 			: digest.best
-					.map(({ listing, score }) => `${score} · ${listingSummary(listing, language)}`)
+					.map(({ listing, score }) =>
+						[score, warningNote(listing, language), listingSummary(listing, language)]
+							.filter(Boolean)
+							.join(' · ')
+					)
 					.join('\n');
 	return {
 		title,
