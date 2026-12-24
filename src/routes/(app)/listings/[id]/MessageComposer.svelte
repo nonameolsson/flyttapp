@@ -68,6 +68,7 @@
 		templates: saved,
 		links,
 		status,
+		warned = false,
 		sources,
 		remembered = { templateId: null, language: null },
 		draft,
@@ -86,6 +87,8 @@
 		/** The household's active share links to the landlord summary (spec 7.5). */
 		links: ShareLink[];
 		status: ListingStatusName | null;
+		/** The home has warning signs (spec 7.9): the household's finances stay out until chosen. */
+		warned?: boolean;
 		sources: { source: ListingSourceName; url: string | null }[];
 		/** The template and language this member last copied or opened a message with (spec 7.6). */
 		remembered?: { templateId: string | null; language: Language | null };
@@ -120,9 +123,14 @@
 		)
 	);
 	let language = $state<Language>(untrack(() => remembered.language ?? 'sv'));
-	let linkId = $state(
-		untrack(() => (links.find((l) => l.language === language) ?? links[0])?.id ?? '')
-	);
+	/** The newest link in the letter's language. */
+	const newestLink = () => (links.find((l) => l.language === language) ?? links[0])?.id ?? '';
+	// Nothing about the household goes to someone who may not be a landlord,
+	// until the member says so (spec 7.9).
+	let linkId = $state(untrack(() => (warned ? '' : newestLink())));
+	/** The member chose to send their finances, warned or not. */
+	let sendAnyway = $state(false);
+	let withheld = $derived(warned && !sendAnyway);
 
 	let template = $derived(templates.find((t) => t.id === templateId) ?? templates[0]);
 	let chosen = $derived(templateBody(template, language));
@@ -202,6 +210,35 @@
 		previous = { templateId, language, linkId };
 		copied = null;
 		announce(link ? m.message_link_swapped() : m.message_link_removed());
+	}
+
+	// Signs that arrive, or are checked, while the page is open: the link follows,
+	// in a letter the member has not made their own.
+	let wasWarned = untrack(() => warned);
+	$effect(() => {
+		const now = warned;
+		if (now === wasWarned) return;
+		wasWarned = now;
+		untrack(() => {
+			if (sendAnyway) return;
+			chooseFields(now);
+			const next = now ? '' : newestLink();
+			if (next === linkId || body !== composed) return;
+			linkId = next;
+			changeLink();
+		});
+	});
+
+	async function addAnyway() {
+		sendAnyway = true;
+		chooseFields(false);
+		if (!linkId && links.length > 0) {
+			linkId = newestLink();
+			changeLink();
+		}
+		// The button went with the line that held it.
+		await tick();
+		bodyLabel?.focus({ preventScroll: true });
 	}
 
 	async function takeBack() {
@@ -470,6 +507,8 @@
 			templateId = kept.templateId;
 			language = kept.language;
 			linkId = kept.linkId;
+			// A link in a kept letter was the member's to have.
+			if (kept.linkId) sendAnyway = true;
 			previous = { templateId, language, linkId };
 			composed = compose();
 			body = kept.body;
@@ -514,10 +553,17 @@
 
 	// The fields start from the household's saved summary defaults; only the
 	// ticked ones are sent.
-	let fields = $state<SummaryField[]>(
-		untrack(() => AI_SUMMARY_FIELDS.filter((f) => draft.options.fields.includes(f)))
-	);
-	let savings = $state<SavingsMode>(untrack(() => draft.options.savings));
+	const startFields = (hold: boolean) =>
+		AI_SUMMARY_FIELDS.filter(
+			(f) => draft.options.fields.includes(f) && !(hold && MONEY_FIELDS.includes(f))
+		);
+	let fields = $state<SummaryField[]>(untrack(() => startFields(warned)));
+	let savings = $state<SavingsMode>(untrack(() => (warned ? 'none' : draft.options.savings)));
+	/** The AI draft starts without the money on a warned home, as the letter does. */
+	function chooseFields(hold: boolean) {
+		fields = startFields(hold);
+		savings = hold ? 'none' : draft.options.savings;
+	}
 	let editingFields = $state(false);
 
 	/** "Namn, Inkomster, Sparande (spann)": what AI will be given, in one line. */
@@ -729,7 +775,13 @@
 		{#if links.length > 0}
 			<label class="link-choice">
 				{m.message_link_label()}
-				<select bind:value={linkId} onchange={changeLink}>
+				<select
+					bind:value={linkId}
+					onchange={() => {
+						if (linkId) sendAnyway = true;
+						changeLink();
+					}}
+				>
 					<option value="">{m.message_link_none()}</option>
 					{#each links as l (l.id)}
 						<option value={l.id}>{linkName(l)}</option>
@@ -746,6 +798,12 @@
 		<p class="muted small no-links">
 			{m.message_no_links()}
 			<a href={resolve('/(app)/finances/summary')}>{m.message_create_link()}</a>
+		</p>
+	{/if}
+	{#if withheld}
+		<p class="small withheld">
+			{m.message_warned_left_out()}
+			<button type="button" class="link" onclick={addAnyway}>{m.message_warned_add()}</button>
 		</p>
 	{/if}
 	{#if chosen.language !== language}
@@ -897,7 +955,7 @@
 		</details>
 	{/if}
 	<!-- One tap: the household's default summary with this listing's rent and address (spec 7.5). -->
-	<div class="pdf">
+	<div class="pdf" hidden={withheld}>
 		<a
 			class="button secondary"
 			href="{resolve('/(app)/finances/summary.pdf')}?listing={listingId}"
@@ -1188,6 +1246,11 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
+	}
+
+	.withheld button {
+		display: block;
+		min-height: 2.75rem;
 	}
 
 	.pdf {

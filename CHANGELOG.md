@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-24 — Improved — Försiktigare och tydligare varningstecken
+
+Har en bostad varningstecken är ert underlag inte med i brevet förrän ni lägger till det, och bostaden får inte märket ”Bra matchning”.
+
+Raden börjar med det viktigaste, säger varför varje tecken spelar roll och vad ni gör om ni redan har betalat, och därifrån kan ni fråga om visning eller dölja bostaden. Det ni har kollat står kvar med vem och när, och appen frågar innan en flagga tas bort. Flödet nämner tecknet, och jämförelsen visar varje bostads tecken. Stämpeln är lättare att träffa med tummen, och med skärmläsare hör ni vad som hände. Har appen inte letat efter tecken i annonsen säger raden det.
+
+Spec: 7.9.
+
 ## 2026-12-24 — Added — Se gatan i Street View
 
 Nu kan du se dig om på gatan utanför en bostad med Googles Street View.

@@ -765,7 +765,7 @@
 		<button
 			type="button"
 			data-id={listing.id}
-			class:strong={verdict === 'strong_match'}
+			class:strong={verdict === 'strong_match' && !listing.warned}
 			onfocus={() => (hoverId = listing.id)}
 			onblur={() => (hoverId = '')}
 			onclick={(event) => choose(listing.id, event.currentTarget)}
@@ -790,7 +790,10 @@
 				{:else if isNew}
 					<span class="row-mark new">{m.listing_new()}</span>
 				{/if}
-				{#if verdict === 'strong_match'}
+				<!-- A warning takes the praise's place (spec 7.9). -->
+				{#if listing.warned}
+					<span class="row-mark warn">{m.warning_title()}</span>
+				{:else if verdict === 'strong_match'}
 					<span class="row-mark good">{m.listing_strong_match()}</span>
 				{/if}
 				{#if lastId === listing.id}
@@ -1749,6 +1752,10 @@
 		color: var(--color-action-text);
 		background: var(--color-action);
 		border-color: var(--color-action);
+	}
+
+	.row-mark.warn {
+		color: var(--color-error);
 	}
 
 	.row-mark.good {

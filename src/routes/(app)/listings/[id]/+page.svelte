@@ -129,7 +129,13 @@
 	import Warnings from './Warnings.svelte';
 	import { warningChanges } from '#lib/listings/warning-changes.ts';
 	import { signLabel } from '#lib/listings/warning-labels.ts';
-	import { isWarned, openSigns, withAiSigns } from '#lib/listings/warning-signs.ts';
+	import {
+		isWarned,
+		listedSigns,
+		openSigns,
+		withAiSigns,
+		type SignKind
+	} from '#lib/listings/warning-signs.ts';
 	import { flagsBesideSigns, withoutLoneSigns, type AiSign } from '#lib/listings/ai-signs.ts';
 	import { lettingOf, queueLandlordOf, type Letting } from '#lib/letting.ts';
 	import LandlordAsks from './LandlordAsks.svelte';
@@ -296,6 +302,11 @@
 		cameFrom = null;
 		from?.scrollIntoView({ block: 'center' });
 		from?.focus({ preventScroll: true });
+	}
+	/** From the letter to the warnings above or below it, with a way back. */
+	function toWarnings(event: MouseEvent) {
+		cameFrom = { button: event.currentTarget as Element, to: 'warnings' };
+		toFold(warningsFold)(event);
 	}
 	/** From the check before signing to a fold further down, with a way back to it. */
 	function fromCheck(to: Destination, fold: FoldHandle | undefined) {
@@ -484,7 +495,8 @@
 	let queueLandlord = $derived(queueLandlordOf(listing.sources.map((s) => s.source)));
 	const lettingText: Record<Letting, () => string> = {
 		queue: () => m.letting_queue(),
-		second_hand: () => m.letting_second_hand(),
+		// A warned home is never hurried: hurry is what a scam counts on.
+		second_hand: () => (warned ? m.letting_second_hand_warned() : m.letting_second_hand()),
 		unknown: () => m.letting_unknown()
 	};
 	let timeZone = $derived(data.preferences.time_zone);
@@ -607,14 +619,30 @@
 	// A summary made while the page is open (a home just pasted) brings its own
 	// warning signs, which count at once.
 	let foundSigns = $state.raw<{ id: string; signs: AiSign[] }>();
+	/** The ad is being read for signs now: the row says so, and what it finds is said. */
+	let readingSigns = $state(false);
+	let signsSaid = $state('');
 	$effect(() => {
 		const id = data.listing.id;
+		const made = data.summary;
+		const waiting = data.warnings.checked && made instanceof Promise;
 		let left = false;
-		void Promise.resolve(data.summary).then(
-			(summary) => {
-				if (!left && summary) foundSigns = { id, signs: summary.signs };
+		readingSigns = waiting;
+		signsSaid = '';
+		void Promise.resolve(made).then(
+			async (summary) => {
+				if (left) return;
+				readingSigns = false;
+				if (!summary) return;
+				const before = untrack(() => openWarnings.length);
+				foundSigns = { id, signs: summary.signs };
+				await tick();
+				if (!left && waiting && openWarnings.length > before)
+					signsSaid = m.warning_found_said({ signs: signNames(openWarnings) });
 			},
-			() => {}
+			() => {
+				if (!left) readingSigns = false;
+			}
 		);
 		return () => (left = true);
 	});
@@ -633,19 +661,30 @@
 	let openWarnings = $derived(openSigns(signs, scamRows));
 	let flag = $derived(scamRows.find((row) => row.sign === null));
 	let warned = $derived(isWarned(signs, scamRows));
+	/** Signs still to look at: the open ones, and what stands alone once others are checked. */
+	let unchecked = $derived(listedSigns(signs, scamRows).filter((sign) => sign.state !== 'checked'));
+	// Finding no sign counts only where the app has read the ad for one.
+	let looked = $derived(signsLooked(data.warnings.checked, listing.description));
+	/** "Nycklar med post, betalning före visning". */
+	function signNames(found: readonly { kind: SignKind }[], first?: string): string {
+		const names = [...new Set(found.map((sign) => signLabel[sign.kind]()))];
+		if (first) names.unshift(first);
+		return names.map((name, i) => (i > 0 ? name.toLocaleLowerCase() : name)).join(', ');
+	}
 	let warningsAnswer = $derived.by(() => {
-		const named = [...new Set(openWarnings.map((sign) => signLabel[sign.kind]()))];
-		if (named.length > 0)
+		// What a member saw for themselves comes before what a rule matched.
+		if (warned)
 			return m.warning_answer_advice({
-				signs: named.map((name, i) => (i > 0 ? name.toLocaleLowerCase() : name)).join(', ')
+				signs: signNames(
+					openWarnings,
+					flag ? m.warning_flagged_by({ who: memberName(flag.created_by) }) : undefined
+				)
 			});
-		if (flag)
-			return m.warning_answer_advice({
-				signs: m.warning_flagged_by({ who: memberName(flag.created_by) })
-			});
-		return withoutLoneSigns(signs).length > 0
-			? m.warning_answer_checked()
-			: m.warning_answer_none();
+		if (unchecked.length > 0) return m.warning_answer_alone({ signs: signNames(unchecked) });
+		if (withoutLoneSigns(signs).length > 0) return m.warning_answer_checked();
+		// Nothing found counts only where the ad was read for it.
+		if (!looked) return m.warning_answer_unread();
+		return readingSigns ? m.warning_reading() : m.warning_answer_none();
 	});
 	// What moving in costs once (spec 7.5).
 	let moveIn = $derived(moveInCost(listing, data.costs));
@@ -802,8 +841,8 @@
 					flags.map((flag) => flag.ask)
 				)
 			: [];
-	/** How well it fits is settled once they have applied. */
-	let tagStamp = $derived(applying ? stamp : null);
+	/** How well it fits is settled once they have applied. No praise beside a warning. */
+	let tagStamp = $derived(applying && !(warned && stamp === 'strong_match') ? stamp : null);
 	/** You saved it: the stamp stands where the button was, so the tag keeps its height. */
 	let savedByYou = $derived(status === 'saved' && current.status?.changed_by === data.userId);
 	/** "Sista dag att anmäla: 28 dec." with one full stop, whether or not the month ends in one. */
@@ -1050,12 +1089,10 @@
 	let signingTicks = $derived(data.signing && signingChanges.over(data.listing.id, data.signing));
 	let steps = $derived(signingSteps(listing.contract_type));
 	// The warning signs nobody has looked into, and the household's own flag (spec 7.9).
-	let signCount = $derived(openWarnings.length + (flag ? 1 : 0));
+	let signCount = $derived(unchecked.length + (flag ? 1 : 0));
 	let signsDismissed = $derived(
 		signs.some((sign) => scamRows.some((row) => row.sign === sign.key))
 	);
-	// Finding no sign counts only where the app has read the ad for one.
-	let looked = $derived(signsLooked(data.warnings.checked, listing.description));
 	let counted = $derived(countedSteps(steps, looked, signCount));
 	let signed = $derived(signingDone(counted, signingTicks ?? [], signCount));
 	let signingCount = $derived(
@@ -1068,7 +1105,7 @@
 		signingTicks
 			? [
 					signingCount,
-					openWarnings.length > 0 && m.signing_answer_signs({ count: openWarnings.length }),
+					unchecked.length > 0 && m.signing_answer_signs({ count: unchecked.length }),
 					flag && m.signing_answer_flagged(),
 					!looked && m.signing_answer_unread()
 				]
@@ -1611,10 +1648,13 @@
 </svelte:head>
 
 {#snippet questions(flags?: ShownSummary['flags'])}
-	<!-- What a warning sign already says is not asked a second time (spec 7.9). -->
+	<!-- What a warning sign already says is not asked a second time (spec 7.9), and
+	     no deposit is offered to someone who wants money before a viewing. -->
+	{@const paying = openWarnings.some((sign) => sign.kind === 'pay_before_viewing')}
+	{@const fine = (question: { ask: Question }) => !paying || !/deposit/i.test(question.ask.sv)}
 	<Questions
-		flags={flags && flagsBesideSigns(flags, withoutLoneSigns(signs))}
-		own={ownAsks(flags)}
+		flags={flags && flagsBesideSigns(flags, withoutLoneSigns(signs)).filter(fine)}
+		own={ownAsks(flags).filter(fine)}
 		{listingLang}
 		bind:open={folds.questions}
 		onask={ended || status === 'signed' ? null : askLandlord}
@@ -1623,10 +1663,18 @@
 
 {#snippet wayBack(here: Destination)}
 	{#if cameFrom?.to === here}
+		<!-- Back to the letter is sideways: it may stand above or below the warnings. -->
+		{@const toLetter = here === 'warnings' && !cameFrom.check}
 		<p class="way-back">
 			<button type="button" class="link" onclick={goBack}>
-				<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 11V1.5M2 5.5l4-4 4 4" /></svg>
-				{cameFrom.check ? m.signing_back() : m.listing_back_to_home()}
+				<svg viewBox="0 0 12 12" aria-hidden="true">
+					<path d={toLetter ? 'M11 6H1.5M5.5 2l-4 4 4 4' : 'M6 11V1.5M2 5.5l4-4 4 4'} />
+				</svg>
+				{cameFrom.check
+					? m.signing_back()
+					: toLetter
+						? m.warning_back_to_letter()
+						: m.listing_back_to_home()}
 			</button>
 		</p>
 	{/if}
@@ -1642,6 +1690,7 @@
 {#snippet warnings()}
 	<Fold
 		id="warnings"
+		class={warned && !warningsFirst ? 'whole alarmed' : 'whole'}
 		title={m.warning_title()}
 		answer={warningsAnswer}
 		bind:open={folds.warnings}
@@ -1656,7 +1705,13 @@
 				rows={scamRows}
 				{memberName}
 				{listingLang}
+				{timeZone}
+				checked={data.warnings.checked}
+				{looked}
+				reading={readingSigns}
 				oncompare={toFold(compareFold)}
+				onask={ended || status === 'signed' ? null : askLandlord}
+				onhide={current.hidden ? null : hideSubmit(true)}
 			/>
 		{/key}
 	</Fold>
@@ -1673,8 +1728,12 @@
 		{#if warned}
 			<!-- Read before writing: a landlord who is not one asks for money early (spec 7.9). -->
 			<p class="warning">
-				{m.warning_message()}
-				<a href="#warnings" onclick={toFold(warningsFold)}>{m.warning_message_link()}</a>
+				{openWarnings.length > 0
+					? m.warning_message_named({
+							sign: signLabel[openWarnings[0].kind]().toLocaleLowerCase()
+						})
+					: m.warning_message()}
+				<a href="#warnings" onclick={toWarnings}>{m.warning_message_link()}</a>
 			</p>
 		{/if}
 		{#key listing.id}
@@ -1692,6 +1751,7 @@
 				links={data.links}
 				draft={data.draft}
 				status={current.status?.status ?? null}
+				{warned}
 				sources={listing.sources}
 				remembered={{
 					templateId: data.preferences.message_template_id,
@@ -1752,7 +1812,7 @@
 						answer={signingAnswer}
 						done={signed}
 						ticks={signingTicks}
-						openSigns={openWarnings.length}
+						openSigns={unchecked.length}
 						flagged={flag !== undefined}
 						{looked}
 						dismissed={signsDismissed}
@@ -2938,8 +2998,13 @@
 		</div>
 	</div>
 
+	<!-- Outside the row, which is closed: what is found while the page is open is heard. -->
+	<p class="visually-hidden" role="status">{signsSaid}</p>
 	{#if warningsFirst}
-		<div class="sheet warned">{@render warnings()}</div>
+		<section class="sheet first-warnings" class:warned aria-labelledby="warnings-heading">
+			<h2 class="visually-hidden" id="warnings-heading">{m.warning_heading()}</h2>
+			{@render warnings()}
+		</section>
 	{/if}
 
 	{#if data.movePlan || data.inspected || current.status?.status === 'signed'}
@@ -3567,12 +3632,11 @@
 		container: tag / inline-size;
 	}
 
-	.warned {
+	.first-warnings {
 		grid-area: warned;
-		border-color: var(--color-error);
 	}
 
-	.warned :global(h3) {
+	.first-warnings.warned :global(h3) {
 		color: var(--color-error);
 	}
 
@@ -4499,6 +4563,13 @@
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius);
+	}
+
+	/* The warning slip (spec 7.9), while the home is warned. After `.sheet`, whose
+	   border it takes over. */
+	.sheet.warned {
+		border-color: var(--color-error);
+		background: color-mix(in srgb, var(--color-error) 5%, var(--color-surface));
 	}
 
 	/* Also the parts that Fold and SummaryNote draw. */

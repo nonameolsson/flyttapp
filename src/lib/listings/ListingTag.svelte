@@ -32,6 +32,7 @@
 		unbroken
 	} from '#lib/listings/labels.ts';
 	import { closing, type FeedItem, type FeedView } from '#lib/listings/feed.ts';
+	import { signLabel } from '#lib/listings/warning-labels.ts';
 	import { statusText } from '#lib/listings/labels.ts';
 	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
@@ -134,7 +135,10 @@
 	);
 	let tooExpensive = $derived(stamp === 'over_budget' || stamp === 'hidden_over_budget');
 	let name = $derived(listingName(listing));
-	let matchStamped = $derived(stamp === 'strong_match' && (!matchOnlyNew || isNew || fromAlert));
+	// No praise beside a warning (spec 7.9); the score stays.
+	let matchStamped = $derived(
+		stamp === 'strong_match' && !listing.warned && (!matchOnlyNew || isNew || fromAlert)
+	);
 	/** The last application day: a stamp when it is near, else on the date line. */
 	let closes = $derived(
 		closing(listing.status, listing.closes_at ? daysUntil(listing.closes_at, timeZone, now) : null)
@@ -309,7 +313,14 @@
 	{#if isNew || fromAlert || (listing.status === 'viewing_booked' && listing.viewingAt) || (stamp && stamp !== 'strong_match') || matchStamped || closes === 'soon' || statusStamp || listing.rentLoweredBy || listing.warned}
 		<div class="stamps">
 			{#if fromAlert}<span class="stamp new">{m.listing_from_alert()}</span>{/if}
-			{#if listing.warned}<span class="stamp">{m.warning_title()}</span>{/if}
+			{#if listing.warned}
+				<!-- The first sign by name, so the feed says what to look for. -->
+				<span class="stamp">
+					{m.warning_title()}{listing.warnedSign
+						? ` · ${signLabel[listing.warnedSign]().toLocaleLowerCase()}`
+						: ''}
+				</span>
+			{/if}
 			{#if statusStamp}
 				<span class="stamp status" class:ended>
 					{statusText(listing.status, letting === 'queue')}

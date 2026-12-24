@@ -14,6 +14,17 @@ export const signLabel: Record<SignKind, (locale?: Language) => string> = {
 	low_rent: (locale) => m.warning_low_rent({}, { locale })
 };
 
+/** Why a sign matters, in a line: a sign with no reason is only a claim. */
+export const signWhy: Record<SignKind, () => string> = {
+	pay_before_viewing: () => m.warning_why_pay_before_viewing(),
+	landlord_abroad: () => m.warning_why_landlord_abroad(),
+	keys_by_post: () => m.warning_why_keys_by_post(),
+	unsafe_payment: () => m.warning_why_unsafe_payment(),
+	no_viewing: () => m.warning_why_no_viewing(),
+	contact_only: () => m.warning_why_contact_only(),
+	low_rent: () => m.warning_why_low_rent()
+};
+
 /** A home as pending_alerts() gives it: its text, sources and scam_flag rows. */
 export type AlertedHome = {
 	title: string | null;

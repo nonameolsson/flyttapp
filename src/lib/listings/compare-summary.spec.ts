@@ -47,6 +47,7 @@ function home(id: string, over: Partial<CompareListing> = {}): CompareListing {
 		status: 'saved',
 		viewingAt: null,
 		ratings: { mine: null, other: null },
+		warnings: { signs: [], flagged: false, looked: true },
 		...over
 	};
 }
@@ -302,5 +303,35 @@ describe('the answer', () => {
 		).toEqual([{ text: 'Hyran skiljer.', row: 'rent' }]);
 		const many = Array.from({ length: 9 }, () => ({ text: 'A.', row: 'rent' }));
 		expect(normalizeClaims(many, rows)).toHaveLength(MAX_CLAIMS);
+	});
+});
+
+describe('compareRows: warning signs', () => {
+	const rows = (...homes: CompareListing[]) =>
+		compareRows({
+			...input(),
+			listings: homes
+		});
+	const warnings = (...homes: CompareListing[]) =>
+		rows(...homes).find((row) => row.key === 'warnings');
+
+	it('has no row when no home is warned', () => {
+		expect(warnings(home('a'), home('b'))).toBeUndefined();
+	});
+
+	it('names each home’s signs and flag, and says where nothing was looked for', () => {
+		const row = warnings(
+			home('a', {
+				warnings: { signs: ['pay_before_viewing', 'keys_by_post'], flagged: true, looked: true }
+			}),
+			home('b'),
+			home('c', { warnings: { signs: [], flagged: false, looked: false } })
+		);
+		expect(row?.values).toEqual([
+			'Flaggad av er, betalning före visning, nycklar med post',
+			'Inga hittade',
+			null
+		]);
+		expect(row?.missing).toBe('Inte sökt');
 	});
 });

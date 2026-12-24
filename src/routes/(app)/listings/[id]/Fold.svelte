@@ -167,6 +167,24 @@
 		}
 	}
 
+	/* Every part of the answer matters, as each warning sign's name does. */
+	.whole .answer {
+		display: block;
+		-webkit-line-clamp: none;
+		line-clamp: none;
+	}
+
+	/* A warning slip where the row stands (spec 7.9). An outline, since the
+	   sheet's own rules between rows would take over a border. */
+	.alarmed {
+		outline: 1px solid var(--color-error);
+		outline-offset: -1px;
+	}
+
+	.alarmed h3 {
+		color: var(--color-error);
+	}
+
 	.detail {
 		padding-top: 0.75rem;
 	}

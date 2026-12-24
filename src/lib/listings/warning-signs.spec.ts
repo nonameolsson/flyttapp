@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	isWarned,
+	listedSigns,
 	listingSigns,
 	openSigns,
 	signKey,
@@ -195,6 +196,32 @@ describe('listingSigns', () => {
 		expect(isWarned(signs, [...dismissed, { sign: null }])).toBe(true);
 		// A new rent is a new sign.
 		expect(openSigns(listingSigns({ ...home, lowRent: 3500 }), dismissed)).toHaveLength(1);
+	});
+});
+
+describe('listedSigns', () => {
+	const signs = [
+		{ kind: 'keys_by_post' as const, key: 'keys', quote: 'Nyckeln skickar jag.' },
+		{ kind: 'contact_only' as const, key: 'contact_only', quote: null }
+	];
+	const states = (...checked: string[]) =>
+		listedSigns(
+			signs,
+			checked.map((sign) => ({ sign }))
+		).map((sign) => `${sign.key}:${sign.state}`);
+
+	it('lists what is open, in the signs’ own order', () => {
+		expect(states()).toEqual(['keys:open', 'contact_only:open']);
+	});
+
+	it('keeps what the ad leaves out in sight once the sign beside it is looked into', () => {
+		expect(states('keys')).toEqual(['keys:checked', 'contact_only:alone']);
+		expect(states('keys', 'contact_only')).toEqual(['keys:checked', 'contact_only:checked']);
+	});
+
+	it('shows nothing of what the ad leaves out when nothing was ever beside it', () => {
+		expect(listedSigns([signs[1]], [])).toEqual([]);
+		expect(listedSigns([signs[1]], [{ sign: null }])).toEqual([]);
 	});
 });
 

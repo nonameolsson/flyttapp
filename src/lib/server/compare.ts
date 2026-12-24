@@ -3,7 +3,9 @@ import type { LanguageModel } from 'ai';
 import { areaFromRow } from '#lib/area.ts';
 import { detectDeposit, detectIncluded } from '#lib/costs.ts';
 import { offerRulesFor } from '#lib/landlord-notes.ts';
+import { checkedForSigns } from '#lib/listings/ai-signs.ts';
 import { listingName } from '#lib/listings/labels.ts';
+import { signsLooked } from '#lib/listings/signing.ts';
 import {
 	compareRows,
 	compareScores,
@@ -19,11 +21,13 @@ import {
 	type CompareClaim
 } from '#lib/listings/compare-summary.ts';
 import { currentStatus } from '#lib/listings/status.ts';
+import { listingSigns, openSigns } from '#lib/listings/warning-signs.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { splitRatings } from '#lib/ratings.ts';
 import { aiEnabled, aiSwitchedOn, generateStructured } from '#lib/server/ai.ts';
 import { conditionFor } from '#lib/server/listing-condition.ts';
+import { textHash } from '#lib/server/listing-summary.ts';
 import { loadMoney } from '#lib/server/money.ts';
 import { loadCommute } from '#lib/server/places.ts';
 import type { Database, Language, TravelMode } from '#lib/supabase/database.types.ts';
@@ -115,7 +119,9 @@ export async function loadCompare(
 				listing_source (source, posted_at), listing_image (url, position),
 				listing_status (status, viewing_at, answer_by, changed_at),
 				listing_note (author_id, body, created_at),
-				listing_condition (text_hash, level)`
+				listing_condition (text_hash, level),
+				listing_summary (text_hash, warning_signs),
+				scam_flag (sign)`
 			)
 			.in('id', ids),
 		supabase.from('user_preferences').select('*').eq('user_id', userId).single(),
@@ -169,8 +175,22 @@ export async function loadCompare(
 	const listings = found.map((row) => {
 		const text = `${row.title ?? ''}\n${row.description ?? ''}`;
 		const status = currentStatus(row.listing_status);
+		// Warning signs (spec 7.9), as the feed reads them: the rent is not compared here.
+		const sources = row.listing_source.map((source) => source.source);
+		const summary = row.listing_summary;
+		const signs = listingSigns({
+			title: row.title,
+			description: row.description,
+			sources,
+			ai: summary?.text_hash === textHash(row.title, row.description) ? summary.warning_signs : null
+		});
 		return {
 			...row,
+			warnings: {
+				signs: openSigns(signs, row.scam_flag).map((sign) => sign.kind),
+				flagged: row.scam_flag.some((flag) => flag.sign === null),
+				looked: signsLooked(checkedForSigns(sources), row.description)
+			},
 			sources: row.listing_source,
 			condition: conditionFor(row.listing_condition, row.title, row.description),
 			included: detectIncluded(text),

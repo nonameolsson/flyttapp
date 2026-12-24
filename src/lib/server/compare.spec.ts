@@ -31,6 +31,8 @@ const listing = (id: string, over = {}) => ({
 	listing_image: [],
 	listing_status: [],
 	listing_condition: null,
+	listing_summary: null,
+	scam_flag: [],
 	listing_note: [
 		{ author_id: 'u2', body: 'Hemlig anteckning', created_at: '2026-12-18T08:00:00Z' }
 	],
