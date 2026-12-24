@@ -222,6 +222,8 @@ score = round(100 × Σ(weight_i × subscore_i) / Σ(weight_i))
 
 The steps are: the ad's warning signs (7.9), which is done when no sign is open and is never ticked by hand; having seen the home, with a hint when the viewing checklist (7.15) has been used; knowing who lets it (met or spoken, and the name matches the contract); that it may be sublet, only when the home is second-hand or the contract type is unknown; and a written contract with a payment that can be traced. The ticks are shared by the household, show who set them and when, and show at the tap (7.3). One line links to the rent comparison and the second-hand rent rules (7.2) without repeating them.
 
+Under the sublet step (issue #300) a fold says who has to agree: the landlord of a rented flat, the board of a bostadsrätt, nobody for a house or owner-occupied flat the person owns, and Hyresnämnden when the landlord or association has said no. Each line links to its law and the fold says when the laws were read. **"Ask for proof"** puts one question in the letter (7.6), once: is the home rented, a bostadsrätt or owned, and can the consent be sent in writing, with other people's names and identity numbers covered over. When the listing's own text says that consent is given, the fold is open and quotes it, and still says to ask for it in writing; a sentence about consent that is required or still to come is not read as given. The app stores no proof and judges none.
+
 **It never says that a home is safe or an ad real.** With every step done it says that everything is checked, and that this is the household's own check. It blocks no status or message and sends no notification.
 
 ### 7.4 Alerts

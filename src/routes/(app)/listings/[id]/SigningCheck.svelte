@@ -6,8 +6,10 @@
 	import { formatShortDateTime } from '#lib/listings/labels.ts';
 	import { setSigningTick, signingChanges } from '#lib/listings/signing-changes.ts';
 	import { parseSigningForm, type CheckStep, type SigningTick } from '#lib/listings/signing.ts';
+	import type { Question } from '#lib/messages.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ContractType, SigningStep } from '#lib/supabase/database.types.ts';
+	import SubletProof from './SubletProof.svelte';
 
 	type Props = {
 		listingId: string;
@@ -23,6 +25,11 @@
 		onsigns?: () => void;
 		/** The viewing checklist has been used. */
 		viewingUsed: boolean;
+		/** The listing's own text and its language, for what it says about consent. */
+		description: string | null;
+		listingLang: 'sv' | 'en';
+		/** Puts a question in the letter; null when there is none to write. */
+		onask: ((questions: Question[]) => void) | null;
 		/** Go to the rent comparison and the rent rules, when the page has them. */
 		oncompare?: (event: MouseEvent) => void;
 		onrules?: (event: MouseEvent) => void;
@@ -40,6 +47,9 @@
 		openSigns,
 		onsigns,
 		viewingUsed,
+		description,
+		listingLang,
+		onask,
 		oncompare,
 		onrules,
 		userId,
@@ -136,6 +146,9 @@
 						<p class="muted small under">{who}</p>
 					{:else if step === 'seen' && viewingUsed}
 						<p class="small under">{m.signing_seen_suggest()}</p>
+					{/if}
+					{#if step === 'sublet'}
+						<div class="under"><SubletProof {description} {listingLang} {onask} /></div>
 					{/if}
 				{/if}
 			</li>

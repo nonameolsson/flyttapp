@@ -4,6 +4,7 @@
 	// first-hand ones. Says nothing about whether a consent is valid. Checked
 	// against the laws on CHECKED; read them again before changing the text, and
 	// move the date.
+	import { keptOpen } from '#lib/kept-open.ts';
 	import { textLanguage } from '#lib/listings/language.ts';
 	import { formatDateInWords } from '#lib/listings/labels.ts';
 	import { statedConsent } from '#lib/listings/sublet-consent.ts';
@@ -62,14 +63,15 @@
 	}
 </script>
 
-<div class="proof">
+<!-- Folded, unless the ad says something worth reading at once. -->
+<details class="proof" {@attach keptOpen(() => quote !== null)}>
+	<summary>{m.sublet_who()}</summary>
 	{#if quote}
 		<p>{m.sublet_stated()}</p>
 		<blockquote lang={textLanguage(quote, listingLang)}><q>{quote}</q></blockquote>
 		<p>{m.sublet_stated_ask()}</p>
 	{/if}
 
-	<p><strong>{m.sublet_who()}</strong></p>
 	<ul>
 		{#each CASES as rule (rule.link.href)}
 			<li>
@@ -86,11 +88,17 @@
 		<button type="button" class="secondary" onclick={ask}>{m.sublet_ask()}</button>
 	{/if}
 	<p class="muted small">{m.rent_rules_checked({ date: formatDateInWords(CHECKED) })}</p>
-</div>
+</details>
 
 <style>
 	.proof {
 		max-width: 65ch;
+	}
+
+	summary {
+		min-height: 2.75rem;
+		padding-block: 0.6rem;
+		cursor: pointer;
 	}
 
 	p {
