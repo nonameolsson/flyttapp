@@ -1,0 +1,291 @@
+/**
+ * Signs of a rental scam, by fixed rules (spec 7.9): what a home's title and
+ * text ask for, each with the words that caused it, and the rent comparison's
+ * "unusually low". No AI. Worked out when a page is loaded and never stored, so
+ * a changed ad never keeps an old warning; what members decide (a flag of their
+ * own, a sign they have looked into) is in `scam_flag`.
+ *
+ * A sign is not a verdict: the app says "warning sign", never that a home is a
+ * scam. The rules err towards silence: advice ("never pay in advance"), a
+ * negation or a plan ("I will be working abroad") is no sign.
+ */
+import { withoutIdentityNumbers } from '#lib/listings/reply.ts';
+import type { ListingSourceName } from '#lib/supabase/database.types.ts';
+
+export type TextSignKind =
+	'pay_before_viewing' | 'landlord_abroad' | 'keys_by_post' | 'unsafe_payment';
+export type SignKind = TextSignKind | 'low_rent';
+
+export type WarningSign = {
+	kind: SignKind;
+	/** Names this sign in a dismissal: the same words give the same key. */
+	key: string;
+	/** The words of the ad that caused it; the rent has none. */
+	quote: string | null;
+};
+
+/** A row of `scam_flag`: a flag by hand has no sign, a dismissal has no reason. */
+export type ScamRow = { sign: string | null };
+
+/**
+ * The only sources the rules read. Any other is a landlord from the catalog, or
+ * Boio, where landlords publish their own homes: those are never flagged by the
+ * rules, though a member still can.
+ */
+const RULE_SOURCES: ReadonlySet<string> = new Set<ListingSourceName>([
+	'manual',
+	'facebook',
+	'qasa'
+]);
+
+/** Longer sentences are cut to the words around the sign. */
+const MAX_QUOTE = 160;
+/** A dismissal's key (`scam_flag.sign`) is at most 300 characters. */
+const MAX_KEY_QUOTE = 200;
+/** More than this many signs says nothing new. */
+const MAX_SIGNS = 8;
+
+// `\b` does not know å, ä and ö, so words are bounded by "not a letter".
+const START = String.raw`(?<![\p{L}\p{N}])`;
+const END = String.raw`(?![\p{L}\p{N}])`;
+const words = (pattern: string) => new RegExp(`${START}(?:${pattern})`, 'u');
+
+/** Money changing hands. Not rent alone, which every ad names. */
+const PAY = words(
+	String.raw`betala(?!ningsanmärk)\p{L}*|betalning(?!sanmärk)\p{L}*|deposition\p{L}*|deposit\p{L}*|handpenning\p{L}*|förskott\p{L}*|månadshyr\p{L}+|swisha\p{L}*|pengar\p{L}*|pay(?:ment|s|ing)?${END}|money${END}|month['’]?s rent|(?:send|transfer|wire|skicka|överför)\p{L}*[^.]{0,30}?(?:hyran|rent${END})`
+);
+
+const HOME_EN = 'apartment|flat|house|room|home|property|place|it';
+/** Before anyone has seen the home. "Before moving in" is how deposits are paid. */
+const BEFORE_VIEWING = words(
+	[
+		String.raw`(?:innan|före|inför)\s+(?:en\s+|någon\s+)?visning\p{L}*`,
+		String.raw`(?:innan|före)\s+(?:du|ni)\s+(?:har\s+|får\s+|kan\s+)?(?:se${END}|ser${END}|sett${END}|titta\p{L}*)`,
+		String.raw`(?:innan|före)\s+vi\s+(?:har\s+)?(?:träffa(?:s|ts)|setts|ses)`,
+		String.raw`(?:before|prior to)\s+(?:(?:the|a|any)\s+)?viewing`,
+		String.raw`(?:before|prior to)\s+(?:you\s+(?:can\s+|have\s+)?)?(?:see(?:n|ing)?|view(?:ed|ing)?)\s+(?:the\s+)?(?:${HOME_EN})${END}`,
+		String.raw`(?:before|prior to)\s+(?:we\s+meet|meeting)`
+	].join('|')
+);
+
+/** Paying to get a viewing at all. */
+const PAY_FOR_VIEWING = words(
+	[
+		String.raw`visningsavgift\p{L}*`,
+		String.raw`viewing fee`,
+		String.raw`(?:deposition\p{L}*|handpenning\p{L}*|betala\p{L}*)[^.]{0,30}?för att\s+(?:få\s+)?(?:boka\s+)?(?:en\s+)?visning`,
+		String.raw`(?:deposit|pay(?:ment)?)${END}[^.]{0,30}?to\s+(?:book|secure|reserve|schedule|arrange|get)\s+(?:a\s+|the\s+)?viewing`
+	].join('|')
+);
+
+/** The landlord is away now; a plan to move abroad is why many let their home. */
+const ABROAD = [
+	words(
+		String.raw`(?:jag|vi)\s+(?:befinner\s+(?:mig|oss)|är|bor|jobbar|arbetar|vistas)\s+(?:(?!ska${END}|skall${END}|kommer${END})\p{L}+\s+){0,3}(?:utomlands|utanför sverige)`
+	),
+	words(
+		String.raw`(?:jag|vi)\s+(?:befinner\s+(?:mig|oss)|är)\s+(?:(?:just nu|för närvarande|tyvärr)\s+)?(?:inte|ej)\s+i\s+(?:sverige|landet)`
+	),
+	words(
+		String.raw`(?:i am|i['’]m|we are|we['’]re|i live|we live|i work|i reside)\s+(?:(?!will${END}|going${END}|moving${END}|to${END})\p{L}+\s+){0,3}(?:abroad|overseas|out of (?:the )?(?:country|sweden)|not in sweden)`
+	)
+];
+
+const LATER = String.raw`(?![^.]{0,40}?${START}(?:förrän|innan|före|until|before|på\s+(?:måndag|tisdag|onsdag|torsdag|fredag|lördag|söndag|helg|vardag|dagtid|kväll))\p{L}*)`;
+/** The landlord cannot meet or show the home. */
+const UNABLE = [
+	words(
+		String.raw`(?:kan|kommer)\s+(?:(?:jag|vi)\s+)?(?:tyvärr\s+)?(?:inte|ej)\s+(?:att\s+)?(?:ha möjlighet att\s+|kunna\s+)?(?:visa|träffa(?:s)?|ses|möta|närvara)${END}${LATER}`
+	),
+	words(
+		String.raw`(?:cannot|can['’]?t|can not|unable to|not able to)\s+(?:(?:personally|physically)\s+)?(?:meet|show\s+(?:you\s+)?(?:around|(?:the\s+)?(?:${HOME_EN})|you)${END})${LATER}`
+	),
+	words(
+		String.raw`(?:ingen|inga)\s+visning\p{L}*\s+(?:är\s+)?(?:möjlig\p{L}*|erbjuds)|(?:hyr\p{L}*(?:\s+ut)?|uthyrning)\s+(?:sker\s+)?utan\s+visning`
+	),
+	words(
+		String.raw`no viewings?\s+(?:is\s+|are\s+)?(?:possible|available|offered)|rent(?:ed)?\s+(?:it\s+)?without\s+(?:a\s+)?viewing`
+	)
+];
+
+const KEY_SV = String.raw`(?:nyckeln${END}|nyckel${END}|nycklarna${END}|nycklar${END})`;
+const SENT_SV = String.raw`(?:skicka\p{L}*|posta\p{L}*|med posten|per post|via post|med post${END}|med bud${END}|med kurir\p{L}*|dhl${END}|fedex${END}|ups${END}|postnord)`;
+const KEYS_EN = String.raw`keys?${END}(?!\s+code)`;
+const SENT_EN = String.raw`(?:(?:be\s+)?(?:sent|shipped|mailed|couriered)\s+(?:to you\s+)?(?:by|via|through|with)\s+(?:post|mail|courier|dhl|fedex|ups)|(?:by|via|through)\s+(?:post|courier|dhl|fedex|ups|(?<!-)mail)${END}|(?:sent|shipped|mailed|couriered)\s+to you)`;
+const KEYS_BY_POST = [
+	words(String.raw`${KEY_SV}[^.]{0,40}?${START}${SENT_SV}`),
+	words(
+		String.raw`(?:skickar|postar|skickas|postas)\s+(?:(?:vi|jag|er|dig|sedan|då)\s+){0,3}${KEY_SV}`
+	),
+	words(String.raw`${KEYS_EN}[^.]{0,40}?${START}${SENT_EN}`),
+	words(
+		String.raw`(?:send|mail|ship|post|courier)(?:s|ing)?\s+(?:you\s+)?(?:(?:the|your)\s+)?${KEYS_EN}(?=[^.]{0,30}?${START}(?:to you|by|via|through)${END})|(?:send|mail|ship|courier)(?:s|ing)?\s+you\s+(?:the\s+)?${KEYS_EN}`
+	)
+];
+
+const UNSAFE_PAYMENT = [
+	words(
+		String.raw`western union|money\s?gram|bitcoin\p{L}*|kryptovalut\p{L}+|krypto${END}|crypto(?:currency|currencies)?${END}|usdt${END}`
+	),
+	// A gift card is also a welcome present: only as the way to pay.
+	words(
+		String.raw`(?:betala\p{L}*|betalning\p{L}*|deposition\p{L}*|deposit\p{L}*|pay(?:ment|s|ing)?)${END}[^.]{0,40}?(?:presentkort\p{L}*|gift\s?cards?)`
+	)
+];
+
+/** A sentence that warns the reader is advice, whatever else it says. */
+const ADVICE = words(String.raw`varning|varnar|se upp|akta (?:dig|er)|beware|watch out|warning`);
+
+const NEGATION = words(
+	String.raw`(?:aldrig|inte|ej|ingen|inget|inga|never|not|no|nor|neither|without|don['’]t|doesn['’]t|isn['’]t)${END}`
+);
+/** "Deposition före visning krävs inte": the negation comes after. */
+const NEGATED_AFTER = /^[^,.]{0,30}?(?<![\p{L}])(?:aldrig|inte|ej|never|not)(?![\p{L}])/u;
+
+type Match = { at: number; end: number };
+
+function find(patterns: RegExp[], sentence: string): Match | null {
+	for (const pattern of patterns) {
+		const found = pattern.exec(sentence);
+		if (found) return { at: found.index, end: found.index + found[0].length };
+	}
+	return null;
+}
+
+/** Whether what is asked for is in fact refused or advised against. */
+function negated(sentence: string, { at, end }: Match): boolean {
+	// "I cannot show it, but pay first" refuses the viewing, not the payment.
+	const before = sentence
+		.slice(0, end)
+		.split(/[;:]| men | but | så | so /)
+		.at(-1)!;
+	const rest = UNABLE.reduce((text, pattern) => text.replace(pattern, ' '), before);
+	return NEGATION.test(rest) || NEGATED_AFTER.test(sentence.slice(Math.max(end, at)));
+}
+
+/** Money and "before the viewing" close to each other, or paying to get one. */
+function payBeforeViewing(sentence: string): Match | null {
+	const fee = find([PAY_FOR_VIEWING], sentence);
+	if (fee) return fee;
+	const when = find([BEFORE_VIEWING], sentence);
+	const pay = when && find([PAY], sentence);
+	if (!when || !pay) return null;
+	const at = Math.min(when.at, pay.at);
+	const end = Math.max(when.end, pay.end);
+	const between = Math.max(when.at, pay.at) - Math.min(when.end, pay.end);
+	return between <= 60 ? { at, end } : null;
+}
+
+const TEXT_RULES: [TextSignKind, (sentence: string) => Match | null][] = [
+	[
+		'pay_before_viewing',
+		(sentence) => {
+			const match = payBeforeViewing(sentence);
+			return match && !negated(sentence, match) ? match : null;
+		}
+	],
+	['landlord_abroad', (sentence) => find([...ABROAD, ...UNABLE], sentence)],
+	[
+		'keys_by_post',
+		(sentence) => {
+			const match = find(KEYS_BY_POST, sentence);
+			return match && !negated(sentence, match) ? match : null;
+		}
+	],
+	[
+		'unsafe_payment',
+		(sentence) => {
+			const match = find(UNSAFE_PAYMENT, sentence);
+			return match && !negated(sentence, match) ? match : null;
+		}
+	]
+];
+
+/** Line breaks and full stops before a capital: "t.ex. en deposition" is one sentence. */
+function sentences(text: string): string[] {
+	return text
+		.split(/[\n\r•]+|(?<=[.!?])\s+(?=[\p{Lu}\p{N}"”(])/u)
+		.map((sentence) => sentence.replace(/\s+/g, ' ').trim())
+		.filter(Boolean);
+}
+
+/** The sentence, or the words around the sign when it is long. */
+function quoteOf(sentence: string, { at, end }: Match): string {
+	if (sentence.length <= MAX_QUOTE) return sentence;
+	let from = Math.max(0, Math.min(at - 40, sentence.length - MAX_QUOTE));
+	let to = Math.min(sentence.length, Math.max(from + MAX_QUOTE, end));
+	if (from > 0) from = sentence.indexOf(' ', from) + 1 || from;
+	if (to < sentence.length) to = Math.max(sentence.lastIndexOf(' ', to), end);
+	return `${from > 0 ? '…' : ''}${sentence.slice(from, to).trim()}${to < sentence.length ? '…' : ''}`;
+}
+
+/**
+ * The key a dismissal is saved under: the kind and the words, without case,
+ * punctuation or personal identity numbers (spec 10). An ad that says it in
+ * new words gives a new key, so a new sign.
+ */
+export function signKey(kind: SignKind, quote: string | null): string {
+	if (!quote) return kind;
+	const plain = withoutIdentityNumbers(quote)
+		.toLowerCase()
+		.replace(/[^\p{L}\p{N}]+/gu, ' ')
+		.trim()
+		.slice(0, MAX_KEY_QUOTE)
+		.trim();
+	return `${kind}:${plain}`;
+}
+
+/** The signs in the title and text, whatever the source. */
+export function textSigns(title: string | null, description: string | null): WarningSign[] {
+	const text = description ?? '';
+	const head = title?.trim() ?? '';
+	// A pasted post's title is often its own first line.
+	const all = sentences(head && !text.includes(head) ? `${head}\n${text}` : text);
+	const signs: WarningSign[] = [];
+	for (const sentence of all) {
+		const lower = sentence.toLowerCase();
+		if (ADVICE.test(lower)) continue;
+		for (const [kind, rule] of TEXT_RULES) {
+			const match = rule(lower);
+			if (!match) continue;
+			const quote = quoteOf(sentence, match);
+			const key = signKey(kind, quote);
+			if (!signs.some((sign) => sign.key === key)) signs.push({ kind, key, quote });
+		}
+	}
+	return signs.slice(0, MAX_SIGNS);
+}
+
+export type SignedHome = {
+	title: string | null;
+	description: string | null;
+	sources: string[];
+	/** The rent, when the comparison calls it unusually low (rent-comparison.ts). */
+	lowRent?: number | null;
+};
+
+/**
+ * Every sign the rules find for a home, dismissed ones too: none for a home a
+ * catalog landlord is a source of.
+ */
+export function listingSigns({
+	title,
+	description,
+	sources,
+	lowRent = null
+}: SignedHome): WarningSign[] {
+	if (sources.some((source) => !RULE_SOURCES.has(source))) return [];
+	const signs = textSigns(title, description);
+	if (lowRent !== null) signs.push({ kind: 'low_rent', key: `low_rent:${lowRent}`, quote: null });
+	return signs;
+}
+
+/** The signs nobody has said they looked into. */
+export function openSigns(signs: WarningSign[], rows: ScamRow[]): WarningSign[] {
+	return signs.filter((sign) => !rows.some((row) => row.sign === sign.key));
+}
+
+/** Whether the home carries a label: an open sign, or a flag by hand. */
+export function isWarned(signs: WarningSign[], rows: ScamRow[]): boolean {
+	return openSigns(signs, rows).length > 0 || rows.some((row) => row.sign === null);
+}

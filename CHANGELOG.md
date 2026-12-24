@@ -16,9 +16,19 @@ Spec: 7.3, 7.6.
 
 Under en sparad bostad ser ni vad ni har kollat och vad som återstår innan ni betalar eller skriver på.
 
-Ni kryssar i att ni sett bostaden, vet vem som hyr ut och har ett skriftligt kontrakt med en betalning som går att spåra. Gäller det andra hand kollar ni också att den får hyras ut. Kryssen delas i hushållet, med vem som satte dem och när. Det är er egen kontroll: appen säger aldrig att en bostad är trygg.
+Har annonsen ett varningstecken som ni inte har tittat på står det steget öppet. Ni kryssar i att ni sett bostaden, vet vem som hyr ut och har ett skriftligt kontrakt med en betalning som går att spåra. Gäller det andra hand kollar ni också att den får hyras ut. Kryssen delas i hushållet, med vem som satte dem och när. Appen säger aldrig att en bostad är trygg.
 
 Spec: 7.3.
+
+## 2026-12-24 — Added — Varningstecken på bluffannonser
+
+Appen varnar nu när en annons ber om sådant bedragare brukar be om, som pengar före visningen eller nycklar med post.
+
+Den varnar också när betalningen ska ske på ett osäkert sätt, eller när värden inte kan träffas eller visa bostaden.
+
+Bostaden får en etikett i flödet och på sin sida, med annonsens egna ord och vad ni bör göra. Varningen syns också innan ni skriver till hyresvärden och i notisen. Har ni kollat och det är okej tar ni bort den, och ni kan själva flagga en bostad som verkar fel. Bostäder direkt från hyresvärdar varnas inte av sig själva, och en varning betyder inte att annonsen är en bluff.
+
+Spec: 7.9, 7.2, 7.4.
 
 ## 2026-12-24 — Added — Bostäder från Balder
 

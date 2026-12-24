@@ -22,7 +22,7 @@
 		/** How many warning signs are neither dismissed nor explained. */
 		openSigns: number;
 		/** Goes to where the signs are said; absent when there is nowhere to go. */
-		onsigns?: () => void;
+		onsigns?: (event: MouseEvent) => void;
 		/** The viewing checklist has been used. */
 		viewingUsed: boolean;
 		/** The listing's own text and its language, for what it says about consent. */

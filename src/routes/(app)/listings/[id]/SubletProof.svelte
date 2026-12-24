@@ -26,6 +26,7 @@
 	} = $props();
 
 	let quote = $derived(statedConsent(description));
+	const kept = keptOpen();
 
 	const CASES = [
 		{
@@ -64,7 +65,7 @@
 </script>
 
 <!-- Folded, unless the ad says something worth reading at once. -->
-<details class="proof" {@attach keptOpen(() => quote !== null)}>
+<details class="proof" open={kept('proof', quote !== null)}>
 	<summary>{m.sublet_who()}</summary>
 	{#if quote}
 		<p>{m.sublet_stated()}</p>
