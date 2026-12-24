@@ -3413,7 +3413,7 @@
 	"warning_flagged": "Flagged by you",
 	"warning_flagged_by": "{who} flagged this home",
 	"warning_note": "Warning signs: {signs}",
-	"warning_answer_advice": "{signs}. Pay nothing before a viewing and a contract.",
+	"warning_answer_advice": "Pay nothing before a viewing and a contract. {signs}.",
 	"warning_answer_checked": "You have checked it and think it is fine",
 	"warning_answer_none": "Flag the home if something seems wrong",
 	"warning_do_title": "What to do",

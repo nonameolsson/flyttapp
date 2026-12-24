@@ -258,6 +258,8 @@
 
 	.dismissed {
 		margin-top: 0.75rem;
+		padding-top: 0.5rem;
+		border-top: 1px dashed var(--color-keyline);
 	}
 
 	.dismissed li {
