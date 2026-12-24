@@ -1,6 +1,6 @@
 import { hasPersonnummer } from '#lib/finance/finance.ts';
 import { formText } from '#lib/form.ts';
-import { isLandlordSource } from '#lib/landlords.ts';
+import { isAgency, isLandlordSource } from '#lib/landlords.ts';
 import { sourceText } from '#lib/listings/labels.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type {
@@ -162,7 +162,7 @@ export function placeholderValues(
 		Boolean(d)
 	);
 	const moveIn = days.length > 0 ? days.sort().at(-1)! : null;
-	const landlord = listing.sources.find((s) => isLandlordSource(s.source));
+	const landlord = listing.sources.find((s) => isLandlordSource(s.source) && !isAgency(s.source));
 
 	return {
 		address:

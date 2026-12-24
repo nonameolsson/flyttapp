@@ -16,7 +16,13 @@ export type LeftHouseholdReason = 'removed' | 'left' | 'deleted';
 export type ListingType = 'apartment' | 'house' | 'room' | 'other';
 export type ContractType = 'first_hand' | 'second_hand' | 'unknown';
 export type FetchedSourceName =
-	'qasa' | 'simrishamns_bostader' | 'mkb_fastighets_ab' | 'hkm' | 'stangastaden' | 'boio';
+	| 'qasa'
+	| 'simrishamns_bostader'
+	| 'mkb_fastighets_ab'
+	| 'hkm'
+	| 'stangastaden'
+	| 'bostadsformedlingen_stockholm'
+	| 'boio';
 export type ListingSourceName = 'manual' | 'facebook' | FetchedSourceName;
 /** Own places (work, school, family, other) and default places (spec 7.8). */
 export type PlaceCategory =

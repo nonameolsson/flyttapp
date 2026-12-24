@@ -29,7 +29,8 @@ export const LANDLORD_ADAPTERS: readonly FetchedSourceName[] = [
 	'simrishamns_bostader',
 	'mkb_fastighets_ab',
 	'hkm',
-	'stangastaden'
+	'stangastaden',
+	'bostadsformedlingen_stockholm'
 ];
 
 /** Whether the landlord has an adapter of its own. */
@@ -63,6 +64,14 @@ export function boioUrl(slug: string): string {
 
 /** Sources that are not a landlord: everything else a listing comes from is one. */
 const NOT_LANDLORDS: readonly string[] = ['manual', 'facebook', 'qasa', 'boio'];
+
+/** Housing agencies in the catalog: they let other landlords' homes, whose names they may not say. */
+const AGENCIES: readonly string[] = ['bostadsformedlingen_stockholm'];
+
+/** Whether a source only passes on a home, so its name is not the landlord's. */
+export function isAgency(source: string): boolean {
+	return AGENCIES.includes(source);
+}
 
 /** Whether a listing source is a landlord (with an adapter or a vacancy page). */
 export function isLandlordSource(source: string): boolean {

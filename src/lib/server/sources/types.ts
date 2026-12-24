@@ -40,7 +40,10 @@ export type NormalizedListing = {
 };
 
 /** The parts of a search area that decide what a source fetches. */
-export type SourceArea = Pick<SearchArea, 'name' | 'qasaArea' | 'landlords'>;
+export type SourceArea = Pick<SearchArea, 'name' | 'qasaArea' | 'landlords'> & {
+	/** The municipality of the town the area was picked from; unset when it was typed by hand. */
+	municipality?: string | null;
+};
 
 export type SourceAdapter = {
 	name: FetchedSourceName;

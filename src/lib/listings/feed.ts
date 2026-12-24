@@ -318,6 +318,7 @@ const SOURCES: readonly ListingSourceName[] = [
 	'mkb_fastighets_ab',
 	'hkm',
 	'stangastaden',
+	'bostadsformedlingen_stockholm',
 	'boio'
 ];
 const TYPES: readonly ListingType[] = ['apartment', 'house', 'room', 'other'];

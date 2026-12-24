@@ -29,6 +29,11 @@ export const QUEUE_LANDLORDS: Record<string, Queue> = {
 	stangastaden: {
 		url: 'https://www.stangastaden.se/sokledigt/sa-soker-du-bostad/kopoang/',
 		readAt: '2026-12-23'
+	},
+	// An agency for many landlords; every home goes to the longest queue time.
+	bostadsformedlingen_stockholm: {
+		url: 'https://bostad.stockholm.se/sa-gar-det-till/regler/Regler/',
+		readAt: '2026-12-24'
 	}
 };
 

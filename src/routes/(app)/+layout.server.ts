@@ -40,7 +40,7 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends }) 
 		// The household's search areas (spec 7.10), used for scoring on every page.
 		locals.supabase
 			.from('search_area')
-			.select('id, name, center_lat, center_lng, qasa_area, landlords')
+			.select('id, name, center_lat, center_lng, qasa_area, landlords, town_id')
 			.order('created_at'),
 		isAdmin(locals),
 		// Landlord names, so listings from a landlord's vacancy page show its name.
