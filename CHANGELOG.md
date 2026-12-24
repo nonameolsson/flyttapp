@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-24 — Added — Se gatan i Street View
+
+Nu kan du se dig om på gatan utanför en bostad med Googles Street View.
+
+Öppna Karta på bostadens sida och tryck på Se gatan i Street View under kartan. Länken finns för bostäder som har ett läge på kartan. Google har inte bilder från alla gator, och bilderna kan vara några år gamla.
+
+Spec: 7.8.
+
 ## 2026-12-24 — Added — Bostäder från Balder
 
 Nu kan ni få Balders lediga hyresrätter direkt i flödet.

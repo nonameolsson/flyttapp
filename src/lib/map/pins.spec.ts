@@ -12,6 +12,7 @@ import {
 	placeFeatures,
 	placesNearPins,
 	shortName,
+	streetViewUrl,
 	walkingDirectionsUrl,
 	listingPin,
 	pinBand,
@@ -283,6 +284,18 @@ describe('the link to a maps app', () => {
 
 	it('is missing with neither', () => {
 		expect(externalMapUrl({ lat: null, lng: null, address: ' ', area: 'Simrishamn' })).toBeNull();
+	});
+});
+
+describe('streetViewUrl', () => {
+	it('opens the panorama nearest the position', () => {
+		expect(streetViewUrl({ lat: 55.56, lng: 14.35 })).toBe(
+			'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=55.56%2C14.35'
+		);
+	});
+
+	it('is missing without a position', () => {
+		expect(streetViewUrl({ lat: null, lng: null })).toBeNull();
 	});
 });
 

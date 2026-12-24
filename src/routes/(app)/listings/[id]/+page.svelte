@@ -104,7 +104,13 @@
 	import type { ListingStatusName, TravelMode } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
 	import { autoHidden, verdict } from '#lib/listings/feed.ts';
-	import { externalMapUrl, listingPin, NEAR_HOME_KM, placeFeatures } from '#lib/map/pins.ts';
+	import {
+		externalMapUrl,
+		listingPin,
+		NEAR_HOME_KM,
+		placeFeatures,
+		streetViewUrl
+	} from '#lib/map/pins.ts';
 	import MessageComposer from './MessageComposer.svelte';
 	import RatingCard from './RatingCard.svelte';
 	import { itemLabel } from '#lib/viewing.ts';
@@ -379,6 +385,7 @@
 			: m.listing_map_label_places({ name, places: names.join(', ') });
 	});
 	let mapUrl = $derived(externalMapUrl(listing));
+	let streetUrl = $derived(streetViewUrl(listing));
 	// The breakdown unfolds from the tag's stub, as on the feed.
 	let scoreOpen = $state(false);
 	let photoViewer: { open: (at: number) => void } | undefined = $state();
@@ -2803,6 +2810,12 @@
 						<a href={mapUrl} target="_blank" rel="noopener noreferrer">
 							{m.listing_map_open()} ↗
 						</a>
+						{#if streetUrl}
+							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
+							<a href={streetUrl} target="_blank" rel="noopener noreferrer">
+								{m.listing_street_view()} ↗
+							</a>
+						{/if}
 					</p>
 				{/if}
 			{/snippet}
@@ -4495,7 +4508,11 @@
 		text-align: left;
 	}
 
+	/* Two links on a line, on a line each where there is little room. */
 	.place-link {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1.25rem;
 		margin: 0.6rem 0 0;
 	}
 
