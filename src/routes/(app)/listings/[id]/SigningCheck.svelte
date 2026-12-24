@@ -15,6 +15,8 @@
 		listingId: string;
 		contract: ContractType;
 		steps: CheckStep[];
+		/** The steps that count: without the signs step where the ad was not read for any. */
+		counted: CheckStep[];
 		/** The steps that are done, the signs step among them. */
 		done: Set<CheckStep>;
 		/** With the member's unsaved ticks already on them. */
@@ -42,6 +44,7 @@
 		listingId,
 		contract,
 		steps,
+		counted,
 		done,
 		ticks,
 		openSigns,
@@ -110,15 +113,23 @@
 		{#each steps as step (step)}
 			<li>
 				{#if step === 'signs'}
-					<!-- Answered by the ad's warning signs, never by hand. -->
-					<label class="checkbox">
-						<input type="checkbox" checked={done.has(step)} disabled />
-						<span>
-							{openSigns === 0
-								? m.signing_signs_none()
-								: m.signing_signs_open({ count: openSigns })}
+					<!-- Answered by the ad's warning signs, never by hand: a mark, not a box to tick.
+					     The line says the same as the mark. -->
+					{@const state = openSigns > 0 ? 'open' : counted.includes(step) ? 'none' : 'unread'}
+					<p class="signs">
+						<span class="mark {state}" aria-hidden="true">
+							{state === 'open' ? '!' : state === 'none' ? '✓' : '–'}
 						</span>
-					</label>
+						<span>
+							{#if state === 'open'}
+								{m.signing_signs_open({ count: openSigns })}
+							{:else if state === 'none'}
+								{m.signing_signs_none()}
+							{:else}
+								{m.signing_signs_unread()}
+							{/if}
+						</span>
+					</p>
 					{#if openSigns > 0 && onsigns}
 						<button type="button" class="link tap under" onclick={onsigns}>
 							{m.signing_signs_show()}
@@ -159,17 +170,20 @@
 		<p class="rent">
 			{m.signing_rent()}
 			{#if oncompare}
-				<a class="tap" href="#money" onclick={oncompare}>{m.rent_compare_title()}</a>
+				<a href="#money" onclick={oncompare}>{m.rent_compare_title()}</a>
 			{/if}
 			{#if onrules}
-				<a class="tap" href="#money" onclick={onrules}>{m.rent_rules_title()}</a>
+				<a href="#money" onclick={onrules}>{m.rent_rules_title()}</a>
 			{/if}
 		</p>
 	{/if}
 
-	{#if done.size === steps.length}
-		<p role="status"><strong>{m.signing_all()}</strong></p>
-	{/if}
+	<!-- There before its words: a screen reader says what arrives in it. -->
+	<p class="all" role="status">
+		{#if done.size === counted.length}
+			<strong>{counted.length === steps.length ? m.signing_all() : m.signing_all_own()}</strong>
+		{/if}
+	</p>
 	<p class="muted small">{m.signing_disclaimer()}</p>
 </div>
 
@@ -210,14 +224,65 @@
 		margin: 0;
 	}
 
+	/* The signs line sits like the steps below it, with its mark where their box is. */
+	.signs {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.5rem;
+		min-height: 2.75rem;
+		margin: 0;
+		padding-block: 0.6rem 0.25rem;
+	}
+
+	/* A long word breaks before it leaves the card, at large text on a small phone. */
+	.signs > span:last-child,
+	label.checkbox span {
+		min-width: 0;
+		overflow-wrap: break-word;
+		hyphens: auto;
+	}
+
+	.mark {
+		flex: none;
+		width: 1.1rem;
+		height: 1.1rem;
+		margin: 0.2rem 1px 0 2px;
+		border: 1px solid currentColor;
+		border-radius: var(--radius);
+		font-weight: 700;
+		font-size: 0.85rem;
+		line-height: 1rem;
+		text-align: center;
+	}
+
+	.mark.none {
+		color: var(--color-success);
+	}
+
+	.mark.open {
+		color: var(--color-error);
+	}
+
+	.mark.unread {
+		border-style: dashed;
+		color: var(--color-muted);
+	}
+
+	.all:empty {
+		margin: 0;
+	}
+
 	/* What belongs to a step starts where its name does. */
 	.under {
 		display: block;
 		margin: 0 0 0.2rem 1.6rem;
 	}
 
+	/* A row each: stacked links that only look apart share their tap areas. */
 	.rent a {
-		display: inline-block;
-		margin-right: 0.75rem;
+		display: flex;
+		align-items: center;
+		width: fit-content;
+		min-height: 2.75rem;
 	}
 </style>

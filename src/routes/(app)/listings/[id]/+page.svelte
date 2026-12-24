@@ -115,7 +115,13 @@
 	import Fold from './Fold.svelte';
 	import SigningCheck from './SigningCheck.svelte';
 	import { signingChanges } from '#lib/listings/signing-changes.ts';
-	import { signingDone, signingShown, signingSteps } from '#lib/listings/signing.ts';
+	import {
+		countedSteps,
+		signingDone,
+		signingShown,
+		signingSteps,
+		signsLooked
+	} from '#lib/listings/signing.ts';
 	import CostAdjust from './CostAdjust.svelte';
 	import RentComparison from './RentComparison.svelte';
 	import Warnings from './Warnings.svelte';
@@ -1015,11 +1021,16 @@
 	let steps = $derived(signingSteps(listing.contract_type));
 	// The warning signs nobody has looked into, and the household's own flag (spec 7.9).
 	let signCount = $derived(openWarnings.length + (flag ? 1 : 0));
-	let signed = $derived(signingDone(steps, signingTicks ?? [], signCount));
+	// Finding no sign counts only where the app has read the ad for one.
+	let looked = $derived(signsLooked(data.warnings.checked, listing.description));
+	let counted = $derived(countedSteps(steps, looked, signCount));
+	let signed = $derived(signingDone(counted, signingTicks ?? [], signCount));
 	let signingAnswer = $derived.by(() => {
 		if (!signingTicks) return m.signing_failed();
-		if (signed.size === steps.length) return m.signing_answer_all();
-		const answer = m.signing_answer({ done: signed.size, total: steps.length });
+		const answer = m.signing_answer({ done: signed.size, total: counted.length });
+		// Said even with the row closed, and never as if all of it had been checked.
+		if (!counted.includes('signs')) return `${answer} · ${m.signing_answer_unread()}`;
+		if (signed.size === counted.length) return m.signing_answer_all();
 		return signCount > 0 ? `${answer} · ${m.signing_answer_signs({ count: signCount })}` : answer;
 	});
 
@@ -1653,6 +1664,7 @@
 						listingId={listing.id}
 						contract={listing.contract_type}
 						{steps}
+						{counted}
 						done={signed}
 						ticks={signingTicks}
 						openSigns={signCount}

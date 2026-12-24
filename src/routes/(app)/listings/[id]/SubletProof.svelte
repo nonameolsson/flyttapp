@@ -78,7 +78,7 @@
 			<li>
 				{rule.line()}
 				<a class="small" href={rule.link.href} target="_blank" rel="noopener noreferrer external">
-					{rule.link.label()} ↗
+					{rule.link.label()} <span aria-hidden="true">↗</span>
 				</a>
 			</li>
 		{/each}

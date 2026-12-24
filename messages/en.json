@@ -3459,6 +3459,7 @@
 	"signing_title": "Before you pay or sign",
 	"signing_answer": "{done} of {total} checked",
 	"signing_answer_all": "All checked, by yourselves",
+	"signing_answer_unread": "signs not looked for",
 	"signing_answer_signs": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -3470,6 +3471,7 @@
 		}
 	],
 	"signing_signs_none": "No warning signs left to look at",
+	"signing_signs_unread": "The app has not looked for warning signs here",
 	"signing_signs_open": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -3492,6 +3494,7 @@
 	"signing_contract_hint": "Pay into an account or against an invoice, not in cash or with gift cards.",
 	"signing_rent": "Check the rent too:",
 	"signing_all": "Everything is checked.",
+	"signing_all_own": "Everything you can tick is ticked.",
 	"signing_disclaimer": "This is your own check. The app cannot tell that an ad is real or that it is safe to pay.",
 	"signing_save_failed": "The tick could not be saved.",
 	"signing_failed": "The check could not be loaded. Reload the page."

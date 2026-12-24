@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+	countedSteps,
 	parseSigningForm,
 	signingDone,
 	signingShown,
 	signingSteps,
+	signsLooked,
 	viewingUsed,
 	type SigningTick
 } from './signing.ts';
@@ -60,6 +62,31 @@ describe('signingDone', () => {
 	it('leaves the signs step open while a sign is', () => {
 		expect(signingDone(steps, [], 2).has('signs')).toBe(false);
 		expect(signingDone(steps, [], 0).has('signs')).toBe(true);
+	});
+});
+
+describe('signsLooked', () => {
+	it('needs a checked source and a text to read', () => {
+		expect(signsLooked(true, 'Ljus trea.')).toBe(true);
+		expect(signsLooked(false, 'Ljus trea.')).toBe(false);
+		expect(signsLooked(true, null)).toBe(false);
+		expect(signsLooked(true, ' \n ')).toBe(false);
+	});
+});
+
+describe('countedSteps', () => {
+	const steps = signingSteps('first_hand');
+
+	it('leaves the signs step out where no sign was looked for', () => {
+		const counted = countedSteps(steps, false, 0);
+		expect(counted).toEqual(['seen', 'landlord', 'contract']);
+		expect(signingDone(counted, [], 0).has('signs')).toBe(false);
+	});
+
+	it('counts it where the ad was read, or a sign is there anyway', () => {
+		expect(countedSteps(steps, true, 0)).toEqual(steps);
+		// The household's own flag, on a home the app does not read.
+		expect(countedSteps(steps, false, 1)).toEqual(steps);
 	});
 });
 

@@ -3459,6 +3459,7 @@
 	"signing_title": "Innan ni betalar eller skriver på",
 	"signing_answer": "{done} av {total} kollade",
 	"signing_answer_all": "Allt är kollat, av er själva",
+	"signing_answer_unread": "tecken inte sökta",
 	"signing_answer_signs": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -3470,6 +3471,7 @@
 		}
 	],
 	"signing_signs_none": "Inga varningstecken kvar att titta på",
+	"signing_signs_unread": "Appen har inte letat efter varningstecken här",
 	"signing_signs_open": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -3492,6 +3494,7 @@
 	"signing_contract_hint": "Betala till ett konto eller mot faktura, inte kontant eller med presentkort.",
 	"signing_rent": "Kolla hyran också:",
 	"signing_all": "Allt är kollat.",
+	"signing_all_own": "Allt ni kan kryssa i är kryssat.",
 	"signing_disclaimer": "Det här är er egen kontroll. Appen kan inte säga att en annons är äkta eller att det är tryggt att betala.",
 	"signing_save_failed": "Krysset kunde inte sparas.",
 	"signing_failed": "Kontrollen kunde inte hämtas. Ladda om sidan."
