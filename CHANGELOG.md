@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-24 — Added — Kolla innan ni betalar eller skriver på
+
+Under en sparad bostad ser ni vad ni har kollat och vad som återstår innan ni betalar eller skriver på.
+
+Ni kryssar i att ni sett bostaden, vet vem som hyr ut och har ett skriftligt kontrakt med en betalning som går att spåra. Gäller det andra hand kollar ni också att den får hyras ut. Kryssen delas i hushållet, med vem som satte dem och när. Det är er egen kontroll: appen säger aldrig att en bostad är trygg.
+
+Spec: 7.3.
+
 ## 2026-12-24 — Added — Bostäder från Balder
 
 Nu kan ni få Balders lediga hyresrätter direkt i flödet.

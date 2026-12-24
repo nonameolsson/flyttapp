@@ -3402,5 +3402,44 @@
 	"compare_refusal": "If you say no",
 	"compare_refusal_ask": "Ask the landlord",
 	"reply_answer_by_saved_now": "Saved now: {date}.",
-	"feed_closed_removed": "Ads taken down ({count})"
+	"feed_closed_removed": "Ads taken down ({count})",
+	"signing_title": "Before you pay or sign",
+	"signing_answer": "{done} of {total} checked",
+	"signing_answer_all": "All checked, by yourselves",
+	"signing_answer_signs": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} warning sign",
+				"countPlural=*": "{count} warning signs"
+			}
+		}
+	],
+	"signing_signs_none": "No warning signs left to look at",
+	"signing_signs_open": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} warning sign to look at",
+				"countPlural=*": "{count} warning signs to look at"
+			}
+		}
+	],
+	"signing_signs_show": "Show the signs",
+	"signing_seen": "Seen the home",
+	"signing_seen_suggest": "The viewing checklist has been used. Tick this if you have seen the home.",
+	"signing_landlord": "Know who lets it",
+	"signing_landlord_hint": "You have met or spoken, and the name matches the contract.",
+	"signing_sublet": "May be sublet",
+	"signing_sublet_unknown": "The ad does not say what kind of contract it is.",
+	"signing_sublet_hint": "The landlord, the housing association or the rent tribunal has said yes. A house the owner lets needs no permission.",
+	"signing_contract": "A written contract and a payment that can be traced",
+	"signing_contract_hint": "Pay into an account or against an invoice, not in cash or with gift cards.",
+	"signing_rent": "Check the rent too:",
+	"signing_all": "Everything is checked.",
+	"signing_disclaimer": "This is your own check. The app cannot tell that an ad is real or that it is safe to pay.",
+	"signing_save_failed": "The tick could not be saved.",
+	"signing_failed": "The check could not be loaded. Reload the page."
 }

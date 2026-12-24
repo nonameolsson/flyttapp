@@ -113,6 +113,9 @@
 	import Questions from './Questions.svelte';
 	import SummaryNote from './SummaryNote.svelte';
 	import Fold from './Fold.svelte';
+	import SigningCheck from './SigningCheck.svelte';
+	import { signingChanges } from '#lib/listings/signing-changes.ts';
+	import { signingDone, signingShown, signingSteps } from '#lib/listings/signing.ts';
 	import CostAdjust from './CostAdjust.svelte';
 	import RentComparison from './RentComparison.svelte';
 	import { lettingOf, queueLandlordOf, type Letting } from '#lib/letting.ts';
@@ -158,14 +161,15 @@
 	});
 
 	export const snapshot = {
-		capture: () => ({ fromNotifications, folds: $state.snapshot(folds) }),
-		restore: (kept: { fromNotifications: boolean; folds: typeof folds }) => {
+		capture: () => ({ fromNotifications, folds: $state.snapshot(folds), signingOpen }),
+		restore: (kept: { fromNotifications: boolean; folds: typeof folds; signingOpen?: boolean }) => {
 			// One kept by an earlier version of the app has another shape.
 			if (!kept?.folds) return;
 			fromNotifications = kept.fromNotifications;
 			// A row opened before the page had woken up stays open too.
 			for (const [name, open] of Object.entries(kept.folds))
 				if (open) folds[name as keyof typeof folds] = true;
+			if (kept.signingOpen) signingOpen = true;
 		}
 	};
 
@@ -945,6 +949,24 @@
 		return untrack(() => status === 'signed');
 	});
 
+	// The check before the household pays or signs (spec 7.3). With an offer it
+	// stands open under the status; it stays where it is while the page is open.
+	let offeredFirst = $derived.by(() => {
+		void listingId;
+		return untrack(() => status === 'offered');
+	});
+	let signingOpen = $derived.by(() => offeredFirst);
+	let signingTicks = $derived(data.signing && signingChanges.over(data.listing.id, data.signing));
+	let steps = $derived(signingSteps(listing.contract_type));
+	const openSigns = 0;
+	let signed = $derived(signingDone(steps, signingTicks ?? [], openSigns));
+	let signingAnswer = $derived.by(() => {
+		if (!signingTicks) return m.signing_failed();
+		if (signed.size === steps.length) return m.signing_answer_all();
+		const answer = m.signing_answer({ done: signed.size, total: steps.length });
+		return openSigns > 0 ? `${answer} · ${m.signing_answer_signs({ count: openSigns })}` : answer;
+	});
+
 	// The status saves as soon as it is picked, and follows the stored status when
 	// it changes elsewhere (such as "Did you send it?" in the message composer).
 	let selectedStatus = $derived<ListingStatusName>(current.status?.status ?? 'new');
@@ -1536,6 +1558,33 @@
 	{/if}
 {/snippet}
 
+{#snippet check()}
+	{#if signingShown(status, letting)}
+		<Fold title={m.signing_title()} answer={signingAnswer} bind:open={signingOpen}>
+			{#if signingTicks}
+				{#key listing.id}
+					<SigningCheck
+						listingId={listing.id}
+						contract={listing.contract_type}
+						{steps}
+						done={signed}
+						ticks={signingTicks}
+						{openSigns}
+						viewingUsed={data.viewingUsed}
+						oncompare={compared ? toFold(compareFold) : undefined}
+						onrules={listing.contract_type === 'first_hand' ? undefined : toFold(rulesFold)}
+						userId={data.userId}
+						members={data.members}
+						{timeZone}
+					/>
+				{/key}
+			{:else}
+				<p class="warning small" role="status">{m.signing_failed()}</p>
+			{/if}
+		</Fold>
+	{/if}
+{/snippet}
+
 {#snippet noted()}
 	<Fold
 		title={m.notes_title()}
@@ -1863,6 +1912,8 @@
 				{/if}
 			</div>
 
+			{#if offeredFirst}{@render check()}{/if}
+
 			{#if !ratingAtTop && (ratingPlace === 'card' || seenIt)}
 				<Fold
 					id="rating"
@@ -1907,6 +1958,7 @@
 				{@render reply()}
 				{@render noted()}
 			{/if}
+			{#if !offeredFirst}{@render check()}{/if}
 		</div>
 	</section>
 {/snippet}
