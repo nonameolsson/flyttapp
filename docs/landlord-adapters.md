@@ -104,8 +104,9 @@ it themselves (see `docs/deployments.md`).
 
 ## 3. Check it
 
-Try the real site once, by hand, to see that the parser reads every vacancy
-(one or two requests; do not loop). Then run:
+Check that the parser reads every vacancy: on the real site, by hand (one or two
+requests; do not loop), or in `landlord-evidence/` when Nightjar builds it.
+Then run:
 
 ```sh
 npm test
@@ -117,12 +118,12 @@ All three must pass. Do not add dependencies.
 
 ## 4. Hand it over
 
-Commit on the branch you were given, in English, and describe in the pull
-request (or in your final comment, with the link to create it):
+Commit on the branch you were given, in English (Nightjar commits by itself),
+and describe in the pull request, or in your summary to Nightjar:
 
 - what the adapter reads and how many requests a run sends;
 - what robots.txt and the terms say, with links;
-- how many vacancies the live check found and which fields are missing;
+- how many vacancies the check found and which fields are missing;
 - known limits (for example: no application deadline on the list page).
 
 The repository is public: no personal data, no secrets, no household details.
@@ -131,23 +132,46 @@ The repository is public: no personal data, no secrets, no household details.
 
 1. An admin adds a landlord on `/admin/landlords` (or adds a household's
    suggestion) that has no adapter. If `GITHUB_ISSUES_TOKEN` is set in
-   Vercel, the app opens an issue titled
-   `Landlord adapter: <name> (<id>)` with the label `landlord-adapter`,
-   holding only the landlord's id, name, municipality and website. Each
-   landlord gets at most one issue; the "Ask Claude for an adapter" button
-   on a link-only landlord opens it later.
-2. `.github/workflows/landlord-adapter.yml` runs the Claude Code GitHub
-   Action when that label is added. Claude follows this guide, writes its
-   progress in a comment on the issue, and either explains why it stopped or
-   pushes a branch and links to a pre-filled pull request.
-3. The admin creates the pull request from that link, CI runs, and the admin
-   reviews and merges. The adapter fetches from the next hourly run.
+   Vercel, the app opens an issue titled `Landlord adapter: <name> (<id>)`,
+   holding only the landlord's id, name, municipality and website. It has the
+   label `landlord-adapter`, and is given to
+   [Nightjar](https://github.com/nonameolsson/nightjar) at once: the label
+   `factory-go` (the admin's tap is the Go) and the repository's owner as
+   assignee. Each landlord gets at most one issue; the "Ask Claude for an
+   adapter" button on a link-only landlord opens it later.
+2. `nightjar --watch` on the owner's Mac takes the issue. While the Mac sleeps
+   or Nightjar is not running, the issue waits.
+3. Nightjar's agent has no network, so the site is read before it starts.
+   `setup` in `factory.json` runs `scripts/landlords/evidence.mjs`, which does
+   nothing except on an adapter issue's branch. It obeys robots.txt and saves
+   robots.txt, the start page, the pages about vacancies and terms, the data
+   those pages load by script (in Chrome, when the Mac has it) and Boio's page
+   for the town in `landlord-evidence/`, with a `README.md` that lists them.
+   Git ignores the folder.
+4. The agent follows this guide with those files (the Workflow
+   `landlord-adapter` in `factory.json`). Where step 1 says stop, or something
+   is missing, it builds nothing: the issue gets a comment that says what it
+   found and the label `needs-info`. Otherwise Nightjar runs the checks and
+   opens a draft pull request.
+5. The admin reviews and merges. The adapter fetches from the next hourly run.
 
-To run it again (for example after the landlord changes its site), comment
-`@claude` on the issue with what to do differently, or remove the label and
-add it again.
+**When the agent stopped:** close the issue if the landlord stays link only.
+If it needs another page, add a line to the list in the issue,
+`- **Also read:** https://...`, delete `landlord-evidence/` in the issue's
+worktree (the site is then read again), remove `needs-info` and add
+`factory-go`.
 
-Some small landlords' sites answer cloud servers (such as GitHub's runners
-and Vercel) with an error while they work fine in a browser at home. An
-adapter could not fetch such a site from Vercel either, so it stays "link
-only".
+**To run it again** after the landlord changed its site, open a new issue with
+the same text, a line about what changed, `factory-go` and yourself as
+assignee.
+
+To see what the script reads from a site, without an issue:
+
+```sh
+node --experimental-strip-types scripts/landlords/evidence.mjs https://landlord.example Town
+```
+
+Some small landlords' sites answer cloud servers (such as Vercel) with an
+error while they work fine at home, and Nightjar reads them from home. So
+after the merge, check on staging, under Admin > Hämtning, that the source
+gets an answer. If it does not, the landlord stays "link only".

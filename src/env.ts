@@ -51,7 +51,7 @@ export const variables = defineEnvVars({
 	GITHUB_ISSUES_TOKEN: {
 		schema: optional,
 		description:
-			'A fine-grained GitHub token with Issues read and write on this repository. When set, adding a landlord the app cannot fetch yet opens a GitHub issue that asks Claude to build its adapter. Leave empty to turn that off.'
+			'A fine-grained GitHub token with Issues read and write on this repository. When set, adding a landlord the app cannot fetch yet opens a GitHub issue that Nightjar builds its adapter from. Leave empty to turn that off.'
 	},
 	ORS_API_KEY: {
 		schema: optional,

@@ -163,9 +163,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `FetchedSourceName` type and both message files.
   `docs/landlord-adapters.md` is the step-by-step guide. Adding a landlord
   without an adapter opens a `landlord-adapter` GitHub issue
-  (`src/lib/server/adapter-issue.ts`, needs `GITHUB_ISSUES_TOKEN`), and
-  `.github/workflows/landlord-adapter.yml` has Claude build it from the
-  issue. Landlords that list vacancies as plain text need no adapter: an
+  (`src/lib/server/adapter-issue.ts`, needs `GITHUB_ISSUES_TOKEN`) that is
+  given to Nightjar at once (the admin's tap is the Go, the one place the app
+  gives it). Its agent has no network, so `setup` in `factory.json` first runs
+  `scripts/landlords/evidence.mjs` (rules in `src/lib/landlord-evidence.ts`),
+  which reads the landlord's site into `landlord-evidence/`. Landlords that list vacancies as plain text need no adapter: an
   admin stores the page as `landlord.vacancy_url`, and
   `src/lib/server/sources/vacancy-page.ts` reads it hourly (listings get the
   landlord's id as source; `sourceText()` in `labels.ts` shows its name).

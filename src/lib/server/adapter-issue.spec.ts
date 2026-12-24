@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { evidenceRequest } from '#lib/landlord-evidence.ts';
 import {
-	ADAPTER_LABEL,
 	adapterIssueBody,
 	adapterIssueTitle,
 	isAdapterIssueFor,
@@ -33,6 +33,21 @@ describe('adapter issue text', () => {
 		);
 	});
 
+	it('has what Nightjar needs to build it', () => {
+		const body = adapterIssueBody(landlord);
+		expect(body).toMatch(/^\*\*Workflow:\*\* landlord-adapter$/m);
+		expect(body).toMatch(/^## Acceptance criteria\n\n- \[ \] /m);
+	});
+
+	it('can be read back by the script that reads the site', () => {
+		expect(evidenceRequest(adapterIssueBody(landlord))).toEqual({
+			website: new URL('https://exempelbostader.example/'),
+			also: [],
+			municipality: 'Exempelstad'
+		});
+		expect(evidenceRequest(adapterIssueBody({ ...landlord, website: null })).website).toBeNull();
+	});
+
 	it('keeps typed text from adding mentions, links or extra lines', () => {
 		const typed = { ...landlord, name: 'Evil @someone [x](https://x.example)\n# Heading' };
 		expect(adapterIssueTitle(typed)).toBe(
@@ -57,7 +72,7 @@ describe('requestAdapter', () => {
 		expect(fetcher).not.toHaveBeenCalled();
 	});
 
-	it('opens an issue with the label when there is none for the landlord', async () => {
+	it('opens an issue that Nightjar takes when there is none for the landlord', async () => {
 		const fetcher = vi
 			.fn<typeof fetch>()
 			.mockResolvedValueOnce(
@@ -72,8 +87,13 @@ describe('requestAdapter', () => {
 		expect(url).toBe('https://api.github.com/repos/nonameolsson/flyttapp/issues');
 		expect(init?.method).toBe('POST');
 		expect((init?.headers as Record<string, string>).authorization).toBe('Bearer token');
-		const sent = JSON.parse(init?.body as string) as { labels: string[]; title: string };
-		expect(sent.labels).toEqual([ADAPTER_LABEL]);
+		const sent = JSON.parse(init?.body as string) as {
+			labels: string[];
+			assignees: string[];
+			title: string;
+		};
+		expect(sent.labels).toEqual(['landlord-adapter', 'factory-go']);
+		expect(sent.assignees).toEqual(['nonameolsson']);
 		expect(sent.title).toBe(adapterIssueTitle(landlord));
 	});
 
