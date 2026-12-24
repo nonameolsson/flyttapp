@@ -15,6 +15,7 @@ import type { SearchArea } from '#lib/area.ts';
 import { hasAdapter } from '#lib/landlords.ts';
 import { simrishamnsBostader } from './simrishamns-bostader.ts';
 import { stangastaden } from './stangastaden.ts';
+import { stenaFastigheter } from './stena-fastigheter.ts';
 import {
 	SourceBusy,
 	type NormalizedListing,
@@ -35,6 +36,7 @@ export const ADAPTERS: SourceAdapter[] = [
 	mkbFastighet,
 	hkm,
 	stangastaden,
+	stenaFastigheter,
 	telgeBostader,
 	sollentunahem,
 	sveafastigheter,
@@ -102,7 +104,11 @@ export async function loadPausedSources(
 export type HouseholdAreas = { id: string; areas: SourceArea[] };
 
 /** The sources whose key is an area's municipality (`municipalityKey()`). */
-const BY_MUNICIPALITY: readonly string[] = [sveafastigheter.name, bostadsformedlingen.name];
+const BY_MUNICIPALITY: readonly string[] = [
+	stenaFastigheter.name,
+	sveafastigheter.name,
+	bostadsformedlingen.name
+];
 
 /** The municipality of each of these towns, by the town's id. */
 async function loadMunicipalities(

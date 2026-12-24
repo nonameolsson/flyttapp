@@ -147,7 +147,7 @@ const ENTITIES: Record<string, string> = {
 };
 
 /** Plain text from the free text's HTML, keeping paragraph breaks. */
-function plainText(html: string): string {
+export function plainText(html: string): string {
 	return html
 		.replace(/<\/?br\s*\/?>/gi, '\n')
 		.replace(/<\/(p|h\d|li|div)>/gi, '\n')
