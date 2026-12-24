@@ -124,7 +124,8 @@
 	import Warnings from './Warnings.svelte';
 	import { warningChanges } from '#lib/listings/warning-changes.ts';
 	import { signLabel } from '#lib/listings/warning-labels.ts';
-	import { isWarned, openSigns } from '#lib/listings/warning-signs.ts';
+	import { isWarned, openSigns, withAiSigns } from '#lib/listings/warning-signs.ts';
+	import { flagsBesideSigns, withoutLoneSigns, type AiSign } from '#lib/listings/ai-signs.ts';
 	import { lettingOf, queueLandlordOf, type Letting } from '#lib/letting.ts';
 	import LandlordAsks from './LandlordAsks.svelte';
 	import RentRules from './RentRules.svelte';
@@ -575,11 +576,35 @@
 			: m.rent_compare_tag_below({ percent });
 	});
 
+	// A summary made while the page is open (a home just pasted) brings its own
+	// warning signs, which count at once.
+	let foundSigns = $state.raw<{ id: string; signs: AiSign[] }>();
+	$effect(() => {
+		const id = data.listing.id;
+		let left = false;
+		void Promise.resolve(data.summary).then(
+			(summary) => {
+				if (!left && summary) foundSigns = { id, signs: summary.signs };
+			},
+			() => {}
+		);
+		return () => (left = true);
+	});
+	let signs = $derived(
+		data.warnings.checked && foundSigns?.id === data.listing.id
+			? withAiSigns(
+					data.warnings.signs,
+					foundSigns.signs,
+					data.listing.title,
+					data.listing.description
+				)
+			: data.warnings.signs
+	);
 	// Warning signs (spec 7.9): the household's own decisions at the tap.
 	let scamRows = $derived(warningChanges.over(data.listing.id, data.warnings.rows));
-	let openWarnings = $derived(openSigns(data.warnings.signs, scamRows));
+	let openWarnings = $derived(openSigns(signs, scamRows));
 	let flag = $derived(scamRows.find((row) => row.sign === null));
-	let warned = $derived(isWarned(data.warnings.signs, scamRows));
+	let warned = $derived(isWarned(signs, scamRows));
 	let warningsAnswer = $derived.by(() => {
 		const named = [...new Set(openWarnings.map((sign) => signLabel[sign.kind]()))];
 		if (named.length > 0)
@@ -590,7 +615,9 @@
 			return m.warning_answer_advice({
 				signs: m.warning_flagged_by({ who: memberName(flag.created_by) })
 			});
-		return data.warnings.signs.length > 0 ? m.warning_answer_checked() : m.warning_answer_none();
+		return withoutLoneSigns(signs).length > 0
+			? m.warning_answer_checked()
+			: m.warning_answer_none();
 	});
 	// What moving in costs once (spec 7.5).
 	let moveIn = $derived(moveInCost(listing, data.costs));
@@ -1479,8 +1506,9 @@
 </svelte:head>
 
 {#snippet questions(flags?: ShownSummary['flags'])}
+	<!-- What a warning sign already says is not asked a second time (spec 7.9). -->
 	<Questions
-		{flags}
+		flags={flags && flagsBesideSigns(flags, withoutLoneSigns(signs))}
 		own={ownAsks(flags)}
 		{listingLang}
 		bind:open={folds.questions}
@@ -1518,7 +1546,7 @@
 			<Warnings
 				listingId={listing.id}
 				userId={data.userId}
-				signs={data.warnings.signs}
+				{signs}
 				rows={scamRows}
 				{memberName}
 				{listingLang}

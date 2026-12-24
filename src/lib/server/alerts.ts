@@ -9,6 +9,7 @@ import {
 } from '#lib/alerts.ts';
 import type { Database, Language } from '#lib/supabase/database.types.ts';
 import { withConditions } from './listing-condition.ts';
+import { withWarningSigns } from './listing-summary.ts';
 import { recordNotifications, unreadWith } from './notifications.ts';
 import { loadCommute } from './places.ts';
 import type { PushSender, PushTarget } from './push.ts';
@@ -145,7 +146,15 @@ export async function sendAlerts(
 		const toSend = chosen.filter(({ listing }) => claimedIds.has(listing.id));
 		if (toSend.length === 0) continue;
 
-		const notices = alertPayloads(toSend, recipient.language);
+		// A warning names what the AI found too (spec 7.9).
+		const signed = await withWarningSigns(
+			admin,
+			toSend.map(({ listing }) => listing)
+		);
+		const notices = alertPayloads(
+			toSend.map((alert, i) => ({ ...alert, listing: signed[i] })),
+			recipient.language
+		);
 		// No device to push to: the in-app entry is all there is, and the claim
 		// stays so the same alert is never recorded twice.
 		const { delivered, removed } =

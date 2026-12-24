@@ -11,6 +11,13 @@ Nu kan du se dig om på gatan utanför en bostad med Googles Street View.
 Öppna Karta på bostadens sida och tryck på Se gatan i Street View under kartan. Länken finns för bostäder som har ett läge på kartan. Google har inte bilder från alla gator, och då blir sidan svart. Bilderna kan vara några år gamla.
 
 Spec: 7.8.
+## 2026-12-24 — Added — AI hittar fler varningstecken
+
+Appen läser nu också annonsen med AI, så att den kan varna även när bedragaren skriver på ett annat sätt eller på ett annat språk.
+
+Den säger till om inget nämns om visning eller om man bara får höra av sig via mejl eller chatt, men bara när det också finns ett annat varningstecken. Varje tecken visas med annonsens egna ord och märks ”Hittat av AI”. Ni tar bort det på samma sätt som de andra.
+
+Spec: 7.9, 7.2.
 
 ## 2026-12-24 — Added — Bostäder från Stena Fastigheter
 

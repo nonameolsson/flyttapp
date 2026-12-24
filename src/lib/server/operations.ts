@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '#lib/supabase/database.types.ts';
-import { aiEnabled, aiSwitchedOn, createCallBudget, type CallBudget } from './ai.ts';
+import { aiEnabled, aiSwitchedOn, createCallBudget, shareOfBudget, type CallBudget } from './ai.ts';
 import { sendAlerts, type AlertRunResult } from './alerts.ts';
 import { sendDigests, type DigestRunResult } from './digests.ts';
 import { runListingConditions, type ConditionRunResult } from './listing-condition.ts';
@@ -387,6 +387,34 @@ export async function runConditions(
 
 export type SummariesOutcome =
 	SummaryRunResult | { skipped: 'no_key' | 'switched_off' } | { error: string };
+
+/** The most calls spent on new homes before the alerts, of the run's cap. */
+export const WARNING_SIGN_CALLS = 10;
+
+/**
+ * Looks for signs of a scam (issue #21, spec 7.9) on new homes that are
+ * checked for them, before the alerts are sent, so an alert can name them.
+ * The same call writes their summaries; `runSummaries()` does the rest.
+ */
+export async function runWarningSigns(
+	admin: SupabaseClient<Database>,
+	deadline: number,
+	budget: CallBudget
+): Promise<SummariesOutcome> {
+	if (!aiEnabled()) return { skipped: 'no_key' };
+	if (!(await aiSwitchedOn(admin))) return { skipped: 'switched_off' };
+	try {
+		return await runListingSummaries(admin, {
+			budget: shareOfBudget(budget, WARNING_SIGN_CALLS),
+			deadline,
+			newToCheck: true
+		});
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		console.error('Looking for warning signs failed', message);
+		return { error: message.slice(0, 1000) };
+	}
+}
 
 /**
  * Makes the AI summaries of new or changed listings (issue #55), within the
