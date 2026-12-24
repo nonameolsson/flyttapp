@@ -11,7 +11,8 @@ cannot know. With every step done it says that everything is checked, by the
 household itself.
 
 The warning signs step is answered by the signs, so it cannot be ticked past an
-open one. The other steps are ticks, with no field for names, copies of ID or
+open one. Where the app has not looked for signs, finding none says nothing, so
+the step says that and is left out of the count. The other steps are ticks, with no field for names, copies of ID or
 contracts, which the app must not hold. A queue landlord's home is left out, as
 the landlord is known and the queue decides. The check blocks nothing and sends
 no notification.

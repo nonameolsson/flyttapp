@@ -28,6 +28,9 @@
 		memberName,
 		listingLang,
 		timeZone,
+		checked,
+		looked,
+		reading,
 		oncompare,
 		onask,
 		onhide
@@ -40,6 +43,12 @@
 		memberName: (id: string | null) => string;
 		listingLang: 'sv' | 'en';
 		timeZone: string;
+		/** The home comes from a source the app looks for signs in. */
+		checked: boolean;
+		/** There was a text to look in, too: only then does finding nothing say anything. */
+		looked: boolean;
+		/** The ad is being read now. */
+		reading: boolean;
 		/** Opens the rent comparison, which the low rent rests on. */
 		oncompare: (event: MouseEvent) => void;
 		/** Puts questions in the letter; null when there is no letter left to write. */
@@ -238,7 +247,17 @@
 			</a>
 		</p>
 	{:else if !found}
-		<p>{m.warning_none()}</p>
+		<p>
+			{#if !checked}
+				{m.warning_unread_source()}
+			{:else if !looked}
+				{m.warning_unread_text()}
+			{:else if reading}
+				{m.warning_reading()}
+			{:else}
+				{m.warning_none()}
+			{/if}
+		</p>
 	{:else if !left}
 		<p>{m.warning_all_checked()}</p>
 	{/if}

@@ -32,6 +32,16 @@ describe('statedConsent', () => {
 		expect(statedConsent(sentence)).toBeNull();
 	});
 
+	it.each([
+		'Föreningen har godkänt inglasningen av balkongen.',
+		'Styrelsen har godkänt vår nya altan.',
+		'Med hyresvärdens tillstånd får man grilla på balkongen.',
+		'The landlord has approved the new kitchen.',
+		'Godkänt av föreningen 2024 till och med juni.'
+	])('does not take "%s" for consent to sublet', (sentence) => {
+		expect(statedConsent(sentence)).toBeNull();
+	});
+
 	it('quotes a line without its list mark', () => {
 		expect(statedConsent('Bra att veta\n- Godkänd av BRF\n- Balkong')).toBe('Godkänd av BRF');
 	});

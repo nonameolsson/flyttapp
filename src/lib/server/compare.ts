@@ -5,6 +5,7 @@ import { detectDeposit, detectIncluded } from '#lib/costs.ts';
 import { offerRulesFor } from '#lib/landlord-notes.ts';
 import { checkedForSigns } from '#lib/listings/ai-signs.ts';
 import { listingName } from '#lib/listings/labels.ts';
+import { signsLooked } from '#lib/listings/signing.ts';
 import {
 	compareRows,
 	compareScores,
@@ -188,7 +189,7 @@ export async function loadCompare(
 			warnings: {
 				signs: openSigns(signs, row.scam_flag).map((sign) => sign.kind),
 				flagged: row.scam_flag.some((flag) => flag.sign === null),
-				looked: checkedForSigns(sources) && Boolean(row.description?.trim())
+				looked: signsLooked(checkedForSigns(sources), row.description)
 			},
 			sources: row.listing_source,
 			condition: conditionFor(row.listing_condition, row.title, row.description),

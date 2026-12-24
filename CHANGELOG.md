@@ -8,9 +8,17 @@ Datumen är dagen funktionen kom till main.
 
 Har en bostad varningstecken är ert underlag inte med i brevet förrän ni lägger till det, och bostaden får inte märket ”Bra matchning”.
 
-Raden börjar med det viktigaste, säger varför varje tecken spelar roll och vad ni gör om ni redan har betalat, och därifrån kan ni fråga om visning eller dölja bostaden. Det ni har kollat står kvar med vem och när, och appen frågar innan en flagga tas bort. Flödet nämner tecknet, och jämförelsen visar varje bostads tecken. Stämpeln är lättare att träffa med tummen, och med skärmläsare hör ni vad som hände.
+Raden börjar med det viktigaste, säger varför varje tecken spelar roll och vad ni gör om ni redan har betalat, och därifrån kan ni fråga om visning eller dölja bostaden. Det ni har kollat står kvar med vem och när, och appen frågar innan en flagga tas bort. Flödet nämner tecknet, och jämförelsen visar varje bostads tecken. Stämpeln är lättare att träffa med tummen, och med skärmläsare hör ni vad som hände. Har appen inte letat efter tecken i annonsen säger raden det.
 
 Spec: 7.9.
+
+## 2026-12-24 — Added — Se gatan i Street View
+
+Nu kan du se dig om på gatan utanför en bostad med Googles Street View.
+
+Öppna Karta på bostadens sida och tryck på Se gatan i Street View under kartan. I flödets karta finns samma länk på den valda bostadens kort, under Visa mer. Länken finns för bostäder som har ett läge på kartan. Google har inte bilder från alla gator, och då blir sidan svart. Bilderna kan vara några år gamla.
+
+Spec: 7.8.
 
 ## 2026-12-24 — Added — Be om bevis för andrahandsuthyrningen
 
@@ -24,7 +32,7 @@ Spec: 7.3, 7.6.
 
 Under en sparad bostad ser ni vad ni har kollat och vad som återstår innan ni betalar eller skriver på.
 
-Har annonsen ett varningstecken som ni inte har tittat på står det steget öppet. Ni kryssar i att ni sett bostaden, vet vem som hyr ut och har ett skriftligt kontrakt med en betalning som går att spåra. Gäller det andra hand kollar ni också att den får hyras ut. Kryssen delas i hushållet, med vem som satte dem och när. Appen säger aldrig att en bostad är trygg.
+Har ni sökt står raden vid statusen, och får ni ett erbjudande syns antalet även på nyckellappen. Ett varningstecken som ni inte har tittat på håller det steget öppet, och har appen inte letat efter tecken står det så. Ni kryssar i att ni har sett bostaden, kollat vem som hyr ut och läst ett skriftligt kontrakt, och vid andra hand att den får hyras ut. Kryssen delas i hushållet, med vem som satte dem och när. Appen säger aldrig att en bostad är trygg, och råder er att inte betala något före visning och kontrakt.
 
 Spec: 7.3.
 
