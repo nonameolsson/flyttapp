@@ -68,7 +68,9 @@ describe('textSigns: the landlord is away', () => {
 		'We are out of the country.',
 		'I cannot show you the apartment in person.',
 		'Unable to meet, but the flat is lovely.',
-		'Ingen visning erbjuds.'
+		'Ingen visning erbjuds.',
+		'Jag bor för närvarande utomlands och lägenheten står tom.',
+		'Eftersom jag är utomlands kan vi inte ses.'
 	])('flags %s', (text) => {
 		expect(kinds(text)).toContain('landlord_abroad');
 	});
@@ -80,7 +82,13 @@ describe('textSigns: the landlord is away', () => {
 		'I will be working abroad next year.',
 		'Vi kan inte visa lägenheten förrän på lördag.',
 		'Nära till utlandsflyg.',
-		'Watch out for people who say they are abroad.'
+		'Watch out for people who say they are abroad.',
+		'Lägenheten hyrs ut eftersom jag arbetar utomlands.',
+		'Jag hyr ut under två månader då jag befinner mig utomlands.',
+		'Vi hyr ut lägenheten medan vi är utomlands en period.',
+		'Please take good care of the apartment while I am abroad.',
+		'Jag kan tyvärr inte visa några bilder ännu.',
+		'I cannot show you any photos yet.'
 	])('says nothing of %s', (text) => {
 		expect(kinds(text)).toEqual([]);
 	});
