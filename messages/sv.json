@@ -3413,7 +3413,7 @@
 	"warning_flagged": "Flaggad av er",
 	"warning_flagged_by": "{who} har flaggat bostaden",
 	"warning_note": "Varningstecken: {signs}",
-	"warning_answer_advice": "{signs}. Betala inget före visning och kontrakt.",
+	"warning_answer_advice": "Betala inget före visning och kontrakt. {signs}.",
 	"warning_answer_checked": "Ni har kollat och tycker att det är okej",
 	"warning_answer_none": "Flagga bostaden om något verkar fel",
 	"warning_do_title": "Gör så här",
