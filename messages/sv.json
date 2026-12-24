@@ -3443,5 +3443,59 @@
 	"warning_cancel": "Avbryt",
 	"warning_message": "Bostaden har varningstecken. Betala inget före visning och kontrakt, och kontrollera vem hyresvärden är.",
 	"warning_message_link": "Visa varningstecknen",
-	"warning_alert_count": "{count} med varningstecken"
+	"warning_alert_count": "{count} med varningstecken",
+	"sublet_who": "Vem måste säga ja?",
+	"sublet_who_rented": "Uthyraren hyr själv bostaden: hyresvärden.",
+	"sublet_who_association": "Bostadsrätt: bostadsrättsföreningens styrelse.",
+	"sublet_who_owned": "Hus eller ägarlägenhet som uthyraren äger: ingen.",
+	"sublet_who_tribunal_rented": "Har hyresvärden sagt nej kan hyresnämnden ge tillstånd.",
+	"sublet_who_tribunal_association": "Har föreningen sagt nej kan hyresnämnden ge tillstånd.",
+	"sublet_link_rented": "Lagtexten: 12 kap. 39 § jordabalken",
+	"sublet_link_association": "Lagtexten: 7 kap. 10 § bostadsrättslagen",
+	"sublet_link_tribunal_rented": "Lagtexten: 12 kap. 40 § jordabalken",
+	"sublet_link_tribunal_association": "Lagtexten: 7 kap. 11 § bostadsrättslagen",
+	"sublet_stated": "Annonsen säger att uthyrningen är godkänd:",
+	"sublet_stated_ask": "Be ändå att få se det skriftligt.",
+	"sublet_cover": "Namn på andra och personnummer i beviset får gärna strykas över.",
+	"sublet_ask": "Be om bevis",
+	"sublet_question": "Hyr ni själv bostaden, är den en bostadsrätt eller äger ni den på annat sätt? Kan ni skicka samtycket till andrahandsuthyrningen skriftligt, om det behövs ett? Namn på andra och personnummer får gärna vara överstrukna.",
+	"signing_title": "Innan ni betalar eller skriver på",
+	"signing_answer": "{done} av {total} kollade",
+	"signing_answer_all": "Allt är kollat, av er själva",
+	"signing_answer_signs": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} varningstecken",
+				"countPlural=*": "{count} varningstecken"
+			}
+		}
+	],
+	"signing_signs_none": "Inga varningstecken kvar att titta på",
+	"signing_signs_open": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} varningstecken att titta på",
+				"countPlural=*": "{count} varningstecken att titta på"
+			}
+		}
+	],
+	"signing_signs_show": "Visa tecknen",
+	"signing_seen": "Sett bostaden",
+	"signing_seen_suggest": "Visningslistan har använts. Kryssa i om ni har sett bostaden.",
+	"signing_landlord": "Vet vem som hyr ut",
+	"signing_landlord_hint": "Ni har träffats eller pratat, och namnet stämmer med kontraktet.",
+	"signing_sublet": "Får hyras ut i andra hand",
+	"signing_sublet_unknown": "Annonsen säger inte vilken sorts kontrakt det är.",
+	"signing_sublet_hint": "Hyresvärden, föreningen eller hyresnämnden har sagt ja. Ett eget hus kräver inget tillstånd.",
+	"signing_contract": "Skriftligt kontrakt och en betalning som går att spåra",
+	"signing_contract_hint": "Betala till ett konto eller mot faktura, inte kontant eller med presentkort.",
+	"signing_rent": "Kolla hyran också:",
+	"signing_all": "Allt är kollat.",
+	"signing_disclaimer": "Det här är er egen kontroll. Appen kan inte säga att en annons är äkta eller att det är tryggt att betala.",
+	"signing_save_failed": "Krysset kunde inte sparas.",
+	"signing_failed": "Kontrollen kunde inte hämtas. Ladda om sidan."
 }

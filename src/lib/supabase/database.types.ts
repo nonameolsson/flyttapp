@@ -16,6 +16,8 @@ export type LeftHouseholdReason = 'removed' | 'left' | 'deleted';
 
 export type ListingType = 'apartment' | 'house' | 'room' | 'other';
 export type ContractType = 'first_hand' | 'second_hand' | 'unknown';
+/** A step of the check before signing that a member ticks (spec 7.3). */
+export type SigningStep = 'seen' | 'landlord' | 'sublet' | 'contract';
 export type FetchedSourceName =
 	| 'qasa'
 	| 'simrishamns_bostader'
@@ -1062,6 +1064,28 @@ export type Database = {
 				];
 			};
 			/** The household's shared checklist and questions for a viewing (spec 7.15). */
+			signing_check: {
+				Row: {
+					listing_id: string;
+					household_id: string;
+					step: SigningStep;
+					done: boolean;
+					created_at: string;
+					updated_by: string | null;
+					updated_at: string;
+				};
+				Insert: { listing_id: string; step: SigningStep; done?: boolean };
+				Update: { listing_id?: string; step?: SigningStep; done?: boolean };
+				Relationships: [
+					{
+						foreignKeyName: 'signing_check_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
 			viewing_check: {
 				Row: {
 					listing_id: string;
