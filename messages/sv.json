@@ -1710,6 +1710,7 @@
 	"listing_map_label_places": "Karta som visar var {name} ligger, med era platser: {places}",
 	"listing_map_open": "Öppna i kartappen",
 	"listing_street_view": "Se gatan i Street View",
+	"listing_street_view_note": "Google har inte bilder från alla gator.",
 	"listing_position_from_address": "Läget är uppskattat från adressen och kan vara fel.",
 	"listing_position_short": "läget uppskattat",
 	"listing_position_data": "Data © OpenStreetMap m.fl.",

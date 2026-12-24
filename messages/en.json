@@ -1710,6 +1710,7 @@
 	"listing_map_label_places": "Map showing where {name} is, with your places: {places}",
 	"listing_map_open": "Open in your maps app",
 	"listing_street_view": "See the street in Street View",
+	"listing_street_view_note": "Google does not have pictures of every street.",
 	"listing_position_from_address": "The position is estimated from the address and may be wrong.",
 	"listing_position_short": "estimated position",
 	"listing_position_data": "Data © OpenStreetMap and others.",

@@ -2903,15 +2903,24 @@
 					<p class="place-link">
 						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
 						<a href={mapUrl} target="_blank" rel="noopener noreferrer">
-							{m.listing_map_open()} ↗
+							<span>
+								{m.listing_map_open()} <span aria-hidden="true">↗</span>
+								<span class="visually-hidden">{m.rent_compare_scb_new_tab()}</span>
+							</span>
 						</a>
 						{#if streetUrl}
 							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
 							<a href={streetUrl} target="_blank" rel="noopener noreferrer">
-								{m.listing_street_view()} ↗
+								<span>
+									{m.listing_street_view()} <span aria-hidden="true">↗</span>
+									<span class="visually-hidden">{m.rent_compare_scb_new_tab()}</span>
+								</span>
 							</a>
 						{/if}
 					</p>
+					{#if streetUrl}
+						<p class="muted small street-note">{m.listing_street_view_note()}</p>
+					{/if}
 				{/if}
 			{/snippet}
 			{#if listing.lat === null || listing.lng === null}
@@ -4612,6 +4621,10 @@
 	.places-outside button {
 		min-height: 2.75rem;
 		text-align: left;
+	}
+
+	.street-note {
+		margin: 0;
 	}
 
 	/* Two links on a line, on a line each where there is little room. */
