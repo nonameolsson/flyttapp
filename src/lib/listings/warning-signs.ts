@@ -1,43 +1,42 @@
 /**
- * Signs of a rental scam, by fixed rules (spec 7.9): what a home's title and
- * text ask for, each with the words that caused it, and the rent comparison's
- * "unusually low". No AI. Worked out when a page is loaded and never stored, so
- * a changed ad never keeps an old warning; what members decide (a flag of their
- * own, a sign they have looked into) is in `scam_flag`.
+ * Signs of a rental scam (spec 7.9): what a home's title and text ask for, each
+ * with the words that caused it, by fixed rules and by what the AI found in the
+ * same text (`ai-signs.ts`), and the rent comparison's "unusually low". Worked
+ * out when a page is loaded, and an AI sign stands only while its words are
+ * still in the ad, so a changed ad never keeps an old warning; what members
+ * decide (a flag of their own, a sign they have looked into) is in `scam_flag`.
  *
  * A sign is not a verdict: the app says "warning sign", never that a home is a
  * scam. The rules err towards silence: advice ("never pay in advance"), a
  * negation, a plan ("I will be working abroad") or being abroad given as the
  * reason for letting ("while I am abroad") is no sign.
  */
+import {
+	checkedForSigns,
+	signsInText,
+	withoutLoneSigns,
+	type AiSign,
+	type AiSignKind
+} from '#lib/listings/ai-signs.ts';
 import { withoutIdentityNumbers } from '#lib/listings/reply.ts';
-import type { ListingSourceName } from '#lib/supabase/database.types.ts';
 
 export type TextSignKind =
 	'pay_before_viewing' | 'landlord_abroad' | 'keys_by_post' | 'unsafe_payment';
-export type SignKind = TextSignKind | 'low_rent';
+/** The AI also names what an ad leaves out: `no_viewing` and `contact_only`. */
+export type SignKind = TextSignKind | AiSignKind | 'low_rent';
 
 export type WarningSign = {
 	kind: SignKind;
 	/** Names this sign in a dismissal: the same words give the same key. */
 	key: string;
-	/** The words of the ad that caused it; the rent has none. */
+	/** The words of the ad that caused it; the rent and what is missing have none. */
 	quote: string | null;
+	/** Found by the AI and by no rule, which the page says. */
+	byAi?: boolean;
 };
 
 /** A row of `scam_flag`: a flag by hand has no sign, a dismissal has no reason. */
 export type ScamRow = { sign: string | null };
-
-/**
- * The only sources the rules read. Any other is a landlord from the catalog, or
- * Boio, where landlords publish their own homes: those are never flagged by the
- * rules, though a member still can.
- */
-const RULE_SOURCES: ReadonlySet<string> = new Set<ListingSourceName>([
-	'manual',
-	'facebook',
-	'qasa'
-]);
 
 /** Longer sentences are cut to the words around the sign. */
 const MAX_QUOTE = 160;
@@ -276,27 +275,38 @@ export type SignedHome = {
 	sources: string[];
 	/** The rent, when the comparison calls it unusually low (rent-comparison.ts). */
 	lowRent?: number | null;
+	/** What the AI found in this text (`listing_summary.warning_signs`). */
+	ai?: AiSign[] | null;
 };
 
 /**
- * Every sign the rules find for a home, dismissed ones too: none for a home a
- * catalog landlord is a source of.
+ * Every sign found for a home, dismissed ones too: none for a home a catalog
+ * landlord or Boio is a source of (`checkedForSigns()`), though a member can
+ * still flag it. A sign a rule found is not added again from the AI.
  */
 export function listingSigns({
 	title,
 	description,
 	sources,
-	lowRent = null
+	lowRent = null,
+	ai = null
 }: SignedHome): WarningSign[] {
-	if (sources.some((source) => !RULE_SOURCES.has(source))) return [];
+	if (!checkedForSigns(sources)) return [];
 	const signs = textSigns(title, description);
+	for (const { kind, quote } of signsInText(ai, title, description)) {
+		if (!signs.some((sign) => sign.kind === kind))
+			signs.push({ kind, key: signKey(kind, quote), quote, byAi: true });
+	}
 	if (lowRent !== null) signs.push({ kind: 'low_rent', key: `low_rent:${lowRent}`, quote: null });
 	return signs;
 }
 
-/** The signs nobody has said they looked into. */
+/**
+ * The signs nobody has said they looked into. What an ad leaves out stays only
+ * while another sign is open.
+ */
 export function openSigns(signs: WarningSign[], rows: ScamRow[]): WarningSign[] {
-	return signs.filter((sign) => !rows.some((row) => row.sign === sign.key));
+	return withoutLoneSigns(signs.filter((sign) => !rows.some((row) => row.sign === sign.key)));
 }
 
 /** Whether the home carries a label: an open sign, or a flag by hand. */

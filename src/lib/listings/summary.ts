@@ -144,11 +144,20 @@ export function normalizeSummary(
 /** A summary in one language, as the page and the feed show it. */
 export type ShownSummary = {
 	text: string;
-	flags: { text: string; quote: string | null; ask: { sv: string; en: string } }[];
+	flags: {
+		text: string;
+		quote: string | null;
+		ask: { sv: string; en: string };
+		/** The warning sign the point is about (spec 7.9). */
+		sign: string | null;
+	}[];
+	/** Signs of a scam found with the summary (spec 7.9). */
+	signs: AiSign[];
 };
 
 export function summaryIn(
-	row: Pick<ListingSummaryRow, 'summary_sv' | 'summary_en' | 'red_flags'>,
+	row: Pick<ListingSummaryRow, 'summary_sv' | 'summary_en' | 'red_flags'> &
+		Partial<Pick<ListingSummaryRow, 'warning_signs'>>,
 	locale: string
 ): ShownSummary {
 	const en = locale === 'en';
@@ -158,7 +167,9 @@ export function summaryIn(
 			text: en ? flag.en : flag.sv,
 			quote: flag.quote,
 			// The letter to the landlord may be in the other language.
-			ask: { sv: flag.sv, en: flag.en }
-		}))
+			ask: { sv: flag.sv, en: flag.en },
+			sign: flag.sign ?? null
+		})),
+		signs: row.warning_signs ?? []
 	};
 }

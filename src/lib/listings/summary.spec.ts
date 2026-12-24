@@ -85,9 +85,11 @@ describe('summaryIn', () => {
 				{
 					text: 'Betalning före visning',
 					quote: 'betalas innan visning',
-					ask: { sv: 'Betalning före visning', en: 'Payment before viewing' }
+					ask: { sv: 'Betalning före visning', en: 'Payment before viewing' },
+					sign: null
 				}
-			]
+			],
+			signs: []
 		});
 		expect(summaryIn(row, 'en').flags[0].text).toBe('Payment before viewing');
 	});

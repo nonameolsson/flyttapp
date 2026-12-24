@@ -177,7 +177,7 @@ export async function runListingSummaries(
 		// No more at once than there are calls left: the rest wait, they have not failed.
 		const batch = queue.splice(0, Math.min(CONCURRENCY, options.budget.remaining));
 		await Promise.all(
-			batch.map(async ({ id, text_hash, check_signs, check_only, is_new, ...listing }) => {
+			batch.map(async ({ id, text_hash, check_signs, ...listing }) => {
 				// Another listing in this run may have the same text.
 				const summary =
 					reusable(known.get(text_hash), check_signs) ??
