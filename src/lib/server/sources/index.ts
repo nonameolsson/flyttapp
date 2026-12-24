@@ -5,6 +5,7 @@ import type {
 	Json,
 	ScrapeRunSkipped
 } from '#lib/supabase/database.types.ts';
+import { balder } from './balder.ts';
 import { boio } from './boio.ts';
 import { bostadsformedlingen } from './bostadsformedlingen.ts';
 import { hkm } from './hkm.ts';
@@ -38,6 +39,7 @@ export const ADAPTERS: SourceAdapter[] = [
 	telgeBostader,
 	sollentunahem,
 	sveafastigheter,
+	balder,
 	bostadsformedlingen,
 	boio
 ];
@@ -102,7 +104,11 @@ export async function loadPausedSources(
 export type HouseholdAreas = { id: string; areas: SourceArea[] };
 
 /** The sources whose key is an area's municipality (`municipalityKey()`). */
-const BY_MUNICIPALITY: readonly string[] = [sveafastigheter.name, bostadsformedlingen.name];
+const BY_MUNICIPALITY: readonly string[] = [
+	sveafastigheter.name,
+	balder.name,
+	bostadsformedlingen.name
+];
 
 /** The municipality of each of these towns, by the town's id. */
 async function loadMunicipalities(
