@@ -20,6 +20,23 @@ export type SigningTick = {
 	updated_at: string;
 };
 
+/**
+ * Whether the app has read the ad for warning signs: the home comes from a
+ * source it checks (`checked`, as `checkedForSigns()` says) and there is a text
+ * to read. When it has not, finding none means nothing.
+ */
+export function signsLooked(checked: boolean, description: string | null): boolean {
+	return checked && Boolean(description?.trim());
+}
+
+/**
+ * The steps that count. The signs step does not where nobody has looked for
+ * signs, unless there is one anyway: the household's own flag.
+ */
+export function countedSteps(steps: CheckStep[], looked: boolean, openSigns: number): CheckStep[] {
+	return steps.filter((step) => step !== 'signs' || looked || openSigns > 0);
+}
+
 /** A first-hand home is not sublet; one whose contract is not known may well be. */
 export function signingSteps(contract: ContractType): CheckStep[] {
 	return [
@@ -36,7 +53,7 @@ export function signingShown(status: ListingStatusName, letting: Letting): boole
 	return letting !== 'queue' && ['saved', 'applied', 'viewing_booked', 'offered'].includes(status);
 }
 
-/** The steps that are done: the signs step only when no sign is left open. */
+/** The counted steps that are done: the signs step only when no sign is left open. */
 export function signingDone(
 	steps: CheckStep[],
 	ticks: SigningTick[],

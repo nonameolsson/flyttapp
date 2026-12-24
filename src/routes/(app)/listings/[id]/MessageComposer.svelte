@@ -366,6 +366,11 @@
 		attachNote?.focus({ preventScroll: true });
 	}
 
+	/** Whether the letter has the question, in the letter's language. */
+	export function holds(question: Question): boolean {
+		return body.includes(question[chosen.language].trim());
+	}
+
 	/** Puts questions to the landlord in the letter, above its sign-off, with a way back. */
 	export function ask(questions: readonly Question[]) {
 		// The draft on its way would replace them.

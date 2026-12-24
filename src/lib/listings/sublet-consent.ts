@@ -32,12 +32,39 @@ const STATES: RegExp[] = [
 const NOT_GIVEN =
 	/(?<!\p{L})(?:inte|ej|kräv\p{L}*|krav|måste|ska|skall|behöv\p{L}*|bli|blir|blivit|innan|förutsatt|förutsättning|om|väntar|inväntar|ansök\p{L}*|söker|söks|kommer|efter|djur\p{L}*|husdjur\p{L}*|katt\p{L}*|hund\p{L}*|rök\p{L}*|hyresgäst\p{L}* (?:är )?godkän\p{L}*|not|no|need\p{L}*|require\p{L}*|must|pending|subject|once|if|when|pets?|tenant)(?!\p{L})|\?/u;
 
+/** Words that say the sentence is about letting the home. */
+const ABOUT_LETTING =
+	/uthyr|andrahand|andra hand|(?<!\p{L})hyr(?:a|s)? ut(?!\p{L})|sublet|subleas|(?<!\p{L})letting(?!\p{L})/u;
+
+/** Words that may stand beside an approval without giving it something else to be about. */
+const ONLY_APPROVAL = new Set(
+	'tillstånd samtycke godkännande är det detta finns och redan även sedan tidigare the this it has have been already consent'.split(
+		' '
+	)
+);
+
+/**
+ * Whether the sentence's approval is of the letting: it says so, or it says
+ * nothing else. "Föreningen har godkänt inglasningen" approves a balcony.
+ */
+function ofTheLetting(said: string): boolean {
+	if (ABOUT_LETTING.test(said)) return true;
+	return STATES.some((pattern) => {
+		const match = pattern.exec(said);
+		if (!match) return false;
+		const rest = said.replace(match[0], ' ').match(/[\p{L}\d]+/gu) ?? [];
+		return rest.every((word) => ONLY_APPROVAL.has(word));
+	});
+}
+
 /** The sentence of the listing text that says consent is given, or null. */
 export function statedConsent(text: string | null | undefined): string | null {
 	const sentences = (text ?? '').split(/\n+|(?<=[.!?])\s+/u);
 	const found = sentences.find((sentence) => {
 		const said = sentence.toLowerCase().replace(/\s+/g, ' ');
-		return !NOT_GIVEN.test(said) && STATES.some((pattern) => pattern.test(said));
+		return (
+			!NOT_GIVEN.test(said) && STATES.some((pattern) => pattern.test(said)) && ofTheLetting(said)
+		);
 	});
 	return found?.trim().replace(/^[-–•*]\s*/, '') ?? null;
 }

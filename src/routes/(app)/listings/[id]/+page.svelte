@@ -3,6 +3,7 @@
 	import type { SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
+	import { reloadPage } from '#lib/instant/instant.ts';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatQueueMonth, todayIn } from '#lib/queues.ts';
 	import {
@@ -116,7 +117,13 @@
 	import Fold from './Fold.svelte';
 	import SigningCheck from './SigningCheck.svelte';
 	import { signingChanges } from '#lib/listings/signing-changes.ts';
-	import { signingDone, signingShown, signingSteps } from '#lib/listings/signing.ts';
+	import {
+		countedSteps,
+		signingDone,
+		signingShown,
+		signingSteps,
+		signsLooked
+	} from '#lib/listings/signing.ts';
 	import CostAdjust from './CostAdjust.svelte';
 	import RentComparison from './RentComparison.svelte';
 	import Warnings from './Warnings.svelte';
@@ -220,7 +227,10 @@
 	let messageOpen = $state(false);
 	type FoldHandle = { unfold: () => Promise<void>; show: (field?: string) => Promise<void> };
 	let messageFold = $state<FoldHandle>();
-	let composer = $state<{ ask: (questions: Question[]) => void }>();
+	let composer = $state<{
+		ask: (questions: Question[]) => void;
+		holds: (question: Question) => boolean;
+	}>();
 	let replyFold = $state<FoldHandle>();
 	let costFold = $state<FoldHandle>();
 	let landlordFold = $state<FoldHandle>();
@@ -228,6 +238,7 @@
 	let compareFold = $state<FoldHandle>();
 	let warningsFold = $state<FoldHandle>();
 	let rulesFold = $state<FoldHandle>();
+	let checkFold = $state<FoldHandle>();
 	let factsFold = $state<FoldHandle>();
 	let changesTitle = $state<HTMLElement>();
 	let ratingFold = $state<FoldHandle>();
@@ -264,9 +275,20 @@
 			void fold.show();
 		};
 	}
+	type Destination = 'letter' | 'reply' | 'warnings' | 'compare' | 'rules';
 	/** The button that took the member down the page, and to where, for the way back. */
-	let cameFrom = $state.raw<{ button: Element | null; to: 'letter' | 'reply' } | null>(null);
+	let cameFrom = $state.raw<{
+		button: Element | null;
+		to: Destination;
+		/** It was a button in the check before signing, which the way back names. */
+		check?: boolean;
+	} | null>(null);
 	function goBack() {
+		// The check's button may have gone with what it pointed out.
+		if (cameFrom?.check && !cameFrom.button?.isConnected) {
+			cameFrom = null;
+			return void checkFold?.show();
+		}
 		// The bar at the bottom goes away once its place is reached: then the tag's own button.
 		const from = cameFrom?.button?.isConnected
 			? (cameFrom.button as HTMLElement)
@@ -275,9 +297,18 @@
 		from?.scrollIntoView({ block: 'center' });
 		from?.focus({ preventScroll: true });
 	}
+	/** From the check before signing to a fold further down, with a way back to it. */
+	function fromCheck(to: Destination, fold: FoldHandle | undefined) {
+		return (event: MouseEvent) => {
+			if (!fold) return;
+			event.preventDefault();
+			cameFrom = { button: event.currentTarget as Element, to, check: true };
+			void fold.show();
+		};
+	}
 	/** Puts questions in the letter and goes there, to the line that can take them back. */
-	function askLandlord(questions: Question[]) {
-		cameFrom = { button: document.activeElement, to: 'letter' };
+	function askLandlord(questions: Question[], check = false) {
+		cameFrom = { button: document.activeElement, to: 'letter', check };
 		composer?.ask(questions);
 		void messageFold?.show('.text-undo');
 	}
@@ -1004,8 +1035,13 @@
 		return untrack(() => status === 'signed');
 	});
 
-	// The check before the household pays or signs (spec 7.3). With an offer it
-	// stands open under the status; it stays where it is while the page is open.
+	// The check before the household pays or signs (spec 7.3). Once applied for it
+	// stands under the status, open with an offer; it stays where it is while the
+	// page is open.
+	let checkFirst = $derived.by(() => {
+		void listingId;
+		return untrack(() => ['applied', 'viewing_booked', 'offered'].includes(status));
+	});
 	let offeredFirst = $derived.by(() => {
 		void listingId;
 		return untrack(() => status === 'offered');
@@ -1015,12 +1051,65 @@
 	let steps = $derived(signingSteps(listing.contract_type));
 	// The warning signs nobody has looked into, and the household's own flag (spec 7.9).
 	let signCount = $derived(openWarnings.length + (flag ? 1 : 0));
-	let signed = $derived(signingDone(steps, signingTicks ?? [], signCount));
-	let signingAnswer = $derived.by(() => {
-		if (!signingTicks) return m.signing_failed();
-		if (signed.size === steps.length) return m.signing_answer_all();
-		const answer = m.signing_answer({ done: signed.size, total: steps.length });
-		return signCount > 0 ? `${answer} · ${m.signing_answer_signs({ count: signCount })}` : answer;
+	let signsDismissed = $derived(
+		signs.some((sign) => scamRows.some((row) => row.sign === sign.key))
+	);
+	// Finding no sign counts only where the app has read the ad for one.
+	let looked = $derived(signsLooked(data.warnings.checked, listing.description));
+	let counted = $derived(countedSteps(steps, looked, signCount));
+	let signed = $derived(signingDone(counted, signingTicks ?? [], signCount));
+	let signingCount = $derived(
+		signed.size === counted.length && counted.includes('signs')
+			? m.signing_answer_all()
+			: m.signing_answer({ done: signed.size, total: counted.length })
+	);
+	// Said even with the row closed, and never as if all of it had been checked.
+	let signingAnswer = $derived(
+		signingTicks
+			? [
+					signingCount,
+					openWarnings.length > 0 && m.signing_answer_signs({ count: openWarnings.length }),
+					flag && m.signing_answer_flagged(),
+					!looked && m.signing_answer_unread()
+				]
+					.filter(Boolean)
+					.join(' · ')
+			: m.signing_failed()
+	);
+	// The same, short, for the tag and the line under the status.
+	let signingShort = $derived(
+		m.signing_tag({
+			answer: looked ? signingCount : `${signingCount} · ${m.signing_answer_unread()}`
+		})
+	);
+	let checkShown = $derived(signingShown(status, letting));
+	// Applied for on this page: the check is at the bottom of it, so it is named
+	// where the status was picked.
+	let checkBelow = $derived(
+		!checkFirst && ['applied', 'viewing_booked', 'offered'].includes(status)
+	);
+	let rentLine = $derived.by(() => {
+		if (compared?.state !== 'compared') return null;
+		if (compared.verdict === 'same') return m.signing_rent_same();
+		const percent = formatNumber(Math.abs(compared.difference));
+		return compared.verdict === 'above'
+			? m.signing_rent_above({ percent })
+			: m.signing_rent_below({ percent });
+	});
+	/** What was not ticked when the contract was signed, to say beside the congratulation. */
+	let leftOpen = $derived.by(() => {
+		if (current.status?.status !== 'signed' || letting === 'queue' || !signingTicks) return '';
+		const names = {
+			signs: m.warning_title,
+			seen: m.signing_seen,
+			landlord: m.signing_landlord,
+			sublet: m.signing_sublet,
+			contract: m.signing_contract
+		};
+		return counted
+			.filter((step) => !signed.has(step))
+			.map((step) => names[step]().toLocaleLowerCase(getLocale()))
+			.join(', ');
 	});
 
 	// The status saves as soon as it is picked, and follows the stored status when
@@ -1532,12 +1621,12 @@
 	/>
 {/snippet}
 
-{#snippet wayBack(here: 'letter' | 'reply')}
+{#snippet wayBack(here: Destination)}
 	{#if cameFrom?.to === here}
 		<p class="way-back">
 			<button type="button" class="link" onclick={goBack}>
 				<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 11V1.5M2 5.5l4-4 4 4" /></svg>
-				{m.listing_back_to_home()}
+				{cameFrom.check ? m.signing_back() : m.listing_back_to_home()}
 			</button>
 		</p>
 	{/if}
@@ -1558,6 +1647,7 @@
 		bind:open={folds.warnings}
 		bind:this={warningsFold}
 	>
+		{@render wayBack('warnings')}
 		{#key listing.id}
 			<Warnings
 				listingId={listing.id}
@@ -1645,24 +1735,39 @@
 {/snippet}
 
 {#snippet check()}
-	{#if signingShown(status, letting)}
-		<Fold title={m.signing_title()} answer={signingAnswer} bind:open={signingOpen}>
+	{#if checkShown}
+		<Fold
+			title={m.signing_title()}
+			answer={signingAnswer}
+			bind:open={signingOpen}
+			bind:this={checkFold}
+		>
 			{#if signingTicks}
 				{#key listing.id}
 					<SigningCheck
 						listingId={listing.id}
 						contract={listing.contract_type}
 						{steps}
+						{counted}
+						answer={signingAnswer}
 						done={signed}
 						ticks={signingTicks}
-						openSigns={signCount}
-						onsigns={toFold(warningsFold)}
+						openSigns={openWarnings.length}
+						flagged={flag !== undefined}
+						{looked}
+						dismissed={signsDismissed}
+						onsigns={fromCheck('warnings', warningsFold)}
+						type={listing.type}
 						viewingUsed={data.viewingUsed}
 						description={listing.description}
 						{listingLang}
-						onask={ended || status === 'signed' ? null : askLandlord}
-						oncompare={compared ? toFold(compareFold) : undefined}
-						onrules={listing.contract_type === 'first_hand' ? undefined : toFold(rulesFold)}
+						onask={ended ? null : (questions: Question[]) => askLandlord(questions, true)}
+						inLetter={(question: Question) => composer?.holds(question) ?? false}
+						{rentLine}
+						oncompare={compared ? fromCheck('compare', compareFold) : undefined}
+						onrules={listing.contract_type === 'first_hand'
+							? undefined
+							: fromCheck('rules', rulesFold)}
 						userId={data.userId}
 						members={data.members}
 						{timeZone}
@@ -1670,6 +1775,9 @@
 				{/key}
 			{:else}
 				<p class="warning small" role="status">{m.signing_failed()}</p>
+				<button type="button" class="secondary" onclick={() => void reloadPage()}>
+					{m.autosave_retry()}
+				</button>
 			{/if}
 		</Fold>
 	{/if}
@@ -1939,6 +2047,13 @@
 					{#if form?.statusError}<p class="error" role="alert">{m.status_invalid()}</p>{/if}
 				</form>
 
+				{#if checkShown && checkBelow && signingTicks}
+					<p class="small status-link">
+						<button type="button" class="link tap" onclick={toFold(checkFold)}>
+							{signingShort}
+						</button>
+					</p>
+				{/if}
 				{#if selectedStatus === 'offered'}
 					<!-- Information beside the offer, never a stop (spec 7.3). -->
 					<div class="offer-answer">
@@ -2002,7 +2117,7 @@
 				{/if}
 			</div>
 
-			{#if offeredFirst}{@render check()}{/if}
+			{#if checkFirst}{@render check()}{/if}
 
 			{#if !ratingAtTop && (ratingPlace === 'card' || seenIt)}
 				<Fold
@@ -2048,7 +2163,7 @@
 				{@render reply()}
 				{@render noted()}
 			{/if}
-			{#if !offeredFirst}{@render check()}{/if}
+			{#if !checkFirst}{@render check()}{/if}
 		</div>
 	</section>
 {/snippet}
@@ -2395,6 +2510,14 @@
 								{storedAnswer ? offerDayText(storedAnswer, timeZone) : m.listing_answer_add()}
 							</button>
 						</p>
+						{#if checkShown && signingTicks}
+							<p class="coupon-meta">
+								<!-- A full row of its own: it shares no tap area with the day above. -->
+								<button type="button" class="link signing-link" onclick={toFold(checkFold)}>
+									{signingShort}
+								</button>
+							</p>
+						{/if}
 					{/if}
 					{#if listing.closes_at && applying}
 						<!-- The one date that costs them the home: first, and stamped on its last days. -->
@@ -2822,6 +2945,9 @@
 	{#if data.movePlan || data.inspected || current.status?.status === 'signed'}
 		<!-- Once signed, the move comes first (spec 7.19): the plan, or the offer to make one. -->
 		<div class="moving">
+			{#if leftOpen && !data.movePlan}
+				<p class="warning" role="status">{m.signing_left_open({ steps: leftOpen })}</p>
+			{/if}
 			{#if data.movePlan || current.status?.status === 'signed'}
 				<MoveSlip
 					here
@@ -3250,6 +3376,7 @@
 					bind:open={folds.compare}
 					bind:this={compareFold}
 				>
+					{@render wayBack('compare')}
 					<RentComparison
 						answer={compared}
 						similar={data.similarHomes}
@@ -3268,6 +3395,7 @@
 					bind:open={folds.rules}
 					bind:this={rulesFold}
 				>
+					{@render wayBack('rules')}
 					<RentRules {unknown} compared={compared?.state === 'compared'} />
 				</Fold>
 			{/if}
@@ -4722,5 +4850,10 @@
 		.gallery :global(img) {
 			height: 15rem;
 		}
+	}
+
+	.signing-link {
+		min-height: 2.75rem;
+		text-align: left;
 	}
 </style>
