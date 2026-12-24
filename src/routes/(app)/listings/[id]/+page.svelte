@@ -138,6 +138,7 @@
 	} from '#lib/listings/warning-signs.ts';
 	import { flagsBesideSigns, withoutLoneSigns, type AiSign } from '#lib/listings/ai-signs.ts';
 	import { lettingOf, queueLandlordOf, type Letting } from '#lib/letting.ts';
+	import { OPEN_FORMS } from '#lib/autofill/form.ts';
 	import LandlordAsks from './LandlordAsks.svelte';
 	import RentRules from './RentRules.svelte';
 	import { agreement, ratingOffer, ratingValues } from '#lib/ratings.ts';
@@ -1734,6 +1735,13 @@
 						})
 					: m.warning_message()}
 				<a href="#warnings" onclick={toWarnings}>{m.warning_message_link()}</a>
+			</p>
+		{/if}
+		{#if !warned && listing.sources.some((source) => Object.hasOwn(OPEN_FORMS, source.source))}
+			<!-- The landlord's own form can be filled in by the iPhone shortcut (spec 7.20). -->
+			<p class="small">
+				{m.autofill_listing()}
+				<a href={resolve('/(app)/finances/autofill')}>{m.finances_forms_link()}</a>
 			</p>
 		{/if}
 		{#key listing.id}

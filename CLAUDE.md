@@ -534,6 +534,13 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   Inställningar tab while the member has unseen entries, on any device
   (`profile.changelog_seen`, moved only forward by `/api/changelog-seen`), and
   `pages.ts` names the pages an entry can link to (its `Page:`).
+- `src/lib/autofill/form.ts`: filling in a landlord's own form with an iPhone shortcut
+  (spec 7.20): which detail a question asks for (rules, then the small model, which sees
+  only the questions), what is never answered (`NEVER`) and the answers. The shortcut's
+  scripts are in `scripts/autofill/`, the signed files in `static/shortcuts/`
+  (`docs/ios-shortcut.md`: sign them again on a Mac after a change); it calls
+  `/api/autofill` with a member's key (`autofill_key`, `autofill_data()`). Set up on
+  `src/routes/(app)/finances/autofill/`. `OPEN_FORMS` names landlords with an open form.
 - `src/lib/messages.ts`: application message templates and their placeholders
   (spec 7.6), filled in on the listing page (`MessageComposer.svelte`), and the
   changed letter kept in localStorage for a week (`dropKeptMessages()` at sign-out).

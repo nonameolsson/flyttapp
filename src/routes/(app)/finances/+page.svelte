@@ -9,6 +9,7 @@
 	import {
 		EMPLOYMENT_TYPES,
 		FINANCE_LIMITS,
+		FORM_FIELDS,
 		financeGaps,
 		housingReference,
 		type FinanceField,
@@ -180,7 +181,7 @@
 		hint?: string;
 		/** A textarea of this many rows. */
 		rows?: number;
-		autocomplete?: 'organization' | 'organization-title' | 'off';
+		autocomplete?: AutoFill | 'organization-title';
 	} = {}
 )}
 	{@const problem = problemOf(memberId, name)}
@@ -404,6 +405,59 @@
 						hint: m.finances_reference_hint()
 					})}
 				</fieldset>
+
+				<!-- Only for landlords' own forms (spec 7.20); the summary does not show these. -->
+				<details
+					class="part finance-more"
+					open={stayOpen(
+						`forms-${member.id}`,
+						FORM_FIELDS.some((name) => problemOf(member.id, name))
+					)}
+				>
+					<summary>
+						{isYou ? m.finances_forms() : m.finances_forms_named({ name: nameOf(member) })}
+					</summary>
+					<div class="finance-more-body">
+						<p class="muted small">
+							{m.finances_forms_hint()}
+							<a href={resolve('/(app)/finances/autofill')}>{m.finances_forms_link()}</a>
+						</p>
+						<div class="pair wide">
+							{@render text(member.id, 'first_name', m.finances_first_name(), stored, {
+								max: FINANCE_LIMITS.first_name,
+								autocomplete: isYou ? 'given-name' : 'off'
+							})}
+							{@render text(member.id, 'last_name', m.finances_last_name(), stored, {
+								max: FINANCE_LIMITS.last_name,
+								autocomplete: isYou ? 'family-name' : 'off'
+							})}
+						</div>
+						{@render text(member.id, 'home_address', m.finances_home_address(), stored, {
+							max: FINANCE_LIMITS.home_address,
+							autocomplete: 'street-address'
+						})}
+						<div class="pair">
+							{@render text(member.id, 'home_postal_code', m.finances_home_postal_code(), stored, {
+								max: FINANCE_LIMITS.home_postal_code,
+								autocomplete: 'postal-code'
+							})}
+							{@render text(member.id, 'home_city', m.finances_home_city(), stored, {
+								max: FINANCE_LIMITS.home_city,
+								autocomplete: 'address-level2'
+							})}
+						</div>
+						{@render text(member.id, 'current_landlord', m.finances_current_landlord(), stored, {
+							max: FINANCE_LIMITS.current_landlord
+						})}
+						{@render text(member.id, 'landlord_contact', m.finances_landlord_contact(), stored, {
+							max: FINANCE_LIMITS.landlord_contact
+						})}
+						{@render text(member.id, 'employer_contact', m.finances_employer_contact(), stored, {
+							max: FINANCE_LIMITS.employer_contact,
+							hint: m.finances_contact_hint()
+						})}
+					</div>
+				</details>
 
 				<details
 					class="part finance-more"

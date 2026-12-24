@@ -19,7 +19,7 @@ import {
 	removeTemplate,
 	saveTemplate
 } from '#lib/server/message-templates.ts';
-import type { FinanceProfileRow, SummaryField } from '#lib/supabase/database.types.ts';
+import type { FinanceProfileRow, FormFields, SummaryField } from '#lib/supabase/database.types.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
@@ -116,7 +116,10 @@ function isInUse(preset: SummaryPreset, options: SummaryOptions): boolean {
 	);
 }
 
-type Finances = Omit<FinanceProfileRow, 'household_id' | 'updated_at' | 'updated_by' | 'position'>;
+type Finances = Omit<
+	FinanceProfileRow,
+	'household_id' | 'updated_at' | 'updated_by' | 'position' | keyof FormFields
+>;
 
 /** Each member's gaps in the chosen groups, with the first field to fill in on Om er. */
 function missingFinances(
