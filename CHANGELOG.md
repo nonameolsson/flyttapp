@@ -11,6 +11,7 @@ Nu kan du se dig om på gatan utanför en bostad med Googles Street View.
 Öppna Karta på bostadens sida och tryck på Se gatan i Street View under kartan. I flödets karta finns samma länk på den valda bostadens kort, under Visa mer. Länken finns för bostäder som har ett läge på kartan. Google har inte bilder från alla gator, och då blir sidan svart. Bilderna kan vara några år gamla.
 
 Spec: 7.8.
+
 ## 2026-12-24 — Added — Be om bevis för andrahandsuthyrningen
 
 Vid andrahand ser ni i kollen vem som måste säga ja till uthyrningen och kan be uthyraren om bevis.
