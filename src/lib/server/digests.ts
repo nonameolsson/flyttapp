@@ -4,6 +4,7 @@ import { remindersHeld } from '#lib/reminders.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 import { deliver } from './alerts.ts';
 import { withConditions } from './listing-condition.ts';
+import { withWarningSigns } from './listing-summary.ts';
 import { recordNotifications, unreadWith } from './notifications.ts';
 import { loadCommute } from './places.ts';
 import type { PushSender } from './push.ts';
@@ -79,7 +80,15 @@ export async function sendDigests(
 			}));
 		}
 		const digest = chooseDigest(recipient, areas, now);
-		const notice = digestNotice(digest, recipient.language);
+		// A warning names what the AI found too (spec 7.9).
+		const signed = await withWarningSigns(
+			admin,
+			digest.best.map(({ listing }) => listing)
+		);
+		const notice = digestNotice(
+			{ ...digest, best: digest.best.map((item, i) => ({ ...item, listing: signed[i] })) },
+			recipient.language
+		);
 
 		// Claim the digest first, so two overlapping runs never send it twice.
 		const { data: claimed, error: claimError } = await admin

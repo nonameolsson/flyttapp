@@ -19,6 +19,13 @@ Under en sparad bostad ser ni vad ni har kollat och vad som återstår innan ni 
 Har annonsen ett varningstecken som ni inte har tittat på står det steget öppet. Ni kryssar i att ni sett bostaden, vet vem som hyr ut och har ett skriftligt kontrakt med en betalning som går att spåra. Gäller det andra hand kollar ni också att den får hyras ut. Kryssen delas i hushållet, med vem som satte dem och när. Appen säger aldrig att en bostad är trygg.
 
 Spec: 7.3.
+## 2026-12-24 — Added — AI hittar fler varningstecken
+
+Appen läser nu också annonsen med AI, så att den kan varna även när bedragaren skriver på ett annat sätt eller på ett annat språk.
+
+Den säger till om inget nämns om visning eller om man bara får höra av sig via mejl eller chatt, men bara när det också finns ett annat varningstecken. Varje tecken visas med annonsens egna ord och märks ”Hittat av AI”. Ni tar bort det på samma sätt som de andra.
+
+Spec: 7.9, 7.2.
 
 ## 2026-12-24 — Added — Bostäder från Stena Fastigheter
 

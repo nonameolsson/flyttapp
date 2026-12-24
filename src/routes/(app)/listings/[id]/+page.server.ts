@@ -19,6 +19,7 @@ import { parseDraftForm } from '#lib/listings/draft.ts';
 import { draftApplication } from '#lib/server/application-draft.ts';
 import { parseRatingForm, splitRatings } from '#lib/ratings.ts';
 import { WARM_HEADER } from '#lib/instant/kept-pages.ts';
+import { checkedForSigns, type AiSign } from '#lib/listings/ai-signs.ts';
 import { conditionIn } from '#lib/listings/condition.ts';
 import { summaryIn, type ShownSummary } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
@@ -74,7 +75,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 				listing_status (id, status, viewing_at, answer_by, changed_by, changed_at, queue_place_of, queue_place_both),
 				listing_note (id, author_id, body, created_at),
 				listing_hidden (hidden_by, hidden_at),
-				listing_summary (text_hash, summary_sv, summary_en, red_flags, model),
+				listing_summary (text_hash, summary_sv, summary_en, red_flags, warning_signs, model),
 				listing_condition (text_hash, level, reason_sv, reason_en, phrases, photos),
 				listing_change (id, field, old_value, new_value, changed_at),
 				scam_flag (id, sign, reason, created_by, created_at)`
@@ -228,8 +229,14 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 				description: listing.description,
 				sources: [...sourceIds],
 				lowRent:
-					comparison?.state === 'compared' && comparison.unusuallyLow ? listing.rent_sek : null
+					comparison?.state === 'compared' && comparison.unusuallyLow ? listing.rent_sek : null,
+				ai:
+					listing_summary?.text_hash === textHash(listing.title, listing.description)
+						? listing_summary.warning_signs
+						: null
 			}),
+			// Whether signs from a summary made while the page is open count too.
+			checked: checkedForSigns([...sourceIds]),
 			// The household's flag and the signs it has looked into.
 			rows: [...scam_flag].sort((a, b) => a.created_at.localeCompare(b.created_at))
 		},
@@ -323,7 +330,13 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 				? conditionIn(listing_condition, getLocale())
 				: null,
 		// The AI summary (issue #55): the saved one, or streamed while it is made.
-		summary: listingSummary(locals.supabase, listing, listing_summary, getLocale())
+		summary: listingSummary(
+			locals.supabase,
+			listing,
+			listing_summary,
+			checkedForSigns(listing_source.map((s) => s.source)),
+			getLocale()
+		)
 	};
 };
 
@@ -762,6 +775,7 @@ type SavedSummary = {
 	summary_sv: string;
 	summary_en: string;
 	red_flags: ListingRedFlag[];
+	warning_signs: AiSign[] | null;
 	model: string;
 };
 
@@ -774,13 +788,16 @@ function listingSummary(
 	supabase: App.Locals['supabase'],
 	listing: Parameters<typeof ensureListingSummary>[1],
 	saved: SavedSummary | null,
+	checkSigns: boolean,
 	locale: string
 ): ShownSummary | null | Promise<ShownSummary | null> {
 	if (saved && saved.text_hash === textHash(listing.title, listing.description))
 		return summaryIn(saved, locale);
 	if (!aiEnabled() || !listing.description?.trim()) return null;
 	return aiSwitchedOn(supabase)
-		.then((on) => (on ? ensureListingSummary(createAdminClient(), listing, saved) : null))
+		.then((on) =>
+			on ? ensureListingSummary(createAdminClient(), listing, saved, { checkSigns }) : null
+		)
 		.then((summary) => summary && summaryIn(summary, locale))
 		.catch((err) => {
 			console.error('Listing summary failed', err instanceof Error ? err.message : err);

@@ -66,9 +66,11 @@ select test.assert(
 );
 select test.assert(
 	(select jsonb_array_length(v -> 'queue') from q) = (
-		select count(*) from public.pending_listing_summaries(200)
+		-- The queue is of summaries: a home only waiting to be checked for
+		-- signs (issue #21) has one.
+		select count(*) from public.pending_listing_summaries(200) where not check_only
 	),
-	'the queue matches what the hourly run takes'
+	'the queue matches the summaries the hourly run takes'
 );
 select test.assert(
 	(select v -> 'recent' -> 0 ->> 'title' from q) = 'Kötest klar'
