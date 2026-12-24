@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-24 — Added — Bostäder från Stena Fastigheter
+
+Nu kan ni få bostäderna som Stena Fastigheter hyr ut på sina egna sidor direkt i flödet.
+
+De går till den som söker först, så här lönar det sig att vara snabb. Just nu finns de i Landskrona, Nacka och Malmö. Där är Stena förvalt när ni lägger till en ny ort. Har ni redan ett område slår ni på det under Sökning > Områden. Bilderna ser ni i Stenas egen annons.
+
+Spec: 5, 7.10. Page: /search/areas.
+
 ## 2026-12-24 — Added — Varningstecken på bluffannonser
 
 Appen varnar nu när en annons ber om sådant bedragare brukar be om, som pengar före visningen eller nycklar med post.
