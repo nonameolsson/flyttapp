@@ -3430,6 +3430,8 @@
 	"warning_dismiss": "We have checked, it is fine",
 	"warning_checked_by": "{who} has checked: {sign}",
 	"warning_restore": "Show the warning again",
+	"warning_dismissed_said": "Marked as checked: {sign}.",
+	"warning_restored_said": "Shown again: {sign}.",
 	"warning_flag": "Flag as suspicious",
 	"warning_unflag": "Remove the flag",
 	"warning_reason_label": "What seems wrong?",

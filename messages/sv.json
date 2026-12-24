@@ -3430,6 +3430,8 @@
 	"warning_dismiss": "Vi har kollat, det är okej",
 	"warning_checked_by": "{who} har kollat: {sign}",
 	"warning_restore": "Visa varningen igen",
+	"warning_dismissed_said": "Markerat som kollat: {sign}.",
+	"warning_restored_said": "Visas igen: {sign}.",
 	"warning_flag": "Flagga som misstänkt",
 	"warning_unflag": "Ta bort flaggan",
 	"warning_reason_label": "Vad verkar fel?",

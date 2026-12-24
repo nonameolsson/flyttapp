@@ -1530,6 +1530,7 @@
 {#snippet warnings()}
 	<Fold
 		id="warnings"
+		class={warned && !warningsFirst ? 'whole alarmed' : 'whole'}
 		title={m.warning_title()}
 		answer={warningsAnswer}
 		bind:open={folds.warnings}

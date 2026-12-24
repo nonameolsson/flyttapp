@@ -1509,6 +1509,21 @@ button.link.tap {
 	margin-block: -0.8rem;
 }
 
+/* A stamp that is a link keeps its own padding, which wins over .tap's: the
+   thumb's height is laid over it instead, unseen. */
+a.stamp.tap {
+	position: relative;
+}
+
+a.stamp.tap::after {
+	content: '';
+	position: absolute;
+	inset-inline: 0;
+	top: 50%;
+	height: 2.75rem;
+	transform: translateY(-50%);
+}
+
 button.link {
 	background: none;
 	border: none;

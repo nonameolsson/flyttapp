@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-24 — Fixed — Tydligare varningstecken
+
+Raden med varningstecken namnger nu alla tecken, även när den är stängd, och blir röd också när ett tecken hittas medan sidan är öppen.
+
+Stämpeln ”Varningstecken” är lättare att träffa med tummen. Med skärmläsare hör ni vilket tecken en knapp gäller och vad som hände när ni tryckte.
+
+Spec: 7.9.
+
 ## 2026-12-24 — Added — AI hittar fler varningstecken
 
 Appen läser nu också annonsen med AI, så att den kan varna även när bedragaren skriver på ett annat sätt eller på ett annat språk.

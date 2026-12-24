@@ -47,6 +47,11 @@
 	let reason = $state('');
 	let problem = $state<'personnummer' | 'empty' | null>(null);
 	let box = $state<HTMLDivElement>();
+	/** What a screen reader is told: the sign tapped is gone from where it stood. */
+	let said = $state('');
+
+	/** A sign's name inside a sentence, or after a button's own words. */
+	const inText = (sign: WarningSign) => signLabel[sign.kind]().toLocaleLowerCase();
 
 	function change(
 		to: (rows: ScamFlagRow[]) => ScamFlagRow[],
@@ -67,6 +72,7 @@
 </script>
 
 <div class="warnings" bind:this={box}>
+	<p class="visually-hidden" role="status">{said}</p>
 	{#if warned}
 		<ul class="signs">
 			{#if flag}
@@ -104,13 +110,18 @@
 						action="?/dismiss"
 						use:enhance={(input) => {
 							if (sameTap()) return input.cancel();
-							const answer = change(newRow(sign.key, null, userId), m.save_failed)(input);
+							const answer = change(newRow(sign.key, null, userId), m.save_failed, {
+								onstart: () => (said = m.warning_dismissed_said({ sign: inText(sign) })),
+								onfailed: () => (said = '')
+							})(input);
 							onward();
 							return answer;
 						}}
 					>
 						<input type="hidden" name="sign" value={sign.key} />
-						<button type="submit" class="link">{m.warning_dismiss()}</button>
+						<button type="submit" class="link">
+							{m.warning_dismiss()}<span class="visually-hidden">: {inText(sign)}</span>
+						</button>
 					</form>
 				</li>
 			{/each}
@@ -134,7 +145,7 @@
 					<span class="muted small">
 						{m.warning_checked_by({
 							who: memberName(row?.created_by ?? null),
-							sign: signLabel[sign.kind]().toLocaleLowerCase()
+							sign: inText(sign)
 						})}
 					</span>
 					<form
@@ -142,13 +153,18 @@
 						action="?/restore"
 						use:enhance={(input) => {
 							if (sameTap()) return input.cancel();
-							const answer = change(withoutRow(sign.key), m.save_failed)(input);
+							const answer = change(withoutRow(sign.key), m.save_failed, {
+								onstart: () => (said = m.warning_restored_said({ sign: inText(sign) })),
+								onfailed: () => (said = '')
+							})(input);
 							onward();
 							return answer;
 						}}
 					>
 						<input type="hidden" name="sign" value={sign.key} />
-						<button type="submit" class="link">{m.warning_restore()}</button>
+						<button type="submit" class="link">
+							{m.warning_restore()}<span class="visually-hidden">: {inText(sign)}</span>
+						</button>
 					</form>
 				</li>
 			{/each}
