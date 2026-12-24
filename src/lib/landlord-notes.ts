@@ -129,6 +129,64 @@ export const LANDLORD_NOTES: Record<
 				}
 			]
 		}
+	},
+	// Homes built with state investment aid have rules of their own, which only
+	// name buildings, so the note says to check.
+	balder: {
+		url: 'https://www.balder.se/riktlinje-uthyrning-bostader',
+		readAt: '2026-12-24',
+		sv: {
+			source: 'Balders riktlinje för uthyrning',
+			answer: 'Före skatt: minst tre gånger hyran.',
+			points: [
+				{
+					topic: 'income',
+					text: 'Minst tre gånger hyran före skatt, eller två gånger för ålderspensionärer. Inkomsten ska vara regelbunden och kunna styrkas. Räcker en tidsbegränsad anställning eller a-kassa kortare än sex månader från tillträdet krävs en borgensman, som ska tjäna minst fyra gånger hyran före skatt.'
+				},
+				{
+					topic: 'debts',
+					text: 'Inga betalningsanmärkningar och inga förfallna, obetalda skulder. Vanliga lån som sköts är inget hinder. Balder tar kreditupplysning och kan ta boendereferenser.'
+				},
+				{
+					topic: 'people',
+					text: 'Högst 2 personer i ett rum och kök, 3 i två, 5 i tre, 6 i fyra och 8 i fem eller fler, barn inräknade.'
+				},
+				{
+					topic: 'queue',
+					text: 'Bland dem som uppfyller kraven går den som har flest ködagar hos Balder först.'
+				},
+				{
+					topic: 'other',
+					text: 'Hus byggda med statligt investeringsstöd har andra regler: där ska inkomsten före skatt räcka till hyran och minst Kronofogdens normalbelopp. Balder listar husen på sin webbplats.'
+				}
+			]
+		},
+		en: {
+			source: 'Balder’s letting guidelines (in Swedish)',
+			answer: 'Before tax: at least three times the rent.',
+			points: [
+				{
+					topic: 'income',
+					text: 'At least three times the rent before tax, or twice for old-age pensioners. The income must be regular and you must be able to prove it. If a temporary job or unemployment benefit lasts less than six months from the move-in date, a guarantor is needed, who must earn at least four times the rent before tax.'
+				},
+				{
+					topic: 'debts',
+					text: 'No payment remarks and no overdue, unpaid debts. Ordinary loans that are paid on time are no obstacle. Balder runs a credit check and may ask for housing references.'
+				},
+				{
+					topic: 'people',
+					text: 'At most 2 people in one room and kitchen, 3 in two, 5 in three, 6 in four and 8 in five or more, children included.'
+				},
+				{
+					topic: 'queue',
+					text: 'Among those who meet the requirements, the one with the most days in Balder’s queue comes first.'
+				},
+				{
+					topic: 'other',
+					text: 'Buildings with state investment aid have other rules: there the income before tax must cover the rent and at least the Enforcement Authority’s standard amount. Balder lists the buildings on its website.'
+				}
+			]
+		}
 	}
 };
 
