@@ -3402,5 +3402,20 @@
 	"compare_refusal": "Om ni tackar nej",
 	"compare_refusal_ask": "Fråga hyresvärden",
 	"reply_answer_by_saved_now": "Just nu är {date} sparat.",
-	"feed_closed_removed": "Borttagna annonser ({count})"
+	"feed_closed_removed": "Borttagna annonser ({count})",
+	"sublet_who": "Vem måste säga ja?",
+	"sublet_who_rented": "Uthyraren hyr själv bostaden: hyresvärden.",
+	"sublet_who_association": "Bostadsrätt: bostadsrättsföreningens styrelse.",
+	"sublet_who_owned": "Hus eller ägarlägenhet som uthyraren äger: ingen.",
+	"sublet_who_tribunal_rented": "Har hyresvärden sagt nej kan hyresnämnden ge tillstånd.",
+	"sublet_who_tribunal_association": "Har föreningen sagt nej kan hyresnämnden ge tillstånd.",
+	"sublet_link_rented": "Lagtexten: 12 kap. 39 § jordabalken",
+	"sublet_link_association": "Lagtexten: 7 kap. 10 § bostadsrättslagen",
+	"sublet_link_tribunal_rented": "Lagtexten: 12 kap. 40 § jordabalken",
+	"sublet_link_tribunal_association": "Lagtexten: 7 kap. 11 § bostadsrättslagen",
+	"sublet_stated": "Annonsen säger att uthyrningen är godkänd:",
+	"sublet_stated_ask": "Be ändå att få se det skriftligt.",
+	"sublet_cover": "Namn på andra och personnummer i beviset får gärna strykas över.",
+	"sublet_ask": "Be om bevis",
+	"sublet_question": "Hyr ni själv bostaden, är den en bostadsrätt eller äger ni den på annat sätt? Kan ni skicka samtycket till andrahandsuthyrningen skriftligt, om det behövs ett? Namn på andra och personnummer får gärna vara överstrukna."
 }
