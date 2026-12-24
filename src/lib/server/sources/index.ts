@@ -6,10 +6,11 @@ import type {
 	ScrapeRunSkipped
 } from '#lib/supabase/database.types.ts';
 import { boio } from './boio.ts';
-import { BOSTADSFORMEDLINGEN, bostadsformedlingen } from './bostadsformedlingen.ts';
+import { bostadsformedlingen } from './bostadsformedlingen.ts';
 import { hkm } from './hkm.ts';
 import { mkbFastighet } from './mkb-fastighet.ts';
 import { qasa } from './qasa.ts';
+import { sollentunahem, sveafastigheter, telgeBostader } from './rental-object-landlords.ts';
 import type { SearchArea } from '#lib/area.ts';
 import { hasAdapter } from '#lib/landlords.ts';
 import { simrishamnsBostader } from './simrishamns-bostader.ts';
@@ -34,6 +35,9 @@ export const ADAPTERS: SourceAdapter[] = [
 	mkbFastighet,
 	hkm,
 	stangastaden,
+	telgeBostader,
+	sollentunahem,
+	sveafastigheter,
 	bostadsformedlingen,
 	boio
 ];
@@ -97,6 +101,9 @@ export async function loadPausedSources(
 /** A household and the search areas it fetches for (spec 7.10). */
 export type HouseholdAreas = { id: string; areas: SourceArea[] };
 
+/** The sources whose key is an area's municipality (`municipalityKey()`). */
+const BY_MUNICIPALITY: readonly string[] = [sveafastigheter.name, bostadsformedlingen.name];
+
 /** The municipality of each of these towns, by the town's id. */
 async function loadMunicipalities(
 	client: SupabaseClient<Database>,
@@ -111,14 +118,15 @@ async function loadMunicipalities(
 
 /**
  * A member's own areas with their municipalities, for `sourceKeys()`: asked
- * for only when an area uses the one source keyed by municipality. A failed
+ * for only when an area uses a source keyed by municipality. A failed
  * read leaves them out, which costs that source's health note, not the page.
  */
 export async function withMunicipalities(
 	client: SupabaseClient<Database>,
 	areas: SearchArea[]
 ): Promise<(SearchArea & SourceArea)[]> {
-	if (!areas.some((area) => area.landlords.includes(BOSTADSFORMEDLINGEN))) return areas;
+	if (!areas.some((area) => BY_MUNICIPALITY.some((id) => area.landlords.includes(id))))
+		return areas;
 	try {
 		const municipalities = await loadMunicipalities(
 			client,

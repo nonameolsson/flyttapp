@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-24 — Added — Bostäder från Telge, Sollentunahem och Sveafastigheter
+
+Nu kan ni få bostäderna från Telge Bostäder i Södertälje, Sollentunahem i Sollentuna och Sveafastigheter direkt i flödet.
+
+De är förvalda när ni lägger till en ort där de hyr ut. Har ni redan ett område slår ni på dem under Sökning > Områden. Sveafastigheter hyr ut i ett femtiotal kommuner i hela landet, och ni får bostäderna i er egen. Till deras bostäder anmäler man sig via HomeQ.
+
+Spec: 5, 7.10. Page: /search/areas.
+
 ## 2026-12-24 — Added — Bostäder från Bostadsförmedlingen i Stockholm
 
 Söker ni i Stockholms län kan ni nu få bostäderna från Bostadsförmedlingen i Stockholm direkt i flödet.

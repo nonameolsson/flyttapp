@@ -21,6 +21,9 @@ export type FetchedSourceName =
 	| 'mkb_fastighets_ab'
 	| 'hkm'
 	| 'stangastaden'
+	| 'telge_bostader'
+	| 'sollentunahem'
+	| 'sveafastigheter'
 	| 'bostadsformedlingen_stockholm'
 	| 'boio';
 export type ListingSourceName = 'manual' | 'facebook' | FetchedSourceName;
