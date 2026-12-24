@@ -1630,6 +1630,9 @@
 						openSigns={signCount}
 						onsigns={toFold(warningsFold)}
 						viewingUsed={data.viewingUsed}
+						description={listing.description}
+						{listingLang}
+						onask={ended || status === 'signed' ? null : askLandlord}
 						oncompare={compared ? toFold(compareFold) : undefined}
 						onrules={listing.contract_type === 'first_hand' ? undefined : toFold(rulesFold)}
 						userId={data.userId}
