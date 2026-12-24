@@ -96,9 +96,14 @@
 		max-width: 65ch;
 	}
 
+	/* A line under the step, not a heading of its own. */
 	summary {
 		min-height: 2.75rem;
-		padding-block: 0.6rem;
+		font: inherit;
+		text-transform: none;
+		letter-spacing: normal;
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
 		cursor: pointer;
 	}
 
