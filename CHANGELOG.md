@@ -19,6 +19,13 @@ Under en sparad bostad ser ni vad ni har kollat och vad som återstår innan ni 
 Har annonsen ett varningstecken som ni inte har tittat på står det steget öppet. Ni kryssar i att ni sett bostaden, vet vem som hyr ut och har ett skriftligt kontrakt med en betalning som går att spåra. Gäller det andra hand kollar ni också att den får hyras ut. Kryssen delas i hushållet, med vem som satte dem och när. Appen säger aldrig att en bostad är trygg.
 
 Spec: 7.3.
+## 2026-12-24 — Added — Bostäder från Stena Fastigheter
+
+Nu kan ni få bostäderna som Stena Fastigheter hyr ut på sina egna sidor direkt i flödet.
+
+De går till den som söker först, så här lönar det sig att vara snabb. Just nu finns de i Landskrona, Nacka och Malmö. Där är Stena förvalt när ni lägger till en ny ort. Har ni redan ett område slår ni på det under Sökning > Områden. Bilderna ser ni i Stenas egen annons.
+
+Spec: 5, 7.10. Page: /search/areas.
 
 ## 2026-12-24 — Added — Varningstecken på bluffannonser
 
