@@ -4,6 +4,16 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-24 — Added — Varningstecken på bluffannonser
+
+Appen varnar nu när en annons ber om sådant bedragare brukar be om, som pengar före visningen eller nycklar med post.
+
+Den varnar också när betalningen ska ske på ett osäkert sätt, eller när värden inte kan träffas eller visa bostaden.
+
+Bostaden får en etikett i flödet och på sin sida, med annonsens egna ord och vad ni bör göra. Varningen syns också innan ni skriver till hyresvärden och i notisen. Har ni kollat och det är okej tar ni bort den, och ni kan själva flagga en bostad som verkar fel. Bostäder direkt från hyresvärdar varnas inte av sig själva, och en varning betyder inte att annonsen är en bluff.
+
+Spec: 7.9, 7.2, 7.4.
+
 ## 2026-12-24 — Added — Bostäder från Balder
 
 Nu kan ni få Balders lediga hyresrätter direkt i flödet.
