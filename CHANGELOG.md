@@ -11,6 +11,7 @@ Nu kan du se dig om på gatan utanför en bostad med Googles Street View.
 Öppna Karta på bostadens sida och tryck på Se gatan i Street View under kartan. Länken finns för bostäder som har ett läge på kartan. Google har inte bilder från alla gator, och då blir sidan svart. Bilderna kan vara några år gamla.
 
 Spec: 7.8.
+
 ## 2026-12-24 — Added — Varningstecken på bluffannonser
 
 Appen varnar nu när en annons ber om sådant bedragare brukar be om, som pengar före visningen eller nycklar med post.
