@@ -3440,5 +3440,59 @@
 	"warning_cancel": "Cancel",
 	"warning_message": "This home has warning signs. Pay nothing before a viewing and a contract, and check who the landlord is.",
 	"warning_message_link": "Show the warning signs",
-	"warning_alert_count": "{count} with warning signs"
+	"warning_alert_count": "{count} with warning signs",
+	"sublet_who": "Who has to agree?",
+	"sublet_who_rented": "The person letting it rents it: the landlord.",
+	"sublet_who_association": "A bostadsrätt: the board of the housing association.",
+	"sublet_who_owned": "A house or owner-occupied flat that the person owns: no one.",
+	"sublet_who_tribunal_rented": "If the landlord has said no, the rent tribunal (Hyresnämnden) can give leave.",
+	"sublet_who_tribunal_association": "If the association has said no, the rent tribunal (Hyresnämnden) can give leave.",
+	"sublet_link_rented": "The law: chapter 12, section 39 of the Land Code",
+	"sublet_link_association": "The law: chapter 7, section 10 of the Tenant-Owner Act",
+	"sublet_link_tribunal_rented": "The law: chapter 12, section 40 of the Land Code",
+	"sublet_link_tribunal_association": "The law: chapter 7, section 11 of the Tenant-Owner Act",
+	"sublet_stated": "The ad says that the letting is approved:",
+	"sublet_stated_ask": "Still ask to see it in writing.",
+	"sublet_cover": "Names of other people and personal identity numbers in the proof can be covered over.",
+	"sublet_ask": "Ask for proof",
+	"sublet_question": "Do you rent the home yourself, is it a bostadsrätt, or do you own it outright? Can you send the consent to sublet it in writing, if one is needed? Names of other people and personal identity numbers can be covered over.",
+	"signing_title": "Before you pay or sign",
+	"signing_answer": "{done} of {total} checked",
+	"signing_answer_all": "All checked, by yourselves",
+	"signing_answer_signs": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} warning sign",
+				"countPlural=*": "{count} warning signs"
+			}
+		}
+	],
+	"signing_signs_none": "No warning signs left to look at",
+	"signing_signs_open": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} warning sign to look at",
+				"countPlural=*": "{count} warning signs to look at"
+			}
+		}
+	],
+	"signing_signs_show": "Show the signs",
+	"signing_seen": "Seen the home",
+	"signing_seen_suggest": "The viewing checklist has been used. Tick this if you have seen the home.",
+	"signing_landlord": "Know who lets it",
+	"signing_landlord_hint": "You have met or spoken, and the name matches the contract.",
+	"signing_sublet": "May be sublet",
+	"signing_sublet_unknown": "The ad does not say what kind of contract it is.",
+	"signing_sublet_hint": "The landlord, the housing association or the rent tribunal has said yes. A house the owner lets needs no permission.",
+	"signing_contract": "A written contract and a payment that can be traced",
+	"signing_contract_hint": "Pay into an account or against an invoice, not in cash or with gift cards.",
+	"signing_rent": "Check the rent too:",
+	"signing_all": "Everything is checked.",
+	"signing_disclaimer": "This is your own check. The app cannot tell that an ad is real or that it is safe to pay.",
+	"signing_save_failed": "The tick could not be saved.",
+	"signing_failed": "The check could not be loaded. Reload the page."
 }
