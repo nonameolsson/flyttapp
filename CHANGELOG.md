@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Nu kan du se dig om på gatan utanför en bostad med Googles Street View.
 
-Öppna Karta på bostadens sida och tryck på Se gatan i Street View under kartan. Länken finns för bostäder som har ett läge på kartan. Google har inte bilder från alla gator, och bilderna kan vara några år gamla.
+Öppna Karta på bostadens sida och tryck på Se gatan i Street View under kartan. Länken finns för bostäder som har ett läge på kartan. Google har inte bilder från alla gator, och då blir sidan svart. Bilderna kan vara några år gamla.
 
 Spec: 7.8.
 
