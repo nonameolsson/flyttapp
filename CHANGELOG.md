@@ -11,6 +11,7 @@ Söker ni i Stockholms län kan ni nu få bostäderna från Bostadsförmedlingen
 Den är förvald när ni lägger till en ort i länet. Har ni redan ett område där slår ni på den under Sökning > Områden. Ni får bostäderna i ortens kommun, med hyra, storlek, läge och sista dag att anmäla intresse. Student-, ungdoms- och seniorbostäder är inte med. För att anmäla er behöver ni stå i deras kö.
 
 Spec: 5, 7.10. Page: /search/areas.
+
 ## 2026-12-24 — Added — Se bostäderna i kameran
 
 Tryck på Kamera på kartan, håll upp telefonen och se åt vilket håll bostäderna omkring dig ligger.
