@@ -20,6 +20,14 @@ Den är förvald när ni lägger till en ort i länet. Har ni redan ett område 
 
 Spec: 5, 7.10. Page: /search/areas.
 
+## 2026-12-24 — Added — Se bostäderna i kameran
+
+Tryck på Kamera på kartan, håll upp telefonen och se åt vilket håll bostäderna omkring dig ligger.
+
+Varje bostad inom 1 km får en skylt med poäng, adress och avstånd, och en pil visar åt vilket håll du ska vrida dig när ingen syns. Tryck på en skylt för att se mer och få vägen dit. Skyltarna visar riktningen, inte exakt vilket hus, och sitter de fel drar du dem i sidled. Bilden och din plats lämnar aldrig telefonen.
+
+Spec: 7.8.
+
 ## 2026-12-23 — Improved — Svara på ett erbjudande
 
 Sista svarsdagen syns nu direkt vid stämpeln, och högst upp bland bostäderna så länge erbjudandet väntar.

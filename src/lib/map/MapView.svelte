@@ -22,6 +22,8 @@
 	import { draggableSheet } from '#lib/sheet/drag.ts';
 	import Grip from '#lib/sheet/Grip.svelte';
 	import type { PlaceCategory } from '#lib/supabase/database.types.ts';
+	import CameraView from '#lib/camera/CameraView.svelte';
+	import { canLook } from '#lib/camera/sight.svelte.ts';
 	import ListingMap from './ListingMap.svelte';
 	import { detectPlatform, type Os } from '#lib/device.ts';
 	import { statusText } from '#lib/listings/labels.ts';
@@ -116,8 +118,12 @@
 	/** Text set large, where a row is several times as tall. */
 	let large = $state(false);
 	let os = $state<Os>('desktop');
+	/** A phone that has a camera and says how it is held. */
+	let withCamera = $state(false);
+	let camera: { open: () => void } | undefined = $state();
 	onMount(() => {
 		os = detectPlatform(navigator.userAgent, navigator.maxTouchPoints).os;
+		withCamera = (os === 'ios' || os === 'android') && canLook();
 		large = parseFloat(getComputedStyle(document.documentElement).fontSize) >= 20;
 		const queries = [
 			'(min-width: 64rem)',
@@ -695,6 +701,25 @@
 	</button>
 {/snippet}
 
+<!-- The homes around, over the camera's picture. Beside "Near me", which it goes with. -->
+{#snippet cameraButton(floating: boolean)}
+	<button
+		type="button"
+		class="near"
+		class:floating
+		style:bottom={floating ? `calc(${coverBottom}px + 0.5rem)` : null}
+		style:left={floating ? `calc(${nearWidth}px + 0.9rem)` : null}
+		aria-label={m.camera_open_label()}
+		onclick={() => camera?.open()}
+	>
+		<svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+			<path d="M1.5 4.5h3l1-1.8h5l1 1.8h3v8.8h-13z" />
+			<circle cx="8" cy="8.6" r="2.4" />
+		</svg>
+		<span class="near-text">{m.camera_open()}</span>
+	</button>
+{/snippet}
+
 {#snippet turnOff()}
 	<button
 		type="button"
@@ -865,6 +890,7 @@
 				</button>
 				{#if wide || side}
 					{@render nearToggle(false)}
+					{#if withCamera}{@render cameraButton(false)}{/if}
 				{/if}
 				{#if ownPlaces.length > 0}
 					<button
@@ -914,6 +940,7 @@
 			</div>
 			{#if !wide && !side}
 				{@render nearToggle(true)}
+				{#if withCamera}{@render cameraButton(true)}{/if}
 			{/if}
 			<p class="visually-hidden" role="status">{placeSaid}</p>
 		</div>
@@ -1198,6 +1225,10 @@
 		<button type="button" class="link show-list" onclick={onlist}>{m.map_show_list()}</button>
 	</p>
 </div>
+
+{#if withCamera}
+	<CameraView bind:this={camera} {items} {os} />
+{/if}
 
 <style>
 	.map-view {
