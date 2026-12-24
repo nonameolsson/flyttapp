@@ -19,7 +19,8 @@ import {
 	runReminders,
 	runSummaries,
 	runSurroundings,
-	runVacancyPageNotices
+	runVacancyPageNotices,
+	runWarningSigns
 } from '#lib/server/operations.ts';
 import type { RequestHandler } from './$types';
 
@@ -32,7 +33,7 @@ import type { RequestHandler } from './$types';
  * After fetching it looks up default places for new search areas and
  * computes the new listings' travel times (spec 7.8), so the commute factor
  * can score them (spec 6), while the AI rates the condition of new listings
- * (issue #18). Then it sends push alerts for new listings (spec
+ * (issue #18) and looks for signs of a scam in them (issue #21). Then it sends push alerts for new listings (spec
  * 7.4); this also sends alerts held during quiet hours, so it runs even if
  * every source failed, and the daily digests that are due. Then it sends reminders for saved listings and booked
  * viewings (spec 7.7), tells what the sources changed about homes the members
@@ -56,7 +57,7 @@ function authorized(header: string | null, secret: string): boolean {
 	return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-/** Places, travel times and condition ratings end by here, leaving time for alerts and reminders. */
+/** Places, travel times and the AI's reading of new homes end by here, leaving time for alerts and reminders. */
 const PLACES_UNTIL_MS = 180_000;
 /** AI summaries and surroundings end by here, inside the function's 300 seconds. */
 const LAST_STAGES_UNTIL_MS = 285_000;
@@ -77,14 +78,15 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	const runId = crypto.randomUUID();
 	const stage = <T>(name: Parameters<typeof recordStage>[2], run: () => Promise<T>) =>
 		recordStage(admin, runId, name, run);
-	// One cap on AI calls for the whole run: condition ratings, vacancy page
-	// changes, then summaries.
+	// One cap on AI calls for the whole run: condition ratings and warning signs,
+	// vacancy page changes, then summaries.
 	const aiBudget = createCallBudget();
-	// Both feed the score, so they come before the alerts; they use different
-	// services, so they run side by side.
-	const [places, conditions] = await Promise.all([
+	// Travel times and condition feed the score, and an alert names a home's
+	// warning signs, so all come before the alerts; nothing waits for another.
+	const [places, conditions, warningSigns] = await Promise.all([
 		stage('places', () => runPlaces(admin, { deadline: startedAt + PLACES_UNTIL_MS })),
-		stage('conditions', () => runConditions(admin, startedAt + PLACES_UNTIL_MS, aiBudget))
+		stage('conditions', () => runConditions(admin, startedAt + PLACES_UNTIL_MS, aiBudget)),
+		stage('warning_signs', () => runWarningSigns(admin, startedAt + PLACES_UNTIL_MS, aiBudget))
 	]);
 	const alerts = await stage('alerts', () => runAlerts(admin, url.origin));
 	const digests = await stage('digests', () => runDigests(admin, url.origin));
@@ -128,6 +130,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 			statusNotices,
 			places,
 			conditions,
+			warningSigns,
 			viewingPhotos,
 			summaries,
 			surroundings

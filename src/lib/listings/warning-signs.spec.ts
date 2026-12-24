@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { isWarned, listingSigns, openSigns, signKey, textSigns } from './warning-signs.ts';
+import {
+	isWarned,
+	listingSigns,
+	openSigns,
+	signKey,
+	textSigns,
+	withAiSigns
+} from './warning-signs.ts';
 
 // Made-up ads: this repository is public.
 const kinds = (text: string) => textSigns(null, text).map((sign) => sign.kind);
@@ -188,5 +195,70 @@ describe('listingSigns', () => {
 		expect(isWarned(signs, [...dismissed, { sign: null }])).toBe(true);
 		// A new rent is a new sign.
 		expect(openSigns(listingSigns({ ...home, lowRent: 3500 }), dismissed)).toHaveLength(1);
+	});
+});
+
+describe('signs from the AI (issue #21)', () => {
+	// A made-up ad that asks for money first in words no rule knows.
+	const home = {
+		title: 'Tvåa vid torget',
+		description: 'Sätt över 5000 kr så håller jag lägenheten åt dig.',
+		sources: ['facebook']
+	};
+	const paid = { kind: 'pay_before_viewing' as const, quote: 'Sätt över 5000 kr' };
+	const unseen = { kind: 'no_viewing' as const, quote: null };
+
+	it('adds what no rule finds, with its quote', () => {
+		expect(listingSigns(home)).toEqual([]);
+		expect(listingSigns({ ...home, ai: [paid] })).toEqual([
+			{ ...paid, key: 'pay_before_viewing:sätt över 5000 kr', byAi: true }
+		]);
+	});
+
+	it('leaves a sign to the rule that also found it', () => {
+		const description = 'Betala deposition före visning. Sätt över 5000 kr.';
+		const signs = listingSigns({ ...home, description, ai: [paid] });
+		expect(signs).toHaveLength(1);
+		expect(signs[0].quote).toBe('Betala deposition före visning.');
+	});
+
+	it('drops a quote the ad does not have, and signs on a landlord home', () => {
+		expect(listingSigns({ ...home, description: 'Ljus tvåa.', ai: [paid] })).toEqual([]);
+		expect(listingSigns({ ...home, sources: ['qasa', 'boio'], ai: [paid] })).toEqual([]);
+	});
+
+	it('takes no landlord away from words that only say why the home is let', () => {
+		const abroad = (description: string, quote: string) =>
+			listingSigns({ ...home, description, ai: [{ kind: 'landlord_abroad', quote }] });
+		expect(abroad('Uthyres medan vi är utomlands en period.', 'vi är utomlands en period')).toEqual(
+			[]
+		);
+		expect(abroad('Take care of it while I am abroad.', 'I am abroad')).toEqual([]);
+		// Other words are the AI's to judge, and so is an ad that says both.
+		expect(abroad('Jag sitter i Dubai och kommer aldrig hem.', 'Jag sitter i Dubai')).toHaveLength(
+			1
+		);
+		const both = 'Uthyres medan vi är utomlands. Vi är utomlands och skickar allt.';
+		expect(abroad(both, 'är utomlands')).toHaveLength(1);
+	});
+
+	it('adds to signs already worked out, with the rent kept last', () => {
+		const signs = listingSigns({ ...home, lowRent: 3000 });
+		expect(
+			withAiSigns(signs, [paid], home.title, home.description).map((sign) => sign.kind)
+		).toEqual(['pay_before_viewing', 'low_rent']);
+		expect(withAiSigns(signs, [], home.title, home.description)).toBe(signs);
+	});
+
+	it('shows what is missing only while another sign is open', () => {
+		expect(openSigns(listingSigns({ ...home, ai: [unseen] }), [])).toEqual([]);
+		expect(isWarned(listingSigns({ ...home, ai: [unseen] }), [])).toBe(false);
+		const signs = listingSigns({ ...home, ai: [paid, unseen] });
+		expect(openSigns(signs, []).map((sign) => sign.kind)).toEqual([
+			'pay_before_viewing',
+			'no_viewing'
+		]);
+		expect(openSigns(signs, [{ sign: signs[0].key }])).toEqual([]);
+		expect(openSigns(listingSigns({ ...home, ai: [unseen], lowRent: 3000 }), [])).toHaveLength(2);
 	});
 });

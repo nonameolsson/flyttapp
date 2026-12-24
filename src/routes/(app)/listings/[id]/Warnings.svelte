@@ -37,7 +37,9 @@
 	} = $props();
 
 	let open = $derived(openSigns(signs, rows));
-	let dismissed = $derived(signs.filter((sign) => !open.includes(sign)));
+	// Not every sign left out is one somebody has checked: what an ad leaves out
+	// is not shown alone.
+	let dismissed = $derived(signs.filter((sign) => rows.some((row) => row.sign === sign.key)));
 	let flag = $derived(rows.find((row) => row.sign === null));
 	let warned = $derived(open.length > 0 || flag !== undefined);
 
@@ -88,6 +90,7 @@
 			{#each open as sign (sign.key)}
 				<li>
 					<strong>{signLabel[sign.kind]()}</strong>
+					{#if sign.byAi}<span class="muted small by-ai">{m.warning_by_ai()}</span>{/if}
 					{#if sign.quote}
 						<q lang={textLanguage(sign.quote, listingLang)}>{sign.quote}</q>
 					{:else if sign.kind === 'low_rent'}
@@ -227,6 +230,10 @@
 		margin-top: 0.75rem;
 		padding-top: 0.75rem;
 		border-top: 1px dashed var(--color-keyline);
+	}
+
+	.by-ai {
+		margin-left: 0.4rem;
 	}
 
 	q {

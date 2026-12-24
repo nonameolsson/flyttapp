@@ -39,6 +39,7 @@ const PATTERNS: [StageErrorKind, RegExp][] = [
 const STAGE_SERVICE: Record<JobStage, StageService | null> = {
 	places: 'openrouteservice',
 	conditions: 'anthropic',
+	warning_signs: 'anthropic',
 	alerts: 'push',
 	digests: 'push',
 	reminders: 'push',
@@ -81,6 +82,7 @@ export function stageError(stage: JobStage, error: string): StageError {
 export const stageLabel: Record<JobStage, () => string> = {
 	places: m.admin_stage_places,
 	conditions: m.admin_stage_conditions,
+	warning_signs: m.admin_stage_warning_signs,
 	alerts: m.admin_stage_alerts,
 	digests: m.admin_stage_digests,
 	reminders: m.admin_stage_reminders,
