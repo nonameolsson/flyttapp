@@ -26,6 +26,8 @@ import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { namesOf, planSlip, SLIP_TASK_COLUMNS } from '#lib/server/move-plan.ts';
 import { todayIn } from '#lib/queues.ts';
 import { rentComparison } from '#lib/rent-comparison.ts';
+import { listingSigns } from '#lib/listings/warning-signs.ts';
+import { hasPersonnummer } from '#lib/finance/finance.ts';
 import { conditionFor } from '#lib/server/listing-condition.ts';
 import { readImpression } from '#lib/server/impression.ts';
 import { documentStates, readReply, replyAvailable } from '#lib/server/landlord-reply.ts';
@@ -74,7 +76,8 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 				listing_hidden (hidden_by, hidden_at),
 				listing_summary (text_hash, summary_sv, summary_en, red_flags, model),
 				listing_condition (text_hash, level, reason_sv, reason_en, phrases, photos),
-				listing_change (id, field, old_value, new_value, changed_at)`
+				listing_change (id, field, old_value, new_value, changed_at),
+				scam_flag (id, sign, reason, created_by, created_at)`
 			)
 			.eq('id', params.id)
 			.maybeSingle(),
@@ -160,6 +163,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		listing_summary,
 		listing_condition,
 		listing_change,
+		scam_flag,
 		...listing
 	} = listingResult.data;
 	// A rating error only hides the rating card's values.
@@ -179,6 +183,11 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		console.error('Loading the check before signing failed', signingResult.error.message);
 	// A queue error only hides the "in the queue since" line.
 	if (queuesResult.error) console.error('Loading queues failed', queuesResult.error.message);
+	const comparison = rentComparison(
+		listing,
+		comparisonResult.data?.[0],
+		Boolean(comparisonResult.error)
+	);
 	const sourceIds = new Set<string>(listing_source.map((s) => s.source));
 	const queues = queuesFor(queuesResult.data ?? [], listing_source);
 	// Travel times for the commute factor (spec 6, 7.8).
@@ -211,11 +220,19 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			deposit: detectDeposit(`${listing.title ?? ''}\n${listing.description ?? ''}`),
 			images: [...listing_image].sort((a, b) => a.position - b.position).map((i) => i.url)
 		},
-		rentComparison: rentComparison(
-			listing,
-			comparisonResult.data?.[0],
-			Boolean(comparisonResult.error)
-		),
+		rentComparison: comparison,
+		// Warning signs (spec 7.9), worked out now so a changed ad keeps no old one.
+		warnings: {
+			signs: listingSigns({
+				title: listing.title,
+				description: listing.description,
+				sources: [...sourceIds],
+				lowRent:
+					comparison?.state === 'compared' && comparison.unusuallyLow ? listing.rent_sek : null
+			}),
+			// The household's flag and the signs it has looked into.
+			rows: [...scam_flag].sort((a, b) => a.created_at.localeCompare(b.created_at))
+		},
 		similarHomes: similarResult.data ?? [],
 		status,
 		history,
@@ -623,6 +640,65 @@ export const actions: Actions = {
 			return fail(500, { ratingError: 'invalid' as const });
 		}
 		return { ratingDeleted: true };
+	},
+
+	/** A member's own flag on a home, with their reason (spec 7.9), shared by the household. */
+	flag: async ({ request, locals, params }) => {
+		const reason = formText(await request.formData(), 'reason').trim();
+		if (!reason || reason.length > 500 || hasPersonnummer(reason))
+			return fail(400, { flagError: true });
+		const { error: flagError } = await locals.supabase
+			.from('scam_flag')
+			.insert({ listing_id: params.id, reason });
+		// 23505: the other member flagged it meanwhile; theirs stands.
+		if (flagError) {
+			console.error('Flagging the home failed', flagError.code, flagError.message);
+			return fail(flagError.code === '23505' ? 409 : 500, { flagError: true });
+		}
+		return { flagSaved: true };
+	},
+
+	unflag: async ({ locals, params }) => {
+		const { error: removeError } = await locals.supabase
+			.from('scam_flag')
+			.delete()
+			.eq('listing_id', params.id)
+			.is('sign', null);
+		if (removeError) {
+			console.error('Removing the flag failed', removeError.code, removeError.message);
+			return fail(500, { flagError: true });
+		}
+		return { flagRemoved: true };
+	},
+
+	/** "We have checked, it is fine": the sign stays dismissed while the ad says the same. */
+	dismiss: async ({ request, locals, params }) => {
+		const sign = formText(await request.formData(), 'sign');
+		if (!sign || sign.length > 300) return fail(400, { flagError: true });
+		const { error: dismissError } = await locals.supabase
+			.from('scam_flag')
+			.insert({ listing_id: params.id, sign });
+		// 23505: the other member already did.
+		if (dismissError && dismissError.code !== '23505') {
+			console.error('Dismissing a sign failed', dismissError.code, dismissError.message);
+			return fail(500, { flagError: true });
+		}
+		return { signDismissed: true };
+	},
+
+	restore: async ({ request, locals, params }) => {
+		const sign = formText(await request.formData(), 'sign');
+		if (!sign) return fail(400, { flagError: true });
+		const { error: restoreError } = await locals.supabase
+			.from('scam_flag')
+			.delete()
+			.eq('listing_id', params.id)
+			.eq('sign', sign);
+		if (restoreError) {
+			console.error('Restoring a sign failed', restoreError.code, restoreError.message);
+			return fail(500, { flagError: true });
+		}
+		return { signRestored: true };
 	},
 
 	deleteNote: async ({ request, locals, params }) => {
