@@ -8,7 +8,7 @@
 	import { parseSigningForm, type CheckStep, type SigningTick } from '#lib/listings/signing.ts';
 	import type { Question } from '#lib/messages.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { ContractType, SigningStep } from '#lib/supabase/database.types.ts';
+	import type { ContractType, ListingType, SigningStep } from '#lib/supabase/database.types.ts';
 	import SubletProof from './SubletProof.svelte';
 
 	type Props = {
@@ -17,14 +17,23 @@
 		steps: CheckStep[];
 		/** The steps that count: without the signs step where the ad was not read for any. */
 		counted: CheckStep[];
+		/** The count said on the closed row, here again at the top of the open one. */
+		answer: string;
 		/** The steps that are done, the signs step among them. */
 		done: Set<CheckStep>;
 		/** With the member's unsaved ticks already on them. */
 		ticks: SigningTick[];
 		/** How many warning signs are neither dismissed nor explained. */
 		openSigns: number;
-		/** Goes to where the signs are said; absent when there is nowhere to go. */
-		onsigns?: (event: MouseEvent) => void;
+		/** The household has flagged the home itself. */
+		flagged: boolean;
+		/** The app has read the ad for warning signs. */
+		looked: boolean;
+		/** Signs were found, and a member has dismissed them. */
+		dismissed: boolean;
+		/** Goes to where the signs are said, and where a home is flagged. */
+		onsigns: (event: MouseEvent) => void;
+		type: ListingType;
 		/** The viewing checklist has been used. */
 		viewingUsed: boolean;
 		/** The listing's own text and its language, for what it says about consent. */
@@ -32,6 +41,10 @@
 		listingLang: 'sv' | 'en';
 		/** Puts a question in the letter; null when there is none to write. */
 		onask: ((questions: Question[]) => void) | null;
+		/** Whether the letter already holds a question. */
+		inLetter: (question: Question) => boolean;
+		/** How the rent stands beside similar homes', when they can be compared. */
+		rentLine: string | null;
 		/** Go to the rent comparison and the rent rules, when the page has them. */
 		oncompare?: (event: MouseEvent) => void;
 		onrules?: (event: MouseEvent) => void;
@@ -45,14 +58,21 @@
 		contract,
 		steps,
 		counted,
+		answer,
 		done,
 		ticks,
 		openSigns,
+		flagged,
+		looked,
+		dismissed,
 		onsigns,
+		type,
 		viewingUsed,
 		description,
 		listingLang,
 		onask,
+		inLetter,
+		rentLine,
 		oncompare,
 		onrules,
 		userId,
@@ -83,14 +103,15 @@
 		}
 	}
 
-	/** Who ticked it and when. */
-	function tickedBy(step: SigningStep): string | null {
-		const tick = ticks.find((tick) => tick.step === step && tick.done);
+	/** Who last ticked or unticked it, and when. */
+	function changedBy(step: SigningStep): string | null {
+		const tick = ticks.find((tick) => tick.step === step);
 		if (!tick) return null;
-		return m.viewing_changed_by({
+		const said = {
 			who: (tick.updated_by && members[tick.updated_by]) || m.member_unknown(),
 			time: formatShortDateTime(tick.updated_at, timeZone)
-		});
+		};
+		return tick.done ? m.signing_ticked_by(said) : m.signing_unticked_by(said);
 	}
 
 	/** The box shows what was tapped at once; a tick that is not saved is taken back. */
@@ -103,41 +124,50 @@
 					const tick = parseSigningForm(form);
 					return tick && setSigningTick(tick.step, tick.done, userId);
 				},
-				failed: () => m.signing_save_failed()
+				failed: () => m.signing_save_failed({ step: label[step]() }),
+				retry: true
 			})(input);
 	}
 </script>
 
 <div class="signing">
+	<p class="count" role="status">{answer}</p>
 	<ul class="check-steps">
 		{#each steps as step (step)}
 			<li>
 				{#if step === 'signs'}
 					<!-- Answered by the ad's warning signs, never by hand: a mark, not a box to tick.
-					     The line says the same as the mark. -->
-					{@const state = openSigns > 0 ? 'open' : counted.includes(step) ? 'none' : 'unread'}
-					<p class="signs">
-						<span class="mark {state}" aria-hidden="true">
-							{state === 'open' ? '!' : state === 'none' ? '✓' : '–'}
-						</span>
-						<span>
-							{#if state === 'open'}
-								{m.signing_signs_open({ count: openSigns })}
-							{:else if state === 'none'}
-								{m.signing_signs_none()}
-							{:else}
-								{m.signing_signs_unread()}
+					     No green tick: finding nothing does not say that the ad is fine. -->
+					{@const wrong = openSigns > 0 || flagged}
+					<div class="signs">
+						<span class="mark" class:wrong aria-hidden="true">{wrong ? '!' : '–'}</span>
+						<div class="said">
+							{#if openSigns > 0}
+								<p>{m.signing_signs_open({ count: openSigns })}</p>
 							{/if}
-						</span>
-					</p>
-					{#if openSigns > 0 && onsigns}
-						<button type="button" class="link tap under" onclick={onsigns}>
-							{m.signing_signs_show()}
-						</button>
-					{/if}
+							{#if flagged}
+								<p>{m.signing_signs_flagged()}</p>
+							{/if}
+							{#if !looked}
+								<p>{m.signing_signs_unread()}</p>
+							{:else if !wrong}
+								<p>{dismissed ? m.signing_signs_seen() : m.signing_signs_none()}</p>
+							{/if}
+						</div>
+					</div>
+					<button type="button" class="link tap under" onclick={onsigns}>
+						{openSigns > 0
+							? m.signing_signs_show({ count: openSigns })
+							: flagged
+								? m.signing_flag_show()
+								: m.signing_signs_flag()}
+					</button>
 				{:else}
 					{@const said = hint(step)}
-					{@const who = tickedBy(step)}
+					{@const who = changedBy(step)}
+					{@const described = [said && `signing-${step}`, who && `signing-${step}-by`]
+						.filter(Boolean)
+						.join(' ')}
 					<form method="POST" action="?/signingCheck" use:enhance={tickSubmit(step)}>
 						<input type="hidden" name="step" value={step} />
 						<label class="checkbox">
@@ -145,7 +175,7 @@
 								type="checkbox"
 								name="done"
 								checked={done.has(step)}
-								aria-describedby={said ? `signing-${step}` : undefined}
+								aria-describedby={described || undefined}
 								onchange={(event) => event.currentTarget.form?.requestSubmit()}
 							/>
 							<span>{label[step]()}</span>
@@ -154,12 +184,14 @@
 					</form>
 					{#if said}<p class="muted small under" id="signing-{step}">{said}</p>{/if}
 					{#if who}
-						<p class="muted small under">{who}</p>
+						<p class="muted small under" id="signing-{step}-by">{who}</p>
 					{:else if step === 'seen' && viewingUsed}
 						<p class="small under">{m.signing_seen_suggest()}</p>
 					{/if}
 					{#if step === 'sublet'}
-						<div class="under"><SubletProof {description} {listingLang} {onask} /></div>
+						<div class="under">
+							<SubletProof {description} {listingLang} {type} {onask} {inLetter} />
+						</div>
 					{/if}
 				{/if}
 			</li>
@@ -167,30 +199,35 @@
 	</ul>
 
 	{#if oncompare || onrules}
-		<p class="rent">
-			{m.signing_rent()}
-			{#if oncompare}
-				<a href="#money" onclick={oncompare}>{m.rent_compare_title()}</a>
-			{/if}
-			{#if onrules}
-				<a href="#money" onclick={onrules}>{m.rent_rules_title()}</a>
-			{/if}
-		</p>
+		<div class="rent">
+			<p>{rentLine ?? m.signing_rent()}</p>
+			<p class="ways">
+				{#if oncompare}
+					<a href="#money" onclick={oncompare}>{m.signing_rent_compare()}</a>
+				{/if}
+				{#if onrules}
+					<a href="#money" onclick={onrules}>{m.signing_rent_rules()}</a>
+				{/if}
+			</p>
+		</div>
 	{/if}
 
-	<!-- There before its words: a screen reader says what arrives in it. -->
-	<p class="all" role="status">
-		{#if done.size === counted.length}
-			<strong>{counted.length === steps.length ? m.signing_all() : m.signing_all_own()}</strong>
-		{/if}
-	</p>
-	<p class="muted small">{m.signing_disclaimer()}</p>
+	{#if done.size === counted.length}
+		<!-- What was checked and what that cannot say, at one weight. -->
+		<p class="all">
+			{counted.length === steps.length ? m.signing_all() : m.signing_all_own()}
+			{m.signing_disclaimer()}
+		</p>
+	{:else}
+		<p class="muted small">{m.signing_disclaimer()}</p>
+	{/if}
 </div>
 
 <style>
 	/* A line stays short enough to read on a wide screen. */
 	.signing {
 		max-width: 65ch;
+		container-type: inline-size;
 	}
 
 	p {
@@ -200,6 +237,11 @@
 
 	p:last-child {
 		margin-bottom: 0;
+	}
+
+	.count {
+		font-weight: 700;
+		margin-bottom: 0.25rem;
 	}
 
 	.check-steps {
@@ -224,52 +266,52 @@
 		margin: 0;
 	}
 
+	/* The box grows with the phone's text size, as the words beside it do. */
+	label.checkbox input {
+		flex: none;
+		width: 1.1rem;
+		height: 1.1rem;
+	}
+
 	/* The signs line sits like the steps below it, with its mark where their box is. */
 	.signs {
 		display: flex;
 		align-items: flex-start;
 		gap: 0.5rem;
 		min-height: 2.75rem;
-		margin: 0;
 		padding-block: 0.6rem 0.25rem;
 	}
 
 	/* A long word breaks before it leaves the card, at large text on a small phone. */
-	.signs > span:last-child,
+	.count,
+	.said,
+	.ways a,
 	label.checkbox span {
 		min-width: 0;
 		overflow-wrap: break-word;
 		hyphens: auto;
 	}
 
+	.said p {
+		margin-bottom: 0.25rem;
+	}
+
+	.said p:last-child {
+		margin-bottom: 0;
+	}
+
+	/* A bare sign, so that it is not taken for a box to tick. */
 	.mark {
 		flex: none;
 		width: 1.1rem;
-		height: 1.1rem;
-		margin: 0.2rem 1px 0 2px;
-		border: 1px solid currentColor;
-		border-radius: var(--radius);
+		margin: 0 1px 0 2px;
+		color: var(--color-muted);
 		font-weight: 700;
-		font-size: 0.85rem;
-		line-height: 1rem;
 		text-align: center;
 	}
 
-	.mark.none {
-		color: var(--color-success);
-	}
-
-	.mark.open {
+	.mark.wrong {
 		color: var(--color-error);
-	}
-
-	.mark.unread {
-		border-style: dashed;
-		color: var(--color-muted);
-	}
-
-	.all:empty {
-		margin: 0;
 	}
 
 	/* What belongs to a step starts where its name does. */
@@ -278,11 +320,31 @@
 		margin: 0 0 0.2rem 1.6rem;
 	}
 
-	/* A row each: stacked links that only look apart share their tap areas. */
-	.rent a {
+	/* Too narrow for an indent: large text on a small phone. */
+	@container (max-width: 16rem) {
+		.under {
+			margin-left: 0;
+		}
+	}
+
+	.rent {
+		margin-bottom: 0.6rem;
+	}
+
+	.rent p {
+		margin: 0;
+	}
+
+	/* Side by side with room between, each the height of a thumb. */
+	.ways {
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: 1.5rem;
+	}
+
+	.ways a {
 		display: flex;
 		align-items: center;
-		width: fit-content;
 		min-height: 2.75rem;
 	}
 </style>

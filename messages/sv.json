@@ -3445,24 +3445,20 @@
 	"warning_message_link": "Visa varningstecknen",
 	"warning_alert_count": "{count} med varningstecken",
 	"sublet_who": "Vem måste säga ja?",
-	"sublet_who_rented": "Uthyraren hyr själv bostaden: hyresvärden.",
-	"sublet_who_association": "Bostadsrätt: bostadsrättsföreningens styrelse.",
-	"sublet_who_owned": "Hus eller ägarlägenhet som uthyraren äger: ingen.",
-	"sublet_who_tribunal_rented": "Har hyresvärden sagt nej kan hyresnämnden ge tillstånd.",
-	"sublet_who_tribunal_association": "Har föreningen sagt nej kan hyresnämnden ge tillstånd.",
-	"sublet_link_rented": "Lagtexten: 12 kap. 39 § jordabalken",
-	"sublet_link_association": "Lagtexten: 7 kap. 10 § bostadsrättslagen",
-	"sublet_link_tribunal_rented": "Lagtexten: 12 kap. 40 § jordabalken",
-	"sublet_link_tribunal_association": "Lagtexten: 7 kap. 11 § bostadsrättslagen",
-	"sublet_stated": "Annonsen säger att uthyrningen är godkänd:",
+	"sublet_who_rented": "Uthyraren hyr själv bostaden: hyresvärden ska säga ja. Vid nej kan hyresnämnden ge tillstånd.",
+	"sublet_who_association": "Bostadsrätt: föreningens styrelse ska säga ja. Vid nej kan hyresnämnden ge tillstånd.",
+	"sublet_who_owned": "Hus eller ägarlägenhet som uthyraren äger: ingen behöver säga ja.",
+	"sublet_link_rented": "12 kap. 39–40 §§ jordabalken",
+	"sublet_link_association": "7 kap. 10–11 §§ bostadsrättslagen",
+	"sublet_stated": "Annonsen nämner ett godkännande:",
 	"sublet_stated_ask": "Be ändå att få se det skriftligt.",
 	"sublet_cover": "Namn på andra och personnummer i beviset får gärna strykas över.",
 	"sublet_ask": "Be om bevis",
-	"sublet_question": "Hyr ni själv bostaden, är den en bostadsrätt eller äger ni den på annat sätt? Kan ni skicka samtycket till andrahandsuthyrningen skriftligt, om det behövs ett? Namn på andra och personnummer får gärna vara överstrukna.",
+	"sublet_question": "Hyr ni själv bostaden, är den en bostadsrätt eller äger ni den? Kan ni skicka samtycket skriftligt, om det behövs ett? Personnummer får gärna strykas över.",
 	"signing_title": "Innan ni betalar eller skriver på",
 	"signing_answer": "{done} av {total} kollade",
 	"signing_answer_all": "Allt är kollat, av er själva",
-	"signing_answer_unread": "tecken inte sökta",
+	"signing_answer_unread": "varningstecken inte sökta",
 	"signing_answer_signs": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -3473,8 +3469,8 @@
 			}
 		}
 	],
-	"signing_signs_none": "Inga varningstecken kvar att titta på",
-	"signing_signs_unread": "Appen har inte letat efter varningstecken här",
+	"signing_signs_none": "Appen hittade inga varningstecken i annonsen. Det säger inte att allt stämmer.",
+	"signing_signs_unread": "Appen har inte letat efter varningstecken här. Läs annonsen själva: vill någon ha betalt före visning, eller ska nycklarna skickas med posten?",
 	"signing_signs_open": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -3485,20 +3481,47 @@
 			}
 		}
 	],
-	"signing_signs_show": "Visa tecknen",
-	"signing_seen": "Sett bostaden",
-	"signing_seen_suggest": "Visningslistan har använts. Kryssa i om ni har sett bostaden.",
-	"signing_landlord": "Vet vem som hyr ut",
+	"signing_signs_show": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Visa tecknet",
+				"countPlural=*": "Visa tecknen"
+			}
+		}
+	],
+	"signing_seen": "Har sett bostaden",
+	"signing_seen_suggest": "Checklistan för visningen har använts. Kryssa i om ni har sett bostaden.",
+	"signing_landlord": "Har kollat vem som hyr ut",
 	"signing_landlord_hint": "Ni har träffats eller pratat, och namnet stämmer med kontraktet.",
-	"signing_sublet": "Får hyras ut i andra hand",
+	"signing_sublet": "Har sett att den får hyras ut i andra hand",
 	"signing_sublet_unknown": "Annonsen säger inte vilken sorts kontrakt det är.",
-	"signing_sublet_hint": "Hyresvärden, föreningen eller hyresnämnden har sagt ja. Ett eget hus kräver inget tillstånd.",
-	"signing_contract": "Skriftligt kontrakt och en betalning som går att spåra",
-	"signing_contract_hint": "Betala till ett konto eller mot faktura, inte kontant eller med presentkort.",
+	"signing_sublet_hint": "Hyresvärden, föreningen eller hyresnämnden har sagt ja, helst skriftligt. Ett eget hus kräver inget tillstånd.",
+	"signing_contract": "Har läst ett skriftligt kontrakt",
+	"signing_contract_hint": "Betala inget före visning och skrivet kontrakt. Betala sedan så att det går att spåra: till ett konto eller mot faktura, inte kontant eller med presentkort.",
 	"signing_rent": "Kolla hyran också:",
 	"signing_all": "Allt är kollat.",
 	"signing_all_own": "Allt ni kan kryssa i är kryssat.",
 	"signing_disclaimer": "Det här är er egen kontroll. Appen kan inte säga att en annons är äkta eller att det är tryggt att betala.",
-	"signing_save_failed": "Krysset kunde inte sparas.",
-	"signing_failed": "Kontrollen kunde inte hämtas. Ladda om sidan."
+	"signing_save_failed": "”{step}” sparades inte.",
+	"signing_failed": "Kontrollen kunde inte hämtas.",
+	"signing_signs_seen": "Ni har tittat på varningstecknen. Det säger inte att allt stämmer.",
+	"signing_signs_flagged": "Ni har flaggat bostaden",
+	"signing_flag_show": "Visa flaggan",
+	"signing_signs_flag": "Något verkar fel? Flagga bostaden",
+	"signing_answer_flagged": "flaggad",
+	"signing_ticked_by": "Kryssat av {who}, {time}",
+	"signing_unticked_by": "Avkryssat av {who}, {time}",
+	"signing_tag": "Innan ni betalar: {answer}",
+	"signing_back": "Tillbaka till kontrollen",
+	"signing_rent_same": "Hyran är ungefär som för liknande bostäder.",
+	"signing_rent_above": "Hyran är {percent} % högre än för liknande bostäder.",
+	"signing_rent_below": "Hyran är {percent} % lägre än för liknande bostäder.",
+	"signing_rent_compare": "Jämförelsen",
+	"signing_rent_rules": "Andrahandsreglerna",
+	"signing_left_open": "Inte kryssat: {steps}. Betala inget förrän ni har kollat det.",
+	"sublet_link_owner": "privatuthyrningslagen",
+	"sublet_sources": "Lagtexterna",
+	"sublet_asked": "Frågan står i brevet."
 }
