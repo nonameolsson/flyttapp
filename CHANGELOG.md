@@ -4,11 +4,11 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
-## 2026-12-24 — Fixed — Tydligare varningstecken
+## 2026-12-24 — Improved — Försiktigare och tydligare varningstecken
 
-Raden med varningstecken namnger nu alla tecken, även när den är stängd, och blir röd också när ett tecken hittas medan sidan är öppen.
+Har en bostad varningstecken är ert underlag inte med i brevet förrän ni lägger till det, och bostaden får inte märket ”Bra matchning”.
 
-Stämpeln ”Varningstecken” är lättare att träffa med tummen. Med skärmläsare hör ni vilket tecken en knapp gäller och vad som hände när ni tryckte.
+Raden börjar med det viktigaste, säger varför varje tecken spelar roll och vad ni gör om ni redan har betalat, och därifrån kan ni fråga om visning eller dölja bostaden. Det ni har kollat står kvar med vem och när, och appen frågar innan en flagga tas bort. Flödet nämner tecknet, och jämförelsen visar varje bostads tecken. Stämpeln är lättare att träffa med tummen, och med skärmläsare hör ni vad som hände.
 
 Spec: 7.9.
 

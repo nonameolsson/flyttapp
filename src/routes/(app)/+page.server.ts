@@ -16,7 +16,7 @@ import { householdKeys, sourceHealth, type HealthRun } from '#lib/server/sources
 import { summaryIn } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { conditionFor } from '#lib/server/listing-condition.ts';
-import { isWarned, listingSigns } from '#lib/listings/warning-signs.ts';
+import { isWarned, listingSigns, openSigns } from '#lib/listings/warning-signs.ts';
 import { earlierRent, rentLoweredBy, markSince } from '#lib/home-changes.ts';
 import { textHash } from '#lib/server/listing-summary.ts';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
@@ -154,22 +154,22 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 				listing_summary && listing_summary.text_hash === textHash(listing.title, description)
 					? summaryIn(listing_summary, locale)
 					: null;
+			// Warning signs (spec 7.9); the rent is compared on the home's page only.
+			const signs = listingSigns({
+				title: listing.title,
+				description,
+				sources: listing_source.map((s) => s.source),
+				ai:
+					listing_summary?.text_hash === textHash(listing.title, description)
+						? listing_summary.warning_signs
+						: null
+			});
 			return {
 				...listing,
 				condition: conditionFor(listing_condition, listing.title, description),
-				// The label for warning signs (spec 7.9); the rent is compared on the home's page only.
-				warned: isWarned(
-					listingSigns({
-						title: listing.title,
-						description,
-						sources: listing_source.map((s) => s.source),
-						ai:
-							listing_summary?.text_hash === textHash(listing.title, description)
-								? listing_summary.warning_signs
-								: null
-					}),
-					scam_flag
-				),
+				// The label for warning signs (spec 7.9).
+				warned: isWarned(signs, scam_flag),
+				warnedSign: openSigns(signs, scam_flag)[0]?.kind ?? null,
 				// What the rent covers, for the monthly cost (spec 7.2).
 				included: detectIncluded(`${listing.title ?? ''}\n${description ?? ''}`),
 				sources: listing_source,

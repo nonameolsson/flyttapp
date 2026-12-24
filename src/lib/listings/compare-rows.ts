@@ -7,6 +7,8 @@ import {
 } from '#lib/costs.ts';
 import type { AreaCenter } from '#lib/area.ts';
 import { bestColumns } from '#lib/listings/compare.ts';
+import { signLabel } from '#lib/listings/warning-labels.ts';
+import type { SignKind } from '#lib/listings/warning-signs.ts';
 import {
 	formatNumber,
 	formatShortDate,
@@ -74,6 +76,8 @@ export type CompareListing = Omit<ScoringListing, 'sources' | 'commute'> &
 		answerBy?: string | null;
 		refusal?: string | null;
 		ratings: ListingRatings;
+		/** Its warning signs (spec 7.9): the open ones, the household's flag, and whether the ad was read for any. */
+		warnings: { signs: SignKind[]; flagged: boolean; looked: boolean };
 	};
 
 /** A member the homes are scored for: the reader first, then the other. */
@@ -251,7 +255,26 @@ export function compareRows(
 			: null
 	);
 
+	// A warning stands beside the scores, so homes are never weighed without it.
+	const warnings = listings.map(({ warnings: { signs, flagged, looked } }) => {
+		const found = [...new Set(signs)].map((kind) => signLabel[kind]());
+		if (flagged) found.unshift(m.warning_flagged());
+		if (found.length === 0) return looked ? m.compare_no_warnings() : null;
+		return found.map((name, i) => (i > 0 ? name.toLocaleLowerCase() : name)).join(', ');
+	});
+	const anyWarning = listings.some(
+		({ warnings: { signs, flagged } }) => flagged || signs.length > 0
+	);
+
 	return [
+		...(anyWarning
+			? [
+					{
+						...words('warnings', m.warning_title(), warnings),
+						missing: m.compare_warnings_unread()
+					}
+				]
+			: []),
 		...members.map((member, i) =>
 			numbers(
 				i === 0 ? 'score' : 'score_other',
@@ -414,6 +437,7 @@ export function compareRows(
 }
 
 const GROUP_OF: Record<string, CompareGroupKey> = {
+	warnings: 'score',
 	rent: 'costs',
 	cost: 'costs',
 	move_in_cost: 'costs',

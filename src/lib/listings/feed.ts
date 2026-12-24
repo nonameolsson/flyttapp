@@ -1,5 +1,6 @@
 // Rules for the listing feed (spec 7.2) that don't depend on the page: which
 // listings count as new, which stamp a coupon gets, and filters in the URL.
+import type { SignKind } from './warning-signs.ts';
 import type { MonthlyCost } from '#lib/costs.ts';
 import type { RatingMark } from '#lib/ratings.ts';
 import type { ScoredListing } from '#lib/scoring.ts';
@@ -50,6 +51,8 @@ export type FeedListing = Pick<
 	notInterested: boolean;
 	/** A warning sign in the ad, or a flag by hand (spec 7.9). */
 	warned?: boolean;
+	/** The first open sign, to name on the label; null for a flag alone. */
+	warnedSign?: SignKind | null;
 	/** When the source stopped listing the home, if it has. */
 	removed_at?: string | null;
 	/** The household's rating after a viewing, for the saved view (spec 7.15). */

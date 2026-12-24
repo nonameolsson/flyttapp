@@ -344,6 +344,28 @@ export function openSigns(signs: WarningSign[], rows: ScamRow[]): WarningSign[] 
 	return withoutLoneSigns(signs.filter((sign) => !rows.some((row) => row.sign === sign.key)));
 }
 
+/**
+ * How a sign stands in the home's row: open, looked into by a member, or what
+ * the ad leaves out, standing `alone` since the signs beside it were looked into.
+ */
+export type ListedSign = WarningSign & { state: 'open' | 'checked' | 'alone' };
+
+/**
+ * The signs the row lists, in their own order. A sign that stops counting when
+ * another is checked is not dropped unsaid (`alone`); one nothing was ever
+ * beside is not shown (`openSigns()`).
+ */
+export function listedSigns(signs: WarningSign[], rows: ScamRow[]): ListedSign[] {
+	const checked = (sign: WarningSign) => rows.some((row) => row.sign === sign.key);
+	const open = new Set(openSigns(signs, rows).map((sign) => sign.key));
+	const anyChecked = signs.some(checked);
+	return signs.flatMap((sign): ListedSign[] => {
+		if (checked(sign)) return [{ ...sign, state: 'checked' }];
+		if (open.has(sign.key)) return [{ ...sign, state: 'open' }];
+		return anyChecked ? [{ ...sign, state: 'alone' }] : [];
+	});
+}
+
 /** Whether the home carries a label: an open sign, or a flag by hand. */
 export function isWarned(signs: WarningSign[], rows: ScamRow[]): boolean {
 	return openSigns(signs, rows).length > 0 || rows.some((row) => row.sign === null);
