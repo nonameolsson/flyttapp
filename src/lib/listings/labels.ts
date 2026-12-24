@@ -61,6 +61,7 @@ export const sourceLabel: Record<ListingSourceName, () => string> = {
 	mkb_fastighets_ab: () => m.source_mkb_fastighets_ab(),
 	hkm: () => m.source_hkm(),
 	stangastaden: () => m.source_stangastaden(),
+	bostadsformedlingen_stockholm: () => m.source_bostadsformedlingen_stockholm(),
 	boio: () => m.source_boio()
 };
 

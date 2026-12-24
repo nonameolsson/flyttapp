@@ -11,6 +11,7 @@ import { formText } from '#lib/form.ts';
 import { todayIn } from '#lib/queues.ts';
 import { loadCommute } from '#lib/server/places.ts';
 import { ratingMarks, type RatingMark } from '#lib/ratings.ts';
+import { withMunicipalities } from '#lib/server/sources/index.ts';
 import { householdKeys, sourceHealth, type HealthRun } from '#lib/server/sources/health.ts';
 import { summaryIn } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
@@ -63,10 +64,10 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 			.not('listing_status', 'is', null),
 		locals.supabase.from('user_preferences').select('*').eq('user_id', locals.user!.id).single(),
 		// Fetch runs for the household's own areas only (#59).
-		parent().then(async ({ areas }) => ({
-			areas,
-			runs: await loadRuns(locals.supabase, householdKeys(areas))
-		})),
+		parent().then(async (layout) => {
+			const areas = await withMunicipalities(locals.supabase, layout.areas);
+			return { areas, runs: await loadRuns(locals.supabase, householdKeys(areas)) };
+		}),
 		loadMoney(locals.supabase),
 		// The household's places, drawn on the map (spec 7.8).
 		locals.supabase

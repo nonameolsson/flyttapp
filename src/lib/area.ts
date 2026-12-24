@@ -20,19 +20,26 @@ export type SearchArea = {
 	qasaArea: string | null;
 	/** Ids of the landlords turned on for this area (the `landlord` table, see `#lib/landlords.ts`). */
 	landlords: string[];
+	/** The town it was picked from; null when typed by hand, unset when not loaded. */
+	townId?: number | null;
 };
 
 export const MAX_AREAS = 10;
 
 export function areaFromRow(
-	row: Pick<SearchAreaRow, 'id' | 'name' | 'center_lat' | 'center_lng' | 'qasa_area' | 'landlords'>
+	row: Pick<
+		SearchAreaRow,
+		'id' | 'name' | 'center_lat' | 'center_lng' | 'qasa_area' | 'landlords'
+	> &
+		Partial<Pick<SearchAreaRow, 'town_id'>>
 ): SearchArea {
 	return {
 		id: row.id,
 		name: row.name,
 		center: { lat: row.center_lat, lng: row.center_lng },
 		qasaArea: row.qasa_area,
-		landlords: row.landlords
+		landlords: row.landlords,
+		...(row.town_id === undefined ? {} : { townId: row.town_id })
 	};
 }
 

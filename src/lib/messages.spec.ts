@@ -91,6 +91,12 @@ describe('placeholderValues', () => {
 		expect(values.landlord).toBe('Simrishamns Bostäder');
 		expect(values.address).toBe('Exempelstad');
 	});
+
+	it('does not call a housing agency the landlord', () => {
+		const sources = [{ source: 'bostadsformedlingen_stockholm' as const }];
+		const listing = { ...context.listing, sources };
+		expect(placeholderValues({ ...context, listing }, 'sv').landlord).toBeNull();
+	});
 });
 
 describe('fillTemplate', () => {
