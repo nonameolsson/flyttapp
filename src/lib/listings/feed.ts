@@ -48,6 +48,8 @@ export type FeedListing = Pick<
 	/** The day of an earlier offer, which saying Offered again fills in. */
 	lastAnswerBy?: string | null;
 	notInterested: boolean;
+	/** A warning sign in the ad, or a flag by hand (spec 7.9). */
+	warned?: boolean;
 	/** When the source stopped listing the home, if it has. */
 	removed_at?: string | null;
 	/** The household's rating after a viewing, for the saved view (spec 7.15). */

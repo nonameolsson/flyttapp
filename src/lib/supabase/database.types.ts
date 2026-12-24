@@ -1094,6 +1094,34 @@ export type Database = {
 					}
 				];
 			};
+			scam_flag: {
+				Row: {
+					id: string;
+					listing_id: string;
+					household_id: string;
+					/** A dismissed sign's key (warning-signs.ts); null for a flag by hand. */
+					sign: string | null;
+					/** Why a member flagged the home; null for a dismissal. */
+					reason: string | null;
+					created_by: string | null;
+					created_at: string;
+				};
+				Insert: {
+					listing_id: string;
+					sign?: string | null;
+					reason?: string | null;
+				};
+				Update: never;
+				Relationships: [
+					{
+						foreignKeyName: 'scam_flag_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
 			move_in_inspection: {
 				Row: {
 					listing_id: string;
@@ -2466,6 +2494,8 @@ export type PendingAlertRecipient = {
 		| 'first_seen_at'
 	> & {
 		sources: Pick<ListingSource, 'source' | 'posted_at'>[];
+		/** The household's flag and dismissed signs (spec 7.9). */
+		scam_flags?: { sign: string | null }[];
 		/** Filled in by the server for the commute factor; not from pending_alerts(). */
 		commute?: (number | null | undefined)[] | null;
 		/** Filled in by the server from the AI rating or the keyword rule (issue #18). */
