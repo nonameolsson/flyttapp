@@ -165,6 +165,33 @@ describe('alertPayloads', () => {
 		expect(body({ address: 'Testgatan 1, SIMRISHAMN' })).toBe('Testgatan 1, SIMRISHAMN · 3 rum');
 	});
 
+	it('says first that a home has warning signs or a flag (spec 7.9)', () => {
+		const ad = {
+			description: 'Betala depositionen innan visning.',
+			sources: [{ source: 'facebook' as const, posted_at: null }]
+		};
+		const body = (overrides: Partial<PendingListing>) =>
+			alertPayloads([alert('x', 75, { rent_sek: null, rooms: null, ...overrides })], 'sv')[0].body;
+		expect(body(ad)).toBe('Varningstecken: betalning före visning. Testgatan 1, Simrishamn');
+		const key = 'pay_before_viewing:betala depositionen innan visning';
+		expect(body({ ...ad, scam_flags: [{ sign: key }] })).toBe('Testgatan 1, Simrishamn');
+		expect(body({ scam_flags: [{ sign: null }] })).toBe(
+			'Varningstecken: flaggad av er. Testgatan 1, Simrishamn'
+		);
+		expect(body({ ...ad, sources: [{ source: 'boio', posted_at: null }] })).toBe(
+			'Testgatan 1, Simrishamn'
+		);
+	});
+
+	it('counts the warned homes in a summary', () => {
+		const alerts = ['a', 'b', 'c', 'd'].map((id) =>
+			alert(id, 80, { scam_flags: id === 'a' ? [{ sign: null }] : [] })
+		);
+		expect(alertPayloads(alerts, 'sv')[0].body).toBe(
+			'1 med varningstecken. Bäst: 80/100. Öppna Flyttapp för att se dem.'
+		);
+	});
+
 	it('leaves out what the listing does not state', () => {
 		const [payload] = alertPayloads(
 			[alert('x', 75, { rent_sek: null, rooms: null, area: null, address: 'Testgatan 1' })],

@@ -11,12 +11,21 @@ Nu kan du se dig om på gatan utanför en bostad med Googles Street View.
 Öppna Karta på bostadens sida och tryck på Se gatan i Street View under kartan. Länken finns för bostäder som har ett läge på kartan. Google har inte bilder från alla gator, och då blir sidan svart. Bilderna kan vara några år gamla.
 
 Spec: 7.8.
+## 2026-12-24 — Added — Varningstecken på bluffannonser
+
+Appen varnar nu när en annons ber om sådant bedragare brukar be om, som pengar före visningen eller nycklar med post.
+
+Den varnar också när betalningen ska ske på ett osäkert sätt, eller när värden inte kan träffas eller visa bostaden.
+
+Bostaden får en etikett i flödet och på sin sida, med annonsens egna ord och vad ni bör göra. Varningen syns också innan ni skriver till hyresvärden och i notisen. Har ni kollat och det är okej tar ni bort den, och ni kan själva flagga en bostad som verkar fel. Bostäder direkt från hyresvärdar varnas inte av sig själva, och en varning betyder inte att annonsen är en bluff.
+
+Spec: 7.9, 7.2, 7.4.
 
 ## 2026-12-24 — Added — Bostäder från Balder
 
 Nu kan ni få Balders lediga hyresrätter direkt i flödet.
 
-Balder hyr ut i ett fyrtiotal kommuner, bland annat i Stockholms län, Göteborg, Norrköping och Västerås. Balder är förvalt när ni lägger till en ort där de hyr ut. Har ni redan ett område slår ni på Balder under Sökning > Områden. Ni får bostäderna i er egen kommun. För att söka dem behöver ni stå i Balders egen bostadskö, som är gratis.
+Balder hyr ut i ett fyrtiotal kommuner, bland annat i Stockholms län, Göteborg, Norrköping och Västerås. Balder är förvalt när ni lägger till en ort där de hyr ut. Har ni redan ett område slår ni på Balder under Sökning > Områden. Ni får bostäderna i er egen kommun, och för att söka dem behöver ni stå i Balders egen bostadskö, som är gratis. På bostadens sida står vad Balder kräver, till exempel en inkomst på minst tre gånger hyran före skatt.
 
 Spec: 5, 7.10. Page: /search/areas.
 
