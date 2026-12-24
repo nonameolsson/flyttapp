@@ -104,13 +104,8 @@
 	import type { ListingStatusName, TravelMode } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
 	import { autoHidden, verdict } from '#lib/listings/feed.ts';
-	import {
-		externalMapUrl,
-		listingPin,
-		NEAR_HOME_KM,
-		placeFeatures,
-		streetViewUrl
-	} from '#lib/map/pins.ts';
+	import OutsideMaps from '#lib/map/OutsideMaps.svelte';
+	import { listingPin, NEAR_HOME_KM, placeFeatures } from '#lib/map/pins.ts';
 	import MessageComposer from './MessageComposer.svelte';
 	import RatingCard from './RatingCard.svelte';
 	import { itemLabel } from '#lib/viewing.ts';
@@ -391,8 +386,6 @@
 			? m.listing_map_label({ name })
 			: m.listing_map_label_places({ name, places: names.join(', ') });
 	});
-	let mapUrl = $derived(externalMapUrl(listing));
-	let streetUrl = $derived(streetViewUrl(listing));
 	// The breakdown unfolds from the tag's stub, as on the feed.
 	let scoreOpen = $state(false);
 	let photoViewer: { open: (at: number) => void } | undefined = $state();
@@ -2898,31 +2891,6 @@
 			{positionSaid.id === data.listing.id ? positionSaid.text : ''}
 		</p>
 		<div class="sheet">
-			{#snippet mapLink()}
-				{#if mapUrl}
-					<p class="place-link">
-						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
-						<a href={mapUrl} target="_blank" rel="noopener noreferrer">
-							<span>
-								{m.listing_map_open()} <span aria-hidden="true">↗</span>
-								<span class="visually-hidden">{m.rent_compare_scb_new_tab()}</span>
-							</span>
-						</a>
-						{#if streetUrl}
-							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
-							<a href={streetUrl} target="_blank" rel="noopener noreferrer">
-								<span>
-									{m.listing_street_view()} <span aria-hidden="true">↗</span>
-									<span class="visually-hidden">{m.rent_compare_scb_new_tab()}</span>
-								</span>
-							</a>
-						{/if}
-					</p>
-					{#if streetUrl}
-						<p class="muted small street-note">{m.listing_street_view_note()}</p>
-					{/if}
-				{/if}
-			{/snippet}
 			{#if listing.lat === null || listing.lng === null}
 				<div class="part">
 					{#if listing.position_rejected_at}
@@ -2945,7 +2913,7 @@
 					{:else}
 						<p class="muted small">{m.listing_no_position()}</p>
 					{/if}
-					{@render mapLink()}
+					<OutsideMaps home={listing} />
 				</div>
 			{:else}
 				<Fold
@@ -2991,16 +2959,6 @@
 							{/await}
 						{/if}
 					</div>
-					{#if listing.position_looked_up}
-						<p class="muted small position-note">{m.listing_position_from_address()}</p>
-						{@render mapLink()}
-						<form method="POST" action="?/position" use:enhance={positionSubmit(true)}>
-							<input type="hidden" name="rejected" value="1" />
-							<button class="link position-action" {@attach takesFocus('remove')}>
-								{m.listing_position_wrong()}
-							</button>
-						</form>
-					{/if}
 					{#if placesOutside.length > 0}
 						<p class="places-outside">
 							<button
@@ -3018,6 +2976,14 @@
 						</p>
 					{/if}
 					{#if listing.position_looked_up}
+						<p class="muted small position-note">{m.listing_position_from_address()}</p>
+						<OutsideMaps home={listing} />
+						<form method="POST" action="?/position" use:enhance={positionSubmit(true)}>
+							<input type="hidden" name="rejected" value="1" />
+							<button class="link position-action" {@attach takesFocus('remove')}>
+								{m.listing_position_wrong()}
+							</button>
+						</form>
 						<p class="muted small position-credit">
 							© openrouteservice.org (HeiGIT).
 							<a
@@ -3029,7 +2995,7 @@
 							</a>
 						</p>
 					{:else}
-						{@render mapLink()}
+						<OutsideMaps home={listing} />
 					{/if}
 				</Fold>
 				<Fold
@@ -3984,8 +3950,7 @@
 		margin: 0;
 	}
 
-	.status-link a,
-	.place-link a {
+	.status-link a {
 		display: inline-flex;
 		align-items: center;
 		min-height: 2.75rem;
@@ -4621,18 +4586,6 @@
 	.places-outside button {
 		min-height: 2.75rem;
 		text-align: left;
-	}
-
-	.street-note {
-		margin: 0;
-	}
-
-	/* Two links on a line, on a line each where there is little room. */
-	.place-link {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0 1.25rem;
-		margin: 0.6rem 0 0;
 	}
 
 	.amounts > p:last-child {

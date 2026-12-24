@@ -317,7 +317,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   is on.
   The feed page loads `MapView` only when `?layout=map`.
   A listing's own page shows its pin in a small `ListingMap` (`listingPin()`,
-  cooperative gestures so the page still scrolls) and links to a maps app.
+  cooperative gestures so the page still scrolls) and links to a maps app and
+  Street View (`OutsideMaps.svelte`, also on the chosen home in the feed's map).
   `src/lib/listings/ListingTag.svelte` is the key tag the list and the map
   share.
 - `src/lib/camera/`: the camera view of nearby homes, opened from the map (spec
