@@ -11,6 +11,21 @@ Raden med varningstecken namnger nu alla tecken, även när den är stängd, och
 Stämpeln ”Varningstecken” är lättare att träffa med tummen. Med skärmläsare hör ni vilket tecken en knapp gäller och vad som hände när ni tryckte.
 
 Spec: 7.9.
+## 2026-12-24 — Added — Be om bevis för andrahandsuthyrningen
+
+Vid andrahand ser ni i kollen vem som måste säga ja till uthyrningen och kan be uthyraren om bevis.
+
+Tryck på Be om bevis så står frågan i meddelandet till uthyraren. Säger annonsen att uthyrningen redan är godkänd citeras den, men be ändå om det skriftligt. Appen sparar inget bevis och bedömer inte om det gäller.
+
+Spec: 7.3, 7.6.
+
+## 2026-12-24 — Added — Kolla innan ni betalar eller skriver på
+
+Under en sparad bostad ser ni vad ni har kollat och vad som återstår innan ni betalar eller skriver på.
+
+Har annonsen ett varningstecken som ni inte har tittat på står det steget öppet. Ni kryssar i att ni sett bostaden, vet vem som hyr ut och har ett skriftligt kontrakt med en betalning som går att spåra. Gäller det andra hand kollar ni också att den får hyras ut. Kryssen delas i hushållet, med vem som satte dem och när. Appen säger aldrig att en bostad är trygg.
+
+Spec: 7.3.
 
 ## 2026-12-24 — Added — AI hittar fler varningstecken
 
