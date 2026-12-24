@@ -115,6 +115,10 @@
 	import Fold from './Fold.svelte';
 	import CostAdjust from './CostAdjust.svelte';
 	import RentComparison from './RentComparison.svelte';
+	import Warnings from './Warnings.svelte';
+	import { warningChanges } from '#lib/listings/warning-changes.ts';
+	import { signLabel } from '#lib/listings/warning-labels.ts';
+	import { isWarned, openSigns } from '#lib/listings/warning-signs.ts';
 	import { lettingOf, queueLandlordOf, type Letting } from '#lib/letting.ts';
 	import LandlordAsks from './LandlordAsks.svelte';
 	import RentRules from './RentRules.svelte';
@@ -146,6 +150,7 @@
 		landlord: false,
 		moveIn: false,
 		compare: false,
+		warnings: false,
 		letting: false,
 		rules: false,
 		notes: false,
@@ -215,6 +220,7 @@
 	let landlordFold = $state<FoldHandle>();
 	let travelFold = $state<FoldHandle>();
 	let compareFold = $state<FoldHandle>();
+	let warningsFold = $state<FoldHandle>();
 	let rulesFold = $state<FoldHandle>();
 	let factsFold = $state<FoldHandle>();
 	let changesTitle = $state<HTMLElement>();
@@ -562,6 +568,23 @@
 			: m.rent_compare_tag_below({ percent });
 	});
 
+	// Warning signs (spec 7.9): the household's own decisions at the tap.
+	let scamRows = $derived(warningChanges.over(data.listing.id, data.warnings.rows));
+	let openWarnings = $derived(openSigns(data.warnings.signs, scamRows));
+	let flag = $derived(scamRows.find((row) => row.sign === null));
+	let warned = $derived(isWarned(data.warnings.signs, scamRows));
+	let warningsAnswer = $derived.by(() => {
+		const named = [...new Set(openWarnings.map((sign) => signLabel[sign.kind]()))];
+		if (named.length > 0)
+			return m.warning_answer_advice({
+				signs: named.map((name, i) => (i > 0 ? name.toLocaleLowerCase() : name)).join(', ')
+			});
+		if (flag)
+			return m.warning_answer_advice({
+				signs: m.warning_flagged_by({ who: memberName(flag.created_by) })
+			});
+		return data.warnings.signs.length > 0 ? m.warning_answer_checked() : m.warning_answer_none();
+	});
 	// What moving in costs once (spec 7.5).
 	let moveIn = $derived(moveInCost(listing, data.costs));
 
@@ -938,6 +961,11 @@
 	let applicationFirst = $derived.by(() => {
 		void listingId;
 		return untrack(() => !applying);
+	});
+	/** Warned when the page opened: the row stands under the tag, and stays put while it is open. */
+	let warningsFirst = $derived.by(() => {
+		void listingId;
+		return untrack(() => warned);
 	});
 	/** Signed when the page opened: no reply is waited for. */
 	let signedFirst = $derived.by(() => {
@@ -1471,6 +1499,28 @@
 	</svg>
 {/snippet}
 
+{#snippet warnings()}
+	<Fold
+		id="warnings"
+		title={m.warning_title()}
+		answer={warningsAnswer}
+		bind:open={folds.warnings}
+		bind:this={warningsFold}
+	>
+		{#key listing.id}
+			<Warnings
+				listingId={listing.id}
+				userId={data.userId}
+				signs={data.warnings.signs}
+				rows={scamRows}
+				{memberName}
+				{listingLang}
+				oncompare={toFold(compareFold)}
+			/>
+		{/key}
+	</Fold>
+{/snippet}
+
 {#snippet letter()}
 	<Fold
 		title={m.message_title()}
@@ -1479,6 +1529,13 @@
 		bind:this={messageFold}
 	>
 		{@render wayBack('letter')}
+		{#if warned}
+			<!-- Read before writing: a landlord who is not one asks for money early (spec 7.9). -->
+			<p class="warning">
+				{m.warning_message()}
+				<a href="#warnings" onclick={toFold(warningsFold)}>{m.warning_message_link()}</a>
+			</p>
+		{/if}
 		{#key listing.id}
 			<MessageComposer
 				bind:this={composer}
@@ -2174,8 +2231,14 @@
 				{/if}
 			</button>
 			<div class="coupon-body">
-				{#if (status !== 'new' && !savedByYou) || tagStamp}
+				{#if (status !== 'new' && !savedByYou) || tagStamp || warned}
 					<div class="stamps">
+						{#if warned}
+							<!-- Before the rest: read it before anything is paid or written (spec 7.9). -->
+							<a class="stamp tap" href="#warnings" onclick={toFold(warningsFold)}>
+								{m.warning_title()}
+							</a>
+						{/if}
 						{#if current.status && status !== 'new' && !savedByYou}
 							<!-- Where the household is with this home, and who said so when it was not you. -->
 							<span class="status-mark">
@@ -2667,6 +2730,10 @@
 		</div>
 	</div>
 
+	{#if warningsFirst}
+		<div class="sheet warned">{@render warnings()}</div>
+	{/if}
+
 	{#if data.movePlan || data.inspected || current.status?.status === 'signed'}
 		<!-- Once signed, the move comes first (spec 7.19): the plan, or the offer to make one. -->
 		<div class="moving">
@@ -3131,6 +3198,8 @@
 					<RentRules {unknown} compared={compared?.state === 'compared'} />
 				</Fold>
 			{/if}
+
+			{#if !warningsFirst}{@render warnings()}{/if}
 		</div>
 	</section>
 
@@ -3263,14 +3332,14 @@
 	.listing-page {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		grid-template-areas: 'head' 'rating' 'gallery' 'tag' 'moving' 'home' 'place' 'money' 'application' 'delete';
+		grid-template-areas: 'head' 'rating' 'gallery' 'tag' 'warned' 'moving' 'home' 'place' 'money' 'application' 'delete';
 		/* A word too long for the screen (enlarged text) breaks instead of widening the page. */
 		overflow-wrap: break-word;
 	}
 
 	/* Applied for: what comes next, then the home. */
 	.application-first {
-		grid-template-areas: 'head' 'rating' 'gallery' 'tag' 'moving' 'application' 'home' 'place' 'money' 'delete';
+		grid-template-areas: 'head' 'rating' 'gallery' 'tag' 'warned' 'moving' 'application' 'home' 'place' 'money' 'delete';
 	}
 
 	/* Not a row gap: the areas without content would leave theirs behind. */
@@ -3295,6 +3364,15 @@
 	.tag-room {
 		grid-area: tag;
 		container: tag / inline-size;
+	}
+
+	.warned {
+		grid-area: warned;
+		border-color: var(--color-error);
+	}
+
+	.warned :global(h3) {
+		color: var(--color-error);
 	}
 
 	.moving {
@@ -4541,13 +4619,14 @@
 				'rating application'
 				'gallery application'
 				'tag application'
+				'warned application'
 				'moving application'
 				'home application'
 				'place application'
 				'money application'
 				'delete application'
 				'. application';
-			grid-template-rows: repeat(9, auto) 1fr;
+			grid-template-rows: repeat(10, auto) 1fr;
 			column-gap: 1.5rem;
 		}
 

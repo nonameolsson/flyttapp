@@ -131,9 +131,6 @@
 			<p class="sublet">{m.rent_compare_sublet()}</p>
 			<a class="rules-link" href="#money" onclick={onrules}>{m.rent_compare_sublet_link()}</a>
 		{/if}
-		{#if answer.unusuallyLow}
-			<p class="warning">{m.rent_compare_low()}</p>
-		{/if}
 
 		<p>
 			{m.rent_compare_at_median({

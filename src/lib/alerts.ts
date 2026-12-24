@@ -1,6 +1,7 @@
 import type { AreaCenter } from '#lib/area.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { scoreListing } from '#lib/scoring.ts';
+import { warningNote } from '#lib/listings/warning-labels.ts';
 import type {
 	Language,
 	NotificationKind,
@@ -147,10 +148,12 @@ export function alertPayloads(alerts: ChosenAlert[], language: Language): Notice
 	const locale = { locale: language };
 	if (alerts.length > MAX_SINGLE_ALERTS) {
 		const best = Math.max(...alerts.map((alert) => alert.score));
+		const warned = alerts.filter((alert) => warningNote(alert.listing, language)).length;
+		const body = m.alert_summary_body({ score: best }, locale);
 		return [
 			{
 				title: m.alert_summary_title({ count: alerts.length }, locale),
-				body: m.alert_summary_body({ score: best }, locale),
+				body: warned ? `${m.warning_alert_count({ count: warned }, locale)}. ${body}` : body,
 				// The feed marks these listings and puts them first.
 				url: `/?new=${alerts.map((alert) => alert.listing.id).join(',')}`,
 				tag: 'new-listings',
@@ -161,7 +164,10 @@ export function alertPayloads(alerts: ChosenAlert[], language: Language): Notice
 	}
 	return alerts.map(({ listing, score }) => ({
 		title: m.alert_title({ score }, locale),
-		body: listingSummary(listing, language),
+		// The warning first: a notification on a lock screen is cut at the end.
+		body: [warningNote(listing, language), listingSummary(listing, language)]
+			.filter(Boolean)
+			.join('. '),
 		url: `/listings/${listing.id}`,
 		tag: `listing-${listing.id}`,
 		kind: 'alert',
