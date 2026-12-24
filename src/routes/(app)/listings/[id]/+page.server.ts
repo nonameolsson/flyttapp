@@ -36,6 +36,7 @@ import { CLOSES_AFTER_MS, isViewingTime, viewingFindings } from '#lib/viewing.ts
 import { ensureListingSummary, textHash } from '#lib/server/listing-summary.ts';
 import { loadSurroundings } from '#lib/server/surroundings.ts';
 import { tellOtherMember } from '#lib/server/status-notices.ts';
+import { parseSigningForm, viewingUsed } from '#lib/listings/signing.ts';
 import { detectFacing, isFacing } from '#lib/sun.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
 import type { ListingRedFlag } from '#lib/supabase/database.types.ts';
@@ -61,7 +62,8 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		movePlanResult,
 		inspectionResult,
 		comparisonResult,
-		similarResult
+		similarResult,
+		signingResult
 	] = await Promise.all([
 		locals.supabase
 			.from('listing')
@@ -125,7 +127,12 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		// The rent beside that of similar homes (spec 7.2), and which of the
 		// household's own homes are like it.
 		locals.supabase.rpc('rent_comparison', { p_listing: params.id }),
-		locals.supabase.rpc('similar_listings', { p_listing: params.id })
+		locals.supabase.rpc('similar_listings', { p_listing: params.id }),
+		// The check before the household pays or signs (spec 7.3).
+		locals.supabase
+			.from('signing_check')
+			.select('step, done, updated_by, updated_at')
+			.eq('listing_id', params.id)
 	]);
 
 	if (listingResult.error) {
@@ -167,6 +174,9 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			'Comparing the rent failed',
 			comparisonResult.error?.message ?? similarResult.error?.message
 		);
+	// Said in the check's own row: unticked steps would claim nothing was done.
+	if (signingResult.error)
+		console.error('Loading the check before signing failed', signingResult.error.message);
 	// A queue error only hides the "in the queue since" line.
 	if (queuesResult.error) console.error('Loading queues failed', queuesResult.error.message);
 	const sourceIds = new Set<string>(listing_source.map((s) => s.source));
@@ -225,6 +235,10 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			(!status.viewing_at || Date.parse(status.viewing_at) + CLOSES_AFTER_MS > Date.now())
 		),
 		viewingPhotos: viewingPhotos ?? [],
+		// The ticks of the check before signing (spec 7.3); null when not read.
+		signing: signingResult.data,
+		// Whether to suggest that the home has been seen.
+		viewingUsed: viewingUsed(viewingRows ?? [], viewingPhotos?.length ?? 0),
 		viewingFindings: viewingFindings(
 			viewingRows ?? [],
 			viewingFlags(listing, listing_summary, getLocale())
@@ -522,6 +536,20 @@ export const actions: Actions = {
 			return fail(status, { impressionError: result.error });
 		}
 		return { impression: result.impression };
+	},
+
+	/** A step of the check before signing, ticked or not, for the household (spec 7.3). */
+	signingCheck: async ({ request, locals, params }) => {
+		const tick = parseSigningForm(await request.formData());
+		if (!tick) return fail(400, { signingError: true });
+		const { error: saveError } = await locals.supabase
+			.from('signing_check')
+			.upsert({ listing_id: params.id, ...tick }, { onConflict: 'listing_id,step' });
+		if (saveError) {
+			console.error('Saving the check failed', saveError.code, saveError.message);
+			return fail(500, { signingError: true });
+		}
+		return { signingSaved: true };
 	},
 
 	/** The last application day the landlord gave, confirmed by the member (spec 7.3, 7.7). */
