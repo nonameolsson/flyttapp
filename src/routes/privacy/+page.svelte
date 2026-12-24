@@ -27,6 +27,7 @@
 		<li>{m.privacy_data_viewing()}</li>
 		<li>{m.privacy_data_inspection()}</li>
 		<li>{m.privacy_data_near()}</li>
+		<li>{m.privacy_data_camera()}</li>
 		<li>{m.privacy_data_move()}</li>
 	</ul>
 	<p>{m.privacy_data_never()}</p>

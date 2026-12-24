@@ -14,6 +14,8 @@ declare global {
 		interface PageState {
 			/** A listing's photo viewer is open (shallow routing, so "back" closes it). */
 			photoViewer?: boolean;
+			/** The map's camera view is open, closed by "back" in the same way. */
+			cameraView?: boolean;
 		}
 		// interface Platform {}
 	}

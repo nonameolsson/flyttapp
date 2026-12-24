@@ -317,6 +317,13 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   cooperative gestures so the page still scrolls) and links to a maps app.
   `src/lib/listings/ListingTag.svelte` is the key tag the list and the map
   share.
+- `src/lib/camera/`: the camera view of nearby homes, opened from the map (spec
+  7.8). `look.ts` is the arithmetic (how the phone is held, where on the screen
+  a direction is, which homes show and on which row), `sight.svelte.ts` the
+  camera, position and compass, `CameraView.svelte` the view. An iPhone's compass
+  (`webkitCompassHeading`) is believed only while the phone is not upright
+  (`compassHolds()`); its angles keep north from there. `Sight.start()` must be
+  called straight from a tap.
 - `src/lib/places.ts`: places and travel times (spec 7.8): choosing an
   area's default places from Overpass, matrix chunks, travel rows and the
   place form; `src/lib/places/` holds labels,
