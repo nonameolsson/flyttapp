@@ -321,6 +321,7 @@ const SOURCES: readonly ListingSourceName[] = [
 	'telge_bostader',
 	'sollentunahem',
 	'sveafastigheter',
+	'balder',
 	'bostadsformedlingen_stockholm',
 	'boio'
 ];

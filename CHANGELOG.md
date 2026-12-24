@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-24 — Added — Bostäder från Balder
+
+Nu kan ni få Balders lediga hyresrätter direkt i flödet.
+
+Balder hyr ut i ett fyrtiotal kommuner, bland annat i Stockholms län, Göteborg, Norrköping och Västerås. Balder är förvalt när ni lägger till en ort där de hyr ut. Har ni redan ett område slår ni på Balder under Sökning > Områden. Ni får bostäderna i er egen kommun. För att söka dem behöver ni stå i Balders egen bostadskö, som är gratis.
+
+Spec: 5, 7.10. Page: /search/areas.
+
 ## 2026-12-24 — Added — Bostäder från Telge, Sollentunahem och Sveafastigheter
 
 Nu kan ni få bostäderna från Telge Bostäder i Södertälje, Sollentunahem i Sollentuna och Sveafastigheter direkt i flödet.

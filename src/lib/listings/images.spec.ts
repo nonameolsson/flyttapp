@@ -27,6 +27,13 @@ describe('largeImage', () => {
 		}
 	);
 
+	it('asks Balder’s image service for the widest it makes', () => {
+		const image = (width: number) =>
+			`https://www.balder.se/_next/image?url=https%3A%2F%2Fphotos.example%2F1.jpg&w=${width}&q=75`;
+		expect(largeImage(image(1280))).toBe(image(1920));
+		expect(largeImage(image(1920))).toBe(image(1920));
+	});
+
 	it('widens both of MKB’s width options', () => {
 		expect(
 			largeImage(
