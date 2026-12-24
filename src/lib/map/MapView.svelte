@@ -17,6 +17,7 @@
 	} from '#lib/places.ts';
 	import { travelBy, travelModeLabel, travelText } from '#lib/places/labels.ts';
 	import PlaceSymbol from '#lib/places/PlaceSymbol.svelte';
+	import OutsideMaps from '#lib/map/OutsideMaps.svelte';
 	import TravelTimes from '#lib/places/TravelTimes.svelte';
 	import { distanceKm } from '#lib/scoring.ts';
 	import { draggableSheet } from '#lib/sheet/drag.ts';
@@ -1092,6 +1093,11 @@
 							{/if}
 						{/if}
 					{/if}
+					{#if wide || expanded}
+						<div class="sheet-street">
+							<OutsideMaps home={selectedItem.listing} streetOnly />
+						</div>
+					{/if}
 					<!-- In the phone's sheet the line above says that they load or failed. -->
 					{#if places.length > 0 && (wide || (expanded && travel.id === selected && travel.value))}
 						<div class="sheet-travel">
@@ -1583,6 +1589,10 @@
 		list-style: none;
 		padding: 0;
 		margin: 0;
+	}
+
+	.sheet-street {
+		padding: 0 0.5rem;
 	}
 
 	.sheet-travel {

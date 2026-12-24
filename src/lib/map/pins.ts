@@ -294,7 +294,7 @@ function streetAndTown({ address, area }: MapHome): string | null {
 
 /**
  * A link that opens the home in the phone's or computer's own maps (for
- * directions and street view). Null when there is neither position nor address.
+ * directions). Null when there is neither position nor address.
  */
 export function externalMapUrl(home: MapHome): string | null {
 	const query = mapQuery(home);
@@ -302,6 +302,20 @@ export function externalMapUrl(home: MapHome): string | null {
 	const url = new URL('https://www.google.com/maps/search/');
 	url.searchParams.set('api', '1');
 	url.searchParams.set('query', query);
+	return url.href;
+}
+
+/**
+ * A link to Google's Street View at the picture taken nearest the home. It takes
+ * only a position, never an address, so a home without one has no link; a
+ * looked-up position is used too, and may show the wrong house.
+ */
+export function streetViewUrl(home: { lat: number | null; lng: number | null }): string | null {
+	if (!listingHasPosition(home)) return null;
+	const url = new URL('https://www.google.com/maps/@');
+	url.searchParams.set('api', '1');
+	url.searchParams.set('map_action', 'pano');
+	url.searchParams.set('viewpoint', `${home.lat},${home.lng}`);
 	return url.href;
 }
 
