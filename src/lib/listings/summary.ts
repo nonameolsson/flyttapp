@@ -130,7 +130,8 @@ export function normalizeSummary(
 			sv: clip(flag.sv),
 			en: clip(flag.en),
 			quote: flag.quote && clip(flag.quote) ? clip(flag.quote) : null,
-			...(flag.sign && { sign: flag.sign })
+			// Null is kept: the point was looked at and is about no sign.
+			...(flag.sign !== undefined && { sign: flag.sign })
 		}))
 		.filter((flag) => flag.sv && flag.en)
 		.slice(0, MAX_RED_FLAGS);
@@ -149,7 +150,7 @@ export type ShownSummary = {
 		quote: string | null;
 		ask: { sv: string; en: string };
 		/** The warning sign the point is about (spec 7.9). */
-		sign: string | null;
+		sign?: string | null;
 	}[];
 	/** Signs of a scam found with the summary (spec 7.9). */
 	signs: AiSign[];
@@ -168,7 +169,7 @@ export function summaryIn(
 			quote: flag.quote,
 			// The letter to the landlord may be in the other language.
 			ask: { sv: flag.sv, en: flag.en },
-			sign: flag.sign ?? null
+			sign: flag.sign
 		})),
 		signs: row.warning_signs ?? []
 	};

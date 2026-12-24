@@ -112,11 +112,16 @@ describe('flagsBesideSigns', () => {
 	it('leaves out a question that a shown sign already makes', () => {
 		const flags = [
 			{ quote: null, sign: 'no_viewing' },
-			{ quote: 'Sätt över 5000 kr', sign: null },
-			{ quote: 'till sjöss hela våren', sign: null },
+			{ quote: 'Sätt över 5000 kr så håller jag lägenheten', sign: null },
+			// Its own point, though the words are part of the sign's.
+			{ quote: 'håller jag lägenheten', sign: null },
 			{ quote: null }
 		];
 		expect(flagsBesideSigns(flags, signs)).toEqual([flags[2], flags[3]]);
+	});
+
+	it('goes by the words for a summary made before points were marked', () => {
+		expect(flagsBesideSigns([{ quote: 'Sätt över 5000 kr' }], signs)).toEqual([]);
 	});
 
 	it('keeps every question when no sign is shown', () => {

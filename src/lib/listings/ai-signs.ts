@@ -118,8 +118,11 @@ export function withoutLoneSigns<T extends { kind: string }>(signs: T[]): T[] {
 
 /**
  * The summary's questions that the shown signs do not already make, so that one
- * point is not said in two places: one the model marked as being about a sign,
- * or one resting on the same words.
+ * point is not said in two places: one the model marked as being about a shown
+ * sign, or one resting on a sign's very words. A summary made before points
+ * were marked has no mark at all: there, a quote inside the other is enough.
+ * A marked point is not judged that way, since a short quote of its own can sit
+ * inside a sign's long one.
  */
 export function flagsBesideSigns<F extends { quote: string | null; sign?: string | null }>(
 	flags: F[],
@@ -131,6 +134,10 @@ export function flagsBesideSigns<F extends { quote: string | null; sign?: string
 		if (flag.sign && kinds.has(flag.sign)) return false;
 		if (!flag.quote) return true;
 		const quote = words(flag.quote);
-		return !quotes.some((sign) => sign.includes(quote) || quote.includes(sign));
+		return !quotes.some(
+			(sign) =>
+				sign === quote ||
+				(flag.sign === undefined && (sign.includes(quote) || quote.includes(sign)))
+		);
 	});
 }

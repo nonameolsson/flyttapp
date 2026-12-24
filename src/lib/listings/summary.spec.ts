@@ -85,8 +85,7 @@ describe('summaryIn', () => {
 				{
 					text: 'Betalning före visning',
 					quote: 'betalas innan visning',
-					ask: { sv: 'Betalning före visning', en: 'Payment before viewing' },
-					sign: null
+					ask: { sv: 'Betalning före visning', en: 'Payment before viewing' }
 				}
 			],
 			signs: []
