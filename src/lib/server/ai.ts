@@ -100,6 +100,30 @@ export function createCallBudget(limit = AI_CALLS_PER_RUN) {
 
 export type CallBudget = ReturnType<typeof createCallBudget>;
 
+/**
+ * At most `limit` calls of a run's budget, for work that goes first and must
+ * leave the rest to the others.
+ */
+export function shareOfBudget(budget: CallBudget, limit: number): CallBudget {
+	let used = 0;
+	return {
+		take(): boolean {
+			if (used >= limit || !budget.take()) return false;
+			used += 1;
+			return true;
+		},
+		get used() {
+			return used;
+		},
+		get remaining() {
+			return Math.max(0, Math.min(limit - used, budget.remaining));
+		},
+		get limit() {
+			return limit;
+		}
+	};
+}
+
 export type StructuredRequest<T> = {
 	/** Names the feature in logs, e.g. 'listing-read'. */
 	task: string;

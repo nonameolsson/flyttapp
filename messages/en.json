@@ -2433,6 +2433,7 @@
 	"condition_ai_reason": "AI: {reason}",
 	"condition_ai_photos": "Photos:",
 	"admin_stage_conditions": "AI condition ratings",
+	"admin_stage_warning_signs": "Warning signs in new ads",
 	"reply_title": "The landlord's reply",
 	"reply_label": "Paste the email or text message",
 	"reply_note": "AI looks for a viewing, a last day, a decision and documents. You approve each suggestion before it is saved on the listing.",

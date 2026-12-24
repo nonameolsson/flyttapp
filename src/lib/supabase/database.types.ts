@@ -2,6 +2,7 @@
 // Written by hand in the shape `supabase gen types typescript` produces;
 // regenerate with `npx supabase gen types typescript --local` once a local
 // stack is running, and keep the file in step with new migrations.
+import type { AiSign } from '#lib/listings/ai-signs.ts';
 import type { JobRunRow } from '#lib/job-runs.ts';
 import type { Facing } from '#lib/sun.ts';
 import type { MapFeature } from '#lib/surroundings.ts';
@@ -2512,7 +2513,13 @@ export type PendingDigestRecipient = Omit<PendingAlertRecipient, 'listings'> & {
 };
 
 /** A thing to ask about before applying, from the AI summary (issue #55). */
-export type ListingRedFlag = { sv: string; en: string; quote: string | null };
+export type ListingRedFlag = {
+	sv: string;
+	en: string;
+	quote: string | null;
+	/** The warning sign the point is about, when the model named one (spec 7.9). */
+	sign?: string | null;
+};
 
 export type ListingSummaryRow = {
 	listing_id: string;
@@ -2521,6 +2528,8 @@ export type ListingSummaryRow = {
 	summary_sv: string;
 	summary_en: string;
 	red_flags: ListingRedFlag[];
+	/** Signs of a scam the model found; null when the home was not checked (spec 7.9). */
+	warning_signs: AiSign[] | null;
 	model: string;
 	created_at: string;
 };
@@ -2539,6 +2548,12 @@ export type PendingListingSummary = {
 	contract_type: ContractType;
 	furnished: boolean | null;
 	text_hash: string;
+	/** Whether the home is checked for signs of a scam (spec 7.9). */
+	check_signs: boolean;
+	/** Its summary is current and only the check is missing. */
+	check_only: boolean;
+	/** First seen in the last day. */
+	is_new: boolean;
 };
 
 /** How new or worn a home is, as the AI rated it (issue #18). */

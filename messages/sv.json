@@ -2433,6 +2433,7 @@
 	"condition_ai_reason": "AI: {reason}",
 	"condition_ai_photos": "Bilder:",
 	"admin_stage_conditions": "AI-bedömt skick",
+	"admin_stage_warning_signs": "Varningstecken i nya annonser",
 	"reply_title": "Hyresvärdens svar",
 	"reply_label": "Klistra in mejlet eller sms:et",
 	"reply_note": "AI letar efter visning, sista dag, besked och dokument. Du godkänner varje förslag innan det sparas på bostaden.",

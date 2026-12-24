@@ -46,8 +46,22 @@ const facts = {
 	furnished: null
 };
 
-function pending(id: string, description: string) {
-	return { id, title: 'Tvåa', description, ...facts, text_hash: textHash('Tvåa', description) };
+function pending(
+	id: string,
+	description: string,
+	extra: { check_signs?: boolean; check_only?: boolean; is_new?: boolean } = {}
+) {
+	return {
+		id,
+		title: 'Tvåa',
+		description,
+		...facts,
+		text_hash: textHash('Tvåa', description),
+		check_signs: false,
+		check_only: false,
+		is_new: true,
+		...extra
+	};
 }
 
 /** A stand-in for the admin client: the pending listings, saved summaries and upserts. */
@@ -86,7 +100,7 @@ describe('summarizeListing', () => {
 			{ title: 'Tvåa', description: 'Ljus tvåa', ...facts },
 			{ model: mockModel() }
 		);
-		expect(result).toEqual({ ...answer, model: 'mock-model-id' });
+		expect(result).toEqual({ ...answer, warning_signs: null, model: 'mock-model-id' });
 	});
 
 	it('answers null without a key', async () => {
@@ -183,14 +197,24 @@ describe('ensureListingSummary', () => {
 
 	it('keeps a saved summary of the same text', async () => {
 		const { admin, upserts } = fakeAdmin([]);
-		const saved = { text_hash: textHash('Tvåa', 'Ljus tvåa'), ...answer, model: 'm' };
+		const saved = {
+			text_hash: textHash('Tvåa', 'Ljus tvåa'),
+			...answer,
+			warning_signs: null,
+			model: 'm'
+		};
 		expect(await ensureListingSummary(admin, listing, saved)).toBe(saved);
 		expect(upserts).toEqual([]);
 	});
 
 	it('makes and saves a new one when the text changed', async () => {
 		const { admin, upserts } = fakeAdmin([]);
-		const saved = { text_hash: textHash('Tvåa', 'Gammal text'), ...answer, model: 'm' };
+		const saved = {
+			text_hash: textHash('Tvåa', 'Gammal text'),
+			...answer,
+			warning_signs: null,
+			model: 'm'
+		};
 		const result = await ensureListingSummary(admin, listing, saved, { model: mockModel() });
 		expect(result?.summary_en).toBe(answer.summary_en);
 		expect(upserts).toHaveLength(1);
@@ -228,7 +252,14 @@ describe('remakeListingSummary', () => {
 		};
 		return { admin: admin as never, upserts, updates };
 	}
-	const listing = { id: 'a', title: 'Tvåa', description: 'Ljus tvåa', ...facts };
+	// A landlord's home: not checked for signs.
+	const listing = {
+		id: 'a',
+		title: 'Tvåa',
+		description: 'Ljus tvåa',
+		...facts,
+		listing_source: [{ source: 'simrishamns_bostader' }]
+	};
 
 	it('makes a fresh summary and shares it with the same text elsewhere', async () => {
 		const { admin, upserts, updates } = adminWith(listing);
@@ -236,6 +267,21 @@ describe('remakeListingSummary', () => {
 		expect(result).toMatchObject({ ok: true, listings: 3 });
 		expect(upserts[0]).toMatchObject({ listing_id: 'a', summary_en: answer.summary_en });
 		expect(updates[0]).toMatchObject({ summary_en: answer.summary_en });
+		// Its own empty check does not wipe the signs of the others.
+		expect(updates[0]).not.toHaveProperty('warning_signs');
+	});
+
+	it('checks a pasted home again, and shares what it found', async () => {
+		const { admin, updates } = adminWith({ ...listing, listing_source: [{ source: 'facebook' }] });
+		const model = mockModel(
+			JSON.stringify({
+				...answer,
+				red_flags: [],
+				warning_signs: [{ kind: 'no_viewing', quote: null }]
+			})
+		);
+		await remakeListingSummary(admin, 'a', { model });
+		expect(updates[0].warning_signs).toEqual([{ kind: 'no_viewing', quote: null }]);
 	});
 
 	it('says why it could not', async () => {
@@ -250,5 +296,84 @@ describe('remakeListingSummary', () => {
 			ok: false,
 			reason: 'failed'
 		});
+	});
+});
+
+describe('warning signs (issue #21)', () => {
+	const ad = 'Sätt över 5000 kr så håller jag lägenheten åt dig.';
+	const signed = {
+		...answer,
+		red_flags: [{ ...answer.red_flags[0], sign: null }],
+		warning_signs: [
+			{ kind: 'pay_before_viewing', quote: 'Sätt över 5000 kr' },
+			{ kind: 'keys_by_post', quote: 'nyckeln kommer med posten' }
+		]
+	};
+	const signedModel = () => mockModel(JSON.stringify(signed));
+	const budget = () => ({ budget: createCallBudget(10), deadline: Date.now() + 60_000 });
+
+	it('asks for signs only on a home that is checked, and drops one not in the ad', async () => {
+		const model = signedModel();
+		const result = await summarizeListing(
+			{ title: 'Tvåa', description: ad, ...facts },
+			{ model, checkSigns: true }
+		);
+		expect(result?.warning_signs).toEqual([
+			{ kind: 'pay_before_viewing', quote: 'Sätt över 5000 kr' }
+		]);
+		expect(JSON.stringify(model.doGenerateCalls[0].prompt)).toContain('pay_before_viewing');
+
+		const unchecked = signedModel();
+		const without = await summarizeListing(
+			{ title: 'Tvåa', description: ad, ...facts },
+			{ model: unchecked }
+		);
+		expect(without?.warning_signs).toBeNull();
+		expect(JSON.stringify(unchecked.doGenerateCalls[0].prompt)).not.toContain('warning_signs');
+	});
+
+	it('does not reuse a summary that was never checked for a home that is', async () => {
+		const unchecked = {
+			text_hash: textHash('Tvåa', ad),
+			summary_sv: 'Tvåa',
+			summary_en: 'Flat',
+			red_flags: [],
+			warning_signs: null,
+			model: 'm'
+		};
+		const { admin, upserts } = fakeAdmin([pending('a', ad, { check_signs: true })], [unchecked]);
+		const result = await runListingSummaries(admin, { ...budget(), model: signedModel() });
+		expect(result).toMatchObject({ made: 1, reused: 0 });
+		expect(upserts[0].warning_signs).toHaveLength(1);
+	});
+
+	it('reuses a checked summary, without its signs for a home that is not checked', async () => {
+		const checked = {
+			text_hash: textHash('Tvåa', ad),
+			summary_sv: 'Tvåa',
+			summary_en: 'Flat',
+			red_flags: [],
+			warning_signs: [{ kind: 'pay_before_viewing', quote: 'Sätt över 5000 kr' }],
+			model: 'm'
+		};
+		const { admin, upserts } = fakeAdmin(
+			[pending('a', ad, { check_signs: true }), pending('b', ad)],
+			[checked]
+		);
+		const model = signedModel();
+		await runListingSummaries(admin, { ...budget(), model });
+		expect(model.doGenerateCalls).toHaveLength(0);
+		expect(upserts.map((row) => row.warning_signs)).toEqual([checked.warning_signs, null]);
+	});
+
+	it('before the alerts takes only new homes that are checked', async () => {
+		const { admin, upserts } = fakeAdmin([
+			pending('new', 'Ett', { check_signs: true }),
+			pending('old', 'Två', { check_signs: true, is_new: false }),
+			pending('done', 'Tre', { check_signs: true, check_only: true }),
+			pending('landlord', 'Fyra')
+		]);
+		await runListingSummaries(admin, { ...budget(), model: signedModel(), newToCheck: true });
+		expect(upserts.map((row) => row.listing_id)).toEqual(['new']);
 	});
 });
