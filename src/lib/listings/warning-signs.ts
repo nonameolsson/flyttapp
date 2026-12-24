@@ -269,6 +269,25 @@ export function textSigns(title: string | null, description: string | null): War
 	return signs.slice(0, MAX_SIGNS);
 }
 
+/**
+ * The signs with what the AI found added: only kinds no sign has yet, and only
+ * with their words in the ad (`signsInText()`). The rent's sign stays last. The
+ * caller has checked that the home is one that is checked.
+ */
+export function withAiSigns(
+	signs: WarningSign[],
+	ai: AiSign[] | null | undefined,
+	title: string | null,
+	description: string | null
+): WarningSign[] {
+	const added = signsInText(ai, title, description)
+		.filter(({ kind }) => !signs.some((sign) => sign.kind === kind))
+		.map(({ kind, quote }) => ({ kind, key: signKey(kind, quote), quote, byAi: true }));
+	if (added.length === 0) return signs;
+	const rent = signs.filter((sign) => sign.kind === 'low_rent');
+	return [...signs.filter((sign) => sign.kind !== 'low_rent'), ...added, ...rent];
+}
+
 export type SignedHome = {
 	title: string | null;
 	description: string | null;
@@ -292,11 +311,7 @@ export function listingSigns({
 	ai = null
 }: SignedHome): WarningSign[] {
 	if (!checkedForSigns(sources)) return [];
-	const signs = textSigns(title, description);
-	for (const { kind, quote } of signsInText(ai, title, description)) {
-		if (!signs.some((sign) => sign.kind === kind))
-			signs.push({ kind, key: signKey(kind, quote), quote, byAi: true });
-	}
+	const signs = withAiSigns(textSigns(title, description), ai, title, description);
 	if (lowRent !== null) signs.push({ kind: 'low_rent', key: `low_rent:${lowRent}`, quote: null });
 	return signs;
 }

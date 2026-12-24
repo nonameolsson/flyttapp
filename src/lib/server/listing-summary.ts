@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { LanguageModel } from 'ai';
 import { generateStructured, type CallBudget } from '#lib/server/ai.ts';
-import { checkedForSigns } from '#lib/listings/ai-signs.ts';
+import { checkedForSigns, type AiSign } from '#lib/listings/ai-signs.ts';
 import {
 	checkedSummarySchema,
 	normalizeSummary,
@@ -287,4 +287,34 @@ export async function remakeListingSummary(
 		.neq('listing_id', id);
 	if (shareError) console.error('Sharing a remade summary failed', shareError.message);
 	return { ok: true, summary, listings: 1 + (count ?? 0) };
+}
+
+/** Listings asked about in one request. */
+const SIGN_IDS_PER_REQUEST = 100;
+
+/**
+ * Listings with what the AI found in them, for alerts and digests (spec 7.4,
+ * 7.9): only from a summary of the text as it is now.
+ */
+export async function withWarningSigns<
+	T extends { id: string; title: string | null; description: string | null }
+>(admin: Admin, listings: T[]): Promise<(T & { ai_signs: AiSign[] | null })[]> {
+	const saved = new Map<string, Pick<ListingSummaryRow, 'text_hash' | 'warning_signs'>>();
+	for (let i = 0; i < listings.length; i += SIGN_IDS_PER_REQUEST) {
+		const { data, error } = await admin
+			.from('listing_summary')
+			.select('listing_id, text_hash, warning_signs')
+			.in(
+				'listing_id',
+				listings.slice(i, i + SIGN_IDS_PER_REQUEST).map((listing) => listing.id)
+			);
+		// The rules' signs are still named.
+		if (error) console.error('Loading warning signs failed', error.message);
+		for (const row of data ?? []) saved.set(row.listing_id, row);
+	}
+	return listings.map((listing) => {
+		const row = saved.get(listing.id);
+		const current = row?.text_hash === textHash(listing.title, listing.description);
+		return { ...listing, ai_signs: (current && row?.warning_signs) || null };
+	});
 }

@@ -1,4 +1,5 @@
 // What a warning sign is called (spec 7.9), on the listing page and in alerts.
+import type { AiSign } from '#lib/listings/ai-signs.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Language } from '#lib/supabase/database.types.ts';
 import { isWarned, listingSigns, openSigns, type ScamRow, type SignKind } from './warning-signs.ts';
@@ -8,6 +9,8 @@ export const signLabel: Record<SignKind, (locale?: Language) => string> = {
 	landlord_abroad: (locale) => m.warning_landlord_abroad({}, { locale }),
 	keys_by_post: (locale) => m.warning_keys_by_post({}, { locale }),
 	unsafe_payment: (locale) => m.warning_unsafe_payment({}, { locale }),
+	no_viewing: (locale) => m.warning_no_viewing({}, { locale }),
+	contact_only: (locale) => m.warning_contact_only({}, { locale }),
 	low_rent: (locale) => m.warning_low_rent({}, { locale })
 };
 
@@ -17,6 +20,8 @@ export type AlertedHome = {
 	description: string | null;
 	sources: { source: string }[];
 	scam_flags?: ScamRow[];
+	/** What the AI found in this text (`withWarningSigns()`). */
+	ai_signs?: AiSign[] | null;
 };
 
 /**
@@ -28,7 +33,8 @@ export function warningNote(home: AlertedHome, language: Language): string | nul
 	const signs = listingSigns({
 		title: home.title,
 		description: home.description,
-		sources: home.sources.map((source) => source.source)
+		sources: home.sources.map((source) => source.source),
+		ai: home.ai_signs
 	});
 	const rows = home.scam_flags ?? [];
 	if (!isWarned(signs, rows)) return null;

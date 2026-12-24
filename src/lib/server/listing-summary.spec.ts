@@ -9,7 +9,8 @@ import {
 	remakeListingSummary,
 	runListingSummaries,
 	summarizeListing,
-	textHash
+	textHash,
+	withWarningSigns
 } from './listing-summary.ts';
 
 const answer = {
@@ -375,5 +376,26 @@ describe('warning signs (issue #21)', () => {
 		]);
 		await runListingSummaries(admin, { ...budget(), model: signedModel(), newToCheck: true });
 		expect(upserts.map((row) => row.listing_id)).toEqual(['new']);
+	});
+});
+
+describe('withWarningSigns', () => {
+	const signs = [{ kind: 'no_viewing', quote: null }];
+	const home = (id: string, description: string) => ({ id, title: 'Tvåa', description });
+
+	it('gives each listing the signs of a summary of its text as it is', async () => {
+		const rows = [
+			{ listing_id: 'a', text_hash: textHash('Tvåa', 'Ljus'), warning_signs: signs },
+			{ listing_id: 'b', text_hash: textHash('Tvåa', 'Gammal'), warning_signs: signs }
+		];
+		const admin = {
+			from: () => ({ select: () => ({ in: () => Promise.resolve({ data: rows, error: null }) }) })
+		} as never;
+		const result = await withWarningSigns(admin, [
+			home('a', 'Ljus'),
+			home('b', 'Ny text'),
+			home('c', 'Ljus')
+		]);
+		expect(result.map((listing) => listing.ai_signs)).toEqual([signs, null, null]);
 	});
 });

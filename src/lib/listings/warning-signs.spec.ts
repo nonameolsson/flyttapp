@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { isWarned, listingSigns, openSigns, signKey, textSigns } from './warning-signs.ts';
+import {
+	isWarned,
+	listingSigns,
+	openSigns,
+	signKey,
+	textSigns,
+	withAiSigns
+} from './warning-signs.ts';
 
 // Made-up ads: this repository is public.
 const kinds = (text: string) => textSigns(null, text).map((sign) => sign.kind);
@@ -218,6 +225,14 @@ describe('signs from the AI (issue #21)', () => {
 	it('drops a quote the ad does not have, and signs on a landlord home', () => {
 		expect(listingSigns({ ...home, description: 'Ljus tvåa.', ai: [paid] })).toEqual([]);
 		expect(listingSigns({ ...home, sources: ['qasa', 'boio'], ai: [paid] })).toEqual([]);
+	});
+
+	it('adds to signs already worked out, with the rent kept last', () => {
+		const signs = listingSigns({ ...home, lowRent: 3000 });
+		expect(
+			withAiSigns(signs, [paid], home.title, home.description).map((sign) => sign.kind)
+		).toEqual(['pay_before_viewing', 'low_rent']);
+		expect(withAiSigns(signs, [], home.title, home.description)).toBe(signs);
 	});
 
 	it('shows what is missing only while another sign is open', () => {

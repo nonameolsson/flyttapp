@@ -219,8 +219,14 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 				description: listing.description,
 				sources: [...sourceIds],
 				lowRent:
-					comparison?.state === 'compared' && comparison.unusuallyLow ? listing.rent_sek : null
+					comparison?.state === 'compared' && comparison.unusuallyLow ? listing.rent_sek : null,
+				ai:
+					listing_summary?.text_hash === textHash(listing.title, listing.description)
+						? listing_summary.warning_signs
+						: null
 			}),
+			// Whether signs from a summary made while the page is open count too.
+			checked: checkedForSigns([...sourceIds]),
 			// The household's flag and the signs it has looked into.
 			rows: [...scam_flag].sort((a, b) => a.created_at.localeCompare(b.created_at))
 		},

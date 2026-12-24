@@ -38,7 +38,7 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 		listing_image (url, position),
 		listing_status (status, viewing_at, answer_by, changed_at),
 		listing_hidden (hidden_at),
-		listing_summary (text_hash, summary_sv, summary_en, red_flags),
+		listing_summary (text_hash, summary_sv, summary_en, red_flags, warning_signs),
 		listing_condition (text_hash, level),
 		listing_change (field, old_value, new_value, changed_at),
 		scam_flag (sign)`
@@ -162,7 +162,11 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 					listingSigns({
 						title: listing.title,
 						description,
-						sources: listing_source.map((s) => s.source)
+						sources: listing_source.map((s) => s.source),
+						ai:
+							listing_summary?.text_hash === textHash(listing.title, description)
+								? listing_summary.warning_signs
+								: null
 					}),
 					scam_flag
 				),
