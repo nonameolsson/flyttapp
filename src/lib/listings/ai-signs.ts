@@ -47,7 +47,7 @@ export const signsSchema = z.array(
 
 export const SIGN_INSTRUCTIONS = `- warning_signs: signs of a rental scam that this listing itself shows, in any wording or language. Only these, each at most once:
   - pay_before_viewing: asks for money (deposit, rent, "handpenning", a booking or reservation fee) before the home has been seen or a contract signed.
-  - landlord_abroad: whoever lets it says they are abroad or away, or cannot meet or show the home.
+  - landlord_abroad: whoever lets it says outright that they are abroad or away now, or that they cannot meet or show the home. Being abroad given as the reason for letting or for how long ("while I am abroad", "eftersom jag arbetar utomlands") is not a sign, and neither is a plan to move or not being able to show pictures.
   - keys_by_post: the keys or the contract are sent by post or courier instead of being handed over in person.
   - unsafe_payment: asks for payment by a money transfer service such as Western Union, in cryptocurrency, with gift cards or to an account abroad.
   - no_viewing: the listing neither offers nor mentions any way to see the home before deciding.

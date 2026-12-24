@@ -13,6 +13,7 @@
  */
 import {
 	checkedForSigns,
+	quoteInText,
 	signsInText,
 	withoutLoneSigns,
 	type AiSign,
@@ -270,9 +271,24 @@ export function textSigns(title: string | null, description: string | null): War
 }
 
 /**
+ * The AI is told what the rules hold to: being abroad given as the reason for
+ * letting is no sign. Held here too, for the wordings the rules know.
+ */
+function onlyAReason(quote: string, title: string | null, description: string | null): boolean {
+	const holding = sentences(`${title ?? ''}\n${description ?? ''}`)
+		.filter((sentence) => quoteInText(quote, sentence, null))
+		.map((sentence) => sentence.toLowerCase());
+	return (
+		holding.length > 0 &&
+		holding.every((sentence) => find(ABROAD, sentence) && !landlordAbroad(sentence))
+	);
+}
+
+/**
  * The signs with what the AI found added: only kinds no sign has yet, and only
- * with their words in the ad (`signsInText()`). The rent's sign stays last. The
- * caller has checked that the home is one that is checked.
+ * with their words in the ad (`signsInText()`), and no landlord away where the
+ * words only say why the home is let. The rent's sign stays last. The caller
+ * has checked that the home is one that is checked.
  */
 export function withAiSigns(
 	signs: WarningSign[],
@@ -282,6 +298,10 @@ export function withAiSigns(
 ): WarningSign[] {
 	const added = signsInText(ai, title, description)
 		.filter(({ kind }) => !signs.some((sign) => sign.kind === kind))
+		.filter(
+			({ kind, quote }) =>
+				kind !== 'landlord_abroad' || !quote || !onlyAReason(quote, title, description)
+		)
 		.map(({ kind, quote }) => ({ kind, key: signKey(kind, quote), quote, byAi: true }));
 	if (added.length === 0) return signs;
 	const rent = signs.filter((sign) => sign.kind === 'low_rent');

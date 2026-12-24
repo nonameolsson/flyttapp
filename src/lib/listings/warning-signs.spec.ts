@@ -227,6 +227,21 @@ describe('signs from the AI (issue #21)', () => {
 		expect(listingSigns({ ...home, sources: ['qasa', 'boio'], ai: [paid] })).toEqual([]);
 	});
 
+	it('takes no landlord away from words that only say why the home is let', () => {
+		const abroad = (description: string, quote: string) =>
+			listingSigns({ ...home, description, ai: [{ kind: 'landlord_abroad', quote }] });
+		expect(abroad('Uthyres medan vi är utomlands en period.', 'vi är utomlands en period')).toEqual(
+			[]
+		);
+		expect(abroad('Take care of it while I am abroad.', 'I am abroad')).toEqual([]);
+		// Other words are the AI's to judge, and so is an ad that says both.
+		expect(abroad('Jag sitter i Dubai och kommer aldrig hem.', 'Jag sitter i Dubai')).toHaveLength(
+			1
+		);
+		const both = 'Uthyres medan vi är utomlands. Vi är utomlands och skickar allt.';
+		expect(abroad(both, 'är utomlands')).toHaveLength(1);
+	});
+
 	it('adds to signs already worked out, with the rent kept last', () => {
 		const signs = listingSigns({ ...home, lowRent: 3000 });
 		expect(

@@ -518,6 +518,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   cleared with the text at sign-out.
   `src/lib/speech/` is the microphone button (the browser's speech
   recognition; `dictation.svelte.ts`), also on the viewing page's note.
+  The tenth is the scam warning signs the rules miss (issue #21, spec 7.9):
+  asked for in the listing summary's call for the homes `checkedForSigns()`
+  names (`src/lib/listings/ai-signs.ts`), saved in
+  `listing_summary.warning_signs` and added to the rules' signs by
+  `withAiSigns()` in `warning-signs.ts`; `runWarningSigns()` reads new homes
+  before the alerts.
   Admin > AI (`src/routes/(app)/admin/ai/`) has the off switch
   (`app_setting.ai_enabled`, read by `aiSwitchedOn()`), the summary counts
   (`admin_ai_overview()`) and `remakeListingSummary()`.
