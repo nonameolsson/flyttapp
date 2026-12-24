@@ -14,6 +14,12 @@ describe('landlordNoteFor', () => {
 		expect(landlordNoteFor(['mkb_fastighets_ab'], 'en')?.answer).toContain('1.5 times');
 	});
 
+	it('gives Balder’s rule before tax and says that some buildings have another', () => {
+		const note = landlordNoteFor(['balder'], 'sv');
+		expect(note?.answer).toBe('Före skatt: minst tre gånger hyran.');
+		expect(note?.points.at(-1)?.text).toContain('investeringsstöd');
+	});
+
 	it('knows nothing about other landlords', () => {
 		expect(landlordNoteFor(['qasa', 'hkm', 'toString'], 'sv')).toBeNull();
 		expect(landlordNoteFor([], 'sv')).toBeNull();
