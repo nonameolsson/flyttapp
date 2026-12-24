@@ -7,7 +7,8 @@
  *
  * A sign is not a verdict: the app says "warning sign", never that a home is a
  * scam. The rules err towards silence: advice ("never pay in advance"), a
- * negation or a plan ("I will be working abroad") is no sign.
+ * negation, a plan ("I will be working abroad") or being abroad given as the
+ * reason for letting ("while I am abroad") is no sign.
  */
 import { withoutIdentityNumbers } from '#lib/listings/reply.ts';
 import type { ListingSourceName } from '#lib/supabase/database.types.ts';
@@ -91,14 +92,20 @@ const ABROAD = [
 	)
 ];
 
+/** "…eftersom jag arbetar utomlands": why the home is let, or for how long. */
+const AS_REASON =
+	/(?<![\p{L}])(?:eftersom|då|medan|när|under tiden(?: som)?|(?:pga|på grund av|beroende på) att|because|since|as|while|whilst)[\s,]+$/u;
+
+/** Not being able to show pictures or papers says nothing about the home. */
+const NOT_PICTURES = String.raw`(?!\s+(?:(?:you|er|dig|upp|några|fler|nya|egna|any|more)\s+){0,2}(?:bild|foto|planritning|ritning|film|video|intyg|photo|picture|floor\s?plan))`;
 const LATER = String.raw`(?![^.]{0,40}?${START}(?:förrän|innan|före|until|before|på\s+(?:måndag|tisdag|onsdag|torsdag|fredag|lördag|söndag|helg|vardag|dagtid|kväll))\p{L}*)`;
 /** The landlord cannot meet or show the home. */
 const UNABLE = [
 	words(
-		String.raw`(?:kan|kommer)\s+(?:(?:jag|vi)\s+)?(?:tyvärr\s+)?(?:inte|ej)\s+(?:att\s+)?(?:ha möjlighet att\s+|kunna\s+)?(?:visa|träffa(?:s)?|ses|möta|närvara)${END}${LATER}`
+		String.raw`(?:kan|kommer)\s+(?:(?:jag|vi)\s+)?(?:tyvärr\s+)?(?:inte|ej)\s+(?:att\s+)?(?:ha möjlighet att\s+|kunna\s+)?(?:visa|träffa(?:s)?|ses|möta|närvara)${END}${NOT_PICTURES}${LATER}`
 	),
 	words(
-		String.raw`(?:cannot|can['’]?t|can not|unable to|not able to)\s+(?:(?:personally|physically)\s+)?(?:meet|show\s+(?:you\s+)?(?:around|(?:the\s+)?(?:${HOME_EN})|you)${END})${LATER}`
+		String.raw`(?:cannot|can['’]?t|can not|unable to|not able to)\s+(?:(?:personally|physically)\s+)?(?:meet|show\s+(?:you\s+)?(?:around|(?:the\s+)?(?:${HOME_EN})|you)${END})${NOT_PICTURES}${LATER}`
 	),
 	words(
 		String.raw`(?:ingen|inga)\s+visning\p{L}*\s+(?:är\s+)?(?:möjlig\p{L}*|erbjuds)|(?:hyr\p{L}*(?:\s+ut)?|uthyrning)\s+(?:sker\s+)?utan\s+visning`
@@ -163,6 +170,13 @@ function negated(sentence: string, { at, end }: Match): boolean {
 	return NEGATION.test(rest) || NEGATED_AFTER.test(sentence.slice(Math.max(end, at)));
 }
 
+/** Away now and not saying it as the reason for letting, or unable to meet. */
+function landlordAbroad(sentence: string): Match | null {
+	const away = find(ABROAD, sentence);
+	if (away && !AS_REASON.test(sentence.slice(0, away.at))) return away;
+	return find(UNABLE, sentence);
+}
+
 /** Money and "before the viewing" close to each other, or paying to get one. */
 function payBeforeViewing(sentence: string): Match | null {
 	const fee = find([PAY_FOR_VIEWING], sentence);
@@ -184,7 +198,7 @@ const TEXT_RULES: [TextSignKind, (sentence: string) => Match | null][] = [
 			return match && !negated(sentence, match) ? match : null;
 		}
 	],
-	['landlord_abroad', (sentence) => find([...ABROAD, ...UNABLE], sentence)],
+	['landlord_abroad', landlordAbroad],
 	[
 		'keys_by_post',
 		(sentence) => {

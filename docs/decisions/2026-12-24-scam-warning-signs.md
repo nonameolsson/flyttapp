@@ -13,8 +13,11 @@ words make a new sign.
   rules; a warning on them would teach the household to skip warnings.
 - "Money before a viewing" needs a payment and a viewing named together.
   A deposit before moving in, or rent paid in advance, is how renting works.
-- A plan to work abroad is why many let their home. Only being away now, or
-  being unable to meet or show it, is a sign.
+- A plan to work abroad is why many let their home, and so is being there
+  ("while I am abroad"). Only saying outright that they are away now, or being
+  unable to meet or show the home, is a sign. Checked against the Qasa ads we
+  have: some honest ones still say outright that the landlord is abroad, and are
+  labelled until a member says they have looked into it.
 - The rules prefer to miss a sign over flagging an honest ad. Reading the whole
   ad's meaning is for the AI step (issue #21).
 - The low rent moved from the rent comparison into the signs, so it is said
