@@ -1,21 +1,29 @@
+import { ADAPTER_LABEL } from '#lib/landlord-evidence.ts';
 import type { Landlord } from '#lib/landlords.ts';
 
 /**
  * Landlord adapter requests (spec 5, 7.10). When an admin adds a landlord the
- * app cannot fetch yet, the app opens a GitHub issue with the label below;
- * `.github/workflows/landlord-adapter.yml` then has Claude check the
- * landlord's terms and build the adapter on a branch (see
- * docs/landlord-adapters.md).
+ * app cannot fetch yet, the app opens a GitHub issue that Nightjar, running on
+ * the owner's Mac, picks up by itself: it checks the landlord's terms and builds
+ * the adapter as a draft pull request (see docs/landlord-adapters.md).
  *
  * The repository is public: an issue holds only the landlord's catalog entry
  * (id, name, municipality, website), never anything about a household or a
  * member.
  */
 
-export const ADAPTER_LABEL = 'landlord-adapter';
+/**
+ * Nightjar's Go: "build this". Nightjar takes an issue only when it has this
+ * label and is assigned to the person whose machine it runs on. The admin's tap
+ * on "add" or "ask for an adapter" is the Go; nothing else in the app gives one.
+ */
+export const GO_LABEL = 'factory-go';
 
 /** The repository the issues go to. */
 export const REPOSITORY = 'nonameolsson/flyttapp';
+
+/** Whose Nightjar builds the adapters: the repository's owner. */
+const BUILDER = REPOSITORY.split('/')[0];
 
 /** The issue title; the id in it is how an earlier issue for the same landlord is found. */
 export function adapterIssueTitle(landlord: Pick<Landlord, 'id' | 'name'>): string {
@@ -35,10 +43,16 @@ function oneLine(text: string): string {
 		.trim();
 }
 
-/** The issue body: the landlord and what Claude should do with it. */
+/**
+ * The issue body: the landlord and what to build. Nightjar reads the Workflow
+ * line (factory.json) and refuses an issue without acceptance criteria, and
+ * `scripts/landlords/evidence.mjs` reads the list, so keep their form.
+ */
 export function adapterIssueBody(landlord: Landlord, repository = REPOSITORY): string {
 	const website = landlord.website ?? 'not known: find it first, and stop if you cannot';
 	return [
+		'**Workflow:** landlord-adapter',
+		'',
 		'A landlord was added to the catalog on /admin/landlords, and the app cannot fetch its homes yet.',
 		'',
 		`- **Landlord id:** \`${landlord.id}\``,
@@ -52,7 +66,14 @@ export function adapterIssueBody(landlord: Landlord, repository = REPOSITORY): s
 		'',
 		'1. Check the terms first: the site\'s terms of use and robots.txt. If either forbids automated reading of the vacancies, or the vacancies sit behind a login or a paid queue, **stop**: write no code, and explain what you found and where. A landlord that is "link only" is a fine outcome.',
 		'2. Otherwise build the adapter, its tests and the other files the guide lists, and run the checks it names.',
-		'3. Never put names, contact details or other personal data in the code, the tests or the pull request: the repository is public. Use made-up sample data in fixtures.'
+		'3. Never put names, contact details or other personal data in the code, the tests or the pull request: the repository is public. Use made-up sample data in fixtures.',
+		'',
+		'## Acceptance criteria',
+		'',
+		`- [ ] The section 5 row for \`${landlord.id}\` in docs/SPEC.md says what robots.txt and the terms allow, with the date they were read`,
+		`- [ ] An adapter named \`${landlord.id}\` maps every vacancy in the evidence into the common listing model`,
+		'- [ ] Its tests use made-up homes and cover parsing, mapping, `keyFor`, an empty list, a changed layout and an HTTP error',
+		'- [ ] The adapter is registered in every file that step 2 of the guide lists'
 	].join('\n');
 }
 
@@ -98,7 +119,8 @@ export async function requestAdapter(
 			body: JSON.stringify({
 				title: adapterIssueTitle(landlord),
 				body: adapterIssueBody(landlord, repository),
-				labels: [ADAPTER_LABEL]
+				labels: [ADAPTER_LABEL, GO_LABEL],
+				assignees: [BUILDER]
 			})
 		});
 		if (!created.ok) throw new Error(`creating the issue answered HTTP ${created.status}`);
