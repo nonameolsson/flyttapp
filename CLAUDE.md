@@ -895,16 +895,16 @@ repair`) rather than by editing the database. Name a new migration by the
 - Write commit messages and code comments in English.
 
 <!-- prettier-ignore-start -->
-<!-- nightjar:begin release=0.10.9 hash=f6cd2319e83c -->
+<!-- nightjar:begin release=0.10.9 hash=f6e7a57d84b5 -->
 ## Nightjar
 
 [Nightjar](https://github.com/nonameolsson/nightjar) builds this repo's work with nobody at the keyboard: it reads Tickets from GitHub Issues and has a Coding agent build each one. When you file work, file it so Nightjar can build it.
 
-- File a Feature and its Tickets by writing a Feature file and running `nightjar create --dry-run FILE`, then `nightjar create FILE`; the `feature` skill (`/nightjar:feature`, or `nightjar-feature` where `nightjar init --skills` copied it) does this from an agreed idea.
+- File a Feature and its Tickets by writing a Feature file and running `npx nightjar create --dry-run FILE`, then `npx nightjar create FILE`; the `feature` skill (`/nightjar:feature`, or `nightjar-feature` where `npx nightjar init --skills` copied it) does this from an agreed idea.
 - Every Ticket has an `Acceptance criteria` heading with a checklist of `- [ ]` lines under it. A Ticket may name the Tickets that block it ("blocked by" links), and may carry `**Model:**` and `**Effort:**` lines of its own.
 - A small job may be a Lone issue instead: one item whose body is the spec and holds the same `Acceptance criteria` checklist.
 - A sub-issue (on Azure DevOps, a child work item) is its Feature's Ticket and builds only with that Feature's Go, never on its own: link work meant to build on its own with a blocking link ("blocked by" links) or a mention instead.
-- Never add Signals by hand. `ready-for-agent` and `factory-go` are Signals, shown as labels: `nightjar create` puts `ready-for-agent` on each Ticket it makes, and `factory-go` is the person's.
+- Never add Signals by hand. `ready-for-agent` and `factory-go` are Signals, shown as labels: `npx nightjar create` puts `ready-for-agent` on each Ticket it makes, and `factory-go` is the person's.
 - Never give the Go yourself, and never assign a Feature to start its build: the person gives the Go, after reading the Feature.
 - A Feature that builds on work not yet merged names that work's Ticket as a blocker. Before the person gives it the Go, read it again against the base branch: every path, key and rule it names must still exist.
 - On a draft pull request Nightjar opened, don't post plain reply comments in an open thread or the conversation: a comment without Nightjar's "Built by Nightjar" footer counts as Feedback and starts a round. A comment in a Review thread that is resolved does not count. Settle a Review's item by replying with its Choice letter, or resolve the thread.
