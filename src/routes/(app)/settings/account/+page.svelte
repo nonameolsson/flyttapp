@@ -209,7 +209,8 @@
 				<input type="checkbox" name="share_email" defaultChecked={data.contact.share_email} />
 				<span class="share-email">{m.contact_share_email({ email: data.profile.email })}</span>
 			</label>
-			<SaveState save={contactSave} idle={m.autosave_idle()} />
+			<!-- The card above already says that changes save at once. -->
+			<SaveState save={contactSave} idle="" />
 			<noscript>
 				<button type="submit" class="secondary">{m.contact_save()}</button>
 			</noscript>

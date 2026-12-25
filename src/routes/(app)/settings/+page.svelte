@@ -238,7 +238,8 @@
 	<section class="card" id="alerts" aria-label={m.settings_nav_alerts()}>
 		<DeviceState />
 
-		<p class="muted small">{m.autosave_idle()}</p>
+		<!-- The same look as SaveState's line; the slip at the bottom says how each save went. -->
+		<p class="save-status">{m.autosave_idle()}</p>
 
 		<!-- New listings (spec 7.4): first how to hear of them, then the threshold the choice depends on. -->
 		<h2 id="new-homes">{m.settings_new_homes()}</h2>
