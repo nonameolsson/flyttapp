@@ -267,6 +267,7 @@
 		{missingText}
 		{nameOf}
 		onpick={(memberId: string) => (picked = memberId)}
+		showGaps={data.members.length < 2}
 	/>
 
 	<section class="group members" aria-labelledby="members-title">
