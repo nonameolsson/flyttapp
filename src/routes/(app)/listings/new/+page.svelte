@@ -819,7 +819,7 @@
 	<title>{m.new_listing_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<p class="back"><a href={resolve('/(app)')}>← {m.listing_back()}</a></p>
+<p class="back"><a class="tap" href={resolve('/(app)')}>← {m.listing_back()}</a></p>
 <h1>{m.new_listing_title()}</h1>
 {#if restored && !result && !readingUndone}
 	<div class="fetching draft-slip">
@@ -1316,12 +1316,6 @@
 	/* A full-height target for a thumb, without moving the page down. */
 	.back {
 		margin-block: -0.5rem 0;
-	}
-
-	.back a {
-		display: inline-flex;
-		align-items: center;
-		min-height: 2.75rem;
 	}
 
 	summary {
