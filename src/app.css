@@ -3235,8 +3235,13 @@ main:has(.tag-slot.swiping) {
 	transform: rotate(180deg);
 }
 
-.coupon.signed .stub-why {
+.coupon.signed .stub-why,
+.coupon.signed .stub-missing {
 	color: var(--color-shell-muted);
+}
+
+.coupon.signed .stub-missing {
+	border-color: var(--color-shell-muted);
 }
 
 /* The scheme's own chevron is drawn for light stock. */
