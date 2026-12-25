@@ -116,7 +116,7 @@
 
 <p class="back">
 	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in top-bar.ts -->
-	<a href={compareBackHref(data.columns)}>{m.compare_back()}</a>
+	<a class="tap" href={compareBackHref(data.columns)}>← {m.compare_back()}</a>
 </p>
 <h1>{m.compare_title()}</h1>
 
