@@ -673,6 +673,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   (`--skill web-design-guidelines --agent claude-code --copy`), don't edit
   it by hand. Where its rules differ from the spec or DESIGN.md (Title Case
   headings, page zoom), the spec and DESIGN.md win.
+  `skills/elegant-redo/` (`/elegant-redo`) is the household's own: it scraps a
+  mediocre fix and builds the elegant one.
 - `.mcp.json`: the Supabase (read-only, this project) and Vercel MCP servers
   for Claude Code; sign in with `/mcp`. Holds no secrets.
 - `supabase/`: migrations, email templates, local config and SQL tests; see
