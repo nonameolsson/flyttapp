@@ -33,6 +33,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
 	return {
 		key: key.data,
+		/** There may be a key all the same: making one replaces it. */
+		keyUnread: key.error !== null,
 		shortcut: shortcutFor(url.origin),
 		missing: finances.error
 			? []

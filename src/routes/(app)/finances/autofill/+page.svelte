@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { isAppleMobile } from '#lib/device.ts';
@@ -20,6 +20,19 @@
 	let copied = $state(false);
 	let uncopied = $state(false);
 	let keyField = $state<HTMLInputElement>();
+	let copyButton = $state<HTMLButtonElement>();
+	let makeButton = $state<HTMLButtonElement>();
+
+	/** Read out: the key comes and goes without a new page. */
+	let said = $derived(
+		copied
+			? m.autofill_key_copied()
+			: newKey
+				? m.autofill_key_ready()
+				: form && 'keyOff' in form
+					? m.autofill_key_is_off()
+					: ''
+	);
 
 	async function copy() {
 		if (!newKey) return;
@@ -46,7 +59,20 @@
 		`${resolve('/(app)/finances')}#f-${data.missing[0]}-${data.profile.id}`
 	);
 
-	const send = kept({ after: () => ((copied = false), (uncopied = false)) });
+	/** The pressed button is gone after a save: go on from the one that comes next. */
+	async function goOn() {
+		await tick();
+		(copyButton ?? makeButton)?.focus();
+	}
+
+	const send = kept({
+		after: (type) => {
+			copied = false;
+			uncopied = false;
+			if (type === 'success') void goOn();
+		}
+	});
+	const sendAnyway = confirmed(() => m.autofill_key_unread_confirm(), send);
 </script>
 
 <svelte:head>
@@ -85,11 +111,10 @@
 			<div class="key">
 				<label for="autofill-key">{m.autofill_key_label()}</label>
 				<input id="autofill-key" class="url" bind:this={keyField} value={newKey} readonly />
-				<button type="button" onclick={copy}>
+				<button type="button" bind:this={copyButton} onclick={copy}>
 					{copied ? m.autofill_key_copied() : m.autofill_key_copy()}
 				</button>
 			</div>
-			<p class="visually-hidden" role="status">{copied ? m.autofill_key_copied() : ''}</p>
 			{#if uncopied}<p class="error small" role="alert">{m.share_copy_failed()}</p>{/if}
 		{:else if data.key}
 			<p class="muted small">
@@ -99,8 +124,10 @@
 					: m.autofill_key_unused()}
 			</p>
 		{:else if form && 'keyOff' in form}
-			<p class="success" role="status">{m.autofill_key_is_off()}</p>
+			<p class="success">{m.autofill_key_is_off()}</p>
 		{/if}
+		{#if data.keyUnread && !newKey}<p class="warning">{m.autofill_key_unread()}</p>{/if}
+		<p class="visually-hidden" role="status">{said}</p>
 		{#if form && 'keyFailed' in form}<p class="error" role="alert">{m.error_generic()}</p>{/if}
 		<div class="actions">
 			{#if data.key}
@@ -118,11 +145,15 @@
 					action="?/off"
 					use:enhance={confirmed(() => m.autofill_key_off_confirm(), send)}
 				>
-					<button type="submit" class="link">{m.autofill_key_off()}</button>
+					<button type="submit" class="link tap">{m.autofill_key_off()}</button>
 				</form>
 			{:else}
-				<form method="POST" action="?/key" use:enhance={send}>
-					<button type="submit">{m.autofill_key_make()}</button>
+				<form
+					method="POST"
+					action="?/key"
+					use:enhance={(input) => (data.keyUnread ? sendAnyway : send)(input)}
+				>
+					<button type="submit" bind:this={makeButton}>{m.autofill_key_make()}</button>
 				</form>
 			{/if}
 		</div>
@@ -200,5 +231,10 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.5rem 1rem;
+	}
+
+	/* Room for the thumb's height of the link below the button. */
+	.key ~ .actions {
+		margin-top: 1rem;
 	}
 </style>

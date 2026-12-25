@@ -16,7 +16,8 @@
 		{
 			route: '/(app)/finances/summary',
 			href: resolve('/(app)/finances/summary'),
-			label: m.finances_nav_application()
+			label: m.finances_nav_application(),
+			under: ['/(app)/finances/autofill']
 		}
 	]);
 </script>

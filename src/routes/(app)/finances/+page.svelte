@@ -434,7 +434,7 @@
 						</div>
 						{@render text(member.id, 'home_address', m.finances_home_address(), stored, {
 							max: FINANCE_LIMITS.home_address,
-							autocomplete: 'street-address'
+							autocomplete: 'address-line1'
 						})}
 						<div class="pair">
 							{@render text(member.id, 'home_postal_code', m.finances_home_postal_code(), stored, {
