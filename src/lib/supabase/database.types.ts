@@ -105,6 +105,18 @@ export type FinanceFields = {
 	reference_info?: string | null;
 	pets?: string | null;
 	smoking?: boolean | null;
+} & FormFields;
+
+/** What only landlords' own application forms ask for (spec 7.20); never in the summary. */
+export type FormFields = {
+	first_name?: string | null;
+	last_name?: string | null;
+	home_address?: string | null;
+	home_postal_code?: string | null;
+	home_city?: string | null;
+	current_landlord?: string | null;
+	landlord_contact?: string | null;
+	employer_contact?: string | null;
 };
 
 export type FinanceProfileRow = Required<FinanceFields> & {
@@ -337,6 +349,22 @@ export type AdminDatabaseHealth = {
 		error: string | null;
 		created: string;
 	}[];
+};
+
+/** What a key's owner may fill in (`autofill_data()`, spec 7.20). The owner is the first member. */
+export type AutofillMember = Required<
+	Omit<FinanceFields, 'savings' | 'current_housing' | 'reference_info'>
+> & { display_name: string | null; email: string; phone: string | null };
+
+export type AutofillData = {
+	language: Language;
+	household: {
+		adults: number;
+		children: number;
+		intro: string | null;
+		move_in: string | null;
+	} | null;
+	members: AutofillMember[];
 };
 
 export type Database = {
@@ -1419,6 +1447,13 @@ export type Database = {
 				Update: FinanceFields;
 				Relationships: [];
 			};
+			/** Members never read `key_hash`; a key is made with `create_autofill_key()`. */
+			autofill_key: {
+				Row: { user_id: string; created_at: string; last_used_at: string | null };
+				Insert: never;
+				Update: never;
+				Relationships: [];
+			};
 			application_check: {
 				Row: ApplicationCheckRow;
 				Insert: {
@@ -1777,6 +1812,15 @@ export type Database = {
 			pending_vacancy_page_notices: {
 				Args: never;
 				Returns: PendingVacancyPageRecipient[];
+			};
+			create_autofill_key: {
+				Args: never;
+				Returns: string;
+			};
+			/** Server only (secret key): null for a key that does not exist. */
+			autofill_data: {
+				Args: { p_key: string };
+				Returns: AutofillData | null;
 			};
 			preview_summary: {
 				Args: { p_fields: SummaryField[]; p_rent?: number | null };

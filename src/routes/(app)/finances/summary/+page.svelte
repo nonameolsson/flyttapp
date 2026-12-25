@@ -668,9 +668,21 @@
 	{/if}
 </section>
 
+<section class="card autofill-link" aria-labelledby="autofill-title">
+	<h2 id="autofill-title">{m.autofill_title()}</h2>
+	<p class="muted small">{m.autofill_card()}</p>
+	<p>
+		<a class="button secondary" href={resolve('/(app)/finances/autofill')}>{m.autofill_open()}</a>
+	</p>
+</section>
+
 <Templates templates={data.templates} {form} userId={data.profile.id} />
 
 <style>
+	.autofill-link p {
+		margin: 0 0 0.5rem;
+	}
+
 	.preset {
 		display: flex;
 		flex-wrap: wrap;

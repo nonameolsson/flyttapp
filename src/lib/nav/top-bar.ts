@@ -118,6 +118,10 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 
 	'/(app)/finances': () => finances(m.finances_nav_about()),
 	'/(app)/finances/summary': () => finances(m.finances_nav_application()),
+	'/(app)/finances/autofill': () => ({
+		title: m.autofill_title(),
+		back: { href: resolve('/(app)/finances/summary'), label: m.finances_nav_application() }
+	}),
 
 	'/(app)/settings': () => settings(m.settings_alerts_title()),
 	'/(app)/settings/household': () => settings(m.household_title()),

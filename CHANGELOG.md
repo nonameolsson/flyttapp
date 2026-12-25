@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-24 — Added — Fyll i hyresvärdens formulär från iPhone
+
+En genväg på din iPhone fyller i hyresvärdens eget ansökningsformulär med era uppgifter.
+
+Du lägger till den under Ekonomi > Ansökan > Fyll i formulär. Öppna sedan formuläret, tryck på Dela och välj Flyttapp. Du kontrollerar och skickar själv, och personnummer, skulder och samtycken fylls aldrig i. Adress, nuvarande hyresvärd och kontaktpersoner skriver ni under Om er.
+
+Spec: 7.20. Page: /finances/summary.
+
 ## 2026-12-24 — Improved — Försiktigare och tydligare varningstecken
 
 Har en bostad varningstecken är ert underlag inte med i brevet förrän ni lägger till det, och bostaden får inte märket ”Bra matchning”.

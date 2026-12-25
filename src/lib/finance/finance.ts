@@ -2,6 +2,7 @@ import { formText as text } from '#lib/form.ts';
 import type {
 	EmploymentType,
 	FinanceFields,
+	FormFields,
 	Language,
 	SummaryField
 } from '#lib/supabase/database.types.ts';
@@ -97,10 +98,30 @@ export const FINANCE_LIMITS = {
 	// Room for what was two fields, current housing and references.
 	reference_info: 1600,
 	pets: 200,
+	first_name: 100,
+	last_name: 100,
+	home_address: 200,
+	home_postal_code: 12,
+	home_city: 100,
+	current_landlord: 200,
+	landlord_contact: 200,
+	employer_contact: 200,
 	summary_intro: 1500,
 	monthly_income: 10_000_000,
 	savings: 1_000_000_000
 } as const;
+
+/** What only landlords' own forms ask for (spec 7.20), in the order of Om er. */
+export const FORM_FIELDS = [
+	'first_name',
+	'last_name',
+	'home_address',
+	'home_postal_code',
+	'home_city',
+	'current_landlord',
+	'landlord_contact',
+	'employer_contact'
+] as const satisfies readonly (keyof FormFields)[];
 
 /**
  * Something written like a Swedish personal identity number (YYMMDD-XXXX or
@@ -132,7 +153,8 @@ export type FinanceField = keyof FinanceFields;
 export type FinanceProblem = 'invalid' | 'too_long' | 'personnummer';
 export type FinanceErrors = Partial<Record<FinanceField, FinanceProblem>>;
 export type ParsedFinance =
-	{ ok: true; value: Required<FinanceFields> } | { ok: false; errors: FinanceErrors };
+	| { ok: true; value: Required<Omit<FinanceFields, keyof FormFields>> & FormFields }
+	| { ok: false; errors: FinanceErrors };
 
 /** Whole kronor, as people type them ("32 000", "32.000 kr"). Empty gives null. */
 function amount(raw: string, max: number): number | null | undefined {
@@ -166,6 +188,9 @@ export function parseFinanceForm(form: FormData): ParsedFinance {
 		housingReference(text(form, 'current_housing'), text(form, 'reference_info'))
 	);
 	const pets = free('pets');
+	// A page opened before these fields existed does not send them: it must not clear them.
+	const formFields: FormFields = {};
+	for (const name of FORM_FIELDS) if (form.has(name)) formFields[name] = free(name);
 
 	const rawType = text(form, 'employment_type');
 	const employment_type = rawType === '' ? null : (rawType as EmploymentType);
@@ -200,7 +225,8 @@ export function parseFinanceForm(form: FormData): ParsedFinance {
 			current_housing: null,
 			reference_info,
 			pets,
-			smoking
+			smoking,
+			...formFields
 		}
 	};
 }
