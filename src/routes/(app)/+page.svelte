@@ -1251,7 +1251,6 @@
 <OfferSlip {offers} {timeZone} {now} />
 <ViewingSlip viewings={data.viewings} userId={data.userId} timeZone={data.preferences.time_zone} />
 <QueueAskSlip listings={toRegister} userId={data.userId} />
-{#if data.moving}<MoveSlip slip={data.moving} />{/if}
 
 <div class="feed-header">
 	<h1 class="feed-title">{m.feed_title()}</h1>
@@ -1262,6 +1261,9 @@
 		<a class="button secondary" href={resolve('/(app)/listings/new')}>{m.feed_add_listing()}</a>
 	</div>
 </div>
+
+<!-- Under the title: a plan lasts for weeks, unlike the slips above that ask for a step now. -->
+{#if data.moving}<MoveSlip slip={data.moving} brief />{/if}
 
 {#if data.failingSources.length > 0}
 	<p class="warning" role="status">
