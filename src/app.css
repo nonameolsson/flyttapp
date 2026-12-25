@@ -2786,12 +2786,12 @@ button.link.search-clear {
 }
 
 /* The groups in Saved, in one row that scrolls sideways when they are many */
+/* Wraps instead of scrolling: a row cut off at the edge hid the last groups. */
 .group-jumps {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 0.4rem;
 	margin: 0 0 0.6rem;
-	overflow-x: auto;
-	scrollbar-width: none;
 }
 
 .group-jumps .chip {

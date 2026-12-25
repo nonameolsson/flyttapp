@@ -2198,8 +2198,12 @@
 			<p class="warning" role="status">{m.map_failed()}</p>
 		{/await}
 	{:else if filters.view === 'saved'}
-		{#if savedGroups.length > 1 && visible.length > 3}
-			<!-- Which groups there are, and the way to them without scrolling past the others. -->
+		{#if savedGroups.length > 2 && visible.length > 6}
+			<!--
+				The way to a group without scrolling past the others. Only for a long
+				list: a short one shows its headings soon enough, and the row would
+				only repeat them.
+			-->
 			<div class="group-jumps" role="group" aria-label={m.feed_groups_label()}>
 				{#each savedGroups as { group, items } (group)}
 					<button type="button" class="chip" onclick={() => jumpTo(group)}>
