@@ -31,7 +31,8 @@
 		gaps,
 		missingText,
 		nameOf,
-		onpick
+		onpick,
+		showGaps
 	}: {
 		members: { id: string; display_name: string | null; email: string }[];
 		finances: FinanceProfileRow[];
@@ -41,6 +42,8 @@
 		nameOf: (member: { display_name: string | null; email: string }) => string;
 		/** A link leads to this member's sheet, which must show before the page can scroll to it. */
 		onpick: (memberId: string) => void;
+		/** False when the member switch below already says what each profile lacks. */
+		showGaps: boolean;
 	} = $props();
 
 	const locale = getLocale();
@@ -236,7 +239,7 @@
 						</span>
 					{/if}
 				</div>
-				{#if missing.length > 0}
+				{#if showGaps && missing.length > 0}
 					<p class="small ready-gaps">
 						<a
 							href="#f-{gapField(
