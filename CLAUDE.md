@@ -900,7 +900,7 @@ repair`) rather than by editing the database. Name a new migration by the
 - Write commit messages and code comments in English.
 
 <!-- prettier-ignore-start -->
-<!-- nightjar:begin release=0.10.9 hash=f6cd2319e83c -->
+<!-- nightjar:begin release=0.10.11 hash=f6cd2319e83c -->
 ## Nightjar
 
 [Nightjar](https://github.com/nonameolsson/nightjar) builds this repo's work with nobody at the keyboard: it reads Tickets from GitHub Issues and has a Coding agent build each one. When you file work, file it so Nightjar can build it.
