@@ -42,6 +42,7 @@
 
 	let {
 		images,
+		drawings = [],
 		ids,
 		title,
 		small,
@@ -49,6 +50,8 @@
 		context
 	}: {
 		images: string[];
+		/** The images that are floor plans, shown on white. */
+		drawings?: string[];
 		/**
 		 * One per photo, for a list that can change while the viewer is open:
 		 * it then stays on the photo shown, and closes when that one is gone.
@@ -419,6 +422,15 @@
 		if (opened) preloadNear();
 	});
 
+	/** The photos, without the floor plans after them. */
+	let photoCount = $derived(images.length - drawings.length);
+
+	function drawingName(image: string) {
+		return drawings.length > 1
+			? m.floor_plan_n({ n: drawings.indexOf(image) + 1, total: drawings.length })
+			: m.floor_plan_title();
+	}
+
 	/** Another try at a photo that could not be loaded. */
 	function retry(image: string) {
 		delete failed[image];
@@ -723,7 +735,9 @@
 					{m.listing_photo_count({ n: index + 1, total: images.length })}
 				</span>
 				<span class="visually-hidden">
-					{m.listing_photo_position({ n: index + 1, total: images.length })}
+					{drawings.includes(images[index])
+						? drawingName(images[index])
+						: m.listing_photo_position({ n: index + 1, total: photoCount })}
 				</span>
 			</p>
 		{/if}
@@ -761,7 +775,10 @@
 					{:else}
 						<img
 							src={shownImage(i)}
-							alt={m.listing_photo_alt({ n: i + 1, total: images.length, title })}
+							alt={drawings.includes(image)
+								? `${drawingName(image)}, ${title}`
+								: m.listing_photo_alt({ n: i + 1, total: photoCount, title })}
+							class:drawing={drawings.includes(image)}
 							loading={Math.abs(i - index) <= 1 ? 'eager' : 'lazy'}
 							decoding="async"
 							referrerpolicy="no-referrer"
@@ -1101,6 +1118,11 @@
 		max-height: 100%;
 		object-fit: contain;
 		border-radius: var(--radius);
+	}
+
+	/* Black lines on nothing, in some of them. */
+	.slide img.drawing {
+		background-color: var(--color-drawing);
 	}
 
 	/* The small picture, at the size the photo itself will have. */

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { SIMRISHAMN } from '#lib/testing/areas.ts';
-import { mapMkbCard, mkbFastighet, parseMkbPage } from './mkb-fastighet.ts';
+import { createMkbFastighet, mapMkbCard, parseMkbHomePage, parseMkbPage } from './mkb-fastighet.ts';
 
 // A made-up list page in the shape MKB's "Lediga lägenheter" page has.
+
+const mkbFastighet = createMkbFastighet({ pauseMs: 0 });
 
 const IMG = 'https://www.mkbfastighet.se/cdn-cgi/image/format=auto,width=750/contentassets/abc';
 
@@ -86,7 +88,7 @@ describe('MKB adapter', () => {
 	});
 
 	it('maps a card into the common model', () => {
-		const [flat, student] = parseMkbPage(page([plainFlat, newBuild])).map(mapMkbCard);
+		const [flat, student] = parseMkbPage(page([plainFlat, newBuild])).map((c) => mapMkbCard(c));
 		expect(flat).toMatchObject({
 			external_id: '100-200-01',
 			url: 'https://www.mkbfastighet.se/vill-hyra/lediga-lagenheter/pahittegatan-5b-100-200-01/',
@@ -113,7 +115,35 @@ describe('MKB adapter', () => {
 		expect(student.description).toContain('Nyproduktion');
 	});
 
-	it('fetches the list page once and identifies itself', async () => {
+	it("adds the floor plan and the other photos from the home's own page", async () => {
+		const own = `<img src="/cdn-cgi/image/format=auto,width=750/contentassets/abc/1/" alt=""><img src="/contentassets/abc/7/" alt=""><img src="/contentassets/abc/7/" alt><div id="panel-1"></div><div id="panel-3"><img src="https://www.mkbfastighet.se/contentassets/abc/9/" alt="Planritning"></div><img src="/contentassets/other/3/">`;
+		const plan = 'https://www.mkbfastighet.se/contentassets/abc/9/';
+		expect(parseMkbHomePage(own).floorPlans).toEqual([plan]);
+
+		const calls: string[] = [];
+		const fetcher = ((url: string) => {
+			calls.push(url);
+			return Promise.resolve(
+				new Response(url.endsWith('/lediga-lagenheter/') ? page([plainFlat]) : own)
+			);
+		}) as unknown as typeof fetch;
+		const [flat] = await mkbFastighet.fetchListings('mkb_fastighets_ab', fetcher);
+		expect(flat.raw).toMatchObject({ floorPlans: [plan] });
+		// The list's two photos stay first; only the one it lacks is added.
+		expect(flat.images).toHaveLength(3);
+		expect(flat.images[0]).toBe(`${IMG}/1/?width=800&format=webp`);
+		expect(flat.images[2]).toContain('/contentassets/abc/7/');
+
+		const again = await mkbFastighet.fetchListings(
+			'mkb_fastighets_ab',
+			fetcher,
+			new Map([[flat.external_id, flat.raw]])
+		);
+		expect(calls).toHaveLength(3);
+		expect(again[0].images).toEqual(flat.images);
+	});
+
+	it('fetches the list page and identifies itself', async () => {
 		const calls: [string, RequestInit | undefined][] = [];
 		const fetcher = (url: string, init?: RequestInit) => {
 			calls.push([url, init]);
@@ -124,7 +154,6 @@ describe('MKB adapter', () => {
 			fetcher as unknown as typeof fetch
 		);
 		expect(listings).toHaveLength(1);
-		expect(calls).toHaveLength(1);
 		expect(calls[0][0]).toBe('https://www.mkbfastighet.se/vill-hyra/lediga-lagenheter/');
 		expect((calls[0][1]!.headers as Record<string, string>)['user-agent']).toMatch(/^Flyttapp\//);
 	});

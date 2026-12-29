@@ -3,6 +3,7 @@ import { landlordNoteFor, offerRulesFor } from '#lib/landlord-notes.ts';
 import { detectDeposit, detectIncluded, incomeRatio, incomeStanding } from '#lib/costs.ts';
 import { loadMoney, saveCosts } from '#lib/server/money.ts';
 import { loadListingTravel } from '#lib/server/places.ts';
+import { floorPlansOf } from '#lib/listings/floor-plans.ts';
 import { queuesFor } from '#lib/listings/queue-apply.ts';
 import {
 	currentStatus,
@@ -71,7 +72,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		locals.supabase
 			.from('listing')
 			.select(
-				`*, listing_source (source, url, posted_at, removed_at), listing_image (url, position),
+				`*, listing_source (source, url, posted_at, removed_at, floor_plans:raw_payload->floorPlans), listing_image (url, position),
 				listing_status (id, status, viewing_at, answer_by, changed_by, changed_at, queue_place_of, queue_place_both),
 				listing_note (id, author_id, body, created_at),
 				listing_hidden (hidden_by, hidden_at),
@@ -217,6 +218,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			...listing,
 			condition: conditionFor(listing_condition, listing.title, listing.description),
 			sources: listing_source,
+			floorPlans: floorPlansOf(listing_source),
 			included: detectIncluded(`${listing.title ?? ''}\n${listing.description ?? ''}`),
 			deposit: detectDeposit(`${listing.title ?? ''}\n${listing.description ?? ''}`),
 			images: [...listing_image].sort((a, b) => a.position - b.position).map((i) => i.url)

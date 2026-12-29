@@ -11,6 +11,13 @@ När du lägger till foto i underlaget väljer du nu först om det ska vara ett 
 Valet finns under Ekonomi > Ansökan > Lägg till foto och ersätter rutan "Fotot visar oss båda". Båda sorterna sparas, så ni kan byta fram och tillbaka. När ni har ändrat något står det också om ändringen syns på länkar ni redan har skapat.
 
 Spec: 7.5. Page: /finances/summary.
+## 2026-12-29 — Added — Planlösningar och fler bilder
+
+Nu ser ni bostadens planlösning i appen när annonsen har en, och fler bilder inifrån.
+
+Ritningen ligger sist bland bilderna och under raden Planlösning på bostadens sida. Är den en PDF öppnas den i ett eget fönster. Planlösningar kommer från Qasa, MKB och Simrishamns Bostäder. Från MKB och HKM hämtas nu alla bilder, inte bara de första. Bostäder ni redan har i flödet fylls på under de närmaste timmarna.
+
+Spec: 5, 7.2. Page: /.
 
 ## 2026-12-29 — Added — Ett foto på er båda
 
