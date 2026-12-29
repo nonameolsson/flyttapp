@@ -531,6 +531,16 @@ The search ends with a signed contract, but the work does not: notice on the old
 - Queue landlords and Qasa ask the member to sign in first; what the shortcut can do there is not tried.
 - ⏭️ Later: the same on Android and on a computer.
 
+### 7.21 Does our furniture fit?
+
+- ✅ Decided (2026-12-29): the household saves its **furniture** once (a name, width and depth) and moves it around on a home's floor plan (7.2), drawn to the plan's own scale. It is opened from the floor plan on the listing page.
+- 🟡 Default: a member **sets the scale**: they lay a line along something they know the length of, best the drawing's own scale bar, and write how long it is. The page then says how wide the whole picture would be, so a mistake shows. The scale can be corrected later. The app does not read the drawing itself.
+- 🟡 Default: the app **never says that something fits**. It does not know where walls and doors are; pieces are see-through, so a member sees what they stand on, and the page asks them to measure at the viewing.
+- 🟡 Default: furniture, scales and places are shared by the household, and each move saves itself. A move that does not arrive is sent again, and the page says so meanwhile. Two members moving the same piece: the last one counts. Removing a piece takes it off every home's plan.
+- 🟡 Default: pieces are rectangles seen from above, turned in steps of 90° or 15°, at most 60 per household. They can be dragged or moved with the arrow keys, and the drawing can be shown at twice the size.
+- Only drawings that are pictures and seen straight from above can be used, not a PDF or a tilted 3D picture.
+- ⏭️ Later: plans that are PDFs; AI that suggests the scale (16 real plans were tried on 2026-12-29: most could be measured, tilted ones not); a 3D view.
+
 ## 8. Data model (outline)
 
 | Entity | Key fields |
@@ -545,6 +555,9 @@ The search ends with a signed contract, but the work does not: notice on the old
 | `listing_change_notice` | change_id, user_id, created_at, sent_at |
 | `listing_image` | listing_id, url, position |
 | `listing_status` | listing_id, household_id, status, viewing_at (viewing booked), answer_by (offered: the last day to answer), changed_by, changed_at, queue_place_of, queue_place_both |
+| `furniture` | household_id, name, width_cm, depth_cm, created_at (7.21) |
+| `plan_scale` | listing_id, plan_url, household_id, ax, ay, bx, by (the ends of a line, as shares of the drawing), length_cm, updated_at (7.21) |
+| `furniture_place` | listing_id, plan_url, furniture_id, household_id, x, y (the middle, as shares of the drawing), turn, updated_at (7.21) |
 | `listing_note` | listing_id, author_id, body, created_at, written_by_app (a sent message or a landlord's reply: not told to the other member) |
 | `note_notice` | note_id, user_id, created_at; a note waiting to be told to the other member, deleted once it is (7.4) |
 | `listing_rating` | listing_id, household_id, user_id, overall, light, layout, condition, kitchen_bath, noise, neighbourhood, outdoor, storage (each 1–5 or null), comment, updated_at. Each member reads only their own row; `listing_ratings()` adds the other's once the caller has rated. |

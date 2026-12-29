@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-29 — Added — Passar våra möbler?
+
+Nu kan ni ställa ut era egna möbler på en bostads planlösning och se om de får plats.
+
+Öppna raden Planlösning på bostadens sida och välj Passar våra möbler? Första gången visar ni hur stor ritningen är: dra en linje längs skalan och skriv hur lång den är. Möblerna sparas en gång och går att prova i alla bostäder. Det fungerar på ritningar som är bilder, inte på PDF:er.
+
+Spec: 7.21. Page: /.
+
 ## 2026-12-29 — Improved — Välj först: ett foto på er båda eller ett var
 
 När du lägger till foto i underlaget väljer du nu först om det ska vara ett foto på er båda eller ett var.

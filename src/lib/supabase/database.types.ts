@@ -1120,6 +1120,104 @@ export type Database = {
 					}
 				];
 			};
+			furniture: {
+				Row: {
+					id: string;
+					household_id: string;
+					name: string;
+					width_cm: number;
+					depth_cm: number;
+					created_at: string;
+				};
+				Insert: {
+					name: string;
+					width_cm: number;
+					depth_cm: number;
+				};
+				Update: {
+					name?: string;
+					width_cm?: number;
+					depth_cm?: number;
+				};
+				Relationships: [];
+			};
+			plan_scale: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					ax: number;
+					ay: number;
+					bx: number;
+					by: number;
+					length_cm: number;
+					updated_at: string;
+				};
+				Insert: {
+					listing_id: string;
+					plan_url: string;
+					ax: number;
+					ay: number;
+					bx: number;
+					by: number;
+					length_cm: number;
+				};
+				Update: {
+					listing_id?: string;
+					plan_url?: string;
+					ax?: number;
+					ay?: number;
+					bx?: number;
+					by?: number;
+					length_cm?: number;
+				};
+				Relationships: [
+					{
+						foreignKeyName: 'plan_scale_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			furniture_place: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					furniture_id: string;
+					x: number;
+					y: number;
+					turn: number;
+					updated_at: string;
+				};
+				Insert: {
+					listing_id: string;
+					plan_url: string;
+					furniture_id: string;
+					x: number;
+					y: number;
+					turn: number;
+				};
+				Update: {
+					listing_id?: string;
+					plan_url?: string;
+					furniture_id?: string;
+					x?: number;
+					y?: number;
+					turn?: number;
+				};
+				Relationships: [
+					{
+						foreignKeyName: 'furniture_place_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
 			viewing_check: {
 				Row: {
 					listing_id: string;

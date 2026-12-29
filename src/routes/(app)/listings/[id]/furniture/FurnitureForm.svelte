@@ -1,0 +1,131 @@
+<script lang="ts">
+	import { enhance, type SubmitFunction } from '$app/forms';
+	import { MAX_FURNITURE_NAME, type Furniture, type FurnitureErrors } from '#lib/furniture.ts';
+	import { m } from '#lib/paraglide/messages.js';
+
+	/** Adds a piece of furniture, or changes one (spec 7.21). */
+	let {
+		piece = null,
+		values = null,
+		errors = {},
+		submit
+	}: {
+		piece?: Furniture | null;
+		/** What was typed when the form came back with errors. */
+		values?: { name: string; width: string; depth: string } | null;
+		errors?: FurnitureErrors;
+		submit: SubmitFunction;
+	} = $props();
+
+	/** Usual sizes to start from; the member changes what differs. */
+	const COMMON: { name: () => string; width: number; depth: number }[] = [
+		{ name: m.furniture_bed_single, width: 90, depth: 200 },
+		{ name: m.furniture_bed_medium, width: 140, depth: 200 },
+		{ name: m.furniture_bed_double, width: 180, depth: 200 },
+		{ name: m.furniture_sofa, width: 220, depth: 95 },
+		{ name: m.furniture_armchair, width: 80, depth: 85 },
+		{ name: m.furniture_table_small, width: 120, depth: 80 },
+		{ name: m.furniture_table_large, width: 180, depth: 90 },
+		{ name: m.furniture_chair, width: 45, depth: 50 },
+		{ name: m.furniture_coffee_table, width: 110, depth: 60 },
+		{ name: m.furniture_desk, width: 120, depth: 70 },
+		{ name: m.furniture_bookcase, width: 80, depth: 30 },
+		{ name: m.furniture_wardrobe, width: 100, depth: 60 },
+		{ name: m.furniture_tv_bench, width: 160, depth: 40 }
+	];
+
+	const key = $derived(piece?.id ?? 'new');
+	// The form starts from the piece, or from what came back, and is then the member's.
+	// svelte-ignore state_referenced_locally
+	let name = $state(values?.name ?? piece?.name ?? '');
+	// svelte-ignore state_referenced_locally
+	let width = $state(values?.width ?? piece?.width_cm.toString() ?? '');
+	// svelte-ignore state_referenced_locally
+	let depth = $state(values?.depth ?? piece?.depth_cm.toString() ?? '');
+
+	function startFrom(event: Event & { currentTarget: HTMLSelectElement }) {
+		const common = COMMON[Number(event.currentTarget.value)];
+		if (event.currentTarget.value === '' || !common) return;
+		name = common.name();
+		width = String(common.width);
+		depth = String(common.depth);
+	}
+</script>
+
+<form method="POST" action={piece ? '?/save' : '?/add'} use:enhance={submit}>
+	{#if piece}
+		<input type="hidden" name="id" value={piece.id} />
+	{:else}
+		<label>
+			{m.furniture_common()}
+			<select onchange={startFrom}>
+				<option value="">{m.furniture_common_none()}</option>
+				{#each COMMON as common, i (i)}
+					<option value={i}>{common.name()}, {common.width} × {common.depth} cm</option>
+				{/each}
+			</select>
+		</label>
+	{/if}
+	<label>
+		{m.furniture_name()}
+		<input
+			name="name"
+			bind:value={name}
+			maxlength={MAX_FURNITURE_NAME}
+			autocomplete="off"
+			required
+			aria-invalid={errors.name ? true : undefined}
+			aria-describedby={errors.name ? `furniture-name-error-${key}` : undefined}
+		/>
+	</label>
+	{#if errors.name}
+		<p class="error" role="alert" id="furniture-name-error-{key}">{m.furniture_name_error()}</p>
+	{/if}
+	<div class="sizes">
+		<label>
+			{m.furniture_width()}
+			<input
+				name="width"
+				bind:value={width}
+				inputmode="decimal"
+				autocomplete="off"
+				required
+				aria-invalid={errors.width ? true : undefined}
+				aria-describedby={errors.width || errors.depth ? `furniture-size-error-${key}` : undefined}
+			/>
+		</label>
+		<label>
+			{m.furniture_depth()}
+			<input
+				name="depth"
+				bind:value={depth}
+				inputmode="decimal"
+				autocomplete="off"
+				required
+				aria-invalid={errors.depth ? true : undefined}
+				aria-describedby={errors.width || errors.depth ? `furniture-size-error-${key}` : undefined}
+			/>
+		</label>
+	</div>
+	{#if errors.width || errors.depth}
+		<p class="error" role="alert" id="furniture-size-error-{key}">{m.furniture_size_error()}</p>
+	{/if}
+	<button type="submit">{piece ? m.furniture_save() : m.furniture_add()}</button>
+</form>
+
+<style>
+	form {
+		max-width: 28rem;
+		margin-bottom: 0;
+	}
+
+	.sizes {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+		gap: 0.75rem;
+	}
+
+	p {
+		margin: 0;
+	}
+</style>
