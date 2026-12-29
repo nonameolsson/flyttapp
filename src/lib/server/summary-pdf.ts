@@ -327,6 +327,9 @@ export async function loadFonts(pdf: PDFDocument): Promise<Fonts> {
 /** The largest a member's photo is drawn, in points. */
 const PHOTO = { width: 96, height: 120 };
 
+/** One photo of both members, which is often wider than it is high. */
+const PHOTO_OF_BOTH = { width: 200, height: 150 };
+
 /** Null when the file cannot be read: the summary is worth more than its photo. */
 async function embedPhoto(pdf: PDFDocument, src: string): Promise<PDFImage | null> {
 	try {
@@ -366,6 +369,17 @@ export async function summaryPdf(
 	if (doc.intro) {
 		w.heading(doc.introHeading);
 		w.paragraph(doc.intro);
+		w.y -= 4;
+	}
+
+	const both = doc.photo && (await embedPhoto(pdf, doc.photo.src));
+	if (both) {
+		const size = both.scaleToFit(PHOTO_OF_BOTH.width, PHOTO_OF_BOTH.height);
+		w.room(size.height + 36);
+		w.y -= 6;
+		w.page.drawImage(both, { x: MARGIN, y: w.y - size.height, ...size });
+		w.y -= size.height + 5;
+		if (doc.photo?.caption) w.paragraph(doc.photo.caption, { size: 9.5, color: SLATE });
 		w.y -= 4;
 	}
 

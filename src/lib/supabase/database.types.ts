@@ -201,6 +201,8 @@ export type SummaryPayload = {
 	fields: SummaryField[];
 	household?: string;
 	introduction?: string;
+	/** One photo of both members (the `photo` group), base64; the members then have none. */
+	photo?: string;
 	combined_income?: number;
 	rent_sek?: number;
 	rent_to_income?: number;
@@ -1459,10 +1461,10 @@ export type Database = {
 				Relationships: [];
 			};
 			member_photo: {
-				/** `photo` is a small JPEG as base64. */
-				Row: { user_id: string; household_id: string; photo: string };
+				/** `photo` is a small JPEG as base64; `of_both`: it shows both members. */
+				Row: { user_id: string; household_id: string; photo: string; of_both: boolean };
 				Insert: { user_id: string; photo: string };
-				Update: { photo?: string };
+				Update: { photo?: string; of_both?: boolean };
 				Relationships: [];
 			};
 			application_check: {

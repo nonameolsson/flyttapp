@@ -208,6 +208,25 @@ describe('member photos', () => {
 		expect(doc.members[1].photo).toBeNull();
 	});
 
+	it('shows a photo of both once, with both names', () => {
+		const doc = buildSummary(
+			{ fields: ['names', 'photo'], photo, members: [{ name: 'Alex' }, { name: 'Sam' }] },
+			{ locale: 'sv' }
+		);
+		expect(doc.photo).toEqual({
+			src: 'data:image/jpeg;base64,/9j/4AAQ',
+			alt: 'Foto på Alex och Sam',
+			caption: 'Alex och Sam'
+		});
+		expect(doc.members.map((member) => member.photo)).toEqual([null, null]);
+	});
+
+	it('leaves out the names of a photo of both when they are not chosen', () => {
+		const doc = buildSummary({ fields: ['photo'], photo, members: [{}, {}] }, { locale: 'en' });
+		expect(doc.empty).toBe(false);
+		expect(doc.photo).toMatchObject({ alt: 'Photo of the applicants', caption: null });
+	});
+
 	it('keeps a member with nothing but a photo', () => {
 		const doc = buildSummary({ fields: ['photo'], members: [{ photo }, {}] }, { locale: 'en' });
 		expect(doc.empty).toBe(false);

@@ -35,6 +35,8 @@ export type SummaryDoc = {
 	facts: SummaryRow[];
 	/** "Income is 3.6 times the rent." */
 	ratioNote: string | null;
+	/** One photo of both members, in place of one each; the caption is their names. */
+	photo: (SummaryPhoto & { caption: string | null }) | null;
 	members: SummaryMemberDoc[];
 	/** "Sent separately": the documents marked ready, names and dates only. */
 	documents: { heading: string; lede: string; lines: string[] } | null;
@@ -71,6 +73,11 @@ export function applicationItemLabel(item: ApplicationItem, locale: Language): s
 /** A member's stored photo as the address of a picture. */
 export function photoSrc(base64: string): string {
 	return `data:image/jpeg;base64,${base64}`;
+}
+
+/** "Alex och Sam", the names of those in one photo. */
+export function joinNames(names: string[], locale: Language): string {
+	return new Intl.ListFormat(intlLocale(locale)).format(names);
 }
 
 /** A summary field group's name, as the summary page and the message composer offer it. */
@@ -370,6 +377,18 @@ export function buildSummary(
 		.filter((member) => member.named || member.photo || member.rows.length > 0)
 		.map(({ name, photo, rows }) => ({ name, photo, rows }));
 
+	const names = payload.members.flatMap((member) => member.name ?? []);
+	// Named only when everyone in it can be.
+	const caption =
+		names.length > 0 && names.length === payload.members.length ? joinNames(names, locale) : null;
+	const photo = payload.photo
+		? {
+				src: photoSrc(payload.photo),
+				alt: caption ? m.summary_photo_alt({ name: caption }, o) : m.summary_photo_alt_both({}, o),
+				caption
+			}
+		: null;
+
 	const intro = payload.introduction ?? null;
 	const lines = documentLines(payload, locale);
 	const documents =
@@ -390,9 +409,15 @@ export function buildSummary(
 		intro,
 		facts,
 		ratioNote,
+		photo,
 		members,
 		documents,
 		footer: m.summary_footer({}, o),
-		empty: facts.length === 0 && members.length === 0 && intro === null && documents === null
+		empty:
+			facts.length === 0 &&
+			members.length === 0 &&
+			photo === null &&
+			intro === null &&
+			documents === null
 	};
 }

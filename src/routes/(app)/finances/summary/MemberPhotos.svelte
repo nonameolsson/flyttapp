@@ -3,19 +3,22 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import { memberPhoto } from '#lib/finance/photo.ts';
+	import { joinNames } from '#lib/finance/summary.ts';
 	import { confirmed, refocus, saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 
 	/**
 	 * A photo of each member for landlords (spec 7.5), folded beside the
-	 * introduction. The file is made small in the browser before it is sent.
+	 * introduction, or one photo that shows both. The file is made small in the
+	 * browser before it is sent.
 	 */
 	let {
 		photos,
 		shown,
 		withPhoto
 	}: {
-		photos: { id: string; name: string; src: string | null }[];
+		photos: { id: string; name: string; src: string | null; ofBoth: boolean }[];
 		/** Whether photos are among the parts chosen for the summary. */
 		shown: boolean;
 		/** This page's address with photos chosen as well. */
@@ -23,17 +26,37 @@
 	} = $props();
 
 	let any = $derived(photos.some((photo) => photo.src !== null));
+	/** The photo that shows both, which stands in for each member's own. */
+	let both = $derived(photos.find((photo) => photo.ofBoth && photo.src !== null));
+	let everyone = $derived(
+		joinNames(
+			photos.map((photo) => photo.name),
+			getLocale()
+		)
+	);
+	let rows = $derived(
+		photos
+			// Someone without a photo of their own is in the one of both.
+			.filter((photo) => !both || photo.src !== null)
+			.map((photo) => ({
+				...photo,
+				of: photo === both ? everyone : photo.name,
+				unused: both !== undefined && photo !== both
+			}))
+	);
 	/** The member whose photo is being read, sent or removed. */
 	let busy = $state<string | null>(null);
 	let answer = $state<{
 		id: string;
-		kind: 'saved' | 'removed' | 'unreadable' | 'failed';
+		kind: 'saved' | 'removed' | 'both' | 'single' | 'unreadable' | 'failed';
 	} | null>(null);
 	let ready: Blob | null = null;
 
 	const answerText = {
 		saved: m.summary_photo_saved,
 		removed: m.summary_photo_removed,
+		both: m.summary_photo_both_saved,
+		single: m.summary_photo_single_saved,
 		unreadable: m.summary_photo_unreadable,
 		failed: m.summary_photo_failed
 	};
@@ -59,8 +82,9 @@
 		answer = { id, kind: 'unreadable' };
 	}
 
-	function saving(id: string, done: 'saved' | 'removed'): SubmitFunction {
-		return ({ formData, submitter, cancel }) => {
+	function saving(id: string, done: 'saved' | 'removed' | 'both'): SubmitFunction {
+		return ({ formData, formElement, submitter, cancel }) => {
+			const kind = done === 'both' && !formData.has('of_both') ? 'single' : done;
 			if (done === 'saved') {
 				if (!ready) return cancel();
 				formData.set('photo', ready, 'photo.jpg');
@@ -71,14 +95,20 @@
 			saveFailure.clear();
 			return async ({ result, update }) => {
 				// Without an answer the page stays: `update()` would show the error page.
-				if (result.type !== 'error') await update({ navigate: false });
+				if (result.type !== 'error') {
+					await update({ navigate: false, reset: false });
+				}
 				// A photo just added is meant to be seen.
 				if (result.type === 'success' && done === 'saved' && !shown) await showInSummary();
+				// The box says what is saved, not what was tried.
+				if (result.type !== 'success' && done === 'both') formElement.reset();
 				busy = null;
-				answer = { id, kind: result.type === 'success' ? done : 'failed' };
+				answer = { id, kind: result.type === 'success' ? kind : 'failed' };
 				await tick();
 				void refocus(() =>
-					submitter?.isConnected ? submitter : document.getElementById(`photo-${id}`)
+					submitter?.isConnected
+						? submitter
+						: document.getElementById(done === 'both' ? `photo-both-${id}` : `photo-${id}`)
 				);
 			};
 		};
@@ -87,12 +117,15 @@
 
 <details class="card choices" id="photo">
 	<summary>{any ? m.summary_photo_change_title() : m.summary_photo_add_title()}</summary>
-	<p class="muted small" id="photo-hint">{m.summary_photo_hint()}</p>
+	<p class="muted small" id="photo-hint">
+		{m.summary_photo_hint()}
+		{#if photos.length > 1}{m.summary_photo_hint_both()}{/if}
+	</p>
 	<ul>
-		{#each photos as photo (photo.id)}
+		{#each rows as photo (photo.id)}
 			<li>
 				{#if photo.src}
-					<img src={photo.src} alt={m.summary_photo_alt({ name: photo.name })} />
+					<img src={photo.src} alt={m.summary_photo_alt({ name: photo.of })} />
 				{:else}
 					<span class="none" aria-hidden="true">
 						<svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor">
@@ -102,8 +135,9 @@
 					</span>
 				{/if}
 				<div class="member">
-					<p class="name" id="photo-name-{photo.id}">{photo.name}</p>
+					<p class="name" id="photo-name-{photo.id}">{photo.of}</p>
 					{#if !photo.src}<p class="muted small">{m.summary_photo_none()}</p>{/if}
+					{#if photo.unused}<p class="muted small">{m.summary_photo_unused()}</p>{/if}
 					<div class="buttons">
 						<form
 							method="POST"
@@ -140,7 +174,7 @@
 								method="POST"
 								action="?/removePhoto"
 								use:enhance={confirmed(
-									() => m.summary_photo_remove_confirm({ name: photo.name }),
+									() => m.summary_photo_remove_confirm({ name: photo.of }),
 									saving(photo.id, 'removed')
 								)}
 							>
@@ -156,6 +190,24 @@
 							</form>
 						{/if}
 					</div>
+					{#if photo.src && !photo.unused && photos.length > 1}
+						<form method="POST" action="?/photoOfBoth" use:enhance={saving(photo.id, 'both')}>
+							<input type="hidden" name="member" value={photo.id} />
+							<label class="both">
+								<input
+									type="checkbox"
+									name="of_both"
+									id="photo-both-{photo.id}"
+									checked={photo.ofBoth}
+									defaultChecked={photo.ofBoth}
+									aria-describedby="photo-name-{photo.id}"
+									onclick={(event) => busy !== null && event.preventDefault()}
+									onchange={(event) => event.currentTarget.form?.requestSubmit()}
+								/>
+								{m.summary_photo_both()}
+							</label>
+						</form>
+					{/if}
 					<p
 						class="small answer"
 						class:error={answer?.id === photo.id &&
@@ -249,6 +301,14 @@
 
 	.buttons form {
 		margin: 0;
+	}
+
+	.both {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-height: 2.75rem;
+		cursor: pointer;
 	}
 
 	button {

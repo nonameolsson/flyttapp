@@ -85,10 +85,56 @@ select test.assert(
 );
 select public.export_my_data()::jsonb as gus \gset
 select test.assert(
-	(:'gus'::jsonb) -> 'member_photo' = '{"photo": "/9j/GUS1"}'
+	(:'gus'::jsonb) -> 'member_photo' = '{"photo": "/9j/GUS1", "of_both": false}'
 		and (:'gus'::jsonb)::text not like '%FIA1%',
 	'the export holds the member''s own photo only'
 );
+
+-- One photo for both: Fia's shows them both, so Gus's own is not shown.
+select test.assert_raises(
+	$$update public.member_photo set of_both = true$$, 'member_photo_of_both_idx', 'one photo of both at most'
+);
+update public.member_photo set of_both = true
+	where user_id = '00000000-0000-0000-0000-0000000f0701';
+select test.assert(
+	public.preview_summary(array['photo'])
+		= '{"fields": ["photo"], "photo": "/9j/FIA1", "members": [{}, {}]}',
+	'the summary has the photo of both once, and no other'
+);
+select test.assert(
+	public.preview_summary(array['names'])::text not like '%/9j/%',
+	'and not when photos are not chosen'
+);
+select test.assert(
+	public.shared_summary(:'newtoken') ->> 'photo' = '/9j/FIA1', 'a link shows it too'
+);
+update public.member_photo set of_both = false;
+select test.assert(
+	public.preview_summary(array['photo']) -> 'members'
+		= '[{"photo": "/9j/FIA1"}, {"photo": "/9j/GUS1"}]',
+	'each has their own again when the mark is removed'
+);
+
+-- Whoever leaves is not left behind in the photo of both, whoever's it is.
+begin;
+update public.member_photo set of_both = true
+	where user_id = '00000000-0000-0000-0000-0000000f0701';
+select test.assert(public.leave_household() = 'left', 'Gus leaves');
+reset role;
+select test.assert(
+	(select count(*) from public.member_photo) = 0, 'the photo of both goes when one leaves'
+);
+rollback;
+begin;
+update public.member_photo set of_both = true
+	where user_id = '00000000-0000-0000-0000-0000000f0701';
+reset role;
+delete from auth.users where id = '00000000-0000-0000-0000-0000000f0702';
+select test.assert(
+	(select count(*) from public.member_photo) = 0, 'and when an account is deleted'
+);
+rollback;
+set role authenticated;
 
 -- A member who leaves takes the photo along.
 select test.assert(public.leave_household() = 'left', 'Gus leaves');
