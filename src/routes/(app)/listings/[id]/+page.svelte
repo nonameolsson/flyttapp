@@ -3261,6 +3261,19 @@
 							{/each}
 						</ul>
 					{/if}
+					<!-- Spec 7.21. -->
+					{#if drawings.length > 0}
+						<p>
+							<a
+								class="button secondary"
+								href={resolve('/(app)/listings/[id]/furniture', { id: listing.id })}
+							>
+								{m.fit_title()}
+							</a>
+						</p>
+					{:else}
+						<p class="muted small">{m.fit_link_pdf()}</p>
+					{/if}
 					<p class="muted small">{m.floor_plan_note()}</p>
 					<details class="plan-letters">
 						<summary>{m.floor_plan_letters_title()}</summary>

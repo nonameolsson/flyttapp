@@ -1,0 +1,142 @@
+import { error, fail } from '@sveltejs/kit';
+import { formText } from '#lib/form.ts';
+import { parseFurnitureForm, parseScaleForm } from '#lib/furniture.ts';
+import { floorPlansOf } from '#lib/listings/floor-plans.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+/**
+ * "Does our furniture fit?" (spec 7.21): the household's furniture on a home's
+ * floor plan. Row-level security limits every query to the household. Moves
+ * are saved by `+server.ts`, one at a time.
+ */
+export const load: PageServerLoad = async ({ locals, params, url }) => {
+	const [listing, furniture, scales, places] = await Promise.all([
+		locals.supabase
+			.from('listing')
+			.select('id, title, address, type, listing_source (floor_plans:raw_payload->floorPlans)')
+			.eq('id', params.id)
+			.maybeSingle(),
+		locals.supabase
+			.from('furniture')
+			.select('id, name, width_cm, depth_cm')
+			.order('created_at')
+			.order('id'),
+		locals.supabase
+			.from('plan_scale')
+			.select('plan_url, ax, ay, bx, by, length_cm')
+			.eq('listing_id', params.id),
+		locals.supabase
+			.from('furniture_place')
+			.select('plan_url, furniture_id, x, y, turn')
+			.eq('listing_id', params.id)
+	]);
+	// An invalid id is not a server error.
+	if (listing.error?.code === '22P02') error(404, 'Not found');
+	const failed = listing.error ?? furniture.error ?? scales.error ?? places.error;
+	if (failed) {
+		console.error('Loading furniture on a floor plan failed', failed.message);
+		error(500, 'The floor plan could not be loaded');
+	}
+	if (!listing.data) error(404, 'Not found');
+
+	const { listing_source, ...home } = listing.data;
+	const plans = floorPlansOf(listing_source)
+		.filter((plan) => plan.kind === 'image')
+		.map((plan) => plan.url);
+	const wanted = Number(url.searchParams.get('plan') ?? 1) - 1;
+	const open = plans[wanted] ? wanted : 0;
+	const plan = plans[open] ?? null;
+	return {
+		listing: home,
+		plans,
+		open,
+		furniture: furniture.data ?? [],
+		scale: scales.data?.find((scale) => scale.plan_url === plan) ?? null,
+		places: (places.data ?? []).filter((place) => place.plan_url === plan)
+	};
+};
+
+function typedValues(form: FormData) {
+	return {
+		name: formText(form, 'name'),
+		width: formText(form, 'width'),
+		depth: formText(form, 'depth')
+	};
+}
+
+export const actions: Actions = {
+	/** How long the member's line is; everything on the plan follows from it. */
+	scale: async ({ request, locals, params }) => {
+		const form = await request.formData();
+		const plan = formText(form, 'plan');
+		const parsed = parseScaleForm(form);
+		if (!parsed.ok || !plan) {
+			return fail(400, { scaleProblem: parsed.ok ? ('line' as const) : parsed.problem });
+		}
+		const { error: saveError } = await locals.supabase
+			.from('plan_scale')
+			.upsert({ listing_id: params.id, plan_url: plan, ...parsed.value });
+		if (saveError) {
+			console.error('Saving a floor plan scale failed', saveError.code, saveError.message);
+			return fail(500, { scaleProblem: 'failed' as const });
+		}
+		return { scaled: true };
+	},
+
+	add: async ({ request, locals }) => {
+		const form = await request.formData();
+		const parsed = parseFurnitureForm(form);
+		if (!parsed.ok) {
+			return fail(400, { id: 'new', errors: parsed.errors, values: typedValues(form) });
+		}
+		const { data, error: saveError } = await locals.supabase
+			.from('furniture')
+			.insert(parsed.value)
+			.select('id')
+			.single();
+		if (saveError) {
+			const full = saveError.message === 'too_much_furniture';
+			if (!full) console.error('Adding furniture failed', saveError.code, saveError.message);
+			return fail(full ? 400 : 500, {
+				id: 'new',
+				saveError: full ? ('full' as const) : ('failed' as const),
+				values: typedValues(form)
+			});
+		}
+		return { added: { id: data.id, name: parsed.value.name } };
+	},
+
+	save: async ({ request, locals }) => {
+		const form = await request.formData();
+		const id = formText(form, 'id');
+		const parsed = parseFurnitureForm(form);
+		if (!parsed.ok) return fail(400, { id, errors: parsed.errors, values: typedValues(form) });
+		const { data, error: saveError } = await locals.supabase
+			.from('furniture')
+			.update(parsed.value)
+			.eq('id', id)
+			.select('id');
+		if (saveError || data.length === 0) {
+			if (saveError) console.error('Changing furniture failed', saveError.code, saveError.message);
+			return fail(saveError ? 500 : 404, {
+				id,
+				saveError: 'failed' as const,
+				values: typedValues(form)
+			});
+		}
+		return { saved: id };
+	},
+
+	/** Gone from every home's plan too. */
+	remove: async ({ request, locals }) => {
+		const { error: removeError } = await locals.supabase
+			.from('furniture')
+			.delete()
+			.eq('id', formText(await request.formData(), 'id'));
+		if (removeError) {
+			console.error('Removing furniture failed', removeError.code, removeError.message);
+			return fail(500, { actionError: true });
+		}
+		return { removed: true };
+	}
+};

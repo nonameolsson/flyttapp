@@ -595,6 +595,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   shared by `/listings/new` and `/listings/[id]/edit` ("Ändra uppgifter", only homes with
   `created_by`; a fetched home is its source's). A new field goes there, in `form.ts`
   (`parseListingForm()` and `listingFormValues()`) and in the edit page's `select`.
+- `src/lib/furniture.ts`: "Does our furniture fit?" (spec 7.21): the scale a member
+  sets with a line (`drawingWidthCm()`), positions as shares of the drawing, the
+  forms. The page is `src/routes/(app)/listings/[id]/furniture/`: `PlanBoard.svelte`
+  is the drawing with what is dragged on it, `place-sync.svelte.ts` sends each move
+  to `+server.ts` and tries again. A plan is known by its address in the ad.
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
   .ics) and display labels.
