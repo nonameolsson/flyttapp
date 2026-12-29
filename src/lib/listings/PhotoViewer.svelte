@@ -42,6 +42,7 @@
 
 	let {
 		images,
+		drawings = [],
 		ids,
 		title,
 		small,
@@ -49,6 +50,8 @@
 		context
 	}: {
 		images: string[];
+		/** The images that are floor plans, shown on white. */
+		drawings?: string[];
 		/**
 		 * One per photo, for a list that can change while the viewer is open:
 		 * it then stays on the photo shown, and closes when that one is gone.
@@ -761,7 +764,10 @@
 					{:else}
 						<img
 							src={shownImage(i)}
-							alt={m.listing_photo_alt({ n: i + 1, total: images.length, title })}
+							alt={drawings.includes(image)
+								? m.floor_plan_alt({ title })
+								: m.listing_photo_alt({ n: i + 1, total: images.length, title })}
+							class:drawing={drawings.includes(image)}
 							loading={Math.abs(i - index) <= 1 ? 'eager' : 'lazy'}
 							decoding="async"
 							referrerpolicy="no-referrer"
@@ -1101,6 +1107,11 @@
 		max-height: 100%;
 		object-fit: contain;
 		border-radius: var(--radius);
+	}
+
+	/* Black lines on nothing, in some of them. */
+	.slide img.drawing {
+		background-color: #fff;
 	}
 
 	/* The small picture, at the size the photo itself will have. */

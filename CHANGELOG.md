@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-29 — Added — Planlösningar och fler bilder
+
+Nu ser ni bostadens planlösning i appen när annonsen har en, och fler bilder inifrån.
+
+Ritningen ligger sist bland bilderna och under raden Planlösning på bostadens sida. Är den en PDF öppnas den i ett eget fönster. Planlösningar kommer från Qasa, MKB och Simrishamns Bostäder. Från MKB och HKM hämtas nu alla bilder, inte bara de första. Bostäder ni redan har i flödet fylls på under de närmaste timmarna.
+
+Spec: 5, 7.2. Page: /.
+
 ## 2026-12-29 — Added — Ett foto på er båda
 
 Är ni båda på samma bild räcker det nu med ett foto i underlaget.

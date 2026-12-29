@@ -160,6 +160,7 @@
 	// from one home to the next.
 	let folds = $state({
 		questions: false,
+		plan: false,
 		facts: false,
 		text: false,
 		map: false,
@@ -446,6 +447,13 @@
 		if (photo.matches(':focus-visible'))
 			photo.scrollIntoView({ block: 'nearest', inline: 'start' });
 	}
+
+	// The drawings come after the photos, in the strip and at full size.
+	let drawings = $derived(
+		listing.floorPlans.filter((plan) => plan.kind === 'image').map((plan) => plan.url)
+	);
+	let planFiles = $derived(listing.floorPlans.filter((plan) => plan.kind === 'pdf'));
+	let pictures = $derived([...listing.images, ...drawings]);
 
 	function openPhotos(at: number) {
 		photosOpen = true;
@@ -2352,18 +2360,23 @@
 		</section>
 	{/if}
 
-	{#if listing.images.length > 0}
+	{#if pictures.length > 0}
 		<div class="gallery" bind:this={gallery}>
-			{#each listing.images as image, i (i)}
+			{#each pictures as image, i (i)}
+				{@const drawing = i >= listing.images.length}
 				<button
 					type="button"
-					class="photo"
-					aria-label={m.listing_photo_open({ n: i + 1, total: listing.images.length })}
+					class={['photo', { drawing }]}
+					aria-label={drawing
+						? m.floor_plan_open()
+						: m.listing_photo_open({ n: i + 1, total: pictures.length })}
 					onclick={() => openPhotos(i)}
 					onfocus={wholePhoto}
 				>
 					<ListingPhoto src={image} first={i === 0} />
-					{#if i === 0}
+					{#if drawing}
+						<span class="photo-count" aria-hidden="true">{m.floor_plan_title()}</span>
+					{:else if i === 0}
 						<!-- A paper tag: how many photos, and that they open. -->
 						<span class="photo-count" aria-hidden="true">
 							<span class="photo-count-n">{listing.images.length}</span>
@@ -2378,7 +2391,8 @@
 		</div>
 		<PhotoViewer
 			bind:this={photoViewer}
-			images={listing.images}
+			images={pictures}
+			{drawings}
 			title={listingName(listing)}
 			small={photoInStrip}
 			onclose={returnToPhoto}
@@ -2763,7 +2777,7 @@
 														<button
 															type="button"
 															class="secondary"
-															aria-label={m.listing_photo_open({ n, total: listing.images.length })}
+															aria-label={m.listing_photo_open({ n, total: pictures.length })}
 															onclick={(event) => openPhotoFrom(event, n - 1)}
 														>
 															{n}
@@ -3079,6 +3093,32 @@
 					</p>
 				{/if}
 			</Fold>
+			{#if listing.floorPlans.length > 0}
+				<Fold
+					title={m.floor_plan_title()}
+					answer={drawings.length > 0 ? m.floor_plan_answer() : m.floor_plan_answer_pdf()}
+					bind:open={folds.plan}
+				>
+					{#each drawings as drawing, i (drawing)}
+						<button
+							type="button"
+							class="plan"
+							aria-label={m.floor_plan_open()}
+							onclick={(event) => openPhotoFrom(event, listing.images.length + i)}
+						>
+							<ListingPhoto src={drawing} />
+						</button>
+					{/each}
+					{#each planFiles as plan, i (plan.url)}
+						<p>
+							<a class="tap" href={plan.url} target="_blank" rel="external noreferrer">
+								{planFiles.length > 1 ? m.floor_plan_pdf_n({ n: i + 1 }) : m.floor_plan_pdf()}
+							</a>
+						</p>
+					{/each}
+					<p class="muted small">{m.floor_plan_note()}</p>
+				</Fold>
+			{/if}
 			<Fold
 				title={m.listing_facts_title()}
 				answer={factsText(told)}
@@ -3790,6 +3830,38 @@
 		max-width: 100%;
 		object-fit: cover;
 		border-radius: var(--radius);
+	}
+
+	/* A drawing is shown whole: cut like a photo it would lose rooms. White,
+	   whatever the colour scheme, since some are black lines on nothing. */
+	.gallery .drawing {
+		min-width: 9.75rem;
+		background: #fff;
+	}
+
+	.gallery .drawing :global(img) {
+		width: auto;
+		aspect-ratio: auto;
+		margin-inline: auto;
+		object-fit: contain;
+	}
+
+	.plan {
+		display: block;
+		width: 100%;
+		margin-bottom: 0.75rem;
+		padding: 0.5rem;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: #fff;
+		cursor: zoom-in;
+	}
+
+	.plan :global(img) {
+		display: block;
+		max-width: 100%;
+		max-height: 28rem;
+		margin-inline: auto;
 	}
 
 	.photo-count {

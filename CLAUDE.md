@@ -132,7 +132,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   municipality (`src/lib/rent-scb.ts`, built by `scripts/rents/build-scb.mjs`
   and renewed each October), with no verdict.
 - `src/lib/server/sources/`: one adapter per listing source, mapping into the
-  common listing model; `index.ts` runs them for `/api/fetch-listings` once per
+  common listing model (`home-pages.ts` reads what is only on a home's own page, once per home:
+  floor plans, left as `floorPlans` in the raw record for `src/lib/listings/floor-plans.ts`); `index.ts` runs them for `/api/fetch-listings` once per
   distinct area key and saves each household's share through the
   `ingest_listings()` database function.
 - The tabs are Bostäder (feed, `listings/`, `compare/`), Sökning, Ekonomi and
