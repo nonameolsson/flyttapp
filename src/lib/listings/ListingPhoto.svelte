@@ -7,12 +7,18 @@
 	let {
 		src,
 		first = false,
-		class: className
+		class: className,
+		onshown,
+		onfailed
 	}: {
 		src: string;
 		/** The photo a page opens on: fetched at once, before the others. */
 		first?: boolean;
 		class?: string;
+		/** The photo is there, with its own size. */
+		onshown?: (photo: HTMLImageElement) => void;
+		/** Neither the small rendition nor the saved photo came. */
+		onfailed?: () => void;
 	} = $props();
 
 	/** The address whose small rendition failed. */
@@ -29,5 +35,9 @@
 	fetchpriority={first ? 'high' : undefined}
 	decoding="async"
 	referrerpolicy="no-referrer"
-	onerror={() => (failed = src)}
+	onload={(event) => onshown?.(event.currentTarget as HTMLImageElement)}
+	onerror={() => {
+		if (shown === src) onfailed?.();
+		else failed = src;
+	}}
 />

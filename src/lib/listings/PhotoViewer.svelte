@@ -422,6 +422,15 @@
 		if (opened) preloadNear();
 	});
 
+	/** The photos, without the floor plans after them. */
+	let photoCount = $derived(images.length - drawings.length);
+
+	function drawingName(image: string) {
+		return drawings.length > 1
+			? m.floor_plan_n({ n: drawings.indexOf(image) + 1, total: drawings.length })
+			: m.floor_plan_title();
+	}
+
 	/** Another try at a photo that could not be loaded. */
 	function retry(image: string) {
 		delete failed[image];
@@ -726,7 +735,9 @@
 					{m.listing_photo_count({ n: index + 1, total: images.length })}
 				</span>
 				<span class="visually-hidden">
-					{m.listing_photo_position({ n: index + 1, total: images.length })}
+					{drawings.includes(images[index])
+						? drawingName(images[index])
+						: m.listing_photo_position({ n: index + 1, total: photoCount })}
 				</span>
 			</p>
 		{/if}
@@ -765,8 +776,8 @@
 						<img
 							src={shownImage(i)}
 							alt={drawings.includes(image)
-								? m.floor_plan_alt({ title })
-								: m.listing_photo_alt({ n: i + 1, total: images.length, title })}
+								? `${drawingName(image)}, ${title}`
+								: m.listing_photo_alt({ n: i + 1, total: photoCount, title })}
 							class:drawing={drawings.includes(image)}
 							loading={Math.abs(i - index) <= 1 ? 'eager' : 'lazy'}
 							decoding="async"
@@ -1111,7 +1122,7 @@
 
 	/* Black lines on nothing, in some of them. */
 	.slide img.drawing {
-		background-color: #fff;
+		background-color: var(--color-drawing);
 	}
 
 	/* The small picture, at the size the photo itself will have. */
