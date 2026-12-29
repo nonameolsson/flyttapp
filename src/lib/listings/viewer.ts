@@ -9,6 +9,9 @@ export const TAP_SLOP = 10;
 /** localStorage key: this device has seen the swipe hint. */
 export const SWIPE_HINT_KEY = 'flyttapp.photo-swipe-hint';
 
+/** localStorage key: this device has been told that a drawing can be enlarged. */
+export const ZOOM_HINT_KEY = 'flyttapp.drawing-zoom-hint';
+
 /** A drag is vertical once it has moved past the slop more down than across. */
 export function isVerticalDrag(dx: number, dy: number): boolean {
 	return Math.abs(dy) > TAP_SLOP && Math.abs(dy) > Math.abs(dx);

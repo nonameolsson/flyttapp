@@ -34,6 +34,7 @@
 		isVerticalDrag,
 		releaseSpeed,
 		SWIPE_HINT_KEY,
+		ZOOM_HINT_KEY,
 		TAP_SLOP,
 		traced,
 		wasTap,
@@ -43,6 +44,8 @@
 	let {
 		images,
 		drawings = [],
+		files = [],
+		ondrawing,
 		ids,
 		title,
 		small,
@@ -52,6 +55,10 @@
 		images: string[];
 		/** The images that are floor plans, shown on white. */
 		drawings?: string[];
+		/** Floor plans that open outside the app, each a card after the images. */
+		files?: { url: string; name: string; label: string }[];
+		/** A drawing is here, also when it was not there for the page. */
+		ondrawing?: (image: string, picture: HTMLImageElement) => void;
 		/**
 		 * One per photo, for a list that can change while the viewer is open:
 		 * it then stays on the photo shown, and closes when that one is gone.
@@ -94,6 +101,10 @@
 	const started = new Set<string>();
 
 	let hint = $state(false);
+	/** The first drawing on this device: says that it can be enlarged. */
+	let zoomHint = $state(false);
+	/** The size a drawing came in: it may be shown at up to twice that. */
+	let sizes = $state<Record<string, { ratio: number; width: number }>>({});
 	let drag = $state<{ x: number; y: number; dy: number; vertical: boolean } | null>(null);
 	let settling = $state(false);
 	let fingers = 0;
@@ -137,7 +148,7 @@
 	 * loaded: each lies in the photo's place, at the size the photo will have,
 	 * so nothing is blank on a slow connection and nothing jumps.
 	 */
-	let waiting = $state<Record<string, { ratio: number; picture: string }>>({});
+	let waiting = $state<Record<string, { ratio: number; width: number; picture: string }>>({});
 
 	const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -159,6 +170,7 @@
 			if (!picture?.naturalWidth || ready[image]) return;
 			waiting[image] = {
 				ratio: picture.naturalWidth / picture.naturalHeight,
+				width: picture.naturalWidth,
 				picture: picture.currentSrc
 			};
 		});
@@ -389,7 +401,14 @@
 		settled[image] = true;
 	}
 
-	function onImageLoad(i: number) {
+	function onImageLoad(i: number, picture: HTMLImageElement) {
+		if (drawings.includes(images[i]) && picture.naturalHeight > 0) {
+			sizes[images[i]] = {
+				ratio: picture.naturalWidth / picture.naturalHeight,
+				width: picture.naturalWidth
+			};
+			ondrawing?.(images[i], picture);
+		}
 		if (shownImage(i) === largeImage(images[i], side)) settleSize(images[i]);
 	}
 
@@ -424,6 +443,34 @@
 
 	/** The photos, without the floor plans after them. */
 	let photoCount = $derived(images.length - drawings.length);
+	/** Everything there is to page through. */
+	let total = $derived(images.length + files.length);
+	/** What is shown, when it is not a photo. */
+	let planName = $derived(
+		index >= images.length
+			? files[index - images.length]?.name
+			: drawings.includes(images[index])
+				? drawingName(images[index])
+				: null
+	);
+
+	/** Small letters are why a drawing is opened, so the first one says how to come closer. */
+	const drawingShown = $derived(photosOpen && sizes[images[index]] ? images[index] : null);
+	$effect(() => {
+		if (!drawingShown) return;
+		try {
+			if (localStorage.getItem(ZOOM_HINT_KEY)) return;
+			localStorage.setItem(ZOOM_HINT_KEY, '1');
+		} catch {
+			return;
+		}
+		zoomHint = true;
+		const timer = setTimeout(() => (zoomHint = false), 6000);
+		return () => {
+			clearTimeout(timer);
+			zoomHint = false;
+		};
+	});
 
 	function drawingName(image: string) {
 		return drawings.length > 1
@@ -477,7 +524,7 @@
 		if (!track) return;
 		endFlight();
 		zoom = WHOLE;
-		const next = Math.max(0, Math.min(images.length - 1, to));
+		const next = Math.max(0, Math.min(total - 1, to));
 		// Glide to a neighbour; jump straight to the first or last photo
 		// rather than sweeping past every one in between.
 		const glide = Math.abs(next - index) === 1 && !reduceMotion();
@@ -515,6 +562,7 @@
 		if (!slideImage(index)) return;
 		endFlight();
 		hint = false;
+		zoomHint = false;
 		gliding = !reduceMotion();
 		setZoom(zoomAt(zoom, scale, at));
 	}
@@ -589,7 +637,7 @@
 			ArrowRight: index + 1,
 			ArrowLeft: index - 1,
 			Home: 0,
-			End: images.length - 1
+			End: total - 1
 		}[event.key];
 		if (to === undefined) return;
 		event.preventDefault();
@@ -598,7 +646,7 @@
 
 	/** On a touch screen, the first time on this device: show that the photos swipe. */
 	function showHintOnce() {
-		if (images.length < 2 || reduceMotion()) return;
+		if (total < 2 || reduceMotion()) return;
 		if (!window.matchMedia('(hover: none)').matches) return;
 		try {
 			if (localStorage.getItem(SWIPE_HINT_KEY)) return;
@@ -668,6 +716,7 @@
 		fingers = 0;
 		if (grip) {
 			grip = null;
+			zoomHint = false;
 			// All but whole again is whole.
 			if (zoom.scale < 1.05) zoom = WHOLE;
 			return;
@@ -729,16 +778,18 @@
 >
 	<div class="ground"></div>
 	<div class="bar">
-		{#if images.length > 1}
-			<p class="count" aria-live="polite">
-				<span aria-hidden="true">
-					{m.listing_photo_count({ n: index + 1, total: images.length })}
-				</span>
-				<span class="visually-hidden">
-					{drawings.includes(images[index])
-						? drawingName(images[index])
-						: m.listing_photo_position({ n: index + 1, total: photoCount })}
-				</span>
+		{#if planName || total > 1}
+			<p class="count" class:plan-name={planName} aria-live="polite">
+				{#if planName}
+					{planName}
+				{:else}
+					<span aria-hidden="true">
+						{m.listing_photo_count({ n: index + 1, total: photoCount })}
+					</span>
+					<span class="visually-hidden">
+						{m.listing_photo_position({ n: index + 1, total: photoCount })}
+					</span>
+				{/if}
 			</p>
 		{/if}
 		<button
@@ -759,7 +810,7 @@
 		class:enlarged
 		bind:this={track}
 		onscroll={onScroll}
-		style:--lean={index === images.length - 1 ? '3.5rem' : '-3.5rem'}
+		style:--lean={index === total - 1 ? '3.5rem' : '-3.5rem'}
 		onanimationend={() => (hint = false)}
 		ontransitionend={() => (settling = false)}
 		tabindex="-1"
@@ -769,10 +820,13 @@
 				<div class="slide">
 					{#if failed[image]}
 						<div class="missing">
-							<p role="status">{m.listing_photo_failed()}</p>
+							<p role="status">
+								{drawings.includes(image) ? m.floor_plan_failed() : m.listing_photo_failed()}
+							</p>
 							<button type="button" onclick={() => retry(image)}>{m.error_retry()}</button>
 						</div>
 					{:else}
+						{@const size = waiting[image] ?? sizes[image]}
 						<img
 							src={shownImage(i)}
 							alt={drawings.includes(image)
@@ -789,25 +843,51 @@
 								? `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`
 								: null}
 							draggable="false"
-							style:--ratio={waiting[image]?.ratio}
+							class:sized={drawings.includes(image) && size}
+							style:--ratio={size?.ratio}
+							style:--natural={size && `${size.width}px`}
 							style:background-image={waiting[image] &&
 								`url(${JSON.stringify(waiting[image].picture)})`}
-							onload={() => onImageLoad(i)}
+							onload={(event) => onImageLoad(i, event.currentTarget as HTMLImageElement)}
 							onerror={() => onImageError(i)}
 						/>
 					{/if}
+				</div>
+			{/each}
+			{#each files as file (file.url)}
+				<div class="slide">
+					<div class="missing file">
+						<p>{file.name}</p>
+						<a
+							class="button"
+							href={file.url}
+							target="_blank"
+							rel="external noreferrer"
+							aria-label={file.label}
+						>
+							{m.floor_plan_file_open()}
+							<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 9l6-6M4.5 3H9v4.5" /></svg>
+						</a>
+						<p class="where" aria-hidden="true">{m.rent_compare_scb_new_tab()}</p>
+					</div>
 				</div>
 			{/each}
 		{/if}
 	</div>
 
 	<p class="slow" role="status">{slow ? m.listing_photo_slow() : ''}</p>
+	{#if zoomHint && !slow}
+		<p class="slow zoom-hint" aria-hidden="true">
+			<span class="by-touch">{m.floor_plan_zoom_touch()}</span>
+			<span class="by-mouse">{m.floor_plan_zoom_mouse()}</span>
+		</p>
+	{/if}
 
 	{#if context}
 		<div class="context">{@render context(index)}</div>
 	{/if}
 
-	{#if images.length > 1}
+	{#if total > 1}
 		<button
 			type="button"
 			class="key step prev"
@@ -821,7 +901,7 @@
 			type="button"
 			class="key step next"
 			aria-label={m.listing_photo_next()}
-			aria-disabled={index === images.length - 1}
+			aria-disabled={index === total - 1}
 			onclick={() => go(index + 1)}
 		>
 			<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" /></svg>
@@ -983,6 +1063,14 @@
 		font-variant-numeric: tabular-nums;
 	}
 
+	/* A name, not a figure. */
+	.plan-name {
+		font-family: var(--font-label);
+		font-weight: 600;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+
 	/* Square keys with a keyline, like every other control in the app. */
 	.key {
 		display: inline-grid;
@@ -1133,6 +1221,13 @@
 		aspect-ratio: var(--ratio);
 	}
 
+	/* A small drawing grows to fit, up to twice its own size: its letters are small. */
+	.slide img.sized {
+		width: min(100cqw, 100cqh * var(--ratio), 2 * var(--natural));
+		height: auto;
+		aspect-ratio: var(--ratio);
+	}
+
 	/* A slow connection is said over the foot of the photo. */
 	.slow {
 		position: relative;
@@ -1178,6 +1273,57 @@
 
 	.missing p {
 		margin: 0;
+	}
+
+	/* A plan that is a PDF: a frame like a photo's, with the way to it. */
+	.file {
+		border-style: solid;
+		color: var(--color-shell-text);
+	}
+
+	.file .button {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		min-height: 2.75rem;
+		border: 1px solid var(--color-shell-muted);
+		background: var(--color-shell);
+		color: var(--color-shell-text);
+	}
+
+	.file .button:focus-visible {
+		outline-color: var(--color-shell-text);
+	}
+
+	.file svg {
+		width: 0.8rem;
+		height: 0.8rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.5;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.file .where {
+		color: var(--color-shell-muted);
+		font-family: var(--font-body);
+		letter-spacing: 0;
+		text-transform: none;
+	}
+
+	.by-mouse {
+		display: none;
+	}
+
+	@media (hover: hover) {
+		.by-touch {
+			display: none;
+		}
+
+		.by-mouse {
+			display: inline;
+		}
 	}
 
 	.missing button {
