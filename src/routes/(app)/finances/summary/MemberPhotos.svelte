@@ -44,15 +44,16 @@
 				unused: both !== undefined && photo !== both
 			}))
 	);
-	/** The member whose photo is being read, sent or removed. */
-	let busy = $state<string | null>(null);
+	/** The member whose photo is being changed, and whether a photo is on its way. */
+	let busy = $state<{ id: string; sending: boolean } | null>(null);
 	let answer = $state<{
 		id: string;
-		kind: 'saved' | 'removed' | 'both' | 'single' | 'unreadable' | 'failed';
+		kind: 'saving' | 'saved' | 'removed' | 'both' | 'single' | 'unreadable' | 'failed';
 	} | null>(null);
 	let ready: Blob | null = null;
 
 	const answerText = {
+		saving: m.summary_photo_saving,
 		saved: m.summary_photo_saved,
 		removed: m.summary_photo_removed,
 		both: m.summary_photo_both_saved,
@@ -69,7 +70,7 @@
 		const file = input.files?.[0];
 		const form = input.form;
 		if (!file || !form || busy) return;
-		busy = id;
+		busy = { id, sending: true };
 		answer = null;
 		ready = await memberPhoto(file);
 		// So that the same file can be picked again.
@@ -90,8 +91,9 @@
 				formData.set('photo', ready, 'photo.jpg');
 				ready = null;
 			}
-			busy = id;
-			answer = null;
+			busy = { id, sending: done === 'saved' };
+			// The button says it while a photo is sent.
+			answer = busy.sending ? null : { id, kind: 'saving' };
 			saveFailure.clear();
 			return async ({ result, update }) => {
 				// Without an answer the page stays: `update()` would show the error page.
@@ -162,7 +164,7 @@
 								onclick={() =>
 									busy === null && document.getElementById(`photo-file-${photo.id}`)?.click()}
 							>
-								{busy === photo.id
+								{busy?.sending && busy.id === photo.id
 									? m.summary_photo_saving()
 									: photo.src
 										? m.summary_photo_replace()
@@ -259,8 +261,10 @@
 		list-style: none;
 	}
 
+	/* The text goes under the photo when it does not fit beside it. */
 	li {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: flex-start;
 		gap: 0.75rem;
 	}
@@ -283,6 +287,7 @@
 	}
 
 	.member {
+		flex: 1 1 min(100%, 8.5rem);
 		min-width: 0;
 	}
 
@@ -299,7 +304,7 @@
 		margin-top: 0.25rem;
 	}
 
-	.buttons form {
+	form {
 		margin: 0;
 	}
 
@@ -313,9 +318,5 @@
 
 	button {
 		min-height: 2.75rem;
-	}
-
-	.answer:empty {
-		display: none;
 	}
 </style>
