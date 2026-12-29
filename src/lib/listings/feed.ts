@@ -324,6 +324,7 @@ const SOURCES: readonly ListingSourceName[] = [
 	'hkm',
 	'stangastaden',
 	'stena_fastigheter',
+	'thule_fastigheter',
 	'telge_bostader',
 	'sollentunahem',
 	'sveafastigheter',

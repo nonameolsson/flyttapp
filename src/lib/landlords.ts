@@ -31,6 +31,7 @@ export const LANDLORD_ADAPTERS: readonly FetchedSourceName[] = [
 	'hkm',
 	'stangastaden',
 	'stena_fastigheter',
+	'thule_fastigheter',
 	'telge_bostader',
 	'sollentunahem',
 	'sveafastigheter',
