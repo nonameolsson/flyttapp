@@ -18,7 +18,10 @@ import type {
 
 export type SummaryRow = { label: string; value: string; figure?: boolean };
 
-export type SummaryMemberDoc = { name: string; rows: SummaryRow[] };
+/** A picture as an address of its own (`data:`), so it goes wherever the summary does. */
+export type SummaryPhoto = { src: string; alt: string };
+
+export type SummaryMemberDoc = { name: string; photo: SummaryPhoto | null; rows: SummaryRow[] };
 
 export type SummaryDoc = {
 	locale: Language;
@@ -65,9 +68,16 @@ export function applicationItemLabel(item: ApplicationItem, locale: Language): s
 	}
 }
 
+/** A member's stored photo as the address of a picture. */
+export function photoSrc(base64: string): string {
+	return `data:image/jpeg;base64,${base64}`;
+}
+
 /** A summary field group's name, as the summary page and the message composer offer it. */
 export function summaryFieldLabel(field: SummaryField): string {
 	switch (field) {
+		case 'photo':
+			return m.summary_field_photo();
 		case 'contact':
 			return m.summary_field_contact();
 		case 'household_size':
@@ -346,13 +356,19 @@ export function buildSummary(
 			: null;
 
 	const members = payload.members
-		.map((member, i) => ({
-			named: Boolean(member.name),
-			name: member.name ?? m.summary_member_fallback({ n: i + 1 }, o),
-			rows: memberRows(member, locale)
-		}))
-		.filter((member) => member.named || member.rows.length > 0)
-		.map(({ name, rows }) => ({ name, rows }));
+		.map((member, i) => {
+			const name = member.name ?? m.summary_member_fallback({ n: i + 1 }, o);
+			return {
+				named: Boolean(member.name),
+				name,
+				photo: member.photo
+					? { src: photoSrc(member.photo), alt: m.summary_photo_alt({ name }, o) }
+					: null,
+				rows: memberRows(member, locale)
+			};
+		})
+		.filter((member) => member.named || member.photo || member.rows.length > 0)
+		.map(({ name, photo, rows }) => ({ name, photo, rows }));
 
 	const intro = payload.introduction ?? null;
 	const lines = documentLines(payload, locale);

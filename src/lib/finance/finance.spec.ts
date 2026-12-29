@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SummaryField } from '#lib/supabase/database.types.ts';
 import {
+	AI_SUMMARY_FIELDS,
 	DEFAULT_SUMMARY_FIELDS,
 	financeGaps,
 	gapField,
@@ -154,6 +155,11 @@ describe('summary options', () => {
 			rent: null,
 			language: 'sv'
 		});
+	});
+
+	it('never offers contact details or photos to an AI draft', () => {
+		expect(AI_SUMMARY_FIELDS).not.toContain('contact');
+		expect(AI_SUMMARY_FIELDS).not.toContain('photo');
 	});
 
 	it('reads the chosen fields, rent and language, and drops unknown ones', () => {

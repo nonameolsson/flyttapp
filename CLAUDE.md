@@ -266,6 +266,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   text (`summary.ts`) that the page, the share link (`src/routes/s/[token]`,
   public) and the PDF (`src/lib/server/summary-pdf.ts`) all render. The
   database decides which fields a summary holds (`summary_payload()`).
+  A member's photo for landlords (`member_photo`, a small base64 JPEG in the
+  database, not in Storage) is in that payload too, as a `data:` address in the
+  `SummaryDoc`; `photo.ts` makes it small and `MemberPhotos.svelte` on Ansökan adds it.
 - `src/lib/theme/`: the colour schemes (Lampljus default, Grön dörr,
   Skymning, Marin) chosen per device by a `theme` cookie that
   `hooks.server.ts` puts on `<html data-theme>`, the picker under Settings >

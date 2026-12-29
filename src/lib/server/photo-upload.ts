@@ -6,9 +6,12 @@ import { isJpeg, MAX_PHOTO_BYTES } from '#lib/viewing/photo.ts';
  * the photo and a small one for the grid.
  */
 
-async function readJpeg(file: FormDataEntryValue | null): Promise<Uint8Array> {
+export async function readJpeg(
+	file: FormDataEntryValue | null,
+	most = MAX_PHOTO_BYTES
+): Promise<Uint8Array> {
 	if (!(file instanceof File)) error(400, 'invalid');
-	if (file.size > MAX_PHOTO_BYTES) error(413, 'too large');
+	if (file.size > most) error(413, 'too large');
 	const bytes = new Uint8Array(await file.arrayBuffer());
 	if (!isJpeg(bytes)) error(415, 'not a JPEG');
 	return bytes;

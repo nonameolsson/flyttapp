@@ -94,6 +94,9 @@ async function redraw(
 	Object.assign(canvas, size);
 	const context = canvas.getContext('2d');
 	if (!context) return null;
+	// A see-through picture would turn black as a JPEG.
+	context.fillStyle = 'white';
+	context.fillRect(0, 0, size.width, size.height);
 	context.imageSmoothingQuality = 'high';
 	context.drawImage(image, 0, 0, size.width, size.height);
 	for (const quality of QUALITIES) {

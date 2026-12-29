@@ -1,4 +1,11 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import {
+	PDFDocument,
+	StandardFonts,
+	rgb,
+	type PDFFont,
+	type PDFImage,
+	type PDFPage
+} from 'pdf-lib';
 import type { SummaryDoc, SummaryRow } from '#lib/finance/summary.ts';
 
 /**
@@ -222,9 +229,9 @@ export class Writer {
 	}
 
 	/** Label and value rows, the label in caps on the left. */
-	rows(rows: SummaryRow[]) {
+	rows(rows: SummaryRow[], width = CONTENT) {
 		const labelWidth = 130;
-		const valueWidth = CONTENT - labelWidth;
+		const valueWidth = width - labelWidth;
 		for (const row of rows) {
 			const font = row.figure ? this.fonts.carbon : this.fonts.body;
 			const size = row.figure ? 11 : 10.5;
@@ -250,7 +257,7 @@ export class Writer {
 			this.y -= height;
 			this.page.drawLine({
 				start: { x: MARGIN, y: this.y + 3 },
-				end: { x: MARGIN + CONTENT, y: this.y + 3 },
+				end: { x: MARGIN + width, y: this.y + 3 },
 				thickness: 0.5,
 				color: RULE
 			});
@@ -317,6 +324,19 @@ export async function loadFonts(pdf: PDFDocument): Promise<Fonts> {
 	};
 }
 
+/** The largest a member's photo is drawn, in points. */
+const PHOTO = { width: 96, height: 120 };
+
+/** Null when the file cannot be read: the summary is worth more than its photo. */
+async function embedPhoto(pdf: PDFDocument, src: string): Promise<PDFImage | null> {
+	try {
+		return await pdf.embedJpg(src);
+	} catch (cause) {
+		console.error('A photo in the summary could not be read', cause);
+		return null;
+	}
+}
+
 export async function summaryPdf(
 	doc: SummaryDoc,
 	generated: string
@@ -350,8 +370,25 @@ export async function summaryPdf(
 	}
 
 	for (const member of doc.members) {
+		const photo = member.photo && (await embedPhoto(pdf, member.photo.src));
+		if (!photo) {
+			w.heading(member.name);
+			w.rows(member.rows);
+			w.y -= 4;
+			continue;
+		}
+		// The photo at the right, the rows beside it, on the same page as the name.
+		const size = photo.scaleToFit(PHOTO.width, PHOTO.height);
+		w.room(size.height + 60);
 		w.heading(member.name);
-		w.rows(member.rows);
+		const { page, y } = w;
+		page.drawImage(photo, {
+			x: MARGIN + CONTENT - size.width,
+			y: y - size.height,
+			...size
+		});
+		w.rows(member.rows, CONTENT - size.width - 16);
+		if (w.page === page) w.y = Math.min(w.y, y - size.height - 6);
 		w.y -= 4;
 	}
 

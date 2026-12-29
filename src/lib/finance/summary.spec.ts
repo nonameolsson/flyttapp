@@ -192,3 +192,25 @@ describe('contact details, household size and move-in date', () => {
 		expect(doc.facts).toEqual([]);
 	});
 });
+
+describe('member photos', () => {
+	const photo = '/9j/4AAQ';
+
+	it('shows the photo with the member, named in the summary language', () => {
+		const doc = buildSummary(
+			{ fields: ['names', 'photo'], members: [{ name: 'Alex', photo }, { name: 'Sam' }] },
+			{ locale: 'sv' }
+		);
+		expect(doc.members[0].photo).toEqual({
+			src: 'data:image/jpeg;base64,/9j/4AAQ',
+			alt: 'Foto på Alex'
+		});
+		expect(doc.members[1].photo).toBeNull();
+	});
+
+	it('keeps a member with nothing but a photo', () => {
+		const doc = buildSummary({ fields: ['photo'], members: [{ photo }, {}] }, { locale: 'en' });
+		expect(doc.empty).toBe(false);
+		expect(doc.members.map((member) => member.photo?.alt)).toEqual(['Photo of Person 1']);
+	});
+});

@@ -494,8 +494,29 @@ fieldset.plain legend {
 	max-width: 38rem;
 }
 
+/* The photo beside the rows, or above them when there is no room for both. */
+.summary-member {
+	display: flex;
+	flex-wrap: wrap-reverse;
+	align-items: flex-end;
+	gap: 0.75rem 1rem;
+}
+
+.summary-member .summary-rows {
+	flex: 1 1 min(100%, 18rem);
+}
+
+.summary-photo {
+	order: 1;
+	max-width: 8rem;
+	max-height: 10rem;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius);
+}
+
 .summary-rows {
 	margin: 0;
+	min-width: 0;
 }
 
 .summary-rows div {
