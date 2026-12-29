@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-29 — Improved — Välj först: ett foto på er båda eller ett var
+
+När du lägger till foto i underlaget väljer du nu först om det ska vara ett foto på er båda eller ett var.
+
+Valet finns under Ekonomi > Ansökan > Lägg till foto och ersätter rutan "Fotot visar oss båda". Båda sorterna sparas, så ni kan byta fram och tillbaka. När ni har ändrat något står det också om ändringen syns på länkar ni redan har skapat.
+
+Spec: 7.5. Page: /finances/summary.
+
 ## 2026-12-29 — Added — Ett foto på er båda
 
 Är ni båda på samma bild räcker det nu med ett foto i underlaget.

@@ -53,7 +53,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			.select(
 				'user_id, employer, employment_type, employment_start, monthly_income, savings, current_housing, reference_info, pets, smoking'
 			),
-		locals.supabase.from('member_photo').select('user_id, photo, of_both')
+		locals.supabase.from('member_photo').select('user_id, photo, of_both, in_use')
 	]);
 	if (preview.error || !preview.data) {
 		console.error('Summary preview failed', preview.error?.message);
@@ -85,19 +85,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		/** The choices are the ones a listing's PDF uses: the saved default, or the built-in one. */
 		inUse: isInUse(preset, options),
 		templates: templates.data,
-		/** Each member and their photo; null when that could not be read, so it is not offered. */
-		photos:
-			members.error || photos.error
-				? null
-				: members.data.map((member) => {
-						const row = photos.data.find((entry) => entry.user_id === member.id);
-						return {
-							id: member.id,
-							name: member.display_name || member.email,
-							src: row ? photoSrc(row.photo) : null,
-							ofBoth: row?.of_both ?? false
-						};
-					}),
+		/** The photos for landlords; null when they could not be read, so they are not offered. */
+		photos: members.error || photos.error ? null : photoChoices(members.data, photos.data),
 		/** What the chosen groups lack, and where to fill it in. */
 		missing: {
 			finances:
@@ -131,6 +120,25 @@ function isInUse(preset: SummaryPreset, options: SummaryOptions): boolean {
 		used.fields.length === options.fields.length &&
 		options.fields.every((field) => used.fields.includes(field))
 	);
+}
+
+/** Each member's own photo, and the one of both. */
+function photoChoices(
+	members: { id: string; email: string; display_name: string | null }[],
+	photos: { user_id: string; photo: string; of_both: boolean; in_use: boolean }[]
+) {
+	const both = photos.find((row) => row.of_both);
+	return {
+		own: members.map((member) => {
+			const row = photos.find((entry) => !entry.of_both && entry.user_id === member.id);
+			return {
+				id: member.id,
+				name: member.display_name || member.email,
+				src: row ? photoSrc(row.photo) : null
+			};
+		}),
+		both: both ? { src: photoSrc(both.photo), inUse: both.in_use } : null
+	};
 }
 
 type Finances = Omit<
@@ -179,71 +187,67 @@ export const actions: Actions = {
 		return { introSaved: true };
 	},
 
-	/** A member's photo for landlords, already made small in the browser (spec 7.5). */
+	/**
+	 * A photo for landlords, already made small in the browser (spec 7.5): a
+	 * member's own, or the one of both. The kind just added is the one they see.
+	 */
 	photo: async ({ request, locals }) => {
 		const form = await request.formData();
-		const user_id = formText(form, 'member');
+		const of = formText(form, 'member');
+		const of_both = of === 'both';
 		const file = await readJpeg(form.get('photo'), MAX_MEMBER_PHOTO_BYTES);
 		const photo = Buffer.from(file).toString('base64');
+		const table = () => locals.supabase.from('member_photo');
 
-		// Update first; insert when the member has none yet. (An upsert would also
-		// try to update user_id, which members may not change.)
-		const { data: updated, error: updateError } = await locals.supabase
-			.from('member_photo')
-			.update({ photo })
-			.eq('user_id', user_id)
-			.select('user_id');
+		// Update first; insert when there is none yet. (An upsert would also try
+		// to update user_id, which members may not change.)
+		const { data: updated, error: updateError } = of_both
+			? await table().update({ photo, in_use: true }).eq('of_both', true).select('user_id')
+			: await table().update({ photo }).eq('user_id', of).eq('of_both', false).select('user_id');
 		let saveError = updateError;
 		if (!saveError && (updated ?? []).length === 0) {
-			({ error: saveError } = await locals.supabase
-				.from('member_photo')
-				.insert({ user_id, photo }));
+			({ error: saveError } = await table().insert({
+				user_id: of_both ? locals.user!.id : of,
+				photo,
+				of_both
+			}));
+		}
+		if (!saveError && !of_both) {
+			({ error: saveError } = await table().update({ in_use: false }).eq('of_both', true));
 		}
 		if (saveError) {
 			console.error('Saving a member photo failed', saveError.code, saveError.message);
-			return fail(500, { photoProblem: user_id });
+			return fail(500, { photoProblem: of });
 		}
-		return { photoSaved: user_id };
+		return { photoSaved: of };
 	},
 
-	/** Whether a photo shows both members, so the summary has it once. */
-	photoOfBoth: async ({ request, locals }) => {
-		const form = await request.formData();
-		const user_id = formText(form, 'member');
-		const of_both = form.has('of_both');
-		// One photo of both at most: the mark moves from the other one.
-		const { error: clearError } = of_both
-			? await locals.supabase
-					.from('member_photo')
-					.update({ of_both: false })
-					.neq('user_id', user_id)
-					.eq('of_both', true)
-			: { error: null };
-		const { data, error: saveError } = clearError
-			? { data: null, error: clearError }
-			: await locals.supabase
-					.from('member_photo')
-					.update({ of_both })
-					.eq('user_id', user_id)
-					.select('user_id');
-		if (saveError || data?.length === 0) {
-			console.error('Marking a photo of both failed', saveError?.code, saveError?.message);
-			return fail(500, { photoProblem: user_id });
+	/** Which photos landlords see: the one of both, or each member's own. */
+	photoKind: async ({ request, locals }) => {
+		const in_use = formText(await request.formData(), 'kind') === 'both';
+		const { data, error: saveError } = await locals.supabase
+			.from('member_photo')
+			.update({ in_use })
+			.eq('of_both', true)
+			.select('user_id');
+		if (saveError || data.length === 0) {
+			console.error('Choosing the photos failed', saveError?.code, saveError?.message);
+			return fail(500, { photoProblem: 'kind' });
 		}
-		return { photoSaved: user_id };
+		return { photoSaved: 'kind' };
 	},
 
 	removePhoto: async ({ request, locals }) => {
-		const user_id = formText(await request.formData(), 'member');
-		const { error: deleteError } = await locals.supabase
-			.from('member_photo')
-			.delete()
-			.eq('user_id', user_id);
+		const of = formText(await request.formData(), 'member');
+		const rows = locals.supabase.from('member_photo').delete();
+		const { error: deleteError } = await (of === 'both'
+			? rows.eq('of_both', true)
+			: rows.eq('user_id', of).eq('of_both', false));
 		if (deleteError) {
 			console.error('Removing a member photo failed', deleteError.code, deleteError.message);
-			return fail(500, { photoProblem: user_id });
+			return fail(500, { photoProblem: of });
 		}
-		return { photoRemoved: user_id };
+		return { photoRemoved: of };
 	},
 
 	addTemplate: async ({ request, locals }) =>

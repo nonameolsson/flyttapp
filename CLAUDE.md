@@ -269,7 +269,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   A member's photo for landlords (`member_photo`, a small base64 JPEG in the
   database, not in Storage) is in that payload too, as a `data:` address in the
   `SummaryDoc`; `photo.ts` makes it small and `MemberPhotos.svelte` on Ansökan adds it.
-  One photo of both (`of_both`) is the payload's own `photo`, and no member has one.
+  One photo of both (`of_both`, beside each member's own; `in_use` says which
+  landlords see) is the payload's own `photo`, and no member has one then.
 - `src/lib/theme/`: the colour schemes (Lampljus default, Grön dörr,
   Skymning, Marin) chosen per device by a `theme` cookie that
   `hooks.server.ts` puts on `<html data-theme>`, the picker under Settings >

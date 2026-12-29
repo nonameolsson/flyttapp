@@ -93,6 +93,15 @@
 		`?${summaryQuery({ ...options, fields: [...options.fields, 'photo'] })}`
 	);
 
+	/** The links still in use, by whether they show photos. */
+	let links = $derived.by(() => {
+		const active = data.links.filter(
+			(link) => !link.revoked_at && Date.parse(link.expires_at) > Date.now()
+		);
+		const showing = active.filter((link) => link.fields.includes('photo')).length;
+		return { showing, without: active.length - showing };
+	});
+
 	/** The line goes away once its link is followed, so the keyboard's place moves to the line above. */
 	let addingContact = false;
 	afterNavigate(() => {
@@ -392,7 +401,7 @@
 </details>
 
 {#if data.photos}
-	<MemberPhotos photos={data.photos} shown={chosen.has('photo')} {withPhoto} />
+	<MemberPhotos {...data.photos} {links} shown={chosen.has('photo')} {withPhoto} />
 {/if}
 
 <!-- The household's default: what the listing page's one-tap PDF uses (spec 7.5). -->
