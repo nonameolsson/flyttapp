@@ -144,6 +144,10 @@
 	import { agreement, ratingOffer, ratingValues } from '#lib/ratings.ts';
 	import { markNotificationsOpened } from '#lib/notifications/read.ts';
 	import { afterNavigate } from '$app/navigation';
+	import { atRest } from '#lib/motion/at-rest.ts';
+	import { PLAN_LETTERS } from '#lib/listings/floor-plans.ts';
+	import { thumbnail } from '#lib/listings/images.ts';
+	import { dev } from '$app/env';
 	import { onMount, tick, untrack } from 'svelte';
 
 	let { data, form }: PageProps = $props();
@@ -482,7 +486,44 @@
 		image.src = url;
 	}
 
+	function drawingTitle(i: number) {
+		return drawings.length > 1 ? m.floor_plan_title_n({ n: i + 1 }) : m.floor_plan_title();
+	}
+
+	function fileTitle(i: number) {
+		return planFiles.length > 1 ? m.floor_plan_title_n({ n: i + 1 }) : m.floor_plan_title();
+	}
+
+	/** How many drawings there are, and whether they are PDFs: the row's answer. */
+	let planAnswer = $derived.by(() => {
+		const n = listing.floorPlans.length;
+		if (drawings.length === 0)
+			return n === 1 ? m.floor_plan_answer_pdf_one() : m.floor_plan_answer_pdf_many({ n });
+		return n === 1 ? m.floor_plan_answer_one() : m.floor_plan_answer_many({ n });
+	});
+
+	// A drawing's shape is fetched once the page is at rest, so its row opens at
+	// the right height: with many photos the strip has not come to it by then.
+	$effect(() => {
+		const unseen = drawings.filter((url) => !untrack(() => drawn[url]));
+		if (unseen.length === 0) return;
+		let left = false;
+		void atRest().then(() => {
+			if (left) return;
+			for (const url of unseen) {
+				const image = new Image();
+				image.referrerPolicy = 'no-referrer';
+				image.onload = () => {
+					if (!left && !drawn[url]) drawingShown(url, image);
+				};
+				image.src = dev ? url : thumbnail(url);
+			}
+		});
+		return () => (left = true);
+	});
+
 	function openDrawingLabel(i: number) {
+		if (drawn[drawings[i]]?.missing) return m.floor_plan_open_failed({ name: drawingTitle(i) });
 		return drawings.length > 1 ? m.floor_plan_open_n({ n: i + 1 }) : m.floor_plan_open();
 	}
 
@@ -505,7 +546,7 @@
 	/** A photo in the strip, unless a number under the score opened the viewer. */
 	function photoInStrip(at: number) {
 		if (openedFrom) return null;
-		return gallery?.querySelectorAll('.photo')[at]?.querySelector('img');
+		return gallery?.children[at]?.querySelector('img');
 	}
 
 	/**
@@ -517,7 +558,7 @@
 		const from = openedFrom;
 		openedFrom = null;
 		if (from?.isConnected) return from.focus({ preventScroll: true });
-		const photo = gallery?.querySelectorAll<HTMLButtonElement>('.photo')[at];
+		const photo = gallery?.children[at] as HTMLElement | undefined;
 		photo?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 		photo?.focus({ preventScroll: true });
 	}
@@ -2420,12 +2461,17 @@
 					{/if}
 					{#if drawing}
 						<!-- Under the drawing, which it would hide a room of. -->
-						<span class="photo-count" aria-hidden="true">{m.floor_plan_title()}</span>
+						<span class="photo-count" aria-hidden="true">
+							{drawingTitle(i - listing.images.length)}
+						</span>
 					{:else if i === 0}
-						<!-- A paper tag: how many photos, and that they open. -->
+						<!-- A paper tag: how many photos, that there is a floor plan, and that they open. -->
 						<span class="photo-count" aria-hidden="true">
 							<span class="photo-count-n">{listing.images.length}</span>
-							{listing.images.length === 1 ? m.listing_photos_one() : m.listing_photos_many()}
+							<span>
+								{listing.images.length === 1 ? m.listing_photos_one() : m.listing_photos_many()}
+								{#if listing.floorPlans.length > 0}{m.floor_plan_and()}{/if}
+							</span>
 							<svg viewBox="0 0 12 12">
 								<path d="M7 1.5h3.5V5M5 10.5H1.5V7M10.5 1.5 7 5M1.5 10.5 5 7" />
 							</svg>
@@ -2441,8 +2487,11 @@
 					rel="external noreferrer"
 					aria-label={openFileLabel(i)}
 				>
-					<span>{m.floor_plan_title()}</span>
-					<span class="muted">PDF</span>
+					<span>{fileTitle(i)}</span>
+					<span class="plan-file-kind">
+						PDF
+						<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 9l6-6M4.5 3H9v4.5" /></svg>
+					</span>
 				</a>
 			{/each}
 		</div>
@@ -2450,6 +2499,14 @@
 			bind:this={photoViewer}
 			images={pictures}
 			{drawings}
+			files={planFiles.map((plan, i) => ({
+				url: plan.url,
+				name: `${fileTitle(i)} (PDF)`,
+				label: openFileLabel(i)
+			}))}
+			ondrawing={(url: string, picture: HTMLImageElement) => {
+				if (!drawn[url] || drawn[url].missing) drawingShown(url, picture);
+			}}
 			title={listingName(listing)}
 			small={photoInStrip}
 			onclose={returnToPhoto}
@@ -3158,11 +3215,7 @@
 				{/if}
 			</Fold>
 			{#if listing.floorPlans.length > 0}
-				<Fold
-					title={m.floor_plan_title()}
-					answer={drawings.length > 0 ? m.floor_plan_answer() : m.floor_plan_answer_pdf()}
-					bind:open={folds.plan}
-				>
+				<Fold title={m.floor_plan_title()} answer={planAnswer} bind:open={folds.plan}>
 					{#each drawings as drawing, i (drawing)}
 						{@const known = drawn[drawing]}
 						<div class="plan-box">
@@ -3197,14 +3250,30 @@
 							{/if}
 						</div>
 					{/each}
-					{#each planFiles as plan, i (plan.url)}
-						<p>
-							<a class="tap" href={plan.url} target="_blank" rel="external noreferrer">
-								{openFileLabel(i)}
-							</a>
-						</p>
-					{/each}
+					{#if planFiles.length > 0}
+						<ul class="plan-links">
+							{#each planFiles as plan, i (plan.url)}
+								<li>
+									<a href={plan.url} target="_blank" rel="external noreferrer">
+										{openFileLabel(i)}
+									</a>
+								</li>
+							{/each}
+						</ul>
+					{/if}
 					<p class="muted small">{m.floor_plan_note()}</p>
+					<details class="plan-letters">
+						<summary>{m.floor_plan_letters_title()}</summary>
+						<dl>
+							{#each PLAN_LETTERS as { letters, meaning } (letters)}
+								<div>
+									<dt>{letters}</dt>
+									<dd>{meaning()}</dd>
+								</div>
+							{/each}
+						</dl>
+						<p class="muted small">{m.floor_plan_letters_note()}</p>
+					</details>
 				</Fold>
 			{/if}
 			<Fold
@@ -3971,6 +4040,24 @@
 		scroll-snap-align: start;
 	}
 
+	.plan-file-kind {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.3rem;
+		color: var(--color-muted);
+	}
+
+	.plan-file svg {
+		width: 0.8rem;
+		height: 0.8rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.5;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
 	.plan-file span:first-child {
 		text-decoration: underline;
 		text-underline-offset: 0.2em;
@@ -4003,6 +4090,40 @@
 		object-fit: contain;
 	}
 
+	.plan-links {
+		margin: 0 0 0.75rem;
+		padding: 0;
+		list-style: none;
+	}
+
+	.plan-links a {
+		display: inline-block;
+		padding-block: 0.7rem;
+	}
+
+	.plan-letters dl {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+		gap: 0.25rem 1rem;
+		margin: 0.5rem 0;
+	}
+
+	.plan-letters dl div {
+		display: flex;
+		gap: 0.5rem;
+	}
+
+	.plan-letters dt {
+		min-width: 2.75rem;
+		font-family: var(--font-label);
+		font-weight: 600;
+		letter-spacing: 0.06em;
+	}
+
+	.plan-letters dd {
+		margin: 0;
+	}
+
 	.plan-box {
 		margin-bottom: 0.75rem;
 	}
@@ -4023,7 +4144,9 @@
 		bottom: 0.5rem;
 		display: inline-flex;
 		align-items: center;
+		max-width: calc(100% - 1rem);
 		gap: 0.35rem;
+		text-align: left;
 		padding: 0.2rem 0.45rem;
 		background: var(--color-surface);
 		color: var(--color-text);
@@ -4055,6 +4178,7 @@
 	}
 
 	.photo-count svg {
+		flex: none;
 		width: 0.7rem;
 		height: 0.7rem;
 		fill: none;
