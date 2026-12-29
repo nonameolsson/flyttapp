@@ -1,6 +1,7 @@
 # One photo of both members in the landlord summary
 
 Date: 2026-12-29. Status: ✅ Decided. Affects: §7.5.
+Replaced in part by [choosing first](2026-12-29-choose-one-photo-or-one-each.md).
 
 The household asked to use one photo for both members, since some photos show
 them both. This adds to

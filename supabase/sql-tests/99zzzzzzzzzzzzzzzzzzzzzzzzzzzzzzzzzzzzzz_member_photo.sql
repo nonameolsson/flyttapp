@@ -85,20 +85,22 @@ select test.assert(
 );
 select public.export_my_data()::jsonb as gus \gset
 select test.assert(
-	(:'gus'::jsonb) -> 'member_photo' = '{"photo": "/9j/GUS1", "of_both": false}'
+	(:'gus'::jsonb) -> 'member_photo' = '{"photo": "/9j/GUS1", "in_use": true, "of_both": false}'
 		and (:'gus'::jsonb)::text not like '%FIA1%',
 	'the export holds the member''s own photo only'
 );
 
--- One photo for both: Fia's shows them both, so Gus's own is not shown.
+-- One photo of both beside each member's own. Gus adds it.
+insert into public.member_photo (user_id, photo, of_both)
+values ('00000000-0000-0000-0000-0000000f0702', '/9j/BOTH', true);
 select test.assert_raises(
-	$$update public.member_photo set of_both = true$$, 'member_photo_of_both_idx', 'one photo of both at most'
+	$$insert into public.member_photo (user_id, photo, of_both)
+		values ('00000000-0000-0000-0000-0000000f0701', '/9j/MORE', true)$$,
+	'member_photo_of_both_idx', 'one photo of both at most'
 );
-update public.member_photo set of_both = true
-	where user_id = '00000000-0000-0000-0000-0000000f0701';
 select test.assert(
 	public.preview_summary(array['photo'])
-		= '{"fields": ["photo"], "photo": "/9j/FIA1", "members": [{}, {}]}',
+		= '{"fields": ["photo"], "photo": "/9j/BOTH", "members": [{}, {}]}',
 	'the summary has the photo of both once, and no other'
 );
 select test.assert(
@@ -106,14 +108,20 @@ select test.assert(
 	'and not when photos are not chosen'
 );
 select test.assert(
-	public.shared_summary(:'newtoken') ->> 'photo' = '/9j/FIA1', 'a link shows it too'
+	public.shared_summary(:'newtoken') ->> 'photo' = '/9j/BOTH', 'a link shows it too'
 );
-update public.member_photo set of_both = false;
 select test.assert(
-	public.preview_summary(array['photo']) -> 'members'
-		= '[{"photo": "/9j/FIA1"}, {"photo": "/9j/GUS1"}]',
-	'each has their own again when the mark is removed'
+	(public.export_my_data() -> 'photo_of_both' ->> 'photo') = '/9j/BOTH'
+		and (public.export_my_data() -> 'member_photo' ->> 'photo') = '/9j/GUS1',
+	'the export holds the member''s own and the photo of both'
 );
+update public.member_photo set in_use = false where of_both;
+select test.assert(
+	public.preview_summary(array['photo'])
+		= '{"fields": ["photo"], "members": [{"photo": "/9j/FIA1"}, {"photo": "/9j/GUS1"}]}',
+	'each has their own again when it is not in use'
+);
+delete from public.member_photo where of_both;
 
 -- Whoever leaves is not left behind in the photo of both, whoever's it is.
 begin;

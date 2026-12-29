@@ -506,9 +506,21 @@ fieldset.plain legend {
 	flex: 1 1 min(100%, 18rem);
 }
 
-.summary-photo {
+.summary-face {
+	/* The same width whatever the photo's shape, so that the rows beside end together. */
 	order: 1;
-	max-width: 8rem;
+	display: flex;
+	width: 8rem;
+}
+
+@media (min-width: 40rem) {
+	.summary-face {
+		justify-content: flex-end;
+	}
+}
+
+.summary-photo {
+	max-width: 100%;
 	max-height: 10rem;
 	border: 1px solid var(--color-border);
 	border-radius: var(--radius);

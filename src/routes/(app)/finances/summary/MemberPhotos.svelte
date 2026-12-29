@@ -4,67 +4,97 @@
 	import { goto } from '$app/navigation';
 	import { memberPhoto } from '#lib/finance/photo.ts';
 	import { joinNames } from '#lib/finance/summary.ts';
+	import { keyboardPick } from '#lib/listings/keyboard-pick.ts';
 	import { confirmed, refocus, saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 
 	/**
-	 * A photo of each member for landlords (spec 7.5), folded beside the
-	 * introduction, or one photo that shows both. The file is made small in the
-	 * browser before it is sent.
+	 * Photos for landlords (spec 7.5), folded beside the introduction: one of
+	 * both members, or one of each. The kind that is not chosen is kept. A file
+	 * is made small in the browser before it is sent.
 	 */
 	let {
-		photos,
+		own,
+		both,
+		links,
 		shown,
 		withPhoto
 	}: {
-		photos: { id: string; name: string; src: string | null; ofBoth: boolean }[];
+		own: { id: string; name: string; src: string | null }[];
+		both: { src: string; inUse: boolean } | null;
+		/** How many links in use show photos, and how many do not. */
+		links: { showing: number; without: number };
 		/** Whether photos are among the parts chosen for the summary. */
 		shown: boolean;
 		/** This page's address with photos chosen as well. */
 		withPhoto: string;
 	} = $props();
 
-	let any = $derived(photos.some((photo) => photo.src !== null));
-	/** The photo that shows both, which stands in for each member's own. */
-	let both = $derived(photos.find((photo) => photo.ofBoth && photo.src !== null));
-	let everyone = $derived(
-		joinNames(
-			photos.map((photo) => photo.name),
-			getLocale()
-		)
-	);
-	let rows = $derived(
-		photos
-			// Someone without a photo of their own is in the one of both.
-			.filter((photo) => !both || photo.src !== null)
-			.map((photo) => ({
-				...photo,
-				of: photo === both ? everyone : photo.name,
-				unused: both !== undefined && photo !== both
-			}))
-	);
-	/** The member whose photo is being changed, and whether a photo is on its way. */
-	let busy = $state<{ id: string; sending: boolean } | null>(null);
-	let answer = $state<{
-		id: string;
-		kind: 'saving' | 'saved' | 'removed' | 'both' | 'single' | 'unreadable' | 'failed';
-	} | null>(null);
-	let ready: Blob | null = null;
+	type Kind = 'both' | 'each';
 
-	const answerText = {
-		saving: m.summary_photo_saving,
-		saved: m.summary_photo_saved,
-		removed: m.summary_photo_removed,
-		both: m.summary_photo_both_saved,
-		single: m.summary_photo_single_saved,
-		unreadable: m.summary_photo_unreadable,
-		failed: m.summary_photo_failed
+	let anyOwn = $derived(own.some((photo) => photo.src !== null));
+	let any = $derived(anyOwn || both !== null);
+	/** As saved. Without any photo, one of both is the shorter way. */
+	const savedKind = (): Kind => {
+		if (own.length < 2) return 'each';
+		if (both) return both.inUse ? 'both' : 'each';
+		return anyOwn ? 'each' : 'both';
 	};
+	/** What is picked here. It stays when its photo is removed, so its place does not go away. */
+	let picked = $state<Kind | null>(null);
+	let kind = $derived(own.length > 1 ? (picked ?? savedKind()) : 'each');
+	let slots = $derived(
+		kind === 'both'
+			? [
+					{
+						id: 'both',
+						name: joinNames(
+							own.map((photo) => photo.name),
+							getLocale()
+						),
+						src: both?.src ?? null
+					}
+				]
+			: own
+	);
+	/** A kind without a photo is not shown until it has one: landlords still see the other. */
+	let waiting = $derived.by(() => {
+		if (!shown || slots.some((slot) => slot.src !== null)) return '';
+		if (kind === 'both') return anyOwn ? m.summary_photo_until_both() : '';
+		return both?.inUse ? m.summary_photo_until_each() : '';
+	});
+
+	/** Whose photo is being changed, and whether a photo is on its way. */
+	let busy = $state<{ id: string; sending: boolean } | null>(null);
+	/** One line for the whole card, so that it stays when what was changed is gone. */
+	let answer = $state<{ text: string; failed?: boolean; toPreview?: boolean } | null>(null);
+	let ready: Blob | null = null;
 
 	const showInSummary = () =>
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- this page with one more choice
 		goto(withPhoto, { replace: true, reset: false });
+
+	/** What a change means for landlords who already have a link. */
+	function onLinks(added: boolean): string[] {
+		const { showing, without } = links;
+		const lines: string[] = [];
+		if (showing > 0) {
+			lines.push(
+				showing === 1
+					? m.summary_photo_links_showing_one()
+					: m.summary_photo_links_showing({ count: showing })
+			);
+		}
+		if (added && without > 0) {
+			lines.push(
+				without === 1
+					? m.summary_photo_links_without_one()
+					: m.summary_photo_links_without({ count: without })
+			);
+		}
+		return lines;
+	}
 
 	async function chosen(input: HTMLInputElement, id: string) {
 		const file = input.files?.[0];
@@ -80,111 +110,182 @@
 			return;
 		}
 		busy = null;
-		answer = { id, kind: 'unreadable' };
+		answer = { text: m.summary_photo_unreadable(), failed: true };
 	}
 
-	function saving(id: string, done: 'saved' | 'removed' | 'both'): SubmitFunction {
-		return ({ formData, formElement, submitter, cancel }) => {
-			const kind = done === 'both' && !formData.has('of_both') ? 'single' : done;
-			if (done === 'saved') {
+	/** Sends a change; `done` says what it did once it is saved. */
+	function saving(id: string, sending: boolean, done: () => string[]): SubmitFunction {
+		return ({ formData, submitter, cancel }) => {
+			if (sending) {
 				if (!ready) return cancel();
 				formData.set('photo', ready, 'photo.jpg');
 				ready = null;
 			}
-			busy = { id, sending: done === 'saved' };
+			busy = { id, sending };
+			picked = kind;
 			// The button says it while a photo is sent.
-			answer = busy.sending ? null : { id, kind: 'saving' };
+			answer = sending ? null : { text: m.summary_photo_saving() };
 			saveFailure.clear();
 			return async ({ result, update }) => {
 				// Without an answer the page stays: `update()` would show the error page.
-				if (result.type !== 'error') {
-					await update({ navigate: false, reset: false });
-				}
+				if (result.type !== 'error') await update({ navigate: false, reset: false });
+				const saved = result.type === 'success';
 				// A photo just added is meant to be seen.
-				if (result.type === 'success' && done === 'saved' && !shown) await showInSummary();
-				// The box says what is saved, not what was tried.
-				if (result.type !== 'success' && done === 'both') formElement.reset();
+				if (saved && sending && !shown) await showInSummary();
+				if (!saved) picked = null;
 				busy = null;
-				answer = { id, kind: result.type === 'success' ? kind : 'failed' };
+				answer = saved
+					? { text: done().join(' '), toPreview: shown && slots.some((slot) => slot.src !== null) }
+					: { text: m.summary_photo_failed(), failed: true };
 				await tick();
 				void refocus(() =>
 					submitter?.isConnected
 						? submitter
-						: document.getElementById(done === 'both' ? `photo-both-${id}` : `photo-${id}`)
+						: (document.getElementById(`photo-${id}`) ??
+							document.getElementById(`photo-kind-${kind}`))
 				);
 			};
 		};
 	}
+
+	let kindForm = $state<HTMLFormElement>();
+	/** A kind that has a photo is saved at once; one without waits for its first photo. */
+	function pick() {
+		if (!kindForm) return;
+		picked = new FormData(kindForm).get('kind') as Kind;
+		answer = null;
+		if (kind !== savedKind() && slots.some((slot) => slot.src !== null)) kindForm.requestSubmit();
+	}
+
+	const kindSaved = () => [
+		!shown
+			? m.summary_photo_kind_saved()
+			: kind === 'both'
+				? m.summary_photo_kind_both_saved()
+				: m.summary_photo_kind_each_saved(),
+		...onLinks(false)
+	];
+
+	const removed = (id: string) => () => [
+		m.summary_photo_removed(),
+		...(id === 'both' && anyOwn && shown ? [m.summary_photo_removed_own()] : [])
+	];
+
+	const removeQuestion = (slot: { id: string; name: string }) =>
+		[
+			m.summary_photo_remove_confirm({ name: slot.name }),
+			...(slot.id === 'both' && anyOwn && (shown || links.showing > 0)
+				? [m.summary_photo_remove_confirm_own()]
+				: [])
+		].join(' ');
 </script>
 
 <details class="card choices" id="photo">
 	<summary>{any ? m.summary_photo_change_title() : m.summary_photo_add_title()}</summary>
-	<p class="muted small" id="photo-hint">
-		{m.summary_photo_hint()}
-		{#if photos.length > 1}{m.summary_photo_hint_both()}{/if}
-	</p>
+	<p class="muted small">{m.summary_photo_hint()}</p>
+	{#if own.length > 1}
+		<form
+			method="POST"
+			action="?/photoKind"
+			bind:this={kindForm}
+			onchange={pick}
+			use:enhance={saving('kind', false, kindSaved)}
+		>
+			<fieldset disabled={busy?.sending} {@attach keyboardPick(pick)}>
+				<legend class="visually-hidden">{m.summary_photo_kind()}</legend>
+				<label>
+					<input
+						type="radio"
+						name="kind"
+						value="both"
+						id="photo-kind-both"
+						checked={kind === 'both'}
+					/>
+					{m.summary_photo_kind_both()}
+				</label>
+				<label>
+					<input
+						type="radio"
+						name="kind"
+						value="each"
+						id="photo-kind-each"
+						checked={kind === 'each'}
+					/>
+					{m.summary_photo_kind_each()}
+				</label>
+			</fieldset>
+		</form>
+	{/if}
+	{#if slots.some((slot) => slot.src === null)}
+		<p class="muted small">{m.summary_photo_advice()}</p>
+	{/if}
 	<ul>
-		{#each rows as photo (photo.id)}
-			<li>
-				{#if photo.src}
-					<img src={photo.src} alt={m.summary_photo_alt({ name: photo.of })} />
+		{#each slots as slot (slot.id)}
+			<li class:wide={slot.id === 'both'}>
+				{#if slot.src}
+					<img src={slot.src} alt={m.summary_photo_alt({ name: slot.name })} />
 				{:else}
 					<span class="none" aria-hidden="true">
 						<svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor">
 							<circle cx="12" cy="8" r="4.5" />
 							<path d="M3 21.5c0-5 4-7.5 9-7.5s9 2.5 9 7.5z" />
 						</svg>
+						{#if slot.id === 'both'}
+							<svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor">
+								<circle cx="12" cy="8" r="4.5" />
+								<path d="M3 21.5c0-5 4-7.5 9-7.5s9 2.5 9 7.5z" />
+							</svg>
+						{/if}
 					</span>
 				{/if}
 				<div class="member">
-					<p class="name" id="photo-name-{photo.id}">{photo.of}</p>
-					{#if !photo.src}<p class="muted small">{m.summary_photo_none()}</p>{/if}
-					{#if photo.unused}<p class="muted small">{m.summary_photo_unused()}</p>{/if}
+					<p class="name" id="photo-name-{slot.id}">{slot.name}</p>
+					{#if !slot.src}<p class="muted small">{m.summary_photo_none()}</p>{/if}
 					<div class="buttons">
 						<form
 							method="POST"
 							action="?/photo"
 							enctype="multipart/form-data"
-							use:enhance={saving(photo.id, 'saved')}
+							use:enhance={saving(slot.id, true, () => [m.summary_photo_saved(), ...onLinks(true)])}
 						>
-							<input type="hidden" name="member" value={photo.id} />
+							<input type="hidden" name="member" value={slot.id} />
 							<input
 								type="file"
 								accept="image/*"
 								hidden
-								id="photo-file-{photo.id}"
-								onchange={(event) => chosen(event.currentTarget, photo.id)}
+								id="photo-file-{slot.id}"
+								onchange={(event) => chosen(event.currentTarget, slot.id)}
 							/>
 							<button
 								type="button"
 								class="secondary"
-								id="photo-{photo.id}"
-								aria-describedby="photo-name-{photo.id} photo-hint"
+								id="photo-{slot.id}"
+								aria-describedby="photo-name-{slot.id}"
 								aria-disabled={busy !== null || undefined}
 								onclick={() =>
-									busy === null && document.getElementById(`photo-file-${photo.id}`)?.click()}
+									busy === null && document.getElementById(`photo-file-${slot.id}`)?.click()}
 							>
-								{busy?.sending && busy.id === photo.id
+								{busy?.sending && busy.id === slot.id
 									? m.summary_photo_saving()
-									: photo.src
+									: slot.src
 										? m.summary_photo_replace()
 										: m.summary_photo_choose()}
 							</button>
 						</form>
-						{#if photo.src}
+						{#if slot.src}
 							<form
 								method="POST"
 								action="?/removePhoto"
 								use:enhance={confirmed(
-									() => m.summary_photo_remove_confirm({ name: photo.of }),
-									saving(photo.id, 'removed')
+									() => removeQuestion(slot),
+									saving(slot.id, false, removed(slot.id))
 								)}
 							>
-								<input type="hidden" name="member" value={photo.id} />
+								<input type="hidden" name="member" value={slot.id} />
 								<button
 									type="submit"
 									class="link"
-									aria-describedby="photo-name-{photo.id}"
+									aria-describedby="photo-name-{slot.id}"
 									disabled={busy !== null}
 								>
 									{m.summary_photo_remove()}
@@ -192,36 +293,14 @@
 							</form>
 						{/if}
 					</div>
-					{#if photo.src && !photo.unused && photos.length > 1}
-						<form method="POST" action="?/photoOfBoth" use:enhance={saving(photo.id, 'both')}>
-							<input type="hidden" name="member" value={photo.id} />
-							<label class="both">
-								<input
-									type="checkbox"
-									name="of_both"
-									id="photo-both-{photo.id}"
-									checked={photo.ofBoth}
-									defaultChecked={photo.ofBoth}
-									aria-describedby="photo-name-{photo.id}"
-									onclick={(event) => busy !== null && event.preventDefault()}
-									onchange={(event) => event.currentTarget.form?.requestSubmit()}
-								/>
-								{m.summary_photo_both()}
-							</label>
-						</form>
-					{/if}
-					<p
-						class="small answer"
-						class:error={answer?.id === photo.id &&
-							(answer.kind === 'unreadable' || answer.kind === 'failed')}
-						role="status"
-					>
-						{answer?.id === photo.id ? answerText[answer.kind]() : ''}
-					</p>
 				</div>
 			</li>
 		{/each}
 	</ul>
+	<p class="small" class:error={answer?.failed} role="status">{answer?.text ?? waiting}</p>
+	{#if answer?.toPreview}<a class="small to-preview" href="#preview">
+			{m.summary_to_preview()}
+		</a>{/if}
 	{#if any && !shown}
 		<p class="small">
 			{m.summary_photo_not_shown()}
@@ -253,10 +332,36 @@
 		max-width: 65ch;
 	}
 
+	form {
+		margin: 0;
+	}
+
+	fieldset {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1.5rem;
+		margin: 0.25rem 0;
+		padding: 0;
+		border: 0;
+		background: none;
+	}
+
+	label {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-height: 2.75rem;
+		cursor: pointer;
+	}
+
+	input[type='radio'] {
+		margin: 0;
+	}
+
 	ul {
 		display: grid;
 		gap: 1rem;
-		margin: 0.75rem 0 0;
+		margin: 0.75rem 0;
 		padding: 0;
 		list-style: none;
 	}
@@ -267,6 +372,7 @@
 		flex-wrap: wrap;
 		align-items: flex-start;
 		gap: 0.75rem;
+		margin: 0;
 	}
 
 	img,
@@ -277,9 +383,16 @@
 		border-radius: var(--radius);
 	}
 
+	/* Two faces need the room of two. */
+	.wide img,
+	.wide .none {
+		width: min(10rem, 100%);
+	}
+
 	.none {
-		display: grid;
-		place-items: center;
+		display: flex;
+		align-items: center;
+		justify-content: center;
 		height: 6rem;
 		color: var(--color-muted);
 		border-style: dashed;
@@ -304,19 +417,13 @@
 		margin-top: 0.25rem;
 	}
 
-	form {
-		margin: 0;
+	button,
+	.to-preview {
+		min-height: 2.75rem;
 	}
 
-	.both {
+	.to-preview {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.5rem;
-		min-height: 2.75rem;
-		cursor: pointer;
-	}
-
-	button {
-		min-height: 2.75rem;
 	}
 </style>

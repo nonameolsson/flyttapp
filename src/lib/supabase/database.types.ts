@@ -1461,10 +1461,17 @@ export type Database = {
 				Relationships: [];
 			};
 			member_photo: {
-				/** `photo` is a small JPEG as base64; `of_both`: it shows both members. */
-				Row: { user_id: string; household_id: string; photo: string; of_both: boolean };
-				Insert: { user_id: string; photo: string };
-				Update: { photo?: string; of_both?: boolean };
+				/** `photo` is a small JPEG as base64; `of_both`: it shows both members, and
+				    `in_use` says whether landlords see it in place of each member's own. */
+				Row: {
+					user_id: string;
+					household_id: string;
+					photo: string;
+					of_both: boolean;
+					in_use: boolean;
+				};
+				Insert: { user_id: string; photo: string; of_both?: boolean };
+				Update: { photo?: string; in_use?: boolean };
 				Relationships: [];
 			};
 			application_check: {

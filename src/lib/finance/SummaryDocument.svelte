@@ -57,7 +57,9 @@
 				</svelte:element>
 				<div class="summary-member">
 					{#if member.photo}
-						<img class="summary-photo" src={member.photo.src} alt={member.photo.alt} />
+						<div class="summary-face">
+							<img class="summary-photo" src={member.photo.src} alt={member.photo.alt} />
+						</div>
 					{/if}
 					{#if member.rows.length > 0}
 						<dl class="summary-rows">

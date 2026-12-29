@@ -401,7 +401,8 @@ export async function summaryPdf(
 			y: y - size.height,
 			...size
 		});
-		w.rows(member.rows, CONTENT - size.width - 16);
+		// The same width whatever the photo's shape, so that the members' rows end together.
+		w.rows(member.rows, CONTENT - PHOTO.width - 16);
 		if (w.page === page) w.y = Math.min(w.y, y - size.height - 6);
 		w.y -= 4;
 	}
