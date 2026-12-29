@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-29 — Added — Ett foto på er båda
+
+Är ni båda på samma bild räcker det nu med ett foto i underlaget.
+
+Lägg in fotot på en av er under Ekonomi > Ansökan och kryssa i "Fotot visar oss båda". Hyresvärden ser det då en gång, större och med bådas namn, i PDF:en och på länken. Har den andra redan ett eget foto ligger det kvar men visas inte, och det kommer tillbaka om ni tar bort krysset.
+
+Spec: 7.5. Page: /finances/summary.
+
 ## 2026-12-29 — Added — Foto på er i underlaget
 
 Nu kan ni lägga till ett foto på var och en av er, som hyresvärden ser i PDF:en och på länken.

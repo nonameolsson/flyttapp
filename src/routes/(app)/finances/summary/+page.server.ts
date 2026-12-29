@@ -53,7 +53,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			.select(
 				'user_id, employer, employment_type, employment_start, monthly_income, savings, current_housing, reference_info, pets, smoking'
 			),
-		locals.supabase.from('member_photo').select('user_id, photo')
+		locals.supabase.from('member_photo').select('user_id, photo, of_both')
 	]);
 	if (preview.error || !preview.data) {
 		console.error('Summary preview failed', preview.error?.message);
@@ -94,7 +94,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 						return {
 							id: member.id,
 							name: member.display_name || member.email,
-							src: row ? photoSrc(row.photo) : null
+							src: row ? photoSrc(row.photo) : null,
+							ofBoth: row?.of_both ?? false
 						};
 					}),
 		/** What the chosen groups lack, and where to fill it in. */
@@ -200,6 +201,33 @@ export const actions: Actions = {
 		}
 		if (saveError) {
 			console.error('Saving a member photo failed', saveError.code, saveError.message);
+			return fail(500, { photoProblem: user_id });
+		}
+		return { photoSaved: user_id };
+	},
+
+	/** Whether a photo shows both members, so the summary has it once. */
+	photoOfBoth: async ({ request, locals }) => {
+		const form = await request.formData();
+		const user_id = formText(form, 'member');
+		const of_both = form.has('of_both');
+		// One photo of both at most: the mark moves from the other one.
+		const { error: clearError } = of_both
+			? await locals.supabase
+					.from('member_photo')
+					.update({ of_both: false })
+					.neq('user_id', user_id)
+					.eq('of_both', true)
+			: { error: null };
+		const { data, error: saveError } = clearError
+			? { data: null, error: clearError }
+			: await locals.supabase
+					.from('member_photo')
+					.update({ of_both })
+					.eq('user_id', user_id)
+					.select('user_id');
+		if (saveError || data?.length === 0) {
+			console.error('Marking a photo of both failed', saveError?.code, saveError?.message);
 			return fail(500, { photoProblem: user_id });
 		}
 		return { photoSaved: user_id };

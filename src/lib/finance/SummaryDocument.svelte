@@ -43,6 +43,13 @@
 			</section>
 		{/if}
 
+		{#if doc.photo}
+			<figure class="summary-both">
+				<img class="summary-photo" src={doc.photo.src} alt={doc.photo.alt} />
+				{#if doc.photo.caption}<figcaption>{doc.photo.caption}</figcaption>{/if}
+			</figure>
+		{/if}
+
 		{#each doc.members as member, i (i)}
 			<section class="summary-section">
 				<svelte:element this={`h${level + 1}`} class="summary-heading">

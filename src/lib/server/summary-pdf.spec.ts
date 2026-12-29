@@ -27,9 +27,10 @@ describe('summaryPdf', () => {
 		'/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABsSFBcUERsXFhceHBsgKEIrKCUlKFE6PTBCYFVlZF9VXVtqeJmBanGQc1tdhbWGkJ6jq62rZ4C8ybqmx5moq6T/2wBDARweHigjKE4rK06kbl1upKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKT/wAARCAAEAAMDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAwT/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCoACh//9k=';
 
 	/** How many pictures the PDF holds. */
-	async function pictures(photo: string): Promise<number> {
+	async function pictures(photo: string, both = false): Promise<number> {
+		const members = [{ name: 'Åsa', ...(both ? {} : { photo }) }];
 		const doc = buildSummary(
-			{ fields: ['names', 'photo'], members: [{ name: 'Åsa', photo }] },
+			{ fields: ['names', 'photo'], members, ...(both ? { photo } : {}) },
 			{ locale: 'sv' }
 		);
 		const pdf = await PDFDocument.load(await summaryPdf(doc, 'Skapat'));
@@ -41,6 +42,10 @@ describe('summaryPdf', () => {
 
 	it("draws a member's photo", async () => {
 		expect(await pictures(JPEG)).toBe(1);
+	});
+
+	it('draws one photo of both members', async () => {
+		expect(await pictures(JPEG, true)).toBe(1);
 	});
 
 	it('makes the summary without a photo that cannot be read', async () => {

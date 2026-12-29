@@ -514,6 +514,23 @@ fieldset.plain legend {
 	border-radius: var(--radius);
 }
 
+/* One photo of both members: as wide as two of the others. */
+.summary-both {
+	margin: 0;
+}
+
+.summary-both .summary-photo {
+	display: block;
+	max-width: min(100%, 16rem);
+	max-height: 14rem;
+}
+
+.summary-both figcaption {
+	margin-top: 0.35rem;
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+
 .summary-rows {
 	margin: 0;
 	min-width: 0;
