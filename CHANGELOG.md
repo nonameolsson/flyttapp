@@ -11,6 +11,7 @@ När du lägger till foto i underlaget väljer du nu först om det ska vara ett 
 Valet finns under Ekonomi > Ansökan > Lägg till foto och ersätter rutan "Fotot visar oss båda". Båda sorterna sparas, så ni kan byta fram och tillbaka. När ni har ändrat något står det också om ändringen syns på länkar ni redan har skapat.
 
 Spec: 7.5. Page: /finances/summary.
+
 ## 2026-12-29 — Added — Planlösningar och fler bilder
 
 Nu ser ni bostadens planlösning i appen när annonsen har en, och fler bilder inifrån.
