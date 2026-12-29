@@ -17,8 +17,9 @@ import type { NormalizedListing } from './types.ts';
  *
  * The balcony and garden are left unknown: the area texts sometimes say
  * "uteplats eller balkong", which is not per flat. The floor plan comes from
- * each home's own page (checked 2026-12-29: 7 of 15 had one as a picture); the
- * rest of the photos load from an interface that asks for a key, so they are left.
+ * each home's own page (checked 2026-12-29: 7 of 15 had one as a picture), and so
+ * does the main photo. The other photos load from an interface that asks for a
+ * key, so they are left.
  */
 const SITE: RentalObjectSite = {
 	name: 'simrishamns_bostader',

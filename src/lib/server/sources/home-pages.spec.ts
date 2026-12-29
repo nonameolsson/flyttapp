@@ -45,6 +45,29 @@ describe('readHomePages', () => {
 		expect((await run(200, saved([], 25 * HOUR), one)).calls).toBe(1);
 	});
 
+	it('reads every saved home once more when the pages are read in a new way', async () => {
+		const page = {
+			readAt: new Date(NOW).toISOString(),
+			images: [],
+			floorPlans: ['https://a.se/p']
+		};
+		const read = (raw: object) => {
+			const fetcher = vi.fn(() => Promise.resolve(new Response('')));
+			return readHomePages({
+				homes: homes.slice(0, 1),
+				saved: new Map([['h0', raw as never]]),
+				fetcher,
+				parse: () => ({ images: ['https://a.se/1'], floorPlans: ['https://a.se/p'] }),
+				version: 2,
+				pauseMs: 0,
+				now: () => NOW
+			}).then((pages) => ({ page: pages.get('h0'), calls: fetcher.mock.calls.length }));
+		};
+		const first = await read({ page });
+		expect(first).toMatchObject({ calls: 1, page: { images: ['https://a.se/1'], version: 2 } });
+		expect((await read({ page: first.page })).calls).toBe(0);
+	});
+
 	it('stops when the site is busy, and keeps what was saved', async () => {
 		const { pages, calls } = await run(429, saved([], 25 * HOUR));
 		expect(calls).toBe(1);
@@ -57,7 +80,8 @@ describe('readHomePages', () => {
 		expect(pages.get('h0')).toEqual({
 			readAt: new Date(NOW).toISOString(),
 			images: [],
-			floorPlans: []
+			floorPlans: [],
+			version: 1
 		});
 	});
 });
@@ -73,6 +97,14 @@ describe('parseRentalObjectPage', () => {
 		expect(parseRentalObjectPage('https://example.com', html).floorPlans).toEqual([
 			'https://example.com/Content/ImageUrl?guid=ab-1&width=0&height=0&crop=False&extension=.gif'
 		]);
+	});
+
+	it("takes the main photo, in the list's own size", () => {
+		const html = `<meta property="og:image" content="https://example.com/Content/ImageUrl?guid=ph-1&amp;width=0&amp;height=0&amp;crop=True&amp;datechanged=&amp;extension=" />${page('Text')}`;
+		expect(parseRentalObjectPage('https://example.com', html).images).toEqual([
+			'https://example.com/Content/ImageUrl?guid=ph-1&width=1024&height=768&crop=False&extension=.jpg'
+		]);
+		expect(parseRentalObjectPage('https://example.com', page('Text')).images).toEqual([]);
 	});
 
 	it('finds none in a description without a picture', () => {

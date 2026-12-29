@@ -36,6 +36,7 @@ const details = (fields: Partial<ThuleDetails> = {}): ThuleDetails => ({
 	applicationEnded: false,
 	publishTo: null,
 	images: ['a', 'b', 'c', 'd'].map((name) => ({ url: `https://example.com/${name}.jpg` })),
+	floorPlan: { url: 'https://example.com/plan.pdf' },
 	requirementsProfile: { minApplicationAge: null, maxApplicationAge: null },
 	...fields
 });
@@ -78,7 +79,8 @@ describe('mapThuleHome', () => {
 			available_from: '2027-02-01',
 			closes_at: null,
 			contract_type: 'first_hand',
-			images: ['a', 'b', 'c'].map((name) => `https://example.com/${name}.jpg`)
+			images: ['a', 'b', 'c', 'd'].map((name) => `https://example.com/${name}.jpg`),
+			raw: { floorPlans: ['https://example.com/plan.pdf'] }
 		});
 	});
 
@@ -141,6 +143,27 @@ describe('mapThuleHome', () => {
 			balcony: null,
 			images: []
 		});
+	});
+});
+
+describe('a home saved before floor plans were read', () => {
+	it('is read once more, for its plan and all its photos', async () => {
+		const old = details({ images: [], floorPlan: undefined });
+		const fetcher = answering([home()]);
+		const [first] = await create().fetchListings(
+			'simrishamn',
+			fetcher,
+			new Map([['home-1', { home: home(), details: old } as never]])
+		);
+		expect(first.images).toHaveLength(4);
+		expect(fetcher).toHaveBeenCalledTimes(2);
+
+		const none = answering([home()], () => details({ floorPlan: null }));
+		const [second] = await create().fetchListings('simrishamn', none);
+		expect(second.raw).toMatchObject({ floorPlans: [] });
+		await create().fetchListings('simrishamn', none, new Map([['home-1', second.raw]]));
+		// Two lists and one home: a home without a plan is not asked about again.
+		expect(none).toHaveBeenCalledTimes(3);
 	});
 });
 

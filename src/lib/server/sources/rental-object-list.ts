@@ -103,8 +103,9 @@ function has(properties: string[], what: RegExp): true | null {
 }
 
 /**
- * The floor plan on a home's own page: the picture that opens its description.
- * The photos are not in the page; the list gives one of them.
+ * What a home's own page adds: the floor plan (the picture that opens its
+ * description) and the main photo, which the page names for link previews and
+ * the list often lacks. The page's other photos are not in its HTML.
  */
 export function parseRentalObjectPage(
 	baseUrl: string,
@@ -114,8 +115,9 @@ export function parseRentalObjectPage(
 	const image = /<img[^>]*\ssrc="\/Content\/ImageUrl\?guid=([\w-]+)[^"]*?extension=(\.\w+)/.exec(
 		description
 	);
+	const photo = /<meta[^>]*\bog:image"[^>]*\/Content\/ImageUrl\?guid=([\w-]+)/.exec(html)?.[1];
 	return {
-		images: [],
+		images: photo ? [photoUrl(baseUrl, photo)] : [],
 		// Zeroes ask for the drawing as it is: any other size cuts its edges off.
 		floorPlans: image
 			? [
@@ -123,6 +125,11 @@ export function parseRentalObjectPage(
 				]
 			: []
 	};
+}
+
+/** The address of a photo in the one size asked for, so the same photo always has the same one. */
+function photoUrl(baseUrl: string, guid: string, extension = '.jpg'): string {
+	return `${baseUrl}/Content/ImageUrl?guid=${encodeURIComponent(guid)}&width=1024&height=768&crop=False&extension=${encodeURIComponent(extension)}`;
 }
 
 function pageUrl(site: RentalObjectSite, item: RentalObject): string {
@@ -150,12 +157,9 @@ export function mapRentalObject(
 			.join('\n') || null;
 
 	const guid = str(item.FirstImage?.Guid);
-	const extension = str(item.FirstImage?.Extension) ?? '.jpg';
 	const images = guid
-		? [
-				`${site.baseUrl}/Content/ImageUrl?guid=${encodeURIComponent(guid)}&width=1024&height=768&crop=False&extension=${encodeURIComponent(extension)}`
-			]
-		: [];
+		? [photoUrl(site.baseUrl, guid, str(item.FirstImage?.Extension) ?? undefined)]
+		: (page?.images ?? []);
 
 	const isApartment = (str(item.ObjectGroupName) ?? 'Lägenhet').toLowerCase() === 'lägenhet';
 	const lat = num(item.Latitude);
@@ -232,6 +236,8 @@ export function rentalObjectSource(
 						saved,
 						fetcher,
 						parse: (html) => parseRentalObjectPage(site.baseUrl, html),
+						// 2: the main photo too.
+						version: 2,
 						pauseMs
 					})
 				: null;

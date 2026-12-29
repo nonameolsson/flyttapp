@@ -11,6 +11,8 @@ export type HomePage = {
 	readAt: string;
 	images: string[];
 	floorPlans: string[];
+	/** Which reading of the page this is; missing means the first. */
+	version?: number;
 };
 
 /** Pages read per run, so that a landlord with many homes gets a few requests an hour. */
@@ -35,6 +37,8 @@ type Options = {
 	fetcher: typeof fetch;
 	/** Reads the photos and the floor plans out of a page. */
 	parse: (html: string) => Pick<HomePage, 'images' | 'floorPlans'>;
+	/** Raise it when `parse` finds more than before: saved pages are then read once more. */
+	version?: number;
 	pauseMs?: number;
 	now?: () => number;
 };
@@ -49,6 +53,7 @@ export async function readHomePages({
 	saved,
 	fetcher,
 	parse,
+	version = 1,
 	pauseMs = 1000,
 	now = Date.now
 }: Options): Promise<Map<string, HomePage>> {
@@ -57,9 +62,9 @@ export async function readHomePages({
 	const old: typeof homes = [];
 	for (const home of homes) {
 		const page = savedHomePage(saved?.get(home.id));
-		if (!page) unread.push(home);
+		if (page) pages.set(home.id, page);
+		if (!page || (page.version ?? 1) < version) unread.push(home);
 		else {
-			pages.set(home.id, page);
 			if (page.floorPlans.length === 0 && now() - Date.parse(page.readAt) > AGAIN_MS)
 				old.push(home);
 		}
@@ -76,10 +81,11 @@ export async function readHomePages({
 				if (response.status === 429) break;
 				// One broken page waits a day, so it never keeps the others from being read.
 				const { images, floorPlans } = pages.get(id) ?? { images: [], floorPlans: [] };
-				pages.set(id, { readAt: new Date(now()).toISOString(), images, floorPlans });
+				pages.set(id, { readAt: new Date(now()).toISOString(), images, floorPlans, version });
 				continue;
 			}
-			pages.set(id, { readAt: new Date(now()).toISOString(), ...parse(await response.text()) });
+			const found = parse(await response.text());
+			pages.set(id, { readAt: new Date(now()).toISOString(), ...found, version });
 		} catch (err) {
 			console.warn(`Reading ${url} failed`, err);
 			break;
