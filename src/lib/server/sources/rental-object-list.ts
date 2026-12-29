@@ -1,4 +1,5 @@
 import type { FetchedSourceName } from '#lib/supabase/database.types.ts';
+import { readHomePages, type HomePage } from './home-pages.ts';
 import { sharedAnswer } from './shared-answer.ts';
 import {
 	SourceBusy,
@@ -16,7 +17,8 @@ import {
  * Several landlords' "Mina sidor" run on the same system, whose "Lediga
  * lägenheter" page loads every vacancy as one JSON list from
  * /rentalobject/Listapartment/published. `rentalObjectSource()` makes an
- * adapter for one of them: one request a run.
+ * adapter for one of them: one request a run, and for a site with `floorPlans`
+ * one more per new home (`home-pages.ts`).
  *
  * The landlords read this way, with what their sites allow, are in
  * `simrishamns-bostader.ts` and `rental-object-landlords.ts`. Read a site's
@@ -65,6 +67,8 @@ export type RentalObjectSite = {
 	onlyForEveryone?: boolean;
 	/** For a landlord in many towns, whose list gives the municipality as the area's name. */
 	byMunicipality?: boolean;
+	/** The floor plan is read from each home's own page. */
+	floorPlans?: boolean;
 	/** A line for every listing's text. */
 	note?: string;
 	/** The line for a home let by drawing lots. */
@@ -98,8 +102,40 @@ function has(properties: string[], what: RegExp): true | null {
 		: null;
 }
 
+/**
+ * The floor plan on a home's own page: the picture that opens its description.
+ * The photos are not in the page; the list gives one of them.
+ */
+export function parseRentalObjectPage(
+	baseUrl: string,
+	html: string
+): Pick<HomePage, 'images' | 'floorPlans'> {
+	const description = /<h4>\s*Beskrivning\s*<\/h4>([\s\S]*?)(?:<h4|$)/.exec(html)?.[1] ?? '';
+	const image = /<img[^>]*\ssrc="\/Content\/ImageUrl\?guid=([\w-]+)[^"]*?extension=(\.\w+)/.exec(
+		description
+	);
+	return {
+		images: [],
+		// Zeroes ask for the drawing as it is: any other size cuts its edges off.
+		floorPlans: image
+			? [
+					`${baseUrl}/Content/ImageUrl?guid=${image[1]}&width=0&height=0&crop=False&extension=${image[2]}`
+				]
+			: []
+	};
+}
+
+function pageUrl(site: RentalObjectSite, item: RentalObject): string {
+	const path = str(item.DetailsUrl) ?? `/ledigt/detalj/id/${encodeURIComponent(item.Id)}`;
+	return new URL(path, site.baseUrl).toString();
+}
+
 /** Maps one vacancy into the common listing model. */
-export function mapRentalObject(site: RentalObjectSite, item: RentalObject): NormalizedListing {
+export function mapRentalObject(
+	site: RentalObjectSite,
+	item: RentalObject,
+	page?: HomePage
+): NormalizedListing {
 	const properties = propertiesOf(item);
 	const area = str(item.AreaName);
 	const description =
@@ -121,7 +157,6 @@ export function mapRentalObject(site: RentalObjectSite, item: RentalObject): Nor
 			]
 		: [];
 
-	const detailsPath = str(item.DetailsUrl) ?? `/ledigt/detalj/id/${encodeURIComponent(item.Id)}`;
 	const isApartment = (str(item.ObjectGroupName) ?? 'Lägenhet').toLowerCase() === 'lägenhet';
 	const lat = num(item.Latitude);
 	const lng = num(item.Longitude);
@@ -130,7 +165,7 @@ export function mapRentalObject(site: RentalObjectSite, item: RentalObject): Nor
 
 	return {
 		external_id: item.Id,
-		url: new URL(detailsPath, site.baseUrl).toString(),
+		url: pageUrl(site, item),
 		posted_at: str(item.ShowDateStart),
 		title: str(item.Title) ?? str(item.ObjectTypeName),
 		description,
@@ -154,11 +189,15 @@ export function mapRentalObject(site: RentalObjectSite, item: RentalObject): Nor
 		contract_type: 'first_hand',
 		furnished: false,
 		images,
-		raw: item
+		raw: page ? { ...item, page, floorPlans: page.floorPlans } : item
 	};
 }
 
-export function rentalObjectSource(site: RentalObjectSite, now?: () => number): SourceAdapter {
+export function rentalObjectSource(
+	site: RentalObjectSite,
+	now?: () => number,
+	pauseMs?: number
+): SourceAdapter {
 	const readAll = async (fetcher: typeof fetch): Promise<RentalObject[]> => {
 		const response = await fetcher(
 			`${site.baseUrl}/rentalobject/Listapartment/published?sortOrder=NEWEST`,
@@ -182,11 +221,21 @@ export function rentalObjectSource(site: RentalObjectSite, now?: () => number): 
 	return {
 		name: site.name,
 		keyFor: site.byMunicipality ? municipalityKey(site.name) : landlordKey(site.name),
-		async fetchListings(key, fetcher) {
-			return (await read(fetcher))
+		reusesSaved: site.floorPlans,
+		async fetchListings(key, fetcher, saved) {
+			const items = (await read(fetcher))
 				.filter((item) => !site.byMunicipality || str(item.AreaName)?.toLowerCase() === key)
-				.filter((item) => !site.onlyForEveryone || isForEveryone(item))
-				.map((item) => mapRentalObject(site, item));
+				.filter((item) => !site.onlyForEveryone || isForEveryone(item));
+			const pages = site.floorPlans
+				? await readHomePages({
+						homes: items.map((item) => ({ id: item.Id, url: pageUrl(site, item) })),
+						saved,
+						fetcher,
+						parse: (html) => parseRentalObjectPage(site.baseUrl, html),
+						pauseMs
+					})
+				: null;
+			return items.map((item) => mapRentalObject(site, item, pages?.get(item.Id)));
 		}
 	};
 }

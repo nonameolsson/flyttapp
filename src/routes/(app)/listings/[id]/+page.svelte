@@ -160,6 +160,7 @@
 	// from one home to the next.
 	let folds = $state({
 		questions: false,
+		plan: false,
 		facts: false,
 		text: false,
 		map: false,
@@ -445,6 +446,48 @@
 	function wholePhoto({ currentTarget: photo }: { currentTarget: HTMLElement }) {
 		if (photo.matches(':focus-visible'))
 			photo.scrollIntoView({ block: 'nearest', inline: 'start' });
+	}
+
+	// The drawings come after the photos, in the strip and at full size.
+	let drawings = $derived(
+		listing.floorPlans.filter((plan) => plan.kind === 'image').map((plan) => plan.url)
+	);
+	let planFiles = $derived(listing.floorPlans.filter((plan) => plan.kind === 'pdf'));
+	let pictures = $derived([...listing.images, ...drawings]);
+
+	/** What is known of each drawing: its size once it is there, or that it did not come. */
+	let drawn = $state<
+		Record<string, { ratio?: number; width?: number; missing?: 'failed' | 'trying' }>
+	>({});
+
+	function drawingShown(url: string, { naturalWidth, naturalHeight }: HTMLImageElement) {
+		drawn[url] =
+			naturalHeight > 0 ? { ratio: naturalWidth / naturalHeight, width: naturalWidth } : {};
+	}
+
+	/** Another try at a drawing, which takes the message's place only once it is there. */
+	function retryDrawing(url: string, button: HTMLButtonElement) {
+		if (drawn[url]?.missing === 'trying') return;
+		const box = button.closest('.plan-box');
+		drawn[url] = { missing: 'trying' };
+		const image = new Image();
+		image.referrerPolicy = 'no-referrer';
+		image.onload = async () => {
+			const focused = document.activeElement === button;
+			drawingShown(url, image);
+			await tick();
+			if (focused) box?.querySelector<HTMLButtonElement>('.plan')?.focus({ preventScroll: true });
+		};
+		image.onerror = () => (drawn[url] = { missing: 'failed' });
+		image.src = url;
+	}
+
+	function openDrawingLabel(i: number) {
+		return drawings.length > 1 ? m.floor_plan_open_n({ n: i + 1 }) : m.floor_plan_open();
+	}
+
+	function openFileLabel(i: number) {
+		return planFiles.length > 1 ? m.floor_plan_pdf_n({ n: i + 1 }) : m.floor_plan_pdf();
 	}
 
 	function openPhotos(at: number) {
@@ -2352,18 +2395,33 @@
 		</section>
 	{/if}
 
-	{#if listing.images.length > 0}
+	{#if pictures.length > 0}
 		<div class="gallery" bind:this={gallery}>
-			{#each listing.images as image, i (i)}
+			{#each pictures as image, i (i)}
+				{@const drawing = i >= listing.images.length}
 				<button
 					type="button"
-					class="photo"
-					aria-label={m.listing_photo_open({ n: i + 1, total: listing.images.length })}
+					class={['photo', { drawing }]}
+					aria-label={drawing
+						? openDrawingLabel(i - listing.images.length)
+						: m.listing_photo_open({ n: i + 1, total: listing.images.length })}
 					onclick={() => openPhotos(i)}
 					onfocus={wholePhoto}
 				>
-					<ListingPhoto src={image} first={i === 0} />
-					{#if i === 0}
+					{#if drawing && drawn[image]?.missing}
+						<span class="drawing-missing">{m.floor_plan_failed()}</span>
+					{:else}
+						<ListingPhoto
+							src={image}
+							first={i === 0}
+							onshown={(photo: HTMLImageElement) => drawing && drawingShown(image, photo)}
+							onfailed={() => drawing && (drawn[image] = { missing: 'failed' })}
+						/>
+					{/if}
+					{#if drawing}
+						<!-- Under the drawing, which it would hide a room of. -->
+						<span class="photo-count" aria-hidden="true">{m.floor_plan_title()}</span>
+					{:else if i === 0}
 						<!-- A paper tag: how many photos, and that they open. -->
 						<span class="photo-count" aria-hidden="true">
 							<span class="photo-count-n">{listing.images.length}</span>
@@ -2375,10 +2433,23 @@
 					{/if}
 				</button>
 			{/each}
+			{#each planFiles as plan, i (plan.url)}
+				<a
+					class="plan-file"
+					href={plan.url}
+					target="_blank"
+					rel="external noreferrer"
+					aria-label={openFileLabel(i)}
+				>
+					<span>{m.floor_plan_title()}</span>
+					<span class="muted">PDF</span>
+				</a>
+			{/each}
 		</div>
 		<PhotoViewer
 			bind:this={photoViewer}
-			images={listing.images}
+			images={pictures}
+			{drawings}
 			title={listingName(listing)}
 			small={photoInStrip}
 			onclose={returnToPhoto}
@@ -2469,7 +2540,14 @@
 			{/snippet}
 		</PhotoViewer>
 	{:else}
-		<p class="no-photos"><span>{m.listing_no_photos()}</span></p>
+		<p class="no-photos">
+			<span>{m.listing_no_photos()}</span>
+			{#each planFiles as plan, i (plan.url)}
+				<a class="tap" href={plan.url} target="_blank" rel="external noreferrer">
+					{openFileLabel(i)}
+				</a>
+			{/each}
+		</p>
 	{/if}
 
 	<!-- The same key tag as on the feed, with the score's breakdown behind the stub. -->
@@ -3079,6 +3157,56 @@
 					</p>
 				{/if}
 			</Fold>
+			{#if listing.floorPlans.length > 0}
+				<Fold
+					title={m.floor_plan_title()}
+					answer={drawings.length > 0 ? m.floor_plan_answer() : m.floor_plan_answer_pdf()}
+					bind:open={folds.plan}
+				>
+					{#each drawings as drawing, i (drawing)}
+						{@const known = drawn[drawing]}
+						<div class="plan-box">
+							{#if known?.missing}
+								<div class="plan-missing">
+									<p role="status">
+										{known.missing === 'trying' ? m.floor_plan_loading() : m.floor_plan_failed()}
+									</p>
+									<button
+										type="button"
+										class="secondary"
+										onclick={(event) => retryDrawing(drawing, event.currentTarget)}
+									>
+										{m.error_retry()}
+									</button>
+								</div>
+							{:else}
+								<button
+									type="button"
+									class="plan"
+									style:--ratio={known?.ratio}
+									style:--natural={known?.width && `${known.width}px`}
+									aria-label={openDrawingLabel(i)}
+									onclick={(event) => openPhotoFrom(event, listing.images.length + i)}
+								>
+									<ListingPhoto
+										src={drawing}
+										onshown={(photo: HTMLImageElement) => drawingShown(drawing, photo)}
+										onfailed={() => (drawn[drawing] = { missing: 'failed' })}
+									/>
+								</button>
+							{/if}
+						</div>
+					{/each}
+					{#each planFiles as plan, i (plan.url)}
+						<p>
+							<a class="tap" href={plan.url} target="_blank" rel="external noreferrer">
+								{openFileLabel(i)}
+							</a>
+						</p>
+					{/each}
+					<p class="muted small">{m.floor_plan_note()}</p>
+				</Fold>
+			{/if}
 			<Fold
 				title={m.listing_facts_title()}
 				answer={factsText(told)}
@@ -3754,6 +3882,7 @@
 
 	/* Photos: a strip that scrolls sideways and snaps */
 	.gallery {
+		--photo-height: 13rem;
 		display: flex;
 		gap: 0.4rem;
 		overflow-x: auto;
@@ -3785,11 +3914,107 @@
 	   the photos load and nothing jumps; the viewer shows the whole photo. */
 	.gallery :global(img) {
 		display: block;
-		height: 13rem;
+		height: var(--photo-height);
 		aspect-ratio: 4 / 3;
 		max-width: 100%;
 		object-fit: cover;
 		border-radius: var(--radius);
+	}
+
+	/* A drawing is shown whole: cut like a photo it would lose rooms. White,
+	   whatever the colour scheme, since some are black lines on nothing. */
+	.gallery .drawing {
+		min-width: 9.75rem;
+		background: var(--color-drawing);
+	}
+
+	.gallery .drawing :global(img),
+	.drawing-missing {
+		height: calc(var(--photo-height) - 2rem);
+	}
+
+	.gallery .drawing:has(.drawing-missing) {
+		background: var(--color-surface);
+	}
+
+	.gallery .drawing .photo-count {
+		position: static;
+		margin: 0.25rem;
+	}
+
+	.drawing-missing {
+		display: grid;
+		place-content: center;
+		width: 9.75rem;
+		padding: 0.5rem;
+		color: var(--color-text);
+		font-size: 0.875rem;
+	}
+
+	/* A plan that is a PDF: a sheet of paper at the end of the strip. */
+	.plan-file {
+		display: grid;
+		place-content: center;
+		flex: none;
+		min-width: 9.75rem;
+		height: var(--photo-height);
+		border: 1px solid var(--color-keyline);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+		color: var(--color-text);
+		font-family: var(--font-label);
+		font-weight: 600;
+		letter-spacing: 0.06em;
+		text-align: center;
+		text-decoration: none;
+		text-transform: uppercase;
+		scroll-snap-align: start;
+	}
+
+	.plan-file span:first-child {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+
+	.gallery .drawing :global(img) {
+		width: auto;
+		aspect-ratio: auto;
+		margin-inline: auto;
+		object-fit: contain;
+	}
+
+	.plan {
+		display: block;
+		width: 100%;
+		padding: 0.5rem;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--color-drawing);
+		cursor: zoom-in;
+	}
+
+	/* Its room is kept before it is there: its own shape when the strip has
+	   shown it, else a square. */
+	.plan :global(img) {
+		display: block;
+		width: min(100%, 28rem * var(--ratio, 1), var(--natural, 100%));
+		aspect-ratio: var(--ratio, 1);
+		margin-inline: auto;
+		object-fit: contain;
+	}
+
+	.plan-box {
+		margin-bottom: 0.75rem;
+	}
+
+	.plan-missing {
+		padding: 0.75rem;
+		border: 1px dashed var(--color-border);
+		border-radius: var(--radius);
+	}
+
+	.plan-missing p {
+		margin: 0 0 0.5rem;
 	}
 
 	.photo-count {
@@ -4025,14 +4250,18 @@
 	/* The lower the phone's screen, the lower the photos: the tag's facts and
 	   actions are what the page opens for. */
 	@media (max-width: 39.99rem) {
-		.gallery :global(img) {
-			height: clamp(6.5rem, 34svh - 8rem, 13rem);
+		.gallery {
+			--photo-height: clamp(6.5rem, 34svh - 8rem, 13rem);
 		}
 	}
 
 	/* No photos: say so, with the dashed badge for missing data. */
 	.no-photos {
 		grid-area: gallery;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.25rem 0.75rem;
 		margin-bottom: 0;
 	}
 
@@ -4923,11 +5152,8 @@
 		.gallery {
 			margin-inline: -4px;
 			padding-inline: 4px;
+			--photo-height: 15rem;
 			scroll-padding-inline: 4px;
-		}
-
-		.gallery :global(img) {
-			height: 15rem;
 		}
 	}
 

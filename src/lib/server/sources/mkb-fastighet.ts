@@ -1,10 +1,12 @@
+import { readHomePages, type HomePage } from './home-pages.ts';
 import { USER_AGENT, landlordKey, type NormalizedListing, type SourceAdapter } from './types.ts';
 
 /**
  * MKB Fastighets AB (spec 5), Malmö's municipal housing company: first-hand
  * rentals. Its "Lediga lägenheter" page lists every vacancy on one page,
- * rendered on the server, so the adapter reads that page once an hour: one
- * request. robots.txt allows /vill-hyra/ (it disallows only /episerver/,
+ * rendered on the server, so the adapter reads that page once an hour. The
+ * floor plan and most photos are only on each home's own page, which is read
+ * once per home, a few an hour (`home-pages.ts`). robots.txt allows /vill-hyra/ (it disallows only /episerver/,
  * /utils/, /globalassets/ and /sok), and the site publishes no terms of use
  * that restrict reading it. People apply through Boplats Syd, which the
  * listing page links to.
@@ -137,6 +139,46 @@ export function parseMkbPage(html: string): MkbCard[] {
 	return cards;
 }
 
+/** The number of a picture on MKB's site, whatever size it is asked for in. */
+const assetOf = (address: string) => /\/contentassets\/(\w+\/\w+)/.exec(address)?.[1];
+
+/** Reads the photos and the floor plan from a home's own page. */
+export function parseMkbHomePage(html: string): Pick<HomePage, 'images' | 'floorPlans'> {
+	const addresses = (part: string, only: RegExp) =>
+		[...part.matchAll(/<img\b[^>]*>/g)]
+			.map(([tag]) => tag)
+			.filter((tag) => only.test(tag))
+			.map((tag) => decodeEntities(/\ssrc="([^"]+)"/.exec(tag)?.[1] ?? ''))
+			.filter((address) => assetOf(address));
+	// The photos come before the tabs; below them are other homes nearby.
+	const photos = addresses(html.split('id="panel-1"')[0], /./).map(
+		(address) => assetOf(address) as string
+	);
+	return {
+		images: [...new Set(photos)].map(
+			(asset) =>
+				`${BASE_URL}/cdn-cgi/image/format=auto,width=750,height=498,quality=83/contentassets/${asset}/`
+		),
+		floorPlans: [
+			...new Set(
+				addresses(html, /\salt="Planritning"/).map((address) =>
+					new URL(address, BASE_URL).toString()
+				)
+			)
+		]
+	};
+}
+
+/** The list's photos first, so the feed keeps its picture, then those only the home's page has. */
+function allPhotos(card: MkbCard, page: HomePage | undefined): string[] {
+	const listed = card.images.slice(0, 3);
+	const known = new Set(listed.map(assetOf));
+	return [...listed, ...(page?.images ?? []).filter((url) => !known.has(assetOf(url)))].slice(
+		0,
+		20
+	);
+}
+
 /** "94,2 kvm" gives 94.2; "8501 kr/mån" gives 8501. */
 function leadingNumber(value: string | undefined): number | null {
 	const match = /(\d[\d\s]*(?:[.,]\d+)?)/.exec(value ?? '');
@@ -154,7 +196,7 @@ function streetAddress(heading: string): string {
 }
 
 /** Maps one card into the common listing model. */
-export function mapMkbCard(card: MkbCard): NormalizedListing {
+export function mapMkbCard(card: MkbCard, page?: HomePage): NormalizedListing {
 	const sizeTag = card.tags.find((tag) => /\bkvm$/.test(tag));
 	const featureTag = card.tags.find((tag) => /Hiss|Balkong|Uteplats/i.test(tag)) ?? '';
 	const kind = card.tags[0] && card.tags[0] !== sizeTag ? card.tags[0] : null;
@@ -199,17 +241,18 @@ export function mapMkbCard(card: MkbCard): NormalizedListing {
 		closes_at: null,
 		contract_type: 'first_hand',
 		furnished: false,
-		images: card.images.slice(0, 3),
-		raw: card
+		images: allPhotos(card, page),
+		raw: { ...card, ...(page && { page, floorPlans: page.floorPlans }) }
 	};
 }
 
-export const mkbFastighet: SourceAdapter = {
+export const createMkbFastighet = ({ pauseMs }: { pauseMs: number }): SourceAdapter => ({
 	name: 'mkb_fastighets_ab',
 	// Runs for areas that turned it on. MKB lets homes in Malmö only; the
 	// radius filter in scoring decides what is shown.
 	keyFor: landlordKey('mkb_fastighets_ab'),
-	async fetchListings(_key, fetcher) {
+	reusesSaved: true,
+	async fetchListings(_key, fetcher, saved) {
 		const response = await fetcher(`${BASE_URL}${LIST_PATH}`, {
 			headers: { accept: 'text/html', 'user-agent': USER_AGENT }
 		});
@@ -220,6 +263,15 @@ export const mkbFastighet: SourceAdapter = {
 		if (cards.length === 0 && !/(^|[^\d])0\s+Resultat/.test(html)) {
 			throw new Error('MKB: no vacancies found on the page (layout changed?)');
 		}
-		return cards.map(mapMkbCard);
+		const pages = await readHomePages({
+			homes: cards.map((card) => ({ id: card.id, url: new URL(card.path, BASE_URL).toString() })),
+			saved,
+			fetcher,
+			parse: parseMkbHomePage,
+			pauseMs
+		});
+		return cards.map((card) => mapMkbCard(card, pages.get(card.id)));
 	}
-};
+});
+
+export const mkbFastighet = createMkbFastighet({ pauseMs: 1000 });

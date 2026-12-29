@@ -133,6 +133,8 @@
 	   carbon numerals and rubber stamps. Each scheme below sets the same tokens;
 	   html[data-theme] comes from the theme cookie (src/lib/theme/theme.ts). */
 	--radius: 3px;
+	/* Under a floor plan in every scheme: some are black lines on nothing. */
+	--color-drawing: #ffffff;
 	--font-body: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
 	--font-label: 'Barlow Condensed', 'Barlow Condensed Stand-in', 'Arial Narrow', sans-serif;
 	--font-carbon: 'Courier Prime', 'Courier New', monospace;
