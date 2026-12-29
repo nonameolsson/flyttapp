@@ -25,6 +25,7 @@ export type FetchedSourceName =
 	| 'hkm'
 	| 'stangastaden'
 	| 'stena_fastigheter'
+	| 'thule_fastigheter'
 	| 'telge_bostader'
 	| 'sollentunahem'
 	| 'sveafastigheter'

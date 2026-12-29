@@ -17,6 +17,7 @@ import { hasAdapter } from '#lib/landlords.ts';
 import { simrishamnsBostader } from './simrishamns-bostader.ts';
 import { stangastaden } from './stangastaden.ts';
 import { stenaFastigheter } from './stena-fastigheter.ts';
+import { thuleFastigheter } from './thule-fastigheter.ts';
 import {
 	SourceBusy,
 	type NormalizedListing,
@@ -38,6 +39,7 @@ export const ADAPTERS: SourceAdapter[] = [
 	hkm,
 	stangastaden,
 	stenaFastigheter,
+	thuleFastigheter,
 	telgeBostader,
 	sollentunahem,
 	sveafastigheter,

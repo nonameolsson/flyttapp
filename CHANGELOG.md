@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-29 — Added — Bostäder från Thule Fastigheter
+
+Nu kan ni få Thule Fastigheters lediga lägenheter direkt i flödet, med text och bilder.
+
+Thule hyr ut i Simrishamn, Växjö, Alvesta, Göteborg, Skövde och Lilla Edet. Där är Thule förvalt när ni lägger till en ny ort. Har ni redan ett område slår ni på det under Sökning > Områden. Hyran är den som Thule annonserar. Ibland ingår en rabatt de första åren, och då står det i bostadens beskrivning.
+
+Spec: 5, 7.10. Page: /search/areas.
+
 ## 2026-12-24 — Added — Fyll i hyresvärdens formulär från iPhone
 
 En genväg på din iPhone fyller i hyresvärdens eget ansökningsformulär med era uppgifter.
