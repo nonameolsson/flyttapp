@@ -141,6 +141,7 @@ export type SummaryField =
 	| 'intro'
 	| 'documents'
 	| 'contact'
+	| 'photo'
 	| 'household_size'
 	| 'move_in';
 
@@ -175,6 +176,8 @@ export type SavingsBand = [number, number | null];
 /** One member in a summary; keys of fields that were not chosen are absent. */
 export type SummaryMember = {
 	name?: string;
+	/** The `photo` group: a JPEG as base64. */
+	photo?: string;
 	/** The `contact` group: the member's phone number, and the email when they chose. */
 	phone?: string;
 	email?: string;
@@ -1453,6 +1456,13 @@ export type Database = {
 				Row: { user_id: string; created_at: string; last_used_at: string | null };
 				Insert: never;
 				Update: never;
+				Relationships: [];
+			};
+			member_photo: {
+				/** `photo` is a small JPEG as base64. */
+				Row: { user_id: string; household_id: string; photo: string };
+				Insert: { user_id: string; photo: string };
+				Update: { photo?: string };
 				Relationships: [];
 			};
 			application_check: {

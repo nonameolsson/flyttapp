@@ -24,6 +24,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { PageProps } from './$types';
+	import MemberPhotos from './MemberPhotos.svelte';
 	import Templates from './Templates.svelte';
 
 	let { data, form }: PageProps = $props();
@@ -85,6 +86,11 @@
 	/** The same choices with contact details, for the one-tap way to add them. */
 	let withContact = $derived(
 		`?${summaryQuery({ ...options, fields: [...options.fields, 'contact'] })}`
+	);
+
+	/** The same choices with the members' photos. */
+	let withPhoto = $derived(
+		`?${summaryQuery({ ...options, fields: [...options.fields, 'photo'] })}`
 	);
 
 	/** The line goes away once its link is followed, so the keyboard's place moves to the line above. */
@@ -384,6 +390,10 @@
 		</div>
 	</form>
 </details>
+
+{#if data.photos}
+	<MemberPhotos photos={data.photos} shown={chosen.has('photo')} {withPhoto} />
+{/if}
 
 <!-- The household's default: what the listing page's one-tap PDF uses (spec 7.5). -->
 <div class="preset">

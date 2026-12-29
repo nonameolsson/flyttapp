@@ -10,9 +10,10 @@ import {
 	type SummaryOptions,
 	type SummaryPreset
 } from '#lib/finance/finance.ts';
-import { buildSummary } from '#lib/finance/summary.ts';
+import { buildSummary, photoSrc } from '#lib/finance/summary.ts';
 import { formText } from '#lib/form.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
+import { MAX_MEMBER_PHOTO_BYTES } from '#lib/finance/photo.ts';
 import {
 	addTemplate,
 	loadTemplates,
@@ -20,6 +21,7 @@ import {
 	saveTemplate
 } from '#lib/server/message-templates.ts';
 import type { FinanceProfileRow, FormFields, SummaryField } from '#lib/supabase/database.types.ts';
+import { readJpeg } from '#lib/server/photo-upload.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
@@ -34,7 +36,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const preset = household.data ?? { summary_fields: null, summary_language: null };
 	const options = parseSummaryOptions(url.searchParams, getLocale(), preset);
 
-	const [preview, links, views, templates, members, finances] = await Promise.all([
+	const [preview, links, views, templates, members, finances, photos] = await Promise.all([
 		locals.supabase.rpc('preview_summary', { p_fields: options.fields, p_rent: options.rent }),
 		locals.supabase
 			.from('share_link')
@@ -50,7 +52,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			.from('finance_profile')
 			.select(
 				'user_id, employer, employment_type, employment_start, monthly_income, savings, current_housing, reference_info, pets, smoking'
-			)
+			),
+		locals.supabase.from('member_photo').select('user_id, photo')
 	]);
 	if (preview.error || !preview.data) {
 		console.error('Summary preview failed', preview.error?.message);
@@ -64,6 +67,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 
 	// Only says what is missing: without them the summary still works.
 	if (members.error) console.error('Loading the members failed', members.error.message);
+	if (photos.error) console.error('Loading the photos failed', photos.error.message);
 	if (finances.error) console.error('Loading the finances failed', finances.error.message);
 
 	// Views per link: how many, and the latest.
@@ -81,6 +85,18 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		/** The choices are the ones a listing's PDF uses: the saved default, or the built-in one. */
 		inUse: isInUse(preset, options),
 		templates: templates.data,
+		/** Each member and their photo; null when that could not be read, so it is not offered. */
+		photos:
+			members.error || photos.error
+				? null
+				: members.data.map((member) => {
+						const row = photos.data.find((entry) => entry.user_id === member.id);
+						return {
+							id: member.id,
+							name: member.display_name || member.email,
+							src: row ? photoSrc(row.photo) : null
+						};
+					}),
 		/** What the chosen groups lack, and where to fill it in. */
 		missing: {
 			finances:
@@ -160,6 +176,46 @@ export const actions: Actions = {
 			return fail(500, { introProblem: 'failed' as const, introValue });
 		}
 		return { introSaved: true };
+	},
+
+	/** A member's photo for landlords, already made small in the browser (spec 7.5). */
+	photo: async ({ request, locals }) => {
+		const form = await request.formData();
+		const user_id = formText(form, 'member');
+		const file = await readJpeg(form.get('photo'), MAX_MEMBER_PHOTO_BYTES);
+		const photo = Buffer.from(file).toString('base64');
+
+		// Update first; insert when the member has none yet. (An upsert would also
+		// try to update user_id, which members may not change.)
+		const { data: updated, error: updateError } = await locals.supabase
+			.from('member_photo')
+			.update({ photo })
+			.eq('user_id', user_id)
+			.select('user_id');
+		let saveError = updateError;
+		if (!saveError && (updated ?? []).length === 0) {
+			({ error: saveError } = await locals.supabase
+				.from('member_photo')
+				.insert({ user_id, photo }));
+		}
+		if (saveError) {
+			console.error('Saving a member photo failed', saveError.code, saveError.message);
+			return fail(500, { photoProblem: user_id });
+		}
+		return { photoSaved: user_id };
+	},
+
+	removePhoto: async ({ request, locals }) => {
+		const user_id = formText(await request.formData(), 'member');
+		const { error: deleteError } = await locals.supabase
+			.from('member_photo')
+			.delete()
+			.eq('user_id', user_id);
+		if (deleteError) {
+			console.error('Removing a member photo failed', deleteError.code, deleteError.message);
+			return fail(500, { photoProblem: user_id });
+		}
+		return { photoRemoved: user_id };
 	},
 
 	addTemplate: async ({ request, locals }) =>

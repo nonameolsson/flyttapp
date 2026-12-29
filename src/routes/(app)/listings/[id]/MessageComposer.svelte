@@ -548,7 +548,9 @@
 		return field === 'documents' ? m.message_ai_field_documents() : summaryFieldLabel(field);
 	}
 
-	const ABOUT_FIELDS = SUMMARY_FIELD_PARTS.about.filter((field) => field !== 'contact');
+	const ABOUT_FIELDS = AI_SUMMARY_FIELDS.filter((field) =>
+		SUMMARY_FIELD_PARTS.about.includes(field)
+	);
 	const MONEY_FIELDS = SUMMARY_FIELD_PARTS.money;
 
 	// The fields start from the household's saved summary defaults; only the

@@ -1,5 +1,5 @@
-import { PDFDocument, StandardFonts } from 'pdf-lib';
-import { describe, expect, it } from 'vitest';
+import { PDFDocument, PDFRawStream, StandardFonts } from 'pdf-lib';
+import { describe, expect, it, vi } from 'vitest';
 import { buildSummary } from '#lib/finance/summary.ts';
 import { pdfText, summaryFileName, summaryPdf, wrap } from './summary-pdf.ts';
 
@@ -20,6 +20,32 @@ describe('summaryPdf', () => {
 		const pdf = await PDFDocument.load(bytes);
 		expect(pdf.getPageCount()).toBe(1);
 		expect(pdf.getTitle()).toBe('Underlag för hyresvärd – Testhushållet');
+	});
+
+	/** Three by four pixels of one colour. */
+	const JPEG =
+		'/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABsSFBcUERsXFhceHBsgKEIrKCUlKFE6PTBCYFVlZF9VXVtqeJmBanGQc1tdhbWGkJ6jq62rZ4C8ybqmx5moq6T/2wBDARweHigjKE4rK06kbl1upKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKT/wAARCAAEAAMDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAwT/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCoACh//9k=';
+
+	/** How many pictures the PDF holds. */
+	async function pictures(photo: string): Promise<number> {
+		const doc = buildSummary(
+			{ fields: ['names', 'photo'], members: [{ name: 'Åsa', photo }] },
+			{ locale: 'sv' }
+		);
+		const pdf = await PDFDocument.load(await summaryPdf(doc, 'Skapat'));
+		return pdf.context
+			.enumerateIndirectObjects()
+			.filter(([, object]) => object instanceof PDFRawStream)
+			.filter(([, object]) => String((object as PDFRawStream).dict).includes('/Image')).length;
+	}
+
+	it("draws a member's photo", async () => {
+		expect(await pictures(JPEG)).toBe(1);
+	});
+
+	it('makes the summary without a photo that cannot be read', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		expect(await pictures('/9j/AAAA')).toBe(0);
 	});
 
 	it('turns a long summary into more pages', async () => {

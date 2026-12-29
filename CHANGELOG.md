@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-29 — Added — Foto på er i underlaget
+
+Nu kan ni lägga till ett foto på var och en av er, som hyresvärden ser i PDF:en och på länken.
+
+Välj foto under Ekonomi > Ansökan > Lägg till foto. Fotot är frivilligt och visas bredvid namnet. Har ni redan sparat en egen standard för underlaget trycker ni på Spara som standard efteråt, så följer fotot med även när ni laddar ner underlaget från en bostad. Länkar ni redan har skickat visar inget foto. Tar ni bort fotot försvinner det genast överallt.
+
+Spec: 7.5. Page: /finances/summary.
+
 ## 2026-12-29 — Added — Bostäder från Thule Fastigheter
 
 Nu kan ni få Thule Fastigheters lediga lägenheter direkt i flödet, med text och bilder.

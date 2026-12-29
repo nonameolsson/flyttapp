@@ -48,16 +48,21 @@
 				<svelte:element this={`h${level + 1}`} class="summary-heading">
 					{member.name}
 				</svelte:element>
-				{#if member.rows.length > 0}
-					<dl class="summary-rows">
-						{#each member.rows as row (row.label)}
-							<div>
-								<dt>{row.label}</dt>
-								<dd class:carbon-figure={row.figure}>{row.value}</dd>
-							</div>
-						{/each}
-					</dl>
-				{/if}
+				<div class="summary-member">
+					{#if member.photo}
+						<img class="summary-photo" src={member.photo.src} alt={member.photo.alt} />
+					{/if}
+					{#if member.rows.length > 0}
+						<dl class="summary-rows">
+							{#each member.rows as row (row.label)}
+								<div>
+									<dt>{row.label}</dt>
+									<dd class:carbon-figure={row.figure}>{row.value}</dd>
+								</div>
+							{/each}
+						</dl>
+					{/if}
+				</div>
 			</section>
 		{/each}
 

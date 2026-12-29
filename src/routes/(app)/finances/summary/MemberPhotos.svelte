@@ -1,0 +1,261 @@
+<script lang="ts">
+	import { tick } from 'svelte';
+	import { enhance, type SubmitFunction } from '$app/forms';
+	import { goto } from '$app/navigation';
+	import { memberPhoto } from '#lib/finance/photo.ts';
+	import { confirmed, refocus, saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+
+	/**
+	 * A photo of each member for landlords (spec 7.5), folded beside the
+	 * introduction. The file is made small in the browser before it is sent.
+	 */
+	let {
+		photos,
+		shown,
+		withPhoto
+	}: {
+		photos: { id: string; name: string; src: string | null }[];
+		/** Whether photos are among the parts chosen for the summary. */
+		shown: boolean;
+		/** This page's address with photos chosen as well. */
+		withPhoto: string;
+	} = $props();
+
+	let any = $derived(photos.some((photo) => photo.src !== null));
+	/** The member whose photo is being read, sent or removed. */
+	let busy = $state<string | null>(null);
+	let answer = $state<{
+		id: string;
+		kind: 'saved' | 'removed' | 'unreadable' | 'failed';
+	} | null>(null);
+	let ready: Blob | null = null;
+
+	const answerText = {
+		saved: m.summary_photo_saved,
+		removed: m.summary_photo_removed,
+		unreadable: m.summary_photo_unreadable,
+		failed: m.summary_photo_failed
+	};
+
+	const showInSummary = () =>
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- this page with one more choice
+		goto(withPhoto, { replace: true, reset: false });
+
+	async function chosen(input: HTMLInputElement, id: string) {
+		const file = input.files?.[0];
+		const form = input.form;
+		if (!file || !form || busy) return;
+		busy = id;
+		answer = null;
+		ready = await memberPhoto(file);
+		// So that the same file can be picked again.
+		input.value = '';
+		if (ready) {
+			form.requestSubmit();
+			return;
+		}
+		busy = null;
+		answer = { id, kind: 'unreadable' };
+	}
+
+	function saving(id: string, done: 'saved' | 'removed'): SubmitFunction {
+		return ({ formData, submitter, cancel }) => {
+			if (done === 'saved') {
+				if (!ready) return cancel();
+				formData.set('photo', ready, 'photo.jpg');
+				ready = null;
+			}
+			busy = id;
+			answer = null;
+			saveFailure.clear();
+			return async ({ result, update }) => {
+				// Without an answer the page stays: `update()` would show the error page.
+				if (result.type !== 'error') await update({ navigate: false });
+				// A photo just added is meant to be seen.
+				if (result.type === 'success' && done === 'saved' && !shown) await showInSummary();
+				busy = null;
+				answer = { id, kind: result.type === 'success' ? done : 'failed' };
+				await tick();
+				void refocus(() =>
+					submitter?.isConnected ? submitter : document.getElementById(`photo-${id}`)
+				);
+			};
+		};
+	}
+</script>
+
+<details class="card choices" id="photo">
+	<summary>{any ? m.summary_photo_change_title() : m.summary_photo_add_title()}</summary>
+	<p class="muted small" id="photo-hint">{m.summary_photo_hint()}</p>
+	<ul>
+		{#each photos as photo (photo.id)}
+			<li>
+				{#if photo.src}
+					<img src={photo.src} alt={m.summary_photo_alt({ name: photo.name })} />
+				{:else}
+					<span class="none" aria-hidden="true">
+						<svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor">
+							<circle cx="12" cy="8" r="4.5" />
+							<path d="M3 21.5c0-5 4-7.5 9-7.5s9 2.5 9 7.5z" />
+						</svg>
+					</span>
+				{/if}
+				<div class="member">
+					<p class="name" id="photo-name-{photo.id}">{photo.name}</p>
+					{#if !photo.src}<p class="muted small">{m.summary_photo_none()}</p>{/if}
+					<div class="buttons">
+						<form
+							method="POST"
+							action="?/photo"
+							enctype="multipart/form-data"
+							use:enhance={saving(photo.id, 'saved')}
+						>
+							<input type="hidden" name="member" value={photo.id} />
+							<input
+								type="file"
+								accept="image/*"
+								hidden
+								id="photo-file-{photo.id}"
+								onchange={(event) => chosen(event.currentTarget, photo.id)}
+							/>
+							<button
+								type="button"
+								class="secondary"
+								id="photo-{photo.id}"
+								aria-describedby="photo-name-{photo.id} photo-hint"
+								aria-disabled={busy !== null || undefined}
+								onclick={() =>
+									busy === null && document.getElementById(`photo-file-${photo.id}`)?.click()}
+							>
+								{busy === photo.id
+									? m.summary_photo_saving()
+									: photo.src
+										? m.summary_photo_replace()
+										: m.summary_photo_choose()}
+							</button>
+						</form>
+						{#if photo.src}
+							<form
+								method="POST"
+								action="?/removePhoto"
+								use:enhance={confirmed(
+									() => m.summary_photo_remove_confirm({ name: photo.name }),
+									saving(photo.id, 'removed')
+								)}
+							>
+								<input type="hidden" name="member" value={photo.id} />
+								<button
+									type="submit"
+									class="link"
+									aria-describedby="photo-name-{photo.id}"
+									disabled={busy !== null}
+								>
+									{m.summary_photo_remove()}
+								</button>
+							</form>
+						{/if}
+					</div>
+					<p
+						class="small answer"
+						class:error={answer?.id === photo.id &&
+							(answer.kind === 'unreadable' || answer.kind === 'failed')}
+						role="status"
+					>
+						{answer?.id === photo.id ? answerText[answer.kind]() : ''}
+					</p>
+				</div>
+			</li>
+		{/each}
+	</ul>
+	{#if any && !shown}
+		<p class="small">
+			{m.summary_photo_not_shown()}
+			<button type="button" class="link" onclick={showInSummary}>{m.summary_photo_show()}</button>
+		</p>
+	{/if}
+</details>
+
+<style>
+	summary {
+		display: flex;
+		align-items: center;
+		min-height: 2.75rem;
+		cursor: pointer;
+		font-weight: 700;
+	}
+
+	.card {
+		display: block;
+		padding-block: 0.25rem;
+	}
+
+	.card[open] {
+		padding-bottom: 1rem;
+	}
+
+	p {
+		margin: 0;
+		max-width: 65ch;
+	}
+
+	ul {
+		display: grid;
+		gap: 1rem;
+		margin: 0.75rem 0 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	li {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.75rem;
+	}
+
+	img,
+	.none {
+		flex: none;
+		width: 5rem;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+	}
+
+	.none {
+		display: grid;
+		place-items: center;
+		height: 6rem;
+		color: var(--color-muted);
+		border-style: dashed;
+		border-color: var(--color-keyline);
+	}
+
+	.member {
+		min-width: 0;
+	}
+
+	.name {
+		font-weight: 700;
+		overflow-wrap: anywhere;
+	}
+
+	.buttons {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.25rem 0.75rem;
+		margin-top: 0.25rem;
+	}
+
+	.buttons form {
+		margin: 0;
+	}
+
+	button {
+		min-height: 2.75rem;
+	}
+
+	.answer:empty {
+		display: none;
+	}
+</style>

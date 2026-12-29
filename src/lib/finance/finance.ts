@@ -246,6 +246,7 @@ export function parseIntroForm(form: FormData): ParsedIntro {
 /** The field groups in the order they are offered; savings are a separate choice. */
 export const SUMMARY_FIELDS = [
 	'names',
+	'photo',
 	'contact',
 	'household_size',
 	'move_in',
@@ -274,8 +275,10 @@ function offered(chosen: readonly string[]): SummaryField[] {
 	);
 }
 
-/** The groups an AI draft may use: contact details never go to the provider (spec 10). */
-export const AI_SUMMARY_FIELDS = SUMMARY_FIELDS.filter((field) => field !== 'contact');
+/** The groups an AI draft may use: contact details and photos never go to the provider (spec 10). */
+export const AI_SUMMARY_FIELDS = SUMMARY_FIELDS.filter(
+	(field) => field !== 'contact' && field !== 'photo'
+);
 
 export type SavingsMode = 'none' | 'range' | 'exact';
 
@@ -289,6 +292,8 @@ export type SummaryOptions = {
 /** What a new summary includes before the household changes anything. */
 export const DEFAULT_SUMMARY_FIELDS: SummaryField[] = [
 	'names',
+	// Says nothing until a member adds one, which is done for landlords only.
+	'photo',
 	'household_size',
 	'move_in',
 	'intro',
