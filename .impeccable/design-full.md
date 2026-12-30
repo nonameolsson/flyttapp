@@ -21,6 +21,11 @@ colors:
   drawing-ground: '#ffffff'
   drawing-room: '#1a5fb4'
   drawing-room-text: '#123f78'
+  model-floor: '#dcc49a'
+  model-outside: '#b9c4ab'
+  model-wall: '#f1ebdf'
+  model-cut: '#4a3a31'
+  model-piece: '#8a5f47'
 typography:
   display:
     fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
@@ -274,6 +279,8 @@ Motion: switching layout only crossfades. Selecting a pin eases the map to it (3
 ### Floor plan
 
 A floor plan lies on white in every scheme (`--color-drawing`), as some are black lines on nothing. What the app draws on it therefore keeps its colours in dark mode too: the measuring line is red (`--color-drawing-line`), rooms are blue (`--color-drawing-room`, their names `--color-drawing-room-text`). Furniture is the shell colour at 40%, so a wall shows through. Rooms and furniture have square corners, not the 3px radius, because they are drawn to scale. The chosen piece is lit in the light colour, with a 2px shell line around it, since amber alone does not show on white. Whatever is chosen is named under the drawing with four arrow buttons and "Flytta med ett tryck": nothing may need a drag. A piece too small for its name has it beside it. The drawing is at most about half the screen high (60% on a computer, where the tools stand to its right and the drawing stays while they scroll), so that what moves a thing is seen together with it.
+
+The home in 3D (spec 7.21) stands on the same white, with colours of its own that no scheme changes (`--color-model-*`): a wooden floor, a green one outdoors, light walls whose cut is dark as on the drawing, and brown furniture. The chosen piece is the light colour, as on the drawing.
 
 ### Signature: the front door
 

@@ -612,7 +612,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   AI suggests the scale and rooms: `src/lib/plan-reading.ts` (prompt, picture sizes,
   checks) and `src/lib/server/plan-reading.ts`, asked once per plan by the page through
   `furniture/reading/+server.ts` (`claim_plan_reading()`, table `plan_reading`); a member's
-  corrected rooms are `plan_rooms` and win. The model answers in pixels of the size it
+  corrected rooms are `plan_rooms` and win. The home in 3D is `PlanModel.svelte`, the only
+  place three.js is imported (lazily, by `FurniturePlan.svelte`); where its walls, doors and
+  furniture's shapes are is worked out in `src/lib/plan-model.ts` (rooms closer than 2 cm are open to each other). The model answers in pixels of the size it
   sees (`seenSize()`), and everything kept is in shares of the drawing.
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
