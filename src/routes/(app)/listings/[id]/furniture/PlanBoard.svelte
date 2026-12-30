@@ -301,7 +301,9 @@
 		const { left, right, up, down } = standing.gaps;
 		const one = (gap: number, to: Way, over: Way) =>
 			gap < 0 ? over({ cm: -gap }) : to({ cm: gap });
-		return `${m.fit_gaps({ room: standing.area.name })} ${[
+		const room = standing.area.name;
+		// The home in 3D is turned, so left and up are said to be the drawing's.
+		return `${model ? m.fit_gaps_drawing({ room }) : m.fit_gaps({ room })} ${[
 			one(left, m.fit_gap_left, m.fit_gap_over_left),
 			one(right, m.fit_gap_right, m.fit_gap_over_right),
 			one(up, m.fit_gap_up, m.fit_gap_over_up),

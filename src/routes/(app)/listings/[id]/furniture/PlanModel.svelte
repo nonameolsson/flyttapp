@@ -9,7 +9,9 @@
 		Mesh,
 		MeshLambertMaterial,
 		PerspectiveCamera,
+		Raycaster,
 		Scene,
+		Vector2,
 		Vector3,
 		WebGLRenderer
 	} from 'three';
@@ -66,7 +68,7 @@
 	let canvas = $state<HTMLCanvasElement>();
 	let failed = $state(false);
 	/** A phone may take the picture back while the app is away; it is then drawn again. */
-	let restored = $state(0);
+	let lost = $state(false);
 
 	const home = $derived(homeModel(rooms, doors, drawingCm, ratio));
 	const inside = $derived(where === null ? null : (home?.floors[where] ?? null));
@@ -86,6 +88,10 @@
 	const sun = new DirectionalLight(0xffffff, 2);
 	scene.add(building, furniture, sun, sun.target, new HemisphereLight(0xffffff, 0xb8aa98, 2.3));
 	let renderer: WebGLRenderer | undefined;
+	/** The shadows are drawn again only when something that throws one has changed. */
+	const reshade = () => {
+		if (renderer) renderer.shadowMap.needsUpdate = true;
+	};
 
 	/** The colours are the same in every scheme, like the drawing's. */
 	const paint = (token: string) =>
@@ -130,6 +136,7 @@
 
 	function build() {
 		building.clear();
+		reshade();
 		if (!home) return;
 		const { floor, outside, wall, top } = paints;
 		// The cut through a wall is dark, as walls are on the drawing.
@@ -165,6 +172,7 @@
 
 	function furnish() {
 		furniture.clear();
+		reshade();
 		for (const { piece, place } of pieces) {
 			const group = new Group();
 			const { x, z } = standsAt(place, drawingCm, ratio);
@@ -202,7 +210,9 @@
 			const { width: w, depth: d } = group.userData as { width: number; depth: number };
 			group.updateMatrixWorld();
 			const eye = group.worldToLocal(camera.position.clone());
-			group.visible = !inside || Math.abs(eye.x) > w / 2 + 0.15 || Math.abs(eye.z) > d / 2 + 0.15;
+			const visible = !inside || Math.abs(eye.x) > w / 2 + 0.15 || Math.abs(eye.z) > d / 2 + 0.15;
+			if (visible !== group.visible) reshade();
+			group.visible = visible;
 		}
 	}
 
@@ -218,7 +228,7 @@
 		if (!home) return;
 		const shown: Record<string, Mark> = {};
 		for (const { piece, place } of pieces) {
-			if (where !== null && !inRoom(place, rooms[where], rooms)) continue;
+			if (!isHere({ place })) continue;
 			const { x, z } = standsAt(place, drawingCm, ratio);
 			const at = markAt(x, 0.4, z);
 			if (at) shown[piece.id] = at;
@@ -244,7 +254,12 @@
 			return;
 		}
 		renderer.shadowMap.enabled = true;
-		canvas?.addEventListener('webglcontextrestored', () => (restored += 1));
+		renderer.shadowMap.autoUpdate = false;
+		canvas?.addEventListener('webglcontextlost', () => (lost = true));
+		canvas?.addEventListener('webglcontextrestored', () => {
+			lost = false;
+			reshade();
+		});
 		paints = {
 			floor: paint('--color-model-floor'),
 			outside: paint('--color-model-outside'),
@@ -276,9 +291,9 @@
 		renderer?.setSize(width, height, false);
 	});
 	$effect(() => {
-		if (!ready || !width || !height) return;
+		if (!ready || lost || !width || !height) return;
 		// Read here, as they are drawn in the next frame.
-		void [home, inside, pieces, selected, heading, zoom, where, restored];
+		void [home, inside, pieces, selected, heading, zoom, where];
 		const frame = requestAnimationFrame(() => {
 			aim();
 			renderer?.render(scene, camera);
@@ -292,9 +307,46 @@
 		const area = to === null ? null : home?.floors[to];
 		heading = area ? firstHeading(area) : -0.3;
 	}
+	/** Whether a piece can be chosen from where the member is. */
+	const isHere = ({ place }: { place: Place }) =>
+		where === null || (!!rooms[where] && inRoom(place, rooms[where], rooms));
+	/** What is chosen is always in view: going to another room lets go of it. */
+	function visit(to: number | null) {
+		go(to);
+		const chosen = pieces.find(({ piece }) => piece.id === selected);
+		if (chosen && !isHere(chosen)) selected = null;
+	}
+	// One chosen elsewhere on the page, as when it has just been put out, is seen from above.
+	$effect(() => {
+		const chosen = pieces.find(({ piece }) => piece.id === selected);
+		if (chosen && !isHere(chosen)) go(null);
+	});
+
+	const idOf = (group?: { userData: object } | null) =>
+		(group?.userData as { id?: string } | undefined)?.id;
+	const ray = new Raycaster();
+	/** The piece whose shape is under the finger, as their buttons cover each other when close. */
+	function pieceAt({ clientX, clientY }: MouseEvent): string | undefined {
+		if (!canvas) return;
+		const { left, top } = canvas.getBoundingClientRect();
+		const [x, y] = [((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2];
+		ray.setFromCamera(new Vector2(x, y), camera);
+		const here = new Set(pieces.filter(isHere).map(({ piece }) => piece.id));
+		const groups = furniture.children.filter(
+			(group) => group.visible && here.has(idOf(group) ?? '')
+		);
+		return idOf(ray.intersectObjects(groups)[0]?.object.parent);
+	}
+	function choose(event: MouseEvent & { currentTarget: HTMLElement }) {
+		if (event.detail > 0 && dragged) return;
+		const button = (event.target as Element).closest<HTMLElement>('.piece');
+		// A press from the keyboard has no place, only its button.
+		selected = (event.detail > 0 && pieceAt(event)) || button?.dataset.piece || null;
+	}
 
 	/** Sideways turns the home, or the head inside a room; up and down scrolls the page. */
 	let dragged = false;
+	let stopTurning: (() => void) | undefined;
 	function turnBy(event: PointerEvent & { currentTarget: HTMLElement }) {
 		dragged = false;
 		if (event.button !== 0 || !event.isPrimary) return;
@@ -313,11 +365,42 @@
 			node.removeEventListener('pointerup', end);
 			node.removeEventListener('pointercancel', end);
 		};
+		stopTurning = end;
 		node.addEventListener('pointermove', onpointermove);
 		node.addEventListener('pointerup', end);
 		node.addEventListener('pointercancel', end);
 	}
-	const zoomBy = (by: number) => (zoom = Math.min(ZOOM.max, Math.max(ZOOM.min, zoom * by)));
+	const zoomTo = (to: number) => (zoom = Math.min(ZOOM.max, Math.max(ZOOM.min, to)));
+
+	/** Two fingers zoom, from above. By touch events, as only they can keep the page still. */
+	function pinch(node: HTMLElement) {
+		let from: { apart: number; zoom: number } | null = null;
+		const apart = ([a, b]: TouchList) =>
+			Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
+		const start = (event: TouchEvent) => {
+			if (event.touches.length !== 2) return;
+			stopTurning?.();
+			dragged = true;
+			from = { apart: apart(event.touches), zoom };
+			if (event.cancelable) event.preventDefault();
+		};
+		const move = (event: TouchEvent) => {
+			if (!from || event.touches.length !== 2) return;
+			if (event.cancelable) event.preventDefault();
+			if (!inside) zoomTo((from.zoom * from.apart) / apart(event.touches));
+		};
+		const end = () => (from = null);
+		node.addEventListener('touchstart', start, { passive: false });
+		node.addEventListener('touchmove', move, { passive: false });
+		node.addEventListener('touchend', end);
+		node.addEventListener('touchcancel', end);
+		return () => {
+			node.removeEventListener('touchstart', start);
+			node.removeEventListener('touchmove', move);
+			node.removeEventListener('touchend', end);
+			node.removeEventListener('touchcancel', end);
+		};
+	}
 </script>
 
 {#if failed}
@@ -330,9 +413,8 @@
 		bind:clientWidth={width}
 		bind:clientHeight={height}
 		onpointerdown={turnBy}
-		onclick={(event) => {
-			if (!dragged && !(event.target as Element).closest('button')) selected = null;
-		}}
+		onclick={choose}
+		{@attach pinch}
 		onkeydown={(event) => {
 			if (event.key === 'Escape') selected = null;
 		}}
@@ -342,7 +424,7 @@
 		</canvas>
 		{#each rooms as room, i (i)}
 			{@const at = marks.rooms[i]}
-			{#if at}
+			{#if at && !lost}
 				<span class="room" aria-hidden="true" style:left="{at.left}%" style:top="{at.top}%">
 					{room.name}
 				</span>
@@ -365,14 +447,12 @@
 						depth: piece.depth_cm
 					})}
 					aria-pressed={selected === piece.id}
-					onclick={() => {
-						if (!dragged) selected = piece.id;
-					}}
 				>
 					<span>{piece.name}</span>
 				</button>
 			{/if}
 		{/each}
+		<p class="lost" class:shown={lost} role="status">{lost ? m.fit_3d_lost() : ''}</p>
 	</div>
 	<div class="ways" role="group" aria-label={m.fit_3d_view()}>
 		{#each [{ by: -TURN, label: m.fit_3d_left() }, { by: TURN, label: m.fit_3d_right() }] as { by, label } (by)}
@@ -392,8 +472,8 @@
 				type="button"
 				class="secondary way"
 				aria-label={m.fit_3d_closer()}
-				disabled={zoom <= ZOOM.min}
-				onclick={() => zoomBy(1 / ZOOM.step)}
+				aria-disabled={zoom <= ZOOM.min || undefined}
+				onclick={() => zoomTo(zoom / ZOOM.step)}
 			>
 				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
 			</button>
@@ -401,8 +481,8 @@
 				type="button"
 				class="secondary way"
 				aria-label={m.fit_3d_further()}
-				disabled={zoom >= ZOOM.max}
-				onclick={() => zoomBy(ZOOM.step)}
+				aria-disabled={zoom >= ZOOM.max || undefined}
+				onclick={() => zoomTo(zoom * ZOOM.step)}
 			>
 				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
 			</button>
@@ -414,7 +494,7 @@
 			value={where === null ? '' : String(where)}
 			onchange={(event) => {
 				const { value } = event.currentTarget;
-				go(value === '' ? null : Number(value));
+				visit(value === '' ? null : Number(value));
 			}}
 		>
 			<option value="">{m.fit_3d_above()}</option>
@@ -460,6 +540,25 @@
 		display: block;
 		width: 100%;
 		height: 100%;
+	}
+
+	.lost {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-content: center;
+		margin: 0;
+		padding: 1rem;
+		color: var(--color-drawing-room-text);
+		text-align: center;
+		pointer-events: none;
+	}
+
+	/* Over the furniture's buttons too. */
+	.lost.shown {
+		z-index: 300;
+		background: var(--color-drawing);
+		pointer-events: auto;
 	}
 
 	.room,
@@ -524,6 +623,12 @@
 		width: 2.75rem;
 		padding: 0;
 		touch-action: manipulation;
+	}
+
+	/* Not turned off, or the keyboard would lose its place at the last step. */
+	.way[aria-disabled='true'] {
+		opacity: 0.45;
+		cursor: default;
 	}
 
 	.way svg {
