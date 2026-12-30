@@ -344,7 +344,11 @@
 	</section>
 {:else if draft}
 	<section class="card" aria-labelledby="rooms-title">
-		<h2 id="rooms-title" tabindex="-1" {@attach (title: HTMLElement) => title.focus({ preventScroll: true })}>
+		<h2
+			id="rooms-title"
+			tabindex="-1"
+			{@attach (title: HTMLElement) => title.focus({ preventScroll: true })}
+		>
 			{m.fit_rooms_correct()}
 		</h2>
 		<p>{m.fit_rooms_how()}</p>
