@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-30 — Added — Se solen i 3D
+
+Se när solen når varje rum och balkongen, i mars, juni och december.
+
+Välj "Visa solen" när ni ser hemmet i 3D och dra i tiden, så ser ni hur ljuset faller in genom fönstren. AI läser av fönstren och norrpilen på ritningen. Saknas pilen, eller är den fel, ställer ni in norr själva. Appen vet inte om hus eller träd skymmer, så tiderna är den mesta sol ni kan få.
+
+Spec: 7.21. Page: /.
+
 ## 2026-12-30 — Added — Garderoberna syns i 3D
 
 Inbyggda garderober står nu på sin plats när ni ser hemmet i 3D.

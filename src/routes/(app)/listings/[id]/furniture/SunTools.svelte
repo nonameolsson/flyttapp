@@ -214,6 +214,7 @@
 	.sun,
 	form {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.75rem;
 		margin: 0;
 	}
@@ -313,8 +314,9 @@
 
 	li {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: space-between;
-		gap: 0.75rem;
+		gap: 0 0.75rem;
 		margin: 0;
 		padding: 0.5rem 0;
 		font-variant-numeric: tabular-nums;
