@@ -2,6 +2,7 @@ import type { Json } from '#lib/supabase/database.types.ts';
 import { sharedAnswer } from './shared-answer.ts';
 import {
 	SourceBusy,
+	MAX_PHOTOS,
 	USER_AGENT,
 	isoDate,
 	municipalityKey,
@@ -65,6 +66,8 @@ export type ThuleDetails = {
 	/** The last day the home is shown; no home had one on 2026-12-29. */
 	publishTo?: unknown;
 	images?: { url?: string | null }[] | null;
+	/** A picture or a PDF. Missing in records saved before 2026-12-30, which also had at most three photos. */
+	floorPlan?: { url?: string | null } | null;
 	requirementsProfile?: {
 		tag?: Translation[] | null;
 		minApplicationAge?: number | null;
@@ -149,6 +152,8 @@ export function mapThuleHome({ home, details }: ThuleRecord): NormalizedListing 
 	const rent = num(home.monthlyRent?.amount);
 	const has = (name: RegExp) => features.some((feature) => name.test(feature)) || null;
 
+	const plan = str(details.floorPlan?.url);
+
 	const facts = [
 		caption && caption !== town ? `Område: ${caption}` : null,
 		flat ? `Lägenhetsnummer: ${flat}` : null,
@@ -185,8 +190,8 @@ export function mapThuleHome({ home, details }: ThuleRecord): NormalizedListing 
 		images: (details.images ?? [])
 			.map((image) => str(image.url))
 			.filter((url) => url !== null)
-			.slice(0, 3),
-		raw: { home, details } as unknown as Json
+			.slice(0, MAX_PHOTOS),
+		raw: { home, details, floorPlans: plan ? [plan] : [] } as unknown as Json
 	};
 }
 
@@ -215,7 +220,8 @@ function pickDetails(details: ThuleDetails): ThuleDetails {
 		notIncludedFeatureTranslations: details.notIncludedFeatureTranslations,
 		applicationEnded: details.applicationEnded,
 		publishTo: details.publishTo,
-		images: details.images?.slice(0, 3).map(({ url }) => ({ url })),
+		images: details.images?.slice(0, MAX_PHOTOS).map(({ url }) => ({ url })),
+		floorPlan: details.floorPlan?.url ? { url: details.floorPlan.url } : null,
 		requirementsProfile: {
 			tag: details.requirementsProfile?.tag,
 			minApplicationAge: details.requirementsProfile?.minApplicationAge,
@@ -305,7 +311,7 @@ export function createThuleFastigheter({
 			for (const home of homes) {
 				const known = savedRecord(saved?.get(home.id));
 				let details = known?.details;
-				if (!known || !sameOffer(known.home, home)) {
+				if (!known || !sameOffer(known.home, home) || known.details.floorPlan === undefined) {
 					if (read < MAX_DETAILS) {
 						if (read++ > 0) await new Promise((resolve) => setTimeout(resolve, pauseMs));
 						const answer = await ask(fetcher, `/homeinfo/${encodeURIComponent(home.id)}`);

@@ -1,5 +1,6 @@
 import {
 	SourceBusy,
+	MAX_PHOTOS,
 	USER_AGENT,
 	isoDate,
 	municipalityKey,
@@ -315,7 +316,7 @@ export function mapBalderHome({ home, details }: BalderRecord): NormalizedListin
 		images: (home.images ?? [])
 			.map((image) => image.url)
 			.filter((url): url is string => typeof url === 'string' && url.startsWith('https://'))
-			.slice(0, 3)
+			.slice(0, MAX_PHOTOS)
 			.map(photo),
 		raw: { home, details }
 	};
@@ -339,7 +340,7 @@ function pick(hit: BalderHit): BalderHit {
 		elevator: hit.elevator,
 		access: hit.access,
 		publishedAt: hit.publishedAt,
-		images: hit.images?.slice(0, 3).map(({ url }) => ({ url }))
+		images: hit.images?.slice(0, MAX_PHOTOS).map(({ url }) => ({ url }))
 	};
 }
 

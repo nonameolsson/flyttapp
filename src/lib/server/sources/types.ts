@@ -45,6 +45,9 @@ export type SourceArea = Pick<SearchArea, 'name' | 'qasaArea' | 'landlords'> & {
 	municipality?: string | null;
 };
 
+/** The most photos kept of one home. */
+export const MAX_PHOTOS = 20;
+
 export type SourceAdapter = {
 	name: FetchedSourceName;
 	/**

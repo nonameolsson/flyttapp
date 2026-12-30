@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-29 — Fixed — Fler bilder från hyresvärdarna
+
+Bostäder från Thule, Stångåstaden och Balder visar nu alla bilder i annonsen, upp till 20, och inte bara de tre första.
+
+Bostäder från Simrishamns Bostäder, som oftast saknade bild, får nu annonsens huvudbild. Från Thule hämtas även planlösningen. Bostäder ni redan har i flödet fylls på under de närmaste timmarna.
+
+Spec: 5, 7.2. Page: /.
+
 ## 2026-12-29 — Added — Passar våra möbler?
 
 Nu kan ni ställa ut era egna möbler på en bostads planlösning och se om de får plats.
