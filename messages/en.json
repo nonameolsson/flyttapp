@@ -380,6 +380,7 @@
 	"fit_look_reading_done": "Every room now shows what AI read. Save to keep it, or cancel.",
 	"fit_look_photos": "The ad's photos",
 	"fit_look_save_failed": "The floors and walls were not saved. Your changes are still here. Try again.",
+	"fit_look_saved_part": "Saved, but not what you changed while it was saving. Press Save again.",
 	"fit_look_worktop_name": "the kitchen worktop",
 	"fit_look_coming": "Getting colours from the photos …",
 	"fit_look_ai_kitchen": "The colours of the cupboards and the worktop come from the photos too.",

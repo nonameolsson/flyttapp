@@ -111,8 +111,11 @@
 	const home = $derived(homeModel(rooms, doors, drawingCm, ratio, wardrobes));
 	const inside = $derived(view.where === null ? null : (home?.floors[view.where] ?? null));
 	let waysHigh = $state(0);
-	/** The buttons on the picture take this much of its foot, where there is no room beside them. */
-	const foot = $derived(height && width / height < 1.5 ? waysHigh + 12 : 0);
+	let waysWide = $state(0);
+	/** A low picture has the buttons beside the home, and any other one has them at its foot. */
+	const isLow = $derived(height > 0 && width / height >= 1.5);
+	const foot = $derived(height && !isLow ? waysHigh + 12 : 0);
+	const side = $derived(isLow ? waysWide + 12 : 0);
 
 	/** What an enlarged home is seen around. It glides there, but follows two fingers at once. */
 	const middle = $derived(
@@ -381,11 +384,12 @@
 		} else {
 			const { x, z } = target.current;
 			const free = (height - foot) / height;
-			const far = distanceTo(home.bounds, heading, CUT_M, FOV_ABOVE, camera.aspect, free) * zoom;
+			const aspect = (width - side) / height;
+			const far = distanceTo(home.bounds, heading, CUT_M, FOV_ABOVE, aspect, free) * zoom;
 			const flat = Math.cos(PITCH) * far;
 			camera.position.set(x - dx * flat, Math.sin(PITCH) * far, z - dz * flat);
 			camera.lookAt(x, 0, z);
-			camera.setViewOffset(width, height, 0, foot / 2, width, height);
+			camera.setViewOffset(width, height, side / 2, foot / 2, width, height);
 			perPx = (2 * far * Math.tan((FOV_ABOVE * Math.PI) / 360)) / height;
 		}
 		camera.updateProjectionMatrix();
@@ -485,7 +489,7 @@
 				if (!at) return null;
 				const patch = patchAt(at, tag);
 				const isShown =
-					patch.x1 >= 0 && patch.x2 <= width && patch.y1 >= 0 && patch.y2 <= height - foot;
+					patch.x1 >= 0 && patch.x2 <= width - side && patch.y1 >= 0 && patch.y2 <= height - foot;
 				return isShown && !taken.some((other) => meets(patch, other)) && fits(patch)
 					? { at, patch }
 					: null;
@@ -526,6 +530,13 @@
 		return placed;
 	}
 
+	/** The buttons that turn and zoom, in the picture's lower right corner. */
+	const buttons: Patch = $derived({
+		x1: width - waysWide - 8,
+		x2: width,
+		y1: height - waysHigh - 8,
+		y2: height
+	});
 	/** Names inside a room: in each opening, at the height of the eyes. */
 	function placeWays(taken: Patch[]): Record<string, Mark> {
 		const placed: Record<string, Mark> = {};
@@ -540,7 +551,10 @@
 			if (isHidden) continue;
 			const seen = markAt(door.x, LEVEL_M, door.z);
 			if (!seen) continue;
-			const at = keptIn(seen, tag.offsetWidth + 4, tag.offsetHeight + 4);
+			let at = keptIn(seen, tag.offsetWidth + 4, tag.offsetHeight + 4);
+			// Above the buttons on the picture, never on them.
+			if (meets(patchAt(at, tag), buttons))
+				at = { ...at, top: ((buttons.y1 - tag.offsetHeight / 2 - 2) / height) * 100 };
 			const patch = patchAt(at, tag);
 			if (taken.some((other) => meets(patch, other))) continue;
 			placed[way.key] = at;
@@ -652,11 +666,13 @@
 			target.current,
 			names,
 			foot,
+			side,
 			busy
 		];
 		const frame = requestAnimationFrame(() => {
 			aim();
 			renderer?.render(scene, camera);
+			surfaces.letGo();
 			mark();
 		});
 		return () => cancelAnimationFrame(frame);
@@ -905,7 +921,14 @@
 				{m.fit_3d_above()}
 			</button>
 		{/if}
-		<div class="ways" role="group" aria-label={m.fit_3d_view()} bind:clientHeight={waysHigh}>
+		<div
+			class="ways"
+			class:low={isLow}
+			role="group"
+			aria-label={m.fit_3d_view()}
+			bind:clientHeight={waysHigh}
+			bind:clientWidth={waysWide}
+		>
 			{#each [{ way: -1, label: m.fit_3d_left() }, { way: 1, label: m.fit_3d_right() }] as const as { way, label } (way)}
 				<button type="button" class="secondary way" aria-label={label} onclick={() => turnTo(way)}>
 					<svg viewBox="0 0 24 24" aria-hidden="true" class:mirrored={way > 0}>
@@ -1087,7 +1110,9 @@
 		z-index: 1;
 	}
 
+	/* A thumb's size around a name may reach in under the buttons, which are what is seen there. */
 	.ways {
+		z-index: 250;
 		right: 0.5rem;
 		bottom: 0.5rem;
 		left: 0.5rem;
@@ -1095,6 +1120,12 @@
 		justify-content: end;
 		gap: min(0.5rem, 2vw);
 		pointer-events: none;
+	}
+
+	.ways.low {
+		left: auto;
+		display: grid;
+		grid-template-columns: repeat(2, min(2.75rem, 60px));
 	}
 
 	/* On the picture, which is white in every scheme. */
@@ -1118,7 +1149,8 @@
 		padding: 1px 6px;
 		background: color-mix(in srgb, var(--color-drawing) 85%, transparent);
 		color: var(--color-drawing-room-text);
-		font-size: 0.875rem;
+		/* The home is what is to be seen, also with large text. */
+		font-size: min(0.875rem, 21px);
 		pointer-events: none;
 	}
 

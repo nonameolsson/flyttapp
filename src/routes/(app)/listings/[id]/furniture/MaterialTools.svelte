@@ -82,6 +82,7 @@
 	let said = $state('');
 	/** The last save did not go through. */
 	let failed = $state(false);
+	let saving = $state(false);
 
 	/** In lines of text: the picture and the buttons stand still only where there is space between them. */
 	let height = $state(0);
@@ -167,21 +168,32 @@
 		said = m.fit_look_reading_done();
 		roomField?.focus({ preventScroll: true });
 	}
-	const save: SubmitFunction = (input) => {
+	const save: SubmitFunction = async (input) => {
+		// Already on its way.
+		if (saving) return input.cancel();
 		failed = false;
 		if (!looks.unsaved) {
 			input.cancel();
 			stop();
 			return;
 		}
-		return kept({
+		saving = true;
+		const { draft } = looks;
+		const answered = await kept({
 			reset: false,
 			navigate: false,
 			after: (type) => {
-				if (type === 'success') stop();
-				else failed = true;
+				if (type !== 'success') failed = true;
+				// Something was changed meanwhile, and it is not in what was saved.
+				else if (looks.draft !== draft && looks.unsaved) said = m.fit_look_saved_part();
+				else stop();
 			}
 		})(input);
+		return async (answer) => {
+			await answered?.(answer);
+			// Also when there was no answer.
+			saving = false;
+		};
 	};
 
 	const shown = $derived(photos.slice(0, MAX_MATERIAL_PHOTOS));
@@ -380,7 +392,9 @@
 				<p class="muted small" role="status">{said}</p>
 				{#if failed}<p class="error" role="alert">{m.fit_look_save_failed()}</p>{/if}
 				<div class="buttons">
-					<button type="submit">{m.fit_look_save()}</button>
+					<button type="submit" aria-disabled={saving || undefined}>
+						{saving ? m.autosave_saving() : m.fit_look_save()}
+					</button>
 					<button type="button" class="secondary" onclick={cancel}>{m.fit_cancel()}</button>
 				</div>
 			</div>
@@ -482,14 +496,24 @@
 		margin-top: 0.25rem;
 	}
 
+	/* A thumb's size, also with large text: all of them are to be seen at once. */
 	.swatch {
 		position: relative;
 		display: block;
-		width: 2.75rem;
-		height: 2.75rem;
-		border: 1px solid var(--color-border);
+		width: 44px;
+		height: 44px;
+		border: 1px solid var(--color-field);
 		border-radius: var(--radius);
+	}
+
+	/* The colour is what it says, so it stays where the system sets its own. */
+	.swatch::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: calc(var(--radius) - 1px);
 		background: var(--swatch);
+		forced-color-adjust: none;
 	}
 
 	/* All of it is the button: the mark is the ring around the colour. */
@@ -523,8 +547,8 @@
 
 	.own input {
 		width: 100%;
-		min-width: 2.75rem;
-		height: 2.75rem;
+		min-width: 44px;
+		height: 44px;
 		padding: 0.25rem;
 		cursor: pointer;
 	}

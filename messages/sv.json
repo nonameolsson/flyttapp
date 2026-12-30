@@ -380,6 +380,7 @@
 	"fit_look_reading_done": "Alla rum visar nu det som AI läste av. Spara för att behålla det, eller avbryt.",
 	"fit_look_photos": "Annonsens foton",
 	"fit_look_save_failed": "Golv och väggar sparades inte. Ändringarna finns kvar här. Försök igen.",
+	"fit_look_saved_part": "Sparat, men inte det ni ändrade medan det sparades. Tryck på Spara igen.",
 	"fit_look_worktop_name": "köksbänken",
 	"fit_look_coming": "Hämtar färger från fotona …",
 	"fit_look_ai_kitchen": "Köksluckornas och bänkskivans färger kommer också från fotona.",

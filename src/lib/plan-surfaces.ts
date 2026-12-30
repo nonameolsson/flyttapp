@@ -89,10 +89,12 @@ function canvasOf(pattern: Pattern) {
 	return canvas;
 }
 
-/** Makes the materials of one building at a time, and lets go of them when it is rebuilt. */
+/** Makes the materials of one building at a time, and lets go of the old ones once the next is drawn. */
 export class Surfaces {
 	#patterns: Partial<Record<Pattern, Texture>> = {};
 	#made: { material: MeshLambertMaterial; key: string; lift: number }[] = [];
+	/** Of the building before, until the new one is drawn. */
+	#old: MeshLambertMaterial[] = [];
 	#sharp: number;
 
 	/** `sharp`: how clear the graphics card can keep a pattern that is seen at an angle. */
@@ -151,15 +153,25 @@ export class Surfaces {
 		return this.patterned('doors', key, wide, high, WALL_LIFT);
 	}
 
+	/** Before a new building. */
 	clear() {
-		for (const { material } of this.#made) {
+		this.#old.push(...this.#made.map(({ material }) => material));
+		this.#made = [];
+	}
+	/**
+	 * After the new building is drawn: what it has in common with the old one, the patterns and
+	 * how they are shaded, then stays on the graphics card instead of being sent there again.
+	 */
+	letGo() {
+		for (const material of this.#old) {
 			material.map?.dispose();
 			material.dispose();
 		}
-		this.#made = [];
+		this.#old = [];
 	}
 	dispose() {
 		this.clear();
+		this.letGo();
 		for (const texture of Object.values(this.#patterns)) texture.dispose();
 	}
 }
