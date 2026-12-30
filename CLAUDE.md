@@ -361,6 +361,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   looked-up one from a home (`listing.position_rejected_at`,
   `set_listing_position_rejected()`, "Fel plats? Ta bort läget" on the listing page);
   nothing is looked up for the home while the mark is set.
+  An admin's correction of a fetched home (`listing.corrected_*`,
+  `admin_correct_listing()`, Admin > Annonser) wins over both: the same trigger puts
+  it back after each fetch and drops it when the source gives another address.
   `scripts/geocode/try-addresses.mjs` tries addresses with a key.
   A looked-up position is a guess: pass it to `autoHidden()` (it never hides a
   home), say `listing_position_short` where it counts, and give outside maps

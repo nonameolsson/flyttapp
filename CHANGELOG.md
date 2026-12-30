@@ -19,6 +19,13 @@ Nu går det att flytta möbler, rum och linjen på ritningen även utan att dra.
 Välj det som ska flyttas och använd pilarna under ritningen. Ni kan också välja Flytta med ett tryck och sedan trycka där det ska vara. När ni rättar rummen går det att bläddra på sidan även med fingret på ett rum, och appen frågar innan rättade rum som inte är sparade försvinner.
 
 Spec: 7.21. Page: /.
+## 2026-12-30 — Fixed — Fler bostäder får en plats på kartan
+
+Bostäder i hus med flera nummer, som 18–20, kan nu hittas på kartan även när annonsen bara säger 20.
+
+Adresser som inte hittades tidigare slås upp en gång till. Några gator saknar husnummer på kartan, och då kan den som är admin nu lägga in rätt plats.
+
+Spec: 5, 7.8. Page: /.
 
 ## 2026-12-30 — Added — AI läser av skalan och rummen på ritningen
 

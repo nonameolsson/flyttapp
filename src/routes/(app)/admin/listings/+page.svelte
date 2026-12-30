@@ -3,7 +3,9 @@
 	import { resolve } from '$app/paths';
 	import { adminTime } from '#lib/admin-dates.ts';
 	import { AdminForms } from '#lib/admin-forms.svelte.ts';
+	import { formatCoordinates } from '#lib/area.ts';
 	import { formatNumber, formatRent, sourceText } from '#lib/listings/labels.ts';
+	import { externalMapUrl } from '#lib/map/pins.ts';
 	import { confirmed } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
@@ -11,6 +13,8 @@
 	let { data, form }: PageProps = $props();
 
 	const forms = new AdminForms();
+	/** Whether a listing's correction form is open, once it has been opened or closed. */
+	const correcting = $state<Record<string, boolean>>({});
 
 	/** A form's address with the search in it: without it the answer would come to an empty page. */
 	const action = (name: string) => `?/${name}&q=${encodeURIComponent(data.query)}`;
@@ -85,6 +89,115 @@
 				· {m.admin_listings_by_hand()}
 			{/if}
 		</p>
+
+		{#if !listing.entered_by_hand}
+			{@const typed = mine && form && 'typed' in form ? form.typed : null}
+			{@const wrong = Boolean(mine && form && 'positionError' in form && form.positionError)}
+			{@const fix = listing.correction}
+			{@const mapUrl = externalMapUrl({ ...listing, position_looked_up: true })}
+			<h3>{m.admin_listings_place_title()}</h3>
+			<p>
+				{#if listing.lat === null || listing.lng === null}
+					<strong>{m.admin_listings_place_none()}</strong>
+				{:else}
+					{@const place = externalMapUrl({ ...listing, position_looked_up: false })}
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an external map -->
+					<a href={place} target="_blank" rel="noopener noreferrer">
+						{formatCoordinates({ lat: listing.lat, lng: listing.lng })}
+					</a>
+					· {fix?.lat != null
+						? m.admin_listings_place_corrected()
+						: listing.position_looked_up
+							? m.admin_listings_place_looked_up()
+							: m.admin_listings_place_source()}
+				{/if}
+			</p>
+			{#if fix?.address != null}
+				<p class="muted small">
+					{m.admin_listings_address_corrected({
+						address: fix.from ?? m.admin_listings_address_missing()
+					})}
+				</p>
+			{/if}
+			<details
+				bind:open={
+					() => correcting[listing.id] ?? (listing.lat === null || Boolean(typed)),
+					(open) => (correcting[listing.id] = open)
+				}
+			>
+				<summary>{m.admin_listings_correct()}</summary>
+				<form
+					method="POST"
+					action={action('correct')}
+					class="correct"
+					use:enhance={forms.submit(`correct-${listing.id}`)}
+				>
+					<input type="hidden" name="id" value={listing.id} />
+					<label>
+						{m.admin_listings_address_label()}
+						<input
+							name="address"
+							value={typed?.address ?? listing.address ?? ''}
+							maxlength="200"
+							autocomplete="off"
+						/>
+					</label>
+					<label>
+						{m.admin_listings_position_label()}
+						<input
+							name="position"
+							value={typed?.position ??
+								(fix?.lat != null && fix.lng != null
+									? formatCoordinates({ lat: fix.lat, lng: fix.lng })
+									: '')}
+							autocomplete="off"
+							placeholder="55.5565, 14.3532"
+							aria-invalid={wrong || undefined}
+							aria-describedby={`position-hint-${listing.id}${wrong ? ` position-error-${listing.id}` : ''}`}
+						/>
+					</label>
+					{#if wrong}
+						<p class="error" role="alert" id={`position-error-${listing.id}`}>
+							{m.admin_listings_position_error()}
+						</p>
+					{/if}
+					<p class="muted small" id={`position-hint-${listing.id}`}>
+						{m.admin_listings_position_hint()}
+						{#if mapUrl}
+							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an external map -->
+							<a href={mapUrl} target="_blank" rel="noopener noreferrer">
+								{m.admin_listings_position_find()}
+							</a>
+						{/if}
+					</p>
+					<button type="submit" disabled={forms.pending === `correct-${listing.id}`}>
+						{m.admin_listings_correct_save()}
+					</button>
+				</form>
+				<p class="muted small">{m.admin_listings_correct_hint()}</p>
+			</details>
+			{#if fix}
+				<form
+					method="POST"
+					action={action('uncorrect')}
+					use:enhance={forms.submit(`uncorrect-${listing.id}`, { reset: true })}
+				>
+					<input type="hidden" name="id" value={listing.id} />
+					<button
+						type="submit"
+						class="secondary"
+						disabled={forms.pending === `uncorrect-${listing.id}`}
+					>
+						{m.admin_listings_uncorrect()}
+					</button>
+				</form>
+			{/if}
+			{#if mine && form && 'done' in form && form.done === 'corrected'}
+				<p class="success" role="status" data-answer>{m.admin_listings_corrected_done()}</p>
+			{:else if mine && form && 'done' in form && form.done === 'uncorrected'}
+				<p class="success" role="status" data-answer>{m.admin_listings_uncorrected_done()}</p>
+			{/if}
+		{/if}
 
 		<h3>{m.admin_listings_sources_title()}</h3>
 		<ul class="sources">
@@ -194,6 +307,20 @@
 
 	.lookup label {
 		flex: 1 1 18rem;
+	}
+
+	.correct {
+		display: grid;
+		gap: 0.75rem;
+		margin-block: 0.75rem;
+	}
+
+	.correct p {
+		margin: 0;
+	}
+
+	.correct button {
+		justify-self: start;
 	}
 
 	.sources {

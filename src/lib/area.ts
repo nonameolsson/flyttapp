@@ -71,6 +71,11 @@ export function parseCoordinates(input: string): AreaCenter | null {
 	return { lat, lng };
 }
 
+/** Whether a point lies in Sweden's bounding box; swapped coordinates do not. */
+export function inSweden({ lat, lng }: AreaCenter): boolean {
+	return lat >= 55 && lat <= 69.2 && lng >= 10.5 && lng <= 24.3;
+}
+
 /**
  * Qasa's area id for a Swedish town, as Qasa spells it: "Simrishamn" gives
  * "se/simrishamn", "Ängelholm" gives "se/angelholm".

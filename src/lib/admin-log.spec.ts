@@ -32,6 +32,12 @@ describe('adminActionLabel', () => {
 		);
 	});
 
+	it('names a corrected listing and links to it', () => {
+		const corrected = row({ action: 'correct_listing', target_name: 'Exempelgatan 1' });
+		expect(adminActionLabel(corrected)).toBe(m.admin_log_correct_listing());
+		expect(adminActionHref(corrected)).toContain(`/admin/listings?q=${corrected.target_id}`);
+	});
+
 	it('falls back to the raw name for an action it does not know', () => {
 		expect(adminActionLabel(row({ action: 'new_thing' as AdminAction['action'] }))).toBe(
 			'new_thing'
