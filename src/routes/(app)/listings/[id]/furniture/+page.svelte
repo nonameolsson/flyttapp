@@ -23,7 +23,7 @@
 {#if plan}
 	{#if data.plans.length > 1}
 		<nav aria-label={m.fit_plans_label()}>
-			{#each data.plans as url, i (url)}
+			{#each data.plans as { url }, i (url)}
 				<a
 					class="button secondary"
 					href="{resolve('/(app)/listings/[id]/furniture', { id: data.listing.id })}?plan={i + 1}"
@@ -35,8 +35,8 @@
 			{/each}
 		</nav>
 	{/if}
-	{#key plan}
-		<FurniturePlan {data} {form} {plan} />
+	{#key plan.url}
+		<FurniturePlan {data} {form} plan={plan.url} picture={plan.picture} />
 	{/key}
 {:else}
 	<section class="card">

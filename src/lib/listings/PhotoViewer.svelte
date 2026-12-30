@@ -44,7 +44,6 @@
 	let {
 		images,
 		drawings = [],
-		files = [],
 		ondrawing,
 		ids,
 		title,
@@ -55,8 +54,6 @@
 		images: string[];
 		/** The images that are floor plans, shown on white. */
 		drawings?: string[];
-		/** Floor plans that open outside the app, each a card after the images. */
-		files?: { url: string; name: string; label: string }[];
 		/** A drawing is here, also when it was not there for the page. */
 		ondrawing?: (image: string, picture: HTMLImageElement) => void;
 		/**
@@ -443,16 +440,8 @@
 
 	/** The photos, without the floor plans after them. */
 	let photoCount = $derived(images.length - drawings.length);
-	/** Everything there is to page through. */
-	let total = $derived(images.length + files.length);
 	/** What is shown, when it is not a photo. */
-	let planName = $derived(
-		index >= images.length
-			? files[index - images.length]?.name
-			: drawings.includes(images[index])
-				? drawingName(images[index])
-				: null
-	);
+	let planName = $derived(drawings.includes(images[index]) ? drawingName(images[index]) : null);
 
 	/** Small letters are why a drawing is opened, so the first one says how to come closer. */
 	const drawingShown = $derived(photosOpen && sizes[images[index]] ? images[index] : null);
@@ -524,7 +513,7 @@
 		if (!track) return;
 		endFlight();
 		zoom = WHOLE;
-		const next = Math.max(0, Math.min(total - 1, to));
+		const next = Math.max(0, Math.min(images.length - 1, to));
 		// Glide to a neighbour; jump straight to the first or last photo
 		// rather than sweeping past every one in between.
 		const glide = Math.abs(next - index) === 1 && !reduceMotion();
@@ -637,7 +626,7 @@
 			ArrowRight: index + 1,
 			ArrowLeft: index - 1,
 			Home: 0,
-			End: total - 1
+			End: images.length - 1
 		}[event.key];
 		if (to === undefined) return;
 		event.preventDefault();
@@ -646,7 +635,7 @@
 
 	/** On a touch screen, the first time on this device: show that the photos swipe. */
 	function showHintOnce() {
-		if (total < 2 || reduceMotion()) return;
+		if (images.length < 2 || reduceMotion()) return;
 		if (!window.matchMedia('(hover: none)').matches) return;
 		try {
 			if (localStorage.getItem(SWIPE_HINT_KEY)) return;
@@ -778,7 +767,7 @@
 >
 	<div class="ground"></div>
 	<div class="bar">
-		{#if planName || total > 1}
+		{#if planName || images.length > 1}
 			<p class="count" class:plan-name={planName} aria-live="polite">
 				{#if planName}
 					{planName}
@@ -810,7 +799,7 @@
 		class:enlarged
 		bind:this={track}
 		onscroll={onScroll}
-		style:--lean={index === total - 1 ? '3.5rem' : '-3.5rem'}
+		style:--lean={index === images.length - 1 ? '3.5rem' : '-3.5rem'}
 		onanimationend={() => (hint = false)}
 		ontransitionend={() => (settling = false)}
 		tabindex="-1"
@@ -854,24 +843,6 @@
 					{/if}
 				</div>
 			{/each}
-			{#each files as file (file.url)}
-				<div class="slide">
-					<div class="missing file">
-						<p>{file.name}</p>
-						<a
-							class="button"
-							href={file.url}
-							target="_blank"
-							rel="external noreferrer"
-							aria-label={file.label}
-						>
-							{m.floor_plan_file_open()}
-							<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 9l6-6M4.5 3H9v4.5" /></svg>
-						</a>
-						<p class="where" aria-hidden="true">{m.rent_compare_scb_new_tab()}</p>
-					</div>
-				</div>
-			{/each}
 		{/if}
 	</div>
 
@@ -887,7 +858,7 @@
 		<div class="context">{@render context(index)}</div>
 	{/if}
 
-	{#if total > 1}
+	{#if images.length > 1}
 		<button
 			type="button"
 			class="key step prev"
@@ -901,7 +872,7 @@
 			type="button"
 			class="key step next"
 			aria-label={m.listing_photo_next()}
-			aria-disabled={index === total - 1}
+			aria-disabled={index === images.length - 1}
 			onclick={() => go(index + 1)}
 		>
 			<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" /></svg>
@@ -1273,43 +1244,6 @@
 
 	.missing p {
 		margin: 0;
-	}
-
-	/* A plan that is a PDF: a frame like a photo's, with the way to it. */
-	.file {
-		border-style: solid;
-		color: var(--color-shell-text);
-	}
-
-	.file .button {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		min-height: 2.75rem;
-		border: 1px solid var(--color-shell-muted);
-		background: var(--color-shell);
-		color: var(--color-shell-text);
-	}
-
-	.file .button:focus-visible {
-		outline-color: var(--color-shell-text);
-	}
-
-	.file svg {
-		width: 0.8rem;
-		height: 0.8rem;
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 1.5;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-	}
-
-	.file .where {
-		color: var(--color-shell-muted);
-		font-family: var(--font-body);
-		letter-spacing: 0;
-		text-transform: none;
 	}
 
 	.by-mouse {
