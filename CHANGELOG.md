@@ -11,6 +11,7 @@ Den som öppnar Flyttapp utan att vara inloggad möts nu av en sida som visar va
 Besökaren fyller i ort, rum och hyra och ser påhittade bostäder få poäng direkt. Svaren följer med när kontot skapas, så att de inte behöver skrivas igen. Ni som är inloggade kommer till era bostäder som vanligt, och den installerade appen öppnar inloggningen.
 
 Spec: 7.22.
+
 ## 2026-12-30 — Added — Garderoberna syns i 3D
 
 Inbyggda garderober står nu på sin plats när ni ser hemmet i 3D.
