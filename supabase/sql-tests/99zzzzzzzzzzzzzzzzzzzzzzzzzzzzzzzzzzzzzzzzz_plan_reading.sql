@@ -51,7 +51,7 @@ update public.plan_reading set failed = true where plan_url = 'p';
 select test.assert(
 	not public.claim_plan_reading('00000000-0000-0000-0000-0000000e0b01', 'p'), 'but not a fourth'
 );
-update public.plan_reading set reading = '{"kind":"flat","scale":null,"rooms":[],"doors":[]}', model = 'm', failed = false
+update public.plan_reading set reading = '{"kind":"flat","scale":null,"rooms":[],"doors":[],"furniture":[]}', model = 'm', failed = false
 	where plan_url = 'p';
 select test.assert(
 	not public.claim_plan_reading('00000000-0000-0000-0000-0000000e0b03', 'p'), 'a plan already read is not read again'
@@ -94,4 +94,53 @@ select test.assert_raises(
 );
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000e0a03"}', false);
 select test.assert((select count(*) = 0 from public.plan_rooms), 'another household sees no rooms');
+reset role;
+
+-- A plan that was read before AI looked for furniture is read once more, and keeps its rooms.
+insert into public.plan_reading (listing_id, plan_url, household_id, reading)
+select id, 'old', household_id, '{"kind":"flat","scale":null,"rooms":[1],"doors":[]}' from public.listing
+where id in ('00000000-0000-0000-0000-0000000e0b01', '00000000-0000-0000-0000-0000000e0b03');
+alter table public.plan_reading disable trigger user;
+update public.plan_reading set updated_at = now() - interval '1 hour' where plan_url = 'old';
+alter table public.plan_reading enable trigger user;
+set role service_role;
+select test.assert(public.claim_plan_reading('00000000-0000-0000-0000-0000000e0b01', 'old'), 'it is asked about furniture');
+select test.assert(
+	not public.claim_plan_reading('00000000-0000-0000-0000-0000000e0b01', 'old'), 'but by one page at a time'
+);
+update public.plan_reading set reading = reading || '{"furniture":[2]}'
+	where plan_url = 'old' and listing_id = '00000000-0000-0000-0000-0000000e0b01';
+select test.assert(
+	not public.claim_plan_reading('00000000-0000-0000-0000-0000000e0b03', 'old'), 'another household gets the furniture'
+);
+select test.assert(
+	(select reading = '{"kind":"flat","scale":null,"rooms":[1],"doors":[],"furniture":[2]}' from public.plan_reading
+			where plan_url = 'old' and listing_id = '00000000-0000-0000-0000-0000000e0b03'),
+	'with its own rooms kept'
+);
+reset role;
+
+-- The drawing's own furniture, as a member marked it.
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000e0a01"}', false);
+insert into public.plan_cleared (listing_id, plan_url, pieces) values
+	('00000000-0000-0000-0000-0000000e0b01', 'p', '[]');
+insert into public.plan_cleared (listing_id, plan_url, pieces) values
+	('00000000-0000-0000-0000-0000000e0b01', 'p', '[{"name":"Soffa","x1":0,"y1":0.1,"x2":0.5,"y2":1}]')
+on conflict (listing_id, plan_url) do update
+	set listing_id = excluded.listing_id, plan_url = excluded.plan_url, pieces = excluded.pieces;
+select test.assert(
+	public.export_my_data()::jsonb #>> '{listing,0,plan_cleared,0,pieces,0,name}' = 'Soffa',
+	'the download has the cleared furniture'
+);
+select test.assert_raises(
+	$$update public.plan_cleared set pieces = '[{"name":"Soffa"}]'$$, 'plan_cleared_pieces_check', 'a piece needs its place'
+);
+select test.assert_raises(
+	$$insert into public.plan_cleared (listing_id, plan_url, pieces)
+		values ('00000000-0000-0000-0000-0000000e0b03', 'p', '[]')$$,
+	'listing_not_in_household', 'another household''s home is refused'
+);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000e0a03"}', false);
+select test.assert((select count(*) = 0 from public.plan_cleared), 'another household sees none of it');
 reset role;

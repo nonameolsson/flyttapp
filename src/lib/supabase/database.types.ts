@@ -1233,6 +1233,26 @@ export type Database = {
 					}
 				];
 			};
+			plan_cleared: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					pieces: Json;
+					updated_at: string;
+				};
+				Insert: { listing_id: string; plan_url: string; pieces: Json };
+				Update: { listing_id?: string; plan_url?: string; pieces?: Json };
+				Relationships: [
+					{
+						foreignKeyName: 'plan_cleared_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
 			furniture_place: {
 				Row: {
 					household_id: string;

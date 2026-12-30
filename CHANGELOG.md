@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-30 — Added — Göm möbler som redan är ritade på planlösningen
+
+Möbler som redan är ritade på en planlösning göms nu, så att de inte stör när ni ställer ut era egna.
+
+AI letar upp dem och appen täcker dem med golvets färg. Väggar, dörrar, kök och badrum är kvar. Blir något fel väljer ni Rätta vad som göms, och ni kan när som helst visa möblerna igen. Finns ingen AI kan ni markera möblerna själva.
+
+Spec: 7.21. Page: /.
+
 ## 2026-12-30 — Fixed — Se varför möblerna inte syns på ritningen
 
 När ni lägger till möbler innan ritningens skala är sparad säger appen nu att skalan behövs först.

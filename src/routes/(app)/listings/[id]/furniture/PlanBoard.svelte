@@ -17,6 +17,7 @@
 	} from '#lib/furniture.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import ClearedPlan from './ClearedPlan.svelte';
 
 	/**
 	 * The drawing with the measuring line, the furniture, or the rooms to correct
@@ -39,6 +40,7 @@
 		room = $bindable(null),
 		failed = $bindable(false),
 		settled = false,
+		cleared = null,
 		head,
 		tools,
 		onmove,
@@ -68,6 +70,8 @@
 		failed?: boolean;
 		/** What is on the drawing only waits for a yes: no buttons to move it with. */
 		settled?: boolean;
+		/** Furniture that is drawn on it already and is hidden; `src` is the app's own address for the drawing. */
+		cleared?: { src: string; drawn: Room[] } | null;
 		/** Above the drawing. */
 		head: Snippet;
 		/** Under the drawing, or beside it on a wide screen, after the buttons that move things. */
@@ -535,6 +539,9 @@
 							onerror={missing}
 						/>
 					{/key}
+					{#if ratio && cleared && !measuring && !correcting}
+						<ClearedPlan {...cleared} {rooms} />
+					{/if}
 					{#if ratio && measuring}
 						<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
 							<line
