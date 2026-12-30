@@ -19,11 +19,11 @@ import type { Actions, PageServerLoad } from './$types';
  * are saved by `+server.ts`, one at a time.
  */
 export const load: PageServerLoad = async ({ locals, params, url }) => {
-	const [listing, furniture, scales, places, readings, rooms, ai] = await Promise.all([
+	const [listing, furniture, scales, places, readings, rooms, photos, ai] = await Promise.all([
 		locals.supabase
 			.from('listing')
 			.select(
-				'id, title, address, type, size_m2, listing_source (floor_plans:raw_payload->floorPlans)'
+				'id, title, address, type, size_m2, listing_source (floor_plans:raw_payload->floorPlans), listing_image (url, position)'
 			)
 			.eq('id', params.id)
 			.maybeSingle(),
@@ -47,6 +47,13 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			.select('plan_url, reading, failed, attempts, updated_at')
 			.eq('listing_id', params.id),
 		locals.supabase.from('plan_rooms').select('plan_url, rooms').eq('listing_id', params.id),
+		locals.supabase
+			.from('viewing_photo')
+			.select('id')
+			.eq('listing_id', params.id)
+			.not('uploaded_at', 'is', null)
+			.order('created_at')
+			.order('id'),
 		aiEnabled() ? aiSwitchedOn(locals.supabase) : false
 	]);
 	// An invalid id is not a server error.
@@ -58,9 +65,11 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	}
 	// Only a suggestion: the page works without it.
 	if (readings.error) console.error('Loading floor plan readings failed', readings.error.message);
+	// The ad's photos are still there to choose from.
+	if (photos.error) console.error('Loading viewing photos failed', photos.error.message);
 	if (!listing.data) error(404, 'Not found');
 
-	const { listing_source, ...home } = listing.data;
+	const { listing_source, listing_image, ...home } = listing.data;
 	const plans = floorPlansOf(home.id, listing_source);
 	const wanted = Number(url.searchParams.get('plan') ?? 1) - 1;
 	const open = plans[wanted] ? wanted : 0;
@@ -69,6 +78,11 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		listing: home,
 		plans,
 		open,
+		/** Photos that furniture can be drawn on: the household's own from a viewing, and the ad's. */
+		photos: {
+			own: (photos.data ?? []).map(({ id }) => id),
+			ad: listing_image.toSorted((a, b) => a.position - b.position).map(({ url }) => url)
+		},
 		furniture: furniture.data ?? [],
 		scale: scales.data?.find((scale) => scale.plan_url === plan) ?? null,
 		places: (places.data ?? []).filter((place) => place.plan_url === plan),

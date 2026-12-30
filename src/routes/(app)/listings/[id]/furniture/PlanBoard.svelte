@@ -41,6 +41,7 @@
 		failed = $bindable(false),
 		settled = false,
 		model,
+		still = false,
 		head,
 		turns,
 		tools,
@@ -73,6 +74,8 @@
 		settled?: boolean;
 		/** Shown in the drawing's place: the home in 3D. Things are moved on the drawing only. */
 		model?: Snippet;
+		/** Nothing in the drawing's place takes keys. */
+		still?: boolean;
 		/** Above the drawing. */
 		head: Snippet;
 		/** What turns the chosen piece: right under the home in 3D, and after the arrows otherwise. */
@@ -813,7 +816,7 @@
 		{/if}
 		{#if model}{@render turns?.()}{/if}
 		{#if ratio && !settled && gapText}<p class="gap-text">{gapText}</p>{/if}
-		{#if ratio && !settled && (measuring || correcting || pieces.length > 0)}
+		{#if ratio && !settled && !(model && still) && (measuring || correcting || pieces.length > 0)}
 			<!-- Seen where there is a mouse, and so most likely a keyboard. -->
 			<p class="keys muted" id="fit-keys">
 				{measuring || correcting ? m.fit_line_keys() : model ? m.fit_3d_keys() : m.fit_piece_keys()}

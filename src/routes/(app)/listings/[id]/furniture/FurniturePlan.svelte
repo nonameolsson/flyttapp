@@ -29,6 +29,8 @@
 	import FurnitureForm from './FurnitureForm.svelte';
 	import { placeSync } from './place-sync.svelte.ts';
 	import PlanBoard from './PlanBoard.svelte';
+	import { RoomPhotos } from './room-photos.svelte.ts';
+	import RoomPhotoTools from './RoomPhotoTools.svelte';
 	import type { PageProps } from './$types';
 
 	/** One floor plan with its scale and furniture; a new instance per plan. */
@@ -283,12 +285,22 @@
 	);
 	onDestroy(() => sync.close());
 	let selected = $state<string | null>(null);
-	/** The home in 3D instead of the drawing (spec 7.21), once its rooms and scale are known. */
-	let wants3d = $state(false);
+	/** What is shown (spec 7.21): 3D and photos once the rooms and the scale are known. */
+	let shows = $state<'drawing' | '3d' | 'photo'>('drawing');
 	const has3d = $derived(
 		!measuring && !draft && !missing && drawingCm !== null && rooms.length > 0
 	);
-	const in3d = $derived(has3d && wants3d);
+	const in3d = $derived(has3d && shows === '3d');
+	const inPhoto = $derived(has3d && shows === 'photo');
+	const roomPhotos = new RoomPhotos({
+		listing: untrack(() => data.listing.id),
+		plan: untrack(() => plan),
+		photos: () => data.photos,
+		rooms: () => rooms,
+		drawingCm: () => drawingCm,
+		ratio: () => ratio,
+		pieces: () => pieces
+	});
 	/** Kept while the drawing is shown, so that a piece can be moved there and looked at again. */
 	let view = $state(firstView());
 	let solidHome = $state<{ visit: (to: number | null) => void }>();
@@ -303,7 +315,7 @@
 	});
 	let drawingButton = $state<HTMLButtonElement>();
 	function toDrawing() {
-		wants3d = false;
+		shows = 'drawing';
 		void tick().then(() => drawingButton?.focus({ preventScroll: true }));
 	}
 	const turnById = (id: string, by: number) => {
@@ -474,19 +486,30 @@
 				<button
 					type="button"
 					class="secondary shows"
-					aria-pressed={!wants3d}
+					aria-pressed={!in3d && !inPhoto}
 					bind:this={drawingButton}
-					onclick={() => (wants3d = false)}
+					onclick={() => (shows = 'drawing')}
 				>
 					{m.fit_3d_drawing()}
 				</button>
 				<button
 					type="button"
 					class="secondary shows"
-					aria-pressed={wants3d}
-					onclick={() => (wants3d = true)}
+					aria-pressed={in3d}
+					onclick={() => (shows = '3d')}
 				>
 					{m.fit_3d()}
+				</button>
+				<button
+					type="button"
+					class="secondary shows"
+					aria-pressed={inPhoto}
+					onclick={() => {
+						shows = 'photo';
+						selected = null;
+					}}
+				>
+					{m.fit_photo()}
 				</button>
 			</div>
 		{/if}
@@ -518,12 +541,22 @@
 	{/if}
 {/snippet}
 
+{#snippet photo()}
+	{#await import('./RoomPhoto.svelte')}
+		<p role="status">{m.fit_photo_loading()}</p>
+	{:then { default: RoomPhoto }}
+		<RoomPhoto photos={roomPhotos} chosen={selected} />
+	{:catch}
+		<p role="status">{m.fit_photo_view_failed()}</p>
+	{/await}
+{/snippet}
+
 {#snippet turns()}
 	{#if !measuring && !draft && !missing}
 		{#if chosen}
 			{@const { piece, place } = chosen}
 			<div class="buttons" role="group" aria-label={piece.name}>
-				{#if in3d}<strong class="named">{piece.name}</strong>{/if}
+				{#if in3d || inPhoto}<strong class="named">{piece.name}</strong>{/if}
 				<button type="button" class="secondary" onclick={() => turn(piece.id, place, 90)}>
 					{m.fit_turn()}
 				</button>
@@ -541,7 +574,7 @@
 					{m.fit_take_away()}
 				</button>
 			</div>
-		{:else if !in3d || !unsupported}
+		{:else if !inPhoto && (!in3d || !unsupported)}
 			<p class="muted" tabindex="-1" {@attach lands('pieces')}>
 				{pieces.length === 0
 					? m.fit_none_placed()
@@ -680,6 +713,7 @@
 			</div>
 		</form>
 	{:else}
+		{#if inPhoto}<RoomPhotoTools photos={roomPhotos} />{/if}
 		{#if in3d && !unsupported}
 			<label class="from">
 				{m.fit_3d_from()}
@@ -707,7 +741,7 @@
 		</p>
 		<div class="rooms">
 			{#if rooms.length > 0}
-				{#if !in3d}
+				{#if !in3d && !inPhoto}
 					<label class="switch">
 						<input type="checkbox" bind:checked={showRooms} />
 						{m.fit_rooms_show()}
@@ -745,10 +779,12 @@
 				</button>
 			{/if}
 		</div>
-		<p class="muted small">
-			{m.fit_note()}
-			{#if pieces.some(({ piece }) => hasBack(piece.name))}{m.fit_back()}{/if}
-		</p>
+		{#if !inPhoto}
+			<p class="muted small">
+				{m.fit_note()}
+				{#if pieces.some(({ piece }) => hasBack(piece.name))}{m.fit_back()}{/if}
+			</p>
+		{/if}
 		<button
 			type="button"
 			class="link tap"
@@ -892,7 +928,8 @@
 		onroom={(i: number, area: Room) => {
 			if (draft) draft[i] = area;
 		}}
-		model={in3d ? solid : undefined}
+		model={in3d ? solid : inPhoto ? photo : undefined}
+		still={inPhoto}
 		{head}
 		{turns}
 		{tools}
