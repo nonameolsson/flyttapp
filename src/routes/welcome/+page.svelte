@@ -433,6 +433,7 @@
 		line-height: 1.06;
 		letter-spacing: 0;
 		text-transform: none;
+		overflow-wrap: break-word;
 	}
 
 	p {
@@ -444,8 +445,9 @@
 	/* The shell: header and sentence are one field */
 	.top {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: clamp(1rem, 3vw, 2rem);
+		gap: 0 clamp(1rem, 3vw, 2rem);
 		padding-block: 0.6rem;
 		color: var(--color-shell-text);
 	}
@@ -507,7 +509,8 @@
 	}
 
 	.say {
-		--say: clamp(2.2rem, 1rem + 4.5vw, 5rem);
+		/* Large already, so with large text it grows only as far as its longest word fits. */
+		--say: min(clamp(2.2rem, 1rem + 4.5vw, 5rem), 14vw);
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
@@ -636,6 +639,7 @@
 
 	.go {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: flex-start;
 		gap: 1.1rem 2rem;
 		margin-top: clamp(1.4rem, 3.4vw, 2.75rem);
@@ -649,6 +653,11 @@
 		font-size: 1.25rem;
 		letter-spacing: 0.03em;
 		text-transform: none;
+	}
+
+	.go > div {
+		flex: 1 1 18rem;
+		min-width: 0;
 	}
 
 	.go p {
@@ -674,6 +683,11 @@
 		margin: -2.6rem 0 0;
 		padding: 0;
 		list-style: none;
+	}
+
+	/* The feed's own rule for large text: the stub is torn off along the top. */
+	.examples li {
+		container: tag / inline-size;
 	}
 
 	.note {
@@ -715,10 +729,15 @@
 		letter-spacing: 0.03em;
 		line-height: 1.45;
 		text-transform: uppercase;
+		/* A long name breaks rather than leaving the screen when text is large. */
+		max-width: 100%;
+		hyphens: auto;
+		overflow-wrap: anywhere;
 	}
 
 	/* Why */
 	.why {
+		container: why / inline-size;
 		display: grid;
 		grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
 		grid-template-rows: auto 1fr;
@@ -836,7 +855,7 @@
 	}
 
 	.sources .sign.big {
-		flex: 1 1 40%;
+		flex: 1 1 max(40%, 8.5rem);
 		padding: 0.3rem 1rem;
 		font-size: clamp(2.6rem, 6vw, 5rem);
 		line-height: 1.2;
@@ -869,6 +888,10 @@
 	}
 
 	.after .stamp {
+		max-width: 100%;
+		white-space: normal;
+		hyphens: auto;
+		overflow-wrap: anywhere;
 		font-size: 1.45rem;
 	}
 
@@ -878,11 +901,18 @@
 
 	.after li p {
 		margin: 0;
+		hyphens: auto;
+		hyphenate-limit-chars: 12;
+		overflow-wrap: anywhere;
 	}
 
 	/* Together: one tag with a score at each end, half in the dark, half lit */
 	.together {
 		padding-block: clamp(4rem, 8vw, 7.5rem);
+	}
+
+	.together .wrap {
+		container: scores / inline-size;
 	}
 
 	.two-scores {
@@ -949,6 +979,9 @@
 		font-size: 1.35rem;
 		font-weight: 500;
 		line-height: 1.4;
+		hyphens: auto;
+		hyphenate-limit-chars: 16;
+		overflow-wrap: anywhere;
 	}
 
 	.stored ul {
@@ -1073,8 +1106,8 @@
 	}
 
 	@media (max-width: 45rem) {
-		.go {
-			flex-direction: column;
+		.go > div {
+			flex-basis: 100%;
 		}
 
 		.go button {
@@ -1119,10 +1152,31 @@
 		}
 	}
 
-	/* A phone on its side, or enlarged text: the answer would cover the sliders. */
+	/* A phone on its side, or large text: the answer would cover the sliders. The
+	   container counts the text's size, which a media query does not. */
 	@media (max-height: 36rem) {
 		.order {
 			position: static;
+		}
+	}
+
+	@container why (max-width: 17rem) {
+		.order {
+			position: static;
+		}
+	}
+
+	/* The two scores stand above each other when large text leaves no room beside. */
+	@container scores (max-width: 16rem) {
+		.two-scores {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.person + .person,
+		.middle {
+			grid-area: auto;
+			border-inline: 0;
+			border-top: 2px dashed var(--color-keyline);
 		}
 	}
 

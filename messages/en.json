@@ -57,6 +57,8 @@
 	"area_name_hint": "Start typing and pick the town from the list; that fills in the center, Qasa area and local landlords. A place that isn't listed can be typed in full.",
 	"area_town_picked": "{municipality} municipality, {county}.",
 	"area_center_from_town": "Filled in from the town you picked. Change it if you want distance measured from somewhere else.",
+	"town_search_found_one": "1 town to pick.",
+	"town_search_found": "{count} towns to pick from.",
 	"town_search_none": "No town by that name. Type the name in full and enter the center yourselves.",
 	"town_search_failed": "The town list could not be searched. Type the name and enter the center yourselves.",
 	"town_attribution_prefix": "Town list from",

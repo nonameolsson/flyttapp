@@ -57,6 +57,8 @@
 	"area_name_hint": "Börja skriva och välj orten i listan, så fylls centrum, Qasa-område och lokala hyresvärdar i. En ort som inte finns i listan kan skrivas in helt.",
 	"area_town_picked": "{municipality} kommun, {county}.",
 	"area_center_from_town": "Ifyllt från orten ni valde. Ändra det om avståndet ska mätas från en annan plats.",
+	"town_search_found_one": "1 ort att välja.",
+	"town_search_found": "{count} orter att välja mellan.",
 	"town_search_none": "Ingen ort med det namnet. Skriv hela namnet och fyll i centrum själva.",
 	"town_search_failed": "Det gick inte att söka i ortlistan. Skriv namnet och fyll i centrum själva.",
 	"town_attribution_prefix": "Ortlista från",

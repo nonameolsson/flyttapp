@@ -121,6 +121,16 @@
 	}
 
 	const showList = $derived(open && searched !== '');
+
+	/** How the search went, for a screen reader: the list itself says nothing when it opens. */
+	const status = $derived.by(() => {
+		if (!showList) return '';
+		if (failed) return failedtext;
+		if (towns.length === 0) return nonetext;
+		return towns.length === 1
+			? m.town_search_found_one()
+			: m.town_search_found({ count: towns.length });
+	});
 </script>
 
 <div class="town-picker">
@@ -165,6 +175,7 @@
 			</li>
 		{/if}
 	</ul>
+	<p class="visually-hidden" role="status">{status}</p>
 </div>
 
 <style>
