@@ -17,6 +17,7 @@
 	import type { Furniture, Place, Point, Room } from '#lib/furniture.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
+		clearOf,
 		distanceTo,
 		eyeIn,
 		firstHeading,
@@ -24,6 +25,7 @@
 		hides,
 		homeModel,
 		inRoom,
+		leavesOf,
 		PITCH,
 		spotsBeside,
 		spotsIn,
@@ -40,6 +42,7 @@
 	let {
 		rooms,
 		doors,
+		wardrobes,
 		drawingCm,
 		ratio,
 		pieces,
@@ -51,6 +54,8 @@
 	}: {
 		rooms: Room[];
 		doors: Point[];
+		/** Built-in ones, as AI read them. */
+		wardrobes: Room[];
 		drawingCm: number;
 		ratio: number;
 		pieces: { piece: Furniture; place: Place }[];
@@ -68,6 +73,8 @@
 	/** Walls seen from above are cut low, so that they do not hide the rooms. */
 	const CUT_M = 1.1;
 	const WALL_M = 2.4;
+	/** Built-in wardrobes: almost to the ceiling, and a little lower than the walls when cut. */
+	const CLOSET = { cut: 1.05, inside: 2.3 };
 	const RAIL_M = 1;
 	const DOOR_M = 2;
 	const FOV_ABOVE = 40;
@@ -82,7 +89,7 @@
 	/** A phone may take the picture back while the app is away; it is then drawn again. */
 	let lost = $state(false);
 
-	const home = $derived(homeModel(rooms, doors, drawingCm, ratio));
+	const home = $derived(homeModel(rooms, doors, drawingCm, ratio, wardrobes));
 	const inside = $derived(view.where === null ? null : (home?.floors[view.where] ?? null));
 	let waysHigh = $state(0);
 	/** The buttons on the picture take this much of its foot, where there is no room beside them. */
@@ -137,7 +144,7 @@
 	};
 
 	let paints: Record<
-		'floor' | 'sill' | 'outside' | 'wall' | 'top' | 'piece' | 'chosen',
+		'floor' | 'sill' | 'outside' | 'wall' | 'top' | 'closet' | 'piece' | 'chosen',
 		MeshLambertMaterial
 	>;
 
@@ -177,6 +184,12 @@
 		for (const { rail, ...area } of home.walls) {
 			const high = rail ? RAIL_M : inside ? WALL_M : CUT_M;
 			building.add(standing(area, -0.1, high + 0.1, cut));
+		}
+		const tall = inside ? CLOSET.inside : CLOSET.cut;
+		for (const wardrobe of home.wardrobes) {
+			building.add(standing(wardrobe, 0, tall, paints.closet));
+			// The lines between its doors go on over its top, so that they show from above too.
+			for (const line of leavesOf(wardrobe)) building.add(standing(line, 0.05, tall - 0.05, top));
 		}
 		for (const door of home.doors) {
 			// Some way in on the rooms' floors, or the background shows as a line between them.
@@ -252,7 +265,7 @@
 		camera.aspect = width / height;
 		camera.fov = inside ? fovInside(camera.aspect) : FOV_ABOVE;
 		if (inside) {
-			const eye = eyeIn(inside, heading);
+			const eye = eyeIn(clearOf(inside, home.wardrobes), heading);
 			camera.position.set(eye.x, eye.y, eye.z);
 			camera.lookAt(eye.x + dx, eye.y - 0.22, eye.z + dz);
 			camera.clearViewOffset();
@@ -368,9 +381,10 @@
 					? { at, patch }
 					: null;
 			};
-			const walls = home.walls;
+			const { walls, wardrobes: closets } = home;
 			const isSeen = (at: { x: number; z: number }) =>
-				!walls.some((wall) => hides(wall, wall.rail ? RAIL_M : CUT_M, camera.position, at));
+				!walls.some((wall) => hides(wall, wall.rail ? RAIL_M : CUT_M, camera.position, at)) &&
+				!closets.some((closet) => hides(closet, CLOSET.cut, camera.position, at));
 			const onFloor = (patch: Patch) => {
 				const points = corners(patch);
 				return points.every(isOn(area)) && points.every(isSeen);
@@ -411,7 +425,10 @@
 			const { door } = way;
 			if (!tag || !door) continue;
 			// A room that is not a rectangle has doors around its corner.
-			if (home?.walls.some((wall) => hides(wall, WALL_M, camera.position, door))) continue;
+			const isHidden = [...(home?.walls ?? []), ...(home?.wardrobes ?? [])].some((box) =>
+				hides(box, WALL_M, camera.position, door)
+			);
+			if (isHidden) continue;
 			const seen = markAt(door.x, LEVEL_M, door.z);
 			if (!seen) continue;
 			const at = keptIn(seen, tag.offsetWidth + 4, tag.offsetHeight + 4);
@@ -478,6 +495,7 @@
 			outside: paint('--color-model-outside'),
 			wall: paint('--color-model-wall'),
 			top: paint('--color-model-cut'),
+			closet: paint('--color-model-closet'),
 			piece: paint('--color-model-piece'),
 			chosen: paint('--color-light')
 		};

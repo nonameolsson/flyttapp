@@ -51,7 +51,7 @@ update public.plan_reading set failed = true where plan_url = 'p';
 select test.assert(
 	not public.claim_plan_reading('00000000-0000-0000-0000-0000000e0b01', 'p'), 'but not a fourth'
 );
-update public.plan_reading set reading = '{"kind":"flat","scale":null,"rooms":[],"doors":[],"furniture":[]}', model = 'm', failed = false
+update public.plan_reading set reading = '{"kind":"flat","scale":null,"rooms":[],"doors":[],"furniture":[],"wardrobes":[]}', model = 'm', failed = false
 	where plan_url = 'p';
 select test.assert(
 	not public.claim_plan_reading('00000000-0000-0000-0000-0000000e0b03', 'p'), 'a plan already read is not read again'
@@ -96,27 +96,27 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 select test.assert((select count(*) = 0 from public.plan_rooms), 'another household sees no rooms');
 reset role;
 
--- A plan that was read before AI looked for furniture is read once more, and keeps its rooms.
+-- A plan that was read before AI looked for wardrobes is read once more, and keeps the rest.
 insert into public.plan_reading (listing_id, plan_url, household_id, reading)
-select id, 'old', household_id, '{"kind":"flat","scale":null,"rooms":[1],"doors":[]}' from public.listing
+select id, 'old', household_id, '{"kind":"flat","scale":null,"rooms":[1],"doors":[],"furniture":[3]}' from public.listing
 where id in ('00000000-0000-0000-0000-0000000e0b01', '00000000-0000-0000-0000-0000000e0b03');
 alter table public.plan_reading disable trigger user;
 update public.plan_reading set updated_at = now() - interval '1 hour' where plan_url = 'old';
 alter table public.plan_reading enable trigger user;
 set role service_role;
-select test.assert(public.claim_plan_reading('00000000-0000-0000-0000-0000000e0b01', 'old'), 'it is asked about furniture');
+select test.assert(public.claim_plan_reading('00000000-0000-0000-0000-0000000e0b01', 'old'), 'it is asked about wardrobes');
 select test.assert(
 	not public.claim_plan_reading('00000000-0000-0000-0000-0000000e0b01', 'old'), 'but by one page at a time'
 );
-update public.plan_reading set reading = reading || '{"furniture":[2]}'
+update public.plan_reading set reading = reading || '{"furniture":[2],"wardrobes":[4]}'
 	where plan_url = 'old' and listing_id = '00000000-0000-0000-0000-0000000e0b01';
 select test.assert(
-	not public.claim_plan_reading('00000000-0000-0000-0000-0000000e0b03', 'old'), 'another household gets the furniture'
+	not public.claim_plan_reading('00000000-0000-0000-0000-0000000e0b03', 'old'), 'another household gets the wardrobes'
 );
 select test.assert(
-	(select reading = '{"kind":"flat","scale":null,"rooms":[1],"doors":[],"furniture":[2]}' from public.plan_reading
+	(select reading = '{"kind":"flat","scale":null,"rooms":[1],"doors":[],"furniture":[3],"wardrobes":[4]}' from public.plan_reading
 			where plan_url = 'old' and listing_id = '00000000-0000-0000-0000-0000000e0b03'),
-	'with its own rooms kept'
+	'with its own rooms and furniture kept'
 );
 reset role;
 

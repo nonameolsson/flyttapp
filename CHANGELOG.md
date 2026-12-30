@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-30 — Added — Garderoberna syns i 3D
+
+Inbyggda garderober står nu på sin plats när ni ser hemmet i 3D.
+
+AI läser av var garderoberna finns på ritningen och vilket rum de öppnas mot. Planlösningar som redan är lästa läses en gång till när ni öppnar sidan, och rum och skala som ni har sett ligger kvar. AI kan missa en garderob, så kontrollera på visningen.
+
+Spec: 7.21. Page: /.
+
 ## 2026-12-30 — Fixed — Rummen i 3D hänger ihop
 
 Hemmet i 3D har inte längre tomma glipor där det finns garderober eller en hall med hörn.
