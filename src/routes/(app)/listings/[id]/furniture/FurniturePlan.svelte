@@ -335,6 +335,15 @@
 		});
 	}
 
+	/** From the furniture up to the scale, which it needs before it can be drawn. */
+	function toScale() {
+		title?.focus({ preventScroll: true });
+		card?.scrollIntoView({
+			block: 'start',
+			behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+		});
+	}
+
 	/** Where each piece stood when it was taken off the drawing on this page. */
 	const stood: Record<string, Place> = {};
 	/** The piece that the slip offers to put back. */
@@ -375,6 +384,9 @@
 			} else placeNew(added.ids);
 		};
 	};
+	/** Furniture is not drawn until the scale is saved, which must be said where it is added. */
+	const hidden = $derived(measuring && !missing);
+	const justAdded = $derived(Boolean(form && 'added' in form && form.added));
 	let addTitle = $state<HTMLElement>();
 	let furnitureTitle = $state<HTMLElement>();
 	function closeEdit(id: string) {
@@ -677,6 +689,11 @@
 	{@render furniture()}
 {/snippet}
 
+{#snippet scaleFirst()}
+	<p>{m.fit_scale_first()}</p>
+	<button type="button" class="link tap" onclick={toScale}>{m.fit_scale_go()}</button>
+{/snippet}
+
 {#snippet furniture()}
 	<!-- Not while the rooms are corrected: the drawing does not show furniture then. -->
 	<section class="furniture-part" aria-labelledby="furniture-title" hidden={draft !== null}>
@@ -687,6 +704,7 @@
 		{#if data.furniture.length === 0}
 			<p>{m.furniture_empty()}</p>
 		{:else}
+			{#if hidden && !justAdded}{@render scaleFirst()}{/if}
 			<ul>
 				{#each data.furniture as piece (piece.id)}
 					{@const place = placeOf(piece.id)}
@@ -763,6 +781,7 @@
 					? m.furniture_added_many({ count: form.added.ids.length, name: form.added.name })
 					: m.furniture_added({ name: form.added.name })}
 			</p>
+			{#if hidden}{@render scaleFirst()}{/if}
 		{/if}
 		{#if formId === 'new' && form && 'saveError' in form}
 			<p class="error" role="alert">
@@ -867,7 +886,7 @@
 	}
 
 	/* Said when it fills; until then it takes no row, but is there for screen readers. */
-	[role='status']:not(:has(*)):not(.saving),
+	div[role='status']:not(:has(*)),
 	.saving:empty {
 		position: absolute;
 	}

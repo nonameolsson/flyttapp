@@ -12,6 +12,14 @@ Se det ovanifrån, eller välj ett rum och titta er omkring inifrån. Väggar oc
 
 Spec: 7.21. Page: /.
 
+## 2026-12-30 — Fixed — Se varför möblerna inte syns på ritningen
+
+När ni lägger till möbler innan ritningens skala är sparad säger appen nu att skalan behövs först.
+
+Möblerna ritas i rätt storlek, och därför syns de först när skalan är sparad. Till skalan tar er direkt dit. Texten om att en möbel är tillagd ligger inte heller längre över rubriken.
+
+Spec: 7.21. Page: /.
+
 ## 2026-12-30 — Added — Ställ ut möbler även på planlösningar i PDF
 
 Planlösningar som är PDF-filer visas nu direkt i appen, bland bilderna och under Planlösning.
