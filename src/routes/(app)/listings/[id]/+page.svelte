@@ -453,10 +453,7 @@
 	}
 
 	// The drawings come after the photos, in the strip and at full size.
-	let drawings = $derived(
-		listing.floorPlans.filter((plan) => plan.kind === 'image').map((plan) => plan.url)
-	);
-	let planFiles = $derived(listing.floorPlans.filter((plan) => plan.kind === 'pdf'));
+	let drawings = $derived(listing.floorPlans.map((plan) => plan.picture));
 	let pictures = $derived([...listing.images, ...drawings]);
 
 	/** What is known of each drawing: its size once it is there, or that it did not come. */
@@ -490,17 +487,12 @@
 		return drawings.length > 1 ? m.floor_plan_title_n({ n: i + 1 }) : m.floor_plan_title();
 	}
 
-	function fileTitle(i: number) {
-		return planFiles.length > 1 ? m.floor_plan_title_n({ n: i + 1 }) : m.floor_plan_title();
-	}
-
-	/** How many drawings there are, and whether they are PDFs: the row's answer. */
-	let planAnswer = $derived.by(() => {
-		const n = listing.floorPlans.length;
-		if (drawings.length === 0)
-			return n === 1 ? m.floor_plan_answer_pdf_one() : m.floor_plan_answer_pdf_many({ n });
-		return n === 1 ? m.floor_plan_answer_one() : m.floor_plan_answer_many({ n });
-	});
+	/** How many drawings there are: the row's answer. */
+	let planAnswer = $derived(
+		drawings.length === 1
+			? m.floor_plan_answer_one()
+			: m.floor_plan_answer_many({ n: drawings.length })
+	);
 
 	// A drawing's shape is fetched once the page is at rest, so its row opens at
 	// the right height: with many photos the strip has not come to it by then.
@@ -528,7 +520,7 @@
 	}
 
 	function openFileLabel(i: number) {
-		return planFiles.length > 1 ? m.floor_plan_pdf_n({ n: i + 1 }) : m.floor_plan_pdf();
+		return drawings.length > 1 ? m.floor_plan_pdf_n({ n: i + 1 }) : m.floor_plan_pdf();
 	}
 
 	function openPhotos(at: number) {
@@ -2479,31 +2471,11 @@
 					{/if}
 				</button>
 			{/each}
-			{#each planFiles as plan, i (plan.url)}
-				<a
-					class="plan-file"
-					href={plan.url}
-					target="_blank"
-					rel="external noreferrer"
-					aria-label={openFileLabel(i)}
-				>
-					<span>{fileTitle(i)}</span>
-					<span class="plan-file-kind">
-						PDF
-						<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 9l6-6M4.5 3H9v4.5" /></svg>
-					</span>
-				</a>
-			{/each}
 		</div>
 		<PhotoViewer
 			bind:this={photoViewer}
 			images={pictures}
 			{drawings}
-			files={planFiles.map((plan, i) => ({
-				url: plan.url,
-				name: `${fileTitle(i)} (PDF)`,
-				label: openFileLabel(i)
-			}))}
 			ondrawing={(url: string, picture: HTMLImageElement) => {
 				if (!drawn[url] || drawn[url].missing) drawingShown(url, picture);
 			}}
@@ -2599,11 +2571,6 @@
 	{:else}
 		<p class="no-photos">
 			<span>{m.listing_no_photos()}</span>
-			{#each planFiles as plan, i (plan.url)}
-				<a class="tap" href={plan.url} target="_blank" rel="external noreferrer">
-					{openFileLabel(i)}
-				</a>
-			{/each}
 		</p>
 	{/if}
 
@@ -3250,30 +3217,28 @@
 							{/if}
 						</div>
 					{/each}
-					{#if planFiles.length > 0}
+					{#if listing.floorPlans.some((plan) => plan.kind === 'pdf')}
 						<ul class="plan-links">
-							{#each planFiles as plan, i (plan.url)}
-								<li>
-									<a href={plan.url} target="_blank" rel="external noreferrer">
-										{openFileLabel(i)}
-									</a>
-								</li>
+							{#each listing.floorPlans as plan, i (plan.url)}
+								{#if plan.kind === 'pdf'}
+									<li>
+										<a href={plan.url} target="_blank" rel="external noreferrer">
+											{openFileLabel(i)}
+										</a>
+									</li>
+								{/if}
 							{/each}
 						</ul>
 					{/if}
 					<!-- Spec 7.21. -->
-					{#if drawings.length > 0}
-						<p>
-							<a
-								class="button secondary"
-								href={resolve('/(app)/listings/[id]/furniture', { id: listing.id })}
-							>
-								{m.fit_title()}
-							</a>
-						</p>
-					{:else}
-						<p class="muted small">{m.fit_link_pdf()}</p>
-					{/if}
+					<p>
+						<a
+							class="button secondary"
+							href={resolve('/(app)/listings/[id]/furniture', { id: listing.id })}
+						>
+							{m.fit_title()}
+						</a>
+					</p>
 					<p class="muted small">{m.floor_plan_note()}</p>
 					<details class="plan-letters">
 						<summary>{m.floor_plan_letters_title()}</summary>
@@ -4031,49 +3996,6 @@
 		padding: 0.5rem;
 		color: var(--color-text);
 		font-size: 0.875rem;
-	}
-
-	/* A plan that is a PDF: a sheet of paper at the end of the strip. */
-	.plan-file {
-		display: grid;
-		place-content: center;
-		flex: none;
-		min-width: 9.75rem;
-		height: var(--photo-height);
-		border: 1px solid var(--color-keyline);
-		border-radius: var(--radius);
-		background: var(--color-surface);
-		color: var(--color-text);
-		font-family: var(--font-label);
-		font-weight: 600;
-		letter-spacing: 0.06em;
-		text-align: center;
-		text-decoration: none;
-		text-transform: uppercase;
-		scroll-snap-align: start;
-	}
-
-	.plan-file-kind {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 0.3rem;
-		color: var(--color-muted);
-	}
-
-	.plan-file svg {
-		width: 0.8rem;
-		height: 0.8rem;
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 1.5;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-	}
-
-	.plan-file span:first-child {
-		text-decoration: underline;
-		text-underline-offset: 0.2em;
 	}
 
 	.gallery .drawing :global(img) {

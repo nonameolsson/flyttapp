@@ -218,7 +218,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			...listing,
 			condition: conditionFor(listing_condition, listing.title, listing.description),
 			sources: listing_source,
-			floorPlans: floorPlansOf(listing_source),
+			floorPlans: floorPlansOf(listing.id, listing_source),
 			included: detectIncluded(`${listing.title ?? ''}\n${listing.description ?? ''}`),
 			deposit: detectDeposit(`${listing.title ?? ''}\n${listing.description ?? ''}`),
 			images: [...listing_image].sort((a, b) => a.position - b.position).map((i) => i.url)

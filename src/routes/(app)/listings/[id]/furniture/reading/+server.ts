@@ -21,8 +21,8 @@ export const POST: RequestHandler = async ({ request, locals, params }) => {
 		.select('id, listing_source (floor_plans:raw_payload->floorPlans)')
 		.eq('id', params.id)
 		.maybeSingle();
-	const plan = floorPlansOf(listing?.listing_source ?? []).find(
-		({ kind, url }) => kind === 'image' && url === body?.plan
+	const plan = floorPlansOf(params.id, listing?.listing_source ?? []).find(
+		({ url }) => url === body?.plan
 	);
 	if (!listing || !plan) error(404, 'Not found');
 	if (!aiEnabled() || !(await aiSwitchedOn(locals.supabase))) error(503, 'AI is off');

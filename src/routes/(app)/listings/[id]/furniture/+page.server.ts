@@ -61,12 +61,10 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	if (!listing.data) error(404, 'Not found');
 
 	const { listing_source, ...home } = listing.data;
-	const plans = floorPlansOf(listing_source)
-		.filter((plan) => plan.kind === 'image')
-		.map((plan) => plan.url);
+	const plans = floorPlansOf(home.id, listing_source);
 	const wanted = Number(url.searchParams.get('plan') ?? 1) - 1;
 	const open = plans[wanted] ? wanted : 0;
-	const plan = plans[open] ?? null;
+	const plan = plans[open]?.url ?? null;
 	return {
 		listing: home,
 		plans,
