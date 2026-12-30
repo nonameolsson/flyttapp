@@ -271,6 +271,12 @@
 	);
 	onDestroy(() => sync.close());
 	let selected = $state<string | null>(null);
+	/** The home in 3D instead of the drawing (spec 7.21), once its rooms and scale are known. */
+	let wants3d = $state(false);
+	const has3d = $derived(
+		!measuring && !draft && !missing && drawingCm !== null && rooms.length > 0
+	);
+	const in3d = $derived(has3d && wants3d);
 	let card = $state<HTMLElement>();
 	let title = $state<HTMLElement>();
 	let board = $state<{ tell: () => void; focusPiece: (id: string) => void }>();
@@ -418,6 +424,33 @@
 		<h2 id="work-title" tabindex="-1" bind:this={title}>{m.fit_plan_title()}</h2>
 		<!-- Also once the scale is saved, as the sizes are then still wrong. -->
 		{#if reading?.kind === 'tilted'}<p class="ai">{m.fit_ai_tilted()}</p>{/if}
+		{#if has3d}
+			<div class="buttons" role="group" aria-label={m.fit_3d_show()}>
+				{#each [{ solid: false, label: m.fit_3d_drawing() }, { solid: true, label: m.fit_3d() }] as { solid, label } (label)}
+					<button
+						type="button"
+						class="secondary shows"
+						aria-pressed={wants3d === solid}
+						onclick={() => (wants3d = solid)}
+					>
+						{label}
+					</button>
+				{/each}
+			</div>
+		{/if}
+	{/if}
+{/snippet}
+
+{#snippet solid()}
+	{#if drawingCm && ratio}
+		<!-- three.js is only fetched here, once 3D is asked for. -->
+		{#await import('./PlanModel.svelte')}
+			<p class="muted" role="status">{m.fit_3d_loading()}</p>
+		{:then { default: PlanModel }}
+			<PlanModel {rooms} doors={reading?.doors ?? []} {drawingCm} {ratio} {pieces} bind:selected />
+		{:catch}
+			<p role="status">{m.fit_3d_failed()}</p>
+		{/await}
 	{/if}
 {/snippet}
 
@@ -570,7 +603,7 @@
 			</div>
 		{:else}
 			<p class="muted" tabindex="-1" {@attach lands('pieces')}>
-				{pieces.length > 0 ? m.fit_drag() : m.fit_none_placed()}
+				{pieces.length === 0 ? m.fit_none_placed() : in3d ? m.fit_3d_pieces() : m.fit_drag()}
 			</p>
 		{/if}
 		<p class="saving small" role="status">
@@ -578,10 +611,12 @@
 		</p>
 		<div class="rooms">
 			{#if rooms.length > 0}
-				<label class="switch">
-					<input type="checkbox" bind:checked={showRooms} />
-					{m.fit_rooms_show()}
-				</label>
+				{#if !in3d}
+					<label class="switch">
+						<input type="checkbox" bind:checked={showRooms} />
+						{m.fit_rooms_show()}
+					</label>
+				{/if}
 				<details>
 					<summary>{m.fit_rooms_list()}</summary>
 					<ul>
@@ -751,6 +786,7 @@
 		onroom={(i: number, area: Room) => {
 			if (draft) draft[i] = area;
 		}}
+		model={in3d ? solid : undefined}
 		{head}
 		{tools}
 	/>
@@ -813,6 +849,11 @@
 
 	.link.tap {
 		justify-self: start;
+	}
+
+	.shows[aria-pressed='true'] {
+		border-width: 2px;
+		background: color-mix(in srgb, var(--color-keyline) 15%, transparent);
 	}
 
 	/* Said when it fills; until then it takes no row, but is there for screen readers. */

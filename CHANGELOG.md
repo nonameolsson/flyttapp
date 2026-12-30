@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-30 — Added — Se hemmet i 3D med era möbler
+
+När ni ställer ut möbler på en planlösning kan ni nu välja 3D och se hemmet med möblerna på plats.
+
+Se det ovanifrån, eller välj ett rum och titta er omkring inifrån. Väggar och dörrar kommer från rummen på ritningen, så rätta rummen om något ser fel ut. Fönster visas inte, och möblernas höjd är gissad efter namnet.
+
+Spec: 7.21. Page: /.
+
 ## 2026-12-30 — Added — Se hur långt det är till väggarna
 
 Välj en möbel på planlösningen, så visar appen ungefär hur många centimeter det är till rummets väggar.

@@ -542,7 +542,9 @@ The search ends with a signed contract, but the work does not: notice on the old
 - 🟡 Default: furniture, scales and places are shared by the household, and each move saves itself. A move that does not arrive is sent again, also after the page is left, and the app says so meanwhile. A piece taken off the drawing can be put back where it stood. Two members moving the same piece: the last one counts. Removing a piece takes it off every home's plan.
 - 🟡 Default: pieces are rectangles seen from above, turned in steps of 90° or 15°, at most 60 per household. Up to 12 alike can be added at once and are then numbered. A new piece is put on free floor in the largest room. They can be dragged or moved with the arrow keys, and the drawing can be shown at twice the size. Nothing on the drawing needs a drag: what is chosen (a piece, a room or its corner, an end of the line) is also moved with arrow buttons under the drawing, or by a tap where it should be.
 - Only drawings that are pictures and seen straight from above can be used, not a PDF or a tilted 3D picture.
-- ⏭️ Later: plans that are PDFs. A 3D view of the rooms with the household's furniture is decided (2026-12-30) and comes next.
+- ✅ Decided (2026-12-30): **the home in 3D** with the household's furniture where it stands on the drawing. It is offered beside the drawing once the scale is saved and the rooms are known, and is seen from above, with the walls cut low, or from inside a room at eye height. It can be turned by a drag or with buttons, and a piece can be chosen and turned there; pieces are moved on the drawing.
+- 🟡 Default: the 3D view is built from the rooms and AI's doors only. The space between two rooms is their wall, rooms whose sides touch are open to each other, a balcony or patio has a low rail, and outer walls are 15 cm. A piece's shape and height are guessed from its name. Windows are not shown. The page says that all this is approximate, and there is no made-up video or picture of the home.
+- ⏭️ Later: plans that are PDFs.
 
 ## 8. Data model (outline)
 
@@ -614,6 +616,7 @@ The search ends with a signed contract, but the work does not: notice on the old
 | Headless browsing (if a source needs it) | Playwright in a separate worker | Proposed (alternatives: Hosted scraping service) |
 | Rent statistics | SCB's median rent per m² by municipality (open data, CC0), written into the code once a year by `scripts/rents/build-scb.mjs` (7.2) | 🟡 Default |
 | Push | Web Push with VAPID keys from a server function | ✅ Decided |
+| 3D view of a floor plan (7.21) | three.js in the browser, fetched only when a member opens the view. The home is built on the device; nothing is sent anywhere | 🟡 Default |
 | Maps and distance | OpenStreetMap tiles, geocoding via Nominatim or similar (cached) | Proposed (alternatives: Mapbox, Google Maps) |
 | PDF summary | Server-side rendering to PDF with pdf-lib (standard fonts, no font files) | ✅ PDF and share link both decided; 🟡 rendering method |
 | AI features | Vercel AI SDK (`ai`) with Anthropic's Claude (`@ai-sdk/anthropic`), called only from the server (`src/lib/server/ai.ts`) with a server-side key (`ANTHROPIC_API_KEY`). One schema-validated JSON answer per call, a small model (Claude Haiku 5.5) for per-listing reads, a medium one (Claude Sonnet 5.6) for measuring floor plans (7.21) and a larger one (Claude Opus 5.5) where judgement matters, 30-second timeout (60 for a floor plan), at most 40 calls per hourly run, results saved per listing so nothing is re-read on every fetch or page view. Optional: without a key, or when a call fails, the app keeps its rule-based scoring and regex paste parsing, and the forms the AI would fill in (wishes from a description, 7.1) work by hand | 🟡 Default (issue #17) |

@@ -1,0 +1,294 @@
+import { roomAt, type Furniture, type Place, type Point, type Room } from '#lib/furniture.ts';
+
+/**
+ * A home in 3D from the rooms on its floor plan (spec 7.21): where its floors, walls and
+ * door openings are, how high each piece of furniture is likely to be, and where to look
+ * from. Only arithmetic, in metres, with x to the right on the drawing and z down it;
+ * `PlanModel.svelte` draws it.
+ */
+
+/** Something that lies flat on the ground, seen from above. */
+export type Flat = { x1: number; z1: number; x2: number; z2: number };
+
+export type HomeModel = {
+	/** One per room, in the same order. */
+	floors: (Flat & { name: string; outside: boolean })[];
+	/** `rail`: around a balcony or a patio, and so low. */
+	walls: (Flat & { rail: boolean })[];
+	/** The floor in the door openings, with wall above it. */
+	doors: Flat[];
+	bounds: Flat;
+};
+
+/** An outer wall, which the drawing's rooms say nothing about. */
+const OUTER_M = 0.15;
+/** Rooms further apart than this have something else between them. */
+const WALL_MAX_M = 0.5;
+/** Rooms closer than this are open to each other: AI lets their sides meet where there is no wall. */
+const OPEN_M = 0.02;
+const DOOR_M = 0.8;
+/** A door further than this from every wall belongs to none. */
+const DOOR_REACH_M = 0.6;
+
+const OUTSIDE = /balkong|uteplats|altan|terrass|loggia|veranda|balcony|patio|terrace/i;
+/** A glazed balcony has walls up to its roof. */
+const GLAZED = /inglas|glazed/i;
+
+const inside = (box: Flat, x: number, z: number) =>
+	x > box.x1 && x < box.x2 && z > box.z1 && z < box.z2;
+
+/** The wall that fills the space between two rooms, where they are beside each other. */
+function between(a: Flat, b: Flat): Flat | null {
+	const x = [Math.max(a.x1, b.x1), Math.min(a.x2, b.x2)];
+	const z = [Math.max(a.z1, b.z1), Math.min(a.z2, b.z2)];
+	const isWall = (from: number, to: number) => from - to > OPEN_M && from - to <= WALL_MAX_M;
+	if (z[1] > z[0] && isWall(x[0], x[1])) return { x1: x[1], x2: x[0], z1: z[0], z2: z[1] };
+	if (x[1] > x[0] && isWall(z[0], z[1])) return { x1: x[0], x2: x[1], z1: z[1], z2: z[0] };
+	return null;
+}
+
+/** The opening through the wall nearest a door, or null when no wall is near. */
+function opening(at: { x: number; z: number }, rooms: Flat[]): Flat | null {
+	let best: { off: number; hole: Flat } | null = null;
+	for (const room of rooms) {
+		for (const side of ['x1', 'x2', 'z1', 'z2'] as const) {
+			const across = side[0] as 'x' | 'z';
+			const along = across === 'x' ? 'z' : 'x';
+			const [from, to] = [room[`${along}1`], room[`${along}2`]];
+			const middle = Math.min(to, Math.max(from, at[along]));
+			const off = Math.hypot(at[across] - room[side], at[along] - middle);
+			if (off > DOOR_REACH_M || (best && best.off <= off)) continue;
+			const out = side[1] === '1' ? -1 : 1;
+			// Through to the room behind, or through an outer wall.
+			const depth = rooms.reduce((least, other) => {
+				const gap = (other[`${across}${out < 0 ? 2 : 1}`] - room[side]) * out;
+				const behind = middle >= other[`${along}1`] && middle <= other[`${along}2`];
+				return other !== room && behind && gap >= 0 && gap <= WALL_MAX_M
+					? Math.min(least, gap)
+					: least;
+			}, OUTER_M * 2);
+			const half = Math.min(DOOR_M, to - from) / 2;
+			const centre = Math.min(to - half, Math.max(from + half, middle));
+			const [near, far] = [room[side], room[side] + out * depth].sort((a, b) => a - b);
+			best = {
+				off,
+				hole:
+					across === 'x'
+						? { x1: near, x2: far, z1: centre - half, z2: centre + half }
+						: { x1: centre - half, x2: centre + half, z1: near, z2: far }
+			};
+		}
+	}
+	return best && best.hole;
+}
+
+const edges = (values: number[]) =>
+	[...new Set(values.map((value) => Math.round(value * 1e4) / 1e4))].sort((a, b) => a - b);
+
+/** The home as boxes, or null while it has no rooms. */
+export function homeModel(
+	rooms: Room[],
+	doors: Point[],
+	drawingCm: number,
+	ratio: number
+): HomeModel | null {
+	if (rooms.length === 0) return null;
+	const wide = drawingCm / 100;
+	const high = wide / ratio;
+	const floors = rooms.map(({ name, x1, y1, x2, y2 }) => ({
+		name,
+		outside: OUTSIDE.test(name) && !GLAZED.test(name),
+		x1: x1 * wide,
+		x2: x2 * wide,
+		z1: y1 * high,
+		z2: y2 * high
+	}));
+	const around = floors.map((room) => ({
+		rail: room.outside,
+		x1: room.x1 - OUTER_M,
+		x2: room.x2 + OUTER_M,
+		z1: room.z1 - OUTER_M,
+		z2: room.z2 + OUTER_M
+	}));
+	const solid: (Flat & { rail: boolean })[] = [...around];
+	for (const [i, a] of floors.entries()) {
+		for (const b of floors.slice(i + 1)) {
+			const wall = between(a, b);
+			if (wall) solid.push({ ...wall, rail: a.outside && b.outside });
+		}
+	}
+	const holes = doors.flatMap(({ x, y }) => opening({ x: x * wide, z: y * high }, floors) ?? []);
+
+	// Every edge cuts the ground into cells, and each cell is one thing all over.
+	const all = [...floors, ...solid, ...holes];
+	const xs = edges(all.flatMap((box) => [box.x1, box.x2]));
+	const zs = edges(all.flatMap((box) => [box.z1, box.z2]));
+	type Cell = 'wall' | 'rail' | 'door' | null;
+	const cellAt = (x: number, z: number): Cell => {
+		if (floors.some((box) => inside(box, x, z))) return null;
+		const here = solid.filter((box) => inside(box, x, z));
+		if (here.length === 0) return null;
+		if (holes.some((box) => inside(box, x, z))) return 'door';
+		return here.every((box) => box.rail) ? 'rail' : 'wall';
+	};
+	const rows = zs
+		.slice(1)
+		.map((z2, j) => xs.slice(1).map((x2, i) => cellAt((xs[i] + x2) / 2, (zs[j] + z2) / 2)));
+
+	// As few boxes as easily found: each grows to the right, then down.
+	const walls: HomeModel['walls'] = [];
+	const openings: Flat[] = [];
+	for (const [j, row] of rows.entries()) {
+		for (let i = 0; i < row.length; i++) {
+			const kind = row[i];
+			if (!kind) continue;
+			let right = i + 1;
+			while (row[right] === kind) right++;
+			let down = j + 1;
+			while (rows[down]?.slice(i, right).every((cell) => cell === kind)) down++;
+			for (const used of rows.slice(j, down)) used.fill(null, i, right);
+			const box = { x1: xs[i], x2: xs[right], z1: zs[j], z2: zs[down] };
+			if (kind === 'door') openings.push(box);
+			else walls.push({ ...box, rail: kind === 'rail' });
+		}
+	}
+	return {
+		floors,
+		walls,
+		doors: openings,
+		bounds: { x1: xs[0], x2: xs[xs.length - 1], z1: zs[0], z2: zs[zs.length - 1] }
+	};
+}
+
+/** A box of a piece, with its middle from the piece's own and `up` from the floor to its underside. */
+export type Part = {
+	width: number;
+	height: number;
+	depth: number;
+	x: number;
+	up: number;
+	z: number;
+};
+
+type Shape = 'rug' | 'bed' | 'sofa' | 'chair' | 'table' | 'box';
+/** The first that a name matches, so a coffee table is not a sofa. Heights are the usual ones. */
+const SHAPES: [RegExp, Shape, number][] = [
+	[/matta|\brug\b|carpet/i, 'rug', 0.02],
+	[/soffbord|coffee table/i, 'table', 0.45],
+	[/nattduk|nattygs|sängbord|sidobord|bedside|nightstand|side table/i, 'box', 0.5],
+	[/tv|bänk|bench|pall|stool|puff/i, 'box', 0.5],
+	[/skåp|garderob|hylla|vitrin|kyl|frys|wardrobe|shel(f|ves)|bookcase|cabinet|fridge/i, 'box', 1.9],
+	[/byrå|sideboard|skänk|drawers|dresser/i, 'box', 0.85],
+	[/bord|table|desk/i, 'table', 0.74],
+	[/säng|\bbed\b|bäddmadrass/i, 'bed', 0.5],
+	[/soffa|fåtölj|divan|sofa|couch|armchair/i, 'sofa', 0.8],
+	[/stol|chair/i, 'chair', 0.85]
+];
+const ANY_HEIGHT_M = 0.75;
+
+/**
+ * A piece as a few boxes that look like what its name says, since the household gives no
+ * height. The back of a sofa, a chair and a bed is up on the drawing until it is turned.
+ */
+export function partsOf(piece: Pick<Furniture, 'name' | 'width_cm' | 'depth_cm'>): Part[] {
+	const [w, d] = [piece.width_cm / 100, piece.depth_cm / 100];
+	const [, shape, h] = SHAPES.find(([name]) => name.test(piece.name)) ?? [
+		null,
+		'box',
+		ANY_HEIGHT_M
+	];
+	const whole = { width: w, depth: d, x: 0, z: 0 };
+	const back = (height: number, thick: number): Part => ({
+		width: w,
+		height,
+		depth: thick,
+		x: 0,
+		up: 0,
+		z: (thick - d) / 2
+	});
+	const legs = (height: number, thick: number): Part[] =>
+		[-1, 1].flatMap((x) =>
+			[-1, 1].map((z) => ({
+				width: thick,
+				depth: thick,
+				height,
+				up: 0,
+				x: (x * (w - thick)) / 2,
+				z: (z * (d - thick)) / 2
+			}))
+		);
+	const thin = Math.min(0.05, w / 4, d / 4);
+	switch (shape) {
+		case 'bed':
+			return [
+				{ ...whole, height: h, up: 0 },
+				back(0.95, Math.min(0.06, d / 4)),
+				{ width: w * 0.85, depth: Math.min(0.45, d / 4), height: 0.1, up: h, x: 0, z: -d * 0.33 }
+			];
+		case 'sofa': {
+			const arm = Math.min(0.15, w / 6);
+			return [
+				{ ...whole, height: 0.42, up: 0 },
+				back(h, Math.min(0.2, d / 3)),
+				...[-1, 1].map((side) => ({
+					width: arm,
+					depth: d,
+					height: 0.58,
+					up: 0,
+					x: (side * (w - arm)) / 2,
+					z: 0
+				}))
+			];
+		}
+		case 'chair':
+			return [{ ...whole, height: 0.05, up: 0.42 }, back(h, thin), ...legs(0.42, thin)];
+		case 'table':
+			return [{ ...whole, height: 0.04, up: h - 0.04 }, ...legs(h - 0.04, thin)];
+		default:
+			return [{ ...whole, height: h, up: 0 }];
+	}
+}
+
+/** Where the middle of a piece is on the ground. */
+export function standsAt({ x, y }: Point, drawingCm: number, ratio: number) {
+	return { x: (x * drawingCm) / 100, z: (y * drawingCm) / 100 / ratio };
+}
+
+/** A piece shows while standing in a room only when it is in that room. */
+export const inRoom = (place: Place, room: Room, rooms: Room[]) => roomAt(place, rooms) === room;
+
+const EYE_M = 1.6;
+/** How far from the wall behind it the eye is. */
+const BACK_M = 0.2;
+
+export type Eye = { x: number; y: number; z: number };
+
+/**
+ * Where someone stands in a room to look a way (radians, 0 is up on the drawing and it grows
+ * to the right): with their back to the wall, so that as much as possible is in front of them.
+ */
+export function eyeIn(room: Flat, heading: number): Eye {
+	const [dx, dz] = [Math.sin(heading), -Math.cos(heading)];
+	const half = (from: number, to: number) => Math.max(0, (to - from) / 2 - BACK_M);
+	const reach = Math.min(
+		half(room.x1, room.x2) / Math.max(Math.abs(dx), 1e-6),
+		half(room.z1, room.z2) / Math.max(Math.abs(dz), 1e-6)
+	);
+	return {
+		x: (room.x1 + room.x2) / 2 - dx * reach,
+		y: EYE_M,
+		z: (room.z1 + room.z2) / 2 - dz * reach
+	};
+}
+
+/** The way to look when stepping into a room: along its longest side. */
+export const firstHeading = (room: Flat) =>
+	room.x2 - room.x1 > room.z2 - room.z1 ? Math.PI / 2 : 0;
+
+/** How far away the whole home is in view, by the angle that the picture's narrow side shows. */
+export function distanceTo(bounds: Flat, fovDegrees: number, aspect: number): number {
+	const radius = Math.hypot(bounds.x2 - bounds.x1, bounds.z2 - bounds.z1) / 2;
+	const vertical = ((fovDegrees / 2) * Math.PI) / 180;
+	const narrow = Math.min(vertical, Math.atan(Math.tan(vertical) * aspect));
+	return radius / Math.sin(narrow);
+}

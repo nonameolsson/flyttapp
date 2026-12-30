@@ -39,6 +39,7 @@
 		room = $bindable(null),
 		failed = $bindable(false),
 		settled = false,
+		model,
 		head,
 		tools,
 		onmove,
@@ -68,6 +69,8 @@
 		failed?: boolean;
 		/** What is on the drawing only waits for a yes: no buttons to move it with. */
 		settled?: boolean;
+		/** Shown in the drawing's place: the home in 3D. Things are moved on the drawing only. */
+		model?: Snippet;
 		/** Above the drawing. */
 		head: Snippet;
 		/** Under the drawing, or beside it on a wide screen, after the buttons that move things. */
@@ -435,7 +438,7 @@
 
 	/** Puts the keyboard's place on a piece. */
 	export function focusPiece(id: string) {
-		board?.querySelector<HTMLElement>(`[data-piece="${CSS.escape(id)}"]`)?.focus({
+		frame?.querySelector<HTMLElement>(`[data-piece="${CSS.escape(id)}"]`)?.focus({
 			preventScroll: true
 		});
 	}
@@ -495,6 +498,8 @@
 					{m.error_retry()}
 				</button>
 			</div>
+		{:else if model}
+			{@render model()}
 		{:else}
 			<div class="view" bind:this={view}>
 				<div
@@ -721,7 +726,7 @@
 		{/if}
 	</div>
 	<div class="tools">
-		{#if ratio && held && !settled}
+		{#if ratio && held && !settled && !model}
 			<div
 				class="move"
 				bind:this={moveBox}
@@ -769,9 +774,9 @@
 				</div>
 				<p class="hint" role="status">{aiming ? m.fit_aim_how({ name: held.name }) : ''}</p>
 			</div>
-			{#if gapText}<p class="gap-text">{gapText}</p>{/if}
 		{/if}
-		{#if ratio && !settled && (measuring || correcting || pieces.length > 0)}
+		{#if ratio && !settled && gapText}<p class="gap-text">{gapText}</p>{/if}
+		{#if ratio && !settled && !model && (measuring || correcting || pieces.length > 0)}
 			<!-- Seen where there is a mouse, and so most likely a keyboard. -->
 			<p class="keys muted" id="fit-keys">
 				{measuring || correcting ? m.fit_line_keys() : m.fit_piece_keys()}
