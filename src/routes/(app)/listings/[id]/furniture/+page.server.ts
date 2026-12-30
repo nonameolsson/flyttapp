@@ -1,7 +1,10 @@
 import { error, fail } from '@sveltejs/kit';
 import { formText } from '#lib/form.ts';
-import { parseFurnitureForm, parseScaleForm } from '#lib/furniture.ts';
+import { parseFurnitureForm, parseRooms, parseScaleForm } from '#lib/furniture.ts';
 import { floorPlansOf } from '#lib/listings/floor-plans.ts';
+import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
+import { readingState } from '#lib/server/plan-reading.ts';
+import type { Json } from '#lib/supabase/database.types.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -10,7 +13,7 @@ import type { Actions, PageServerLoad } from './$types';
  * are saved by `+server.ts`, one at a time.
  */
 export const load: PageServerLoad = async ({ locals, params, url }) => {
-	const [listing, furniture, scales, places] = await Promise.all([
+	const [listing, furniture, scales, places, readings, rooms, ai] = await Promise.all([
 		locals.supabase
 			.from('listing')
 			.select('id, title, address, type, listing_source (floor_plans:raw_payload->floorPlans)')
@@ -28,15 +31,23 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		locals.supabase
 			.from('furniture_place')
 			.select('plan_url, furniture_id, x, y, turn')
-			.eq('listing_id', params.id)
+			.eq('listing_id', params.id),
+		locals.supabase
+			.from('plan_reading')
+			.select('plan_url, reading, failed, attempts, updated_at')
+			.eq('listing_id', params.id),
+		locals.supabase.from('plan_rooms').select('plan_url, rooms').eq('listing_id', params.id),
+		aiEnabled() ? aiSwitchedOn(locals.supabase) : false
 	]);
 	// An invalid id is not a server error.
 	if (listing.error?.code === '22P02') error(404, 'Not found');
-	const failed = listing.error ?? furniture.error ?? scales.error ?? places.error;
+	const failed = listing.error ?? furniture.error ?? scales.error ?? places.error ?? rooms.error;
 	if (failed) {
 		console.error('Loading furniture on a floor plan failed', failed.message);
 		error(500, 'The floor plan could not be loaded');
 	}
+	// Only a suggestion: the page works without it.
+	if (readings.error) console.error('Loading floor plan readings failed', readings.error.message);
 	if (!listing.data) error(404, 'Not found');
 
 	const { listing_source, ...home } = listing.data;
@@ -52,7 +63,12 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		open,
 		furniture: furniture.data ?? [],
 		scale: scales.data?.find((scale) => scale.plan_url === plan) ?? null,
-		places: (places.data ?? []).filter((place) => place.plan_url === plan)
+		places: (places.data ?? []).filter((place) => place.plan_url === plan),
+		/** What AI read off this plan, and whether it can be asked. */
+		reading: readingState(readings.data?.find((row) => row.plan_url === plan) ?? null),
+		ai,
+		/** The rooms as a member corrected them; null while the AI's stand. */
+		rooms: parseRooms(rooms.data?.find((row) => row.plan_url === plan)?.rooms)
 	};
 };
 
@@ -81,6 +97,27 @@ export const actions: Actions = {
 			return fail(500, { scaleProblem: 'failed' as const });
 		}
 		return { scaled: true };
+	},
+
+	/** Every room on the plan at once, as the member left them. */
+	rooms: async ({ request, locals, params }) => {
+		const form = await request.formData();
+		const plan = formText(form, 'plan');
+		let rooms: ReturnType<typeof parseRooms> = null;
+		try {
+			rooms = parseRooms(JSON.parse(formText(form, 'rooms')));
+		} catch {
+			// Not JSON, so not rooms.
+		}
+		if (!rooms || !plan) return fail(400, { roomsProblem: 'invalid' as const });
+		const { error: saveError } = await locals.supabase
+			.from('plan_rooms')
+			.upsert({ listing_id: params.id, plan_url: plan, rooms: rooms as unknown as Json });
+		if (saveError) {
+			console.error('Saving the rooms on a floor plan failed', saveError.code, saveError.message);
+			return fail(500, { roomsProblem: 'failed' as const });
+		}
+		return { roomed: true };
 	},
 
 	add: async ({ request, locals }) => {

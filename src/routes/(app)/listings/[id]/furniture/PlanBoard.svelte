@@ -1,11 +1,22 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { onDrawing, turned, type Furniture, type Place, type Point } from '#lib/furniture.ts';
+	import {
+		movedRoom,
+		onDrawing,
+		resizedRoom,
+		roomCm,
+		turned,
+		type Furniture,
+		type Place,
+		type Point,
+		type Room
+	} from '#lib/furniture.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 
 	/**
-	 * The drawing with either the measuring line or the furniture on it (spec
-	 * 7.21). Everything on it is a button laid over the picture, so it can be
+	 * The drawing with the measuring line, the furniture, or the rooms to correct
+	 * on it (spec 7.21). Everything on it is a button laid over the picture, so it can be
 	 * dragged with a finger or a mouse, or moved with the arrow keys.
 	 */
 	let {
@@ -17,7 +28,11 @@
 		pieces,
 		selected = $bindable(),
 		ratio = $bindable(),
-		onmove
+		rooms = [],
+		correcting = false,
+		room = $bindable(null),
+		onmove,
+		onroom
 	}: {
 		src: string;
 		alt: string;
@@ -32,6 +47,13 @@
 		ratio: number | null;
 		/** A piece is somewhere else; `done` once it is let go of. */
 		onmove: (id: string, place: Place, done: boolean) => void;
+		/** Drawn under the furniture with their size, once the scale is known. */
+		rooms?: Room[];
+		/** The rooms can be moved and resized, and the furniture is put aside. */
+		correcting?: boolean;
+		/** Which room is chosen while correcting. */
+		room?: number | null;
+		onroom?: (index: number, room: Room) => void;
 	} = $props();
 
 	let board = $state<HTMLElement>();
@@ -136,6 +158,17 @@
 		onmove(id, { ...to, turn: place.turn }, true);
 	}
 
+	const metres = (cm: number) =>
+		(cm / 100).toLocaleString(getLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+	function sizeOf(of: Room): string {
+		if (!drawingCm || !ratio) return '';
+		const { width, depth } = roomCm(of, drawingCm, ratio);
+		return m.fit_room_size({ width: metres(width), depth: metres(depth) });
+	}
+	const cornerOf = (of: Room, corner: 0 | 1): Point =>
+		corner === 0 ? { x: of.x1, y: of.y1 } : { x: of.x2, y: of.y2 };
+	const chosenRoom = $derived(correcting && room !== null ? (rooms[room] ?? null) : null);
+
 	const ends = $derived([m.fit_line_start(), m.fit_line_end()]);
 </script>
 
@@ -191,7 +224,79 @@
 							}}
 						></button>
 					{/each}
+				{:else if ratio && correcting}
+					{#each rooms as area, i (i)}
+						<button
+							type="button"
+							class="room"
+							class:selected={room === i}
+							style:left="{area.x1 * 100}%"
+							style:top="{area.y1 * 100}%"
+							style:width="{(area.x2 - area.x1) * 100}%"
+							style:height="{(area.y2 - area.y1) * 100}%"
+							aria-label={m.fit_room_label({ name: area.name, size: sizeOf(area) })}
+							aria-pressed={room === i}
+							aria-describedby="fit-line-keys"
+							onclick={() => (room = i)}
+							onpointerdown={(event) => {
+								room = i;
+								drag(
+									() => cornerOf(area, 0),
+									(to) => onroom?.(i, movedRoom(area, to))
+								)(event);
+							}}
+							onkeydown={(event) => {
+								const to = step(event, cornerOf(area, 0), 0.002);
+								if (!to) return;
+								room = i;
+								onroom?.(i, movedRoom(area, to));
+							}}
+						>
+							<span class="name">{area.name}</span>
+						</button>
+					{/each}
+					{#if chosenRoom && room !== null}
+						{@const [area, i] = [chosenRoom, room]}
+						{#each [0, 1] as const as corner (corner)}
+							{@const at = cornerOf(area, corner)}
+							<button
+								type="button"
+								class="corner"
+								class:last={corner === 1}
+								style:left="{at.x * 100}%"
+								style:top="{at.y * 100}%"
+								aria-label={corner === 0
+									? m.fit_room_corner_start({ name: area.name })
+									: m.fit_room_corner_end({ name: area.name })}
+								aria-describedby="fit-line-keys"
+								onpointerdown={drag(
+									() => cornerOf(area, corner),
+									(to) => onroom?.(i, resizedRoom(area, corner, to))
+								)}
+								onkeydown={(event) => {
+									const to = step(event, at, 0.002);
+									if (to) onroom?.(i, resizedRoom(area, corner, to));
+								}}
+							></button>
+						{/each}
+					{/if}
 				{:else if ratio && drawingCm}
+					{#each rooms as area, i (i)}
+						{@const w = (area.x2 - area.x1) * boardPx}
+						<!-- The page lists the same rooms and sizes as text. -->
+						<div
+							class="room still"
+							aria-hidden="true"
+							style:left="{area.x1 * 100}%"
+							style:top="{area.y1 * 100}%"
+							style:width="{(area.x2 - area.x1) * 100}%"
+							style:height="{(area.y2 - area.y1) * 100}%"
+						>
+							{#if w >= 74 && ((area.y2 - area.y1) * boardPx) / ratio >= 30}
+								<span class="size">{sizeOf(area)}</span>
+							{/if}
+						</div>
+					{/each}
 					{#each pieces as { piece, place } (piece.id)}
 						{@const w = piece.width_cm * px}
 						{@const d = piece.depth_cm * px}
@@ -312,6 +417,74 @@
 		transform: translate(-50%, -50%);
 	}
 
+	.room {
+		position: absolute;
+		display: grid;
+		place-items: center;
+		min-height: 0;
+		padding: 0;
+		border: 2px solid #1a5fb4;
+		border-radius: 0;
+		background: rgb(26 95 180 / 0.08);
+		color: #123f78;
+		touch-action: none;
+		cursor: grab;
+	}
+
+	.room.still {
+		align-items: end;
+		border: 1px dashed #1a5fb4;
+		background: none;
+		pointer-events: none;
+	}
+
+	.room.selected {
+		z-index: 1;
+		background: rgb(26 95 180 / 0.22);
+	}
+
+	.name,
+	.size {
+		overflow: hidden;
+		max-width: 100%;
+		padding: 1px 3px;
+		background: rgb(255 255 255 / 0.85);
+		font-size: 0.75rem;
+		letter-spacing: 0;
+		line-height: 1.15;
+		text-overflow: ellipsis;
+		text-transform: none;
+		white-space: nowrap;
+		pointer-events: none;
+	}
+
+	/* Outside the room, so that a small one still has a middle to drag. */
+	.corner {
+		position: absolute;
+		z-index: 2;
+		width: 1rem;
+		height: 1rem;
+		min-height: 0;
+		padding: 0;
+		border: 2px solid #fff;
+		border-radius: 50%;
+		background: #1a5fb4;
+		outline: 1px solid #1a5fb4;
+		transform: translate(-50%, -50%);
+		touch-action: none;
+		cursor: nwse-resize;
+	}
+
+	.corner::before {
+		content: '';
+		position: absolute;
+		inset: -1.5rem -0.4rem -0.4rem -1.5rem;
+	}
+
+	.corner.last::before {
+		inset: -0.4rem -1.5rem -1.5rem -0.4rem;
+	}
+
 	.piece {
 		display: grid;
 		place-items: center;
@@ -336,6 +509,8 @@
 	}
 
 	.piece:focus-visible,
+	.room:focus-visible,
+	.corner:focus-visible,
 	.end:focus-visible {
 		outline: 3px solid #1a5fb4;
 		outline-offset: 3px;
