@@ -12,6 +12,14 @@ Möblerna ritas i rätt storlek, och därför syns de först när skalan är spa
 
 Spec: 7.21. Page: /.
 
+## 2026-12-30 — Added — Ställ ut möbler även på planlösningar i PDF
+
+Planlösningar som är PDF-filer visas nu direkt i appen, bland bilderna och under Planlösning.
+
+Ni kan också ställa ut era möbler på dem, precis som på andra ritningar. Bostaden är ofta liten på en PDF-sida, så ”Förstora ritningen” visar nu rummen så stora som får plats.
+
+Spec: 7.2, 7.21. Page: /.
+
 ## 2026-12-30 — Added — Se hur långt det är till väggarna
 
 Välj en möbel på planlösningen, så visar appen ungefär hur många centimeter det är till rummets väggar.

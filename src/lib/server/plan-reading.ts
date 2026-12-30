@@ -14,7 +14,7 @@ import {
 } from '#lib/plan-reading.ts';
 import type { Database, Json, PlanReadingRow } from '#lib/supabase/database.types.ts';
 import { generateStructured } from './ai.ts';
-import { USER_AGENT } from './sources/types.ts';
+import { planPicture } from './plan-picture.ts';
 
 /**
  * Reads a floor plan's scale and rooms with AI (spec 7.21), once per plan and
@@ -24,7 +24,6 @@ import { USER_AGENT } from './sources/types.ts';
 
 type Admin = SupabaseClient<Database>;
 
-const FETCH_TIMEOUT_MS = 10_000;
 export const PLAN_TIMEOUT_MS = 60_000;
 /** The API takes pictures of up to 10 MB in base64, a third larger than the file. */
 const MAX_BYTES = 7_400_000;
@@ -50,28 +49,14 @@ export function readingState(
 	return { status: 'failed', again: row.attempts < MAX_ATTEMPTS };
 }
 
-async function fetchPicture(url: string, fetcher: typeof fetch): Promise<Uint8Array | null> {
-	try {
-		const response = await fetcher(url, {
-			headers: { 'user-agent': USER_AGENT },
-			signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
-		});
-		if (!response.ok || Number(response.headers.get('content-length')) > MAX_BYTES) return null;
-		const bytes = new Uint8Array(await response.arrayBuffer());
-		return bytes.byteLength > MAX_BYTES ? null : bytes;
-	} catch {
-		return null;
-	}
-}
-
 /** Asks the model about one drawing; null when it could not be read. */
 export async function readPlan(
 	url: string,
 	{ model, fetcher = fetch }: Options = {}
 ): Promise<{ reading: PlanReading; model: string } | null> {
-	const picture = await fetchPicture(url, fetcher);
-	const info = picture && pictureInfo(picture);
-	if (!info) {
+	const picture = await planPicture(url, fetcher);
+	const info = picture && picture.byteLength <= MAX_BYTES ? pictureInfo(picture) : null;
+	if (!picture || !info) {
 		console.error('A floor plan could not be fetched as a picture');
 		return null;
 	}

@@ -1,8 +1,15 @@
+import { resolve } from '$app/paths';
 import { m } from '#lib/paraglide/messages.js';
 import type { Json } from '#lib/supabase/database.types.ts';
 
-/** A home's floor plan as the ad has it: a picture to show, or a PDF to open. */
-export type FloorPlan = { url: string; kind: 'image' | 'pdf' };
+/** A home's floor plan. */
+export type FloorPlan = {
+	/** Its address in the ad, which its scale, rooms and furniture are saved under. */
+	url: string;
+	kind: 'image' | 'pdf';
+	/** Where to show it from: the app makes a picture of a PDF (`src/lib/server/plan-picture.ts`). */
+	picture: string;
+};
 
 /** The most shown for one home. */
 const MAX_PLANS = 6;
@@ -12,14 +19,18 @@ const MAX_PLANS = 6;
  * addresses in the raw record as `floorPlans`, apart from the photos, so that
  * a drawing never stands as the home's picture on the feed or is rated as a photo.
  */
-export function floorPlansOf(sources: { floor_plans: Json | null }[]): FloorPlan[] {
+export function floorPlansOf(
+	listing: string,
+	sources: { floor_plans: Json | null }[]
+): FloorPlan[] {
 	const urls = sources
 		.flatMap(({ floor_plans }) => (Array.isArray(floor_plans) ? floor_plans : []))
 		.filter((url): url is string => typeof url === 'string' && url.startsWith('https://'));
-	return [...new Set(urls)].slice(0, MAX_PLANS).map((url) => ({
-		url,
-		kind: /\.pdf(?:$|[?#])/i.test(url) ? 'pdf' : 'image'
-	}));
+	return [...new Set(urls)].slice(0, MAX_PLANS).map((url) => {
+		if (!/\.pdf(?:$|[?#])/i.test(url)) return { url, kind: 'image', picture: url };
+		const page = resolve('/(app)/listings/[id]/plan-picture', { id: listing });
+		return { url, kind: 'pdf', picture: `${page}?plan=${encodeURIComponent(url)}` };
+	});
 }
 
 /**
