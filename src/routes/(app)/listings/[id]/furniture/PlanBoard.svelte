@@ -18,6 +18,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import ClearedPlan from './ClearedPlan.svelte';
+	import { hasBack } from '#lib/plan-model.ts';
 
 	/**
 	 * The drawing with the measuring line, the furniture, or the rooms to correct
@@ -41,7 +42,9 @@
 		failed = $bindable(false),
 		settled = false,
 		cleared = null,
+		model,
 		head,
+		turns,
 		tools,
 		onmove,
 		onroom
@@ -72,8 +75,12 @@
 		settled?: boolean;
 		/** Furniture that is drawn on it already and is hidden; `src` is the app's own address for the drawing. */
 		cleared?: { src: string; drawn: Room[] } | null;
+		/** Shown in the drawing's place: the home in 3D. Things are moved on the drawing only. */
+		model?: Snippet;
 		/** Above the drawing. */
 		head: Snippet;
+		/** What turns the chosen piece: right under the home in 3D, and after the arrows otherwise. */
+		turns?: Snippet;
 		/** Under the drawing, or beside it on a wide screen, after the buttons that move things. */
 		tools: Snippet;
 		onroom?: (index: number, room: Room) => void;
@@ -320,12 +327,24 @@
 		const { left, right, up, down } = standing.gaps;
 		const one = (gap: number, to: Way, over: Way) =>
 			gap < 0 ? over({ cm: -gap }) : to({ cm: gap });
-		return `${m.fit_gaps({ room: standing.area.name })} ${[
+		const room = standing.area.name;
+		const sides = [
 			one(left, m.fit_gap_left, m.fit_gap_over_left),
-			one(right, m.fit_gap_right, m.fit_gap_over_right),
-			one(up, m.fit_gap_up, m.fit_gap_over_up),
-			one(down, m.fit_gap_down, m.fit_gap_over_down)
-		].join(', ')}.`;
+			one(right, m.fit_gap_right, m.fit_gap_over_right)
+		];
+		if (!model) {
+			sides.push(
+				one(up, m.fit_gap_up, m.fit_gap_over_up),
+				one(down, m.fit_gap_down, m.fit_gap_over_down)
+			);
+			return `${m.fit_gaps({ room })} ${sides.join(', ')}.`;
+		}
+		// The home in 3D is turned, and up is towards its roof: the sides are said to be the drawing's.
+		sides.push(
+			one(up, m.fit_gap_top, m.fit_gap_over_top),
+			one(down, m.fit_gap_bottom, m.fit_gap_over_bottom)
+		);
+		return `${m.fit_gaps_drawing({ room })} ${sides.join(', ')}.`;
 	});
 
 	/** What is chosen, and how it is put somewhere else. */
@@ -457,7 +476,7 @@
 
 	/** Puts the keyboard's place on a piece. */
 	export function focusPiece(id: string) {
-		board?.querySelector<HTMLElement>(`[data-piece="${CSS.escape(id)}"]`)?.focus({
+		frame?.querySelector<HTMLElement>(`[data-piece="${CSS.escape(id)}"]`)?.focus({
 			preventScroll: true
 		});
 	}
@@ -517,6 +536,8 @@
 					{m.error_retry()}
 				</button>
 			</div>
+		{:else if model}
+			<div class="solid" style:--ratio={ratio ?? 1}>{@render model()}</div>
 		{:else}
 			<div class="view" bind:this={view}>
 				<div
@@ -687,6 +708,7 @@
 								type="button"
 								class="piece"
 								class:selected={selected === piece.id}
+								class:backed={hasBack(piece.name)}
 								data-piece={piece.id}
 								style:left="{place.x * 100}%"
 								style:top="{place.y * 100}%"
@@ -747,7 +769,7 @@
 		{/if}
 	</div>
 	<div class="tools">
-		{#if ratio && held && !settled}
+		{#if ratio && held && !settled && !model}
 			<div
 				class="move"
 				bind:this={moveBox}
@@ -795,14 +817,16 @@
 				</div>
 				<p class="hint" role="status">{aiming ? m.fit_aim_how({ name: held.name }) : ''}</p>
 			</div>
-			{#if gapText}<p class="gap-text">{gapText}</p>{/if}
 		{/if}
+		{#if model}{@render turns?.()}{/if}
+		{#if ratio && !settled && gapText}<p class="gap-text">{gapText}</p>{/if}
 		{#if ratio && !settled && (measuring || correcting || pieces.length > 0)}
 			<!-- Seen where there is a mouse, and so most likely a keyboard. -->
 			<p class="keys muted" id="fit-keys">
-				{measuring || correcting ? m.fit_line_keys() : m.fit_piece_keys()}
+				{measuring || correcting ? m.fit_line_keys() : model ? m.fit_3d_keys() : m.fit_piece_keys()}
 			</p>
 		{/if}
+		{#if !model}{@render turns?.()}{/if}
 		{@render tools()}
 	</div>
 	<p class="visually-hidden" role="status">{said}</p>
@@ -819,6 +843,7 @@
 	.drawing,
 	.tools {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.75rem;
 		align-content: start;
 		min-width: 0;
@@ -834,7 +859,8 @@
 
 	@media (min-width: 64rem) {
 		.board-frame {
-			--high: max(13rem, 60svh);
+			/* Under the header, the title and the heading, all of it is still on the screen. */
+			--high: max(13rem, min(60svh, 100svh - 26.5rem));
 			grid-template-columns: minmax(0, 1fr) 23rem;
 			gap: 1.5rem;
 			align-items: start;
@@ -864,6 +890,20 @@
 		display: grid;
 		place-items: center;
 		color: var(--color-shell);
+	}
+
+	/* As much space as the drawing takes, so that nothing jumps when one replaces the other. */
+	.solid :global(.picture) {
+		isolation: isolate;
+		position: relative;
+		overflow: hidden;
+		width: 100%;
+		aspect-ratio: var(--ratio);
+		min-height: min(18rem, var(--high), 90vw);
+		max-height: var(--high);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--color-drawing);
 	}
 
 	.view {
@@ -1039,6 +1079,11 @@
 		background: color-mix(in srgb, var(--color-shell) 40%, transparent);
 		color: var(--color-shell-text);
 		transform: translate(-50%, -50%) rotate(var(--turn));
+	}
+
+	/* Which side is the back, as in 3D. */
+	.piece.backed {
+		border-top-width: 6px;
 	}
 
 	.piece::before {

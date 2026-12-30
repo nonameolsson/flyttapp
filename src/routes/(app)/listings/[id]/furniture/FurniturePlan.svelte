@@ -25,6 +25,7 @@
 	import { confirmed, kept, saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { firstView, hasBack } from '#lib/plan-model.ts';
 	import type { ReadingState } from '#lib/plan-reading.ts';
 	import FurnitureForm from './FurnitureForm.svelte';
 	import { placeSync } from './place-sync.svelte.ts';
@@ -182,6 +183,7 @@
 	});
 
 	const rooms = $derived(data.rooms ?? reading?.rooms ?? []);
+	const doors = $derived(reading?.doors ?? []);
 	let showRooms = $state(true);
 	/** The drawing's own furniture, which is hidden unless a member wants to see it. */
 	const drawn = $derived(data.cleared ?? reading?.furniture ?? []);
@@ -318,6 +320,33 @@
 	);
 	onDestroy(() => sync.close());
 	let selected = $state<string | null>(null);
+	/** The home in 3D instead of the drawing (spec 7.21), once its rooms and scale are known. */
+	let wants3d = $state(false);
+	const has3d = $derived(
+		!measuring && !draft && !missing && drawingCm !== null && rooms.length > 0
+	);
+	const in3d = $derived(has3d && wants3d);
+	/** Kept while the drawing is shown, so that a piece can be moved there and looked at again. */
+	let view = $state(firstView());
+	let solidHome = $state<{ visit: (to: number | null) => void }>();
+	let unsupported = $state(false);
+	/** Rooms are known by their order, so other rooms are seen from above first. */
+	const roomsKey = $derived(JSON.stringify(rooms));
+	let seenRooms = untrack(() => roomsKey);
+	$effect.pre(() => {
+		if (roomsKey === seenRooms) return;
+		seenRooms = roomsKey;
+		view = firstView();
+	});
+	let drawingButton = $state<HTMLButtonElement>();
+	function toDrawing() {
+		wants3d = false;
+		void tick().then(() => drawingButton?.focus({ preventScroll: true }));
+	}
+	const turnById = (id: string, by: number) => {
+		const place = placeOf(id);
+		if (place) turn(id, place, by);
+	};
 	let card = $state<HTMLElement>();
 	let title = $state<HTMLElement>();
 	let board = $state<{ tell: () => void; focusPiece: (id: string) => void }>();
@@ -477,6 +506,89 @@
 		<h2 id="work-title" tabindex="-1" bind:this={title}>{m.fit_plan_title()}</h2>
 		<!-- Also once the scale is saved, as the sizes are then still wrong. -->
 		{#if reading?.kind === 'tilted'}<p class="ai">{m.fit_ai_tilted()}</p>{/if}
+		{#if has3d}
+			<div class="buttons" role="group" aria-label={m.fit_3d_show()}>
+				<button
+					type="button"
+					class="secondary shows"
+					aria-pressed={!wants3d}
+					bind:this={drawingButton}
+					onclick={() => (wants3d = false)}
+				>
+					{m.fit_3d_drawing()}
+				</button>
+				<button
+					type="button"
+					class="secondary shows"
+					aria-pressed={wants3d}
+					onclick={() => (wants3d = true)}
+				>
+					{m.fit_3d()}
+				</button>
+			</div>
+		{/if}
+	{/if}
+{/snippet}
+
+{#snippet solid()}
+	{#if drawingCm && ratio}
+		<!-- three.js is only fetched here, once 3D is asked for. -->
+		{#await import('./PlanModel.svelte')}
+			<p class="picture building" role="status">{m.fit_3d_loading()}</p>
+		{:then { default: PlanModel }}
+			<PlanModel
+				bind:this={solidHome}
+				{rooms}
+				{doors}
+				{drawingCm}
+				{ratio}
+				{pieces}
+				bind:selected
+				bind:view
+				bind:unsupported
+				onturn={turnById}
+				ondrawing={toDrawing}
+			/>
+		{:catch}
+			<p role="status">{m.fit_3d_failed()}</p>
+		{/await}
+	{/if}
+{/snippet}
+
+{#snippet turns()}
+	{#if !measuring && !draft && !missing}
+		{#if chosen}
+			{@const { piece, place } = chosen}
+			<div class="buttons" role="group" aria-label={piece.name}>
+				{#if in3d}<strong class="named">{piece.name}</strong>{/if}
+				<button type="button" class="secondary" onclick={() => turn(piece.id, place, 90)}>
+					{m.fit_turn()}
+				</button>
+				<button type="button" class="secondary" onclick={() => turn(piece.id, place, 15)}>
+					{m.fit_turn_little()}
+				</button>
+				<button
+					type="button"
+					class="secondary"
+					onclick={() => {
+						goal = 'pieces';
+						takeAway(piece, place);
+					}}
+				>
+					{m.fit_take_away()}
+				</button>
+			</div>
+		{:else if !in3d || !unsupported}
+			<p class="muted" tabindex="-1" {@attach lands('pieces')}>
+				{pieces.length === 0
+					? m.fit_none_placed()
+					: !in3d
+						? m.fit_drag()
+						: view.where === null
+							? m.fit_3d_pieces()
+							: m.fit_3d_pieces_inside()}
+			</p>
+		{/if}
 	{/if}
 {/snippet}
 
@@ -617,31 +729,26 @@
 			</div>
 		</form>
 	{:else}
-		{#if chosen}
-			{@const { piece, place } = chosen}
-			<div role="group" aria-label={piece.name}>
-				<div class="buttons">
-					<button type="button" class="secondary" onclick={() => turn(piece.id, place, 90)}>
-						{m.fit_turn()}
-					</button>
-					<button type="button" class="secondary" onclick={() => turn(piece.id, place, 15)}>
-						{m.fit_turn_little()}
-					</button>
-					<button
-						type="button"
-						class="secondary"
-						onclick={() => {
-							goal = 'pieces';
-							takeAway(piece, place);
-						}}
-					>
-						{m.fit_take_away()}
-					</button>
-				</div>
-			</div>
-		{:else}
-			<p class="muted" tabindex="-1" {@attach lands('pieces')}>
-				{pieces.length > 0 ? m.fit_drag() : m.fit_none_placed()}
+		{#if in3d && !unsupported}
+			<label class="from">
+				{m.fit_3d_from()}
+				<select
+					disabled={!solidHome}
+					value={view.where === null ? '' : String(view.where)}
+					onchange={(event) => {
+						const { value } = event.currentTarget;
+						solidHome?.visit(value === '' ? null : Number(value));
+					}}
+				>
+					<option value="">{m.fit_3d_above()}</option>
+					{#each rooms as area, i (i)}
+						<option value={String(i)}>{m.fit_3d_in({ room: area.name })}</option>
+					{/each}
+				</select>
+			</label>
+			<p class="muted small">
+				{m.fit_3d_note()}
+				{doors.length > 0 ? m.fit_3d_doors() : m.fit_3d_no_doors()}
 			</p>
 		{/if}
 		<p class="saving small" role="status">
@@ -649,10 +756,12 @@
 		</p>
 		<div class="rooms">
 			{#if rooms.length > 0}
-				<label class="switch">
-					<input type="checkbox" bind:checked={showRooms} />
-					{m.fit_rooms_show()}
-				</label>
+				{#if !in3d}
+					<label class="switch">
+						<input type="checkbox" bind:checked={showRooms} />
+						{m.fit_rooms_show()}
+					</label>
+				{/if}
 				<details>
 					<summary>{m.fit_rooms_list()}</summary>
 					<ul>
@@ -690,32 +799,37 @@
 				</button>
 			{/if}
 		</div>
-		<div class="rooms">
-			{#if drawn.length > 0}
-				<label class="switch">
-					<input type="checkbox" bind:checked={hideDrawn} />
-					{m.fit_drawn_hide()}
-				</label>
-			{/if}
-			<div role="status">
-				{#if looking}
-					<p class="muted small">{m.fit_drawn_busy()}</p>
-				{:else if drawn.length > 0 && !data.cleared}
-					<p class="muted small">{m.fit_drawn_ai()}</p>
+		{#if !in3d}
+			<div class="rooms">
+				{#if drawn.length > 0}
+					<label class="switch">
+						<input type="checkbox" bind:checked={hideDrawn} />
+						{m.fit_drawn_hide()}
+					</label>
+				{/if}
+				<div role="status">
+					{#if looking}
+						<p class="muted small">{m.fit_drawn_busy()}</p>
+					{:else if drawn.length > 0 && !data.cleared}
+						<p class="muted small">{m.fit_drawn_ai()}</p>
+					{/if}
+				</div>
+				{#if read.status !== 'busy' && !looking}
+					<button
+						type="button"
+						class="link tap"
+						{@attach lands('drawn')}
+						onclick={() => correct('drawn')}
+					>
+						{drawn.length > 0 ? m.fit_drawn_correct() : m.fit_drawn_mark()}
+					</button>
 				{/if}
 			</div>
-			{#if read.status !== 'busy' && !looking}
-				<button
-					type="button"
-					class="link tap"
-					{@attach lands('drawn')}
-					onclick={() => correct('drawn')}
-				>
-					{drawn.length > 0 ? m.fit_drawn_correct() : m.fit_drawn_mark()}
-				</button>
-			{/if}
-		</div>
-		<p class="muted small">{m.fit_note()}</p>
+		{/if}
+		<p class="muted small">
+			{m.fit_note()}
+			{#if pieces.some(({ piece }) => hasBack(piece.name))}{m.fit_back()}{/if}
+		</p>
 		<button
 			type="button"
 			class="link tap"
@@ -865,7 +979,9 @@
 		onroom={(i: number, area: Room) => {
 			if (draft) draft[i] = area;
 		}}
+		model={in3d ? solid : undefined}
 		{head}
+		{turns}
 		{tools}
 	/>
 </section>
@@ -927,6 +1043,36 @@
 
 	.link.tap {
 		justify-self: start;
+	}
+
+	.named {
+		flex: 1 1 7rem;
+		overflow-wrap: anywhere;
+	}
+
+	/* The three buttons need a row of their own. */
+	@media (max-width: 30rem) {
+		.named {
+			flex-basis: 100%;
+		}
+	}
+
+	.from {
+		max-width: 20rem;
+	}
+
+	.building {
+		display: grid;
+		place-content: center;
+		margin: 0;
+		padding: 1rem;
+		color: var(--color-drawing-room-text);
+		text-align: center;
+	}
+
+	.shows[aria-pressed='true'] {
+		border-width: 2px;
+		background: color-mix(in srgb, var(--color-keyline) 15%, transparent);
 	}
 
 	/* Said when it fills; until then it takes no row, but is there for screen readers. */
