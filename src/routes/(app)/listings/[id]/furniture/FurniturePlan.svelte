@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
 		drawingWidthCm,
@@ -11,8 +12,10 @@
 		MAX_ROOM_NAME,
 		MAX_ROOMS,
 		MIN_LINE,
+		newRoom,
 		roomCm,
 		turned,
+		unlikelyWidth,
 		type Place,
 		type Point,
 		type Room
@@ -23,17 +26,27 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { ReadingState } from '#lib/plan-reading.ts';
 	import FurnitureForm from './FurnitureForm.svelte';
-	import { PlaceSync } from './place-sync.svelte.ts';
+	import { placeSync } from './place-sync.svelte.ts';
 	import PlanBoard from './PlanBoard.svelte';
 	import type { PageProps } from './$types';
 
 	/** One floor plan with its scale and furniture; a new instance per plan. */
 	let { data, form, plan }: Pick<PageProps, 'data' | 'form'> & { plan: string } = $props();
 
+	/** What the keyboard's place moves to when the view it was in is replaced. */
+	let goal: 'scale' | 'measure' | 'rooms' | 'pieces' | 'choose' | null = null;
+	const lands = (name: typeof goal) => (node: HTMLElement) => {
+		if (goal !== name) return;
+		goal = null;
+		node.focus({ preventScroll: true });
+	};
+
 	const metres = (cm: number) =>
 		(cm / 100).toLocaleString(getLocale(), { maximumFractionDigits: 1 });
 
 	let ratio = $state<number | null>(null);
+	/** The drawing did not load: nothing on the page may ask for it. */
+	let missing = $state(false);
 	/** The member is correcting a scale that is already set. */
 	let correcting = $state(false);
 	const measuring = $derived(data.scale === null || correcting);
@@ -54,20 +67,31 @@
 	const savedLength = () => (data.scale ? lengthText(data.scale.length_cm) : '');
 	let line = $state(untrack(savedLine));
 	let length = $state(untrack(savedLength));
+	let lengthField = $state<HTMLInputElement>();
 
 	/** The answer to this page's own question to AI, over what was loaded. */
 	let asked = $state<ReadingState | null>(null);
 	const read = $derived(asked ?? data.reading);
 	const reading = $derived(read.status === 'done' ? read.reading : null);
 	/** The line on the drawing is the one AI found, as it found it. */
-	const suggested = $derived(
-		reading?.scale && !data.scale
-			? line[0].x === reading.scale.ax &&
-					line[0].y === reading.scale.ay &&
-					line[1].x === reading.scale.bx &&
-					line[1].y === reading.scale.by
-			: false
-	);
+	const asRead = $derived.by(() => {
+		if (!reading?.scale) return false;
+		const { ax, ay, bx, by, length_cm } = reading.scale;
+		// A saved line comes back with fewer decimals.
+		const same = (a: number, b: number) => Math.abs(a - b) < 1e-3;
+		return (
+			same(line[0].x, ax) &&
+			same(line[0].y, ay) &&
+			same(line[1].x, bx) &&
+			same(line[1].y, by) &&
+			lengthInCm(length, 'm') === length_cm
+		);
+	});
+	const suggested = $derived(asRead && !data.scale);
+	/** The member wants to change AI's line, so its buttons and field are shown. */
+	let fixing = $state(false);
+	/** Nothing but a yes is needed. */
+	const settled = $derived(measuring && suggested && !fixing);
 
 	function useSuggestion() {
 		if (!reading?.scale) return;
@@ -113,6 +137,11 @@
 		asked = answer && answer.status !== 'busy' ? answer : { status: 'failed', again: true };
 		offer();
 	}
+	/** The button goes away while AI reads, so the keyboard's place goes to the heading. */
+	function askAgain() {
+		void ask();
+		void tick().then(() => title?.focus({ preventScroll: true }));
+	}
 	onMount(() => {
 		if (data.ai && (data.reading.status === 'none' || data.reading.status === 'busy')) void ask();
 		return () => {
@@ -125,7 +154,14 @@
 	/** The rooms while they are corrected; null otherwise. */
 	let draft = $state<Room[] | null>(null);
 	let room = $state<number | null>(null);
-	const draftReady = $derived(draft?.every(({ name }) => name.trim() !== '') ?? false);
+
+	/** Rooms that would be lost by leaving. */
+	const roomsUnsaved = $derived(draft !== null && JSON.stringify(draft) !== JSON.stringify(rooms));
+	beforeNavigate((navigation) => {
+		if (!roomsUnsaved) return;
+		// Closing the tab or a full page load: the browser asks on its own.
+		if (navigation.type === 'leave' || !confirm(m.fit_rooms_leave())) navigation.cancel();
+	});
 
 	function correctRooms() {
 		draft = rooms.map((area) => ({ ...area }));
@@ -134,21 +170,45 @@
 	}
 	function addRoom() {
 		if (!draft || draft.length >= MAX_ROOMS) return;
-		draft.push({ name: m.fit_room_new(), x1: 0.4, y1: 0.4, x2: 0.6, y2: 0.6 });
+		draft.push(newRoom(m.fit_room_new(), draft));
 		room = draft.length - 1;
+	}
+	function stopCorrecting() {
+		if (roomsUnsaved && !confirm(m.fit_rooms_discard())) return;
+		goal = 'rooms';
+		draft = null;
 	}
 	function removeRoom() {
 		if (!draft || room === null) return;
 		draft.splice(room, 1);
+		goal = 'choose';
 		room = null;
 	}
-	const saveRooms = kept({
-		reset: false,
-		navigate: false,
-		after: (type) => {
-			if (type === 'success') draft = null;
+	/** Saving was tried with a room that has no name. */
+	let nameMissing = $state(false);
+	let roomName = $state<HTMLInputElement>();
+	const roomNameWrong = $derived(
+		nameMissing && draft !== null && room !== null && draft[room]?.name.trim() === ''
+	);
+	const saveRooms: SubmitFunction = (input) => {
+		const nameless = draft?.findIndex(({ name }) => name.trim() === '') ?? -1;
+		nameMissing = nameless >= 0;
+		if (nameMissing) {
+			input.cancel();
+			room = nameless;
+			void tick().then(() => roomName?.focus());
+			return;
 		}
-	});
+		goal = 'rooms';
+		return kept({
+			reset: false,
+			navigate: false,
+			after: (type) => {
+				if (type === 'success') draft = null;
+				else goal = null;
+			}
+		})(input);
+	};
 	const roomSize = (area: Room) => {
 		if (!drawingCm || !ratio) return '';
 		const { width, depth } = roomCm(area, drawingCm, ratio);
@@ -167,34 +227,57 @@
 		const [a, b] = line;
 		return drawingWidthCm({ ax: a.x, ay: a.y, bx: b.x, by: b.y, length_cm: cm }, ratio);
 	});
+	const unlikely = $derived(
+		measuredCm && ratio
+			? unlikelyWidth(measuredCm, ratio, data.listing.type === 'room' ? null : data.listing.size_m2)
+			: null
+	);
 	const lineTooShort = $derived(ratio !== null && lineShare(line[0], line[1], ratio) < MIN_LINE);
 	const drawingCm = $derived(data.scale && ratio ? drawingWidthCm(data.scale, ratio) : null);
 
 	const saveScale: SubmitFunction = (input) => {
 		if (lineTooShort) return input.cancel();
+		const first = data.scale === null;
+		if (!first) goal = 'scale';
 		return kept({
 			reset: false,
 			navigate: false,
 			after: (type) => {
-				if (type === 'success') correcting = false;
+				if (type === 'success') correcting = fixing = false;
+				else goal = null;
+				// The view had already changed, and SvelteKit then let go of the focus.
+				if (type === 'success' && first) {
+					void tick().then(() => {
+						title?.focus({ preventScroll: true });
+						// What was added while the scale was not known yet.
+						placeNew(waiting, false);
+						waiting = [];
+					});
+				}
 			}
 		})(input);
 	};
 	const scaleProblem = $derived(form && 'scaleProblem' in form ? form.scaleProblem : null);
 
+	const sync = untrack(() =>
+		placeSync(resolve('/(app)/listings/[id]/furniture', { id: data.listing.id }), plan)
+	);
 	/** Moves made on this page, over what the server last said. */
-	let moved = $state<Record<string, Place | null>>({});
-	let selected = $state<string | null>(null);
-	let planCard = $state<HTMLElement>();
-
-	const sync = new PlaceSync(
-		untrack(() => resolve('/(app)/listings/[id]/furniture', { id: data.listing.id })),
-		untrack(() => plan),
-		() => {
+	let moved = $state<Record<string, Place | null>>(
+		sync.open(() => {
 			saveFailure.show(m.fit_gone());
 			void reloadPage();
-		}
+		})
 	);
+	onDestroy(() => sync.close());
+	let selected = $state<string | null>(null);
+	let card = $state<HTMLElement>();
+	let title = $state<HTMLElement>();
+	let board = $state<{ tell: () => void; focusPiece: (id: string) => void }>();
+	function turn(id: string, place: Place, by: number) {
+		put(id, { ...place, turn: turned(place.turn, by) });
+		board?.tell();
+	}
 
 	const placeOf = (id: string): Place | null => {
 		if (id in moved) return moved[id];
@@ -214,14 +297,44 @@
 		if (done) sync.put(id, place);
 	}
 
-	function placeNew(id: string) {
-		put(id, firstPlace(pieces.length));
-		selected = id;
+	/** Added before the scale was known. */
+	let waiting: string[] = [];
+	/** Onto free floor, or back where it stood before it was taken away. */
+	function placeNew(ids: string[], show = true) {
+		if (!drawingCm || !ratio) return;
+		for (const id of ids) {
+			const piece = data.furniture.find((one) => one.id === id);
+			if (!piece) continue;
+			put(id, stood[id] ?? firstPlace(piece, pieces, rooms, drawingCm, ratio));
+			selected = id;
+		}
+		if (taken && ids.includes(taken.id)) taken = null;
+		const last = ids.at(-1);
+		if (!show || !last) return;
+		void tick().then(() => board?.focusPiece(last));
 		// The button is below the drawing, which may be out of sight.
-		planCard?.scrollIntoView({
+		card?.scrollIntoView({
 			block: 'start',
 			behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
 		});
+	}
+
+	/** Where each piece stood when it was taken off the drawing on this page. */
+	const stood: Record<string, Place> = {};
+	/** The piece that the slip offers to put back. */
+	let taken = $state<{ id: string; name: string } | null>(null);
+	let takenHeld = $state(false);
+	const TAKEN_MS = 10_000;
+	$effect(() => {
+		if (!taken || takenHeld) return;
+		const timer = setTimeout(() => (taken = null), TAKEN_MS);
+		return () => clearTimeout(timer);
+	});
+	function takeAway({ id, name }: { id: string; name: string }, place: Place) {
+		stood[id] = place;
+		put(id, null);
+		taken = { id, name };
+		takenHeld = false;
 	}
 
 	let editing = $state<string | null>(null);
@@ -237,84 +350,125 @@
 		return async (outcome) => {
 			const { result } = outcome;
 			if (typeof answered === 'function') await answered(outcome);
-			if (result.type !== 'success' || !drawingCm) return;
-			const { added } = (result.data ?? {}) as { added?: { id: string } };
-			if (added) placeNew(added.id);
+			if (result.type !== 'success') return;
+			const { added } = (result.data ?? {}) as { added?: { ids: string[] } };
+			if (!added) return;
+			if (measuring || !drawingCm) {
+				waiting.push(...added.ids);
+				void tick().then(() => addTitle?.focus({ preventScroll: true }));
+			} else placeNew(added.ids);
 		};
 	};
+	let addTitle = $state<HTMLElement>();
+	let furnitureTitle = $state<HTMLElement>();
+	function closeEdit(id: string) {
+		editing = null;
+		void tick().then(() => document.getElementById(`change-${id}`)?.focus({ preventScroll: true }));
+	}
 	const save = kept({
 		reset: false,
 		navigate: false,
 		after: (type) => {
-			if (type === 'success') editing = null;
+			if (type === 'success' && editing) closeEdit(editing);
 		}
 	});
 </script>
 
-<svelte:window
-	ononline={() => void sync.send()}
-	onbeforeunload={(event: BeforeUnloadEvent) => {
-		if (sync.unsent > 0) event.preventDefault();
-	}}
-/>
-
-{#if measuring}
-	<section class="card" aria-labelledby="scale-title">
-		<h2 id="scale-title">{m.fit_scale_title()}</h2>
+{#snippet head()}
+	{#if measuring}
+		<h2 id="work-title" tabindex="-1" bind:this={title} {@attach lands('measure')}>
+			{m.fit_scale_title()}
+		</h2>
 		<div role="status">
-			{#if suggested}
-				<p class="ai"><strong>{m.fit_ai_scale()}</strong> {m.fit_ai_scale_check()}</p>
+			{#if reading?.kind === 'tilted'}
+				<p class="ai">{m.fit_ai_tilted()}</p>
+			{:else if missing}
+				<!-- The drawing says so itself. -->
+			{:else if suggested}
+				<p><strong>{m.fit_ai_scale()}</strong> {m.fit_ai_scale_check()}</p>
 			{:else if read.status === 'busy'}
 				<p class="ai">{m.fit_ai_busy()}</p>
-			{:else if reading?.kind === 'tilted'}
-				<p class="ai">{m.fit_ai_tilted()}</p>
 			{:else if reading && !reading.scale}
 				<p class="ai">{m.fit_ai_no_scale()}</p>
+			{:else if read.status === 'failed' && data.ai}
+				<p class="ai">{read.again ? m.fit_ai_failed() : m.fit_ai_failed_last()}</p>
 			{/if}
 		</div>
-		{#if reading?.scale && !suggested}
-			<button type="button" class="link tap" onclick={useSuggestion}>{m.fit_ai_use()}</button>
-		{:else if data.ai && read.status === 'failed' && read.again}
-			<button type="button" class="link tap" onclick={() => void ask()}>{m.fit_ai_again()}</button>
+		{#if !missing}
+			{#if reading?.scale && !asRead}
+				<button type="button" class="link tap" onclick={useSuggestion}>{m.fit_ai_use()}</button>
+			{:else if data.ai && read.status === 'failed' && read.again}
+				<button type="button" class="link tap" onclick={askAgain}>{m.fit_ai_again()}</button>
+			{/if}
+			{#if !settled}
+				<p>{suggested ? m.fit_scale_adjust() : m.fit_scale_how()}</p>
+			{/if}
 		{/if}
-		<p>{suggested ? m.fit_scale_adjust() : m.fit_scale_how()}</p>
-		<PlanBoard
-			src={plan}
-			alt={m.floor_plan_title()}
-			bind:line
-			measuring
-			drawingCm={null}
-			pieces={[]}
-			bind:selected
-			bind:ratio
-			onmove={() => {}}
-		/>
+	{:else if draft}
+		<h2
+			id="work-title"
+			tabindex="-1"
+			bind:this={title}
+			{@attach (node: HTMLElement) => node.focus({ preventScroll: true })}
+		>
+			{m.fit_rooms_correct()}
+		</h2>
+		{#if !missing}<p>{m.fit_rooms_how()}</p>{/if}
+	{:else}
+		<h2 id="work-title" tabindex="-1" bind:this={title}>{m.fit_plan_title()}</h2>
+		<!-- Also once the scale is saved, as the sizes are then still wrong. -->
+		{#if reading?.kind === 'tilted'}<p class="ai">{m.fit_ai_tilted()}</p>{/if}
+	{/if}
+{/snippet}
+
+{#snippet tools()}
+	{#if missing}
+		{#if draft}
+			<button type="button" class="secondary" onclick={stopCorrecting}>{m.fit_cancel()}</button>
+		{/if}
+	{:else if measuring}
 		<form method="POST" action="?/scale" use:enhance={saveScale}>
 			<input type="hidden" name="plan" value={plan} />
 			<input type="hidden" name="ax" value={line[0].x} />
 			<input type="hidden" name="ay" value={line[0].y} />
 			<input type="hidden" name="bx" value={line[1].x} />
 			<input type="hidden" name="by" value={line[1].y} />
-			<label>
-				{m.fit_scale_length()}
-				<input
-					name="length"
-					bind:value={length}
-					inputmode="decimal"
-					autocomplete="off"
-					required
-					aria-invalid={scaleProblem === 'length' ? true : undefined}
-					aria-describedby="fit-scale-hint"
-				/>
-			</label>
-			<p class="muted small" id="fit-scale-hint">{m.fit_scale_hint()}</p>
-			<p class="check" role="status">
-				{#if lineTooShort}
-					{m.fit_line_short()}
-				{:else if measuredCm}
-					{m.fit_scale_check({ width: metres(measuredCm) })}
+			{#if settled}
+				<input type="hidden" name="length" value={length} />
+			{:else}
+				<label>
+					{m.fit_scale_length()}
+					<input
+						name="length"
+						bind:value={length}
+						inputmode="decimal"
+						autocomplete="off"
+						required
+						bind:this={lengthField}
+						aria-invalid={scaleProblem === 'length' ? true : undefined}
+						aria-describedby={reading?.scale ? undefined : 'fit-scale-hint'}
+					/>
+				</label>
+				{#if !reading?.scale}
+					<p class="muted small" id="fit-scale-hint">{m.fit_scale_hint()}</p>
 				{/if}
-			</p>
+			{/if}
+			<div role="status">
+				{#if lineTooShort}
+					<p class="check">{m.fit_line_short()}</p>
+				{:else if measuredCm}
+					<p class="check">
+						{settled
+							? m.fit_scale_found({ length, width: metres(measuredCm) })
+							: m.fit_scale_check({ width: metres(measuredCm) })}
+					</p>
+					{#if unlikely}
+						<p class="error">
+							{unlikely === 'large' ? m.fit_scale_large() : m.fit_scale_small()}
+						</p>
+					{/if}
+				{/if}
+			</div>
 			{#if scaleProblem}
 				<p class="error" role="alert">
 					{scaleProblem === 'length'
@@ -326,11 +480,24 @@
 			{/if}
 			<div class="buttons">
 				<button type="submit" disabled={!ratio}>{m.fit_scale_save()}</button>
+				{#if settled}
+					<button
+						type="button"
+						class="secondary"
+						onclick={() => {
+							fixing = true;
+							void tick().then(() => lengthField?.focus());
+						}}
+					>
+						{m.fit_scale_fix()}
+					</button>
+				{/if}
 				{#if correcting}
 					<button
 						type="button"
 						class="secondary"
 						onclick={() => {
+							goal = 'scale';
 							correcting = false;
 							line = savedLine();
 							length = savedLength();
@@ -341,105 +508,70 @@
 				{/if}
 			</div>
 		</form>
-	</section>
-{:else if draft}
-	<section class="card" aria-labelledby="rooms-title">
-		<h2
-			id="rooms-title"
-			tabindex="-1"
-			{@attach (title: HTMLElement) => title.focus({ preventScroll: true })}
-		>
-			{m.fit_rooms_correct()}
-		</h2>
-		<p>{m.fit_rooms_how()}</p>
-		<PlanBoard
-			src={plan}
-			alt={m.floor_plan_title()}
-			bind:line
-			measuring={false}
-			{drawingCm}
-			pieces={[]}
-			bind:selected
-			bind:ratio
-			onmove={() => {}}
-			rooms={draft}
-			correcting
-			bind:room
-			onroom={(i: number, area: Room) => {
-				if (draft) draft[i] = area;
-			}}
-		/>
+	{:else if draft}
 		<form method="POST" action="?/rooms" use:enhance={saveRooms}>
 			<input type="hidden" name="plan" value={plan} />
 			<input type="hidden" name="rooms" value={JSON.stringify(draft)} />
 			{#if room !== null && draft[room]}
 				<label>
 					{m.fit_room_name()}
-					<input bind:value={draft[room].name} maxlength={MAX_ROOM_NAME} autocomplete="off" />
+					<input
+						bind:value={draft[room].name}
+						bind:this={roomName}
+						maxlength={MAX_ROOM_NAME}
+						autocomplete="off"
+						aria-invalid={roomNameWrong ? true : undefined}
+						aria-describedby={roomNameWrong ? 'fit-room-name-error' : undefined}
+					/>
 				</label>
+				{#if roomNameWrong}
+					<p class="error" role="alert" id="fit-room-name-error">{m.fit_room_name_error()}</p>
+				{/if}
 				<p class="check">{roomSize(draft[room])}</p>
 				<button type="button" class="link tap" onclick={removeRoom}>
 					{m.fit_room_remove({ name: draft[room].name })}
 				</button>
 			{:else}
-				<p class="muted">{m.fit_room_choose()}</p>
+				<p class="muted" tabindex="-1" {@attach lands('choose')}>{m.fit_room_choose()}</p>
 			{/if}
 			{#if form && 'roomsProblem' in form && form.roomsProblem}
 				<p class="error" role="alert">{m.error_generic()}</p>
 			{/if}
 			<div class="buttons">
-				<button type="submit" disabled={!draftReady}>{m.fit_rooms_save()}</button>
+				<button type="submit">{m.fit_rooms_save()}</button>
 				<button type="button" class="secondary" onclick={addRoom}>{m.fit_room_add()}</button>
-				<button type="button" class="secondary" onclick={() => (draft = null)}>
+				<button type="button" class="secondary" onclick={stopCorrecting}>
 					{m.fit_cancel()}
 				</button>
 			</div>
 		</form>
-	</section>
-{:else}
-	<section class="card" aria-labelledby="plan-title" bind:this={planCard}>
-		<h2 id="plan-title">{m.fit_plan_title()}</h2>
-		<PlanBoard
-			src={plan}
-			alt={m.floor_plan_title()}
-			bind:line
-			measuring={false}
-			{drawingCm}
-			{pieces}
-			bind:selected
-			bind:ratio
-			onmove={put}
-			rooms={showRooms ? rooms : []}
-		/>
+	{:else}
 		{#if chosen}
 			{@const { piece, place } = chosen}
-			<div class="chosen" role="group" aria-label={piece.name}>
-				<p>
-					<strong>{piece.name}</strong>
-					<span class="muted">{piece.width_cm} × {piece.depth_cm} cm</span>
-				</p>
+			<div role="group" aria-label={piece.name}>
 				<div class="buttons">
-					<button
-						type="button"
-						class="secondary"
-						onclick={() => put(piece.id, { ...place, turn: turned(place.turn, 90) })}
-					>
+					<button type="button" class="secondary" onclick={() => turn(piece.id, place, 90)}>
 						{m.fit_turn()}
 					</button>
+					<button type="button" class="secondary" onclick={() => turn(piece.id, place, 15)}>
+						{m.fit_turn_little()}
+					</button>
 					<button
 						type="button"
 						class="secondary"
-						onclick={() => put(piece.id, { ...place, turn: turned(place.turn, 15) })}
+						onclick={() => {
+							goal = 'pieces';
+							takeAway(piece, place);
+						}}
 					>
-						{m.fit_turn_little()}
-					</button>
-					<button type="button" class="secondary" onclick={() => put(piece.id, null)}>
 						{m.fit_take_away()}
 					</button>
 				</div>
 			</div>
 		{:else}
-			<p class="muted">{pieces.length > 0 ? m.fit_drag() : m.fit_none_placed()}</p>
+			<p class="muted" tabindex="-1" {@attach lands('pieces')}>
+				{pieces.length > 0 ? m.fit_drag() : m.fit_none_placed()}
+			</p>
 		{/if}
 		<p class="saving small" role="status">
 			{#if sync.failing}{m.fit_unsaved()}{/if}
@@ -458,17 +590,26 @@
 						{/each}
 					</ul>
 				</details>
-				<p class="muted small">{data.rooms ? m.fit_rooms_yours() : m.fit_rooms_ai()}</p>
-			{:else if read.status === 'busy'}
-				<p class="muted" role="status">{m.fit_rooms_busy()}</p>
 			{/if}
+			<!-- Always here, so that a screen reader hears when AI is done. -->
+			<div role="status">
+				{#if rooms.length > 0}
+					<p class="muted small">{data.rooms ? m.fit_rooms_yours() : m.fit_rooms_ai()}</p>
+				{:else if read.status === 'busy'}
+					<p class="muted">{m.fit_rooms_busy()}</p>
+				{:else if read.status === 'failed' && data.ai}
+					<p class="muted">{m.fit_rooms_failed()}</p>
+				{:else if read.status === 'done'}
+					<p class="muted">{m.fit_rooms_none()}</p>
+				{/if}
+			</div>
 			{#if rooms.length === 0 && data.ai && read.status === 'failed' && read.again}
-				<button type="button" class="link tap" onclick={() => void ask()}>
+				<button type="button" class="link tap" onclick={askAgain}>
 					{m.fit_ai_again()}
 				</button>
 			{/if}
 			{#if read.status !== 'busy'}
-				<button type="button" class="link tap" onclick={correctRooms}>
+				<button type="button" class="link tap" {@attach lands('rooms')} onclick={correctRooms}>
 					{rooms.length > 0 ? m.fit_rooms_correct() : m.fit_rooms_draw()}
 				</button>
 			{/if}
@@ -477,112 +618,177 @@
 		<button
 			type="button"
 			class="link tap"
+			{@attach lands('scale')}
 			onclick={() => {
 				line = savedLine();
 				length = savedLength();
+				goal = 'measure';
 				correcting = true;
 			}}
 		>
 			{m.fit_scale_change()}
 		</button>
-	</section>
-{/if}
-
-<section class="card" aria-labelledby="furniture-title">
-	<h2 id="furniture-title">{m.furniture_title()}</h2>
-	{#if form && 'actionError' in form && form.actionError}
-		<p class="error" role="alert">{m.error_generic()}</p>
 	{/if}
-	{#if data.furniture.length === 0}
-		<p>{m.furniture_empty()}</p>
-	{:else}
-		<ul>
-			{#each data.furniture as piece (piece.id)}
-				{@const placed = placeOf(piece.id) !== null}
-				<li>
-					<div class="furniture">
-						<p>
-							<strong>{piece.name}</strong>
-							<span class="muted">{piece.width_cm} × {piece.depth_cm} cm</span>
-						</p>
-						<div class="buttons">
-							{#if !measuring && !draft}
+	{@render furniture()}
+{/snippet}
+
+{#snippet furniture()}
+	<!-- Not while the rooms are corrected: the drawing does not show furniture then. -->
+	<section class="furniture-part" aria-labelledby="furniture-title" hidden={draft !== null}>
+		<h2 id="furniture-title" tabindex="-1" bind:this={furnitureTitle}>{m.furniture_title()}</h2>
+		{#if form && 'actionError' in form && form.actionError}
+			<p class="error" role="alert">{m.error_generic()}</p>
+		{/if}
+		{#if data.furniture.length === 0}
+			<p>{m.furniture_empty()}</p>
+		{:else}
+			<ul>
+				{#each data.furniture as piece (piece.id)}
+					{@const place = placeOf(piece.id)}
+					<li>
+						<div class="furniture">
+							<p>
+								<strong>{piece.name}</strong>
+								<span class="muted">{piece.width_cm} × {piece.depth_cm} cm</span>
+							</p>
+							<div class="buttons">
+								{#if !measuring && !missing}
+									<button
+										type="button"
+										class={place ? 'link tap' : 'secondary'}
+										aria-label={place
+											? m.fit_take_away_label({ name: piece.name })
+											: m.fit_place_label({ name: piece.name })}
+										onclick={() => (place ? takeAway(piece, place) : placeNew([piece.id]))}
+									>
+										{place ? m.fit_take_away() : m.fit_place()}
+									</button>
+								{/if}
 								<button
 									type="button"
-									class="secondary"
-									aria-label={placed
-										? m.fit_take_away_label({ name: piece.name })
-										: m.fit_place_label({ name: piece.name })}
-									onclick={() => (placed ? put(piece.id, null) : placeNew(piece.id))}
+									class="link tap"
+									id="change-{piece.id}"
+									aria-expanded={editing === piece.id}
+									aria-label={m.furniture_edit_label({ name: piece.name })}
+									onclick={() => (editing = editing === piece.id ? null : piece.id)}
 								>
-									{placed ? m.fit_take_away() : m.fit_place()}
+									{m.furniture_edit()}
 								</button>
-							{/if}
-							<button
-								type="button"
-								class="link tap"
-								aria-expanded={editing === piece.id}
-								aria-label={m.furniture_edit_label({ name: piece.name })}
-								onclick={() => (editing = editing === piece.id ? null : piece.id)}
-							>
-								{m.furniture_edit()}
-							</button>
+							</div>
 						</div>
-					</div>
-					{#if editing === piece.id}
-						<div class="edit">
-							<FurnitureForm {piece} {...problemsOf(piece.id)} submit={save} />
-							{#if formId === piece.id && form && 'saveError' in form}
-								<p class="error" role="alert">{m.error_generic()}</p>
-							{/if}
-							<form
-								method="POST"
-								action="?/remove"
-								use:enhance={confirmed(
-									() => m.furniture_remove_confirm({ name: piece.name }),
-									kept({ navigate: false })
-								)}
-							>
-								<input type="hidden" name="id" value={piece.id} />
-								<button type="submit" class="danger">{m.furniture_remove()}</button>
-							</form>
-						</div>
-					{/if}
-				</li>
-			{/each}
-		</ul>
-	{/if}
+						{#if editing === piece.id}
+							<div class="edit">
+								<FurnitureForm
+									{piece}
+									{...problemsOf(piece.id)}
+									submit={save}
+									oncancel={() => closeEdit(piece.id)}
+								/>
+								{#if formId === piece.id && form && 'saveError' in form}
+									<p class="error" role="alert">{m.error_generic()}</p>
+								{/if}
+								<form
+									method="POST"
+									action="?/remove"
+									use:enhance={confirmed(
+										() => m.furniture_remove_confirm({ name: piece.name }),
+										kept({
+											navigate: false,
+											after: (type) => {
+												if (type !== 'success') return;
+												void tick().then(() => furnitureTitle?.focus({ preventScroll: true }));
+											}
+										})
+									)}
+								>
+									<input type="hidden" name="id" value={piece.id} />
+									<button type="submit" class="danger">{m.furniture_remove()}</button>
+								</form>
+							</div>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		{/if}
 
-	<h3>{m.furniture_add_title()}</h3>
-	{#if form && 'added' in form && form.added}
-		<p class="success" role="status">{m.furniture_added({ name: form.added.name })}</p>
-	{/if}
-	{#if formId === 'new' && form && 'saveError' in form}
-		<p class="error" role="alert">
-			{form.saveError === 'full' ? m.furniture_full() : m.error_generic()}
-		</p>
-	{/if}
-	{#key form && 'added' in form ? form.added : null}
-		<FurnitureForm {...problemsOf('new')} submit={add} />
-	{/key}
+		<h3 tabindex="-1" bind:this={addTitle}>{m.furniture_add_title()}</h3>
+		{#if form && 'added' in form && form.added}
+			<p class="success" role="status">
+				{form.added.ids.length > 1
+					? m.furniture_added_many({ count: form.added.ids.length, name: form.added.name })
+					: m.furniture_added({ name: form.added.name })}
+			</p>
+		{/if}
+		{#if formId === 'new' && form && 'saveError' in form}
+			<p class="error" role="alert">
+				{form.saveError === 'full' ? m.furniture_full() : m.error_generic()}
+			</p>
+		{/if}
+		{#key form && 'added' in form ? form.added : null}
+			<FurnitureForm {...problemsOf('new')} submit={add} />
+		{/key}
+	</section>
+{/snippet}
+
+<section class="card" aria-labelledby="work-title" bind:this={card}>
+	<PlanBoard
+		bind:this={board}
+		src={plan}
+		alt={m.floor_plan_title()}
+		bind:line
+		{measuring}
+		{settled}
+		drawingCm={measuring ? null : drawingCm}
+		pieces={measuring || draft ? [] : pieces}
+		bind:selected
+		bind:ratio
+		bind:failed={missing}
+		onmove={put}
+		rooms={measuring ? [] : (draft ?? rooms)}
+		{showRooms}
+		correcting={!measuring && draft !== null}
+		bind:room
+		onroom={(i: number, area: Room) => {
+			if (draft) draft[i] = area;
+		}}
+		{head}
+		{tools}
+	/>
 </section>
+
+{#if taken}
+	<div
+		class="undo-slip"
+		role="status"
+		onpointerenter={() => (takenHeld = true)}
+		onpointerleave={() => (takenHeld = false)}
+		onfocusin={() => (takenHeld = true)}
+		onfocusout={() => (takenHeld = false)}
+	>
+		<span class="undo-text">{m.fit_taken({ name: taken.name })}</span>
+		<button type="button" class="link" onclick={() => taken && placeNew([taken.id])}>
+			{m.feed_undo()}
+		</button>
+		<button
+			type="button"
+			class="link close"
+			aria-label={m.feed_notice_close()}
+			onclick={() => (taken = null)}
+		>
+			<svg class="search-chip-x" viewBox="0 0 12 12" aria-hidden="true">
+				<path d="M3 3l6 6M9 3l-6 6" />
+			</svg>
+		</button>
+	</div>
+{/if}
 
 <style>
 	form {
-		margin: 0.75rem 0 0;
-	}
-
-	form p {
 		margin: 0;
 	}
 
 	form label {
 		max-width: 16rem;
-	}
-
-	.check:empty,
-	.saving:empty {
-		display: none;
 	}
 
 	.check {
@@ -600,26 +806,52 @@
 		gap: 0.5rem 0.75rem;
 	}
 
+	/* As high as a thumb, also where only its text shows. */
+	.buttons .link.tap {
+		margin-block: 0;
+	}
+
+	.link.tap {
+		justify-self: start;
+	}
+
+	/* Said when it fills; until then it takes no row, but is there for screen readers. */
+	[role='status']:not(:has(*)):not(.saving),
+	.saving:empty {
+		position: absolute;
+	}
+
 	.ai {
-		margin: 0 0 0.75rem;
 		padding: 0.6rem 0.75rem;
 		border: 1px dashed var(--color-keyline);
 		border-radius: var(--radius);
 	}
 
 	.rooms {
-		margin-block: 0.75rem;
-	}
-
-	.rooms p {
-		margin: 0.25rem 0;
+		display: grid;
+		gap: 0.5rem;
 	}
 
 	.switch {
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
+		gap: 0.6rem;
 		min-height: 2.75rem;
+	}
+
+	.switch input {
+		flex: none;
+		width: 1.15em;
+		height: 1.15em;
+		margin: 0;
+	}
+
+	summary {
+		padding-block: 0.7rem;
+	}
+
+	.rooms .link.tap {
+		margin-block: 0;
 	}
 
 	.rooms li {
@@ -629,12 +861,17 @@
 		padding: 0.35rem 0;
 	}
 
-	.chosen {
-		margin-top: 0.5rem;
+	/* A part of the same card: the furniture is put on the drawing above, or beside it. */
+	.furniture-part {
+		display: grid;
+		gap: 0.75rem;
+		margin-top: 0.75rem;
+		padding-top: 1.25rem;
+		border-top: 1px dashed var(--color-keyline);
 	}
 
-	.chosen p {
-		margin: 0 0 0.5rem;
+	.furniture-part[hidden] {
+		display: none;
 	}
 
 	ul {
@@ -657,19 +894,16 @@
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: 0.5rem 0.75rem;
+		gap: 0.25rem 0.75rem;
 	}
 
 	.furniture p {
-		margin: 0;
 		overflow-wrap: anywhere;
 	}
 
 	.edit {
-		margin-top: 0.75rem;
-	}
-
-	h3 {
-		margin: 1rem 0 0.5rem;
+		display: grid;
+		gap: 0.75rem;
+		margin-top: 0.5rem;
 	}
 </style>

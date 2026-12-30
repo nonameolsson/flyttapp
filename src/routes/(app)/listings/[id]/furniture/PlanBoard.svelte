@@ -1,9 +1,13 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { onDestroy, tick, type Snippet } from 'svelte';
+	import { browser } from '$app/env';
 	import {
+		gapsTo,
 		movedRoom,
+		reach,
 		onDrawing,
 		resizedRoom,
+		roomAt,
 		roomCm,
 		turned,
 		type Furniture,
@@ -17,7 +21,8 @@
 	/**
 	 * The drawing with the measuring line, the furniture, or the rooms to correct
 	 * on it (spec 7.21). Everything on it is a button laid over the picture, so it can be
-	 * dragged with a finger or a mouse, or moved with the arrow keys.
+	 * dragged with a finger or a mouse, or moved with the arrow keys. What is chosen is
+	 * also moved without dragging: by a tap on the drawing, or with the arrows under it.
 	 */
 	let {
 		src,
@@ -29,8 +34,13 @@
 		selected = $bindable(),
 		ratio = $bindable(),
 		rooms = [],
+		showRooms = true,
 		correcting = false,
 		room = $bindable(null),
+		failed = $bindable(false),
+		settled = false,
+		head,
+		tools,
 		onmove,
 		onroom
 	}: {
@@ -49,10 +59,19 @@
 		onmove: (id: string, place: Place, done: boolean) => void;
 		/** Drawn under the furniture with their size, once the scale is known. */
 		rooms?: Room[];
+		showRooms?: boolean;
 		/** The rooms can be moved and resized, and the furniture is put aside. */
 		correcting?: boolean;
 		/** Which room is chosen while correcting. */
 		room?: number | null;
+		/** The drawing did not load, so nothing can be put on it. */
+		failed?: boolean;
+		/** What is on the drawing only waits for a yes: no buttons to move it with. */
+		settled?: boolean;
+		/** Above the drawing. */
+		head: Snippet;
+		/** Under the drawing, or beside it on a wide screen, after the buttons that move things. */
+		tools: Snippet;
 		onroom?: (index: number, room: Room) => void;
 	} = $props();
 
@@ -60,42 +79,74 @@
 	let view = $state<HTMLElement>();
 	let boardPx = $state(0);
 	let enlarged = $state(false);
-	let failed = $state(false);
+	let frame = $state<HTMLElement>();
+	let retryButton = $state<HTMLButtonElement>();
 	let attempt = $state(0);
 
 	/** One centimetre in reality, in pixels on the screen. */
 	const px = $derived(drawingCm ? boardPx / drawingCm : 0);
+	/** How much larger than usual the text is, for the labels that must fit. */
+	const text = $derived(
+		boardPx ? parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 : 1
+	);
 	/** A finger needs this much to hit a small piece. */
-	const TOUCH_PX = 36;
+	const TOUCH_PX = 44;
 
 	/** Reads the drawing's shape, also when it had loaded before the page woke up. */
 	function shape(photo: HTMLImageElement) {
 		const read = () => {
 			if (photo.naturalWidth > 0) ratio = photo.naturalWidth / photo.naturalHeight;
+			if (retried) focusAfter(() => frame);
+			retried = false;
 		};
 		if (photo.complete) {
 			read();
-			if (photo.naturalWidth === 0) failed = true;
+			if (photo.naturalWidth === 0) missing();
 		}
 		photo.addEventListener('load', read);
 		return () => photo.removeEventListener('load', read);
 	}
 
+	/** The button that was pressed goes away while the drawing is asked for again. */
+	let retried = false;
+	function focusAfter(find: () => HTMLElement | undefined) {
+		void tick().then(() => {
+			if (document.activeElement === document.body) find()?.focus({ preventScroll: true });
+		});
+	}
+	function missing() {
+		failed = true;
+		ratio = null;
+		if (retried) focusAfter(() => retryButton);
+		retried = false;
+	}
 	function retry() {
 		failed = false;
 		attempt += 1;
+		retried = true;
 	}
 
-	/** Twice the size, with the middle of what was seen still in the middle. */
+	/** Twice the size, around what is chosen, or else around the middle of what was seen. */
 	async function enlarge() {
 		if (!view) return;
-		const x = (view.scrollLeft + view.clientWidth / 2) / view.scrollWidth;
-		const y = (view.scrollTop + view.clientHeight / 2) / view.scrollHeight;
+		const seen = {
+			x: (view.scrollLeft + view.clientWidth / 2) / view.scrollWidth,
+			y: (view.scrollTop + view.clientHeight / 2) / view.scrollHeight
+		};
+		const { x, y } = settled ? seen : (held?.at ?? seen);
 		enlarged = !enlarged;
 		await tick();
 		view.scrollLeft = x * view.scrollWidth - view.clientWidth / 2;
 		view.scrollTop = y * view.scrollHeight - view.clientHeight / 2;
+		// A larger drawing pushes what moves things down: up with it all, so that both show.
+		if (enlarged && frame && moveBox && moveBox.getBoundingClientRect().bottom > innerHeight - 80) {
+			view.scrollIntoView({ block: 'start' });
+		}
 	}
+
+	/** This near the edge of an enlarged drawing, it scrolls along with what is dragged. */
+	const EDGE_PX = 44;
+	const SCROLL_PX = 10;
 
 	/** Follows a finger or mouse from where it took hold, so nothing jumps to it. */
 	function drag(from: () => Point, move: (to: Point, done: boolean) => void) {
@@ -104,25 +155,50 @@
 			const node = event.currentTarget;
 			const start = from();
 			const [x0, y0] = [event.clientX, event.clientY];
-			const box = board.getBoundingClientRect();
+			const within = board;
+			const box = within.getBoundingClientRect();
 			let moved = false;
+			let last: PointerEvent = event;
+			let frameId = 0;
 			node.setPointerCapture(event.pointerId);
-			const at = (now: PointerEvent) =>
-				onDrawing({
-					x: start.x + (now.clientX - x0) / box.width,
-					y: start.y + (now.clientY - y0) / box.height
+			/** Measured on the drawing, which may have scrolled since the finger took hold. */
+			const at = () => {
+				const now = within.getBoundingClientRect();
+				return onDrawing({
+					x: start.x + (last.clientX - now.left - (x0 - box.left)) / box.width,
+					y: start.y + (last.clientY - now.top - (y0 - box.top)) / box.height
 				});
+			};
+			const follow = () => {
+				frameId = 0;
+				if (!view || !moved || !enlarged) return;
+				const edge = view.getBoundingClientRect();
+				const towards = (at: number, from: number, to: number) =>
+					at < from + EDGE_PX ? -SCROLL_PX : at > to - EDGE_PX ? SCROLL_PX : 0;
+				const [left, top] = [view.scrollLeft, view.scrollTop];
+				view.scrollLeft += towards(last.clientX, edge.left, edge.right);
+				view.scrollTop += towards(last.clientY, edge.top, edge.bottom);
+				if (view.scrollLeft === left && view.scrollTop === top) return;
+				move(at(), false);
+				frameId = requestAnimationFrame(follow);
+			};
 			const onpointermove = (now: PointerEvent) => {
+				last = now;
 				// A tap that trembles is still a tap.
 				if (!moved && Math.hypot(now.clientX - x0, now.clientY - y0) < 4) return;
 				moved = true;
-				move(at(now), false);
+				move(at(), false);
+				if (!frameId) frameId = requestAnimationFrame(follow);
 			};
 			const end = (now: PointerEvent) => {
+				cancelAnimationFrame(frameId);
 				node.removeEventListener('pointermove', onpointermove);
 				node.removeEventListener('pointerup', end);
 				node.removeEventListener('pointercancel', end);
-				if (moved) move(now.type === 'pointerup' ? at(now) : from(), true);
+				if (now.type === 'pointerup') last = now;
+				// The phone took the finger over: back to where it was.
+				if (moved) move(now.type === 'pointerup' ? at() : start, true);
+				if (moved) tell();
 			};
 			node.addEventListener('pointermove', onpointermove);
 			node.addEventListener('pointerup', end);
@@ -150,12 +226,14 @@
 		if (event.key.toLowerCase() === 'r' && !event.metaKey && !event.ctrlKey && !event.altKey) {
 			selected = id;
 			onmove(id, { ...place, turn: turned(place.turn, event.shiftKey ? 15 : 90) }, true);
+			tell();
 			return;
 		}
 		const to = step(event, place, 5 / (drawingCm ?? 1000));
 		if (!to) return;
 		selected = id;
 		onmove(id, { ...to, turn: place.turn }, true);
+		tell();
 	}
 
 	const metres = (cm: number) =>
@@ -170,187 +248,601 @@
 	const chosenRoom = $derived(correcting && room !== null ? (rooms[room] ?? null) : null);
 
 	const ends = $derived([m.fit_line_start(), m.fit_line_end()]);
+
+	/** Which end of the line the arrows move. */
+	let end = $state<0 | 1>(0);
+	/** The corner that was chosen, and of which room; the whole room otherwise. */
+	let grip = $state<{ room: number; corner: 0 | 1 } | null>(null);
+	const chosenCorner = $derived(grip && grip.room === room ? grip.corner : null);
+	const chosenPiece = $derived(pieces.find(({ piece }) => piece.id === selected) ?? null);
+
+	function pickRoom(index: number | null) {
+		room = index;
+		grip = null;
+	}
+
+	type Way = (values: { cm: number }) => string;
+	type Held = {
+		key: string;
+		/** Said above the arrows; a piece is named with its size instead. */
+		caption: string | null;
+		/** A piece's own size. */
+		size?: string;
+		name: string;
+		at: Point;
+		/** `done` once it is let go of. */
+		put: (to: Point, done?: boolean) => void;
+		/** What a screen reader hears after a move. */
+		now: () => string;
+	};
+	const whereIs = ({ x, y }: Point) =>
+		drawingCm && ratio
+			? m.fit_now_at({ x: metres(x * drawingCm), y: metres((y * drawingCm) / ratio) })
+			: m.fit_now_share({ x: Math.round(x * 100), y: Math.round(y * 100) });
+
+	/** The chosen piece and the room it stands in. */
+	const standing = $derived.by(() => {
+		if (!chosenPiece || !drawingCm || !ratio) return null;
+		const { piece, place } = chosenPiece;
+		const area = roomAt(place, rooms);
+		if (!area) return null;
+		return {
+			area,
+			gaps: gapsTo(area, piece, place, drawingCm, ratio),
+			half: reach(piece, place.turn, drawingCm, ratio)
+		};
+	});
+	const gapText = $derived.by(() => {
+		if (!chosenPiece || rooms.length === 0) return '';
+		if (!standing) return m.fit_gaps_none();
+		const { left, right, up, down } = standing.gaps;
+		const one = (gap: number, to: Way, over: Way) =>
+			gap < 0 ? over({ cm: -gap }) : to({ cm: gap });
+		return `${m.fit_gaps({ room: standing.area.name })} ${[
+			one(left, m.fit_gap_left, m.fit_gap_over_left),
+			one(right, m.fit_gap_right, m.fit_gap_over_right),
+			one(up, m.fit_gap_up, m.fit_gap_over_up),
+			one(down, m.fit_gap_down, m.fit_gap_over_down)
+		].join(', ')}.`;
+	});
+
+	/** What is chosen, and how it is put somewhere else. */
+	const held = $derived.by((): Held | null => {
+		if (measuring) {
+			const [i, at] = [end, line[end]];
+			return {
+				key: `end-${i}`,
+				caption: ends[i],
+				name: ends[i],
+				at,
+				put: (to) => (line[i] = to),
+				now: () => `${ends[i]}. ${whereIs(line[i])}`
+			};
+		}
+		if (correcting) {
+			if (!chosenRoom || room === null) return null;
+			const [i, area, corner] = [room, chosenRoom, chosenCorner];
+			const [w, h] = [area.x2 - area.x1, area.y2 - area.y1];
+			const at =
+				corner === null ? { x: area.x1 + w / 2, y: area.y1 + h / 2 } : cornerOf(area, corner);
+			const name =
+				corner === null
+					? area.name
+					: corner === 0
+						? m.fit_room_corner_start({ name: area.name })
+						: m.fit_room_corner_end({ name: area.name });
+			return {
+				key: `room-${i}-${corner}`,
+				caption: name,
+				name,
+				at,
+				put: (to) =>
+					onroom?.(
+						i,
+						corner === null
+							? movedRoom(area, onDrawing({ x: to.x - w / 2, y: to.y - h / 2 }))
+							: resizedRoom(area, corner, to)
+					),
+				now: () => `${m.fit_room_label({ name, size: sizeOf(area) })}. ${whereIs(at)}`
+			};
+		}
+		if (!chosenPiece) return null;
+		const { piece, place } = chosenPiece;
+		return {
+			key: piece.id,
+			caption: null,
+			size: `${piece.width_cm} × ${piece.depth_cm} cm`,
+			name: piece.name,
+			at: place,
+			put: (to, done = true) => onmove(piece.id, { ...to, turn: place.turn }, done),
+			now: () => {
+				return [
+					m.fit_now_turned({ name: piece.name, turn: place.turn }),
+					whereIs(place),
+					gapText
+				].join(' ');
+			}
+		};
+	});
+
+	/** For screen readers, once the arrows have been let go of. */
+	let said = $state('');
+	let saying: ReturnType<typeof setTimeout> | undefined;
+	export function tell() {
+		clearTimeout(saying);
+		saying = setTimeout(() => (said = held?.now() ?? ''), 500);
+	}
+	onDestroy(() => {
+		clearTimeout(saying);
+		letGo();
+	});
+
+	/** An arrow under the drawing moves this far; before the scale is known, a share of it. */
+	const ARROW_CM = 5;
+	const ARROW_SHARE = 0.005;
+	const WAYS = $derived([
+		{ way: ARROWS.ArrowLeft, label: m.fit_left(), turn: 180 },
+		{ way: ARROWS.ArrowUp, label: m.fit_up(), turn: 270 },
+		{ way: ARROWS.ArrowDown, label: m.fit_down(), turn: 90 },
+		{ way: ARROWS.ArrowRight, label: m.fit_right(), turn: 0 }
+	]);
+	function nudge([x, y]: [number, number], done = true) {
+		if (!held || !ratio) return;
+		const by = drawingCm ? ARROW_CM / drawingCm : ARROW_SHARE;
+		held.put(onDrawing({ x: held.at.x + x * by, y: held.at.y + y * by * ratio }), done);
+		tell();
+	}
+
+	/** Held down, an arrow keeps moving; the click that ends it is not one more step. */
+	const HOLD_MS = 400;
+	const REPEAT_MS = 70;
+	let holding: ReturnType<typeof setInterval> | undefined;
+	let repeated = false;
+	function hold(way: [number, number]) {
+		letGo();
+		repeated = false;
+		holding = setTimeout(() => {
+			repeated = true;
+			holding = setInterval(() => nudge(way, false), REPEAT_MS);
+		}, HOLD_MS);
+	}
+	function letGo() {
+		clearTimeout(holding);
+		clearInterval(holding);
+		if (holding && repeated) held?.put(held.at, true);
+		holding = undefined;
+	}
+
+	/** Lets go of what is chosen, with a tap on the floor beside it or with Escape. */
+	function release() {
+		selected = null;
+		if (correcting) pickRoom(null);
+	}
+	const releases = (node: HTMLElement) => {
+		const onclick = (event: MouseEvent) => {
+			if (!(event.target as Element).closest('button')) release();
+		};
+		const onkeydown = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') release();
+		};
+		node.addEventListener('click', onclick);
+		node.addEventListener('keydown', onkeydown);
+		return () => {
+			node.removeEventListener('click', onclick);
+			node.removeEventListener('keydown', onkeydown);
+		};
+	};
+
+	/** Puts the keyboard's place on a piece. */
+	export function focusPiece(id: string) {
+		board?.querySelector<HTMLElement>(`[data-piece="${CSS.escape(id)}"]`)?.focus({
+			preventScroll: true
+		});
+	}
+
+	/** How wide a name is on its piece, to tell whether it fits there. */
+	const pen = browser ? document.createElement('canvas').getContext('2d') : null;
+	function nameWidth(name: string): number {
+		const size = 12 * text;
+		if (pen && board) {
+			pen.font = `700 ${size}px ${getComputedStyle(board).getPropertyValue('--font-label')}`;
+		}
+		// Its spacing, padding and the piece's border.
+		return (pen?.measureText(name).width ?? name.length * 6) + name.length * 0.02 * size + 10;
+	}
+
+	/** Where a finger can take a corner: outside the room, but never off the drawing. */
+	function cornerReach(at: Point, corner: 0 | 1): string {
+		const [out, inside] = [24, 6];
+		const high = ratio ? boardPx / ratio : 0;
+		const side = (pos: number, size: number): [number, number] => {
+			const free = corner === 0 ? pos * size : (1 - pos) * size;
+			const [away, back] = free < out + 8 ? [inside, out] : [out, inside];
+			return corner === 0 ? [away, back] : [back, away];
+		};
+		const [left, right] = side(at.x, boardPx);
+		const [top, bottom] = side(at.y, high);
+		return `${-top}px ${-right}px ${-bottom}px ${-left}px`;
+	}
+
+	/** What the next tap on the drawing moves; choosing something else ends it. */
+	let aim = $state<string | null>(null);
+	const aiming = $derived(held !== null && aim === held.key);
+	let moveBox = $state<HTMLElement>();
+	let aimButton = $state<HTMLButtonElement>();
+	function putAt(event: MouseEvent) {
+		if (!held || !board) return;
+		const box = board.getBoundingClientRect();
+		held.put(
+			onDrawing({
+				x: (event.clientX - box.left) / box.width,
+				y: (event.clientY - box.top) / box.height
+			})
+		);
+		aim = null;
+		tell();
+		aimButton?.focus({ preventScroll: true });
+	}
 </script>
 
 <div class="board-frame">
-	{#if failed}
-		<div class="missing">
-			<p role="status">{m.floor_plan_failed()}</p>
-			<button type="button" class="secondary" onclick={retry}>{m.error_retry()}</button>
-		</div>
-	{:else}
-		<div class="view" bind:this={view}>
-			<div
-				class="board"
-				class:enlarged
-				style:--ratio={ratio ?? 1}
-				bind:this={board}
-				bind:clientWidth={boardPx}
-			>
-				{#key attempt}
-					<img
-						{src}
-						{alt}
-						draggable="false"
-						referrerpolicy="no-referrer"
-						{@attach shape}
-						onerror={() => (failed = true)}
-					/>
-				{/key}
-				{#if ratio && measuring}
-					<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-						<line
-							x1={line[0].x * 100}
-							y1={line[0].y * 100}
-							x2={line[1].x * 100}
-							y2={line[1].y * 100}
+	<div class="drawing" tabindex="-1" bind:this={frame}>
+		{@render head()}
+		{#if failed}
+			<div class="missing">
+				<p role="status">{m.floor_plan_failed()}</p>
+				<button type="button" class="secondary" bind:this={retryButton} onclick={retry}>
+					{m.error_retry()}
+				</button>
+			</div>
+		{:else}
+			<div class="view" bind:this={view}>
+				<div
+					class="board"
+					class:enlarged
+					style:--ratio={ratio ?? 1}
+					bind:this={board}
+					bind:clientWidth={boardPx}
+					{@attach releases}
+				>
+					{#if !ratio}<p class="loading" role="status">{m.floor_plan_loading()}</p>{/if}
+					{#key attempt}
+						<img
+							{src}
+							{alt}
+							draggable="false"
+							referrerpolicy="no-referrer"
+							{@attach shape}
+							onerror={missing}
 						/>
-					</svg>
-					{#each line as end, i (i)}
-						<button
-							type="button"
-							class="end"
-							style:left="{end.x * 100}%"
-							style:top="{end.y * 100}%"
-							aria-label={ends[i]}
-							aria-describedby="fit-line-keys"
-							onpointerdown={drag(
-								() => line[i],
-								(to) => (line[i] = to)
-							)}
-							onkeydown={(event) => {
-								const to = step(event, end, 0.002);
-								if (to) line[i] = to;
-							}}
-						></button>
-					{/each}
-				{:else if ratio && correcting}
-					{#each rooms as area, i (i)}
-						<button
-							type="button"
-							class="room"
-							class:selected={room === i}
-							style:left="{area.x1 * 100}%"
-							style:top="{area.y1 * 100}%"
-							style:width="{(area.x2 - area.x1) * 100}%"
-							style:height="{(area.y2 - area.y1) * 100}%"
-							aria-label={m.fit_room_label({ name: area.name, size: sizeOf(area) })}
-							aria-pressed={room === i}
-							aria-describedby="fit-line-keys"
-							onclick={() => (room = i)}
-							onpointerdown={(event) => {
-								room = i;
-								drag(
-									() => cornerOf(area, 0),
-									(to) => onroom?.(i, movedRoom(area, to))
-								)(event);
-							}}
-							onkeydown={(event) => {
-								const to = step(event, cornerOf(area, 0), 0.002);
-								if (!to) return;
-								room = i;
-								onroom?.(i, movedRoom(area, to));
-							}}
-						>
-							<span class="name">{area.name}</span>
-						</button>
-					{/each}
-					{#if chosenRoom && room !== null}
-						{@const [area, i] = [chosenRoom, room]}
-						{#each [0, 1] as const as corner (corner)}
-							{@const at = cornerOf(area, corner)}
+					{/key}
+					{#if ratio && measuring}
+						<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+							<line
+								x1={line[0].x * 100}
+								y1={line[0].y * 100}
+								x2={line[1].x * 100}
+								y2={line[1].y * 100}
+							/>
+						</svg>
+						{#each line as at, i (i)}
 							<button
 								type="button"
-								class="corner"
-								class:last={corner === 1}
+								class="end"
+								class:selected={end === i}
 								style:left="{at.x * 100}%"
 								style:top="{at.y * 100}%"
-								aria-label={corner === 0
-									? m.fit_room_corner_start({ name: area.name })
-									: m.fit_room_corner_end({ name: area.name })}
-								aria-describedby="fit-line-keys"
-								onpointerdown={drag(
-									() => cornerOf(area, corner),
-									(to) => onroom?.(i, resizedRoom(area, corner, to))
-								)}
+								aria-label={ends[i]}
+								aria-pressed={end === i}
+								aria-describedby="fit-keys"
+								onclick={() => (end = i as 0 | 1)}
+								onpointerdown={(event) => {
+									end = i as 0 | 1;
+									drag(
+										() => line[i],
+										(to) => (line[i] = to)
+									)(event);
+								}}
 								onkeydown={(event) => {
 									const to = step(event, at, 0.002);
-									if (to) onroom?.(i, resizedRoom(area, corner, to));
+									if (!to) return;
+									end = i as 0 | 1;
+									line[i] = to;
+									tell();
 								}}
 							></button>
 						{/each}
-					{/if}
-				{:else if ratio && drawingCm}
-					{#each rooms as area, i (i)}
-						{@const w = (area.x2 - area.x1) * boardPx}
-						<!-- The page lists the same rooms and sizes as text. -->
-						<div
-							class="room still"
-							aria-hidden="true"
-							style:left="{area.x1 * 100}%"
-							style:top="{area.y1 * 100}%"
-							style:width="{(area.x2 - area.x1) * 100}%"
-							style:height="{(area.y2 - area.y1) * 100}%"
-						>
-							{#if w >= 74 && ((area.y2 - area.y1) * boardPx) / ratio >= 30}
-								<span class="size">{sizeOf(area)}</span>
+					{:else if ratio && correcting}
+						{#each rooms as area, i (i)}
+							<button
+								type="button"
+								class="room"
+								class:selected={room === i}
+								style:left="{area.x1 * 100}%"
+								style:top="{area.y1 * 100}%"
+								style:width="{(area.x2 - area.x1) * 100}%"
+								style:height="{(area.y2 - area.y1) * 100}%"
+								aria-label={m.fit_room_label({ name: area.name, size: sizeOf(area) })}
+								aria-pressed={room === i}
+								aria-describedby="fit-keys"
+								onclick={() => pickRoom(i)}
+								onpointerdown={(event) => {
+									// A finger scrolls over the rooms until it has chosen one.
+									if (event.pointerType !== 'mouse' && room !== i) return;
+									pickRoom(i);
+									drag(
+										() => cornerOf(area, 0),
+										(to) => onroom?.(i, movedRoom(area, to))
+									)(event);
+								}}
+								onkeydown={(event) => {
+									const to = step(event, cornerOf(area, 0), 0.002);
+									if (!to) return;
+									pickRoom(i);
+									onroom?.(i, movedRoom(area, to));
+									tell();
+								}}
+							>
+								<!-- Only the chosen one: the others' names would cover the drawing's own. -->
+								{#if room === i && (area.x2 - area.x1) * boardPx >= 34 * text}
+									<span class="name">{area.name}<br />{sizeOf(area)}</span>
+								{/if}
+							</button>
+						{/each}
+						{#if chosenRoom && room !== null}
+							{@const [area, i] = [chosenRoom, room]}
+							{#each [0, 1] as const as corner (corner)}
+								{@const at = cornerOf(area, corner)}
+								<button
+									type="button"
+									class="corner"
+									class:selected={chosenCorner === corner}
+									style:left="{at.x * 100}%"
+									style:top="{at.y * 100}%"
+									style:--reach={cornerReach(at, corner)}
+									aria-label={corner === 0
+										? m.fit_room_corner_start({ name: area.name })
+										: m.fit_room_corner_end({ name: area.name })}
+									aria-pressed={chosenCorner === corner}
+									aria-describedby="fit-keys"
+									onclick={() => (grip = { room: i, corner })}
+									onpointerdown={(event) => {
+										grip = { room: i, corner };
+										drag(
+											() => cornerOf(area, corner),
+											(to) => onroom?.(i, resizedRoom(area, corner, to))
+										)(event);
+									}}
+									onkeydown={(event) => {
+										const to = step(event, at, 0.002);
+										if (!to) return;
+										grip = { room: i, corner };
+										onroom?.(i, resizedRoom(area, corner, to));
+										tell();
+									}}
+								></button>
+							{/each}
+						{/if}
+					{:else if ratio && drawingCm}
+						{#each showRooms ? rooms : [] as area, i (i)}
+							{@const w = (area.x2 - area.x1) * boardPx}
+							<!-- The page lists the same rooms and sizes as text. -->
+							<div
+								class="room still"
+								aria-hidden="true"
+								style:left="{area.x1 * 100}%"
+								style:top="{area.y1 * 100}%"
+								style:width="{(area.x2 - area.x1) * 100}%"
+								style:height="{(area.y2 - area.y1) * 100}%"
+							>
+								{#if w >= 74 * text && ((area.y2 - area.y1) * boardPx) / ratio >= 30 * text}
+									<span class="size">{sizeOf(area)}</span>
+								{/if}
+							</div>
+						{/each}
+						{#if standing && chosenPiece}
+							{@const { area, half, gaps } = standing}
+							{@const { x, y } = chosenPiece.place}
+							<svg class="gaps" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+								{#each [[gaps.left, area.x1, y, x - half.x, y], [gaps.right, x + half.x, y, area.x2, y], [gaps.up, x, area.y1, x, y - half.y], [gaps.down, x, y + half.y, x, area.y2]] as [gap, x1, y1, x2, y2], i (i)}
+									{#if gap > 0}
+										<line x1={x1 * 100} y1={y1 * 100} x2={x2 * 100} y2={y2 * 100} />
+									{/if}
+								{/each}
+							</svg>
+						{/if}
+						{#each pieces as { piece, place } (piece.id)}
+							{@const w = piece.width_cm * px}
+							{@const d = piece.depth_cm * px}
+							{@const upright = place.turn % 180 > 45 && place.turn % 180 < 135}
+							{@const named =
+								(upright ? d : w) >= nameWidth(piece.name) && (upright ? w : d) >= 16 * text}
+							<button
+								type="button"
+								class="piece"
+								class:selected={selected === piece.id}
+								data-piece={piece.id}
+								style:left="{place.x * 100}%"
+								style:top="{place.y * 100}%"
+								style:width="{w}px"
+								style:height="{d}px"
+								style:--turn="{place.turn}deg"
+								style:--reach-x="{Math.min(0, (w - TOUCH_PX) / 2)}px"
+								style:--reach-y="{Math.min(0, (d - TOUCH_PX) / 2)}px"
+								aria-label={m.fit_piece_label({
+									name: piece.name,
+									width: piece.width_cm,
+									depth: piece.depth_cm
+								})}
+								aria-pressed={selected === piece.id}
+								aria-describedby="fit-keys"
+								onclick={() => (selected = piece.id)}
+								onpointerdown={(event) => {
+									selected = piece.id;
+									drag(
+										() => place,
+										(to, done) => onmove(piece.id, { ...to, turn: place.turn }, done)
+									)(event);
+								}}
+								onkeydown={(event) => pieceKey(event, piece.id, place)}
+							>
+								{#if named}<span>{piece.name}</span>{/if}
+							</button>
+							{#if !named}
+								{@const down = reach(piece, place.turn, drawingCm, ratio).y}
+								{@const above = place.y + down > 0.9}
+								<!-- Too small to hold its name, which stands beside it. -->
+								<span
+									class="beside"
+									class:above
+									class:from-left={place.x < 0.25}
+									class:from-right={place.x > 0.75}
+									style:left="{place.x * 100}%"
+									style:top="{(place.y + (above ? -down : down)) * 100}%"
+									aria-hidden="true"
+								>
+									{piece.name}
+								</span>
 							{/if}
-						</div>
-					{/each}
-					{#each pieces as { piece, place } (piece.id)}
-						{@const w = piece.width_cm * px}
-						{@const d = piece.depth_cm * px}
-						{@const upright = place.turn % 180 > 45 && place.turn % 180 < 135}
+						{/each}
+					{/if}
+					{#if aiming}
+						<!-- Only for a tap: with a keyboard the arrows do the same. -->
+						<button type="button" class="target" tabindex="-1" aria-hidden="true" onclick={putAt}
+						></button>
+					{/if}
+				</div>
+			</div>
+			{#if ratio}
+				<button type="button" class="link tap" aria-pressed={enlarged} onclick={enlarge}>
+					{enlarged ? m.fit_smaller() : m.fit_larger()}
+				</button>
+			{/if}
+		{/if}
+	</div>
+	<div class="tools">
+		{#if ratio && held && !settled}
+			<div
+				class="move"
+				bind:this={moveBox}
+				role="group"
+				aria-label={m.fit_move({ name: held.name })}
+			>
+				{#if held.caption}
+					<p>{m.fit_move({ name: held.caption })}</p>
+				{:else}
+					<p>{held.name} <span class="muted size-of">{held.size}</span></p>
+				{/if}
+				<div class="ways">
+					{#each WAYS as { way, label, turn } (turn)}
 						<button
 							type="button"
-							class="piece"
-							class:selected={selected === piece.id}
-							style:left="{place.x * 100}%"
-							style:top="{place.y * 100}%"
-							style:width="{w}px"
-							style:height="{d}px"
-							style:--turn="{place.turn}deg"
-							style:--reach-x="{Math.min(0, (w - TOUCH_PX) / 2)}px"
-							style:--reach-y="{Math.min(0, (d - TOUCH_PX) / 2)}px"
-							aria-label={m.fit_piece_label({
-								name: piece.name,
-								width: piece.width_cm,
-								depth: piece.depth_cm
-							})}
-							aria-pressed={selected === piece.id}
-							aria-describedby="fit-piece-keys"
-							onclick={() => (selected = piece.id)}
+							class="secondary way"
+							aria-label={label}
 							onpointerdown={(event) => {
-								selected = piece.id;
-								drag(
-									() => place,
-									(to, done) => onmove(piece.id, { ...to, turn: place.turn }, done)
-								)(event);
+								if (event.button === 0) hold(way);
 							}}
-							onkeydown={(event) => pieceKey(event, piece.id, place)}
+							onpointerup={letGo}
+							onpointerleave={letGo}
+							onpointercancel={letGo}
+							oncontextmenu={(event) => event.preventDefault()}
+							onclick={(event) => {
+								// A press on a key has no hold before it.
+								if (!repeated || event.detail === 0) nudge(way);
+								repeated = false;
+							}}
 						>
-							{#if (upright ? d : w) >= 34 && (upright ? w : d) >= 14}
-								<span style:max-width="{upright ? d : w}px">{piece.name}</span>
-							{/if}
+							<svg viewBox="0 0 24 24" aria-hidden="true" style:transform="rotate({turn}deg)">
+								<path d="M4 12h15M13 6l6 6-6 6" />
+							</svg>
 						</button>
 					{/each}
-				{/if}
+					<button
+						type="button"
+						class="secondary"
+						aria-pressed={aiming}
+						bind:this={aimButton}
+						onclick={() => (aim = aiming ? null : (held?.key ?? null))}
+					>
+						{m.fit_aim()}
+					</button>
+				</div>
+				<p class="hint" role="status">{aiming ? m.fit_aim_how({ name: held.name }) : ''}</p>
 			</div>
-		</div>
-		{#if ratio}
-			<button type="button" class="link tap" aria-pressed={enlarged} onclick={enlarge}>
-				{enlarged ? m.fit_smaller() : m.fit_larger()}
-			</button>
+			{#if gapText}<p class="gap-text">{gapText}</p>{/if}
 		{/if}
-	{/if}
-	<p id="fit-line-keys" hidden>{m.fit_line_keys()}</p>
-	<p id="fit-piece-keys" hidden>{m.fit_piece_keys()}</p>
+		{#if ratio && !settled && (measuring || correcting || pieces.length > 0)}
+			<!-- Seen where there is a mouse, and so most likely a keyboard. -->
+			<p class="keys muted" id="fit-keys">
+				{measuring || correcting ? m.fit_line_keys() : m.fit_piece_keys()}
+			</p>
+		{/if}
+		{@render tools()}
+	</div>
+	<p class="visually-hidden" role="status">{said}</p>
 </div>
 
 <style>
+	/* The drawing is never so high that what moves things on it is out of sight. */
+	.board-frame {
+		--high: max(13rem, 48svh);
+		display: grid;
+		gap: 0.75rem;
+	}
+
+	.drawing,
+	.tools {
+		display: grid;
+		gap: 0.75rem;
+		align-content: start;
+		min-width: 0;
+	}
+
+	.drawing:focus {
+		outline: none;
+	}
+
+	.board-frame :global(:is(p, h2, h3)) {
+		margin: 0;
+	}
+
+	@media (min-width: 64rem) {
+		.board-frame {
+			--high: max(13rem, 60svh);
+			grid-template-columns: minmax(0, 1fr) 23rem;
+			gap: 1.5rem;
+			align-items: start;
+		}
+
+		/* Stays while the furniture beside it is scrolled. */
+		.drawing {
+			position: sticky;
+			top: calc(var(--app-tabs-height) + 0.75rem);
+		}
+	}
+
+	.keys {
+		display: none;
+		font-size: 0.875rem;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.keys {
+			display: block;
+		}
+	}
+
+	.loading {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		color: var(--color-shell);
+	}
+
 	.view {
 		overflow: auto;
-		max-height: 75svh;
+		max-height: calc(var(--high) + 2px);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius);
 		background: var(--color-drawing);
@@ -358,7 +850,7 @@
 
 	/* The whole drawing fits in the view, whatever its shape. */
 	.board {
-		--fits: min(100%, 74svh * var(--ratio));
+		--fits: min(100%, var(--high) * var(--ratio));
 		position: relative;
 		width: var(--fits);
 		margin-inline: auto;
@@ -378,7 +870,7 @@
 		-webkit-touch-callout: none;
 	}
 
-	svg {
+	.board svg {
 		position: absolute;
 		inset: 0;
 		width: 100%;
@@ -386,11 +878,15 @@
 		pointer-events: none;
 	}
 
-	/* On the drawing's own white in every scheme, so its colours do not follow dark mode. */
 	line {
-		stroke: #b3261e;
+		stroke: var(--color-drawing-line);
 		stroke-width: 2px;
 		vector-effect: non-scaling-stroke;
+	}
+
+	.gaps line {
+		stroke: var(--color-drawing-room);
+		stroke-width: 1.5px;
 	}
 
 	.end,
@@ -411,10 +907,19 @@
 	.end {
 		width: 2.75rem;
 		height: 2.75rem;
-		border: 2px solid #b3261e;
+		border: 2px solid var(--color-drawing-line);
 		border-radius: 50%;
-		background: radial-gradient(circle, #b3261e 0 2px, rgb(179 38 30 / 0.1) 2.5px);
+		background: radial-gradient(
+			circle,
+			var(--color-drawing-line) 0 2px,
+			color-mix(in srgb, var(--color-drawing-line) 10%, transparent) 2.5px
+		);
 		transform: translate(-50%, -50%);
+	}
+
+	/* The end that the arrows move. */
+	.end.selected {
+		border-width: 4px;
 	}
 
 	.room {
@@ -423,24 +928,30 @@
 		place-items: center;
 		min-height: 0;
 		padding: 0;
-		border: 2px solid #1a5fb4;
+		border: 2px solid var(--color-drawing-room);
 		border-radius: 0;
-		background: rgb(26 95 180 / 0.08);
-		color: #123f78;
-		touch-action: none;
+		background: color-mix(in srgb, var(--color-drawing-room) 8%, transparent);
+		color: var(--color-drawing-room-text);
 		cursor: grab;
 	}
 
 	.room.still {
 		align-items: end;
-		border: 1px dashed #1a5fb4;
+		border: 1px dashed var(--color-drawing-room);
 		background: none;
 		pointer-events: none;
 	}
 
 	.room.selected {
 		z-index: 1;
-		background: rgb(26 95 180 / 0.22);
+		background: color-mix(in srgb, var(--color-drawing-room) 22%, transparent);
+		/* Until it is chosen, a finger on a room scrolls the page. */
+		touch-action: none;
+	}
+
+	.room .name {
+		place-self: start;
+		text-align: left;
 	}
 
 	.name,
@@ -448,7 +959,7 @@
 		overflow: hidden;
 		max-width: 100%;
 		padding: 1px 3px;
-		background: rgb(255 255 255 / 0.85);
+		background: color-mix(in srgb, var(--color-drawing) 85%, transparent);
 		font-size: 0.75rem;
 		letter-spacing: 0;
 		line-height: 1.15;
@@ -466,30 +977,33 @@
 		height: 1rem;
 		min-height: 0;
 		padding: 0;
-		border: 2px solid #fff;
+		border: 2px solid var(--color-drawing);
 		border-radius: 50%;
-		background: #1a5fb4;
-		outline: 1px solid #1a5fb4;
+		background: var(--color-drawing-room);
+		outline: 1px solid var(--color-drawing-room);
 		transform: translate(-50%, -50%);
 		touch-action: none;
 		cursor: nwse-resize;
 	}
 
+	/* The corner that the arrows move. */
+	.corner.selected {
+		width: 1.5rem;
+		height: 1.5rem;
+	}
+
 	.corner::before {
 		content: '';
 		position: absolute;
-		inset: -1.5rem -0.4rem -0.4rem -1.5rem;
-	}
-
-	.corner.last::before {
-		inset: -0.4rem -1.5rem -1.5rem -0.4rem;
+		inset: var(--reach);
 	}
 
 	.piece {
 		display: grid;
 		place-items: center;
 		border: 2px solid var(--color-shell);
-		border-radius: 2px;
+		/* Square, as its corners are drawn to scale. */
+		border-radius: 0;
 		/* Thin enough to see a wall or a door that it stands on. */
 		background: color-mix(in srgb, var(--color-shell) 40%, transparent);
 		color: var(--color-shell-text);
@@ -508,11 +1022,20 @@
 		background: color-mix(in srgb, var(--color-light) 45%, transparent);
 	}
 
+	/* A dark line around the amber one, which is too light to show on white. */
+	.piece.selected::after {
+		content: '';
+		position: absolute;
+		inset: -7px;
+		border: 2px solid var(--color-shell);
+		pointer-events: none;
+	}
+
 	.piece:focus-visible,
 	.room:focus-visible,
 	.corner:focus-visible,
 	.end:focus-visible {
-		outline: 3px solid #1a5fb4;
+		outline: 3px solid var(--color-drawing-room);
 		outline-offset: 3px;
 	}
 
@@ -520,7 +1043,7 @@
 		position: relative;
 		overflow: hidden;
 		padding: 1px 3px;
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--color-shell);
 		font-size: 0.75rem;
 		letter-spacing: 0.02em;
@@ -532,8 +1055,99 @@
 		pointer-events: none;
 	}
 
-	.link {
-		margin: 0;
+	.beside {
+		position: absolute;
+		z-index: 1;
+		overflow: hidden;
+		max-width: 8rem;
+		padding: 0 3px;
+		background: color-mix(in srgb, var(--color-drawing) 85%, transparent);
+		color: var(--color-shell);
+		font-size: 0.75rem;
+		line-height: 1.2;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		transform: translate(var(--across, -50%), 4px);
+		pointer-events: none;
+	}
+
+	.beside.from-left {
+		--across: -0.5rem;
+	}
+
+	.beside.from-right {
+		--across: calc(-100% + 0.5rem);
+	}
+
+	.beside.above {
+		transform: translate(var(--across, -50%), calc(-100% - 4px));
+	}
+
+	/* A whole thumb's height of its own, not one that lies under the drawing. */
+	.drawing > .link.tap {
+		justify-self: start;
+		margin: -0.75rem 0;
+	}
+
+	/* Over everything on the drawing while the next tap says where. */
+	.target {
+		position: absolute;
+		z-index: 3;
+		inset: 0;
+		width: 100%;
+		min-height: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: crosshair;
+	}
+
+	.move {
+		display: grid;
+		gap: 0.35rem;
+	}
+
+	.move p {
+		font-weight: 700;
+	}
+
+	.move .hint,
+	.size-of {
+		font-weight: 400;
+	}
+
+	.move .hint:empty {
+		display: none;
+	}
+
+	.ways {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+
+	.ways [aria-pressed='true'] {
+		border-width: 2px;
+		background: color-mix(in srgb, var(--color-keyline) 15%, transparent);
+	}
+
+	.way {
+		display: grid;
+		place-items: center;
+		width: 2.75rem;
+		padding: 0;
+		touch-action: manipulation;
+		-webkit-user-select: none;
+		user-select: none;
+		-webkit-touch-callout: none;
+	}
+
+	.way svg {
+		width: 1.35rem;
+		height: 1.35rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
 	}
 
 	.missing {
@@ -542,7 +1156,9 @@
 		border-radius: var(--radius);
 	}
 
-	.missing p {
-		margin: 0 0 0.5rem;
+	.missing {
+		display: grid;
+		justify-items: start;
+		gap: 0.5rem;
 	}
 </style>

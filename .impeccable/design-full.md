@@ -18,6 +18,9 @@ colors:
   brick-error: '#b3261e'
   slip-tint: '#f8e4dc'
   window-light: '#f2b84b'
+  drawing-ground: '#ffffff'
+  drawing-room: '#1a5fb4'
+  drawing-room-text: '#123f78'
 typography:
   display:
     fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
@@ -268,6 +271,10 @@ The selected listing's compact key tag (no photo, posting dates or source badges
 
 Motion: switching layout only crossfades. Selecting a pin eases the map to it (300ms, decelerating); under `prefers-reduced-motion` the map jumps and the sheet does not slide.
 
+### Floor plan
+
+A floor plan lies on white in every scheme (`--color-drawing`), as some are black lines on nothing. What the app draws on it therefore keeps its colours in dark mode too: the measuring line is red (`--color-drawing-line`), rooms are blue (`--color-drawing-room`, their names `--color-drawing-room-text`). Furniture is the shell colour at 40%, so a wall shows through. Rooms and furniture have square corners, not the 3px radius, because they are drawn to scale. The chosen piece is lit in the light colour, with a 2px shell line around it, since amber alone does not show on white. Whatever is chosen is named under the drawing with four arrow buttons and "Flytta med ett tryck": nothing may need a drag. A piece too small for its name has it beside it. The drawing is at most about half the screen high (60% on a computer, where the tools stand to its right and the drawing stays while they scroll), so that what moves a thing is seen together with it.
+
 ### Signature: the front door
 
 Sign-in pages are a door on the shell ground: a frame (outline in shell text mixed 30% into the shell), a peephole, the app's name on a plate, and under the form a handle with a key tag beside a panel with a letterbox (pseudo-elements, keyline colour). When a sign-in link is sent, or a password sign-in succeeds, a door leaf (`.door-leaf`) swings open (rotateY to -95deg, 900ms) and the page behind is a room warmed by the light colour. The email link landing opens the same door while the session is set up.
@@ -315,6 +322,6 @@ Small, once, and only to acknowledge something or to show where you went. Arriva
 - **Don't** colour the score by value; it is always carbon.
 - **Don't** bring back travel cues (boarding passes, airline liveries); the metaphor is home.
 - **Don't** put a coloured side bar on a warning, card or coupon.
-- **Don't** use any radius other than 3px (the hole and peephole are circles).
+- **Don't** use any radius other than 3px (the hole and peephole are circles; things drawn to scale on a floor plan are square).
 - **Don't** use browser default markers or arrows for disclosure and select.
 - **Don't** tie the look to one town: no place names, local landmarks or regional palettes in the system.

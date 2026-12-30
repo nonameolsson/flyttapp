@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import {
 	drawingWidthCm,
+	alikeNames,
 	firstPlace,
+	gapsTo,
 	lengthInCm,
 	movedRoom,
+	newRoom,
 	onDrawing,
+	parseCount,
 	parseFurnitureForm,
 	parsePlaceChange,
 	parseRooms,
 	parseScaleForm,
 	resizedRoom,
+	roomAt,
 	roomCm,
-	turned
+	turned,
+	unlikelyWidth
 } from './furniture.ts';
 
 function form(fields: Record<string, string>): FormData {
@@ -90,10 +96,6 @@ describe('placing', () => {
 		expect(turned(0, -15)).toBe(345);
 	});
 
-	it('does not put new pieces on top of each other', () => {
-		expect(firstPlace(0)).not.toEqual(firstPlace(1));
-	});
-
 	const furniture = '11111111-1111-4111-8111-111111111111';
 
 	it('reads a move, and a piece taken away', () => {
@@ -157,5 +159,94 @@ describe('rooms', () => {
 		expect(resizedRoom(room, 1, { x: 0.8, y: 0.9 })).toMatchObject({ x1: 0.1, x2: 0.8, y2: 0.9 });
 		const small = resizedRoom(room, 0, { x: 1, y: 1 });
 		expect(parseRooms([small])).not.toBeNull();
+	});
+});
+
+describe('roomAt', () => {
+	const hall = { name: 'Hall', x1: 0, y1: 0, x2: 0.5, y2: 0.5 };
+	const closet = { name: 'Klädkammare', x1: 0.1, y1: 0.1, x2: 0.2, y2: 0.2 };
+
+	it('names the smallest room around a point', () => {
+		expect(roomAt({ x: 0.15, y: 0.15 }, [hall, closet])).toBe(closet);
+		expect(roomAt({ x: 0.15, y: 0.15 }, [closet, hall])).toBe(closet);
+		expect(roomAt({ x: 0.4, y: 0.4 }, [closet, hall])).toBe(hall);
+	});
+
+	it('is null outside every room', () => {
+		expect(roomAt({ x: 0.9, y: 0.9 }, [hall, closet])).toBeNull();
+	});
+});
+
+describe('new furniture and rooms', () => {
+	const bed = { width_cm: 180, depth_cm: 200 };
+	const small = { name: 'Bad', x1: 0, y1: 0, x2: 0.2, y2: 0.2 };
+	const large = { name: 'Vardagsrum', x1: 0.5, y1: 0, x2: 1, y2: 1 };
+
+	it('starts in the middle of the largest room', () => {
+		expect(firstPlace(bed, [], [small, large], 1000, 1)).toEqual({ x: 0.75, y: 0.5, turn: 0 });
+	});
+
+	it('does not put a piece on another one', () => {
+		const first = { piece: bed, place: firstPlace(bed, [], [large], 1000, 1) };
+		const { x, y } = firstPlace(bed, [first], [large], 1000, 1);
+		expect(Math.abs(x - 0.75) >= 0.18 || Math.abs(y - 0.5) >= 0.2).toBe(true);
+	});
+
+	it('still finds a place without rooms, or when nothing is free', () => {
+		expect(firstPlace(bed, [], [], 1000, 1)).toEqual({ x: 0.5, y: 0.5, turn: 0 });
+		expect(firstPlace({ width_cm: 600, depth_cm: 600 }, [], [], 500, 1).turn).toBe(0);
+	});
+
+	it('puts a new room beside the others', () => {
+		const first = newRoom('Rum', []);
+		const second = newRoom('Rum', [first]);
+		expect(
+			second.x1 >= first.x2 ||
+				second.x2 <= first.x1 ||
+				second.y1 >= first.y2 ||
+				second.y2 <= first.y1
+		).toBe(true);
+		expect(second.x2 - second.x1).toBeCloseTo(0.2);
+	});
+
+	it('measures to the sides of the room, turned or not', () => {
+		const at = { x: 0.75, y: 0.5 };
+		expect(gapsTo(large, bed, { ...at, turn: 0 }, 1000, 1)).toEqual({
+			left: 160,
+			right: 160,
+			up: 400,
+			down: 400
+		});
+		expect(gapsTo(large, bed, { ...at, turn: 90 }, 1000, 1)).toEqual({
+			left: 150,
+			right: 150,
+			up: 410,
+			down: 410
+		});
+		expect(gapsTo(large, bed, { x: 0.55, y: 0.5, turn: 0 }, 1000, 1).left).toBe(-40);
+		// Twice as wide as high: half as many centimetres down.
+		expect(gapsTo(large, bed, { ...at, turn: 0 }, 1000, 2).up).toBe(150);
+	});
+
+	it('reads how many, and numbers them', () => {
+		expect([
+			parseCount(''),
+			parseCount(' 4 '),
+			parseCount('0'),
+			parseCount('13'),
+			parseCount('fyra')
+		]).toEqual([1, 4, null, null, null]);
+		expect(alikeNames('Stol', 1)).toEqual(['Stol']);
+		expect(alikeNames('Stol', 2)).toEqual(['Stol 1', 'Stol 2']);
+		expect(alikeNames('x'.repeat(40), 12).every((name) => name.length <= 40)).toBe(true);
+	});
+
+	it('warns about a scale that does not suit the home', () => {
+		expect(unlikelyWidth(875, 1.1, 74)).toBeNull();
+		expect(unlikelyWidth(8750, 1.1, 74)).toBe('large');
+		expect(unlikelyWidth(3000, 1.1, 40)).toBe('large');
+		expect(unlikelyWidth(400, 1.1, 74)).toBe('small');
+		expect(unlikelyWidth(400, 1.1, null)).toBeNull();
+		expect(unlikelyWidth(100, 1.1, null)).toBe('small');
 	});
 });
