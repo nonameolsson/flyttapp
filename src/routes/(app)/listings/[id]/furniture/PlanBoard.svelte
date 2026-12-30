@@ -82,6 +82,8 @@
 	let view = $state<HTMLElement>();
 	let boardPx = $state(0);
 	let enlarged = $state(false);
+	/** How many times larger than usual an enlarged drawing is. */
+	let zoom = $state(2);
 	let frame = $state<HTMLElement>();
 	let retryButton = $state<HTMLButtonElement>();
 	let attempt = $state(0);
@@ -129,15 +131,31 @@
 		retried = true;
 	}
 
-	/** Twice the size, around what is chosen, or else around the middle of what was seen. */
+	/**
+	 * Twice the size, or more when the home is a small part of the drawing, as on
+	 * a PDF's page. Around what is chosen, else the home, else what was seen.
+	 */
 	async function enlarge() {
 		if (!view) return;
 		const seen = {
 			x: (view.scrollLeft + view.clientWidth / 2) / view.scrollWidth,
 			y: (view.scrollTop + view.clientHeight / 2) / view.scrollHeight
 		};
-		const { x, y } = settled ? seen : (held?.at ?? seen);
+		let around = settled ? seen : (held?.at ?? seen);
+		if (!enlarged) {
+			const [left, right] = [
+				Math.min(...rooms.map(({ x1 }) => x1)),
+				Math.max(...rooms.map(({ x2 }) => x2))
+			];
+			zoom = rooms.length > 0 ? Math.min(4, Math.max(2, 0.95 / (right - left))) : 2;
+			if (!held && rooms.length > 0) {
+				const top = Math.min(...rooms.map(({ y1 }) => y1));
+				const bottom = Math.max(...rooms.map(({ y2 }) => y2));
+				around = { x: (left + right) / 2, y: (top + bottom) / 2 };
+			}
+		}
 		enlarged = !enlarged;
+		const { x, y } = around;
 		await tick();
 		view.scrollLeft = x * view.scrollWidth - view.clientWidth / 2;
 		view.scrollTop = y * view.scrollHeight - view.clientHeight / 2;
@@ -508,6 +526,7 @@
 					class="board"
 					class:enlarged
 					style:--ratio={ratio ?? 1}
+					style:--zoom={zoom}
 					bind:this={board}
 					bind:clientWidth={boardPx}
 					{@attach releases}
@@ -865,7 +884,7 @@
 	}
 
 	.board.enlarged {
-		width: calc(var(--fits) * 2);
+		width: calc(var(--fits) * var(--zoom));
 	}
 
 	img {
@@ -875,6 +894,11 @@
 		-webkit-user-select: none;
 		user-select: none;
 		-webkit-touch-callout: none;
+	}
+
+	/* Its shape is not known yet, so it would show squeezed. */
+	.loading ~ img {
+		visibility: hidden;
 	}
 
 	.board svg {

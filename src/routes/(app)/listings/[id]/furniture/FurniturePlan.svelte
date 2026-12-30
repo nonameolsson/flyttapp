@@ -31,7 +31,17 @@
 	import type { PageProps } from './$types';
 
 	/** One floor plan with its scale and furniture; a new instance per plan. */
-	let { data, form, plan }: Pick<PageProps, 'data' | 'form'> & { plan: string } = $props();
+	let {
+		data,
+		form,
+		plan,
+		picture
+	}: Pick<PageProps, 'data' | 'form'> & {
+		/** Its address in the ad, which everything about it is saved under. */
+		plan: string;
+		/** Where the drawing is shown from. */
+		picture: string;
+	} = $props();
 
 	/** What the keyboard's place moves to when the view it was in is replaced. */
 	let goal: 'scale' | 'measure' | 'rooms' | 'pieces' | 'choose' | null = null;
@@ -768,7 +778,7 @@
 <section class="card" aria-labelledby="work-title" bind:this={card}>
 	<PlanBoard
 		bind:this={board}
-		src={plan}
+		src={picture}
 		alt={m.floor_plan_title()}
 		bind:line
 		{measuring}

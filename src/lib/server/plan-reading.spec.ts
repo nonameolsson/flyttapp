@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { MockLanguageModelV4 } from 'ai/test';
+import { PDFDocument } from 'pdf-lib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // As in CI: no key, so nothing can reach the real API.
@@ -69,6 +70,16 @@ describe('readPlan', () => {
 		expect(read?.reading.scale).toEqual({ ax: 0.1, ay: 0.5, bx: 0.5, by: 0.5, length_cm: 500 });
 		expect(prompts[0]).toContain('192 × 192 pixels');
 		expect(prompts[0]).toContain('image/png');
+	});
+
+	it('sends a PDF as the picture that the page shows', async () => {
+		const { model, prompts } = mockModel(answer);
+		const document = await PDFDocument.create();
+		document.addPage([595, 842]);
+		const file = (await document.save()).slice().buffer;
+		await readPlan(url, { model, fetcher: () => Promise.resolve(new Response(file)) });
+		expect(prompts[0]).toContain('image/png');
+		expect(prompts[0]).toMatch(/The picture is \d+ × \d+ pixels/);
 	});
 
 	it('gives up on a page that is not a picture without asking', async () => {
