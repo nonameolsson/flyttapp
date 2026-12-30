@@ -623,7 +623,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   The furniture on a photo of a room is `RoomPhoto.svelte` and `RoomPhotoTools.svelte`, which share
   `RoomPhotos` (`room-photos.svelte.ts`): `src/lib/photo-camera.ts` works out the camera from the
   far wall's marked corners and the room's size (pure, tested), and `src/lib/photo-marks.ts` keeps
-  the marks in localStorage (`dropPhotoMarks()` at sign-out). `RoomFurniture.svelte` draws on the photo.
+  the marks in localStorage (`dropPhotoMarks()` at sign-out). `RoomFurniture.svelte` draws on the photo,
+  also large (`RoomPhotoLarge.svelte`). `RoomPhotos.step` is what is asked: the room and wall, then the rings, then
+  the furniture is shown. Never guess a room or wall for the member: a wrong one gives a believable picture.
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
   .ics) and display labels.

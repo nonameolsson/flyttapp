@@ -7,12 +7,14 @@
 		Mesh,
 		PerspectiveCamera,
 		PlaneGeometry,
+		Raycaster,
 		Scene,
 		ShadowMaterial,
+		Vector2,
 		WebGLRenderer,
-		type MeshLambertMaterial
+		type MeshLambertMaterial,
+		type Object3D
 	} from 'three';
-	import { m } from '#lib/paraglide/messages.js';
 	import { fovOf, wallOf } from '#lib/photo-camera.ts';
 	import { paint, pieceGroup } from '#lib/plan-scene.ts';
 	import type { RoomPhotos } from './room-photos.svelte.ts';
@@ -23,7 +25,7 @@
 	 */
 	let {
 		photos,
-		chosen,
+		chosen = $bindable(),
 		width,
 		height
 	}: {
@@ -34,7 +36,6 @@
 		height: number;
 	} = $props();
 
-	const seen = $derived(photos.standing.filter(({ shown }) => shown));
 	let canvas = $state<HTMLCanvasElement>();
 
 	const scene = new Scene();
@@ -87,7 +88,8 @@
 	// Drawn only when something has changed.
 	$effect(() => {
 		const { fit, shape, lost, standing, ground, side } = photos;
-		if (!paints || !canvas || !fit || !shape || !ground || lost || !width || !height) return;
+		if (!paints || !canvas || !fit || !shape || !ground || !side || lost || !width || !height)
+			return;
 		furniture.clear();
 		for (const { piece, x, z, turn } of standing) {
 			const group = pieceGroup(piece, piece.id === chosen ? paints.chosen : paints.piece);
@@ -111,11 +113,27 @@
 		});
 		return () => cancelAnimationFrame(frame);
 	});
+
+	/** The piece under the finger is chosen, and one tap beside them all lets go of it. */
+	const ray = new Raycaster();
+	function choose(event: MouseEvent) {
+		if (!canvas) return;
+		const box = canvas.getBoundingClientRect();
+		const at = new Vector2(
+			((event.clientX - box.left) / box.width) * 2 - 1,
+			1 - ((event.clientY - box.top) / box.height) * 2
+		);
+		ray.setFromCamera(at, camera);
+		const [hit] = ray.intersectObjects(furniture.children);
+		let node: Object3D | null = hit?.object ?? null;
+		while (node && node.parent !== furniture) node = node.parent;
+		const id = (node?.userData as { id?: string } | undefined)?.id ?? null;
+		chosen = id === chosen ? null : id;
+	}
 </script>
 
-<canvas bind:this={canvas} {@attach start}>
-	{m.fit_photo_seen({ names: seen.map(({ piece }) => piece.name).join(', ') })}
-</canvas>
+<!-- The names of the pieces, under the photo, are the same choice for the keyboard. -->
+<canvas bind:this={canvas} aria-hidden="true" onclick={choose} {@attach start}></canvas>
 
 <style>
 	canvas {
@@ -124,6 +142,5 @@
 		display: block;
 		width: 100%;
 		height: 100%;
-		pointer-events: none;
 	}
 </style>

@@ -16,3 +16,7 @@ Date: 2026-12-30. Status: ✅ Decided (the view, without AI), 🟡 Default (how 
   another way of marking.
 - The marks stay in the browser, so no table is needed while it is not known how
   much this is used. Each member marks a photo on their own device.
+- The room and the wall are asked for before the rings, with nothing chosen in
+  advance. The opposite wall has the same corners and ceiling height, so no
+  arithmetic finds that mistake: the page says which wall it counts with, and
+  switches with one tap.

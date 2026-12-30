@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Bredvid ritningen och 3D finns nu Foto, där era möbler ritas i rätt storlek på en bild av rummet.
 
-Välj ett eget foto från visningen eller ett ur annonsen och markera hörnen på väggen längst bort. Hela väggen behöver synas, från golv till tak. Möblerna får enkla former, och de ritas ovanpå det som redan står i rummet. Möblerna ritas på er egen enhet, utan AI.
+Välj ett eget foto från visningen eller ett ur annonsen, svara på vilket rum och vilken vägg det visar och markera väggens fyra hörn, ett i taget. Hela väggen behöver synas, från golv till tak. Tryck på en möbel för att vrida den, eller på Förstora för att se bilden i stort. Möblerna får enkla former, och de ritas ovanpå det som redan står i rummet. Möblerna ritas på er egen enhet, utan AI.
 
 Spec: 7.21. Page: /.
 
