@@ -8,13 +8,16 @@
 		piece = null,
 		values = null,
 		errors = {},
-		submit
+		submit,
+		oncancel
 	}: {
 		piece?: Furniture | null;
 		/** What was typed when the form came back with errors. */
-		values?: { name: string; width: string; depth: string } | null;
+		values?: { name: string; width: string; depth: string; count: string } | null;
 		errors?: FurnitureErrors;
 		submit: SubmitFunction;
+		/** Closes the form without saving. */
+		oncancel?: () => void;
 	} = $props();
 
 	/** Usual sizes to start from; the member changes what differs. */
@@ -42,6 +45,9 @@
 	let width = $state(values?.width ?? piece?.width_cm.toString() ?? '');
 	// svelte-ignore state_referenced_locally
 	let depth = $state(values?.depth ?? piece?.depth_cm.toString() ?? '');
+
+	// svelte-ignore state_referenced_locally
+	let count = $state(values?.count || '1');
 
 	function startFrom(event: Event & { currentTarget: HTMLSelectElement }) {
 		const common = COMMON[Number(event.currentTarget.value)];
@@ -106,11 +112,34 @@
 				aria-describedby={errors.width || errors.depth ? `furniture-size-error-${key}` : undefined}
 			/>
 		</label>
+		{#if !piece}
+			<label>
+				{m.furniture_count()}
+				<input
+					name="count"
+					bind:value={count}
+					inputmode="numeric"
+					autocomplete="off"
+					aria-invalid={errors.count ? true : undefined}
+					aria-describedby={errors.count ? 'furniture-count-error' : undefined}
+				/>
+			</label>
+		{/if}
 	</div>
 	{#if errors.width || errors.depth}
 		<p class="error" role="alert" id="furniture-size-error-{key}">{m.furniture_size_error()}</p>
 	{/if}
-	<button type="submit">{piece ? m.furniture_save() : m.furniture_add()}</button>
+	{#if errors.count}
+		<p class="error" role="alert" id="furniture-count-error">
+			{m.furniture_count_error()}
+		</p>
+	{/if}
+	<div class="buttons">
+		<button type="submit">{piece ? m.furniture_save() : m.furniture_add()}</button>
+		{#if oncancel}
+			<button type="button" class="secondary" onclick={oncancel}>{m.fit_cancel()}</button>
+		{/if}
+	</div>
 </form>
 
 <style>
@@ -121,8 +150,14 @@
 
 	.sizes {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
 		gap: 0.75rem;
+	}
+
+	.buttons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem 0.75rem;
 	}
 
 	p {

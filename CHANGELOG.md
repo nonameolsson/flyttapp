@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-30 — Added — Se hur långt det är till väggarna
+
+Välj en möbel på ritningen, så visar Passar våra möbler? ungefär hur många centimeter det är till rummets väggar.
+
+Flera likadana möbler, till exempel fyra stolar, går att lägga till på en gång med Antal. Ritningen och knapparna syns nu samtidigt, på datorn bredvid varandra. Tar ni undan en möbel går det att ångra, och appen varnar om skalan inte verkar stämma med bostaden.
+
+Spec: 7.21. Page: /.
+
 ## 2026-12-30 — Fixed — Flytta möbler och rum utan att dra
 
 Nu går det att flytta möbler, rum och linjen på ritningen även utan att dra.

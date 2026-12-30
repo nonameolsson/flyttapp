@@ -3687,7 +3687,7 @@ main:has(.tag-slot.swiping) {
 		max-width: 70.5rem;
 	}
 
-	main:not(:has(.listings, .feed-views, .map-view, .listing-page, .compare)) > * {
+	main:not(:has(.listings, .feed-views, .map-view, .listing-page, .compare, .fit-page)) > * {
 		max-width: 44.5rem;
 	}
 

@@ -600,7 +600,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   forms. The page is `src/routes/(app)/listings/[id]/furniture/`: `PlanBoard.svelte`
   is the drawing with what is moved on it (something new to move goes in its `held`, so that
   the arrows, a tap and screen readers get it too), `place-sync.svelte.ts` sends each move
-  to `+server.ts` and tries again. A plan is known by its address in the ad.
+  to `+server.ts` and tries again, also after the page is left (`placeSync()` keeps one per
+  drawing). `FurniturePlan.svelte` has one board for all three steps (scale, rooms, furniture)
+  and passes it what stands above (`head`) and beside (`tools`). `gapsTo()` is how far a
+  piece is from its room's walls. A plan is known by its address in the ad.
   AI suggests the scale and rooms: `src/lib/plan-reading.ts` (prompt, picture sizes,
   checks) and `src/lib/server/plan-reading.ts`, asked once per plan by the page through
   `furniture/reading/+server.ts` (`claim_plan_reading()`, table `plan_reading`); a member's

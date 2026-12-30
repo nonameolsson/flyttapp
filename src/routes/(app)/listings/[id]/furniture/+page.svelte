@@ -17,7 +17,8 @@
 
 <p class="back"><a class="tap" href={listingUrl}>← {m.viewing_back()}</a></p>
 <h1>{m.fit_title()}</h1>
-<p class="home">{listingName(data.listing)}</p>
+<!-- `fit-page` lets the page use the whole width on a computer (src/app.css). -->
+<p class="home fit-page">{listingName(data.listing)}</p>
 
 {#if plan}
 	{#if data.plans.length > 1}

@@ -1,6 +1,12 @@
 import { error, fail } from '@sveltejs/kit';
 import { formText } from '#lib/form.ts';
-import { parseFurnitureForm, parseRooms, parseScaleForm } from '#lib/furniture.ts';
+import {
+	alikeNames,
+	parseCount,
+	parseFurnitureForm,
+	parseRooms,
+	parseScaleForm
+} from '#lib/furniture.ts';
 import { floorPlansOf } from '#lib/listings/floor-plans.ts';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { readingState } from '#lib/server/plan-reading.ts';
@@ -16,13 +22,17 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const [listing, furniture, scales, places, readings, rooms, ai] = await Promise.all([
 		locals.supabase
 			.from('listing')
-			.select('id, title, address, type, listing_source (floor_plans:raw_payload->floorPlans)')
+			.select(
+				'id, title, address, type, size_m2, listing_source (floor_plans:raw_payload->floorPlans)'
+			)
 			.eq('id', params.id)
 			.maybeSingle(),
 		locals.supabase
 			.from('furniture')
 			.select('id, name, width_cm, depth_cm')
 			.order('created_at')
+			// Several alike are added at the same moment.
+			.order('name')
 			.order('id'),
 		locals.supabase
 			.from('plan_scale')
@@ -76,7 +86,8 @@ function typedValues(form: FormData) {
 	return {
 		name: formText(form, 'name'),
 		width: formText(form, 'width'),
-		depth: formText(form, 'depth')
+		depth: formText(form, 'depth'),
+		count: formText(form, 'count')
 	};
 }
 
@@ -123,14 +134,15 @@ export const actions: Actions = {
 	add: async ({ request, locals }) => {
 		const form = await request.formData();
 		const parsed = parseFurnitureForm(form);
-		if (!parsed.ok) {
-			return fail(400, { id: 'new', errors: parsed.errors, values: typedValues(form) });
+		const count = parseCount(formText(form, 'count'));
+		if (!parsed.ok || !count) {
+			const errors = { ...(!parsed.ok && parsed.errors), ...(!count && { count: true as const }) };
+			return fail(400, { id: 'new', errors, values: typedValues(form) });
 		}
 		const { data, error: saveError } = await locals.supabase
 			.from('furniture')
-			.insert(parsed.value)
-			.select('id')
-			.single();
+			.insert(alikeNames(parsed.value.name, count).map((name) => ({ ...parsed.value, name })))
+			.select('id');
 		if (saveError) {
 			const full = saveError.message === 'too_much_furniture';
 			if (!full) console.error('Adding furniture failed', saveError.code, saveError.message);
@@ -140,7 +152,7 @@ export const actions: Actions = {
 				values: typedValues(form)
 			});
 		}
-		return { added: { id: data.id, name: parsed.value.name } };
+		return { added: { ids: data.map(({ id }) => id), name: parsed.value.name } };
 	},
 
 	save: async ({ request, locals }) => {
