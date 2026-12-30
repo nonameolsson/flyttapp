@@ -3,9 +3,9 @@ import { decimalNumber } from '#lib/typed-number.ts';
 
 /**
  * "Does our furniture fit?" (spec 7.21): the household's furniture drawn to
- * scale on a home's floor plan. The app does not read the drawing: a member
- * draws a line along something they know the length of, and everything else
- * follows from it. Positions are shares of the drawing's width and height.
+ * scale on a home's floor plan. A member draws a line along something they know
+ * the length of, or accepts the one AI found (plan-reading.ts), and everything
+ * else follows from it. Positions are shares of the drawing's width and height.
  */
 
 export type Furniture = { id: string; name: string; width_cm: number; depth_cm: number };
@@ -23,6 +23,14 @@ export type PlanScale = {
 
 /** The middle of a piece, and its turn in degrees clockwise. */
 export type Place = Point & { turn: number };
+
+/** A room as an upright rectangle inside its walls. */
+export type Room = { name: string; x1: number; y1: number; x2: number; y2: number };
+
+export const MAX_ROOMS = 40;
+export const MAX_ROOM_NAME = 40;
+/** The least a room's side may be, as a share of the drawing. */
+export const MIN_ROOM = 0.01;
 
 export const MAX_FURNITURE = 60;
 export const MAX_FURNITURE_NAME = 40;
@@ -100,6 +108,57 @@ const clamp = (value: number) => Math.min(1, Math.max(0, value));
 export function onDrawing({ x, y }: Point): Point {
 	const rounded = (value: number) => Math.round(clamp(value) * 1e4) / 1e4;
 	return { x: rounded(x), y: rounded(y) };
+}
+
+/** A room with its corners in order, or null when it is too small to be one. */
+export function tidyRoom({ name, ...room }: Room): Room | null {
+	const [a, b] = [
+		onDrawing({ x: Math.min(room.x1, room.x2), y: Math.min(room.y1, room.y2) }),
+		onDrawing({ x: Math.max(room.x1, room.x2), y: Math.max(room.y1, room.y2) })
+	];
+	if (b.x - a.x < MIN_ROOM || b.y - a.y < MIN_ROOM) return null;
+	return { name, x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+}
+
+/** Rooms as they are sent and kept; null when any of them is not a room. */
+export function parseRooms(value: unknown): Room[] | null {
+	if (!Array.isArray(value) || value.length > MAX_ROOMS) return null;
+	const rooms: Room[] = [];
+	for (const item of value as unknown[]) {
+		if (typeof item !== 'object' || item === null) return null;
+		const { name, x1, y1, x2, y2 } = item as Record<string, unknown>;
+		if (typeof name !== 'string' || name.trim().length > MAX_ROOM_NAME || !name.trim()) return null;
+		if (!isShare(x1) || !isShare(y1) || !isShare(x2) || !isShare(y2)) return null;
+		const room = tidyRoom({ name: name.trim(), x1, y1, x2, y2 });
+		if (!room) return null;
+		rooms.push(room);
+	}
+	return rooms;
+}
+
+/** The whole room somewhere else, as large as before and still on the drawing. */
+export function movedRoom(room: Room, to: Point): Room {
+	const [w, h] = [room.x2 - room.x1, room.y2 - room.y1];
+	const a = onDrawing({ x: Math.min(to.x, 1 - w), y: Math.min(to.y, 1 - h) });
+	const b = onDrawing({ x: a.x + w, y: a.y + h });
+	return { name: room.name, x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+}
+
+/** The room with its top left (0) or bottom right (1) corner somewhere else, never turned inside out. */
+export function resizedRoom(room: Room, corner: 0 | 1, to: Point): Room {
+	const { x, y } = onDrawing(to);
+	const least = MIN_ROOM * 2;
+	return corner === 0
+		? { ...room, x1: Math.min(x, room.x2 - least), y1: Math.min(y, room.y2 - least) }
+		: { ...room, x2: Math.max(x, room.x1 + least), y2: Math.max(y, room.y1 + least) };
+}
+
+/** A room's width and depth in reality, by how wide the whole drawing is. */
+export function roomCm(room: Room, drawingCm: number, ratio: number) {
+	return {
+		width: (room.x2 - room.x1) * drawingCm,
+		depth: ((room.y2 - room.y1) * drawingCm) / ratio
+	};
 }
 
 /** A turn of so many degrees more, from 0 to 359. */

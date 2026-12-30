@@ -3,10 +3,14 @@ import {
 	drawingWidthCm,
 	firstPlace,
 	lengthInCm,
+	movedRoom,
 	onDrawing,
 	parseFurnitureForm,
 	parsePlaceChange,
+	parseRooms,
 	parseScaleForm,
+	resizedRoom,
+	roomCm,
 	turned
 } from './furniture.ts';
 
@@ -112,5 +116,46 @@ describe('placing', () => {
 		]) {
 			expect(parsePlaceChange(body)).toBeNull();
 		}
+	});
+});
+
+describe('rooms', () => {
+	const room = { name: 'Kök', x1: 0.1, y1: 0.2, x2: 0.4, y2: 0.6 };
+
+	it('takes a list of rooms and refuses what is not one', () => {
+		expect(parseRooms([{ ...room, name: ' Kök ' }])).toEqual([room]);
+		expect(parseRooms([])).toEqual([]);
+		for (const bad of [
+			null,
+			[1],
+			[{ ...room, name: '' }],
+			[{ ...room, x2: 1.1 }],
+			[{ ...room, x2: 0.1 }],
+			Array(41).fill(room)
+		])
+			expect(parseRooms(bad)).toBeNull();
+	});
+
+	it('measures a room on a drawing that is not square', () => {
+		// 10 m wide and, at twice as wide as high, 5 m high.
+		const { width, depth } = roomCm(room, 1000, 2);
+		expect(width).toBeCloseTo(300);
+		expect(depth).toBeCloseTo(200);
+	});
+
+	it('keeps the size when moved, also at the edge', () => {
+		expect(movedRoom(room, { x: 0.95, y: -1 })).toEqual({
+			name: 'Kök',
+			x1: 0.7,
+			y1: 0,
+			x2: 1,
+			y2: 0.4
+		});
+	});
+
+	it('is never turned inside out by a corner', () => {
+		expect(resizedRoom(room, 1, { x: 0.8, y: 0.9 })).toMatchObject({ x1: 0.1, x2: 0.8, y2: 0.9 });
+		const small = resizedRoom(room, 0, { x: 1, y: 1 });
+		expect(parseRooms([small])).not.toBeNull();
 	});
 });
