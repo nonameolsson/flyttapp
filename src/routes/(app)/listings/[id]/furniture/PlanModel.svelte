@@ -3,13 +3,10 @@
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion, Tween } from 'svelte/motion';
 	import {
-		BoxGeometry,
-		Color,
 		DirectionalLight,
 		Group,
 		HemisphereLight,
-		Mesh,
-		MeshLambertMaterial,
+		type MeshLambertMaterial,
 		PerspectiveCamera,
 		Raycaster,
 		Scene,
@@ -27,17 +24,17 @@
 		hides,
 		homeModel,
 		inRoom,
-		partsOf,
 		PITCH,
 		spotsBeside,
 		spotsIn,
 		standsAt,
 		type HomeView
 	} from '#lib/plan-model.ts';
+	import { box, paint, pieceGroup, UNIT } from '#lib/plan-scene.ts';
 
 	/**
 	 * The home in 3D with the household's furniture (spec 7.21), from above or from inside a
-	 * room. The only place three.js is imported, and it is loaded once a member asks for it.
+	 * room. It imports three.js, so it is loaded once a member asks for it.
 	 * The furniture is chosen by buttons laid over the picture, as on the drawing.
 	 */
 	let {
@@ -127,7 +124,6 @@
 		pieces: {}
 	});
 
-	const UNIT = new BoxGeometry(1, 1, 1);
 	const scene = new Scene();
 	const camera = new PerspectiveCamera(FOV_ABOVE, 1, 0.05, 200);
 	const building = new Group();
@@ -140,27 +136,11 @@
 		if (renderer) renderer.shadowMap.needsUpdate = true;
 	};
 
-	/** The colours are the same in every scheme, like the drawing's. */
-	const paint = (token: string) =>
-		new MeshLambertMaterial({
-			color: new Color(getComputedStyle(document.documentElement).getPropertyValue(token).trim())
-		});
 	let paints: Record<
 		'floor' | 'sill' | 'outside' | 'wall' | 'top' | 'piece' | 'chosen',
 		MeshLambertMaterial
 	>;
 
-	function box(
-		at: { x: number; up: number; z: number },
-		size: { width: number; height: number; depth: number },
-		material: MeshLambertMaterial | MeshLambertMaterial[]
-	) {
-		const mesh = new Mesh(UNIT, material);
-		mesh.scale.set(size.width, size.height, size.depth);
-		mesh.position.set(at.x, at.up + size.height / 2, at.z);
-		mesh.castShadow = mesh.receiveShadow = true;
-		return mesh;
-	}
 	type Ground = { x1: number; z1: number; x2: number; z2: number };
 	const standing = (
 		{ x1, x2, z1, z2 }: Ground,
@@ -252,14 +232,10 @@
 		furniture.clear();
 		reshade();
 		for (const { piece, place } of pieces) {
-			const group = new Group();
+			const group = pieceGroup(piece, selected === piece.id ? paints.chosen : paints.piece);
 			const { x, z } = standsAt(place, drawingCm, ratio);
 			group.position.set(x, 0, z);
 			group.rotation.y = (-place.turn * Math.PI) / 180;
-			group.userData = { id: piece.id, width: piece.width_cm / 100, depth: piece.depth_cm / 100 };
-			for (const part of partsOf(piece)) {
-				group.add(box(part, part, selected === piece.id ? paints.chosen : paints.piece));
-			}
 			furniture.add(group);
 		}
 	}

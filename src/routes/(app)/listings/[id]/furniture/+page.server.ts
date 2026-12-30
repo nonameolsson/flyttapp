@@ -19,37 +19,45 @@ import type { Actions, PageServerLoad } from './$types';
  * are saved by `+server.ts`, one at a time.
  */
 export const load: PageServerLoad = async ({ locals, params, url }) => {
-	const [listing, furniture, scales, places, readings, rooms, cleared, ai] = await Promise.all([
-		locals.supabase
-			.from('listing')
-			.select(
-				'id, title, address, type, size_m2, listing_source (floor_plans:raw_payload->floorPlans)'
-			)
-			.eq('id', params.id)
-			.maybeSingle(),
-		locals.supabase
-			.from('furniture')
-			.select('id, name, width_cm, depth_cm')
-			.order('created_at')
-			// Several alike are added at the same moment.
-			.order('name')
-			.order('id'),
-		locals.supabase
-			.from('plan_scale')
-			.select('plan_url, ax, ay, bx, by, length_cm')
-			.eq('listing_id', params.id),
-		locals.supabase
-			.from('furniture_place')
-			.select('plan_url, furniture_id, x, y, turn')
-			.eq('listing_id', params.id),
-		locals.supabase
-			.from('plan_reading')
-			.select('plan_url, reading, failed, attempts, updated_at')
-			.eq('listing_id', params.id),
-		locals.supabase.from('plan_rooms').select('plan_url, rooms').eq('listing_id', params.id),
-		locals.supabase.from('plan_cleared').select('plan_url, pieces').eq('listing_id', params.id),
-		aiEnabled() ? aiSwitchedOn(locals.supabase) : false
-	]);
+	const [listing, furniture, scales, places, readings, rooms, photos, cleared, ai] =
+		await Promise.all([
+			locals.supabase
+				.from('listing')
+				.select(
+					'id, title, address, type, size_m2, listing_source (floor_plans:raw_payload->floorPlans), listing_image (url, position)'
+				)
+				.eq('id', params.id)
+				.maybeSingle(),
+			locals.supabase
+				.from('furniture')
+				.select('id, name, width_cm, depth_cm')
+				.order('created_at')
+				// Several alike are added at the same moment.
+				.order('name')
+				.order('id'),
+			locals.supabase
+				.from('plan_scale')
+				.select('plan_url, ax, ay, bx, by, length_cm')
+				.eq('listing_id', params.id),
+			locals.supabase
+				.from('furniture_place')
+				.select('plan_url, furniture_id, x, y, turn')
+				.eq('listing_id', params.id),
+			locals.supabase
+				.from('plan_reading')
+				.select('plan_url, reading, failed, attempts, updated_at')
+				.eq('listing_id', params.id),
+			locals.supabase.from('plan_rooms').select('plan_url, rooms').eq('listing_id', params.id),
+			locals.supabase
+				.from('viewing_photo')
+				.select('id')
+				.eq('listing_id', params.id)
+				.not('uploaded_at', 'is', null)
+				.order('created_at')
+				.order('id'),
+			locals.supabase.from('plan_cleared').select('plan_url, pieces').eq('listing_id', params.id),
+			aiEnabled() ? aiSwitchedOn(locals.supabase) : false
+		]);
 	// An invalid id is not a server error.
 	if (listing.error?.code === '22P02') error(404, 'Not found');
 	const failed = listing.error ?? furniture.error ?? scales.error ?? places.error ?? rooms.error;
@@ -60,9 +68,11 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	// Only a suggestion: the page works without it.
 	if (cleared.error) console.error('Loading cleared furniture failed', cleared.error.message);
 	if (readings.error) console.error('Loading floor plan readings failed', readings.error.message);
+	// The ad's photos are still there to choose from.
+	if (photos.error) console.error('Loading viewing photos failed', photos.error.message);
 	if (!listing.data) error(404, 'Not found');
 
-	const { listing_source, ...home } = listing.data;
+	const { listing_source, listing_image, ...home } = listing.data;
 	const plans = floorPlansOf(home.id, listing_source);
 	const wanted = Number(url.searchParams.get('plan') ?? 1) - 1;
 	const open = plans[wanted] ? wanted : 0;
@@ -71,6 +81,11 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		listing: home,
 		plans,
 		open,
+		/** Photos that furniture can be drawn on: the household's own from a viewing, and the ad's. */
+		photos: {
+			own: (photos.data ?? []).map(({ id }) => id),
+			ad: listing_image.toSorted((a, b) => a.position - b.position).map(({ url }) => url)
+		},
 		furniture: furniture.data ?? [],
 		scale: scales.data?.find((scale) => scale.plan_url === plan) ?? null,
 		places: (places.data ?? []).filter((place) => place.plan_url === plan),

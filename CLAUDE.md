@@ -616,10 +616,16 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   boxes (`furniture` in the reading, null when read before it looked) or the member's own
   (`plan_cleared`), covered by `src/lib/plan-clear.ts` in `ClearedPlan.svelte`, which reads the
   drawing's colours from `plan-picture`, since another site's picture may not be read.
-  The home in 3D is `PlanModel.svelte`, the only
-  place three.js is imported (lazily, by `FurniturePlan.svelte`); where its walls, doors and
+  The home in 3D is `PlanModel.svelte`; it, `RoomFurniture.svelte` and `src/lib/plan-scene.ts` (the
+  furniture's shapes) are the only places three.js is imported (lazily, by `FurniturePlan.svelte` and `RoomPhoto.svelte`); where its walls, doors and
   furniture's shapes are is worked out in `src/lib/plan-model.ts` (rooms closer than 2 cm are open to each other). The model answers in pixels of the size it
   sees (`seenSize()`), and everything kept is in shares of the drawing.
+  The furniture on a photo of a room is `RoomPhoto.svelte` and `RoomPhotoTools.svelte`, which share
+  `RoomPhotos` (`room-photos.svelte.ts`): `src/lib/photo-camera.ts` works out the camera from the
+  far wall's marked corners and the room's size (pure, tested), and `src/lib/photo-marks.ts` keeps
+  the marks in localStorage (`dropPhotoMarks()` at sign-out). `RoomFurniture.svelte` draws on the photo,
+  also large (`RoomPhotoLarge.svelte`). `RoomPhotos.step` is what is asked: the room and wall, then the rings, then
+  the furniture is shown. Never guess a room or wall for the member: a wrong one gives a believable picture.
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
   .ics) and display labels.

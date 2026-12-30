@@ -3,12 +3,20 @@
 	import { listingName } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import FurniturePlan from './FurniturePlan.svelte';
-	import type { PageProps } from './$types';
+	import type { PageProps, Snapshot } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	const listingUrl = $derived(resolve('/(app)/listings/[id]', { id: data.listing.id }));
 	const plan = $derived(data.plans[data.open]);
+
+	type At = { plan: string; shows: 'drawing' | '3d' | 'photo'; photo: string | null };
+	let shown = $state<{ looksAt: () => At; lookAgain: (at: At) => void }>();
+	/** A page that is loaded again opens on the same view and photo. */
+	export const snapshot: Snapshot<At | undefined> = {
+		capture: () => shown?.looksAt(),
+		restore: (at) => at && shown?.lookAgain(at)
+	};
 </script>
 
 <svelte:head>
@@ -36,7 +44,7 @@
 		</nav>
 	{/if}
 	{#key plan.url}
-		<FurniturePlan {data} {form} plan={plan.url} picture={plan.picture} />
+		<FurniturePlan bind:this={shown} {data} {form} plan={plan.url} picture={plan.picture} />
 	{/key}
 {:else}
 	<section class="card">

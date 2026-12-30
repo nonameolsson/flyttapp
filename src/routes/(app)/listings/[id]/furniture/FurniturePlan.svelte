@@ -30,6 +30,9 @@
 	import FurnitureForm from './FurnitureForm.svelte';
 	import { placeSync } from './place-sync.svelte.ts';
 	import PlanBoard from './PlanBoard.svelte';
+	import RoomPhoto from './RoomPhoto.svelte';
+	import { RoomPhotos } from './room-photos.svelte.ts';
+	import RoomPhotoTools from './RoomPhotoTools.svelte';
 	import type { PageProps } from './$types';
 
 	/** One floor plan with its scale and furniture; a new instance per plan. */
@@ -320,12 +323,41 @@
 	);
 	onDestroy(() => sync.close());
 	let selected = $state<string | null>(null);
-	/** The home in 3D instead of the drawing (spec 7.21), once its rooms and scale are known. */
-	let wants3d = $state(false);
+	/** What is shown (spec 7.21): 3D and photos once the rooms and the scale are known. */
+	let shows = $state<'drawing' | '3d' | 'photo'>('drawing');
 	const has3d = $derived(
 		!measuring && !draft && !missing && drawingCm !== null && rooms.length > 0
 	);
-	const in3d = $derived(has3d && wants3d);
+	const in3d = $derived(has3d && shows === '3d');
+	const inPhoto = $derived(has3d && shows === 'photo');
+	const roomPhotos = new RoomPhotos({
+		listing: untrack(() => data.listing.id),
+		plan: untrack(() => plan),
+		picture: untrack(() => picture),
+		photos: () => data.photos,
+		rooms: () => rooms,
+		drawingCm: () => drawingCm,
+		ratio: () => ratio,
+		pieces: () => pieces
+	});
+	/** A photo is being marked, so the rest of the page is folded; nothing typed there is lost. */
+	const folding = $derived(
+		inPhoto &&
+			roomPhotos.photo !== null &&
+			!roomPhotos.unsupported &&
+			!roomPhotos.missing &&
+			roomPhotos.step !== 'shown'
+	);
+	let unfolded = $state(false);
+
+	/** What was looked at, for a page that is loaded again (`+page.svelte`). */
+	export const looksAt = () => ({ plan, shows, photo: roomPhotos.key });
+	export function lookAgain(at: ReturnType<typeof looksAt>) {
+		if (at.plan !== plan) return;
+		shows = at.shows;
+		if (at.shows === 'photo' && at.photo) roomPhotos.choose(at.photo);
+	}
+
 	/** Kept while the drawing is shown, so that a piece can be moved there and looked at again. */
 	let view = $state(firstView());
 	let solidHome = $state<{ visit: (to: number | null) => void }>();
@@ -340,7 +372,7 @@
 	});
 	let drawingButton = $state<HTMLButtonElement>();
 	function toDrawing() {
-		wants3d = false;
+		shows = 'drawing';
 		void tick().then(() => drawingButton?.focus({ preventScroll: true }));
 	}
 	const turnById = (id: string, by: number) => {
@@ -511,19 +543,30 @@
 				<button
 					type="button"
 					class="secondary shows"
-					aria-pressed={!wants3d}
+					aria-pressed={!in3d && !inPhoto}
 					bind:this={drawingButton}
-					onclick={() => (wants3d = false)}
+					onclick={() => (shows = 'drawing')}
 				>
 					{m.fit_3d_drawing()}
 				</button>
 				<button
 					type="button"
 					class="secondary shows"
-					aria-pressed={wants3d}
-					onclick={() => (wants3d = true)}
+					aria-pressed={in3d}
+					onclick={() => (shows = '3d')}
 				>
 					{m.fit_3d()}
+				</button>
+				<button
+					type="button"
+					class="secondary shows"
+					aria-pressed={inPhoto}
+					onclick={() => {
+						shows = 'photo';
+						selected = null;
+					}}
+				>
+					{m.fit_photo()}
 				</button>
 			</div>
 		{/if}
@@ -555,12 +598,16 @@
 	{/if}
 {/snippet}
 
+{#snippet photo()}
+	<RoomPhoto photos={roomPhotos} bind:chosen={selected} />
+{/snippet}
+
 {#snippet turns()}
 	{#if !measuring && !draft && !missing}
 		{#if chosen}
 			{@const { piece, place } = chosen}
 			<div class="buttons" role="group" aria-label={piece.name}>
-				{#if in3d}<strong class="named">{piece.name}</strong>{/if}
+				{#if in3d || inPhoto}<strong class="named">{piece.name}</strong>{/if}
 				<button type="button" class="secondary" onclick={() => turn(piece.id, place, 90)}>
 					{m.fit_turn()}
 				</button>
@@ -578,7 +625,7 @@
 					{m.fit_take_away()}
 				</button>
 			</div>
-		{:else if !in3d || !unsupported}
+		{:else if !inPhoto && (!in3d || !unsupported)}
 			<p class="muted" tabindex="-1" {@attach lands('pieces')}>
 				{pieces.length === 0
 					? m.fit_none_placed()
@@ -678,6 +725,7 @@
 					</button>
 				{/if}
 			</div>
+			{#if !data.scale}<p class="muted small">{m.fit_later_scale()}</p>{/if}
 		</form>
 	{:else if draft}
 		<form method="POST" action={marking ? '?/cleared' : '?/rooms'} use:enhance={saveRooms}>
@@ -729,6 +777,19 @@
 			</div>
 		</form>
 	{:else}
+		{#if inPhoto}
+			<RoomPhotoTools photos={roomPhotos} bind:chosen={selected} ondrawing={toDrawing} />
+		{/if}
+		{#if folding}
+			<button
+				type="button"
+				class="link tap"
+				aria-expanded={unfolded}
+				onclick={() => (unfolded = !unfolded)}
+			>
+				{unfolded ? m.fit_photo_rest_hide() : m.fit_photo_rest()}
+			</button>
+		{/if}
 		{#if in3d && !unsupported}
 			<label class="from">
 				{m.fit_3d_from()}
@@ -754,9 +815,9 @@
 		<p class="saving small" role="status">
 			{#if sync.failing}{m.fit_unsaved()}{/if}
 		</p>
-		<div class="rooms">
+		<div class="rooms" hidden={folding && !unfolded}>
 			{#if rooms.length > 0}
-				{#if !in3d}
+				{#if !in3d && !inPhoto}
 					<label class="switch">
 						<input type="checkbox" bind:checked={showRooms} />
 						{m.fit_rooms_show()}
@@ -783,6 +844,7 @@
 					<p class="muted">{m.fit_rooms_none()}</p>
 				{/if}
 			</div>
+			{#if rooms.length === 0}<p class="muted">{m.fit_later_rooms()}</p>{/if}
 			{#if rooms.length === 0 && data.ai && read.status === 'failed' && read.again}
 				<button type="button" class="link tap" onclick={askAgain}>
 					{m.fit_ai_again()}
@@ -799,7 +861,7 @@
 				</button>
 			{/if}
 		</div>
-		{#if !in3d}
+		{#if !in3d && !inPhoto}
 			<div class="rooms">
 				{#if drawn.length > 0}
 					<label class="switch">
@@ -826,13 +888,16 @@
 				{/if}
 			</div>
 		{/if}
-		<p class="muted small">
-			{m.fit_note()}
-			{#if pieces.some(({ piece }) => hasBack(piece.name))}{m.fit_back()}{/if}
-		</p>
+		{#if !inPhoto}
+			<p class="muted small">
+				{m.fit_note()}
+				{#if pieces.some(({ piece }) => hasBack(piece.name))}{m.fit_back()}{/if}
+			</p>
+		{/if}
 		<button
 			type="button"
 			class="link tap"
+			hidden={folding && !unfolded}
 			{@attach lands('scale')}
 			onclick={() => {
 				line = savedLine();
@@ -854,7 +919,11 @@
 
 {#snippet furniture()}
 	<!-- Not while the rooms are corrected: the drawing does not show furniture then. -->
-	<section class="furniture-part" aria-labelledby="furniture-title" hidden={draft !== null}>
+	<section
+		class="furniture-part"
+		aria-labelledby="furniture-title"
+		hidden={draft !== null || (folding && !unfolded)}
+	>
 		<h2 id="furniture-title" tabindex="-1" bind:this={furnitureTitle}>{m.furniture_title()}</h2>
 		{#if form && 'actionError' in form && form.actionError}
 			<p class="error" role="alert">{m.error_generic()}</p>
@@ -979,7 +1048,8 @@
 		onroom={(i: number, area: Room) => {
 			if (draft) draft[i] = area;
 		}}
-		model={in3d ? solid : undefined}
+		model={in3d ? solid : inPhoto ? photo : undefined}
+		still={inPhoto}
 		{head}
 		{turns}
 		{tools}
@@ -1130,6 +1200,8 @@
 		border-top: 1px dashed var(--color-keyline);
 	}
 
+	.rooms[hidden],
+	.link[hidden],
 	.furniture-part[hidden] {
 		display: none;
 	}
