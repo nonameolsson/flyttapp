@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Room } from '#lib/furniture.ts';
 import {
+	clearOf,
 	distanceTo,
 	eyeIn,
 	fovInside,
@@ -9,6 +10,7 @@ import {
 	homeModel,
 	kitchenUnits,
 	inRoom,
+	leavesOf,
 	partsOf,
 	spotsBeside,
 	spotsIn,
@@ -319,5 +321,75 @@ describe('kitchenUnits', () => {
 		['outdoors', [5, 1, 5.6, 3]]
 	] as const)('leaves out one that is %s', (_, [x1, y1, x2, y2]) => {
 		expect(unit(x1, y1, x2, y2)).toEqual([]);
+	});
+});
+
+describe('wardrobes', () => {
+	const home = (rooms: Room[], closets: Room[], doors: { x: number; y: number }[] = []) =>
+		homeModel(
+			rooms,
+			doors.map(({ x, y }) => ({ x: x / 10, y: y / 10 })),
+			1000,
+			1,
+			closets
+		)!;
+	const hall = room('Hall', 1, 1, 3, 6);
+	const bedroom = room('Sovrum', 3.8, 1, 8, 6);
+
+	it('stand between two rooms, open to their own and walled off from the other', () => {
+		const { wardrobes, extras, walls, ways } = home(
+			[hall, bedroom],
+			[room('Sovrum', 3.15, 1, 3.75, 4)]
+		);
+		expect(wardrobes).toHaveLength(1);
+		expect(wardrobes[0]).toMatchObject({ room: 1, front: 'x2' });
+		expect(wardrobes[0].x2).toBeCloseTo(3.8);
+		expect(at(walls, 3.1, 2)).toBe(true);
+		expect(at(walls, 3.78, 2)).toBe(false);
+		expect(at(extras, 3.5, 2)).toBe(true);
+		expect(ways).toEqual([]);
+	});
+
+	it('leave the way beside them to the door', () => {
+		const { ways, walls } = home(
+			[hall, bedroom],
+			[room('Sovrum', 3.15, 1, 3.75, 4)],
+			[{ x: 3.1, y: 5 }]
+		);
+		expect(ways.map(({ rooms }) => rooms)).toEqual([[0, 1]]);
+		expect(at(walls, 3.4, 5)).toBe(false);
+	});
+
+	it('are never what a door leads to', () => {
+		const closet = [room('Sovrum', 3.15, 1, 3.75, 4)];
+		const { doors } = home([hall, bedroom], closet, [{ x: 3.1, y: 3.7 }]);
+		expect(at(doors, 3.05, 3.7)).toBe(false);
+	});
+
+	it('fill a space two deep, each facing its own room', () => {
+		const { wardrobes, extras } = home(
+			[hall, room('Sovrum', 4.4, 1, 8, 6)],
+			[room('Hall', 3, 1, 3.65, 6), room('Sovrum', 3.7, 1, 4.4, 6)]
+		);
+		expect(wardrobes.map(({ room, front }) => [room, front])).toEqual([
+			[0, 'x1'],
+			[1, 'x2']
+		]);
+		for (const x of [3.3, 4]) expect(at(extras, x, 3)).toBe(true);
+	});
+
+	it('face the room they stand in, whatever its name is now', () => {
+		const { wardrobes, extras, floors } = home([bedroom], [room('Hall', 3.8, 1, 4.4, 4)]);
+		expect(wardrobes[0]).toMatchObject({ room: 0, front: 'x2' });
+		expect(extras).toEqual([]);
+		expect(clearOf(floors[0], wardrobes).x1).toBeCloseTo(4.4);
+	});
+
+	it('are left out when they are beside no room', () => {
+		expect(home([hall], [room('Hall', 8, 8, 9, 9)]).wardrobes).toEqual([]);
+	});
+
+	it('have doors half a metre wide', () => {
+		expect(leavesOf({ x1: 0, x2: 0.6, z1: 0, z2: 2, room: 0, front: 'x2' })).toHaveLength(3);
 	});
 });

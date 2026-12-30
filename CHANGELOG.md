@@ -10,6 +10,16 @@ När ni öppnar ett hem i 3D får golv, väggar och kök nu material och färger
 
 AI tittar på fotona och läser av till exempel ekgolv, vitt kakel och mörk bänkskiva. Färgerna är ungefärliga, och rum som inte syns på något foto är grå. Blir något fel väljer ni Rätta golv och väggar. Där finns färdiga färger, och ni kan låta två rum byta utseende om AI har blandat ihop dem. Era egna foton skickas inte till AI.
 
+Spec: 7.21. Page: /.
+
+## 2026-12-30 — Added — Garderoberna syns i 3D
+
+Inbyggda garderober står nu på sin plats när ni ser hemmet i 3D.
+
+AI läser av var garderoberna finns på ritningen och vilket rum de öppnas mot. Planlösningar som redan är lästa läses en gång till när ni öppnar sidan, och rum och skala som ni har sett ligger kvar. AI kan missa en garderob, så kontrollera på visningen.
+
+Spec: 7.21. Page: /.
+
 ## 2026-12-30 — Fixed — Rummen i 3D hänger ihop
 
 Hemmet i 3D har inte längre tomma glipor där det finns garderober eller en hall med hörn.

@@ -3886,13 +3886,8 @@
 	"signing_answer_unread": "warning signs not looked for",
 	"signing_answer_signs": [
 		{
-			"declarations": [
-				"input count",
-				"local countPlural = count: plural"
-			],
-			"selectors": [
-				"countPlural"
-			],
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
 			"match": {
 				"countPlural=one": "{count} warning sign",
 				"countPlural=*": "{count} warning signs"
@@ -3903,13 +3898,8 @@
 	"signing_signs_unread": "The app has not looked for warning signs here. Read the ad yourselves: does anyone want money before a viewing, or will keys be sent by post?",
 	"signing_signs_open": [
 		{
-			"declarations": [
-				"input count",
-				"local countPlural = count: plural"
-			],
-			"selectors": [
-				"countPlural"
-			],
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
 			"match": {
 				"countPlural=one": "{count} warning sign to look at",
 				"countPlural=*": "{count} warning signs to look at"
@@ -3918,13 +3908,8 @@
 	],
 	"signing_signs_show": [
 		{
-			"declarations": [
-				"input count",
-				"local countPlural = count: plural"
-			],
-			"selectors": [
-				"countPlural"
-			],
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
 			"match": {
 				"countPlural=one": "Show the sign",
 				"countPlural=*": "Show the signs"

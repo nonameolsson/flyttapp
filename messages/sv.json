@@ -3886,13 +3886,8 @@
 	"signing_answer_unread": "varningstecken inte sökta",
 	"signing_answer_signs": [
 		{
-			"declarations": [
-				"input count",
-				"local countPlural = count: plural"
-			],
-			"selectors": [
-				"countPlural"
-			],
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
 			"match": {
 				"countPlural=one": "{count} varningstecken",
 				"countPlural=*": "{count} varningstecken"
@@ -3903,13 +3898,8 @@
 	"signing_signs_unread": "Appen har inte letat efter varningstecken här. Läs annonsen själva: vill någon ha betalt före visning, eller ska nycklarna skickas med posten?",
 	"signing_signs_open": [
 		{
-			"declarations": [
-				"input count",
-				"local countPlural = count: plural"
-			],
-			"selectors": [
-				"countPlural"
-			],
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
 			"match": {
 				"countPlural=one": "{count} varningstecken att titta på",
 				"countPlural=*": "{count} varningstecken att titta på"
@@ -3918,13 +3908,8 @@
 	],
 	"signing_signs_show": [
 		{
-			"declarations": [
-				"input count",
-				"local countPlural = count: plural"
-			],
-			"selectors": [
-				"countPlural"
-			],
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
 			"match": {
 				"countPlural=one": "Visa tecknet",
 				"countPlural=*": "Visa tecknen"

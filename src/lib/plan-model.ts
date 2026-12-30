@@ -10,6 +10,8 @@ import { roomAt, type Furniture, type Place, type Point, type Room } from '#lib/
 /** Something that lies flat on the ground, seen from above. */
 export type Flat = { x1: number; z1: number; x2: number; z2: number };
 
+export type Wardrobe = Flat & { room: number; front: 'x1' | 'x2' | 'z1' | 'z2' };
+
 export type HomeModel = {
 	/** One per room, in the same order. */
 	floors: (Flat & { name: string; outside: boolean })[];
@@ -18,6 +20,8 @@ export type HomeModel = {
 	 * along a wall, or the rest of a room that is not a rectangle.
 	 */
 	extras: (Flat & { room: number })[];
+	/** Rows of built-in wardrobes, the room they open into and the side their doors are on. */
+	wardrobes: Wardrobe[];
 	/** `rail`: around a balcony or a patio, and so low. */
 	walls: (Flat & { rail: boolean })[];
 	/** The floor in the door openings, with wall above it, and which way they lead through it. */
@@ -56,6 +60,9 @@ export const isWetRoom = (name: string) => WET.test(name);
 const inside = (box: Flat, x: number, z: number) =>
 	x > box.x1 && x < box.x2 && z > box.z1 && z < box.z2;
 
+const overlap = (a: Flat, b: Flat) =>
+	a.x1 < b.x2 - 1e-6 && b.x1 < a.x2 - 1e-6 && a.z1 < b.z2 - 1e-6 && b.z1 < a.z2 - 1e-6;
+
 /** The wall that fills the space between two rooms, where they are beside each other. */
 function between(a: Flat, b: Flat): Flat | null {
 	const x = [Math.max(a.x1, b.x1), Math.min(a.x2, b.x2)];
@@ -66,7 +73,8 @@ function between(a: Flat, b: Flat): Flat | null {
 	return null;
 }
 
-type Area = Flat & { room: number };
+/** `closed`: a wardrobe stands on all of it, so nobody walks there and it never grows. */
+type Area = Flat & { room: number; closed?: boolean };
 
 /**
  * What the rooms' rectangles leave out between them. A room is one rectangle, so the wardrobes
@@ -75,21 +83,27 @@ type Area = Flat & { room: number };
  * door shows which side the wall is on, and without one the larger room gets it. Never a
  * bathroom, which is a rectangle more often than what is around it.
  */
-function extrasOf(floors: HomeModel['floors'], doors: { x: number; z: number }[]): Area[] {
+function extrasOf(
+	floors: HomeModel['floors'],
+	doors: { x: number; z: number }[],
+	closets: Area[]
+): Area[] {
 	const extras: Area[] = [];
-	const areas: Area[] = floors.map(({ x1, x2, z1, z2 }, room) => ({ x1, x2, z1, z2, room }));
+	const areas: Area[] = [
+		...floors.map(({ x1, x2, z1, z2 }, room) => ({ x1, x2, z1, z2, room })),
+		...closets
+	];
 	const size = (room: number) =>
 		(floors[room].x2 - floors[room].x1) * (floors[room].z2 - floors[room].z1);
 	const isWet = ({ room }: Area) => isWetRoom(floors[room].name);
-	const overlap = (a: Flat, b: Flat) =>
-		a.x1 < b.x2 - 1e-6 && b.x1 < a.x2 - 1e-6 && a.z1 < b.z2 - 1e-6 && b.z1 < a.z2 - 1e-6;
 
 	/** The space from `a` on to `b`, right of it or below, and which of them gets it. */
 	function space(a: Area, b: Area, across: 'x' | 'z') {
 		const along = across === 'x' ? 'z' : 'x';
 		const [near, far] = [a[`${across}2`], b[`${across}1`]];
 		const gap = far - near;
-		if (a.room === b.room || gap <= WALL_MAX_M || gap > DOOR_SPACE_MAX_M) return null;
+		if (a.room === b.room || (a.closed && b.closed) || gap <= WALL_MAX_M || gap > DOOR_SPACE_MAX_M)
+			return null;
 		if (floors[a.room].outside && floors[b.room].outside) return null;
 		const flat = (one: number, two: number, start: number, end: number): Flat =>
 			across === 'x'
@@ -115,6 +129,7 @@ function extrasOf(floors: HomeModel['floors'], doors: { x: number; z: number }[]
 		if (!door && gap > SPACE_MAX_M) return null;
 		const beside = (area: Area) => extras.some((extra) => extra.room === area.room);
 		const order = (area: Area) => [
+			Number(!area.closed),
 			Number(!floors[area.room].outside),
 			Number(!isWet(area)),
 			Number(beside(area)),
@@ -122,9 +137,10 @@ function extrasOf(floors: HomeModel['floors'], doors: { x: number; z: number }[]
 		];
 		const [ofA, ofB] = [order(a), order(b)];
 		const differs = ofA.findIndex((value, i) => value !== ofB[i]);
-		const first = door
-			? door[across] - near > far - door[across]
-			: differs < 0 || ofA[differs] > ofB[differs];
+		const first =
+			door && !a.closed && !b.closed
+				? door[across] - near > far - door[across]
+				: differs < 0 || ofA[differs] > ofB[differs];
 		const grows = first ? a : b;
 		// What is outside a bathroom's door is another room's.
 		if (isWet(grows)) return null;
@@ -153,8 +169,101 @@ function extrasOf(floors: HomeModel['floors'], doors: { x: number; z: number }[]
 	return extras;
 }
 
+/** A wardrobe further than this from a room does not open into it. */
+const CLOSET_REACH_M = 1;
+/** A single wardrobe is about as wide as it is deep, so its sides say nothing. */
+const SQUARE_M = 0.15;
+
+/**
+ * The rows of wardrobes as they stand: which room each opens into and which way it faces. One
+ * that is drawn outside every room's rectangle also gets the floor it stands on (`ground`), as
+ * that would be a hole in the home otherwise.
+ */
+function closetsOf(
+	rows: (Flat & { name: string })[],
+	floors: HomeModel['floors']
+): { wardrobes: Wardrobe[]; ground: Area[] } {
+	const wardrobes: Wardrobe[] = [];
+	const ground: Area[] = [];
+	const middleOf = (box: Flat) => [(box.x1 + box.x2) / 2, (box.z1 + box.z2) / 2] as const;
+	const within = rows.map((row) => floors.findIndex((floor) => inside(floor, ...middleOf(row))));
+	for (const [i, { name, ...row }] of rows.entries()) {
+		const box: Flat = { ...row };
+		if (within[i] >= 0) {
+			// Its back is to the nearest wall along its depth, or to any when it is about square.
+			const room = floors[within[i]];
+			const longer = box.x2 - box.x1 - (box.z2 - box.z1);
+			const [front] = (
+				[
+					['x2', box.x1 - room.x1, longer < SQUARE_M],
+					['x1', room.x2 - box.x2, longer < SQUARE_M],
+					['z2', box.z1 - room.z1, longer > -SQUARE_M],
+					['z1', room.z2 - box.z2, longer > -SQUARE_M]
+				] as const
+			)
+				.filter(([, , possible]) => possible)
+				.reduce((nearest, side) => (side[1] < nearest[1] ? side : nearest));
+			wardrobes.push({
+				x1: Math.max(box.x1, room.x1),
+				x2: Math.min(box.x2, room.x2),
+				z1: Math.max(box.z1, room.z1),
+				z2: Math.min(box.z2, room.z2),
+				room: within[i],
+				front
+			});
+			continue;
+		}
+		// The room it is said to open into, when that is beside it, else the nearest that is.
+		const beside = floors.flatMap((floor, room) =>
+			(['x', 'z'] as const).flatMap((across) => {
+				const along = across === 'x' ? 'z' : 'x';
+				const shared =
+					Math.min(box[`${along}2`], floor[`${along}2`]) -
+					Math.max(box[`${along}1`], floor[`${along}1`]);
+				if (shared < (box[`${along}2`] - box[`${along}1`]) / 2) return [];
+				const [before, after] = [
+					box[`${across}1`] - floor[`${across}2`],
+					floor[`${across}1`] - box[`${across}2`]
+				];
+				const gap = Math.max(before, after);
+				if (gap > CLOSET_REACH_M) return [];
+				const side: 1 | 2 = before > after ? 1 : 2;
+				return [{ room, across, side, gap, named: floor.name === name }];
+			})
+		);
+		const [to] = beside.sort((a, b) => Number(b.named) - Number(a.named) || a.gap - b.gap);
+		if (!to) continue;
+		// Up to its room, so that no wall is put between them, and clear of all other floors.
+		const front: Wardrobe['front'] = `${to.across}${to.side}`;
+		const edge = floors[to.room][`${to.across}${to.side === 1 ? 2 : 1}`];
+		if (to.gap <= WALL_MAX_M) box[front] = edge;
+		for (const other of [...floors, ...ground]) trim(box, other);
+		if (box.x2 - box.x1 < INNER_M || box.z2 - box.z1 < INNER_M) continue;
+		wardrobes.push({ ...box, room: to.room, front });
+		ground.push({ ...box, room: to.room, closed: true });
+	}
+	return { wardrobes, ground };
+}
+
+/** Takes from a box what another one covers, from the side where that is least. */
+function trim(box: Flat, other: Flat) {
+	if (!overlap(box, other)) return;
+	const cuts = [
+		['x1', other.x2, other.x2 - box.x1],
+		['x2', other.x1, box.x2 - other.x1],
+		['z1', other.z2, other.z2 - box.z1],
+		['z2', other.z1, box.z2 - other.z1]
+	] as const;
+	const [side, to] = cuts.reduce((least, cut) => (cut[2] < least[2] ? cut : least));
+	box[side] = to;
+}
+
 /** The opening through the wall nearest a door, or null when no wall is near. */
-function opening(at: { x: number; z: number }, rooms: Flat[]): HomeModel['doors'][number] | null {
+function opening(
+	at: { x: number; z: number },
+	rooms: Flat[],
+	closets: Flat[]
+): HomeModel['doors'][number] | null {
 	let best: { off: number; hole: HomeModel['doors'][number] } | null = null;
 	for (const room of rooms) {
 		for (const side of ['x1', 'x2', 'z1', 'z2'] as const) {
@@ -175,6 +284,13 @@ function opening(at: { x: number; z: number }, rooms: Flat[]): HomeModel['doors'
 			}, OUTER_M * 2);
 			const half = Math.min(DOOR_M, to - from) / 2;
 			const centre = Math.min(to - half, Math.max(from + half, middle));
+			// A door never leads into a wardrobe, so it is in another wall.
+			const isBlocked = [0.15, 0.3].some((past) => {
+				const behind = room[side] + out * past;
+				const spot = across === 'x' ? ([behind, centre] as const) : ([centre, behind] as const);
+				return closets.some((closet) => inside(closet, ...spot));
+			});
+			if (isBlocked) continue;
 			const [near, far] = [room[side], room[side] + out * depth].sort((a, b) => a - b);
 			best = {
 				off,
@@ -296,22 +412,29 @@ export function homeModel(
 	rooms: Room[],
 	doors: Point[],
 	drawingCm: number,
-	ratio: number
+	ratio: number,
+	closets: Room[] = []
 ): HomeModel | null {
 	if (rooms.length === 0) return null;
 	const wide = drawingCm / 100;
 	const high = wide / ratio;
-	const floors = rooms.map(({ name, x1, y1, x2, y2 }) => ({
+	const inMetres = ({ name, x1, y1, x2, y2 }: Room) => ({
 		name,
-		outside: isOutside(name),
 		x1: x1 * wide,
 		x2: x2 * wide,
 		z1: y1 * high,
 		z2: y2 * high
+	});
+	const floors = rooms.map((room) => ({
+		...inMetres(room),
+		outside: isOutside(room.name)
 	}));
+	const { wardrobes, ground } = closetsOf(closets.map(inMetres), floors);
 	const at = doors.map(({ x, y }) => ({ x: x * wide, z: y * high }));
-	const extras = extrasOf(floors, at);
-	const areas: Area[] = [...floors.map((floor, room) => ({ ...floor, room })), ...extras];
+	const extras = extrasOf(floors, at, ground);
+	/** Where one can walk, and so where a door can lead. */
+	const open: Area[] = [...floors.map((floor, room) => ({ ...floor, room })), ...extras];
+	const areas: Area[] = [...open, ...ground];
 	const around = areas.map((room) => ({
 		rail: floors[room.room].outside,
 		x1: room.x1 - OUTER_M,
@@ -327,7 +450,7 @@ export function homeModel(
 			if (wall) solid.push({ ...wall, rail });
 		}
 	}
-	const holes = at.flatMap((door) => opening(door, areas) ?? []);
+	const holes = at.flatMap((door) => opening(door, open, ground) ?? []);
 
 	// Every edge cuts the ground into cells, and each cell is one thing all over.
 	const all = [...areas, ...solid, ...holes];
@@ -367,10 +490,11 @@ export function homeModel(
 	}
 	return {
 		floors,
-		extras,
+		extras: [...extras, ...ground.map(({ x1, x2, z1, z2, room }) => ({ x1, x2, z1, z2, room }))],
+		wardrobes,
 		walls,
 		doors: openings,
-		ways: waysBetween(areas, holes),
+		ways: waysBetween(open, holes),
 		bounds: { x1: xs[0], x2: xs[xs.length - 1], z1: zs[0], z2: zs[zs.length - 1] }
 	};
 }
@@ -530,6 +654,43 @@ export function eyeIn(room: Flat, heading: number): Eye {
 		y: EYE_M,
 		z: (room.z1 + room.z2) / 2 - dz * reach
 	};
+}
+
+/** The part of a room that no wardrobe along its walls stands on, to stand in. */
+export function clearOf(room: Flat, wardrobes: Wardrobe[]): Flat {
+	const clear = { x1: room.x1, x2: room.x2, z1: room.z1, z2: room.z2 };
+	for (const wardrobe of wardrobes) {
+		if (!overlap(clear, wardrobe)) continue;
+		const { front } = wardrobe;
+		const cut = {
+			...clear,
+			[front.endsWith('1') ? `${front[0]}2` : `${front[0]}1`]: wardrobe[front]
+		};
+		// Never so much that there is nowhere to stand.
+		if (cut.x2 - cut.x1 > BACK_M * 3 && cut.z2 - cut.z1 > BACK_M * 3) Object.assign(clear, cut);
+	}
+	return clear;
+}
+
+/** A wardrobe's doors are about this wide. */
+const LEAF_M = 0.5;
+/** The lines between the doors of a wardrobe, on its front. */
+export function leavesOf({ front, ...box }: Wardrobe): Flat[] {
+	const across = front[0] as 'x' | 'z';
+	const along = across === 'x' ? 'z' : 'x';
+	const [from, to] = [box[`${along}1`], box[`${along}2`]];
+	const count = Math.max(1, Math.round((to - from) / LEAF_M));
+	const at = box[front];
+	const [thick, wide] = [0.01, 0.015];
+	return Array.from({ length: count - 1 }, (_, i) => {
+		const middle = from + ((to - from) * (i + 1)) / count;
+		return {
+			[`${across}1`]: at - thick,
+			[`${across}2`]: at + thick,
+			[`${along}1`]: middle - wide / 2,
+			[`${along}2`]: middle + wide / 2
+		} as Flat;
+	});
 }
 
 /** The way to look when stepping into a room: along its longest side. */
