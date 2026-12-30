@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { Room } from '#lib/furniture.ts';
-import { distanceTo, eyeIn, homeModel, partsOf, type Flat } from './plan-model.ts';
+import {
+	distanceTo,
+	eyeIn,
+	fovInside,
+	hasBack,
+	hides,
+	homeModel,
+	partsOf,
+	spotsBeside,
+	spotsIn,
+	type Flat
+} from './plan-model.ts';
 
 // A drawing 10 m wide and 10 m high.
 const room = (name: string, x1: number, y1: number, x2: number, y2: number): Room => ({
@@ -73,6 +84,23 @@ describe('homeModel', () => {
 		expect(glazed.walls.some((wall) => wall.rail)).toBe(false);
 	});
 
+	it('knows which rooms a door joins, and which are open to each other', () => {
+		const { ways, doors } = build(
+			[room('Kök', 1, 1, 4, 4), room('Sovrum', 4.3, 1, 8, 4), room('Hall', 1, 4, 4, 6)],
+			[
+				{ x: 4.15, y: 2 },
+				{ x: 2, y: 6.1 }
+			]
+		);
+		expect(ways.map((way) => way.rooms)).toEqual([
+			[0, 1],
+			[0, 2]
+		]);
+		expect(ways[0].x).toBeCloseTo(4.15);
+		expect(ways[1]).toMatchObject({ x: 2.5, z: 4 });
+		expect(doors.map((door) => door.across)).toEqual(['x', 'z']);
+	});
+
 	it('never has two walls in the same place', () => {
 		const { walls } = build([
 			room('Kök', 1, 1, 4, 4),
@@ -101,8 +129,29 @@ describe('partsOf', () => {
 		expect(top('Något annat')).toBeCloseTo(0.75);
 	});
 
+	it('reads the whole word, and what a piece is before what it stands at', () => {
+		for (const name of ['Tvåsitssoffa', 'Tresitssoffa', 'Fåtölj', 'Armchair']) {
+			expect(top(name)).toBeCloseTo(0.8);
+		}
+		for (const name of ['Skrivbordsstol', 'Matbordsstol', 'Stol 2', 'Desk chair']) {
+			expect(top(name)).toBeCloseTo(0.85);
+			expect(partsOf({ name, width_cm: 45, depth_cm: 45 })).toHaveLength(6);
+		}
+		for (const name of ['TV-bänk', 'Tvbänk', 'Bänk', 'TV']) expect(top(name)).toBeCloseTo(0.5);
+		expect(top('Tvättmaskin')).toBeCloseTo(0.85);
+		expect(top('Skrivbord')).toBeCloseTo(0.74);
+		expect(top('Golvlampa')).toBeCloseTo(1.5);
+		expect(top('Bordslampa')).toBeCloseTo(0.5);
+		expect(top('Spegel')).toBeCloseTo(1.7);
+	});
+
+	it('gives a back to what has one', () => {
+		expect(['Soffa', 'Säng', 'Kontorsstol'].every(hasBack)).toBe(true);
+		expect(['Matbord', 'Byrå', 'Golvlampa', 'Något'].some(hasBack)).toBe(false);
+	});
+
 	it('never reaches outside the size the household gave', () => {
-		for (const name of ['Soffa', 'Säng', 'Stol', 'Matbord', 'Byrå', 'Lampa']) {
+		for (const name of ['Soffa', 'Säng', 'Stol', 'Matbord', 'Byrå', 'Golvlampa']) {
 			for (const size of [10, 90, 600]) {
 				for (const part of partsOf({ name, width_cm: size, depth_cm: 40 })) {
 					expect(Math.abs(part.x) + part.width / 2).toBeLessThanOrEqual(size / 200 + 1e-9);
@@ -124,7 +173,34 @@ describe('where to look from', () => {
 		}
 	});
 
-	it('steps back further on a narrow screen', () => {
-		expect(distanceTo(flat, 40, 0.6)).toBeGreaterThan(distanceTo(flat, 40, 1.6));
+	it('steps back further on a narrow screen, and no further than a wide home needs', () => {
+		const far = (heading: number, aspect: number) => distanceTo(flat, heading, 1.1, 40, aspect);
+		expect(far(0, 0.6)).toBeGreaterThan(far(0, 1.6));
+		// Turned so that its long side lies along the picture.
+		expect(far(Math.PI / 2, 3)).toBeLessThan(far(0, 3));
+	});
+
+	it('never shows a room wider than 82 degrees', () => {
+		const wide = (aspect: number) =>
+			(Math.atan(Math.tan((fovInside(aspect) * Math.PI) / 360) * aspect) * 360) / Math.PI;
+		expect(fovInside(0.8)).toBe(68);
+		for (const aspect of [0.8, 1.6, 3.3]) expect(wide(aspect)).toBeLessThan(82.001);
+	});
+
+	it('sees the ground behind a low wall only from high enough', () => {
+		const wall = { x1: 0, x2: 4, z1: 5, z2: 5.1 };
+		expect(hides(wall, 1.1, { x: 2, y: 3, z: 8 }, { x: 2, z: 4 })).toBe(true);
+		expect(hides(wall, 1.1, { x: 2, y: 3, z: 8 }, { x: 2, z: 1 })).toBe(false);
+		expect(hides(wall, 1.1, { x: 2, y: 9, z: 6 }, { x: 2, z: 4 })).toBe(false);
+		expect(hides(wall, 1.1, { x: 6, y: 3, z: 8 }, { x: 6, z: 4 })).toBe(false);
+	});
+
+	it('puts a name on its own floor first in the middle, or outside the home', () => {
+		expect(spotsIn(flat)[0]).toEqual({ x: 2, z: 3 });
+		expect(at([flat], spotsIn(flat)[24].x, spotsIn(flat)[24].z)).toBe(true);
+		const balcony = { x1: 4.1, x2: 5, z1: 1, z2: 3 };
+		const beside = spotsBeside(balcony, [flat, balcony]);
+		expect(beside.length).toBeGreaterThan(0);
+		for (const { x, z } of beside) expect(at([flat, balcony], x, z)).toBe(false);
 	});
 });

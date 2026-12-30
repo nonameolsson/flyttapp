@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 När ni ställer ut möbler på en planlösning kan ni nu välja 3D och se hemmet med möblerna på plats.
 
-Se det ovanifrån, eller välj ett rum och titta er omkring inifrån. Väggar och dörrar kommer från rummen på ritningen, så rätta rummen om något ser fel ut. Fönster visas inte, och möblernas höjd är gissad efter namnet.
+Se det ovanifrån, eller tryck på ett rums namn för att gå in och titta er omkring. Väggarna kommer från rummen på ritningen, så rätta rummen om något ser fel ut. Fönster visas inte, och möblernas form och höjd är gissade efter namnet.
 
 Spec: 7.21. Page: /.
 

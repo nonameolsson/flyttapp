@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
+	import { cubicOut } from 'svelte/easing';
+	import { prefersReducedMotion, Tween } from 'svelte/motion';
 	import {
 		BoxGeometry,
 		Color,
@@ -21,10 +23,16 @@
 		distanceTo,
 		eyeIn,
 		firstHeading,
+		fovInside,
+		hides,
 		homeModel,
 		inRoom,
 		partsOf,
-		standsAt
+		PITCH,
+		spotsBeside,
+		spotsIn,
+		standsAt,
+		type HomeView
 	} from '#lib/plan-model.ts';
 
 	/**
@@ -38,7 +46,11 @@
 		drawingCm,
 		ratio,
 		pieces,
-		selected = $bindable()
+		selected = $bindable(),
+		view = $bindable(),
+		unsupported = $bindable(),
+		onturn,
+		ondrawing
 	}: {
 		rooms: Room[];
 		doors: Point[];
@@ -46,6 +58,14 @@
 		ratio: number;
 		pieces: { piece: Furniture; place: Place }[];
 		selected: string | null;
+		/** Where the member looks from; the page keeps it while the drawing is shown. */
+		view: HomeView;
+		/** This browser cannot show 3D. */
+		unsupported: boolean;
+		/** Turns a piece so many degrees. */
+		onturn: (id: string, by: number) => void;
+		/** Back to the drawing. */
+		ondrawing: () => void;
 	} = $props();
 
 	/** Walls seen from above are cut low, so that they do not hide the rooms. */
@@ -53,36 +73,63 @@
 	const WALL_M = 2.4;
 	const RAIL_M = 1;
 	const DOOR_M = 2;
-	const PITCH = 0.95;
-	const FOV = { above: 40, inside: 68 };
+	const FOV_ABOVE = 40;
 	const ZOOM = { min: 0.4, max: 1.4, step: 1.25 };
 	const TURN = Math.PI / 6;
 
-	/** Which room the member stands in; null from above. */
-	let where = $state<number | null>(null);
-	/** Which way is looked, 0 is up on the drawing. */
-	let heading = $state(-0.3);
-	let zoom = $state(1);
+	const LEVEL_M = 1.5;
+
 	let width = $state(0);
 	let height = $state(0);
 	let canvas = $state<HTMLCanvasElement>();
-	let failed = $state(false);
 	/** A phone may take the picture back while the app is away; it is then drawn again. */
 	let lost = $state(false);
 
 	const home = $derived(homeModel(rooms, doors, drawingCm, ratio));
-	const inside = $derived(where === null ? null : (home?.floors[where] ?? null));
+	const inside = $derived(view.where === null ? null : (home?.floors[view.where] ?? null));
+	let waysHigh = $state(0);
+	/** The buttons on the picture take this much of its foot, where there is no room beside them. */
+	const foot = $derived(height && width / height < 1.5 ? waysHigh + 12 : 0);
+
+	/** What an enlarged home is seen around. It glides there, but follows two fingers at once. */
+	const middle = $derived(
+		home
+			? { x: (home.bounds.x1 + home.bounds.x2) / 2, z: (home.bounds.z1 + home.bounds.z2) / 2 }
+			: { x: 0, z: 0 }
+	);
+	const target = new Tween(
+		untrack(() => view.at ?? middle),
+		{ easing: cubicOut }
+	);
+	let byHand = false;
+	$effect(() => {
+		const duration = byHand || prefersReducedMotion.current ? 0 : 250;
+		void target.set({ ...(view.at ?? middle) }, { duration });
+	});
+
+	/** The names that can be tapped: the rooms from above, and what is through each door inside. */
+	type Name = { key: string; to: number; name: string; door?: { x: number; z: number } };
+	const names = $derived.by((): Name[] => {
+		if (!home) return [];
+		const { where } = view;
+		if (where === null) return home.floors.map(({ name }, to) => ({ key: `room-${to}`, to, name }));
+		return home.ways.flatMap(({ rooms: [a, b], x, z }, i) => {
+			if (a !== where && b !== where) return [];
+			const to = a === where ? b : a;
+			return [{ key: `way-${i}`, to, name: rooms[to].name, door: { x, z } }];
+		});
+	});
 
 	type Mark = { left: number; top: number; near: number };
 	/** Where the names and the buttons are on the picture, as it was last drawn. */
-	let marks = $state<{ rooms: (Mark | null)[]; pieces: Record<string, Mark> }>({
-		rooms: [],
+	let marks = $state<{ names: Record<string, Mark>; pieces: Record<string, Mark> }>({
+		names: {},
 		pieces: {}
 	});
 
 	const UNIT = new BoxGeometry(1, 1, 1);
 	const scene = new Scene();
-	const camera = new PerspectiveCamera(FOV.above, 1, 0.05, 200);
+	const camera = new PerspectiveCamera(FOV_ABOVE, 1, 0.05, 200);
 	const building = new Group();
 	const furniture = new Group();
 	const sun = new DirectionalLight(0xffffff, 2);
@@ -99,7 +146,7 @@
 			color: new Color(getComputedStyle(document.documentElement).getPropertyValue(token).trim())
 		});
 	let paints: Record<
-		'floor' | 'outside' | 'wall' | 'top' | 'piece' | 'chosen',
+		'floor' | 'sill' | 'outside' | 'wall' | 'top' | 'piece' | 'chosen',
 		MeshLambertMaterial
 	>;
 
@@ -138,7 +185,7 @@
 		building.clear();
 		reshade();
 		if (!home) return;
-		const { floor, outside, wall, top } = paints;
+		const { floor, sill, outside, wall, top } = paints;
 		// The cut through a wall is dark, as walls are on the drawing.
 		const cut = [wall, wall, inside ? wall : top, wall, wall, wall];
 		for (const area of home.floors) {
@@ -149,8 +196,39 @@
 			building.add(standing(area, -0.1, high + 0.1, cut));
 		}
 		for (const door of home.doors) {
-			building.add(ground(door, floor));
-			if (inside) building.add(standing(door, DOOR_M, WALL_M - DOOR_M, cut));
+			// Some way in on the rooms' floors, or the background shows as a line between them.
+			const under = 0.03;
+			const along = door.across === 'x' ? { x: under, z: 0 } : { x: 0, z: under };
+			const area = {
+				x1: door.x1 - along.x,
+				x2: door.x2 + along.x,
+				z1: door.z1 - along.z,
+				z2: door.z2 + along.z
+			};
+			building.add(ground(area, sill));
+			if (!inside) continue;
+			building.add(standing(door, DOOR_M, WALL_M - DOOR_M, cut));
+			// A dark frame, or an opening towards a wall of the same shade is not seen.
+			const wide = 0.05;
+			const out = 0.012;
+			const frame = {
+				x1: door.x1 - out,
+				x2: door.x2 + out,
+				z1: door.z1 - out,
+				z2: door.z2 + out
+			};
+			const posts =
+				door.across === 'x'
+					? [
+							{ ...frame, z2: door.z1 + wide },
+							{ ...frame, z1: door.z2 - wide }
+						]
+					: [
+							{ ...frame, x2: door.x1 + wide },
+							{ ...frame, x1: door.x2 - wide }
+						];
+			for (const post of posts) building.add(standing(post, 0, DOOR_M, top));
+			building.add(standing(frame, DOOR_M - wide, wide * 1.4, top));
 		}
 		const { x1, x2, z1, z2 } = home.bounds;
 		const [x, z, reach] = [(x1 + x2) / 2, (z1 + z2) / 2, Math.hypot(x2 - x1, z2 - z1) / 2 + 1];
@@ -186,22 +264,28 @@
 		}
 	}
 
+	/** Metres on the ground per pixel in the middle of the picture. */
+	let perPx = 0;
 	function aim() {
 		if (!home) return;
+		const { heading, zoom } = view;
 		const [dx, dz] = [Math.sin(heading), -Math.cos(heading)];
 		camera.aspect = width / height;
-		camera.fov = inside ? FOV.inside : FOV.above;
+		camera.fov = inside ? fovInside(camera.aspect) : FOV_ABOVE;
 		if (inside) {
 			const eye = eyeIn(inside, heading);
 			camera.position.set(eye.x, eye.y, eye.z);
 			camera.lookAt(eye.x + dx, eye.y - 0.22, eye.z + dz);
+			camera.clearViewOffset();
 		} else {
-			const { x1, x2, z1, z2 } = home.bounds;
-			const [x, z] = [(x1 + x2) / 2, (z1 + z2) / 2];
-			const far = distanceTo(home.bounds, FOV.above, camera.aspect) * zoom;
+			const { x, z } = target.current;
+			const free = (height - foot) / height;
+			const far = distanceTo(home.bounds, heading, CUT_M, FOV_ABOVE, camera.aspect, free) * zoom;
 			const flat = Math.cos(PITCH) * far;
 			camera.position.set(x - dx * flat, Math.sin(PITCH) * far, z - dz * flat);
 			camera.lookAt(x, 0, z);
+			camera.setViewOffset(width, height, 0, foot / 2, width, height);
+			perPx = (2 * far * Math.tan((FOV_ABOVE * Math.PI) / 360)) / height;
 		}
 		camera.updateProjectionMatrix();
 		camera.updateMatrixWorld();
@@ -224,33 +308,175 @@
 		return { left: (point.x + 1) * 50, top: (1 - point.y) * 50, near };
 	}
 
+	const stageAt = <T extends HTMLElement>(selector: string) =>
+		canvas?.parentElement?.querySelector<T>(selector) ?? null;
+	const nameTag = (key: string) => stageAt(`[data-name="${key}"] span`);
+
+	/** A part of the picture, in pixels. */
+	type Patch = { x1: number; y1: number; x2: number; y2: number };
+	const meets = (a: Patch, b: Patch) => a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2;
+	const shared = (a: Patch, b: Patch) =>
+		Math.max(0, Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1)) *
+		Math.max(0, Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1));
+	const patchAt = ({ left, top }: Mark, tag: HTMLElement): Patch => {
+		const [x, y] = [(left / 100) * width, (top / 100) * height];
+		const [w, h] = [tag.offsetWidth / 2 + 2, tag.offsetHeight / 2 + 2];
+		return { x1: x - w, x2: x + w, y1: y - h, y2: y + h };
+	};
+	/** Moves a mark so that all of what stands there is in the picture. */
+	function keptIn(at: Mark, wide: number, high: number): Mark {
+		const kept = (share: number, half: number, size: number) =>
+			(Math.min(size - half, Math.max(half, (share / 100) * size)) / size) * 100;
+		return { ...at, left: kept(at.left, wide / 2, width), top: kept(at.top, high / 2, height) };
+	}
+
+	const ray = new Raycaster();
+	/** What is on the ground under a point of the picture. */
+	function groundAt(x: number, y: number) {
+		ray.setFromCamera(new Vector2((x / width) * 2 - 1, 1 - (y / height) * 2), camera);
+		const { origin, direction } = ray.ray;
+		const far = -origin.y / direction.y;
+		return { x: origin.x + direction.x * far, z: origin.z + direction.z * far };
+	}
+	const corners = ({ x1, x2, y1, y2 }: Patch) => [
+		groundAt(x1, y1),
+		groundAt(x2, y1),
+		groundAt(x1, y2),
+		groundAt(x2, y2)
+	];
+	const isOn = (area: Ground) => (at: { x: number; z: number }) =>
+		at.x > area.x1 && at.x < area.x2 && at.z > area.z1 && at.z < area.z2;
+
+	/** The part of the picture that a piece covers. */
+	function covered(group: Group): Patch {
+		const patch = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity };
+		for (const part of group.children) {
+			for (const x of [-0.5, 0.5]) {
+				for (const y of [-0.5, 0.5]) {
+					for (const z of [-0.5, 0.5]) {
+						part.localToWorld(point.set(x, y, z)).project(camera);
+						const [left, top] = [((point.x + 1) / 2) * width, ((1 - point.y) / 2) * height];
+						patch.x1 = Math.min(patch.x1, left);
+						patch.x2 = Math.max(patch.x2, left);
+						patch.y1 = Math.min(patch.y1, top);
+						patch.y2 = Math.max(patch.y2, top);
+					}
+				}
+			}
+		}
+		return patch;
+	}
+
+	/** Which of its places each name last had, so that it stays there while the home turns. */
+	const kept: Record<string, number> = {};
+	/** Names from above: on free floor, else over furniture, else outside the home, else not at all. */
+	function placeNames(taken: Patch[]): Record<string, Mark> {
+		if (!home) return {};
+		const placed: Record<string, Mark> = {};
+		furniture.updateMatrixWorld(true);
+		const pieceParts = (furniture.children as Group[]).map(covered);
+		for (const { key, to } of names) {
+			const tag = nameTag(key);
+			if (!tag) continue;
+			const area = home.floors[to];
+			const free = (spot: { x: number; z: number }, fits: (patch: Patch) => boolean) => {
+				const at = markAt(spot.x, 0, spot.z);
+				if (!at) return null;
+				const patch = patchAt(at, tag);
+				const isShown =
+					patch.x1 >= 0 && patch.x2 <= width && patch.y1 >= 0 && patch.y2 <= height - foot;
+				return isShown && !taken.some((other) => meets(patch, other)) && fits(patch)
+					? { at, patch }
+					: null;
+			};
+			const walls = home.walls;
+			const isSeen = (at: { x: number; z: number }) =>
+				!walls.some((wall) => hides(wall, wall.rail ? RAIL_M : CUT_M, camera.position, at));
+			const onFloor = (patch: Patch) => {
+				const points = corners(patch);
+				return points.every(isOn(area)) && points.every(isSeen);
+			};
+			const overFurniture = (patch: Patch) =>
+				pieceParts.reduce((sum, other) => sum + shared(patch, other), 0);
+			const spots = spotsIn(area);
+			const order = [kept[key] ?? 0, ...spots.keys()];
+			let found: ReturnType<typeof free> = null;
+			for (const i of order) {
+				found = free(spots[i], (patch) => onFloor(patch) && overFurniture(patch) === 0);
+				if (!found) continue;
+				kept[key] = i;
+				break;
+			}
+			// Where it covers as little of the furniture as can be.
+			let least = Infinity;
+			for (const spot of found ? [] : spots) {
+				const next = free(spot, onFloor);
+				const over = next ? overFurniture(next.patch) : Infinity;
+				if (over < least) [found, least] = [next, over];
+			}
+			const clear = (patch: Patch) =>
+				!home?.floors.some((floor) => corners(patch).some(isOn(floor)));
+			for (const spot of found ? [] : spotsBeside(area, home.floors)) found ??= free(spot, clear);
+			if (!found) continue;
+			placed[key] = found.at;
+			taken.push(found.patch);
+		}
+		return placed;
+	}
+
+	/** Names inside a room: in each opening, at the height of the eyes. */
+	function placeWays(taken: Patch[]): Record<string, Mark> {
+		const placed: Record<string, Mark> = {};
+		for (const way of names) {
+			const tag = nameTag(way.key);
+			if (!tag || !way.door) continue;
+			const seen = markAt(way.door.x, LEVEL_M, way.door.z);
+			if (!seen) continue;
+			const at = keptIn(seen, tag.offsetWidth + 4, tag.offsetHeight + 4);
+			const patch = patchAt(at, tag);
+			if (taken.some((other) => meets(patch, other))) continue;
+			placed[way.key] = at;
+			taken.push(patch);
+		}
+		return placed;
+	}
+
+	/** Where the keyboard's place goes once the new view is drawn, as what was pressed is gone. */
+	let landing: string | null = null;
+
+	const PIECE_PX = 52;
 	function mark() {
 		if (!home) return;
 		const shown: Record<string, Mark> = {};
+		// The words in the picture's corner.
+		const taken: Patch[] = rough
+			? [{ x1: rough.offsetLeft, x2: width, y1: 0, y2: rough.offsetTop + rough.offsetHeight }]
+			: [];
 		for (const { piece, place } of pieces) {
 			if (!isHere({ place })) continue;
 			const { x, z } = standsAt(place, drawingCm, ratio);
-			const at = markAt(x, 0.4, z);
-			if (at) shown[piece.id] = at;
+			const seen = markAt(x, 0.4, z);
+			if (!seen) continue;
+			const tag = stageAt(`[data-piece="${CSS.escape(piece.id)}"] span`);
+			const at = keptIn(seen, Math.max(PIECE_PX, (tag?.offsetWidth ?? 0) + 4), PIECE_PX);
+			shown[piece.id] = at;
+			if (tag && piece.id === selected) taken.push(patchAt(at, tag));
 		}
-		marks = {
-			pieces: shown,
-			rooms: home.floors.map((area) => {
-				if (where !== null) return null;
-				const at = markAt((area.x1 + area.x2) / 2, 0, (area.z1 + area.z2) / 2);
-				// Only where the name has space on its own floor.
-				const share = (Math.min(area.x2 - area.x1, area.z2 - area.z1) * height) / (at?.near ?? 1);
-				return at && share > area.name.length * 4 ? at : null;
-			})
-		};
+		marks = { pieces: shown, names: inside ? placeWays(taken) : placeNames(taken) };
+		if (!landing) return;
+		const to = landing;
+		landing = null;
+		void tick().then(() => (stageAt(to) ?? upButton)?.focus({ preventScroll: true }));
 	}
+	let upButton = $state<HTMLButtonElement>();
+	let rough = $state<HTMLElement>();
 
 	onMount(() => {
 		try {
 			renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
 		} catch {
 			// No 3D on this device or in this browser.
-			failed = true;
+			unsupported = true;
 			return;
 		}
 		renderer.shadowMap.enabled = true;
@@ -262,6 +488,11 @@
 		});
 		paints = {
 			floor: paint('--color-model-floor'),
+			sill: Object.assign(paint('--color-model-floor'), {
+				polygonOffset: true,
+				polygonOffsetFactor: 1,
+				polygonOffsetUnits: 1
+			}),
 			outside: paint('--color-model-outside'),
 			wall: paint('--color-model-wall'),
 			top: paint('--color-model-cut'),
@@ -293,7 +524,7 @@
 	$effect(() => {
 		if (!ready || lost || !width || !height) return;
 		// Read here, as they are drawn in the next frame.
-		void [home, inside, pieces, selected, heading, zoom, where];
+		void [home, inside, pieces, selected, view.heading, view.zoom, target.current, names, foot];
 		const frame = requestAnimationFrame(() => {
 			aim();
 			renderer?.render(scene, camera);
@@ -302,29 +533,49 @@
 		return () => cancelAnimationFrame(frame);
 	});
 
-	function go(to: number | null) {
-		where = to;
+	function go(to: number | null, heading?: number) {
+		if (view.where === null) view.above = view.heading;
+		view.where = to;
 		const area = to === null ? null : home?.floors[to];
-		heading = area ? firstHeading(area) : -0.3;
+		view.heading = heading ?? (area ? firstHeading(area) : view.above);
 	}
 	/** Whether a piece can be chosen from where the member is. */
 	const isHere = ({ place }: { place: Place }) =>
-		where === null || (!!rooms[where] && inRoom(place, rooms[where], rooms));
-	/** What is chosen is always in view: going to another room lets go of it. */
-	function visit(to: number | null) {
-		go(to);
-		const chosen = pieces.find(({ piece }) => piece.id === selected);
+		view.where === null || (!!rooms[view.where] && inRoom(place, rooms[view.where], rooms));
+	const isChosen = ({ piece }: { piece: Furniture }) => piece.id === selected;
+	/**
+	 * What is chosen is always in view: going to another room lets go of it.
+	 * Through a door the member keeps looking the same way.
+	 */
+	export function visit(to: number | null, heading?: number) {
+		go(to, heading);
+		const chosen = pieces.find(isChosen);
 		if (chosen && !isHere(chosen)) selected = null;
+	}
+	/** By a button on the picture, which the new view does not have. */
+	function step(to: number | null) {
+		landing = to === null ? `[data-name="room-${view.where}"]` : '.up';
+		visit(to, to !== null && view.where !== null ? view.heading : undefined);
 	}
 	// One chosen elsewhere on the page, as when it has just been put out, is seen from above.
 	$effect(() => {
-		const chosen = pieces.find(({ piece }) => piece.id === selected);
+		const chosen = pieces.find(isChosen);
 		if (chosen && !isHere(chosen)) go(null);
+	});
+
+	/** An enlarged home is seen around the chosen piece. */
+	function centre() {
+		const chosen = pieces.find(isChosen);
+		if (chosen && view.where === null && view.zoom < 1) {
+			view.at = standsAt(chosen.place, drawingCm, ratio);
+		}
+	}
+	$effect(() => {
+		if (selected) untrack(centre);
 	});
 
 	const idOf = (group?: { userData: object } | null) =>
 		(group?.userData as { id?: string } | undefined)?.id;
-	const ray = new Raycaster();
 	/** The piece whose shape is under the finger, as their buttons cover each other when close. */
 	function pieceAt({ clientX, clientY }: MouseEvent): string | undefined {
 		if (!canvas) return;
@@ -337,11 +588,32 @@
 		);
 		return idOf(ray.intersectObjects(groups)[0]?.object.parent);
 	}
+	/** The name under the finger, as furniture's buttons may lie over it. */
+	function nameAt({ clientX: x, clientY: y }: MouseEvent) {
+		return names.find(({ key }) => {
+			const box = marks.names[key] && nameTag(key)?.getBoundingClientRect();
+			return box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+		});
+	}
 	function choose(event: MouseEvent & { currentTarget: HTMLElement }) {
 		if (event.detail > 0 && dragged) return;
-		const button = (event.target as Element).closest<HTMLElement>('.piece');
+		const button = (event.target as Element).closest<HTMLElement>('button');
 		// A press from the keyboard has no place, only its button.
-		selected = (event.detail > 0 && pieceAt(event)) || button?.dataset.piece || null;
+		const name = event.detail > 0 ? nameAt(event) : null;
+		const piece = event.detail > 0 && !name ? pieceAt(event) : undefined;
+		const near = names.find(({ key }) => key === button?.dataset.name);
+		if (name) step(name.to);
+		else if (piece) selected = piece;
+		else if (near) step(near.to);
+		else selected = button?.dataset.piece ?? null;
+	}
+	function press(event: KeyboardEvent) {
+		if (event.key === 'Escape') selected = null;
+		if (event.key.toLowerCase() !== 'r' || event.metaKey || event.ctrlKey || event.altKey) return;
+		const id = (event.target as HTMLElement).dataset.piece ?? selected;
+		if (!id) return;
+		selected = id;
+		onturn(id, event.shiftKey ? 15 : 90);
 	}
 
 	/** Sideways turns the home, or the head inside a room; up and down scrolls the page. */
@@ -351,14 +623,15 @@
 		dragged = false;
 		if (event.button !== 0 || !event.isPrimary) return;
 		const node = event.currentTarget;
-		const [x0, from, pace] = [event.clientX, heading, inside ? 0.005 : 0.008];
+		// The front of the home follows the finger; in a room the walls do.
+		const [x0, from, pace] = [event.clientX, view.heading, inside ? -0.005 : 0.008];
 		const onpointermove = (now: PointerEvent) => {
 			if (now.pointerId !== event.pointerId) return;
 			// A tap that trembles is still a tap.
 			if (!dragged && Math.abs(now.clientX - x0) < 6) return;
 			if (!dragged) node.setPointerCapture(event.pointerId);
 			dragged = true;
-			heading = from - (now.clientX - x0) * pace;
+			view.heading = from + (now.clientX - x0) * pace;
 		};
 		const end = () => {
 			node.removeEventListener('pointermove', onpointermove);
@@ -370,26 +643,52 @@
 		node.addEventListener('pointerup', end);
 		node.addEventListener('pointercancel', end);
 	}
-	const zoomTo = (to: number) => (zoom = Math.min(ZOOM.max, Math.max(ZOOM.min, to)));
+	/** As the arrows on the buttons show: the home from above, the head inside a room. */
+	const turnTo = (way: 1 | -1) => (view.heading += TURN * (inside ? way : -way));
+	function zoomTo(to: number) {
+		view.zoom = Math.min(ZOOM.max, Math.max(ZOOM.min, to));
+		if (view.zoom >= 1) view.at = null;
+	}
 
-	/** Two fingers zoom, from above. By touch events, as only they can keep the page still. */
+	/** Two fingers zoom and move, from above. By touch events, as only they can keep the page still. */
 	function pinch(node: HTMLElement) {
 		let from: { apart: number; zoom: number } | null = null;
+		let last = { x: 0, y: 0 };
 		const apart = ([a, b]: TouchList) =>
 			Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
+		const between = ([a, b]: TouchList) => ({
+			x: (a.clientX + b.clientX) / 2,
+			y: (a.clientY + b.clientY) / 2
+		});
 		const start = (event: TouchEvent) => {
 			if (event.touches.length !== 2) return;
 			stopTurning?.();
-			dragged = true;
-			from = { apart: apart(event.touches), zoom };
+			dragged = byHand = true;
+			from = { apart: apart(event.touches), zoom: view.zoom };
+			last = between(event.touches);
 			if (event.cancelable) event.preventDefault();
 		};
 		const move = (event: TouchEvent) => {
 			if (!from || event.touches.length !== 2) return;
 			if (event.cancelable) event.preventDefault();
-			if (!inside) zoomTo((from.zoom * from.apart) / apart(event.touches));
+			if (inside || !home) return;
+			zoomTo((from.zoom * from.apart) / apart(event.touches));
+			const now = between(event.touches);
+			const [x, y] = [(now.x - last.x) * perPx, ((now.y - last.y) * perPx) / Math.sin(PITCH)];
+			last = now;
+			if (view.zoom >= 1) return;
+			const [dx, dz] = [Math.sin(view.heading), -Math.cos(view.heading)];
+			const at = view.at ?? middle;
+			const { x1, x2, z1, z2 } = home.bounds;
+			view.at = {
+				x: Math.min(x2, Math.max(x1, at.x + dz * x + dx * y)),
+				z: Math.min(z2, Math.max(z1, at.z - dx * x + dz * y))
+			};
 		};
-		const end = () => (from = null);
+		const end = () => {
+			from = null;
+			byHand = false;
+		};
 		node.addEventListener('touchstart', start, { passive: false });
 		node.addEventListener('touchmove', move, { passive: false });
 		node.addEventListener('touchend', end);
@@ -403,127 +702,123 @@
 	}
 </script>
 
-{#if failed}
-	<p class="failed" role="status">{m.fit_3d_unsupported()}</p>
+{#if unsupported}
+	<div class="failed">
+		<p role="status">{m.fit_3d_unsupported()}</p>
+		<button type="button" class="secondary" onclick={ondrawing}>{m.fit_3d_to_drawing()}</button>
+	</div>
 {:else}
-	<!-- The buttons under the picture do the same as a drag. -->
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div
-		class="stage"
-		bind:clientWidth={width}
-		bind:clientHeight={height}
-		onpointerdown={turnBy}
-		onclick={choose}
-		{@attach pinch}
-		onkeydown={(event) => {
-			if (event.key === 'Escape') selected = null;
-		}}
-	>
-		<canvas bind:this={canvas}>
-			{m.fit_3d_label()}
-		</canvas>
-		{#each rooms as room, i (i)}
-			{@const at = marks.rooms[i]}
-			{#if at && !lost}
-				<span class="room" aria-hidden="true" style:left="{at.left}%" style:top="{at.top}%">
-					{room.name}
-				</span>
-			{/if}
-		{/each}
-		{#each pieces as { piece } (piece.id)}
-			{@const at = marks.pieces[piece.id]}
-			{#if at}
+	<div class="picture">
+		<!-- The buttons on the picture do the same as a drag. -->
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div
+			class="stage"
+			bind:clientWidth={width}
+			bind:clientHeight={height}
+			onpointerdown={turnBy}
+			onclick={choose}
+			{@attach pinch}
+			onkeydown={press}
+		>
+			<canvas bind:this={canvas}>
+				{m.fit_3d_label()}
+			</canvas>
+			{#each pieces as { piece } (piece.id)}
+				{@const at = marks.pieces[piece.id]}
+				<!-- These and the names are always here, as their size decides where they have space. -->
 				<button
 					type="button"
 					class="piece"
 					class:selected={selected === piece.id}
+					class:away={!at}
 					data-piece={piece.id}
-					style:left="{at.left}%"
-					style:top="{at.top}%"
-					style:z-index={selected === piece.id ? 200 : Math.max(1, 100 - Math.round(at.near * 3))}
+					style:left="{at?.left ?? 50}%"
+					style:top="{at?.top ?? 50}%"
+					style:z-index={selected === piece.id
+						? 200
+						: Math.max(1, 100 - Math.round((at?.near ?? 0) * 3))}
 					aria-label={m.fit_piece_label({
 						name: piece.name,
 						width: piece.width_cm,
 						depth: piece.depth_cm
 					})}
 					aria-pressed={selected === piece.id}
+					aria-describedby="fit-keys"
 				>
 					<span>{piece.name}</span>
 				</button>
-			{/if}
-		{/each}
-		<p class="lost" class:shown={lost} role="status">{lost ? m.fit_3d_lost() : ''}</p>
-	</div>
-	<div class="ways" role="group" aria-label={m.fit_3d_view()}>
-		{#each [{ by: -TURN, label: m.fit_3d_left() }, { by: TURN, label: m.fit_3d_right() }] as { by, label } (by)}
-			<button
-				type="button"
-				class="secondary way"
-				aria-label={label}
-				onclick={() => (heading += by)}
-			>
-				<svg viewBox="0 0 24 24" aria-hidden="true" class:mirrored={by > 0}>
-					<path d="M5 5v5h5M5.5 10a7.5 7.5 0 1 1-1 5" />
-				</svg>
-			</button>
-		{/each}
-		{#if where === null}
-			<button
-				type="button"
-				class="secondary way"
-				aria-label={m.fit_3d_closer()}
-				aria-disabled={zoom <= ZOOM.min || undefined}
-				onclick={() => zoomTo(zoom / ZOOM.step)}
-			>
-				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-			</button>
-			<button
-				type="button"
-				class="secondary way"
-				aria-label={m.fit_3d_further()}
-				aria-disabled={zoom >= ZOOM.max || undefined}
-				onclick={() => zoomTo(zoom * ZOOM.step)}
-			>
-				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+			{/each}
+			{#each names as { key, to, name } (key)}
+				{@const at = marks.names[key]}
+				<button
+					type="button"
+					class="room"
+					class:away={!at || lost}
+					data-name={key}
+					style:left="{at?.left ?? 50}%"
+					style:top="{at?.top ?? 50}%"
+					aria-label={m.fit_3d_enter({ room: rooms[to]?.name ?? name })}
+				>
+					<span>{name}</span>
+				</button>
+			{/each}
+			<p class="lost" class:shown={lost} role="status">{lost ? m.fit_3d_lost() : ''}</p>
+		</div>
+		<p class="rough" bind:this={rough}>{m.fit_3d_rough()}</p>
+		{#if view.where !== null}
+			<button type="button" class="secondary up" bind:this={upButton} onclick={() => step(null)}>
+				{m.fit_3d_above()}
 			</button>
 		{/if}
-	</div>
-	<label class="from">
-		{m.fit_3d_from()}
-		<select
-			value={where === null ? '' : String(where)}
-			onchange={(event) => {
-				const { value } = event.currentTarget;
-				visit(value === '' ? null : Number(value));
-			}}
-		>
-			<option value="">{m.fit_3d_above()}</option>
-			{#each rooms as room, i (i)}
-				<option value={String(i)}>{m.fit_3d_in({ room: room.name })}</option>
+		<div class="ways" role="group" aria-label={m.fit_3d_view()} bind:clientHeight={waysHigh}>
+			{#each [{ way: -1, label: m.fit_3d_left() }, { way: 1, label: m.fit_3d_right() }] as const as { way, label } (way)}
+				<button type="button" class="secondary way" aria-label={label} onclick={() => turnTo(way)}>
+					<svg viewBox="0 0 24 24" aria-hidden="true" class:mirrored={way > 0}>
+						<path d="M5 5v5h5M5.5 10a7.5 7.5 0 1 1-1 5" />
+					</svg>
+				</button>
 			{/each}
-		</select>
-	</label>
-	<p class="muted small">{m.fit_3d_note()}</p>
+			{#if view.where === null}
+				<button
+					type="button"
+					class="secondary way"
+					aria-label={m.fit_3d_closer()}
+					aria-disabled={view.zoom <= ZOOM.min || undefined}
+					onclick={() => {
+						zoomTo(view.zoom / ZOOM.step);
+						centre();
+					}}
+				>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+				</button>
+				<button
+					type="button"
+					class="secondary way"
+					aria-label={m.fit_3d_further()}
+					aria-disabled={view.zoom >= ZOOM.max || undefined}
+					onclick={() => zoomTo(view.zoom * ZOOM.step)}
+				>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+				</button>
+			{/if}
+		</div>
+	</div>
 {/if}
 
 <style>
-	.from {
-		max-width: 20rem;
-	}
-
 	.failed {
+		display: grid;
+		justify-items: start;
+		gap: 0.75rem;
 		padding: 0.75rem;
 		border: 1px dashed var(--color-border);
 		border-radius: var(--radius);
 	}
 
 	.stage {
-		position: relative;
+		position: absolute;
+		inset: 0;
 		overflow: hidden;
-		height: var(--high);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius);
-		background: var(--color-drawing);
 		/* Up and down is left to the page. */
 		touch-action: pan-y;
 		-webkit-user-select: none;
@@ -561,7 +856,7 @@
 		pointer-events: auto;
 	}
 
-	.room,
+	.room span,
 	.piece span {
 		padding: 1px 4px;
 		font-size: 0.75rem;
@@ -569,15 +864,35 @@
 		white-space: nowrap;
 	}
 
+	/* The name is what is seen, and a thumb's size around it what is hit. */
 	.room {
-		position: absolute;
-		background: color-mix(in srgb, var(--color-drawing) 85%, transparent);
+		z-index: 150;
+		font-family: inherit;
+		font-weight: 400;
+		letter-spacing: 0;
+	}
+
+	.room span {
+		border: 1px solid var(--color-drawing-room);
+		border-radius: var(--radius);
+		background: color-mix(in srgb, var(--color-drawing) 90%, transparent);
 		color: var(--color-drawing-room-text);
-		transform: translate(-50%, -50%);
-		pointer-events: none;
+		text-transform: none;
+	}
+
+	@media (hover: hover) {
+		.room:hover span {
+			background: var(--color-drawing-room);
+			color: var(--color-drawing);
+		}
+	}
+
+	.away {
+		visibility: hidden;
 	}
 
 	/* As large as a thumb, on the piece itself; its name shows once it is chosen or in focus. */
+	.room,
 	.piece {
 		position: absolute;
 		display: grid;
@@ -611,16 +926,65 @@
 		outline: 3px solid var(--color-drawing-room);
 	}
 
-	.ways {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
+	.room:focus-visible {
+		outline: none;
 	}
 
+	.room:focus-visible span {
+		outline: 3px solid var(--color-drawing-room);
+		outline-offset: 2px;
+	}
+
+	.ways,
+	.up,
+	.rough {
+		position: absolute;
+		z-index: 1;
+	}
+
+	.ways {
+		right: 0.5rem;
+		bottom: 0.5rem;
+		left: 0.5rem;
+		display: flex;
+		justify-content: end;
+		gap: min(0.5rem, 2vw);
+		pointer-events: none;
+	}
+
+	/* On the picture, which is white in every scheme. */
+	.up,
+	.way {
+		pointer-events: auto;
+		border-color: var(--color-shell);
+		background: color-mix(in srgb, var(--color-drawing) 85%, transparent);
+		color: var(--color-shell);
+	}
+
+	.up {
+		top: 0.5rem;
+		left: 0.5rem;
+	}
+
+	.rough {
+		top: 0.5rem;
+		right: 0.5rem;
+		margin: 0;
+		padding: 1px 6px;
+		background: color-mix(in srgb, var(--color-drawing) 85%, transparent);
+		color: var(--color-drawing-room-text);
+		font-size: 0.875rem;
+		pointer-events: none;
+	}
+
+	/* Smaller than the text asks for rather than on two rows, which would hide the home. */
 	.way {
 		display: grid;
+		flex: 0 1 2.75rem;
+		min-width: 0;
 		place-items: center;
-		width: 2.75rem;
+		min-height: 0;
+		aspect-ratio: 1;
 		padding: 0;
 		touch-action: manipulation;
 	}
@@ -632,8 +996,8 @@
 	}
 
 	.way svg {
-		width: 1.35rem;
-		height: 1.35rem;
+		width: min(1.35rem, 60%);
+		height: auto;
 		fill: none;
 		stroke: currentColor;
 		stroke-width: 2;
