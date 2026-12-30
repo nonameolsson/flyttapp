@@ -135,6 +135,10 @@
 	--radius: 3px;
 	/* Under a floor plan in every scheme: some are black lines on nothing. */
 	--color-drawing: #ffffff;
+	/* Drawn on it, so these do not follow the scheme either (DESIGN.md, Floor plan). */
+	--color-drawing-line: #b3261e;
+	--color-drawing-room: #1a5fb4;
+	--color-drawing-room-text: #123f78;
 	--font-body: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
 	--font-label: 'Barlow Condensed', 'Barlow Condensed Stand-in', 'Arial Narrow', sans-serif;
 	--font-carbon: 'Courier Prime', 'Courier New', monospace;

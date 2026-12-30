@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-30 — Fixed — Flytta möbler och rum utan att dra
+
+Nu går det att flytta möbler, rum och linjen på ritningen även utan att dra.
+
+Välj det som ska flyttas och använd pilarna under ritningen. Ni kan också välja Flytta med ett tryck och sedan trycka där det ska vara. När ni rättar rummen går det att bläddra på sidan även med fingret på ett rum, och appen frågar innan rättade rum som inte är sparade försvinner.
+
+Spec: 7.21. Page: /.
+
 ## 2026-12-30 — Added — AI läser av skalan och rummen på ritningen
 
 AI letar nu upp skalan på ritningen när ni ska ställa ut möbler, så att ni bara behöver kontrollera och spara.

@@ -10,6 +10,7 @@ import {
 	parseRooms,
 	parseScaleForm,
 	resizedRoom,
+	roomAt,
 	roomCm,
 	turned
 } from './furniture.ts';
@@ -157,5 +158,20 @@ describe('rooms', () => {
 		expect(resizedRoom(room, 1, { x: 0.8, y: 0.9 })).toMatchObject({ x1: 0.1, x2: 0.8, y2: 0.9 });
 		const small = resizedRoom(room, 0, { x: 1, y: 1 });
 		expect(parseRooms([small])).not.toBeNull();
+	});
+});
+
+describe('roomAt', () => {
+	const hall = { name: 'Hall', x1: 0, y1: 0, x2: 0.5, y2: 0.5 };
+	const closet = { name: 'Klädkammare', x1: 0.1, y1: 0.1, x2: 0.2, y2: 0.2 };
+
+	it('names the smallest room around a point', () => {
+		expect(roomAt({ x: 0.15, y: 0.15 }, [hall, closet])).toBe(closet);
+		expect(roomAt({ x: 0.15, y: 0.15 }, [closet, hall])).toBe(closet);
+		expect(roomAt({ x: 0.4, y: 0.4 }, [closet, hall])).toBe(hall);
+	});
+
+	it('is null outside every room', () => {
+		expect(roomAt({ x: 0.9, y: 0.9 }, [hall, closet])).toBeNull();
 	});
 });

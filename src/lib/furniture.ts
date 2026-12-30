@@ -153,6 +153,14 @@ export function resizedRoom(room: Room, corner: 0 | 1, to: Point): Room {
 		: { ...room, x2: Math.max(x, room.x1 + least), y2: Math.max(y, room.y1 + least) };
 }
 
+/** The room that a point is in; the smallest one where they overlap. */
+export function roomAt({ x, y }: Point, rooms: Room[]): Room | null {
+	const area = (room: Room) => (room.x2 - room.x1) * (room.y2 - room.y1);
+	return rooms
+		.filter((room) => x >= room.x1 && x <= room.x2 && y >= room.y1 && y <= room.y2)
+		.reduce<Room | null>((best, room) => (best && area(best) <= area(room) ? best : room), null);
+}
+
 /** A room's width and depth in reality, by how wide the whole drawing is. */
 export function roomCm(room: Room, drawingCm: number, ratio: number) {
 	return {
