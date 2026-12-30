@@ -157,10 +157,12 @@
 		void ask();
 		void tick().then(() => title?.focus({ preventScroll: true }));
 	}
-	/** AI looks for drawn furniture on a plan that it read before it knew to; the rest stands. */
-	let looking = $state(false);
+	/** AI looks for what it did not know to look for when it read the plan; the rest stands. */
+	let asking = $state(false);
+	/** The furniture is what the page waits for; wardrobes only show in 3D when they come. */
+	const looking = $derived(asking && !reading?.furniture);
 	async function look() {
-		looking = true;
+		asking = true;
 		const answer = await fetch(
 			resolve('/(app)/listings/[id]/furniture/reading', { id: data.listing.id }),
 			{
@@ -174,11 +176,12 @@
 			)
 			.catch(() => null);
 		if (left) return;
-		looking = false;
+		asking = false;
 		if (answer?.status === 'done') asked = answer;
 	}
 	onMount(() => {
-		if (data.ai && reading && !reading.furniture && !data.cleared) void look();
+		const isPartial = reading && (!reading.wardrobes || (!reading.furniture && !data.cleared));
+		if (data.ai && isPartial) void look();
 		if (data.ai && (data.reading.status === 'none' || data.reading.status === 'busy')) void ask();
 		return () => {
 			left = true;
@@ -187,6 +190,7 @@
 
 	const rooms = $derived(data.rooms ?? reading?.rooms ?? []);
 	const doors = $derived(reading?.doors ?? []);
+	const wardrobes = $derived(reading?.wardrobes ?? []);
 	let showRooms = $state(true);
 	/** The drawing's own furniture, which is hidden unless a member wants to see it. */
 	const drawn = $derived(data.cleared ?? reading?.furniture ?? []);
@@ -583,6 +587,7 @@
 				bind:this={solidHome}
 				{rooms}
 				{doors}
+				{wardrobes}
 				{drawingCm}
 				{ratio}
 				{pieces}
