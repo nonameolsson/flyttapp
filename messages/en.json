@@ -356,7 +356,7 @@
 	"fit_look_again": "Have AI look at the photos again",
 	"fit_look_title_kitchen": "Correct floors, walls and kitchen",
 	"fit_look_title_choose": "Choose floors and walls yourselves",
-	"fit_look_own": "Other colour",
+	"fit_look_own": "Other",
 	"fit_look_own_for": "{surface}, other colour",
 	"fit_look_now": "{surface}: {colour}",
 	"fit_colour_lightOak": "light oak",
