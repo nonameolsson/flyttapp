@@ -7,6 +7,7 @@ import {
 	hasBack,
 	hides,
 	homeModel,
+	inRoom,
 	partsOf,
 	spotsBeside,
 	spotsIn,
@@ -99,6 +100,60 @@ describe('homeModel', () => {
 		expect(ways[0].x).toBeCloseTo(4.15);
 		expect(ways[1]).toMatchObject({ x: 2.5, z: 4 });
 		expect(doors.map((door) => door.across)).toEqual(['x', 'z']);
+	});
+
+	describe('space that no room has', () => {
+		// Wardrobes 0.7 m deep between the hall and the bedroom, whose door is in the hall's wall.
+		const rooms = [room('Hall', 1, 1, 5, 4), room('Sovrum', 1, 4.7, 5.3, 8)];
+
+		it('goes to the room its door leads to, up to a wall by the other one', () => {
+			const { extras, walls, doors, ways } = build(rooms, [{ x: 3, y: 4.05 }]);
+			expect(extras).toHaveLength(1);
+			expect(extras[0].room).toBe(1);
+			expect(extras[0].z1).toBeCloseTo(4.1);
+			expect(extras[0].z2).toBeCloseTo(4.7);
+			// To the bedroom's own corner, though the hall ends before it.
+			expect(extras[0].x2).toBeCloseTo(5.3);
+			expect(at(walls, 2, 4.05)).toBe(true);
+			expect(at(doors, 3, 4.05)).toBe(true);
+			for (const z of [4.2, 4.65]) expect(at(walls, 3, z)).toBe(false);
+			expect(ways.map((way) => way.rooms)).toEqual([[0, 1]]);
+		});
+
+		it('goes to the larger room without a door, but never to a bathroom', () => {
+			expect(build(rooms).extras.map((extra) => extra.room)).toEqual([1]);
+			const bath = [room('Kök', 1, 1, 5, 3), room('Badrum', 1, 3.7, 5, 8)];
+			expect(build(bath).extras.map((extra) => extra.room)).toEqual([0]);
+		});
+
+		it('is the rest of a hall that is not a rectangle, also beside another room', () => {
+			const { extras, ways } = build(
+				[room('Hall', 5, 1, 7, 6), room('Kök', 1, 3, 3.6, 8), room('WC', 3.7, 3, 4.9, 4)],
+				[{ x: 3.65, y: 5 }]
+			);
+			expect(extras).toHaveLength(1);
+			expect(extras[0]).toMatchObject({ room: 0, x2: 5 });
+			expect(extras[0].z1).toBeCloseTo(4.1);
+			expect(ways.map((way) => way.rooms)).toContainEqual([1, 0]);
+		});
+
+		it('is left alone when it is wide, or outside', () => {
+			const apart = (gap: number) => [room('Hall', 1, 1, 5, 3), room('Sovrum', 1, 3 + gap, 5, 8)];
+			expect(build(apart(1.3)).extras).toEqual([]);
+			expect(build(apart(1.3), [{ x: 3, y: 3.05 }]).extras).toHaveLength(1);
+			expect(build(apart(2.2), [{ x: 3, y: 3.05 }]).extras).toEqual([]);
+			expect(build([room('Balkong', 1, 1, 4, 3), room('Uteplats', 1, 3.7, 4, 6)]).extras).toEqual(
+				[]
+			);
+		});
+
+		it('holds furniture that shows from inside its room', () => {
+			const { extras } = build(rooms, [{ x: 3, y: 4.05 }]);
+			const place = { x: 0.3, y: 0.44, turn: 0 };
+			expect(inRoom(place, 1, rooms, extras, 1000, 1)).toBe(true);
+			expect(inRoom(place, 0, rooms, extras, 1000, 1)).toBe(false);
+			expect(inRoom({ ...place, y: 0.2 }, 0, rooms, extras, 1000, 1)).toBe(true);
+		});
 	});
 
 	it('never has two walls in the same place', () => {
