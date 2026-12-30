@@ -4,6 +4,22 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-30 — Added — Se era möbler på ett foto av rummet
+
+Bredvid ritningen och 3D finns nu Foto, där era möbler ritas i rätt storlek på en bild av rummet.
+
+Välj ett eget foto från visningen eller ett ur annonsen och markera hörnen på väggen längst bort. Hela väggen behöver synas, från golv till tak. Möblerna får enkla former, och de ritas ovanpå det som redan står i rummet. Fotot skickas inte till någon AI-tjänst.
+
+Spec: 7.21. Page: /.
+
+## 2026-12-30 — Added — Göm möbler som redan är ritade på planlösningen
+
+Möbler som redan är ritade på en planlösning göms nu, så att de inte stör när ni ställer ut era egna.
+
+AI letar upp dem och appen täcker dem med golvets färg. Väggar, dörrar, kök och badrum är kvar. Blir något fel väljer ni Rätta vad som göms, och ni kan när som helst visa möblerna igen. Finns ingen AI kan ni markera möblerna själva.
+
+Spec: 7.21. Page: /.
+
 ## 2026-12-30 — Added — Se hemmet i 3D med era möbler
 
 När ni ställer ut möbler på en planlösning kan ni nu välja 3D och se hemmet med möblerna på plats.

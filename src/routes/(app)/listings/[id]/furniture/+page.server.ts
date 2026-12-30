@@ -19,43 +19,45 @@ import type { Actions, PageServerLoad } from './$types';
  * are saved by `+server.ts`, one at a time.
  */
 export const load: PageServerLoad = async ({ locals, params, url }) => {
-	const [listing, furniture, scales, places, readings, rooms, photos, ai] = await Promise.all([
-		locals.supabase
-			.from('listing')
-			.select(
-				'id, title, address, type, size_m2, listing_source (floor_plans:raw_payload->floorPlans), listing_image (url, position)'
-			)
-			.eq('id', params.id)
-			.maybeSingle(),
-		locals.supabase
-			.from('furniture')
-			.select('id, name, width_cm, depth_cm')
-			.order('created_at')
-			// Several alike are added at the same moment.
-			.order('name')
-			.order('id'),
-		locals.supabase
-			.from('plan_scale')
-			.select('plan_url, ax, ay, bx, by, length_cm')
-			.eq('listing_id', params.id),
-		locals.supabase
-			.from('furniture_place')
-			.select('plan_url, furniture_id, x, y, turn')
-			.eq('listing_id', params.id),
-		locals.supabase
-			.from('plan_reading')
-			.select('plan_url, reading, failed, attempts, updated_at')
-			.eq('listing_id', params.id),
-		locals.supabase.from('plan_rooms').select('plan_url, rooms').eq('listing_id', params.id),
-		locals.supabase
-			.from('viewing_photo')
-			.select('id')
-			.eq('listing_id', params.id)
-			.not('uploaded_at', 'is', null)
-			.order('created_at')
-			.order('id'),
-		aiEnabled() ? aiSwitchedOn(locals.supabase) : false
-	]);
+	const [listing, furniture, scales, places, readings, rooms, photos, cleared, ai] =
+		await Promise.all([
+			locals.supabase
+				.from('listing')
+				.select(
+					'id, title, address, type, size_m2, listing_source (floor_plans:raw_payload->floorPlans), listing_image (url, position)'
+				)
+				.eq('id', params.id)
+				.maybeSingle(),
+			locals.supabase
+				.from('furniture')
+				.select('id, name, width_cm, depth_cm')
+				.order('created_at')
+				// Several alike are added at the same moment.
+				.order('name')
+				.order('id'),
+			locals.supabase
+				.from('plan_scale')
+				.select('plan_url, ax, ay, bx, by, length_cm')
+				.eq('listing_id', params.id),
+			locals.supabase
+				.from('furniture_place')
+				.select('plan_url, furniture_id, x, y, turn')
+				.eq('listing_id', params.id),
+			locals.supabase
+				.from('plan_reading')
+				.select('plan_url, reading, failed, attempts, updated_at')
+				.eq('listing_id', params.id),
+			locals.supabase.from('plan_rooms').select('plan_url, rooms').eq('listing_id', params.id),
+			locals.supabase
+				.from('viewing_photo')
+				.select('id')
+				.eq('listing_id', params.id)
+				.not('uploaded_at', 'is', null)
+				.order('created_at')
+				.order('id'),
+			locals.supabase.from('plan_cleared').select('plan_url, pieces').eq('listing_id', params.id),
+			aiEnabled() ? aiSwitchedOn(locals.supabase) : false
+		]);
 	// An invalid id is not a server error.
 	if (listing.error?.code === '22P02') error(404, 'Not found');
 	const failed = listing.error ?? furniture.error ?? scales.error ?? places.error ?? rooms.error;
@@ -64,6 +66,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		error(500, 'The floor plan could not be loaded');
 	}
 	// Only a suggestion: the page works without it.
+	if (cleared.error) console.error('Loading cleared furniture failed', cleared.error.message);
 	if (readings.error) console.error('Loading floor plan readings failed', readings.error.message);
 	// The ad's photos are still there to choose from.
 	if (photos.error) console.error('Loading viewing photos failed', photos.error.message);
@@ -90,7 +93,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		reading: readingState(readings.data?.find((row) => row.plan_url === plan) ?? null),
 		ai,
 		/** The rooms as a member corrected them; null while the AI's stand. */
-		rooms: parseRooms(rooms.data?.find((row) => row.plan_url === plan)?.rooms)
+		rooms: parseRooms(rooms.data?.find((row) => row.plan_url === plan)?.rooms),
+		/** The drawing's own furniture as a member marked it; null while the AI's stands. */
+		cleared: parseRooms(cleared.data?.find((row) => row.plan_url === plan)?.pieces)
 	};
 };
 
@@ -141,6 +146,27 @@ export const actions: Actions = {
 			return fail(500, { roomsProblem: 'failed' as const });
 		}
 		return { roomed: true };
+	},
+
+	/** The furniture that is drawn on the plan and is to be cleared away, all of it at once. */
+	cleared: async ({ request, locals, params }) => {
+		const form = await request.formData();
+		const plan = formText(form, 'plan');
+		let pieces: ReturnType<typeof parseRooms> = null;
+		try {
+			pieces = parseRooms(JSON.parse(formText(form, 'pieces')));
+		} catch {
+			// Not JSON, so not furniture.
+		}
+		if (!pieces || !plan) return fail(400, { clearedProblem: 'invalid' as const });
+		const { error: saveError } = await locals.supabase
+			.from('plan_cleared')
+			.upsert({ listing_id: params.id, plan_url: plan, pieces: pieces as unknown as Json });
+		if (saveError) {
+			console.error('Saving cleared furniture failed', saveError.code, saveError.message);
+			return fail(500, { clearedProblem: 'failed' as const });
+		}
+		return { cleared: true };
 	},
 
 	add: async ({ request, locals }) => {
