@@ -153,8 +153,11 @@
 	);
 
 	// The town step: what was picked, and the landlords that come with it.
-	let townName = $state(untrack(() => values.name ?? data.areas[0] ?? ''));
-	let picked = $state<Town | null>(null);
+	// A town filled in on the public page (spec 7.22) stands there already.
+	let townName = $state(untrack(() => values.name ?? data.areas[0] ?? data.wishes?.town ?? ''));
+	let picked = $state<Town | null>(
+		untrack(() => (values.name || data.areas.length > 0 ? null : (data.wishes?.picked ?? null)))
+	);
 	let typedCenter = $state(untrack(() => values.center ?? ''));
 	let notListed = $state(untrack(() => Boolean(townErrors.center)));
 	const pickedLandlords = $derived(
@@ -422,7 +425,7 @@
 							inputmode="numeric"
 							min="0"
 							step="100"
-							value={values.rent_max ?? data.preferences?.rent_max ?? ''}
+							value={values.rent_max ?? data.wishes?.rentMax ?? data.preferences?.rent_max ?? ''}
 							required
 							aria-invalid={Boolean(homeErrors.rent_max)}
 							aria-describedby="rent-hint"
@@ -441,7 +444,7 @@
 							inputmode="numeric"
 							min="1"
 							max="20"
-							value={values.rooms_min ?? data.preferences?.rooms_min ?? ''}
+							value={values.rooms_min ?? data.wishes?.roomsMin ?? data.preferences?.rooms_min ?? ''}
 							required
 							aria-invalid={Boolean(homeErrors.rooms_min)}
 						/>

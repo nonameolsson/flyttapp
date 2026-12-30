@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-31 — Added — En startsida för nya besökare
+
+Den som öppnar Flyttapp utan att vara inloggad möts nu av en sida som visar vad appen gör.
+
+Besökaren fyller i ort, rum och hyra och ser påhittade bostäder få poäng direkt. Svaren följer med när kontot skapas, så att de inte behöver skrivas igen. Ni som är inloggade kommer till era bostäder som vanligt, och den installerade appen öppnar inloggningen.
+
+Spec: 7.22.
+
 ## 2026-12-30 — Fixed — Rummen i 3D hänger ihop
 
 Hemmet i 3D har inte längre tomma glipor där det finns garderober eller en hall med hörn.

@@ -1,0 +1,23 @@
+---
+version: 1
+slug: 'src-routes-welcome-page-svelte'
+primary_target: 'src/routes/welcome/+page.svelte'
+related_targets: []
+---
+
+# The public page (`/welcome`, spec 7.22)
+
+Mode: Persuade. Build path: code. Audience: someone looking for a rental home in Sweden, on the phone, who has not heard of Flyttapp. Primary action: create an account, with the answers carried into setup.
+
+## Direction contract
+
+- **THESIS:** The page is the first step of the search. The visitor fills in one sentence and sees at once what a score means, before giving an email address.
+- **OWN-WORLD:** The Key Ring as it is (DESIGN.md): shell, lamplight rule, paper tags, stamps, street signs, typed carbon figures. No new tokens. No travel cues, no place tied to the design.
+- **STORY:** Sentence, scored examples, why this score, where homes come from, after you find one, searching together, what is stored, the sentence again.
+- **FIRST VIEWPORT:** The sentence set very large on the shell with paper slips to fill in, the button, and the key tags lying across the amber rule. On a phone the first tag is in view.
+- **FORM:** Lead of deal 7, 5, 2: the filled-in form. Signature interaction: changing rooms, rent or a slider retypes the scores and reorders the tags. No other motion. `seed:cdabfc2e4d34663e`
+- **FINISH:** "unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance"
+
+## Constraints
+
+Example homes are made up, labelled, and never said to be in the visitor's town. No quotes, user numbers or prices. Swedish first, English one tap away. Works without JavaScript.
