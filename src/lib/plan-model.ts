@@ -13,6 +13,11 @@ export type Flat = { x1: number; z1: number; x2: number; z2: number };
 export type HomeModel = {
 	/** One per room, in the same order. */
 	floors: (Flat & { name: string; outside: boolean })[];
+	/**
+	 * Floor that belongs to a room (its place in the list) outside its rectangle: wardrobes
+	 * along a wall, or the rest of a room that is not a rectangle.
+	 */
+	extras: (Flat & { room: number })[];
 	/** `rail`: around a balcony or a patio, and so low. */
 	walls: (Flat & { rail: boolean })[];
 	/** The floor in the door openings, with wall above it, and which way they lead through it. */
@@ -29,12 +34,20 @@ const WALL_MAX_M = 0.5;
 /** Rooms closer than this are open to each other: AI lets their sides meet where there is no wall. */
 const OPEN_M = 0.02;
 const DOOR_M = 0.8;
+/** The wall that is left where a room is made larger to reach the next. */
+const INNER_M = 0.1;
+/** Space no wider than this between two rooms is part of the home: wardrobes and a wall fit in it. */
+const SPACE_MAX_M = 1;
+/** So is wider space that a door leads to, but not a stairwell. */
+const DOOR_SPACE_MAX_M = 2;
 /** A door further than this from every wall belongs to none. */
 const DOOR_REACH_M = 0.6;
 
 const OUTSIDE = /balkong|uteplats|altan|terrass|loggia|veranda|balcony|patio|terrace/i;
 /** A glazed balcony has walls up to its roof. */
 const GLAZED = /inglas|glazed/i;
+
+const WET = /\b(bad|wc|dusch|toalett|tvätt|bath|shower|toilet)/i;
 
 const inside = (box: Flat, x: number, z: number) =>
 	x > box.x1 && x < box.x2 && z > box.z1 && z < box.z2;
@@ -47,6 +60,93 @@ function between(a: Flat, b: Flat): Flat | null {
 	if (z[1] > z[0] && isWall(x[0], x[1])) return { x1: x[1], x2: x[0], z1: z[0], z2: z[1] };
 	if (x[1] > x[0] && isWall(z[0], z[1])) return { x1: x[0], x2: x[1], z1: z[1], z2: z[0] };
 	return null;
+}
+
+type Area = Flat & { room: number };
+
+/**
+ * What the rooms' rectangles leave out between them. A room is one rectangle, so the wardrobes
+ * along its wall and the rest of an L-shaped room belong to none, and the home would fall apart
+ * into pieces. Each such space goes to one of the rooms beside it, up to a wall by the other: a
+ * door shows which side the wall is on, and without one the larger room gets it. Never a
+ * bathroom, which is a rectangle more often than what is around it.
+ */
+function extrasOf(floors: HomeModel['floors'], doors: { x: number; z: number }[]): Area[] {
+	const extras: Area[] = [];
+	const areas: Area[] = floors.map(({ x1, x2, z1, z2 }, room) => ({ x1, x2, z1, z2, room }));
+	const size = (room: number) =>
+		(floors[room].x2 - floors[room].x1) * (floors[room].z2 - floors[room].z1);
+	const isWet = ({ room }: Area) => WET.test(floors[room].name);
+	const overlap = (a: Flat, b: Flat) =>
+		a.x1 < b.x2 - 1e-6 && b.x1 < a.x2 - 1e-6 && a.z1 < b.z2 - 1e-6 && b.z1 < a.z2 - 1e-6;
+
+	/** The space from `a` on to `b`, right of it or below, and which of them gets it. */
+	function space(a: Area, b: Area, across: 'x' | 'z') {
+		const along = across === 'x' ? 'z' : 'x';
+		const [near, far] = [a[`${across}2`], b[`${across}1`]];
+		const gap = far - near;
+		if (a.room === b.room || gap <= WALL_MAX_M || gap > DOOR_SPACE_MAX_M) return null;
+		if (floors[a.room].outside && floors[b.room].outside) return null;
+		const flat = (one: number, two: number, start: number, end: number): Flat =>
+			across === 'x'
+				? { x1: one, x2: two, z1: start, z2: end }
+				: { z1: one, z2: two, x1: start, x2: end };
+		// The widest part of it where nothing else stands between them.
+		let [from, to] = [0, 0];
+		let start = Math.max(a[`${along}1`], b[`${along}1`]);
+		const last = Math.min(a[`${along}2`], b[`${along}2`]);
+		const others = areas
+			.filter((other) => start < last && overlap(other, flat(near, far, start, last)))
+			.map((other) => [other[`${along}1`] - INNER_M, other[`${along}2`] + INNER_M])
+			.sort((one, two) => one[0] - two[0]);
+		for (const [stops, goesOn] of [...others, [last, last]]) {
+			if (stops - start > to - from) [from, to] = [start, stops];
+			start = Math.max(start, goesOn);
+		}
+		if (to - from < DOOR_M / 2) return null;
+		const door = doors.find(
+			(at) =>
+				at[along] > from && at[along] < to && at[across] > near - 0.3 && at[across] < far + 0.3
+		);
+		if (!door && gap > SPACE_MAX_M) return null;
+		const beside = (area: Area) => extras.some((extra) => extra.room === area.room);
+		const order = (area: Area) => [
+			Number(!floors[area.room].outside),
+			Number(!isWet(area)),
+			Number(beside(area)),
+			size(area.room)
+		];
+		const [ofA, ofB] = [order(a), order(b)];
+		const differs = ofA.findIndex((value, i) => value !== ofB[i]);
+		const first = door
+			? door[across] - near > far - door[across]
+			: differs < 0 || ofA[differs] > ofB[differs];
+		const grows = first ? a : b;
+		// What is outside a bathroom's door is another room's.
+		if (isWet(grows)) return null;
+		const [one, two] = first ? [near, far - INNER_M] : [near + INNER_M, far];
+		// To the room's own corner when that is close, or a small notch is left there.
+		const reach = (corner: number, end: number) =>
+			Math.abs(corner - end) <= WALL_MAX_M &&
+			!areas.some((other) =>
+				overlap(other, flat(one, two, Math.min(corner, end), Math.max(corner, end)))
+			)
+				? corner
+				: end;
+		const box = flat(one, two, reach(grows[`${along}1`], from), reach(grows[`${along}2`], to));
+		return { gap, door: !!door, extra: { ...box, room: grows.room } };
+	}
+
+	// One at a time, as each one is a neighbour to the next. A door is the surest, so it goes first.
+	for (let left = floors.length * 4; left > 0; left--) {
+		const [next] = areas
+			.flatMap((a) => areas.flatMap((b) => [space(a, b, 'x') ?? [], space(a, b, 'z') ?? []].flat()))
+			.sort((a, b) => Number(b.door) - Number(a.door) || a.gap - b.gap);
+		if (!next) break;
+		extras.push(next.extra);
+		areas.push(next.extra);
+	}
+	return extras;
 }
 
 /** The opening through the wall nearest a door, or null when no wall is near. */
@@ -85,7 +185,7 @@ function opening(at: { x: number; z: number }, rooms: Flat[]): HomeModel['doors'
 }
 
 /** The rooms on both sides of an opening, or of the line where two rooms meet. */
-function waysBetween(rooms: Flat[], holes: HomeModel['doors']): HomeModel['ways'] {
+function waysBetween(rooms: Area[], holes: HomeModel['doors']): HomeModel['ways'] {
 	const PAST_M = 0.1;
 	const ways: HomeModel['ways'] = [];
 	for (const hole of holes) {
@@ -97,17 +197,18 @@ function waysBetween(rooms: Flat[], holes: HomeModel['doors']): HomeModel['ways'
 					: inside(room, x, z + side * ((hole.z2 - hole.z1) / 2 + PAST_M))
 			);
 		const [from, to] = [at(-1), at(1)];
-		if (from >= 0 && to >= 0) ways.push({ x, z, rooms: [from, to] });
+		if (from < 0 || to < 0 || rooms[from].room === rooms[to].room) continue;
+		ways.push({ x, z, rooms: [rooms[from].room, rooms[to].room] });
 	}
 	for (const [i, a] of rooms.entries()) {
 		for (const [j, b] of rooms.entries()) {
-			if (j <= i) continue;
+			if (j <= i || a.room === b.room) continue;
 			const x = [Math.max(a.x1, b.x1), Math.min(a.x2, b.x2)];
 			const z = [Math.max(a.z1, b.z1), Math.min(a.z2, b.z2)];
 			// Side by side for more than a wall's end, with nothing between them.
 			const meet = (gap: number, along: number) => gap < 1e-3 && along > DOOR_M / 2;
 			if (meet(x[0] - x[1], z[1] - z[0]) || meet(z[0] - z[1], x[1] - x[0])) {
-				ways.push({ x: (x[0] + x[1]) / 2, z: (z[0] + z[1]) / 2, rooms: [i, j] });
+				ways.push({ x: (x[0] + x[1]) / 2, z: (z[0] + z[1]) / 2, rooms: [a.room, b.room] });
 			}
 		}
 	}
@@ -135,29 +236,33 @@ export function homeModel(
 		z1: y1 * high,
 		z2: y2 * high
 	}));
-	const around = floors.map((room) => ({
-		rail: room.outside,
+	const at = doors.map(({ x, y }) => ({ x: x * wide, z: y * high }));
+	const extras = extrasOf(floors, at);
+	const areas: Area[] = [...floors.map((floor, room) => ({ ...floor, room })), ...extras];
+	const around = areas.map((room) => ({
+		rail: floors[room.room].outside,
 		x1: room.x1 - OUTER_M,
 		x2: room.x2 + OUTER_M,
 		z1: room.z1 - OUTER_M,
 		z2: room.z2 + OUTER_M
 	}));
 	const solid: (Flat & { rail: boolean })[] = [...around];
-	for (const [i, a] of floors.entries()) {
-		for (const b of floors.slice(i + 1)) {
+	for (const [i, a] of areas.entries()) {
+		for (const b of areas.slice(i + 1)) {
 			const wall = between(a, b);
-			if (wall) solid.push({ ...wall, rail: a.outside && b.outside });
+			const rail = floors[a.room].outside && floors[b.room].outside;
+			if (wall) solid.push({ ...wall, rail });
 		}
 	}
-	const holes = doors.flatMap(({ x, y }) => opening({ x: x * wide, z: y * high }, floors) ?? []);
+	const holes = at.flatMap((door) => opening(door, areas) ?? []);
 
 	// Every edge cuts the ground into cells, and each cell is one thing all over.
-	const all = [...floors, ...solid, ...holes];
+	const all = [...areas, ...solid, ...holes];
 	const xs = edges(all.flatMap((box) => [box.x1, box.x2]));
 	const zs = edges(all.flatMap((box) => [box.z1, box.z2]));
 	type Cell = 'wall' | 'rail' | 'door' | null;
 	const cellAt = (x: number, z: number): Cell => {
-		if (floors.some((box) => inside(box, x, z))) return null;
+		if (areas.some((box) => inside(box, x, z))) return null;
 		const here = solid.filter((box) => inside(box, x, z));
 		if (here.length === 0) return null;
 		if (holes.some((box) => inside(box, x, z))) return 'door';
@@ -189,9 +294,10 @@ export function homeModel(
 	}
 	return {
 		floors,
+		extras,
 		walls,
 		doors: openings,
-		ways: waysBetween(floors, holes),
+		ways: waysBetween(areas, holes),
 		bounds: { x1: xs[0], x2: xs[xs.length - 1], z1: zs[0], z2: zs[zs.length - 1] }
 	};
 }
@@ -314,8 +420,20 @@ export function standsAt({ x, y }: Point, drawingCm: number, ratio: number) {
 	return { x: (x * drawingCm) / 100, z: (y * drawingCm) / 100 / ratio };
 }
 
-/** A piece shows while standing in a room only when it is in that room. */
-export const inRoom = (place: Place, room: Room, rooms: Room[]) => roomAt(place, rooms) === room;
+/** A piece shows while standing in a room only when it is in that room, or in what belongs to it. */
+export function inRoom(
+	place: Place,
+	where: number,
+	rooms: Room[],
+	extras: HomeModel['extras'],
+	drawingCm: number,
+	ratio: number
+): boolean {
+	const room = roomAt(place, rooms);
+	if (room) return room === rooms[where];
+	const { x, z } = standsAt(place, drawingCm, ratio);
+	return extras.some((extra) => extra.room === where && inside(extra, x, z));
+}
 
 const EYE_M = 1.6;
 /** How far from the wall behind it the eye is. */

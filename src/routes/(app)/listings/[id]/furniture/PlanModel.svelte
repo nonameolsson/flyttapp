@@ -171,6 +171,9 @@
 		for (const area of home.floors) {
 			building.add(ground(area, area.outside ? outside : floor));
 		}
+		for (const { room, ...area } of home.extras) {
+			building.add(ground(area, home.floors[room].outside ? outside : floor));
+		}
 		for (const { rail, ...area } of home.walls) {
 			const high = rail ? RAIL_M : inside ? WALL_M : CUT_M;
 			building.add(standing(area, -0.1, high + 0.1, cut));
@@ -405,8 +408,11 @@
 		const placed: Record<string, Mark> = {};
 		for (const way of names) {
 			const tag = nameTag(way.key);
-			if (!tag || !way.door) continue;
-			const seen = markAt(way.door.x, LEVEL_M, way.door.z);
+			const { door } = way;
+			if (!tag || !door) continue;
+			// A room that is not a rectangle has doors around its corner.
+			if (home?.walls.some((wall) => hides(wall, WALL_M, camera.position, door))) continue;
+			const seen = markAt(door.x, LEVEL_M, door.z);
 			if (!seen) continue;
 			const at = keptIn(seen, tag.offsetWidth + 4, tag.offsetHeight + 4);
 			const patch = patchAt(at, tag);
@@ -517,7 +523,10 @@
 	}
 	/** Whether a piece can be chosen from where the member is. */
 	const isHere = ({ place }: { place: Place }) =>
-		view.where === null || (!!rooms[view.where] && inRoom(place, rooms[view.where], rooms));
+		view.where === null ||
+		(!!home &&
+			!!rooms[view.where] &&
+			inRoom(place, view.where, rooms, home.extras, drawingCm, ratio));
 	const isChosen = ({ piece }: { piece: Furniture }) => piece.id === selected;
 	/**
 	 * What is chosen is always in view: going to another room lets go of it.

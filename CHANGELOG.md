@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-30 — Fixed — Rummen i 3D hänger ihop
+
+Hemmet i 3D har inte längre tomma glipor där det finns garderober eller en hall med hörn.
+
+Garderober mellan två rum och delar av en hall som inte är rak hör nu till ett av rummen, så att golv och dörrar möts. Det gäller även planlösningar som redan är lästa. På ritningen är rummen som förut, och ni kan fortfarande rätta dem.
+
+Spec: 7.21. Page: /.
+
 ## 2026-12-30 — Added — Se era möbler på ett foto av rummet
 
 Bredvid ritningen och 3D finns nu Foto, där era möbler ritas i rätt storlek på en bild av rummet.
