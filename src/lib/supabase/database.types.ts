@@ -301,6 +301,8 @@ export type AdminActionName =
 	| 'remove_listing'
 	| 'restore_listing'
 	| 'split_listing'
+	| 'correct_listing'
+	| 'undo_listing_correction'
 	| 'add_admin'
 	| 'remove_admin'
 	| 'pause_source'
@@ -568,6 +570,13 @@ export type Database = {
 					position_looked_up: boolean;
 					/** When a member removed the looked-up position (spec 7.8). */
 					position_rejected_at: string | null;
+					/** An admin's correction of a fetched home; the fetch keeps it (spec 5). */
+					corrected_at: string | null;
+					/** The address the source gave when it was corrected. */
+					corrected_from: string | null;
+					corrected_address: string | null;
+					corrected_lat: number | null;
+					corrected_lng: number | null;
 				};
 				Insert: ListingFields & { created_by: string };
 				/** The mark goes with a day corrected by hand, on homes entered by hand only. */
@@ -2015,6 +2024,15 @@ export type Database = {
 				Args: { p_listing: string };
 				Returns: undefined;
 			};
+			admin_correct_listing: {
+				Args: {
+					p_listing: string;
+					p_address: string | null;
+					p_lat: number | null;
+					p_lng: number | null;
+				};
+				Returns: undefined;
+			};
 			admin_split_listing_source: {
 				Args: { p_source: string };
 				Returns: string;
@@ -2782,6 +2800,16 @@ export type AdminListing = {
 	title: string | null;
 	address: string | null;
 	area: string | null;
+	lat: number | null;
+	lng: number | null;
+	position_looked_up: boolean;
+	/** What an admin corrected: the source's address, and the new address, position or both. */
+	correction: {
+		from: string | null;
+		address: string | null;
+		lat: number | null;
+		lng: number | null;
+	} | null;
 	type: ListingType;
 	rooms: number | null;
 	size_m2: number | null;

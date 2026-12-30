@@ -19,6 +19,8 @@ const actionLabel: Record<Exclude<AdminActionName, 'set_ai_enabled'>, () => stri
 	remove_listing: m.admin_log_remove_listing,
 	restore_listing: m.admin_log_restore_listing,
 	split_listing: m.admin_log_split_listing,
+	correct_listing: m.admin_log_correct_listing,
+	undo_listing_correction: m.admin_log_undo_listing_correction,
 	add_admin: m.admin_log_add_admin,
 	remove_admin: m.admin_log_remove_admin,
 	pause_source: m.admin_log_pause_source,
@@ -87,6 +89,8 @@ export function adminActionHref({
 		case 'remove_listing':
 		case 'restore_listing':
 		case 'split_listing':
+		case 'correct_listing':
+		case 'undo_listing_correction':
 			return `${resolve('/(app)/admin/listings')}?q=${encodeURIComponent(target_id)}`;
 		case 'add_admin':
 		case 'remove_admin':

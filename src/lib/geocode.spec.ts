@@ -98,6 +98,36 @@ describe('judge', () => {
 		expect(judge(home, '24a', [candidate])).toEqual({ ok: false, why: 'none' });
 	});
 
+	it.each([
+		['20', '18-20'],
+		['20', '18 – 22'],
+		['18', '18;20'],
+		['104', '104B']
+	])('takes the building that has number %s: %s', (asked, houseNumber) => {
+		const plain = { ...home, number: asked, letter: null };
+		expect(judge(plain, asked, [at({ houseNumber })])).toEqual(found);
+	});
+
+	it.each([
+		['19', '18-20'],
+		['24', '18-20'],
+		['1820', '18-20'],
+		['10', '104B']
+	])('does not take number %s for %s', (asked, houseNumber) => {
+		const plain = { ...home, number: asked, letter: null };
+		expect(judge(plain, asked, [at({ houseNumber })])).toEqual({ ok: false, why: 'none' });
+	});
+
+	it('takes the number itself before a building that has it too', () => {
+		const range = at({ houseNumber: '18-20', lat: 58.42 });
+		const plain = { ...home, number: '20', letter: null };
+		expect(judge(plain, '20', [range, at({ houseNumber: '20' })])).toEqual(found);
+	});
+
+	it('does not take a neighbouring entrance for the one asked for', () => {
+		expect(judge(home, '24', [at({ houseNumber: '24B' })])).toEqual({ ok: false, why: 'none' });
+	});
+
 	it('takes the municipality for a home named by it', () => {
 		const village = at({ locality: 'Ljungsbro', county: 'Linköpings kommun' });
 		expect(judge(home, '24a', [village])).toEqual(found);

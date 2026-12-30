@@ -96,7 +96,36 @@ const foldStreet = (text: string) =>
 		.replace(/ü/g, 'u')
 		.replace(/[\s.'’-]/g, '');
 
-const foldNumber = (text: string) => text.toLowerCase().replace(/[\s-]/g, '');
+/** "42- A" is 42a; the line of a range ("18–20") stays, as a hyphen. */
+const foldNumber = (text: string) =>
+	text
+		.toLowerCase()
+		.replace(/\s/g, '')
+		.replace(/–/g, '-')
+		.replace(/-(?=\D|$)/g, '');
+
+/**
+ * Whether a map's house number is the asked one: "exact", or the "building"
+ * it is in. Maps give one building several numbers as "18-20" (every other
+ * number, as a side of a street has) or "18;20", and a home at 104 may stand
+ * there only by its entrances, 104A and 104B.
+ */
+function numberFit(onMap: string, asked: string, entrances: boolean): 'exact' | 'building' | null {
+	const parts = onMap.split(/[;,/]/).map(foldNumber);
+	if (parts.length === 1 && parts[0] === asked) return 'exact';
+	const number = /^\d+$/.test(asked) ? Number(asked) : null;
+	const inside = parts.some((part) => {
+		if (part === asked) return true;
+		if (number === null) return false;
+		const range = /^(\d+)[a-zåäö]?-(\d+)[a-zåäö]?$/.exec(part);
+		if (range) {
+			const [from, to] = [Number(range[1]), Number(range[2])];
+			return from <= number && number <= to && (number - from) % 2 === 0;
+		}
+		return entrances && /^\d+[a-zåäö]$/.test(part) && Number.parseInt(part, 10) === number;
+	});
+	return inside ? 'building' : null;
+}
 
 const foldTown = (text: string) =>
 	text
@@ -136,17 +165,25 @@ function inOwnTown(home: HomeToFind, candidates: AddressCandidate[]): AddressCan
 /** Judges the geocoder's answers for a house number (`number`, with or without its letter). */
 export function judge(home: HomeToFind, number: string, candidates: AddressCandidate[]): Judgement {
 	const street = foldStreet(home.street);
-	const matches = candidates.filter(
+	const onStreet = candidates.filter(
 		(c) =>
 			c.layer === 'address' &&
 			c.matchType !== 'interpolated' &&
 			c.matchType !== 'fallback' &&
 			c.street !== null &&
-			foldStreet(c.street) === street &&
-			c.houseNumber !== null &&
-			foldNumber(c.houseNumber) === number
+			foldStreet(c.street) === street
 	);
-	const own = inOwnTown(home, matches);
+	const fitting = (wanted: 'exact' | 'building') =>
+		inOwnTown(
+			home,
+			onStreet.filter(
+				(c) =>
+					c.houseNumber !== null &&
+					numberFit(c.houseNumber, number, home.letter === null) === wanted
+			)
+		);
+	const exact = fitting('exact');
+	const own = exact.length > 0 ? exact : fitting('building');
 	if (own.length === 0) return { ok: false, why: 'none' };
 	const [first] = own;
 	if (own.some((other) => distanceKm(first, other) > SAME_PLACE_KM)) {
