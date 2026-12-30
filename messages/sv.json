@@ -255,6 +255,8 @@
 	"fit_scale_length_error": "Skriv längden i meter, till exempel 5 eller 0,8.",
 	"fit_line_short": "Linjen är för kort. Dra isär ringarna.",
 	"fit_scale_save": "Spara skalan",
+	"fit_scale_first": "Möblerna syns på ritningen när ni har sparat skalan.",
+	"fit_scale_go": "Till skalan",
 	"fit_scale_change": "Ändra skalan",
 	"fit_cancel": "Avbryt",
 	"fit_line_start": "Linjens ena ände",

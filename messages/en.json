@@ -255,6 +255,8 @@
 	"fit_scale_length_error": "Write the length in metres, for example 5 or 0.8.",
 	"fit_line_short": "The line is too short. Drag the rings apart.",
 	"fit_scale_save": "Save the scale",
+	"fit_scale_first": "The furniture shows on the drawing once you have saved the scale.",
+	"fit_scale_go": "Go to the scale",
 	"fit_scale_change": "Change the scale",
 	"fit_cancel": "Cancel",
 	"fit_line_start": "One end of the line",
