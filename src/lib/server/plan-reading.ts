@@ -17,7 +17,7 @@ import { generateStructured } from './ai.ts';
 import { planPicture } from './plan-picture.ts';
 
 /**
- * Reads a floor plan's scale, rooms and drawn furniture with AI (spec 7.21), once per
+ * Reads a floor plan's scale, rooms, wardrobes and drawn furniture with AI (spec 7.21), once per
  * plan and when a member first opens the furniture page. Only the drawing is sent (spec
  * 10). Without AI, or when it fails, the member sets the scale by hand.
  */
@@ -106,10 +106,17 @@ export async function ensurePlanReading(
 	// Read already (also for the same plan in another household), or on its way.
 	if (!claimed) return saved();
 
-	// Read before AI looked for furniture: the scale and rooms that members have seen stay.
+	// Read before AI looked for all it does now: what members have seen stays.
 	const before = savedReading((await kept())?.reading);
 	const made = await readPlan(plan.url, options);
-	if (made && before) made.reading = { ...before, furniture: made.reading.furniture };
+	if (made && before) {
+		const { furniture, wardrobes } = made.reading;
+		made.reading = {
+			...before,
+			furniture: before.furniture ?? furniture,
+			wardrobes: before.wardrobes ?? wardrobes
+		};
+	}
 	const { error: saveError } = await admin
 		.from('plan_reading')
 		.update(
