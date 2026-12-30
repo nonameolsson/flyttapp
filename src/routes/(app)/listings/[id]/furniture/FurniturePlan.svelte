@@ -30,6 +30,7 @@
 	import FurnitureForm from './FurnitureForm.svelte';
 	import { placeSync } from './place-sync.svelte.ts';
 	import PlanBoard from './PlanBoard.svelte';
+	import RoomPhoto from './RoomPhoto.svelte';
 	import { RoomPhotos } from './room-photos.svelte.ts';
 	import RoomPhotoTools from './RoomPhotoTools.svelte';
 	import type { PageProps } from './$types';
@@ -579,13 +580,7 @@
 {/snippet}
 
 {#snippet photo()}
-	{#await import('./RoomPhoto.svelte')}
-		<p role="status">{m.fit_photo_loading()}</p>
-	{:then { default: RoomPhoto }}
-		<RoomPhoto photos={roomPhotos} chosen={selected} />
-	{:catch}
-		<p role="status">{m.fit_photo_view_failed()}</p>
-	{/await}
+	<RoomPhoto photos={roomPhotos} chosen={selected} />
 {/snippet}
 
 {#snippet turns()}

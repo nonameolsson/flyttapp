@@ -1,22 +1,9 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
-	import {
-		DirectionalLight,
-		Group,
-		HemisphereLight,
-		Mesh,
-		PerspectiveCamera,
-		PlaneGeometry,
-		Scene,
-		ShadowMaterial,
-		WebGLRenderer,
-		type MeshLambertMaterial
-	} from 'three';
+	import { tick } from 'svelte';
 	import { onDrawing, type Point } from '#lib/furniture.ts';
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { fovOf, wallOf } from '#lib/photo-camera.ts';
-	import { paint, pieceGroup } from '#lib/plan-scene.ts';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { RoomPhotos } from './room-photos.svelte.ts';
 
 	/**
@@ -40,12 +27,10 @@
 		m.fit_photo_edge_left(),
 		m.fit_photo_edge_right()
 	]);
-	const seen = $derived(photos.standing.filter(({ shown }) => shown));
 
 	let stage = $state<HTMLElement>();
-	let canvas = $state<HTMLCanvasElement>();
 	let width = $state(0);
-	let height = $state(0);
+	let high = $state(0);
 
 	/** Reads the photo's shape, also when it had loaded before. */
 	function load(node: HTMLImageElement) {
@@ -73,6 +58,7 @@
 			const [dx, dy] = [now.clientX - x0, now.clientY - y0];
 			// A tap that trembles is still a tap.
 			if (!moved && Math.hypot(dx, dy) < 4) return;
+			if (!moved) photos.begin(ring);
 			moved = true;
 			again = false;
 			dragged = ring;
@@ -80,6 +66,7 @@
 		};
 		const end = () => {
 			dragged = null;
+			if (moved) photos.keep();
 			node.removeEventListener('pointermove', onpointermove);
 			node.removeEventListener('pointerup', end);
 			node.removeEventListener('pointercancel', end);
@@ -98,6 +85,7 @@
 		// A press on a key is no place on the photo.
 		if (within && (!again || event.detail === 0)) return;
 		const box = stage.getBoundingClientRect();
+		photos.begin(photos.ring);
 		photos.put(
 			photos.ring,
 			onDrawing({
@@ -105,6 +93,41 @@
 				y: (event.clientY - box.top) / box.height
 			})
 		);
+		photos.keep();
+	}
+
+	/** Where the arrow keys put a ring, for someone who cannot see it move. */
+	let stepped = $state('');
+	const percent = (share: number) => Math.round(share * 100);
+	const height = $derived(
+		photos.fit?.camera.ceiling.toLocaleString(getLocale(), {
+			minimumFractionDigits: 1,
+			maximumFractionDigits: 1
+		})
+	);
+
+	/** three.js is only fetched here, while the rings are being placed. */
+	const furniture = () => import('./RoomFurniture.svelte');
+	$effect(() => {
+		// Tried again, and what is wrong is said, once the furniture is asked for.
+		if (photos.photo) void furniture().catch(() => {});
+	});
+
+	/** The photos to pick from are back, and the button that brought them is gone. */
+	function back(node: HTMLElement) {
+		if (photos.returned) node.focus({ preventScroll: true });
+		photos.returned = false;
+	}
+
+	/** Stands where the photo was: the keyboard's place, too, unless it is somewhere else. */
+	function instead(node: HTMLElement) {
+		if (document.activeElement === document.body) node.focus({ preventScroll: true });
+	}
+
+	function draws3d(): boolean {
+		const context = document.createElement('canvas').getContext('webgl2');
+		context?.getExtension('WEBGL_lose_context')?.loseContext();
+		return context !== null;
 	}
 
 	const ARROWS: Record<string, [number, number]> = {
@@ -118,84 +141,36 @@
 		if (!way) return;
 		event.preventDefault();
 		photos.ring = ring;
+		photos.begin(ring, true);
 		const by = event.shiftKey ? 0.02 : 0.002;
 		photos.put(
 			ring,
 			onDrawing({ x: at.x + way[0] * by, y: at.y + way[1] * by * (photos.shape ?? 1) })
 		);
+		photos.keep();
+		const { x, y } = photos.pointOf(ring);
+		stepped = m.fit_photo_ring_at({ x: percent(x), y: percent(y) });
 	}
-
-	const scene = new Scene();
-	const camera = new PerspectiveCamera(50, 1, 0.05, 60);
-	const furniture = new Group();
-	const sun = new DirectionalLight(0xffffff, 1.6);
-	/** As large as the room: only the furniture's shadow shows, on the photo's own floor. */
-	const floor = new Mesh(new PlaneGeometry(1, 1), new ShadowMaterial({ opacity: 0.35 }));
-	floor.rotation.x = -Math.PI / 2;
-	floor.receiveShadow = true;
-	sun.position.set(1.5, 6, 3);
-	sun.castShadow = true;
-	sun.shadow.mapSize.set(2048, 2048);
-	sun.shadow.normalBias = 0.03;
-	Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 0.1, far: 30 });
-	scene.add(furniture, floor, sun, new HemisphereLight(0xffffff, 0xb8aa98, 2.3));
-
-	let renderer: WebGLRenderer | undefined;
-	let paints = $state.raw<Record<'piece' | 'chosen', MeshLambertMaterial>>();
-	function start(node: HTMLCanvasElement) {
-		try {
-			renderer = new WebGLRenderer({ canvas: node, antialias: true, alpha: true });
-		} catch {
-			photos.unsupported = true;
-			return;
-		}
-		renderer.shadowMap.enabled = true;
-		paints = { piece: paint('--color-model-piece'), chosen: paint('--color-light') };
-		return () => {
-			renderer?.dispose();
-			// A browser keeps only a few alive, and each look at the rings makes a new one.
-			renderer?.forceContextLoss();
-			renderer = undefined;
-		};
-	}
-	onMount(() => () => {
-		for (const material of Object.values(paints ?? {})) material.dispose();
-		floor.geometry.dispose();
-		floor.material.dispose();
-		sun.dispose();
-	});
-
-	// Drawn only when something has changed.
-	$effect(() => {
-		const { fit, shape, marking, standing, ground, side } = photos;
-		if (!paints || !canvas || !fit || !shape || !ground || marking || !width || !height) return;
-		furniture.clear();
-		for (const { piece, x, z, turn } of standing) {
-			const group = pieceGroup(piece, piece.id === chosen ? paints.chosen : paints.piece);
-			group.position.set(x, 0, z);
-			group.rotation.y = turn;
-			furniture.add(group);
-		}
-		const wall = wallOf(ground, side);
-		floor.scale.set(wall.width, wall.depth, 1);
-		floor.position.z = wall.depth / 2;
-		const { x, y, z, yaw, pitch, roll } = fit.camera;
-		camera.position.set(x, y, z);
-		camera.rotation.set(pitch, yaw, roll, 'YXZ');
-		camera.fov = fovOf(fit.camera, shape);
-		camera.aspect = shape;
-		camera.updateProjectionMatrix();
-		const frame = requestAnimationFrame(() => {
-			renderer?.setPixelRatio(Math.min(devicePixelRatio, 2));
-			renderer?.setSize(width, height, false);
-			renderer?.render(scene, camera);
-		});
-		return () => cancelAnimationFrame(frame);
-	});
 
 	const loupe = $derived(dragged === null ? null : photos.pointOf(dragged));
 
+	/** The button may go away with what it did: the ring it moved takes the keyboard's place. */
+	const toRing = () =>
+		void tick().then(() =>
+			stage?.querySelectorAll<HTMLElement>('.ring')[photos.ring]?.focus({ preventScroll: true })
+		);
+	function undo() {
+		photos.undo();
+		if (!photos.undoable) toRing();
+	}
+	function skip() {
+		photos.skip();
+		toRing();
+	}
+
 	function choose(key: string) {
+		// Said before any ring is placed.
+		photos.unsupported = !draws3d();
 		photos.choose(key);
 		// The strip of photos goes away, and the keyboard's place with it.
 		void tick().then(() => stage?.focus({ preventScroll: true }));
@@ -209,7 +184,7 @@
 		<p>{m.fit_photo_none()}</p>
 	{:else}
 		<div class="pick">
-			<h3 id="fit-photo-pick">{m.fit_photo_pick()}</h3>
+			<h3 id="fit-photo-pick" tabindex="-1" {@attach back}>{m.fit_photo_pick()}</h3>
 			<p>{m.fit_photo_pick_how()}</p>
 			<ul aria-labelledby="fit-photo-pick">
 				{#each photos.all as { key, small, src, name } (key)}
@@ -227,18 +202,20 @@
 		</div>
 	{/if}
 {:else if photos.missing}
-	<p role="status">{m.fit_photo_failed()}</p>
+	<p role="status" tabindex="-1" {@attach instead}>{m.fit_photo_failed()}</p>
 {:else}
 	<!-- The rings are buttons, which the arrow keys move; a tap beside them is for a finger. -->
-	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 	<div
 		class="stage"
 		class:marking={photos.marking}
 		style:--shape={photos.shape ?? 4 / 3}
+		role="group"
+		aria-label={photos.photo.name}
 		tabindex="-1"
 		bind:this={stage}
 		bind:clientWidth={width}
-		bind:clientHeight={height}
+		bind:clientHeight={high}
 		onclick={putAt}
 	>
 		{#key photos.photo.key}
@@ -251,7 +228,9 @@
 				onerror={() => (photos.missing = true)}
 			/>
 		{/key}
-		{#if photos.shape && photos.marking}
+		{#if !photos.shape}
+			<p class="wait" role="status">{m.fit_photo_photo_loading()}</p>
+		{:else if photos.marking}
 			<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
 				{#each photos.lines as [a, b], i (i)}
 					{#each ['under', 'over'] as layer (layer)}
@@ -265,12 +244,13 @@
 					type="button"
 					class="ring"
 					class:edge={i > 3}
-					class:waiting={i > 3 && !photos.edges[i - 4]}
+					class:waiting={i > 3 && !photos.rings[i]}
 					class:selected={photos.ring === i}
 					style:left="{at.x * 100}%"
 					style:top="{at.y * 100}%"
 					aria-label={label}
 					aria-pressed={photos.ring === i}
+					aria-describedby="fit-photo-keys"
 					onclick={() => (photos.ring = i)}
 					onpointerdown={(event) => drag(event, i)}
 					onkeydown={(event) => press(event, i, at)}
@@ -283,19 +263,46 @@
 						alt=""
 						referrerpolicy="no-referrer"
 						style:width="{width * CLOSER}px"
-						style:height="{height * CLOSER}px"
+						style:height="{high * CLOSER}px"
 						style:left="calc(50% - {loupe.x * width * CLOSER}px)"
-						style:top="calc(50% - {loupe.y * height * CLOSER}px)"
+						style:top="calc(50% - {loupe.y * high * CLOSER}px)"
 					/>
 				</div>
 			{/if}
-		{:else if photos.shape}
-			<canvas bind:this={canvas} {@attach start}>
-				{m.fit_photo_seen({ names: seen.map(({ piece }) => piece.name).join(', ') })}
-			</canvas>
+		{:else}
+			{#await furniture()}
+				<p class="wait" role="status">{m.fit_photo_loading()}</p>
+			{:then { default: RoomFurniture }}
+				<RoomFurniture {photos} {chosen} {width} height={high} />
+			{:catch}
+				<p class="wait" role="status">{m.fit_photo_view_failed()}</p>
+			{/await}
 			<p class="rough">{m.fit_3d_rough()}</p>
 		{/if}
 	</div>
+	{#if photos.shape && photos.marking}
+		<!-- Right under the photo, so that it is seen while a ring is dragged. -->
+		<div class="said" role="status" aria-busy={dragged !== null}>
+			{#if photos.marks && !photos.fit}
+				<p class="error">{photos.ordered ? m.fit_photo_unlikely() : m.fit_photo_order()}</p>
+			{:else if photos.fit}
+				<p><strong>{m.fit_photo_check({ height: height ?? '' })}</strong></p>
+				{#if photos.fit.unlikely}<p class="error">{m.fit_photo_unlikely()}</p>{/if}
+			{/if}
+		</div>
+		{#if photos.undoable || photos.skippable}
+			<div class="moves">
+				{#if photos.undoable}
+					<button type="button" class="link" onclick={undo}>{m.fit_photo_undo()}</button>
+				{/if}
+				{#if photos.skippable}
+					<button type="button" class="link" onclick={skip}>{m.fit_photo_skip()}</button>
+				{/if}
+			</div>
+		{/if}
+		<p class="keys muted" id="fit-photo-keys">{m.fit_photo_keys()}</p>
+		<p class="visually-hidden" role="status">{stepped}</p>
+	{/if}
 {/if}
 
 <style>
@@ -350,7 +357,14 @@
 		-webkit-touch-callout: none;
 	}
 
-	.stage:focus {
+	/* Beside the tools the check of the rings under it still fits on the screen. */
+	@media (min-width: 64rem) {
+		.stage {
+			--most: max(16rem, min(62svh, 100svh - 31rem));
+		}
+	}
+
+	.stage:focus:not(:focus-visible) {
 		outline: none;
 	}
 
@@ -359,7 +373,6 @@
 	}
 
 	.stage > img,
-	canvas,
 	svg {
 		position: absolute;
 		inset: 0;
@@ -368,7 +381,6 @@
 		height: 100%;
 	}
 
-	canvas,
 	svg {
 		pointer-events: none;
 	}
@@ -390,8 +402,9 @@
 
 	.ring {
 		position: absolute;
-		width: 2.75rem;
-		height: 2.75rem;
+		/* Not larger with larger text: the photo is not either, and its corners must be seen. */
+		width: 44px;
+		height: 44px;
 		min-height: 0;
 		padding: 0;
 		border: 2px solid #fff;
@@ -459,6 +472,51 @@
 			linear-gradient(#fff, #fff) center / 1.5rem 1px no-repeat;
 		mix-blend-mode: difference;
 		content: '';
+	}
+
+	.wait {
+		position: absolute;
+		right: 0.5rem;
+		bottom: 0.5rem;
+		left: 0.5rem;
+		padding: 0.5rem;
+		background: var(--color-drawing);
+		color: var(--color-drawing-room-text);
+	}
+
+	.said {
+		display: grid;
+		gap: 0.5rem;
+		margin-top: 0.75rem;
+	}
+
+	/* Said when it fills; until then it takes no row, but is there for screen readers. */
+	.said:not(:has(*)) {
+		position: absolute;
+	}
+
+	.moves {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1.25rem;
+	}
+
+	.moves .link {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+	}
+
+	.keys {
+		display: none;
+		margin-top: 0.75rem;
+		font-size: 0.875rem;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.keys {
+			display: block;
+		}
 	}
 
 	.rough {

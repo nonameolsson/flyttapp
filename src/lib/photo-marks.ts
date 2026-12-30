@@ -16,8 +16,10 @@ const markedSchema = z.object({
 	/** The middle of the room, as rooms are known by their order, which may change. */
 	room: point,
 	side: z.enum(SIDES),
-	corners: z.tuple([point, point, point, point]),
-	edges: z.tuple([point.nullable(), point.nullable()])
+	/** The corners, then the points along the floor's edges; null where nothing is placed. */
+	rings: z.array(point.nullable()).length(6),
+	/** The furniture was shown, and not the rings. */
+	shown: z.boolean()
 });
 /** One photo as it was marked. */
 export type MarkedPhoto = z.infer<typeof markedSchema>;

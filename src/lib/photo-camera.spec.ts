@@ -126,7 +126,8 @@ describe('kept marks', () => {
 		plan: 'p',
 		room: { x: 0.5, y: 0.5 },
 		side: 'up' as const,
-		...marked(phone, 4 / 3)
+		rings: [...marked(phone, 4 / 3).corners, { x: 0.1, y: 0.9 }, null],
+		shown: false
 	};
 	it('are read back until they are too old', () => {
 		const raw = keepPhotoMarks({ a: photo }, 0);

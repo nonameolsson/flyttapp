@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { SIDES, type Side } from '#lib/photo-camera.ts';
 	import type { RoomPhotos } from './room-photos.svelte.ts';
 
@@ -50,12 +49,6 @@
 			arrow: `translate(${(l + r) / 2} ${(t + b) / 2}) rotate(${SIDES.indexOf(side) * 90})`
 		};
 	});
-	const height = $derived(
-		photos.fit?.camera.ceiling.toLocaleString(getLocale(), {
-			minimumFractionDigits: 1,
-			maximumFractionDigits: 1
-		})
-	);
 
 	let changeButton = $state<HTMLButtonElement>();
 	let title = $state<HTMLElement>();
@@ -76,7 +69,7 @@
 {/snippet}
 
 {#if photos.photo && !photos.unsupported}
-	{#if photos.missing}
+	{#if photos.missing || !photos.shape}
 		<div class="buttons">{@render other()}</div>
 	{:else if photos.marking}
 		<h3 tabindex="-1" bind:this={title}>{m.fit_photo_marks()}</h3>
@@ -85,7 +78,7 @@
 		<div class="where">
 			<label>
 				{m.fit_photo_room()}
-				<select bind:value={photos.roomIndex}>
+				<select bind:value={photos.roomIndex} onchange={() => photos.keep()}>
 					{#each photos.rooms as area, i (i)}<option value={i}>{area.name}</option>{/each}
 				</select>
 			</label>
@@ -95,7 +88,13 @@
 					<div>
 						{#each SIDES as side (side)}
 							<label class="wall">
-								<input type="radio" name="photo-wall" value={side} bind:group={photos.side} />
+								<input
+									type="radio"
+									name="photo-wall"
+									value={side}
+									bind:group={photos.side}
+									onchange={() => photos.keep()}
+								/>
 								{WALLS[side]()}
 							</label>
 						{/each}
@@ -114,14 +113,7 @@
 			<p class="muted small" id="fit-photo-wall-how">{m.fit_photo_wall_how()}</p>
 		</div>
 		<div role="status">
-			{#if photos.hurried}
-				<p class="error">{m.fit_photo_untouched()}</p>
-			{:else if photos.placed && !photos.fit}
-				<p class="error">{photos.ordered ? m.fit_photo_unlikely() : m.fit_photo_order()}</p>
-			{:else if photos.fit}
-				<p><strong>{m.fit_photo_check({ height: height ?? '' })}</strong></p>
-				{#if photos.fit.unlikely}<p class="error">{m.fit_photo_unlikely()}</p>{/if}
-			{/if}
+			{#if photos.hurried}<p class="error">{m.fit_photo_untouched()}</p>{/if}
 		</div>
 		<div class="buttons">
 			<button type="button" onclick={show}>{m.fit_photo_show()}</button>
@@ -129,7 +121,9 @@
 		</div>
 	{:else}
 		<div role="status">
-			{#if photos.standing.length === 0}
+			{#if photos.lost}
+				<p>{m.fit_photo_lost()}</p>
+			{:else if photos.standing.length === 0}
 				<p>{m.fit_photo_empty({ room: photos.room?.name ?? '' })}</p>
 			{:else}
 				{#if names(true)}<p>{m.fit_photo_seen({ names: names(true) })}</p>{/if}
