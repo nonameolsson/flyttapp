@@ -8,7 +8,9 @@ import {
 	parseScaleForm
 } from '#lib/furniture.ts';
 import { floorPlansOf } from '#lib/listings/floor-plans.ts';
+import { parseMaterials } from '#lib/plan-materials.ts';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
+import { materialsState, photosHash } from '#lib/server/plan-materials.ts';
 import { readingState } from '#lib/server/plan-reading.ts';
 import type { Json } from '#lib/supabase/database.types.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -19,45 +21,64 @@ import type { Actions, PageServerLoad } from './$types';
  * are saved by `+server.ts`, one at a time.
  */
 export const load: PageServerLoad = async ({ locals, params, url }) => {
-	const [listing, furniture, scales, places, readings, rooms, photos, cleared, ai] =
-		await Promise.all([
-			locals.supabase
-				.from('listing')
-				.select(
-					'id, title, address, type, size_m2, listing_source (floor_plans:raw_payload->floorPlans), listing_image (url, position)'
-				)
-				.eq('id', params.id)
-				.maybeSingle(),
-			locals.supabase
-				.from('furniture')
-				.select('id, name, width_cm, depth_cm')
-				.order('created_at')
-				// Several alike are added at the same moment.
-				.order('name')
-				.order('id'),
-			locals.supabase
-				.from('plan_scale')
-				.select('plan_url, ax, ay, bx, by, length_cm')
-				.eq('listing_id', params.id),
-			locals.supabase
-				.from('furniture_place')
-				.select('plan_url, furniture_id, x, y, turn')
-				.eq('listing_id', params.id),
-			locals.supabase
-				.from('plan_reading')
-				.select('plan_url, reading, failed, attempts, updated_at')
-				.eq('listing_id', params.id),
-			locals.supabase.from('plan_rooms').select('plan_url, rooms').eq('listing_id', params.id),
-			locals.supabase
-				.from('viewing_photo')
-				.select('id')
-				.eq('listing_id', params.id)
-				.not('uploaded_at', 'is', null)
-				.order('created_at')
-				.order('id'),
-			locals.supabase.from('plan_cleared').select('plan_url, pieces').eq('listing_id', params.id),
-			aiEnabled() ? aiSwitchedOn(locals.supabase) : false
-		]);
+	const [
+		listing,
+		furniture,
+		scales,
+		places,
+		readings,
+		rooms,
+		photos,
+		cleared,
+		looks,
+		looksRead,
+		ai
+	] = await Promise.all([
+		locals.supabase
+			.from('listing')
+			.select(
+				'id, title, address, type, size_m2, listing_source (floor_plans:raw_payload->floorPlans), listing_image (url, position)'
+			)
+			.eq('id', params.id)
+			.maybeSingle(),
+		locals.supabase
+			.from('furniture')
+			.select('id, name, width_cm, depth_cm')
+			.order('created_at')
+			// Several alike are added at the same moment.
+			.order('name')
+			.order('id'),
+		locals.supabase
+			.from('plan_scale')
+			.select('plan_url, ax, ay, bx, by, length_cm')
+			.eq('listing_id', params.id),
+		locals.supabase
+			.from('furniture_place')
+			.select('plan_url, furniture_id, x, y, turn')
+			.eq('listing_id', params.id),
+		locals.supabase
+			.from('plan_reading')
+			.select('plan_url, reading, failed, attempts, updated_at')
+			.eq('listing_id', params.id),
+		locals.supabase.from('plan_rooms').select('plan_url, rooms').eq('listing_id', params.id),
+		locals.supabase
+			.from('viewing_photo')
+			.select('id')
+			.eq('listing_id', params.id)
+			.not('uploaded_at', 'is', null)
+			.order('created_at')
+			.order('id'),
+		locals.supabase.from('plan_cleared').select('plan_url, pieces').eq('listing_id', params.id),
+		locals.supabase
+			.from('plan_materials')
+			.select('plan_url, materials')
+			.eq('listing_id', params.id),
+		locals.supabase
+			.from('plan_materials_reading')
+			.select('plan_url, materials, photos_hash, failed, attempts, updated_at')
+			.eq('listing_id', params.id),
+		aiEnabled() ? aiSwitchedOn(locals.supabase) : false
+	]);
 	// An invalid id is not a server error.
 	if (listing.error?.code === '22P02') error(404, 'Not found');
 	const failed = listing.error ?? furniture.error ?? scales.error ?? places.error ?? rooms.error;
@@ -68,6 +89,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	// Only a suggestion: the page works without it.
 	if (cleared.error) console.error('Loading cleared furniture failed', cleared.error.message);
 	if (readings.error) console.error('Loading floor plan readings failed', readings.error.message);
+	const unseen = looks.error ?? looksRead.error;
+	if (unseen) console.error('Loading materials failed', unseen.message);
 	// The ad's photos are still there to choose from.
 	if (photos.error) console.error('Loading viewing photos failed', photos.error.message);
 	if (!listing.data) error(404, 'Not found');
@@ -77,6 +100,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const wanted = Number(url.searchParams.get('plan') ?? 1) - 1;
 	const open = plans[wanted] ? wanted : 0;
 	const plan = plans[open]?.url ?? null;
+	const adPhotos = listing_image.toSorted((a, b) => a.position - b.position).map(({ url }) => url);
 	return {
 		listing: home,
 		plans,
@@ -84,7 +108,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		/** Photos that furniture can be drawn on: the household's own from a viewing, and the ad's. */
 		photos: {
 			own: (photos.data ?? []).map(({ id }) => id),
-			ad: listing_image.toSorted((a, b) => a.position - b.position).map(({ url }) => url)
+			ad: adPhotos
 		},
 		furniture: furniture.data ?? [],
 		scale: scales.data?.find((scale) => scale.plan_url === plan) ?? null,
@@ -95,7 +119,14 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		/** The rooms as a member corrected them; null while the AI's stand. */
 		rooms: parseRooms(rooms.data?.find((row) => row.plan_url === plan)?.rooms),
 		/** The drawing's own furniture as a member marked it; null while the AI's stands. */
-		cleared: parseRooms(cleared.data?.find((row) => row.plan_url === plan)?.pieces)
+		cleared: parseRooms(cleared.data?.find((row) => row.plan_url === plan)?.pieces),
+		/** What AI read off the ad's photos about floors, walls and kitchen, for the 3D view. */
+		materialsRead: materialsState(
+			looksRead.data?.find((row) => row.plan_url === plan) ?? null,
+			photosHash(adPhotos)
+		),
+		/** The same as a member corrected it; null while the AI's stands. */
+		materials: parseMaterials(looks.data?.find((row) => row.plan_url === plan)?.materials)
 	};
 };
 
@@ -167,6 +198,27 @@ export const actions: Actions = {
 			return fail(500, { clearedProblem: 'failed' as const });
 		}
 		return { cleared: true };
+	},
+
+	/** What every room and the kitchen are made of in 3D, as the member left them. */
+	materials: async ({ request, locals, params }) => {
+		const form = await request.formData();
+		const plan = formText(form, 'plan');
+		let materials: ReturnType<typeof parseMaterials> = null;
+		try {
+			materials = parseMaterials(JSON.parse(formText(form, 'materials')));
+		} catch {
+			// Not JSON, so not materials.
+		}
+		if (!materials || !plan) return fail(400, { materialsProblem: 'invalid' as const });
+		const { error: saveError } = await locals.supabase
+			.from('plan_materials')
+			.upsert({ listing_id: params.id, plan_url: plan, materials: materials as unknown as Json });
+		if (saveError) {
+			console.error('Saving materials failed', saveError.code, saveError.message);
+			return fail(500, { materialsProblem: 'failed' as const });
+		}
+		return { furnished: true };
 	},
 
 	add: async ({ request, locals }) => {

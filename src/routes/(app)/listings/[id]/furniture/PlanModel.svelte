@@ -16,6 +16,7 @@
 	} from 'three';
 	import type { Furniture, Place, Point, Room } from '#lib/furniture.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { Kitchen, Look } from '#lib/plan-materials.ts';
 	import {
 		distanceTo,
 		eyeIn,
@@ -24,13 +25,16 @@
 		hides,
 		homeModel,
 		inRoom,
+		kitchenUnits,
 		PITCH,
 		spotsBeside,
 		spotsIn,
 		standsAt,
+		wallFaces,
 		type HomeView
 	} from '#lib/plan-model.ts';
 	import { box, paint, pieceGroup, UNIT } from '#lib/plan-scene.ts';
+	import { Surfaces, wallSide } from '#lib/plan-surfaces.ts';
 
 	/**
 	 * The home in 3D with the household's furniture (spec 7.21), from above or from inside a
@@ -43,6 +47,8 @@
 		drawingCm,
 		ratio,
 		pieces,
+		looks,
+		kitchen,
 		selected = $bindable(),
 		view = $bindable(),
 		unsupported = $bindable(),
@@ -54,6 +60,9 @@
 		drawingCm: number;
 		ratio: number;
 		pieces: { piece: Furniture; place: Place }[];
+		/** What each room's floor and walls are made of, in the rooms' order; null where that is not known. */
+		looks: Look[];
+		kitchen: Kitchen | null;
 		selected: string | null;
 		/** Where the member looks from; the page keeps it while the drawing is shown. */
 		view: HomeView;
@@ -75,6 +84,8 @@
 	const TURN = Math.PI / 6;
 
 	const LEVEL_M = 1.5;
+	/** A worktop's usual height and thickness. */
+	const TOP_M = { up: 0.86, high: 0.04 };
 
 	let width = $state(0);
 	let height = $state(0);
@@ -136,10 +147,14 @@
 		if (renderer) renderer.shadowMap.needsUpdate = true;
 	};
 
+	/** Drawn behind the rooms' floors, which it lies under the edges of. */
+	const UNDER = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
 	let paints: Record<
 		'floor' | 'sill' | 'outside' | 'wall' | 'top' | 'piece' | 'chosen',
 		MeshLambertMaterial
 	>;
+
+	let surfaces: Surfaces;
 
 	type Ground = { x1: number; z1: number; x2: number; z2: number };
 	const standing = (
@@ -161,16 +176,69 @@
 		return mesh;
 	}
 
+	/** A door's floor goes on from a room beside it, or is plain where neither is known. */
+	function sillOf(door: Ground): MeshLambertMaterial {
+		const near = 0.05;
+		const beside = home?.floors.findIndex(
+			(area, i) =>
+				looks[i]?.floor &&
+				!area.outside &&
+				area.x1 < door.x2 + near &&
+				area.x2 > door.x1 - near &&
+				area.z1 < door.z2 + near &&
+				area.z2 > door.z1 - near
+		);
+		const look = looks[beside ?? -1]?.floor;
+		if (!look) return paints.sill;
+		const [wide, deep] = [door.x2 - door.x1, door.z2 - door.z1];
+		return Object.assign(surfaces.floor(look.kind, look.colour, wide, deep), UNDER);
+	}
+
+	/** Over the building, each room's own colour on its side of the walls. */
+	function paintWalls() {
+		if (!home) return;
+		for (const face of wallFaces(home)) {
+			const look = looks[face.room]?.wall;
+			if (!look || home.floors[face.room].outside || (face.above && !inside)) continue;
+			const up = face.above ? DOOR_M : 0;
+			const high = (inside ? WALL_M : CUT_M) - up;
+			const material =
+				look.kind === 'tiles'
+					? surfaces.patterned('tiles', look.colour, face.to - face.from, high)
+					: surfaces.plain(look.colour);
+			building.add(wallSide(face, up, high, material));
+		}
+	}
+
+	function fitKitchen() {
+		if (!home || !kitchen) return;
+		const top = surfaces.plain(kitchen.top);
+		for (const unit of kitchenUnits(kitchen.units, home, drawingCm, ratio)) {
+			const [wide, deep] = [unit.x2 - unit.x1, unit.z2 - unit.z1];
+			const [front, side] = [wide, deep].map((long) =>
+				surfaces.patterned('doors', kitchen.fronts, long, TOP_M.up)
+			);
+			building.add(standing(unit, 0, TOP_M.up, [side, side, top, top, front, front]));
+			building.add(standing(unit, TOP_M.up, TOP_M.high, top));
+		}
+	}
+
 	function build() {
 		building.clear();
+		surfaces.clear();
 		reshade();
 		if (!home) return;
-		const { floor, sill, outside, wall, top } = paints;
+		const { floor, outside, wall, top } = paints;
 		// The cut through a wall is dark, as walls are on the drawing.
 		const cut = [wall, wall, inside ? wall : top, wall, wall, wall];
-		for (const area of home.floors) {
-			building.add(ground(area, area.outside ? outside : floor));
+		for (const [i, area] of home.floors.entries()) {
+			const look = looks[i]?.floor;
+			const [wide, deep] = [area.x2 - area.x1, area.z2 - area.z1];
+			const seen = look ? surfaces.floor(look.kind, look.colour, wide, deep) : floor;
+			building.add(ground(area, area.outside ? outside : seen));
 		}
+		paintWalls();
+		fitKitchen();
 		for (const { rail, ...area } of home.walls) {
 			const high = rail ? RAIL_M : inside ? WALL_M : CUT_M;
 			building.add(standing(area, -0.1, high + 0.1, cut));
@@ -185,7 +253,7 @@
 				z1: door.z1 - along.z,
 				z2: door.z2 + along.z
 			};
-			building.add(ground(area, sill));
+			building.add(ground(area, sillOf(door)));
 			if (!inside) continue;
 			building.add(standing(door, DOOR_M, WALL_M - DOOR_M, cut));
 			// A dark frame, or an opening towards a wall of the same shade is not seen.
@@ -464,20 +532,18 @@
 		});
 		paints = {
 			floor: paint('--color-model-floor'),
-			sill: Object.assign(paint('--color-model-floor'), {
-				polygonOffset: true,
-				polygonOffsetFactor: 1,
-				polygonOffsetUnits: 1
-			}),
+			sill: Object.assign(paint('--color-model-floor'), UNDER),
 			outside: paint('--color-model-outside'),
 			wall: paint('--color-model-wall'),
 			top: paint('--color-model-cut'),
 			piece: paint('--color-model-piece'),
 			chosen: paint('--color-light')
 		};
+		surfaces = new Surfaces(renderer.capabilities.getMaxAnisotropy());
 		ready = true;
 		return () => {
 			for (const material of Object.values(paints)) material.dispose();
+			surfaces.dispose();
 			UNIT.dispose();
 			sun.dispose();
 			renderer?.dispose();
@@ -500,7 +566,19 @@
 	$effect(() => {
 		if (!ready || lost || !width || !height) return;
 		// Read here, as they are drawn in the next frame.
-		void [home, inside, pieces, selected, view.heading, view.zoom, target.current, names, foot];
+		void [
+			home,
+			inside,
+			looks,
+			kitchen,
+			pieces,
+			selected,
+			view.heading,
+			view.zoom,
+			target.current,
+			names,
+			foot
+		];
 		const frame = requestAnimationFrame(() => {
 			aim();
 			renderer?.render(scene, camera);

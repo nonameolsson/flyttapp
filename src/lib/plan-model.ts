@@ -36,6 +36,9 @@ const OUTSIDE = /balkong|uteplats|altan|terrass|loggia|veranda|balcony|patio|ter
 /** A glazed balcony has walls up to its roof. */
 const GLAZED = /inglas|glazed/i;
 
+/** A balcony or a patio, which is open to the air. */
+export const isOutside = (name: string) => OUTSIDE.test(name) && !GLAZED.test(name);
+
 const inside = (box: Flat, x: number, z: number) =>
 	x > box.x1 && x < box.x2 && z > box.z1 && z < box.z2;
 
@@ -114,6 +117,74 @@ function waysBetween(rooms: Flat[], holes: HomeModel['doors']): HomeModel['ways'
 	return ways;
 }
 
+/** A wall as it is seen from inside a room, or what is above a door in it. */
+export type WallFace = {
+	room: number;
+	/** Across which way the wall is, and where. */
+	across: 'x' | 'z';
+	at: number;
+	from: number;
+	to: number;
+	/** Which way it looks: into the room. */
+	into: 1 | -1;
+	/** Above a door opening, so only seen when the walls are whole. */
+	above: boolean;
+};
+
+/** Every room's own side of its walls, so that each room can have its own colour. */
+export function wallFaces({ floors, walls, doors }: HomeModel): WallFace[] {
+	const parts = [
+		...walls.filter(({ rail }) => !rail).map((box) => ({ ...box, above: false })),
+		...doors.map((box) => ({ ...box, above: true }))
+	];
+	return floors.flatMap((floor, room) =>
+		(['x', 'z'] as const).flatMap((across) => {
+			const along = across === 'x' ? 'z' : 'x';
+			return ([1, -1] as const).flatMap((into) => {
+				const at = floor[`${across}${into > 0 ? 1 : 2}`];
+				return parts.flatMap((box) => {
+					// The edges are rounded where the floors are not.
+					if (Math.abs(box[`${across}${into > 0 ? 2 : 1}`] - at) > 1e-3) return [];
+					const from = Math.max(floor[`${along}1`], box[`${along}1`]);
+					const to = Math.min(floor[`${along}2`], box[`${along}2`]);
+					return to - from > 1e-3 ? [{ room, across, at, from, to, into, above: box.above }] : [];
+				});
+			});
+		})
+	);
+}
+
+const UNIT_M = { least: 0.3, deepest: 1.3 };
+/**
+ * The kitchen's worktops on the ground (shares of the drawing), each kept inside its room.
+ * One that is no worktop's size was misread and is left out.
+ */
+export function kitchenUnits(
+	units: { x1: number; y1: number; x2: number; y2: number }[],
+	{ floors }: HomeModel,
+	drawingCm: number,
+	ratio: number
+): (Flat & { room: number })[] {
+	return units.flatMap((unit) => {
+		const [a, b] = [
+			standsAt({ x: unit.x1, y: unit.y1 }, drawingCm, ratio),
+			standsAt({ x: unit.x2, y: unit.y2 }, drawingCm, ratio)
+		];
+		const room = floors.findIndex((floor) => inside(floor, (a.x + b.x) / 2, (a.z + b.z) / 2));
+		if (room < 0 || floors[room].outside) return [];
+		const floor = floors[room];
+		const box = {
+			x1: Math.max(a.x, floor.x1),
+			x2: Math.min(b.x, floor.x2),
+			z1: Math.max(a.z, floor.z1),
+			z2: Math.min(b.z, floor.z2)
+		};
+		const [w, d] = [box.x2 - box.x1, box.z2 - box.z1];
+		const fits = Math.min(w, d) >= UNIT_M.least && Math.min(w, d) <= UNIT_M.deepest;
+		return fits ? [{ ...box, room }] : [];
+	});
+}
+
 const edges = (values: number[]) =>
 	[...new Set(values.map((value) => Math.round(value * 1e4) / 1e4))].sort((a, b) => a - b);
 
@@ -129,7 +200,7 @@ export function homeModel(
 	const high = wide / ratio;
 	const floors = rooms.map(({ name, x1, y1, x2, y2 }) => ({
 		name,
-		outside: OUTSIDE.test(name) && !GLAZED.test(name),
+		outside: isOutside(name),
 		x1: x1 * wide,
 		x2: x2 * wide,
 		z1: y1 * high,

@@ -28,9 +28,11 @@
 	import { firstView, hasBack } from '#lib/plan-model.ts';
 	import type { ReadingState } from '#lib/plan-reading.ts';
 	import FurnitureForm from './FurnitureForm.svelte';
+	import MaterialTools from './MaterialTools.svelte';
 	import { placeSync } from './place-sync.svelte.ts';
 	import PlanBoard from './PlanBoard.svelte';
 	import RoomPhoto from './RoomPhoto.svelte';
+	import { RoomLooks } from './room-looks.svelte.ts';
 	import { RoomPhotos } from './room-photos.svelte.ts';
 	import RoomPhotoTools from './RoomPhotoTools.svelte';
 	import type { PageProps } from './$types';
@@ -187,6 +189,17 @@
 
 	const rooms = $derived(data.rooms ?? reading?.rooms ?? []);
 	const doors = $derived(reading?.doors ?? []);
+	/** What the floors, walls and kitchen are made of in 3D. */
+	const looks = new RoomLooks({
+		listing: untrack(() => data.listing.id),
+		plan: untrack(() => plan),
+		rooms: () => rooms,
+		loaded: () => data.materialsRead,
+		saved: () => data.materials,
+		ai: () => data.ai,
+		photos: () => data.photos.ad.length
+	});
+	onDestroy(() => looks.close());
 	let showRooms = $state(true);
 	/** The drawing's own furniture, which is hidden unless a member wants to see it. */
 	const drawn = $derived(data.cleared ?? reading?.furniture ?? []);
@@ -202,11 +215,13 @@
 		draft !== null && JSON.stringify(draft) !== JSON.stringify(marking ? drawn : rooms)
 	);
 	beforeNavigate((navigation) => {
-		if (!roomsUnsaved) return;
+		if (!roomsUnsaved && !looks.unsaved) return;
 		// Closing the tab or a full page load: the browser asks on its own.
 		if (
 			navigation.type === 'leave' ||
-			!confirm(marking ? m.fit_drawn_leave() : m.fit_rooms_leave())
+			!confirm(
+				!roomsUnsaved ? m.fit_look_leave() : marking ? m.fit_drawn_leave() : m.fit_rooms_leave()
+			)
 		)
 			navigation.cancel();
 	});
@@ -586,6 +601,8 @@
 				{drawingCm}
 				{ratio}
 				{pieces}
+				looks={looks.looks}
+				kitchen={looks.kitchen}
 				bind:selected
 				bind:view
 				bind:unsupported
@@ -811,6 +828,13 @@
 				{m.fit_3d_note()}
 				{doors.length > 0 ? m.fit_3d_doors() : m.fit_3d_no_doors()}
 			</p>
+			<MaterialTools
+				{looks}
+				{plan}
+				where={view.where}
+				failed={Boolean(form && 'materialsProblem' in form && form.materialsProblem)}
+				onvisit={(to: number) => solidHome?.visit(to)}
+			/>
 		{/if}
 		<p class="saving small" role="status">
 			{#if sync.failing}{m.fit_unsaved()}{/if}
