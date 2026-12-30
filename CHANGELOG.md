@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-30 — Added — AI läser av skalan och rummen på ritningen
+
+AI letar nu upp skalan på ritningen när ni ska ställa ut möbler, så att ni bara behöver kontrollera och spara.
+
+Det sker när ni öppnar Passar våra möbler? första gången. Rummens ungefärliga mått visas också på ritningen. Ser ett rum fel ut väljer ni Rätta rummen och drar i hörnen. Saknar ritningen skala drar ni linjen själva, som förut. Bara ritningen skickas till AI-tjänsten Anthropic, en gång per ritning.
+
+Spec: 7.21. Page: /.
+
 ## 2026-12-29 — Fixed — Fler bilder från hyresvärdarna
 
 Bostäder från Thule, Stångåstaden och Balder visar nu alla bilder i annonsen, upp till 20, och inte bara de tre första.

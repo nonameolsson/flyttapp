@@ -23,12 +23,14 @@ import type { Database } from '#lib/supabase/database.types.ts';
 
 /**
  * Which model a call uses. `small` is for high-volume reads where it is good
- * enough (one read per new listing); `large` for work that needs more judgement.
+ * enough (one read per new listing); `medium` where the small one was tried and
+ * was not (measuring a floor plan); `large` for work that needs more judgement.
  */
-export type AiTier = 'small' | 'large';
+export type AiTier = 'small' | 'medium' | 'large';
 
 export const AI_MODELS: Record<AiTier, string> = {
 	small: 'claude-haiku-5-5',
+	medium: 'claude-sonnet-5-6',
 	large: 'claude-opus-5-5'
 };
 

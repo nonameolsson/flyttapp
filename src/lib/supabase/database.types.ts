@@ -1181,6 +1181,49 @@ export type Database = {
 					}
 				];
 			};
+			plan_reading: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					reading: Json | null;
+					model: string | null;
+					failed: boolean;
+					attempts: number;
+					updated_at: string;
+				};
+				Insert: never;
+				Update: { reading?: Json; model?: string; failed?: boolean };
+				Relationships: [
+					{
+						foreignKeyName: 'plan_reading_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			plan_rooms: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					rooms: Json;
+					updated_at: string;
+				};
+				Insert: { listing_id: string; plan_url: string; rooms: Json };
+				Update: { listing_id?: string; plan_url?: string; rooms?: Json };
+				Relationships: [
+					{
+						foreignKeyName: 'plan_rooms_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
 			furniture_place: {
 				Row: {
 					household_id: string;
@@ -1962,6 +2005,11 @@ export type Database = {
 				Args: { p_token: string; p_kind?: 'page' | 'pdf' };
 				Returns: SharedSummaryPayload | null;
 			};
+			/** Whether the caller is to read this floor plan now (service role only). */
+			claim_plan_reading: {
+				Args: { p_listing_id: string; p_plan_url: string };
+				Returns: boolean;
+			};
 			/** Whether AI may be used (the admins' off switch); true unless switched off. */
 			ai_switched_on: {
 				Args: never;
@@ -2316,6 +2364,7 @@ export type ListingStatus = Database['public']['Tables']['listing_status']['Row'
 export type ListingNote = Database['public']['Tables']['listing_note']['Row'];
 export type PushSubscriptionRow = Database['public']['Tables']['push_subscription']['Row'];
 export type Alert = Database['public']['Tables']['alert']['Row'];
+export type PlanReadingRow = Database['public']['Tables']['plan_reading']['Row'];
 export type MessageTemplateRow = Database['public']['Tables']['message_template']['Row'];
 export type SearchAreaRow = Database['public']['Tables']['search_area']['Row'];
 export type PlaceRow = Database['public']['Tables']['place']['Row'];

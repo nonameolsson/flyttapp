@@ -600,6 +600,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   forms. The page is `src/routes/(app)/listings/[id]/furniture/`: `PlanBoard.svelte`
   is the drawing with what is dragged on it, `place-sync.svelte.ts` sends each move
   to `+server.ts` and tries again. A plan is known by its address in the ad.
+  AI suggests the scale and rooms: `src/lib/plan-reading.ts` (prompt, picture sizes,
+  checks) and `src/lib/server/plan-reading.ts`, asked once per plan by the page through
+  `furniture/reading/+server.ts` (`claim_plan_reading()`, table `plan_reading`); a member's
+  corrected rooms are `plan_rooms` and win. The model answers in pixels of the size it
+  sees (`seenSize()`), and everything kept is in shares of the drawing.
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
   .ics) and display labels.

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import {
@@ -8,15 +8,20 @@
 		LINE_CM,
 		lengthInCm,
 		lineShare,
+		MAX_ROOM_NAME,
+		MAX_ROOMS,
 		MIN_LINE,
+		roomCm,
 		turned,
 		type Place,
-		type Point
+		type Point,
+		type Room
 	} from '#lib/furniture.ts';
 	import { reloadPage } from '#lib/instant/instant.ts';
 	import { confirmed, kept, saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import type { ReadingState } from '#lib/plan-reading.ts';
 	import FurnitureForm from './FurnitureForm.svelte';
 	import { PlaceSync } from './place-sync.svelte.ts';
 	import PlanBoard from './PlanBoard.svelte';
@@ -44,15 +49,116 @@
 					{ x: data.scale.bx, y: data.scale.by }
 				]
 			: [{ ...START[0] }, { ...START[1] }];
-	const savedLength = () =>
-		data.scale
-			? (data.scale.length_cm / 100).toLocaleString(getLocale(), {
-					maximumFractionDigits: 2,
-					useGrouping: false
-				})
-			: '';
+	const lengthText = (cm: number) =>
+		(cm / 100).toLocaleString(getLocale(), { maximumFractionDigits: 2, useGrouping: false });
+	const savedLength = () => (data.scale ? lengthText(data.scale.length_cm) : '');
 	let line = $state(untrack(savedLine));
 	let length = $state(untrack(savedLength));
+
+	/** The answer to this page's own question to AI, over what was loaded. */
+	let asked = $state<ReadingState | null>(null);
+	const read = $derived(asked ?? data.reading);
+	const reading = $derived(read.status === 'done' ? read.reading : null);
+	/** The line on the drawing is the one AI found, as it found it. */
+	const suggested = $derived(
+		reading?.scale && !data.scale
+			? line[0].x === reading.scale.ax &&
+					line[0].y === reading.scale.ay &&
+					line[1].x === reading.scale.bx &&
+					line[1].y === reading.scale.by
+			: false
+	);
+
+	function useSuggestion() {
+		if (!reading?.scale) return;
+		const { ax, ay, bx, by, length_cm } = reading.scale;
+		line = [
+			{ x: ax, y: ay },
+			{ x: bx, y: by }
+		];
+		length = lengthText(length_cm);
+	}
+	/** Never over a line or a length that the member has begun on. */
+	function offer() {
+		const untouched =
+			length.trim() === '' && line.every((end, i) => end.x === START[i].x && end.y === START[i].y);
+		if (!data.scale && untouched) useSuggestion();
+	}
+	untrack(offer);
+
+	const BUSY_MS = 5_000;
+	let left = false;
+	/** Has AI read the plan; `tries` is how often to look again while someone else's page does. */
+	async function ask(tries = 20) {
+		asked = { status: 'busy' };
+		const answer = await fetch(
+			resolve('/(app)/listings/[id]/furniture/reading', { id: data.listing.id }),
+			{
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ plan })
+			}
+		)
+			.then((response) =>
+				response.ok && !response.redirected ? (response.json() as Promise<ReadingState>) : null
+			)
+			.catch(() => null);
+		if (left) return;
+		if (answer?.status === 'busy' && tries > 0) {
+			setTimeout(() => {
+				if (!left) void ask(tries - 1);
+			}, BUSY_MS);
+			return;
+		}
+		asked = answer && answer.status !== 'busy' ? answer : { status: 'failed', again: true };
+		offer();
+	}
+	onMount(() => {
+		if (data.ai && (data.reading.status === 'none' || data.reading.status === 'busy')) void ask();
+		return () => {
+			left = true;
+		};
+	});
+
+	const rooms = $derived(data.rooms ?? reading?.rooms ?? []);
+	let showRooms = $state(true);
+	/** The rooms while they are corrected; null otherwise. */
+	let draft = $state<Room[] | null>(null);
+	let room = $state<number | null>(null);
+	const draftReady = $derived(draft?.every(({ name }) => name.trim() !== '') ?? false);
+
+	function correctRooms() {
+		draft = rooms.map((area) => ({ ...area }));
+		room = null;
+		selected = null;
+	}
+	function addRoom() {
+		if (!draft || draft.length >= MAX_ROOMS) return;
+		draft.push({ name: m.fit_room_new(), x1: 0.4, y1: 0.4, x2: 0.6, y2: 0.6 });
+		room = draft.length - 1;
+	}
+	function removeRoom() {
+		if (!draft || room === null) return;
+		draft.splice(room, 1);
+		room = null;
+	}
+	const saveRooms = kept({
+		reset: false,
+		navigate: false,
+		after: (type) => {
+			if (type === 'success') draft = null;
+		}
+	});
+	const roomSize = (area: Room) => {
+		if (!drawingCm || !ratio) return '';
+		const { width, depth } = roomCm(area, drawingCm, ratio);
+		const one = (cm: number) =>
+			(cm / 100).toLocaleString(getLocale(), {
+				minimumFractionDigits: 1,
+				maximumFractionDigits: 1
+			});
+		return m.fit_room_size({ width: one(width), depth: one(depth) });
+	};
 
 	/** The whole drawing's width by the line as it stands, to check it against. */
 	const measuredCm = $derived.by(() => {
@@ -155,7 +261,23 @@
 {#if measuring}
 	<section class="card" aria-labelledby="scale-title">
 		<h2 id="scale-title">{m.fit_scale_title()}</h2>
-		<p>{m.fit_scale_how()}</p>
+		<div role="status">
+			{#if suggested}
+				<p class="ai"><strong>{m.fit_ai_scale()}</strong> {m.fit_ai_scale_check()}</p>
+			{:else if read.status === 'busy'}
+				<p class="ai">{m.fit_ai_busy()}</p>
+			{:else if reading?.kind === 'tilted'}
+				<p class="ai">{m.fit_ai_tilted()}</p>
+			{:else if reading && !reading.scale}
+				<p class="ai">{m.fit_ai_no_scale()}</p>
+			{/if}
+		</div>
+		{#if reading?.scale && !suggested}
+			<button type="button" class="link tap" onclick={useSuggestion}>{m.fit_ai_use()}</button>
+		{:else if data.ai && read.status === 'failed' && read.again}
+			<button type="button" class="link tap" onclick={() => void ask()}>{m.fit_ai_again()}</button>
+		{/if}
+		<p>{suggested ? m.fit_scale_adjust() : m.fit_scale_how()}</p>
 		<PlanBoard
 			src={plan}
 			alt={m.floor_plan_title()}
@@ -220,6 +342,56 @@
 			</div>
 		</form>
 	</section>
+{:else if draft}
+	<section class="card" aria-labelledby="rooms-title">
+		<h2 id="rooms-title" tabindex="-1" {@attach (title: HTMLElement) => title.focus({ preventScroll: true })}>
+			{m.fit_rooms_correct()}
+		</h2>
+		<p>{m.fit_rooms_how()}</p>
+		<PlanBoard
+			src={plan}
+			alt={m.floor_plan_title()}
+			bind:line
+			measuring={false}
+			{drawingCm}
+			pieces={[]}
+			bind:selected
+			bind:ratio
+			onmove={() => {}}
+			rooms={draft}
+			correcting
+			bind:room
+			onroom={(i: number, area: Room) => {
+				if (draft) draft[i] = area;
+			}}
+		/>
+		<form method="POST" action="?/rooms" use:enhance={saveRooms}>
+			<input type="hidden" name="plan" value={plan} />
+			<input type="hidden" name="rooms" value={JSON.stringify(draft)} />
+			{#if room !== null && draft[room]}
+				<label>
+					{m.fit_room_name()}
+					<input bind:value={draft[room].name} maxlength={MAX_ROOM_NAME} autocomplete="off" />
+				</label>
+				<p class="check">{roomSize(draft[room])}</p>
+				<button type="button" class="link tap" onclick={removeRoom}>
+					{m.fit_room_remove({ name: draft[room].name })}
+				</button>
+			{:else}
+				<p class="muted">{m.fit_room_choose()}</p>
+			{/if}
+			{#if form && 'roomsProblem' in form && form.roomsProblem}
+				<p class="error" role="alert">{m.error_generic()}</p>
+			{/if}
+			<div class="buttons">
+				<button type="submit" disabled={!draftReady}>{m.fit_rooms_save()}</button>
+				<button type="button" class="secondary" onclick={addRoom}>{m.fit_room_add()}</button>
+				<button type="button" class="secondary" onclick={() => (draft = null)}>
+					{m.fit_cancel()}
+				</button>
+			</div>
+		</form>
+	</section>
 {:else}
 	<section class="card" aria-labelledby="plan-title" bind:this={planCard}>
 		<h2 id="plan-title">{m.fit_plan_title()}</h2>
@@ -233,6 +405,7 @@
 			bind:selected
 			bind:ratio
 			onmove={put}
+			rooms={showRooms ? rooms : []}
 		/>
 		{#if chosen}
 			{@const { piece, place } = chosen}
@@ -267,6 +440,35 @@
 		<p class="saving small" role="status">
 			{#if sync.failing}{m.fit_unsaved()}{/if}
 		</p>
+		<div class="rooms">
+			{#if rooms.length > 0}
+				<label class="switch">
+					<input type="checkbox" bind:checked={showRooms} />
+					{m.fit_rooms_show()}
+				</label>
+				<details>
+					<summary>{m.fit_rooms_list()}</summary>
+					<ul>
+						{#each rooms as area, i (i)}
+							<li><span>{area.name}</span> <span class="muted">{roomSize(area)}</span></li>
+						{/each}
+					</ul>
+				</details>
+				<p class="muted small">{data.rooms ? m.fit_rooms_yours() : m.fit_rooms_ai()}</p>
+			{:else if read.status === 'busy'}
+				<p class="muted" role="status">{m.fit_rooms_busy()}</p>
+			{/if}
+			{#if rooms.length === 0 && data.ai && read.status === 'failed' && read.again}
+				<button type="button" class="link tap" onclick={() => void ask()}>
+					{m.fit_ai_again()}
+				</button>
+			{/if}
+			{#if read.status !== 'busy'}
+				<button type="button" class="link tap" onclick={correctRooms}>
+					{rooms.length > 0 ? m.fit_rooms_correct() : m.fit_rooms_draw()}
+				</button>
+			{/if}
+		</div>
 		<p class="muted small">{m.fit_note()}</p>
 		<button
 			type="button"
@@ -300,7 +502,7 @@
 							<span class="muted">{piece.width_cm} × {piece.depth_cm} cm</span>
 						</p>
 						<div class="buttons">
-							{#if !measuring}
+							{#if !measuring && !draft}
 								<button
 									type="button"
 									class="secondary"
@@ -392,6 +594,35 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.5rem 0.75rem;
+	}
+
+	.ai {
+		margin: 0 0 0.75rem;
+		padding: 0.6rem 0.75rem;
+		border: 1px dashed var(--color-keyline);
+		border-radius: var(--radius);
+	}
+
+	.rooms {
+		margin-block: 0.75rem;
+	}
+
+	.rooms p {
+		margin: 0.25rem 0;
+	}
+
+	.switch {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-height: 2.75rem;
+	}
+
+	.rooms li {
+		display: flex;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding: 0.35rem 0;
 	}
 
 	.chosen {
