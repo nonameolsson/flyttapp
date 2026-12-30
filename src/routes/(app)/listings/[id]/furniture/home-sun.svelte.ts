@@ -80,11 +80,14 @@ export class HomeSun {
 		const [day] = sunWindows(lat, lng, this.#date, () => true).windows;
 		return day ? { from: Date.parse(day.from), to: Date.parse(day.to) } : null;
 	});
-	readonly rooms = $derived(
-		this.on && this.home && this.north
-			? sunInHome(this.home, this.north.at, this.#place, this.#date)
-			: []
-	);
+	/** Without the windows only a balcony or patio can be told; a balcony door alone says too little of a room. */
+	readonly #windowed = $derived.by(() => Boolean(this.#from.windows()?.length));
+	readonly rooms = $derived.by(() => {
+		const home = this.home;
+		if (!this.on || !home || !this.north) return [];
+		const all = sunInHome(home, this.north.at, this.#place, this.#date);
+		return this.#windowed ? all : all.filter(({ room }) => home.floors[room].outside);
+	});
 	#litAt(time: number) {
 		return this.rooms.filter(({ windows }) =>
 			windows.some(({ from, to }) => time >= Date.parse(from) && time < Date.parse(to))
@@ -113,6 +116,12 @@ export class HomeSun {
 	readonly light = $derived.by(() => {
 		if (!this.on || !this.north || this.time === null) return null;
 		const sun = sunPosition(this.time, this.#place.lat, this.#place.lng);
-		return { ...towardsSun(sun, this.north.at), elevation: sun.elevation, north: this.north.at };
+		return {
+			...towardsSun(sun, this.north.at),
+			elevation: sun.elevation,
+			north: this.north.at,
+			// Rooms whose windows are unknown would look as if they never had sun.
+			plain: !this.#windowed
+		};
 	});
 }

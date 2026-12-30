@@ -4,6 +4,7 @@
 	import { formatTime } from '#lib/listings/labels.ts';
 	import { kept } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { Room } from '#lib/furniture.ts';
 	import { SUN_DAYS, SUN_TIME_ZONE } from '#lib/sun.ts';
 	import { facingLabel, monthLabel } from '#lib/surroundings/labels.ts';
@@ -37,26 +38,51 @@
 	const LOW = 15;
 
 	let change = $state<HTMLButtonElement>();
+	let arrow = $state<HTMLInputElement>();
+	let failed = $state(false);
 	const setting = $derived(sun.turning !== null || !sun.north);
 	const clock = (time: number) => formatTime(new Date(time).toISOString(), SUN_TIME_ZONE);
 	const facesText = $derived.by(() => {
 		const way = facingLabel[sun.faces.way]().toLowerCase();
 		return sun.faces.balcony ? m.sun_way_balcony({ way }) : m.sun_way_up({ way });
 	});
+	const timeText = $derived.by(() => {
+		if (sun.time === null) return '';
+		const time = clock(sun.time);
+		if (sun.rooms.length === 0) return time;
+		if (sun.lit.length === 0) return m.sun_time_dark({ time });
+		const names = new Intl.ListFormat(getLocale()).format(sun.lit.map((room) => rooms[room].name));
+		return m.sun_time_lit({ time, rooms: names });
+	});
 	const closed = $derived(sun.rooms.filter(({ open }) => !open).map(({ room }) => rooms[room]));
 
+	function turn() {
+		failed = false;
+		sun.turning = (Math.round((sun.north?.at ?? 0) / 5) * 5) % 360;
+		void tick().then(() => arrow?.focus({ preventScroll: true }));
+	}
 	function done() {
+		failed = false;
 		sun.turning = null;
 		void tick().then(() => change?.focus({ preventScroll: true }));
 	}
+	/** A swipe up the page that starts on a slider moves it before the page takes the swipe over. */
+	let before = 0;
+	const hold = (event: PointerEvent & { currentTarget: HTMLInputElement }) =>
+		(before = Number(event.currentTarget.value));
 	const save = kept({
 		reset: false,
 		navigate: false,
 		after: (type) => {
 			if (type === 'success') done();
+			failed = type === 'failure';
 		}
 	});
 </script>
+
+{#snippet problem()}
+	{#if failed}<p class="error" role="alert">{m.sun_north_failed()}</p>{/if}
+{/snippet}
 
 <div class="sun">
 	<label class="switch">
@@ -65,7 +91,12 @@
 	</label>
 	{#if sun.on}
 		{#if setting}
-			<form method="POST" action="?/north" use:enhance={save}>
+			<form
+				method="POST"
+				action="?/north"
+				use:enhance={save}
+				onsubmitcapture={() => (failed = false)}
+			>
 				<h3>{m.sun_north_title()}</h3>
 				<p>{m.sun_north_how()}</p>
 				<div class="plan">
@@ -87,6 +118,9 @@
 						max="355"
 						step="5"
 						value={sun.turning ?? 0}
+						bind:this={arrow}
+						onpointerdowncapture={hold}
+						onpointercancel={() => (sun.turning = before)}
 						oninput={(event) => (sun.turning = Number(event.currentTarget.value))}
 						aria-valuetext={facesText}
 					/>
@@ -98,6 +132,7 @@
 						{m.sun_north_map()} ↗
 					</a>
 				{/if}
+				{@render problem()}
 				<input type="hidden" name="plan" value={plan} />
 				<input type="hidden" name="north" value={sun.turning ?? 0} />
 				<div class="buttons">
@@ -108,35 +143,39 @@
 				</div>
 			</form>
 		{:else}
-			<div class="buttons" role="group" aria-label={m.area_sun_col_month()}>
-				{#each SUN_DAYS as { month } (month)}
-					<button
-						type="button"
-						class="secondary month"
-						aria-pressed={sun.month === month}
-						onclick={() => (sun.month = month)}
-					>
-						{monthLabel[month]()}
-					</button>
-				{/each}
-			</div>
-			{#if sun.daylight && sun.time !== null}
-				<label>
-					<span>{m.sun_time()} <strong>{clock(sun.time)}</strong></span>
-					<input
-						type="range"
-						min={sun.daylight.from}
-						max={sun.daylight.to}
-						step={15 * 60_000}
-						value={sun.time}
-						oninput={(event) => (sun.picked = Number(event.currentTarget.value))}
-						aria-valuetext={clock(sun.time)}
-					/>
-				</label>
-			{:else}
-				<p>{m.sun_never_up()}</p>
+			{#if sun.rooms.length > 0}
+				<div class="buttons" role="group" aria-label={m.area_sun_col_month()}>
+					{#each SUN_DAYS as { month } (month)}
+						<button
+							type="button"
+							class="secondary month"
+							aria-pressed={sun.month === month}
+							onclick={() => (sun.month = month)}
+						>
+							{monthLabel[month]()}
+						</button>
+					{/each}
+				</div>
+				{#if sun.daylight && sun.time !== null}
+					<label>
+						<span>{m.sun_time()} <strong>{clock(sun.time)}</strong></span>
+						<input
+							type="range"
+							min={sun.daylight.from}
+							max={sun.daylight.to}
+							step={15 * 60_000}
+							value={sun.time}
+							onpointerdowncapture={hold}
+							onpointercancel={() => (sun.picked = before)}
+							oninput={(event) => (sun.picked = Number(event.currentTarget.value))}
+							aria-valuetext={timeText}
+						/>
+					</label>
+				{:else}
+					<p>{m.sun_never_up()}</p>
+				{/if}
 			{/if}
-			{#if sun.light && sun.light.elevation < LOW && sun.lit.length > 0}
+			{#if sun.light && !sun.light.plain && sun.light.elevation < LOW && sun.lit.length > 0}
 				<p class="muted small">{m.sun_low()}</p>
 			{/if}
 			<div role="status">
@@ -186,22 +225,23 @@
 				</p>
 			{/if}
 			<div class="buttons">
-				<button
-					type="button"
-					class="link tap"
-					bind:this={change}
-					onclick={() => (sun.turning = (Math.round((sun.north?.at ?? 0) / 5) * 5) % 360)}
-				>
+				<button type="button" class="link tap" bind:this={change} onclick={turn}>
 					{m.sun_north_change()}
 				</button>
 				{#if saved && readNorth}
-					<form method="POST" action="?/north" use:enhance={save}>
+					<form
+						method="POST"
+						action="?/north"
+						use:enhance={save}
+						onsubmitcapture={() => (failed = false)}
+					>
 						<input type="hidden" name="plan" value={plan} />
 						<input type="hidden" name="north" value="" />
 						<button type="submit" class="link tap">{m.sun_north_ai()}</button>
 					</form>
 				{/if}
 			</div>
+			{@render problem()}
 			<p class="muted small">
 				{m.sun_note()}
 				{#if !sun.positionKnown}{m.sun_position_missing()}{/if}

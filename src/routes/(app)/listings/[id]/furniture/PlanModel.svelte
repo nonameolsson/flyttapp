@@ -61,8 +61,8 @@
 		drawingCm: number;
 		ratio: number;
 		pieces: { piece: Furniture; place: Place }[];
-		/** The way towards the sun, how high it is and where north is (degrees); null for plain light. */
-		sunlight: { x: number; z: number; elevation: number; north: number } | null;
+		/** The way towards the sun, how high it is and where north is (degrees); `plain` shows only north. */
+		sunlight: { x: number; z: number; elevation: number; north: number; plain: boolean } | null;
 		selected: string | null;
 		/** Where the member looks from; the page keeps it while the drawing is shown. */
 		view: HomeView;
@@ -86,6 +86,8 @@
 	const HEAD_M = 2.1;
 	/** The floors above, which shade the balcony; no one knows how many. */
 	const ABOVE_M = 6;
+	/** The compass; the same size however large the text is. */
+	const NORTH_PX = 44;
 	const FOV_ABOVE = 40;
 	const ZOOM = { min: 0.4, max: 1.4, step: 1.25 };
 	const TURN = Math.PI / 6;
@@ -100,8 +102,12 @@
 
 	const inside = $derived(view.where === null ? null : (home?.floors[view.where] ?? null));
 	let waysHigh = $state(0);
+	/** The compass has no room beside the buttons, and stands above them. */
+	const isTight = $derived(width < 260);
 	/** The buttons on the picture take this much of its foot, where there is no room beside them. */
 	const foot = $derived(height && width / height < 1.5 ? waysHigh + 12 : 0);
+	/** Names keep clear of the compass too. */
+	const namesFoot = $derived(foot + (sunlight && isTight ? NORTH_PX + 8 : 0));
 
 	/** What an enlarged home is seen around. It glides there, but follows two fingers at once. */
 	const middle = $derived(
@@ -274,7 +280,7 @@
 		sun.color.set(0xffffff);
 		sun.intensity = 2;
 		sky.intensity = 2.3;
-		if (sunlight) {
+		if (sunlight && !sunlight.plain) {
 			const up = Math.sin((sunlight.elevation * Math.PI) / 180);
 			const flat = Math.cos((sunlight.elevation * Math.PI) / 180);
 			const far = reach * 2;
@@ -455,7 +461,7 @@
 				if (!at) return null;
 				const patch = patchAt(at, tag);
 				const isShown =
-					patch.x1 >= 0 && patch.x2 <= width && patch.y1 >= 0 && patch.y2 <= height - foot;
+					patch.x1 >= 0 && patch.x2 <= width && patch.y1 >= 0 && patch.y2 <= height - namesFoot;
 				return isShown && !taken.some((other) => meets(patch, other)) && fits(patch)
 					? { at, patch }
 					: null;
@@ -619,7 +625,7 @@
 			view.zoom,
 			target.current,
 			names,
-			foot
+			namesFoot
 		];
 		const frame = requestAnimationFrame(() => {
 			aim();
@@ -865,7 +871,15 @@
 		</div>
 		<p class="rough" bind:this={rough}>{m.fit_3d_rough()}</p>
 		{#if sunlight}
-			<svg class="north" viewBox="-20 -20 40 40" role="img" aria-label={m.sun_north_compass()}>
+			<svg
+				class="north"
+				width={NORTH_PX}
+				height={NORTH_PX}
+				style:bottom={isTight ? `calc(0.5rem + ${waysHigh + 8}px)` : null}
+				viewBox="-20 -20 40 40"
+				role="img"
+				aria-label={m.sun_north_compass()}
+			>
 				<circle r="18" />
 				<g style:transform="rotate({sunlight.north - (view.heading * 180) / Math.PI}deg)">
 					<path d="M0 -15L5 1H-5Z" />
@@ -1048,8 +1062,6 @@
 		z-index: 1;
 		bottom: 0.5rem;
 		left: 0.5rem;
-		width: 2.75rem;
-		height: 2.75rem;
 		pointer-events: none;
 	}
 
