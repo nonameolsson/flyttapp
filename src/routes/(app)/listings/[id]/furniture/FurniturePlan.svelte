@@ -27,12 +27,15 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { firstView, hasBack } from '#lib/plan-model.ts';
 	import type { ReadingState } from '#lib/plan-reading.ts';
+	import { externalMapUrl } from '#lib/map/pins.ts';
 	import FurnitureForm from './FurnitureForm.svelte';
+	import { HomeSun } from './home-sun.svelte.ts';
 	import { placeSync } from './place-sync.svelte.ts';
 	import PlanBoard from './PlanBoard.svelte';
 	import RoomPhoto from './RoomPhoto.svelte';
 	import { RoomPhotos } from './room-photos.svelte.ts';
 	import RoomPhotoTools from './RoomPhotoTools.svelte';
+	import SunTools from './SunTools.svelte';
 	import type { PageProps } from './$types';
 
 	/** One floor plan with its scale and furniture; a new instance per plan. */
@@ -157,7 +160,7 @@
 		void ask();
 		void tick().then(() => title?.focus({ preventScroll: true }));
 	}
-	/** AI looks for drawn furniture on a plan that it read before it knew to; the rest stands. */
+	/** AI looks for what it did not know to look for when it read the plan; the rest stands. */
 	let looking = $state(false);
 	async function look() {
 		looking = true;
@@ -178,7 +181,8 @@
 		if (answer?.status === 'done') asked = answer;
 	}
 	onMount(() => {
-		if (data.ai && reading && !reading.furniture && !data.cleared) void look();
+		const before = reading && (!reading.windows || (!reading.furniture && !data.cleared));
+		if (data.ai && before) void look();
 		if (data.ai && (data.reading.status === 'none' || data.reading.status === 'busy')) void ask();
 		return () => {
 			left = true;
@@ -187,6 +191,7 @@
 
 	const rooms = $derived(data.rooms ?? reading?.rooms ?? []);
 	const doors = $derived(reading?.doors ?? []);
+	const windows = $derived(reading?.windows ?? null);
 	let showRooms = $state(true);
 	/** The drawing's own furniture, which is hidden unless a member wants to see it. */
 	const drawn = $derived(data.cleared ?? reading?.furniture ?? []);
@@ -339,6 +344,20 @@
 		drawingCm: () => drawingCm,
 		ratio: () => ratio,
 		pieces: () => pieces
+	});
+	const homeSun = new HomeSun({
+		rooms: () => rooms,
+		doors: () => doors,
+		windows: () => windows,
+		drawingCm: () => drawingCm,
+		ratio: () => ratio,
+		position: () => {
+			const { lat, lng } = data.listing;
+			return lat !== null && lng !== null ? { lat, lng } : null;
+		},
+		saved: () => data.scale?.north ?? null,
+		read: () => reading?.north ?? null,
+		facing: () => data.facing
 	});
 	/** A photo is being marked, so the rest of the page is folded; nothing typed there is lost. */
 	const folding = $derived(
@@ -582,7 +601,8 @@
 			<PlanModel
 				bind:this={solidHome}
 				{rooms}
-				{doors}
+				home={homeSun.home}
+				sunlight={homeSun.light}
 				{drawingCm}
 				{ratio}
 				{pieces}
@@ -807,8 +827,25 @@
 					{/each}
 				</select>
 			</label>
+			<SunTools
+				sun={homeSun}
+				{rooms}
+				{plan}
+				{picture}
+				windows={windows
+					? windows.length > 0
+						? 'found'
+						: 'none'
+					: looking || read.status === 'busy'
+						? 'busy'
+						: 'unread'}
+				saved={data.scale?.north != null}
+				readNorth={reading?.north != null}
+				mapUrl={externalMapUrl(data.listing)}
+			/>
 			<p class="muted small">
 				{m.fit_3d_note()}
+				{windows?.length ? m.fit_3d_windows() : m.fit_3d_no_windows()}
 				{doors.length > 0 ? m.fit_3d_doors() : m.fit_3d_no_doors()}
 			</p>
 		{/if}

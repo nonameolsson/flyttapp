@@ -3,9 +3,12 @@
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion, Tween } from 'svelte/motion';
 	import {
+		Color,
 		DirectionalLight,
 		Group,
 		HemisphereLight,
+		MeshBasicMaterial,
+		type Material,
 		type MeshLambertMaterial,
 		PerspectiveCamera,
 		Raycaster,
@@ -14,7 +17,7 @@
 		Vector3,
 		WebGLRenderer
 	} from 'three';
-	import type { Furniture, Place, Point, Room } from '#lib/furniture.ts';
+	import type { Furniture, Place, Room } from '#lib/furniture.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		distanceTo,
@@ -22,12 +25,12 @@
 		firstHeading,
 		fovInside,
 		hides,
-		homeModel,
 		inRoom,
 		PITCH,
 		spotsBeside,
 		spotsIn,
 		standsAt,
+		type HomeModel,
 		type HomeView
 	} from '#lib/plan-model.ts';
 	import { box, paint, pieceGroup, UNIT } from '#lib/plan-scene.ts';
@@ -39,10 +42,11 @@
 	 */
 	let {
 		rooms,
-		doors,
+		home,
 		drawingCm,
 		ratio,
 		pieces,
+		sunlight,
 		selected = $bindable(),
 		view = $bindable(),
 		unsupported = $bindable(),
@@ -50,10 +54,12 @@
 		ondrawing
 	}: {
 		rooms: Room[];
-		doors: Point[];
+		home: HomeModel | null;
 		drawingCm: number;
 		ratio: number;
 		pieces: { piece: Furniture; place: Place }[];
+		/** The way towards the sun, how high it is and where north is (degrees); null for plain light. */
+		sunlight: { x: number; z: number; elevation: number; north: number } | null;
 		selected: string | null;
 		/** Where the member looks from; the page keeps it while the drawing is shown. */
 		view: HomeView;
@@ -70,6 +76,11 @@
 	const WALL_M = 2.4;
 	const RAIL_M = 1;
 	const DOOR_M = 2;
+	/** The usual heights of a window's lower and upper edge. */
+	const SILL_M = 0.9;
+	const HEAD_M = 2.1;
+	/** The floors above, which shade the balcony; no one knows how many. */
+	const ABOVE_M = 6;
 	const FOV_ABOVE = 40;
 	const ZOOM = { min: 0.4, max: 1.4, step: 1.25 };
 	const TURN = Math.PI / 6;
@@ -82,7 +93,6 @@
 	/** A phone may take the picture back while the app is away; it is then drawn again. */
 	let lost = $state(false);
 
-	const home = $derived(homeModel(rooms, doors, drawingCm, ratio));
 	const inside = $derived(view.where === null ? null : (home?.floors[view.where] ?? null));
 	let waysHigh = $state(0);
 	/** The buttons on the picture take this much of its foot, where there is no room beside them. */
@@ -129,7 +139,10 @@
 	const building = new Group();
 	const furniture = new Group();
 	const sun = new DirectionalLight(0xffffff, 2);
-	scene.add(building, furniture, sun, sun.target, new HemisphereLight(0xffffff, 0xb8aa98, 2.3));
+	const sky = new HemisphereLight(0xffffff, 0xb8aa98, 2.3);
+	/** The whole home as the sun meets it: the walls seen from above are cut, and it has no roof. */
+	const shade = new Group();
+	scene.add(building, shade, furniture, sun, sun.target, sky);
 	let renderer: WebGLRenderer | undefined;
 	/** The shadows are drawn again only when something that throws one has changed. */
 	const reshade = () => {
@@ -137,16 +150,18 @@
 	};
 
 	let paints: Record<
-		'floor' | 'sill' | 'outside' | 'wall' | 'top' | 'piece' | 'chosen',
+		'floor' | 'sill' | 'outside' | 'wall' | 'top' | 'piece' | 'chosen' | 'glass',
 		MeshLambertMaterial
 	>;
+	/** Throws a shadow and is not seen. */
+	const unseen = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 
 	type Ground = { x1: number; z1: number; x2: number; z2: number };
 	const standing = (
 		{ x1, x2, z1, z2 }: Ground,
 		up: number,
 		high: number,
-		material: MeshLambertMaterial | MeshLambertMaterial[]
+		material: Material | Material[]
 	) =>
 		box(
 			{ x: (x1 + x2) / 2, up, z: (z1 + z2) / 2 },
@@ -159,6 +174,37 @@
 		// Its sides would draw lines where two floors meet.
 		mesh.castShadow = false;
 		return mesh;
+	}
+
+	/** A dark frame, or an opening towards a wall of the same shade is not seen. */
+	function frame(hole: Ground & { across: 'x' | 'z' }, from: number, to: number) {
+		const wide = 0.05;
+		const out = 0.012;
+		const edge = {
+			x1: hole.x1 - out,
+			x2: hole.x2 + out,
+			z1: hole.z1 - out,
+			z2: hole.z2 + out
+		};
+		const posts =
+			hole.across === 'x'
+				? [
+						{ ...edge, z2: hole.z1 + wide },
+						{ ...edge, z1: hole.z2 - wide }
+					]
+				: [
+						{ ...edge, x2: hole.x1 + wide },
+						{ ...edge, x1: hole.x2 - wide }
+					];
+		for (const post of posts) building.add(standing(post, from, to - from, paints.top));
+		building.add(standing(edge, to - wide, wide * 1.4, paints.top));
+		if (from > 0) building.add(standing(edge, from - wide * 0.4, wide, paints.top));
+	}
+
+	function pane(area: Ground, from: number, to: number) {
+		const mesh = standing(area, from, to - from, paints.glass);
+		mesh.castShadow = mesh.receiveShadow = false;
+		building.add(mesh);
 	}
 
 	function build() {
@@ -191,32 +237,61 @@
 			building.add(ground(area, sill));
 			if (!inside) continue;
 			building.add(standing(door, DOOR_M, WALL_M - DOOR_M, cut));
-			// A dark frame, or an opening towards a wall of the same shade is not seen.
-			const wide = 0.05;
-			const out = 0.012;
-			const frame = {
-				x1: door.x1 - out,
-				x2: door.x2 + out,
-				z1: door.z1 - out,
-				z2: door.z2 + out
-			};
-			const posts =
-				door.across === 'x'
-					? [
-							{ ...frame, z2: door.z1 + wide },
-							{ ...frame, z1: door.z2 - wide }
-						]
-					: [
-							{ ...frame, x2: door.x1 + wide },
-							{ ...frame, x1: door.x2 - wide }
-						];
-			for (const post of posts) building.add(standing(post, 0, DOOR_M, top));
-			building.add(standing(frame, DOOR_M - wide, wide * 1.4, top));
+			frame(door, 0, DOOR_M);
 		}
+		for (const hole of home.windows) {
+			building.add(standing(hole, -0.1, SILL_M + 0.1, wall));
+			if (!inside) {
+				pane(hole, SILL_M, CUT_M);
+				continue;
+			}
+			building.add(standing(hole, HEAD_M, WALL_M - HEAD_M, wall));
+			pane(hole, SILL_M, HEAD_M);
+			frame(hole, SILL_M, HEAD_M);
+		}
+	}
+
+	/** What stands in the sun's way, whole, and the light itself. */
+	function shine() {
+		shade.clear();
+		reshade();
+		if (!home) return;
 		const { x1, x2, z1, z2 } = home.bounds;
 		const [x, z, reach] = [(x1 + x2) / 2, (z1 + z2) / 2, Math.hypot(x2 - x1, z2 - z1) / 2 + 1];
 		sun.target.position.set(x, 0, z);
 		sun.position.set(x - reach * 0.6, reach * 2, z + reach * 0.5);
+		sun.color.set(0xffffff);
+		sun.intensity = 2;
+		sky.intensity = 2.3;
+		if (sunlight) {
+			const up = Math.sin((sunlight.elevation * Math.PI) / 180);
+			const flat = Math.cos((sunlight.elevation * Math.PI) / 180);
+			const far = reach * 2;
+			sun.position.set(x + sunlight.x * flat * far, up * far, z + sunlight.z * flat * far);
+			// Low sun is warm, and is made stronger, or a floor that it only grazes shows nothing.
+			sun.color.set(0xffb45e).lerp(new Color(0xfff3d6), Math.min(1, sunlight.elevation / 25));
+			sun.intensity = Math.min(9, 3 / up);
+			sky.intensity = 1.5;
+			const stands = (area: Ground, from: number, to: number) =>
+				shade.add(standing(area, from, to - from, unseen));
+			for (const { rail, ...area } of home.walls) if (!rail) stands(area, 0, WALL_M);
+			for (const hole of home.windows) {
+				stands(hole, 0, SILL_M);
+				stands(hole, HEAD_M, WALL_M);
+			}
+			for (const door of home.doors) stands(door, DOOR_M, WALL_M);
+			for (const { x1, x2, z1, z2 } of [
+				...home.floors.filter(({ outside }) => !outside),
+				...home.extras.filter(({ room }) => !home.floors[room].outside)
+			]) {
+				const wall = 0.15;
+				stands(
+					{ x1: x1 - wall, x2: x2 + wall, z1: z1 - wall, z2: z2 + wall },
+					WALL_M,
+					WALL_M + ABOVE_M
+				);
+			}
+		}
 		sun.castShadow = true;
 		sun.shadow.mapSize.set(2048, 2048);
 		sun.shadow.normalBias = 0.03;
@@ -368,7 +443,7 @@
 					? { at, patch }
 					: null;
 			};
-			const walls = home.walls;
+			const walls = [...home.walls, ...home.windows.map((hole) => ({ ...hole, rail: false }))];
 			const isSeen = (at: { x: number; z: number }) =>
 				!walls.some((wall) => hides(wall, wall.rail ? RAIL_M : CUT_M, camera.position, at));
 			const onFloor = (patch: Patch) => {
@@ -479,11 +554,13 @@
 			wall: paint('--color-model-wall'),
 			top: paint('--color-model-cut'),
 			piece: paint('--color-model-piece'),
-			chosen: paint('--color-light')
+			chosen: paint('--color-light'),
+			glass: Object.assign(paint('--color-model-glass'), { transparent: true, opacity: 0.5 })
 		};
 		ready = true;
 		return () => {
 			for (const material of Object.values(paints)) material.dispose();
+			unseen.dispose();
 			UNIT.dispose();
 			sun.dispose();
 			renderer?.dispose();
@@ -496,6 +573,9 @@
 		if (ready) build();
 	});
 	$effect(() => {
+		if (ready) shine();
+	});
+	$effect(() => {
 		if (ready) furnish();
 	});
 	$effect(() => {
@@ -506,7 +586,18 @@
 	$effect(() => {
 		if (!ready || lost || !width || !height) return;
 		// Read here, as they are drawn in the next frame.
-		void [home, inside, pieces, selected, view.heading, view.zoom, target.current, names, foot];
+		void [
+			home,
+			inside,
+			sunlight,
+			pieces,
+			selected,
+			view.heading,
+			view.zoom,
+			target.current,
+			names,
+			foot
+		];
 		const frame = requestAnimationFrame(() => {
 			aim();
 			renderer?.render(scene, camera);
@@ -750,6 +841,15 @@
 			<p class="lost" class:shown={lost} role="status">{lost ? m.fit_3d_lost() : ''}</p>
 		</div>
 		<p class="rough" bind:this={rough}>{m.fit_3d_rough()}</p>
+		{#if sunlight}
+			<svg class="north" viewBox="-20 -20 40 40" role="img" aria-label={m.sun_north_compass()}>
+				<circle r="18" />
+				<g style:transform="rotate({sunlight.north - (view.heading * 180) / Math.PI}deg)">
+					<path d="M0 -15L5 1H-5Z" />
+					<text y="12">N</text>
+				</g>
+			</svg>
+		{/if}
 		{#if view.where !== null}
 			<button type="button" class="secondary up" bind:this={upButton} onclick={() => step(null)}>
 				{m.fit_3d_above()}
@@ -918,6 +1018,32 @@
 	.room:focus-visible span {
 		outline: 3px solid var(--color-drawing-room);
 		outline-offset: 2px;
+	}
+
+	.north {
+		position: absolute;
+		z-index: 1;
+		bottom: 0.5rem;
+		left: 0.5rem;
+		width: 2.75rem;
+		height: 2.75rem;
+		pointer-events: none;
+	}
+
+	.north circle {
+		fill: color-mix(in srgb, var(--color-drawing) 85%, transparent);
+		stroke: var(--color-shell);
+	}
+
+	.north path {
+		fill: var(--color-drawing-line);
+	}
+
+	.north text {
+		fill: var(--color-shell);
+		font-size: 11px;
+		font-weight: 700;
+		text-anchor: middle;
 	}
 
 	.ways,
