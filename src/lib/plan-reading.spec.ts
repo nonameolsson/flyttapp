@@ -12,7 +12,8 @@ const answer: PlanAnswer = {
 	kind: 'flat',
 	scale: { x1: 100, y1: 450, x2: 600, y2: 450, metres: 5 },
 	rooms: [{ name: ' Kök ', x1: 100, y1: 50, x2: 400, y2: 250 }],
-	doors: [{ x: 250, y: 250 }]
+	doors: [{ x: 250, y: 250 }],
+	furniture: [{ name: 'Tv', x1: 200, y1: 100, x2: 300, y2: 102 }]
 };
 
 describe('readingFrom', () => {
@@ -21,7 +22,17 @@ describe('readingFrom', () => {
 			kind: 'flat',
 			scale: { ax: 0.1, ay: 0.9, bx: 0.6, by: 0.9, length_cm: 500 },
 			rooms: [{ name: 'Kök', x1: 0.1, y1: 0.1, x2: 0.4, y2: 0.5 }],
-			doors: [{ x: 0.25, y: 0.5 }]
+			doors: [{ x: 0.25, y: 0.5 }],
+			// Two pixels high, so made just thick enough to be kept.
+			furniture: [
+				{
+					name: 'Tv',
+					x1: 0.2,
+					y1: expect.closeTo(0.1965, 4) as number,
+					x2: 0.3,
+					y2: expect.closeTo(0.2075, 4) as number
+				}
+			]
 		});
 	});
 
@@ -48,7 +59,8 @@ describe('readingFrom', () => {
 			kind: 'tilted',
 			scale: null,
 			rooms: [],
-			doors: []
+			doors: [],
+			furniture: []
 		});
 		expect(readingFrom({ ...answer, kind: 'not_a_plan' }, size)).toBeNull();
 	});
@@ -57,6 +69,8 @@ describe('readingFrom', () => {
 		const reading = readingFrom(answer, size);
 		expect(savedReading(JSON.parse(JSON.stringify(reading)))).toEqual(reading);
 		expect(savedReading(null)).toBeNull();
+		// Read before AI looked for furniture, which is not the same as finding none.
+		expect(savedReading({ ...reading, furniture: undefined })?.furniture).toBeNull();
 	});
 });
 

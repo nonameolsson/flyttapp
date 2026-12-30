@@ -17,8 +17,8 @@ import { generateStructured } from './ai.ts';
 import { planPicture } from './plan-picture.ts';
 
 /**
- * Reads a floor plan's scale and rooms with AI (spec 7.21), once per plan and
- * when a member first opens the furniture page. Only the drawing is sent (spec
+ * Reads a floor plan's scale, rooms and drawn furniture with AI (spec 7.21), once per
+ * plan and when a member first opens the furniture page. Only the drawing is sent (spec
  * 10). Without AI, or when it fails, the member sets the scale by hand.
  */
 
@@ -28,7 +28,7 @@ export const PLAN_TIMEOUT_MS = 60_000;
 /** The API takes pictures of up to 10 MB in base64, a third larger than the file. */
 const MAX_BYTES = 7_400_000;
 /** Thinking counts too, and a large home has many rooms. */
-const MAX_OUTPUT_TOKENS = 12_000;
+const MAX_OUTPUT_TOKENS = 16_000;
 /** A reading that has not answered by now never will; the database has the same limit. */
 const GIVEN_UP_MS = 2 * 60_000;
 
@@ -94,18 +94,22 @@ export async function ensurePlanReading(
 		console.error('Claiming a floor plan failed', error.code, error.message);
 		return { status: 'failed', again: false };
 	}
-	const saved = async () => {
+	const kept = async () => {
 		const { data } = await admin
 			.from('plan_reading')
 			.select('reading, failed, attempts, updated_at')
 			.match(key)
 			.maybeSingle();
-		return readingState(data);
+		return data;
 	};
+	const saved = async () => readingState(await kept());
 	// Read already (also for the same plan in another household), or on its way.
 	if (!claimed) return saved();
 
+	// Read before AI looked for furniture: the scale and rooms that members have seen stay.
+	const before = savedReading((await kept())?.reading);
 	const made = await readPlan(plan.url, options);
+	if (made && before) made.reading = { ...before, furniture: made.reading.furniture };
 	const { error: saveError } = await admin
 		.from('plan_reading')
 		.update(

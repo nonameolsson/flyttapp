@@ -20,7 +20,8 @@ const answer = {
 	kind: 'flat',
 	scale: { x1: 19.2, y1: 96, x2: 96, y2: 96, metres: 5 },
 	rooms: [{ name: 'Kök', x1: 0, y1: 0, x2: 96, y2: 96 }],
-	doors: []
+	doors: [],
+	furniture: [{ name: 'Matbord', x1: 19.2, y1: 19.2, x2: 57.6, y2: 57.6 }]
 };
 const fetcher = (() => Promise.resolve(new Response(picture))) as typeof fetch;
 
@@ -101,7 +102,7 @@ describe('readPlan', () => {
 			}
 		});
 		await readPlan(url, { model: provider(AI_MODELS.medium), fetcher });
-		expect(bodies[0]).toMatchObject({ model: 'claude-sonnet-5-6', max_tokens: 12_000 });
+		expect(bodies[0]).toMatchObject({ model: 'claude-sonnet-5-6', max_tokens: 16_000 });
 		expect(bodies[0]).toHaveProperty('output_config.format.type', 'json_schema');
 		for (const refused of ['tool_choice', 'tools', 'temperature', 'top_p', 'top_k', 'thinking'])
 			expect(bodies[0]).not.toHaveProperty(refused);
@@ -116,6 +117,21 @@ describe('ensurePlanReading', () => {
 		const state = await ensurePlanReading(admin, plan, { ...mockModel(answer), fetcher });
 		expect(state).toMatchObject({ status: 'done', reading: { kind: 'flat' } });
 		expect(saved).toMatchObject([{ reading: { rooms: [{ name: 'Kök' }] } }]);
+	});
+
+	it('adds only the furniture to a plan that was read before AI looked for any', async () => {
+		const reading = { kind: 'flat', scale: null, rooms: [], doors: [] };
+		const row = { reading, failed: false, attempts: 2, updated_at: new Date().toISOString() };
+		const { admin, saved } = mockAdmin(true, row);
+		const furniture = [{ name: 'Matbord', x1: 0.1, y1: 0.1, x2: 0.3, y2: 0.3 }];
+		await ensurePlanReading(admin, plan, { ...mockModel(answer), fetcher });
+		expect(saved).toMatchObject([{ reading: { ...reading, furniture } }]);
+
+		const { model } = mockModel({ ...answer, kind: 'not_a_plan' });
+		expect(await ensurePlanReading(admin, plan, { model, fetcher })).toEqual({
+			status: 'done',
+			reading: { ...reading, furniture: null }
+		});
 	});
 
 	it('marks a failed reading, so that it can be tried again', async () => {

@@ -12,7 +12,7 @@ const MAX_FILE_BYTES = 20_000_000;
 /** A PDF's longest side as a picture: sharp when enlarged, and about what the AI sees. */
 const LONG_SIDE_PX = 2400;
 /** Vercel refuses a response of more than 4.5 MB. */
-const MAX_PICTURE_BYTES = 4_000_000;
+export const MAX_PICTURE_BYTES = 4_000_000;
 
 /** The file as the source has it, or null. */
 async function fetchFile(url: string, fetcher: typeof fetch): Promise<Uint8Array | null> {
