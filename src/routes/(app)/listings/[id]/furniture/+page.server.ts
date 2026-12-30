@@ -8,7 +8,8 @@ import {
 	parseScaleForm
 } from '#lib/furniture.ts';
 import { floorPlansOf } from '#lib/listings/floor-plans.ts';
-import { parseMaterials } from '#lib/plan-materials.ts';
+import { mergeMaterials, parseMaterials } from '#lib/plan-materials.ts';
+import { savedReading } from '#lib/plan-reading.ts';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { materialsState, photosHash } from '#lib/server/plan-materials.ts';
 import { readingState } from '#lib/server/plan-reading.ts';
@@ -125,7 +126,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			looksRead.data?.find((row) => row.plan_url === plan) ?? null,
 			photosHash(adPhotos)
 		),
-		/** The same as a member corrected it; null while the AI's stands. */
+		/** The rooms and the kitchen that a member has corrected, which count before the AI's. */
 		materials: parseMaterials(looks.data?.find((row) => row.plan_url === plan)?.materials)
 	};
 };
@@ -200,7 +201,10 @@ export const actions: Actions = {
 		return { cleared: true };
 	},
 
-	/** What every room and the kitchen are made of in 3D, as the member left them. */
+	/**
+	 * What the changed rooms and the kitchen are made of in 3D. The rest is kept as it is in the
+	 * database now, which the other member may have changed since this page was opened.
+	 */
 	materials: async ({ request, locals, params }) => {
 		const form = await request.formData();
 		const plan = formText(form, 'plan');
@@ -211,14 +215,44 @@ export const actions: Actions = {
 			// Not JSON, so not materials.
 		}
 		if (!materials || !plan) return fail(400, { materialsProblem: 'invalid' as const });
-		const { error: saveError } = await locals.supabase
-			.from('plan_materials')
-			.upsert({ listing_id: params.id, plan_url: plan, materials: materials as unknown as Json });
-		if (saveError) {
-			console.error('Saving materials failed', saveError.code, saveError.message);
-			return fail(500, { materialsProblem: 'failed' as const });
+		const key = { listing_id: params.id, plan_url: plan };
+		const [{ data: corrected }, { data: read }] = await Promise.all([
+			locals.supabase.from('plan_rooms').select('rooms').match(key).maybeSingle(),
+			locals.supabase.from('plan_reading').select('reading').match(key).maybeSingle()
+		]);
+		const rooms = parseRooms(corrected?.rooms) ?? savedReading(read?.reading)?.rooms ?? [];
+		// Again when the other member saved in between.
+		for (let tries = 0; tries < 3; tries++) {
+			const { data: row, error: readError } = await locals.supabase
+				.from('plan_materials')
+				.select('materials, updated_at')
+				.match(key)
+				.maybeSingle();
+			if (readError) {
+				console.error('Reading materials failed', readError.code, readError.message);
+				break;
+			}
+			// Begun again from AI's reading: nothing that was saved is kept.
+			const before = form.get('fresh') ? null : parseMaterials(row?.materials);
+			const merged = mergeMaterials(before, materials, rooms) as unknown as Json;
+			const { data: saved, error: saveError } = row
+				? await locals.supabase
+						.from('plan_materials')
+						.update({ materials: merged })
+						.match({ ...key, updated_at: row.updated_at })
+						.select('plan_url')
+				: await locals.supabase
+						.from('plan_materials')
+						.insert({ ...key, materials: merged })
+						.select('plan_url');
+			if (saved?.length) return { furnished: true };
+			// 23505: the other member's first correction came just before.
+			if (saveError && saveError.code !== '23505') {
+				console.error('Saving materials failed', saveError.code, saveError.message);
+				break;
+			}
 		}
-		return { furnished: true };
+		return fail(500, { materialsProblem: 'failed' as const });
 	},
 
 	add: async ({ request, locals }) => {

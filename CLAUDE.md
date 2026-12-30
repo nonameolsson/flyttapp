@@ -623,7 +623,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   What its floors, walls and kitchen are made of is `src/lib/plan-materials.ts` (prompt, checks; a room's
   look is known by a point in it, `looksOf()`) and `src/lib/server/plan-materials.ts`, asked through
   `furniture/materials/+server.ts` when 3D is first opened (table `plan_materials_reading`, by the ad's
-  photos, `photosHash()`); a member's corrections are `plan_materials` and win. `RoomLooks`
+  photos, `photosHash()`); a member's corrections are `plan_materials`: only the changed rooms, laid over the reading (`mergeMaterials()`). `RoomLooks`
   (`room-looks.svelte.ts`) holds both for the page, `MaterialTools.svelte` corrects them, and
   `src/lib/plan-surfaces.ts` draws the patterns (three.js too, only for `PlanModel.svelte`).
   A photo of the household's own is never sent.

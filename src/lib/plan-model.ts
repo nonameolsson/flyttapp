@@ -50,6 +50,8 @@ const GLAZED = /inglas|glazed/i;
 /** A balcony or a patio, which is open to the air. */
 export const isOutside = (name: string) => OUTSIDE.test(name) && !GLAZED.test(name);
 const WET = /\b(bad|wc|dusch|toalett|tvätt|bath|shower|toilet)/i;
+/** A bathroom, a toilet or a laundry, whose floor and walls differ from the rest of the home. */
+export const isWetRoom = (name: string) => WET.test(name);
 
 const inside = (box: Flat, x: number, z: number) =>
 	x > box.x1 && x < box.x2 && z > box.z1 && z < box.z2;
@@ -78,7 +80,7 @@ function extrasOf(floors: HomeModel['floors'], doors: { x: number; z: number }[]
 	const areas: Area[] = floors.map(({ x1, x2, z1, z2 }, room) => ({ x1, x2, z1, z2, room }));
 	const size = (room: number) =>
 		(floors[room].x2 - floors[room].x1) * (floors[room].z2 - floors[room].z1);
-	const isWet = ({ room }: Area) => WET.test(floors[room].name);
+	const isWet = ({ room }: Area) => isWetRoom(floors[room].name);
 	const overlap = (a: Flat, b: Flat) =>
 		a.x1 < b.x2 - 1e-6 && b.x1 < a.x2 - 1e-6 && a.z1 < b.z2 - 1e-6 && b.z1 < a.z2 - 1e-6;
 

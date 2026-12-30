@@ -330,30 +330,64 @@
 	"fit_look_walls": "Walls",
 	"fit_look_wall_colour": "Wall colour",
 	"fit_look_unknown": "Not known",
-	"fit_look_wood": "Wood",
+	"fit_look_wood": "Wood or laminate",
 	"fit_look_tiles": "Tiles",
-	"fit_look_floor_tiles": "Tiles",
-	"fit_look_plain": "Plain",
+	"fit_look_floor_tiles": "Tiles or stone",
+	"fit_look_plain": "Carpet or lino",
 	"fit_look_paint": "Paint or wallpaper",
 	"fit_look_kitchen": "Show the kitchen worktop",
 	"fit_look_fronts": "Cupboard colour",
 	"fit_look_worktop": "Worktop colour",
-	"fit_look_swap": "Swap looks with",
+	"fit_look_swap": "Swap floor and walls with",
 	"fit_look_swap_choose": "Choose a room",
 	"fit_look_swap_do": "Swap",
 	"fit_look_swap_why": "Use this if AI has mixed up two rooms.",
-	"fit_look_swapped": "The room has swapped looks with {room}.",
+	"fit_look_swapped": "The room has swapped floor and walls with {room}.",
 	"fit_look_save": "Save",
 	"fit_look_discard": "Your changes are not saved. Discard them?",
 	"fit_look_leave": "The floors and walls are not saved. Leave the page anyway?",
-	"fit_look_yours": "You have corrected the floors and walls.",
+	"fit_look_yours": "You have corrected: {rooms}.",
 	"fit_look_busy": "AI is looking at the ad's photos to see the floors, walls and kitchen. It usually takes less than a minute.",
-	"fit_look_ai": "Floors, walls and kitchen resemble the ad's photos. AI read them, so the colours are approximate and two rooms may be mixed up.",
+	"fit_look_ai": "AI has read the ad's photos of: {rooms}. The colours are approximate, and two rooms may be mixed up.",
 	"fit_look_unseen": "AI saw no photo of: {rooms}.",
 	"fit_look_none": "The ad's photos do not show the rooms inside, so floors and walls are neutral.",
 	"fit_look_no_photos": "The ad has no photos, so floors and walls are neutral.",
 	"fit_look_failed": "AI could not read the photos, so floors and walls are neutral.",
 	"fit_look_again": "Have AI look at the photos again",
+	"fit_look_title_kitchen": "Correct floors, walls and kitchen",
+	"fit_look_title_choose": "Choose floors and walls yourselves",
+	"fit_look_own": "Other colour",
+	"fit_look_own_for": "{surface}, other colour",
+	"fit_look_now": "{surface}: {colour}",
+	"fit_colour_lightOak": "light oak",
+	"fit_colour_oak": "oak",
+	"fit_colour_brown": "brown",
+	"fit_colour_walnut": "walnut",
+	"fit_colour_white": "white",
+	"fit_colour_lightGrey": "light grey",
+	"fit_colour_grey": "grey",
+	"fit_colour_black": "black",
+	"fit_colour_beige": "beige",
+	"fit_colour_green": "green",
+	"fit_colour_blue": "blue",
+	"fit_look_floor_all": "Same floor in every room",
+	"fit_look_floor_dry": "Same floor in every room but bathrooms",
+	"fit_look_walls_all": "Same walls in every room",
+	"fit_look_walls_dry": "Same walls in every room but bathrooms",
+	"fit_look_floor_done": "The floor is now the same in {rooms}.",
+	"fit_look_walls_done": "The walls are now the same in {rooms}.",
+	"fit_look_reading": "Use AI's reading again",
+	"fit_look_reading_done": "Every room now shows what AI read. Save to keep it, or cancel.",
+	"fit_look_photos": "The ad's photos",
+	"fit_look_save_failed": "The floors and walls were not saved. Your changes are still here. Try again.",
+	"fit_look_worktop_name": "the kitchen worktop",
+	"fit_look_coming": "Getting colours from the photos …",
+	"fit_look_ai_kitchen": "The colours of the cupboards and the worktop come from the photos too.",
+	"fit_look_not_drawn": "The kitchen worktop is not shown, as the floor plan does not show where it is.",
+	"fit_look_no_floor": "The floor cannot be seen in the photos of: {rooms}.",
+	"fit_look_no_walls": "The walls cannot be seen in the photos of: {rooms}.",
+	"fit_look_pending": "The floors and walls in 3D are not saved.",
+	"fit_look_resume": "Go on correcting",
 	"fit_photo": "Photo",
 	"fit_photo_photo_loading": "Loading the photo …",
 	"fit_photo_loading": "Loading the furniture …",
@@ -3852,8 +3886,13 @@
 	"signing_answer_unread": "warning signs not looked for",
 	"signing_answer_signs": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} warning sign",
 				"countPlural=*": "{count} warning signs"
@@ -3864,8 +3903,13 @@
 	"signing_signs_unread": "The app has not looked for warning signs here. Read the ad yourselves: does anyone want money before a viewing, or will keys be sent by post?",
 	"signing_signs_open": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} warning sign to look at",
 				"countPlural=*": "{count} warning signs to look at"
@@ -3874,8 +3918,13 @@
 	],
 	"signing_signs_show": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "Show the sign",
 				"countPlural=*": "Show the signs"

@@ -1,6 +1,5 @@
 import {
 	CanvasTexture,
-	Color,
 	Mesh,
 	MeshLambertMaterial,
 	PlaneGeometry,
@@ -25,6 +24,15 @@ const SPAN_M: Record<Pattern, [number, number]> = {
 	doors: [0.6, 0.86]
 };
 const PLANE = new PlaneGeometry(1, 1);
+/** The shades in a pattern make it darker than its colour, so it is lit as much more. */
+const LIFTED: Record<Pattern, number> = {
+	'boards-x': 1.25,
+	'boards-z': 1.25,
+	tiles: 1.05,
+	doors: 1.05
+};
+/** Walls get less of the light than floors do, and would look darker than what was picked. */
+const WALL_LIFT = 1.3;
 
 const grey = (light: number) => `hsl(0 0% ${Math.round(light * 100)}%)`;
 
@@ -84,7 +92,7 @@ function canvasOf(pattern: Pattern) {
 /** Makes the materials of one building at a time, and lets go of them when it is rebuilt. */
 export class Surfaces {
 	#patterns: Partial<Record<Pattern, Texture>> = {};
-	#made: MeshLambertMaterial[] = [];
+	#made: { material: MeshLambertMaterial; key: string; lift: number }[] = [];
 	#sharp: number;
 
 	/** `sharp`: how clear the graphics card can keep a pattern that is seen at an angle. */
@@ -92,15 +100,28 @@ export class Surfaces {
 		this.#sharp = Math.min(8, sharp);
 	}
 
-	plain(colour: string) {
-		const material = new MeshLambertMaterial({ color: new Color(colour) });
-		this.#made.push(material);
+	/** `key` is what its colour is set by, in `tint()`. */
+	plain(key: string, lift = 1) {
+		const material = new MeshLambertMaterial();
+		this.#made.push({ material, key, lift });
 		return material;
 	}
 
+	/** Colours what is built, without building it again. */
+	tint(colours: Record<string, string | undefined>) {
+		for (const { material, key, lift } of this.#made) {
+			const colour = colours[key];
+			if (!colour) continue;
+			const { r, g, b } = material.color.set(colour);
+			// White is kept a little darker than the paper around it, so that joints show in it.
+			const cap = 1 - 0.14 * Math.max(r, g, b) ** 3;
+			material.color.multiplyScalar(cap * lift);
+		}
+	}
+
 	/** A pattern in its real size on a surface of so many metres. */
-	patterned(pattern: Pattern, colour: string, wide: number, high: number) {
-		const material = this.plain(colour);
+	patterned(pattern: Pattern, key: string, wide: number, high: number, lift = 1) {
+		const material = this.plain(key, lift * LIFTED[pattern]);
 		const texture = (this.#patterns[pattern] ??= new CanvasTexture(canvasOf(pattern))).clone();
 		texture.colorSpace = SRGBColorSpace;
 		texture.wrapS = texture.wrapT = RepeatWrapping;
@@ -114,14 +135,24 @@ export class Surfaces {
 	}
 
 	/** Boards lie along the longest side, as they mostly do. */
-	floor(kind: 'wood' | 'tiles' | 'plain', colour: string, wide: number, deep: number) {
-		if (kind === 'plain') return this.plain(colour);
+	floor(kind: 'wood' | 'tiles' | 'plain', key: string, wide: number, deep: number) {
+		if (kind === 'plain') return this.plain(key);
 		const boards = wide >= deep ? 'boards-x' : 'boards-z';
-		return this.patterned(kind === 'wood' ? boards : 'tiles', colour, wide, deep);
+		return this.patterned(kind === 'wood' ? boards : 'tiles', key, wide, deep);
+	}
+
+	wall(kind: 'paint' | 'tiles', key: string, wide: number, high: number) {
+		return kind === 'tiles'
+			? this.patterned('tiles', key, wide, high, WALL_LIFT)
+			: this.plain(key, WALL_LIFT);
+	}
+
+	fronts(key: string, wide: number, high: number) {
+		return this.patterned('doors', key, wide, high, WALL_LIFT);
 	}
 
 	clear() {
-		for (const material of this.#made) {
+		for (const { material } of this.#made) {
 			material.map?.dispose();
 			material.dispose();
 		}
@@ -138,7 +169,8 @@ const LIFT_M = 0.004;
 /** A room's own side of a wall, from the floor or from `up`. */
 export function wallSide(face: WallFace, up: number, high: number, material: MeshLambertMaterial) {
 	const mesh = new Mesh(PLANE, material);
-	mesh.scale.set(face.to - face.from, high, 1);
+	// A little past its ends, or the pale wall behind shows as a dotted line where two meet.
+	mesh.scale.set(face.to - face.from + 2 * LIFT_M, high, 1);
 	const [off, along] = [face.at + face.into * LIFT_M, (face.from + face.to) / 2];
 	if (face.across === 'x') {
 		mesh.position.set(off, up + high / 2, along);

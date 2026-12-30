@@ -19,6 +19,9 @@ which asked nothing more of AI than the rooms and doors.
   guessed from the others.
 - Colours in photos shift with the light, and two bedrooms are easily mixed up, so a
   member can correct every surface and swap two rooms.
+- A correction is kept per room and laid over AI's reading, not saved as a copy of the
+  whole home. So two members can correct a room each, a room keeps its look when the
+  rooms are changed, and AI's reading can be taken back.
 - Only the ad's photos are used. The household's own from a viewing are not sent to AI:
   that would be a choice of its own.
 - Not tried on real homes yet: the app's model could not be called where this was built.

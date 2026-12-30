@@ -330,30 +330,64 @@
 	"fit_look_walls": "Väggar",
 	"fit_look_wall_colour": "Väggarnas färg",
 	"fit_look_unknown": "Vet inte",
-	"fit_look_wood": "Trä",
+	"fit_look_wood": "Trä eller laminat",
 	"fit_look_tiles": "Kakel",
-	"fit_look_floor_tiles": "Klinker",
-	"fit_look_plain": "Enfärgat",
+	"fit_look_floor_tiles": "Klinker eller sten",
+	"fit_look_plain": "Matta eller linoleum",
 	"fit_look_paint": "Målat eller tapet",
 	"fit_look_kitchen": "Visa köksbänken",
 	"fit_look_fronts": "Luckornas färg",
 	"fit_look_worktop": "Bänkskivans färg",
-	"fit_look_swap": "Byt utseende med",
+	"fit_look_swap": "Byt golv och väggar med",
 	"fit_look_swap_choose": "Välj rum",
 	"fit_look_swap_do": "Byt",
 	"fit_look_swap_why": "Använd det om AI har blandat ihop två rum.",
-	"fit_look_swapped": "Rummet har bytt utseende med {room}.",
+	"fit_look_swapped": "Rummet har bytt golv och väggar med {room}.",
 	"fit_look_save": "Spara",
 	"fit_look_discard": "Ändringarna är inte sparade. Vill du kasta dem?",
 	"fit_look_leave": "Golv och väggar är inte sparade. Vill du lämna sidan ändå?",
-	"fit_look_yours": "Ni har rättat golv och väggar.",
+	"fit_look_yours": "Ni har rättat: {rooms}.",
 	"fit_look_busy": "AI tittar på annonsens foton för att se golv, väggar och kök. Det tar oftast under en minut.",
-	"fit_look_ai": "Golv, väggar och kök efterliknar annonsens foton. AI har läst av dem, så färgerna är ungefärliga och två rum kan ha blandats ihop.",
+	"fit_look_ai": "AI har läst av annonsens foton av: {rooms}. Färgerna är ungefärliga, och två rum kan ha blandats ihop.",
 	"fit_look_unseen": "AI såg inget foto av: {rooms}.",
 	"fit_look_none": "Annonsens foton visar inte rummen inifrån, så golv och väggar är neutrala.",
 	"fit_look_no_photos": "Annonsen har inga foton, så golv och väggar är neutrala.",
 	"fit_look_failed": "AI kunde inte läsa av fotona, så golv och väggar är neutrala.",
 	"fit_look_again": "Låt AI titta på fotona igen",
+	"fit_look_title_kitchen": "Rätta golv, väggar och kök",
+	"fit_look_title_choose": "Välj golv och väggar själva",
+	"fit_look_own": "Annan färg",
+	"fit_look_own_for": "{surface}, annan färg",
+	"fit_look_now": "{surface}: {colour}",
+	"fit_colour_lightOak": "ljus ek",
+	"fit_colour_oak": "ek",
+	"fit_colour_brown": "brunt",
+	"fit_colour_walnut": "valnöt",
+	"fit_colour_white": "vitt",
+	"fit_colour_lightGrey": "ljusgrått",
+	"fit_colour_grey": "grått",
+	"fit_colour_black": "svart",
+	"fit_colour_beige": "beige",
+	"fit_colour_green": "grönt",
+	"fit_colour_blue": "blått",
+	"fit_look_floor_all": "Samma golv i alla rum",
+	"fit_look_floor_dry": "Samma golv i alla rum utom badrum",
+	"fit_look_walls_all": "Samma väggar i alla rum",
+	"fit_look_walls_dry": "Samma väggar i alla rum utom badrum",
+	"fit_look_floor_done": "Golvet är nu detsamma i {rooms}.",
+	"fit_look_walls_done": "Väggarna är nu desamma i {rooms}.",
+	"fit_look_reading": "Använd AI:s avläsning igen",
+	"fit_look_reading_done": "Alla rum visar nu det som AI läste av. Spara för att behålla det, eller avbryt.",
+	"fit_look_photos": "Annonsens foton",
+	"fit_look_save_failed": "Golv och väggar sparades inte. Ändringarna finns kvar här. Försök igen.",
+	"fit_look_worktop_name": "köksbänken",
+	"fit_look_coming": "Hämtar färger från fotona …",
+	"fit_look_ai_kitchen": "Köksluckornas och bänkskivans färger kommer också från fotona.",
+	"fit_look_not_drawn": "Köksbänken visas inte, för ritningen visar inte var den står.",
+	"fit_look_no_floor": "Golvet syns inte på fotona av: {rooms}.",
+	"fit_look_no_walls": "Väggarna syns inte på fotona av: {rooms}.",
+	"fit_look_pending": "Golv och väggar i 3D är inte sparade.",
+	"fit_look_resume": "Fortsätt rätta",
 	"fit_photo": "Foto",
 	"fit_photo_photo_loading": "Fotot hämtas …",
 	"fit_photo_loading": "Möblerna hämtas …",
@@ -3852,8 +3886,13 @@
 	"signing_answer_unread": "varningstecken inte sökta",
 	"signing_answer_signs": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} varningstecken",
 				"countPlural=*": "{count} varningstecken"
@@ -3864,8 +3903,13 @@
 	"signing_signs_unread": "Appen har inte letat efter varningstecken här. Läs annonsen själva: vill någon ha betalt före visning, eller ska nycklarna skickas med posten?",
 	"signing_signs_open": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} varningstecken att titta på",
 				"countPlural=*": "{count} varningstecken att titta på"
@@ -3874,8 +3918,13 @@
 	],
 	"signing_signs_show": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "Visa tecknet",
 				"countPlural=*": "Visa tecknen"

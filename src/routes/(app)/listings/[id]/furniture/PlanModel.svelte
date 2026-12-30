@@ -5,7 +5,9 @@
 	import {
 		DirectionalLight,
 		Group,
+		AmbientLight,
 		HemisphereLight,
+		LineBasicMaterial,
 		type MeshLambertMaterial,
 		PerspectiveCamera,
 		Raycaster,
@@ -16,7 +18,7 @@
 	} from 'three';
 	import type { Furniture, Place, Point, Room } from '#lib/furniture.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { Kitchen, Look } from '#lib/plan-materials.ts';
+	import type { FloorKind, Kitchen, Look, Unit, WallKind } from '#lib/plan-materials.ts';
 	import {
 		distanceTo,
 		eyeIn,
@@ -49,6 +51,8 @@
 		pieces,
 		looks,
 		kitchen,
+		busy = false,
+		current = null,
 		selected = $bindable(),
 		view = $bindable(),
 		unsupported = $bindable(),
@@ -63,6 +67,10 @@
 		/** What each room's floor and walls are made of, in the rooms' order; null where that is not known. */
 		looks: Look[];
 		kitchen: Kitchen | null;
+		/** The colours are on their way, so what is shown is not how the home looks. */
+		busy?: boolean;
+		/** The room whose floor and walls are being corrected. */
+		current?: number | null;
 		selected: string | null;
 		/** Where the member looks from; the page keeps it while the drawing is shown. */
 		view: HomeView;
@@ -139,8 +147,16 @@
 	const camera = new PerspectiveCamera(FOV_ABOVE, 1, 0.05, 200);
 	const building = new Group();
 	const furniture = new Group();
-	const sun = new DirectionalLight(0xffffff, 2);
-	scene.add(building, furniture, sun, sun.target, new HemisphereLight(0xffffff, 0xb8aa98, 2.3));
+	// Together they add up to π straight from above, so that a floor gets the colour it was given.
+	const sun = new DirectionalLight(0xffffff, 1);
+	scene.add(
+		building,
+		furniture,
+		sun,
+		sun.target,
+		new HemisphereLight(0xffffff, 0xe4ddd2, 0.8),
+		new AmbientLight(0xffffff, 1.41)
+	);
 	let renderer: WebGLRenderer | undefined;
 	/** The shadows are drawn again only when something that throws one has changed. */
 	const reshade = () => {
@@ -150,11 +166,23 @@
 	/** Drawn behind the rooms' floors, which it lies under the edges of. */
 	const UNDER = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
 	let paints: Record<
-		'floor' | 'sill' | 'outside' | 'wall' | 'top' | 'piece' | 'chosen',
+		'floor' | 'unknown' | 'sill' | 'outside' | 'wall' | 'top' | 'piece' | 'chosen',
 		MeshLambertMaterial
 	>;
 
+	let edge: LineBasicMaterial;
+
 	let surfaces: Surfaces;
+	/** What everything is made of, apart from its colour. The home is built again only for this. */
+	const kinds = $derived(
+		JSON.stringify(looks.map(({ floor, wall }) => [floor?.kind ?? null, wall?.kind ?? null]))
+	);
+	const made = $derived(JSON.parse(kinds) as [FloorKind | null, WallKind | null][]);
+	const unitsKey = $derived(JSON.stringify(kitchen?.units ?? []));
+	const units = $derived(JSON.parse(unitsKey) as Unit[]);
+	/** Beside rooms that look like the photos, one that nobody has seen must not seem to. */
+	const isSomeKnown = $derived(made.some(([floor, wall]) => floor || wall));
+	const isUnknown = (room: number) => isSomeKnown && !made[room]?.[0] && !made[room]?.[1];
 
 	type Ground = { x1: number; z1: number; x2: number; z2: number };
 	const standing = (
@@ -186,46 +214,53 @@
 		const near = 0.05;
 		const beside = areas.find(
 			(area) =>
-				looks[area.room]?.floor &&
+				made[area.room]?.[0] &&
 				!home?.floors[area.room].outside &&
 				area.x1 < door.x2 + near &&
 				area.x2 > door.x1 - near &&
 				area.z1 < door.z2 + near &&
 				area.z2 > door.z1 - near
 		);
-		const look = beside && looks[beside.room].floor;
-		if (!look) return paints.sill;
+		const kind = beside && made[beside.room][0];
+		if (!kind) return isSomeKnown ? paints.unknown : paints.sill;
 		const [wide, deep] = [door.x2 - door.x1, door.z2 - door.z1];
-		return Object.assign(surfaces.floor(look.kind, look.colour, wide, deep), UNDER);
+		return Object.assign(surfaces.floor(kind, `floor ${beside.room}`, wide, deep), UNDER);
 	}
 
 	/** Over the building, each room's own colour on its side of the walls. */
 	function paintWalls() {
 		if (!home) return;
 		for (const face of wallFaces(home)) {
-			const look = looks[face.room]?.wall;
-			if (!look || home.floors[face.room].outside || (face.above && !inside)) continue;
+			const kind = made[face.room]?.[1];
+			if (!kind || home.floors[face.room].outside || (face.above && !inside)) continue;
 			const up = face.above ? DOOR_M : 0;
 			const high = (inside ? WALL_M : CUT_M) - up;
-			const material =
-				look.kind === 'tiles'
-					? surfaces.patterned('tiles', look.colour, face.to - face.from, high)
-					: surfaces.plain(look.colour);
+			const material = surfaces.wall(kind, `wall ${face.room}`, face.to - face.from, high);
 			building.add(wallSide(face, up, high, material));
 		}
 	}
 
 	function fitKitchen() {
-		if (!home || !kitchen) return;
-		const top = surfaces.plain(kitchen.top);
-		for (const unit of kitchenUnits(kitchen.units, home, drawingCm, ratio)) {
+		if (!home || units.length === 0) return;
+		const top = surfaces.plain('top');
+		for (const unit of kitchenUnits(units, home, drawingCm, ratio)) {
 			const [wide, deep] = [unit.x2 - unit.x1, unit.z2 - unit.z1];
-			const [front, side] = [wide, deep].map((long) =>
-				surfaces.patterned('doors', kitchen.fronts, long, TOP_M.up)
-			);
+			const [front, side] = [wide, deep].map((long) => surfaces.fronts('fronts', long, TOP_M.up));
 			building.add(standing(unit, 0, TOP_M.up, [side, side, top, top, front, front]));
 			building.add(standing(unit, TOP_M.up, TOP_M.high, top));
 		}
+	}
+
+	function tint() {
+		const colours: Record<string, string | undefined> = {
+			fronts: kitchen?.fronts,
+			top: kitchen?.top
+		};
+		for (const [i, { floor, wall }] of looks.entries()) {
+			colours[`floor ${i}`] = floor?.colour;
+			colours[`wall ${i}`] = wall?.colour;
+		}
+		surfaces.tint(colours);
 	}
 
 	function build() {
@@ -237,9 +272,13 @@
 		// The cut through a wall is dark, as walls are on the drawing.
 		const cut = [wall, wall, inside ? wall : top, wall, wall, wall];
 		for (const { room, ...area } of areas) {
-			const look = looks[room]?.floor;
+			const kind = made[room]?.[0];
 			const [wide, deep] = [area.x2 - area.x1, area.z2 - area.z1];
-			const seen = look ? surfaces.floor(look.kind, look.colour, wide, deep) : floor;
+			const seen = kind
+				? surfaces.floor(kind, `floor ${room}`, wide, deep)
+				: isSomeKnown
+					? paints.unknown
+					: floor;
 			building.add(ground(area, home.floors[room].outside ? outside : seen));
 		}
 		paintWalls();
@@ -305,7 +344,7 @@
 		furniture.clear();
 		reshade();
 		for (const { piece, place } of pieces) {
-			const group = pieceGroup(piece, selected === piece.id ? paints.chosen : paints.piece);
+			const group = pieceGroup(piece, selected === piece.id ? paints.chosen : paints.piece, edge);
 			const { x, z } = standsAt(place, drawingCm, ratio);
 			group.position.set(x, 0, z);
 			group.rotation.y = (-place.turn * Math.PI) / 180;
@@ -540,18 +579,22 @@
 		});
 		paints = {
 			floor: paint('--color-model-floor'),
+			unknown: paint('--color-model-unknown'),
 			sill: Object.assign(paint('--color-model-floor'), UNDER),
 			outside: paint('--color-model-outside'),
 			wall: paint('--color-model-wall'),
 			top: paint('--color-model-cut'),
-			piece: paint('--color-model-piece'),
-			chosen: paint('--color-light')
+			// Drawn behind their own edges.
+			piece: Object.assign(paint('--color-model-piece'), UNDER),
+			chosen: Object.assign(paint('--color-light'), UNDER)
 		};
+		edge = new LineBasicMaterial({ color: paints.top.color });
 		surfaces = new Surfaces(renderer.capabilities.getMaxAnisotropy());
 		ready = true;
 		return () => {
 			for (const material of Object.values(paints)) material.dispose();
 			surfaces.dispose();
+			edge.dispose();
 			UNIT.dispose();
 			sun.dispose();
 			renderer?.dispose();
@@ -562,6 +605,11 @@
 	// Drawn only when something has changed, never on its own.
 	$effect(() => {
 		if (ready) build();
+	});
+	// After it, also when only a colour has changed.
+	$effect(() => {
+		void [home, inside, made, units];
+		if (ready) tint();
 	});
 	$effect(() => {
 		if (ready) furnish();
@@ -585,7 +633,8 @@
 			view.zoom,
 			target.current,
 			names,
-			foot
+			foot,
+			busy
 		];
 		const frame = requestAnimationFrame(() => {
 			aim();
@@ -819,6 +868,9 @@
 					type="button"
 					class="room"
 					class:away={!at || lost}
+					class:unknown={isUnknown(to)}
+					class:current={current === to}
+					aria-current={current === to || undefined}
 					data-name={key}
 					style:left="{at?.left ?? 50}%"
 					style:top="{at?.top ?? 50}%"
@@ -829,7 +881,7 @@
 			{/each}
 			<p class="lost" class:shown={lost} role="status">{lost ? m.fit_3d_lost() : ''}</p>
 		</div>
-		<p class="rough" bind:this={rough}>{m.fit_3d_rough()}</p>
+		<p class="rough" bind:this={rough}>{busy ? m.fit_look_coming() : m.fit_3d_rough()}</p>
 		{#if view.where !== null}
 			<button type="button" class="secondary up" bind:this={upButton} onclick={() => step(null)}>
 				{m.fit_3d_above()}
@@ -943,6 +995,16 @@
 		background: color-mix(in srgb, var(--color-drawing) 90%, transparent);
 		color: var(--color-drawing-room-text);
 		text-transform: none;
+	}
+
+	/* Nothing is known of how it looks. */
+	.room.unknown span {
+		border-style: dashed;
+	}
+
+	.room.current span {
+		background: var(--color-drawing-room);
+		color: var(--color-drawing);
 	}
 
 	@media (hover: hover) {

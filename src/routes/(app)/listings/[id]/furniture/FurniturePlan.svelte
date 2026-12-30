@@ -20,6 +20,7 @@
 		type Point,
 		type Room
 	} from '#lib/furniture.ts';
+	import { listingName } from '#lib/listings/labels.ts';
 	import { newDrawn } from '#lib/plan-clear.ts';
 	import { reloadPage } from '#lib/instant/instant.ts';
 	import { confirmed, kept, saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
@@ -377,6 +378,8 @@
 	let view = $state(firstView());
 	let solidHome = $state<{ visit: (to: number | null) => void }>();
 	let unsupported = $state(false);
+	/** Floors and walls are being corrected, so all but that and the picture is put aside. */
+	const painting = $derived(in3d && !unsupported && looks.draft !== null);
 	/** Rooms are known by their order, so other rooms are seen from above first. */
 	const roomsKey = $derived(JSON.stringify(rooms));
 	let seenRooms = untrack(() => roomsKey);
@@ -603,6 +606,8 @@
 				{pieces}
 				looks={looks.looks}
 				kitchen={looks.kitchen}
+				busy={looks.read.status === 'busy'}
+				current={looks.draft ? looks.room : null}
 				bind:selected
 				bind:view
 				bind:unsupported
@@ -620,7 +625,7 @@
 {/snippet}
 
 {#snippet turns()}
-	{#if !measuring && !draft && !missing}
+	{#if !measuring && !draft && !missing && !painting}
 		{#if chosen}
 			{@const { piece, place } = chosen}
 			<div class="buttons" role="group" aria-label={piece.name}>
@@ -807,7 +812,23 @@
 				{unfolded ? m.fit_photo_rest_hide() : m.fit_photo_rest()}
 			</button>
 		{/if}
-		{#if in3d && !unsupported}
+		{#if looks.draft && !in3d}
+			<!-- Left for another view with something that is not saved. -->
+			<div class="ai pending">
+				<p>{m.fit_look_pending()}</p>
+				<button
+					type="button"
+					class="secondary"
+					onclick={() => {
+						looks.resumed = true;
+						shows = '3d';
+					}}
+				>
+					{m.fit_look_resume()}
+				</button>
+			</div>
+		{/if}
+		{#if in3d && !unsupported && !painting}
 			<label class="from">
 				{m.fit_3d_from()}
 				<select
@@ -828,18 +849,22 @@
 				{m.fit_3d_note()}
 				{doors.length > 0 ? m.fit_3d_doors() : m.fit_3d_no_doors()}
 			</p>
+		{/if}
+		{#if in3d && !unsupported}
 			<MaterialTools
 				{looks}
 				{plan}
+				photos={data.photos.ad}
+				title={listingName(data.listing)}
 				where={view.where}
-				failed={Boolean(form && 'materialsProblem' in form && form.materialsProblem)}
 				onvisit={(to: number) => solidHome?.visit(to)}
+				onstart={() => (selected = null)}
 			/>
 		{/if}
 		<p class="saving small" role="status">
 			{#if sync.failing}{m.fit_unsaved()}{/if}
 		</p>
-		<div class="rooms" hidden={folding && !unfolded}>
+		<div class="rooms" hidden={painting || (folding && !unfolded)}>
 			{#if rooms.length > 0}
 				{#if !in3d && !inPhoto}
 					<label class="switch">
@@ -912,7 +937,7 @@
 				{/if}
 			</div>
 		{/if}
-		{#if !inPhoto}
+		{#if !inPhoto && !painting}
 			<p class="muted small">
 				{m.fit_note()}
 				{#if pieces.some(({ piece }) => hasBack(piece.name))}{m.fit_back()}{/if}
@@ -921,7 +946,7 @@
 		<button
 			type="button"
 			class="link tap"
-			hidden={folding && !unfolded}
+			hidden={painting || (folding && !unfolded)}
 			{@attach lands('scale')}
 			onclick={() => {
 				line = savedLine();
@@ -946,7 +971,7 @@
 	<section
 		class="furniture-part"
 		aria-labelledby="furniture-title"
-		hidden={draft !== null || (folding && !unfolded)}
+		hidden={draft !== null || painting || (folding && !unfolded)}
 	>
 		<h2 id="furniture-title" tabindex="-1" bind:this={furnitureTitle}>{m.furniture_title()}</h2>
 		{#if form && 'actionError' in form && form.actionError}
@@ -1074,6 +1099,7 @@
 		}}
 		model={in3d ? solid : inPhoto ? photo : undefined}
 		still={inPhoto}
+		slim={painting}
 		{head}
 		{turns}
 		{tools}
@@ -1179,6 +1205,12 @@
 		padding: 0.6rem 0.75rem;
 		border: 1px dashed var(--color-keyline);
 		border-radius: var(--radius);
+	}
+
+	.pending {
+		display: grid;
+		justify-items: start;
+		gap: 0.5rem;
 	}
 
 	.rooms {

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Room } from '#lib/furniture.ts';
 import {
+	COLOURS,
 	looksOf,
 	materialsFrom,
 	materialsPrompt,
+	mergeMaterials,
 	parseMaterials,
-	withLooks,
 	type Materials,
 	type MaterialsAnswer
 } from './plan-materials.ts';
@@ -105,8 +106,36 @@ describe('looksOf', () => {
 		const looks = looksOf(corrected, materials);
 		expect(looks[0].floor?.kind).toBe('wood');
 		expect(looks[1]).toEqual({ floor: null, wall: null });
-		expect(looksOf(corrected, { rooms: withLooks(corrected, looks), kitchen: null })).toEqual(
-			looks
-		);
+	});
+});
+
+describe('mergeMaterials', () => {
+	const look = (x: number, colour: string) => ({
+		x,
+		y: 0.25,
+		floor: null,
+		wall: { kind: 'paint' as const, colour }
+	});
+	const kitchen = { fronts: '#ffffff', top: '#333333', units: [] };
+	const saved: Materials = { rooms: [look(0.2, '#111111'), look(0.7, '#222222')], kitchen };
+
+	it('replaces only the rooms that were changed, by where they are', () => {
+		const merged = mergeMaterials(saved, { rooms: [look(0.75, '#333333')], kitchen: null }, rooms);
+		expect(merged).toEqual({ rooms: [look(0.75, '#333333'), look(0.2, '#111111')], kitchen });
+	});
+	it('keeps a room that is set to unknown, or the AI would fill it in again', () => {
+		const unknown = { x: 0.2, y: 0.25, floor: null, wall: null };
+		const merged = mergeMaterials(null, { rooms: [unknown], kitchen: null }, rooms);
+		expect(parseMaterials(JSON.parse(JSON.stringify(merged)))).toEqual(merged);
+	});
+	it('takes the new kitchen, also without worktops', () => {
+		const none = { ...kitchen, top: '#444444' };
+		expect(mergeMaterials(saved, { rooms: [], kitchen: none }, rooms).kitchen).toEqual(none);
+	});
+});
+
+describe('COLOURS', () => {
+	it('are written as they are kept', () => {
+		for (const colour of Object.values(COLOURS)) expect(colour).toMatch(/^#[0-9a-f]{6}$/);
 	});
 });

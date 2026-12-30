@@ -23,6 +23,7 @@ colors:
   drawing-room-text: '#123f78'
   model-floor: '#dcc49a'
   model-outside: '#b9c4ab'
+  model-unknown: '#dcdbd8'
   model-wall: '#f1ebdf'
   model-cut: '#4a3a31'
   model-piece: '#8a5f47'

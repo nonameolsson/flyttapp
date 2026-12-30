@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 När ni öppnar ett hem i 3D får golv, väggar och kök nu material och färger efter annonsens foton.
 
-AI tittar på fotona och läser av till exempel ekgolv, vitt kakel och mörk bänkskiva. Färgerna är ungefärliga, och rum som inte syns på något foto är neutrala. Blir något fel väljer ni Rätta golv och väggar. Där kan ni också låta två rum byta utseende, om AI har blandat ihop dem. Era egna foton skickas inte till AI.
+AI tittar på fotona och läser av till exempel ekgolv, vitt kakel och mörk bänkskiva. Färgerna är ungefärliga, och rum som inte syns på något foto är grå. Blir något fel väljer ni Rätta golv och väggar. Där finns färdiga färger, och ni kan låta två rum byta utseende om AI har blandat ihop dem. Era egna foton skickas inte till AI.
 
 ## 2026-12-30 — Fixed — Rummen i 3D hänger ihop
 

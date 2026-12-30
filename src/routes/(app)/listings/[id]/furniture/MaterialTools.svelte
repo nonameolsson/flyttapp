@@ -1,12 +1,19 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
+	import { enhance, type SubmitFunction } from '$app/forms';
+	import { slipSize } from '#lib/autosave/slip-size.ts';
+	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
+	import PhotoViewer from '#lib/listings/PhotoViewer.svelte';
 	import { kept } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
-		FIRST_COLOUR,
+		COLOURS,
 		FLOOR_KINDS,
+		MAX_MATERIAL_PHOTOS,
+		OFFERED,
 		WALL_KINDS,
+		type ColourName,
 		type FloorKind,
 		type WallKind
 	} from '#lib/plan-materials.ts';
@@ -16,20 +23,24 @@
 	let {
 		looks,
 		plan,
+		photos,
+		title: home,
 		where,
-		failed,
-		onvisit
+		onvisit,
+		onstart
 	}: {
 		looks: RoomLooks;
 		plan: string;
+		/** The ad's own, to compare the colours with. */
+		photos: string[];
+		/** The home's name, over a photo at full size. */
+		title: string;
 		/** The room the member stands in; null from above. */
 		where: number | null;
-		/** The last save did not go through. */
-		failed: boolean;
 		onvisit: (room: number) => void;
+		/** The correction begins. */
+		onstart: () => void;
 	} = $props();
-
-	onMount(() => looks.open());
 
 	const floorNames: Record<FloorKind, () => string> = {
 		wood: m.fit_look_wood,
@@ -40,58 +51,199 @@
 		paint: m.fit_look_paint,
 		tiles: m.fit_look_tiles
 	};
-	const look = $derived(looks.draft?.looks[looks.room] ?? null);
+	const colourNames: Record<ColourName, () => string> = {
+		lightOak: m.fit_colour_lightOak,
+		oak: m.fit_colour_oak,
+		brown: m.fit_colour_brown,
+		walnut: m.fit_colour_walnut,
+		white: m.fit_colour_white,
+		lightGrey: m.fit_colour_lightGrey,
+		grey: m.fit_colour_grey,
+		black: m.fit_colour_black,
+		beige: m.fit_colour_beige,
+		green: m.fit_colour_green,
+		blue: m.fit_colour_blue
+	};
+	const listed = (rooms: (string | { name: string })[]) =>
+		new Intl.ListFormat(getLocale() === 'sv' ? 'sv-SE' : 'en-GB').format(
+			rooms.map((room) => (typeof room === 'string' ? room : room.name))
+		);
+
+	const { sources } = $derived(looks);
+	const name = $derived.by(() => {
+		if (sources.read.length === 0 && !looks.corrected) return m.fit_look_title_choose();
+		return sources.kitchen === 'read' || sources.kitchen === 'corrected'
+			? m.fit_look_title_kitchen()
+			: m.fit_look_title();
+	});
 	const others = $derived(looks.choices.filter(({ i }) => i !== looks.room));
 	let other = $state('');
-	/** Said for those who do not see the picture change. */
-	let swapped = $state('');
+	/** What a button did, for those who do not see the picture change. */
+	let said = $state('');
+	/** The last save did not go through. */
+	let failed = $state(false);
+
+	/** In lines of text: the picture and the buttons stand still only where there is space between them. */
+	let height = $state(0);
+	const roomy = $derived(
+		height / parseFloat(getComputedStyle(document.documentElement).fontSize) > 40
+	);
 
 	let opener = $state<HTMLButtonElement>();
 	let title = $state<HTMLElement>();
+	let status = $state<HTMLElement>();
+	let roomField = $state<HTMLSelectElement>();
+
+	/** The picture stands above the form on a phone, so the form begins right under it. */
+	function begin() {
+		void tick().then(() => {
+			title?.focus({ preventScroll: true });
+			title?.scrollIntoView({
+				block: matchMedia('(max-width: 63.99rem)').matches ? 'start' : 'nearest'
+			});
+		});
+	}
 	function start() {
-		swapped = other = '';
+		said = other = '';
+		failed = false;
+		onstart();
 		looks.correct(where);
-		void tick().then(() => title?.focus({ preventScroll: true }));
+		begin();
 	}
 	function stop() {
-		looks.draft = null;
-		void tick().then(() => opener?.focus({ preventScroll: true }));
+		looks.stop();
+		void tick().then(() => {
+			opener?.focus({ preventScroll: true });
+			opener?.scrollIntoView({ block: 'nearest' });
+		});
 	}
 	function cancel() {
 		if (looks.unsaved && !confirm(m.fit_look_discard())) return;
 		stop();
 	}
+	onMount(() => {
+		looks.open();
+		if (looks.draft && looks.resumed) begin();
+		looks.resumed = false;
+	});
+	// To the drawing or a photo: what is not saved waits there, and the rest is let go of.
+	onDestroy(() => {
+		if (!looks.unsaved) looks.stop();
+	});
+
 	function choose(room: number) {
-		looks.room = room;
-		swapped = other = '';
+		looks.go(room);
+		said = other = '';
 		// Inside another room its colours would change out of sight.
 		if (where !== null) onvisit(room);
 	}
+	// The form is about the room that the member goes into on the picture.
+	$effect(() => {
+		const to = where;
+		if (to !== null) untrack(() => looks.draft && looks.go(to));
+	});
 	function swap() {
 		const to = others.find(({ i }) => String(i) === other);
 		if (!to) return;
 		looks.swapWith(to.i);
-		swapped = m.fit_look_swapped({ room: to.name });
+		said = m.fit_look_swapped({ room: to.name });
 		other = '';
+		// The button is turned off until a room is chosen again.
+		roomField?.focus();
 	}
-	const save = kept({
-		reset: false,
-		navigate: false,
-		after: (type) => {
-			if (type === 'success') stop();
+	function everywhere(surface: 'floor' | 'wall') {
+		const rooms = listed([looks.choices.find(({ i }) => i === looks.room) ?? '', ...looks.alike]);
+		looks.everywhere(surface);
+		said =
+			surface === 'floor' ? m.fit_look_floor_done({ rooms }) : m.fit_look_walls_done({ rooms });
+	}
+	function askAgain() {
+		void looks.ask();
+		// The button goes away while AI looks.
+		status?.focus({ preventScroll: true });
+	}
+	function useReading() {
+		looks.useReading();
+		said = m.fit_look_reading_done();
+		roomField?.focus({ preventScroll: true });
+	}
+	const save: SubmitFunction = (input) => {
+		failed = false;
+		if (!looks.unsaved) {
+			input.cancel();
+			stop();
+			return;
 		}
-	});
+		return kept({
+			reset: false,
+			navigate: false,
+			after: (type) => {
+				if (type === 'success') stop();
+				else failed = true;
+			}
+		})(input);
+	};
+
+	const shown = $derived(photos.slice(0, MAX_MATERIAL_PHOTOS));
+	let gone = $state<string[]>([]);
+	let viewer = $state<{ open: (at: number) => void }>();
+	let strip = $state<HTMLElement>();
+	const inStrip = (index: number) =>
+		strip?.querySelector<HTMLImageElement>(`[data-photo="${index}"] img`);
 </script>
+
+{#snippet colours(
+	surface: string,
+	id: string,
+	offered: readonly ColourName[],
+	value: string,
+	pick: (colour: string) => void
+)}
+	{@const known = offered.find((one) => COLOURS[one] === value)}
+	<div class="colours">
+		<div role="radiogroup" aria-label={surface}>
+			<p class="small">
+				{known ? m.fit_look_now({ surface, colour: colourNames[known]() }) : surface}
+			</p>
+			<div class="swatches">
+				{#each offered as one (one)}
+					<label class="swatch" title={colourNames[one]()} style:--swatch={COLOURS[one]}>
+						<input
+							type="radio"
+							name="look-{id}"
+							checked={one === known}
+							aria-label={colourNames[one]()}
+							onchange={() => pick(COLOURS[one])}
+						/>
+					</label>
+				{/each}
+			</div>
+		</div>
+		<label class="own" class:picked={!known}>
+			<span class="small">{m.fit_look_own()}</span>
+			<input
+				type="color"
+				aria-label={m.fit_look_own_for({ surface })}
+				{value}
+				oninput={(event) => pick(event.currentTarget.value)}
+			/>
+		</label>
+	</div>
+{/snippet}
+
+<svelte:window bind:innerHeight={height} />
 
 <div class="materials">
 	{#if looks.draft}
-		<h3 tabindex="-1" bind:this={title}>{m.fit_look_title()}</h3>
+		<h3 tabindex="-1" bind:this={title}>{name}</h3>
 		<form method="POST" action="?/materials" use:enhance={save}>
 			<input type="hidden" name="plan" value={plan} />
 			<input type="hidden" name="materials" value={looks.sent} />
+			{#if looks.draft.fresh}<input type="hidden" name="fresh" value="1" />{/if}
 			<label>
 				{m.fit_look_room()}
 				<select
+					bind:this={roomField}
 					value={String(looks.room)}
 					onchange={(event) => choose(Number(event.currentTarget.value))}
 				>
@@ -100,15 +252,32 @@
 					{/each}
 				</select>
 			</label>
-			<div class="pair">
+			{#if shown.length > gone.length}
+				<div role="group" aria-label={m.fit_look_photos()}>
+					<p class="small">{m.fit_look_photos()}</p>
+					<div class="strip" bind:this={strip}>
+						{#each shown as photo, i (photo)}
+							{#if !gone.includes(photo)}
+								<button
+									type="button"
+									data-photo={i}
+									aria-label={m.listing_photo_open({ n: i + 1, total: shown.length })}
+									onclick={() => viewer?.open(i)}
+								>
+									<ListingPhoto src={photo} onfailed={() => gone.push(photo)} />
+								</button>
+							{/if}
+						{/each}
+					</div>
+				</div>
+			{/if}
+			<div class="surface">
 				<label>
 					{m.fit_look_floor()}
 					<select
-						value={look?.floor?.kind ?? ''}
-						onchange={(event) => {
-							const kind = FLOOR_KINDS.find((one) => one === event.currentTarget.value);
-							looks.set({ floor: kind ? { kind, colour: FIRST_COLOUR.floor[kind] } : null });
-						}}
+						value={looks.look.floor?.kind ?? ''}
+						onchange={(event) =>
+							looks.setFloor(FLOOR_KINDS.find((one) => one === event.currentTarget.value) ?? null)}
 					>
 						<option value="">{m.fit_look_unknown()}</option>
 						{#each FLOOR_KINDS as kind (kind)}
@@ -116,27 +285,29 @@
 						{/each}
 					</select>
 				</label>
-				{#if look?.floor}
-					{@const { kind, colour } = look.floor}
-					<label>
-						{m.fit_look_floor_colour()}
-						<input
-							type="color"
-							value={colour}
-							oninput={(event) => looks.set({ floor: { kind, colour: event.currentTarget.value } })}
-						/>
-					</label>
+				{#if looks.look.floor}
+					{@const { kind, colour } = looks.look.floor}
+					{@render colours(
+						m.fit_look_floor_colour(),
+						'floor',
+						OFFERED.floor[kind],
+						colour,
+						(next) => looks.setFloor(kind, next)
+					)}
+					{#if looks.alike.length > 0}
+						<button type="button" class="link tap" onclick={() => everywhere('floor')}>
+							{looks.hasWet ? m.fit_look_floor_dry() : m.fit_look_floor_all()}
+						</button>
+					{/if}
 				{/if}
 			</div>
-			<div class="pair">
+			<div class="surface">
 				<label>
 					{m.fit_look_walls()}
 					<select
-						value={look?.wall?.kind ?? ''}
-						onchange={(event) => {
-							const kind = WALL_KINDS.find((one) => one === event.currentTarget.value);
-							looks.set({ wall: kind ? { kind, colour: FIRST_COLOUR.wall[kind] } : null });
-						}}
+						value={looks.look.wall?.kind ?? ''}
+						onchange={(event) =>
+							looks.setWall(WALL_KINDS.find((one) => one === event.currentTarget.value) ?? null)}
 					>
 						<option value="">{m.fit_look_unknown()}</option>
 						{#each WALL_KINDS as kind (kind)}
@@ -144,128 +315,265 @@
 						{/each}
 					</select>
 				</label>
-				{#if look?.wall}
-					{@const { kind, colour } = look.wall}
-					<label>
-						{m.fit_look_wall_colour()}
-						<input
-							type="color"
-							value={colour}
-							oninput={(event) => looks.set({ wall: { kind, colour: event.currentTarget.value } })}
-						/>
-					</label>
+				{#if looks.look.wall}
+					{@const { kind, colour } = looks.look.wall}
+					{@render colours(m.fit_look_wall_colour(), 'wall', OFFERED.wall[kind], colour, (next) =>
+						looks.setWall(kind, next)
+					)}
+					{#if looks.alike.length > 0}
+						<button type="button" class="link tap" onclick={() => everywhere('wall')}>
+							{looks.hasWet ? m.fit_look_walls_dry() : m.fit_look_walls_all()}
+						</button>
+					{/if}
 				{/if}
 			</div>
-			{#if looks.hasKitchen && looks.draft.kitchen}
-				<label class="switch">
-					<input type="checkbox" bind:checked={looks.showsKitchen} />
-					{m.fit_look_kitchen()}
-				</label>
-				{#if looks.showsKitchen}
-					<div class="pair">
-						<label>
-							{m.fit_look_fronts()}
-							<input type="color" bind:value={looks.draft.kitchen.fronts} />
-						</label>
-						<label>
-							{m.fit_look_worktop()}
-							<input type="color" bind:value={looks.draft.kitchen.top} />
-						</label>
-					</div>
-				{/if}
-			{/if}
 			{#if others.length > 0}
-				<div class="pair swap">
-					<label>
-						{m.fit_look_swap()}
-						<select bind:value={other} aria-describedby="fit-look-swap">
-							<option value="">{m.fit_look_swap_choose()}</option>
-							{#each others as { i, name } (i)}
-								<option value={String(i)}>{name}</option>
-							{/each}
-						</select>
-					</label>
-					<button type="button" class="secondary" disabled={other === ''} onclick={swap}>
-						{m.fit_look_swap_do()}
-					</button>
+				<div class="surface">
+					<div class="swap">
+						<label>
+							{m.fit_look_swap()}
+							<select bind:value={other} aria-describedby="fit-look-swap">
+								<option value="">{m.fit_look_swap_choose()}</option>
+								{#each others as { i, name } (i)}
+									<option value={String(i)}>{name}</option>
+								{/each}
+							</select>
+						</label>
+						<button type="button" class="secondary" disabled={other === ''} onclick={swap}>
+							{m.fit_look_swap_do()}
+						</button>
+					</div>
+					<p class="muted small" id="fit-look-swap">{m.fit_look_swap_why()}</p>
 				</div>
-				<p class="muted small" id="fit-look-swap">{m.fit_look_swap_why()}</p>
 			{/if}
-			<p class="muted small" role="status">{swapped}</p>
-			{#if failed}<p class="error" role="alert">{m.error_generic()}</p>{/if}
-			<div class="buttons">
-				<button type="submit">{m.fit_look_save()}</button>
-				<button type="button" class="secondary" onclick={cancel}>{m.fit_cancel()}</button>
+			<!-- Last, as only the kitchen has it. -->
+			{#if looks.hasKitchen && looks.kitchen}
+				<div class="surface">
+					<label class="switch">
+						<input
+							type="checkbox"
+							checked={looks.showsKitchen}
+							onchange={(event) => looks.showKitchen(event.currentTarget.checked)}
+						/>
+						{m.fit_look_kitchen()}
+					</label>
+					{#if looks.showsKitchen}
+						{@render colours(
+							m.fit_look_fronts(),
+							'fronts',
+							OFFERED.fronts,
+							looks.kitchen.fronts,
+							(fronts) => looks.setKitchen({ fronts })
+						)}
+						{@render colours(m.fit_look_worktop(), 'top', OFFERED.top, looks.kitchen.top, (top) =>
+							looks.setKitchen({ top })
+						)}
+					{/if}
+				</div>
+			{/if}
+			{#if looks.corrected && looks.read.status === 'done' && !looks.draft.fresh}
+				<button type="button" class="link tap" onclick={useReading}>
+					{m.fit_look_reading()}
+				</button>
+			{/if}
+			<div class="save-bar" class:floating={roomy} {@attach slipSize}>
+				<p class="muted small" role="status">{said}</p>
+				{#if failed}<p class="error" role="alert">{m.fit_look_save_failed()}</p>{/if}
+				<div class="buttons">
+					<button type="submit">{m.fit_look_save()}</button>
+					<button type="button" class="secondary" onclick={cancel}>{m.fit_cancel()}</button>
+				</div>
 			</div>
 		</form>
 	{:else}
 		<!-- Always here, so that a screen reader hears when AI is done. -->
-		<div role="status">
+		<div role="status" tabindex="-1" class:waits={looks.read.status === 'busy'} bind:this={status}>
 			{#if looks.corrected}
-				<p class="muted small">{m.fit_look_yours()}</p>
-			{:else if looks.read.status === 'busy'}
-				<p class="muted small">{m.fit_look_busy()}</p>
-			{:else if looks.read.status === 'done' && looks.unseen.length < looks.choices.length}
 				<p class="muted small">
-					{m.fit_look_ai()}
-					{#if looks.unseen.length > 0}
-						{m.fit_look_unseen({ rooms: looks.unseen.map(({ name }) => name).join(', ') })}
+					{m.fit_look_yours({
+						rooms: listed([
+							...sources.corrected,
+							...(sources.kitchen === 'corrected' ? [m.fit_look_worktop_name()] : [])
+						])
+					})}
+				</p>
+			{/if}
+			{#if looks.read.status === 'busy'}
+				<p class="muted small">{m.fit_look_busy()}</p>
+			{:else if looks.read.status === 'done' && sources.read.length > 0}
+				<p class="muted small">
+					{m.fit_look_ai({ rooms: listed(sources.read) })}
+					{#if sources.kitchen === 'read'}{m.fit_look_ai_kitchen()}{/if}
+					{#if sources.kitchen === 'not drawn'}{m.fit_look_not_drawn()}{/if}
+					{#if sources.noFloor.length > 0}
+						{m.fit_look_no_floor({ rooms: listed(sources.noFloor) })}
+					{/if}
+					{#if sources.noWalls.length > 0}
+						{m.fit_look_no_walls({ rooms: listed(sources.noWalls) })}
+					{/if}
+					{#if sources.unseen.length > 0}
+						{m.fit_look_unseen({ rooms: listed(sources.unseen) })}
 					{/if}
 				</p>
-			{:else if looks.read.status === 'done'}
+			{:else if looks.read.status === 'done' && !looks.corrected}
 				<p class="muted small">{m.fit_look_none()}</p>
-			{:else if looks.read.status === 'failed' && looks.ai}
+			{:else if looks.read.status === 'failed' && looks.ai && sources.unseen.length > 0}
 				<p class="muted small">{m.fit_look_failed()}</p>
-			{:else if !looks.hasPhotos}
+			{:else if !looks.hasPhotos && !looks.corrected}
 				<p class="muted small">{m.fit_look_no_photos()}</p>
 			{/if}
 		</div>
-		{#if !looks.corrected && looks.ai && looks.read.status === 'failed' && looks.read.again}
-			<button type="button" class="link tap" onclick={() => looks.ask()}>
+		{#if looks.ai && looks.read.status === 'failed' && looks.read.again && sources.unseen.length > 0}
+			<button type="button" class="link tap" onclick={askAgain}>
 				{m.fit_look_again()}
 			</button>
 		{/if}
-		{#if looks.choices.length > 0 && looks.read.status !== 'busy'}
-			<button type="button" class="link tap" bind:this={opener} onclick={start}>
-				{m.fit_look_title()}
-			</button>
+		{#if looks.choices.length > 0}
+			<button type="button" class="link tap" bind:this={opener} onclick={start}>{name}</button>
 		{/if}
 	{/if}
 </div>
+{#if looks.draft && shown.length > 0}
+	<PhotoViewer
+		bind:this={viewer}
+		images={shown}
+		title={m.listing_photos_title({ title: home })}
+		small={inStrip}
+		onclose={(index: number) => inStrip(index)?.closest('button')?.focus({ preventScroll: true })}
+	/>
+{/if}
 
 <style>
 	.materials,
-	form {
+	form,
+	.surface {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.75rem;
 		margin: 0;
+	}
+
+	.surface {
+		padding-top: 0.75rem;
+		border-top: 1px dashed var(--color-keyline);
 	}
 
 	h3 {
 		margin: 0;
 	}
 
-	form > label:not(.switch) {
-		max-width: 20rem;
+	form > label,
+	.surface > label:not(.switch) {
+		max-width: 22rem;
 	}
 
-	/* The kind and its colour stand together, also on a phone. */
-	.pair {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	/* The colours, and the member's own beside them, or under where there is no space. */
+	.colours {
+		display: flex;
+		flex-wrap: wrap;
 		align-items: end;
-		gap: 0.75rem;
-		max-width: 26rem;
+		gap: 0.5rem 1rem;
 	}
 
-	input[type='color'] {
+	.swatches {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-top: 0.25rem;
+	}
+
+	.swatch {
+		position: relative;
+		display: block;
+		width: 2.75rem;
+		height: 2.75rem;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--swatch);
+	}
+
+	/* All of it is the button: the mark is the ring around the colour. */
+	.swatch input {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		min-height: 0;
+		margin: 0;
+		opacity: 0;
+		cursor: pointer;
+	}
+
+	.swatch:has(:checked) {
+		border-color: var(--color-surface);
+		outline: 3px solid var(--color-text);
+		outline-offset: -1px;
+	}
+
+	.swatch:has(:focus-visible) {
+		outline: 3px solid var(--color-accent);
+		outline-offset: 3px;
+	}
+
+	.own {
+		display: grid;
+		gap: 0.25rem;
+		font-weight: 400;
+	}
+
+	.own input {
+		width: 100%;
+		min-width: 2.75rem;
 		height: 2.75rem;
 		padding: 0.25rem;
 		cursor: pointer;
 	}
 
-	.swap button {
-		justify-self: start;
+	.own.picked input {
+		outline: 3px solid var(--color-text);
+		outline-offset: -1px;
+	}
+
+	.own input:focus-visible {
+		outline: 3px solid var(--color-accent);
+		outline-offset: 3px;
+	}
+
+	.strip {
+		display: flex;
+		gap: 6px;
+		overflow-x: auto;
+		margin-top: 0.25rem;
+		/* The ring of a photo in focus. */
+		padding: 3px;
+	}
+
+	.strip button {
+		flex: none;
+		min-height: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+	}
+
+	.strip :global(img) {
+		display: block;
+		width: 6rem;
+		height: 4.5rem;
+		border-radius: var(--radius);
+		object-fit: cover;
+	}
+
+	.swap {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		gap: 0.75rem;
+	}
+
+	.swap label {
+		flex: 0 1 14rem;
+		min-width: 0;
 	}
 
 	.switch {
@@ -291,6 +599,15 @@
 	.link.tap {
 		justify-self: start;
 		margin-block: 0;
+	}
+
+	/* About as high as what is said when AI is done, so that nothing below jumps then. */
+	.waits {
+		min-height: 6rem;
+	}
+
+	div[role='status']:focus {
+		outline: none;
 	}
 
 	p:empty,

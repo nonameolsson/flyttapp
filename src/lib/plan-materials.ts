@@ -33,8 +33,43 @@ export const MAX_UNITS = 6;
 
 /** What a member starts from when they choose a kind themselves. */
 export const FIRST_COLOUR: { floor: Record<FloorKind, string>; wall: Record<WallKind, string> } = {
-	floor: { wood: '#c9a273', tiles: '#c9c7c2', plain: '#cfc6b6' },
-	wall: { paint: '#f4f1ea', tiles: '#f1f1ee' }
+	floor: { wood: '#c9a273', tiles: '#d3d2ce', plain: '#d8c9ae' },
+	wall: { paint: '#f4f1ea', tiles: '#f4f1ea' }
+};
+
+/** The ready-made colours of a surface, by name. A member can also pick any other. */
+export const COLOURS = {
+	lightOak: '#d9bb8f',
+	oak: '#c9a273',
+	brown: '#a06f43',
+	walnut: '#6f4a32',
+	white: '#f4f1ea',
+	lightGrey: '#d3d2ce',
+	grey: '#9c9b98',
+	black: '#2b2b2d',
+	beige: '#d8c9ae',
+	green: '#9aa88f',
+	blue: '#8fa3b3'
+} as const;
+export type ColourName = keyof typeof COLOURS;
+type Offered = readonly ColourName[];
+export const OFFERED: {
+	floor: Record<FloorKind, Offered>;
+	wall: Record<WallKind, Offered>;
+	fronts: Offered;
+	top: Offered;
+} = {
+	floor: {
+		wood: ['lightOak', 'oak', 'brown', 'walnut', 'grey'],
+		tiles: ['white', 'lightGrey', 'grey', 'beige', 'black'],
+		plain: ['lightGrey', 'grey', 'beige', 'brown', 'green']
+	},
+	wall: {
+		paint: ['white', 'lightGrey', 'beige', 'green', 'blue'],
+		tiles: ['white', 'lightGrey', 'beige', 'green', 'black']
+	},
+	fronts: ['white', 'lightGrey', 'oak', 'green', 'black'],
+	top: ['oak', 'walnut', 'white', 'grey', 'black']
 };
 
 const surface = <Kind extends string>(kinds: readonly [Kind, ...Kind[]]) =>
@@ -180,9 +215,24 @@ export function looksOf(rooms: Room[], materials: Materials): Look[] {
 	});
 }
 
-/** The rooms' looks as they are kept. */
-export const withLooks = (rooms: Room[], looks: Look[]): RoomLook[] =>
-	rooms.flatMap((room, i) => {
-		const { floor, wall } = looks[i] ?? NO_LOOK;
-		return floor || wall ? [{ ...middleOf(room), floor, wall }] : [];
+/**
+ * A member's changes laid over what the household has saved: only the rooms in `change` are
+ * replaced, so that two who correct at once keep each other's rooms.
+ */
+export function mergeMaterials(
+	saved: Materials | null,
+	change: Materials,
+	rooms: Room[]
+): Materials {
+	const changed = new Set(change.rooms.map((look) => roomAt(look, rooms)));
+	const others = (saved?.rooms ?? []).filter((look) => {
+		const room = roomAt(look, rooms);
+		return room
+			? !changed.has(room)
+			: !change.rooms.some(({ x, y }) => x === look.x && y === look.y);
 	});
+	return {
+		rooms: [...change.rooms, ...others].slice(0, MAX_ROOMS),
+		kitchen: change.kitchen ?? saved?.kitchen ?? null
+	};
+}

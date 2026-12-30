@@ -107,7 +107,7 @@ create table public.plan_materials (
 );
 
 comment on table public.plan_materials is
-	'A home''s materials in 3D as a member corrected them; they replace the AI''s (spec 7.21).';
+	'The rooms and kitchen a member corrected in 3D; they count before the AI''s (spec 7.21).';
 
 create index plan_materials_household_id_idx on public.plan_materials (household_id);
 
