@@ -33,11 +33,13 @@
 		mapUrl: string | null;
 	} = $props();
 
+	/** Degrees; lower sun than this comes in on the walls more than on the floor. */
+	const LOW = 15;
+
 	let change = $state<HTMLButtonElement>();
 	const setting = $derived(sun.turning !== null || !sun.north);
 	const clock = (time: number) => formatTime(new Date(time).toISOString(), SUN_TIME_ZONE);
 	const facesText = $derived.by(() => {
-		if (!sun.faces) return '';
 		const way = facingLabel[sun.faces.way]().toLowerCase();
 		return sun.faces.balcony ? m.sun_way_balcony({ way }) : m.sun_way_up({ way });
 	});
@@ -86,7 +88,7 @@
 						step="5"
 						value={sun.turning ?? 0}
 						oninput={(event) => (sun.turning = Number(event.currentTarget.value))}
-						aria-valuetext={facesText || undefined}
+						aria-valuetext={facesText}
 					/>
 				</label>
 				<p class="faces">{facesText}</p>
@@ -134,6 +136,9 @@
 			{:else}
 				<p>{m.sun_never_up()}</p>
 			{/if}
+			{#if sun.light && sun.light.elevation < LOW && sun.lit.length > 0}
+				<p class="muted small">{m.sun_low()}</p>
+			{/if}
 			<div role="status">
 				{#if windows === 'busy'}
 					<p class="muted">{m.sun_windows_busy()}</p>
@@ -146,10 +151,10 @@
 			<ul>
 				{#each sun.rooms as { room, open, windows: times } (room)}
 					{#if open}
-						<li class:lit={sun.lit.has(room)}>
+						<li class:lit={sun.lit.includes(room)}>
 							<span>
 								{rooms[room].name}
-								{#if sun.lit.has(room)}<span class="badge">{m.sun_now()}</span>{/if}
+								{#if sun.lit.includes(room)}<span class="badge">{m.sun_now()}</span>{/if}
 							</span>
 							<span class:muted={times.length === 0}>
 								{times.length === 0
@@ -296,7 +301,6 @@
 		font-weight: 700;
 	}
 
-	.faces:empty,
 	div[role='status']:not(:has(*)) {
 		display: none;
 	}

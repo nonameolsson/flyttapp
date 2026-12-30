@@ -320,6 +320,7 @@
 	"sun_show": "Visa solen",
 	"sun_time": "Klockan",
 	"sun_never_up": "Solen går inte upp den här dagen.",
+	"sun_low": "Så låg sol lyser mest på väggarna. Vrid hemmet eller gå in i rummet för att se den.",
 	"sun_now": "Sol nu",
 	"sun_no_window": "Utan fönster på ritningen: {rooms}.",
 	"sun_windows_busy": "AI letar upp fönstren på ritningen …",

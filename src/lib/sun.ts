@@ -98,9 +98,14 @@ export function sunWindows(
 		}
 	}
 	const quarter = (ms: number) => Math.round(ms / QUARTER_MS) * QUARTER_MS;
-	const shown = windows
-		.map((window) => ({ from: quarter(window.from), to: quarter(window.to) }))
-		.filter((window) => window.to > window.from);
+	const shown: typeof windows = [];
+	for (const window of windows) {
+		const [from, to] = [quarter(window.from), quarter(window.to)];
+		const last = shown.at(-1);
+		// A few minutes without sun do not show in quarters of an hour.
+		if (last && from <= last.to) last.to = Math.max(last.to, to);
+		else if (to > from) shown.push({ from, to });
+	}
 	// Added up from the times shown, so the two agree.
 	const total = shown.reduce((sum, window) => sum + window.to - window.from, 0);
 	return {

@@ -67,20 +67,21 @@ function crosses(box: Flat, at: { x: number; z: number }, way: { x: number; z: n
 
 const ACROSS = [0.25, 0.5, 0.75];
 
+const covers = (box: Flat, x: number, z: number) =>
+	x > box.x1 && x < box.x2 && z > box.z1 && z < box.z2;
+/** Whether a door is to a balcony or a patio, and so of glass. */
+export const isGlass = ({ lights }: HomeModel, door: Flat) =>
+	lights.some((light) => covers(light, (door.x1 + door.x2) / 2, (door.z1 + door.z2) / 2));
+/** Whether a door leads from one room to another. */
+export const isBetween = ({ ways }: HomeModel, door: Flat) =>
+	ways.some(({ x, z }) => covers(door, x, z));
+
 /** Whether the sun shines into a room, or on a balcony, counted as if the building goes on upwards. */
 export function isLit(home: HomeModel, room: number, sun: Sun, north: number): boolean {
 	const way = towardsSun(sun, north);
-	const glass = (door: Flat) =>
-		home.lights.some(
-			(light) =>
-				door.x1 >= light.x1 - 1e-3 &&
-				door.x2 <= light.x2 + 1e-3 &&
-				door.z1 >= light.z1 - 1e-3 &&
-				door.z2 <= light.z2 + 1e-3
-		);
 	const solid = [
 		...home.walls.filter(({ rail }) => !rail),
-		...home.doors.filter((door) => !glass(door))
+		...home.doors.filter((door) => !isGlass(home, door))
 	];
 	const isFree = (at: { x: number; z: number }) => !solid.some((box) => crosses(box, at, way));
 	const floor = home.floors[room];

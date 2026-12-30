@@ -14,21 +14,24 @@ const QUARTER_MS = 15 * 60_000;
 /** The middle of Sweden, for a home whose position is not known. */
 const SOMEWHERE = { lat: 59.3, lng: 15 };
 
+type From = {
+	rooms: () => Room[];
+	doors: () => Point[];
+	wardrobes: () => Room[];
+	windows: () => Line[] | null;
+	drawingCm: () => number | null;
+	ratio: () => number | null;
+	position: () => { lat: number; lng: number } | null;
+	/** North as a member set it, and as AI read it off the drawing. */
+	saved: () => number | null;
+	read: () => number | null;
+	/** The way the balcony faces, as the ad says or a member picked under About the area. */
+	facing: () => Facing | null;
+};
+
 /** The sun in the 3D view (spec 7.21): the day and time a member looks at, and where north is. */
 export class HomeSun {
-	#from: {
-		rooms: () => Room[];
-		doors: () => Point[];
-		windows: () => Line[] | null;
-		drawingCm: () => number | null;
-		ratio: () => number | null;
-		position: () => { lat: number; lng: number } | null;
-		/** North as a member set it, and as AI read it off the drawing. */
-		saved: () => number | null;
-		read: () => number | null;
-		/** The way the balcony faces, as the ad says or a member picked under About the area. */
-		facing: () => Facing | null;
-	};
+	#from: From;
 	on = $state(false);
 	month = $state<SunMonth>('march');
 	/** The arrow while a member turns it. */
@@ -36,14 +39,16 @@ export class HomeSun {
 	/** The time picked, as time after midnight UTC, so that it stays when the month changes. */
 	#picked = $state<number | null>(null);
 
-	constructor(from: HomeSun['#from']) {
+	constructor(from: From) {
 		this.#from = from;
 	}
 
 	readonly home = $derived.by(() => {
-		const { rooms, doors, windows, drawingCm, ratio } = this.#from;
+		const { rooms, doors, wardrobes, windows, drawingCm, ratio } = this.#from;
 		const [cm, shape] = [drawingCm(), ratio()];
-		return cm && shape ? homeModel(rooms(), doors(), cm, shape, windows() ?? []) : null;
+		return cm && shape
+			? homeModel(rooms(), doors(), cm, shape, wardrobes(), windows() ?? [])
+			: null;
 	});
 	readonly positionKnown = $derived.by(() => this.#from.position() !== null);
 	readonly #place = $derived.by(() => this.#from.position() ?? SOMEWHERE);
@@ -57,12 +62,10 @@ export class HomeSun {
 		return { at: northFromBalcony(this.#balcony, way), by: 'balcony' };
 	});
 	/** What a north says about the home: the way the balcony faces, or the top of the drawing. */
-	readonly faces = $derived(
-		this.north && {
-			balcony: this.#balcony !== null,
-			way: compassWay(this.#balcony ?? 0, this.north.at)
-		}
-	);
+	readonly faces = $derived({
+		balcony: this.#balcony !== null,
+		way: compassWay(this.#balcony ?? 0, this.north?.at ?? 0)
+	});
 	/** The way that the balcony should face by what is said elsewhere, when that is another. */
 	readonly disagrees = $derived.by(() => {
 		const way = this.#from.facing();
@@ -93,20 +96,19 @@ export class HomeSun {
 		const { from, to } = this.daylight;
 		if (this.#picked !== null)
 			return Math.min(to, Math.max(from, Date.parse(this.#date) + this.#picked));
-		let [best, most] = [from, 0];
-		for (let time = from; time < to; time += QUARTER_MS) {
-			const count = this.#litAt(time).length;
-			if (count > most) [best, most] = [time, count];
-		}
-		return best;
+		const counts: { time: number; count: number }[] = [];
+		for (let time = from; time < to; time += QUARTER_MS)
+			counts.push({ time, count: this.#litAt(time).length });
+		const most = Math.max(...counts.map(({ count }) => count));
+		const best = counts.filter(({ count }) => count === most);
+		// In the middle of it, as the sun only grazes the walls at first.
+		return best[Math.floor(best.length / 2)].time;
 	});
 	set picked(time: number) {
 		this.#picked = time - Date.parse(this.#date);
 	}
 	/** The rooms with sun at that time. */
-	readonly lit = $derived(
-		new Set(this.time === null ? [] : this.#litAt(this.time).map(({ room }) => room))
-	);
+	readonly lit = $derived(this.time === null ? [] : this.#litAt(this.time).map(({ room }) => room));
 	/** Where the light comes from in 3D: null while the sun is not shown. */
 	readonly light = $derived.by(() => {
 		if (!this.on || !this.north || this.time === null) return null;

@@ -320,6 +320,7 @@
 	"sun_show": "Show the sun",
 	"sun_time": "Time",
 	"sun_never_up": "The sun does not rise on this day.",
+	"sun_low": "Sun this low mostly shines on the walls. Turn the home or step into the room to see it.",
 	"sun_now": "Sun now",
 	"sun_no_window": "No window on the drawing: {rooms}.",
 	"sun_windows_busy": "AI is looking for the windows on the drawing …",

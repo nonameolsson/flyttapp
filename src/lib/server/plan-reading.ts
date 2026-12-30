@@ -17,7 +17,7 @@ import { generateStructured } from './ai.ts';
 import { planPicture } from './plan-picture.ts';
 
 /**
- * Reads a floor plan's scale, rooms, windows, north and drawn furniture with AI (spec 7.21), once per
+ * Reads a floor plan's scale, rooms, wardrobes, windows, north and drawn furniture with AI (spec 7.21), once per
  * plan and when a member first opens the furniture page. Only the drawing is sent (spec
  * 10). Without AI, or when it fails, the member sets the scale by hand.
  */

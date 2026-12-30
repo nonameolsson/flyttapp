@@ -161,9 +161,11 @@
 		void tick().then(() => title?.focus({ preventScroll: true }));
 	}
 	/** AI looks for what it did not know to look for when it read the plan; the rest stands. */
-	let looking = $state(false);
+	let asking = $state(false);
+	/** The furniture is what the page waits for; wardrobes only show in 3D when they come. */
+	const looking = $derived(asking && !reading?.furniture);
 	async function look() {
-		looking = true;
+		asking = true;
 		const answer = await fetch(
 			resolve('/(app)/listings/[id]/furniture/reading', { id: data.listing.id }),
 			{
@@ -177,12 +179,13 @@
 			)
 			.catch(() => null);
 		if (left) return;
-		looking = false;
+		asking = false;
 		if (answer?.status === 'done') asked = answer;
 	}
 	onMount(() => {
-		const before = reading && (!reading.windows || (!reading.furniture && !data.cleared));
-		if (data.ai && before) void look();
+		const isPartial =
+			reading && (!reading.wardrobes || !reading.windows || (!reading.furniture && !data.cleared));
+		if (data.ai && isPartial) void look();
 		if (data.ai && (data.reading.status === 'none' || data.reading.status === 'busy')) void ask();
 		return () => {
 			left = true;
@@ -191,6 +194,7 @@
 
 	const rooms = $derived(data.rooms ?? reading?.rooms ?? []);
 	const doors = $derived(reading?.doors ?? []);
+	const wardrobes = $derived(reading?.wardrobes ?? []);
 	const windows = $derived(reading?.windows ?? null);
 	let showRooms = $state(true);
 	/** The drawing's own furniture, which is hidden unless a member wants to see it. */
@@ -348,6 +352,7 @@
 	const homeSun = new HomeSun({
 		rooms: () => rooms,
 		doors: () => doors,
+		wardrobes: () => wardrobes,
 		windows: () => windows,
 		drawingCm: () => drawingCm,
 		ratio: () => ratio,
@@ -645,7 +650,7 @@
 					{m.fit_take_away()}
 				</button>
 			</div>
-		{:else if !inPhoto && (!in3d || !unsupported)}
+		{:else if !inPhoto && (!in3d || (!unsupported && !homeSun.on))}
 			<p class="muted" tabindex="-1" {@attach lands('pieces')}>
 				{pieces.length === 0
 					? m.fit_none_placed()
@@ -811,6 +816,22 @@
 			</button>
 		{/if}
 		{#if in3d && !unsupported}
+			<SunTools
+				sun={homeSun}
+				{rooms}
+				{plan}
+				{picture}
+				windows={windows
+					? windows.length > 0
+						? 'found'
+						: 'none'
+					: asking || read.status === 'busy'
+						? 'busy'
+						: 'unread'}
+				saved={data.scale?.north != null}
+				readNorth={reading?.north != null}
+				mapUrl={externalMapUrl(data.listing)}
+			/>
 			<label class="from">
 				{m.fit_3d_from()}
 				<select
@@ -827,22 +848,6 @@
 					{/each}
 				</select>
 			</label>
-			<SunTools
-				sun={homeSun}
-				{rooms}
-				{plan}
-				{picture}
-				windows={windows
-					? windows.length > 0
-						? 'found'
-						: 'none'
-					: looking || read.status === 'busy'
-						? 'busy'
-						: 'unread'}
-				saved={data.scale?.north != null}
-				readNorth={reading?.north != null}
-				mapUrl={externalMapUrl(data.listing)}
-			/>
 			<p class="muted small">
 				{m.fit_3d_note()}
 				{windows?.length ? m.fit_3d_windows() : m.fit_3d_no_windows()}

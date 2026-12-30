@@ -13,13 +13,19 @@ const answer: PlanAnswer = {
 	scale: { x1: 100, y1: 450, x2: 600, y2: 450, metres: 5 },
 	rooms: [{ name: ' Kök ', x1: 100, y1: 50, x2: 400, y2: 250 }],
 	doors: [{ x: 250, y: 250 }],
-	furniture: [{ name: 'Tv', x1: 200, y1: 100, x2: 300, y2: 102 }]
+	furniture: [{ name: 'Tv', x1: 200, y1: 100, x2: 300, y2: 102 }],
+	windows: [{ x1: 200, y1: 50, x2: 300, y2: 50 }],
+	north: { x1: 900, y1: 100, x2: 950, y2: 100 },
+	wardrobes: [{ room: 'Kök', x1: 100, y1: 250, x2: 200, y2: 300 }]
 };
 
 describe('readingFrom', () => {
 	it('turns pixels into shares of the drawing', () => {
 		expect(readingFrom(answer, size)).toEqual({
 			kind: 'flat',
+			windows: [{ x1: 0.2, y1: 0.1, x2: 0.3, y2: 0.1 }],
+			// The arrow points to the right.
+			north: 90,
 			scale: { ax: 0.1, ay: 0.9, bx: 0.6, by: 0.9, length_cm: 500 },
 			rooms: [{ name: 'Kök', x1: 0.1, y1: 0.1, x2: 0.4, y2: 0.5 }],
 			doors: [{ x: 0.25, y: 0.5 }],
@@ -32,8 +38,18 @@ describe('readingFrom', () => {
 					x2: 0.3,
 					y2: expect.closeTo(0.2075, 4) as number
 				}
-			]
+			],
+			wardrobes: [{ name: 'Kök', x1: 0.1, y1: 0.5, x2: 0.2, y2: 0.6 }]
 		});
+	});
+
+	it('has north by the way the arrow points, and none for a speck', () => {
+		const north = (x1: number, y1: number, x2: number, y2: number) =>
+			readingFrom({ ...answer, north: { x1, y1, x2, y2 } }, size)?.north;
+		expect(north(100, 100, 100, 50)).toBe(0);
+		expect(north(160, 40, 92, 85)).toBe(237);
+		expect(north(100, 100, 102, 100)).toBeNull();
+		expect(readingFrom({ ...answer, north: null }, size)?.north).toBeNull();
 	});
 
 	it('drops a scale that cannot be right and keeps the rooms', () => {
@@ -57,10 +73,13 @@ describe('readingFrom', () => {
 	it('has nothing to measure on a tilted picture, and nothing at all on another one', () => {
 		expect(readingFrom({ ...answer, kind: 'tilted' }, size)).toEqual({
 			kind: 'tilted',
+			windows: [],
+			north: null,
 			scale: null,
 			rooms: [],
 			doors: [],
-			furniture: []
+			furniture: [],
+			wardrobes: []
 		});
 		expect(readingFrom({ ...answer, kind: 'not_a_plan' }, size)).toBeNull();
 	});
@@ -69,7 +88,8 @@ describe('readingFrom', () => {
 		const reading = readingFrom(answer, size);
 		expect(savedReading(JSON.parse(JSON.stringify(reading)))).toEqual(reading);
 		expect(savedReading(null)).toBeNull();
-		// Read before AI looked for furniture, which is not the same as finding none.
+		// Read before AI looked for them, which is not the same as finding none.
+		expect(savedReading({ ...reading, wardrobes: undefined })?.wardrobes).toBeNull();
 		expect(savedReading({ ...reading, furniture: undefined })?.furniture).toBeNull();
 	});
 });

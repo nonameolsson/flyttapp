@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectFacing, FACINGS, isFacing, possibleSun, sunPosition } from './sun.ts';
+import { detectFacing, FACINGS, isFacing, possibleSun, sunPosition, sunWindows } from './sun.ts';
 
 // A made-up home in the far south of Sweden, and one north of the Arctic Circle.
 const SOUTH = [55.5, 14] as const;
@@ -24,6 +24,19 @@ describe('sunPosition', () => {
 		expect(
 			Math.abs(sunPosition(Date.parse('2026-03-21T17:20:00Z'), 55.5, 14).azimuth - 270)
 		).toBeLessThan(3);
+	});
+});
+
+describe('sunWindows', () => {
+	it('leaves out a gap that is too short to show', () => {
+		// In shade while the sun goes from 180° to 181°, about four minutes.
+		const { windows } = sunWindows(
+			59.3,
+			18,
+			'2026-03-21',
+			({ azimuth }) => azimuth > 150 && azimuth < 210 && !(azimuth > 180 && azimuth < 181)
+		);
+		expect(windows).toHaveLength(1);
 	});
 });
 

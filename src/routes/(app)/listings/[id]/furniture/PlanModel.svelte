@@ -20,12 +20,14 @@
 	import type { Furniture, Place, Room } from '#lib/furniture.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
+		clearOf,
 		distanceTo,
 		eyeIn,
 		firstHeading,
 		fovInside,
 		hides,
 		inRoom,
+		leavesOf,
 		PITCH,
 		spotsBeside,
 		spotsIn,
@@ -33,6 +35,7 @@
 		type HomeModel,
 		type HomeView
 	} from '#lib/plan-model.ts';
+	import { isBetween, isGlass } from '#lib/plan-sun.ts';
 	import { box, paint, pieceGroup, UNIT } from '#lib/plan-scene.ts';
 
 	/**
@@ -74,6 +77,8 @@
 	/** Walls seen from above are cut low, so that they do not hide the rooms. */
 	const CUT_M = 1.1;
 	const WALL_M = 2.4;
+	/** Built-in wardrobes: almost to the ceiling, and a little lower than the walls when cut. */
+	const CLOSET = { cut: 1.05, inside: 2.3 };
 	const RAIL_M = 1;
 	const DOOR_M = 2;
 	/** The usual heights of a window's lower and upper edge. */
@@ -150,7 +155,7 @@
 	};
 
 	let paints: Record<
-		'floor' | 'sill' | 'outside' | 'wall' | 'top' | 'piece' | 'chosen' | 'glass',
+		'floor' | 'sill' | 'outside' | 'wall' | 'top' | 'closet' | 'piece' | 'chosen' | 'glass',
 		MeshLambertMaterial
 	>;
 	/** Throws a shadow and is not seen. */
@@ -224,6 +229,12 @@
 			const high = rail ? RAIL_M : inside ? WALL_M : CUT_M;
 			building.add(standing(area, -0.1, high + 0.1, cut));
 		}
+		const tall = inside ? CLOSET.inside : CLOSET.cut;
+		for (const wardrobe of home.wardrobes) {
+			building.add(standing(wardrobe, 0, tall, paints.closet));
+			// The lines between its doors go on over its top, so that they show from above too.
+			for (const line of leavesOf(wardrobe)) building.add(standing(line, 0.05, tall - 0.05, top));
+		}
 		for (const door of home.doors) {
 			// Some way in on the rooms' floors, or the background shows as a line between them.
 			const under = 0.03;
@@ -271,15 +282,21 @@
 			// Low sun is warm, and is made stronger, or a floor that it only grazes shows nothing.
 			sun.color.set(0xffb45e).lerp(new Color(0xfff3d6), Math.min(1, sunlight.elevation / 25));
 			sun.intensity = Math.min(9, 3 / up);
-			sky.intensity = 1.5;
-			const stands = (area: Ground, from: number, to: number) =>
+			sky.intensity = 1.8;
+			// A little larger, or the light leaks through where two boxes meet.
+			const more = 0.02;
+			const stands = ({ x1, x2, z1, z2 }: Ground, from: number, to: number) => {
+				const area = { x1: x1 - more, x2: x2 + more, z1: z1 - more, z2: z2 + more };
 				shade.add(standing(area, from, to - from, unseen));
+			};
 			for (const { rail, ...area } of home.walls) if (!rail) stands(area, 0, WALL_M);
 			for (const hole of home.windows) {
 				stands(hole, 0, SILL_M);
 				stands(hole, HEAD_M, WALL_M);
 			}
-			for (const door of home.doors) stands(door, DOOR_M, WALL_M);
+			// The front door is shut; those between rooms are open, and a balcony's is of glass.
+			for (const door of home.doors)
+				stands(door, isGlass(home, door) || isBetween(home, door) ? DOOR_M : 0, WALL_M);
 			for (const { x1, x2, z1, z2 } of [
 				...home.floors.filter(({ outside }) => !outside),
 				...home.extras.filter(({ room }) => !home.floors[room].outside)
@@ -327,7 +344,7 @@
 		camera.aspect = width / height;
 		camera.fov = inside ? fovInside(camera.aspect) : FOV_ABOVE;
 		if (inside) {
-			const eye = eyeIn(inside, heading);
+			const eye = eyeIn(clearOf(inside, home.wardrobes), heading);
 			camera.position.set(eye.x, eye.y, eye.z);
 			camera.lookAt(eye.x + dx, eye.y - 0.22, eye.z + dz);
 			camera.clearViewOffset();
@@ -443,9 +460,11 @@
 					? { at, patch }
 					: null;
 			};
+			const { wardrobes: closets } = home;
 			const walls = [...home.walls, ...home.windows.map((hole) => ({ ...hole, rail: false }))];
 			const isSeen = (at: { x: number; z: number }) =>
-				!walls.some((wall) => hides(wall, wall.rail ? RAIL_M : CUT_M, camera.position, at));
+				!walls.some((wall) => hides(wall, wall.rail ? RAIL_M : CUT_M, camera.position, at)) &&
+				!closets.some((closet) => hides(closet, CLOSET.cut, camera.position, at));
 			const onFloor = (patch: Patch) => {
 				const points = corners(patch);
 				return points.every(isOn(area)) && points.every(isSeen);
@@ -486,7 +505,10 @@
 			const { door } = way;
 			if (!tag || !door) continue;
 			// A room that is not a rectangle has doors around its corner.
-			if (home?.walls.some((wall) => hides(wall, WALL_M, camera.position, door))) continue;
+			const isHidden = [...(home?.walls ?? []), ...(home?.wardrobes ?? [])].some((box) =>
+				hides(box, WALL_M, camera.position, door)
+			);
+			if (isHidden) continue;
 			const seen = markAt(door.x, LEVEL_M, door.z);
 			if (!seen) continue;
 			const at = keptIn(seen, tag.offsetWidth + 4, tag.offsetHeight + 4);
@@ -553,6 +575,7 @@
 			outside: paint('--color-model-outside'),
 			wall: paint('--color-model-wall'),
 			top: paint('--color-model-cut'),
+			closet: paint('--color-model-closet'),
 			piece: paint('--color-model-piece'),
 			chosen: paint('--color-light'),
 			glass: Object.assign(paint('--color-model-glass'), { transparent: true, opacity: 0.5 })
