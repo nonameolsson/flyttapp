@@ -618,7 +618,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   drawing's colours from `plan-picture`, since another site's picture may not be read.
   The home in 3D is `PlanModel.svelte`; it, `RoomFurniture.svelte` and `src/lib/plan-scene.ts` (the
   furniture's shapes) are the only places three.js is imported (lazily, by `FurniturePlan.svelte` and `RoomPhoto.svelte`); where its walls, doors and
-  furniture's shapes are is worked out in `src/lib/plan-model.ts` (rooms closer than 2 cm are open to each other). The model answers in pixels of the size it
+  furniture's shapes are is worked out in `src/lib/plan-model.ts` (rooms closer than 2 cm are open to each other; space no room has goes to one as `extras`). The model answers in pixels of the size it
   sees (`seenSize()`), and everything kept is in shares of the drawing.
   What its floors, walls and kitchen are made of is `src/lib/plan-materials.ts` (prompt, checks; a room's
   look is known by a point in it, `looksOf()`) and `src/lib/server/plan-materials.ts`, asked through

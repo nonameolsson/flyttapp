@@ -176,19 +176,24 @@
 		return mesh;
 	}
 
+	/** Every rectangle of floor, with the room it belongs to. */
+	const areas = $derived(
+		home ? [...home.floors.map((floor, room) => ({ ...floor, room })), ...home.extras] : []
+	);
+
 	/** A door's floor goes on from a room beside it, or is plain where neither is known. */
 	function sillOf(door: Ground): MeshLambertMaterial {
 		const near = 0.05;
-		const beside = home?.floors.findIndex(
-			(area, i) =>
-				looks[i]?.floor &&
-				!area.outside &&
+		const beside = areas.find(
+			(area) =>
+				looks[area.room]?.floor &&
+				!home?.floors[area.room].outside &&
 				area.x1 < door.x2 + near &&
 				area.x2 > door.x1 - near &&
 				area.z1 < door.z2 + near &&
 				area.z2 > door.z1 - near
 		);
-		const look = looks[beside ?? -1]?.floor;
+		const look = beside && looks[beside.room].floor;
 		if (!look) return paints.sill;
 		const [wide, deep] = [door.x2 - door.x1, door.z2 - door.z1];
 		return Object.assign(surfaces.floor(look.kind, look.colour, wide, deep), UNDER);
@@ -231,11 +236,11 @@
 		const { floor, outside, wall, top } = paints;
 		// The cut through a wall is dark, as walls are on the drawing.
 		const cut = [wall, wall, inside ? wall : top, wall, wall, wall];
-		for (const [i, area] of home.floors.entries()) {
-			const look = looks[i]?.floor;
+		for (const { room, ...area } of areas) {
+			const look = looks[room]?.floor;
 			const [wide, deep] = [area.x2 - area.x1, area.z2 - area.z1];
 			const seen = look ? surfaces.floor(look.kind, look.colour, wide, deep) : floor;
-			building.add(ground(area, area.outside ? outside : seen));
+			building.add(ground(area, home.floors[room].outside ? outside : seen));
 		}
 		paintWalls();
 		fitKitchen();
@@ -473,8 +478,11 @@
 		const placed: Record<string, Mark> = {};
 		for (const way of names) {
 			const tag = nameTag(way.key);
-			if (!tag || !way.door) continue;
-			const seen = markAt(way.door.x, LEVEL_M, way.door.z);
+			const { door } = way;
+			if (!tag || !door) continue;
+			// A room that is not a rectangle has doors around its corner.
+			if (home?.walls.some((wall) => hides(wall, WALL_M, camera.position, door))) continue;
+			const seen = markAt(door.x, LEVEL_M, door.z);
 			if (!seen) continue;
 			const at = keptIn(seen, tag.offsetWidth + 4, tag.offsetHeight + 4);
 			const patch = patchAt(at, tag);
@@ -595,7 +603,10 @@
 	}
 	/** Whether a piece can be chosen from where the member is. */
 	const isHere = ({ place }: { place: Place }) =>
-		view.where === null || (!!rooms[view.where] && inRoom(place, rooms[view.where], rooms));
+		view.where === null ||
+		(!!home &&
+			!!rooms[view.where] &&
+			inRoom(place, view.where, rooms, home.extras, drawingCm, ratio));
 	const isChosen = ({ piece }: { piece: Furniture }) => piece.id === selected;
 	/**
 	 * What is chosen is always in view: going to another room lets go of it.

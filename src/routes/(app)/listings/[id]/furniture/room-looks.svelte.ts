@@ -1,5 +1,5 @@
 import { resolve } from '$app/paths';
-import type { Room } from '#lib/furniture.ts';
+import { roomAt, type Room } from '#lib/furniture.ts';
 import {
 	looksOf,
 	middleOf,
@@ -11,7 +11,7 @@ import {
 	type Materials,
 	type MaterialsState
 } from '#lib/plan-materials.ts';
-import { isOutside, inRoom } from '#lib/plan-model.ts';
+import { isOutside } from '#lib/plan-model.ts';
 
 const BUSY_MS = 5_000;
 
@@ -117,7 +117,7 @@ export class RoomLooks {
 		return (
 			room !== undefined &&
 			this.draft?.kitchen != null &&
-			this.#units.some((unit) => inRoom({ ...middleOf(unit), turn: 0 }, room, rooms))
+			this.#units.some((unit) => roomAt(middleOf(unit), rooms) === room)
 		);
 	});
 	get showsKitchen() {
