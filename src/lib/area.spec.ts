@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { areasNeedFetch, parseAreaForm, parseCoordinates, suggestQasaArea } from './area.ts';
+import {
+	areasNeedFetch,
+	inSweden,
+	parseAreaForm,
+	parseCoordinates,
+	suggestQasaArea
+} from './area.ts';
 
 function form(fields: Record<string, string | string[]>): FormData {
 	const data = new FormData();
@@ -8,6 +14,14 @@ function form(fields: Record<string, string | string[]>): FormData {
 	}
 	return data;
 }
+
+describe('inSweden', () => {
+	it('refuses swapped coordinates and other countries', () => {
+		expect(inSweden({ lat: 55.5565, lng: 14.3532 })).toBe(true);
+		expect(inSweden({ lat: 14.3532, lng: 55.5565 })).toBe(false);
+		expect(inSweden({ lat: 48.85, lng: 2.35 })).toBe(false);
+	});
+});
 
 describe('parseCoordinates', () => {
 	it('reads the forms people copy', () => {

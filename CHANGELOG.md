@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-30 — Fixed — Fler bostäder får en plats på kartan
+
+Bostäder i hus med flera nummer, som 18–20, kan nu hittas på kartan även när annonsen bara säger 20.
+
+Adresser som inte hittades tidigare slås upp en gång till. Några gator saknar husnummer på kartan, och då kan den som är admin nu lägga in rätt plats.
+
+Spec: 5, 7.8. Page: /.
+
 ## 2026-12-30 — Added — AI läser av skalan och rummen på ritningen
 
 AI letar nu upp skalan på ritningen när ni ska ställa ut möbler, så att ni bara behöver kontrollera och spara.
