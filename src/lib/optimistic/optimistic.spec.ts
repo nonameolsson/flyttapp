@@ -176,22 +176,24 @@ describe('kept', () => {
 	}
 
 	it('keeps the page and what was typed when the request got no answer', async () => {
-		const after = vi.fn();
+		const [after, settled] = [vi.fn(), vi.fn()];
 		const update = await send(
 			{ type: 'error', error: { status: 500, message: 'offline' } },
-			{ after }
+			{ after, settled }
 		);
 		expect(update).not.toHaveBeenCalled();
 		expect(after).not.toHaveBeenCalled();
+		expect(settled).toHaveBeenCalledOnce();
 		expect(saveFailure.current).not.toBeNull();
 	});
 
 	it('shows any other answer as usual, and takes the slip away', async () => {
 		saveFailure.show('not saved');
-		const after = vi.fn();
-		const update = await send(success, { reset: false, after });
+		const [after, settled] = [vi.fn(), vi.fn()];
+		const update = await send(success, { reset: false, after, settled });
 		expect(update).toHaveBeenCalledWith({ reset: false, navigate: true });
 		expect(after).toHaveBeenCalledWith('success');
+		expect(settled).toHaveBeenCalledOnce();
 		expect(saveFailure.current).toBeNull();
 	});
 });

@@ -50,14 +50,36 @@ export function armAt(
 	return sides[(quarter + 3) % 4] <= sides[(quarter + 1) % 4] ? -1 : 1;
 }
 
-/** The outline as an SVG path, from the piece's upper left corner. */
-export function cornerPath(piece: Size, arm: Arm): string {
+/** The outline's corners in cm from the piece's upper left one: first its back, left to right. */
+export function cornerPoints(piece: Size, arm: Arm): { x: number; y: number }[] {
 	const { width_cm: w, depth_cm: d } = piece;
 	const { long, short } = cornerParts(piece, arm);
-	return arm < 0
-		? `M0 0H${w}V${long.d}H${short.w}V${d}H0Z`
-		: `M0 0H${w}V${d}H${w - short.w}V${long.d}H0Z`;
+	const flat: [number, number][] =
+		arm < 0
+			? [
+					[0, 0],
+					[w, 0],
+					[w, long.d],
+					[short.w, long.d],
+					[short.w, d],
+					[0, d]
+				]
+			: [
+					[0, 0],
+					[w, 0],
+					[w, d],
+					[w - short.w, d],
+					[w - short.w, long.d],
+					[0, long.d]
+				];
+	return flat.map(([x, y]) => ({ x, y }));
 }
+
+/** The outline as an SVG path, from the piece's upper left corner. */
+export const cornerPath = (piece: Size, arm: Arm) =>
+	`M${cornerPoints(piece, arm)
+		.map(({ x, y }) => `${x} ${y}`)
+		.join('L')}Z`;
 
 /** The same in 3D: two seats, with backs along both walls. */
 export function cornerBoxes(piece: Size, arm: Arm): Box3[] {

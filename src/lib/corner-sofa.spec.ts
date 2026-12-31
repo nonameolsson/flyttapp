@@ -25,7 +25,7 @@ describe('a corner sofa', () => {
 			expect(long.y + long.d / 2).toBe(short.y - short.d / 2);
 			expect(short.x + (arm * short.w) / 2).toBe(arm * 150);
 		}
-		expect(cornerPath(CORNER, -1)).toBe('M0 0H300V95H95V200H0Z');
+		expect(cornerPath(CORNER, -1)).toBe('M0 0L300 0L300 95L95 95L95 200L0 200Z');
 	});
 
 	it('has its short part by the nearest wall, however it is turned', () => {

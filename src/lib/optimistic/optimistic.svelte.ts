@@ -217,6 +217,7 @@ export function kept({
 	reset = true,
 	navigate = true,
 	lost = m.form_not_sent,
+	settled,
 	after
 }: {
 	/** Empty the form after a save. */
@@ -225,6 +226,8 @@ export function kept({
 	navigate?: boolean;
 	/** What the slip says when there was no answer. */
 	lost?: () => string;
+	/** Runs whatever happened, also without an answer: a button that was off comes on again. */
+	settled?: () => void;
 	/** Runs when the page shows the answer. */
 	after?: (type: 'success' | 'redirect' | 'failure') => void;
 } = {}): SubmitFunction {
@@ -233,9 +236,11 @@ export function kept({
 		return async ({ result, update }) => {
 			if (result.type === 'error') {
 				saveFailure.show(lost());
+				settled?.();
 				return;
 			}
 			await update({ reset, navigate });
+			settled?.();
 			after?.(result.type);
 		};
 	};

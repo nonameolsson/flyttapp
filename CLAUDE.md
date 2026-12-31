@@ -587,6 +587,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   field it should show is added there, never read from the tables. `previewHome()` repeats what that function picks (photo,
   ad) for the sender's preview: change both together. A link preview's fetch
   (`isLinkPreview()`) is not counted as a view.
+- `src/lib/model-link.ts`: a home's 3D view shared by link (spec 7.21): the form and
+  what `PlanModel.svelte` needs. Links are made on `listings/[id]/furniture/share/`;
+  the public page is `src/routes/3d/[token]/`, and `SharedHome.svelte` draws it and the
+  preview. The page reads only `shared_model()`: a field it should show is added in
+  `private.model_payload()`, never read from the tables.
 - `src/lib/typed-number.ts`: reads a number as people type it ("11.000 kr",
   "10 km"); use it for every typed amount instead of a regex of its own.
 - `src/lib/autosave/slip-size.ts`: put `{@attach slipSize}` on every `.save-bar`
@@ -656,6 +661,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   the marks in localStorage (`dropPhotoMarks()` at sign-out). `RoomFurniture.svelte` draws on the photo,
   also large (`RoomPhotoLarge.svelte`). `RoomPhotos.step` is what is asked: the room and wall, then the rings, then
   the furniture is shown. Never guess a room or wall for the member: a wrong one gives a believable picture.
+- `src/lib/plan-print.ts`: the furniture plan on paper (spec 7.21, 7.19): the numbers and lists per
+  room, where a number goes on the drawing (`placeLabels()`), which part of the picture to print
+  (`partToPrint()`) and what there is to print (`furnishingOf()`, for all of the home's drawings). `src/lib/server/plan-print.ts` loads it and makes the picture black and white with
+  `sharp` (imported only there), `src/lib/server/plan-pdf.ts` draws both PDFs, `furniture/print.pdf`
+  streams them, and `PrintFurnishing.svelte` has the buttons on the furniture page and the moving plan
+  (task `furnishing`).
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
   .ics) and display labels.

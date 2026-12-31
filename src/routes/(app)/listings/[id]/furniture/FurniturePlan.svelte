@@ -29,10 +29,12 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { firstView, hasBack } from '#lib/plan-model.ts';
+	import { furnishingOf } from '#lib/plan-print.ts';
 	import type { ReadingState } from '#lib/plan-reading.ts';
 	import { externalMapUrl } from '#lib/map/pins.ts';
 	import FurnishTools from './FurnishTools.svelte';
 	import { Furnishing } from './furnishing.svelte.ts';
+	import PrintFurnishing from '../PrintFurnishing.svelte';
 	import FurnitureForm from './FurnitureForm.svelte';
 	import { HomeSun } from './home-sun.svelte.ts';
 	import MaterialTools from './MaterialTools.svelte';
@@ -561,6 +563,20 @@
 			return place ? [{ piece, place }] : [];
 		});
 	const pieces = $derived(placedBy(placeOf));
+	/** What can be printed, as it stands, not as in a suggestion: this drawing and the home's others. */
+	const printing = $derived(
+		furnishingOf(
+			[
+				{
+					measured: data.scale !== null,
+					hasRooms: rooms.length > 0,
+					placed: placedBy(standsAt).map(({ piece }) => piece.id)
+				},
+				...data.others
+			],
+			data.furniture.filter(({ coming }) => coming !== false).map(({ id }) => id)
+		)
+	);
 	const chosen = $derived(pieces.find(({ piece }) => piece.id === selected) ?? null);
 
 	function put(id: string, place: Place | null, done = true) {
@@ -1099,6 +1115,15 @@
 			</div>
 		{/if}
 		{#if in3d && !unsupported && !painting}
+			<!-- Right under the picture, where it is seen without scrolling. -->
+			<a
+				class="button secondary share"
+				href="{resolve('/(app)/listings/[id]/furniture/share', {
+					id: data.listing.id
+				})}?plan={data.open + 1}"
+			>
+				{m.model_share()}
+			</a>
 			<SunTools
 				sun={homeSun}
 				{rooms}
@@ -1246,6 +1271,22 @@
 		</button>
 	{/if}
 	{@render furniture()}
+	{#if printing.state === 'ready' && !furnishing.open}
+		<section
+			class="furniture-part"
+			aria-labelledby="print-title"
+			hidden={draft !== null || painting || (folding && !unfolded)}
+		>
+			<h2 id="print-title">{m.print_section()}</h2>
+			<PrintFurnishing
+				listingId={data.listing.id}
+				signs={printing.signs}
+				unplaced={printing.unplaced}
+				unsaved={sync.failing}
+				saved={() => sync.unsent === 0 || sync.settled()}
+			/>
+		</section>
+	{/if}
 {/snippet}
 
 {#snippet scaleFirst()}
@@ -1523,6 +1564,10 @@
 
 	.from {
 		max-width: 20rem;
+	}
+
+	.share {
+		justify-self: start;
 	}
 
 	.building {
