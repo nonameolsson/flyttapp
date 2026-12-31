@@ -32,6 +32,15 @@ describe('the return path', () => {
 		expect(takeReturnPath(cookies)).toBe('/');
 	});
 
+	it('brings the box on a scanned label back', () => {
+		const { cookies } = jar();
+		const boxes = '/listings/bbbbbbbb-0000-4000-8000-000000000001/move/boxes';
+		rememberReturnPath(cookies, at(`${boxes}?box=12&next=https://evil.example`));
+		expect(takeReturnPath(cookies)).toBe(`${boxes}?box=12`);
+		rememberReturnPath(cookies, at(`${boxes}?box=//evil.example`));
+		expect(takeReturnPath(cookies)).toBe(boxes);
+	});
+
 	it('brings back the pages the furniture plan is printed from', () => {
 		const { cookies } = jar();
 		for (const under of ['furniture', 'move']) {

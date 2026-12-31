@@ -165,7 +165,7 @@ describe('initialTasks', () => {
 			{ kind: 'notice', assignee_id: A, home_of: A, notice_months: 3, due_on: '2027-01-31' },
 			{ kind: 'notice', assignee_id: B, home_of: B, notice_months: 1, due_on: '2027-03-31' }
 		]);
-		expect(tasks).toHaveLength(8 + 3 * 2);
+		expect(tasks).toHaveLength(9 + 3 * 2);
 	});
 
 	it('leaves the old home out when nobody rents', () => {

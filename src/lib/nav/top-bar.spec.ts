@@ -28,6 +28,13 @@ describe('topBar', () => {
 		}
 	});
 
+	it('leads an open box back to the boxes, and those to the moving plan', () => {
+		const back = (box: boolean) =>
+			topBar('/(app)/listings/[id]/move/boxes', { listing, box })?.back?.href;
+		expect(back(true)).toBe('/listings/a/move/boxes');
+		expect(back(false)).toBe('/listings/a/move');
+	});
+
 	it('has no way back on a tab or a section: the menus lead there', () => {
 		expect(topBar('/(app)', {})?.back).toBeUndefined();
 		expect(topBar('/(app)/search/areas', {})?.back).toBeUndefined();
@@ -73,6 +80,7 @@ describe('hidesTabs', () => {
 	it('only leaves the pages with their own bar without tabs', () => {
 		expect(hidesTabs('/(app)/listings/[id]/viewing')).toBe(true);
 		expect(hidesTabs('/(app)/listings/[id]/move/inspection')).toBe(true);
+		expect(hidesTabs('/(app)/listings/[id]/move/boxes')).toBe(true);
 		expect(hidesTabs('/(app)/listings/[id]')).toBe(false);
 	});
 });
