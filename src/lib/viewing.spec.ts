@@ -206,6 +206,10 @@ describe('changes kept on the device', () => {
 		items: {
 			noise: { kind: 'check' as const, mark: 'good' as const, answer: 'Tyst', was: 'Högt' }
 		},
+		measures: {
+			'p\nHall': { plan_url: 'p', room: 'Hall', x: 0.5, y: 0.5, width_cm: 180, width_ok: false }
+		},
+		rooms: ['Klädkammare'],
 		notes: ['Ljust'],
 		draft: 'Kök'
 	};
@@ -213,8 +217,16 @@ describe('changes kept on the device', () => {
 	it('comes back as it was, for a month', () => {
 		const kept = keepViewing(pending, now);
 		expect(parseKeptViewing(kept, now + 1000)).toEqual(pending);
-		expect(pendingCount(pending)).toBe(2);
+		expect(pendingCount(pending)).toBe(3);
 		expect(parseKeptViewing(kept, now + 31 * 24 * 60 * 60 * 1000)).toBeNull();
+	});
+
+	it('reads what was kept before there were measurements, and drops one that is not right', () => {
+		const old = JSON.stringify({ at: now, items: {}, notes: [], draft: '' });
+		expect(parseKeptViewing(old, now)?.measures).toEqual({});
+		const { Hall } = { Hall: { ...pending.measures['p\nHall'], width_cm: 9 } };
+		const wrong = keepViewing({ ...pending, measures: { Hall } }, now);
+		expect(parseKeptViewing(wrong, now)?.measures).toEqual({});
 	});
 
 	it('ignores anything else', () => {

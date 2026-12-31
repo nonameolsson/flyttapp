@@ -644,6 +644,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   (`room-looks.svelte.ts`) holds both for the page, `MaterialTools.svelte` corrects them, and
   `src/lib/plan-surfaces.ts` draws the patterns (three.js too, only for `PlanModel.svelte`).
   A photo of the household's own is never sent.
+  Measured lengths (issue #346) are taken on the viewing page (`viewing/MeasurePart.svelte`, saved by
+  `ViewingSync`, table `plan_measure`, `src/lib/server/plan-measures.ts`) and correct the plan in
+  `src/lib/plan-measure.ts` (`correctPlan()`, pure): never saved over the rooms. A change sends what the member
+  saw (`was`), so that a wall the other one measured meanwhile is asked about (`unseen()`, `settleMeasure()`). Doors are measured there too: a `Measure` with
+  a point and no room (`isDoor()`), saved in `plan_door`; `src/lib/plan-doors.ts` names and orders them. Whatever shows a plan's
+  rooms or scale takes them from there (`corrected` in `FurniturePlan.svelte`).
   Suggested layouts are `src/lib/furnish-room.ts` (rules and measurements, pure; `furnish()` is a generator so
   that `inTurns()` lets the page live between its steps, and it counts tries instead of time, so the answer is
   always the same), `furnishing.svelte.ts` beside the page and `FurnishTools.svelte`. While one is looked at,

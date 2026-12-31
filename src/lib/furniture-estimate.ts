@@ -1,4 +1,5 @@
-import { drawingWidthCm, type Furniture, type PlanScale, type Room } from '#lib/furniture.ts';
+import type { Furniture, PlanScale, Room } from '#lib/furniture.ts';
+import { correctPlan, type Measure } from '#lib/plan-measure.ts';
 import { isOutside, isWetRoom, shapeOf } from '#lib/plan-model.ts';
 import type { ReadingState } from '#lib/plan-reading.ts';
 
@@ -184,6 +185,8 @@ export type PlanFacts = {
 	/** The household's own scale and rooms, which count before AI's. */
 	scale: (PlanScale & { ratio: number | null }) | null;
 	rooms: Room[] | null;
+	/** What the household has measured in its rooms, which counts before both (issue #346). */
+	measures: Measure[];
 	reading: ReadingState;
 };
 
@@ -201,18 +204,21 @@ export type NoEstimate =
 export type Estimate = { left: string[] } | { reason: NoEstimate };
 
 /** The rooms of one plan in cm, or why they cannot be known. */
-function spacesOf({ scale: own, rooms: corrected, reading }: PlanFacts, canRead: boolean) {
+function spacesOf(
+	{ scale: own, rooms: corrected, measures, reading }: PlanFacts,
+	canRead: boolean
+) {
 	const read = reading.status === 'done' ? reading.reading : null;
 	const scale = own ?? read?.scale;
-	const rooms = corrected ?? read?.rooms ?? [];
+	const drawn = corrected ?? read?.rooms ?? [];
 	const waiting = canRead && (reading.status === 'none' || reading.status === 'busy');
 	// A member who has set both has said that it can be measured.
 	if (read?.kind === 'tilted' && !(own && corrected)) return 'tilted';
-	if (!scale) return waiting ? 'unread' : 'no_scale';
-	if (rooms.length === 0) return waiting ? 'unread' : 'no_rooms';
+	if (!scale && measures.length === 0) return waiting ? 'unread' : 'no_scale';
+	if (drawn.length === 0) return waiting ? 'unread' : 'no_rooms';
 	const ratio = own?.ratio ?? read?.ratio;
 	if (!ratio) return 'no_shape';
-	const wide = drawingWidthCm(scale, ratio);
+	const { rooms, drawingCm: wide } = correctPlan(drawn, measures, scale ?? null, ratio);
 	if (!wide) return 'no_scale';
 	const high = wide / ratio;
 

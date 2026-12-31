@@ -95,6 +95,7 @@ const reading = (over: Partial<PlanReading> = {}): PlanFacts['reading'] => ({
 const plan = (over: Partial<PlanFacts> = {}): PlanFacts => ({
 	scale: null,
 	rooms: null,
+	measures: [],
 	reading: reading(),
 	...over
 });
@@ -114,6 +115,27 @@ describe('estimateFor', () => {
 		expect(estimateFor([long], [plan({ scale: own })], true)).toEqual({ left: ['Bänk'] });
 		const small = [{ name: 'Sovrum', x1: 0, y1: 0, x2: 0.1, y2: 0.1 }];
 		expect(estimateFor([bed], [plan({ rooms: small })], true)).toEqual({ left: ['Säng'] });
+	});
+
+	it('lets what is measured win over both, also without a scale', () => {
+		const wide = (width_cm: number) => ({
+			plan_url: 'https://example.com/plan.png',
+			room: 'Vardagsrum',
+			x: 0.75,
+			y: 0.5,
+			width_cm,
+			length_cm: null,
+			height_cm: null,
+			width_ok: true,
+			length_ok: false
+		});
+		const bench = piece('Bänk', 420, 50);
+		expect(estimateFor([bench], [plan({ measures: [wide(450)] })], true)).toEqual({ left: [] });
+		const own = { ...scale, ratio: 2 };
+		const narrow = plan({ scale: own, rooms, measures: [wide(150)] });
+		expect(estimateFor([bed], [narrow], true)).toEqual({ left: ['Säng'] });
+		const noScale = plan({ reading: reading({ scale: null }), measures: [wide(450)] });
+		expect(estimateFor([bench], [noScale], true)).toEqual({ left: [] });
 	});
 
 	it('answers without AI once scale and rooms are set by hand', () => {

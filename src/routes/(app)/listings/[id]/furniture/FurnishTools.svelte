@@ -14,11 +14,14 @@
 	/** Beside the drawing: choose a room and its furniture, and look at ways to place it (spec 7.21). */
 	let {
 		furnishing,
+		isMeasured,
 		onuse,
 		onclose,
 		onshow
 	}: {
 		furnishing: Furnishing;
+		/** The room is measured in the home, so its size is not approximate. */
+		isMeasured: boolean;
 		onuse: () => void;
 		onclose: () => void;
 		/** Another suggestion is on the drawing. */
@@ -311,7 +314,10 @@
 				<button type="button" class="secondary" onclick={change}>{m.furnish_change()}</button>
 				<button type="button" class="secondary" onclick={onclose}>{m.fit_cancel()}</button>
 			</div>
-			<p class="muted small">{m.furnish_adjust()} {m.furnish_note()}</p>
+			<p class="muted small">
+				{m.furnish_adjust()}
+				{#if !isMeasured}{m.furnish_note()}{/if}
+			</p>
 		{:else}
 			{#if furnishing.blocked.length > 0}{@render stay()}{/if}
 			{#if furnishing.failed}

@@ -127,7 +127,7 @@ select test.assert(
 	'only the named fields');
 select test.assert(
 	(select array_agg(k order by k) from jsonb_object_keys(:'payload'::jsonb -> 'model') k)
-		= array['doors', 'furniture', 'materials', 'materials_read', 'rooms', 'scale', 'wardrobes', 'windows'],
+		= array['doors', 'furniture', 'materials', 'materials_read', 'measures', 'rooms', 'scale', 'wardrobes', 'windows'],
 	'only the named fields of the home');
 select test.assert(
 	:'payload'::jsonb -> 'model' -> 'rooms' = '[{"name": "Kök", "x1": 0.1, "y1": 0.1, "x2": 0.5, "y2": 0.5}]'
@@ -157,6 +157,13 @@ select test.assert(
 	public.shared_model(:'token') #>> '{model,rooms,0,name}' = 'Matrum'
 		and public.shared_model(:'token') #>> '{model,furniture,0,x}' = '0.4',
 	'moved furniture and corrected rooms show');
+insert into public.plan_measure (listing_id, plan_url, room, x, y, width_cm) values
+	('00000000-0000-0000-0000-0000e3500b01', 'https://img.example/hemlig-ritning.png', 'Matrum', 0.35, 0.3, 420),
+	('00000000-0000-0000-0000-0000e3500b01', '', 'Hemlig källare', null, null, 300);
+select test.assert(
+	public.shared_model(:'token') #> '{model,measures}' = '[{"room": "Matrum", "x": 0.35, "y": 0.3,
+		"width_cm": 420, "length_cm": null, "height_cm": null, "width_ok": false, "length_ok": false}]',
+	'what is measured on the plan shows, without who measured or rooms on no plan');
 select test.assert(
 	not (public.shared_model(:'token') #> '{model,doors,0}') ? 'width_cm'
 		and not (public.shared_model(:'token') #> '{model,furniture,0}') ? 'height_cm',

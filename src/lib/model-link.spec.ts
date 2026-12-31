@@ -60,6 +60,7 @@ describe('parseModelLinkForm', () => {
 /** A drawing 10 metres wide and 8 metres high, with two rooms. */
 const model: SharedModelHome = {
 	scale: { ax: 0.25, ay: 0.5, bx: 0.75, by: 0.5, length_cm: 500 },
+	measures: [],
 	rooms: [
 		{ name: 'Kök', x1: 0.1, y1: 0.1, x2: 0.45, y2: 0.6 },
 		{ name: 'Sovrum', x1: 0.5, y1: 0.1, x2: 0.9, y2: 0.6 }
@@ -127,6 +128,27 @@ describe('sharedHome', () => {
 		const shown = sharedHome(model, 1.25, 'sv');
 		expect(shown?.looks.map(({ floor }) => floor?.colour)).toEqual(['#111111', '#333333']);
 		expect(shown?.kitchen?.fronts).toBe('#ffffff');
+	});
+
+	it('follows what is measured in the home, also without a scale', () => {
+		const measure = { width_cm: null, length_cm: null, height_cm: null };
+		const measures = [
+			{
+				...measure,
+				room: 'Kök',
+				x: 0.275,
+				y: 0.35,
+				width_cm: 385,
+				width_ok: false,
+				length_ok: false
+			},
+			{ ...measure, room: '', x: null, y: null, height_cm: 270, width_ok: false, length_ok: false }
+		];
+		const shown = sharedHome({ ...model, scale: null, measures }, 1.25, 'sv');
+		expect(shown?.drawingCm).toBeCloseTo(1100);
+		expect(shown?.sizes[1].width).toBe('4,4');
+		expect(shown?.ceiling).toBe(270);
+		expect(sharedHome({ ...model, scale: null }, 1.25, 'sv')).toBeNull();
 	});
 
 	it('is null when there is nothing to show', () => {

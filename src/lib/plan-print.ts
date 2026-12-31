@@ -2,13 +2,17 @@
 // gets, the lists per room, and where on the drawing the numbers go so that they can be read.
 // Pure: src/lib/server/plan-print.ts loads it and src/lib/server/plan-pdf.ts draws it.
 import { roomAt, type Furniture, type Place, type PlanScale, type Room } from '#lib/furniture.ts';
+import type { Measure } from '#lib/plan-measure.ts';
 
 /** One of the home's drawings with what stands on it. */
 export type PlanToPrint = {
 	url: string;
 	/** Which of the home's drawings it is, as the app counts them: 1 and up. */
 	drawing: number;
-	scale: PlanScale;
+	/** Null when only what is measured in the home gives the scale. */
+	scale: PlanScale | null;
+	/** What is measured in its rooms, which counts before the line (spec 7.15). */
+	measures: Measure[];
 	rooms: Room[];
 	/** The furniture that is drawn on it from the start, which is hidden. */
 	drawn: Room[];
