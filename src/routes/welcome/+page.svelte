@@ -11,6 +11,7 @@
 	import { joinList } from '#lib/listings/search-chips.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { SETTINGS_LIMITS } from '#lib/preferences.ts';
 	import type { Factor } from '#lib/scoring.ts';
 	import type { VisitorTown } from '#lib/server/visitor-towns.ts';
 	import HouseKey from '#lib/theme/HouseKey.svelte';
@@ -19,22 +20,28 @@
 		EVEN_WEIGHTS,
 		EXAMPLE_HOMES,
 		rankExamples,
+		RENT_MIN,
+		rentProblem,
 		ROOM_CHOICES,
 		scoreExample,
 		VISITOR_DEFAULTS,
 		VISITOR_FACTORS,
-		visitorRent
+		visitorRent,
+		type VisitorFactor
 	} from '#lib/visitor.ts';
 	import TownPicker from '../(app)/search/TownPicker.svelte';
 	import ExampleTag from './ExampleTag.svelte';
+	import ScoreFigure from './ScoreFigure.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	// The sentence. Coming back from signing up finds it as it was left.
 	let town = $state(untrack(() => form?.town ?? data.wishes?.town ?? ''));
-	let picked = $state<VisitorTown | null>(null);
-	let townId = $state(untrack(() => (form ? form.townId : (data.wishes?.townId ?? null))));
+	let picked = $state<VisitorTown | null>(untrack(() => (form ? form.picked : data.picked)));
+	const townId = $derived(picked?.id ?? null);
+	/** The name was typed in full, but several towns have it. */
+	let sharedName = $state(false);
 	let roomsMin = $state(
 		untrack(() => form?.roomsMin ?? data.wishes?.roomsMin ?? VISITOR_DEFAULTS.roomsMin)
 	);
@@ -45,7 +52,28 @@
 	/** The last rent that could be read, so the scores stand still while one is typed. */
 	let rentMax = $state(untrack(() => data.wishes?.rentMax ?? VISITOR_DEFAULTS.rentMax));
 	let rentLeft = $state(untrack(() => form !== null));
-	const rentWrong = $derived(rentLeft && rent === null);
+	const rentWrong = $derived(rentLeft ? rentProblem(rentText) : null);
+	/** What the sentence at the end reads back: also a rent that will not do, so it is seen. */
+	const rentRead = $derived(rentWrong && rentText.trim() ? rentText : formatNumber(rentMax));
+
+	let rentField: HTMLInputElement;
+
+	/** A wrong rent is asked about here, where it was typed, also from the button at the end. */
+	function onsubmit(event: SubmitEvent) {
+		if (rent !== null) return;
+		event.preventDefault();
+		rentLeft = true;
+		rentField.focus();
+	}
+
+	function useRent(value: number) {
+		rentMax = value;
+		rentText = formatNumber(value);
+		rentField.focus();
+	}
+
+	const hint = (factor: VisitorFactor) =>
+		factor === 'size' ? m.welcome_size_hint() : factorHint[factor]();
 
 	const roomChoices = $derived(
 		(ROOM_CHOICES as readonly number[]).includes(roomsMin)
@@ -64,7 +92,13 @@
 		easing: cubicOut
 	});
 
-	const sources = $derived(['Qasa', 'Boio', ...(picked?.landlords ?? [])]);
+	const sources = $derived([
+		'Qasa',
+		'Boio',
+		...(picked?.landlords ?? []).map(({ id, name }) =>
+			id in sourceLabel ? sourceLabel[id as keyof typeof sourceLabel]() : name
+		)
+	]);
 	const list = (items: string[]) =>
 		new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(items);
 	const names = (factors: Factor[]) =>
@@ -115,6 +149,9 @@
 	onMount(() => {
 		if (matchMedia('(display-mode: standalone), (display-mode: minimal-ui)').matches) {
 			void goto(resolve('/login'), { replaceState: true });
+		} else if (form) {
+			// Sent before the page could ask: the server has refused the rent.
+			rentField.focus();
 		}
 	});
 
@@ -135,10 +172,20 @@
 	<meta name="twitter:card" content="summary_large_image" />
 </svelte:head>
 
+{#snippet why()}
+	{#if reasons.up.length > 0}{m.feed_reasons_up({ factors: names(reasons.up) })}{/if}
+	{#if reasons.down.length > 0}{m.feed_reasons_down({ factors: names(reasons.down) })}{/if}
+{/snippet}
+
 <header class="top">
 	<span class="brand"><HouseKey lit />{m.app_name()}</span>
 	<form method="POST" action="?/language">
 		<input type="hidden" name="language" value={getLocale() === 'sv' ? 'en' : 'sv'} />
+		<!-- The sentence goes along, so that it is still filled in. -->
+		<input type="hidden" name="name" value={town} />
+		<input type="hidden" name="town_id" value={townId ?? ''} />
+		<input type="hidden" name="rooms_min" value={roomsMin} />
+		<input type="hidden" name="rent_max" value={rentMax} />
 		<button type="submit" class="link" lang={getLocale() === 'sv' ? 'en' : 'sv'}>
 			{m.welcome_language_other()}
 		</button>
@@ -149,7 +196,7 @@
 <main class="welcome">
 	<section class="start" aria-labelledby="welcome-title">
 		<h1 id="welcome-title" class="visually-hidden">{m.welcome_title()}</h1>
-		<form method="POST" action="?/start" id="start">
+		<form method="POST" action="?/start" id="start" {onsubmit}>
 			<input type="hidden" name="town_id" value={townId ?? ''} />
 			<div class="say">
 				<span>{m.welcome_say_town()}</span>
@@ -159,18 +206,20 @@
 						id="town"
 						bind:value={town}
 						required={false}
+						pickonleave
 						placeholder={m.welcome_town_placeholder()}
 						endpoint={resolve('/welcome/towns')}
 						nonetext={m.welcome_town_none()}
 						failedtext={m.welcome_town_failed()}
 						onpick={(choice: Town) => {
 							picked = choice as VisitorTown;
-							townId = choice.id;
+							sharedName = false;
 						}}
 						ontype={() => {
 							picked = null;
-							townId = null;
+							sharedName = false;
 						}}
+						onshared={() => (sharedName = true)}
 					/>
 				</span>
 				<span>{m.welcome_say_rooms()}</span>
@@ -187,7 +236,7 @@
 				<span>{m.welcome_say_rent()}</span>
 				<span
 					class="blank rent"
-					class:wrong={rentWrong}
+					class:wrong={rentWrong !== null}
 					data-width={rentText.length < 6 ? '10 000' : rentText}
 				>
 					<label class="visually-hidden" for="rent">{m.settings_rent_max()}</label>
@@ -197,8 +246,9 @@
 						inputmode="numeric"
 						autocomplete="off"
 						maxlength="12"
+						bind:this={rentField}
 						bind:value={rentText}
-						aria-invalid={rentWrong}
+						aria-invalid={rentWrong !== null}
 						aria-describedby={rentWrong ? 'rent-error' : undefined}
 						oninput={() => {
 							if (rent !== null) rentMax = rent;
@@ -212,15 +262,39 @@
 				</span>
 			</div>
 			{#if rentWrong}
-				<p class="rent-error" id="rent-error" role="alert">{m.welcome_rent_error()}</p>
+				<div class="rent-error" role="alert">
+					<p id="rent-error">
+						{#if rentWrong.kind === 'low'}
+							{rentWrong.meant
+								? m.welcome_rent_meant({
+										typed: formatNumber(rentWrong.typed),
+										meant: formatNumber(rentWrong.meant)
+									})
+								: m.welcome_rent_low({ min: formatNumber(RENT_MIN) })}
+						{:else if rentWrong.kind === 'high'}
+							{m.welcome_rent_high({ max: formatNumber(SETTINGS_LIMITS.rent.max) })}
+						{:else}
+							{m.welcome_rent_error()}
+						{/if}
+					</p>
+					{#if rentWrong.kind === 'low' && rentWrong.meant}
+						{@const meant = rentWrong.meant}
+						<button type="button" class="link live" onclick={() => useRent(meant)}>
+							{m.welcome_rent_use({ meant: formatNumber(meant) })}
+						</button>
+					{/if}
+				</div>
 			{/if}
 			<div class="go">
 				<button type="submit">{m.welcome_start()}</button>
 				<div>
+					<p class="promise">{m.welcome_promise()}</p>
 					<p>{m.welcome_intro()}</p>
 					<p class="town-sources" aria-live="polite">
 						{#if picked}
 							{m.welcome_sources_town({ town: picked.name, sources: list(sources) })}
+						{:else if sharedName}
+							{m.welcome_town_shared({ town: town.trim() })}
 						{/if}
 					</p>
 				</div>
@@ -228,7 +302,8 @@
 		</form>
 	</section>
 
-	<section class="examples" aria-label={m.welcome_examples_label()}>
+	<section class="examples" aria-labelledby="examples-title">
+		<h2 id="examples-title" class="visually-hidden">{m.welcome_examples_label()}</h2>
 		<ul>
 			{#each ranked as { home, result } (home.id)}
 				<li animate:flip={flipping}><ExampleTag {home} {result} /></li>
@@ -250,20 +325,20 @@
 			{:else}
 				<p class="order-label">{m.welcome_why_top()}</p>
 				<p class="lead">
-					{#key first.result.score}<span class="figure typed">{first.result.score}</span>{/key}
+					<!-- Another home in the lead shows its own score at once: it only counts from its own. -->
+					<span class="figure">
+						{#key first.home.id}<ScoreFigure score={first.result.score} />{/key}
+					</span>
 					<span class="sign">{first.home.address}</span>
 				</p>
-				<p>
-					{#if reasons.up.length > 0}{m.feed_reasons_up({ factors: names(reasons.up) })}{/if}
-					{#if reasons.down.length > 0}{m.feed_reasons_down({
-							factors: names(reasons.down)
-						})}{/if}
-				</p>
+				<p class="reasons beside">{@render why()}</p>
 				<p class="order-label">{m.welcome_why_order()}</p>
 				<ol start="2">
 					{#each ranked.slice(1) as { home, result } (home.id)}
 						<li>
-							<span class="figure">{result.hidden ? '–' : result.score}</span>
+							<span class="figure">
+								{#if result.hidden}–{:else}<ScoreFigure score={result.score} />{/if}
+							</span>
 							<span class="sign">{home.address}</span>
 							{#if result.hidden}<span class="stamp">{m.listing_hidden_over_budget()}</span>{/if}
 						</li>
@@ -275,13 +350,14 @@
 			{#each VISITOR_FACTORS as factor (factor)}
 				<label class="slider">
 					<span class="slider-head">
-						<span>{factorLabel[factor]()} <span class="hint">{factorHint[factor]()}</span></span>
+						<span>{factorLabel[factor]()} <span class="hint">{hint(factor)}</span></span>
 						<output class="carbon">{weights[factor]}</output>
 					</span>
 					<input type="range" min="0" max="10" step="1" bind:value={weights[factor]} />
 				</label>
 			{/each}
 		</div>
+		{#if !allTooDear}<p class="reasons below live">{@render why()}</p>{/if}
 	</section>
 
 	<section class="sources" aria-labelledby="sources-title">
@@ -367,13 +443,18 @@
 		<div class="wrap">
 			<h2 id="end-title" class="say">
 				<span>{m.welcome_say_town()}</span>
-				<span class="blank">{town.trim() || m.welcome_town_placeholder()}</span>
+				<a class="blank" class:empty={!town.trim()} href="#town">
+					{town.trim() || m.welcome_town_placeholder()}
+				</a>
 				<span>{m.welcome_say_rooms()}</span>
-				<span class="blank">
+				<a class="blank" href="#rooms">
 					{roomsMin === 1 ? m.welcome_room_one() : m.listing_rooms({ rooms: String(roomsMin) })}
-				</span>
+				</a>
 				<span>{m.welcome_say_rent()}</span>
-				<span class="blank">{formatNumber(rentMax)} {m.welcome_rent_unit()}</span>
+				<a class="blank" class:wrong={rentWrong !== null} href="#rent">
+					{rentRead}
+					{m.welcome_rent_unit()}
+				</a>
 			</h2>
 			<p>{m.welcome_end_text()}</p>
 			<button type="submit" form="start">{m.welcome_start()}</button>
@@ -478,6 +559,7 @@
 		font-size: 1.05rem;
 		font-weight: 700;
 		letter-spacing: 0.03em;
+		line-height: 1.5;
 		text-decoration: none;
 	}
 
@@ -539,6 +621,11 @@
 
 	.blank > :global(*) {
 		grid-area: 1 / 1;
+	}
+
+	/* The three fields are never too low to hit with a thumb. */
+	.start .blank {
+		min-height: 2.75rem;
 	}
 
 	.blank[data-width]::before {
@@ -622,6 +709,9 @@
 	}
 
 	.rent .unit {
+		position: relative;
+		/* A field sets its text a pixel lower than a span does. */
+		top: 1px;
 		grid-area: 1 / 2;
 		padding: 0.09em 0.3em 0 0.22em;
 		font-size: 0.8em;
@@ -645,6 +735,14 @@
 		margin-top: clamp(1.4rem, 3.4vw, 2.75rem);
 	}
 
+	.rent-error p {
+		margin: 0;
+	}
+
+	.rent-error button {
+		min-height: 2.75rem;
+	}
+
 	.go button,
 	.end button {
 		flex: none;
@@ -665,9 +763,14 @@
 		color: var(--color-shell-muted);
 	}
 
+	.go .promise,
 	.go .town-sources {
 		color: var(--color-shell-text);
 		font-weight: 500;
+	}
+
+	.go .promise {
+		margin-bottom: 0.25rem;
 	}
 
 	.go .town-sources:not(:empty) {
@@ -696,21 +799,6 @@
 		font-size: 0.95rem;
 	}
 
-	/* A new score is typed: the figures come in from the left, once. */
-	.welcome :global(.typed) {
-		display: inline-block;
-		animation: typed 380ms steps(3, end) both;
-	}
-
-	@keyframes typed {
-		from {
-			clip-path: inset(0 100% 0 0);
-		}
-		to {
-			clip-path: inset(0);
-		}
-	}
-
 	.figure {
 		color: var(--color-carbon);
 		font-family: var(--font-carbon);
@@ -724,7 +812,7 @@
 		background: var(--color-text);
 		color: var(--color-surface);
 		font-family: var(--font-label);
-		font-size: 1.3rem;
+		font-size: 1.35rem;
 		font-weight: 700;
 		letter-spacing: 0.03em;
 		line-height: 1.45;
@@ -802,10 +890,15 @@
 		font-size: 1.6rem;
 	}
 
-	.order > p:has(+ .order-label) {
-		min-height: 3.2em;
+	.reasons.beside {
+		/* Room for two lines, so that the card keeps its height while a slider moves. */
+		min-height: calc(2lh + 1.1rem + 2px);
 		padding-bottom: 1.1rem;
 		border-bottom: 2px dashed var(--color-keyline);
+	}
+
+	.reasons.below {
+		display: none;
 	}
 
 	.order ol {
@@ -824,7 +917,7 @@
 
 	.order li .figure {
 		min-width: 2ch;
-		font-size: 1.7rem;
+		font-size: 1.6rem;
 	}
 
 	.order .none {
@@ -892,7 +985,7 @@
 		white-space: normal;
 		hyphens: auto;
 		overflow-wrap: anywhere;
-		font-size: 1.45rem;
+		font-size: 1.35rem;
 	}
 
 	.after h3 {
@@ -1009,10 +1102,22 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* Read back, not filled in: the same slips, without fields in them. */
+	/* Read back, not filled in: the same slips, and the way back to each field. */
 	.end .blank {
 		padding: 0.13em 0.28em 0.03em;
 		font-size: 0.8em;
+		text-decoration: none;
+	}
+
+	.end .blank.empty {
+		color: var(--color-muted);
+	}
+
+	@media (hover: hover) {
+		.end .blank:hover {
+			text-decoration: underline;
+			text-decoration-thickness: 0.06em;
+		}
 	}
 
 	.end button {
@@ -1057,19 +1162,37 @@
 			top: max(0.5rem, env(safe-area-inset-top));
 			z-index: 1;
 			margin: 1.25rem 0 1.5rem;
-			padding: 0.9rem 1rem;
+			padding: 0.6rem 1rem;
+		}
+
+		/* It lies over the sliders, so it holds the order and no more; why is said
+		   under them. */
+		.reasons.beside,
+		.order .order-label:not(:first-child) {
+			display: none;
+		}
+
+		.reasons.below {
+			display: block;
+			min-height: 3.2em;
+			margin: 1.25rem 0 0;
+		}
+
+		.lead {
+			margin: 0;
 		}
 
 		.lead .figure {
-			font-size: 3.25rem;
+			font-size: 2.6rem;
 		}
 
 		.lead .sign {
 			font-size: 1.35rem;
 		}
 
-		.order > p:has(+ .order-label) {
-			padding-bottom: 0.6rem;
+		/* A slider reached with the keyboard stops below the card, with its name. */
+		.slider input {
+			scroll-margin-top: 15rem;
 		}
 
 		.order ol {
@@ -1081,6 +1204,7 @@
 
 		.order li {
 			gap: 0.4rem;
+			margin: 0;
 		}
 
 		.order li .figure {
@@ -1185,12 +1309,6 @@
 		.sliders,
 		.live {
 			display: none;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.welcome :global(.typed) {
-			animation: none;
 		}
 	}
 </style>

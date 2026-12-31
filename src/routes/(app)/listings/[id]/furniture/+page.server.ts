@@ -6,6 +6,7 @@ import {
 	parseDoorPlace,
 	parseDoorWidth,
 	parseFurnitureForm,
+	parseRatio,
 	parseRooms,
 	parseScaleForm
 } from '#lib/furniture.ts';
@@ -48,7 +49,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			.maybeSingle(),
 		locals.supabase
 			.from('furniture')
-			.select('id, name, width_cm, depth_cm, height_cm, in_parts')
+			.select('id, name, width_cm, depth_cm, height_cm, in_parts, coming')
 			.order('created_at')
 			// Several alike are added at the same moment.
 			.order('name')
@@ -167,12 +168,17 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const plan = formText(form, 'plan');
 		const parsed = parseScaleForm(form);
+		const ratio = parseRatio(formText(form, 'ratio'));
 		if (!parsed.ok || !plan) {
 			return fail(400, { scaleProblem: parsed.ok ? ('line' as const) : parsed.problem });
 		}
-		const { error: saveError } = await locals.supabase
-			.from('plan_scale')
-			.upsert({ listing_id: params.id, plan_url: plan, ...parsed.value });
+		const { error: saveError } = await locals.supabase.from('plan_scale').upsert({
+			listing_id: params.id,
+			plan_url: plan,
+			...parsed.value,
+			// Without it the feed's estimate waits for the hourly run to look it up.
+			...(ratio !== null && { ratio })
+		});
 		if (saveError) {
 			console.error('Saving a floor plan scale failed', saveError.code, saveError.message);
 			return fail(500, { scaleProblem: 'failed' as const });
@@ -372,15 +378,33 @@ export const actions: Actions = {
 		return { saved: id };
 	},
 
+	/** Whether a piece comes along to the new home; one that does not is left out of the estimate. */
+	coming: async ({ request, locals }) => {
+		const form = await request.formData();
+		const id = formText(form, 'id');
+		const coming = formText(form, 'coming') === 'yes';
+		const { data, error: saveError } = await locals.supabase
+			.from('furniture')
+			.update({ coming })
+			.eq('id', id)
+			.select('id');
+		if (saveError || data.length === 0) {
+			if (saveError) console.error('Changing furniture failed', saveError.code, saveError.message);
+			// No row was changed: the other member has removed the piece.
+			return saveError
+				? fail(500, { id, actionError: 'coming' as const })
+				: fail(404, { id, actionError: 'gone' as const });
+		}
+		return { id, comingSaved: coming };
+	},
+
 	/** Gone from every home's plan too. */
 	remove: async ({ request, locals }) => {
-		const { error: removeError } = await locals.supabase
-			.from('furniture')
-			.delete()
-			.eq('id', formText(await request.formData(), 'id'));
+		const id = formText(await request.formData(), 'id');
+		const { error: removeError } = await locals.supabase.from('furniture').delete().eq('id', id);
 		if (removeError) {
 			console.error('Removing furniture failed', removeError.code, removeError.message);
-			return fail(500, { actionError: true });
+			return fail(500, { id, actionError: 'remove' as const });
 		}
 		return { removed: true };
 	}

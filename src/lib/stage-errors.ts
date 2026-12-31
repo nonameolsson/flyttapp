@@ -50,6 +50,7 @@ const STAGE_SERVICE: Record<JobStage, StageService | null> = {
 	status_notices: 'push',
 	prune_notifications: null,
 	viewing_photos: null,
+	plan_readings: 'anthropic',
 	summaries: 'anthropic',
 	surroundings: 'overpass'
 };
@@ -93,6 +94,7 @@ export const stageLabel: Record<JobStage, () => string> = {
 	status_notices: m.admin_stage_status_notices,
 	prune_notifications: m.admin_stage_prune_notifications,
 	viewing_photos: m.admin_stage_viewing_photos,
+	plan_readings: m.admin_stage_plan_readings,
 	summaries: m.admin_stage_summaries,
 	surroundings: m.admin_stage_surroundings
 };

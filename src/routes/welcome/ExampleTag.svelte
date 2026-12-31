@@ -3,6 +3,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ScoredListing } from '#lib/scoring.ts';
 	import type { ExampleHome } from '#lib/visitor.ts';
+	import ScoreFigure from './ScoreFigure.svelte';
 
 	/** The score a new member is alerted from (spec 7.4), which the feed stamps. */
 	const STRONG = 70;
@@ -14,7 +15,10 @@
 <div class="coupon" class:dimmed={result.hidden !== null}>
 	<div class="stub">
 		<span class="stub-label">{m.listing_box_score()}</span>
-		{#key result.score}<span class="stub-score typed">{result.score}</span>{/key}
+		<!-- A home that is too expensive is not weighed against the others. -->
+		<span class="stub-score">
+			{#if result.hidden === null}<ScoreFigure score={result.score} />{:else}–{/if}
+		</span>
 	</div>
 	<div class="coupon-body">
 		<h3 class="coupon-heading"><span class="coupon-title">{home.address}</span></h3>

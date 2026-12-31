@@ -17,6 +17,8 @@ export type Furniture = {
 	height_cm?: number | null;
 	/** Taken apart when it is moved, such as a bed frame. */
 	in_parts?: boolean;
+	/** False for a piece that will not come along to the new home. */
+	coming?: boolean;
 };
 
 export type Point = { x: number; y: number };
@@ -160,6 +162,12 @@ export function parseScaleForm(
 	const length_cm = lengthInCm(formText(form, 'length'), 'm');
 	if (!within(length_cm, LINE_CM)) return { ok: false, problem: 'length' };
 	return { ok: true, value: { ax, ay, bx, by, length_cm } };
+}
+
+/** The drawing's width over its height, as the browser saw it; null when it did not say. */
+export function parseRatio(raw: string): number | null {
+	const ratio = Number(raw);
+	return ratio >= 0.05 && ratio <= 20 ? ratio : null;
 }
 
 /** How long a line is, as a share of the drawing's width. `ratio` is its width over its height. */

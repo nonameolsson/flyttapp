@@ -138,7 +138,14 @@ describe('ensurePlanReading', () => {
 		const { model } = mockModel({ ...answer, kind: 'not_a_plan' });
 		expect(await ensurePlanReading(admin, plan, { model, fetcher })).toEqual({
 			status: 'done',
-			reading: { ...reading, furniture: null, wardrobes: null, windows: null, north: null }
+			reading: {
+				...reading,
+				furniture: null,
+				wardrobes: null,
+				windows: null,
+				north: null,
+				ratio: null
+			}
 		});
 	});
 
