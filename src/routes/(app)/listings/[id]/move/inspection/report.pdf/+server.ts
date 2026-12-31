@@ -4,21 +4,8 @@ import { listingName } from '#lib/listings/labels.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { inspectionPdf, reportFileName } from '#lib/server/inspection-pdf.ts';
 import { loadInspection, loadReportPhotos } from '#lib/server/inspection.ts';
+import { streamed } from '#lib/server/streamed.ts';
 import type { RequestHandler } from './$types';
-
-/** Sent in pieces: Vercel refuses a response over 4.5 MB unless it is streamed. */
-const CHUNK = 256 * 1024;
-
-function streamed(bytes: Uint8Array<ArrayBuffer>): ReadableStream<Uint8Array> {
-	let at = 0;
-	return new ReadableStream({
-		pull(controller) {
-			controller.enqueue(bytes.subarray(at, at + CHUNK));
-			at += CHUNK;
-			if (at >= bytes.length) controller.close();
-		}
-	});
-}
 
 /**
  * The report of a move-in inspection as a PDF (issue #224, spec 7.19), made from
