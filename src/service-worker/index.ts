@@ -1,17 +1,30 @@
 // Caches the app's built files and static assets so the installed PWA opens
 // quickly. Pages and data always come from the network, because they are
-// personal and must stay behind login. The one exception is the prerendered
-// offline page, shown when a navigation fails for lack of a connection. It also
-// shows push alerts (spec 7.4).
+// personal and must stay behind login. The exceptions are two prerendered pages:
+// /offline, shown when a navigation fails for lack of a connection, and /slow,
+// when it has had no answer for a while. It also shows push alerts (spec 7.4).
 
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
 import { self as sw } from '$app/service-worker';
+import { LatePage, mayBeSlow } from '#lib/no-page/late-page.ts';
 import { showAppBadge } from '#lib/notifications/app-badge.ts';
 
 const CACHE = `flyttapp-${version}`;
 const OFFLINE = '/offline';
-const ASSETS = new Set([...immutable, ...assets].map((file) => `/${file.path.replace(/^\//, '')}`));
+const SLOW = '/slow';
+// The public settings every page's script asks for before it starts, made by the
+// server and so in neither list below. Without them the two pages are dead.
+const SETTINGS = '/_app/env.js';
+/** How long they may take: /slow needs them on the very connection that is slow. */
+const SETTINGS_WAIT_MS = 1_000;
+// Not the startup pictures: iPhone reads its own one when the app is installed.
+// Nor the shortcuts, which are fetched once, by whoever sets one up.
+const ASSETS = new Set(
+	[...immutable, ...assets]
+		.map((file) => `/${file.path.replace(/^\//, '')}`)
+		.filter((path) => !path.startsWith('/startup/') && !path.startsWith('/shortcuts/'))
+);
 
 /** This version's files, and older versions' built files, whose names never change meaning. */
 const isAsset = (pathname: string) =>
@@ -21,7 +34,7 @@ sw.addEventListener('install', (event) => {
 	event.waitUntil(
 		caches
 			.open(CACHE)
-			.then((cache) => cache.addAll([...ASSETS, OFFLINE]))
+			.then((cache) => cache.addAll([...ASSETS, OFFLINE, SLOW, SETTINGS]))
 			.then(() => sw.skipWaiting())
 	);
 });
@@ -42,28 +55,67 @@ sw.addEventListener('activate', (event) => {
 	);
 });
 
+/** One of this version's own files, for when the network has no answer. */
+async function kept(path: string): Promise<Response> {
+	const cache = await caches.open(CACHE);
+	return (await cache.match(path)) ?? Response.error();
+}
+
+const latePage = new LatePage<Response>();
+
 sw.addEventListener('fetch', (event) => {
 	if (event.request.method !== 'GET') return;
+	const url = new URL(event.request.url);
 
-	// Network first. Only a failed fetch (no connection) gets the offline page;
-	// a 404 or 500 response is passed on as it is.
+	// Network first. Only a failed fetch (no connection) gets the offline page,
+	// and only one without an answer the slow one; a 404 or 500 response is
+	// passed on as it is.
 	if (event.request.mode === 'navigate') {
+		const ask = (again = false) => {
+			const asked = again
+				? // Past the browser's cache, where it would queue behind the request
+					// for the same address that is still waiting.
+					fetch(new Request(event.request, { cache: 'no-store' }))
+				: (event.preloadResponse as Promise<Response | undefined>).then(
+						(preloaded) => preloaded ?? fetch(event.request)
+					);
+			// The browser drops the request when another page is shown in its place,
+			// unless it is told that someone still waits for it.
+			event.waitUntil(
+				asked.then(
+					() => undefined,
+					() => undefined
+				)
+			);
+			return asked;
+		};
+		const answer = mayBeSlow(url.pathname) ? latePage.within(event.request.url, ask) : ask();
 		event.respondWith(
-			(async () => {
-				try {
-					const preloaded = (await event.preloadResponse) as Response | undefined;
-					return preloaded ?? (await fetch(event.request));
-				} catch {
-					const cache = await caches.open(CACHE);
-					return (await cache.match(OFFLINE)) ?? Response.error();
-				}
-			})()
+			answer.then(
+				(response) => response ?? kept(SLOW),
+				() => kept(OFFLINE)
+			)
 		);
 		return;
 	}
 
-	const url = new URL(event.request.url);
-	if (url.origin !== sw.location.origin || !isAsset(url.pathname)) return;
+	if (url.origin !== sw.location.origin) return;
+
+	// From the network as long as it answers, so that they are never old.
+	if (url.pathname === SETTINGS) {
+		const waited = new Promise<null>((resolve) => {
+			setTimeout(() => resolve(null), SETTINGS_WAIT_MS);
+		});
+		event.respondWith(
+			Promise.race([fetch(event.request), waited]).then(
+				(response) => response ?? kept(SETTINGS),
+				() => kept(SETTINGS)
+			)
+		);
+		return;
+	}
+
+	if (!isAsset(url.pathname)) return;
 
 	event.respondWith(
 		caches
@@ -76,7 +128,22 @@ sw.addEventListener('fetch', (event) => {
 	);
 });
 
-type PushPayload = { title: string; body: string; url: string; tag: string; unread?: number };
+// /slow asks to be told when the page it stands in for has come (or failed).
+sw.addEventListener('message', (event) => {
+	const { type, url } = (event.data ?? {}) as { type?: string; url?: string };
+	const port = event.ports[0];
+	if (type !== 'page-awaited' || !url || !port) return;
+	event.waitUntil(latePage.settled(url).then(() => port.postMessage('settled')));
+});
+
+type PushPayload = {
+	title: string;
+	body: string;
+	url: string;
+	tag: string;
+	renotify?: boolean;
+	unread?: number;
+};
 
 function readPayload(event: PushEvent): PushPayload | null {
 	try {
@@ -88,6 +155,7 @@ function readPayload(event: PushEvent): PushPayload | null {
 			// Only paths inside the app.
 			url: typeof data.url === 'string' && /^\/(?!\/)/.test(data.url) ? data.url : '/',
 			tag: data.tag ?? 'flyttapp',
+			renotify: data.renotify === true,
 			unread: Number.isInteger(data.unread) ? data.unread : undefined
 		};
 	} catch {
@@ -108,6 +176,8 @@ sw.addEventListener('push', (event) => {
 			sw.registration.showNotification(payload.title, {
 				body: payload.body,
 				tag: payload.tag,
+				// Not in TypeScript's NotificationOptions yet.
+				...({ renotify: payload.renotify === true } as NotificationOptions),
 				icon: '/icons/icon-192.png',
 				// Android draws the badge from its alpha channel only: a white ticket on transparent.
 				badge: '/icons/badge-96.png',
@@ -141,6 +211,19 @@ async function markOpened(url: string): Promise<void> {
 	}
 }
 
+/** Asks an open window to show the page itself; false when it does not answer. */
+function askToShow(client: Client, url: string): Promise<boolean> {
+	return new Promise((resolve) => {
+		const channel = new MessageChannel();
+		const timer = setTimeout(() => resolve(false), 1000);
+		channel.port1.onmessage = () => {
+			clearTimeout(timer);
+			resolve(true);
+		};
+		client.postMessage({ type: 'notification-tapped', url }, [channel.port2]);
+	});
+}
+
 // Opens the listing, reusing an open app window when there is one.
 sw.addEventListener('notificationclick', (event) => {
 	event.notification.close();
@@ -152,6 +235,9 @@ sw.addEventListener('notificationclick', (event) => {
 			const open = windows.find((client) => new URL(client.url).origin === sw.location.origin);
 			if (open) {
 				await open.focus();
+				// The app moves there itself, which keeps what is being written. A
+				// page outside it (signing in) does not answer and is loaded.
+				if (await askToShow(open, path)) return;
 				return open.navigate(target).then(() => undefined);
 			}
 			return sw.clients.openWindow(target).then(() => undefined);

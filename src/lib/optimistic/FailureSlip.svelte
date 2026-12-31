@@ -31,6 +31,6 @@
 	/* Above the feed's slip that offers an undo, should both be there. */
 	.failure-slip {
 		z-index: 21;
-		bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + var(--undo-slip-space, 0px));
+		bottom: calc(var(--dock) + var(--undo-slip-space, 0px));
 	}
 </style>

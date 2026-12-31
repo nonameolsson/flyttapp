@@ -1,6 +1,7 @@
 import type { AreaCenter } from '#lib/area.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { scoreListing } from '#lib/scoring.ts';
+import { warningNote } from '#lib/listings/warning-labels.ts';
 import type {
 	Language,
 	NotificationKind,
@@ -84,6 +85,8 @@ export type PushPayload = {
 	url: string;
 	/** Notifications with the same tag replace each other. */
 	tag: string;
+	/** Sound again when it replaces one with the same tag that is still on the screen. */
+	renotify?: boolean;
 	/** The member's unread notifications with this one, for the number on the app's icon. */
 	unread?: number;
 };
@@ -96,11 +99,15 @@ export type Notice = PushPayload & {
 	kind: NotificationKind;
 	/** The listing it is about; null for a summary of several. */
 	listingId: string | null;
+	/** What a source changed about it, for the in-app list to follow up. */
+	changeId?: string;
+	/** The note whose text it shows, so that removing the note removes it from the list. */
+	noteId?: string;
 };
 
 /** The part of a notice that is sent to the device. */
-export function pushPart({ title, body, url, tag }: PushPayload): PushPayload {
-	return { title, body, url, tag };
+export function pushPart({ title, body, url, tag, renotify }: PushPayload): PushPayload {
+	return { title, body, url, tag, ...(renotify && { renotify }) };
 }
 
 const numberLocale: Record<Language, string> = { sv: 'sv-SE', en: 'en-GB' };
@@ -141,10 +148,12 @@ export function alertPayloads(alerts: ChosenAlert[], language: Language): Notice
 	const locale = { locale: language };
 	if (alerts.length > MAX_SINGLE_ALERTS) {
 		const best = Math.max(...alerts.map((alert) => alert.score));
+		const warned = alerts.filter((alert) => warningNote(alert.listing, language)).length;
+		const body = m.alert_summary_body({ score: best }, locale);
 		return [
 			{
 				title: m.alert_summary_title({ count: alerts.length }, locale),
-				body: m.alert_summary_body({ score: best }, locale),
+				body: warned ? `${m.warning_alert_count({ count: warned }, locale)}. ${body}` : body,
 				// The feed marks these listings and puts them first.
 				url: `/?new=${alerts.map((alert) => alert.listing.id).join(',')}`,
 				tag: 'new-listings',
@@ -155,7 +164,10 @@ export function alertPayloads(alerts: ChosenAlert[], language: Language): Notice
 	}
 	return alerts.map(({ listing, score }) => ({
 		title: m.alert_title({ score }, locale),
-		body: listingSummary(listing, language),
+		// The warning first: a notification on a lock screen is cut at the end.
+		body: [warningNote(listing, language), listingSummary(listing, language)]
+			.filter(Boolean)
+			.join('. '),
 		url: `/listings/${listing.id}`,
 		tag: `listing-${listing.id}`,
 		kind: 'alert',

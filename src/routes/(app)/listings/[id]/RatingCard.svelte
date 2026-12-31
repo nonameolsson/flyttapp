@@ -50,6 +50,10 @@
 		prompt?: boolean;
 		/** 2 at the top of the page, 3 inside one of its sections. */
 		headingLevel?: 2 | 3;
+		/** Not where the fold around it already names it. */
+		heading?: boolean;
+		/** A rating picked before and not saved is back in the form. */
+		onresume?: () => void;
 		error?: Problem | null;
 		saved?: boolean;
 		/** Whether AI can tidy what the member says into a note and values (issue #196). */
@@ -68,6 +72,8 @@
 		otherName,
 		prompt = false,
 		headingLevel = 3,
+		heading = true,
+		onresume,
 		error = null,
 		saved = false,
 		aiAvailable,
@@ -135,7 +141,10 @@
 				localStorage.getItem(keptRatingKey(userId, listingId)),
 				Date.now()
 			);
-			if (kept) putBack(kept);
+			if (kept) {
+				putBack(kept);
+				onresume?.();
+			}
 		} catch {
 			// Storage off (private mode): the form starts as saved.
 		}
@@ -253,6 +262,7 @@
 				for (const [field, step] of Object.entries(ratingValues(parsed.rating)))
 					if (step !== null) pick(field as RatingField, step);
 				comment = parsed.rating.comment || null;
+				onresume?.();
 				void focusOn("button[type='submit']");
 			},
 			failed: () => text
@@ -330,9 +340,8 @@
 					value=""
 					checked={shown[field] === null}
 					onchange={() => pick(field, null)}
-					aria-label={m.rating_none()}
 				/>
-				<span aria-hidden="true">–</span>
+				<span>{m.rating_none_short()}</span>
 			</label>
 		</div>
 		{#if suggestion}
@@ -345,21 +354,11 @@
 {/snippet}
 
 <div class="rating-card" class:prompt bind:this={card}>
-	<svelte:element this={`h${headingLevel}`} class="title">
-		{prompt ? m.rating_prompt_title() : m.rating_title()}
-	</svelte:element>
-
-	<ImpressionField
-		{listingId}
-		{userId}
-		{aiAvailable}
-		bind:open={telling}
-		filledIn={suggestions.length}
-		ratingUnsaved={showForm && hasDraft}
-		onratings={suggest}
-		onshowrating={showRating}
-		headingLevel={headingLevel + 1}
-	/>
+	{#if heading}
+		<svelte:element this={`h${headingLevel}`} class="title">
+			{prompt ? m.rating_prompt_title() : m.rating_title()}
+		</svelte:element>
+	{/if}
 
 	{#if removed}
 		<div class="removed">
@@ -372,10 +371,24 @@
 		</div>
 	{/if}
 
+	{#if showForm && !mine}
+		<p class="muted small intro">{m.rating_intro()}</p>
+	{/if}
+
+	<!-- The easiest way in on a phone: in your own words, which can fill in the scale below. -->
+	<ImpressionField
+		{listingId}
+		{userId}
+		{aiAvailable}
+		bind:open={telling}
+		filledIn={suggestions.length}
+		ratingUnsaved={showForm && hasDraft}
+		onratings={suggest}
+		onshowrating={showRating}
+		headingLevel={headingLevel + 1}
+	/>
+
 	{#if showForm}
-		{#if !mine}
-			<p class="muted small intro">{m.rating_intro()}</p>
-		{/if}
 		{#if other && !other.revealed && otherName}
 			<p class="turn small" role="status">
 				<strong>{m.rating_other_rated({ name: otherName })}</strong>
@@ -402,9 +415,15 @@
 					name="comment"
 					rows="2"
 					maxlength={MAX_RATING_COMMENT}
+					aria-describedby={otherName ? 'rating-comment-seen' : undefined}
 					value={comment ?? (unsaved ?? mine)?.comment ?? ''}
 					oninput={(event) => (comment = event.currentTarget.value)}></textarea>
 			</label>
+			{#if otherName}
+				<p class="muted small comment-seen" id="rating-comment-seen">
+					{m.rating_comment_seen({ name: otherName })}
+				</p>
+			{/if}
 			<div class="actions">
 				<button type="submit">{m.rating_save()}</button>
 				{#if suggestions.length > 0}
@@ -519,11 +538,10 @@
 		font-size: 1.05rem;
 	}
 
+	/* On the "Now" card it is the card's heading, as the other steps' are. */
 	.rating-card.prompt .title {
-		font-family: var(--font-body);
-		text-transform: none;
-		letter-spacing: 0;
-		font-size: 1.25rem;
+		margin-bottom: 0.35rem;
+		font-size: 1.2rem;
 	}
 
 	/* As .box-label, also where the page styles its own h3. */
@@ -600,7 +618,7 @@
 	/* Five punched squares and an empty one: coarse on purpose, not a slider. */
 	.rating-steps {
 		display: grid;
-		grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 0.8fr);
+		grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(2.9rem, 1fr);
 		gap: 0.3rem;
 		max-width: 22rem;
 	}
@@ -610,7 +628,7 @@
 		display: grid;
 		place-items: center;
 		min-height: 2.75rem;
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--color-field);
 		border-radius: var(--radius);
 		background: var(--color-surface);
 		font-variant-numeric: tabular-nums;
@@ -627,6 +645,9 @@
 	}
 
 	.rating-step.none {
+		font-size: 0.8rem;
+		line-height: 1.15;
+		text-align: center;
 		color: var(--color-muted);
 		border-style: dashed;
 	}
@@ -659,6 +680,11 @@
 		font-size: 1.05rem;
 	}
 
+	/* Words, not a figure: at the figures' size they fill the box to its edges. */
+	.rating-row.overall .rating-step.none {
+		font-size: 0.8rem;
+	}
+
 	.aspects {
 		display: grid;
 		gap: 0.6rem;
@@ -678,6 +704,10 @@
 
 	.aspects[open] .rating-row + .rating-row {
 		margin-top: 0.6rem;
+	}
+
+	.rating-card p.comment-seen {
+		margin: -0.35rem 0 0;
 	}
 
 	.comment {

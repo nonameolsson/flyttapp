@@ -1,9 +1,13 @@
 <script lang="ts">
 	import { tick as afterUpdate } from 'svelte';
+	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { hasKeptInspection } from '#lib/inspection.ts';
 	import { listingName } from '#lib/listings/labels.ts';
+	import { hasKeptBoxes } from '#lib/moving-boxes.ts';
+	import { travellingMark } from '#lib/motion/tab-mark.ts';
 	import {
 		doubleRent,
 		genitive,
@@ -27,6 +31,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatQueueDate } from '#lib/queues.ts';
+	import PrintFurnishing from '../PrintFurnishing.svelte';
 	import PlanForm from './PlanForm.svelte';
 	import TaskForm from './TaskForm.svelte';
 	import type { PageProps } from './$types';
@@ -34,6 +39,32 @@
 	let { data, form }: PageProps = $props();
 
 	type Task = NonNullable<typeof data.plan>['tasks'][number];
+
+	const inspectionUrl = $derived(
+		resolve('/(app)/listings/[id]/move/inspection', { id: data.listing.id })
+	);
+	/** Offered for a signed home, and kept for one already inspected. */
+	const inspectable = $derived(data.signed || data.inspected);
+	const boxesUrl = $derived(resolve('/(app)/listings/[id]/move/boxes', { id: data.listing.id }));
+	const boxesLink = $derived(
+		data.boxCount === 0
+			? m.boxes_link()
+			: data.boxCount === 1
+				? m.boxes_link_count_one()
+				: m.boxes_link_count({ count: data.boxCount })
+	);
+	const furnitureUrl = $derived(resolve('/(app)/listings/[id]/furniture', { id: data.listing.id }));
+	/** What was written without a connection waits until the page is opened again. */
+	let unsent = $state(false);
+	let unsentBoxes = $state(false);
+	onMount(() => {
+		try {
+			unsent = hasKeptInspection(localStorage, data.userId, data.listing.id);
+			unsentBoxes = hasKeptBoxes(localStorage, data.userId, data.listing.id);
+		} catch {
+			// Storage off: nothing was kept.
+		}
+	});
 
 	// Ticks and removals show at the tap and are saved in the background.
 	const changes = new Optimistic<Task | null>();
@@ -118,7 +149,9 @@
 
 	const hints: Partial<Record<Task['kind'], () => string>> = {
 		electricity: () => m.move_hint_electricity(),
+		packing: () => m.move_hint_packing(),
 		mail: () => m.move_hint_mail(),
+		furnishing: () => m.move_hint_furnishing(),
 		photos: () => m.move_hint_photos(),
 		keys: () => m.move_hint_keys()
 	};
@@ -317,6 +350,9 @@
 {/if}
 
 {#if !data.plan}
+	{#if data.inspected}
+		<p><a class="tap" href={inspectionUrl}>{m.inspection_link()} →</a></p>
+	{/if}
 	{#if data.signed}
 		<p class="intro">{m.move_intro()}</p>
 		<section class="card" aria-label={m.move_create()}>
@@ -340,6 +376,20 @@
 	{#if !data.signed}
 		<p class="warning" role="status">{m.move_no_longer_signed()}</p>
 	{/if}
+	{#if unsent}
+		<p class="warning">
+			{m.inspection_unsent()}
+			<a class="tap" href={inspectionUrl}>{m.inspection_link()}</a>
+		</p>
+	{/if}
+	{#if unsentBoxes}
+		<p class="warning">
+			{m.boxes_unsent()}
+			<a class="tap" href={boxesUrl}>{m.boxes_link()}</a>
+		</p>
+	{/if}
+	<!-- Always near the top: a box is looked up long after its task is done. -->
+	<p class="boxes"><a class="button secondary" href={boxesUrl}>{boxesLink}</a></p>
 
 	<div class="tools">
 		<details
@@ -412,7 +462,12 @@
 	{/if}
 
 	{#if split}
-		<div class="feed-views views" role="group" aria-label={m.move_view_label()}>
+		<div
+			class="feed-views views"
+			role="group"
+			aria-label={m.move_view_label()}
+			{@attach travellingMark}
+		>
 			<button type="button" aria-pressed={!onlyMine} onclick={() => (onlyMine = false)}>
 				{m.move_view_all()}
 			</button>
@@ -421,6 +476,22 @@
 			</button>
 		</div>
 	{/if}
+
+	{#snippet furnishing()}
+		{#if data.furnishing.state === 'ready'}
+			<PrintFurnishing
+				listingId={data.listing.id}
+				signs={data.furnishing.signs}
+				unplaced={data.furnishing.unplaced}
+				inMovePlan
+			/>
+		{:else if data.furnishing.state === 'empty'}
+			<p>
+				{m.move_furnishing_empty()}
+				<a class="tap" href={furnitureUrl}>{m.move_furnishing_place()} →</a>
+			</p>
+		{/if}
+	{/snippet}
 
 	{#snippet moveInDay()}
 		<li class="move-in-day">{m.move_in_on_day({ date: date(plan.move_in_on) })}</li>
@@ -497,6 +568,12 @@
 								{/if}
 							{/if}
 							{#if task.note}<p class="note">{task.note}</p>{/if}
+							{#if task.kind === 'photos' && inspectable}
+								<p><a class="tap" href={inspectionUrl}>{m.inspection_link()} →</a></p>
+							{/if}
+							{#if task.kind === 'furnishing'}
+								<div class="furnishing">{@render furnishing()}</div>
+							{/if}
 							<div class="actions">
 								{#if members.length > 1 && !task.assignee_id && !task.done_at}
 									<form method="POST" action="?/take" use:enhance={(input) => take(task)(input)}>
@@ -559,12 +636,24 @@
 	{/each}
 
 	<div class="foot">
+		{#if inspectable && !tasks.some((task) => task.kind === 'photos')}
+			<!-- The task that leads there was removed. -->
+			<p><a class="tap" href={inspectionUrl}>{m.inspection_link()} →</a></p>
+		{/if}
+		{#if data.signed && !tasks.some((task) => task.kind === 'furnishing')}
+			<!-- The plan was made before the floor plan had a scale, or the task was removed. -->
+			{@render furnishing()}
+		{/if}
 		<p class="muted small">{m.move_reminders_note()}</p>
 		<p class="muted small">{m.move_dates_note()}</p>
 		<form
 			method="POST"
 			action="?/removePlan"
-			use:enhance={confirmed(() => m.move_remove_plan_confirm(), kept())}
+			use:enhance={confirmed(
+				() =>
+					data.boxCount > 0 ? m.move_remove_plan_confirm_boxes() : m.move_remove_plan_confirm(),
+				kept()
+			)}
 		>
 			<button type="submit" class="danger">{m.move_remove_plan()}</button>
 		</form>
@@ -636,6 +725,10 @@
 
 	.rent {
 		margin: 0.15rem 0 0;
+	}
+
+	.boxes {
+		margin: 0.6rem 0 0.35rem;
 	}
 
 	.figure {
@@ -852,6 +945,10 @@
 
 	.hint {
 		color: var(--color-muted);
+	}
+
+	.furnishing {
+		margin-top: 0.5rem;
 	}
 
 	.note {

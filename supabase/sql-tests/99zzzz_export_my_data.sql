@@ -144,9 +144,11 @@ select test.assert(
 		and :'mira'::jsonb -> 'finance_profile' ->> 'updated_by' = 'you',
 	'the export holds the member''s own finance profile'
 );
+-- Incomes are matched as whole values: the same digits can turn up in a random
+-- id or a timestamp's microseconds.
 select test.assert(
-	:'mira' not like '%31337%' and :'mira' not like '%Nils Konsult%'
-		and :'mira' not like '%77777%' and :'mira' not like '%Olofs Verkstad%',
+	:'mira' !~ '[ "]31337\M' and :'mira' not like '%Nils Konsult%'
+		and :'mira' !~ '[ "]77777\M' and :'mira' not like '%Olofs Verkstad%',
 	'the export has nobody else''s finances'
 );
 
@@ -271,7 +273,7 @@ select public.export_my_data()::text as nils \gset
 reset role;
 select test.assert(
 	(:'nils'::jsonb -> 'finance_profile' ->> 'monthly_income')::int = 31337
-		and :'nils' not like '%41234%' and :'nils' not like '%Miras Bolag%'
+		and :'nils' !~ '[ "]41234\M' and :'nils' not like '%Miras Bolag%'
 		and :'nils' not like '%Mira får detta%'
 		and :'nils' not like '%mira@example.com%'
 		and :'nils' not like '%00000000-0000-0000-0000-000000000301%'

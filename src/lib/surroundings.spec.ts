@@ -4,6 +4,7 @@ import {
 	cellCenter,
 	chooseFeatures,
 	highlights,
+	loud,
 	metresTo,
 	roundDistance,
 	surroundingsQuery,
@@ -43,8 +44,8 @@ const line = (elements: GeomElement[], kind: string) =>
 describe('surroundingsQuery', () => {
 	it('asks around the middle of the cell, a little wider than what is shown', () => {
 		const query = surroundingsQuery(cellCenter({ cell_lat: 54500, cell_lng: 16500 }));
-		expect(query).toContain('nwr["shop"="supermarket"](around:2065,54.50000,16.50000);');
-		expect(query).toContain('(around:265,54.50000,16.50000)');
+		expect(query).toContain('nwr["shop"="supermarket"](54.48143,16.46802,54.51857,16.53198);');
+		expect(query).toContain('"railway"~"^(rail|light_rail|narrow_gauge|subway|tram)$"](54.49762,');
 		expect(query).toContain('out geom;');
 	});
 });
@@ -135,6 +136,17 @@ describe('highlights', () => {
 		expect(places.map(({ kind }) => kind)).toEqual(['road', 'grocery', 'bus']);
 		// Only a road goes by its number.
 		expect(places[2]).toEqual({ kind: 'bus', name: null, metres: expect.any(Number) as number });
+	});
+});
+
+describe('loud', () => {
+	it('names a railway as far as it is looked for, and a road only when it is close', () => {
+		const rail = way({ railway: 'rail' }, [170, -50], [170, 50]);
+		const near = way({ highway: 'primary' }, [40, -50], [40, 50]);
+		const far = way({ highway: 'primary' }, [120, -50], [120, 50]);
+		const kinds = (elements: GeomElement[]) => loud(profileOf(elements)).map(({ kind }) => kind);
+		expect(kinds([rail, near])).toEqual(['road', 'railway']);
+		expect(kinds([far, node({ amenity: 'pub' }, 20)])).toEqual([]);
 	});
 });
 

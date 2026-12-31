@@ -60,14 +60,34 @@ describe('refreshSurroundings', () => {
 		['is down', () => Promise.resolve(new Response('Bad gateway', { status: 502 }))],
 		['cannot be reached', () => Promise.reject(new TypeError('fetch failed'))],
 		['answers with an error page', () => Promise.resolve(new Response('<html></html>'))]
-	])('asks the second public server when the first %s', async (_, first) => {
+	])('asks the next public server when the first %s', async (_, first) => {
 		const fetcher = answer({ elements: [SCHOOL] }).mockImplementationOnce(first);
 		const admin = database({ pending_surroundings: [CELL] });
 		expect(await refreshSurroundings(admin, { fetcher })).toEqual({ saved: 1 });
 		expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
 			'https://overpass.private.coffee/api/interpreter',
-			'https://overpass-api.de/api/interpreter'
+			'https://ovp.dresel.systems/api/interpreter'
 		]);
+	});
+
+	it('asks the last server when the two before it fail', async () => {
+		const down = () => Promise.resolve(new Response('Bad gateway', { status: 502 }));
+		const fetcher = answer({ elements: [SCHOOL] })
+			.mockImplementationOnce(down)
+			.mockImplementationOnce(down);
+		expect(await queryOverpass('', { fetcher })).toHaveLength(1);
+		expect(fetcher.mock.calls.at(-1)![0]).toBe('https://overpass-api.de/api/interpreter');
+		expect(fetcher).toHaveBeenCalledTimes(3);
+	});
+
+	it("keeps the reason on a server's error page", async () => {
+		env.OVERPASS_URL = 'https://overpass.example.com/api/interpreter';
+		const page =
+			'<p><strong style="color:#FF0000">Error</strong>: runtime error: open64: 2 No such file </p>';
+		const fetcher = vi.fn<typeof fetch>(() => Promise.resolve(new Response(page)));
+		await expect(queryOverpass('', { fetcher })).rejects.toThrow(
+			'answered with something other than JSON (runtime error: open64: 2 No such file)'
+		);
 	});
 
 	it('leaves the second server time when the first one hangs', async () => {
@@ -77,7 +97,7 @@ describe('refreshSurroundings', () => {
 					init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason as Error));
 				})
 		);
-		const features = await queryOverpass('', { deadline: Date.now() + 4_600, fetcher });
+		const features = await queryOverpass('', { deadline: Date.now() + 6_900, fetcher });
 		expect(features).toHaveLength(1);
 		expect(fetcher).toHaveBeenCalledTimes(2);
 	});
@@ -103,9 +123,9 @@ describe('refreshSurroundings', () => {
 		expect(await refreshSurroundings(admin, { fetcher })).toEqual({
 			saved: 0,
 			error:
-				'Overpass (overpass.private.coffee) answered HTTP 502; Overpass (overpass-api.de) answered HTTP 502'
+				'Overpass (overpass.private.coffee) answered HTTP 502; Overpass (ovp.dresel.systems) answered HTTP 502; Overpass (overpass-api.de) answered HTTP 502'
 		});
-		expect(fetcher).toHaveBeenCalledTimes(2);
+		expect(fetcher).toHaveBeenCalledTimes(3);
 	});
 
 	it.each([
@@ -157,7 +177,7 @@ describe('loadSurroundings', () => {
 			await loadSurroundings(saved({ features: null, attempted_at: null }), LISTING, { fetcher })
 		).toBeNull();
 		// Once per public server.
-		expect(fetcher).toHaveBeenCalledTimes(2);
+		expect(fetcher).toHaveBeenCalledTimes(3);
 	});
 
 	it('looks nothing up for a page fetched ahead of a tap', async () => {

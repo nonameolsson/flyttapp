@@ -7,7 +7,7 @@ import type { RequestHandler } from './$types';
 
 /**
  * Reads a search on the feed into filters (issue #155, spec 7.2). Answers
- * `{ query, unused, by, wordMatches }`; the page applies the filters itself.
+ * `{ query, unused, by, wordMatches, guessed }`; the page applies the filters itself.
  * With AI off the rules answer, so the search works either way.
  */
 export const POST: RequestHandler = async ({ request, locals }) => {
@@ -29,7 +29,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
 	const search = await interpretSearch({ text, today, useAi });
 	// The words' matches come with the answer, so the feed needs no reload.
-	const wordMatches =
-		search.query.words.length > 0 ? await matchWords(locals.supabase, search.query.words) : null;
-	return json({ ...search, wordMatches });
+	if (search.query.words.length === 0) return json({ ...search, wordMatches: null, guessed: [] });
+	const { ids, words, guessed } = await matchWords(locals.supabase, search.query.words);
+	return json({ ...search, query: { ...search.query, words }, wordMatches: ids, guessed });
 };

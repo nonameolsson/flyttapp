@@ -1,4 +1,7 @@
+import type { SubmitFunction } from '$app/forms';
+import { m } from '#lib/paraglide/messages.js';
 import { Optimistic } from '#lib/optimistic/optimistic.svelte.ts';
+import type { StatusInput } from '#lib/listings/status.ts';
 import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 
 /**
@@ -12,8 +15,12 @@ type StatusRow = {
 	id: string;
 	status: ListingStatusName;
 	viewing_at: string | null;
+	answer_by: string | null;
 	changed_by: string | null;
 	changed_at: string;
+	/** Whose queue place an application used (spec 7.14). */
+	queue_place_of?: string | null;
+	queue_place_both?: boolean;
 };
 
 export type ListingState = {
@@ -28,6 +35,16 @@ export const listingChanges = new Optimistic<ListingState>();
 /** A listing's last application day (YYYY-MM-DD), by listing id. */
 export const lastDayChanges = new Optimistic<string | null>();
 
+/** A home's position, as a member removes a wrong looked-up one or takes it back (spec 7.8). */
+export type ListingPosition = {
+	lat: number | null;
+	lng: number | null;
+	position_looked_up: boolean;
+	position_rejected_at: string | null;
+};
+
+export const positionChanges = new Optimistic<ListingPosition>();
+
 /** One status change: its row until the server's is loaded, and what an undo goes back to. */
 export type StatusStep = {
 	row: StatusRow;
@@ -37,10 +54,7 @@ export type StatusStep = {
 
 let count = 0;
 
-export function statusStep(
-	change: { status: ListingStatusName; viewing_at: string | null },
-	by: string | null
-): StatusStep {
+export function statusStep(change: StatusInput, by: string | null): StatusStep {
 	return {
 		row: {
 			id: `unsaved-${++count}`,
@@ -75,6 +89,100 @@ export function undoStatus(
 	});
 }
 
+/** Which queue place an application used: a member's, both, or not said. */
+export type QueuePlaceUsed = { queue_place_of: string | null; queue_place_both: boolean };
+
+/** Corrects whose queue place the application `id` used (spec 7.14). */
+export function setQueuePlace(
+	id: string,
+	used: QueuePlaceUsed
+): (state: ListingState) => ListingState {
+	const fix = (row: StatusRow) => (row.id === id ? { ...row, ...used } : row);
+	return (state) => ({
+		...state,
+		status: state.status && fix(state.status),
+		history: state.history.map(fix)
+	});
+}
+
+/** A status changed from a key tag, for the slip that offers to undo it. */
+export type StatusTold = {
+	id: string;
+	name: string;
+	step: StatusStep;
+	/** The status it replaced, which an undo shows again. */
+	before: StatusRow;
+};
+
+/** What a key tag knows of the listing whose status it changes. */
+export type TagHome = {
+	id: string;
+	name: string;
+	status: ListingStatusName;
+	viewingAt: string | null;
+	answerBy: string | null;
+};
+
+/**
+ * Saves a status from a key tag. The answer brings the change's id, which the
+ * slip's undo needs (`undoTold()`).
+ */
+export function changeStatus(
+	home: TagHome,
+	read: (form: FormData) => StatusInput | null,
+	hooks: {
+		onstart?: () => void;
+		/** Runs at the tap, with what an undo needs. */
+		onchanged?: (told: StatusTold) => void;
+		onfailed?: () => void;
+	} = {}
+): SubmitFunction {
+	return (input) => {
+		const change = read(input.formData);
+		const step = change && statusStep(change, null);
+		const failed = m.save_failed_for({ name: home.name });
+		return listingChanges.submit({
+			key: home.id,
+			change: () => step && setStatus(step),
+			onstart: () => {
+				hooks.onstart?.();
+				if (step)
+					hooks.onchanged?.({
+						id: home.id,
+						name: home.name,
+						step,
+						before: {
+							...statusStep(
+								{ status: home.status, viewing_at: home.viewingAt, answer_by: home.answerBy },
+								null
+							).row
+						}
+					});
+			},
+			onsaved: (saved) => {
+				if (step) step.savedId = (saved?.undo as { id: string } | undefined)?.id ?? null;
+			},
+			onfailed: hooks.onfailed,
+			failed: () => failed
+		})(input);
+	};
+}
+
+/** The slip's undo of a status changed from a key tag. */
+export function undoTold({ id, step, before }: StatusTold, onstart: () => void): SubmitFunction {
+	return listingChanges.submit({
+		key: id,
+		change: () => undoStatus(step, before),
+		onstart,
+		before: (formData) => {
+			// Its save has been answered by now; when it failed there is nothing to undo.
+			if (!step.savedId) return false;
+			formData.set('id', step.savedId);
+		},
+		failed: () => m.feed_undo_failed()
+	});
+}
+
 export function setHidden(
 	hidden: boolean,
 	by: string | null = null
@@ -92,6 +200,7 @@ type FeedState = {
 	id: string;
 	status: ListingStatusName;
 	viewingAt: string | null;
+	answerBy: string | null;
 	notInterested: boolean;
 };
 
@@ -103,6 +212,7 @@ export function withChanges<T extends FeedState>(listing: T): T {
 			id: '',
 			status: listing.status,
 			viewing_at: listing.viewingAt,
+			answer_by: listing.answerBy,
 			changed_by: null,
 			changed_at: ''
 		},
@@ -113,6 +223,7 @@ export function withChanges<T extends FeedState>(listing: T): T {
 		...listing,
 		status: status?.status ?? 'new',
 		viewingAt: status?.viewing_at ?? null,
+		answerBy: status?.answer_by ?? null,
 		notInterested: hidden !== null
 	};
 }

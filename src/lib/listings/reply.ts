@@ -7,8 +7,8 @@
 // stored.
 import { z } from 'zod';
 import { APPLICATION_ITEMS } from '#lib/finance/readiness.ts';
-import { STATUSES, stepIndex } from '#lib/listings/status.ts';
-import type { ApplicationItem, ListingStatusName } from '#lib/supabase/database.types.ts';
+import { STATUSES, isDay, stepIndex } from '#lib/listings/status.ts';
+import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 
 /** The longest reply read; an email with a short thread under it fits. */
 export const MAX_REPLY_CHARS = 6_000;
@@ -52,7 +52,7 @@ export type ReplyViewing = { date: string; time: string | null; quote: string };
 export type ReplyLastDay = { date: string; purpose: 'apply' | 'answer'; quote: string };
 export type ReplyDocument = {
 	/** The item on the "Redo att söka" checklist (spec 7.5), or null for anything else. */
-	item: ApplicationItem | null;
+	item: (typeof APPLICATION_ITEMS)[number] | null;
 	/** The document in the landlord's words, for one that is not on the checklist. */
 	name: string;
 	quote: string;
@@ -78,7 +78,7 @@ Answer with:
 - kind_quote: the words that show it, or null for other.
 - viewings: every viewing time the reply gives, as date (YYYY-MM-DD), time (HH:MM, 24 hours) and quote. For a span such as "kl 17-18", time is its start. time is null when no time is given. Leave out viewings the reply says are cancelled or replaced.
 - last_day: the last day the reply gives, or null. purpose is apply when it is the last day to apply or register interest for the home, and answer when it is the last day to answer, accept or send something in.
-- documents: each document the landlord asks the household for. item is id (identity document), employment_certificate (anställningsintyg), income_proof (payslips, lönespecifikation, inkomstintyg), references (referenser), credit_check (kreditupplysning, UC the household sends in), previous_landlord (boendereferens or letter from the current landlord), or other. name is a short name for the document, in ${language}.
+- documents: each document the landlord asks the household for. item is id (identity document), employment_certificate (anställningsintyg), income_proof (payslips, lönespecifikation, inkomstintyg), references (referenser, boendereferens, or a letter from the current or an earlier landlord), credit_check (kreditupplysning, UC the household sends in), or other. name is a short name for the document, in ${language}.
 - summary: one or two short sentences in ${language} with what the landlord says and what the household should do next. No names, phone numbers, email addresses or account numbers.
 
 Every quote is one unbroken piece of the reply, copied exactly, at most 20 words.
@@ -136,12 +136,6 @@ export function cleanReply(
 }
 
 /** A real calendar day as YYYY-MM-DD. */
-export function isDay(value: string): boolean {
-	if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-	const date = new Date(`${value}T00:00:00Z`);
-	return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-
 function tidy(text: string, max = MAX_LINE_CHARS): string {
 	const clean = text.replace(/\s+/g, ' ').trim();
 	return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
@@ -236,6 +230,20 @@ export function suggestedStatus(
 	return null;
 }
 
+/**
+ * The day the reply wants the offer answered by (spec 7.3), or null: it gives
+ * no such day, there is no offer to answer, or that day is saved already.
+ */
+export function offerAnswerDay(
+	reply: ReadReply,
+	current: { status: ListingStatusName; answer_by: string | null } | null
+): string | null {
+	if (reply.lastDay?.purpose !== 'answer' || reply.kind === 'rejection') return null;
+	const status = current?.status ?? 'new';
+	const offered = status === 'offered' || suggestedStatus(reply, status) === 'offered';
+	return offered && current?.answer_by !== reply.lastDay.date ? reply.lastDay.date : null;
+}
+
 /** The words the suggested status rests on. */
 export function statusQuote(reply: ReadReply): string | null {
 	return reply.quote ?? reply.viewings[0]?.quote ?? reply.lastDay?.quote ?? null;
@@ -275,7 +283,11 @@ const keptReplySchema = z.object({
 				.nullable(),
 			documents: z.array(
 				z.object({
-					item: z.enum(APPLICATION_ITEMS).nullable(),
+					item: z
+						// A reply kept from before the letter became part of the reference.
+						.enum([...APPLICATION_ITEMS, 'previous_landlord'])
+						.transform((item) => (item === 'previous_landlord' ? 'references' : item))
+						.nullable(),
 					name: z.string(),
 					quote: z.string()
 				})
@@ -288,6 +300,8 @@ const keptReplySchema = z.object({
 	viewingDay: z.string(),
 	viewingTime: z.string(),
 	lastDay: z.string(),
+	// A reply kept from before an offer's day could be saved has none.
+	answerDay: z.string().default(''),
 	note: z.string(),
 	noteId: z.string().nullable(),
 	saved: z.object({

@@ -23,12 +23,16 @@ const listing = (id: string, over = {}) => ({
 	build_year: null,
 	renovation_year: null,
 	available_from: null,
+	available_to: null,
+	contract_type: 'unknown',
 	closes_at: null,
 	first_seen_at: '2026-12-17T08:00:00Z',
 	listing_source: [],
 	listing_image: [],
 	listing_status: [],
 	listing_condition: null,
+	listing_summary: null,
+	scam_flag: [],
 	listing_note: [
 		{ author_id: 'u2', body: 'Hemlig anteckning', created_at: '2026-12-18T08:00:00Z' }
 	],
@@ -57,6 +61,8 @@ const prefs = (user_id: string) => ({
 	rooms_min: 2,
 	rooms_max: 4,
 	target_move_in: null,
+	second_hand: 'yes',
+	second_hand_min_months: 12,
 	time_zone: 'Europe/Stockholm'
 });
 

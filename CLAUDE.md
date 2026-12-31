@@ -19,7 +19,7 @@ vocabulary for features; refer to them in issues, PRs and commits.
 The app foundation is in place: SvelteKit + TypeScript scaffold, Supabase
 schema with row-level security, email sign-in with open sign-up (spec 7.1),
 households of two members (a member can remove the other or leave;
-`leave_household()`, wrapped by `src/lib/server/household.ts`, which notifies the member who stays; the person who goes sees why on `/onboarding`, from `profile.left_household_*`; delete their own account, `src/lib/server/account.ts`; and download their data, `export_my_data()`), and per-user settings. On top of it: listings (manual entry with
+`leave_household()`, wrapped by `src/lib/server/household.ts`, which notifies the member who stays; the person who goes sees why on `/onboarding`, from `profile.left_household_*`; delete their own account, `src/lib/server/account.ts`; and download their data, `export_my_data()`), and per-user settings. An invited person counts as a member from the moment the email is sent and shows as waiting until they sign in (`household_waiting_members()`; `waitingInvite()` in `src/lib/household.ts` says whether an email has gone out, `WaitingInvite.svelte` what can be done); someone with a household of their own is asked in the app instead (`my_household_invitation()`, `InvitationCard.svelte`). On top of it: listings (manual entry with
 Facebook paste, hourly fetching from Qasa and Simrishamns Bostäder) and
 per-user scoring with sliders, and status tracking, shared notes and "not
 interested" per listing (spec 7.3). That completes milestone 1 (spec section
@@ -29,8 +29,10 @@ threshold, holding them during quiet hours, and reminders before a last
 application day or a viewing (spec 7.7). Search areas (spec 7.10) are
 built early: each household picks its towns from a list of Swedish towns and
 sets Qasa areas and local landlords under Sökning > Områden, and receives only its own areas' listings. Boio is a
-third source (every area, by name), MKB Fastighets AB (Malmö), HKM and Stångåstaden (Linköping) have
-landlord adapters, and the ingest merges the same home from
+third source (every area, by name), MKB Fastighets AB (Malmö), HKM, Stångåstaden (Linköping), Stena Fastigheter (its first-come homes) and Thule Fastigheter have
+landlord adapters, landlords on the same system as Simrishamns Bostäder share
+`rental-object-list.ts` (Telge, Sollentunahem and Sveafastigheter in `rental-object-landlords.ts`), Balder (`balder.ts`, a page per municipality and each new home's own page; a new municipality goes in its list and in the catalog), Bostadsförmedlingen i Stockholm (`bostadsformedlingen.ts`, a housing agency
+turned on like a landlord, keyed by the area's municipality), and the ingest merges the same home from
 several sources into one listing (spec 5, `private.find_duplicate()`);
 admins split a wrong merge off or mark a broken listing removed under Admin >
 Annonser (`admin_find_listings()`, `admin_split_listing_source()`, issue #121;
@@ -42,13 +44,17 @@ too: finance profiles per member, a summary with chosen fields as a PDF and
 as share links that expire and can be revoked, a "Redo att söka" checklist of
 the documents each member has ready (never the documents themselves;
 `application_check`, `src/lib/finance/readiness.ts`), and a one-tap
-"Ansökan som PDF" on each listing that uses the household's saved default
+"Underlaget som PDF" on each listing that uses the household's saved default
 summary options (`/finances/summary.pdf?listing=<id>`). Application messages (spec
-7.6) are built early too: household templates under Household and a message
-composer on each listing. Each listing also shows an estimated monthly
-cost and a rent-to-income check (spec 7.2, 7.5; `src/lib/costs.ts`), with
-the estimates and income multiple under Ekonomi > Kostnader, and a
-move-in cost (first rent, deposit read from the listing text, moving help;
+7.6) are built early too: household templates under Ekonomi > Ansökan and a
+message composer on each listing. Each listing also shows an estimated monthly
+cost and how many times the rent the household's income is (spec 7.2, 7.5;
+`src/lib/costs.ts`; a fact, never a verdict, and the income itself stays on the
+server), with the estimates changed with "Justera" beside them
+(`CostAdjust.svelte`, `saveCosts()`), what the landlord asks for in its own
+policy's words (`src/lib/landlord-notes.ts`, `LandlordAsks.svelte`; a note says
+when it was read, and an unknown landlord is said to be unknown), and a
+move-in cost (first rent with fees and the deposit read from the listing text;
 `moveInCost()` in the same file). The feed's map (spec 7.8) has places and travel times:
 own places and each search area's default places (OpenStreetMap) under
 Sökning > Platser, and walking, cycling and driving times per listing from
@@ -112,8 +118,22 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/hooks.server.ts`: language (Paraglide), the Supabase client per request,
   and the login guard. Public paths are listed in `src/lib/auth.ts`.
 - `src/lib/server/`: server-only code (Supabase clients, locale cookie).
+- `src/lib/rent-comparison.ts`: a listing's rent per m² beside that of similar
+  homes (spec 7.2). `private.comparable_rent()` decides what is alike and counts
+  fetched homes of every household, each once, never entered or pasted ones
+  (the low-rent warning of issue #21 is to use it too); members get only the
+  median, the quartiles and the count (`rent_comparison()`), and the
+  household's own alike homes from `similar_listings()`, which repeats the
+  rule: change both together. `listing.municipality` is filled by a trigger
+  from the town table. The listing page's two rows are `RentComparison.svelte`
+  and `RentRules.svelte` (which rent rule applies to a second-hand home; read
+  the laws before changing it).
+  With too few alike homes the row shows SCB's median rent per m² in the
+  municipality (`src/lib/rent-scb.ts`, built by `scripts/rents/build-scb.mjs`
+  and renewed each October), with no verdict.
 - `src/lib/server/sources/`: one adapter per listing source, mapping into the
-  common listing model; `index.ts` runs them for `/api/fetch-listings` once per
+  common listing model (`home-pages.ts` reads what is only on a home's own page, once per home:
+  floor plans, left as `floorPlans` in the raw record for `src/lib/listings/floor-plans.ts`); `index.ts` runs them for `/api/fetch-listings` once per
   distinct area key and saves each household's share through the
   `ingest_listings()` database function.
 - The tabs are Bostäder (feed, `listings/`, `compare/`), Sökning, Ekonomi and
@@ -124,9 +144,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   rooms, distance and move-in; `areas/` a list, and `areas/[id]` to add or
   edit one; `places/` own and default places for travel times; `landlords/` suggestions;
   `queues/` housing queues; `towns/` the town picker's API),
-  `finances/` (Inkomster on `/finances`, `costs/` monthly cost estimates and the
-  income multiple, `summary/` the landlord summary, `templates/` message
-  templates) and `settings/` (Notiser on `/settings`, `household/` members and
+  `finances/` (Om er on `/finances`: the checklist, work and income, the
+  housing reference, the combined income and the household's size; `summary/`
+  Ansökan: the landlord summary, share links, introduction and message
+  templates; `costs/` and `templates/` only redirect) and `settings/` (Notiser on `/settings`, `household/` members and
   invitations, `device/`, `account/`). `household/[...rest]/+server.ts`
   redirects the old `/household/...` addresses (`src/lib/legacy-routes.ts`).
   Each page saves only its own preference columns:
@@ -144,9 +165,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `FetchedSourceName` type and both message files.
   `docs/landlord-adapters.md` is the step-by-step guide. Adding a landlord
   without an adapter opens a `landlord-adapter` GitHub issue
-  (`src/lib/server/adapter-issue.ts`, needs `GITHUB_ISSUES_TOKEN`), and
-  `.github/workflows/landlord-adapter.yml` has Claude build it from the
-  issue. Landlords that list vacancies as plain text need no adapter: an
+  (`src/lib/server/adapter-issue.ts`, needs `GITHUB_ISSUES_TOKEN`) that is
+  given to Nightjar at once (the admin's tap is the Go, the one place the app
+  gives it). Its agent has no network, so `setup` in `factory.json` first runs
+  `scripts/landlords/evidence.mjs` (rules in `src/lib/landlord-evidence.ts`),
+  which reads the landlord's site into `landlord-evidence/`. Landlords that list vacancies as plain text need no adapter: an
   admin stores the page as `landlord.vacancy_url`, and
   `src/lib/server/sources/vacancy-page.ts` reads it hourly (listings get the
   landlord's id as source; `sourceText()` in `labels.ts` shows its name).
@@ -165,6 +188,15 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `municipalities`; their homes come through the Boio source (`viaBoio()`).
 - `src/lib/scoring.ts`: the score (spec 6). Pure, so the feed recomputes it
   in the browser when a slider moves.
+  Its hard filters (`hidden`) are rent, distance and the member's answer about
+  second-hand homes (`secondHandRuledOut()`), which also leaves them out of the
+  digest. Whoever loads listings to score needs `contract_type` and
+  `available_to`, `pending_alerts()` and `pending_digests()` included.
+- `src/lib/listings/feed.ts`: the feed's rules (spec 7.2): what counts as new,
+  the order (homes that ended last, `hasEnded()`, also in `sortItems()`), the stamp,
+  when a tag names the last application day (`closing()`) and the filters in the URL.
+  The feed page builds 30 homes at a time (`buildMore()`), so a home may not be in
+  the page yet; an action that removes what had focus calls `keepPlace()`.
 - `src/lib/alerts.ts`: which listings alert whom, quiet hours and the
   notification text (spec 7.4); `src/lib/server/alerts.ts` and `push.ts` send
   them. `src/lib/digest.ts` is the daily digest (issue #54, per member under
@@ -189,6 +221,24 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   application day or a viewing, after days in Saved, a removed listing) and
   their text (spec 7.7); `src/lib/server/reminders.ts` sends them after the
   alerts in the same hourly run, logged in the `reminder` table.
+- An offer's last day to answer is `listing_status.answer_by`, only with
+  `offered` (issue #270): reminded as kind `answer`, and what saying no or
+  signing costs is `offerRulesFor()` in `src/lib/landlord-notes.ts`, only as a
+  landlord's own rules say it. Saying no to an offer, or signing one with such
+  a rule, shows `OfferRules.svelte` and saves only on confirming (in
+  `StatusChoices.svelte` and the listing page's steps: a new way to change a
+  status must do the same). Its reminders go at 09:00 (`answerSendTime()`), and
+  `OfferSlip.svelte` names open offers at the top of the feed.
+- `src/lib/home-changes.ts`: what a source changed about a home (issue #219,
+  spec 7.2, 7.4): the wording, several changes as one (`netChanges()`), the
+  feed's mark, the listing page's earlier rent and its moved dates
+  (`recentChange()`); `notification.change_id` lets the in-app list close a
+  notice once the home says something else. `ingest_listings()` records them in
+  `listing_change` (`private.record_listing_changes()`, comparing a source
+  with its own last values, `listing_source.stated_*`);
+  `src/lib/server/home-changes.ts` sends what `pending_listing_changes()` says
+  after the reminders, logged in `listing_change_notice`. A new version of
+  `ingest_listings()` must keep both.
 - `src/lib/status-notices.ts`: telling a member when the other one changes a
   status or books a viewing (spec 7.4): the text, what was taken back and
   what counts as important (`wantsToKnow()`). A
@@ -201,10 +251,27 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   the app (pure, tested); `src/lib/install/` holds the live install state
   (`beforeinstallprompt`, caught early in `src/app.html`), the illustrated
   install steps and the setup slip on the feed.
+- `src/lib/contact.ts`: a member's phone number (`parsePhone()`, stored
+  compact) and how many will live in the home, both for the landlord summary.
+  Contact details (`contact`) are never in `AI_SUMMARY_FIELDS`.
+- `src/lib/admin-forms.svelte.ts` (`AdminForms`): how the admin pages send a form:
+  one at a time, and the keyboard's place goes back to the button, or to the
+  answer (`data-answer`) when the button is gone. Ask first with `confirmed()`
+  before anything that cannot be undone. A `<details>` around a form binds its
+  `open`, or it folds while the form is sent. A
+  `<details>` that a page opens on a condition takes `keptOpen()`
+  (`src/lib/kept-open.ts`), so it never folds under the member. `admin-dates.ts` writes the dates.
+  Admin > Hushåll edits areas with the members' `AreaForm.svelte` (its `admin`
+  prop).
 - `src/lib/finance/`: finance forms, summary options and the landlord summary
   text (`summary.ts`) that the page, the share link (`src/routes/s/[token]`,
   public) and the PDF (`src/lib/server/summary-pdf.ts`) all render. The
   database decides which fields a summary holds (`summary_payload()`).
+  A member's photo for landlords (`member_photo`, a small base64 JPEG in the
+  database, not in Storage) is in that payload too, as a `data:` address in the
+  `SummaryDoc`; `photo.ts` makes it small and `MemberPhotos.svelte` on Ansökan adds it.
+  One photo of both (`of_both`, beside each member's own; `in_use` says which
+  landlords see) is the payload's own `photo`, and no member has one then.
 - `src/lib/theme/`: the colour schemes (Lampljus default, Grön dörr,
   Skymning, Marin) chosen per device by a `theme` cookie that
   `hooks.server.ts` puts on `<html data-theme>`, the picker under Settings >
@@ -214,14 +281,36 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `PHONE_SHELL`): `top-bar.ts` gives each page
   its title and way back in the top bar (add a line for a new page; a test
   compares it with `src/routes`), `opened-from.ts` makes the arrow a real step
-  back to whatever page opened this one, `tab-places.ts` lets each tab open
+  back to whatever page opened this one (`across`: a tab's own page opened from another tab, which has an arrow only then), `tab-places.ts` lets each tab open
   where it was left, `TabIcon.svelte` holds the icons of the tab bar at
   the bottom. The layout is CSS (`.app-header`, `.tab-bar` in `src/app.css`);
   anything that floats at the bottom of the screen uses `bottom: var(--dock)`.
-- `src/lib/motion/`: page transitions (which way a navigation moves; the
-  view transition itself starts in the (app) layout's `onNavigate`) and
-  stamps that land once. The motion rules are in
+- `src/lib/install/startup-images.ts`: the installed app's splash screen (spec 9):
+  the iPhone screen sizes (also those of Display Zoom's Larger Text) with four pictures
+  each in `static/startup` (light and dark, upright and sideways); `hooks.server.ts` puts the links in `src/app.html`. A new iPhone size is a line there and a run of
+  `node --experimental-strip-types scripts/startup-images/build.mjs`. Android draws
+  its own from the manifest's `background_color` and icon
+  (`icon-maskable-512.png`, drawn by the same script).
+- `src/lib/no-page/`: what the service worker shows when a page does not come:
+  `/offline` (no connection) and `/slow` (no answer for 10 seconds), both
+  `NoPage.svelte`, prerendered and in both languages. `late-page.ts` holds the
+  time limit and keeps the late page, which `/slow` opens when it comes; an
+  address that must be asked for only once goes in `mayBeSlow()`.
+- `src/lib/motion/`: the open tab's mark sliding to the next tab
+  (`tab-mark.ts`, `{@attach travellingMark}` on every row of tabs), page transitions (which way a navigation moves; the
+  view transition itself starts in the (app) layout's `onNavigate`), stamps
+  that land once, and `atRest()`, which heavy work on a new page waits for
+  so that the page does not stutter on its way in
+  (`at-rest.ts`, which also passes on taps made while a page moves). The motion rules are in
   `.impeccable/design-full.md`, Motion (DESIGN.md is its short map).
+- `src/routes/welcome/`: the public page (spec 7.22), where `hooks.server.ts` sends
+  whoever opens `/` signed out. `Sentence` (`sentence.svelte.ts`) is what the visitor has filled in, shared by the two `SentenceForm.svelte`. `src/lib/visitor.ts` holds its form and the
+  example homes, scored by `scoreListing()`: a new required scoring preference goes in
+  its `visitorPreferences()` too. `src/lib/server/visitor-wishes.ts` keeps the answers in a cookie for the
+  wizard, `visitor-towns.ts` searches towns with the secret key. `static/og.png`
+  (shared links) is the page's own top at 1200×630; take it again when that changes.
+  Its motion is its own: `lamp.ts`, `transitions.ts` and `arrive()` (`src/lib/motion/arrive.ts`), which
+  puts away what is below the screen until it is scrolled to; never put text in it.
 - `src/lib/error-page/`: what the error pages say (404, a missing listing,
   offline, anything else) and `ErrorNotice.svelte`, rendered by
   `src/routes/(app)/+error.svelte` (inside the shell) and
@@ -234,11 +323,25 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   scheme's CSS tokens; `pin-image.ts` draws the key-tag pins on a canvas;
   `ListingMap.svelte` is the only place MapLibre is imported (lazily, from
   `onMount`), and `MapView.svelte` adds the bottom sheet and desktop column.
+  `place-marks.ts` lays the household's own places out around the homes' tags
+  each time the map has moved (`arrange()` in `ListingMap.svelte`).
+  "Near me" (issue #194) is `near.ts` (distances, what to keep in view) and
+  `near-me.svelte.ts` (watches the position while the map is on screen); the
+  position never leaves the browser, and `sessionStorage` keeps only that it
+  is on.
   The feed page loads `MapView` only when `?layout=map`.
   A listing's own page shows its pin in a small `ListingMap` (`listingPin()`,
-  cooperative gestures so the page still scrolls) and links to a maps app.
+  cooperative gestures so the page still scrolls) and links to a maps app and
+  Street View (`OutsideMaps.svelte`, also on the chosen home in the feed's map).
   `src/lib/listings/ListingTag.svelte` is the key tag the list and the map
   share.
+- `src/lib/camera/`: the camera view of nearby homes, opened from the map (spec
+  7.8). `look.ts` is the arithmetic (how the phone is held, where on the screen
+  a direction is, which homes show and on which row), `sight.svelte.ts` the
+  camera, position and compass, `CameraView.svelte` the view. An iPhone's compass
+  (`webkitCompassHeading`) is believed only while the phone is not upright
+  (`compassHolds()`); its angles keep north from there. `Sight.start()` must be
+  called straight from a tap.
 - `src/lib/places.ts`: places and travel times (spec 7.8): choosing an
   area's default places from Overpass, matrix chunks, travel rows and the
   place form; `src/lib/places/` holds labels,
@@ -254,6 +357,25 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   settings for the commute factor; `loadCommute()` gives the feed, compare,
   listing page and alerts the minutes `scoreListing()` needs. The hourly run
   computes travel times before alerts.
+- `src/lib/geocode.ts`: the position of fetched homes that come without one
+  (issue #260, spec 5): tidying the address and judging the geocoder's matches
+  (right street and house number, own town or municipality);
+  `src/lib/server/home-positions.ts` looks up what `pending_geocodes()` lists,
+  first in the hourly run's places stage, and saves each answer, also "not
+  found", with `save_geocoded_address()` (table `geocoded_address`, shared by
+  all households). A trigger on `listing` puts a looked-up position back when
+  a fetch writes none and sets `listing.position_looked_up`; a source's own
+  position always wins (`ingest_listings()`). A member can remove a wrong
+  looked-up one from a home (`listing.position_rejected_at`,
+  `set_listing_position_rejected()`, "Fel plats? Ta bort läget" on the listing page);
+  nothing is looked up for the home while the mark is set.
+  An admin's correction of a fetched home (`listing.corrected_*`,
+  `admin_correct_listing()`, Admin > Annonser) wins over both: the same trigger puts
+  it back after each fetch and drops it when the source gives another address.
+  `scripts/geocode/try-addresses.mjs` tries addresses with a key.
+  A looked-up position is a guess: pass it to `autoHidden()` (it never hides a
+  home), say `listing_position_short` where it counts, and give outside maps
+  links the listing itself (`externalMapUrl()` then searches by address).
 - `src/lib/surroundings.ts`: about the area (spec 7.18, issue #198): the
   Overpass query, what is saved per place and `areaProfile()`, the distances
   from one home; `src/lib/sun.ts` computes possible sun hours and
@@ -288,6 +410,30 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   titles (`taskTitle()`) need the reader and the members' names.
   `user_preferences.alerts_paused` (search over) stops alerts, digests and
   vacancy page notices for that member, never reminders.
+- `src/lib/inspection.ts`: the move-in inspection (issue #224, spec 7.19),
+  `src/routes/(app)/listings/[id]/move/inspection/`: rooms, meters, keys, faults
+  found later and what the browser keeps until it is saved;
+  `src/lib/server/inspection.ts` saves one change at a time, and
+  `inspection-sync.svelte.ts` beside the page is its queue. It is started with
+  `start_move_in_inspection()`. Its photos (`inspection_photo`) share the
+  viewing photos' bucket, removal queue (`queue_viewing_photo_removal()`) and
+  `PhotoQueue` (`src/lib/viewing/photo-queue.svelte.ts`, `scope: 'inspection'`
+  in `kept-photos.ts`). Its PDF for the landlord is made on request, never stored:
+  `src/lib/inspection-report.ts` (what it holds and the email text),
+  `src/lib/server/inspection-pdf.ts` (draws it with `summary-pdf.ts`'s writer) and
+  `inspection/report.pdf`, which streams it, as Vercel refuses a larger response
+  that is not streamed.
+- `src/lib/moving-boxes.ts`: numbered moving boxes (issue #354, spec 7.19),
+  `src/routes/(app)/listings/[id]/move/boxes/`: rooms, search, labels and what the
+  browser keeps; `src/lib/server/moving-boxes.ts` saves one change at a time from
+  `box-sync.svelte.ts`. The number is picked in the browser, and
+  `moving_box_number_key` decides: on a 409 with `taken` the box gets a new one and
+  `pending.renumbered` tells the member until the box itself is changed. `pending.lost` holds a text whose box the other member removed (`lostTexts()`). The open box
+  is `?box=` (id in links, number on labels), which the server's `load` must never
+  read, or opening one would need reception. `src/lib/server/label-pdf.ts` draws the
+  labels; what is in a box is never on them. `src/lib/viewing/follow.ts` decides how
+  often this page and the inspection ask what the other phone has done. Photos (`moving_box_photo`) share the
+  viewing photos' bucket, removal queue and `PhotoQueue` (`scope: 'boxes'`).
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the saved view's mark; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.
@@ -302,15 +448,15 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   only). `/login?signed_out` clears what is kept; an expired session does not.
   Photos (`viewing_photo`, bucket `viewing-photos`): `src/lib/viewing/photo.ts`
   makes two JPEGs of each in the browser (full size, and small for the grid),
-  `viewing-photos.svelte.ts` beside the page sends them (waiting ones in
-  IndexedDB, `kept-photos.ts`) to `listings/[id]/photos/[photo]`, which also
+  `PhotoQueue` (`src/lib/viewing/photo-queue.svelte.ts`) sends them (waiting
+  ones in IndexedDB, `kept-photos.ts`) to `listings/[id]/photos/[photo]`, which also
   redirects to a signed link (`?size=small`). The row comes before the files,
   and a deleted row queues them in `viewing_photo_removal`; only
   `removeQueuedPhotoFiles()` (`src/lib/server/viewing-photos.ts`, after a removal
   and hourly) removes files, never SQL. A photo taken on a check carries its
   key (`viewing_photo.item`, `itemLabel()`). `PhotoGrid.svelte` shows them
   small (grid, strip or preview) and one `PhotoStage.svelte` per page at full
-  size. A removal hides the photo (`ViewingPhotos.hide()`) and reaches the
+  size. A removal hides the photo (`PhotoQueue.hide()`) and reaches the
   server when its undo has passed. `unsent.svelte.ts` lets the rating page
   follow photos still being sent (`UnsentPhotos.svelte`).
 - `src/lib/server/ai.ts`: the AI features' one entry point (spec 9; Vercel
@@ -401,15 +547,36 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   cleared with the text at sign-out.
   `src/lib/speech/` is the microphone button (the browser's speech
   recognition; `dictation.svelte.ts`), also on the viewing page's note.
+  The tenth is the scam warning signs the rules miss (issue #21, spec 7.9):
+  asked for in the listing summary's call for the homes `checkedForSigns()`
+  names (`src/lib/listings/ai-signs.ts`), saved in
+  `listing_summary.warning_signs` and added to the rules' signs by
+  `withAiSigns()` in `warning-signs.ts`; `runWarningSigns()` reads new homes
+  before the alerts.
   Admin > AI (`src/routes/(app)/admin/ai/`) has the off switch
   (`app_setting.ai_enabled`, read by `aiSwitchedOn()`), the summary counts
   (`admin_ai_overview()`) and `remakeListingSummary()`.
 - `CHANGELOG.md` and `src/lib/changelog/`: what the app gained, one entry per
   feature (spec 7.16), read by `entries.ts` and shown on
   `src/routes/(app)/settings/changelog/` (Nyheter); `seen.svelte.ts` marks the
-  Inställningar tab while this device has unseen entries.
+  Inställningar tab while the member has unseen entries, on any device
+  (`profile.changelog_seen`, moved only forward by `/api/changelog-seen`), and
+  `pages.ts` names the pages an entry can link to (its `Page:`).
+- `src/lib/autofill/form.ts`: filling in a landlord's own form with an iPhone shortcut
+  (spec 7.20): which detail a question asks for (rules, then the small model, which sees
+  only the questions), what is never answered (`NEVER`) and the answers. The shortcut's
+  scripts are in `scripts/autofill/`, the signed files in `static/shortcuts/`
+  (`docs/ios-shortcut.md`: sign them again on a Mac after a change); it calls
+  `/api/autofill` with a member's key (`autofill_key`, `autofill_data()`). Set up on
+  `src/routes/(app)/finances/autofill/`. `OPEN_FORMS` names landlords with an open form.
 - `src/lib/messages.ts`: application message templates and their placeholders
-  (spec 7.6), filled in on the listing page (`MessageComposer.svelte`).
+  (spec 7.6), filled in on the listing page (`MessageComposer.svelte`), and the
+  changed letter kept in localStorage for a week (`dropKeptMessages()` at sign-out).
+  `src/lib/template-draft.ts` keeps a new template that is not added yet in
+  localStorage; the login page clears it at sign-out.
+- `src/lib/autosave/`: forms that save as a field is left. A form longer than
+  the screen passes `slip: true`, so a save that did not arrive is also said in
+  `FailureSlip.svelte`.
 - `src/lib/optimistic/`: changes that show at the tap (spec 7.3).
   `Optimistic` lays unsaved changes over the server's data (`over()`) and its
   `submit()` is the `use:enhance` handler: it sends changes to the same thing
@@ -426,9 +593,120 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   sent with `confirmed()`: `use:enhance` ignores a prevented submit event.
   A form that waits for the server uses `kept()`, so a request without an
   answer (no reception) keeps the page and what was typed.
+- `src/lib/shortlist.ts`: a list of homes shared by link (spec 7.3): the form
+  and the wording of the public page `src/routes/homes/[token]/`. Picked in the
+  feed's saved view with the compare ticks, made and revoked on
+  `src/routes/(app)/shortlists/`. The page reads only `shared_shortlist()`: a
+  field it should show is added there, never read from the tables. `previewHome()` repeats what that function picks (photo,
+  ad) for the sender's preview: change both together. A link preview's fetch
+  (`isLinkPreview()`) is not counted as a view.
+- `src/lib/model-link.ts`: a home's 3D view shared by link (spec 7.21): the form and
+  what `PlanModel.svelte` needs. Links are made on `listings/[id]/furniture/share/`;
+  the public page is `src/routes/3d/[token]/`, and `SharedHome.svelte` draws it and the
+  preview. The page reads only `shared_model()`: a field it should show is added in
+  `private.model_payload()`, never read from the tables.
+- `src/lib/typed-number.ts`: reads a number as people type it ("11.000 kr",
+  "10 km"); use it for every typed amount instead of a regex of its own.
+- `src/lib/autosave/slip-size.ts`: put `{@attach slipSize}` on every `.save-bar`
+  slip. It keeps a field in focus clear of the slip and stops one that would
+  cover more than a third of the screen from floating.
+- `src/lib/autosave/leaving.ts`: `saveOnLeaving()` for a page with an autosaving
+  form, so leaving it never loses a change: what is typed is sent, a wrong field
+  is asked about, and a save that fails afterwards is said in the failure slip.
+  Sökning > Önskemål and Notiser use it.
+- `src/lib/wishes/wishes.ts`: what Sökning > Önskemål works out in the browser:
+  the ranges that are held back together (`pairOf()`) and how many homes the
+  limits leave and which hides the most (`countShown()`, by `scoreListing()` and `autoHidden()`, so a new
+  hard filter counts there too when its columns are in `loadCounted()`).
+- `src/lib/listings/ListingFields.svelte`: the fields of a home entered by hand (spec 5),
+  shared by `/listings/new` and `/listings/[id]/edit` ("Ändra uppgifter", only homes with
+  `created_by`; a fetched home is its source's). A new field goes there, in `form.ts`
+  (`parseListingForm()` and `listingFormValues()`) and in the edit page's `select`.
+- `src/lib/furniture.ts`: "Does our furniture fit?" (spec 7.21): the scale a member
+  sets with a line (`drawingWidthCm()`), positions as shares of the drawing, the
+  forms. The page is `src/routes/(app)/listings/[id]/furniture/`: `PlanBoard.svelte`
+  is the drawing with what is moved on it (something new to move goes in its `held`, so that
+  the arrows, a tap and screen readers get it too), `place-sync.svelte.ts` sends each move
+  to `+server.ts` and tries again, also after the page is left (`placeSync()` keeps one per
+  drawing). `FurniturePlan.svelte` has one board for all three steps (scale, rooms, furniture)
+  and passes it what stands above (`head`) and beside (`tools`). `gapsTo()` is how far a
+  piece is from its room's walls. A plan is known by its address in the ad and shown from
+  `FloorPlan.picture`: a PDF is drawn as a PNG by `src/lib/server/plan-picture.ts`
+  (`listings/[id]/plan-picture`), which the AI's reading uses too.
+  AI suggests the scale and rooms: `src/lib/plan-reading.ts` (prompt, picture sizes,
+  checks) and `src/lib/server/plan-reading.ts`, asked once per plan by the page through
+  `furniture/reading/+server.ts` (`claim_plan_reading()`, table `plan_reading`); a member's
+  corrected rooms are `plan_rooms` and win. The furniture already drawn on a plan is hidden: AI's
+  boxes (`furniture` in the reading, null when read before it looked) or the member's own
+  (`plan_cleared`), covered by `src/lib/plan-clear.ts` in `ClearedPlan.svelte`, which reads the
+  drawing's colours from `plan-picture`, since another site's picture may not be read.
+  The home in 3D is `PlanModel.svelte`; it, `RoomFurniture.svelte` and `src/lib/plan-scene.ts` (the
+  furniture's shapes) are the only places three.js is imported (lazily, by `FurniturePlan.svelte` and `RoomPhoto.svelte`); where its walls, doors and
+  furniture's shapes are is worked out in `src/lib/plan-model.ts` (rooms closer than 2 cm are open to each other; space no room has goes to one as `extras`, and AI's `wardrobes` stand on floor of their own; `windows` and `lights` are where light comes in).
+  The sun in it is `src/lib/plan-sun.ts` (north, which rooms are lit when; pure, on top of `src/lib/sun.ts`), `home-sun.svelte.ts`
+  beside the page (what is picked, and where north comes from: `plan_scale.north`, else the reading's, else the balcony's way) and
+  `SunTools.svelte`. A part added to the reading needs a migration that lets `claim_plan_reading()` ask for it again. The model answers in pixels of the size it
+  sees (`seenSize()`), and everything kept is in shares of the drawing.
+  "Går den in?" is `src/lib/plan-way.ts` (pure: `wayTo()` the way from the front door, `carry()` whether a piece gets along it),
+  `way-in.svelte.ts` beside the page (the household's doors, the answer, and `levels`: how every placed piece looks, worked out one at a time when idle) and `WayTools.svelte`. What a member says about a door
+  (measured width, which is the front one) is `plan_door`, known by the door's place in the reading (`doorKey()`); 3D uses the widths too.
+  What its floors, walls and kitchen are made of is `src/lib/plan-materials.ts` (prompt, checks; a room's
+  look is known by a point in it, `looksOf()`) and `src/lib/server/plan-materials.ts`, asked through
+  `furniture/materials/+server.ts` when 3D is first opened (table `plan_materials_reading`, by the ad's
+  photos, `photosHash()`); a member's corrections are `plan_materials`: only the changed rooms, laid over the reading (`mergeMaterials()`). `RoomLooks`
+  (`room-looks.svelte.ts`) holds both for the page, `MaterialTools.svelte` corrects them, and
+  `src/lib/plan-surfaces.ts` draws the patterns (three.js too, only for `PlanModel.svelte`).
+  A photo of the household's own is never sent.
+  Measured lengths (issue #346) are taken on the viewing page (`viewing/MeasurePart.svelte`, saved by
+  `ViewingSync`, table `plan_measure`, `src/lib/server/plan-measures.ts`) and correct the plan in
+  `src/lib/plan-measure.ts` (`correctPlan()`, pure): never saved over the rooms. A change sends what the member
+  saw (`was`), so that a wall the other one measured meanwhile is asked about (`unseen()`, `settleMeasure()`). Doors are measured there too: a `Measure` with
+  a point and no room (`isDoor()`), saved in `plan_door`; `src/lib/plan-doors.ts` names and orders them. Whatever shows a plan's
+  rooms or scale takes them from there (`corrected` in `FurniturePlan.svelte`).
+  Suggested layouts are `src/lib/furnish-room.ts` (rules and measurements, pure; `furnish()` is a generator so
+  that `inTurns()` lets the page live between its steps, and it counts tries instead of time, so the answer is
+  always the same), `furnishing.svelte.ts` beside the page and `FurnishTools.svelte`. While one is looked at,
+  `placeOf()` and `put()` in `FurniturePlan.svelte` read and change the suggestion, and nothing is saved:
+  a new tool that moves furniture must go through them, and remember nothing from a suggestion for the real drawing.
+  What is not so good about a layout is `flawsOf()`; the `SERIOUS` ones are shown only when there is nothing
+  else. A corner sofa is an L everywhere (`src/lib/corner-sofa.ts`; `armAt()` guesses which way it bends), names on
+  the drawing are placed by `src/lib/plan-labels.ts`, and `src/lib/kept-layout.ts` keeps the work on a
+  suggestion in sessionStorage (`dropKeptLayouts()` at sign-out).
+  The feed's estimate of whether the furniture has room (issue #344) is `src/lib/furniture-estimate.ts`
+  (`withoutRoom()` places the pieces, `estimateFor()` picks scale and rooms and says why there is no answer;
+  pure), `src/lib/server/furniture-estimate.ts` loads it for the feed and the listing page, and
+  `src/lib/room-text.ts` words it: never that something fits. `src/lib/server/plan-ahead.ts` reads plans in the
+  hourly run (`pending_plan_readings()`, stage `plan_readings`) and looks up the shape (`ratio`) of older drawings.
+  The furniture on a photo of a room is `RoomPhoto.svelte` and `RoomPhotoTools.svelte`, which share
+  `RoomPhotos` (`room-photos.svelte.ts`): `src/lib/photo-camera.ts` works out the camera from the
+  far wall's marked corners and the room's size (pure, tested), and `src/lib/photo-marks.ts` keeps
+  the marks in localStorage (`dropPhotoMarks()` at sign-out). `RoomFurniture.svelte` draws on the photo,
+  also large (`RoomPhotoLarge.svelte`). `RoomPhotos.step` is what is asked: the room and wall, then the rings, then
+  the furniture is shown. Never guess a room or wall for the member: a wrong one gives a believable picture.
+- `src/lib/plan-print.ts`: the furniture plan on paper (spec 7.21, 7.19): the numbers and lists per
+  room, where a number goes on the drawing (`placeLabels()`), which part of the picture to print
+  (`partToPrint()`) and what there is to print (`furnishingOf()`, for all of the home's drawings). `src/lib/server/plan-print.ts` loads it and makes the picture black and white with
+  `sharp` (imported only there), `src/lib/server/plan-pdf.ts` draws both PDFs, `furniture/print.pdf`
+  streams them, and `PrintFurnishing.svelte` has the buttons on the furniture page and the moving plan
+  (task `furnishing`).
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
   .ics) and display labels.
+  The listing page is built by stage (spec 7.2): the tag, the "Now" card with the one next step
+  (`now()` on the page; an answer there goes through `answerWith()`, which asks, saves and says a failure on the card), and at most six rows, ordered by `pageRows()` (`page-rows.ts`). A row is a
+  `Fold.svelte` with `row`, an answer and, when something needs a look, an `alert` in red; its subjects
+  are folds inside it. Add a feature as a subject in a row, never as a seventh row or an open block.
+  `Questions.svelte` lists what to ask the landlord; its button puts them in the
+  letter (`addQuestions()` in `src/lib/messages.ts`, `ask()` on the composer). What the ad
+  leaves out is asked by `ownQuestions()` (`src/lib/listings/questions.ts`).
+  Radio buttons that save at once take `keyboardPick()` (`keyboard-pick.ts`), so
+  arrow keys do not save every step they pass.
+  Go to a fold from elsewhere with its `show()` (it opens the row around it), never
+  `scrollIntoView()` right after opening it. `applicationFirst` (applied for when the page
+  opened) decides the layout.
+  `score-reasons.ts` picks what raises and lowers a score, for the sentence above
+  the feed's breakdown. A status changed on a tag goes through `changeStatus()` in
+  `listing-changes.ts`, whose `onchanged` gives the slip what its undo needs.
   `factor-detail.ts` writes the listing page's score lines (the home's value
   beside the member's wish). The status history is append-only except for
   `undo_listing_status()`, behind the listing page's undo slip.
@@ -437,6 +715,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `share.ts` and `ShareListing.svelte` are Dela on the listing page: the text
   (only what the ad says, nothing private) and which ad to link to.
   A home's link opened while signed out is kept through sign-in (`return-path.ts`).
+  `PhotoViewer.svelte` shows photos at full size; pass `small` (the page's own
+  picture of a photo) so it grows out of it and goes back (`photo-flight.ts`).
+  It enlarges a photo itself (`photo-zoom.ts`), never through the page's zoom.
   Show a listing's small photo with `ListingPhoto.svelte`: `thumbnail()` in
   `images.ts` asks Vercel's image service for hosts in `image-service.ts`
   (also read by `vite.config.ts`), with the original as the fallback.
@@ -460,6 +741,18 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   It calls `reloadPage()` (`src/lib/instant/instant.ts`), which asks the server
   first and hands the answer to SvelteKit's own reload: `refreshAll()` without
   an answer replaces the page with the error page.
+- `src/lib/sheet/drag.ts`: dragging the phone's bottom sheets (spec 7.2, 7.8):
+  the chosen home and the nearest homes in `MapView.svelte`, and the feed's
+  weights and filters. `draggableSheet()` is an attachment; mark the sheet's bar
+  `data-sheet-handle` with `touch-action: none`, its closing button
+  `data-sheet-close` (lit while letting go would close), and keep a button for
+  everything a drag does. A tall sheet reveals more under what the low one
+  shows; it never swaps it. `Grip.svelte` is the mark in the bar.
+- `src/lib/zoom/`: the installed app's pages do not zoom (spec 9). The rule is
+  `touch-action` in `src/app.css`; `page-zoom.ts` adds iPhone's gesture event and
+  the way back from an enlarged page. A dialog that should enlarge gets
+  `data-zoomable`, as the photo viewer has. Text follows the phone's text size
+  instead (`src/app.html`: a script for iPhone, `text-scale` for Android).
 - `src/service-worker/`: PWA service worker; `static/manifest.webmanifest`.
   Keeps the app's own files (this version's and the one before), never pages
   or data.
@@ -468,6 +761,23 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `.claude/`: Impeccable design skills (`/impeccable`, see impeccable.style),
   its subagents and its design-check hook. Vendored; refresh with
   `npx impeccable update`, don't edit by hand.
+  `skills/laws-of-ux/` (`/laws-of-ux`) audits UI against the 30 Laws of UX. It
+  is a copy of `plugins/laws-of-ux/skills/laws-of-ux` in
+  `nonameolsson/laws-of-ux` (1.0.0, commit `b0dca63`), committed because cloud
+  sessions do not load plugin marketplaces from `settings.json`. Change it
+  there and copy it again, don't edit it here.
+  `skills/web-design-guidelines/` (`/web-design-guidelines <files>`) checks UI
+  code against Vercel's Web Interface Guidelines and lists findings by line.
+  Vendored from `vercel-labs/agent-skills`, pinned in `skills-lock.json`;
+  to refresh it, add it again with `npx skills add vercel-labs/agent-skills`
+  (`--skill web-design-guidelines --agent claude-code --copy`), don't edit
+  it by hand. Where its rules differ from the spec or DESIGN.md (Title Case
+  headings, page zoom), the spec and DESIGN.md win.
+  `skills/elegant-redo/` (`/elegant-redo`) is the household's own: it scraps a
+  mediocre fix and builds the elegant one. So is `skills/plain-language/`
+  (`/plain-language`): plain language writing (ISO 24495-1:2023). And
+  `skills/context-audit/` (`/context-audit`): turns agent-facing text into
+  checks and measures what the rest is worth.
 - `.mcp.json`: the Supabase (read-only, this project) and Vercel MCP servers
   for Claude Code; sign in with `/mcp`. Holds no secrets.
 - `supabase/`: migrations, email templates, local config and SQL tests; see
@@ -493,17 +803,24 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   A table with personal data also goes into `public.export_my_data()` (the
   member's data download, spec 10).
 - Paraglide loads its plugins from cdn.jsdelivr.net at build time.
+- Date and time fields have no native look (`appearance: none` in `src/app.css`):
+  iPhone sizes its own ones without padding and border, so they leave the card,
+  and Chromium does not show it.
 
 ## Spec conventions
 
-- The spec is v1.0 and ready to build. Markers: **✅ Decided** (agreed with
+- The spec describes v1. Markers: **✅ Decided** (agreed with
   the household), **🟡 Default** (chosen so building can start; may change),
   **⏭️ Later** (not in v1). Do not build ⏭️ items unless asked.
 - Section 12 lists every question raised and its outcome; keep its numbering
   stable. When a default is confirmed or changed, update the inline text and
-  section 12, and add a row to the decisions log in section 13.
+  section 12, and add the decision as a new file in `docs/decisions/`
+  (`docs/decisions/README.md` has the form). Never add rows to the table in
+  section 13.
 - Keep the spec in English. The app UI is Swedish (default) and English.
-- Bump the status/version line at the top of the spec on meaningful changes.
+- The spec has no version number and no list of changes. Leave its status line
+  alone, and change only the sections your work is about: a line that every
+  pull request edits makes them all conflict.
 - Milestones are in section 11; build in that order unless told otherwise.
 
 ## Rules that come from the spec
@@ -545,7 +862,7 @@ before any write to production (data, schema, env vars, deploys).
   push alerts (`alert` rows) and reminders (`reminder` rows). It answers 502
   only when every source failed; its JSON answer (`results`, `alerts`,
   `reminders`) lands in `net._http_response`. Every stage after the fetch (travel
-  times, condition ratings, alerts, reminders, queue reminders, vacancy pages, status notices, pruning, removed photos, AI
+  times, condition ratings, alerts, reminders, listing changes, queue reminders, vacancy pages, status notices, pruning, removed photos, AI
   summaries, what is around homes) also leaves a `job_run` row with its counts and errors
   (`recordStage()` in `src/lib/server/job-runs.ts`, issue #118), shown on
   Admin > Översikt.
@@ -683,7 +1000,7 @@ repair`) rather than by editing the database. Name a new migration by the
 - Write commit messages and code comments in English.
 
 <!-- prettier-ignore-start -->
-<!-- nightjar:begin release=0.10.9 hash=f6e7a57d84b5 -->
+<!-- nightjar:begin release=0.10.11 hash=f6e7a57d84b5 -->
 ## Nightjar
 
 [Nightjar](https://github.com/nonameolsson/nightjar) builds this repo's work with nobody at the keyboard: it reads Tickets from GitHub Issues and has a Coding agent build each one. When you file work, file it so Nightjar can build it.

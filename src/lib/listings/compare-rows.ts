@@ -7,6 +7,8 @@ import {
 } from '#lib/costs.ts';
 import type { AreaCenter } from '#lib/area.ts';
 import { bestColumns } from '#lib/listings/compare.ts';
+import { signLabel } from '#lib/listings/warning-labels.ts';
+import type { SignKind } from '#lib/listings/warning-signs.ts';
 import {
 	formatNumber,
 	formatShortDate,
@@ -64,13 +66,18 @@ export type CompareGroupKey = 'score' | 'costs' | 'home' | 'place' | 'dates' | '
 
 /** One home with everything the rows need. */
 export type CompareListing = Omit<ScoringListing, 'sources' | 'commute'> &
-	Pick<Listing, 'id' | 'type' | 'area' | 'size_m2' | 'closes_at'> & {
-		sources: Pick<ListingSource, 'posted_at'>[];
+	Pick<Listing, 'id' | 'type' | 'area' | 'size_m2' | 'closes_at' | 'contract_type'> & {
+		sources: Pick<ListingSource, 'source' | 'posted_at'>[];
 		included: Included;
 		deposit: Deposit | null;
 		status: ListingStatusName;
 		viewingAt: string | null;
+		/** For an offered home: its last day to answer, and what saying no costs. */
+		answerBy?: string | null;
+		refusal?: string | null;
 		ratings: ListingRatings;
+		/** Its warning signs (spec 7.9): the open ones, the household's flag, and whether the ad was read for any. */
+		warnings: { signs: SignKind[]; flagged: boolean; looked: boolean };
 	};
 
 /** A member the homes are scored for: the reader first, then the other. */
@@ -128,6 +135,33 @@ function numbers(
 		unit,
 		values: values.map((n) => (typeof n === 'number' ? format(n) : null)),
 		best: [...bestColumns(values, better)]
+	};
+}
+
+/**
+ * A row of costs where some are "at least": part of them is unknown. Such a
+ * cost is never the best one, since what is missing could make it the dearest.
+ */
+function costs(
+	key: string,
+	label: string,
+	values: ({ total: number; open: boolean } | null)[],
+	unit: string
+): CompareRow {
+	const row = numbers(
+		key,
+		label,
+		values.map((cost) => cost?.total),
+		kronor,
+		'low',
+		unit
+	);
+	return {
+		...row,
+		values: values.map((cost, i) =>
+			cost?.open ? m.compare_at_least({ amount: kronor(cost.total) }) : row.values[i]
+		),
+		best: row.best.filter((i) => !values[i]?.open)
 	};
 }
 
@@ -197,8 +231,7 @@ export function compareRows(
 	input: CompareInput,
 	scores: ScoredListing[][] = compareScores(input)
 ): CompareRow[] {
-	const { listings, members, travel, costs, timeZone, now } = input;
-	const cost = listings.map((listing) => monthlyCost(listing, costs));
+	const { listings, members, travel, costs: settings, timeZone, now } = input;
 	const date = (value: string | null) => (value ? formatShortDate(value, timeZone, now) : null);
 	const plain = (key: string, label: string, values: (string | null)[]): CompareRow => ({
 		key,
@@ -222,7 +255,26 @@ export function compareRows(
 			: null
 	);
 
+	// A warning stands beside the scores, so homes are never weighed without it.
+	const warnings = listings.map(({ warnings: { signs, flagged, looked } }) => {
+		const found = [...new Set(signs)].map((kind) => signLabel[kind]());
+		if (flagged) found.unshift(m.warning_flagged());
+		if (found.length === 0) return looked ? m.compare_no_warnings() : null;
+		return found.map((name, i) => (i > 0 ? name.toLocaleLowerCase() : name)).join(', ');
+	});
+	const anyWarning = listings.some(
+		({ warnings: { signs, flagged } }) => flagged || signs.length > 0
+	);
+
 	return [
+		...(anyWarning
+			? [
+					{
+						...words('warnings', m.warning_title(), warnings),
+						missing: m.compare_warnings_unread()
+					}
+				]
+			: []),
 		...members.map((member, i) =>
 			numbers(
 				i === 0 ? 'score' : 'score_other',
@@ -243,30 +295,22 @@ export function compareRows(
 			),
 			remarks: scores[0].map((scored) => (scored.overBudget ? m.compare_over_limit() : null))
 		},
-		{
-			...numbers(
-				'cost',
-				m.cost_title(),
-				cost.map((c) => c?.total),
-				kronor,
-				'low',
-				m.unit_sek_month()
-			),
-			// "at least" when part of the cost is unknown.
-			values: cost.map((c) =>
-				c
-					? c.incomplete
-						? m.compare_at_least({ amount: kronor(c.total) })
-						: kronor(c.total)
-					: null
-			)
-		},
-		numbers(
+		costs(
+			'cost',
+			m.cost_title(),
+			listings.map((listing) => {
+				const cost = monthlyCost(listing, settings);
+				return cost && { total: cost.total, open: cost.incomplete };
+			}),
+			m.unit_sek_month()
+		),
+		costs(
 			'move_in_cost',
 			m.move_in_title(),
-			listings.map((l) => moveInCost(l, costs)?.total),
-			kronor,
-			'low',
+			listings.map((listing) => {
+				const cost = moveInCost(listing, settings);
+				return cost && { total: cost.total, open: cost.incomplete };
+			}),
 			m.compare_unit_sek()
 		),
 		numbers(
@@ -373,11 +417,27 @@ export function compareRows(
 				listings.map((l) => (l.viewingAt ? formatShortDateTime(l.viewingAt, timeZone, now) : null))
 			),
 			missing: m.compare_no_viewing()
-		}
+		},
+		// Only beside an offer: between two, saying yes to one is saying no to the other.
+		...(listings.some((l) => l.status === 'offered')
+			? [
+					plain(
+						'answer_by',
+						m.compare_answer_by(),
+						listings.map((l) => date(l.answerBy ?? null))
+					),
+					words(
+						'refusal',
+						m.compare_refusal(),
+						listings.map((l) => l.refusal ?? null)
+					)
+				]
+			: [])
 	];
 }
 
 const GROUP_OF: Record<string, CompareGroupKey> = {
+	warnings: 'score',
 	rent: 'costs',
 	cost: 'costs',
 	move_in_cost: 'costs',
@@ -393,7 +453,9 @@ const GROUP_OF: Record<string, CompareGroupKey> = {
 	rating_agree: 'rating',
 	rating_differ: 'rating',
 	status: 'status',
-	viewing: 'status'
+	viewing: 'status',
+	answer_by: 'status',
+	refusal: 'status'
 };
 
 function groupOf(key: string): CompareGroupKey {

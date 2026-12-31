@@ -6,6 +6,8 @@ const NOW = new Date('2027-01-14T09:00:00Z');
 
 const listing = (overrides: Partial<NoticeListing> = {}): NoticeListing => ({
 	address: 'Testgatan 1',
+	rent_sek: null,
+	available_from: null,
 	closes_at: null,
 	removed_at: null,
 	listing_status: [],
@@ -13,7 +15,12 @@ const listing = (overrides: Partial<NoticeListing> = {}): NoticeListing => ({
 	...overrides
 });
 
-const saved = { status: 'saved' as const, viewing_at: null, changed_at: '2027-01-10T08:00:00Z' };
+const saved = {
+	status: 'saved' as const,
+	viewing_at: null,
+	answer_by: null,
+	changed_at: '2027-01-10T08:00:00Z'
+};
 
 const notice = (overrides: Partial<ListedNotice> = {}): ListedNotice => ({
 	id: 'n1',
@@ -26,6 +33,7 @@ const notice = (overrides: Partial<ListedNotice> = {}): ListedNotice => ({
 	read_at: null,
 	opened_at: null,
 	listing: listing(),
+	change: null,
 	...overrides
 });
 
@@ -36,6 +44,36 @@ const deadline = (closes_at: string, more: Partial<NoticeListing> = {}) => ({
 	kind: 'deadline' as const,
 	title: 'Sista ansökningsdag i morgon',
 	listing: listing({ closes_at, listing_status: [saved], ...more })
+});
+
+describe('a change at the source', () => {
+	const moved = (more: Partial<NoticeListing> = {}, now = NOW) =>
+		view(
+			{
+				kind: 'listing_change',
+				change: { field: 'closes_at', new_value: '2027-01-15' },
+				listing: listing({ closes_at: '2027-01-15', listing_status: [saved], ...more })
+			},
+			now
+		).over;
+
+	it('is over once the last day has passed, moved again or needs no answer', () => {
+		expect(moved()).toBe(false);
+		expect(moved({}, new Date('2027-01-16T09:00:00Z'))).toBe(true);
+		expect(moved({ closes_at: '2027-01-20' })).toBe(true);
+		expect(moved({ listing_status: [{ ...saved, status: 'applied' }] })).toBe(true);
+	});
+
+	it('is over when the rent has changed again', () => {
+		const rent = (rent_sek: number) =>
+			view({
+				kind: 'listing_change',
+				change: { field: 'rent_sek', new_value: '9200' },
+				listing: listing({ rent_sek, listing_status: [saved] })
+			}).over;
+		expect(rent(9200)).toBe(false);
+		expect(rent(8900)).toBe(true);
+	});
 });
 
 describe('noticeView', () => {
@@ -65,6 +103,7 @@ describe('noticeView', () => {
 		const booked = (viewing_at: string, changed_at: string) => ({
 			status: 'viewing_booked' as const,
 			viewing_at,
+			answer_by: null,
 			changed_at
 		});
 		const history = [
@@ -139,5 +178,36 @@ describe('splitSoon', () => {
 			['a', false],
 			['d', true]
 		]);
+	});
+});
+
+describe('a reminder to answer an offer', () => {
+	const offered = (answer_by: string | null, changed_at = '2027-01-12T08:00:00Z') => ({
+		status: 'offered' as const,
+		viewing_at: null,
+		answer_by,
+		changed_at
+	});
+	const reminder = (history: NoticeListing['listing_status']) => ({
+		kind: 'answer' as const,
+		title: 'Svara på erbjudandet senast i morgon',
+		listing: listing({ listing_status: history })
+	});
+
+	it('counts the days from now, and follows a moved day', () => {
+		expect(view(reminder([offered('2027-01-14')]))).toMatchObject({
+			title: 'Svara på erbjudandet senast i dag',
+			over: false
+		});
+		const moved = [offered('2027-01-15', '2027-01-13T08:00:00Z'), offered('2027-01-14')];
+		expect(view(reminder(moved)).title).toBe('Svara på erbjudandet senast i morgon');
+	});
+
+	it('is over once answered, the day is taken away or it has passed', () => {
+		const signed = { ...offered(null, '2027-01-13T08:00:00Z'), status: 'signed' as const };
+		expect(view(reminder([signed, offered('2027-01-14')])).over).toBe(true);
+		const cleared = offered(null, '2027-01-13T08:00:00Z');
+		expect(view(reminder([cleared, offered('2027-01-14')])).over).toBe(true);
+		expect(view(reminder([offered('2027-01-13')])).over).toBe(true);
 	});
 });

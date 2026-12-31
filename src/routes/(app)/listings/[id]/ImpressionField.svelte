@@ -178,6 +178,8 @@
 		dictation.finish();
 		const before = { text, note };
 		if (note === null) input.formData.set('body', text);
+		// The other member is not shown its words before they have rated (spec 7.15).
+		input.formData.set('source', 'impression');
 		const body = parseNoteForm(input.formData);
 		if (!body) {
 			problem = errorText('empty');
@@ -276,7 +278,6 @@
 					{dictation}
 					helpId="impression-help"
 					disabled={reading}
-					lead={!text.trim()}
 					{field}
 					privacyId={aiAvailable ? 'impression-privacy' : undefined}
 				/>
@@ -287,7 +288,7 @@
 					</p>
 					<button
 						type="submit"
-						class:secondary={!text.trim() || dictation.listening}
+						class="secondary"
 						disabled={!ready}
 						aria-disabled={reading || undefined}
 					>

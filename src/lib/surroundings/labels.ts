@@ -2,7 +2,11 @@ import { formatNumber } from '#lib/listings/labels.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Facing, SunMonth } from '#lib/sun.ts';
 import {
+	highlights,
+	loud,
+	NOISE_RADIUS_M,
 	roundDistance,
+	type AreaProfile,
 	type CloseByKind,
 	type Nearest,
 	type NoiseKind
@@ -61,6 +65,26 @@ export function highlightTexts(places: readonly Nearest[]): string[] {
 		const label = kindLabel[kind]();
 		return `${i === 0 ? label : label.toLowerCase()} ${distanceText(metres)}`;
 	});
+}
+
+/**
+ * About the area in one line: what could decide it, or that nothing noisy is
+ * near. Null is map data that could not be had. `alerted`: the row around it
+ * already names the loud ones in red, so this line starts with the rest.
+ */
+export function areaAnswer(area: AreaProfile | null, alerted = false): string {
+	if (!area) return m.area_unavailable();
+	const said = alerted ? loud(area) : [];
+	const rest = highlights(area).filter((place) => !said.includes(place));
+	const texts = highlightTexts(rest.length > 0 ? rest : highlights(area));
+	return texts.length > 0
+		? texts.join(' · ')
+		: m.area_noise_none({ distance: distanceText(NOISE_RADIUS_M) });
+}
+
+/** What may be heard, for the row about the place; null when nothing is close. */
+export function noiseAlert(area: AreaProfile | null): string | null {
+	return (area && highlightTexts(loud(area)).join(' · ')) || null;
 }
 
 /** "8 h 45 min", "9 h" or "45 min". */

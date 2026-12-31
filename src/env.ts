@@ -51,7 +51,7 @@ export const variables = defineEnvVars({
 	GITHUB_ISSUES_TOKEN: {
 		schema: optional,
 		description:
-			'A fine-grained GitHub token with Issues read and write on this repository. When set, adding a landlord the app cannot fetch yet opens a GitHub issue that asks Claude to build its adapter. Leave empty to turn that off.'
+			'A fine-grained GitHub token with Issues read and write on this repository. When set, adding a landlord the app cannot fetch yet opens a GitHub issue that Nightjar builds its adapter from. Leave empty to turn that off.'
 	},
 	ORS_API_KEY: {
 		schema: optional,
@@ -61,7 +61,7 @@ export const variables = defineEnvVars({
 	OVERPASS_URL: {
 		schema: optional,
 		description:
-			"The Overpass server that OpenStreetMap data is read from (default places, and what is around each home). Leave empty for the public servers (overpass.private.coffee, then overpass-api.de); set another server's /api/interpreter address if the app outgrows it."
+			"The Overpass server that OpenStreetMap data is read from (default places, and what is around each home). Leave empty for the public servers (overpass.private.coffee, then ovp.dresel.systems, then overpass-api.de); set another server's /api/interpreter address if the app outgrows it."
 	},
 	RESROBOT_API_KEY: {
 		schema: optional,

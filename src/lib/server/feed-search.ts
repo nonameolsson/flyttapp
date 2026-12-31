@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { LanguageModel } from 'ai';
 import {
 	fromModel,
+	guessWords,
 	listingSearchText,
 	MAX_SEARCH_CHARS,
 	ruleQuery,
@@ -67,23 +68,46 @@ export async function interpretSearch(options: {
  * The household's listings whose text has every word, read as the member
  * (RLS), so a search's words filter the feed without loading it again. It
  * reads the same newest listings the feed shows (FEED_LISTING_LIMIT), so a
- * word never matches a listing the feed lacks. Null when they could not be
- * read; the words then filter nothing.
+ * word never matches a listing the feed lacks. A word with one wrong letter is
+ * read as the street or place it is close to, and `guessed` says so. `ids` is
+ * null when the listings could not be read; the words then filter nothing.
  */
 export async function matchWords(
 	supabase: SupabaseClient<Database>,
 	words: readonly string[]
-): Promise<string[] | null> {
-	if (words.length === 0) return [];
-	const { data, error } = await supabase
-		.from('listing')
-		.select('id, title, description, address, area, listing_summary (summary_sv, summary_en)')
-		.is('removed_at', null)
-		.order('first_seen_at', { ascending: false })
-		.limit(FEED_LISTING_LIMIT);
-	if (error) {
-		console.error('Matching search words failed', error.message);
-		return null;
+): Promise<{
+	ids: string[] | null;
+	words: string[];
+	guessed: { from: string; to: string }[];
+}> {
+	if (words.length === 0) return { ids: [], words: [], guessed: [] };
+	const listings = () =>
+		supabase
+			.from('listing')
+			.select(
+				`id, title, description, address, area, listing_summary (summary_sv, summary_en),
+				listing_status (status)`
+			)
+			.order('first_seen_at', { ascending: false })
+			.limit(FEED_LISTING_LIMIT);
+	const [live, removed] = await Promise.all([
+		listings().is('removed_at', null),
+		// The saved view also has followed homes whose ad is gone.
+		listings().not('removed_at', 'is', null).not('listing_status', 'is', null)
+	]);
+	if (live.error) {
+		console.error('Matching search words failed', live.error.message);
+		return { ids: null, words: [...words], guessed: [] };
 	}
-	return data.filter((row) => wordsMatch(listingSearchText(row), words)).map((row) => row.id);
+	const data = [...live.data, ...(removed.data ?? [])];
+	const texts = data.map(listingSearchText);
+	const read = guessWords(
+		words,
+		texts,
+		data.flatMap((row) => [row.address, row.area])
+	);
+	return {
+		ids: data.filter((_, i) => wordsMatch(texts[i], read.words)).map((row) => row.id),
+		...read
+	};
 }

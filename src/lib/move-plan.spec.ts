@@ -165,7 +165,7 @@ describe('initialTasks', () => {
 			{ kind: 'notice', assignee_id: A, home_of: A, notice_months: 3, due_on: '2027-01-31' },
 			{ kind: 'notice', assignee_id: B, home_of: B, notice_months: 1, due_on: '2027-03-31' }
 		]);
-		expect(tasks).toHaveLength(8 + 3 * 2);
+		expect(tasks).toHaveLength(9 + 3 * 2);
 	});
 
 	it('leaves the old home out when nobody rents', () => {
@@ -176,6 +176,14 @@ describe('initialTasks', () => {
 		expect(kinds).not.toContain('notice');
 		expect(kinds).not.toContain('keys');
 		expect(kinds[0]).toBe('contract');
+	});
+
+	it('has the furniture plan printed a week before, only when there is one', () => {
+		const input = { moveIn: '2027-05-01', contractOn: null, homes: [] };
+		const printing = (furnishing: boolean) =>
+			initialTasks(input, TODAY, { furnishing }).filter((t) => t.kind === 'furnishing');
+		expect(printing(true)).toMatchObject([{ due_on: '2027-04-24', assignee_id: null }]);
+		expect(printing(false)).toEqual([]);
 	});
 });
 

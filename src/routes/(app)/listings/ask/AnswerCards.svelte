@@ -50,7 +50,6 @@
 					timeZone={CARD_TIME_ZONE}
 					{now}
 					alertThreshold={100}
-					incomeMultiple={0}
 					compact
 					readOnly
 				/>

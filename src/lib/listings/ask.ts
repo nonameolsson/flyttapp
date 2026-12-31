@@ -45,6 +45,8 @@ export type AskListing = {
 	removed_at: string | null;
 	status: ListingStatusName;
 	viewing_at: string | null;
+	/** The last day to answer the offer (YYYY-MM-DD). */
+	answer_by: string | null;
 	hidden: boolean;
 	/** The member's own score, 0 to 100 (spec 6), or null when it could not be computed. */
 	score: number | null;
@@ -282,6 +284,7 @@ export function listingBrief(listing: AskListing, timeZone: string) {
 		last_application_day: listing.closes_at?.slice(0, 10) ?? null,
 		status: listing.status,
 		viewing: listing.viewing_at ? localTime(listing.viewing_at, timeZone) : null,
+		answer_by: listing.answer_by,
 		not_interested: listing.hidden,
 		no_longer_advertised: listing.removed_at !== null,
 		score: listing.score,

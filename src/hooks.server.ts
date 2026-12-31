@@ -5,9 +5,13 @@ import { building } from '$app/env';
 import { getTextDirection } from '#lib/paraglide/runtime.js';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { isPublicPath } from '#lib/auth.ts';
+import { startupLinks } from '#lib/install/startup-images.ts';
+import { PRINT_COOKIE, printCookie } from '#lib/plan-print.ts';
 import { rememberReturnPath } from '#lib/server/return-path.ts';
 import { createUserClient } from '#lib/server/supabase.ts';
 import { SHELL_COLORS, THEME_COOKIE, themeOrDefault } from '#lib/theme/theme.ts';
+
+const STARTUP_LINKS = startupLinks();
 
 const handleParaglide: Handle = ({ event, resolve }) =>
 	paraglideMiddleware(event.request, ({ request, locale }) => {
@@ -23,6 +27,7 @@ const handleParaglide: Handle = ({ event, resolve }) =>
 						.replace('%theme%', theme)
 						.replace('%theme.light%', SHELL_COLORS[theme].light)
 						.replace('%theme.dark%', SHELL_COLORS[theme].dark)
+						.replace('%startup.images%', STARTUP_LINKS)
 			}
 		);
 	});
@@ -43,12 +48,30 @@ const handleSupabase: Handle = async ({ event, resolve }) => {
 
 const handleAuthGuard: Handle = async ({ event, resolve }) => {
 	if (!event.locals.user && !isPublicPath(event.url.pathname)) {
+		// A download would save the sign-in page as the file: the page is told instead.
+		if (event.route.id === '/(app)/listings/[id]/furniture/print.pdf') {
+			const said = printCookie(event.url.searchParams.get('ask'), 'signed_out');
+			return new Response(null, {
+				status: 401,
+				headers: said
+					? {
+							'set-cookie': event.cookies.serialize(PRINT_COOKIE, said, {
+								path: '/',
+								httpOnly: false,
+								maxAge: 60
+							})
+						}
+					: {}
+			});
+		}
 		// Something shared to the app, or a home a link leads to, is still there
 		// after signing in (spec 5, 7.3). Pages fetched ahead are not asked for.
 		if (event.request.method === 'GET' && !event.isDataRequest) {
 			rememberReturnPath(event.cookies, event.url);
 		}
-		redirect(303, '/login');
+		// Someone new meets the public page (spec 7.22). A member whose session ran
+		// out while the app was open asks for data, and signs in again.
+		redirect(303, event.url.pathname === '/' && !event.isDataRequest ? '/welcome' : '/login');
 	}
 	if (event.locals.user && event.url.pathname === '/login') {
 		redirect(303, '/');

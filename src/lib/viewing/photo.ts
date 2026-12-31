@@ -85,7 +85,8 @@ type Drawable = ImageBitmap | HTMLImageElement | HTMLCanvasElement;
 async function redraw(
 	canvas: HTMLCanvasElement,
 	image: Drawable,
-	longest: number
+	longest: number,
+	most = MAX_PHOTO_BYTES
 ): Promise<Blob | null> {
 	const size =
 		image instanceof HTMLImageElement
@@ -94,19 +95,28 @@ async function redraw(
 	Object.assign(canvas, size);
 	const context = canvas.getContext('2d');
 	if (!context) return null;
+	// A see-through picture would turn black as a JPEG.
+	context.fillStyle = 'white';
+	context.fillRect(0, 0, size.width, size.height);
 	context.imageSmoothingQuality = 'high';
 	context.drawImage(image, 0, 0, size.width, size.height);
 	for (const quality of QUALITIES) {
 		const file = await new Promise<Blob | null>((done) =>
 			canvas.toBlob(done, 'image/jpeg', quality)
 		);
-		if (file && file.size <= MAX_PHOTO_BYTES) return file;
+		if (file && file.size <= most) return file;
 	}
 	return null;
 }
 
-/** The photo as two JPEGs, or null when the browser cannot read the file. */
-export async function shrinkPhoto(file: Blob): Promise<PhotoFiles | null> {
+/**
+ * The photo as two JPEGs, or null when the browser cannot read the file. The
+ * small one is made for the grid unless its longest side and bytes are given.
+ */
+export async function shrinkPhoto(
+	file: Blob,
+	{ side = SMALL_SIDE, bytes = MAX_PHOTO_BYTES } = {}
+): Promise<PhotoFiles | null> {
 	const canvas = document.createElement('canvas');
 	const smallCanvas = document.createElement('canvas');
 	try {
@@ -114,7 +124,7 @@ export async function shrinkPhoto(file: Blob): Promise<PhotoFiles | null> {
 		const photo = await redraw(canvas, image, LONGEST_SIDE);
 		if (!(image instanceof HTMLImageElement)) image.close();
 		// From the redrawn one: the camera's own is slow to draw twice.
-		const small = photo && (await redraw(smallCanvas, canvas, SMALL_SIDE));
+		const small = photo && (await redraw(smallCanvas, canvas, side, bytes));
 		return photo && small ? { photo, small } : null;
 	} catch {
 		return null;

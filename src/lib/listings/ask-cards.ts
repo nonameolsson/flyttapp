@@ -109,11 +109,14 @@ export function cardItem(brief: ListingBrief): FeedItem | null {
 			area: brief.area,
 			lat: null,
 			lng: null,
+			position_looked_up: false,
 			type: brief.type,
 			rooms: brief.rooms,
 			size_m2: brief.size_m2,
 			rent_sek: brief.rent_sek,
 			available_from: brief.available_from,
+			available_to: null,
+			closes_at: null,
 			first_seen_at: '',
 			balcony: brief.balcony,
 			garden: brief.garden,
@@ -123,6 +126,7 @@ export function cardItem(brief: ListingBrief): FeedItem | null {
 			image: null,
 			status: brief.status,
 			viewingAt: brief.viewing ? `${brief.viewing.replace(' ', 'T')}:00Z` : null,
+			answerBy: brief.answer_by,
 			notInterested: brief.not_interested
 		},
 		result: {
@@ -137,7 +141,6 @@ export function cardItem(brief: ListingBrief): FeedItem | null {
 		hidden: null,
 		verdict: null,
 		cost: null,
-		check: null,
 		isNew: false
 	};
 }

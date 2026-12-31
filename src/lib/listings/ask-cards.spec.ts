@@ -31,6 +31,7 @@ function brief(n: number, fields: Partial<ListingBrief> = {}): ListingBrief {
 		last_application_day: null,
 		status: 'new',
 		viewing: null,
+		answer_by: null,
 		not_interested: false,
 		no_longer_advertised: false,
 		score: 50,

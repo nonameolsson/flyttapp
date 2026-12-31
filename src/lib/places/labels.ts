@@ -31,6 +31,18 @@ export function travelText(minutes: number | null | undefined): string {
 	return rest === 0 ? m.travel_whole_hours({ hours }) : m.travel_hours({ hours, minutes: rest });
 }
 
+const byMode: Record<TravelMode, (inputs: { time: string }) => string> = {
+	walking: (inputs) => m.travel_by_walking(inputs),
+	cycling: (inputs) => m.travel_by_cycling(inputs),
+	driving: (inputs) => m.travel_by_driving(inputs),
+	transit: (inputs) => m.travel_by_transit(inputs)
+};
+
+/** "5 min by bike"; '' while the time is not known, or when there is no way there. */
+export function travelBy(minutes: number | null | undefined, mode: TravelMode): string {
+	return typeof minutes === 'number' ? byMode[mode]({ time: travelText(minutes) }) : '';
+}
+
 /**
  * An own place's bus and train time in words: "48 min, 1 change · 2 trips
  * arrive 06:30–08:30". In a small town the number of trips says more than

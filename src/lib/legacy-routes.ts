@@ -8,8 +8,8 @@ const MOVED: Record<string, string> = {
 	'': '/settings/household',
 	areas: '/search/areas',
 	landlords: '/search/landlords',
-	costs: '/finances/costs',
-	messages: '/finances/templates',
+	costs: '/finances',
+	messages: '/finances/summary#templates',
 	towns: '/search/towns'
 };
 

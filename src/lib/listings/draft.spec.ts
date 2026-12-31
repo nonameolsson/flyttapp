@@ -38,6 +38,17 @@ describe('parseDraftForm', () => {
 		expect(parsed).toEqual({ ok: true, value: { message: 'Hej!', language: 'sv', fields: [] } });
 	});
 
+	it('never asks for the contact details, even when a form names them', () => {
+		const parsed = parseDraftForm(
+			form([
+				['body', 'Hej!'],
+				['f', 'contact'],
+				['f', 'move_in']
+			])
+		);
+		expect(parsed.ok && parsed.value.fields).toEqual(['move_in']);
+	});
+
 	it('refuses an empty or too long message, or one with a personal identity number', () => {
 		expect(parseDraftForm(form([['body', '  ']]))).toEqual({ ok: false, problem: 'empty' });
 		expect(parseDraftForm(form([['body', 'x'.repeat(MESSAGE_MAX + 1)]]))).toEqual({

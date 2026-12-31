@@ -28,6 +28,8 @@ const preferences = {
 	rooms_min: 2,
 	rooms_max: 4,
 	target_move_in: null,
+	second_hand: 'yes',
+	second_hand_min_months: 12,
 	alert_threshold: 70,
 	quiet_hours_start: '22:00:00',
 	quiet_hours_end: '07:00:00',
@@ -54,6 +56,8 @@ function listing(overrides: Partial<PendingListing> = {}): PendingListing {
 		build_year: null,
 		renovation_year: null,
 		available_from: null,
+		available_to: null,
+		contract_type: 'unknown',
 		first_seen_at: NOW.toISOString(),
 		sources: [],
 		...overrides
@@ -88,6 +92,15 @@ describe('isQuietTime', () => {
 });
 
 describe('chooseAlerts', () => {
+	it('never alerts about a second-hand home the member ruled out', () => {
+		const listings = [listing({ contract_type: 'second_hand' })];
+		const threshold = { ...preferences, alert_threshold: 0 };
+		const choose = (second_hand: 'yes' | 'no') =>
+			chooseAlerts({ preferences: { ...threshold, second_hand }, listings }, [], NOW);
+		expect(choose('yes')).toHaveLength(1);
+		expect(choose('no')).toHaveLength(0);
+	});
+
 	it('alerts listings at or above the threshold, best first', () => {
 		const good = listing({ id: 'good' });
 		const better = listing({ id: 'better', garden: true });
@@ -150,6 +163,33 @@ describe('alertPayloads', () => {
 			alertPayloads([alert('x', 75, { rent_sek: null, rooms: 3, ...overrides })], 'sv')[0].body;
 		expect(body({ address: 'Testgatan 1' })).toBe('Testgatan 1, Simrishamn · 3 rum');
 		expect(body({ address: 'Testgatan 1, SIMRISHAMN' })).toBe('Testgatan 1, SIMRISHAMN · 3 rum');
+	});
+
+	it('says first that a home has warning signs or a flag (spec 7.9)', () => {
+		const ad = {
+			description: 'Betala depositionen innan visning.',
+			sources: [{ source: 'facebook' as const, posted_at: null }]
+		};
+		const body = (overrides: Partial<PendingListing>) =>
+			alertPayloads([alert('x', 75, { rent_sek: null, rooms: null, ...overrides })], 'sv')[0].body;
+		expect(body(ad)).toBe('Varningstecken: betalning före visning. Testgatan 1, Simrishamn');
+		const key = 'pay_before_viewing:betala depositionen innan visning';
+		expect(body({ ...ad, scam_flags: [{ sign: key }] })).toBe('Testgatan 1, Simrishamn');
+		expect(body({ scam_flags: [{ sign: null }] })).toBe(
+			'Varningstecken: flaggad av er. Testgatan 1, Simrishamn'
+		);
+		expect(body({ ...ad, sources: [{ source: 'boio', posted_at: null }] })).toBe(
+			'Testgatan 1, Simrishamn'
+		);
+	});
+
+	it('counts the warned homes in a summary', () => {
+		const alerts = ['a', 'b', 'c', 'd'].map((id) =>
+			alert(id, 80, { scam_flags: id === 'a' ? [{ sign: null }] : [] })
+		);
+		expect(alertPayloads(alerts, 'sv')[0].body).toBe(
+			'1 med varningstecken. Bäst: 80/100. Öppna Flyttapp för att se dem.'
+		);
 	});
 
 	it('leaves out what the listing does not state', () => {

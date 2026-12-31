@@ -33,6 +33,8 @@ const preferences = {
 	rooms_min: 2,
 	rooms_max: 4,
 	target_move_in: null,
+	second_hand: 'yes',
+	second_hand_min_months: 12,
 	alert_threshold: 70,
 	quiet_hours_start: '22:00:00',
 	quiet_hours_end: '07:00:00',
@@ -68,6 +70,8 @@ function recipient(): PendingAlertRecipient {
 				build_year: null,
 				renovation_year: null,
 				available_from: null,
+				available_to: null,
+				contract_type: 'unknown',
 				first_seen_at: DAY.toISOString(),
 				sources: []
 			}
@@ -163,6 +167,7 @@ describe('sendAlerts', () => {
 				user_id: 'user-a',
 				kind: 'alert',
 				listing_id: 'listing-1',
+				change_id: null,
 				title: send.mock.calls[0][1].title,
 				body: send.mock.calls[0][1].body,
 				url: '/listings/listing-1',

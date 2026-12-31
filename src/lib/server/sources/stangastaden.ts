@@ -1,5 +1,6 @@
 import {
 	SourceBusy,
+	MAX_PHOTOS,
 	USER_AGENT,
 	isoDate,
 	landlordKey,
@@ -38,7 +39,6 @@ const DETAIL_WIDGETS = ['objektintresse', 'objektkarta'];
 /** The size the site itself asks for; the image service answers 404 without one. */
 const IMAGE_SIZE = '&width=750&height=435';
 const MAX_NEW_PER_RUN = 10;
-const MAX_IMAGES = 3;
 
 /** One flat as the list widget describes it (the fields the adapter reads). */
 export type StangastadenObject = {
@@ -72,6 +72,8 @@ export type StangastadenRecord = {
 	postalCode: string | null;
 	town: string | null;
 	images: string[];
+	/** How many photos the list had when they were saved; missing before 2026-12-30. */
+	photos?: number;
 };
 
 type WidgetAnswer = {
@@ -147,7 +149,7 @@ const ENTITIES: Record<string, string> = {
 };
 
 /** Plain text from the free text's HTML, keeping paragraph breaks. */
-function plainText(html: string): string {
+export function plainText(html: string): string {
 	return html
 		.replace(/<\/?br\s*\/?>/gi, '\n')
 		.replace(/<\/(p|h\d|li|div)>/gi, '\n')
@@ -183,11 +185,14 @@ function typeText(value: string | null | undefined): string | null {
 
 /** The image addresses of a flat as the list answers them, sized so the service serves them. */
 export function imageUrls(object: StangastadenObject): string[] {
-	const urls = [object.bild?.url, ...(object.bilder ?? []).map((image) => image.url)]
+	// `bild` is the first of `bilder` again, under an address of its own.
+	const all = object.bilder?.length ? object.bilder : [object.bild];
+	const urls = all
+		.map((image) => image?.url)
 		.map((url) => str(url))
 		.filter((url): url is string => url !== null && url.startsWith('https://'));
 	return [...new Set(urls)]
-		.slice(0, MAX_IMAGES)
+		.slice(0, MAX_PHOTOS)
 		.map((url) => (url.includes('width=') ? url : `${url}${IMAGE_SIZE}`));
 }
 
@@ -298,8 +303,18 @@ export function createStangastaden({ pauseMs }: { pauseMs: number }): SourceAdap
 			for (const object of objects) {
 				const known = saved?.get(object.objektNr.trim());
 				if (isRecord(known)) {
-					// Fresh rent, dates and link from the list; the rest as first saved.
-					listings.push(mapStangastadenRecord({ ...known, object }));
+					// Fresh rent, dates and link from the list; the rest as first saved. The
+					// photos' addresses change every time, so new ones are taken only when
+					// their number has changed.
+					const images = imageUrls(object);
+					const changed = images.length > 0 && images.length !== known.photos;
+					listings.push(
+						mapStangastadenRecord({
+							...known,
+							object,
+							...(changed ? { images, photos: images.length } : {})
+						})
+					);
 					continue;
 				}
 				// New flats beyond this are read in later runs; leaving them out is
@@ -321,7 +336,8 @@ export function createStangastaden({ pauseMs }: { pauseMs: number }): SourceAdap
 					const detailAnswer = parseJsonp(await response.text());
 					if (detailAnswer) detail = parseStangastadenDetail(detailAnswer);
 				}
-				listings.push(mapStangastadenRecord({ object, ...detail, images: imageUrls(object) }));
+				const images = imageUrls(object);
+				listings.push(mapStangastadenRecord({ object, ...detail, images, photos: images.length }));
 			}
 			return listings;
 		}

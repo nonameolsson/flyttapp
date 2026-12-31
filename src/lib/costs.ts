@@ -1,5 +1,10 @@
 import { formText } from '#lib/form.ts';
-import type { Household, Listing, ListingType } from '#lib/supabase/database.types.ts';
+import type {
+	Household,
+	Listing,
+	ListingSource,
+	ListingType
+} from '#lib/supabase/database.types.ts';
 
 /**
  * What a home really costs each month (spec 7.2), and whether the household's
@@ -13,7 +18,7 @@ import type { Household, Listing, ListingType } from '#lib/supabase/database.typ
  * pattern for the type of home is assumed. Pure, so the feed and the listing
  * page compute it on read.
  *
- * Commute costs wait for places and travel distances (spec 7.8).
+ * Commuting is not part of the total.
  */
 
 export const COST_ITEMS = ['electricity', 'heating', 'water', 'internet'] as const;
@@ -28,24 +33,18 @@ export type CostSettings = {
 	waterMonth: number;
 	internetMonth: number;
 	otherMonth: number;
-	incomeMultiple: number;
 	/** Deposit in monthly rents when the listing does not say. */
 	depositMonths: number;
-	/** One-time estimates, SEK. */
-	movingHelp: number;
-	moveInOther: number;
 };
 
 export const DEFAULT_COSTS: CostSettings = {
-	electricityPerM2: 7,
+	// About 2,050 kWh a year in 60 m², electricity, tax and grid fee in Skåne (2026).
+	electricityPerM2: 10,
 	heatingPerM2: 10,
 	waterMonth: 200,
 	internetMonth: 350,
 	otherMonth: 0,
-	incomeMultiple: 3,
-	depositMonths: 0,
-	movingHelp: 5000,
-	moveInOther: 0
+	depositMonths: 0
 };
 
 type CostColumns = Pick<
@@ -55,10 +54,7 @@ type CostColumns = Pick<
 	| 'cost_water_month'
 	| 'cost_internet_month'
 	| 'cost_other_month'
-	| 'income_multiple'
 	| 'move_in_deposit_months'
-	| 'move_in_moving_help'
-	| 'move_in_other'
 >;
 
 function numberOr(value: unknown, fallback: number): number {
@@ -74,10 +70,7 @@ export function costSettings(household: Partial<CostColumns>): CostSettings {
 		waterMonth: numberOr(household.cost_water_month, DEFAULT_COSTS.waterMonth),
 		internetMonth: numberOr(household.cost_internet_month, DEFAULT_COSTS.internetMonth),
 		otherMonth: numberOr(household.cost_other_month, DEFAULT_COSTS.otherMonth),
-		incomeMultiple: numberOr(household.income_multiple, DEFAULT_COSTS.incomeMultiple),
-		depositMonths: numberOr(household.move_in_deposit_months, DEFAULT_COSTS.depositMonths),
-		movingHelp: numberOr(household.move_in_moving_help, DEFAULT_COSTS.movingHelp),
-		moveInOther: numberOr(household.move_in_other, DEFAULT_COSTS.moveInOther)
+		depositMonths: numberOr(household.move_in_deposit_months, DEFAULT_COSTS.depositMonths)
 	};
 }
 
@@ -356,13 +349,13 @@ export type MoveInBasis =
 	| 'stated'
 	/** The listing says there is no deposit. */
 	| 'none'
-	/** The household's usual number of rents, or one of its estimates. */
+	/** The household's usual number of rents. */
 	| 'estimate'
 	/** The listing does not say, and the household assumes none. */
 	| 'not_stated';
 
 export type MoveInLine = {
-	item: 'first_rent' | 'deposit' | 'moving_help' | 'other';
+	item: 'first_rent' | 'deposit';
 	amount: number;
 	basis: MoveInBasis;
 	/** For a deposit counted in rents. */
@@ -375,17 +368,23 @@ export type MoveInCost = {
 	total: number;
 	/** The part that comes back when moving out. */
 	refundable: number;
+	/**
+	 * The listing is silent on a deposit and one is likely enough to ask about,
+	 * so the total is only the least it can be.
+	 */
+	incomplete: boolean;
 };
 
-export type MoveInListing = Pick<Listing, 'rent_sek' | 'utilities_sek'> & {
+export type MoveInListing = Pick<Listing, 'rent_sek' | 'utilities_sek' | 'contract_type'> & {
+	sources: Pick<ListingSource, 'source'>[];
 	/** What the text says about a deposit; read ahead of time like `included`. */
 	deposit: Deposit | null;
 };
 
 /**
  * What moving into the home costs once (spec 7.5): the first month's rent
- * with the fees the listing states, the deposit, moving help and other
- * one-time costs. Null when the rent is unknown.
+ * with the fees the listing states, and the deposit. Null when the rent is
+ * unknown.
  */
 export function moveInCost(listing: MoveInListing, settings: CostSettings): MoveInCost | null {
 	const rent = listing.rent_sek;
@@ -410,44 +409,54 @@ export function moveInCost(listing: MoveInListing, settings: CostSettings): Move
 		lines.push({ item: 'deposit', amount: 0, basis: 'not_stated' });
 	}
 
-	if (settings.movingHelp > 0) {
-		lines.push({ item: 'moving_help', amount: settings.movingHelp, basis: 'estimate' });
-	}
-	if (settings.moveInOther > 0) {
-		lines.push({ item: 'other', amount: settings.moveInOther, basis: 'estimate' });
-	}
-
 	return {
 		lines,
 		total: lines.reduce((sum, line) => sum + line.amount, 0),
-		refundable: lines.find((line) => line.item === 'deposit')?.amount ?? 0
+		refundable: lines.find((line) => line.item === 'deposit')?.amount ?? 0,
+		// First-hand leases rarely ask for one, and Qasa normally takes none.
+		incomplete:
+			lines.some((line) => line.basis === 'not_stated') &&
+			listing.contract_type !== 'first_hand' &&
+			!listing.sources.some(({ source }) => source === 'qasa')
 	};
 }
 
-// --- Rent to income ---
+// --- Income beside the rent ---
 
-export type RentCheck = 'within' | 'close' | 'over';
-
-/** A rent up to this much over the limit counts as close. */
-const CLOSE_MARGIN = 0.1;
-
-/**
- * The highest rent the combined monthly income (before tax) meets under the
- * landlord's rule, or null without an income. Only this limit leaves the
- * server, never the income itself.
- */
-export function rentLimit(incomes: (number | null)[], multiple: number): number | null {
-	const known = incomes.filter((income): income is number => income !== null && income > 0);
-	if (known.length === 0 || multiple <= 0) return null;
-	return Math.floor(known.reduce((sum, income) => sum + income, 0) / multiple);
+/** The members' monthly incomes before tax together; null when none is filled in. */
+export function combinedIncome(incomes: (number | null)[]): number | null {
+	const sum = incomes.reduce<number>((total, income) => total + (income ?? 0), 0);
+	return sum > 0 ? sum : null;
 }
 
-/** Whether a rent is within the rule, close to it, or above it; null when either is unknown. */
-export function rentCheck(rent: number | null, limit: number | null): RentCheck | null {
-	if (rent === null || limit === null) return null;
-	if (rent <= limit) return 'within';
-	if (rent <= limit * (1 + CLOSE_MARGIN)) return 'close';
-	return 'over';
+/** Whether the combined income holds every member's, or could not be read at all. */
+export type IncomeState = 'known' | 'partial' | 'missing' | 'failed';
+
+/**
+ * What a page may say about the household's incomes, and whose is to be filled
+ * in: the reader's own first, else the other member's.
+ */
+export function incomeStanding(
+	money: { income: number | null; filledIn: string[] | null },
+	members: string[],
+	reader: string
+): { state: IncomeState; fillIn: string } {
+	const { income, filledIn } = money;
+	const lacking = members.filter((id) => !filledIn?.includes(id));
+	const fillIn = lacking.includes(reader) ? reader : (lacking[0] ?? reader);
+	if (filledIn === null) return { state: 'failed', fillIn };
+	if (income === null) return { state: 'missing', fillIn };
+	return { state: lacking.length > 0 ? 'partial' : 'known', fillIn };
+}
+
+/**
+ * How many times the rent the combined income is, to one decimal; null when
+ * either is unknown. A fact, not a verdict: landlords count differently (spec
+ * 7.5). Worked out on the server, so the income never leaves it.
+ */
+export function incomeRatio(income: number | null, rent: number | null): number | null {
+	if (income === null || rent === null || rent <= 0) return null;
+	return Math.round((income / rent) * 10) / 10;
 }
 
 // --- The household's settings form ---
@@ -458,25 +467,27 @@ export const COST_FIELDS = {
 	cost_water_month: { min: 0, max: 100000, decimals: false },
 	cost_internet_month: { min: 0, max: 100000, decimals: false },
 	cost_other_month: { min: 0, max: 100000, decimals: false },
-	income_multiple: { min: 1, max: 10, decimals: true },
-	move_in_deposit_months: { min: 0, max: 12, decimals: true },
-	move_in_moving_help: { min: 0, max: 1000000, decimals: false },
-	move_in_other: { min: 0, max: 1000000, decimals: false }
+	move_in_deposit_months: { min: 0, max: 12, decimals: true }
 } as const;
 
 export type CostField = keyof typeof COST_FIELDS;
 export type CostValues = Record<CostField, number>;
 export type ParsedCosts =
-	{ ok: true; value: CostValues } | { ok: false; errors: Partial<Record<CostField, true>> };
+	| { ok: true; value: Partial<CostValues> }
+	| { ok: false; errors: Partial<Record<CostField, true>> };
 
-/** Reads the cost form. Decimals take a comma or a point; one decimal is kept. */
+/**
+ * Reads the fields a cost form sends: each place offers its own few, and only
+ * those are saved. Decimals take a comma or a point; one decimal is kept.
+ */
 export function parseCostForm(form: FormData): ParsedCosts {
-	const value = {} as CostValues;
+	const value: Partial<CostValues> = {};
 	const errors: Partial<Record<CostField, true>> = {};
 	for (const [field, rule] of Object.entries(COST_FIELDS) as [
 		CostField,
 		(typeof COST_FIELDS)[CostField]
 	][]) {
+		if (!form.has(field)) continue;
 		const raw = formText(form, field).replace(/\s/g, '').replace(',', '.');
 		const pattern = rule.decimals ? /^\d+(?:\.\d+)?$/ : /^\d+$/;
 		const n = Number(raw);

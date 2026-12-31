@@ -27,6 +27,8 @@ export function listingErrorText(error: ListingFormError): string {
 		}
 		case 'date':
 			return m.listing_error_date();
+		case 'before_start':
+			return m.listing_error_before_start();
 		case 'choice':
 			return m.listing_error_choice();
 	}

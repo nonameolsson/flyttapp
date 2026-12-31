@@ -1,26 +1,36 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { detectDeposit, detectIncluded } from '#lib/costs.ts';
-import { loadMoney } from '#lib/server/money.ts';
+import { landlordNoteFor, offerRulesFor } from '#lib/landlord-notes.ts';
+import { detectDeposit, detectIncluded, incomeRatio, incomeStanding } from '#lib/costs.ts';
+import { loadMoney, saveCosts } from '#lib/server/money.ts';
 import { loadListingTravel } from '#lib/server/places.ts';
+import { floorPlansOf } from '#lib/listings/floor-plans.ts';
+import { loadEstimates } from '#lib/server/furniture-estimate.ts';
+import { queuesFor } from '#lib/listings/queue-apply.ts';
 import {
 	currentStatus,
+	isDay,
 	isSameStatus,
 	parseNoteForm,
-	parseStatusForm
+	parseStatusForm,
+	queuePlaceUsed
 } from '#lib/listings/status.ts';
 import { formText } from '#lib/form.ts';
 import { parseChoiceForm, parseSentForm, sentNote, shouldMarkApplied } from '#lib/messages.ts';
-import { presetOptions } from '#lib/finance/finance.ts';
+import { presetOptions, RENEWED_LINK_DAYS } from '#lib/finance/finance.ts';
 import { parseDraftForm } from '#lib/listings/draft.ts';
 import { draftApplication } from '#lib/server/application-draft.ts';
 import { parseRatingForm, splitRatings } from '#lib/ratings.ts';
 import { WARM_HEADER } from '#lib/instant/kept-pages.ts';
+import { checkedForSigns, type AiSign } from '#lib/listings/ai-signs.ts';
 import { conditionIn } from '#lib/listings/condition.ts';
 import { summaryIn, type ShownSummary } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { namesOf, planSlip, SLIP_TASK_COLUMNS } from '#lib/server/move-plan.ts';
 import { todayIn } from '#lib/queues.ts';
+import { rentComparison } from '#lib/rent-comparison.ts';
+import { listingSigns } from '#lib/listings/warning-signs.ts';
+import { hasPersonnummer } from '#lib/finance/finance.ts';
 import { conditionFor } from '#lib/server/listing-condition.ts';
 import { readImpression } from '#lib/server/impression.ts';
 import { documentStates, readReply, replyAvailable } from '#lib/server/landlord-reply.ts';
@@ -28,10 +38,10 @@ import { saveNote, saveStatus } from '#lib/server/listing-changes.ts';
 import { loadViewingRows, viewingFlags } from '#lib/server/viewing.ts';
 import { loadViewingPhotos } from '#lib/server/viewing-photos.ts';
 import { CLOSES_AFTER_MS, isViewingTime, viewingFindings } from '#lib/viewing.ts';
-import { isDay } from '#lib/listings/reply.ts';
 import { ensureListingSummary, textHash } from '#lib/server/listing-summary.ts';
 import { loadSurroundings } from '#lib/server/surroundings.ts';
 import { tellOtherMember } from '#lib/server/status-notices.ts';
+import { parseSigningForm, viewingUsed } from '#lib/listings/signing.ts';
 import { detectFacing, isFacing } from '#lib/sun.ts';
 import { createAdminClient } from '#lib/server/supabase.ts';
 import type { ListingRedFlag } from '#lib/supabase/database.types.ts';
@@ -54,17 +64,24 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		aiAvailable,
 		viewingRows,
 		viewingPhotos,
-		movePlanResult
+		movePlanResult,
+		inspectionResult,
+		comparisonResult,
+		similarResult,
+		signingResult,
+		furniture
 	] = await Promise.all([
 		locals.supabase
 			.from('listing')
 			.select(
-				`*, listing_source (source, url, posted_at, removed_at), listing_image (url, position),
-				listing_status (id, status, viewing_at, changed_by, changed_at),
+				`*, listing_source (source, url, posted_at, removed_at, floor_plans:raw_payload->floorPlans), listing_image (url, position),
+				listing_status (id, status, viewing_at, answer_by, changed_by, changed_at, queue_place_of, queue_place_both),
 				listing_note (id, author_id, body, created_at),
 				listing_hidden (hidden_by, hidden_at),
-				listing_summary (text_hash, summary_sv, summary_en, red_flags, model),
-				listing_condition (text_hash, level, reason_sv, reason_en, phrases, photos)`
+				listing_summary (text_hash, summary_sv, summary_en, red_flags, warning_signs, model),
+				listing_condition (text_hash, level, reason_sv, reason_en, phrases, photos),
+				listing_change (id, field, old_value, new_value, changed_at),
+				scam_flag (id, sign, reason, created_by, created_at)`
 			)
 			.eq('id', params.id)
 			.maybeSingle(),
@@ -83,14 +100,13 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			.is('revoked_at', null)
 			.gt('expires_at', new Date().toISOString())
 			.order('created_at', { ascending: false }),
-		// Cost estimates and the rent-to-income limit (spec 7.2, 7.5).
+		// Cost estimates and the combined income (spec 7.2, 7.5).
 		loadMoney(locals.supabase),
-		// The household's queues with catalog landlords (spec 7.14), matched
-		// to the listing's sources below.
+		// The household's queues (spec 7.14), matched to the listing's sources
+		// below.
 		locals.supabase
 			.from('housing_queue')
-			.select('id, user_id, landlord_id, joined_on')
-			.not('landlord_id', 'is', null)
+			.select('id, user_id, landlord_id, name, joined_on, last_renewed_on, renew_every_months')
 			.order('joined_on'),
 		// Ratings after a viewing (spec 7.15): the database leaves out the
 		// other member's values until this member has rated.
@@ -107,7 +123,25 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			.from('move_plan')
 			.select(`id, move_in_on, move_task (${SLIP_TASK_COLUMNS})`)
 			.eq('listing_id', params.id)
-			.maybeSingle()
+			.maybeSingle(),
+		// The move-in inspection (spec 7.19), which outlives its plan. A failed
+		// read only hides the link.
+		locals.supabase
+			.from('move_in_inspection')
+			.select('inspected_on')
+			.eq('listing_id', params.id)
+			.maybeSingle(),
+		// The rent beside that of similar homes (spec 7.2), and which of the
+		// household's own homes are like it.
+		locals.supabase.rpc('rent_comparison', { p_listing: params.id }),
+		locals.supabase.rpc('similar_listings', { p_listing: params.id }),
+		// The check before the household pays or signs (spec 7.3).
+		locals.supabase
+			.from('signing_check')
+			.select('step, done, updated_by, updated_at')
+			.eq('listing_id', params.id),
+		// Whether the household's furniture seems to have room (spec 7.21).
+		loadEstimates(locals.supabase, params.id)
 	]);
 
 	if (listingResult.error) {
@@ -134,6 +168,8 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		listing_hidden,
 		listing_summary,
 		listing_condition,
+		listing_change,
+		scam_flag,
 		...listing
 	} = listingResult.data;
 	// A rating error only hides the rating card's values.
@@ -141,12 +177,25 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 	// A plan error only hides the link to it.
 	if (movePlanResult.error)
 		console.error('Loading the moving plan failed', movePlanResult.error.message);
+	// A comparison error is said in its row; without the similar homes the
+	// comparison still stands.
+	if (comparisonResult.error || similarResult.error)
+		console.error(
+			'Comparing the rent failed',
+			comparisonResult.error?.message ?? similarResult.error?.message
+		);
+	// Said in the check's own row: unticked steps would claim nothing was done.
+	if (signingResult.error)
+		console.error('Loading the check before signing failed', signingResult.error.message);
 	// A queue error only hides the "in the queue since" line.
 	if (queuesResult.error) console.error('Loading queues failed', queuesResult.error.message);
-	const sourceIds = new Set<string>(listing_source.map((s) => s.source));
-	const queues = (queuesResult.data ?? []).filter(
-		(queue) => queue.landlord_id && sourceIds.has(queue.landlord_id)
+	const comparison = rentComparison(
+		listing,
+		comparisonResult.data?.[0],
+		Boolean(comparisonResult.error)
 	);
+	const sourceIds = new Set<string>(listing_source.map((s) => s.source));
+	const queues = queuesFor(queuesResult.data ?? [], listing_source);
 	// Travel times for the commute factor (spec 6, 7.8).
 	const travelNow = await loadListingTravel(locals.supabase, listing, { compute: false });
 	const history = [...listing_status].sort((a, b) => b.changed_at.localeCompare(a.changed_at));
@@ -168,17 +217,46 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			));
 		if (!ready) error(409, 'Not made yet');
 	}
+	const floorPlans = floorPlansOf(listing.id, listing_source);
 	return {
+		/** Which furniture seems to have no room, or why there is no answer; null without furniture. */
+		furnitureRoom: furniture.estimate(listing.id, floorPlans, aiAvailable),
+		furnitureFailed: furniture.failed,
+		/** Whether the household has saved furniture: without any, the page tells of the estimate. */
+		hasFurniture: furniture.saved,
 		listing: {
 			...listing,
 			condition: conditionFor(listing_condition, listing.title, listing.description),
 			sources: listing_source,
+			floorPlans,
 			included: detectIncluded(`${listing.title ?? ''}\n${listing.description ?? ''}`),
 			deposit: detectDeposit(`${listing.title ?? ''}\n${listing.description ?? ''}`),
 			images: [...listing_image].sort((a, b) => a.position - b.position).map((i) => i.url)
 		},
+		rentComparison: comparison,
+		// Warning signs (spec 7.9), worked out now so a changed ad keeps no old one.
+		warnings: {
+			signs: listingSigns({
+				title: listing.title,
+				description: listing.description,
+				sources: [...sourceIds],
+				lowRent:
+					comparison?.state === 'compared' && comparison.unusuallyLow ? listing.rent_sek : null,
+				ai:
+					listing_summary?.text_hash === textHash(listing.title, listing.description)
+						? listing_summary.warning_signs
+						: null
+			}),
+			// Whether signs from a summary made while the page is open count too.
+			checked: checkedForSigns([...sourceIds]),
+			// The household's flag and the signs it has looked into.
+			rows: [...scam_flag].sort((a, b) => a.created_at.localeCompare(b.created_at))
+		},
+		similarHomes: similarResult.data ?? [],
 		status,
 		history,
+		// What the source changed since the app found it (spec 7.2), newest first.
+		changes: [...listing_change].sort((a, b) => b.changed_at.localeCompare(a.changed_at)),
 		ratings: splitRatings(ratingsResult.data ?? []),
 		// Decided here, so the page renders the same on the server and in the browser.
 		viewingPassed: Boolean(status?.viewing_at && new Date(status.viewing_at) < new Date()),
@@ -193,6 +271,10 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			(!status.viewing_at || Date.parse(status.viewing_at) + CLOSES_AFTER_MS > Date.now())
 		),
 		viewingPhotos: viewingPhotos ?? [],
+		// The ticks of the check before signing (spec 7.3); null when not read.
+		signing: signingResult.data,
+		// Whether to suggest that the home has been seen.
+		viewingUsed: viewingUsed(viewingRows ?? [], viewingPhotos?.length ?? 0),
 		viewingFindings: viewingFindings(
 			viewingRows ?? [],
 			viewingFlags(listing, listing_summary, getLocale())
@@ -204,7 +286,19 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		),
 		preferences: preferencesResult.data,
 		costs: money.costs,
-		rentLimit: money.rentLimit,
+		// Never the income itself, only how many times the rent it is (spec 7.5).
+		incomeRatio: incomeRatio(money.income, listing.rent_sek),
+		incomeStanding: incomeStanding(
+			money,
+			(membersResult.data ?? []).map((p) => p.id),
+			locals.user!.id
+		),
+		// Not which, only that there is something to ask the landlord about.
+		hasPets: money.hasPets,
+		// Only this home's note, in the reader's language (spec 7.5).
+		landlordNote: landlordNoteFor([...sourceIds], getLocale()),
+		// What saying no to an offer can cost, and what signing does (spec 7.3).
+		offerRules: offerRulesFor([...sourceIds], getLocale()),
 		userId: locals.user!.id,
 		memberNames: (membersResult.data ?? []).map((p) => p.display_name),
 		templates: templatesResult.data ?? [],
@@ -213,6 +307,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			url: new URL(`/s/${token}`, url.origin).href
 		})),
 		queues,
+		inspected: Boolean(inspectionResult.data),
 		movePlan: movePlanResult.data && {
 			...planSlip(movePlanResult.data, listing, {
 				today: todayIn(preferencesResult.data.time_zone),
@@ -247,11 +342,21 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 				? conditionIn(listing_condition, getLocale())
 				: null,
 		// The AI summary (issue #55): the saved one, or streamed while it is made.
-		summary: listingSummary(locals.supabase, listing, listing_summary, getLocale())
+		summary: listingSummary(
+			locals.supabase,
+			listing,
+			listing_summary,
+			checkedForSigns(listing_source.map((s) => s.source)),
+			getLocale()
+		)
 	};
 };
 
 export const actions: Actions = {
+	/** The household's estimates, adjusted beside the costs; they apply to every home (spec 7.2, 7.5). */
+	costs: async ({ request, locals }) =>
+		saveCosts(locals.supabase, locals.user!.id, await request.formData()),
+
 	status: async ({ request, locals, params, url }) => {
 		const [{ data: preferences }, { data: history }] = await Promise.all([
 			locals.supabase
@@ -261,7 +366,7 @@ export const actions: Actions = {
 				.single(),
 			locals.supabase
 				.from('listing_status')
-				.select('status, viewing_at, changed_at')
+				.select('status, viewing_at, answer_by, changed_at')
 				.eq('listing_id', params.id)
 		]);
 		const change = parseStatusForm(
@@ -279,6 +384,22 @@ export const actions: Actions = {
 		return { statusSaved: true, undo: { id, status: change.status } };
 	},
 
+	/** Corrects whose queue place an application used (spec 7.14). */
+	queuePlace: async ({ request, locals, params }) => {
+		const form = await request.formData();
+		const { data, error: placeError } = await locals.supabase
+			.from('listing_status')
+			.update(queuePlaceUsed(formText(form, 'queue_place_of')))
+			.eq('id', formText(form, 'id'))
+			.eq('listing_id', params.id)
+			.select('id');
+		if (placeError || !data?.length) {
+			console.error('Correcting the queue place failed', placeError?.code, placeError?.message);
+			return fail(500, { queuePlaceError: true });
+		}
+		return { queuePlaceSaved: true };
+	},
+
 	/** Takes back the member's own latest status change (spec 7.3). */
 	undoStatus: async ({ request, locals }) => {
 		const { error: undoError } = await locals.supabase.rpc('undo_listing_status', {
@@ -291,13 +412,18 @@ export const actions: Actions = {
 		return { statusUndone: true };
 	},
 
-	note: async ({ request, locals, params }) => {
+	note: async ({ request, locals, params, url }) => {
 		const form = await request.formData();
 		const body = parseNoteForm(form);
 		if (!body) return fail(400, { noteError: 'invalid' as const });
 
-		const noteId = await saveNote(locals.supabase, params.id, body);
+		const writtenByApp = formText(form, 'source') === 'reply';
+		const noteId = await saveNote(locals.supabase, params.id, body, {
+			writtenByApp,
+			...(formText(form, 'source') === 'impression' && { writtenDuring: 'impression' as const })
+		});
 		if (!noteId) return fail(500, { noteError: 'failed' as const });
+		if (!writtenByApp) tellOtherMember(url.origin, params.id);
 		// Notes cannot be updated: a corrected one takes the old one's place.
 		// RLS allows deleting only your own.
 		const replaces = formText(form, 'replaces');
@@ -317,7 +443,9 @@ export const actions: Actions = {
 		const parsed = parseSentForm(await request.formData());
 		if (!parsed.ok) return fail(400, { sentError: true });
 
-		const noteId = await saveNote(locals.supabase, params.id, sentNote(parsed.body));
+		const noteId = await saveNote(locals.supabase, params.id, sentNote(parsed.body), {
+			writtenByApp: true
+		});
 		if (!noteId) return fail(500, { sentError: true });
 
 		let statusId: string | null = null;
@@ -329,7 +457,8 @@ export const actions: Actions = {
 			if (shouldMarkApplied(currentStatus(history ?? [])?.status)) {
 				statusId = await saveStatus(locals.supabase, params.id, {
 					status: 'applied',
-					viewing_at: null
+					viewing_at: null,
+					answer_by: null
 				});
 				if (!statusId) {
 					// Both or neither: the page takes both back, and saving again
@@ -365,6 +494,39 @@ export const actions: Actions = {
 			return fail(500);
 		}
 		return { remembered: true };
+	},
+
+	/**
+	 * A new share link in place of one that soon ends (spec 7.6), showing the
+	 * same: the message is not left to make it. The old one ends by itself, as
+	 * it may already have been sent.
+	 */
+	renewLink: async ({ request, locals }) => {
+		const id = formText(await request.formData(), 'link');
+		const { data: old, error: readError } = await locals.supabase
+			.from('share_link')
+			.select('label, fields, rent_sek, language')
+			.eq('id', id)
+			.is('revoked_at', null)
+			.gt('expires_at', new Date().toISOString())
+			.maybeSingle();
+		if (readError || !old) {
+			if (readError) console.error('Reading a share link failed', readError.code);
+			return fail(readError ? 500 : 404);
+		}
+		const { data: link, error: insertError } = await locals.supabase
+			.from('share_link')
+			.insert({
+				...old,
+				expires_at: new Date(Date.now() + RENEWED_LINK_DAYS * 86_400_000).toISOString()
+			})
+			.select('id')
+			.single();
+		if (insertError) {
+			console.error('Renewing a share link failed', insertError.code, insertError.message);
+			return fail(500);
+		}
+		return { renewedLink: link.id };
 	},
 
 	/**
@@ -418,6 +580,20 @@ export const actions: Actions = {
 		return { impression: result.impression };
 	},
 
+	/** A step of the check before signing, ticked or not, for the household (spec 7.3). */
+	signingCheck: async ({ request, locals, params }) => {
+		const tick = parseSigningForm(await request.formData());
+		if (!tick) return fail(400, { signingError: true });
+		const { error: saveError } = await locals.supabase
+			.from('signing_check')
+			.upsert({ listing_id: params.id, ...tick }, { onConflict: 'listing_id,step' });
+		if (saveError) {
+			console.error('Saving the check failed', saveError.code, saveError.message);
+			return fail(500, { signingError: true });
+		}
+		return { signingSaved: true };
+	},
+
 	/** The last application day the landlord gave, confirmed by the member (spec 7.3, 7.7). */
 	lastDay: async ({ request, locals, params }) => {
 		const day = formText(await request.formData(), 'closes_at');
@@ -448,6 +624,20 @@ export const actions: Actions = {
 		return { facingSaved: true };
 	},
 
+	/** Removes a wrong looked-up position, or takes it back (spec 7.8), for the household. */
+	position: async ({ request, locals, params }) => {
+		const rejected = formText(await request.formData(), 'rejected') === '1';
+		const { error: saveError } = await locals.supabase.rpc('set_listing_position_rejected', {
+			p_listing: params.id,
+			p_rejected: rejected
+		});
+		if (saveError) {
+			console.error('Saving the position failed', saveError.code, saveError.message);
+			return fail(500, { positionError: true });
+		}
+		return { positionSaved: true };
+	},
+
 	/** The member's own rating after a viewing (spec 7.15), saved over any earlier one. */
 	rate: async ({ request, locals, params }) => {
 		const parsed = parseRatingForm(await request.formData());
@@ -475,6 +665,65 @@ export const actions: Actions = {
 			return fail(500, { ratingError: 'invalid' as const });
 		}
 		return { ratingDeleted: true };
+	},
+
+	/** A member's own flag on a home, with their reason (spec 7.9), shared by the household. */
+	flag: async ({ request, locals, params }) => {
+		const reason = formText(await request.formData(), 'reason').trim();
+		if (!reason || reason.length > 500 || hasPersonnummer(reason))
+			return fail(400, { flagError: true });
+		const { error: flagError } = await locals.supabase
+			.from('scam_flag')
+			.insert({ listing_id: params.id, reason });
+		// 23505: the other member flagged it meanwhile; theirs stands.
+		if (flagError) {
+			console.error('Flagging the home failed', flagError.code, flagError.message);
+			return fail(flagError.code === '23505' ? 409 : 500, { flagError: true });
+		}
+		return { flagSaved: true };
+	},
+
+	unflag: async ({ locals, params }) => {
+		const { error: removeError } = await locals.supabase
+			.from('scam_flag')
+			.delete()
+			.eq('listing_id', params.id)
+			.is('sign', null);
+		if (removeError) {
+			console.error('Removing the flag failed', removeError.code, removeError.message);
+			return fail(500, { flagError: true });
+		}
+		return { flagRemoved: true };
+	},
+
+	/** "We have checked, it is fine": the sign stays dismissed while the ad says the same. */
+	dismiss: async ({ request, locals, params }) => {
+		const sign = formText(await request.formData(), 'sign');
+		if (!sign || sign.length > 300) return fail(400, { flagError: true });
+		const { error: dismissError } = await locals.supabase
+			.from('scam_flag')
+			.insert({ listing_id: params.id, sign });
+		// 23505: the other member already did.
+		if (dismissError && dismissError.code !== '23505') {
+			console.error('Dismissing a sign failed', dismissError.code, dismissError.message);
+			return fail(500, { flagError: true });
+		}
+		return { signDismissed: true };
+	},
+
+	restore: async ({ request, locals, params }) => {
+		const sign = formText(await request.formData(), 'sign');
+		if (!sign) return fail(400, { flagError: true });
+		const { error: restoreError } = await locals.supabase
+			.from('scam_flag')
+			.delete()
+			.eq('listing_id', params.id)
+			.eq('sign', sign);
+		if (restoreError) {
+			console.error('Restoring a sign failed', restoreError.code, restoreError.message);
+			return fail(500, { flagError: true });
+		}
+		return { signRestored: true };
 	},
 
 	deleteNote: async ({ request, locals, params }) => {
@@ -538,6 +787,7 @@ type SavedSummary = {
 	summary_sv: string;
 	summary_en: string;
 	red_flags: ListingRedFlag[];
+	warning_signs: AiSign[] | null;
 	model: string;
 };
 
@@ -550,13 +800,16 @@ function listingSummary(
 	supabase: App.Locals['supabase'],
 	listing: Parameters<typeof ensureListingSummary>[1],
 	saved: SavedSummary | null,
+	checkSigns: boolean,
 	locale: string
 ): ShownSummary | null | Promise<ShownSummary | null> {
 	if (saved && saved.text_hash === textHash(listing.title, listing.description))
 		return summaryIn(saved, locale);
 	if (!aiEnabled() || !listing.description?.trim()) return null;
 	return aiSwitchedOn(supabase)
-		.then((on) => (on ? ensureListingSummary(createAdminClient(), listing, saved) : null))
+		.then((on) =>
+			on ? ensureListingSummary(createAdminClient(), listing, saved, { checkSigns }) : null
+		)
 		.then((summary) => summary && summaryIn(summary, locale))
 		.catch((err) => {
 			console.error('Listing summary failed', err instanceof Error ? err.message : err);

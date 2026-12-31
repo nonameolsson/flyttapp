@@ -4,7 +4,7 @@ import type {
 	ApplicationItem,
 	FinanceFields
 } from '#lib/supabase/database.types.ts';
-import { hasPersonnummer, WITH_EMPLOYER } from './finance.ts';
+import { hasPersonnummer, housingReference, WITH_EMPLOYER } from './finance.ts';
 
 /**
  * "Ready to apply" (spec 7.5): which documents each member has ready for a
@@ -12,24 +12,34 @@ import { hasPersonnummer, WITH_EMPLOYER } from './finance.ts';
  * are ready, since when and a short note. Pure, so it is easy to test.
  */
 
-/** The checklist in the order it is shown; the first four are what landlords usually ask for. */
+/**
+ * The checklist in the order it is shown. `references` is the housing
+ * reference; the database still knows `previous_landlord`, which became part
+ * of it.
+ */
 export const APPLICATION_ITEMS = [
-	'id',
 	'employment_certificate',
 	'income_proof',
 	'references',
-	'credit_check',
-	'previous_landlord'
+	'id',
+	'credit_check'
 ] as const satisfies readonly ApplicationItem[];
 
-/** Shown and tickable, but not counted: not every landlord asks for them. */
-export const OPTIONAL_ITEMS: readonly ApplicationItem[] = ['credit_check', 'previous_landlord'];
+/** Shown and tickable, but not counted: landlords run their own credit check. */
+export const OPTIONAL_ITEMS: readonly ApplicationItem[] = ['credit_check'];
 
-/** 🟡 Default: an employment certificate or proof of income older than this is stale. */
-export const STALE_MONTHS = 3;
-const DATED_ITEMS: readonly ApplicationItem[] = ['employment_certificate', 'income_proof'];
+/** Shown when the contract is signed and never sent before, so it is no part of being ready to apply. */
+const AT_CONTRACT: readonly ApplicationItem[] = ['id'];
 
-export const CHECK_NOTE_MAX = 300;
+/** 🟡 Default: the months after which a document is stale; the others have no date that matters. */
+export const STALE_MONTHS: Partial<Record<ApplicationItem, number>> = {
+	// Some landlords want a certificate that is at most a month old.
+	employment_certificate: 1,
+	income_proof: 3
+};
+
+/** Room for the two notes that became one on the housing reference. */
+export const CHECK_NOTE_MAX = 700;
 
 export type ItemState = 'ready' | 'stale' | 'missing' | 'not_needed';
 
@@ -37,7 +47,9 @@ export type ReadinessItem = {
 	item: ApplicationItem;
 	state: ItemState;
 	optional: boolean;
-	/** Ready because the finance profile has it (references), not because it was ticked. */
+	/** For the signing of the contract: shown, but not counted. */
+	atContract: boolean;
+	/** Ready because the finance profile has the reference, not because it was ticked. */
 	derived: boolean;
 	check: ApplicationCheckRow | null;
 };
@@ -47,7 +59,7 @@ export type MemberReadiness = {
 	items: ReadinessItem[];
 	/** Counted items that are ready (stale ones are not). */
 	done: number;
-	/** Counted items: not optional and needed. */
+	/** Counted items: needed to apply and not optional. */
 	total: number;
 };
 
@@ -66,14 +78,18 @@ function monthsBefore(today: string, months: number): string {
 	return target.toISOString().slice(0, 10);
 }
 
-/** Whether a member needs the item at all, from their finance profile. */
+/**
+ * Whether a member needs the item at all, from their finance profile. What the
+ * profile does not say yet counts as needed: the app never says that a paper
+ * is not needed because it does not know.
+ */
 function needed(item: ApplicationItem, profile: FinanceFields | undefined): boolean {
 	const employed = Boolean(
 		profile?.employer ||
 		(profile?.employment_type && WITH_EMPLOYER.includes(profile.employment_type))
 	);
-	if (item === 'employment_certificate') return employed;
-	if (item === 'income_proof') return employed || profile?.monthly_income != null;
+	if (item === 'employment_certificate') return employed || !profile?.employment_type;
+	if (item === 'income_proof') return employed || profile?.monthly_income !== 0;
 	return true;
 }
 
@@ -81,14 +97,20 @@ function itemState(
 	item: ApplicationItem,
 	check: ApplicationCheckRow | null,
 	profile: FinanceFields | undefined,
-	staleBefore: string
+	today: string
 ): { state: ItemState; derived: boolean } {
 	if (check?.ready) {
+		const months = STALE_MONTHS[item];
 		const stale =
-			DATED_ITEMS.includes(item) && check.ready_on !== null && check.ready_on < staleBefore;
+			months !== undefined &&
+			check.ready_on !== null &&
+			check.ready_on < monthsBefore(today, months);
 		return { state: stale ? 'stale' : 'ready', derived: false };
 	}
-	if (item === 'references' && profile?.reference_info?.trim()) {
+	if (
+		item === 'references' &&
+		housingReference(profile?.current_housing, profile?.reference_info)
+	) {
 		return { state: 'ready', derived: true };
 	}
 	if (!needed(item, profile)) return { state: 'not_needed', derived: false };
@@ -105,15 +127,22 @@ export function applicationReadiness(
 	checks: readonly ApplicationCheckRow[],
 	today: string = new Date().toISOString().slice(0, 10)
 ): Readiness {
-	const staleBefore = monthsBefore(today, STALE_MONTHS);
 	const members = memberIds.map((userId): MemberReadiness => {
 		const profile = profiles.find((row) => row.user_id === userId);
 		const items = APPLICATION_ITEMS.map((item): ReadinessItem => {
 			const check = checks.find((row) => row.user_id === userId && row.item === item) ?? null;
 			const optional = OPTIONAL_ITEMS.includes(item);
-			return { item, optional, check, ...itemState(item, check, profile, staleBefore) };
+			return {
+				item,
+				optional,
+				atContract: AT_CONTRACT.includes(item),
+				check,
+				...itemState(item, check, profile, today)
+			};
 		});
-		const counted = items.filter((entry) => !entry.optional && entry.state !== 'not_needed');
+		const counted = items.filter(
+			(entry) => !entry.optional && !entry.atContract && entry.state !== 'not_needed'
+		);
 		return {
 			userId,
 			items,
@@ -149,7 +178,9 @@ function isDate(raw: string): boolean {
 export function parseCheckForm(form: FormData): ParsedCheck {
 	const user_id = formText(form, 'member');
 	const item = formText(form, 'item') as ApplicationItem;
-	if (!user_id || !APPLICATION_ITEMS.includes(item)) return { ok: false, problem: 'invalid' };
+	if (!user_id || !(APPLICATION_ITEMS as readonly ApplicationItem[]).includes(item)) {
+		return { ok: false, problem: 'invalid' };
+	}
 
 	const rawDate = formText(form, 'ready_on');
 	if (rawDate !== '' && !isDate(rawDate)) return { ok: false, problem: 'date' };

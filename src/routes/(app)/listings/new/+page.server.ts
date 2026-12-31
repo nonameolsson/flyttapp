@@ -2,6 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { formText } from '#lib/form.ts';
 import { LISTING_FORM_FIELDS, parseListingForm } from '#lib/listings/form.ts';
 import {
+	CLEARED_FIELD,
 	contractAssumed,
 	CURRENT_PREFIX,
 	duplicateConfirmed,
@@ -35,6 +36,11 @@ function currentValues(form: FormData): Record<string, string> {
 		current[field] = formText(form, `${CURRENT_PREFIX}${field}`);
 	}
 	return current;
+}
+
+/** The fields the member emptied, which a reading leaves empty. */
+function clearedFields(form: FormData): string[] {
+	return form.getAll(CLEARED_FIELD).filter((name) => typeof name === 'string');
 }
 
 /** A listing the household already has with the same link, for the warning. */
@@ -103,15 +109,12 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	// One token per form: saving it twice adds one listing (see the save action).
 	const token = crypto.randomUUID();
 	const shared = sharedListing(url.searchParams);
-	const ai = await aiReads(locals.supabase);
+	const [ai, areas] = await Promise.all([aiReads(locals.supabase), areaNames(locals.supabase)]);
 	const userId = locals.user!.id;
-	if (!shared) return { token, ai, userId, shared: null };
-	const values = pasteFormValues(
-		shared.pasted,
-		shared.url,
-		new Date(),
-		await areaNames(locals.supabase)
-	);
+	// One of the household's own areas, as the example in the town field.
+	const exampleArea = areas[0] ?? null;
+	if (!shared) return { token, ai, userId, exampleArea, shared: null };
+	const values = pasteFormValues(shared.pasted, shared.url, new Date(), areas);
 	const duplicate = await findDuplicate(locals.supabase, values.url);
 	// The rules fill the form at once; the page then has the AI read the text.
 	const linkOnly = !worthReading(shared.pasted);
@@ -120,6 +123,7 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 		token,
 		ai,
 		userId,
+		exampleArea,
 		shared: {
 			pasted: shared.pasted,
 			url: shared.url,
@@ -151,7 +155,7 @@ export const actions: Actions = {
 			aiReads(locals.supabase)
 		]);
 		const read = await readPastedListing({ pasted, url, areas, useAi });
-		const values = mergePasteValues(current, read.values);
+		const values = mergePasteValues(current, read.values, clearedFields(form));
 		const duplicate = await findDuplicate(locals.supabase, values.url);
 		// The pasted text goes back too, so the box keeps it for a second look.
 		return {
@@ -184,7 +188,7 @@ export const actions: Actions = {
 		const read = await readSignPhoto({ photo: new Uint8Array(bytes), areas });
 		if (!read.ok) return fail(422, { photoProblem: read.problem });
 
-		const values = mergePasteValues(currentValues(form), read.values);
+		const values = mergePasteValues(currentValues(form), read.values, clearedFields(form));
 		return {
 			parsed: true,
 			by: 'photo' as const,

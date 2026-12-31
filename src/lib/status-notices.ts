@@ -2,7 +2,7 @@ import { isQuietTime, listingSummary, type Notice } from '#lib/alerts.ts';
 import { statusLabel } from '#lib/listings/labels.ts';
 import { STATUS_ENDINGS, STATUS_STEPS, isSameStatus } from '#lib/listings/status.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { memberTimeZone, shortDayAndTime } from '#lib/reminders.ts';
+import { memberTimeZone, shortDay, shortDayAndTime } from '#lib/reminders.ts';
 import type {
 	Language,
 	ListingStatusName,
@@ -28,7 +28,10 @@ export function takenBack(change: StatusNoticeChange): boolean {
 
 /** True when it is the member's quiet hours now, so their pushes wait. */
 export function statusNoticesHeld(
-	preferences: PendingStatusRecipient['preferences'],
+	preferences: Pick<
+		PendingStatusRecipient['preferences'],
+		'quiet_hours_start' | 'quiet_hours_end' | 'time_zone'
+	>,
 	now = new Date()
 ): boolean {
 	return isQuietTime(
@@ -126,6 +129,16 @@ function wording(
 		};
 	}
 
+	// The day to answer by, set or moved on an offer the member knew of.
+	if (status === 'offered' && before.status === 'offered') {
+		return {
+			title: change.answer_by
+				? m.status_notice_answer_by({ name, date: shortDay(change.answer_by, language) }, locale)
+				: m.status_notice_answer_by_removed({ name }, locale),
+			more: []
+		};
+	}
+
 	const more = lostDate ? [m.status_notice_viewing_gone({ date: lostDate }, locale)] : [];
 	if (status === 'new') {
 		return {
@@ -149,7 +162,16 @@ function wording(
 		case 'declined':
 			return { title: m.status_notice_declined({ name }, locale), more };
 		case 'offered':
-			return { title: m.status_notice_offered({}, locale), more: [by, ...more] };
+			return {
+				title: m.status_notice_offered({}, locale),
+				more: [
+					by,
+					...(change.answer_by
+						? [m.reply_answer_by({ date: shortDay(change.answer_by, language) }, locale)]
+						: []),
+					...more
+				]
+			};
 		case 'rejected':
 			return { title: m.status_notice_rejected({}, locale), more: [by, ...more] };
 		case 'signed':

@@ -24,6 +24,8 @@ export async function recordNotifications(
 			user_id: userId,
 			kind: notice.kind,
 			listing_id: notice.listingId,
+			change_id: notice.changeId ?? null,
+			...(notice.noteId && { note_id: notice.noteId }),
 			title: notice.title,
 			body: notice.body,
 			url: notice.url,

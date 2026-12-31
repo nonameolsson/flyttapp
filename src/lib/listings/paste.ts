@@ -205,22 +205,52 @@ export const CURRENT_PREFIX = 'current_';
 // What a select shows before anyone picks: not a choice the member made.
 const UNSET: Record<string, string> = { contract_type: 'unknown' };
 
+/** The name the entry form sends the fields under that the member emptied. */
+export const CLEARED_FIELD = 'cleared';
+
+/** Whether a field holds nothing: empty, or a select at its starting value. */
+export function isUnset(name: string, value: string | undefined): boolean {
+	const text = (value ?? '').trim();
+	return text === '' || UNSET[name] === text;
+}
+
 /**
  * The form after a paste: what the member already filled in stays, and the
  * text only fills the fields that are still empty. A select left at its
  * starting value counts as empty, so the text can still say it is second hand.
+ * A field the member emptied (`cleared`) is their answer too, and stays empty.
  */
 export function mergePasteValues(
 	current: Record<string, string>,
-	parsed: Record<string, string>
+	parsed: Record<string, string>,
+	cleared: string[] = []
 ): Record<string, string> {
 	const merged: Record<string, string> = { ...parsed };
 	for (const [name, value] of Object.entries(current)) {
-		const typed = value.trim();
-		if (typed === '' || UNSET[name] === typed) continue;
-		merged[name] = value;
+		if (!isUnset(name, value)) merged[name] = value;
+	}
+	for (const name of cleared) {
+		if (name in merged && isUnset(name, current[name])) merged[name] = UNSET[name] ?? '';
 	}
 	return merged;
+}
+
+/** Words that tell one post from another: anything with a figure, or of some length. */
+function tellingWords(text: string): Set<string> {
+	const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+	return new Set(words.filter((word) => word.length >= 4 || /\p{N}/u.test(word)));
+}
+
+/**
+ * Whether two texts are the same post, one of them corrected or longer, rather
+ * than posts about two homes: at least half of the shorter one is in the other.
+ * Unsure, for want of words, counts as the same, which keeps what was typed.
+ */
+export function samePost(a: string, b: string): boolean {
+	const [short, long] = [tellingWords(a), tellingWords(b)].sort((x, y) => x.size - y.size);
+	if (short.size === 0) return true;
+	const common = [...short].filter((word) => long.has(word)).length;
+	return common / short.size >= 0.5;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

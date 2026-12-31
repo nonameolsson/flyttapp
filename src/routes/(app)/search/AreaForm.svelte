@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import {
 		formatCoordinates,
@@ -33,7 +33,8 @@
 		values,
 		errors,
 		formError,
-		saved
+		saved,
+		admin
 	}: {
 		/** The saved area, or null for a new one. */
 		area: SearchArea | null;
@@ -45,6 +46,8 @@
 		errors: AreaErrors;
 		formError: string | null;
 		saved: boolean;
+		/** Set on Admin > Hushåll, where the area is another household's: whose, and how the form is sent. */
+		admin?: { household: string; submit: SubmitFunction; pending: boolean };
 	} = $props();
 
 	// The form's own copy of the fields, so a picked town can fill them in.
@@ -69,7 +72,7 @@
 	let landlords = $state<string[]>(start.landlords);
 	let picked = $state<Town | null>(start.town);
 
-	const key = $derived(area?.id ?? 'new');
+	const key = $derived(area?.id ?? (admin ? `new-${admin.household}` : 'new'));
 	const municipality = $derived(picked?.municipality ?? name);
 	/**
 	 * Landlords to tick: those in the area's municipality, plus any already
@@ -113,7 +116,13 @@
 	}
 </script>
 
-<form method="POST" action={area ? '?/saveArea' : '?/addArea'} use:enhance class="area-form">
+<form
+	method="POST"
+	action={area ? '?/saveArea' : '?/addArea'}
+	use:enhance={admin?.submit}
+	class="area-form"
+>
+	{#if admin}<input type="hidden" name="household" value={admin.household} />{/if}
 	{#if area}<input type="hidden" name="id" value={area.id} />{/if}
 	<input type="hidden" name="town_id" value={picked?.id ?? ''} />
 
@@ -248,22 +257,26 @@
 									</button>
 								</li>
 							{:else}
-								<li class="hint">{m.area_landlords_search_empty()}</li>
+								<li class="hint">
+									{admin ? m.area_landlords_search_none() : m.area_landlords_search_empty()}
+								</li>
 							{/each}
 						</ul>
 					{/if}
 				</div>
 			{/if}
-			<p class="hint">
-				{m.area_landlords_missing()}
-				<a href={resolve('/(app)/search/landlords')}>{m.landlord_suggest_link()}</a>
-			</p>
+			{#if !admin}
+				<p class="hint">
+					{m.area_landlords_missing()}
+					<a href={resolve('/(app)/search/landlords')}>{m.landlord_suggest_link()}</a>
+				</p>
+			{/if}
 		</div>
 	</fieldset>
 
 	{#if formError}<p class="error" role="alert">{formError}</p>{/if}
 	<div class="form-actions">
-		<button type="submit">{area ? m.area_save() : m.area_add()}</button>
+		<button type="submit" disabled={admin?.pending}>{area ? m.area_save() : m.area_add()}</button>
 		{#if area}
 			<button type="submit" class="link remove" formaction="?/removeArea" formnovalidate>
 				{m.area_remove_full()}

@@ -15,6 +15,9 @@ import type {
  * - deadline: a saved listing with a last application day, the member's
  *   chosen hours before the end of that day.
  * - viewing: a booked viewing, the same hours before it.
+ * - answer: an offer with a last day to answer, in the morning while the
+ *   landlord can still be reached: a day before for each whole day of the
+ *   member's hours, else on the day itself.
  * - saved: a saved listing with no known last day, after the member's chosen
  *   number of days in Saved.
  * - removed: the source stopped listing a home the household saved or
@@ -34,6 +37,9 @@ export const MAX_SINGLE_REMINDERS = 3;
 const SAVED_GRACE_MS = 3 * 24 * 60 * 60 * 1000;
 
 const HOUR_MS = 60 * 60 * 1000;
+
+/** When a reminder about an answer day goes, in the member's time zone. */
+const ANSWER_HOUR = 9;
 
 type Preferences = PendingReminderRecipient['preferences'];
 export type ReminderListing = PendingReminderRecipient['listings'][number];
@@ -81,6 +87,29 @@ export function sendTime(at: number, preferences: Preferences): number {
 	return time - HOUR_MS;
 }
 
+/**
+ * When the reminder `lead` hours ahead of an answer day ("2027-01-15") is
+ * sent: at nine, that many whole days before it (2 hours is the day itself),
+ * or when the quiet hours end if they last longer.
+ */
+export function answerSendTime(day: string, lead: number, preferences: Preferences): number {
+	const date = new Date(`${day}T12:00:00Z`);
+	date.setUTCDate(date.getUTCDate() - Math.floor(lead / 24));
+	const timeZone = memberTimeZone(preferences);
+	const morning = Date.parse(
+		localToInstant(
+			`${date.toISOString().slice(0, 10)}T${String(ANSWER_HOUR).padStart(2, '0')}:00`,
+			timeZone
+		)!
+	);
+	const { quiet_hours_start: start, quiet_hours_end: end } = preferences;
+	const step = 15 * 60 * 1000;
+	let time = morning;
+	for (let i = 0; i < 48 && isQuietTime(new Date(time), start, end, timeZone); i += 1) time += step;
+	// Quiet until noon or later the day round: before the quiet hours instead.
+	return isQuietTime(new Date(time), start, end, timeZone) ? sendTime(morning, preferences) : time;
+}
+
 function claimKey(claim: ReminderClaim): string {
 	return `${claim.kind}|${Date.parse(claim.target_at)}|${claim.lead_hours}`;
 }
@@ -88,11 +117,13 @@ function claimKey(claim: ReminderClaim): string {
 /** Reminders before a target (deadline or viewing) that are due and not yet sent. */
 function beforeTarget(
 	listing: ReminderListing,
-	kind: 'deadline' | 'viewing',
+	kind: 'deadline' | 'viewing' | 'answer',
 	targetAt: string,
 	preferences: Preferences,
 	sent: Set<string>,
-	now: number
+	now: number,
+	/** When the reminder with this lead goes. */
+	at = (lead: number) => sendTime(Date.parse(targetAt) - lead * HOUR_MS, preferences)
 ): DueReminder | null {
 	const target = Date.parse(targetAt);
 	if (Number.isNaN(target) || now >= target) return null;
@@ -100,7 +131,7 @@ function beforeTarget(
 		.filter((hours) => hours > 0)
 		.map((hours) => ({ kind, target_at: targetAt, lead_hours: hours }))
 		.filter((claim) => !sent.has(claimKey(claim)))
-		.filter((claim) => now >= sendTime(target - claim.lead_hours * HOUR_MS, preferences));
+		.filter((claim) => now >= at(claim.lead_hours));
 	return claims.length > 0 ? { listing, kind, targetAt, claims } : null;
 }
 
@@ -115,6 +146,20 @@ export function dueReminders(
 
 	for (const listing of recipient.listings) {
 		const sent = new Set(listing.sent.map(claimKey));
+
+		// Before the removal: an ad taken down is usual once the home is offered,
+		// and the day to answer still counts.
+		if (listing.status === 'offered' && listing.answer_by) {
+			const target = endOfDay(listing.answer_by, memberTimeZone(preferences));
+			if (target && time < Date.parse(target)) {
+				const day = listing.answer_by;
+				const reminder = beforeTarget(listing, 'answer', target, preferences, sent, time, (lead) =>
+					answerSendTime(day, lead, preferences)
+				);
+				if (reminder) due.push(reminder);
+				continue;
+			}
+		}
 
 		if (listing.removed_at) {
 			const claim: ReminderClaim = {
@@ -222,6 +267,18 @@ export function deadlineTitle(
 		: m.reminder_deadline_on({ date }, locale);
 }
 
+/** A last day to answer an offer ("2027-01-15") as it reads on the day of `now`. */
+export function answerTitle(day: string, language: Language, timeZone: string, now: Date): string {
+	const locale = { locale: language };
+	const when = relativeDay(day, now, timeZone);
+	if (when === 'today') return m.reminder_answer_today({}, locale);
+	if (when === 'tomorrow') return m.reminder_answer_tomorrow({}, locale);
+	const date = formatDay(day, language);
+	return day < dayIn(now, timeZone)
+		? m.reminder_answer_passed({ date }, locale)
+		: m.reminder_answer_on({ date }, locale);
+}
+
 /** A viewing as it reads at `now`, also once it has begun. */
 export function viewingTitle(at: Date, language: Language, timeZone: string, now: Date): string {
 	const locale = { locale: language };
@@ -233,6 +290,11 @@ export function viewingTitle(at: Date, language: Language, timeZone: string, now
 	if (when === 'today') return m.reminder_viewing_today({ time }, locale);
 	if (when === 'tomorrow') return m.reminder_viewing_tomorrow({ time }, locale);
 	return m.reminder_viewing_on({ date, time }, locale);
+}
+
+/** "tors 14 jan.": a day ("2027-01-14") that still reads right days later. */
+export function shortDay(day: string, language: Language): string {
+	return formatDay(day, language);
 }
 
 /** "tors 7 jan. 14:00": a day and time that still reads right days later. */
@@ -254,6 +316,8 @@ function title(
 			return deadlineTitle(reminder.listing.closes_at ?? '', language, timeZone, now);
 		case 'viewing':
 			return viewingTitle(new Date(reminder.targetAt), language, timeZone, now);
+		case 'answer':
+			return answerTitle(reminder.listing.answer_by ?? '', language, timeZone, now);
 		case 'saved':
 			return savedDays === 1
 				? m.reminder_saved_title_one({}, locale)

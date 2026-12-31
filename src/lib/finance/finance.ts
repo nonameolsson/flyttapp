@@ -2,9 +2,11 @@ import { formText as text } from '#lib/form.ts';
 import type {
 	EmploymentType,
 	FinanceFields,
+	FormFields,
 	Language,
 	SummaryField
 } from '#lib/supabase/database.types.ts';
+import { isBlank, wholeNumber } from '#lib/typed-number.ts';
 
 /** Finances and the landlord summary (spec 7.5): form parsing and options. */
 
@@ -27,21 +29,65 @@ export const WITH_EMPLOYER: readonly EmploymentType[] = [
 	'hourly'
 ];
 
-/** A part of a member's finances that a landlord usually asks for. */
-export type FinanceGap = 'employment' | 'income' | 'savings';
+/** Employment types where a landlord asks since when: a business should often have run for a year. */
+const DATED_EMPLOYMENT: readonly EmploymentType[] = [...WITH_EMPLOYER, 'self_employed'];
 
-/** What a landlord usually asks for that a member has not filled in yet, in form order. */
+/** A part of a member's finances that a landlord usually asks for. */
+export type FinanceGap = 'employment' | 'income';
+
+/**
+ * What a landlord usually asks for that a member has not filled in yet, in
+ * form order. Savings are optional, so they are never missing.
+ */
 export function financeGaps(row: FinanceFields | undefined): FinanceGap[] {
 	const gaps: FinanceGap[] = [];
 	const type = row?.employment_type ?? null;
 	if (
 		type === null ||
-		(WITH_EMPLOYER.includes(type) && (!row?.employer || !row?.employment_start))
+		(WITH_EMPLOYER.includes(type) && !row?.employer) ||
+		(DATED_EMPLOYMENT.includes(type) && !row?.employment_start)
 	) {
 		gaps.push('employment');
 	}
 	if (row?.monthly_income == null) gaps.push('income');
-	if (row?.savings == null) gaps.push('savings');
+	return gaps;
+}
+
+/** The first field to fill in for a gap, as named on Om er (`f-<field>-<member>`). */
+export function gapField(gap: FinanceGap, row: FinanceFields | undefined): FinanceField {
+	if (gap === 'income') return 'monthly_income';
+	const type = row?.employment_type ?? null;
+	if (type === null) return 'employment_type';
+	return WITH_EMPLOYER.includes(type) && !row?.employer ? 'employer' : 'employment_start';
+}
+
+/** A part of the summary that was chosen but that a member has nothing in. */
+export type SummaryGap = FinanceGap | 'savings' | 'references' | 'pets_smoking';
+
+/**
+ * What the chosen parts of the summary lack for one member, each with the field
+ * to fill in. Unlike `financeGaps()` it also names what is optional: a part
+ * chosen for the landlord to see is expected to say something.
+ */
+export function summaryGaps(
+	row: FinanceFields | undefined,
+	fields: readonly SummaryField[]
+): { gap: SummaryGap; field: FinanceField }[] {
+	const gaps: { gap: SummaryGap; field: FinanceField }[] = financeGaps(row)
+		.filter((gap) => fields.includes(gap))
+		.map((gap) => ({ gap, field: gapField(gap, row) }));
+	if ((fields.includes('savings') || fields.includes('savings_range')) && row?.savings == null) {
+		gaps.push({ gap: 'savings', field: 'savings' });
+	}
+	if (
+		fields.includes('references') &&
+		!housingReference(row?.current_housing, row?.reference_info)
+	) {
+		gaps.push({ gap: 'references', field: 'reference_info' });
+	}
+	if (fields.includes('pets_smoking') && !row?.pets && row?.smoking == null) {
+		gaps.push({ gap: 'pets_smoking', field: 'pets' });
+	}
 	return gaps;
 }
 
@@ -49,13 +95,33 @@ export function financeGaps(row: FinanceFields | undefined): FinanceGap[] {
 export const FINANCE_LIMITS = {
 	employer: 200,
 	position: 200,
-	current_housing: 500,
-	reference_info: 1000,
+	// Room for what was two fields, current housing and references.
+	reference_info: 1600,
 	pets: 200,
+	first_name: 100,
+	last_name: 100,
+	home_address: 200,
+	home_postal_code: 12,
+	home_city: 100,
+	current_landlord: 200,
+	landlord_contact: 200,
+	employer_contact: 200,
 	summary_intro: 1500,
 	monthly_income: 10_000_000,
 	savings: 1_000_000_000
 } as const;
+
+/** What only landlords' own forms ask for (spec 7.20), in the order of Om er. */
+export const FORM_FIELDS = [
+	'first_name',
+	'last_name',
+	'home_address',
+	'home_postal_code',
+	'home_city',
+	'current_landlord',
+	'landlord_contact',
+	'employer_contact'
+] as const satisfies readonly (keyof FormFields)[];
 
 /**
  * Something written like a Swedish personal identity number (YYMMDD-XXXX or
@@ -69,19 +135,32 @@ export function hasPersonnummer(value: string): boolean {
 	return PERSONNUMMER.test(value);
 }
 
+/**
+ * The housing reference as one text. Current housing was a field of its own;
+ * what is still there and not already part of the reference goes first.
+ */
+export function housingReference(
+	currentHousing: string | null | undefined,
+	referenceInfo: string | null | undefined
+): string {
+	const housing = currentHousing?.trim() ?? '';
+	const reference = referenceInfo?.trim() ?? '';
+	if (!housing || reference.includes(housing)) return reference;
+	return reference ? `${housing}\n${reference}` : housing;
+}
+
 export type FinanceField = keyof FinanceFields;
 export type FinanceProblem = 'invalid' | 'too_long' | 'personnummer';
 export type FinanceErrors = Partial<Record<FinanceField, FinanceProblem>>;
 export type ParsedFinance =
-	{ ok: true; value: Required<FinanceFields> } | { ok: false; errors: FinanceErrors };
+	| { ok: true; value: Required<Omit<FinanceFields, keyof FormFields>> & FormFields }
+	| { ok: false; errors: FinanceErrors };
 
-/** Whole kronor; spaces are allowed as thousands separators ("32 000"). Empty gives null. */
+/** Whole kronor, as people type them ("32 000", "32.000 kr"). Empty gives null. */
 function amount(raw: string, max: number): number | null | undefined {
-	const cleaned = raw.replace(/[\s\u00a0\u202f]/g, '').replace(/(kr|sek)$/i, '');
-	if (cleaned === '') return null;
-	if (!/^\d+$/.test(cleaned)) return undefined;
-	const value = Number(cleaned);
-	return value <= max ? value : undefined;
+	if (isBlank(raw)) return null;
+	const value = wholeNumber(raw, 'money');
+	return value !== null && value <= max ? value : undefined;
 }
 
 function isDate(raw: string): boolean {
@@ -92,8 +171,10 @@ function isDate(raw: string): boolean {
 export function parseFinanceForm(form: FormData): ParsedFinance {
 	const errors: FinanceErrors = {};
 
-	const free = (name: Extract<FinanceField, keyof typeof FINANCE_LIMITS>): string | null => {
-		const value = text(form, name);
+	const free = (
+		name: Extract<FinanceField, keyof typeof FINANCE_LIMITS>,
+		value: string = text(form, name)
+	): string | null => {
 		if (value.length > FINANCE_LIMITS[name]) errors[name] = 'too_long';
 		else if (hasPersonnummer(value)) errors[name] = 'personnummer';
 		return value === '' ? null : value;
@@ -101,9 +182,15 @@ export function parseFinanceForm(form: FormData): ParsedFinance {
 
 	const employer = free('employer');
 	const position = free('position');
-	const current_housing = free('current_housing');
-	const reference_info = free('reference_info');
+	// A page opened before the two fields became one still sends both.
+	const reference_info = free(
+		'reference_info',
+		housingReference(text(form, 'current_housing'), text(form, 'reference_info'))
+	);
 	const pets = free('pets');
+	// A page opened before these fields existed does not send them: it must not clear them.
+	const formFields: FormFields = {};
+	for (const name of FORM_FIELDS) if (form.has(name)) formFields[name] = free(name);
 
 	const rawType = text(form, 'employment_type');
 	const employment_type = rawType === '' ? null : (rawType as EmploymentType);
@@ -134,10 +221,12 @@ export function parseFinanceForm(form: FormData): ParsedFinance {
 			employment_start,
 			monthly_income: monthly_income ?? null,
 			savings: savings ?? null,
-			current_housing,
+			// No longer used: its text is part of the reference now.
+			current_housing: null,
 			reference_info,
 			pets,
-			smoking
+			smoking,
+			...formFields
 		}
 	};
 }
@@ -157,15 +246,39 @@ export function parseIntroForm(form: FormData): ParsedIntro {
 /** The field groups in the order they are offered; savings are a separate choice. */
 export const SUMMARY_FIELDS = [
 	'names',
+	'photo',
+	'contact',
+	'household_size',
+	'move_in',
 	'intro',
 	'employment',
 	'income',
 	'ratio',
-	'housing',
 	'references',
 	'pets_smoking',
 	'documents'
 ] as const satisfies readonly SummaryField[];
+
+/** The groups about money; the others are about the household. Savings are chosen beside these. */
+const MONEY_FIELDS: readonly SummaryField[] = ['income', 'ratio'];
+
+/** The same groups in the two parts they are chosen in, here and for an AI draft. */
+export const SUMMARY_FIELD_PARTS = {
+	about: SUMMARY_FIELDS.filter((field) => !MONEY_FIELDS.includes(field)),
+	money: SUMMARY_FIELDS.filter((field) => MONEY_FIELDS.includes(field))
+};
+
+/** Current housing was a group of its own; it is part of the housing reference now. */
+function offered(chosen: readonly string[]): SummaryField[] {
+	return SUMMARY_FIELDS.filter(
+		(field) => chosen.includes(field) || (field === 'references' && chosen.includes('housing'))
+	);
+}
+
+/** The groups an AI draft may use: contact details and photos never go to the provider (spec 10). */
+export const AI_SUMMARY_FIELDS = SUMMARY_FIELDS.filter(
+	(field) => field !== 'contact' && field !== 'photo'
+);
 
 export type SavingsMode = 'none' | 'range' | 'exact';
 
@@ -179,6 +292,10 @@ export type SummaryOptions = {
 /** What a new summary includes before the household changes anything. */
 export const DEFAULT_SUMMARY_FIELDS: SummaryField[] = [
 	'names',
+	// Says nothing until a member adds one, which is done for landlords only.
+	'photo',
+	'household_size',
+	'move_in',
 	'intro',
 	'employment',
 	'income',
@@ -200,24 +317,26 @@ export function savingsMode(fields: readonly SummaryField[]): SavingsMode {
 
 /**
  * The options a summary starts from: the household's saved defaults, or the
- * built-in ones (savings as a range) until it has saved any.
+ * built-in ones (without savings) until it has saved any.
  */
 export function presetOptions(preset: SummaryPreset, fallbackLanguage: Language): SummaryOptions {
 	const language = preset.summary_language ?? fallbackLanguage;
 	if (!preset.summary_fields || preset.summary_fields.length === 0) {
 		return {
-			fields: summaryFields(DEFAULT_SUMMARY_FIELDS, 'range'),
-			savings: 'range',
+			fields: summaryFields(DEFAULT_SUMMARY_FIELDS, 'none'),
+			savings: 'none',
 			rent: null,
 			language
 		};
 	}
 	const savings = savingsMode(preset.summary_fields);
-	const known = SUMMARY_FIELDS.filter((field) => preset.summary_fields!.includes(field));
+	const known = offered(preset.summary_fields);
 	return { fields: summaryFields(known, savings), savings, rent: null, language };
 }
 
 export const LINK_DAYS = { default: 7, min: 1, max: 90 } as const;
+/** A link made anew where the message is written: long enough not to end before it is read. */
+export const RENEWED_LINK_DAYS = 30;
 
 /**
  * Reads the summary options from the query string or a form. With no `set`
@@ -245,10 +364,10 @@ export function parseSummaryOptions(
 		return { ...start, rent, language: asked ?? start.language };
 	}
 
-	const chosen = SUMMARY_FIELDS.filter((field) => values('f').includes(field));
+	const chosen = offered(values('f'));
 	const rawSavings = one('savings');
 	const savings: SavingsMode =
-		rawSavings === 'exact' || rawSavings === 'none' ? rawSavings : 'range';
+		rawSavings === 'exact' || rawSavings === 'range' ? rawSavings : 'none';
 
 	return {
 		fields: summaryFields(chosen, savings),
@@ -279,6 +398,11 @@ export function summaryQuery(options: SummaryOptions): string {
 	if (options.rent !== null) query.set('rent', String(options.rent));
 	query.set('lang', options.language);
 	return query.toString();
+}
+
+/** How many parts a landlord sees: the rent beside the income only counts once a rent is given. */
+export function shownParts({ fields, rent }: Pick<SummaryOptions, 'fields' | 'rent'>): number {
+	return fields.filter((field) => field !== 'ratio' || rent !== null).length;
 }
 
 /** Days a new link lasts; out-of-range or missing values give null. */

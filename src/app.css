@@ -1,3 +1,11 @@
+/* Until the condensed font is here, Arial at its width, so that rows of tabs and
+   labels break where they will and the page does not jump when it arrives. */
+@font-face {
+	font-family: 'Barlow Condensed Stand-in';
+	src: local('Arial Bold'), local('Arial-BoldMT'), local('Arial'), local('Roboto');
+	size-adjust: 67.5%;
+}
+
 /* Fonts, self-hosted: Barlow (body), Barlow Condensed (labels, headings), Courier Prime (carbon numerals) */
 @font-face {
 	font-family: 'Barlow';
@@ -125,8 +133,23 @@
 	   carbon numerals and rubber stamps. Each scheme below sets the same tokens;
 	   html[data-theme] comes from the theme cookie (src/lib/theme/theme.ts). */
 	--radius: 3px;
+	/* Under a floor plan in every scheme: some are black lines on nothing. */
+	--color-drawing: #ffffff;
+	/* Drawn on it, so these do not follow the scheme either (DESIGN.md, Floor plan). */
+	--color-drawing-line: #b3261e;
+	--color-drawing-room: #1a5fb4;
+	--color-drawing-room-text: #123f78;
+	/* The home in 3D, on the same white. */
+	--color-model-floor: #dcc49a;
+	--color-model-unknown: #dcdbd8;
+	--color-model-outside: #b9c4ab;
+	--color-model-wall: #f1ebdf;
+	--color-model-cut: #4a3a31;
+	--color-model-closet: #cdbfa9;
+	--color-model-piece: #8a5f47;
+	--color-model-glass: #9cc4dd;
 	--font-body: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
-	--font-label: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+	--font-label: 'Barlow Condensed', 'Barlow Condensed Stand-in', 'Arial Narrow', sans-serif;
 	--font-carbon: 'Courier Prime', 'Courier New', monospace;
 	color-scheme: light dark;
 	font-family: var(--font-body);
@@ -165,6 +188,8 @@
 	--color-warn-tint: #f8e4dc;
 	--color-keyline: #3a2a22;
 	--color-light: #f2b84b;
+	/* Figures on the light colour, which stays the same in the dark: carbon as it is by day. */
+	--color-light-ink: #7a2e3a;
 	--chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%233a2a22' stroke-width='2'/%3E%3C/svg%3E");
 	accent-color: #3a2a22;
 }
@@ -217,6 +242,7 @@
 	--color-warn-tint: #f8e4dc;
 	--color-keyline: #1f4a3d;
 	--color-light: #f2c25a;
+	--color-light-ink: #7a2e3a;
 	--chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%231f4a3d' stroke-width='2'/%3E%3C/svg%3E");
 	accent-color: #1f4a3d;
 }
@@ -268,6 +294,7 @@
 	--color-warn-tint: #f8e4dc;
 	--color-keyline: #2d3557;
 	--color-light: #f4b860;
+	--color-light-ink: #5b3a8a;
 	--chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%232d3557' stroke-width='2'/%3E%3C/svg%3E");
 	accent-color: #2d3557;
 }
@@ -319,6 +346,7 @@
 	--color-warn-tint: #fbeaea;
 	--color-keyline: #14295a;
 	--color-light: #f2b84b;
+	--color-light-ink: #4b2a7a;
 	--chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%2314295a' stroke-width='2'/%3E%3C/svg%3E");
 	accent-color: #14295a;
 }
@@ -362,8 +390,8 @@
 	outline-offset: 2px;
 }
 
-/* Phone and touch. Pinch-zoom stays on (people who need larger text rely on
-   it); what goes is the accidental zoom: a double tap on a button zooms no
+/* Phone and touch. Pinch-zoom stays on in a browser tab (people who need larger
+   text rely on it) but not in the installed app, below; what goes everywhere is the accidental zoom: a double tap on a button zooms no
    more, and taps fire without the old delay. The map handles its own
    gestures (MapLibre sets touch-action: none on its canvas). */
 html {
@@ -371,6 +399,17 @@ html {
 	-webkit-text-size-adjust: 100%;
 	text-size-adjust: 100%;
 	-webkit-tap-highlight-color: color-mix(in srgb, var(--color-accent) 18%, transparent);
+}
+
+/* The installed app keeps its pages at one size, like any other app; the
+   phone's own text size applies instead (app.html: text-scale on Android, a
+   script on iPhone). Photos at full
+   size still enlarge, and a page that is enlarged anyway can be shrunk again
+   (src/lib/zoom/page-zoom.ts). */
+@media (display-mode: standalone), (display-mode: minimal-ui) {
+	html:not([data-enlarged], :has(dialog[data-zoomable][open])) {
+		touch-action: pan-x pan-y;
+	}
 }
 
 body {
@@ -740,15 +779,16 @@ a {
 
 .inbox-count {
 	position: absolute;
-	/* Beside the bell's shoulder, so "9+" does not hide the bell. */
+	/* Capped, as the bar does not grow with enlarged text and the count would
+	   leave the screen. Beside the bell's shoulder, so "9+" does not hide the bell. */
 	top: 0;
-	left: 1.6rem;
-	min-width: 1.15rem;
+	left: min(1.6rem, 26px);
+	min-width: min(1.15rem, 24px);
 	padding: 0.05rem 0.2rem;
 	box-sizing: border-box;
 	font-family: var(--font-carbon);
 	font-weight: 700;
-	font-size: 0.72rem;
+	font-size: min(0.72rem, 15px);
 	line-height: 1;
 	text-align: center;
 	color: var(--color-action-text);
@@ -817,9 +857,18 @@ a {
 	box-sizing: border-box;
 	height: var(--app-tabs-height);
 	line-height: 1.25rem;
+	position: relative;
 	padding: 0.65rem 0 0.6rem;
 	white-space: nowrap;
 	border-bottom: 3px solid transparent;
+	transition: color 160ms ease-out;
+}
+
+/* The open tab's mark. It travels here from the tab before (src/lib/motion/tab-mark.ts). */
+.app-header nav a::before {
+	content: '';
+	position: absolute;
+	inset: auto 0 -3px;
 }
 
 @media (hover: hover) {
@@ -830,15 +879,14 @@ a {
 
 .app-header nav a[data-active] {
 	color: var(--color-shell-text);
-	border-bottom-color: var(--color-shell-text);
 }
 
-/* News in the changelog not seen on this device: a small dot above the end
+.app-header nav a[data-active]::before {
+	border-top: 3px solid var(--color-shell-text);
+}
+
+/* News in the changelog the member has not seen: a small dot above the end
    of the tab's name. It takes no width, so the tabs still fit a phone. */
-.app-header nav a:has(.tab-new) {
-	position: relative;
-}
-
 .tab-new {
 	position: absolute;
 	top: 0.15rem;
@@ -848,7 +896,9 @@ a {
 	height: 0.5rem;
 	border-radius: 50%;
 	background: var(--color-action);
-	box-shadow: 0 0 0 2px var(--color-shell);
+	/* The action colour alone is too close to the bar's: the light ring shows it. */
+	box-sizing: content-box;
+	border: 1.5px solid var(--color-shell-text);
 }
 
 /* Page loading: a white strip that runs along the red rule. It waits 150ms,
@@ -1047,12 +1097,14 @@ a {
 		font-size: min(0.78rem, 4.5vw);
 		line-height: 1.2;
 		letter-spacing: 0.04em;
+		transition: color 160ms ease-out;
 	}
 
 	.tab-bar a[data-active] {
 		color: var(--color-shell-text);
 	}
 
+	/* The open tab's mark, which travels like the wide screen's. */
 	.tab-bar a::before {
 		content: '';
 		position: absolute;
@@ -1104,6 +1156,76 @@ a {
 	}
 }
 
+/* The icon of the tab that opens answers the tap once, each with what it is:
+   the door swings, the pin lands, the wallet opens, the wheel turns a notch
+   and the tick is drawn (src/lib/nav/TabIcon.svelte). */
+@media (prefers-reduced-motion: no-preference) {
+	.tab-bar [data-arrived] .moving {
+		transform-box: fill-box;
+		/* The line keeps its weight while the shape is stretched. */
+		vector-effect: non-scaling-stroke;
+		/* In full: the minifier turns a shorthand without a name into none. */
+		animation-duration: 360ms;
+		animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+	}
+
+	.tab-bar [data-arrived] .door {
+		transform-origin: left;
+		animation-name: icon-door;
+		animation-duration: 480ms;
+	}
+
+	.tab-bar [data-arrived] .pin {
+		animation-name: icon-pin;
+	}
+
+	.tab-bar [data-arrived] .flap {
+		transform-origin: bottom;
+		animation-name: icon-flap;
+		animation-duration: 480ms;
+	}
+
+	.tab-bar [data-arrived] .wheel {
+		transform-origin: center;
+		animation-name: icon-wheel;
+	}
+
+	.tab-bar [data-arrived] .tick {
+		stroke-dasharray: 1;
+		animation-name: icon-tick;
+	}
+}
+
+@keyframes icon-door {
+	35% {
+		transform: scaleX(0.25);
+	}
+}
+
+@keyframes icon-pin {
+	from {
+		transform: translateY(-4px);
+	}
+}
+
+@keyframes icon-flap {
+	35% {
+		transform: scaleY(1.7);
+	}
+}
+
+@keyframes icon-wheel {
+	from {
+		transform: rotate(-45deg);
+	}
+}
+
+@keyframes icon-tick {
+	from {
+		stroke-dashoffset: 1;
+	}
+}
+
 /* Too narrow for an icon beside every name: the names say more. */
 @media (max-width: 29.99rem) and (max-height: 28rem) {
 	.tab-bar .tab-icon {
@@ -1121,7 +1243,8 @@ a {
 	}
 }
 
-/* A home's two main actions, on the tabs once its key tag has scrolled away.
+/* A home's two main actions, on the tabs once its key tag has scrolled away,
+   until the household has applied. The page ends above it, not under it.
    It makes room for typing, and a low screen has none for it. */
 .listing-dock {
 	display: none;
@@ -1131,6 +1254,10 @@ a {
 	:root:has(.app-header:not([data-no-tabs])):has(.listing-dock) {
 		--dock: calc(var(--tab-bar-height) + 57px + 0.5rem);
 		scroll-padding-bottom: calc(var(--tab-bar-height) + 57px + 0.75rem);
+	}
+
+	:root:has(.app-header:not([data-no-tabs])):has(.listing-dock) main {
+		padding-bottom: calc(2rem + var(--tab-bar-height) + 57px);
 	}
 
 	.listing-dock {
@@ -1146,7 +1273,9 @@ a {
 		border-top: 1px solid var(--color-keyline);
 	}
 
-	.listing-dock button {
+	/* The queue home's main action is a link: it takes the same size as the buttons. */
+	.listing-dock button,
+	.listing-dock a.write {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
@@ -1157,12 +1286,17 @@ a {
 	}
 
 	.listing-dock form,
-	.listing-dock button {
+	.listing-dock button,
+	.listing-dock a.write {
 		margin: 0;
 	}
 
 	.listing-dock .write {
 		flex: 1;
+	}
+
+	.listing-dock a.write {
+		text-align: center;
 	}
 
 	:root:has(main :is(textarea, select, input:not([type='checkbox'], [type='radio'])):focus)
@@ -1274,6 +1408,19 @@ textarea {
 	resize: vertical;
 }
 
+/* iPhone sizes its own date and time fields without the padding and border, so
+   they grew out of the card. Without the native look they follow the rules
+   above; an empty one keeps its height, and the value starts at the left. */
+input:is([type='date'], [type='time'], [type='datetime-local'], [type='month']) {
+	appearance: none;
+	min-width: 0;
+	min-height: calc(1lh + 1.1rem + 2px);
+}
+
+input::-webkit-date-and-time-value {
+	text-align: left;
+}
+
 select {
 	appearance: none;
 	padding-right: 2rem;
@@ -1373,8 +1520,27 @@ button:disabled {
 .tap,
 button.link.tap {
 	display: inline-block;
-	padding-block: 0.6rem;
-	margin-block: -0.6rem;
+	padding-block: 0.8rem;
+	margin-block: -0.8rem;
+}
+
+/* A stamp that is a link keeps its own padding, which wins over .tap's: the
+   thumb's height is laid over it instead, unseen. */
+a.stamp.tap {
+	position: relative;
+	/* Above a stamp that wraps under it, or that one takes the lower half. */
+	z-index: 1;
+	/* .tap's pull would lay the stamp over what stands below it. */
+	margin-block: 0;
+}
+
+a.stamp.tap::after {
+	content: '';
+	position: absolute;
+	inset-inline: 0;
+	top: 50%;
+	height: 2.75rem;
+	transform: translateY(-50%);
 }
 
 button.link {
@@ -1464,6 +1630,12 @@ legend {
 
 .success {
 	color: var(--color-success);
+}
+
+/* Messages often name an address, which has nowhere else to break. */
+.error,
+.success {
+	overflow-wrap: break-word;
 }
 
 ul {
@@ -1569,7 +1741,7 @@ li {
    buttons, and the order is in the sheet with the weights. The list's header
    is then only there when it says something the views do not. */
 .sheet-order,
-.count-order {
+.feed-count button.order-open {
 	display: none;
 }
 
@@ -1588,8 +1760,27 @@ li {
 		display: block;
 	}
 
-	.count-order {
-		display: inline;
+	.feed-count button.order-open {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+	}
+
+	.order-open::before {
+		content: '';
+		order: 1;
+		width: 0.6rem;
+		height: 0.6rem;
+		background: var(--chevron) no-repeat center / contain;
+	}
+
+	/* The tab above has the same number, and the link beside it the difference. */
+	.feed-count .count-text.told-by-tab {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
 	}
 
 	.feed-count .sort {
@@ -1632,12 +1823,47 @@ dialog.sheet {
 	border-radius: var(--radius) var(--radius) 0 0;
 }
 
+/* Dragged up: the top bar's height of the page is left, to tap beside it. */
+dialog.sheet.tall {
+	max-height: calc(100dvh - 3.5rem - env(safe-area-inset-top));
+}
+
+/* A low screen has no half to spare: the sheet is always that high. */
+@media (max-width: 39.99rem) and (max-height: 38rem) {
+	dialog.sheet {
+		max-height: calc(100dvh - 3.5rem - env(safe-area-inset-top));
+	}
+}
+
 dialog.sheet::backdrop {
 	background: color-mix(in srgb, var(--color-bg) 25%, transparent);
 }
 
+/* Letting go now puts the sheet away: its button lights up, the rest pales. */
+dialog.sheet[data-closing]::backdrop {
+	background: transparent;
+}
+
+[data-closing] > :not([data-sheet-handle]) {
+	opacity: 0.4;
+}
+
+[data-closing] [data-sheet-handle] button[data-sheet-close] {
+	background: var(--color-action);
+	color: var(--color-action-text);
+	text-decoration: none;
+	padding-inline: 0.5rem;
+}
+
+/* A sheet that can't be pulled away points at the button that does it. */
+[data-past] button[data-sheet-close] {
+	outline: 1px dashed var(--color-keyline);
+	outline-offset: -4px;
+}
+
 @media (min-width: 40rem) {
-	dialog.sheet {
+	dialog.sheet,
+	dialog.sheet.tall {
 		inset: 0 0 0 auto;
 		width: 24rem;
 		max-height: none;
@@ -1651,6 +1877,7 @@ dialog.sheet::backdrop {
 @media (prefers-reduced-motion: no-preference) {
 	dialog.sheet[open] {
 		animation: sheet-up 220ms cubic-bezier(0.16, 1, 0.3, 1);
+		transition: max-height 240ms cubic-bezier(0.16, 1, 0.3, 1);
 	}
 
 	@media (min-width: 40rem) {
@@ -1696,6 +1923,101 @@ dialog.sheet::backdrop {
 .sheet-head button.link {
 	min-height: 2.75rem;
 	font-weight: 700;
+}
+
+/* The mark on a bottom sheet that a finger can drag (Grip.svelte). */
+.sheet-grip {
+	position: relative;
+	width: 100%;
+	min-height: 0;
+	padding: 0;
+	background: none;
+	border: none;
+}
+
+.sheet-grip::before {
+	content: '';
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 2.5rem;
+	height: 0.25rem;
+	margin: -0.125rem 0 0 -1.25rem;
+	border-radius: var(--radius);
+	background: var(--color-muted);
+}
+
+/* The phone's grip: the whole head drags the sheet, a tap on the grip makes it
+   tall or low. */
+.sheet-head .sheet-grip {
+	display: none;
+}
+
+@media (max-width: 39.99rem) {
+	.sheet-head {
+		padding-top: 1.5rem;
+		touch-action: none;
+		user-select: none;
+		-webkit-user-select: none;
+	}
+
+	.sheet-head .sheet-grip {
+		display: block;
+		position: absolute;
+		inset: 0 0 auto;
+		height: 2.75rem;
+	}
+
+	.sheet-head .sheet-grip::before {
+		top: 0.75rem;
+	}
+
+	/* The grip's tap area reaches down over the title, not over this. */
+	.sheet-head button.link {
+		position: relative;
+		z-index: 1;
+	}
+}
+
+.sheet-foot {
+	display: none;
+}
+
+@media (max-width: 39.99rem) {
+	dialog.sheet.tall {
+		padding-bottom: 0;
+		scroll-padding: 5rem 0;
+	}
+
+	dialog.sheet.tall .sheet-foot {
+		display: block;
+	}
+}
+
+@media (max-width: 39.99rem) and (max-height: 38rem) {
+	dialog.sheet {
+		padding-bottom: 0;
+		scroll-padding: 5rem 0;
+	}
+
+	.sheet-foot {
+		display: block;
+	}
+}
+
+.sheet-foot {
+	position: sticky;
+	bottom: 0;
+	z-index: 1;
+	margin: 1rem -1rem 0;
+	padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom));
+	background: var(--color-surface);
+	border-top: 1px solid var(--color-border);
+}
+
+.sheet-foot button {
+	width: 100%;
+	min-height: 2.75rem;
 }
 
 .sheet-section h3 {
@@ -1828,17 +2150,32 @@ label.slider .muted {
 	flex: 1;
 }
 
-/* The list's header: Nya and the order as chips, the count at the end */
+/* Clear of the sheet's head, which stays at the top, also with enlarged text */
+.filters label.checkbox input {
+	scroll-margin-top: 8rem;
+}
+
+/* A checkbox's hint: right under its label, in line with the label's text */
+.filters .checkbox-hint {
+	flex-basis: 100%;
+	margin: -0.9rem 0 0 1.75rem;
+}
+
+/* The list's header, one row: Nya and the order as chips, what the list leaves
+   out, and the count at the end */
 .feed-count {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.4rem;
-	margin: 0 0 0.35rem;
+	gap: 0.4rem 0.75rem;
+	margin: 0 0 0.5rem;
+	/* A chip's height from the start: what is new is known only in the browser */
+	min-height: 2.5rem;
 }
 
+.feed-count,
 .feed-count .count-text,
-.feed-meta {
+.fetched {
 	font-family: var(--font-label);
 	font-weight: 700;
 	letter-spacing: 0.08em;
@@ -1852,18 +2189,16 @@ label.slider .muted {
 }
 
 /* The toggles' tap area reaches past the short line they sit in */
-.feed-meta button.link.count-toggle::after {
+.feed-count button.link.count-toggle::after {
 	content: '';
 	position: absolute;
 	inset: -0.5rem -0.25rem;
 }
 
-.feed-meta {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0 0.75rem;
-	margin: 0 0 0.5rem;
+/* How fresh the list is, after it: the first homes come sooner */
+.fetched {
+	margin: 0.75rem 0 0;
+	text-align: center;
 }
 
 /* A keyboard's shortcuts, shown where there is one */
@@ -1945,6 +2280,8 @@ label.slider .muted {
 /* The views are tabs: the chosen one is underlined in the text colour. */
 .feed-views {
 	display: flex;
+	/* With large text the tabs take the rows they need. */
+	flex-wrap: wrap;
 	min-width: 0;
 	margin: 0;
 	border-bottom: 1px solid var(--color-border);
@@ -1965,6 +2302,15 @@ label.slider .muted {
 	font-size: 0.95rem;
 	letter-spacing: 0.08em;
 	line-height: 1.15;
+	position: relative;
+	transition: color 160ms ease-out;
+}
+
+/* The chosen view's mark, which travels like the main tabs'. */
+.feed-views button::before {
+	content: '';
+	position: absolute;
+	inset: auto 0 -2px;
 }
 
 @media (hover: hover) {
@@ -1975,7 +2321,10 @@ label.slider .muted {
 
 .feed-views button[aria-pressed='true'] {
 	color: var(--color-text);
-	border-bottom-color: var(--color-text);
+}
+
+.feed-views button[aria-pressed='true']::before {
+	border-top: 2px solid var(--color-text);
 }
 
 .view-count {
@@ -1984,12 +2333,14 @@ label.slider .muted {
 	letter-spacing: 0;
 }
 
-/* The views and Lista / Karta share one row */
+/* The views and Lista / Karta share one row while both fit: many homes and large
+   text both make them wider, so what they need decides, not the screen's width */
 .feed-bar {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: end;
 	justify-content: space-between;
-	gap: 0.5rem;
+	gap: 0.25rem 0.5rem;
 	margin: 0 0 0.6rem;
 }
 
@@ -1998,18 +2349,26 @@ label.slider .muted {
 }
 
 .feed-bar .feed-layouts {
-	flex: none;
+	flex: 0 1 auto;
 }
 
-/* On the narrowest phones the tabs and the switch keep one row by tightening */
-@media (max-width: 22rem) {
+/* On a phone the views need little beside their words, and share out what is left */
+@media (max-width: 27rem) {
 	.feed-views button {
-		padding-inline: 0.4rem;
-		font-size: 0.85rem;
+		justify-content: center;
+		padding-inline: 0.35rem;
 	}
 
-	.feed-bar .feed-layouts button {
-		padding-inline: 0.35rem;
+	.feed-views:not(.feed-layouts) button {
+		flex: 1 1 auto;
+	}
+}
+
+@media (max-width: 23rem) {
+	.feed-views button {
+		padding-inline: 0.3rem;
+		font-size: 0.85rem;
+		letter-spacing: 0.04em;
 	}
 }
 
@@ -2048,11 +2407,11 @@ label.slider .muted {
 	flex: none;
 }
 
-/* How many weights differ from the defaults */
+/* How many of the sheet's filters are on */
 .tools-badge {
 	min-width: 1.15rem;
 	padding: 0 0.25rem;
-	border-radius: 0.6rem;
+	border-radius: var(--radius);
 	background: var(--color-text);
 	color: var(--color-surface);
 	font-family: var(--font-carbon);
@@ -2261,6 +2620,11 @@ button.link.search-edit {
 	list-style: none;
 }
 
+.weights-changed {
+	font-weight: 400;
+	color: var(--color-muted);
+}
+
 .weights-sorted {
 	color: var(--color-text);
 }
@@ -2411,10 +2775,10 @@ button.link.search-clear {
 	margin: 1rem 0;
 }
 
-/* Switching Lista / Karta only crossfades */
+/* Switching view, or Lista / Karta, only crossfades. Not when the page itself
+   opens: it slides in whole (`data-arrived` is set by the first switch). */
 @media (prefers-reduced-motion: no-preference) {
-	.map-view,
-	#listings {
+	main:has(.feed-bar [data-arrived]) :is(.map-view, #listings) {
 		animation: layout-in 160ms ease-out;
 	}
 
@@ -2436,10 +2800,56 @@ button.link.search-clear {
 	gap: 0.5rem;
 	margin: 0 0 0.45rem;
 	padding-bottom: 0.25rem;
-	font-size: 1rem;
-	letter-spacing: 0.1em;
-	color: var(--color-muted);
+	/* Above the names under it */
+	font-size: 1.35rem;
+	letter-spacing: 0.06em;
 	border-bottom: 1px dashed var(--color-keyline);
+	scroll-margin-top: 4rem;
+}
+
+.group-title:focus:not(:focus-visible) {
+	outline: none;
+}
+
+/* The groups in Saved, in one row that scrolls sideways when they are many */
+/* Wraps instead of scrolling: a row cut off at the edge hid the last groups. */
+.group-jumps {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+	margin: 0 0 0.6rem;
+}
+
+.group-jumps .chip {
+	flex: none;
+	letter-spacing: 0.04em;
+}
+
+@media (min-width: 64rem) {
+	/* Groups of one home share a row. */
+	.saved-groups {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 1.25rem 0.5rem;
+	}
+
+	/* All groups are in view at once, or nearly. */
+	.group-jumps {
+		display: none;
+	}
+
+	.saved-groups .saved-group {
+		grid-column: 1 / -1;
+		margin: 0;
+	}
+
+	.saved-groups .saved-group.single {
+		grid-column: auto;
+	}
+
+	.saved-groups .single .listings {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }
 
 .group-title .view-count {
@@ -2447,7 +2857,7 @@ button.link.search-clear {
 }
 
 /* The count line's actions are links in the same caps */
-.feed-meta button.link.count-toggle {
+.feed-count button.link.count-toggle {
 	position: relative;
 	min-height: 1.75rem;
 	font: inherit;
@@ -2456,12 +2866,6 @@ button.link.search-clear {
 	color: var(--color-text);
 	text-decoration: underline;
 	text-underline-offset: 0.2em;
-}
-
-@media (min-width: 40rem) {
-	.feed-meta .fetched {
-		margin-left: auto;
-	}
 }
 
 /* Undo after save or hide: at the bottom of the screen, wherever the tag was */
@@ -2544,18 +2948,56 @@ button.link.search-clear {
 	gap: 0.5rem;
 }
 
+.listings,
+.map-selected {
+	/* Never wider than the page, whatever a tag holds */
+	grid-template-columns: minmax(0, 1fr);
+}
+
+/* The homes that are not built yet, in a tag's usual height and gap */
+.homes-to-build {
+	height: calc(var(--homes) * 15.5rem - 0.5rem);
+}
+
 /* A long feed renders only the tags near the screen. The mask already clips
    each tag to its shape, so the containment clips nothing more; the size is
    remembered once a tag has been drawn. */
 .listings .coupon {
 	content-visibility: auto;
-	contain-intrinsic-size: auto 17rem;
+	contain-intrinsic-size: auto 15rem;
 }
 
 /* The tag's place in the list. The tag can be swiped out of it on a touch
    screen (src/lib/listings/swipe.ts); scrolling and pinching stay the browser's. */
 .tag-slot {
 	position: relative;
+	container: tag / inline-size;
+}
+
+/* The rest of a tag, under the score, name and facts of the map's sheet. */
+.tag-rest {
+	padding: 0.2rem 0.5rem 0.4rem;
+	border-top: 1px solid var(--color-border);
+}
+
+.tag-rest .stamps {
+	margin-top: 0.2rem;
+}
+
+.tag-rest-facts {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0 0.75rem;
+}
+
+.tag-rest-facts .coupon-cost {
+	margin: 0;
+}
+
+.tag-rest-facts button.link {
+	min-height: 2.75rem;
 }
 
 .tag-slot.swipeable {
@@ -2653,7 +3095,9 @@ main:has(.tag-slot.swiping) {
 	--cut: 0.95rem; /* 45° corner cut, measured from the corner along the diagonal */
 	--hole: 0.36rem;
 	--hole-x: 0.95rem;
-	--hole-y: 50%;
+	/* Level with the score, which stands at the top so that it is found at the same
+	   place on every tag and stays put when the tag grows. */
+	--hole-y: 2.3rem;
 	position: relative;
 	display: grid;
 	grid-template-columns: var(--stub) minmax(0, 1fr);
@@ -2719,6 +3163,11 @@ main:has(.tag-slot.swiping) {
 }
 
 /* The mask clips an outline, so focus is drawn inside the keyline */
+/* Tapped, and its page is on its way: the tag stays pressed until it is here. */
+.coupon[data-opening] {
+	--coupon-stock: color-mix(in srgb, var(--color-keyline) 14%, var(--color-surface));
+}
+
 .coupon:has(.coupon-title:focus-visible) {
 	outline: 3px solid var(--color-accent);
 	outline-offset: -3px;
@@ -2742,9 +3191,9 @@ main:has(.tag-slot.swiping) {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	justify-content: center;
+	justify-content: flex-start;
 	gap: 0.1rem;
-	padding: 0.75rem 0 0.75rem calc(var(--hole-x) + var(--hole));
+	padding: 0.6rem 0 0.75rem calc(var(--hole-x) + var(--hole));
 	margin: 0;
 	background: transparent;
 	color: inherit;
@@ -2766,6 +3215,13 @@ main:has(.tag-slot.swiping) {
 }
 
 /* "Varför?" under the score: the stub opens the breakdown */
+/* Under the hole's height the lines have the whole stub, so they are centred in it:
+   beside the hole's padding they would run into the perforation. */
+.stub-missing,
+.stub-why {
+	margin-left: calc(-1 * (var(--hole-x) + var(--hole)));
+}
+
 .stub-missing {
 	margin-top: 0.35rem;
 	padding: 0 0.3rem;
@@ -2805,17 +3261,59 @@ main:has(.tag-slot.swiping) {
 	transform: rotate(180deg);
 }
 
-.coupon.signed .stub-why {
+.coupon.signed .stub-why,
+.coupon.signed .stub-missing {
 	color: var(--color-shell-muted);
 }
 
+.coupon.signed .stub-missing {
+	border-color: var(--color-shell-muted);
+}
+
+/* The scheme's own chevron is drawn for light stock. */
 .coupon.signed .stub-why::after {
-	display: none;
+	background: currentColor;
+	mask: var(--chevron) no-repeat center / contain;
 }
 
 @media (hover: hover) {
 	.coupon button.stub:hover {
 		background: color-mix(in srgb, var(--color-carbon) 7%, transparent);
+	}
+}
+
+/* Large text on a phone leaves no room for a stub beside the home: it is torn
+   off along the top instead. In rem, so the text's size counts, not the screen's. */
+@container tag (max-width: 15.5rem) {
+	.coupon {
+		--hole-y: 1.75rem;
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.coupon button.stub,
+	.coupon div.stub {
+		flex-flow: row wrap;
+		justify-content: flex-start;
+		align-items: center;
+		gap: 0 0.5rem;
+		min-height: 3.5rem;
+		padding: 0.35rem 0.7rem 0.35rem calc(var(--hole-x) + var(--hole) + 0.5rem);
+		border-right: none;
+		border-bottom: 2px dashed var(--color-keyline);
+	}
+
+	.stub-why,
+	.stub-missing {
+		margin: 0;
+	}
+}
+
+@container tag (max-width: 12rem) {
+	.coupon .coupon-photo {
+		float: none;
+		display: block;
+		width: 100%;
+		margin: 0 0 0.4rem;
 	}
 }
 
@@ -2827,6 +3325,14 @@ main:has(.tag-slot.swiping) {
 	letter-spacing: 0.12em;
 	text-transform: uppercase;
 	color: var(--color-muted);
+}
+
+.stub-label.stub-letting {
+	margin-top: 0.35rem;
+	/* "Andrahand" must fit the narrow stub. */
+	font-size: 0.65rem;
+	letter-spacing: 0.02em;
+	text-align: center;
 }
 
 .stub-score {
@@ -2884,6 +3390,38 @@ main:has(.tag-slot.swiping) {
 	line-height: 1.35;
 	color: var(--color-muted);
 	margin: 0.1rem 0 0;
+	/* It can name a piece of furniture, as long as a member wrote it. */
+	overflow-wrap: anywhere;
+}
+
+/* The piece that may have no room is what can change a decision. In ink, not in the
+   error colour: it is an estimate. */
+.coupon-meta .tight {
+	color: var(--color-text);
+}
+
+/* The day to answer an offer by stands out, as a last application day does. */
+.long-gone > summary {
+	min-height: 2.75rem;
+	cursor: pointer;
+}
+
+/* The offer's day, beside its stamp. Above the title's link, which covers the tag. */
+.stamps .answer-day {
+	position: relative;
+	z-index: 1;
+	min-width: 0;
+	text-align: left;
+	color: var(--color-text);
+	font-weight: 700;
+}
+
+.stamps button.answer-day {
+	min-height: 2.75rem;
+}
+
+.stamps .answer-day.pressing {
+	color: var(--color-error);
 }
 
 /* The AI summary's line on a feed tag (issue #55): two lines at most. */
@@ -2900,9 +3438,10 @@ main:has(.tag-slot.swiping) {
 
 .coupon-photo {
 	float: right;
-	width: 4.5rem;
-	height: 3.5rem;
-	margin: 0 0 0.25rem 0.6rem;
+	width: 4rem;
+	/* No taller than the name and the line under it: the dates have the full width. */
+	height: 2.9rem;
+	margin: 0 0 0.1rem 0.4rem;
 	object-fit: cover;
 	border-radius: var(--radius);
 	background: var(--color-bg);
@@ -2918,9 +3457,7 @@ main:has(.tag-slot.swiping) {
 }
 
 /* In their own rows these break when enlarged text leaves no room for one line. */
-.stamps .stamp,
-.coupon-cost .rent-check,
-.cost-check .rent-check {
+.stamps .stamp {
 	min-width: 0;
 	white-space: normal;
 }
@@ -2993,6 +3530,7 @@ main:has(.tag-slot.swiping) {
 	list-style: none;
 	margin: 0.45rem 0 0.5rem;
 	padding: 0.35rem 0 0;
+	scroll-margin-block: 4rem calc(var(--dock) + 0.5rem);
 	border-top: 1px solid var(--color-border);
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto auto;
@@ -3014,11 +3552,17 @@ main:has(.tag-slot.swiping) {
 	text-align: right;
 }
 
-.breakdown li.breakdown-note {
+.breakdown li.breakdown-note,
+.breakdown li.breakdown-why {
 	display: block;
 	grid-column: 1 / -1;
 	margin-top: 0.25rem;
 	color: var(--color-muted);
+}
+
+.breakdown li.breakdown-why {
+	margin: 0 0 0.25rem;
+	color: var(--color-text);
 }
 
 .breakdown li.missing .breakdown-value {
@@ -3060,7 +3604,7 @@ main:has(.tag-slot.swiping) {
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: flex-end;
-	gap: 0 0.75rem;
+	gap: 0 0.5rem;
 	max-width: 100%;
 	margin-left: auto;
 }
@@ -3088,8 +3632,10 @@ main:has(.tag-slot.swiping) {
 	font-size: 0.9rem;
 	letter-spacing: 0.08em;
 	text-transform: uppercase;
-	text-decoration: none;
-	color: var(--color-muted);
+	/* Underlined and in the text's colour: the muted caps are labels. */
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+	color: var(--color-text);
 }
 
 /* Dölj is a short word; its tap area is still a thumb wide */
@@ -3105,7 +3651,7 @@ main:has(.tag-slot.swiping) {
 
 @media (hover: hover) {
 	.coupon-actions button.link:hover {
-		text-decoration: underline;
+		text-decoration-thickness: 2px;
 	}
 }
 
@@ -3169,7 +3715,7 @@ main:has(.tag-slot.swiping) {
 		max-width: 70.5rem;
 	}
 
-	main:not(:has(.listings, .feed-views, .map-view, .listing-page, .compare)) > * {
+	main:not(:has(.listings, .feed-views, .map-view, .listing-page, .compare, .fit-page)) > * {
 		max-width: 44.5rem;
 	}
 
@@ -3184,7 +3730,9 @@ main:has(.tag-slot.swiping) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	* {
+	*,
+	*::before,
+	*::after {
 		transition: none !important;
 	}
 
@@ -3332,7 +3880,8 @@ main:has(.tag-slot.swiping) {
 	color: var(--color-muted);
 }
 
-.endings .step {
+.endings .step,
+.step.unsave {
 	position: relative;
 	display: inline-flex;
 	align-items: center;
@@ -3340,7 +3889,8 @@ main:has(.tag-slot.swiping) {
 	cursor: pointer;
 }
 
-.endings .step input {
+.endings .step input,
+.step.unsave input {
 	position: absolute;
 	inset: 0;
 	opacity: 0;
@@ -3360,12 +3910,16 @@ main:has(.tag-slot.swiping) {
 	border-radius: var(--radius);
 }
 
-.endings .step.unsave {
-	margin-left: auto;
+/* Off the list again: a quiet link under the steps, not an ending. */
+.step.unsave {
+	margin-top: 0.25rem;
 }
 
-.endings .step.unsave span {
-	border-style: dashed;
+.step.unsave span {
+	padding: 0.2rem 0;
+	color: var(--color-accent);
+	text-decoration: underline;
+	text-underline-offset: 0.18em;
 }
 
 @media (hover: hover) {
@@ -3380,7 +3934,8 @@ main:has(.tag-slot.swiping) {
 	transform: rotate(-3deg);
 }
 
-.endings .step input:focus-visible + span {
+.endings .step input:focus-visible + span,
+.step.unsave input:focus-visible + span {
 	outline: 2px solid var(--color-accent);
 	outline-offset: 2px;
 }
@@ -3540,8 +4095,39 @@ fieldset.reminder-hours legend {
 	gap: 0.25rem;
 }
 
-.settings-sheet .also {
+.settings-sheet .also,
+.settings-sheet .card > p {
 	margin: 0;
+}
+
+.settings-sheet .card > p + h2 {
+	margin-top: 0.5rem;
+}
+
+/* A group of choices is labelled like a field: the capitals are the headings'. */
+.settings-sheet fieldset.reminder-hours legend {
+	font-size: 1rem;
+	letter-spacing: 0.02em;
+	text-transform: none;
+}
+
+.settings-sheet .paused {
+	display: grid;
+	justify-items: start;
+	gap: 0.5rem;
+}
+
+.settings-sheet .paused :is(p, form) {
+	margin: 0;
+}
+
+/* The link in the save slip leads to the field: its label comes along. */
+.settings-sheet .field :is(input, select) {
+	scroll-margin-top: 2.5rem;
+}
+
+.settings-sheet .pair[hidden] {
+	display: none;
 }
 
 .reminder-hours .chips {
@@ -3560,13 +4146,15 @@ fieldset.reminder-hours legend {
 	min-width: 0;
 }
 
-/* Choices on the settings pages: each row is a thumb-sized target */
+/* Choices on the settings pages and in the feed's filters: each row is a thumb-sized target */
+.filters label.checkbox,
 .settings-sheet label.checkbox {
 	min-height: 2.75rem;
 	align-items: center;
 	overflow-wrap: anywhere;
 }
 
+.filters label.checkbox input,
 .settings-sheet label.checkbox input {
 	flex: none;
 	width: 1.25rem;
@@ -3603,6 +4191,10 @@ input.figure {
 	display: block;
 }
 
+.unit-input:has(> .unit) {
+	container: unit-input / inline-size;
+}
+
 input.has-unit {
 	padding-right: 4.75rem;
 }
@@ -3629,6 +4221,25 @@ input.has-unit[aria-invalid='true'] {
 	padding-right: calc(4.75rem - 1px);
 }
 
+/* No room for the figure and its unit side by side (a narrow field or
+   enlarged text): the unit goes under the field, which gets its width back. */
+@container unit-input (max-width: 10.99rem) {
+	input.has-unit {
+		padding-right: 0.65rem;
+	}
+
+	input.has-unit[aria-invalid='true'] {
+		padding-right: calc(0.65rem - 1px);
+	}
+
+	.unit-input .unit {
+		position: static;
+		display: block;
+		transform: none;
+		text-align: right;
+	}
+}
+
 .field-error {
 	color: var(--color-error);
 	font-size: 0.9rem;
@@ -3651,6 +4262,13 @@ hr.perforation {
 .threshold-output {
 	min-width: 2.5rem;
 	font-size: 1.35rem;
+	white-space: nowrap;
+}
+
+.threshold-output .of {
+	margin-left: 0.3em;
+	font-size: 0.875rem;
+	color: var(--color-muted);
 }
 
 .slider-row input[type='range'] {
@@ -3659,7 +4277,9 @@ hr.perforation {
 }
 
 #threshold-hint .stamp {
-	margin-left: 0.25rem;
+	display: block;
+	width: fit-content;
+	margin: 0.4rem 0 0.25rem;
 	font-size: 0.75rem;
 }
 
@@ -3845,10 +4465,29 @@ hr.perforation {
 	padding: 0.6rem 0.75rem;
 }
 
-.save-bar.floating {
+.save-bar.floating:not([data-tall]) {
 	position: sticky;
 	bottom: var(--dock);
 	z-index: 2;
+}
+
+/* Nothing to say yet. Still in the page, so what comes is read out. */
+.save-bar.resting {
+	padding: 0;
+	border: 0;
+	background: none;
+}
+
+.save-bar.resting .save-status {
+	min-height: 0;
+}
+
+/*
+	The slip covers the lower edge while it floats: a field in focus stops above
+	it. slip-size.ts measures it, and marks one too tall to float.
+*/
+:root:has(.save-bar.floating:not([data-tall])) {
+	scroll-padding-bottom: calc(var(--dock) + var(--slip-height, 4rem) + 0.5rem);
 }
 
 .save-row {
@@ -3875,6 +4514,12 @@ hr.perforation {
 	min-width: 8rem;
 }
 
+/* The slip itself is the warning: one border, not a box in a box. */
+.save-bar:has(.save-errors) {
+	background: var(--color-warn-tint);
+	border-color: var(--color-error);
+}
+
 .save-errors p,
 .save-errors ul {
 	margin: 0;
@@ -3883,13 +4528,20 @@ hr.perforation {
 .save-errors ul {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 0.25rem 1rem;
+	gap: 0.75rem 1rem;
 	padding: 0;
 	list-style: none;
 }
 
 .save-errors li {
 	margin: 0;
+}
+
+/* Easy to hit with a thumb; the rows of links do not overlap. */
+.save-errors a {
+	display: inline-block;
+	padding-block: 0.7rem;
+	margin-block: -0.4rem;
 }
 
 .card.collapsible summary {
@@ -4261,7 +4913,7 @@ button.link.seat-action {
 	font-weight: 400;
 }
 
-/* Monthly cost and rent-to-income check on a coupon (spec 7.2, 7.5) */
+/* Monthly cost and income beside the rent on a coupon (spec 7.2, 7.5) */
 
 .coupon-cost {
 	display: flex;
@@ -4271,44 +4923,6 @@ button.link.seat-action {
 	margin: 0.35rem 0 0;
 	font-size: 0.85rem;
 	color: var(--color-muted);
-}
-
-.rent-check {
-	font-family: var(--font-label);
-	font-size: 0.8rem;
-	font-weight: 700;
-	letter-spacing: 0.06em;
-	text-transform: uppercase;
-	white-space: nowrap;
-}
-
-.rent-check::before {
-	content: '';
-	display: inline-block;
-	width: 0.5rem;
-	height: 0.5rem;
-	margin-right: 0.3rem;
-	border-radius: 50%;
-	background: currentColor;
-	vertical-align: 0.05rem;
-}
-
-.rent-check.within {
-	color: var(--color-success);
-}
-
-.rent-check.close {
-	color: var(--color-accent);
-}
-
-.rent-check.close::before {
-	background: transparent;
-	border: 2px solid currentColor;
-	box-sizing: border-box;
-}
-
-.rent-check.over {
-	color: var(--color-error);
 }
 
 .cost-table {
@@ -4336,14 +4950,6 @@ button.link.seat-action {
 	font-weight: 700;
 	border-bottom: none;
 	border-top: 2px solid var(--color-keyline);
-}
-
-.cost-check {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	gap: 0.25rem 0.6rem;
-	margin: 0.75rem 0 0;
 }
 
 /* Colour schemes (settings > device): each option shows a little header,
@@ -4499,8 +5105,8 @@ button.link.seat-action {
 /* Page transitions (view transitions, started in the (app) layout).
    The header and a section menu hold still; the page beneath them moves:
    forward slides in from the right, back from the left, a tab or section
-   change crossfades. The street sign of an opened listing travels from its
-   key tag to the listing's heading.
+   change crossfades. On a wide screen the street sign of an opened listing
+   travels from its key tag to the listing's heading.
 
    The page is the root snapshot, not <main>: the root is captured at the
    size of the screen, while <main> on a long feed is many screens tall. A
@@ -4527,6 +5133,36 @@ button.link.seat-action {
 ::view-transition-group(*) {
 	animation-duration: 200ms;
 	animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* The bar's old and new title share a place: short, so they are not read as one. */
+::view-transition-group(app-header) {
+	animation-duration: 120ms;
+}
+
+/* The tab rows show as they are, not as a picture that fades: the open tab's
+   mark is on its way while the page changes, and would be seen twice. On a
+   phone the header holds titles instead of tabs, and they do fade. */
+::view-transition-old(tab-bar),
+::view-transition-old(section-nav) {
+	animation: none;
+	opacity: 0;
+}
+
+::view-transition-new(tab-bar),
+::view-transition-new(section-nav) {
+	animation: none;
+}
+
+@media (min-width: 40rem) and (min-height: 28.01rem), (min-width: 40rem) and (pointer: fine) {
+	::view-transition-old(app-header) {
+		animation: none;
+		opacity: 0;
+	}
+
+	::view-transition-new(app-header) {
+		animation: none;
+	}
 }
 
 /* The page is always the whole screen: nothing to move or resize. */
@@ -4596,6 +5232,116 @@ button.link.seat-action {
 
 	::view-transition-group(listing-subtitle) {
 		animation: none;
+	}
+}
+
+/* On a phone a page opened from another one lies on top of it: it comes in
+   over the whole width from the right, while the page under it gives way a
+   little and dims. The way back uncovers that page again, a bit quicker.
+   The curve is gentler than the house's own, whose first frames would jump
+   half the screen. Same query: PHONE_SHELL in src/lib/nav/top-bar.ts. */
+@media (max-width: 39.99rem) and (prefers-reduced-motion: no-preference),
+	(max-width: 63.99rem) and (max-height: 28rem) and (pointer: coarse) and (prefers-reduced-motion: no-preference) {
+	:root[data-page-move='forward']::view-transition-old(root) {
+		animation: page-under 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
+	}
+
+	:root[data-page-move='forward']::view-transition-new(root) {
+		animation: page-over 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
+	}
+
+	:root[data-page-move='back']::view-transition-old(root) {
+		z-index: 1;
+		animation: page-off 240ms cubic-bezier(0.32, 0.72, 0, 1) both;
+	}
+
+	:root[data-page-move='back']::view-transition-new(root) {
+		animation: page-uncover 240ms cubic-bezier(0.32, 0.72, 0, 1) both;
+	}
+
+	/* Tabs and sections lie beside each other: the two pages pass side by side,
+	   the way the tab's mark goes and in step with it (tab-mark.ts). */
+	:root[data-tab-way='next']::view-transition-old(root) {
+		animation: page-off-left 260ms cubic-bezier(0.32, 0.72, 0, 1) both;
+	}
+
+	:root[data-tab-way='next']::view-transition-new(root) {
+		animation: page-over 260ms cubic-bezier(0.32, 0.72, 0, 1) both;
+	}
+
+	:root[data-tab-way='before']::view-transition-old(root) {
+		animation: page-off 260ms cubic-bezier(0.32, 0.72, 0, 1) both;
+	}
+
+	:root[data-tab-way='before']::view-transition-new(root) {
+		animation: page-in-from-left 260ms cubic-bezier(0.32, 0.72, 0, 1) both;
+	}
+
+	/* On the way to or from a page without tabs the row drops out of the way:
+	   half faded, the page behind it would show through. */
+	::view-transition-old(tab-bar):only-child {
+		opacity: 1;
+		animation: bar-down 200ms cubic-bezier(0.32, 0.72, 0, 1) both;
+	}
+
+	::view-transition-new(tab-bar):only-child {
+		animation: bar-up 200ms cubic-bezier(0.32, 0.72, 0, 1) both;
+	}
+
+	/* The edge of the page on top. */
+	:root[data-page-move='forward']::view-transition-new(root),
+	:root[data-page-move='back']::view-transition-old(root) {
+		outline: 1px solid var(--color-border);
+	}
+}
+
+@keyframes bar-down {
+	to {
+		transform: translateY(100%);
+	}
+}
+
+@keyframes bar-up {
+	from {
+		transform: translateY(100%);
+	}
+}
+
+@keyframes page-over {
+	from {
+		transform: translateX(100%);
+	}
+}
+
+@keyframes page-under {
+	to {
+		opacity: 0.5;
+		transform: translateX(-25%);
+	}
+}
+
+@keyframes page-off {
+	to {
+		transform: translateX(100%);
+	}
+}
+
+@keyframes page-off-left {
+	to {
+		transform: translateX(-100%);
+	}
+}
+
+@keyframes page-in-from-left {
+	from {
+		transform: translateX(-100%);
+	}
+}
+
+@keyframes page-uncover {
+	from {
+		opacity: 0.5;
+		transform: translateX(-25%);
 	}
 }
 
@@ -4679,6 +5425,11 @@ button.link.seat-action {
 		details[open]::details-content {
 			block-size: auto;
 		}
+
+		/* Unfolded to show something in it: at once, so its place holds. */
+		details[data-instant]::details-content {
+			transition: none;
+		}
 	}
 }
 
@@ -4728,8 +5479,45 @@ button.link.seat-action {
 	border-radius: var(--radius);
 }
 
+/* A focused control is scrolled clear of the bar. */
+html:has(.compare-bar) {
+	scroll-padding-bottom: calc(var(--dock) + 8rem);
+}
+
+/* Shown when a keyboard reaches it. */
+.to-picked:not(:focus) {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	min-height: 0;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.compare-bar-actions {
+	display: flex;
+	gap: 0.5rem;
+}
+
+/* On a phone: the count and Clear on one row, the two ways on in a row below. */
+@media (max-width: 30rem) {
+	.compare-bar-actions {
+		flex: 1 1 100%;
+	}
+
+	.compare-bar-actions > a {
+		flex: 1;
+		justify-content: center;
+		text-align: center;
+	}
+}
+
 .compare-bar > span {
 	flex: 1;
+	min-width: 0;
 	font-weight: 700;
 }
 
@@ -4737,10 +5525,60 @@ button.link.seat-action {
 	min-height: 2.75rem;
 }
 
-/* The saved view's extra Compare box can need a second line on a phone. */
-.coupon-actions:has(.compare-pick) {
+.shortlists-link {
+	display: flex;
 	flex-wrap: wrap;
+	align-items: center;
 	justify-content: flex-end;
-	column-gap: 0.75rem;
+	gap: 0 1rem;
+	margin: 0 0 0.5rem;
+}
+
+.shortlists-link p {
+	flex: 1 1 12rem;
+	margin: 0;
+}
+
+.shortlists-link a {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2.75rem;
+}
+
+/* The saved view's extra Compare box can need a second line on a phone. */
+/* The stamps, and at the end of their row the tick to compare. The tick's tap
+   area is taller than a stamp: it reaches over the lines around it. */
+.stamps-row {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+}
+
+.stamps-row .compare-pick {
+	flex: none;
+	margin: -0.35rem 0 -0.75rem auto;
+}
+
+/* An offer's day takes its own line, so the tick stays beside the stamp and
+   does not reach over the day. */
+.stamps-row:has(.answer-day) {
+	flex-wrap: wrap;
 	row-gap: 0;
+	margin-top: 0.4rem;
+}
+
+.stamps-row:has(.answer-day) > .stamps {
+	display: contents;
+}
+
+.stamps-row:has(.answer-day) .compare-pick {
+	margin-block: -0.35rem;
+}
+
+.stamps-row:has(.answer-day) .answer-day {
+	order: 1;
+	flex-basis: 100%;
 }

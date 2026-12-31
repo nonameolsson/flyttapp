@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { factorDetail } from './factor-detail.ts';
+import { factorDetail, longestStops } from './factor-detail.ts';
 import { formatUntil } from './labels.ts';
 import type { Factor, ScoringListing } from '#lib/scoring.ts';
 
@@ -16,15 +16,20 @@ const listing: ScoringListing = {
 	build_year: 1962,
 	renovation_year: 2015,
 	available_from: '2027-02-01',
+	available_to: null,
+	contract_type: 'unknown',
 	first_seen_at: '2026-12-20T08:00:00Z',
 	condition: 'good',
 	commute: null
 };
 const preferences = {
+	rent_min: 0,
 	rent_max: 9000,
 	rooms_min: 2,
 	rooms_max: 3,
 	target_move_in: '2027-03-01',
+	second_hand: 'yes',
+	second_hand_min_months: 12,
 	time_zone: 'Europe/Stockholm',
 	commute_mode: 'transit' as const,
 	commute_target_min: 30,
@@ -32,14 +37,19 @@ const preferences = {
 };
 
 /** The line for one factor, with plain spaces. */
-function line(factor: Factor, over: Partial<ScoringListing> = {}, state = {}) {
+function line(
+	factor: Factor,
+	over: Partial<ScoringListing & { available_to: string }> = {},
+	state = {},
+	rentMin = 0
+) {
 	return (
 		factorDetail(
 			{ factor, missing: false, unused: false, ...state },
 			{
 				listing: { ...listing, ...over },
 				result: { effectiveRent: 8450, distanceKm: 1.24 },
-				preferences,
+				preferences: { ...preferences, rent_min: rentMin },
 				commute: [
 					{ name: 'Jobbet', minutes: 72 },
 					{ name: 'Skolan', minutes: null },
@@ -64,6 +74,16 @@ describe('factorDetail', () => {
 		);
 	});
 
+	it('explains a rent that does not get full marks under the limit', () => {
+		expect(line('price', {}, {}, 5000)).toBe(
+			'8 450 kr, din gräns är 9 000 kr. 5 000 kr eller mindre ger 100'
+		);
+	});
+
+	it('says when a let ends', () => {
+		expect(line('move_in', { available_to: '2027-12-31' })).toContain('31 dec. 2027');
+	});
+
 	it('says what the condition rests on, with the newest year', () => {
 		expect(line('condition')).toBe('enligt orden i annonsen, renoverat 2015');
 		expect(line('condition', { condition: 0.8, renovation_year: null })).toBe(
@@ -75,7 +95,7 @@ describe('factorDetail', () => {
 	});
 
 	it('names the best outdoor space', () => {
-		expect(line('outdoor')).toBe('har balkong');
+		expect(line('outdoor')).toBe('har balkong. En trädgård ger 100');
 		expect(line('outdoor', { garden: true })).toBe('har trädgård');
 		expect(line('outdoor', { garden: false, balcony: false })).toBe(
 			'varken trädgård eller balkong'
@@ -93,5 +113,20 @@ describe('formatUntil', () => {
 		expect(formatUntil('2026-12-28', 'Europe/Stockholm', now)).toBe('om 7 dagar');
 		expect(formatUntil('2026-12-21', 'Europe/Stockholm', now)).toBe('i dag');
 		expect(formatUntil('2026-12-20', 'Europe/Stockholm', now)).toBeNull();
+	});
+});
+
+describe('longestStops', () => {
+	it('names the trips that decide: no way there, then the longest', () => {
+		const stops = [
+			{ name: 'Skolan', minutes: 4 },
+			{ name: 'Jobbet', minutes: 28 },
+			{ name: 'Farmor', minutes: 51 },
+			{ name: 'Verkstan', minutes: undefined }
+		];
+		expect(longestStops(stops, 2).map((stop) => stop.name)).toEqual(['Jobbet', 'Farmor']);
+		expect(
+			longestStops([...stops, { name: 'Ön', minutes: null }], 2).map((stop) => stop.name)
+		).toEqual(['Farmor', 'Ön']);
 	});
 });

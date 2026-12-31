@@ -167,6 +167,24 @@ set role authenticated;
 select public.admin_update_search_area(
 	current_setting('test.area')::uuid, 'Påhittstad', 58.4, 15.6, null, null
 );
+reset role;
+select id as smaller_town, name as shared_name from public.town
+where lower(name) in (select lower(name) from public.town group by lower(name) having count(*) > 1)
+order by population, id limit 1 \gset
+set role authenticated;
+select public.admin_update_search_area(
+	current_setting('test.area')::uuid, :'shared_name', 58.4, 15.6, null, null, :smaller_town
+);
+select test.assert(
+	exists (
+		select 1 from jsonb_array_elements(public.admin_overview()) h, jsonb_array_elements(h -> 'areas') a
+		where a ->> 'id' = current_setting('test.area') and (a ->> 'town_id')::int = :smaller_town
+	),
+	'a town picked in the form is kept, though a larger one has the same name'
+);
+select public.admin_update_search_area(
+	current_setting('test.area')::uuid, 'Påhittstad', 58.4, 15.6, null, null
+);
 select test.assert_raises(
 	$$select public.admin_update_search_area(gen_random_uuid(), 'x', 55, 14, null, null)$$,
 	'not_found',

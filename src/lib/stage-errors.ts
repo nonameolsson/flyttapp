@@ -39,15 +39,18 @@ const PATTERNS: [StageErrorKind, RegExp][] = [
 const STAGE_SERVICE: Record<JobStage, StageService | null> = {
 	places: 'openrouteservice',
 	conditions: 'anthropic',
+	warning_signs: 'anthropic',
 	alerts: 'push',
 	digests: 'push',
 	reminders: 'push',
+	listing_changes: 'push',
 	queue_reminders: 'push',
 	move_reminders: 'push',
 	vacancy_pages: 'landlord',
 	status_notices: 'push',
 	prune_notifications: null,
 	viewing_photos: null,
+	plan_readings: 'anthropic',
 	summaries: 'anthropic',
 	surroundings: 'overpass'
 };
@@ -80,15 +83,18 @@ export function stageError(stage: JobStage, error: string): StageError {
 export const stageLabel: Record<JobStage, () => string> = {
 	places: m.admin_stage_places,
 	conditions: m.admin_stage_conditions,
+	warning_signs: m.admin_stage_warning_signs,
 	alerts: m.admin_stage_alerts,
 	digests: m.admin_stage_digests,
 	reminders: m.admin_stage_reminders,
+	listing_changes: m.admin_stage_listing_changes,
 	queue_reminders: m.admin_stage_queue_reminders,
 	move_reminders: m.admin_stage_move_reminders,
 	vacancy_pages: m.admin_stage_vacancy_pages,
 	status_notices: m.admin_stage_status_notices,
 	prune_notifications: m.admin_stage_prune_notifications,
 	viewing_photos: m.admin_stage_viewing_photos,
+	plan_readings: m.admin_stage_plan_readings,
 	summaries: m.admin_stage_summaries,
 	surroundings: m.admin_stage_surroundings
 };

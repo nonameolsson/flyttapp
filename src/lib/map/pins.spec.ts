@@ -10,6 +10,10 @@ import {
 	fitBounds,
 	hasPosition,
 	placeFeatures,
+	placesNearPins,
+	shortName,
+	streetViewUrl,
+	walkingDirectionsUrl,
 	listingPin,
 	pinBand,
 	pinMark,
@@ -37,11 +41,14 @@ function item(
 			area: 'Simrishamn',
 			lat: options.lat === undefined ? 55.5565 : options.lat,
 			lng: options.lng === undefined ? 14.3532 : options.lng,
+			position_looked_up: false,
 			type: 'apartment',
 			rooms: 2,
 			size_m2: 50,
 			rent_sek: 9000,
 			available_from: null,
+			available_to: null,
+			closes_at: null,
 			first_seen_at: '2026-12-01T10:00:00Z',
 			balcony: null,
 			garden: null,
@@ -51,6 +58,7 @@ function item(
 			image: null,
 			status: options.status ?? 'new',
 			viewingAt: null,
+			answerBy: null,
 			notInterested: options.notInterested ?? false
 		},
 		result: {
@@ -65,7 +73,6 @@ function item(
 		hidden: options.hidden ?? null,
 		verdict: options.verdict ?? null,
 		cost: null,
-		check: null,
 		isNew: options.isNew ?? false
 	};
 }
@@ -243,6 +250,31 @@ describe('the link to a maps app', () => {
 		).toBe('https://www.google.com/maps/search/?api=1&query=55.56%2C14.35');
 	});
 
+	it('names a home whose position was looked up by its address', () => {
+		const home = {
+			lat: 55.56,
+			lng: 14.35,
+			address: 'Storgatan 1',
+			area: 'Simrishamn',
+			position_looked_up: true
+		};
+		const search = new URL(externalMapUrl(home)!);
+		expect(search.searchParams.get('query')).toBe('Storgatan 1, Simrishamn');
+		const walk = new URL(walkingDirectionsUrl(home));
+		expect(walk.searchParams.get('destination')).toBe('Storgatan 1, Simrishamn');
+	});
+
+	it('searches for the street, number and town of a looked-up home', () => {
+		const query = (address: string, area: string) =>
+			new URL(
+				externalMapUrl({ lat: 58.4, lng: 15.6, address, area, position_looked_up: true })!
+			).searchParams.get('query');
+		expect(query('Storgatan 1 A lgh 1102, 582 24 Linköping', 'Linköping')).toBe(
+			'Storgatan 1A, Linköping'
+		);
+		expect(query('Ryds Allé 1.111', 'Linköping')).toBe('Ryds Allé 1, Linköping');
+	});
+
 	it('falls back to the address and area', () => {
 		const url = new URL(
 			externalMapUrl({ lat: null, lng: null, address: 'Storgatan 1', area: 'Simrishamn' })!
@@ -252,6 +284,18 @@ describe('the link to a maps app', () => {
 
 	it('is missing with neither', () => {
 		expect(externalMapUrl({ lat: null, lng: null, address: ' ', area: 'Simrishamn' })).toBeNull();
+	});
+});
+
+describe('streetViewUrl', () => {
+	it('opens the panorama nearest the position', () => {
+		expect(streetViewUrl({ lat: 55.56, lng: 14.35 })).toBe(
+			'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=55.56%2C14.35'
+		);
+	});
+
+	it('is missing without a position', () => {
+		expect(streetViewUrl({ lat: null, lng: null })).toBeNull();
 	});
 });
 
@@ -274,5 +318,54 @@ describe('placeFeatures', () => {
 			['b', false]
 		]);
 		expect(features[0].geometry.coordinates).toEqual([14.3, 55.5]);
+	});
+});
+
+describe('a place name on the map', () => {
+	it('keeps a short name and cuts a long one at a word', () => {
+		expect(shortName('Jobbet')).toBe('Jobbet');
+		expect(shortName('Förskolan Solrosen avdelning Blåklockan')).toBe('Förskolan Solrosen…');
+	});
+
+	it('is shorter where the map is zoomed out', () => {
+		expect(shortName('Förskolan Solrosen', 14)).toBe('Förskolan…');
+	});
+
+	it('cuts inside a word that is too long on its own', () => {
+		expect(shortName('Verksamhetsutvecklingskontoret')).toBe('Verksamhetsutvecklingsko…');
+	});
+});
+
+describe('own places in the view', () => {
+	const place = (id: string, lat: number, lng: number, is_default = false) => ({
+		id,
+		name: id,
+		category: is_default ? ('grocery' as const) : ('work' as const),
+		lat,
+		lng,
+		is_default
+	});
+	const pins = pinFeatures([item('home')]);
+	const places = placeFeatures([
+		place('near', 55.5565, 14.45),
+		place('far', 55.6, 13.0),
+		place('shop', 55.56, 14.36, true)
+	]);
+
+	it('makes room at first for own places near a home, not for one in another town', () => {
+		expect(placesNearPins(places, pins).map((p) => p.properties.id)).toEqual(['near']);
+		expect(placesNearPins(places, pinFeatures([]))).toEqual([]);
+		expect(placesNearPins(places, pins, 1)).toEqual([]);
+	});
+
+	it('widens the bounds to the places it is given', () => {
+		const [[west], [east]] = fitBounds(pins, [], places);
+		expect(west).toBe(13);
+		expect(east).toBe(14.45);
+	});
+
+	it('shows places alone when there are no homes or areas', () => {
+		const [[west], [east]] = fitBounds(pinFeatures([]), [], [places[0]]);
+		expect((west + east) / 2).toBeCloseTo(14.45);
 	});
 });

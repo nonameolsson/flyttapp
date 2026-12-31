@@ -32,7 +32,25 @@ describe('the return path', () => {
 		expect(takeReturnPath(cookies)).toBe('/');
 	});
 
-	it('remembers only a home’s own page', () => {
+	it('brings the box on a scanned label back', () => {
+		const { cookies } = jar();
+		const boxes = '/listings/bbbbbbbb-0000-4000-8000-000000000001/move/boxes';
+		rememberReturnPath(cookies, at(`${boxes}?box=12&next=https://evil.example`));
+		expect(takeReturnPath(cookies)).toBe(`${boxes}?box=12`);
+		rememberReturnPath(cookies, at(`${boxes}?box=//evil.example`));
+		expect(takeReturnPath(cookies)).toBe(boxes);
+	});
+
+	it('brings back the pages the furniture plan is printed from', () => {
+		const { cookies } = jar();
+		for (const under of ['furniture', 'move']) {
+			const page = `/listings/bbbbbbbb-0000-4000-8000-000000000001/${under}`;
+			rememberReturnPath(cookies, at(page));
+			expect(takeReturnPath(cookies)).toBe(page);
+		}
+	});
+
+	it('remembers no other page of a home', () => {
 		const { cookies, store } = jar();
 		rememberReturnPath(cookies, at('/listings/ask'));
 		rememberReturnPath(cookies, at('/listings/bbbbbbbb-0000-4000-8000-000000000001/viewing.ics'));

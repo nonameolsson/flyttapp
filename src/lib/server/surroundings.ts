@@ -26,6 +26,8 @@ type LookupOptions = { deadline?: number; fetcher?: typeof fetch };
 const PLACES_PER_RUN = 5;
 /** A listing's page asks again for a place that failed only after this long. */
 const PAGE_RETRY_MS = 15 * 60_000;
+/** The page shows the rest meanwhile. A slow server's answer takes 5 to 10 seconds. */
+const PAGE_LOOKUP_MS = 20_000;
 
 async function lookUp(admin: Admin, cell: Cell, options: LookupOptions): Promise<MapFeature[]> {
 	// Noted before asking, so a lookup that fails or hangs is not repeated at once.
@@ -100,7 +102,7 @@ export async function loadSurroundings(
 		const features = await lookUp(
 			createAdminClient(),
 			{ cell_lat: saved.cell_lat, cell_lng: saved.cell_lng },
-			{ deadline: Date.now() + 10_000, fetcher }
+			{ deadline: Date.now() + PAGE_LOOKUP_MS, fetcher }
 		);
 		return areaProfile(features, home);
 	} catch (err) {

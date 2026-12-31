@@ -1,8 +1,13 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { INVITE_OUTCOME } from '#lib/household.ts';
+	import InvitationCard from '#lib/household/InvitationCard.svelte';
+	import WaitingInvite from '#lib/household/WaitingInvite.svelte';
+	import FailureSlip from '#lib/optimistic/FailureSlip.svelte';
+	import { kept, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import DeleteAccount from '#lib/account/DeleteAccount.svelte';
 	import { areasNeedFetch } from '#lib/area.ts';
 	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
@@ -86,6 +91,19 @@
 
 	const other = $derived(data.members.find((member) => !member.self) ?? null);
 
+	/** What came of the invitation, said on the step after it. */
+	const invited = $derived.by(() => {
+		if (data.saved !== 'invite') return null;
+		if (other) {
+			return other.waiting
+				? m.household_invite_sent({ email: other.email })
+				: m.household_member_joined({ email: other.email });
+		}
+		return data.pendingInvite
+			? m.household_invite_asked({ email: data.pendingInvite.email })
+			: null;
+	});
+
 	const townNote = $derived.by(() => {
 		if (data.areas.length === 0) return null;
 		if (areaRefresh.running || (data.household && areasNeedFetch(data.household))) {
@@ -113,7 +131,7 @@
 				case 'home':
 					return { step, value: data.rentMax === null ? null : formatAmount(data.rentMax) };
 				case 'invite':
-					return { step, value: other?.name ?? data.pendingInvite };
+					return { step, value: other?.name ?? data.pendingInvite?.email ?? null };
 				case 'device':
 					return { step, value: deviceOn ? m.onboarding_tag_device_on() : null };
 			}
@@ -135,8 +153,11 @@
 	);
 
 	// The town step: what was picked, and the landlords that come with it.
-	let townName = $state(untrack(() => values.name ?? data.areas[0] ?? ''));
-	let picked = $state<Town | null>(null);
+	// A town filled in on the public page (spec 7.22) stands there already.
+	let townName = $state(untrack(() => values.name ?? data.areas[0] ?? data.wishes?.town ?? ''));
+	let picked = $state<Town | null>(
+		untrack(() => (values.name || data.areas.length > 0 ? null : (data.wishes?.picked ?? null)))
+	);
 	let typedCenter = $state(untrack(() => values.center ?? ''));
 	let notListed = $state(untrack(() => Boolean(townErrors.center)));
 	const pickedLandlords = $derived(
@@ -147,6 +168,12 @@
 	// sends the fields the step does not show, and weights, as hidden inputs.
 	let homeForm: HTMLFormElement | undefined = $state();
 	let describedHidden = $state<[string, string][]>([]);
+	/** The public page's sliders go along too, except those the description has set. */
+	const visitorWeights = $derived(
+		(data.wishes?.weights ?? []).filter(
+			([name]) => !describedHidden.some(([described]) => described === name)
+		)
+	);
 	const homeErrorElsewhere = $derived(
 		Object.keys(homeErrors).some(
 			(field) => !['rent_max', 'rooms_min', 'target_move_in'].includes(field)
@@ -168,15 +195,22 @@
 	}
 
 	let busy = $state(false);
-	function submitting() {
+	/** Without an answer (no reception) the step and what was typed stay. */
+	const submitting: SubmitFunction = async (input) => {
 		busy = true;
 		stepping = true;
-		return async ({ update }: { update: () => Promise<void> }) => {
-			await update();
+		const inviting = data.step === 'invite';
+		const done = await kept({ lost: inviting ? m.invite_unanswered : undefined })(input);
+		return async (answer) => {
+			await done?.(answer);
 			busy = false;
 			stepping = false;
+			// The step may have changed under the pressed button.
+			if (inviting && answer.result.type !== 'error') {
+				await refocus(() => document.getElementById(INVITE_OUTCOME));
+			}
 		};
-	}
+	};
 
 	const title = $derived.by(() => {
 		switch (data.step) {
@@ -249,6 +283,14 @@
 
 		{#if data.step === 'household'}
 			{#if data.leftNote}<p class="left-note" role="status">{data.leftNote}</p>{/if}
+			{#if data.invitation}
+				<InvitationCard
+					invitation={data.invitation}
+					error={form && 'invitationError' in form ? String(form.invitationError) : null}
+				/>
+			{:else if form && 'invitationError' in form}
+				<p class="error" role="alert">{form.invitationError}</p>
+			{/if}
 			<p class="why">
 				{data.members.length >= 2 ? m.onboarding_intro_full() : m.onboarding_intro()}
 			</p>
@@ -376,7 +418,7 @@
 				<DescribeWishes mode="fill" onapply={applyDescribed} />
 			{/if}
 			<form method="POST" action="?/home" use:enhance={submitting} bind:this={homeForm}>
-				{#each describedHidden as [name, value] (name)}
+				{#each [...visitorWeights, ...describedHidden] as [name, value] (name)}
 					<input type="hidden" {name} {value} />
 				{/each}
 				<div class="home-fields">
@@ -389,7 +431,7 @@
 							inputmode="numeric"
 							min="0"
 							step="100"
-							value={values.rent_max ?? data.preferences?.rent_max ?? ''}
+							value={values.rent_max ?? data.wishes?.rentMax ?? data.preferences?.rent_max ?? ''}
 							required
 							aria-invalid={Boolean(homeErrors.rent_max)}
 							aria-describedby="rent-hint"
@@ -408,7 +450,7 @@
 							inputmode="numeric"
 							min="1"
 							max="20"
-							value={values.rooms_min ?? data.preferences?.rooms_min ?? ''}
+							value={values.rooms_min ?? data.wishes?.roomsMin ?? data.preferences?.rooms_min ?? ''}
 							required
 							aria-invalid={Boolean(homeErrors.rooms_min)}
 						/>
@@ -432,24 +474,53 @@
 							{m.onboarding_error_move_in()}
 						</p>{/if}
 				</div>
+				{#if visitorWeights.length > 0}
+					<p class="hint muted small">{m.onboarding_weights_kept()}</p>
+				{/if}
 				{#if homeErrorElsewhere}<p class="error" role="alert">{m.error_generic()}</p>{/if}
 				{#if formError}<p class="error" role="alert">{formError}</p>{/if}
 				{@render actions(m.onboarding_continue())}
 			</form>
 		{:else if data.step === 'invite'}
 			{#if other}
-				<p class="why">{m.onboarding_invite_member({ name: other.name })}</p>
+				<p class="why">
+					{other.waiting
+						? m.onboarding_invite_waiting({ name: other.name })
+						: m.onboarding_invite_member({ name: other.name })}
+				</p>
+				{#if other.waiting}
+					<div>
+						<WaitingInvite
+							member={other}
+							emailed={other.waiting.emailed}
+							problem={form && 'emailWarning' in form ? String(form.emailWarning) : formError}
+							sent={form && 'inviteSent' in form ? String(form.inviteSent) : null}
+							query="step=invite&"
+						/>
+					</div>
+				{/if}
 				<a class="button" href="{resolve('/onboarding')}?step=device">{m.onboarding_continue()}</a>
 				<!-- The household is full: nothing to skip, so only the way back. -->
 				{@render secondary(false)}
-			{:else}
-				<p class="why">{m.household_invite_intro()}</p>
-				{#if data.pendingInvite}
-					<p class="success" role="status">
-						{m.onboarding_invite_pending({ email: data.pendingInvite })}
-					</p>
+			{:else if data.pendingInvite}
+				<p class="why">{m.onboarding_invite_pending({ email: data.pendingInvite.email })}</p>
+				{#if formError}
+					<p class="error" role="alert" tabindex="-1" id={INVITE_OUTCOME}>{formError}</p>
 				{/if}
-				<form method="POST" action="?/invite" use:enhance={submitting}>
+				<form method="POST" action="?step=invite&/cancel" use:enhance={submitting}>
+					<input type="hidden" name="id" value={data.pendingInvite.id} />
+					<button type="submit" class="link withdraw" disabled={busy}>
+						{m.household_cancel_invitation()}
+					</button>
+				</form>
+				<a class="button" href="{resolve('/onboarding')}?step=device">{m.onboarding_continue()}</a>
+				{@render secondary(false)}
+			{:else}
+				{#if form && 'withdrawn' in form}
+					<p class="success" role="status" tabindex="-1" id={INVITE_OUTCOME}>{form.withdrawn}</p>
+				{/if}
+				<p class="why">{m.household_invite_intro()}</p>
+				<form method="POST" action="?step=invite&/invite" use:enhance={submitting}>
 					<div class="field">
 						<label for="invite-email">{m.household_invite_email_label()}</label>
 						<input
@@ -459,15 +530,20 @@
 							autocomplete="off"
 							autocapitalize="off"
 							spellcheck="false"
-							value={values.email ?? ''}
+							defaultValue={values.email ?? ''}
 							required
+							aria-invalid={formError ? true : undefined}
+							aria-describedby={formError ? INVITE_OUTCOME : undefined}
 						/>
 					</div>
-					{#if formError}<p class="error" role="alert">{formError}</p>{/if}
-					{@render actions(m.household_invite_send())}
+					{#if formError}
+						<p class="error" role="alert" tabindex="-1" id={INVITE_OUTCOME}>{formError}</p>
+					{/if}
+					{@render actions(busy ? m.household_sending() : m.household_invite_send())}
 				</form>
 			{/if}
 		{:else if data.step === 'device'}
+			{#if invited}<p class="success" role="status">{invited}</p>{/if}
 			<p class="why">{m.onboarding_device_why()}</p>
 			<DeviceStep />
 			<form method="POST" action="?/finish" use:enhance={submitting}>
@@ -495,6 +571,8 @@
 		</div>
 	{/if}
 </main>
+
+<FailureSlip />
 
 {#snippet actions(label: string)}
 	<div class="step-actions">
@@ -727,6 +805,20 @@
 	.step-tag > a.button {
 		width: 100%;
 		min-height: 3rem;
+	}
+
+	/* A link has no centred label of its own, as a button has. */
+	.step-tag > a.button {
+		display: grid;
+		place-content: center;
+	}
+
+	.step-tag > .success {
+		margin: 0;
+	}
+
+	button.link.withdraw {
+		min-height: 2.75rem;
 	}
 
 	.step-links {

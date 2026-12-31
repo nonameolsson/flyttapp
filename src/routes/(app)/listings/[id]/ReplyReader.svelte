@@ -12,7 +12,7 @@
 	import type { SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { applicationItemLabel } from '#lib/finance/summary.ts';
-	import { formatNumber, statusLabel } from '#lib/listings/labels.ts';
+	import { earliestAnswerDay, formatNumber, statusLabel } from '#lib/listings/labels.ts';
 	import {
 		lastDayChanges,
 		listingChanges,
@@ -20,13 +20,19 @@
 		statusStep
 	} from '#lib/listings/listing-changes.ts';
 	import { addNote, noteChanges, type NoteRef } from '#lib/listings/note-changes.ts';
-	import { isSameStatus, parseNoteForm, parseStatusForm } from '#lib/listings/status.ts';
+	import {
+		isDay,
+		isSameStatus,
+		parseNoteForm,
+		parseStatusForm,
+		type StatusPick
+	} from '#lib/listings/status.ts';
 	import { refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import {
 		MAX_REPLY_CHARS,
 		dropKeptReplies,
-		isDay,
 		keptReplyKey,
+		offerAnswerDay,
 		parseKeptReply,
 		statusQuote,
 		suggestedStatus,
@@ -45,7 +51,7 @@
 		userId: string;
 		/** The listing's name, for a failure said on another page. */
 		name: string;
-		current: { status: ListingStatusName; viewing_at: string | null } | null;
+		current: StatusPick | null;
 		timeZone: string;
 		/** The booked viewing as local time (YYYY-MM-DDTHH:MM), or empty. */
 		viewing: string;
@@ -87,13 +93,20 @@
 	let documents = $state.raw<DocumentState[]>([]);
 	/** Kept once saved: saving it changes the listing's own status. */
 	let savedStatus = $state<ListingStatusName | null>(null);
-	let suggestion = $derived(savedStatus ?? (reply && suggestedStatus(reply, status)));
+	// An offer already saved can still get its day to answer by.
+	let suggestion = $derived(
+		savedStatus ??
+			(reply &&
+				(suggestedStatus(reply, status) ?? (offerAnswerDay(reply, current) ? 'offered' : null)))
+	);
 	/** Which of several proposed times the member chose; none until they do. */
 	let picked = $state<number | null>(null);
 	// Two fields, so a day the landlord gave without a time is kept.
 	let viewingDay = $state('');
 	let viewingTime = $state('');
 	let lastDay = $state('');
+	/** The day to answer the offer by, saved with the status. */
+	let answerDay = $state('');
 	let note = $state('');
 	/** The saved note, so a corrected one replaces it. */
 	let noteId = $state<string | null>(null);
@@ -205,8 +218,10 @@
 		picked = null;
 		pickViewing(read.viewings.length === 1 ? read.viewings[0] : undefined);
 		lastDay = read.lastDay?.purpose === 'apply' ? read.lastDay.date : '';
+		answerDay = read.lastDay?.purpose === 'answer' ? read.lastDay.date : '';
 		const lines = [read.summary && m.reply_note_heading({ summary: read.summary })];
-		if (read.lastDay?.purpose === 'answer')
+		// A day already saved with the status is not repeated in the note.
+		if (read.lastDay?.purpose === 'answer' && read.lastDay.date !== current?.answer_by)
 			lines.push(m.reply_answer_by({ date: dayText(read.lastDay.date) }));
 		note = lines.filter(Boolean).join('\n');
 		saved = {};
@@ -230,6 +245,7 @@
 			viewingDay,
 			viewingTime,
 			lastDay,
+			answerDay,
 			note,
 			noteId,
 			saved: done
@@ -238,7 +254,7 @@
 
 	function resume(kept: Omit<KeptReply, 'at'>) {
 		({ text, pasting, reply, savedStatus, picked, lastDay, note, noteId, saved } = kept);
-		({ viewingDay, viewingTime } = kept);
+		({ viewingDay, viewingTime, answerDay } = kept);
 		noteSaves = replyNote(noteId);
 		onresume();
 	}
@@ -312,6 +328,14 @@
 					const change = parseStatusForm(input.formData, timeZone);
 					if (!change) break;
 					const step = isSameStatus(current, change) ? null : statusStep(change, userId);
+					// Saved with the status from here on: a note saying it too would go stale.
+					if (change.answer_by && reply?.lastDay?.purpose === 'answer') {
+						const line = m.reply_answer_by({ date: dayText(reply.lastDay.date) });
+						note = note
+							.split('\n')
+							.filter((other) => other !== line)
+							.join('\n');
+					}
 					return listingChanges.submit({
 						...follow,
 						// Also the reader's own: a status picked on the steps meanwhile is another change.
@@ -494,11 +518,15 @@
 			readonly={reading}
 			bind:value={text}
 			bind:this={field}></textarea>
-		<p class="small" id="reply-privacy">{m.reply_privacy()}</p>
+		<p class="small" id="reply-privacy">{m.reply_privacy_short()}</p>
 		<button type="submit" class="secondary" aria-disabled={reading || undefined}>
 			{reading ? m.reply_reading() : m.reply_button()}
 		</button>
 		{#if problem}<p class="error" id="reply-problem" role="alert">{problem}</p>{/if}
+		<details class="handling">
+			<summary>{m.reply_privacy_title()}</summary>
+			<p class="muted small">{m.reply_privacy_rest()}</p>
+		</details>
 	</form>
 
 	{#if reply}
@@ -515,24 +543,34 @@
 				{#if suggestion}
 					{@const label = statusLabel[suggestion]()}
 					{@const isViewing = suggestion === 'viewing_booked'}
+					{@const isOffer = suggestion === 'offered'}
 					{@const timed = reply.viewings.length > 0}
 					<div class="suggestion" data-part="status">
 						{#if saved.status}
-							{@render savedLine('status', saved.status, m.reply_status_change(), () =>
-								isViewing ? change('status') : onstatus()
+							{@render savedLine(
+								'status',
+								saved.status,
+								isOffer && answerDay ? m.reply_last_day_change() : m.reply_status_change(),
+								() => (isViewing || isOffer ? change('status') : onstatus())
 							)}
 						{:else}
 							<form
 								method="POST"
 								action="?/status"
 								use:enhance={save('status', () =>
-									m.reply_status_saved({
-										status: statusText(suggestion, viewingValue(viewingDay, viewingTime))
-									})
+									isOffer && answerDay
+										? m.reply_status_saved_answer_by({ status: label, date: dayText(answerDay) })
+										: m.reply_status_saved({
+												status: statusText(suggestion, viewingValue(viewingDay, viewingTime))
+											})
 								)}
 							>
 								<h4>
-									{isViewing ? m.reply_viewing_title() : m.reply_status_title({ status: label })}
+									{isViewing
+										? m.reply_viewing_title()
+										: isOffer && status === 'offered'
+											? m.reply_answer_by_title()
+											: m.reply_status_title({ status: label })}
 								</h4>
 								<p class="muted small">
 									{status === suggestion
@@ -540,6 +578,30 @@
 										: m.reply_status_becomes({ from: statusText(status, viewing), to: label })}
 								</p>
 								<input type="hidden" name="status" value={suggestion} />
+								{#if isOffer}
+									{#if reply.lastDay?.purpose === 'answer' && reply.lastDay.quote !== words}
+										<q>{reply.lastDay.quote}</q>
+									{/if}
+									<label>
+										{m.status_answer_by()}
+										<input
+											type="date"
+											name="answer_by"
+											min={earliestAnswerDay(current?.answer_by ?? null, timeZone)}
+											bind:value={answerDay}
+											oninvalid={(event) =>
+												event.currentTarget.setCustomValidity(m.status_answer_by_past())}
+											oninput={(event) => event.currentTarget.setCustomValidity('')}
+										/>
+									</label>
+									{#if answerDay}<p class="small">{dayText(answerDay)}</p>{/if}
+									{#if current?.answer_by && current.answer_by !== answerDay}
+										<p class="small">
+											{m.reply_answer_by_saved_now({ date: dayText(current.answer_by) })}
+										</p>
+									{/if}
+									<p class="small muted">{m.status_answer_by_hint()}</p>
+								{/if}
 								{#if isViewing}
 									{#if reply.viewings.length > 1}
 										<fieldset>
@@ -612,7 +674,11 @@
 									<p class="muted small">{m.reply_viewing_hint()}</p>
 								{/if}
 								<button type="submit">
-									{isViewing ? m.status_viewing_save() : m.reply_status_save()}
+									{isViewing
+										? m.status_viewing_save()
+										: isOffer && status === 'offered'
+											? m.reply_answer_by_save()
+											: m.reply_status_save()}
 								</button>
 								{@render outcome('status')}
 							</form>
@@ -662,11 +728,13 @@
 							</form>
 						{/if}
 					</div>
-				{:else if reply.lastDay}
+				{:else if reply.lastDay && suggestion !== 'offered'}
 					<div class="suggestion">
 						<h4>{m.reply_answer_by({ date: dayText(reply.lastDay.date) })}</h4>
 						<q>{reply.lastDay.quote}</q>
-						<p class="muted small">{m.reply_answer_by_hint()}</p>
+						{#if current?.answer_by !== reply.lastDay.date}
+							<p class="muted small">{m.reply_answer_by_hint()}</p>
+						{/if}
 					</div>
 				{/if}
 
@@ -678,9 +746,13 @@
 								{@const state = documents.find((d) => document.item && d.item === document.item)}
 								<li>
 									<span class="document">
-										{document.item
-											? applicationItemLabel(document.item, getLocale() === 'en' ? 'en' : 'sv')
-											: document.name}
+										<!-- A landlord asking for a credit report wants the document, not the
+											     checklist's "checked our own". -->
+										{document.item === 'credit_check'
+											? m.application_item_credit_report()
+											: document.item
+												? applicationItemLabel(document.item, getLocale() === 'en' ? 'en' : 'sv')
+												: document.name}
 										{#if state?.ready}
 											<span class="badge">{m.reply_document_ready()}</span>
 										{:else if state?.missing.length}
@@ -710,6 +782,7 @@
 							action="?/note"
 							use:enhance={save('note', () => m.reply_note_saved())}
 						>
+							<input type="hidden" name="source" value="reply" />
 							<h4>{m.reply_note_title()}</h4>
 							<textarea
 								name="body"
@@ -733,6 +806,21 @@
 </div>
 
 <style>
+	/* Quieter than a fold with something to do in it. */
+	.handling summary {
+		min-height: 2.75rem;
+		color: var(--color-muted);
+		font: inherit;
+		font-size: 0.9rem;
+		letter-spacing: normal;
+		text-transform: none;
+		cursor: pointer;
+	}
+
+	.handling p {
+		margin: 0;
+	}
+
 	.reader,
 	.found {
 		display: grid;

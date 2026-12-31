@@ -13,12 +13,12 @@ export type PositionProblem = 'denied' | 'unavailable';
  * is saved.
  */
 export class StandingPosition {
-	/** The position, with how many metres it may be off. */
-	here = $state.raw<{ lat: number; lng: number; accuracy: number } | null>(null);
+	/** The position, with how many metres it may be off (null: saved earlier, no longer known). */
+	here = $state.raw<{ lat: number; lng: number; accuracy: number | null } | null>(null);
 	locating = $state(false);
 	problem = $state<PositionProblem | null>(null);
 	/** The position is too inexact to trust without a look. */
-	rough = $derived(this.here !== null && this.here.accuracy > ROUGH_POSITION_METERS);
+	rough = $derived((this.here?.accuracy ?? 0) > ROUGH_POSITION_METERS);
 	// Counts the questions, so an answer that comes after a reset is dropped.
 	#asked = 0;
 
@@ -37,7 +37,7 @@ export class StandingPosition {
 				if (asked !== this.#asked) return;
 				this.locating = false;
 				// A new try that came out worse does not replace what the member had.
-				if (this.here && this.here.accuracy < coords.accuracy) return;
+				if (this.here?.accuracy != null && this.here.accuracy < coords.accuracy) return;
 				this.here = { lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy };
 			},
 			(error) => {
@@ -49,7 +49,7 @@ export class StandingPosition {
 		);
 	}
 
-	/** Puts back a position from a kept draft. */
+	/** Puts back a position from a kept draft or a saved home. */
 	restore(here: StandingPosition['here']) {
 		this.clear();
 		this.here = here;

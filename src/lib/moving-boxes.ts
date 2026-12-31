@@ -1,0 +1,522 @@
+import { roomLabel, startingRooms } from '#lib/inspection.ts';
+import { m } from '#lib/paraglide/messages.js';
+import type { Language } from '#lib/supabase/database.types.ts';
+import { textProblem } from '#lib/viewing.ts';
+
+/**
+ * Moving boxes (issue #354, spec 7.19): what a box holds, its number, the rooms
+ * to choose from, the search and the labels. Pure, so it can be tested; the
+ * browser's queue of unsaved changes is `box-sync.svelte.ts` beside the page.
+ */
+
+/** As the database says (the boxes' migration). */
+export const MAX_BOXES = 200;
+export const MAX_BOX_PHOTOS = 120;
+export const MAX_BOX_NUMBER = 999;
+export const MAX_BOX_ROOM = 60;
+export const MAX_CONTENTS = 1000;
+
+export const BOX_MARKS = ['fragile', 'heavy', 'open_first'] as const;
+export type BoxMark = (typeof BOX_MARKS)[number];
+
+export const markLabel: Record<BoxMark, (locale?: Language) => string> = {
+	fragile: (locale) => m.boxes_mark_fragile({}, { locale }),
+	heavy: (locale) => m.boxes_mark_heavy({}, { locale }),
+	open_first: (locale) => m.boxes_mark_open_first({}, { locale })
+};
+
+export type MovingBox = Record<BoxMark, boolean> & {
+	id: string;
+	number: number;
+	room: string | null;
+	contents: string | null;
+	updated_by: string | null;
+	updated_at: string;
+};
+
+export type BoxPhoto = {
+	id: string;
+	box_id: string;
+	taken_at: string;
+	uploaded_by: string | null;
+};
+
+/** What both phones show: the page's endpoint answers with it. */
+export type BoxesState = { boxes: MovingBox[]; photos: BoxPhoto[] };
+
+export type BoxProblem = 'invalid' | 'personnummer' | 'full';
+
+/** The next free number: after the highest, or the first gap when those are used up. */
+export function nextNumber(boxes: readonly { number: number }[]): number {
+	const taken = new Set(boxes.map((box) => box.number));
+	const next = Math.max(0, ...taken) + 1;
+	if (next <= MAX_BOX_NUMBER) return next;
+	let gap = 1;
+	while (taken.has(gap)) gap += 1;
+	return gap;
+}
+
+/**
+ * The rooms to choose from: those of the floor plans when there are any (a list
+ * of names per plan), otherwise what a home of this size usually has. Rooms
+ * with the same name on one plan get numbers, and a storage room is always there.
+ */
+export function roomChoices(plans: readonly (readonly string[])[], roomCount: number | null) {
+	const most = new Map<string, { name: string; count: number }>();
+	for (const names of plans) {
+		const here = new Map<string, { name: string; count: number }>();
+		for (const raw of names) {
+			const name = raw.trim();
+			if (!name) continue;
+			const key = name.toLocaleLowerCase('sv');
+			const known = here.get(key);
+			here.set(key, { name: known?.name ?? name, count: (known?.count ?? 0) + 1 });
+		}
+		// The same home drawn twice has each room once more, not twice as many.
+		for (const [key, room] of here)
+			if (room.count > (most.get(key)?.count ?? 0)) most.set(key, room);
+	}
+	const fromPlan = most.size > 0;
+	const rooms = fromPlan
+		? [...most.values()].flatMap(({ name, count }) =>
+				count === 1 ? [name] : Array.from({ length: count }, (_, i) => `${name} ${i + 1}`)
+			)
+		: startingRooms(roomCount, () => '').map((room) => roomLabel({ ...room, name: null }));
+	const storage = m.boxes_room_storage();
+	return { rooms: withRooms(rooms, [storage]), fromPlan };
+}
+
+/** The rooms, and the others that are not among them yet. */
+export function withRooms(rooms: readonly string[], others: readonly (string | null)[]): string[] {
+	const all = [...rooms];
+	const known = new Set(all.map((room) => room.toLocaleLowerCase('sv')));
+	for (const room of others) {
+		if (!room || known.has(room.toLocaleLowerCase('sv'))) continue;
+		known.add(room.toLocaleLowerCase('sv'));
+		all.push(room);
+	}
+	return all;
+}
+
+type Searchable = Record<BoxMark, boolean> & {
+	number: number;
+	room: string | null;
+	contents: string;
+};
+
+/** The words of a query; `named` when it began as the app names a box: "låda 4". */
+function searchWords(query: string): { words: string[]; named: boolean } {
+	const lower = (text: string) => text.normalize('NFC').toLocaleLowerCase('sv');
+	const words = lower(query)
+		.split(/[\s,;#]+/)
+		.filter(Boolean);
+	const named = words[0] === lower(m.boxes_number({ number: '' })).trim();
+	return { words: named ? words.slice(1) : words, named };
+}
+
+/** A word without its Swedish ending, so that "bryggaren" finds "bryggare". */
+const stem = (word: string) =>
+	/^(\p{L}{4,}?)(?:arna|erna|orna|en|et|ar|er|or|n|t|a|s)$/u.exec(word)?.[1] ?? word;
+
+/**
+ * The boxes with every word somewhere: in what they hold, the room, a mark or
+ * the start of the number; when there are none, with the words' endings left
+ * out. A box with exactly the number typed comes first, and "låda 4" is that
+ * box alone.
+ */
+export function searchBoxes<T extends Searchable>(boxes: readonly T[], query: string): T[] {
+	const { words, named } = searchWords(query);
+	if (words.length === 0) return [...boxes];
+	const exact = words.length === 1 ? Number(words[0]) : NaN;
+	const itself = boxes.filter(({ number }) => number === exact);
+	if (named && itself.length > 0) return itself;
+	const texts = new Map(
+		boxes.map((box) => {
+			const marks = BOX_MARKS.filter((mark) => box[mark]).map((mark) => markLabel[mark]());
+			const text = [box.contents, box.room ?? '', ...marks].join('\n');
+			return [box, text.normalize('NFC').toLocaleLowerCase('sv')];
+		})
+	);
+	const having = (wanted: string[]) =>
+		boxes.filter((box) =>
+			wanted.every((word) => texts.get(box)!.includes(word) || String(box.number).startsWith(word))
+		);
+	const direct = having(words);
+	const found = direct.length > 0 ? direct : having(words.map(stem));
+	return found.sort((a, b) => Number(b.number === exact) - Number(a.number === exact));
+}
+
+/** How far into the contents a match may stand and still show in the list's two lines. */
+const MATCH_IN_SIGHT = 40;
+
+/** What a box holds on one line, from just before the first match, with each match on its own. */
+export function matchParts(contents: string, query: string): { text: string; hit: boolean }[] {
+	const text = contents.normalize('NFC').replace(/\s+/g, ' ').trim();
+	const lower = text.toLocaleLowerCase('sv');
+	const whole = [{ text, hit: false }];
+	// A letter that changes length would move the marks.
+	if (lower.length !== text.length) return whole;
+	const hit = new Array<boolean>(text.length).fill(false);
+	for (const word of searchWords(query).words) {
+		const term = lower.includes(word) ? word : stem(word);
+		for (let at = lower.indexOf(term); at >= 0; at = lower.indexOf(term, at + term.length))
+			hit.fill(true, at, at + term.length);
+	}
+	const first = hit.indexOf(true);
+	if (first < 0) return whole;
+	const start = first > MATCH_IN_SIGHT ? text.lastIndexOf(' ', first - 15) + 1 : 0;
+	const parts = start > 0 ? [{ text: '… ', hit: false }] : [];
+	for (let at = start; at < text.length;) {
+		let end = at + 1;
+		while (end < text.length && hit[end] === hit[at]) end += 1;
+		parts.push({ text: text.slice(at, end), hit: hit[at] });
+		at = end;
+	}
+	return parts;
+}
+
+// ---------------------------------------------------------------------------
+// Changes
+// ---------------------------------------------------------------------------
+
+export type BoxFields = Partial<Record<BoxMark, boolean>> & {
+	/** Only on a box a member adds. */
+	number?: number;
+	room?: string | null;
+	contents?: string | null;
+};
+
+/** One change as the page posts it. */
+export type BoxChange =
+	({ type: 'box'; id: string; was?: string } & BoxFields) | { type: 'remove_box'; id: string };
+
+export type ParsedBoxChange = { ok: true; change: BoxChange } | { ok: false; problem: BoxProblem };
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+const isText = (value: unknown): value is string | null =>
+	value === null || typeof value === 'string';
+
+export const isBoxNumber = (value: unknown): value is number =>
+	Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MAX_BOX_NUMBER;
+
+/** Checks a posted change. Empty text clears a field; the database checks the same. */
+export function parseBoxChange(raw: unknown): ParsedBoxChange {
+	const invalid: ParsedBoxChange = { ok: false, problem: 'invalid' };
+	if (typeof raw !== 'object' || raw === null) return invalid;
+	const { type, id, was, number, room, contents, ...rest } = raw as Record<string, unknown>;
+	if (typeof id !== 'string' || !UUID.test(id)) return invalid;
+	if (type === 'remove_box') return { ok: true, change: { type, id } };
+	if (type !== 'box') return invalid;
+
+	const change: Extract<BoxChange, { type: 'box' }> = { type, id };
+	if (number !== undefined) {
+		if (!isBoxNumber(number)) return invalid;
+		change.number = number;
+	}
+	if (was !== undefined) {
+		if (typeof was !== 'string') return invalid;
+		change.was = was.trim();
+	}
+	if (room !== undefined) {
+		if (!isText(room)) return invalid;
+		const problem = textProblem(room ?? '', MAX_BOX_ROOM);
+		if (problem) return { ok: false, problem };
+		change.room = room?.trim() || null;
+	}
+	if (contents !== undefined) {
+		if (!isText(contents)) return invalid;
+		const problem = textProblem(contents ?? '', MAX_CONTENTS);
+		if (problem) return { ok: false, problem };
+		change.contents = contents?.trim() || null;
+	}
+	for (const mark of BOX_MARKS) {
+		const value = rest[mark];
+		if (value === undefined) continue;
+		if (typeof value !== 'boolean') return invalid;
+		change[mark] = value;
+	}
+	return { ok: true, change };
+}
+
+// ---------------------------------------------------------------------------
+// Changes not saved yet
+// ---------------------------------------------------------------------------
+
+/** What the other member wrote in a box while this member wrote theirs. */
+export type OtherContents = { contents: string; by: string | null };
+
+export type PendingBox = BoxFields & {
+	/** The saved contents this member saw when writing theirs. */
+	was?: string;
+	remove?: true;
+	problem?: BoxProblem;
+	/** Waits for the member to say what happens to the other's text. */
+	theirs?: OtherContents;
+	/** The box while its text was written, to make it again if the other member removes it. */
+	of?: BoxCopy;
+};
+
+/** What a box says besides its contents. */
+export type BoxCopy = Record<BoxMark, boolean> & { number: number; room: string | null };
+
+/** A text whose box the other member removed while it was written. */
+export type LostText = BoxCopy & { contents: string };
+
+export type PendingBoxes = {
+	boxes: Record<string, PendingBox>;
+	/**
+	 * Boxes whose number the other member took first, with the number that may
+	 * be written on them. Stays until the member says that the box is changed.
+	 */
+	renumbered: Record<string, number>;
+	/** Stays until the member has made the box again or thrown the text away. */
+	lost: Record<string, LostText>;
+};
+
+export const noPendingBoxes = (): PendingBoxes => ({
+	boxes: {},
+	renumbered: {},
+	lost: {}
+});
+
+/** The unsaved texts whose box is no longer among the saved ones. */
+export function lostTexts(
+	rows: readonly MovingBox[],
+	pending: Pick<PendingBoxes, 'boxes'>
+): Record<string, LostText> {
+	const saved = new Set(rows.map((row) => row.id));
+	return Object.fromEntries(
+		Object.entries(pending.boxes).flatMap(([id, { number, remove, of, contents, was }]) =>
+			saved.has(id) ||
+			number !== undefined ||
+			remove ||
+			!of ||
+			!contents?.trim() ||
+			contents === was
+				? []
+				: [[id, { ...of, contents }]]
+		)
+	);
+}
+
+/** A box as the page shows it: the saved row with the member's unsaved changes over it. */
+export type ShownBox = Record<BoxMark, boolean> & {
+	id: string;
+	number: number;
+	room: string | null;
+	contents: string;
+	unsaved: boolean;
+	problem: BoxProblem | null;
+	theirs: OtherContents | null;
+	updatedBy: string | null;
+	updatedAt: string | null;
+};
+
+export function shownBoxes(rows: readonly MovingBox[], pending: PendingBoxes): ShownBox[] {
+	const saved = new Map(rows.map((row) => [row.id, row]));
+	const ids = [...saved.keys(), ...Object.keys(pending.boxes).filter((id) => !saved.has(id))];
+	return ids
+		.flatMap((id): ShownBox[] => {
+			const row = saved.get(id);
+			const change = pending.boxes[id];
+			const number = row?.number ?? change?.number;
+			// A change to a box that is gone adds no box.
+			if (change?.remove || number === undefined) return [];
+			return [
+				{
+					id,
+					number,
+					room: change?.room !== undefined ? change.room : (row?.room ?? null),
+					contents:
+						change?.contents !== undefined ? (change.contents ?? '') : (row?.contents ?? ''),
+					fragile: change?.fragile ?? row?.fragile ?? false,
+					heavy: change?.heavy ?? row?.heavy ?? false,
+					open_first: change?.open_first ?? row?.open_first ?? false,
+					unsaved: change !== undefined,
+					problem: change?.problem ?? null,
+					theirs: change?.theirs ?? null,
+					updatedBy: row?.updated_by ?? null,
+					updatedAt: row?.updated_at ?? null
+				}
+			];
+		})
+		.sort((a, b) => a.number - b.number);
+}
+
+/** The open box, by the id the page links with or the number on a label. */
+export function openBox<T extends { id: string; number: number }>(
+	boxes: readonly T[],
+	asked: string | null
+): T | null {
+	if (!asked) return null;
+	return boxes.find((box) => box.id === asked || String(box.number) === asked) ?? null;
+}
+
+/**
+ * Whether something a label says is not saved yet, on one box or on any: the
+ * PDF is made from what the server has. What is in a box is never on a label.
+ */
+export function labelWaits(pending: PendingBoxes, id?: string): boolean {
+	return Object.entries(pending.boxes).some(
+		([box, change]) =>
+			(id === undefined || box === id) &&
+			(change.remove ||
+				change.number !== undefined ||
+				change.room !== undefined ||
+				BOX_MARKS.some((mark) => change[mark] !== undefined))
+	);
+}
+
+// ---------------------------------------------------------------------------
+// Kept on the device until saved
+// ---------------------------------------------------------------------------
+
+const KEPT_PREFIX = 'flyttapp:boxes:';
+const OPENED_PREFIX = 'flyttapp:box-labels:';
+const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+
+type Store = Pick<Storage, 'length' | 'key' | 'getItem' | 'removeItem'>;
+
+/** Per member as well as per listing: two members may share a device. */
+export function keptBoxesKey(userId: string, listingId: string): string {
+	return `${KEPT_PREFIX}${userId}:${listingId}`;
+}
+
+export function keepBoxes(pending: PendingBoxes, now: number): string {
+	return JSON.stringify({ at: now, ...pending });
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+	typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** What was kept, or null when there is nothing, it is too old or it does not fit any more. */
+export function parseKeptBoxes(raw: string | null, now: number): PendingBoxes | null {
+	if (!raw) return null;
+	let kept: unknown;
+	try {
+		kept = JSON.parse(raw);
+	} catch {
+		return null;
+	}
+	if (!isObject(kept) || typeof kept.at !== 'number' || now - kept.at >= KEPT_MS) return null;
+	const { boxes, renumbered, lost } = kept;
+	if (!isObject(boxes) || !isObject(renumbered)) return null;
+	// The server checks every change again, so shape is enough here.
+	return {
+		boxes: Object.fromEntries(Object.entries(boxes).filter(([, v]) => isObject(v))),
+		renumbered: Object.fromEntries(Object.entries(renumbered).filter(([, v]) => isBoxNumber(v))),
+		lost: Object.fromEntries(
+			Object.entries(isObject(lost) ? lost : {}).filter(([, v]) => isObject(v))
+		)
+	} as PendingBoxes;
+}
+
+/** Whether this device holds changes the server does not have. */
+export function hasKeptBoxes(
+	storage: Pick<Storage, 'getItem'>,
+	userId: string,
+	listingId: string,
+	now = Date.now()
+): boolean {
+	const kept = parseKeptBoxes(storage.getItem(keptBoxesKey(userId, listingId)), now);
+	return kept !== null && Object.keys({ ...kept.boxes, ...kept.lost }).length > 0;
+}
+
+/** Removes what is kept on this device: what is too old, or everything when a member signs out. */
+export function dropKeptBoxes(storage: Store, which: 'old' | 'all', now = Date.now()): void {
+	const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
+	for (const key of keys) {
+		if (which === 'all' && key?.startsWith(OPENED_PREFIX)) storage.removeItem(key);
+		if (!key?.startsWith(KEPT_PREFIX)) continue;
+		if (which === 'all' || !parseKeptBoxes(storage.getItem(key), now)) storage.removeItem(key);
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Labels
+// ---------------------------------------------------------------------------
+
+/** What a label says. Never what is in the box: anyone can read it in a stairwell. */
+export type BoxLabel = { number: number; room: string | null; marks: string[]; url: string };
+
+export function boxLabels(
+	boxes: readonly (Record<BoxMark, boolean> & Pick<MovingBox, 'number' | 'room'>)[],
+	{ wanted, locale, page }: { wanted: LabelsWanted; locale: Language; page: string }
+): BoxLabel[] {
+	return boxes
+		.filter(({ number }) => wanted(number))
+		.sort((a, b) => a.number - b.number)
+		.map((box) => ({
+			number: box.number,
+			room: box.room,
+			marks: BOX_MARKS.filter((mark) => box[mark]).map((mark) => markLabel[mark](locale)),
+			// By number, which is what is written on the box and never changes.
+			url: `${page}?box=${box.number}`
+		}));
+}
+
+/** Which numbers get a label. */
+export type LabelsWanted = (number: number) => boolean;
+
+/**
+ * The numbers to print, as the fields or the address say it: `numbers` for
+ * just those, or `from` and `to`, where an empty one is the first or the last
+ * box and "12-14" in the first is both. Names the field that is not a number,
+ * so that a slip of the finger never prints every label.
+ */
+export function labelsWanted(
+	params: Pick<URLSearchParams, 'get'>
+): { wanted: LabelsWanted } | { wrong: 'from' | 'to' } {
+	const read = (name: string) => params.get(name)?.trim() ?? '';
+	const listed = read('numbers');
+	if (listed) {
+		const numbers = new Set(listed.split(',').map(Number));
+		return { wanted: (number) => numbers.has(number) };
+	}
+	let [from, to] = [read('from'), read('to')];
+	const both = /^(\d{1,3})\s*[-–]\s*(\d{1,3})$/.exec(from);
+	if (both && !to) [, from, to] = both;
+	const ok = (typed: string) => typed === '' || (/^\d{1,3}$/.test(typed) && Number(typed) > 0);
+	if (!ok(from)) return { wrong: 'from' };
+	if (!ok(to)) return { wrong: 'to' };
+	const ends = [Number(from || 1), Number(to || MAX_BOX_NUMBER)];
+	return { wanted: (number) => number >= Math.min(...ends) && number <= Math.max(...ends) };
+}
+
+/** Which labels have been opened on this device, to offer the others first. */
+export function openedLabelsKey(userId: string, listingId: string): string {
+	return `${OPENED_PREFIX}${userId}:${listingId}`;
+}
+
+export function parseOpenedLabels(raw: string | null): number[] {
+	try {
+		const kept: unknown = JSON.parse(raw ?? '[]');
+		return Array.isArray(kept) ? kept.filter(isBoxNumber) : [];
+	} catch {
+		return [];
+	}
+}
+
+/** Sorted numbers in few words: "3, 7–9 och 12". */
+export function numberRanges(numbers: readonly number[], locale: Language): string {
+	const runs: [number, number][] = [];
+	for (const number of numbers) {
+		const last = runs.at(-1);
+		if (last?.[1] === number - 1) last[1] = number;
+		else runs.push([number, number]);
+	}
+	return new Intl.ListFormat(locale).format(
+		runs.map(([from, to]) => (from === to ? `${from}` : `${from}–${to}`))
+	);
+}
+
+/** The room of the nearest box before this one, which the next often shares. */
+export function roomBefore<T extends { number: number; room: string | null }>(
+	boxes: readonly T[],
+	number: number
+): { room: string; number: number } | null {
+	const before = boxes.filter((box) => box.number < number && box.room);
+	const last = before.reduce<T | null>((a, b) => (a && a.number > b.number ? a : b), null);
+	return last?.room ? { room: last.room, number: last.number } : null;
+}

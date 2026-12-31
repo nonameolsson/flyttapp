@@ -69,6 +69,34 @@ describe('HKM adapter', () => {
 		expect(parseHkmPage('x', '<html>Ny sajt</html>')).toBeNull();
 	});
 
+	it('reads every photo once, in its original size, but no logo', () => {
+		const up = 'https://hkm.nu/wp-content/uploads/2026';
+		const photos = `<img src="${up}/01/HKM-logo.webp"><img src="${up}/01/hus-1024x768.webp" srcset="${up}/01/hus-300x225.webp 300w, ${up}/01/hus.webp 800w"><a href="${up}/01/kok.webp"><img src="${up}/01/kok.webp"></a><img src="${up}/01/hall-1024x768.webp">`;
+		const record = parseHkmPage(
+			'ett',
+			flat
+				.replace('<div id="fakta"', `${photos}<div id="fakta"`)
+				.replace('Namn: ska inte läsas', `<img src="${up}/01/annat.webp">`)
+		)!;
+		expect(mapHkmRecord(record).images).toEqual([
+			`${up}/01/hus.webp`,
+			`${up}/01/kok.webp`,
+			`${up}/01/hall-1024x768.webp`
+		]);
+	});
+
+	it('reads a flat saved with only its main photo once more', async () => {
+		const old = { ...parseHkmPage('ett', flat)!, images: undefined };
+		const calls: string[] = [];
+		const listings = await adapter.fetchListings(
+			'hkm',
+			fetcherFor({ '/lediga-lagenheter/': listPage(['ett']), '/lagenhet/ett/': flat }, calls),
+			new Map([['ett', old]])
+		);
+		expect(calls).toHaveLength(2);
+		expect(listings[0].raw).toHaveProperty('images');
+	});
+
 	it('maps a flat into the common model', () => {
 		const listing = mapHkmRecord(parseHkmPage('ett', flat)!);
 		expect(listing).toMatchObject({

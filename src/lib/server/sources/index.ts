@@ -5,13 +5,19 @@ import type {
 	Json,
 	ScrapeRunSkipped
 } from '#lib/supabase/database.types.ts';
+import { balder } from './balder.ts';
 import { boio } from './boio.ts';
+import { bostadsformedlingen } from './bostadsformedlingen.ts';
 import { hkm } from './hkm.ts';
 import { mkbFastighet } from './mkb-fastighet.ts';
 import { qasa } from './qasa.ts';
+import { sollentunahem, sveafastigheter, telgeBostader } from './rental-object-landlords.ts';
+import type { SearchArea } from '#lib/area.ts';
 import { hasAdapter } from '#lib/landlords.ts';
 import { simrishamnsBostader } from './simrishamns-bostader.ts';
 import { stangastaden } from './stangastaden.ts';
+import { stenaFastigheter } from './stena-fastigheter.ts';
+import { thuleFastigheter } from './thule-fastigheter.ts';
 import {
 	SourceBusy,
 	type NormalizedListing,
@@ -32,6 +38,13 @@ export const ADAPTERS: SourceAdapter[] = [
 	mkbFastighet,
 	hkm,
 	stangastaden,
+	stenaFastigheter,
+	thuleFastigheter,
+	telgeBostader,
+	sollentunahem,
+	sveafastigheter,
+	balder,
+	bostadsformedlingen,
 	boio
 ];
 
@@ -94,13 +107,61 @@ export async function loadPausedSources(
 /** A household and the search areas it fetches for (spec 7.10). */
 export type HouseholdAreas = { id: string; areas: SourceArea[] };
 
+/** The sources whose key is an area's municipality (`municipalityKey()`). */
+const BY_MUNICIPALITY: readonly string[] = [
+	stenaFastigheter.name,
+	sveafastigheter.name,
+	balder.name,
+	bostadsformedlingen.name
+];
+
+/** The municipality of each of these towns, by the town's id. */
+async function loadMunicipalities(
+	client: SupabaseClient<Database>,
+	townIds: (number | null | undefined)[]
+): Promise<Map<number, string>> {
+	const ids = [...new Set(townIds.filter((id) => typeof id === 'number'))];
+	if (ids.length === 0) return new Map();
+	const { data, error } = await client.from('town').select('id, municipality').in('id', ids);
+	if (error) throw new Error(`Loading towns failed: ${error.message}`);
+	return new Map(data.map((town) => [town.id, town.municipality]));
+}
+
+/**
+ * A member's own areas with their municipalities, for `sourceKeys()`: asked
+ * for only when an area uses a source keyed by municipality. A failed
+ * read leaves them out, which costs that source's health note, not the page.
+ */
+export async function withMunicipalities(
+	client: SupabaseClient<Database>,
+	areas: SearchArea[]
+): Promise<(SearchArea & SourceArea)[]> {
+	if (!areas.some((area) => BY_MUNICIPALITY.some((id) => area.landlords.includes(id))))
+		return areas;
+	try {
+		const municipalities = await loadMunicipalities(
+			client,
+			areas.map((area) => area.townId)
+		);
+		return areas.map((area) => ({
+			...area,
+			municipality: area.townId ? municipalities.get(area.townId) : null
+		}));
+	} catch (err) {
+		console.error('Loading the areas’ municipalities failed', err);
+		return areas;
+	}
+}
+
 /** Every household (or only the given one) with its search areas, read with the secret key. */
 export async function loadHouseholdAreas(
 	admin: SupabaseClient<Database>,
 	householdId?: string
 ): Promise<HouseholdAreas[]> {
 	let householdQuery = admin.from('household').select('id');
-	let areaQuery = admin.from('search_area').select('household_id, name, qasa_area, landlords');
+	let areaQuery = admin
+		.from('search_area')
+		.select('household_id, name, qasa_area, landlords, town_id');
 	if (householdId) {
 		householdQuery = householdQuery.eq('id', householdId);
 		areaQuery = areaQuery.eq('household_id', householdId);
@@ -109,11 +170,23 @@ export async function loadHouseholdAreas(
 	if (households.error) throw new Error(`Loading households failed: ${households.error.message}`);
 	if (areas.error) throw new Error(`Loading search areas failed: ${areas.error.message}`);
 
+	// Without the towns a source keyed by municipality would lose its homes, so
+	// a failed read stops the run like the others.
+	const municipalities = await loadMunicipalities(
+		admin,
+		areas.data.map((area) => area.town_id)
+	);
+
 	return households.data.map(({ id }) => ({
 		id,
 		areas: areas.data
 			.filter((area) => area.household_id === id)
-			.map((area) => ({ name: area.name, qasaArea: area.qasa_area, landlords: area.landlords }))
+			.map((area) => ({
+				name: area.name,
+				qasaArea: area.qasa_area,
+				landlords: area.landlords,
+				municipality: area.town_id === null ? null : (municipalities.get(area.town_id) ?? null)
+			}))
 	}));
 }
 

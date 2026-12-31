@@ -39,6 +39,7 @@ function listing(n: number, fields: Partial<AskListing> = {}): AskListing {
 		removed_at: null,
 		status: 'new',
 		viewing_at: null,
+		answer_by: null,
 		hidden: false,
 		score: 50,
 		summary: null,
@@ -49,7 +50,13 @@ function listing(n: number, fields: Partial<AskListing> = {}): AskListing {
 
 describe('filterListings', () => {
 	const listings = [
-		listing(1, { rooms: 3, balcony: true, score: 80, viewing_at: '2026-12-22T15:00:00Z' }),
+		listing(1, {
+			rooms: 3,
+			balcony: true,
+			score: 80,
+			viewing_at: '2026-12-22T15:00:00Z',
+			answer_by: null
+		}),
 		listing(2, { rooms: 3, balcony: false, score: 90 }),
 		listing(3, { rooms: 3, balcony: true, score: 70, hidden: true }),
 		listing(4, { rooms: 3, balcony: true, score: 60, removed_at: '2026-12-10T00:00:00Z' }),
@@ -59,6 +66,7 @@ describe('filterListings', () => {
 			score: 40,
 			// 23:30 in Stockholm on the 28th: still that Sunday locally.
 			viewing_at: '2026-12-28T22:30:00Z',
+			answer_by: null,
 			area: 'Kivik',
 			description: 'Nyrenoverad med DISKMASKIN och tvättmaskin.'
 		})
@@ -122,7 +130,10 @@ describe('filterListings', () => {
 
 describe('listingBrief', () => {
 	it('gives the link and the viewing in local time', () => {
-		const brief = listingBrief(listing(1, { viewing_at: '2026-12-22T15:00:00Z' }), TZ);
+		const brief = listingBrief(
+			listing(1, { viewing_at: '2026-12-22T15:00:00Z', answer_by: null }),
+			TZ
+		);
 		expect(brief.link).toBe(`/listings/${ID(1)}`);
 		expect(brief.viewing).toBe('2026-12-22 16:00');
 	});

@@ -30,9 +30,24 @@ export function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
 	return bytes;
 }
 
-/** Where this browser stands with notifications; `not_configured` when the server has no keys. */
+/**
+ * Where this browser stands with notifications; `not_configured` when the
+ * server has no keys, `unknown` when the browser did not answer.
+ */
 export type PushStatus =
-	'not_configured' | Exclude<PushSupport, 'supported'> | 'denied' | 'off' | 'on';
+	'not_configured' | Exclude<PushSupport, 'supported'> | 'denied' | 'off' | 'on' | 'unknown';
+
+/** How long the browser gets to answer before the page says that it did not. */
+const ANSWER_MS = 3000;
+
+/** The promise's value, or an error when it takes too long: a browser can leave one unanswered. */
+export function answered<T>(promise: Promise<T>, ms: number): Promise<T> {
+	let timer: ReturnType<typeof setTimeout>;
+	const late = new Promise<never>((_, reject) => {
+		timer = setTimeout(() => reject(new Error(`No answer from the browser in ${ms} ms`)), ms);
+	});
+	return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
 
 export async function pushStatus(
 	vapidPublicKey: string | null | undefined
@@ -42,16 +57,27 @@ export async function pushStatus(
 	const support = pushSupport();
 	if (support !== 'supported') return none(support);
 	if (Notification.permission === 'denied') return none('denied');
-	const subscription = await currentSubscription();
-	return { status: subscription ? 'on' : 'off', subscription };
+	try {
+		const subscription = await answered(currentSubscription(), ANSWER_MS);
+		return { status: subscription ? 'on' : 'off', subscription };
+	} catch (err) {
+		console.error(err);
+		return none('unknown');
+	}
 }
 
+/** The active service worker, which subscribing needs. */
 async function registration(): Promise<ServiceWorkerRegistration> {
-	return navigator.serviceWorker.ready;
+	return answered(navigator.serviceWorker.ready, 10_000);
 }
 
+/**
+ * Asks for the registration instead of waiting on `ready`, which never settles
+ * while no service worker is active. Without a registration there is no subscription.
+ */
 export async function currentSubscription(): Promise<PushSubscription | null> {
-	return (await registration()).pushManager.getSubscription();
+	const current = await navigator.serviceWorker.getRegistration();
+	return (await current?.pushManager.getSubscription()) ?? null;
 }
 
 /** Tells the server about this browser's subscription (and the member's time zone). */

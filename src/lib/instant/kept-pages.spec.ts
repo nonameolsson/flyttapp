@@ -48,7 +48,7 @@ describe('reload', () => {
 		expect(reloadAddress(FEED)).toBe(
 			`${ORIGIN}/__data.json?view=saved&x-sveltekit-trailing-slash=1&x-sveltekit-invalidated=011`
 		);
-		expect(reloadAddress(new URL(`${ORIGIN}/admin`))).toBeNull();
+		expect(reloadAddress(new URL(`${ORIGIN}/notifications`))).toBeNull();
 		// The first 0: a root layout with data would need a 1.
 		expect(existsSync('src/routes/+layout.server.ts')).toBe(false);
 	});
@@ -232,11 +232,18 @@ describe('the pages kept', () => {
 			`${HOME}/viewing`,
 			'/search/areas/a1',
 			'/notifications',
-			'/admin',
+			'/admin/health',
 			'/listings/new',
 			'/login'
 		])
 			expect(layoutsAbove(path), path).toBeNull();
+	});
+
+	it("fetches admin's pages ahead only from inside admin, its sections first", () => {
+		for (const path of ['/', '/search', '/settings/account'])
+			expect(nextPages(path).filter((next) => next.startsWith('/admin'))).toEqual([]);
+		expect(nextPages('/admin/fetch').slice(0, 2)).toEqual(['/admin', '/admin/alerts']);
+		expect(nextPages('/admin/fetch').slice(-4)).toEqual(['/', '/search', '/finances', '/settings']);
 	});
 
 	// SvelteKit asks for a page's data by its place under the layouts. A layout
@@ -246,7 +253,10 @@ describe('the pages kept', () => {
 			'/',
 			'/compare',
 			'/listings/[id]',
-			...['/search', '/finances', '/settings'].flatMap((tab) => [tab, ...nextPages(tab).slice(3)])
+			...['/search', '/finances', '/settings'].flatMap((tab) => [tab, ...nextPages(tab).slice(3)]),
+			'/admin',
+			'/admin/log',
+			...nextPages('/admin').filter((path) => path.startsWith('/admin/'))
 		];
 		for (const path of paths) {
 			const segments = ['', '(app)', ...path.split('/').filter(Boolean)];

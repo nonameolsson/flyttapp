@@ -2,9 +2,10 @@
 	// The page for use during a viewing (issue #193, spec 7.15): the address,
 	// the shared checklist, questions for the landlord and a note, with rows
 	// large enough for one thumb. Saves by itself (viewing-sync.svelte.ts).
-	import { flushSync, onDestroy, onMount, untrack } from 'svelte';
+	import { flushSync, onMount, untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page as pageState } from '$app/state';
 	import {
 		formatShortDate,
 		formatShortDateTime,
@@ -36,11 +37,16 @@
 		type ViewingNote,
 		type ViewingProblem
 	} from '#lib/viewing.ts';
-	import { MAX_PHOTOS, type GridPhoto } from '#lib/viewing/photo.ts';
+	import { MAX_PHOTOS, type GridPhoto, type ViewingPhoto } from '#lib/viewing/photo.ts';
 	import PhotoGrid from '#lib/viewing/PhotoGrid.svelte';
 	import PhotoStage from '#lib/viewing/PhotoStage.svelte';
+	import { PhotoQueue } from '#lib/viewing/photo-queue.svelte.ts';
+	import { focusPhoto, Removal } from '#lib/viewing/removal.svelte.ts';
+	import SaveBar from '#lib/viewing/SaveBar.svelte';
+	import UndoSlip from '#lib/viewing/UndoSlip.svelte';
+	import { isDoor, measureKey, type Measure, type MeasureChange } from '#lib/plan-measure.ts';
 	import type { PageProps } from './$types';
-	import { ViewingPhotos } from './viewing-photos.svelte.ts';
+	import MeasurePart from './MeasurePart.svelte';
 	import { ViewingSync } from './viewing-sync.svelte.ts';
 
 	let { data }: PageProps = $props();
@@ -53,14 +59,15 @@
 				key: keptViewingKey(data.userId, data.listing.id),
 				rows: data.rows,
 				notes: data.notes,
-				photos: data.photos
+				photos: data.photos,
+				measures: data.measures
 			})
 	);
 	const photoUrl = (photo: string) =>
 		resolve('/(app)/listings/[id]/photos/[photo]', { id: data.listing.id, photo });
 	const photos = untrack(
 		() =>
-			new ViewingPhotos({
+			new PhotoQueue<ViewingPhoto>({
 				userId: data.userId,
 				listingId: data.listing.id,
 				url: photoUrl,
@@ -100,7 +107,23 @@
 	let newNotes = $derived(sync.notes.filter((note) => !before.has(note.id)).toReversed());
 	let earlierNotes = $derived(sync.notes.filter((note) => before.has(note.id)).toReversed());
 	let mapUrl = $derived(externalMapUrl(data.listing));
-	let hasProblem = $derived(items.some((item) => item.problem || item.theirs));
+	/** A length that cannot be read. */
+	let notMeasured = $state(false);
+	let measurePart = $state<{ show: (key: string) => void }>();
+	/** The rooms whose measurements are not used until a member has said that they are right. */
+	let asked = $state<string[]>([]);
+	// The furniture page leads here about a question; it is known once the drawing has loaded.
+	let isAnswering = pageState.url.searchParams.has('answer');
+	$effect(() => {
+		if (!isAnswering || asked.length === 0) return;
+		isAnswering = false;
+		measurePart?.show(asked[0]);
+	});
+	let hasProblem = $derived(
+		notMeasured ||
+			items.some((item) => item.problem || item.theirs) ||
+			sync.measures.some((measure) => measure.theirs)
+	);
 
 	/** Answer fields opened by hand; one with an answer is always open. */
 	let opened = $state<Record<string, boolean>>({});
@@ -117,15 +140,7 @@
 		leaveBlocked = null;
 		photoProblem = null;
 	});
-	/** The bar covers the bottom of the page: a focused field must stop above it. */
 	let barHeight = $state(0);
-	$effect(() => {
-		// On the page itself, which scrolls: a text field's cursor is scrolled into
-		// view by this and not by the field's own scroll-margin.
-		const page = document.documentElement;
-		page.style.scrollPaddingBottom = `calc(${barHeight}px + 0.75rem)`;
-		return () => page.style.removeProperty('scroll-padding-bottom');
-	});
 
 	let unsaved = $derived(sync.count + photos.count);
 	/** What waits, for the bar and for a screen reader. */
@@ -286,7 +301,7 @@
 		if (chosen.length === 0) return;
 		leaveBlocked = null;
 		// A photo just removed makes room on the server too.
-		settleRemoved();
+		removal.settle();
 		const files = chosen.slice(0, Math.max(0, room));
 		const leftOut = chosen.length - files.length;
 		announced = m.viewing_photo_preparing();
@@ -308,58 +323,46 @@
 			.trim();
 	}
 
-	/** On the server too, now that it can no longer be undone. */
-	async function removePhoto(id: string) {
-		if (await photos.remove(id)) sync.photoRemoved(id);
-		else photoStayed = true;
-		photos.restore(id);
-	}
-
-	/** What was just removed, an item or a photo's id, with its undo. */
-	let removed = $state.raw<ViewingItem | string | null>(null);
-	let removedPhoto = $derived(typeof removed === 'string' ? removed : null);
-	let removedHeld = $state(false);
-	/** A photo's removal did not reach the server, so it is back. */
-	let photoStayed = $state(false);
-	$effect(() => {
-		if (!removed || removedHeld) return;
-		const timer = setTimeout(settleRemoved, 10_000);
-		return () => clearTimeout(timer);
+	/** What was just removed, an item, a photo's id or a room's measurements, with its undo. */
+	const removal = new Removal<ViewingItem | Measure | string>((what) => {
+		if (typeof what === 'string') return photos.removeHidden(what, (id) => sync.photoRemoved(id));
 	});
-	// A photo cannot be put back once it is gone from the server, so it is
-	// removed there only when the undo has passed or the member goes on.
-	function settleRemoved() {
-		const last = removed;
-		removed = null;
-		if (typeof last === 'string') void removePhoto(last);
-	}
-	onDestroy(settleRemoved);
-
-	function justRemoved(what: ViewingItem | string) {
-		settleRemoved();
-		photoStayed = false;
-		removed = what;
-		removedHeld = false;
-	}
+	let removedPhoto = $derived(typeof removal.what === 'string' ? removal.what : null);
 
 	function remove(item: ViewingItem) {
 		sync.remove(item.kind, item.item);
-		justRemoved(item);
+		removal.start(item);
 		// The row and its button are gone: focus stays in the list.
 		list[item.kind]?.focus();
 	}
 
+	function removeMeasure(measure: Measure) {
+		const { plan_url, room, x, y } = measure;
+		sync.measure({ plan_url, room, x, y, remove: true });
+		removal.start($state.snapshot(measure));
+	}
+
 	function hidePhoto(id: string) {
 		photos.hide(id);
-		justRemoved(id);
+		removal.start(id);
 		photoProblem = null;
 	}
 
 	function undoRemove() {
-		const last = removed;
-		removed = null;
+		const last = removal.take();
 		if (typeof last === 'string') photos.restore(last);
-		else if (last) {
+		else if (last && 'room' in last) {
+			const { plan_url, room, x, y, width_cm, length_cm, height_cm, width_ok, length_ok, door_cm } =
+				last;
+			const sides = room
+				? { width_cm, length_cm, width_ok, length_ok }
+				: isDoor(last)
+					? { door_cm }
+					: { height_cm };
+			sync.measure({ plan_url, room, x, y, ...sides });
+			flushSync();
+			measurePart?.show(measureKey(last));
+		} else if (last) {
 			sync.restore(last);
 			list[last.kind]?.focus();
 		}
@@ -371,8 +374,7 @@
 		undoRemove();
 		if (id === null) return;
 		flushSync();
-		const tile = page?.querySelector<HTMLElement>(`[data-photo="${CSS.escape(id)}"]`);
-		(tile ?? photoHeading)?.focus({ preventScroll: true });
+		focusPhoto(page, id, photoHeading);
 	}
 
 	function jump(section: string) {
@@ -385,17 +387,41 @@
 		return (id && data.members[id]) || m.member_unknown();
 	}
 
+	/** To the first thing that cannot be saved: a text, a length or a question about both. */
+	function toProblem() {
+		const first = page?.querySelector<HTMLElement>('[aria-invalid="true"], .doubt button');
+		const folded = first?.closest('details');
+		if (folded) folded.open = true;
+		first?.scrollIntoView({ block: 'center', behavior: 'instant' });
+		first?.focus({ preventScroll: true });
+	}
+
 	/** Short enough for the space every row keeps for it, so nothing moves when it appears. */
-	function changed(item: ViewingItem): string {
-		if (!item.updatedAt) return '';
+	function stamp(by: string | null, at: string): string {
 		const day = (value: string | number) =>
 			new Date(value).toLocaleDateString('en-CA', { timeZone: data.timeZone });
 		const time =
-			day(item.updatedAt) === day(Date.now())
-				? formatTime(item.updatedAt, data.timeZone)
-				: formatShortDate(item.updatedAt, data.timeZone);
-		return m.viewing_changed_by({ who: memberName(item.updatedBy), time });
+			day(at) === day(Date.now())
+				? formatTime(at, data.timeZone)
+				: formatShortDate(at, data.timeZone);
+		return m.viewing_changed_by({ who: memberName(by), time });
 	}
+
+	// What was noted here is told to the other member as one, once the member
+	// has left (spec 7.4). Left open, the hourly run tells it after ten quiet minutes.
+	let tellOnLeave = () => {};
+	onMount(() => {
+		const url = location.pathname;
+		tellOnLeave = () => {
+			if (newNotes.length + sync.pending.notes.length === 0) return;
+			void fetch(url, { method: 'PUT', keepalive: true }).catch(() => {});
+		};
+		return () => tellOnLeave();
+	});
+
+	let other = $derived(
+		Object.entries(data.members).find(([id]) => id !== data.userId)?.[1] ?? null
+	);
 
 	beforeNavigate((navigation) => {
 		if (navigation.willUnload) return;
@@ -409,7 +435,7 @@
 		if (leaveBlocked !== 'refused' && refused()) {
 			navigation.cancel();
 			leaveBlocked = 'refused';
-			page?.querySelector<HTMLElement>('textarea[aria-invalid]')?.focus();
+			page?.querySelector<HTMLElement>('textarea[aria-invalid], input[aria-invalid]')?.focus();
 		}
 	});
 
@@ -427,7 +453,7 @@
 		if (leaving) return event.preventDefault();
 		saveNote();
 		const removing = removedPhoto !== null;
-		settleRemoved();
+		removal.settle();
 		if (!navigator.onLine || refused() || (unsaved === 0 && !removing)) return;
 		event.preventDefault();
 		leaving = true;
@@ -446,14 +472,20 @@
 </svelte:head>
 
 <!-- Closed within the undo's time: the member did remove it. -->
-<svelte:window ononline={() => (leaveBlocked = null)} onpagehide={settleRemoved} />
+<svelte:window
+	ononline={() => (leaveBlocked = null)}
+	onpagehide={() => {
+		removal.settle();
+		tellOnLeave();
+	}}
+/>
 
 {#snippet status(item: ViewingItem)}
 	<span class="state small muted">
 		{#if item.unsaved}
 			<span class="badge muted">{m.viewing_not_saved()}</span>
 		{:else if item.done || item.answer}
-			{changed(item)}
+			{item.updatedAt ? stamp(item.updatedBy, item.updatedAt) : ''}
 		{/if}
 	</span>
 {/snippet}
@@ -530,6 +562,9 @@
 				{/if}
 			</button>
 		{/each}
+		<button type="button" class="secondary" onclick={() => jump('measure')}>
+			{m.measure_title()}
+		</button>
 		<button type="button" class="secondary" onclick={() => jump('photos')}>
 			{m.viewing_photos()}
 			{#if shownPhotos.length > 0}
@@ -696,6 +731,27 @@
 		</section>
 	{/each}
 
+	<section aria-labelledby="viewing-measure">
+		<div class="section-head">
+			<h2 id="viewing-measure" tabindex="-1">{m.measure_title()}</h2>
+		</div>
+		<MeasurePart
+			listing={data.listing.id}
+			plans={data.plans}
+			measures={sync.measures}
+			named={sync.pending.rooms}
+			who={memberName}
+			{stamp}
+			bind:this={measurePart}
+			onmeasure={(change: MeasureChange) => sync.measure(change)}
+			onremove={removeMeasure}
+			onsettle={(key: string, keep: 'mine' | 'theirs') => sync.settleMeasure(key, keep)}
+			onroom={(room: string, keep: boolean) => (keep ? sync.keepRoom(room) : sync.dropRoom(room))}
+			bind:invalid={notMeasured}
+			bind:asked
+		/>
+	</section>
+
 	<section aria-labelledby="viewing-photos">
 		<div class="section-head">
 			<h2 id="viewing-photos" tabindex="-1" bind:this={photoHeading}>{m.viewing_photos()}</h2>
@@ -793,6 +849,7 @@
 				<p id="viewing-note-hint" class="small muted">{m.viewing_note_hint()}</p>
 				<MicButton {dictation} helpId="viewing-note-speech" field={noteField} />
 				<button type="submit" class="secondary">{m.viewing_note_add()}</button>
+				{#if other}<p class="small muted">{m.notes_told({ name: other })}</p>{/if}
 				{#if noteProblem}
 					<p id="viewing-note-problem" class="error small" role="alert">{noteProblem}</p>
 				{/if}
@@ -821,14 +878,18 @@
 
 	<!-- Always in reach: whether everything is saved, and the way on to the rating. -->
 	<p class="visually-hidden" role="status">{announced}</p>
-	<div class="done-bar" bind:offsetHeight={barHeight}>
-		<p class="small" class:warning={trouble || hasProblem || photoProblem}>
+	<SaveBar
+		bind:height={barHeight}
+		warning={!!(trouble || hasProblem || photoProblem || asked.length > 0)}
+	>
+		{#snippet message()}
 			{#if leaveBlocked}
 				{leaveBlocked === 'offline' ? m.viewing_offline_leave() : m.viewing_leave_refused()}
 			{:else if photoProblem}
 				{photoProblem}
 			{:else if hasProblem}
-				{m.viewing_needs_fix()}
+				{m.viewing_needs_fix_short()}
+				<button type="button" class="link tap" onclick={toProblem}>{m.viewing_show_it()}</button>
 			{:else if waiting}
 				{waiting}
 				<button type="button" class="link tap" onclick={retry}>{m.viewing_retry()}</button>
@@ -836,10 +897,17 @@
 				{sending}
 			{:else if sync.pending.draft.trim()}
 				{m.viewing_note_open()}
+			{:else if asked.length > 0}
+				{asked.length === 1
+					? m.measure_waiting_one({ room: asked[0].split('\n')[1] })
+					: m.measure_waiting({ count: asked.length })}
+				<button type="button" class="link tap" onclick={() => measurePart?.show(asked[0])}>
+					{m.measure_answer()}
+				</button>
 			{:else}
 				{m.viewing_all_saved()}
 			{/if}
-		</p>
+		{/snippet}
 		<!-- Photos and checks take turns: the camera is wherever the member is. -->
 		<button
 			type="button"
@@ -864,56 +932,28 @@
 		>
 			{m.viewing_done()}
 		</a>
-	</div>
+	</SaveBar>
 </div>
 
-{#if photoStayed}
-	<div class="undo-slip" role="alert" style:bottom="calc({barHeight}px + 0.5rem)">
-		<span class="undo-text">{m.viewing_photo_remove_failed()}</span>
-		<button
-			type="button"
-			class="link close"
-			aria-label={m.feed_notice_close()}
-			onclick={() => (photoStayed = false)}
-		>
-			<svg class="search-chip-x" viewBox="0 0 12 12" aria-hidden="true">
-				<path d="M3 3l6 6M9 3l-6 6" />
-			</svg>
-		</button>
-	</div>
-{:else if removed}
-	<div
-		class="undo-slip"
-		role="status"
-		style:bottom="calc({barHeight}px + 0.5rem)"
-		onpointerenter={() => (removedHeld = true)}
-		onpointerleave={() => (removedHeld = false)}
-		onfocusin={() => (removedHeld = true)}
-		onfocusout={() => (removedHeld = false)}
-	>
-		<span class="undo-text">
-			{typeof removed === 'string'
-				? m.viewing_photo_removed()
-				: m.viewing_removed({ item: removed.text })}
-		</span>
-		<button type="button" class="link" onclick={undoFromSlip}>{m.feed_undo()}</button>
-		<button
-			type="button"
-			class="link close"
-			aria-label={m.feed_notice_close()}
-			onclick={settleRemoved}
-		>
-			<svg class="search-chip-x" viewBox="0 0 12 12" aria-hidden="true">
-				<path d="M3 3l6 6M9 3l-6 6" />
-			</svg>
-		</button>
-	</div>
-{/if}
+<UndoSlip
+	{removal}
+	text={(what: ViewingItem | Measure | string) =>
+		typeof what === 'string'
+			? m.viewing_photo_removed()
+			: 'room' in what
+				? isDoor(what)
+					? m.measure_removed_door()
+					: m.measure_removed({ room: what.room || m.measure_ceiling() })
+				: m.viewing_removed({ item: what.text })}
+	onundo={undoFromSlip}
+	{barHeight}
+/>
 
 <style>
 	.viewing-page {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
+		display: flex;
+		flex: 1;
+		flex-direction: column;
 		gap: 1.25rem;
 		overflow-wrap: break-word;
 	}
@@ -1222,41 +1262,6 @@
 		display: inline-block;
 	}
 
-	.done-bar {
-		position: sticky;
-		bottom: 0;
-		z-index: 10;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
-		margin-inline: -0.75rem;
-		padding: 0.6rem 0.75rem max(0.6rem, env(safe-area-inset-bottom));
-		background: var(--color-surface);
-		border-top: 1px solid var(--color-keyline);
-	}
-
-	.done-bar p {
-		margin: 0;
-		min-width: 0;
-	}
-
-	.done-bar .warning {
-		flex: 1 0 100%;
-		padding-block: 0.3rem;
-	}
-
-	/* The text gives way first, so both buttons stay on one line. */
-	.done-bar p:not(.warning) {
-		flex: 1 1 5rem;
-	}
-
-	.done-bar .button,
-	.camera {
-		min-height: 2.75rem;
-	}
-
 	.camera {
 		display: inline-flex;
 		align-items: center;
@@ -1286,14 +1291,6 @@
 			padding-inline: 0.2rem;
 		}
 
-		.done-bar {
-			gap: 0.5rem;
-		}
-
-		.done-bar p:not(.warning) {
-			flex-basis: 4rem;
-		}
-
 		.camera {
 			padding-inline: 0.7rem;
 		}
@@ -1313,21 +1310,6 @@
 		section:first-of-type h2 {
 			position: absolute;
 			clip-path: inset(50%);
-		}
-	}
-
-	/* A low screen, or large text on a small phone: the list needs the room more. */
-	@media (max-height: 24em) {
-		.done-bar {
-			position: static;
-		}
-	}
-
-	/* Beside the page's own ground the bar keeps to the column. */
-	@media (min-width: 48rem) {
-		.done-bar {
-			margin-inline: 0;
-			border-inline: 1px solid var(--color-keyline);
 		}
 	}
 </style>

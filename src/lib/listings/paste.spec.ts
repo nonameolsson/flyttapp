@@ -13,6 +13,7 @@ import {
 	pasteFormValues,
 	postArea,
 	postTitle,
+	samePost,
 	sharedListing,
 	withPendingLink,
 	worthReading
@@ -185,6 +186,15 @@ describe('mergePasteValues', () => {
 		expect(mergePasteValues({ type: 'apartment' }, parsed).type).toBe('apartment');
 	});
 
+	it('leaves a field the member emptied empty', () => {
+		const merged = mergePasteValues({ title: '', rent_sek: '' }, parsed, [
+			'rent_sek',
+			'contract_type',
+			'not_a_field'
+		]);
+		expect(merged).toEqual({ ...parsed, rent_sek: '', contract_type: 'unknown' });
+	});
+
 	it('is the parsed values when nothing was sent along', () => {
 		expect(mergePasteValues({}, parsed)).toEqual(parsed);
 	});
@@ -334,5 +344,25 @@ describe('bookmarkletHref', () => {
 		const href = bookmarkletHref('https://flyttapp.example');
 		expect(href.startsWith('javascript:')).toBe(true);
 		expect(href).toContain('"https://flyttapp.example/listings/new"');
+	});
+});
+
+describe('samePost', () => {
+	const post =
+		'Fin tvåa på Påhittade gatan 3, Exempelstad. 55 kvm, hyra 6500 kr/mån, ledig 1 mars.';
+
+	it('knows a corrected or longer text as the same post', () => {
+		expect(samePost(post, post.replace('6500', '6800'))).toBe(true);
+		expect(samePost(post, `${post} Ring Test Testsson för visning, husdjur är tillåtna.`)).toBe(
+			true
+		);
+	});
+
+	it('tells a post about another home apart', () => {
+		expect(samePost(post, 'Trea på Testgatan 9, 70 kvm med balkong, hyra 8000 kr/mån')).toBe(false);
+	});
+
+	it('takes texts without telling words as the same', () => {
+		expect(samePost(post, 'en ny')).toBe(true);
 	});
 });

@@ -3,7 +3,7 @@
 	// comes next is one tap, and "Change" opens every status under the tag.
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { m } from '#lib/paraglide/messages.js';
-	import { listingChanges, setStatus, statusStep } from '#lib/listings/listing-changes.ts';
+	import { changeStatus, type StatusTold } from '#lib/listings/listing-changes.ts';
 	import { sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import { nextStep } from '#lib/listings/status.ts';
 	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
@@ -12,12 +12,33 @@
 		id: string;
 		name: string;
 		status: ListingStatusName;
+		viewingAt: string | null;
+		/** Let by queue time: "applied" is said as "registered". */
+		byQueue?: boolean;
+		answerBy: string | null;
+		/** The offer has a rule about signing, said before that is saved. */
+		signingRule: boolean;
 		panelId: string;
 		open: boolean;
 		pick: ListingStatusName | null;
+		onchanged?: (told: StatusTold) => void;
+		onfailed?: () => void;
 	};
 
-	let { id, name, status, panelId, open = $bindable(), pick = $bindable() }: Props = $props();
+	let {
+		id,
+		name,
+		status,
+		viewingAt,
+		byQueue = false,
+		answerBy,
+		signingRule,
+		panelId,
+		open = $bindable(),
+		pick = $bindable(),
+		onchanged,
+		onfailed
+	}: Props = $props();
 
 	let next = $derived(nextStep(status));
 	const nextLabel = {
@@ -27,30 +48,34 @@
 		signed: m.status_next_signed
 	} as const;
 
+	/** A viewing needs its time, an offer may have a last day and signing one may
+	    cost the queue place: the step opens the choices with it picked. */
+	let opens = $derived(
+		next === 'viewing_booked' || next === 'offered' || (next === 'signed' && signingRule)
+	);
+
 	const take: SubmitFunction = (input) => {
-		const status = next;
+		const [before, step] = [status, next];
 		// These buttons may just have taken Save's place under the finger.
-		if (!status || sameTap()) return input.cancel();
-		const failed = m.save_failed_for({ name });
-		return listingChanges.submit({
-			key: id,
-			change: () => setStatus(statusStep({ status, viewing_at: null }, null)),
-			failed: () => failed
-		})(input);
+		if (!step || sameTap()) return input.cancel();
+		return changeStatus(
+			{ id, name, status: before, viewingAt, answerBy },
+			() => ({ status: step, viewing_at: null, answer_by: null }),
+			{ onchanged, onfailed }
+		)(input);
 	};
 </script>
 
 {#if next && next !== 'saved'}
-	{#if next === 'viewing_booked'}
-		<!-- A viewing needs its time: the step opens the choices with it picked. -->
+	{#if opens}
 		<button
 			type="button"
 			class="next-step"
-			aria-expanded={open && pick === 'viewing_booked'}
+			aria-expanded={open && pick === next}
 			aria-controls={panelId}
 			onclick={() => {
 				if (sameTap()) return;
-				pick = 'viewing_booked';
+				pick = next;
 				open = true;
 			}}
 		>
@@ -63,7 +88,7 @@
 			<input type="hidden" name="status" value={next} />
 			<button type="submit" class="next-step">
 				<svg viewBox="0 0 14 10" aria-hidden="true"><path d="M1 5h11M8 1l4 4-4 4" /></svg>
-				{nextLabel[next]()}
+				{byQueue && next === 'applied' ? m.status_next_registered() : nextLabel[next]()}
 			</button>
 		</form>
 	{/if}
@@ -88,14 +113,14 @@
 	.next-step {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.45rem;
+		gap: 0.35rem;
 		min-height: 2.75rem;
-		padding: 0.3rem 0.75rem;
+		padding: 0.3rem 0.6rem;
 		background: transparent;
 		color: var(--color-accent);
 		border: 1px solid var(--color-keyline);
 		font-size: 0.9rem;
-		letter-spacing: 0.08em;
+		letter-spacing: 0.05em;
 		white-space: nowrap;
 	}
 

@@ -8,7 +8,7 @@
 	"start_url": "/",
 	"scope": "/",
 	"display": "standalone",
-	"background_color": "#efe6d8",
+	"background_color": "#3a2a22",
 	"theme_color": "#3a2a22",
 	"categories": [
 		"lifestyle",

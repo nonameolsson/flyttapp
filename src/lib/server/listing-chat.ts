@@ -85,7 +85,7 @@ export async function loadChatData(
 				utilities_sek, balcony, garden, build_year, renovation_year, available_from,
 				available_to, closes_at, contract_type, furnished, first_seen_at, removed_at,
 				listing_source (source, posted_at),
-				listing_status (status, viewing_at, changed_at),
+				listing_status (status, viewing_at, answer_by, changed_at),
 				listing_hidden (hidden_at),
 				listing_summary (text_hash, summary_sv, summary_en, red_flags),
 				listing_condition (text_hash, level)`
@@ -153,6 +153,7 @@ export async function loadChatData(
 			removed_at: row.removed_at,
 			status: status?.status ?? 'new',
 			viewing_at: status?.viewing_at ?? null,
+			answer_by: status?.answer_by ?? null,
 			hidden: row.listing_hidden !== null,
 			score,
 			summary,
@@ -208,7 +209,7 @@ export function chatTools(supabase: Client, data: ChatData) {
 				const [historyResult, notesResult, summaryResult] = await Promise.all([
 					supabase
 						.from('listing_status')
-						.select('status, viewing_at, changed_by, changed_at')
+						.select('status, viewing_at, answer_by, changed_by, changed_at')
 						.eq('listing_id', id)
 						.order('changed_at'),
 					supabase
@@ -235,6 +236,7 @@ export function chatTools(supabase: Client, data: ChatData) {
 					status_history: (historyResult.data ?? []).map((change) => ({
 						status: change.status,
 						viewing: change.viewing_at ? localTime(change.viewing_at, data.timeZone) : null,
+						answer_by: change.answer_by,
 						by: nameOf(data, change.changed_by),
 						at: localTime(change.changed_at, data.timeZone)
 					})),

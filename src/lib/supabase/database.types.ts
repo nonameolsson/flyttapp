@@ -2,6 +2,7 @@
 // Written by hand in the shape `supabase gen types typescript` produces;
 // regenerate with `npx supabase gen types typescript --local` once a local
 // stack is running, and keep the file in step with new migrations.
+import type { AiSign } from '#lib/listings/ai-signs.ts';
 import type { JobRunRow } from '#lib/job-runs.ts';
 import type { Facing } from '#lib/sun.ts';
 import type { MapFeature } from '#lib/surroundings.ts';
@@ -15,8 +16,22 @@ export type LeftHouseholdReason = 'removed' | 'left' | 'deleted';
 
 export type ListingType = 'apartment' | 'house' | 'room' | 'other';
 export type ContractType = 'first_hand' | 'second_hand' | 'unknown';
+/** A step of the check before signing that a member ticks (spec 7.3). */
+export type SigningStep = 'seen' | 'landlord' | 'sublet' | 'contract';
 export type FetchedSourceName =
-	'qasa' | 'simrishamns_bostader' | 'mkb_fastighets_ab' | 'hkm' | 'stangastaden' | 'boio';
+	| 'qasa'
+	| 'simrishamns_bostader'
+	| 'mkb_fastighets_ab'
+	| 'hkm'
+	| 'stangastaden'
+	| 'stena_fastigheter'
+	| 'thule_fastigheter'
+	| 'telge_bostader'
+	| 'sollentunahem'
+	| 'sveafastigheter'
+	| 'balder'
+	| 'bostadsformedlingen_stockholm'
+	| 'boio';
 export type ListingSourceName = 'manual' | 'facebook' | FetchedSourceName;
 /** Own places (work, school, family, other) and default places (spec 7.8). */
 export type PlaceCategory =
@@ -91,6 +106,18 @@ export type FinanceFields = {
 	reference_info?: string | null;
 	pets?: string | null;
 	smoking?: boolean | null;
+} & FormFields;
+
+/** What only landlords' own application forms ask for (spec 7.20); never in the summary. */
+export type FormFields = {
+	first_name?: string | null;
+	last_name?: string | null;
+	home_address?: string | null;
+	home_postal_code?: string | null;
+	home_city?: string | null;
+	current_landlord?: string | null;
+	landlord_contact?: string | null;
+	employer_contact?: string | null;
 };
 
 export type FinanceProfileRow = Required<FinanceFields> & {
@@ -112,7 +139,11 @@ export type SummaryField =
 	| 'references'
 	| 'pets_smoking'
 	| 'intro'
-	| 'documents';
+	| 'documents'
+	| 'contact'
+	| 'photo'
+	| 'household_size'
+	| 'move_in';
 
 /** A document landlords usually ask for, on the "ready to apply" checklist (spec 7.5). */
 export type ApplicationItem =
@@ -145,6 +176,11 @@ export type SavingsBand = [number, number | null];
 /** One member in a summary; keys of fields that were not chosen are absent. */
 export type SummaryMember = {
 	name?: string;
+	/** The `photo` group: a JPEG as base64. */
+	photo?: string;
+	/** The `contact` group: the member's phone number, and the email when they chose. */
+	phone?: string;
+	email?: string;
 	employer?: string;
 	position?: string;
 	employment_type?: EmploymentType;
@@ -165,15 +201,88 @@ export type SummaryPayload = {
 	fields: SummaryField[];
 	household?: string;
 	introduction?: string;
+	/** One photo of both members (the `photo` group), base64; the members then have none. */
+	photo?: string;
 	combined_income?: number;
 	rent_sek?: number;
 	rent_to_income?: number;
 	combined_savings?: number;
 	combined_savings_band?: SavingsBand;
+	/** The `household_size` group. */
+	adults?: number;
+	children?: number;
+	/** The `move_in` group: the later of the members' target move-in dates. */
+	move_in?: string;
 	members: SummaryMember[];
 };
 
 export type SharedSummaryPayload = SummaryPayload & { language: Language; expires_at: string };
+
+/** What shared_shortlist() returns: these fields of a home, never more. */
+export type SharedShortlistHome = {
+	address: string | null;
+	area: string | null;
+	type: ListingType;
+	rooms: number | null;
+	size_m2: number | null;
+	rent_sek: number | null;
+	available_from: string | null;
+	gone: boolean;
+	image: string | null;
+	url: string | null;
+};
+
+export type SharedShortlistPayload = {
+	name: string;
+	greeting: string | null;
+	language: Language;
+	expires_at: string;
+	homes: SharedShortlistHome[];
+};
+
+/** A home in 3D as a link shows it (private.model_payload()): these fields, never more. */
+export type SharedModelHome = {
+	/** Null when only what is measured gives the scale. */
+	scale: { ax: number; ay: number; bx: number; by: number; length_cm: number } | null;
+	measures: {
+		room: string;
+		x: number | null;
+		y: number | null;
+		width_cm: number | null;
+		length_cm: number | null;
+		height_cm: number | null;
+		width_ok: boolean;
+		length_ok: boolean;
+	}[];
+	rooms: Json;
+	/** `width_cm` is there when the household has measured the door. */
+	doors: { x: number; y: number; width_cm?: number }[];
+	wardrobes: Json;
+	windows: { x1: number; y1: number; x2: number; y2: number }[];
+	furniture: {
+		name: string;
+		width_cm: number;
+		depth_cm: number;
+		/** When a member has written it. */
+		height_cm?: number;
+		x: number;
+		y: number;
+		turn: number;
+	}[];
+	materials: Json;
+	materials_read: Json;
+};
+
+export type SharedModelPayload = {
+	name: string;
+	greeting: string | null;
+	language: Language;
+	expires_at: string;
+	ratio: number;
+	/** The ad's address, when the member chose to show it. */
+	ad: string | null;
+	model: SharedModelHome | null;
+};
 
 /** One account without a household (public.admin_accounts()). */
 export type AdminAccount = {
@@ -187,15 +296,25 @@ export type AdminAccount = {
 	left_household_at: string | null;
 };
 
+/** An invitation the signed-in user can answer (public.my_household_invitation()). */
+export type HouseholdInvitationToMe = {
+	id: string;
+	household_name: string;
+	invited_by_name: string | null;
+	/** The user is alone in their household: accepting deletes it. */
+	deletes_household: boolean;
+};
+
 /**
  * A waiting invitation (public.admin_invitations(), issue #116): an open
- * invitation row, or a member whose account was created by the invitation
+ * invitation row, one that someone with a household of their own answers in
+ * the app ('asked'), or a member whose account was created by the invitation
  * and has never signed in.
  */
 export type AdminInvitation = {
 	household_id: string;
 	email: string;
-	kind: 'invitation' | 'account';
+	kind: 'invitation' | 'asked' | 'account';
 	user_id: string | null;
 	/** When the latest invitation email went out. */
 	sent_at: string;
@@ -226,6 +345,8 @@ export type AdminActionName =
 	| 'remove_listing'
 	| 'restore_listing'
 	| 'split_listing'
+	| 'correct_listing'
+	| 'undo_listing_correction'
 	| 'add_admin'
 	| 'remove_admin'
 	| 'pause_source'
@@ -256,7 +377,7 @@ export type AdminHousehold = {
 	invitations: { email: string; created_at: string }[];
 	areas: Pick<
 		SearchAreaRow,
-		'id' | 'name' | 'center_lat' | 'center_lng' | 'qasa_area' | 'landlords'
+		'id' | 'name' | 'center_lat' | 'center_lng' | 'qasa_area' | 'landlords' | 'town_id'
 	>[];
 	listings: number;
 	last_listing_at: string | null;
@@ -282,6 +403,22 @@ export type AdminDatabaseHealth = {
 	}[];
 };
 
+/** What a key's owner may fill in (`autofill_data()`, spec 7.20). The owner is the first member. */
+export type AutofillMember = Required<
+	Omit<FinanceFields, 'savings' | 'current_housing' | 'reference_info'>
+> & { display_name: string | null; email: string; phone: string | null };
+
+export type AutofillData = {
+	language: Language;
+	household: {
+		adults: number;
+		children: number;
+		intro: string | null;
+		move_in: string | null;
+	} | null;
+	members: AutofillMember[];
+};
+
 export type Database = {
 	public: {
 		Tables: {
@@ -293,6 +430,9 @@ export type Database = {
 					created_at: string;
 					/** A short introduction for landlords (spec 7.5). */
 					summary_intro: string | null;
+					/** How many will live in the home (spec 7.5); null adults counts the members. */
+					adults: number | null;
+					children: number;
 					/** Monthly cost estimates (spec 7.2): SEK per m² and month. */
 					cost_electricity_per_m2: number;
 					cost_heating_per_m2: number;
@@ -318,6 +458,8 @@ export type Database = {
 				Update: {
 					name?: string;
 					summary_intro?: string | null;
+					adults?: number | null;
+					children?: number;
 					cost_electricity_per_m2?: number;
 					cost_heating_per_m2?: number;
 					cost_water_month?: number;
@@ -345,9 +487,21 @@ export type Database = {
 					left_household_at: string | null;
 					/** When the member finished the first-run setup wizard; null sends them to /onboarding. */
 					onboarded_at: string | null;
+					/** The newest changelog entry the member has seen, on any device (spec 7.16). */
+					changelog_seen: string | null;
+					/** For the landlord summary (spec 7.5), stored compact. */
+					phone: string | null;
+					share_email: boolean;
 				};
 				Insert: never;
-				Update: { display_name?: string | null; language?: Language; onboarded_at?: string | null };
+				Update: {
+					phone?: string | null;
+					share_email?: boolean;
+					display_name?: string | null;
+					language?: Language;
+					onboarded_at?: string | null;
+					changelog_seen?: string | null;
+				};
 				Relationships: [];
 			};
 			user_preferences: {
@@ -366,6 +520,8 @@ export type Database = {
 					quiet_hours_end: string;
 					time_zone: string;
 					target_move_in: string | null;
+					second_hand: SecondHandWish;
+					second_hand_min_months: number;
 					rent_min: number;
 					rent_max: number;
 					over_budget_pct: number;
@@ -391,6 +547,8 @@ export type Database = {
 					search_asked_plan_id: string | null;
 					/** Told when the other member changes a listing's status or books a viewing (spec 7.4). */
 					notify_status_changes: StatusChangesMode;
+					/** Told when the other member writes a note (spec 7.4). */
+					notify_notes: boolean;
 					/** The member's last message template and language (spec 7.6); null: the defaults. */
 					message_template_id: string | null;
 					message_language: Language | null;
@@ -450,9 +608,23 @@ export type Database = {
 					closes_at_confirmed_at: string | null;
 					/** The way the balcony or windows face, picked by a member (spec 7.18). */
 					facing: Facing | null;
+					/** Worked out by a trigger from the position or the area's name (spec 7.2). */
+					municipality: string | null;
+					/** The position is looked up from the address, not stated by a source (spec 7.8). */
+					position_looked_up: boolean;
+					/** When a member removed the looked-up position (spec 7.8). */
+					position_rejected_at: string | null;
+					/** An admin's correction of a fetched home; the fetch keeps it (spec 5). */
+					corrected_at: string | null;
+					/** The address the source gave when it was corrected. */
+					corrected_from: string | null;
+					corrected_address: string | null;
+					corrected_lat: number | null;
+					corrected_lng: number | null;
 				};
 				Insert: ListingFields & { created_by: string };
-				Update: Partial<ListingFields>;
+				/** The mark goes with a day corrected by hand, on homes entered by hand only. */
+				Update: Partial<ListingFields> & { closes_at_confirmed_at?: string | null };
 				Relationships: [];
 			};
 			/** What a source returned for a key at its last fetch (server only, spec 7.10). */
@@ -485,6 +657,10 @@ export type Database = {
 					created_at: string;
 					last_seen_at: string | null;
 					removed_at: string | null;
+					/** What this source last stated, to tell a change of its own (spec 7.4). */
+					stated_rent_sek: number | null;
+					stated_available_from: string | null;
+					stated_closes_at: string | null;
 				};
 				Insert: {
 					listing_id: string;
@@ -494,7 +670,8 @@ export type Database = {
 					url?: string | null;
 					posted_at?: string | null;
 				};
-				Update: never;
+				/** Of a home entered by hand. */
+				Update: { source?: 'manual' | 'facebook'; url?: string | null };
 				Relationships: [
 					{
 						foreignKeyName: 'listing_source_listing_id_fkey';
@@ -726,11 +903,24 @@ export type Database = {
 					household_id: string;
 					status: ListingStatusName;
 					viewing_at: string | null;
+					/** The last day to answer, for "offered" (spec 7.3): YYYY-MM-DD. */
+					answer_by: string | null;
 					changed_by: string | null;
 					changed_at: string;
+					/** Whose queue place an application used (spec 7.14); only on "applied". */
+					queue_place_of: string | null;
+					queue_place_both: boolean;
 				};
-				Insert: { listing_id: string; status: ListingStatusName; viewing_at?: string | null };
-				Update: never;
+				Insert: {
+					listing_id: string;
+					status: ListingStatusName;
+					viewing_at?: string | null;
+					answer_by?: string | null;
+					queue_place_of?: string | null;
+					queue_place_both?: boolean;
+				};
+				/** The one column that can be corrected. */
+				Update: { queue_place_of?: string | null; queue_place_both?: boolean };
 				Relationships: [
 					{
 						foreignKeyName: 'listing_status_listing_id_fkey';
@@ -749,8 +939,17 @@ export type Database = {
 					author_id: string | null;
 					body: string;
 					created_at: string;
+					/** The app wrote it, so the other member is not told (spec 7.4). */
+					written_by_app: boolean;
+					/** From the viewing checklist or a spoken impression (spec 7.4, 7.15). */
+					written_during: 'viewing' | 'impression' | null;
 				};
-				Insert: { listing_id: string; body: string };
+				Insert: {
+					listing_id: string;
+					body: string;
+					written_by_app?: boolean;
+					written_during?: 'viewing' | 'impression';
+				};
 				Update: never;
 				Relationships: [
 					{
@@ -761,6 +960,28 @@ export type Database = {
 						referencedColumns: ['id'];
 					}
 				];
+			};
+			/** What a source changed about a home; written by ingest_listings() (spec 7.2, 7.4). */
+			listing_change: {
+				Row: ListingChangeRow;
+				Insert: never;
+				Update: never;
+				Relationships: [
+					{
+						foreignKeyName: 'listing_change_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			/** Which changes a member has been told about (server only, spec 7.4). */
+			listing_change_notice: {
+				Row: { change_id: string; user_id: string; created_at: string; sent_at: string | null };
+				Insert: { change_id: string; user_id: string };
+				Update: { sent_at?: string | null };
+				Relationships: [];
 			};
 			listing_hidden: {
 				Row: {
@@ -930,6 +1151,333 @@ export type Database = {
 				];
 			};
 			/** The household's shared checklist and questions for a viewing (spec 7.15). */
+			signing_check: {
+				Row: {
+					listing_id: string;
+					household_id: string;
+					step: SigningStep;
+					done: boolean;
+					created_at: string;
+					updated_by: string | null;
+					updated_at: string;
+				};
+				Insert: { listing_id: string; step: SigningStep; done?: boolean };
+				Update: { listing_id?: string; step?: SigningStep; done?: boolean };
+				Relationships: [
+					{
+						foreignKeyName: 'signing_check_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			furniture: {
+				Row: {
+					id: string;
+					household_id: string;
+					name: string;
+					width_cm: number;
+					depth_cm: number;
+					height_cm: number | null;
+					in_parts: boolean;
+					/** False for a piece that will not come along (spec 7.21). */
+					coming: boolean;
+					created_at: string;
+				};
+				Insert: {
+					name: string;
+					width_cm: number;
+					depth_cm: number;
+					height_cm?: number | null;
+					in_parts?: boolean;
+					coming?: boolean;
+				};
+				Update: {
+					name?: string;
+					width_cm?: number;
+					depth_cm?: number;
+					height_cm?: number | null;
+					in_parts?: boolean;
+					coming?: boolean;
+				};
+				Relationships: [];
+			};
+			plan_scale: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					ax: number;
+					ay: number;
+					bx: number;
+					by: number;
+					length_cm: number;
+					north: number | null;
+					/** The drawing's width over its height; null until known. */
+					ratio: number | null;
+					updated_at: string;
+				};
+				Insert: {
+					listing_id: string;
+					plan_url: string;
+					ax: number;
+					ay: number;
+					bx: number;
+					by: number;
+					length_cm: number;
+					ratio?: number | null;
+				};
+				Update: {
+					listing_id?: string;
+					plan_url?: string;
+					ax?: number;
+					ay?: number;
+					bx?: number;
+					by?: number;
+					length_cm?: number;
+					north?: number | null;
+					ratio?: number | null;
+				};
+				Relationships: [
+					{
+						foreignKeyName: 'plan_scale_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			plan_reading: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					reading: Json | null;
+					model: string | null;
+					failed: boolean;
+					attempts: number;
+					updated_at: string;
+				};
+				Insert: never;
+				Update: { reading?: Json; model?: string; failed?: boolean };
+				Relationships: [
+					{
+						foreignKeyName: 'plan_reading_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			plan_rooms: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					rooms: Json;
+					updated_at: string;
+				};
+				Insert: { listing_id: string; plan_url: string; rooms: Json };
+				Update: { listing_id?: string; plan_url?: string; rooms?: Json };
+				Relationships: [
+					{
+						foreignKeyName: 'plan_rooms_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			plan_door: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					x: number;
+					y: number;
+					width_cm: number | null;
+					is_front: boolean;
+					updated_by: string | null;
+					updated_at: string;
+				};
+				Insert: {
+					listing_id: string;
+					plan_url: string;
+					x: number;
+					y: number;
+					width_cm?: number | null;
+					is_front?: boolean;
+				};
+				Update: { width_cm?: number | null; is_front?: boolean };
+				Relationships: [
+					{
+						foreignKeyName: 'plan_door_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			plan_measure: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					room: string;
+					x: number | null;
+					y: number | null;
+					width_cm: number | null;
+					length_cm: number | null;
+					height_cm: number | null;
+					width_ok: boolean;
+					length_ok: boolean;
+					updated_by: string | null;
+					created_at: string;
+					updated_at: string;
+				};
+				Insert: {
+					listing_id: string;
+					plan_url?: string;
+					room?: string;
+					x?: number | null;
+					y?: number | null;
+					width_cm?: number | null;
+					length_cm?: number | null;
+					height_cm?: number | null;
+					width_ok?: boolean;
+					length_ok?: boolean;
+				};
+				Update: {
+					width_cm?: number | null;
+					length_cm?: number | null;
+					height_cm?: number | null;
+					width_ok?: boolean;
+					length_ok?: boolean;
+				};
+				Relationships: [
+					{
+						foreignKeyName: 'plan_measure_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			plan_cleared: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					pieces: Json;
+					updated_at: string;
+				};
+				Insert: { listing_id: string; plan_url: string; pieces: Json };
+				Update: { listing_id?: string; plan_url?: string; pieces?: Json };
+				Relationships: [
+					{
+						foreignKeyName: 'plan_cleared_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			plan_materials_reading: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					photos_hash: string;
+					materials: Json | null;
+					model: string | null;
+					failed: boolean;
+					attempts: number;
+					updated_at: string;
+				};
+				Insert: never;
+				Update: { materials?: Json; model?: string; failed?: boolean };
+				Relationships: [
+					{
+						foreignKeyName: 'plan_materials_reading_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			plan_materials: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					materials: Json;
+					updated_at: string;
+				};
+				Insert: { listing_id: string; plan_url: string; materials: Json };
+				Update: { listing_id?: string; plan_url?: string; materials?: Json };
+				Relationships: [
+					{
+						foreignKeyName: 'plan_materials_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			furniture_place: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					furniture_id: string;
+					x: number;
+					y: number;
+					turn: number;
+					updated_at: string;
+				};
+				Insert: {
+					listing_id: string;
+					plan_url: string;
+					furniture_id: string;
+					x: number;
+					y: number;
+					turn: number;
+				};
+				Update: {
+					listing_id?: string;
+					plan_url?: string;
+					furniture_id?: string;
+					x?: number;
+					y?: number;
+					turn?: number;
+				};
+				Relationships: [
+					{
+						foreignKeyName: 'furniture_place_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					},
+					{
+						foreignKeyName: 'furniture_place_furniture_id_fkey';
+						columns: ['furniture_id'];
+						isOneToOne: false;
+						referencedRelation: 'furniture';
+						referencedColumns: ['id'];
+					}
+				];
+			};
 			viewing_check: {
 				Row: {
 					listing_id: string;
@@ -962,6 +1510,206 @@ export type Database = {
 						referencedColumns: ['id'];
 					}
 				];
+			};
+			scam_flag: {
+				Row: {
+					id: string;
+					listing_id: string;
+					household_id: string;
+					/** A dismissed sign's key (warning-signs.ts); null for a flag by hand. */
+					sign: string | null;
+					/** Why a member flagged the home; null for a dismissal. */
+					reason: string | null;
+					created_by: string | null;
+					created_at: string;
+				};
+				Insert: {
+					listing_id: string;
+					sign?: string | null;
+					reason?: string | null;
+				};
+				Update: never;
+				Relationships: [
+					{
+						foreignKeyName: 'scam_flag_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			move_in_inspection: {
+				Row: {
+					listing_id: string;
+					household_id: string;
+					inspected_on: string;
+					/** Meter readings as they were read. */
+					electricity: string | null;
+					water: string | null;
+					heating: string | null;
+					keys: number | null;
+					tags: number | null;
+					created_by: string | null;
+					created_at: string;
+					updated_by: string | null;
+					updated_at: string;
+				};
+				Insert: { listing_id: string; inspected_on: string };
+				Update: {
+					inspected_on?: string;
+					electricity?: string | null;
+					water?: string | null;
+					heating?: string | null;
+					keys?: number | null;
+					tags?: number | null;
+				};
+				Relationships: [];
+			};
+			inspection_room: {
+				Row: {
+					id: string;
+					listing_id: string;
+					household_id: string;
+					kind: InspectionRoomKind;
+					/** "Bedroom 2", where there are several. */
+					number: number | null;
+					/** The member's own name for it. */
+					name: string | null;
+					position: number;
+					condition: 'good' | 'faults' | null;
+					note: string | null;
+					created_at: string;
+					updated_by: string | null;
+					updated_at: string;
+				};
+				Insert: {
+					id: string;
+					listing_id: string;
+					kind: InspectionRoomKind;
+					number?: number | null;
+					name?: string | null;
+					position?: number;
+					condition?: 'good' | 'faults' | null;
+					note?: string | null;
+				};
+				Update: {
+					name?: string | null;
+					condition?: 'good' | 'faults' | null;
+					note?: string | null;
+				};
+				Relationships: [];
+			};
+			inspection_fault: {
+				Row: {
+					id: string;
+					listing_id: string;
+					household_id: string;
+					room_id: string | null;
+					body: string;
+					found_on: string;
+					created_by: string | null;
+					created_at: string;
+				};
+				Insert: {
+					id: string;
+					listing_id: string;
+					room_id?: string | null;
+					body: string;
+					found_on: string;
+				};
+				Update: { room_id?: string | null; body?: string; found_on?: string };
+				Relationships: [];
+			};
+			inspection_photo: {
+				Row: {
+					id: string;
+					listing_id: string;
+					household_id: string;
+					room_id: string | null;
+					fault_id: string | null;
+					/** In the viewing-photos bucket; set by the database. */
+					path: string;
+					small_path: string;
+					taken_at: string;
+					uploaded_by: string | null;
+					created_at: string;
+					/** Null until the file is there. */
+					uploaded_at: string | null;
+				};
+				Insert: {
+					id: string;
+					listing_id: string;
+					room_id?: string | null;
+					fault_id?: string | null;
+					taken_at?: string;
+				};
+				Update: { uploaded_at?: string };
+				Relationships: [];
+			};
+			/** The numbered boxes of a moving plan (spec 7.19). */
+			moving_box: {
+				Row: {
+					id: string;
+					plan_id: string;
+					household_id: string;
+					/** Written on the box, so it never changes. */
+					number: number;
+					room: string | null;
+					contents: string | null;
+					fragile: boolean;
+					heavy: boolean;
+					open_first: boolean;
+					created_by: string | null;
+					created_at: string;
+					updated_by: string | null;
+					updated_at: string;
+				};
+				Insert: {
+					id: string;
+					plan_id: string;
+					number: number;
+					room?: string | null;
+					contents?: string | null;
+					fragile?: boolean;
+					heavy?: boolean;
+					open_first?: boolean;
+				};
+				Update: {
+					room?: string | null;
+					contents?: string | null;
+					fragile?: boolean;
+					heavy?: boolean;
+					open_first?: boolean;
+				};
+				Relationships: [
+					{
+						foreignKeyName: 'moving_box_plan_id_household_id_fkey';
+						columns: ['plan_id', 'household_id'];
+						isOneToOne: false;
+						referencedRelation: 'move_plan';
+						referencedColumns: ['id', 'household_id'];
+					}
+				];
+			};
+			moving_box_photo: {
+				Row: {
+					id: string;
+					box_id: string;
+					plan_id: string;
+					household_id: string;
+					/** In the viewing-photos bucket; set by the database. */
+					path: string;
+					small_path: string;
+					taken_at: string;
+					uploaded_by: string | null;
+					created_at: string;
+					/** Null until the file is there. */
+					uploaded_at: string | null;
+				};
+				Insert: { id: string; box_id: string; taken_at?: string };
+				Update: { uploaded_at?: string };
+				Relationships: [];
 			};
 			viewing_photo: {
 				Row: {
@@ -1087,6 +1835,8 @@ export type Database = {
 					created_at?: string;
 					read_at?: string | null;
 					opened_at?: string | null;
+					change_id?: string | null;
+					note_id?: string | null;
 				};
 				Update: { read_at?: string | null; opened_at?: string | null };
 				Relationships: [
@@ -1095,6 +1845,13 @@ export type Database = {
 						columns: ['listing_id'];
 						isOneToOne: false;
 						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					},
+					{
+						foreignKeyName: 'notification_change_id_fkey';
+						columns: ['change_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing_change';
 						referencedColumns: ['id'];
 					}
 				];
@@ -1106,10 +1863,37 @@ export type Database = {
 				Update: never;
 				Relationships: [];
 			};
+			note_notice: {
+				Row: { note_id: string; user_id: string; created_at: string };
+				Insert: { note_id: string; user_id: string; created_at?: string };
+				Update: never;
+				Relationships: [];
+			};
 			finance_profile: {
 				Row: FinanceProfileRow;
 				Insert: { user_id: string } & FinanceFields;
 				Update: FinanceFields;
+				Relationships: [];
+			};
+			/** Members never read `key_hash`; a key is made with `create_autofill_key()`. */
+			autofill_key: {
+				Row: { user_id: string; created_at: string; last_used_at: string | null };
+				Insert: never;
+				Update: never;
+				Relationships: [];
+			};
+			member_photo: {
+				/** `photo` is a small JPEG as base64; `of_both`: it shows both members, and
+				    `in_use` says whether landlords see it in place of each member's own. */
+				Row: {
+					user_id: string;
+					household_id: string;
+					photo: string;
+					of_both: boolean;
+					in_use: boolean;
+				};
+				Insert: { user_id: string; photo: string; of_both?: boolean };
+				Update: { photo?: string; in_use?: boolean };
 				Relationships: [];
 			};
 			application_check: {
@@ -1182,6 +1966,75 @@ export type Database = {
 						referencedColumns: ['id'];
 					}
 				];
+			};
+			model_link: {
+				Row: {
+					id: string;
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					ratio: number;
+					token: string;
+					name: string;
+					greeting: string | null;
+					language: Language;
+					show_ad: boolean;
+					created_by: string | null;
+					created_at: string;
+					expires_at: string;
+					revoked_at: string | null;
+				};
+				Insert: never;
+				Update: { revoked_at: string };
+				Relationships: [];
+			};
+			model_link_view: {
+				Row: { id: number; model_link_id: string; household_id: string; viewed_at: string };
+				Insert: never;
+				Update: never;
+				Relationships: [];
+			};
+			shortlist: {
+				Row: {
+					id: string;
+					household_id: string;
+					token: string;
+					name: string;
+					greeting: string | null;
+					language: Language;
+					created_by: string | null;
+					created_at: string;
+					expires_at: string;
+					revoked_at: string | null;
+				};
+				Insert: never;
+				Update: { revoked_at: string };
+				Relationships: [];
+			};
+			shortlist_listing: {
+				Row: {
+					shortlist_id: string;
+					listing_id: string;
+					household_id: string;
+					position: number;
+				};
+				Insert: never;
+				Update: never;
+				Relationships: [
+					{
+						foreignKeyName: 'shortlist_listing_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			shortlist_view: {
+				Row: { id: number; shortlist_id: string; household_id: string; viewed_at: string };
+				Insert: never;
+				Update: never;
+				Relationships: [];
 			};
 			app_admin: {
 				Row: { user_id: string; created_at: string };
@@ -1282,7 +2135,25 @@ export type Database = {
 			};
 			invite_household_member: {
 				Args: { p_email: string };
-				Returns: 'invited' | 'joined';
+				Returns: 'invited' | 'joined' | 'asked';
+			};
+			/** Members of the household who have never signed in (spec 7.1). */
+			household_waiting_members: {
+				Args: never;
+				Returns: { user_id: string; sent_at: string }[];
+			};
+			/** The open invitation to the signed-in user's address: none or one row. */
+			my_household_invitation: {
+				Args: never;
+				Returns: HouseholdInvitationToMe[];
+			};
+			accept_household_invitation: {
+				Args: { p_id: string; p_delete_household?: boolean };
+				Returns: undefined;
+			};
+			decline_household_invitation: {
+				Args: { p_id: string };
+				Returns: undefined;
 			};
 			remove_household_member: {
 				Args: { p_user_id: string };
@@ -1296,6 +2167,11 @@ export type Database = {
 			/** Sets or clears the way a home's balcony or windows face (spec 7.18). */
 			set_listing_facing: {
 				Args: { p_listing: string; p_facing: Facing | null };
+				Returns: undefined;
+			};
+			/** Removes a home's looked-up position, or takes it back (spec 7.8). */
+			set_listing_position_rejected: {
+				Args: { p_listing: string; p_rejected: boolean };
 				Returns: undefined;
 			};
 			/** Takes back the caller's own latest status change, within ten minutes (spec 7.3). */
@@ -1342,7 +2218,25 @@ export type Database = {
 				Args: never;
 				Returns: PendingReminderRecipient[];
 			};
+			/** Changes to homes the household follows, not told yet (spec 7.4). */
+			pending_listing_changes: {
+				Args: never;
+				Returns: PendingChangeRecipient[];
+			};
 			/** A moving plan with its first tasks (spec 7.19); returns the plan's id. */
+			start_move_in_inspection: {
+				Args: {
+					p_listing: string;
+					p_on: string;
+					p_rooms: {
+						id: string;
+						kind: InspectionRoomKind;
+						number: number | null;
+						position: number;
+					}[];
+				};
+				Returns: undefined;
+			};
 			create_move_plan: {
 				Args: { p_listing: string; p_move_in_on: string; p_tasks: NewMoveTask[] };
 				Returns: string;
@@ -1366,6 +2260,11 @@ export type Database = {
 				Args: { p_listing?: string | null };
 				Returns: PendingStatusRecipient[];
 			};
+			/** Notes the other member wrote, ready to be told (spec 7.4). */
+			pending_note_notices: {
+				Args: { p_listing?: string | null; p_done?: boolean };
+				Returns: PendingNoteRecipient[];
+			};
 			/** Renewal reminders for housing queues that are due now (spec 7.14). */
 			pending_queue_reminders: {
 				Args: never;
@@ -1383,13 +2282,79 @@ export type Database = {
 				Args: never;
 				Returns: PendingVacancyPageRecipient[];
 			};
+			create_autofill_key: {
+				Args: never;
+				Returns: string;
+			};
+			/** Server only (secret key): null for a key that does not exist. */
+			autofill_data: {
+				Args: { p_key: string };
+				Returns: AutofillData | null;
+			};
 			preview_summary: {
 				Args: { p_fields: SummaryField[]; p_rent?: number | null };
 				Returns: SummaryPayload;
 			};
+			create_shortlist: {
+				Args: {
+					p_name: string;
+					p_greeting: string | null;
+					p_days: number;
+					p_language: Language;
+					p_listing_ids: string[];
+				};
+				Returns: string;
+			};
+			create_model_link: {
+				Args: {
+					p_listing_id: string;
+					p_plan_url: string;
+					p_ratio: number;
+					p_name: string;
+					p_greeting: string;
+					p_days: number;
+					p_language: Language;
+					p_show_ad: boolean;
+				};
+				Returns: string;
+			};
+			preview_model: {
+				Args: { p_listing_id: string; p_plan_url: string };
+				Returns: (SharedModelHome & { ad: string | null }) | null;
+			};
+			shared_model: {
+				Args: { p_token: string; p_log?: boolean };
+				Returns: SharedModelPayload | null;
+			};
+			shared_shortlist: {
+				Args: { p_token: string; p_log?: boolean };
+				Returns: SharedShortlistPayload | null;
+			};
 			shared_summary: {
 				Args: { p_token: string; p_kind?: 'page' | 'pdf' };
 				Returns: SharedSummaryPayload | null;
+			};
+			/** Whether the caller is to read this floor plan now (service role only). */
+			claim_plan_reading: {
+				Args: { p_listing_id: string; p_plan_url: string };
+				Returns: boolean;
+			};
+			/** Homes with a plan nobody has read, per member with furniture (spec 7.21). */
+			pending_plan_readings: {
+				Args: never;
+				Returns: PendingPlanRecipient[];
+			};
+			plans_without_ratio: {
+				Args: { p_limit: number };
+				Returns: string[];
+			};
+			set_plan_ratio: {
+				Args: { p_plan_url: string; p_ratio: number };
+				Returns: undefined;
+			};
+			claim_plan_materials: {
+				Args: { p_listing_id: string; p_plan_url: string; p_photos_hash: string };
+				Returns: boolean;
 			};
 			/** Whether AI may be used (the admins' off switch); true unless switched off. */
 			ai_switched_on: {
@@ -1442,6 +2407,15 @@ export type Database = {
 			};
 			admin_restore_listing: {
 				Args: { p_listing: string };
+				Returns: undefined;
+			};
+			admin_correct_listing: {
+				Args: {
+					p_listing: string;
+					p_address: string | null;
+					p_lat: number | null;
+					p_lng: number | null;
+				};
 				Returns: undefined;
 			};
 			admin_split_listing_source: {
@@ -1505,6 +2479,7 @@ export type Database = {
 					p_center_lng: number;
 					p_qasa_area: string | null;
 					p_landlords: string[];
+					p_town_id: number | null;
 				};
 				Returns: string;
 			};
@@ -1517,6 +2492,7 @@ export type Database = {
 					p_center_lng: number;
 					p_qasa_area: string | null;
 					p_landlords: string[];
+					p_town_id: number | null;
 				};
 				Returns: undefined;
 			};
@@ -1549,9 +2525,58 @@ export type Database = {
 				Args: { p_title: string | null; p_description: string | null };
 				Returns: string;
 			};
+			/**
+			 * The median rent per m² of fetched homes like one of the household's, and how many
+			 * (spec 7.2). No row when there are too few to say.
+			 */
+			rent_comparison: {
+				Args: { p_listing: string };
+				Returns: {
+					median_per_m2: number;
+					low_per_m2: number;
+					high_per_m2: number;
+					homes: number;
+				}[];
+			};
+			/** The household's own homes the comparison calls alike, at most five. */
+			similar_listings: {
+				Args: { p_listing: string };
+				Returns: {
+					id: string;
+					title: string | null;
+					address: string | null;
+					rooms: number | null;
+					size_m2: number;
+					rent_sek: number;
+					removed_at: string | null;
+				}[];
+			};
 			listing_ratings: {
 				Args: { p_listings: string[] };
 				Returns: ListingRatingView[];
+			};
+			/** Server only (secret key): addresses of homes without a position to look up (spec 5). */
+			pending_geocodes: {
+				Args: { p_limit?: number };
+				Returns: {
+					address_key: string;
+					town_key: string;
+					address: string;
+					area: string | null;
+					municipality: string | null;
+					town_lat: number | null;
+					town_lng: number | null;
+				}[];
+			};
+			/** Server only (secret key): saves a looked-up address (nulls: not found). */
+			save_geocoded_address: {
+				Args: {
+					p_address_key: string;
+					p_town_key: string;
+					p_lat: number | null;
+					p_lng: number | null;
+				};
+				Returns: number;
 			};
 			/** Server only (secret key): listings missing a travel time, per mode. */
 			pending_commute_times: {
@@ -1680,7 +2705,11 @@ export type ComparePreferences = Pick<
 	| 'rooms_min'
 	| 'rooms_max'
 	| 'target_move_in'
+	| 'second_hand'
+	| 'second_hand_min_months'
 >;
+/** Whether second-hand homes count for a member: always, never, or for a long enough let. */
+export type SecondHandWish = 'yes' | 'no' | 'min_months';
 export type UserPreferences = Database['public']['Tables']['user_preferences']['Row'];
 export type HouseholdInvitation = Database['public']['Tables']['household_invitation']['Row'];
 export type Listing = Database['public']['Tables']['listing']['Row'];
@@ -1690,6 +2719,8 @@ export type ListingStatus = Database['public']['Tables']['listing_status']['Row'
 export type ListingNote = Database['public']['Tables']['listing_note']['Row'];
 export type PushSubscriptionRow = Database['public']['Tables']['push_subscription']['Row'];
 export type Alert = Database['public']['Tables']['alert']['Row'];
+export type PlanReadingRow = Database['public']['Tables']['plan_reading']['Row'];
+export type PlanMaterialsReadingRow = Database['public']['Tables']['plan_materials_reading']['Row'];
 export type MessageTemplateRow = Database['public']['Tables']['message_template']['Row'];
 export type SearchAreaRow = Database['public']['Tables']['search_area']['Row'];
 export type PlaceRow = Database['public']['Tables']['place']['Row'];
@@ -1702,7 +2733,7 @@ export type LandlordRow = Database['public']['Tables']['landlord']['Row'];
 export type LandlordSuggestion = Database['public']['Tables']['landlord_suggestion']['Row'];
 
 /** What a reminder is about (spec 7.7). */
-export type ReminderKind = 'deadline' | 'viewing' | 'saved' | 'removed';
+export type ReminderKind = 'deadline' | 'viewing' | 'saved' | 'removed' | 'answer';
 
 /** What an in-app notification is about: an alert, a reminder, or a summary of several. */
 export type NotificationKind =
@@ -1723,7 +2754,10 @@ export type NotificationKind =
 	/** A moving-plan task whose date is near (spec 7.19). */
 	| 'move'
 	/** The other member changed a listing's status or booked a viewing (spec 7.4). */
-	| 'status_change';
+	| 'status_change'
+	/** A source changed a followed home's rent or dates, or lists it again (spec 7.4). */
+	| 'listing_change'
+	| 'note';
 
 export type NotificationRow = {
 	id: string;
@@ -1738,6 +2772,8 @@ export type NotificationRow = {
 	read_at: string | null;
 	/** It, or the page it leads to, was opened (spec 7.4). */
 	opened_at: string | null;
+	/** The change its title tells; only for `listing_change`. */
+	change_id: string | null;
 };
 
 /** One entry of public.pending_reminders(): a member and the listings that may need a reminder. */
@@ -1761,9 +2797,37 @@ export type PendingReminderRecipient = {
 		status: ListingStatusName;
 		status_at: string;
 		viewing_at: string | null;
+		answer_by: string | null;
 		/** The reminders already sent to this member about the listing. */
 		sent: { kind: ReminderKind; target_at: string; lead_hours: number }[];
 	})[];
+};
+
+/** One change a source made to a home (spec 7.2, 7.4). */
+export type ListingChangeRow = {
+	id: string;
+	listing_id: string;
+	household_id: string;
+	/** 'returned': a home removed for a day or more is listed again. */
+	field: 'rent_sek' | 'available_from' | 'closes_at' | 'returned';
+	/** Kronor or a date (YYYY-MM-DD); for a home that is back, when it was removed. */
+	old_value: string;
+	/** Null for a home that is back. */
+	new_value: string | null;
+	changed_at: string;
+};
+
+/** One entry of public.pending_listing_changes(): a member and the homes that changed. */
+export type PendingChangeRecipient = {
+	user_id: string;
+	language: Language;
+	preferences: Pick<UserPreferences, 'quiet_hours_start' | 'quiet_hours_end' | 'time_zone'>;
+	subscriptions: Pick<PushSubscriptionRow, 'id' | 'endpoint' | 'p256dh' | 'auth'>[];
+	homes: {
+		listing: Pick<Listing, 'id' | 'title' | 'address' | 'area' | 'rent_sek' | 'rooms'>;
+		/** Oldest first. */
+		changes: Omit<ListingChangeRow, 'listing_id' | 'household_id'>[];
+	}[];
 };
 
 /** One entry of public.pending_status_notices(): a member and what the other member changed. */
@@ -1782,7 +2846,23 @@ export type PendingStatusRecipient = {
 		changed_by_name: string | null;
 		status: ListingStatusName;
 		viewing_at: string | null;
-		before: { status: ListingStatusName; viewing_at: string | null };
+		answer_by: string | null;
+		before: { status: ListingStatusName; viewing_at: string | null; answer_by: string | null };
+	}[];
+};
+
+/** One entry of public.pending_note_notices(): a member and what the other member wrote. */
+export type PendingNoteRecipient = {
+	user_id: string;
+	language: Language;
+	preferences: Pick<UserPreferences, 'quiet_hours_start' | 'quiet_hours_end' | 'time_zone'>;
+	subscriptions: Pick<PushSubscriptionRow, 'id' | 'endpoint' | 'p256dh' | 'auth'>[];
+	/** One per listing: its notes not yet told, oldest first. */
+	homes: {
+		/** `body` is null for an impression the member may not read yet (spec 7.15). */
+		notices: { note_id: string; created_at: string; body: string | null }[];
+		listing: Pick<Listing, 'id' | 'title' | 'address' | 'area'>;
+		author_name: string | null;
 	}[];
 };
 
@@ -1818,8 +2898,10 @@ export type MoveTaskKind =
 	| 'movers'
 	| 'electricity'
 	| 'broadband'
+	| 'packing'
 	| 'insurance'
 	| 'mail'
+	| 'furnishing'
 	| 'cleaning'
 	| 'photos'
 	| 'registration'
@@ -1862,6 +2944,10 @@ export type MoveTaskRow = Required<MoveTaskFields> & {
 	created_at: string;
 	updated_at: string;
 };
+
+/** The rooms of a move-in inspection (spec 7.19); 'other' is a member's own. */
+export type InspectionRoomKind =
+	'hall' | 'kitchen' | 'bathroom' | 'living_room' | 'bedroom' | 'other';
 
 /** A task of a new plan, as create_move_plan() takes it. */
 export type NewMoveTask = Pick<
@@ -1997,13 +3083,30 @@ export type PendingAlertRecipient = {
 		| 'build_year'
 		| 'renovation_year'
 		| 'available_from'
+		| 'available_to'
+		| 'contract_type'
 		| 'first_seen_at'
 	> & {
-		sources: Pick<ListingSource, 'posted_at'>[];
+		sources: Pick<ListingSource, 'source' | 'posted_at'>[];
+		/** The household's flag and dismissed signs (spec 7.9). */
+		scam_flags?: { sign: string | null }[];
 		/** Filled in by the server for the commute factor; not from pending_alerts(). */
 		commute?: (number | null | undefined)[] | null;
 		/** Filled in by the server from the AI rating or the keyword rule (issue #18). */
 		condition?: number | 'good' | 'poor' | null;
+	})[];
+};
+
+/** One entry of public.pending_plan_readings(): a member and the homes with unread plans. */
+export type PendingPlanRecipient = Pick<
+	PendingAlertRecipient,
+	'user_id' | 'areas' | 'preferences'
+> & {
+	listings: (PendingAlertRecipient['listings'][number] & {
+		/** The household saved it, or came further with it. */
+		saved: boolean;
+		/** `known`: read for another household, so it costs no call. */
+		plans: { url: string; known: boolean }[];
 	})[];
 };
 
@@ -2017,7 +3120,13 @@ export type PendingDigestRecipient = Omit<PendingAlertRecipient, 'listings'> & {
 };
 
 /** A thing to ask about before applying, from the AI summary (issue #55). */
-export type ListingRedFlag = { sv: string; en: string; quote: string | null };
+export type ListingRedFlag = {
+	sv: string;
+	en: string;
+	quote: string | null;
+	/** The warning sign the point is about, when the model named one (spec 7.9). */
+	sign?: string | null;
+};
 
 export type ListingSummaryRow = {
 	listing_id: string;
@@ -2026,6 +3135,8 @@ export type ListingSummaryRow = {
 	summary_sv: string;
 	summary_en: string;
 	red_flags: ListingRedFlag[];
+	/** Signs of a scam the model found; null when the home was not checked (spec 7.9). */
+	warning_signs: AiSign[] | null;
 	model: string;
 	created_at: string;
 };
@@ -2044,6 +3155,12 @@ export type PendingListingSummary = {
 	contract_type: ContractType;
 	furnished: boolean | null;
 	text_hash: string;
+	/** Whether the home is checked for signs of a scam (spec 7.9). */
+	check_signs: boolean;
+	/** Its summary is current and only the check is missing. */
+	check_only: boolean;
+	/** First seen in the last day. */
+	is_new: boolean;
 };
 
 /** How new or worn a home is, as the AI rated it (issue #18). */
@@ -2085,6 +3202,16 @@ export type AdminListing = {
 	title: string | null;
 	address: string | null;
 	area: string | null;
+	lat: number | null;
+	lng: number | null;
+	position_looked_up: boolean;
+	/** What an admin corrected: the source's address, and the new address, position or both. */
+	correction: {
+		from: string | null;
+		address: string | null;
+		lat: number | null;
+		lng: number | null;
+	} | null;
 	type: ListingType;
 	rooms: number | null;
 	size_m2: number | null;

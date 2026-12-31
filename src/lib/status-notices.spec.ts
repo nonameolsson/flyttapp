@@ -34,7 +34,8 @@ function change(
 		changed_by_name: 'Sam',
 		status,
 		viewing_at: null,
-		before: { status: 'new', viewing_at: null },
+		answer_by: null,
+		before: { status: 'new', viewing_at: null, answer_by: null },
 		...overrides
 	};
 }
@@ -45,8 +46,14 @@ const titleOf = (c: StatusNoticeChange, language: 'sv' | 'en' = 'sv') =>
 	noticeOf(c, language).title;
 
 /** A viewing booked for two days ahead, as the member last knew it. */
-const booked = { status: 'viewing_booked' as const, viewing_at: '2027-01-07T13:00:00Z' };
-const from = (status: ListingStatusName) => ({ before: { status, viewing_at: null } });
+const booked = {
+	status: 'viewing_booked' as const,
+	viewing_at: '2027-01-07T13:00:00Z',
+	answer_by: null
+};
+const from = (status: ListingStatusName) => ({
+	before: { status, viewing_at: null, answer_by: null }
+});
 
 describe('statusNotices', () => {
 	it('says who did what, about which home', () => {
@@ -74,9 +81,15 @@ describe('statusNotices', () => {
 	});
 
 	it('says a viewing was moved when it had another time', () => {
-		const before = { status: 'viewing_booked' as const, viewing_at: '2027-01-06T13:00:00Z' };
+		const before = {
+			status: 'viewing_booked' as const,
+			viewing_at: '2027-01-06T13:00:00Z',
+			answer_by: null
+		};
 		expect(
-			titleOf(change('viewing_booked', { viewing_at: '2027-01-07T13:00:00Z', before }))
+			titleOf(
+				change('viewing_booked', { viewing_at: '2027-01-07T13:00:00Z', answer_by: null, before })
+			)
 		).toContain('flyttade visningen till');
 	});
 
@@ -103,7 +116,7 @@ describe('statusNotices', () => {
 	});
 
 	it('does not call a viewing that has been held removed', () => {
-		const before = { ...booked, viewing_at: '2027-01-04T13:00:00Z' };
+		const before = { ...booked, viewing_at: '2027-01-04T13:00:00Z', answer_by: null };
 		expect(titleOf(change('applied', { before }))).toBe('Sam har sökt en bostad');
 		expect(titleOf(change('saved', { before }))).toBe('Sam ändrade tillbaka till Sparad');
 		expect(noticeOf(change('rejected', { before })).body).not.toContain('borttagen');
@@ -136,9 +149,9 @@ describe('statusNotices', () => {
 describe('takenBack', () => {
 	it('is true when the status is what the member last knew', () => {
 		expect(takenBack(change('new'))).toBe(true);
-		expect(takenBack(change('saved', { before: { status: 'saved', viewing_at: null } }))).toBe(
-			true
-		);
+		expect(
+			takenBack(change('saved', { before: { status: 'saved', viewing_at: null, answer_by: null } }))
+		).toBe(true);
 		expect(takenBack(change('saved'))).toBe(false);
 	});
 });
@@ -175,12 +188,35 @@ describe('statusPushes', () => {
 	});
 
 	it('names the important ones in the summary, viewings first', () => {
-		const viewing = change('viewing_booked', { viewing_at: booked.viewing_at });
+		const viewing = change('viewing_booked', { viewing_at: booked.viewing_at, answer_by: null });
 		const [{ body }] = statusPushes([...saves(2), change('rejected'), viewing], reader, NOW);
 		expect(body.split('\n')).toEqual([
 			expect.stringMatching(/^Sam bokade visning tors 7 jan\.? 14:00$/),
 			'Ni fick nej på en bostad',
 			'Och 2 till.'
 		]);
+	});
+});
+
+describe('the day to answer an offer by', () => {
+	const offered = (answer_by: string | null) => ({
+		before: { status: 'offered' as const, viewing_at: null, answer_by }
+	});
+
+	it('is told with a new offer', () => {
+		const notice = noticeOf(change('offered', { answer_by: '2027-01-14' }));
+		expect(notice.title).toBe('Ni har fått ett erbjudande');
+		expect(notice.body).toContain('Svara senast');
+		expect(notice.body).toContain('14 jan');
+	});
+
+	it('is told when set, moved or taken away', () => {
+		const set = change('offered', { answer_by: '2027-01-14', ...offered(null) });
+		expect(titleOf(set)).toMatch(/^Sam: svara på erbjudandet senast .*14 jan/);
+		expect(takenBack(set)).toBe(false);
+		expect(titleOf(change('offered', offered('2027-01-14')))).toBe('Sam tog bort sista svarsdagen');
+		expect(
+			takenBack(change('offered', { answer_by: '2027-01-14', ...offered('2027-01-14') }))
+		).toBe(true);
 	});
 });

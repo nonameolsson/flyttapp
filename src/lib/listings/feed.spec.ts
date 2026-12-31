@@ -2,14 +2,17 @@ import { describe, expect, it } from 'vitest';
 import {
 	autoHidden,
 	changedWeights,
+	closing,
 	compareFeedItems,
 	filtersFromUrl,
 	filtersToUrl,
 	groupSaved,
 	hasFilters,
 	listingView,
+	inFeedView,
 	newSince,
 	NO_FILTERS,
+	panelFilterCount,
 	parseIds,
 	parseNewIds,
 	savedGroup,
@@ -23,6 +26,11 @@ const ID_B = '00000000-0000-4000-8000-000000000002';
 describe('autoHidden', () => {
 	it('hides listings nobody has acted on', () => {
 		expect(autoHidden('new', { hidden: 'too_far' })).toBe('too_far');
+	});
+
+	it('never hides on the distance from a looked-up position', () => {
+		expect(autoHidden('new', { hidden: 'too_far' }, true)).toBeNull();
+		expect(autoHidden('new', { hidden: 'over_budget' }, true)).toBe('over_budget');
 	});
 
 	it('never hides a listing the household acted on', () => {
@@ -84,8 +92,13 @@ describe('changedWeights', () => {
 });
 
 describe('compareFeedItems', () => {
-	const item = (id: string, first_seen_at: string, score: number) => ({
-		listing: { id, first_seen_at },
+	const item = (
+		id: string,
+		first_seen_at: string,
+		score: number,
+		status: ListingStatusName = 'new'
+	) => ({
+		listing: { id, first_seen_at, status },
 		result: { score }
 	});
 	const old = item(ID_A, '2026-12-10T08:00:00+00:00', 90);
@@ -97,6 +110,35 @@ describe('compareFeedItems', () => {
 		expect(sorted.map((i) => i.listing.id)).toEqual([ID_A, 'twin', ID_B]);
 		const pinned = [fresh, twin, old].sort(compareFeedItems(new Set([ID_B])));
 		expect(pinned.map((i) => i.listing.id)).toEqual([ID_B, ID_A, 'twin']);
+	});
+
+	it('puts homes that ended last, whatever their score', () => {
+		const no = item('no', '2026-12-10T08:00:00+00:00', 99, 'rejected');
+		const applied = item('applied', '2026-12-10T08:00:00+00:00', 95, 'applied');
+		const sorted = [no, fresh, applied, old].sort(compareFeedItems(new Set()));
+		expect(sorted.map((i) => i.listing.id)).toEqual(['applied', ID_A, ID_B, 'no']);
+	});
+});
+
+describe('closing', () => {
+	it('is soon within a week, later after that', () => {
+		expect(closing('new', 0)).toBe('soon');
+		expect(closing('saved', 7)).toBe('soon');
+		expect(closing('new', 8)).toBe('later');
+	});
+
+	it('says nothing without a day, after it, or once the household has applied', () => {
+		expect(closing('new', null)).toBeNull();
+		expect(closing('new', -1)).toBeNull();
+		expect(closing('applied', 1)).toBeNull();
+	});
+});
+
+describe('panelFilterCount', () => {
+	it('counts the source, the type and the furniture', () => {
+		expect(panelFilterCount(NO_FILTERS)).toBe(0);
+		expect(panelFilterCount({ source: 'qasa', type: '', furniture: false })).toBe(1);
+		expect(panelFilterCount({ source: 'qasa', type: 'house', furniture: true })).toBe(3);
 	});
 });
 
@@ -125,6 +167,7 @@ describe('filters in the URL', () => {
 			layout: 'list',
 			source: 'qasa',
 			type: '',
+			furniture: false,
 			showHidden: true,
 			noPosition: false,
 			onlyNew: false,
@@ -183,6 +226,14 @@ describe('filters in the URL', () => {
 		expect(filtersFromUrl(new URLSearchParams('position=any')).noPosition).toBe(false);
 	});
 
+	it('filters to the homes where the furniture seems to have room', () => {
+		const filters = filtersFromUrl(new URLSearchParams('furniture=room'));
+		expect(filters.furniture).toBe(true);
+		expect(hasFilters(filters)).toBe(true);
+		expect(filtersToUrl(new URLSearchParams(), filters).toString()).toBe('furniture=room');
+		expect(filtersFromUrl(new URLSearchParams('furniture=1')).furniture).toBe(false);
+	});
+
 	it('filters to new listings, without touching the alert ids', () => {
 		const filters = filtersFromUrl(new URLSearchParams(`new=${ID_A}&show=new`));
 		expect(filters.onlyNew).toBe(true);
@@ -216,23 +267,60 @@ describe('views', () => {
 		expect(savedGroup('declined')).toBe('closed');
 	});
 
+	it('puts the offer to answer first in time at the top, and passed days last', () => {
+		const item = (id: string, answerBy: string | null) => ({
+			id,
+			listing: { status: 'offered' as const, viewingAt: null, answerBy }
+		});
+		const [group] = groupSaved(
+			[
+				item('passed', '2027-01-02'),
+				item('a', null),
+				item('b', '2027-01-20'),
+				item('c', '2027-01-14')
+			],
+			'2027-01-14'
+		);
+		expect(group.items.map((i) => i.id)).toEqual(['c', 'b', 'a', 'passed']);
+	});
+
 	it('groups saved listings by stage, viewings soonest first', () => {
 		const item = (id: string, status: ListingStatusName, viewingAt: string | null = null) => ({
 			id,
-			listing: { status, viewingAt }
+			listing: { status, viewingAt, answerBy: null as string | null }
 		});
-		const groups = groupSaved([
+		const homes = [
 			item('a', 'saved'),
 			item('b', 'viewing_booked', null),
 			item('c', 'rejected'),
 			item('d', 'viewing_booked', '2027-01-12T13:00:00Z'),
 			item('e', 'viewing_booked', '2027-01-10T13:00:00Z'),
 			item('f', 'saved')
-		]);
+		];
+		const groups = groupSaved(homes, '2027-01-10');
 		expect(groups.map((g) => [g.group, g.items.map((i) => i.id)])).toEqual([
 			['viewing', ['e', 'd', 'b']],
 			['saved', ['a', 'f']],
 			['closed', ['c']]
 		]);
+	});
+});
+
+describe('inFeedView', () => {
+	const gone = { notInterested: false, removed_at: '2026-12-20T10:00:00Z' };
+
+	it('keeps a followed home whose ad is gone in the saved view only', () => {
+		expect(inFeedView({ ...gone, status: 'offered' }, 'saved')).toBe(true);
+		expect(inFeedView({ ...gone, status: 'offered' }, 'all')).toBe(false);
+	});
+
+	it('lists it nowhere once it is taken out of the saved view', () => {
+		expect(inFeedView({ ...gone, status: 'new' }, 'saved')).toBe(false);
+		expect(inFeedView({ ...gone, status: 'new' }, 'all')).toBe(false);
+	});
+
+	it('lists a home with its ad up among all homes', () => {
+		expect(inFeedView({ status: 'applied', notInterested: false }, 'all')).toBe(true);
+		expect(inFeedView({ status: 'applied', notInterested: true }, 'all')).toBe(false);
 	});
 });

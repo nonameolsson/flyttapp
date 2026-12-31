@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+	addQuestions,
 	defaultTemplate,
 	fillTemplate,
 	mailtoLink,
 	MESSAGE_MAX,
 	messageSubject,
 	parseSentForm,
+	dropKeptMessages,
+	emptyFields,
 	expiresSoon,
 	parseChoiceForm,
 	parseStoredMessage,
@@ -17,6 +20,8 @@ import {
 	shouldMarkApplied,
 	storedMessageKey,
 	templateBody,
+	unknownFields,
+	withField,
 	type MessageContext
 } from './messages.ts';
 
@@ -86,6 +91,12 @@ describe('placeholderValues', () => {
 		expect(values.landlord).toBe('Simrishamns Bostäder');
 		expect(values.address).toBe('Exempelstad');
 	});
+
+	it('does not call a housing agency the landlord', () => {
+		const sources = [{ source: 'bostadsformedlingen_stockholm' as const }];
+		const listing = { ...context.listing, sources };
+		expect(placeholderValues({ ...context, listing }, 'sv').landlord).toBeNull();
+	});
 });
 
 describe('fillTemplate', () => {
@@ -104,7 +115,7 @@ describe('fillTemplate', () => {
 		);
 		const text = fillTemplate(defaultTemplate().body_sv!, values);
 		expect(text).not.toContain('Hyran');
-		expect(text).not.toContain('sammanfattning');
+		expect(text).not.toContain('underlag');
 		expect(text).not.toMatch(/\n\n\n/);
 		expect(text).toContain('Vi kan flytta in från');
 	});
@@ -113,6 +124,37 @@ describe('fillTemplate', () => {
 		expect(fillTemplate('Hej {adress}, {address}', placeholderValues(context, 'sv'))).toBe(
 			'Hej {adress}, Exempelgatan 3'
 		);
+	});
+});
+
+describe('emptyFields', () => {
+	it('names the fields whose lines are left out', () => {
+		const values = placeholderValues(
+			{ ...context, summaryLink: null, listing: { ...context.listing, rent_sek: null } },
+			'sv'
+		);
+		expect(emptyFields(defaultTemplate().body_sv!, values)).toEqual(['rent', 'summary_link']);
+		expect(emptyFields('Hej {address}', values)).toEqual([]);
+	});
+});
+
+describe('unknownFields', () => {
+	it('names what the app cannot fill in, once', () => {
+		expect(unknownFields('{address} {adress}, {Rent} {adress}')).toEqual(['adress', 'Rent']);
+		expect(unknownFields(defaultTemplate().body_sv!)).toEqual([]);
+		expect(unknownFields('{ inte\nstängt }')).toEqual([]);
+	});
+});
+
+describe('withField', () => {
+	it('puts the field at the cursor, with a space before it when one is missing', () => {
+		expect(withField('Hyran är', 'rent', 8, 8)).toEqual({ text: 'Hyran är {rent}', cursor: 15 });
+		expect(withField('På  nu', 'address', 3, 3)).toEqual({ text: 'På {address} nu', cursor: 12 });
+		expect(withField('', 'our_names', 0, 0)).toEqual({ text: '{our_names}', cursor: 11 });
+	});
+
+	it('takes the place of what is marked', () => {
+		expect(withField('Hej värden!', 'landlord', 4, 10).text).toBe('Hej {landlord}!');
 	});
 });
 
@@ -180,6 +222,7 @@ describe('parseSentForm', () => {
 describe('parseStoredMessage', () => {
 	const known = { templateIds: ['default', 't2'], linkIds: ['l1'] };
 	const stored = {
+		at: Date.now(),
 		body: 'Hej!',
 		templateId: 't2',
 		language: 'en',
@@ -217,6 +260,33 @@ describe('parseStoredMessage', () => {
 		).toBeNull();
 	});
 
+	it('drops a letter after a week', () => {
+		const raw = JSON.stringify(stored);
+		const day = 24 * 60 * 60 * 1000;
+		expect(parseStoredMessage(raw, known, stored.at + 6 * day)).not.toBeNull();
+		expect(parseStoredMessage(raw, known, stored.at + 7 * day)).toBeNull();
+	});
+
+	it('clears old letters, or all of them at sign-out, and nothing else', () => {
+		const items = new Map([
+			[storedMessageKey('u', 'new'), JSON.stringify(stored)],
+			[storedMessageKey('u', 'old'), JSON.stringify({ ...stored, at: 0 })],
+			['theme', 'x']
+		]);
+		const storage = {
+			get length() {
+				return items.size;
+			},
+			key: (i: number) => [...items.keys()][i] ?? null,
+			getItem: (key: string) => items.get(key) ?? null,
+			removeItem: (key: string) => void items.delete(key)
+		};
+		dropKeptMessages(storage, 'old');
+		expect([...items.keys()]).toEqual([storedMessageKey('u', 'new'), 'theme']);
+		dropKeptMessages(storage, 'all');
+		expect([...items.keys()]).toEqual(['theme']);
+	});
+
 	const step = {
 		text: 'Min text',
 		templateId: 'default',
@@ -252,7 +322,7 @@ describe('parseStoredMessage', () => {
 	});
 
 	it('keys the storage by listing', () => {
-		expect(storedMessageKey('abc')).toBe('flyttapp:message:abc');
+		expect(storedMessageKey('u', 'abc')).toBe('flyttapp:message:u:abc');
 	});
 });
 
@@ -315,5 +385,31 @@ describe('parseChoiceForm', () => {
 	});
 	it('refuses another language', () => {
 		expect(parseChoiceForm(form({ template: 'default', language: 'de' }))).toBeNull();
+	});
+});
+
+describe('addQuestions', () => {
+	const income = { sv: 'Vilken inkomst kräver ni?', en: 'What income do you require?' };
+	const deposit = { sv: 'Hur stor är depositionen?', en: 'How large is the deposit?' };
+
+	it('puts the questions above the sign-off', () => {
+		const letter = 'Hej!\n\nVi vill gärna komma på visning.\n\nVänliga hälsningar\nAnna och Bo';
+		expect(addQuestions(letter, [income, deposit], 'sv')).toBe(
+			'Hej!\n\nVi vill gärna komma på visning.\n\nFrågor om bostaden:\n- Vilken inkomst kräver ni?\n- Hur stor är depositionen?\n\nVänliga hälsningar\nAnna och Bo'
+		);
+	});
+
+	it("uses the letter's language, and ends a letter without a sign-off", () => {
+		expect(addQuestions('Hello,', [income], 'en')).toBe(
+			'Hello,\n\nQuestions about the home:\n- What income do you require?'
+		);
+	});
+
+	it('joins the list that is there, and adds nothing twice', () => {
+		const once = addQuestions('Hej!\n\nMvh\nAnna', [income], 'sv')!;
+		expect(addQuestions(once, [income, deposit], 'sv')).toBe(
+			'Hej!\n\nFrågor om bostaden:\n- Vilken inkomst kräver ni?\n- Hur stor är depositionen?\n\nMvh\nAnna'
+		);
+		expect(addQuestions(once, [income], 'sv')).toBeNull();
 	});
 });

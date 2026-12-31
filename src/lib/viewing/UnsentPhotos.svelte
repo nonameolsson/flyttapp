@@ -2,7 +2,7 @@
 	// Above the rating (spec 7.15): how many of the viewing's photos are still
 	// on their way from this phone, so nobody rates by half of them unaware.
 	// They are put on the page once they are there.
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { fresh } from '#lib/optimistic/fresh.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -12,8 +12,15 @@
 	let {
 		listingId,
 		userId,
-		shown
-	}: { listingId: string; userId: string; shown: readonly { id: string }[] } = $props();
+		shown,
+		onleft
+	}: {
+		listingId: string;
+		userId: string;
+		shown: readonly { id: string }[];
+		/** Some are left: whatever this stands in can open, so it is seen. */
+		onleft?: () => void;
+	} = $props();
 
 	/** Kept since an earlier visit: nothing sends them until the checklist is opened. */
 	let kept = $state(0);
@@ -28,6 +35,11 @@
 	let queue = $derived(unsent.queue?.listingId === listingId ? unsent.queue : null);
 	let left = $derived(queue ? queue.count : kept);
 	let stuck = $derived(queue ? queue.failed || queue.full : true);
+
+	let some = $derived(left > 0);
+	$effect(() => {
+		if (some) untrack(() => onleft?.());
+	});
 
 	/** Those asked for already: one the other member has removed never comes. */
 	let asked: readonly string[] = [];

@@ -5,15 +5,18 @@
 export const JOB_STAGES = [
 	'places',
 	'conditions',
+	'warning_signs',
 	'alerts',
 	'digests',
 	'reminders',
+	'listing_changes',
 	'queue_reminders',
 	'move_reminders',
 	'vacancy_pages',
 	'status_notices',
 	'prune_notifications',
 	'viewing_photos',
+	'plan_readings',
 	'summaries',
 	'surroundings'
 ] as const;

@@ -20,6 +20,7 @@
 		travelModeLabel,
 		travelText
 	} from './labels.ts';
+	import PlaceSymbol from './PlaceSymbol.svelte';
 
 	type Props = {
 		travel: {
@@ -33,9 +34,11 @@
 		commute: CommuteSettings;
 		/** Fewer words, for the map's sheet. */
 		compact?: boolean;
+		/** Shows a place on the map beside the table. */
+		onplace?: (id: string) => void;
 	};
 
-	let { travel, commute, compact = false }: Props = $props();
+	let { travel, commute, compact = false, onplace }: Props = $props();
 
 	let modes = $derived(travel.enabled ? MATRIX_MODES : []);
 	let pending = $derived(travel.enabled && travelPending(travel.rows));
@@ -121,7 +124,20 @@
 					{@const lead = transit && mine === 'transit'}
 					<tr class:joined={transit}>
 						<th scope="row" colspan={lead ? modes.length + 1 : undefined}>
-							<span class="place-name">{row.place.name}</span>
+							{#if onplace}
+								<button
+									type="button"
+									class="link show-place"
+									aria-label={m.map_place_show({ name: row.place.name })}
+									onclick={() => onplace(row.place.id)}
+								>
+									<PlaceSymbol category={row.place.category} />
+									<span class="place-name">{row.place.name}</span>
+								</button>
+							{:else}
+								<PlaceSymbol category={row.place.category} />
+								<span class="place-name">{row.place.name}</span>
+							{/if}
 							{#if !compact || row.place.is_default}
 								<span class="place-kind">{placeCategoryLabel[row.place.category]()}</span>
 							{/if}
@@ -157,10 +173,10 @@
 	{#if pending}
 		<p class="muted small credit">{m.travel_pending()}</p>
 	{/if}
+	<p class="small credit">
+		<a class="tap" href={resolve('/(app)/search/places')}>{m.travel_edit_link()}</a>
+	</p>
 	{#if !compact}
-		<p class="small credit">
-			<a class="tap" href={resolve('/(app)/search/places')}>{m.travel_edit_link()}</a>
-		</p>
 		<p class="muted small credit">
 			{[
 				travel.transitEnabled && rows.some((row) => !row.place.is_default)
@@ -259,6 +275,17 @@
 		overflow-wrap: anywhere;
 	}
 
+	.show-place {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		min-height: 2.75rem;
+		/* A finger's target, without a finger's worth of air in every row. */
+		margin-block: -0.6rem;
+		text-align: left;
+		font-size: inherit;
+	}
+
 	.place-kind {
 		display: block;
 		font-size: 0.8rem;
@@ -319,6 +346,7 @@
 	}
 
 	.credit {
+		max-width: 65ch;
 		margin: 0.5rem 0 0;
 	}
 </style>

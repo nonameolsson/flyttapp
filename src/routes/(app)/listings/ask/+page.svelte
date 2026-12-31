@@ -193,7 +193,7 @@
 	{/each}
 {/snippet}
 
-<p class="back"><a href={resolve('/(app)')}>{m.ask_back()}</a></p>
+<p class="back"><a class="tap" href={resolve('/(app)')}>← {m.listing_back()}</a></p>
 <h1>{m.ask_title()}</h1>
 <p class="muted intro">{m.ask_intro()}</p>
 
@@ -318,13 +318,6 @@
 <style>
 	.back {
 		margin: 0;
-	}
-
-	/* As tall as a button for a thumb, where a line of text alone is not. */
-	.back a {
-		display: inline-flex;
-		align-items: center;
-		min-height: 2.75rem;
 	}
 
 	.intro,

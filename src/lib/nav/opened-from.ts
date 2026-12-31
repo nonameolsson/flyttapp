@@ -19,6 +19,11 @@ export type Opener = {
 	 * the member came back to the open page by its tab (tab-places.ts).
 	 */
 	steps: number;
+	/**
+	 * The page is one of another tab's own, opened by a link (the costs from a
+	 * home). Such a page has an arrow only then.
+	 */
+	across?: true;
 };
 
 /** `on`: the path of the page that was opened. */
@@ -58,8 +63,14 @@ export function openerAt(entries: Entries, index: number, path: string): Opener 
 	);
 	const entry = entries[at];
 	if (typeof entry?.path !== 'string' || entry.on !== path) return null;
-	const { name, y, steps } = entry;
-	return { path: entry.path, name, y, steps: steps && steps + index - at };
+	const { name, y, steps, across } = entry;
+	return {
+		path: entry.path,
+		name,
+		y,
+		steps: steps && steps + index - at,
+		...(across && { across })
+	};
 }
 
 /**

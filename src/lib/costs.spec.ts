@@ -3,13 +3,15 @@ import {
 	assumedIncluded,
 	costSettings,
 	DEFAULT_COSTS,
+	type MoveInListing,
 	detectDeposit,
 	detectIncluded,
 	monthlyCost,
 	moveInCost,
 	parseCostForm,
-	rentCheck,
-	rentLimit,
+	combinedIncome,
+	incomeRatio,
+	incomeStanding,
 	type CostListing
 } from './costs.ts';
 
@@ -98,8 +100,8 @@ describe('assumedIncluded', () => {
 describe('monthlyCost', () => {
 	it('adds electricity and internet to a flat by default', () => {
 		const cost = monthlyCost(listing(), DEFAULT_COSTS)!;
-		// 8000 + 60 × 7 + 350
-		expect(cost.total).toBe(8770);
+		// 8000 + 60 × 10 + 350
+		expect(cost.total).toBe(8950);
 		expect(cost.incomplete).toBe(false);
 		expect(cost.lines.find((l) => l.item === 'heating')).toEqual({
 			item: 'heating',
@@ -130,8 +132,8 @@ describe('monthlyCost', () => {
 
 	it('estimates everything for a house', () => {
 		const cost = monthlyCost(listing({ type: 'house', size_m2: 100 }), DEFAULT_COSTS)!;
-		// 8000 + 700 + 1000 + 200 + 350
-		expect(cost.total).toBe(10250);
+		// 8000 + 1000 + 1000 + 200 + 350
+		expect(cost.total).toBe(10550);
 	});
 
 	it('marks the total incomplete without a size', () => {
@@ -157,20 +159,24 @@ describe('costSettings', () => {
 	});
 });
 
-describe('rent to income', () => {
-	it('sums the incomes that are filled in and divides by the multiple', () => {
-		expect(rentLimit([30000, 15000], 3)).toBe(15000);
-		expect(rentLimit([30000, null], 3)).toBe(10000);
-		expect(rentLimit([null, null], 3)).toBeNull();
-		expect(rentLimit([], 3)).toBeNull();
+describe('income beside the rent', () => {
+	it('sums the incomes that are filled in', () => {
+		expect(combinedIncome([30000, 15000])).toBe(45000);
+		expect(combinedIncome([30000, null])).toBe(30000);
+		expect(combinedIncome([null, null])).toBeNull();
+		expect(combinedIncome([])).toBeNull();
 	});
 
-	it('says within, close or over', () => {
-		expect(rentCheck(10000, 10000)).toBe('within');
-		expect(rentCheck(10900, 10000)).toBe('close');
-		expect(rentCheck(11500, 10000)).toBe('over');
-		expect(rentCheck(null, 10000)).toBeNull();
-		expect(rentCheck(9000, null)).toBeNull();
+	it('says how many times the rent the income is, to one decimal', () => {
+		expect(incomeRatio(30000, 10000)).toBe(3);
+		expect(incomeRatio(30000, 11500)).toBe(2.6);
+		expect(incomeRatio(8000, 10000)).toBe(0.8);
+	});
+
+	it('says nothing without an income or a rent', () => {
+		expect(incomeRatio(null, 10000)).toBeNull();
+		expect(incomeRatio(30000, null)).toBeNull();
+		expect(incomeRatio(30000, 0)).toBeNull();
 	});
 });
 
@@ -183,10 +189,7 @@ describe('parseCostForm', () => {
 			cost_water_month: '200',
 			cost_internet_month: '350',
 			cost_other_month: '0',
-			income_multiple: '3',
 			move_in_deposit_months: '0',
-			move_in_moving_help: '5000',
-			move_in_other: '0',
 			...values
 		};
 		for (const [key, value] of Object.entries(all)) data.set(key, value);
@@ -204,22 +207,22 @@ describe('parseCostForm', () => {
 				cost_water_month: 200,
 				cost_internet_month: 350,
 				cost_other_month: 1200,
-				income_multiple: 3,
-				move_in_deposit_months: 0,
-				move_in_moving_help: 5000,
-				move_in_other: 0
+				move_in_deposit_months: 0
 			}
 		});
 	});
 
+	it('reads only the fields a form sends', () => {
+		const deposit = new FormData();
+		deposit.set('move_in_deposit_months', '1,5');
+		expect(parseCostForm(deposit)).toEqual({ ok: true, value: { move_in_deposit_months: 1.5 } });
+		expect(parseCostForm(new FormData())).toEqual({ ok: true, value: {} });
+	});
+
 	it('refuses empty, negative and out-of-range values', () => {
-		expect(
-			parseCostForm(
-				form({ cost_water_month: '', cost_internet_month: '-5', income_multiple: '0.5' })
-			)
-		).toEqual({
+		expect(parseCostForm(form({ cost_water_month: '', cost_internet_month: '-5' }))).toEqual({
 			ok: false,
-			errors: { cost_water_month: true, cost_internet_month: true, income_multiple: true }
+			errors: { cost_water_month: true, cost_internet_month: true }
 		});
 		expect(parseCostForm(form({ cost_water_month: '12.5' })).ok).toBe(false);
 	});
@@ -268,17 +271,35 @@ describe('detectDeposit', () => {
 });
 
 describe('moveInCost', () => {
-	const base = { rent_sek: 8000, utilities_sek: null, deposit: null };
+	const base: MoveInListing = {
+		rent_sek: 8000,
+		utilities_sek: null,
+		deposit: null,
+		contract_type: 'first_hand',
+		sources: []
+	};
 
-	it('adds the first rent and moving help, with no deposit when nothing says so', () => {
+	it('is the first rent, with no deposit when nothing says so', () => {
 		const cost = moveInCost(base, DEFAULT_COSTS)!;
 		expect(cost.lines).toEqual([
 			{ item: 'first_rent', amount: 8000, basis: 'first_rent' },
-			{ item: 'deposit', amount: 0, basis: 'not_stated' },
-			{ item: 'moving_help', amount: 5000, basis: 'estimate' }
+			{ item: 'deposit', amount: 0, basis: 'not_stated' }
 		]);
-		expect(cost.total).toBe(13000);
+		expect(cost.total).toBe(8000);
 		expect(cost.refundable).toBe(0);
+	});
+
+	it('leaves the deposit open for a sublet that does not mention one, except at Qasa', () => {
+		const open = (over: Partial<MoveInListing>, settings = DEFAULT_COSTS) =>
+			moveInCost({ ...base, ...over }, settings)!.incomplete;
+		expect(open({})).toBe(false);
+		expect(open({ contract_type: 'second_hand' })).toBe(true);
+		expect(open({ contract_type: 'unknown', sources: [{ source: 'facebook' }] })).toBe(true);
+		expect(open({ contract_type: 'second_hand', sources: [{ source: 'qasa' }] })).toBe(false);
+		expect(open({ contract_type: 'second_hand', deposit: { kind: 'none' } })).toBe(false);
+		expect(open({ contract_type: 'second_hand' }, { ...DEFAULT_COSTS, depositMonths: 2 })).toBe(
+			false
+		);
 	});
 
 	it('uses the deposit the listing states', () => {
@@ -288,8 +309,9 @@ describe('moveInCost', () => {
 		)!;
 		expect(months.lines[0]).toEqual({ item: 'first_rent', amount: 8300, basis: 'first_rent' });
 		expect(months.lines[1]).toEqual({ item: 'deposit', amount: 16000, basis: 'stated', months: 2 });
-		expect(months.total).toBe(8300 + 16000 + 5000);
+		expect(months.total).toBe(8300 + 16000);
 		expect(months.refundable).toBe(16000);
+		expect(months.incomplete).toBe(false);
 
 		const amount = moveInCost(
 			{ ...base, deposit: { kind: 'amount', amount: 10000 } },
@@ -299,11 +321,10 @@ describe('moveInCost', () => {
 	});
 
 	it("falls back to the household's usual deposit, but not when the listing says none", () => {
-		const settings = { ...DEFAULT_COSTS, depositMonths: 1.5, movingHelp: 0, moveInOther: 2000 };
+		const settings = { ...DEFAULT_COSTS, depositMonths: 1.5 };
 		expect(moveInCost(base, settings)!.lines).toEqual([
 			{ item: 'first_rent', amount: 8000, basis: 'first_rent' },
-			{ item: 'deposit', amount: 12000, basis: 'estimate', months: 1.5 },
-			{ item: 'other', amount: 2000, basis: 'estimate' }
+			{ item: 'deposit', amount: 12000, basis: 'estimate', months: 1.5 }
 		]);
 		expect(moveInCost({ ...base, deposit: { kind: 'none' } }, settings)!.lines[1]).toEqual({
 			item: 'deposit',
@@ -314,5 +335,28 @@ describe('moveInCost', () => {
 
 	it('cannot be worked out without a rent', () => {
 		expect(moveInCost({ ...base, rent_sek: null }, DEFAULT_COSTS)).toBeNull();
+	});
+});
+
+describe('incomeStanding', () => {
+	const members = ['anna', 'bo'];
+	const standing = (income: number | null, filledIn: string[] | null, reader = 'anna') =>
+		incomeStanding({ income, filledIn }, members, reader);
+
+	it('knows every income', () => {
+		expect(standing(50000, ['anna', 'bo']).state).toBe('known');
+	});
+
+	it('says whose income is lacking', () => {
+		expect(standing(30000, ['anna'])).toEqual({ state: 'partial', fillIn: 'bo' });
+		expect(standing(30000, ['anna'], 'bo')).toEqual({ state: 'partial', fillIn: 'bo' });
+	});
+
+	it('asks for the reader’s own when none is filled in', () => {
+		expect(standing(null, [], 'bo')).toEqual({ state: 'missing', fillIn: 'bo' });
+	});
+
+	it('does not call a failed read a missing income', () => {
+		expect(standing(null, null).state).toBe('failed');
 	});
 });

@@ -11,7 +11,7 @@
 	<title>{m.admin_log_title()} · {m.admin_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<a class="back" href={resolve('/(app)/admin')}>{m.admin_log_back()}</a>
+<p class="back"><a class="tap" href={resolve('/(app)/admin')}>← {m.admin_log_back()}</a></p>
 <h1>{m.admin_log_title()}</h1>
 <p class="muted">{m.admin_log_hint()}</p>
 
@@ -39,26 +39,6 @@
 {/if}
 
 <style>
-	.back {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		min-height: 2.75rem;
-		font-family: var(--font-label);
-		font-weight: 700;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		text-decoration: none;
-	}
-
-	.back::before {
-		content: '';
-		width: 0.75rem;
-		height: 0.5rem;
-		background: var(--chevron) no-repeat center / contain;
-		transform: rotate(90deg);
-	}
-
 	.pages a {
 		display: inline-flex;
 		align-items: center;

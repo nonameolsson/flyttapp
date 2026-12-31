@@ -37,6 +37,7 @@ export type ListingFormError =
 	| { reason: 'number'; decimals: boolean }
 	| { reason: 'range'; min: number; max: number }
 	| { reason: 'date' }
+	| { reason: 'before_start' }
 	| { reason: 'choice' };
 
 export type ListingFormErrors = Partial<Record<ListingFormField, ListingFormError>>;
@@ -67,12 +68,53 @@ const TRAILING_UNIT = /(?::-|kr|sek|kvm|m2|m²)?(?:\/(?:mån(?:ad)?|month))?$/i;
 // A web address without https://: a domain name, then perhaps a path.
 const BARE_LINK = /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/?#]\S*)?$/i;
 
+/** Whether a let ends before it starts. The dates are YYYY-MM-DD, so they compare as text. */
+export function endsBeforeStart(
+	from: string | null | undefined,
+	to: string | null | undefined
+): boolean {
+	// One day is a let too.
+	return Boolean(from && to && to < from);
+}
+
 export type ParsedListingForm =
 	| {
 			ok: true;
 			value: { listing: ListingFields; source: 'manual' | 'facebook'; url: string | null };
 	  }
 	| { ok: false; errors: ListingFormErrors };
+
+/** A saved home as the form's fields, to correct it. Figures get the language's own decimal sign. */
+export function listingFormValues(
+	listing: Omit<ListingFields, 'lat' | 'lng'>,
+	url: string | null,
+	locale: string
+): Record<ListingFormField, string> {
+	const figure = (value: number | null | undefined) =>
+		value == null ? '' : Number(value).toLocaleString(locale, { useGrouping: false });
+	const choice = (value: boolean | null | undefined) => (value == null ? '' : value ? 'yes' : 'no');
+	return {
+		url: url ?? '',
+		title: listing.title ?? '',
+		address: listing.address ?? '',
+		area: listing.area ?? '',
+		type: listing.type ?? 'other',
+		rooms: figure(listing.rooms),
+		size_m2: figure(listing.size_m2),
+		rent_sek: figure(listing.rent_sek),
+		utilities_sek: figure(listing.utilities_sek),
+		balcony: choice(listing.balcony),
+		garden: choice(listing.garden),
+		build_year: figure(listing.build_year),
+		renovation_year: figure(listing.renovation_year),
+		available_from: listing.available_from ?? '',
+		available_to: listing.available_to ?? '',
+		closes_at: listing.closes_at ?? '',
+		contract_type: listing.contract_type ?? 'unknown',
+		furnished: choice(listing.furnished),
+		description: listing.description ?? ''
+	};
+}
 
 const TYPES: ListingType[] = ['apartment', 'house', 'room', 'other'];
 const CONTRACTS: ContractType[] = ['first_hand', 'second_hand', 'unknown'];
@@ -194,6 +236,10 @@ export function parseListingForm(form: FormData): ParsedListingForm {
 		description: optionalText('description', 20000),
 		...parsePosition(form)
 	};
+
+	if (endsBeforeStart(listing.available_from, listing.available_to)) {
+		errors.available_to = { reason: 'before_start' };
+	}
 
 	if (Object.keys(errors).length > 0) return { ok: false, errors };
 	return { ok: true, value: { listing, source: sourceForUrl(url), url } };

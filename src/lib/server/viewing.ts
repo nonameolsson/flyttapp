@@ -11,6 +11,8 @@ import {
 	type ViewingState
 } from '#lib/viewing.ts';
 import { saveNote } from './listing-changes.ts';
+import type { OtherMeasure } from '#lib/plan-measure.ts';
+import { loadMeasuresAndDoors, saveMeasure } from './plan-measures.ts';
 import { loadViewingPhotos } from './viewing-photos.ts';
 import { textHash } from './listing-summary.ts';
 
@@ -37,14 +39,15 @@ export async function loadViewingRows(
 	return data;
 }
 
-/** The checklist, notes and photos as they are now; null when any could not be read. */
+/** The checklist, notes, photos and measurements as they are now; null when any could not be read. */
 export async function loadViewingState(
 	supabase: Client,
 	listingId: string
 ): Promise<ViewingState | null> {
-	const [rows, photos, { data: notes, error }] = await Promise.all([
+	const [rows, photos, measures, { data: notes, error }] = await Promise.all([
 		loadViewingRows(supabase, listingId),
 		loadViewingPhotos(supabase, listingId),
+		loadMeasuresAndDoors(supabase, listingId),
 		supabase
 			.from('listing_note')
 			.select('id, author_id, body, created_at')
@@ -52,7 +55,7 @@ export async function loadViewingState(
 			.order('created_at')
 	]);
 	if (error) console.error('Loading notes for the viewing failed', error.code, error.message);
-	return rows && notes && photos ? { rows, notes, photos } : null;
+	return rows && notes && photos && measures ? { rows, notes, photos, measures } : null;
 }
 
 type Summary = Pick<
@@ -77,7 +80,7 @@ export function viewingFlags(
 }
 
 /** Saved, failed, or not saved because the other member has answered in the meantime. */
-export type SaveOutcome = 'saved' | 'failed' | { theirs: OtherAnswer };
+export type SaveOutcome = 'saved' | 'failed' | { theirs: OtherAnswer | OtherMeasure };
 
 /**
  * Saves one change. An item's change carries only the fields the member
@@ -105,8 +108,12 @@ export async function saveViewingChange(
 			return 'failed';
 		}
 		if (same.length > 0) return 'saved';
-		return (await saveNote(supabase, listingId, change.body)) === null ? 'failed' : 'saved';
+		const id = await saveNote(supabase, listingId, change.body, { writtenDuring: 'viewing' });
+		return id === null ? 'failed' : 'saved';
 	}
+
+	if (change.type === 'measure')
+		return saveMeasure(supabase, member.userId, listingId, change.measure);
 
 	if (change.type === 'remove') {
 		const { error } = await supabase
