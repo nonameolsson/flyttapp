@@ -484,6 +484,15 @@ begin
 						from public.plan_materials pm
 						where pm.listing_id = l.id and pm.household_id = v_household_id
 					),
+					'plan_door', (
+						select coalesce(jsonb_agg(
+								private.export_row(
+									to_jsonb(pd), v_user_id, array['household_id', 'listing_id']
+								) order by pd.plan_url, pd.x, pd.y
+							), '[]')
+						from public.plan_door pd
+						where pd.listing_id = l.id and pd.household_id = v_household_id
+					),
 					-- When and by whom; the picture itself is on the listing's page.
 					'viewing_photo', (
 						select coalesce(jsonb_agg(
