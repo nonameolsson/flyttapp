@@ -1,14 +1,14 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { copyText } from '#lib/copy.ts';
 	import { linkState } from '#lib/finance/finance.ts';
 	import { formatShortDate } from '#lib/listings/labels.ts';
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import { confirmed, kept } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import SendLink from '#lib/SendLink.svelte';
 	import { SHORTLIST_LIMITS } from '#lib/shortlist.ts';
 	import type { PageProps } from './$types';
 	import '#lib/finance/finance.css';
@@ -42,42 +42,12 @@
 	function checkName(input: HTMLInputElement) {
 		input.setCustomValidity(input.value && !input.value.trim() ? m.shortlist_error_name() : '');
 	}
-
-	let copied = $state<string | null>(null);
-	/** The link that could not be copied, shown to be copied by hand. */
-	let uncopied = $state<string | null>(null);
-	async function copy(list: { id: string; url: string }) {
-		uncopied = null;
-		if (await copyText(list.url)) {
-			copied = list.id;
-			setTimeout(() => {
-				if (copied === list.id) copied = null;
-			}, 2500);
-			return;
-		}
-		uncopied = list.id;
-		await tick();
-		(document.getElementById(`url-${list.id}`) as HTMLInputElement | null)?.select();
-	}
-
-	async function share(list: { id: string; name: string; url: string }) {
-		try {
-			await navigator.share({ title: list.name, url: list.url });
-		} catch (cause) {
-			// Closed without sharing, or a menu already open: nothing went wrong.
-			const name = cause instanceof Error ? cause.name : '';
-			if (name !== 'AbortError' && name !== 'InvalidStateError') await copy(list);
-		}
-	}
 </script>
 
 <svelte:head><title>{m.shortlist_title()}</title></svelte:head>
 
 <h1>{m.shortlist_title()}</h1>
 <p class="muted">{m.shortlist_lede()}</p>
-
-<!-- Said aloud: the button's new label alone is not announced. -->
-<p class="visually-hidden" role="status">{copied ? m.summary_link_copied() : ''}</p>
 
 {#if data.homes.length > 0}
 	<section class="card" aria-labelledby="new-title">
@@ -256,6 +226,7 @@
 								{ date: date(list.views.last) }
 							)}{/if}
 					</p>
+					{#if list.own}<p class="share-link-meta">{m.share_page_own(list.own)}</p>{/if}
 					{#if isNew && state === 'active'}
 						<p class="success">
 							{canShare ? m.shortlist_created() : m.shortlist_created_copy()}
@@ -263,26 +234,12 @@
 					{/if}
 					<div class="share-link-actions">
 						{#if state === 'active'}
-							<div class="send">
-								{#if canShare}
-									<button
-										type="button"
-										class={isNew ? undefined : 'secondary'}
-										aria-describedby="list-title-{list.id}"
-										onclick={() => share(list)}
-									>
-										{m.shortlist_send()}
-									</button>
-								{/if}
-								<button
-									type="button"
-									class="secondary"
-									aria-describedby="list-title-{list.id}"
-									onclick={() => copy(list)}
-								>
-									{copied === list.id ? m.summary_link_copied() : m.summary_link_copy()}
-								</button>
-							</div>
+							<SendLink
+								url={list.url}
+								name={list.name}
+								describedby="list-title-{list.id}"
+								main={isNew}
+							/>
 							<!-- eslint-disable svelte/no-navigation-without-resolve -- the full share URL -->
 							<a
 								href={list.url}
@@ -293,7 +250,18 @@
 								{m.summary_link_open()}
 							</a>
 							<!-- eslint-enable svelte/no-navigation-without-resolve -->
-							{#if !list.whole_home}{@render again(list)}{/if}
+							{#if !list.whole_home}
+								{@render again(list)}
+							{:else if list.listingIds[0]}
+								<a
+									href="{resolve('/(app)/listings/[id]/share/choices', {
+										id: list.listingIds[0]
+									})}?language={list.language}"
+									aria-describedby="list-title-{list.id}"
+								>
+									{m.share_page_manage()}
+								</a>
+							{/if}
 							<form
 								method="POST"
 								action="?/revoke"
@@ -315,51 +283,6 @@
 							</form>
 						{/if}
 					</div>
-					{#if state === 'active' && uncopied === list.id}
-						<label class="by-hand">
-							<span class="error small" role="alert">{m.share_copy_failed()}</span>
-							<input id="url-{list.id}" value={list.url} readonly />
-						</label>
-					{/if}
-					{#if state === 'active' && list.whole_home}
-						<details open={cameFor}>
-							<summary>{m.shortlist_greeting_edit()}</summary>
-							<form
-								method="POST"
-								action="?/greet"
-								use:enhance={kept({ reset: false, navigate: false })}
-							>
-								<input type="hidden" name="id" value={list.id} />
-								<label class="visually-hidden" for="greeting-{list.id}">
-									{m.shortlist_greeting_edit()}
-								</label>
-								<textarea
-									id="greeting-{list.id}"
-									name="greeting"
-									rows="3"
-									maxlength={SHORTLIST_LIMITS.greeting}
-									aria-describedby="greeting-hint-{list.id}"
-									defaultValue={list.greeting ?? ''}></textarea>
-								<p class="muted small" id="greeting-hint-{list.id}">
-									{m.shortlist_greeting_hint()}
-								</p>
-								<button type="submit" class="secondary">{m.shortlist_greeting_save()}</button>
-								<!-- Always there, so a screen reader hears what is put in it. -->
-								<p class="small success" role="status">
-									{form && 'greeted' in form && form.greeted === list.id
-										? form.empty
-											? m.shortlist_greeting_removed()
-											: m.shortlist_greeting_saved()
-										: ''}
-								</p>
-								{#if form && 'greetError' in form && form.greetError === list.id}
-									<p class="field-error" role="alert">
-										{form.tooLong ? m.shortlist_error_greeting() : m.error_generic()}
-									</p>
-								{/if}
-							</form>
-						</details>
-					{/if}
 					{#if form && 'listError' in form && form.listError === list.id}
 						<p class="error" role="alert">{m.error_generic()}</p>
 					{/if}
@@ -422,42 +345,8 @@
 		min-height: 2.75rem;
 	}
 
-	.send {
-		display: flex;
-		flex: 1 1 100%;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-	}
-
-	.send button {
-		flex: 1 1 8rem;
-		max-width: 16rem;
-	}
-
 	.share-link-actions .inline button {
 		margin: 0;
-	}
-
-	.by-hand input {
-		width: 100%;
-	}
-
-	details summary {
-		display: flex;
-		align-items: center;
-		min-height: 2.75rem;
-	}
-
-	details textarea {
-		width: 100%;
-	}
-
-	details p {
-		margin: 0.25rem 0 0.6rem;
-	}
-
-	details [role='status']:empty {
-		display: none;
 	}
 
 	.more {

@@ -1,10 +1,10 @@
 <script lang="ts">
-	/** The page of one home (spec 7.3): what the ad says, and nothing of the household's. */
-	import { SvelteSet } from 'svelte/reactivity';
-	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
-	import PhotoViewer from '#lib/listings/PhotoViewer.svelte';
+	/** The page of one home (spec 7.3): what the link was chosen to show, and nothing else. */
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { buildShortlist } from '#lib/shortlist.ts';
+	import HomePhotos from './HomePhotos.svelte';
 
 	type Doc = NonNullable<ReturnType<typeof buildShortlist>>;
 	let {
@@ -14,19 +14,21 @@
 	}: { doc: Doc; home: Doc['homes'][number]; whole: NonNullable<Doc['homes'][number]['whole']> } =
 		$props();
 
-	let viewer: { open: (at: number) => void } | undefined = $state();
-	let grid = $state<HTMLUListElement>();
-	let allButton = $state<HTMLButtonElement>();
-
-	/** So many that the rent is still near the top of a phone's screen. */
-	const SHOWN = 5;
-	/** Photos the source has taken away since. */
-	const missing = new SvelteSet<string>();
-	let photos = $derived(whole.images.filter((image) => !missing.has(image)));
-	const small = (index: number) => grid?.querySelectorAll('img')[index];
+	let ad = $derived(whole.images.map((src) => ({ src })));
+	let own = $derived(
+		whole.ownPhotos.map((photo) => {
+			const src = resolve('/homes/[token]/photos/[photo]', {
+				token: page.params.token ?? '',
+				photo
+			});
+			return { src, small: `${src}?size=small` };
+		})
+	);
+	/** Without photos from the ad the page opens on the household's own. */
+	let ownFirst = $derived(ad.length === 0);
 </script>
 
-<main class="narrow" class:wide={photos.length > 0} lang={doc.locale}>
+<main class="narrow" class:wide={ad.length + own.length > 0} lang={doc.locale}>
 	<h1 class="title">{home.name}</h1>
 
 	<div class="first">
@@ -44,51 +46,45 @@
 		{#if doc.greeting}<p class="greeting">{doc.greeting}</p>{/if}
 	</div>
 
-	{#if photos.length > 0}
+	{#snippet ownPhotos(first: boolean)}
+		<HomePhotos
+			photos={own}
+			label={whole.ownPhotosTitle}
+			open={m.shared_home_own_photo_open}
+			name={home.name}
+			locale={doc.locale}
+			{first}
+		/>
+	{/snippet}
+
+	{#if ad.length + own.length > 0}
 		<div class="pictures">
-			<ul class="photos" class:gone={home.gone} aria-label={whole.photosTitle} bind:this={grid}>
-				{#each photos.slice(0, SHOWN) as image, i (image)}
-					<li>
-						<button
-							type="button"
-							aria-label={m.shared_home_photo_open(
-								{ n: i + 1, count: photos.length },
-								{ locale: doc.locale }
-							)}
-							onclick={() => viewer?.open(i)}
-						>
-							<ListingPhoto
-								src={image}
-								first={i === 0}
-								class="photo"
-								onfailed={() => missing.add(image)}
-							/>
-						</button>
-					</li>
-				{/each}
-			</ul>
-			{#if photos.length > SHOWN}
-				<button
-					type="button"
-					class="secondary all"
-					bind:this={allButton}
-					onclick={() => viewer?.open(SHOWN)}
-				>
-					{m.shared_home_photos_all({ count: photos.length }, { locale: doc.locale })}
-				</button>
+			{#if ownFirst}
+				<h2>{whole.ownPhotosTitle}</h2>
+				{@render ownPhotos(true)}
+			{:else}
+				<HomePhotos
+					photos={ad}
+					label={whole.photosTitle}
+					open={m.shared_home_photo_open}
+					name={home.name}
+					locale={doc.locale}
+					gone={home.gone}
+					first
+				/>
 			{/if}
 		</div>
 	{/if}
 
 	<div class="more">
-		{#if home.url || !home.gone || whole.map}
+		{#if home.url || (whole.showsAd && !home.gone) || whole.map}
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- outside sites -->
 			<p class="links">
 				{#if home.url}
 					<a class="button" href={home.url} target="_blank" rel="noopener noreferrer">
 						{doc.adLabel}
 					</a>
-				{:else if !home.gone}
+				{:else if whole.showsAd && !home.gone}
 					<span class="muted small">{doc.noAd}</span>
 				{/if}
 				{#if whole.map}
@@ -115,13 +111,31 @@
 		{/if}
 	</div>
 
-	{#if whole.description}
+	{#if whole.notes.length > 0 || (own.length > 0 && !ownFirst) || whole.description}
 		<div class="text">
-			<section class="card">
-				<h2>{whole.descriptionTitle}</h2>
-				{#if whole.descriptionNote}<p class="muted small">{whole.descriptionNote}</p>{/if}
-				<p class="description" lang={whole.descriptionLang}>{whole.description}</p>
-			</section>
+			{#if own.length > 0 && !ownFirst}
+				<section class="card">
+					<h2>{whole.ownPhotosTitle}</h2>
+					{@render ownPhotos(false)}
+				</section>
+			{/if}
+			{#if whole.notes.length > 0}
+				<section class="card">
+					<h2>{whole.notesTitle}</h2>
+					<ul class="own-notes">
+						{#each whole.notes as note, i (i)}
+							<li lang={note.lang}>{note.text}</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
+			{#if whole.description}
+				<section class="card">
+					<h2>{whole.descriptionTitle}</h2>
+					{#if whole.descriptionNote}<p class="muted small">{whole.descriptionNote}</p>{/if}
+					<p class="description" lang={whole.descriptionLang}>{whole.description}</p>
+				</section>
+			{/if}
 		</div>
 	{/if}
 
@@ -130,18 +144,6 @@
 		<p class="muted small">{doc.validUntil} {doc.counted} {doc.sharedBy}</p>
 	</footer>
 </main>
-
-<!-- Outside the part in the link's language: its buttons are in the reader's. -->
-{#if photos.length > 0}
-	<PhotoViewer
-		bind:this={viewer}
-		images={photos}
-		ids={photos}
-		title={home.name}
-		{small}
-		onclose={(index: number) => (small(index)?.closest('button') ?? allButton)?.focus()}
-	/>
-{/if}
 
 <style>
 	main {
@@ -233,54 +235,30 @@
 		}
 	}
 
-	/* The first photo large, the others two by two under it. */
-	.photos {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 0.35rem;
-		margin: 0 0 0.75rem;
+	.pictures {
+		margin-bottom: 0.75rem;
+	}
+
+	.own-notes {
+		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
 
-	.photos li {
+	.own-notes li {
 		margin: 0;
+		padding-block: 0.6rem;
+		border-top: 1px solid var(--color-border);
+		white-space: pre-line;
 	}
 
-	.photos li:first-child {
-		grid-column: 1 / -1;
+	.own-notes li:first-child {
+		padding-top: 0;
+		border-top: 0;
 	}
 
-	/* An odd one at the end is not left beside a gap. */
-	.photos li:last-child:nth-child(even) {
-		grid-column: 1 / -1;
-	}
-
-	.photos button {
-		display: block;
-		width: 100%;
-		padding: 0;
-		border: 0;
-		border-radius: var(--radius);
-		background: none;
-		overflow: hidden;
-	}
-
-	.photos :global(.photo) {
-		display: block;
-		width: 100%;
-		aspect-ratio: 3 / 2;
-		object-fit: cover;
-	}
-
-	.all {
-		width: 100%;
-		min-height: 2.75rem;
-		margin-bottom: 0.75rem;
-	}
-
-	.gone :global(.photo) {
-		filter: grayscale(1);
+	.own-notes li:last-child {
+		padding-bottom: 0;
 	}
 
 	.links {

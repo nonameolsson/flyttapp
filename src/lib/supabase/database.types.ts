@@ -218,6 +218,9 @@ export type SummaryPayload = {
 
 export type SharedSummaryPayload = SummaryPayload & { language: Language; expires_at: string };
 
+/** What of the ad one home's shared page can show (shortlist.parts). */
+export type HomePart = 'photos' | 'facts' | 'description' | 'ad';
+
 /** What shared_shortlist() returns: these fields of a home, never more. */
 export type SharedShortlistHome = {
 	address: string | null;
@@ -236,6 +239,11 @@ export type SharedShortlistHome = {
 
 /** The rest of the ad, on the page of one home: these fields, never more. */
 export type SharedWholeHome = {
+	/** What of the ad the link shows. */
+	parts: HomePart[];
+	/** The household's own photos and notes, those picked for the link. */
+	own_photos: string[];
+	notes: string[];
 	images: string[];
 	/** Null for a home entered or pasted by a member. */
 	description: string | null;
@@ -2026,9 +2034,19 @@ export type Database = {
 					revoked_at: string | null;
 					/** The page of one home, made by share_home(). */
 					whole_home: boolean;
+					/** What of the ad that page shows, and which of the household's own photos and notes. */
+					parts: HomePart[];
+					photo_ids: string[];
+					note_ids: string[];
 				};
 				Insert: never;
-				Update: { revoked_at?: string; greeting?: string | null };
+				Update: {
+					revoked_at?: string;
+					greeting?: string | null;
+					parts?: HomePart[];
+					photo_ids?: string[];
+					note_ids?: string[];
+				};
 				Relationships: [];
 			};
 			shortlist_listing: {
@@ -2046,6 +2064,13 @@ export type Database = {
 						columns: ['listing_id'];
 						isOneToOne: false;
 						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					},
+					{
+						foreignKeyName: 'shortlist_listing_shortlist_id_fkey';
+						columns: ['shortlist_id'];
+						isOneToOne: false;
+						referencedRelation: 'shortlist';
 						referencedColumns: ['id'];
 					}
 				];
@@ -2358,6 +2383,11 @@ export type Database = {
 			shared_summary: {
 				Args: { p_token: string; p_kind?: 'page' | 'pdf' };
 				Returns: SharedSummaryPayload | null;
+			};
+			/** Where a photo on one home's shared page is in Storage (service role only). */
+			shared_home_photo: {
+				Args: { p_token: string; p_photo: string };
+				Returns: { path: string; small_path: string }[];
 			};
 			/** Whether the caller is to read this floor plan now (service role only). */
 			claim_plan_reading: {

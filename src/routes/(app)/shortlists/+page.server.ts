@@ -7,7 +7,7 @@ import { formatShortDate, listingName } from '#lib/listings/labels.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { linkState } from '#lib/finance/finance.ts';
 import {
-	parseGreeting,
+	ownOnPage,
 	parseShortlistForm,
 	previewHome,
 	SHORTLIST_DAYS,
@@ -29,11 +29,15 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			: Promise.resolve({ data: [], error: null }),
 		locals.supabase
 			.from('shortlist')
-			.select('id, token, name, greeting, language, whole_home, created_at, expires_at, revoked_at')
+			.select(
+				'id, token, name, language, whole_home, photo_ids, note_ids, created_at, expires_at, revoked_at'
+			)
 			.order('created_at', { ascending: false }),
 		locals.supabase
 			.from('shortlist_listing')
-			.select('shortlist_id, listing_id, listing(address, type)')
+			.select(
+				'shortlist_id, listing_id, listing(address, type, viewing_photo(id), listing_note(id))'
+			)
 			.order('position')
 	]);
 	if (picked.error || lists.error || entries.error) error(500, 'Shared lists could not be loaded');
@@ -75,8 +79,14 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				.filter((home) => home.id === id)
 				.map((home) => ({ id, ...shortlistHome(previewHome(home), getLocale()) }))
 		),
-		lists: withHomes.map((list) => ({
+		lists: withHomes.map(({ photo_ids, note_ids, ...list }) => ({
 			...list,
+			/** What of the household's own one home's page shows. */
+			own: entries.data.flatMap(({ shortlist_id, listing }) =>
+				list.whole_home && shortlist_id === list.id && listing
+					? (ownOnPage({ photo_ids, note_ids }, listing.viewing_photo, listing.listing_note) ?? [])
+					: []
+			)[0],
 			url: new URL(`/homes/${list.token}`, url.origin).href,
 			names: entries.data.flatMap((entry) =>
 				entry.shortlist_id === list.id && entry.listing
@@ -119,26 +129,6 @@ export const actions: Actions = {
 		}
 		// A reload must not make a second list.
 		redirect(303, `${resolve('/(app)/shortlists')}?new=${id}`);
-	},
-
-	/** The greeting on one home's page, written once the link is there. */
-	greet: async ({ request, locals }) => {
-		const form = await request.formData();
-		const id = formText(form, 'id');
-		const greeting = parseGreeting(form);
-		if (greeting === null) return fail(400, { greetError: id, tooLong: true });
-		const { data, error: greetError } = await locals.supabase
-			.from('shortlist')
-			.update({ greeting: greeting || null })
-			.eq('id', id)
-			.eq('whole_home', true)
-			.is('revoked_at', null)
-			.select('id');
-		if (greetError || data.length === 0) {
-			if (greetError) console.error('Saving a greeting failed', greetError.code);
-			return fail(greetError ? 500 : 400, { greetError: id, tooLong: false });
-		}
-		return { greeted: id, empty: !greeting };
 	},
 
 	revoke: async ({ request, locals }) => {

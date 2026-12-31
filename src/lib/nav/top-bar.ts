@@ -143,6 +143,10 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 			label: m.fit_title()
 		}
 	}),
+	'/(app)/listings/[id]/share/choices': ({ listing }) => ({
+		title: m.home_page_title(),
+		back: toListing(listing?.id, m.shortlist_home_back())
+	}),
 	'/(app)/listings/[id]/move': ({ listing }) => ({
 		title: m.move_title(),
 		back: toListing(listing?.id, m.viewing_back())
