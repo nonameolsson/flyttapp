@@ -5,6 +5,7 @@ import { sendAlerts, type AlertRunResult } from './alerts.ts';
 import { sendDigests, type DigestRunResult } from './digests.ts';
 import { runListingConditions, type ConditionRunResult } from './listing-condition.ts';
 import { runListingSummaries, type SummaryRunResult } from './listing-summary.ts';
+import { fillPlanRatios, readPlansAhead, type PlansAheadResult } from './plan-ahead.ts';
 import { sendMoveReminders, type MoveReminderRunResult } from './move-reminders.ts';
 import { computeTravelTimes, refreshDefaultPlaces } from './places.ts';
 import { findHomePositions, type HomePositionsResult } from './home-positions.ts';
@@ -435,5 +436,35 @@ export async function runSummaries(
 		const message = err instanceof Error ? err.message : String(err);
 		console.error('Listing summaries failed', message);
 		return { error: message.slice(0, 1000) };
+	}
+}
+
+export type PlanReadingsOutcome =
+	| (PlansAheadResult & { ratios: number })
+	| { ratios: number; skipped: 'no_key' | 'switched_off' }
+	| { ratios: number; error: string };
+
+/**
+ * Reads the floor plans of new homes ahead (spec 7.21), so that the feed can say whether the
+ * household's furniture seems to have room, within its share of the run's AI call cap and by
+ * `deadline` (ms since the epoch). The shape of older drawings is looked up also without AI.
+ */
+export async function runPlanReadings(
+	admin: SupabaseClient<Database>,
+	deadline: number,
+	budget: CallBudget
+): Promise<PlanReadingsOutcome> {
+	const shapes = fillPlanRatios(admin, deadline).catch((err) => {
+		console.error('Looking up the shape of floor plans failed', err);
+		return 0;
+	});
+	if (!aiEnabled()) return { ratios: await shapes, skipped: 'no_key' };
+	if (!(await aiSwitchedOn(admin))) return { ratios: await shapes, skipped: 'switched_off' };
+	try {
+		return { ...(await readPlansAhead(admin, { budget, deadline })), ratios: await shapes };
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		console.error('Reading floor plans ahead failed', message);
+		return { ratios: await shapes, error: message.slice(0, 1000) };
 	}
 }

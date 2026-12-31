@@ -92,7 +92,18 @@ select test.assert_raises('update public.plan_scale set north = 360', 'plan_scal
 update public.plan_scale set length_cm = 400;
 select test.assert((select north = 237 from public.plan_scale), 'north stays when the scale is corrected');
 
+-- A piece that stays behind, and the drawing's shape (the feed's estimate).
+select test.assert((select coming from public.furniture), 'a piece comes along unless a member says otherwise');
+update public.furniture set coming = false;
+update public.plan_scale set ratio = 1.5;
+select test.assert_raises('update public.plan_scale set ratio = 0', 'plan_scale_ratio_check', 'a drawing has a shape');
+
 select public.export_my_data()::jsonb as ida \gset
+select test.assert(
+	:'ida'::jsonb #>> '{furniture,0,coming}' = 'false'
+		and :'ida'::jsonb #>> '{listing,0,plan_scale,0,ratio}' = '1.5',
+	'the download says what comes along and the drawing''s shape'
+);
 select test.assert(
 	:'ida'::jsonb #>> '{furniture,0,name}' = 'Soffa'
 		and :'ida'::jsonb #>> '{listing,0,plan_scale,0,length_cm}' = '400'
@@ -106,13 +117,16 @@ select test.assert(
 	(select count(*) = 0 from public.furniture_place) and (select count(*) = 0 from public.plan_scale),
 	'another household sees neither places nor scales'
 );
+update public.furniture set coming = true where id = :'sofa';
+update public.plan_scale set ratio = 2;
 update public.furniture set name = 'Tagen' where id = :'sofa';
 delete from public.furniture where id = :'sofa';
 
 -- Removing a piece takes it off every plan.
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000f0a01"}', false);
 select test.assert(
-	(select name = 'Soffa' from public.furniture), 'another household cannot change or remove furniture'
+	(select name = 'Soffa' and not coming from public.furniture)
+		and (select ratio = 1.5 from public.plan_scale), 'another household cannot change or remove furniture'
 );
 delete from public.furniture where id = :'sofa';
 select test.assert((select count(*) = 0 from public.furniture_place), 'a removed piece leaves the plans');
