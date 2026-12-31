@@ -147,6 +147,14 @@ describe('rankExamples', () => {
 		}
 	});
 
+	it('has a home that is large enough, and one that is not, for a large family', () => {
+		for (const roomsMin of [4, 5, 6]) {
+			const rooms = rankExamples({ roomsMin, rentMax: 15_000 }).map(({ home }) => home.rooms);
+			expect(Math.max(...rooms)).toBe(roomsMin);
+			expect(Math.min(...rooms)).toBeLessThan(roomsMin);
+		}
+	});
+
 	it('lets a slider reorder the homes on a low budget too', () => {
 		const wishes = { roomsMin: 2, rentMax: 6000 };
 		expect(addresses(wishes, { ...EVEN_WEIGHTS, price: 10 })[0]).toBe('Parkvägen 12');

@@ -19,6 +19,7 @@
 	import { dropKeptLayouts } from '#lib/kept-layout.ts';
 	import { dropPhotoMarks } from '#lib/photo-marks.ts';
 	import { dropTemplateDrafts } from '#lib/template-draft.ts';
+	import { SENTENCE_KEY } from '#lib/kept-sentence.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
@@ -53,6 +54,7 @@
 			);
 			if (left) forgetChangelogSeen();
 			if (left) dropKeptLayouts(sessionStorage);
+			if (left) sessionStorage.removeItem(SENTENCE_KEY);
 			// The same goes for a listing or a message template being added.
 			dropTemplateDrafts(localStorage, left ? 'all' : 'old');
 			dropPhotoMarks(localStorage, left ? 'all' : 'old');
