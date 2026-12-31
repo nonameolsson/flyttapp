@@ -8,7 +8,7 @@ import { readingState } from './plan-reading.ts';
  * Whether the household's furniture seems to have room (spec 7.21), worked out when a page
  * loads and never stored, so that a changed piece, room or scale changes the answer. Row-level
  * security limits every query to the household. `listing` is the one home to answer for. A
- * failed read only leaves the answer out.
+ * failed read leaves the answers out and says so (`failed`).
  */
 export async function loadEstimates(
 	supabase: SupabaseClient<Database>,
@@ -16,18 +16,27 @@ export async function loadEstimates(
 ): Promise<{
 	/** Whether the household has furniture that comes along. */
 	any: boolean;
+	/** Whether it has saved any furniture, also what does not come along. */
+	saved: boolean;
+	/** A read failed, so no home has an estimate now: the pages say so. */
+	failed: boolean;
 	estimate: (id: string, plans: { url: string }[], canRead: boolean) => Estimate | null;
 }> {
-	const nothing = { any: false, estimate: () => null };
-	const { data: pieces, error } = await supabase
+	const failure = { any: true, saved: true, failed: true, estimate: () => null };
+	const { data: saved, error } = await supabase
 		.from('furniture')
-		.select('id, name, width_cm, depth_cm')
-		.eq('coming', true)
+		.select('id, name, width_cm, depth_cm, coming')
 		.order('created_at')
 		.order('name')
 		.order('id');
-	if (error) console.error('Loading furniture failed', error.message);
-	if (!pieces?.length) return nothing;
+	if (error) {
+		console.error('Loading furniture failed', error.message);
+		return failure;
+	}
+	const pieces = saved.filter((piece) => piece.coming);
+	if (pieces.length === 0) {
+		return { any: false, saved: saved.length > 0, failed: false, estimate: () => null };
+	}
 
 	let scales = supabase
 		.from('plan_scale')
@@ -51,7 +60,7 @@ export async function loadEstimates(
 		// Half of it could give a wrong answer, such as AI's rooms where a member corrected them.
 		const failed = scaled.error ?? corrected.error ?? read.error;
 		console.error('Loading floor plans for the furniture failed', failed?.message);
-		return { ...nothing, any: true };
+		return failure;
 	}
 
 	const keyOf = (row: { listing_id: string; plan_url: string }) =>
@@ -61,6 +70,8 @@ export async function loadEstimates(
 	const readingOf = new Map(read.data.map((row) => [keyOf(row), row]));
 	return {
 		any: true,
+		saved: true,
+		failed: false,
 		estimate: (id, plans, canRead) =>
 			estimateFor(
 				pieces,

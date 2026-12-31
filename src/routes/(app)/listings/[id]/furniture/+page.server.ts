@@ -341,7 +341,10 @@ export const actions: Actions = {
 			.select('id');
 		if (saveError || data.length === 0) {
 			if (saveError) console.error('Changing furniture failed', saveError.code, saveError.message);
-			return fail(saveError ? 500 : 404, { id, actionError: 'coming' as const });
+			// No row was changed: the other member has removed the piece.
+			return saveError
+				? fail(500, { id, actionError: 'coming' as const })
+				: fail(404, { id, actionError: 'gone' as const });
 		}
 		return { id, comingSaved: coming };
 	},

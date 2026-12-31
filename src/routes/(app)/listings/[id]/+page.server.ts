@@ -221,6 +221,9 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 	return {
 		/** Which furniture seems to have no room, or why there is no answer; null without furniture. */
 		furnitureRoom: furniture.estimate(listing.id, floorPlans, aiAvailable),
+		furnitureFailed: furniture.failed,
+		/** Whether the household has saved furniture: without any, the page tells of the estimate. */
+		hasFurniture: furniture.saved,
 		listing: {
 			...listing,
 			condition: conditionFor(listing_condition, listing.title, listing.description),

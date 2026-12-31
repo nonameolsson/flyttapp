@@ -22,7 +22,7 @@
 	} from '#lib/furniture.ts';
 	import { listingName } from '#lib/listings/labels.ts';
 	import { newDrawn } from '#lib/plan-clear.ts';
-	import { reloadPage } from '#lib/instant/instant.ts';
+	import { fresh } from '#lib/optimistic/fresh.ts';
 	import { confirmed, kept, saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -343,7 +343,7 @@
 	let moved = $state<Record<string, Place | null>>(
 		sync.open(() => {
 			saveFailure.show(m.fit_gone());
-			void reloadPage();
+			void fresh(() => {});
 		})
 	);
 	onDestroy(() => sync.close());
@@ -536,6 +536,13 @@
 	function closeEdit(id: string) {
 		editing = null;
 		void tick().then(() => document.getElementById(`change-${id}`)?.focus({ preventScroll: true }));
+	}
+	/** The other member has removed the piece: the list follows, and a message says so. */
+	async function dropGone() {
+		editing = null;
+		await fresh(() => {});
+		await tick();
+		furnitureTitle?.focus({ preventScroll: true });
 	}
 	const save = kept({
 		reset: false,
@@ -1030,7 +1037,9 @@
 		<!-- The row and its button show it too; this is for those who listen. -->
 		<p class="visually-hidden" role="status">{comingSaved}</p>
 		{#if failedAt && formId !== editing}
-			<p class="error" role="alert">{m.error_generic()}</p>
+			<p class="error" role="alert">
+				{failedAt === 'gone' ? m.furniture_gone() : m.error_generic()}
+			</p>
 		{/if}
 		{#if data.furniture.length === 0}
 			<p>{m.furniture_empty()}</p>
@@ -1045,7 +1054,7 @@
 								<strong>{piece.name}</strong>
 								<span class="muted">{piece.width_cm} × {piece.depth_cm} cm</span>
 								{#if piece.coming === false}
-									<span class="muted">· {m.furniture_not_coming()}</span>
+									<span class="muted not-coming">{m.furniture_not_coming()}</span>
 								{/if}
 							</p>
 							<div class="buttons">
@@ -1075,6 +1084,16 @@
 						</div>
 						{#if editing === piece.id}
 							<div class="edit">
+								<FurnitureForm
+									{piece}
+									{...problemsOf(piece.id)}
+									submit={save}
+									oncancel={() => closeEdit(piece.id)}
+								/>
+								{#if formId === piece.id && form && 'saveError' in form}
+									<p class="error" role="alert">{m.error_generic()}</p>
+								{/if}
+								<!-- Saved at once, so apart from the name and size above. -->
 								<form
 									method="POST"
 									action="?/coming"
@@ -1083,6 +1102,7 @@
 										navigate: false,
 										// A save moves the focus to the top of the page: back to the button.
 										after: (type) => {
+											if (failedAt === 'gone') return void dropGone();
 											if (type !== 'success') return;
 											void tick().then(() =>
 												document
@@ -1111,15 +1131,6 @@
 										<p class="error" role="alert">{m.error_generic()}</p>
 									{/if}
 								</form>
-								<FurnitureForm
-									{piece}
-									{...problemsOf(piece.id)}
-									submit={save}
-									oncancel={() => closeEdit(piece.id)}
-								/>
-								{#if formId === piece.id && form && 'saveError' in form}
-									<p class="error" role="alert">{m.error_generic()}</p>
-								{/if}
 								<form
 									method="POST"
 									action="?/remove"
@@ -1384,6 +1395,11 @@
 
 	.furniture p {
 		overflow-wrap: anywhere;
+	}
+
+	/* A line of its own, so that the buttons stay where the other rows have them. */
+	.not-coming {
+		display: block;
 	}
 
 	.edit {

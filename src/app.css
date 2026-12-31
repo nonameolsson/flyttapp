@@ -2150,6 +2150,17 @@ label.slider .muted {
 	flex: 1;
 }
 
+/* Clear of the sheet's head, which stays at the top, also with enlarged text */
+.filters label.checkbox input {
+	scroll-margin-top: 8rem;
+}
+
+/* A checkbox's hint: right under its label, in line with the label's text */
+.filters .checkbox-hint {
+	flex-basis: 100%;
+	margin: -0.9rem 0 0 1.75rem;
+}
+
 /* The list's header, one row: Nya and the order as chips, what the list leaves
    out, and the count at the end */
 .feed-count {
@@ -3381,6 +3392,12 @@ main:has(.tag-slot.swiping) {
 	margin: 0.1rem 0 0;
 	/* It can name a piece of furniture, as long as a member wrote it. */
 	overflow-wrap: anywhere;
+}
+
+/* The piece that may have no room is what can change a decision. In ink, not in the
+   error colour: it is an estimate. */
+.coupon-meta .tight {
+	color: var(--color-text);
 }
 
 /* The day to answer an offer by stands out, as a last application day does. */

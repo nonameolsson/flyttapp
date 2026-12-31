@@ -3187,6 +3187,25 @@
 			</Fold>
 			{#if listing.floorPlans.length > 0}
 				<Fold title={m.floor_plan_title()} answer={planAnswer} bind:open={folds.plan}>
+					<!-- Spec 7.21: an estimate, or why there is none. First, as it is what the row's
+					     answer began to say. -->
+					{#if data.furnitureRoom}
+						{@const room = data.furnitureRoom}
+						<p class="room-estimate">
+							{#if 'left' in room}
+								{#if room.left.length > 0}
+									{m.room_left_named({ names: joinList(room.left) })}
+								{:else}
+									{m.room_all_placed()}
+								{/if}
+								<span class="muted">{m.room_estimate_note()}</span>
+							{:else}
+								{noRoomAnswer[room.reason]()}
+							{/if}
+						</p>
+					{:else if data.furnitureFailed}
+						<p>{m.room_failed()}</p>
+					{/if}
 					{#each drawings as drawing, i (drawing)}
 						{@const known = drawn[drawing]}
 						<div class="plan-box">
@@ -3234,22 +3253,7 @@
 							{/each}
 						</ul>
 					{/if}
-					<!-- Spec 7.21: an estimate, or why there is none. -->
-					{#if data.furnitureRoom}
-						{@const room = data.furnitureRoom}
-						<p class="room-estimate">
-							{#if 'left' in room}
-								{#if room.left.length > 0}
-									{m.room_left_named({ names: joinList(room.left) })}
-								{:else}
-									{m.room_all_placed()}
-								{/if}
-								<span class="muted">{m.room_estimate_note()}</span>
-							{:else}
-								{noRoomAnswer[room.reason]()}
-							{/if}
-						</p>
-					{/if}
+					{#if !data.hasFurniture}<p>{m.room_no_furniture()}</p>{/if}
 					<p>
 						<a
 							class="button secondary"

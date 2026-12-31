@@ -223,6 +223,8 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 		askAvailable: aiOn,
 		/** Whether there is furniture to try, for the filter. */
 		hasFurniture: furniture.any,
+		/** The estimates could not be loaded, so no home has one now. */
+		furnitureFailed: furniture.failed,
 		wordMatches,
 		/** The words `wordMatches` was matched for. */
 		wordsKey: words.join(' ')

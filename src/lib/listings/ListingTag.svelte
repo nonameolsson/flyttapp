@@ -50,7 +50,7 @@
 	import { joinList } from '#lib/listings/search-chips.ts';
 	import { landOnce } from '#lib/motion/land-once.ts';
 	import { swipeable, type SwipeShown } from '#lib/listings/swipe.ts';
-	import { roomText } from '#lib/room-text.ts';
+	import { moreText } from '#lib/room-text.ts';
 	import { lettingOf } from '#lib/letting.ts';
 	import { glow } from '#lib/theme/glow.svelte.ts';
 
@@ -410,7 +410,15 @@
 <!-- An estimate, in words that say so: never that something fits (spec 7.21). -->
 {#snippet furnitureRoom()}
 	{#if listing.furnitureLeft}
-		<p class="coupon-meta">{roomText(listing.furnitureLeft)}</p>
+		<p class="coupon-meta">
+			{#if listing.furnitureLeft.length > 0}
+				{m.room_tight_for()}
+				<span class="tight">{listing.furnitureLeft[0]}</span>
+				{moreText(listing.furnitureLeft)}
+			{:else}
+				{m.room_all_short()}
+			{/if}
+		</p>
 	{/if}
 {/snippet}
 

@@ -688,10 +688,10 @@
 				).length
 	);
 
-	// The furniture filter leaves out homes without an estimate (spec 7.21). When it leaves
-	// nothing, the list says so, or it would read as if the furniture had no room anywhere.
+	// The furniture filter leaves out homes without an estimate (spec 7.21). The list says how
+	// many, or it would read as if the furniture had no room in them.
 	let noEstimate = $derived(
-		visible.length > 0 || !filters.furniture
+		!filters.furniture
 			? 0
 			: scored.filter(
 					({ listing, hidden, isNew }) =>
@@ -704,7 +704,11 @@
 				).length
 	);
 	let noEstimateText = $derived(
-		noEstimate === 1 ? m.room_filter_none_one() : m.room_filter_none_many({ count: noEstimate })
+		data.furnitureFailed
+			? m.room_failed()
+			: noEstimate === 1
+				? m.room_filter_none_one()
+				: m.room_filter_none_many({ count: noEstimate })
 	);
 
 	/** Why the list is empty, without calling homes that are only set aside no match. */
@@ -721,11 +725,12 @@
 		return hasQuery(query) ? m.feed_none_match_search() : m.feed_none_match();
 	});
 	const resultText = () =>
-		visible.length > 0
-			? m.feed_search_done({ count: visible.length })
-			: noEstimate > 0
-				? `${emptyText} ${noEstimateText}`
-				: emptyText;
+		[
+			visible.length > 0 ? m.feed_search_done({ count: visible.length }) : emptyText,
+			noEstimate > 0 ? noEstimateText : ''
+		]
+			.filter(Boolean)
+			.join(' ');
 
 	/** From the empty list: the homes it was silent about. The button then goes away. */
 	async function showSetAside(what: { outside?: boolean; unstated?: boolean }) {
@@ -1658,7 +1663,7 @@
 					/>
 					{m.room_filter()}
 				</label>
-				<p class="muted small" id="furniture-filter-hint">
+				<p class="muted small checkbox-hint" id="furniture-filter-hint">
 					{m.room_filter_hint()}
 				</p>
 			{/if}
@@ -2116,6 +2121,10 @@
 				</button>
 			{/if}
 		</div>
+	{/if}
+
+	{#if noEstimate > 0 && visible.length > 0}
+		<p class="muted small" role="status">{noEstimateText}</p>
 	{/if}
 
 	<!-- Above everything in Saved: a link that is out must be found to revoke it,
