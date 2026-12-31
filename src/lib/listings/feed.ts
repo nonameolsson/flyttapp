@@ -59,6 +59,8 @@ export type FeedListing = Pick<
 	rating?: RatingMark | null;
 	/** How many times the rent the household's income is (spec 7.5). */
 	incomeRatio?: number | null;
+	/** The household's furniture that found no room, by name; null without an answer (spec 7.21). */
+	furnitureLeft?: string[] | null;
 	/** Kronor the rent was lowered by lately (spec 7.2). */
 	rentLoweredBy?: number | null;
 	/** The AI summary's line and how many things to ask about (issue #55). */
@@ -170,8 +172,10 @@ export function hasEnded(status: ListingStatusName): boolean {
 }
 
 /** How many of the panel's filters are on (its button's number). */
-export function panelFilterCount(filters: Pick<FeedFilters, 'source' | 'type'>): number {
-	return Number(filters.source !== '') + Number(filters.type !== '');
+export function panelFilterCount(
+	filters: Pick<FeedFilters, 'source' | 'type' | 'furniture'>
+): number {
+	return Number(filters.source !== '') + Number(filters.type !== '') + Number(filters.furniture);
 }
 
 /**
@@ -225,6 +229,8 @@ export type FeedFilters = {
 	showHidden: boolean;
 	/** Only listings that have no coordinates, so they are not on the map. */
 	noPosition: boolean;
+	/** Only homes where all of the household's furniture seems to have room (spec 7.21). */
+	furniture: boolean;
 	/** Only listings marked new (since the previous visit, or from an alert). */
 	onlyNew: boolean;
 	/** The listing selected on the map, '' for none. */
@@ -356,6 +362,7 @@ export function filtersFromUrl(params: Pick<URLSearchParams, 'get'>): FeedFilter
 		type: oneOf(params.get('type'), TYPES),
 		showHidden: params.get('hidden') === '1',
 		noPosition: params.get('position') === 'none',
+		furniture: params.get('furniture') === 'room',
 		onlyNew: params.get('show') === 'new',
 		// Only on the map; an id that is not a listing id is ignored.
 		selected: UUID.test(selected) ? selected : ''
@@ -375,6 +382,7 @@ export function filtersToUrl(
 	set('type', filters.type);
 	set('hidden', filters.showHidden ? '1' : '');
 	set('position', filters.noPosition ? 'none' : '');
+	set('furniture', filters.furniture ? 'room' : '');
 	set('show', filters.onlyNew ? 'new' : '');
 	set('selected', filters.layout === 'map' ? filters.selected : '');
 	return next;
@@ -386,7 +394,12 @@ export function filtersToUrl(
  */
 export function hasFilters(filters: FeedFilters): boolean {
 	return Boolean(
-		filters.source || filters.type || filters.showHidden || filters.noPosition || filters.onlyNew
+		filters.source ||
+		filters.type ||
+		filters.furniture ||
+		filters.showHidden ||
+		filters.noPosition ||
+		filters.onlyNew
 	);
 }
 
@@ -394,6 +407,7 @@ export const NO_FILTERS: Omit<FeedFilters, 'view' | 'layout' | 'selected'> = {
 	source: '',
 	type: '',
 	showHidden: false,
+	furniture: false,
 	noPosition: false,
 	onlyNew: false
 };
