@@ -157,6 +157,17 @@ select test.assert(
 	public.shared_model(:'token') #>> '{model,rooms,0,name}' = 'Matrum'
 		and public.shared_model(:'token') #>> '{model,furniture,0,x}' = '0.4',
 	'moved furniture and corrected rooms show');
+select test.assert(
+	not (public.shared_model(:'token') #> '{model,doors,0}') ? 'width_cm'
+		and not (public.shared_model(:'token') #> '{model,furniture,0}') ? 'height_cm',
+	'nothing about a door or a height before a member has written it');
+insert into public.plan_door (listing_id, plan_url, x, y, width_cm) values
+	('00000000-0000-0000-0000-0000e3500b01', 'https://img.example/hemlig-ritning.png', 0.5, 0.3, 73);
+update public.furniture set height_cm = 85 where name = 'Soffa';
+select test.assert(
+	public.shared_model(:'token') #> '{model,doors}' = '[{"x": 0.5, "y": 0.3, "width_cm": 73}]'
+		and public.shared_model(:'token') #>> '{model,furniture,0,height_cm}' = '85',
+	'a measured door and a piece''s height show');
 reset role;
 
 -- Another household sees nothing of it and changes nothing.

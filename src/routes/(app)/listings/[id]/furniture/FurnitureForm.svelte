@@ -13,7 +13,14 @@
 	}: {
 		piece?: Furniture | null;
 		/** What was typed when the form came back with errors. */
-		values?: { name: string; width: string; depth: string; count: string } | null;
+		values?: {
+			name: string;
+			width: string;
+			depth: string;
+			height: string;
+			inParts: boolean;
+			count: string;
+		} | null;
 		errors?: FurnitureErrors;
 		submit: SubmitFunction;
 		/** Closes the form without saving. */
@@ -45,6 +52,11 @@
 	let width = $state(values?.width ?? piece?.width_cm.toString() ?? '');
 	// svelte-ignore state_referenced_locally
 	let depth = $state(values?.depth ?? piece?.depth_cm.toString() ?? '');
+
+	// svelte-ignore state_referenced_locally
+	let height = $state(values?.height ?? piece?.height_cm?.toString() ?? '');
+	// svelte-ignore state_referenced_locally
+	let inParts = $state(values?.inParts ?? piece?.in_parts ?? false);
 
 	// svelte-ignore state_referenced_locally
 	let count = $state(values?.count || '1');
@@ -112,6 +124,19 @@
 				aria-describedby={errors.width || errors.depth ? `furniture-size-error-${key}` : undefined}
 			/>
 		</label>
+		<label>
+			{m.furniture_height()}
+			<input
+				name="height"
+				bind:value={height}
+				inputmode="decimal"
+				autocomplete="off"
+				aria-invalid={errors.height ? true : undefined}
+				aria-describedby={errors.height
+					? `furniture-height-error-${key}`
+					: `furniture-height-hint-${key}`}
+			/>
+		</label>
 		{#if !piece}
 			<label>
 				{m.furniture_count()}
@@ -129,6 +154,15 @@
 	{#if errors.width || errors.depth}
 		<p class="error" role="alert" id="furniture-size-error-{key}">{m.furniture_size_error()}</p>
 	{/if}
+	{#if errors.height}
+		<p class="error" role="alert" id="furniture-height-error-{key}">{m.furniture_height_error()}</p>
+	{:else}
+		<p class="muted small" id="furniture-height-hint-{key}">{m.furniture_height_hint()}</p>
+	{/if}
+	<label class="switch">
+		<input type="checkbox" name="in_parts" bind:checked={inParts} />
+		{m.furniture_in_parts()}
+	</label>
 	{#if errors.count}
 		<p class="error" role="alert" id="furniture-count-error">
 			{m.furniture_count_error()}
@@ -152,6 +186,20 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
 		gap: 0.75rem;
+	}
+
+	.switch {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		min-height: 2.75rem;
+	}
+
+	.switch input {
+		flex: none;
+		width: 1.15em;
+		height: 1.15em;
+		margin: 0;
 	}
 
 	.buttons {
