@@ -50,6 +50,7 @@
 	import { joinList } from '#lib/listings/search-chips.ts';
 	import { landOnce } from '#lib/motion/land-once.ts';
 	import { swipeable, type SwipeShown } from '#lib/listings/swipe.ts';
+	import { moreText } from '#lib/room-text.ts';
 	import { lettingOf } from '#lib/letting.ts';
 	import { glow } from '#lib/theme/glow.svelte.ts';
 
@@ -406,6 +407,21 @@
 	{/if}
 {/snippet}
 
+<!-- An estimate, in words that say so: never that something fits (spec 7.21). -->
+{#snippet furnitureRoom()}
+	{#if listing.furnitureLeft}
+		<p class="coupon-meta">
+			{#if listing.furnitureLeft.length > 0}
+				{m.room_tight_for()}
+				<span class="tight">{listing.furnitureLeft[0]}</span>
+				{moreText(listing.furnitureLeft)}
+			{:else}
+				{m.room_all_short()}
+			{/if}
+		</p>
+	{/if}
+{/snippet}
+
 {#snippet costs()}
 	{#if cost || listing.incomeRatio}
 		<p class="coupon-cost">
@@ -587,6 +603,7 @@
 		{@render removed()}
 		<div class="tag-rest-facts">
 			{@render costs()}
+			{@render furnitureRoom()}
 			<button
 				type="button"
 				class="link"
@@ -760,6 +777,7 @@
 				</dl>
 				{@render removed()}
 				{@render costs()}
+				{@render furnitureRoom()}
 				{#if view === 'saved' && listing.rating && !compact}
 					<!-- The household's rating after a viewing (spec 7.15). -->
 					{#if listing.rating.mean !== null}

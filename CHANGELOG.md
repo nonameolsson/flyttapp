@@ -12,6 +12,14 @@ Knappen Föreslå möblering finns vid planlösningen, under Passar våra möble
 
 Spec: 7.21. Page: /.
 
+## 2026-12-31 — Added — Se i listan om möblerna ser ut att få plats
+
+Bostäder med planlösning visar nu en uppskattning av om era möbler får plats, innan ni bokar en visning.
+
+På bostaden i listan står det till exempel "Möblerna ser ut att få plats" eller "Trångt för: Soffa". Under Filter och vikter kan ni visa bara de bostäder där allt ser ut att få plats. Möbler som inte ska med i flytten markerar ni under Era möbler. Uppskattningen kan vara fel åt båda håll, så prova på ritningen och mät på visningen. AI läser planlösningen i förväg för bostäder som ni har sparat eller som passar er bra.
+
+Spec: 7.21. Page: /.
+
 ## 2026-12-31 — Improved — 3D-vyn liknar det riktiga hemmet
 
 När ni öppnar ett hem i 3D får golv, väggar och kök nu material och färger efter annonsens foton.

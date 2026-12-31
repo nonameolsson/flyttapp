@@ -641,6 +641,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   always the same), `furnishing.svelte.ts` beside the page and `FurnishTools.svelte`. While one is looked at,
   `placeOf()` and `put()` in `FurniturePlan.svelte` read and change the suggestion, and nothing is saved:
   a new tool that moves furniture must go through them, and remember nothing from a suggestion for the real drawing.
+  The feed's estimate of whether the furniture has room (issue #344) is `src/lib/furniture-estimate.ts`
+  (`withoutRoom()` places the pieces, `estimateFor()` picks scale and rooms and says why there is no answer;
+  pure), `src/lib/server/furniture-estimate.ts` loads it for the feed and the listing page, and
+  `src/lib/room-text.ts` words it: never that something fits. `src/lib/server/plan-ahead.ts` reads plans in the
+  hourly run (`pending_plan_readings()`, stage `plan_readings`) and looks up the shape (`ratio`) of older drawings.
   The furniture on a photo of a room is `RoomPhoto.svelte` and `RoomPhotoTools.svelte`, which share
   `RoomPhotos` (`room-photos.svelte.ts`): `src/lib/photo-camera.ts` works out the camera from the
   far wall's marked corners and the room's size (pure, tested), and `src/lib/photo-marks.ts` keeps
