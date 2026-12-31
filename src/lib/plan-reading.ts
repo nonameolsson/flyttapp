@@ -40,6 +40,8 @@ export type PlanReading = {
 	windows: Line[] | null;
 	/** Where north is by the drawing's own arrow: degrees clockwise from up on it. */
 	north: number | null;
+	/** The drawing's width over its height; null when it was read before this was kept. */
+	ratio: number | null;
 };
 
 /**
@@ -178,6 +180,7 @@ const DRAWING_CM = { min: 300, max: 10_000 };
  */
 export function readingFrom(answer: PlanAnswer, size: Size): PlanReading | null {
 	if (answer.kind === 'not_a_plan') return null;
+	const ratio = Math.round((size.width / size.height) * 1e4) / 1e4;
 	if (answer.kind === 'tilted')
 		return {
 			kind: 'tilted',
@@ -187,7 +190,8 @@ export function readingFrom(answer: PlanAnswer, size: Size): PlanReading | null 
 			furniture: [],
 			wardrobes: [],
 			windows: [],
-			north: null
+			north: null,
+			ratio
 		};
 	const share = (x: number, y: number) => onDrawing({ x: x / size.width, y: y / size.height });
 	/** `least` is how small it may be; a thinner one is made that thick around its middle. */
@@ -231,7 +235,8 @@ export function readingFrom(answer: PlanAnswer, size: Size): PlanReading | null 
 			const [a, b] = [share(x1, y1), share(x2, y2)];
 			return { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
 		}),
-		north: answer.north && northFrom(answer.north)
+		north: answer.north && northFrom(answer.north),
+		ratio
 	};
 }
 
@@ -260,10 +265,8 @@ function scaleFrom(
 /** A reading as the database keeps it, or null when it is not one. */
 export function savedReading(value: unknown): PlanReading | null {
 	if (typeof value !== 'object' || value === null) return null;
-	const { kind, scale, rooms, doors, furniture, wardrobes, windows, north } = value as Record<
-		string,
-		unknown
-	>;
+	const { kind, scale, rooms, doors, furniture, wardrobes, windows, north, ratio } =
+		value as Record<string, unknown>;
 	if (kind !== 'flat' && kind !== 'tilted') return null;
 	return {
 		kind,
@@ -273,6 +276,7 @@ export function savedReading(value: unknown): PlanReading | null {
 		furniture: kind === 'tilted' ? [] : parseRooms(furniture),
 		wardrobes: kind === 'tilted' ? [] : parseRooms(wardrobes),
 		windows: kind === 'tilted' ? [] : Array.isArray(windows) ? (windows as Line[]) : null,
-		north: typeof north === 'number' ? north : null
+		north: typeof north === 'number' ? north : null,
+		ratio: typeof ratio === 'number' && ratio > 0 ? ratio : null
 	};
 }

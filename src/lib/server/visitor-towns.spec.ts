@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { foldTown, townPattern } from './visitor-towns';
+import { foldTown } from '#lib/towns.ts';
+import { townPattern } from './visitor-towns';
 
 describe('townPattern', () => {
 	it('finds a town with or without its marks', () => {

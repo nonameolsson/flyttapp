@@ -22,7 +22,7 @@
 	} from '#lib/furniture.ts';
 	import { listingName } from '#lib/listings/labels.ts';
 	import { newDrawn } from '#lib/plan-clear.ts';
-	import { reloadPage } from '#lib/instant/instant.ts';
+	import { fresh } from '#lib/optimistic/fresh.ts';
 	import { confirmed, kept, saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -343,7 +343,7 @@
 	let moved = $state<Record<string, Place | null>>(
 		sync.open(() => {
 			saveFailure.show(m.fit_gone());
-			void reloadPage();
+			void fresh(() => {});
 		})
 	);
 	onDestroy(() => sync.close());
@@ -498,6 +498,16 @@
 
 	let editing = $state<string | null>(null);
 	const formId = $derived(form && 'id' in form ? form.id : null);
+	/** What could not be done with a piece: said beside its button, which may be far down the list. */
+	const failedAt = $derived(form && 'actionError' in form ? form.actionError : null);
+	const comingSaved = $derived.by(() => {
+		if (!form || !('comingSaved' in form)) return '';
+		const name = data.furniture.find((piece) => piece.id === form.id)?.name;
+		if (!name) return '';
+		return form.comingSaved
+			? m.furniture_coming_saved({ name })
+			: m.furniture_not_coming_saved({ name });
+	});
 	const problemsOf = (id: string) => ({
 		values: formId === id && form && 'values' in form ? form.values : null,
 		errors: (formId === id && form && 'errors' in form && form.errors) || {}
@@ -526,6 +536,13 @@
 	function closeEdit(id: string) {
 		editing = null;
 		void tick().then(() => document.getElementById(`change-${id}`)?.focus({ preventScroll: true }));
+	}
+	/** The other member has removed the piece: the list follows, and a message says so. */
+	async function dropGone() {
+		editing = null;
+		await fresh(() => {});
+		await tick();
+		furnitureTitle?.focus({ preventScroll: true });
 	}
 	const save = kept({
 		reset: false,
@@ -694,6 +711,7 @@
 	{:else if measuring}
 		<form method="POST" action="?/scale" use:enhance={saveScale}>
 			<input type="hidden" name="plan" value={plan} />
+			<input type="hidden" name="ratio" value={ratio} />
 			<input type="hidden" name="ax" value={line[0].x} />
 			<input type="hidden" name="ay" value={line[0].y} />
 			<input type="hidden" name="bx" value={line[1].x} />
@@ -1024,8 +1042,12 @@
 		hidden={draft !== null || painting || (folding && !unfolded)}
 	>
 		<h2 id="furniture-title" tabindex="-1" bind:this={furnitureTitle}>{m.furniture_title()}</h2>
-		{#if form && 'actionError' in form && form.actionError}
-			<p class="error" role="alert">{m.error_generic()}</p>
+		<!-- The row and its button show it too; this is for those who listen. -->
+		<p class="visually-hidden" role="status">{comingSaved}</p>
+		{#if failedAt && formId !== editing}
+			<p class="error" role="alert">
+				{failedAt === 'gone' ? m.furniture_gone() : m.error_generic()}
+			</p>
 		{/if}
 		{#if data.furniture.length === 0}
 			<p>{m.furniture_empty()}</p>
@@ -1039,6 +1061,9 @@
 							<p>
 								<strong>{piece.name}</strong>
 								<span class="muted">{piece.width_cm} × {piece.depth_cm} cm</span>
+								{#if piece.coming === false}
+									<span class="muted not-coming">{m.furniture_not_coming()}</span>
+								{/if}
 							</p>
 							<div class="buttons">
 								{#if !measuring && !missing}
@@ -1076,6 +1101,44 @@
 								{#if formId === piece.id && form && 'saveError' in form}
 									<p class="error" role="alert">{m.error_generic()}</p>
 								{/if}
+								<!-- Saved at once, so apart from the name and size above. -->
+								<form
+									method="POST"
+									action="?/coming"
+									use:enhance={kept({
+										reset: false,
+										navigate: false,
+										// A save moves the focus to the top of the page: back to the button.
+										after: (type) => {
+											if (failedAt === 'gone') return void dropGone();
+											if (type !== 'success') return;
+											void tick().then(() =>
+												document
+													.getElementById(`coming-change-${piece.id}`)
+													?.focus({ preventScroll: true })
+											);
+										}
+									})}
+								>
+									<input type="hidden" name="id" value={piece.id} />
+									<input
+										type="hidden"
+										name="coming"
+										value={piece.coming === false ? 'yes' : 'no'}
+									/>
+									<p class="muted small" id="coming-{piece.id}">{m.furniture_coming_hint()}</p>
+									<button
+										type="submit"
+										class="secondary"
+										id="coming-change-{piece.id}"
+										aria-describedby="coming-{piece.id}"
+									>
+										{piece.coming === false ? m.furniture_coming_yes() : m.furniture_coming_no()}
+									</button>
+									{#if formId === piece.id && failedAt === 'coming'}
+										<p class="error" role="alert">{m.error_generic()}</p>
+									{/if}
+								</form>
 								<form
 									method="POST"
 									action="?/remove"
@@ -1092,6 +1155,9 @@
 								>
 									<input type="hidden" name="id" value={piece.id} />
 									<button type="submit" class="danger">{m.furniture_remove()}</button>
+									{#if formId === piece.id && failedAt === 'remove'}
+										<p class="error" role="alert">{m.error_generic()}</p>
+									{/if}
 								</form>
 							</div>
 						{/if}
@@ -1341,6 +1407,11 @@
 
 	.furniture p {
 		overflow-wrap: anywhere;
+	}
+
+	/* A line of its own, so that the buttons stay where the other rows have them. */
+	.not-coming {
+		display: block;
 	}
 
 	.edit {

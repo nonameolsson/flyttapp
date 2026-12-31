@@ -9,6 +9,11 @@ Datumen är dagen funktionen kom till main.
 Skicka en länk så att familj och vänner kan gå runt i hemmet i 3D, utan konto.
 
 Välj "Dela 3D-vyn" när ni ser hemmet i 3D. Ni ser först vad mottagaren får se: rummen, färgerna och era möbler, med namn och ungefärliga mått. Adress, hyra, anteckningar och foton visas aldrig. Länken visar hemmet som det är just nu, slutar gälla efter så många dagar som ni väljer och kan återkallas när som helst.
+## 2026-12-31 — Added — Se i listan om möblerna ser ut att få plats
+
+Bostäder med planlösning visar nu en uppskattning av om era möbler får plats, innan ni bokar en visning.
+
+På bostaden i listan står det till exempel "Möblerna ser ut att få plats" eller "Trångt för: Soffa". Under Filter och vikter kan ni visa bara de bostäder där allt ser ut att få plats. Möbler som inte ska med i flytten markerar ni under Era möbler. Uppskattningen kan vara fel åt båda håll, så prova på ritningen och mät på visningen. AI läser planlösningen i förväg för bostäder som ni har sparat eller som passar er bra.
 
 Spec: 7.21. Page: /.
 
