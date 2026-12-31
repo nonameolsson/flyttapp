@@ -634,13 +634,17 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   shared by `/listings/new` and `/listings/[id]/edit` ("Ändra uppgifter", only homes with
   `created_by`; a fetched home is its source's). A new field goes there, in `form.ts`
   (`parseListingForm()` and `listingFormValues()`) and in the edit page's `select`.
+- `src/routes/(app)/us/furniture/`: Vi > Era möbler, the household's furniture list (spec 7.21), the only
+  place where furniture is added, changed or removed. `?home=<id>&plan=n` is the drawing it was opened from.
 - `src/lib/furniture.ts`: "Does our furniture fit?" (spec 7.21): the scale a member
   sets with a line (`drawingWidthCm()`), positions as shares of the drawing, the
   forms. The page is `src/routes/(app)/listings/[id]/furniture/`: `PlanBoard.svelte`
   is the drawing with what is moved on it (something new to move goes in its `held`, so that
   the arrows, a tap and screen readers get it too), `place-sync.svelte.ts` sends each move
   to `+server.ts` and tries again, also after the page is left (`placeSync()` keeps one per
-  drawing). `FurniturePlan.svelte` has one board for all three steps (scale, rooms, furniture)
+  drawing). `FurniturePlan.svelte` is one picture, one main button and rows (`Fold.svelte` with `row`): a new correction
+  is an item under "Rätta ritningen", never a block beside the picture, and the rows are away while `working`.
+  It has one board for all three steps (scale, rooms, furniture)
   and passes it what stands above (`head`) and beside (`tools`). `gapsTo()` is how far a
   piece is from its room's walls. A plan is known by its address in the ad and shown from
   `FloorPlan.picture`: a PDF is drawn as a PNG by `src/lib/server/plan-picture.ts`
@@ -666,7 +670,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   look is known by a point in it, `looksOf()`) and `src/lib/server/plan-materials.ts`, asked through
   `furniture/materials/+server.ts` when 3D is first opened (table `plan_materials_reading`, by the ad's
   photos, `photosHash()`); a member's corrections are `plan_materials`: only the changed rooms, laid over the reading (`mergeMaterials()`). `RoomLooks`
-  (`room-looks.svelte.ts`) holds both for the page, `MaterialTools.svelte` corrects them, and
+  (`room-looks.svelte.ts`) holds both for the page, `MaterialTools.svelte` corrects them (`LooksState.svelte` says what is known and starts it), and
   `src/lib/plan-surfaces.ts` draws the patterns (three.js too, only for `PlanModel.svelte`).
   A photo of the household's own is never sent.
   Measured lengths (issue #346) are taken on the viewing page (`viewing/MeasurePart.svelte`, saved by

@@ -50,7 +50,6 @@
 		still = false,
 		slim = false,
 		near = null,
-		compact = false,
 		more = false,
 		way = null,
 		head,
@@ -97,8 +96,7 @@
 		slim?: boolean;
 		/** The room that is worked on: on a phone the drawing shows it as large as it can. */
 		near?: Room | null;
-		/** What turns a piece comes first, and the rest that moves it only when it is asked for. */
-		compact?: boolean;
+		/** The arrows that move the chosen piece, shown when they are asked for. */
 		more?: boolean;
 		/**
 		 * How the chosen piece is carried in: numbered doors and one marked place. What moves
@@ -111,8 +109,8 @@
 		question?: Snippet;
 		/** Its answer, before what moves things. */
 		answer?: Snippet;
-		/** What turns the chosen piece: right under the home in 3D, and after the arrows otherwise. */
-		turns?: Snippet;
+		/** The chosen piece, right under the picture: what is said of where it stands goes in it. */
+		turns?: Snippet<[where: string]>;
 		/** Under the drawing, or beside it on a wide screen, after the buttons that move things. */
 		tools: Snippet;
 		onroom?: (index: number, room: Room) => void;
@@ -697,7 +695,9 @@
 
 	/** What the next tap on the drawing moves; choosing something else ends it. */
 	let aim = $state<string | null>(null);
-	const aiming = $derived(held !== null && aim === held.key);
+	/** A piece is moved by a drag, and by the rest only when that is asked for. */
+	const moves = $derived(more || measuring || correcting);
+	const aiming = $derived(moves && held !== null && aim === held.key);
 	let moveBox = $state<HTMLElement>();
 	let aimButton = $state<HTMLButtonElement>();
 	function putAt(event: MouseEvent) {
@@ -1032,19 +1032,16 @@
 	</div>
 	<div class="tools">
 		{@render answer?.()}
-		{#if model || compact}{@render turns?.()}{/if}
-		{#if ratio && held && !settled && !model && !way && (!compact || more)}
+		{@render turns?.(ratio && !settled && !way ? gapText : '')}
+		{#if ratio && held && !settled && !model && !way && moves}
 			<div
 				class="move"
 				bind:this={moveBox}
 				role="group"
 				aria-label={m.fit_move({ name: held.name })}
 			>
-				{#if held.caption}
-					<p>{m.fit_move({ name: held.caption })}</p>
-				{:else}
-					<p>{held.name} <span class="muted size-of">{held.size}</span></p>
-				{/if}
+				<!-- A piece has its name above. -->
+				{#if held.caption}<p>{m.fit_move({ name: held.caption })}</p>{/if}
 				<div class="ways">
 					{#each WAYS as { way, label, turn } (turn)}
 						<button
@@ -1082,16 +1079,12 @@
 				<p class="hint" role="status">{aiming ? m.fit_aim_how({ name: held.name }) : ''}</p>
 			</div>
 		{/if}
-		{#if ratio && !settled && gapText && !way && (!compact || more)}<p class="gap-text">
-				{gapText}
-			</p>{/if}
 		{#if ratio && !settled && !(model && still) && (measuring || correcting || pieces.length > 0)}
 			<!-- Seen where there is a mouse, and so most likely a keyboard. -->
 			<p class="keys muted" class:visually-hidden={way !== null} id="fit-keys">
 				{measuring || correcting ? m.fit_line_keys() : model ? m.fit_3d_keys() : m.fit_piece_keys()}
 			</p>
 		{/if}
-		{#if !model && !compact}{@render turns?.()}{/if}
 		{@render tools()}
 	</div>
 	<p class="visually-hidden" role="status">{said}</p>
@@ -1670,8 +1663,7 @@
 		font-weight: 700;
 	}
 
-	.move .hint,
-	.size-of {
+	.move .hint {
 		font-weight: 400;
 	}
 

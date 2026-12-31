@@ -10,7 +10,12 @@
 	const listingUrl = $derived(resolve('/(app)/listings/[id]', { id: data.listing.id }));
 	const plan = $derived(data.plans[data.open]);
 
-	type At = { plan: string; shows: 'drawing' | '3d' | 'photo'; photo: string | null };
+	type At = {
+		plan: string;
+		shows: 'drawing' | '3d' | 'photo';
+		photo: string | null;
+		pieces: boolean;
+	};
 	let shown = $state<{ looksAt: () => At; lookAgain: (at: At) => void }>();
 	/** A page that is loaded again opens on the same view and photo. */
 	export const snapshot: Snapshot<At | undefined> = {

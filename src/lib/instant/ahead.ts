@@ -12,6 +12,7 @@ const SEARCH = ['/search', '/search/areas', '/search/landlords'];
 const US = [
 	'/finances',
 	'/finances/summary',
+	'/us/furniture',
 	'/search/places',
 	'/search/queues',
 	'/settings/household',

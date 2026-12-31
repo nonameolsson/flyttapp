@@ -10,6 +10,10 @@ const PAGES: Record<ChangePage, () => { href: string; name: string }> = {
 	'/': () => ({ href: resolve('/(app)'), name: m.nav_find() }),
 	'/ongoing': () => ({ href: resolve('/(app)/ongoing'), name: m.nav_ongoing() }),
 	'/us': () => ({ href: resolve('/(app)/us'), name: m.nav_us() }),
+	'/us/furniture': () => ({
+		href: resolve('/(app)/us/furniture'),
+		name: under(m.nav_us(), m.furniture_title())
+	}),
 	'/shortlists': () => ({ href: resolve('/(app)/shortlists'), name: m.shortlist_title() }),
 	'/listings/ask': () => ({ href: resolve('/(app)/listings/ask'), name: m.ask_title() }),
 	'/listings/new': () => ({ href: resolve('/(app)/listings/new'), name: m.new_listing_title() }),

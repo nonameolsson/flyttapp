@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
+	import { page } from '$app/state';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -24,7 +25,7 @@
 	import { newDrawn } from '#lib/plan-clear.ts';
 	import { layoutKey, parseKeptLayout } from '#lib/kept-layout.ts';
 	import { fresh } from '#lib/optimistic/fresh.ts';
-	import { confirmed, kept, saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
+	import { kept, saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { correctPlan, measuredText, roomLabels, sizeText } from '#lib/plan-measure.ts';
@@ -35,8 +36,9 @@
 	import FurnishTools from './FurnishTools.svelte';
 	import { Furnishing } from './furnishing.svelte.ts';
 	import PrintFurnishing from '../PrintFurnishing.svelte';
-	import FurnitureForm from './FurnitureForm.svelte';
+	import Fold from '../Fold.svelte';
 	import { HomeSun } from './home-sun.svelte.ts';
+	import LooksState from './LooksState.svelte';
 	import MaterialTools from './MaterialTools.svelte';
 	import { placeSync } from './place-sync.svelte.ts';
 	import PlanBoard from './PlanBoard.svelte';
@@ -63,9 +65,7 @@
 	} = $props();
 
 	/** What the keyboard's place moves to when the view it was in is replaced. */
-	let goal:
-		'scale' | 'measure' | 'rooms' | 'drawn' | 'pieces' | 'choose' | 'furnish' | 'used' | null =
-		null;
+	let goal: 'measure' | 'pieces' | 'choose' | 'furnish' | 'used' | null = null;
 	const lands = (name: typeof goal) => (node: HTMLElement) => {
 		if (goal !== name) return;
 		goal = null;
@@ -264,11 +264,20 @@
 			navigation.cancel();
 	});
 
+	/** A correction is done: up to the picture that shows it. */
+	function toPicture() {
+		void tick().then(() => {
+			title?.focus({ preventScroll: true });
+			toCard();
+		});
+	}
 	function correct(what: 'rooms' | 'drawn') {
+		shows = 'drawing';
 		marking = what === 'drawn';
 		draft = (marking ? drawn : drawnRooms).map((area) => ({ ...area }));
 		room = null;
 		selected = null;
+		toCard();
 	}
 	function addRoom() {
 		if (!draft || draft.length >= MAX_ROOMS) return;
@@ -279,8 +288,8 @@
 	}
 	function stopCorrecting() {
 		if (roomsUnsaved && !confirm(m.fit_rooms_discard())) return;
-		goal = marking ? 'drawn' : 'rooms';
 		draft = null;
+		toPicture();
 	}
 	function removeRoom() {
 		if (!draft || room === null) return;
@@ -303,14 +312,14 @@
 			void tick().then(() => roomName?.focus());
 			return;
 		}
-		goal = marking ? 'drawn' : 'rooms';
 		if (marking) hideDrawn = true;
 		return kept({
 			reset: false,
 			navigate: false,
 			after: (type) => {
-				if (type === 'success') draft = null;
-				else goal = null;
+				if (type !== 'success') return;
+				draft = null;
+				toPicture();
 			}
 		})(input);
 	};
@@ -337,23 +346,14 @@
 
 	const saveScale: SubmitFunction = (input) => {
 		if (lineTooShort) return input.cancel();
-		const first = data.scale === null;
-		if (!first) goal = 'scale';
 		return kept({
 			reset: false,
 			navigate: false,
 			after: (type) => {
-				if (type === 'success') correcting = fixing = false;
-				else goal = null;
+				if (type !== 'success') return;
+				correcting = fixing = false;
 				// The view had already changed, and SvelteKit then let go of the focus.
-				if (type === 'success' && first) {
-					void tick().then(() => {
-						title?.focus({ preventScroll: true });
-						// What was added while the scale was not known yet.
-						placeNew(waiting, false);
-						waiting = [];
-					});
-				}
+				toPicture();
 			}
 		})(input);
 	};
@@ -363,6 +363,7 @@
 		offer();
 		goal = 'measure';
 		correcting = true;
+		toCard();
 	}
 	const scaleProblem = $derived(form && 'scaleProblem' in form ? form.scaleProblem : null);
 
@@ -464,8 +465,13 @@
 		taken = null;
 		furnishing.leave('close');
 	}
-	/** Everything that moves a piece, while a suggestion is looked at. */
+	/** The arrows that move the chosen piece on the drawing are shown. */
 	let more = $state(false);
+	/** Pieces are moved on the drawing, also when that is not what is shown. */
+	function move() {
+		more = in3d || !more;
+		if (in3d) toDrawing();
+	}
 
 	/** The work on a suggestion is kept in the browser, so that a page loaded again has it. */
 	const layoutAt = untrack(() => layoutKey(data.listing.id, plan));
@@ -537,13 +543,13 @@
 			!roomPhotos.missing &&
 			roomPhotos.step !== 'shown'
 	);
-	let unfolded = $state(false);
 
 	/** What was looked at, for a page that is loaded again (`+page.svelte`). */
-	export const looksAt = () => ({ plan, shows, photo: roomPhotos.key });
+	export const looksAt = () => ({ plan, shows, photo: roomPhotos.key, pieces: rows.pieces });
 	export function lookAgain(at: ReturnType<typeof looksAt>) {
 		if (at.plan !== plan) return;
 		shows = at.shows;
+		rows.pieces = at.pieces;
 		if (at.shows === 'photo' && at.photo) roomPhotos.choose(at.photo);
 	}
 
@@ -622,8 +628,6 @@
 		if (done) sync.put(id, place);
 	}
 
-	/** Added before the scale was known. */
-	let waiting: string[] = [];
 	/** Onto free floor, or back where it stood before it was taken away. */
 	function placeNew(ids: string[], show = true) {
 		if (!drawingCm || !ratio) return;
@@ -647,12 +651,6 @@
 			behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
 		});
 	}
-	/** From the furniture up to the scale, which it needs before it can be drawn. */
-	function toScale() {
-		title?.focus({ preventScroll: true });
-		toCard();
-	}
-
 	/** Where each piece stood when it was taken off the drawing on this page. */
 	const stood: Record<string, Place> = {};
 	/** The piece that the slip offers to put back. */
@@ -732,64 +730,62 @@
 		return () => cancelIdleCallback(idle);
 	});
 
-	let editing = $state<string | null>(null);
-	const formId = $derived(form && 'id' in form ? form.id : null);
-	/** What could not be done with a piece: said beside its button, which may be far down the list. */
-	const failedAt = $derived(form && 'actionError' in form ? form.actionError : null);
-	const comingSaved = $derived.by(() => {
-		if (!form || !('comingSaved' in form)) return '';
-		const name = data.furniture.find((piece) => piece.id === form.id)?.name;
-		if (!name) return '';
-		return form.comingSaved
-			? m.furniture_coming_saved({ name })
-			: m.furniture_not_coming_saved({ name });
-	});
-	const problemsOf = (id: string) => ({
-		values: formId === id && form && 'values' in form ? form.values : null,
-		errors: (formId === id && form && 'errors' in form && form.errors) || {}
-	});
-
 	const pieceSize = ({ width_cm, depth_cm, height_cm }: (typeof data.furniture)[number]) =>
 		`${[width_cm, depth_cm, ...(height_cm ? [height_cm] : [])].join(' × ')} cm`;
 
-	/** A new piece goes straight onto the plan: that is why it was added. */
-	const add: SubmitFunction = (input) => {
-		const answered = kept({ navigate: false })(input);
-		return async (outcome) => {
-			const { result } = outcome;
-			if (typeof answered === 'function') await answered(outcome);
-			if (result.type !== 'success') return;
-			const { added } = (result.data ?? {}) as { added?: { ids: string[] } };
-			if (!added) return;
-			if (measuring || !drawingCm) {
-				waiting.push(...added.ids);
-				void tick().then(() => addTitle?.focus({ preventScroll: true }));
-			} else placeNew(added.ids);
-		};
-	};
-	/** Furniture is not drawn until the scale is saved, which must be said where it is added. */
-	const hidden = $derived(measuring && !missing);
-	const justAdded = $derived(Boolean(form && 'added' in form && form.added));
-	let addTitle = $state<HTMLElement>();
-	let furnitureTitle = $state<HTMLElement>();
-	function closeEdit(id: string) {
-		editing = null;
-		void tick().then(() => document.getElementById(`change-${id}`)?.focus({ preventScroll: true }));
-	}
-	/** The other member has removed the piece: the list follows, and a message says so. */
-	async function dropGone() {
-		editing = null;
-		await fresh(() => {});
-		await tick();
-		furnitureTitle?.focus({ preventScroll: true });
-	}
-	const save = kept({
-		reset: false,
-		navigate: false,
-		after: (type) => {
-			if (type === 'success' && editing) closeEdit(editing);
-		}
+	/** Which rows are open. Nothing is on the drawing yet, or a member comes from adding: the furniture. */
+	const rows = $state({
+		pieces: untrack(
+			() =>
+				page.url.searchParams.has('pieces') ||
+				(data.furniture.length > 0 && data.places.length === 0)
+		),
+		fix: false,
+		share: false
 	});
+	/** One thing is worked on, so the rows are put aside. */
+	const working = $derived(
+		missing || measuring || draft !== null || painting || folding || furnishing.open
+	);
+	const furnitureUrl = $derived(
+		`${resolve('/(app)/us/furniture')}?home=${data.listing.id}&plan=${data.open + 1}`
+	);
+	const shareUrl = $derived(
+		`${resolve('/(app)/listings/[id]/furniture/share', { id: data.listing.id })}?plan=${data.open + 1}`
+	);
+	const canPrint = $derived(printing.state === 'ready');
+	const canShare = $derived(has3d && !unsupported);
+	/** Whose word the drawing is, which every size on the page rests on. */
+	const fixAnswer = $derived(
+		byMeasure ? m.fix_answer_measured() : data.rooms ? m.fix_answer_yours() : m.fix_answer_ai()
+	);
+
+	/** Rooms whose name had no space on the first picture could not be gone into, so they are listed. */
+	let named = $state<number | null>(null);
+	let listsRooms = $state<boolean | null>(null);
+	$effect(() => {
+		if (listsRooms === null && named !== null && view.where === null)
+			listsRooms = named < rooms.length;
+	});
+
+	let sunFold = $state<{ show: () => Promise<void> }>();
+	let sunTools = $state<{ turn: () => void }>();
+	/** North is turned beside the sun, which is all that it is for. */
+	async function changeNorth() {
+		if (!data.scale) return changeScale();
+		shows = '3d';
+		await tick();
+		await sunFold?.show();
+		sunTools?.turn();
+	}
+	let materialTools = $state<{ start: () => void }>();
+	function changeLooks() {
+		if (in3d) return materialTools?.start();
+		looks.correct(null);
+		looks.resumed = true;
+		selected = null;
+		shows = '3d';
+	}
 </script>
 
 {#snippet head()}
@@ -833,7 +829,8 @@
 		</h2>
 		{#if !missing}<p>{marking ? m.fit_drawn_how() : m.fit_rooms_how()}</p>{/if}
 	{:else}
-		<h2 id="work-title" tabindex="-1" bind:this={title}>
+		<!-- The page says it already: only for those who listen, and for the keyboard's place. -->
+		<h2 id="work-title" class:visually-hidden={!furnishing.open} tabindex="-1" bind:this={title}>
 			{furnishing.open ? m.furnish_title() : m.fit_plan_title()}
 		</h2>
 		<!-- Also once the scale is saved, as the sizes are then still wrong. -->
@@ -934,6 +931,7 @@
 				bind:selected
 				bind:view
 				bind:unsupported
+				bind:named
 				onturn={turnById}
 				ondrawing={toDrawing}
 			/>
@@ -970,43 +968,47 @@
 	<p class="visually-hidden" role="status">{showsWay ? waySaid : ''}</p>
 {/snippet}
 
-{#snippet turns()}
+{#snippet turns(where: string)}
 	<!-- Turning a piece changes nothing about the way in, so the answer has the room. -->
 	{#if !measuring && !draft && !missing && !painting && !showsWay}
 		{#if chosen}
 			{@const { piece, place } = chosen}
-			<div class="buttons" role="group" aria-label={piece.name}>
-				{#if in3d || inPhoto || furnishing.open}<strong class="named">{piece.name}</strong>{/if}
-				<button type="button" class="secondary" onclick={() => turn(piece.id, place, 90)}>
-					{m.fit_turn()}
-				</button>
-				{#if !furnishing.open || more}
-					<button type="button" class="secondary" onclick={() => turn(piece.id, place, 15)}>
-						{m.fit_turn_little()}
+			<div class="chosen" role="group" aria-label={piece.name}>
+				<p><strong>{piece.name}</strong> <span class="muted">{pieceSize(piece)}</span></p>
+				{#if where && (!furnishing.open || more)}<p>{where}</p>{/if}
+				<div class="buttons">
+					<button type="button" class="secondary" onclick={() => turn(piece.id, place, 90)}>
+						{m.fit_turn()}
 					</button>
-				{/if}
-				<button
-					type="button"
-					class="secondary"
-					onclick={() => {
-						if (!furnishing.open) goal = 'pieces';
-						takeAway(piece, place);
-					}}
-				>
-					{m.fit_take_away()}
-				</button>
-				{#if furnishing.open}
+					<!-- Under a photo there is a way to the drawing already. -->
+					{#if !inPhoto}
+						<button
+							type="button"
+							class="secondary"
+							aria-expanded={in3d ? undefined : more}
+							onclick={move}
+						>
+							{m.fit_move_piece()}
+						</button>
+					{/if}
 					<button
 						type="button"
 						class="secondary"
-						aria-expanded={more}
-						onclick={() => (more = !more)}
+						onclick={() => {
+							if (!furnishing.open) goal = 'pieces';
+							takeAway(piece, place);
+						}}
 					>
-						{more ? m.fit_less() : m.fit_more()}
+						{m.fit_take_away()}
 					</button>
-				{/if}
+					{#if more && !in3d && !inPhoto}
+						<button type="button" class="secondary" onclick={() => turn(piece.id, place, 15)}>
+							{m.fit_turn_little()}
+						</button>
+					{/if}
+				</div>
 			</div>
-		{:else if !inPhoto && !furnishing.open && (!in3d || (!unsupported && !homeSun.on))}
+		{:else if !inPhoto && !furnishing.open && data.furniture.length > 0 && (!in3d || !unsupported)}
 			<p class="muted" tabindex="-1" {@attach lands('pieces')}>
 				{pieces.length === 0
 					? m.fit_none_placed()
@@ -1097,10 +1099,10 @@
 						type="button"
 						class="secondary"
 						onclick={() => {
-							goal = 'scale';
 							correcting = false;
 							line = savedLine();
 							length = savedLength();
+							toPicture();
 						}}
 					>
 						{m.fit_cancel()}
@@ -1168,32 +1170,8 @@
 			onclose={closeSuggested}
 		/>
 	{:else}
-		{#if !inPhoto && !painting && furnishing.rooms.length > 0 && data.furniture.length > 0 && drawingCm}
-			<div class="furnishing">
-				<div class="buttons">
-					<button
-						type="button"
-						class="secondary"
-						{@attach lands('furnish')}
-						onclick={startFurnishing}
-					>
-						{m.furnish_start()}
-					</button>
-				</div>
-			</div>
-		{/if}
 		{#if inPhoto}
 			<RoomPhotoTools photos={roomPhotos} bind:chosen={selected} ondrawing={toDrawing} />
-		{/if}
-		{#if folding}
-			<button
-				type="button"
-				class="link tap"
-				aria-expanded={unfolded}
-				onclick={() => (unfolded = !unfolded)}
-			>
-				{unfolded ? m.fit_photo_rest_hide() : m.fit_photo_rest()}
-			</button>
 		{/if}
 		{#if looks.draft && !in3d}
 			<!-- Left for another view with something that is not saved. -->
@@ -1211,59 +1189,9 @@
 				</button>
 			</div>
 		{/if}
-		{#if in3d && !unsupported && !painting}
-			<!-- Right under the picture, where it is seen without scrolling. -->
-			<a
-				class="button secondary share"
-				href="{resolve('/(app)/listings/[id]/furniture/share', {
-					id: data.listing.id
-				})}?plan={data.open + 1}"
-			>
-				{m.model_share()}
-			</a>
-			<SunTools
-				sun={homeSun}
-				{rooms}
-				{plan}
-				{picture}
-				windows={windows
-					? windows.length > 0
-						? 'found'
-						: 'none'
-					: asking || read.status === 'busy'
-						? 'busy'
-						: 'unread'}
-				saved={data.scale?.north != null}
-				onscale={data.scale ? null : changeScale}
-				readNorth={reading?.north != null}
-				mapUrl={externalMapUrl(data.listing)}
-			/>
-			<label class="from">
-				{m.fit_3d_from()}
-				<select
-					disabled={!solidHome}
-					value={view.where === null ? '' : String(view.where)}
-					onchange={(event) => {
-						const { value } = event.currentTarget;
-						solidHome?.visit(value === '' ? null : Number(value));
-					}}
-				>
-					<option value="">{m.fit_3d_above()}</option>
-					{#each rooms as area, i (i)}
-						<option value={String(i)}>{m.fit_3d_in({ room: area.name })}</option>
-					{/each}
-				</select>
-			</label>
-			<p class="muted small">
-				{m.fit_3d_note()}
-				{#if measured.some((side) => side.width || side.length)}{m.fit_3d_measured()}{/if}
-				{#if data.ceiling}{m.fit_3d_ceiling()}{/if}
-				{windows?.length ? m.fit_3d_windows() : m.fit_3d_no_windows()}
-				{wayIn.doors.length > 0 ? m.fit_3d_doors() : m.fit_3d_no_doors()}
-			</p>
-		{/if}
 		{#if in3d && !unsupported}
 			<MaterialTools
+				bind:this={materialTools}
 				{looks}
 				{plan}
 				photos={data.photos.ad}
@@ -1271,79 +1199,216 @@
 				where={view.where}
 				onvisit={(to: number) => solidHome?.visit(to)}
 				onstart={() => (selected = null)}
+				onstop={toPicture}
 			/>
 		{/if}
 		<p class="saving small" role="status">
 			{#if sync.failing && !told}{m.fit_unsaved()}{/if}
 		</p>
-		<div class="rooms" hidden={painting || (folding && !unfolded)}>
-			{#if rooms.length > 0}
-				{#if !in3d && !inPhoto}
-					<label class="switch">
-						<input type="checkbox" bind:checked={showRooms} />
-						{m.fit_rooms_show()}
-					</label>
-				{/if}
-				<details>
-					<summary>{m.fit_rooms_list()}</summary>
-					<ul>
+		{#if !working}
+			{#if in3d && !unsupported && listsRooms}
+				<label class="from">
+					{m.fit_3d_from()}
+					<select
+						disabled={!solidHome}
+						value={view.where === null ? '' : String(view.where)}
+						onchange={(event) => {
+							const { value } = event.currentTarget;
+							solidHome?.visit(value === '' ? null : Number(value));
+						}}
+					>
+						<option value="">{m.fit_3d_above()}</option>
 						{#each rooms as area, i (i)}
-							{@const done = measured[i] ? measuredText(measured[i]) : ''}
-							<li>
-								<span>{area.name}</span>
-								<span class="of-room">
-									{#if done}<span class="badge">{done}</span>{/if}
-									<span class="muted">{roomSize(area, i)}</span>
-								</span>
-							</li>
+							<option value={String(i)}>{m.fit_3d_in({ room: area.name })}</option>
 						{/each}
-					</ul>
-				</details>
+					</select>
+				</label>
 			{/if}
-			<!-- Always here, so that a screen reader hears when AI is done. -->
-			<div role="status">
-				{#if rooms.length > 0}
-					<p class="muted small">{data.rooms ? m.fit_rooms_yours() : m.fit_rooms_ai()}</p>
-				{:else if read.status === 'busy'}
-					<p class="muted">{m.fit_rooms_busy()}</p>
-				{:else if read.status === 'failed' && data.ai}
-					<p class="muted">{m.fit_rooms_failed()}</p>
-				{:else if read.status === 'done'}
-					<p class="muted">{m.fit_rooms_none()}</p>
+			{@render needsRooms()}
+			{#if data.furniture.length === 0}
+				<div class="first">
+					<p>{m.furniture_empty()}</p>
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above, with a query -->
+					<a class="button" href={furnitureUrl}>{m.furniture_go()}</a>
+				</div>
+			{:else if !inPhoto && furnishing.rooms.length > 0 && drawingCm}
+				<div class="first">
+					<button type="button" {@attach lands('furnish')} onclick={startFurnishing}>
+						{m.furnish_start()}
+					</button>
+				</div>
+			{/if}
+			<div class="rows">
+				{#if in3d && !unsupported}
+					<!-- The sun is on while its row is open. -->
+					<Fold
+						row
+						title={m.sun_title()}
+						answer={m.sun_answer()}
+						bind:open={homeSun.on}
+						bind:this={sunFold}
+					>
+						<SunTools
+							bind:this={sunTools}
+							sun={homeSun}
+							{rooms}
+							{plan}
+							{picture}
+							windows={windows
+								? windows.length > 0
+									? 'found'
+									: 'none'
+								: asking || read.status === 'busy'
+									? 'busy'
+									: 'unread'}
+							saved={data.scale?.north != null}
+							onscale={data.scale ? null : changeScale}
+							readNorth={reading?.north != null}
+							mapUrl={externalMapUrl(data.listing)}
+						/>
+					</Fold>
+				{/if}
+				{#if data.furniture.length > 0}
+					<Fold
+						row
+						title={m.fit_pieces_title()}
+						answer={m.fit_pieces_answer({ placed: pieces.length, total: data.furniture.length })}
+						bind:open={rows.pieces}
+					>
+						{@render furniture()}
+					</Fold>
+				{/if}
+				<Fold
+					row
+					title={m.fix_title()}
+					answer={rooms.length > 0 ? fixAnswer : m.fix_answer_scale()}
+					alert={inDoubt ? m.fit_measure_doubt({ room: inDoubt }) : null}
+					bind:open={rows.fix}
+				>
+					{@render fixes()}
+				</Fold>
+				{#if canPrint || canShare}
+					<Fold
+						row
+						title={canPrint && canShare
+							? m.share_plan_title()
+							: canPrint
+								? m.share_plan_print()
+								: m.model_share()}
+						answer={canPrint && canShare
+							? m.share_plan_answer()
+							: canPrint
+								? m.share_plan_answer_print()
+								: m.model_share_lede()}
+						bind:open={rows.share}
+					>
+						<div class="row">
+							{#if printing.state === 'ready'}
+								<PrintFurnishing
+									listingId={data.listing.id}
+									signs={printing.signs}
+									unplaced={printing.unplaced}
+									unsaved={sync.failing}
+									saved={() => sync.unsent === 0 || sync.settled()}
+								/>
+							{/if}
+							{#if canShare}
+								<div class="needs">
+									<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above, with a query -->
+									<a class="button secondary" href={shareUrl}>{m.model_share()}</a>
+									{#if canPrint}<p class="muted small">{m.model_share_lede()}</p>{/if}
+								</div>
+							{/if}
+						</div>
+					</Fold>
 				{/if}
 			</div>
-			{#if rooms.length > 0}
-				{#if byMeasure}<p class="muted small">{m.fit_measured()}</p>{/if}
-				{#if inDoubt}<p class="check">{m.fit_measure_doubt({ room: inDoubt })}</p>{/if}
-				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above, with a hash -->
-				<a class="link tap" href={measureUrl}>
-					{inDoubt
-						? m.fit_measure_answer({ room: inDoubt })
-						: data.measures.length > 0
-							? m.fit_measure_change()
-							: m.fit_measure_go()}
-				</a>
-			{/if}
-			{#if rooms.length === 0}<p class="muted">{m.fit_later_rooms()}</p>{/if}
-			{#if rooms.length === 0 && data.ai && read.status === 'failed' && read.again}
-				<button type="button" class="link tap" onclick={askAgain}>
-					{m.fit_ai_again()}
-				</button>
-			{/if}
-			{#if read.status !== 'busy'}
-				<button
-					type="button"
-					class="link tap"
-					{@attach lands('rooms')}
-					onclick={() => correct('rooms')}
-				>
-					{rooms.length > 0 ? m.fit_rooms_correct() : m.fit_rooms_draw()}
-				</button>
+		{/if}
+	{/if}
+{/snippet}
+
+{#snippet needsRooms()}
+	<!-- Always here, so that a screen reader hears when AI is done. -->
+	<div role="status">
+		{#if rooms.length === 0}
+			<p>
+				{read.status === 'busy'
+					? m.fit_rooms_busy()
+					: read.status === 'failed' && data.ai
+						? m.fit_rooms_failed()
+						: read.status === 'done'
+							? m.fit_rooms_none()
+							: ''}
+				{m.fit_later_rooms()}
+			</p>
+		{/if}
+	</div>
+	{#if rooms.length === 0 && read.status !== 'busy'}
+		<div class="needs">
+			<button type="button" class="secondary" onclick={() => correct('rooms')}>
+				{m.fit_rooms_draw()}
+			</button>
+			{#if data.ai && read.status === 'failed' && read.again}
+				<button type="button" class="link tap" onclick={askAgain}>{m.fit_ai_again()}</button>
 			{/if}
 		</div>
-		{#if !in3d && !inPhoto}
-			<div class="rooms">
-				{#if drawn.length > 0}
+	{/if}
+{/snippet}
+
+{#snippet fixes()}
+	<div class="row">
+		<ul class="fixes">
+			{#if rooms.length > 0}
+				<li>
+					<h3>{m.fix_rooms()}</h3>
+					<p class="muted small">{data.rooms ? m.fit_rooms_yours() : m.fit_rooms_ai()}</p>
+					{#if !in3d && !inPhoto}
+						<label class="switch">
+							<input type="checkbox" bind:checked={showRooms} />
+							{m.fit_rooms_show()}
+						</label>
+					{/if}
+					<details class="rooms">
+						<summary>{m.fit_rooms_list()}</summary>
+						<ul>
+							{#each rooms as area, i (i)}
+								{@const done = measured[i] ? measuredText(measured[i]) : ''}
+								<li>
+									<span>{area.name}</span>
+									<span class="of-room">
+										{#if done}<span class="badge">{done}</span>{/if}
+										<span class="muted">{roomSize(area, i)}</span>
+									</span>
+								</li>
+							{/each}
+						</ul>
+					</details>
+					<button type="button" class="link tap" onclick={() => correct('rooms')}>
+						{m.fit_rooms_correct()}
+					</button>
+				</li>
+				<li>
+					<h3>{m.fix_measures()}</h3>
+					<p class="muted small">{byMeasure ? m.fit_measured() : m.fix_measures_none()}</p>
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above, with a query -->
+					<a class="tap" href={measureUrl}>
+						{inDoubt
+							? m.fit_measure_answer({ room: inDoubt })
+							: data.measures.length > 0
+								? m.fit_measure_change()
+								: m.fit_measure_go()}
+					</a>
+				</li>
+			{/if}
+			<li>
+				<h3>{m.fix_scale()}</h3>
+				<button type="button" class="link tap" onclick={changeScale}>
+					{m.fit_scale_change()}
+				</button>
+			</li>
+			<li>
+				<h3>{m.fix_drawn()}</h3>
+				{#if drawn.length > 0 && !in3d && !inPhoto}
 					<label class="switch">
 						<input type="checkbox" bind:checked={hideDrawn} />
 						{m.fit_drawn_hide()}
@@ -1357,238 +1422,115 @@
 					{/if}
 				</div>
 				{#if read.status !== 'busy' && !looking}
-					<button
-						type="button"
-						class="link tap"
-						{@attach lands('drawn')}
-						onclick={() => correct('drawn')}
-					>
+					<button type="button" class="link tap" onclick={() => correct('drawn')}>
 						{drawn.length > 0 ? m.fit_drawn_correct() : m.fit_drawn_mark()}
 					</button>
 				{/if}
-			</div>
-		{/if}
-		{#if !inPhoto && !painting}
+			</li>
+			{#if canShare}
+				{#if looks.choices.length > 0}
+					<li>
+						<h3>{m.fix_looks()}</h3>
+						<LooksState {looks} onstart={changeLooks} />
+					</li>
+				{/if}
+				<li>
+					<h3>{m.fix_north()}</h3>
+					<p class="muted small">
+						{homeSun.north?.by === 'member'
+							? m.sun_north_yours()
+							: homeSun.north?.by === 'drawing'
+								? m.sun_north_drawing()
+								: homeSun.north
+									? m.sun_north_balcony()
+									: m.fix_north_none()}
+					</p>
+					<button type="button" class="link tap" onclick={changeNorth}>
+						{m.sun_north_change()}
+					</button>
+				</li>
+			{/if}
+		</ul>
+		<p class="muted small">
+			{m.fit_note()}
+			{#if pieces.some(({ piece }) => hasBack(piece.name))}{m.fit_back()}{/if}
+		</p>
+		{#if canShare}
 			<p class="muted small">
-				{m.fit_note()}
-				{#if pieces.some(({ piece }) => hasBack(piece.name))}{m.fit_back()}{/if}
+				{m.fit_3d_note()}
+				{#if measured.some((side) => side.width || side.length)}{m.fit_3d_measured()}{/if}
+				{#if data.ceiling}{m.fit_3d_ceiling()}{/if}
+				{windows?.length ? m.fit_3d_windows() : m.fit_3d_no_windows()}
+				{wayIn.doors.length > 0 ? m.fit_3d_doors() : m.fit_3d_no_doors()}
 			</p>
 		{/if}
-		<button
-			type="button"
-			class="link tap"
-			hidden={painting || (folding && !unfolded)}
-			{@attach lands('scale')}
-			onclick={changeScale}
-		>
-			{m.fit_scale_change()}
-		</button>
-	{/if}
-	{@render furniture()}
-	{#if printing.state === 'ready' && !furnishing.open}
-		<section
-			class="furniture-part"
-			aria-labelledby="print-title"
-			hidden={draft !== null || painting || (folding && !unfolded)}
-		>
-			<h2 id="print-title">{m.print_section()}</h2>
-			<PrintFurnishing
-				listingId={data.listing.id}
-				signs={printing.signs}
-				unplaced={printing.unplaced}
-				unsaved={sync.failing}
-				saved={() => sync.unsent === 0 || sync.settled()}
-			/>
-		</section>
-	{/if}
-{/snippet}
-
-{#snippet scaleFirst()}
-	<p>{m.fit_scale_first()}</p>
-	<button type="button" class="link tap" onclick={toScale}>{m.fit_scale_go()}</button>
+	</div>
 {/snippet}
 
 {#snippet furniture()}
-	<!-- Not while the rooms are corrected: the drawing does not show furniture then. -->
-	<section
-		class="furniture-part"
-		aria-labelledby="furniture-title"
-		hidden={draft !== null || painting || furnishing.open || (folding && !unfolded)}
-	>
-		<h2 id="furniture-title" tabindex="-1" bind:this={furnitureTitle}>{m.furniture_title()}</h2>
-		<!-- The row and its button show it too; this is for those who listen. -->
-		<p class="visually-hidden" role="status">{comingSaved}</p>
-		{#if failedAt && formId !== editing}
-			<p class="error" role="alert">
-				{failedAt === 'gone' ? m.furniture_gone() : m.error_generic()}
-			</p>
-		{/if}
-		{#if data.furniture.length === 0}
-			<p>{m.furniture_empty()}</p>
-		{:else}
-			{#if hidden && !justAdded}{@render scaleFirst()}{/if}
-			{#if canAsk && wayIn.doors.length > 0 && pieces.length > 0 && !wayIn.checking}
-				<div class="check-all">
-					<button
-						type="button"
-						class="secondary"
-						aria-describedby="way-check-hint"
-						onclick={() => (wayIn.checking = true)}
-					>
-						{m.way_check()}
-					</button>
-					<p class="muted small" id="way-check-hint">{m.way_check_hint()}</p>
-				</div>
-			{/if}
-			<ul>
-				{#each data.furniture as piece (piece.id)}
-					{@const place = placeOf(piece.id)}
-					<li>
-						<div class="furniture">
-							<p>
-								<strong>{piece.name}</strong>
-								<span class="muted">{pieceSize(piece)}</span>
-								{#if piece.coming === false}
-									<span class="muted not-coming">{m.furniture_not_coming()}</span>
-								{/if}
-								{#if canAsk && wayIn.levels.has(piece.id)}
-									{@const level = wayIn.levels.get(piece.id)!}
-									<span class="gets-in" class:good={level === 'ok'} class:bad={level === 'no'}>
-										{m.way_row({ level: LEVEL[level]() })}
-									</span>
-								{/if}
-							</p>
-							<div class="buttons">
-								{#if canAsk && place}
-									<button
-										type="button"
-										class="link tap"
-										aria-label={wayIn.levels.has(piece.id)
-											? m.way_see_label({ name: piece.name })
-											: m.way_title({ name: piece.name })}
-										onclick={() => askAbout(piece.id)}
-									>
-										{wayIn.levels.has(piece.id) ? m.way_see() : m.way_show()}
-									</button>
-								{/if}
-								{#if !measuring && !missing}
-									<button
-										type="button"
-										class={place ? 'link tap' : 'secondary'}
-										aria-label={place
-											? m.fit_take_away_label({ name: piece.name })
-											: m.fit_place_label({ name: piece.name })}
-										onclick={() => (place ? takeAway(piece, place) : placeNew([piece.id]))}
-									>
-										{place ? m.fit_take_away() : m.fit_place()}
-									</button>
-								{/if}
+	<div class="row">
+		<ul>
+			{#each data.furniture as piece (piece.id)}
+				{@const place = placeOf(piece.id)}
+				<li>
+					<div class="furniture">
+						<p>
+							<strong>{piece.name}</strong>
+							<span class="muted">{pieceSize(piece)}</span>
+							{#if piece.coming === false}
+								<span class="muted not-coming">{m.furniture_not_coming()}</span>
+							{/if}
+							{#if canAsk && wayIn.levels.has(piece.id)}
+								{@const level = wayIn.levels.get(piece.id)!}
+								<span class="gets-in" class:good={level === 'ok'} class:bad={level === 'no'}>
+									{m.way_row({ level: LEVEL[level]() })}
+								</span>
+							{/if}
+						</p>
+						<div class="buttons">
+							{#if canAsk && place && wayIn.levels.has(piece.id)}
 								<button
 									type="button"
 									class="link tap"
-									id="change-{piece.id}"
-									aria-expanded={editing === piece.id}
-									aria-label={m.furniture_edit_label({ name: piece.name })}
-									onclick={() => (editing = editing === piece.id ? null : piece.id)}
+									aria-label={m.way_see_label({ name: piece.name })}
+									onclick={() => askAbout(piece.id)}
 								>
-									{m.furniture_edit()}
+									{m.way_see()}
 								</button>
-							</div>
+							{/if}
+							<button
+								type="button"
+								class={place ? 'link tap' : 'secondary'}
+								aria-label={place
+									? m.fit_take_away_label({ name: piece.name })
+									: m.fit_place_label({ name: piece.name })}
+								onclick={() => (place ? takeAway(piece, place) : placeNew([piece.id]))}
+							>
+								{place ? m.fit_take_away() : m.fit_place()}
+							</button>
 						</div>
-						{#if editing === piece.id}
-							<div class="edit" id="edit-{piece.id}">
-								<FurnitureForm
-									{piece}
-									{...problemsOf(piece.id)}
-									submit={save}
-									oncancel={() => closeEdit(piece.id)}
-								/>
-								{#if formId === piece.id && form && 'saveError' in form}
-									<p class="error" role="alert">{m.error_generic()}</p>
-								{/if}
-								<!-- Saved at once, so apart from the name and size above. -->
-								<form
-									method="POST"
-									action="?/coming"
-									use:enhance={kept({
-										reset: false,
-										navigate: false,
-										// A save moves the focus to the top of the page: back to the button.
-										after: (type) => {
-											if (failedAt === 'gone') return void dropGone();
-											if (type !== 'success') return;
-											void tick().then(() =>
-												document
-													.getElementById(`coming-change-${piece.id}`)
-													?.focus({ preventScroll: true })
-											);
-										}
-									})}
-								>
-									<input type="hidden" name="id" value={piece.id} />
-									<input
-										type="hidden"
-										name="coming"
-										value={piece.coming === false ? 'yes' : 'no'}
-									/>
-									<p class="muted small" id="coming-{piece.id}">{m.furniture_coming_hint()}</p>
-									<button
-										type="submit"
-										class="secondary"
-										id="coming-change-{piece.id}"
-										aria-describedby="coming-{piece.id}"
-									>
-										{piece.coming === false ? m.furniture_coming_yes() : m.furniture_coming_no()}
-									</button>
-									{#if formId === piece.id && failedAt === 'coming'}
-										<p class="error" role="alert">{m.error_generic()}</p>
-									{/if}
-								</form>
-								<form
-									method="POST"
-									action="?/remove"
-									use:enhance={confirmed(
-										() => m.furniture_remove_confirm({ name: piece.name }),
-										kept({
-											navigate: false,
-											after: (type) => {
-												if (type !== 'success') return;
-												void tick().then(() => furnitureTitle?.focus({ preventScroll: true }));
-											}
-										})
-									)}
-								>
-									<input type="hidden" name="id" value={piece.id} />
-									<button type="submit" class="danger">{m.furniture_remove()}</button>
-									{#if formId === piece.id && failedAt === 'remove'}
-										<p class="error" role="alert">{m.error_generic()}</p>
-									{/if}
-								</form>
-							</div>
-						{/if}
-					</li>
-				{/each}
-			</ul>
+					</div>
+				</li>
+			{/each}
+		</ul>
+		{#if canAsk && wayIn.doors.length > 0 && pieces.length > 0 && !wayIn.checking}
+			<div class="check-all">
+				<button
+					type="button"
+					class="secondary"
+					aria-describedby="way-check-hint"
+					onclick={() => (wayIn.checking = true)}
+				>
+					{m.way_check()}
+				</button>
+				<p class="muted small" id="way-check-hint">{m.way_check_hint()}</p>
+			</div>
 		{/if}
-
-		<h3 tabindex="-1" bind:this={addTitle}>{m.furniture_add_title()}</h3>
-		{#if form && 'added' in form && form.added}
-			<p class="success" role="status">
-				{form.added.ids.length > 1
-					? m.furniture_added_many({ count: form.added.ids.length, name: form.added.name })
-					: m.furniture_added({ name: form.added.name })}
-			</p>
-			{#if hidden}{@render scaleFirst()}{/if}
-		{/if}
-		{#if formId === 'new' && form && 'saveError' in form}
-			<p class="error" role="alert">
-				{form.saveError === 'full' ? m.furniture_full() : m.error_generic()}
-			</p>
-		{/if}
-		{#key form && 'added' in form ? form.added : null}
-			<FurnitureForm {...problemsOf('new')} submit={add} />
-		{/key}
-	</section>
+		<p>
+			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above, with a query -->
+			<a class="tap" href={furnitureUrl}>{m.furniture_change()}</a>
+		</p>
+	</div>
 {/snippet}
 
 <section class="card" aria-labelledby="work-title" bind:this={card}>
@@ -1623,7 +1565,6 @@
 		still={inPhoto}
 		slim={painting || furnishing.open}
 		near={furnishing.open ? rooms[furnishing.room] : null}
-		compact={furnishing.open}
 		{more}
 		way={showsWay ? wayIn.drawn : null}
 		{head}
@@ -1699,26 +1640,6 @@
 		bottom: calc(var(--dock) + 4.25rem);
 	}
 
-	.named {
-		flex: 1 1 7rem;
-		overflow-wrap: anywhere;
-	}
-
-	/* The three buttons need a row of their own. */
-	@media (max-width: 30rem) {
-		.named {
-			flex-basis: 100%;
-		}
-	}
-
-	.from {
-		max-width: 20rem;
-	}
-
-	.share {
-		justify-self: start;
-	}
-
 	.building {
 		display: grid;
 		place-content: center;
@@ -1756,10 +1677,93 @@
 		gap: 0.5rem;
 	}
 
-	.rooms,
-	.furnishing {
+	.chosen,
+	.first,
+	.needs {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.6rem;
+		overflow-wrap: anywhere;
+	}
+
+	/* The piece has a frame of its own, as what is chosen on the picture has. */
+	.chosen {
+		padding: 0.75rem;
+		border: 1px solid var(--color-keyline);
+		border-radius: var(--radius);
+	}
+
+	.chosen .buttons {
 		gap: 0.5rem;
+	}
+
+	.chosen .buttons button {
+		flex: 1 1 auto;
+		padding-inline: 0.5rem;
+	}
+
+	.first > :is(button, a) {
+		text-align: center;
+	}
+
+	.needs > :is(button, .button) {
+		justify-self: start;
+	}
+
+	/* The page's rows run from edge to edge of the card, as on the home's own page. */
+	.rows {
+		margin: 0.25rem -1rem -1rem;
+	}
+
+	.rows :global(.part) {
+		padding: 0;
+		border-top: 1px solid var(--color-border);
+	}
+
+	/* Nothing sticks out of the row, which would cut it off while it opens. */
+	.rows :global(.part > :is(summary, .detail)) {
+		margin: 0;
+	}
+
+	.rows :global(.part > .detail) {
+		padding: 0.75rem 1rem;
+	}
+
+	@media (min-width: 64rem) {
+		.rows {
+			margin: 0.25rem 0 0;
+			border: 1px solid var(--color-border);
+			border-radius: var(--radius);
+		}
+
+		.rows :global(.part:first-child) {
+			border-top: 0;
+		}
+	}
+
+	.row {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.75rem;
+	}
+
+	/* One thing to correct: its name, where it comes from, and the way to change it. */
+	.fixes > li {
+		display: grid;
+		justify-items: start;
+		gap: 0.25rem;
+	}
+
+	.fixes > li:first-child {
+		padding-top: 0;
+	}
+
+	.fixes h3 {
+		font-size: 1rem;
+	}
+
+	.fixes details {
+		justify-self: stretch;
 	}
 
 	.switch {
@@ -1780,7 +1784,8 @@
 		padding-block: 0.7rem;
 	}
 
-	.rooms .link.tap {
+	.row :is(a, button).tap,
+	.needs .link.tap {
 		margin-block: 0;
 	}
 
@@ -1800,21 +1805,6 @@
 		align-items: center;
 		justify-content: flex-end;
 		gap: 0 0.6rem;
-	}
-
-	/* A part of the same card: the furniture is put on the drawing above, or beside it. */
-	.furniture-part {
-		display: grid;
-		gap: 0.75rem;
-		margin-top: 0.75rem;
-		padding-top: 1.25rem;
-		border-top: 1px dashed var(--color-keyline);
-	}
-
-	.rooms[hidden],
-	.link[hidden],
-	.furniture-part[hidden] {
-		display: none;
 	}
 
 	ul {
@@ -1866,11 +1856,5 @@
 		display: grid;
 		justify-items: start;
 		gap: 0.35rem;
-	}
-
-	.edit {
-		display: grid;
-		gap: 0.75rem;
-		margin-top: 0.5rem;
 	}
 </style>

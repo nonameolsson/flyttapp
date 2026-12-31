@@ -10,7 +10,10 @@
 	import { facingLabel, monthLabel } from '#lib/surroundings/labels.ts';
 	import type { HomeSun } from './home-sun.svelte.ts';
 
-	/** Under the home in 3D: when the sun reaches each room, and where north is (spec 7.21). */
+	/**
+	 * The row under the home in 3D that has the sun on while it is open (spec 7.21): when it
+	 * reaches each room, and where north is.
+	 */
 	let {
 		sun,
 		rooms,
@@ -59,7 +62,7 @@
 	});
 	const closed = $derived(sun.rooms.filter(({ open }) => !open).map(({ room }) => rooms[room]));
 
-	function turn() {
+	export function turn() {
 		failed = false;
 		sun.turning = (Math.round((sun.north?.at ?? 0) / 5) * 5) % 360;
 		void tick().then(() => arrow?.focus({ preventScroll: true }));
@@ -88,10 +91,6 @@
 {/snippet}
 
 <div class="sun">
-	<label class="switch">
-		<input type="checkbox" bind:checked={sun.on} />
-		{m.sun_show()}
-	</label>
 	{#if sun.on}
 		{#if setting && onscale}
 			<p>{m.sun_north_scale()}</p>
@@ -265,30 +264,7 @@
 		margin: 0;
 	}
 
-	.sun {
-		padding-block: 0.25rem;
-		border-block: 1px dashed var(--color-keyline);
-	}
-
-	.sun > :last-child:not(.switch) {
-		margin-bottom: 0.5rem;
-	}
-
 	h3 {
-		margin: 0;
-	}
-
-	.switch {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		min-height: 2.75rem;
-	}
-
-	.switch input {
-		flex: none;
-		width: 1.15em;
-		height: 1.15em;
 		margin: 0;
 	}
 
