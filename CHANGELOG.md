@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-31 — Added — Jämför två planlösningar med era möbler
+
+Se två bostäders ritningar i samma skala, med era möbler där ni har ställt dem.
+
+Välj bostäderna på På gång, tryck på Jämför och sedan på Jämför planlösningarna. Knappen finns när minst två av dem har en ritning med rum och skala. Under ritningarna står rummen bredvid varandra med bredd, längd och yta, hur mycket golv som blir kvar och vilka möbler som saknar plats. Möblerna flyttar ni på varje bostads egen sida. Alla mått är ungefärliga.
+
+Spec: 7.21, 7.3. Page: /ongoing.
+
 ## 2026-12-31 — Improved — Visningen i fyra steg
 
 Checklistan för visningen har nu fyra korta steg: titta, fråga, mät och betygsätt.

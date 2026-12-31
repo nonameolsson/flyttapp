@@ -183,6 +183,14 @@
 	</section>
 {/if}
 
+{#if data.plansAvailable}
+	<p class="plans">
+		<a class="button secondary" href="{resolve('/(app)/compare/plans')}?ids={data.ids}">
+			{m.compare_plans_open()}
+		</a>
+	</p>
+{/if}
+
 {#if data.columns.length > 0}
 	<p class="muted small best-hint">{m.compare_intro()}</p>
 
@@ -354,6 +362,10 @@
 
 	.differences form p:empty {
 		display: none;
+	}
+
+	.plans {
+		margin: 0 0 1rem;
 	}
 
 	.best-hint {

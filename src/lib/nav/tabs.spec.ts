@@ -20,6 +20,7 @@ describe('tabOf', () => {
 		expect(tabOf('/(app)/search/places')).toBe('us');
 		expect(tabOf('/(app)/search/queues')).toBe('us');
 		expect(tabOf('/(app)/compare')).toBe('ongoing');
+		expect(tabOf('/(app)/compare/plans')).toBe('ongoing');
 		expect(tabOf('/(app)/listings/new')).toBe('find');
 		expect(tabOf('/(app)/admin/log')).toBe('us');
 	});

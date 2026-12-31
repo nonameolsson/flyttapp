@@ -48,6 +48,8 @@ export type TopBarData = {
 	area?: { name: string } | null;
 	landlord?: { name: string };
 	columns?: { id: string }[];
+	/** The same homes as they stand in the address, on the page with their floor plans. */
+	ids?: string;
 	/** The homes picked for a new shared list. */
 	homes?: { id: string }[];
 	/** The address opens one moving box in the page. */
@@ -102,6 +104,10 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 	'/(app)/compare': ({ columns = [] }) => ({
 		title: m.compare_title(),
 		back: { href: compareBackHref(columns), label: m.compare_back() }
+	}),
+	'/(app)/compare/plans': ({ ids = '' }) => ({
+		title: m.compare_plans_title(),
+		back: { href: `${resolve('/(app)/compare')}?ids=${ids}`, label: m.compare_title() }
 	}),
 	'/(app)/shortlists': ({ homes = [] }) => ({
 		title: m.shortlist_title(),
