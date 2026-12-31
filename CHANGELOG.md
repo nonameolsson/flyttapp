@@ -11,6 +11,13 @@ Sidan för en bostad visar nu nästa steg för just det läge ni är i, och hög
 När ni har ansökt ligger nästa steg i rutan Nu: klistra in svaret, förbered visningen, betygsätt eller svara på erbjudandet. Raderna är Bostaden, Läget, Kostnaden, Kontrakt och trygghet, Er ansökan och Visningen. En röd rad visas bara när något är värt att titta på, till exempel en järnväg nära. Allt som fanns förut finns kvar inne i raderna. Dela, Dölj och länken till annonsen ligger under Mer.
 
 Spec: 7.2. Page: /.
+## 2026-12-31 — Added — Dela hemmet i 3D
+
+Skicka en länk så att familj och vänner kan gå runt i hemmet i 3D, utan konto.
+
+Välj "Dela 3D-vyn" när ni ser hemmet i 3D. Skriv gärna en hälsning, så att mottagaren vet vem länken är från. Ni ser först vad mottagaren får se: rummen, färgerna och era möbler, med namn och ungefärliga mått. Adress, hyra, anteckningar och foton visas aldrig. Länken visar hemmet som det är just nu, slutar gälla efter så många dagar som ni väljer och kan återkallas när som helst.
+
+Spec: 7.21. Page: /.
 
 ## 2026-12-31 — Added — Se i listan om möblerna ser ut att få plats
 
