@@ -13,7 +13,12 @@
 	 * gets a page with only this home, which needs no account, or the original ad.
 	 */
 	type Props = {
-		listing: Parameters<typeof shareText>[0] & Parameters<typeof shareableAd>[0] & { id: string };
+		listing: Parameters<typeof shareText>[0] &
+			Parameters<typeof shareableAd>[0] & {
+				id: string;
+				description: string | null;
+				created_by: string | null;
+			};
 		/** The other member of the household, when there is one. */
 		otherMember: string | null;
 		timeZone: string;
@@ -45,6 +50,13 @@
 				: m.share_to_others_hint({ source: sourceText(ad.source) })
 	);
 
+	/** A text the household put in itself stays off the page (shared_shortlist()). */
+	let textLeftOut = $derived(
+		Boolean(listing.description) &&
+			(listing.created_by !== null ||
+				listing.sources.some(({ source }) => source === 'manual' || source === 'facebook'))
+	);
+
 	/** The choices open under the finger: the second half of a double tap picks none. */
 	const SAME_TAP_MS = 400;
 	let openedAt = 0;
@@ -55,6 +67,9 @@
 		open = !open;
 		if (!open) return;
 		openedAt = performance.now();
+		// The other member may have turned the link off since: it is asked for again.
+		pageUrl = '';
+		pageState = 'idle';
 		// Dela often stands at the screen's lower edge, with the choices below it.
 		await tick();
 		choices?.scrollIntoView({ block: 'nearest' });
@@ -218,8 +233,21 @@
 						? m.share_page_failed()
 						: ''}
 			</span>
-			<span id="{id}-page" class="muted small">{m.share_page_hint({ days: HOME_LINK_DAYS })}</span>
-			<a class="small share-manage" href={resolve('/(app)/shortlists')}>{m.share_page_manage()}</a>
+			<span id="{id}-page" class="muted small">
+				{m.share_page_hint({ days: HOME_LINK_DAYS })}
+				{textLeftOut ? m.share_page_no_text() : ''}
+			</span>
+			<!-- A form, as a page opened after waiting for the link would be stopped as a pop-up. -->
+			<form
+				method="POST"
+				action={resolve('/(app)/listings/[id]/share', { id: listing.id })}
+				target="_blank"
+			>
+				<button type="submit" name="see" value="1" class="link small">{m.share_page_see()}</button>
+			</form>
+			<a class="small share-manage" href="{resolve('/(app)/shortlists')}?home={listing.id}">
+				{m.share_page_manage()}
+			</a>
 		</li>
 		{#if ad}
 			<li>
@@ -342,7 +370,7 @@
 		margin: 0;
 	}
 
-	.share-choices li button {
+	.share-choices li > button {
 		width: 100%;
 		min-width: 0;
 		min-height: 2.75rem;
@@ -351,6 +379,14 @@
 
 	.share-choices li span:empty {
 		display: none;
+	}
+
+	.share-choices form {
+		margin: 0;
+	}
+
+	.share-choices form button {
+		min-height: 2.75rem;
 	}
 
 	.share-manage {

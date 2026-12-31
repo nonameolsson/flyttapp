@@ -1,10 +1,13 @@
-import { error, json } from '@sveltejs/kit';
+import { error, json, redirect } from '@sveltejs/kit';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { HOME_LINK_DAYS, homeLinkName } from '#lib/shortlist.ts';
 import type { RequestHandler } from './$types';
 
-/** The link to a page with only this home, for someone without an account (spec 7.3). */
-export const POST: RequestHandler = async ({ locals, params, url }) => {
+/**
+ * The link to a page with only this home, for someone without an account (spec
+ * 7.3). Sent as a form ("See the page"), it opens the page.
+ */
+export const POST: RequestHandler = async ({ locals, params, request, url }) => {
 	const language = getLocale();
 	const { data: listing, error: loadError } = await locals.supabase
 		.from('listing')
@@ -28,5 +31,8 @@ export const POST: RequestHandler = async ({ locals, params, url }) => {
 		console.error('Sharing a home failed', shareError.code, shareError.message);
 		error(500, 'The link could not be made');
 	}
-	return json({ url: new URL(`/homes/${token}`, url.origin).href });
+	const page = new URL(`/homes/${token}`, url.origin).href;
+	if (request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded'))
+		redirect(303, page);
+	return json({ url: page });
 };

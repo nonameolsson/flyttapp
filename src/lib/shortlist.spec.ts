@@ -4,6 +4,7 @@ import {
 	buildShortlist,
 	homeLinkName,
 	isLinkPreview,
+	parseGreeting,
 	parseShortlistForm,
 	previewHome,
 	shortlistHome
@@ -39,6 +40,16 @@ describe('parseShortlistForm', () => {
 			ok: false,
 			problem
 		});
+	});
+});
+
+describe('parseGreeting', () => {
+	it('is trimmed, may be empty and may not be too long', () => {
+		expect(parseGreeting(form({ greeting: ' Hej!\r\nVad tycker du? ' }))).toBe(
+			'Hej!\nVad tycker du?'
+		);
+		expect(parseGreeting(form({ greeting: ' ' }))).toBe('');
+		expect(parseGreeting(form({ greeting: 'a'.repeat(1001) }))).toBeNull();
 	});
 });
 
@@ -113,6 +124,39 @@ describe('the page of one home', () => {
 
 	it('leaves out a last day that has passed in Sweden', () => {
 		expect(factsOn('2027-01-10T23:30:00Z')).not.toContain('Sista ansökningsdag');
+	});
+
+	const page = (change: Partial<SharedShortlistHome>, language: 'sv' | 'en' = 'sv') =>
+		buildShortlist({
+			name: 'Provgatan 1',
+			greeting: null,
+			language,
+			expires_at: '2027-01-10T12:00:00Z',
+			homes: [{ ...home, whole, ...change }]
+		});
+
+	it('previews the home in a chat, and says when it is gone', () => {
+		expect(page({}).summary.replace(/\u00a0/g, ' ')).toBe(
+			'Lägenhet, Exempelstad · 2,5 rum · 55 m² · 7 500 kr/mån'
+		);
+		expect(page({ gone: true }).summary).toMatch(/^Inte längre kvar · /);
+	});
+
+	it('asks nobody to apply for a home that is gone', () => {
+		const gone = page({ gone: true });
+		expect(gone.lead).toContain('borttagen');
+		expect(gone.homes[0].whole?.facts.map((fact) => fact.label)).not.toContain(
+			'Sista ansökningsdag'
+		);
+	});
+
+	it('says when the ad is in another language than the page', () => {
+		expect(page({}, 'sv').homes[0].whole?.descriptionNote).toContain('engelska');
+		expect(page({}, 'en').homes[0].whole?.descriptionNote).toBeNull();
+	});
+
+	it('gives the rent its currency', () => {
+		expect(shortlistHome(home, 'en').boxes[0].value).toBe('SEK 7,500');
 	});
 
 	it('is there only for a home shared on its own', () => {

@@ -5,7 +5,14 @@ import { parsePickedIds } from '#lib/listings/compare.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { formatShortDate, listingName } from '#lib/listings/labels.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { parseShortlistForm, previewHome, SHORTLIST_DAYS, shortlistHome } from '#lib/shortlist.ts';
+import { linkState } from '#lib/finance/finance.ts';
+import {
+	parseGreeting,
+	parseShortlistForm,
+	previewHome,
+	SHORTLIST_DAYS,
+	shortlistHome
+} from '#lib/shortlist.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Making a shared list from the homes picked in Saved, and the lists made (spec 7.3). */
@@ -22,7 +29,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			: Promise.resolve({ data: [], error: null }),
 		locals.supabase
 			.from('shortlist')
-			.select('id, token, name, language, whole_home, created_at, expires_at, revoked_at')
+			.select('id, token, name, greeting, language, whole_home, created_at, expires_at, revoked_at')
 			.order('created_at', { ascending: false }),
 		locals.supabase
 			.from('shortlist_listing')
@@ -45,6 +52,22 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	);
 	if (views.some((view) => view.error)) error(500, 'Shared lists could not be loaded');
 
+	const withHomes = lists.data.map((list, i) => ({
+		...list,
+		views: { count: views[i]?.count ?? 0, last: views[i]?.data?.[0]?.viewed_at ?? null },
+		listingIds: entries.data
+			.filter((entry) => entry.shortlist_id === list.id)
+			.map((entry) => entry.listing_id)
+	}));
+	// Came from a home's own page: its link that works, first of them all.
+	const home = parsePickedIds(url.searchParams.get('home'))[0] ?? null;
+	const homeLink = withHomes.find(
+		(list) =>
+			home && list.whole_home && list.listingIds.includes(home) && linkState(list) === 'active'
+	);
+
+	if (homeLink) withHomes.sort((a, b) => Number(b === homeLink) - Number(a === homeLink));
+
 	return {
 		/** The picked homes the household still has, in the order picked. */
 		homes: ids.flatMap((id) =>
@@ -52,20 +75,18 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 				.filter((home) => home.id === id)
 				.map((home) => ({ id, ...shortlistHome(previewHome(home), getLocale()) }))
 		),
-		lists: lists.data.map((list, i) => ({
+		lists: withHomes.map((list) => ({
 			...list,
 			url: new URL(`/homes/${list.token}`, url.origin).href,
-			listingIds: entries.data
-				.filter((entry) => entry.shortlist_id === list.id)
-				.map((entry) => entry.listing_id),
 			names: entries.data.flatMap((entry) =>
 				entry.shortlist_id === list.id && entry.listing
 					? [listingName({ ...entry.listing, title: null })]
 					: []
-			),
-			views: { count: views[i]?.count ?? 0, last: views[i]?.data?.[0]?.viewed_at ?? null }
+			)
 		})),
 		created: url.searchParams.get('new'),
+		home,
+		homeLink: homeLink?.id ?? null,
 		language: getLocale(),
 		days: SHORTLIST_DAYS,
 		defaultName: m.shortlist_default_name({
@@ -98,6 +119,26 @@ export const actions: Actions = {
 		}
 		// A reload must not make a second list.
 		redirect(303, `${resolve('/(app)/shortlists')}?new=${id}`);
+	},
+
+	/** The greeting on one home's page, written once the link is there. */
+	greet: async ({ request, locals }) => {
+		const form = await request.formData();
+		const id = formText(form, 'id');
+		const greeting = parseGreeting(form);
+		if (greeting === null) return fail(400, { greetError: id, tooLong: true });
+		const { data, error: greetError } = await locals.supabase
+			.from('shortlist')
+			.update({ greeting: greeting || null })
+			.eq('id', id)
+			.eq('whole_home', true)
+			.is('revoked_at', null)
+			.select('id');
+		if (greetError || data.length === 0) {
+			if (greetError) console.error('Saving a greeting failed', greetError.code);
+			return fail(greetError ? 500 : 400, { greetError: id, tooLong: false });
+		}
+		return { greeted: id, empty: !greeting };
 	},
 
 	revoke: async ({ request, locals }) => {

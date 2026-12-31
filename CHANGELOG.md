@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Skicka en länk till en bostad, så kan den som får den läsa om bostaden utan att ha ett konto.
 
-Öppna Mer på bostadens sida, tryck på Dela och välj Länk för andra. Sidan visar bilder och uppgifter från annonsen, men aldrig era poäng, anteckningar, betyg eller er ekonomi. Länken gäller i 30 dagar, och ni kan stänga av den tidigare under Delade listor.
+Öppna Mer på bostadens sida, tryck på Dela och välj Länk för andra. Sidan visar bilder och uppgifter från annonsen, men aldrig era poäng, anteckningar, betyg eller er ekonomi. Med Se sidan ser du den innan du skickar länken. Länken gäller i 30 dagar. Under Delade länkar kan ni skriva en hälsning som visas överst på sidan, se när den har öppnats och stänga av länken.
 
 Spec: 7.3.
 

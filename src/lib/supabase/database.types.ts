@@ -2028,7 +2028,7 @@ export type Database = {
 					whole_home: boolean;
 				};
 				Insert: never;
-				Update: { revoked_at: string };
+				Update: { revoked_at?: string; greeting?: string | null };
 				Relationships: [];
 			};
 			shortlist_listing: {

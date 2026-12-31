@@ -103,6 +103,25 @@ select test.assert(
 	position('Hemlig' in public.shared_shortlist(:'pasted', false)::text) = 0,
 	'nor when the member who pasted it has deleted their account');
 
+-- A greeting is added after the link is made, by the household only.
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000bb3"}', false);
+set role authenticated;
+update public.shortlist set greeting = 'Inte er' where token = :'token';
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000bb2"}', false);
+set role authenticated;
+select test.assert(
+	(select greeting is null from public.shortlist where token = :'token'),
+	'another household cannot write the greeting');
+update public.shortlist set greeting = 'Vad tycker du?' where token = :'token';
+select test.assert_raises(
+	$$update public.shortlist set whole_home = false$$,
+	'permission denied', 'nothing else about a link can be changed');
+reset role;
+select test.assert(
+	public.shared_shortlist(:'token', false) ->> 'greeting' = 'Vad tycker du?',
+	'the page shows the greeting');
+
 -- A revoked link is not used again.
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000bb1"}', false);
 set role authenticated;
@@ -111,4 +130,9 @@ select test.assert(public.shared_shortlist(:'token') is null, 'a revoked link sh
 select test.assert(
 	public.share_home('00000000-0000-0000-0000-00000000bb11', 'Delgatan 1', 'sv', 30) <> :'token',
 	'and sharing again makes a new one');
+update public.shortlist set revoked_at = null, greeting = 'Igen' where token = :'token';
+select test.assert(
+	(select revoked_at is not null and greeting = 'Vad tycker du?'
+		from public.shortlist where token = :'token'),
+	'a revoked link is neither turned on again nor changed');
 reset role;

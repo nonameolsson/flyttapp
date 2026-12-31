@@ -11,6 +11,21 @@ alter table public.shortlist add column whole_home boolean not null default fals
 comment on column public.shortlist.whole_home is
 	'The page of one home, with all the ad''s photos, facts and text (share_home()).';
 
+-- The sender can add a greeting after the link is sent, or change it.
+grant update (greeting) on public.shortlist to authenticated;
+
+-- Beside "Members can revoke shortlists", which asks for a revoked row.
+create policy "Members can write a working link's greeting"
+	on public.shortlist for update to authenticated
+	using (
+		household_id = (select private.current_household_id())
+		and revoked_at is null
+	)
+	with check (
+		household_id = (select private.current_household_id())
+		and revoked_at is null
+	);
+
 -- The link to one home's page. The home's link that still works is used again
 -- and lasts p_days from now, so that sharing twice does not leave two links to
 create function public.share_home(
