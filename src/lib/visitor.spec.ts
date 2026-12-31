@@ -8,8 +8,10 @@ import {
 	rentProblem,
 	VISITOR_DEFAULTS,
 	visitorRent,
+	weightFields,
 	wishesText
 } from './visitor';
+import { parseWeightOverrides } from './wishes/describe';
 
 const form = (fields: Record<string, string>) => {
 	const data = new FormData();
@@ -51,10 +53,11 @@ describe('rentProblem', () => {
 
 describe('isUntouched', () => {
 	it('is the sentence as the page wrote it', () => {
-		const wishes = { town: '', townId: null, ...VISITOR_DEFAULTS };
+		const wishes = { town: '', townId: null, ...VISITOR_DEFAULTS, weights: EVEN_WEIGHTS };
 		expect(isUntouched(wishes)).toBe(true);
 		expect(isUntouched({ ...wishes, town: 'Lund' })).toBe(false);
 		expect(isUntouched({ ...wishes, roomsMin: 3 })).toBe(false);
+		expect(isUntouched({ ...wishes, weights: { ...EVEN_WEIGHTS, price: 6 } })).toBe(false);
 	});
 });
 
@@ -62,7 +65,7 @@ describe('parseVisitorForm', () => {
 	it('reads the sentence', () => {
 		expect(parseVisitorForm(form(filled))).toEqual({
 			ok: true,
-			value: { town: 'Malmö', townId: 7, roomsMin: 3, rentMax: 9500 }
+			value: { town: 'Malmö', townId: 7, roomsMin: 3, rentMax: 9500, weights: EVEN_WEIGHTS }
 		});
 	});
 
@@ -70,8 +73,21 @@ describe('parseVisitorForm', () => {
 		const parsed = parseVisitorForm(form({ ...filled, name: '', rooms_min: '2,5' }));
 		expect(parsed).toEqual({
 			ok: true,
-			value: { town: '', townId: null, roomsMin: VISITOR_DEFAULTS.roomsMin, rentMax: 9500 }
+			value: {
+				town: '',
+				townId: null,
+				roomsMin: VISITOR_DEFAULTS.roomsMin,
+				rentMax: 9500,
+				weights: EVEN_WEIGHTS
+			}
 		});
+	});
+
+	it('reads the sliders, and leaves a wrong one where it stood', () => {
+		const parsed = parseVisitorForm(
+			form({ ...filled, weight_price: '9', weight_size: '0', weight_outdoor: '11' })
+		);
+		expect(parsed.ok && parsed.value.weights).toEqual({ ...EVEN_WEIGHTS, price: 9, size: 0 });
 	});
 
 	it('stops at a wrong rent', () => {
@@ -79,9 +95,32 @@ describe('parseVisitorForm', () => {
 	});
 });
 
+describe('weightFields', () => {
+	it('are fields the wizard saves', () => {
+		const form = new FormData();
+		for (const [name, value] of weightFields({ ...EVEN_WEIGHTS, outdoor: 10, price: 0 })) {
+			form.set(name, value);
+		}
+		expect(parseWeightOverrides(form)).toEqual({
+			weight_price: 0,
+			weight_size: 5,
+			weight_condition: 5,
+			weight_outdoor: 10,
+			weight_distance: 5,
+			weight_freshness: 5
+		});
+	});
+});
+
 describe('the cookie', () => {
 	it('gives back what was filled in', () => {
-		const wishes = { town: 'Skanör & Falsterbo', townId: null, roomsMin: 1, rentMax: 8000 };
+		const wishes = {
+			town: 'Skanör & Falsterbo',
+			townId: null,
+			roomsMin: 1,
+			rentMax: 8000,
+			weights: { ...EVEN_WEIGHTS, outdoor: 10, freshness: 0 }
+		};
 		expect(parseWishesText(wishesText(wishes))).toEqual(wishes);
 	});
 

@@ -43,8 +43,9 @@ export function arrive(
 					onarrive?.();
 				}
 			},
-			// When its upper edge is a little way up the screen, however tall it is.
-			{ rootMargin: '0px 0px -18% 0px' }
+			// As soon as its upper edge is on the screen, so that nobody scrolls past empty
+			// paper. What is already above it (a jump, or Back) counts as seen too.
+			{ rootMargin: '1000000px 0px -4% 0px' }
 		);
 		for (const element of waiting) observer.observe(element);
 		return () => observer.disconnect();

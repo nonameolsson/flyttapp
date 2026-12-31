@@ -35,6 +35,7 @@ import {
 import { loadLandlords } from '#lib/server/landlords.ts';
 import { forgetVisitorWishes, visitorWishes } from '#lib/server/visitor-wishes.ts';
 import { parseTownId, townFromRow } from '#lib/towns.ts';
+import { isEven, weightFields } from '#lib/visitor.ts';
 import { parseWeightOverrides } from '#lib/wishes/describe.ts';
 import type { Cookies } from '@sveltejs/kit';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
@@ -138,7 +139,9 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 			town: wishes.town,
 			picked: wishedTown && wishedTown.name === wishes.town ? townFromRow(wishedTown) : null,
 			roomsMin: wishes.roomsMin,
-			rentMax: wishes.rentMax
+			rentMax: wishes.rentMax,
+			// The page's sliders, only when somebody has moved one.
+			weights: isEven(wishes.weights) ? [] : weightFields(wishes.weights)
 		},
 		steps,
 		step,

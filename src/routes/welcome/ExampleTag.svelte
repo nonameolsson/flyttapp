@@ -29,7 +29,8 @@
 				<span class="stamp" in:land>{m.listing_hidden_over_budget()}</span>
 			{:else}
 				{#if result.overBudget}<span class="stamp" in:land>{m.listing_over_budget()}</span>{/if}
-				{#if result.score >= STRONG}
+				<!-- One verdict: "good match" beside "over budget" would take it back. -->
+				{#if result.score >= STRONG && !result.overBudget}
 					<span class="stamp good" in:land>{m.listing_strong_match()}</span>
 				{/if}
 				{#if home.daysOld === 0}<span class="stamp new">{m.listing_new()}</span>{/if}
