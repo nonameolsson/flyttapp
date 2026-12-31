@@ -11,6 +11,13 @@ Sidan för en bostad visar nu nästa steg för just det läge ni är i, och hög
 När ni har ansökt ligger nästa steg i rutan Nu: klistra in svaret, förbered visningen, betygsätt eller svara på erbjudandet. Raderna är Bostaden, Läget, Kostnaden, Kontrakt och trygghet, Er ansökan och Visningen. En röd rad visas bara när något är värt att titta på, till exempel en järnväg nära. Allt som fanns förut finns kvar inne i raderna. Dela, Dölj och länken till annonsen ligger under Mer.
 
 Spec: 7.2. Page: /.
+## 2026-12-31 — Added — Skriv ut möbleringen till flyttdagen
+
+Skriv ut ritningen med era möbler, så ser alla som bär var allt ska stå.
+
+Varje möbel har ett nummer på ritningen, och samma nummer i en lista per rum med en ruta att kryssa i. Möbler som inte är placerade står sist. Ni kan också skriva ut en skylt till varje dörr, som visar var i rummet möblerna ska stå. Knapparna finns sist på sidan Passar våra möbler? och i flyttplanen, som får en egen uppgift en vecka före flytten.
+
+Spec: 7.21, 7.19. Page: /.
 
 ## 2026-12-31 — Added — Dela hemmet i 3D
 

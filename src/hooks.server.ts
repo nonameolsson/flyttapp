@@ -6,6 +6,7 @@ import { getTextDirection } from '#lib/paraglide/runtime.js';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { isPublicPath } from '#lib/auth.ts';
 import { startupLinks } from '#lib/install/startup-images.ts';
+import { PRINT_COOKIE, printCookie } from '#lib/plan-print.ts';
 import { rememberReturnPath } from '#lib/server/return-path.ts';
 import { createUserClient } from '#lib/server/supabase.ts';
 import { SHELL_COLORS, THEME_COOKIE, themeOrDefault } from '#lib/theme/theme.ts';
@@ -47,6 +48,22 @@ const handleSupabase: Handle = async ({ event, resolve }) => {
 
 const handleAuthGuard: Handle = async ({ event, resolve }) => {
 	if (!event.locals.user && !isPublicPath(event.url.pathname)) {
+		// A download would save the sign-in page as the file: the page is told instead.
+		if (event.route.id === '/(app)/listings/[id]/furniture/print.pdf') {
+			const said = printCookie(event.url.searchParams.get('ask'), 'signed_out');
+			return new Response(null, {
+				status: 401,
+				headers: said
+					? {
+							'set-cookie': event.cookies.serialize(PRINT_COOKIE, said, {
+								path: '/',
+								httpOnly: false,
+								maxAge: 60
+							})
+						}
+					: {}
+			});
+		}
 		// Something shared to the app, or a home a link leads to, is still there
 		// after signing in (spec 5, 7.3). Pages fetched ahead are not asked for.
 		if (event.request.method === 'GET' && !event.isDataRequest) {

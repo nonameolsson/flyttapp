@@ -16,8 +16,9 @@ const MAX_COOKIE_CHARS = 3_800;
 /** Far more than the longest shared text takes up in an address. */
 const MAX_PATH_BYTES = 200_000;
 
-/** A home's own page, and nothing under it. */
-const HOME_PATH = /^\/listings\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/** A home's own page, and the two under it that a session may end on while they are open. */
+const HOME_PATH =
+	/^\/listings\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:\/(?:furniture|move))?$/i;
 
 /**
  * Remembers the entry form's address when something was shared to it, and a
