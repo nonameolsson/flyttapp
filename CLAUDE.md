@@ -304,11 +304,13 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   (`at-rest.ts`, which also passes on taps made while a page moves). The motion rules are in
   `.impeccable/design-full.md`, Motion (DESIGN.md is its short map).
 - `src/routes/welcome/`: the public page (spec 7.22), where `hooks.server.ts` sends
-  whoever opens `/` signed out. `src/lib/visitor.ts` holds the sentence's form and the
+  whoever opens `/` signed out. `Sentence` (`sentence.svelte.ts`) is what the visitor has filled in, shared by the two `SentenceForm.svelte`. `src/lib/visitor.ts` holds its form and the
   example homes, scored by `scoreListing()`: a new required scoring preference goes in
   its `visitorPreferences()` too. `src/lib/server/visitor-wishes.ts` keeps the answers in a cookie for the
   wizard, `visitor-towns.ts` searches towns with the secret key. `static/og.png`
   (shared links) is the page's own top at 1200×630; take it again when that changes.
+  Its motion is its own: `lamp.ts`, `transitions.ts` and `arrive()` (`src/lib/motion/arrive.ts`), which
+  puts away what is below the screen until it is scrolled to; never put text in it.
 - `src/lib/error-page/`: what the error pages say (404, a missing listing,
   offline, anything else) and `ErrorNotice.svelte`, rendered by
   `src/routes/(app)/+error.svelte` (inside the shell) and
@@ -421,6 +423,17 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `src/lib/server/inspection-pdf.ts` (draws it with `summary-pdf.ts`'s writer) and
   `inspection/report.pdf`, which streams it, as Vercel refuses a larger response
   that is not streamed.
+- `src/lib/moving-boxes.ts`: numbered moving boxes (issue #354, spec 7.19),
+  `src/routes/(app)/listings/[id]/move/boxes/`: rooms, search, labels and what the
+  browser keeps; `src/lib/server/moving-boxes.ts` saves one change at a time from
+  `box-sync.svelte.ts`. The number is picked in the browser, and
+  `moving_box_number_key` decides: on a 409 with `taken` the box gets a new one and
+  `pending.renumbered` tells the member until the box itself is changed. `pending.lost` holds a text whose box the other member removed (`lostTexts()`). The open box
+  is `?box=` (id in links, number on labels), which the server's `load` must never
+  read, or opening one would need reception. `src/lib/server/label-pdf.ts` draws the
+  labels; what is in a box is never on them. `src/lib/viewing/follow.ts` decides how
+  often this page and the inspection ask what the other phone has done. Photos (`moving_box_photo`) share the
+  viewing photos' bucket, removal queue and `PhotoQueue` (`scope: 'boxes'`).
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the saved view's mark; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.

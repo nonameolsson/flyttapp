@@ -168,6 +168,12 @@
 	// sends the fields the step does not show, and weights, as hidden inputs.
 	let homeForm: HTMLFormElement | undefined = $state();
 	let describedHidden = $state<[string, string][]>([]);
+	/** The public page's sliders go along too, except those the description has set. */
+	const visitorWeights = $derived(
+		(data.wishes?.weights ?? []).filter(
+			([name]) => !describedHidden.some(([described]) => described === name)
+		)
+	);
 	const homeErrorElsewhere = $derived(
 		Object.keys(homeErrors).some(
 			(field) => !['rent_max', 'rooms_min', 'target_move_in'].includes(field)
@@ -412,7 +418,7 @@
 				<DescribeWishes mode="fill" onapply={applyDescribed} />
 			{/if}
 			<form method="POST" action="?/home" use:enhance={submitting} bind:this={homeForm}>
-				{#each describedHidden as [name, value] (name)}
+				{#each [...visitorWeights, ...describedHidden] as [name, value] (name)}
 					<input type="hidden" {name} {value} />
 				{/each}
 				<div class="home-fields">
@@ -468,6 +474,9 @@
 							{m.onboarding_error_move_in()}
 						</p>{/if}
 				</div>
+				{#if visitorWeights.length > 0}
+					<p class="hint muted small">{m.onboarding_weights_kept()}</p>
+				{/if}
 				{#if homeErrorElsewhere}<p class="error" role="alert">{m.error_generic()}</p>{/if}
 				{#if formError}<p class="error" role="alert">{formError}</p>{/if}
 				{@render actions(m.onboarding_continue())}

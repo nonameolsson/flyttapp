@@ -1647,6 +1647,70 @@ export type Database = {
 				Update: { uploaded_at?: string };
 				Relationships: [];
 			};
+			/** The numbered boxes of a moving plan (spec 7.19). */
+			moving_box: {
+				Row: {
+					id: string;
+					plan_id: string;
+					household_id: string;
+					/** Written on the box, so it never changes. */
+					number: number;
+					room: string | null;
+					contents: string | null;
+					fragile: boolean;
+					heavy: boolean;
+					open_first: boolean;
+					created_by: string | null;
+					created_at: string;
+					updated_by: string | null;
+					updated_at: string;
+				};
+				Insert: {
+					id: string;
+					plan_id: string;
+					number: number;
+					room?: string | null;
+					contents?: string | null;
+					fragile?: boolean;
+					heavy?: boolean;
+					open_first?: boolean;
+				};
+				Update: {
+					room?: string | null;
+					contents?: string | null;
+					fragile?: boolean;
+					heavy?: boolean;
+					open_first?: boolean;
+				};
+				Relationships: [
+					{
+						foreignKeyName: 'moving_box_plan_id_household_id_fkey';
+						columns: ['plan_id', 'household_id'];
+						isOneToOne: false;
+						referencedRelation: 'move_plan';
+						referencedColumns: ['id', 'household_id'];
+					}
+				];
+			};
+			moving_box_photo: {
+				Row: {
+					id: string;
+					box_id: string;
+					plan_id: string;
+					household_id: string;
+					/** In the viewing-photos bucket; set by the database. */
+					path: string;
+					small_path: string;
+					taken_at: string;
+					uploaded_by: string | null;
+					created_at: string;
+					/** Null until the file is there. */
+					uploaded_at: string | null;
+				};
+				Insert: { id: string; box_id: string; taken_at?: string };
+				Update: { uploaded_at?: string };
+				Relationships: [];
+			};
 			viewing_photo: {
 				Row: {
 					id: string;
@@ -2834,6 +2898,7 @@ export type MoveTaskKind =
 	| 'movers'
 	| 'electricity'
 	| 'broadband'
+	| 'packing'
 	| 'insurance'
 	| 'mail'
 	| 'furnishing'

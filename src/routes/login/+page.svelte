@@ -13,6 +13,7 @@
 	import { forgetTabPlaces } from '#lib/nav/tab-places.ts';
 	import { showAppBadge } from '#lib/notifications/app-badge.ts';
 	import { dropKeptInspections } from '#lib/inspection.ts';
+	import { dropKeptBoxes } from '#lib/moving-boxes.ts';
 	import { dropKeptViewings } from '#lib/viewing.ts';
 	import { dropKeptPhotos } from '#lib/viewing/kept-photos.ts';
 	import { dropKeptLayouts } from '#lib/kept-layout.ts';
@@ -58,6 +59,7 @@
 			dropDrafts(localStorage, left ? 'all' : 'old');
 			dropKeptViewings(localStorage, left ? 'all' : 'old');
 			dropKeptInspections(localStorage, left ? 'all' : 'old');
+			dropKeptBoxes(localStorage, left ? 'all' : 'old');
 			void dropKeptPhotos(left ? 'all' : 'old').catch(() => {});
 		} catch {
 			// Storage off: nothing was kept.

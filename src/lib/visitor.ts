@@ -8,7 +8,7 @@ import {
 } from '#lib/scoring.ts';
 import { parseTownId } from '#lib/towns.ts';
 import { decimalNumber, wholeNumber } from '#lib/typed-number.ts';
-import type { ListingType } from '#lib/supabase/database.types.ts';
+import type { FetchedSourceName, ListingType } from '#lib/supabase/database.types.ts';
 
 /**
  * The public page (spec 7.22), for people who are not signed in: the sentence
@@ -22,6 +22,8 @@ export type VisitorWishes = {
 	townId: number | null;
 	roomsMin: number;
 	rentMax: number;
+	/** The page's sliders, each 0 to 10. */
+	weights: VisitorWeights;
 };
 
 /** What the sentence says before anything is changed: the app's own defaults (spec 4). */
@@ -74,25 +76,49 @@ export function parseVisitorForm(
 			town,
 			townId: town === '' ? null : parseTownId(form.get('town_id')),
 			roomsMin: visitorRooms(formText(form, 'rooms_min')),
-			rentMax
+			rentMax,
+			weights: parseVisitorWeights(form)
 		}
 	};
 }
 
-/** Whether the sentence still says only what the page wrote in it. */
-export function isUntouched({ town, roomsMin, rentMax }: VisitorWishes): boolean {
+/** The sliders as sent; one that is missing or wrong stands where the page put it. */
+export function parseVisitorWeights(form: FormData): VisitorWeights {
+	const weights = { ...EVEN_WEIGHTS };
+	for (const factor of VISITOR_FACTORS) {
+		const raw = formText(form, `weight_${factor}`);
+		if (/^\d{1,2}$/.test(raw) && Number(raw) <= 10) weights[factor] = Number(raw);
+	}
+	return weights;
+}
+
+/** The sliders as form fields, by the names the app's own forms use. */
+export function weightFields(weights: VisitorWeights): [string, string][] {
+	return VISITOR_FACTORS.map((factor) => [`weight_${factor}`, String(weights[factor])]);
+}
+
+/** Whether nobody has moved a slider. */
+export const isEven = (weights: VisitorWeights): boolean =>
+	VISITOR_FACTORS.every((factor) => weights[factor] === EVEN_WEIGHTS[factor]);
+
+/** Whether the search still says only what the page wrote in it. */
+export function isUntouched({ town, roomsMin, rentMax, weights }: VisitorWishes): boolean {
 	return (
-		town === '' && roomsMin === VISITOR_DEFAULTS.roomsMin && rentMax === VISITOR_DEFAULTS.rentMax
+		town === '' &&
+		roomsMin === VISITOR_DEFAULTS.roomsMin &&
+		rentMax === VISITOR_DEFAULTS.rentMax &&
+		isEven(weights)
 	);
 }
 
 /** The wishes as kept in a cookie. */
-export function wishesText({ town, townId, roomsMin, rentMax }: VisitorWishes): string {
+export function wishesText({ town, townId, roomsMin, rentMax, weights }: VisitorWishes): string {
 	return new URLSearchParams({
 		name: town,
 		town_id: townId === null ? '' : String(townId),
 		rooms_min: String(roomsMin),
-		rent_max: String(rentMax)
+		rent_max: String(rentMax),
+		...Object.fromEntries(weightFields(weights))
 	}).toString();
 }
 
@@ -154,6 +180,28 @@ function visitorPreferences(
 		second_hand_min_months: 12
 	};
 }
+
+/** In `LANDLORD_PLACES`: too many to name on a sign. */
+export const SEVERAL_TOWNS = '*';
+
+/**
+ * Where a landlord the app reads directly lets homes, for its sign: a town, or
+ * null when its name says it already. The catalog in the database has them all;
+ * a visitor only needs to see whether a name is from their part of the country.
+ */
+export const LANDLORD_PLACES: Record<Exclude<FetchedSourceName, 'qasa' | 'boio'>, string | null> = {
+	simrishamns_bostader: null,
+	mkb_fastighets_ab: 'Malmö',
+	hkm: 'Simrishamn',
+	stangastaden: 'Linköping',
+	stena_fastigheter: SEVERAL_TOWNS,
+	thule_fastigheter: SEVERAL_TOWNS,
+	telge_bostader: 'Södertälje',
+	sollentunahem: null,
+	sveafastigheter: SEVERAL_TOWNS,
+	balder: SEVERAL_TOWNS,
+	bostadsformedlingen_stockholm: 'Stockholm'
+};
 
 export type ExampleHome = {
 	id: string;

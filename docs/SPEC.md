@@ -490,6 +490,7 @@ The search ends with a signed contract, but the work does not: notice on the old
 | Book movers or a van | 6 weeks before moving in |
 | Electricity and grid, new and old | 5 weeks before (the old grid company often wants a month) |
 | Broadband | 4 weeks before |
+| Start packing | 3 weeks before |
 | Home insurance from the move-in day | 2 weeks before |
 | Mail forwarding | 2 weeks before |
 | Print the furniture plan (7.21), only for a home whose floor plan has a scale | 1 week before |
@@ -524,6 +525,19 @@ The search ends with a signed contract, but the work does not: notice on the old
 - The members send it themselves: the app sends nothing to the landlord. Beside the download is a short email text in the report's language to change, copy or open in the mail app.
 - The photos are at full size while they stay under 15 MB together, so that the file can be emailed; past that the small ones are used, and the report says so. A report is not made with a photo missing.
 - Not included: digital signatures, and an inspection on moving out.
+
+**Moving boxes** (issue #354). Which box the kettle is in, and which room a box goes to.
+
+- 🟡 Default (built 2026-12-31): the page `/listings/[id]/move/boxes` is opened from the top of the plan. **"New box"** gives a box the next free number with one tap, before anything is written. A box also has the room it goes to, what is in it, photos, and the marks **Fragile**, **Heavy** and **Open first**; all of it is optional. At most 200 boxes per plan.
+- The rooms to choose from are those of the home's floor plan (7.21), as a member has corrected them or as AI read them; without a plan, what a home of that size usually has. "Storage" is always there, and another room can be written. The room of the box before is offered with one tap, never filled in by itself.
+- **Search** looks in the contents, the room and the marks, and shows the number and the room. A box's own number comes first, and "box 4" is that box alone, so a box is found by its number without the camera. Enter opens a box's own number or the only match; with several it stays on the list. Each match is marked in what the box holds. A word's Swedish ending is left out when nothing else matches ("bryggaren" finds "kaffebryggare"). Without a match the page lists the boxes with nothing written, as the thing may be in one of them.
+- 🟡 **Labels** are a PDF for plain A4 paper, eight to a page, in black and white: the number, the room, the marks and a QR code, never what is in the box. All boxes, a range of numbers, one box, or those whose labels have not been opened on this device. A number that cannot be read is an error, never all boxes. A label without a room has a line to write on. It is made on request from what is saved and never stored; a room or mark just changed is saved first, and no label opens without it. The code opens the box's page, behind login; the address is kept through sign-in. An iPhone's camera may open it in the browser instead of the installed app.
+- **Two members at once:** the number is given on the phone, also without reception, and the database lets no two boxes of a plan share one. The box that reaches the server last gets the next free number, and its page says which number to change on the box, in the bar at the bottom, until the member says it is done.
+- What is written or photographed without reception is kept on the phone and sent later, and when both wrote about the same box at once neither text is lost without a tap, as in the inspection. A text written in a box that the other member removed is kept too: the member makes the box again with it or throws it away.
+- A removed box can be brought back for ten seconds, with its photos.
+- Photos are made smaller in the browser and carry no place, at most 120 per plan, in the same private bucket as viewing photos. The files are removed with their box, plan or listing.
+- A personal identity number is refused.
+- Not included: ticking boxes off on moving day, a link for helpers, and AI that reads what is on a photo.
 
 ### 7.20 Filling in landlords' own forms
 
@@ -586,8 +600,9 @@ The search ends with a signed contract, but the work does not: notice on the old
 
 - ✅ Decided (2026-12-31): someone who is not signed in and opens the app's address meets **one public page** (`/welcome`), whose purpose is that people looking for a rental home create an account. Signed-in members go to their homes as before, and the installed app opens signing in.
 - ✅ Decided (2026-12-31): the page **starts the search**. The visitor completes a sentence with town, fewest rooms and highest rent, and three example homes are scored by the app's own rules (6), again whenever an answer or a slider changes. The examples are made up, say so, and are never said to be in the visitor's town.
-- The answers follow the visitor into the setup wizard (7.1) in a cookie that lasts an hour. The sign-up page shows them above the email field, with a link back to change them, and changing the language keeps them. An emailed link opened in another browser finds none, and the wizard then starts empty. A rent under 500 kr is asked about, since it is usually typed in thousands: "10" gets the offer of 10,000 kr.
-- After a town is picked, or its whole name is typed and only one town has it, the page names what the app reads there: Qasa, Boio and the landlords it fetches. Towns are looked up by the server; if that fails, the visitor can still go on and pick the town in the wizard.
+- The answers and the sliders follow the visitor into the setup wizard (7.1) in a cookie that lasts an hour. The sign-up page shows them above the email field, with a link back to change them, and changing the language keeps them. The wizard saves moved sliders with the member's wishes and says so. The sentence stands once more at the end of the page, as fields that can be changed there too. An emailed link opened in another browser finds none, and the wizard then starts empty. A rent under 500 kr is asked about, since it is usually typed in thousands: "10" gets the offer of 10,000 kr.
+- After a town is picked, or its whole name is typed and only one town has it, the page names what the app reads there: Qasa, Boio and the landlords it fetches, whose signs are also marked among all the landlords'. A town the list does not have is said not to be recognised. Towns are looked up by the server; if that fails, the visitor can still go on and pick the town in the wizard.
+- ✅ Decided (2026-12-31): the page **moves more than the app does**. On a first visit a lamp is lit and the example homes drop into place, and further down signs, stamps and scores arrive when they are scrolled to. What the visitor reads and fills in is never held back, and nothing moves for someone whose device asks for less motion.
 - The page shows only what the app does today: no quotes, user numbers or real listings. It is in Swedish and English, works without JavaScript apart from the live scores and the town list, and is the only page search engines are asked to read.
 
 ## 8. Data model (outline)
@@ -650,6 +665,8 @@ The search ends with a signed contract, but the work does not: notice on the old
 | `inspection_room` | id (made in the browser), listing_id, household_id, kind (hall, kitchen, bathroom, living_room, bedroom, other), number, name, position, condition (good, faults), note, updated_by |
 | `inspection_fault` | id, listing_id, household_id, room_id (or null), body, found_on, created_by |
 | `inspection_photo` | id (made in the browser), listing_id, household_id, room_id or fault_id (or neither), path and small_path (in the `viewing-photos` bucket), taken_at, uploaded_by, uploaded_at (null until both files are there) |
+| `moving_box` | id (made in the browser), plan_id, household_id, number (1 to 999, unique in the plan, never changed once saved), room, contents, fragile, heavy, open_first, created_by, updated_by |
+| `moving_box_photo` | id (made in the browser), box_id, plan_id, household_id, path and small_path (in the `viewing-photos` bucket), taken_at, uploaded_by, uploaded_at (null until both files are there) |
 | `move_reminder` | task_id, user_id, due_on, lead_days (14, 7, 1, 0), sent_at |
 | `scam_flag` | id, listing_id, household_id, sign (the key of a sign the household has checked; null for a flag by hand), reason (a flag's own words; null for a checked sign), created_by (null once the account is deleted), created_at. The rules' signs are not stored (7.9). |
 | `setup_export` | household_id, token, payload (JSON), created_at |
@@ -671,6 +688,7 @@ The search ends with a signed contract, but the work does not: notice on the old
 | Maps and distance | OpenStreetMap tiles, geocoding via Nominatim or similar (cached) | Proposed (alternatives: Mapbox, Google Maps) |
 | Floor plans on paper (7.21) | `sharp` on the server reads the drawing whatever its format (some sources have GIFs, which a PDF cannot hold), takes away its colours and hands it to `pdf-lib`. Made on request, never stored | 🟡 Default |
 | PDF floor plans as pictures (7.2, 7.21) | PDFium as WebAssembly (`@hyzyla/pdfium`) on the server, on request; the browser keeps the picture, the server does not | 🟡 Default |
+| QR codes on box labels (7.19) | `uqr` on the server, drawn into the PDF as one shape | 🟡 Default: small, MIT, no dependencies |
 | PDF summary | Server-side rendering to PDF with pdf-lib (standard fonts, no font files) | ✅ PDF and share link both decided; 🟡 rendering method |
 | AI features | Vercel AI SDK (`ai`) with Anthropic's Claude (`@ai-sdk/anthropic`), called only from the server (`src/lib/server/ai.ts`) with a server-side key (`ANTHROPIC_API_KEY`). One schema-validated JSON answer per call, a small model (Claude Haiku 5.5) for per-listing reads, a medium one (Claude Sonnet 5.6) for measuring floor plans and reading a home's materials for 3D (7.21) and a larger one (Claude Opus 5.5) where judgement matters, 30-second timeout (60 for a floor plan), at most 40 calls per hourly run (four of them for floor plans, 7.21), results saved per listing so nothing is re-read on every fetch or page view. Optional: without a key, or when a call fails, the app keeps its rule-based scoring and regex paste parsing, and the forms the AI would fill in (wishes from a description, 7.1) work by hand | 🟡 Default (issue #17) |
 
@@ -705,6 +723,7 @@ awkward.
 - 🟡 Default (built 2026-12-21, issue #193): the phone's position is used only to open the viewing page on arrival (7.15), only after the member turns it on, compared in the browser and never sent or stored. Viewing notes not saved yet are kept in the member's own browser until they are sent or the member signs out, for 30 days at most. The privacy notice says both.
 - 🟡 Default (built 2026-12-22, issue #193): photos from a viewing (7.15) are in a private bucket. Storage lets a member read or add only files whose `viewing_photo` row belongs to their household, and a photo is shown through a signed link that works for ten minutes. Removing a photo removes its file at once; a deleted listing or household's files go with the next hourly run. The data download lists the photos (when and by whom) without the pictures, which are on the listing's page.
 - 🟡 Default (built 2026-12-23, issue #224): the photos of a move-in inspection (7.19) are of the home and are kept in the same private bucket under the same rules as viewing photos. The page asks members not to photograph ID documents or payslips, refuses a personal identity number in its notes and readings, and warns about door and alarm codes.
+- 🟡 Default (built 2026-12-31, issue #354): what is in a moving box (7.19) is never on its label, which anyone can read in a stairwell, and its QR code holds only the address of a page behind login. Photos of the contents follow the same rules as viewing photos. Unsent text and photos are kept in the member's own browser until they are sent or the member signs out, for 30 days at most. The privacy notice says so.
 - 🟡 Default (built 2026-12-22, issue #194): "Near me" on the map (7.8) reads the phone's position after a tap, only while the map is open. It stays in the browser: it is never sent to the app, stored or logged. The map provider sees which map tiles are loaded, as for any use of the map. The privacy notice says so.
 - 🟡 Default (built 2026-12-24): the camera view on the map (7.8) uses the camera's picture, the position and how the phone is held only while it is open. None of it leaves the browser, is stored or logged. The privacy notice says so.
 - Pages are personal and are never stored on the device: the service worker keeps only the app's own files, and data kept to open pages at once (9) lives in memory until the app is closed or the member signs out.

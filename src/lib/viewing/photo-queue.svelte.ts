@@ -13,7 +13,7 @@ type Waiting = PhotoFiles & { id: string; at: number; item: string | null };
 type Options<Saved> = {
 	userId: string;
 	listingId: string;
-	/** The move-in inspection's photos are kept apart from the viewing's. */
+	/** The move-in inspection's and the moving boxes' photos are kept apart from the viewing's. */
 	scope?: PhotoScope;
 	/** The address of one photo. */
 	url: (id: string) => string;
@@ -35,7 +35,7 @@ const jpeg = (bytes: ArrayBuffer) => new Blob([bytes], { type: 'image/jpeg' });
 
 /**
  * Sends the photos of a viewing (issue #193) or of a move-in inspection (issue
- * #224), one at a time and beside the page's own queue, so a slow photo never
+ * #224) or of moving boxes (issue #354), one at a time and beside the page's own queue, so a slow photo never
  * holds up a tick. Each is kept in the browser until the server has it.
  */
 export class PhotoQueue<Saved> {
@@ -247,6 +247,10 @@ export class PhotoQueue<Saved> {
 				this.failed = false;
 				this.full = false;
 				this.#retryMs = RETRY_MIN_MS;
+				if (outcome === 'gone') {
+					await this.#done(photo.id);
+					continue;
+				}
 				// Removed while it was on its way: the removal follows it.
 				if (this.waiting.some((one) => one.id === photo.id)) {
 					this.sent += 1;
@@ -261,7 +265,7 @@ export class PhotoQueue<Saved> {
 		}
 	}
 
-	async #put(photo: Waiting): Promise<Saved | 'full' | 'failed'> {
+	async #put(photo: Waiting): Promise<Saved | 'full' | 'gone' | 'failed'> {
 		try {
 			let { item } = photo;
 			if (this.#options.resolveItem) {
@@ -284,6 +288,8 @@ export class PhotoQueue<Saved> {
 				signal: AbortSignal.timeout(TIMEOUT_MS)
 			});
 			if (response.status === 409) return 'full';
+			// What it shows was removed, and the photo with it.
+			if (response.status === 410) return 'gone';
 			if (!response.ok) return 'failed';
 			return ((await response.json()) as { photo: Saved }).photo;
 		} catch {
