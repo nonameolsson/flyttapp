@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, tick, type Snippet } from 'svelte';
+	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 	import { browser } from '$app/env';
 	import {
 		gapsTo,
@@ -45,6 +45,7 @@
 		model,
 		still = false,
 		slim = false,
+		near = null,
 		head,
 		turns,
 		tools,
@@ -83,6 +84,8 @@
 		still?: boolean;
 		/** What is beside the picture is worked on, so on a phone it is lower and stays in view. */
 		slim?: boolean;
+		/** The room that is worked on: on a phone the drawing shows it as large as it can. */
+		near?: Room | null;
 		/** Above the drawing. */
 		head: Snippet;
 		/** What turns the chosen piece: right under the home in 3D, and after the arrows otherwise. */
@@ -151,6 +154,7 @@
 	 */
 	async function enlarge() {
 		if (!view) return;
+		if (near && isNear && !enlarged) return approach(near);
 		const seen = {
 			x: (view.scrollLeft + view.clientWidth / 2) / view.scrollWidth,
 			y: (view.scrollTop + view.clientHeight / 2) / view.scrollHeight
@@ -178,6 +182,33 @@
 			view.scrollIntoView({ block: 'start' });
 		}
 	}
+
+	/** As `.slim`: where the drawing is lower, so that its pieces would be too small to tap. */
+	const NARROW = '(max-width: 63.99rem)';
+	async function approach({ x1, x2, y1, y2 }: Room) {
+		if (!view || !ratio) return;
+		const high = parseFloat(getComputedStyle(view).maxHeight) - 2;
+		const wide = Math.min(view.clientWidth, high * ratio);
+		const across = view.clientWidth / ((x2 - x1) * wide);
+		const down = (high * ratio) / ((y2 - y1) * wide);
+		// Some of what is around it, so that one sees where in the home it is.
+		zoom = Math.min(6, Math.max(1, 0.85 * Math.min(across, down)));
+		enlarged = true;
+		await tick();
+		view.scrollLeft = ((x1 + x2) / 2) * view.scrollWidth - view.clientWidth / 2;
+		view.scrollTop = ((y1 + y2) / 2) * view.scrollHeight - view.clientHeight / 2;
+	}
+	let isNear = false;
+	$effect(() => {
+		const room = near;
+		if (room && view && ratio && matchMedia(NARROW).matches) {
+			isNear = true;
+			untrack(() => void approach(room));
+		} else if (!room && isNear) {
+			isNear = false;
+			enlarged = false;
+		}
+	});
 
 	/** This near the edge of an enlarged drawing, it scrolls along with what is dragged. */
 	const EDGE_PX = 44;

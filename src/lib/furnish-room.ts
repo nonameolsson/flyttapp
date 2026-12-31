@@ -798,8 +798,12 @@ export type Suggestion = {
 	places: Record<string, Place>;
 	/** Where the piece that matters most stands: by a wall, or out on the floor. */
 	main: { name: string; side: Side | null };
+	/** What tells it from another suggestion whose main piece stands by the same wall. */
+	apart?: { spot: Spot } | { name: string; side: Side | null };
 	merit: Merit;
 };
+/** Where along its wall a piece stands, beside where the other suggestions have it. */
+export type Spot = Side | 'middle';
 
 export type Furnished =
 	| { suggestions: Suggestion[] }
@@ -1007,6 +1011,32 @@ const MERITS: Merit[] = [
 	'reach'
 ];
 
+const stoodBy = ({ piece, backed, side }: Stand) => ({
+	name: piece.name,
+	side: backed ? SIDES[side] : null
+});
+
+/** Suggestions with the same words for the main piece are told apart by where along the wall it is. */
+function apart(states: State[], i: number): Suggestion['apart'] {
+	const alike = states.filter(({ stands: [main] }) => {
+		const [a, b] = [stoodBy(main), stoodBy(states[i].stands[0])];
+		return a.name === b.name && a.side === b.side;
+	});
+	if (alike.length < 2) return undefined;
+	const at = alike.map(({ stands }) => middle(stands[0].box));
+	const mine = at[alike.indexOf(states[i])];
+	const spread = (axis: 'x' | 'y') =>
+		Math.max(...at.map((one) => one[axis])) - Math.min(...at.map((one) => one[axis]));
+	const axis = spread('x') >= spread('y') ? 'x' : 'y';
+	if (spread(axis) >= FAR_CM) {
+		const [low, high] = axis === 'x' ? (['left', 'right'] as const) : (['up', 'down'] as const);
+		const share = (mine[axis] - Math.min(...at.map((one) => one[axis]))) / spread(axis);
+		return { spot: share < 0.34 ? low : share > 0.66 ? high : 'middle' };
+	}
+	const second = states[i].stands[1];
+	return second && stoodBy(second);
+}
+
 function described(
 	states: State[],
 	space: Space,
@@ -1026,7 +1056,6 @@ function described(
 			own.find((one) => !said.has(one)) ??
 			own[0];
 		said.add(merit);
-		const [main] = state.stands;
 		return {
 			places: Object.fromEntries(
 				state.stands.map(({ piece, box, turn }) => [
@@ -1034,7 +1063,8 @@ function described(
 					toPlace({ box: middle(box), turn: turn * 90 })
 				])
 			),
-			main: { name: main.piece.name, side: main.backed ? SIDES[main.side] : null },
+			main: stoodBy(state.stands[0]),
+			apart: apart(states, i),
 			merit
 		};
 	});

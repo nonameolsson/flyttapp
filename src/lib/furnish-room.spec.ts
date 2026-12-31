@@ -266,6 +266,26 @@ describe('spaceOf', () => {
 	});
 });
 
+describe('names', () => {
+	const words = ({ main, apart }: Suggestion) => JSON.stringify([main, apart]);
+
+	it.each([
+		['sofa', pieces(['Soffa', 180, 90]), 0],
+		['living room', LIVING, 0],
+		['bedroom', BEDROOM, 1],
+		['dining table', DINING, 0],
+		['shelf', pieces(['Bokhylla', 80, 30]), 0]
+	])('are never the same for two suggestions: %s', (_, chosen, at) => {
+		const all = suggested(chosen, at);
+		expect(new Set(all.map(words)).size).toBe(all.length);
+		// Only what the wall does not tell apart gets more words.
+		for (const one of all) {
+			const alike = all.filter(({ main }) => main.side === one.main.side).length > 1;
+			expect(one.apart !== undefined).toBe(alike);
+		}
+	});
+});
+
 describe('inTurns', () => {
 	it('lets go in between, and stops when asked to', async () => {
 		let rests = 0;

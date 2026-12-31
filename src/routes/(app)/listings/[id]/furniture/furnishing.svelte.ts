@@ -43,11 +43,13 @@ export class Furnishing {
 	busy = $state(false);
 	found = $state.raw<Furnished | null>(null);
 	space = $state.raw<Space | null>(null);
+	/** Every suggestion with what a member has moved in it, so that one can look at another and back. */
+	#all = $state<Places[]>([]);
 	/** The suggestion that is on the drawing, and what a member has moved in it. */
 	shown = $state<number | null>(null);
-	places = $state<Places | null>(null);
-	/** Where everything stood before a suggestion was used. */
-	before = $state.raw<Places | null>(null);
+	readonly places = $derived(this.shown === null ? null : this.#all[this.shown]);
+	/** Where everything stood before a suggestion was used, and where that put it. */
+	before = $state.raw<Record<string, { stood: Place | null; put: Place | null }> | null>(null);
 	/** Counts the searches, so that one that is no longer wanted stops. */
 	#run = 0;
 
@@ -97,26 +99,39 @@ export class Furnishing {
 		const { home, drawingCm, ratio, furniture } = this.#from;
 		const [floor, cm, shape] = [home()?.floors[this.room], drawingCm(), ratio()];
 		if (!floor || !cm || !shape) return [];
-		return this.suggestions.map(({ places }) =>
+		return this.#all.map((places, i) =>
 			furniture()
 				// Rugs first, so that they lie under the rest.
 				.toSorted((a, b) => Number(isRug(b)) - Number(isRug(a)))
-				.flatMap(({ id, width_cm: w, depth_cm: d }) =>
-					id in places
-						? [
-								{
-									id,
-									x: places[id].x * cm - floor.x1 * 100,
-									y: (places[id].y * cm) / shape - floor.z1 * 100,
-									w,
-									d,
-									turn: places[id].turn
-								}
-							]
-						: []
-				)
+				.flatMap(({ id, width_cm: w, depth_cm: d }) => {
+					const place = places[id];
+					if (!place) return [];
+					const x = place.x * cm - floor.x1 * 100;
+					const y = (place.y * cm) / shape - floor.z1 * 100;
+					// A member may have moved it, also out of the room.
+					const isHere = id in this.suggestions[i].places || this.#isIn(x, y);
+					return isHere ? [{ id, x, y, w, d, turn: place.turn }] : [];
+				})
 		);
 	});
+	#isIn(x: number, y: number) {
+		return !!this.space && x > 0 && y > 0 && x < this.space.width && y < this.space.depth;
+	}
+	/** What stays in the room, in a suggestion where a member may have moved some of it. */
+	staysIn(i: number) {
+		return this.space?.fixed.filter(({ id }) => !(id in this.#all[i])) ?? [];
+	}
+	/** A member has changed it, so what was said about it may no longer hold. */
+	isChanged(i: number) {
+		const { places } = this.suggestions[i];
+		return Object.entries(this.#all[i]).some(([id, place]) =>
+			id in places ? !isSame(place, places[id]) : place !== null || !this.aside.includes(id)
+		);
+	}
+	/** The pieces that using a suggestion takes off the drawing. */
+	readonly leaving = $derived.by(() =>
+		this.#from.furniture().filter(({ id }) => this.aside.includes(id))
+	);
 
 	start(room: number | null) {
 		const largest = this.rooms.toSorted((a, b) => this.#area(b.i) - this.#area(a.i));
@@ -154,7 +169,7 @@ export class Furnishing {
 		this.busy = false;
 		this.found = null;
 		this.shown = null;
-		this.places = null;
+		this.#all = [];
 	}
 
 	close() {
@@ -189,15 +204,20 @@ export class Furnishing {
 		if (!found) return;
 		this.busy = false;
 		this.found = found;
+		const away = Object.fromEntries(this.aside.map((id) => [id, null]));
+		this.#all = this.suggestions.map(({ places }) => ({ ...places, ...away }));
 		if (this.suggestions.length > 0) this.show(0);
 	}
 
 	show(i: number) {
 		this.shown = i;
-		this.places = {
-			...this.suggestions[i].places,
-			...Object.fromEntries(this.aside.map((id) => [id, null]))
-		};
+	}
+
+	/** Moves a piece in the suggestion that is looked at; false when none is. */
+	put(id: string, place: Place | null): boolean {
+		if (this.shown === null) return false;
+		this.#all[this.shown][id] = place;
+		return true;
 	}
 
 	/** Without what is in the way: it is left where it is not, or taken off the drawing. */
@@ -214,14 +234,39 @@ export class Furnishing {
 		const places = { ...this.places };
 		const placed = this.#from.placed();
 		this.before = Object.fromEntries(
-			Object.keys(places).map((id) => [
+			Object.entries(places).map(([id, put]) => [
 				id,
-				placed.find(({ piece }) => piece.id === id)?.place ?? null
+				{ stood: placed.find(({ piece }) => piece.id === id)?.place ?? null, put }
 			])
 		);
 		this.close();
 		return places;
 	}
+
+	/**
+	 * Back to how it was before a suggestion was used: what is to be saved, and the names of the
+	 * pieces that a member has moved since, which stay.
+	 */
+	undo(): { places: Places; kept: string[] } {
+		const placed = this.#from.placed();
+		const places: Places = {};
+		const kept: string[] = [];
+		for (const { id, name } of this.#from.furniture()) {
+			const was = this.before?.[id];
+			if (!was) continue;
+			const now = placed.find(({ piece }) => piece.id === id)?.place ?? null;
+			if (isSame(now, was.put)) places[id] = was.stood;
+			else kept.push(name);
+		}
+		this.before = null;
+		return { places, kept };
+	}
 }
+
+/** The same spot, but for what is lost when it is saved. */
+const isSame = (a: Place | null, b: Place | null) =>
+	a === null || b === null
+		? a === b
+		: a.turn === b.turn && Math.abs(a.x - b.x) < 5e-4 && Math.abs(a.y - b.y) < 5e-4;
 
 const isRug = ({ name }: Furniture) => shapeOf(name)[0] === 'rug';

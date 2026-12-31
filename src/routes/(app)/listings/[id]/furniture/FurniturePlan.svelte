@@ -414,17 +414,18 @@
 		goal = 'used';
 		for (const [id, place] of Object.entries(furnishing.use())) put(id, place);
 		selected = null;
-		undone = false;
+		undone = null;
 		toCard();
 	}
 	let furnishButton = $state<HTMLButtonElement>();
-	/** Everything a suggestion moved is back where it stood. */
-	let undone = $state(false);
+	let furnishTools = $state<{ focus: () => void }>();
+	/** What a suggestion moved is back where it stood, but for these, moved since by hand. */
+	let undone = $state<string[] | null>(null);
 	function undoSuggested() {
-		for (const [id, place] of Object.entries(furnishing.before ?? {})) put(id, place);
-		furnishing.before = null;
+		const { places, kept } = furnishing.undo();
+		for (const [id, place] of Object.entries(places)) put(id, place);
 		selected = null;
-		undone = true;
+		undone = kept;
 		furnishButton?.focus({ preventScroll: true });
 	}
 	/** A photo is being marked, so the rest of the page is folded; nothing typed there is lost. */
@@ -495,10 +496,7 @@
 
 	function put(id: string, place: Place | null, done = true) {
 		// A suggestion can be changed before it is used, and is not saved until then.
-		if (furnishing.places) {
-			furnishing.places[id] = place;
-			return;
-		}
+		if (furnishing.put(id, place)) return;
 		moved[id] = place;
 		if (done) sync.put(id, place);
 	}
@@ -537,7 +535,20 @@
 	/** Where each piece stood when it was taken off the drawing on this page. */
 	const stood: Record<string, Place> = {};
 	/** The piece that the slip offers to put back. */
-	let taken = $state<{ id: string; name: string } | null>(null);
+	let taken = $state.raw<{ id: string; name: string; place: Place; from: unknown[] } | null>(null);
+	/** What it was taken away in: a suggestion, or the household's own drawing. */
+	const within = $derived([furnishing.found, furnishing.shown]);
+	const slip = $derived(taken?.from.every((one, i) => one === within[i]) ? taken : null);
+	function putBack() {
+		if (!slip) return;
+		const { id, place } = slip;
+		// A place in a suggestion is never remembered for the drawing itself.
+		if (!furnishing.put(id, place)) return placeNew([id]);
+		taken = null;
+		selected = id;
+		void tick().then(() => (in3d ? furnishTools?.focus() : board?.focusPiece(id)));
+		toCard();
+	}
 	let takenHeld = $state(false);
 	const TAKEN_MS = 10_000;
 	$effect(() => {
@@ -546,9 +557,10 @@
 		return () => clearTimeout(timer);
 	});
 	function takeAway({ id, name }: { id: string; name: string }, place: Place) {
-		stood[id] = place;
+		if (furnishing.shown === null) stood[id] = place;
 		put(id, null);
-		taken = { id, name };
+		taken = { id, name, place, from: within };
+		if (furnishing.open) void tick().then(() => furnishTools?.focus());
 		takenHeld = false;
 	}
 
@@ -725,7 +737,7 @@
 					type="button"
 					class="secondary"
 					onclick={() => {
-						goal = 'pieces';
+						if (!furnishing.open) goal = 'pieces';
 						takeAway(piece, place);
 					}}
 				>
@@ -885,6 +897,7 @@
 		</form>
 	{:else if furnishing.open}
 		<FurnishTools
+			bind:this={furnishTools}
 			{furnishing}
 			onuse={useSuggested}
 			onshow={lookAt}
@@ -899,14 +912,26 @@
 			<div class="furnishing">
 				<div role="status">
 					{#if furnishing.before}
-						<p class="success">{m.furnish_used()}</p>
+						<p class="success" id="furnish-used">{m.furnish_used()}</p>
 					{:else if undone}
-						<p>{m.furnish_undone()}</p>
+						<p>
+							{undone.length > 0
+								? m.furnish_undone_but({
+										names: new Intl.ListFormat(getLocale()).format(undone)
+									})
+								: m.furnish_undone()}
+						</p>
 					{/if}
 				</div>
 				<div class="buttons">
 					{#if furnishing.before}
-						<button type="button" {@attach lands('used')} onclick={undoSuggested}>
+						<!-- The keyboard lands here, so this is where a screen reader says what happened. -->
+						<button
+							type="button"
+							aria-describedby="furnish-used"
+							{@attach lands('used')}
+							onclick={undoSuggested}
+						>
 							{m.feed_undo()}
 						</button>
 					{/if}
@@ -1240,13 +1265,14 @@
 		model={in3d ? solid : inPhoto ? photo : undefined}
 		still={inPhoto}
 		slim={painting || furnishing.suggestions.length > 0}
+		near={furnishing.suggestions.length > 0 ? rooms[furnishing.room] : null}
 		{head}
 		{turns}
 		{tools}
 	/>
 </section>
 
-{#if taken}
+{#if slip}
 	<div
 		class="undo-slip"
 		role="status"
@@ -1255,8 +1281,8 @@
 		onfocusin={() => (takenHeld = true)}
 		onfocusout={() => (takenHeld = false)}
 	>
-		<span class="undo-text">{m.fit_taken({ name: taken.name })}</span>
-		<button type="button" class="link" onclick={() => taken && placeNew([taken.id])}>
+		<span class="undo-text">{m.fit_taken({ name: slip.name })}</span>
+		<button type="button" class="link" onclick={putBack}>
 			{m.feed_undo()}
 		</button>
 		<button

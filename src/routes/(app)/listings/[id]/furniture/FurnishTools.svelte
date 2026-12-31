@@ -2,7 +2,7 @@
 	import { tick } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { MAX_PIECES, type Merit, type Suggestion } from '#lib/furnish-room.ts';
+	import { MAX_PIECES, type Merit, type Side, type Suggestion } from '#lib/furnish-room.ts';
 	import type { Furnishing } from './furnishing.svelte.ts';
 
 	/** Beside the drawing: choose a room and its furniture, and look at ways to place it (spec 7.21). */
@@ -36,8 +36,20 @@
 		down: m.furnish_by_down,
 		left: m.furnish_by_left
 	};
-	const nameOf = ({ main: { name, side } }: Suggestion) =>
+	const spots = {
+		up: m.furnish_spot_up,
+		right: m.furnish_spot_right,
+		down: m.furnish_spot_down,
+		left: m.furnish_spot_left,
+		middle: m.furnish_spot_middle
+	};
+	const standsBy = ({ name, side }: { name: string; side: Side | null }) =>
 		side ? sides[side]({ name }) : m.furnish_by_floor({ name });
+	const nameOf = ({ main, apart }: Suggestion) =>
+		apart
+			? `${standsBy(main)}, ${'spot' in apart ? spots[apart.spot]() : standsBy(apart)}`
+			: standsBy(main);
+	const listed = (names: string[]) => new Intl.ListFormat(getLocale()).format(names);
 
 	let title = $state<HTMLElement>();
 	let answer = $state<HTMLElement>();
@@ -48,8 +60,15 @@
 		const all = furnishing.blocked.map(({ name }) => name);
 		const shown = all.length > LISTED + 1 ? all.slice(0, LISTED) : all;
 		if (shown.length < all.length) shown.push(m.furnish_more({ count: all.length - shown.length }));
-		return new Intl.ListFormat(getLocale()).format(shown);
+		return listed(shown);
 	});
+
+	let list = $state<HTMLElement>();
+	/** Takes the keyboard's place when what had it is gone: the suggestion that is looked at. */
+	export function focus() {
+		const shown = list?.querySelector<HTMLElement>('[aria-pressed="true"]');
+		(shown ?? answer ?? title)?.focus({ preventScroll: true });
+	}
 
 	/** The button that was pressed is gone, so the keyboard's place goes to what came instead. */
 	async function land(node: () => HTMLElement | undefined) {
@@ -115,7 +134,10 @@
 			{/if}
 		</div>
 		{#if furnishing.suggestions.length > 0}
-			<ol>
+			{#if furnishing.leaving.length > 0}
+				<p>{m.furnish_leaves({ names: listed(furnishing.leaving.map(({ name }) => name)) })}</p>
+			{/if}
+			<ol bind:this={list}>
 				{#each furnishing.suggestions as suggestion, i (i)}
 					<li>
 						<button
@@ -128,7 +150,7 @@
 							}}
 						>
 							{#if furnishing.space}
-								{@const { width, depth, doors, walls, taken, fixed } = furnishing.space}
+								{@const { width, depth, doors, walls, taken } = furnishing.space}
 								<!-- The words beside it say what a screen reader needs. -->
 								<svg viewBox="-12 -12 {width + 24} {depth + 24}" aria-hidden="true">
 									<rect class="floor" {width} height={depth} />
@@ -141,7 +163,7 @@
 											height={box.y2 - box.y1}
 										/>
 									{/each}
-									{#each fixed as { id, box } (id)}
+									{#each furnishing.staysIn(i) as { id, box } (id)}
 										<rect
 											class="stays"
 											x={box.x1}
@@ -187,7 +209,9 @@
 							{/if}
 							<span class="words">
 								<strong>{i + 1}. {nameOf(suggestion)}</strong>
-								<span class="merit">{merits[suggestion.merit]()}</span>
+								<span class="merit">
+									{furnishing.isChanged(i) ? m.furnish_changed() : merits[suggestion.merit]()}
+								</span>
 							</span>
 						</button>
 					</li>
@@ -376,7 +400,7 @@
 	}
 
 	.suggestion:focus-visible {
-		outline: 3px solid var(--color-focus, var(--color-drawing-room));
+		outline: 3px solid var(--color-accent);
 		outline-offset: 3px;
 	}
 
