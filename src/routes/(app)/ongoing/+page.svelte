@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { reloadPage } from '#lib/instant/instant.ts';
 	import {
 		COMPARE_MAX,
 		COMPARE_PARAM,
@@ -36,7 +37,31 @@
 
 	let { data }: PageProps = $props();
 
-	const now = new Date();
+	let now = $state.raw(new Date());
+	// The app stays open for days on a phone, and what is due depends on the day:
+	// the words follow the clock, and the homes are asked for again after a while away.
+	const OLD_MS = 5 * 60_000;
+	let loaded = Date.now();
+	$effect(() => {
+		void data;
+		loaded = Date.now();
+	});
+	onMount(() => {
+		const look = () => {
+			if (document.visibilityState !== 'visible') return;
+			now = new Date();
+			if (Date.now() - loaded < OLD_MS) return;
+			loaded = Date.now();
+			void reloadPage();
+		};
+		// Also on a computer, where the page can stay in view past midnight.
+		const clock = setInterval(() => (now = new Date()), 60_000);
+		document.addEventListener('visibilitychange', look);
+		return () => {
+			clearInterval(clock);
+			document.removeEventListener('visibilitychange', look);
+		};
+	});
 	const timeZone = $derived(data.timeZone);
 
 	// A status just changed shows at once, before the server has answered.
@@ -130,10 +155,10 @@
 			case 'rate':
 				return { href: `${href}#rating`, label: m.ongoing_rate() };
 			case 'apply':
-				return {
-					href,
-					label: home.byQueue ? m.queue_apply_register() : m.listing_write_to_landlord()
-				};
+				// To register is a link to the landlord, at the top of the home's page.
+				return home.byQueue
+					? { href, label: m.queue_apply_register() }
+					: { href: `${href}#letter`, label: m.listing_write_to_landlord() };
 		}
 	}
 
@@ -169,6 +194,17 @@
 				.join(' · ');
 		return statusText(home.status, home.byQueue);
 	}
+
+	let pickedText = $derived.by(() => {
+		const count = pickedHere.length;
+		if (count === 0) return '';
+		if (count === 1) return `${m.compare_one_picked()} · ${m.compare_pick_more()}`;
+		if (count >= PICK_MAX)
+			return `${m.compare_picked({ count })} · ${m.compare_full({ max: PICK_MAX })}`;
+		if (count > COMPARE_MAX)
+			return `${m.compare_picked({ count })} · ${m.compare_too_many({ max: COMPARE_MAX })}`;
+		return m.compare_picked({ count });
+	});
 
 	const pickText = (home: OngoingHome) =>
 		[statusText(home.status, home.byQueue), facts(home)].filter(Boolean).join(' · ');
@@ -238,22 +274,12 @@
 			{/each}
 		</ul>
 	</section>
+	<!-- Here before anything is picked, or a screen reader misses the first one. -->
+	<p class="visually-hidden" role="status">{pickedText}</p>
 	<!-- After the list, so it sticks to the bottom of the screen and never covers the last home. -->
 	{#if pickedHere.length > 0}
 		<div class="compare-bar">
-			<span role="status">
-				{#if pickedHere.length >= PICK_MAX}
-					{m.compare_picked({ count: pickedHere.length })} · {m.compare_full({ max: PICK_MAX })}
-				{:else if pickedHere.length === 1}
-					{m.compare_one_picked()} · {m.compare_pick_more()}
-				{:else if pickedHere.length > COMPARE_MAX}
-					{m.compare_picked({ count: pickedHere.length })} · {m.compare_too_many({
-						max: COMPARE_MAX
-					})}
-				{:else}
-					{m.compare_picked({ count: pickedHere.length })}
-				{/if}
-			</span>
+			<span aria-hidden="true">{pickedText}</span>
 			<div class="compare-bar-actions">
 				<a
 					class="button secondary"
@@ -374,6 +400,7 @@
 
 	/* What to do: the home, why now, and one button. */
 	.step {
+		position: relative;
 		display: grid;
 		/* Pixels: with large text the words need the room. */
 		grid-template-columns: 64px minmax(0, 1fr);
@@ -390,7 +417,15 @@
 		border-color: var(--color-keyline);
 	}
 
+	/* The name's link covers the whole step, like a row below; the button lies on it. */
+	.step .name a::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+	}
+
 	.step .button {
+		position: relative;
 		grid-column: 1 / -1;
 		justify-content: center;
 		text-align: center;
@@ -477,7 +512,7 @@
 	}
 
 	.row .name {
-		font-size: 1.1rem;
+		font-size: 1.05rem;
 	}
 
 	a.row::after {

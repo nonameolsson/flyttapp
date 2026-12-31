@@ -69,7 +69,9 @@
 	$effect(() => whatsNew.follow(data.changelogAnchors, data.profile.changelog_seen));
 
 	// Unread notifications, in the header and on the app's icon.
-	$effect.pre(() => unread.follow(data.unreadNotifications));
+	$effect.pre(() => unread.follow(data.unreadNotifications, data.dueToday));
+
+	let dueToday = $derived(browser ? unread.dueToday : data.dueToday);
 
 	// A tapped push is marked opened by the service worker while its page loads,
 	// so the count that came with the page may still include it.
@@ -520,9 +522,9 @@
 			{#if tab === 'us' && whatsNew.count > 0}
 				<span class="tab-new" aria-hidden="true"></span>
 				<span class="visually-hidden">{unseenLabel(whatsNew.count)}</span>
-			{:else if tab === 'ongoing' && data.dueToday > 0}
+			{:else if tab === 'ongoing' && dueToday > 0}
 				<span class="tab-new" aria-hidden="true"></span>
-				<span class="visually-hidden">{m.ongoing_due_today({ count: data.dueToday })}</span>
+				<span class="visually-hidden">{m.ongoing_due_today({ count: dueToday })}</span>
 			{/if}
 		</a>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->

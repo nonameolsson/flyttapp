@@ -1,4 +1,5 @@
-// The unread count this tab shows, in the header and on the app's icon. In the
+// The unread count this tab shows, in the header and on the app's icon, and how
+// many homes have something to do today, for the mark on På gång. In the
 // browser only: on the server it would be shared by everyone.
 import { resolve } from '$app/paths';
 import { showAppBadge } from './app-badge.ts';
@@ -8,16 +9,19 @@ const OLD_MS = 60_000;
 
 class Unread {
 	count = $state(0);
+	/** Homes with something to do today (spec 7.3): another day, another number. */
+	dueToday = $state(0);
 	/** Counts what the pages' data said, so a slower answer never replaces it. */
 	#follows = 0;
 	/** When the count was last heard or asked for. */
 	#at = 0;
 
-	/** The count that came with a page's data. */
-	follow(count: number): void {
+	/** The counts that came with a page's data. */
+	follow(count: number, dueToday: number): void {
 		this.#follows++;
 		this.#at = Date.now();
 		this.#show(count);
+		this.dueToday = dueToday;
 	}
 
 	/**
@@ -32,8 +36,10 @@ class Unread {
 		try {
 			const response = await fetch(resolve('/api/notifications/unread'));
 			if (!response.ok) return;
-			const { unread } = (await response.json()) as { unread: number };
-			if (follows === this.#follows) this.#show(unread);
+			const { unread, dueToday } = (await response.json()) as { unread: number; dueToday: number };
+			if (follows !== this.#follows) return;
+			this.#show(unread);
+			this.dueToday = dueToday;
 		} catch {
 			// Offline or signed out: what is shown stays.
 		}

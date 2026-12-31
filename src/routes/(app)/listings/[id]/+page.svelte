@@ -1694,6 +1694,10 @@
 		await tick();
 		void visitRow?.show();
 	}
+	// "Write to the landlord" on På gång leads here (#letter).
+	onMount(() => {
+		if (location.hash === '#letter') void tick().then(() => messageFold?.show());
+	});
 	// "Rate it" on the viewing page leads here (#rating), whatever the status.
 	onMount(() => {
 		if (location.hash !== '#rating') return;

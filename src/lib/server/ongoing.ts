@@ -6,7 +6,7 @@ import type { Database } from '#lib/supabase/database.types.ts';
 
 type Client = SupabaseClient<Database>;
 
-/** Far more homes than a household follows. */
+/** Far more homes than a household follows; the newest, should there be more. */
 const LIMIT = 300;
 
 /**
@@ -25,6 +25,7 @@ export async function loadOngoing(supabase: Client): Promise<OngoingHome[] | nul
 			listing_hidden (hidden_at)`
 		)
 		.is('removed_by_admin_at', null)
+		.order('first_seen_at', { ascending: false })
 		.limit(LIMIT);
 	if (error) {
 		console.error('Loading the homes under way failed', error.code, error.message);
@@ -96,6 +97,7 @@ export async function countDueToday(
 				listing_hidden (hidden_at)`
 			)
 			.is('removed_by_admin_at', null)
+			.order('first_seen_at', { ascending: false })
 			.limit(LIMIT),
 		supabase.from('user_preferences').select('time_zone').eq('user_id', userId).maybeSingle()
 	]);
