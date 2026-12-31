@@ -30,8 +30,10 @@
 		weightFields,
 		type VisitorFactor
 	} from '#lib/visitor.ts';
+	import AllHelp from './AllHelp.svelte';
 	import ExampleTag from './ExampleTag.svelte';
 	import { followsPointer } from './lamp.ts';
+	import Problems from './Problems.svelte';
 	import ScoreFigure from './ScoreFigure.svelte';
 	import { Sentence } from './sentence.svelte.ts';
 	import SentenceForm from './SentenceForm.svelte';
@@ -100,29 +102,6 @@
 
 	/** The two scores count up as the halves of the tag come together. */
 	let met = $state(true);
-
-	const steps = [
-		{
-			stamp: m.status_new,
-			kind: 'new',
-			text: m.welcome_after_new_text
-		},
-		{
-			stamp: m.status_applied,
-			kind: 'status',
-			text: m.welcome_after_applied_text
-		},
-		{
-			stamp: m.status_viewing_booked,
-			kind: 'status',
-			text: m.welcome_after_viewing_text
-		},
-		{
-			stamp: m.status_signed,
-			kind: 'good',
-			text: m.welcome_after_signed_text
-		}
-	];
 
 	// Once lit, it is over: a stamp that comes later lands at once, by itself.
 	onMount(() => {
@@ -235,6 +214,8 @@
 		<p class="note live">{m.welcome_examples_change()}</p>
 	</section>
 
+	<Problems />
+
 	<section class="why wrap" aria-labelledby="why-title">
 		<div>
 			<h2 id="why-title">{m.welcome_why_title()}</h2>
@@ -313,14 +294,7 @@
 	<section class="after" aria-labelledby="after-title">
 		<div class="wrap">
 			<h2 id="after-title">{m.welcome_after_title()}</h2>
-			<ol {@attach arriving('.stamp', 90)}>
-				{#each steps as step (step.stamp)}
-					<li>
-						<h3><span class="stamp {step.kind}">{step.stamp()}</span></h3>
-						<p>{step.text()}</p>
-					</li>
-				{/each}
-			</ol>
+			<AllHelp arriving={arriving('.stamp', 90)} />
 		</div>
 	</section>
 
@@ -853,49 +827,11 @@
 		font-weight: 500;
 	}
 
-	/* Afterwards: one paper strip on the shell, torn into four */
+	/* Everything, on a paper strip of its own (AllHelp.svelte) */
 	.after {
 		padding-block: clamp(4rem, 8vw, 7.5rem);
 		background: var(--color-shell);
 		color: var(--color-shell-text);
-	}
-
-	.after ol {
-		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-		margin: clamp(1.5rem, 3vw, 2.75rem) 0 0;
-		padding: 0;
-		border-radius: var(--radius);
-		background: var(--color-surface);
-		color: var(--color-text);
-		list-style: none;
-	}
-
-	.after li {
-		padding: 1.75rem 1.5rem 1.5rem;
-	}
-
-	.after li + li {
-		border-left: 2px dashed var(--color-keyline);
-	}
-
-	.after .stamp {
-		max-width: 100%;
-		white-space: normal;
-		hyphens: auto;
-		overflow-wrap: anywhere;
-		font-size: 1.35rem;
-	}
-
-	.after h3 {
-		margin: 0 0 1.1rem;
-	}
-
-	.after li p {
-		margin: 0;
-		hyphens: auto;
-		hyphenate-limit-chars: 12;
-		overflow-wrap: anywhere;
 	}
 
 	/* Together: one tag with a score at each end, torn along its perforations. Each
@@ -1126,18 +1062,6 @@
 		.order li .sign {
 			font-size: 1rem;
 		}
-
-		.after ol {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-
-		.after li:nth-child(3) {
-			border-left: 0;
-		}
-
-		.after li:nth-child(n + 3) {
-			border-top: 2px dashed var(--color-keyline);
-		}
 	}
 
 	@media (max-width: 45rem) {
@@ -1176,19 +1100,6 @@
 	@media (max-width: 34rem) {
 		.sliders {
 			grid-template-columns: minmax(0, 1fr);
-		}
-
-		.after ol {
-			grid-template-columns: minmax(0, 1fr);
-		}
-
-		.after li {
-			padding: 1.25rem 1.1rem;
-		}
-
-		.after li + li {
-			border-top: 2px dashed var(--color-keyline);
-			border-left: 0;
 		}
 	}
 
@@ -1258,14 +1169,10 @@
 		}
 
 		/* The signs and the light are not there yet. What holds text of its own is:
-		   a stamp waits as it is held over the paper, the halves of the tag apart. */
+		   the halves of the tag wait apart. */
 		.sources .sign:global(.awaiting),
 		.end .light:global(.awaiting) {
 			opacity: 0;
-		}
-
-		.after .stamp:global(.awaiting) {
-			transform: rotate(-8deg) scale(1.2);
 		}
 
 		.two-scores > :global(.awaiting) {
@@ -1275,10 +1182,6 @@
 		.sources .sign:global(.arrived) {
 			animation: sign-hangs 520ms cubic-bezier(0.16, 1, 0.3, 1) var(--wait) backwards;
 			transform-origin: top;
-		}
-
-		.after .stamp:global(.arrived) {
-			animation: stamp-presses 320ms cubic-bezier(0.16, 1, 0.3, 1) var(--wait) backwards;
 		}
 
 		.two-scores > * {
@@ -1355,12 +1258,6 @@
 	@keyframes half-joins {
 		from {
 			transform: translateX(var(--from));
-		}
-	}
-
-	@keyframes stamp-presses {
-		from {
-			transform: rotate(-8deg) scale(1.2);
 		}
 	}
 
