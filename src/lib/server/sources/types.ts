@@ -40,7 +40,13 @@ export type NormalizedListing = {
 };
 
 /** The parts of a search area that decide what a source fetches. */
-export type SourceArea = Pick<SearchArea, 'name' | 'qasaArea' | 'landlords'>;
+export type SourceArea = Pick<SearchArea, 'name' | 'qasaArea' | 'landlords'> & {
+	/** The municipality of the town the area was picked from; unset when it was typed by hand. */
+	municipality?: string | null;
+};
+
+/** The most photos kept of one home. */
+export const MAX_PHOTOS = 20;
 
 export type SourceAdapter = {
 	name: FetchedSourceName;
@@ -88,6 +94,18 @@ export class SourceBusy extends Error {
 /** keyFor for a local landlord: it runs once for every area that turned it on (spec 7.10). */
 export function landlordKey(name: FetchedSourceName): SourceAdapter['keyFor'] {
 	return (area) => (area.landlords.includes(name) ? name : null);
+}
+
+/**
+ * keyFor for a source that covers many municipalities: it runs once for each
+ * municipality with an area that turned it on. An area typed by hand has no
+ * town, but its name may still be a municipality's.
+ */
+export function municipalityKey(name: FetchedSourceName): SourceAdapter['keyFor'] {
+	return (area) =>
+		area.landlords.includes(name)
+			? (area.municipality ?? area.name).trim().toLowerCase() || null
+			: null;
 }
 
 /**

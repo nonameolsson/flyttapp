@@ -1,7 +1,8 @@
 import { listingSummary, type Notice } from '#lib/alerts.ts';
+import { warningNote } from '#lib/listings/warning-labels.ts';
 import type { AreaCenter } from '#lib/area.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { scoreListing } from '#lib/scoring.ts';
+import { scoreListing, secondHandRuledOut } from '#lib/scoring.ts';
 import type { Language, PendingDigestRecipient } from '#lib/supabase/database.types.ts';
 
 /**
@@ -21,11 +22,11 @@ const DIGEST_LINK_IDS = 50;
 type DigestListing = PendingDigestRecipient['listings'][number];
 
 export type DigestContent = {
-	/** Every new listing, the member's hard filters or not. */
+	/** Every new listing, over budget or far away too, but no second-hand home ruled out. */
 	count: number;
 	/** The best few within the member's hard filters, best first. */
 	best: { listing: DigestListing; score: number }[];
-	/** Every new listing, those within the filters first, best score first. */
+	/** The counted listings, those within the filters first, best score first. */
 	ids: string[];
 };
 
@@ -35,7 +36,9 @@ export function chooseDigest(
 	areas: { center: AreaCenter }[],
 	now = new Date()
 ): DigestContent {
+	// A second-hand home the member ruled out is not counted or marked at all.
 	const scored = recipient.listings
+		.filter((listing) => !secondHandRuledOut(listing, recipient.preferences, now))
 		.map((listing) => ({
 			listing,
 			result: scoreListing(listing, recipient.preferences, areas, now)
@@ -69,7 +72,11 @@ export function digestNotice(digest: DigestContent, language: Language): Notice 
 		digest.best.length === 0
 			? m.digest_none_within_filters({}, locale)
 			: digest.best
-					.map(({ listing, score }) => `${score} · ${listingSummary(listing, language)}`)
+					.map(({ listing, score }) =>
+						[score, warningNote(listing, language), listingSummary(listing, language)]
+							.filter(Boolean)
+							.join(' · ')
+					)
 					.join('\n');
 	return {
 		title,

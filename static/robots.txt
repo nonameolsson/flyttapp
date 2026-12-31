@@ -1,3 +1,9 @@
-# Flyttapp is private; nothing to index.
+# Flyttapp is private apart from its public page.
 User-agent: *
+Allow: /$
+Allow: /welcome$
+Allow: /_app/
+Allow: /fonts/
+Allow: /icons/
+Allow: /og.png
 Disallow: /

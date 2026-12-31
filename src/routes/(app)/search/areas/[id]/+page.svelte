@@ -27,7 +27,7 @@
 	<title>{title} · {m.areas_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<a class="back" href={resolve('/(app)/search/areas')}>{m.area_back()}</a>
+<p class="back"><a class="tap" href={resolve('/(app)/search/areas')}>← {m.area_back()}</a></p>
 <h1>{title}</h1>
 {#if data.town}
 	<p class="place">
@@ -74,26 +74,6 @@
 {/if}
 
 <style>
-	.back {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		min-height: 2.75rem;
-		font-family: var(--font-label);
-		font-weight: 700;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		text-decoration: none;
-	}
-
-	.back::before {
-		content: '';
-		width: 0.75rem;
-		height: 0.5rem;
-		background: var(--chevron) no-repeat center / contain;
-		transform: rotate(90deg);
-	}
-
 	h1 {
 		margin: 0;
 		overflow-wrap: anywhere;

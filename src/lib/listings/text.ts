@@ -175,6 +175,31 @@ export function detectAvailableFrom(text: string, today: Date): string | null {
 	return `${yearValue}-${pad(month)}-${pad(day)}`;
 }
 
+const STREET = /(\p{Lu}[\p{L}-]*(?:\s+\p{Lu}[\p{L}-]*)*)\s+(\d{1,4}(?:\s?[A-Z]\b)?)/gu;
+const STREET_ENDING =
+	/(?:gatan|gata|vägen|väg|torget|torg|gränd|gränden|backe|backen|stigen|allé|allén|plan|platsen|plats|leden|stråket|esplanaden|promenaden|parken|ringen|tvärgatan)$/i;
+// A street named without a number ("på Storgatan"): one word with a street ending.
+const STREET_NAME =
+	/\b(\p{Lu}[\p{L}-]*(?:gatan|vägen|torget|gränden|backen|stigen|allén|platsen|leden|stråket))\b/u;
+
+/** The first street address in a text: "Gamla Torget 4B", "Kapellgatan 9". */
+export function findAddress(text: string): string | null {
+	for (const match of text.matchAll(STREET)) {
+		const name = match[1].trim();
+		if (STREET_ENDING.test(name)) return `${name} ${match[2].replace(/\s+/g, '')}`;
+	}
+	return null;
+}
+
+/**
+ * The street a post names, with its number when it has one ("Storgatan 12"),
+ * else the street alone ("Storgatan"), which is still enough to tell homes
+ * apart on a manual listing.
+ */
+export function findStreet(text: string): string | null {
+	return findAddress(text) ?? text.match(STREET_NAME)?.[1] ?? null;
+}
+
 /**
  * Reads what it can from a pasted listing, such as a Facebook post, so the
  * manual entry form starts filled in. The user checks and corrects it.

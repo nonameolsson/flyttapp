@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { FOLLOW_UP_MARK } from './ask-cards.ts';
 import {
 	chatHistory,
 	chatInstructions,
+	closeMarkdown,
 	filterListings,
 	listingBrief,
 	MAX_QUESTION_CHARS,
@@ -37,6 +39,7 @@ function listing(n: number, fields: Partial<AskListing> = {}): AskListing {
 		removed_at: null,
 		status: 'new',
 		viewing_at: null,
+		answer_by: null,
 		hidden: false,
 		score: 50,
 		summary: null,
@@ -47,7 +50,13 @@ function listing(n: number, fields: Partial<AskListing> = {}): AskListing {
 
 describe('filterListings', () => {
 	const listings = [
-		listing(1, { rooms: 3, balcony: true, score: 80, viewing_at: '2026-12-22T15:00:00Z' }),
+		listing(1, {
+			rooms: 3,
+			balcony: true,
+			score: 80,
+			viewing_at: '2026-12-22T15:00:00Z',
+			answer_by: null
+		}),
 		listing(2, { rooms: 3, balcony: false, score: 90 }),
 		listing(3, { rooms: 3, balcony: true, score: 70, hidden: true }),
 		listing(4, { rooms: 3, balcony: true, score: 60, removed_at: '2026-12-10T00:00:00Z' }),
@@ -57,6 +66,7 @@ describe('filterListings', () => {
 			score: 40,
 			// 23:30 in Stockholm on the 28th: still that Sunday locally.
 			viewing_at: '2026-12-28T22:30:00Z',
+			answer_by: null,
 			area: 'Kivik',
 			description: 'Nyrenoverad med DISKMASKIN och tvättmaskin.'
 		})
@@ -120,7 +130,10 @@ describe('filterListings', () => {
 
 describe('listingBrief', () => {
 	it('gives the link and the viewing in local time', () => {
-		const brief = listingBrief(listing(1, { viewing_at: '2026-12-22T15:00:00Z' }), TZ);
+		const brief = listingBrief(
+			listing(1, { viewing_at: '2026-12-22T15:00:00Z', answer_by: null }),
+			TZ
+		);
 		expect(brief.link).toBe(`/listings/${ID(1)}`);
 		expect(brief.viewing).toBe('2026-12-22 16:00');
 	});
@@ -226,5 +239,24 @@ describe('chatInstructions', () => {
 		expect(text).toContain('Monday 2026-12-21 13:00 (Europe/Stockholm)');
 		expect(text).toContain('12 listings');
 		expect(text).toContain('Alex');
+		// What splitFollowUps() reads the suggested questions by.
+		expect(text).toContain(`starting with "${FOLLOW_UP_MARK} "`);
+	});
+});
+
+describe('closeMarkdown', () => {
+	it('never shows a link or bold half written', () => {
+		const whole = `Två bra: [Storgatan 1](/listings/${ID(1)}) och **Hamngatan 2**.`;
+		for (let end = 1; end <= whole.length; end += 1) {
+			const words = parseInline(closeMarkdown(whole.slice(0, end)))
+				.map((part) => part.text)
+				.join('');
+			expect('Två bra: Storgatan 1 och Hamngatan 2.'.startsWith(words)).toBe(true);
+		}
+		expect(closeMarkdown(whole)).toBe(whole);
+	});
+
+	it('touches only the last line', () => {
+		expect(closeMarkdown('- [a\n- **b')).toBe('- [a\n- b');
 	});
 });

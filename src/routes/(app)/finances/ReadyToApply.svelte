@@ -2,13 +2,15 @@
 	import { enhance } from '$app/forms';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
-	import type { FinanceGap } from '#lib/finance/finance.ts';
+	import { gapField, type FinanceGap } from '#lib/finance/finance.ts';
+	import { keptOpen } from '#lib/kept-open.ts';
 	import {
 		applicationReadiness,
 		CHECK_NOTE_MAX,
+		STALE_MONTHS,
 		type ReadinessItem
 	} from '#lib/finance/readiness.ts';
-	import { applicationItemLabel } from '#lib/finance/summary.ts';
+	import { applicationItemLabel, formatLongDate } from '#lib/finance/summary.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type {
@@ -28,7 +30,9 @@
 		checks,
 		gaps,
 		missingText,
-		nameOf
+		nameOf,
+		onpick,
+		showGaps
 	}: {
 		members: { id: string; display_name: string | null; email: string }[];
 		finances: FinanceProfileRow[];
@@ -36,9 +40,14 @@
 		gaps: Map<string, FinanceGap[]>;
 		missingText: (list: FinanceGap[]) => string;
 		nameOf: (member: { display_name: string | null; email: string }) => string;
+		/** A link leads to this member's sheet, which must show before the page can scroll to it. */
+		onpick: (memberId: string) => void;
+		/** False when the member switch below already says what each profile lacks. */
+		showGaps: boolean;
 	} = $props();
 
 	const locale = getLocale();
+	const stayOpen = keptOpen();
 
 	/** Today in Sweden, as the stale check compares dates. */
 	const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' });
@@ -58,7 +67,8 @@
 		income_proof: m.application_hint_income_proof,
 		references: m.application_hint_references,
 		credit_check: m.application_hint_credit_check,
-		previous_landlord: m.application_hint_previous_landlord
+		// Part of the housing reference now; never listed.
+		previous_landlord: m.application_hint_references
 	};
 
 	// Not reactive on purpose: each Autosave holds its own state, and the map only finds it.
@@ -66,8 +76,25 @@
 	const saves = new Map<string, Autosave>();
 	function saveFor(key: string): Autosave {
 		let save = saves.get(key);
-		if (!save) saves.set(key, (save = new Autosave()));
+		if (!save) saves.set(key, (save = new Autosave({ slip: true })));
 		return save;
+	}
+
+	/** Where to get an item; the proof of income depends on where the income comes from. */
+	function hintText(memberId: string, item: ApplicationItem): string {
+		if (item !== 'income_proof') return hint[item]();
+		switch (finances.find((row) => row.user_id === memberId)?.employment_type) {
+			case 'retired':
+				return m.application_hint_income_proof_retired();
+			case 'student':
+				return m.application_hint_income_proof_student();
+			case 'self_employed':
+				return m.application_hint_income_proof_self_employed();
+			case 'other':
+				return m.application_hint_income_proof_other();
+			default:
+				return hint[item]();
+		}
 	}
 
 	function problemText(save: Autosave): string | null {
@@ -86,7 +113,12 @@
 	}
 
 	function stateText(entry: ReadinessItem): string | null {
-		if (entry.state === 'stale') return m.application_state_stale();
+		if (entry.state === 'stale') {
+			return entry.item === 'employment_certificate'
+				? m.application_state_stale_month()
+				: m.application_state_stale();
+		}
+		if (entry.atContract) return m.application_state_at_contract();
 		if (entry.state === 'not_needed') return m.application_state_not_needed();
 		if (entry.derived) return m.application_state_from_profile();
 		return null;
@@ -98,13 +130,21 @@
 	{@const save = saveFor(key)}
 	{@const problem = problemText(save)}
 	{@const state = stateText(entry)}
+	<!-- Only where they say something, or where one was written before. -->
+	{@const dated = STALE_MONTHS[entry.item] !== undefined || Boolean(entry.check?.ready_on)}
+	{@const noting = (!entry.optional && !entry.atContract) || Boolean(entry.check?.note)}
+	{@const owner = nameOf(members.find((p) => p.id === memberId)!)}
+	{@const readyOn = entry.check?.ready_on
+		? formatLongDate(`${entry.check.ready_on}T12:00:00Z`, locale)
+		: null}
+	{@const noted = [readyOn, entry.check?.note].filter(Boolean).join(' · ')}
 	<li class="check-row" data-state={entry.state}>
 		<form
 			method="POST"
 			action="?/check"
 			use:enhance={save.submit}
 			{@attach save.form}
-			aria-label={applicationItemLabel(entry.item, locale)}
+			aria-label="{applicationItemLabel(entry.item, locale)}, {owner}"
 		>
 			<input type="hidden" name="member" value={memberId} />
 			<input type="hidden" name="item" value={entry.item} />
@@ -115,7 +155,7 @@
 						name="ready"
 						checked={entry.check?.ready || entry.derived}
 						disabled={entry.derived && !entry.check?.ready}
-						aria-describedby={entry.state === 'ready' ? undefined : `hint-${key}`}
+						aria-describedby="hint-{key}"
 					/>
 					<span class="check-name">{applicationItemLabel(entry.item, locale)}</span>
 				</label>
@@ -124,40 +164,45 @@
 				{/if}
 				<SaveState {save} idle="" />
 			</div>
-			<!-- Where to get it, until it is ready. -->
-			{#if entry.state !== 'ready'}
-				<p class="muted small check-hint" id="hint-{key}">{hint[entry.item]()}</p>
-			{/if}
-			<details class="check-more" open={Boolean(problem) || undefined}>
+			{#if noted}<p class="muted small check-noted">{noted}</p>{/if}
+			<!-- Where to get it, and its date and note: one tap away, so the list stays short. -->
+			<details class="check-more" open={stayOpen(key, Boolean(problem))}>
 				<summary class="small">
-					{entry.check?.ready_on || entry.check?.note
-						? [entry.check.ready_on, entry.check.note].filter(Boolean).join(' · ')
-						: m.application_more()}
+					{m.application_row_more()}<span class="visually-hidden">
+						: {applicationItemLabel(entry.item, locale)}, {owner}
+					</span>
 				</summary>
-				<div class="pair">
-					<div class="field">
-						<label for="d-{key}">{m.application_ready_on()}</label>
-						<input
-							id="d-{key}"
-							name="ready_on"
-							type="date"
-							class="figure"
-							defaultValue={entry.check?.ready_on ?? ''}
-						/>
+				<p class="muted small check-hint" id="hint-{key}">{hintText(memberId, entry.item)}</p>
+				{#if dated || noting}
+					<div class="pair">
+						{#if dated}
+							<div class="field">
+								<label for="d-{key}">{m.application_ready_on()}</label>
+								<input
+									id="d-{key}"
+									name="ready_on"
+									type="date"
+									class="figure"
+									defaultValue={entry.check?.ready_on ?? ''}
+								/>
+							</div>
+						{/if}
+						{#if noting}
+							<div class="field">
+								<label for="n-{key}">{m.application_note()}</label>
+								<input
+									id="n-{key}"
+									name="note"
+									maxlength={CHECK_NOTE_MAX}
+									autocomplete="off"
+									placeholder={dated ? m.application_note_placeholder() : undefined}
+									defaultValue={entry.check?.note ?? ''}
+									aria-invalid={problem ? true : undefined}
+								/>
+							</div>
+						{/if}
 					</div>
-					<div class="field">
-						<label for="n-{key}">{m.application_note()}</label>
-						<input
-							id="n-{key}"
-							name="note"
-							maxlength={CHECK_NOTE_MAX}
-							autocomplete="off"
-							placeholder={m.application_note_placeholder()}
-							defaultValue={entry.check?.note ?? ''}
-							aria-invalid={problem ? true : undefined}
-						/>
-					</div>
-				</div>
+				{/if}
 				{#if problem}<p class="field-error" role="alert">{problem}</p>{/if}
 			</details>
 			<noscript>
@@ -181,24 +226,48 @@
 		{#each readiness.members as member (member.userId)}
 			{@const person = members.find((p) => p.id === member.userId)!}
 			{@const missing = gaps.get(member.userId) ?? []}
-			{@const optional = member.items.filter((entry) => entry.optional)}
+			<!-- What this member does not need stands with what nobody has to have. -->
+			{@const aside = member.items.filter(
+				(entry) => entry.optional || entry.state === 'not_needed'
+			)}
 			<div class="part ready-member">
-				<h3 class:email={!person.display_name}>{nameOf(person)}</h3>
-				{#if missing.length > 0}
+				<div class="part-head">
+					<h3 class:email={!person.display_name}>{nameOf(person)}</h3>
+					{#if readiness.members.length > 1}
+						<span class="small ready-count">
+							{m.application_count({ done: member.done, total: member.total })}
+						</span>
+					{/if}
+				</div>
+				{#if showGaps && missing.length > 0}
 					<p class="small ready-gaps">
-						<a href="#member-{member.userId}">{m.application_profile_gaps()}</a>
+						<a
+							href="#f-{gapField(
+								missing[0],
+								finances.find((row) => row.user_id === member.userId)
+							)}-{member.userId}"
+							onclick={() => onpick(member.userId)}
+						>
+							{m.application_profile_gaps()}
+						</a>
 						<span class="muted">{missingText(missing)}</span>
 					</p>
 				{/if}
 				<ul class="check-list">
-					{#each member.items.filter((entry) => !entry.optional) as entry (entry.item)}
+					{#each member.items.filter((entry) => !aside.includes(entry)) as entry (entry.item)}
 						{@render row(member.userId, entry)}
 					{/each}
 				</ul>
-				<details class="ready-optional" open={optional.some((e) => e.check) || undefined}>
+				<details
+					class="ready-optional"
+					open={stayOpen(
+						member.userId,
+						aside.some((entry) => entry.optional && entry.check)
+					)}
+				>
 					<summary class="small">{m.application_optional()}</summary>
 					<ul class="check-list">
-						{#each optional as entry (entry.item)}
+						{#each aside as entry (entry.item)}
 							{@render row(member.userId, entry)}
 						{/each}
 					</ul>

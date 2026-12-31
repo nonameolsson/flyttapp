@@ -20,19 +20,26 @@ export type SearchArea = {
 	qasaArea: string | null;
 	/** Ids of the landlords turned on for this area (the `landlord` table, see `#lib/landlords.ts`). */
 	landlords: string[];
+	/** The town it was picked from; null when typed by hand, unset when not loaded. */
+	townId?: number | null;
 };
 
 export const MAX_AREAS = 10;
 
 export function areaFromRow(
-	row: Pick<SearchAreaRow, 'id' | 'name' | 'center_lat' | 'center_lng' | 'qasa_area' | 'landlords'>
+	row: Pick<
+		SearchAreaRow,
+		'id' | 'name' | 'center_lat' | 'center_lng' | 'qasa_area' | 'landlords'
+	> &
+		Partial<Pick<SearchAreaRow, 'town_id'>>
 ): SearchArea {
 	return {
 		id: row.id,
 		name: row.name,
 		center: { lat: row.center_lat, lng: row.center_lng },
 		qasaArea: row.qasa_area,
-		landlords: row.landlords
+		landlords: row.landlords,
+		...(row.town_id === undefined ? {} : { townId: row.town_id })
 	};
 }
 
@@ -62,6 +69,11 @@ export function parseCoordinates(input: string): AreaCenter | null {
 	if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
 	if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
 	return { lat, lng };
+}
+
+/** Whether a point lies in Sweden's bounding box; swapped coordinates do not. */
+export function inSweden({ lat, lng }: AreaCenter): boolean {
+	return lat >= 55 && lat <= 69.2 && lng >= 10.5 && lng <= 24.3;
 }
 
 /**
@@ -134,6 +146,17 @@ export function parseAreaForm(form: FormData, known: Iterable<string>): ParsedAr
 			landlords,
 			town_id: parseTownId(form.get('town_id'))
 		}
+	};
+}
+
+/** Form values sent back with errors, so the member does not retype them. */
+export function areaFormValues(form: FormData): Record<string, string | string[]> {
+	return {
+		name: formText(form, 'name'),
+		center: formText(form, 'center'),
+		qasa: form.has('qasa') ? 'on' : '',
+		qasa_area: formText(form, 'qasa_area'),
+		landlords: form.getAll('landlords').filter((v): v is string => typeof v === 'string')
 	};
 }
 

@@ -37,6 +37,7 @@ function recipient(): PendingReminderRecipient {
 				status: 'saved',
 				status_at: '2027-01-10T10:00:00Z',
 				viewing_at: null,
+				answer_by: null,
 				sent: []
 			}
 		]
@@ -49,6 +50,8 @@ function fakeAdmin(recipients: PendingReminderRecipient[]) {
 	const admin = {
 		rpc: () => Promise.resolve({ data: recipients, error: null }),
 		from: (table: string) => ({
+			// Two notifications already unread, for the number on the app's icon.
+			select: () => ({ eq: () => ({ is: () => Promise.resolve({ count: 2, error: null }) }) }),
 			upsert: (rows: { listing_id: string }[]) => {
 				writes.push({ table, op: 'upsert', value: rows });
 				return {

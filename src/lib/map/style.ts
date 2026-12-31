@@ -13,8 +13,10 @@ export type MapTokens = {
 	shell: string;
 	shellText: string;
 	light: string;
+	lightInk: string;
 	carbon: string;
 	accent: string;
+	action: string;
 	keyline: string;
 };
 
@@ -27,8 +29,10 @@ const TOKEN_VARS: Record<keyof MapTokens, string> = {
 	shell: '--color-shell',
 	shellText: '--color-shell-text',
 	light: '--color-light',
+	lightInk: '--color-light-ink',
 	carbon: '--color-carbon',
 	accent: '--color-accent',
+	action: '--color-action',
 	keyline: '--color-keyline'
 };
 

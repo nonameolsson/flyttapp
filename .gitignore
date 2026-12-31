@@ -52,3 +52,9 @@ project.inlang/cache/
 
 # Turborepo
 .turbo
+
+# Nightjar (factory.json): its worktrees, logs and run ledger
+.factory/
+
+# What a landlord's site answered, read for Nightjar (scripts/landlords/evidence.mjs)
+/landlord-evidence/

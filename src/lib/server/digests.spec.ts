@@ -31,6 +31,8 @@ const preferences = {
 	rooms_min: 2,
 	rooms_max: 4,
 	target_move_in: null,
+	second_hand: 'yes',
+	second_hand_min_months: 12,
 	alert_threshold: 70,
 	quiet_hours_start: '22:00:00',
 	quiet_hours_end: '07:00:00',
@@ -76,6 +78,8 @@ function recipient(
 						build_year: null,
 						renovation_year: null,
 						available_from: null,
+						available_to: null,
+						contract_type: 'unknown',
 						first_seen_at: '2027-01-12T15:00:00Z',
 						sources: []
 					}
@@ -89,6 +93,12 @@ function fakeAdmin(recipients: PendingDigestRecipient[], alreadyClaimed = false)
 	const admin = {
 		rpc: () => Promise.resolve({ data: recipients, error: null }),
 		from: (table: string) => ({
+			// No condition ratings (issue #18): the keyword rule stands in.
+			select: () => ({
+				// Two notifications already unread, for the number on the app's icon.
+				eq: () => ({ is: () => Promise.resolve({ count: 2, error: null }) }),
+				in: () => Promise.resolve({ data: [], error: null })
+			}),
 			upsert: (rows: unknown[]) => {
 				writes.push({ table, op: 'upsert', value: rows });
 				return {

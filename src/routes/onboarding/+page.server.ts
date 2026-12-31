@@ -2,12 +2,15 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { parseAreaForm } from '#lib/area.ts';
 import { databaseErrorMessage } from '#lib/errors.ts';
 import { formText } from '#lib/form.ts';
-import { leftHouseholdNote } from '#lib/household.ts';
+import { leftHouseholdNote, waitingInvite } from '#lib/household.ts';
 import {
+	canSkip,
 	currentStep,
 	extraHomeFields,
+	isFounder,
 	homeSearchForm,
 	nextStep,
+	RESTART_COOKIE,
 	townAreaForm,
 	wizardSteps,
 	type WizardState,
@@ -17,17 +20,41 @@ import { m } from '#lib/paraglide/messages.js';
 import { parseSearchForm, SETTINGS_LIMITS } from '#lib/preferences.ts';
 import { deleteAccount } from '#lib/server/account.ts';
 import { describeAction, describeAvailable } from '#lib/server/describe-wishes.ts';
-import { inviteMember } from '#lib/server/invite.ts';
+import {
+	acceptInvitation,
+	declineInvitation,
+	myInvitation,
+	notifyHouseholdChange
+} from '#lib/server/household.ts';
+import {
+	cancelInvitation,
+	inviteMember,
+	resendInvitation,
+	withdrawInvitation
+} from '#lib/server/invite.ts';
 import { loadLandlords } from '#lib/server/landlords.ts';
+import { forgetVisitorWishes, visitorWishes } from '#lib/server/visitor-wishes.ts';
 import { parseTownId, townFromRow } from '#lib/towns.ts';
+import { isEven, weightFields } from '#lib/visitor.ts';
 import { parseWeightOverrides } from '#lib/wishes/describe.ts';
+import type { Cookies } from '@sveltejs/kit';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 /**
  * The first-run setup wizard (spec 7.1). A new member answers a few short
  * steps, each saved when they go on; `?step=` names the step. Members who
- * finished it (profile.onboarded_at) are sent to the feed.
+ * finished it (profile.onboarded_at) are sent to the feed, unless they
+ * opened it again from Settings > Account on this device (a replay).
  */
+
+type WizardMember = {
+	id: string;
+	name: string;
+	email: string;
+	self: boolean;
+	/** Set for someone who has not signed in yet; read only where the wizard speaks of the invitation. */
+	waiting: ReturnType<typeof waitingInvite> | null;
+};
 
 type Profile = {
 	household_id: string | null;
@@ -48,40 +75,82 @@ async function loadProfile(locals: App.Locals): Promise<Profile> {
 	return profile;
 }
 
+/**
+ * A replay: a member who finished the wizard opened it again on this device.
+ * Their mark stays set, so the rest of the app keeps working everywhere.
+ */
+function isReplay(cookies: Cookies, profile: Profile): boolean {
+	return (
+		Boolean(profile.household_id && profile.onboarded_at) && cookies.get(RESTART_COOKIE) === '1'
+	);
+}
+
 /** What the wizard knows about the member and their household. */
 async function wizardState(locals: App.Locals, profile: Profile): Promise<WizardState> {
 	if (!profile.household_id) {
 		return { hasHousehold: false, founder: true, areas: 0, displayName: profile.display_name };
 	}
-	const [{ data: household }, { count }] = await Promise.all([
+	const [{ data: household }, { count }, { data: members }] = await Promise.all([
 		locals.supabase.from('household').select('created_by').eq('id', profile.household_id).single(),
-		locals.supabase.from('search_area').select('id', { count: 'exact', head: true })
+		locals.supabase.from('search_area').select('id', { count: 'exact', head: true }),
+		locals.supabase.from('profile').select('id')
 	]);
 	return {
 		hasHousehold: true,
-		founder: household?.created_by === locals.user!.id,
+		founder: isFounder(
+			household?.created_by ?? null,
+			locals.user!.id,
+			(members ?? []).map((p) => p.id)
+		),
 		areas: count ?? 0,
 		displayName: profile.display_name
 	};
 }
 
-/** Where to go after a step: the next one, or the finish. */
-function onward(state: WizardState, step: WizardStep): never {
+/**
+ * Where to go after a step: the next one, or the finish. `saved` names the
+ * step whose answer was just written, so the ring can mark it (and only it).
+ */
+function onward(state: WizardState, step: WizardStep, saved = true): never {
 	const next = nextStep(wizardSteps(state), step) ?? step;
-	redirect(303, `/onboarding?step=${next}`);
+	redirect(303, `/onboarding?step=${next}${saved ? `&saved=${step}` : ''}`);
 }
 
-export const load: PageServerLoad = async ({ locals, url }) => {
+export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const profile = await loadProfile(locals);
-	if (profile.household_id && profile.onboarded_at) redirect(303, '/');
+	const replay = isReplay(cookies, profile);
+	if (profile.household_id && profile.onboarded_at && !replay) redirect(303, '/');
 
 	const state = await wizardState(locals, profile);
 	const steps = wizardSteps(state);
 	const step = currentStep(state, url.searchParams.get('step'));
+	// What a new member filled in on the public page (spec 7.22), offered in the
+	// steps they have not answered. The picked town is read again by its id.
+	const wishes = replay ? null : visitorWishes(cookies);
+	const { data: wishedTown } = wishes?.townId
+		? await locals.supabase
+				.from('town')
+				.select('id, name, municipality, county, lat, lng')
+				.eq('id', wishes.townId)
+				.maybeSingle()
+		: { data: null };
 	const base = {
+		wishes: wishes && {
+			town: wishes.town,
+			picked: wishedTown && wishedTown.name === wishes.town ? townFromRow(wishedTown) : null,
+			roomsMin: wishes.roomsMin,
+			rentMax: wishes.rentMax,
+			// The page's sliders, only when somebody has moved one.
+			weights: isEven(wishes.weights) ? [] : weightFields(wishes.weights)
+		},
 		steps,
 		step,
 		founder: state.founder,
+		// Opened again from Settings > Account: offer a way back to the app.
+		restarted: replay,
+		skippable: canSkip(step, state),
+		// The step whose answer was just written, for the ring's mark.
+		saved: steps.find((s) => s === url.searchParams.get('saved')) ?? null,
 		displayName: profile.display_name ?? '',
 		leftNote: leftHouseholdNote(profile.left_household_reason, profile.left_household_name)
 	};
@@ -92,55 +161,85 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			household: null,
 			areas: [] as string[],
 			rentMax: null,
-			members: [] as { name: string; self: boolean }[],
+			members: [] as WizardMember[],
 			pendingInvite: null,
+			invitation: await myInvitation(locals),
 			listings: 0,
 			preferences: null,
 			catalog: [],
+			currentSources: null,
 			describe: false
 		};
 	}
 
-	const [household, areas, preferences, members, invitations, listings, catalog, describe] =
-		await Promise.all([
-			locals.supabase
-				.from('household')
-				.select('name, areas_changed_at, areas_fetched_at')
-				.eq('id', profile.household_id)
-				.single(),
-			locals.supabase.from('search_area').select('name').order('created_at'),
-			locals.supabase
-				.from('user_preferences')
-				.select('rent_max, rooms_min, target_move_in')
-				.eq('user_id', locals.user!.id)
-				.single(),
-			locals.supabase.from('profile').select('id, email, display_name').order('created_at'),
-			locals.supabase
-				.from('household_invitation')
-				.select('email')
-				.is('accepted_at', null)
-				.order('created_at', { ascending: false })
-				.limit(1),
-			// Live listings, so the town's tag can say how many were found.
-			locals.supabase
-				.from('listing')
-				.select('id', { count: 'exact', head: true })
-				.is('removed_at', null),
-			step === 'town' ? loadLandlords(locals.supabase) : Promise.resolve([]),
-			step === 'home' ? describeAvailable(locals) : Promise.resolve(false)
-		]);
+	const [
+		household,
+		areas,
+		preferences,
+		members,
+		invitations,
+		listings,
+		catalog,
+		describe,
+		waiting
+	] = await Promise.all([
+		locals.supabase
+			.from('household')
+			.select('name, areas_changed_at, areas_fetched_at')
+			.eq('id', profile.household_id)
+			.single(),
+		locals.supabase.from('search_area').select('name, qasa_area, landlords').order('created_at'),
+		locals.supabase
+			.from('user_preferences')
+			.select('rent_max, rooms_min, target_move_in')
+			.eq('user_id', locals.user!.id)
+			.single(),
+		locals.supabase.from('profile').select('id, email, display_name').order('created_at'),
+		locals.supabase
+			.from('household_invitation')
+			.select('id, email, created_at, accepted_at')
+			.order('created_at', { ascending: false }),
+		// Live listings, so the town's tag can say how many were found.
+		locals.supabase
+			.from('listing')
+			.select('id', { count: 'exact', head: true })
+			.is('removed_at', null),
+		step === 'town' ? loadLandlords(locals.supabase) : Promise.resolve([]),
+		step === 'home' ? describeAvailable(locals) : Promise.resolve(false),
+		step === 'invite' || base.saved === 'invite'
+			? locals.supabase.rpc('household_waiting_members').then(({ data }) => data ?? [])
+			: Promise.resolve([])
+	]);
 	if (!household.data) error(500, 'Household missing');
+
+	// What the first area fetches now, so the town step can say so before
+	// anything new is picked.
+	const first = areas.data?.[0];
+	const currentSources =
+		step === 'town' && first
+			? {
+					qasa: first.qasa_area !== null,
+					landlords: first.landlords.flatMap((id) => catalog.find((l) => l.id === id)?.name ?? [])
+				}
+			: null;
 
 	return {
 		...base,
 		household: household.data,
 		areas: (areas.data ?? []).map((a) => a.name),
 		rentMax: preferences.data?.rent_max ?? null,
-		members: (members.data ?? []).map((p) => ({
-			name: p.display_name?.trim() || p.email,
-			self: p.id === locals.user!.id
-		})),
-		pendingInvite: invitations.data?.[0]?.email ?? null,
+		members: (members.data ?? []).map((p): WizardMember => {
+			const sentAt = waiting.find((w) => w.user_id === p.id)?.sent_at;
+			return {
+				id: p.id,
+				name: p.display_name?.trim() || p.email,
+				email: p.email,
+				self: p.id === locals.user!.id,
+				waiting: sentAt ? waitingInvite(sentAt, p.email, invitations.data ?? []) : null
+			};
+		}),
+		pendingInvite: invitations.data?.find((i) => i.accepted_at === null) ?? null,
+		invitation: null,
 		listings: listings.count ?? 0,
 		preferences: preferences.data,
 		catalog: catalog.map((l) => ({
@@ -151,6 +250,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			boio_slug: l.boio_slug ?? null,
 			website: null
 		})),
+		currentSources,
 		describe
 	};
 };
@@ -178,18 +278,29 @@ export const actions: Actions = {
 
 		const profile = await loadProfile(event.locals);
 		if (profile.household_id) {
+			const { data: before } = await event.locals.supabase
+				.from('household')
+				.select('name')
+				.eq('id', profile.household_id)
+				.single();
 			const { error: renameError } = await event.locals.supabase
 				.from('household')
 				.update({ name })
 				.eq('id', profile.household_id);
 			if (renameError) return fail(400, { values, error: m.error_generic() });
+			// A replay renaming the household tells the other member.
+			if (isReplay(event.cookies, profile) && before && before.name !== name) {
+				await notifyHouseholdChange(event.locals, 'name', name);
+			}
 		} else {
 			const { error: rpcError } = await event.locals.supabase.rpc('create_household', {
 				p_name: name
 			});
 			if (rpcError) return fail(400, { values, error: databaseErrorMessage(rpcError.message) });
 		}
-		if (!(await saveName(event, displayName)))
+		// An emptied field keeps the name already saved: it is shown to the other
+		// member and signs messages to landlords.
+		if ((displayName !== '' || !profile.display_name) && !(await saveName(event, displayName)))
 			return fail(500, { values, error: m.error_generic() });
 
 		onward(await wizardState(event.locals, await loadProfile(event.locals)), 'household');
@@ -219,6 +330,20 @@ export const actions: Actions = {
 		const townId = parseTownId(form.get('town_id'));
 		const values = { name, center: typedCenter, town_id: townId === null ? '' : String(townId) };
 
+		// Going back to this step changes the first area instead of adding one.
+		const { data: first } = await event.locals.supabase
+			.from('search_area')
+			.select('id, name, town_id')
+			.order('created_at')
+			.limit(1)
+			.maybeSingle();
+		const profile = await loadProfile(event.locals);
+		// An unchanged town keeps the area as it is: nothing to save. The same
+		// name with another picked town (Sweden has many) is a change.
+		if (first && name === first.name && (townId === null || townId === first.town_id)) {
+			onward(await wizardState(event.locals, profile), 'town', false);
+		}
+
 		const [catalog, town] = await Promise.all([
 			loadLandlords(event.locals.supabase),
 			townId === null
@@ -245,21 +370,19 @@ export const actions: Actions = {
 		);
 		if (!parsed.ok) return fail(400, { values, townErrors: parsed.errors });
 
-		// Going back to this step changes the first area instead of adding one.
-		const { data: first } = await event.locals.supabase
-			.from('search_area')
-			.select('id')
-			.order('created_at')
-			.limit(1)
-			.maybeSingle();
+		// A new town brings its own sources: Qasa for its name and the landlords
+		// in its municipality, as the step's hint lists them.
 		const { error: saveError } = first
 			? await event.locals.supabase.from('search_area').update(parsed.value).eq('id', first.id)
 			: await event.locals.supabase.from('search_area').insert(parsed.value);
 		if (saveError) {
 			return fail(400, { values, error: databaseErrorMessage(saveError.message) });
 		}
+		// A replay moving the household's search tells the other member.
+		if (first && isReplay(event.cookies, profile)) {
+			await notifyHouseholdChange(event.locals, 'town', parsed.value.name);
+		}
 
-		const profile = await loadProfile(event.locals);
 		onward(await wizardState(event.locals, profile), 'town');
 	},
 
@@ -295,6 +418,8 @@ export const actions: Actions = {
 			return fail(500, { values: wishes, error: m.error_generic() });
 		}
 
+		// Saved now: a second visit to the step shows what was saved.
+		forgetVisitorWishes(event.cookies);
 		const profile = await loadProfile(event.locals);
 		onward(await wizardState(event.locals, profile), 'home');
 	},
@@ -307,14 +432,66 @@ export const actions: Actions = {
 		const email = formText(await event.request.formData(), 'email').toLowerCase();
 		const result = await inviteMember(event.locals, email, event.url.origin);
 		if (!result.ok) return fail(result.status, { values: { email }, error: result.message });
+		// They are in, but do not know it: stay on the step, which says so (the form's
+		// address names the step, or the wizard would open its first unanswered one).
+		if (result.emailFailed) return { emailWarning: result.message };
 		const profile = await loadProfile(event.locals);
 		onward(await wizardState(event.locals, profile), 'invite');
 	},
 
-	/** Marks the wizard as done and opens the feed. */
-	finish: async ({ locals }) => {
+	// What can be done about the invitation while it waits, as under Settings >
+	// Household. Withdrawing one gives its address back, to be corrected.
+	resend: async ({ request, locals, url }) => {
+		const result = await resendInvitation(
+			locals,
+			formText(await request.formData(), 'id'),
+			url.origin
+		);
+		if (!result.ok) return fail(result.status, { emailWarning: result.message });
+		return { inviteSent: result.message };
+	},
+
+	withdraw: async ({ request, locals }) => {
+		const result = await withdrawInvitation(locals, formText(await request.formData(), 'id'));
+		if (!result.ok) return fail(result.status, { error: result.message });
+		return { values: { email: result.email }, withdrawn: result.message };
+	},
+
+	cancel: async ({ request, locals }) => {
+		const result = await cancelInvitation(locals, formText(await request.formData(), 'id'));
+		if (!result.ok) return fail(result.status, { error: result.message });
+		return { values: { email: result.email }, withdrawn: result.message };
+	},
+
+	/** Joins the household that invited someone who has none (spec 7.1). */
+	acceptInvitation: async ({ request, locals }) => {
+		const result = await acceptInvitation(locals, await request.formData());
+		if (!result.ok) return fail(400, { invitationError: result.message });
+		redirect(303, '/onboarding');
+	},
+
+	declineInvitation: async ({ request, locals }) => {
+		const result = await declineInvitation(locals, await request.formData());
+		if (!result.ok) return fail(400, { invitationError: result.message });
+		redirect(303, '/onboarding');
+	},
+
+	/**
+	 * Marks the wizard as done and opens the feed. A replay is already marked
+	 * done: leaving it only forgets the replay and returns to Settings > Account,
+	 * where it started.
+	 */
+	finish: async ({ locals, cookies }) => {
 		const profile = await loadProfile(locals);
 		if (!profile.household_id) redirect(303, '/onboarding');
+		if (isReplay(cookies, profile)) {
+			cookies.delete(RESTART_COOKIE, { path: '/' });
+			redirect(303, '/settings/account?replay_done');
+		}
+		// Already done without a replay (it ended in another tab): keep the
+		// mark as it was.
+		if (profile.onboarded_at) redirect(303, '/settings/account?replay_done');
+		forgetVisitorWishes(cookies);
 		const { error: saveError } = await locals.supabase
 			.from('profile')
 			.update({ onboarded_at: new Date().toISOString() })

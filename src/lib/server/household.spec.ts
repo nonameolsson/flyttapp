@@ -5,7 +5,7 @@ vi.mock('#lib/server/supabase.ts', () => ({
 	createAdminClient: () => ({ from: () => ({ insert }) })
 }));
 
-const { leaveHousehold } = await import('./household.ts');
+const { acceptInvitation, leaveHousehold, notifyHouseholdChange } = await import('./household.ts');
 
 type Member = {
 	id: string;
@@ -79,5 +79,65 @@ describe('leaveHousehold', () => {
 		const { locals: l } = locals([SAM, ALEX], 'left');
 		expect(await leaveHousehold(l, false)).toEqual({ ok: true, result: 'left' });
 		error.mockRestore();
+	});
+});
+
+describe('notifyHouseholdChange', () => {
+	it('tells the other member, in their language', async () => {
+		const { locals: l } = locals([SAM, ALEX], null);
+		await notifyHouseholdChange(l, 'town', 'Ystad');
+		expect(insert).toHaveBeenCalledTimes(1);
+		const row = insert.mock.calls[0][0] as {
+			user_id: string;
+			kind: string;
+			title: string;
+			url: string;
+		};
+		expect(row.user_id).toBe('user-b');
+		expect(row.kind).toBe('household_changed');
+		expect(row.title).toContain('Ystad');
+		expect(row.url).toBe('/search/areas');
+	});
+
+	it('tells no one in a household of one', async () => {
+		const { locals: l } = locals([SAM], null);
+		await notifyHouseholdChange(l, 'name', 'Vårt hem');
+		expect(insert).not.toHaveBeenCalled();
+	});
+});
+
+describe('acceptInvitation', () => {
+	const form = new FormData();
+	form.set('id', 'invitation');
+
+	/** Who the user sees before and after moving to the new household. */
+	function moving(before: Member[], after: Member[], error: { message: string } | null = null) {
+		const select = vi
+			.fn()
+			.mockResolvedValueOnce({ data: before, error: null })
+			.mockResolvedValueOnce({ data: after, error: null });
+		return {
+			user: { id: 'user-a' },
+			supabase: {
+				from: () => ({ select }),
+				rpc: vi.fn().mockResolvedValue({ data: null, error })
+			}
+		} as unknown as App.Locals;
+	}
+	const KIM: Member = { id: 'user-c', display_name: 'Kim', language: 'sv', household_id: 'h2' };
+	const moved = { ...SAM, household_id: 'h2' };
+
+	it('tells the one who stays and the one who invited', async () => {
+		expect(await acceptInvitation(moving([SAM, ALEX], [moved, KIM]), form)).toEqual({ ok: true });
+		expect(insert.mock.calls.map(([row]) => row)).toEqual([
+			expect.objectContaining({ user_id: 'user-b', kind: 'member_left' }),
+			expect.objectContaining({ user_id: 'user-c', title: 'Sam har gått med i hushållet' })
+		]);
+	});
+
+	it('tells no one when it is refused', async () => {
+		const l = moving([SAM], [], { message: 'last_member' });
+		expect(await acceptInvitation(l, form)).toMatchObject({ ok: false });
+		expect(insert).not.toHaveBeenCalled();
 	});
 });

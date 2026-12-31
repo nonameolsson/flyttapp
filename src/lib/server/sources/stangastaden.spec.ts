@@ -96,11 +96,14 @@ describe('Stångåstaden adapter', () => {
 		});
 	});
 
-	it('keeps three sized images', () => {
+	it('keeps every photo once, sized', () => {
 		expect(imageUrls(flat('01A01000001'))).toEqual([
-			'https://marknad.stangastaden.se/bilder/?fid=bild1..&width=750&height=435',
 			'https://marknad.stangastaden.se/bilder/?fid=bild2..&width=750&height=435',
-			'https://marknad.stangastaden.se/bilder/?fid=bild3..&width=750&height=435'
+			'https://marknad.stangastaden.se/bilder/?fid=bild3..&width=750&height=435',
+			'https://marknad.stangastaden.se/bilder/?fid=bild4..&width=750&height=435'
+		]);
+		expect(imageUrls(flat('01A01000001', { bilder: [] }))).toEqual([
+			'https://marknad.stangastaden.se/bilder/?fid=bild1..&width=750&height=435'
 		]);
 	});
 
@@ -203,6 +206,23 @@ describe('Stångåstaden adapter', () => {
 		expect(again).toHaveLength(1);
 		expect(second[0]).toMatchObject({ rent_sek: 9500, closes_at: '2027-01-07' });
 		expect(second[0].address).toBe('Påhittegatan 4, 58999 Linköping');
+
+		// The photos' addresses are new each time: only another number of them replaces the saved ones.
+		const bild = (n: number) => ({ url: `https://marknad.stangastaden.se/bilder/?fid=ny${n}..` });
+		const withPhotos = (count: number) =>
+			adapter.fetchListings(
+				'stangastaden',
+				fetcherFor({
+					list: listAnswer([
+						flat('01A01000001', {
+							bilder: Array.from({ length: count }, (_, i) => bild(i))
+						})
+					])
+				}),
+				saved
+			);
+		expect((await withPhotos(3))[0].images).toEqual(first[0].images);
+		expect((await withPhotos(6))[0].images).toHaveLength(6);
 	});
 
 	it('reads at most ten new flats a run', async () => {

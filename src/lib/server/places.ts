@@ -1,40 +1,40 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ORS_API_KEY } from '$app/env/private';
 import type { AreaCenter } from '#lib/area.ts';
+import { addressParams, readCandidates, type AddressCandidate } from '#lib/geocode.ts';
 import {
 	chooseDefaultPlaces,
+	commutePlaces,
 	matrixChunks,
 	ORS_PROFILES,
 	overpassQuery,
 	toMinutes,
+	transitPending,
 	travelPending,
 	travelRows,
+	type MatrixMode,
 	type OverpassElement,
 	type TravelRow
 } from '#lib/places.ts';
-import type { Database, TravelMode } from '#lib/supabase/database.types.ts';
+import type { Database } from '#lib/supabase/database.types.ts';
 import { recordApiUsage } from './api-usage.ts';
+import { queryOverpass, timeLimit } from './overpass.ts';
 import { USER_AGENT } from './sources/types.ts';
 import { createAdminClient } from './supabase.ts';
+import { computeTransitTimes, transitEnabled, transitQuotaUsedUp } from './transit.ts';
 
 /**
  * Places and travel times on the server (spec 7.8): default places from
  * OpenStreetMap (Overpass), addresses from OpenRouteService's geocoder, and
  * travel times from OpenRouteService's matrix, saved in `commute_time` so
  * each is asked for once. Nothing about a household goes to these services
- * other than coordinates and the address a member typed.
+ * other than coordinates and the address a member typed. The address of a
+ * fetched home without a position is looked up too (spec 5).
  */
 
 type Admin = SupabaseClient<Database>;
 type Fetch = typeof fetch;
 
-/** A request's time limit: `max`, or less so that it ends by `deadline`. */
-function timeLimit(max: number, deadline?: number): AbortSignal {
-	const left = deadline === undefined ? max : deadline - Date.now();
-	return AbortSignal.timeout(Math.max(1_000, Math.min(max, left)));
-}
-
-const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
 // HeiGIT moved the OpenRouteService API from api.openrouteservice.org (now
 // 410 Gone) to api.heigit.org, one path per service; the same key works.
 const ORS_GEOCODE_URL = 'https://api.heigit.org/pelias/v1/search';
@@ -93,29 +93,37 @@ export async function geocodeAddress(
 	}
 }
 
+/**
+ * Looks up one home's street address (spec 5) for `lookUpAddress()`: the
+ * geocoder's candidates, or null when it could not be asked, with why.
+ */
+export async function searchHomeAddress(
+	text: string,
+	near: { lat: number; lng: number } | null,
+	{ deadline, fetcher = fetch }: { deadline?: number; fetcher?: Fetch } = {}
+): Promise<{ candidates: AddressCandidate[] | null; error?: string }> {
+	if (!ORS_API_KEY) return { candidates: null, error: 'ORS_API_KEY is not set' };
+	try {
+		const response = await fetcher(`${ORS_GEOCODE_URL}?${addressParams(text, near)}`, {
+			headers: { authorization: ORS_API_KEY, accept: 'application/json', 'user-agent': USER_AGENT },
+			signal: timeLimit(10_000, deadline)
+		});
+		await recordApiUsage(createAdminClient(), 'ors_geocode');
+		// The text itself was refused: nothing to find, and no reason to stop.
+		if (response.status === 400) return { candidates: [] };
+		if (!response.ok) {
+			return { candidates: null, error: `OpenRouteService answered HTTP ${response.status}` };
+		}
+		return { candidates: readCandidates(await response.json()) };
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		return { candidates: null, error: `Address lookup: ${message}` };
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Default places
 // ---------------------------------------------------------------------------
-
-async function fetchOverpass(
-	center: AreaCenter,
-	fetcher: Fetch,
-	deadline?: number
-): Promise<OverpassElement[]> {
-	const response = await fetcher(OVERPASS_URL, {
-		method: 'POST',
-		headers: {
-			'content-type': 'application/x-www-form-urlencoded',
-			accept: 'application/json',
-			'user-agent': USER_AGENT
-		},
-		body: new URLSearchParams({ data: overpassQuery(center) }),
-		signal: timeLimit(30_000, deadline)
-	});
-	if (!response.ok) throw new Error(`Overpass answered HTTP ${response.status}`);
-	const body = (await response.json()) as { elements?: OverpassElement[] };
-	return body.elements ?? [];
-}
 
 export type DefaultPlacesResult = { areas: number; places: number; errors: string[] };
 
@@ -147,7 +155,7 @@ export async function refreshDefaultPlaces(
 		const center = { lat: area.center_lat, lng: area.center_lng };
 		let elements: OverpassElement[];
 		try {
-			elements = await fetchOverpass(center, fetcher, deadline);
+			elements = await queryOverpass(overpassQuery(center), { deadline, fetcher });
 		} catch (err) {
 			// Tried again next hour; the town centre needs no lookup, so it is saved now.
 			const message = err instanceof Error ? err.message : String(err);
@@ -214,7 +222,7 @@ export type TravelTimesResult = {
 type MatrixAnswer = { durations?: (number | null)[][]; distances?: (number | null)[][] };
 
 async function requestMatrix(
-	mode: TravelMode,
+	mode: MatrixMode,
 	sources: { lat: number; lng: number }[],
 	destinations: { lat: number; lng: number }[],
 	fetcher: Fetch,
@@ -306,7 +314,7 @@ async function computeMissingTimes(
 	}
 
 	for (const [key, rows] of groups) {
-		const [household, mode] = key.split('|') as [string, TravelMode];
+		const [household, mode] = key.split('|') as [string, MatrixMode];
 		const destinations = (places ?? []).filter((place) => place.household_id === household);
 		for (const chunk of matrixChunks(rows, destinations.length)) {
 			if (
@@ -363,6 +371,10 @@ async function computeMissingTimes(
 export type ListingTravel = {
 	/** Whether travel times are set up at all (ORS_API_KEY). */
 	enabled: boolean;
+	/** Whether bus and train times are set up (RESROBOT_API_KEY). */
+	transitEnabled: boolean;
+	/** Some bus and train times are missing, and the month's calls are used up. */
+	transitPaused: boolean;
 	hasPosition: boolean;
 	rows: TravelRow[];
 };
@@ -370,11 +382,14 @@ export type ListingTravel = {
 /**
  * The travel times from one listing to the household's visible places. The
  * member's client reads them (RLS); any that are missing are computed first,
- * with the secret key, so a listing's own page always has them.
+ * with the secret key, so a listing's own page always has them. Bus and
+ * train times come one place at a time, so a few may be left for later.
+ * With `compute: false` it only reads what is there.
  */
 export async function loadListingTravel(
 	supabase: SupabaseClient<Database>,
-	listing: { id: string; lat: number | null; lng: number | null }
+	listing: { id: string; lat: number | null; lng: number | null },
+	{ compute = true, known }: { compute?: boolean; known?: TravelRow[] } = {}
 ): Promise<ListingTravel> {
 	const enabled = travelTimesEnabled();
 	const hasPosition = listing.lat !== null && listing.lng !== null;
@@ -383,39 +398,90 @@ export async function loadListingTravel(
 		const [places, times] = await Promise.all([
 			supabase
 				.from('place')
-				.select('id, name, category, lat, lng, is_default, search_area_id')
+				.select('id, name, category, lat, lng, is_default, search_area_id, arrive_by')
 				.eq('hidden', false),
-			supabase.from('commute_time').select('place_id, mode, minutes').eq('listing_id', listing.id)
+			supabase
+				.from('commute_time')
+				.select('place_id, mode, minutes, changes, departures')
+				.eq('listing_id', listing.id)
 		]);
 		if (places.error) console.error('Loading places failed', places.error.message);
 		if (times.error) console.error('Loading travel times failed', times.error.message);
 		return travelRows(places.data ?? [], times.data ?? []);
 	};
 
-	let rows = await read();
-	if (enabled && hasPosition && rows.length > 0 && travelPending(rows)) {
-		try {
-			const result = await computeTravelTimes(createAdminClient(), {
-				listingId: listing.id,
-				maxRequests: 3,
-				deadline: Date.now() + 8_000
-			});
-			if (result.saved > 0) rows = await read();
-		} catch (err) {
-			console.error('Travel times failed', err instanceof Error ? err.message : err);
-		}
+	const answer = async (rows: TravelRow[]): Promise<ListingTravel> => ({
+		enabled,
+		transitEnabled: transitEnabled(),
+		transitPaused:
+			compute &&
+			hasPosition &&
+			transitEnabled() &&
+			transitPending(rows) &&
+			(await transitQuotaUsedUp(createAdminClient())),
+		hasPosition,
+		rows
+	});
+
+	let rows = known ?? (await read());
+	if (!compute || !hasPosition || rows.length === 0) return answer(rows);
+	const options = { listingId: listing.id, deadline: Date.now() + 8_000 };
+	const runs: Promise<{ saved: number }>[] = [];
+	if (enabled && travelPending(rows)) {
+		runs.push(computeTravelTimes(createAdminClient(), { ...options, maxRequests: 3 }));
 	}
-	return { enabled, hasPosition, rows };
+	if (transitEnabled() && transitPending(rows)) {
+		runs.push(computeTransitTimes(createAdminClient(), options));
+	}
+	if (runs.length > 0) {
+		const results = await Promise.allSettled(runs);
+		for (const result of results) {
+			if (result.status === 'rejected')
+				console.error(
+					'Travel times failed',
+					result.reason instanceof Error ? result.reason.message : result.reason
+				);
+		}
+		if (results.some((result) => result.status === 'fulfilled' && result.value.saved > 0))
+			rows = await read();
+	}
+	return answer(rows);
 }
 
 // ---------------------------------------------------------------------------
 // The commute factor's travel times
 // ---------------------------------------------------------------------------
 
+/** How many places the member's commute counts; 0 when they can't be read. */
+async function countCommutePlaces(
+	supabase: SupabaseClient<Database>,
+	prefs: Parameters<typeof commutePlaces>[1],
+	member?: string
+): Promise<number> {
+	let query = supabase.from('place').select('id, is_default').eq('hidden', false);
+	if (member) {
+		const { data: profile } = await supabase
+			.from('profile')
+			.select('household_id')
+			.eq('id', member)
+			.maybeSingle();
+		if (!profile?.household_id) return 0;
+		query = query.eq('household_id', profile.household_id);
+	}
+	const { data, error } = await query;
+	if (error) {
+		console.error('Counting commute places failed', error.message);
+		return 0;
+	}
+	return commutePlaces(data, prefs).length;
+}
+
 /**
  * Minutes from each listing to the member's commute places by their mode
- * (spec 6, 7.8), by listing id. With the member's client RLS keeps it to
- * their household; the server passes the listings of one household.
+ * (spec 6, 7.8), by listing id; undefined for a place whose time is still
+ * being looked up, so the score can say so. With the member's client RLS keeps
+ * it to their household; the admin client passes the listings of one household
+ * and that `member`.
  */
 export async function loadCommute(
 	supabase: SupabaseClient<Database>,
@@ -423,19 +489,29 @@ export async function loadCommute(
 		Database['public']['Tables']['user_preferences']['Row'],
 		'commute_mode' | 'commute_place_ids'
 	>,
-	listingIds?: string[]
-): Promise<Record<string, (number | null)[]>> {
-	const { data, error } = await supabase.rpc('commute_minutes', {
-		p_mode: prefs.commute_mode,
-		p_places: prefs.commute_place_ids,
-		p_listings: listingIds ?? null
-	});
+	listingIds?: string[],
+	member?: string
+): Promise<Record<string, (number | null | undefined)[]>> {
+	const [{ data, error }, count] = await Promise.all([
+		supabase.rpc('commute_minutes', {
+			p_mode: prefs.commute_mode,
+			p_places: prefs.commute_place_ids,
+			p_listings: listingIds ?? null
+		}),
+		countCommutePlaces(supabase, prefs, member)
+	]);
 	// The score just treats the commute as unknown without them.
 	if (error) {
 		console.error('Loading commute times failed', error.message);
 		return {};
 	}
 	return Object.fromEntries(
-		data.map((row) => [row.listing_id, row.minutes.map((m) => (m === null ? null : Number(m)))])
+		data.map((row) => {
+			const minutes: (number | null | undefined)[] = row.minutes.map((m) =>
+				m === null ? null : Number(m)
+			);
+			while (minutes.length < count) minutes.push(undefined);
+			return [row.listing_id, minutes];
+		})
 	);
 }

@@ -3,7 +3,9 @@ import { chooseDigest, digestNotice } from '#lib/digest.ts';
 import { remindersHeld } from '#lib/reminders.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 import { deliver } from './alerts.ts';
-import { recordNotifications } from './notifications.ts';
+import { withConditions } from './listing-condition.ts';
+import { withWarningSigns } from './listing-summary.ts';
+import { recordNotifications, unreadWith } from './notifications.ts';
 import { loadCommute } from './places.ts';
 import type { PushSender } from './push.ts';
 
@@ -62,12 +64,15 @@ export async function sendDigests(
 		const areas = (recipient.areas ?? []).map((area) => ({
 			center: { lat: area.center_lat, lng: area.center_lng }
 		}));
+		// The AI's condition ratings (issue #18), as on the feed.
+		recipient.listings = await withConditions(admin, recipient.listings);
 		// The commute factor needs the cached travel times (spec 6, 7.8).
 		if (recipient.preferences.weight_commute > 0 && recipient.listings.length > 0) {
 			const commute = await loadCommute(
 				admin,
 				recipient.preferences,
-				recipient.listings.map((listing) => listing.id)
+				recipient.listings.map((listing) => listing.id),
+				recipient.user_id
 			);
 			recipient.listings = recipient.listings.map((listing) => ({
 				...listing,
@@ -75,7 +80,15 @@ export async function sendDigests(
 			}));
 		}
 		const digest = chooseDigest(recipient, areas, now);
-		const notice = digestNotice(digest, recipient.language);
+		// A warning names what the AI found too (spec 7.9).
+		const signed = await withWarningSigns(
+			admin,
+			digest.best.map(({ listing }) => listing)
+		);
+		const notice = digestNotice(
+			{ ...digest, best: digest.best.map((item, i) => ({ ...item, listing: signed[i] })) },
+			recipient.language
+		);
 
 		// Claim the digest first, so two overlapping runs never send it twice.
 		const { data: claimed, error: claimError } = await admin
@@ -106,7 +119,13 @@ export async function sendDigests(
 
 		const { delivered, removed } =
 			send && devices.length > 0
-				? await deliver(admin, devices, [notice], send)
+				? await deliver(
+						admin,
+						devices,
+						[notice],
+						send,
+						await unreadWith(admin, recipient.user_id, [notice])
+					)
 				: { delivered: false, removed: 0 };
 		result.removedSubscriptions += removed;
 

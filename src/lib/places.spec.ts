@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	commuteStops,
 	chooseDefaultPlaces,
 	matrixChunks,
 	overpassQuery,
@@ -8,6 +9,7 @@ import {
 	sortPlaces,
 	splitMinutes,
 	toMinutes,
+	transitPending,
 	travelPending,
 	travelRows,
 	type OverpassElement
@@ -119,7 +121,8 @@ describe('travel rows', () => {
 			lat: 0,
 			lng: 0,
 			is_default: true,
-			search_area_id: 'a'
+			search_area_id: 'a',
+			arrive_by: '08:30:00'
 		},
 		{
 			id: 'w',
@@ -128,7 +131,8 @@ describe('travel rows', () => {
 			lat: 0,
 			lng: 0,
 			is_default: false,
-			search_area_id: null
+			search_area_id: null,
+			arrive_by: '08:30:00'
 		},
 		{
 			id: 'c',
@@ -137,7 +141,8 @@ describe('travel rows', () => {
 			lat: 0,
 			lng: 0,
 			is_default: true,
-			search_area_id: 'a'
+			search_area_id: 'a',
+			arrive_by: '08:30:00'
 		}
 	] as const;
 
@@ -156,6 +161,22 @@ describe('travel rows', () => {
 		expect(travelPending(rows)).toBe(true);
 		expect(travelPending(rows.slice(0, 1))).toBe(false);
 	});
+
+	it('keeps bus and train times apart: own places only, and never pending for the matrix', () => {
+		const matrix = (['walking', 'cycling', 'driving'] as const).map((mode) => ({
+			place_id: 'w',
+			mode,
+			minutes: 9
+		}));
+		const without = travelRows(places, matrix);
+		expect(travelPending(without.slice(0, 1))).toBe(false);
+		expect(transitPending(without)).toBe(true);
+		const none = { place_id: 'w', mode: 'transit' as const, minutes: null };
+		const withAnswer = travelRows(places, [...matrix, { ...none, changes: null, departures: 0 }]);
+		// "No trip" is an answer, and default places are never asked about.
+		expect(transitPending(withAnswer)).toBe(false);
+		expect(withAnswer[0].transit).toEqual({ changes: null, departures: 0 });
+	});
 });
 
 describe('parsePlaceForm', () => {
@@ -168,7 +189,8 @@ describe('parsePlaceForm', () => {
 				name: 'Jobbet',
 				category: 'work',
 				location: 'Storgatan 1, Exempelby',
-				coordinates: null
+				coordinates: null,
+				arriveBy: '08:30'
 			}
 		});
 	});
@@ -180,11 +202,57 @@ describe('parsePlaceForm', () => {
 		expect(parsed.ok && parsed.value.coordinates).toEqual({ lat: 55.5565, lng: 14.3532 });
 	});
 
+	it('reads when to arrive', () => {
+		const place = { name: 'Skolan', category: 'school', location: 'Skolgatan 1' };
+		const parsed = parsePlaceForm(form({ ...place, arrive_by: '07:45' }));
+		expect(parsed.ok && parsed.value.arriveBy).toBe('07:45');
+		expect(parsePlaceForm(form({ ...place, arrive_by: '25:00' }))).toEqual({
+			ok: false,
+			errors: { arrive_by: true }
+		});
+	});
+
 	it('refuses a missing name, a default category or no location', () => {
 		expect(parsePlaceForm(form({ name: '', category: 'grocery', location: '' }))).toEqual({
 			ok: false,
 			errors: { name: true, category: true, location: true }
 		});
+	});
+});
+
+describe('commuteStops', () => {
+	const place = (id: string, is_default: boolean) => ({
+		...center,
+		id,
+		name: id,
+		category: is_default ? ('grocery' as const) : ('work' as const),
+		is_default,
+		search_area_id: null,
+		arrive_by: '08:30'
+	});
+	const rows = travelRows(
+		[place('jobb', false), place('skola', false), place('butik', true)],
+		[
+			{ place_id: 'jobb', mode: 'transit', minutes: 40 },
+			{ place_id: 'butik', mode: 'walking', minutes: 5 }
+		]
+	);
+
+	it('counts every own place when none is chosen, with those not known yet', () => {
+		expect(commuteStops(rows, { commute_mode: 'transit', commute_place_ids: [] })).toEqual([
+			{ name: 'jobb', minutes: 40 },
+			{ name: 'skola', minutes: undefined }
+		]);
+	});
+
+	it('counts the chosen places, but never a default place by bus and train', () => {
+		const commute_place_ids = ['jobb', 'butik'];
+		expect(
+			commuteStops(rows, { commute_mode: 'walking', commute_place_ids }).map((s) => s.name)
+		).toEqual(['jobb', 'butik']);
+		expect(
+			commuteStops(rows, { commute_mode: 'transit', commute_place_ids }).map((s) => s.name)
+		).toEqual(['jobb']);
 	});
 });
 
@@ -198,7 +266,7 @@ describe('parseCommuteForm', () => {
 		data.append('commute_place', a);
 		data.append('commute_place', b);
 		data.append('commute_place', 'not-an-id');
-		expect(parseCommuteForm(data, [a])).toEqual({
+		expect(parseCommuteForm(data, [{ id: a, is_default: true }])).toEqual({
 			ok: true,
 			value: {
 				commute_mode: 'walking',
@@ -207,6 +275,34 @@ describe('parseCommuteForm', () => {
 				commute_place_ids: [a]
 			}
 		});
+	});
+
+	const base = { commute_mode: 'walking', commute_target_min: '10', commute_max_min: '30' };
+	const visible = [
+		{ id: a, is_default: false },
+		{ id: b, is_default: true }
+	];
+
+	it('counts own places only by bus and train', () => {
+		const data = form({ ...base, commute_mode: 'transit', commute_which: 'some' });
+		data.append('commute_place', b);
+		expect(parseCommuteForm(data, visible)).toEqual({
+			ok: false,
+			errors: { commute_place: 'none' }
+		});
+		data.append('commute_place', a);
+		expect(parseCommuteForm(data, visible)).toMatchObject({ value: { commute_place_ids: [a] } });
+	});
+
+	it('keeps no choice when every own place counts, and reads the weight', () => {
+		const data = form({ ...base, commute_which: 'all', weight_commute: '7' });
+		data.append('commute_place', a);
+		expect(parseCommuteForm(data, visible)).toMatchObject({
+			value: { commute_place_ids: [], weight_commute: 7 }
+		});
+		expect(parseCommuteForm(form({ ...base, weight_commute: '11' }), visible)).not.toHaveProperty(
+			'value.weight_commute'
+		);
 	});
 
 	it('refuses an unknown mode and a maximum at or below the target', () => {

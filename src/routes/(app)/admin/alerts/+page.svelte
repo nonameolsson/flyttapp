@@ -1,33 +1,17 @@
 <script lang="ts">
-	import { enhance, type SubmitFunction } from '$app/forms';
+	import { enhance } from '$app/forms';
+	import { adminTime } from '#lib/admin-dates.ts';
+	import { AdminForms } from '#lib/admin-forms.svelte.ts';
+	import { confirmed } from '#lib/optimistic/optimistic.svelte.ts';
+	import { scrollable } from '#lib/scrollable.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { stageErrorText } from '#lib/stage-errors.ts';
+	import RunError from '../RunError.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
-	const locale = $derived(getLocale() === 'sv' ? 'sv-SE' : 'en-GB');
-	const formatTime = (iso: string) =>
-		new Date(iso).toLocaleString(locale, {
-			day: 'numeric',
-			month: 'numeric',
-			hour: '2-digit',
-			minute: '2-digit',
-			timeZone: 'Europe/Stockholm'
-		});
-
-	/** The form whose request is running: its button is disabled until the answer comes back. */
-	let pending = $state<string | null>(null);
-
-	function submitting(key: string): SubmitFunction {
-		return () => {
-			pending = key;
-			return async ({ update }) => {
-				await update({ reset: false });
-				pending = null;
-			};
-		};
-	}
+	const forms = new AdminForms();
 </script>
 
 <svelte:head>
@@ -39,14 +23,19 @@
 <section class="card" aria-labelledby="admin-alerts-send">
 	<h2 id="admin-alerts-send">{m.admin_alerts_send_title()}</h2>
 	<div class="actions">
-		<form method="POST" action="?/alerts" use:enhance={submitting('alerts')} class="inline">
-			<button type="submit" disabled={pending === 'alerts'}>
-				{m.admin_alerts_run()}
+		<form method="POST" action="?/testPush" use:enhance={forms.submit('test')} class="inline">
+			<button type="submit" disabled={forms.pending === 'test'}>
+				{m.admin_test_push()}
 			</button>
 		</form>
-		<form method="POST" action="?/testPush" use:enhance={submitting('test')} class="inline">
-			<button type="submit" class="secondary" disabled={pending === 'test'}>
-				{m.admin_test_push()}
+		<form
+			method="POST"
+			action="?/alerts"
+			use:enhance={confirmed(m.admin_alerts_confirm, forms.submit('alerts'))}
+			class="inline"
+		>
+			<button type="submit" class="secondary" disabled={forms.pending === 'alerts'}>
+				{m.admin_alerts_run()}
 			</button>
 		</form>
 	</div>
@@ -65,7 +54,11 @@
 		{/if}
 	{/if}
 	{#if form && 'alertsError' in form && form.alertsError}
-		<p class="error" role="alert">{form.alertsError}</p>
+		{@const text = stageErrorText('alerts', form.alertsError)}
+		<div role="alert">
+			<RunError title={text.title} raw={form.alertsError} />
+			<p class="small">{text.fix}</p>
+		</div>
 	{/if}
 	{#if form && 'alertsRun' in form && form.alertsRun}
 		<p role="status" class="success">
@@ -83,33 +76,33 @@
 	{#if data.alertRuns.length === 0}
 		<p class="muted">{m.admin_alerts_empty()}</p>
 	{:else}
-		<div class="table-wrap">
+		<div class="table-wrap" {@attach scrollable}>
 			<table class="admin-table">
 				<thead>
 					<tr>
 						<th scope="col">{m.admin_col_time()}</th>
+						<th scope="col">{m.admin_col_result()}</th>
 						<th scope="col">{m.admin_col_members()}</th>
 						<th scope="col">{m.admin_col_sent()}</th>
 						<th scope="col">{m.admin_col_held()}</th>
 						<th scope="col">{m.admin_col_failed()}</th>
-						<th scope="col">{m.admin_col_result()}</th>
 					</tr>
 				</thead>
 				<tbody>
 					{#each data.alertRuns as run (run.id)}
 						<tr>
-							<td class="nowrap">{formatTime(run.started_at)}</td>
-							<td class="figure">{run.members ?? '–'}</td>
-							<td class="figure">{run.sent ?? '–'}</td>
-							<td class="figure">{run.held ?? '–'}</td>
-							<td class="figure">{run.failed ?? '–'}</td>
+							<td class="nowrap">{adminTime(run.started_at)}</td>
 							<td>
 								{#if run.errors}
-									<span class="error">{run.errors}</span>
+									<RunError title={stageErrorText('alerts', run.errors).title} raw={run.errors} />
 								{:else}
 									<span class="success">{m.admin_ok()}</span>
 								{/if}
 							</td>
+							<td class="figure">{run.members ?? '–'}</td>
+							<td class="figure">{run.sent ?? '–'}</td>
+							<td class="figure">{run.held ?? '–'}</td>
+							<td class="figure">{run.failed ?? '–'}</td>
 						</tr>
 					{/each}
 				</tbody>

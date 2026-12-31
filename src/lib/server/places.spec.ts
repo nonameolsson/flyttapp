@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('$app/env/private', () => ({ ORS_API_KEY: 'test-key' }));
+vi.mock('$app/env/private', () => ({ ORS_API_KEY: 'test-key', RESROBOT_API_KEY: '' }));
 vi.mock('./supabase.ts', () => ({ createAdminClient: () => null }));
 
 const { geocodeAddress } = await import('./places.ts');

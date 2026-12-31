@@ -229,8 +229,8 @@ select test.assert(
 );
 select test.assert_raises(
 	'select public.invite_household_member(''bob@example.com'')',
-	'in_other_household',
-	'a member of another household cannot be invited'
+	'household_full',
+	'a member of another household cannot be invited into a full one'
 );
 reset role;
 

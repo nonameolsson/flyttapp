@@ -4,6 +4,7 @@ import { safeRedirectPath } from '#lib/auth.ts';
 import { EMAIL_CHANGE_DONE, EMAIL_CHANGE_HALF } from '#lib/email.ts';
 import { formText } from '#lib/form.ts';
 import { setLocaleCookie } from '#lib/server/locale.ts';
+import { takeReturnPath } from '#lib/server/return-path.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -32,7 +33,8 @@ async function finishSignIn(
 		.eq('id', userId)
 		.single();
 	if (profile) setLocaleCookie(cookies, profile.language);
-	redirect(303, next);
+	// A link that names no page of its own goes back to what was shared, if anything.
+	redirect(303, next === '/' ? takeReturnPath(cookies) : next);
 }
 
 /**

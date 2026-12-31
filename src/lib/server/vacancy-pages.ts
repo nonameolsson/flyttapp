@@ -12,7 +12,7 @@ import {
 import { vacancyPageNotice } from '#lib/vacancy-pages.ts';
 import { generateStructured, type CallBudget } from './ai.ts';
 import { deliver } from './alerts.ts';
-import { recordNotifications } from './notifications.ts';
+import { recordNotifications, unreadWith } from './notifications.ts';
 import type { PushSender } from './push.ts';
 import type { SourceAdapter } from './sources/types.ts';
 import type { SourceResult } from './sources/index.ts';
@@ -197,7 +197,13 @@ export async function sendVacancyPageNotices(
 		const notices = toSend.map((change) => vacancyPageNotice(change, recipient.language));
 		const { delivered, removed } =
 			send && devices.length > 0
-				? await deliver(admin, devices, notices, send)
+				? await deliver(
+						admin,
+						devices,
+						notices,
+						send,
+						await unreadWith(admin, recipient.user_id, notices)
+					)
 				: { delivered: false, removed: 0 };
 		result.removedSubscriptions += removed;
 

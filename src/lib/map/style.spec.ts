@@ -11,8 +11,10 @@ const tokens: MapTokens = {
 	shell: '#3a2a22',
 	shellText: '#fbf3e6',
 	light: '#f2b84b',
+	lightInk: '#7a2e3a',
 	carbon: '#7a2e3a',
 	accent: '#3a2a22',
+	action: '#b04a2b',
 	keyline: '#3a2a22'
 };
 

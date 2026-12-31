@@ -4,6 +4,7 @@ import {
 	detectBuildYear,
 	detectCondition,
 	detectRenovationYear,
+	findStreet,
 	mentionsBalcony,
 	mentionsGarden,
 	parsePastedListing
@@ -80,5 +81,16 @@ https://www.facebook.com/groups/exempel/posts/123`;
 		const result = parsePastedListing('Lägenhet 2,5 rum', TODAY);
 		expect(result).toMatchObject({ rooms: 2.5, rent_sek: null, size_m2: null, url: null });
 		expect(parsePastedListing('Omöblerad lägenhet', TODAY).furnished).toBeNull();
+	});
+});
+
+describe('findStreet', () => {
+	it('finds a street with or without a number', () => {
+		expect(findStreet('Tvåa på Exempelgatan 9, 52 kvm')).toBe('Exempelgatan 9');
+		expect(findStreet('Ligger på Påhittevägen nära havet')).toBe('Påhittevägen');
+	});
+
+	it('is null when no street is named', () => {
+		expect(findStreet('Fin trea i Borrby, 3 rok')).toBeNull();
 	});
 });

@@ -1,0 +1,270 @@
+import { waitUntil } from '@vercel/functions';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Notice } from '#lib/alerts.ts';
+import { noteNotices, notePushes, type NoteNoticeHome } from '#lib/note-notices.ts';
+import {
+	statusNotices,
+	statusNoticesHeld,
+	statusPushes,
+	takenBack,
+	wantsToKnow,
+	type StatusNoticeChange
+} from '#lib/status-notices.ts';
+import type {
+	Database,
+	PendingNoteRecipient,
+	PendingStatusRecipient
+} from '#lib/supabase/database.types.ts';
+import { deliver } from './alerts.ts';
+import { recordNotifications, unreadWith } from './notifications.ts';
+import { vapidDetails, webPushSender, type PushSender } from './push.ts';
+import { createAdminClient } from './supabase.ts';
+
+/**
+ * Tells a member when the other member changes a listing's status, books a
+ * viewing or writes a note (spec 7.4). The database queues each change
+ * (`status_notice`, `note_notice`);
+ * `tellOtherMember()` sends it shortly after the change, once it can no longer
+ * be undone, and the hourly run sends what was left: held by quiet hours, or
+ * not delivered. A change is taken off the queue before it is sent, so two
+ * overlapping runs never send the same one, and put back when no device
+ * received it. A member without push gets it in the in-app list only.
+ */
+
+/** A little longer than the 15 seconds `pending_status_notices()` lets a change settle. */
+const SETTLE_MS = 17_000;
+
+/** After this a change is no longer news; `pending_status_notices()` leaves it out. */
+const KEEP_MS = 3 * 24 * 60 * 60 * 1000;
+
+export type StatusNoticeRunResult = {
+	/** Members with changes to be told about. */
+	members: number;
+	/** Listings told about by push (one summary can cover several). */
+	sent: number;
+	/** Listings told about in the in-app list only, for members without push. */
+	recorded: number;
+	/** Listings held for quiet hours. */
+	held: number;
+	/** Listings that could not be delivered to any device; retried by the hourly run. */
+	failed: number;
+	/** Subscriptions removed because the push service said they are gone. */
+	removedSubscriptions: number;
+};
+
+/** A member in a queue's answer, with what there is to tell them about. */
+type Recipient = Pick<PendingStatusRecipient, 'user_id' | 'subscriptions'> & {
+	preferences: Parameters<typeof statusNoticesHeld>[0];
+};
+
+/** What differs between the two queues: status changes and notes. */
+type Queue<R extends Recipient, C> = {
+	/** Members with something settled to be told. */
+	load(): PromiseLike<{ data: R[] | null; error: { message: string } | null }>;
+	items(recipient: R): C[];
+	/** Takes the items' rows off the queue; answers the ids this run got. */
+	take(userId: string, items: C[]): PromiseLike<Set<string> | { error: string }>;
+	/** Whether an item is still to be told, given the rows this run got. */
+	wanted(item: C, ours: Set<string>, recipient: R): boolean;
+	notices(items: C[], recipient: R): Notice[];
+	pushes(items: C[], recipient: R): Notice[];
+	putBack(userId: string, items: C[], ours: Set<string>): PromiseLike<{ error: unknown }>;
+};
+
+async function sendQueue<R extends Recipient, C>(
+	admin: SupabaseClient<Database>,
+	send: PushSender | null,
+	queue: Queue<R, C>,
+	now: Date,
+	result: StatusNoticeRunResult
+): Promise<void> {
+	const { data: recipients, error } = await queue.load();
+	if (error || !recipients) {
+		throw new Error(`Loading pending notices failed: ${error?.message}`);
+	}
+
+	for (const recipient of recipients) {
+		result.members += 1;
+		const items = queue.items(recipient);
+		// Without a sender (push not set up) every member is in-app only.
+		const devices = send ? recipient.subscriptions : [];
+		if (devices.length > 0 && statusNoticesHeld(recipient.preferences, now)) {
+			result.held += items.length;
+			continue;
+		}
+
+		const ours = await queue.take(recipient.user_id, items);
+		if ('error' in ours) {
+			console.error('Taking notices off the queue failed', ours.error);
+			result.failed += items.length;
+			continue;
+		}
+		const told = items.filter((item) => queue.wanted(item, ours, recipient));
+		if (told.length === 0) continue;
+
+		const notices = queue.notices(told, recipient);
+		const { delivered, removed } =
+			send && devices.length > 0
+				? await deliver(
+						admin,
+						devices,
+						queue.pushes(told, recipient),
+						send,
+						await unreadWith(admin, recipient.user_id, notices)
+					)
+				: { delivered: false, removed: 0 };
+		result.removedSubscriptions += removed;
+
+		if (delivered || devices.length === 0) {
+			await recordNotifications(admin, recipient.user_id, notices, now);
+			if (delivered) result.sent += told.length;
+			else result.recorded += told.length;
+		} else {
+			const { error: returnError } = await queue.putBack(recipient.user_id, told, ours);
+			if (returnError) console.error('Putting notices back failed', returnError);
+			result.failed += told.length;
+		}
+	}
+}
+
+function statusQueue(
+	admin: SupabaseClient<Database>,
+	listingId: string | undefined,
+	now: Date
+): Queue<PendingStatusRecipient, StatusNoticeChange> {
+	return {
+		load: () => admin.rpc('pending_status_notices', { p_listing: listingId ?? null }),
+		items: (recipient) => recipient.changes,
+		take: async (userId, changes) => {
+			const { data, error } = await admin
+				.from('status_notice')
+				.delete()
+				.eq('user_id', userId)
+				.in(
+					'status_id',
+					changes.flatMap((change) => change.notices.map((notice) => notice.status_id))
+				)
+				.select('status_id');
+			return error ? { error: error.message } : new Set(data.map((row) => row.status_id));
+		},
+		wanted: (change, ours, recipient) =>
+			!takenBack(change) &&
+			wantsToKnow(change, recipient.preferences.notify_status_changes, now) &&
+			change.notices.some((notice) => ours.has(notice.status_id)),
+		notices: (changes, recipient) => statusNotices(changes, recipient, now),
+		pushes: (changes, recipient) => statusPushes(changes, recipient, now),
+		putBack: (userId, changes, ours) =>
+			admin
+				.from('status_notice')
+				.insert(
+					changes.flatMap((change) =>
+						change.notices
+							.filter((notice) => ours.has(notice.status_id))
+							.map((notice) => ({ ...notice, user_id: userId }))
+					)
+				)
+	};
+}
+
+function noteQueue(
+	admin: SupabaseClient<Database>,
+	listingId: string | undefined,
+	done: boolean
+): Queue<PendingNoteRecipient, NoteNoticeHome> {
+	return {
+		load: () => admin.rpc('pending_note_notices', { p_listing: listingId ?? null, p_done: done }),
+		items: (recipient) => recipient.homes,
+		take: async (userId, homes) => {
+			const { data, error } = await admin
+				.from('note_notice')
+				.delete()
+				.eq('user_id', userId)
+				.in(
+					'note_id',
+					homes.flatMap((home) => home.notices.map((notice) => notice.note_id))
+				)
+				.select('note_id');
+			return error ? { error: error.message } : new Set(data.map((row) => row.note_id));
+		},
+		wanted: (home, ours) => home.notices.some((notice) => ours.has(notice.note_id)),
+		notices: (homes, recipient) => noteNotices(homes, recipient.language),
+		pushes: (homes, recipient) => notePushes(homes, recipient.language),
+		putBack: (userId, homes, ours) =>
+			admin
+				.from('note_notice')
+				.insert(
+					homes.flatMap((home) =>
+						home.notices
+							.filter((notice) => ours.has(notice.note_id))
+							.map(({ note_id, created_at }) => ({ note_id, created_at, user_id: userId }))
+					)
+				)
+	};
+}
+
+/** Status changes first, then notes; the counts are of both together. */
+export async function sendStatusNotices(
+	admin: SupabaseClient<Database>,
+	send: PushSender | null,
+	{
+		listingId,
+		done = false,
+		now = new Date()
+	}: { listingId?: string; done?: boolean; now?: Date } = {}
+): Promise<StatusNoticeRunResult> {
+	const result: StatusNoticeRunResult = {
+		members: 0,
+		sent: 0,
+		recorded: 0,
+		held: 0,
+		failed: 0,
+		removedSubscriptions: 0
+	};
+	await sendQueue(admin, send, statusQueue(admin, listingId, now), now, result);
+	await sendQueue(admin, send, noteQueue(admin, listingId, done), now, result);
+	return result;
+}
+
+/** The hourly run's stage: everything still queued, then what is too old to tell. */
+export async function runStatusNotices(
+	admin: SupabaseClient<Database>,
+	origin: string
+): Promise<StatusNoticeRunResult> {
+	const vapid = vapidDetails(origin);
+	const result = await sendStatusNotices(admin, vapid ? webPushSender(vapid) : null);
+	const before = new Date(Date.now() - KEEP_MS).toISOString();
+	for (const table of ['status_notice', 'note_notice'] as const) {
+		const { error } = await admin.from(table).delete().lt('created_at', before);
+		if (error) console.error(`Pruning ${table} failed`, error.message);
+	}
+	return result;
+}
+
+/**
+ * Tells the other member about a status change or note just saved on a listing, after
+ * the answer has gone out and the change has settled. Call it wherever a
+ * status or a member's note is saved. A failure is logged; the hourly run then sends it.
+ */
+export function tellOtherMember(
+	origin: string,
+	listingId: string,
+	{ done = false }: { done?: boolean } = {}
+): void {
+	waitUntil(
+		(async () => {
+			await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+			try {
+				const vapid = vapidDetails(origin);
+				await sendStatusNotices(createAdminClient(), vapid ? webPushSender(vapid) : null, {
+					listingId,
+					done
+				});
+			} catch (err) {
+				console.error(
+					'Telling the other member failed',
+					err instanceof Error ? err.message : String(err)
+				);
+			}
+		})()
+	);
+}

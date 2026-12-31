@@ -6,8 +6,8 @@ describe('movedHouseholdPath', () => {
 		expect(movedHouseholdPath('')).toBe('/settings/household');
 		expect(movedHouseholdPath('areas')).toBe('/search/areas');
 		expect(movedHouseholdPath('landlords')).toBe('/search/landlords');
-		expect(movedHouseholdPath('costs')).toBe('/finances/costs');
-		expect(movedHouseholdPath('messages')).toBe('/finances/templates');
+		expect(movedHouseholdPath('costs')).toBe('/finances');
+		expect(movedHouseholdPath('messages')).toBe('/finances/summary#templates');
 		expect(movedHouseholdPath('towns')).toBe('/search/towns');
 	});
 
@@ -17,7 +17,7 @@ describe('movedHouseholdPath', () => {
 	});
 
 	it('ignores a trailing slash', () => {
-		expect(movedHouseholdPath('costs/')).toBe('/finances/costs');
+		expect(movedHouseholdPath('costs/')).toBe('/finances');
 	});
 
 	it('has nothing for an address that never existed', () => {

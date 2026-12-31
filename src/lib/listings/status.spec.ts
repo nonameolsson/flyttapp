@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
 	currentStatus,
+	isSameStatus,
 	instantToLocal,
 	localToInstant,
 	nextStep,
 	parseNoteForm,
 	parseStatusForm,
 	stepIndex,
+	stepsTaken,
 	viewingIcs
 } from './status.ts';
 
@@ -57,7 +59,8 @@ describe('parseStatusForm', () => {
 	it('accepts known statuses only', () => {
 		expect(parseStatusForm(form({ status: 'applied' }), 'Europe/Stockholm')).toEqual({
 			status: 'applied',
-			viewing_at: null
+			viewing_at: null,
+			answer_by: null
 		});
 		expect(parseStatusForm(form({ status: 'maybe' }), 'Europe/Stockholm')).toBeNull();
 	});
@@ -68,10 +71,14 @@ describe('parseStatusForm', () => {
 				form({ status: 'viewing_booked', viewing_at: '2027-01-10T14:00' }),
 				'Europe/Stockholm'
 			)
-		).toEqual({ status: 'viewing_booked', viewing_at: '2027-01-10T13:00:00.000Z' });
+		).toEqual({
+			status: 'viewing_booked',
+			viewing_at: '2027-01-10T13:00:00.000Z',
+			answer_by: null
+		});
 		expect(
 			parseStatusForm(form({ status: 'saved', viewing_at: '2027-01-10T14:00' }), 'Europe/Stockholm')
-		).toEqual({ status: 'saved', viewing_at: null });
+		).toEqual({ status: 'saved', viewing_at: null, answer_by: null });
 		expect(
 			parseStatusForm(form({ status: 'viewing_booked', viewing_at: 'soon' }), 'Europe/Stockholm')
 		).toBeNull();
@@ -139,5 +146,73 @@ describe('nextStep', () => {
 		expect(nextStep('signed')).toBeNull();
 		expect(nextStep('rejected')).toBeNull();
 		expect(nextStep('new')).toBeNull();
+	});
+});
+
+describe('isSameStatus', () => {
+	it('compares the status and the viewing time as an instant', () => {
+		expect(isSameStatus(null, { status: 'new', viewing_at: null, answer_by: null })).toBe(true);
+		expect(isSameStatus(null, { status: 'saved', viewing_at: null, answer_by: null })).toBe(false);
+		const booked = {
+			status: 'viewing_booked' as const,
+			viewing_at: '2027-01-10T13:00:00+00:00',
+			answer_by: null
+		};
+		expect(
+			isSameStatus(booked, { ...booked, viewing_at: '2027-01-10T13:00:00.000Z', answer_by: null })
+		).toBe(true);
+		expect(isSameStatus(booked, { ...booked, viewing_at: null, answer_by: null })).toBe(false);
+	});
+});
+
+describe('the day to answer an offer by', () => {
+	const parse = (values: Record<string, string>) =>
+		parseStatusForm(form(values), 'Europe/Stockholm');
+
+	it('is optional, and only an offer has one', () => {
+		const offer = { status: 'offered', viewing_at: null };
+		expect(parse({ status: 'offered' })).toEqual({ ...offer, answer_by: null });
+		expect(parse({ status: 'offered', answer_by: '' })).toEqual({ ...offer, answer_by: null });
+		expect(parse({ status: 'offered', answer_by: '2027-01-14' })).toEqual({
+			...offer,
+			answer_by: '2027-01-14'
+		});
+		expect(parse({ status: 'signed', answer_by: '2027-01-14' })).toMatchObject({
+			answer_by: null
+		});
+	});
+
+	it('is refused when it is not a day', () => {
+		expect(parse({ status: 'offered', answer_by: '2027-02-30' })).toBeNull();
+		expect(parse({ status: 'offered', answer_by: 'snart' })).toBeNull();
+	});
+
+	it('is a change of its own when moved', () => {
+		const current = { status: 'offered' as const, viewing_at: null, answer_by: '2027-01-14' };
+		expect(isSameStatus(current, { ...current })).toBe(true);
+		expect(isSameStatus(current, { ...current, answer_by: '2027-01-20' })).toBe(false);
+		expect(isSameStatus(current, { ...current, answer_by: null })).toBe(false);
+	});
+});
+
+describe('stepsTaken', () => {
+	it('leaves out a step that was skipped', () => {
+		const history = [{ status: 'offered' }, { status: 'applied' }, { status: 'saved' }] as const;
+		expect([...stepsTaken('offered', history)]).toEqual(['saved', 'applied']);
+	});
+
+	it('counts only the steps before the one the home is at', () => {
+		const history = [{ status: 'saved' }, { status: 'applied' }] as const;
+		expect([...stepsTaken('saved', history)]).toEqual([]);
+	});
+
+	it('keeps the steps on the way to an ending', () => {
+		const history = [{ status: 'rejected' }, { status: 'applied' }, { status: 'saved' }] as const;
+		expect([...stepsTaken('rejected', history)]).toEqual(['saved', 'applied']);
+	});
+
+	it('ticks the step the home is at while another one waits to be saved', () => {
+		const history = [{ status: 'offered' }, { status: 'saved' }] as const;
+		expect([...stepsTaken('offered', history, true)]).toEqual(['saved', 'offered']);
 	});
 });

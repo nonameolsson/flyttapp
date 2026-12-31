@@ -125,6 +125,35 @@ select test.assert_raises(
 	'row-level security',
 	'members cannot add sources to fetched listings'
 );
+-- The entry form names a source by its one-time token, and a form saved twice
+-- cannot add a second source under the same token.
+insert into public.listing (address, type, created_by)
+values ('Påhittade gatan 5', 'apartment', auth.uid());
+insert into public.listing_source (listing_id, source, external_id)
+select id, 'manual', 'form:0f8fad5b-d9cb-469f-a165-70867728950e'
+from public.listing where address = 'Påhittade gatan 5';
+select test.assert(
+	(select l.address from public.listing_source s join public.listing l on l.id = s.listing_id
+		where s.external_id = 'form:0f8fad5b-d9cb-469f-a165-70867728950e') = 'Påhittade gatan 5',
+	'members can name a manual source by the form token'
+);
+insert into public.listing (address, type, created_by)
+values ('Påhittade gatan 5b', 'apartment', auth.uid());
+select test.assert_raises(
+	$$insert into public.listing_source (listing_id, source, external_id)
+		select id, 'manual', 'form:0f8fad5b-d9cb-469f-a165-70867728950e'
+		from public.listing where address = 'Påhittade gatan 5b'$$,
+	'duplicate key',
+	'the same form token cannot add a second source'
+);
+select test.assert_raises(
+	$$insert into public.listing_source (listing_id, source, external_id)
+		select id, 'qasa', 'q1' from public.listing where address = 'Påhittade gatan 5b'$$,
+	'row-level security',
+	'naming the source id does not let members add a fetched source'
+);
+delete from public.listing where address in ('Påhittade gatan 5', 'Påhittade gatan 5b');
+
 update public.listing set rent_sek = 8400 where address = 'Påhittade gatan 3';
 select test.assert(
 	(select rent_sek from public.listing where address = 'Påhittade gatan 3') = 8400,

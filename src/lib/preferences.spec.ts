@@ -31,6 +31,8 @@ function alertForm(overrides: Record<string, string | null> = {}): FormData {
 		reminder_saved_days: '3',
 		digest_mode: 'off',
 		digest_time: '08:00',
+		notify_status_changes: 'all',
+		notify_notes: 'on',
 		...overrides
 	});
 	if (!('reminder_hours_before' in overrides)) {
@@ -54,6 +56,35 @@ describe('parseSearchForm', () => {
 				rooms_max: 4,
 				target_move_in: '2027-04-01'
 			}
+		});
+	});
+
+	it('reads the answer about second-hand homes', () => {
+		const form = searchForm({ second_hand: 'min_months', second_hand_min_months: '6' });
+		const result = parseSearchForm(form);
+		expect(result.ok && result.value).toMatchObject({
+			second_hand: 'min_months',
+			second_hand_min_months: 6
+		});
+	});
+
+	it('asks for a number of months only when the answer needs one', () => {
+		expect(
+			parseSearchForm(searchForm({ second_hand: 'min_months', second_hand_min_months: '25' }))
+		).toMatchObject({ ok: false, errors: { second_hand_min_months: 'invalid' } });
+		const held = parseSearchForm(
+			searchForm({ second_hand: 'min_months', second_hand_min_months: '25' })
+		);
+		expect(!held.ok && 'second_hand' in held.value).toBe(false);
+		const result = parseSearchForm(searchForm({ second_hand: 'no', second_hand_min_months: '' }));
+		expect(result.ok && result.value.second_hand).toBe('no');
+		expect(result.ok && 'second_hand_min_months' in result.value).toBe(false);
+	});
+
+	it('rejects an answer that is not one of the three', () => {
+		expect(parseSearchForm(searchForm({ second_hand: 'maybe' }))).toMatchObject({
+			ok: false,
+			errors: { second_hand: 'invalid' }
 		});
 	});
 
@@ -81,17 +112,65 @@ describe('parseSearchForm', () => {
 
 	it('says when a range maximum is below its minimum', () => {
 		const result = parseSearchForm(searchForm({ rent_max: '7000', rooms_max: '1' }));
-		expect(result).toEqual({
+		expect(result).toMatchObject({
 			ok: false,
 			errors: { rent_max: 'below_min', rooms_max: 'below_min' }
 		});
+	});
+
+	it('keeps the fields that are right when another is wrong', () => {
+		const result = parseSearchForm(searchForm({ rooms_min: '', radius_km: '25' }));
+		expect(result).toEqual({
+			ok: false,
+			errors: { rooms_min: 'invalid' },
+			// The other end of the range waits too: alone it could pass the saved one.
+			value: {
+				rent_min: 8000,
+				rent_max: 10000,
+				over_budget_pct: 10,
+				include_utilities: true,
+				radius_km: 25,
+				target_move_in: '2027-04-01'
+			}
+		});
+	});
+
+	it('reads units and thousands dots', () => {
+		const result = parseSearchForm(
+			searchForm({
+				rent_min: '8.000',
+				rent_max: '11000 kr',
+				over_budget_pct: '10 %',
+				radius_km: '10 km',
+				rooms_min: '2 rum'
+			})
+		);
+		expect(result).toMatchObject({
+			ok: true,
+			value: { rent_min: 8000, rent_max: 11000, over_budget_pct: 10, radius_km: 10, rooms_min: 2 }
+		});
+	});
+
+	it('says what is wrong with a rent', () => {
+		const problem = (rent_max: string) => {
+			const result = parseSearchForm(searchForm({ rent_max }));
+			return result.ok ? null : result.errors.rent_max;
+		};
+		expect(problem(' ')).toBe('empty');
+		expect(problem('2 000 000')).toBe('too_high');
+		expect(problem('nio tusen')).toBe('invalid');
+	});
+
+	it('knows half a room from other wrong numbers', () => {
+		const result = parseSearchForm(searchForm({ rooms_min: '2,5', rooms_max: '40' }));
+		expect(result).toMatchObject({ errors: { rooms_min: 'half', rooms_max: 'invalid' } });
 	});
 
 	it('rejects values outside the allowed limits', () => {
 		const result = parseSearchForm(
 			searchForm({ over_budget_pct: '-1', target_move_in: 'soon', rent_min: 'abc' })
 		);
-		expect(result).toEqual({
+		expect(result).toMatchObject({
 			ok: false,
 			errors: { over_budget_pct: 'invalid', target_move_in: 'invalid', rent_min: 'invalid' }
 		});
@@ -109,7 +188,9 @@ describe('parseAlertForm', () => {
 				reminder_hours_before: [24, 2],
 				reminder_saved_days: 3,
 				digest_mode: 'off',
-				digest_time: '08:00'
+				digest_time: '08:00',
+				notify_status_changes: 'all',
+				notify_notes: true
 			}
 		});
 	});
@@ -118,9 +199,42 @@ describe('parseAlertForm', () => {
 		const result = parseAlertForm(alertForm({ digest_mode: 'only', digest_time: '07:30' }));
 		expect(result.ok && result.value.digest_mode).toBe('only');
 		expect(result.ok && result.value.digest_time).toBe('07:30');
-		expect(parseAlertForm(alertForm({ digest_mode: 'weekly', digest_time: '25:00' }))).toEqual({
+		expect(
+			parseAlertForm(alertForm({ digest_mode: 'weekly', digest_time: '25:00' }))
+		).toMatchObject({
 			ok: false,
 			errors: { digest_mode: 'invalid', digest_time: 'invalid' }
+		});
+	});
+
+	it('turns quiet hours off with the box unticked, whatever the times hold', () => {
+		const form = alertForm({ quiet_hours: 'off', quiet_hours_start: '' });
+		const off = parseAlertForm(form);
+		expect(off.ok && [off.value.quiet_hours_start, off.value.quiet_hours_end]).toEqual([
+			'00:00',
+			'00:00'
+		]);
+
+		// Ticked, the box is sent after the hidden "off".
+		form.append('quiet_hours', 'on');
+		expect(parseAlertForm(form)).toMatchObject({ errors: { quiet_hours_start: 'invalid' } });
+	});
+
+	it('reads whether to be told of the other member’s notes', () => {
+		const off = alertForm({ notify_notes: 'off' });
+		expect(parseAlertForm(off)).toMatchObject({ ok: true, value: { notify_notes: false } });
+		off.append('notify_notes', 'on');
+		expect(parseAlertForm(off)).toMatchObject({ ok: true, value: { notify_notes: true } });
+		off.delete('notify_notes');
+		expect(parseAlertForm(off)).toMatchObject({ errors: { notify_notes: 'invalid' } });
+	});
+
+	it('reads what to be told of the other member’s changes and refuses an unknown choice', () => {
+		const result = parseAlertForm(alertForm({ notify_status_changes: 'important' }));
+		expect(result.ok && result.value.notify_status_changes).toBe('important');
+		expect(parseAlertForm(alertForm({ notify_status_changes: 'on' }))).toMatchObject({
+			ok: false,
+			errors: { notify_status_changes: 'invalid' }
 		});
 	});
 
@@ -137,10 +251,25 @@ describe('parseAlertForm', () => {
 		expect(off.ok && off.value.reminder_saved_days).toBe(0);
 
 		const odd = parseAlertForm(alertForm({ reminder_hours_before: '5', reminder_saved_days: '4' }));
-		expect(odd).toEqual({
+		expect(odd).toMatchObject({
 			ok: false,
 			errors: { reminder_hours_before: 'invalid', reminder_saved_days: 'invalid' }
 		});
+	});
+
+	it('says what is wrong with a rent', () => {
+		const problem = (rent_max: string) => {
+			const result = parseSearchForm(searchForm({ rent_max }));
+			return result.ok ? null : result.errors.rent_max;
+		};
+		expect(problem(' ')).toBe('empty');
+		expect(problem('2 000 000')).toBe('too_high');
+		expect(problem('nio tusen')).toBe('invalid');
+	});
+
+	it('knows half a room from other wrong numbers', () => {
+		const result = parseSearchForm(searchForm({ rooms_min: '2,5', rooms_max: '40' }));
+		expect(result).toMatchObject({ errors: { rooms_min: 'half', rooms_max: 'invalid' } });
 	});
 
 	it('rejects values outside the allowed limits', () => {
@@ -149,7 +278,17 @@ describe('parseAlertForm', () => {
 		);
 		expect(result).toEqual({
 			ok: false,
-			errors: { alert_threshold: 'invalid', quiet_hours_start: 'invalid' }
+			errors: { alert_threshold: 'invalid', quiet_hours_start: 'invalid' },
+			// The rest is saved all the same.
+			value: {
+				quiet_hours_end: '07:00',
+				reminder_hours_before: [24, 2],
+				reminder_saved_days: 3,
+				digest_mode: 'off',
+				digest_time: '08:00',
+				notify_status_changes: 'all',
+				notify_notes: true
+			}
 		});
 	});
 });

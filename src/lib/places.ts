@@ -1,7 +1,14 @@
 import { parseCoordinates, type AreaCenter } from '#lib/area.ts';
 import { formText } from '#lib/form.ts';
 import { distanceKm } from '#lib/scoring.ts';
-import type { PlaceCategory, PlaceRow, TravelMode } from '#lib/supabase/database.types.ts';
+import { parseClockTime } from '#lib/transit.ts';
+import type {
+	CommuteTimeRow,
+	PlaceCategory,
+	PlaceRow,
+	TravelMode,
+	UserPreferences
+} from '#lib/supabase/database.types.ts';
 
 /**
  * Places and travel times (spec 7.8). A household adds its own places (work,
@@ -9,17 +16,22 @@ import type { PlaceCategory, PlaceRow, TravelMode } from '#lib/supabase/database
  * OpenStreetMap: the nearest grocery stores, health centre and hospital, the
  * bus station and the town centre (the area's own center). Travel times from
  * each listing to each visible place, walking, cycling and driving, are
- * computed once with OpenRouteService and cached in `commute_time`.
+ * computed once with OpenRouteService and cached in `commute_time`. Bus and
+ * train times, to own places only, come from ResRobot (transit.ts).
  */
 
 export const OWN_CATEGORIES = ['work', 'school', 'family', 'other'] as const;
 export const DEFAULT_CATEGORIES = ['centre', 'grocery', 'health', 'bus'] as const;
-export const TRAVEL_MODES = ['walking', 'cycling', 'driving'] as const satisfies TravelMode[];
+/** The modes OpenRouteService's matrix answers for, to every visible place. */
+export const MATRIX_MODES = ['walking', 'cycling', 'driving'] as const satisfies TravelMode[];
+export const TRAVEL_MODES = [...MATRIX_MODES, 'transit'] as const satisfies TravelMode[];
+
+export type MatrixMode = (typeof MATRIX_MODES)[number];
 
 export type OwnCategory = (typeof OWN_CATEGORIES)[number];
 
 /** OpenRouteService's profile for each mode. */
-export const ORS_PROFILES: Record<TravelMode, string> = {
+export const ORS_PROFILES: Record<MatrixMode, string> = {
 	walking: 'foot-walking',
 	cycling: 'cycling-regular',
 	driving: 'driving-car'
@@ -176,13 +188,15 @@ export function toMinutes(seconds: number | null | undefined): number | null {
 
 export type PlaceSummary = Pick<
 	PlaceRow,
-	'id' | 'name' | 'category' | 'lat' | 'lng' | 'is_default' | 'search_area_id'
+	'id' | 'name' | 'category' | 'lat' | 'lng' | 'is_default' | 'search_area_id' | 'arrive_by'
 >;
 
 export type TravelRow = {
 	place: PlaceSummary;
 	/** Minutes per mode; null when there is no route, undefined while not computed. */
 	minutes: Partial<Record<TravelMode, number | null>>;
+	/** What a bus and train time says besides its minutes; unset while not computed. */
+	transit?: { changes: number | null; departures: number };
 };
 
 /** Own places first, then default places in a fixed order of category. */
@@ -201,21 +215,71 @@ export function sortPlaces<T extends Pick<PlaceRow, 'name' | 'category' | 'is_de
 /** One row per place, with the travel times found for it. */
 export function travelRows(
 	places: readonly PlaceSummary[],
-	times: readonly { place_id: string; mode: TravelMode; minutes: number | null }[]
+	times: readonly (Pick<CommuteTimeRow, 'place_id' | 'mode' | 'minutes'> &
+		Partial<Pick<CommuteTimeRow, 'changes' | 'departures'>>)[]
 ): TravelRow[] {
 	return sortPlaces(places).map((place) => {
-		const minutes: TravelRow['minutes'] = {};
+		const row: TravelRow = { place, minutes: {} };
 		for (const time of times) {
-			if (time.place_id === place.id)
-				minutes[time.mode] = time.minutes === null ? null : Number(time.minutes);
+			if (time.place_id !== place.id) continue;
+			row.minutes[time.mode] = time.minutes === null ? null : Number(time.minutes);
+			if (time.mode === 'transit')
+				row.transit = { changes: time.changes ?? null, departures: time.departures ?? 0 };
 		}
-		return { place, minutes };
+		return row;
 	});
 }
 
-/** Whether some place still lacks a time by some mode. */
+/** Whether some place still lacks a time OpenRouteService can give. */
 export function travelPending(rows: readonly TravelRow[]): boolean {
-	return rows.some((row) => TRAVEL_MODES.some((mode) => row.minutes[mode] === undefined));
+	return rows.some((row) => MATRIX_MODES.some((mode) => row.minutes[mode] === undefined));
+}
+
+/** Whether some own place still lacks a bus and train time (ResRobot). */
+export function transitPending(rows: readonly TravelRow[]): boolean {
+	return rows.some((row) => !row.place.is_default && row.minutes.transit === undefined);
+}
+
+// ---------------------------------------------------------------------------
+// The commute factor's places (spec 6)
+// ---------------------------------------------------------------------------
+
+type CommuteChoice = Pick<UserPreferences, 'commute_mode' | 'commute_place_ids'>;
+
+/** The member's commute settings, as the travel times are shown with. */
+export type CommuteSettings = CommuteChoice &
+	Pick<UserPreferences, 'weight_commute' | 'commute_max_min'>;
+
+/**
+ * The visible places a member's commute counts: the chosen ones, or every own
+ * place when none is chosen, as `commute_minutes()` reads it. Bus and train
+ * times exist for own places only.
+ */
+export function commutePlaces<T extends Pick<PlaceRow, 'id' | 'is_default'>>(
+	visible: readonly T[],
+	{ commute_mode, commute_place_ids }: CommuteChoice
+): T[] {
+	return visible.filter(
+		(place) =>
+			(commute_place_ids.length > 0 ? commute_place_ids.includes(place.id) : !place.is_default) &&
+			(commute_mode !== 'transit' || !place.is_default)
+	);
+}
+
+/** One commute place and the minutes to it; null without a route, undefined while not known yet. */
+export type CommuteStop = { name: string; minutes: number | null | undefined };
+
+/** The member's commute from one home, a stop per place that counts. */
+export function commuteStops(rows: readonly TravelRow[], prefs: CommuteChoice): CommuteStop[] {
+	const counted = new Set(
+		commutePlaces(
+			rows.map((row) => row.place),
+			prefs
+		).map((place) => place.id)
+	);
+	return rows
+		.filter((row) => counted.has(row.place.id))
+		.map((row) => ({ name: row.place.name, minutes: row.minutes[prefs.commute_mode] }));
 }
 
 /** Whole minutes and hours, as a duration is read: { hours: 1, minutes: 5 }. */
@@ -228,6 +292,9 @@ export function splitMinutes(minutes: number): { hours: number; minutes: number 
 // The place form
 // ---------------------------------------------------------------------------
 
+/** When a trip should arrive unless the member says otherwise (matches the database). */
+export const DEFAULT_ARRIVE_BY = '08:30';
+
 export type PlaceInput = {
 	name: string;
 	category: OwnCategory;
@@ -235,9 +302,16 @@ export type PlaceInput = {
 	location: string;
 	/** Set when the location is coordinates, so no lookup is needed. */
 	coordinates: AreaCenter | null;
+	/** When bus and train trips should arrive (HH:MM). */
+	arriveBy: string;
 };
 
-export type PlaceFormErrors = Partial<Record<'name' | 'category' | 'location', true>>;
+/** A place's address as its form shows it, or its coordinates when it has none. */
+export function placeLocation(place: Pick<PlaceRow, 'lat' | 'lng' | 'address'>): string {
+	return place.address ?? `${place.lat}, ${place.lng}`;
+}
+
+export type PlaceFormErrors = Partial<Record<'name' | 'category' | 'location' | 'arrive_by', true>>;
 
 export function parsePlaceForm(
 	form: FormData
@@ -245,14 +319,23 @@ export function parsePlaceForm(
 	const name = formText(form, 'name');
 	const category = formText(form, 'category') as OwnCategory;
 	const location = formText(form, 'location');
+	// Not asked for while bus and train times are off.
+	const arriveBy = parseClockTime(formText(form, 'arrive_by') || DEFAULT_ARRIVE_BY);
 	const errors: PlaceFormErrors = {};
 	if (name.length < 1 || name.length > 100) errors.name = true;
 	if (!OWN_CATEGORIES.includes(category)) errors.category = true;
 	if (location.length < 2 || location.length > 300) errors.location = true;
+	if (!arriveBy) errors.arrive_by = true;
 	if (Object.keys(errors).length > 0) return { ok: false, errors };
 	return {
 		ok: true,
-		value: { name, category, location, coordinates: parseCoordinates(location) }
+		value: {
+			name,
+			category,
+			location,
+			coordinates: parseCoordinates(location),
+			arriveBy: arriveBy!
+		}
 	};
 }
 
@@ -265,10 +348,14 @@ export type CommuteInput = {
 	commute_target_min: number;
 	commute_max_min: number;
 	commute_place_ids: string[];
+	/** Absent when the form has no slider for it. */
+	weight_commute?: number;
 };
 
 export type CommuteErrors = Partial<
-	Record<'commute_mode' | 'commute_target_min' | 'commute_max_min', 'invalid' | 'below_target'>
+	Record<'commute_mode' | 'commute_target_min' | 'commute_max_min', 'invalid' | 'below_target'> & {
+		commute_place: 'none';
+	}
 >;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -282,12 +369,13 @@ function wholeMinutes(form: FormData, name: string, min: number, max: number): n
 
 /**
  * Reads a member's commute settings: the mode, the target and maximum
- * minutes (limits match the database), and the places that count, kept to
- * the ids in `known` (the household's visible places).
+ * minutes (limits match the database), how much it weighs, and the places
+ * that count: every own place, or the chosen ones among `visible` (the
+ * household's visible places). By bus and train only own places count.
  */
 export function parseCommuteForm(
 	form: FormData,
-	known: readonly string[]
+	visible: readonly Pick<PlaceRow, 'id' | 'is_default'>[]
 ): { ok: true; value: CommuteInput } | { ok: false; errors: CommuteErrors } {
 	const mode = formText(form, 'commute_mode') as TravelMode;
 	const target = wholeMinutes(form, 'commute_target_min', 1, 180);
@@ -297,19 +385,29 @@ export function parseCommuteForm(
 	if (target === null) errors.commute_target_min = 'invalid';
 	if (max === null) errors.commute_max_min = 'invalid';
 	else if (target !== null && max <= target) errors.commute_max_min = 'below_target';
+	const known = visible
+		.filter((place) => mode !== 'transit' || !place.is_default)
+		.map((place) => place.id);
+	const which = formText(form, 'commute_which');
+	const ids =
+		which === 'all'
+			? []
+			: form
+					.getAll('commute_place')
+					.map(String)
+					.filter((id) => UUID.test(id) && known.includes(id));
+	// None chosen would silently mean every own place.
+	if (which === 'some' && ids.length === 0) errors.commute_place = 'none';
 	if (Object.keys(errors).length > 0) return { ok: false, errors };
-
-	const ids = form
-		.getAll('commute_place')
-		.map(String)
-		.filter((id) => UUID.test(id) && known.includes(id));
+	const weight = wholeMinutes(form, 'weight_commute', 0, 10);
 	return {
 		ok: true,
 		value: {
 			commute_mode: mode,
 			commute_target_min: target!,
 			commute_max_min: max!,
-			commute_place_ids: [...new Set(ids)]
+			commute_place_ids: [...new Set(ids)],
+			...(weight === null ? {} : { weight_commute: weight })
 		}
 	};
 }

@@ -1,6 +1,7 @@
 // Rules for the listing feed (spec 7.2) that don't depend on the page: which
 // listings count as new, which stamp a coupon gets, and filters in the URL.
-import type { MonthlyCost, RentCheck } from '#lib/costs.ts';
+import type { SignKind } from './warning-signs.ts';
+import type { MonthlyCost } from '#lib/costs.ts';
 import type { RatingMark } from '#lib/ratings.ts';
 import type { ScoredListing } from '#lib/scoring.ts';
 import type {
@@ -9,6 +10,12 @@ import type {
 	ListingStatusName,
 	ListingType
 } from '#lib/supabase/database.types.ts';
+
+/**
+ * The most listings the feed loads, newest first. A search's words are
+ * matched over the same listings, so a word never finds one the feed lacks.
+ */
+export const FEED_LISTING_LIMIT = 500;
 
 /** A listing as the feed's load shapes it (src/routes/(app)/+page.server.ts). */
 export type FeedListing = Pick<
@@ -19,20 +26,43 @@ export type FeedListing = Pick<
 	| 'area'
 	| 'lat'
 	| 'lng'
+	| 'position_looked_up'
 	| 'type'
 	| 'rooms'
 	| 'size_m2'
 	| 'rent_sek'
 	| 'available_from'
+	| 'available_to'
+	| 'closes_at'
 	| 'first_seen_at'
+	| 'balcony'
+	| 'garden'
+	| 'furnished'
+	| 'contract_type'
 > & {
 	sources: { source: ListingSourceName; posted_at: string | null }[];
 	image: string | null;
 	status: ListingStatusName;
 	viewingAt: string | null;
+	/** The last day to answer the offer (spec 7.3). */
+	answerBy: string | null;
+	/** The day of an earlier offer, which saying Offered again fills in. */
+	lastAnswerBy?: string | null;
 	notInterested: boolean;
+	/** A warning sign in the ad, or a flag by hand (spec 7.9). */
+	warned?: boolean;
+	/** The first open sign, to name on the label; null for a flag alone. */
+	warnedSign?: SignKind | null;
+	/** When the source stopped listing the home, if it has. */
+	removed_at?: string | null;
 	/** The household's rating after a viewing, for the saved view (spec 7.15). */
 	rating?: RatingMark | null;
+	/** How many times the rent the household's income is (spec 7.5). */
+	incomeRatio?: number | null;
+	/** The household's furniture that found no room, by name; null without an answer (spec 7.21). */
+	furnitureLeft?: string[] | null;
+	/** Kronor the rent was lowered by lately (spec 7.2). */
+	rentLoweredBy?: number | null;
 	/** The AI summary's line and how many things to ask about (issue #55). */
 	summary?: { text: string; flags: number } | null;
 };
@@ -48,23 +78,29 @@ export type FeedItem = {
 	hidden: ScoredListing['hidden'];
 	verdict: Verdict | null;
 	cost: MonthlyCost | null;
-	check: RentCheck | null;
 	isNew: boolean;
+	/** From the alert or digest that opened the feed (`?new=`): pinned first. */
+	fromAlert?: boolean;
 };
 
 /**
  * Listings outside a hard filter (too expensive, too far away) are hidden
  * from the feed, but only while nobody has acted on them: a listing the
- * household saved or applied for must never drop out of sight.
+ * household saved or applied for must never drop out of sight. Nor does a
+ * distance counted from a looked-up position (spec 7.8) hide one, as the
+ * position may be wrong: the home keeps its "too far" stamp in the list.
  */
 export function autoHidden(
 	status: ListingStatusName,
-	result: Pick<ScoredListing, 'hidden'>
+	result: Pick<ScoredListing, 'hidden'>,
+	positionLookedUp = false
 ): ScoredListing['hidden'] {
-	return status === 'new' ? result.hidden : null;
+	if (status !== 'new' || (positionLookedUp && result.hidden === 'too_far')) return null;
+	return result.hidden;
 }
 
-export type Verdict = 'hidden_over_budget' | 'too_far' | 'over_budget' | 'strong_match';
+export type Verdict =
+	'hidden_over_budget' | 'second_hand' | 'short_let' | 'too_far' | 'over_budget' | 'strong_match';
 
 /**
  * The one verdict stamp a coupon carries. A warning always wins, so a coupon
@@ -75,36 +111,107 @@ export function verdict(
 	alertThreshold: number
 ): Verdict | null {
 	if (result.hidden === 'over_budget') return 'hidden_over_budget';
+	if (result.hidden === 'second_hand' || result.hidden === 'short_let') return result.hidden;
 	if (result.hidden === 'too_far') return 'too_far';
 	if (result.overBudget) return 'over_budget';
 	if (result.score >= alertThreshold) return 'strong_match';
 	return null;
 }
 
-/** How far back "new" reaches on the first visit from a device. */
-const FIRST_VISIT_HOURS = 24;
+/** How far back "new" always reaches, however recent the previous visit. */
+const NEW_FOR_HOURS = 24;
 
 /**
- * The moment after which a listing counts as new: the previous visit, or a
- * day back when this device has not opened the feed before.
+ * The moment after which a listing counts as new: the previous visit, but
+ * never less than a day back, so a quick look at the feed does not wipe the
+ * marks before anyone has gone through the listings.
  */
 export function newSince(previousVisit: string | null, now: Date): string {
-	if (previousVisit && !Number.isNaN(Date.parse(previousVisit))) return previousVisit;
-	return new Date(now.getTime() - FIRST_VISIT_HOURS * 3600_000).toISOString();
+	const dayBack = new Date(now.getTime() - NEW_FOR_HOURS * 3600_000).toISOString();
+	if (!previousVisit || Number.isNaN(Date.parse(previousVisit))) return dayBack;
+	const previous = new Date(previousVisit).toISOString();
+	return previous < dayBack ? previous : dayBack;
+}
+
+/** The weights a new member starts with (user_preferences defaults). */
+export const DEFAULT_WEIGHTS: Readonly<Record<string, number>> = {
+	weight_price: 5,
+	weight_size: 5,
+	weight_freshness: 5,
+	weight_condition: 5,
+	weight_outdoor: 5,
+	weight_distance: 5,
+	weight_move_in: 5,
+	weight_commute: 0
+};
+
+/** How many of the member's weights differ from where everyone starts. */
+export function changedWeights(weights: Readonly<Record<string, number>>): number {
+	return Object.entries(DEFAULT_WEIGHTS).filter(
+		([field, value]) => field in weights && Number(weights[field]) !== value
+	).length;
+}
+
+/** From how many days ahead a last application day is stamped on the tag. */
+export const CLOSES_SOON_DAYS = 7;
+
+/**
+ * Whether the tag names the last application day: `soon` as a stamp, `later`
+ * on the date line. Only while the household can still act on it, as after
+ * applying it asks nothing of them, and never once the day has passed.
+ * `days` is how far off the day is, negative when it has passed.
+ */
+export function closing(status: ListingStatusName, days: number | null): 'soon' | 'later' | null {
+	if (days === null || days < 0 || (status !== 'new' && status !== 'saved')) return null;
+	return days <= CLOSES_SOON_DAYS ? 'soon' : 'later';
+}
+
+/** A home that said no, or that the household said no to: last in every order. */
+export function hasEnded(status: ListingStatusName): boolean {
+	return status === 'rejected' || status === 'declined';
+}
+
+/** How many of the panel's filters are on (its button's number). */
+export function panelFilterCount(
+	filters: Pick<FeedFilters, 'source' | 'type' | 'furniture'>
+): number {
+	return Number(filters.source !== '') + Number(filters.type !== '') + Number(filters.furniture);
+}
+
+/**
+ * The feed's default order: listings from the alert that opened the feed
+ * first, then by score, with those that ended last. Other orders (newest, cheapest, largest) are
+ * `sortItems()` in feed-search.ts, which keeps this order for ties.
+ */
+export function compareFeedItems(
+	alertIds: ReadonlySet<string>
+): (
+	a: { listing: { id: string; status: ListingStatusName }; result: { score: number } },
+	b: { listing: { id: string; status: ListingStatusName }; result: { score: number } }
+) => number {
+	return (a, b) =>
+		Number(alertIds.has(b.listing.id)) - Number(alertIds.has(a.listing.id)) ||
+		Number(hasEnded(a.listing.status)) - Number(hasEnded(b.listing.status)) ||
+		b.result.score - a.result.score;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Listing ids from an alert link (`/?new=id1,id2`); anything else is ignored. */
-export function parseNewIds(value: string | null): Set<string> {
+/** Listing ids from a comma-separated list; anything else is ignored. */
+export function parseIds(value: string | null, max: number): Set<string> {
 	if (!value) return new Set();
 	return new Set(
 		value
 			.split(',')
 			.map((id) => id.trim())
 			.filter((id) => UUID.test(id))
-			.slice(0, 50)
+			.slice(0, max)
 	);
+}
+
+/** Listing ids from an alert link (`/?new=id1,id2`); anything else is ignored. */
+export function parseNewIds(value: string | null): Set<string> {
+	return parseIds(value, 50);
 }
 
 /**
@@ -122,6 +229,10 @@ export type FeedFilters = {
 	showHidden: boolean;
 	/** Only listings that have no coordinates, so they are not on the map. */
 	noPosition: boolean;
+	/** Only homes where all of the household's furniture seems to have room (spec 7.21). */
+	furniture: boolean;
+	/** Only listings marked new (since the previous visit, or from an alert). */
+	onlyNew: boolean;
 	/** The listing selected on the map, '' for none. */
 	selected: string;
 };
@@ -135,6 +246,19 @@ export function listingView(listing: {
 }): Exclude<FeedView, 'all'> | null {
 	if (listing.notInterested) return 'not_interested';
 	return listing.status === 'new' ? null : 'saved';
+}
+
+/**
+ * Whether a view lists a home. One whose ad is gone stays where the household
+ * follows it, as an offer usually comes after the ad is taken down, but is no
+ * longer among all homes.
+ */
+export function inFeedView(
+	listing: { status: ListingStatusName; notInterested: boolean; removed_at?: string | null },
+	view: FeedView
+): boolean {
+	if (view === 'all') return !listing.notInterested && !listing.removed_at;
+	return listingView(listing) === view;
 }
 
 /**
@@ -166,16 +290,27 @@ export function savedGroup(status: ListingStatusName): SavedGroup | null {
 
 /**
  * Splits saved listings into their groups, keeping the given order within a
- * group except for viewings, which come soonest first (unknown times last).
+ * group except for offers and viewings. Offers come with the nearest day to
+ * answer by first, then those without a day, then those whose day has passed;
+ * viewings with the soonest first (unknown ones last).
  */
 export function groupSaved<
-	T extends { listing: { status: ListingStatusName; viewingAt: string | null } }
->(items: readonly T[]): { group: SavedGroup; items: T[] }[] {
+	T extends {
+		listing: { status: ListingStatusName; viewingAt: string | null; answerBy: string | null };
+	}
+>(
+	items: readonly T[],
+	/** The reader's day today, "2027-01-15". */
+	today: string
+): { group: SavedGroup; items: T[] }[] {
 	const groups = new Map<SavedGroup, T[]>(SAVED_GROUPS.map((g) => [g, []]));
 	for (const item of items) {
 		const group = savedGroup(item.listing.status);
 		if (group) groups.get(group)!.push(item);
 	}
+	const offerOrder = ({ listing: { answerBy } }: T) =>
+		!answerBy ? '1' : answerBy >= today ? `0${answerBy}` : `2${answerBy}`;
+	groups.get('offered')!.sort((a, b) => offerOrder(a).localeCompare(offerOrder(b)));
 	groups
 		.get('viewing')!
 		.sort((a, b) =>
@@ -194,6 +329,13 @@ const SOURCES: readonly ListingSourceName[] = [
 	'mkb_fastighets_ab',
 	'hkm',
 	'stangastaden',
+	'stena_fastigheter',
+	'thule_fastigheter',
+	'telge_bostader',
+	'sollentunahem',
+	'sveafastigheter',
+	'balder',
+	'bostadsformedlingen_stockholm',
 	'boio'
 ];
 const TYPES: readonly ListingType[] = ['apartment', 'house', 'room', 'other'];
@@ -220,6 +362,8 @@ export function filtersFromUrl(params: Pick<URLSearchParams, 'get'>): FeedFilter
 		type: oneOf(params.get('type'), TYPES),
 		showHidden: params.get('hidden') === '1',
 		noPosition: params.get('position') === 'none',
+		furniture: params.get('furniture') === 'room',
+		onlyNew: params.get('show') === 'new',
 		// Only on the map; an id that is not a listing id is ignored.
 		selected: UUID.test(selected) ? selected : ''
 	};
@@ -238,21 +382,32 @@ export function filtersToUrl(
 	set('type', filters.type);
 	set('hidden', filters.showHidden ? '1' : '');
 	set('position', filters.noPosition ? 'none' : '');
+	set('furniture', filters.furniture ? 'room' : '');
+	set('show', filters.onlyNew ? 'new' : '');
 	set('selected', filters.layout === 'map' ? filters.selected : '');
 	return next;
 }
 
 /**
- * True when the source or type filter narrows the feed. The view, the layout
- * and the selected listing are not filters.
+ * True when a filter narrows the feed. The view, the layout and the
+ * selected listing are not filters.
  */
 export function hasFilters(filters: FeedFilters): boolean {
-	return Boolean(filters.source || filters.type || filters.showHidden || filters.noPosition);
+	return Boolean(
+		filters.source ||
+		filters.type ||
+		filters.furniture ||
+		filters.showHidden ||
+		filters.noPosition ||
+		filters.onlyNew
+	);
 }
 
 export const NO_FILTERS: Omit<FeedFilters, 'view' | 'layout' | 'selected'> = {
 	source: '',
 	type: '',
 	showHidden: false,
-	noPosition: false
+	furniture: false,
+	noPosition: false,
+	onlyNew: false
 };

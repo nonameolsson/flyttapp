@@ -121,12 +121,15 @@ is empty. `src/env.ts` declares them.
 | `PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Everything | See above |
 | `SUPABASE_SECRET_KEY` | Inviting a member, fetching listings, alerts, test pushes, admin pages | See above. Server only, never in browser code. |
 | `PUBLIC_PRIVACY_CONTACT` | The contact line on `/privacy` | Anything, e.g. `Test Person, privacy@example.com`, or empty |
+| `PUBLIC_IOS_SHORTCUT_URL` | The install link for the iPhone shortcut on the entry form ([ios-shortcut.md](ios-shortcut.md)) | Empty: the form shows how to make it by hand |
 | `FETCH_SECRET` | Calling `/api/fetch-listings` | Make your own: `openssl rand -hex 32`. Don't reuse production's. |
 | `PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Push alerts | Empty to turn push off, or your own pair: `npx web-push generate-vapid-keys`. Don't reuse production's: its private key is Sensitive in Vercel, and a local pair keeps test pushes away from the household's phones. |
 | `VAPID_SUBJECT` | Push alerts (optional) | Empty; defaults to the app URL |
 | `FIRST_ADMIN_EMAIL` | Becoming the first admin without SQL | Your own address, or empty. Does nothing once the database has an admin. |
 | `GITHUB_ISSUES_TOKEN` | Opening adapter issues from `/admin/landlords` | Empty. With a token, a landlord you add locally opens a real issue on GitHub. |
+| `OVERPASS_URL` | The OpenStreetMap server for default places (spec 7.8) and what is around each home (spec 7.18) | Empty: the public overpass.private.coffee, then ovp.dresel.systems, then overpass-api.de, each if the one before fails. |
 | `ORS_API_KEY` | Address lookup for places and travel times (spec 7.8) | Empty: places are added with coordinates and get no travel times. Or a free key of your own from openrouteservice.org (its daily quota is shared by everything using the key). |
+| `RESROBOT_API_KEY` | Bus and train times to own places (spec 7.8) | Empty: those times are not shown. Or a free ResRobot v2.1 key of your own from trafiklab.se (its monthly quota is shared by everything using the key). |
 | `ANTHROPIC_API_KEY` | The AI features (spec 9): reading listings, smarter paste, application drafts | Empty: AI is off and the app works as before. Tests use a mock model and never need a key. Or a key of your own from console.anthropic.com (calls are billed to it). |
 
 Push notifications need a secure origin. `http://localhost` counts as one in

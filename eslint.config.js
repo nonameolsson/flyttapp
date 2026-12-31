@@ -10,8 +10,8 @@ const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 
 export default defineConfig(
 	includeIgnoreFile(gitignorePath),
-	// Vendored Impeccable design skills
-	{ ignores: ['.claude/skills/impeccable/'] },
+	// Vendored design skills
+	{ ignores: ['.claude/skills/impeccable/', '.claude/skills/laws-of-ux/'] },
 	js.configs.recommended,
 	ts.configs.recommendedTypeChecked,
 	svelte.configs.recommended,
@@ -39,8 +39,9 @@ export default defineConfig(
 		}
 	},
 	{
-		// Plain Node scripts outside the TypeScript project (scripts/towns).
-		files: ['scripts/**/*.mjs'],
+		// Plain Node scripts outside the TypeScript project (scripts/towns), and the
+		// scripts a shortcut runs on a page (scripts/autofill).
+		files: ['scripts/**/*.{js,mjs}'],
 		extends: [ts.configs.disableTypeChecked]
 	},
 	{

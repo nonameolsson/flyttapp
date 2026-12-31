@@ -10,7 +10,7 @@ import {
  * HKM (spec 5), Simrishamn's private landlord: first-hand rentals. The
  * "Lediga lägenheter" page on hkm.nu links to one page per vacant flat, and
  * each flat page holds a fact list (rooms, size, rent, balcony), a short
- * text, the photo and the coordinates of its map. The adapter reads the list
+ * text, the photos and the coordinates of its map. The adapter reads the list
  * page and then each flat page the first time the flat is seen; later runs
  * reuse the saved record, so a quiet hour is one request. At most
  * MAX_NEW_PER_RUN flat pages are read a run, with a pause between requests.
@@ -37,6 +37,8 @@ export type HkmRecord = {
 	lat: number | null;
 	lng: number | null;
 	image: string | null;
+	/** Every photo on the page; missing in records saved before 2026-12-29. */
+	images?: string[];
 };
 
 const ENTITIES: Record<string, string> = {
@@ -77,6 +79,22 @@ export function parseHkmList(html: string): string[] {
 	return [...slugs];
 }
 
+/** Every photo on a flat page, the main one first, each in its largest size. */
+function readPhotos(html: string, main: string | null): string[] {
+	const page = html.slice(Math.max(0, html.indexOf('</head>'))).split('id="intresseanmalan"')[0];
+	const found = [
+		...page.matchAll(
+			/https:\/\/hkm\.nu\/wp-content\/uploads\/[^\s"'<>()]+?\.(?:jpe?g|png|webp)(?=[\s"'<>()&]|$)/gi
+		)
+	]
+		.map(([url]) => decodeEntities(url))
+		.filter((url) => !/logo|favicon/i.test(url));
+	const all = main ? [main, ...found] : found;
+	// WordPress makes smaller copies named "-1024x768": kept only without the original.
+	const original = (url: string) => url.replace(/-\d+x\d+(?=\.\w+$)/, '');
+	return [...new Set(all.map((url) => (all.includes(original(url)) ? original(url) : url)))];
+}
+
 /** Reads one flat page. Null when it has no fact list (not a flat page). */
 export function parseHkmPage(slug: string, html: string): HkmRecord | null {
 	const factsStart = html.indexOf('id="fakta"');
@@ -92,7 +110,8 @@ export function parseHkmPage(slug: string, html: string): HkmRecord | null {
 
 	const title = /<h1[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1];
 	const intro = /<div class="[^"]*\btruncate-text"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1];
-	const image = /<meta property="og:image" content="([^"]+)"/.exec(html)?.[1];
+	const ogImage = /<meta property="og:image" content="([^"]+)"/.exec(html)?.[1];
+	const image = ogImage ? decodeEntities(ogImage) : null;
 
 	let lat: number | null = null;
 	let lng: number | null = null;
@@ -125,7 +144,8 @@ export function parseHkmPage(slug: string, html: string): HkmRecord | null {
 		facts,
 		lat,
 		lng,
-		image: image ? decodeEntities(image) : null
+		image,
+		images: readPhotos(html, image)
 	};
 }
 
@@ -182,7 +202,7 @@ export function mapHkmRecord(record: HkmRecord): NormalizedListing {
 		closes_at: null,
 		contract_type: 'first_hand',
 		furnished: false,
-		images: record.image ? [record.image] : [],
+		images: (record.images ?? (record.image ? [record.image] : [])).slice(0, 20),
 		raw: record
 	};
 }
@@ -228,7 +248,8 @@ export function createHkm({ pauseMs }: { pauseMs: number }): SourceAdapter {
 			let read = 0;
 			for (const slug of slugs) {
 				const known = saved?.get(slug);
-				if (isRecord(known)) {
+				// One saved with only its main photo is read once more, for the others.
+				if (isRecord(known) && (known.images || read >= MAX_NEW_PER_RUN)) {
 					listings.push(mapHkmRecord(known));
 					continue;
 				}

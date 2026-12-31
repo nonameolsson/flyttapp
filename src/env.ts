@@ -27,6 +27,12 @@ export const variables = defineEnvVars({
 		description:
 			'Who runs this installation and how to reach them about personal data (GDPR), e.g. "Jane Doe, privacy@example.com". Shown on /privacy.'
 	},
+	PUBLIC_IOS_SHORTCUT_URL: {
+		public: true,
+		schema: optional,
+		description:
+			'The iCloud link of an iOS Shortcut that sends shared or copied text to /listings/new?text= on this installation. Shown on the entry form on iPhone and iPad. Leave empty to show only how to make the shortcut by hand.'
+	},
 	PUBLIC_VAPID_PUBLIC_KEY: {
 		public: true,
 		schema: optional,
@@ -45,12 +51,22 @@ export const variables = defineEnvVars({
 	GITHUB_ISSUES_TOKEN: {
 		schema: optional,
 		description:
-			'A fine-grained GitHub token with Issues read and write on this repository. When set, adding a landlord the app cannot fetch yet opens a GitHub issue that asks Claude to build its adapter. Leave empty to turn that off.'
+			'A fine-grained GitHub token with Issues read and write on this repository. When set, adding a landlord the app cannot fetch yet opens a GitHub issue that Nightjar builds its adapter from. Leave empty to turn that off.'
 	},
 	ORS_API_KEY: {
 		schema: optional,
 		description:
 			'An OpenRouteService API key (free, openrouteservice.org). When set, members can look up addresses for their places and every listing gets walking, cycling and driving times to them. Leave empty to turn travel times off.'
+	},
+	OVERPASS_URL: {
+		schema: optional,
+		description:
+			"The Overpass server that OpenStreetMap data is read from (default places, and what is around each home). Leave empty for the public servers (overpass.private.coffee, then ovp.dresel.systems, then overpass-api.de); set another server's /api/interpreter address if the app outgrows it."
+	},
+	RESROBOT_API_KEY: {
+		schema: optional,
+		description:
+			"A ResRobot v2.1 API key (free, trafiklab.se). When set, every listing gets bus and train times to the household's own places. Leave empty to turn those off."
 	},
 	ANTHROPIC_API_KEY: {
 		schema: optional,

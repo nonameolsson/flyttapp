@@ -5,7 +5,14 @@ import { z } from 'zod';
 vi.mock('$app/env/private', () => ({ ANTHROPIC_API_KEY: undefined }));
 
 import { APICallError } from 'ai';
-import { aiEnabled, aiModel, createCallBudget, describeError, generateStructured } from './ai.ts';
+import {
+	aiEnabled,
+	aiModel,
+	createCallBudget,
+	shareOfBudget,
+	describeError,
+	generateStructured
+} from './ai.ts';
 
 const schema = z.object({ summary: z.string(), redFlags: z.array(z.string()) });
 
@@ -124,5 +131,23 @@ describe('createCallBudget', () => {
 		expect([budget.take(), budget.take(), budget.take()]).toEqual([true, true, false]);
 		expect(budget.used).toBe(2);
 		expect(budget.remaining).toBe(0);
+	});
+});
+
+describe('shareOfBudget', () => {
+	it('takes no more than its share, and counts against the run', () => {
+		const run = createCallBudget(5);
+		const share = shareOfBudget(run, 2);
+		expect([share.take(), share.take(), share.take()]).toEqual([true, true, false]);
+		expect(share).toMatchObject({ used: 2, remaining: 0, limit: 2 });
+		expect(run.used).toBe(2);
+	});
+
+	it('gets nothing from a spent budget', () => {
+		const run = createCallBudget(1);
+		run.take();
+		const share = shareOfBudget(run, 2);
+		expect(share.take()).toBe(false);
+		expect(share.remaining).toBe(0);
 	});
 });

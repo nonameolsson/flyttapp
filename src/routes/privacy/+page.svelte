@@ -24,6 +24,12 @@
 		<li>{m.privacy_data_finances()}</li>
 		<li>{m.privacy_data_devices()}</li>
 		<li>{m.privacy_data_listings()}</li>
+		<li>{m.privacy_data_viewing()}</li>
+		<li>{m.privacy_data_inspection()}</li>
+		<li>{m.privacy_data_near()}</li>
+		<li>{m.privacy_data_camera()}</li>
+		<li>{m.privacy_data_move()}</li>
+		<li>{m.privacy_data_boxes()}</li>
 	</ul>
 	<p>{m.privacy_data_never()}</p>
 
@@ -36,6 +42,8 @@
 		<li>{m.privacy_sharing_links()}</li>
 		<li>{m.privacy_sharing_processors()}</li>
 		<li>{m.privacy_sharing_push()}</li>
+		<li>{m.privacy_sharing_travel()}</li>
+		<li>{m.privacy_sharing_ai()}</li>
 	</ul>
 
 	<h3>{m.privacy_cookies_title()}</h3>

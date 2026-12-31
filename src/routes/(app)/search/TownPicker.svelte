@@ -1,28 +1,54 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
-	import { townPlace, townQuery, type Town } from '#lib/towns.ts';
+	import { foldTown, townNamed, townPlace, townQuery, type Town } from '#lib/towns.ts';
 
 	/**
 	 * The search area's name field, with Swedish towns to pick from as the
 	 * member types (spec 7.10). A pick fills the name and calls `onpick`; any
 	 * other name is kept as typed, so a place that is not listed still works.
+	 * With `pickonleave`, leaving the field picks the town whose name was typed
+	 * in full, when only one has it.
 	 */
 	let {
 		id,
 		value = $bindable(''),
 		invalid = false,
 		describedby,
+		placeholder,
+		required = true,
+		endpoint = resolve('/(app)/search/towns'),
+		nonetext = m.town_search_none(),
+		failedtext = m.town_search_failed(),
+		pickonleave = false,
 		onpick,
-		ontype
+		ontype,
+		onshared,
+		onunknown,
+		onenter
 	}: {
 		id: string;
 		value?: string;
 		invalid?: boolean;
 		describedby?: string;
+		placeholder?: string;
+		required?: boolean;
+		/** Who answers the search: the public page has an endpoint of its own (spec 7.22). */
+		endpoint?: string;
+		/** What the list says without a match, and when the search failed. */
+		nonetext?: string;
+		failedtext?: string;
+		/** Not where a pick replaces what a member has filled in, as in an area being edited. */
+		pickonleave?: boolean;
 		onpick: (town: Town) => void;
 		/** Called when the member types, which unlinks a picked town. */
 		ontype: () => void;
+		/** Called when the field is left with a name that several towns have. */
+		onshared?: () => void;
+		/** Called when the field is left with a name that no town in the list has. */
+		onunknown?: () => void;
+		/** Moves on to the next field. With it, Enter answers this field and never sends the form. */
+		onenter?: () => void;
 	} = $props();
 
 	let towns = $state<Town[]>([]);
@@ -30,6 +56,8 @@
 	let active = $state(-1);
 	let failed = $state(false);
 	let searched = $state('');
+	/** Whether the field has focus: an answer that comes later must not open the list. */
+	let here = false;
 
 	const listId = $derived(`${id}-towns`);
 	const optionId = (index: number) => `${id}-town-${index}`;
@@ -57,7 +85,7 @@
 		const controller = new AbortController();
 		request = controller;
 		try {
-			const url = `${resolve('/(app)/search/towns')}?q=${encodeURIComponent(query)}`;
+			const url = `${endpoint}?q=${encodeURIComponent(query)}`;
 			const response = await fetch(url, { signal: controller.signal });
 			if (!response.ok) throw new Error(String(response.status));
 			towns = (await response.json()) as Town[];
@@ -71,7 +99,30 @@
 		if (controller.signal.aborted) return;
 		searched = query;
 		active = -1;
-		open = true;
+		open = here;
+		if (!here) pickTyped();
+	}
+
+	/** Picks the town that was typed in full, once its search has answered. */
+	function pickTyped() {
+		if (!pickonleave || searched !== townQuery(value)) return;
+		const town = townNamed(towns, value);
+		if (town) pick(town);
+		else if (towns.some((other) => foldTown(other.name) === foldTown(value.trim()))) onshared?.();
+		// A search that failed says nothing about the town.
+		else if (!failed) onunknown?.();
+	}
+
+	function onfocus() {
+		here = true;
+		// Back in the field, the towns found for what stands in it are there again.
+		open = towns.length > 0 && searched === townQuery(value);
+	}
+
+	function onblur() {
+		here = false;
+		open = false;
+		pickTyped();
 	}
 
 	function oninput() {
@@ -102,6 +153,11 @@
 			// Picks the town instead of sending the form.
 			event.preventDefault();
 			pick(towns[active]);
+		} else if (event.key === 'Enter' && onenter) {
+			event.preventDefault();
+			// The only town in the list is the one that was meant; a whole name is picked on leaving.
+			if (open && towns.length === 1 && searched === townQuery(value)) pick(towns[0]);
+			onenter();
 		} else if (event.key === 'Escape' && open) {
 			event.preventDefault();
 			open = false;
@@ -109,6 +165,16 @@
 	}
 
 	const showList = $derived(open && searched !== '');
+
+	/** How the search went, for a screen reader: the list itself says nothing when it opens. */
+	const status = $derived.by(() => {
+		if (!showList) return '';
+		if (failed) return failedtext;
+		if (towns.length === 0) return nonetext;
+		return towns.length === 1
+			? m.town_search_found_one()
+			: m.town_search_found({ count: towns.length });
+	});
 </script>
 
 <div class="town-picker">
@@ -117,7 +183,8 @@
 		name="name"
 		bind:value
 		maxlength="100"
-		required
+		{required}
+		{placeholder}
 		autocomplete="off"
 		role="combobox"
 		aria-autocomplete="list"
@@ -125,10 +192,12 @@
 		aria-controls={listId}
 		aria-activedescendant={showList && active >= 0 ? optionId(active) : undefined}
 		aria-invalid={invalid}
+		enterkeyhint={onenter ? 'next' : undefined}
 		aria-describedby={describedby}
 		{oninput}
 		{onkeydown}
-		onblur={() => (open = false)}
+		{onfocus}
+		{onblur}
 	/>
 	<ul id={listId} role="listbox" class="towns" hidden={!showList}>
 		{#each towns as town, index (town.id)}
@@ -148,10 +217,11 @@
 		{/each}
 		{#if towns.length === 0}
 			<li class="towns-empty muted small" role="presentation">
-				{failed ? m.town_search_failed() : m.town_search_none()}
+				{failed ? failedtext : nonetext}
 			</li>
 		{/if}
 	</ul>
+	<p class="visually-hidden" role="status">{status}</p>
 </div>
 
 <style>

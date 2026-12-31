@@ -8,12 +8,19 @@ import type { AdminUsage, ApiService } from '#lib/supabase/database.types.ts';
  * OpenRouteService's free (Standard) plan: requests per day. HeiGIT's account
  * dashboard shows the current numbers; change them here if the plan changes.
  */
-export const API_DAILY_QUOTA: Record<ApiService, number> = {
+export const API_DAILY_QUOTA = {
 	ors_matrix: 500,
 	ors_geocode: 1000
-};
+} satisfies Partial<Record<ApiService, number>>;
 
-export const API_SERVICES = Object.keys(API_DAILY_QUOTA) as ApiService[];
+/**
+ * ResRobot's free (Bronze) key: calls per month. Trafiklab's pages say both
+ * 10,000 and 25,000, so this is the lower one; the key's own page shows the
+ * real limit. The server stops at it (src/lib/server/transit.ts).
+ */
+export const API_MONTHLY_QUOTA = {
+	resrobot_trip: 10_000
+} satisfies Partial<Record<ApiService, number>>;
 
 /** At this share of a quota the overview warns. */
 export const QUOTA_WARNING = 0.8;
@@ -34,21 +41,42 @@ export function utcDay(now: Date): string {
 	return now.toISOString().slice(0, 10);
 }
 
-/** Each service's calls today against its daily quota, and its busiest day of the week. */
+export type ApiQuota = {
+	service: ApiService;
+	/** Whether `use` counts today's calls or this month's (both UTC). */
+	period: 'day' | 'month';
+	use: QuotaUse;
+	/** The most calls on one day of the last seven. */
+	peak: number;
+};
+
+/** Each service's calls today or this month against its quota, and its busiest day of the week. */
 export function apiQuotas(
-	api: AdminUsage['api'],
+	{ api, api_month }: Pick<AdminUsage, 'api'> & Partial<Pick<AdminUsage, 'api_month'>>,
 	now: Date
-): { service: ApiService; today: QuotaUse; peak: number }[] {
+): ApiQuota[] {
 	const today = utcDay(now);
-	return API_SERVICES.map((service) => {
-		const rows = api.filter((row) => row.service === service);
-		const used = rows.find((row) => row.day === today)?.calls ?? 0;
-		return {
+	const peak = (service: ApiService) =>
+		Math.max(0, ...api.filter((row) => row.service === service).map((row) => row.calls));
+	const daily = Object.entries(API_DAILY_QUOTA) as [keyof typeof API_DAILY_QUOTA, number][];
+	const monthly = Object.entries(API_MONTHLY_QUOTA) as [keyof typeof API_MONTHLY_QUOTA, number][];
+	return [
+		...daily.map(([service, limit]) => ({
 			service,
-			today: quotaUse(used, API_DAILY_QUOTA[service]),
-			peak: Math.max(0, ...rows.map((row) => row.calls))
-		};
-	});
+			period: 'day' as const,
+			use: quotaUse(
+				api.find((row) => row.service === service && row.day === today)?.calls ?? 0,
+				limit
+			),
+			peak: peak(service)
+		})),
+		...monthly.map(([service, limit]) => ({
+			service,
+			period: 'month' as const,
+			use: quotaUse(api_month?.find((row) => row.service === service)?.calls ?? 0, limit),
+			peak: peak(service)
+		}))
+	];
 }
 
 /**

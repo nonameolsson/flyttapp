@@ -46,7 +46,7 @@ export const actions: Actions = {
 		const source = formText(await request.formData(), 'source');
 		const known = sourceNames(await loadLandlords(locals.supabase));
 		if (source !== '' && !known.includes(source)) {
-			return fail(400, { fetchError: m.error_generic() });
+			return fail(400, { fetchError: m.error_generic(), fetchSource: source });
 		}
 		const startedAt = Date.now();
 		try {
@@ -54,7 +54,10 @@ export const actions: Actions = {
 			return { fetched: { results, seconds: Math.round((Date.now() - startedAt) / 100) / 10 } };
 		} catch (err) {
 			console.error('Admin fetch failed', err);
-			return fail(500, { fetchError: err instanceof Error ? err.message : String(err) });
+			return fail(500, {
+				fetchError: err instanceof Error ? err.message : String(err),
+				fetchSource: source || null
+			});
 		}
 	},
 

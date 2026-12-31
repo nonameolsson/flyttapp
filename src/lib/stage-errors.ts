@@ -8,7 +8,8 @@ import { m } from '#lib/paraglide/messages.js';
 export type StageErrorKind =
 	'key' | 'quota' | 'moved' | 'service_down' | 'network' | 'database' | 'other';
 
-export type StageService = 'openrouteservice' | 'overpass' | 'anthropic' | 'push' | 'landlord';
+export type StageService =
+	'openrouteservice' | 'resrobot' | 'overpass' | 'anthropic' | 'push' | 'landlord';
 
 export type StageError = {
 	kind: StageErrorKind;
@@ -30,24 +31,33 @@ const PATTERNS: [StageErrorKind, RegExp][] = [
 	],
 	[
 		'database',
-		/\b(Loading|Saving|Counting|Pruning) [\w ]+ failed\b|permission denied|PGRST\d+|42P01|42883/
+		/\b(Loading|Saving|Counting|Pruning|Removing) [\w ]+ failed\b|permission denied|PGRST\d+|42P01|42883/
 	]
 ];
 
 /** The service each stage talks to when its error text does not name one. */
 const STAGE_SERVICE: Record<JobStage, StageService | null> = {
 	places: 'openrouteservice',
+	conditions: 'anthropic',
+	warning_signs: 'anthropic',
 	alerts: 'push',
 	digests: 'push',
 	reminders: 'push',
+	listing_changes: 'push',
 	queue_reminders: 'push',
+	move_reminders: 'push',
 	vacancy_pages: 'landlord',
+	status_notices: 'push',
 	prune_notifications: null,
-	summaries: 'anthropic'
+	viewing_photos: null,
+	plan_readings: 'anthropic',
+	summaries: 'anthropic',
+	surroundings: 'overpass'
 };
 
 const SERVICE_ENV: Record<StageService, string | null> = {
 	openrouteservice: 'ORS_API_KEY',
+	resrobot: 'RESROBOT_API_KEY',
 	overpass: null,
 	anthropic: 'ANTHROPIC_API_KEY',
 	push: 'VAPID_PRIVATE_KEY',
@@ -59,28 +69,39 @@ export function stageError(stage: JobStage, error: string): StageError {
 	const kind = PATTERNS.find(([, pattern]) => pattern.test(error))?.[0] ?? 'other';
 	const service: StageService | null = /OpenRouteService/i.test(error)
 		? 'openrouteservice'
-		: /Overpass/i.test(error)
-			? 'overpass'
-			: /anthropic|claude/i.test(error)
-				? 'anthropic'
-				: STAGE_SERVICE[stage];
+		: /ResRobot/i.test(error)
+			? 'resrobot'
+			: /Overpass/i.test(error)
+				? 'overpass'
+				: /anthropic|claude/i.test(error)
+					? 'anthropic'
+					: STAGE_SERVICE[stage];
 	return { kind, service, envVar: service ? SERVICE_ENV[service] : null };
 }
 
 /** Each stage's name as the admin pages show it. */
 export const stageLabel: Record<JobStage, () => string> = {
 	places: m.admin_stage_places,
+	conditions: m.admin_stage_conditions,
+	warning_signs: m.admin_stage_warning_signs,
 	alerts: m.admin_stage_alerts,
 	digests: m.admin_stage_digests,
 	reminders: m.admin_stage_reminders,
+	listing_changes: m.admin_stage_listing_changes,
 	queue_reminders: m.admin_stage_queue_reminders,
+	move_reminders: m.admin_stage_move_reminders,
 	vacancy_pages: m.admin_stage_vacancy_pages,
+	status_notices: m.admin_stage_status_notices,
 	prune_notifications: m.admin_stage_prune_notifications,
-	summaries: m.admin_stage_summaries
+	viewing_photos: m.admin_stage_viewing_photos,
+	plan_readings: m.admin_stage_plan_readings,
+	summaries: m.admin_stage_summaries,
+	surroundings: m.admin_stage_surroundings
 };
 
 const serviceName: Record<StageService, () => string> = {
 	openrouteservice: m.admin_service_openrouteservice,
+	resrobot: m.admin_service_resrobot,
 	overpass: m.admin_service_overpass,
 	anthropic: m.admin_service_anthropic,
 	push: m.admin_service_push,

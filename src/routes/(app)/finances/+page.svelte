@@ -1,20 +1,25 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { afterNavigate } from '$app/navigation';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { resolve } from '$app/paths';
-	import { costSettings, rentLimit } from '#lib/costs.ts';
+	import { combinedIncome } from '#lib/costs.ts';
 	import {
 		EMPLOYMENT_TYPES,
 		FINANCE_LIMITS,
+		FORM_FIELDS,
 		financeGaps,
+		housingReference,
 		type FinanceField,
 		type FinanceGap,
 		type FinanceProblem
 	} from '#lib/finance/finance.ts';
-	import { employmentLabel, formatWhole } from '#lib/finance/summary.ts';
+	import { employmentLabel, formatSek, formatWhole } from '#lib/finance/summary.ts';
 	import '#lib/finance/finance.css';
+	import { keptOpen } from '#lib/kept-open.ts';
+	import { travellingMark } from '#lib/motion/tab-mark.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { FinanceProfileRow } from '#lib/supabase/database.types.ts';
@@ -27,23 +32,16 @@
 
 	let byMember = $derived(new Map(data.finances.map((row) => [row.user_id, row])));
 	let gaps = $derived(new Map(data.members.map((p) => [p.id, financeGaps(byMember.get(p.id))])));
-	let ready = $derived(data.members.filter((p) => gaps.get(p.id)?.length === 0));
-	let anyIncome = $derived(data.finances.some((row) => row.monthly_income != null));
-	let income = $derived(data.finances.reduce((sum, row) => sum + (row.monthly_income ?? 0), 0));
-	let savings = $derived(data.finances.reduce((sum, row) => sum + (row.savings ?? 0), 0));
-	let anySavings = $derived(data.finances.some((row) => row.savings != null));
-	let multiple = $derived(costSettings(data.household).incomeMultiple);
-	let limit = $derived(
-		rentLimit(
-			data.finances.map((row) => row.monthly_income),
-			multiple
-		)
+	let income = $derived(combinedIncome(data.finances.map((row) => row.monthly_income)));
+	/** Someone's income is not in the sum. */
+	let incomePartial = $derived(
+		data.members.some((p) => (byMember.get(p.id)?.monthly_income ?? null) === null)
 	);
+	let adults = $derived(data.household.adults ?? data.members.length);
 
 	const gapLabel: Record<FinanceGap, () => string> = {
 		employment: m.finances_gap_employment,
-		income: m.finances_gap_income,
-		savings: m.finances_gap_savings
+		income: m.finances_gap_income
 	};
 	const listFormat = new Intl.ListFormat(locale === 'sv' ? 'sv-SE' : 'en-GB', {
 		type: 'conjunction'
@@ -54,37 +52,49 @@
 		return m.finances_missing({ list: listFormat.format(list.map((gap) => gapLabel[gap]())) });
 	}
 
-	/** "Permanent since 2019": the member's employment in a few words, or null. */
-	function employmentText(row: FinanceProfileRow | undefined): string | null {
-		if (!row?.employment_type) return null;
-		const label = employmentLabel(row.employment_type, locale);
-		const year = row.employment_start?.slice(0, 4);
-		return year ? `${label} ${m.finances_member_since({ year })}` : label;
-	}
-
-	// On a phone one member's sheet shows at a time, picked with a switch; the
-	// tag above already sums up both. Without JavaScript every sheet shows.
+	// One member's sheet shows at a time, picked with a switch or by a link to it.
+	// Without JavaScript every sheet shows.
 	let switching = $state(false);
-	onMount(() => (switching = true));
 	let picked = $state<string | null>(null);
 	let shown = $derived(picked ?? data.profile.id);
+	onMount(() => (switching = true));
 
-	function linksText(count: number): string {
-		if (count === 0) return m.finances_links_none();
-		if (count === 1) return m.finances_links_one();
-		return m.finances_links_many({ count });
+	/** A link to a member's sheet, or to a field in it, shows that member first. */
+	async function toLinked() {
+		const target = document.getElementById(location.hash.slice(1));
+		const member = data.members.find((p) => target?.id.endsWith(p.id));
+		if (!target || !member) return;
+		picked = member.id;
+		await tick();
+		// The optional facts are folded; after the tick, or the page's own update folds them again.
+		// At its full height at once, so that the field can take the keyboard and the scroll lands right.
+		const folded = target.closest('details');
+		if (folded && !folded.open) {
+			folded.dataset.instant = '';
+			folded.open = true;
+		}
+		const field = target.matches('input, select, textarea');
+		target.scrollIntoView({ block: field ? 'center' : 'start' });
+		if (field) target.focus({ preventScroll: true });
 	}
+	afterNavigate(() => void toLinked());
 
-	// Each member's card and the introduction save as a field is set or left.
+	// Each member's card and the household's forms save as a field is set or left.
 	// Not reactive on purpose: each Autosave holds its own state, and the map only finds it.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const saves = new Map<string, Autosave>();
 	function saveFor(key: string): Autosave {
 		let save = saves.get(key);
-		if (!save) saves.set(key, (save = new Autosave()));
+		if (!save) saves.set(key, (save = new Autosave({ slip: true })));
 		return save;
 	}
-	const introSave = saveFor('intro');
+	const sizeSave = saveFor('size');
+
+	/** A change on this member's sheet was refused or did not reach the server. */
+	function notSaved(memberId: string): boolean {
+		const { status } = saveFor(memberId);
+		return status === 'invalid' || status === 'failed';
+	}
 
 	/** One member's latest answer: from this visit's saves, or a post without JavaScript. */
 	function answerFor(memberId: string): Record<string, unknown> | null {
@@ -92,6 +102,8 @@
 		if (answer !== undefined) return answer;
 		return form && 'member' in form && form.member === memberId ? form : null;
 	}
+
+	const stayOpen = keptOpen();
 
 	function nameOf(member: { display_name: string | null; email: string }): string {
 		return member.display_name || member.email;
@@ -107,6 +119,10 @@
 		// typed, and a late answer would overwrite an edit made since.
 		if (form && 'member' in form && form.member === memberId && 'values' in form) {
 			return form.values?.[name] ?? '';
+		}
+		// Current housing was a field of its own; its text is part of the reference.
+		if (name === 'reference_info') {
+			return housingReference(stored?.current_housing, stored?.reference_info);
 		}
 		const raw = stored?.[name];
 		if (raw === null || raw === undefined) return '';
@@ -139,16 +155,20 @@
 		return m.finances_updated({ date });
 	}
 
-	let introAnswer = $derived(introSave.answer === undefined ? form : introSave.answer);
-	let introProblem = $derived(
-		introAnswer && 'introProblem' in introAnswer
-			? (introAnswer.introProblem as 'personnummer' | 'too_long' | 'failed')
-			: null
+	/** A household form's latest answer: from this visit's saves, or a post without JavaScript. */
+	let sizeAnswer = $derived(sizeSave.answer === undefined ? form : sizeSave.answer);
+	let sizeError = $derived(
+		sizeAnswer && 'sizeError' in sizeAnswer ? (sizeAnswer.sizeError as string) : null
+	);
+	let sizeWrong = $derived<string[]>(
+		sizeAnswer && 'sizeWrong' in sizeAnswer ? (sizeAnswer.sizeWrong as string[]) : []
 	);
 </script>
 
+<svelte:window onhashchange={() => void toLinked()} />
+
 <svelte:head>
-	<title>{m.finances_nav_incomes()} · {m.finances_title()} · {m.app_name()}</title>
+	<title>{m.finances_nav_about()} · {m.finances_title()} · {m.app_name()}</title>
 </svelte:head>
 
 {#snippet text(
@@ -159,8 +179,9 @@
 	options: {
 		max?: number;
 		hint?: string;
-		multiline?: boolean;
-		autocomplete?: 'organization' | 'organization-title' | 'off';
+		/** A textarea of this many rows. */
+		rows?: number;
+		autocomplete?: AutoFill | 'organization-title';
 	} = {}
 )}
 	{@const problem = problemOf(memberId, name)}
@@ -171,11 +192,11 @@
 			.join(' ') || undefined}
 	<div class="field">
 		<label for={id}>{label}</label>
-		{#if options.multiline}
+		{#if options.rows}
 			<textarea
 				{id}
 				{name}
-				rows="2"
+				rows={options.rows}
 				maxlength={options.max}
 				aria-invalid={problem ? true : undefined}
 				aria-describedby={describedBy}
@@ -230,12 +251,11 @@
 	</div>
 {/snippet}
 
-<!-- The finances in three parts: the tag (the household at a glance, and the
-     way to a summary), each member's sheet, and what landlords see. On a wide
-     screen the landlord part stands in its own column beside the members. -->
+<!-- Who the household is: what a landlord asks for (the checklist), each
+     member's work, income and housing reference, and the household as a whole. -->
 <div class="finance-page">
 	<header class="head">
-		<h1>{m.finances_title()}</h1>
+		<h1>{m.finances_nav_about()}</h1>
 		<p class="lede">{m.finances_lede()}</p>
 	</header>
 
@@ -246,81 +266,22 @@
 		{gaps}
 		{missingText}
 		{nameOf}
+		onpick={(memberId: string) => (picked = memberId)}
+		showGaps={data.members.length < 2}
 	/>
-
-	<!-- The household at a glance: totals, the rent they reach, and who still has gaps. -->
-	<section class="coupon ticket finance-tag" aria-labelledby="finance-tag-title">
-		<div class="stub">
-			<span class="stub-label">{m.finances_ticket_stub()}</span>
-			<span class="stub-score">{ready.length}/{data.members.length}</span>
-		</div>
-		<div class="coupon-body">
-			<h2 id="finance-tag-title" class="ticket-title">{m.finances_ticket_title()}</h2>
-			<p class="coupon-meta">
-				{data.members.length === 1
-					? m.finances_ticket_meta_one({ times: formatWhole(multiple, locale) })
-					: m.finances_ticket_meta({
-							count: data.members.length,
-							times: formatWhole(multiple, locale)
-						})}
-			</p>
-			<dl class="finance-facts">
-				<div class:missing={!anyIncome}>
-					<dt class="box-label">{m.finances_fact_income()}</dt>
-					<dd>{anyIncome ? `${formatWhole(income, locale)} kr` : '–'}</dd>
-				</div>
-				<div class:missing={limit === null}>
-					<dt class="box-label">{m.finances_fact_rent_limit()}</dt>
-					<dd>{limit === null ? '–' : `${formatWhole(limit, locale)} kr`}</dd>
-				</div>
-				<div class:missing={!anySavings}>
-					<dt class="box-label">{m.finances_fact_savings()}</dt>
-					<dd>{anySavings ? `${formatWhole(savings, locale)} kr` : '–'}</dd>
-				</div>
-			</dl>
-			<ul class="roster">
-				{#each data.members as member (member.id)}
-					{@const stored = byMember.get(member.id)}
-					{@const missing = gaps.get(member.id) ?? []}
-					{@const employment = employmentText(stored)}
-					<li>
-						<a
-							href="#member-{member.id}"
-							class="roster-name"
-							class:email={!member.display_name}
-							onclick={() => (picked = member.id)}
-						>
-							{nameOf(member)}
-						</a>
-						<span class="roster-income">
-							{#if stored?.monthly_income != null}
-								<span class="fact-value">{formatWhole(stored.monthly_income, locale)}</span>
-								<span class="muted small">{m.unit_sek_month()}</span>
-							{/if}
-						</span>
-						<span class="roster-state">
-							{#if missing.length > 0}
-								<span class="badge muted">{missingText(missing)}</span>
-							{:else if employment}
-								<span class="muted small">{employment}</span>
-							{/if}
-						</span>
-					</li>
-				{/each}
-			</ul>
-			<p class="ticket-action">
-				<a class="button" href={resolve('/(app)/finances/summary')}>{m.finances_make_summary()}</a>
-			</p>
-		</div>
-	</section>
 
 	<section class="group members" aria-labelledby="members-title">
 		<h2 id="members-title">{m.finances_group_members()}</h2>
 		<p class="muted small never-note">{m.finances_never()}</p>
 		{#if switching && data.members.length > 1}
-			<div class="member-switch" role="group" aria-label={m.finances_group_members()}>
+			<div
+				class="member-switch"
+				role="group"
+				aria-label={m.finances_group_members()}
+				{@attach travellingMark}
+			>
 				{#each data.members as member (member.id)}
-					{@const missing = gaps.get(member.id)?.length ?? 0}
+					{@const missing = gaps.get(member.id) ?? []}
 					<button
 						type="button"
 						aria-pressed={shown === member.id}
@@ -329,12 +290,22 @@
 						onclick={() => (picked = member.id)}
 					>
 						<span class="switch-name">{nameOf(member)}</span>
-						{#if missing > 0}
-							<span class="switch-gap">{m.finances_switch_missing({ count: missing })}</span>
+						{#if notSaved(member.id)}
+							<span class="switch-gap unsaved">{m.finances_switch_unsaved()}</span>
+						{:else if missing.length > 0}
+							<span class="switch-gap">{missingText(missing)}</span>
 						{/if}
 					</button>
 				{/each}
 			</div>
+			<!-- Leaving a field for the other tab saves it, and the sheet that says it failed is then hidden. -->
+			<p class="visually-hidden" role="status">
+				{#each data.members as member (member.id)}
+					{#if shown !== member.id && notSaved(member.id)}
+						{nameOf(member)}: {m.finances_switch_unsaved()}
+					{/if}
+				{/each}
+			</p>
 		{/if}
 
 		{#each data.members as member (member.id)}
@@ -417,38 +388,86 @@
 							'monthly_income',
 							m.finances_income(),
 							m.unit_sek_month(),
-							stored
+							stored,
+							true
 						)}
-						{@render money(member.id, 'savings', m.finances_savings(), 'kr', stored, true)}
+						{@render money(member.id, 'savings', m.finances_savings(), 'kr', stored)}
 					</div>
-					<p class="muted small money-hint" id="h-savings-{member.id}">
-						{m.finances_savings_hint()}
+					<p class="muted small money-hint" id="h-monthly_income-{member.id}">
+						{m.finances_income_hint()}
 					</p>
 				</fieldset>
 
+				<fieldset class="part plain">
+					<legend>{m.finances_reference_title()}</legend>
+					{@render text(member.id, 'reference_info', m.finances_reference_label(), stored, {
+						max: FINANCE_LIMITS.reference_info,
+						rows: 3,
+						hint: m.finances_reference_hint()
+					})}
+				</fieldset>
+
+				<!-- Only for landlords' own forms (spec 7.20); the summary does not show these. -->
 				<details
 					class="part finance-more"
-					open={Boolean(
-						stored?.current_housing ||
-						stored?.reference_info ||
-						stored?.pets ||
-						stored?.smoking != null ||
-						hasErrors
-					) || undefined}
+					open={stayOpen(
+						`forms-${member.id}`,
+						FORM_FIELDS.some((name) => problemOf(member.id, name))
+					)}
+				>
+					<summary>
+						{isYou ? m.finances_forms() : m.finances_forms_named({ name: nameOf(member) })}
+					</summary>
+					<div class="finance-more-body">
+						<p class="muted small">
+							{m.finances_forms_hint()}
+							<a href={resolve('/(app)/finances/autofill')}>{m.finances_forms_link()}</a>
+						</p>
+						<div class="pair wide">
+							{@render text(member.id, 'first_name', m.finances_first_name(), stored, {
+								max: FINANCE_LIMITS.first_name,
+								autocomplete: isYou ? 'given-name' : 'off'
+							})}
+							{@render text(member.id, 'last_name', m.finances_last_name(), stored, {
+								max: FINANCE_LIMITS.last_name,
+								autocomplete: isYou ? 'family-name' : 'off'
+							})}
+						</div>
+						{@render text(member.id, 'home_address', m.finances_home_address(), stored, {
+							max: FINANCE_LIMITS.home_address,
+							autocomplete: 'address-line1'
+						})}
+						<div class="pair">
+							{@render text(member.id, 'home_postal_code', m.finances_home_postal_code(), stored, {
+								max: FINANCE_LIMITS.home_postal_code,
+								autocomplete: 'postal-code'
+							})}
+							{@render text(member.id, 'home_city', m.finances_home_city(), stored, {
+								max: FINANCE_LIMITS.home_city,
+								autocomplete: 'address-level2'
+							})}
+						</div>
+						{@render text(member.id, 'current_landlord', m.finances_current_landlord(), stored, {
+							max: FINANCE_LIMITS.current_landlord
+						})}
+						{@render text(member.id, 'landlord_contact', m.finances_landlord_contact(), stored, {
+							max: FINANCE_LIMITS.landlord_contact
+						})}
+						{@render text(member.id, 'employer_contact', m.finances_employer_contact(), stored, {
+							max: FINANCE_LIMITS.employer_contact,
+							hint: m.finances_contact_hint()
+						})}
+					</div>
+				</details>
+
+				<details
+					class="part finance-more"
+					open={stayOpen(member.id, Boolean(stored?.pets || stored?.smoking != null || hasErrors))}
 				>
 					<summary>
 						{isYou ? m.finances_more() : m.finances_more_named({ name: nameOf(member) })}
 					</summary>
 					<div class="finance-more-body">
-						{@render text(member.id, 'current_housing', m.finances_current_housing(), stored, {
-							max: FINANCE_LIMITS.current_housing,
-							multiline: true
-						})}
-						{@render text(member.id, 'reference_info', m.finances_references(), stored, {
-							max: FINANCE_LIMITS.reference_info,
-							multiline: true,
-							hint: m.finances_references_hint()
-						})}
 						<div class="pair wide">
 							{@render text(member.id, 'pets', m.finances_pets(), stored, {
 								max: FINANCE_LIMITS.pets,
@@ -483,57 +502,73 @@
 		{/each}
 	</section>
 
-	<section class="group landlord" aria-labelledby="landlord-title">
-		<h2 id="landlord-title">{m.finances_group_landlord()}</h2>
+	<section class="group household" aria-labelledby="household-title">
+		<h2 id="household-title">{m.finances_household_title()}</h2>
 		<div class="sheet">
+			{#if income !== null}
+				<div class="part">
+					<h3>{m.finances_income_together()}</h3>
+					<p class="together">
+						<span class="amount">{formatSek(income, locale)}</span>
+						{m.finances_combined_income()}
+					</p>
+					{#if incomePartial}<p class="small">{m.finances_income_partial()}</p>{/if}
+				</div>
+			{/if}
 			<form
 				class="part"
 				method="POST"
-				action="?/intro"
-				use:enhance={introSave.submit}
-				{@attach introSave.form}
+				action="?/size"
+				novalidate
+				use:enhance={sizeSave.submit}
+				{@attach sizeSave.form}
 			>
-				<h3 id="intro-title">{m.finances_intro_title()}</h3>
-				<div class="field">
-					<label for="f-summary_intro">{m.finances_intro_label()}</label>
-					<textarea
-						id="f-summary_intro"
-						name="summary_intro"
-						rows="4"
-						maxlength={FINANCE_LIMITS.summary_intro}
-						aria-describedby="intro-hint{introProblem ? ' intro-error' : ''}"
-						aria-invalid={introProblem && introProblem !== 'failed' ? true : undefined}
-						defaultValue={form && 'introValue' in form
-							? form.introValue
-							: (data.household.summary_intro ?? '')}></textarea>
-					<p class="muted small" id="intro-hint">{m.finances_intro_hint()}</p>
-					{#if introProblem && introProblem !== 'failed'}
-						<p class="field-error" id="intro-error">
-							{introProblem === 'personnummer'
-								? m.finances_error_personnummer()
-								: introProblem === 'too_long'
-									? m.finances_error_too_long()
-									: m.error_generic()}
-						</p>
-					{/if}
+				<h3>{m.household_size_title()}</h3>
+				<p class="muted small">{m.household_size_intro()}</p>
+				<div class="pair">
+					{#each [['adults', m.household_size_adults(), adults], ['children', m.household_size_children(), data.household.children]] as const as [name, label, count] (name)}
+						<div class="field">
+							<label for="f-{name}">{label}</label>
+							<input
+								id="f-{name}"
+								{name}
+								inputmode="numeric"
+								autocomplete="off"
+								class="figure"
+								defaultValue={String(count)}
+								aria-invalid={sizeWrong.includes(name) ? true : undefined}
+								aria-describedby={sizeWrong.includes(name) ? 'size-error' : undefined}
+							/>
+						</div>
+					{/each}
 				</div>
+				{#if sizeError}
+					<p class="field-error" role="alert" id="size-error">{sizeError}</p>
+				{/if}
 				<div class="save-row">
-					<SaveState save={introSave} invalid={m.autosave_invalid()} />
+					<SaveState save={sizeSave} />
 					<noscript>
-						<button type="submit" class="secondary">{m.finances_intro_save()}</button>
+						<button type="submit" class="secondary">{m.household_size_save()}</button>
 					</noscript>
 				</div>
 			</form>
-			<div class="part links-part">
-				<div class="part-head">
-					<h3>{m.summary_links_title()}</h3>
-					<span class="links-count">{linksText(data.activeLinks)}</span>
-				</div>
-				<p class="muted small">{m.finances_links_hint()}</p>
-				<p class="links-manage">
-					<a href="{resolve('/(app)/finances/summary')}#links">{m.finances_links_manage()}</a>
-				</p>
-			</div>
 		</div>
 	</section>
+
+	<p class="next">
+		<a class="button" href={resolve('/(app)/finances/summary')}>{m.finances_make_summary()}</a>
+	</p>
 </div>
+
+<style>
+	.together {
+		margin: 0;
+	}
+
+	.amount {
+		font-family: var(--font-carbon);
+		font-weight: 700;
+		color: var(--color-carbon);
+		white-space: nowrap;
+	}
+</style>

@@ -75,6 +75,11 @@ values
 		'[{"sv": "Kontraktet saknas", "en": "No contract stated", "quote": null}]', 'test-model'),
 	('00000000-0000-0000-0000-00000000a703', md5('old text'), 'Hus', 'House', '[]', 'test-model');
 
+-- Checked for signs too (issue #21), so that only the text makes one pending.
+update public.listing_summary set warning_signs = '[]'
+	where listing_id in ('00000000-0000-0000-0000-00000000a701',
+		'00000000-0000-0000-0000-00000000a702', '00000000-0000-0000-0000-00000000a703');
+
 select test.assert(
 	(select array_agg(id) from public.pending_listing_summaries(200)
 		where id::text like '00000000-0000-0000-0000-00000000a70%')

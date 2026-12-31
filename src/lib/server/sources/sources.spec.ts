@@ -39,7 +39,7 @@ const qasaNode: QasaNode = {
 	uploads: [
 		{ order: 2, type: 'home_picture', url: 'https://images.example.com/2.png' },
 		{ order: 1, type: 'home_picture', url: 'https://images.example.com/1.png' },
-		{ order: 3, type: 'floor_plan', url: 'https://images.example.com/plan.png' }
+		{ order: 3, type: 'home_layout_picture', url: 'https://images.example.com/plan.pdf' }
 	]
 };
 
@@ -88,7 +88,8 @@ describe('Qasa adapter', () => {
 			available_to: null,
 			contract_type: 'second_hand',
 			furnished: true,
-			images: ['https://images.example.com/1.png', 'https://images.example.com/2.png']
+			images: ['https://images.example.com/1.png', 'https://images.example.com/2.png'],
+			raw: { floorPlans: ['https://images.example.com/plan.pdf'] }
 		});
 	});
 

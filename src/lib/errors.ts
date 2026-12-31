@@ -25,7 +25,8 @@ const DATABASE_ERRORS = {
 	only_source: () => m.error_only_source(),
 	account_not_found: () => m.error_account_not_found(),
 	already_admin: () => m.error_already_admin(),
-	last_admin: () => m.error_last_admin()
+	last_admin: () => m.error_last_admin(),
+	entered_by_hand: () => m.error_entered_by_hand()
 } as const;
 
 export type DatabaseErrorCode = keyof typeof DATABASE_ERRORS;

@@ -1,14 +1,17 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { formText } from '#lib/form.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { takeReturnPath } from '#lib/server/return-path.ts';
+import { visitorWishes } from '#lib/server/visitor-wishes.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 // Someone already signed in has an account: send them into the app.
-export const load: PageServerLoad = ({ locals }) => {
+export const load: PageServerLoad = ({ locals, cookies }) => {
 	if (locals.user) redirect(303, '/');
-	return {};
+	// What was filled in on the public page (spec 7.22): it follows into the wizard.
+	return { wishes: visitorWishes(cookies) };
 };
 
 export const actions: Actions = {
@@ -56,7 +59,7 @@ export const actions: Actions = {
 	},
 
 	/** The code from the email, for when the link opens in another browser. */
-	verify: async ({ request, locals }) => {
+	verify: async ({ request, locals, cookies }) => {
 		const form = await request.formData();
 		const email = formText(form, 'email').toLowerCase();
 		const code = formText(form, 'code').replace(/\s/g, '');
@@ -71,6 +74,6 @@ export const actions: Actions = {
 		}
 
 		// A new account goes on to /onboarding from here.
-		redirect(303, '/');
+		redirect(303, takeReturnPath(cookies));
 	}
 };

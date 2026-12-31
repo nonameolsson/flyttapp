@@ -60,6 +60,8 @@ function fakeAdmin(recipients: PendingVacancyPageRecipient[], recorded = false) 
 	const admin = {
 		rpc,
 		from: (table: string) => ({
+			// Two notifications already unread, for the number on the app's icon.
+			select: () => ({ eq: () => ({ is: () => Promise.resolve({ count: 2, error: null }) }) }),
 			upsert: (rows: { change_id: string }[]) => {
 				writes.push({ table, op: 'upsert', value: rows });
 				return {

@@ -20,6 +20,7 @@ describe('checkEnv', () => {
 			VAPID_PRIVATE_KEY: undefined,
 			VAPID_SUBJECT: undefined,
 			ORS_API_KEY: undefined,
+			RESROBOT_API_KEY: undefined,
 			ANTHROPIC_API_KEY: undefined,
 			GITHUB_ISSUES_TOKEN: undefined
 		});
@@ -32,6 +33,7 @@ describe('checkEnv', () => {
 			VAPID_PRIVATE_KEY: 'missing',
 			VAPID_SUBJECT: 'missing',
 			ORS_API_KEY: 'missing',
+			RESROBOT_API_KEY: 'missing',
 			ANTHROPIC_API_KEY: 'missing',
 			GITHUB_ISSUES_TOKEN: 'missing'
 		});
@@ -49,6 +51,7 @@ describe('checkEnv', () => {
 			VAPID_PRIVATE_KEY: 'x',
 			VAPID_SUBJECT: undefined,
 			ORS_API_KEY: 'x',
+			RESROBOT_API_KEY: 'x',
 			ANTHROPIC_API_KEY: undefined,
 			GITHUB_ISSUES_TOKEN: undefined
 		});
@@ -80,6 +83,7 @@ describe('checkEnv', () => {
 			VAPID_PRIVATE_KEY: undefined,
 			VAPID_SUBJECT: undefined,
 			ORS_API_KEY: undefined,
+			RESROBOT_API_KEY: undefined,
 			ANTHROPIC_API_KEY: undefined,
 			GITHUB_ISSUES_TOKEN: undefined
 		});
@@ -129,6 +133,7 @@ describe('healthProblems', () => {
 		VAPID_PRIVATE_KEY: undefined,
 		VAPID_SUBJECT: undefined,
 		ORS_API_KEY: undefined,
+		RESROBOT_API_KEY: undefined,
 		ANTHROPIC_API_KEY: undefined,
 		GITHUB_ISSUES_TOKEN: undefined
 	});
@@ -139,12 +144,12 @@ describe('healthProblems', () => {
 			cron_jobs: [{ active: false }],
 			http_responses: [{ status_code: 502, timed_out: false, error: null }]
 		});
-		expect(problems).toEqual({ env: 1, migrations: 1, cron: true, http: true, total: 4 });
+		expect(problems).toEqual({ env: 1, migrations: 1, cron: true, http: true });
 	});
 
 	it('does not count what it cannot know', () => {
 		const problems = healthProblems(env, checkMigrations(['1_a.sql'], null), null);
-		expect(problems).toEqual({ env: 1, migrations: 0, cron: false, http: false, total: 1 });
+		expect(problems).toEqual({ env: 1, migrations: 0, cron: false, http: false });
 	});
 
 	it('is quiet when the job runs and answers', () => {
@@ -152,7 +157,7 @@ describe('healthProblems', () => {
 			cron_jobs: [{ active: true }],
 			http_responses: [{ status_code: 200, timed_out: false, error: null }]
 		});
-		expect(problems.total).toBe(0);
+		expect(problems).toEqual({ env: 0, migrations: 0, cron: false, http: false });
 	});
 });
 

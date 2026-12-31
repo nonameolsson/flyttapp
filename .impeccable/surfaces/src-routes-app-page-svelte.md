@@ -15,14 +15,12 @@ Constraints: all functions, texts, Swedish/English and light/dark stay. Not tied
 
 ## Direction contract
 
-THESIS: Every listing is a ticket coupon in the household's wallet: one coupon per home, facts in ruled boxes, status stamped on it. Refuses the category default of photo cards with a blue score pill; nothing is hidden, it is stamped.
+THESIS: Every listing is a key tag on the household's key ring: one tag per home, the score on a stub torn off at a perforation, facts in ruled boxes, state stamped on the paper. Refuses the category default of photo cards with a coloured score pill; nothing is hidden, it is stamped.
 
-OWN-WORLD: Carrier navy shell with a jet-red rule under it; coupon-white stock on a cool stock-grey ground; carbon purple numerals for every filled figure (score, rent, rooms, m²); condensed airline-grotesk caps for labels, tab heads and coupon titles; hairline-ruled fact boxes; outlined rubber stamps for state (red for warnings, green for saved and good, navy for new); dashed perforation between stub and coupon. Dark: linen-board navy ground, dark coupon stock, same inks lifted.
+OWN-WORLD: The Key Ring (DESIGN.md). Walnut shell with a lamp-amber rule under it; warm paper tags on a paper ground; every filled figure typed in Courier Prime in the carbon colour (score, rent, rooms, m²); condensed caps for labels, tabs and tag titles; hairline-ruled fact boxes; outlined rubber stamps for state (error for warnings, green for a strong match, the accent for status), with "Ny" the one stamp inked solid in the action colour; dashed edges only for missing data and the perforation. Four schemes and dark mode through the tokens.
 
-STORY: The user opens the feed from an alert, sees the best coupons first, reads score, rent, rooms and m² in the stub and boxes in one glance, sees stamps for over budget, scam risk or saved, and taps a coupon to open the listing. Weights and filters sit above, folded.
+STORY: The member opens the feed from an alert or a digest, sees the tags that alert named first, and reads score, rent, rooms and m² in one glance. Above the list, one row of tabs (views, list or map), one search line (plain words, with the weights and filters in a sheet beside it) and the list's own header (Nya, the order, the count). Saving and hiding are one tap each, with an undo at the bottom of the screen.
 
-FIRST VIEWPORT: Navy header with brand in tracked caps, tabs below, red rule. Feed head: title, count line in caps, add button. Then coupons: 64px score stub left of a dashed perforation; condensed caps title; a 3-box ruled row (Hyra, Rum, M²) in carbon numerals; source and posted line; stamp top right. Three to four coupons on a 390x844 screen.
+FIRST VIEWPORT: Walnut header with the key logo, the four tabs, the amber rule. On a phone: the view and layout tabs, the search line with two icon buttons, the list header, then tags from about 320px down; about two tags on a 390x844 screen. Each tag: the stub (score, "Varför?", missing data dashed), the title, the area and date line with the source, stamps, the three ruled boxes, the monthly total, Dölj far from Spara.
 
-FORM: Jet-age airline ticket wallet (catalog challenger vernacular-ephemera-jet-age-ticket-wallet, dealt in re-roll round 1, chosen by the user over the assigned key-tags direction). seed:6d6d171254d26d11. Signature move: the score stub torn by a perforation, and states as stamps.
-
-FINISH: "unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance"
+FORM: The Key Ring (DESIGN.md, North Star). Signature move: the score stub torn by a perforation, and states as stamps.

@@ -27,7 +27,7 @@ values ('Påhittby', 55.5, 14.0, array['exempel_hyr']);
 
 -- Members can neither record pages nor read what is pending.
 select test.assert_raises(
-	$$select public.record_vacancy_page('exempel_hyr', 'h1', 0)$$,
+	$$select public.record_vacancy_page('exempel_hyr', 'h1', 0, null)$$,
 	'permission denied',
 	'members cannot record vacancy pages'
 );
@@ -50,15 +50,15 @@ reset role;
 
 set role service_role;
 select test.assert(
-	not public.record_vacancy_page('exempel_hyr', 'h1', 0),
+	not public.record_vacancy_page('exempel_hyr', 'h1', 0, null),
 	'the first read only stores the hash'
 );
 select test.assert(
-	not public.record_vacancy_page('exempel_hyr', 'h1', 0),
+	not public.record_vacancy_page('exempel_hyr', 'h1', 0, null),
 	'the same text is no change'
 );
 select test.assert(
-	not public.record_vacancy_page('exempel_hyr', 'h2', 1),
+	not public.record_vacancy_page('exempel_hyr', 'h2', 1, null),
 	'changed text that brought a new listing is no change to tell'
 );
 select test.assert(
@@ -66,11 +66,11 @@ select test.assert(
 	'the newest hash is kept'
 );
 select test.assert(
-	public.record_vacancy_page('exempel_hyr', 'h3', 0),
+	public.record_vacancy_page('exempel_hyr', 'h3', 0, null),
 	'changed text without a new listing is recorded'
 );
 select test.assert(
-	not public.record_vacancy_page('exempel_hyr', 'h4', 0),
+	not public.record_vacancy_page('exempel_hyr', 'h4', 0, null),
 	'a second change within the day is not told again'
 );
 select test.assert(
@@ -253,3 +253,12 @@ select test.assert_raises(
 	'anonymous visitors cannot read vacancy page changes'
 );
 reset role;
+
+-- Only the four-argument version is left (issue #173).
+select test.assert(
+	(select count(*) = 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+		where n.nspname = 'public' and p.proname = 'record_vacancy_page'
+			and pg_get_function_identity_arguments(p.oid)
+				= 'p_landlord text, p_hash text, p_new integer, p_text text'),
+	'only the four-argument record_vacancy_page() exists'
+);

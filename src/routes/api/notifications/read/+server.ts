@@ -29,7 +29,9 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	if (typeof data.listingId === 'string' && UUID.test(data.listingId)) {
 		query = query.eq('listing_id', data.listingId);
 	} else if (typeof data.upTo === 'string' && !Number.isNaN(Date.parse(data.upTo))) {
-		query = query.lte('created_at', new Date(data.upTo).toISOString());
+		// As it was sent: a Date holds milliseconds, and the database's own times
+		// have microseconds, so the newest notice would fall just outside.
+		query = query.lte('created_at', data.upTo);
 	} else {
 		error(400, 'Expected upTo or listingId');
 	}

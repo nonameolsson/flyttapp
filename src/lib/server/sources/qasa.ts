@@ -114,11 +114,11 @@ export function mapQasaNode(node: QasaNode): NormalizedListing {
 	const route = str(node.location?.route);
 	const number = node.displayStreetNumber ? str(node.location?.streetNumber) : null;
 	const point = node.location?.point;
-	const images = (node.uploads ?? [])
-		.filter((upload) => upload.type === 'home_picture' && upload.url?.startsWith('https://'))
-		.sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-		.map((upload) => upload.url!)
-		.slice(0, 20);
+	const uploads = (type: string) =>
+		(node.uploads ?? [])
+			.filter((upload) => upload.type === type && upload.url?.startsWith('https://'))
+			.sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+			.map((upload) => upload.url!);
 
 	return {
 		external_id: String(node.id),
@@ -145,8 +145,9 @@ export function mapQasaNode(node: QasaNode): NormalizedListing {
 		closes_at: null,
 		contract_type: node.firstHand ? 'first_hand' : 'second_hand',
 		furnished: node.furnished ?? null,
-		images,
-		raw: { ...node, description: null }
+		images: uploads('home_picture').slice(0, 20),
+		// A picture or a PDF; nearly only first-hand homes have one.
+		raw: { ...node, description: null, floorPlans: uploads('home_layout_picture') }
 	};
 }
 

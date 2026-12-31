@@ -9,10 +9,11 @@
 	import { unblockSteps } from '#lib/install/steps.ts';
 	import {
 		currentSubscription,
-		pushSupport,
+		pushStatus,
 		saveSubscription,
 		subscribe,
-		unsubscribe
+		unsubscribe,
+		type PushStatus
 	} from './client.ts';
 
 	/**
@@ -26,7 +27,7 @@
 	};
 	let { vapidPublicKey }: Props = $props();
 
-	type State = 'loading' | 'not_configured' | 'unsupported' | 'install' | 'denied' | 'off' | 'on';
+	type State = 'loading' | PushStatus;
 	type TestResult = 'sent' | 'missing' | 'failed';
 
 	let pushState = $state<State>('loading');
@@ -59,14 +60,10 @@
 	};
 
 	async function check() {
-		if (!vapidPublicKey) return (pushState = 'not_configured');
-		const support = pushSupport();
-		if (support !== 'supported') return (pushState = support);
-		if (Notification.permission === 'denied') return (pushState = 'denied');
 		try {
-			const subscription = await currentSubscription();
+			const { status, subscription } = await pushStatus(vapidPublicKey);
 			endpoint = subscription?.endpoint ?? '';
-			pushState = subscription ? 'on' : 'off';
+			pushState = status;
 			// Keeps the server in step, e.g. if another member used this browser before.
 			if (subscription) await saveSubscription(subscription);
 		} catch (err) {
@@ -160,6 +157,13 @@
 					</button>
 				</div>
 				{#if stillDenied}<p role="status" class="muted small">{m.push_still_denied()}</p>{/if}
+			{:else if pushState === 'unknown'}
+				<p role="status">{m.push_unknown()}</p>
+				<div class="push-actions">
+					<button type="button" class="secondary" onclick={recheck} disabled={busy}>
+						{m.push_unknown_retry()}
+					</button>
+				</div>
 			{:else if pushState === 'off'}
 				<p role="status">{m.push_off()}</p>
 				<p class="muted small">{m.push_ask_hint()}</p>

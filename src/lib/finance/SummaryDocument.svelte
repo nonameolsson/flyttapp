@@ -8,7 +8,11 @@
 	 * fact boxes, then one section per member. Used for the preview and the
 	 * shared link; the PDF draws the same SummaryDoc.
 	 */
-	let { doc, level = 2, footer }: { doc: SummaryDoc; level?: 1 | 2; footer?: Snippet } = $props();
+	let {
+		doc,
+		level = 2,
+		footer
+	}: { doc: SummaryDoc; level?: 1 | 2 | 3; footer?: Snippet } = $props();
 </script>
 
 <article class="summary-sheet" lang={doc.locale}>
@@ -39,21 +43,35 @@
 			</section>
 		{/if}
 
+		{#if doc.photo}
+			<figure class="summary-both">
+				<img class="summary-photo" src={doc.photo.src} alt={doc.photo.alt} />
+				{#if doc.photo.caption}<figcaption>{doc.photo.caption}</figcaption>{/if}
+			</figure>
+		{/if}
+
 		{#each doc.members as member, i (i)}
 			<section class="summary-section">
 				<svelte:element this={`h${level + 1}`} class="summary-heading">
 					{member.name}
 				</svelte:element>
-				{#if member.rows.length > 0}
-					<dl class="summary-rows">
-						{#each member.rows as row (row.label)}
-							<div>
-								<dt>{row.label}</dt>
-								<dd class:carbon-figure={row.figure}>{row.value}</dd>
-							</div>
-						{/each}
-					</dl>
-				{/if}
+				<div class="summary-member">
+					{#if member.photo}
+						<div class="summary-face">
+							<img class="summary-photo" src={member.photo.src} alt={member.photo.alt} />
+						</div>
+					{/if}
+					{#if member.rows.length > 0}
+						<dl class="summary-rows">
+							{#each member.rows as row (row.label)}
+								<div>
+									<dt>{row.label}</dt>
+									<dd class:carbon-figure={row.figure}>{row.value}</dd>
+								</div>
+							{/each}
+						</dl>
+					{/if}
+				</div>
 			</section>
 		{/each}
 

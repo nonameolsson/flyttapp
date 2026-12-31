@@ -7,6 +7,8 @@
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import DeleteAccount from '#lib/account/DeleteAccount.svelte';
+	import type { WizardStep } from '#lib/onboarding.ts';
+	import { formatPhone } from '#lib/contact.ts';
 	import { PASSWORD_MIN_LENGTH } from '#lib/password.ts';
 	import type { PageProps } from './$types';
 
@@ -25,6 +27,13 @@
 	/** The latest answer: from this visit's saves, or from a form post without JavaScript. */
 	let profileAnswer = $derived<Record<string, unknown> | null | undefined>(
 		profileSave.answer === undefined ? form : profileSave.answer
+	);
+	const contactSave = new Autosave();
+	let contactAnswer = $derived<Record<string, unknown> | null | undefined>(
+		contactSave.answer === undefined ? form : contactSave.answer
+	);
+	let contactProblem = $derived(
+		contactAnswer && 'contactProblem' in contactAnswer ? contactAnswer.contactProblem : null
 	);
 	let passwordProblem = $derived(form && 'passwordProblem' in form ? form.passwordProblem : null);
 
@@ -54,6 +63,38 @@
 	});
 
 	let showPasswords = $state(false);
+
+	// From "Forgot password?" on the sign-in page: straight to the new password.
+	let choosePassword = $state(false);
+	let newPassword: HTMLInputElement | undefined = $state();
+	afterNavigate(() => {
+		if (page.url.searchParams.get('password') !== 'new') return;
+		choosePassword = true;
+		void replaceState(resolve('/(app)/settings/account'), page.state);
+	});
+	$effect(() => {
+		if (!choosePassword) return;
+		const opened = setTimeout(() => newPassword?.focus());
+		return () => clearTimeout(opened);
+	});
+
+	// Back from a replay of the setup steps: say it is done, once.
+	let replayDone = $state(false);
+	afterNavigate(() => {
+		if (page.url.searchParams.has('replay_done')) {
+			replayDone = true;
+			void replaceState(resolve('/(app)/settings/account'), page.state);
+		}
+	});
+
+	const stepLabels: Record<WizardStep, () => string> = {
+		household: m.onboarding_tag_household,
+		name: m.onboarding_tag_name,
+		town: m.onboarding_tag_town,
+		home: m.onboarding_tag_home,
+		invite: m.onboarding_tag_invite,
+		device: m.onboarding_tag_device
+	};
 
 	let emailProblem = $derived(form && 'emailProblem' in form ? form.emailProblem : null);
 	let emailSent = $derived(form && 'emailSent' in form ? form.emailSent : null);
@@ -131,6 +172,60 @@
 	</form>
 </section>
 
+{#if data.contact}
+	<section class="card" id="contact" aria-labelledby="contact-title">
+		<h2 id="contact-title">{m.contact_title()}</h2>
+		<p class="muted">{m.contact_intro()}</p>
+		<form
+			method="POST"
+			action="?/contact"
+			use:enhance={contactSave.submit}
+			{@attach contactSave.form}
+			novalidate
+		>
+			<div class="field">
+				<label for="f-phone">{m.contact_phone()}</label>
+				<input
+					id="f-phone"
+					type="tel"
+					name="phone"
+					autocomplete="tel"
+					maxlength="30"
+					defaultValue={value('phone', data.contact.phone && formatPhone(data.contact.phone))}
+					aria-invalid={contactProblem ? true : undefined}
+					aria-describedby={contactProblem ? 'phone-error' : 'phone-hint'}
+				/>
+				{#if contactProblem}
+					<p class="field-error" id="phone-error" role="alert">
+						{contactProblem === 'personnummer'
+							? m.contact_phone_personnummer()
+							: m.contact_phone_invalid()}
+					</p>
+				{:else}
+					<p class="muted small" id="phone-hint">{m.contact_phone_hint()}</p>
+				{/if}
+			</div>
+			<label class="checkbox">
+				<input type="checkbox" name="share_email" defaultChecked={data.contact.share_email} />
+				<span class="share-email">{m.contact_share_email({ email: data.profile.email })}</span>
+			</label>
+			<!-- The card above already says that changes save at once. -->
+			<SaveState save={contactSave} idle="" />
+			<noscript>
+				<button type="submit" class="secondary">{m.contact_save()}</button>
+			</noscript>
+		</form>
+	</section>
+{/if}
+
+<!-- Near the top: a phone's top bar has no sign-out. -->
+<form method="POST" action="/logout" class="sign-out">
+	<button type="submit" class="secondary">{m.nav_sign_out()}</button>
+	<button type="submit" class="link" name="everywhere" value="on">
+		{m.sign_out_everywhere()}
+	</button>
+</form>
+
 <details
 	class="card collapsible"
 	open={Boolean(emailProblem || pendingEmail || emailStep) || undefined}
@@ -178,13 +273,17 @@
 
 <details
 	class="card collapsible"
-	open={Boolean(passwordProblem) || (form && 'passwordSaved' in form) || undefined}
+	data-instant={choosePassword || undefined}
+	open={choosePassword ||
+		Boolean(passwordProblem) ||
+		(form && 'passwordSaved' in form) ||
+		undefined}
 >
 	<summary>
 		<h2>{m.password_title()}</h2>
 		<span class="badge muted">{m.password_optional()}</span>
 	</summary>
-	<p class="muted">{m.password_intro()}</p>
+	<p class="muted">{choosePassword ? m.password_choose_new() : m.password_intro()}</p>
 	<form method="POST" action="?/password" use:enhance>
 		<!-- Lets password managers save the password for the right account. -->
 		<input
@@ -199,6 +298,7 @@
 			<label for="f-password">{m.password_new()}</label>
 			<input
 				id="f-password"
+				bind:this={newPassword}
 				type={showPasswords ? 'text' : 'password'}
 				name="password"
 				autocomplete="new-password"
@@ -238,6 +338,23 @@
 	</form>
 </details>
 
+<section class="card restart-onboarding" aria-labelledby="restart-title">
+	<h2 id="restart-title">{m.onboarding_restart_title()}</h2>
+	<p class="muted">
+		{data.founder ? m.onboarding_restart_intro() : m.onboarding_restart_intro_invited()}
+	</p>
+	{#if replayDone}<p role="status" class="success">{m.onboarding_replay_done_note()}</p>{/if}
+	<form method="POST" action="?/restartOnboarding">
+		<button type="submit" class="secondary">{m.onboarding_restart_button()}</button>
+		<p class="restart-jump muted small">
+			{m.onboarding_restart_jump()}
+			{#each data.steps.slice(1) as step (step)}
+				<button type="submit" class="link" name="step" value={step}>{stepLabels[step]()}</button>
+			{/each}
+		</p>
+	</form>
+</section>
+
 <section class="card export-data" aria-labelledby="export-title">
 	<h2 id="export-title">{m.export_title()}</h2>
 	<p class="muted">{m.export_intro()}</p>
@@ -252,13 +369,17 @@
 	</a>
 </section>
 
-<form method="POST" action="/logout" class="sign-out">
-	<button type="submit" class="secondary">{m.nav_sign_out()}</button>
-</form>
-
 <DeleteAccount
 	action="?/deleteAccount"
 	householdName={data.household.name}
 	alone={data.memberCount <= 1}
 	error={form && 'deleteError' in form ? form.deleteError : null}
 />
+
+<style>
+	/* A long address breaks rather than widening the card. */
+	.share-email {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+</style>

@@ -11,6 +11,17 @@ describe('stageError', () => {
 		).toEqual({ kind: 'key', service: 'openrouteservice', envVar: 'ORS_API_KEY' });
 	});
 
+	it('names ResRobot and its key', () => {
+		expect(stageError('places', 'transit: ResRobot answered HTTP 403 API_AUTH')).toEqual({
+			kind: 'key',
+			service: 'resrobot',
+			envVar: 'RESROBOT_API_KEY'
+		});
+		expect(
+			stageError('places', 'transit: ResRobot answered HTTP 400 API_QUOTA quota exceeded').kind
+		).toBe('quota');
+	});
+
 	it('names Overpass for default places, which has no key', () => {
 		expect(stageError('places', 'defaultPlaces: Overpass answered HTTP 504')).toEqual({
 			kind: 'service_down',

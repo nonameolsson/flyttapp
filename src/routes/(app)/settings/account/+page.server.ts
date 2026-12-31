@@ -1,5 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { parseContactForm } from '#lib/contact.ts';
 import { checkNewEmail, EMAIL_CHANGE_DONE, emailChangeError } from '#lib/email.ts';
+import { isFounder, RESTART_COOKIE, wizardSteps } from '#lib/onboarding.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { checkNewPassword } from '#lib/password.ts';
 import { parseProfileForm } from '#lib/preferences.ts';
@@ -8,16 +10,41 @@ import { setLocaleCookie } from '#lib/server/locale.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
- * A new address waiting for its confirmation links, if any, and how many
- * members the household has, so deleting the account can say what goes with it.
+ * A new address waiting for its confirmation links, if any, how many members
+ * the household has, so deleting the account can say what goes with it, and
+ * whether the member created the household, which decides the setup steps
+ * the "show the introduction again" card lists.
  */
 export const load: PageServerLoad = async ({ locals }) => {
-	const [{ data }, { count }] = await Promise.all([
+	const [{ data }, { count }, founder, contact] = await Promise.all([
 		locals.supabase.auth.getUser(),
-		locals.supabase.from('profile').select('id', { count: 'exact', head: true })
+		locals.supabase.from('profile').select('id', { count: 'exact', head: true }),
+		takesFounderSteps(locals),
+		locals.supabase.from('profile').select('phone, share_email').eq('id', locals.user!.id).single()
 	]);
-	return { pendingEmail: data.user?.new_email ?? null, memberCount: count ?? 1 };
+	if (contact.error) console.error('Loading contact details failed', contact.error.message);
+	return {
+		/** Null when it could not be read: the card is left out rather than shown empty. */
+		contact: contact.data,
+		pendingEmail: data.user?.new_email ?? null,
+		memberCount: count ?? 1,
+		founder,
+		steps: wizardSteps({ founder })
+	};
 };
+
+/** Whether the member takes the wizard's founder steps (household, town, invite). */
+async function takesFounderSteps(locals: App.Locals): Promise<boolean> {
+	const [{ data: household }, { data: members }] = await Promise.all([
+		locals.supabase.from('household').select('created_by').maybeSingle(),
+		locals.supabase.from('profile').select('id')
+	]);
+	return isFounder(
+		household?.created_by ?? null,
+		locals.user!.id,
+		(members ?? []).map((p) => p.id)
+	);
+}
 
 /** The typed values, so a rejected form keeps what the user wrote. */
 function typedValues(form: FormData): Record<string, string> {
@@ -54,6 +81,23 @@ export const actions: Actions = {
 		if (before?.language !== parsed.value.language)
 			redirect(303, '/settings/account?profile_saved');
 		return { profileSaved: true };
+	},
+
+	/** The member's contact details for the landlord summary (spec 7.5). */
+	contact: async ({ request, locals }) => {
+		const form = await request.formData();
+		const parsed = parseContactForm(form);
+		// A wrong number is pointed out; the email choice is still saved.
+		const { error: saveError } = await locals.supabase
+			.from('profile')
+			.update(parsed.ok ? parsed.value : { share_email: parsed.share_email })
+			.eq('id', locals.user!.id);
+		if (saveError) {
+			console.error('Saving contact details failed', saveError.code, saveError.message);
+			return fail(500, { contactFailed: true, values: typedValues(form) });
+		}
+		if (!parsed.ok) return fail(400, { contactProblem: parsed.problem, values: typedValues(form) });
+		return { contactSaved: true };
 	},
 
 	/**
@@ -107,6 +151,23 @@ export const actions: Actions = {
 			return fail(400, { passwordProblem });
 		}
 		return { passwordSaved: true };
+	},
+
+	/**
+	 * Shows the first-run setup wizard again (spec 7.1) on this device, as a
+	 * replay: the member stays marked as done, so the app and its alerts keep
+	 * working on their other devices. The wizard's steps show what is saved,
+	 * and the member can skip, change or leave them. It opens on the step
+	 * asked for, or the first, which the wizard would otherwise skip as
+	 * already answered. The cookie lasts as long as the browser session, so
+	 * a replay left open is not cut off midway.
+	 */
+	restartOnboarding: async ({ request, locals, cookies }) => {
+		const steps = wizardSteps({ founder: await takesFounderSteps(locals) });
+		const asked = (await request.formData()).get('step');
+		const step = steps.find((s) => s === asked) ?? steps[0];
+		cookies.set(RESTART_COOKIE, '1', { path: '/', sameSite: 'lax', httpOnly: true });
+		redirect(303, `/onboarding?step=${step}`);
 	},
 
 	/**
