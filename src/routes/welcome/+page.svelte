@@ -60,7 +60,6 @@
 	const reasons = $derived(scoreReasons(first.result.factors));
 	/** With every slider at zero the score is an even 50, which needs saying (scoring.ts). */
 	const noWeight = $derived(VISITOR_FACTORS.every((factor) => sentence.weights[factor] === 0));
-	const allTooDear = $derived(first.result.hidden !== null);
 
 	const flipping = $derived({
 		duration: prefersReducedMotion.current ? 0 : 420,
@@ -211,6 +210,7 @@
 		<div class="light" {@attach followsPointer}><span></span></div>
 		<h1 id="welcome-title" class="visually-hidden">{m.welcome_title()}</h1>
 		<SentenceForm {sentence} place="start" bind:this={startForm}>
+			<p class="lead-line">{m.welcome_lead()}</p>
 			<div class="go">
 				<button type="submit">{m.welcome_start()}</button>
 				<div>
@@ -220,18 +220,19 @@
 				</div>
 			</div>
 		</SentenceForm>
+		<p class="made-up">{m.welcome_examples_note()}</p>
 	</section>
 
 	<section class="examples" class:evening aria-labelledby="examples-title">
 		<h2 id="examples-title" class="visually-hidden">{m.welcome_examples_label()}</h2>
 		<ul>
 			{#each ranked as { home, result }, place (home.id)}
-				<li animate:flip={flipping} style:--place={place}><ExampleTag {home} {result} /></li>
+				<li animate:flip={flipping} style:--place={place}>
+					<ExampleTag {home} {result} {roomsMin} />
+				</li>
 			{/each}
 		</ul>
-		<p class="note">
-			{m.welcome_examples_note()} <span class="live">{m.welcome_examples_change()}</span>
-		</p>
+		<p class="note live">{m.welcome_examples_change()}</p>
 	</section>
 
 	<section class="why wrap" aria-labelledby="why-title">
@@ -240,38 +241,33 @@
 			<p class="live">{m.welcome_why_text()}</p>
 		</div>
 		<div class="order" aria-live="polite">
-			{#if allTooDear}
-				<p class="none">{m.welcome_why_none()}</p>
-			{:else}
-				<p class="order-label">{m.welcome_why_top()}</p>
-				<p class="lead">
-					<!-- Another home in the lead shows its own score at once: it only counts from its own. -->
-					<span class="figure">
-						{#key first.home.id}<ScoreFigure score={first.result.score} />{/key}
-					</span>
-					<span class="of">{m.welcome_score_of()}</span>
-					{#key first.home.id}
-						<span class="sign" in:hang>{first.home.address}</span>
-					{/key}
-				</p>
-				<p class="reasons beside">{@render why()}</p>
-				<!-- On a phone the card follows the sliders, so it says why in one line. -->
-				<p class="reasons brief" aria-hidden="true">
-					{#if noWeight}{m.welcome_why_even_brief()}{:else}{@render up()}{/if}
-				</p>
-				<p class="order-label">{m.welcome_why_order()}</p>
-				<ol start="2">
-					{#each ranked.slice(1) as { home, result } (home.id)}
-						<li animate:flip={flipping}>
-							<span class="figure">
-								{#if result.hidden}–{:else}<ScoreFigure score={result.score} />{/if}
-							</span>
-							<span class="sign">{home.address}</span>
-							{#if result.hidden}<span class="stamp">{m.listing_hidden_over_budget()}</span>{/if}
-						</li>
-					{/each}
-				</ol>
-			{/if}
+			<p class="order-label">{m.welcome_why_top()}</p>
+			<p class="lead">
+				<!-- Another home in the lead shows its own score at once: it only counts from its own. -->
+				<span class="figure">
+					{#key first.home.id}<ScoreFigure score={first.result.score} />{/key}
+				</span>
+				<span class="of">{m.welcome_score_of()}</span>
+				{#key first.home.id}
+					<span class="sign" in:hang>{first.home.address}</span>
+				{/key}
+			</p>
+			<p class="reasons beside">{@render why()}</p>
+			<!-- On a phone the card follows the sliders, so it says why in one line. -->
+			<p class="reasons brief" aria-hidden="true">
+				{#if noWeight}{m.welcome_why_even_brief()}{:else}{@render up()}{/if}
+			</p>
+			<p class="order-label">{m.welcome_why_order()}</p>
+			<ol start="2">
+				{#each ranked.slice(1) as { home, result } (home.id)}
+					<li animate:flip={flipping}>
+						<span class="figure">
+							<ScoreFigure score={result.score} />
+						</span>
+						<span class="sign">{home.address}</span>
+					</li>
+				{/each}
+			</ol>
 		</div>
 		<div class="sliders">
 			{#each VISITOR_FACTORS as factor (factor)}
@@ -284,7 +280,9 @@
 				</label>
 			{/each}
 		</div>
-		{#if !allTooDear}<p class="reasons below live">{@render why()}</p>{/if}
+		<p class="reasons below live">{@render why()}</p>
+		<!-- For whoever is convinced here: it sends the sentence at the top. -->
+		<button type="submit" form="start" class="midway">{m.welcome_start()}</button>
 	</section>
 
 	<section class="sources" aria-labelledby="sources-title">
@@ -376,6 +374,7 @@
 				<li>{m.welcome_stored_landlord()}</li>
 				<li>{m.welcome_stored_tracking()}</li>
 				<li>{m.welcome_stored_delete()}</li>
+				<li>{m.welcome_who()}</li>
 			</ul>
 			<p><a href={resolve('/privacy')}>{m.welcome_stored_link()}</a></p>
 		</div>
@@ -575,7 +574,7 @@
 	}
 
 	.start :global(form) {
-		padding-block: clamp(0.75rem, 5vw, 4.5rem) clamp(3rem, 6vw, 5.5rem);
+		padding-block: clamp(0.75rem, 5vw, 4.5rem) 0;
 	}
 
 	.go {
@@ -583,10 +582,33 @@
 		flex-wrap: wrap;
 		align-items: flex-start;
 		gap: 1.1rem 2rem;
-		margin-top: clamp(1.4rem, 3.4vw, 2.75rem);
+		margin-top: clamp(1.1rem, 2.4vw, 1.9rem);
+	}
+
+	/* What the app does, before anything is asked for. */
+	.lead-line {
+		max-width: 52ch;
+		margin: clamp(1.1rem, 2.4vw, 1.9rem) 0 0;
+		font-size: clamp(1.15rem, 1rem + 0.7vw, 1.5rem);
+		font-weight: 500;
+		line-height: 1.35;
+	}
+
+	/* Said above the tags, which lie half over the shell. */
+	.made-up {
+		position: relative;
+		width: 100%;
+		max-width: calc(var(--wide) + 2 * var(--gutter));
+		margin: 0 auto;
+		padding: clamp(1.25rem, 3vw, 2.5rem) var(--gutter) 3.1rem;
+		color: var(--color-shell-text);
+		font-family: var(--font-label);
+		font-weight: 700;
+		letter-spacing: 0.03em;
 	}
 
 	.go button,
+	.midway,
 	.end button {
 		flex: none;
 		min-height: 3.5rem;
@@ -673,14 +695,14 @@
 		container: why / inline-size;
 		display: grid;
 		grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-		grid-template-rows: auto 1fr;
+		grid-template-rows: auto auto 1fr;
 		gap: 1.25rem clamp(2rem, 6vw, 6rem);
 		align-items: start;
 		padding-block: clamp(4rem, 9vw, 8rem);
 	}
 
 	.order {
-		grid-area: 1 / 2 / span 2;
+		grid-area: 1 / 2 / span 3;
 	}
 
 	.sliders {
@@ -697,6 +719,11 @@
 		font-size: 0.9rem;
 		font-weight: 400;
 		letter-spacing: 0;
+	}
+
+	.midway {
+		justify-self: start;
+		align-self: start;
 	}
 
 	.order {
@@ -773,10 +800,6 @@
 	.order li .figure {
 		min-width: 2ch;
 		font-size: 1.6rem;
-	}
-
-	.order .none {
-		margin: 0;
 	}
 
 	/* Sources: a wall of street signs */
@@ -1063,7 +1086,7 @@
 		.reasons.below {
 			display: block;
 			min-height: 3.2em;
-			margin: 1.25rem 0 0;
+			margin: 1.25rem 0;
 		}
 
 		.lead {
@@ -1122,7 +1145,8 @@
 			flex-basis: 100%;
 		}
 
-		.go button {
+		.go button,
+		.midway {
 			width: 100%;
 		}
 

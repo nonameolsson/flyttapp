@@ -134,11 +134,23 @@ describe('rankExamples', () => {
 	const addresses = (...args: Parameters<typeof rankExamples>) =>
 		rankExamples(...args).map(({ home }) => home.address);
 
-	it('puts the best match first and homes that cost too much last', () => {
-		const ranked = rankExamples({ roomsMin: 2, rentMax: 9200 }, EVEN_WEIGHTS);
-		expect(ranked[0].result.score).toBeGreaterThanOrEqual(ranked[1].result.score);
-		expect(ranked.at(-1)?.home.address).toBe('Skolgatan 27');
-		expect(ranked.at(-1)?.result.hidden).toBe('over_budget');
+	it('puts the best match first', () => {
+		const scores = rankExamples(VISITOR_DEFAULTS).map(({ result }) => result.score);
+		expect(scores).toEqual([...scores].sort((a, b) => b - a));
+	});
+
+	it('has something to compare whatever the budget is', () => {
+		for (const rentMax of [500, 3000, 6000, 8000, 9749, 9750, 10_000, 25_000]) {
+			for (const { home, result } of rankExamples({ roomsMin: 2, rentMax })) {
+				expect(result.hidden, `${home.address} at ${rentMax}`).toBeNull();
+			}
+		}
+	});
+
+	it('lets a slider reorder the homes on a low budget too', () => {
+		const wishes = { roomsMin: 2, rentMax: 6000 };
+		expect(addresses(wishes, { ...EVEN_WEIGHTS, price: 10 })[0]).toBe('Parkvägen 12');
+		expect(addresses(wishes, { ...EVEN_WEIGHTS, outdoor: 10 })[0]).toBe('Skolgatan 27');
 	});
 
 	it('lets one slider change which home comes first', () => {

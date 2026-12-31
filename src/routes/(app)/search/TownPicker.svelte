@@ -24,7 +24,8 @@
 		onpick,
 		ontype,
 		onshared,
-		onunknown
+		onunknown,
+		onenter
 	}: {
 		id: string;
 		value?: string;
@@ -46,6 +47,8 @@
 		onshared?: () => void;
 		/** Called when the field is left with a name that no town in the list has. */
 		onunknown?: () => void;
+		/** Moves on to the next field. With it, Enter answers this field and never sends the form. */
+		onenter?: () => void;
 	} = $props();
 
 	let towns = $state<Town[]>([]);
@@ -150,6 +153,11 @@
 			// Picks the town instead of sending the form.
 			event.preventDefault();
 			pick(towns[active]);
+		} else if (event.key === 'Enter' && onenter) {
+			event.preventDefault();
+			// The only town in the list is the one that was meant; a whole name is picked on leaving.
+			if (open && towns.length === 1 && searched === townQuery(value)) pick(towns[0]);
+			onenter();
 		} else if (event.key === 'Escape' && open) {
 			event.preventDefault();
 			open = false;
@@ -184,6 +192,7 @@
 		aria-controls={listId}
 		aria-activedescendant={showList && active >= 0 ? optionId(active) : undefined}
 		aria-invalid={invalid}
+		enterkeyhint={onenter ? 'next' : undefined}
 		aria-describedby={describedby}
 		{oninput}
 		{onkeydown}
