@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { linkState } from '#lib/finance/finance.ts';
 	import { formatShortDate, listingName } from '#lib/listings/labels.ts';
 	import { MAX_MODEL_LINK_NAME, sharedHome } from '#lib/model-link.ts';
-	import { confirmed, kept } from '#lib/optimistic/optimistic.svelte.ts';
+	import { confirmed, kept, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import SharedHome from '../SharedHome.svelte';
 	import type { PageProps } from './$types';
@@ -14,7 +14,9 @@
 
 	let { data, form }: PageProps = $props();
 
-	const problem = $derived(form && 'problem' in form ? form.problem : null);
+	/** The field that was wrong has been changed since. */
+	let corrected = $state(false);
+	const problem = $derived(form && 'problem' in form && !corrected ? form.problem : null);
 	const values = $derived(form && 'values' in form ? form.values : null);
 	const date = (iso: string) => formatShortDate(iso, 'Europe/Stockholm');
 	const planUrl = $derived(
@@ -22,9 +24,14 @@
 	);
 
 	/** What the preview follows as it is changed. */
-	let name = $derived(values?.name ?? m.model_default_name({}, { locale: data.language }));
-	let language = $derived(values?.language ?? data.language);
-	let showsAd = $derived(values?.ad ?? false);
+	const empty = () => ({
+		name: m.model_default_name({}, { locale: data.language }),
+		language: data.language,
+		ad: false
+	});
+	// Read once: the page's data comes again when a link is revoked, and must not undo what is typed.
+	let draft = $state(untrack(() => ({ ...empty(), ...values })));
+	const { name, language, ad: showsAd } = $derived(draft);
 
 	// The link never shows the drawing, so it is told the drawing's shape once, here.
 	let ratio = $state<number | null>(null);
@@ -42,13 +49,34 @@
 	const ready = $derived(Array.isArray(data.model?.rooms) && data.model.rooms.length > 0);
 
 	let pending = $state(false);
-	const creating = kept({ reset: false, after: () => (pending = false) });
+	const creating = kept({
+		reset: false,
+		after: (type) => {
+			pending = false;
+			corrected = false;
+			if (type !== 'failure') return;
+			const wrong = problem === 'name' || problem === 'days' ? `link-${problem}` : 'create';
+			void tick().then(() => document.getElementById(wrong)?.focus());
+		}
+	});
+	/** The page lets go of the keyboard's place when a link has been revoked or deleted. */
+	const ending = (id: string) =>
+		kept({
+			navigate: false,
+			after: () =>
+				void refocus(
+					() =>
+						document.getElementById(`link-title-${id}`) ?? document.getElementById('links-title')
+				)
+		});
 	// Only where the phone or browser has a share menu.
 	let canShare = $state(false);
 
 	// The keyboard's place goes to the new link once it is made.
 	afterNavigate(() => {
-		if (data.created) document.getElementById(`link-title-${data.created}`)?.focus();
+		if (!data.created) return;
+		draft = empty();
+		document.getElementById(`link-title-${data.created}`)?.focus();
 	});
 
 	// A title of only spaces passes `required`.
@@ -56,7 +84,9 @@
 		input.setCustomValidity(input.value && !input.value.trim() ? m.model_error_name() : '');
 
 	let copied = $state<string | null>(null);
+	let refused = $state<string | null>(null);
 	async function copy(link: { id: string; url: string }) {
+		refused = null;
 		try {
 			await navigator.clipboard.writeText(link.url);
 			copied = link.id;
@@ -65,7 +95,10 @@
 			}, 2500);
 		} catch {
 			// Clipboard refused: select the field so it can be copied by hand.
-			(document.getElementById(`url-${link.id}`) as HTMLInputElement | null)?.select();
+			const field = document.getElementById(`url-${link.id}`) as HTMLInputElement | null;
+			field?.focus();
+			field?.select();
+			refused = link.id;
 		}
 	}
 	async function share(link: { name: string; url: string }) {
@@ -98,6 +131,9 @@
 		<form
 			method="POST"
 			action="?/create&plan={data.open + 1}"
+			oninput={(event) => {
+				if ((event.target as HTMLInputElement).name === problem) corrected = true;
+			}}
 			use:enhance={(input) => {
 				pending = true;
 				return creating(input);
@@ -112,7 +148,7 @@
 					name="name"
 					required
 					maxlength={MAX_MODEL_LINK_NAME}
-					bind:value={name}
+					bind:value={draft.name}
 					oninput={(event) => checkName(event.currentTarget)}
 					aria-describedby="name-hint{problem === 'name' ? ' name-error' : ''}"
 					aria-invalid={problem === 'name' ? true : undefined}
@@ -144,7 +180,7 @@
 			</div>
 			<div class="field">
 				<label for="link-language">{m.shortlist_language()}</label>
-				<select id="link-language" name="language" bind:value={language}>
+				<select id="link-language" name="language" bind:value={draft.language}>
 					<option value="sv">{m.language_sv()}</option>
 					<option value="en">{m.language_en()}</option>
 				</select>
@@ -152,7 +188,7 @@
 			{#if data.model?.ad}
 				<div class="field">
 					<label class="switch">
-						<input type="checkbox" name="ad" bind:checked={showsAd} aria-describedby="ad-hint" />
+						<input type="checkbox" name="ad" bind:checked={draft.ad} aria-describedby="ad-hint" />
 						{m.model_ad()}
 					</label>
 					<p class="muted small" id="ad-hint">{m.model_ad_hint()}</p>
@@ -165,18 +201,30 @@
 			{:else if problem === 'failed'}
 				<p class="error" role="alert">{m.error_generic()}</p>
 			{/if}
-			<button type="submit" disabled={pending || !ratio}>{m.shortlist_create()}</button>
+			<button
+				id="create"
+				type="submit"
+				disabled={pending || !ratio}
+				aria-describedby={ratio || missing ? undefined : 'preview-wait'}
+			>
+				{m.shortlist_create()}
+			</button>
 		</form>
 	</section>
 
-	{#if shown}
+	{#if !missing}
 		<section class="card" aria-labelledby="preview-title">
 			<h2 id="preview-title">{m.model_preview()}</h2>
-			<p class="muted small">{m.model_preview_hint()}</p>
-			<div class="preview" lang={language}>
-				<p class="preview-name">{name}</p>
-				<SharedHome {shown} locale={language} ad={showsAd ? (data.model?.ad ?? null) : null} />
-			</div>
+			<!-- The link needs the drawing's shape too, so it cannot be made before the preview is here. -->
+			{#if shown}
+				<p class="muted small">{m.model_preview_hint()}</p>
+				<div class="preview" lang={language}>
+					<p class="preview-name">{name}</p>
+					<SharedHome {shown} locale={language} ad={showsAd ? (data.model?.ad ?? null) : null} />
+				</div>
+			{:else}
+				<p id="preview-wait" role="status">{m.model_preview_wait()}</p>
+			{/if}
 		</section>
 	{/if}
 {:else}
@@ -188,7 +236,7 @@
 {/if}
 
 <section class="card" aria-labelledby="links-title">
-	<h2 id="links-title">{m.model_links()}</h2>
+	<h2 id="links-title" tabindex="-1">{m.model_links()}</h2>
 	{#if data.links.length === 0}
 		<p class="muted">{m.summary_links_none()}</p>
 	{:else}
@@ -246,6 +294,9 @@
 								{copied === link.id ? m.summary_link_copied() : m.summary_link_copy()}
 							</button>
 						</div>
+						{#if refused === link.id}
+							<p class="small" role="status">{m.model_copy_refused()}</p>
+						{/if}
 					{/if}
 					<div class="share-link-actions">
 						{#if state === 'active'}
@@ -275,8 +326,8 @@
 							action="?/{state === 'active' ? 'revoke' : 'remove'}&plan={data.open + 1}"
 							class="inline"
 							use:enhance={state === 'active'
-								? confirmed(() => m.shortlist_revoke_confirm(), kept({ navigate: false }))
-								: kept({ navigate: false })}
+								? confirmed(() => m.shortlist_revoke_confirm(), ending(link.id))
+								: ending(link.id)}
 						>
 							<input type="hidden" name="id" value={link.id} />
 							<button

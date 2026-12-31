@@ -697,6 +697,11 @@
 	}
 	let upButton = $state<HTMLButtonElement>();
 	let rough = $state<HTMLElement>();
+	let roughWide = $state(0);
+	let upWide = $state(0);
+	let upHigh = $state(0);
+	/** With large text the way out and "approximate" do not fit side by side. */
+	const isUnder = $derived(view.where !== null && upWide + roughWide + 24 > width);
 
 	onMount(() => {
 		try {
@@ -780,6 +785,7 @@
 			namesFoot,
 			foot,
 			side,
+			isUnder,
 			busy
 		];
 		const frame = requestAnimationFrame(() => {
@@ -1039,7 +1045,12 @@
 				{lost ? (ondrawing ? m.fit_3d_lost : m.model_lost)({}, { locale }) : ''}
 			</p>
 		</div>
-		<p class="rough" bind:this={rough}>
+		<p
+			class="rough"
+			bind:this={rough}
+			bind:clientWidth={roughWide}
+			style:top={isUnder ? `calc(0.75rem + ${upHigh}px)` : null}
+		>
 			{busy ? m.fit_look_coming({}, { locale }) : m.fit_3d_rough({}, { locale })}
 		</p>
 		{#if sunlight}
@@ -1060,7 +1071,14 @@
 			</svg>
 		{/if}
 		{#if view.where !== null}
-			<button type="button" class="secondary up" bind:this={upButton} onclick={() => step(null)}>
+			<button
+				type="button"
+				class="secondary up"
+				bind:this={upButton}
+				bind:clientWidth={upWide}
+				bind:clientHeight={upHigh}
+				onclick={() => step(null)}
+			>
 				{m.fit_3d_above({}, { locale })}
 			</button>
 		{/if}

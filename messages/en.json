@@ -371,6 +371,8 @@
 	"model_hides": "Never shown: address, rent, notes, scores, statuses, your names, photos and the drawing.",
 	"model_preview": "What the receiver sees",
 	"model_preview_hint": "Check the names of rooms and furniture. You change them on the drawing.",
+	"model_preview_wait": "The preview is loading. Then you can create the link.",
+	"model_copy_refused": "The link could not be copied. It is selected, so choose Copy in the menu.",
 	"model_not_ready": "The home can be shared once the drawing has rooms and a saved scale.",
 	"model_to_plan": "Go to the drawing",
 	"model_links": "Links to the home",
