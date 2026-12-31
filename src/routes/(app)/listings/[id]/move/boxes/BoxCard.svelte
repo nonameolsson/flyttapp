@@ -8,11 +8,21 @@
 		markLabel,
 		MAX_BOX_ROOM,
 		MAX_CONTENTS,
+		MAX_DAMAGE,
 		withRooms,
 		type BoxProblem,
 		type ShownBox
 	} from '#lib/moving-boxes.ts';
-	import { ENDS, nextEnd, type End, type Ticks } from '#lib/moving-day.ts';
+	import {
+		DONE_AS,
+		doneLabel,
+		ENDS,
+		nextEnd,
+		type Done,
+		type DoneAs,
+		type End,
+		type Ticks
+	} from '#lib/moving-day.ts';
 	import { sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import PhotoGrid from '#lib/viewing/PhotoGrid.svelte';
@@ -26,6 +36,7 @@
 		rooms,
 		letter,
 		ticks,
+		unpack,
 		before,
 		fromPlan,
 		photos,
@@ -50,6 +61,13 @@
 			stamp: (tick: NonNullable<Ticks[End]>) => string;
 			ontick: (end: End, on: boolean) => void;
 		} | null;
+		/** What becomes of the box, once it is in the new home; null before that. */
+		unpack: {
+			/** The box was opened from the unpacking. */
+			asked: boolean;
+			stamp: (done: Done) => string;
+			ondone: (as: DoneAs | null) => void;
+		} | null;
 		/** The room of the box before this one, for one tap. */
 		before: { room: string; number: number } | null;
 		/** They are the floor plan's. */
@@ -67,6 +85,17 @@
 		onlabel: (event: MouseEvent) => void;
 	} = $props();
 
+	/**
+	 * While the box is being packed, the room and what is in it come first. Decided
+	 * as the card opens, so that nothing moves under the thumb.
+	 */
+	const packed = untrack(() =>
+		Boolean(box.room || box.contents.trim() || box.ticks.out || box.done || unpack?.asked)
+	);
+	/** What becomes of it is asked once it has come, or when unpacking led here. */
+	let asksDone = $derived(Boolean(unpack && (box.ticks.in || box.done || unpack.asked)));
+
+	const tickedName = { out: () => m.boxes_day_ticked_out(), in: () => m.boxes_day_ticked_in() };
 	const tickName = { out: () => m.boxes_tick_out(), in: () => m.boxes_tick_in() };
 	let next = $derived(nextEnd(box.ticks));
 
@@ -120,12 +149,84 @@
 	/** The text being typed, which a save must not tidy under the cursor. */
 	let typing = $state<string | null>(null);
 	let contents = $derived(typing ?? box.contents);
+	/** What broke, asked about once the box has come. */
+	let typingDamage = $state<string | null>(null);
+	let damageProblem = $state<BoxProblem | null>(null);
+	let damageSeen = '';
 	/** The words around the number, which is typed as every figure is. */
 	let [beforeNumber, afterNumber] = $derived(m.boxes_number({ number: '#' }).split('#'));
 	let label = $derived(
 		`${resolve('/(app)/listings/[id]/move/boxes/labels.pdf', { id: listingId })}?from=${box.number}&to=${box.number}`
 	);
 </script>
+
+{#snippet moving()}
+	{#if ticks}
+		<div class="ticks">
+			{#each ENDS as end (end)}
+				{@const tick = box.ticks[end]}
+				{#if tick}
+					<p>
+						<strong>{tickedName[end]()}</strong>
+						<span class="small muted">
+							{tick.waiting ? m.boxes_day_not_sent() : ticks.stamp(tick)}
+						</span>
+					</p>
+				{/if}
+			{/each}
+			{#if next && !box.done && !asksDone}
+				<button
+					type="button"
+					class="secondary"
+					onclick={() => next && !sameTap() && ticks.ontick(next, true)}
+				>
+					{tickName[next]()}
+				</button>
+			{/if}
+			{#if next !== 'out' && !box.done}
+				<button
+					type="button"
+					class="link"
+					onclick={() => ticks.ontick(next === null ? 'in' : 'out', false)}
+				>
+					{m.boxes_untick()}
+				</button>
+			{/if}
+		</div>
+	{/if}
+
+	{#if unpack && asksDone}
+		<div class="ticks" role="group" aria-labelledby={box.done ? undefined : 'box-done-ask'}>
+			{#if box.done}
+				<p>
+					<strong>{doneLabel[box.done.as]()}</strong>
+					<span class="small muted">
+						{box.done.waiting ? m.boxes_day_not_sent() : unpack.stamp(box.done)}
+					</span>
+				</p>
+				<button
+					type="button"
+					id="box-reopen"
+					class="link"
+					onclick={() => !sameTap() && unpack.ondone(null)}
+				>
+					{m.boxes_reopen()}
+				</button>
+			{:else}
+				<p id="box-done-ask" class="ask">{m.boxes_done_ask()}</p>
+				{#each DONE_AS as as (as)}
+					<button
+						type="button"
+						class:secondary={as !== 'unpacked' || !box.ticks.in}
+						onclick={() => !sameTap() && unpack.ondone(as)}
+					>
+						{doneLabel[as]()}
+					</button>
+				{/each}
+			{/if}
+		</div>
+	{/if}
+{/snippet}
 
 <article class="sheet">
 	<div class="line">
@@ -146,41 +247,13 @@
 		<p class="warning small">{m.boxes_number_unsure()}</p>
 	{/if}
 
-	{#if ticks}
-		<div class="ticks">
-			{#each ENDS as end (end)}
-				{@const tick = box.ticks[end]}
-				{#if tick}
-					<p>
-						<strong>{tickName[end]()}</strong>
-						<span class="small muted">
-							{tick.waiting ? m.boxes_day_not_sent() : ticks.stamp(tick)}
-						</span>
-					</p>
-				{/if}
-			{/each}
-			{#if next}
-				<button type="button" onclick={() => next && !sameTap() && ticks.ontick(next, true)}>
-					{tickName[next]()}
-				</button>
-			{/if}
-			{#if next !== 'out'}
-				<button
-					type="button"
-					class="link"
-					onclick={() => ticks.ontick(next === null ? 'in' : 'out', false)}
-				>
-					{m.boxes_untick()}
-				</button>
-			{/if}
-		</div>
-	{/if}
+	{#if packed}{@render moving()}{/if}
 
 	<div class="field">
-		<label for="box-room">
+		<label for="box-room" class="room-line">
 			{m.boxes_room()}
 			{#if letter}
-				<span class="room-letter letter">
+				<span class="room-letter">
 					<span class="visually-hidden">{m.boxes_letter({ letter })}</span>
 					<span aria-hidden="true">{letter}</span>
 				</span>
@@ -311,6 +384,41 @@
 		{/each}
 	</div>
 
+	{#if !packed}{@render moving()}{/if}
+
+	{#if asksDone || box.damage}
+		<div class="field">
+			<label for="box-damage">{m.boxes_damage()}</label>
+			<textarea
+				id="box-damage"
+				rows="2"
+				maxlength={MAX_DAMAGE}
+				aria-invalid={damageProblem ? 'true' : undefined}
+				aria-describedby={damageProblem ? 'box-damage-problem' : 'box-damage-hint'}
+				value={typingDamage ?? box.damage}
+				onfocus={() => {
+					damageSeen = box.damage;
+					typingDamage ??= box.damage;
+				}}
+				oninput={(event) => {
+					typingDamage = event.currentTarget.value;
+					damageProblem = sync.setDamage(box.id, typingDamage, damageSeen);
+				}}
+				onblur={() => {
+					// What cannot be saved stays in the field, to be changed.
+					if (!damageProblem) typingDamage = null;
+					sync.send();
+				}}></textarea>
+			{#if damageProblem}
+				<p id="box-damage-problem" class="error small" role="alert">
+					{problemText[damageProblem]()}
+				</p>
+			{:else}
+				<p id="box-damage-hint" class="small muted">{m.boxes_damage_hint()}</p>
+			{/if}
+		</div>
+	{/if}
+
 	<section class="field" aria-labelledby="box-photos">
 		<h3 id="box-photos">{m.boxes_photos()}</h3>
 		<PhotoGrid {photos} latest {onopen} />
@@ -391,8 +499,17 @@
 		margin: 0;
 	}
 
-	.letter {
-		justify-self: start;
+	/* The letter's place is there before the letter, so that choosing a room moves nothing. */
+	.room-line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 0.6rem;
+		min-height: 2rem;
+	}
+
+	.ask {
+		font-weight: 700;
 	}
 
 	.ticks {
@@ -453,8 +570,9 @@
 	}
 
 	.marks button {
-		flex: 1 1 6rem;
+		flex: 1 1 auto;
 		min-height: 2.75rem;
+		padding-inline: 0.5rem;
 	}
 
 	.same {
@@ -468,6 +586,16 @@
 		background: var(--color-accent);
 		border-color: var(--color-accent);
 		color: var(--color-accent-text);
+	}
+
+	/* High contrast mode drops the fill, so the system's own marks the choice. */
+	@media (forced-colors: active) {
+		button[aria-pressed='true'] {
+			forced-color-adjust: none;
+			border-color: Highlight;
+			background: Highlight;
+			color: HighlightText;
+		}
 	}
 
 	.take {

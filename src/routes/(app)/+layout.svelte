@@ -16,6 +16,7 @@
 	import { COMPARE_PARAM } from '#lib/listings/compare.ts';
 	import { rememberLandlordNames } from '#lib/listings/labels.ts';
 	import { moreToCome, pageMoves, pageShown, watchTaps } from '#lib/motion/at-rest.ts';
+	import { boxesAt, boxesCopy, dropOldBoxesCopies } from '#lib/moving-boxes.ts';
 	import { pageMove, tabWay, type MoveBy, type MovePage } from '#lib/motion/page-transition.ts';
 	import { travellingMark } from '#lib/motion/tab-mark.ts';
 	import { newOnArrival } from '#lib/listings/acted-on.svelte.ts';
@@ -89,6 +90,14 @@
 		};
 	});
 
+	onMount(() => {
+		try {
+			dropOldBoxesCopies(localStorage);
+		} catch {
+			// Storage off: nothing is kept.
+		}
+	});
+
 	const tabLabel: Record<Tab, () => string> = {
 		find: () => m.nav_find(),
 		ongoing: () => m.nav_ongoing(),
@@ -102,9 +111,11 @@
 		route: { id: string | null };
 	};
 
-	/** The tab of an open home that no page of the app opened. */
+	/** The tab of an open home that no page of the app opened. Only a signed one has a plan. */
 	const statusTab = () =>
-		homeTabFor((page.data as { status?: { status?: string } | null }).status?.status);
+		page.route.id?.startsWith('/(app)/listings/[id]/move')
+			? 'ongoing'
+			: homeTabFor((page.data as { status?: { status?: string } | null }).status?.status);
 	const tabOf = (at: Address | null | undefined): Tab | null =>
 		tabOfRoute(at?.route.id, {
 			view: at?.url.searchParams.get('view'),
@@ -129,8 +140,9 @@
 			? null
 			: topBar(page.route.id, {
 					...page.data,
-					// Ticking off on moving day leads back to the boxes too.
-					box: page.url.searchParams.has('box') || page.url.searchParams.has('day'),
+					// Ticking off on moving day, and unpacking, lead back to the boxes too.
+					box: ['box', 'day', 'unpack'].some((view) => page.url.searchParams.has(view)),
+					unpacking: ['box', 'unpack'].every((view) => page.url.searchParams.has(view)),
 					view: shownUrl.searchParams.get('view'),
 					picking: shownUrl.searchParams.has(COMPARE_PARAM),
 					tab: openTabNow
@@ -197,6 +209,16 @@
 	let tapped: { type: 'tab' | 'arrow'; path: string } | null = null;
 	/** What set off the navigation that is about to show its page. */
 	let movedBy: MoveBy = { type: 'link' };
+
+	function boxesKept({ pathname }: URL): boolean {
+		const home = boxesAt(pathname);
+		try {
+			return home !== null && boxesCopy(localStorage, home) !== null;
+		} catch {
+			// Storage off: nothing is kept.
+			return false;
+		}
+	}
 
 	const pathOf = (href: string) => new URL(href, location.href).pathname;
 
@@ -267,6 +289,8 @@
 			cancel();
 			returning = null;
 			tapped = null;
+			// The moving boxes are kept on the phone during the move, for a page load of its own.
+			if (boxesKept(to.url)) return void location.assign(to.url);
 			saveFailure.show(m.offline_not_opened());
 			return;
 		}

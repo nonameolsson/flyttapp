@@ -7,7 +7,10 @@ import {
 	readCode,
 	roomNamed,
 	roomsInUse,
+	shownDone,
 	shownTicks,
+	unpackGroups,
+	unpackOffered,
 	ticksOffered,
 	ticksOut,
 	type End,
@@ -133,5 +136,109 @@ describe('what a box offers', () => {
 	it('says nothing about the old home when only the new one is ticked', () => {
 		expect(ticksOut([item({ out_at: ten, in_at: ten }), item({})])).toBe(false);
 		expect(ticksOut([item({ out_at: ten }), item({})])).toBe(true);
+	});
+});
+
+describe('shownDone', () => {
+	const none = { out_at: null, out_by: null, in_at: null, in_by: null };
+	const open = { ...none, done_as: null, done_at: null, done_by: null };
+	const AT = '2027-03-02T10:00:00Z';
+	const LATER = '2027-03-02T12:00:00Z';
+	const stored = {
+		...open,
+		out_at: AT,
+		in_at: AT,
+		done_as: 'stored' as const,
+		done_at: AT,
+		done_by: 'bea'
+	};
+	const change = (as: 'unpacked' | null, at: string, was?: string) => ({
+		'done:b': { type: 'done' as const, id: 'b', as, at, was }
+	});
+
+	it('lets an unpacked box be in the new home before it is sent', () => {
+		const { ticks, done } = shownDone(open, change('unpacked', AT), 'b');
+		expect(done).toEqual({ as: 'unpacked', at: AT, by: null, waiting: true });
+		expect(ticks.in?.at).toBe(AT);
+		expect(ticks.out?.at).toBe(AT);
+	});
+
+	it('keeps the latest decision', () => {
+		expect(shownDone(stored, change('unpacked', LATER), 'b').done?.as).toBe('unpacked');
+		const newer = { ...stored, done_at: LATER };
+		expect(shownDone(newer, change('unpacked', AT), 'b').done?.as).toBe('stored');
+		expect(shownDone(newer, change(null, LATER, AT), 'b').done?.as).toBe('stored');
+	});
+
+	it('opens a box again, and takes back its coming when only that said so', () => {
+		expect(shownDone(stored, change(null, LATER, AT), 'b')).toEqual({
+			ticks: { out: null, in: null },
+			done: null
+		});
+		const came = { ...stored, out_at: '2027-03-01T08:00:00Z', in_at: '2027-03-01T09:00:00Z' };
+		expect(shownDone(came, change(null, LATER, AT), 'b').ticks.in?.at).toBe('2027-03-01T09:00:00Z');
+	});
+
+	it('is not unpacked when it never came', () => {
+		const quick = {
+			'tick:box:b:in': {
+				type: 'tick' as const,
+				what: 'box' as const,
+				id: 'b',
+				end: 'in' as const,
+				at: null
+			}
+		};
+		expect(shownDone(stored, quick, 'b').done).toBeNull();
+	});
+});
+
+describe('unpackGroups', () => {
+	const box = (number: number, room: string | null, first = false, done = false) => ({
+		number,
+		room,
+		first,
+		done: done ? { as: 'unpacked' as const, at: '', by: null, waiting: false } : null
+	});
+
+	it('opens what is first, then where they sleep, wash and eat, and storage last', () => {
+		const groups = unpackGroups([
+			box(1, 'Förråd'),
+			box(2, 'Vardagsrum'),
+			box(3, null),
+			box(4, 'Kök'),
+			box(5, 'Badrum'),
+			box(6, 'Sovrum 2'),
+			box(7, 'Sovrum 1'),
+			box(8, 'Kök', true),
+			box(9, 'kök'),
+			box(10, 'Kök', true, true)
+		]);
+		expect(groups.map(({ first, room }) => (first ? '!' : room))).toEqual([
+			'!',
+			'Sovrum 1',
+			'Sovrum 2',
+			'Badrum',
+			'Kök',
+			'Vardagsrum',
+			null,
+			'Förråd'
+		]);
+		const kitchen = groups.find(({ room }) => room === 'Kök');
+		expect(kitchen?.boxes.map(({ number }) => number)).toEqual([4, 9]);
+		expect(kitchen?.alsoFirst).toBe(1);
+	});
+});
+
+describe('unpackOffered', () => {
+	const closed = { ticks: { out: null, in: null } };
+	const came = { ticks: { out: null, in: { at: '', by: null, waiting: false } } };
+
+	it('waits for the day of the move or the first box', () => {
+		expect(unpackOffered('2027-03-01', '2027-02-28', [closed])).toBe(false);
+		expect(unpackOffered('2027-03-01', '2027-03-01', [closed])).toBe(true);
+		expect(unpackOffered('2027-03-01', '2027-02-28', [closed, came])).toBe(true);
+		expect(unpackOffered(null, '2027-03-01', [closed])).toBe(false);
+		expect(unpackOffered('2027-03-01', '2027-03-01', [])).toBe(false);
 	});
 });

@@ -1667,8 +1667,10 @@ li {
 /* A room's letter, as on the moving boxes' labels and on the room's door. */
 .room-letter {
 	display: inline-block;
-	min-width: 1.9rem;
-	padding: 0 0.35rem;
+	/* As wide for one letter as for two, so that the names beside them line up. */
+	min-width: 2.4rem;
+	margin-right: 0.4rem;
+	padding: 0 0.3rem;
 	border: 2px solid currentcolor;
 	border-radius: var(--radius);
 	color: var(--color-text);
@@ -2862,13 +2864,12 @@ button.link.search-clear {
 	z-index: 20;
 	transform: translateX(-50%);
 	width: min(calc(100% - 1.5rem), 36rem);
-	/* The message takes what is left; its actions and the close never wrap
-	   under it. */
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	grid-auto-flow: column;
-	grid-auto-columns: auto;
+	/* The message takes what is left. With large text on a small phone there is
+	   too little beside its actions, which then go under it. */
+	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
+	justify-content: flex-end;
 	gap: 0 0.75rem;
 	background: var(--color-surface);
 	border: 1px solid var(--color-keyline);
@@ -2877,6 +2878,7 @@ button.link.search-clear {
 }
 
 .undo-slip .undo-text {
+	flex: 1 1 7rem;
 	min-width: 0;
 }
 
@@ -2885,6 +2887,7 @@ button.link.search-clear {
 }
 
 .undo-slip button.link {
+	min-width: 2.75rem;
 	min-height: 2.75rem;
 	font-weight: 700;
 }
@@ -2904,13 +2907,10 @@ button.link.search-clear {
 }
 
 /* Said the first few times: homes can be swiped too. A row of its own under the message and
-   its buttons, whose columns the page counts. */
-.undo-slip > :not(.swipe-hint) {
-	grid-row: 1;
-}
-
+   its buttons. */
 .undo-slip .swipe-hint {
-	grid-row: 2;
+	flex: 1 0 100%;
+	order: 1;
 	margin: 0;
 	padding: 0 0.5rem 0.5rem 0;
 	font-size: 0.875rem;
@@ -3696,6 +3696,7 @@ main:has(.tag-slot.swiping) {
 				.viewing-page,
 				.compare,
 				.fit-page,
+				.boxes-page,
 				.ongoing-columns
 			)
 		)

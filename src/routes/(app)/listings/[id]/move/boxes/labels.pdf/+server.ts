@@ -42,7 +42,7 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 	const labels =
 		ahead === null
 			? boxLabels(boxes, { wanted: which.wanted, locale, page, rooms, copies })
-			: blankLabels(numbers, { page, copies });
+			: blankLabels(numbers, { page, copies, locale });
 	if (labels.length === 0) error(404, 'No boxes with these numbers');
 	const name = locale === 'sv' ? 'flyttlador.pdf' : 'moving-boxes.pdf';
 	return new Response(await labelPdf(labels, { title: m.boxes_labels(), locale }), {

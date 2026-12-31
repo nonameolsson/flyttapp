@@ -3,11 +3,11 @@
 	// at the old home as they are carried out or at the new one as they come in,
 	// with what is left at the top. Which end is in the address (`?day=`), so
 	// changing it asks the server nothing.
-	import { flushSync } from 'svelte';
-	import { numberRanges } from '#lib/moving-boxes.ts';
+	import { flushSync, untrack, type Snippet } from 'svelte';
+	import { resolve } from '$app/paths';
+	import { isBoxNumber } from '#lib/moving-boxes.ts';
 	import { ENDS, ticksOut, type End, type Ticks } from '#lib/moving-day.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { DayItem } from './day-item.ts';
 
 	let {
@@ -15,21 +15,30 @@
 		here,
 		boxes,
 		pieces,
+		onlyLeft,
+		kept,
 		stamp,
-		ontick
+		ontick,
+		onmake,
+		papers
 	}: {
 		end: End;
 		/** The page's own address. */
 		here: string;
 		boxes: DayItem[];
 		pieces: DayItem[];
+		/** Opens with only what is left. */
+		onlyLeft: boolean;
+		/** The boxes are on this phone too, for a place without reception. */
+		kept: boolean;
 		/** When and by whom something was ticked. */
 		stamp: (tick: NonNullable<Ticks[End]>) => string;
 		ontick: (item: DayItem, end: End) => void;
+		/** Makes the box of a label printed in advance, and ticks it off. */
+		onmake: (number: number) => void;
+		/** Lists and signs to print. */
+		papers: Snippet;
 	} = $props();
-
-	/** With more than this left, their numbers say enough. */
-	const NAMED = 12;
 
 	const endLabel = { out: () => m.boxes_day_out(), in: () => m.boxes_day_in() };
 	let left = $derived(boxes.filter((item) => !item.ticks[end]));
@@ -64,10 +73,32 @@
 				: m.boxes_pieces_left_in({ count });
 	};
 
+	const tickedHere = () =>
+		new Set([...boxes, ...pieces].filter((item) => item.ticks[end]).map(({ id }) => id));
+	let digits = $derived(String(Math.max(10, ...boxes.map((item) => item.number ?? 0))).length);
+	let filtering = $state(untrack(() => onlyLeft));
+	/** Ticked when the choice was made. What is ticked after that keeps its place under the thumb. */
+	let away = $state.raw(untrack(tickedHere));
+	let awayAt = untrack(() => end);
+	$effect.pre(() => {
+		if (end === awayAt) return;
+		awayAt = end;
+		away = untrack(tickedHere);
+	});
+	const shown = (items: DayItem[]) =>
+		filtering ? items.filter((item) => !item.ticks[end] || !away.has(item.id)) : items;
+	let shownBoxes = $derived(shown(boxes));
+	let shownPieces = $derived(shown(pieces));
+
+	function filter(on: boolean) {
+		away = tickedHere();
+		filtering = on;
+	}
+
 	let wanted = $state('');
 	let noBox = $state<string | null>(null);
 
-	export function show(id: string) {
+	function show(id: string) {
 		const row = document.getElementById(`day-${id}`);
 		row?.scrollIntoView({ block: 'center' });
 		row?.focus({ preventScroll: true });
@@ -83,13 +114,27 @@
 			return;
 		}
 		wanted = '';
+		// It may be one that is not shown now.
+		if (!shownBoxes.includes(box)) filtering = false;
 		flushSync();
 		show(box.id);
+	}
+
+	let makes = $derived(noBox && isBoxNumber(Number(noBox)) ? Number(noBox) : null);
+	function make() {
+		if (makes === null) return;
+		const number = makes;
+		onmake(number);
+		noBox = null;
+		wanted = '';
+		flushSync();
+		const made = boxes.find((item) => item.number === number);
+		if (made) show(made.id);
 	}
 </script>
 
 {#snippet rows(items: DayItem[])}
-	<ul>
+	<ul style:--digits={digits}>
 		{#each items as item (item.id)}
 			{@const ticked = item.ticks[end]}
 			<li>
@@ -114,8 +159,10 @@
 								{item.room ?? m.boxes_no_room()}
 							{/if}
 						</span>
-						{#if item.marks.length > 0}
-							<span class="small">{item.marks.join(', ')}</span>
+						{#if item.tape || item.marks.length > 0}
+							<span class="small">
+								{[item.tape, ...item.marks].filter(Boolean).join(', ')}
+							</span>
 						{/if}
 						<!-- The line is always there, so that a tick moves nothing under the thumb. -->
 						<span class="small state">
@@ -140,21 +187,24 @@
 
 <h2 id="day-title" tabindex="-1">{m.boxes_day_title()}</h2>
 
-<nav class="ends" aria-label={m.boxes_day_where()}>
-	{#each ENDS as one (one)}
-		<!-- eslint-disable svelte/no-navigation-without-resolve -- the page's own address -->
-		<a
-			href="{here}?day={one}"
-			aria-current={one === end ? 'page' : undefined}
-			data-sveltekit-replacestate
-			data-sveltekit-noscroll
-			data-sveltekit-keepfocus
-		>
-			{endLabel[one]()}
-		</a>
-		<!-- eslint-enable svelte/no-navigation-without-resolve -->
-	{/each}
-</nav>
+<div class="where">
+	<p id="day-where">{m.boxes_day_where()}</p>
+	<nav class="ends" aria-labelledby="day-where">
+		{#each ENDS as one (one)}
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- the page's own address -->
+			<a
+				href="{here}?day={one}"
+				aria-current={one === end ? 'page' : undefined}
+				data-sveltekit-replacestate
+				data-sveltekit-noscroll
+				data-sveltekit-keepfocus
+			>
+				{endLabel[one]()}
+			</a>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+		{/each}
+	</nav>
+</div>
 
 {#if boxes.length === 0 && pieces.length === 0}
 	<p class="intro">{m.boxes_day_empty()}</p>
@@ -162,33 +212,23 @@
 	<section class="left" aria-label={endLabel[end]()}>
 		{#if boxes.length > 0}
 			<p class="count">{boxesLeft(left.length)}</p>
-			<!-- All of them are in the list below. -->
-			{#if left.length < boxes.length && left.length > NAMED}
-				<p>
-					{numberRanges(
-						left.map((item) => item.number ?? 0),
-						getLocale()
-					)}
-				</p>
-			{:else if left.length < boxes.length && left.length > 0}
-				<ul class="names">
-					{#each left as item (item.id)}
-						<li>
-							<button type="button" class="link" onclick={() => show(item.id)}>
-								<strong>{item.number}</strong>
-								{item.room ?? m.boxes_no_room()}
-							</button>
-						</li>
-					{/each}
-				</ul>
-			{/if}
 		{/if}
 		{#if pieces.length > 0}
 			<p class="count">{furnitureLeft(piecesLeft.length)}</p>
 		{/if}
 	</section>
 
+	{#if kept}<p class="small muted">{m.boxes_offline_ready()}</p>{/if}
 	<p class="intro">{end === 'out' ? m.boxes_day_intro_out() : m.boxes_day_intro_in()}</p>
+
+	<div class="filter" role="group" aria-label={m.boxes_show_label()}>
+		<button type="button" class="secondary" aria-pressed={!filtering} onclick={() => filter(false)}>
+			{m.boxes_show_all()}
+		</button>
+		<button type="button" class="secondary" aria-pressed={filtering} onclick={() => filter(true)}>
+			{m.boxes_show_left()}
+		</button>
+	</div>
 
 	{#if boxes.length > 0}
 		<form class="jump" onsubmit={jump}>
@@ -211,18 +251,30 @@
 				<p id="day-jump-problem" class="error small" role="alert">
 					{m.boxes_scan_no_box({ number: noBox })}
 				</p>
+				{#if makes !== null}
+					<button type="button" class="secondary make" onclick={make}>
+						{m.boxes_scan_make_tick({ number: makes })}
+					</button>
+				{/if}
 			{/if}
 		</form>
-		<h3>{m.boxes_day_ticks()}</h3>
-		{@render rows(boxes)}
+		{#if shownBoxes.length > 0}
+			<h3>{m.boxes_day_ticks()}</h3>
+			{@render rows(shownBoxes)}
+		{/if}
 	{/if}
-	{#if pieces.length > 0}
+	{#if shownPieces.length > 0}
 		<h3>{m.boxes_day_pieces()}</h3>
 		<p class="small muted">
 			{m.boxes_day_pieces_hint()}
+			<a class="tap" href={resolve('/(app)/us/furniture')}>{m.boxes_day_pieces_list()}</a>
 		</p>
-		{@render rows(pieces)}
+		{@render rows(shownPieces)}
 	{/if}
+	{#if shownBoxes.length === 0 && shownPieces.length === 0}
+		<p class="intro">{m.boxes_show_none()}</p>
+	{/if}
+	{#if boxes.length > 0}{@render papers()}{/if}
 {/if}
 
 <style>
@@ -242,7 +294,8 @@
 
 	.ends {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+		/* Above each other when a name would be split. */
+		grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr));
 		border: 1px solid var(--color-keyline);
 		border-radius: var(--radius);
 		overflow: hidden;
@@ -266,6 +319,16 @@
 		font-weight: 700;
 	}
 
+	/* High contrast mode drops the fill, so the system's own marks the choice. */
+	@media (forced-colors: active) {
+		.ends a[aria-current] {
+			forced-color-adjust: none;
+			border-color: Highlight;
+			background: Highlight;
+			color: HighlightText;
+		}
+	}
+
 	/* The outline would be cut by the frame. */
 	.ends a:focus-visible {
 		outline-offset: -4px;
@@ -287,21 +350,42 @@
 		color: var(--color-carbon);
 	}
 
-	.names {
+	.where {
+		display: grid;
+		gap: 0.3rem;
+	}
+
+	#day-where {
+		font-weight: 700;
+	}
+
+	.filter {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0 1.1rem;
-		border: none;
-		background: none;
+		gap: 0.5rem;
 	}
 
-	.names li {
-		border: none;
-	}
-
-	.names button {
+	.filter button {
 		min-height: 2.75rem;
-		text-align: left;
+	}
+
+	.filter button[aria-pressed='true'] {
+		background: var(--color-accent);
+		border-color: var(--color-accent);
+		color: var(--color-accent-text);
+	}
+
+	@media (forced-colors: active) {
+		.filter button[aria-pressed='true'] {
+			forced-color-adjust: none;
+			border-color: Highlight;
+			background: Highlight;
+			color: HighlightText;
+		}
+	}
+
+	.make {
+		justify-self: start;
 	}
 
 	.jump {
@@ -343,8 +427,10 @@
 	}
 
 	/* A whole row to hit, with a glove on or a box under the arm. */
-	li > button:not(.link) {
+	li > button {
 		display: flex;
+		/* With very large text the tick goes under the words, instead of splitting them. */
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.75rem;
 		width: 100%;
@@ -367,7 +453,7 @@
 	}
 
 	.number {
-		flex: 0 0 min(3.75rem, 25%);
+		flex: 0 0 calc(var(--digits, 2) * 1.2rem);
 		font-family: var(--font-carbon);
 		font-size: 1.9rem;
 		font-weight: 700;
@@ -377,7 +463,7 @@
 
 	.about {
 		display: grid;
-		flex: 1 1 0;
+		flex: 1 1 7rem;
 		gap: 0.1rem;
 		min-width: 0;
 	}
@@ -398,6 +484,7 @@
 
 	.tick {
 		flex: none;
+		margin-left: auto;
 		width: min(2.25rem, 48px);
 		height: min(2.25rem, 48px);
 		fill: none;

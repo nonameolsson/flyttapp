@@ -1,7 +1,9 @@
 <!-- What the service worker shows when a page does not come: /offline and /slow. -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, type Component } from 'svelte';
+	import { resolve } from '$app/paths';
 	import HouseKey from '#lib/theme/HouseKey.svelte';
+	import { boxesAt, boxesCopy, hasKeptBoxes, type BoxesCopy } from '#lib/moving-boxes.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { arePhotosKept } from '#lib/viewing/kept-photos.ts';
 	import { isViewingKept, viewingAt } from '#lib/viewing.ts';
@@ -12,6 +14,36 @@
 
 	/** At a viewing's address: what became of what the member noted there. */
 	let noted = $state.raw<Message | null>(null);
+
+	/** The moving boxes as this phone last saw them, shown in place of their page (spec 7.19). */
+	let boxes = $state.raw<{
+		Page: Component<{ data: BoxesCopy; keptAt: number }>;
+		data: BoxesCopy;
+		keptAt: number;
+	} | null>(null);
+	/** Anywhere else, the way to them. */
+	let boxesUrl = $state<string | null>(null);
+
+	async function openBoxes(): Promise<boolean> {
+		try {
+			const home = boxesAt(location.pathname);
+			const kept = boxesCopy(localStorage, home);
+			if (!kept) return false;
+			const { copy, at } = kept;
+			if (!home) {
+				boxesUrl = resolve('/(app)/listings/[id]/move/boxes', { id: copy.listing.id });
+				if (hasKeptBoxes(localStorage, copy.userId, copy.listing.id))
+					noted ??= m.offline_boxes_kept;
+				return false;
+			}
+			const page = await import('../../routes/(app)/listings/[id]/move/boxes/BoxesPage.svelte');
+			boxes = { Page: page.default, data: copy, keptAt: at };
+			return true;
+		} catch {
+			// Storage off, or the app's files are not on the phone.
+			return false;
+		}
+	}
 
 	let trying = $state(false);
 	const retryText = $derived(trying ? m.no_page_trying : m.error_retry);
@@ -43,19 +75,21 @@
 			});
 		}
 
-		// Reload by itself when the connection comes back.
-		addEventListener('online', retry);
+		// Reload by itself when the connection comes back, unless something is being ticked off.
+		const waited = openBoxes();
+		const back = () => void waited.then((shown) => !shown && retry());
+		addEventListener('online', back);
 
 		// The service worker still waits for the page and says when it has come.
 		if (slow) {
 			const channel = new MessageChannel();
-			channel.port1.onmessage = retry;
+			channel.port1.onmessage = back;
 			navigator.serviceWorker?.controller?.postMessage(
 				{ type: 'page-awaited', url: location.href },
 				[channel.port2]
 			);
 		}
-		return () => removeEventListener('online', retry);
+		return () => removeEventListener('online', back);
 	});
 </script>
 
@@ -64,27 +98,42 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<main class="narrow door">
-	<h1>{m.app_name()}</h1>
-	<div class="no-page">
-		<HouseKey class="no-page-key" />
-		<section lang="sv">
-			<h2>{title({}, { locale: 'sv' })}</h2>
-			<p>{body({}, { locale: 'sv' })}</p>
-			{#if noted}<p><strong>{noted({}, { locale: 'sv' })}</strong></p>{/if}
-		</section>
-		<section lang="en">
-			<h2>{title({}, { locale: 'en' })}</h2>
-			<p>{body({}, { locale: 'en' })}</p>
-			{#if noted}<p><strong>{noted({}, { locale: 'en' })}</strong></p>{/if}
-		</section>
-		<div>
-			<button type="button" onclick={retry} aria-disabled={trying}>
-				{retryText({}, { locale: 'sv' })} · {retryText({}, { locale: 'en' })}
-			</button>
+{#if boxes}
+	<main>
+		<boxes.Page data={boxes.data} keptAt={boxes.keptAt} />
+	</main>
+{:else}
+	<main class="narrow door">
+		<h1>{m.app_name()}</h1>
+		<div class="no-page">
+			<HouseKey class="no-page-key" />
+			<section lang="sv">
+				<h2>{title({}, { locale: 'sv' })}</h2>
+				<p>{body({}, { locale: 'sv' })}</p>
+				{#if noted}<p><strong>{noted({}, { locale: 'sv' })}</strong></p>{/if}
+			</section>
+			<section lang="en">
+				<h2>{title({}, { locale: 'en' })}</h2>
+				<p>{body({}, { locale: 'en' })}</p>
+				{#if noted}<p><strong>{noted({}, { locale: 'en' })}</strong></p>{/if}
+			</section>
+			{#if boxesUrl}
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `openBoxes` -->
+				<a class="button secondary" href={boxesUrl} data-sveltekit-reload>
+					{m.offline_boxes_open({}, { locale: 'sv' })} · {m.offline_boxes_open(
+						{},
+						{ locale: 'en' }
+					)}
+				</a>
+			{/if}
+			<div>
+				<button type="button" onclick={retry} aria-disabled={trying}>
+					{retryText({}, { locale: 'sv' })} · {retryText({}, { locale: 'en' })}
+				</button>
+			</div>
 		</div>
-	</div>
-</main>
+	</main>
+{/if}
 
 <style>
 	.no-page {

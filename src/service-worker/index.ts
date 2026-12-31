@@ -2,7 +2,8 @@
 // quickly. Pages and data always come from the network, because they are
 // personal and must stay behind login. The exceptions are two prerendered pages:
 // /offline, shown when a navigation fails for lack of a connection, and /slow,
-// when it has had no answer for a while. It also shows push alerts (spec 7.4).
+// when it has had no answer for a while. At the moving boxes' address both show the
+// boxes this phone has kept (NoPage.svelte), which are not in any cache here. It also shows push alerts (spec 7.4).
 
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
