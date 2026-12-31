@@ -39,7 +39,7 @@
 		daysUntil,
 		distanceText,
 		formatUntil,
-		lettingShort,
+		lettingTag,
 		offerDayText,
 		letMonths,
 		listingName,
@@ -52,13 +52,20 @@
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import OfferRules from '#lib/listings/OfferRules.svelte';
 	import { commuteText, factorDetail, longestStops } from '#lib/listings/factor-detail.ts';
-	import { costAnswer, descriptionAnswer, factsText, rulesInText } from '#lib/listings/facts.ts';
+	import {
+		costAnswer,
+		descriptionAnswer,
+		factsText,
+		rulesInText,
+		openingText,
+		tellingFacts
+	} from '#lib/listings/facts.ts';
 	import { textLanguage } from '#lib/listings/language.ts';
 	import { keyboardPick } from '#lib/listings/keyboard-pick.ts';
 	import { pageRows } from '#lib/listings/page-rows.ts';
 	import { ownQuestions } from '#lib/listings/questions.ts';
 	import type { ShownSummary } from '#lib/listings/summary.ts';
-	import type { Question } from '#lib/messages.ts';
+	import { isSentNote, type Question } from '#lib/messages.ts';
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import PhotoViewer from '#lib/listings/PhotoViewer.svelte';
 	import { glow } from '#lib/theme/glow.svelte.ts';
@@ -198,17 +205,33 @@
 		if (folds.place && folds.map) mapWanted = true;
 	});
 
+	// A wide screen has room for the stage's first row unfolded. Once per visit to the app's
+	// pages about homes: a member who folds it away keeps it so.
+	let openedWide = $state(false);
+	onMount(() => {
+		if (openedWide || !window.matchMedia('(min-width: 64rem)').matches) return;
+		openedWide = true;
+		const first = rowOrder.find((row) => row !== 'visit' || visitShown);
+		if (first && !rowOrder.some((row) => folds[row])) folds[first] = true;
+	});
+
 	export const snapshot = {
-		capture: () => ({ fromNotifications, folds: $state.snapshot(folds), signingOpen }),
-		restore: (kept: { fromNotifications: boolean; folds: typeof folds; signingOpen?: boolean }) => {
+		capture: () => ({ fromNotifications, folds: $state.snapshot(folds), signingOpen, openedWide }),
+		restore: (kept: {
+			fromNotifications: boolean;
+			folds: typeof folds;
+			signingOpen?: boolean;
+			openedWide?: boolean;
+		}) => {
 			// One kept by an earlier version of the app has another shape.
 			if (!kept?.folds) return;
 			fromNotifications = kept.fromNotifications;
 			// Only what was changed: a row opened before the page had woken up stays open too.
 			for (const [name, open] of Object.entries(kept.folds))
-				if (name in FOLDED && open !== FOLDED[name as keyof typeof folds])
+				if (name in FOLDED && (kept.openedWide || open !== FOLDED[name as keyof typeof folds]))
 					folds[name as keyof typeof folds] = open;
 			if (kept.signingOpen) signingOpen = true;
+			if (kept.openedWide) openedWide = true;
 		}
 	};
 
@@ -254,6 +277,7 @@
 	let messageFold = $state<FoldHandle>();
 	let composer = $state<{
 		ask: (questions: Question[]) => void;
+		goOn: () => void;
 		holds: (question: Question) => boolean;
 	}>();
 	let replyFold = $state<FoldHandle>();
@@ -452,7 +476,13 @@
 	// The breakdown unfolds from the tag's stub, as on the feed.
 	let scoreOpen = $state(false);
 	let photoViewer: { open: (at: number) => void } | undefined = $state();
-	let gallery: HTMLDivElement | undefined = $state();
+	/** The strip stands in the home's row, and on a wide screen above the rows: the one that shows. */
+	const strips = new Set<HTMLElement>();
+	const gallery = () => [...strips].find((strip) => strip.offsetParent !== null);
+	function inStrips(strip: HTMLElement) {
+		strips.add(strip);
+		return () => void strips.delete(strip);
+	}
 
 	/** Saving from the photo viewer: failed when it was shown and then taken back. */
 	let photoSave = $state<'idle' | 'failed' | 'saved' | 'hidden'>('idle');
@@ -561,7 +591,7 @@
 	/** A photo in the strip, unless a number under the score opened the viewer. */
 	function photoInStrip(at: number) {
 		if (openedFrom) return null;
-		return gallery?.children[at]?.querySelector('img');
+		return gallery()?.children[at]?.querySelector('img');
 	}
 
 	/**
@@ -573,7 +603,7 @@
 		const from = openedFrom;
 		openedFrom = null;
 		if (from?.isConnected) return from.focus({ preventScroll: true });
-		const photo = gallery?.children[at] as HTMLElement | undefined;
+		const photo = gallery()?.children[at] as HTMLElement | undefined;
 		photo?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 		photo?.focus({ preventScroll: true });
 	}
@@ -612,7 +642,7 @@
 	let kind = $derived(
 		[
 			typeLabel[listing.type](),
-			lettingShort[letting](),
+			lettingTag(letting, listing.contract_type),
 			// A let with an end says its whole period; the start is in it.
 			listing.contract_type === 'second_hand' && listing.available_to
 				? letPeriod(listing.available_from, listing.available_to, timeZone)
@@ -718,7 +748,7 @@
 
 	// A summary made while the page is open (a home just pasted) brings its own
 	// warning signs, which count at once.
-	let foundSigns = $state.raw<{ id: string; signs: AiSign[] }>();
+	let foundSigns = $state.raw<{ id: string; signs: AiSign[]; flags: ShownSummary['flags'] }>();
 	/** The ad is being read for signs now: the row says so, and what it finds is said. */
 	let readingSigns = $state(false);
 	let signsSaid = $state('');
@@ -735,7 +765,7 @@
 				readingSigns = false;
 				if (!summary) return;
 				const before = untrack(() => openWarnings.length);
-				foundSigns = { id, signs: summary.signs };
+				foundSigns = { id, signs: summary.signs, flags: summary.flags };
 				await tick();
 				if (!left && waiting && openWarnings.length > before)
 					signsSaid = m.warning_found_said({ signs: signNames(openWarnings) });
@@ -941,6 +971,30 @@
 					flags.map((flag) => flag.ask)
 				)
 			: [];
+	/** What to ask the landlord: the AI's questions, then the app's own. */
+	function askList(flags?: ShownSummary['flags']) {
+		// What a warning sign already says is not asked a second time (spec 7.9), and
+		// no deposit is offered to someone who wants money before a viewing.
+		const paying = openWarnings.some((sign) => sign.kind === 'pay_before_viewing');
+		const fine = (question: { ask: Question }) => !paying || !/deposit/i.test(question.ask.sv);
+		return {
+			flags: flags && flagsBesideSigns(flags, withoutLoneSigns(signs)).filter(fine),
+			own: ownAsks(flags).filter(fine)
+		};
+	}
+	/** How many there are, for the closed row while the home is judged. */
+	let askCount = $derived.by(() => {
+		if (!applying) return 0;
+		const made = data.summary;
+		const flags =
+			made instanceof Promise
+				? foundSigns?.id === data.listing.id
+					? foundSigns.flags
+					: undefined
+				: made?.flags;
+		const { flags: fromAi = [], own } = askList(flags);
+		return fromAi.length + own.length;
+	});
 	/** How well it fits is settled once they have applied. No praise beside a warning. */
 	let tagStamp = $derived(applying && !(warned && stamp === 'strong_match') ? stamp : null);
 	/** You saved it: the stamp stands where the button was, so the tag keeps its height. */
@@ -958,7 +1012,7 @@
 			(listing.closes_at !== null && daysUntil(listing.closes_at, timeZone) < 0)
 	);
 	/** The tag's main step: the letter (for a queue home, registering while it can be done),
-	    then the landlord's reply, then nothing left to send. */
+	    then the landlord's reply (or, without AI to read it, that there is one), then nothing. */
 	let mainStep = $derived(
 		applying
 			? interest
@@ -971,9 +1025,7 @@
 				: ['applied', 'viewing_booked'].includes(status)
 					? data.replyAvailable
 						? 'reply'
-						: interest
-							? null
-							: 'write'
+						: 'heard'
 					: null
 	);
 
@@ -1147,9 +1199,20 @@
 		cameFrom = { button: document.activeElement, to: 'letter' };
 		void messageFold?.show();
 	}
+	/** After the viewing: a short letter that says yes, unless one of their own is under way. */
+	function sayYes() {
+		composer?.goOn();
+		toLetter();
+	}
+	/** The letter sent since the viewing: they have said that they want the home. */
+	let saidYes = $derived.by(() => {
+		const seen = current.status?.viewing_at;
+		if (!seen) return null;
+		return notes.find((note) => isSentNote(note.body) && note.created_at > seen) ?? null;
+	});
 	function toMainStep() {
 		// The day, the rules and the two answers are all with the status.
-		if (mainStep === 'answer') return changeStatus();
+		if (mainStep === 'answer' || mainStep === 'heard') return void changeStatus();
 		if (mainStep !== 'reply') return toLetter();
 		cameFrom = { button: document.activeElement, to: 'reply' };
 		void replyFold?.show('#reply-text');
@@ -1214,9 +1277,9 @@
 			? m.signing_rent_above({ percent })
 			: m.signing_rent_below({ percent });
 	});
-	/** What was not ticked when the contract was signed, to say beside the congratulation. */
-	let leftOpen = $derived.by(() => {
-		if (current.status?.status !== 'signed' || letting === 'queue' || !signingTicks) return '';
+	/** What is not ticked yet, by name: said before a contract is saved, and after. */
+	let openChecks = $derived.by(() => {
+		if (!checkShown || !signingTicks) return '';
 		const names = {
 			signs: m.warning_title,
 			seen: m.signing_seen,
@@ -1233,7 +1296,8 @@
 	// The status saves as soon as it is picked, and follows the stored status when
 	// it changes elsewhere (such as "Did you send it?" in the message composer).
 	let selectedStatus = $derived<ListingStatusName>(current.status?.status ?? 'new');
-	let taken = $derived(stepsTaken(selectedStatus, current.history));
+	// From what is saved: an answer that waits for a yes has changed nothing.
+	let taken = $derived(stepsTaken(status, current.history, selectedStatus !== status));
 	const statusSave = new Autosave({ refresh: false });
 	/** Reached with the arrow keys, and not saved until Enter or the next field. */
 	let pickWaits = $state(false);
@@ -1532,15 +1596,18 @@
 	/** A day that has already passed, as typed before it was put back. */
 	let answerRefused = $state('');
 	let answerField = $state<HTMLInputElement>();
+	let viewingField = $state<HTMLInputElement>();
 	/** The day of an earlier offer, when still to come: Offered fills it in again. */
 	let lastAnswerBy = $derived.by(() => {
 		const day = current.history.find((change) => change.answer_by)?.answer_by ?? null;
 		return day && day >= earliestAnswerDay(null, timeZone) ? day : null;
 	});
-	/** Saying no to an offer, or signing it where that costs something: said first. */
+	/** Saying no to an offer, or a contract that costs something or has checks left: said first. */
 	const asksFirst = (picked: string) =>
-		current.status?.status === 'offered' &&
-		(picked === 'declined' || (picked === 'signed' && !!data.offerRules.signing));
+		(picked === 'declined' && status === 'offered') ||
+		(picked === 'signed' &&
+			status !== 'signed' &&
+			(openChecks !== '' || (status === 'offered' && !!data.offerRules.signing)));
 	let confirming = $derived(asksFirst(selectedStatus));
 	/** From the tag's day line: to the field, which is further down. */
 	async function toAnswerField() {
@@ -1649,14 +1716,23 @@
 	});
 	/** Straight after the viewing, rating it is the next step. */
 	let ratingNow = $derived(status === 'viewing_booked' && data.viewingPassed);
+	/** Booked and not been to yet: the scale waits. */
+	let tooEarly = $derived(
+		status === 'viewing_booked' && !data.viewingPassed && !seenIt && !ratings.mine && !ratings.other
+	);
 	/** The viewing's row: from a booked viewing on, or once there is something from one. */
 	let visitShown = $derived(
 		ratingPlace === 'card' || seenIt || data.viewingFindings.length + viewingPhotos.length > 0
 	);
 	let visitAnswer = $derived(
 		[
-			status === 'viewing_booked' && !data.viewingPassed && m.row_visit_prepare(),
-			findingsText(data.viewingFindings, viewingPhotos.length),
+			status === 'viewing_booked' &&
+				!data.viewingPassed &&
+				(current.status?.viewing_at
+					? formatShortDateTime(current.status.viewing_at, timeZone)
+					: m.row_visit_no_time()),
+			findingsText(data.viewingFindings, viewingPhotos.length) ||
+				(status === 'viewing_booked' && !data.viewingPassed && m.row_visit_nothing()),
 			!ratingNow && (ratings.mine || ratings.other) && ratingAnswer
 		]
 			.filter(Boolean)
@@ -1674,10 +1750,13 @@
 	// Each row's answer: what decides, in a line or two, and what needs a look below it in red.
 	let homeAnswer = $derived(
 		[
+			askCount === 1
+				? m.row_home_question()
+				: askCount > 1 && m.row_home_questions({ count: askCount }),
 			data.furnitureRoom && 'left' in data.furnitureRoom
 				? roomText(data.furnitureRoom.left)
 				: drawings.length > 0 && m.row_home_plan(),
-			factsText(told)
+			tellingFacts(told)
 		]
 			.filter(Boolean)
 			.join('. ')
@@ -1698,28 +1777,40 @@
 		cost
 			? [
 					cost.incomplete
-						? m.cost_card_total_at_least({ total: formatNumber(cost.total) })
-						: m.cost_card_total({ total: formatNumber(cost.total) }),
-					incomeOnTag,
+						? m.row_cost_at_least({ total: formatNumber(cost.total) })
+						: m.row_cost({ total: formatNumber(cost.total) }),
+					// Far above is said in red under the answer.
+					compared?.state === 'compared' &&
+						compared.verdict === 'above' &&
+						!compared.farApart &&
+						m.row_rent_above({ percent: formatNumber(compared.difference) }),
 					moveIn &&
 						(moveIn.incomplete
 							? m.row_move_in_at_least({ total: formatAmount(moveIn.total) })
-							: m.row_move_in({ total: formatAmount(moveIn.total) }))
+							: m.row_move_in({ total: formatAmount(moveIn.total) })),
+					incomeOnTag
 				]
 					.filter(Boolean)
 					.join('. ')
 			: m.cost_no_rent()
 	);
+	/** The check's count, once it is close to being used: on a saved home it reads as work left undone. */
+	let checkCounts = $derived(
+		status === 'offered' || status === 'signed' || (signingTicks ?? []).some((tick) => tick.done)
+	);
 	let trustAnswer = $derived(
 		[
-			lettingShort[letting](),
+			lettingTag(letting, listing.contract_type),
 			!warned &&
 				(unchecked.length > 0
 					? m.warning_answer_alone({ signs: signNames(unchecked) }).replace(/\.$/, '')
-					: looked && m.row_trust_none()),
+					: looked
+						? m.row_trust_none()
+						: m.signing_answer_unread()),
 			checkShown &&
 				signingTicks &&
-				(signed.size === counted.length
+				checkCounts &&
+				(signed.size === counted.length || status === 'signed'
 					? signingCount
 					: m.row_trust_check({ done: signed.size, total: counted.length }))
 		]
@@ -1730,6 +1821,8 @@
 	let mapUrl = $derived(externalMapUrl(listing));
 	/** When the application went off, and by whom. */
 	let sent = $derived(current.history.find((change) => change.status === 'applied') ?? null);
+	/** The latest a member wrote; a letter that was sent is said by its date. */
+	let spokenNote = $derived(latestOf(notes.filter((note) => !isSentNote(note.body))));
 	let applicationAnswer = $derived(
 		[
 			sent
@@ -1737,11 +1830,11 @@
 					? m.row_application_registered({ date: shortDate(sent.changed_at) })
 					: m.row_application_sent({ date: shortDate(sent.changed_at) })
 				: applying
-					? m.row_application_new()
+					? byQueue
+						? m.row_application_not_registered()
+						: m.row_application_new()
 					: m.row_application_letter(),
-			notes.length === 1
-				? m.row_application_note()
-				: notes.length > 1 && m.row_application_notes({ count: notes.length })
+			spokenNote && `${memberName(spokenNote.author_id)}: ${openingText(spokenNote.body)}`
 		]
 			.filter(Boolean)
 			.join(' · ')
@@ -1766,36 +1859,70 @@
 		return untrack(() => pageRows(status, { viewingPassed: data.viewingPassed, warned }));
 	});
 	const kept = keptOpen();
+	/** The answer came from the "Now" card, which then asks, and says how it went, itself. */
+	let fromCard = $state(false);
+	/** The answer on the card that could not be saved, to try again. */
+	let cardFailed = $state<{ id: string; picked: ListingStatusName } | null>(null);
+	let cardFailure = $derived(cardFailed?.id === listing.id ? cardFailed.picked : null);
+	let confirmsHere = $derived(confirming && fromCard);
 	/** An answer given on the "Now" card, saved like a pick in the steps: a rule is said first. */
 	async function answerWith(picked: ListingStatusName) {
+		fromCard = true;
+		cardFailed = null;
 		selectedStatus = picked;
 		await tick();
 		if (!confirming) return saveAnswer();
-		confirmBox?.scrollIntoView({ block: 'center' });
-		confirmBox?.querySelector('button')?.focus({ preventScroll: true });
+		nowCard?.querySelector<HTMLElement>('.confirm-actions button')?.focus();
+	}
+	async function tryAgain() {
+		if (!cardFailure) return;
+		selectedStatus = cardFailure;
+		cardFailed = null;
+		fromCard = true;
+		await tick();
+		await saveAnswer();
+	}
+	async function saveAnswer() {
+		const picked = selectedStatus;
+		statusSave.save();
+		await goOnFrom(() => status === picked);
 	}
 	/** The button goes with the question it answered: the keyboard goes on to what came instead. */
-	async function saveAnswer() {
-		statusSave.save();
-		for (let frame = 0; document.activeElement !== document.body && frame < 10; frame++)
+	async function goOnFrom(shown: () => boolean) {
+		for (let n = 0; n < 20 && !(shown() && document.activeElement === document.body); n++)
 			await new Promise(requestAnimationFrame);
 		if (document.activeElement !== document.body) return;
-		(nowCard?.querySelector('h2') ?? moving)?.focus();
+		const next = nowCard?.querySelector('h2') ?? moving;
+		if (!next) return;
+		next.focus({ preventScroll: true });
+		// Clear of the slip with the undo, which hangs at the top of a phone.
+		const { top, bottom } = next.getBoundingClientRect();
+		if (top < 140 || bottom > window.innerHeight - 90) next.scrollIntoView({ block: 'start' });
+	}
+	/** The question is put away: the keyboard is back where it was asked. */
+	async function cancelAnswer() {
+		selectedStatus = status;
+		const here = fromCard;
+		fromCard = false;
+		await tick();
+		if (here) nowCard?.querySelector<HTMLElement>('.now-actions button')?.focus();
+		else focusStatus();
 	}
 	let moving = $state<HTMLElement>();
-	let confirmBox = $state<HTMLElement>();
 
 	function memberName(id: string | null): string {
 		return (id && data.members[id]) || m.member_unknown();
 	}
 
-	/** The latest note, with who wrote it. */
-	let latestNote = $derived(
-		notes.reduce<(typeof notes)[number] | null>(
+	function latestOf(list: typeof notes) {
+		return list.reduce<(typeof notes)[number] | null>(
 			(latest, note) => (latest && latest.created_at >= note.created_at ? latest : note),
 			null
-		)
-	);
+		);
+	}
+
+	/** The latest note, with who wrote it. */
+	let latestNote = $derived(latestOf(notes));
 	// A note that was not saved is said where it is written.
 	$effect(() => {
 		if (form?.noteError || form?.noteDeleteError) folds.notes = folds.application = true;
@@ -1869,13 +1996,10 @@
 </svelte:head>
 
 {#snippet questions(flags?: ShownSummary['flags'])}
-	<!-- What a warning sign already says is not asked a second time (spec 7.9), and
-	     no deposit is offered to someone who wants money before a viewing. -->
-	{@const paying = openWarnings.some((sign) => sign.kind === 'pay_before_viewing')}
-	{@const fine = (question: { ask: Question }) => !paying || !/deposit/i.test(question.ask.sv)}
+	{@const list = askList(flags)}
 	<Questions
-		flags={flags && flagsBesideSigns(flags, withoutLoneSigns(signs)).filter(fine)}
-		own={ownAsks(flags).filter(fine)}
+		flags={list.flags}
+		own={list.own}
 		{listingLang}
 		bind:open={folds.questions}
 		onask={ended || status === 'signed' ? null : askLandlord}
@@ -2049,7 +2173,9 @@
 						viewingUsed={data.viewingUsed}
 						description={listing.description}
 						{listingLang}
-						onask={ended ? null : (questions: Question[]) => askLandlord(questions, true)}
+						onask={ended || status === 'signed'
+							? null
+							: (questions: Question[]) => askLandlord(questions, true)}
 						inLetter={(question: Question) => composer?.holds(question) ?? false}
 						{rentLine}
 						oncompare={compared ? fromCheck('compare', compareFold) : undefined}
@@ -2145,7 +2271,6 @@
 
 {#snippet endings()}
 	<div class="endings">
-		<span class="endings-label">{m.status_group_endings()}</span>
 		{#each STATUS_ENDINGS as ending (ending)}
 			<label class="step">
 				<input
@@ -2163,7 +2288,7 @@
 
 {#snippet strip()}
 	{#if pictures.length > 0}
-		<div class="gallery" bind:this={gallery}>
+		<div class="gallery" {@attach inStrips}>
 			{#each pictures as image, i (i)}
 				{@const drawing = i >= listing.images.length}
 				<button
@@ -2213,7 +2338,7 @@
 {/snippet}
 
 {#snippet homeParts()}
-	{#if applicationFirst}<div class="part">{@render strip()}</div>{/if}
+	{#if applicationFirst}<div class="part row-strip">{@render strip()}</div>{/if}
 	{#await data.summary}
 		{#if listing.description && applicationFirst}
 			<p class="part muted small" role="status">{m.summary_loading()}</p>
@@ -2503,7 +2628,7 @@
 			{#await data.surroundings}
 				{m.area_loading()}
 			{:then area}
-				{areaAnswer(area)}
+				{areaAnswer(area, noise !== null)}
 			{:catch}
 				{areaAnswer(null)}
 			{/await}
@@ -2748,7 +2873,11 @@
 			language={listingLang}
 			onunsent={() => (folds.visit = true)}
 		/>
-		{#if !ratingNow && (ratingPlace === 'card' || seenIt)}
+		{#if tooEarly}
+			<!-- Nothing to rate yet; whoever has been there early says so. -->
+			<p class="muted small">{m.rating_after_viewing()}</p>
+			<button type="button" class="link seen-link" onclick={sawIt}>{m.rating_seen_link()}</button>
+		{:else if !ratingNow && (ratingPlace === 'card' || seenIt)}
 			{#key listing.id}
 				<RatingCard
 					name={listingName(listing)}
@@ -2768,7 +2897,13 @@
 {/snippet}
 
 {#snippet applicationParts()}
-	{#if !applicationFirst}<div class="part">{@render stage()}</div>{/if}
+	{#if !applicationFirst}
+		<!-- What comes next stands under the step that was just tapped, which stays put. -->
+		<div class="part">
+			{@render statusPart()}
+			{@render now()}
+		</div>
+	{/if}
 	{#if applicationFirst}
 		{@render reply()}
 		{@render noted()}
@@ -2821,8 +2956,142 @@
 	{/if}
 {/snippet}
 
-<!-- Where the household is with the home, and under it what comes next. -->
-{#snippet stage()}
+{#snippet viewingDay()}
+	<!-- Part of the status form, which saves it with the status. -->
+	<details
+		class="day"
+		class:asks={!storedViewing}
+		open={kept(`viewing ${listing.id}`, !storedViewing)}
+	>
+		<summary>{m.status_viewing_edit()}</summary>
+		<label>
+			{m.status_viewing_at()}
+			<!-- Saved when left, not per segment: every save adds a line to the history. -->
+			<input
+				bind:this={viewingField}
+				type="datetime-local"
+				name="viewing_at"
+				form="status-form"
+				data-autosave="off"
+				aria-describedby={storedViewing ? undefined : 'viewing-time-hint'}
+				defaultValue={storedViewing}
+				onblur={(event) => {
+					if (event.currentTarget.value === event.currentTarget.defaultValue) return;
+					fromCard = true;
+					cardFailed = null;
+					statusSave.save();
+					if (!storedViewing) void goOnFrom(() => storedViewing !== '');
+				}}
+			/>
+		</label>
+		{#if !storedViewing}
+			<p class="small time-hint" id="viewing-time-hint">{m.status_viewing_hint()}</p>
+			<!-- The field saves when it is left; the button is where a thumb looks for it. -->
+			<button type="button" onclick={() => viewingField?.value || viewingField?.focus()}>
+				{m.status_viewing_save()}
+			</button>
+		{/if}
+	</details>
+{/snippet}
+
+{#snippet answerDay()}
+	<details
+		class="day"
+		class:asks={!storedAnswer}
+		open={kept(`answer ${listing.id}`, !storedAnswer)}
+	>
+		<summary>{storedAnswer ? m.status_answer_edit() : m.status_answer_add()}</summary>
+		<label>
+			{m.status_answer_by()}
+			<!-- Saved when left, as the viewing time is. -->
+			<input
+				bind:this={answerField}
+				type="date"
+				name="answer_by"
+				form="status-form"
+				data-autosave="off"
+				aria-describedby="answer-hint"
+				min={earliestAnswerDay(storedAnswer, timeZone)}
+				defaultValue={storedAnswer}
+				oninput={() => (answerRefused = '')}
+				onblur={(event) => {
+					const field = event.currentTarget;
+					// A day that has passed goes back, so it never holds up the next status.
+					answerRefused = field.validity.rangeUnderflow ? field.value : '';
+					if (answerRefused) field.value = field.defaultValue;
+					else if (field.value !== field.defaultValue) {
+						fromCard = true;
+						cardFailed = null;
+						statusSave.save();
+					}
+				}}
+			/>
+		</label>
+		{#if answerRefused}
+			<p class="error" role="alert">
+				{storedAnswer
+					? m.status_answer_by_refused({
+							refused: formatShortDate(answerRefused, timeZone),
+							kept: formatShortDate(storedAnswer, timeZone)
+						})
+					: m.status_answer_by_refused_none({
+							refused: formatShortDate(answerRefused, timeZone)
+						})}
+			</p>
+		{/if}
+		<p class="small muted answer-hint" id="answer-hint">
+			{#if data.preferences.reminder_hours_before.length === 0}
+				{m.status_answer_by_off()}
+				<a href={resolve('/(app)/settings')}>{m.status_answer_by_turn_on()}</a>.
+			{:else}
+				{m.status_answer_by_hint()}
+			{/if}
+			{m.status_answer_by_autosaves()}
+		</p>
+	</details>
+{/snippet}
+
+<!-- Said before it is saved, where the answer was given. -->
+{#snippet confirmStep()}
+	<div class="confirm-step">
+		{#if selectedStatus === 'signed' && openChecks}
+			<p class="warning">{m.signing_left_open({ steps: openChecks })}</p>
+			<button type="button" class="link to-check" onclick={() => void checkFold?.show()}>
+				{m.now_check_left()}
+			</button>
+		{/if}
+		{#if selectedStatus === 'declined' || data.offerRules.signing}
+			<OfferRules
+				rules={data.offerRules}
+				only={selectedStatus === 'declined' ? 'refusal' : 'signing'}
+				level={applicationFirst ? 3 : 4}
+			/>
+		{/if}
+		<div class="confirm-actions">
+			<button type="button" onclick={() => void saveAnswer()}>
+				{selectedStatus === 'declined' ? m.offer_decline_yes() : m.offer_sign_yes()}
+			</button>
+			<button type="button" class="link" onclick={() => void cancelAnswer()}>
+				{m.offer_cancel()}
+			</button>
+			<span class="small muted">{m.status_unsaved()}</span>
+		</div>
+	</div>
+{/snippet}
+
+{#snippet cardFailedLine()}
+	{#if cardFailure}
+		<p class="warning card-failed" role="alert">
+			{m.autosave_failed()}
+			<button type="button" class="link" onclick={() => void tryAgain()}>
+				{m.autosave_retry()}
+			</button>
+		</p>
+	{/if}
+{/snippet}
+
+<!-- Where the household is with the home. -->
+{#snippet statusPart()}
 	<div class="status-part">
 		<div class="part-head" class:quiet={applicationFirst}>
 			<svelte:element
@@ -2833,20 +3102,32 @@
 			</svelte:element>
 			{#if applicationFirst && current.status && status !== 'applied' && current.status.changed_by !== data.userId}
 				<p class="muted small">
-					{statusText(current.status.status, byQueue)}
-					{m.listing_status_by_who({ who: memberName(current.status.changed_by) })}
+					{m.status_changed_by({
+						who: memberName(current.status.changed_by),
+						date: shortDate(current.status.changed_at)
+					})}
 				</p>
 			{/if}
-			<SaveState save={statusSave} idle="" invalid={m.status_invalid()} />
+			{#if !fromCard}
+				<SaveState save={statusSave} idle="" invalid={m.status_invalid()} />
+			{/if}
 		</div>
 		<form
 			method="POST"
 			action="?/status"
+			id="status-form"
 			use:enhance={statusSubmit(
 				'steps',
 				{
-					// The pick stays, so "Try again" beside it sends it once more.
-					onfailed: (picked) => void tick().then(() => (selectedStatus = picked))
+					onfailed: (picked) => {
+						if (fromCard) {
+							cardFailed = { id: listing.id, picked };
+							void refocus(() => nowCard?.querySelector<HTMLElement>('.card-failed button'));
+							return;
+						}
+						// The pick stays, so "Try again" beside it sends it once more.
+						void tick().then(() => (selectedStatus = picked));
+					}
 				},
 				statusSave.submit
 			)}
@@ -2856,6 +3137,10 @@
 			<fieldset
 				class="status-steps"
 				bind:this={statusSteps}
+				onchange={() => {
+					fromCard = false;
+					cardFailed = null;
+				}}
 				aria-describedby={selectedStatus === 'new' ? 'status-steps-hint' : undefined}
 				{@attach keyboardPick(
 					() => {
@@ -2912,107 +3197,12 @@
 					})}
 				{/if}
 			</p>
-			{#if selectedStatus === 'viewing_booked'}
-				<!-- Folded once it is filled in: the card below says it. -->
-				<details class="day" open={kept(`viewing ${listing.id}`, !storedViewing)}>
-					<summary>{storedViewing ? m.status_viewing_edit() : m.status_viewing_add()}</summary>
-					<label>
-						{m.status_viewing_at()}
-						<!-- Saved when left, not per segment: every save adds a line to the history. -->
-						<input
-							type="datetime-local"
-							name="viewing_at"
-							data-autosave="off"
-							aria-describedby={storedViewing ? undefined : 'viewing-time-hint'}
-							defaultValue={storedViewing}
-							onblur={(event) => {
-								if (event.currentTarget.value !== event.currentTarget.defaultValue)
-									statusSave.save();
-							}}
-						/>
-					</label>
-					{#if !storedViewing}
-						<p class="small time-hint" id="viewing-time-hint">{m.status_viewing_hint()}</p>
-					{/if}
-				</details>
-			{:else if selectedStatus === 'offered'}
-				<details class="day" open={kept(`answer ${listing.id}`, !storedAnswer)}>
-					<summary>{storedAnswer ? m.status_answer_edit() : m.status_answer_add()}</summary>
-					<label>
-						{m.status_answer_by()}
-						<!-- Saved when left, as the viewing time is. -->
-						<input
-							bind:this={answerField}
-							type="date"
-							name="answer_by"
-							data-autosave="off"
-							aria-describedby="answer-hint"
-							min={earliestAnswerDay(storedAnswer, timeZone)}
-							defaultValue={storedAnswer}
-							oninput={() => (answerRefused = '')}
-							onblur={(event) => {
-								const field = event.currentTarget;
-								// A day that has passed goes back, so it never holds up the next status.
-								answerRefused = field.validity.rangeUnderflow ? field.value : '';
-								if (answerRefused) field.value = field.defaultValue;
-								else if (field.value !== field.defaultValue) statusSave.save();
-							}}
-						/>
-					</label>
-					{#if answerRefused}
-						<p class="error" role="alert">
-							{storedAnswer
-								? m.status_answer_by_refused({
-										refused: formatShortDate(answerRefused, timeZone),
-										kept: formatShortDate(storedAnswer, timeZone)
-									})
-								: m.status_answer_by_refused_none({
-										refused: formatShortDate(answerRefused, timeZone)
-									})}
-						</p>
-					{/if}
-					<p class="small muted answer-hint" id="answer-hint">
-						{#if data.preferences.reminder_hours_before.length === 0}
-							{m.status_answer_by_off()}
-							<a href={resolve('/(app)/settings')}>{m.status_answer_by_turn_on()}</a>.
-						{:else}
-							{m.status_answer_by_hint()}
-						{/if}
-						{m.status_answer_by_autosaves()}
-					</p>
-				</details>
-			{/if}
-			{#if confirming}
-				<div class="confirm-step" bind:this={confirmBox}>
-					<OfferRules
-						rules={data.offerRules}
-						only={selectedStatus === 'declined' ? 'refusal' : 'signing'}
-						level={applicationFirst ? 3 : 4}
-					/>
-					<div class="confirm-actions">
-						<button type="button" onclick={() => void saveAnswer()}>
-							{selectedStatus === 'declined' ? m.offer_decline_yes() : m.offer_sign_yes()}
-						</button>
-						<button
-							type="button"
-							class="link"
-							onclick={() => {
-								selectedStatus = current.status?.status ?? 'new';
-								void tick().then(focusStatus);
-							}}
-						>
-							{m.offer_cancel()}
-						</button>
-						<span class="small muted">{m.status_unsaved()}</span>
-					</div>
-				</div>
-			{/if}
+			{#if confirming && !fromCard}{@render confirmStep()}{/if}
 			<noscript><button type="submit">{m.status_save()}</button></noscript>
 			{#if form?.statusSaved}<p class="success" role="status">{m.status_saved_ok()}</p>{/if}
 			{#if form?.statusError}<p class="error" role="alert">{m.status_invalid()}</p>{/if}
 		</form>
 	</div>
-	{@render now()}
 {/snippet}
 
 <!-- One next step for the stage the home is in (spec 7.2). A home that is not applied for
@@ -3026,6 +3216,7 @@
 			aria-label={m.now_label()}
 		>
 			<p class="box-label now-label">{m.now_label()}</p>
+			{@render cardFailedLine()}
 			{#if status === 'applied'}
 				<h2 tabindex="-1">{m.now_waiting()}</h2>
 				{#if sent}
@@ -3063,9 +3254,19 @@
 				{#if ratings.mine && !current.hidden}
 					<!-- What the rating is for: do they still want it? -->
 					<div class="going-on">
-						<h3>{m.going_on_title()}</h3>
+						<h3>{saidYes ? m.now_waiting() : m.going_on_title()}</h3>
+						{#if saidYes}
+							<p>
+								{m.going_on_written({
+									date: shortDate(saidYes.created_at),
+									who: memberName(saidYes.author_id)
+								})}
+							</p>
+						{/if}
 						<div class="now-actions">
-							<button type="button" onclick={() => toLetter()}>{m.going_on_yes()}</button>
+							{#if !saidYes}
+								<button type="button" onclick={sayYes}>{m.going_on_yes()}</button>
+							{/if}
 							<button type="button" class="link" onclick={() => void answerWith('declined')}>
 								{m.going_on_no()}
 							</button>
@@ -3075,6 +3276,7 @@
 						</div>
 					</div>
 				{/if}
+				{@render viewingDay()}
 				{#if data.viewingNow}
 					<p class="status-link">
 						<a href={resolve('/(app)/listings/[id]/viewing', { id: listing.id })}>
@@ -3088,10 +3290,15 @@
 						? m.status_viewing_on({
 								date: formatShortDateTime(current.status.viewing_at, timeZone)
 							})
-						: m.status_viewing_no_time()}
+						: m.status_viewing_add()}
 				</h2>
+				{@render viewingDay()}
 				<div class="now-actions">
-					<a class="button" href={resolve('/(app)/listings/[id]/viewing', { id: listing.id })}>
+					<a
+						class="button"
+						class:secondary={!storedViewing}
+						href={resolve('/(app)/listings/[id]/viewing', { id: listing.id })}
+					>
 						{data.viewingNow ? m.viewing_open() : m.viewing_prepare()}
 					</a>
 					{#if data.replyAvailable}
@@ -3118,21 +3325,26 @@
 					{storedAnswer ? offerDayText(storedAnswer, timeZone) : m.offer_slip_title()}
 				</h2>
 				<p>{m.offer_answer_where()}</p>
-				<!-- Information beside the offer, never a stop (spec 7.3). -->
-				<OfferRules rules={data.offerRules} level={3} />
-				<div class="now-actions">
-					{#if checkShown && signingTicks && signed.size < counted.length}
-						<button type="button" onclick={() => void checkFold?.show()}>
-							{m.now_check()}
+				{@render answerDay()}
+				{#if confirmsHere}
+					{@render confirmStep()}
+				{:else}
+					<!-- Information beside the offer, never a stop (spec 7.3). -->
+					<OfferRules rules={data.offerRules} level={3} />
+					<div class="now-actions">
+						{#if checkShown && signingTicks && signed.size < counted.length}
+							<button type="button" onclick={() => void checkFold?.show()}>
+								{m.now_check()}
+							</button>
+						{/if}
+						<button type="button" class="secondary" onclick={() => void answerWith('signed')}>
+							{m.status_next_signed()}
 						</button>
-					{/if}
-					<button type="button" class="secondary" onclick={() => void answerWith('signed')}>
-						{m.status_next_signed()}
-					</button>
-					<button type="button" class="link" onclick={() => void answerWith('declined')}>
-						{m.going_on_no()}
-					</button>
-				</div>
+						<button type="button" class="link" onclick={() => void answerWith('declined')}>
+							{m.going_on_no()}
+						</button>
+					</div>
+				{/if}
 			{:else}
 				<h2 tabindex="-1">
 					{m.now_ended({ status: statusText(status, byQueue).toLocaleLowerCase(getLocale()) })}
@@ -3149,9 +3361,9 @@
 {/snippet}
 
 {#snippet nextButton()}
-	{#if mainStep === 'reply' || mainStep === 'write'}
+	{#if mainStep === 'reply' || mainStep === 'heard'}
 		<button type="button" onclick={toMainStep}>
-			{mainStep === 'reply' ? m.listing_paste_reply() : m.listing_write_to_landlord()}
+			{mainStep === 'reply' ? m.listing_paste_reply() : m.now_heard()}
 		</button>
 	{/if}
 {/snippet}
@@ -3211,8 +3423,8 @@
 		{/if}
 	</header>
 
-	{#if !applicationFirst}
-		<div class="gallery-room">{@render strip()}</div>
+	{#if !applicationFirst || pictures.length > 0}
+		<div class="gallery-room" class:wide-only={applicationFirst}>{@render strip()}</div>
 	{/if}
 
 	<div class="side" bind:offsetHeight={sideHeight} style:--side-height="{sideHeight}px">
@@ -3357,9 +3569,7 @@
 						{#if limited}<p class="coupon-meta limited">{limited}</p>{/if}
 						<!-- First- or second-hand decides whether many read on at all. -->
 						<p class="coupon-meta kind">
-							{#each kind as part, i (part)}{i > 0 ? ' ' : ''}<span>
-									{i < kind.length - 1 ? `${part} ·` : part}
-								</span>{/each}
+							{#each kind as part (part)}<span>{part}</span>{' '}{/each}
 						</p>
 						{#if outside}
 							<p class="coupon-meta" class:warning={!outside.kept}>
@@ -3610,17 +3820,27 @@
 									{@render leaves()}
 								</a>
 							{:else if mainStep && mainStep !== 'closed'}
+								{#if warned && applying}
+									<!-- Read before the button, not after it (spec 7.9). -->
+									<p class="before-writing">
+										<a href="#warnings" onclick={toFold(warningsFold)}>
+											{m.warned_before_writing()}
+										</a>
+									</p>
+								{/if}
 								<button
 									type="button"
 									class="write-button"
-									class:secondary={!applying && status !== 'applied' && status !== 'offered'}
+									class:secondary={applying ? warned : status !== 'applied' && status !== 'offered'}
 									onclick={toMainStep}
 								>
 									{mainStep === 'answer'
 										? m.listing_answer_offer()
 										: mainStep === 'reply'
 											? m.listing_paste_reply()
-											: m.listing_write_to_landlord()}
+											: mainStep === 'heard'
+												? m.now_heard()
+												: m.listing_write_to_landlord()}
 								</button>
 							{/if}
 						</div>
@@ -3704,16 +3924,31 @@
 			</div>
 		</div>
 
-		{#if applicationFirst}{@render stage()}{/if}
-		{#if data.movePlan || data.inspected || current.status?.status === 'signed'}
-			<!-- Once signed, the move comes first (spec 7.19): the plan, or the offer to make one. -->
-			<div class="moving" tabindex="-1" bind:this={moving}>
-				{#if leftOpen && !data.movePlan}
-					<p class="warning" role="status">{m.signing_left_open({ steps: leftOpen })}</p>
+		{#if applicationFirst}{@render now()}{/if}
+		{#if data.movePlan || data.inspected || status === 'signed'}
+			<!-- Once signed, the move is what comes next (spec 7.19): the plan, or the offer to make one. -->
+			<section
+				class={['moving', { now: status === 'signed' }]}
+				tabindex="-1"
+				bind:this={moving}
+				aria-label={status === 'signed' ? m.now_label() : m.move_title()}
+			>
+				{#if status === 'signed'}
+					<p class="box-label now-label">{m.now_label()}</p>
+					{@render cardFailedLine()}
 				{/if}
-				{#if data.movePlan || current.status?.status === 'signed'}
+				{#if status === 'signed' && openChecks && !data.movePlan}
+					<p class="warning">{m.signing_left_open({ steps: openChecks })}</p>
+					<div class="now-actions">
+						<button type="button" onclick={() => void checkFold?.show()}>
+							{m.now_check_left()}
+						</button>
+					</div>
+				{/if}
+				{#if data.movePlan || status === 'signed'}
 					<MoveSlip
 						here
+						quiet={openChecks !== ''}
 						slip={data.movePlan ?? {
 							kind: 'offer',
 							listing: {
@@ -3736,8 +3971,9 @@
 						</a>
 					</p>
 				{/if}
-			</div>
+			</section>
 		{/if}
+		{#if applicationFirst}{@render statusPart()}{/if}
 	</div>
 
 	<!-- Outside the rows, which are closed: what is found while the page is open is heard. -->
@@ -3801,6 +4037,7 @@
 					row
 					title={m.row_money()}
 					answer={moneyAnswer}
+					class="whole"
 					bind:open={folds.money}
 					alert={compared?.state === 'compared' && compared.difference > 0 ? rentApart : null}
 				>
@@ -3922,11 +4159,11 @@
 						<!-- Saved here, the stamp lands: the header's lamp is under the photos. -->
 						<span
 							class="stamp status photo-status"
-							class:ended={selectedStatus === 'rejected' || selectedStatus === 'declined'}
+							class:ended
 							class:land={photoSave === 'saved'}
-							role="status"
+							role={photosOpen ? 'status' : undefined}
 						>
-							{statusText(selectedStatus, byQueue)}
+							{statusText(status, byQueue)}
 						</span>
 					{/if}
 				</div>
@@ -3970,7 +4207,7 @@
 				{#if logInShort && !askShown}<span class="dock-as">{logInShort}</span>{/if}
 			</a>
 		{:else if mainStep !== 'closed'}
-			<button type="button" class="write" onclick={toMainStep}>
+			<button type="button" class="write" class:secondary={warned} onclick={toMainStep}>
 				{m.listing_write_to_landlord()}
 			</button>
 		{/if}
@@ -4056,10 +4293,16 @@
 		margin-top: calc(1.25rem - 4px);
 	}
 
+	@media (max-width: 63.99rem) {
+		.wide-only {
+			display: none;
+		}
+	}
+
 	.side {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: 1.25rem;
+		gap: 1rem;
 		min-width: 0;
 	}
 
@@ -4107,6 +4350,87 @@
 
 	.side > .now {
 		margin-top: 0;
+	}
+
+	/* Gone to after an answer: clear of the top bar and the slip with the undo. */
+	.now h2,
+	.moving {
+		scroll-margin-top: calc(var(--app-tabs-height) + 5.5rem);
+	}
+
+	/* A day that is missing is asked for before the rest; one to change stands last. */
+	.now {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.now > .day:not(.asks) {
+		order: 1;
+		margin-top: 0.35rem;
+	}
+
+	.day.asks {
+		margin-block: 0.25rem 0.35rem;
+	}
+
+	.day > :global(* + *) {
+		margin-top: 0.4rem;
+	}
+
+	.day input[type='datetime-local'] {
+		max-width: 18rem;
+	}
+
+	/* The heading asks it. */
+	.now > .day.asks[open] > summary {
+		display: none;
+	}
+
+	.card-failed {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		column-gap: 0.75rem;
+	}
+
+	.to-check,
+	.card-failed button {
+		min-height: 2.75rem;
+	}
+
+	/* In the card, the moving plan is the card. */
+	.now > :global(.move-slip) {
+		margin: 0;
+		padding: 0;
+		border: none;
+		background: none;
+	}
+
+	.now > .now-actions + :global(.move-slip) {
+		margin-top: 0.75rem;
+	}
+
+	.before-writing {
+		flex-basis: 100%;
+		margin: 0;
+	}
+
+	.before-writing a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+		color: var(--color-error);
+		font-weight: 700;
+		font-size: 0.95rem;
+	}
+
+	.seen-link {
+		min-height: 2.75rem;
+	}
+
+	/* A line to read, not the width of the window. */
+	.sheet :global(.detail p) {
+		max-width: 70ch;
 	}
 
 	.now-label {
@@ -4771,9 +5095,27 @@
 		color: var(--color-text);
 	}
 
-	/* Each fact stays whole when it fits on a line. */
+	/* Each fact stays whole when it fits on a line. The dot before it is cut off with
+	   the margin where the fact begins a line, so none hangs at an end. */
+	.tag .kind {
+		--dot: 0.9em;
+		display: flex;
+		flex-wrap: wrap;
+		margin-left: calc(-1 * var(--dot));
+		clip-path: inset(0 0 0 var(--dot));
+	}
+
 	.kind span {
-		display: inline-block;
+		position: relative;
+		padding-left: var(--dot);
+	}
+
+	.kind span::before {
+		position: absolute;
+		left: 0;
+		width: var(--dot);
+		text-align: center;
+		content: '·';
 	}
 
 	.time-hint {
@@ -4957,6 +5299,19 @@
 		margin-top: 0;
 		padding-top: 0;
 		border-top: none;
+	}
+
+	/* Beside the type and the date, when nothing more stands under them. */
+	.compact .coupon-body:has(.kind:last-child):not(:has(.score-why, .change-note)) {
+		.kind {
+			margin-right: 4.5rem;
+			min-height: 2.4rem;
+		}
+
+		.coupon-actions {
+			flex: none;
+			margin-top: -2.9rem;
+		}
 	}
 
 	.coupon-foot .error {
@@ -5186,6 +5541,10 @@
 
 	.part-head.quiet {
 		margin-bottom: 0;
+	}
+
+	.part-head.quiet :global(.save-status) {
+		min-height: 0;
 	}
 
 	.part-head h3 {
@@ -5463,6 +5822,11 @@
 			position: sticky;
 			/* Taller than the window: it scrolls with the page until its last button is seen. */
 			top: min(calc(var(--app-tabs-height) + 0.75rem), calc(100dvh - var(--side-height) - 0.75rem));
+		}
+
+		.head-photo,
+		.row-strip {
+			display: none;
 		}
 
 		/* Flush with the column, with just room for the focus ring. */

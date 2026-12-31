@@ -176,7 +176,12 @@
 	<p class="muted small">
 		{m.area_close_hint({ distance: distanceText(CLOSE_BY_RADIUS_M) })}
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
-		<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
+		<a
+			class="credit"
+			href="https://www.openstreetmap.org/copyright"
+			target="_blank"
+			rel="noopener noreferrer"
+		>
 			{m.area_credit()}
 		</a>
 	</p>
@@ -225,6 +230,12 @@
 </p>
 
 <style>
+	.credit {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+	}
+
 	h4 {
 		margin: 1.25rem 0 0.35rem;
 		font-size: 1rem;

@@ -18,6 +18,7 @@
 		emptyFields,
 		expiresSoon,
 		fillTemplate,
+		goOnBody,
 		mailtoLink,
 		MESSAGE_MAX,
 		messageSubject,
@@ -421,10 +422,21 @@
 		announce(m.message_questions_added());
 	}
 
+	/** The short letter after a viewing, unless the member has a text of their own under way. */
+	export function goOn() {
+		if (drafting) return announce(m.message_ai_working());
+		if (body !== composed) return;
+		undo = pushUndo(undo, { text: body, templateId, language, linkId, reason: 'goOn' });
+		body = fillTemplate(goOnBody(chosen.language), placeholderValues(fullContext, chosen.language));
+		copied = null;
+		announce(m.message_go_on_done());
+	}
+
 	const stepText: Record<UndoReason, { done: () => string; undo: () => string }> = {
 		refill: { done: m.message_refilled, undo: m.message_undo },
 		draft: { done: m.message_ai_done, undo: m.message_ai_undo },
-		questions: { done: m.message_questions_added, undo: m.message_questions_undo }
+		questions: { done: m.message_questions_added, undo: m.message_questions_undo },
+		goOn: { done: m.message_go_on_done, undo: m.message_go_on_undo }
 	};
 
 	/** The chosen link goes to a summary in another language than the letter. */

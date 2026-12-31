@@ -38,14 +38,19 @@ export function stepIndex(status: ListingStatusName): number {
 
 /**
  * The steps before a status that the home has really been through: a step that
- * was skipped (offered without a viewing) is not ticked.
+ * was skipped (offered without a viewing) is not ticked. An ending keeps every
+ * step on the way to it. `leaving`: another step is picked and not saved yet, so
+ * the one the home is at is ticked too instead of ringed.
  */
 export function stepsTaken(
 	status: ListingStatusName,
-	history: readonly { status: ListingStatusName }[]
+	history: readonly { status: ListingStatusName }[],
+	leaving = false
 ): Set<ListingStatusName> {
 	const been = new Set(history.map((change) => change.status));
-	return new Set(STATUS_STEPS.slice(0, Math.max(0, stepIndex(status))).filter((s) => been.has(s)));
+	const ended = (STATUS_ENDINGS as readonly ListingStatusName[]).includes(status);
+	const end = ended ? STATUS_STEPS.length : Math.max(0, stepIndex(status) + (leaving ? 1 : 0));
+	return new Set(STATUS_STEPS.slice(0, end).filter((s) => been.has(s)));
 }
 
 /**

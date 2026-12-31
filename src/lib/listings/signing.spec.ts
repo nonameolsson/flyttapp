@@ -38,10 +38,10 @@ describe('signingSteps', () => {
 });
 
 describe('signingShown', () => {
-	it('shows from a saved home until it is signed or over', () => {
-		for (const status of ['saved', 'applied', 'viewing_booked', 'offered'] as const)
+	it('shows from a saved home until it is over', () => {
+		for (const status of ['saved', 'applied', 'viewing_booked', 'offered', 'signed'] as const)
 			expect(signingShown(status, 'unknown')).toBe(true);
-		for (const status of ['new', 'signed', 'rejected', 'declined'] as const)
+		for (const status of ['new', 'rejected', 'declined'] as const)
 			expect(signingShown(status, 'second_hand')).toBe(false);
 	});
 

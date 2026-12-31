@@ -204,6 +204,15 @@ describe('stepsTaken', () => {
 	it('counts only the steps before the one the home is at', () => {
 		const history = [{ status: 'saved' }, { status: 'applied' }] as const;
 		expect([...stepsTaken('saved', history)]).toEqual([]);
-		expect([...stepsTaken('rejected', history)]).toEqual([]);
+	});
+
+	it('keeps the steps on the way to an ending', () => {
+		const history = [{ status: 'rejected' }, { status: 'applied' }, { status: 'saved' }] as const;
+		expect([...stepsTaken('rejected', history)]).toEqual(['saved', 'applied']);
+	});
+
+	it('ticks the step the home is at while another one waits to be saved', () => {
+		const history = [{ status: 'offered' }, { status: 'saved' }] as const;
+		expect([...stepsTaken('offered', history, true)]).toEqual(['saved', 'offered']);
 	});
 });

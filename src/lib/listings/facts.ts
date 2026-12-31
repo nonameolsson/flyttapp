@@ -41,6 +41,21 @@ export function factsText(listing: Facts): string {
 	return line[0].toUpperCase() + line.slice(1);
 }
 
+/**
+ * The facts that tell homes apart, for the page's closed row, which has two lines: what
+ * most homes have in common (no garden, unfurnished, no smoking) waits in the full list.
+ */
+export function tellingFacts(listing: Facts): string {
+	return factsText({
+		...listing,
+		garden: listing.garden || null,
+		furnished: listing.furnished || null,
+		smoking: listing.smoking || null,
+		// The later of the two years says more about the home's state.
+		build_year: listing.renovation_year ? null : listing.build_year
+	});
+}
+
 /** "Husdjur efter överenskommelse", "pets on request": neither a yes nor a no. */
 const PETS_AGREED =
 	/(?:djur|pets)\s+(?:är\s+|are\s+)?(?:\p{L}+\s+){0,3}?(?:(?:efter|enligt|i|vid)\s+(?:\p{L}+\s+)?(?:överens|samråd|förfrågan|godkännande)|(?:by|on|upon|with|subject to)\s+(?:\p{L}+\s+)?(?:agreement|request|approval|arrangement))/iu;

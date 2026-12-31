@@ -69,11 +69,14 @@ export function highlightTexts(places: readonly Nearest[]): string[] {
 
 /**
  * About the area in one line: what could decide it, or that nothing noisy is
- * near. Null is map data that could not be had.
+ * near. Null is map data that could not be had. `alerted`: the row around it
+ * already names the loud ones in red, so this line starts with the rest.
  */
-export function areaAnswer(area: AreaProfile | null): string {
+export function areaAnswer(area: AreaProfile | null, alerted = false): string {
 	if (!area) return m.area_unavailable();
-	const texts = highlightTexts(highlights(area));
+	const said = alerted ? loud(area) : [];
+	const rest = highlights(area).filter((place) => !said.includes(place));
+	const texts = highlightTexts(rest.length > 0 ? rest : highlights(area));
 	return texts.length > 0
 		? texts.join(' · ')
 		: m.area_noise_none({ distance: distanceText(NOISE_RADIUS_M) });
