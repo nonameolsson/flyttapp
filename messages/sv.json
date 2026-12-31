@@ -4105,5 +4105,9 @@
 	"furniture_coming_no": "Ta inte med i flytten",
 	"furniture_coming_yes": "Ta med i flytten",
 	"furniture_coming_hint": "Bara möbler som följer med räknas när appen uppskattar om allt får plats.",
-	"admin_stage_plan_readings": "Planlösningar"
+	"admin_stage_plan_readings": "Planlösningar",
+	"room_filter_none_one": "1 bostad har ingen uppskattning och är därför inte med.",
+	"room_filter_none_many": "{count} bostäder har ingen uppskattning och är därför inte med.",
+	"furniture_coming_saved": "Sparat. {name} följer med.",
+	"furniture_not_coming_saved": "Sparat. {name} följer inte med."
 }

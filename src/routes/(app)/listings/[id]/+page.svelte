@@ -3237,7 +3237,7 @@
 					<!-- Spec 7.21: an estimate, or why there is none. -->
 					{#if data.furnitureRoom}
 						{@const room = data.furnitureRoom}
-						<p>
+						<p class="room-estimate">
 							{#if 'left' in room}
 								{#if room.left.length > 0}
 									{m.room_left_named({ names: joinList(room.left) })}
@@ -5238,5 +5238,10 @@
 	.signing-link {
 		min-height: 2.75rem;
 		text-align: left;
+	}
+
+	/* It names the household's furniture, as long as a member wrote it. */
+	.room-estimate {
+		overflow-wrap: anywhere;
 	}
 </style>

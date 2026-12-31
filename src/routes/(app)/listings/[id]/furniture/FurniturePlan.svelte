@@ -498,6 +498,16 @@
 
 	let editing = $state<string | null>(null);
 	const formId = $derived(form && 'id' in form ? form.id : null);
+	/** What could not be done with a piece: said beside its button, which may be far down the list. */
+	const failedAt = $derived(form && 'actionError' in form ? form.actionError : null);
+	const comingSaved = $derived.by(() => {
+		if (!form || !('comingSaved' in form)) return '';
+		const name = data.furniture.find((piece) => piece.id === form.id)?.name;
+		if (!name) return '';
+		return form.comingSaved
+			? m.furniture_coming_saved({ name })
+			: m.furniture_not_coming_saved({ name });
+	});
 	const problemsOf = (id: string) => ({
 		values: formId === id && form && 'values' in form ? form.values : null,
 		errors: (formId === id && form && 'errors' in form && form.errors) || {}
@@ -1017,7 +1027,9 @@
 		hidden={draft !== null || painting || (folding && !unfolded)}
 	>
 		<h2 id="furniture-title" tabindex="-1" bind:this={furnitureTitle}>{m.furniture_title()}</h2>
-		{#if form && 'actionError' in form && form.actionError}
+		<!-- The row and its button show it too; this is for those who listen. -->
+		<p class="visually-hidden" role="status">{comingSaved}</p>
+		{#if failedAt && formId !== editing}
 			<p class="error" role="alert">{m.error_generic()}</p>
 		{/if}
 		{#if data.furniture.length === 0}
@@ -1066,7 +1078,19 @@
 								<form
 									method="POST"
 									action="?/coming"
-									use:enhance={kept({ reset: false, navigate: false })}
+									use:enhance={kept({
+										reset: false,
+										navigate: false,
+										// A save moves the focus to the top of the page: back to the button.
+										after: (type) => {
+											if (type !== 'success') return;
+											void tick().then(() =>
+												document
+													.getElementById(`coming-change-${piece.id}`)
+													?.focus({ preventScroll: true })
+											);
+										}
+									})}
 								>
 									<input type="hidden" name="id" value={piece.id} />
 									<input
@@ -1075,9 +1099,17 @@
 										value={piece.coming === false ? 'yes' : 'no'}
 									/>
 									<p class="muted small" id="coming-{piece.id}">{m.furniture_coming_hint()}</p>
-									<button type="submit" class="secondary" aria-describedby="coming-{piece.id}">
+									<button
+										type="submit"
+										class="secondary"
+										id="coming-change-{piece.id}"
+										aria-describedby="coming-{piece.id}"
+									>
 										{piece.coming === false ? m.furniture_coming_yes() : m.furniture_coming_no()}
 									</button>
+									{#if formId === piece.id && failedAt === 'coming'}
+										<p class="error" role="alert">{m.error_generic()}</p>
+									{/if}
 								</form>
 								<FurnitureForm
 									{piece}
@@ -1104,6 +1136,9 @@
 								>
 									<input type="hidden" name="id" value={piece.id} />
 									<button type="submit" class="danger">{m.furniture_remove()}</button>
+									{#if formId === piece.id && failedAt === 'remove'}
+										<p class="error" role="alert">{m.error_generic()}</p>
+									{/if}
 								</form>
 							</div>
 						{/if}

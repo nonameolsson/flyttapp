@@ -332,27 +332,27 @@ export const actions: Actions = {
 	/** Whether a piece comes along to the new home; one that does not is left out of the estimate. */
 	coming: async ({ request, locals }) => {
 		const form = await request.formData();
+		const id = formText(form, 'id');
+		const coming = formText(form, 'coming') === 'yes';
 		const { data, error: saveError } = await locals.supabase
 			.from('furniture')
-			.update({ coming: formText(form, 'coming') === 'yes' })
-			.eq('id', formText(form, 'id'))
+			.update({ coming })
+			.eq('id', id)
 			.select('id');
 		if (saveError || data.length === 0) {
 			if (saveError) console.error('Changing furniture failed', saveError.code, saveError.message);
-			return fail(saveError ? 500 : 404, { actionError: true });
+			return fail(saveError ? 500 : 404, { id, actionError: 'coming' as const });
 		}
-		return { comingSaved: true };
+		return { id, comingSaved: coming };
 	},
 
 	/** Gone from every home's plan too. */
 	remove: async ({ request, locals }) => {
-		const { error: removeError } = await locals.supabase
-			.from('furniture')
-			.delete()
-			.eq('id', formText(await request.formData(), 'id'));
+		const id = formText(await request.formData(), 'id');
+		const { error: removeError } = await locals.supabase.from('furniture').delete().eq('id', id);
 		if (removeError) {
 			console.error('Removing furniture failed', removeError.code, removeError.message);
-			return fail(500, { actionError: true });
+			return fail(500, { id, actionError: 'remove' as const });
 		}
 		return { removed: true };
 	}

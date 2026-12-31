@@ -688,6 +688,25 @@
 				).length
 	);
 
+	// The furniture filter leaves out homes without an estimate (spec 7.21). When it leaves
+	// nothing, the list says so, or it would read as if the furniture had no room anywhere.
+	let noEstimate = $derived(
+		visible.length > 0 || !filters.furniture
+			? 0
+			: scored.filter(
+					({ listing, hidden, isNew }) =>
+						!listing.furnitureLeft &&
+						panelMatches(listing, { ...filters, furniture: false }) &&
+						shows(listing.id, showUnstated) &&
+						inViewOf(listing, filters) &&
+						!outOfSight(hidden, filters) &&
+						newEnough(isNew, filters)
+				).length
+	);
+	let noEstimateText = $derived(
+		noEstimate === 1 ? m.room_filter_none_one() : m.room_filter_none_many({ count: noEstimate })
+	);
+
 	/** Why the list is empty, without calling homes that are only set aside no match. */
 	let emptyText = $derived.by(() => {
 		if (hiddenCount > 0 || unstatedOutside > 0) {
@@ -702,7 +721,11 @@
 		return hasQuery(query) ? m.feed_none_match_search() : m.feed_none_match();
 	});
 	const resultText = () =>
-		visible.length > 0 ? m.feed_search_done({ count: visible.length }) : emptyText;
+		visible.length > 0
+			? m.feed_search_done({ count: visible.length })
+			: noEstimate > 0
+				? `${emptyText} ${noEstimateText}`
+				: emptyText;
 
 	/** From the empty list: the homes it was silent about. The button then goes away. */
 	async function showSetAside(what: { outside?: boolean; unstated?: boolean }) {
@@ -2125,6 +2148,7 @@
 				</p>
 			{:else}
 				<p>{emptyText}</p>
+				{#if noEstimate > 0}<p>{noEstimateText}</p>{/if}
 				<!-- First what matches but is set aside, then what a filter less would bring. -->
 				{#if hiddenCount > 0 || unstatedOutside > 0 || unstated.length > 0}
 					<ul class="relaxations">

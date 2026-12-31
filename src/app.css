@@ -3379,6 +3379,8 @@ main:has(.tag-slot.swiping) {
 	line-height: 1.35;
 	color: var(--color-muted);
 	margin: 0.1rem 0 0;
+	/* It can name a piece of furniture, as long as a member wrote it. */
+	overflow-wrap: anywhere;
 }
 
 /* The day to answer an offer by stands out, as a last application day does. */
@@ -4127,13 +4129,15 @@ fieldset.reminder-hours legend {
 	min-width: 0;
 }
 
-/* Choices on the settings pages: each row is a thumb-sized target */
+/* Choices on the settings pages and in the feed's filters: each row is a thumb-sized target */
+.filters label.checkbox,
 .settings-sheet label.checkbox {
 	min-height: 2.75rem;
 	align-items: center;
 	overflow-wrap: anywhere;
 }
 
+.filters label.checkbox input,
 .settings-sheet label.checkbox input {
 	flex: none;
 	width: 1.25rem;

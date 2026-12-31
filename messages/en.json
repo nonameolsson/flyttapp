@@ -4105,5 +4105,9 @@
 	"furniture_coming_no": "Leave out of the move",
 	"furniture_coming_yes": "Bring in the move",
 	"furniture_coming_hint": "Only furniture that comes along counts when the app estimates whether everything has room.",
-	"admin_stage_plan_readings": "Floor plans"
+	"admin_stage_plan_readings": "Floor plans",
+	"room_filter_none_one": "1 home has no estimate and is therefore left out.",
+	"room_filter_none_many": "{count} homes have no estimate and are therefore left out.",
+	"furniture_coming_saved": "Saved. {name} comes along.",
+	"furniture_not_coming_saved": "Saved. {name} does not come along."
 }
