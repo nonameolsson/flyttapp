@@ -455,6 +455,7 @@
 
 	function put(id: string, place: Place | null, done = true) {
 		moved[id] = place;
+		wayIn.moving = !done;
 		if (done) sync.put(id, place);
 	}
 
@@ -507,7 +508,12 @@
 		takenHeld = false;
 	}
 
-	const showsWay = $derived(wayIn.on && has3d && !in3d && !inPhoto && chosen !== null);
+	const asksWay = $derived(
+		has3d && !in3d && !inPhoto && !measuring && !draft && !missing && chosen !== null
+	);
+	const showsWay = $derived(wayIn.on && asksWay);
+	/** The answer, for screen readers. */
+	let waySaid = $state('');
 
 	let editing = $state<string | null>(null);
 	/** Opens a piece's form with the keyboard's place in one of its fields. */
@@ -674,6 +680,29 @@
 	<RoomPhoto photos={roomPhotos} bind:chosen={selected} />
 {/snippet}
 
+{#snippet question()}
+	{#if asksWay && chosen}
+		<button
+			type="button"
+			class="secondary shows"
+			aria-label={m.way_title({ name: chosen.piece.name })}
+			aria-pressed={wayIn.asked}
+			onclick={() => wayIn.ask(!wayIn.asked)}
+		>
+			{m.way_show()}
+		</button>
+	{/if}
+{/snippet}
+
+{#snippet answer()}
+	{#if showsWay && chosen}
+		{@const { id } = chosen.piece}
+		<WayTools {wayIn} {rooms} {plan} bind:said={waySaid} onheight={() => openEdit(id, 'height')} />
+	{/if}
+	<!-- Always here, so that a screen reader hears the first answer too. -->
+	<p class="visually-hidden" role="status">{showsWay ? waySaid : ''}</p>
+{/snippet}
+
 {#snippet turns()}
 	{#if !measuring && !draft && !missing && !painting}
 		{#if chosen}
@@ -696,20 +725,7 @@
 				>
 					{m.fit_take_away()}
 				</button>
-				{#if has3d && !in3d && !inPhoto}
-					<button
-						type="button"
-						class="secondary shows"
-						aria-pressed={wayIn.on}
-						onclick={() => (wayIn.on = !wayIn.on)}
-					>
-						{m.way_show()}
-					</button>
-				{/if}
 			</div>
-			{#if showsWay}
-				<WayTools {wayIn} {rooms} {plan} onheight={() => openEdit(piece.id, 'height')} />
-			{/if}
 		{:else if !inPhoto && (!in3d || (!unsupported && !homeSun.on))}
 			<p class="muted" tabindex="-1" {@attach lands('pieces')}>
 				{pieces.length === 0
@@ -1182,6 +1198,8 @@
 		slim={painting}
 		way={showsWay ? wayIn.drawn : null}
 		{head}
+		{question}
+		{answer}
 		{turns}
 		{tools}
 	/>

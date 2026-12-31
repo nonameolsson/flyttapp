@@ -44,12 +44,23 @@ export type NoAnswer = 'parts' | 'rug' | 'doors' | 'room' | 'way';
  */
 export class WayIn {
 	#from: From;
+	/** The question is asked; `on` follows once the button has been seen to answer. */
+	asked = $state(false);
 	on = $state(false);
+	/** The piece is being dragged: its new room counts when it is let go of. */
+	moving = $state(false);
 	/** Widths and a front door that are not saved yet count at once. */
 	readonly changes = new Optimistic<PlanDoor[]>();
 
 	constructor(from: From) {
 		this.#from = from;
+	}
+
+	/** A slow phone takes a moment to work the answer out, and first shows the button as pressed. */
+	ask(asked: boolean) {
+		this.asked = asked;
+		if (!asked) this.on = false;
+		else requestAnimationFrame(() => setTimeout(() => (this.on = this.asked)));
 	}
 
 	readonly #said = $derived.by(() => this.changes.over('doors', this.#from.saved()));
@@ -69,7 +80,9 @@ export class WayIn {
 	});
 
 	/** The room the chosen piece stands in. */
-	readonly #goal = $derived.by(() => {
+	readonly #goal = $derived.by(() => (this.moving ? this.#last : (this.#last = this.#standsIn())));
+	#last = -1;
+	#standsIn(): number {
 		const [home, chosen, cm, ratio] = [
 			this.#from.home(),
 			this.#from.chosen(),
@@ -81,7 +94,7 @@ export class WayIn {
 		const area = roomAt(chosen.place, rooms);
 		if (area) return rooms.indexOf(area);
 		return rooms.findIndex((_, i) => inRoom(chosen.place, i, rooms, home.extras, cm, ratio));
-	});
+	}
 	/** The piece's measurements as text, so that moving it within a room works nothing out again. */
 	readonly #size = $derived.by(() => {
 		const piece = this.#from.chosen()?.piece;

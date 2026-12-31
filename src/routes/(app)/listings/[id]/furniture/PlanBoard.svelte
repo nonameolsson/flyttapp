@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, tick, type Snippet } from 'svelte';
+	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 	import { browser } from '$app/env';
 	import {
 		gapsTo,
@@ -48,6 +48,8 @@
 		slim = false,
 		way = null,
 		head,
+		question,
+		answer,
 		turns,
 		tools,
 		onmove,
@@ -92,6 +94,10 @@
 		way?: WayOn | null;
 		/** Above the drawing. */
 		head: Snippet;
+		/** A question about the chosen piece, beside what enlarges the drawing, so that it never moves. */
+		question?: Snippet;
+		/** Its answer, before what moves things. */
+		answer?: Snippet;
 		/** What turns the chosen piece: right under the home in 3D, and after the arrows otherwise. */
 		turns?: Snippet;
 		/** Under the drawing, or beside it on a wide screen, after the buttons that move things. */
@@ -162,7 +168,8 @@
 			x: (view.scrollLeft + view.clientWidth / 2) / view.scrollWidth,
 			y: (view.scrollTop + view.clientHeight / 2) / view.scrollHeight
 		};
-		let around = settled ? seen : (held?.at ?? seen);
+		// Where the piece is stopped says more than where it is to stand.
+		let around = settled ? seen : (way?.marks.at(-1)?.at ?? held?.at ?? seen);
 		if (!enlarged) {
 			const [left, right] = [
 				Math.min(...rooms.map(({ x1 }) => x1)),
@@ -176,15 +183,30 @@
 			}
 		}
 		enlarged = !enlarged;
-		const { x, y } = around;
 		await tick();
-		view.scrollLeft = x * view.scrollWidth - view.clientWidth / 2;
-		view.scrollTop = y * view.scrollHeight - view.clientHeight / 2;
+		centre(around);
 		// A larger drawing pushes what moves things down: up with it all, so that both show.
 		if (enlarged && frame && moveBox && moveBox.getBoundingClientRect().bottom > innerHeight - 80) {
 			view.scrollIntoView({ block: 'start' });
 		}
 	}
+
+	function centre({ x, y }: Point) {
+		if (!view) return;
+		view.scrollLeft = x * view.scrollWidth - view.clientWidth / 2;
+		view.scrollTop = y * view.scrollHeight - view.clientHeight / 2;
+	}
+	/** An enlarged drawing goes to the marked place when the way is asked for. */
+	const showsWay = $derived(way !== null);
+	$effect(() => {
+		if (!showsWay) return;
+		untrack(() => {
+			const at = way?.marks.at(-1)?.at;
+			if (enlarged && at) centre(at);
+		});
+	});
+	/** The marks on the way follow the text's size only as far as the drawing has room for them. */
+	const markSize = $derived(Math.max(1 / text, Math.min(1, boardPx / (320 * text))));
 
 	/** This near the edge of an enlarged drawing, it scrolls along with what is dragged. */
 	const EDGE_PX = 44;
@@ -558,6 +580,7 @@
 					class:enlarged
 					style:--ratio={ratio ?? 1}
 					style:--zoom={zoom}
+					style:--mark={markSize}
 					bind:this={board}
 					bind:clientWidth={boardPx}
 					{@attach releases}
@@ -820,13 +843,17 @@
 				</div>
 			</div>
 			{#if ratio}
-				<button type="button" class="link tap" aria-pressed={enlarged} onclick={enlarge}>
-					{enlarged ? m.fit_smaller() : m.fit_larger()}
-				</button>
+				<div class="under">
+					<button type="button" class="link tap" aria-pressed={enlarged} onclick={enlarge}>
+						{enlarged ? m.fit_smaller() : m.fit_larger()}
+					</button>
+					{@render question?.()}
+				</div>
 			{/if}
 		{/if}
 	</div>
 	<div class="tools">
+		{@render answer?.()}
 		{#if ratio && held && !settled && !model && !way}
 			<div
 				class="move"
@@ -878,9 +905,9 @@
 		{/if}
 		{#if model}{@render turns?.()}{/if}
 		{#if ratio && !settled && gapText && !way}<p class="gap-text">{gapText}</p>{/if}
-		{#if ratio && !settled && !way && !(model && still) && (measuring || correcting || pieces.length > 0)}
+		{#if ratio && !settled && !(model && still) && (measuring || correcting || pieces.length > 0)}
 			<!-- Seen where there is a mouse, and so most likely a keyboard. -->
-			<p class="keys muted" id="fit-keys">
+			<p class="keys muted" class:visually-hidden={way !== null} id="fit-keys">
 				{measuring || correcting ? m.fit_line_keys() : model ? m.fit_3d_keys() : m.fit_piece_keys()}
 			</p>
 		{/if}
@@ -1313,13 +1340,13 @@
 		position: absolute;
 		z-index: 1;
 		place-items: center;
-		width: 1.35rem;
-		height: 1.35rem;
+		width: calc(1.35rem * var(--mark));
+		height: calc(1.35rem * var(--mark));
 		border: 2px solid var(--color-drawing);
 		border-radius: 50%;
 		background: var(--color-drawing-room);
 		color: var(--color-drawing);
-		font-size: 0.75rem;
+		font-size: calc(0.75rem * var(--mark));
 		font-weight: 700;
 		line-height: 1;
 		transform: translate(-50%, -50%);
@@ -1331,16 +1358,17 @@
 	}
 
 	.stop.bare {
-		width: 1rem;
-		height: 1rem;
+		width: calc(1rem * var(--mark));
+		height: calc(1rem * var(--mark));
 	}
 
 	.beside.narrow {
 		border: 1px solid currentColor;
 		background: var(--color-drawing);
 		color: var(--color-drawing-room-text);
+		font-size: calc(0.75rem * var(--mark));
 		font-weight: 700;
-		transform: translate(var(--across, -50%), 0.8rem);
+		transform: translate(var(--across, -50%), calc(0.8rem * var(--mark)));
 	}
 
 	.beside.narrow.marked {
@@ -1349,13 +1377,21 @@
 	}
 
 	.beside.narrow.above {
-		transform: translate(var(--across, -50%), calc(-100% - 0.8rem));
+		transform: translate(var(--across, -50%), calc(-100% - 0.8rem * var(--mark)));
 	}
 
 	/* A whole thumb's height of its own, not one that lies under the drawing. */
-	.drawing > .link.tap {
-		justify-self: start;
-		margin: -0.75rem 0;
+	.under {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.25rem 1rem;
+		margin-block: -0.25rem;
+	}
+
+	.under:not(:has(> :nth-child(2))) {
+		margin-block: -0.75rem;
 	}
 
 	/* Over everything on the drawing while the next tap says where. */

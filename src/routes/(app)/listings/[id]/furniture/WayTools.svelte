@@ -3,6 +3,7 @@
 	import { tick } from 'svelte';
 	import { formText } from '#lib/form.ts';
 	import { doorKey, parseDoorWidth, type PlanDoor, type Room } from '#lib/furniture.ts';
+	import { keyboardPick } from '#lib/listings/keyboard-pick.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { DOOR_M, type Passage } from '#lib/plan-model.ts';
 	import { leastSide, type Narrow, type Pose } from '#lib/plan-way.ts';
@@ -13,11 +14,14 @@
 		wayIn,
 		rooms,
 		plan,
+		said = $bindable(''),
 		onheight
 	}: {
 		wayIn: WayIn;
 		rooms: Room[];
 		plan: string;
+		/** The answer in one text, for the page's status line. */
+		said?: string;
 		/** Opens the form where the piece's height is written. */
 		onheight: () => void;
 	} = $props();
@@ -83,6 +87,14 @@
 			? m.way_no_turn({ name, room: rooms[stop.room]?.name ?? '' })
 			: m.way_no({ name });
 	});
+	const narrowest = $derived.by(() => {
+		if (!answer?.way?.narrowest || answer.carried.stop?.kind === 'door') return '';
+		const { narrowest } = answer.way;
+		return m.way_narrowest({ place: placeName(narrowest), cm: narrowest.cm });
+	});
+	$effect(() => {
+		said = `${verdict} ${narrowest}`.trim();
+	});
 	const assumed = $derived(answer?.way?.doors.some(({ measured }) => !measured) ?? false);
 
 	/** A width that was typed and is no door's. */
@@ -92,18 +104,28 @@
 			key: ['doors', `width ${doorKey(door)}`],
 			change: (form) => {
 				const width_cm = parseDoorWidth(formText(form, 'width')) ?? null;
-				return (doors) => said(doors, door, { width_cm });
+				return (doors) => change(doors, door, { width_cm });
 			},
 			failed: m.way_width_failed,
 			retry: true
 		});
-	const said = (doors: PlanDoor[], at: PlanDoor, change: Partial<PlanDoor>) => [
+	const change = (doors: PlanDoor[], at: PlanDoor, what: Partial<PlanDoor>) => [
 		...doors.filter((door) => doorKey(door) !== doorKey(at)),
-		{ ...(doors.find((door) => doorKey(door) === doorKey(at)) ?? at), ...change }
+		{ ...(doors.find((door) => doorKey(door) === doorKey(at)) ?? at), ...what }
 	];
 
 	let picked = $state<PlanDoor | null>(null);
 	let frontForm = $state<HTMLFormElement>();
+	let frontList = $state<HTMLSelectElement>();
+	/** The arrow keys have moved to a door that is not chosen yet. */
+	let waits = $state(false);
+	async function pickFront() {
+		const door = Number(frontList?.value || NaN);
+		if (door === wayIn.front.door && wayIn.front.chosen) return;
+		picked = wayIn.doors[door] ?? null;
+		await tick();
+		frontForm?.requestSubmit();
+	}
 	const setFront = $derived(
 		wayIn.changes.submit({
 			key: ['doors', 'front'],
@@ -111,7 +133,7 @@
 				const at = picked;
 				return (doors) =>
 					at
-						? said(
+						? change(
 								doors.map((door) => ({ ...door, is_front: false })),
 								at,
 								{ is_front: true }
@@ -127,22 +149,10 @@
 {#if answer}
 	<section class="way" aria-labelledby="way-title">
 		<h3 id="way-title">{m.way_title({ name: answer.piece.name })}</h3>
-		<div role="status">
+		<div class="answer">
 			<p class="verdict">{verdict}</p>
-			{#if answer.way?.narrowest && answer.carried.stop?.kind !== 'door'}
-				{@const { narrowest } = answer.way}
-				<p>{m.way_narrowest({ place: placeName(narrowest), cm: narrowest.cm })}</p>
-			{/if}
+			{#if narrowest}<p>{narrowest}</p>{/if}
 		</div>
-		{#if answer.way}
-			{#if assumed}<p>{m.way_assumed({ cm: ASSUMED_CM })}</p>{/if}
-			{#if answer.guessedHeight}
-				<p>
-					{m.way_height({ cm: answer.guessedHeight })}
-					<button type="button" class="link" onclick={onheight}>{m.way_height_write()}</button>
-				</p>
-			{/if}
-		{/if}
 		{#if answer.way || answer.why === 'way'}
 			{#if answer.way?.doors.length}
 				<h4>{m.way_doors()}</h4>
@@ -159,6 +169,12 @@
 									const typed = parseDoorWidth(formText(input.formData, 'width'));
 									wrong = typed === undefined ? passage.door : null;
 									if (typed === undefined) return input.cancel();
+									// Enter sends a field that has just sent its change.
+									if (typed === door.width_cm) {
+										const field = input.formElement.elements.namedItem('width');
+										if (field instanceof HTMLInputElement) field.value = String(typed ?? '');
+										return input.cancel();
+									}
 									return setWidth(door)(input);
 								}}
 							>
@@ -174,6 +190,7 @@
 											placeholder={String(ASSUMED_CM)}
 											inputmode="decimal"
 											autocomplete="off"
+											aria-label={m.way_width_of({ door: doorName(passage) })}
 											aria-invalid={wrong === passage.door ? true : undefined}
 											aria-describedby="way-door-{passage.door}"
 											onchange={(event) => event.currentTarget.form?.requestSubmit()}
@@ -198,21 +215,23 @@
 					method="POST"
 					action="?/front"
 					bind:this={frontForm}
+					onchange={pickFront}
 					use:enhance={(input) => (picked ? setFront(input) : input.cancel())}
 				>
 					<input type="hidden" name="plan" value={plan} />
 					<input type="hidden" name="x" value={picked?.x ?? ''} />
 					<input type="hidden" name="y" value={picked?.y ?? ''} />
-					<label>
+					<label
+						{@attach keyboardPick(
+							() => void pickFront(),
+							(is) => (waits = is)
+						)}
+					>
 						{m.way_front_pick()}
 						<select
 							value={wayIn.front.door === null ? '' : String(wayIn.front.door)}
 							aria-describedby="way-front-hint"
-							onchange={async (event) => {
-								picked = wayIn.doors[Number(event.currentTarget.value)] ?? null;
-								await tick();
-								frontForm?.requestSubmit();
-							}}
+							bind:this={frontList}
 						>
 							{#if wayIn.front.door === null}<option value="">{m.way_front_none()}</option>{/if}
 							{#each wayIn.choices as passage (passage.door)}
@@ -221,13 +240,24 @@
 						</select>
 					</label>
 					<p class="muted small" id="way-front-hint">
-						{#if wayIn.front.door === null}
+						{#if waits}
+							{m.way_front_waits()}
+						{:else if wayIn.front.door === null}
 							{answer.way ? m.way_from_hall() : m.way_front_missing()}
 						{:else if !wayIn.front.chosen}
 							{m.way_front_guess()}
 						{/if}
 					</p>
 				</form>
+			{/if}
+		{/if}
+		{#if answer.way}
+			{#if assumed}<p>{m.way_assumed({ cm: ASSUMED_CM })}</p>{/if}
+			{#if answer.guessedHeight}
+				<p>
+					{m.way_height({ cm: answer.guessedHeight })}
+					<button type="button" class="link" onclick={onheight}>{m.way_height_write()}</button>
+				</p>
 			{/if}
 		{/if}
 		<p class="ask">{m.way_outside()}</p>
@@ -264,7 +294,7 @@
 		font-weight: 700;
 	}
 
-	div[role='status'] {
+	.answer {
 		display: grid;
 		gap: 0.35rem;
 	}
@@ -301,6 +331,7 @@
 
 	li form {
 		display: grid;
+		gap: 0.15rem;
 		grid-template-columns: minmax(0, 1fr);
 	}
 
