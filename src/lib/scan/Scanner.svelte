@@ -1,15 +1,3 @@
-<script lang="ts" module>
-	/** What the page did with a code or a number, for the scanner to say. */
-	export type ScanAnswer = {
-		ok: boolean;
-		text: string;
-		/** The page shows the rest: the scanner closes. */
-		close?: boolean;
-		/** Takes back what was just done. */
-		undo?: () => string;
-	};
-</script>
-
 <script lang="ts">
 	// The camera over the page, reading one QR code after another (issue #379,
 	// spec 7.19). The picture never leaves the phone, and the camera is off as soon
@@ -17,6 +5,7 @@
 	// can always be typed instead: a label may be torn, or the cellar dark.
 	import { onDestroy, tick } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { ScanAnswer } from './answer.ts';
 	import { codeReader, type ReadCode } from './code-reader.ts';
 
 	let {
@@ -55,6 +44,7 @@
 	let answer = $state.raw<ScanAnswer | null>(null);
 	/** Counts the answers, so that the same words twice are read out twice. */
 	let answers = $state(0);
+	let answeredAt = -Infinity;
 	let typed = $state('');
 
 	let stream: MediaStream | null = null;
@@ -154,9 +144,19 @@
 	function say(next: ScanAnswer) {
 		answer = next;
 		answers += 1;
+		answeredAt = performance.now();
 		// Felt in a hand that holds a box; an iPhone does not have it.
 		navigator.vibrate?.(next.ok ? 80 : [60, 60, 60]);
 		if (next.close) close();
+	}
+
+	/** The second half of a double tap would press what took the button's place. */
+	const justAnswered = () => performance.now() - answeredAt < 400;
+
+	function choose(act: () => ScanAnswer) {
+		if (justAnswered()) return;
+		say(act());
+		document.getElementById('scan-number')?.focus({ preventScroll: true });
 	}
 
 	function submit(event: SubmitEvent) {
@@ -168,6 +168,7 @@
 	}
 
 	function undo() {
+		if (justAnswered()) return;
 		const text = answer?.undo?.();
 		if (text === undefined) return;
 		say({ ok: true, text });
@@ -200,28 +201,42 @@
 			<h2 id="scan-title">{title}</h2>
 			<button type="button" class="secondary" onclick={close}>{m.boxes_scan_close()}</button>
 		</div>
-		<div class="picture">
-			<video bind:this={video} muted playsinline aria-hidden="true"></video>
-			{#if problem}
-				<div class="problem">
-					<p role="alert">{problemText[problem]()}</p>
-					<button type="button" class="secondary" onclick={start}>{m.boxes_scan_retry()}</button>
-				</div>
-			{:else if running}
-				<div class="aim" aria-hidden="true"></div>
-			{/if}
-		</div>
+		{#if !problem}
+			<div class="picture">
+				<video bind:this={video} muted playsinline aria-hidden="true"></video>
+				{#if running}<div class="aim" aria-hidden="true"></div>{/if}
+			</div>
+		{/if}
 		<div class="bottom">
-			<div class="answer" class:ok={answer?.ok} class:wrong={answer && !answer.ok}>
-				<p role="status">
+			<div
+				class="answer"
+				class:quiet={problem && !answer}
+				class:ok={answer?.ok}
+				class:wrong={answer && !answer.ok}
+			>
+				<div class="said" role="status">
 					{#key answers}
-						<span>
-							{answer?.text ?? (running ? aim : problem ? '' : m.boxes_scan_starting())}
-						</span>
+						{#if answer?.place}
+							<p class="place">
+								{#if answer.place.letter}
+									<span class="room-letter">{answer.place.letter}</span>
+								{/if}
+								{answer.place.name}
+							</p>
+						{/if}
+						<p>{answer?.text ?? (running ? aim : problem ? '' : m.boxes_scan_starting())}</p>
+						{#if answer?.detail}<p class="detail">{answer.detail}</p>{/if}
 					{/key}
-				</p>
+				</div>
 				{#if answer?.undo}
 					<button type="button" class="link" onclick={undo}>{m.feed_undo()}</button>
+				{/if}
+				{#if answer?.choices}
+					<div class="choices">
+						{#each answer.choices as { label, act } (label)}
+							<button type="button" class="secondary" onclick={() => choose(act)}>{label}</button>
+						{/each}
+					</div>
 				{/if}
 			</div>
 			<form onsubmit={submit}>
@@ -239,6 +254,13 @@
 				</div>
 			</form>
 		</div>
+		{#if problem}
+			<!-- Under the number, which is the way on without a camera. -->
+			<div class="problem">
+				<p role="alert">{problemText[problem]()}</p>
+				<button type="button" class="secondary" onclick={start}>{m.boxes_scan_retry()}</button>
+			</div>
+		{/if}
 	{/if}
 </dialog>
 
@@ -259,6 +281,19 @@
 	dialog[open] {
 		display: flex;
 		flex-direction: column;
+	}
+
+	/* As wide as the page's column on a computer. */
+	@media (min-width: 48rem) {
+		dialog {
+			width: min(100vw, 44.5rem);
+			margin-inline: auto;
+		}
+
+		dialog::backdrop {
+			background: var(--color-shell);
+			opacity: 0.6;
+		}
 	}
 
 	.top,
@@ -282,7 +317,7 @@
 	}
 
 	h2 {
-		font-size: 1.1rem;
+		font-size: 1.2rem;
 	}
 
 	button,
@@ -319,15 +354,10 @@
 	}
 
 	.problem {
-		position: absolute;
-		inset: 0;
 		display: grid;
-		align-content: center;
 		justify-items: start;
 		gap: 0.75rem;
-		padding: 1rem;
-		overflow: auto;
-		background: var(--color-surface);
+		padding: 0.75rem;
 	}
 
 	.bottom {
@@ -336,14 +366,14 @@
 		padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 	}
 
-	/* As high from the start as an answer of two lines: the picture stays put. */
+	/* As high from the start as most answers: the picture stays put. */
 	.answer {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: 0 1rem;
-		min-height: 3.75rem;
+		min-height: 6.5rem;
 		padding: 0.4rem 0.6rem;
 		border: 2px solid transparent;
 		border-radius: var(--radius);
@@ -351,8 +381,47 @@
 		font-weight: 700;
 	}
 
-	.answer p {
+	/* Without a picture above it there is nothing to keep in place. */
+	.quiet {
+		display: none;
+	}
+
+	.said {
 		flex: 1 1 10rem;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	/* Read at arm's length, with someone waiting at the door. */
+	.place {
+		font-size: 1.6rem;
+		line-height: 1.25;
+	}
+
+	.place .room-letter {
+		color: inherit;
+	}
+
+	.detail {
+		display: -webkit-box;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 3;
+		line-clamp: 3;
+		font-size: 1rem;
+		font-weight: 400;
+	}
+
+	.choices {
+		display: flex;
+		flex-wrap: wrap;
+		flex: 1 0 100%;
+		gap: 0.5rem;
+		padding-block: 0.4rem;
+	}
+
+	.choices button {
+		flex: 1 1 8rem;
 	}
 
 	.ok {

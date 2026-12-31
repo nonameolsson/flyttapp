@@ -496,3 +496,36 @@ describe('moveReminderNotices', () => {
 		expect(notices[0].title).toContain('4');
 	});
 });
+
+describe('the task about the last boxes', () => {
+	const boxes = {
+		id: 'b',
+		kind: 'boxes' as const,
+		title: null,
+		home_of: null,
+		home_name: null,
+		listing_id: 'home',
+		due_on: '2027-03-31',
+		lead_days: [0]
+	};
+
+	it('says how many are left and opens the page to unpack them', () => {
+		const [many] = moveReminderNotices([{ ...boxes, boxes_left: 3 }], 'sv', 'me');
+		expect(many.title).toBe('Packa upp de sista lådorna');
+		expect(many.body).toContain('3 lådor är kvar');
+		expect(many.url).toBe('/listings/home/move/boxes?unpack');
+		const [one] = moveReminderNotices([{ ...boxes, boxes_left: 1 }], 'en', 'me');
+		expect(one.body).toContain('1 box is left');
+	});
+
+	it('does not hold back the question whether the search is over', () => {
+		const task = { id: 'b', kind: 'boxes' as const, due_on: '2027-03-31', due_changed: false };
+		const state = planState(
+			[{ ...task, done_at: null, assignee_id: null }],
+			'2027-03-01',
+			'2027-03-02'
+		);
+		expect(state.over).toBe(true);
+		expect(state.next?.id).toBe('b');
+	});
+});

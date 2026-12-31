@@ -1,6 +1,7 @@
 <script lang="ts" generics="T">
 	// The slip above the save bar of the viewing and inspection pages: what was
 	// just removed with its undo, or that a removal did not reach the server.
+	import { innerHeight } from 'svelte/reactivity/window';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Removal } from '#lib/viewing/removal.svelte.ts';
 
@@ -8,7 +9,8 @@
 		removal,
 		text,
 		onundo,
-		barHeight
+		barHeight,
+		said = false
 	}: {
 		removal: Removal<T>;
 		/** Says what was removed. */
@@ -16,7 +18,16 @@
 		onundo: () => void;
 		/** The bar the slip stands on. */
 		barHeight: number;
+		/** The page reads the text out itself: the slip then only shows it. */
+		said?: boolean;
 	} = $props();
+
+	/** Over the bar for its ten seconds when the two would take half of a small screen. */
+	let height = $state(0);
+	let crowded = $derived((height + barHeight) * 2 > (innerHeight.current ?? Infinity));
+	let bottom = $derived(
+		crowded ? 'max(0.5rem, env(safe-area-inset-bottom))' : `calc(${barHeight}px + 0.5rem)`
+	);
 </script>
 
 {#snippet close(onclick: () => void)}
@@ -35,8 +46,9 @@
 {:else if removal.what !== null}
 	<div
 		class="undo-slip"
-		role="status"
-		style:bottom="calc({barHeight}px + 0.5rem)"
+		role={said ? undefined : 'status'}
+		style:bottom
+		bind:offsetHeight={height}
 		onpointerenter={() => (removal.held = true)}
 		onpointerleave={() => (removal.held = false)}
 		onfocusin={() => (removal.held = true)}

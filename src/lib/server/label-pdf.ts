@@ -1,6 +1,7 @@
 import { PDFDocument, rgb, type PDFPage } from 'pdf-lib';
 import { encode } from 'uqr';
 import type { BoxLabel } from '#lib/moving-boxes.ts';
+import { m } from '#lib/paraglide/messages.js';
 import type { Language } from '#lib/supabase/database.types.ts';
 import { capsWidth, drawCaps, loadFonts, PAGE, pdfText, wrap } from './summary-pdf.ts';
 
@@ -59,7 +60,14 @@ function drawCode(page: PDFPage, text: string, left: number, top: number) {
 	page.drawSvgPath(path, { x: left, y: top, color: BLACK });
 }
 
-function drawLabel(page: PDFPage, fonts: Fonts, label: BoxLabel, left: number, top: number) {
+function drawLabel(
+	page: PDFPage,
+	fonts: Fonts,
+	label: BoxLabel,
+	left: number,
+	top: number,
+	locale: Language
+) {
 	page.drawRectangle({
 		x: left,
 		y: top - HEIGHT,
@@ -77,7 +85,8 @@ function drawLabel(page: PDFPage, fonts: Fonts, label: BoxLabel, left: number, t
 	// the number under it. Without a letter the frame is there to write it in.
 	const x = left + PAD;
 	const beside = codeLeft - quiet - x;
-	const frameHeight = 62;
+	// Lower when it is empty, with room under it to say what it is for.
+	const frameHeight = label.letter ? 62 : 52;
 	page.drawRectangle({
 		x,
 		y: top - PAD - frameHeight,
@@ -97,6 +106,17 @@ function drawLabel(page: PDFPage, fonts: Fonts, label: BoxLabel, left: number, t
 			y: top - PAD - (frameHeight + fits * tall) / 2,
 			size: fits,
 			font: fonts.bold,
+			color: BLACK
+		});
+	}
+	if (!label.letter) {
+		const hint = pdfText(m.boxes_label_letter({}, { locale }), fonts.body);
+		const hintSize = Math.min(8, (8 * beside) / fonts.body.widthOfTextAtSize(hint, 8));
+		page.drawText(hint, {
+			x,
+			y: top - PAD - frameHeight - 10,
+			size: hintSize,
+			font: fonts.body,
 			color: BLACK
 		});
 	}
@@ -132,6 +152,8 @@ function drawLabel(page: PDFPage, fonts: Fonts, label: BoxLabel, left: number, t
 		page.drawLine({ start: { x, y }, end: { x: x + width, y }, thickness: 1, color: BLACK });
 	}
 
+	if (label.ahead) return drawPenMarks(page, fonts, label.marks, { x, width, top });
+
 	// The marks in frames along the bottom, as large as they fit beside each other.
 	const marks = label.marks.map((mark) => pdfText(mark, fonts.bold));
 	const frame = (text: string, size: number) => capsWidth(text, fonts.bold, size) + 12;
@@ -161,6 +183,42 @@ function drawLabel(page: PDFPage, fonts: Fonts, label: BoxLabel, left: number, t
 	}
 }
 
+/** A square before each mark, to tick with a pen, on a label printed before the box is packed. */
+function drawPenMarks(
+	page: PDFPage,
+	fonts: Fonts,
+	labels: readonly string[],
+	{ x, width, top }: { x: number; width: number; top: number }
+) {
+	const marks = labels.map((mark) => pdfText(mark, fonts.bold));
+	const square = 15;
+	const all = (size: number) =>
+		marks.reduce((sum, mark) => sum + square + 5 + fonts.bold.widthOfTextAtSize(mark, size), 0) +
+		10 * (marks.length - 1);
+	let size = 12;
+	while (size > 7 && all(size) > width) size -= 0.5;
+	const bottom = top - HEIGHT + PAD - 5;
+	let left = x;
+	for (const text of marks) {
+		page.drawRectangle({
+			x: left,
+			y: bottom,
+			width: square,
+			height: square,
+			borderColor: BLACK,
+			borderWidth: 1.5
+		});
+		page.drawText(text, {
+			x: left + square + 5,
+			y: bottom + (square - size * 0.7) / 2,
+			size,
+			font: fonts.bold,
+			color: BLACK
+		});
+		left += square + 15 + fonts.bold.widthOfTextAtSize(text, size);
+	}
+}
+
 export async function labelPdf(
 	labels: readonly BoxLabel[],
 	{ title, locale }: { title: string; locale: Language }
@@ -181,7 +239,8 @@ export async function labelPdf(
 			fonts,
 			label,
 			EDGE + (at % COLUMNS) * WIDTH,
-			PAGE.height - EDGE - Math.floor(at / COLUMNS) * HEIGHT
+			PAGE.height - EDGE - Math.floor(at / COLUMNS) * HEIGHT,
+			locale
 		);
 	});
 	// A copy backed by a plain ArrayBuffer, which a Response body accepts.

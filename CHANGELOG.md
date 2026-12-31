@@ -4,6 +4,16 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-31 — Added — Packa upp rum för rum
+
+När lådorna är i nya hemmet ser ni vilka som är kvar att packa upp, i den ordning ni behöver dem.
+
+Tryck på Packa upp på sidan med flyttlådor: lådor märkta Öppna först står överst, och varje låda blir Uppackad eller ställs I förråd. Skanna en etikett, så ser du rummet och vad som ligger i lådan. På lådans egen sida kan ni skriva om något gått sönder eller säga att den är bortskänkt.
+
+Från två dagar före flytten går sidan att öppna även utan täckning. Flyttplanen får en uppgift för de sista lådorna, med en enda påminnelse en månad efter flytten.
+
+Spec: 7.19.
+
 ## 2026-12-31 — Added — Bocka av flyttlådorna, och etiketter som alla förstår
 
 På flyttdagen bockar ni av varje låda när den bärs ut och när den är inne, så att ni ser direkt om någon saknas.

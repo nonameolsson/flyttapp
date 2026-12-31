@@ -1954,13 +1954,7 @@
 		</button>
 		{#if (notice.kind === 'saved' || notice.kind === 'hidden') && notice.swipeHint}
 			<!-- Not read out: with a screen reader on, a swipe is its own gesture. -->
-			<p
-				class="swipe-hint"
-				style:grid-column="1 / span {notice.kind === 'saved' ? 4 : 3}"
-				aria-hidden="true"
-			>
-				{m.feed_swipe_hint()}
-			</p>
+			<p class="swipe-hint" aria-hidden="true">{m.feed_swipe_hint()}</p>
 		{/if}
 	</div>
 {/if}

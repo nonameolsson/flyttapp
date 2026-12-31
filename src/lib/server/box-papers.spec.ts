@@ -20,7 +20,11 @@ const box = (number: number): MovingBox => ({
 	out_at: null,
 	out_by: null,
 	in_at: null,
-	in_by: null
+	in_by: null,
+	done_as: null,
+	done_at: null,
+	done_by: null,
+	damage: null
 });
 const none = { out_at: null, out_by: null, in_at: null, in_by: null };
 const paper = { home: 'Åkergatan 4', language: 'sv' as const };

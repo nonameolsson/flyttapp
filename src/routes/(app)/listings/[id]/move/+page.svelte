@@ -153,7 +153,8 @@
 		mail: () => m.move_hint_mail(),
 		furnishing: () => m.move_hint_furnishing(),
 		photos: () => m.move_hint_photos(),
-		keys: () => m.move_hint_keys()
+		keys: () => m.move_hint_keys(),
+		boxes: () => m.move_hint_boxes()
 	};
 
 	function who(task: Task): string {
@@ -570,6 +571,10 @@
 							{#if task.note}<p class="note">{task.note}</p>{/if}
 							{#if task.kind === 'photos' && inspectable}
 								<p><a class="tap" href={inspectionUrl}>{m.inspection_link()} →</a></p>
+							{/if}
+							{#if task.kind === 'boxes'}
+								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `boxesUrl` -->
+								<p><a class="tap" href="{boxesUrl}?unpack">{m.boxes_unpack_link()} →</a></p>
 							{/if}
 							{#if task.kind === 'furnishing'}
 								<div class="furnishing">{@render furnishing()}</div>

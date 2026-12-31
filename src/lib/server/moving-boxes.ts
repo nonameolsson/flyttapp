@@ -1,12 +1,21 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type {
-	BoxChange,
-	BoxesState,
-	BoxPhoto,
-	MovingBox,
-	OtherContents
+import {
+	MAX_DAMAGE,
+	type BoxChange,
+	type BoxesPart,
+	type BoxesState,
+	type BoxPhoto,
+	type MovingBox,
+	type OtherContents
 } from '#lib/moving-boxes.ts';
-import type { MovingPiece, MovingRoom, TapeChange, TickChange } from '#lib/moving-day.ts';
+import type {
+	DoneChange,
+	MovingPiece,
+	MovingRoom,
+	QuickChange,
+	TapeChange,
+	TickChange
+} from '#lib/moving-day.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 import { LINK_SECONDS, PHOTO_BUCKET, uploadPhotoFiles } from './viewing-photos.ts';
 
@@ -19,7 +28,7 @@ import { LINK_SECONDS, PHOTO_BUCKET, uploadPhotoFiles } from './viewing-photos.t
 type Client = SupabaseClient<Database>;
 
 const BOX_COLUMNS =
-	'id, number, room, contents, fragile, heavy, open_first, updated_by, updated_at, out_at, out_by, in_at, in_by';
+	'id, number, room, contents, fragile, heavy, open_first, updated_by, updated_at, out_at, out_by, in_at, in_by, done_as, done_at, done_by, damage';
 const PHOTO_COLUMNS = 'id, box_id, taken_at, uploaded_by';
 
 function logged(what: string, error: { code?: string; message: string }) {
@@ -44,12 +53,14 @@ export async function planOf(
 	return data?.id ?? null;
 }
 
-export async function loadBoxRows(supabase: Client, planId: string): Promise<MovingBox[] | null> {
-	const { data, error } = await supabase
-		.from('moving_box')
-		.select(BOX_COLUMNS)
-		.eq('plan_id', planId)
-		.order('number');
+/** All boxes, or the one with this id. */
+export async function loadBoxRows(
+	supabase: Client,
+	planId: string,
+	id?: string
+): Promise<MovingBox[] | null> {
+	const rows = supabase.from('moving_box').select(BOX_COLUMNS).eq('plan_id', planId);
+	const { data, error } = await (id ? rows.eq('id', id) : rows).order('number');
 	if (error) logged('Loading moving boxes', error);
 	return data;
 }
@@ -108,6 +119,27 @@ export async function loadBoxes(supabase: Client, planId: string): Promise<Boxes
 }
 
 /**
+ * What one tick, tape or decision changed, instead of every box: they are many on
+ * moving day, and the signal may be weak. The page's next read brings the rest.
+ */
+export async function loadChanged(
+	supabase: Client,
+	planId: string,
+	change: QuickChange
+): Promise<BoxesPart | null> {
+	if (change.type === 'tape') {
+		const rooms = await loadRooms(supabase, planId);
+		return rooms && { rooms };
+	}
+	if (change.type === 'tick' && change.what === 'piece') {
+		const pieces = await loadPieces(supabase, planId);
+		return pieces && { pieces };
+	}
+	const boxes = await loadBoxRows(supabase, planId, change.id);
+	return boxes && { boxes };
+}
+
+/**
  * Saved (or nothing left to save), failed, no room for it, the number was taken
  * first by the other member's box, `gone` when they have removed the box a text
  * was written for, or not saved because they have written what the box holds in
@@ -141,18 +173,27 @@ export async function saveBoxChange(
 
 	if (change.type === 'tick') {
 		const error = await saveTick(supabase, planId, change);
-		return error ? failed('Ticking something off', error) : 'saved';
+		if (error) return failed('Ticking something off', error);
+		if (change.what === 'box' && change.end === 'in' && change.at)
+			await addBoxesTask(supabase, planId);
+		return 'saved';
+	}
+	if (change.type === 'done') {
+		const error = await saveDone(supabase, planId, change);
+		if (error) return failed('Saving that a box is done', error);
+		if (change.as) await addBoxesTask(supabase, planId);
+		return 'saved';
 	}
 	if (change.type === 'tape') {
 		const error = await saveTape(supabase, planId, change);
 		return error ? failed('Saving the tape of a room', error) : 'saved';
 	}
 
-	const { id, was, number, room, contents, fragile, heavy, open_first } = change;
+	const { id, was, damage_was, number, room, contents, fragile, heavy, open_first } = change;
 	const fields = { room, contents, fragile, heavy, open_first };
 	const { data: current, error: readError } = await supabase
 		.from('moving_box')
-		.select('contents, updated_by')
+		.select('contents, damage, updated_by')
 		.eq('id', id)
 		.eq('plan_id', planId)
 		.maybeSingle();
@@ -180,10 +221,19 @@ export async function saveBoxChange(
 	) {
 		return { theirs: { contents: theirs, by: current.updated_by } };
 	}
-	if (Object.values(fields).every((value) => value === undefined)) return 'saved';
+	// Two notes about what broke are both true: neither goes away.
+	const noted = current.damage ?? '';
+	const both = change.damage && noted && damage_was !== undefined && noted !== damage_was;
+	const damage =
+		both && !noted.split('\n').includes(change.damage!)
+			? `${noted}\n${change.damage}`.slice(0, 2 * MAX_DAMAGE + 1)
+			: both
+				? undefined
+				: change.damage;
+	if ([...Object.values(fields), damage].every((value) => value === undefined)) return 'saved';
 	const { error } = await supabase
 		.from('moving_box')
-		.update(fields)
+		.update({ ...fields, damage })
 		.eq('id', id)
 		.eq('plan_id', planId);
 	return error ? failed('Saving a moving box', error) : 'saved';
@@ -194,6 +244,21 @@ export async function saveBoxChange(
  * keeps the two ends in step (`stamp_moving_ticks()`). Taking back spares a
  * tick newer than those the member saw. What is gone has nothing to tick.
  */
+/** The change is saved whatever comes of this: the next box asks again. */
+async function addBoxesTask(supabase: Client, planId: string) {
+	const { error } = await supabase.rpc('add_boxes_task', { p_plan: planId });
+	if (error) console.error('Adding the task for the last boxes failed:', error.message);
+}
+
+async function saveDone(supabase: Client, planId: string, change: DoneChange) {
+	const row = supabase
+		.from('moving_box')
+		.update(change.as ? { done_as: change.as, done_at: change.at } : { done_as: null })
+		.eq('plan_id', planId)
+		.eq('id', change.id);
+	return (await (change.as || !change.was ? row : row.lte('done_at', change.was))).error;
+}
+
 async function saveTick(supabase: Client, planId: string, change: TickChange) {
 	const { what, id, end, at, was } = change;
 	if (what === 'piece' && at) {

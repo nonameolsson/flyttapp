@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto';
 import { error, json } from '@sveltejs/kit';
 import { parseBoxChange } from '#lib/moving-boxes.ts';
-import { loadBoxes, planOf, saveBoxChange } from '#lib/server/moving-boxes.ts';
+import { loadBoxes, loadChanged, planOf, saveBoxChange } from '#lib/server/moving-boxes.ts';
 import type { RequestHandler } from './$types';
 
 /**
@@ -16,10 +17,17 @@ async function plan(locals: App.Locals, listingId: string): Promise<string> {
 	return id;
 }
 
-export const GET: RequestHandler = async ({ locals, params }) => {
+/** Asked every few seconds: a page that has it all already gets no body. */
+export const GET: RequestHandler = async ({ locals, params, request }) => {
 	const state = await loadBoxes(locals.supabase, await plan(locals, params.id));
 	if (!state) error(500, 'failed');
-	return json(state, { headers: { 'cache-control': 'private, no-store' } });
+	const body = JSON.stringify(state);
+	const etag = `"${createHash('sha256').update(body).digest('base64url')}"`;
+	const headers = { 'cache-control': 'private, no-store', etag };
+	// A server on the way may mark it as weak when it compresses the answer.
+	if (request.headers.get('if-none-match')?.replace(/^W\//, '') === etag)
+		return new Response(null, { status: 304, headers });
+	return new Response(body, { headers: { ...headers, 'content-type': 'application/json' } });
 };
 
 export const POST: RequestHandler = async ({ request, locals, params }) => {
@@ -32,6 +40,9 @@ export const POST: RequestHandler = async ({ request, locals, params }) => {
 	if (saved === 'failed') error(500, 'failed');
 	if (saved === 'full') return json({ problem: 'full' }, { status: 422 });
 	if (typeof saved === 'object') return json({ theirs: saved.theirs }, { status: 409 });
+	const { change } = parsed;
+	if (change.type === 'tick' || change.type === 'done' || change.type === 'tape')
+		return json({ part: await loadChanged(locals.supabase, planId, change) });
 	// Null when only the reading failed: the page keeps what it shows.
 	const state = await loadBoxes(locals.supabase, planId);
 	// The page keeps the text once it sees that the box is not in the state.

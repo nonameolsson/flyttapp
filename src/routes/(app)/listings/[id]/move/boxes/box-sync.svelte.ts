@@ -1,11 +1,13 @@
 import {
 	lastSeen,
 	quickKey,
+	type Done,
+	type DoneAs,
+	type QuickChange,
 	type End,
 	type MovingPiece,
 	type MovingRoom,
 	type Tape,
-	type TapeChange,
 	type TickChange,
 	type Ticks
 } from '#lib/moving-day.ts';
@@ -14,12 +16,15 @@ import {
 	lostTexts,
 	MAX_BOX_ROOM,
 	MAX_CONTENTS,
+	MAX_DAMAGE,
 	nextNumber,
 	noPendingBoxes,
 	parseKeptBoxes,
 	shownBoxes,
+	withRows,
 	type BoxChange,
 	type BoxCopy,
+	type BoxesPart,
 	type BoxesState,
 	type BoxMark,
 	type BoxPhoto,
@@ -76,6 +81,8 @@ export class BoxSync {
 	failed = $state(false);
 	/** Counts what the member has done, so a message about the last step can go. */
 	edits = $state(0);
+	/** When the server last had news, for the copy kept on the phone. */
+	answered = $state<number | null>(null);
 
 	#options: Options;
 	#again = false;
@@ -86,8 +93,8 @@ export class BoxSync {
 	/** Counts answers to saves, so an older read never replaces a newer save. */
 	#version = 0;
 	#reading = false;
-	/** The last answer to a read, to tell whether the next one has news. */
-	#last = '';
+	/** Names the last answer to a read, so that the next one has a body only when there is news. */
+	#etag = '';
 	/** The saved contents behind each field the member has been in. */
 	#seen: Record<string, string> = {};
 
@@ -179,6 +186,8 @@ export class BoxSync {
 	) {
 		if (!on && end === 'out')
 			delete this.pending.quick[quickKey({ type: 'tick', what, id, end: 'in', at: null })];
+		// A box that is not in the new home is not unpacked either.
+		if (!on) delete this.pending.quick[`done:${id}`];
 		this.#quick(
 			on
 				? { type: 'tick', what, id, end, at }
@@ -190,7 +199,18 @@ export class BoxSync {
 		this.#quick({ type: 'tape', id, tape });
 	}
 
-	#quick(change: TickChange | TapeChange) {
+	/** Unpacked, in storage or given away; null opens it again. `done` is what the member sees. */
+	setDone(
+		id: string,
+		as: DoneAs | null,
+		done: Done | null,
+		/** When it was done, for one that comes back. */
+		at = nowText()
+	) {
+		this.#quick({ type: 'done', id, as, at, ...(as || !done ? {} : { was: done.at }) });
+	}
+
+	#quick(change: QuickChange) {
 		this.edits += 1;
 		this.pending.quick[quickKey(change)] = change;
 		this.#keep();
@@ -216,6 +236,17 @@ export class BoxSync {
 		if (!box) return undefined;
 		const { number, room, fragile, heavy, open_first } = box;
 		return { number, room, fragile, heavy, open_first };
+	}
+
+	/** What broke. The server puts it together with what the other member wrote meanwhile. */
+	setDamage(id: string, damage: string, saved: string): BoxProblem | null {
+		// Not kept on the phone either.
+		const problem = textProblem(damage, MAX_DAMAGE);
+		if (problem) return problem;
+		this.#change(id, { damage, damage_was: this.pending.boxes[id]?.damage_was ?? saved });
+		clearTimeout(this.#typing);
+		this.#typing = setTimeout(this.send, TYPING_MS);
+		return null;
 	}
 
 	/** Every keystroke is kept; it is sent after a pause, or when the field is left. */
@@ -400,6 +431,7 @@ export class BoxSync {
 					// Added now; what was typed meanwhile, or is held, is a change to it.
 					delete now.number;
 					if (!held && contents !== undefined) now.was = contents ?? '';
+					if (change.damage !== undefined) now.damage_was = change.damage ?? '';
 					if (!unchanged) this.#again = true;
 				}
 			} else if (result.taken) {
@@ -445,6 +477,8 @@ export class BoxSync {
 			});
 			const answer = (await response.json()) as {
 				state?: BoxesState | null;
+				/** After a tick, only what it changed. */
+				part?: BoxesPart | null;
 				problem?: BoxProblem;
 				theirs?: OtherContents;
 				taken?: boolean;
@@ -452,7 +486,9 @@ export class BoxSync {
 			if (response.status === 422) return { ok: false, problem: answer.problem ?? 'invalid' };
 			if (!response.ok && response.status !== 409) return { ok: false };
 			this.#version += 1;
+			this.answered = Date.now();
 			if (answer.state) this.#show(answer.state);
+			if (answer.part) this.#showPart(answer.part);
 			if (response.ok) return { ok: true };
 			// Without the numbers that are taken, a new one could be taken too.
 			if (answer.taken) return { ok: false, taken: Boolean(answer.state) };
@@ -468,6 +504,12 @@ export class BoxSync {
 		this.rooms = rooms;
 		this.pieces = pieces;
 		this.#keepLost();
+	}
+
+	#showPart({ boxes, rooms, pieces }: BoxesPart) {
+		this.boxes = withRows(this.boxes, boxes);
+		this.rooms = withRows(this.rooms, rooms);
+		this.pieces = withRows(this.pieces, pieces);
 	}
 
 	#keepLost() {
@@ -489,17 +531,18 @@ export class BoxSync {
 		const version = this.#version;
 		try {
 			const response = await fetch(this.#options.url, {
-				headers: { accept: 'application/json' },
+				headers: { accept: 'application/json', 'if-none-match': this.#etag },
 				redirect: 'error',
 				signal: AbortSignal.timeout(TIMEOUT_MS)
 			});
+			// Not modified (304) is not ok either.
 			if (!response.ok) return false;
-			const answer = await response.text();
+			const answer = (await response.json()) as BoxesState;
 			if (version !== this.#version || this.sending) return false;
-			const news = answer !== this.#last;
-			this.#last = answer;
-			this.#show(JSON.parse(answer) as BoxesState);
-			return news;
+			this.#etag = response.headers.get('etag') ?? '';
+			this.answered = Date.now();
+			this.#show(answer);
+			return true;
 		} catch {
 			// No connection.
 			return false;

@@ -440,8 +440,14 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   is `?box=` (id in links, number on labels), which the server's `load` must never
   read, or opening one would need reception. `src/lib/server/label-pdf.ts` draws the
   labels; what is in a box is never on them. `src/lib/viewing/follow.ts` decides how
-  often this page and the inspection ask what the other phone has done. Photos (`moving_box_photo`) share the
+  often this page and the inspection ask what the other phone has done; the boxes' answer has an
+  ETag, and a tick is answered with the changed rows only (`loadChanged()`, `withRows()`). Photos (`moving_box_photo`) share the
   viewing photos' bucket, removal queue and `PhotoQueue` (`scope: 'boxes'`).
+  A page that announces a change itself passes `said` to `UndoSlip.svelte`, or it is read out twice.
+  The page itself is `boxes/BoxesPage.svelte`: `+page.svelte` shows it with the server's data, and
+  `NoPage.svelte` (`src/lib/no-page/`) with the copy kept on this phone (`keepBoxesCopy()`,
+  `boxesCopy()`), the one page that opens without reception. So it takes all it needs as props,
+  never from `page.data`. Change `COPY_VERSION` when the shape of `BoxesCopy` changes.
 - `src/lib/moving-day.ts`: each room's letter and tape, the code on a label, and ticks
   (issues #378, #379, #355), on the boxes' page. The database gives the letters
   (`private.letter_moving_room()`) and keeps the ticks in step
@@ -449,7 +455,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   yet: change both together). Ticks and tape wait in `pending.quick`. `DayView.svelte` is
   `?day=out|in`, which `load` must not read either. `src/lib/scan/` is the scanner, for any
   page: `jsqr` is imported only there, lazily. `src/lib/server/box-papers.ts` draws the door
-  signs and the list on paper.
+  signs and the list on paper. Unpacking (issue #380) is `UnpackView.svelte`, `?unpack` (a box opened from it: `?unpack&box=`, which leads back there): what became of a box is
+  `done_as` (`private.stamp_moving_done()`; `shownDone()` repeats its rules), and
+  `add_boxes_task()` adds the plan's task `boxes` (called by the app, never by a trigger) and
+  `private.follow_moving_boxes()` ticks it.
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the mark on På gång; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.

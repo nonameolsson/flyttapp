@@ -2,9 +2,15 @@ import { roomLabel, startingRooms } from '#lib/inspection.ts';
 import {
 	isEnd,
 	roomNamed,
-	shownTicks,
+	DONE_AS,
+	doneLabel,
+	shownDone,
 	TAPES,
 	tapeLabel,
+	type Done,
+	type DoneAs,
+	type DoneChange,
+	type DoneRow,
 	type MovingPiece,
 	type MovingRoom,
 	type QuickChanges,
@@ -15,7 +21,7 @@ import {
 	type Ticks
 } from '#lib/moving-day.ts';
 import { m } from '#lib/paraglide/messages.js';
-import type { Language } from '#lib/supabase/database.types.ts';
+import type { Language, Listing } from '#lib/supabase/database.types.ts';
 import { textProblem } from '#lib/viewing.ts';
 
 /**
@@ -30,6 +36,7 @@ export const MAX_BOX_PHOTOS = 120;
 export const MAX_BOX_NUMBER = 999;
 export const MAX_BOX_ROOM = 60;
 export const MAX_CONTENTS = 1000;
+export const MAX_DAMAGE = 500;
 
 export const BOX_MARKS = ['fragile', 'heavy', 'open_first'] as const;
 export type BoxMark = (typeof BOX_MARKS)[number];
@@ -41,11 +48,14 @@ export const markLabel: Record<BoxMark, (locale?: Language) => string> = {
 };
 
 export type MovingBox = Record<BoxMark, boolean> &
-	TickRow & {
+	TickRow &
+	DoneRow & {
 		id: string;
 		number: number;
 		room: string | null;
 		contents: string | null;
+		/** What broke on the way. */
+		damage: string | null;
 		updated_by: string | null;
 		updated_at: string;
 	};
@@ -66,6 +76,13 @@ export type BoxesState = {
 	/** The furniture that comes along. */
 	pieces: MovingPiece[];
 };
+
+/** What one tick, tape or decision changed: rows to put in place of those shown. */
+export type BoxesPart = Partial<Pick<BoxesState, 'boxes' | 'rooms' | 'pieces'>>;
+
+/** These rows in place of the ones with their ids. One that is not shown is left to the next read. */
+export const withRows = <T extends { id: string }>(shown: T[], rows: T[] = []): T[] =>
+	shown.map((one) => rows.find(({ id }) => id === one.id) ?? one);
 
 export type BoxProblem = 'invalid' | 'personnummer' | 'full';
 
@@ -125,6 +142,8 @@ type Searchable = Record<BoxMark, boolean> & {
 	number: number;
 	room: string | null;
 	contents: string;
+	damage: string;
+	done: Pick<Done, 'as'> | null;
 };
 
 /** The words of a query; `named` when it began as the app names a box: "låda 4". */
@@ -141,10 +160,18 @@ function searchWords(query: string): { words: string[]; named: boolean } {
 const stem = (word: string) =>
 	/^(\p{L}{4,}?)(?:arna|erna|orna|en|et|ar|er|or|n|t|a|s)$/u.exec(word)?.[1] ?? word;
 
+/** Without the dots and rings of å, ä and ö, and books as one of them: "bok" finds "Böcker". */
+const plain = (text: string) =>
+	text
+		.replace(/[åäáà]/g, 'a')
+		.replace(/[öóò]/g, 'o')
+		.replace(/[éèê]/g, 'e')
+		.replace(/bocker(?:na)?/g, 'bok');
+
 /**
- * The boxes with every word somewhere: in what they hold, the room, a mark or
- * the start of the number; when there are none, with the words' endings left
- * out. A box with exactly the number typed comes first, and "låda 4" is that
+ * The boxes with every word somewhere: in what they hold, the room, a mark,
+ * what became of them, what broke or the start of the number; when there are
+ * none, with the words' endings left out, and then without the dots of å, ä and ö. A box with exactly the number typed comes first, and "låda 4" is that
  * box alone.
  */
 export function searchBoxes<T extends Searchable>(boxes: readonly T[], query: string): T[] {
@@ -156,16 +183,20 @@ export function searchBoxes<T extends Searchable>(boxes: readonly T[], query: st
 	const texts = new Map(
 		boxes.map((box) => {
 			const marks = BOX_MARKS.filter((mark) => box[mark]).map((mark) => markLabel[mark]());
-			const text = [box.contents, box.room ?? '', ...marks].join('\n');
+			const done = box.done ? doneLabel[box.done.as]() : '';
+			const text = [box.contents, box.room ?? '', ...marks, done, box.damage].join('\n');
 			return [box, text.normalize('NFC').toLocaleLowerCase('sv')];
 		})
 	);
-	const having = (wanted: string[]) =>
+	const having = (wanted: string[], read = (text: string) => text) =>
 		boxes.filter((box) =>
-			wanted.every((word) => texts.get(box)!.includes(word) || String(box.number).startsWith(word))
+			wanted.every(
+				(word) => read(texts.get(box)!).includes(word) || String(box.number).startsWith(word)
+			)
 		);
-	const direct = having(words);
-	const found = direct.length > 0 ? direct : having(words.map(stem));
+	let found = having(words);
+	if (found.length === 0) found = having(words.map(stem));
+	if (found.length === 0) found = having(words.map(plain).map(stem), plain);
 	return found.sort((a, b) => Number(b.number === exact) - Number(a.number === exact));
 }
 
@@ -181,8 +212,12 @@ export function matchParts(contents: string, query: string): { text: string; hit
 	if (lower.length !== text.length) return whole;
 	const hit = new Array<boolean>(text.length).fill(false);
 	for (const word of searchWords(query).words) {
-		const term = lower.includes(word) ? word : stem(word);
-		for (let at = lower.indexOf(term); at >= 0; at = lower.indexOf(term, at + term.length))
+		let [where, term] = [lower, lower.includes(word) ? word : stem(word)];
+		// Found without its dots; where that changes the length there is nothing to mark.
+		if (!where.includes(term) && plain(lower).length === lower.length)
+			[where, term] = [plain(lower), plain(word)];
+		if (!where.includes(term)) term = stem(term);
+		for (let at = where.indexOf(term); at >= 0; at = where.indexOf(term, at + term.length))
 			hit.fill(true, at, at + term.length);
 	}
 	const first = hit.indexOf(true);
@@ -207,14 +242,22 @@ export type BoxFields = Partial<Record<BoxMark, boolean>> & {
 	number?: number;
 	room?: string | null;
 	contents?: string | null;
+	damage?: string | null;
 };
 
 /** One change as the page posts it. */
 export type BoxChange =
-	| ({ type: 'box'; id: string; was?: string } & BoxFields)
+	| ({
+			type: 'box';
+			id: string;
+			/** The contents, and the damage, that this member saw when writing. */
+			was?: string;
+			damage_was?: string;
+	  } & BoxFields)
 	| { type: 'remove_box'; id: string }
 	| TickChange
-	| TapeChange;
+	| TapeChange
+	| DoneChange;
 
 export type ParsedBoxChange = { ok: true; change: BoxChange } | { ok: false; problem: BoxProblem };
 
@@ -240,6 +283,15 @@ function parseTick(
 	return { ok: true, change: { type: 'tick', what, id, end, at, ...(was ? { was } : {}) } };
 }
 
+function parseDone(id: string, { as, at, was }: Record<string, unknown>): ParsedBoxChange | null {
+	if ((as !== null && !DONE_AS.includes(as as DoneAs)) || !isTime(at)) return null;
+	if (was !== undefined && !isTime(was)) return null;
+	return {
+		ok: true,
+		change: { type: 'done', id, as: as as DoneAs | null, at, ...(was ? { was } : {}) }
+	};
+}
+
 /** Checks a posted change. Empty text clears a field; the database checks the same. */
 export function parseBoxChange(raw: unknown): ParsedBoxChange {
 	const invalid: ParsedBoxChange = { ok: false, problem: 'invalid' };
@@ -248,6 +300,7 @@ export function parseBoxChange(raw: unknown): ParsedBoxChange {
 	if (typeof id !== 'string' || !UUID.test(id)) return invalid;
 	if (type === 'remove_box') return { ok: true, change: { type, id } };
 	if (type === 'tick') return parseTick(id, { ...rest, was }) ?? invalid;
+	if (type === 'done') return parseDone(id, { ...rest, was }) ?? invalid;
 	if (type === 'tape') {
 		const { tape } = rest;
 		if (tape !== null && !TAPES.includes(tape as Tape)) return invalid;
@@ -276,6 +329,17 @@ export function parseBoxChange(raw: unknown): ParsedBoxChange {
 		if (problem) return { ok: false, problem };
 		change.contents = contents?.trim() || null;
 	}
+	const { damage, damage_was } = rest;
+	if (damage_was !== undefined) {
+		if (typeof damage_was !== 'string') return invalid;
+		change.damage_was = damage_was.trim();
+	}
+	if (damage !== undefined) {
+		if (!isText(damage)) return invalid;
+		const problem = textProblem(damage ?? '', MAX_DAMAGE);
+		if (problem) return { ok: false, problem };
+		change.damage = damage?.trim() || null;
+	}
 	for (const mark of BOX_MARKS) {
 		const value = rest[mark];
 		if (value === undefined) continue;
@@ -295,6 +359,7 @@ export type OtherContents = { contents: string; by: string | null };
 export type PendingBox = BoxFields & {
 	/** The saved contents this member saw when writing theirs. */
 	was?: string;
+	damage_was?: string;
 	remove?: true;
 	problem?: BoxProblem;
 	/** Waits for the member to say what happens to the other's text. */
@@ -355,12 +420,15 @@ export type ShownBox = Record<BoxMark, boolean> & {
 	number: number;
 	room: string | null;
 	contents: string;
+	damage: string;
 	unsaved: boolean;
 	problem: BoxProblem | null;
 	theirs: OtherContents | null;
 	updatedBy: string | null;
 	updatedAt: string | null;
 	ticks: Ticks;
+	/** What became of it in the new home; null while it is closed. */
+	done: Done | null;
 };
 
 export function shownBoxes(rows: readonly MovingBox[], pending: PendingBoxes): ShownBox[] {
@@ -380,6 +448,7 @@ export function shownBoxes(rows: readonly MovingBox[], pending: PendingBoxes): S
 					room: change?.room !== undefined ? change.room : (row?.room ?? null),
 					contents:
 						change?.contents !== undefined ? (change.contents ?? '') : (row?.contents ?? ''),
+					damage: change?.damage !== undefined ? (change.damage ?? '') : (row?.damage ?? ''),
 					fragile: change?.fragile ?? row?.fragile ?? false,
 					heavy: change?.heavy ?? row?.heavy ?? false,
 					open_first: change?.open_first ?? row?.open_first ?? false,
@@ -388,7 +457,7 @@ export function shownBoxes(rows: readonly MovingBox[], pending: PendingBoxes): S
 					theirs: change?.theirs ?? null,
 					updatedBy: row?.updated_by ?? null,
 					updatedAt: row?.updated_at ?? null,
-					ticks: shownTicks(row, pending.quick, 'box', id)
+					...shownDone(row, pending.quick, id)
 				}
 			];
 		})
@@ -427,6 +496,8 @@ export function labelWaits(pending: PendingBoxes, id?: string): boolean {
 
 const KEPT_PREFIX = 'flyttapp:boxes:';
 const OPENED_PREFIX = 'flyttapp:box-labels:';
+const COPY_PREFIX = 'flyttapp:boxes-copy:';
+const END_PREFIX = 'flyttapp:boxes-end:';
 const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 
 type Store = Pick<Storage, 'length' | 'key' | 'getItem' | 'removeItem'>;
@@ -479,11 +550,89 @@ export function hasKeptBoxes(
 	return kept !== null && Object.keys({ ...kept.boxes, ...kept.lost, ...kept.quick }).length > 0;
 }
 
+/**
+ * The page as it was last seen, kept on the phone during the move so that it
+ * opens without reception (spec 7.19). The photos are left out: they are not
+ * here to show.
+ */
+export type BoxesCopy = {
+	listing: Pick<Listing, 'id' | 'title' | 'address' | 'type'>;
+	boxes: BoxesState;
+	moveOn: string | null;
+	roomChoices: { rooms: string[]; fromPlan: boolean };
+	timeZone: string;
+	members: Record<string, string>;
+	userId: string;
+};
+
+/** Changes with the shape of the copy, so that an older one is never shown. */
+const COPY_VERSION = 1;
+
+/** The home whose boxes are at this address. */
+export const boxesAt = (pathname: string): string | null =>
+	/^\/listings\/([^/]+)\/move\/boxes\/?$/.exec(pathname)?.[1] ?? null;
+
+export const boxesCopyKey = (userId: string, listingId: string) =>
+	`${COPY_PREFIX}${userId}:${listingId}`;
+
+export function keepBoxesCopy(copy: BoxesCopy, now: number): string {
+	const { boxes, members, ...rest } = copy;
+	return JSON.stringify({
+		v: COPY_VERSION,
+		at: now,
+		...rest,
+		boxes: { ...boxes, photos: [] },
+		// A member without a name is shown by email, which is not needed here.
+		members: Object.fromEntries(Object.entries(members).filter(([, name]) => !name.includes('@')))
+	});
+}
+
+/** The newest copy on this device, of this home's boxes or of any home's. */
+export function boxesCopy(
+	storage: Pick<Storage, 'length' | 'key' | 'getItem'>,
+	listingId: string | null,
+	now = Date.now()
+): { at: number; copy: BoxesCopy } | null {
+	let newest: { at: number; copy: BoxesCopy } | null = null;
+	for (let i = 0; i < storage.length; i += 1) {
+		const key = storage.key(i);
+		if (!key?.startsWith(COPY_PREFIX) || (listingId && !key.endsWith(`:${listingId}`))) continue;
+		try {
+			const { v, at, ...copy } = JSON.parse(storage.getItem(key) ?? '') as BoxesCopy & {
+				v: number;
+				at: number;
+			};
+			if (v !== COPY_VERSION || !(now - at < KEPT_MS) || (newest && newest.at >= at)) continue;
+			newest = { at, copy };
+		} catch {
+			// Cut short or changed by hand: as if there were none.
+		}
+	}
+	return newest;
+}
+
+/** Copies older than they may be shown, removed as the app is opened. */
+export function dropOldBoxesCopies(storage: Store, now = Date.now()): void {
+	const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
+	for (const key of keys) {
+		if (!key?.startsWith(COPY_PREFIX)) continue;
+		const at = Number(/"at":(\d+)/.exec(storage.getItem(key) ?? '')?.[1]);
+		if (!(now - at < KEPT_MS)) storage.removeItem(key);
+	}
+}
+
+/** Which home this phone was last ticking for. */
+export const boxesEndKey = (userId: string, listingId: string) =>
+	`${END_PREFIX}${userId}:${listingId}`;
+
 /** Removes what is kept on this device: what is too old, or everything when a member signs out. */
 export function dropKeptBoxes(storage: Store, which: 'old' | 'all', now = Date.now()): void {
 	const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
 	for (const key of keys) {
-		if (which === 'all' && key?.startsWith(OPENED_PREFIX)) storage.removeItem(key);
+		if (which === 'all' && (key?.startsWith(OPENED_PREFIX) || key?.startsWith(END_PREFIX)))
+			storage.removeItem(key);
+		// Whoever comes to the sign-in page may be someone else, and nothing is lost with it.
+		if (key?.startsWith(COPY_PREFIX)) storage.removeItem(key);
 		if (!key?.startsWith(KEPT_PREFIX)) continue;
 		if (which === 'all' || !parseKeptBoxes(storage.getItem(key), now)) storage.removeItem(key);
 	}
@@ -503,6 +652,8 @@ export type BoxLabel = {
 	tape: string | null;
 	marks: string[];
 	url: string;
+	/** Printed before the box is made: the marks are there to tick with a pen. */
+	ahead?: boolean;
 };
 
 /** Each label this many times: a stacked box hides one of its sides. */
@@ -578,7 +729,7 @@ export function numbersAhead(
 /** Labels with space to write the room by hand. */
 export function blankLabels(
 	numbers: readonly number[],
-	{ page, copies }: { page: string; copies: number }
+	{ page, copies, locale }: { page: string; copies: number; locale: Language }
 ): BoxLabel[] {
 	return copied(
 		numbers.map((number) => ({
@@ -586,8 +737,9 @@ export function blankLabels(
 			room: null,
 			letter: null,
 			tape: null,
-			marks: [],
-			url: labelUrl(page, number)
+			marks: BOX_MARKS.map((mark) => markLabel[mark](locale)),
+			url: labelUrl(page, number),
+			ahead: true
 		})),
 		copies
 	);

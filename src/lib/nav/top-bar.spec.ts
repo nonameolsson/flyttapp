@@ -33,6 +33,9 @@ describe('topBar', () => {
 			topBar('/(app)/listings/[id]/move/boxes', { listing, box })?.back?.href;
 		expect(back(true)).toBe('/listings/a/move/boxes');
 		expect(back(false)).toBe('/listings/a/move');
+		expect(
+			topBar('/(app)/listings/[id]/move/boxes', { listing, box: true, unpacking: true })?.back?.href
+		).toBe('/listings/a/move/boxes?unpack');
 	});
 
 	it('leads a home back to På gång when it belongs there', () => {

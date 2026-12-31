@@ -36,6 +36,7 @@ export const MOVE_TASK_KINDS = [
 	'photos',
 	'registration',
 	'keys',
+	'boxes',
 	'custom'
 ] as const satisfies readonly MoveTaskKind[];
 
@@ -54,7 +55,9 @@ const DAYS_FROM_MOVE_IN = {
 	furnishing: -7,
 	photos: 0,
 	// Skatteverket: at the latest one week after the move.
-	registration: 7
+	registration: 7,
+	// The database adds it with the first box in the new home.
+	boxes: 30
 } as const satisfies Partial<Record<MoveTaskKind, number>>;
 
 /** The usual notice period of a rental without an end date, in months. */
@@ -205,7 +208,7 @@ export function initialTasks(
 	{ furnishing = false }: { furnishing?: boolean } = {}
 ): NewMoveTask[] {
 	return MOVE_TASK_KINDS.flatMap((kind): NewMoveTask[] => {
-		if (kind === 'custom' || (kind === 'furnishing' && !furnishing)) return [];
+		if (kind === 'custom' || kind === 'boxes' || (kind === 'furnishing' && !furnishing)) return [];
 		if (kind === 'contract')
 			return [{ kind, due_on: contractOn, assignee_id: null, home_of: null, notice_months: null }];
 		const about: OldHome[] | [{ home_of: null; notice_months: null }] =
@@ -394,7 +397,8 @@ export function planState(
 		total: tasks.length,
 		late: dated.filter((task) => groupOf(task, moveIn, today) === 'late').length,
 		next: next ? { id: next.id, due_on: next.due_on } : null,
-		over: (tasks.length > 0 && open.length === 0) || settled,
+		// The last boxes can take a month, and say nothing about the search.
+		over: (tasks.length > 0 && open.every((task) => task.kind === 'boxes')) || settled,
 		// The old lease can run on for months: a plan stays while something is
 		// ahead, but one that was left half ticked does not stay for ever.
 		active:
@@ -416,7 +420,8 @@ const titles: Record<Exclude<MoveTaskKind, 'custom'>, typeof m.move_task_notice>
 	cleaning: m.move_task_cleaning,
 	photos: m.move_task_photos,
 	registration: m.move_task_registration,
-	keys: m.move_task_keys
+	keys: m.move_task_keys,
+	boxes: m.move_task_boxes
 };
 
 const mine: Partial<Record<MoveTaskKind, typeof m.move_task_notice_mine>> = {
@@ -637,10 +642,14 @@ export function moveReminderNotices(
 		return {
 			title: titleOf(task),
 			body:
-				task.kind === 'notice'
-					? m.move_reminder_notice_body({ date }, locale)
-					: m.move_reminder_body({ date }, locale),
-			url: movePlanPath(task.listing_id),
+				task.kind === 'boxes'
+					? task.boxes_left === 1
+						? m.move_reminder_boxes_body_one({}, locale)
+						: m.move_reminder_boxes_body({ count: task.boxes_left ?? 0 }, locale)
+					: task.kind === 'notice'
+						? m.move_reminder_notice_body({ date }, locale)
+						: m.move_reminder_body({ date }, locale),
+			url: movePlanPath(task.listing_id) + (task.kind === 'boxes' ? '/boxes?unpack' : ''),
 			tag: `move-${task.id}`,
 			kind: 'move',
 			listingId: null

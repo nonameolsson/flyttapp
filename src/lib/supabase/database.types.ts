@@ -1696,6 +1696,11 @@ export type Database = {
 					out_by: string | null;
 					in_at: string | null;
 					in_by: string | null;
+					/** What became of it in the new home; null while it is closed. */
+					done_as: 'unpacked' | 'stored' | 'given' | null;
+					done_at: string | null;
+					done_by: string | null;
+					damage: string | null;
 				};
 				Insert: {
 					id: string;
@@ -1715,6 +1720,9 @@ export type Database = {
 					open_first?: boolean;
 					out_at?: string | null;
 					in_at?: string | null;
+					done_as?: 'unpacked' | 'stored' | 'given' | null;
+					done_at?: string | null;
+					damage?: string | null;
 				};
 				Relationships: [
 					{
@@ -2340,6 +2348,8 @@ export type Database = {
 				Args: { p_listing: string; p_move_in_on: string; p_tasks: NewMoveTask[] };
 				Returns: string;
 			};
+			/** Adds the plan's task for the last boxes, once, when a box has come. */
+			add_boxes_task: { Args: { p_plan: string }; Returns: undefined };
 			/** Changes the move-in date and the dates of open tasks nobody changed by hand. */
 			reschedule_move_plan: {
 				Args: {
@@ -3015,6 +3025,7 @@ export type MoveTaskKind =
 	| 'photos'
 	| 'registration'
 	| 'keys'
+	| 'boxes'
 	| 'custom';
 
 export type MovePlanRow = {
@@ -3076,6 +3087,8 @@ export type PendingMoveReminderRecipient = {
 		home_name: string | null;
 		/** The home of the plan, which its page belongs to. */
 		listing_id: string;
+		/** For the task about the last boxes: how many are still closed. */
+		boxes_left?: number;
 		/** Every reminder for this date that has come and was not sent, largest first. */
 		lead_days: number[];
 	})[];

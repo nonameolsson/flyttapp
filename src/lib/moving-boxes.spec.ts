@@ -2,11 +2,17 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { setLocale } from '#lib/paraglide/runtime.js';
 import {
 	blankLabels,
+	boxesAt,
+	boxesCopy,
+	boxesCopyKey,
+	boxesEndKey,
 	boxLabels,
 	copiesWanted,
 	dropKeptBoxes,
+	dropOldBoxesCopies,
 	hasKeptBoxes,
 	keepBoxes,
+	keepBoxesCopy,
 	keptBoxesKey,
 	labelsWanted,
 	labelWaits,
@@ -24,8 +30,10 @@ import {
 	searchBoxes,
 	shownBoxes,
 	withRooms,
+	type BoxesCopy,
 	type MovingBox,
-	type PendingBoxes
+	type PendingBoxes,
+	withRows
 } from './moving-boxes.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -44,10 +52,27 @@ const box = (number: number, more: Partial<MovingBox> = {}): MovingBox => ({
 	out_by: null,
 	in_at: null,
 	in_by: null,
+	done_as: null,
+	done_at: null,
+	done_by: null,
+	damage: null,
 	...more
 });
 
+const AT = '2027-03-01T10:00:00Z';
 const shown = (rows: MovingBox[]) => shownBoxes(rows, noPendingBoxes());
+
+function storage(entries: Record<string, string>) {
+	const map = new Map(Object.entries(entries));
+	return {
+		get length() {
+			return map.size;
+		},
+		key: (i: number) => [...map.keys()][i] ?? null,
+		getItem: (key: string) => map.get(key) ?? null,
+		removeItem: (key: string) => void map.delete(key)
+	};
+}
 
 beforeEach(() => {
 	void setLocale('sv', { reload: false });
@@ -120,6 +145,20 @@ describe('searchBoxes', () => {
 	it('looks past a word’s ending when nothing has it', () => {
 		expect(numbers('vattenkokaren')).toEqual([12]);
 		expect(numbers('ömtåligt')).toEqual([2]);
+	});
+
+	it('finds books by one, without dots, and what became of a box', () => {
+		const more = shown([
+			box(3, { contents: 'Kokböcker' }),
+			box(4, { damage: 'Glaset sprack', done_as: 'unpacked', done_at: AT, in_at: AT, out_at: AT })
+		]);
+		const found = (query: string) => searchBoxes(more, query).map((one) => one.number);
+		expect(found('bok')).toEqual([3]);
+		expect(found('kokbocker')).toEqual([3]);
+		expect(found('uppackad')).toEqual([4]);
+		expect(found('glaset')).toEqual([4]);
+		expect(numbers('parmar')).toEqual([1]);
+		expect(matchParts('Pärmar', 'parmar')).toEqual([{ text: 'Pärmar', hit: true }]);
 	});
 
 	it('shows all without a query', () => {
@@ -236,18 +275,6 @@ describe('what is kept on the device', () => {
 		quick: {}
 	};
 
-	function storage(entries: Record<string, string>) {
-		const map = new Map(Object.entries(entries));
-		return {
-			get length() {
-				return map.size;
-			},
-			key: (i: number) => [...map.keys()][i] ?? null,
-			getItem: (key: string) => map.get(key) ?? null,
-			removeItem: (key: string) => void map.delete(key)
-		};
-	}
-
 	it('comes back until it is a month old', () => {
 		const kept = keepBoxes(pending, now);
 		expect(parseKeptBoxes(kept, now + 1000)).toEqual(pending);
@@ -272,6 +299,61 @@ describe('what is kept on the device', () => {
 		expect(store.length).toBe(3);
 		dropKeptBoxes(store, 'all', now);
 		expect(store.length).toBe(1);
+	});
+});
+
+describe('the copy on the phone', () => {
+	const now = 1_800_000_000_000;
+	const DAY = 24 * 60 * 60 * 1000;
+	const copy = {
+		listing: { id: 'home', title: 'Trea', address: null, type: null },
+		boxes: {
+			boxes: [box(1)],
+			rooms: [],
+			pieces: [],
+			photos: [{ id: 'p', box_id: id(1), taken_at: AT, uploaded_by: null }]
+		},
+		moveOn: null,
+		roomChoices: { rooms: ['Kök'], fromPlan: false },
+		timeZone: 'Europe/Stockholm',
+		members: { a: 'Alex', b: 'b@example.com' },
+		userId: 'a'
+	} as unknown as BoxesCopy;
+	const key = boxesCopyKey('a', 'home');
+
+	it('comes back without photos and email addresses', () => {
+		const store = storage({ [key]: keepBoxesCopy(copy, now) });
+		const kept = boxesCopy(store, 'home', now + DAY);
+		expect(kept?.at).toBe(now);
+		expect(kept?.copy.boxes.boxes).toEqual([box(1)]);
+		expect(kept?.copy.boxes.photos).toEqual([]);
+		expect(kept?.copy.members).toEqual({ a: 'Alex' });
+		expect(boxesCopy(store, null, now)?.copy.listing.id).toBe('home');
+		expect(boxesCopy(store, 'other', now)).toBeNull();
+	});
+
+	it('is not shown when it is too old or broken', () => {
+		const text = keepBoxesCopy(copy, now);
+		expect(boxesCopy(storage({ [key]: text }), 'home', now + 31 * DAY)).toBeNull();
+		expect(boxesCopy(storage({ [key]: text.slice(0, 40) }), 'home', now)).toBeNull();
+		const store = storage({ [key]: text });
+		dropOldBoxesCopies(store, now + DAY);
+		expect(store.length).toBe(1);
+		dropOldBoxesCopies(store, now + 31 * DAY);
+		expect(store.length).toBe(0);
+	});
+
+	it('goes at the sign-in page, and which home was ticked for at sign-out', () => {
+		const store = storage({ [key]: keepBoxesCopy(copy, now), [boxesEndKey('a', 'home')]: 'in' });
+		dropKeptBoxes(store, 'old', now);
+		expect(store.length).toBe(1);
+		dropKeptBoxes(store, 'all', now);
+		expect(store.length).toBe(0);
+	});
+
+	it('is known by the address', () => {
+		expect(boxesAt('/listings/home/move/boxes')).toBe('home');
+		expect(boxesAt('/listings/home/move')).toBeNull();
 	});
 });
 
@@ -338,7 +420,9 @@ describe('labels', () => {
 		expect(copiesWanted(new URLSearchParams(''))).toBe(2);
 		expect(copiesWanted(new URLSearchParams('copies=1'))).toBe(1);
 		const page = 'https://flyttapp.example/boxes';
-		const numbers = blankLabels([4, 5], { page, copies: 2 }).map((label) => label.number);
+		const numbers = blankLabels([4, 5], { page, copies: 2, locale: 'sv' }).map(
+			(label) => label.number
+		);
 		expect(numbers).toEqual([4, 4, 5, 5]);
 	});
 
@@ -416,5 +500,50 @@ describe('matchParts', () => {
 	it('starts just before a match that is far in', () => {
 		const long = `${'Tallrikar och skålar i papper '.repeat(5)}vattenkokare och muggar`;
 		expect(marked(long, 'vattenkokare')).toMatch(/^… .{5,30}\[vattenkokare\] och muggar$/);
+	});
+});
+
+describe('what became of a box', () => {
+	const id = '00000000-0000-4000-8000-000000000001';
+	const at = '2027-03-02T10:00:00.000Z';
+
+	it('is posted as one of the three, or opened again', () => {
+		expect(parseBoxChange({ type: 'done', id, as: 'stored', at })).toEqual({
+			ok: true,
+			change: { type: 'done', id, as: 'stored', at }
+		});
+		expect(parseBoxChange({ type: 'done', id, as: null, at, was: at }).ok).toBe(true);
+		expect(parseBoxChange({ type: 'done', id, as: 'lost', at }).ok).toBe(false);
+		expect(parseBoxChange({ type: 'done', id, as: 'stored' }).ok).toBe(false);
+	});
+
+	it('has a note about what broke, without a personal identity number', () => {
+		expect(parseBoxChange({ type: 'box', id, damage: ' Två glas ', damage_was: '' })).toEqual({
+			ok: true,
+			change: { type: 'box', id, damage: 'Två glas', damage_was: '' }
+		});
+		expect(parseBoxChange({ type: 'box', id, damage: '19900101-1239' })).toEqual({
+			ok: false,
+			problem: 'personnummer'
+		});
+	});
+});
+
+describe('withRows', () => {
+	it('puts changed rows in place, and leaves the others and the order', () => {
+		const shown = [
+			{ id: 'a', n: 1 },
+			{ id: 'b', n: 2 }
+		];
+		expect(
+			withRows(shown, [
+				{ id: 'b', n: 3 },
+				{ id: 'c', n: 4 }
+			])
+		).toEqual([
+			{ id: 'a', n: 1 },
+			{ id: 'b', n: 3 }
+		]);
+		expect(withRows(shown)).toEqual(shown);
 	});
 });

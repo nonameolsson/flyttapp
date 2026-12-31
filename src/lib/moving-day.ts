@@ -121,11 +121,38 @@ export type TickChange = {
 
 export type TapeChange = { type: 'tape'; id: string; tape: Tape | null };
 
-/** Small changes that wait to be sent, by what they are about: a later one replaces it. */
-export type QuickChanges = Record<string, TickChange | TapeChange>;
+/** What becomes of a box in the new home (issue #380). */
+export const DONE_AS = ['unpacked', 'stored', 'given'] as const;
+export type DoneAs = (typeof DONE_AS)[number];
 
-export const quickKey = (change: TickChange | TapeChange) =>
-	change.type === 'tape' ? `tape:${change.id}` : `tick:${change.what}:${change.id}:${change.end}`;
+export const doneLabel: Record<DoneAs, (locale?: Language) => string> = {
+	unpacked: (locale) => m.boxes_done_unpacked({}, { locale }),
+	stored: (locale) => m.boxes_done_stored({}, { locale }),
+	given: (locale) => m.boxes_done_given({}, { locale })
+};
+
+export type DoneRow = { done_as: DoneAs | null; done_at: string | null; done_by: string | null };
+
+export type DoneChange = {
+	type: 'done';
+	/** The box. */
+	id: string;
+	/** Null opens it again. */
+	as: DoneAs | null;
+	at: string;
+	/** Opening again: when what the member saw was done, so that a later one stays. */
+	was?: string;
+};
+
+export type QuickChange = TickChange | TapeChange | DoneChange;
+
+/** Small changes that wait to be sent, by what they are about: a later one replaces it. */
+export type QuickChanges = Record<string, QuickChange>;
+
+export const quickKey = (change: QuickChange) =>
+	change.type === 'tick'
+		? `tick:${change.what}:${change.id}:${change.end}`
+		: `${change.type}:${change.id}`;
 
 export type Tick = { at: string; by: string | null; waiting: boolean };
 export type Ticks = Record<End, Tick | null>;
@@ -158,6 +185,104 @@ export function shownTicks(
 		ticks.in = null;
 	}
 	return ticks;
+}
+
+export type Done = Tick & { as: DoneAs };
+
+/**
+ * A box's ticks and what became of it, with this phone's unsent changes over the
+ * saved ones, by the rules of the database's `stamp_moving_done()`.
+ */
+export function shownDone(
+	row: (TickRow & DoneRow) | undefined,
+	quick: QuickChanges,
+	id: string
+): { ticks: Ticks; done: Done | null } {
+	const ticks = shownTicks(row, quick, 'box', id);
+	const saved: Done | null =
+		row?.done_as && row.done_at
+			? { as: row.done_as, at: row.done_at, by: row.done_by, waiting: false }
+			: null;
+	const change = quick[`done:${id}`];
+	// Taken back at either door: it is not here to be unpacked.
+	let done = ticks.in ? saved : null;
+	if (change?.type !== 'done') return { ticks, done };
+	const newerSaved = (than: string) => done && Date.parse(done.at) > Date.parse(than);
+	if (change.as) {
+		if (!newerSaved(change.at)) done = { as: change.as, at: change.at, by: null, waiting: true };
+		ticks.in ??= { at: change.at, by: null, waiting: true };
+		ticks.out ??= ticks.in;
+	} else if (!(change.was && newerSaved(change.was))) {
+		// Done was the only word that it had come.
+		if (done && ticks.in?.at === done.at) {
+			if (ticks.out?.at === ticks.in.at) ticks.out = null;
+			ticks.in = null;
+		}
+		done = null;
+	}
+	return { ticks, done };
+}
+
+// ---------------------------------------------------------------------------
+// Unpacking
+// ---------------------------------------------------------------------------
+
+/** Where the household sleeps, washes and eats comes first (spec 7.19). */
+const ROOM_ORDER = [/sovrum|bedroom/, /bad|dusch|toalett|\bwc\b|bath|shower|toilet/, /kök|kitchen/];
+const STORAGE = /förråd|källare|vind|garage|storage|basement|attic/;
+
+function roomRank(room: string | null): number {
+	if (!room) return ROOM_ORDER.length + 1;
+	const name = room.toLocaleLowerCase('sv');
+	if (STORAGE.test(name)) return ROOM_ORDER.length + 2;
+	const at = ROOM_ORDER.findIndex((words) => words.test(name));
+	return at < 0 ? ROOM_ORDER.length : at;
+}
+
+export type UnpackGroup<T> = {
+	/** `first` for the boxes to open first; the rest are by room. */
+	first: boolean;
+	room: string | null;
+	boxes: T[];
+	/** Boxes for this room among those to open first, still closed. */
+	alsoFirst: number;
+};
+
+/** The boxes in the order to unpack them: those to open first, then room by room. */
+export function unpackGroups<
+	T extends { number: number | null; room: string | null; first: boolean; done: Done | null }
+>(boxes: readonly T[]): UnpackGroup<T>[] {
+	const first = boxes.filter((box) => box.first);
+	const rooms = new Map<string, UnpackGroup<T>>();
+	for (const box of boxes) {
+		const key = box.room?.trim().toLocaleLowerCase('sv') ?? '';
+		const group = rooms.get(key) ?? { first: false, room: box.room, boxes: [], alsoFirst: 0 };
+		rooms.set(key, group);
+		if (!box.first) group.boxes.push(box);
+		else if (!box.done) group.alsoFirst += 1;
+	}
+	const byRoom = [...rooms.values()]
+		.filter((group) => group.boxes.length > 0)
+		.sort(
+			(a, b) =>
+				roomRank(a.room) - roomRank(b.room) ||
+				(a.room ?? '').localeCompare(b.room ?? '', 'sv', { numeric: true })
+		);
+	return first.length > 0
+		? [{ first: true, room: null, boxes: first, alsoFirst: 0 }, ...byRoom]
+		: byRoom;
+}
+
+/** Unpacking is offered from the day of the move, or once a box is in the new home. */
+export function unpackOffered(
+	moveOn: string | null,
+	today: string,
+	boxes: readonly { ticks: Ticks }[]
+): boolean {
+	return (
+		boxes.length > 0 &&
+		(boxes.some(({ ticks }) => ticks.in) || (moveOn !== null && moveOn <= today))
+	);
 }
 
 /** Whether there is a tick later than the one the member took back. */

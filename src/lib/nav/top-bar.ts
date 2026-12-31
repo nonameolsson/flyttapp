@@ -54,6 +54,8 @@ export type TopBarData = {
 	homes?: { id: string }[];
 	/** The address opens one moving box in the page. */
 	box?: boolean;
+	/** That box was opened from the unpacking. */
+	unpacking?: boolean;
 	/** The tab the page belongs to: a home leads back to the one it was opened from. */
 	tab?: Tab | null;
 	/** Homes are being picked on På gång, as its address says. */
@@ -158,13 +160,13 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 			label: m.move_title()
 		}
 	}),
-	'/(app)/listings/[id]/move/boxes': ({ listing, box }) => ({
+	'/(app)/listings/[id]/move/boxes': ({ listing, box, unpacking }) => ({
 		title: m.boxes_title(),
 		back:
 			listing && box
 				? {
-						href: resolve('/(app)/listings/[id]/move/boxes', { id: listing.id }),
-						label: m.boxes_all(),
+						href: `${resolve('/(app)/listings/[id]/move/boxes', { id: listing.id })}${unpacking ? '?unpack' : ''}`,
+						label: unpacking ? m.boxes_unpack_back() : m.boxes_all(),
 						within: true
 					}
 				: {
