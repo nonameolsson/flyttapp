@@ -13,6 +13,10 @@ export type Furniture = {
 	name: string;
 	width_cm: number;
 	depth_cm: number;
+	/** Null until a member has written it; then guessed from the name (`heightOf()`). */
+	height_cm?: number | null;
+	/** Taken apart when it is moved, such as a bed frame. */
+	in_parts?: boolean;
 	/** False for a piece that will not come along to the new home. */
 	coming?: boolean;
 };
@@ -27,6 +31,9 @@ export type PlanScale = {
 	by: number;
 	length_cm: number;
 };
+
+/** What the household has said about a door; its place is exactly the one AI read. */
+export type PlanDoor = Point & { width_cm: number | null; is_front: boolean };
 
 /** The middle of a piece, and its turn in degrees clockwise. */
 export type Place = Point & { turn: number };
@@ -44,6 +51,8 @@ export const MAX_FURNITURE_NAME = 40;
 /** How many alike can be added at once, such as chairs. */
 export const MAX_ALIKE = 12;
 export const FURNITURE_CM = { min: 10, max: 600 };
+export const HEIGHT_CM = { min: 1, max: 300 };
+export const DOOR_CM = { min: 40, max: 300 };
 export const LINE_CM = { min: 10, max: 5000 };
 /** A line shorter than this share of the drawing's width gives too rough a scale. */
 export const MIN_LINE = 0.03;
@@ -62,7 +71,9 @@ export function lengthInCm(raw: string, unit: 'cm' | 'm'): number | null {
 const within = (cm: number | null, { min, max }: { min: number; max: number }): cm is number =>
 	cm !== null && cm >= min && cm <= max;
 
-export type FurnitureErrors = Partial<Record<'name' | 'width' | 'depth' | 'count', true>>;
+export type FurnitureErrors = Partial<
+	Record<'name' | 'width' | 'depth' | 'height' | 'count', true>
+>;
 
 export function parseFurnitureForm(
 	form: FormData
@@ -70,14 +81,56 @@ export function parseFurnitureForm(
 	const name = formText(form, 'name');
 	const width = lengthInCm(formText(form, 'width'), 'cm');
 	const depth = lengthInCm(formText(form, 'depth'), 'cm');
+	const height = parseHeight(formText(form, 'height'));
 	const errors: FurnitureErrors = {};
 	if (!name || name.length > MAX_FURNITURE_NAME) errors.name = true;
 	if (!within(width, FURNITURE_CM)) errors.width = true;
 	if (!within(depth, FURNITURE_CM)) errors.depth = true;
-	if (errors.name || !within(width, FURNITURE_CM) || !within(depth, FURNITURE_CM)) {
+	if (height === undefined) errors.height = true;
+	if (
+		errors.name ||
+		height === undefined ||
+		!within(width, FURNITURE_CM) ||
+		!within(depth, FURNITURE_CM)
+	) {
 		return { ok: false, errors };
 	}
-	return { ok: true, value: { name, width_cm: width, depth_cm: depth } };
+	return {
+		ok: true,
+		value: {
+			name,
+			width_cm: width,
+			depth_cm: depth,
+			height_cm: height,
+			in_parts: form.get('in_parts') !== null
+		}
+	};
+}
+
+/** A door is known by where AI saw it. */
+export const doorKey = ({ x, y }: Point) => `${x} ${y}`;
+
+/** A door's width as typed; empty takes it back. Undefined when it is no door's width. */
+export function parseDoorWidth(raw: string): number | null | undefined {
+	if (raw.trim() === '') return null;
+	const cm = lengthInCm(raw, 'cm');
+	return within(cm, DOOR_CM) ? cm : undefined;
+}
+
+/** A piece's height as typed; empty takes it back. Undefined when it is no height. */
+export function parseHeight(raw: string): number | null | undefined {
+	if (raw.trim() === '') return null;
+	const cm = lengthInCm(raw, 'cm');
+	return within(cm, HEIGHT_CM) ? cm : undefined;
+}
+
+/** Which door a form is about, or null. */
+export function parseDoorPlace(form: FormData): Point | null {
+	const [x, y] = ['x', 'y'].map((name) => {
+		const text = formText(form, name);
+		return text === '' ? NaN : Number(text);
+	});
+	return isShare(x) && isShare(y) ? { x, y } : null;
 }
 
 /** How many alike to add; 1 when the field is left empty, null when it is not a number of them. */

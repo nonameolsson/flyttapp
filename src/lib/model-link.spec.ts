@@ -109,6 +109,20 @@ describe('sharedHome', () => {
 		]);
 	});
 
+	it('uses the household’s own height of a piece and width of a door', () => {
+		const own = sharedHome(
+			{
+				...model,
+				doors: [{ ...model.doors[0], width_cm: 90 }],
+				furniture: [{ ...model.furniture[0], height_cm: 110 }]
+			},
+			1.25,
+			'sv'
+		);
+		expect(own?.pieces[0].piece.height_cm).toBe(110);
+		expect(own?.home).not.toEqual(sharedHome(model, 1.25, 'sv')?.home);
+	});
+
 	it('lets the household’s corrections count before what AI read', () => {
 		const shown = sharedHome(model, 1.25, 'sv');
 		expect(shown?.looks.map(({ floor }) => floor?.colour)).toEqual(['#111111', '#333333']);
