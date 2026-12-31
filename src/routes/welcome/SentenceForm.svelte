@@ -45,6 +45,16 @@
 		rentField.focus();
 	}
 
+	/**
+	 * Pressing the button does not leave the rent field first: the question about
+	 * a wrong rent would move the button away before it is let go.
+	 */
+	function onmousedown(event: MouseEvent) {
+		if (event.target instanceof Element && event.target.closest('button[type=submit]')) {
+			event.preventDefault();
+		}
+	}
+
 	/** A wrong rent is asked about before anything is sent. */
 	function onsubmit(event: SubmitEvent) {
 		sentence.place = place;
@@ -55,7 +65,13 @@
 	}
 </script>
 
-<form method="POST" action="?/start" {onsubmit} onfocusin={() => (sentence.place = place)}>
+<form
+	method="POST"
+	action="?/start"
+	{onsubmit}
+	{onmousedown}
+	onfocusin={() => (sentence.place = place)}
+>
 	<input type="hidden" name="town_id" value={sentence.townId ?? ''} />
 	{#each weightFields(sentence.weights) as [name, value] (name)}
 		<input type="hidden" {name} {value} />

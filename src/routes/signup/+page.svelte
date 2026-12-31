@@ -53,6 +53,9 @@
 					</li>
 					{#if !isEven(data.wishes.weights)}<li>{m.signup_search_weights()}</li>{/if}
 				</ul>
+				{#if data.wishes.town && data.wishes.townId === null}
+					<p class="muted small">{m.signup_town_later()}</p>
+				{/if}
 				<a href={resolve('/welcome')}>{m.signup_search_change()}</a>
 			</div>
 		{/if}

@@ -256,7 +256,9 @@
 				</p>
 				<p class="reasons beside">{@render why()}</p>
 				<!-- On a phone the card follows the sliders, so it says why in one line. -->
-				<p class="reasons brief" aria-hidden="true">{@render up()}</p>
+				<p class="reasons brief" aria-hidden="true">
+					{#if noWeight}{m.welcome_why_even_brief()}{:else}{@render up()}{/if}
+				</p>
 				<p class="order-label">{m.welcome_why_order()}</p>
 				<ol start="2">
 					{#each ranked.slice(1) as { home, result } (home.id)}
@@ -384,6 +386,7 @@
 		<div class="wrap">
 			<h2 id="end-title" class="visually-hidden">{m.welcome_end_title()}</h2>
 			<SentenceForm {sentence} place="end">
+				<p class="town-sources live" aria-live="polite">{@render townSources()}</p>
 				<p>{m.welcome_end_text()}</p>
 				<button type="submit">{m.welcome_start()}</button>
 			</SentenceForm>
@@ -988,8 +991,10 @@
 		border-top: 6px solid var(--color-rule);
 	}
 
-	.end p {
-		margin-top: 1.5rem;
+	.end .town-sources {
+		min-height: 2lh;
+		margin-block: 1.5rem 0.4rem;
+		font-weight: 500;
 	}
 
 	.end button {
