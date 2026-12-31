@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-31 — Added — Dela hemmet i 3D
+
+Skicka en länk så att familj och vänner kan gå runt i hemmet i 3D, utan konto.
+
+Välj "Dela 3D-vyn" när ni ser hemmet i 3D. Skriv gärna en hälsning, så att mottagaren vet vem länken är från. Ni ser först vad mottagaren får se: rummen, färgerna och era möbler, med namn och ungefärliga mått. Adress, hyra, anteckningar och foton visas aldrig. Länken visar hemmet som det är just nu, slutar gälla efter så många dagar som ni väljer och kan återkallas när som helst.
+
+Spec: 7.21. Page: /.
+
 ## 2026-12-31 — Added — Se i listan om möblerna ser ut att få plats
 
 Bostäder med planlösning visar nu en uppskattning av om era möbler får plats, innan ni bokar en visning.
