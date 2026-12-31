@@ -49,6 +49,7 @@
 		model,
 		still = false,
 		slim = false,
+		stays = false,
 		near = null,
 		more = false,
 		way = null,
@@ -94,6 +95,8 @@
 		still?: boolean;
 		/** What is beside the picture is worked on, so on a phone it is lower and stays in view. */
 		slim?: boolean;
+		/** The home in 3D stays in view on a phone, at its usual height, while what is under it goes by. */
+		stays?: boolean;
 		/** The room that is worked on: on a phone the drawing shows it as large as it can. */
 		near?: Room | null;
 		/** The arrows that move the chosen piece, shown when they are asked for. */
@@ -109,8 +112,8 @@
 		question?: Snippet;
 		/** Its answer, before what moves things. */
 		answer?: Snippet;
-		/** The chosen piece, right under the picture: what is said of where it stands goes in it. */
-		turns?: Snippet<[where: string]>;
+		/** The chosen piece, right under the picture: where it stands, and the arrows, go in it. */
+		turns?: Snippet<[where: string, arrows: Snippet]>;
 		/** Under the drawing, or beside it on a wide screen, after the buttons that move things. */
 		tools: Snippet;
 		onroom?: (index: number, room: Room) => void;
@@ -126,6 +129,8 @@
 	let frame = $state<HTMLElement>();
 	let retryButton = $state<HTMLButtonElement>();
 	let attempt = $state(0);
+	/** The picture is here; its shape can be known before that. */
+	let loaded = $state(false);
 
 	/** One centimetre in reality, in pixels on the screen. */
 	const px = $derived(drawingCm ? boardPx / drawingCm : 0);
@@ -139,6 +144,7 @@
 	/** Reads the drawing's shape, also when it had loaded before the page woke up. */
 	function shape(photo: HTMLImageElement) {
 		const read = () => {
+			loaded = true;
 			if (photo.naturalWidth > 0) ratio = photo.naturalWidth / photo.naturalHeight;
 			if (retried) focusAfter(() => frame);
 			retried = false;
@@ -160,6 +166,7 @@
 	}
 	function missing() {
 		failed = true;
+		loaded = false;
 		ratio = null;
 		if (retried) focusAfter(() => retryButton);
 		retried = false;
@@ -592,7 +599,9 @@
 		if (!moveBox || !view) return;
 		moveBox.querySelector('button')?.focus({ preventScroll: true });
 		const { top } = view.getBoundingClientRect();
-		if (top < 0 || moveBox.getBoundingClientRect().bottom > innerHeight - 80) {
+		// What ends it stands under them.
+		const last = moveBox.nextElementSibling ?? moveBox;
+		if (top < 0 || last.getBoundingClientRect().bottom > innerHeight - 80) {
 			view.scrollIntoView({ block: 'start' });
 		}
 	}
@@ -667,7 +676,13 @@
 				y1: area.y1 * high,
 				y2: area.y2 * high
 			};
-			return { key: `room-${i}`, w, h, spots: inside(box, w, h), must: isMeasured(i) };
+			return {
+				key: `room-${i}`,
+				w,
+				h,
+				spots: inside(box, w, h, nameWidth(area.name, false)),
+				must: isMeasured(i)
+			};
 		});
 		// Of a room that fills the picture, what is far outside it is not seen.
 		const out = 24;
@@ -728,7 +743,7 @@
 {#snippet mover()}
 	{#if ratio && held && !settled && !model && !way && moves}
 		<div class="move" bind:this={moveBox} role="group" aria-label={m.fit_move({ name: held.name })}>
-			<!-- A piece has its name in the card below. -->
+			<!-- A piece has its name in the card around them. -->
 			{#if held.caption}<p>{m.fit_move({ name: held.caption })}</p>{/if}
 			<div class="ways">
 				{#each WAYS as { way, label, turn } (turn)}
@@ -769,7 +784,7 @@
 	{/if}
 {/snippet}
 
-<div class="board-frame" class:slim>
+<div class="board-frame" class:slim class:stays={stays && !slim}>
 	<div
 		class="drawing"
 		tabindex="-1"
@@ -790,10 +805,11 @@
 			<!-- As high as the button under the drawing, so that nothing jumps between the two. -->
 			{#if slim && near}<span class="spacer" aria-hidden="true"></span>{/if}
 		{:else}
-			<div class="view" bind:this={view}>
+			<div class="view" class:measuring={ratio && measuring} bind:this={view}>
 				<div
 					class="board"
 					class:enlarged
+					class:measuring
 					style:--ratio={ratio ?? 1}
 					style:--zoom={zoom}
 					style:--mark={markSize}
@@ -801,7 +817,9 @@
 					bind:clientWidth={boardPx}
 					{@attach releases}
 				>
-					{#if !ratio}<p class="loading" role="status">{m.floor_plan_loading()}</p>{/if}
+					{#if !loaded}<p class="loading" class:over={ratio !== null} role="status">
+							{m.floor_plan_loading()}
+						</p>{/if}
 					{#key attempt}
 						<img
 							{src}
@@ -981,11 +999,15 @@
 								aria-pressed={selected === piece.id}
 								aria-describedby="fit-keys"
 								onclick={(event) => {
-									selected = under(event, piece.id);
-									if (selected !== piece.id) focusPiece(selected);
+									const id = under(event, piece.id);
+									selected = id;
+									if (id !== piece.id) focusPiece(id);
 								}}
 								onpointerdown={(event) => {
-									const id = under(event, piece.id);
+									const isMouse = event.pointerType === 'mouse';
+									// A finger on a piece that is not chosen scrolls the page; a tap chooses it.
+									if (!isMouse && selected !== piece.id) return;
+									const id = isMouse ? under(event, piece.id) : piece.id;
 									const from = pieces.find((one) => one.piece.id === id)?.place ?? place;
 									selected = id;
 									drag(
@@ -1086,10 +1108,9 @@
 	</div>
 	<div class="tools">
 		{@render answer?.()}
-		<!-- Beside the drawing that they move things on; a piece's own card comes after. -->
-		{#if more}{@render mover()}{/if}
-		{@render turns?.(ratio && !settled && !way ? gapText : '')}
-		{#if !more}{@render mover()}{/if}
+		<!-- A piece's arrows are in its own card. -->
+		{@render turns?.(ratio && !settled && !way ? gapText : '', mover)}
+		{#if measuring || correcting}{@render mover()}{/if}
 		{#if ratio && !settled && !(model && still) && (measuring || correcting || pieces.length > 0)}
 			<!-- Seen where there is a mouse, and so most likely a keyboard. -->
 			<p class="keys muted" class:visually-hidden={way !== null} id="fit-keys">
@@ -1124,6 +1145,18 @@
 
 	.board-frame :global(:is(p, h2, h3)) {
 		margin: 0;
+	}
+
+	/* A low screen: the main button is on it too. */
+	@media (max-width: 63.99rem) and (max-height: 43rem) {
+		.board-frame {
+			--high: max(13rem, 38svh);
+		}
+
+		/* The line only waits for a yes, and what says so is to be seen under it. */
+		.board-frame:has(.view.measuring) {
+			--high: max(9.5rem, 30svh);
+		}
 	}
 
 	@media (min-width: 64rem) {
@@ -1197,6 +1230,53 @@
 		:global(:root:has(.board-frame.slim)) {
 			scroll-padding-top: calc(var(--app-tabs-height) + min(34svh, 18rem) + 1.5rem);
 		}
+	}
+
+	/* The time of day is picked under the home that the light moves in. */
+	@media (max-width: 63.99rem) and (min-height: 28.01rem) {
+		.stays .drawing {
+			display: contents;
+		}
+
+		.stays .solid {
+			position: sticky;
+			top: var(--app-tabs-height);
+			z-index: 2;
+			margin-block: -0.5rem;
+			padding-block: 0.5rem;
+			background: var(--color-surface);
+		}
+
+		:global(:root:has(.board-frame.stays)) {
+			scroll-padding-top: calc(var(--app-tabs-height) + max(13rem, 48svh) + 1.5rem);
+		}
+	}
+
+	@media (max-width: 63.99rem) and (min-height: 28.01rem) and (max-height: 43rem) {
+		:global(:root:has(.board-frame.stays)) {
+			scroll-padding-top: calc(var(--app-tabs-height) + max(13rem, 38svh) + 1.5rem);
+		}
+	}
+
+	/* What one came for is always in reach, over what goes by under it. */
+	.board-frame :global(.bar) {
+		position: sticky;
+		z-index: 1;
+		/* Large text on a low screen leaves no room for it, and it then scrolls with the rest. */
+		bottom: min(var(--dock), (100svh - 20rem) * 99);
+		display: grid;
+		justify-items: start;
+		gap: 0.35rem;
+		/* Wider than what goes by under it, frames and all. */
+		margin-inline: -0.3rem;
+		padding: 0.5rem 0.3rem;
+		border-top: 1px solid var(--color-border);
+		background: var(--color-surface);
+		box-shadow: 0 0.6rem 0 var(--color-surface);
+	}
+
+	:global(:root:has(.board-frame .bar)) {
+		scroll-padding-bottom: calc(var(--dock) + 5rem);
 	}
 
 	/* A phone lying down has no height for both. */
@@ -1287,6 +1367,23 @@
 		overflow: hidden;
 	}
 
+	/* Room for the rings at the ends of a line along the drawing's edge. */
+	.view.measuring {
+		max-height: calc(var(--high) + 2.8rem + 2px);
+		padding-block: 1.4rem;
+	}
+
+	.board.measuring {
+		overflow: visible;
+	}
+
+	@media (max-height: 43rem) {
+		.view.measuring {
+			max-height: calc(var(--high) + 1.4rem + 2px);
+			padding-block: 0.7rem;
+		}
+	}
+
 	.board.enlarged {
 		width: calc(var(--fits) * var(--zoom));
 	}
@@ -1301,8 +1398,13 @@
 	}
 
 	/* Its shape is not known yet, so it would show squeezed. */
-	.loading ~ img {
+	.loading:not(.over) ~ img {
 		visibility: hidden;
+	}
+
+	/* Its shape is: the drawing covers the words as it comes, also before the page has woken up. */
+	.loading.over ~ img {
+		position: relative;
 	}
 
 	.board svg {
@@ -1329,8 +1431,13 @@
 		position: absolute;
 		min-height: 0;
 		padding: 0;
-		touch-action: none;
 		cursor: grab;
+	}
+
+	/* Until a piece is chosen, a finger on it scrolls the page. */
+	.end,
+	.piece.selected {
+		touch-action: none;
 	}
 
 	.end:active,

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, onMount, tick, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack, type Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
@@ -27,6 +27,7 @@
 	import { fresh } from '#lib/optimistic/fresh.ts';
 	import { kept, saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
 	import { atRest } from '#lib/motion/at-rest.ts';
+	import { cameByLink } from '#lib/nav/opened-from.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { correctPlan, measuredText, roomLabels, sizeText } from '#lib/plan-measure.ts';
@@ -41,6 +42,8 @@
 	import { HomeSun } from './home-sun.svelte.ts';
 	import LooksState from './LooksState.svelte';
 	import MaterialTools from './MaterialTools.svelte';
+	import NorthPicture from './NorthPicture.svelte';
+	import NorthTools from './NorthTools.svelte';
 	import { placeSync } from './place-sync.svelte.ts';
 	import PlanBoard from './PlanBoard.svelte';
 	import RoomPhoto from './RoomPhoto.svelte';
@@ -76,7 +79,8 @@
 	const metres = (cm: number) =>
 		(cm / 100).toLocaleString(getLocale(), { maximumFractionDigits: 1 });
 
-	let ratio = $state<number | null>(null);
+	/** Known from when the scale was saved, so that the page has its height before the drawing is here. */
+	let ratio = $state<number | null>(untrack(() => data.scale?.ratio ?? null));
 	/** The drawing did not load: nothing on the page may ask for it. */
 	let missing = $state(false);
 	/** The member is correcting a scale that is already set. */
@@ -254,12 +258,18 @@
 		draft !== null && JSON.stringify(draft) !== JSON.stringify(marking ? drawn : drawnRooms)
 	);
 	beforeNavigate((navigation) => {
-		if (!roomsUnsaved && !looks.unsaved) return;
+		if (!roomsUnsaved && !looks.unsaved && !homeSun.unsaved) return;
 		// Closing the tab or a full page load: the browser asks on its own.
 		if (
 			navigation.type === 'leave' ||
 			!confirm(
-				!roomsUnsaved ? m.fit_look_leave() : marking ? m.fit_drawn_leave() : m.fit_rooms_leave()
+				roomsUnsaved
+					? marking
+						? m.fit_drawn_leave()
+						: m.fit_rooms_leave()
+					: looks.unsaved
+						? m.fit_look_leave()
+						: m.sun_north_leave()
 			)
 		)
 			navigation.cancel();
@@ -423,6 +433,7 @@
 		read: () => reading?.north ?? null,
 		facing: () => data.facing
 	});
+	const turningNorth = $derived(homeSun.turning !== null);
 	const furnishing = new Furnishing({
 		home: () => homeSun.home,
 		rooms: () => rooms,
@@ -470,9 +481,27 @@
 	let more = $state(false);
 	/** Pieces are moved on the drawing, also when that is not what is shown. */
 	function move() {
-		more = in3d || !more;
+		more = true;
 		shows = 'drawing';
-		if (more) void board?.showMoves();
+		void board?.showMoves();
+	}
+	let moveButton = $state<HTMLButtonElement>();
+	function doneMoving() {
+		more = false;
+		void tick().then(() => moveButton?.focus({ preventScroll: true }));
+	}
+	let chosenCard = $state<HTMLElement>();
+	/** A tap chose a piece: what can be done with it is not left under the tabs. */
+	function pick(id: string | null) {
+		const isNew = id !== null && id !== selected;
+		selected = id;
+		// A mouse may already be dragging it.
+		if (!isNew || !matchMedia('(pointer: coarse)').matches) return;
+		void tick().then(() =>
+			chosenCard
+				?.querySelector('.buttons')
+				?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' })
+		);
 	}
 
 	/** The work on a suggestion is kept in the browser, so that a page loaded again has it. */
@@ -571,7 +600,6 @@
 	const painting = $derived(in3d && !unsupported && looks.draft !== null);
 	/** Above the drawing it is said that a suggestion was used or undone, and if that is not saved. */
 	const tells = $derived(!furnishing.open && !inPhoto && !painting);
-	const told = $derived(tells && Boolean(furnishing.before ?? undone));
 	/** Rooms are known by their order, so other rooms are seen from above first. */
 	const roomsKey = $derived(JSON.stringify(rooms));
 	let seenRooms = untrack(() => roomsKey);
@@ -600,7 +628,7 @@
 		showMoves: () => Promise<void>;
 	}>();
 	function turn(id: string, place: Place, by: number) {
-		put(id, { ...place, turn: turned(place.turn, by) });
+		shift(id, { ...place, turn: turned(place.turn, by) });
 		board?.tell();
 	}
 
@@ -634,7 +662,47 @@
 	);
 	const chosen = $derived(pieces.find(({ piece }) => piece.id === selected) ?? null);
 
+	/** The last move or turn, which can be undone while its piece is chosen. */
+	let changed = $state.raw<{
+		id: string;
+		place: Place;
+		from: unknown[];
+		when: number;
+	} | null>(null);
+	/** Where the piece that is being dragged stood. */
+	let before: { id: string; place: Place } | null = null;
+	/** Steps with the arrows this close are undone together. */
+	const ROW_MS = 1_500;
+	function shift(id: string, place: Place, done = true) {
+		const was = before?.id === id ? before.place : placeOf(id);
+		before = done || !was ? null : { id, place: was };
+		const last = changed;
+		put(id, place, done);
+		if (!done || !was) return;
+		if (was.x === place.x && was.y === place.y && was.turn === place.turn) {
+			changed = last;
+			return;
+		}
+		const when = performance.now();
+		const isSameRow =
+			last?.id === id &&
+			when - last.when < ROW_MS &&
+			last.from.every((one, i) => one === within[i]);
+		changed = { id, place: isSameRow ? last.place : was, from: within, when };
+	}
+	const undoable = $derived(
+		changed?.id === selected && changed?.from.every((one, i) => one === within[i])
+	);
+	let turnButton = $state<HTMLButtonElement>();
+	function undoMove() {
+		if (!changed) return;
+		put(changed.id, changed.place);
+		board?.tell();
+		void tick().then(() => turnButton?.focus({ preventScroll: true }));
+	}
+
 	function put(id: string, place: Place | null, done = true) {
+		changed = null;
 		// A suggestion can be changed before it is used, and is not saved until then.
 		if (furnishing.put(id, place)) return;
 		moved[id] = place;
@@ -659,11 +727,9 @@
 		toCard();
 	}
 
+	const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 	function toCard() {
-		card?.scrollIntoView({
-			block: 'start',
-			behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
-		});
+		card?.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
 	}
 	/** Where each piece stood when it was taken off the drawing on this page. */
 	const stood: Record<string, Place> = {};
@@ -714,7 +780,7 @@
 	}
 
 	/** The drawing has what is needed to ask, from the list of furniture too. A suggestion is not asked about. */
-	const canAsk = $derived(has3d && !measuring && !draft && !missing && !furnishing.open);
+	const canAsk = $derived(has3d && !turningNorth && !furnishing.open);
 	const asksWay = $derived(canAsk && !in3d && !inPhoto && chosen !== null);
 	const showsWay = $derived(wayIn.on && asksWay);
 	/** The answer, for screen readers. */
@@ -729,6 +795,7 @@
 		shows = 'drawing';
 		selected = id;
 		wayIn.ask(true, true);
+		toCard();
 	}
 	const LEVEL = { ok: m.way_stamp_ok, tight: m.way_stamp_tight, no: m.way_stamp_no };
 	/** One piece at a time, when nothing else is going on: a large home takes a while. */
@@ -759,7 +826,7 @@
 	});
 	/** One thing is worked on, so the rows are put aside. */
 	const working = $derived(
-		missing || measuring || draft !== null || painting || folding || furnishing.open
+		missing || measuring || draft !== null || painting || turningNorth || folding || furnishing.open
 	);
 	const furnitureUrl = $derived(
 		`${resolve('/(app)/us/furniture')}?home=${data.listing.id}&plan=${data.open + 1}`
@@ -786,6 +853,8 @@
 	let added = $state(false);
 	afterNavigate(({ type }) => {
 		if (type === 'link' && page.url.searchParams.has('pieces')) added = true;
+		// By the list's link to the drawing, which is a step back: not to where one was on the page.
+		else if (cameByLink() && !added) scrollTo(0, 0);
 	});
 	let piecesFold = $state<{ show: (field?: string) => Promise<void> }>();
 	$effect(() => {
@@ -805,15 +874,54 @@
 		toCard();
 	}
 
-	let sunFold = $state<{ show: () => Promise<void> }>();
-	let sunTools = $state<{ turn: () => void }>();
-	/** North is turned beside the sun, which is all that it is for. */
-	async function changeNorth() {
+	/** Like the other corrections: in the picture's place, and back to it. */
+	function changeNorth() {
 		if (!data.scale) return changeScale();
-		shows = '3d';
-		await tick();
-		await sunFold?.show();
-		sunTools?.turn();
+		selected = null;
+		homeSun.turn();
+		toPicture();
+	}
+	function doneNorth() {
+		homeSun.turning = null;
+		toPicture();
+	}
+
+	/** What can be put out at once: all that comes along and is not on the drawing yet. */
+	const waiting = $derived(
+		data.furniture.filter(({ id, coming }) => coming !== false && !placeOf(id)).map(({ id }) => id)
+	);
+	/** What does not come along is not missed on the drawing. */
+	const total = $derived(
+		data.furniture.filter(({ id, coming }) => coming !== false || placeOf(id)).length
+	);
+
+	/** How it went for all of the pieces, said first in the list, as the list is higher than a phone. */
+	let wayAll = $state<HTMLElement>();
+	const wayAllText = $derived.by(() => {
+		if (!wayIn.checking || !canAsk) return '';
+		if (wayIn.next) return m.way_all_busy();
+		const of = (level: string) =>
+			pieces
+				.filter(({ piece }) => wayIn.levels.get(piece.id) === level)
+				.map(({ piece }) => piece.name);
+		const [no, tight, total] = [of('no'), of('tight'), wayIn.levels.size];
+		const list = (names: string[]) => new Intl.ListFormat(getLocale()).format(names);
+		if (total === 0) return m.way_all_none();
+		if (no.length + tight.length === 0)
+			return total === 1 ? m.way_all_ok_one() : m.way_all_ok({ total });
+		return [
+			no.length > 0 && m.way_all_no({ count: no.length, total, names: list(no) }),
+			tight.length > 0 && m.way_all_tight({ names: list(tight) })
+		]
+			.filter(Boolean)
+			.join(' ');
+	});
+	function checkAll() {
+		wayIn.checking = true;
+		void tick().then(() => {
+			wayAll?.focus({ preventScroll: true });
+			wayAll?.scrollIntoView({ block: 'nearest' });
+		});
 	}
 	let materialTools = $state<{ start: () => void }>();
 	function changeLooks() {
@@ -855,6 +963,9 @@
 				<p>{suggested ? m.fit_scale_adjust() : m.fit_scale_how()}</p>
 			{/if}
 		{/if}
+	{:else if turningNorth}
+		<h2 id="work-title" tabindex="-1" bind:this={title}>{m.sun_north_title()}</h2>
+		<p>{m.sun_north_how()}</p>
 	{:else if draft}
 		<h2
 			id="work-title"
@@ -924,6 +1035,8 @@
 							{m.furnish_undone()}
 						{/if}
 					</p>
+				{:else if sync.failing}
+					<p class="error">{m.fit_unsaved()}</p>
 				{/if}
 			</div>
 			{#if furnishing.before}
@@ -965,7 +1078,7 @@
 				busy={looks.read.status === 'busy'}
 				current={looks.draft ? looks.room : null}
 				near={furnishing.open ? furnishing.room : null}
-				bind:selected
+				bind:selected={() => selected, pick}
 				bind:view
 				bind:unsupported
 				bind:named
@@ -976,6 +1089,10 @@
 			<p role="status">{m.fit_3d_failed()}</p>
 		{/await}
 	{/if}
+{/snippet}
+
+{#snippet north()}
+	<NorthPicture sun={homeSun} {picture} />
 {/snippet}
 
 {#snippet photo()}
@@ -1005,45 +1122,63 @@
 	<p class="visually-hidden" role="status">{showsWay ? waySaid : ''}</p>
 {/snippet}
 
-{#snippet turns(where: string)}
+{#snippet turns(where: string, arrows: Snippet)}
 	<!-- Turning a piece changes nothing about the way in, so the answer has the room. -->
-	{#if !measuring && !draft && !missing && !painting && !showsWay}
+	{#if !measuring && !draft && !missing && !painting && !turningNorth && !showsWay}
 		{#if chosen}
 			{@const { piece, place } = chosen}
-			<div class="chosen" role="group" aria-label={piece.name}>
-				<p><strong>{piece.name}</strong> <span class="muted">{pieceSize(piece)}</span></p>
-				{#if where && (!furnishing.open || more)}<p>{where}</p>{/if}
-				<div class="buttons">
-					<button type="button" class="secondary" onclick={() => turn(piece.id, place, 90)}>
-						{m.fit_turn()}
-					</button>
-					<!-- Under a photo there is a way to the drawing already. -->
-					{#if !inPhoto}
+			{@const moving = more && !in3d && !inPhoto}
+			<div class="chosen" role="group" aria-label={piece.name} bind:this={chosenCard}>
+				<div class="which">
+					<p><strong>{piece.name}</strong> <span class="muted">{pieceSize(piece)}</span></p>
+					{#if undoable}
 						<button
 							type="button"
-							class="secondary"
-							aria-expanded={in3d ? undefined : more}
-							onclick={move}
+							class="link tap"
+							aria-label={m.fit_moved_undo_label({ name: piece.name })}
+							onclick={undoMove}
 						>
-							{m.fit_move_piece()}
-						</button>
-					{/if}
-					<button
-						type="button"
-						class="secondary"
-						onclick={() => {
-							if (!furnishing.open) goal = 'pieces';
-							takeAway(piece, place);
-						}}
-					>
-						{m.fit_take_away()}
-					</button>
-					{#if more && !in3d && !inPhoto}
-						<button type="button" class="secondary" onclick={() => turn(piece.id, place, 15)}>
-							{m.fit_turn_little()}
+							{m.feed_undo()}
 						</button>
 					{/if}
 				</div>
+				{#if moving}{@render arrows()}{/if}
+				<div class="buttons">
+					<button
+						type="button"
+						class="secondary"
+						bind:this={turnButton}
+						onclick={() => turn(piece.id, place, 90)}
+					>
+						{m.fit_turn()}
+					</button>
+					{#if moving}
+						<button type="button" class="secondary" onclick={() => turn(piece.id, place, 15)}>
+							{m.fit_turn_little()}
+						</button>
+						<button type="button" class="secondary" onclick={doneMoving}>
+							{m.fit_move_done()}
+						</button>
+					{:else}
+						<!-- Under a photo there is a way to the drawing already. -->
+						{#if !inPhoto}
+							<button type="button" class="secondary" bind:this={moveButton} onclick={move}>
+								{m.fit_move_piece()}
+							</button>
+						{/if}
+						<button
+							type="button"
+							class="secondary"
+							onclick={() => {
+								if (!furnishing.open) goal = 'pieces';
+								takeAway(piece, place);
+							}}
+						>
+							{m.fit_take_away()}
+						</button>
+					{/if}
+				</div>
+				{#if where && (!furnishing.open || more)}<p>{where}</p>{/if}
 			</div>
 		{:else if !inPhoto && !furnishing.open && data.furniture.length > 0 && (!in3d || !unsupported)}
 			<p class="muted" tabindex="-1" {@attach lands('pieces')}>
@@ -1065,7 +1200,7 @@
 			<button type="button" class="secondary" onclick={stopCorrecting}>{m.fit_cancel()}</button>
 		{/if}
 	{:else if measuring}
-		<form method="POST" action="?/scale" use:enhance={saveScale}>
+		<form class="spread" method="POST" action="?/scale" use:enhance={saveScale}>
 			<input type="hidden" name="plan" value={plan} />
 			<input type="hidden" name="ratio" value={ratio} />
 			<input type="hidden" name="ax" value={line[0].x} />
@@ -1117,7 +1252,7 @@
 							: m.error_generic()}
 				</p>
 			{/if}
-			<div class="buttons">
+			<div class="bar buttons">
 				<button type="submit" disabled={!ratio}>{m.fit_scale_save()}</button>
 				{#if settled}
 					<button
@@ -1149,7 +1284,12 @@
 			{#if !data.scale}<p class="muted small">{m.fit_later_scale()}</p>{/if}
 		</form>
 	{:else if draft}
-		<form method="POST" action={marking ? '?/cleared' : '?/rooms'} use:enhance={saveRooms}>
+		<form
+			class="spread"
+			method="POST"
+			action={marking ? '?/cleared' : '?/rooms'}
+			use:enhance={saveRooms}
+		>
 			<input type="hidden" name="plan" value={plan} />
 			<input type="hidden" name={marking ? 'pieces' : 'rooms'} value={JSON.stringify(draft)} />
 			{#if room !== null && draft[room] && marking}
@@ -1187,16 +1327,20 @@
 			{#if form && (('roomsProblem' in form && form.roomsProblem) || ('clearedProblem' in form && form.clearedProblem))}
 				<p class="error" role="alert">{m.error_generic()}</p>
 			{/if}
-			<div class="buttons">
-				<button type="submit">{marking ? m.fit_drawn_save() : m.fit_rooms_save()}</button>
+			<div>
 				<button type="button" class="secondary" onclick={addRoom}>
 					{marking ? m.fit_drawn_add() : m.fit_room_add()}
 				</button>
+			</div>
+			<div class="bar buttons">
+				<button type="submit">{marking ? m.fit_drawn_save() : m.fit_rooms_save()}</button>
 				<button type="button" class="secondary" onclick={stopCorrecting}>
 					{m.fit_cancel()}
 				</button>
 			</div>
 		</form>
+	{:else if turningNorth}
+		<NorthTools sun={homeSun} {plan} mapUrl={externalMapUrl(data.listing)} ondone={doneNorth} />
 	{:else if furnishing.open}
 		<FurnishTools
 			bind:this={furnishTools}
@@ -1240,7 +1384,8 @@
 			/>
 		{/if}
 		<p class="saving small" role="status">
-			{#if sync.failing && !told}{m.fit_unsaved()}{/if}
+			<!-- Without a photo it is said above the picture. -->
+			{#if sync.failing && !tells}{m.fit_unsaved()}{/if}
 		</p>
 		{#if !working}
 			{#if in3d && !unsupported && listsRooms}
@@ -1275,22 +1420,15 @@
 					</button>
 				</div>
 			{/if}
+			{#if pieces.length > 0 && !inPhoto}<p class="muted small">{m.fit_watch()}</p>{/if}
 			<div class="rows">
 				{#if in3d && !unsupported}
 					<!-- The sun is on while its row is open. -->
-					<Fold
-						row
-						title={m.sun_title()}
-						answer={m.sun_answer()}
-						bind:open={homeSun.on}
-						bind:this={sunFold}
-					>
+					<Fold row title={m.sun_title()} answer={m.sun_answer()} bind:open={homeSun.on}>
 						<SunTools
-							bind:this={sunTools}
 							sun={homeSun}
 							{rooms}
 							{plan}
-							{picture}
 							windows={windows
 								? windows.length > 0
 									? 'found'
@@ -1301,7 +1439,7 @@
 							saved={data.scale?.north != null}
 							onscale={data.scale ? null : changeScale}
 							readNorth={reading?.north != null}
-							mapUrl={externalMapUrl(data.listing)}
+							onturn={changeNorth}
 						/>
 					</Fold>
 				{/if}
@@ -1309,7 +1447,7 @@
 					<Fold
 						row
 						title={m.fit_pieces_title()}
-						answer={m.fit_pieces_answer({ placed: pieces.length, total: data.furniture.length })}
+						answer={m.fit_pieces_answer({ placed: pieces.length, total })}
 						bind:open={rows.pieces}
 						bind:this={piecesFold}
 					>
@@ -1440,6 +1578,14 @@
 			{/if}
 			<li>
 				<h3>{m.fix_scale()}</h3>
+				{#if data.scale && drawingCm && !byMeasure}
+					<p class="muted small">
+						{m.fix_scale_line({
+							length: lengthText(data.scale.length_cm),
+							width: metres(drawingCm)
+						})}
+					</p>
+				{/if}
 				<button type="button" class="link tap" onclick={changeScale}>
 					{m.fit_scale_change()}
 				</button>
@@ -1507,6 +1653,16 @@
 
 {#snippet furniture()}
 	<div class="row">
+		<div class="way-all" role="status" tabindex="-1" bind:this={wayAll}>
+			{#if wayAllText}<p>{wayAllText}</p>{/if}
+		</div>
+		{#if waiting.length > 1}
+			<div>
+				<button type="button" class="secondary" onclick={() => placeNew(waiting)}>
+					{m.fit_place_all({ count: waiting.length })}
+				</button>
+			</div>
+		{/if}
 		<ul>
 			{#each data.furniture as piece (piece.id)}
 				{@const place = placeOf(piece.id)}
@@ -1570,7 +1726,7 @@
 					type="button"
 					class="secondary"
 					aria-describedby="way-check-hint"
-					onclick={() => (wayIn.checking = true)}
+					onclick={checkAll}
 				>
 					{m.way_check()}
 				</button>
@@ -1594,10 +1750,10 @@
 		{settled}
 		drawingCm={measuring ? null : drawingCm}
 		pieces={measuring || draft ? [] : pieces}
-		bind:selected
+		bind:selected={() => selected, pick}
 		bind:ratio
 		bind:failed={missing}
-		onmove={put}
+		onmove={shift}
 		rooms={measuring ? [] : (draft ?? rooms)}
 		measured={draft ? [] : measured}
 		{showRooms}
@@ -1612,9 +1768,10 @@
 		onroom={(i: number, area: Room) => {
 			if (draft) draft[i] = area;
 		}}
-		model={in3d ? solid : inPhoto ? photo : undefined}
-		still={inPhoto}
-		slim={painting || furnishing.open}
+		model={turningNorth ? north : in3d ? solid : inPhoto ? photo : undefined}
+		still={inPhoto || turningNorth}
+		slim={painting || turningNorth || furnishing.open}
+		stays={in3d && !unsupported && homeSun.on}
 		near={furnishing.open ? rooms[furnishing.room] : null}
 		{more}
 		way={showsWay ? wayIn.drawn : null}
@@ -1662,6 +1819,15 @@
 		max-width: 16rem;
 	}
 
+	/* Its parts lie among the tools, so that its bar follows from the picture down. */
+	.spread {
+		display: contents;
+	}
+
+	form > .bar.buttons {
+		display: flex;
+	}
+
 	.check {
 		font-weight: 700;
 	}
@@ -1707,7 +1873,7 @@
 
 	.shows[aria-pressed='true'] {
 		border-width: 2px;
-		background: color-mix(in srgb, var(--color-keyline) 15%, transparent);
+		background: color-mix(in srgb, currentColor 22%, transparent);
 	}
 
 	/* Said when it fills; until then it takes no row, but is there for screen readers. */
@@ -1742,6 +1908,27 @@
 		padding: 0.75rem;
 		border: 1px solid var(--color-keyline);
 		border-radius: var(--radius);
+	}
+
+	/* Seen against the card in the dark scheme too. */
+	.chosen,
+	.chosen :global(.secondary) {
+		border-color: color-mix(in srgb, var(--color-keyline) 85%, var(--color-text));
+	}
+
+	/* The way to undo has a place, so that nothing moves when it comes. */
+	.which {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		min-height: 2.75rem;
+		margin-block: -0.6rem;
+	}
+
+	.which .link.tap {
+		flex: none;
+		margin-block: 0;
 	}
 
 	.chosen .buttons {
@@ -1876,20 +2063,32 @@
 	.furniture {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: center;
+		align-items: first baseline;
 		justify-content: space-between;
 		gap: 0.25rem 0.75rem;
 	}
 
 	.name {
-		min-width: 2.75rem;
+		position: relative;
+		font-size: inherit;
 		font-weight: 700;
 		text-align: start;
 	}
 
-	.chosen [aria-expanded='true'] {
-		border-width: 2px;
-		background: color-mix(in srgb, var(--color-keyline) 15%, transparent);
+	/* As wide as a thumb, also for a short name. */
+	.name::after {
+		content: '';
+		position: absolute;
+		inset: 0 auto 0 0;
+		min-width: 2.75rem;
+	}
+
+	.way-all {
+		font-weight: 700;
+	}
+
+	.way-all:focus {
+		outline: none;
 	}
 
 	.furniture p {

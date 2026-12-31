@@ -421,8 +421,10 @@
 		gap: 0.25rem;
 	}
 
-	.room {
-		max-width: 20rem;
+	@media (min-width: 40rem) {
+		.room {
+			max-width: 20rem;
+		}
 	}
 
 	fieldset {
@@ -474,26 +476,6 @@
 
 	p[role='status']:empty {
 		display: none;
-	}
-
-	/* What one came for is always in reach, over what goes by under it. */
-	.bar {
-		position: sticky;
-		z-index: 1;
-		/* Large text on a low screen leaves no room for it, and it then scrolls with the rest. */
-		bottom: min(var(--dock), (100svh - 20rem) * 99);
-		display: grid;
-		justify-items: start;
-		gap: 0.35rem;
-		/* Wider than the suggestions, whose frames go by under it. */
-		margin-inline: -0.3rem;
-		padding: 0.5rem 0.3rem;
-		background: var(--color-surface);
-		box-shadow: 0 0.6rem 0 var(--color-surface);
-	}
-
-	:global(:root:has(.furnish .bar)) {
-		scroll-padding-bottom: calc(var(--dock) + 5rem);
 	}
 
 	.buttons {

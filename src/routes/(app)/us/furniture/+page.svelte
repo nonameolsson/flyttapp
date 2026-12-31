@@ -3,6 +3,7 @@
 	import { enhance } from '$app/forms';
 	import { beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { stepBackTo } from '#lib/nav/opened-from.ts';
 	import { fresh } from '#lib/optimistic/fresh.ts';
 	import { confirmed, kept } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -12,11 +13,15 @@
 	/** The household's furniture (spec 7.21): the same in every home, so it is kept under Vi. */
 	let { data, form }: PageProps = $props();
 
-	/** Back to the drawing, with the list open where new pieces are put out. */
 	const drawing = $derived(
 		data.home &&
-			`${resolve('/(app)/listings/[id]/furniture', { id: data.home.id })}?plan=${data.home.plan}&pieces`
+			`${resolve('/(app)/listings/[id]/furniture', { id: data.home.id })}?plan=${data.home.plan}`
 	);
+	/** When the drawing is the page behind, it is a step back to it, or its arrow would lead here. */
+	function toDrawing(event: MouseEvent & { currentTarget: HTMLAnchorElement }) {
+		if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		if (stepBackTo(event.currentTarget.pathname)) event.preventDefault();
+	}
 
 	let editing = $state<string | null>(null);
 	/** What is typed and not saved, in the open piece and in the form for a new one. */
@@ -94,7 +99,9 @@
 {#if data.home}
 	<p>
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above, with a query -->
-		<a class="tap" href={drawing}>← {m.furniture_back({ home: data.home.name })}</a>
+		<a class="tap" href={drawing} onclick={toDrawing}>
+			← {m.furniture_back({ home: data.home.name })}
+		</a>
 	</p>
 {/if}
 
@@ -216,7 +223,7 @@
 					: m.furniture_added({ name: added.name })}
 				{#if data.home}
 					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above, with a query -->
-					<a class="tap" href={drawing}>{m.furniture_place_it()}</a>
+					<a class="tap" href="{drawing}&pieces" onclick={toDrawing}>{m.furniture_place_it()}</a>
 				{/if}
 			</p>
 		{/if}
@@ -275,6 +282,7 @@
 		flex: none;
 		min-width: 2.75rem;
 		margin-block: 0;
+		text-align: end;
 	}
 
 	.not-coming {

@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Sidan där ni provar era möbler visar nu en bild och en knapp, och resten ligger i några få rader under.
 
-Allt som rättar ritningen finns på ett ställe, Rätta ritningen: rummen, måtten, skalan, färgerna och norr. Era möbler har fått en egen sida under Vi, eftersom de är desamma för alla bostäder. En ny möbel ställer ni ut själva på ritningen, under Möbler här. Tryck på en möbel för att vrida, flytta eller ta undan den. I 3D visas solen när ni öppnar raden Solen.
+Allt som rättar ritningen finns på ett ställe, Rätta ritningen: rummen, måtten, skalan, färgerna och norr. Era möbler har fått en egen sida under Vi, eftersom de är desamma för alla bostäder. Nya möbler ställer ni ut själva på ritningen, en i taget eller alla på en gång, under Möbler här. Tryck på en möbel för att vrida, flytta eller ta undan den, och ångra om det blev fel. I 3D visas solen när ni öppnar raden Solen.
 
 Spec: 7.21. Page: /us/furniture.
 

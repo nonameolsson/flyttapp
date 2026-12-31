@@ -59,7 +59,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			.order('id'),
 		locals.supabase
 			.from('plan_scale')
-			.select('plan_url, ax, ay, bx, by, length_cm, north')
+			.select('plan_url, ax, ay, bx, by, length_cm, north, ratio')
 			.eq('listing_id', params.id),
 		locals.supabase
 			.from('furniture_place')

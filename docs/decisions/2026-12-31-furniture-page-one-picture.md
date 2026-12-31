@@ -16,3 +16,6 @@ Date: 2026-12-31. Status: 🟡 Default. Affects: §7.21.
   where one tap places it.
 - The sun is on while its row is open, instead of having a switch of its own.
 - Nothing was taken away, and nothing is saved in another way than before.
+- A finger on a piece that is not chosen scrolls the page. The drawing fills
+  most of a phone's screen, so a swipe past it used to move the furniture for
+  both members. It costs one tap before the first drag.

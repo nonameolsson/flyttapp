@@ -8,6 +8,8 @@ import {
 	sunInHome,
 	towardsSun
 } from '#lib/plan-sun.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { facingLabel } from '#lib/surroundings/labels.ts';
 import { SUN_DAYS, sunPosition, sunWindows, type Facing, type SunMonth } from '#lib/sun.ts';
 
 const QUARTER_MS = 15 * 60_000;
@@ -34,13 +36,20 @@ export class HomeSun {
 	#from: From;
 	on = $state(false);
 	month = $state<SunMonth>('march');
-	/** The arrow while a member turns it. */
+	/** The arrow while a member turns it, and how it stood when they began. */
 	turning = $state<number | null>(null);
+	#began = $state(0);
 	/** The time picked, as time after midnight UTC, so that it stays when the month changes. */
 	#picked = $state<number | null>(null);
 
 	constructor(from: From) {
 		this.#from = from;
+	}
+
+	/** Turned and not saved. */
+	readonly unsaved = $derived(this.turning !== null && this.turning !== this.#began);
+	turn() {
+		this.turning = this.#began = (Math.round((this.north?.at ?? 0) / 5) * 5) % 360;
 	}
 
 	readonly home = $derived.by(() => {
@@ -65,6 +74,10 @@ export class HomeSun {
 	readonly faces = $derived({
 		balcony: this.#balcony !== null,
 		way: compassWay(this.#balcony ?? 0, this.north?.at ?? 0)
+	});
+	readonly facesText = $derived.by(() => {
+		const way = facingLabel[this.faces.way]().toLowerCase();
+		return this.faces.balcony ? m.sun_way_balcony({ way }) : m.sun_way_up({ way });
 	});
 	/** The way that the balcony should face by what is said elsewhere, when that is another. */
 	readonly disagrees = $derived.by(() => {

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { formatTime } from '#lib/listings/labels.ts';
 	import { kept } from '#lib/optimistic/optimistic.svelte.ts';
@@ -18,17 +17,15 @@
 		sun,
 		rooms,
 		plan,
-		picture,
 		windows,
 		saved,
 		readNorth,
 		onscale,
-		mapUrl
+		onturn
 	}: {
 		sun: HomeSun;
 		rooms: Room[];
 		plan: string;
-		picture: string;
 		/** Whether the drawing's windows are known: not read, being read, none found or found. */
 		windows: 'unread' | 'busy' | 'none' | 'found';
 		/** North is set by a member. */
@@ -37,21 +34,16 @@
 		readNorth: boolean;
 		/** To the scale, when north has nowhere to be kept until one is saved; null when it has. */
 		onscale: (() => void) | null;
-		mapUrl: string | null;
+		/** North is turned in the picture's place. */
+		onturn: () => void;
 	} = $props();
 
 	/** Degrees; lower sun than this comes in on the walls more than on the floor. */
 	const LOW = 15;
 
-	let change = $state<HTMLButtonElement>();
-	let arrow = $state<HTMLInputElement>();
 	let failed = $state(false);
-	const setting = $derived(sun.turning !== null || !sun.north);
+	const setting = $derived(!sun.north);
 	const clock = (time: number) => formatTime(new Date(time).toISOString(), SUN_TIME_ZONE);
-	const facesText = $derived.by(() => {
-		const way = facingLabel[sun.faces.way]().toLowerCase();
-		return sun.faces.balcony ? m.sun_way_balcony({ way }) : m.sun_way_up({ way });
-	});
 	const timeText = $derived.by(() => {
 		if (sun.time === null) return '';
 		const time = clock(sun.time);
@@ -62,16 +54,6 @@
 	});
 	const closed = $derived(sun.rooms.filter(({ open }) => !open).map(({ room }) => rooms[room]));
 
-	export function turn() {
-		failed = false;
-		sun.turning = (Math.round((sun.north?.at ?? 0) / 5) * 5) % 360;
-		void tick().then(() => arrow?.focus({ preventScroll: true }));
-	}
-	function done() {
-		failed = false;
-		sun.turning = null;
-		void tick().then(() => change?.focus({ preventScroll: true }));
-	}
 	/** A swipe up the page that starts on a slider moves it before the page takes the swipe over. */
 	let before = 0;
 	const hold = (event: PointerEvent & { currentTarget: HTMLInputElement }) =>
@@ -80,7 +62,6 @@
 		reset: false,
 		navigate: false,
 		after: (type) => {
-			if (type === 'success') done();
 			failed = type === 'failure';
 		}
 	});
@@ -96,57 +77,10 @@
 			<p>{m.sun_north_scale()}</p>
 			<button type="button" class="link tap" onclick={onscale}>{m.sun_north_scale_go()}</button>
 		{:else if setting}
-			<form
-				method="POST"
-				action="?/north"
-				use:enhance={save}
-				onsubmitcapture={() => (failed = false)}
-			>
-				<h3>{m.sun_north_title()}</h3>
-				<p>{m.sun_north_how()}</p>
-				<div class="plan">
-					<img src={picture} alt="" />
-					<svg
-						viewBox="-50 -50 100 100"
-						aria-hidden="true"
-						style:transform="rotate({sun.turning ?? 0}deg)"
-					>
-						<path d="M0 44V-30" />
-						<path class="head" d="M0 -46L11 -22H-11Z" />
-					</svg>
-				</div>
-				<label>
-					{m.sun_north_slider()}
-					<input
-						type="range"
-						min="0"
-						max="355"
-						step="5"
-						value={sun.turning ?? 0}
-						bind:this={arrow}
-						onpointerdowncapture={hold}
-						onpointercancel={() => (sun.turning = before)}
-						oninput={(event) => (sun.turning = Number(event.currentTarget.value))}
-						aria-valuetext={facesText}
-					/>
-				</label>
-				<p class="faces">{facesText}</p>
-				{#if mapUrl}
-					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an outside site -->
-					<a class="tap" href={mapUrl} target="_blank" rel="noopener noreferrer">
-						{m.sun_north_map()} ↗
-					</a>
-				{/if}
-				{@render problem()}
-				<input type="hidden" name="plan" value={plan} />
-				<input type="hidden" name="north" value={sun.turning ?? 0} />
-				<div class="buttons">
-					<button type="submit">{m.sun_north_save()}</button>
-					{#if sun.turning !== null}
-						<button type="button" class="secondary" onclick={done}>{m.fit_cancel()}</button>
-					{/if}
-				</div>
-			</form>
+			<p>{m.fix_north_none()}</p>
+			<div>
+				<button type="button" class="secondary" onclick={onturn}>{m.sun_north_set()}</button>
+			</div>
 		{:else}
 			{#if sun.rooms.length > 0}
 				<div class="buttons" role="group" aria-label={m.area_sun_col_month()}>
@@ -222,7 +156,7 @@
 					: sun.north?.by === 'drawing'
 						? m.sun_north_drawing()
 						: m.sun_north_balcony()}
-				{facesText}
+				{sun.facesText}
 			</p>
 			{#if sun.disagrees}
 				<p class="check">
@@ -230,7 +164,7 @@
 				</p>
 			{/if}
 			<div class="buttons">
-				<button type="button" class="link tap" bind:this={change} onclick={onscale ?? turn}>
+				<button type="button" class="link tap" onclick={onscale ?? onturn}>
 					{m.sun_north_change()}
 				</button>
 				{#if saved && readNorth}
@@ -264,10 +198,6 @@
 		margin: 0;
 	}
 
-	h3 {
-		margin: 0;
-	}
-
 	.buttons {
 		display: flex;
 		flex-wrap: wrap;
@@ -289,37 +219,6 @@
 		min-height: 2.75rem;
 	}
 
-	.plan {
-		position: relative;
-		display: grid;
-		place-items: center;
-		justify-self: start;
-		max-width: 100%;
-		background: var(--color-drawing);
-	}
-
-	.plan img {
-		display: block;
-		max-width: 100%;
-		max-height: 16rem;
-		opacity: 0.6;
-	}
-
-	.plan svg {
-		position: absolute;
-		width: 7rem;
-		height: 7rem;
-		fill: none;
-		stroke: var(--color-drawing-line);
-		stroke-width: 6;
-	}
-
-	.plan .head {
-		fill: var(--color-drawing-line);
-		stroke: none;
-	}
-
-	.faces,
 	.check {
 		font-weight: 700;
 	}

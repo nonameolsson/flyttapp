@@ -644,6 +644,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   to `+server.ts` and tries again, also after the page is left (`placeSync()` keeps one per
   drawing). `FurniturePlan.svelte` is one picture, one main button and rows (`Fold.svelte` with `row`): a new correction
   is an item under "Rätta ritningen", never a block beside the picture, and the rows are away while `working`.
+  Moves and turns by a member go through `shift()`, which makes them undoable, never straight to `put()`. A form there that saves is `.spread` with its buttons in a `.bar`, which stays above the tabs.
   It has one board for all three steps (scale, rooms, furniture)
   and passes it what stands above (`head`) and beside (`tools`). `gapsTo()` is how far a
   piece is from its room's walls. A plan is known by its address in the ad and shown from
@@ -661,7 +662,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   furniture's shapes are is worked out in `src/lib/plan-model.ts` (rooms closer than 2 cm are open to each other; space no room has goes to one as `extras`, and AI's `wardrobes` stand on floor of their own; `windows` and `lights` are where light comes in).
   The sun in it is `src/lib/plan-sun.ts` (north, which rooms are lit when; pure, on top of `src/lib/sun.ts`), `home-sun.svelte.ts`
   beside the page (what is picked, and where north comes from: `plan_scale.north`, else the reading's, else the balcony's way) and
-  `SunTools.svelte`. A part added to the reading needs a migration that lets `claim_plan_reading()` ask for it again. The model answers in pixels of the size it
+  `SunTools.svelte`; north is turned in the picture's place (`NorthPicture.svelte`, `NorthTools.svelte`). A part added to the reading needs a migration that lets `claim_plan_reading()` ask for it again. The model answers in pixels of the size it
   sees (`seenSize()`), and everything kept is in shares of the drawing.
   "Går den in?" is `src/lib/plan-way.ts` (pure: `wayTo()` the way from the front door, `carry()` whether a piece gets along it),
   `way-in.svelte.ts` beside the page (the household's doors, the answer, and `levels`: how every placed piece looks, worked out one at a time when idle) and `WayTools.svelte`. What a member says about a door
