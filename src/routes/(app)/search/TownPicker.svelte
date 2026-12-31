@@ -23,7 +23,8 @@
 		pickonleave = false,
 		onpick,
 		ontype,
-		onshared
+		onshared,
+		onunknown
 	}: {
 		id: string;
 		value?: string;
@@ -43,6 +44,8 @@
 		ontype: () => void;
 		/** Called when the field is left with a name that several towns have. */
 		onshared?: () => void;
+		/** Called when the field is left with a name that no town in the list has. */
+		onunknown?: () => void;
 	} = $props();
 
 	let towns = $state<Town[]>([]);
@@ -103,12 +106,14 @@
 		const town = townNamed(towns, value);
 		if (town) pick(town);
 		else if (towns.some((other) => foldTown(other.name) === foldTown(value.trim()))) onshared?.();
+		// A search that failed says nothing about the town.
+		else if (!failed) onunknown?.();
 	}
 
 	function onfocus() {
 		here = true;
 		// Back in the field, the towns found for what stands in it are there again.
-		open = towns.length > 0;
+		open = towns.length > 0 && searched === townQuery(value);
 	}
 
 	function onblur() {

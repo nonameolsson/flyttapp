@@ -4,7 +4,13 @@ import { setLocaleCookie } from '#lib/server/locale.ts';
 import { visitorTown } from '#lib/server/visitor-towns.ts';
 import { rememberVisitorWishes, visitorWishes } from '#lib/server/visitor-wishes.ts';
 import { parseTownId } from '#lib/towns.ts';
-import { isUntouched, parseVisitorForm, visitorRooms, type VisitorWishes } from '#lib/visitor.ts';
+import {
+	isUntouched,
+	parseVisitorForm,
+	parseVisitorWeights,
+	visitorRooms,
+	type VisitorWishes
+} from '#lib/visitor.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** The public page (spec 7.22). A signed-in member has the app. */
@@ -34,7 +40,8 @@ export const actions: Actions = {
 				town: picked?.name ?? town,
 				picked,
 				roomsMin: visitorRooms(formText(form, 'rooms_min')),
-				rent: formText(form, 'rent_max')
+				rent: formText(form, 'rent_max'),
+				weights: parseVisitorWeights(form)
 			});
 		}
 		rememberVisitorWishes(cookies, await withTown(parsed.value));
