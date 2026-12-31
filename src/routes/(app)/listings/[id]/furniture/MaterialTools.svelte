@@ -19,7 +19,10 @@
 	} from '#lib/plan-materials.ts';
 	import type { RoomLooks } from './room-looks.svelte.ts';
 
-	/** What the home in 3D is made of, under the picture: where it comes from, and its correction. */
+	/**
+	 * What the home in 3D is made of, corrected under the picture. Where it comes from is said
+	 * under "Correct the drawing" (`LooksState.svelte`), which begins this.
+	 */
 	let {
 		looks,
 		plan,
@@ -27,7 +30,8 @@
 		title: home,
 		where,
 		onvisit,
-		onstart
+		onstart,
+		onstop
 	}: {
 		looks: RoomLooks;
 		plan: string;
@@ -40,6 +44,8 @@
 		onvisit: (room: number) => void;
 		/** The correction begins. */
 		onstart: () => void;
+		/** It has ended, saved or not. */
+		onstop: () => void;
 	} = $props();
 
 	const floorNames: Record<FloorKind, () => string> = {
@@ -90,9 +96,7 @@
 		height / parseFloat(getComputedStyle(document.documentElement).fontSize) > 40
 	);
 
-	let opener = $state<HTMLButtonElement>();
 	let title = $state<HTMLElement>();
-	let status = $state<HTMLElement>();
 	let roomField = $state<HTMLSelectElement>();
 
 	/** The picture stands above the form on a phone, so the form begins right under it. */
@@ -104,7 +108,7 @@
 			});
 		});
 	}
-	function start() {
+	export function start() {
 		said = other = '';
 		failed = false;
 		onstart();
@@ -113,10 +117,7 @@
 	}
 	function stop() {
 		looks.stop();
-		void tick().then(() => {
-			opener?.focus({ preventScroll: true });
-			opener?.scrollIntoView({ block: 'nearest' });
-		});
+		onstop();
 	}
 	function cancel() {
 		if (looks.unsaved && !confirm(m.fit_look_discard())) return;
@@ -157,11 +158,6 @@
 		looks.everywhere(surface);
 		said =
 			surface === 'floor' ? m.fit_look_floor_done({ rooms }) : m.fit_look_walls_done({ rooms });
-	}
-	function askAgain() {
-		void looks.ask();
-		// The button goes away while AI looks.
-		status?.focus({ preventScroll: true });
 	}
 	function useReading() {
 		looks.useReading();
@@ -245,8 +241,8 @@
 
 <svelte:window bind:innerHeight={height} />
 
-<div class="materials">
-	{#if looks.draft}
+{#if looks.draft}
+	<div class="materials">
 		<h3 tabindex="-1" bind:this={title}>{name}</h3>
 		<form method="POST" action="?/materials" use:enhance={save}>
 			<input type="hidden" name="plan" value={plan} />
@@ -399,54 +395,8 @@
 				</div>
 			</div>
 		</form>
-	{:else}
-		<!-- Always here, so that a screen reader hears when AI is done. -->
-		<div role="status" tabindex="-1" class:waits={looks.read.status === 'busy'} bind:this={status}>
-			{#if looks.corrected}
-				<p class="muted small">
-					{m.fit_look_yours({
-						rooms: listed([
-							...sources.corrected,
-							...(sources.kitchen === 'corrected' ? [m.fit_look_worktop_name()] : [])
-						])
-					})}
-				</p>
-			{/if}
-			{#if looks.read.status === 'busy'}
-				<p class="muted small">{m.fit_look_busy()}</p>
-			{:else if looks.read.status === 'done' && sources.read.length > 0}
-				<p class="muted small">
-					{m.fit_look_ai({ rooms: listed(sources.read) })}
-					{#if sources.kitchen === 'read'}{m.fit_look_ai_kitchen()}{/if}
-					{#if sources.kitchen === 'not drawn'}{m.fit_look_not_drawn()}{/if}
-					{#if sources.noFloor.length > 0}
-						{m.fit_look_no_floor({ rooms: listed(sources.noFloor) })}
-					{/if}
-					{#if sources.noWalls.length > 0}
-						{m.fit_look_no_walls({ rooms: listed(sources.noWalls) })}
-					{/if}
-					{#if sources.unseen.length > 0}
-						{m.fit_look_unseen({ rooms: listed(sources.unseen) })}
-					{/if}
-				</p>
-			{:else if looks.read.status === 'done' && !looks.corrected}
-				<p class="muted small">{m.fit_look_none()}</p>
-			{:else if looks.read.status === 'failed' && looks.ai && sources.unseen.length > 0}
-				<p class="muted small">{m.fit_look_failed()}</p>
-			{:else if !looks.hasPhotos && !looks.corrected}
-				<p class="muted small">{m.fit_look_no_photos()}</p>
-			{/if}
-		</div>
-		{#if looks.ai && looks.read.status === 'failed' && looks.read.again && sources.unseen.length > 0}
-			<button type="button" class="link tap" onclick={askAgain}>
-				{m.fit_look_again()}
-			</button>
-		{/if}
-		{#if looks.choices.length > 0}
-			<button type="button" class="link tap" bind:this={opener} onclick={start}>{name}</button>
-		{/if}
-	{/if}
-</div>
+	</div>
+{/if}
 {#if looks.draft && shown.length > 0}
 	<PhotoViewer
 		bind:this={viewer}
@@ -625,17 +575,7 @@
 		margin-block: 0;
 	}
 
-	/* About as high as what is said when AI is done, so that nothing below jumps then. */
-	.waits {
-		min-height: 6rem;
-	}
-
-	div[role='status']:focus {
-		outline: none;
-	}
-
-	p:empty,
-	div[role='status']:not(:has(*)) {
+	p:empty {
 		position: absolute;
 	}
 </style>

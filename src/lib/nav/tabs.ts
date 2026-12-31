@@ -74,6 +74,7 @@ const MENUS: Record<Menu, readonly string[]> = {
 	us: [
 		'/(app)/finances',
 		'/(app)/finances/summary',
+		'/(app)/us/furniture',
 		'/(app)/search/places',
 		'/(app)/search/queues',
 		'/(app)/settings',

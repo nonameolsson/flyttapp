@@ -250,7 +250,12 @@
 		{/if}
 	</div>
 	<p class="muted small how">
-		{data.furniture.length > 0 ? m.compare_plans_free_how() : m.compare_plans_no_furniture()}
+		{#if data.furniture.length > 0}
+			{m.compare_plans_free_how()}
+		{:else}
+			{m.compare_plans_no_furniture()}
+			<a class="tap" href={resolve('/(app)/us/furniture')}>{m.compare_plans_add_furniture()}</a>
+		{/if}
 	</p>
 {/if}
 

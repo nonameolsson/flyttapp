@@ -133,6 +133,27 @@ export function openedFrom(): Opener | null {
 	return index === null ? null : openerAt(read(), index, location.pathname);
 }
 
+/** A link on the page made it a step back, rather than the arrow or the phone's own way. */
+let byLink = false;
+
+/** Steps back to the page a link leads to, when the open page was opened from it. */
+export function stepBackTo(path: string): boolean {
+	const from = openedFrom();
+	const isBehind = from !== null && from.path.split('?')[0] === path;
+	// An entry from an earlier visit in the tab can count more steps than there are.
+	if (!isBehind || from.steps < 1 || from.steps >= history.length) return false;
+	byLink = true;
+	history.go(-from.steps);
+	return true;
+}
+
+/** Whether the page that has just opened was stepped back to by a link; asked once. */
+export function cameByLink(): boolean {
+	const was = byLink;
+	byLink = false;
+	return was;
+}
+
 export function forgetOpened() {
 	try {
 		sessionStorage.removeItem(KEY);

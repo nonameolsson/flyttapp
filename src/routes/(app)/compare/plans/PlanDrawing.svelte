@@ -102,12 +102,19 @@
 			const size = `${isMeasured ? '✓ ' : ''}${sizeText(room, drawingCm, ratio, measured[i])}`;
 			words[`room-${i}`] = { text: size, kind: 'size' };
 			const w = widthOf(size);
-			return { key: `room-${i}`, w, h: high, spots: inside(patch(room), w, high) };
+			return {
+				key: `room-${i}`,
+				w,
+				h: high,
+				spots: inside(patch(room), w, high, widthOf(room.name))
+			};
 		});
 		for (const { piece, box, w, isOn } of standing) {
 			if (isOn) continue;
 			words[piece.id] = { text: piece.name, kind: 'beside' };
-			const spots = isRug(piece.name) ? inside(box, w, high) : around(box, w, high);
+			// Nothing is printed in the middle of a rug, as a room's name is in a room.
+			const middle = { x: (box.x1 + box.x2 - w) / 2, y: (box.y1 + box.y2 - high) / 2 };
+			const spots = isRug(piece.name) ? [...inside(box, w, high), middle] : around(box, w, high);
 			wanted.push({ key: piece.id, w, h: high, spots });
 		}
 		const placed = placeLabels(

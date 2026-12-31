@@ -40,6 +40,11 @@ describe('placeLabels', () => {
 		expect(placeLabels([{ key: 'a', w: 60, h: 14, spots }], [sofa], size).a.y).toBe(4);
 		expect(inside(box(0, 0, 50, 50), 60, 14)).toEqual([]);
 	});
+
+	it('never puts the size of a room over its middle, where its name is printed', () => {
+		expect(inside(box(0, 0, 100, 40), 60, 14, 50)).toEqual([]);
+		expect(inside(box(0, 0, 100, 60), 60, 14, 50)[0]).toEqual({ x: 20, y: 42 });
+	});
 });
 
 it('splits a long name in two even rows', () => {

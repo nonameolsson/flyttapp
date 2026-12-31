@@ -1329,7 +1329,7 @@
 
 	.north text {
 		fill: var(--color-shell);
-		font-size: 11px;
+		font-size: 12px;
 		font-weight: 700;
 		text-anchor: middle;
 	}
