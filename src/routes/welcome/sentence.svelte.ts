@@ -65,17 +65,27 @@ export class Sentence {
 		this.unsure = null;
 	}
 
-	/** Follows the rent as it is typed. */
-	readRent() {
+	#pause: ReturnType<typeof setTimeout> | undefined;
+
+	/** Follows the rent as it is typed, at each pause: "12000" is not 1,200 on the way. */
+	typeRent() {
+		clearTimeout(this.#pause);
+		this.#pause = setTimeout(() => this.#readRent(), 500);
+	}
+
+	#readRent() {
+		clearTimeout(this.#pause);
 		if (this.rent !== null) this.rentMax = this.rent;
 	}
 
 	leaveRent() {
+		this.#readRent();
 		this.rentLeft = true;
 		if (this.rent !== null) this.rentText = formatNumber(this.rent);
 	}
 
 	useRent(value: number) {
+		clearTimeout(this.#pause);
 		this.rentMax = value;
 		this.rentText = formatNumber(value);
 	}

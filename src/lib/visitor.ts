@@ -168,7 +168,8 @@ function visitorPreferences(
 		weight_commute: 0,
 		commute_target_min: 15,
 		commute_max_min: 45,
-		rent_min: Math.min(8000, rentMax),
+		// In step with the rents below a new member's highest, so that a low one scores alike.
+		rent_min: Math.min(8000, rentMax * 0.8),
 		rent_max: rentMax,
 		over_budget_pct: 10,
 		include_utilities: true,
@@ -229,7 +230,7 @@ export const EXAMPLE_HOMES: readonly ExampleHome[] = [
 		type: 'apartment',
 		rent: 9200,
 		rooms: 3,
-		size: 74,
+		size: 71,
 		km: 0.6,
 		daysOld: 2,
 		condition: 'good',
@@ -264,6 +265,21 @@ export const EXAMPLE_HOMES: readonly ExampleHome[] = [
 	}
 ];
 
+/** The rent from which the examples keep their own: the dearest is then just over budget. */
+const OWN_RENTS_FROM = 9750;
+
+/**
+ * The examples as this visitor meets them. A lower budget lowers their rents in
+ * step, so that there is always something to compare; they are made up anyway.
+ */
+export function examplesFor(rentMax: number): ExampleHome[] {
+	const share = Math.min(1, rentMax / OWN_RENTS_FROM);
+	return EXAMPLE_HOMES.map((home) => ({
+		...home,
+		rent: share === 1 ? home.rent : Math.floor((home.rent * share) / 50) * 50
+	}));
+}
+
 const CENTER = { lat: 59, lng: 15 };
 const KM_PER_DEGREE = 111.195;
 const DAY_MS = 86_400_000;
@@ -296,14 +312,12 @@ export function scoreExample(
 	return scoreListing(listing, visitorPreferences(wishes, weights), [{ center: CENTER }], now);
 }
 
-/** The examples as the feed would show them: too dear last, then the best first. */
+/** The examples as the feed would show them: the best first. */
 export function rankExamples(
 	wishes: Pick<VisitorWishes, 'roomsMin' | 'rentMax'>,
 	weights: VisitorWeights = EVEN_WEIGHTS
 ): { home: ExampleHome; result: ScoredListing }[] {
-	return EXAMPLE_HOMES.map((home) => ({ home, result: scoreExample(home, wishes, weights) })).sort(
-		(a, b) =>
-			Number(a.result.hidden !== null) - Number(b.result.hidden !== null) ||
-			b.result.score - a.result.score
-	);
+	return examplesFor(wishes.rentMax)
+		.map((home) => ({ home, result: scoreExample(home, wishes, weights) }))
+		.sort((a, b) => b.result.score - a.result.score);
 }

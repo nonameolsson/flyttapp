@@ -19,9 +19,10 @@
 
 	const id = (field: string) => `${place}-${field}`;
 
-	let say: HTMLElement;
 	let rentBlank: HTMLElement;
 	let rentField: HTMLInputElement;
+	let roomsField: HTMLSelectElement;
+	let form: HTMLFormElement;
 
 	/** The other sentence says the rent is wrong too, but it is asked about once. */
 	const problem = $derived(sentence.place === place ? sentence.rentWrong : null);
@@ -32,7 +33,7 @@
 	$effect(() => {
 		if (problem === null) return;
 		void [sayWidth, sentence.town, sentence.roomsMin, sentence.rentText];
-		rentAt = rentBlank.offsetLeft - say.offsetLeft;
+		rentAt = rentBlank.offsetLeft;
 	});
 
 	const roomChoices = $derived(
@@ -55,6 +56,14 @@
 		}
 	}
 
+	/** Enter answers the last field too; the button that sends is next. */
+	function onkeydown(event: KeyboardEvent) {
+		if (event.key !== 'Enter') return;
+		event.preventDefault();
+		sentence.leaveRent();
+		if (sentence.rent !== null) form.querySelector<HTMLElement>('button[type=submit]')?.focus();
+	}
+
 	/** A wrong rent is asked about before anything is sent. */
 	function onsubmit(event: SubmitEvent) {
 		sentence.place = place;
@@ -65,7 +74,11 @@
 	}
 </script>
 
+<!-- The press is only kept from taking the focus: the button is what answers it. -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <form
+	id={place}
+	bind:this={form}
 	method="POST"
 	action="?/start"
 	{onsubmit}
@@ -76,7 +89,7 @@
 	{#each weightFields(sentence.weights) as [name, value] (name)}
 		<input type="hidden" {name} {value} />
 	{/each}
-	<div class="say" bind:this={say} bind:clientWidth={sayWidth}>
+	<div class="say" bind:clientWidth={sayWidth}>
 		<span>{m.welcome_say_town()}</span>
 		<span class="blank town" data-width={sentence.town || m.welcome_town_placeholder()}>
 			<label class="visually-hidden" for={id('town')}>{m.welcome_town_label()}</label>
@@ -92,13 +105,19 @@
 				onpick={(choice: Town) => sentence.pick(choice as VisitorTown)}
 				ontype={() => sentence.unpick()}
 				onshared={() => (sentence.unsure = 'shared')}
+				onenter={() => roomsField.focus()}
 				onunknown={() => (sentence.unsure = 'unknown')}
 			/>
 		</span>
 		<span>{m.welcome_say_rooms()}</span>
 		<span class="blank rooms">
 			<label class="visually-hidden" for={id('rooms')}>{m.settings_rooms_min()}</label>
-			<select id={id('rooms')} name="rooms_min" bind:value={sentence.roomsMin}>
+			<select
+				bind:this={roomsField}
+				id={id('rooms')}
+				name="rooms_min"
+				bind:value={sentence.roomsMin}
+			>
 				{#each roomChoices as rooms (rooms)}
 					<option value={rooms}>
 						{rooms === 1 ? m.welcome_room_one() : m.listing_rooms({ rooms: String(rooms) })}
@@ -118,54 +137,57 @@
 				id={id('rent')}
 				name="rent_max"
 				inputmode="numeric"
+				enterkeyhint="next"
+				{onkeydown}
 				autocomplete="off"
 				maxlength="12"
 				bind:this={rentField}
 				bind:value={sentence.rentText}
 				aria-invalid={sentence.rentWrong !== null}
 				aria-describedby={problem ? id('rent-error') : undefined}
-				oninput={() => sentence.readRent()}
+				oninput={() => sentence.typeRent()}
 				onblur={() => sentence.leaveRent()}
 			/>
 			<span class="unit">{m.welcome_rent_unit()}</span>
 		</span>
-	</div>
-	{#if problem}
-		<div class="rent-error" role="alert" style:--rent-at="{rentAt}px">
-			<p id={id('rent-error')}>
-				{#if problem.kind === 'low'}
-					{problem.meant
-						? m.welcome_rent_meant({
-								typed: formatNumber(problem.typed),
-								meant: formatNumber(problem.meant)
-							})
-						: m.welcome_rent_low({ min: formatNumber(RENT_MIN) })}
-				{:else if problem.kind === 'high'}
-					{m.welcome_rent_high({ max: formatNumber(SETTINGS_LIMITS.rent.max) })}
-				{:else}
-					{m.welcome_rent_error()}
+		{#if problem}
+			<div class="rent-error" role="alert" style:--rent-at="{rentAt}px">
+				<p id={id('rent-error')}>
+					{#if problem.kind === 'low'}
+						{problem.meant
+							? m.welcome_rent_meant({
+									typed: formatNumber(problem.typed),
+									meant: formatNumber(problem.meant)
+								})
+							: m.welcome_rent_low({ min: formatNumber(RENT_MIN) })}
+					{:else if problem.kind === 'high'}
+						{m.welcome_rent_high({ max: formatNumber(SETTINGS_LIMITS.rent.max) })}
+					{:else}
+						{m.welcome_rent_error()}
+					{/if}
+				</p>
+				{#if problem.kind === 'low' && problem.meant}
+					{@const meant = problem.meant}
+					<button
+						type="button"
+						class="link live"
+						onclick={() => {
+							sentence.useRent(meant);
+							focusRent();
+						}}
+					>
+						{m.welcome_rent_use({ meant: formatNumber(meant) })}
+					</button>
 				{/if}
-			</p>
-			{#if problem.kind === 'low' && problem.meant}
-				{@const meant = problem.meant}
-				<button
-					type="button"
-					class="link live"
-					onclick={() => {
-						sentence.useRent(meant);
-						focusRent();
-					}}
-				>
-					{m.welcome_rent_use({ meant: formatNumber(meant) })}
-				</button>
-			{/if}
-		</div>
-	{/if}
+			</div>
+		{/if}
+	</div>
 	{@render children()}
 </form>
 
 <style>
 	.say {
+		position: relative;
 		/* Large already, so with large text it grows only as far as its longest word fits. */
 		--say: min(clamp(2.2rem, 1rem + 4.5vw, 5rem), 14vw);
 		display: flex;
@@ -289,16 +311,23 @@
 		font-size: 0.8em;
 	}
 
+	/* It lies over what comes next, so that nothing moves when it is asked. */
 	.rent-error {
+		position: absolute;
+		z-index: 3;
+		top: calc(100% + 0.6rem);
+		left: max(0px, min(var(--rent-at), 100% - 22rem));
 		width: fit-content;
 		max-width: 100%;
-		/* Under the rent, but never so far to the right that it has no room. */
-		margin: 1rem 0 0 max(0px, min(var(--rent-at), 100% - 22rem));
 		padding: 0.55rem 0.75rem;
 		border: 1px solid var(--color-error);
 		border-radius: var(--radius);
 		background: var(--color-warn-tint);
 		color: var(--color-text);
+		font-family: var(--font-body);
+		font-size: 1.0625rem;
+		font-weight: 400;
+		line-height: 1.5;
 	}
 
 	.rent-error p {
