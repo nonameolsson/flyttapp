@@ -11,6 +11,13 @@ Numrera flyttlådorna i flyttplanen, skriv vad som ligger i dem och skriv ut eti
 Tryck på Ny låda, så får den nästa nummer direkt, även utan täckning. Välj rum, märk den som ömtålig, tung eller öppna först, och ta bilder på innehållet. Sök på vattenkokaren, så ser ni vilken låda den ligger i. Tar ni bort en låda av misstag kan ni ångra i tio sekunder. På etiketten står aldrig vad lådan innehåller, men mobilkameran öppnar lådan i appen med koden.
 
 Spec: 7.19.
+## 2026-12-31 — Added — Dela hemmet i 3D
+
+Skicka en länk så att familj och vänner kan gå runt i hemmet i 3D, utan konto.
+
+Välj "Dela 3D-vyn" när ni ser hemmet i 3D. Skriv gärna en hälsning, så att mottagaren vet vem länken är från. Ni ser först vad mottagaren får se: rummen, färgerna och era möbler, med namn och ungefärliga mått. Adress, hyra, anteckningar och foton visas aldrig. Länken visar hemmet som det är just nu, slutar gälla efter så många dagar som ni väljer och kan återkallas när som helst.
+
+Spec: 7.21. Page: /.
 
 ## 2026-12-31 — Added — Se i listan om möblerna ser ut att få plats
 
