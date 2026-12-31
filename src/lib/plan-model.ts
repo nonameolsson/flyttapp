@@ -796,9 +796,39 @@ export function leavesOf({ front, ...box }: Wardrobe): Flat[] {
 	});
 }
 
-/** The way to look when stepping into a room: along its longest side. */
-export const firstHeading = (room: Flat) =>
-	room.x2 - room.x1 > room.z2 - room.z1 ? Math.PI / 2 : 0;
+/**
+ * The way to look when stepping into a room: the one with the most openings in view, and else
+ * along its longest side. `wide` is how far to each side is seen, per metre ahead.
+ */
+export function firstHeading(
+	room: Flat,
+	openings: { x: number; z: number }[] = [],
+	wide = 1,
+	isHidden: (eye: Eye, opening: { x: number; z: number }) => boolean = () => false
+): number {
+	const along = room.x2 - room.x1 > room.z2 - room.z1 ? Math.PI / 2 : 0;
+	let [best, most] = [along, -1];
+	// The buttons turn by as much.
+	for (let step = 0; step < 12; step++) {
+		const heading = along + (step * Math.PI) / 6;
+		const eye = eyeIn(room, heading);
+		const [dx, dz] = [Math.sin(heading), -Math.cos(heading)];
+		let [seen, centred] = [0, 0];
+		for (const opening of openings) {
+			const [x, z] = [opening.x - eye.x, opening.z - eye.z];
+			const ahead = x * dx + z * dz;
+			// 0 in the middle of the picture and 1 at its edge, where a name has no room.
+			const aside = Math.abs(z * dx - x * dz) / (ahead * wide);
+			if (ahead < 0.3 || aside > 0.85 || isHidden(eye, opening)) continue;
+			seen += 1;
+			centred += 1 - aside;
+		}
+		// Of ways that show as many, one along the room, and then the one that shows them best.
+		const score = seen * 100 + (seen && step % 6 === 0 ? 10 : 0) + centred;
+		if (score > most) [best, most] = [heading, score];
+	}
+	return best;
+}
 
 /** Where the member looks from, kept while they are at the drawing. */
 export type HomeView = {

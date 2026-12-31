@@ -4,6 +4,7 @@ import {
 	clearOf,
 	distanceTo,
 	eyeIn,
+	firstHeading,
 	fovInside,
 	hasBack,
 	hides,
@@ -261,6 +262,25 @@ describe('where to look from', () => {
 			const { x, z } = eyeIn(flat, heading);
 			expect(x > 0 && x < 4 && z > 0 && z < 6).toBe(true);
 		}
+	});
+
+	it('steps in facing as many openings as can be, and else along the room', () => {
+		const quarter = Math.PI / 2;
+		expect(firstHeading(flat)).toBe(0);
+		expect(firstHeading({ ...flat, x2: 9 })).toBe(quarter);
+		// One in the wall behind, and one more to the right.
+		const [down, right] = [
+			{ x: 2, z: 6.1 },
+			{ x: 4.1, z: 3 }
+		];
+		expect(firstHeading(flat, [down])).toBeCloseTo(2 * quarter);
+		// In view from both ways, or from one only on a narrow screen.
+		expect(firstHeading(flat, [right], 1)).toBe(0);
+		expect(firstHeading(flat, [right], 0.5)).toBeCloseTo(quarter);
+		// Both are seen from the far end.
+		expect(firstHeading(flat, [down, right], 1)).toBeCloseTo(2 * quarter);
+		// One that something stands in front of does not count.
+		expect(firstHeading(flat, [down, right], 0.5, (_, at) => at === down)).toBeCloseTo(quarter);
 	});
 
 	it('steps back further on a narrow screen, and no further than a wide home needs', () => {

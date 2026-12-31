@@ -2,7 +2,7 @@
 -- and which one is the front door, as the household says, and a piece's height.
 --
 -- Safe to apply while the current app runs: a new table, new columns with defaults, and
--- public.export_my_data() also returns them.
+-- public.export_my_data() and a shared 3D view (private.model_payload()) also return them.
 
 alter table public.furniture
 	add column height_cm integer check (height_cm between 1 and 300),
@@ -87,10 +87,88 @@ create policy "Members can take back what they said about a door"
 	using (household_id = (select private.current_household_id()));
 
 -- ---------------------------------------------------------------------------
+-- The home in 3D by link
+-- ---------------------------------------------------------------------------
+
+-- Same as before (20261231072127_share_3d_view.sql), plus the doors' measured widths and the
+-- pieces' heights, so that a link shows the home as the member sees it.
+create or replace function private.model_payload(p_household_id uuid, p_listing_id uuid, p_plan_url text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+	select jsonb_build_object(
+		'scale', jsonb_build_object(
+			'ax', s.ax, 'ay', s.ay, 'bx', s.bx, 'by', s."by", 'length_cm', s.length_cm
+		),
+		-- The rooms as a member corrected them count before the AI's.
+		'rooms', private.only_keys(
+			coalesce(ro.rooms, r.reading -> 'rooms'), array['name', 'x1', 'y1', 'x2', 'y2']
+		),
+		-- With the width of each door that the household has measured.
+		'doors', (
+			select coalesce(jsonb_agg(
+				e.door || case when w.width_cm is null then '{}' else jsonb_build_object('width_cm', w.width_cm) end
+				order by e.at
+			), '[]')
+			from jsonb_array_elements(private.only_keys(r.reading -> 'doors', array['x', 'y']))
+				with ordinality as e(door, at)
+			left join public.plan_door w
+				on w.listing_id = p_listing_id and w.plan_url = p_plan_url
+				and w.household_id = p_household_id
+				and w.x = round((e.door ->> 'x')::numeric, 4) and w.y = round((e.door ->> 'y')::numeric, 4)
+		),
+		'wardrobes', private.only_keys(
+			r.reading -> 'wardrobes', array['name', 'x1', 'y1', 'x2', 'y2']
+		),
+		'windows', private.only_keys(r.reading -> 'windows', array['x1', 'y1', 'x2', 'y2']),
+		'furniture', (
+			select coalesce(jsonb_agg(jsonb_build_object(
+				'name', f.name, 'width_cm', f.width_cm, 'depth_cm', f.depth_cm,
+				'x', p.x, 'y', p.y, 'turn', p.turn
+			) || case when f.height_cm is null then '{}' else jsonb_build_object('height_cm', f.height_cm) end
+			order by f.created_at, f.name, f.id), '[]')
+			from public.furniture_place p
+			join public.furniture f on f.id = p.furniture_id
+			where p.listing_id = p_listing_id and p.plan_url = p_plan_url
+				and p.household_id = p_household_id
+		),
+		-- What the household has corrected, and what AI read, which counts elsewhere.
+		'materials', (
+			select jsonb_build_object(
+				'rooms', private.only_keys(m.materials -> 'rooms', array['x', 'y', 'floor', 'wall']),
+				'kitchen', m.materials -> 'kitchen'
+			)
+			from public.plan_materials m
+			where m.listing_id = p_listing_id and m.plan_url = p_plan_url
+				and m.household_id = p_household_id
+		),
+		'materials_read', (
+			select jsonb_build_object(
+				'rooms', private.only_keys(m.materials -> 'rooms', array['x', 'y', 'floor', 'wall']),
+				'kitchen', m.materials -> 'kitchen'
+			)
+			from public.plan_materials_reading m
+			where m.listing_id = p_listing_id and m.plan_url = p_plan_url
+				and m.household_id = p_household_id and m.materials is not null
+		)
+	)
+	from public.plan_scale s
+	left join public.plan_reading r
+		on r.listing_id = s.listing_id and r.plan_url = s.plan_url and r.household_id = s.household_id
+	left join public.plan_rooms ro
+		on ro.listing_id = s.listing_id and ro.plan_url = s.plan_url and ro.household_id = s.household_id
+	where s.listing_id = p_listing_id and s.plan_url = p_plan_url
+		and s.household_id = p_household_id;
+$$;
+
+-- ---------------------------------------------------------------------------
 -- Download my data
 -- ---------------------------------------------------------------------------
 
--- Same as before (20261230232917_plan_materials.sql), plus "plan_door" under each listing.
+-- Same as before (20261231072127_share_3d_view.sql), plus "plan_door" under each listing.
 create or replace function public.export_my_data()
 returns jsonb
 language plpgsql
@@ -113,6 +191,7 @@ declare
 	v_templates jsonb := '[]';
 	v_share_links jsonb := '[]';
 	v_shortlists jsonb := '[]';
+	v_model_links jsonb := '[]';
 begin
 	if v_user_id is null then
 		raise exception 'not_authenticated' using errcode = '28000';
@@ -479,6 +558,22 @@ begin
 		into v_shortlists
 		from public.shortlist s
 		where s.household_id = v_household_id;
+
+		-- Links to a home in 3D without their token, and views as timestamps only.
+		select coalesce(jsonb_agg(
+				private.export_row(
+					to_jsonb(k), v_user_id, array['household_id', 'token', 'ratio'], array['created_by']
+				) || jsonb_build_object(
+					'views', (
+						select coalesce(jsonb_agg(v.viewed_at order by v.viewed_at), '[]')
+						from public.model_link_view v
+						where v.model_link_id = k.id and v.household_id = v_household_id
+					)
+				) order by k.created_at, k.id
+			), '[]')
+		into v_model_links
+		from public.model_link k
+		where k.household_id = v_household_id;
 	end if;
 
 	return jsonb_build_object(
@@ -627,7 +722,8 @@ begin
 		'move_plan', v_move_plans,
 		'message_template', v_templates,
 		'share_link', v_share_links,
-		'shortlist', v_shortlists
+		'shortlist', v_shortlists,
+		'model_link', v_model_links
 	);
 end;
 $$;
