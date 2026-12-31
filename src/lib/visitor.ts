@@ -31,12 +31,25 @@ export const VISITOR_DEFAULTS = { roomsMin: 2, rentMax: 10_000 } as const;
 export const ROOM_CHOICES = [1, 2, 3, 4, 5, 6] as const;
 
 /** No home is let for less than this a month: "10" is someone who thinks in thousands. */
-const RENT_MIN = 500;
+export const RENT_MIN = 500;
 
 /** A typed rent, or null when it cannot be one. */
 export function visitorRent(raw: string): number | null {
 	const rent = wholeNumber(raw, 'money');
 	return rent !== null && rent >= RENT_MIN && rent <= SETTINGS_LIMITS.rent.max ? rent : null;
+}
+
+/** What is wrong with a typed rent, so that the page can say what to do about it. */
+export type RentProblem =
+	{ kind: 'low'; typed: number; meant: number | null } | { kind: 'high' } | { kind: 'unreadable' };
+
+export function rentProblem(raw: string): RentProblem | null {
+	if (visitorRent(raw) !== null) return null;
+	const rent = wholeNumber(raw, 'money');
+	if (rent === null) return { kind: 'unreadable' };
+	if (rent > SETTINGS_LIMITS.rent.max) return { kind: 'high' };
+	// "10" is ten thousand to someone who thinks in thousands; "400" can be anything.
+	return { kind: 'low', typed: rent, meant: rent >= 1 && rent < 100 ? rent * 1000 : null };
 }
 
 /** The fewest rooms, or the page's own when it is not a whole number the wizard would take. */
@@ -64,6 +77,13 @@ export function parseVisitorForm(
 			rentMax
 		}
 	};
+}
+
+/** Whether the sentence still says only what the page wrote in it. */
+export function isUntouched({ town, roomsMin, rentMax }: VisitorWishes): boolean {
+	return (
+		town === '' && roomsMin === VISITOR_DEFAULTS.roomsMin && rentMax === VISITOR_DEFAULTS.rentMax
+	);
 }
 
 /** The wishes as kept in a cookie. */
