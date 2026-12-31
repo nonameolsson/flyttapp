@@ -330,6 +330,14 @@
 				"displayName": "Public Sign Large",
 				"purpose": "The public page only: the address of the home that comes first, and the scores after it."
 			},
+			"public-problem": {
+				"displayName": "Public Problem",
+				"purpose": "The public page only: the headings of the five problems."
+			},
+			"public-lead": {
+				"displayName": "Public Lead",
+				"purpose": "The public page only: the line on what the app does."
+			},
 			"public-sign": {
 				"displayName": "Public Sign",
 				"purpose": "The public page only: street signs, step stamps and the one promise set larger than body text."

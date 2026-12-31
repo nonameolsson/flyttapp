@@ -1022,7 +1022,7 @@
 										<path d={bent.path} />
 										<!-- Its two backs. -->
 										<path
-											class="back"
+											class="rear"
 											d="M0 0H{piece.width_cm}M{bent.arm < 0
 												? 0
 												: piece.width_cm} 0V{piece.depth_cm}"
@@ -1601,12 +1601,12 @@
 		vector-effect: non-scaling-stroke;
 	}
 
-	.bent .back {
+	.bent .rear {
 		fill: none;
 		stroke-width: 12px;
 	}
 
-	.bent.selected path:not(.back) {
+	.bent.selected path:not(.rear) {
 		fill: color-mix(in srgb, var(--color-light) 70%, transparent);
 	}
 

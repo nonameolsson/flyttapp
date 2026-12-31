@@ -25,6 +25,8 @@
 		ontype,
 		onshared,
 		onunknown,
+		onfailed,
+		onsearching,
 		onenter
 	}: {
 		id: string;
@@ -47,6 +49,10 @@
 		onshared?: () => void;
 		/** Called when the field is left with a name that no town in the list has. */
 		onunknown?: () => void;
+		/** Called when the field is left with a name whose search failed. */
+		onfailed?: () => void;
+		/** Called with true when an answer takes long, and with false when it is over. */
+		onsearching?: (slow: boolean) => void;
 		/** Moves on to the next field. With it, Enter answers this field and never sends the form. */
 		onenter?: () => void;
 	} = $props();
@@ -74,6 +80,7 @@
 			towns = [];
 			searched = '';
 			open = false;
+			onsearching?.(false);
 			return;
 		}
 		// A short pause, so a fast typist sends one request, not one per letter.
@@ -84,6 +91,8 @@
 	async function load(query: string) {
 		const controller = new AbortController();
 		request = controller;
+		const slow = setTimeout(() => onsearching?.(true), 400);
+		controller.signal.addEventListener('abort', () => clearTimeout(slow));
 		try {
 			const url = `${endpoint}?q=${encodeURIComponent(query)}`;
 			const response = await fetch(url, { signal: controller.signal });
@@ -97,6 +106,8 @@
 			failed = true;
 		}
 		if (controller.signal.aborted) return;
+		clearTimeout(slow);
+		onsearching?.(false);
 		searched = query;
 		active = -1;
 		open = here;
@@ -110,7 +121,8 @@
 		if (town) pick(town);
 		else if (towns.some((other) => foldTown(other.name) === foldTown(value.trim()))) onshared?.();
 		// A search that failed says nothing about the town.
-		else if (!failed) onunknown?.();
+		else if (failed) onfailed?.();
+		else onunknown?.();
 	}
 
 	function onfocus() {
@@ -137,6 +149,7 @@
 		open = false;
 		towns = [];
 		active = -1;
+		onsearching?.(false);
 		onpick(town);
 	}
 
