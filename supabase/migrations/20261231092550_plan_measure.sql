@@ -2,7 +2,7 @@
 -- rooms, and how high the ceiling is. They correct the floor plan's scale and rooms where it is
 -- shown, and are kept apart from both, so that a wrong number can be taken back.
 --
--- Safe to apply while the current app runs: a new table, and
+-- Safe to apply while the current app runs: a new table, a new column that a trigger fills, and
 -- public.export_my_data() and private.model_payload() also return it.
 
 create table public.plan_measure (
@@ -72,6 +72,36 @@ create trigger plan_measure_stamp
 	before insert or update on public.plan_measure
 	for each row execute function private.stamp_plan_measure();
 
+-- A door is measured at the viewing too, so the other member is told who did it.
+alter table public.plan_door
+	add column updated_by uuid default auth.uid() references public.profile (id) on delete set null;
+
+create index plan_door_updated_by_idx on public.plan_door (updated_by);
+
+-- Only when the width changes, not when a door is said to be the front one.
+create function private.stamp_plan_door()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+	if (select auth.uid()) is not null
+		and (tg_op = 'INSERT' or new.width_cm is distinct from old.width_cm) then
+		new.updated_by := (select auth.uid());
+	elsif tg_op = 'UPDATE' then
+		-- After plan_door_check, which sets it to now.
+		new.updated_at := old.updated_at;
+	end if;
+	return new;
+end;
+$$;
+
+revoke all on function private.stamp_plan_door() from public;
+
+create trigger plan_door_stamp
+	before insert or update on public.plan_door
+	for each row execute function private.stamp_plan_door();
+
 alter table public.plan_measure enable row level security;
 
 revoke all on public.plan_measure from anon, authenticated;
@@ -99,7 +129,7 @@ create policy "Members can remove their household's measurements"
 -- The home shared in 3D (spec 7.21)
 -- ---------------------------------------------------------------------------
 
--- Same as before (20261231072127_share_3d_view.sql), plus "measures": the link
+-- Same as before (20261231085307_furniture_way_in.sql), plus "measures": the link
 -- shows the home as the app does. What is measured can stand in for the scale.
 create or replace function private.model_payload(p_household_id uuid, p_listing_id uuid, p_plan_url text)
 returns jsonb
@@ -128,7 +158,19 @@ as $$
 		'rooms', private.only_keys(
 			coalesce(ro.rooms, r.reading -> 'rooms'), array['name', 'x1', 'y1', 'x2', 'y2']
 		),
-		'doors', private.only_keys(r.reading -> 'doors', array['x', 'y']),
+		-- With the width of each door that the household has measured.
+		'doors', (
+			select coalesce(jsonb_agg(
+				e.door || case when w.width_cm is null then '{}' else jsonb_build_object('width_cm', w.width_cm) end
+				order by e.at
+			), '[]')
+			from jsonb_array_elements(private.only_keys(r.reading -> 'doors', array['x', 'y']))
+				with ordinality as e(door, at)
+			left join public.plan_door w
+				on w.listing_id = p_listing_id and w.plan_url = p_plan_url
+				and w.household_id = p_household_id
+				and w.x = round((e.door ->> 'x')::numeric, 4) and w.y = round((e.door ->> 'y')::numeric, 4)
+		),
 		'wardrobes', private.only_keys(
 			r.reading -> 'wardrobes', array['name', 'x1', 'y1', 'x2', 'y2']
 		),
@@ -137,7 +179,8 @@ as $$
 			select coalesce(jsonb_agg(jsonb_build_object(
 				'name', f.name, 'width_cm', f.width_cm, 'depth_cm', f.depth_cm,
 				'x', p.x, 'y', p.y, 'turn', p.turn
-			) order by f.created_at, f.name, f.id), '[]')
+			) || case when f.height_cm is null then '{}' else jsonb_build_object('height_cm', f.height_cm) end
+			order by f.created_at, f.name, f.id), '[]')
 			from public.furniture_place p
 			join public.furniture f on f.id = p.furniture_id
 			where p.listing_id = p_listing_id and p.plan_url = p_plan_url
@@ -182,8 +225,8 @@ $$;
 -- Download my data
 -- ---------------------------------------------------------------------------
 
--- Same as before (20261231072127_share_3d_view.sql), plus "plan_measure"
--- under each listing.
+-- Same as before (20261231085307_furniture_way_in.sql), plus "plan_measure"
+-- under each listing and who measured a door.
 create or replace function public.export_my_data()
 returns jsonb
 language plpgsql
@@ -424,6 +467,15 @@ begin
 							), '[]')
 						from public.plan_materials pm
 						where pm.listing_id = l.id and pm.household_id = v_household_id
+					),
+					'plan_door', (
+						select coalesce(jsonb_agg(
+								private.export_row(
+									to_jsonb(pd), v_user_id, array['household_id', 'listing_id'], array['updated_by']
+								) order by pd.plan_url, pd.x, pd.y
+							), '[]')
+						from public.plan_door pd
+						where pd.listing_id = l.id and pd.household_id = v_household_id
 					),
 					'plan_measure', (
 						select coalesce(jsonb_agg(

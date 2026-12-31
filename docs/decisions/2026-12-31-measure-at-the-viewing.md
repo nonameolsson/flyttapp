@@ -22,4 +22,8 @@ Date: 2026-12-31. Status: 🟡 Default. Affects: §7.15, §7.21, §8.
   apart count as the same; past that the page asks instead of keeping the last.
 - In 3D a measured room has a tick beside its name instead of the word: a wider
   name had no space on the floor and pushed other rooms' names away.
+- The doors' widths are measured on the same page, folded under the rooms, and
+  saved in `plan_door`, which "Går den in?" already reads. A width does not
+  correct the drawing, so it is never questioned, only when both members have
+  measured the same door.
 - Not included: measuring with the camera.

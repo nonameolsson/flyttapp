@@ -255,13 +255,16 @@ export type SharedModelHome = {
 		length_ok: boolean;
 	}[];
 	rooms: Json;
-	doors: { x: number; y: number }[];
+	/** `width_cm` is there when the household has measured the door. */
+	doors: { x: number; y: number; width_cm?: number }[];
 	wardrobes: Json;
 	windows: { x1: number; y1: number; x2: number; y2: number }[];
 	furniture: {
 		name: string;
 		width_cm: number;
 		depth_cm: number;
+		/** When a member has written it. */
+		height_cm?: number;
 		x: number;
 		y: number;
 		turn: number;
@@ -1177,6 +1180,8 @@ export type Database = {
 					name: string;
 					width_cm: number;
 					depth_cm: number;
+					height_cm: number | null;
+					in_parts: boolean;
 					/** False for a piece that will not come along (spec 7.21). */
 					coming: boolean;
 					created_at: string;
@@ -1185,12 +1190,16 @@ export type Database = {
 					name: string;
 					width_cm: number;
 					depth_cm: number;
+					height_cm?: number | null;
+					in_parts?: boolean;
 					coming?: boolean;
 				};
 				Update: {
 					name?: string;
 					width_cm?: number;
 					depth_cm?: number;
+					height_cm?: number | null;
+					in_parts?: boolean;
 					coming?: boolean;
 				};
 				Relationships: [];
@@ -1277,6 +1286,37 @@ export type Database = {
 				Relationships: [
 					{
 						foreignKeyName: 'plan_rooms_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			plan_door: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					x: number;
+					y: number;
+					width_cm: number | null;
+					is_front: boolean;
+					updated_by: string | null;
+					updated_at: string;
+				};
+				Insert: {
+					listing_id: string;
+					plan_url: string;
+					x: number;
+					y: number;
+					width_cm?: number | null;
+					is_front?: boolean;
+				};
+				Update: { width_cm?: number | null; is_front?: boolean };
+				Relationships: [
+					{
+						foreignKeyName: 'plan_door_listing_id_fkey';
 						columns: ['listing_id'];
 						isOneToOne: false;
 						referencedRelation: 'listing';

@@ -12,7 +12,7 @@ import {
 } from '#lib/viewing.ts';
 import { saveNote } from './listing-changes.ts';
 import type { OtherMeasure } from '#lib/plan-measure.ts';
-import { loadMeasures, saveMeasure } from './plan-measures.ts';
+import { loadMeasuresAndDoors, saveMeasure } from './plan-measures.ts';
 import { loadViewingPhotos } from './viewing-photos.ts';
 import { textHash } from './listing-summary.ts';
 
@@ -47,7 +47,7 @@ export async function loadViewingState(
 	const [rows, photos, measures, { data: notes, error }] = await Promise.all([
 		loadViewingRows(supabase, listingId),
 		loadViewingPhotos(supabase, listingId),
-		loadMeasures(supabase, listingId),
+		loadMeasuresAndDoors(supabase, listingId),
 		supabase
 			.from('listing_note')
 			.select('id, author_id, body, created_at')

@@ -4,10 +4,17 @@ import {
 	type Furniture,
 	type Place,
 	type PlanScale,
+	type Point,
 	type Room
 } from '#lib/furniture.ts';
 import type { FloorPlan } from '#lib/listings/floor-plans.ts';
-import { unseen, type Measure, type MeasureChange, type OtherMeasure } from '#lib/plan-measure.ts';
+import {
+	isDoor,
+	unseen,
+	type Measure,
+	type MeasureChange,
+	type OtherMeasure
+} from '#lib/plan-measure.ts';
 import { savedReading } from '#lib/plan-reading.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 
@@ -32,6 +39,76 @@ export async function loadMeasures(supabase: Client, listingId: string): Promise
 	return data;
 }
 
+/** The doors that are measured, as measurements beside the rooms' own; null when unreadable. */
+async function loadDoors(supabase: Client, listingId: string): Promise<Measure[] | null> {
+	const { data, error } = await supabase
+		.from('plan_door')
+		.select('plan_url, x, y, width_cm, updated_by, updated_at')
+		.eq('listing_id', listingId)
+		.not('width_cm', 'is', null);
+	if (error) console.error('Loading measured doors failed', error.code, error.message);
+	return (
+		data?.map(({ width_cm, ...door }) => ({
+			...door,
+			room: '',
+			width_cm: null,
+			length_cm: null,
+			height_cm: null,
+			door_cm: width_cm,
+			width_ok: false,
+			length_ok: false
+		})) ?? null
+	);
+}
+
+/** All that can be measured at a viewing: rooms, the ceiling and doors. */
+export async function loadMeasuresAndDoors(
+	supabase: Client,
+	listingId: string
+): Promise<Measure[] | null> {
+	const [measures, doors] = await Promise.all([
+		loadMeasures(supabase, listingId),
+		loadDoors(supabase, listingId)
+	]);
+	return measures && doors && [...measures, ...doors];
+}
+
+/** One door's width; which door is the front one stays as it is. */
+async function saveDoor(
+	supabase: Client,
+	userId: string,
+	listingId: string,
+	{ plan_url, x, y, door_cm, remove, was }: MeasureChange
+): Promise<SavedMeasure> {
+	if (x === null || y === null) return 'failed';
+	const ofDoor = { listing_id: listingId, plan_url, x, y };
+	if (!remove && was) {
+		const { data: saved, error } = await supabase
+			.from('plan_door')
+			.select('width_cm, updated_by')
+			.match(ofDoor)
+			.maybeSingle();
+		if (error) {
+			console.error('Reading a door failed', error.code, error.message);
+			return 'failed';
+		}
+		if (saved && saved.updated_by !== userId) {
+			const lengths = unseen(
+				{ door_cm: saved.width_cm },
+				{ plan_url, room: '', x, y, door_cm, was }
+			);
+			if (Object.keys(lengths).length > 0) return { theirs: { by: saved.updated_by, lengths } };
+		}
+	}
+	const { error } = await supabase
+		.from('plan_door')
+		.upsert({ ...ofDoor, width_cm: remove ? null : (door_cm ?? null) });
+	if (error) console.error('Saving a door failed', error.code, error.message);
+	return error ? 'failed' : 'saved';
+}
+
+type SavedMeasure = 'saved' | 'failed' | { theirs: OtherMeasure };
+
 /**
  * Saves one room's change, of which only the sides that a member changed are sent. A length
  * over one that the other member measured in the meantime is not saved: the page asks.
@@ -40,9 +117,12 @@ export async function saveMeasure(
 	supabase: Client,
 	userId: string,
 	listingId: string,
-	{ remove, was, ...change }: MeasureChange
-): Promise<'saved' | 'failed' | { theirs: OtherMeasure }> {
-	const { plan_url, room } = change;
+	measure: MeasureChange
+): Promise<SavedMeasure> {
+	if (isDoor(measure)) return saveDoor(supabase, userId, listingId, measure);
+	const { remove, was, plan_url, room, x, y, width_cm, length_cm, height_cm, width_ok, length_ok } =
+		measure;
+	const change = { plan_url, room, x, y, width_cm, length_cm, height_cm, width_ok, length_ok };
 	const ofRoom = { listing_id: listingId, plan_url, room };
 	if (!remove && was) {
 		const { data: saved, error } = await supabase
@@ -86,11 +166,15 @@ export type MeasuredPlan = Pick<FloorPlan, 'url' | 'picture'> & {
 	/** The line a member saved, else the scale AI read. */
 	line: PlanScale | null;
 	pieces: { piece: Furniture; place: Place }[];
+	/** As AI read them, and the one a member said is the front door. */
+	doors: Point[];
+	front: Point | null;
+	wardrobes: Room[];
 };
 
 /** What is saved about the home's floor plans; `measuredPlans()` puts it together. */
 export async function loadPlanRows(supabase: Client, listingId: string) {
-	const [scales, readings, corrected, places] = await Promise.all([
+	const [scales, readings, corrected, places, fronts] = await Promise.all([
 		supabase
 			.from('plan_scale')
 			.select('plan_url, ax, ay, bx, by, length_cm')
@@ -100,22 +184,28 @@ export async function loadPlanRows(supabase: Client, listingId: string) {
 		supabase
 			.from('furniture_place')
 			.select('plan_url, x, y, turn, furniture (id, name, width_cm, depth_cm)')
+			.eq('listing_id', listingId),
+		supabase
+			.from('plan_door')
+			.select('plan_url, x, y')
 			.eq('listing_id', listingId)
+			.eq('is_front', true)
 	]);
-	for (const { error } of [scales, readings, corrected, places])
+	for (const { error } of [scales, readings, corrected, places, fronts])
 		if (error) console.error('Loading a floor plan to measure failed', error.code, error.message);
 	return {
 		scales: scales.data,
 		readings: readings.data,
 		corrected: corrected.data,
-		places: places.data
+		places: places.data,
+		fronts: fronts.data
 	};
 }
 
 /** The home's floor plans with rooms, scale and furniture. Without them rooms are named by hand. */
 export function measuredPlans(
 	plans: FloorPlan[],
-	{ scales, readings, corrected, places }: Awaited<ReturnType<typeof loadPlanRows>>
+	{ scales, readings, corrected, places, fronts }: Awaited<ReturnType<typeof loadPlanRows>>
 ): MeasuredPlan[] {
 	return plans.map(({ url, picture }) => {
 		const ofPlan = <Row extends { plan_url: string }>(rows: Row[] | null) =>
@@ -128,7 +218,10 @@ export function measuredPlans(
 			line: ofPlan(scales) ?? reading?.scale ?? null,
 			pieces: (places ?? []).flatMap(({ plan_url, furniture, x, y, turn }) =>
 				plan_url === url && furniture ? [{ piece: furniture, place: { x, y, turn } }] : []
-			)
+			),
+			doors: reading?.doors ?? [],
+			front: ofPlan(fronts) ?? null,
+			wardrobes: reading?.wardrobes ?? []
 		};
 	});
 }

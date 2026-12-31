@@ -3,7 +3,7 @@ import { floorPlansOf } from '#lib/listings/floor-plans.ts';
 import { textLanguage } from '#lib/listings/language.ts';
 import { currentStatus } from '#lib/listings/status.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
-import { loadMeasures, loadPlanRows, measuredPlans } from '#lib/server/plan-measures.ts';
+import { loadMeasuresAndDoors, loadPlanRows, measuredPlans } from '#lib/server/plan-measures.ts';
 import { loadViewingRows, viewingFlags } from '#lib/server/viewing.ts';
 import { loadViewingPhotos } from '#lib/server/viewing-photos.ts';
 import type { PageServerLoad } from './$types';
@@ -24,7 +24,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 				.maybeSingle(),
 			loadViewingRows(locals.supabase, params.id),
 			loadViewingPhotos(locals.supabase, params.id),
-			loadMeasures(locals.supabase, params.id),
+			loadMeasuresAndDoors(locals.supabase, params.id),
 			loadPlanRows(locals.supabase, params.id),
 			locals.supabase
 				.from('user_preferences')

@@ -3,13 +3,14 @@
 	// drawing's own beside them. The page's queue saves them; plan-measure.ts says what they
 	// make of the drawing.
 	import { onMount, tick, untrack } from 'svelte';
-	import { SvelteMap } from 'svelte/reactivity';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
-	import { MAX_ROOM_NAME, roomCm, type Room } from '#lib/furniture.ts';
+	import { doorKey, MAX_ROOM_NAME, roomCm, type Point, type Room } from '#lib/furniture.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
 		correctPlan,
+		isDoor,
 		MEASURED_SIDES,
 		measuredCm,
 		measuredText,
@@ -29,6 +30,8 @@
 		type Next,
 		type OtherMeasure
 	} from '#lib/plan-measure.ts';
+	import { doorsToMeasure } from '#lib/plan-doors.ts';
+	import { DOOR_M } from '#lib/plan-model.ts';
 	import type { MeasuredPlan } from '#lib/server/plan-measures.ts';
 	import RoomPicture from './RoomPicture.svelte';
 	import { textProblem } from '#lib/viewing.ts';
@@ -81,7 +84,7 @@
 		doubt: Doubt | null;
 		/** On no drawing, so a member can take it off the list. */
 		own: boolean;
-		drawn: { picture: string; ratio: number; room: Room } | null;
+		drawn: { picture: string; ratio: number; room: Room; door?: Point } | null;
 	};
 
 	/** Each drawing's width over its height, once it has loaded. */
@@ -99,8 +102,13 @@
 		(cm / 100).toLocaleString(getLocale(), { maximumFractionDigits: digits, useGrouping: false });
 
 	/** "3,42 m", in one piece. */
-	const long = (cm: number | null | undefined) =>
-		typeof cm === 'number' ? `${metres(cm)}\u00a0m` : m.measure_none();
+	const long = (cm: number | null | undefined, side: MeasuredSide) => {
+		if (typeof cm !== 'number') return m.measure_none();
+		return side === 'door_cm' ? `${cm}\u00a0cm` : `${metres(cm)}\u00a0m`;
+	};
+	/** As it stands in its field: a door in centimetres, as on the page with the furniture. */
+	const written = (cm: number, side: MeasuredSide) =>
+		side === 'door_cm' ? String(cm) : metres(cm);
 
 	/**
 	 * The measurements as they were when a field was left, until the tap that left it has landed:
@@ -129,6 +137,15 @@
 			? m.measure_scale_longer({ percent })
 			: m.measure_scale_shorter({ percent: -percent });
 	};
+	/** The part of the drawing that shows where a door is: two fifths of the home around it. */
+	const aroundDoor = ({ x, y }: Point, rooms: Room[], ratio: number): Room => {
+		const wide = Math.max(...rooms.map(({ x2 }) => x2)) - Math.min(...rooms.map(({ x1 }) => x1));
+		const high = Math.max(...rooms.map(({ y2 }) => y2)) - Math.min(...rooms.map(({ y1 }) => y1));
+		const half = 0.2 * Math.max(wide * ratio, high);
+		return { name: '', x1: x - half / ratio, x2: x + half / ratio, y1: y - half, y2: y + half };
+	};
+	/** The plans whose doors are shown; a question about one unfolds them. */
+	const unfolded = new SvelteSet<string>();
 	const sheets = $derived(
 		plans.map((plan, i) => {
 			const own = current.filter(({ plan_url }) => plan_url === plan.url);
@@ -167,10 +184,39 @@
 			}));
 			const next = fit && ratio ? measureNext(fit, pieces, ratio) : null;
 			const scale = fit?.byMeasure ? scaleText(percentLonger(fit)) : '';
-			return { plan, number: i + 1, rows, next, scale, loose };
+			const doors = !ratio
+				? []
+				: doorsToMeasure(
+						fit?.rooms ?? rooms,
+						plan.doors,
+						plan.front,
+						fit?.drawingCm ?? null,
+						ratio,
+						plan.wardrobes
+					).map(({ at, name }): Row => {
+						const measure = own.find((one) => isDoor(one) && doorKey(at) === `${one.x} ${one.y}`);
+						const isMeasured = typeof measure?.door_cm === 'number';
+						return {
+							id: { plan_url: plan.url, room: '', ...at },
+							label: name,
+							measure: measure ?? null,
+							hints: isMeasured
+								? {}
+								: { door_cm: m.measure_door_guess({ cm: Math.round(DOOR_M * 100) }) },
+							done: isMeasured ? m.measure_done() : '',
+							doubt: null,
+							own: false,
+							drawn: { picture: plan.picture, ratio, room: aroundDoor(at, rooms, ratio), door: at }
+						};
+					});
+			return { plan, number: i + 1, rows, next, scale, loose, doors };
 		})
 	);
 	type Sheet = (typeof sheets)[number];
+	$effect(() => {
+		const asks = sheets.filter(({ doors }) => doors.some(({ measure }) => measure?.theirs));
+		untrack(() => asks.forEach(({ plan }) => unfolded.add(plan.url)));
+	});
 
 	const keyOf = (row: Row) => measureKey(row.id);
 	const tipText = (next: Next, rows: Row[]) => {
@@ -229,7 +275,7 @@
 	const ceiling = $derived<Row>({
 		id: { plan_url: '', room: '', x: null, y: null },
 		label: '',
-		measure: current.find(({ room }) => room === '') ?? null,
+		measure: current.find((one) => one.room === '' && !isDoor(one)) ?? null,
 		hints: {},
 		done: '',
 		doubt: null,
@@ -273,7 +319,7 @@
 		onmeasure({
 			...row.id,
 			[side]: cm,
-			...(side === 'height_cm' ? {} : { [okOf[side]]: false }),
+			...(side === 'width_cm' || side === 'length_cm' ? { [okOf[side]]: false } : {}),
 			was: { [side]: seen.get(field) ?? null }
 		});
 	}
@@ -304,6 +350,8 @@
 	/** Goes to a room, at its question if it has one: from the page's bar and its undo. */
 	export function show(key: string) {
 		const item = itemOf(key);
+		const folded = item?.closest('details');
+		if (folded) folded.open = true;
 		item?.scrollIntoView({ block: 'center', behavior: 'instant' });
 		const target =
 			item?.querySelector<HTMLElement>('.doubt button') ??
@@ -350,7 +398,7 @@
 
 	function remove(row: Row, from: HTMLElement) {
 		held = null;
-		for (const side of ['width_cm', 'length_cm', 'height_cm'] as const) {
+		for (const side of MEASURED_SIDES) {
 			typed.delete(fieldOf(row, side));
 			wrong.delete(fieldOf(row, side));
 		}
@@ -404,7 +452,7 @@
 	});
 	const sizes = (lengths: Partial<Record<MeasuredSide, number | null>>, of = lengths) =>
 		MEASURED_SIDES.filter((side) => of[side] !== undefined)
-			.map((side) => long(lengths[side]))
+			.map((side) => long(lengths[side], side))
 			.join(' × ');
 	const heading = $derived(plans.length > 1 ? 'h4' : 'h3');
 	const furnitureUrl = $derived(resolve('/(app)/listings/[id]/furniture', { id: listing }));
@@ -424,9 +472,9 @@
 	next?: MeasuredSide
 )}
 	{@const key = fieldOf(row, side)}
-	{@const id = `${uid}-${side}-${row.id.plan_url}-${row.id.room}`.replace(/\s/g, '_')}
+	{@const id = `${uid}-${side}-${keyOf(row)}`.replace(/\s/g, '_')}
 	{@const saved = row.measure?.[side] ?? null}
-	{@const value = typed.get(key) ?? (saved === null ? '' : metres(saved))}
+	{@const value = typed.get(key) ?? (saved === null ? '' : written(saved, side))}
 	{@const isWrong = wrong.has(key)}
 	<div class="field" class:wanted={isWanted}>
 		<label for={id}>
@@ -434,7 +482,7 @@
 			<span class="visually-hidden">
 				{row.label ? m.measure_label({ side: title, room: row.label }) : title}
 			</span>
-			{#if row.drawn}
+			{#if row.drawn && !row.drawn.door}
 				<svg class="way" class:up={side === 'length_cm'} viewBox="0 0 16 16" aria-hidden="true">
 					<path d="M4 5L1 8L4 11M1 8H15M12 5L15 8L12 11" />
 				</svg>
@@ -481,12 +529,18 @@
 					});
 				}}
 			/>
-			<span class="unit muted" aria-hidden="true">{typedUnit(value)}</span>
+			<span class="unit muted" aria-hidden="true">
+				{value.trim() === '' && side === 'door_cm' ? 'cm' : typedUnit(value)}
+			</span>
 		</span>
 		<span id="{id}-hint" class="small muted hint">{hint}</span>
 		{#if isWrong && !held}
 			<p id="{id}-wrong" class="error small" role="alert">
-				{side === 'height_cm' ? m.measure_invalid_ceiling() : m.measure_invalid()}
+				{side === 'height_cm'
+					? m.measure_invalid_ceiling()
+					: side === 'door_cm'
+						? m.measure_invalid_door()
+						: m.measure_invalid()}
 			</p>
 		{/if}
 	</div>
@@ -512,7 +566,13 @@
 		{@const mine = sizes(row.measure, lengths)}
 		<div class="warning doubt">
 			<p class="small" role="alert">
-				<strong>{m.measure_theirs({ who: who(by), theirs, mine })}</strong>
+				<strong>
+					{(isDoor(row.id) ? m.measure_theirs_door : m.measure_theirs)({
+						who: who(by),
+						theirs,
+						mine
+					})}
+				</strong>
 			</p>
 			{#each [['theirs', theirs], ['mine', mine]] as const as [keep, size] (keep)}
 				<button
@@ -539,12 +599,18 @@
 				class="link"
 				aria-label={!row.label
 					? undefined
-					: row.measure
-						? m.measure_remove_for({ room: row.label })
-						: m.measure_remove_room_for({ room: row.label })}
+					: isDoor(row.id)
+						? m.measure_remove_door_for({ door: row.label })
+						: row.measure
+							? m.measure_remove_for({ room: row.label })
+							: m.measure_remove_room_for({ room: row.label })}
 				onclick={(event) => remove(row, event.currentTarget)}
 			>
-				{row.measure ? m.measure_remove() : m.measure_remove_room()}
+				{isDoor(row.id)
+					? m.measure_remove_door()
+					: row.measure
+						? m.measure_remove()
+						: m.measure_remove_room()}
 			</button>
 			{#if row.measure?.updated_at && !row.measure.unsaved}
 				<span class="small muted">
@@ -633,6 +699,23 @@
 	</li>
 {/snippet}
 
+{#snippet door(row: Row)}
+	<li data-key={keyOf(row)}>
+		<div class="line" tabindex="-1">
+			<svelte:element this={heading}>{row.label}</svelte:element>
+			{@render state(row, null)}
+		</div>
+		<div class="body">
+			{#if row.drawn}<RoomPicture {...row.drawn} active={null} />{/if}
+			<div class="fields">
+				{@render field(row, 'door_cm', m.measure_width(), row.hints.door_cm ?? '', false)}
+			</div>
+		</div>
+		{@render settle(row)}
+		{@render foot(row)}
+	</li>
+{/snippet}
+
 <svelte:window
 	onpointerdowncapture={() => (isPressed = true)}
 	onpointerupcapture={land}
@@ -644,7 +727,7 @@
 		{sheets.some(({ rows }) => rows.length > 0) ? m.measure_how() : m.measure_how_loose()}
 	</p>
 	{#each sheets as sheet (sheet.plan.url)}
-		{@const { plan, number, rows, next, scale } = sheet}
+		{@const { plan, number, rows, next, scale, doors } = sheet}
 		<div class="plan">
 			{#if plans.length > 1}<h3>{m.floor_plan_title_n({ n: number })}</h3>{/if}
 			{#if rows.length > 0}
@@ -669,6 +752,29 @@
 			<ul>
 				{#each rows as row (row.id.room)}{@render room(row, sheet)}{/each}
 			</ul>
+			{#if doors.length > 0}
+				<details
+					class="doors"
+					bind:open={
+						() => unfolded.has(plan.url),
+						(open) => void (open ? unfolded.add(plan.url) : unfolded.delete(plan.url))
+					}
+				>
+					<summary>
+						<span class="title">{m.measure_doors()}</span>
+						<span class="small muted">
+							{m.measure_doors_count({
+								done: doors.filter(({ done }) => done).length,
+								total: doors.length
+							})}
+						</span>
+					</summary>
+					<p class="small muted">{m.measure_doors_hint()}</p>
+					<ul>
+						{#each doors as row (keyOf(row))}{@render door(row)}{/each}
+					</ul>
+				</details>
+			{/if}
 			<p class="furnish">
 				<a class="tap" href="{furnitureUrl}?plan={number}">{m.measure_furnish()}</a>
 			</p>
@@ -818,6 +924,22 @@
 	/* The list keeps the member's place itself (inPlace). */
 	.sheet {
 		overflow-anchor: none;
+	}
+
+	.doors summary {
+		flex-wrap: wrap;
+		gap: 0 0.75rem;
+		padding-inline: 0.75rem;
+	}
+
+	.doors .title {
+		font-family: var(--font-label);
+		font-size: 1.05rem;
+		font-weight: 700;
+	}
+
+	.doors > p {
+		padding: 0 0.75rem 0.6rem;
 	}
 
 	.furnish {

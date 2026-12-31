@@ -1,4 +1,5 @@
 import {
+	DOOR_CM,
 	drawingWidthCm,
 	gapsTo,
 	lengthInCm,
@@ -19,7 +20,10 @@ import { getLocale } from '#lib/paraglide/runtime.js';
  * time, so a measurement that is taken away leaves everything as it was. Only arithmetic.
  */
 
-/** What was measured in one room, or in the whole home (`room` is then empty). */
+/**
+ * What was measured in one room, of one door, or in the whole home. `room` is empty for the last
+ * two, and a door is known by its point (`doorKey()`).
+ */
 export type Measure = {
 	/** The plan's address in the ad; empty for a room that is on no plan. */
 	plan_url: string;
@@ -32,6 +36,8 @@ export type Measure = {
 	length_cm: number | null;
 	/** Of the ceiling; only for the whole home. */
 	height_cm: number | null;
+	/** The opening of a door; only for a door, and saved in `plan_door`. */
+	door_cm?: number | null;
 	/** A member has said that the side is right although the drawing says something else. */
 	width_ok: boolean;
 	length_ok: boolean;
@@ -42,14 +48,18 @@ export type Measure = {
 
 export const okOf = { width_cm: 'width_ok', length_cm: 'length_ok' } as const;
 
-export const MEASURED_SIDES = ['width_cm', 'length_cm', 'height_cm'] as const;
+export const MEASURED_SIDES = ['width_cm', 'length_cm', 'height_cm', 'door_cm'] as const;
 export type MeasuredSide = (typeof MEASURED_SIDES)[number];
 
 export const SIDE_CM = { min: 30, max: 3000 };
 export const CEILING_CM = { min: 150, max: 600 };
 export const MAX_MEASURED_ROOM = 48;
 
-const rangeOf = (side: MeasuredSide) => (side === 'height_cm' ? CEILING_CM : SIDE_CM);
+const RANGES = { width_cm: SIDE_CM, length_cm: SIDE_CM, height_cm: CEILING_CM, door_cm: DOOR_CM };
+const rangeOf = (side: MeasuredSide) => RANGES[side];
+
+/** It is about a door, and not a room or the whole home. */
+export const isDoor = ({ room, x }: Pick<Measure, 'room' | 'x'>) => room === '' && x !== null;
 
 /** No room or ceiling has this many metres, so a number without a unit is centimetres. */
 const METRES_BELOW = 25;
@@ -109,6 +119,7 @@ export function measuresOf<M extends Measure>(
 	const labels = roomLabels(rooms);
 	const loose: M[] = [];
 	for (const measure of measures) {
+		if (isDoor(measure)) continue;
 		const { x, y, room } = measure;
 		const there = x !== null && y !== null ? roomAt({ x, y }, rooms) : null;
 		const named = labels.findIndex((label) => same(label, room));
@@ -507,8 +518,10 @@ export function unseen(saved: Lengths, change: MeasureChange): Lengths {
 	return others;
 }
 
-export const measureKey = ({ plan_url, room }: Pick<Measure, 'plan_url' | 'room'>) =>
-	`${plan_url}\n${room}`;
+export const measureKey = (measure: Pick<Measure, 'plan_url' | 'room' | 'x' | 'y'>) => {
+	const { plan_url, room, x, y } = measure;
+	return isDoor(measure) ? `${plan_url}\n\n${x} ${y}` : `${plan_url}\n${room}`;
+};
 
 /** Checks a change that was posted, or kept on the device; null when it is not one. */
 export function parseMeasureChange(raw: unknown): MeasureChange | null {
@@ -525,17 +538,22 @@ export function parseMeasureChange(raw: unknown): MeasureChange | null {
 	const hasPoint = isPoint(x) && isPoint(y);
 	if (!hasPoint && !(x === null && y === null)) return null;
 	const base = { plan_url, room, x: hasPoint ? x : null, y: hasPoint ? y : null };
+	// Only the whole home has neither a plan nor a point; a door has both.
+	if (room === '' && (plan_url !== '') !== hasPoint) return null;
 	if (remove === true) return { ...base, remove };
 	const change: MeasureChange = base;
+	const allowed: readonly MeasuredSide[] = isDoor(base)
+		? ['door_cm']
+		: room === ''
+			? ['height_cm']
+			: ['width_cm', 'length_cm'];
 	for (const side of MEASURED_SIDES) {
 		const value = rest[side];
 		if (value === undefined) continue;
-		// A room has walls, and the whole home a ceiling.
-		if ((side === 'height_cm') !== (room === '')) return null;
+		if (!allowed.includes(side)) return null;
 		if (value !== null && !isMeasurable(value, side)) return null;
 		change[side] = value;
 	}
-	if (room === '' && (plan_url !== '' || hasPoint)) return null;
 	if (typeof width_ok === 'boolean') change.width_ok = width_ok;
 	if (typeof length_ok === 'boolean') change.length_ok = length_ok;
 	if (typeof was === 'object' && was !== null) {
@@ -568,6 +586,6 @@ export function withChanges(
 		const change = Object.hasOwn(changes, key) ? changes[key] : undefined;
 		if (change?.remove) return [];
 		const now = { ...measure, ...change, unsaved: change !== undefined };
-		return MEASURED_SIDES.some((side) => now[side] !== null) ? [now] : [];
+		return MEASURED_SIDES.some((side) => typeof now[side] === 'number') ? [now] : [];
 	});
 }

@@ -44,7 +44,7 @@
 	import { focusPhoto, Removal } from '#lib/viewing/removal.svelte.ts';
 	import SaveBar from '#lib/viewing/SaveBar.svelte';
 	import UndoSlip from '#lib/viewing/UndoSlip.svelte';
-	import { measureKey, type Measure, type MeasureChange } from '#lib/plan-measure.ts';
+	import { isDoor, measureKey, type Measure, type MeasureChange } from '#lib/plan-measure.ts';
 	import type { PageProps } from './$types';
 	import MeasurePart from './MeasurePart.svelte';
 	import { ViewingSync } from './viewing-sync.svelte.ts';
@@ -352,8 +352,13 @@
 		const last = removal.take();
 		if (typeof last === 'string') photos.restore(last);
 		else if (last && 'room' in last) {
-			const { plan_url, room, x, y, width_cm, length_cm, height_cm, width_ok, length_ok } = last;
-			const sides = room ? { width_cm, length_cm, width_ok, length_ok } : { height_cm };
+			const { plan_url, room, x, y, width_cm, length_cm, height_cm, width_ok, length_ok, door_cm } =
+				last;
+			const sides = room
+				? { width_cm, length_cm, width_ok, length_ok }
+				: isDoor(last)
+					? { door_cm }
+					: { height_cm };
 			sync.measure({ plan_url, room, x, y, ...sides });
 			flushSync();
 			measurePart?.show(measureKey(last));
@@ -385,6 +390,8 @@
 	/** To the first thing that cannot be saved: a text, a length or a question about both. */
 	function toProblem() {
 		const first = page?.querySelector<HTMLElement>('[aria-invalid="true"], .doubt button');
+		const folded = first?.closest('details');
+		if (folded) folded.open = true;
 		first?.scrollIntoView({ block: 'center', behavior: 'instant' });
 		first?.focus({ preventScroll: true });
 	}
@@ -934,7 +941,9 @@
 		typeof what === 'string'
 			? m.viewing_photo_removed()
 			: 'room' in what
-				? m.measure_removed({ room: what.room || m.measure_ceiling() })
+				? isDoor(what)
+					? m.measure_removed_door()
+					: m.measure_removed({ room: what.room || m.measure_ceiling() })
 				: m.viewing_removed({ item: what.text })}
 	onundo={undoFromSlip}
 	{barHeight}

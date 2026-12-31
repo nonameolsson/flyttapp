@@ -8,9 +8,17 @@ Datumen är dagen funktionen kom till main.
 
 Skriv in rummens riktiga mått på visningen, så rättas ritningen och 3D efter dem.
 
-Det räcker med en lång vägg för att hela hemmets skala ska bli rätt. Under Mät på visningssidan ser ni vad som är bäst att mäta först, och varje rum har en egen bit av ritningen med pilar för bredd och längd. Skiljer sig ett mått mycket från ritningen frågar appen om det stämmer innan det används. Uppskattningen i listan följer också måtten, och ni kan skriva in takhöjden. Allt sparas även om mottagningen är dålig, och tar ni bort ett mått blir ritningen som förut.
+Det räcker med en lång vägg för att hela hemmets skala ska bli rätt. Under Mät på visningssidan ser ni vad som är bäst att mäta först, och varje rum har en egen bit av ritningen med pilar för bredd och längd. Skiljer sig ett mått mycket från ritningen frågar appen om det stämmer innan det används. Uppskattningen i listan följer också måtten, och mäter ni dörrarna vet appen säkrare om möblerna går in. Allt sparas även om mottagningen är dålig, och tar ni bort ett mått blir ritningen som förut.
 
 Spec: 7.15, 7.21. Page: /.
+
+## 2026-12-31 — Added — Går möbeln in genom dörren?
+
+Se om soffan ser ut att gå att bära in, från ytterdörren till rummet där den ska stå.
+
+Välj en möbel på ritningen och tryck på "Går den in?". Vägen ritas ut, och ni ser hur möbeln behöver bäras eller varför det tar stopp. Skriv in dörrarnas bredd och möbelns höjd när ni har mätt, så räknas svaret om, och i listan över möblerna ser ni vilka som kan bli svåra. Trapphus, hiss och port finns inte på ritningen, så dem behöver ni mäta själva.
+
+Spec: 7.21. Page: /.
 
 ## 2026-12-31 — Added — Skriv ut möbleringen till flyttdagen
 

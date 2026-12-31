@@ -3,7 +3,9 @@ import { roomCm, type Room } from './furniture.ts';
 import { homeModel } from './plan-model.ts';
 import {
 	correctPlan,
+	isDoor,
 	measuredCm,
+	measureKey,
 	measureKeys,
 	measureNext,
 	measuresOf,
@@ -316,5 +318,58 @@ describe('changes on their way', () => {
 		const added = withChanges([saved], { 'p\nHall': { ...hall, width_cm: 180 } });
 		expect(added.map(({ room }) => room)).toEqual([living.name, 'Hall']);
 		expect(added[1]).toMatchObject({ width_cm: 180, length_cm: null, width_ok: false });
+	});
+});
+
+describe('a measured door', () => {
+	const at = { plan_url: 'p', room: '', x: 0.505, y: 0.2 };
+	const door: Measure = {
+		...at,
+		width_cm: null,
+		length_cm: null,
+		height_cm: null,
+		door_cm: 73,
+		width_ok: false,
+		length_ok: false
+	};
+
+	it('is told from a room and from the ceiling', () => {
+		expect(isDoor(door)).toBe(true);
+		expect(isDoor({ room: '', x: null })).toBe(false);
+		expect(isDoor({ room: 'Kök', x: 0.2 })).toBe(false);
+		expect(measureKey(door)).not.toBe(measureKey({ ...door, x: 0.6 }));
+	});
+
+	it('is read as it is typed', () => {
+		expect(measuredCm('73', 'door_cm')).toBe(73);
+		expect(measuredCm('0,73', 'door_cm')).toBe(73);
+		expect(measuredCm('30', 'door_cm')).toBeNull();
+	});
+
+	it('takes only its own width', () => {
+		expect(parseMeasureChange({ ...at, door_cm: 73, was: { door_cm: null } })).toEqual({
+			...at,
+			door_cm: 73,
+			was: { door_cm: null }
+		});
+		expect(parseMeasureChange({ ...at, remove: true })).toEqual({ ...at, remove: true });
+		expect(parseMeasureChange({ ...at, width_cm: 300 })).toBeNull();
+		expect(parseMeasureChange({ ...at, height_cm: 240 })).toBeNull();
+		expect(parseMeasureChange({ ...at, plan_url: '', door_cm: 73 })).toBeNull();
+		expect(parseMeasureChange({ ...at, room: 'Kök', door_cm: 73 })).toBeNull();
+	});
+
+	it('does not correct the drawing', () => {
+		const inRoom = { ...door, x: 0.2, y: 0.2 };
+		const own = measure(living, 420);
+		expect(correctPlan(rooms, [inRoom, own], line, 1)).toEqual(correctPlan(rooms, [own], line, 1));
+	});
+
+	it('is kept while it waits, and asked about when the other member measured it', () => {
+		const change = { ...at, door_cm: 80, was: { door_cm: null } };
+		expect(withChanges([], { [measureKey(at)]: change })).toMatchObject([{ door_cm: 80 }]);
+		expect(withChanges([door], { [measureKey(at)]: { ...at, remove: true } })).toEqual([]);
+		expect(unseen({ door_cm: 73 }, change)).toEqual({ door_cm: 73 });
+		expect(unseen({ door_cm: 78 }, change)).toEqual({});
 	});
 });

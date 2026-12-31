@@ -1,19 +1,22 @@
 <script lang="ts">
 	// A room's own piece of the drawing, with an arrow along each side that can be measured
 	// (issue #346): which wall is "bredd" is seen here, not remembered.
-	import type { Room } from '#lib/furniture.ts';
+	import type { Point, Room } from '#lib/furniture.ts';
 	import type { MeasuredSide } from '#lib/plan-measure.ts';
 
 	let {
 		picture,
 		ratio,
 		room,
+		door,
 		active
 	}: {
 		picture: string;
 		/** The drawing's width over its height. */
 		ratio: number;
 		room: Room;
+		/** The picture is of this door, ringed, with `room` as what is seen around it. */
+		door?: Point;
 		/** The side that is being typed, or is to be measured next. */
 		active: MeasuredSide | null;
 	} = $props();
@@ -22,7 +25,7 @@
 	const box = $derived.by(() => {
 		const [left, right] = [room.x1 * ratio, room.x2 * ratio];
 		const long = Math.max(right - left, room.y2 - room.y1);
-		const size = long * 1.5;
+		const size = door ? long : long * 1.5;
 		return {
 			left,
 			right,
@@ -44,15 +47,19 @@
 
 <svg viewBox="{box.x} {box.y} {box.size} {box.size}" aria-hidden="true">
 	<image href={picture} width={ratio} height="1" preserveAspectRatio="none" />
-	<rect x={box.left} y={room.y1} width={box.right - box.left} height={room.y2 - room.y1} />
-	<path
-		class:active={active === 'width_cm'}
-		d={arrow(box.left, room.y2 + box.out, box.right, room.y2 + box.out)}
-	/>
-	<path
-		class:active={active === 'length_cm'}
-		d={arrow(box.left - box.out, room.y1, box.left - box.out, room.y2)}
-	/>
+	{#if door}
+		<circle cx={door.x * ratio} cy={door.y} r={box.size * 0.13} />
+	{:else}
+		<rect x={box.left} y={room.y1} width={box.right - box.left} height={room.y2 - room.y1} />
+		<path
+			class:active={active === 'width_cm'}
+			d={arrow(box.left, room.y2 + box.out, box.right, room.y2 + box.out)}
+		/>
+		<path
+			class:active={active === 'length_cm'}
+			d={arrow(box.left - box.out, room.y1, box.left - box.out, room.y2)}
+		/>
+	{/if}
 </svg>
 
 <style>
@@ -72,11 +79,16 @@
 		fill: color-mix(in srgb, var(--color-drawing-room) 12%, transparent);
 	}
 
+	circle,
 	path {
 		fill: none;
 		stroke: var(--color-drawing-room-text);
 		stroke-width: 1.5px;
 		vector-effect: non-scaling-stroke;
+	}
+
+	circle {
+		stroke-width: 3px;
 	}
 
 	.active {

@@ -19,6 +19,7 @@ import {
 	type ViewingState
 } from '#lib/viewing.ts';
 import {
+	isDoor,
 	MEASURED_SIDES,
 	measureKey,
 	withChanges,
@@ -191,9 +192,13 @@ export class ViewingSync {
 		for (const side of MEASURED_SIDES)
 			if (change[side] !== undefined && was[side] === undefined) was[side] = saved?.[side] ?? null;
 		// The removal may not have arrived, so what it took away is said to be gone too.
-		const gone = change.room ? { width_cm: null, length_cm: null } : { height_cm: null };
+		const gone = change.room
+			? { width_cm: null, length_cm: null, width_ok: false, length_ok: false }
+			: isDoor(change)
+				? { door_cm: null }
+				: { height_cm: null };
 		this.pending.measures[key] = {
-			...(before?.remove ? { ...gone, width_ok: false, length_ok: false } : before),
+			...(before?.remove ? gone : before),
 			...change,
 			...(change.remove ? {} : { was }),
 			theirs: undefined
