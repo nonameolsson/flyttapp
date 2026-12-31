@@ -3,6 +3,7 @@ import { m } from '#lib/paraglide/messages.js';
 import type { Facing, SunMonth } from '#lib/sun.ts';
 import {
 	highlights,
+	loud,
 	NOISE_RADIUS_M,
 	roundDistance,
 	type AreaProfile,
@@ -76,6 +77,11 @@ export function areaAnswer(area: AreaProfile | null): string {
 	return texts.length > 0
 		? texts.join(' · ')
 		: m.area_noise_none({ distance: distanceText(NOISE_RADIUS_M) });
+}
+
+/** What may be heard, for the row about the place; null when nothing is close. */
+export function noiseAlert(area: AreaProfile | null): string | null {
+	return (area && highlightTexts(loud(area)).join(' · ')) || null;
 }
 
 /** "8 h 45 min", "9 h" or "45 min". */

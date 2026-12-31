@@ -55,6 +55,7 @@
 	import { costAnswer, descriptionAnswer, factsText, rulesInText } from '#lib/listings/facts.ts';
 	import { textLanguage } from '#lib/listings/language.ts';
 	import { keyboardPick } from '#lib/listings/keyboard-pick.ts';
+	import { pageRows } from '#lib/listings/page-rows.ts';
 	import { ownQuestions } from '#lib/listings/questions.ts';
 	import type { ShownSummary } from '#lib/listings/summary.ts';
 	import type { Question } from '#lib/messages.ts';
@@ -84,7 +85,6 @@
 	} from '#lib/listings/listing-changes.ts';
 	import { changeText, earlierRent, recentChange } from '#lib/home-changes.ts';
 	import { ratingChanges } from '#lib/listings/rating-changes.ts';
-	import StatusChoices from '#lib/listings/StatusChoices.svelte';
 	import MoveSlip from '#lib/move-plan/MoveSlip.svelte';
 	import {
 		addNote,
@@ -100,7 +100,9 @@
 	import { monthlyCost, moveInCost, type CostLine, type MoveInLine } from '#lib/costs.ts';
 	import ShareListing from '#lib/listings/ShareListing.svelte';
 	import AboutArea from '#lib/surroundings/AboutArea.svelte';
-	import { areaAnswer } from '#lib/surroundings/labels.ts';
+	import { findingsText } from '#lib/viewing/findings.ts';
+	import { areaAnswer, noiseAlert } from '#lib/surroundings/labels.ts';
+	import { keptOpen } from '#lib/kept-open.ts';
 	import { travelBy } from '#lib/places/labels.ts';
 	import TravelTimes from '#lib/places/TravelTimes.svelte';
 	import { commuteStops, type TravelRow } from '#lib/places.ts';
@@ -108,7 +110,7 @@
 	import type { PageProps } from './$types';
 	import { autoHidden, verdict } from '#lib/listings/feed.ts';
 	import OutsideMaps from '#lib/map/OutsideMaps.svelte';
-	import { listingPin, NEAR_HOME_KM, placeFeatures } from '#lib/map/pins.ts';
+	import { externalMapUrl, listingPin, NEAR_HOME_KM, placeFeatures } from '#lib/map/pins.ts';
 	import MessageComposer from './MessageComposer.svelte';
 	import RatingCard from './RatingCard.svelte';
 	import { itemLabel } from '#lib/viewing.ts';
@@ -164,28 +166,36 @@
 	// Each subject below the tag shows its answer and folds its detail away
 	// (spec 7.2). What the member unfolded stays so on the way back here, and
 	// from one home to the next.
-	let folds = $state({
+	const FOLDED = {
+		// The page's own rows.
+		visit: false,
+		application: false,
+		home: false,
+		place: false,
+		money: false,
+		trust: false,
+		// What is in them. The first part of each is open once its row is.
 		questions: false,
 		plan: false,
-		facts: false,
+		facts: true,
 		text: false,
-		map: false,
+		map: true,
 		travel: false,
 		area: false,
-		cost: false,
+		cost: true,
 		landlord: false,
 		moveIn: false,
 		compare: false,
 		warnings: false,
-		letting: false,
+		letting: true,
 		rules: false,
-		notes: false,
-		rating: false
-	});
+		notes: false
+	};
+	let folds = $state({ ...FOLDED });
 	// The map is fetched when it is first unfolded.
 	let mapWanted = $state(false);
 	$effect(() => {
-		if (folds.map) mapWanted = true;
+		if (folds.place && folds.map) mapWanted = true;
 	});
 
 	export const snapshot = {
@@ -194,9 +204,10 @@
 			// One kept by an earlier version of the app has another shape.
 			if (!kept?.folds) return;
 			fromNotifications = kept.fromNotifications;
-			// A row opened before the page had woken up stays open too.
+			// Only what was changed: a row opened before the page had woken up stays open too.
 			for (const [name, open] of Object.entries(kept.folds))
-				if (open) folds[name as keyof typeof folds] = true;
+				if (name in FOLDED && open !== FOLDED[name as keyof typeof folds])
+					folds[name as keyof typeof folds] = open;
 			if (kept.signingOpen) signingOpen = true;
 		}
 	};
@@ -255,23 +266,21 @@
 	let checkFold = $state<FoldHandle>();
 	let factsFold = $state<FoldHandle>();
 	let changesTitle = $state<HTMLElement>();
-	let ratingFold = $state<FoldHandle>();
+	let visitRow = $state<FoldHandle>();
 	let notesFold = $state<FoldHandle>();
 	let replyOpen = $state(untrack(() => current.status?.status === 'applied'));
 	let statusSteps = $state<HTMLFieldSetElement>();
-	/** Every status, unfolded on the tag itself as on the feed. */
-	let choosingStatus = $state(false);
-	function chooseStatus() {
+	/** What is seldom needed, behind one button on the tag: the ad, Share, the status, Hide. */
+	let moreOpen = $state(false);
+	function toggleMore() {
 		// Save turned into this button under the finger.
 		if (sameTap()) return;
-		choosingStatus = !choosingStatus;
-		if (choosingStatus)
-			void tick().then(() =>
-				document.getElementById('tag-status')?.scrollIntoView({ block: 'nearest' })
-			);
+		moreOpen = !moreOpen;
 	}
-	/** From further down the page: to the steps, which are closer than the tag. */
-	function changeStatus() {
+	let applicationRow = $state<FoldHandle>();
+	/** To the steps, which are in the application's row until the home is applied for. */
+	async function changeStatus() {
+		if (!applicationFirst) await applicationRow?.unfold();
 		statusSteps?.scrollIntoView({ block: 'center' });
 		focusStatus();
 	}
@@ -1130,10 +1139,7 @@
 	}
 	function toMainStep() {
 		// The day, the rules and the two answers are all with the status.
-		if (mainStep === 'answer') {
-			statusSteps?.closest('.status-part')?.scrollIntoView({ block: 'start' });
-			return focusStatus();
-		}
+		if (mainStep === 'answer') return changeStatus();
 		if (mainStep !== 'reply') return toLetter();
 		cameFrom = { button: document.activeElement, to: 'reply' };
 		void replyFold?.show('#reply-text');
@@ -1144,7 +1150,7 @@
 		void listingId;
 		return untrack(() => !applying);
 	});
-	/** Warned when the page opened: the row stands under the tag, and stays put while it is open. */
+	/** Warned when the page opened: the contract's row comes first, and stays there while it is open. */
 	let warningsFirst = $derived.by(() => {
 		void listingId;
 		return untrack(() => warned);
@@ -1155,13 +1161,8 @@
 		return untrack(() => status === 'signed');
 	});
 
-	// The check before the household pays or signs (spec 7.3). Once applied for it
-	// stands under the status, open with an offer; it stays where it is while the
-	// page is open.
-	let checkFirst = $derived.by(() => {
-		void listingId;
-		return untrack(() => ['applied', 'viewing_booked', 'offered'].includes(status));
-	});
+	// The check before the household pays or signs (spec 7.3): first in its row
+	// with an offer, where it stays while the page is open.
 	let offeredFirst = $derived.by(() => {
 		void listingId;
 		return untrack(() => status === 'offered');
@@ -1194,18 +1195,7 @@
 					.join(' · ')
 			: m.signing_failed()
 	);
-	// The same, short, for the tag and the line under the status.
-	let signingShort = $derived(
-		m.signing_tag({
-			answer: looked ? signingCount : `${signingCount} · ${m.signing_answer_unread()}`
-		})
-	);
 	let checkShown = $derived(signingShown(status, letting));
-	// Applied for on this page: the check is at the bottom of it, so it is named
-	// where the status was picked.
-	let checkBelow = $derived(
-		!checkFirst && ['applied', 'viewing_booked', 'offered'].includes(status)
-	);
 	let rentLine = $derived.by(() => {
 		if (compared?.state !== 'compared') return null;
 		if (compared.verdict === 'same') return m.signing_rent_same();
@@ -1266,7 +1256,7 @@
 		void listingId;
 		notice = null;
 		cameFrom = null;
-		choosingStatus = false;
+		moreOpen = false;
 		putAsideId = null;
 	});
 
@@ -1277,13 +1267,13 @@
 	// holds them while the tag's own are off the screen, until the household's own
 	// application, which has them itself, comes into view. It never lies over the
 	// rent, the rooms and the size: on a very low screen it waits for a scroll.
-	let application = $state<HTMLElement>();
 	let factBoxes = $state<HTMLElement>();
 	let actionsAway = $state(false);
 	let factsClear = $state(false);
 	let applicationShown = $state(false);
 	let dock = $state<HTMLDivElement>();
 	$effect(() => {
+		const application = document.getElementById('application');
 		if (!tagActions || !application || !factBoxes) return;
 		// What the bars cover at the top and the bottom; a phone's own bar makes the tabs taller.
 		const tabs = document.querySelector<HTMLElement>('.tab-bar')?.offsetHeight ?? 0;
@@ -1543,7 +1533,11 @@
 		(picked === 'declined' || (picked === 'signed' && !!data.offerRules.signing));
 	let confirming = $derived(asksFirst(selectedStatus));
 	/** From the tag's day line: to the field, which is further down. */
-	function toAnswerField() {
+	async function toAnswerField() {
+		if (!applicationFirst) await applicationRow?.unfold();
+		const days = answerField?.closest('details');
+		if (days) days.open = true;
+		await tick();
 		answerField?.scrollIntoView({ block: 'center' });
 		answerField?.focus({ preventScroll: true });
 	}
@@ -1597,7 +1591,7 @@
 		seenIt = true;
 		telling = true;
 		await tick();
-		await ratingFold?.unfold();
+		if (!ratingNow) await visitRow?.unfold();
 		// Folded to a line once it is read or saved: then the button that unfolds it.
 		const field =
 			document.getElementById('impression-text') ?? document.getElementById('impression-told');
@@ -1608,13 +1602,19 @@
 			field.focus({ preventScroll: true });
 		}
 	}
-	let ratingSection = $state<HTMLElement>();
+	let nowCard = $state<HTMLElement>();
+	/** "We've seen it": the viewing's row comes, with the rating in it. */
+	async function sawIt() {
+		seenIt = true;
+		await tick();
+		void visitRow?.show();
+	}
 	// "Rate it" on the viewing page leads here (#rating), whatever the status.
 	onMount(() => {
 		if (location.hash !== '#rating') return;
 		seenIt = true;
 		void tick().then(() =>
-			ratingFold ? ratingFold.show() : ratingSection?.scrollIntoView({ block: 'start' })
+			visitRow && !ratingNow ? visitRow.show() : nowCard?.scrollIntoView({ block: 'start' })
 		);
 	});
 	// A notice about a note leads to it (#note-<id>, spec 7.4): the notes open,
@@ -1635,15 +1635,134 @@
 			document.getElementById(`note-${id}`)?.scrollIntoView({ block: 'center' });
 		});
 	});
-	let ratingAtTop = $derived(ratingPlace === 'card' && data.viewingPassed);
+	/** Straight after the viewing, rating it is the next step. */
+	let ratingNow = $derived(status === 'viewing_booked' && data.viewingPassed);
+	/** The viewing's row: from a booked viewing on, or once there is something from one. */
+	let visitShown = $derived(
+		ratingPlace === 'card' || seenIt || data.viewingFindings.length + viewingPhotos.length > 0
+	);
+	let visitAnswer = $derived(
+		[
+			status === 'viewing_booked' && !data.viewingPassed && m.row_visit_prepare(),
+			findingsText(data.viewingFindings, viewingPhotos.length),
+			!ratingNow && (ratings.mine || ratings.other) && ratingAnswer
+		]
+			.filter(Boolean)
+			.join(' · ') || ratingAnswer
+	);
 	let otherMember = $derived(
 		Object.entries(data.members).find(([id]) => id !== data.userId)?.[1] ?? null
 	);
 	let ratingError = $derived(form && 'ratingError' in form ? (form.ratingError ?? null) : null);
 	$effect(() => {
-		if (ratingError) folds.rating = true;
+		if (ratingError) folds.visit = true;
 	});
 	let ratingSaved = $derived(Boolean(form && 'ratingSaved' in form && form.ratingSaved));
+
+	// Each row's answer: what decides, in a line or two, and what needs a look below it in red.
+	let homeAnswer = $derived(
+		[
+			data.furnitureRoom && 'left' in data.furnitureRoom
+				? roomText(data.furnitureRoom.left)
+				: drawings.length > 0 && m.row_home_plan(),
+			factsText(told)
+		]
+			.filter(Boolean)
+			.join('. ')
+	);
+	let placeAnswer = $derived(
+		listing.lat === null
+			? m.listing_no_position()
+			: [
+					[listing.area, result.distanceKm === null ? null : distanceText(result.distanceKm)]
+						.filter(Boolean)
+						.join(' · '),
+					travelRows.length > 0 && (commuteLine ?? travelAnswer)
+				]
+					.filter(Boolean)
+					.join('. ')
+	);
+	let moneyAnswer = $derived(
+		cost
+			? [
+					cost.incomplete
+						? m.cost_card_total_at_least({ total: formatNumber(cost.total) })
+						: m.cost_card_total({ total: formatNumber(cost.total) }),
+					incomeOnTag,
+					moveIn &&
+						(moveIn.incomplete
+							? m.row_move_in_at_least({ total: formatAmount(moveIn.total) })
+							: m.row_move_in({ total: formatAmount(moveIn.total) }))
+				]
+					.filter(Boolean)
+					.join('. ')
+			: m.cost_no_rent()
+	);
+	let trustAnswer = $derived(
+		[
+			lettingShort[letting](),
+			!warned &&
+				(unchecked.length > 0
+					? m.warning_answer_alone({ signs: signNames(unchecked) }).replace(/\.$/, '')
+					: looked && m.row_trust_none()),
+			checkShown &&
+				signingTicks &&
+				(signed.size === counted.length
+					? signingCount
+					: m.row_trust_check({ done: signed.size, total: counted.length }))
+		]
+			.filter(Boolean)
+			.join(' · ')
+	);
+	/** The way there, on the card about the viewing. */
+	let mapUrl = $derived(externalMapUrl(listing));
+	/** When the application went off, and by whom. */
+	let sent = $derived(current.history.find((change) => change.status === 'applied') ?? null);
+	let applicationAnswer = $derived(
+		[
+			sent
+				? byQueue
+					? m.row_application_registered({ date: shortDate(sent.changed_at) })
+					: m.row_application_sent({ date: shortDate(sent.changed_at) })
+				: applying
+					? m.row_application_new()
+					: m.row_application_letter(),
+			notes.length === 1
+				? m.row_application_note()
+				: notes.length > 1 && m.row_application_notes({ count: notes.length })
+		]
+			.filter(Boolean)
+			.join(' · ')
+	);
+	/** A busy road or a railway close by, once the map data is there. */
+	let noise = $state<string | null>(null);
+	$effect(() => {
+		let left = false;
+		noise = null;
+		void Promise.resolve(data.surroundings).then(
+			(area) => {
+				if (!left) noise = noiseAlert(area);
+			},
+			() => {}
+		);
+		return () => (left = true);
+	});
+	/** The rows in the order of the stage the home is in when the page opens: nothing moves
+	    while a member is on it. */
+	let rowOrder = $derived.by(() => {
+		void listingId;
+		return untrack(() => pageRows(status, { viewingPassed: data.viewingPassed, warned }));
+	});
+	const kept = keptOpen();
+	/** An answer given on the "Now" card, saved like a pick in the steps: a rule is said first. */
+	async function answerWith(picked: ListingStatusName) {
+		selectedStatus = picked;
+		await tick();
+		if (!confirming) return statusSave.save();
+		confirmBox?.scrollIntoView({ block: 'center' });
+		confirmBox?.querySelector('button')?.focus({ preventScroll: true });
+	}
+	let confirmBox = $state<HTMLElement>();
 
 	function memberName(id: string | null): string {
 		return (id && data.members[id]) || m.member_unknown();
@@ -1658,7 +1777,7 @@
 	);
 	// A note that was not saved is said where it is written.
 	$effect(() => {
-		if (form?.noteError || form?.noteDeleteError) folds.notes = true;
+		if (form?.noteError || form?.noteDeleteError) folds.notes = folds.application = true;
 	});
 
 	let noteField = $state<HTMLTextAreaElement>();
@@ -1771,7 +1890,7 @@
 {#snippet warnings()}
 	<Fold
 		id="warnings"
-		class={warned && !warningsFirst ? 'whole alarmed' : 'whole'}
+		class={warned ? 'whole alarmed' : 'whole'}
 		title={m.warning_title()}
 		answer={warningsAnswer}
 		bind:open={folds.warnings}
@@ -1829,7 +1948,7 @@
 				bind:this={composer}
 				{timeZone}
 				listingId={listing.id}
-				onresume={() => (messageOpen = true)}
+				onresume={() => (messageOpen = folds.application = true)}
 				context={{
 					listing,
 					names: data.memberNames,
@@ -1874,7 +1993,7 @@
 					viewing={storedViewing}
 					members={data.members}
 					onsave={() => (notice = null)}
-					onresume={() => (replyOpen = true)}
+					onresume={() => (replyOpen = folds.application = true)}
 					onstatus={changeStatus}
 				/>
 			{/key}
@@ -2021,417 +2140,7 @@
 	</div>
 {/snippet}
 
-{#snippet yourApplication()}
-	<section class="group application" aria-labelledby="application-title" bind:this={application}>
-		<h2 id="application-title">{m.listing_group_application()}</h2>
-		<div class="sheet">
-			<div class="part status-part">
-				<div class="part-head">
-					<h3>{m.status_title()}</h3>
-					<SaveState save={statusSave} idle="" invalid={m.status_invalid()} />
-				</div>
-				<form
-					method="POST"
-					action="?/status"
-					use:enhance={statusSubmit(
-						'steps',
-						{
-							// The pick stays, so "Try again" beside it sends it once more.
-							onfailed: (picked) => void tick().then(() => (selectedStatus = picked))
-						},
-						statusSave.submit
-					)}
-					{@attach statusSave.form}
-					class="status-form"
-				>
-					<fieldset
-						class="status-steps"
-						bind:this={statusSteps}
-						aria-describedby={selectedStatus === 'new' ? 'status-steps-hint' : undefined}
-						{@attach keyboardPick(
-							() => {
-								if (!confirming) statusSave.save();
-							},
-							(waits) => (pickWaits = waits)
-						)}
-					>
-						<!-- Said until they have used it once: five circles look like a picture of progress. -->
-						<legend class={selectedStatus === 'new' ? 'steps-ask' : 'visually-hidden'}>
-							{m.status_current()}
-						</legend>
-						{#if selectedStatus === 'new'}
-							<p class="muted small steps-hint" id="status-steps-hint">{m.status_steps_hint()}</p>
-						{/if}
-						<ol class="steps">
-							{#each STATUS_STEPS as step (step)}
-								<li class:done={taken.has(step)}>
-									<label class="step">
-										<input
-											type="radio"
-											name="status"
-											value={step}
-											bind:group={selectedStatus}
-											data-autosave={asksFirst(step) ? 'off' : undefined}
-										/>
-										<span>{statusText(step, byQueue)}</span>
-									</label>
-								</li>
-							{/each}
-						</ol>
-						<!-- Nothing to end or take back before the first step. -->
-						{#if selectedStatus === 'signed'}
-							<!-- There if it falls through, and quiet beside the good news. -->
-							<details class="signed-endings">
-								<summary>{m.status_endings_signed()}</summary>
-								{@render endings()}
-							</details>
-						{:else if selectedStatus !== 'new'}
-							{@render endings()}
-						{/if}
-						{#if selectedStatus === 'saved'}
-							<!-- Not an ending: it only takes the home off the list. -->
-							<label class="step unsave">
-								<input type="radio" name="status" value="new" bind:group={selectedStatus} />
-								<span>{m.status_remove_saved()}</span>
-							</label>
-						{/if}
-					</fieldset>
-					<p class="small enter-saves" role="status">
-						{#if pickWaits && !confirming}
-							{m.status_enter_saves({
-								status: statusText(selectedStatus, byQueue).toLowerCase()
-							})}
-						{/if}
-					</p>
-					{#if selectedStatus === 'viewing_booked'}
-						<label>
-							{m.status_viewing_at()}
-							<!-- Saved when left, not per segment: every save adds a line to the history. -->
-							<input
-								type="datetime-local"
-								name="viewing_at"
-								data-autosave="off"
-								aria-describedby={storedViewing ? undefined : 'viewing-time-hint'}
-								defaultValue={storedViewing}
-								onblur={(event) => {
-									if (event.currentTarget.value !== event.currentTarget.defaultValue)
-										statusSave.save();
-								}}
-							/>
-						</label>
-						{#if !storedViewing}
-							<p class="small time-hint" id="viewing-time-hint">{m.status_viewing_hint()}</p>
-						{/if}
-					{:else if selectedStatus === 'offered'}
-						<label>
-							{m.status_answer_by()}
-							<!-- Saved when left, as the viewing time is. -->
-							<input
-								bind:this={answerField}
-								type="date"
-								name="answer_by"
-								data-autosave="off"
-								aria-describedby="answer-hint"
-								min={earliestAnswerDay(storedAnswer, timeZone)}
-								defaultValue={storedAnswer}
-								oninput={() => (answerRefused = '')}
-								onblur={(event) => {
-									const field = event.currentTarget;
-									// A day that has passed goes back, so it never holds up the next status.
-									answerRefused = field.validity.rangeUnderflow ? field.value : '';
-									if (answerRefused) field.value = field.defaultValue;
-									else if (field.value !== field.defaultValue) statusSave.save();
-								}}
-							/>
-						</label>
-						{#if answerRefused}
-							<p class="error" role="alert">
-								{storedAnswer
-									? m.status_answer_by_refused({
-											refused: formatShortDate(answerRefused, timeZone),
-											kept: formatShortDate(storedAnswer, timeZone)
-										})
-									: m.status_answer_by_refused_none({
-											refused: formatShortDate(answerRefused, timeZone)
-										})}
-							</p>
-						{/if}
-						<p class="small muted answer-hint" id="answer-hint">
-							{#if data.preferences.reminder_hours_before.length === 0}
-								{m.status_answer_by_off()}
-								<a href={resolve('/(app)/settings')}>{m.status_answer_by_turn_on()}</a>.
-							{:else}
-								{m.status_answer_by_hint()}
-							{/if}
-							{m.status_answer_by_autosaves()}
-						</p>
-					{/if}
-					{#if confirming}
-						<div class="confirm-step">
-							<OfferRules
-								rules={data.offerRules}
-								only={selectedStatus === 'declined' ? 'refusal' : 'signing'}
-							/>
-							<div class="confirm-actions">
-								<button type="button" onclick={() => statusSave.save()}>
-									{selectedStatus === 'declined' ? m.offer_decline_yes() : m.offer_sign_yes()}
-								</button>
-								<button
-									type="button"
-									class="link"
-									onclick={() => {
-										selectedStatus = current.status?.status ?? 'new';
-										void tick().then(focusStatus);
-									}}
-								>
-									{m.offer_cancel()}
-								</button>
-								<span class="small muted">{m.status_unsaved()}</span>
-							</div>
-						</div>
-					{/if}
-					<noscript><button type="submit">{m.status_save()}</button></noscript>
-					{#if form?.statusSaved}<p class="success" role="status">{m.status_saved_ok()}</p>{/if}
-					{#if form?.statusError}<p class="error" role="alert">{m.status_invalid()}</p>{/if}
-				</form>
-
-				{#if checkShown && checkBelow && signingTicks}
-					<p class="small status-link">
-						<button type="button" class="link tap" onclick={toFold(checkFold)}>
-							{signingShort}
-						</button>
-					</p>
-				{/if}
-				{#if selectedStatus === 'offered'}
-					<!-- Information beside the offer, never a stop (spec 7.3). -->
-					<div class="offer-answer">
-						<p class="small">{m.offer_answer_where()}</p>
-						<OfferRules rules={data.offerRules} />
-					</div>
-				{/if}
-				{#if current.status?.status === 'viewing_booked' && current.status.viewing_at}
-					<p class="small status-link">
-						<a href={resolve('/(app)/listings/[id]/viewing.ics', { id: listing.id })} download>
-							{m.status_download_ics()}
-						</a>
-					</p>
-				{/if}
-				{#if visiting}
-					<!-- Prepared before the viewing, used during it (spec 7.15). -->
-					<p class="small status-link">
-						<a href={resolve('/(app)/listings/[id]/viewing', { id: listing.id })}>
-							{m.viewing_link()}
-						</a>
-					</p>
-				{/if}
-				{#if visiting && ratingPlace === 'link' && !seenIt}
-					<p class="small seen-it">
-						<button
-							type="button"
-							class="link"
-							onclick={async () => {
-								seenIt = true;
-								await tick();
-								void ratingFold?.show();
-							}}
-						>
-							{m.rating_seen_link()}
-						</button>
-					</p>
-				{/if}
-
-				{#if current.history.length > 0}
-					<div class="status-foot">
-						<details class="history-fold">
-							<summary>{m.status_history()}</summary>
-							<ul class="history small">
-								{#each current.history as change (change.id)}
-									<li>
-										{m.status_history_entry({
-											status: statusText(change.status, byQueue),
-											who: memberName(change.changed_by),
-											date: formatDateTime(change.changed_at, timeZone)
-										})}
-										{#if change.answer_by}
-											· {m.status_history_answer({
-												date: formatShortDate(change.answer_by, timeZone)
-											})}
-										{/if}
-									</li>
-								{/each}
-							</ul>
-						</details>
-					</div>
-				{/if}
-			</div>
-
-			{#if checkFirst}{@render check()}{/if}
-
-			{#if !ratingAtTop && (ratingPlace === 'card' || seenIt)}
-				<Fold
-					id="rating"
-					title={m.rating_title()}
-					answer={ratingAnswer}
-					bind:open={folds.rating}
-					bind:this={ratingFold}
-				>
-					<ViewingFindings
-						listingId={listing.id}
-						userId={data.userId}
-						items={data.viewingFindings}
-						photos={viewingPhotos}
-						title={listingName(listing)}
-						language={listingLang}
-						onunsent={() => (folds.rating = true)}
-					/>
-					{#key listing.id}
-						<RatingCard
-							name={listingName(listing)}
-							{ratings}
-							otherName={otherMember}
-							error={ratingError}
-							saved={ratingSaved}
-							listingId={listing.id}
-							userId={data.userId}
-							aiAvailable={data.replyAvailable}
-							bind:telling
-							heading={false}
-							onresume={() => (folds.rating = true)}
-						/>
-					{/key}
-				</Fold>
-			{/if}
-
-			{#if applicationFirst}
-				{@render reply()}
-				{@render noted()}
-				{@render letter()}
-			{:else}
-				{@render letter()}
-				{@render reply()}
-				{@render noted()}
-			{/if}
-			{#if !checkFirst}{@render check()}{/if}
-		</div>
-	</section>
-{/snippet}
-
-<!-- One listing in four parts: the key tag (judge it, save or hide it), the
-     home (read about it), the money, and your application, one tap away from
-     the tag. On a wide screen the application stands in its own column beside
-     the rest. -->
-<div class="listing-page" class:application-first={applicationFirst}>
-	<header class="head">
-		<p class="back">
-			{#if fromNotifications}
-				<a class="tap" href={resolve('/(app)/notifications')}>← {m.notifications_title()}</a>
-			{:else}
-				<a class="tap" href={resolve('/(app)')}>← {m.listing_back()}</a>
-			{/if}
-		</p>
-		<h1 class="listing-heading">{listingName(listing)}</h1>
-		<!-- The viewing's button beside the line under the name, which can wrap. -->
-		<div class="head-row">
-			{#if (listing.title && listing.address) || listing.area}
-				<!-- Waits while the heading travels in (page transitions, +layout.svelte). -->
-				<p class="listing-subtitle muted">
-					{[listing.title && listing.address ? listing.title : null, listing.area]
-						.filter(Boolean)
-						.join(' · ')}
-				</p>
-			{/if}
-			{#if data.viewingNow}
-				<p class="viewing-now">
-					<!-- Quieter once the viewing is over: then the rating comes first. -->
-					<a
-						class="button"
-						class:secondary={ratingAtTop}
-						href={resolve('/(app)/listings/[id]/viewing', { id: listing.id })}
-					>
-						{m.viewing_open()}
-					</a>
-				</p>
-			{:else if data.viewingAhead}
-				<p class="viewing-now">
-					<a
-						class="button secondary"
-						href={resolve('/(app)/listings/[id]/viewing', { id: listing.id })}
-					>
-						{m.viewing_prepare()}
-					</a>
-				</p>
-			{/if}
-		</div>
-		{#if listing.removed_at}
-			<p class="warning" role="status">
-				{m.listing_removed_at_source({ date: shortDate(listing.removed_at) })}
-			</p>
-		{/if}
-		{#if current.hidden}
-			<div class="hidden-line">
-				<p>
-					{m.hidden_by({
-						who: memberName(current.hidden.hidden_by),
-						date: day(current.hidden.hidden_at)
-					})}
-				</p>
-				<form method="POST" action="?/unhide" use:enhance={hideSubmit(false)}>
-					<button type="submit" class="link">{m.unhide_listing()}</button>
-				</form>
-			</div>
-		{/if}
-	</header>
-
-	{#if ratingAtTop}
-		<section
-			class="sheet rating-top"
-			id="rating"
-			bind:this={ratingSection}
-			aria-label={m.rating_title()}
-		>
-			<div class="part">
-				<ViewingFindings
-					listingId={listing.id}
-					userId={data.userId}
-					items={data.viewingFindings}
-					photos={viewingPhotos}
-					title={listingName(listing)}
-					language={listingLang}
-				/>
-				{#key listing.id}
-					<RatingCard
-						name={listingName(listing)}
-						{ratings}
-						otherName={otherMember}
-						prompt={!ratings.mine}
-						headingLevel={2}
-						error={ratingError}
-						saved={ratingSaved}
-						listingId={listing.id}
-						userId={data.userId}
-						aiAvailable={data.replyAvailable}
-						bind:telling
-					/>
-				{/key}
-				{#if ratings.mine && status === 'viewing_booked' && !current.hidden}
-					<!-- What the rating is for: do they still want it? -->
-					<div class="going-on">
-						<h3>{m.going_on_title()}</h3>
-						<div class="going-on-actions">
-							<button type="button" class="secondary" onclick={() => toLetter()}>
-								{m.going_on_yes()}
-							</button>
-							<form method="POST" action="?/status" use:enhance={statusSubmit('tag')}>
-								<input type="hidden" name="status" value="declined" />
-								<button type="submit" class="link">{m.going_on_no()}</button>
-							</form>
-						</div>
-					</div>
-				{/if}
-			</div>
-		</section>
-	{/if}
-
+{#snippet strip()}
 	{#if pictures.length > 0}
 		<div class="gallery" bind:this={gallery}>
 			{#each pictures as image, i (i)}
@@ -2476,1206 +2185,1610 @@
 				</button>
 			{/each}
 		</div>
-		<PhotoViewer
-			bind:this={photoViewer}
-			images={pictures}
-			{drawings}
-			ondrawing={(url: string, picture: HTMLImageElement) => {
-				if (!drawn[url] || drawn[url].missing) drawingShown(url, picture);
-			}}
-			title={listingName(listing)}
-			small={photoInStrip}
-			onclose={returnToPhoto}
-		>
-			{#snippet context()}
-				<div class="photo-context">
-					<!-- The key tag in miniature: the score in carbon, the rent and the street
-					     sign. The hidden commas let a screen reader pause between them. -->
-					<p class="photo-tag">
-						<span class="photo-tag-score">
-							<span aria-hidden="true">{result.score}</span>
-							<span class="visually-hidden">{m.listing_photo_score({ score: result.score })},</span>
-						</span>
-						<span class="photo-tag-text">
-							{#if listing.rent_sek != null}
-								<!-- "8 450 kr" fits beside the address; a screen reader hears the month too. -->
-								<span class="photo-tag-rent">
-									<span aria-hidden="true">{formatAmount(listing.rent_sek)}</span>
-									<span class="visually-hidden">{formatRent(listing.rent_sek)},</span>
-								</span>
-							{/if}
-							<span class="photo-tag-name">{listingName(listing)}</span>
-						</span>
-					</p>
-					<div class="photo-acts">
-						{#if current.hidden}
-							<span class="stamp status photo-status" role="status">{m.ask_card_hidden()}</span>
-							<form
-								method="POST"
-								action="?/unhide"
-								class="photo-hide"
-								use:enhance={hideOnPhotos(false)}
-							>
-								<button type="submit" class="link">
-									{photoSave === 'hidden' ? m.feed_undo() : m.feed_show_again()}
-								</button>
-							</form>
-						{:else if selectedStatus === 'new'}
-							<!-- Hide at the far end from Save, as on the tag. -->
-							<form
-								method="POST"
-								action="?/hide"
-								class="photo-hide"
-								use:enhance={hideOnPhotos(true)}
-							>
-								<button type="submit" class="link">{m.feed_hide()}</button>
-							</form>
-							<form
-								method="POST"
-								action="?/status"
-								class="photo-save"
-								use:enhance={statusSubmit('tag', {
-									onstart: () => {
-										photoSave = 'saved';
-										glow.lightUp();
-									},
-									// Said here: the slip is under the photos.
-									onfailed: () => {
-										photoSave = 'failed';
-										void refocus(() => document.querySelector<HTMLElement>('.photo-save button'));
-									}
-								})}
-							>
-								<input type="hidden" name="status" value="saved" />
-								<button type="submit" class="save-button">
-									<svg viewBox="0 0 12 16" aria-hidden="true">
-										<path d="M1 1h10v14l-5-4-5 4z" />
-									</svg>
-									{m.feed_save()}
-								</button>
-							</form>
-						{:else}
-							<!-- Saved here, the stamp lands: the header's lamp is under the photos. -->
-							<span
-								class="stamp status photo-status"
-								class:ended={selectedStatus === 'rejected' || selectedStatus === 'declined'}
-								class:land={photoSave === 'saved'}
-								role="status"
-							>
-								{statusText(selectedStatus, byQueue)}
-							</span>
-						{/if}
-					</div>
-					{#if photoSave === 'failed'}
-						<p class="warning photo-save-failed" role="alert">{m.listing_photo_save_failed()}</p>
-					{/if}
-				</div>
-			{/snippet}
-		</PhotoViewer>
 	{:else}
 		<p class="no-photos">
 			<span>{m.listing_no_photos()}</span>
 		</p>
 	{/if}
+{/snippet}
 
-	<!-- The same key tag as on the feed, with the score's breakdown behind the stub. -->
-	<div class="tag-room">
-		<div
-			class="coupon tag"
-			class:signed={current.status?.status === 'signed'}
-			class:dimmed={current.hidden}
-		>
-			<button
-				type="button"
-				class="stub"
-				aria-expanded={scoreOpen}
-				aria-controls="score-breakdown"
-				onclick={() => (scoreOpen = !scoreOpen)}
-			>
-				<span class="stub-label">{m.listing_box_score()}</span>
-				<span class="stub-score">{result.score}</span>
-				<!-- As on the feed: the stub opens the breakdown, and counts what is missing. -->
-				<span class="stub-why">
-					{scoreOpen ? m.feed_score_close() : m.feed_score_why()}
-				</span>
-				{#if result.missing.length > 0}
-					<span class="stub-missing">
-						{m.listing_missing_short({ count: result.missing.length })}
-					</span>
-				{/if}
-			</button>
-			<div class="coupon-body">
-				{#if (status !== 'new' && !savedByYou) || tagStamp || warned}
-					<div class="stamps">
-						{#if warned}
-							<!-- Before the rest: read it before anything is paid or written (spec 7.9). -->
-							<a class="stamp tap" href="#warnings" onclick={toFold(warningsFold)}>
-								{m.warning_title()}
-							</a>
+{#snippet homeParts()}
+	{#if applicationFirst}<div class="part">{@render strip()}</div>{/if}
+	{#await data.summary}
+		{#if listing.description && applicationFirst}
+			<p class="part muted small" role="status">{m.summary_loading()}</p>
+		{/if}
+	{:then summary}
+		{#if summary && applicationFirst}<SummaryNote {summary} />{/if}
+		{@render questions(summary?.flags)}
+	{:catch}
+		<!-- Without a summary the listing's own text leads. -->
+		{@render questions()}
+	{/await}
+	{#if listing.floorPlans.length > 0}
+		<Fold title={m.floor_plan_title()} answer={planAnswer} bind:open={folds.plan}>
+			<!-- Spec 7.21: an estimate, or why there is none. First, as it is what the row's
+					     answer began to say. -->
+			{#if data.furnitureRoom}
+				{@const room = data.furnitureRoom}
+				<p class="room-estimate">
+					{#if 'left' in room}
+						{#if room.left.length > 0}
+							{m.room_left_named({ names: joinList(room.left) })}
+						{:else}
+							{m.room_all_placed()}
 						{/if}
-						{#if current.status && status !== 'new' && !savedByYou}
-							<!-- Where the household is with this home, and who said so when it was not you. -->
-							<span class="status-mark">
-								<span class="stamp status" class:ended>
-									{current.status.status === 'viewing_booked' && current.status.viewing_at
-										? m.status_viewing_on({
-												date: formatShortDateTime(current.status.viewing_at, timeZone)
-											})
-										: current.status.status === 'viewing_booked'
-											? m.status_viewing_no_time()
-											: statusText(current.status.status, byQueue)}
-								</span>
-								{#if current.status.changed_by !== data.userId}
-									<span class="muted small">
-										{m.listing_status_by_who({ who: memberName(current.status.changed_by) })}
-									</span>
-								{/if}
-							</span>
+						<span class="muted">{m.room_estimate_note()}</span>
+					{:else}
+						{noRoomAnswer[room.reason]()}
+					{/if}
+				</p>
+			{:else if data.furnitureFailed}
+				<p>{m.room_failed()}</p>
+			{/if}
+			{#each drawings as drawing, i (drawing)}
+				{@const known = drawn[drawing]}
+				<div class="plan-box">
+					{#if known?.missing}
+						<div class="plan-missing">
+							<p role="status">
+								{known.missing === 'trying' ? m.floor_plan_loading() : m.floor_plan_failed()}
+							</p>
+							<button
+								type="button"
+								class="secondary"
+								onclick={(event) => retryDrawing(drawing, event.currentTarget)}
+							>
+								{m.error_retry()}
+							</button>
+						</div>
+					{:else}
+						<button
+							type="button"
+							class="plan"
+							style:--ratio={known?.ratio}
+							style:--natural={known?.width && `${known.width}px`}
+							aria-label={openDrawingLabel(i)}
+							onclick={(event) => openPhotoFrom(event, listing.images.length + i)}
+						>
+							<ListingPhoto
+								src={drawing}
+								onshown={(photo: HTMLImageElement) => drawingShown(drawing, photo)}
+								onfailed={() => (drawn[drawing] = { missing: 'failed' })}
+							/>
+						</button>
+					{/if}
+				</div>
+			{/each}
+			{#if listing.floorPlans.some((plan) => plan.kind === 'pdf')}
+				<ul class="plan-links">
+					{#each listing.floorPlans as plan, i (plan.url)}
+						{#if plan.kind === 'pdf'}
+							<li>
+								<a href={plan.url} target="_blank" rel="external noreferrer">
+									{openFileLabel(i)}
+								</a>
+							</li>
 						{/if}
-						{#if tagStamp === 'strong_match'}
-							<span class="stamp good">{m.listing_strong_match()}</span>
-						{:else if tagStamp === 'hidden_over_budget'}
-							<span class="stamp">{m.listing_hidden_over_budget()}</span>
-						{:else if tagStamp === 'second_hand'}
-							<span class="stamp">{m.listing_hidden_second_hand()}</span>
-						{:else if tagStamp === 'short_let'}
-							<span class="stamp">{m.listing_hidden_short_let()}</span>
-						{:else if tagStamp === 'too_far'}
-							<span class="stamp">{m.listing_hidden_too_far()}</span>
-						{:else if tagStamp === 'over_budget'}
-							<span class="stamp">{m.listing_over_budget()}</span>
-						{/if}
-					</div>
-				{/if}
-				<dl class="fact-boxes" bind:this={factBoxes}>
-					{#each [{ label: m.listing_box_rent(), value: listing.rent_sek, field: 'rent_sek' }, { label: m.listing_field_rooms(), value: listing.rooms, field: 'rooms' }, { label: m.listing_box_size(), value: listing.size_m2, field: 'size_m2' }] as box (box.label)}
-						<div class:missing={box.value === null}>
-							<dt class="box-label">{box.label}</dt>
-							<dd>
-								{#if box.value !== null}
-									{formatNumber(Number(box.value))}
-								{:else if listing.created_by}
-									<!-- Entered by hand: whoever knows it can fill it in. -->
-									<a
-										class="fill-in"
-										href="{resolve('/(app)/listings/[id]/edit', { id: listing.id })}#f-{box.field}"
-										aria-label={m.listing_edit_add({ field: box.label.toLowerCase() })}
-									>
-										{m.listing_missing()}
-									</a>
-								{:else}
-									{m.listing_missing()}
-								{/if}
-							</dd>
+					{/each}
+				</ul>
+			{/if}
+			{#if !data.hasFurniture}<p>{m.room_no_furniture()}</p>{/if}
+			<p>
+				<a
+					class="button secondary"
+					href={resolve('/(app)/listings/[id]/furniture', { id: listing.id })}
+				>
+					{m.fit_title()}
+				</a>
+			</p>
+			<p class="muted small">{m.floor_plan_note()}</p>
+			<details class="plan-letters">
+				<summary>{m.floor_plan_letters_title()}</summary>
+				<dl>
+					{#each PLAN_LETTERS as { letters, meaning } (letters)}
+						<div>
+							<dt>{letters}</dt>
+							<dd>{meaning()}</dd>
 						</div>
 					{/each}
 				</dl>
-				<!-- When and what: the days that decide, then the contract. -->
-				<div class="tag-group">
-					{#if status === 'offered'}
-						<p class="coupon-meta closes">
-							<button
-								type="button"
-								class="link answer-day"
-								class:pressing={storedAnswer !== '' &&
-									answerState(storedAnswer, timeZone) !== 'later'}
-								onclick={toAnswerField}
-							>
-								{storedAnswer ? offerDayText(storedAnswer, timeZone) : m.listing_answer_add()}
-							</button>
+				<p class="muted small">{m.floor_plan_letters_note()}</p>
+			</details>
+		</Fold>
+	{/if}
+	<Fold
+		title={m.listing_facts_title()}
+		answer={factsText(told)}
+		bind:open={folds.facts}
+		bind:this={factsFold}
+	>
+		<dl class="facts">
+			{#each facts as { label, value } (label)}
+				{#if value !== null}
+					<div>
+						<dt class="box-label">{label}</dt>
+						<dd>{value}</dd>
+					</div>
+				{/if}
+			{/each}
+		</dl>
+		{#if notSaid.length > 0}
+			<p class="muted small not-said">
+				{m.facts_not_said({ facts: notSaid.join(', ').toLowerCase() })}
+			</p>
+		{/if}
+		{#if listing.created_by}
+			<p class="edit-link">
+				<a class="tap" href={resolve('/(app)/listings/[id]/edit', { id: listing.id })}>
+					{m.listing_edit_title()}
+				</a>
+			</p>
+		{/if}
+		{#if data.changes.length > 0}
+			<h4 id="changes" class="box-label changes-title" tabindex="-1" bind:this={changesTitle}>
+				{m.listing_changes_title()}
+			</h4>
+			<div class="changes-list">
+				<ul class="changes">
+					{#each data.changes as change (change.id)}
+						<li>
+							<span class="muted">{shortDate(change.changed_at)}</span>
+							<span>{changeText(change, getLocale(), timeZone)}</span>
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
+	</Fold>
+	{#if listing.description && shortText}
+		<div class="part">
+			<h3>{m.listing_description_title()}</h3>
+			<p class="description" lang={listingLang}>{listing.description}</p>
+		</div>
+	{:else if listing.description}
+		<Fold
+			title={m.listing_description_title()}
+			answer={descriptionAnswer(listing.description, getLocale())}
+			bind:open={folds.text}
+		>
+			<p class="description" lang={listingLang}>{listing.description}</p>
+		</Fold>
+	{/if}
+{/snippet}
+
+{#snippet placeParts()}
+	{#if listing.lat === null || listing.lng === null}
+		<div class="part">
+			{#if listing.position_rejected_at}
+				<p class="muted small position-removed">
+					{restoring === data.listing.id
+						? m.listing_position_restoring()
+						: data.memberNames.length > 1
+							? m.listing_position_removed_both()
+							: m.listing_position_removed()}
+				</p>
+				<form method="POST" action="?/position" use:enhance={positionSubmit(false)}>
+					<button
+						class="link position-action"
+						aria-disabled={restoring === data.listing.id}
+						{@attach takesFocus('restore')}
+					>
+						{m.listing_position_restore()}
+					</button>
+				</form>
+			{:else}
+				<p class="muted small">{m.listing_no_position()}</p>
+			{/if}
+			<OutsideMaps home={listing} />
+		</div>
+	{:else}
+		<Fold
+			title={m.listing_map_title()}
+			answer={[
+				listing.area,
+				result.distanceKm === null ? null : distanceText(result.distanceKm),
+				listing.position_looked_up ? m.listing_position_short() : null
+			]
+				.filter(Boolean)
+				.join(' · ')}
+			bind:open={folds.map}
+		>
+			<div class="place-map">
+				{#if mapWanted}
+					{#await import('#lib/map/ListingMap.svelte')}
+						<p class="muted" role="status">{m.map_loading()}</p>
+					{:then { default: ListingMap }}
+						<ListingMap
+							pins={pin}
+							areas={data.areas}
+							radiusKm={Number(data.preferences.radius_km)}
+							selectedId={listing.id}
+							hoverId=""
+							fitKey={listing.id}
+							coverBottom={0}
+							bind:this={placeMap}
+							places={placePoints}
+							{placeNotes}
+							nearKm={NEAR_HOME_KM}
+							onplaces={(ids: string[]) => {
+								placesInView = ids;
+								mapSeen = true;
+							}}
+							label={mapLabel}
+							cooperative
+							failedText={m.listing_map_failed()}
+							onselect={() => {}}
+							onhover={() => {}}
+						/>
+					{:catch}
+						<p class="warning" role="status">{m.listing_map_failed()}</p>
+					{/await}
+				{/if}
+			</div>
+			{#if placesOutside.length > 0}
+				<p class="places-outside">
+					<button
+						type="button"
+						class="link"
+						onclick={() => placeMap?.showPlaces(placesOutside.map((place) => place.properties.id))}
+					>
+						{placesOutside.length <= 2
+							? m.map_outside_one({
+									name: placesOutside.map((place) => place.properties.label).join(', ')
+								})
+							: m.map_outside({ count: placesOutside.length })}
+					</button>
+				</p>
+			{/if}
+			{#if listing.position_looked_up}
+				<p class="muted small position-note">{m.listing_position_from_address()}</p>
+				<OutsideMaps home={listing} />
+				<form method="POST" action="?/position" use:enhance={positionSubmit(true)}>
+					<input type="hidden" name="rejected" value="1" />
+					<button class="link position-action" {@attach takesFocus('remove')}>
+						{m.listing_position_wrong()}
+					</button>
+				</form>
+				<p class="muted small position-credit">
+					© openrouteservice.org (HeiGIT).
+					<a
+						href="https://www.openstreetmap.org/copyright"
+						target="_blank"
+						rel="noopener noreferrer"
+					>
+						{m.listing_position_data()}
+					</a>
+				</p>
+			{:else}
+				<OutsideMaps home={listing} />
+			{/if}
+		</Fold>
+		<Fold
+			id="travel"
+			title={m.travel_title()}
+			answer={travelAnswer}
+			bind:open={folds.travel}
+			bind:this={travelFold}
+		>
+			{#await data.travel}
+				<p class="muted small" role="status">{m.travel_loading()}</p>
+			{:then travel}
+				<TravelTimes {travel} commute={data.preferences} />
+			{:catch}
+				<p class="warning small" role="status">{m.error_generic()}</p>
+			{/await}
+		</Fold>
+		{#snippet around()}
+			{#await data.surroundings}
+				{m.area_loading()}
+			{:then area}
+				{areaAnswer(area)}
+			{:catch}
+				{areaAnswer(null)}
+			{/await}
+		{/snippet}
+		<Fold title={m.area_title()} answer={around} bind:open={folds.area}>
+			<div class="area">
+				<AboutArea
+					lat={listing.lat}
+					lng={listing.lng}
+					saved={listing.facing}
+					detected={data.facingInText}
+					profile={data.surroundings}
+					estimated={listing.position_looked_up}
+				/>
+			</div>
+		</Fold>
+	{/if}
+{/snippet}
+
+{#snippet moneyParts()}
+	<Fold
+		id="money"
+		title={m.cost_title()}
+		answer={cost ? costAnswer(cost, (item) => costLabel[item](), getLocale()) : m.cost_no_rent()}
+		bind:open={folds.cost}
+		bind:this={costFold}
+	>
+		<div class="amounts">
+			{#if cost}
+				<table class="cost-table">
+					<tbody>
+						<tr>
+							<th scope="row">{m.listing_field_rent()}</th>
+							<td>{formatRent(cost.rent)}</td>
+						</tr>
+						{#each cost.lines as line (line.item)}
+							<tr>
+								<th scope="row">
+									{costLabel[line.item]()}
+									<span class="muted small">· {costBasis(line)}</span>
+								</th>
+								<td>{costAmount(line)}</td>
+							</tr>
+						{/each}
+					</tbody>
+					<tfoot>
+						<tr>
+							<th scope="row">{cost.incomplete ? m.cost_total_at_least() : m.cost_total()}</th>
+							<td>{formatRent(cost.total)}</td>
+						</tr>
+					</tfoot>
+				</table>
+			{:else}
+				<p class="muted">{m.cost_no_rent()}</p>
+			{/if}
+			<p class="muted small">{m.cost_explained()}</p>
+			<CostAdjust
+				{form}
+				note={m.costs_estimates_note()}
+				fields={[
+					{
+						name: 'cost_electricity_per_m2',
+						label: m.costs_electricity(),
+						unit: m.unit_sek_m2_month(),
+						value: data.costs.electricityPerM2,
+						hint: m.costs_electricity_hint()
+					},
+					{
+						name: 'cost_heating_per_m2',
+						label: m.costs_heating(),
+						unit: m.unit_sek_m2_month(),
+						value: data.costs.heatingPerM2,
+						hint: m.costs_heating_hint()
+					},
+					{
+						name: 'cost_water_month',
+						label: m.costs_water(),
+						unit: m.unit_sek_month(),
+						value: data.costs.waterMonth
+					},
+					{
+						name: 'cost_internet_month',
+						label: m.costs_internet(),
+						unit: m.unit_sek_month(),
+						value: data.costs.internetMonth
+					},
+					{
+						name: 'cost_other_month',
+						label: m.costs_other(),
+						unit: m.unit_sek_month(),
+						value: data.costs.otherMonth,
+						hint: m.costs_other_hint()
+					}
+				]}
+			/>
+		</div>
+	</Fold>
+
+	<Fold
+		id="landlord"
+		title={data.landlordNote ? m.landlord_asks_title() : m.landlord_income_title()}
+		answer={landlordAnswer}
+		bind:open={folds.landlord}
+		bind:this={landlordFold}
+	>
+		<LandlordAsks
+			note={data.landlordNote}
+			{incomeText}
+			income={data.incomeStanding}
+			onask={() => askLandlord([incomeQuestion])}
+		/>
+	</Fold>
+
+	<Fold title={m.move_in_title()} answer={moveInAnswer} bind:open={folds.moveIn}>
+		<div class="amounts">
+			{#if moveIn}
+				<p class="muted small">{m.move_in_intro()}</p>
+				<table class="cost-table">
+					<tbody>
+						{#each moveIn.lines as line (line.item)}
+							<tr>
+								<th scope="row">
+									{moveInLabel[line.item]()}
+									<span class="muted small">· {moveInBasis(line)}</span>
+								</th>
+								<td>{line.amount === 0 ? '–' : formatAmount(line.amount)}</td>
+							</tr>
+						{/each}
+					</tbody>
+					<tfoot>
+						<tr>
+							<th scope="row">
+								{moveIn.incomplete ? m.cost_total_at_least() : m.move_in_total()}
+							</th>
+							<td>{formatAmount(moveIn.total)}</td>
+						</tr>
+					</tfoot>
+				</table>
+				{#if moveIn.refundable > 0}
+					<p class="muted small">
+						{m.move_in_refundable({ amount: formatAmount(moveIn.refundable) })}
+					</p>
+				{:else if moveIn.incomplete}
+					<p class="muted small">{m.move_in_deposit_open()}</p>
+				{/if}
+			{:else}
+				<p class="muted">{m.move_in_no_rent()}</p>
+			{/if}
+			<CostAdjust
+				{form}
+				fields={[
+					{
+						name: 'move_in_deposit_months',
+						label: m.costs_deposit_months(),
+						unit: m.unit_rents(),
+						value: data.costs.depositMonths,
+						hint: m.costs_deposit_months_hint()
+					}
+				]}
+			/>
+		</div>
+	</Fold>
+
+	{#if compared}
+		<Fold
+			title={m.rent_compare_title()}
+			answer={comparisonAnswer}
+			bind:open={folds.compare}
+			bind:this={compareFold}
+		>
+			{@render wayBack('compare')}
+			<RentComparison
+				answer={compared}
+				similar={data.similarHomes}
+				type={listing.type}
+				onrules={toFold(rulesFold)}
+			/>
+		</Fold>
+	{/if}
+{/snippet}
+
+{#snippet trustParts()}
+	{#if warningsFirst}{@render warnings()}{/if}
+	{#if offeredFirst}{@render check()}{/if}
+	<Fold title={m.letting_title()} answer={lettingText[letting]()} bind:open={folds.letting}>
+		<p>{lettingText[letting]()}</p>
+		{#if queueLandlord && listing.closes_at}
+			<p>{lastDayToRegister(listing.closes_at)}</p>
+		{/if}
+		{#if queueLandlord}
+			{#if queueLandlord.id === 'mkb_fastighets_ab'}
+				<p>{m.letting_note_mkb()}</p>
+			{/if}
+			<p class="muted small">
+				<a href={queueLandlord.url} target="_blank" rel="external noreferrer">
+					{m.letting_rules_link()}
+				</a>
+				· {m.letting_rules_read({ date: shortDate(queueLandlord.readAt) })}
+			</p>
+		{/if}
+		{#if queueLine}
+			<p class="queue-line small">
+				{queueLine}
+				<a class="tap" href={resolve('/(app)/search/queues')}>{m.queue_in_link()}</a>
+			</p>
+		{/if}
+	</Fold>
+	{#if !warningsFirst}{@render warnings()}{/if}
+	<!-- An ad that names no contract may well be a second-hand one. -->
+	{#if listing.contract_type !== 'first_hand'}
+		{@const unknown = listing.contract_type === 'unknown'}
+		<Fold
+			title={m.rent_rules_title()}
+			answer={unknown ? m.rent_rules_answer_unknown() : m.rent_rules_answer()}
+			bind:open={folds.rules}
+			bind:this={rulesFold}
+		>
+			{@render wayBack('rules')}
+			<RentRules {unknown} compared={compared?.state === 'compared'} />
+		</Fold>
+	{/if}
+
+	{#if !offeredFirst}{@render check()}{/if}
+{/snippet}
+
+{#snippet visitParts()}
+	<div class="part">
+		{#if visiting}
+			<!-- Prepared before the viewing, used during it (spec 7.15). -->
+			<p class="status-link">
+				<a href={resolve('/(app)/listings/[id]/viewing', { id: listing.id })}>
+					{m.viewing_link()}
+				</a>
+			</p>
+		{/if}
+		<ViewingFindings
+			listingId={listing.id}
+			userId={data.userId}
+			items={data.viewingFindings}
+			photos={viewingPhotos}
+			title={listingName(listing)}
+			language={listingLang}
+			onunsent={() => (folds.visit = true)}
+		/>
+		{#if !ratingNow && (ratingPlace === 'card' || seenIt)}
+			{#key listing.id}
+				<RatingCard
+					name={listingName(listing)}
+					{ratings}
+					otherName={otherMember}
+					error={ratingError}
+					saved={ratingSaved}
+					listingId={listing.id}
+					userId={data.userId}
+					aiAvailable={data.replyAvailable}
+					bind:telling
+					onresume={() => (folds.visit = true)}
+				/>
+			{/key}
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet applicationParts()}
+	{#if !applicationFirst}<div class="part">{@render stage()}</div>{/if}
+	{#if applicationFirst}
+		{@render reply()}
+		{@render noted()}
+		{@render letter()}
+	{:else}
+		{@render letter()}
+		{@render reply()}
+		{@render noted()}
+	{/if}
+	{#if status !== 'applied' && placed}<div class="part">{@render queuePlace()}</div>{/if}
+	{#if current.history.length > 0}
+		<div class="part">
+			<details class="history-fold">
+				<summary>{m.status_history()}</summary>
+				<ul class="history small">
+					{#each current.history as change (change.id)}
+						<li>
+							{m.status_history_entry({
+								status: statusText(change.status, byQueue),
+								who: memberName(change.changed_by),
+								date: formatDateTime(change.changed_at, timeZone)
+							})}
+							{#if change.answer_by}
+								· {m.status_history_answer({
+									date: formatShortDate(change.answer_by, timeZone)
+								})}
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</details>
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet queuePlace()}
+	{#if placed}
+		<div class="queue-full">
+			{#key placed.id}
+				<QueuePlace
+					changeId={placed.id.startsWith('unsaved-') ? null : placed.id}
+					place={placed.queue_place_of ?? null}
+					both={placed.queue_place_both ?? false}
+					userId={data.userId}
+					members={data.members}
+					submit={queuePlaceSubmit}
+				/>
+			{/key}
+		</div>
+	{/if}
+{/snippet}
+
+<!-- Where the household is with the home, and under it what comes next. -->
+{#snippet stage()}
+	<div class="status-part">
+		<div class="part-head" class:quiet={applicationFirst}>
+			<h3 class:visually-hidden={applicationFirst}>{m.status_title()}</h3>
+			{#if applicationFirst && current.status && status !== 'applied' && current.status.changed_by !== data.userId}
+				<p class="muted small">
+					{statusText(current.status.status, byQueue)}
+					{m.listing_status_by_who({ who: memberName(current.status.changed_by) })}
+				</p>
+			{/if}
+			<SaveState save={statusSave} idle="" invalid={m.status_invalid()} />
+		</div>
+		<form
+			method="POST"
+			action="?/status"
+			use:enhance={statusSubmit(
+				'steps',
+				{
+					// The pick stays, so "Try again" beside it sends it once more.
+					onfailed: (picked) => void tick().then(() => (selectedStatus = picked))
+				},
+				statusSave.submit
+			)}
+			{@attach statusSave.form}
+			class="status-form"
+		>
+			<fieldset
+				class="status-steps"
+				bind:this={statusSteps}
+				aria-describedby={selectedStatus === 'new' ? 'status-steps-hint' : undefined}
+				{@attach keyboardPick(
+					() => {
+						if (!confirming) statusSave.save();
+					},
+					(waits) => (pickWaits = waits)
+				)}
+			>
+				<!-- Said until they have used it once: five circles look like a picture of progress. -->
+				<legend class={selectedStatus === 'new' ? 'steps-ask' : 'visually-hidden'}>
+					{m.status_current()}
+				</legend>
+				{#if selectedStatus === 'new'}
+					<p class="muted small steps-hint" id="status-steps-hint">{m.status_steps_hint()}</p>
+				{/if}
+				<ol class="steps">
+					{#each STATUS_STEPS as step (step)}
+						<li class:done={taken.has(step)}>
+							<label class="step">
+								<input
+									type="radio"
+									name="status"
+									value={step}
+									bind:group={selectedStatus}
+									data-autosave={asksFirst(step) ? 'off' : undefined}
+								/>
+								<span>{statusText(step, byQueue)}</span>
+							</label>
+						</li>
+					{/each}
+				</ol>
+				<!-- Nothing to end or take back before the first step. -->
+				{#if selectedStatus !== 'new'}
+					<!-- Seldom needed, so it is quiet until then. -->
+					<details class="more-endings" open={kept(`ended ${listing.id}`, ended)}>
+						<summary>
+							{selectedStatus === 'signed' ? m.status_endings_signed() : m.status_endings_open()}
+						</summary>
+						{@render endings()}
+					</details>
+				{/if}
+				{#if selectedStatus === 'saved'}
+					<!-- Not an ending: it only takes the home off the list. -->
+					<label class="step unsave">
+						<input type="radio" name="status" value="new" bind:group={selectedStatus} />
+						<span>{m.status_remove_saved()}</span>
+					</label>
+				{/if}
+			</fieldset>
+			<p class="small enter-saves" role="status">
+				{#if pickWaits && !confirming}
+					{m.status_enter_saves({
+						status: statusText(selectedStatus, byQueue).toLowerCase()
+					})}
+				{/if}
+			</p>
+			{#if selectedStatus === 'viewing_booked'}
+				<!-- Folded once it is filled in: the card below says it. -->
+				<details class="day" open={kept(`viewing ${listing.id}`, !storedViewing)}>
+					<summary>{storedViewing ? m.status_viewing_edit() : m.status_viewing_add()}</summary>
+					<label>
+						{m.status_viewing_at()}
+						<!-- Saved when left, not per segment: every save adds a line to the history. -->
+						<input
+							type="datetime-local"
+							name="viewing_at"
+							data-autosave="off"
+							aria-describedby={storedViewing ? undefined : 'viewing-time-hint'}
+							defaultValue={storedViewing}
+							onblur={(event) => {
+								if (event.currentTarget.value !== event.currentTarget.defaultValue)
+									statusSave.save();
+							}}
+						/>
+					</label>
+					{#if !storedViewing}
+						<p class="small time-hint" id="viewing-time-hint">{m.status_viewing_hint()}</p>
+					{/if}
+				</details>
+			{:else if selectedStatus === 'offered'}
+				<details class="day" open={kept(`answer ${listing.id}`, !storedAnswer)}>
+					<summary>{storedAnswer ? m.status_answer_edit() : m.status_answer_add()}</summary>
+					<label>
+						{m.status_answer_by()}
+						<!-- Saved when left, as the viewing time is. -->
+						<input
+							bind:this={answerField}
+							type="date"
+							name="answer_by"
+							data-autosave="off"
+							aria-describedby="answer-hint"
+							min={earliestAnswerDay(storedAnswer, timeZone)}
+							defaultValue={storedAnswer}
+							oninput={() => (answerRefused = '')}
+							onblur={(event) => {
+								const field = event.currentTarget;
+								// A day that has passed goes back, so it never holds up the next status.
+								answerRefused = field.validity.rangeUnderflow ? field.value : '';
+								if (answerRefused) field.value = field.defaultValue;
+								else if (field.value !== field.defaultValue) statusSave.save();
+							}}
+						/>
+					</label>
+					{#if answerRefused}
+						<p class="error" role="alert">
+							{storedAnswer
+								? m.status_answer_by_refused({
+										refused: formatShortDate(answerRefused, timeZone),
+										kept: formatShortDate(storedAnswer, timeZone)
+									})
+								: m.status_answer_by_refused_none({
+										refused: formatShortDate(answerRefused, timeZone)
+									})}
 						</p>
-						{#if checkShown && signingTicks}
-							<p class="coupon-meta">
-								<!-- A full row of its own: it shares no tap area with the day above. -->
-								<button type="button" class="link signing-link" onclick={toFold(checkFold)}>
-									{signingShort}
+					{/if}
+					<p class="small muted answer-hint" id="answer-hint">
+						{#if data.preferences.reminder_hours_before.length === 0}
+							{m.status_answer_by_off()}
+							<a href={resolve('/(app)/settings')}>{m.status_answer_by_turn_on()}</a>.
+						{:else}
+							{m.status_answer_by_hint()}
+						{/if}
+						{m.status_answer_by_autosaves()}
+					</p>
+				</details>
+			{/if}
+			{#if confirming}
+				<div class="confirm-step" bind:this={confirmBox}>
+					<OfferRules
+						rules={data.offerRules}
+						only={selectedStatus === 'declined' ? 'refusal' : 'signing'}
+					/>
+					<div class="confirm-actions">
+						<button type="button" onclick={() => statusSave.save()}>
+							{selectedStatus === 'declined' ? m.offer_decline_yes() : m.offer_sign_yes()}
+						</button>
+						<button
+							type="button"
+							class="link"
+							onclick={() => {
+								selectedStatus = current.status?.status ?? 'new';
+								void tick().then(focusStatus);
+							}}
+						>
+							{m.offer_cancel()}
+						</button>
+						<span class="small muted">{m.status_unsaved()}</span>
+					</div>
+				</div>
+			{/if}
+			<noscript><button type="submit">{m.status_save()}</button></noscript>
+			{#if form?.statusSaved}<p class="success" role="status">{m.status_saved_ok()}</p>{/if}
+			{#if form?.statusError}<p class="error" role="alert">{m.status_invalid()}</p>{/if}
+		</form>
+	</div>
+	{@render now()}
+{/snippet}
+
+<!-- One next step for the stage the home is in (spec 7.2). A home that is not applied for
+     has it on the key tag, and a signed one in the moving plan's slip. -->
+{#snippet now()}
+	{#if !applying && status !== 'signed'}
+		<section
+			class="now"
+			id={ratingNow ? 'rating' : undefined}
+			bind:this={nowCard}
+			aria-label={m.now_label()}
+		>
+			<p class="box-label now-label">{m.now_label()}</p>
+			{#if status === 'applied'}
+				<h2>{m.now_waiting()}</h2>
+				{#if sent}
+					<p>
+						{(byQueue ? m.now_registered : m.now_sent)({
+							date: shortDate(sent.changed_at),
+							who: memberName(sent.changed_by)
+						})}
+					</p>
+				{/if}
+				{#if byQueue && listing.closes_at}<p class="muted small">{m.queue_apply_next()}</p>{/if}
+				{@render queuePlace()}
+				<div class="now-actions">
+					{@render nextButton()}
+					{#if ratingPlace === 'link' && !seenIt}
+						<button type="button" class="link" onclick={sawIt}>{m.rating_seen_link()}</button>
+					{/if}
+				</div>
+			{:else if ratingNow}
+				{#key listing.id}
+					<RatingCard
+						name={listingName(listing)}
+						{ratings}
+						otherName={otherMember}
+						error={ratingError}
+						saved={ratingSaved}
+						listingId={listing.id}
+						userId={data.userId}
+						aiAvailable={data.replyAvailable}
+						bind:telling
+						prompt={!ratings.mine}
+						headingLevel={2}
+					/>
+				{/key}
+				{#if ratings.mine && !current.hidden}
+					<!-- What the rating is for: do they still want it? -->
+					<div class="going-on">
+						<h3>{m.going_on_title()}</h3>
+						<div class="now-actions">
+							<button type="button" onclick={() => toLetter()}>{m.going_on_yes()}</button>
+							<button type="button" class="link" onclick={() => void answerWith('declined')}>
+								{m.going_on_no()}
+							</button>
+							<button type="button" class="link" onclick={() => void answerWith('offered')}>
+								{m.now_got_it()}
+							</button>
+						</div>
+					</div>
+				{/if}
+				{#if data.viewingNow}
+					<p class="status-link">
+						<a href={resolve('/(app)/listings/[id]/viewing', { id: listing.id })}>
+							{m.viewing_open()}
+						</a>
+					</p>
+				{/if}
+			{:else if status === 'viewing_booked'}
+				<h2>
+					{current.status?.viewing_at
+						? m.status_viewing_on({
+								date: formatShortDateTime(current.status.viewing_at, timeZone)
+							})
+						: m.status_viewing_no_time()}
+				</h2>
+				<div class="now-actions">
+					<a class="button" href={resolve('/(app)/listings/[id]/viewing', { id: listing.id })}>
+						{data.viewingNow ? m.viewing_open() : m.viewing_prepare()}
+					</a>
+					{#if data.replyAvailable}
+						<button type="button" class="link" onclick={toMainStep}>
+							{m.listing_paste_reply()}
+						</button>
+					{/if}
+					{#if current.status?.viewing_at}
+						<a href={resolve('/(app)/listings/[id]/viewing.ics', { id: listing.id })} download>
+							{m.status_download_ics()}
+						</a>
+					{/if}
+					{#if mapUrl}
+						<a href={mapUrl} target="_blank" rel="noopener noreferrer external">
+							{m.listing_map_open()}
+						</a>
+					{/if}
+				</div>
+			{:else if status === 'offered'}
+				<h2 class:pressing={storedAnswer !== '' && answerState(storedAnswer, timeZone) !== 'later'}>
+					{storedAnswer ? offerDayText(storedAnswer, timeZone) : m.offer_slip_title()}
+				</h2>
+				<p>{m.offer_answer_where()}</p>
+				<!-- Information beside the offer, never a stop (spec 7.3). -->
+				<OfferRules rules={data.offerRules} />
+				<div class="now-actions">
+					{#if checkShown && signingTicks && signed.size < counted.length}
+						<button type="button" onclick={() => void checkFold?.show()}>
+							{m.now_check()}
+						</button>
+					{/if}
+					<button type="button" class="secondary" onclick={() => void answerWith('signed')}>
+						{m.status_next_signed()}
+					</button>
+					<button type="button" class="link" onclick={() => void answerWith('declined')}>
+						{m.going_on_no()}
+					</button>
+				</div>
+			{:else}
+				<h2>
+					{m.now_ended({ status: statusText(status, byQueue).toLocaleLowerCase(getLocale()) })}
+				</h2>
+				<div class="now-actions">
+					<a class="button secondary" href={resolve('/(app)')}>{m.listing_to_list()}</a>
+					{#if ratingPlace === 'link' && !seenIt}
+						<button type="button" class="link" onclick={sawIt}>{m.rating_seen_link()}</button>
+					{/if}
+				</div>
+			{/if}
+		</section>
+	{/if}
+{/snippet}
+
+{#snippet nextButton()}
+	{#if mainStep === 'reply' || mainStep === 'write'}
+		<button type="button" onclick={toMainStep}>
+			{mainStep === 'reply' ? m.listing_paste_reply() : m.listing_write_to_landlord()}
+		</button>
+	{/if}
+{/snippet}
+
+<!-- One home (spec 7.2): the key tag, what comes next, and at most six rows that each
+     answer in a line. On a wide screen the tag and the next step stay beside the rows. -->
+<div class="listing-page" class:application-first={applicationFirst}>
+	<header class="head">
+		<p class="back">
+			{#if fromNotifications}
+				<a class="tap" href={resolve('/(app)/notifications')}>← {m.notifications_title()}</a>
+			{:else}
+				<a class="tap" href={resolve('/(app)')}>← {m.listing_back()}</a>
+			{/if}
+		</p>
+		<div class="name-row" class:with-photo={applicationFirst && listing.images.length > 0}>
+			{#if applicationFirst && listing.images.length > 0}
+				<!-- The home is known by now: its photos are one tap away, and in its row. -->
+				<button
+					type="button"
+					class="head-photo"
+					aria-label={m.listing_photo_open({ n: 1, total: listing.images.length })}
+					onclick={(event) => openPhotoFrom(event, 0)}
+				>
+					<ListingPhoto src={listing.images[0]} first />
+				</button>
+			{/if}
+			<div>
+				<h1 class="listing-heading">{listingName(listing)}</h1>
+				{#if (listing.title && listing.address) || listing.area}
+					<!-- Waits while the heading travels in (page transitions, +layout.svelte). -->
+					<p class="listing-subtitle muted">
+						{[listing.title && listing.address ? listing.title : null, listing.area]
+							.filter(Boolean)
+							.join(' · ')}
+					</p>
+				{/if}
+			</div>
+		</div>
+		{#if listing.removed_at}
+			<p class="warning" role="status">
+				{m.listing_removed_at_source({ date: shortDate(listing.removed_at) })}
+			</p>
+		{/if}
+		{#if current.hidden}
+			<div class="hidden-line">
+				<p>
+					{m.hidden_by({
+						who: memberName(current.hidden.hidden_by),
+						date: day(current.hidden.hidden_at)
+					})}
+				</p>
+				<form method="POST" action="?/unhide" use:enhance={hideSubmit(false)}>
+					<button type="submit" class="link">{m.unhide_listing()}</button>
+				</form>
+			</div>
+		{/if}
+	</header>
+
+	{#if !applicationFirst}
+		<div class="gallery-room">{@render strip()}</div>
+	{/if}
+
+	<div class="side">
+		<!-- The same key tag as on the feed, with the score's breakdown behind the stub. -->
+		<div class="tag-room">
+			<div
+				class="coupon tag"
+				class:compact={applicationFirst}
+				class:signed={current.status?.status === 'signed'}
+				class:dimmed={current.hidden}
+			>
+				<button
+					type="button"
+					class="stub"
+					aria-expanded={scoreOpen}
+					aria-controls="score-breakdown"
+					onclick={() => (scoreOpen = !scoreOpen)}
+				>
+					<span class="stub-label">{m.listing_box_score()}</span>
+					<span class="stub-score">{result.score}</span>
+					<!-- As on the feed: the stub opens the breakdown, and counts what is missing. -->
+					<span class="stub-why">
+						{scoreOpen ? m.feed_score_close() : m.feed_score_why()}
+					</span>
+					{#if result.missing.length > 0}
+						<span class="stub-missing">
+							{m.listing_missing_short({ count: result.missing.length })}
+						</span>
+					{/if}
+				</button>
+				<div class="coupon-body">
+					{#if (!applicationFirst && status !== 'new' && !savedByYou) || tagStamp || warned}
+						<div class="stamps">
+							{#if warned}
+								<!-- Before the rest: read it before anything is paid or written (spec 7.9). -->
+								<a class="stamp tap" href="#warnings" onclick={toFold(warningsFold)}>
+									{m.warning_title()}
+								</a>
+							{/if}
+							{#if !applicationFirst && current.status && status !== 'new' && !savedByYou}
+								<!-- Where the household is with this home, and who said so when it was not you. -->
+								<span class="status-mark">
+									<span class="stamp status" class:ended>
+										{current.status.status === 'viewing_booked' && current.status.viewing_at
+											? m.status_viewing_on({
+													date: formatShortDateTime(current.status.viewing_at, timeZone)
+												})
+											: current.status.status === 'viewing_booked'
+												? m.status_viewing_no_time()
+												: statusText(current.status.status, byQueue)}
+									</span>
+									{#if current.status.changed_by !== data.userId}
+										<span class="muted small">
+											{m.listing_status_by_who({ who: memberName(current.status.changed_by) })}
+										</span>
+									{/if}
+								</span>
+							{/if}
+							{#if tagStamp === 'strong_match'}
+								<span class="stamp good">{m.listing_strong_match()}</span>
+							{:else if tagStamp === 'hidden_over_budget'}
+								<span class="stamp">{m.listing_hidden_over_budget()}</span>
+							{:else if tagStamp === 'second_hand'}
+								<span class="stamp">{m.listing_hidden_second_hand()}</span>
+							{:else if tagStamp === 'short_let'}
+								<span class="stamp">{m.listing_hidden_short_let()}</span>
+							{:else if tagStamp === 'too_far'}
+								<span class="stamp">{m.listing_hidden_too_far()}</span>
+							{:else if tagStamp === 'over_budget'}
+								<span class="stamp">{m.listing_over_budget()}</span>
+							{/if}
+						</div>
+					{/if}
+					<dl class="fact-boxes" bind:this={factBoxes}>
+						{#each [{ label: m.listing_box_rent(), value: listing.rent_sek, field: 'rent_sek' }, { label: m.listing_field_rooms(), value: listing.rooms, field: 'rooms' }, { label: m.listing_box_size(), value: listing.size_m2, field: 'size_m2' }] as box (box.label)}
+							<div class:missing={box.value === null}>
+								<dt class="box-label">{box.label}</dt>
+								<dd>
+									{#if box.value !== null}
+										{formatNumber(Number(box.value))}
+									{:else if listing.created_by}
+										<!-- Entered by hand: whoever knows it can fill it in. -->
+										<a
+											class="fill-in"
+											href="{resolve('/(app)/listings/[id]/edit', {
+												id: listing.id
+											})}#f-{box.field}"
+											aria-label={m.listing_edit_add({ field: box.label.toLowerCase() })}
+										>
+											{m.listing_missing()}
+										</a>
+									{:else}
+										{m.listing_missing()}
+									{/if}
+								</dd>
+							</div>
+						{/each}
+					</dl>
+					<!-- When and what: the days that decide, then the contract. -->
+					<div class="tag-group">
+						{#if status === 'offered' && !applicationFirst}
+							<p class="coupon-meta closes">
+								<button
+									type="button"
+									class="link answer-day"
+									class:pressing={storedAnswer !== '' &&
+										answerState(storedAnswer, timeZone) !== 'later'}
+									onclick={toAnswerField}
+								>
+									{storedAnswer ? offerDayText(storedAnswer, timeZone) : m.listing_answer_add()}
 								</button>
 							</p>
 						{/if}
-					{/if}
-					{#if listing.closes_at && applying}
-						<!-- The one date that costs them the home: first, and stamped on its last days. -->
-						{@const date = shortDate(listing.closes_at)}
-						{@const by = byQueue ? m.listing_register({ date }) : m.listing_closes({ date })}
-						<!-- A queue home that can no longer be registered for says so beside its button. -->
-						{#if mainStep !== 'closed'}
-							<p class="coupon-meta closes">
-								{#if closesIn && closesSoon}
-									{by}
-									<span class="stamp">{closesIn}</span>
-								{:else if closesIn}
-									{byQueue
-										? m.listing_register_in({ date, when: closesIn })
-										: m.listing_closes_in({ date, when: closesIn })}
-								{:else}
-									{by}
-								{/if}
-							</p>
+						{#if listing.closes_at && applying}
+							<!-- The one date that costs them the home: first, and stamped on its last days. -->
+							{@const date = shortDate(listing.closes_at)}
+							{@const by = byQueue ? m.listing_register({ date }) : m.listing_closes({ date })}
+							<!-- A queue home that can no longer be registered for says so beside its button. -->
+							{#if mainStep !== 'closed'}
+								<p class="coupon-meta closes">
+									{#if closesIn && closesSoon}
+										{by}
+										<span class="stamp">{closesIn}</span>
+									{:else if closesIn}
+										{byQueue
+											? m.listing_register_in({ date, when: closesIn })
+											: m.listing_closes_in({ date, when: closesIn })}
+									{:else}
+										{by}
+									{/if}
+								</p>
+							{/if}
+							{#if closesMoved}
+								{@render changeNote(
+									closesMoved.changed_at,
+									m.listing_closes_moved({ before: shortDate(closesMoved.old_value) })
+								)}
+							{/if}
 						{/if}
-						{#if closesMoved}
+						{#if limited}<p class="coupon-meta limited">{limited}</p>{/if}
+						<!-- First- or second-hand decides whether many read on at all. -->
+						<p class="coupon-meta kind">
+							{#each kind as part, i (part)}{i > 0 ? ' ' : ''}<span>
+									{i < kind.length - 1 ? `${part} ·` : part}
+								</span>{/each}
+						</p>
+						{#if outside}
+							<p class="coupon-meta" class:warning={!outside.kept}>
+								{#if !outside.kept}{m.listing_not_in_list()}{/if}
+								{outside.why}
+								{#if outside.kept}{m.listing_kept_saved()}{/if}
+								<a href="{resolve('/(app)/search')}#f-second_hand">
+									{m.listing_second_hand_change()}
+								</a>
+							</p>
+						{:else if noEndDate}
+							<p class="coupon-meta">{m.listing_second_hand_no_end()}</p>
+						{/if}
+						{#if moveInMoved}
 							{@render changeNote(
-								closesMoved.changed_at,
-								m.listing_closes_moved({ before: shortDate(closesMoved.old_value) })
+								moveInMoved.changed_at,
+								m.listing_move_in_moved({ before: shortDate(moveInMoved.old_value) })
 							)}
 						{/if}
-					{/if}
-					{#if limited}<p class="coupon-meta limited">{limited}</p>{/if}
-					<!-- First- or second-hand decides whether many read on at all. -->
-					<p class="coupon-meta kind">
-						{#each kind as part, i (part)}{i > 0 ? ' ' : ''}<span>
-								{i < kind.length - 1 ? `${part} ·` : part}
-							</span>{/each}
-					</p>
-					{#if outside}
-						<p class="coupon-meta" class:warning={!outside.kept}>
-							{#if !outside.kept}{m.listing_not_in_list()}{/if}
-							{outside.why}
-							{#if outside.kept}{m.listing_kept_saved()}{/if}
-							<a href="{resolve('/(app)/search')}#f-second_hand">
-								{m.listing_second_hand_change()}
-							</a>
-						</p>
-					{:else if noEndDate}
-						<p class="coupon-meta">{m.listing_second_hand_no_end()}</p>
-					{/if}
-					{#if moveInMoved}
-						{@render changeNote(
-							moveInMoved.changed_at,
-							m.listing_move_in_moved({ before: shortDate(moveInMoved.old_value) })
-						)}
-					{/if}
-					{#if returned && !listing.removed_at}
-						{@render changeNote(returned.changed_at, changeText(returned, getLocale(), timeZone))}
-					{/if}
-				</div>
-				<!-- What it costs, in money and in time. -->
-				<div class="tag-group">
-					{#if rentBefore}
-						{@const rent = unbroken(formatAmount(rentBefore.from))}
-						{@render changeNote(
-							rentBefore.at,
-							rentBefore.since === rentBefore.at
-								? m.listing_rent_was({ rent })
-								: m.listing_rent_was_until({ rent, date: shortDate(rentBefore.since) })
-						)}
-					{/if}
-					{#if cost || incomeOnTag}
-						<p class="coupon-cost">
-							{#if cost}
+						{#if returned && !listing.removed_at}
+							{@render changeNote(returned.changed_at, changeText(returned, getLocale(), timeZone))}
+						{/if}
+					</div>
+					<!-- What it costs, in money and in time. -->
+					<div class="tag-group">
+						{#if rentBefore}
+							{@const rent = unbroken(formatAmount(rentBefore.from))}
+							{@render changeNote(
+								rentBefore.at,
+								rentBefore.since === rentBefore.at
+									? m.listing_rent_was({ rent })
+									: m.listing_rent_was_until({ rent, date: shortDate(rentBefore.since) })
+							)}
+						{/if}
+						{#if cost && applying}
+							<p class="coupon-cost">
 								<a class="tap" href="#money" onclick={toFold(costFold)}>
 									{cost.incomplete
 										? m.cost_card_total_at_least({ total: formatNumber(cost.total) })
 										: m.cost_card_total({ total: formatNumber(cost.total) })}
 								</a>
-							{/if}
-							{#if incomeOnTag}
-								<a class="tap income" href="#landlord" onclick={toFold(landlordFold)}>
-									{incomeOnTag}{#if data.landlordNote}<span class="visually-hidden">
-											{m.income_ratio_to_landlord()}
-										</span>{/if}
-								</a>
-							{/if}
-						</p>
-					{/if}
-					{#if rentApart}
-						<p class="coupon-meta rent-apart">
-							<a href="#money" onclick={toFold(compareFold)}>{rentApart}</a>
-						</p>
-					{/if}
-					{#if commuteLine}
-						<p class="coupon-meta commute">
-							<a href="#travel" onclick={toFold(travelFold)}>{commuteLine}</a>
-						</p>
-					{/if}
-				</div>
-				{#if scoreOpen}
-					<div id="score-breakdown" class="score-why">
-						<!-- What the stamp above rests on. -->
-						{#if result.hidden === 'over_budget'}
-							<p class="warning">{m.listing_hidden_over_budget_long()}</p>
-						{:else if result.overBudget}
-							<p class="warning">{m.listing_over_budget_long()}</p>
-						{/if}
-						{#if result.hidden === 'too_far'}
-							<p class="warning">
-								{listing.position_looked_up
-									? m.listing_too_far_looked_up()
-									: m.listing_hidden_too_far_long()}
 							</p>
 						{/if}
-						{#if result.missing.length > 0}
-							<p class="small">
-								{m.listing_missing_factors({
-									factors: result.missing
-										.map((factor) =>
-											factor === 'commute' && commuteWaiting
-												? m.listing_missing_partly({
-														factor: factorLabel.commute(),
-														waiting: commuteWaiting,
-														count: commute.length
-													})
-												: factorLabel[factor]()
-										)
-										.join(', ')
-								})}
-							</p>
-						{/if}
-						{#if listing.lat === null && listing.position_rejected_at}
-							<p class="small">{m.listing_missing_position_removed()}</p>
-						{/if}
-						<p class="muted small">{m.listing_score_explained()}</p>
-						<ul class="breakdown">
-							{#each result.factors as factor (factor.factor)}
-								<li class:off={factor.unused}>
-									<span>
-										{factorLabel[factor.factor]()}
-										<!-- This home's own value; the rule only where there is none. -->
-										<span class="muted hint">
-											{factorDetail(factor, {
-												listing,
-												result,
-												preferences: data.preferences,
-												commute,
-												postedAt
-											}) ??
-												(factor.leftOut
-													? m.queue_left_out_freshness()
-													: factorHint[factor.factor]())}
+					</div>
+					{#if scoreOpen}
+						<div id="score-breakdown" class="score-why">
+							<!-- What the stamp above rests on. -->
+							{#if result.hidden === 'over_budget'}
+								<p class="warning">{m.listing_hidden_over_budget_long()}</p>
+							{:else if result.overBudget}
+								<p class="warning">{m.listing_over_budget_long()}</p>
+							{/if}
+							{#if result.hidden === 'too_far'}
+								<p class="warning">
+									{listing.position_looked_up
+										? m.listing_too_far_looked_up()
+										: m.listing_hidden_too_far_long()}
+								</p>
+							{/if}
+							{#if result.missing.length > 0}
+								<p class="small">
+									{m.listing_missing_factors({
+										factors: result.missing
+											.map((factor) =>
+												factor === 'commute' && commuteWaiting
+													? m.listing_missing_partly({
+															factor: factorLabel.commute(),
+															waiting: commuteWaiting,
+															count: commute.length
+														})
+													: factorLabel[factor]()
+											)
+											.join(', ')
+									})}
+								</p>
+							{/if}
+							{#if listing.lat === null && listing.position_rejected_at}
+								<p class="small">{m.listing_missing_position_removed()}</p>
+							{/if}
+							<p class="muted small">{m.listing_score_explained()}</p>
+							<ul class="breakdown">
+								{#each result.factors as factor (factor.factor)}
+									<li class:off={factor.unused}>
+										<span>
+											{factorLabel[factor.factor]()}
+											<!-- This home's own value; the rule only where there is none. -->
+											<span class="muted hint">
+												{factorDetail(factor, {
+													listing,
+													result,
+													preferences: data.preferences,
+													commute,
+													postedAt
+												}) ??
+													(factor.leftOut
+														? m.queue_left_out_freshness()
+														: factorHint[factor.factor]())}
+											</span>
 										</span>
-									</span>
-									<span class="breakdown-value">
-										{#if !factor.unused && factor.missing}
-											<span class="badge muted">{m.listing_missing()}</span>
-										{:else if !factor.unused}
-											{Math.round(factor.value * 100)}
-										{/if}
-									</span>
-									<span class="muted">
-										{factor.unused
-											? m.feed_breakdown_unused()
-											: m.feed_breakdown_weight({ weight: factor.weight })}
-									</span>
-									{#if factor.factor === 'condition' && data.conditionReason && !factor.unused}
-										<!-- What the AI's rating rests on (issue #18). -->
-										<span class="hint reason">
-											{m.condition_ai_reason({ reason: data.conditionReason.reason })}
-											{#each data.conditionReason.phrases as phrase (phrase)}
-												<q class="muted" lang={textLanguage(phrase, listingLang)}>{phrase}</q>
-											{/each}
-											{#if data.conditionReason.photos.length > 0}
-												<span class="reason-photos">
-													<span class="muted">{m.condition_ai_photos()}</span>
-													{#each data.conditionReason.photos as n (n)}
-														<button
-															type="button"
-															class="secondary"
-															aria-label={m.listing_photo_open({ n, total: listing.images.length })}
-															onclick={(event) => openPhotoFrom(event, n - 1)}
-														>
-															{n}
-														</button>
-													{/each}
-												</span>
+										<span class="breakdown-value">
+											{#if !factor.unused && factor.missing}
+												<span class="badge muted">{m.listing_missing()}</span>
+											{:else if !factor.unused}
+												{Math.round(factor.value * 100)}
 											{/if}
 										</span>
-									{/if}
-								</li>
-							{/each}
-						</ul>
-						<!-- What the stamp, and the monthly cost mean, as on the feed. -->
-						{#if stamp === 'strong_match'}
-							<p class="muted small">
-								{m.listing_strong_match_hint({ threshold: data.preferences.alert_threshold })}
-							</p>
-						{/if}
-						{#if cost}<p class="muted small">{m.cost_card_hint()}</p>{/if}
-					</div>
-				{/if}
-				<div class="coupon-foot">
-					{#if mainStep === 'register' && interest && !askShown}
-						<!-- Read before they leave: whose login, and where the button goes. -->
-						<div class="queue-before">
-							{#if advice.kind === 'nobody' && queueKeeper}
-								{@const params = { queue: queueKeeper }}
-								<p class="warning">
-									{memberCount > 1
-										? m.queue_apply_not_queued(params)
-										: m.queue_apply_not_queued_alone(params)}
-								</p>
-								<p class="queue-links small">
-									{#if throughBoplats(listing.sources)}
-										<a
-											class="tap"
-											href="https://boplatssyd.se"
-											target="_blank"
-											rel="noopener noreferrer external"
-										>
-											{m.queue_apply_join(params)}
-										</a>
-									{:else if queueLandlord}
-										<a
-											class="tap"
-											href={queueLandlord.url}
-											target="_blank"
-											rel="noopener noreferrer external"
-										>
-											{m.queue_apply_rules(params)}
-										</a>
-									{/if}
-									<a class="tap" href={resolve('/(app)/search/queues')}>
-										{memberCount > 1 ? m.queue_apply_already() : m.queue_apply_already_alone()}
-									</a>
-								</p>
-							{:else if logIn}
-								<p><strong>{logIn}</strong></p>
-							{/if}
-							<p class="muted small">
-								{throughBoplats(listing.sources)
-									? m.queue_apply_opens_boplats()
-									: m.queue_apply_opens({ site: sourceText(interest.source) })}
-							</p>
-						</div>
-					{:else if mainStep === 'closed' && !askShown}
-						<div class="queue-before">
-							<p>
-								{listing.closes_at && daysUntil(listing.closes_at, timeZone) < 0
-									? m.queue_apply_closed({ date: shortDate(listing.closes_at).replace(/\.$/, '') })
-									: m.queue_apply_removed()}
-							</p>
-							<p class="small">
-								<button type="button" class="link tap" onclick={registering}>
-									{memberCount > 1 ? m.queue_apply_made_it() : m.queue_apply_made_it_alone()}
-								</button>
-							</p>
-						</div>
-					{/if}
-					<div class="coupon-actions" bind:this={tagActions}>
-						{#if current.hidden}
-							<form
-								class="hide-form"
-								method="POST"
-								action="?/unhide"
-								use:enhance={hideSubmit(false)}
-							>
-								<button type="submit" class="link save" data-act="hide">
-									{m.feed_show_again()}
-								</button>
-							</form>
-						{:else}
-							<!-- Hide sits at the far end from Save, as on the feed. -->
-							<form class="hide-form" method="POST" action="?/hide" use:enhance={hideSubmit(true)}>
-								<button type="submit" class="link hide-button" data-act="hide">
-									{m.feed_hide()}
-								</button>
-							</form>
-						{/if}
-						{#if status !== 'new'}
-							{#if savedByYou}<span class="stamp status">{statusText('saved')}</span>{/if}
-							<button
-								type="button"
-								class="link save"
-								class:beside-stamp={savedByYou}
-								data-act="save"
-								aria-label={m.listing_change_status()}
-								aria-expanded={choosingStatus}
-								aria-controls="tag-status"
-								onclick={chooseStatus}
-							>
-								<span class="whole">{m.listing_change_status()}</span>
-								<span class="short">{m.listing_change_short()}</span>
-							</button>
-						{:else if !current.hidden}
-							<form method="POST" action="?/status" use:enhance={saveOnTag}>
-								<input type="hidden" name="status" value="saved" />
-								<button type="submit" class="save-button" data-act="save">
-									<svg viewBox="0 0 12 16" aria-hidden="true">
-										<path d="M1 1h10v14l-5-4-5 4z" />
-									</svg>
-									{m.feed_save()}
-								</button>
-							</form>
-						{/if}
-						{#if mainStep === 'register' && interest}
-							<a
-								class="button write-button register"
-								class:secondary={askShown}
-								href={interest.url}
-								target="_blank"
-								rel="noopener noreferrer external"
-								onclick={registering}
-								onauxclick={(event) => event.button === 1 && registering()}
-							>
-								{askShown ? m.queue_apply_again() : m.queue_apply_register()}
-								{@render leaves()}
-							</a>
-						{:else if mainStep && mainStep !== 'closed'}
-							<button
-								type="button"
-								class="write-button"
-								class:secondary={!applying && status !== 'applied' && status !== 'offered'}
-								onclick={toMainStep}
-							>
-								{mainStep === 'answer'
-									? m.listing_answer_offer()
-									: mainStep === 'reply'
-										? m.listing_paste_reply()
-										: m.listing_write_to_landlord()}
-							</button>
-						{/if}
-					</div>
-					{#if choosingStatus && status !== 'new'}
-						<div class="status-panel" id="tag-status">
-							{#key current.status}
-								<StatusChoices
-									id={listing.id}
-									name={listingName(listing)}
-									{status}
-									viewingAt={current.status?.viewing_at ?? null}
-									answerBy={current.status?.answer_by ?? null}
-									{lastAnswerBy}
-									rules={data.offerRules}
-									remindersOff={data.preferences.reminder_hours_before.length === 0}
-									{timeZone}
-									{byQueue}
-									submit={statusSubmit('tag', { onstart: () => (choosingStatus = false) })}
-								/>
-							{/key}
-						</div>
-					{/if}
-					{#if byQueue}
-						<p class="visually-hidden" aria-live="polite">
-							{askShown && pageShown
-								? [m.queue_apply_asked(), memberCount > 1 ? m.queue_apply_whose() : '']
-										.join(' ')
-										.trim()
-								: ''}
-						</p>
-					{/if}
-					{#if askShown}
-						<div class="queue-full" bind:this={askBox}>
-							<QueueAsk
-								userId={data.userId}
-								members={data.members}
-								{queued}
-								submit={answerAsked}
-								notYet={status === 'new' && !current.hidden ? saveNotYet : null}
-								onskip={skipAsk}
-							/>
-						</div>
-					{/if}
-					<p class="queue-full small" role="status">{remindedLine}</p>
-					{#if placed}
-						<div class="queue-full">
-							{#key placed.id}
-								<QueuePlace
-									changeId={placed.id.startsWith('unsaved-') ? null : placed.id}
-									place={placed.queue_place_of ?? null}
-									both={placed.queue_place_both ?? false}
-									userId={data.userId}
-									members={data.members}
-									submit={queuePlaceSubmit}
-								/>
-							{/key}
-						</div>
-					{/if}
-					{#if byQueue && status === 'applied' && listing.closes_at}
-						<p class="queue-full muted small">{m.queue_apply_next()}</p>
-					{/if}
-					{#if form?.hideError}
-						<p class="error" role="alert">{m.error_generic()}</p>
-					{/if}
-					{#key listing.id}
-						<ShareListing {listing} {otherMember} {timeZone}>
-							<ul class="source-links">
-								{#each listing.sources as source (source.source)}
-									<li>
-										{#if source.url}
-											<a href={source.url} target="_blank" rel="noopener noreferrer external">
-												{m.listing_open_at({ source: sourceText(source.source) })}
-											</a>
-										{:else}
-											<span class="badge">{sourceText(source.source)}</span>
+										<span class="muted">
+											{factor.unused
+												? m.feed_breakdown_unused()
+												: m.feed_breakdown_weight({ weight: factor.weight })}
+										</span>
+										{#if factor.factor === 'condition' && data.conditionReason && !factor.unused}
+											<!-- What the AI's rating rests on (issue #18). -->
+											<span class="hint reason">
+												{m.condition_ai_reason({ reason: data.conditionReason.reason })}
+												{#each data.conditionReason.phrases as phrase (phrase)}
+													<q class="muted" lang={textLanguage(phrase, listingLang)}>{phrase}</q>
+												{/each}
+												{#if data.conditionReason.photos.length > 0}
+													<span class="reason-photos">
+														<span class="muted">{m.condition_ai_photos()}</span>
+														{#each data.conditionReason.photos as n (n)}
+															<button
+																type="button"
+																class="secondary"
+																aria-label={m.listing_photo_open({
+																	n,
+																	total: listing.images.length
+																})}
+																onclick={(event) => openPhotoFrom(event, n - 1)}
+															>
+																{n}
+															</button>
+														{/each}
+													</span>
+												{/if}
+											</span>
 										{/if}
 									</li>
 								{/each}
 							</ul>
-						</ShareListing>
-					{/key}
+							<!-- What the stamp, and the monthly cost mean, as on the feed. -->
+							{#if stamp === 'strong_match'}
+								<p class="muted small">
+									{m.listing_strong_match_hint({ threshold: data.preferences.alert_threshold })}
+								</p>
+							{/if}
+							{#if cost}<p class="muted small">{m.cost_card_hint()}</p>{/if}
+						</div>
+					{/if}
+					<div class="coupon-foot">
+						{#if mainStep === 'register' && interest && !askShown}
+							<!-- Read before they leave: whose login, and where the button goes. -->
+							<div class="queue-before">
+								{#if advice.kind === 'nobody' && queueKeeper}
+									{@const params = { queue: queueKeeper }}
+									<p class="warning">
+										{memberCount > 1
+											? m.queue_apply_not_queued(params)
+											: m.queue_apply_not_queued_alone(params)}
+									</p>
+									<p class="queue-links small">
+										{#if throughBoplats(listing.sources)}
+											<a
+												class="tap"
+												href="https://boplatssyd.se"
+												target="_blank"
+												rel="noopener noreferrer external"
+											>
+												{m.queue_apply_join(params)}
+											</a>
+										{:else if queueLandlord}
+											<a
+												class="tap"
+												href={queueLandlord.url}
+												target="_blank"
+												rel="noopener noreferrer external"
+											>
+												{m.queue_apply_rules(params)}
+											</a>
+										{/if}
+										<a class="tap" href={resolve('/(app)/search/queues')}>
+											{memberCount > 1 ? m.queue_apply_already() : m.queue_apply_already_alone()}
+										</a>
+									</p>
+								{:else if logIn}
+									<p><strong>{logIn}</strong></p>
+								{/if}
+								<p class="muted small">
+									{throughBoplats(listing.sources)
+										? m.queue_apply_opens_boplats()
+										: m.queue_apply_opens({ site: sourceText(interest.source) })}
+								</p>
+							</div>
+						{:else if mainStep === 'closed' && !askShown}
+							<div class="queue-before">
+								<p>
+									{listing.closes_at && daysUntil(listing.closes_at, timeZone) < 0
+										? m.queue_apply_closed({
+												date: shortDate(listing.closes_at).replace(/\.$/, '')
+											})
+										: m.queue_apply_removed()}
+								</p>
+								<p class="small">
+									<button type="button" class="link tap" onclick={registering}>
+										{memberCount > 1 ? m.queue_apply_made_it() : m.queue_apply_made_it_alone()}
+									</button>
+								</p>
+							</div>
+						{/if}
+						<div class="coupon-actions" bind:this={tagActions}>
+							{#if status !== 'new'}
+								{#if savedByYou}<span class="stamp status">{statusText('saved')}</span>{/if}
+							{:else if !current.hidden}
+								<form method="POST" action="?/status" use:enhance={saveOnTag}>
+									<input type="hidden" name="status" value="saved" />
+									<button type="submit" class="save-button" data-act="save">
+										<svg viewBox="0 0 12 16" aria-hidden="true">
+											<path d="M1 1h10v14l-5-4-5 4z" />
+										</svg>
+										{m.feed_save()}
+									</button>
+								</form>
+							{/if}
+							<button
+								type="button"
+								class="link more-button"
+								data-act={status === 'new' ? undefined : 'save'}
+								aria-expanded={moreOpen}
+								aria-controls="tag-more"
+								onclick={toggleMore}
+							>
+								{m.listing_more()}
+							</button>
+							{#if applicationFirst && !applying}
+								<!-- The next step stands on the "Now" card. -->
+							{:else if mainStep === 'register' && interest}
+								<a
+									class="button write-button register"
+									class:secondary={askShown}
+									href={interest.url}
+									target="_blank"
+									rel="noopener noreferrer external"
+									onclick={registering}
+									onauxclick={(event) => event.button === 1 && registering()}
+								>
+									{askShown ? m.queue_apply_again() : m.queue_apply_register()}
+									{@render leaves()}
+								</a>
+							{:else if mainStep && mainStep !== 'closed'}
+								<button
+									type="button"
+									class="write-button"
+									class:secondary={!applying && status !== 'applied' && status !== 'offered'}
+									onclick={toMainStep}
+								>
+									{mainStep === 'answer'
+										? m.listing_answer_offer()
+										: mainStep === 'reply'
+											? m.listing_paste_reply()
+											: m.listing_write_to_landlord()}
+								</button>
+							{/if}
+						</div>
+						<div class="tag-more" id="tag-more" hidden={!moreOpen}>
+							{#key listing.id}
+								<ShareListing {listing} {otherMember} {timeZone}>
+									<ul class="source-links">
+										{#each listing.sources as source (source.source)}
+											<li>
+												{#if source.url}
+													<a href={source.url} target="_blank" rel="noopener noreferrer external">
+														{m.listing_open_at({ source: sourceText(source.source) })}
+													</a>
+												{:else}
+													<span class="badge">{sourceText(source.source)}</span>
+												{/if}
+											</li>
+										{/each}
+									</ul>
+								</ShareListing>
+							{/key}
+							<div class="more-actions">
+								{#if !applicationFirst}
+									<button type="button" class="link" onclick={() => void changeStatus()}>
+										{m.listing_change_status()}
+									</button>
+								{/if}
+								{#if current.hidden}
+									<form
+										class="hide-form"
+										method="POST"
+										action="?/unhide"
+										use:enhance={hideSubmit(false)}
+									>
+										<button type="submit" class="link save" data-act="hide">
+											{m.feed_show_again()}
+										</button>
+									</form>
+								{:else}
+									<!-- Hide sits at the far end from Save, as on the feed. -->
+									<form
+										class="hide-form"
+										method="POST"
+										action="?/hide"
+										use:enhance={hideSubmit(true)}
+									>
+										<button type="submit" class="link hide-button" data-act="hide">
+											{m.feed_hide()}
+										</button>
+									</form>
+								{/if}
+							</div>
+						</div>
+						{#if byQueue}
+							<p class="visually-hidden" aria-live="polite">
+								{askShown && pageShown
+									? [m.queue_apply_asked(), memberCount > 1 ? m.queue_apply_whose() : '']
+											.join(' ')
+											.trim()
+									: ''}
+							</p>
+						{/if}
+						{#if askShown}
+							<div class="queue-full" bind:this={askBox}>
+								<QueueAsk
+									userId={data.userId}
+									members={data.members}
+									{queued}
+									submit={answerAsked}
+									notYet={status === 'new' && !current.hidden ? saveNotYet : null}
+									onskip={skipAsk}
+								/>
+							</div>
+						{/if}
+						<p class="queue-full small" role="status">{remindedLine}</p>
+						{#if form?.hideError}
+							<p class="error" role="alert">{m.error_generic()}</p>
+						{/if}
+					</div>
 				</div>
-				{#if queueLine}
-					<p class="queue-line small">
-						{queueLine}
-						<a class="tap" href={resolve('/(app)/search/queues')}>{m.queue_in_link()}</a>
+			</div>
+		</div>
+
+		{#if applicationFirst}{@render stage()}{/if}
+		{#if data.movePlan || data.inspected || current.status?.status === 'signed'}
+			<!-- Once signed, the move comes first (spec 7.19): the plan, or the offer to make one. -->
+			<div class="moving">
+				{#if leftOpen && !data.movePlan}
+					<p class="warning" role="status">{m.signing_left_open({ steps: leftOpen })}</p>
+				{/if}
+				{#if data.movePlan || current.status?.status === 'signed'}
+					<MoveSlip
+						here
+						slip={data.movePlan ?? {
+							kind: 'offer',
+							listing: {
+								id: listing.id,
+								title: listing.title,
+								address: listing.address,
+								type: listing.type
+							}
+						}}
+					/>
+				{/if}
+				{#if data.inspected}
+					<!-- Kept when the plan is removed: it is the record of the home. -->
+					<p>
+						<a
+							class="tap"
+							href={resolve('/(app)/listings/[id]/move/inspection', { id: listing.id })}
+						>
+							{m.inspection_link()} →
+						</a>
 					</p>
 				{/if}
 			</div>
-		</div>
+		{/if}
 	</div>
 
-	<!-- Outside the row, which is closed: what is found while the page is open is heard. -->
+	<!-- Outside the rows, which are closed: what is found while the page is open is heard. -->
 	<p class="visually-hidden" role="status">{signsSaid}</p>
-	{#if warningsFirst}
-		<section class="sheet first-warnings" class:warned aria-labelledby="warnings-heading">
-			<h2 class="visually-hidden" id="warnings-heading">{m.warning_heading()}</h2>
-			{@render warnings()}
-		</section>
-	{/if}
-
-	{#if data.movePlan || data.inspected || current.status?.status === 'signed'}
-		<!-- Once signed, the move comes first (spec 7.19): the plan, or the offer to make one. -->
-		<div class="moving">
-			{#if leftOpen && !data.movePlan}
-				<p class="warning" role="status">{m.signing_left_open({ steps: leftOpen })}</p>
-			{/if}
-			{#if data.movePlan || current.status?.status === 'signed'}
-				<MoveSlip
-					here
-					slip={data.movePlan ?? {
-						kind: 'offer',
-						listing: {
-							id: listing.id,
-							title: listing.title,
-							address: listing.address,
-							type: listing.type
-						}
-					}}
-				/>
-			{/if}
-			{#if data.inspected}
-				<!-- Kept when the plan is removed: it is the record of the home. -->
-				<p>
-					<a class="tap" href={resolve('/(app)/listings/[id]/move/inspection', { id: listing.id })}>
-						{m.inspection_link()} →
-					</a>
-				</p>
-			{/if}
-		</div>
-	{/if}
-
-	{#if applicationFirst}{@render yourApplication()}{/if}
-
-	<section class="group home" aria-labelledby="home-title">
-		<h2 id="home-title">{m.listing_group_home()}</h2>
-		<div class="sheet">
+	<!-- On the page before anything changes, so that the change is announced. -->
+	<p class="visually-hidden" role="status">
+		{positionSaid.id === data.listing.id ? positionSaid.text : ''}
+	</p>
+	<div class="sheet rows">
+		{#if !applicationFirst}
+			<!-- What the home is like, before the rows: a new home is judged on it. -->
 			{#await data.summary}
 				{#if listing.description}
 					<p class="part muted small" role="status">{m.summary_loading()}</p>
 				{/if}
 			{:then summary}
 				{#if summary}<SummaryNote {summary} />{/if}
-				{@render questions(summary?.flags)}
 			{:catch}
-				<!-- Without a summary the listing's own text leads. -->
-				{@render questions()}
+				<!-- Without a summary the listing's own text is in the row. -->
 			{/await}
-			<Fold title={m.letting_title()} answer={lettingText[letting]()} bind:open={folds.letting}>
-				<p>{lettingText[letting]()}</p>
-				{#if queueLandlord && listing.closes_at}
-					<p>{lastDayToRegister(listing.closes_at)}</p>
-				{/if}
-				{#if queueLandlord}
-					{#if queueLandlord.id === 'mkb_fastighets_ab'}
-						<p>{m.letting_note_mkb()}</p>
-					{/if}
-					<p class="muted small">
-						<a href={queueLandlord.url} target="_blank" rel="external noreferrer">
-							{m.letting_rules_link()}
-						</a>
-						· {m.letting_rules_read({ date: shortDate(queueLandlord.readAt) })}
-					</p>
-				{/if}
-			</Fold>
-			{#if listing.floorPlans.length > 0}
-				<Fold title={m.floor_plan_title()} answer={planAnswer} bind:open={folds.plan}>
-					<!-- Spec 7.21: an estimate, or why there is none. First, as it is what the row's
-					     answer began to say. -->
-					{#if data.furnitureRoom}
-						{@const room = data.furnitureRoom}
-						<p class="room-estimate">
-							{#if 'left' in room}
-								{#if room.left.length > 0}
-									{m.room_left_named({ names: joinList(room.left) })}
-								{:else}
-									{m.room_all_placed()}
-								{/if}
-								<span class="muted">{m.room_estimate_note()}</span>
-							{:else}
-								{noRoomAnswer[room.reason]()}
-							{/if}
-						</p>
-					{:else if data.furnitureFailed}
-						<p>{m.room_failed()}</p>
-					{/if}
-					{#each drawings as drawing, i (drawing)}
-						{@const known = drawn[drawing]}
-						<div class="plan-box">
-							{#if known?.missing}
-								<div class="plan-missing">
-									<p role="status">
-										{known.missing === 'trying' ? m.floor_plan_loading() : m.floor_plan_failed()}
-									</p>
-									<button
-										type="button"
-										class="secondary"
-										onclick={(event) => retryDrawing(drawing, event.currentTarget)}
-									>
-										{m.error_retry()}
-									</button>
-								</div>
-							{:else}
-								<button
-									type="button"
-									class="plan"
-									style:--ratio={known?.ratio}
-									style:--natural={known?.width && `${known.width}px`}
-									aria-label={openDrawingLabel(i)}
-									onclick={(event) => openPhotoFrom(event, listing.images.length + i)}
-								>
-									<ListingPhoto
-										src={drawing}
-										onshown={(photo: HTMLImageElement) => drawingShown(drawing, photo)}
-										onfailed={() => (drawn[drawing] = { missing: 'failed' })}
-									/>
-								</button>
-							{/if}
-						</div>
-					{/each}
-					{#if listing.floorPlans.some((plan) => plan.kind === 'pdf')}
-						<ul class="plan-links">
-							{#each listing.floorPlans as plan, i (plan.url)}
-								{#if plan.kind === 'pdf'}
-									<li>
-										<a href={plan.url} target="_blank" rel="external noreferrer">
-											{openFileLabel(i)}
-										</a>
-									</li>
-								{/if}
-							{/each}
-						</ul>
-					{/if}
-					{#if !data.hasFurniture}<p>{m.room_no_furniture()}</p>{/if}
-					<p>
-						<a
-							class="button secondary"
-							href={resolve('/(app)/listings/[id]/furniture', { id: listing.id })}
-						>
-							{m.fit_title()}
-						</a>
-					</p>
-					<p class="muted small">{m.floor_plan_note()}</p>
-					<details class="plan-letters">
-						<summary>{m.floor_plan_letters_title()}</summary>
-						<dl>
-							{#each PLAN_LETTERS as { letters, meaning } (letters)}
-								<div>
-									<dt>{letters}</dt>
-									<dd>{meaning()}</dd>
-								</div>
-							{/each}
-						</dl>
-						<p class="muted small">{m.floor_plan_letters_note()}</p>
-					</details>
+		{/if}
+		{#each rowOrder as row (row)}
+			{#if row === 'visit' && visitShown}
+				<Fold
+					row
+					title={m.row_visit()}
+					answer={visitAnswer}
+					bind:open={folds.visit}
+					id={ratingNow ? undefined : 'rating'}
+					bind:this={visitRow}
+				>
+					{@render visitParts()}
+				</Fold>
+			{:else if row === 'application'}
+				<Fold
+					row
+					title={m.listing_group_application()}
+					answer={applicationAnswer}
+					bind:open={folds.application}
+					id="application"
+					bind:this={applicationRow}
+				>
+					{@render applicationParts()}
+				</Fold>
+			{:else if row === 'home'}
+				<Fold row title={m.listing_group_home()} answer={homeAnswer} bind:open={folds.home}>
+					{@render homeParts()}
+				</Fold>
+			{:else if row === 'place'}
+				<Fold
+					row
+					title={m.listing_group_place()}
+					answer={placeAnswer}
+					bind:open={folds.place}
+					alert={noise}
+				>
+					{@render placeParts()}
+				</Fold>
+			{:else if row === 'money'}
+				<Fold
+					row
+					title={m.row_money()}
+					answer={moneyAnswer}
+					bind:open={folds.money}
+					alert={compared?.state === 'compared' && compared.difference > 0 ? rentApart : null}
+				>
+					{@render moneyParts()}
+				</Fold>
+			{:else if row === 'trust'}
+				<Fold
+					row
+					title={m.row_trust()}
+					answer={trustAnswer}
+					bind:open={folds.trust}
+					alert={warned ? warningsAnswer : null}
+					class="whole"
+				>
+					{@render trustParts()}
 				</Fold>
 			{/if}
-			<Fold
-				title={m.listing_facts_title()}
-				answer={factsText(told)}
-				bind:open={folds.facts}
-				bind:this={factsFold}
-			>
-				<dl class="facts">
-					{#each facts as { label, value } (label)}
-						{#if value !== null}
-							<div>
-								<dt class="box-label">{label}</dt>
-								<dd>{value}</dd>
-							</div>
-						{/if}
-					{/each}
-				</dl>
-				{#if notSaid.length > 0}
-					<p class="muted small not-said">
-						{m.facts_not_said({ facts: notSaid.join(', ').toLowerCase() })}
-					</p>
-				{/if}
-				{#if listing.created_by}
-					<p class="edit-link">
-						<a class="tap" href={resolve('/(app)/listings/[id]/edit', { id: listing.id })}>
-							{m.listing_edit_title()}
-						</a>
-					</p>
-				{/if}
-				{#if data.changes.length > 0}
-					<h4 id="changes" class="box-label changes-title" tabindex="-1" bind:this={changesTitle}>
-						{m.listing_changes_title()}
-					</h4>
-					<div class="changes-list">
-						<ul class="changes">
-							{#each data.changes as change (change.id)}
-								<li>
-									<span class="muted">{shortDate(change.changed_at)}</span>
-									<span>{changeText(change, getLocale(), timeZone)}</span>
-								</li>
-							{/each}
-						</ul>
-					</div>
-				{/if}
-			</Fold>
-			{#if listing.description && shortText}
-				<div class="part">
-					<h3>{m.listing_description_title()}</h3>
-					<p class="description" lang={listingLang}>{listing.description}</p>
-				</div>
-			{:else if listing.description}
-				<Fold
-					title={m.listing_description_title()}
-					answer={descriptionAnswer(listing.description, getLocale())}
-					bind:open={folds.text}
-				>
-					<p class="description" lang={listingLang}>{listing.description}</p>
-				</Fold>
-			{/if}
-		</div>
-	</section>
-
-	<section class="group place" aria-labelledby="place-title">
-		<h2 id="place-title">{m.listing_group_place()}</h2>
-		<!-- On the page before anything changes, so that the change is announced. -->
-		<p class="visually-hidden" role="status">
-			{positionSaid.id === data.listing.id ? positionSaid.text : ''}
-		</p>
-		<div class="sheet">
-			{#if listing.lat === null || listing.lng === null}
-				<div class="part">
-					{#if listing.position_rejected_at}
-						<p class="muted small position-removed">
-							{restoring === data.listing.id
-								? m.listing_position_restoring()
-								: data.memberNames.length > 1
-									? m.listing_position_removed_both()
-									: m.listing_position_removed()}
-						</p>
-						<form method="POST" action="?/position" use:enhance={positionSubmit(false)}>
-							<button
-								class="link position-action"
-								aria-disabled={restoring === data.listing.id}
-								{@attach takesFocus('restore')}
-							>
-								{m.listing_position_restore()}
-							</button>
-						</form>
-					{:else}
-						<p class="muted small">{m.listing_no_position()}</p>
-					{/if}
-					<OutsideMaps home={listing} />
-				</div>
-			{:else}
-				<Fold
-					title={m.listing_map_title()}
-					answer={[
-						listing.area,
-						result.distanceKm === null ? null : distanceText(result.distanceKm),
-						listing.position_looked_up ? m.listing_position_short() : null
-					]
-						.filter(Boolean)
-						.join(' · ')}
-					bind:open={folds.map}
-				>
-					<div class="place-map">
-						{#if mapWanted}
-							{#await import('#lib/map/ListingMap.svelte')}
-								<p class="muted" role="status">{m.map_loading()}</p>
-							{:then { default: ListingMap }}
-								<ListingMap
-									pins={pin}
-									areas={data.areas}
-									radiusKm={Number(data.preferences.radius_km)}
-									selectedId={listing.id}
-									hoverId=""
-									fitKey={listing.id}
-									coverBottom={0}
-									bind:this={placeMap}
-									places={placePoints}
-									{placeNotes}
-									nearKm={NEAR_HOME_KM}
-									onplaces={(ids: string[]) => {
-										placesInView = ids;
-										mapSeen = true;
-									}}
-									label={mapLabel}
-									cooperative
-									failedText={m.listing_map_failed()}
-									onselect={() => {}}
-									onhover={() => {}}
-								/>
-							{:catch}
-								<p class="warning" role="status">{m.listing_map_failed()}</p>
-							{/await}
-						{/if}
-					</div>
-					{#if placesOutside.length > 0}
-						<p class="places-outside">
-							<button
-								type="button"
-								class="link"
-								onclick={() =>
-									placeMap?.showPlaces(placesOutside.map((place) => place.properties.id))}
-							>
-								{placesOutside.length <= 2
-									? m.map_outside_one({
-											name: placesOutside.map((place) => place.properties.label).join(', ')
-										})
-									: m.map_outside({ count: placesOutside.length })}
-							</button>
-						</p>
-					{/if}
-					{#if listing.position_looked_up}
-						<p class="muted small position-note">{m.listing_position_from_address()}</p>
-						<OutsideMaps home={listing} />
-						<form method="POST" action="?/position" use:enhance={positionSubmit(true)}>
-							<input type="hidden" name="rejected" value="1" />
-							<button class="link position-action" {@attach takesFocus('remove')}>
-								{m.listing_position_wrong()}
-							</button>
-						</form>
-						<p class="muted small position-credit">
-							© openrouteservice.org (HeiGIT).
-							<a
-								href="https://www.openstreetmap.org/copyright"
-								target="_blank"
-								rel="noopener noreferrer"
-							>
-								{m.listing_position_data()}
-							</a>
-						</p>
-					{:else}
-						<OutsideMaps home={listing} />
-					{/if}
-				</Fold>
-				<Fold
-					id="travel"
-					title={m.travel_title()}
-					answer={travelAnswer}
-					bind:open={folds.travel}
-					bind:this={travelFold}
-				>
-					{#await data.travel}
-						<p class="muted small" role="status">{m.travel_loading()}</p>
-					{:then travel}
-						<TravelTimes {travel} commute={data.preferences} />
-					{:catch}
-						<p class="warning small" role="status">{m.error_generic()}</p>
-					{/await}
-				</Fold>
-				{#snippet around()}
-					{#await data.surroundings}
-						{m.area_loading()}
-					{:then area}
-						{areaAnswer(area)}
-					{:catch}
-						{areaAnswer(null)}
-					{/await}
-				{/snippet}
-				<Fold title={m.area_title()} answer={around} bind:open={folds.area}>
-					<div class="area">
-						<AboutArea
-							lat={listing.lat}
-							lng={listing.lng}
-							saved={listing.facing}
-							detected={data.facingInText}
-							profile={data.surroundings}
-							estimated={listing.position_looked_up}
-						/>
-					</div>
-				</Fold>
-			{/if}
-		</div>
-	</section>
-
-	<section class="group money" aria-labelledby="money-title">
-		<h2 id="money-title">{m.listing_group_money()}</h2>
-		<div class="sheet">
-			<Fold
-				id="money"
-				title={m.cost_title()}
-				answer={cost
-					? costAnswer(cost, (item) => costLabel[item](), getLocale())
-					: m.cost_no_rent()}
-				bind:open={folds.cost}
-				bind:this={costFold}
-			>
-				<div class="amounts">
-					{#if cost}
-						<table class="cost-table">
-							<tbody>
-								<tr>
-									<th scope="row">{m.listing_field_rent()}</th>
-									<td>{formatRent(cost.rent)}</td>
-								</tr>
-								{#each cost.lines as line (line.item)}
-									<tr>
-										<th scope="row">
-											{costLabel[line.item]()}
-											<span class="muted small">· {costBasis(line)}</span>
-										</th>
-										<td>{costAmount(line)}</td>
-									</tr>
-								{/each}
-							</tbody>
-							<tfoot>
-								<tr>
-									<th scope="row">{cost.incomplete ? m.cost_total_at_least() : m.cost_total()}</th>
-									<td>{formatRent(cost.total)}</td>
-								</tr>
-							</tfoot>
-						</table>
-					{:else}
-						<p class="muted">{m.cost_no_rent()}</p>
-					{/if}
-					<p class="muted small">{m.cost_explained()}</p>
-					<CostAdjust
-						{form}
-						note={m.costs_estimates_note()}
-						fields={[
-							{
-								name: 'cost_electricity_per_m2',
-								label: m.costs_electricity(),
-								unit: m.unit_sek_m2_month(),
-								value: data.costs.electricityPerM2,
-								hint: m.costs_electricity_hint()
-							},
-							{
-								name: 'cost_heating_per_m2',
-								label: m.costs_heating(),
-								unit: m.unit_sek_m2_month(),
-								value: data.costs.heatingPerM2,
-								hint: m.costs_heating_hint()
-							},
-							{
-								name: 'cost_water_month',
-								label: m.costs_water(),
-								unit: m.unit_sek_month(),
-								value: data.costs.waterMonth
-							},
-							{
-								name: 'cost_internet_month',
-								label: m.costs_internet(),
-								unit: m.unit_sek_month(),
-								value: data.costs.internetMonth
-							},
-							{
-								name: 'cost_other_month',
-								label: m.costs_other(),
-								unit: m.unit_sek_month(),
-								value: data.costs.otherMonth,
-								hint: m.costs_other_hint()
-							}
-						]}
-					/>
-				</div>
-			</Fold>
-
-			<Fold
-				id="landlord"
-				title={data.landlordNote ? m.landlord_asks_title() : m.landlord_income_title()}
-				answer={landlordAnswer}
-				bind:open={folds.landlord}
-				bind:this={landlordFold}
-			>
-				<LandlordAsks
-					note={data.landlordNote}
-					{incomeText}
-					income={data.incomeStanding}
-					onask={() => askLandlord([incomeQuestion])}
-				/>
-			</Fold>
-
-			<Fold title={m.move_in_title()} answer={moveInAnswer} bind:open={folds.moveIn}>
-				<div class="amounts">
-					{#if moveIn}
-						<p class="muted small">{m.move_in_intro()}</p>
-						<table class="cost-table">
-							<tbody>
-								{#each moveIn.lines as line (line.item)}
-									<tr>
-										<th scope="row">
-											{moveInLabel[line.item]()}
-											<span class="muted small">· {moveInBasis(line)}</span>
-										</th>
-										<td>{line.amount === 0 ? '–' : formatAmount(line.amount)}</td>
-									</tr>
-								{/each}
-							</tbody>
-							<tfoot>
-								<tr>
-									<th scope="row">
-										{moveIn.incomplete ? m.cost_total_at_least() : m.move_in_total()}
-									</th>
-									<td>{formatAmount(moveIn.total)}</td>
-								</tr>
-							</tfoot>
-						</table>
-						{#if moveIn.refundable > 0}
-							<p class="muted small">
-								{m.move_in_refundable({ amount: formatAmount(moveIn.refundable) })}
-							</p>
-						{:else if moveIn.incomplete}
-							<p class="muted small">{m.move_in_deposit_open()}</p>
-						{/if}
-					{:else}
-						<p class="muted">{m.move_in_no_rent()}</p>
-					{/if}
-					<CostAdjust
-						{form}
-						fields={[
-							{
-								name: 'move_in_deposit_months',
-								label: m.costs_deposit_months(),
-								unit: m.unit_rents(),
-								value: data.costs.depositMonths,
-								hint: m.costs_deposit_months_hint()
-							}
-						]}
-					/>
-				</div>
-			</Fold>
-
-			{#if compared}
-				<Fold
-					title={m.rent_compare_title()}
-					answer={comparisonAnswer}
-					bind:open={folds.compare}
-					bind:this={compareFold}
-				>
-					{@render wayBack('compare')}
-					<RentComparison
-						answer={compared}
-						similar={data.similarHomes}
-						type={listing.type}
-						onrules={toFold(rulesFold)}
-					/>
-				</Fold>
-			{/if}
-
-			<!-- An ad that names no contract may well be a second-hand one. -->
-			{#if listing.contract_type !== 'first_hand'}
-				{@const unknown = listing.contract_type === 'unknown'}
-				<Fold
-					title={m.rent_rules_title()}
-					answer={unknown ? m.rent_rules_answer_unknown() : m.rent_rules_answer()}
-					bind:open={folds.rules}
-					bind:this={rulesFold}
-				>
-					{@render wayBack('rules')}
-					<RentRules {unknown} compared={compared?.state === 'compared'} />
-				</Fold>
-			{/if}
-
-			{#if !warningsFirst}{@render warnings()}{/if}
-		</div>
-	</section>
-
-	{#if !applicationFirst}{@render yourApplication()}{/if}
+		{/each}
+	</div>
 
 	{#if listing.created_by}
 		<div class="delete own-home">
@@ -3700,7 +3813,101 @@
 	{/if}
 </div>
 
-{#if applying && actionsAway && factsClear && !applicationShown && !photosOpen && !(mainStep === 'closed' && current.hidden)}
+{#if pictures.length > 0}
+	<PhotoViewer
+		bind:this={photoViewer}
+		images={pictures}
+		{drawings}
+		ondrawing={(url: string, picture: HTMLImageElement) => {
+			if (!drawn[url] || drawn[url].missing) drawingShown(url, picture);
+		}}
+		title={listingName(listing)}
+		small={photoInStrip}
+		onclose={returnToPhoto}
+	>
+		{#snippet context()}
+			<div class="photo-context">
+				<!-- The key tag in miniature: the score in carbon, the rent and the street
+				     sign. The hidden commas let a screen reader pause between them. -->
+				<p class="photo-tag">
+					<span class="photo-tag-score">
+						<span aria-hidden="true">{result.score}</span>
+						<span class="visually-hidden">{m.listing_photo_score({ score: result.score })},</span>
+					</span>
+					<span class="photo-tag-text">
+						{#if listing.rent_sek != null}
+							<!-- "8 450 kr" fits beside the address; a screen reader hears the month too. -->
+							<span class="photo-tag-rent">
+								<span aria-hidden="true">{formatAmount(listing.rent_sek)}</span>
+								<span class="visually-hidden">{formatRent(listing.rent_sek)},</span>
+							</span>
+						{/if}
+						<span class="photo-tag-name">{listingName(listing)}</span>
+					</span>
+				</p>
+				<div class="photo-acts">
+					{#if current.hidden}
+						<span class="stamp status photo-status" role="status">{m.ask_card_hidden()}</span>
+						<form
+							method="POST"
+							action="?/unhide"
+							class="photo-hide"
+							use:enhance={hideOnPhotos(false)}
+						>
+							<button type="submit" class="link">
+								{photoSave === 'hidden' ? m.feed_undo() : m.feed_show_again()}
+							</button>
+						</form>
+					{:else if selectedStatus === 'new'}
+						<!-- Hide at the far end from Save, as on the tag. -->
+						<form method="POST" action="?/hide" class="photo-hide" use:enhance={hideOnPhotos(true)}>
+							<button type="submit" class="link">{m.feed_hide()}</button>
+						</form>
+						<form
+							method="POST"
+							action="?/status"
+							class="photo-save"
+							use:enhance={statusSubmit('tag', {
+								onstart: () => {
+									photoSave = 'saved';
+									glow.lightUp();
+								},
+								// Said here: the slip is under the photos.
+								onfailed: () => {
+									photoSave = 'failed';
+									void refocus(() => document.querySelector<HTMLElement>('.photo-save button'));
+								}
+							})}
+						>
+							<input type="hidden" name="status" value="saved" />
+							<button type="submit" class="save-button">
+								<svg viewBox="0 0 12 16" aria-hidden="true">
+									<path d="M1 1h10v14l-5-4-5 4z" />
+								</svg>
+								{m.feed_save()}
+							</button>
+						</form>
+					{:else}
+						<!-- Saved here, the stamp lands: the header's lamp is under the photos. -->
+						<span
+							class="stamp status photo-status"
+							class:ended={selectedStatus === 'rejected' || selectedStatus === 'declined'}
+							class:land={photoSave === 'saved'}
+							role="status"
+						>
+							{statusText(selectedStatus, byQueue)}
+						</span>
+					{/if}
+				</div>
+				{#if photoSave === 'failed'}
+					<p class="warning photo-save-failed" role="alert">{m.listing_photo_save_failed()}</p>
+				{/if}
+			</div>
+		{/snippet}
+	</PhotoViewer>
+{/if}
+
+{#if applying && actionsAway && factsClear && !(applicationShown && folds.application) && !photosOpen && !(mainStep === 'closed' && current.hidden)}
 	<div class="listing-dock" bind:this={dock}>
 		{#if (current.status?.status ?? 'new') !== 'new'}
 			<button type="button" class="secondary" onclick={changeStatus}>
@@ -3800,75 +4007,164 @@
 {/snippet}
 
 <style>
-	/* Phone: one column in the order a decision takes: judge, read, count, apply. */
+	/* Phone: one column: the photos, the tag, what comes next, the rows. */
 	.listing-page {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		grid-template-areas: 'head' 'rating' 'gallery' 'tag' 'warned' 'moving' 'home' 'place' 'money' 'application' 'delete';
 		/* A word too long for the screen (enlarged text) breaks instead of widening the page. */
 		overflow-wrap: break-word;
 	}
 
-	/* Applied for: what comes next, then the home. */
-	.application-first {
-		grid-template-areas: 'head' 'rating' 'gallery' 'tag' 'warned' 'moving' 'application' 'home' 'place' 'money' 'delete';
-	}
-
 	/* Not a row gap: the areas without content would leave theirs behind. */
-	.listing-page > :not(.head) {
+	.listing-page > :not(.head, .visually-hidden) {
 		margin-top: 1.25rem;
 	}
 
-	.head {
-		grid-area: head;
-	}
-
-	.listing-page > .gallery {
-		grid-area: gallery;
+	.listing-page > .gallery-room {
+		min-width: 0;
 		margin-top: calc(1.25rem - 4px);
 	}
 
-	.rating-top {
-		grid-area: rating;
+	.side {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1.25rem;
+		min-width: 0;
+	}
+
+	/* The photo beside the name, once the home is known. */
+	.name-row.with-photo {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.75rem;
+	}
+
+	/* With enlarged text the name goes below the photo. */
+	.with-photo > div {
+		flex: 1 1 9rem;
+		min-width: 0;
+	}
+
+	.head-photo {
+		display: block;
+		flex: none;
+		width: 88px;
+		padding: 0;
+		border: none;
+		border-radius: var(--radius);
+		background: var(--color-bg);
+		cursor: zoom-in;
+	}
+
+	.head-photo :global(img) {
+		display: block;
+		width: 100%;
+		aspect-ratio: 4 / 3;
+		object-fit: cover;
+		border-radius: var(--radius);
+	}
+
+	/* The one next step: the page's loudest box after the tag. */
+	.now {
+		margin-top: 0.75rem;
+		padding: 0.85rem 1rem 1rem;
+		background: var(--color-surface);
+		border: 2px solid var(--color-keyline);
+		border-radius: var(--radius);
+	}
+
+	.side > .now {
+		margin-top: 0;
+	}
+
+	.now-label {
+		margin: 0 0 0.15rem;
+		color: var(--color-accent);
+	}
+
+	.now h2 {
+		margin: 0 0 0.35rem;
+	}
+
+	.now h2.pressing {
+		color: var(--color-error);
+	}
+
+	.now p {
+		margin-block: 0 0.35rem;
+	}
+
+	.now-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.35rem 1.25rem;
+		margin-top: 0.6rem;
+	}
+
+	.now-actions > * {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+	}
+
+	/* The main step takes the card's width; the others share the row under it. */
+	.now-actions > :is(button, a.button):first-child:not(.link) {
+		flex: 1 1 100%;
+		justify-content: center;
+	}
+
+	.tag-more {
+		flex-basis: 100%;
+		min-width: 0;
+		margin-top: 0.35rem;
+		padding-top: 0.35rem;
+		border-top: 1px dashed var(--color-keyline);
+	}
+
+	.tag-more[hidden] {
+		display: none;
+	}
+
+	.more-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0 1rem;
+	}
+
+	.more-actions form {
+		margin: 0;
+	}
+
+	.more-actions button {
+		min-height: 2.75rem;
+	}
+
+	.coupon-actions button.more-button {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		min-width: 2.75rem;
+		text-decoration: none;
+	}
+
+	.more-button::after {
+		content: '';
+		width: 0.5rem;
+		height: 0.5rem;
+		background: var(--chevron) no-repeat center / contain;
+	}
+
+	.more-button[aria-expanded='true']::after {
+		transform: rotate(180deg);
 	}
 
 	/* Measured, so the tag can change shape when its text is enlarged. */
 	.tag-room {
-		grid-area: tag;
 		container: tag / inline-size;
-	}
-
-	.first-warnings {
-		grid-area: warned;
-	}
-
-	.first-warnings.warned :global(h3) {
-		color: var(--color-error);
-	}
-
-	.moving {
-		grid-area: moving;
-	}
-
-	.application {
-		grid-area: application;
-	}
-
-	.home {
-		grid-area: home;
-	}
-
-	.place {
-		grid-area: place;
-	}
-
-	.money {
-		grid-area: money;
-	}
-
-	.delete {
-		grid-area: delete;
-		margin-bottom: 0;
 	}
 
 	/* What a member can do with a home they entered themselves. */
@@ -3908,27 +4204,14 @@
 	}
 
 	.head h1 {
-		margin: 0.5rem 0 0.15rem;
+		margin: 0.35rem 0 0.15rem;
 		/* A long street name breaks when the text is enlarged. */
 		overflow-wrap: anywhere;
 		hyphens: auto;
 	}
 
-	.head-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem 1rem;
-		flex-wrap: wrap;
-	}
-
-	.head-row p {
+	.head .listing-subtitle {
 		margin: 0;
-	}
-
-	.head-row .listing-subtitle {
-		flex: 1 1 8rem;
-		min-width: 0;
 	}
 
 	.head .warning {
@@ -4339,7 +4622,6 @@
 
 	/* No photos: say so, with the dashed badge for missing data. */
 	.no-photos {
-		grid-area: gallery;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
@@ -4420,11 +4702,6 @@
 		font-weight: 700;
 	}
 
-	/* Beside the total and the last day it is only something to know. */
-	.tag .coupon-cost a.income {
-		font-weight: 400;
-	}
-
 	/* Two groups with a little air between them, and none lost inside. */
 	.tag-group {
 		margin-top: 0.4rem;
@@ -4442,18 +4719,6 @@
 	.tag .limited {
 		color: var(--color-text);
 		font-weight: 700;
-	}
-
-	/* A link on a line of its own, with room for a thumb above and below. */
-	.tag .rent-apart a {
-		display: block;
-		padding-block: 0.3rem;
-	}
-
-	.tag .commute a {
-		display: flex;
-		align-items: center;
-		min-height: 2.75rem;
 	}
 
 	/* News beside the fact it changed; the whole line leads to the list of changes. */
@@ -4506,7 +4771,8 @@
 		display: none;
 	}
 
-	.signed-endings summary {
+	.more-endings summary,
+	.day summary {
 		min-height: 2.75rem;
 		color: var(--color-muted);
 		font-size: 0.85rem;
@@ -4551,21 +4817,6 @@
 		border-top: 2px dashed var(--color-keyline);
 	}
 
-	.going-on-actions {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.25rem 1.25rem;
-	}
-
-	.going-on-actions form {
-		margin: 0;
-	}
-
-	.going-on-actions button {
-		min-height: 2.75rem;
-	}
-
 	/* Its own row, or the message is squeezed on a small phone. */
 	.undo-slip .to-list {
 		grid-row: 2;
@@ -4583,20 +4834,7 @@
 		gap: 0.1rem 0.5rem;
 	}
 
-	/* Beside the stamp on a small phone, so the row stays one line. */
-	.save .short {
-		display: none;
-	}
-
 	@container tag (max-width: 22rem) {
-		.beside-stamp .whole {
-			display: none;
-		}
-
-		.beside-stamp .short {
-			display: inline;
-		}
-
 		.tag .fact-boxes .missing dd {
 			padding-inline: 0.15rem;
 			letter-spacing: 0;
@@ -4681,6 +4919,13 @@
 		.listing-dock .leaves {
 			display: none;
 		}
+	}
+
+	/* Only "More" is left there. */
+	.compact .coupon-foot {
+		margin-top: 0;
+		padding-top: 0;
+		border-top: none;
 	}
 
 	.coupon-foot .error {
@@ -4820,12 +5065,12 @@
 
 	/* Enlarged text: the amount may break after the figure, and a long name inside a word. */
 	@container (max-width: 13rem) {
-		.money .cost-table td {
+		.amounts .cost-table td {
 			padding-left: 0.5rem;
 			white-space: normal;
 		}
 
-		.money .cost-table th {
+		.amounts .cost-table th {
 			overflow-wrap: anywhere;
 			hyphens: auto;
 		}
@@ -4870,25 +5115,10 @@
 		font-weight: 500;
 	}
 
-	/* A group: its name over one sheet; parts inside are torn apart by perforations */
-	.group h2 {
-		margin: 0 0 0.45rem;
-		font-size: 1rem;
-		letter-spacing: 0.12em;
-		color: var(--color-muted);
-	}
-
 	.sheet {
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius);
-	}
-
-	/* The warning slip (spec 7.9), while the home is warned. After `.sheet`, whose
-	   border it takes over. */
-	.sheet.warned {
-		border-color: var(--color-error);
-		background: color-mix(in srgb, var(--color-error) 5%, var(--color-surface));
 	}
 
 	/* Also the parts that Fold and SummaryNote draw. */
@@ -4923,6 +5153,10 @@
 		margin-bottom: 0.6rem;
 	}
 
+	.part-head.quiet {
+		margin-bottom: 0;
+	}
+
 	.part-head h3 {
 		margin: 0;
 	}
@@ -4951,20 +5185,18 @@
 	}
 
 	.status-form {
+		gap: 0;
 		margin: 0;
 	}
 
-	.offer-answer,
+	.status-form details > :global(* + *) {
+		margin-top: 0.4rem;
+	}
+
 	.confirm-step {
 		display: grid;
 		gap: 0.6rem;
 		margin-top: 0.75rem;
-	}
-
-	.offer-answer p,
-	.answer-hint {
-		max-width: 65ch;
-		margin: 0;
 	}
 
 	.confirm-actions {
@@ -4972,6 +5204,11 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.5rem 1rem;
+	}
+
+	.answer-hint {
+		max-width: 65ch;
+		margin: 0;
 	}
 
 	.answer-day {
@@ -4983,25 +5220,6 @@
 
 	.answer-day.pressing {
 		color: var(--color-error);
-	}
-
-	.seen-it {
-		margin: 0.25rem 0 0;
-	}
-
-	.seen-it button {
-		min-height: 2.75rem;
-	}
-
-	.status-foot {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: start;
-		justify-content: space-between;
-		column-gap: 1rem;
-		margin-top: 0.75rem;
-		padding-top: 0.25rem;
-		border-top: 1px solid var(--color-border);
 	}
 
 	.history-fold summary {
@@ -5195,32 +5413,22 @@
 		}
 	}
 
-	/* Wide: the application gets its own column beside the home and the money. */
+	/* Wide: the tag and the next step stay in view beside the rows. */
 	@media (min-width: 64rem) {
-		.listing-page,
-		.application-first {
+		.listing-page {
 			grid-template-columns: minmax(0, 1fr) minmax(0, 25rem);
-			grid-template-areas:
-				'head application'
-				'rating application'
-				'gallery application'
-				'tag application'
-				'warned application'
-				'moving application'
-				'home application'
-				'place application'
-				'money application'
-				'delete application'
-				'. application';
-			grid-template-rows: repeat(10, auto) 1fr;
 			column-gap: 1.5rem;
 		}
 
-		.listing-page > .application {
+		.listing-page > * {
+			grid-column: 1;
+		}
+
+		.listing-page > .side {
+			grid-column: 2;
+			grid-row: 1 / span 12;
 			align-self: start;
 			margin-top: 0;
-			/* In reach beside the home. An opened letter scrolls inside the column, so
-			   the row that was pressed stays where it was. */
 			position: sticky;
 			top: calc(var(--app-tabs-height) + 0.75rem);
 			max-height: calc(100dvh - var(--app-tabs-height) - 1.5rem);
@@ -5237,11 +5445,6 @@
 			--photo-height: 15rem;
 			scroll-padding-inline: 4px;
 		}
-	}
-
-	.signing-link {
-		min-height: 2.75rem;
-		text-align: left;
 	}
 
 	/* It names the household's furniture, as long as a member wrote it. */

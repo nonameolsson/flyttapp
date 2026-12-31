@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-31 — Improved — En enklare sida för varje bostad
+
+Sidan för en bostad visar nu nästa steg för just det läge ni är i, och högst sex rader under det.
+
+När ni har ansökt ligger nästa steg i rutan Nu: klistra in svaret, förbered visningen, betygsätt eller svara på erbjudandet. Raderna är Bostaden, Läget, Kostnaden, Kontrakt och trygghet, Er ansökan och Visningen. En röd rad visas bara när något är värt att titta på, till exempel en järnväg nära. Allt som fanns förut finns kvar inne i raderna. Dela, Dölj och länken till annonsen ligger under Mer.
+
+Spec: 7.2. Page: /.
+
 ## 2026-12-31 — Added — Se i listan om möblerna ser ut att få plats
 
 Bostäder med planlösning visar nu en uppskattning av om era möbler får plats, innan ni bokar en visning.

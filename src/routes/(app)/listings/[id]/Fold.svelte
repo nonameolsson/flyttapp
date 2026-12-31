@@ -3,13 +3,17 @@
 	// line or two, with all the detail behind the tap. The answer gives way to
 	// the detail, which says the same and more.
 	import { browser } from '$app/env';
-	import { onMount, tick, type Snippet } from 'svelte';
+	import { getContext, onMount, setContext, tick, type Snippet } from 'svelte';
 
 	type Props = {
 		title: string;
 		/** How many there are, beside the name. */
 		count?: number;
 		answer?: string | Snippet | null;
+		/** What needs a look, in red under the answer. */
+		alert?: string | null;
+		/** One of the page's own rows, which holds the others. */
+		row?: boolean;
 		open?: boolean;
 		id?: string;
 		class?: string;
@@ -20,6 +24,8 @@
 		title,
 		count = 0,
 		answer = null,
+		alert = null,
+		row = false,
 		open = $bindable(false),
 		id,
 		class: extra = '',
@@ -39,12 +45,18 @@
 		else open = false;
 	});
 
+	// A subject inside a row: going there opens the row too.
+	type Unfold = () => Promise<void>;
+	const around = getContext<Unfold | undefined>('fold');
+	setContext('fold', unfold);
+
 	let element = $state<HTMLDetailsElement>();
 	/** Opened from elsewhere on the page: at its full height at once, so a scroll to it lands right. */
 	let atOnce = $state(false);
 
 	/** Opens it without the movement. */
 	export async function unfold() {
+		await around?.();
 		atOnce = true;
 		open = true;
 		await tick();
@@ -63,7 +75,7 @@
 </script>
 
 <details
-	class={['part', 'fold', extra]}
+	class={['part', 'fold', { 'page-row': row }, extra]}
 	{id}
 	data-fold={uid}
 	data-at-once={atOnce || undefined}
@@ -71,14 +83,19 @@
 	bind:this={element}
 >
 	<summary>
-		<h3>
+		<svelte:element this={row ? 'h2' : 'h3'} class="name">
 			{title}
 			{#if count > 0}<span class="count">{count}</span>{/if}
-		</h3>
-		{#if answer}
+		</svelte:element>
+		{#if answer || alert}
 			<span class="answer-room">
-				<span class="answer">
-					{#if typeof answer === 'string'}{answer}{:else}{@render answer()}{/if}
+				<span class="answers">
+					{#if answer}
+						<span class="answer">
+							{#if typeof answer === 'string'}{answer}{:else}{@render answer()}{/if}
+						</span>
+					{/if}
+					{#if alert}<span class="answer alert">{alert}</span>{/if}
 				</span>
 			</span>
 		{/if}
@@ -100,10 +117,25 @@
 		container: fold / inline-size;
 	}
 
-	h3 {
+	.name {
 		margin: 0;
-		font-size: 1.05rem;
+		font-family: var(--font-label);
+		font-size: 0.95rem;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
 		hyphens: auto;
+	}
+
+	.page-row > summary > .name {
+		font-size: 1.15rem;
+	}
+
+	/* What is in a row runs from edge to edge, as the rows do. */
+	.page-row > .detail {
+		margin: 0 -1rem -0.75rem;
+		border-top: 1px solid var(--color-border);
+		background: color-mix(in srgb, var(--color-bg) 35%, var(--color-surface));
 	}
 
 	.count {
@@ -124,18 +156,22 @@
 			visibility 220ms;
 	}
 
-	details[open] .answer-room {
+	details[open] > summary .answer-room {
 		grid-template-rows: minmax(0, 0fr);
 		visibility: hidden;
 	}
 
 	details[data-at-once]::details-content,
-	details[data-at-once] .answer-room {
+	details[data-at-once] > summary .answer-room {
 		transition: none;
 	}
 
-	.answer {
+	.answers {
 		min-height: 0;
+		overflow: hidden;
+	}
+
+	.answer {
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
@@ -149,6 +185,13 @@
 		text-transform: none;
 		text-wrap: pretty;
 		overflow-wrap: anywhere;
+	}
+
+	/* Never cut: it is there because it matters. */
+	.answer.alert {
+		display: block;
+		font-weight: 700;
+		color: var(--color-error);
 	}
 
 	/* A small phone: a third line, or the answer is cut short. */
@@ -169,7 +212,7 @@
 	}
 
 	/* Every part of the answer matters, as each warning sign's name does. */
-	.whole .answer {
+	.whole > summary .answer {
 		display: block;
 		-webkit-line-clamp: none;
 		line-clamp: none;
@@ -182,7 +225,7 @@
 		outline-offset: -1px;
 	}
 
-	.alarmed h3 {
+	.alarmed > summary .name {
 		color: var(--color-error);
 	}
 
@@ -191,11 +234,11 @@
 	}
 
 	/* The detail starts under the row, not over its lower edge: the whole row closes it. */
-	details[open] summary {
+	details[open] > summary {
 		margin-bottom: 0;
 	}
 
-	details[open] .detail {
+	details[open] > .detail {
 		padding-top: 0;
 	}
 

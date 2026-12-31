@@ -271,6 +271,16 @@ export function highlights(area: AreaProfile): Nearest[] {
 	];
 }
 
+/** A road this close is likely heard indoors; a railway is said as far as it is looked for. */
+const LOUD_ROAD_M = 50;
+
+/** The road or railway worth a warning beside the home, nearest first. */
+export function loud(area: AreaProfile): Nearest[] {
+	return area.noise.filter(
+		({ kind, metres }) => kind === 'railway' || (kind === 'road' && metres <= LOUD_ROAD_M)
+	);
+}
+
 /** Metres as they are read: to the nearest ten, and kilometres with a decimal from 1,000. */
 export function roundDistance(metres: number): { unit: 'm' | 'km'; value: number } {
 	const tens = Math.max(10, Math.round(metres / 10) * 10);
