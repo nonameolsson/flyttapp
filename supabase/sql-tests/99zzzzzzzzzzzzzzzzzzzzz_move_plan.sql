@@ -102,6 +102,19 @@ select test.assert_raises(
 	'move_task_note_check',
 	'a personnummer in the note is refused'
 );
+-- Printing the furniture plan (issue #349) is a task like the others.
+begin;
+insert into public.move_task (plan_id, kind, due_on) values (:'plan', 'furnishing', :today + 53);
+select test.assert(
+	(select count(*) = 1 from public.move_task where kind = 'furnishing' and title is null),
+	'printing the furniture plan can be a task, named by its kind'
+);
+rollback;
+select test.assert_raises(
+	format($$insert into public.move_task (plan_id, kind) values (%L, 'dancing')$$, :'plan'),
+	'move_task_kind_check',
+	'a kind the app does not know is refused'
+);
 select test.assert_raises(
 	'select public.pending_move_reminders()', 'permission denied',
 	'members cannot read pending moving reminders'

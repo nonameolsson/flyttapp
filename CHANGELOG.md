@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-31 — Added — Skriv ut möbleringen till flyttdagen
+
+Skriv ut ritningen med era möbler, så ser alla som bär var allt ska stå.
+
+Varje möbel har ett nummer på ritningen, och samma nummer i en lista per rum med en ruta att kryssa i. Möbler som inte är placerade står sist. Ni kan också skriva ut en skylt till varje dörr, som visar var i rummet möblerna ska stå. Knapparna finns sist på sidan Passar våra möbler? och i flyttplanen, som får en egen uppgift en vecka före flytten.
+
+Spec: 7.21, 7.19. Page: /.
+
 ## 2026-12-31 — Added — Dela hemmet i 3D
 
 Skicka en länk så att familj och vänner kan gå runt i hemmet i 3D, utan konto.

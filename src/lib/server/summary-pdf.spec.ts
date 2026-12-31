@@ -70,7 +70,14 @@ describe('summaryPdf', () => {
 describe('pdf text helpers', () => {
 	it('replaces what the standard fonts cannot draw', async () => {
 		const font = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica);
-		expect(pdfText('72\u00a0000\u202fkr – åäö 🙂', font)).toBe('72 000 kr – åäö ?');
+		expect(pdfText('72\u00a0000\u202fkr – åäö 🙂', font)).toBe('72 000 kr – åäö');
+	});
+
+	it('writes other letters with the nearest one, and leaves out emoji', async () => {
+		const font = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica);
+		expect(pdfText('Łóżko, Yatak odası, Ǻ', font)).toBe('Lózko, Yatak odasi, A');
+		expect(pdfText('🛏️ Säng 👩🏽‍🍳 © 2', font).trim()).toBe('Säng © 2');
+		expect(pdfText('Диван', font)).toBe('?????');
 	});
 
 	it('wraps text to the width and keeps line breaks', async () => {

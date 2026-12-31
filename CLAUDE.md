@@ -652,6 +652,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   the marks in localStorage (`dropPhotoMarks()` at sign-out). `RoomFurniture.svelte` draws on the photo,
   also large (`RoomPhotoLarge.svelte`). `RoomPhotos.step` is what is asked: the room and wall, then the rings, then
   the furniture is shown. Never guess a room or wall for the member: a wrong one gives a believable picture.
+- `src/lib/plan-print.ts`: the furniture plan on paper (spec 7.21, 7.19): the numbers and lists per
+  room, where a number goes on the drawing (`placeLabels()`), which part of the picture to print
+  (`partToPrint()`) and what there is to print (`furnishingOf()`, for all of the home's drawings). `src/lib/server/plan-print.ts` loads it and makes the picture black and white with
+  `sharp` (imported only there), `src/lib/server/plan-pdf.ts` draws both PDFs, `furniture/print.pdf`
+  streams them, and `PrintFurnishing.svelte` has the buttons on the furniture page and the moving plan
+  (task `furnishing`).
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
   .ics) and display labels.
