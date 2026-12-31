@@ -11,6 +11,13 @@ På flyttdagen bockar ni av varje låda när den bärs ut och när den är inne,
 Säg om du är i gamla eller nya hemmet och tryck på lådan, eller skanna etiketterna en efter en med Skanna. Ni ser varandras bockar, och utan täckning skickas de senare. Möblerna som följer med bockas av på samma sätt, och det finns en lista att skriva ut. På etiketterna och på skyltar till dörrarna står nu en stor bokstav för rummet och färgen på tejpen ni valt, så att den som hjälper till vet vart lådan ska utan telefon. Varje låda får två etiketter, och ni kan skriva ut tomma innan ni börjar packa.
 
 Spec: 7.19.
+## 2026-12-31 — Added — Välj vad som visas när ni delar en bostad
+
+Ta med era egna foton och anteckningar på sidan som andra får se, och välj bort det ni inte vill visa från annonsen.
+
+Öppna Mer på bostadens sida, tryck på Dela och sedan på Välj vad sidan visar. Där bockar ni för varje foto och varje anteckning som ska vara med, och skriver en hälsning om ni vill. Inget eget visas förrän ni har valt det, och det ni lägger till senare kommer inte med av sig självt. Den som redan har länken ser ändringen direkt.
+
+Spec: 7.3.
 
 ## 2026-12-31 — Added — Dela en bostad med vem som helst
 

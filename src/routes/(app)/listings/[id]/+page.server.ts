@@ -36,6 +36,8 @@ import { documentStates, readReply, replyAvailable } from '#lib/server/landlord-
 import { saveNote, saveStatus } from '#lib/server/listing-changes.ts';
 import { loadViewingRows, viewingFlags } from '#lib/server/viewing.ts';
 import { loadViewingPhotos } from '#lib/server/viewing-photos.ts';
+import { linkState } from '#lib/finance/finance.ts';
+import { ownOnPage } from '#lib/shortlist.ts';
 import { CLOSES_AFTER_MS, isViewingTime, viewingFindings } from '#lib/viewing.ts';
 import { ensureListingSummary, textHash } from '#lib/server/listing-summary.ts';
 import { loadSurroundings } from '#lib/server/surroundings.ts';
@@ -80,7 +82,8 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 				listing_summary (text_hash, summary_sv, summary_en, red_flags, warning_signs, model),
 				listing_condition (text_hash, level, reason_sv, reason_en, phrases, photos),
 				listing_change (id, field, old_value, new_value, changed_at),
-				scam_flag (id, sign, reason, created_by, created_at)`
+				scam_flag (id, sign, reason, created_by, created_at),
+				shortlist_listing (shortlist (language, whole_home, expires_at, revoked_at, photo_ids, note_ids))`
 			)
 			.eq('id', params.id)
 			.maybeSingle(),
@@ -169,6 +172,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		listing_condition,
 		listing_change,
 		scam_flag,
+		shortlist_listing,
 		...listing
 	} = listingResult.data;
 	// A rating error only hides the rating card's values.
@@ -217,7 +221,15 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		if (!ready) error(409, 'Not made yet');
 	}
 	const floorPlans = floorPlansOf(listing.id, listing_source);
+	// The link that sharing the home sends (spec 7.3).
+	const homeLink = shortlist_listing
+		.map(({ shortlist }) => shortlist)
+		.find(
+			(link) => link?.whole_home && link.language === getLocale() && linkState(link) === 'active'
+		);
 	return {
+		/** What of the household's own that link shows. */
+		ownShown: homeLink ? ownOnPage(homeLink, viewingPhotos ?? [], listing_note) : null,
 		/** Which furniture seems to have no room, or why there is no answer; null without furniture. */
 		furnitureRoom: furniture.estimate(listing.id, floorPlans, aiAvailable),
 		furnitureFailed: furniture.failed,

@@ -5,6 +5,7 @@ import { textLanguage } from '#lib/listings/language.ts';
 import { externalMapUrl } from '#lib/map/pins.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type {
+	HomePart,
 	Language,
 	SharedShortlistHome,
 	SharedShortlistPayload,
@@ -29,6 +30,42 @@ const greetingText = (form: FormData) => formText(form, 'greeting').replace(/\r\
 export function parseGreeting(form: FormData): string | null {
 	const greeting = greetingText(form);
 	return length(greeting) > SHORTLIST_LIMITS.greeting ? null : greeting;
+}
+
+/** What of the ad one home's page can show, in the page's order. */
+export const HOME_PARTS: readonly HomePart[] = ['photos', 'facts', 'description', 'ad'];
+/** The most photos and notes of the household's own on one page, as in the database. */
+const PICKED_MAX = { photo: 40, note: 200 } as const;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/** What a member has chosen that one home's page shows. */
+export function parseHomePage(form: FormData) {
+	const chosen = form.getAll('part');
+	const picked = (name: 'photo' | 'note') =>
+		[...new Set(form.getAll(name).map(String))]
+			.filter((id) => UUID.test(id))
+			.slice(0, PICKED_MAX[name]);
+	return {
+		parts: HOME_PARTS.filter((part) => chosen.includes(part)),
+		photo_ids: picked('photo'),
+		note_ids: picked('note')
+	};
+}
+
+/**
+ * How many of the household's own photos and notes a link shows: one that has
+ * been removed since it was picked is not on the page. Null when there are none.
+ */
+export function ownOnPage(
+	link: { photo_ids: string[]; note_ids: string[] },
+	photos: { id: string }[],
+	notes: { id: string }[]
+): { photos: number; notes: number } | null {
+	const own = {
+		photos: photos.filter(({ id }) => link.photo_ids.includes(id)).length,
+		notes: notes.filter(({ id }) => link.note_ids.includes(id)).length
+	};
+	return own.photos + own.notes > 0 ? own : null;
 }
 
 export function parseShortlistForm(
@@ -158,6 +195,12 @@ function wholeHome(home: SharedShortlistHome, whole: SharedWholeHome, locale: La
 	return {
 		// Nothing stops an ad from listing a photo twice.
 		images: [...new Set(whole.images)],
+		ownPhotos: whole.own_photos,
+		ownPhotosTitle: m.shared_home_own_photos({}, options),
+		notes: whole.notes.map((text) => ({ text, lang: textLanguage(text, locale) })),
+		notesTitle: m.shared_home_notes({}, options),
+		/** Whether the link is to lead to the ad: one that is not there is then said to be missing. */
+		showsAd: whole.parts.includes('ad'),
 		description: whole.description,
 		descriptionLang,
 		/** Said when the ad is not written in the page's language. */
