@@ -44,6 +44,7 @@
 		cleared = null,
 		model,
 		still = false,
+		slim = false,
 		head,
 		turns,
 		tools,
@@ -80,6 +81,8 @@
 		model?: Snippet;
 		/** Nothing in the drawing's place takes keys. */
 		still?: boolean;
+		/** What is beside the picture is worked on, so on a phone it is lower and stays in view. */
+		slim?: boolean;
 		/** Above the drawing. */
 		head: Snippet;
 		/** What turns the chosen piece: right under the home in 3D, and after the arrows otherwise. */
@@ -529,7 +532,7 @@
 	}
 </script>
 
-<div class="board-frame">
+<div class="board-frame" class:slim>
 	<div class="drawing" tabindex="-1" bind:this={frame}>
 		{@render head()}
 		{#if failed}
@@ -889,6 +892,67 @@
 			position: sticky;
 			top: calc(var(--app-tabs-height) + 0.5rem);
 		}
+	}
+
+	/* What is under it goes by while the picture stands still. */
+	@media (max-width: 63.99rem) {
+		.slim {
+			--high: min(34svh, 18rem);
+		}
+
+		.slim .drawing {
+			display: contents;
+		}
+
+		.slim .solid {
+			position: sticky;
+			top: var(--app-tabs-height);
+			z-index: 2;
+			margin-block: -0.5rem;
+			padding-block: 0.5rem;
+			background: var(--color-surface);
+		}
+
+		.slim .solid :global(.picture) {
+			height: var(--high);
+			min-height: 0;
+			aspect-ratio: auto;
+		}
+
+		:global(:root:has(.board-frame.slim)) {
+			scroll-padding-top: calc(var(--app-tabs-height) + min(34svh, 18rem) + 1.5rem);
+		}
+	}
+
+	/* A phone lying down has no height for both. */
+	@media (max-width: 63.99rem) and (max-height: 28rem) and (min-width: 35rem) {
+		.slim {
+			--high: calc(100svh - var(--app-tabs-height) - var(--dock) - 1.5rem);
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+			grid-template-rows: repeat(2, auto) 1fr;
+			align-items: start;
+		}
+
+		.slim .drawing > :global(*) {
+			grid-column: 1;
+		}
+
+		.slim .solid {
+			margin-block: 0;
+		}
+
+		.slim .tools {
+			grid-column: 2;
+			grid-row: 1 / span 3;
+		}
+
+		:global(:root:has(.board-frame.slim)) {
+			scroll-padding-top: calc(var(--app-tabs-height) + 0.75rem);
+		}
+	}
+
+	.slim .keys {
+		display: none;
 	}
 
 	.keys {

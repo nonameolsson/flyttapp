@@ -8,11 +8,13 @@ import {
 	hasBack,
 	hides,
 	homeModel,
+	kitchenUnits,
 	inRoom,
 	leavesOf,
 	partsOf,
 	spotsBeside,
 	spotsIn,
+	wallFaces,
 	type Flat
 } from './plan-model.ts';
 
@@ -259,6 +261,78 @@ describe('where to look from', () => {
 		const beside = spotsBeside(balcony, [flat, balcony]);
 		expect(beside.length).toBeGreaterThan(0);
 		for (const { x, z } of beside) expect(at([flat, balcony], x, z)).toBe(false);
+	});
+});
+
+describe('wallFaces', () => {
+	const home = build([room('Kök', 1, 1, 4, 4), room('Sovrum', 4.4, 1, 8, 4)], [{ x: 4.2, y: 2 }]);
+	const length = (faces: ReturnType<typeof wallFaces>) =>
+		faces.reduce((sum, { from, to }) => sum + to - from, 0);
+
+	it('gives each room its own side of every wall, with the door left open', () => {
+		const faces = wallFaces(home);
+		const kitchen = faces.filter((face) => face.room === 0);
+		expect(length(kitchen.filter(({ part }) => part === 'whole'))).toBeCloseTo(12 - 0.8);
+		expect(length(kitchen.filter(({ part }) => part === 'door'))).toBeCloseTo(0.8);
+		// The wall between them is looked at from both sides.
+		expect(faces.some((f) => f.room === 0 && f.across === 'x' && f.at === 4 && f.into === -1)).toBe(
+			true
+		);
+		expect(
+			faces.some(
+				(f) => f.room === 1 && f.across === 'x' && Math.abs(f.at - 4.4) < 1e-6 && f.into === 1
+			)
+		).toBe(true);
+	});
+
+	it('goes on below and above a window', () => {
+		// In the outer wall at the top, 2 m wide.
+		const glass = { x1: 0.15, y1: 0.1, x2: 0.35, y2: 0.1 };
+		const faces = wallFaces(homeModel([room('Kök', 1, 1, 4, 4)], [], 1000, 1, [], [glass])!);
+		const [low, high] = (['sill', 'head'] as const).map((part) =>
+			length(faces.filter((face) => face.part === part))
+		);
+		expect(low).toBeGreaterThan(0.5);
+		expect(high).toBeCloseTo(low);
+		expect(length(faces.filter(({ part }) => part === 'whole'))).toBeCloseTo(12 - low);
+	});
+
+	it('has none where two rooms are open to each other, nor on a rail', () => {
+		const open = build([room('Kök', 1, 1, 4, 4), room('Vardagsrum', 4, 1, 8, 4)]);
+		expect(length(wallFaces(open).filter((face) => face.room === 0))).toBeCloseTo(9);
+		expect(wallFaces(build([room('Balkong', 1, 1, 4, 4)]))).toEqual([]);
+	});
+});
+
+describe('wallFaces in the space between rooms', () => {
+	it('belongs to the room that got the space', () => {
+		const home = build([room('Kök', 1, 1, 4, 4), room('Vardagsrum', 4.8, 1, 9, 4)]);
+		const [extra] = home.extras;
+		expect(extra.room).toBe(1);
+		// The far wall of the space, and its short sides.
+		const own = wallFaces(home).filter((f) => f.room === 1);
+		expect(own.some((f) => f.across === 'x' && f.into === 1 && f.at === extra.x1)).toBe(true);
+		expect(own.some((f) => f.across === 'z' && f.from === extra.x1)).toBe(true);
+	});
+});
+
+describe('kitchenUnits', () => {
+	const home = build([room('Kök', 1, 1, 4, 4), room('Balkong', 5, 1, 8, 4)]);
+	const unit = (x1: number, y1: number, x2: number, y2: number) =>
+		kitchenUnits([{ x1: x1 / 10, y1: y1 / 10, x2: x2 / 10, y2: y2 / 10 }], home, 1000, 1);
+
+	it('keeps a worktop inside its room', () => {
+		const [found] = unit(0.9, 0.8, 3, 1.6);
+		expect(found).toMatchObject({ room: 0, x1: 1, z1: 1 });
+		expect(found.z2).toBeCloseTo(1.6);
+	});
+	it.each([
+		['too deep', [1, 1, 3, 3]],
+		['too thin', [1, 1, 3, 1.2]],
+		['in no room', [4.2, 1, 4.8, 3]],
+		['outdoors', [5, 1, 5.6, 3]]
+	] as const)('leaves out one that is %s', (_, [x1, y1, x2, y2]) => {
+		expect(unit(x1, y1, x2, y2)).toEqual([]);
 	});
 });
 

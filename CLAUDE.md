@@ -629,6 +629,13 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   beside the page (what is picked, and where north comes from: `plan_scale.north`, else the reading's, else the balcony's way) and
   `SunTools.svelte`. A part added to the reading needs a migration that lets `claim_plan_reading()` ask for it again. The model answers in pixels of the size it
   sees (`seenSize()`), and everything kept is in shares of the drawing.
+  What its floors, walls and kitchen are made of is `src/lib/plan-materials.ts` (prompt, checks; a room's
+  look is known by a point in it, `looksOf()`) and `src/lib/server/plan-materials.ts`, asked through
+  `furniture/materials/+server.ts` when 3D is first opened (table `plan_materials_reading`, by the ad's
+  photos, `photosHash()`); a member's corrections are `plan_materials`: only the changed rooms, laid over the reading (`mergeMaterials()`). `RoomLooks`
+  (`room-looks.svelte.ts`) holds both for the page, `MaterialTools.svelte` corrects them, and
+  `src/lib/plan-surfaces.ts` draws the patterns (three.js too, only for `PlanModel.svelte`).
+  A photo of the household's own is never sent.
   The furniture on a photo of a room is `RoomPhoto.svelte` and `RoomPhotoTools.svelte`, which share
   `RoomPhotos` (`room-photos.svelte.ts`): `src/lib/photo-camera.ts` works out the camera from the
   far wall's marked corners and the room's size (pure, tested), and `src/lib/photo-marks.ts` keeps

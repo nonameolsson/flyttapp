@@ -1,4 +1,14 @@
-import { BoxGeometry, Color, Group, Mesh, MeshLambertMaterial, type Material } from 'three';
+import {
+	BoxGeometry,
+	Color,
+	EdgesGeometry,
+	Group,
+	LineSegments,
+	Mesh,
+	MeshLambertMaterial,
+	type LineBasicMaterial,
+	type Material
+} from 'three';
 import type { Furniture } from '#lib/furniture.ts';
 import { partsOf } from '#lib/plan-model.ts';
 
@@ -8,6 +18,7 @@ import { partsOf } from '#lib/plan-model.ts';
  */
 
 export const UNIT = new BoxGeometry(1, 1, 1);
+const EDGES = new EdgesGeometry(UNIT);
 
 export function box(
 	at: { x: number; up: number; z: number },
@@ -28,9 +39,23 @@ export const paint = (token: string) =>
 	});
 
 /** A piece as boxes, standing at the middle of its group. */
-export function pieceGroup(piece: Furniture, material: Material): Group {
+export function pieceGroup(
+	piece: Furniture,
+	material: Material,
+	/** Drawn along its edges, so that it shows on a floor of the same colour. */
+	edge?: LineBasicMaterial
+): Group {
 	const group = new Group();
 	group.userData = { id: piece.id, width: piece.width_cm / 100, depth: piece.depth_cm / 100 };
-	for (const part of partsOf(piece)) group.add(box(part, part, material));
+	for (const part of partsOf(piece)) {
+		const mesh = box(part, part, material);
+		if (edge) {
+			const lines = new LineSegments(EDGES, edge);
+			// A tap is on the piece itself.
+			lines.raycast = () => {};
+			mesh.add(lines);
+		}
+		group.add(mesh);
+	}
 	return group;
 }
