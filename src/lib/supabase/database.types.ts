@@ -261,6 +261,7 @@ export type SharedModelHome = {
 
 export type SharedModelPayload = {
 	name: string;
+	greeting: string | null;
 	language: Language;
 	expires_at: string;
 	ratio: number;
@@ -1807,6 +1808,7 @@ export type Database = {
 					ratio: number;
 					token: string;
 					name: string;
+					greeting: string | null;
 					language: Language;
 					show_ad: boolean;
 					created_by: string | null;
@@ -2141,6 +2143,7 @@ export type Database = {
 					p_plan_url: string;
 					p_ratio: number;
 					p_name: string;
+					p_greeting: string;
 					p_days: number;
 					p_language: Language;
 					p_show_ad: boolean;

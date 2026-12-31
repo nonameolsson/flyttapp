@@ -17,6 +17,7 @@ create table public.model_link (
 	token text not null unique
 		default replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
 	name text not null check (char_length(name) between 1 and 100),
+	greeting text check (char_length(greeting) between 1 and 1000),
 	language text not null default 'sv' check (language in ('sv', 'en')),
 	-- The member chose to add a link to the ad, which has the address and the rent.
 	show_ad boolean not null default false,
@@ -176,6 +177,7 @@ create function public.create_model_link(
 	p_plan_url text,
 	p_ratio double precision,
 	p_name text,
+	p_greeting text,
 	p_days integer,
 	p_language text,
 	p_show_ad boolean
@@ -199,6 +201,7 @@ begin
 	end if;
 	if p_days is null or p_days < 1 or p_days > 90
 		or btrim(coalesce(p_name, '')) = '' or char_length(btrim(p_name)) > 100
+		or char_length(btrim(coalesce(p_greeting, ''))) > 1000
 		or p_language is null or p_language not in ('sv', 'en')
 		or p_ratio is null or p_ratio not between 0.05 and 20
 	then
@@ -211,24 +214,24 @@ begin
 	end if;
 
 	insert into public.model_link (
-		household_id, listing_id, plan_url, ratio, name, language, show_ad, expires_at
+		household_id, listing_id, plan_url, ratio, name, greeting, language, show_ad, expires_at
 	)
 	values (
-		v_household_id, p_listing_id, p_plan_url, p_ratio, btrim(p_name), p_language,
-		coalesce(p_show_ad, false), now() + make_interval(days => p_days)
+		v_household_id, p_listing_id, p_plan_url, p_ratio, btrim(p_name),
+		nullif(btrim(p_greeting), ''), p_language, coalesce(p_show_ad, false), now() + make_interval(days => p_days)
 	)
 	returning id into v_id;
 	return v_id;
 end;
 $$;
 
-revoke all on function public.create_model_link(uuid, text, double precision, text, integer, text, boolean)
+revoke all on function public.create_model_link(uuid, text, double precision, text, text, integer, text, boolean)
 	from public, anon;
-grant execute on function public.create_model_link(uuid, text, double precision, text, integer, text, boolean)
+grant execute on function public.create_model_link(uuid, text, double precision, text, text, integer, text, boolean)
 	to authenticated;
 
 -- What the link shows, for anyone holding the token: private.model_payload(),
--- the drawing's shape, the link's title and language, and the ad if the member
+-- the drawing's shape, the link's title, greeting and language, and the ad if the member
 -- chose it. Null when the token is unknown, expired or revoked. Logs the view,
 -- unless a member of the household opens their own link or the app says it is a
 -- link preview that fetched it (p_log false).
@@ -260,6 +263,7 @@ begin
 
 	return jsonb_build_object(
 		'name', v_link.name,
+		'greeting', v_link.greeting,
 		'language', v_link.language,
 		'expires_at', v_link.expires_at,
 		'ratio', v_link.ratio,

@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import type { SharedHome } from '#lib/model-link.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { firstView } from '#lib/plan-model.ts';
+	import { firstView, type HomeView } from '#lib/plan-model.ts';
 	import type { Language } from '#lib/supabase/database.types.ts';
 
 	/**
@@ -15,10 +15,29 @@
 	let view = $state(firstView());
 	let selected = $state<string | null>(null);
 	let unsupported = $state(false);
+	/** The names in view to tap; null until the picture is drawn. */
+	let named = $state<number | null>(null);
 	let model = $state<{ visit: (to: number | null) => void }>();
 	const chosen = $derived(shown.pieces.find(({ piece }) => piece.id === selected)?.piece);
 	const label = (piece: { name: string; width_cm: number; depth_cm: number }) =>
 		m.fit_piece_label({ name: piece.name, width: piece.width_cm, depth: piece.depth_cm }, options);
+
+	const how = $derived(
+		view.where === null
+			? m.model_how
+			: !shown.hasDoors
+				? m.model_how_closed
+				: named
+					? m.model_how_inside
+					: m.model_how_turn
+	);
+
+	/** Where the reader is, for the page to keep over a reload. */
+	export const keep = () => $state.snapshot(view);
+	export function restore(to: HomeView) {
+		// The home may have changed since.
+		if (to.where === null || shown.rooms[to.where]) view = to;
+	}
 
 	// three.js is only fetched in a browser.
 	let loading = $state<Promise<typeof import('./PlanModel.svelte')>>();
@@ -52,6 +71,7 @@
 						bind:selected
 						bind:view
 						bind:unsupported
+						bind:named
 						{locale}
 					/>
 				{:else}
@@ -61,13 +81,17 @@
 				<!-- Said above. -->
 			{/await}
 		</div>
-		<p role="status">
-			{#if chosen}
-				<strong>{label(chosen)}</strong>
-			{:else}
-				{view.where === null ? m.model_how({}, options) : m.model_how_inside({}, options)}
-			{/if}
-		</p>
+		<div class="how">
+			<!-- Keeps the longest text's space, so that nothing below moves. -->
+			<p aria-hidden="true">{m.model_how_inside({}, options)}</p>
+			<p role="status">
+				{#if chosen}
+					<strong>{label(chosen)}</strong>
+				{:else if named !== null}
+					{how({}, options)}
+				{/if}
+			</p>
+		</div>
 		<label class="from">
 			{m.fit_3d_from({}, options)}
 			<select
@@ -151,6 +175,18 @@
 		padding: 1rem;
 		color: var(--color-drawing-room-text);
 		text-align: center;
+	}
+
+	.how {
+		display: grid;
+	}
+
+	.how p {
+		grid-area: 1 / 1;
+	}
+
+	.how [aria-hidden] {
+		visibility: hidden;
 	}
 
 	.from {

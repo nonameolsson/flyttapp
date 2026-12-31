@@ -37,6 +37,7 @@
 		spotsBeside,
 		spotsIn,
 		standsAt,
+		type Eye,
 		type HomeModel,
 		wallFaces,
 		type HomeView
@@ -64,6 +65,7 @@
 		selected = $bindable(),
 		view = $bindable(),
 		unsupported = $bindable(),
+		named = $bindable(null),
 		onturn,
 		ondrawing,
 		locale = getLocale()
@@ -87,6 +89,8 @@
 		view: HomeView;
 		/** This browser cannot show 3D. */
 		unsupported: boolean;
+		/** How many names there are to tap; null until the first picture is drawn. */
+		named?: number | null;
 		/** Turns a piece so many degrees; left out where nothing can be changed (a shared link). */
 		onturn?: (id: string, by: number) => void;
 		/** Back to the drawing; left out where there is none. */
@@ -637,6 +641,11 @@
 		y1: height - waysHigh - 8,
 		y2: height
 	});
+	/** A room that is not a rectangle has doors around its corner. */
+	const isHidden = (eye: Eye, door: { x: number; z: number }) =>
+		[...(home?.walls ?? []), ...(home?.wardrobes ?? [])].some((box) =>
+			hides(box, WALL_M, eye, door)
+		);
 	/** Names inside a room: in each opening, at the height of the eyes. */
 	function placeWays(taken: Patch[]): Record<string, Mark> {
 		const placed: Record<string, Mark> = {};
@@ -644,11 +653,7 @@
 			const tag = nameTag(way.key);
 			const { door } = way;
 			if (!tag || !door) continue;
-			// A room that is not a rectangle has doors around its corner.
-			const isHidden = [...(home?.walls ?? []), ...(home?.wardrobes ?? [])].some((box) =>
-				hides(box, WALL_M, camera.position, door)
-			);
-			if (isHidden) continue;
+			if (isHidden(camera.position, door)) continue;
 			const seen = markAt(door.x, LEVEL_M, door.z);
 			if (!seen) continue;
 			let at = keptIn(seen, tag.offsetWidth + 4, tag.offsetHeight + 4);
@@ -690,6 +695,7 @@
 			if (tag && piece.id === selected) taken.push(patchAt(at, tag));
 		}
 		marks = { pieces: shown, names: inside ? placeWays(taken) : placeNames(taken) };
+		named = Object.keys(marks.names).length;
 		if (!landing) return;
 		const to = landing;
 		landing = null;
@@ -797,11 +803,21 @@
 		return () => cancelAnimationFrame(frame);
 	});
 
+	/** The way to look on stepping into a room, so that there is a way on to tap. */
+	function headingIn(room: number) {
+		if (!home?.floors[room]) return view.above;
+		const aspect = width / height || 1;
+		return firstHeading(
+			clearOf(home.floors[room], home.wardrobes),
+			home.ways.filter(({ rooms }) => rooms.includes(room)),
+			Math.tan((fovInside(aspect) * Math.PI) / 360) * aspect,
+			isHidden
+		);
+	}
 	function go(to: number | null, heading?: number) {
 		if (view.where === null) view.above = view.heading;
 		view.where = to;
-		const area = to === null ? null : home?.floors[to];
-		view.heading = heading ?? (area ? firstHeading(area) : view.above);
+		view.heading = heading ?? (to === null ? view.above : headingIn(to));
 	}
 	/** Whether a piece can be chosen from where the member is. */
 	const isHere = ({ place }: { place: Place }) =>

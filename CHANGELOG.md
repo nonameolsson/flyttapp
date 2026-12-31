@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Skicka en länk så att familj och vänner kan gå runt i hemmet i 3D, utan konto.
 
-Välj "Dela 3D-vyn" när ni ser hemmet i 3D. Ni ser först vad mottagaren får se: rummen, färgerna och era möbler, med namn och ungefärliga mått. Adress, hyra, anteckningar och foton visas aldrig. Länken visar hemmet som det är just nu, slutar gälla efter så många dagar som ni väljer och kan återkallas när som helst.
+Välj "Dela 3D-vyn" när ni ser hemmet i 3D. Skriv gärna en hälsning, så att mottagaren vet vem länken är från. Ni ser först vad mottagaren får se: rummen, färgerna och era möbler, med namn och ungefärliga mått. Adress, hyra, anteckningar och foton visas aldrig. Länken visar hemmet som det är just nu, slutar gälla efter så många dagar som ni väljer och kan återkallas när som helst.
 
 Spec: 7.21. Page: /.
 

@@ -55,7 +55,7 @@ select test.assert_raises(
 	$$select public.preview_model('00000000-0000-0000-0000-0000e3500b01', 'https://img.example/hemlig-ritning.png')$$,
 	'permission denied', 'anon cannot preview');
 select test.assert_raises(
-	$$select public.create_model_link('00000000-0000-0000-0000-0000e3500b01', 'p', 1.4, 'x', 14, 'sv', false)$$,
+	$$select public.create_model_link('00000000-0000-0000-0000-0000e3500b01', 'p', 1.4, 'x', null, 14, 'sv', false)$$,
 	'permission denied', 'anon cannot make a link');
 select test.assert_raises(
 	$$select private.model_payload('00000000-0000-0000-0000-0000e3500c01', '00000000-0000-0000-0000-0000e3500b01', 'p')$$,
@@ -64,11 +64,12 @@ reset role;
 
 create function pg_temp.link(
 	p_listing text default 'b01', p_ratio double precision default 1.4, p_name text default 'Vårt hem',
-	p_days integer default 14, p_language text default 'sv', p_ad boolean default false
+	p_days integer default 14, p_language text default 'sv', p_ad boolean default false,
+	p_greeting text default ' '
 ) returns uuid language sql as $$
 	select public.create_model_link(
 		('00000000-0000-0000-0000-0000e3500' || p_listing)::uuid,
-		'https://img.example/hemlig-ritning.png', p_ratio, p_name, p_days, p_language, p_ad
+		'https://img.example/hemlig-ritning.png', p_ratio, p_name, p_greeting, p_days, p_language, p_ad
 	);
 $$;
 
@@ -85,6 +86,7 @@ select test.assert_raises($$select pg_temp.link('b03')$$, 'not_found', 'not anot
 select test.assert_raises($$select pg_temp.link(p_days => 91)$$, 'invalid_model_link', 'at most 90 days');
 select test.assert_raises($$select pg_temp.link(p_days => 0)$$, 'invalid_model_link', 'at least one day');
 select test.assert_raises($$select pg_temp.link(p_name => ' ')$$, 'invalid_model_link', 'a title is required');
+select test.assert_raises($$select pg_temp.link(p_greeting => repeat('a', 1001))$$, 'invalid_model_link', 'a short greeting');
 select test.assert_raises($$select pg_temp.link(p_ratio => 'NaN')$$, 'invalid_model_link', 'a shape is a number');
 select test.assert_raises($$select pg_temp.link(p_language => 'de')$$, 'invalid_model_link', 'Swedish or English');
 select test.assert_raises(
@@ -99,7 +101,7 @@ select public.preview_model(
 	'00000000-0000-0000-0000-0000e3500b01', 'https://img.example/hemlig-ritning.png'
 ) as preview \gset
 select pg_temp.link() as link_id \gset
-select pg_temp.link(p_ad => true) as ad_id \gset
+select pg_temp.link(p_ad => true, p_greeting => ' Titta in! ') as ad_id \gset
 select token from public.model_link where id = :'link_id' \gset
 select token as ad_token from public.model_link where id = :'ad_id' \gset
 -- A member opening their own link is not counted.
@@ -121,7 +123,7 @@ select test.assert(
 	'no address, rent, text, note, name, photo, drawing, id or unplaced furniture');
 select test.assert(
 	(select array_agg(k order by k) from jsonb_object_keys(:'payload'::jsonb) k)
-		= array['ad', 'expires_at', 'language', 'model', 'name', 'ratio'],
+		= array['ad', 'expires_at', 'greeting', 'language', 'model', 'name', 'ratio'],
 	'only the named fields');
 select test.assert(
 	(select array_agg(k order by k) from jsonb_object_keys(:'payload'::jsonb -> 'model') k)
@@ -136,6 +138,9 @@ select test.assert(
 	'the rooms, the furniture that is placed and the materials are there');
 select test.assert(:'payload'::jsonb ->> 'ad' is null, 'no ad unless it was chosen');
 select test.assert(:'with_ad'::jsonb ->> 'ad' = 'https://qasa.example/model', 'the ad when it was');
+select test.assert(
+	:'payload'::jsonb ->> 'greeting' is null and :'with_ad'::jsonb ->> 'greeting' = 'Titta in!',
+	'the greeting when there is one');
 select test.assert(
 	:'preview'::jsonb - 'ad' = :'payload'::jsonb -> 'model'
 		and :'preview'::jsonb ->> 'ad' = 'https://qasa.example/model',

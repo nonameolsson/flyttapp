@@ -20,6 +20,7 @@ export const load: PageServerLoad = async ({ locals, params, request, setHeaders
 	return {
 		link: data && {
 			name: data.name,
+			greeting: data.greeting,
 			locale: data.language,
 			until: formatLongDate(data.expires_at, data.language),
 			ad: data.ad,

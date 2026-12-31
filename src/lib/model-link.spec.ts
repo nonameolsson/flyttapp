@@ -10,6 +10,7 @@ function form(values: Record<string, string>): FormData {
 
 const valid = {
 	name: ' Vårt nya hem ',
+	greeting: ' Hej!\r\nTitta in. ',
 	days: '14',
 	language: 'sv',
 	plan: 'https://img.example/plan.png',
@@ -23,7 +24,13 @@ describe('parseModelLinkForm', () => {
 			plan: 'https://img.example/plan.png',
 			days: 14,
 			ratio: 1.25,
-			values: { name: 'Vårt nya hem', days: '14', language: 'sv', ad: false }
+			values: {
+				name: 'Vårt nya hem',
+				greeting: 'Hej!\nTitta in.',
+				days: '14',
+				language: 'sv',
+				ad: false
+			}
 		});
 		expect(parseModelLinkForm(form({ ...valid, ad: 'on', language: 'en' })).values).toMatchObject({
 			ad: true,
@@ -34,6 +41,7 @@ describe('parseModelLinkForm', () => {
 	it.each([
 		['name', { name: '  ' }],
 		['name', { name: 'a'.repeat(101) }],
+		['greeting', { greeting: 'a'.repeat(1001) }],
 		['days', { days: '0' }],
 		['days', { days: '91' }],
 		['days', { days: '1.5' }],

@@ -78,6 +78,7 @@ export const actions: Actions = {
 			p_plan_url: parsed.plan,
 			p_ratio: parsed.ratio,
 			p_name: values.name,
+			p_greeting: values.greeting,
 			p_days: parsed.days,
 			p_language: values.language,
 			p_show_ad: values.ad

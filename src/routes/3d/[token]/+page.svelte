@@ -1,11 +1,21 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import SharedHome from '../../(app)/listings/[id]/furniture/SharedHome.svelte';
-	import type { PageProps } from './$types';
+	import type { HomeView } from '#lib/plan-model.ts';
+	import type { PageProps, Snapshot } from './$types';
 
 	let { data }: PageProps = $props();
 	const link = $derived(data.link);
 	const options = $derived(link ? { locale: link.locale } : undefined);
+
+	let home = $state<SharedHome>();
+	// A reload, as when the phone has let go of the page, stays in the same room.
+	export const snapshot: Snapshot<HomeView | null> = {
+		capture: () => home?.keep() ?? null,
+		restore: (view) => {
+			if (view) home?.restore(view);
+		}
+	};
 </script>
 
 <svelte:head>
@@ -23,9 +33,12 @@
 	<main class="narrow home" lang={link.locale}>
 		<h1>{link.name}</h1>
 		<!-- `fit-page` lets the page use the whole width on a computer (src/app.css). -->
-		<p class="muted fit-page">{m.model_lead({}, options)}</p>
+		<div class="fit-page">
+			{#if link.greeting}<p class="greeting">{link.greeting}</p>{/if}
+			<p class="muted">{(link.greeting ? m.model_lead_greeted : m.model_lead)({}, options)}</p>
+		</div>
 		{#if link.shown}
-			<SharedHome shown={link.shown} locale={link.locale} ad={link.ad} />
+			<SharedHome bind:this={home} shown={link.shown} locale={link.locale} ad={link.ad} />
 		{:else}
 			<p>{m.model_empty({}, options)}</p>
 		{/if}
@@ -52,10 +65,26 @@
 		max-width: 60rem;
 	}
 
-	@media (max-width: 40rem) {
+	.greeting {
+		max-width: 40rem;
+		white-space: pre-line;
+	}
+
+	/* A phone, also held sideways (PHONE_SHELL in src/lib/nav/top-bar.ts). */
+	@media (max-width: 39.99rem),
+		(max-width: 63.99rem) and (max-height: 28rem) and (pointer: coarse) {
 		main.home {
+			max-width: none;
 			margin-block: 0;
 			border-radius: 0;
+		}
+	}
+
+	@media (max-width: 63.99rem) and (max-height: 28rem) and (pointer: coarse) {
+		main.narrow.home > h1:first-child {
+			margin-bottom: 0.5rem;
+			padding-block: 0.4rem;
+			font-size: 1.1rem;
 		}
 	}
 

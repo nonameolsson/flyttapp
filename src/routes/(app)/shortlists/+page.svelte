@@ -19,7 +19,7 @@
 	const date = (iso: string) => formatShortDate(iso, 'Europe/Stockholm');
 
 	let pending = $state(false);
-	let creating = kept({ reset: false, after: () => (pending = false) });
+	let creating = kept({ reset: false, settled: () => (pending = false) });
 
 	// Only where the phone or browser has a share menu.
 	let canShare = $state(false);

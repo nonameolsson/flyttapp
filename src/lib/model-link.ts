@@ -3,17 +3,24 @@ import { formText } from '#lib/form.ts';
 import { drawingWidthCm, parseRooms, roomCm, type Furniture, type Place } from '#lib/furniture.ts';
 import { looksOf, parseMaterials } from '#lib/plan-materials.ts';
 import { homeModel } from '#lib/plan-model.ts';
-import { SHORTLIST_DAYS } from '#lib/shortlist.ts';
+import { SHORTLIST_DAYS, SHORTLIST_LIMITS } from '#lib/shortlist.ts';
 import type { Language, SharedModelHome } from '#lib/supabase/database.types.ts';
 
 /** As long as a shared list of homes works. */
 export const MODEL_LINK_DAYS = SHORTLIST_DAYS;
 export const MAX_MODEL_LINK_NAME = 100;
+export const MAX_MODEL_LINK_GREETING = SHORTLIST_LIMITS.greeting;
 /** A drawing's width over its height, as the database takes it. */
 const RATIO = { min: 0.05, max: 20 };
 
-export type ModelLinkValues = { name: string; days: string; language: Language; ad: boolean };
-export type ModelLinkProblem = 'name' | 'days' | 'drawing';
+export type ModelLinkValues = {
+	name: string;
+	greeting: string;
+	days: string;
+	language: Language;
+	ad: boolean;
+};
+export type ModelLinkProblem = 'name' | 'greeting' | 'days' | 'drawing';
 
 export function parseModelLinkForm(
 	form: FormData
@@ -22,6 +29,7 @@ export function parseModelLinkForm(
 	| { ok: false; values: ModelLinkValues; problem: ModelLinkProblem } {
 	const values: ModelLinkValues = {
 		name: formText(form, 'name').trim(),
+		greeting: formText(form, 'greeting').replace(/\r\n/g, '\n').trim(),
 		days: formText(form, 'days').trim(),
 		language: formText(form, 'language') === 'en' ? 'en' : 'sv',
 		ad: form.has('ad')
@@ -29,6 +37,7 @@ export function parseModelLinkForm(
 	const fail = (problem: ModelLinkProblem) => ({ ok: false as const, values, problem });
 	// Count characters as the database does, not UTF-16 units.
 	if (!values.name || [...values.name].length > MAX_MODEL_LINK_NAME) return fail('name');
+	if ([...values.greeting].length > MAX_MODEL_LINK_GREETING) return fail('greeting');
 	const days = /^\d{1,3}$/.test(values.days) ? Number(values.days) : 0;
 	if (days < MODEL_LINK_DAYS.min || days > MODEL_LINK_DAYS.max) return fail('days');
 	const plan = formText(form, 'plan');
