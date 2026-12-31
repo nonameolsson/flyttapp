@@ -1,6 +1,12 @@
 import type { ViewingPhoto } from '#lib/viewing/photo.ts';
 import { hasPersonnummer } from '#lib/finance/finance.ts';
 import { m } from '#lib/paraglide/messages.js';
+import {
+	measureKey,
+	parseMeasureChange,
+	type Measure,
+	type MeasureChange
+} from '#lib/plan-measure.ts';
 import { distanceKm } from '#lib/scoring.ts';
 
 /**
@@ -76,7 +82,12 @@ export type ViewingNote = {
 };
 
 /** What both phones show: the page's endpoint answers with it. */
-export type ViewingState = { rows: ViewingRow[]; notes: ViewingNote[]; photos: ViewingPhoto[] };
+export type ViewingState = {
+	rows: ViewingRow[];
+	notes: ViewingNote[];
+	photos: ViewingPhoto[];
+	measures: Measure[];
+};
 
 /** A point worth asking from the listing's AI summary: stored by `item`, shown as `text`. */
 export type ViewingFlag = { item: string; text: string; quote: string | null };
@@ -104,15 +115,24 @@ export type PendingItem = {
 /** Everything not saved yet, and the note being written. */
 export type Pending = {
 	items: Record<string, PendingItem>;
+	/** Measurements (7.21), by `measureKey()`. */
+	measures: Record<string, MeasureChange>;
 	notes: string[];
 	draft: string;
 };
 
-export const nothingPending = (): Pending => ({ items: {}, notes: [], draft: '' });
+export const nothingPending = (): Pending => ({
+	items: {},
+	measures: {},
+	notes: [],
+	draft: ''
+});
 
 /** How many changes the server has not saved. A note still being written is not one. */
 export function pendingCount(pending: Pending): number {
-	return Object.keys(pending.items).length + pending.notes.length;
+	return (
+		Object.keys(pending.items).length + Object.keys(pending.measures).length + pending.notes.length
+	);
 }
 
 /** An item as the page shows it: the saved row with the member's unsaved changes over it. */
@@ -222,7 +242,8 @@ export type ViewingChange =
 			was?: string;
 	  }
 	| { type: 'remove'; item: string }
-	| { type: 'note'; body: string };
+	| { type: 'note'; body: string }
+	| { type: 'measure'; measure: MeasureChange };
 
 export type ParsedChange =
 	{ ok: true; change: ViewingChange } | { ok: false; problem: ViewingProblem };
@@ -239,6 +260,13 @@ export function parseViewingChange(raw: unknown): ParsedChange {
 		return problem
 			? { ok: false, problem }
 			: { ok: true, change: { type: 'note', body: body.trim() } };
+	}
+
+	if (type === 'measure') {
+		const measure = parseMeasureChange((raw as { measure?: unknown }).measure);
+		if (!measure) return invalid;
+		const problem = textProblem(measure.room, MAX_ITEM_CHARS);
+		return problem ? { ok: false, problem } : { ok: true, change: { type: 'measure', measure } };
 	}
 
 	if (typeof item !== 'string' || !item.trim()) return invalid;
@@ -311,6 +339,10 @@ export function parseKeptViewing(raw: string | null, now: number): Pending | nul
 			...(typeof change.was === 'string' ? { was: change.was } : {}),
 			...(change.remove === true ? { remove: true } : {})
 		};
+	}
+	for (const value of Object.values(kept.measures ?? {})) {
+		const measure = parseMeasureChange(value);
+		if (measure) pending.measures[measureKey(measure)] = measure;
 	}
 	pending.notes = kept.notes.filter((note): note is string => typeof note === 'string');
 	pending.draft = typeof kept.draft === 'string' ? kept.draft : '';

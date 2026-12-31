@@ -18,6 +18,7 @@ import {
 	type ViewingRow,
 	type ViewingState
 } from '#lib/viewing.ts';
+import { measureKey, withChanges, type Measure, type MeasureChange } from '#lib/plan-measure.ts';
 import type { ViewingPhoto } from '#lib/viewing/photo.ts';
 
 type Answer = { ok: true } | { ok: false; problem?: ViewingProblem; theirs?: OtherAnswer };
@@ -30,6 +31,7 @@ type Options = {
 	rows: ViewingRow[];
 	notes: ViewingNote[];
 	photos: ViewingPhoto[];
+	measures: Measure[];
 };
 
 const TYPING_MS = 800;
@@ -55,6 +57,8 @@ export class ViewingSync {
 	notes = $state<ViewingNote[]>([]);
 	/** The photos on the server, both members', oldest first. */
 	photos = $state<ViewingPhoto[]>([]);
+	/** What is measured, both members', without what is not saved yet. */
+	#measures = $state<Measure[]>([]);
 	/** How many notes this member has saved in this visit. */
 	savedNotes = $state(0);
 	sending = $state(false);
@@ -80,7 +84,11 @@ export class ViewingSync {
 		this.rows = options.rows;
 		this.notes = options.notes;
 		this.photos = options.photos;
+		this.#measures = options.measures;
 	}
+
+	/** What is measured, with this member's unsaved numbers in it. */
+	readonly measures = $derived(withChanges(this.#measures, this.pending.measures));
 
 	get count(): number {
 		return pendingCount(this.pending);
@@ -160,6 +168,22 @@ export class ViewingSync {
 			theirs: undefined,
 			problem: textProblem(text, MAX_ANSWER_CHARS) ?? undefined
 		});
+		this.#sendNow();
+	}
+
+	measure(change: MeasureChange) {
+		this.edits += 1;
+		const key = measureKey(change);
+		const before = Object.hasOwn(this.pending.measures, key)
+			? this.pending.measures[key]
+			: undefined;
+		if (!before?.remove) this.pending.measures[key] = { ...before, ...change };
+		else {
+			// The removal may not have arrived, so what it took away is said to be gone too.
+			const gone = change.room ? { width_cm: null, length_cm: null } : { height_cm: null };
+			this.pending.measures[key] = { ...gone, confirmed: false, ...change };
+		}
+		this.#keep();
 		this.#sendNow();
 	}
 
@@ -298,6 +322,17 @@ export class ViewingSync {
 			}
 			this.#keep();
 		}
+		for (const key of Object.keys(this.pending.measures)) {
+			const change = $state.snapshot(this.pending.measures[key]);
+			const result = await this.#post({ type: 'measure', measure: change });
+			if (!result.ok && !result.problem) return false;
+			const now = Object.hasOwn(this.pending.measures, key)
+				? this.pending.measures[key]
+				: undefined;
+			if (JSON.stringify(now) === JSON.stringify(change)) delete this.pending.measures[key];
+			else this.#again = true;
+			this.#keep();
+		}
 		while (this.pending.notes.length > 0) {
 			const body = this.pending.notes[0];
 			const result = await this.#post({ type: 'note', body });
@@ -348,10 +383,11 @@ export class ViewingSync {
 		this.photos = this.photos.filter((photo) => photo.id !== id);
 	}
 
-	#show({ rows, notes, photos }: ViewingState) {
+	#show({ rows, notes, photos, measures }: ViewingState) {
 		this.rows = rows;
 		this.notes = notes;
 		this.photos = photos;
+		this.#measures = measures;
 	}
 
 	/**

@@ -13,7 +13,6 @@
 		MAX_ROOMS,
 		MIN_LINE,
 		newRoom,
-		roomCm,
 		turned,
 		unlikelyWidth,
 		type Place,
@@ -26,6 +25,7 @@
 	import { confirmed, kept, saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { correctPlan, measuredText, sizeText } from '#lib/plan-measure.ts';
 	import { firstView, hasBack } from '#lib/plan-model.ts';
 	import type { ReadingState } from '#lib/plan-reading.ts';
 	import { externalMapUrl } from '#lib/map/pins.ts';
@@ -70,7 +70,6 @@
 	let missing = $state(false);
 	/** The member is correcting a scale that is already set. */
 	let correcting = $state(false);
-	const measuring = $derived(data.scale === null || correcting);
 
 	const START: [Point, Point] = [
 		{ x: 0.25, y: 0.5 },
@@ -111,8 +110,6 @@
 	const suggested = $derived(asRead && !data.scale);
 	/** The member wants to change AI's line, so its buttons and field are shown. */
 	let fixing = $state(false);
-	/** Nothing but a yes is needed. */
-	const settled = $derived(measuring && suggested && !fixing);
 
 	function useSuggestion() {
 		if (!reading?.scale) return;
@@ -195,7 +192,24 @@
 		};
 	});
 
-	const rooms = $derived(data.rooms ?? reading?.rooms ?? []);
+	/** The rooms as they are drawn, before what was measured in the home corrects them (7.15). */
+	const drawnRooms = $derived(data.rooms ?? reading?.rooms ?? []);
+	const corrected = $derived(
+		ratio
+			? correctPlan(drawnRooms, data.measures, data.scale ?? reading?.scale ?? null, ratio)
+			: null
+	);
+	/** The scale comes from what was measured, and until the drawing has loaded it is taken to. */
+	const byMeasure = $derived(corrected ? corrected.byMeasure : data.measures.length > 0);
+	const measuring = $derived((data.scale === null && !byMeasure) || correcting);
+	/** Nothing but a yes is needed. */
+	const settled = $derived(measuring && suggested && !fixing);
+	const rooms = $derived(corrected?.rooms ?? drawnRooms);
+	const measured = $derived(corrected?.measured ?? []);
+	const inDoubt = $derived(corrected?.doubts.some(Boolean) ?? false);
+	const measureUrl = $derived(
+		`${resolve('/(app)/listings/[id]/viewing', { id: data.listing.id })}#viewing-measure`
+	);
 	const doors = $derived(reading?.doors ?? []);
 	const wardrobes = $derived(reading?.wardrobes ?? []);
 	const windows = $derived(reading?.windows ?? null);
@@ -222,7 +236,7 @@
 
 	/** Corrections that would be lost by leaving. */
 	const roomsUnsaved = $derived(
-		draft !== null && JSON.stringify(draft) !== JSON.stringify(marking ? drawn : rooms)
+		draft !== null && JSON.stringify(draft) !== JSON.stringify(marking ? drawn : drawnRooms)
 	);
 	beforeNavigate((navigation) => {
 		if (!roomsUnsaved && !looks.unsaved) return;
@@ -238,7 +252,7 @@
 
 	function correct(what: 'rooms' | 'drawn') {
 		marking = what === 'drawn';
-		draft = (marking ? drawn : rooms).map((area) => ({ ...area }));
+		draft = (marking ? drawn : drawnRooms).map((area) => ({ ...area }));
 		room = null;
 		selected = null;
 	}
@@ -286,16 +300,10 @@
 			}
 		})(input);
 	};
-	const roomSize = (area: Room) => {
-		if (!drawingCm || !ratio) return '';
-		const { width, depth } = roomCm(area, drawingCm, ratio);
-		const one = (cm: number) =>
-			(cm / 100).toLocaleString(getLocale(), {
-				minimumFractionDigits: 1,
-				maximumFractionDigits: 1
-			});
-		return m.fit_room_size({ width: one(width), depth: one(depth) });
-	};
+	const roomSize = (area: Room, i?: number) =>
+		drawingCm && ratio
+			? sizeText(area, drawingCm, ratio, i === undefined ? undefined : measured[i])
+			: '';
 
 	/** The whole drawing's width by the line as it stands, to check it against. */
 	const measuredCm = $derived.by(() => {
@@ -310,7 +318,8 @@
 			: null
 	);
 	const lineTooShort = $derived(ratio !== null && lineShare(line[0], line[1], ratio) < MIN_LINE);
-	const drawingCm = $derived(data.scale && ratio ? drawingWidthCm(data.scale, ratio) : null);
+	// A scale that only AI has read counts once a member has said so, or has measured.
+	const drawingCm = $derived(data.scale || byMeasure ? (corrected?.drawingCm ?? null) : null);
 
 	const saveScale: SubmitFunction = (input) => {
 		if (lineTooShort) return input.cancel();
@@ -334,6 +343,13 @@
 			}
 		})(input);
 	};
+	function changeScale() {
+		line = savedLine();
+		length = savedLength();
+		offer();
+		goal = 'measure';
+		correcting = true;
+	}
 	const scaleProblem = $derived(form && 'scaleProblem' in form ? form.scaleProblem : null);
 
 	const sync = untrack(() =>
@@ -631,6 +647,8 @@
 				{pieces}
 				looks={looks.looks}
 				kitchen={looks.kitchen}
+				ceiling={data.ceiling}
+				{measured}
 				busy={looks.read.status === 'busy'}
 				current={looks.draft ? looks.room : null}
 				bind:selected
@@ -867,6 +885,7 @@
 						? 'busy'
 						: 'unread'}
 				saved={data.scale?.north != null}
+				onscale={data.scale ? null : changeScale}
 				readNorth={reading?.north != null}
 				mapUrl={externalMapUrl(data.listing)}
 			/>
@@ -888,6 +907,8 @@
 			</label>
 			<p class="muted small">
 				{m.fit_3d_note()}
+				{#if measured.some((side) => side.width || side.length)}{m.fit_3d_measured()}{/if}
+				{#if data.ceiling}{m.fit_3d_ceiling()}{/if}
 				{windows?.length ? m.fit_3d_windows() : m.fit_3d_no_windows()}
 				{doors.length > 0 ? m.fit_3d_doors() : m.fit_3d_no_doors()}
 			</p>
@@ -918,7 +939,14 @@
 					<summary>{m.fit_rooms_list()}</summary>
 					<ul>
 						{#each rooms as area, i (i)}
-							<li><span>{area.name}</span> <span class="muted">{roomSize(area)}</span></li>
+							{@const done = measured[i] ? measuredText(measured[i]) : ''}
+							<li>
+								<span>{area.name}</span>
+								<span class="of-room">
+									{#if done}<span class="badge">{done}</span>{/if}
+									<span class="muted">{roomSize(area, i)}</span>
+								</span>
+							</li>
 						{/each}
 					</ul>
 				</details>
@@ -935,6 +963,14 @@
 					<p class="muted">{m.fit_rooms_none()}</p>
 				{/if}
 			</div>
+			{#if rooms.length > 0}
+				{#if byMeasure}<p class="muted small">{m.fit_measured()}</p>{/if}
+				{#if inDoubt}<p class="check">{m.fit_measure_doubt()}</p>{/if}
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above, with a hash -->
+				<a class="link tap" href={measureUrl}>
+					{data.measures.length > 0 ? m.fit_measure_change() : m.fit_measure_go()}
+				</a>
+			{/if}
 			{#if rooms.length === 0}<p class="muted">{m.fit_later_rooms()}</p>{/if}
 			{#if rooms.length === 0 && data.ai && read.status === 'failed' && read.again}
 				<button type="button" class="link tap" onclick={askAgain}>
@@ -985,17 +1021,15 @@
 				{#if pieces.some(({ piece }) => hasBack(piece.name))}{m.fit_back()}{/if}
 			</p>
 		{/if}
+		{#if byMeasure && !painting && !folding}
+			<p class="muted small">{m.fit_measured_scale()}</p>
+		{/if}
 		<button
 			type="button"
 			class="link tap"
 			hidden={painting || (folding && !unfolded)}
 			{@attach lands('scale')}
-			onclick={() => {
-				line = savedLine();
-				length = savedLength();
-				goal = 'measure';
-				correcting = true;
-			}}
+			onclick={changeScale}
 		>
 			{m.fit_scale_change()}
 		</button>
@@ -1127,6 +1161,7 @@
 		bind:failed={missing}
 		onmove={put}
 		rooms={measuring ? [] : (draft ?? rooms)}
+		measured={draft ? [] : measured}
 		{showRooms}
 		cleared={hideDrawn && drawn.length > 0
 			? {
@@ -1287,6 +1322,14 @@
 		justify-content: space-between;
 		gap: 0.75rem;
 		padding: 0.35rem 0;
+	}
+
+	.of-room {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 0 0.6rem;
 	}
 
 	/* A part of the same card: the furniture is put on the drawing above, or beside it. */

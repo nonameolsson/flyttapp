@@ -12,6 +12,7 @@ import { mergeMaterials, parseMaterials } from '#lib/plan-materials.ts';
 import { savedReading } from '#lib/plan-reading.ts';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { materialsState, photosHash } from '#lib/server/plan-materials.ts';
+import { loadMeasures } from '#lib/server/plan-measures.ts';
 import { readingState } from '#lib/server/plan-reading.ts';
 import { detectFacing, isFacing } from '#lib/sun.ts';
 import type { Json } from '#lib/supabase/database.types.ts';
@@ -34,6 +35,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		cleared,
 		looks,
 		looksRead,
+		measures,
 		ai
 	] = await Promise.all([
 		locals.supabase
@@ -79,13 +81,14 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			.from('plan_materials_reading')
 			.select('plan_url, materials, photos_hash, failed, attempts, updated_at')
 			.eq('listing_id', params.id),
+		loadMeasures(locals.supabase, params.id),
 		aiEnabled() ? aiSwitchedOn(locals.supabase) : false
 	]);
 	// An invalid id is not a server error.
 	if (listing.error?.code === '22P02') error(404, 'Not found');
 	const failed = listing.error ?? furniture.error ?? scales.error ?? places.error ?? rooms.error;
-	if (failed) {
-		console.error('Loading furniture on a floor plan failed', failed.message);
+	if (failed || !measures) {
+		if (failed) console.error('Loading furniture on a floor plan failed', failed.message);
 		error(500, 'The floor plan could not be loaded');
 	}
 	// Only a suggestion: the page works without it.
@@ -122,6 +125,10 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		ai,
 		/** The rooms as a member corrected them; null while the AI's stand. */
 		rooms: parseRooms(rooms.data?.find((row) => row.plan_url === plan)?.rooms),
+		/** What the household measured in the rooms on this plan, which corrects it (7.15). */
+		measures: measures.filter(({ plan_url }) => plan_url === plan),
+		/** How high the ceiling is, in cm, when it is measured. */
+		ceiling: measures.find(({ height_cm }) => height_cm !== null)?.height_cm ?? null,
 		/** The drawing's own furniture as a member marked it; null while the AI's stands. */
 		cleared: parseRooms(cleared.data?.find((row) => row.plan_url === plan)?.pieces),
 		/** What AI read off the ad's photos about floors, walls and kitchen, for the 3D view. */

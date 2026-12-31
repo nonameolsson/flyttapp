@@ -19,6 +19,7 @@
 		windows,
 		saved,
 		readNorth,
+		onscale,
 		mapUrl
 	}: {
 		sun: HomeSun;
@@ -31,6 +32,8 @@
 		saved: boolean;
 		/** AI found north on the drawing, so a member's own can be let go of. */
 		readNorth: boolean;
+		/** To the scale, when north has nowhere to be kept until one is saved; null when it has. */
+		onscale: (() => void) | null;
 		mapUrl: string | null;
 	} = $props();
 
@@ -90,7 +93,10 @@
 		{m.sun_show()}
 	</label>
 	{#if sun.on}
-		{#if setting}
+		{#if setting && onscale}
+			<p>{m.sun_north_scale()}</p>
+			<button type="button" class="link tap" onclick={onscale}>{m.sun_north_scale_go()}</button>
+		{:else if setting}
 			<form
 				method="POST"
 				action="?/north"
@@ -225,7 +231,7 @@
 				</p>
 			{/if}
 			<div class="buttons">
-				<button type="button" class="link tap" bind:this={change} onclick={turn}>
+				<button type="button" class="link tap" bind:this={change} onclick={onscale ?? turn}>
 					{m.sun_north_change()}
 				</button>
 				{#if saved && readNorth}

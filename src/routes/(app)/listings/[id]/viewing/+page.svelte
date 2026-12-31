@@ -43,7 +43,9 @@
 	import { focusPhoto, Removal } from '#lib/viewing/removal.svelte.ts';
 	import SaveBar from '#lib/viewing/SaveBar.svelte';
 	import UndoSlip from '#lib/viewing/UndoSlip.svelte';
+	import type { Measure, MeasureChange } from '#lib/plan-measure.ts';
 	import type { PageProps } from './$types';
+	import MeasurePart from './MeasurePart.svelte';
 	import { ViewingSync } from './viewing-sync.svelte.ts';
 
 	let { data }: PageProps = $props();
@@ -56,7 +58,8 @@
 				key: keptViewingKey(data.userId, data.listing.id),
 				rows: data.rows,
 				notes: data.notes,
-				photos: data.photos
+				photos: data.photos,
+				measures: data.measures
 			})
 	);
 	const photoUrl = (photo: string) =>
@@ -103,7 +106,9 @@
 	let newNotes = $derived(sync.notes.filter((note) => !before.has(note.id)).toReversed());
 	let earlierNotes = $derived(sync.notes.filter((note) => before.has(note.id)).toReversed());
 	let mapUrl = $derived(externalMapUrl(data.listing));
-	let hasProblem = $derived(items.some((item) => item.problem || item.theirs));
+	/** A length that cannot be read. */
+	let notMeasured = $state(false);
+	let hasProblem = $derived(notMeasured || items.some((item) => item.problem || item.theirs));
 
 	/** Answer fields opened by hand; one with an answer is always open. */
 	let opened = $state<Record<string, boolean>>({});
@@ -303,8 +308,8 @@
 			.trim();
 	}
 
-	/** What was just removed, an item or a photo's id, with its undo. */
-	const removal = new Removal<ViewingItem | string>((what) => {
+	/** What was just removed, an item, a photo's id or a room's measurements, with its undo. */
+	const removal = new Removal<ViewingItem | Measure | string>((what) => {
 		if (typeof what === 'string') return photos.removeHidden(what, (id) => sync.photoRemoved(id));
 	});
 	let removedPhoto = $derived(typeof removal.what === 'string' ? removal.what : null);
@@ -316,6 +321,12 @@
 		list[item.kind]?.focus();
 	}
 
+	function removeMeasure(measure: Measure) {
+		const { plan_url, room, x, y } = measure;
+		sync.measure({ plan_url, room, x, y, remove: true });
+		removal.start($state.snapshot(measure));
+	}
+
 	function hidePhoto(id: string) {
 		photos.hide(id);
 		removal.start(id);
@@ -325,7 +336,11 @@
 	function undoRemove() {
 		const last = removal.take();
 		if (typeof last === 'string') photos.restore(last);
-		else if (last) {
+		else if (last && 'room' in last) {
+			const { width_cm, length_cm, confirmed, plan_url, room, x, y } = last;
+			sync.measure({ plan_url, room, x, y, width_cm, length_cm, confirmed });
+			jump('measure');
+		} else if (last) {
 			sync.restore(last);
 			list[last.kind]?.focus();
 		}
@@ -390,7 +405,7 @@
 		if (leaveBlocked !== 'refused' && refused()) {
 			navigation.cancel();
 			leaveBlocked = 'refused';
-			page?.querySelector<HTMLElement>('textarea[aria-invalid]')?.focus();
+			page?.querySelector<HTMLElement>('textarea[aria-invalid], input[aria-invalid]')?.focus();
 		}
 	});
 
@@ -517,6 +532,9 @@
 				{/if}
 			</button>
 		{/each}
+		<button type="button" class="secondary" onclick={() => jump('measure')}>
+			{m.measure_title()}
+		</button>
 		<button type="button" class="secondary" onclick={() => jump('photos')}>
 			{m.viewing_photos()}
 			{#if shownPhotos.length > 0}
@@ -682,6 +700,20 @@
 			</div>
 		</section>
 	{/each}
+
+	<section aria-labelledby="viewing-measure">
+		<div class="section-head">
+			<h2 id="viewing-measure" tabindex="-1">{m.measure_title()}</h2>
+		</div>
+		<MeasurePart
+			listing={data.listing.id}
+			plans={data.plans}
+			measures={sync.measures}
+			onmeasure={(change: MeasureChange) => sync.measure(change)}
+			onremove={removeMeasure}
+			bind:invalid={notMeasured}
+		/>
+	</section>
 
 	<section aria-labelledby="viewing-photos">
 		<div class="section-head">
@@ -857,8 +889,12 @@
 
 <UndoSlip
 	{removal}
-	text={(what: ViewingItem | string) =>
-		typeof what === 'string' ? m.viewing_photo_removed() : m.viewing_removed({ item: what.text })}
+	text={(what: ViewingItem | Measure | string) =>
+		typeof what === 'string'
+			? m.viewing_photo_removed()
+			: 'room' in what
+				? m.measure_removed({ room: what.room })
+				: m.viewing_removed({ item: what.text })}
 	onundo={undoFromSlip}
 	{barHeight}
 />

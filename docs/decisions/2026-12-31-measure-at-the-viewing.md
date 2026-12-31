@@ -1,0 +1,21 @@
+# Measurements from the viewing correct the floor plan, and are saved on their own
+
+Date: 2026-12-31. Status: 🟡 Default. Affects: §7.15, §7.21, §8.
+
+- A floor plan's sizes are read by AI and approximate. A few real lengths make
+  them right where it matters, and the viewing is when a member can take them,
+  so the fields are on the viewing page and use its queue for poor reception.
+- The measurements have a table of their own instead of changing the rooms that
+  AI read or a member corrected. The corrected plan is worked out each time, so
+  removing one brings back what was there, and a rule can be changed later
+  without repairing saved rooms.
+- One wall is enough: it sets the scale for the whole home. With several, the
+  scale comes from the largest group that agrees, so one badly drawn room does
+  not change the others.
+- A length far from the rest is more often a slip than a wrong drawing, so the
+  app asks before it uses it. The limits (30 cm and 8 %; 50 cm and 25 % for the
+  first) come from the test of AI's readings, where no wall was more than 30 cm
+  wrong.
+- In 3D a measured room has a tick beside its name instead of the word: a wider
+  name had no space on the floor and pushed other rooms' names away.
+- Not included: measuring with the camera.

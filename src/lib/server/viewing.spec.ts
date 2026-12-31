@@ -70,14 +70,15 @@ describe('what the other phone reads', () => {
 		return loadViewingState({ from } as unknown as Parameters<typeof loadViewingState>[0], 'l1');
 	};
 
-	it('is the checklist, the notes and the photos together', async () => {
+	it('is the checklist, the notes, the photos and the measurements together', async () => {
 		expect(
 			await read({
 				viewing_check: { data: [], error: null },
 				listing_note: { data: notes, error: null },
-				viewing_photo: { data: [], error: null }
+				viewing_photo: { data: [], error: null },
+				plan_measure: { data: [], error: null }
 			})
-		).toEqual({ rows: [], notes, photos: [] });
+		).toEqual({ rows: [], notes, photos: [], measures: [] });
 	});
 
 	it('is nothing when the notes could not be read, so the page keeps what it shows', async () => {
@@ -86,7 +87,8 @@ describe('what the other phone reads', () => {
 			await read({
 				viewing_check: { data: [], error: null },
 				listing_note: { data: null, error: { code: '500' } },
-				viewing_photo: { data: [], error: null }
+				viewing_photo: { data: [], error: null },
+				plan_measure: { data: [], error: null }
 			})
 		).toBeNull();
 	});

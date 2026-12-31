@@ -1235,6 +1235,48 @@ export type Database = {
 					}
 				];
 			};
+			plan_measure: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					room: string;
+					x: number | null;
+					y: number | null;
+					width_cm: number | null;
+					length_cm: number | null;
+					height_cm: number | null;
+					confirmed: boolean;
+					created_at: string;
+					updated_at: string;
+				};
+				Insert: {
+					listing_id: string;
+					plan_url?: string;
+					room?: string;
+					x?: number | null;
+					y?: number | null;
+					width_cm?: number | null;
+					length_cm?: number | null;
+					height_cm?: number | null;
+					confirmed?: boolean;
+				};
+				Update: {
+					width_cm?: number | null;
+					length_cm?: number | null;
+					height_cm?: number | null;
+					confirmed?: boolean;
+				};
+				Relationships: [
+					{
+						foreignKeyName: 'plan_measure_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
 			plan_cleared: {
 				Row: {
 					household_id: string;
@@ -1332,6 +1374,13 @@ export type Database = {
 						columns: ['listing_id'];
 						isOneToOne: false;
 						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					},
+					{
+						foreignKeyName: 'furniture_place_furniture_id_fkey';
+						columns: ['furniture_id'];
+						isOneToOne: false;
+						referencedRelation: 'furniture';
 						referencedColumns: ['id'];
 					}
 				];

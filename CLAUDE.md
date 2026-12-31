@@ -636,6 +636,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   (`room-looks.svelte.ts`) holds both for the page, `MaterialTools.svelte` corrects them, and
   `src/lib/plan-surfaces.ts` draws the patterns (three.js too, only for `PlanModel.svelte`).
   A photo of the household's own is never sent.
+  Measured lengths (issue #346) are taken on the viewing page (`viewing/MeasurePart.svelte`, saved by
+  `ViewingSync`, table `plan_measure`, `src/lib/server/plan-measures.ts`) and correct the plan in
+  `src/lib/plan-measure.ts` (`correctPlan()`, pure): never saved over the rooms. Whatever shows a plan's
+  rooms or scale takes them from there (`corrected` in `FurniturePlan.svelte`).
   The furniture on a photo of a room is `RoomPhoto.svelte` and `RoomPhotoTools.svelte`, which share
   `RoomPhotos` (`room-photos.svelte.ts`): `src/lib/photo-camera.ts` works out the camera from the
   far wall's marked corners and the room's size (pure, tested), and `src/lib/photo-marks.ts` keeps

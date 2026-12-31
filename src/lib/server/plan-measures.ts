@@ -1,0 +1,105 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+	parseRooms,
+	type Furniture,
+	type Place,
+	type PlanScale,
+	type Room
+} from '#lib/furniture.ts';
+import type { FloorPlan } from '#lib/listings/floor-plans.ts';
+import type { Measure, MeasureChange } from '#lib/plan-measure.ts';
+import { savedReading } from '#lib/plan-reading.ts';
+import type { Database } from '#lib/supabase/database.types.ts';
+
+/**
+ * What the household has measured in a home (issue #346, spec 7.15, 7.21), always with the
+ * member's own client: RLS keeps it to the household.
+ */
+
+type Client = SupabaseClient<Database>;
+
+/** In the order they were taken; null when they could not be read. */
+export async function loadMeasures(supabase: Client, listingId: string): Promise<Measure[] | null> {
+	const { data, error } = await supabase
+		.from('plan_measure')
+		.select('plan_url, room, x, y, width_cm, length_cm, height_cm, confirmed')
+		.eq('listing_id', listingId)
+		.order('created_at')
+		.order('room');
+	if (error) console.error('Loading measurements failed', error.code, error.message);
+	return data;
+}
+
+/** Saves one room's change, of which only the sides that a member changed are sent. */
+export async function saveMeasure(
+	supabase: Client,
+	listingId: string,
+	{ remove, ...change }: MeasureChange
+): Promise<'saved' | 'failed'> {
+	const { plan_url, room } = change;
+	const ofRoom = { listing_id: listingId, plan_url, room };
+	if (!remove) {
+		const { error } = await supabase
+			.from('plan_measure')
+			.upsert({ ...ofRoom, ...change }, { onConflict: 'listing_id,plan_url,room' });
+		if (error) {
+			console.error('Saving a measurement failed', error.code, error.message);
+			return 'failed';
+		}
+		if (change.width_cm !== null && change.length_cm !== null && change.height_cm !== null)
+			return 'saved';
+	}
+	const removal = supabase.from('plan_measure').delete().match(ofRoom);
+	// The last side was taken back: a row that says nothing goes.
+	const { error } = await (remove
+		? removal
+		: removal.is('width_cm', null).is('length_cm', null).is('height_cm', null));
+	if (error) console.error('Removing a measurement failed', error.code, error.message);
+	return error ? 'failed' : 'saved';
+}
+
+/** A floor plan as the viewing page measures by it. */
+export type MeasuredPlan = Pick<FloorPlan, 'url' | 'picture'> & {
+	/** As a member corrected them, else as AI read them; empty while nobody has. */
+	rooms: Room[];
+	/** The line a member saved, else the scale AI read. */
+	line: PlanScale | null;
+	pieces: { piece: Furniture; place: Place }[];
+};
+
+/** The home's floor plans with rooms, scale and furniture. Without them rooms are named by hand. */
+export async function loadMeasuredPlans(
+	supabase: Client,
+	listingId: string,
+	plans: FloorPlan[]
+): Promise<MeasuredPlan[]> {
+	if (plans.length === 0) return [];
+	const [scales, readings, corrected, places] = await Promise.all([
+		supabase
+			.from('plan_scale')
+			.select('plan_url, ax, ay, bx, by, length_cm')
+			.eq('listing_id', listingId),
+		supabase.from('plan_reading').select('plan_url, reading').eq('listing_id', listingId),
+		supabase.from('plan_rooms').select('plan_url, rooms').eq('listing_id', listingId),
+		supabase
+			.from('furniture_place')
+			.select('plan_url, x, y, turn, furniture (id, name, width_cm, depth_cm)')
+			.eq('listing_id', listingId)
+	]);
+	for (const { error } of [scales, readings, corrected, places])
+		if (error) console.error('Loading a floor plan to measure failed', error.code, error.message);
+	return plans.map(({ url, picture }) => {
+		const ofPlan = <Row extends { plan_url: string }>(rows: Row[] | null) =>
+			rows?.find((row) => row.plan_url === url);
+		const reading = savedReading(ofPlan(readings.data)?.reading);
+		return {
+			url,
+			picture,
+			rooms: parseRooms(ofPlan(corrected.data)?.rooms) ?? reading?.rooms ?? [],
+			line: ofPlan(scales.data) ?? reading?.scale ?? null,
+			pieces: (places.data ?? []).flatMap(({ plan_url, furniture, x, y, turn }) =>
+				plan_url === url && furniture ? [{ piece: furniture, place: { x, y, turn } }] : []
+			)
+		};
+	});
+}

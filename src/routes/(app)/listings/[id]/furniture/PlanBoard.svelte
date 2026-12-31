@@ -8,7 +8,6 @@
 		onDrawing,
 		resizedRoom,
 		roomAt,
-		roomCm,
 		turned,
 		type Furniture,
 		type Place,
@@ -18,6 +17,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import ClearedPlan from './ClearedPlan.svelte';
+	import { measuredText, sizeText, type CorrectedPlan } from '#lib/plan-measure.ts';
 	import { hasBack } from '#lib/plan-model.ts';
 
 	/**
@@ -36,6 +36,7 @@
 		selected = $bindable(),
 		ratio = $bindable(),
 		rooms = [],
+		measured = [],
 		showRooms = true,
 		correcting = false,
 		room = $bindable(null),
@@ -66,6 +67,8 @@
 		onmove: (id: string, place: Place, done: boolean) => void;
 		/** Drawn under the furniture with their size, once the scale is known. */
 		rooms?: Room[];
+		/** Which sides of each room are measured in the home, so that their size can be trusted. */
+		measured?: CorrectedPlan['measured'];
 		showRooms?: boolean;
 		/** The rooms can be moved and resized, and the furniture is put aside. */
 		correcting?: boolean;
@@ -273,11 +276,10 @@
 
 	const metres = (cm: number) =>
 		(cm / 100).toLocaleString(getLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-	function sizeOf(of: Room): string {
-		if (!drawingCm || !ratio) return '';
-		const { width, depth } = roomCm(of, drawingCm, ratio);
-		return m.fit_room_size({ width: metres(width), depth: metres(depth) });
-	}
+	const sizeOf = (of: Room, i?: number) =>
+		drawingCm && ratio
+			? sizeText(of, drawingCm, ratio, i === undefined ? undefined : measured[i])
+			: '';
 	const cornerOf = (of: Room, corner: 0 | 1): Point =>
 		corner === 0 ? { x: of.x1, y: of.y1 } : { x: of.x2, y: of.y2 };
 	const chosenRoom = $derived(correcting && room !== null ? (rooms[room] ?? null) : null);
@@ -679,17 +681,23 @@
 					{:else if ratio && drawingCm}
 						{#each showRooms ? rooms : [] as area, i (i)}
 							{@const w = (area.x2 - area.x1) * boardPx}
+							{@const h = ((area.y2 - area.y1) * boardPx) / ratio}
+							{@const done = measured[i] ? measuredText(measured[i]) : ''}
 							<!-- The page lists the same rooms and sizes as text. -->
 							<div
 								class="room still"
+								class:measured={done !== ''}
 								aria-hidden="true"
 								style:left="{area.x1 * 100}%"
 								style:top="{area.y1 * 100}%"
 								style:width="{(area.x2 - area.x1) * 100}%"
 								style:height="{(area.y2 - area.y1) * 100}%"
 							>
-								{#if w >= 74 * text && ((area.y2 - area.y1) * boardPx) / ratio >= 30 * text}
-									<span class="size">{sizeOf(area)}</span>
+								{#if done && w >= 74 * text && h >= 50 * text}
+									<span class="size done">{done}</span>
+								{/if}
+								{#if w >= 74 * text && h >= 30 * text}
+									<span class="size">{sizeOf(area, i)}</span>
 								{/if}
 							</div>
 						{/each}
@@ -1093,6 +1101,15 @@
 		border: 1px dashed var(--color-drawing-room);
 		background: none;
 		pointer-events: none;
+	}
+
+	.room.still.measured {
+		align-content: end;
+		border-style: solid;
+	}
+
+	.size.done {
+		font-weight: 700;
 	}
 
 	.room.selected {
