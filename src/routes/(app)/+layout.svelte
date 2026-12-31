@@ -9,10 +9,11 @@
 	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
 	import { unseenLabel } from '#lib/changelog/pages.ts';
 	import { whatsNew } from '#lib/changelog/seen.svelte.ts';
-	import { pageOpened, reloadPage } from '#lib/instant/instant.ts';
+	import { inMemory, pageOpened, reloadPage } from '#lib/instant/instant.ts';
 	import SetupNudge from '#lib/install/SetupNudge.svelte';
 	import InboxLink from '#lib/notifications/InboxLink.svelte';
 	import { unread } from '#lib/notifications/unread.svelte.ts';
+	import { COMPARE_PARAM } from '#lib/listings/compare.ts';
 	import { rememberLandlordNames } from '#lib/listings/labels.ts';
 	import { moreToCome, pageMoves, pageShown, watchTaps } from '#lib/motion/at-rest.ts';
 	import { pageMove, tabWay, type MoveBy, type MovePage } from '#lib/motion/page-transition.ts';
@@ -44,6 +45,7 @@
 		type Tab
 	} from '#lib/nav/tabs.ts';
 	import { hidesTabs, pageName, PHONE_SHELL, topBar } from '#lib/nav/top-bar.ts';
+	import { saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
 	import FailureSlip from '#lib/optimistic/FailureSlip.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import HouseKey from '#lib/theme/HouseKey.svelte';
@@ -129,6 +131,7 @@
 					...page.data,
 					box: page.url.searchParams.has('box'),
 					view: shownUrl.searchParams.get('view'),
+					picking: shownUrl.searchParams.has(COMPARE_PARAM),
 					tab: openTabNow
 				})
 	);
@@ -208,8 +211,14 @@
 	 * is no such page, and the arrow is a plain link.
 	 */
 	function goBack(event: MouseEvent) {
+		if (!plainTap(event)) return;
+		// Out of picking homes, as the phone's own way back.
+		if (page.state.picking) {
+			event.preventDefault();
+			return history.back();
+		}
 		// A step within the page is a plain link.
-		if (!plainTap(event) || bar?.back?.within) return;
+		if (bar?.back?.within) return;
 		const from = openedFrom();
 		tapped = { type: 'arrow', path: pathOf(from?.path ?? back?.href ?? '/') };
 		if (!from) return;
@@ -244,8 +253,22 @@
 		return place && openTabNow !== tab ? place.path : start;
 	}
 
-	beforeNavigate(({ willUnload, to }) => {
+	beforeNavigate(({ willUnload, from, to, cancel }) => {
 		if (willUnload) return;
+		// Without a connection only what is in memory can open: the page stays, and
+		// says so, rather than being replaced by the error page (spec 9).
+		if (
+			!navigator.onLine &&
+			to &&
+			!inMemory(to.url) &&
+			(to.url.pathname !== from?.url.pathname || to.route.id === TAB_ROUTE.find)
+		) {
+			cancel();
+			returning = null;
+			tapped = null;
+			saveFailure.show(m.offline_not_opened());
+			return;
+		}
 		// Before the home shows, so that no other tab is lit on the way in.
 		if (isHomePage(to?.route.id) && !isHomePage(page.route.id)) homeTab.now = openTabNow;
 		const { pathname, search, searchParams } = shownUrl;
@@ -522,7 +545,7 @@
 			{#if tab === 'us' && whatsNew.count > 0}
 				<span class="tab-new" aria-hidden="true"></span>
 				<span class="visually-hidden">{unseenLabel(whatsNew.count)}</span>
-			{:else if tab === 'ongoing' && dueToday > 0}
+			{:else if tab === 'ongoing' && dueToday > 0 && page.route.id !== TAB_ROUTE.ongoing}
 				<span class="tab-new" aria-hidden="true"></span>
 				<span class="visually-hidden">{m.ongoing_due_today({ count: dueToday })}</span>
 			{/if}
@@ -557,7 +580,7 @@
 			<span class="bar-title" aria-hidden="true">{bar.title}</span>
 		{/if}
 		<div class="bar-end">
-			{#if page.route.id === '/(app)' && openTabNow === 'find' && !page.error}
+			{#if page.route.id === '/(app)' && openTabNow === 'find' && !shownUrl.searchParams.has('view') && !page.error}
 				<!-- On a phone, where the feed's own buttons are gone. -->
 				{#if page.data.askAvailable}
 					<a class="bar-action" href={resolve('/(app)/listings/ask')} aria-label={m.ask_link()}>

@@ -1706,6 +1706,8 @@ li {
 	align-items: center;
 	justify-content: space-between;
 	gap: 0.5rem;
+	/* The height of its buttons, so that every tab's heading stands in the same place. */
+	min-height: 2.75rem;
 	margin-bottom: 0.75rem;
 }
 
@@ -1722,12 +1724,19 @@ li {
 }
 
 @media (max-width: 39.99rem), (max-width: 63.99rem) and (max-height: 28rem) and (pointer: coarse) {
-	.feed-header .feed-actions {
+	.feed-header .feed-actions,
+	.feed-wishes.way-back,
+	.feed-bar:not(:has(.feed-layouts)) {
 		display: none;
 	}
 
 	.feed-header {
+		min-height: 0;
 		margin: 0;
+	}
+
+	.feed-header:has(.tools) {
+		margin-bottom: 0.75rem;
 	}
 }
 
@@ -1736,10 +1745,20 @@ li {
 		display: block;
 	}
 
-	.feed-count button.order-open {
+	/* The order at the right of the first row and the count under it: the chip for
+	   what is new, known only in the browser, then comes without moving a home. */
+	.feed-count button.link.count-toggle.order-open {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.3rem;
+		min-height: 2.75rem;
+		margin-left: auto;
+	}
+
+	.feed-count:has(.order-open) .count-line {
+		order: 1;
+		flex: 1 1 100%;
+		margin-left: 0;
 	}
 
 	.order-open::before {
@@ -2137,11 +2156,10 @@ label.slider .muted {
 	gap: 0.4rem 0.75rem;
 	margin: 0 0 0.5rem;
 	/* A chip's height from the start: what is new is known only in the browser */
-	min-height: 2.5rem;
+	min-height: 2.75rem;
 }
 
 .feed-count,
-.feed-count .count-text,
 .fetched {
 	font-family: var(--font-label);
 	font-weight: 700;
@@ -2151,7 +2169,12 @@ label.slider .muted {
 	color: var(--color-muted);
 }
 
-.feed-count .count-text {
+/* How many, and beside it what is left out. */
+.count-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.75rem;
 	margin-left: auto;
 }
 
@@ -2191,7 +2214,7 @@ label.slider .muted {
 	display: inline-flex;
 	align-items: center;
 	gap: 0.4rem;
-	min-height: 2.5rem;
+	min-height: 2.75rem;
 	margin: 0;
 	padding: 0.3rem 0.6rem;
 	font-family: var(--font-label);
@@ -3276,14 +3299,6 @@ main:has(.tag-slot.swiping) {
 	color: var(--color-muted);
 }
 
-.stub-label.stub-letting {
-	margin-top: 0.35rem;
-	/* "Andrahand" must fit the narrow stub. */
-	font-size: 0.65rem;
-	letter-spacing: 0.02em;
-	text-align: center;
-}
-
 .stub-score {
 	font-family: var(--font-carbon);
 	font-weight: 700;
@@ -3658,7 +3673,10 @@ main:has(.tag-slot.swiping) {
 		max-width: 70.5rem;
 	}
 
-	main:not(:has(.listings, .feed-views, .map-view, .listing-page, .compare, .fit-page)) > * {
+	main:not(
+			:has(.listings, .feed-views, .map-view, .listing-page, .compare, .fit-page, .ongoing-columns)
+		)
+		> * {
 		max-width: 44.5rem;
 	}
 

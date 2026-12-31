@@ -185,11 +185,18 @@ export class KeptPages {
 			if (HARMLESS.has(url.pathname)) return this.#fetch(input, init);
 			// What is kept may be out of date from here on, and so may anything
 			// the server answers until the change is done.
+			const before = new Map(this.#kept);
 			this.#drop();
 			try {
-				return await this.#fetch(input, init);
-			} finally {
+				const response = await this.#fetch(input, init);
 				this.#drop();
+				return response;
+			} catch (err) {
+				// No reception: most likely nothing changed, and the pages around are
+				// needed the more. Each is checked with the server when it opens.
+				for (const [key, kept] of before) if (!this.#kept.has(key)) this.#kept.set(key, kept);
+				throw err;
+			} finally {
 				this.#onchanged();
 			}
 		}

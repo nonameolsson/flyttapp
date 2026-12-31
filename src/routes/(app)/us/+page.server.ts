@@ -1,3 +1,4 @@
+import { SHIPPED } from '#lib/changelog/shipped.ts';
 import { applicationReadiness } from '#lib/finance/readiness.ts';
 import { nextRenewal, queueState, todayIn } from '#lib/queues.ts';
 import type { PageServerLoad } from './$types';
@@ -51,6 +52,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		places: places.data?.length ?? null,
 		queues: queues.data?.length ?? null,
 		renewal: renewals.sort((a, b) => a.on.localeCompare(b.on))[0] ?? null,
+		latestNews: SHIPPED[0]?.name ?? '',
 		alerts: preferences.data && {
 			paused: preferences.data.alerts_paused,
 			digestOnly: preferences.data.digest_mode === 'only'

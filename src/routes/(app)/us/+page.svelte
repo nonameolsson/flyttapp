@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { PUBLIC_VAPID_PUBLIC_KEY } from '$app/env/public';
 	import { resolve } from '$app/paths';
 	import { unseenLabel } from '#lib/changelog/pages.ts';
 	import { whatsNew } from '#lib/changelog/seen.svelte.ts';
@@ -6,9 +8,29 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatQueueDate } from '#lib/queues.ts';
+	import { pushStatus, type PushStatus } from '#lib/push/client.ts';
+	import { themeLabel } from '#lib/theme/labels.ts';
+	import { themeOrDefault, type Theme } from '#lib/theme/theme.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	// What only this device knows: whether it gets notifications, and its colours.
+	let push = $state<PushStatus | null>(null);
+	let theme = $state<Theme | null>(null);
+	onMount(async () => {
+		theme = themeOrDefault(document.documentElement.dataset.theme);
+		push = (await pushStatus(PUBLIC_VAPID_PUBLIC_KEY)).status;
+	});
+	/** On for the account, but this phone or computer stays silent. */
+	let silentHere = $derived(push !== null && !['on', 'unknown', 'not_configured'].includes(push));
+	let device = $derived(
+		theme && push !== null && push !== 'unknown' && push !== 'not_configured'
+			? [themeLabel[theme](), push === 'on' ? m.us_device_push_on() : m.us_device_push_off()].join(
+					' · '
+				)
+			: m.us_device()
+	);
 
 	type Row = {
 		href: string;
@@ -93,14 +115,17 @@
 						? ''
 						: data.alerts.paused
 							? m.us_alerts_off()
-							: data.alerts.digestOnly
-								? m.us_alerts_digest()
-								: m.us_alerts_on()
+							: silentHere
+								? m.us_alerts_not_here()
+								: data.alerts.digestOnly
+									? m.us_alerts_digest()
+									: m.us_alerts_on(),
+					late: data.alerts !== null && !data.alerts.paused && silentHere
 				},
 				{
 					href: resolve('/(app)/settings/device'),
 					label: m.device_title(),
-					answer: m.us_device()
+					answer: device
 				},
 				{
 					href: resolve('/(app)/settings/account'),
@@ -110,7 +135,10 @@
 				{
 					href: resolve('/(app)/settings/changelog'),
 					label: m.settings_nav_changelog(),
-					answer: whatsNew.count > 0 ? unseenLabel(whatsNew.count) : m.us_changelog(),
+					answer:
+						whatsNew.count > 0
+							? unseenLabel(whatsNew.count)
+							: data.latestNews && m.us_changelog({ name: data.latestNews }),
 					fresh: whatsNew.count > 0
 				},
 				// Only admins see it; the page itself checks again.
@@ -126,11 +154,11 @@
 	<title>{m.nav_us()} · {m.app_name()}</title>
 </svelte:head>
 
-<h1>{m.nav_us()}</h1>
+<div class="feed-header"><h1>{m.nav_us()}</h1></div>
 
 {#each groups as { title, rows } (title)}
 	<section>
-		<h2>{title}</h2>
+		<h2 class="group-title">{title}</h2>
 		<ul data-sveltekit-preload-code="viewport">
 			{#each rows as { href, label, answer, late, fresh } (href)}
 				<li>
@@ -148,11 +176,6 @@
 <style>
 	section {
 		margin-bottom: 1.5rem;
-	}
-
-	h2 {
-		margin: 0 0 0.4rem;
-		font-size: 1.2rem;
 	}
 
 	ul {

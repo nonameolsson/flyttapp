@@ -49,5 +49,8 @@ export async function reloadPage(): Promise<boolean> {
 	return true;
 }
 
+/** Whether a page can open without asking the server. */
+export const inMemory = (url: URL): boolean => pages?.has(pageKey(url)) ?? false;
+
 /** An attachment for a list of homes: their pages are fetched while they are on screen. */
 export const homesAhead = (list: HTMLElement) => ahead?.homes(list);

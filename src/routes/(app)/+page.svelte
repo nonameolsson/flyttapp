@@ -30,6 +30,7 @@
 		compareFeedItems,
 		filtersFromUrl,
 		filtersToUrl,
+		hasEnded,
 		hasFilters,
 		inFeedView,
 		newSince,
@@ -585,6 +586,7 @@
 	}
 
 	function inViewOf(listing: FeedItem['listing'], f: FeedFilters): boolean {
+		if (f.view === 'saved' && hasEnded(listing.status)) return false;
 		return inFeedView(listing, f.view, stays(listing.id));
 	}
 
@@ -613,9 +615,15 @@
 	// How many listings each view holds, whatever the source and type filters.
 	let viewCounts = $derived({
 		all: listings.filter((listing) => inFeedView(listing, 'all', stays(listing.id))).length,
-		saved: listings.filter((listing) => inFeedView(listing, 'saved')).length,
+		saved: listings.filter((listing) => inFeedView(listing, 'saved') && !hasEnded(listing.status))
+			.length,
 		not_interested: listings.filter((listing) => listing.notInterested).length
 	});
+
+	/** Left out of På gång's map, as its list folds them away; it says how many. */
+	let endedCount = $derived(
+		listings.filter((listing) => inFeedView(listing, 'saved') && hasEnded(listing.status)).length
+	);
 
 	let inViewAll = $derived(filtered.filter(({ listing }) => inViewOf(listing, filters)));
 	// Listings outside a hard filter stay out of sight in the "all" view only.
@@ -911,6 +919,12 @@
 		return listing !== undefined && byQueue(listing);
 	}
 
+	/** Where a home that is not hidden any more is found again. */
+	function shownText(id: string, name: string): string {
+		const status = listings.find((l) => l.id === id)?.status ?? 'new';
+		return status === 'new' ? m.feed_shown_notice({ name }) : m.feed_shown_notice_ongoing({ name });
+	}
+
 	/** Where keyboard focus was before it went into the slip. */
 	let cameFrom: Element | null = null;
 
@@ -933,7 +947,7 @@
 					: m.feed_status_notice({ name, status });
 			}
 			case 'shown':
-				return m.feed_shown_notice({ name: notice.name });
+				return shownText(notice.id, notice.name);
 			case 'hidden':
 				if (notice.offer) return m.feed_hidden_offer({ name: notice.name });
 				return notice.stake
@@ -1069,7 +1083,8 @@
 	// "4 av 5 bostäder" when something keeps listings out of sight, so the
 	// count and the tab's number never disagree.
 	let countText = $derived(
-		visible.length === viewCounts[filters.view]
+		// Those outside the limits are counted beside it.
+		visible.length + (filters.showHidden ? 0 : hiddenCount) === viewCounts[filters.view]
 			? visible.length === 1
 				? m.feed_count_one()
 				: m.feed_count({ count: visible.length })
@@ -1078,7 +1093,7 @@
 
 	let title = $derived(
 		filters.view === 'saved'
-			? m.nav_ongoing()
+			? m.ongoing_map_title()
 			: filters.view === 'not_interested'
 				? m.feed_hidden_title()
 				: m.nav_find()
@@ -1255,12 +1270,16 @@
 
 <div class="feed-header">
 	<h1 class="feed-title">{title}</h1>
-	<div class="feed-actions">
-		{#if data.askAvailable}
-			<a class="button secondary" href={resolve('/(app)/listings/ask')}>{m.ask_link()}</a>
-		{/if}
-		<a class="button secondary" href={resolve('/(app)/listings/new')}>{m.feed_add_listing()}</a>
-	</div>
+	{#if filters.view === 'all'}
+		<div class="feed-actions">
+			{#if data.askAvailable}
+				<a class="button secondary" href={resolve('/(app)/listings/ask')}>{m.ask_link()}</a>
+			{/if}
+			<a class="button secondary" href={resolve('/(app)/listings/new')}>
+				{m.feed_add_listing()}
+			</a>
+		</div>
+	{/if}
 </div>
 
 {#if data.failingSources.length > 0}
@@ -1301,22 +1320,25 @@
 			{/if}
 		</p>
 	{/if}
-	<div
-		class="feed-views feed-layouts"
-		role="group"
-		aria-label={m.feed_layout_label()}
-		{@attach travellingMark}
-	>
-		{#each layouts as { layout, label } (layout)}
-			<button
-				type="button"
-				aria-pressed={filters.layout === layout}
-				onclick={() => showLayout(layout)}
-			>
-				{label()}
-			</button>
-		{/each}
-	</div>
+	<!-- På gång has its list on its own page, which the way back leads to. -->
+	{#if filters.view !== 'saved'}
+		<div
+			class="feed-views feed-layouts"
+			role="group"
+			aria-label={m.feed_layout_label()}
+			{@attach travellingMark}
+		>
+			{#each layouts as { layout, label } (layout)}
+				<button
+					type="button"
+					aria-pressed={filters.layout === layout}
+					onclick={() => showLayout(layout)}
+				>
+					{label()}
+				</button>
+			{/each}
+		</div>
+	{/if}
 </div>
 
 <!-- One inline span, so a flex tag keeps the spaces around the figures. -->
@@ -1334,7 +1356,7 @@
 	</svg>
 {/snippet}
 
-{#if !viewEmpty}
+{#if !viewEmpty && filters.view !== 'saved'}
 	<!-- The search, and beside it the weights and filters (in a sheet). -->
 	<div class="search-line">
 		<div class="search-box" bind:this={searchBox} onfocusin={focusIn} onfocusout={focusOut}>
@@ -1860,7 +1882,7 @@
 						change: () => setHidden(false),
 						onstart: () => {
 							notice = null;
-							status = m.feed_shown_notice({ name });
+							status = shownText(id, name);
 							void keepPlace(() => titleOf(id));
 						},
 						failed: () => m.feed_show_failed({ name }),
@@ -1991,6 +2013,7 @@
 				(visible.length === 0 ||
 					(!sortShown &&
 						hiddenCount === 0 &&
+						!(filters.view === 'saved' && endedCount > 0) &&
 						unstated.length === 0 &&
 						!filters.noPosition &&
 						visible.length === viewCounts[filters.view]))}
@@ -2022,55 +2045,65 @@
 				</label>
 			{/if}
 			{#if visible.length > 0}
-				{#if hiddenCount > 0}
-					<!-- The label says what a press does; the count above says what is shown. -->
-					<button
-						type="button"
-						class="link count-toggle"
-						onclick={() => (filters.showHidden = !filters.showHidden)}
-					>
-						{filters.showHidden ? m.feed_limits_hide() : m.feed_limits_show({ count: hiddenCount })}
-					</button>
-				{/if}
-				{#if filters.onlyNew && newCount > 0}
-					<button type="button" class="link count-toggle" onclick={markSeen}>
-						{m.feed_mark_seen()}
-					</button>
-				{/if}
-				{#if filters.noPosition}<span>{m.feed_no_position_filter()}</span>{/if}
-				{#if unstated.length > 0}
-					<button
-						type="button"
-						class="link count-toggle"
-						onclick={() => (showUnstated = !showUnstated)}
-					>
-						{showUnstated
-							? m.feed_unstated_hide({ fields: unstatedFields })
-							: m.feed_unstated_toggle({ fields: unstatedFields, count: unstated.length })}
-					</button>
-				{/if}
-				{#if filters.layout === 'list'}
-					<span class="shortcuts-hint">
+				<!-- One line of its own on a phone, so that it does not move when the chip comes. -->
+				<span class="count-line">
+					<!-- Read out when a toggle or filter changes what the list shows. -->
+					<span role="status">{countText}</span>
+					{#if filters.view === 'saved' && endedCount > 0}
+						<span>
+							{endedCount === 1
+								? m.ongoing_map_ended_one()
+								: m.ongoing_map_ended({ count: endedCount })}
+						</span>
+					{/if}
+					{#if hiddenCount > 0}
+						<!-- The label says what a press does; the count above says what is shown. -->
 						<button
 							type="button"
 							class="link count-toggle"
-							aria-expanded={keysShown}
-							onclick={() => (keysShown = !keysShown)}
+							onclick={() => (filters.showHidden = !filters.showHidden)}
 						>
-							{m.feed_shortcuts_title()}
+							{filters.showHidden
+								? m.feed_limits_hide()
+								: m.feed_limits_show({ count: hiddenCount })}
 						</button>
-						{#if keysShown}
-							{#if keysOn}{m.feed_shortcuts_hint()}{/if}
-							<button type="button" class="link count-toggle" onclick={toggleKeys}>
-								{keysOn ? m.feed_shortcuts_off() : m.feed_shortcuts_on()}
+					{/if}
+					{#if filters.onlyNew && newCount > 0}
+						<button type="button" class="link count-toggle" onclick={markSeen}>
+							{m.feed_mark_seen()}
+						</button>
+					{/if}
+					{#if filters.noPosition}<span>{m.feed_no_position_filter()}</span>{/if}
+					{#if unstated.length > 0}
+						<button
+							type="button"
+							class="link count-toggle"
+							onclick={() => (showUnstated = !showUnstated)}
+						>
+							{showUnstated
+								? m.feed_unstated_hide({ fields: unstatedFields })
+								: m.feed_unstated_toggle({ fields: unstatedFields, count: unstated.length })}
+						</button>
+					{/if}
+					{#if filters.layout === 'list'}
+						<span class="shortcuts-hint">
+							<button
+								type="button"
+								class="link count-toggle"
+								aria-expanded={keysShown}
+								onclick={() => (keysShown = !keysShown)}
+							>
+								{m.feed_shortcuts_title()}
 							</button>
-						{/if}
-					</span>
-				{/if}
-			{/if}
-			{#if visible.length > 0}
-				<!-- Read out when a toggle or filter changes what the list shows. -->
-				<span class="count-text" role="status">{countText}</span>
+							{#if keysShown}
+								{#if keysOn}{m.feed_shortcuts_hint()}{/if}
+								<button type="button" class="link count-toggle" onclick={toggleKeys}>
+									{keysOn ? m.feed_shortcuts_off() : m.feed_shortcuts_on()}
+								</button>
+							{/if}
+						</span>
+					{/if}
+				</span>
 			{/if}
 			{#if sortShown && visible.length > 0}
 				<!-- On a phone the order and the weights behind it are in the sheet: this says

@@ -3,7 +3,10 @@ import { lettingOf } from '#lib/letting.ts';
 import { sortOngoing, viewingOver, type OngoingHome } from '#lib/listings/ongoing.ts';
 import { currentStatus } from '#lib/listings/status.ts';
 import { isSentNote } from '#lib/messages.ts';
-import type { Database } from '#lib/supabase/database.types.ts';
+import { scoreListing, type ScoringPreferences } from '#lib/scoring.ts';
+import { conditionFor } from '#lib/server/listing-condition.ts';
+import { loadCommute } from '#lib/server/places.ts';
+import type { Database, UserPreferences } from '#lib/supabase/database.types.ts';
 
 type Client = SupabaseClient<Database>;
 
@@ -22,7 +25,7 @@ export async function loadOngoing(supabase: Client): Promise<OngoingHome[] | nul
 			`id, title, address, type, rent_sek, rooms, closes_at, contract_type, removed_at,
 			listing_source (source),
 			listing_image (url, position),
-			listing_status!inner (status, viewing_at, answer_by, changed_at),
+			listing_status!inner (status, viewing_at, answer_by, changed_at, changed_by),
 			listing_hidden (hidden_at)`
 		)
 		.is('removed_by_admin_at', null)
@@ -38,6 +41,7 @@ export async function loadOngoing(supabase: Client): Promise<OngoingHome[] | nul
 	});
 
 	const rated = new Set<string>();
+	const otherRated = new Set<string>();
 	const overall = new Map<string, number[]>();
 	const saidYes = new Set<string>();
 	// The viewings that are over: have they written to the landlord since?
@@ -69,7 +73,7 @@ export async function loadOngoing(supabase: Client): Promise<OngoingHome[] | nul
 		// Without them the page asks for a rating that may be given already.
 		if (ratingsError) console.error('Loading ratings failed', ratingsError.message);
 		for (const rating of ratings ?? []) {
-			if (rating.own) rated.add(rating.listing_id);
+			(rating.own ? rated : otherRated).add(rating.listing_id);
 			if (rating.overall !== null)
 				overall.set(rating.listing_id, [...(overall.get(rating.listing_id) ?? []), rating.overall]);
 		}
@@ -98,10 +102,61 @@ export async function loadOngoing(supabase: Client): Promise<OngoingHome[] | nul
 			answerBy: status.answer_by,
 			notInterested: false,
 			rated: rated.has(row.id),
+			otherRated: otherRated.has(row.id),
+			changedBy: status.changed_by,
+			score: null,
 			saidYes: saidYes.has(row.id),
 			mean: given.length === 2 ? (given[0] + given[1]) / 2 : null
 		};
 	});
+}
+
+/**
+ * The reader's score of the saved homes, as Hitta works it out, by listing id.
+ * A nicety: without it the page lists them as they were saved.
+ */
+export async function scoreSaved(
+	supabase: Client,
+	homes: readonly OngoingHome[],
+	preferences: ScoringPreferences & Pick<UserPreferences, 'commute_mode' | 'commute_place_ids'>,
+	areas: Parameters<typeof scoreListing>[2],
+	now = new Date()
+): Promise<Record<string, number>> {
+	const ids = homes.filter(({ status }) => status === 'saved').map(({ id }) => id);
+	if (ids.length === 0) return {};
+	const [{ data, error }, commute] = await Promise.all([
+		supabase
+			.from('listing')
+			.select(
+				`id, title, description, lat, lng, rooms, size_m2, rent_sek, utilities_sek, balcony,
+				garden, build_year, renovation_year, available_from, available_to, contract_type,
+				first_seen_at,
+				listing_source (source, posted_at),
+				listing_condition (text_hash, level)`
+			)
+			.in('id', ids),
+		loadCommute(supabase, preferences, ids)
+	]);
+	if (error) {
+		console.error('Loading the saved homes to score failed', error.code, error.message);
+		return {};
+	}
+	return Object.fromEntries(
+		data.map(({ listing_source, listing_condition, ...listing }) => [
+			listing.id,
+			scoreListing(
+				{
+					...listing,
+					sources: listing_source,
+					condition: conditionFor(listing_condition, listing.title, listing.description),
+					commute: commute[listing.id] ?? null
+				},
+				preferences,
+				areas,
+				now
+			).score
+		])
+	);
 }
 
 /**
@@ -117,7 +172,8 @@ export async function countDueToday(
 		supabase
 			.from('listing')
 			.select(
-				`id, title, address, type, closes_at,
+				`id, title, address, type, closes_at, contract_type, removed_at,
+				listing_source (source),
 				listing_status!inner (status, viewing_at, answer_by, changed_at),
 				listing_hidden (hidden_at)`
 			)
@@ -130,23 +186,34 @@ export async function countDueToday(
 		console.error('Counting what is due today failed', homes.error.message);
 		return 0;
 	}
-	const open = homes.data.flatMap(({ listing_status, listing_hidden, ...home }): OngoingHome[] => {
-		const status = currentStatus(listing_status);
-		if (!status || listing_hidden) return [];
+	const open = homes.data.flatMap((home): OngoingHome[] => {
+		const status = currentStatus(home.listing_status);
+		if (!status || home.listing_hidden) return [];
 		return [
 			{
-				...home,
+				id: home.id,
+				title: home.title,
+				address: home.address,
+				type: home.type,
+				closes_at: home.closes_at,
 				rent_sek: null,
 				rooms: null,
 				image: null,
-				byQueue: false,
-				adGone: false,
+				byQueue:
+					lettingOf(
+						home.contract_type,
+						home.listing_source.map(({ source }) => source)
+					) === 'queue',
+				adGone: home.removed_at !== null,
 				status: status.status,
 				changedAt: status.changed_at,
 				viewingAt: status.viewing_at,
 				answerBy: status.answer_by,
 				notInterested: false,
 				rated: false,
+				otherRated: false,
+				changedBy: null,
+				score: null,
 				saidYes: false,
 				mean: null
 			}

@@ -33,6 +33,12 @@ export type OngoingHome = {
 	rated: boolean;
 	/** They have written to the landlord since the viewing: that is a yes. */
 	saidYes: boolean;
+	/** The other member has rated the home. */
+	otherRated: boolean;
+	/** Who set the status the home has now; null once that account is gone. */
+	changedBy: string | null;
+	/** The reader's score, worked out for saved homes only (spec 6). */
+	score: number | null;
 	/** The mean of both members' overall ratings, once both have rated. */
 	mean: number | null;
 };
@@ -45,7 +51,8 @@ export type OngoingHome = {
  * - `when`: a viewing whose time is not written down.
  * - `rate`: they have been there, and the reader has not said what they thought.
  * - `decide`: seen and rated, or seen over a week ago: go on, or say no?
- * - `apply`: saved, with a last application day ahead.
+ * - `apply`: saved, with a last application day ahead. Where one registers in the
+ *   ad itself (a queue), only while the ad is still there.
  */
 export type StepKind = 'answer' | 'viewing' | 'when' | 'rate' | 'decide' | 'apply';
 
@@ -62,7 +69,7 @@ export type Ongoing<H extends OngoingHome = OngoingHome> = {
 	todo: Step<H>[];
 	/** Applied for, or said yes to after the viewing: the landlord has the next word. */
 	waiting: H[];
-	/** Saved, with no day to keep. */
+	/** Saved, with no day to keep: the best for the reader first. */
 	saved: H[];
 	signed: H[];
 	ended: H[];
@@ -98,6 +105,7 @@ function stepOf<H extends OngoingHome>(home: H, timeZone: string, now: Date): St
 			}
 			return { kind: 'viewing', home, due: home.viewingAt, today: isToday(home.viewingAt) };
 		case 'saved':
+			if (home.byQueue && home.adGone) return null;
 			return home.closes_at && daysUntil(home.closes_at, timeZone, now) >= 0
 				? { kind: 'apply', home, due: home.closes_at, today: isToday(home.closes_at) }
 				: null;
@@ -143,6 +151,7 @@ export function sortOngoing<H extends OngoingHome>(
 	);
 	for (const list of [result.waiting, result.saved, result.signed, result.ended])
 		list.sort(newestFirst);
+	result.saved.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
 	return result;
 }
 

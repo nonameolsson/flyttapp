@@ -22,6 +22,9 @@ const home = (id: string, fields: Partial<OngoingHome> = {}): OngoingHome => ({
 	notInterested: false,
 	rated: false,
 	saidYes: false,
+	otherRated: false,
+	changedBy: null,
+	score: null,
 	mean: null,
 	...fields
 });
@@ -95,6 +98,18 @@ describe('sortOngoing', () => {
 		const { todo, saved } = sorted(home('a'), home('b', { closes_at: '2027-01-14' }));
 		expect(todo).toEqual([]);
 		expect(saved.map(({ id }) => id)).toEqual(['a', 'b']);
+	});
+
+	it('puts the saved homes with the best score first', () => {
+		const { saved } = sorted(home('a', { score: 61 }), home('b'), home('c', { score: 84 }));
+		expect(saved.map(({ id }) => id)).toEqual(['c', 'a', 'b']);
+	});
+
+	it('does not ask to register in an ad that is gone, but still to write', () => {
+		const gone = { closes_at: '2027-01-15', adGone: true };
+		const { todo, saved } = sorted(home('a', gone), home('b', { ...gone, byQueue: true }));
+		expect(todo.map((step) => step.home.id)).toEqual(['a']);
+		expect(saved.map(({ id }) => id)).toEqual(['b']);
 	});
 
 	it('sorts the rest by how far they have come, and leaves out what is new', () => {

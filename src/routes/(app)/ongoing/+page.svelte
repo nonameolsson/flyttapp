@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { onMount, tick, untrack } from 'svelte';
-	import { replaceState } from '$app/navigation';
+	import { onMount, untrack } from 'svelte';
+	import { enhance } from '$app/forms';
+	import { afterNavigate, goto, pushState, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { reloadPage } from '#lib/instant/instant.ts';
 	import {
 		COMPARE_MAX,
 		COMPARE_PARAM,
-		comparePicksToUrl,
 		parsePickedIds,
 		PICK_MAX,
 		togglePicked
@@ -25,11 +25,17 @@
 		statusText,
 		unbroken
 	} from '#lib/listings/labels.ts';
-	import { withChanges } from '#lib/listings/listing-changes.ts';
+	import {
+		changeStatus,
+		undoTold,
+		withChanges,
+		type StatusTold
+	} from '#lib/listings/listing-changes.ts';
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import { seenHomes, sortOngoing, type OngoingHome, type Step } from '#lib/listings/ongoing.ts';
 	import QueueAskSlip from '#lib/listings/QueueAskSlip.svelte';
 	import MoveSlip from '#lib/move-plan/MoveSlip.svelte';
+	import { refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { isViewingTime } from '#lib/viewing.ts';
 	import ViewingSlip from '#lib/viewing/ViewingSlip.svelte';
@@ -65,7 +71,16 @@
 	const timeZone = $derived(data.timeZone);
 
 	// A status just changed shows at once, before the server has answered.
-	let homes = $derived(data.homes.map(withChanges).filter((home) => !home.notInterested));
+	let homes = $derived(
+		data.homes
+			.map((home) => {
+				const changed = withChanges(home);
+				return changed.status === home.status
+					? changed
+					: { ...changed, changedAt: now.toISOString(), changedBy: data.userId };
+			})
+			.filter((home) => !home.notInterested)
+	);
 	let ongoing = $derived(sortOngoing(homes, timeZone, now));
 	/** The slip at the top has the viewing that is on now, with the same button. */
 	let nowOn = $derived(
@@ -85,40 +100,93 @@
 	]);
 	let toRegister = $derived(homes.filter((home) => home.byQueue && home.status === 'saved'));
 
-	// Homes picked to compare (two or three) or to share as a list: in the
-	// address, so the way back from either keeps them.
-	const shownParams = () => (page.shallow?.url ?? page.url).searchParams;
-	let picked = $state<string[]>(untrack(() => parsePickedIds(shownParams().get(COMPARE_PARAM))));
-	let picking = $state(untrack(() => picked.length > 0));
+	// Homes picked to compare (two or three) or to share as a list: only in the
+	// address, so the way back from either keeps them, and the phone's own way
+	// back or a tap on the tab leaves the picking.
+	let shownParams = $derived((page.shallow?.url ?? page.url).searchParams);
+	let picking = $derived(shownParams.has(COMPARE_PARAM));
+	let picked = $derived(parsePickedIds(shownParams.get(COMPARE_PARAM)));
 	let pickedHere = $derived(picked.filter((id) => homes.some((home) => home.id === id)));
+	const pickAddress = (ids: readonly string[]) =>
+		`${resolve('/(app)/ongoing')}?${COMPARE_PARAM}=${ids.join(',')}`;
+
+	let title = $state<HTMLElement>();
+	let pickButton = $state<HTMLButtonElement>();
+	let wasPicking = untrack(() => picking);
 	$effect(() => {
-		const next = comparePicksToUrl(
-			untrack(() => shownParams()),
-			picking ? pickedHere : []
-		).toString();
-		untrack(() => {
-			if (next === shownParams().toString()) return;
-			// eslint-disable-next-line svelte/no-navigation-without-resolve -- only the query changes
-			void replaceState(`${resolve('/(app)/ongoing')}${next ? `?${next}` : ''}`, page.state);
-		});
+		if (picking === wasPicking) return;
+		wasPicking = picking;
+		if (picking) {
+			scrollTo({ top: 0, behavior: 'instant' });
+			title?.focus({ preventScroll: true });
+		} else void refocus(() => pickButton);
 	});
 
-	let pickTitle = $state<HTMLElement>();
-	let pickButton = $state<HTMLButtonElement>();
-
-	async function startPicking() {
-		picking = true;
-		await tick();
-		scrollTo({ top: 0, behavior: 'instant' });
-		pickTitle?.focus({ preventScroll: true });
+	function startPicking() {
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in pickAddress()
+		void pushState(pickAddress([]), { ...page.state, picking: true });
 	}
 
-	async function stopPicking() {
-		picked = [];
-		picking = false;
-		await tick();
-		pickButton?.focus();
+	function pick(id: string) {
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in pickAddress()
+		void replaceState(pickAddress(togglePicked(pickedHere, id)), page.state);
 	}
+
+	function stopPicking() {
+		if (page.state.picking) history.back();
+		else void goto(resolve('/(app)/ongoing'), { replaceState: true });
+	}
+
+	// The app opened here by itself: said once, and not again on the way back.
+	let openedHere = $state(false);
+	afterNavigate(({ to }) => {
+		if (!to?.url.searchParams.has('opened')) return;
+		openedHere = true;
+		void replaceState(resolve('/(app)/ongoing'), page.state);
+	});
+
+	// A saved home marked as applied for, with the way to take it back.
+	let told = $state.raw<StatusTold | null>(null);
+	let held = $state(false);
+	let said = $state('');
+	let slipHeight = $state(0);
+	$effect(() => {
+		if (!told) return;
+		// The slip for a failed save stands above this one (FailureSlip.svelte).
+		document.documentElement.style.setProperty('--undo-slip-space', `${slipHeight + 8}px`);
+		return () => document.documentElement.style.removeProperty('--undo-slip-space');
+	});
+	$effect(() => {
+		if (!told || held) return;
+		const timer = setTimeout(() => (told = null), 8000);
+		return () => clearTimeout(timer);
+	});
+	const toldText = ({ id, name, step }: StatusTold) =>
+		m.feed_status_notice({
+			name,
+			status: statusText(step.row.status, homes.find((home) => home.id === id)?.byQueue ?? false)
+		});
+
+	const applied = (home: OngoingHome): ReturnType<typeof changeStatus> => {
+		return (input) => {
+			if (sameTap()) return input.cancel();
+			return changeStatus(
+				{ ...home, name: listingName(home) },
+				() => ({ status: 'applied', viewing_at: null, answer_by: null }),
+				{
+					onchanged: (change) => {
+						held = false;
+						told = change;
+						said = toldText(change);
+						void refocus(() => document.getElementById('saved-title') ?? title);
+					},
+					onfailed: () => {
+						if (told?.id === home.id) told = null;
+					}
+				}
+			)(input);
+		};
+	};
 
 	const day = (value: string) => unbroken(formatShortDate(value, timeZone, now));
 
@@ -142,11 +210,15 @@
 			return today
 				? m.ongoing_viewing_today({ time: formatTime(due, timeZone) })
 				: m.status_viewing_on({ date: unbroken(formatShortDateTime(due, timeZone, now)) });
+		if (kind === 'rate' && home.otherRated && data.other)
+			return `${seenText(home)} · ${m.ongoing_other_rated({ name: data.other.name })}`;
 		if (kind === 'rate' || kind === 'decide') return seenText(home);
-		return (home.byQueue ? m.ongoing_register_by : m.ongoing_apply_by)({
+		const by = (home.byQueue ? m.ongoing_register_by : m.ongoing_apply_by)({
 			date: day(due),
 			when: formatUntil(due, timeZone, now) ?? ''
 		});
+		// They may still write to the landlord, but the ad is no longer there to read.
+		return home.adGone ? `${by} · ${m.ongoing_ad_gone()}` : by;
 	}
 
 	function stepButton({ kind, home }: Step): { href: string; label: string } {
@@ -173,9 +245,21 @@
 		}
 	}
 
-	/** The day of an offer is red from the day before, like on the home's own page. */
+	/** A last day is red from the day before, like on the home's own page and in Hitta. */
 	const pressing = ({ kind, due, today }: Step) =>
-		kind === 'answer' && due ? answerState(due, timeZone, now) !== 'later' : today;
+		(kind === 'answer' || kind === 'apply') && due
+			? answerState(due, timeZone, now) !== 'later'
+			: today;
+
+	/** Who did it, in a household of two. */
+	const byWhom = (home: OngoingHome) =>
+		!data.other
+			? ''
+			: home.changedBy === data.other.id
+				? ` ${m.ongoing_by({ name: data.other.name })}`
+				: home.changedBy === data.userId
+					? ` ${m.ongoing_by_you()}`
+					: '';
 
 	const facts = (home: OngoingHome) =>
 		[
@@ -190,12 +274,18 @@
 		const gone = home.adGone ? m.ongoing_ad_gone() : '';
 		if (home.status === 'applied') {
 			const date = day(home.changedAt);
-			return home.byQueue ? m.ongoing_registered({ date }) : m.ongoing_applied({ date });
+			return (home.byQueue ? m.ongoing_registered : m.ongoing_applied)({ date }) + byWhom(home);
 		}
 		if (home.status === 'viewing_booked' && home.viewingAt)
 			return `${seenText(home)} · ${m.ongoing_said_yes()}`;
 		if (home.status === 'saved')
-			return [facts(home), gone || (home.closes_at ? m.ongoing_closed() : '')]
+			return [
+				facts(home),
+				gone || (home.closes_at ? m.ongoing_closed() : ''),
+				data.other && home.changedBy === data.other.id
+					? m.ongoing_saved_by({ name: data.other.name })
+					: ''
+			]
 				.filter(Boolean)
 				.join(' · ');
 		return statusText(home.status, home.byQueue);
@@ -217,7 +307,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.nav_ongoing()} · {m.app_name()}</title>
+	<title>{picking ? m.ongoing_pick_title() : m.nav_ongoing()} · {m.app_name()}</title>
 </svelte:head>
 
 {#snippet photo(home: OngoingHome)}
@@ -235,29 +325,62 @@
 {#snippet rows(homes: OngoingHome[])}
 	<ul class="rows">
 		{#each homes as home (home.id)}
-			<li>
+			<li class:saved={home.status === 'saved'}>
 				<a class="row" href={resolve('/(app)/listings/[id]', { id: home.id })}>
 					{@render photo(home)}
 					<span class="words">
 						<span class="name">{listingName(home)}</span>
 						<span class="line">{rowText(home)}</span>
 					</span>
+					{#if home.status === 'saved' && home.score !== null}
+						<span class="score">
+							<span aria-hidden="true">{home.score}</span>
+							<span class="visually-hidden">{m.ongoing_score({ score: home.score })}</span>
+						</span>
+					{/if}
 				</a>
+				{#if home.status === 'saved'}
+					<form method="POST" action="?/status" use:enhance={applied(home)}>
+						<input type="hidden" name="id" value={home.id} />
+						<input type="hidden" name="status" value="applied" />
+						<button type="submit" class="link">
+							{home.byQueue ? m.status_next_registered() : m.status_next_applied()}<span
+								class="visually-hidden"
+							>
+								: {listingName(home)}
+							</span>
+						</button>
+					</form>
+				{/if}
 			</li>
 		{/each}
 	</ul>
 {/snippet}
 
-<h1>{m.nav_ongoing()}</h1>
+<div class="feed-header">
+	<h1 tabindex="-1" bind:this={title}>
+		{picking ? m.ongoing_pick_title() : m.nav_ongoing()}
+	</h1>
+	{#if picking}
+		<!-- On a phone the bar's arrow does this. -->
+		<button type="button" class="secondary pick-stop" onclick={stopPicking}>
+			{m.ongoing_pick_stop()}
+		</button>
+	{:else if all.length > 0}
+		<div class="tools">
+			<a class="button secondary" href="{resolve('/(app)')}?view=saved&layout=map">
+				{m.ongoing_map()}
+			</a>
+			<button type="button" class="secondary" bind:this={pickButton} onclick={startPicking}>
+				{m.ongoing_pick()}
+			</button>
+		</div>
+	{/if}
+</div>
+<p class="visually-hidden" role="status">{said}</p>
 
 {#if picking}
-	<section aria-labelledby="pick-title">
-		<div class="pick-head">
-			<h2 id="pick-title" class="group-title" tabindex="-1" bind:this={pickTitle}>
-				{m.ongoing_pick_title()}
-			</h2>
-			<button type="button" class="link" onclick={stopPicking}>{m.ongoing_pick_stop()}</button>
-		</div>
+	<section>
 		<p class="muted">{m.ongoing_pick_hint({ max: COMPARE_MAX })}</p>
 		<ul class="rows">
 			{#each all as home (home.id)}
@@ -268,7 +391,7 @@
 							type="checkbox"
 							checked={isPicked}
 							disabled={!isPicked && pickedHere.length >= PICK_MAX}
-							onchange={() => (picked = togglePicked(pickedHere, home.id))}
+							onchange={() => pick(home.id)}
 						/>
 						{@render photo(home)}
 						<span class="words">
@@ -302,9 +425,14 @@
 		</div>
 	{/if}
 {:else}
-	<ViewingSlip viewings={data.viewings} userId={data.userId} {timeZone} />
-	<QueueAskSlip listings={toRegister} userId={data.userId} />
-	{#if data.moving}<MoveSlip slip={data.moving} brief />{/if}
+	{#if openedHere && ongoing.todo.some(({ today }) => today)}
+		<p class="muted small opened-here">{m.ongoing_opened_today()}</p>
+	{/if}
+	<div class="slips">
+		<ViewingSlip viewings={data.viewings} userId={data.userId} {timeZone} />
+		<QueueAskSlip listings={toRegister} userId={data.userId} />
+		{#if data.moving}<MoveSlip slip={data.moving} brief />{/if}
+	</div>
 
 	{#if all.length === 0}
 		<section class="card empty">
@@ -313,79 +441,121 @@
 			<p><a class="button secondary" href={resolve('/(app)')}>{m.listing_back()}</a></p>
 		</section>
 	{:else}
-		{#if todo.length > 0 || nowOn.size === 0}
-			<section class="group" aria-labelledby="todo-title">
-				<h2 id="todo-title" class="group-title">{m.ongoing_todo()}</h2>
-				{#if todo.length === 0}
-					<p class="muted">{m.ongoing_nothing()}</p>
-				{:else}
-					<ul class="todo" data-sveltekit-preload-code="viewport">
-						{#each todo as step, i (step.home.id)}
-							{@const { href, label } = stepButton(step)}
-							{@const name = listingName(step.home)}
-							<li class="step" class:first={i === 0 && step.today}>
-								{@render photo(step.home)}
-								<div class="words">
-									<h3 class="name">
-										<a href={resolve('/(app)/listings/[id]', { id: step.home.id })}>{name}</a>
-									</h3>
-									<p class="line" class:pressing={pressing(step)}>{stepText(step)}</p>
-								</div>
-								<!-- One filled button at most: what is due today. -->
-								<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in stepButton() -->
-								<a class="button" class:secondary={!(i === 0 && step.today)} {href}>
-									{label}<span class="visually-hidden">: {name}</span>
+		<!-- On a wide screen what to do stands beside the rest. -->
+		<div class="ongoing-columns">
+			<div>
+				{#if todo.length > 0 || nowOn.size === 0}
+					<section class="group" aria-labelledby="todo-title">
+						<h2 id="todo-title" class="group-title">{m.ongoing_todo()}</h2>
+						{#if todo.length === 0}
+							<p class="muted">{m.ongoing_nothing()}</p>
+						{:else}
+							<ul class="todo" data-sveltekit-preload-code="viewport">
+								{#each todo as step, i (step.home.id)}
+									{@const { href, label } = stepButton(step)}
+									{@const name = listingName(step.home)}
+									<li class="step" class:first={i === 0 && step.today}>
+										{@render photo(step.home)}
+										<div class="words">
+											<h3 class="name">
+												<a href={resolve('/(app)/listings/[id]', { id: step.home.id })}>{name}</a>
+											</h3>
+											<p class="line" class:pressing={pressing(step)}>{stepText(step)}</p>
+										</div>
+										<!-- One filled button at most: what is due today. -->
+										<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in stepButton() -->
+										<a class="button" class:secondary={!(i === 0 && step.today)} {href}>
+											{label}<span class="visually-hidden">: {name}</span>
+										</a>
+										<!-- eslint-enable svelte/no-navigation-without-resolve -->
+									</li>
+								{/each}
+							</ul>
+						{/if}
+						{#if seen.length > 1}
+							<p class="compare-seen">
+								<a
+									class="tap"
+									href="{resolve('/(app)/compare')}?ids={seen.map(({ id }) => id).join(',')}"
+								>
+									{m.ongoing_compare_seen({ count: seen.length })}
 								</a>
-								<!-- eslint-enable svelte/no-navigation-without-resolve -->
-							</li>
-						{/each}
-					</ul>
+							</p>
+						{/if}
+					</section>
 				{/if}
-			</section>
-		{/if}
-
-		{#each [{ id: 'signed', title: m.ongoing_signed(), homes: ongoing.signed }, { id: 'waiting', title: m.ongoing_waiting(), homes: ongoing.waiting }, { id: 'saved', title: m.ongoing_saved(), homes: ongoing.saved }] as group (group.id)}
-			{#if group.homes.length > 0}
-				<section class="group" aria-labelledby="{group.id}-title">
-					<h2 id="{group.id}-title" class="group-title">
-						{group.title} <span class="view-count">{group.homes.length}</span>
-					</h2>
-					{@render rows(group.homes)}
-				</section>
-			{/if}
-		{/each}
-
-		<ul class="ways">
-			{#if seen.length > 1}
-				<li>
-					<a
-						class="tap"
-						href="{resolve('/(app)/compare')}?ids={seen.map(({ id }) => id).join(',')}"
-					>
-						{m.ongoing_compare_seen({ count: seen.length })}
-					</a>
-				</li>
-			{/if}
-			<li>
-				<button type="button" class="link tap" bind:this={pickButton} onclick={startPicking}>
-					{m.ongoing_pick()}
-				</button>
-			</li>
-			<li>
-				<a class="tap" href="{resolve('/(app)')}?view=saved&layout=map">{m.ongoing_map()}</a>
-			</li>
-			<li><a class="tap" href={resolve('/(app)/shortlists')}>{m.shortlist_title()}</a></li>
-		</ul>
-
-		{#if ongoing.ended.length > 0}
-			<details class="ended">
-				<summary>
-					{m.feed_group_closed()} <span class="view-count">{ongoing.ended.length}</span>
-				</summary>
-				{@render rows(ongoing.ended)}
-			</details>
-		{/if}
+			</div>
+			<div>
+				{#each [{ id: 'signed', title: m.ongoing_signed(), homes: ongoing.signed }, { id: 'waiting', title: m.ongoing_waiting(), homes: ongoing.waiting }, { id: 'saved', title: m.ongoing_saved(), homes: ongoing.saved }] as group (group.id)}
+					{#if group.homes.length > 0}
+						<section class="group" aria-labelledby="{group.id}-title">
+							<h2 id="{group.id}-title" class="group-title" tabindex="-1">
+								{group.title} <span class="view-count">{group.homes.length}</span>
+							</h2>
+							{@render rows(group.homes)}
+						</section>
+					{/if}
+				{/each}
+				{#if ongoing.ended.length > 0}
+					<details class="ended">
+						<summary>
+							{m.feed_group_closed()} <span class="view-count">{ongoing.ended.length}</span>
+						</summary>
+						{@render rows(ongoing.ended)}
+					</details>
+				{/if}
+				<p class="shared-lists">
+					<a class="tap" href={resolve('/(app)/shortlists')}>{m.shortlist_title()}</a>
+				</p>
+			</div>
+		</div>
 	{/if}
+{/if}
+
+{#if told}
+	{@const change = told}
+	<!-- It waits while it is pointed at or focused. The status line above reads it out. -->
+	<div
+		class="undo-slip"
+		role="group"
+		bind:offsetHeight={slipHeight}
+		onpointerenter={() => (held = true)}
+		onpointerleave={() => (held = false)}
+		onfocusin={() => (held = true)}
+		onfocusout={() => (held = false)}
+	>
+		<span class="undo-text">{toldText(change)}</span>
+		<form
+			method="POST"
+			action="?/undoStatus"
+			use:enhance={(input) => {
+				// Kept: the slip, and what it is about, is gone once it is pressed.
+				const undone = change;
+				return undoTold(undone, () => {
+					told = null;
+					held = false;
+					said = m.feed_status_undone({ name: undone.name });
+					void refocus(() => document.getElementById('saved-title') ?? title);
+				})(input);
+			}}
+		>
+			<button type="submit" class="link">{m.feed_undo()}</button>
+		</form>
+		<button
+			type="button"
+			class="link close"
+			aria-label={m.feed_notice_close()}
+			onclick={() => {
+				told = null;
+				held = false;
+				void refocus(() => title);
+			}}
+		>
+			<svg class="search-chip-x" viewBox="0 0 12 12" aria-hidden="true">
+				<path d="M3 3l6 6M9 3l-6 6" />
+			</svg>
+		</button>
+	</div>
 {/if}
 
 <style>
@@ -484,6 +654,16 @@
 		color: inherit;
 	}
 
+	/* A long title does not make its step taller than the others. */
+	.step .name,
+	.row .name {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+	}
+
 	.line {
 		margin: 0;
 		font-size: 0.95rem;
@@ -519,6 +699,32 @@
 
 	.row .name {
 		font-size: 1.05rem;
+	}
+
+	/* Beside the name, where Hitta's key tag has it on its stub. */
+	.score {
+		font-family: var(--font-carbon);
+		font-size: 1.35rem;
+		font-weight: 700;
+		color: var(--color-carbon);
+	}
+
+	.row:has(.score) {
+		grid-template-columns: 48px minmax(0, 1fr) auto;
+	}
+
+	.saved form {
+		margin: 0;
+		/* Under the words: past the photo and its gap. */
+		padding-left: calc(48px + 0.75rem);
+	}
+
+	.saved form button {
+		min-height: 2.75rem;
+	}
+
+	.saved .row {
+		padding-bottom: 0;
 	}
 
 	a.row::after {
@@ -561,30 +767,22 @@
 		cursor: default;
 	}
 
-	.pick-head {
+	h1:focus:not(:focus-visible) {
+		outline: none;
+	}
+
+	.tools {
 		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 1rem;
+		gap: 0.5rem;
 	}
 
-	.pick-head .group-title {
-		flex: 1;
+	.opened-here {
+		margin: 0 0 0.75rem;
 	}
 
-	.pick-head button {
-		min-height: 2.75rem;
-	}
-
-	.ways {
-		display: grid;
-		justify-items: start;
-		gap: 0.25rem;
-		margin-bottom: 1.25rem;
-	}
-
-	.ways li {
-		margin: 0;
+	.compare-seen,
+	.shared-lists {
+		margin: 0.5rem 0 0;
 		min-height: 2.75rem;
 		display: flex;
 		align-items: center;
@@ -603,11 +801,26 @@
 		.step .button {
 			grid-column: auto;
 		}
+	}
 
-		.ways {
-			display: flex;
-			flex-wrap: wrap;
-			gap: 0 1.5rem;
+	/* The phone's shell (PHONE_SHELL in src/lib/nav/top-bar.ts): the arrow leaves the picking. */
+	@media (max-width: 39.99rem),
+		(max-width: 63.99rem) and (max-height: 28rem) and (pointer: coarse) {
+		.pick-stop {
+			display: none;
+		}
+	}
+
+	@media (min-width: 64rem) {
+		.ongoing-columns {
+			display: grid;
+			grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+			gap: 0 2.5rem;
+			align-items: start;
+		}
+
+		.slips {
+			max-width: 44.5rem;
 		}
 	}
 </style>

@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Appen har nu tre flikar: Hitta för nya bostäder, På gång för dem ni har sparat eller sökt, och Vi för allt om er.
 
-På gång visar överst vad ni behöver göra, till exempel svara på ett erbjudande, förbereda en visning eller söka före sista dagen. Är något på dagens datum öppnas appen där, en gång om dagen. I Hitta finns bara bostäder som ni inte har sparat, sökt eller dolt. Era önskemål och sökområden når ni med Ändra högst upp i Hitta. Platser, köer, ekonomi och inställningar ligger under Vi, och gamla länkar fungerar som förut.
+På gång visar överst vad ni behöver göra, till exempel svara på ett erbjudande, förbereda en visning eller söka före sista dagen. Är något på dagens datum öppnas appen där, en gång om dagen. Sparade bostäder visar sina poäng, och i Hitta finns bara bostäder som ni inte har sparat, sökt eller dolt. Era önskemål och sökområden når ni med Ändra högst upp i Hitta. Platser, köer, ekonomi och inställningar ligger under Vi, och gamla länkar fungerar som förut.
 
 Spec: 7.3, 9. Page: /ongoing.
 

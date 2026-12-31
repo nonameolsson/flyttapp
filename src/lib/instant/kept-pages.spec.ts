@@ -141,6 +141,15 @@ describe('KeptPages', () => {
 		expect(await pages.outdated('/search')).toBe(true);
 	});
 
+	it('keeps what it has when a change never reached the server', async () => {
+		const { server, pages, open, visit } = setup();
+		await visit('/ongoing');
+		server.offline = true;
+		await expect(pages.fetch(`${ORIGIN}/?/status`, { method: 'POST' })).rejects.toThrow();
+		expect(pages.has('/ongoing')).toBe(true);
+		expect(await open('/ongoing')).toBe(body('one'));
+	});
+
 	it('drops everything on a change, and what was asked for before it', async () => {
 		const { pages, onchanged, visit } = setup();
 		await visit('/');

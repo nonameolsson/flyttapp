@@ -643,10 +643,6 @@
 				<span class="stub-score">{result.score}</span>
 			{/snippet}
 			{#snippet keys()}
-				<!-- How it is let (spec 7.2): in the stub, which has room, so no tag grows. -->
-				<span class="stub-label stub-letting">
-					{lettingTag(letting, listing.contract_type)}
-				</span>
 				{#if listing.status === 'signed'}
 					<!-- The household's own home: the tag carries its key -->
 					<svg class="stub-key" viewBox="0 0 30 12" aria-hidden="true">
@@ -700,6 +696,8 @@
 						{[
 							listing.area,
 							name === typeLabel[listing.type]() ? null : typeLabel[listing.type](),
+							// How it is let (spec 7.2).
+							lettingTag(letting, listing.contract_type),
 							result.distanceKm === null || hideDistance
 								? null
 								: result.distanceKm < 0.1
@@ -713,6 +711,8 @@
 						{/if}
 					</p>
 					<p class="coupon-meta">{dateLine}</p>
+				{:else}
+					<p class="coupon-meta">{lettingTag(letting, listing.contract_type)}</p>
 				{/if}
 				{#if listing.summary && !compact}
 					<!-- The AI summary, shortened (issue #55); the whole is on the listing's page. -->

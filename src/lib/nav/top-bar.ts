@@ -54,6 +54,8 @@ export type TopBarData = {
 	box?: boolean;
 	/** The tab the page belongs to: a home leads back to the one it was opened from. */
 	tab?: Tab | null;
+	/** Homes are being picked on På gång, as its address says. */
+	picking?: boolean;
 	/** Which of the feed's views is open, as in its address. */
 	view?: string | null;
 };
@@ -80,11 +82,21 @@ const us = (title: string): TopBar => ({ title, back: toUs() });
 const BARS: Record<string, (data: TopBarData) => TopBar> = {
 	'/(app)': ({ view }) =>
 		view === 'saved'
-			? { title: m.nav_ongoing(), back: toOngoing() }
+			? { title: m.ongoing_map_title(), back: toOngoing() }
 			: view === 'not-interested'
 				? { title: m.feed_hidden_title(), back: { ...toFind(), within: true } }
 				: { title: m.nav_find() },
-	'/(app)/ongoing': () => ({ title: m.nav_ongoing() }),
+	'/(app)/ongoing': ({ picking }) =>
+		picking
+			? {
+					title: m.ongoing_pick_title(),
+					back: {
+						href: resolve('/(app)/ongoing'),
+						label: m.ongoing_pick_stop(),
+						within: true
+					}
+				}
+			: { title: m.nav_ongoing() },
 	'/(app)/us': () => ({ title: m.nav_us() }),
 	'/(app)/notifications': () => ({ title: m.notifications_title(), back: toFind() }),
 	'/(app)/compare': ({ columns = [] }) => ({
@@ -209,7 +221,7 @@ export function pageName(
 ): string | null {
 	if (routeId === '/(app)') {
 		const { view } = filtersFromUrl(params);
-		if (view === 'saved') return m.nav_ongoing();
+		if (view === 'saved') return m.ongoing_map_title();
 		if (view === 'not_interested') return m.feed_hidden_title();
 		return m.nav_find();
 	}

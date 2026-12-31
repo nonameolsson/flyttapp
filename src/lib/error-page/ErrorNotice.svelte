@@ -56,7 +56,10 @@
 <div class="error-notice">
 	<p class="error-stamp">
 		<span class="stamp" class:status={shown.kind !== 'failed'}>{copy.stamp()}</span>
-		<span class="error-code">{m.error_code({ status: String(page.status) })}</span>
+		<!-- Without a connection there is no answer, and no code for it. -->
+		{#if shown.kind !== 'offline'}
+			<span class="error-code">{m.error_code({ status: String(page.status) })}</span>
+		{/if}
 	</p>
 	<svelte:element this={heading} class="error-title">{copy.title()}</svelte:element>
 	<p>{copy.body()}</p>

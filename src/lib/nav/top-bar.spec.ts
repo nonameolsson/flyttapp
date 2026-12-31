@@ -76,7 +76,7 @@ describe('pageName', () => {
 
 	it('names what an arrow leads back to', () => {
 		expect(name('/(app)')).toBe('Hitta');
-		expect(name('/(app)', 'view=saved')).toBe('På gång');
+		expect(name('/(app)', 'view=saved')).toBe('På gång på kartan');
 		expect(name('/(app)/listings/[id]')).toBe('Exempelgatan 12');
 		expect(name('/(app)/search/areas')).toBe('Sökområden');
 	});

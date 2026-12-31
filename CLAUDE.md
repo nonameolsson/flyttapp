@@ -138,8 +138,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `ingest_listings()` database function.
 - The tabs are Hitta (`/`: the feed of homes nobody has acted on), På gång
   (`/ongoing`: those the household has, `src/lib/listings/ongoing.ts` sorts them by what
-  they ask for, `src/lib/server/ongoing.ts` loads them and counts what is due today for
-  the tab's dot; also `compare/`, `shortlists/`) and Vi (`/us`: a list of the pages about
+  they ask for, `src/lib/server/ongoing.ts` loads them, scores the saved ones and counts what is due today for
+  the tab's dot; `status-actions.ts` beside it has the form actions it shares with the feed; also `compare/`, `shortlists/`) and Vi (`/us`: a list of the pages about
   the household and the app). `src/lib/nav/tabs.ts` says which tab and section menu a page
   belongs to, whatever its address (add a new page there); a home belongs to the tab it was opened from
   (`home-tab.svelte.ts`). Section menus use `#lib/sections/SectionLayout.svelte`, in each
@@ -602,7 +602,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   answer (no reception) keeps the page and what was typed.
 - `src/lib/shortlist.ts`: a list of homes shared by link (spec 7.3): the form
   and the wording of the public page `src/routes/homes/[token]/`. Picked in the
-  list on På gång with "Jämför eller dela", made and revoked on
+  list on På gång with "Välj" (only in the address, `?compare=`), made and revoked on
   `src/routes/(app)/shortlists/`. The page reads only `shared_shortlist()`: a
   field it should show is added there, never read from the tables. `previewHome()` repeats what that function picks (photo,
   ad) for the sender's preview: change both together. A link preview's fetch

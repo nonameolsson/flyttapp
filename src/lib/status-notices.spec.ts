@@ -134,7 +134,7 @@ describe('statusNotices', () => {
 
 	it('does not call a step back a save, an application or an offer', () => {
 		expect(titleOf(change('saved', from('applied')))).toBe('Sam ändrade tillbaka till Sparad');
-		expect(titleOf(change('applied', from('rejected')))).toBe('Sam ändrade tillbaka till Ansökt');
+		expect(titleOf(change('applied', from('rejected')))).toBe('Sam ändrade tillbaka till Sökt');
 		expect(titleOf(change('offered', from('signed')))).toBe('Sam ändrade tillbaka till Erbjuden');
 		expect(titleOf(change('new', from('rejected')))).toBe('Sam tog bort statusen Nekad');
 	});

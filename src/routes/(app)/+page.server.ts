@@ -2,9 +2,8 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { detectIncluded, incomeRatio } from '#lib/costs.ts';
 import { loadMoney } from '#lib/server/money.ts';
 import { upcomingViewings } from '#lib/server/viewing.ts';
-import { saveStatus } from '#lib/server/listing-changes.ts';
-import { tellOtherMember } from '#lib/server/status-notices.ts';
-import { currentStatus, parseStatusForm } from '#lib/listings/status.ts';
+import { statusActions } from '#lib/server/status-actions.ts';
+import { currentStatus } from '#lib/listings/status.ts';
 import { parseWeightsForm } from '#lib/preferences.ts';
 import { formText } from '#lib/form.ts';
 import { todayIn } from '#lib/queues.ts';
@@ -41,7 +40,8 @@ export const load: PageServerLoad = async ({ locals, parent, url, cookies, isDat
 			const { dueToday } = await parent();
 			if (dueToday > 0) {
 				cookies.set(OPENED_COOKIE, today, { path: '/', maxAge: 86_400 });
-				redirect(303, '/ongoing');
+				// The page says why it opened there.
+				redirect(303, '/ongoing?opened=today');
 			}
 		}
 	}
@@ -268,36 +268,8 @@ export const actions: Actions = {
 		return { weightsSaved: true };
 	},
 
-	// Quick actions on a coupon, so the feed doesn't need a trip to the listing.
-	// A viewing can carry its time here too, as on the listing page.
-	status: async ({ request, locals, url }) => {
-		const form = await request.formData();
-		const id = formText(form, 'id');
-		const { data: preferences } = await locals.supabase
-			.from('user_preferences')
-			.select('time_zone')
-			.eq('user_id', locals.user!.id)
-			.single();
-		const change = parseStatusForm(form, preferences?.time_zone ?? 'Europe/Stockholm');
-		if (!id || !change) return fail(400, { actionError: true });
-		const saved = await saveStatus(locals.supabase, id, change);
-		if (!saved) return fail(500, { actionError: true });
-		tellOtherMember(url.origin, id);
-		// The slip offers to undo exactly this change.
-		return { statusSaved: id, undo: { id: saved } };
-	},
-
-	/** Takes back the member's own latest status change (spec 7.3). */
-	undoStatus: async ({ request, locals }) => {
-		const { error: undoError } = await locals.supabase.rpc('undo_listing_status', {
-			p_id: formText(await request.formData(), 'id')
-		});
-		if (undoError) {
-			console.error('Undoing a status change failed', undoError.code, undoError.message);
-			return fail(409, { undoError: true });
-		}
-		return { statusUndone: true };
-	},
+	// Quick actions on a key tag, so the feed doesn't need a trip to the listing.
+	...statusActions,
 
 	hide: async ({ request, locals }) => {
 		const id = formText(await request.formData(), 'id');

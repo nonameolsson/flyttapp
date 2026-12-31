@@ -3,18 +3,12 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
+	import { themeLabel } from './labels.ts';
 	import { SHELL_COLORS, THEMES, type Theme } from './theme.ts';
 
 	let { current }: { current: Theme } = $props();
 
 	const save = new Autosave({ refresh: false });
-
-	const names: Record<Theme, () => string> = {
-		lamp: () => m.theme_lamp(),
-		door: () => m.theme_door(),
-		dusk: () => m.theme_dusk(),
-		navy: () => m.theme_navy()
-	};
 
 	/** Repaints at once; the cookie the save sets keeps it for the next visit. */
 	function show(theme: Theme) {
@@ -46,7 +40,7 @@
 						<span class="swatch-tag"></span>
 						<span class="swatch-action"></span>
 					</span>
-					<span class="theme-name">{names[theme]()}</span>
+					<span class="theme-name">{themeLabel[theme]()}</span>
 				</label>
 			{/each}
 		</div>
