@@ -13,7 +13,8 @@
 		height?: number;
 		/** The message gets a row of its own, as a warning. */
 		warning: boolean;
-		message: Snippet;
+		/** Left out when there is nothing to say. */
+		message?: Snippet;
 		/** The buttons. */
 		children: Snippet;
 	} = $props();
@@ -24,12 +25,17 @@
 	$effect(() => {
 		const page = document.documentElement;
 		page.style.scrollPaddingBottom = `calc(${height}px + 0.75rem)`;
-		return () => page.style.removeProperty('scroll-padding-bottom');
+		// What floats at the bottom, such as the slip about a failed save, stands on the bar.
+		page.style.setProperty('--dock', `calc(${height}px + 0.5rem)`);
+		return () => {
+			page.style.removeProperty('scroll-padding-bottom');
+			page.style.removeProperty('--dock');
+		};
 	});
 </script>
 
 <div class="done-bar" bind:offsetHeight={height}>
-	<p class="small" class:warning>{@render message()}</p>
+	{#if message}<p class="small" class:warning>{@render message()}</p>{/if}
 	{@render children()}
 </div>
 

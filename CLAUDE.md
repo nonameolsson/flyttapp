@@ -447,7 +447,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/lib/viewing.ts`: the page used during a viewing (issue #193, spec
   7.15), `src/routes/(app)/listings/[id]/viewing/`: the standard checks and their marks, the
   shared items (`viewing_check`), what the browser keeps until it is saved,
-  and when the page is offered. `viewing-sync.svelte.ts` beside the page is
+  and when the page is offered. The page has four steps (`VIEWING_STEPS`), all in the page with
+  one shown; go to something in a step with `show(step)` first. Its last step is the home's
+  `RatingCard.svelte`, whose form actions both pages take from `src/lib/server/rating-actions.ts`,
+  with `reload` in place of SvelteKit's own. `viewing-sync.svelte.ts` beside the page is
   the queue that sends one change at a time to `+server.ts` and tries again;
   it never reloads through SvelteKit, whose error page would replace the
   checklist without reception. `src/lib/viewing/ViewingSlip.svelte` is the

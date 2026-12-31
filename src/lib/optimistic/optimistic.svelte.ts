@@ -60,6 +60,11 @@ type SubmitOptions<T> = {
 	 * its form's fields, not one whose input goes back into the form.
 	 */
 	retry?: boolean;
+	/**
+	 * Gets the saved data onto the page and then calls `done`, for a page that
+	 * must not reload through SvelteKit (its error page would replace it).
+	 */
+	reload?: (done: () => void) => void;
 	/** Another handler that also follows the request, such as an Autosave's. */
 	with?: SubmitFunction;
 };
@@ -160,7 +165,7 @@ export class Optimistic<T> {
 					done();
 					await answer?.(outcome);
 					// Not awaited: nothing on the page waits for the reload.
-					void fresh(() => this.#drop(layer));
+					void (options.reload ?? fresh)(() => this.#drop(layer));
 					return;
 				}
 				// A later change to the same thing decides what the page shows and says.

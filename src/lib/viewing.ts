@@ -30,6 +30,13 @@ export const markLabel: Record<ViewingMark, () => string> = {
 	poor: () => m.viewing_mark_poor()
 };
 
+/** The viewing's steps, in order; the address says which one is open (`?step=`). */
+export const VIEWING_STEPS = ['look', 'ask', 'measure', 'rate'] as const;
+export type ViewingStep = (typeof VIEWING_STEPS)[number];
+
+export const isViewingStep = (value: unknown): value is ViewingStep =>
+	VIEWING_STEPS.includes(value as ViewingStep);
+
 /** The checklist every viewing starts with, by the key it is stored under. */
 export const CHECK_ITEMS = [
 	'water_pressure',

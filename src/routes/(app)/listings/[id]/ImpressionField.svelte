@@ -45,6 +45,8 @@
 		ratingUnsaved: boolean;
 		/** Goes on to the rating form. */
 		onshowrating: () => void;
+		/** For a page that must not reload through SvelteKit; see `Optimistic.submit()`. */
+		reload?: (done: () => void) => void;
 		/** The level of the result's heading: one below the card's. */
 		headingLevel: number;
 	};
@@ -58,6 +60,7 @@
 		onratings,
 		ratingUnsaved,
 		onshowrating,
+		reload,
 		headingLevel
 	}: Props = $props();
 
@@ -191,6 +194,7 @@
 		return noteChanges.submit({
 			// Its own key too, so a later note does not silence this one's failure.
 			key: [listingId, added.id],
+			reload,
 			change: () => (list) => added.apply(list),
 			onstart: () => {
 				text = '';

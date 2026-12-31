@@ -10,7 +10,6 @@ import {
 	currentStatus,
 	isDay,
 	isSameStatus,
-	parseNoteForm,
 	parseStatusForm,
 	queuePlaceUsed
 } from '#lib/listings/status.ts';
@@ -19,7 +18,8 @@ import { parseChoiceForm, parseSentForm, sentNote, shouldMarkApplied } from '#li
 import { presetOptions, RENEWED_LINK_DAYS } from '#lib/finance/finance.ts';
 import { parseDraftForm } from '#lib/listings/draft.ts';
 import { draftApplication } from '#lib/server/application-draft.ts';
-import { parseRatingForm, splitRatings } from '#lib/ratings.ts';
+import { splitRatings } from '#lib/ratings.ts';
+import { ratingActions } from '#lib/server/rating-actions.ts';
 import { WARM_HEADER } from '#lib/instant/kept-pages.ts';
 import { checkedForSigns, type AiSign } from '#lib/listings/ai-signs.ts';
 import { conditionIn } from '#lib/listings/condition.ts';
@@ -32,7 +32,6 @@ import { rentComparison } from '#lib/rent-comparison.ts';
 import { listingSigns } from '#lib/listings/warning-signs.ts';
 import { hasPersonnummer } from '#lib/finance/finance.ts';
 import { conditionFor } from '#lib/server/listing-condition.ts';
-import { readImpression } from '#lib/server/impression.ts';
 import { documentStates, readReply, replyAvailable } from '#lib/server/landlord-reply.ts';
 import { saveNote, saveStatus } from '#lib/server/listing-changes.ts';
 import { loadViewingRows, viewingFlags } from '#lib/server/viewing.ts';
@@ -412,31 +411,7 @@ export const actions: Actions = {
 		return { statusUndone: true };
 	},
 
-	note: async ({ request, locals, params, url }) => {
-		const form = await request.formData();
-		const body = parseNoteForm(form);
-		if (!body) return fail(400, { noteError: 'invalid' as const });
-
-		const writtenByApp = formText(form, 'source') === 'reply';
-		const noteId = await saveNote(locals.supabase, params.id, body, {
-			writtenByApp,
-			...(formText(form, 'source') === 'impression' && { writtenDuring: 'impression' as const })
-		});
-		if (!noteId) return fail(500, { noteError: 'failed' as const });
-		if (!writtenByApp) tellOtherMember(url.origin, params.id);
-		// Notes cannot be updated: a corrected one takes the old one's place.
-		// RLS allows deleting only your own.
-		const replaces = formText(form, 'replaces');
-		if (replaces) {
-			const { error: replaceError } = await locals.supabase
-				.from('listing_note')
-				.delete()
-				.eq('id', replaces)
-				.eq('listing_id', params.id);
-			if (replaceError) console.error('Replacing note failed', replaceError.code);
-		}
-		return { noteSaved: true, noteId };
-	},
+	...ratingActions,
 
 	/** A message the member sent the landlord: saved as a note, optionally marking the listing applied (spec 7.6). */
 	sent: async ({ request, locals, params, url }) => {
@@ -563,23 +538,6 @@ export const actions: Actions = {
 		};
 	},
 
-	/**
-	 * What a member said after a viewing, tidied into a note and suggested
-	 * values (issue #196). Nothing is saved here: the note goes through `note`
-	 * and the values through `rate`, once the member has looked at them.
-	 */
-	impression: async ({ request, locals }) => {
-		const text = formText(await request.formData(), 'impression');
-		if (!(await replyAvailable(locals.supabase)))
-			return fail(503, { impressionError: 'unavailable' as const });
-		const result = await readImpression(text);
-		if (!result.ok) {
-			const status = result.error === 'failed' || result.error === 'unavailable' ? 503 : 400;
-			return fail(status, { impressionError: result.error });
-		}
-		return { impression: result.impression };
-	},
-
 	/** A step of the check before signing, ticked or not, for the household (spec 7.3). */
 	signingCheck: async ({ request, locals, params }) => {
 		const tick = parseSigningForm(await request.formData());
@@ -636,35 +594,6 @@ export const actions: Actions = {
 			return fail(500, { positionError: true });
 		}
 		return { positionSaved: true };
-	},
-
-	/** The member's own rating after a viewing (spec 7.15), saved over any earlier one. */
-	rate: async ({ request, locals, params }) => {
-		const parsed = parseRatingForm(await request.formData());
-		if (!parsed.ok) return fail(400, { ratingError: parsed.reason });
-
-		const { error: saveError } = await locals.supabase
-			.from('listing_rating')
-			.upsert({ listing_id: params.id, ...parsed.rating }, { onConflict: 'listing_id,user_id' });
-		if (saveError) {
-			console.error('Saving rating failed', saveError.code, saveError.message);
-			return fail(500, { ratingError: 'invalid' as const });
-		}
-		return { ratingSaved: true };
-	},
-
-	deleteRating: async ({ locals, params }) => {
-		// RLS allows deleting only the member's own rating.
-		const { error: deleteError } = await locals.supabase
-			.from('listing_rating')
-			.delete()
-			.eq('listing_id', params.id)
-			.eq('user_id', locals.user!.id);
-		if (deleteError) {
-			console.error('Deleting rating failed', deleteError.code, deleteError.message);
-			return fail(500, { ratingError: 'invalid' as const });
-		}
-		return { ratingDeleted: true };
 	},
 
 	/** A member's own flag on a home, with their reason (spec 7.9), shared by the household. */

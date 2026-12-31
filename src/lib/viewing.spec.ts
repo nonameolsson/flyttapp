@@ -3,6 +3,7 @@ import {
 	CHECK_ITEMS,
 	dropKeptViewings,
 	hasArrived,
+	isViewingStep,
 	isViewingTime,
 	itemLabel,
 	keepViewing,
@@ -21,6 +22,14 @@ import {
 	type Pending,
 	type ViewingRow
 } from './viewing.ts';
+
+describe('isViewingStep', () => {
+	it('takes only a step the page has, so an odd address opens the first', () => {
+		expect(isViewingStep('measure')).toBe(true);
+		expect(isViewingStep('photos')).toBe(false);
+		expect(isViewingStep(null)).toBe(false);
+	});
+});
 
 const row = (over: Partial<ViewingRow>): ViewingRow => ({
 	kind: 'check',

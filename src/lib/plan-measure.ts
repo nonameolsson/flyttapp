@@ -51,6 +51,13 @@ export const okOf = { width_cm: 'width_ok', length_cm: 'length_ok' } as const;
 export const MEASURED_SIDES = ['width_cm', 'length_cm', 'height_cm', 'door_cm'] as const;
 export type MeasuredSide = (typeof MEASURED_SIDES)[number];
 
+/** How many lengths have been taken: a room can have two. */
+export const measuredCount = (measures: readonly Measure[]): number =>
+	measures.reduce(
+		(count, measure) => count + MEASURED_SIDES.filter((side) => measure[side] != null).length,
+		0
+	);
+
 export const SIDE_CM = { min: 30, max: 3000 };
 export const CEILING_CM = { min: 150, max: 600 };
 export const MAX_MEASURED_ROOM = 48;

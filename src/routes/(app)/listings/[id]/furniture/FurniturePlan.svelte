@@ -223,7 +223,7 @@
 		)
 	);
 	const measureUrl = $derived(
-		`${resolve('/(app)/listings/[id]/viewing', { id: data.listing.id })}${inDoubt ? '?answer' : ''}#viewing-measure`
+		`${resolve('/(app)/listings/[id]/viewing', { id: data.listing.id })}?step=measure${inDoubt ? '&answer' : ''}`
 	);
 	const wardrobes = $derived(reading?.wardrobes ?? []);
 	const windows = $derived(reading?.windows ?? null);

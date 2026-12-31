@@ -54,6 +54,8 @@
 		heading?: boolean;
 		/** A rating picked before and not saved is back in the form. */
 		onresume?: () => void;
+		/** For a page that must not reload through SvelteKit; see `Optimistic.submit()`. */
+		reload?: (done: () => void) => void;
 		error?: Problem | null;
 		saved?: boolean;
 		/** Whether AI can tidy what the member says into a note and values (issue #196). */
@@ -74,6 +76,7 @@
 		headingLevel = 3,
 		heading = true,
 		onresume,
+		reload,
 		error = null,
 		saved = false,
 		aiAvailable,
@@ -245,6 +248,7 @@
 		const text = m.rating_save_failed_for({ name });
 		return ratingChanges.submit({
 			key: id,
+			reload,
 			change: () => setRating(id, userId, parsed.rating),
 			onstart: () => {
 				problem = null;
@@ -277,6 +281,7 @@
 			() => m.rating_delete_confirm(),
 			ratingChanges.submit({
 				key: listingId,
+				reload,
 				change: () => removeRating,
 				onstart: () => {
 					problem = null;
@@ -381,6 +386,7 @@
 		{userId}
 		{aiAvailable}
 		bind:open={telling}
+		{reload}
 		filledIn={suggestions.length}
 		ratingUnsaved={showForm && hasDraft}
 		onratings={suggest}
