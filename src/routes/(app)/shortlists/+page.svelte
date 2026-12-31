@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { copyText } from '#lib/copy.ts';
 	import { linkState } from '#lib/finance/finance.ts';
 	import { formatShortDate } from '#lib/listings/labels.ts';
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
@@ -25,10 +26,12 @@
 	let canShare = $state(false);
 	onMount(() => (canShare = 'share' in navigator));
 
-	// The keyboard's place: the new list once it is made, and the form's heading
+	// The keyboard's place: the new list once it is made, the home's link when the
+	// member came from that home, and the form's heading
 	// after a home was taken out of it.
 	afterNavigate(({ from, type }) => {
-		if (data.created) document.getElementById(`list-title-${data.created}`)?.focus();
+		const at = data.created ?? data.homeLink;
+		if (at) document.getElementById(`list-title-${at}`)?.focus();
 		else if (type === 'link' && from?.url.searchParams.has('ids'))
 			document.getElementById('new-title')?.focus();
 	});
@@ -41,24 +44,29 @@
 	}
 
 	let copied = $state<string | null>(null);
+	/** The link that could not be copied, shown to be copied by hand. */
+	let uncopied = $state<string | null>(null);
 	async function copy(list: { id: string; url: string }) {
-		try {
-			await navigator.clipboard.writeText(list.url);
+		uncopied = null;
+		if (await copyText(list.url)) {
 			copied = list.id;
 			setTimeout(() => {
 				if (copied === list.id) copied = null;
 			}, 2500);
-		} catch {
-			// Clipboard refused: select the field so it can be copied by hand.
-			(document.getElementById(`url-${list.id}`) as HTMLInputElement | null)?.select();
+			return;
 		}
+		uncopied = list.id;
+		await tick();
+		(document.getElementById(`url-${list.id}`) as HTMLInputElement | null)?.select();
 	}
 
-	async function share(list: { name: string; url: string }) {
+	async function share(list: { id: string; name: string; url: string }) {
 		try {
 			await navigator.share({ title: list.name, url: list.url });
-		} catch {
-			// Closed without sharing.
+		} catch (cause) {
+			// Closed without sharing, or a menu already open: nothing went wrong.
+			const name = cause instanceof Error ? cause.name : '';
+			if (name !== 'AbortError' && name !== 'InvalidStateError') await copy(list);
 		}
 	}
 </script>
@@ -178,11 +186,6 @@
 			<button type="submit" disabled={pending}>{m.shortlist_create()}</button>
 		</form>
 	</section>
-{:else}
-	<p>
-		{m.shortlist_pick_first()}
-		<a href={resolve('/(app)/ongoing')}>{m.shortlist_pick_link()}</a>
-	</p>
 {/if}
 
 {#snippet again(list: (typeof data.lists)[number])}
@@ -195,8 +198,18 @@
 	{/if}
 {/snippet}
 
-<section class="card" aria-labelledby="lists-title">
-	<h2 id="lists-title">{m.shortlist_links()}</h2>
+{#if data.home && !data.homeLink}
+	<p>
+		{m.shortlist_home_no_link()}
+		<a class="tap" href={resolve('/(app)/listings/[id]', { id: data.home })}>
+			{m.shortlist_home_back()}
+		</a>
+	</p>
+{/if}
+
+<section aria-labelledby="lists-title">
+	<!-- The page's own title says it when nothing else stands above. -->
+	<h2 id="lists-title" class:visually-hidden={data.homes.length === 0}>{m.shortlist_links()}</h2>
 	{#if data.lists.length === 0}
 		<p class="muted">{m.shortlist_none()}</p>
 	{:else}
@@ -204,7 +217,8 @@
 			{#each data.lists as list (list.id)}
 				{@const state = linkState(list)}
 				{@const isNew = data.created === list.id}
-				<li class="share-link" class:ended={state !== 'active'} class:fresh={isNew}>
+				{@const cameFor = data.homeLink === list.id}
+				<li class="share-link" class:ended={state !== 'active'} class:fresh={isNew || cameFor}>
 					<div class="share-link-head">
 						<h3 class="share-link-title" id="list-title-{list.id}" tabindex="-1">{list.name}</h3>
 						<span class="stamp" class:good={state === 'active'}>
@@ -212,10 +226,11 @@
 								? m.summary_link_active()
 								: state === 'expired'
 									? m.summary_link_expired()
-									: m.summary_link_revoked()}
+									: m.shortlist_revoked()}
 						</span>
 					</div>
-					{#if list.names.length > 0}
+					<!-- One home's page is called by its address already. -->
+					{#if list.names.length > 0 && !list.whole_home}
 						<p class="share-link-meta">{list.names.join(', ')}</p>
 					{/if}
 					<p class="share-link-meta">
@@ -246,32 +261,28 @@
 							{canShare ? m.shortlist_created() : m.shortlist_created_copy()}
 						</p>
 					{/if}
-					{#if state === 'active'}
-						<div class="share-link-url">
-							<label class="visually-hidden" for="url-{list.id}">{m.shortlist_url()}</label>
-							<input id="url-{list.id}" class="url" value={list.url} readonly />
-							<button
-								type="button"
-								class="secondary"
-								aria-describedby="list-title-{list.id}"
-								onclick={() => copy(list)}
-							>
-								{copied === list.id ? m.summary_link_copied() : m.summary_link_copy()}
-							</button>
-						</div>
-					{/if}
 					<div class="share-link-actions">
 						{#if state === 'active'}
-							{#if canShare}
+							<div class="send">
+								{#if canShare}
+									<button
+										type="button"
+										class={isNew ? undefined : 'secondary'}
+										aria-describedby="list-title-{list.id}"
+										onclick={() => share(list)}
+									>
+										{m.shortlist_send()}
+									</button>
+								{/if}
 								<button
 									type="button"
-									class={isNew ? undefined : 'secondary'}
+									class="secondary"
 									aria-describedby="list-title-{list.id}"
-									onclick={() => share(list)}
+									onclick={() => copy(list)}
 								>
-									{m.shortlist_send()}
+									{copied === list.id ? m.summary_link_copied() : m.summary_link_copy()}
 								</button>
-							{/if}
+							</div>
 							<!-- eslint-disable svelte/no-navigation-without-resolve -- the full share URL -->
 							<a
 								href={list.url}
@@ -282,7 +293,7 @@
 								{m.summary_link_open()}
 							</a>
 							<!-- eslint-enable svelte/no-navigation-without-resolve -->
-							{@render again(list)}
+							{#if !list.whole_home}{@render again(list)}{/if}
 							<form
 								method="POST"
 								action="?/revoke"
@@ -291,11 +302,11 @@
 							>
 								<input type="hidden" name="id" value={list.id} />
 								<button type="submit" class="danger" aria-describedby="list-title-{list.id}">
-									{m.summary_link_revoke()}
+									{m.shortlist_revoke()}
 								</button>
 							</form>
 						{:else}
-							{@render again(list)}
+							{#if !list.whole_home}{@render again(list)}{/if}
 							<form method="POST" action="?/remove" class="inline" use:enhance={kept()}>
 								<input type="hidden" name="id" value={list.id} />
 								<button type="submit" class="link" aria-describedby="list-title-{list.id}">
@@ -304,6 +315,51 @@
 							</form>
 						{/if}
 					</div>
+					{#if state === 'active' && uncopied === list.id}
+						<label class="by-hand">
+							<span class="error small" role="alert">{m.share_copy_failed()}</span>
+							<input id="url-{list.id}" value={list.url} readonly />
+						</label>
+					{/if}
+					{#if state === 'active' && list.whole_home}
+						<details open={cameFor}>
+							<summary>{m.shortlist_greeting_edit()}</summary>
+							<form
+								method="POST"
+								action="?/greet"
+								use:enhance={kept({ reset: false, navigate: false })}
+							>
+								<input type="hidden" name="id" value={list.id} />
+								<label class="visually-hidden" for="greeting-{list.id}">
+									{m.shortlist_greeting_edit()}
+								</label>
+								<textarea
+									id="greeting-{list.id}"
+									name="greeting"
+									rows="3"
+									maxlength={SHORTLIST_LIMITS.greeting}
+									aria-describedby="greeting-hint-{list.id}"
+									defaultValue={list.greeting ?? ''}></textarea>
+								<p class="muted small" id="greeting-hint-{list.id}">
+									{m.shortlist_greeting_hint()}
+								</p>
+								<button type="submit" class="secondary">{m.shortlist_greeting_save()}</button>
+								<!-- Always there, so a screen reader hears what is put in it. -->
+								<p class="small success" role="status">
+									{form && 'greeted' in form && form.greeted === list.id
+										? form.empty
+											? m.shortlist_greeting_removed()
+											: m.shortlist_greeting_saved()
+										: ''}
+								</p>
+								{#if form && 'greetError' in form && form.greetError === list.id}
+									<p class="field-error" role="alert">
+										{form.tooLong ? m.shortlist_error_greeting() : m.error_generic()}
+									</p>
+								{/if}
+							</form>
+						</details>
+					{/if}
 					{#if form && 'listError' in form && form.listError === list.id}
 						<p class="error" role="alert">{m.error_generic()}</p>
 					{/if}
@@ -312,6 +368,13 @@
 		</ul>
 	{/if}
 </section>
+
+{#if data.homes.length === 0}
+	<p class="more">
+		{m.shortlist_pick_first()}
+		<a class="tap" href={resolve('/(app)/ongoing')}>{m.shortlist_pick_link()}</a>
+	</p>
+{/if}
 
 <style>
 	.picked {
@@ -357,6 +420,48 @@
 		display: inline-flex;
 		align-items: center;
 		min-height: 2.75rem;
+	}
+
+	.send {
+		display: flex;
+		flex: 1 1 100%;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+
+	.send button {
+		flex: 1 1 8rem;
+		max-width: 16rem;
+	}
+
+	.share-link-actions .inline button {
+		margin: 0;
+	}
+
+	.by-hand input {
+		width: 100%;
+	}
+
+	details summary {
+		display: flex;
+		align-items: center;
+		min-height: 2.75rem;
+	}
+
+	details textarea {
+		width: 100%;
+	}
+
+	details p {
+		margin: 0.25rem 0 0.6rem;
+	}
+
+	details [role='status']:empty {
+		display: none;
+	}
+
+	.more {
+		margin-top: 1.25rem;
 	}
 
 	/* Away from the everyday buttons. */

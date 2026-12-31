@@ -230,6 +230,24 @@ export type SharedShortlistHome = {
 	gone: boolean;
 	image: string | null;
 	url: string | null;
+	/** Only on the page of one home (share_home()). */
+	whole?: SharedWholeHome;
+};
+
+/** The rest of the ad, on the page of one home: these fields, never more. */
+export type SharedWholeHome = {
+	images: string[];
+	/** Null for a home entered or pasted by a member. */
+	description: string | null;
+	contract_type: ContractType;
+	available_to: string | null;
+	closes_at: string | null;
+	utilities_sek: number | null;
+	furnished: boolean | null;
+	balcony: boolean | null;
+	garden: boolean | null;
+	build_year: number | null;
+	renovation_year: number | null;
 };
 
 export type SharedShortlistPayload = {
@@ -2006,9 +2024,11 @@ export type Database = {
 					created_at: string;
 					expires_at: string;
 					revoked_at: string | null;
+					/** The page of one home, made by share_home(). */
+					whole_home: boolean;
 				};
 				Insert: never;
-				Update: { revoked_at: string };
+				Update: { revoked_at?: string; greeting?: string | null };
 				Relationships: [];
 			};
 			shortlist_listing: {
@@ -2303,6 +2323,11 @@ export type Database = {
 					p_language: Language;
 					p_listing_ids: string[];
 				};
+				Returns: string;
+			};
+			/** The token of the link to one home's page: the one that works, or a new one. */
+			share_home: {
+				Args: { p_listing_id: string; p_name: string; p_language: Language; p_days: number };
 				Returns: string;
 			};
 			create_model_link: {

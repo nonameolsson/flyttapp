@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import WholeHome from './WholeHome.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -17,7 +18,10 @@
 	{/if}
 </svelte:head>
 
-{#if data.doc}
+{#if data.doc?.homes[0]?.whole}
+	{@const doc = data.doc}
+	<WholeHome {doc} home={doc.homes[0]} whole={data.doc.homes[0].whole} />
+{:else if data.doc}
 	{@const doc = data.doc}
 	<main class="narrow" lang={doc.locale}>
 		<h1>{doc.name}</h1>

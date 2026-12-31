@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { SharedShortlistHome } from '#lib/supabase/database.types.ts';
 import {
 	buildShortlist,
+	homeLinkName,
 	isLinkPreview,
+	parseGreeting,
 	parseShortlistForm,
 	previewHome,
 	shortlistHome
@@ -41,6 +43,16 @@ describe('parseShortlistForm', () => {
 	});
 });
 
+describe('parseGreeting', () => {
+	it('is trimmed, may be empty and may not be too long', () => {
+		expect(parseGreeting(form({ greeting: ' Hej!\r\nVad tycker du? ' }))).toBe(
+			'Hej!\nVad tycker du?'
+		);
+		expect(parseGreeting(form({ greeting: ' ' }))).toBe('');
+		expect(parseGreeting(form({ greeting: 'a'.repeat(1001) }))).toBeNull();
+	});
+});
+
 const home: SharedShortlistHome = {
 	address: 'Provgatan 1',
 	area: 'Exempelstad',
@@ -69,6 +81,92 @@ describe('shortlistHome', () => {
 			'sv'
 		);
 		expect(bare).toMatchObject({ name: 'Lägenhet', place: 'Exempelstad', rent: null, facts: [] });
+	});
+});
+
+describe('the page of one home', () => {
+	const whole = {
+		images: ['https://example.com/a.jpg'],
+		description: 'A bright flat with a balcony in the middle of the town.',
+		contract_type: 'first_hand' as const,
+		available_to: null,
+		closes_at: '2027-01-10',
+		utilities_sek: null,
+		furnished: false,
+		balcony: true,
+		garden: null,
+		build_year: 1968,
+		renovation_year: null
+	};
+	const factsOn = (day: string) =>
+		shortlistHome({ ...home, whole }, 'sv', new Date(day)).whole?.facts.map((fact) => fact.label);
+
+	it('has the facts somebody has stated, in the link’s language', () => {
+		expect(factsOn('2027-01-10T20:00:00Z')).toEqual([
+			'Kontrakt',
+			'Ledig från',
+			'Sista ansökningsdag',
+			'Möblerad',
+			'Balkong eller uteplats',
+			'Byggår'
+		]);
+		expect(shortlistHome({ ...home, whole }, 'en').whole).toMatchObject({
+			factsTitle: 'Facts',
+			descriptionLang: 'en'
+		});
+	});
+
+	it('has each photo once, also when the ad lists it twice', () => {
+		const [a, b] = ['https://example.com/a.jpg', 'https://example.com/b.jpg'];
+		const shown = shortlistHome({ ...home, whole: { ...whole, images: [a, b, a] } }, 'sv');
+		expect(shown.whole?.images).toEqual([a, b]);
+	});
+
+	it('leaves out a last day that has passed in Sweden', () => {
+		expect(factsOn('2027-01-10T23:30:00Z')).not.toContain('Sista ansökningsdag');
+	});
+
+	const page = (change: Partial<SharedShortlistHome>, language: 'sv' | 'en' = 'sv') =>
+		buildShortlist({
+			name: 'Provgatan 1',
+			greeting: null,
+			language,
+			expires_at: '2027-01-10T12:00:00Z',
+			homes: [{ ...home, whole, ...change }]
+		});
+
+	it('previews the home in a chat, and says when it is gone', () => {
+		expect(page({}).summary.replace(/\u00a0/g, ' ')).toBe(
+			'Lägenhet, Exempelstad · 2,5 rum · 55 m² · 7 500 kr/mån'
+		);
+		expect(page({ gone: true }).summary).toMatch(/^Inte längre kvar · /);
+	});
+
+	it('asks nobody to apply for a home that is gone', () => {
+		const gone = page({ gone: true });
+		expect(gone.lead).toContain('borttagen');
+		expect(gone.homes[0].whole?.facts.map((fact) => fact.label)).not.toContain(
+			'Sista ansökningsdag'
+		);
+	});
+
+	it('says when the ad is in another language than the page', () => {
+		expect(page({}, 'sv').homes[0].whole?.descriptionNote).toContain('engelska');
+		expect(page({}, 'en').homes[0].whole?.descriptionNote).toBeNull();
+	});
+
+	it('gives the rent its currency', () => {
+		expect(shortlistHome(home, 'en').boxes[0].value).toBe('SEK 7,500');
+	});
+
+	it('is there only for a home shared on its own', () => {
+		expect(shortlistHome(home, 'sv').whole).toBeNull();
+	});
+
+	it('is called by the address, or the type of home', () => {
+		expect(homeLinkName({ address: ' Provgatan 1 ', type: 'house' }, 'sv')).toBe('Provgatan 1');
+		expect(homeLinkName({ address: null, type: 'house' }, 'en')).toBe('House');
+		expect(homeLinkName({ address: 'å'.repeat(200), type: 'house' }, 'sv')).toHaveLength(100);
 	});
 });
 
