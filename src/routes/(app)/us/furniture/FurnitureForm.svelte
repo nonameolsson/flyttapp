@@ -9,6 +9,7 @@
 		values = null,
 		errors = {},
 		submit,
+		unsaved = $bindable(false),
 		oncancel
 	}: {
 		piece?: Furniture | null;
@@ -23,6 +24,8 @@
 		} | null;
 		errors?: FurnitureErrors;
 		submit: SubmitFunction;
+		/** Something is typed that would be lost by closing the form. */
+		unsaved?: boolean;
 		/** Closes the form without saving. */
 		oncancel?: () => void;
 	} = $props();
@@ -60,6 +63,16 @@
 
 	// svelte-ignore state_referenced_locally
 	let count = $state(values?.count || '1');
+
+	$effect(() => {
+		unsaved =
+			name !== (piece?.name ?? '') ||
+			width !== (piece?.width_cm.toString() ?? '') ||
+			depth !== (piece?.depth_cm.toString() ?? '') ||
+			height !== (piece?.height_cm?.toString() ?? '') ||
+			inParts !== (piece?.in_parts ?? false) ||
+			(!piece && count !== '1');
+	});
 
 	function startFrom(event: Event & { currentTarget: HTMLSelectElement }) {
 		const common = COMMON[Number(event.currentTarget.value)];

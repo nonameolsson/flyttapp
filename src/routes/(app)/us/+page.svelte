@@ -81,6 +81,18 @@
 			title: m.us_group_counted(),
 			rows: [
 				{
+					href: resolve('/(app)/us/furniture'),
+					label: m.furniture_title(),
+					answer:
+						data.furniture === null
+							? ''
+							: data.furniture === 0
+								? m.us_furniture_none()
+								: data.furniture === 1
+									? m.us_furniture_one()
+									: m.us_furniture({ count: data.furniture })
+				},
+				{
 					href: resolve('/(app)/search/places'),
 					label: m.search_nav_places(),
 					answer:

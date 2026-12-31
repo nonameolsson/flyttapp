@@ -11,24 +11,35 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals }) => {
 	const supabase = locals.supabase;
 	const me = locals.user!.id;
-	const [members, waiting, finances, checks, places, queues, preferences] = await Promise.all([
-		supabase.from('profile').select('id, display_name, email').order('created_at'),
-		supabase.rpc('household_waiting_members'),
-		// Only what the checklist makes of it leaves the server: never the amounts.
-		supabase.from('finance_profile').select('*'),
-		supabase.from('application_check').select('*'),
-		supabase.from('place').select('id').eq('is_default', false),
-		supabase
-			.from('housing_queue')
-			.select('id, joined_on, renew_every_months, last_renewed_on')
-			.eq('user_id', me),
-		supabase
-			.from('user_preferences')
-			.select('time_zone, alerts_paused, digest_mode')
-			.eq('user_id', me)
-			.single()
-	]);
-	for (const { error } of [members, waiting, finances, checks, places, queues, preferences])
+	const [members, waiting, finances, checks, furniture, places, queues, preferences] =
+		await Promise.all([
+			supabase.from('profile').select('id, display_name, email').order('created_at'),
+			supabase.rpc('household_waiting_members'),
+			// Only what the checklist makes of it leaves the server: never the amounts.
+			supabase.from('finance_profile').select('*'),
+			supabase.from('application_check').select('*'),
+			supabase.from('furniture').select('id'),
+			supabase.from('place').select('id').eq('is_default', false),
+			supabase
+				.from('housing_queue')
+				.select('id, joined_on, renew_every_months, last_renewed_on')
+				.eq('user_id', me),
+			supabase
+				.from('user_preferences')
+				.select('time_zone, alerts_paused, digest_mode')
+				.eq('user_id', me)
+				.single()
+		]);
+	for (const { error } of [
+		members,
+		waiting,
+		finances,
+		checks,
+		furniture,
+		places,
+		queues,
+		preferences
+	])
 		if (error) console.error('Loading a part of Vi failed', error.code, error.message);
 
 	const today = todayIn(preferences.data?.time_zone ?? 'Europe/Stockholm');
@@ -49,6 +60,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		members: (members.data ?? []).map((p) => p.display_name || p.email),
 		waiting: (waiting.data ?? []).length,
 		readiness: readiness && { done: readiness.done, total: readiness.total },
+		furniture: furniture.data?.length ?? null,
 		places: places.data?.length ?? null,
 		queues: queues.data?.length ?? null,
 		renewal: renewals.sort((a, b) => a.on.localeCompare(b.on))[0] ?? null,

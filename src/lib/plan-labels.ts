@@ -36,20 +36,29 @@ export function around({ x1, y1, x2, y2 }: Patch, w: number, h: number): Spot[] 
 	];
 }
 
-/** In a room: at its foot, its top, its middle, and then its corners. */
-export function inside({ x1, y1, x2, y2 }: Patch, w: number, h: number): Spot[] {
+/**
+ * In a room: at its foot, its top and then its corners. Never over its middle, where drawings
+ * print the room's name, about `name` wide.
+ */
+export function inside({ x1, y1, x2, y2 }: Patch, w: number, h: number, name = 0): Spot[] {
 	if (x2 - x1 < w + 2 * GAP || y2 - y1 < h + 2 * GAP) return [];
 	const [left, x, right] = [x1 + GAP, (x1 + x2 - w) / 2, x2 - GAP - w];
-	const [top, y, foot] = [y1 + GAP, (y1 + y2 - h) / 2, y2 - GAP - h];
+	const [top, foot] = [y1 + GAP, y2 - GAP - h];
+	const [middleX, middleY] = [(x1 + x2) / 2, (y1 + y2) / 2];
+	const printed = {
+		x1: middleX - name / 2,
+		x2: middleX + name / 2,
+		y1: middleY - h / 2,
+		y2: middleY + h / 2
+	};
 	return [
 		{ x, y: foot },
 		{ x, y: top },
-		{ x, y },
 		{ x: left, y: foot },
 		{ x: right, y: foot },
 		{ x: left, y: top },
 		{ x: right, y: top }
-	];
+	].filter(({ x, y }) => !meets(printed, { x1: x, y1: y, x2: x + w, y2: y + h }));
 }
 
 /** Each label in the first of its places that is free; one that has none is left out. */
