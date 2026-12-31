@@ -21,6 +21,7 @@
 	} from 'three';
 	import type { Furniture, Place, Room } from '#lib/furniture.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { FloorKind, Kitchen, Look, Unit, WallKind } from '#lib/plan-materials.ts';
 	import {
 		clearOf,
@@ -64,7 +65,8 @@
 		view = $bindable(),
 		unsupported = $bindable(),
 		onturn,
-		ondrawing
+		ondrawing,
+		locale = getLocale()
 	}: {
 		rooms: Room[];
 		home: HomeModel | null;
@@ -85,10 +87,12 @@
 		view: HomeView;
 		/** This browser cannot show 3D. */
 		unsupported: boolean;
-		/** Turns a piece so many degrees. */
-		onturn: (id: string, by: number) => void;
-		/** Back to the drawing. */
-		ondrawing: () => void;
+		/** Turns a piece so many degrees; left out where nothing can be changed (a shared link). */
+		onturn?: (id: string, by: number) => void;
+		/** Back to the drawing; left out where there is none. */
+		ondrawing?: () => void;
+		/** A shared link has a language of its own. */
+		locale?: ReturnType<typeof getLocale>;
 	} = $props();
 
 	/** Walls seen from above are cut low, so that they do not hide the rooms. */
@@ -866,7 +870,14 @@
 	}
 	function press(event: KeyboardEvent) {
 		if (event.key === 'Escape') selected = null;
-		if (event.key.toLowerCase() !== 'r' || event.metaKey || event.ctrlKey || event.altKey) return;
+		if (
+			!onturn ||
+			event.key.toLowerCase() !== 'r' ||
+			event.metaKey ||
+			event.ctrlKey ||
+			event.altKey
+		)
+			return;
 		const id = (event.target as HTMLElement).dataset.piece ?? selected;
 		if (!id) return;
 		selected = id;
@@ -960,10 +971,13 @@
 </script>
 
 {#if unsupported}
-	<div class="failed">
-		<p role="status">{m.fit_3d_unsupported()}</p>
-		<button type="button" class="secondary" onclick={ondrawing}>{m.fit_3d_to_drawing()}</button>
-	</div>
+	<!-- Without a drawing to go back to, the page itself says so. -->
+	{#if ondrawing}<div class="failed">
+			<p role="status">{m.fit_3d_unsupported({}, { locale })}</p>
+			<button type="button" class="secondary" onclick={ondrawing}>
+				{m.fit_3d_to_drawing({}, { locale })}
+			</button>
+		</div>{/if}
 {:else}
 	<div class="picture">
 		<!-- The buttons on the picture do the same as a drag. -->
@@ -978,7 +992,7 @@
 			onkeydown={press}
 		>
 			<canvas bind:this={canvas}>
-				{m.fit_3d_label()}
+				{(ondrawing ? m.fit_3d_label : m.model_label)({}, { locale })}
 			</canvas>
 			{#each pieces as { piece } (piece.id)}
 				{@const at = marks.pieces[piece.id]}
@@ -994,13 +1008,12 @@
 					style:z-index={selected === piece.id
 						? 200
 						: Math.max(1, 100 - Math.round((at?.near ?? 0) * 3))}
-					aria-label={m.fit_piece_label({
-						name: piece.name,
-						width: piece.width_cm,
-						depth: piece.depth_cm
-					})}
+					aria-label={m.fit_piece_label(
+						{ name: piece.name, width: piece.width_cm, depth: piece.depth_cm },
+						{ locale }
+					)}
 					aria-pressed={selected === piece.id}
-					aria-describedby="fit-keys"
+					aria-describedby={onturn && 'fit-keys'}
 				>
 					<span>{piece.name}</span>
 				</button>
@@ -1017,14 +1030,18 @@
 					data-name={key}
 					style:left="{at?.left ?? 50}%"
 					style:top="{at?.top ?? 50}%"
-					aria-label={m.fit_3d_enter({ room: rooms[to]?.name ?? name })}
+					aria-label={m.fit_3d_enter({ room: rooms[to]?.name ?? name }, { locale })}
 				>
 					<span>{name}</span>
 				</button>
 			{/each}
-			<p class="lost" class:shown={lost} role="status">{lost ? m.fit_3d_lost() : ''}</p>
+			<p class="lost" class:shown={lost} role="status">
+				{lost ? (ondrawing ? m.fit_3d_lost : m.model_lost)({}, { locale }) : ''}
+			</p>
 		</div>
-		<p class="rough" bind:this={rough}>{busy ? m.fit_look_coming() : m.fit_3d_rough()}</p>
+		<p class="rough" bind:this={rough}>
+			{busy ? m.fit_look_coming({}, { locale }) : m.fit_3d_rough({}, { locale })}
+		</p>
 		{#if sunlight}
 			<svg
 				class="north"
@@ -1033,7 +1050,7 @@
 				style:bottom={isTight ? `calc(0.5rem + ${waysHigh + 8}px)` : null}
 				viewBox="-20 -20 40 40"
 				role="img"
-				aria-label={m.sun_north_compass()}
+				aria-label={m.sun_north_compass({}, { locale })}
 			>
 				<circle r="18" />
 				<g style:transform="rotate({sunlight.north - (view.heading * 180) / Math.PI}deg)">
@@ -1044,18 +1061,18 @@
 		{/if}
 		{#if view.where !== null}
 			<button type="button" class="secondary up" bind:this={upButton} onclick={() => step(null)}>
-				{m.fit_3d_above()}
+				{m.fit_3d_above({}, { locale })}
 			</button>
 		{/if}
 		<div
 			class="ways"
 			class:low={isLow}
 			role="group"
-			aria-label={m.fit_3d_view()}
+			aria-label={m.fit_3d_view({}, { locale })}
 			bind:clientHeight={waysHigh}
 			bind:clientWidth={waysWide}
 		>
-			{#each [{ way: -1, label: m.fit_3d_left() }, { way: 1, label: m.fit_3d_right() }] as const as { way, label } (way)}
+			{#each [{ way: -1, label: m.fit_3d_left({}, { locale }) }, { way: 1, label: m.fit_3d_right({}, { locale }) }] as const as { way, label } (way)}
 				<button type="button" class="secondary way" aria-label={label} onclick={() => turnTo(way)}>
 					<svg viewBox="0 0 24 24" aria-hidden="true" class:mirrored={way > 0}>
 						<path d="M5 5v5h5M5.5 10a7.5 7.5 0 1 1-1 5" />
@@ -1066,7 +1083,7 @@
 				<button
 					type="button"
 					class="secondary way"
-					aria-label={m.fit_3d_closer()}
+					aria-label={m.fit_3d_closer({}, { locale })}
 					aria-disabled={view.zoom <= ZOOM.min || undefined}
 					onclick={() => {
 						zoomTo(view.zoom / ZOOM.step);
@@ -1078,7 +1095,7 @@
 				<button
 					type="button"
 					class="secondary way"
-					aria-label={m.fit_3d_further()}
+					aria-label={m.fit_3d_further({}, { locale })}
 					aria-disabled={view.zoom >= ZOOM.max || undefined}
 					onclick={() => zoomTo(view.zoom * ZOOM.step)}
 				>
