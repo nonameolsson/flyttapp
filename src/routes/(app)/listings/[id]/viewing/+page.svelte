@@ -152,21 +152,29 @@
 	let ratings = $derived(ratingChanges.over(data.listing.id, latestRatings ?? data.ratings));
 	/** Saves whose result is not on the page yet. */
 	let ratingSaves: (() => void)[] = [];
+	/** The questions are numbered: with poor reception an old answer can come after a newer one. */
+	let ratingsAsked = 0;
+	let ratingsShown = 0;
 	async function readRatings() {
-		const settled = ratingSaves.length;
+		const number = ++ratingsAsked;
+		const settled = ratingSaves;
 		try {
 			const response = await fetch(`${location.pathname}?ratings`, {
 				headers: { accept: 'application/json' }
 			});
 			if (!response.ok) return;
-			latestRatings = (await response.json()) as ListingRatings;
-			for (const done of ratingSaves.splice(0, settled)) done();
+			const read = (await response.json()) as ListingRatings;
+			if (number < ratingsShown) return;
+			ratingsShown = number;
+			latestRatings = read;
+			ratingSaves = ratingSaves.filter((done) => !settled.includes(done));
+			for (const done of settled) done();
 		} catch {
 			// No reception: the next round asks again.
 		}
 	}
 	const ratingSaved = (done: () => void) => {
-		ratingSaves.push(done);
+		ratingSaves = [...ratingSaves, done];
 		void readRatings();
 	};
 	const RATINGS_MS = 5000;
@@ -179,6 +187,8 @@
 		return () => clearInterval(round);
 	});
 	let telling = $state(false);
+	/** Everything else here saves by itself; a rating that is only picked must be said. */
+	let ratingDrafted = $state(false);
 
 	/** What a step's button says about it. */
 	let stepState = $derived.by<Record<ViewingStep, string>>(() => {
@@ -197,11 +207,13 @@
 					: measured === 1
 						? m.viewing_step_measured_one()
 						: m.viewing_step_measured({ count: measured }),
-			rate: ratings.mine
-				? ratings.mine.overall === null
-					? m.viewing_step_rated()
-					: m.viewing_step_count({ done: ratings.mine.overall, total: 5 })
-				: m.viewing_step_after()
+			rate: ratingDrafted
+				? m.viewing_step_unsaved()
+				: !ratings.mine
+					? m.viewing_step_after()
+					: ratings.mine.overall === null
+						? m.viewing_step_rated()
+						: m.viewing_step_count({ done: ratings.mine.overall, total: 5 })
 		};
 	});
 
@@ -243,10 +255,11 @@
 	let noteProblem = $state<string | null>(null);
 
 	let photoProblem = $state<string | null>(null);
-	let leaveBlocked = $state<'offline' | 'refused' | null>(null);
+	let leaveBlocked = $state<'offline' | 'refused' | 'rating' | null>(null);
 	// The message is about the last try to leave: it goes with the next thing done.
 	$effect(() => {
 		void sync.edits;
+		void ratingDrafted;
 		leaveBlocked = null;
 		photoProblem = null;
 	});
@@ -275,11 +288,13 @@
 	});
 	let noteOpen = $state(false);
 	let hasDraft = $derived(sync.pending.draft.trim() !== '' && !noteOpen);
+	/** Said on the other steps; on its own step the form and its button are in sight. */
+	let ratingWaits = $derived(ratingDrafted && step !== 'rate');
 	let trouble = $derived(leaveBlocked ?? (waiting ? 'waiting' : null));
 
 	/** The bar is only its buttons until something needs a look or is on its way. */
 	let barSays = $derived(
-		Boolean(trouble || photoProblem || hasProblem || hasDraft || asked.length > 0) ||
+		Boolean(trouble || photoProblem || hasProblem || hasDraft || ratingWaits || asked.length > 0) ||
 			photos.count > 0
 	);
 
@@ -294,6 +309,7 @@
 		untrack(() => {
 			if (now === 'offline') announced = m.viewing_offline_leave();
 			else if (now === 'refused') announced = m.viewing_leave_refused();
+			else if (now === 'rating') announced = m.viewing_leave_rating();
 			else if (now === 'waiting') announced = waiting ?? '';
 			else if (lastTrouble) announced = unsaved === 0 ? m.viewing_all_saved() : '';
 			lastTrouble = now;
@@ -530,6 +546,14 @@
 		first?.focus({ preventScroll: true });
 	}
 
+	/** To the button that saves the rating. */
+	function toRating() {
+		show('rate');
+		const save = page?.querySelector<HTMLElement>('.rating-form button[type="submit"]');
+		save?.scrollIntoView({ block: 'center', behavior: 'instant' });
+		save?.focus({ preventScroll: true });
+	}
+
 	/** Short enough for the space every row keeps for it, so nothing moves when it appears. */
 	function stamp(by: string | null, at: string): string {
 		const day = (value: string | number) =>
@@ -566,11 +590,17 @@
 			return;
 		}
 		// What cannot be saved is lost with the page: say so once, at the field.
-		if (leaveBlocked !== 'refused' && refused()) {
+		if (leaveBlocked === 'refused' || leaveBlocked === 'rating') return;
+		if (refused()) {
 			navigation.cancel();
 			leaveBlocked = 'refused';
 			if (hasProblem) toProblem();
 			else openNote();
+		} else if (ratingDrafted) {
+			// It stays on this phone, but the other member would wait for it.
+			navigation.cancel();
+			toRating();
+			leaveBlocked = 'rating';
 		}
 	});
 
@@ -589,7 +619,8 @@
 		saveNote();
 		const removing = removedPhoto !== null;
 		removal.settle();
-		if (!navigator.onLine || refused() || (unsaved === 0 && !removing)) return;
+		const asks = refused() || (ratingDrafted && leaveBlocked !== 'rating');
+		if (!navigator.onLine || asks || (unsaved === 0 && !removing)) return;
 		event.preventDefault();
 		leaving = true;
 		await Promise.race([
@@ -749,35 +780,7 @@
 						<li>
 							{#if check}
 								<div class="check">
-									<div class="what">
-										<div class="name">{@render label(item)}</div>
-										<div class="controls">
-											{#if item.own}{@render removeButton(item)}{/if}
-											<!-- Once it is marked. The room is kept from the start, so that a tap
-											     never moves the next row from under the thumb. -->
-											{#if !open}
-												<button
-													type="button"
-													class="link"
-													class:later={!item.done}
-													aria-label={m.viewing_note_for({ item: item.text })}
-													onclick={(event) => openAnswer(item, event.currentTarget.closest('li'))}
-												>
-													{m.viewing_write()}
-												</button>
-											{/if}
-											<button
-												type="button"
-												class="link"
-												class:later={!item.done}
-												aria-label={m.viewing_photo_for({ item: item.text })}
-												aria-disabled={room <= 0}
-												onclick={() => takePhoto(item.item)}
-											>
-												{m.viewing_photo_short()}
-											</button>
-										</div>
-									</div>
+									<div class="name">{@render label(item)}</div>
 									<div class="how">
 										<div class="marks" role="group" aria-label={item.text}>
 											{#each VIEWING_MARKS as mark (mark)}
@@ -793,6 +796,33 @@
 											{/each}
 										</div>
 										{@render status(item)}
+									</div>
+									<!-- After the marks, which bring them out: that is the order they are used and
+									     read in. The room is kept from the start, so that a tap never moves the
+									     next row from under the thumb. -->
+									<div class="controls">
+										{#if item.own}{@render removeButton(item)}{/if}
+										{#if !open}
+											<button
+												type="button"
+												class="link"
+												class:later={!item.done}
+												aria-label={m.viewing_note_for({ item: item.text })}
+												onclick={(event) => openAnswer(item, event.currentTarget.closest('li'))}
+											>
+												{m.viewing_write()}
+											</button>
+										{/if}
+										<button
+											type="button"
+											class="link"
+											class:later={!item.done}
+											aria-label={m.viewing_photo_for({ item: item.text })}
+											aria-disabled={room <= 0}
+											onclick={() => takePhoto(item.item)}
+										>
+											{m.viewing_photo_short()}
+										</button>
 									</div>
 								</div>
 							{:else}
@@ -943,6 +973,7 @@
 				aiAvailable={data.aiAvailable}
 				reload={ratingSaved}
 				bind:telling
+				bind:drafted={ratingDrafted}
 			/>
 		</div>
 	</section>
@@ -950,7 +981,7 @@
 	{#if step !== 'rate'}
 		<p class="shared small muted">
 			{#if other}{m.viewing_shared_with({ name: other })}{/if}
-			{unsaved > 0 ? m.viewing_saving() : m.viewing_all_saved_line()}
+			{#if unsaved > 0}{m.viewing_saving()}{:else if !ratingDrafted}{m.viewing_all_saved_line()}{/if}
 		</p>
 	{/if}
 
@@ -986,7 +1017,11 @@
 	<p class="visually-hidden" role="status">{announced}</p>
 	{#snippet says()}
 		{#if leaveBlocked}
-			{leaveBlocked === 'offline' ? m.viewing_offline_leave() : m.viewing_leave_refused()}
+			{leaveBlocked === 'offline'
+				? m.viewing_offline_leave()
+				: leaveBlocked === 'rating'
+					? m.viewing_leave_rating()
+					: m.viewing_leave_refused()}
 		{:else if photoProblem}
 			{photoProblem}
 		{:else if hasProblem}
@@ -1000,6 +1035,9 @@
 		{:else if hasDraft}
 			{m.viewing_note_open()}
 			<button type="button" class="link tap" onclick={openNote}>{m.viewing_show_it()}</button>
+		{:else if ratingWaits}
+			{m.viewing_rating_open()}
+			<button type="button" class="link tap" onclick={toRating}>{m.viewing_show_it()}</button>
 		{:else if asked.length > 0}
 			{asked.length === 1
 				? m.measure_waiting_one({ room: asked[0].split('\n')[1] })
@@ -1009,7 +1047,7 @@
 			</button>
 		{/if}
 	{/snippet}
-	<SaveBar bind:height={barHeight} warning={!!barSays} message={barSays ? says : undefined}>
+	<SaveBar bind:height={barHeight} always warning={!!barSays} message={barSays ? says : undefined}>
 		<!-- Photos and checks take turns: the camera is wherever the member is. -->
 		<button
 			type="button"
@@ -1252,17 +1290,22 @@
 		font-weight: 700;
 	}
 
-	/* The check on the left, how it was on the right; enlarged text puts one under the other. */
-	.check {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: space-between;
-		gap: 0 0.75rem;
+	li {
+		container-type: inline-size;
 	}
 
-	.what {
-		flex: 1 1 8rem;
-		min-width: 0;
+	/* The check on the left, how it was on the right, and under the check what can be added. */
+	.check {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		column-gap: 0.75rem;
+	}
+
+	/* A narrow phone or enlarged text puts one under the other. */
+	@container (max-width: 18.5em) {
+		.check {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 
 	.name {
@@ -1273,9 +1316,11 @@
 		line-height: 1.25;
 	}
 
-	.how {
-		flex: 0 0 auto;
-		max-width: 100%;
+	@container (min-width: 18.51em) {
+		.how {
+			grid-column: 2;
+			grid-row: 1 / span 2;
+		}
 	}
 
 	.how .state {
@@ -1351,9 +1396,10 @@
 		justify-content: flex-start;
 	}
 
-	.controls .link,
-	.remove {
+	.controls .link {
+		min-width: 2.75rem;
 		min-height: 2.75rem;
+		text-align: left;
 	}
 
 	/* One tap says how it was. Never coloured by value, like the score. */
@@ -1516,8 +1562,11 @@
 		display: inline-block;
 	}
 
+	/* The space beside the words gives way as the text grows, so that the camera and the note
+	   keep to one line and the bar leaves room for the rows. */
 	.bar-button {
 		flex: 1 1 auto;
+		padding-inline: clamp(8px, calc(45.6px - 1.75rem), 1.1rem);
 	}
 
 	.on {
@@ -1561,13 +1610,15 @@
 	}
 
 	.note-head button {
+		min-width: 2.75rem;
 		min-height: 2.75rem;
+		text-align: right;
 	}
 
 	/* The narrowest phones: the bar on one line. */
 	@media (max-width: 22.5em) {
 		.bar-button {
-			padding-inline: 0.5rem;
+			padding-inline: 8px;
 			letter-spacing: 0.02em;
 		}
 	}

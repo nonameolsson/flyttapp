@@ -62,6 +62,8 @@
 		aiAvailable: boolean;
 		/** Whether "Tell us how it was" is unfolded. */
 		telling: boolean;
+		/** Whether something is picked or written that is not saved, for the page to say. */
+		drafted?: boolean;
 	};
 
 	type Problem = 'empty' | 'invalid' | 'personnummer';
@@ -80,7 +82,8 @@
 		error = null,
 		saved = false,
 		aiAvailable,
-		telling = $bindable()
+		telling = $bindable(),
+		drafted = $bindable(false)
 	}: Props = $props();
 
 	let mine = $derived(ratings.mine);
@@ -114,6 +117,9 @@
 	let restoredPicks = $state(false);
 	let detailsOpen = $derived(restoredPicks || others.some((aspect) => initial[aspect] !== null));
 	let hasDraft = $derived(Object.keys(picks).length > 0 || comment !== null);
+	$effect(() => {
+		drafted = showForm && hasDraft;
+	});
 	/** Removed just now, until it is brought back or something else is filled in. */
 	let removed = $state.raw<{ what: 'suggestions' | 'changes'; draft: RatingDraft } | null>(null);
 	let removedLine = $state<HTMLElement>();

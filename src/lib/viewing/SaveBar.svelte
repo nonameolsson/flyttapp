@@ -7,6 +7,7 @@
 		height = $bindable(0),
 		warning,
 		message,
+		always = false,
 		children
 	}: {
 		/** What the bar covers, for whatever stands above it. */
@@ -15,6 +16,8 @@
 		warning: boolean;
 		/** Left out when there is nothing to say. */
 		message?: Snippet;
+		/** Stays in reach on a low screen too, such as a phone held sideways for a photo. */
+		always?: boolean;
 		/** The buttons. */
 		children: Snippet;
 	} = $props();
@@ -34,7 +37,7 @@
 	});
 </script>
 
-<div class="done-bar" bind:offsetHeight={height}>
+<div class="done-bar" class:always bind:offsetHeight={height}>
 	{#if message}<p class="small" class:warning>{@render message()}</p>{/if}
 	{@render children()}
 </div>
@@ -109,6 +112,21 @@
 	@media (max-height: 24em) {
 		.done-bar {
 			position: static;
+		}
+
+		.done-bar.always {
+			padding-block: 4px max(4px, env(safe-area-inset-bottom));
+		}
+	}
+
+	/* Not in the little that a keyboard leaves of a phone held sideways. */
+	@media (min-height: 15em) {
+		.done-bar.always {
+			position: sticky;
+		}
+
+		:global(main:has(.done-bar.always)) {
+			min-height: calc(100dvh - var(--app-tabs-height) - 4px);
 		}
 	}
 
