@@ -317,7 +317,8 @@
 							: m.summary_link_meta_ended({
 									created: date(link.created_at),
 									ended: date(link.revoked_at ?? link.expires_at)
-								})}{#if link.show_ad}{' · '}{m.model_with_ad()}{/if}
+								})}
+						{#if link.show_ad}· {m.model_with_ad()}{/if}
 					</p>
 					<p class="share-link-meta">
 						{link.views.count === 0

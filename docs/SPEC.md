@@ -607,7 +607,7 @@ The search ends with a signed contract, but the work does not: notice on the old
 | `shortlist` | household_id, token, name, greeting, language, created_by, expires_at, revoked_at (7.3) |
 | `shortlist_listing` | shortlist_id, listing_id, household_id, position |
 | `shortlist_view` | shortlist_id, household_id, viewed_at |
-| `model_link` | household_id, listing_id, plan_url, ratio (the drawing's shape), token, name, language, show_ad, created_by, created_at, expires_at, revoked_at (7.21) |
+| `model_link` | household_id, listing_id, plan_url, ratio (the drawing's shape), token, name, greeting, language, show_ad, created_by, created_at, expires_at, revoked_at (7.21) |
 | `model_link_view` | model_link_id, household_id, viewed_at |
 | `application_check` | household_id, user_id, item (id, employment_certificate, income_proof, references, credit_check; previous_landlord is merged into references and no longer used), ready, ready_on, note, updated_by, updated_at. Never the document itself. The household's default summary options are `household.summary_fields` and `summary_language`. |
 | `share_link_view` | share_link_id, kind (page or PDF), viewed_at |

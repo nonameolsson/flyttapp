@@ -1,21 +1,22 @@
 <script lang="ts">
+	import { snapshot } from '$app/navigation';
 	import { m } from '#lib/paraglide/messages.js';
 	import SharedHome from '../../(app)/listings/[id]/furniture/SharedHome.svelte';
 	import type { HomeView } from '#lib/plan-model.ts';
-	import type { PageProps, Snapshot } from './$types';
+	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const link = $derived(data.link);
 	const options = $derived(link ? { locale: link.locale } : undefined);
 
-	let home = $state<SharedHome>();
+	let home = $state<{ keep: () => HomeView; restore: (view: HomeView) => void }>();
 	// A reload, as when the phone has let go of the page, stays in the same room.
-	export const snapshot: Snapshot<HomeView | null> = {
+	snapshot<HomeView | null>({
 		capture: () => home?.keep() ?? null,
 		restore: (view) => {
 			if (view) home?.restore(view);
 		}
-	};
+	});
 </script>
 
 <svelte:head>
