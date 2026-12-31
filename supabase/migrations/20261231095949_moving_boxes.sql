@@ -487,11 +487,20 @@ begin
 					'plan_door', (
 						select coalesce(jsonb_agg(
 								private.export_row(
-									to_jsonb(pd), v_user_id, array['household_id', 'listing_id']
+									to_jsonb(pd), v_user_id, array['household_id', 'listing_id'], array['updated_by']
 								) order by pd.plan_url, pd.x, pd.y
 							), '[]')
 						from public.plan_door pd
 						where pd.listing_id = l.id and pd.household_id = v_household_id
+					),
+					'plan_measure', (
+						select coalesce(jsonb_agg(
+								private.export_row(
+									to_jsonb(pe), v_user_id, array['household_id', 'listing_id'], array['updated_by']
+								) order by pe.created_at, pe.plan_url, pe.room
+							), '[]')
+						from public.plan_measure pe
+						where pe.listing_id = l.id and pe.household_id = v_household_id
 					),
 					-- When and by whom; the picture itself is on the listing's page.
 					'viewing_photo', (
