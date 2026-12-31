@@ -15,6 +15,7 @@ import {
 	runDigests,
 	runMoveReminders,
 	runPlaces,
+	runPlanReadings,
 	runQueueReminders,
 	runReminders,
 	runSummaries,
@@ -43,7 +44,8 @@ import type { RequestHandler } from './$types';
  * new listing (issue #51), in an AI sentence when it can (issue #160), and
  * about the other member's status changes not sent when they were made (spec 7.4). All are kept as in-app notifications; old ones
  * are pruned here. Last, with the time left, it writes the AI summary of
- * new listings (issue #55) and looks up what is around their homes (spec 7.18).
+ * new listings (issue #55), reads the floor plans of homes that matter to a member
+ * whose household has furniture (spec 7.21) and looks up what is around their homes (spec 7.18).
  */
 
 // Every source runs in one call, with pauses between requests (Boio), then
@@ -79,7 +81,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	const stage = <T>(name: Parameters<typeof recordStage>[2], run: () => Promise<T>) =>
 		recordStage(admin, runId, name, run);
 	// One cap on AI calls for the whole run: condition ratings and warning signs,
-	// vacancy page changes, then summaries.
+	// vacancy page changes, then floor plans and summaries.
 	const aiBudget = createCallBudget();
 	// Travel times and condition feed the score, and an alert names a home's
 	// warning signs, so all come before the alerts; nothing waits for another.
@@ -112,7 +114,11 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	// The files of removed photos: a deleted listing or household queues them.
 	const viewingPhotos = await stage('viewing_photos', () => removeQueuedPhotoFiles(admin));
 	// Different services, and nothing waits for either: side by side.
-	const [summaries, surroundings] = await Promise.all([
+	const [planReadings, summaries, surroundings] = await Promise.all([
+		// First, so that a run full of summaries still reads a few plans.
+		stage('plan_readings', () =>
+			runPlanReadings(admin, startedAt + LAST_STAGES_UNTIL_MS, aiBudget)
+		),
 		stage('summaries', () => runSummaries(admin, startedAt + LAST_STAGES_UNTIL_MS, aiBudget)),
 		stage('surroundings', () => runSurroundings(admin, startedAt + LAST_STAGES_UNTIL_MS))
 	]);
@@ -132,6 +138,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 			conditions,
 			warningSigns,
 			viewingPhotos,
+			planReadings,
 			summaries,
 			surroundings
 		},

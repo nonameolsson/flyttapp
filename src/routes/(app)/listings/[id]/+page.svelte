@@ -3,6 +3,8 @@
 	import type { SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
+	import { noRoomAnswer, roomText } from '#lib/room-text.ts';
+	import { joinList } from '#lib/listings/search-chips.ts';
 	import { reloadPage } from '#lib/instant/instant.ts';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatQueueMonth, todayIn } from '#lib/queues.ts';
@@ -487,11 +489,13 @@
 		return drawings.length > 1 ? m.floor_plan_title_n({ n: i + 1 }) : m.floor_plan_title();
 	}
 
-	/** How many drawings there are: the row's answer. */
+	/** How many drawings there are, or what they say about the furniture: the row's answer. */
 	let planAnswer = $derived(
-		drawings.length === 1
-			? m.floor_plan_answer_one()
-			: m.floor_plan_answer_many({ n: drawings.length })
+		data.furnitureRoom && 'left' in data.furnitureRoom
+			? roomText(data.furnitureRoom.left)
+			: drawings.length === 1
+				? m.floor_plan_answer_one()
+				: m.floor_plan_answer_many({ n: drawings.length })
 	);
 
 	// A drawing's shape is fetched once the page is at rest, so its row opens at
@@ -3183,6 +3187,25 @@
 			</Fold>
 			{#if listing.floorPlans.length > 0}
 				<Fold title={m.floor_plan_title()} answer={planAnswer} bind:open={folds.plan}>
+					<!-- Spec 7.21: an estimate, or why there is none. First, as it is what the row's
+					     answer began to say. -->
+					{#if data.furnitureRoom}
+						{@const room = data.furnitureRoom}
+						<p class="room-estimate">
+							{#if 'left' in room}
+								{#if room.left.length > 0}
+									{m.room_left_named({ names: joinList(room.left) })}
+								{:else}
+									{m.room_all_placed()}
+								{/if}
+								<span class="muted">{m.room_estimate_note()}</span>
+							{:else}
+								{noRoomAnswer[room.reason]()}
+							{/if}
+						</p>
+					{:else if data.furnitureFailed}
+						<p>{m.room_failed()}</p>
+					{/if}
 					{#each drawings as drawing, i (drawing)}
 						{@const known = drawn[drawing]}
 						<div class="plan-box">
@@ -3230,7 +3253,7 @@
 							{/each}
 						</ul>
 					{/if}
-					<!-- Spec 7.21. -->
+					{#if !data.hasFurniture}<p>{m.room_no_furniture()}</p>{/if}
 					<p>
 						<a
 							class="button secondary"
@@ -5219,5 +5242,10 @@
 	.signing-link {
 		min-height: 2.75rem;
 		text-align: left;
+	}
+
+	/* It names the household's furniture, as long as a member wrote it. */
+	.room-estimate {
+		overflow-wrap: anywhere;
 	}
 </style>

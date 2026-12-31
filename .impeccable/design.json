@@ -309,6 +309,42 @@
 			"carbon": {
 				"displayName": "Carbon",
 				"purpose": "Fact-box values, slider outputs, breakdown cells."
+			},
+			"public-sentence": {
+				"displayName": "Public Sentence",
+				"purpose": "The public page only: the sentence the visitor fills in."
+			},
+			"public-headline": {
+				"displayName": "Public Headline",
+				"purpose": "The public page only: h2, in sentence case."
+			},
+			"public-sign-wall": {
+				"displayName": "Public Sign Wall",
+				"purpose": "The public page only: Qasa and Boio on the wall of signs."
+			},
+			"public-sign-shared": {
+				"displayName": "Public Shared Sign",
+				"purpose": "The public page only: the address between two scores."
+			},
+			"public-sign-large": {
+				"displayName": "Public Sign Large",
+				"purpose": "The public page only: the address of the home that comes first, and the scores after it."
+			},
+			"public-sign": {
+				"displayName": "Public Sign",
+				"purpose": "The public page only: street signs, step stamps and the one promise set larger than body text."
+			},
+			"public-score-shared": {
+				"displayName": "Public Shared Score",
+				"purpose": "The public page only: two people's scores for one home."
+			},
+			"public-score": {
+				"displayName": "Public Score",
+				"purpose": "The public page only: the score that comes first."
+			},
+			"public-score-compact": {
+				"displayName": "Public Score Compact",
+				"purpose": "The public page only: the same score on a phone, over the sliders."
 			}
 		},
 		"shadows": [],

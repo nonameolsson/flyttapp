@@ -45,6 +45,36 @@ export function parseTownId(value: FormDataEntryValue | null): number | null {
 	return id > 0 && id <= 2147483647 ? id : null;
 }
 
+/** Letters without their marks, as `private.fold_town_name()` does: "Malmo" finds Malmö. */
+const FOLDED: Record<string, string> = {
+	å: 'a',
+	ä: 'a',
+	ö: 'o',
+	é: 'e',
+	è: 'e',
+	ü: 'u',
+	æ: 'a',
+	ø: 'o'
+};
+export const foldTown = (text: string) =>
+	text.toLowerCase().replace(/[åäöéèüæø]/g, (letter) => FOLDED[letter]);
+
+/**
+ * The one town that a typed name can only mean, or null. A name spelled as
+ * typed goes first, so "Ås" is never taken for As; a name that several towns
+ * share is the member's to choose between.
+ */
+export function townNamed<T extends Pick<Town, 'name'>>(
+	towns: readonly T[],
+	typed: string
+): T | null {
+	const name = typed.trim().toLowerCase();
+	const spelled = towns.filter((town) => town.name.toLowerCase() === name);
+	const alike =
+		spelled.length > 0 ? spelled : towns.filter((town) => foldTown(town.name) === foldTown(name));
+	return alike.length === 1 ? alike[0] : null;
+}
+
 /** The query sent to the towns endpoint, trimmed and capped like search_towns() does. */
 export function townQuery(input: string): string {
 	return input.trim().slice(0, 100);

@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
-	import { townPlace, townQuery, type Town } from '#lib/towns.ts';
+	import { foldTown, townNamed, townPlace, townQuery, type Town } from '#lib/towns.ts';
 
 	/**
 	 * The search area's name field, with Swedish towns to pick from as the
 	 * member types (spec 7.10). A pick fills the name and calls `onpick`; any
 	 * other name is kept as typed, so a place that is not listed still works.
+	 * With `pickonleave`, leaving the field picks the town whose name was typed
+	 * in full, when only one has it.
 	 */
 	let {
 		id,
@@ -18,8 +20,10 @@
 		endpoint = resolve('/(app)/search/towns'),
 		nonetext = m.town_search_none(),
 		failedtext = m.town_search_failed(),
+		pickonleave = false,
 		onpick,
-		ontype
+		ontype,
+		onshared
 	}: {
 		id: string;
 		value?: string;
@@ -32,9 +36,13 @@
 		/** What the list says without a match, and when the search failed. */
 		nonetext?: string;
 		failedtext?: string;
+		/** Not where a pick replaces what a member has filled in, as in an area being edited. */
+		pickonleave?: boolean;
 		onpick: (town: Town) => void;
 		/** Called when the member types, which unlinks a picked town. */
 		ontype: () => void;
+		/** Called when the field is left with a name that several towns have. */
+		onshared?: () => void;
 	} = $props();
 
 	let towns = $state<Town[]>([]);
@@ -42,6 +50,8 @@
 	let active = $state(-1);
 	let failed = $state(false);
 	let searched = $state('');
+	/** Whether the field has focus: an answer that comes later must not open the list. */
+	let here = false;
 
 	const listId = $derived(`${id}-towns`);
 	const optionId = (index: number) => `${id}-town-${index}`;
@@ -83,7 +93,28 @@
 		if (controller.signal.aborted) return;
 		searched = query;
 		active = -1;
-		open = true;
+		open = here;
+		if (!here) pickTyped();
+	}
+
+	/** Picks the town that was typed in full, once its search has answered. */
+	function pickTyped() {
+		if (!pickonleave || searched !== townQuery(value)) return;
+		const town = townNamed(towns, value);
+		if (town) pick(town);
+		else if (towns.some((other) => foldTown(other.name) === foldTown(value.trim()))) onshared?.();
+	}
+
+	function onfocus() {
+		here = true;
+		// Back in the field, the towns found for what stands in it are there again.
+		open = towns.length > 0;
+	}
+
+	function onblur() {
+		here = false;
+		open = false;
+		pickTyped();
 	}
 
 	function oninput() {
@@ -151,7 +182,8 @@
 		aria-describedby={describedby}
 		{oninput}
 		{onkeydown}
-		onblur={() => (open = false)}
+		{onfocus}
+		{onblur}
 	/>
 	<ul id={listId} role="listbox" class="towns" hidden={!showList}>
 		{#each towns as town, index (town.id)}

@@ -5,26 +5,26 @@
 \set QUIET on
 
 insert into auth.users (id, email) values
-	('00000000-0000-0000-0000-0000e8000a01', 'kim.measure@example.com'),
-	('00000000-0000-0000-0000-0000e8000a03', 'max.measure@example.com');
+	('00000000-0000-0000-0000-000346000a01', 'kim.measure@example.com'),
+	('00000000-0000-0000-0000-000346000a03', 'max.measure@example.com');
 set role authenticated;
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000e8000a03"}', false);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000346000a03"}', false);
 select public.create_household('Max hushåll');
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000e8000a01"}', false);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000346000a01"}', false);
 select public.create_household('Kims hushåll');
 reset role;
 insert into public.listing (id, household_id, address, type) values
-	('00000000-0000-0000-0000-0000e8000b01',
-		(select household_id from public.profile where id = '00000000-0000-0000-0000-0000e8000a01'),
+	('00000000-0000-0000-0000-000346000b01',
+		(select household_id from public.profile where id = '00000000-0000-0000-0000-000346000a01'),
 		'Påhittade gatan 1', 'apartment'),
-	('00000000-0000-0000-0000-0000e8000b03',
-		(select household_id from public.profile where id = '00000000-0000-0000-0000-0000e8000a03'),
+	('00000000-0000-0000-0000-000346000b03',
+		(select household_id from public.profile where id = '00000000-0000-0000-0000-000346000a03'),
 		'Påhittade gatan 1', 'apartment');
 
 create function pg_temp.add(p_columns text, p_values text, p_listing text default 'b01')
 returns text language sql as $$
 	select format(
-		'insert into public.plan_measure (listing_id, %s) values (''00000000-0000-0000-0000-0000e8000%s'', %s)',
+		'insert into public.plan_measure (listing_id, %s) values (''00000000-0000-0000-0000-000346000%s'', %s)',
 		p_columns, p_listing, p_values
 	);
 $$;
@@ -40,7 +40,7 @@ select test.assert((select count(*) = 3 and bool_and(not confirmed) from public.
 
 -- As the app does it: only the side that a member changed.
 insert into public.plan_measure (listing_id, plan_url, room, length_cm)
-	values ('00000000-0000-0000-0000-0000e8000b01', 'p', 'Vardagsrum', 310)
+	values ('00000000-0000-0000-0000-000346000b01', 'p', 'Vardagsrum', 310)
 	on conflict (listing_id, plan_url, room) do update
 		set listing_id = excluded.listing_id, plan_url = excluded.plan_url, room = excluded.room,
 			length_cm = excluded.length_cm;
@@ -69,23 +69,23 @@ select test.assert(
 );
 
 -- The other household sees and changes nothing.
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000e8000a03"}', false);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000346000a03"}', false);
 select test.assert((select count(*) = 0 from public.plan_measure), 'another household reads nothing');
 update public.plan_measure set width_cm = 100;
 delete from public.plan_measure;
 select test.assert_raises(
 	$$insert into public.plan_measure (listing_id, household_id, room, width_cm)
-		values ('00000000-0000-0000-0000-0000e8000b03', gen_random_uuid(), 'Hall', 200)$$,
+		values ('00000000-0000-0000-0000-000346000b03', gen_random_uuid(), 'Hall', 200)$$,
 	'permission denied', 'nobody picks the household'
 );
 set role anon;
 select test.assert_raises($$select * from public.plan_measure$$, 'permission denied', 'nor does a visitor');
 set role authenticated;
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000e8000a01"}', false);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000346000a01"}', false);
 select test.assert((select count(*) = 3 and max(width_cm) = 415 from public.plan_measure),
 	'and has changed nothing');
 delete from public.plan_measure where room = 'Vardagsrum';
 select test.assert((select count(*) = 2 from public.plan_measure), 'a member takes one back');
 reset role;
-delete from public.listing where id = '00000000-0000-0000-0000-0000e8000b01';
+delete from public.listing where id = '00000000-0000-0000-0000-000346000b01';
 select test.assert((select count(*) = 0 from public.plan_measure), 'they go with the home');

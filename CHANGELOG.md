@@ -8,9 +8,17 @@ Datumen är dagen funktionen kom till main.
 
 Skriv in rummens riktiga mått på visningen, så rättas ritningen och 3D efter dem.
 
-Det räcker med en lång vägg för att hela hemmets skala ska bli rätt. Under Mät på visningssidan ser ni vad som är bäst att mäta först och ritningens ungefärliga mått bredvid. Skiljer sig ett mått mycket från ritningen frågar appen om det stämmer innan det används. Ni kan också skriva in takhöjden. Allt sparas även om mottagningen är dålig, och tar ni bort ett mått blir ritningen som förut.
+Det räcker med en lång vägg för att hela hemmets skala ska bli rätt. Under Mät på visningssidan ser ni vad som är bäst att mäta först och ritningens ungefärliga mått bredvid. Skiljer sig ett mått mycket från ritningen frågar appen om det stämmer innan det används. Uppskattningen i listan följer också måtten, och ni kan skriva in takhöjden. Allt sparas även om mottagningen är dålig, och tar ni bort ett mått blir ritningen som förut.
 
 Spec: 7.15, 7.21. Page: /.
+
+## 2026-12-31 — Added — Se i listan om möblerna ser ut att få plats
+
+Bostäder med planlösning visar nu en uppskattning av om era möbler får plats, innan ni bokar en visning.
+
+På bostaden i listan står det till exempel "Möblerna ser ut att få plats" eller "Trångt för: Soffa". Under Filter och vikter kan ni visa bara de bostäder där allt ser ut att få plats. Möbler som inte ska med i flytten markerar ni under Era möbler. Uppskattningen kan vara fel åt båda håll, så prova på ritningen och mät på visningen. AI läser planlösningen i förväg för bostäder som ni har sparat eller som passar er bra.
+
+Spec: 7.21. Page: /.
 
 ## 2026-12-31 — Improved — 3D-vyn liknar det riktiga hemmet
 

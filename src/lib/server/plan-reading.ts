@@ -18,7 +18,7 @@ import { planPicture } from './plan-picture.ts';
 
 /**
  * Reads a floor plan's scale, rooms, wardrobes, windows, north and drawn furniture with AI (spec 7.21), once per
- * plan and when a member first opens the furniture page. Only the drawing is sent (spec
+ * plan: when a member first opens the furniture page, or ahead in the hourly run (plan-ahead.ts). Only the drawing is sent (spec
  * 10). Without AI, or when it fails, the member sets the scale by hand.
  */
 
@@ -36,6 +36,7 @@ type Options = {
 	/** For tests: a mock model instead of the configured one. */
 	model?: LanguageModel;
 	fetcher?: typeof fetch;
+	timeoutMs?: number;
 };
 
 export function readingState(
@@ -52,7 +53,7 @@ export function readingState(
 /** Asks the model about one drawing; null when it could not be read. */
 export async function readPlan(
 	url: string,
-	{ model, fetcher = fetch }: Options = {}
+	{ model, fetcher = fetch, timeoutMs = PLAN_TIMEOUT_MS }: Options = {}
 ): Promise<{ reading: PlanReading; model: string } | null> {
 	const picture = await planPicture(url, fetcher);
 	const info = picture && picture.byteLength <= MAX_BYTES ? pictureInfo(picture) : null;
@@ -67,7 +68,7 @@ export async function readPlan(
 		instructions: PLAN_INSTRUCTIONS,
 		prompt: planPrompt(picture, info.mediaType, size),
 		tier: 'medium',
-		timeoutMs: PLAN_TIMEOUT_MS,
+		timeoutMs,
 		maxOutputTokens: MAX_OUTPUT_TOKENS,
 		model
 	});

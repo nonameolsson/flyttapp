@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
 	EVEN_WEIGHTS,
+	isUntouched,
 	parseVisitorForm,
 	parseWishesText,
 	rankExamples,
+	rentProblem,
 	VISITOR_DEFAULTS,
 	visitorRent,
 	wishesText
@@ -26,6 +28,33 @@ describe('visitorRent', () => {
 		for (const typed of ['', '0', '10', 'billigt', '20000000']) {
 			expect(visitorRent(typed)).toBeNull();
 		}
+	});
+});
+
+describe('rentProblem', () => {
+	it('has nothing to say about a rent', () => {
+		expect(rentProblem('9 500 kr')).toBeNull();
+	});
+
+	it('offers thousands only for a figure that can be one', () => {
+		expect(rentProblem('10')).toEqual({ kind: 'low', typed: 10, meant: 10_000 });
+		expect(rentProblem('400')).toEqual({ kind: 'low', typed: 400, meant: null });
+		expect(rentProblem('0')).toEqual({ kind: 'low', typed: 0, meant: null });
+	});
+
+	it('tells too much from what is not a number', () => {
+		expect(rentProblem('20000000')).toEqual({ kind: 'high' });
+		expect(rentProblem('billigt')).toEqual({ kind: 'unreadable' });
+		expect(rentProblem('')).toEqual({ kind: 'unreadable' });
+	});
+});
+
+describe('isUntouched', () => {
+	it('is the sentence as the page wrote it', () => {
+		const wishes = { town: '', townId: null, ...VISITOR_DEFAULTS };
+		expect(isUntouched(wishes)).toBe(true);
+		expect(isUntouched({ ...wishes, town: 'Lund' })).toBe(false);
+		expect(isUntouched({ ...wishes, roomsMin: 3 })).toBe(false);
 	});
 });
 
