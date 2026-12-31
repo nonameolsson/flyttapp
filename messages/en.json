@@ -3596,6 +3596,7 @@
 	"share_copy_ad": "Copy link to the ad",
 	"shared_home_until": "Available until",
 	"shared_home_photos": "Photos",
+	"shared_home_photos_all": "Show all {count} photos",
 	"shared_home_photo_open": "Open photo {n} of {count}",
 	"shared_home_map": "Show on a map",
 	"status_notice_other_member": "The other member",

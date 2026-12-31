@@ -50,6 +50,7 @@
 	let openedAt = 0;
 
 	async function start() {
+		turn++;
 		copied = uncopied = '';
 		open = !open;
 		if (!open) return;
@@ -111,20 +112,28 @@
 		if (at === button || choices?.contains(at)) close();
 	}
 
-	const sendToMember = () =>
-		send({
+	const sendToMember = () => {
+		turn++;
+		return send({
 			url: new URL(resolve('/(app)/listings/[id]', { id: listing.id }), location.origin).href,
 			target: m.app_name()
 		});
-	const sendAd = () => ad && send({ url: ad.url, target: sourceText(ad.source) });
+	};
+	const sendAd = () => {
+		turn++;
+		return ad && send({ url: ad.url, target: sourceText(ad.source) });
+	};
 
 	/** The link to the home's own page, once it is made. */
 	let pageUrl = '';
+	/** Goes up when something else is done: a link made meanwhile is then kept, not sent. */
+	let turn = 0;
 	let pageState = $state<'idle' | 'making' | 'ready' | 'failed'>('idle');
 
 	/** The page is made at the first tap: a home nobody shares has none. */
 	async function sendPage() {
 		if (pageState === 'making' || performance.now() - openedAt < SAME_TAP_MS) return;
+		const mine = ++turn;
 		const made = !pageUrl;
 		if (made) {
 			copied = uncopied = '';
@@ -136,11 +145,12 @@
 				if (!response.ok) throw new Error(String(response.status));
 				pageUrl = ((await response.json()) as { url: string }).url;
 			} catch {
-				pageState = 'failed';
+				pageState = open && mine === turn ? 'failed' : 'idle';
 				return;
 			}
 		}
 		pageState = 'idle';
+		if (!open || mine !== turn) return;
 		await send({ url: pageUrl, target: m.share_page_target() }, made);
 	}
 </script>

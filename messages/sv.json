@@ -3596,6 +3596,7 @@
 	"share_copy_ad": "Kopiera länk till annonsen",
 	"shared_home_until": "Ledig till",
 	"shared_home_photos": "Bilder",
+	"shared_home_photos_all": "Visa alla {count} bilder",
 	"shared_home_photo_open": "Öppna bild {n} av {count}",
 	"shared_home_map": "Visa på karta",
 	"status_notice_other_member": "Den andra i hushållet",

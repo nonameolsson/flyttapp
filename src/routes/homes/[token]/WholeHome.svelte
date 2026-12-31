@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** The page of one home (spec 7.3): what the ad says, and nothing of the household's. */
+	import { SvelteSet } from 'svelte/reactivity';
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import PhotoViewer from '#lib/listings/PhotoViewer.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -14,92 +15,122 @@
 		$props();
 
 	let viewer: { open: (at: number) => void } | undefined = $state();
-	let photos = $state<HTMLUListElement>();
-	const small = (index: number) => photos?.querySelectorAll('img')[index];
+	let grid = $state<HTMLUListElement>();
+	let allButton = $state<HTMLButtonElement>();
+
+	/** So many that the rent is still near the top of a phone's screen. */
+	const SHOWN = 5;
+	/** Photos the source has taken away since. */
+	const missing = new SvelteSet<string>();
+	let photos = $derived(whole.images.filter((image) => !missing.has(image)));
+	const small = (index: number) => grid?.querySelectorAll('img')[index];
 </script>
 
-<h1>{home.name}</h1>
-{#if home.place}<p class="muted place">{home.place}</p>{/if}
-{#if home.gone}<p><span class="stamp">{doc.goneLabel}</span></p>{/if}
-<p class="muted">{doc.lead}</p>
+<main class="narrow" lang={doc.locale}>
+	<h1>{home.name}</h1>
+	{#if home.place}<p class="muted place">{home.place}</p>{/if}
+	{#if home.gone}<p><span class="stamp">{doc.goneLabel}</span></p>{/if}
+	<p class="muted">{doc.lead}</p>
 
-{#if whole.images.length > 0}
-	<ul class="photos" class:gone={home.gone} aria-label={whole.photosTitle} bind:this={photos}>
-		{#each whole.images as image, i (image)}
-			<li>
-				<button
-					type="button"
-					aria-label={m.shared_home_photo_open(
-						{ n: i + 1, count: whole.images.length },
-						{ locale: doc.locale }
-					)}
-					onclick={() => viewer?.open(i)}
-				>
-					<ListingPhoto src={image} first={i === 0} class="photo" />
-				</button>
-			</li>
-		{/each}
-	</ul>
-{/if}
-
-<dl class="fact-boxes">
-	{#each home.boxes as box (box.label)}
-		<div class:missing={box.missing}>
-			<dt class="box-label">{box.label}</dt>
-			<dd>{box.value}</dd>
-		</div>
-	{/each}
-</dl>
-
-<!-- eslint-disable svelte/no-navigation-without-resolve -- outside sites -->
-<p class="links">
-	{#if home.url}
-		<a class="button" href={home.url} target="_blank" rel="noopener noreferrer">{doc.adLabel}</a>
-	{:else if !home.gone}
-		<span class="muted small">{doc.noAd}</span>
-	{/if}
-	{#if whole.map}
-		<a class="map" href={whole.map} target="_blank" rel="noopener noreferrer">{whole.mapLabel}</a>
-	{/if}
-</p>
-<!-- eslint-enable svelte/no-navigation-without-resolve -->
-
-{#if whole.facts.length > 0}
-	<section class="card">
-		<h2>{whole.factsTitle}</h2>
-		<dl class="facts">
-			{#each whole.facts as fact (fact.label)}
-				<div>
-					<dt class="box-label">{fact.label}</dt>
-					<dd>{fact.value}</dd>
-				</div>
+	{#if photos.length > 0}
+		<ul class="photos" class:gone={home.gone} aria-label={whole.photosTitle} bind:this={grid}>
+			{#each photos.slice(0, SHOWN) as image, i (image)}
+				<li>
+					<button
+						type="button"
+						aria-label={m.shared_home_photo_open(
+							{ n: i + 1, count: photos.length },
+							{ locale: doc.locale }
+						)}
+						onclick={() => viewer?.open(i)}
+					>
+						<ListingPhoto
+							src={image}
+							first={i === 0}
+							class="photo"
+							onfailed={() => missing.add(image)}
+						/>
+					</button>
+				</li>
 			{/each}
-		</dl>
-	</section>
-{/if}
+		</ul>
+		{#if photos.length > SHOWN}
+			<button
+				type="button"
+				class="secondary all"
+				bind:this={allButton}
+				onclick={() => viewer?.open(SHOWN)}
+			>
+				{m.shared_home_photos_all({ count: photos.length }, { locale: doc.locale })}
+			</button>
+		{/if}
+	{/if}
 
-{#if whole.description}
-	<section class="card">
-		<h2>{whole.descriptionTitle}</h2>
-		<p class="description" lang={whole.descriptionLang}>{whole.description}</p>
-	</section>
-{/if}
+	<dl class="fact-boxes">
+		{#each home.boxes as box (box.label)}
+			<div class:missing={box.missing}>
+				<dt class="box-label">{box.label}</dt>
+				<dd>{box.value}</dd>
+			</div>
+		{/each}
+	</dl>
 
-<p class="muted small">{doc.validUntil}</p>
-<p class="muted small">{doc.counted}</p>
-<p class="muted small">{doc.sharedBy}</p>
+	<!-- eslint-disable svelte/no-navigation-without-resolve -- outside sites -->
+	<p class="links">
+		{#if home.url}
+			<a class="button" href={home.url} target="_blank" rel="noopener noreferrer">{doc.adLabel}</a>
+		{:else if !home.gone}
+			<span class="muted small">{doc.noAd}</span>
+		{/if}
+		{#if whole.map}
+			<a class="map" href={whole.map} target="_blank" rel="noopener noreferrer">{whole.mapLabel}</a>
+		{/if}
+	</p>
+	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 
-{#if whole.images.length > 0}
+	{#if whole.facts.length > 0}
+		<section class="card">
+			<h2>{whole.factsTitle}</h2>
+			<dl class="facts">
+				{#each whole.facts as fact (fact.label)}
+					<div>
+						<dt class="box-label">{fact.label}</dt>
+						<dd>{fact.value}</dd>
+					</div>
+				{/each}
+			</dl>
+		</section>
+	{/if}
+
+	{#if whole.description}
+		<section class="card">
+			<h2>{whole.descriptionTitle}</h2>
+			<p class="description" lang={whole.descriptionLang}>{whole.description}</p>
+		</section>
+	{/if}
+
+	<p class="muted small">{doc.validUntil}</p>
+	<p class="muted small">{doc.counted}</p>
+	<p class="muted small">{doc.sharedBy}</p>
+</main>
+
+<!-- Outside the part in the link's language: its buttons are in the reader's. -->
+{#if photos.length > 0}
 	<PhotoViewer
 		bind:this={viewer}
-		images={whole.images}
+		images={photos}
+		ids={photos}
 		title={home.name}
 		{small}
-		onclose={(index: number) => small(index)?.closest('button')?.focus()}
+		onclose={(index: number) => (small(index)?.closest('button') ?? allButton)?.focus()}
 	/>
 {/if}
 
 <style>
+	main {
+		overflow-wrap: anywhere;
+	}
+
 	h1,
 	.place {
 		margin-bottom: 0.25rem;
@@ -143,6 +174,12 @@
 		width: 100%;
 		aspect-ratio: 3 / 2;
 		object-fit: cover;
+	}
+
+	.all {
+		width: 100%;
+		min-height: 2.75rem;
+		margin-bottom: 0.75rem;
 	}
 
 	.gone :global(.photo) {

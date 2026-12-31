@@ -144,7 +144,8 @@ function wholeHome(home: SharedShortlistHome, whole: SharedWholeHome, locale: La
 		}
 	];
 	return {
-		images: whole.images,
+		// Nothing stops an ad from listing a photo twice.
+		images: [...new Set(whole.images)],
 		description: whole.description,
 		descriptionLang: textLanguage(whole.description ?? '', locale),
 		facts: facts.flatMap(({ label, value }) => (value === null ? [] : [{ label, value }])),

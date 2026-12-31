@@ -105,6 +105,12 @@ describe('the page of one home', () => {
 		});
 	});
 
+	it('has each photo once, also when the ad lists it twice', () => {
+		const [a, b] = ['https://example.com/a.jpg', 'https://example.com/b.jpg'];
+		const shown = shortlistHome({ ...home, whole: { ...whole, images: [a, b, a] } }, 'sv');
+		expect(shown.whole?.images).toEqual([a, b]);
+	});
+
 	it('leaves out a last day that has passed in Sweden', () => {
 		expect(factsOn('2027-01-10T23:30:00Z')).not.toContain('Sista ansökningsdag');
 	});

@@ -20,9 +20,7 @@
 
 {#if data.doc?.homes[0]?.whole}
 	{@const doc = data.doc}
-	<main class="narrow" lang={doc.locale}>
-		<WholeHome {doc} home={doc.homes[0]} whole={data.doc.homes[0].whole} />
-	</main>
+	<WholeHome {doc} home={doc.homes[0]} whole={data.doc.homes[0].whole} />
 {:else if data.doc}
 	{@const doc = data.doc}
 	<main class="narrow" lang={doc.locale}>
