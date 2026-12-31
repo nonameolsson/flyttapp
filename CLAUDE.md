@@ -624,7 +624,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   drawing's colours from `plan-picture`, since another site's picture may not be read.
   The home in 3D is `PlanModel.svelte`; it, `RoomFurniture.svelte` and `src/lib/plan-scene.ts` (the
   furniture's shapes) are the only places three.js is imported (lazily, by `FurniturePlan.svelte` and `RoomPhoto.svelte`); where its walls, doors and
-  furniture's shapes are is worked out in `src/lib/plan-model.ts` (rooms closer than 2 cm are open to each other; space no room has goes to one as `extras`, and AI's `wardrobes` stand on floor of their own). The model answers in pixels of the size it
+  furniture's shapes are is worked out in `src/lib/plan-model.ts` (rooms closer than 2 cm are open to each other; space no room has goes to one as `extras`, and AI's `wardrobes` stand on floor of their own; `windows` and `lights` are where light comes in).
+  The sun in it is `src/lib/plan-sun.ts` (north, which rooms are lit when; pure, on top of `src/lib/sun.ts`), `home-sun.svelte.ts`
+  beside the page (what is picked, and where north comes from: `plan_scale.north`, else the reading's, else the balcony's way) and
+  `SunTools.svelte`. A part added to the reading needs a migration that lets `claim_plan_reading()` ask for it again. The model answers in pixels of the size it
   sees (`seenSize()`), and everything kept is in shares of the drawing.
   The furniture on a photo of a room is `RoomPhoto.svelte` and `RoomPhotoTools.svelte`, which share
   `RoomPhotos` (`room-photos.svelte.ts`): `src/lib/photo-camera.ts` works out the camera from the

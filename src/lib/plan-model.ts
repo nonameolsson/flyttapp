@@ -14,7 +14,7 @@ export type Wardrobe = Flat & { room: number; front: 'x1' | 'x2' | 'z1' | 'z2' }
 
 export type HomeModel = {
 	/** One per room, in the same order. */
-	floors: (Flat & { name: string; outside: boolean })[];
+	floors: (Flat & { name: string; outside: boolean; glazed: boolean })[];
 	/**
 	 * Floor that belongs to a room (its place in the list) outside its rectangle: wardrobes
 	 * along a wall, or the rest of a room that is not a rectangle.
@@ -24,12 +24,26 @@ export type HomeModel = {
 	wardrobes: Wardrobe[];
 	/** `rail`: around a balcony or a patio, and so low. */
 	walls: (Flat & { rail: boolean })[];
+	/** Glass in the walls, with wall below and above it: windows, and around a glazed balcony. */
+	windows: (Flat & { across: 'x' | 'z' })[];
 	/** The floor in the door openings, with wall above it, and which way they lead through it. */
 	doors: (Flat & { across: 'x' | 'z' })[];
+	/** Where daylight comes in: windows, and doors to a balcony or a patio, which are of glass. */
+	lights: Light[];
 	/** Where one room leads to another: through a door, or where there is no wall. */
 	ways: { x: number; z: number; rooms: [number, number] }[];
 	bounds: Flat;
 };
+
+export type Light = Flat & {
+	across: 'x' | 'z';
+	/** The rooms it lights, and which way out of each it is. */
+	into: { room: number; out: 1 | -1 }[];
+	/** The balcony or patio that it leads to, or looks out on. */
+	to: number | null;
+};
+/** A straight line on the drawing, in shares of it. */
+export type Line = { x1: number; y1: number; x2: number; y2: number };
 
 /** An outer wall, which the drawing's rooms say nothing about. */
 const OUTER_M = 0.15;
@@ -254,16 +268,19 @@ function trim(box: Flat, other: Flat) {
 	box[side] = to;
 }
 
-/** The opening through the wall nearest a door, or null when no wall is near. */
+/** The opening through the wall nearest a door or a window, or null when no wall is near. */
 function opening(
 	at: { x: number; z: number },
 	rooms: Flat[],
-	closets: Flat[]
+	closets: Flat[],
+	wide = DOOR_M,
+	through?: 'x' | 'z'
 ): HomeModel['doors'][number] | null {
 	let best: { off: number; hole: HomeModel['doors'][number] } | null = null;
 	for (const room of rooms) {
 		for (const side of ['x1', 'x2', 'z1', 'z2'] as const) {
 			const across = side[0] as 'x' | 'z';
+			if (through && through !== across) continue;
 			const along = across === 'x' ? 'z' : 'x';
 			const [from, to] = [room[`${along}1`], room[`${along}2`]];
 			const middle = Math.min(to, Math.max(from, at[along]));
@@ -278,7 +295,7 @@ function opening(
 					? Math.min(least, gap)
 					: least;
 			}, OUTER_M * 2);
-			const half = Math.min(DOOR_M, to - from) / 2;
+			const half = Math.min(wide, to - from) / 2;
 			const centre = Math.min(to - half, Math.max(from + half, middle));
 			// A door never leads into a wardrobe, so it is in another wall.
 			const isBlocked = [0.15, 0.3].some((past) => {
@@ -300,21 +317,26 @@ function opening(
 	return best && best.hole;
 }
 
+/** The room on one side of an opening: before it, or after it. */
+function beside(hole: HomeModel['doors'][number], side: 1 | -1, rooms: Area[]): number | null {
+	const PAST_M = 0.1;
+	const [x, z] = [(hole.x1 + hole.x2) / 2, (hole.z1 + hole.z2) / 2];
+	const found = rooms.find((room) =>
+		hole.across === 'x'
+			? inside(room, x + side * ((hole.x2 - hole.x1) / 2 + PAST_M), z)
+			: inside(room, x, z + side * ((hole.z2 - hole.z1) / 2 + PAST_M))
+	);
+	return found?.room ?? null;
+}
+
 /** The rooms on both sides of an opening, or of the line where two rooms meet. */
 function waysBetween(rooms: Area[], holes: HomeModel['doors']): HomeModel['ways'] {
-	const PAST_M = 0.1;
 	const ways: HomeModel['ways'] = [];
 	for (const hole of holes) {
+		const [from, to] = [beside(hole, -1, rooms), beside(hole, 1, rooms)];
+		if (from === null || to === null || from === to) continue;
 		const [x, z] = [(hole.x1 + hole.x2) / 2, (hole.z1 + hole.z2) / 2];
-		const at = (side: 1 | -1) =>
-			rooms.findIndex((room) =>
-				hole.across === 'x'
-					? inside(room, x + side * ((hole.x2 - hole.x1) / 2 + PAST_M), z)
-					: inside(room, x, z + side * ((hole.z2 - hole.z1) / 2 + PAST_M))
-			);
-		const [from, to] = [at(-1), at(1)];
-		if (from < 0 || to < 0 || rooms[from].room === rooms[to].room) continue;
-		ways.push({ x, z, rooms: [rooms[from].room, rooms[to].room] });
+		ways.push({ x, z, rooms: [from, to] });
 	}
 	for (const [i, a] of rooms.entries()) {
 		for (const [j, b] of rooms.entries()) {
@@ -331,6 +353,27 @@ function waysBetween(rooms: Area[], holes: HomeModel['doors']): HomeModel['ways'
 	return ways;
 }
 
+/** What an opening lets daylight into, or null when there is a room behind it that has a roof. */
+function lightOf(
+	hole: HomeModel['doors'][number],
+	areas: Area[],
+	floors: HomeModel['floors'],
+	isDoor: boolean
+): Light | null {
+	const sides = [-1, 1] as const;
+	const rooms = sides.map((side) => beside(hole, side, areas));
+	const isOpen = (room: number | null) =>
+		room !== null && (floors[room].outside || floors[room].glazed);
+	const into = sides.flatMap((side, i) => {
+		const room = rooms[i];
+		// Behind the window is nothing that is drawn, or a balcony. A front door is no window.
+		const out = rooms[1 - i];
+		const lit = out === null ? !isDoor : isOpen(out);
+		return room !== null && !floors[room].outside && lit ? [{ room, out: -side as 1 | -1 }] : [];
+	});
+	return into.length > 0 ? { ...hole, into, to: rooms.find(isOpen) ?? null } : null;
+}
+
 const edges = (values: number[]) =>
 	[...new Set(values.map((value) => Math.round(value * 1e4) / 1e4))].sort((a, b) => a - b);
 
@@ -340,7 +383,8 @@ export function homeModel(
 	doors: Point[],
 	drawingCm: number,
 	ratio: number,
-	closets: Room[] = []
+	closets: Room[] = [],
+	glass: Line[] = []
 ): HomeModel | null {
 	if (rooms.length === 0) return null;
 	const wide = drawingCm / 100;
@@ -354,7 +398,8 @@ export function homeModel(
 	});
 	const floors = rooms.map((room) => ({
 		...inMetres(room),
-		outside: OUTSIDE.test(room.name) && !GLAZED.test(room.name)
+		outside: OUTSIDE.test(room.name) && !GLAZED.test(room.name),
+		glazed: OUTSIDE.test(room.name) && GLAZED.test(room.name)
 	}));
 	const { wardrobes, ground } = closetsOf(closets.map(inMetres), floors);
 	const at = doors.map(({ x, y }) => ({ x: x * wide, z: y * high }));
@@ -364,12 +409,13 @@ export function homeModel(
 	const areas: Area[] = [...open, ...ground];
 	const around = areas.map((room) => ({
 		rail: floors[room.room].outside,
+		glazed: floors[room.room].glazed,
 		x1: room.x1 - OUTER_M,
 		x2: room.x2 + OUTER_M,
 		z1: room.z1 - OUTER_M,
 		z2: room.z2 + OUTER_M
 	}));
-	const solid: (Flat & { rail: boolean })[] = [...around];
+	const solid: (Flat & { rail: boolean; glazed?: boolean })[] = [...around];
 	for (const [i, a] of areas.entries()) {
 		for (const b of areas.slice(i + 1)) {
 			const wall = between(a, b);
@@ -378,18 +424,26 @@ export function homeModel(
 		}
 	}
 	const holes = at.flatMap((door) => opening(door, open, ground) ?? []);
+	const panes = glass.flatMap((line) => {
+		const [w, d] = [Math.abs(line.x2 - line.x1) * wide, Math.abs(line.y2 - line.y1) * high];
+		const middle = { x: ((line.x1 + line.x2) / 2) * wide, z: ((line.y1 + line.y2) / 2) * high };
+		const hole = opening(middle, open, [], Math.max(w, d), w > d ? 'z' : 'x');
+		return (hole && lightOf(hole, areas, floors, false)) ?? [];
+	});
 
 	// Every edge cuts the ground into cells, and each cell is one thing all over.
-	const all = [...areas, ...solid, ...holes];
+	const all = [...areas, ...solid, ...holes, ...panes];
 	const xs = edges(all.flatMap((box) => [box.x1, box.x2]));
 	const zs = edges(all.flatMap((box) => [box.z1, box.z2]));
-	type Cell = 'wall' | 'rail' | 'door' | null;
+	type Cell = 'wall' | 'rail' | 'door' | 'window' | null;
 	const cellAt = (x: number, z: number): Cell => {
 		if (areas.some((box) => inside(box, x, z))) return null;
 		const here = solid.filter((box) => inside(box, x, z));
 		if (here.length === 0) return null;
 		if (holes.some((box) => inside(box, x, z))) return 'door';
-		return here.every((box) => box.rail) ? 'rail' : 'wall';
+		if (here.every((box) => box.rail)) return 'rail';
+		const isGlass = here.every((box) => box.glazed) || panes.some((box) => inside(box, x, z));
+		return isGlass ? 'window' : 'wall';
 	};
 	const rows = zs
 		.slice(1)
@@ -397,6 +451,7 @@ export function homeModel(
 
 	// As few boxes as easily found: each grows to the right, then down.
 	const walls: HomeModel['walls'] = [];
+	const windows: HomeModel['windows'] = [];
 	const openings: HomeModel['doors'] = [];
 	for (const [j, row] of rows.entries()) {
 		for (let i = 0; i < row.length; i++) {
@@ -412,6 +467,8 @@ export function homeModel(
 				const [x, z] = [(box.x1 + box.x2) / 2, (box.z1 + box.z2) / 2];
 				const across = holes.find((hole) => inside(hole, x, z))?.across ?? 'x';
 				openings.push({ ...box, across });
+			} else if (kind === 'window') {
+				windows.push({ ...box, across: box.x2 - box.x1 < box.z2 - box.z1 ? 'x' : 'z' });
 			} else walls.push({ ...box, rail: kind === 'rail' });
 		}
 	}
@@ -420,6 +477,8 @@ export function homeModel(
 		extras: [...extras, ...ground.map(({ x1, x2, z1, z2, room }) => ({ x1, x2, z1, z2, room }))],
 		wardrobes,
 		walls,
+		windows,
+		lights: [...panes, ...holes.flatMap((hole) => lightOf(hole, areas, floors, true) ?? [])],
 		doors: openings,
 		ways: waysBetween(open, holes),
 		bounds: { x1: xs[0], x2: xs[xs.length - 1], z1: zs[0], z2: zs[zs.length - 1] }

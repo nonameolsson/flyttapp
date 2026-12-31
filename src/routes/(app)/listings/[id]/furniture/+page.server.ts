@@ -10,6 +10,7 @@ import {
 import { floorPlansOf } from '#lib/listings/floor-plans.ts';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { readingState } from '#lib/server/plan-reading.ts';
+import { detectFacing, isFacing } from '#lib/sun.ts';
 import type { Json } from '#lib/supabase/database.types.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -24,7 +25,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			locals.supabase
 				.from('listing')
 				.select(
-					'id, title, address, type, size_m2, listing_source (floor_plans:raw_payload->floorPlans), listing_image (url, position)'
+					'id, title, description, address, area, lat, lng, position_looked_up, facing, type, size_m2, listing_source (floor_plans:raw_payload->floorPlans), listing_image (url, position)'
 				)
 				.eq('id', params.id)
 				.maybeSingle(),
@@ -37,7 +38,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 				.order('id'),
 			locals.supabase
 				.from('plan_scale')
-				.select('plan_url, ax, ay, bx, by, length_cm')
+				.select('plan_url, ax, ay, bx, by, length_cm, north')
 				.eq('listing_id', params.id),
 			locals.supabase
 				.from('furniture_place')
@@ -72,13 +73,15 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	if (photos.error) console.error('Loading viewing photos failed', photos.error.message);
 	if (!listing.data) error(404, 'Not found');
 
-	const { listing_source, listing_image, ...home } = listing.data;
+	const { listing_source, listing_image, facing, description, ...home } = listing.data;
 	const plans = floorPlansOf(home.id, listing_source);
 	const wanted = Number(url.searchParams.get('plan') ?? 1) - 1;
 	const open = plans[wanted] ? wanted : 0;
 	const plan = plans[open]?.url ?? null;
 	return {
 		listing: home,
+		/** The way the balcony faces, as a member picked or the ad says (7.18). */
+		facing: isFacing(facing) ? facing : detectFacing(`${home.title ?? ''}\n${description ?? ''}`),
 		plans,
 		open,
 		/** Photos that furniture can be drawn on: the household's own from a viewing, and the ad's. */
@@ -125,6 +128,26 @@ export const actions: Actions = {
 			return fail(500, { scaleProblem: 'failed' as const });
 		}
 		return { scaled: true };
+	},
+
+	/** Where north is on the plan; empty for what AI read. The scale's row is there by then. */
+	north: async ({ request, locals, params }) => {
+		const form = await request.formData();
+		const typed = formText(form, 'north');
+		const north = typed === '' ? null : Number(typed);
+		if (north !== null && !(Number.isInteger(north) && north >= 0 && north < 360))
+			return fail(400, { northProblem: true });
+		const { data, error: saveError } = await locals.supabase
+			.from('plan_scale')
+			.update({ north })
+			.eq('listing_id', params.id)
+			.eq('plan_url', formText(form, 'plan'))
+			.select('plan_url');
+		if (saveError || data.length === 0) {
+			if (saveError) console.error('Saving north failed', saveError.code, saveError.message);
+			return fail(saveError ? 500 : 404, { northProblem: true });
+		}
+		return { northed: true };
 	},
 
 	/** Every room on the plan at once, as the member left them. */

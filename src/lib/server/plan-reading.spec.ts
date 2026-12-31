@@ -22,6 +22,8 @@ const answer = {
 	rooms: [{ name: 'Kök', x1: 0, y1: 0, x2: 96, y2: 96 }],
 	doors: [],
 	furniture: [{ name: 'Matbord', x1: 19.2, y1: 19.2, x2: 57.6, y2: 57.6 }],
+	windows: [],
+	north: null,
 	wardrobes: [{ room: 'Kök', x1: 0, y1: 76.8, x2: 96, y2: 96 }]
 };
 const fetcher = (() => Promise.resolve(new Response(picture))) as typeof fetch;
@@ -136,7 +138,7 @@ describe('ensurePlanReading', () => {
 		const { model } = mockModel({ ...answer, kind: 'not_a_plan' });
 		expect(await ensurePlanReading(admin, plan, { model, fetcher })).toEqual({
 			status: 'done',
-			reading: { ...reading, furniture: null, wardrobes: null }
+			reading: { ...reading, furniture: null, wardrobes: null, windows: null, north: null }
 		});
 	});
 
