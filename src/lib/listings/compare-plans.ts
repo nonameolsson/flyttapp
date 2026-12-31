@@ -26,6 +26,8 @@ export type PlanToCompare = {
 	drawing: number;
 	picture: string;
 	scale: PlanScale | null;
+	/** Only AI has read the scale: no member has saved one or measured. */
+	guessed: boolean;
 	/** The rooms as they are drawn, before what is measured corrects them. */
 	rooms: Room[];
 	measures: Measure[];
@@ -39,7 +41,13 @@ export type PlanToCompare = {
 	places: Record<string, Place>;
 };
 
-export type HomeToCompare = { id: string; name: string; plans: PlanToCompare[] };
+export type HomeToCompare = {
+	id: string;
+	name: string;
+	/** What the ad says, in m². */
+	size: number | null;
+	plans: PlanToCompare[];
+};
 
 /** What a drawing lacks to be shown to scale; null when it has it all. */
 export function lackOf(
@@ -241,7 +249,7 @@ export type PlanRow = { key: string; label: string; cells: PlanCell[] };
 export type FloorSum = {
 	/** The rooms' floor in m², without balconies; null when the home could not be measured. */
 	floor: number | null;
-	/** The same with the furniture's own taken away; null while none stands in the home. */
+	/** The same with the floor of all the furniture that comes along taken away. */
 	free: number | null;
 	/** The pieces that come along and stand nowhere in the home. */
 	unplaced: string[];
@@ -321,27 +329,38 @@ export function roomRows(homes: ScaledPlan[][]): PlanRow[] {
 
 /** How much floor a home has, and how much is left beside the furniture. */
 export function floorSum(plans: ScaledPlan[], furniture: Furniture[]): FloorSum {
-	/** Every piece that stands anywhere, and once also when it stands on two drawings. */
 	const standing = new Set<string>();
-	const taking = new Map<string, Furniture>();
+	/** What stands only on a balcony takes no floor in the rooms. */
+	const outside = new Set<string>();
+	const inside = new Set<string>();
 	for (const { rooms, pieces } of plans) {
 		for (const { piece, place } of pieces) {
 			standing.add(piece.id);
 			const room = roomAt(place, rooms);
-			if (room && !isOutside(room.name)) taking.set(piece.id, piece);
+			(room && isOutside(room.name) ? outside : inside).add(piece.id);
 		}
 	}
 	const floor = roomsIn(plans)
 		.filter(({ outside }) => !outside)
 		.reduce((sum, { area }) => sum + area, 0);
-	const taken = [...taking.values()].reduce((sum, piece) => sum + footprint(piece), 0);
+	// Also what is not placed yet: else the home where less is placed would look roomier.
+	const taken = furniture
+		.filter(({ id }) => inside.has(id) || !outside.has(id))
+		.reduce((sum, piece) => sum + footprint(piece), 0);
 	return {
 		floor: plans.length > 0 ? floor : null,
-		free: plans.length > 0 && standing.size > 0 ? Math.max(0, floor - taken) : null,
+		free: plans.length > 0 ? Math.max(0, floor - taken) : null,
 		unplaced: furniture.filter(({ id }) => !standing.has(id)).map(({ name }) => name),
 		furnished: standing.size > 0
 	};
 }
+
+/** So much more than the ad says may be how the walls were drawn; beyond it the scale is doubted. */
+const MORE_THAN_AD = 1.05;
+
+/** The rooms add up to more floor than the whole home has, so its scale is probably wrong. */
+export const isLargerThanAd = (floor: number | null, size: number | null) =>
+	floor !== null && size !== null && size > 0 && floor > size * MORE_THAN_AD;
 
 /** Square metres with one decimal: more would promise what a drawing cannot. */
 export const areaText = (m2: number) =>

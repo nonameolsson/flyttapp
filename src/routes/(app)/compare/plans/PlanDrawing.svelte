@@ -5,7 +5,7 @@
 	import { reach, roomAt } from '#lib/furniture.ts';
 	import type { PlanToCompare, ScaledPlan } from '#lib/listings/compare-plans.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { around, inside, placeLabels, type Label, type Patch } from '#lib/plan-labels.ts';
+	import { besideInRoom, inside, placeLabels, type Label, type Patch } from '#lib/plan-labels.ts';
 	import { measuredText, sizeText } from '#lib/plan-measure.ts';
 	import { hasBack, isRug } from '#lib/plan-model.ts';
 	import ClearedPlan from '../../listings/[id]/furniture/ClearedPlan.svelte';
@@ -22,6 +22,7 @@
 		scaled,
 		likely,
 		frame,
+		large = false,
 		onratio,
 		onfailed
 	}: {
@@ -36,6 +37,8 @@
 		/** What the largest of the drawings needs. */
 		frame: { widthCm: number; heightCm: number } | null;
 		/** The drawing's shape, once it has loaded. */
+		/** As wide as there is room for, however high it gets. */
+		large?: boolean;
 		onratio: (ratio: number) => void;
 		onfailed: (failed: boolean) => void;
 	} = $props();
@@ -96,7 +99,7 @@
 	const mark = $derived(text > 1 ? (1 + text) / 2 : text);
 
 	/**
-	 * Names and sizes that have room, in pixels on the drawing. Names go first: without one a
+	 * Names and sizes that have room, in pixels on the drawing: the middle of each and its top. Names go first: without one a
 	 * piece is only a grey box, and the sizes are in the table.
 	 */
 	const labels = $derived.by(() => {
@@ -126,7 +129,7 @@
 				place.turn % 90 === 0 &&
 				box.x2 - box.x1 >= w &&
 				box.y2 - box.y1 >= high;
-			return { piece, box, w, isOn };
+			return { piece, own: roomAt(place, rooms), box, w, isOn };
 		});
 		/** Right against another piece a name reads as that one's. */
 		const NEAR = 6;
@@ -142,14 +145,16 @@
 			);
 		const words: Record<string, { text: string; kind: 'on' | 'beside' | 'size' }> = {};
 		const wanted: Label[] = [];
-		for (const { piece, box, w, isOn } of standing) {
+		for (const { piece, own, box, w, isOn } of standing) {
 			if (isOn) continue;
 			words[piece.id] = { text: piece.name, kind: 'beside' };
 			// Nothing is printed in the middle of a rug, as a room's name is in a room.
 			const middle = { x: (box.x1 + box.x2 - w) / 2, y: (box.y1 + box.y2 - high) / 2 };
 			const spots = isRug(piece.name)
 				? [...inside(box, w, high), middle]
-				: around(box, w, high).filter((spot) => !isByAnother(piece.id, spot, w));
+				: besideInRoom(box, w, high, own ? patch(own) : null, rooms.map(patch)).filter(
+						(spot) => !isByAnother(piece.id, spot, w)
+					);
 			wanted.push({ key: piece.id, w, h: high, spots });
 		}
 		rooms.forEach((room, i) => {
@@ -169,13 +174,19 @@
 			standing.filter(({ piece }) => !isRug(piece.name)).map(({ box }) => box),
 			{ x1: 0, y1: 0, x2: wide, y2: scaled.heightCm * px }
 		);
+		const widths = Object.fromEntries(wanted.map(({ key, w }) => [key, w]));
 		return [
-			...Object.entries(placed).map(([key, at]) => ({ key, ...at, ...words[key] })),
+			...Object.entries(placed).map(([key, { x, y }]) => ({
+				key,
+				x: x + widths[key] / 2,
+				y,
+				...words[key]
+			})),
 			...standing
 				.filter(({ isOn }) => isOn)
-				.map(({ piece, box, w }) => ({
+				.map(({ piece, box }) => ({
 					key: piece.id,
-					x: (box.x1 + box.x2 - w) / 2,
+					x: (box.x1 + box.x2) / 2,
 					y: (box.y1 + box.y2 - high) / 2,
 					text: piece.name,
 					kind: 'on' as const
@@ -188,6 +199,7 @@
 	<div
 		class="view"
 		class:whole={!scaled && !likely}
+		class:large
 		tabindex="-1"
 		bind:this={box}
 		style:--mark={mark / text}
@@ -243,10 +255,10 @@
 								{#if isCornerSofa(piece)}
 									{@const arm = armAt(piece, place, roomAt(place, rooms), drawingCm, ratio)}
 									<path d={cornerPath(piece, arm)} />
-									<path class="back" d="M0 0H{w}M{arm < 0 ? 0 : w} 0V{d}" />
+									<path class="rear" d="M0 0H{w}M{arm < 0 ? 0 : w} 0V{d}" />
 								{:else}
 									<rect width={w} height={d} />
-									{#if hasBack(piece.name)}<path class="back" d="M0 0H{w}" />{/if}
+									{#if hasBack(piece.name)}<path class="rear" d="M0 0H{w}" />{/if}
 								{/if}
 							</g>
 						{/each}
@@ -296,6 +308,10 @@
 		background: var(--color-drawing);
 		overflow: hidden;
 		position: relative;
+	}
+
+	.large {
+		--high: 1000rem;
 	}
 
 	.view:focus {
@@ -360,7 +376,7 @@
 	}
 
 	/* Which side is the back, as on the furniture page. */
-	.back {
+	.rear {
 		fill: none;
 		stroke-width: 4px;
 	}
@@ -371,6 +387,8 @@
 		font-size: calc(0.75rem * var(--mark));
 		line-height: calc(0.9375rem * var(--mark));
 		white-space: nowrap;
+		/* Its width is only guessed when it is given a place. */
+		transform: translateX(-50%);
 		pointer-events: none;
 	}
 

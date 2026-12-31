@@ -13,8 +13,12 @@ table there is long already and holds up to three homes, while drawings need the
   the feed counts them together in the same way.
 - **The page only shows.** Moving furniture stays on one page, so there is one place to learn.
 - **Nothing is marked as best.** More floor is not always better, and the sizes are approximate.
-- **Free floor takes away each piece's own area**, also where a chair stands under a table. It is
-  easy to explain, and wrong in the same way for both homes. Built-in wardrobes are not taken
+- **Free floor takes away the area of every piece that comes along**, also what is not placed yet
+  and where a chair stands under a table. It is easy to explain, and wrong in the same way for
+  both homes; with only what is placed, the home with less in it would look roomier. Built-in wardrobes are not taken
   away, as they are only known where AI has seen them.
+- **A scale that only AI has read is used, and said to be unchecked**, with a link to check it.
+  Hiding such homes would empty the page for most households. The rooms are also compared with the
+  size in the ad: more floor than that is a sign of a wrong scale.
 - **The link is hidden until two homes can be measured**, so that it never leads to a page that
   can compare nothing.

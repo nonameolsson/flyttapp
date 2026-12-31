@@ -18,7 +18,9 @@ async function loadPlans(supabase: Client, ids: string[]): Promise<HomeToCompare
 	const [listings, scales, rooms, readings, measures] = await Promise.all([
 		supabase
 			.from('listing')
-			.select('id, title, address, type, listing_source (floor_plans:raw_payload->floorPlans)')
+			.select(
+				'id, title, address, type, size_m2, listing_source (floor_plans:raw_payload->floorPlans)'
+			)
 			.in('id', ids),
 		supabase
 			.from('plan_scale')
@@ -56,6 +58,7 @@ async function loadPlans(supabase: Client, ids: string[]): Promise<HomeToCompare
 				drawing: i + 1,
 				picture,
 				scale: own ?? read?.scale ?? null,
+				guessed: !own && !(measures.data ?? []).some(isThis),
 				rooms: corrected ?? read?.rooms ?? [],
 				measures: (measures.data ?? []).filter(isThis),
 				// A member who has set both has said that it can be measured.
@@ -65,7 +68,7 @@ async function loadPlans(supabase: Client, ids: string[]): Promise<HomeToCompare
 				places: {}
 			} satisfies PlanToCompare;
 		});
-		return [{ id, name: listingName(home), plans }];
+		return [{ id, name: listingName(home), size: home.size_m2, plans }];
 	});
 }
 

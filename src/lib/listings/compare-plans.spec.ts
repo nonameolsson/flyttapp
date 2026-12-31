@@ -4,6 +4,7 @@ import {
 	commonFrame,
 	floorSum,
 	footprint,
+	isLargerThanAd,
 	isMeasured,
 	kindsOf,
 	lackOf,
@@ -38,6 +39,7 @@ const plan = (more: Partial<PlanToCompare> = {}): PlanToCompare => ({
 	picture: 'https://example.com/plan.png',
 	scale: { ax: 0, ay: 0, bx: 1, by: 0, length_cm: 1000 },
 	rooms: [room('Vardagsrum', 0.1, 0.1, 0.5, 0.5), room('Sovrum', 0.5, 0.1, 0.8, 0.5)],
+	guessed: false,
 	measures: [],
 	tilted: false,
 	ratio: 1,
@@ -180,12 +182,12 @@ describe('roomRows', () => {
 });
 
 describe('floorSum', () => {
-	it('takes the furniture away, but no rug', () => {
+	it('takes all that comes along away, also what is not placed yet, but no rug', () => {
 		const furniture = [sofa, rug, bed];
 		const places = { s: at(0.3, 0.3), r: at(0.3, 0.3) };
 		const sum = floorSum([scaled({ places }, furniture)], furniture);
 		expect(sum.floor).toBeCloseTo(28);
-		expect(sum.free).toBeCloseTo(26);
+		expect(sum.free).toBeCloseTo(28 - footprint(sofa) - footprint(bed));
 		expect(sum.unplaced).toEqual(['Säng']);
 	});
 
@@ -202,8 +204,9 @@ describe('floorSum', () => {
 		expect(sum.unplaced).toEqual([]);
 	});
 
-	it('says nothing of free floor before anything stands there, or without a scale', () => {
-		expect(floorSum([scaled()], [sofa])).toMatchObject({ free: null, furnished: false });
+	it('is the same however much is placed, and null without a scale', () => {
+		const placed = floorSum([scaled({ places: { s: at(0.3, 0.3) } }, [sofa])], [sofa]);
+		expect(floorSum([scaled()], [sofa])).toMatchObject({ free: placed.free, furnished: false });
 		expect(floorSum([], [sofa])).toMatchObject({ floor: null, free: null });
 	});
 
@@ -211,6 +214,14 @@ describe('floorSum', () => {
 		expect(footprint(piece('c', 'Hörnsoffa', 250, 200))).toBeLessThan(5);
 		expect(footprint(piece('c', 'Hörnsoffa', 250, 200))).toBeGreaterThan(2.5);
 	});
+});
+
+it('doubts a scale that gives more floor than the ad says', () => {
+	expect(isLargerThanAd(74.8, 65)).toBe(true);
+	expect(isLargerThanAd(66, 65)).toBe(false);
+	expect(isLargerThanAd(40, 65)).toBe(false);
+	expect(isLargerThanAd(74.8, null)).toBe(false);
+	expect(isLargerThanAd(null, 65)).toBe(false);
 });
 
 describe('pairToShow', () => {
