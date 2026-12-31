@@ -5,6 +5,7 @@ import {
 	nothingPending,
 	parseKeptViewing,
 	pendingCount,
+	signRows,
 	textProblem,
 	type OtherAnswer,
 	type Pending,
@@ -61,6 +62,8 @@ const TIMEOUT_MS = 15_000;
  */
 export class ViewingSync {
 	rows = $state<ViewingRow[]>([]);
+	/** Who marked and who wrote, as far as it is known. */
+	signed = $state.raw(signRows([], null));
 	pending = $state<Pending>(nothingPending());
 	/** The listing's notes, both members', oldest first. */
 	notes = $state<ViewingNote[]>([]);
@@ -68,6 +71,8 @@ export class ViewingSync {
 	photos = $state<ViewingPhoto[]>([]);
 	/** What is measured, both members', without what is not saved yet. */
 	#measures = $state<Measure[]>([]);
+	/** The last note can still be taken back, so it is not sent yet. */
+	#isNoteHeld = $state(false);
 	/** How many notes this member has saved in this visit. */
 	savedNotes = $state(0);
 	sending = $state(false);
@@ -91,6 +96,7 @@ export class ViewingSync {
 	constructor(options: Options) {
 		this.#options = options;
 		this.rows = options.rows;
+		this.signed = signRows(options.rows, null);
 		this.notes = options.notes;
 		this.photos = options.photos;
 		this.#measures = options.measures;
@@ -99,8 +105,14 @@ export class ViewingSync {
 	/** What is measured, with this member's unsaved numbers in it. */
 	readonly measures = $derived(withChanges(this.#measures, this.pending.measures));
 
+	/** What waits to be saved; not a note that the member can still take back. */
 	get count(): number {
-		return pendingCount(this.pending);
+		return pendingCount(this.pending) - (this.#isNoteHeld ? 1 : 0);
+	}
+
+	/** The last note of `pending.notes` can still be taken back. */
+	get isNoteHeld(): boolean {
+		return this.#isNoteHeld;
 	}
 
 	/** Attach to the page: picks up what was kept, and follows the other phone. */
@@ -115,6 +127,7 @@ export class ViewingSync {
 		if (kept) this.pending = kept;
 		const wake = () => {
 			if (document.visibilityState !== 'visible') {
+				this.#isNoteHeld = false;
 				this.#sendNow();
 				return;
 			}
@@ -136,6 +149,7 @@ export class ViewingSync {
 			// A note still in its field is saved too; a change still in its typing pause goes out as the page is left; one
 			// that fails now stays on the device, and the feed says so.
 			this.saveDraft();
+			this.#isNoteHeld = false;
 			this.#left = true;
 			this.#sendNow();
 		};
@@ -147,7 +161,13 @@ export class ViewingSync {
 	}
 
 	mark(kind: ViewingKind, item: string, mark: ViewingMark | null) {
-		this.#change(kind, item, { mark });
+		this.#change(kind, item, { mark, done: false });
+		this.#sendNow();
+	}
+
+	/** The home has none of it, or it has after all. */
+	absent(item: string, absent: boolean) {
+		this.#change('check', item, { mark: null, done: absent });
 		this.#sendNow();
 	}
 
@@ -161,7 +181,9 @@ export class ViewingSync {
 		const problem = textProblem(answer, MAX_ANSWER_CHARS) ?? undefined;
 		const waiting = Object.hasOwn(this.pending.items, item) ? this.pending.items[item] : undefined;
 		const was = waiting?.was ?? this.#seen[item] ?? '';
-		this.#change(kind, item, { answer, problem, was });
+		// Whoever has the answer has asked. An erased one leaves the tick to the member.
+		const asked = kind === 'question' && answer.trim() !== '' ? { done: true } : {};
+		this.#change(kind, item, { answer, problem, was, ...asked });
 		clearTimeout(this.#typing);
 		this.#typing = setTimeout(() => this.#sendNow(), TYPING_MS);
 	}
@@ -250,11 +272,11 @@ export class ViewingSync {
 	}
 
 	/** Puts a removed item back as it was. */
-	restore({ kind, item, done, mark, answer }: ViewingItem) {
+	restore({ kind, item, done, mark, absent, answer }: ViewingItem) {
 		this.edits += 1;
 		this.pending.items[item] = {
 			kind,
-			...(kind === 'question' ? { done } : { mark }),
+			...(kind === 'question' ? { done } : { mark, done: absent }),
 			...(answer ? { answer, was: '' } : {})
 		};
 		this.#keep();
@@ -267,17 +289,36 @@ export class ViewingSync {
 		this.#keep();
 	}
 
-	/** The note leaves its field and is saved; what cannot be saved stays there. */
-	saveDraft(): ViewingProblem | null {
+	/**
+	 * The note leaves its field and is saved; what cannot be saved stays there. With `hold` it
+	 * waits on this device until `releaseNote()`, so that it can be taken back.
+	 */
+	saveDraft(hold = false): ViewingProblem | null {
 		const body = this.pending.draft.trim();
 		if (!body) return null;
 		const problem = textProblem(body, MAX_NOTE_CHARS);
 		if (problem) return problem;
 		this.pending.notes.push(body);
 		this.pending.draft = '';
+		this.#isNoteHeld = hold;
 		this.#keep();
 		this.#sendNow();
 		return null;
+	}
+
+	/** The note can no longer be taken back. */
+	releaseNote() {
+		if (!this.#isNoteHeld) return;
+		this.#isNoteHeld = false;
+		this.#sendNow();
+	}
+
+	/** The note is back in its field, before anything written there since. */
+	takeNoteBack() {
+		if (!this.#isNoteHeld) return;
+		this.#isNoteHeld = false;
+		const body = this.pending.notes.pop();
+		this.draft([body, this.pending.draft].filter(Boolean).join('\n\n'));
 	}
 
 	/** Until what can be sent now has been sent, or could not be. */
@@ -393,7 +434,7 @@ export class ViewingSync {
 			}
 			this.#keep();
 		}
-		while (this.pending.notes.length > 0) {
+		while (this.pending.notes.length > (this.#isNoteHeld ? 1 : 0)) {
 			const body = this.pending.notes[0];
 			const result = await this.#post({ type: 'note', body });
 			if (!result.ok && !result.problem) return false;
@@ -444,6 +485,7 @@ export class ViewingSync {
 	}
 
 	#show({ rows, notes, photos, measures }: ViewingState) {
+		this.signed = signRows(rows, this.rows, this.signed);
 		this.rows = rows;
 		this.notes = notes;
 		this.photos = photos;

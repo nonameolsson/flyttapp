@@ -3674,7 +3674,16 @@ main:has(.tag-slot.swiping) {
 	}
 
 	main:not(
-			:has(.listings, .feed-views, .map-view, .listing-page, .compare, .fit-page, .ongoing-columns)
+			:has(
+				.listings,
+				.feed-views,
+				.map-view,
+				.listing-page,
+				.viewing-page,
+				.compare,
+				.fit-page,
+				.ongoing-columns
+			)
 		)
 		> * {
 		max-width: 44.5rem;

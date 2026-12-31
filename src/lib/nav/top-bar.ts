@@ -165,8 +165,7 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 	}),
 	'/(app)/listings/[id]/viewing': ({ listing }) => ({
 		title: listing ? listingName(listing) : '',
-		back: toListing(listing?.id, m.viewing_back()),
-		ownHeading: true
+		back: toListing(listing?.id, m.viewing_back())
 	}),
 
 	'/(app)/search': () => search(m.search_nav_wishes()),

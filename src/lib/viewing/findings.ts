@@ -14,6 +14,8 @@ export function findingsText(items: ViewingItem[], photos: number): string {
 		const count = items.filter((item) => item.mark === mark).length;
 		return count > 0 ? [markCount[mark]({ count })] : [];
 	});
+	const absent = items.filter((item) => item.absent).length;
+	if (absent > 0) parts.push(m.viewing_count_absent({ count: absent }));
 	const answers = items.filter((item) => item.kind === 'question').length;
 	if (answers === 1) parts.push(m.viewing_count_answers_one());
 	else if (answers > 1) parts.push(m.viewing_count_answers({ count: answers }));

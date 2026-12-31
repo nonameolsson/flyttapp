@@ -35,6 +35,7 @@
 		type RatingField,
 		type RatingValues
 	} from '#lib/ratings.ts';
+	import { inView } from '#lib/viewing/in-view.ts';
 	import ImpressionField from './ImpressionField.svelte';
 
 	type Props = {
@@ -54,12 +55,16 @@
 		heading?: boolean;
 		/** A rating picked before and not saved is back in the form. */
 		onresume?: () => void;
+		/** For a page that must not reload through SvelteKit; see `Optimistic.submit()`. */
+		reload?: (done: () => void) => void;
 		error?: Problem | null;
 		saved?: boolean;
 		/** Whether AI can tidy what the member says into a note and values (issue #196). */
 		aiAvailable: boolean;
 		/** Whether "Tell us how it was" is unfolded. */
 		telling: boolean;
+		/** Whether something is picked or written that is not saved, for the page to say. */
+		drafted?: boolean;
 	};
 
 	type Problem = 'empty' | 'invalid' | 'personnummer';
@@ -74,10 +79,12 @@
 		headingLevel = 3,
 		heading = true,
 		onresume,
+		reload,
 		error = null,
 		saved = false,
 		aiAvailable,
-		telling = $bindable()
+		telling = $bindable(),
+		drafted = $bindable(false)
 	}: Props = $props();
 
 	let mine = $derived(ratings.mine);
@@ -111,6 +118,9 @@
 	let restoredPicks = $state(false);
 	let detailsOpen = $derived(restoredPicks || others.some((aspect) => initial[aspect] !== null));
 	let hasDraft = $derived(Object.keys(picks).length > 0 || comment !== null);
+	$effect(() => {
+		drafted = showForm && hasDraft;
+	});
 	/** Removed just now, until it is brought back or something else is filled in. */
 	let removed = $state.raw<{ what: 'suggestions' | 'changes'; draft: RatingDraft } | null>(null);
 	let removedLine = $state<HTMLElement>();
@@ -234,6 +244,14 @@
 	let card = $state<HTMLElement>();
 	const focusOn = (selector: string) => refocus(() => card?.querySelector<HTMLElement>(selector));
 
+	let form = $state<HTMLFormElement>();
+	/** The form holds just what could not be saved: nothing has been changed since. */
+	let isRetryable = false;
+	/** Sends a rating that did not reach the server again, for a page that hears that it can. */
+	export function resend() {
+		if (isRetryable) form?.requestSubmit();
+	}
+
 	/** The member's own rating shows at the tap; the comparison comes with the reload. */
 	const rate: SubmitFunction = (input) => {
 		const parsed = parseRatingForm(input.formData);
@@ -245,9 +263,11 @@
 		const text = m.rating_save_failed_for({ name });
 		return ratingChanges.submit({
 			key: id,
+			reload,
 			change: () => setRating(id, userId, parsed.rating),
 			onstart: () => {
 				problem = null;
+				isRetryable = false;
 				editingFor = null;
 				savedFor = id;
 				removed = null;
@@ -262,6 +282,7 @@
 				for (const [field, step] of Object.entries(ratingValues(parsed.rating)))
 					if (step !== null) pick(field as RatingField, step);
 				comment = parsed.rating.comment || null;
+				isRetryable = true;
 				onresume?.();
 				void focusOn("button[type='submit']");
 			},
@@ -277,6 +298,7 @@
 			() => m.rating_delete_confirm(),
 			ratingChanges.submit({
 				key: listingId,
+				reload,
 				change: () => removeRating,
 				onstart: () => {
 					problem = null;
@@ -353,6 +375,23 @@
 	</fieldset>
 {/snippet}
 
+<!-- The easiest way in on a phone: in your own words, which can fill in the scale below. Once
+     rated it is an afterthought, and stands after the result. -->
+{#snippet impression()}
+	<ImpressionField
+		{listingId}
+		{userId}
+		{aiAvailable}
+		bind:open={telling}
+		{reload}
+		filledIn={suggestions.length}
+		ratingUnsaved={showForm && hasDraft}
+		onratings={suggest}
+		onshowrating={showRating}
+		headingLevel={headingLevel + 1}
+	/>
+{/snippet}
+
 <div class="rating-card" class:prompt bind:this={card}>
 	{#if heading}
 		<svelte:element this={`h${headingLevel}`} class="title">
@@ -375,18 +414,7 @@
 		<p class="muted small intro">{m.rating_intro()}</p>
 	{/if}
 
-	<!-- The easiest way in on a phone: in your own words, which can fill in the scale below. -->
-	<ImpressionField
-		{listingId}
-		{userId}
-		{aiAvailable}
-		bind:open={telling}
-		filledIn={suggestions.length}
-		ratingUnsaved={showForm && hasDraft}
-		onratings={suggest}
-		onshowrating={showRating}
-		headingLevel={headingLevel + 1}
-	/>
+	{#if showForm}{@render impression()}{/if}
 
 	{#if showForm}
 		{#if other && !other.revealed && otherName}
@@ -395,7 +423,14 @@
 				{m.rating_other_rated_hint()}
 			</p>
 		{/if}
-		<form method="POST" action="?/rate" class="rating-form" use:enhance={rate}>
+		<form
+			method="POST"
+			action="?/rate"
+			class="rating-form"
+			bind:this={form}
+			oninput={() => (isRetryable = false)}
+			use:enhance={rate}
+		>
 			{@render steps('overall')}
 			<p class="muted small scale">{m.rating_scale_hint()}</p>
 			{#each suggested as aspect (aspect)}
@@ -438,10 +473,10 @@
 				{/if}
 			</div>
 			{#if shownProblem}
-				<p class="error" role="alert">{errorText[shownProblem]()}</p>
+				<p class="error" role="alert" {@attach inView}>{errorText[shownProblem]()}</p>
 			{:else if unsaved}
 				<!-- Read out by the slip that says the same. -->
-				<p class="error">{errorText.invalid()}</p>
+				<p class="error" {@attach inView}>{errorText.invalid()}</p>
 			{/if}
 		</form>
 	{:else if mine}
@@ -529,6 +564,7 @@
 			</form>
 		</div>
 		{#if error}<p class="error" role="alert">{errorText[error]()}</p>{/if}
+		{@render impression()}
 	{/if}
 </div>
 

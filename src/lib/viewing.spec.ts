@@ -3,6 +3,8 @@ import {
 	CHECK_ITEMS,
 	dropKeptViewings,
 	hasArrived,
+	isViewingKept,
+	isViewingStep,
 	isViewingTime,
 	itemLabel,
 	keepViewing,
@@ -16,11 +18,21 @@ import {
 	parseViewingChange,
 	pendingCount,
 	sameItem,
+	signRows,
+	viewingAt,
 	viewingFindings,
 	viewingItems,
 	type Pending,
 	type ViewingRow
 } from './viewing.ts';
+
+describe('isViewingStep', () => {
+	it('takes only a step the page has, so an odd address opens the first', () => {
+		expect(isViewingStep('measure')).toBe(true);
+		expect(isViewingStep('photos')).toBe(false);
+		expect(isViewingStep(null)).toBe(false);
+	});
+});
 
 const row = (over: Partial<ViewingRow>): ViewingRow => ({
 	kind: 'check',
@@ -91,7 +103,7 @@ describe('viewingItems', () => {
 		expect(items.at(-1)).toMatchObject({ item: 'constructor', unsaved: false });
 	});
 
-	it('counts a check once marked or answered, and a question once ticked', () => {
+	it('counts a check once marked, not for its note alone, and a question once ticked', () => {
 		const done = (rows: ViewingRow[], pending = nothingPending()) =>
 			viewingItems(rows, [], pending)
 				.filter((i) => i.done)
@@ -104,7 +116,7 @@ describe('viewingItems', () => {
 				row({ item: 'Hiss?', kind: 'question', done: true }),
 				row({ item: 'Katt?', kind: 'question', answer: 'Ja' })
 			])
-		).toEqual(['damp', 'noise', 'Hiss?']);
+		).toEqual(['noise', 'Hiss?']);
 		// A mark taken back, not saved yet.
 		const pending: Pending = {
 			...nothingPending(),
@@ -281,5 +293,114 @@ describe('a photo of a check', () => {
 		expect(parsePhotoItem(' damp ')).toBe('damp');
 		for (const raw of [null, '', '  ', 7, 'a'.repeat(MAX_ITEM_CHARS + 1), '19811218-9876'])
 			expect(parsePhotoItem(raw)).toBeNull();
+	});
+});
+
+describe('signRows', () => {
+	const row = (over: Partial<ViewingRow>): ViewingRow => ({
+		kind: 'check',
+		item: 'damp',
+		done: false,
+		mark: null,
+		answer: null,
+		updated_by: 'sam',
+		updated_at: '10:00',
+		...over
+	});
+
+	it('knows who did the only thing there is', () => {
+		expect(signRows([row({ mark: 'fair' })], null).get('damp')).toEqual({
+			mark: { by: 'sam', at: '10:00' }
+		});
+		expect(signRows([row({ answer: 'Dry' })], null).get('damp')).toEqual({
+			answer: { by: 'sam', at: '10:00' }
+		});
+	});
+
+	it('does not guess who wrote the note of a check that is also marked', () => {
+		expect(signRows([row({ mark: 'fair', answer: 'Dry' })], null).get('damp')).toEqual({});
+	});
+
+	it("keeps the note's name when the other one changes the mark, and tells what it was", () => {
+		const first = [row({ mark: 'fair' })];
+		const noted = [row({ mark: 'fair', answer: 'Dry', updated_at: '10:01' })];
+		const changed = [row({ mark: 'good', answer: 'Dry', updated_by: 'alex', updated_at: '10:05' })];
+		const signed = signRows(changed, noted, signRows(noted, first, signRows(first, null)));
+		expect(signed.get('damp')).toEqual({
+			mark: { by: 'alex', at: '10:05' },
+			answer: { by: 'sam', at: '10:01' },
+			before: { by: 'sam', mark: 'fair' }
+		});
+	});
+
+	it('forgets a mark that is taken away', () => {
+		const first = [row({ mark: 'fair' })];
+		expect(
+			signRows([row({ updated_by: 'alex' })], first, signRows(first, null)).get('damp')
+		).toEqual({});
+	});
+});
+
+describe('a check that the home has none of', () => {
+	const absent: ViewingRow = {
+		kind: 'check',
+		item: 'parking',
+		done: true,
+		mark: null,
+		answer: null,
+		updated_by: 'sam',
+		updated_at: '10:00'
+	};
+	const parking = (items: ReturnType<typeof viewingItems>) =>
+		items.find(({ item }) => item === 'parking');
+
+	it('is done, and is told on the home’s page', () => {
+		expect(parking(viewingItems([absent], [], nothingPending()))).toMatchObject({
+			done: true,
+			absent: true
+		});
+		expect(viewingFindings([absent], []).map(({ item }) => item)).toEqual(['parking']);
+	});
+
+	it('is there after all once it is marked', () => {
+		const pending = nothingPending();
+		pending.items.parking = { kind: 'check', mark: 'good', done: false };
+		expect(parking(viewingItems([absent], [], pending))).toMatchObject({
+			mark: 'good',
+			absent: false
+		});
+	});
+
+	it('is not done by a note alone, which can be written the evening before', () => {
+		const pending = nothingPending();
+		pending.items.damp = { kind: 'check', answer: 'Look under the sink' };
+		const damp = viewingItems([], [], pending).find(({ item }) => item === 'damp');
+		expect(damp).toMatchObject({ done: false, absent: false });
+	});
+});
+
+describe('the page without a connection', () => {
+	const storage = (entries: Record<string, string>) => ({
+		length: Object.keys(entries).length,
+		key: (i: number) => Object.keys(entries)[i] ?? null,
+		getItem: (key: string) => entries[key] ?? null,
+		removeItem: () => {}
+	});
+
+	it('knows a viewing by its address', () => {
+		expect(viewingAt('/listings/abc/viewing')).toBe('abc');
+		expect(viewingAt('/listings/abc')).toBeNull();
+	});
+
+	it('knows whether anything of it is still on the device', () => {
+		const pending = nothingPending();
+		pending.items.damp = { kind: 'check', mark: 'good' };
+		const kept = keepViewing(pending, 1000);
+		const nothing = keepViewing(nothingPending(), 1000);
+		const key = keptViewingKey('sam', 'abc');
+		expect(isViewingKept(storage({ [key]: kept }), 'abc', 2000)).toBe(true);
+		expect(isViewingKept(storage({ [key]: kept }), 'other', 2000)).toBe(false);
+		expect(isViewingKept(storage({ [key]: nothing }), 'abc', 2000)).toBe(false);
+		expect(isViewingKept(storage({ 'flyttapp:rating:sam:abc': '{}' }), 'abc', 2000)).toBe(true);
 	});
 });

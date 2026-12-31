@@ -8,6 +8,7 @@ import {
 	type MeasureChange,
 	type PendingMeasure
 } from '#lib/plan-measure.ts';
+import { RATING_PREFIX } from '#lib/ratings.ts';
 import { distanceKm } from '#lib/scoring.ts';
 
 /**
@@ -29,6 +30,13 @@ export const markLabel: Record<ViewingMark, () => string> = {
 	fair: () => m.viewing_mark_fair(),
 	poor: () => m.viewing_mark_poor()
 };
+
+/** The viewing's steps, in order; the address says which one is open (`?step=`). */
+export const VIEWING_STEPS = ['look', 'ask', 'measure', 'rate'] as const;
+export type ViewingStep = (typeof VIEWING_STEPS)[number];
+
+export const isViewingStep = (value: unknown): value is ViewingStep =>
+	VIEWING_STEPS.includes(value as ViewingStep);
 
 /** The checklist every viewing starts with, by the key it is stored under. */
 export const CHECK_ITEMS = [
@@ -145,9 +153,12 @@ export type ViewingItem = {
 	item: string;
 	text: string;
 	quote: string | null;
-	/** Marked or answered; a question also when ticked as asked. */
+	/** A check that is marked or not there, or a question that is asked. A note on a check does
+	    not judge it: it can be written the evening before. */
 	done: boolean;
 	mark: ViewingMark | null;
+	/** The home has none, such as parking: the check's own `done`, without a mark. */
+	absent: boolean;
 	answer: string;
 	/** Added by a member, so it can be removed. */
 	own: boolean;
@@ -181,17 +192,17 @@ export function viewingItems(
 		const kind = base?.kind ?? row?.kind ?? change?.kind ?? 'check';
 		const mark = change?.mark === undefined ? (row?.mark ?? null) : change.mark;
 		const answer = change?.answer ?? row?.answer ?? '';
+		const ticked = change?.done ?? row?.done ?? false;
+		const absent = kind === 'check' && mark === null && ticked;
 		return [
 			{
 				kind,
 				item,
 				text: base?.text ?? item,
 				quote: base?.quote ?? null,
-				done:
-					kind === 'check'
-						? mark !== null || answer.trim() !== ''
-						: (change?.done ?? row?.done ?? false),
+				done: kind === 'check' ? mark !== null || absent : ticked,
 				mark,
+				absent,
 				answer,
 				own: !base,
 				unsaved: change !== undefined,
@@ -204,12 +215,65 @@ export function viewingItems(
 	});
 }
 
-/** What the household found out: the marked or answered items, for the listing page. */
+/** What the household found out: what is marked, answered or not there. */
+export const isFinding = ({ mark, answer, absent }: ViewingItem) =>
+	mark !== null || answer !== '' || absent;
+
+/** The same from what is saved, for the listing page. */
 export function viewingFindings(
 	rows: readonly ViewingRow[],
 	flags: readonly ViewingFlag[]
 ): ViewingItem[] {
-	return viewingItems(rows, flags, nothingPending()).filter((item) => item.mark || item.answer);
+	return viewingItems(rows, flags, nothingPending()).filter(isFinding);
+}
+
+/** Who did something, and when. */
+export type Signature = { by: string | null; at: string };
+
+/**
+ * Who marked a check and who wrote its note. A saved row only says who changed it last, so
+ * this is worked out from what has changed since the page opened; what is not known is left out.
+ */
+export type Signed = {
+	mark?: Signature;
+	answer?: Signature;
+	/** The other member's mark that the present one took the place of; `by` is undefined when it
+	    is not certain whose it was. */
+	before?: { by: string | null | undefined; mark: ViewingMark };
+};
+
+/** The signatures after `rows` have taken the place of `earlier` (null when the page opens). */
+export function signRows(
+	rows: readonly ViewingRow[],
+	earlier: readonly ViewingRow[] | null,
+	known?: ReadonlyMap<string, Signed>
+): Map<string, Signed> {
+	const old = new Map(earlier?.map((row) => [row.item, row]));
+	return new Map(
+		rows.map((row): [string, Signed] => {
+			const now: Signature = { by: row.updated_by, at: row.updated_at };
+			const was = old.get(row.item);
+			const isMarked = row.mark !== null || row.done;
+			if (!was && earlier === null) {
+				// Only one of the two is there, so the last change was about that.
+				if (isMarked && row.answer) return [row.item, {}];
+				return [row.item, { ...(isMarked && { mark: now }), ...(row.answer && { answer: now }) }];
+			}
+			const signed: Signed = { ...known?.get(row.item) };
+			if ((row.answer ?? '') !== (was?.answer ?? '')) signed.answer = now;
+			if (row.mark !== (was?.mark ?? null) || row.done !== (was?.done ?? false)) {
+				const by = signed.mark?.by;
+				const isTheirs = by === undefined ? was?.updated_by !== now.by : by !== now.by;
+				if (was?.mark && row.mark && row.mark !== was.mark && isTheirs)
+					signed.before = { by, mark: was.mark };
+				else if (row.mark === null || row.mark === signed.before?.mark) delete signed.before;
+				signed.mark = now;
+			}
+			if (!isMarked) delete signed.mark;
+			if (!row.answer) delete signed.answer;
+			return [row.item, signed];
+		})
+	);
 }
 
 /** The item a member is about to add again, whatever its case, or undefined. */
@@ -362,6 +426,24 @@ export function keptViewings(storage: Store, userId: string, now = Date.now()): 
 		if (!key?.startsWith(prefix)) return [];
 		const kept = parseKeptViewing(storage.getItem(key), now);
 		return kept && (pendingCount(kept) > 0 || kept.draft.trim()) ? [key.slice(prefix.length)] : [];
+	});
+}
+
+/**
+ * The listing of a viewing page's address, or null: the page that says "no connection" stands
+ * at the address it could not open.
+ */
+export const viewingAt = (pathname: string): string | null =>
+	/^\/listings\/([^/]+)\/viewing\/?$/.exec(pathname)?.[1] ?? null;
+
+/** Whether anyone on this device has unsaved changes or an unsaved rating for a listing. */
+export function isViewingKept(storage: Store, listingId: string, now = Date.now()): boolean {
+	return Array.from({ length: storage.length }, (_, i) => storage.key(i)).some((key) => {
+		if (!key?.endsWith(`:${listingId}`)) return false;
+		if (key.startsWith(RATING_PREFIX)) return true;
+		if (!key.startsWith(KEPT_PREFIX)) return false;
+		const kept = parseKeptViewing(storage.getItem(key), now);
+		return kept !== null && (pendingCount(kept) > 0 || kept.draft.trim() !== '');
 	});
 }
 

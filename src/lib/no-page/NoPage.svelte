@@ -3,10 +3,15 @@
 	import { onMount } from 'svelte';
 	import HouseKey from '#lib/theme/HouseKey.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { arePhotosKept } from '#lib/viewing/kept-photos.ts';
+	import { isViewingKept, viewingAt } from '#lib/viewing.ts';
 
 	type Message = (inputs: Record<string, never>, options?: { locale?: 'sv' | 'en' }) => string;
 	/** `slow`: the page is late rather than out of reach, and opens when it comes. */
 	let { title, body, slow = false }: { title: Message; body: Message; slow?: boolean } = $props();
+
+	/** At a viewing's address: what became of what the member noted there. */
+	let noted = $state.raw<Message | null>(null);
 
 	let trying = $state(false);
 	const retryText = $derived(trying ? m.no_page_trying : m.error_retry);
@@ -22,6 +27,21 @@
 	onMount(() => {
 		const theme = document.cookie.match(/(?:^|;\s*)theme=(lamp|door|dusk|navy)(?:;|$)/)?.[1];
 		if (theme) document.documentElement.dataset.theme = theme;
+
+		// The page is gone, but not the work: say where it is, or the member starts over.
+		const viewing = viewingAt(location.pathname);
+		if (viewing && !slow) {
+			let isKept = false;
+			try {
+				isKept = isViewingKept(localStorage, viewing);
+			} catch {
+				// Storage off: nothing could be kept.
+			}
+			noted = isKept ? m.offline_viewing_kept : m.offline_viewing_saved;
+			void arePhotosKept(viewing).then((kept) => {
+				if (kept) noted = m.offline_viewing_kept;
+			});
+		}
 
 		// Reload by itself when the connection comes back.
 		addEventListener('online', retry);
@@ -51,10 +71,12 @@
 		<section lang="sv">
 			<h2>{title({}, { locale: 'sv' })}</h2>
 			<p>{body({}, { locale: 'sv' })}</p>
+			{#if noted}<p><strong>{noted({}, { locale: 'sv' })}</strong></p>{/if}
 		</section>
 		<section lang="en">
 			<h2>{title({}, { locale: 'en' })}</h2>
 			<p>{body({}, { locale: 'en' })}</p>
+			{#if noted}<p><strong>{noted({}, { locale: 'en' })}</strong></p>{/if}
 		</section>
 		<div>
 			<button type="button" onclick={retry} aria-disabled={trying}>

@@ -6,14 +6,21 @@
 	let {
 		height = $bindable(0),
 		warning,
+		calm = false,
 		message,
+		always = false,
 		children
 	}: {
 		/** What the bar covers, for whatever stands above it. */
 		height?: number;
 		/** The message gets a row of its own, as a warning. */
 		warning: boolean;
-		message: Snippet;
+		/** The row is news, not a warning. */
+		calm?: boolean;
+		/** Left out when there is nothing to say. */
+		message?: Snippet;
+		/** Stays in reach on a low screen too, such as a phone held sideways for a photo. */
+		always?: boolean;
 		/** The buttons. */
 		children: Snippet;
 	} = $props();
@@ -21,15 +28,35 @@
 	// The bar covers the bottom of the page: a focused field must stop above it.
 	// Set on the page itself, which scrolls: a text field's cursor is scrolled
 	// into view by this and not by the field's own scroll-margin.
+	let bar = $state<HTMLElement>();
+	// A wide page has a header that scrolls away above the page's own part.
+	$effect(() => {
+		const main = bar?.closest('main');
+		if (!main) return;
+		const follow = () =>
+			main.style.setProperty('--above-page', `${main.getBoundingClientRect().top + scrollY}px`);
+		follow();
+		addEventListener('resize', follow);
+		return () => {
+			removeEventListener('resize', follow);
+			main.style.removeProperty('--above-page');
+		};
+	});
+
 	$effect(() => {
 		const page = document.documentElement;
 		page.style.scrollPaddingBottom = `calc(${height}px + 0.75rem)`;
-		return () => page.style.removeProperty('scroll-padding-bottom');
+		// What floats at the bottom, such as the slip about a failed save, stands on the bar.
+		page.style.setProperty('--dock', `calc(${height}px + 0.5rem)`);
+		return () => {
+			page.style.removeProperty('scroll-padding-bottom');
+			page.style.removeProperty('--dock');
+		};
 	});
 </script>
 
-<div class="done-bar" bind:offsetHeight={height}>
-	<p class="small" class:warning>{@render message()}</p>
+<div class="done-bar" class:always bind:this={bar} bind:offsetHeight={height}>
+	{#if message}<p class="small" class:warning class:calm>{@render message()}</p>{/if}
 	{@render children()}
 </div>
 
@@ -44,7 +71,7 @@
 
 	@media (min-height: 24.01em) {
 		:global(main:has(.done-bar)) {
-			min-height: calc(100dvh - var(--app-tabs-height) - 4px);
+			min-height: calc(100dvh - var(--above-page, calc(var(--app-tabs-height) + 4px)));
 		}
 	}
 
@@ -76,6 +103,12 @@
 		padding-block: 0.3rem;
 	}
 
+	.calm {
+		padding-inline: 0;
+		border-color: transparent;
+		background: none;
+	}
+
 	/* The text gives way first, down to its longest word, so the buttons stay
 	   on its line. */
 	p:not(.warning) {
@@ -103,6 +136,21 @@
 	@media (max-height: 24em) {
 		.done-bar {
 			position: static;
+		}
+
+		.done-bar.always {
+			padding-block: 4px max(4px, env(safe-area-inset-bottom));
+		}
+	}
+
+	/* Not in the little that a keyboard leaves of a phone held sideways. */
+	@media (min-height: 15em) {
+		.done-bar.always {
+			position: sticky;
+		}
+
+		:global(main:has(.done-bar.always)) {
+			min-height: calc(100dvh - var(--above-page, calc(var(--app-tabs-height) + 4px)));
 		}
 	}
 

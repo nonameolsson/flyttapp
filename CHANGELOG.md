@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-31 — Improved — Visningen i fyra steg
+
+Checklistan för visningen har nu fyra korta steg: titta, fråga, mät och betygsätt.
+
+Du ser ett steg i taget och kan byta när du vill, så ni kan ta var sitt. Du kan skriva och fota på varje punkt redan före visningen, och välja Finns inte när bostaden till exempel saknar parkering. Knapparna för kamera och anteckning finns alltid längst ner, och att mäta är valfritt. I sista steget ser du det ni noterade och sätter betyg. När ni båda har betygsatt ser ni varandras betyg och kan bestämma om ni vill gå vidare.
+
+Spec: 7.15.
+
 ## 2026-12-31 — Improved — Tre flikar: Hitta, På gång och Vi
 
 Appen har nu tre flikar: Hitta för nya bostäder, På gång för dem ni har sparat eller sökt, och Vi för allt om er.

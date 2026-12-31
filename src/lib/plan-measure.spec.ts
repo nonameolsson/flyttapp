@@ -5,6 +5,7 @@ import {
 	correctPlan,
 	isDoor,
 	measuredCm,
+	measuredCount,
 	measureKey,
 	measureKeys,
 	measureNext,
@@ -371,5 +372,14 @@ describe('a measured door', () => {
 		expect(withChanges([door], { [measureKey(at)]: { ...at, remove: true } })).toEqual([]);
 		expect(unseen({ door_cm: 73 }, change)).toEqual({ door_cm: 73 });
 		expect(unseen({ door_cm: 78 }, change)).toEqual({});
+	});
+});
+
+describe('measuredCount', () => {
+	it('counts lengths, not rooms', () => {
+		expect(measuredCount([])).toBe(0);
+		expect(
+			measuredCount([measure(living, 400, 300), measure(kitchen, 300), measure(bedroom, null)])
+		).toBe(3);
 	});
 });

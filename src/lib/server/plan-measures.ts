@@ -163,6 +163,8 @@ export async function saveMeasure(
 export type MeasuredPlan = Pick<FloorPlan, 'url' | 'picture'> & {
 	/** As a member corrected them, else as AI read them; empty while nobody has. */
 	rooms: Room[];
+	/** The drawing's width over its height, when it has been read. */
+	ratio: number | null;
 	/** The line a member saved, else the scale AI read. */
 	line: PlanScale | null;
 	pieces: { piece: Furniture; place: Place }[];
@@ -215,6 +217,7 @@ export function measuredPlans(
 			url,
 			picture,
 			rooms: parseRooms(ofPlan(corrected)?.rooms) ?? reading?.rooms ?? [],
+			ratio: reading?.ratio ?? null,
 			line: ofPlan(scales) ?? reading?.scale ?? null,
 			pieces: (places ?? []).flatMap(({ plan_url, furniture, x, y, turn }) =>
 				plan_url === url && furniture ? [{ piece: furniture, place: { x, y, turn } }] : []

@@ -1,16 +1,19 @@
 import { error, json } from '@sveltejs/kit';
 import { tellOtherMember } from '#lib/server/status-notices.ts';
-import { loadViewingState, saveViewingChange } from '#lib/server/viewing.ts';
+import { loadRatings, loadViewingState, saveViewingChange } from '#lib/server/viewing.ts';
 import { parseViewingChange } from '#lib/viewing.ts';
 import type { RequestHandler } from './$types';
 
 /**
- * The checklist and notes as they are now, for the page to follow the other member's phone,
+ * The checklist and notes, or the ratings, as they are now, for the page to follow the other member's phone,
  * and one change at a time from the page's queue (issue #193, spec 7.15). Not
  * a form action: the page saves again by itself when the connection is back.
  */
-export const GET: RequestHandler = async ({ locals, params }) => {
-	const state = await loadViewingState(locals.supabase, params.id);
+export const GET: RequestHandler = async ({ locals, params, url }) => {
+	// `?ratings`: asked for on the page's last step only.
+	const state = url.searchParams.has('ratings')
+		? await loadRatings(locals.supabase, params.id)
+		: await loadViewingState(locals.supabase, params.id);
 	if (!state) error(500, 'failed');
 	return json(state, { headers: { 'cache-control': 'private, no-store' } });
 };

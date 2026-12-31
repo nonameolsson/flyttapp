@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { currentStatus } from '#lib/listings/status.ts';
+import { splitRatings, type ListingRatings } from '#lib/ratings.ts';
 import { summaryIn } from '#lib/listings/summary.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 import {
@@ -56,6 +57,16 @@ export async function loadViewingState(
 	]);
 	if (error) console.error('Loading notes for the viewing failed', error.code, error.message);
 	return rows && notes && photos && measures ? { rows, notes, photos, measures } : null;
+}
+
+/** Both members' ratings of a listing, the other's blind until this member has rated; null when they could not be read. */
+export async function loadRatings(
+	supabase: Client,
+	listingId: string
+): Promise<ListingRatings | null> {
+	const { data, error } = await supabase.rpc('listing_ratings', { p_listings: [listingId] });
+	if (error) console.error('Loading ratings for the viewing failed', error.code, error.message);
+	return data && splitRatings(data);
 }
 
 type Summary = Pick<
