@@ -4584,6 +4584,8 @@
 	"ongoing_apply_by": "Sök senast {date}, {when}",
 	"ongoing_register_by": "Anmäl er senast {date}, {when}",
 	"ongoing_add_time": "Lägg in tiden",
+	"ongoing_decide": "Gå vidare eller tacka nej",
+	"ongoing_said_yes": "ni har skrivit sedan dess",
 	"ongoing_rate": "Sätt betyg",
 	"ongoing_applied": "Sökt {date}",
 	"ongoing_registered": "Intresse anmält {date}",

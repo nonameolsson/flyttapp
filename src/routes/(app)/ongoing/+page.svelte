@@ -122,6 +122,15 @@
 
 	const day = (value: string) => unbroken(formatShortDate(value, timeZone, now));
 
+	/** When they saw it, and what they thought once both have said. */
+	const seenText = (home: OngoingHome) =>
+		[
+			m.ongoing_seen({ date: day(home.viewingAt!) }),
+			home.mean === null ? '' : m.rating_mark_mean({ mean: formatNumber(home.mean) })
+		]
+			.filter(Boolean)
+			.join(' · ');
+
 	/** What the step is about, in one line. */
 	function stepText({ kind, home, due, today }: Step): string {
 		if (kind === 'answer')
@@ -133,7 +142,7 @@
 			return today
 				? m.ongoing_viewing_today({ time: formatTime(due, timeZone) })
 				: m.status_viewing_on({ date: unbroken(formatShortDateTime(due, timeZone, now)) });
-		if (kind === 'rate') return m.ongoing_seen({ date: day(due) });
+		if (kind === 'rate' || kind === 'decide') return seenText(home);
 		return (home.byQueue ? m.ongoing_register_by : m.ongoing_apply_by)({
 			date: day(due),
 			when: formatUntil(due, timeZone, now) ?? ''
@@ -154,6 +163,8 @@
 				return { href, label: m.ongoing_add_time() };
 			case 'rate':
 				return { href: `${href}#rating`, label: m.ongoing_rate() };
+			case 'decide':
+				return { href: `${href}#rating`, label: m.ongoing_decide() };
 			case 'apply':
 				// To register is a link to the landlord, at the top of the home's page.
 				return home.byQueue
@@ -182,12 +193,7 @@
 			return home.byQueue ? m.ongoing_registered({ date }) : m.ongoing_applied({ date });
 		}
 		if (home.status === 'viewing_booked' && home.viewingAt)
-			return [
-				m.ongoing_seen({ date: day(home.viewingAt) }),
-				home.mean === null ? '' : m.rating_mark_mean({ mean: formatNumber(home.mean) })
-			]
-				.filter(Boolean)
-				.join(' · ');
+			return `${seenText(home)} · ${m.ongoing_said_yes()}`;
 		if (home.status === 'saved')
 			return [facts(home), gone || (home.closes_at ? m.ongoing_closed() : '')]
 				.filter(Boolean)

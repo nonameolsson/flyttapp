@@ -31,6 +31,8 @@ export type OngoingHome = {
 	notInterested: boolean;
 	/** The reader has rated the home. */
 	rated: boolean;
+	/** They have written to the landlord since the viewing: that is a yes. */
+	saidYes: boolean;
 	/** The mean of both members' overall ratings, once both have rated. */
 	mean: number | null;
 };
@@ -42,9 +44,10 @@ export type OngoingHome = {
  * - `viewing`: a viewing that is booked and not over.
  * - `when`: a viewing whose time is not written down.
  * - `rate`: they have been there, and the reader has not said what they thought.
+ * - `decide`: seen and rated, or seen over a week ago: go on, or say no?
  * - `apply`: saved, with a last application day ahead.
  */
-export type StepKind = 'answer' | 'viewing' | 'when' | 'rate' | 'apply';
+export type StepKind = 'answer' | 'viewing' | 'when' | 'rate' | 'decide' | 'apply';
 
 export type Step<H extends OngoingHome = OngoingHome> = {
 	kind: StepKind;
@@ -57,7 +60,7 @@ export type Step<H extends OngoingHome = OngoingHome> = {
 
 export type Ongoing<H extends OngoingHome = OngoingHome> = {
 	todo: Step<H>[];
-	/** Applied for, or seen and rated: the landlord has the next word. */
+	/** Applied for, or said yes to after the viewing: the landlord has the next word. */
 	waiting: H[];
 	/** Saved, with no day to keep. */
 	saved: H[];
@@ -69,6 +72,11 @@ export type Ongoing<H extends OngoingHome = OngoingHome> = {
 export function viewingOver(home: Pick<OngoingHome, 'viewingAt'>, now: Date): boolean {
 	return home.viewingAt !== null && Date.parse(home.viewingAt) + CLOSES_AFTER_MS < now.getTime();
 }
+
+/** Rating is asked for while the visit is fresh; then only the decision is. */
+const RATE_WITHIN_MS = 7 * 86_400_000;
+/** What comes after a viewing stands below the days up to this many ahead. */
+const AFTER_DAYS = 3;
 
 function stepOf<H extends OngoingHome>(home: H, timeZone: string, now: Date): Step<H> | null {
 	const isToday = (day: string) => daysUntil(day, timeZone, now) === 0;
@@ -82,8 +90,12 @@ function stepOf<H extends OngoingHome>(home: H, timeZone: string, now: Date): St
 			};
 		case 'viewing_booked':
 			if (!home.viewingAt) return { kind: 'when', home, due: null, today: false };
-			if (viewingOver(home, now))
-				return home.rated ? null : { kind: 'rate', home, due: home.viewingAt, today: false };
+			if (viewingOver(home, now)) {
+				if (home.saidYes) return null;
+				const fresh = now.getTime() - Date.parse(home.viewingAt) < RATE_WITHIN_MS;
+				const kind = !home.rated && fresh ? 'rate' : 'decide';
+				return { kind, home, due: home.viewingAt, today: false };
+			}
 			return { kind: 'viewing', home, due: home.viewingAt, today: isToday(home.viewingAt) };
 		case 'saved':
 			return home.closes_at && daysUntil(home.closes_at, timeZone, now) >= 0
@@ -96,12 +108,15 @@ function stepOf<H extends OngoingHome>(home: H, timeZone: string, now: Date): St
 
 /**
  * How soon a step comes: today first, then an offer without a day or whose day
- * has passed and a rating while the visit is fresh, then the days in order,
- * and last a viewing without a time.
+ * has passed, then the days in order, and last a viewing without a time. A
+ * decision after a viewing, and then a rating, wait for what is due within a few
+ * days: they can be done later, and a last day that is missed cannot.
  */
 function order(step: Step, timeZone: string, now: Date): number {
 	if (step.today) return -1;
 	if (step.kind === 'answer' && !step.due) return 0;
+	if (step.kind === 'decide') return AFTER_DAYS + 0.3;
+	if (step.kind === 'rate') return AFTER_DAYS + 0.6;
 	if (!step.due) return Number.MAX_SAFE_INTEGER;
 	return Math.max(0, daysUntil(step.due, timeZone, now));
 }

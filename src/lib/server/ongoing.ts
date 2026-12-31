@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { lettingOf } from '#lib/letting.ts';
-import { sortOngoing, type OngoingHome } from '#lib/listings/ongoing.ts';
+import { sortOngoing, viewingOver, type OngoingHome } from '#lib/listings/ongoing.ts';
 import { currentStatus } from '#lib/listings/status.ts';
+import { isSentNote } from '#lib/messages.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 
 type Client = SupabaseClient<Database>;
@@ -38,10 +39,33 @@ export async function loadOngoing(supabase: Client): Promise<OngoingHome[] | nul
 
 	const rated = new Set<string>();
 	const overall = new Map<string, number[]>();
+	const saidYes = new Set<string>();
+	// The viewings that are over: have they written to the landlord since?
+	const seenAt = new Map(
+		rows.flatMap(({ row, status }) =>
+			status.status === 'viewing_booked' &&
+			status.viewing_at &&
+			viewingOver({ viewingAt: status.viewing_at }, new Date())
+				? [[row.id, Date.parse(status.viewing_at)] as const]
+				: []
+		)
+	);
 	if (rows.length > 0) {
-		const { data: ratings, error: ratingsError } = await supabase.rpc('listing_ratings', {
-			p_listings: rows.map(({ row }) => row.id)
-		});
+		const [{ data: ratings, error: ratingsError }, { data: notes, error: notesError }] =
+			await Promise.all([
+				supabase.rpc('listing_ratings', { p_listings: rows.map(({ row }) => row.id) }),
+				seenAt.size > 0
+					? supabase
+							.from('listing_note')
+							.select('listing_id, body, created_at')
+							.in('listing_id', [...seenAt.keys()])
+					: { data: [], error: null }
+			]);
+		// Without them the page asks for a decision that may be made already.
+		if (notesError) console.error('Loading sent letters failed', notesError.message);
+		for (const note of notes ?? [])
+			if (isSentNote(note.body) && Date.parse(note.created_at) > seenAt.get(note.listing_id)!)
+				saidYes.add(note.listing_id);
 		// Without them the page asks for a rating that may be given already.
 		if (ratingsError) console.error('Loading ratings failed', ratingsError.message);
 		for (const rating of ratings ?? []) {
@@ -74,6 +98,7 @@ export async function loadOngoing(supabase: Client): Promise<OngoingHome[] | nul
 			answerBy: status.answer_by,
 			notInterested: false,
 			rated: rated.has(row.id),
+			saidYes: saidYes.has(row.id),
 			mean: given.length === 2 ? (given[0] + given[1]) / 2 : null
 		};
 	});
@@ -122,6 +147,7 @@ export async function countDueToday(
 				answerBy: status.answer_by,
 				notInterested: false,
 				rated: false,
+				saidYes: false,
 				mean: null
 			}
 		];

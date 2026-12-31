@@ -21,6 +21,7 @@ const home = (id: string, fields: Partial<OngoingHome> = {}): OngoingHome => ({
 	answerBy: null,
 	notInterested: false,
 	rated: false,
+	saidYes: false,
 	mean: null,
 	...fields
 });
@@ -48,12 +49,33 @@ describe('sortOngoing', () => {
 		]);
 	});
 
-	it('asks for a rating once the viewing is over, and waits once it is given', () => {
+	it('asks for a rating, then for a decision, and waits once they have said yes', () => {
 		const seen = { status: 'viewing_booked', viewingAt: '2027-01-14T12:00:00Z' } as const;
 		expect(steps(home('a', seen))).toEqual([['a', 'rate', false]]);
-		const after = sorted(home('a', { ...seen, rated: true }));
+		expect(steps(home('a', { ...seen, rated: true }))).toEqual([['a', 'decide', false]]);
+		const after = sorted(home('a', { ...seen, rated: true, saidYes: true }));
 		expect(after.todo).toEqual([]);
 		expect(after.waiting.map(({ id }) => id)).toEqual(['a']);
+	});
+
+	it('stops asking for a rating after a week, but not for a decision', () => {
+		const viewingAt = '2027-01-05T12:00:00Z';
+		expect(steps(home('a', { status: 'viewing_booked', viewingAt }))).toEqual([
+			['a', 'decide', false]
+		]);
+	});
+
+	it('puts a deadline or an offer in the coming days before what a viewing asks', () => {
+		const seen = { status: 'viewing_booked', viewingAt: '2027-01-14T12:00:00Z' } as const;
+		expect(
+			steps(
+				home('rate', seen),
+				home('later', { closes_at: '2027-01-24' }),
+				home('decide', { ...seen, rated: true }),
+				home('offer', { status: 'offered', answerBy: '2027-01-17' }),
+				home('tomorrow', { closes_at: '2027-01-16' })
+			).map(([id]) => id)
+		).toEqual(['tomorrow', 'offer', 'decide', 'rate', 'later']);
 	});
 
 	it('keeps the checklist for three hours after the viewing starts', () => {

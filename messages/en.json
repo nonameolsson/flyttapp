@@ -4584,6 +4584,8 @@
 	"ongoing_apply_by": "Apply by {date}, {when}",
 	"ongoing_register_by": "Register by {date}, {when}",
 	"ongoing_add_time": "Add the time",
+	"ongoing_decide": "Go ahead or say no",
+	"ongoing_said_yes": "you have written since",
 	"ongoing_rate": "Rate it",
 	"ongoing_applied": "Applied {date}",
 	"ongoing_registered": "Interest registered {date}",
