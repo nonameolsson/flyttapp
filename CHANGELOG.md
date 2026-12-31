@@ -11,6 +11,7 @@ Numrera flyttlådorna i flyttplanen, skriv vad som ligger i dem och skriv ut eti
 Tryck på Ny låda, så får den nästa nummer direkt, även utan täckning. Välj rum, märk den som ömtålig, tung eller öppna först, och ta bilder på innehållet. Sök på vattenkokaren, så ser ni vilken låda den ligger i. Tar ni bort en låda av misstag kan ni ångra i tio sekunder. På etiketten står aldrig vad lådan innehåller, men mobilkameran öppnar lådan i appen med koden.
 
 Spec: 7.19.
+
 ## 2026-12-31 — Added — Förslag på hur ni kan möblera ett rum
 
 Välj ett rum och era möbler, så visar appen två eller tre sätt att ställa dem.
