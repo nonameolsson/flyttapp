@@ -46,11 +46,15 @@ export function signingSteps(contract: ContractType): CheckStep[] {
 }
 
 /**
- * From a saved home until it is signed or over. A queue landlord's home is left
+ * From a saved home until it is over; also once signed, when the deposit is often
+ * still to be paid. A queue landlord's home is left
  * out: the landlord is known, and the queue decides who gets it.
  */
 export function signingShown(status: ListingStatusName, letting: Letting): boolean {
-	return letting !== 'queue' && ['saved', 'applied', 'viewing_booked', 'offered'].includes(status);
+	return (
+		letting !== 'queue' &&
+		['saved', 'applied', 'viewing_booked', 'offered', 'signed'].includes(status)
+	);
 }
 
 /** The counted steps that are done: the signs step only when no sign is left open. */

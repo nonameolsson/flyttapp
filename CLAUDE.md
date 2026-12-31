@@ -692,18 +692,18 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
   .ics) and display labels.
-  The listing page shows each subject below the tag as a `Fold.svelte`
-  (`src/routes/(app)/listings/[id]/`): a name, its answer in a line, and the
-  detail when it is opened (`folds` on the page). Add a feature there as a
-  fold with an answer, not as an open block.
+  The listing page is built by stage (spec 7.2): the tag, the "Now" card with the one next step
+  (`now()` on the page; an answer there goes through `answerWith()`, which asks, saves and says a failure on the card), and at most six rows, ordered by `pageRows()` (`page-rows.ts`). A row is a
+  `Fold.svelte` with `row`, an answer and, when something needs a look, an `alert` in red; its subjects
+  are folds inside it. Add a feature as a subject in a row, never as a seventh row or an open block.
   `Questions.svelte` lists what to ask the landlord; its button puts them in the
   letter (`addQuestions()` in `src/lib/messages.ts`, `ask()` on the composer). What the ad
   leaves out is asked by `ownQuestions()` (`src/lib/listings/questions.ts`).
   Radio buttons that save at once take `keyboardPick()` (`keyboard-pick.ts`), so
   arrow keys do not save every step they pass.
-  Go to a fold from elsewhere with its `show()`, never `scrollIntoView()` right
-  after opening it. A home applied for when the page opens shows its application
-  before the home (`applicationFirst`).
+  Go to a fold from elsewhere with its `show()` (it opens the row around it), never
+  `scrollIntoView()` right after opening it. `applicationFirst` (applied for when the page
+  opened) decides the layout.
   `score-reasons.ts` picks what raises and lowers a score, for the sentence above
   the feed's breakdown. A status changed on a tag goes through `changeStatus()` in
   `listing-changes.ts`, whose `onchanged` gives the slip what its undo needs.

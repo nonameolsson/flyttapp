@@ -18,8 +18,15 @@
 	let {
 		slip,
 		here = false,
-		brief = false
-	}: { slip: MoveSlipData; here?: boolean; brief?: boolean } = $props();
+		brief = false,
+		quiet = false
+	}: {
+		slip: MoveSlipData;
+		here?: boolean;
+		brief?: boolean;
+		/** Something more pressing stands above it, with the filled button. */
+		quiet?: boolean;
+	} = $props();
 
 	/** What is next, and whose it is when it is not for both. */
 	function nextText({ title: task, due_on, asap, who }: NonNullable<Plan['next']>): string {
@@ -57,7 +64,7 @@
 			<h2 id="move-slip-title">{m.move_offer_title()}</h2>
 			{#if !here}<p class="name">{listingName(slip.listing)}</p>{/if}
 			<p>{m.move_offer_body()}</p>
-			<a class="button" {href}>{m.move_create()}</a>
+			<a class="button" class:secondary={quiet} {href}>{m.move_create()}</a>
 		{:else}
 			<h2 id="move-slip-title">
 				{here ? m.move_title() : m.move_slip_title({ name: listingName(slip.listing) })}

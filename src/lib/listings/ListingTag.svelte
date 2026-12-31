@@ -22,7 +22,7 @@
 		formatNumber,
 		formatShortDate,
 		formatShortDateTime,
-		lettingShort,
+		lettingTag,
 		letPeriod,
 		offerDayText,
 		formatUntil,
@@ -651,7 +651,7 @@
 			{#snippet keys()}
 				<!-- How it is let (spec 7.2): in the stub, which has room, so no tag grows. -->
 				<span class="stub-label stub-letting">
-					{lettingShort[letting]()}
+					{lettingTag(letting, listing.contract_type)}
 				</span>
 				{#if listing.status === 'signed'}
 					<!-- The household's own home: the tag carries its key -->

@@ -46,12 +46,14 @@ export const contractLabel: Record<ContractType, () => string> = {
 	unknown: () => m.listing_contract_unknown()
 };
 
-/** How a home is let, in the few words a key tag holds (spec 7.2). */
-export const lettingShort: Record<Letting, () => string> = {
-	queue: () => m.letting_short_queue(),
-	second_hand: () => m.listing_contract_second_hand(),
-	unknown: () => m.letting_short_unknown()
-};
+/**
+ * How a home is let, in the few words a key tag holds (spec 7.2). A first-hand
+ * contract is said by its name: only what gets the home is not known then.
+ */
+export function lettingTag(letting: Letting, contract: ContractType): string {
+	if (letting === 'queue') return m.letting_short_queue();
+	return contract === 'unknown' ? m.letting_short_unknown() : contractLabel[contract]();
+}
 
 export const sourceLabel: Record<ListingSourceName, () => string> = {
 	manual: () => m.source_manual(),

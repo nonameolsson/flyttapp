@@ -54,6 +54,8 @@ const MESSAGE_TEXT: Record<
 		theHome: string;
 		rent: (sek: string) => string;
 		questions: string;
+		/** After a viewing, to say that they want the home. */
+		goOn: string;
 	}
 > = {
 	sv: {
@@ -73,7 +75,17 @@ const MESSAGE_TEXT: Record<
 		subject: (address) => `Intresseanmälan: ${address}`,
 		theHome: 'bostaden',
 		rent: (sek) => `${sek} kr`,
-		questions: 'Frågor om bostaden:'
+		questions: 'Frågor om bostaden:',
+		goOn: [
+			'Hej!',
+			'',
+			'Tack för visningen av bostaden på {address}.',
+			'',
+			'Vi vill gärna hyra den. Vad behöver ni från oss för att gå vidare?',
+			'',
+			'Vänliga hälsningar',
+			'{our_names}'
+		].join('\n')
 	},
 	en: {
 		body: [
@@ -92,7 +104,17 @@ const MESSAGE_TEXT: Record<
 		subject: (address) => `Rental application: ${address}`,
 		theHome: 'the home',
 		rent: (sek) => `SEK ${sek}`,
-		questions: 'Questions about the home:'
+		questions: 'Questions about the home:',
+		goOn: [
+			'Hello,',
+			'',
+			'Thank you for showing us the home at {address}.',
+			'',
+			'We would like to rent it. What do you need from us to go on?',
+			'',
+			'Kind regards,',
+			'{our_names}'
+		].join('\n')
 	}
 };
 
@@ -104,6 +126,11 @@ export function defaultTemplate(): MessageTemplate {
 		body_sv: MESSAGE_TEXT.sv.body,
 		body_en: MESSAGE_TEXT.en.body
 	};
+}
+
+/** The short letter after a viewing, which says that the household wants the home. */
+export function goOnBody(language: Language): string {
+	return MESSAGE_TEXT[language].goOn;
 }
 
 /** The template's text in the language, or in the other language when it has only one. */
@@ -392,6 +419,13 @@ export function sentNote(body: string): string {
 	return `${m.message_note_heading()}\n\n${body}`;
 }
 
+/** Whether a note is a sent message, saved in either language. */
+export function isSentNote(body: string): boolean {
+	return (['sv', 'en'] as const).some((locale) =>
+		body.startsWith(m.message_note_heading({}, { locale }))
+	);
+}
+
 export function parseSentForm(form: FormData): ParsedSentMessage {
 	const body = formText(form, 'body');
 	if (!body || body.length > MESSAGE_MAX) return { ok: false };
@@ -433,8 +467,8 @@ export function pushUndo(steps: StoredUndo[], step: StoredUndo): StoredUndo[] {
 	return [...steps, step].slice(-UNDO_DEPTH);
 }
 
-const UNDO_REASONS = ['refill', 'draft', 'questions'] as const;
-/** What replaced the text: a refill, an AI draft, or questions added to it. */
+const UNDO_REASONS = ['refill', 'draft', 'questions', 'goOn'] as const;
+/** What replaced the text: a refill, an AI draft, questions added to it, or the letter after a viewing. */
 export type UndoReason = (typeof UNDO_REASONS)[number];
 
 export type StoredUndo = {
