@@ -1663,6 +1663,19 @@ li {
 	border-style: dashed;
 }
 
+/* A room's letter, as on the moving boxes' labels and on the room's door. */
+.room-letter {
+	display: inline-block;
+	min-width: 1.9rem;
+	padding: 0 0.35rem;
+	border: 2px solid currentcolor;
+	border-radius: var(--radius);
+	color: var(--color-text);
+	font-weight: 700;
+	line-height: 1.35;
+	text-align: center;
+}
+
 /* Rubber stamps: a state is stamped on the coupon, never hidden */
 .stamp,
 .badge.warn {

@@ -1,4 +1,15 @@
 import {
+	lastSeen,
+	quickKey,
+	type End,
+	type MovingPiece,
+	type MovingRoom,
+	type Tape,
+	type TapeChange,
+	type TickChange,
+	type Ticks
+} from '#lib/moving-day.ts';
+import {
 	keepBoxes,
 	lostTexts,
 	MAX_BOX_ROOM,
@@ -38,6 +49,8 @@ const RETRY_MAX_MS = 60_000;
 /** A weak signal can leave a request hanging; past this it is tried again. */
 const TIMEOUT_MS = 15_000;
 
+const nowText = () => new Date().toISOString();
+
 /**
  * Saves the changes to moving boxes (issue #354), as `inspection-sync.svelte.ts`
  * saves the inspection's: each is kept in the browser first, sent on its own,
@@ -53,6 +66,10 @@ export class BoxSync {
 	boxes = $state<MovingBox[]>([]);
 	/** The photos on the server, both members'. */
 	photos = $state<BoxPhoto[]>([]);
+	/** The rooms' letters and tape, as saved. */
+	rooms = $state<MovingRoom[]>([]);
+	/** The furniture that comes along, with its saved ticks. */
+	pieces = $state<MovingPiece[]>([]);
 	pending = $state<PendingBoxes>(noPendingBoxes());
 	sending = $state(false);
 	/** The last attempt did not reach the server. */
@@ -80,7 +97,7 @@ export class BoxSync {
 	}
 
 	get count(): number {
-		return Object.keys(this.pending.boxes).length;
+		return Object.keys(this.pending.boxes).length + Object.keys(this.pending.quick).length;
 	}
 
 	/** Attach to the page: picks up what was kept, and follows the other phone. */
@@ -94,7 +111,7 @@ export class BoxSync {
 		}
 		if (kept) {
 			this.pending = kept;
-			this.#show({ boxes: this.boxes, photos: this.photos });
+			this.#keepLost();
 		}
 		const wake = () => {
 			if (document.visibilityState !== 'visible') {
@@ -137,16 +154,46 @@ export class BoxSync {
 		while (this.sending) await new Promise((done) => setTimeout(done, 50));
 	}
 
-	/** A new box with the next free number; its id. */
-	add(): string {
+	/** A new box with this number, or the next free one; its id. */
+	add(number = nextNumber(shownBoxes(this.boxes, this.pending))): string {
 		const id = crypto.randomUUID();
-		this.#change(id, { number: nextNumber(shownBoxes(this.boxes, this.pending)) });
+		this.#change(id, { number });
 		this.send();
 		return id;
 	}
 
 	setMark(id: string, mark: BoxMark, on: boolean) {
 		this.#change(id, { [mark]: on });
+		this.send();
+	}
+
+	/** Ticked off, or taken back; `ticks` is what the member sees. */
+	setTick(
+		what: TickChange['what'],
+		id: string,
+		end: End,
+		on: boolean,
+		ticks: Ticks,
+		/** When it was ticked, for one that comes back. */
+		at = nowText()
+	) {
+		if (!on && end === 'out')
+			delete this.pending.quick[quickKey({ type: 'tick', what, id, end: 'in', at: null })];
+		this.#quick(
+			on
+				? { type: 'tick', what, id, end, at }
+				: { type: 'tick', what, id, end, at: null, was: lastSeen(ticks, end) }
+		);
+	}
+
+	setTape(id: string, tape: Tape | null) {
+		this.#quick({ type: 'tape', id, tape });
+	}
+
+	#quick(change: TickChange | TapeChange) {
+		this.edits += 1;
+		this.pending.quick[quickKey(change)] = change;
+		this.#keep();
 		this.send();
 	}
 
@@ -370,6 +417,19 @@ export class BoxSync {
 			}
 			this.#keep();
 		}
+		// After the boxes: one may be new, and has to be there to be ticked.
+		for (const key of Object.keys(this.pending.quick)) {
+			const now = this.pending.quick[key];
+			if (!now) continue;
+			const change = $state.snapshot(now);
+			const result = await this.#post(change);
+			// One the server refuses cannot be mended by the member, and has nothing to say.
+			if (!result.ok && !result.problem) return false;
+			if (JSON.stringify(this.pending.quick[key]) === JSON.stringify(change))
+				delete this.pending.quick[key];
+			else if (this.pending.quick[key]) this.#again = true;
+			this.#keep();
+		}
 		return true;
 	}
 
@@ -402,11 +462,17 @@ export class BoxSync {
 		}
 	}
 
-	#show({ boxes, photos }: BoxesState) {
+	#show({ boxes, photos, rooms, pieces }: BoxesState) {
 		this.boxes = boxes;
 		this.photos = photos;
+		this.rooms = rooms;
+		this.pieces = pieces;
+		this.#keepLost();
+	}
+
+	#keepLost() {
 		// Removed on the other phone: the text written here is kept until the member decides.
-		const lost = lostTexts(boxes, this.pending);
+		const lost = lostTexts(this.boxes, this.pending);
 		if (Object.keys(lost).length === 0) return;
 		for (const id of Object.keys(lost)) delete this.pending.boxes[id];
 		Object.assign(this.pending.lost, lost);

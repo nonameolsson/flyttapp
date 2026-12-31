@@ -19,8 +19,8 @@ const EDGE = 20;
 const WIDTH = (PAGE.width - 2 * EDGE) / COLUMNS;
 const HEIGHT = (PAGE.height - 2 * EDGE) / ROWS;
 const PAD = 14;
-/** 39 mm. With four modules of white around it, as readers need. */
-const CODE = 110;
+/** 37 mm. With four modules of white around it, as readers need. */
+const CODE = 104;
 const QUIET = 4;
 
 const BLACK = rgb(0, 0, 0);
@@ -73,36 +73,62 @@ function drawLabel(page: PDFPage, fonts: Fonts, label: BoxLabel, left: number, t
 	const codeLeft = left + WIDTH - PAD - CODE;
 	drawCode(page, label.url, codeLeft, top - PAD);
 
-	// The number fills what the code leaves, read from across a room.
+	// Beside the code: the room's letter in a frame, read from across a room, and
+	// the number under it. Without a letter the frame is there to write it in.
 	const x = left + PAD;
 	const beside = codeLeft - quiet - x;
+	const frameHeight = 62;
+	page.drawRectangle({
+		x,
+		y: top - PAD - frameHeight,
+		width: beside,
+		height: frameHeight,
+		borderColor: BLACK,
+		borderWidth: 3
+	});
+	if (label.letter) {
+		const wide = fonts.bold.widthOfTextAtSize(label.letter, 66);
+		const size = Math.min(66, (66 * (beside - 14)) / wide);
+		// Å, Ä and Ö reach above the other capitals.
+		const tall = /[ÅÄÖ]/.test(label.letter) ? 0.93 : 0.72;
+		const fits = Math.min(size, (frameHeight - 10) / tall);
+		page.drawText(label.letter, {
+			x: x + (beside - fonts.bold.widthOfTextAtSize(label.letter, fits)) / 2,
+			y: top - PAD - (frameHeight + fits * tall) / 2,
+			size: fits,
+			font: fonts.bold,
+			color: BLACK
+		});
+	}
 	const number = String(label.number);
-	const size = Math.min(92, (92 * beside) / fonts.bold.widthOfTextAtSize(number, 92));
-	page.drawText(number, { x, y: top - PAD - size * 0.72, size, font: fonts.bold, color: BLACK });
+	const size = Math.min(48, (48 * beside) / fonts.bold.widthOfTextAtSize(number, 48));
+	page.drawText(number, { x, y: top - PAD - CODE + 1, size, font: fonts.bold, color: BLACK });
 
-	// The room under them, over the label's whole width: whoever carries the box
-	// looks for it. Two smaller lines when one is not enough, and a line to write
-	// on when no room is chosen.
+	// The room's name under them, over the label's whole width, and the tape in
+	// words. Two smaller lines when one is not enough, and a line to write on
+	// when no room is chosen.
 	const width = WIDTH - 2 * PAD;
-	const roomTop = top - PAD - CODE;
+	let y = top - PAD - CODE - quiet;
 	if (label.room) {
 		const text = pdfText(label.room, fonts.bold);
-		let roomSize = 32;
-		while (roomSize > 19 && wrap(text, fonts.bold, roomSize, width).length > 1) roomSize -= 1;
-		if (wrap(text, fonts.bold, roomSize, width).length > 1) roomSize = 16;
-		wrap(text, fonts.bold, roomSize, width)
-			.slice(0, 2)
-			.forEach((line, i) =>
-				page.drawText(line, {
-					x,
-					y: roomTop - quiet - roomSize * 0.72 - i * roomSize * 1.1,
-					size: roomSize,
-					font: fonts.bold,
-					color: BLACK
-				})
-			);
+		let roomSize = 26;
+		while (roomSize > 17 && wrap(text, fonts.bold, roomSize, width).length > 1) roomSize -= 1;
+		if (wrap(text, fonts.bold, roomSize, width).length > 1) roomSize = 14;
+		for (const line of wrap(text, fonts.bold, roomSize, width).slice(0, 2)) {
+			y -= roomSize * 0.76;
+			page.drawText(line, { x, y, size: roomSize, font: fonts.bold, color: BLACK });
+			y -= roomSize * 0.3;
+		}
+		if (label.tape)
+			page.drawText(pdfText(label.tape, fonts.body), {
+				x,
+				y: y - 10,
+				size: 13,
+				font: fonts.body,
+				color: BLACK
+			});
 	} else {
-		const y = roomTop - 32;
+		y -= 24;
 		page.drawLine({ start: { x, y }, end: { x: x + width, y }, thickness: 1, color: BLACK });
 	}
 
@@ -111,22 +137,22 @@ function drawLabel(page: PDFPage, fonts: Fonts, label: BoxLabel, left: number, t
 	const frame = (text: string, size: number) => capsWidth(text, fonts.bold, size) + 12;
 	const all = (size: number) =>
 		marks.reduce((sum, mark) => sum + frame(mark, size), 0) + 6 * (marks.length - 1);
-	let markSize = 14;
+	let markSize = 12;
 	while (markSize > 8 && all(markSize) > width) markSize -= 0.5;
 	let markLeft = x;
-	const markBottom = top - HEIGHT + PAD - 4;
+	const markBottom = top - HEIGHT + PAD - 5;
 	for (const text of marks) {
 		page.drawRectangle({
 			x: markLeft,
 			y: markBottom,
 			width: frame(text, markSize),
-			height: markSize + 8,
+			height: markSize + 6,
 			borderColor: BLACK,
 			borderWidth: 1.5
 		});
 		drawCaps(page, text, {
 			x: markLeft + 6,
-			y: markBottom + 4 + markSize * 0.14,
+			y: markBottom + 3 + markSize * 0.14,
 			size: markSize,
 			font: fonts.bold,
 			color: BLACK

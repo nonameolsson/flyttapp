@@ -1,0 +1,387 @@
+<script lang="ts" module>
+	/** What the page did with a code or a number, for the scanner to say. */
+	export type ScanAnswer = {
+		ok: boolean;
+		text: string;
+		/** The page shows the rest: the scanner closes. */
+		close?: boolean;
+		/** Takes back what was just done. */
+		undo?: () => string;
+	};
+</script>
+
+<script lang="ts">
+	// The camera over the page, reading one QR code after another (issue #379,
+	// spec 7.19). The picture never leaves the phone, and the camera is off as soon
+	// as this closes, the page is left or the app is in the background. A number
+	// can always be typed instead: a label may be torn, or the cellar dark.
+	import { onDestroy, tick } from 'svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { codeReader, type ReadCode } from './code-reader.ts';
+
+	let {
+		title,
+		aim,
+		goLabel,
+		onread,
+		onnumber
+	}: {
+		title: string;
+		/** What to do, until something has been read. */
+		aim: string;
+		/** On the button beside the number. */
+		goLabel: string;
+		onread: (text: string) => ScanAnswer;
+		onnumber: (typed: string) => ScanAnswer;
+	} = $props();
+
+	/** Between two looks at the picture. */
+	const LOOK_MS = 160;
+	/** A code still in the picture is read once; away this long, it counts again. */
+	const AWAY_MS = 1500;
+
+	type Problem = 'refused' | 'no_camera' | 'no_reader';
+	const problemText: Record<Problem, () => string> = {
+		refused: () => m.boxes_scan_refused(),
+		no_camera: () => m.boxes_scan_no_camera(),
+		no_reader: () => m.boxes_scan_no_reader()
+	};
+
+	let dialog = $state<HTMLDialogElement>();
+	let video = $state<HTMLVideoElement>();
+	let opened = $state(false);
+	let running = $state(false);
+	let problem = $state<Problem | null>(null);
+	let answer = $state.raw<ScanAnswer | null>(null);
+	/** Counts the answers, so that the same words twice are read out twice. */
+	let answers = $state(0);
+	let typed = $state('');
+
+	let stream: MediaStream | null = null;
+	let read: ReadCode | null = null;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	/** Counts the starts, so that a camera that answers after a stop is turned off. */
+	let run = 0;
+	let last = { text: '', at: 0 };
+	let opener: Element | null = null;
+
+	/** Call it from a tap: the browser asks for the camera. */
+	export async function open() {
+		opener = document.activeElement;
+		answer = null;
+		typed = '';
+		last = { text: '', at: 0 };
+		opened = true;
+		await tick();
+		dialog?.showModal();
+		void start();
+	}
+
+	export function close() {
+		dialog?.close();
+	}
+
+	function stop() {
+		run += 1;
+		clearTimeout(timer);
+		for (const track of stream?.getTracks() ?? []) track.stop();
+		stream = null;
+		running = false;
+		if (video) video.srcObject = null;
+	}
+
+	async function start() {
+		stop();
+		problem = null;
+		const mine = run;
+		let found: MediaStream;
+		try {
+			found = await navigator.mediaDevices.getUserMedia({
+				audio: false,
+				video: {
+					facingMode: { ideal: 'environment' },
+					width: { ideal: 1280 },
+					height: { ideal: 720 }
+				}
+			});
+		} catch (cause) {
+			if (mine !== run) return;
+			const refused = cause instanceof DOMException && cause.name === 'NotAllowedError';
+			problem = refused ? 'refused' : 'no_camera';
+			return;
+		}
+		if (mine !== run || !video) {
+			for (const track of found.getTracks()) track.stop();
+			return;
+		}
+		stream = found;
+		video.srcObject = found;
+		try {
+			await video.play();
+		} catch {
+			// Interrupted by a stop, or it starts by itself.
+		}
+		try {
+			read ??= await codeReader();
+		} catch {
+			if (mine !== run) return;
+			stop();
+			problem = 'no_reader';
+			return;
+		}
+		if (mine !== run) return;
+		running = true;
+		void look(mine);
+	}
+
+	async function look(mine: number) {
+		let text: string | null = null;
+		try {
+			text = video && read ? await read(video) : null;
+		} catch {
+			// A picture that is not there yet: the next look tries again.
+		}
+		if (mine !== run) return;
+		const now = Date.now();
+		if (text) {
+			const again = text === last.text && now - last.at < AWAY_MS;
+			last = { text, at: now };
+			if (!again) say(onread(text));
+		}
+		if (mine === run) timer = setTimeout(() => void look(mine), LOOK_MS);
+	}
+
+	function say(next: ScanAnswer) {
+		answer = next;
+		answers += 1;
+		// Felt in a hand that holds a box; an iPhone does not have it.
+		navigator.vibrate?.(next.ok ? 80 : [60, 60, 60]);
+		if (next.close) close();
+	}
+
+	function submit(event: SubmitEvent) {
+		event.preventDefault();
+		if (!typed.trim()) return;
+		const next = onnumber(typed.trim());
+		if (next.ok) typed = '';
+		say(next);
+	}
+
+	function undo() {
+		const text = answer?.undo?.();
+		if (text === undefined) return;
+		say({ ok: true, text });
+		document.getElementById('scan-number')?.focus();
+	}
+
+	function onclose() {
+		const closed = answer?.close;
+		stop();
+		opened = false;
+		// Unless the page has moved the focus to what was found.
+		if (!closed && opener instanceof HTMLElement) opener.focus();
+	}
+
+	function onvisibilitychange() {
+		if (!opened) return;
+		if (document.visibilityState === 'hidden') stop();
+		else if (!stream && problem === null) void start();
+	}
+
+	onDestroy(stop);
+</script>
+
+<svelte:document {onvisibilitychange} />
+<svelte:window onpagehide={stop} />
+
+<dialog bind:this={dialog} aria-labelledby="scan-title" {onclose}>
+	{#if opened}
+		<div class="top">
+			<h2 id="scan-title">{title}</h2>
+			<button type="button" class="secondary" onclick={close}>{m.boxes_scan_close()}</button>
+		</div>
+		<div class="picture">
+			<video bind:this={video} muted playsinline aria-hidden="true"></video>
+			{#if problem}
+				<div class="problem">
+					<p role="alert">{problemText[problem]()}</p>
+					<button type="button" class="secondary" onclick={start}>{m.boxes_scan_retry()}</button>
+				</div>
+			{:else if running}
+				<div class="aim" aria-hidden="true"></div>
+			{/if}
+		</div>
+		<div class="bottom">
+			<div class="answer" class:ok={answer?.ok} class:wrong={answer && !answer.ok}>
+				<p role="status">
+					{#key answers}
+						<span>
+							{answer?.text ?? (running ? aim : problem ? '' : m.boxes_scan_starting())}
+						</span>
+					{/key}
+				</p>
+				{#if answer?.undo}
+					<button type="button" class="link" onclick={undo}>{m.feed_undo()}</button>
+				{/if}
+			</div>
+			<form onsubmit={submit}>
+				<label for="scan-number">{m.boxes_scan_number()}</label>
+				<div class="line">
+					<input
+						id="scan-number"
+						type="text"
+						inputmode="numeric"
+						autocomplete="off"
+						maxlength="3"
+						bind:value={typed}
+					/>
+					<button type="submit">{goLabel}</button>
+				</div>
+			</form>
+		</div>
+	{/if}
+</dialog>
+
+<style>
+	dialog {
+		width: 100vw;
+		height: 100dvh;
+		max-width: none;
+		max-height: none;
+		margin: 0;
+		padding: 0;
+		border: none;
+		overflow: auto;
+		background: var(--color-surface);
+		color: var(--color-text);
+	}
+
+	dialog[open] {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.top,
+	.bottom {
+		padding: 0.6rem max(0.75rem, env(safe-area-inset-right)) 0.6rem
+			max(0.75rem, env(safe-area-inset-left));
+	}
+
+	.top {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		padding-top: max(0.6rem, env(safe-area-inset-top));
+	}
+
+	h2,
+	p {
+		margin: 0;
+	}
+
+	h2 {
+		font-size: 1.1rem;
+	}
+
+	button,
+	input {
+		min-height: 2.75rem;
+	}
+
+	.picture {
+		position: relative;
+		flex: 1 1 12rem;
+		min-height: 9rem;
+		overflow: hidden;
+		background: var(--color-shell);
+	}
+
+	video {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+
+	/* Where to hold the code; it is read anywhere in the picture. */
+	.aim {
+		position: absolute;
+		inset: 0;
+		margin: auto;
+		width: min(60%, 60vh, 18rem);
+		aspect-ratio: 1;
+		max-height: 80%;
+		border: 3px solid var(--color-light);
+		border-radius: var(--radius);
+	}
+
+	.problem {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		align-content: center;
+		justify-items: start;
+		gap: 0.75rem;
+		padding: 1rem;
+		overflow: auto;
+		background: var(--color-surface);
+	}
+
+	.bottom {
+		display: grid;
+		gap: 0.6rem;
+		padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+	}
+
+	/* As high from the start as an answer of two lines: the picture stays put. */
+	.answer {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0 1rem;
+		min-height: 3.75rem;
+		padding: 0.4rem 0.6rem;
+		border: 2px solid transparent;
+		border-radius: var(--radius);
+		font-size: 1.15rem;
+		font-weight: 700;
+	}
+
+	.answer p {
+		flex: 1 1 10rem;
+	}
+
+	.ok {
+		background: var(--color-light);
+		color: var(--color-light-ink);
+	}
+
+	.ok .link {
+		color: inherit;
+	}
+
+	.wrong {
+		border-color: currentcolor;
+	}
+
+	form {
+		display: grid;
+		gap: 0.3rem;
+		margin: 0;
+	}
+
+	.line {
+		display: flex;
+		gap: 0.5rem;
+	}
+
+	.line input {
+		flex: 1 1 6rem;
+		min-width: 0;
+		max-width: 12rem;
+	}
+</style>
