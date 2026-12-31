@@ -11,6 +11,7 @@ import {
 	parseCount,
 	parseDoorPlace,
 	parseDoorWidth,
+	parseHeight,
 	parseFurnitureForm,
 	parsePlaceChange,
 	parseRooms,
@@ -73,6 +74,12 @@ describe('a door', () => {
 		expect(parseDoorWidth(' ')).toBeNull();
 		expect(parseDoorWidth('7')).toBeUndefined();
 		expect(parseDoorWidth('bred')).toBeUndefined();
+	});
+
+	it('reads a height, which can be taken back', () => {
+		expect(parseHeight('0,8 m')).toBe(80);
+		expect(parseHeight('')).toBeNull();
+		expect(parseHeight('400')).toBeUndefined();
 	});
 
 	it('is known by its place on the drawing', () => {

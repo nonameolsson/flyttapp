@@ -7,11 +7,22 @@ import {
 	type Point,
 	type Room
 } from '#lib/furniture.ts';
+import { SvelteMap } from 'svelte/reactivity';
 import { Optimistic } from '#lib/optimistic/optimistic.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { heightOf, inRoom, isRug, type HomeModel } from '#lib/plan-model.ts';
-import { carry, leastSide, likelyFront, wayTo } from '#lib/plan-way.ts';
+import {
+	carry,
+	comesIn,
+	leastSide,
+	likelyFront,
+	lineTo,
+	wayTo,
+	type Carried,
+	type Narrow
+} from '#lib/plan-way.ts';
 
+type Placed = { piece: Furniture; place: Place };
 type From = {
 	/** The doors as AI read them. */
 	doors: () => Point[];
@@ -21,7 +32,9 @@ type From = {
 	rooms: () => Room[];
 	drawingCm: () => number | null;
 	ratio: () => number | null;
-	chosen: () => { piece: Furniture; place: Place } | null;
+	chosen: () => Placed | null;
+	/** All that is on the drawing. */
+	pieces: () => Placed[];
 };
 
 /** The way as the drawing shows it, in shares of it. */
@@ -34,6 +47,12 @@ export type WayOn = {
 	 */
 	marks: { at: Point; text: string; door: number | null; stops: boolean }[];
 };
+
+/** A width on the drawing: as it is when a member has measured it, else roughly. */
+const widthOf = (place: Narrow) =>
+	place.kind === 'door' && place.measured && place.wardrobe === null
+		? m.way_cm({ cm: place.cm })
+		: m.way_mark_cm({ cm: place.cm });
 
 /** Why there is no answer: said to the member instead of one. */
 export type NoAnswer = 'parts' | 'rug' | 'doors' | 'room' | 'way';
@@ -51,14 +70,21 @@ export class WayIn {
 	moving = $state(false);
 	/** Widths and a front door that are not saved yet count at once. */
 	readonly changes = new Optimistic<PlanDoor[]>();
+	/** The same for heights, by the piece's id. */
+	readonly heights = new Optimistic<number | null>();
 
 	constructor(from: From) {
 		this.#from = from;
 	}
 
+	/** The answer is to be scrolled to, and with `focus` the keyboard's place goes there too. */
+	wanted = $state.raw<{ focus: boolean } | null>(null);
+
 	/** A slow phone takes a moment to work the answer out, and first shows the button as pressed. */
-	ask(asked: boolean) {
+	ask(asked: boolean, focus = false) {
 		this.asked = asked;
+		this.wanted = asked ? { focus } : null;
+		if (asked) this.checking = true;
 		if (!asked) this.on = false;
 		else requestAnimationFrame(() => setTimeout(() => (this.on = this.asked)));
 	}
@@ -79,55 +105,117 @@ export class WayIn {
 		return { door: home && likelyFront(home), chosen: false };
 	});
 
+	/** Where a piece stands, by its room's place in the list; -1 in none. */
+	#roomOf(place: Place): number {
+		const [home, cm, ratio] = [this.#from.home(), this.#from.drawingCm(), this.#from.ratio()];
+		if (!home || !cm || !ratio) return -1;
+		const rooms = this.#from.rooms();
+		const area = roomAt(place, rooms);
+		if (area) return rooms.indexOf(area);
+		return rooms.findIndex((_, i) => inRoom(place, i, rooms, home.extras, cm, ratio));
+	}
 	/** The room the chosen piece stands in. */
 	readonly #goal = $derived.by(() => (this.moving ? this.#last : (this.#last = this.#standsIn())));
 	#last = -1;
 	#standsIn(): number {
-		const [home, chosen, cm, ratio] = [
-			this.#from.home(),
-			this.#from.chosen(),
-			this.#from.drawingCm(),
-			this.#from.ratio()
-		];
-		if (!home || !chosen || !cm || !ratio) return -1;
-		const rooms = this.#from.rooms();
-		const area = roomAt(chosen.place, rooms);
-		if (area) return rooms.indexOf(area);
-		return rooms.findIndex((_, i) => inRoom(chosen.place, i, rooms, home.extras, cm, ratio));
+		const chosen = this.#from.chosen();
+		return chosen ? this.#roomOf(chosen.place) : -1;
 	}
-	/** The piece's measurements as text, so that moving it within a room works nothing out again. */
+	/** A piece's measurements as text, so that moving it within a room works nothing out again. */
+	#sizeOf({ id, name, width_cm, depth_cm, height_cm = null, in_parts = false }: Furniture) {
+		const height = this.heights.over(id, height_cm);
+		return JSON.stringify({ id, name, width_cm, depth_cm, height_cm: height, in_parts });
+	}
 	readonly #size = $derived.by(() => {
 		const piece = this.#from.chosen()?.piece;
-		if (!piece) return '';
-		const { name, width_cm, depth_cm, height_cm = null, in_parts = false } = piece;
-		return JSON.stringify({ name, width_cm, depth_cm, height_cm, in_parts });
+		return piece ? this.#sizeOf(piece) : '';
 	});
 
-	readonly answer = $derived.by(() => {
-		if (!this.on || !this.#size) return null;
-		const piece = JSON.parse(this.#size) as Omit<Furniture, 'id'>;
-		const none = (why: NoAnswer) => ({ why, piece, way: null, carried: null });
+	#work(size: string, goal: number) {
+		const piece = JSON.parse(size) as Furniture;
+		const guessedHeight = piece.height_cm == null ? heightOf(piece) : null;
+		const none = (why: NoAnswer) => ({ why, piece, guessedHeight, way: null, carried: null });
 		const home = this.#from.home();
 		if (piece.in_parts) return none('parts');
 		if (isRug(piece.name)) return none('rug');
 		if (!home || home.passages.length === 0) return none('doors');
-		if (this.#goal < 0) return none('room');
+		if (goal < 0) return none('room');
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- made anew each time
 		const widths = new Map(
 			this.doors.flatMap(({ width_cm }, i) => (width_cm ? [[i, width_cm] as const] : []))
 		);
-		const way = wayTo(home, this.#goal, this.front.door, widths, leastSide(piece));
+		const way = wayTo(home, goal, this.front.door, widths, leastSide(piece));
 		if (!way) return none('way');
-		const carried = carry(way, piece);
-		return {
-			why: null,
-			piece,
-			way,
-			carried,
-			/** What the answer rests on that nobody has measured. */
-			guessedHeight: carried.byHeight && piece.height_cm == null ? heightOf(piece) : null
-		};
+		return { why: null, piece, guessedHeight, way, carried: carry(way, piece) };
+	}
+
+	readonly answer = $derived.by(() =>
+		this.on && this.#size ? this.#work(this.#size, this.#goal) : null
+	);
+
+	/** Every piece on the drawing is worked out too, once one has been asked about. */
+	checking = $state(false);
+	readonly #found = new SvelteMap<string, { key: string; level: Carried['level'] | null }>();
+	/** What an answer rests on besides the piece. */
+	readonly #homeKey = $derived.by(() => {
+		const home = this.#from.home();
+		return home
+			? JSON.stringify([home.floors, home.extras, home.passages, home.wardrobes, this.front.door])
+			: '';
 	});
+	#keyOf({ piece, place }: Placed) {
+		return `${this.#sizeOf(piece)} ${this.#roomOf(place)} ${this.#homeKey}`;
+	}
+	/** How each piece looks able to get in; nothing for one that is not worked out, or not checked. */
+	readonly levels = $derived.by(
+		() =>
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- made anew each time
+			new Map(
+				(this.checking ? this.#from.pieces() : []).flatMap((placed) => {
+					const found = this.#found.get(placed.piece.id);
+					return found?.level && (this.moving || found.key === this.#keyOf(placed))
+						? [[placed.piece.id, found.level] as const]
+						: [];
+				})
+			)
+	);
+	/** The next piece to work out, or null when all are. */
+	readonly next = $derived.by((): Placed | null => {
+		if (!this.checking || this.moving || !this.#homeKey) return null;
+		return (
+			this.#from
+				.pieces()
+				.find((placed) => this.#found.get(placed.piece.id)?.key !== this.#keyOf(placed)) ?? null
+		);
+	});
+	check(placed: Placed) {
+		const [size, room] = [this.#sizeOf(placed.piece), this.#roomOf(placed.place)];
+		// The chosen one is worked out already.
+		const isAnswered = this.answer !== null && size === this.#size && room === this.#goal;
+		const { carried } = (isAnswered && this.answer) || this.#work(size, room);
+		this.#found.set(placed.piece.id, {
+			key: this.#keyOf(placed),
+			level: carried?.level ?? null
+		});
+	}
+
+	/** The way's line, which ends at the piece; it waits while the piece is dragged. */
+	readonly #line = $derived.by(() =>
+		this.moving ? this.#drawnLine : (this.#drawnLine = this.#walk())
+	);
+	#drawnLine: Point[] = [];
+	#walk(): Point[] {
+		const [cm, ratio, chosen] = [this.#from.drawingCm(), this.#from.ratio(), this.#from.chosen()];
+		if (!this.answer?.way || !cm || !ratio || !chosen) return [];
+		const { piece, place } = chosen;
+		return lineTo(this.answer.way, {
+			x: (place.x * cm) / 100,
+			z: (place.y * cm) / ratio / 100,
+			wide: piece.width_cm / 100,
+			deep: piece.depth_cm / 100,
+			turn: place.turn
+		}).map(({ x, z }) => ({ x: (x * 100) / cm, y: (z * 100 * ratio) / cm }));
+	}
 
 	readonly drawn = $derived.by((): WayOn | null => {
 		const [cm, ratio] = [this.#from.drawingCm(), this.#from.ratio()];
@@ -141,14 +229,14 @@ export class WayIn {
 		const narrowest = stop?.kind === 'door' ? stop : way.narrowest;
 		const doorOf = (id: number) => way.doors.findIndex(({ passage }) => passage.door === id);
 		return {
-			points: way.points.map(share),
+			points: this.#line,
 			doors: way.doors.map((door) => share(door.at)),
 			marks: [
 				...(narrowest
 					? [
 							{
 								at: share(narrowest.at),
-								text: m.way_mark_cm({ cm: narrowest.cm }),
+								text: widthOf(narrowest),
 								door: narrowest.kind === 'door' ? doorOf(narrowest.door) : null,
 								stops: stop?.kind === 'door'
 							}
@@ -161,10 +249,20 @@ export class WayIn {
 		};
 	});
 
-	/** The doors to choose the front one from: those that lead out of the home first. */
-	readonly choices = $derived.by(() =>
-		(this.#from.home()?.passages ?? []).toSorted(
+	readonly passages = $derived.by(() => this.#from.home()?.passages ?? []);
+	/**
+	 * The doors to choose the front one from: those that lead out of the home first, then to a
+	 * balcony or patio. Doors between rooms only when there are no others, or when one was chosen.
+	 */
+	readonly choices = $derived.by(() => {
+		const home = this.#from.home();
+		if (!home) return [];
+		const out = home.passages.filter((passage) => comesIn(home, passage));
+		const chosen = home.passages.filter(
+			(passage) => passage.door === this.front.door && !out.includes(passage)
+		);
+		return [...(out.length > 0 ? out : home.passages), ...(out.length > 0 ? chosen : [])].toSorted(
 			(a, b) => Number(b.rooms.includes(null)) - Number(a.rooms.includes(null))
-		)
-	);
+		);
+	});
 }

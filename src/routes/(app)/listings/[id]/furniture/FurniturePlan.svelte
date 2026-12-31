@@ -374,7 +374,8 @@
 		rooms: () => rooms,
 		drawingCm: () => drawingCm,
 		ratio: () => ratio,
-		chosen: () => chosen
+		chosen: () => chosen,
+		pieces: () => pieces
 	});
 	const homeSun: HomeSun = new HomeSun({
 		rooms: () => rooms,
@@ -508,23 +509,38 @@
 		takenHeld = false;
 	}
 
-	const asksWay = $derived(
-		has3d && !in3d && !inPhoto && !measuring && !draft && !missing && chosen !== null
-	);
+	/** The drawing has what is needed to ask, from the list of furniture too. */
+	const canAsk = $derived(has3d && !measuring && !draft && !missing);
+	const asksWay = $derived(canAsk && !in3d && !inPhoto && chosen !== null);
 	const showsWay = $derived(wayIn.on && asksWay);
 	/** The answer, for screen readers. */
 	let waySaid = $state('');
+	let wayButton = $state<HTMLButtonElement>();
+	function closeWay() {
+		wayIn.ask(false);
+		wayButton?.focus();
+	}
+	/** From the list, which is far from the drawing that shows the way. */
+	function askAbout(id: string) {
+		shows = 'drawing';
+		selected = id;
+		wayIn.ask(true, true);
+	}
+	const LEVEL = { ok: m.way_stamp_ok, tight: m.way_stamp_tight, no: m.way_stamp_no };
+	/** One piece at a time, when nothing else is going on: a large home takes a while. */
+	$effect(() => {
+		const { next } = wayIn;
+		if (!next || !canAsk) return;
+		const check = () => wayIn.check(next);
+		if (!('requestIdleCallback' in window)) {
+			const timer = setTimeout(check, 50);
+			return () => clearTimeout(timer);
+		}
+		const idle = requestIdleCallback(check, { timeout: 1000 });
+		return () => cancelIdleCallback(idle);
+	});
 
 	let editing = $state<string | null>(null);
-	/** Opens a piece's form with the keyboard's place in one of its fields. */
-	function openEdit(id: string, field: string) {
-		editing = id;
-		void tick().then(() => {
-			const input = document.querySelector<HTMLElement>(`#edit-${id} [name="${field}"]`);
-			input?.focus();
-			input?.scrollIntoView({ block: 'center' });
-		});
-	}
 	const formId = $derived(form && 'id' in form ? form.id : null);
 	/** What could not be done with a piece: said beside its button, which may be far down the list. */
 	const failedAt = $derived(form && 'actionError' in form ? form.actionError : null);
@@ -704,6 +720,7 @@
 			class="secondary shows"
 			aria-label={m.way_title({ name: chosen.piece.name })}
 			aria-pressed={wayIn.asked}
+			bind:this={wayButton}
 			onclick={() => wayIn.ask(!wayIn.asked)}
 		>
 			{m.way_show()}
@@ -713,15 +730,15 @@
 
 {#snippet answer()}
 	{#if showsWay && chosen}
-		{@const { id } = chosen.piece}
-		<WayTools {wayIn} {rooms} {plan} bind:said={waySaid} onheight={() => openEdit(id, 'height')} />
+		<WayTools {wayIn} {rooms} {plan} bind:said={waySaid} onclose={closeWay} />
 	{/if}
 	<!-- Always here, so that a screen reader hears the first answer too. -->
 	<p class="visually-hidden" role="status">{showsWay ? waySaid : ''}</p>
 {/snippet}
 
 {#snippet turns()}
-	{#if !measuring && !draft && !missing && !painting}
+	<!-- Turning a piece changes nothing about the way in, so the answer has the room. -->
+	{#if !measuring && !draft && !missing && !painting && !showsWay}
 		{#if chosen}
 			{@const { piece, place } = chosen}
 			<div class="buttons" role="group" aria-label={piece.name}>
@@ -1099,6 +1116,19 @@
 			<p>{m.furniture_empty()}</p>
 		{:else}
 			{#if hidden && !justAdded}{@render scaleFirst()}{/if}
+			{#if canAsk && wayIn.doors.length > 0 && pieces.length > 0 && !wayIn.checking}
+				<div class="check-all">
+					<button
+						type="button"
+						class="secondary"
+						aria-describedby="way-check-hint"
+						onclick={() => (wayIn.checking = true)}
+					>
+						{m.way_check()}
+					</button>
+					<p class="muted small" id="way-check-hint">{m.way_check_hint()}</p>
+				</div>
+			{/if}
 			<ul>
 				{#each data.furniture as piece (piece.id)}
 					{@const place = placeOf(piece.id)}
@@ -1110,8 +1140,26 @@
 								{#if piece.coming === false}
 									<span class="muted not-coming">{m.furniture_not_coming()}</span>
 								{/if}
+								{#if canAsk && wayIn.levels.has(piece.id)}
+									{@const level = wayIn.levels.get(piece.id)!}
+									<span class="gets-in" class:good={level === 'ok'} class:bad={level === 'no'}>
+										{m.way_row({ level: LEVEL[level]() })}
+									</span>
+								{/if}
 							</p>
 							<div class="buttons">
+								{#if canAsk && place}
+									<button
+										type="button"
+										class="link tap"
+										aria-label={wayIn.levels.has(piece.id)
+											? m.way_see_label({ name: piece.name })
+											: m.way_title({ name: piece.name })}
+										onclick={() => askAbout(piece.id)}
+									>
+										{wayIn.levels.has(piece.id) ? m.way_see() : m.way_show()}
+									</button>
+								{/if}
 								{#if !measuring && !missing}
 									<button
 										type="button"
@@ -1355,6 +1403,11 @@
 		text-align: center;
 	}
 
+	/* Seen against the card in the dark scheme too. */
+	.shows {
+		border-color: currentColor;
+	}
+
 	.shows[aria-pressed='true'] {
 		border-width: 2px;
 		background: color-mix(in srgb, var(--color-keyline) 15%, transparent);
@@ -1455,8 +1508,27 @@
 	}
 
 	/* A line of its own, so that the buttons stay where the other rows have them. */
-	.not-coming {
+	.not-coming,
+	.gets-in {
 		display: block;
+	}
+
+	.gets-in {
+		font-weight: 700;
+	}
+
+	.gets-in.good {
+		color: var(--color-success);
+	}
+
+	.gets-in.bad {
+		color: var(--color-error);
+	}
+
+	.check-all {
+		display: grid;
+		justify-items: start;
+		gap: 0.35rem;
 	}
 
 	.edit {

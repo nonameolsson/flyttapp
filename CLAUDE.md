@@ -630,7 +630,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `SunTools.svelte`. A part added to the reading needs a migration that lets `claim_plan_reading()` ask for it again. The model answers in pixels of the size it
   sees (`seenSize()`), and everything kept is in shares of the drawing.
   "Går den in?" is `src/lib/plan-way.ts` (pure: `wayTo()` the way from the front door, `carry()` whether a piece gets along it),
-  `way-in.svelte.ts` beside the page (the household's doors and the answer) and `WayTools.svelte`. What a member says about a door
+  `way-in.svelte.ts` beside the page (the household's doors, the answer, and `levels`: how every placed piece looks, worked out one at a time when idle) and `WayTools.svelte`. What a member says about a door
   (measured width, which is the front one) is `plan_door`, known by the door's place in the reading (`doorKey()`); 3D uses the widths too.
   What its floors, walls and kitchen are made of is `src/lib/plan-materials.ts` (prompt, checks; a room's
   look is known by a point in it, `looksOf()`) and `src/lib/server/plan-materials.ts`, asked through

@@ -108,6 +108,7 @@
 	let board = $state<HTMLElement>();
 	let view = $state<HTMLElement>();
 	let boardPx = $state(0);
+	let drawingHigh = $state(0);
 	let enlarged = $state(false);
 	/** How many times larger than usual an enlarged drawing is. */
 	let zoom = $state(2);
@@ -207,6 +208,40 @@
 	});
 	/** The marks on the way follow the text's size only as far as the drawing has room for them. */
 	const markSize = $derived(Math.max(1 / text, Math.min(1, boardPx / (320 * text))));
+
+	/** The marks on the way as there is room for them: none hides a door's number or another's text. */
+	const wayMarks = $derived.by(() => {
+		if (!way || !ratio) return [];
+		const high = boardPx / ratio;
+		const rem = 16 * text * markSize;
+		const taken: { x: number; y: number }[] = [];
+		return way.marks.map((mark) => {
+			// Right beside a door it is that door which is marked.
+			const near = way.doors.findIndex(
+				({ x, y }) => Math.hypot((x - mark.at.x) * boardPx, (y - mark.at.y) * high) < 1.3 * rem
+			);
+			const door = mark.door ?? (near < 0 ? null : near);
+			const at = door === null ? mark.at : way.doors[door];
+			const free = (above: boolean) => {
+				const y = at.y * high + (above ? -1.4 : 1.4) * rem;
+				const x = at.x * boardPx;
+				return [
+					...taken,
+					...way.doors.map((other) => ({ x: other.x * boardPx, y: other.y * high }))
+				]
+					.filter((_, i) => i < taken.length || i - taken.length !== door)
+					.every(
+						(other, i) =>
+							Math.abs(other.x - x) > (i < taken.length ? 5.2 : 3.2) * rem ||
+							Math.abs(other.y - y) > 1.5 * rem
+					);
+			};
+			const wanted = at.y > 0.85;
+			const above = free(wanted) || !free(!wanted) ? wanted : !wanted;
+			taken.push({ x: at.x * boardPx, y: at.y * high + (above ? -1.4 : 1.4) * rem });
+			return { ...mark, door, at, above };
+		});
+	});
 
 	/** This near the edge of an enlarged drawing, it scrolls along with what is dragged. */
 	const EDGE_PX = 44;
@@ -562,7 +597,13 @@
 </script>
 
 <div class="board-frame" class:slim>
-	<div class="drawing" tabindex="-1" bind:this={frame}>
+	<div
+		class="drawing"
+		tabindex="-1"
+		bind:this={frame}
+		bind:offsetHeight={drawingHigh}
+		style:--drawing-high="{drawingHigh}px"
+	>
 		{@render head()}
 		{#if failed}
 			<div class="missing">
@@ -718,7 +759,7 @@
 								style:width="{(area.x2 - area.x1) * 100}%"
 								style:height="{(area.y2 - area.y1) * 100}%"
 							>
-								{#if w >= 74 * text && ((area.y2 - area.y1) * boardPx) / ratio >= 30 * text}
+								{#if !way && w >= 74 * text && ((area.y2 - area.y1) * boardPx) / ratio >= 30 * text}
 									<span class="size">{sizeOf(area)}</span>
 								{/if}
 							</div>
@@ -803,7 +844,7 @@
 						{#each way.doors as at, i (i)}
 							<span
 								class="stop"
-								class:marked={way.marks.some(({ door, stops }) => stops && door === i)}
+								class:marked={wayMarks.some(({ door, stops }) => stops && door === i)}
 								style:left="{at.x * 100}%"
 								style:top="{at.y * 100}%"
 								aria-hidden="true"
@@ -811,7 +852,7 @@
 								{i + 1}
 							</span>
 						{/each}
-						{#each way.marks as { at, text, door, stops }, i (i)}
+						{#each wayMarks as { at, text, door, stops, above }, i (i)}
 							{#if door === null}
 								<span
 									class="stop bare"
@@ -824,7 +865,7 @@
 							<span
 								class="beside narrow"
 								class:marked={stops}
-								class:above={at.y > 0.85}
+								class:above
 								class:from-left={at.x < 0.25}
 								class:from-right={at.x > 0.75}
 								style:left="{at.x * 100}%"
@@ -967,9 +1008,13 @@
 			align-items: start;
 		}
 
+		/* Its button at the bottom is never left under the tabs. */
 		.drawing {
 			position: sticky;
-			top: calc(var(--app-tabs-height) + 0.5rem);
+			top: min(
+				calc(var(--app-tabs-height) + 0.5rem),
+				calc(100svh - var(--dock) - var(--drawing-high, 0px))
+			);
 		}
 	}
 
@@ -1322,8 +1367,8 @@
 
 	.way polyline {
 		fill: none;
-		stroke: var(--color-drawing);
-		stroke-width: 7px;
+		stroke: color-mix(in srgb, var(--color-drawing) 75%, transparent);
+		stroke-width: 5px;
 		stroke-linejoin: round;
 		stroke-linecap: round;
 		vector-effect: non-scaling-stroke;

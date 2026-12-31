@@ -6,6 +6,7 @@ import {
 	parseDoorPlace,
 	parseDoorWidth,
 	parseFurnitureForm,
+	parseHeight,
 	parseRatio,
 	parseRooms,
 	parseScaleForm
@@ -220,6 +221,23 @@ export const actions: Actions = {
 			return fail(500, { doorProblem: true });
 		}
 		return { doored: true };
+	},
+
+	/** A piece's height alone, written beside the answer that rests on it. */
+	height: async ({ request, locals }) => {
+		const form = await request.formData();
+		const height_cm = parseHeight(formText(form, 'height'));
+		if (height_cm === undefined) return fail(400, { heightProblem: true });
+		const { data, error: saveError } = await locals.supabase
+			.from('furniture')
+			.update({ height_cm })
+			.eq('id', formText(form, 'id'))
+			.select('id');
+		if (saveError || data.length === 0) {
+			if (saveError) console.error('Saving a height failed', saveError.code, saveError.message);
+			return fail(saveError ? 500 : 404, { heightProblem: true });
+		}
+		return { heightened: true };
 	},
 
 	/** Which door is the front one; the database lets go of the one before. */

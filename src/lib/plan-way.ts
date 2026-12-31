@@ -48,6 +48,46 @@ export function likelyFront(home: HomeModel): number | null {
 	return (out.find(({ hall }) => hall) ?? out[0])?.passage.door ?? null;
 }
 
+/** The balcony or patio that a door leads to, and which side of the door it is on. */
+function outsideOf({ floors }: HomeModel, { rooms }: Passage, goal: number) {
+	for (const [i, side] of [
+		[0, -1],
+		[1, 1]
+	] as const) {
+		const room = rooms[i];
+		if (room === null || room === goal) continue;
+		if (floors[room].outside || floors[room].glazed) return { room, side };
+	}
+	return null;
+}
+
+/** A door that furniture may come in through: out of the home, or to a balcony or patio. */
+export const comesIn = (home: HomeModel, passage: Passage) =>
+	leadsOut(passage) || outsideOf(home, passage, -1) !== null;
+
+/**
+ * How much of a door is free when a wardrobe stands just inside it, and which room the wardrobe
+ * is in: what passes must get between the wardrobe and the far side of the opening.
+ */
+function besideWardrobe(home: HomeModel, passage: Passage): { cm: number; room: number } | null {
+	const [long, wide] = passage.across === 'x' ? (['x', 'z'] as const) : (['z', 'x'] as const);
+	const [from, to] = [passage[`${wide}1`], passage[`${wide}2`]];
+	let least: { cm: number; room: number } | null = null;
+	for (const box of home.wardrobes) {
+		if (!passage.rooms.includes(box.room)) continue;
+		if (box[`${wide}1`] >= to - 1e-3 || box[`${wide}2`] <= from + 1e-3) continue;
+		const deep = Math.max(
+			0,
+			box[`${long}1`] - passage[`${long}2`],
+			passage[`${long}1`] - box[`${long}2`]
+		);
+		const off = (at: number) => Math.max(0, box[`${wide}1`] - at, at - box[`${wide}2`]);
+		const cm = Math.round(Math.hypot(Math.max(off(from), off(to)), deep) * 100);
+		if (!least || cm < least.cm) least = { cm, room: box.room };
+	}
+	return least;
+}
+
 type Grid = {
 	wide: number;
 	high: number;
@@ -77,6 +117,8 @@ function gridOf(home: HomeModel, front: Passage | null, goal: number): Grid {
 		for (let j = Math.max(0, z1); j < Math.min(high, z2); j++)
 			for (let i = Math.max(0, x1); i < Math.min(wide, x2); i++) set(j * wide + i);
 	};
+	/** Where the way comes in from a balcony or patio, its floor and what is beyond it. */
+	const yard = front && !leadsOut(front) ? outsideOf(home, front, goal) : null;
 	if (front && leadsOut(front)) {
 		const side = front.rooms[0] === null ? -1 : 1;
 		const at = middleOf(front);
@@ -115,6 +157,21 @@ function gridOf(home: HomeModel, front: Passage | null, goal: number): Grid {
 			// A door reaches a little past a thin wall, into the room or out of the home.
 			if (room[cell] < 0) door[cell] = passage.door;
 			if (room[cell] < 0) free[cell] = isOpen ? 1 : 0;
+		});
+	}
+	if (front && yard) {
+		const at = middleOf(front);
+		const [half, floor] = [LANDING_M / 2, home.floors[yard.room]];
+		const [long, wide] = front.across === 'x' ? (['x', 'z'] as const) : (['z', 'x'] as const);
+		const near = yard.side < 0 ? floor[`${long}2`] : floor[`${long}1`];
+		const box = {
+			[`${long}1`]: yard.side < 0 ? near - LANDING_M : near,
+			[`${long}2`]: yard.side < 0 ? near : near + LANDING_M,
+			[`${wide}1`]: Math.max(floor[`${wide}1`], at[wide] - half),
+			[`${wide}2`]: Math.min(floor[`${wide}2`], at[wide] + half)
+		} as Flat;
+		fill(box, (cell) => {
+			if (room[cell] < 0 || room[cell] === yard.room) free[cell] = 1;
 		});
 	}
 	for (const wardrobe of home.wardrobes) fill(wardrobe, (cell) => (free[cell] = 0));
@@ -207,7 +264,16 @@ function simplified(points: Spot[]): Spot[] {
 }
 
 export type Narrow =
-	| { kind: 'door'; door: number; cm: number; at: Spot }
+	| {
+			kind: 'door';
+			door: number;
+			/** Of the opening that is free. */
+			cm: number;
+			at: Spot;
+			measured: boolean;
+			/** The room of the wardrobe that stands in front of a part of it. */
+			wardrobe: number | null;
+	  }
 	| { kind: 'room'; room: number; cm: number; at: Spot };
 
 export type Way = {
@@ -215,7 +281,15 @@ export type Way = {
 	from: 'door' | 'hall';
 	points: Spot[];
 	/** The doors it goes through, in order, the front one first. */
-	doors: { passage: Passage; cm: number; measured: boolean; at: Spot }[];
+	doors: {
+		passage: Passage;
+		/** Of the opening that is free. */
+		cm: number;
+		measured: boolean;
+		at: Spot;
+		wardrobe: number | null;
+	}[];
+	/** Null also when it is only one of several doors that nobody has measured. */
 	narrowest: Narrow | null;
 	/** For the search: the grid and the squares of the way. */
 	grid: Grid;
@@ -239,7 +313,14 @@ export function wayTo(
 	const hall = hallOf(home);
 	if (!home.floors[goal] || (!door && hall < 0)) return null;
 	const grid = gridOf(home, door, goal);
-	const cmOf = (passage: Passage) => widths.get(passage.door) ?? Math.round(DOOR_M * 100);
+	const freeOf = (passage: Passage) => {
+		const cm = widths.get(passage.door) ?? Math.round(DOOR_M * 100);
+		const beside = besideWardrobe(home, passage);
+		return beside && beside.cm < cm
+			? { cm: beside.cm, wardrobe: beside.room }
+			: { cm, wardrobe: null };
+	};
+	const cmOf = (passage: Passage) => freeOf(passage).cm;
 
 	/** The free square of a room nearest the middle of its floor. */
 	const inside = (room: number) => {
@@ -273,11 +354,11 @@ export function wayTo(
 	const doors = ids.flatMap((id) => {
 		const passage = home.passages.find((one) => one.door === id);
 		if (!passage) return [];
-		return [{ passage, cm: cmOf(passage), measured: widths.has(id), at: middleOf(passage) }];
+		const measured = widths.has(id);
+		return [{ passage, ...freeOf(passage), measured, at: middleOf(passage) }];
 	});
 	let narrowest: Narrow | null = null;
-	for (const { passage, cm, at } of doors)
-		if (!narrowest || cm < narrowest.cm) narrowest = { kind: 'door', door: passage.door, cm, at };
+	for (const door of doors) if (!narrowest || door.cm < narrowest.cm) narrowest = narrowOf(door);
 	for (const cell of cells) {
 		const room = grid.room[cell];
 		if (room < 0 || room === goal) continue;
@@ -285,6 +366,14 @@ export function wayTo(
 		if (!narrowest || cm < narrowest.cm)
 			narrowest = { kind: 'room', room, cm, at: spotAt(grid, cell) };
 	}
+	// One guess is no narrower than another.
+	const guesses = doors.filter(({ measured, wardrobe }) => !measured && wardrobe === null);
+	if (
+		narrowest?.kind === 'door' &&
+		guesses.some(({ passage }) => narrowest?.kind === 'door' && passage.door === narrowest.door) &&
+		(guesses.length > 1 || doors.length === 1)
+	)
+		narrowest = null;
 	return {
 		from: door ? 'door' : 'hall',
 		points: simplified(cells.map((cell) => spotAt(grid, cell))),
@@ -294,6 +383,49 @@ export function wayTo(
 		cells,
 		goal
 	};
+}
+
+const narrowOf = ({ passage, cm, at, measured, wardrobe }: Way['doors'][number]): Narrow => ({
+	kind: 'door',
+	door: passage.door,
+	cm,
+	at,
+	measured,
+	wardrobe
+});
+
+/**
+ * The way as it is drawn: to where the piece stands, not only to its room, and no further than
+ * to its side. Turned as on the drawing, in degrees.
+ */
+export function lineTo(
+	{ grid, cells, goal, doors, points }: Way,
+	{ x, z, wide, deep, turn }: Spot & { wide: number; deep: number; turn: number }
+): Spot[] {
+	let [end, least] = [-1, Infinity];
+	for (let cell = 0; cell < grid.free.length; cell++) {
+		if (grid.room[cell] !== goal || !grid.free[cell]) continue;
+		const at = spotAt(grid, cell);
+		const off = Math.hypot(at.x - x, at.z - z);
+		if (off < least) [end, least] = [cell, off];
+	}
+	const through = new Set([-1, ...doors.map(({ passage }) => passage.door)]);
+	const free = grid.free.map((is, cell) => (through.has(grid.door[cell]) ? is : 0));
+	const walked = end < 0 ? null : walk({ ...grid, free }, cells[0], end);
+	if (!walked) return points;
+	const angle = (turn * Math.PI) / 180;
+	const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+	const under = walked.findIndex((cell) => {
+		if (grid.room[cell] !== goal) return false;
+		const at = spotAt(grid, cell);
+		const [dx, dz] = [at.x - x, at.z - z];
+		return (
+			Math.abs(dx * cos + dz * sin) <= wide / 2 + CELL_M &&
+			Math.abs(dz * cos - dx * sin) <= deep / 2 + CELL_M
+		);
+	});
+	const line = under < 0 ? walked : walked.slice(0, Math.max(2, under));
+	return simplified(line.map((cell) => spotAt(grid, cell)));
 }
 
 /** How far it is between what is not free on both sides of a square, one way across it. */
@@ -312,8 +444,8 @@ export type Carried = {
 	pose: Pose;
 	/** Where it stops: at a door that is too narrow, or where it cannot be turned. */
 	stop: Narrow | { kind: 'turn'; room: number; at: Spot } | null;
-	/** The answer would be another if the height was. */
-	byHeight: boolean;
+	/** It would pass the door when tipped, but is then higher than the door. */
+	high: boolean;
 };
 
 type Held = { pose: Pose; long: number; short: number };
@@ -334,13 +466,21 @@ export function posesOf(
 	];
 }
 
-/** The least that a door must let through for the piece to pass it in any way. */
-export const leastSide = (piece: Parameters<typeof posesOf>[0]) =>
+const thinnest = (piece: Parameters<typeof posesOf>[0]) =>
 	Math.min(piece.width_cm, piece.depth_cm, heightOf(piece));
+
+/** The least that a door must let through for the piece to pass it, held so that it passes under. */
+export function leastSide(piece: Parameters<typeof posesOf>[0]): number {
+	const poses = posesOf(piece);
+	if (poses.length === 0) return thinnest(piece);
+	return Math.round(Math.min(...poses.map(({ short }) => short)) * 100);
+}
 
 /** Whether a piece looks able to be carried along a way. */
 export function carry(way: Way, piece: Parameters<typeof posesOf>[0]): Carried {
 	const poses = posesOf(piece);
+	/** How far along the way it comes, held as well as can be; null when no door lets it through. */
+	let furthest: number | null = null;
 	for (const [level, spare] of [
 		['ok', SPARE_M],
 		['tight', 0]
@@ -349,34 +489,20 @@ export function carry(way: Way, piece: Parameters<typeof posesOf>[0]): Carried {
 			if (way.doors.some(({ cm }) => cm / 100 < short + spare - 1e-9)) continue;
 			// The grid and the drawing are no more exact than what is taken off here.
 			const off = SPARE_M - spare;
-			if (moves(way, long - off, short - off) === true)
-				return {
-					level,
-					pose,
-					stop: null,
-					byHeight: pose !== 'stands' || (level === 'tight' && poses.length > 1)
-				};
+			const reached = moves(way, long - off, short - off);
+			if (reached === true) return { level, pose, stop: null, high: false };
+			if (level === 'tight') furthest = Math.max(furthest ?? 0, reached);
 		}
 	}
-	const through = poses.filter(({ short }) =>
-		way.doors.every(({ cm }) => cm / 100 >= short - 1e-9)
-	);
 	const tightest = way.doors.reduce<Way['doors'][number] | null>(
 		(least, door) => (!least || door.cm < least.cm ? door : least),
 		null
 	);
-	const no = { level: 'no', pose: 'stands', byHeight: true } as const;
-	if (through.length === 0 && tightest)
-		return {
-			...no,
-			stop: { kind: 'door', door: tightest.passage.door, cm: tightest.cm, at: tightest.at }
-		};
-	const furthest = through.reduce((most, { long, short }) => {
-		const reached = moves(way, long - SPARE_M, short - SPARE_M);
-		return Math.max(most, reached === true ? 0 : reached);
-	}, 0);
+	const no = { level: 'no', pose: 'stands', high: false } as const;
+	if (furthest === null && tightest)
+		return { ...no, stop: narrowOf(tightest), high: thinnest(piece) <= tightest.cm };
 	// In the room before the door where it stops, or the first one when it does not come in.
-	const seen = way.cells.slice(0, furthest + 1).filter((cell) => way.grid.room[cell] >= 0);
+	const seen = way.cells.slice(0, (furthest ?? 0) + 1).filter((cell) => way.grid.room[cell] >= 0);
 	const cell = seen.at(-1) ?? way.cells.find((one) => way.grid.room[one] >= 0) ?? way.cells[0];
 	return {
 		...no,

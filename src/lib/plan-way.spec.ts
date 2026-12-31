@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { Point, Room } from '#lib/furniture.ts';
 import { homeModel } from './plan-model.ts';
-import { carry, leastSide, likelyFront, posesOf, wayTo, type Narrow } from './plan-way.ts';
+import {
+	carry,
+	comesIn,
+	leastSide,
+	likelyFront,
+	lineTo,
+	posesOf,
+	wayTo,
+	type Narrow
+} from './plan-way.ts';
 
 // A drawing 10 m wide and 10 m high; made-up homes.
 const room = (name: string, x1: number, y1: number, x2: number, y2: number): Room => ({
@@ -163,6 +172,80 @@ describe('wayTo', () => {
 	});
 });
 
+describe('a wardrobe just inside a door', () => {
+	const rooms = [room('Hall', 1, 1, 6, 4), room('Sovrum', 1, 4.1, 6, 8)];
+	const doors: At[] = [
+		[0.9, 2.5, 100],
+		[3, 4.05, 90]
+	];
+	// It stands in front of 35 of the door's 90 cm.
+	const home = build(rooms, doors, [room('Sovrum', 1, 4.1, 2.9, 4.7)]);
+	const way = wayTo(home, 1, 0, widthsOf(doors))!;
+
+	it('is the narrowest place, with its room', () => {
+		expect(way.narrowest).toMatchObject({ kind: 'door', door: 1, wardrobe: 1 });
+		expect(Math.abs(way.narrowest!.cm - 55)).toBeLessThanOrEqual(3);
+	});
+
+	it('stops what is wider than what is left, also a cube', () => {
+		expect(carry(way, piece(60, 60, 60))).toMatchObject({
+			level: 'no',
+			stop: { kind: 'door', door: 1, wardrobe: 1 }
+		});
+		expect(carry(way, piece(45, 45, 45)).level).toBe('ok');
+	});
+
+	it('is no matter when it stands beside the door or far into the room', () => {
+		for (const wardrobe of [room('Sovrum', 1, 4.1, 2.5, 4.7), room('Sovrum', 1, 7.4, 6, 8)]) {
+			const other = wayTo(build(rooms, doors, [wardrobe]), 1, 0, widthsOf(doors))!;
+			expect(other.doors.map(({ cm }) => cm)).toEqual([100, 90]);
+		}
+	});
+});
+
+describe('a balcony or patio as the way in', () => {
+	const rooms = [room('Uteplats', 1, 1, 6, 2.4), room('Vardagsrum', 1, 2.5, 6, 6)];
+	const home = build(rooms, [
+		[3, 2.45],
+		[6.1, 4]
+	]);
+	it('lets a bookcase and a chair in', () => {
+		const way = wayTo(home, 1, 0, new Map())!;
+		expect(carry(way, piece(80, 30, 190)).level).toBe('ok');
+		expect(carry(way, piece(45, 50, 85)).level).toBe('ok');
+		expect(carry(way, piece(200, 120, 100)).level).toBe('no');
+	});
+	it('can be chosen, but not a door between two rooms', () => {
+		expect(home.passages.map((passage) => comesIn(home, passage))).toEqual([true, true]);
+		const inner = build([room('Hall', 1, 1, 3, 3), room('Kök', 3.1, 1, 6, 3)], [[3.05, 2]]);
+		expect(comesIn(inner, inner.passages[0])).toBe(false);
+	});
+});
+
+describe('guesses', () => {
+	const narrowest = (front?: number, inner?: number) => {
+		const { home } = flat(2, front ?? 80, inner ?? 80);
+		const widths = new Map([front, inner].flatMap((cm, i) => (cm ? [[i, cm] as const] : [])));
+		return wayTo(home, 1, 0, widths)!.narrowest;
+	};
+	it('never calls one of several unmeasured doors the narrowest', () => {
+		expect(narrowest()).toBeNull();
+		expect(narrowest(90)).toMatchObject({ door: 1, cm: 80, measured: false });
+		expect(narrowest(75)).toMatchObject({ door: 0, cm: 75, measured: true });
+	});
+});
+
+describe('lineTo', () => {
+	it('ends at the side of the piece', () => {
+		const { home, doors } = flat(1.5);
+		const way = wayTo(home, 1, 0, widthsOf(doors))!;
+		const end = lineTo(way, { x: 2, z: 5.5, wide: 1, deep: 0.6, turn: 0 }).at(-1)!;
+		expect(Math.abs(end.x - 2)).toBeLessThanOrEqual(0.7);
+		expect(Math.abs(end.z - 5.5)).toBeLessThanOrEqual(0.5);
+		expect(Math.abs(end.x - 2) > 0.45 || Math.abs(end.z - 5.5) > 0.25).toBe(true);
+	});
+});
+
 describe('posesOf', () => {
 	it('tips a low piece on its side and its end, and lays a tall one down', () => {
 		expect(posesOf(piece(190, 95, 80)).map(({ pose }) => pose)).toEqual(['stands', 'side', 'end']);
@@ -183,16 +266,14 @@ describe('carry', () => {
 	it('lets a small table in as it stands, whatever its height', () => {
 		expect(flat(1.5).go(piece(80, 60, 45))).toMatchObject({
 			level: 'ok',
-			pose: 'stands',
-			byHeight: false
+			pose: 'stands'
 		});
 	});
 
 	it('says that a table only gets in on its side', () => {
 		expect(flat(1.8).go(piece(160, 100, 74))).toMatchObject({
 			level: 'ok',
-			pose: 'side',
-			byHeight: true
+			pose: 'side'
 		});
 	});
 
@@ -206,6 +287,13 @@ describe('carry', () => {
 		const { stop, level } = flat(1.5, 90, 70).go(piece(220, 95, 80));
 		expect(level).toBe('no');
 		expect(stop).toMatchObject({ kind: 'door', door: 1, cm: 70 });
+	});
+
+	it('says that a piece is too high when only that keeps it from being tipped', () => {
+		const corner = piece(280, 210, 80);
+		expect(leastSide(corner)).toBe(210);
+		expect(flat(2.9, 90, 90).go(corner)).toMatchObject({ level: 'no', high: true });
+		expect(flat(1.5, 90, 70).go(piece(220, 95, 80)).high).toBe(false);
 	});
 
 	it('is tight when a door has hardly more than the piece needs', () => {

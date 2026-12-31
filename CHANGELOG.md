@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Se om soffan ser ut att gå att bära in, från ytterdörren till rummet där den ska stå.
 
-Välj en möbel på ritningen och tryck på "Går den in?". Vägen ritas ut, med dörrarna och det trängsta stället. Appen provar att tippa möbeln på sidan och ställa den på högkant. Skriv in hur breda dörrarna är när ni har mätt dem, och möbelns höjd, så blir svaret säkrare. Trapphus, hiss och port finns inte på ritningen, så dem behöver ni mäta själva.
+Välj en möbel på ritningen och tryck på "Går den in?". Vägen ritas ut, och ni ser hur möbeln behöver bäras eller varför det tar stopp. Skriv in dörrarnas bredd och möbelns höjd när ni har mätt, så räknas svaret om, och i listan över möblerna ser ni vilka som kan bli svåra. Trapphus, hiss och port finns inte på ritningen, så dem behöver ni mäta själva.
 
 Spec: 7.21. Page: /.
 

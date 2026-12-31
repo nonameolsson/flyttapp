@@ -13,5 +13,9 @@ Date: 2026-12-31. Status: ✅ Decided. Affects: §7.21, §8.
 - 🟡 Default: a door is 80 cm wide until a member has measured it, and the page
   says when the answer rests on that. Widths are saved apart from AI's reading
   (`plan_door`), so that a new reading does not remove them.
+- 🟡 Default: a door to a balcony or patio can be the way in, with free floor outside it.
+  Doors between rooms are offered only when the drawing shows no other.
+- 🟡 Default: one unmeasured door is never called the narrowest of several, as all are
+  the same guess.
 - 🟡 Default: the stairwell, the lift and the building's door are never checked,
   and the page always says so.

@@ -81,16 +81,15 @@ export function parseFurnitureForm(
 	const name = formText(form, 'name');
 	const width = lengthInCm(formText(form, 'width'), 'cm');
 	const depth = lengthInCm(formText(form, 'depth'), 'cm');
-	const typedHeight = formText(form, 'height').trim();
-	const height = typedHeight === '' ? null : lengthInCm(typedHeight, 'cm');
+	const height = parseHeight(formText(form, 'height'));
 	const errors: FurnitureErrors = {};
 	if (!name || name.length > MAX_FURNITURE_NAME) errors.name = true;
 	if (!within(width, FURNITURE_CM)) errors.width = true;
 	if (!within(depth, FURNITURE_CM)) errors.depth = true;
-	if (typedHeight !== '' && !within(height, HEIGHT_CM)) errors.height = true;
+	if (height === undefined) errors.height = true;
 	if (
 		errors.name ||
-		errors.height ||
+		height === undefined ||
 		!within(width, FURNITURE_CM) ||
 		!within(depth, FURNITURE_CM)
 	) {
@@ -116,6 +115,13 @@ export function parseDoorWidth(raw: string): number | null | undefined {
 	if (raw.trim() === '') return null;
 	const cm = lengthInCm(raw, 'cm');
 	return within(cm, DOOR_CM) ? cm : undefined;
+}
+
+/** A piece's height as typed; empty takes it back. Undefined when it is no height. */
+export function parseHeight(raw: string): number | null | undefined {
+	if (raw.trim() === '') return null;
+	const cm = lengthInCm(raw, 'cm');
+	return within(cm, HEIGHT_CM) ? cm : undefined;
 }
 
 /** Which door a form is about, or null. */
