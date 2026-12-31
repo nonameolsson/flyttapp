@@ -6,6 +6,7 @@ import type {
 	MovingBox,
 	OtherContents
 } from '#lib/moving-boxes.ts';
+import type { MovingPiece, MovingRoom, TapeChange, TickChange } from '#lib/moving-day.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 import { LINK_SECONDS, PHOTO_BUCKET, uploadPhotoFiles } from './viewing-photos.ts';
 
@@ -18,7 +19,7 @@ import { LINK_SECONDS, PHOTO_BUCKET, uploadPhotoFiles } from './viewing-photos.t
 type Client = SupabaseClient<Database>;
 
 const BOX_COLUMNS =
-	'id, number, room, contents, fragile, heavy, open_first, updated_by, updated_at';
+	'id, number, room, contents, fragile, heavy, open_first, updated_by, updated_at, out_at, out_by, in_at, in_by';
 const PHOTO_COLUMNS = 'id, box_id, taken_at, uploaded_by';
 
 function logged(what: string, error: { code?: string; message: string }) {
@@ -53,9 +54,45 @@ export async function loadBoxRows(supabase: Client, planId: string): Promise<Mov
 	return data;
 }
 
+export async function loadRooms(supabase: Client, planId: string): Promise<MovingRoom[] | null> {
+	const { data, error } = await supabase
+		.from('moving_room')
+		.select('id, name, letter, tape')
+		.eq('plan_id', planId)
+		.order('created_at')
+		.order('letter');
+	if (error) logged('Loading the rooms of moving boxes', error);
+	return data;
+}
+
+/** The furniture that comes along, with its ticks. */
+export async function loadPieces(supabase: Client, planId: string): Promise<MovingPiece[] | null> {
+	const [furniture, ticked] = await Promise.all([
+		supabase
+			.from('furniture')
+			.select('id, name')
+			.eq('coming', true)
+			.order('created_at')
+			.order('name')
+			.order('id'),
+		supabase
+			.from('moving_piece')
+			.select('furniture_id, out_at, out_by, in_at, in_by')
+			.eq('plan_id', planId)
+	]);
+	const error = furniture.error ?? ticked.error;
+	if (error) logged('Loading ticked furniture', error);
+	if (!furniture.data || !ticked.data) return null;
+	const rows = new Map(ticked.data.map(({ furniture_id, ...ticks }) => [furniture_id, ticks]));
+	const none = { out_at: null, out_by: null, in_at: null, in_by: null };
+	return furniture.data.map((piece) => ({ ...none, ...rows.get(piece.id), ...piece }));
+}
+
 export async function loadBoxes(supabase: Client, planId: string): Promise<BoxesState | null> {
-	const [boxes, photos] = await Promise.all([
+	const [boxes, rooms, pieces, photos] = await Promise.all([
 		loadBoxRows(supabase, planId),
+		loadRooms(supabase, planId),
+		loadPieces(supabase, planId),
 		supabase
 			.from('moving_box_photo')
 			.select(PHOTO_COLUMNS)
@@ -65,7 +102,9 @@ export async function loadBoxes(supabase: Client, planId: string): Promise<Boxes
 			.order('id')
 	]);
 	if (photos.error) logged('Loading photos of moving boxes', photos.error);
-	return boxes && photos.data ? { boxes, photos: photos.data } : null;
+	return boxes && rooms && pieces && photos.data
+		? { boxes, rooms, pieces, photos: photos.data }
+		: null;
 }
 
 /**
@@ -98,6 +137,15 @@ export async function saveBoxChange(
 			.eq('id', change.id)
 			.eq('plan_id', planId);
 		return error ? failed('Removing a moving box', error) : 'saved';
+	}
+
+	if (change.type === 'tick') {
+		const error = await saveTick(supabase, planId, change);
+		return error ? failed('Ticking something off', error) : 'saved';
+	}
+	if (change.type === 'tape') {
+		const error = await saveTape(supabase, planId, change);
+		return error ? failed('Saving the tape of a room', error) : 'saved';
 	}
 
 	const { id, was, number, room, contents, fragile, heavy, open_first } = change;
@@ -139,6 +187,43 @@ export async function saveBoxChange(
 		.eq('id', id)
 		.eq('plan_id', planId);
 	return error ? failed('Saving a moving box', error) : 'saved';
+}
+
+/**
+ * One tick, or one taken back. The first tick of a box counts, and the database
+ * keeps the two ends in step (`stamp_moving_ticks()`). Taking back spares a
+ * tick newer than those the member saw. What is gone has nothing to tick.
+ */
+async function saveTick(supabase: Client, planId: string, change: TickChange) {
+	const { what, id, end, at, was } = change;
+	if (what === 'piece' && at) {
+		const { error } = await supabase
+			.from('moving_piece')
+			.upsert(
+				{ plan_id: planId, furniture_id: id },
+				{ onConflict: 'plan_id,furniture_id', ignoreDuplicates: true }
+			);
+		if (error?.message.includes('furniture_gone')) return null;
+		if (error) return error;
+	}
+	const fields = end === 'out' ? { out_at: at } : { in_at: at };
+	const row =
+		what === 'box'
+			? supabase.from('moving_box').update(fields).eq('plan_id', planId).eq('id', id)
+			: supabase.from('moving_piece').update(fields).eq('plan_id', planId).eq('furniture_id', id);
+	const column = `${end}_at` as const;
+	if (at) return (await row.is(column, null)).error;
+	if (!was) return (await row).error;
+	return (await row.lte(column, was).or(`in_at.is.null,in_at.lte."${was}"`)).error;
+}
+
+async function saveTape(supabase: Client, planId: string, { id, tape }: TapeChange) {
+	const { error } = await supabase
+		.from('moving_room')
+		.update({ tape })
+		.eq('id', id)
+		.eq('plan_id', planId);
+	return error;
 }
 
 /**
@@ -213,4 +298,20 @@ export async function removeBoxPhoto(supabase: Client, id: string): Promise<bool
 	const { error } = await supabase.from('moving_box_photo').delete().eq('id', id);
 	if (error) logged('Removing a photo of a moving box', error);
 	return !error;
+}
+
+/** What the door signs and the list on paper say; null when the home has no moving plan. */
+export async function loadPapers(supabase: Client, listingId: string) {
+	const planId = await planOf(supabase, listingId);
+	if (planId === undefined) return 'failed';
+	if (!planId) return null;
+	const [listing, boxes, rooms, pieces] = await Promise.all([
+		supabase.from('listing').select('title, address, type').eq('id', listingId).maybeSingle(),
+		loadBoxRows(supabase, planId),
+		loadRooms(supabase, planId),
+		loadPieces(supabase, planId)
+	]);
+	if (listing.error) logged('Loading a listing for its boxes', listing.error);
+	if (!listing.data || !boxes || !rooms || !pieces) return 'failed';
+	return { listing: listing.data, boxes, rooms, pieces };
 }

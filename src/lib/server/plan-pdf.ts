@@ -12,6 +12,7 @@ import {
 } from 'pdf-lib';
 import { armAt, cornerParts, cornerPoints, isCornerSofa } from '#lib/corner-sofa.ts';
 import { reach, roomAt, type Furniture, type Place, type Room } from '#lib/furniture.ts';
+import { roomNamed, type MovingRoom } from '#lib/moving-day.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { hasBack } from '#lib/plan-model.ts';
 import {
@@ -39,6 +40,7 @@ import {
 	wrap,
 	Writer
 } from './summary-pdf.ts';
+import { drawRoomLetter } from './box-papers.ts';
 
 /**
  * The furniture plan for the day of the move (spec 7.21, 7.19) as an A4 PDF:
@@ -636,7 +638,9 @@ export async function signsPdf(
 	{ home, print }: { home: string; print: FurnishingPrint },
 	pictures: PrintPicture[] | null,
 	language: Language,
-	made = new Date()
+	made = new Date(),
+	/** The rooms that moving boxes go to: the same letter and tape stand on their labels. */
+	boxRooms: readonly MovingRoom[] = []
 ): Promise<Uint8Array<ArrayBuffer>> {
 	const locale = { locale: language };
 	const { pdf, fonts } = await start(m.print_signs_title({}, locale), { home, language });
@@ -644,8 +648,15 @@ export async function signsPdf(
 	for (const { plan, room, pieces } of print.rooms) {
 		if (!room) continue;
 		const drawing = drawingName(print, plan, language);
+		const boxRoom = roomNamed(boxRooms, room.name);
 		let page = pdf.addPage([PAGE.width, PAGE.height]);
-		let y = drawSignName(page, fonts, room.name, drawing);
+		let y = drawSignName(
+			page,
+			fonts,
+			room.name,
+			drawing,
+			boxRoom ? drawRoomLetter(page, fonts, boxRoom, language) : undefined
+		);
 		if (pieces.length === 0) {
 			page.drawText(pdfText(m.print_sign_empty({}, locale), fonts.body), {
 				x: MARGIN,
@@ -732,7 +743,13 @@ function drawRoom(
  * The name as large as the page is wide, on two lines when it is long, and which
  * drawing the room is on. Returns where it ends.
  */
-function drawSignName(page: PDFPage, fonts: Fonts, name: string, drawing: string | null): number {
+function drawSignName(
+	page: PDFPage,
+	fonts: Fonts,
+	name: string,
+	drawing: string | null,
+	top = PAGE.height - MARGIN
+): number {
 	const font = fonts.bold;
 	const text = pdfText(name, font);
 	let size = 96;
@@ -740,7 +757,7 @@ function drawSignName(page: PDFPage, fonts: Fonts, name: string, drawing: string
 		Math.max(...text.split(' ').map((word) => font.widthOfTextAtSize(word, size)));
 	while (size > 24 && (longest() > CONTENT || wrap(text, font, size, CONTENT).length > 2))
 		size -= 2;
-	let y = PAGE.height - MARGIN;
+	let y = top;
 	for (const line of wrap(text, font, size, CONTENT)) {
 		y -= size;
 		page.drawText(line, { x: MARGIN, y, size, font, color: INK });

@@ -442,6 +442,14 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   labels; what is in a box is never on them. `src/lib/viewing/follow.ts` decides how
   often this page and the inspection ask what the other phone has done. Photos (`moving_box_photo`) share the
   viewing photos' bucket, removal queue and `PhotoQueue` (`scope: 'boxes'`).
+- `src/lib/moving-day.ts`: each room's letter and tape, the code on a label, and ticks
+  (issues #378, #379, #355), on the boxes' page. The database gives the letters
+  (`private.letter_moving_room()`) and keeps the ticks in step
+  (`private.stamp_moving_ticks()`; `shownTicks()` repeats its rules for what is not sent
+  yet: change both together). Ticks and tape wait in `pending.quick`. `DayView.svelte` is
+  `?day=out|in`, which `load` must not read either. `src/lib/scan/` is the scanner, for any
+  page: `jsqr` is imported only there, lazily. `src/lib/server/box-papers.ts` draws the door
+  signs and the list on paper.
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the mark on På gång; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.

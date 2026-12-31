@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setLocale } from '#lib/paraglide/runtime.js';
 import {
+	blankLabels,
 	boxLabels,
+	copiesWanted,
 	dropKeptBoxes,
 	hasKeptBoxes,
 	keepBoxes,
@@ -13,6 +15,7 @@ import {
 	nextNumber,
 	noPendingBoxes,
 	numberRanges,
+	numbersAhead,
 	openBox,
 	parseBoxChange,
 	parseKeptBoxes,
@@ -21,7 +24,8 @@ import {
 	searchBoxes,
 	shownBoxes,
 	withRooms,
-	type MovingBox
+	type MovingBox,
+	type PendingBoxes
 } from './moving-boxes.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -36,6 +40,10 @@ const box = (number: number, more: Partial<MovingBox> = {}): MovingBox => ({
 	open_first: false,
 	updated_by: 'a',
 	updated_at: '2027-02-08T10:00:00Z',
+	out_at: null,
+	out_by: null,
+	in_at: null,
+	in_by: null,
 	...more
 });
 
@@ -154,6 +162,38 @@ describe('parseBoxChange', () => {
 	});
 });
 
+describe('parseBoxChange, ticks and tape', () => {
+	const at = '2027-03-01T10:00:00.000Z';
+
+	it('takes a tick, one taken back and a tape', () => {
+		for (const change of [
+			{ type: 'tick', what: 'box', id: id(1), end: 'out', at },
+			{
+				type: 'tick',
+				what: 'piece',
+				id: id(1),
+				end: 'in',
+				at: null,
+				was: '2027-03-01T10:00:00.123456+00:00'
+			},
+			{ type: 'tape', id: id(1), tape: 'red' },
+			{ type: 'tape', id: id(1), tape: null }
+		])
+			expect(parseBoxChange(change)).toEqual({ ok: true, change });
+	});
+
+	it('refuses what is not one', () => {
+		for (const change of [
+			{ type: 'tick', what: 'van', id: id(1), end: 'out', at },
+			{ type: 'tick', what: 'box', id: id(1), end: 'up', at },
+			{ type: 'tick', what: 'box', id: id(1), end: 'out' },
+			{ type: 'tick', what: 'box', id: id(1), end: 'out', at: null, was: '2027",id.eq.1' },
+			{ type: 'tape', id: id(1), tape: 'plaid' }
+		])
+			expect(parseBoxChange(change)).toEqual({ ok: false, problem: 'invalid' });
+	});
+});
+
 describe('shownBoxes', () => {
 	it('lays unsaved changes over the saved boxes, in order', () => {
 		const boxes = shownBoxes([box(2, { room: 'Kök' }), box(1)], {
@@ -165,7 +205,8 @@ describe('shownBoxes', () => {
 				[id(4)]: { heavy: true }
 			},
 			renumbered: {},
-			lost: {}
+			lost: {},
+			quick: {}
 		});
 		expect(
 			boxes.map(({ number, room, contents, unsaved }) => [number, room, contents, unsaved])
@@ -188,7 +229,12 @@ describe('openBox', () => {
 
 describe('what is kept on the device', () => {
 	const now = Date.parse('2027-02-08T10:00:00Z');
-	const pending = { boxes: { [id(1)]: { number: 1 } }, renumbered: { [id(2)]: 4 }, lost: {} };
+	const pending = {
+		boxes: { [id(1)]: { number: 1 } },
+		renumbered: { [id(2)]: 4 },
+		lost: {},
+		quick: {}
+	};
 
 	function storage(entries: Record<string, string>) {
 		const map = new Map(Object.entries(entries));
@@ -213,7 +259,10 @@ describe('what is kept on the device', () => {
 	it('is told per member and home, and dropped at sign-out', () => {
 		const store = storage({
 			[keptBoxesKey('a', 'l')]: keepBoxes(pending, now),
-			[keptBoxesKey('b', 'l')]: keepBoxes({ boxes: {}, renumbered: { x: 1 }, lost: {} }, now),
+			[keptBoxesKey('b', 'l')]: keepBoxes(
+				{ boxes: {}, renumbered: { x: 1 }, lost: {}, quick: {} },
+				now
+			),
 			other: 'stays'
 		});
 		expect(hasKeptBoxes(store, 'a', 'l', now)).toBe(true);
@@ -230,18 +279,38 @@ describe('labels', () => {
 	it('say number, room and marks, never what is in the box', () => {
 		const labels = boxLabels(
 			[box(2, { room: 'Kök', contents: 'Vattenkokare', fragile: true }), box(1), box(9)],
-			{ wanted: (number) => number <= 2, locale: 'en', page: 'https://flyttapp.example/boxes' }
+			{
+				wanted: (number) => number <= 2,
+				locale: 'en',
+				page: 'https://flyttapp.example/boxes',
+				rooms: [{ id: id(1), name: 'kök', letter: 'K', tape: 'red' }],
+				copies: 1
+			}
 		);
 		expect(labels).toEqual([
-			{ number: 1, room: null, marks: [], url: 'https://flyttapp.example/boxes?box=1' },
-			{ number: 2, room: 'Kök', marks: ['Fragile'], url: 'https://flyttapp.example/boxes?box=2' }
+			{
+				number: 1,
+				room: null,
+				letter: null,
+				tape: null,
+				marks: [],
+				url: 'https://flyttapp.example/boxes?box=1'
+			},
+			{
+				number: 2,
+				room: 'Kök',
+				letter: 'K',
+				tape: 'Red tape',
+				marks: ['Fragile'],
+				url: 'https://flyttapp.example/boxes?box=2'
+			}
 		]);
 		expect(JSON.stringify(labels)).not.toContain('Vattenkokare');
 	});
 
 	it('wait for a room or a mark to be saved, not for the contents', () => {
 		const waits = (change: object, box?: string) =>
-			labelWaits({ boxes: { [id(1)]: change }, renumbered: {}, lost: {} }, box);
+			labelWaits({ boxes: { [id(1)]: change }, renumbered: {}, lost: {}, quick: {} }, box);
 		expect(waits({ room: null })).toBe(true);
 		expect(waits({ fragile: false }, id(1))).toBe(true);
 		expect(waits({ number: 1 }, id(2))).toBe(false);
@@ -263,6 +332,37 @@ describe('labels', () => {
 		expect(numbers('from=0')).toBe('from');
 		expect(numbers('from=5-12&to=14')).toBe('from');
 		expect(numbers('from=1&to=x')).toBe('to');
+	});
+
+	it('come twice, unless one is asked for', () => {
+		expect(copiesWanted(new URLSearchParams(''))).toBe(2);
+		expect(copiesWanted(new URLSearchParams('copies=1'))).toBe(1);
+		const page = 'https://flyttapp.example/boxes';
+		const numbers = blankLabels([4, 5], { page, copies: 2 }).map((label) => label.number);
+		expect(numbers).toEqual([4, 4, 5, 5]);
+	});
+
+	it('in advance skip the numbers that boxes have', () => {
+		expect(numbersAhead('1', '3', [box(2)])).toEqual([1, 3, 4]);
+		expect(numbersAhead('998', '5', [])).toEqual([998, 999]);
+		for (const [from, count] of [
+			['', '3'],
+			['1', '0'],
+			['1', '101'],
+			['0', '3'],
+			['1', 'x']
+		])
+			expect(numbersAhead(from, count, [])).toBeNull();
+	});
+
+	it('wait for a tape to be saved, not for a tick', () => {
+		const tape = { ...noPendingBoxes(), quick: { a: { type: 'tape', id: id(1), tape: 'red' } } };
+		const tick = {
+			...noPendingBoxes(),
+			quick: { a: { type: 'tick', what: 'box', id: id(1), end: 'out', at: null } }
+		};
+		expect(labelWaits(tape as PendingBoxes)).toBe(true);
+		expect(labelWaits(tick as PendingBoxes)).toBe(false);
 	});
 
 	it('names many numbers in few words', () => {

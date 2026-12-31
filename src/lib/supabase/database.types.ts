@@ -4,6 +4,7 @@
 // stack is running, and keep the file in step with new migrations.
 import type { AiSign } from '#lib/listings/ai-signs.ts';
 import type { JobRunRow } from '#lib/job-runs.ts';
+import type { Tape } from '#lib/moving-day.ts';
 import type { Facing } from '#lib/sun.ts';
 import type { MapFeature } from '#lib/surroundings.ts';
 
@@ -1690,6 +1691,11 @@ export type Database = {
 					created_at: string;
 					updated_by: string | null;
 					updated_at: string;
+					/** Ticked out of the old home and into the new one; who is set by the database. */
+					out_at: string | null;
+					out_by: string | null;
+					in_at: string | null;
+					in_by: string | null;
 				};
 				Insert: {
 					id: string;
@@ -1707,10 +1713,58 @@ export type Database = {
 					fragile?: boolean;
 					heavy?: boolean;
 					open_first?: boolean;
+					out_at?: string | null;
+					in_at?: string | null;
 				};
 				Relationships: [
 					{
 						foreignKeyName: 'moving_box_plan_id_household_id_fkey';
+						columns: ['plan_id', 'household_id'];
+						isOneToOne: false;
+						referencedRelation: 'move_plan';
+						referencedColumns: ['id', 'household_id'];
+					}
+				];
+			};
+			moving_piece: {
+				Row: {
+					plan_id: string;
+					furniture_id: string;
+					household_id: string;
+					out_at: string | null;
+					out_by: string | null;
+					in_at: string | null;
+					in_by: string | null;
+				};
+				Insert: { plan_id: string; furniture_id: string };
+				Update: { out_at?: string | null; in_at?: string | null };
+				Relationships: [
+					{
+						foreignKeyName: 'moving_piece_plan_id_household_id_fkey';
+						columns: ['plan_id', 'household_id'];
+						isOneToOne: false;
+						referencedRelation: 'move_plan';
+						referencedColumns: ['id', 'household_id'];
+					}
+				];
+			};
+			moving_room: {
+				Row: {
+					id: string;
+					plan_id: string;
+					household_id: string;
+					name: string;
+					/** May be on a printed label, so it never changes. */
+					letter: string;
+					tape: Tape | null;
+					created_at: string;
+				};
+				/** Added by the database, with the first box that goes there. */
+				Insert: never;
+				Update: { tape?: Tape | null };
+				Relationships: [
+					{
+						foreignKeyName: 'moving_room_plan_id_household_id_fkey';
 						columns: ['plan_id', 'household_id'];
 						isOneToOne: false;
 						referencedRelation: 'move_plan';

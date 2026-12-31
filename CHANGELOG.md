@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-31 — Added — Bocka av flyttlådorna, och etiketter som alla förstår
+
+På flyttdagen bockar ni av varje låda när den bärs ut och när den är inne, så att ni ser direkt om någon saknas.
+
+Säg om du är i gamla eller nya hemmet och tryck på lådan, eller skanna etiketterna en efter en med Skanna. Ni ser varandras bockar, och utan täckning skickas de senare. Möblerna som följer med bockas av på samma sätt, och det finns en lista att skriva ut. På etiketterna och på skyltar till dörrarna står nu en stor bokstav för rummet och färgen på tejpen ni valt, så att den som hjälper till vet vart lådan ska utan telefon. Varje låda får två etiketter, och ni kan skriva ut tomma innan ni börjar packa.
+
+Spec: 7.19.
+
 ## 2026-12-31 — Added — Välj vad som visas när ni delar en bostad
 
 Ta med era egna foton och anteckningar på sidan som andra får se, och välj bort det ni inte vill visa från annonsen.

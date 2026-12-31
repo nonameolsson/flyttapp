@@ -5,6 +5,8 @@ import { labelPdf, LABELS_PER_PAGE, qrBars } from './label-pdf.ts';
 const label = (number: number) => ({
 	number,
 	room: 'Vardagsrum med ett ovanligt långt namn som måste delas 🙂',
+	letter: 'VA',
+	tape: 'Röd tejp',
 	marks: ['Ömtålig', 'Tung', 'Öppna först'],
 	url: `https://flyttapp.example/boxes?box=${number}`
 });

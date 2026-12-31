@@ -12,6 +12,7 @@
 		type BoxProblem,
 		type ShownBox
 	} from '#lib/moving-boxes.ts';
+	import { ENDS, nextEnd, type End, type Ticks } from '#lib/moving-day.ts';
 	import { sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import PhotoGrid from '#lib/viewing/PhotoGrid.svelte';
@@ -23,6 +24,8 @@
 		sync,
 		listingId,
 		rooms,
+		letter,
+		ticks,
 		before,
 		fromPlan,
 		photos,
@@ -40,6 +43,13 @@
 		listingId: string;
 		/** The rooms to choose from. */
 		rooms: string[];
+		/** The room's letter, once it has one. */
+		letter: string | null;
+		/** Ticking the box off, near the day of the move; null before that. */
+		ticks: {
+			stamp: (tick: NonNullable<Ticks[End]>) => string;
+			ontick: (end: End, on: boolean) => void;
+		} | null;
 		/** The room of the box before this one, for one tap. */
 		before: { room: string; number: number } | null;
 		/** They are the floor plan's. */
@@ -56,6 +66,9 @@
 		/** Before the label is opened: it is made from what is saved. */
 		onlabel: (event: MouseEvent) => void;
 	} = $props();
+
+	const tickName = { out: () => m.boxes_tick_out(), in: () => m.boxes_tick_in() };
+	let next = $derived(nextEnd(box.ticks));
 
 	/** The last choice in the list, which asks for a name. */
 	const OTHER = '\u0000other';
@@ -133,8 +146,46 @@
 		<p class="warning small">{m.boxes_number_unsure()}</p>
 	{/if}
 
+	{#if ticks}
+		<div class="ticks">
+			{#each ENDS as end (end)}
+				{@const tick = box.ticks[end]}
+				{#if tick}
+					<p>
+						<strong>{tickName[end]()}</strong>
+						<span class="small muted">
+							{tick.waiting ? m.boxes_day_not_sent() : ticks.stamp(tick)}
+						</span>
+					</p>
+				{/if}
+			{/each}
+			{#if next}
+				<button type="button" onclick={() => next && !sameTap() && ticks.ontick(next, true)}>
+					{tickName[next]()}
+				</button>
+			{/if}
+			{#if next !== 'out'}
+				<button
+					type="button"
+					class="link"
+					onclick={() => ticks.ontick(next === null ? 'in' : 'out', false)}
+				>
+					{m.boxes_untick()}
+				</button>
+			{/if}
+		</div>
+	{/if}
+
 	<div class="field">
-		<label for="box-room">{m.boxes_room()}</label>
+		<label for="box-room">
+			{m.boxes_room()}
+			{#if letter}
+				<span class="room-letter letter">
+					<span class="visually-hidden">{m.boxes_letter({ letter })}</span>
+					<span aria-hidden="true">{letter}</span>
+				</span>
+			{/if}
+		</label>
 		<select
 			id="box-room"
 			bind:this={roomSelect}
@@ -338,6 +389,25 @@
 
 	p {
 		margin: 0;
+	}
+
+	.letter {
+		justify-self: start;
+	}
+
+	.ticks {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem 1rem;
+	}
+
+	.ticks p {
+		flex: 1 0 100%;
+	}
+
+	.ticks button {
+		min-height: 2.75rem;
 	}
 
 	.field,

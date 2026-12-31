@@ -9,14 +9,31 @@
 	import { page } from '$app/state';
 	import { formatShortDateTime, listingName } from '#lib/listings/labels.ts';
 	import {
+		ENDS,
+		isEnd,
+		readCode,
+		roomNamed,
+		roomsInUse,
+		shownTicks,
+		ticksOffered,
+		type End,
+		type Tape,
+		type Ticks
+	} from '#lib/moving-day.ts';
+	import {
+		AHEAD,
 		BOX_MARKS,
+		isBoxNumber,
 		keptBoxesKey,
 		labelsWanted,
 		labelWaits,
 		markLabel,
 		matchParts,
+		MAX_AHEAD,
 		MAX_BOX_PHOTOS,
 		MAX_BOXES,
+		nextNumber,
+		numbersAhead,
 		numberRanges,
 		openBox,
 		openedLabelsKey,
@@ -38,8 +55,12 @@
 	import { focusPhoto, Removal } from '#lib/viewing/removal.svelte.ts';
 	import SaveBar from '#lib/viewing/SaveBar.svelte';
 	import UndoSlip from '#lib/viewing/UndoSlip.svelte';
+	import Scanner, { type ScanAnswer } from '#lib/scan/Scanner.svelte';
 	import BoxCard from './BoxCard.svelte';
 	import { BoxSync } from './box-sync.svelte.ts';
+	import type { DayItem } from './day-item.ts';
+	import DayView from './DayView.svelte';
+	import RoomTapes from './RoomTapes.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -48,6 +69,8 @@
 	const here = resolve('/(app)/listings/[id]/move/boxes', { id: listingId });
 	const planUrl = resolve('/(app)/listings/[id]/move', { id: listingId });
 	const labelsUrl = resolve('/(app)/listings/[id]/move/boxes/labels.pdf', { id: listingId });
+	const signsUrl = resolve('/(app)/listings/[id]/move/boxes/signs.pdf', { id: listingId });
+	const listUrl = resolve('/(app)/listings/[id]/move/boxes/list.pdf', { id: listingId });
 	const sync = untrack(
 		() => new BoxSync({ url: here, key: keptBoxesKey(data.userId, listingId), state: data.boxes })
 	);
@@ -90,12 +113,26 @@
 		)
 	);
 
+	/** The rooms' letters, with the tape as this phone shows it. */
+	let letters = $derived(
+		sync.rooms.map((room) => {
+			const change = sync.pending.quick[`tape:${room.id}`];
+			return change?.type === 'tape' ? { ...room, tape: change.tape } : room;
+		})
+	);
+	const letterOf = (room: string | null) => roomNamed(letters, room)?.letter ?? null;
+
 	/** By number when a label was scanned. */
 	let missingTitle = $derived(
 		asked && /^\d{1,3}$/.test(asked)
 			? m.boxes_missing_number({ number: asked })
 			: m.boxes_missing_title()
 	);
+
+	/** A number without a box, as on a label printed in advance, that a box can be made for. */
+	const freeNumber = (typed: string | null) =>
+		typed && /^\d{1,3}$/.test(typed.trim()) && isBoxNumber(Number(typed)) ? Number(typed) : null;
+	let missingNumber = $derived(freeNumber(asked));
 
 	let query = $state('');
 	let found = $derived(searchBoxes(boxes, query));
@@ -139,6 +176,7 @@
 		photoProblem = null;
 		labelProblem = null;
 		if (asked) focusTitle();
+		else if (day) document.getElementById('day-title')?.focus({ preventScroll: true });
 		else if (left && type !== 'enter') focusRow(left, type === 'popstate' ? 'nearest' : 'center');
 	});
 	/** Back in the list where the box is, not at its top. */
@@ -149,7 +187,7 @@
 	}
 
 	/** One tap: the box is there, with its number, before anything is written. */
-	async function add() {
+	async function add(number?: number) {
 		// A double tap is one box.
 		if (sameTap()) return;
 		// A box just removed makes room on the server too.
@@ -159,12 +197,157 @@
 			announced = m.boxes_full({ max: MAX_BOXES });
 			return;
 		}
-		const id = sync.add();
+		const id = sync.add(number);
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `here`
 		await goto(boxUrl(id));
 		const added = boxes.find((one) => one.id === id);
 		if (added) announced = m.boxes_added({ number: added.number });
 	}
+
+	// Moving day
+
+	/** Which end the member is at, in the address: `?day=`. */
+	let day = $derived.by(() => {
+		const end = page.url.searchParams.get('day');
+		return asked === null && isEnd(end) ? end : null;
+	});
+	let boxItems = $derived(
+		boxes.map((one): DayItem => ({
+			what: 'box',
+			id: one.id,
+			name: m.boxes_number({ number: one.number }),
+			number: one.number,
+			room: one.room,
+			letter: letterOf(one.room),
+			marks: BOX_MARKS.filter((mark) => one[mark]).map((mark) => markLabel[mark]()),
+			ticks: one.ticks
+		}))
+	);
+	let pieceItems = $derived(
+		sync.pieces.map((piece): DayItem => ({
+			what: 'piece',
+			id: piece.id,
+			name: piece.name,
+			number: null,
+			room: null,
+			letter: null,
+			marks: [],
+			ticks: shownTicks(piece, sync.pending.quick, 'piece', piece.id)
+		}))
+	);
+	const stamp = ({ at, by }: NonNullable<Ticks[End]>) =>
+		m.boxes_day_by({ time: formatShortDateTime(at, data.timeZone), who: memberName(by) });
+
+	type Ticked = { item: DayItem; end: End; said: string };
+	/** The last tick, or tick taken back, with its undo. Already saved, so nothing waits for it. */
+	const ticked = new Removal<Ticked>(() => {});
+	const itemNow = ({ what, id }: DayItem) =>
+		(what === 'box' ? boxItems : pieceItems).find((item) => item.id === id);
+
+	const tickSaid = (what: string, end: End, on: boolean) =>
+		!on
+			? m.boxes_unticked({ what })
+			: end === 'out'
+				? m.boxes_ticked_out({ what })
+				: m.boxes_ticked_in({ what });
+
+	/** Ticks something off at this end, or takes the tick back. Says what it did. */
+	function setTick(item: DayItem, end: End, on: boolean): string {
+		removal.settle();
+		sync.setTick(item.what, item.id, end, on, item.ticks);
+		const said = tickSaid(item.name, end, on);
+		ticked.start({ item, end, said });
+		announced = said;
+		return said;
+	}
+
+	let lastTap = { id: '', at: 0 };
+	function tapTick(item: DayItem, end: End) {
+		// The second half of a double tap would take the tick back.
+		const now = performance.now();
+		if (lastTap.id === item.id && now - lastTap.at < 500) return;
+		lastTap = { id: item.id, at: now };
+		setTick(item, end, !item.ticks[end]);
+	}
+
+	/** Back to the ticks there were before this one, as the slip or the scanner asks. */
+	function undoTick({ item, end }: Ticked): string {
+		ticked.take();
+		const before = item.ticks;
+		for (const each of ENDS) {
+			const now = itemNow(item)?.ticks;
+			if (!now || Boolean(now[each]) === Boolean(before[each])) continue;
+			sync.setTick(item.what, item.id, each, Boolean(before[each]), now, before[each]?.at);
+		}
+		lastTap = { id: '', at: 0 };
+		announced = tickSaid(item.name, end, Boolean(before[end]));
+		return announced;
+	}
+
+	function undoTickFromSlip() {
+		const last = ticked.what;
+		if (!last) return;
+		undoTick(last);
+		flushSync();
+		const row = document.getElementById(`day-${last.item.id}`);
+		(row ?? document.getElementById('box-title') ?? titleOfList)?.focus({ preventScroll: true });
+	}
+
+	let boxTicks = $derived(
+		box &&
+			ticksOffered(
+				data.moveOn,
+				new Date().toLocaleDateString('sv-SE', { timeZone: data.timeZone }),
+				[...boxItems, ...pieceItems]
+			)
+			? {
+					stamp,
+					ontick: (end: End, on: boolean) => {
+						const item = boxItems.find((one) => one.id === box?.id);
+						if (item) setTick(item, end, on);
+					}
+				}
+			: null
+	);
+
+	/** Ticks this phone has not been able to send: the other member cannot see them. */
+	let unsentTicks = $derived(
+		Object.values(sync.pending.quick).filter((change) => change.type === 'tick').length
+	);
+
+	// Scanning
+
+	let scanner = $state<{ open: () => Promise<void> }>();
+
+	function scanned(number: number): ScanAnswer {
+		const found = boxItems.find((item) => item.number === number);
+		if (day) {
+			if (!found) return { ok: false, text: m.boxes_scan_no_box({ number }) };
+			if (found.ticks[day]) return { ok: true, text: m.boxes_ticked_already({ what: found.name }) };
+			const text = setTick(found, day, true);
+			const done = { item: found, end: day, said: text };
+			return { ok: true, text, undo: () => undoTick(done) };
+		}
+		// A number without a box has a page that offers to make it.
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `here`
+		void goto(boxUrl(found?.id ?? String(number)));
+		return { ok: true, text: m.boxes_number({ number }), close: true };
+	}
+
+	function readLabel(text: string): ScanAnswer {
+		const code = readCode(text, listingId);
+		if (code === 'other') return { ok: false, text: m.boxes_scan_other() };
+		if (code === 'other_move') return { ok: false, text: m.boxes_scan_other_move() };
+		return scanned(code.number);
+	}
+
+	function typedNumber(typed: string): ScanAnswer {
+		const number = freeNumber(typed);
+		return number === null
+			? { ok: false, text: m.boxes_scan_no_box({ number: typed }) }
+			: scanned(number);
+	}
+
 	let tooMany = $state(false);
 	$effect(() => {
 		if (boxes.length < MAX_BOXES) tooMany = false;
@@ -370,13 +553,19 @@
 	/** Opens the labels of one box or of a range, once what they say is saved. */
 	async function openLabels(
 		event: MouseEvent & { currentTarget?: EventTarget | null },
-		which: { id: string } | { from: string; to: string } | { numbers: string }
+		which:
+			| { id: string }
+			| { from: string; to: string }
+			| { numbers: string }
+			/** Another paper about all boxes: no label counts as opened. */
+			| { paper: string }
 	) {
 		labelProblem = null;
 		const link = event.currentTarget as HTMLAnchorElement;
 		const one = 'id' in which ? which.id : undefined;
 		// A box just removed gets no label.
 		if (removedBox) removal.settle();
+		const paper = 'paper' in which;
 		const query: Record<string, string> = which;
 		const asks = labelsWanted({ get: (name) => query[name] ?? null });
 		if (!one && 'wrong' in asks) {
@@ -392,7 +581,7 @@
 		if (!navigator.onLine) {
 			// The link would only give an empty window.
 			labelProblem = m.boxes_labels_offline();
-		} else if (chosen().length === 0) labelProblem = m.boxes_labels_none();
+		} else if (!paper && chosen().length === 0) labelProblem = m.boxes_labels_none();
 		if (labelProblem) {
 			announced = labelProblem;
 			event.preventDefault();
@@ -400,7 +589,7 @@
 		}
 		if (!labelWaits(sync.pending, one)) {
 			// After the tap has opened the link, which may then go away.
-			setTimeout(() => rememberOpened(chosen()));
+			if (!paper) setTimeout(() => rememberOpened(chosen()));
 			return;
 		}
 
@@ -415,8 +604,31 @@
 		if (labelWaits(sync.pending, one)) labelProblem = m.boxes_labels_unsaved();
 		// A browser may refuse a new window this long after the tap.
 		else if (!window.open(link.href, '_blank')) labelProblem = m.boxes_labels_again();
-		else rememberOpened(chosen());
+		else if (!paper) rememberOpened(chosen());
 		if (labelProblem) announced = labelProblem;
+	}
+
+	/** Two labels per box, on two of its sides, unless the member wants one. */
+	let single = $state(false);
+	let copies = $derived(single ? '&copies=1' : '');
+
+	/** Labels printed before there are boxes. */
+	let aheadOpen = $state(untrack(() => boxes.length === 0));
+	let aheadCount = $state(String(AHEAD));
+	let aheadFrom = $state<string>();
+	let aheadStart = $derived(aheadFrom ?? String(nextNumber(boxes)));
+	let aheadProblem = $state<string | null>(null);
+
+	function openAhead(event: MouseEvent) {
+		const numbers = numbersAhead(aheadStart, aheadCount, boxes);
+		aheadProblem = !numbers
+			? m.boxes_ahead_wrong({ max: MAX_AHEAD })
+			: numbers.length === 0
+				? m.boxes_ahead_none()
+				: null;
+		if (!aheadProblem) return openLabels(event, { paper: 'ahead' });
+		event.preventDefault();
+		document.getElementById('ahead-count')?.focus();
 	}
 
 	// Saving and leaving
@@ -427,6 +639,10 @@
 	/** What waits, for the bar and for a screen reader. */
 	let waiting = $derived.by(() => {
 		if (!(sync.failed && sync.count > 0) && !(photos.failed && photos.count > 0)) return null;
+		if (day && unsentTicks > 0)
+			return unsentTicks === 1
+				? m.boxes_ticks_not_sent_one()
+				: m.boxes_ticks_not_sent({ count: unsentTicks });
 		const what = [
 			...(photos.count > 0 ? [photoCount(photos.count)] : []),
 			...(sync.count > 0
@@ -487,9 +703,13 @@
 
 <svelte:head>
 	<title>
-		{box ? m.boxes_number({ number: box.number }) : missing ? missingTitle : m.boxes_title()} · {listingName(
-			data.listing
-		)} ·
+		{box
+			? m.boxes_number({ number: box.number })
+			: missing
+				? missingTitle
+				: day
+					? m.boxes_day_title()
+					: m.boxes_title()} · {listingName(data.listing)} ·
 		{m.app_name()}
 	</title>
 </svelte:head>
@@ -506,7 +726,10 @@
 				<span aria-hidden="true">{one.number}</span>
 			</span>
 			<span class="about">
-				<span class="room" class:muted={!one.room}>{one.room ?? m.boxes_no_room()}</span>
+				<span class="room" class:muted={!one.room}>
+					{#if letterOf(one.room)}<span class="room-letter">{letterOf(one.room)}</span>{/if}
+					{one.room ?? m.boxes_no_room()}
+				</span>
 				<span class="held small" class:muted={!one.contents}>
 					{#if one.contents}
 						{#each matchParts(one.contents, query) as part, i (i)}{#if part.hit}<mark>
@@ -527,6 +750,11 @@
 								: m.boxes_photo_count({ count: pictures })}
 						</span>
 					{/if}
+					{#if one.ticks.in}
+						<span class="badge">{m.boxes_day_ticked_in()}</span>
+					{:else if one.ticks.out}
+						<span class="badge">{m.boxes_day_ticked_out()}</span>
+					{/if}
 					{#if one.unsaved}
 						<span class="badge muted">{m.viewing_not_saved()}</span>
 					{/if}
@@ -534,6 +762,72 @@
 			</span>
 		</a>
 	</li>
+{/snippet}
+
+{#snippet scan()}
+	<button type="button" class="secondary scan" onclick={() => scanner?.open()}>
+		<svg viewBox="0 0 24 24" aria-hidden="true">
+			<path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M7 12h10" />
+		</svg>
+		{m.boxes_scan()}
+	</button>
+{/snippet}
+
+{#snippet ahead()}
+	<details class="ahead" bind:open={aheadOpen}>
+		<summary>{m.boxes_ahead_title()}</summary>
+		<div class="ahead-form">
+			<p class="small muted">{m.boxes_ahead_intro()}</p>
+			<div class="range">
+				<label>
+					{m.boxes_ahead_count()}
+					<input
+						id="ahead-count"
+						type="text"
+						inputmode="numeric"
+						autocomplete="off"
+						maxlength="3"
+						aria-invalid={aheadProblem ? 'true' : undefined}
+						aria-describedby={aheadProblem ? 'ahead-problem' : undefined}
+						oninput={() => (aheadProblem = null)}
+						bind:value={aheadCount}
+					/>
+				</label>
+				<label>
+					{m.boxes_ahead_from()}
+					<input
+						type="text"
+						inputmode="numeric"
+						autocomplete="off"
+						maxlength="3"
+						aria-invalid={aheadProblem ? 'true' : undefined}
+						aria-describedby={aheadProblem ? 'ahead-problem' : undefined}
+						value={aheadStart}
+						oninput={(event) => {
+							aheadProblem = null;
+							aheadFrom = event.currentTarget.value;
+						}}
+					/>
+				</label>
+			</div>
+			{#if aheadProblem}
+				<p id="ahead-problem" class="error small" role="alert">{aheadProblem}</p>
+			{/if}
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in `labelsUrl` -->
+			<a
+				class="button secondary"
+				href="{labelsUrl}?ahead={encodeURIComponent(aheadCount)}&start={encodeURIComponent(
+					aheadStart
+				)}{copies}"
+				target="_blank"
+				rel="external"
+				onclick={openAhead}
+			>
+				{m.boxes_ahead_open()}
+			</a>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+		</div>
+	</details>
 {/snippet}
 
 <div class="boxes" data-sveltekit-preload-data="false" bind:this={root}>
@@ -558,15 +852,19 @@
 		</section>
 	{/each}
 
-	{#if asked}
+	{#if asked || day}
 		<p class="all back"><a class="tap" href={here}>← {m.boxes_all()}</a></p>
-		{#if box}
+		{#if day}
+			<DayView end={day} {here} boxes={boxItems} pieces={pieceItems} {stamp} ontick={tapTick} />
+		{:else if box}
 			{#key box.id}
 				<BoxCard
 					{box}
 					{sync}
 					{listingId}
 					{rooms}
+					letter={letterOf(box.room)}
+					ticks={boxTicks}
 					before={roomBefore(boxes, box.number)}
 					fromPlan={data.roomChoices.fromPlan}
 					photos={boxPhotos}
@@ -587,12 +885,23 @@
 			{/key}
 		{:else}
 			<h2 id="box-title" tabindex="-1">{missingTitle}</h2>
+			{#if missingNumber !== null}
+				<p class="intro">{m.boxes_make_hint({ number: missingNumber })}</p>
+				<button type="button" class="make" onclick={() => add(missingNumber ?? undefined)}>
+					{m.boxes_make_number({ number: missingNumber })}
+				</button>
+			{/if}
 			<p class="intro">{m.boxes_missing()}</p>
 		{/if}
 	{:else}
 		{#if boxes.length === 0}
 			<p class="intro">{m.boxes_intro()}</p>
 			<p class="intro">{m.boxes_new_hint()}</p>
+			{@render scan()}
+			<section class="labels" aria-labelledby="box-labels">
+				<h2 id="box-labels" tabindex="-1">{m.boxes_labels_title()}</h2>
+				{@render ahead()}
+			</section>
 		{:else}
 			<form
 				role="search"
@@ -609,14 +918,17 @@
 				}}
 			>
 				<label for="box-search">{m.boxes_search()}</label>
-				<input
-					id="box-search"
-					type="search"
-					autocomplete="off"
-					enterkeyhint="search"
-					aria-describedby="box-search-hint"
-					bind:value={query}
-				/>
+				<div class="search-line">
+					<input
+						id="box-search"
+						type="search"
+						autocomplete="off"
+						enterkeyhint="search"
+						aria-describedby="box-search-hint"
+						bind:value={query}
+					/>
+					{@render scan()}
+				</div>
 				<p id="box-search-hint" class="small muted">{m.boxes_search_hint()}</p>
 			</form>
 			<div class="found">
@@ -638,6 +950,19 @@
 					<a class="tap" href="#box-labels">{m.boxes_labels_title()}</a>
 				{/if}
 			</div>
+			{#if !searching}
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `here` -->
+				<p class="day">
+					<a class="button secondary" href="{here}?day=out">{m.boxes_day_link()}</a>
+				</p>
+			{/if}
+			{#if searching && freeNumber(query) !== null && !boxes.some((one) => one.number === freeNumber(query))}
+				{@const number = freeNumber(query) ?? 0}
+				<p class="intro">{m.boxes_make_hint({ number })}</p>
+				<button type="button" class="make secondary" onclick={() => add(number)}>
+					{m.boxes_make_number({ number })}
+				</button>
+			{/if}
 			{#if found.length > 0}
 				<ul>
 					{#each found as one (one.id)}
@@ -661,12 +986,21 @@
 					<h2 id="box-labels" tabindex="-1">{m.boxes_labels_title()}</h2>
 					<p class="small muted">{m.boxes_labels_intro()}</p>
 					<p class="small muted">{m.boxes_labels_iphone()}</p>
+					<RoomTapes
+						rooms={letters}
+						{boxes}
+						ontape={(id: string, tape: Tape | null) => sync.setTape(id, tape)}
+					/>
+					<label class="single">
+						<input type="checkbox" bind:checked={single} />
+						{m.boxes_labels_single()}
+					</label>
 					{#if someNew}
 						<p>{m.boxes_labels_new({ numbers: numberRanges(unopened, getLocale()) })}</p>
 						<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in `labelsUrl` -->
 						<a
 							class="button"
-							href="{labelsUrl}?numbers={unopened.join(',')}"
+							href="{labelsUrl}?numbers={unopened.join(',')}{copies}"
 							target="_blank"
 							rel="external"
 							onclick={(event) => openLabels(event, { numbers: unopened.join(',') })}
@@ -717,13 +1051,42 @@
 						class="button secondary"
 						href="{labelsUrl}?from={encodeURIComponent(labelsFrom)}&to={encodeURIComponent(
 							labelsTo
-						)}"
+						)}{copies}"
 						target="_blank"
 						rel="external"
 						onclick={(event) => openLabels(event, { from: labelsFrom, to: labelsTo })}
 					>
 						{m.boxes_labels_open()}
 					</a>
+					{@render ahead()}
+					<div class="papers">
+						{#if roomsInUse(letters, boxes).length > 0}
+							<p>
+								<a
+									class="tap"
+									href={signsUrl}
+									target="_blank"
+									rel="external"
+									onclick={(event) => openLabels(event, { paper: 'signs' })}
+								>
+									{m.boxes_signs_open()}
+								</a>
+								<span class="small muted">{m.boxes_signs_hint()}</span>
+							</p>
+						{/if}
+						<p>
+							<a
+								class="tap"
+								href={listUrl}
+								target="_blank"
+								rel="external"
+								onclick={(event) => openLabels(event, { paper: 'list' })}
+							>
+								{m.boxes_list_open()}
+							</a>
+							<span class="small muted">{m.boxes_list_hint()}</span>
+						</p>
+					</div>
 					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				</section>
 			{/if}
@@ -823,9 +1186,31 @@
 				{m.viewing_all_saved()}
 			{/if}
 		{/snippet}
-		<button type="button" class="new" onclick={add}>{m.boxes_new()}</button>
+		{#if day}
+			{@render scan()}
+		{:else}
+			<button type="button" class="new" onclick={() => add()}>{m.boxes_new()}</button>
+		{/if}
 	</SaveBar>
 </div>
+
+<Scanner
+	bind:this={scanner}
+	title={day === 'out' ? m.boxes_day_out() : day === 'in' ? m.boxes_day_in() : m.boxes_scan_title()}
+	aim={m.boxes_scan_aim()}
+	goLabel={day ? m.boxes_scan_tick() : m.boxes_scan_go()}
+	onread={readLabel}
+	onnumber={typedNumber}
+/>
+
+{#if ticked.what !== null}
+	<UndoSlip
+		removal={ticked}
+		text={(what: Ticked) => what.said}
+		onundo={undoTickFromSlip}
+		{barHeight}
+	/>
+{/if}
 
 <UndoSlip
 	{removal}
@@ -891,6 +1276,82 @@
 
 	.new {
 		margin-left: auto;
+	}
+
+	.make {
+		justify-self: start;
+		align-self: flex-start;
+		min-height: 2.75rem;
+	}
+
+	.day {
+		margin: 0;
+	}
+
+	.search-line {
+		display: flex;
+		gap: 0.5rem;
+	}
+
+	.search-line input {
+		flex: 1 1 0;
+		min-width: 0;
+	}
+
+	.scan {
+		display: inline-flex;
+		flex: none;
+		align-self: flex-start;
+		align-items: center;
+		gap: 0.45rem;
+		min-height: 2.75rem;
+	}
+
+	.scan svg {
+		width: 1.4rem;
+		height: 1.4rem;
+		fill: none;
+		stroke: currentcolor;
+		stroke-width: 2;
+		stroke-linecap: round;
+	}
+
+	:global(.done-bar) .scan {
+		align-self: auto;
+		margin-left: auto;
+	}
+
+	.ahead {
+		width: 100%;
+	}
+
+	.ahead summary {
+		min-height: 2.75rem;
+		padding-block: 0.6rem;
+		font-weight: 700;
+	}
+
+	.ahead-form,
+	.papers {
+		display: grid;
+		justify-items: start;
+		gap: 0.6rem;
+	}
+
+	.papers p,
+	.ahead-form p {
+		margin: 0;
+	}
+
+	.papers span {
+		display: block;
+	}
+
+	.single {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-height: 2.75rem;
 	}
 
 	.search {

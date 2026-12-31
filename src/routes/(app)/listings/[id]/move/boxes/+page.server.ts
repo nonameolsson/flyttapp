@@ -14,7 +14,7 @@ import type { PageServerLoad } from './$types';
  * limits every query to the household.
  */
 export const load: PageServerLoad = async ({ locals, params }) => {
-	const [listing, plan, corrected, readings, members, preferences] = await Promise.all([
+	const [listing, plan, corrected, readings, members, preferences, moving] = await Promise.all([
 		locals.supabase
 			.from('listing')
 			.select(
@@ -30,7 +30,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			.from('user_preferences')
 			.select('time_zone')
 			.eq('user_id', locals.user!.id)
-			.single()
+			.single(),
+		locals.supabase.from('move_plan').select('move_in_on').eq('listing_id', params.id).maybeSingle()
 	]);
 	// An invalid id is not a server error.
 	if (listing.error?.code === '22P02') error(404, 'Not found');
@@ -57,6 +58,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	return {
 		listing: home,
 		boxes,
+		// Only decides when a box offers to be ticked off: the page works without it.
+		moveOn: moving.data?.move_in_on ?? null,
 		roomChoices: roomChoices(plans, roomCount),
 		timeZone: preferences.data?.time_zone ?? 'Europe/Stockholm',
 		members: Object.fromEntries((members.data ?? []).map((p) => [p.id, p.display_name || p.email])),

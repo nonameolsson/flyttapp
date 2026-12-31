@@ -129,7 +129,8 @@
 			? null
 			: topBar(page.route.id, {
 					...page.data,
-					box: page.url.searchParams.has('box'),
+					// Ticking off on moving day leads back to the boxes too.
+					box: page.url.searchParams.has('box') || page.url.searchParams.has('day'),
 					view: shownUrl.searchParams.get('view'),
 					picking: shownUrl.searchParams.has(COMPARE_PARAM),
 					tab: openTabNow

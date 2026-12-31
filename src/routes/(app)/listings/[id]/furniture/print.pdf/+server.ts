@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { PRINT_COOKIE, printCookie, type PrintOutcome } from '#lib/plan-print.ts';
 import { furnishingFileName, furnishingPdf, signsPdf } from '#lib/server/plan-pdf.ts';
+import { loadRooms, planOf } from '#lib/server/moving-boxes.ts';
 import { loadFurnishing, printPictures } from '#lib/server/plan-print.ts';
 import { streamed } from '#lib/server/streamed.ts';
 import type { RequestHandler } from './$types';
@@ -36,8 +37,11 @@ export const GET: RequestHandler = async ({ locals, params, url, cookies }) => {
 	try {
 		const pictures = await printPictures(found.print.plans);
 		// The signs do without it, and then only list what goes in each room.
-		if (signs) bytes = await signsPdf(found, pictures, language);
-		else {
+		if (signs) {
+			const plan = await planOf(locals.supabase, params.id);
+			const rooms = plan ? await loadRooms(locals.supabase, plan) : [];
+			bytes = await signsPdf(found, pictures, language, undefined, rooms ?? []);
+		} else {
 			if (!pictures) return refuse(502, 'The floor plan could not be fetched', 'drawing');
 			bytes = await furnishingPdf(found, pictures, language);
 		}

@@ -1,4 +1,19 @@
 import { roomLabel, startingRooms } from '#lib/inspection.ts';
+import {
+	isEnd,
+	roomNamed,
+	shownTicks,
+	TAPES,
+	tapeLabel,
+	type MovingPiece,
+	type MovingRoom,
+	type QuickChanges,
+	type Tape,
+	type TapeChange,
+	type TickChange,
+	type TickRow,
+	type Ticks
+} from '#lib/moving-day.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Language } from '#lib/supabase/database.types.ts';
 import { textProblem } from '#lib/viewing.ts';
@@ -25,14 +40,15 @@ export const markLabel: Record<BoxMark, (locale?: Language) => string> = {
 	open_first: (locale) => m.boxes_mark_open_first({}, { locale })
 };
 
-export type MovingBox = Record<BoxMark, boolean> & {
-	id: string;
-	number: number;
-	room: string | null;
-	contents: string | null;
-	updated_by: string | null;
-	updated_at: string;
-};
+export type MovingBox = Record<BoxMark, boolean> &
+	TickRow & {
+		id: string;
+		number: number;
+		room: string | null;
+		contents: string | null;
+		updated_by: string | null;
+		updated_at: string;
+	};
 
 export type BoxPhoto = {
 	id: string;
@@ -42,7 +58,14 @@ export type BoxPhoto = {
 };
 
 /** What both phones show: the page's endpoint answers with it. */
-export type BoxesState = { boxes: MovingBox[]; photos: BoxPhoto[] };
+export type BoxesState = {
+	boxes: MovingBox[];
+	photos: BoxPhoto[];
+	/** Their letters and tape; rooms no box goes to any more are here too. */
+	rooms: MovingRoom[];
+	/** The furniture that comes along. */
+	pieces: MovingPiece[];
+};
 
 export type BoxProblem = 'invalid' | 'personnummer' | 'full';
 
@@ -188,7 +211,10 @@ export type BoxFields = Partial<Record<BoxMark, boolean>> & {
 
 /** One change as the page posts it. */
 export type BoxChange =
-	({ type: 'box'; id: string; was?: string } & BoxFields) | { type: 'remove_box'; id: string };
+	| ({ type: 'box'; id: string; was?: string } & BoxFields)
+	| { type: 'remove_box'; id: string }
+	| TickChange
+	| TapeChange;
 
 export type ParsedBoxChange = { ok: true; change: BoxChange } | { ok: false; problem: BoxProblem };
 
@@ -200,6 +226,20 @@ const isText = (value: unknown): value is string | null =>
 export const isBoxNumber = (value: unknown): value is number =>
 	Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MAX_BOX_NUMBER;
 
+/** A time as the browser or the database writes it. */
+const isTime = (value: unknown): value is string =>
+	typeof value === 'string' && /^\d{4}-[\dT:.+Z-]{6,32}$/.test(value) && !isNaN(Date.parse(value));
+
+function parseTick(
+	id: string,
+	{ what, end, at, was }: Record<string, unknown>
+): ParsedBoxChange | null {
+	if ((what !== 'box' && what !== 'piece') || !isEnd(end)) return null;
+	if (at !== null && !isTime(at)) return null;
+	if (was !== undefined && !isTime(was)) return null;
+	return { ok: true, change: { type: 'tick', what, id, end, at, ...(was ? { was } : {}) } };
+}
+
 /** Checks a posted change. Empty text clears a field; the database checks the same. */
 export function parseBoxChange(raw: unknown): ParsedBoxChange {
 	const invalid: ParsedBoxChange = { ok: false, problem: 'invalid' };
@@ -207,6 +247,12 @@ export function parseBoxChange(raw: unknown): ParsedBoxChange {
 	const { type, id, was, number, room, contents, ...rest } = raw as Record<string, unknown>;
 	if (typeof id !== 'string' || !UUID.test(id)) return invalid;
 	if (type === 'remove_box') return { ok: true, change: { type, id } };
+	if (type === 'tick') return parseTick(id, { ...rest, was }) ?? invalid;
+	if (type === 'tape') {
+		const { tape } = rest;
+		if (tape !== null && !TAPES.includes(tape as Tape)) return invalid;
+		return { ok: true, change: { type, id, tape: tape as Tape | null } };
+	}
 	if (type !== 'box') return invalid;
 
 	const change: Extract<BoxChange, { type: 'box' }> = { type, id };
@@ -272,12 +318,15 @@ export type PendingBoxes = {
 	renumbered: Record<string, number>;
 	/** Stays until the member has made the box again or thrown the text away. */
 	lost: Record<string, LostText>;
+	/** Ticks and tape. */
+	quick: QuickChanges;
 };
 
 export const noPendingBoxes = (): PendingBoxes => ({
 	boxes: {},
 	renumbered: {},
-	lost: {}
+	lost: {},
+	quick: {}
 });
 
 /** The unsaved texts whose box is no longer among the saved ones. */
@@ -311,6 +360,7 @@ export type ShownBox = Record<BoxMark, boolean> & {
 	theirs: OtherContents | null;
 	updatedBy: string | null;
 	updatedAt: string | null;
+	ticks: Ticks;
 };
 
 export function shownBoxes(rows: readonly MovingBox[], pending: PendingBoxes): ShownBox[] {
@@ -337,7 +387,8 @@ export function shownBoxes(rows: readonly MovingBox[], pending: PendingBoxes): S
 					problem: change?.problem ?? null,
 					theirs: change?.theirs ?? null,
 					updatedBy: row?.updated_by ?? null,
-					updatedAt: row?.updated_at ?? null
+					updatedAt: row?.updated_at ?? null,
+					ticks: shownTicks(row, pending.quick, 'box', id)
 				}
 			];
 		})
@@ -358,13 +409,15 @@ export function openBox<T extends { id: string; number: number }>(
  * PDF is made from what the server has. What is in a box is never on a label.
  */
 export function labelWaits(pending: PendingBoxes, id?: string): boolean {
-	return Object.entries(pending.boxes).some(
-		([box, change]) =>
-			(id === undefined || box === id) &&
-			(change.remove ||
-				change.number !== undefined ||
-				change.room !== undefined ||
-				BOX_MARKS.some((mark) => change[mark] !== undefined))
+	return (
+		Object.entries(pending.boxes).some(
+			([box, change]) =>
+				(id === undefined || box === id) &&
+				(change.remove ||
+					change.number !== undefined ||
+					change.room !== undefined ||
+					BOX_MARKS.some((mark) => change[mark] !== undefined))
+		) || Object.values(pending.quick).some((change) => change.type === 'tape')
 	);
 }
 
@@ -400,7 +453,7 @@ export function parseKeptBoxes(raw: string | null, now: number): PendingBoxes | 
 		return null;
 	}
 	if (!isObject(kept) || typeof kept.at !== 'number' || now - kept.at >= KEPT_MS) return null;
-	const { boxes, renumbered, lost } = kept;
+	const { boxes, renumbered, lost, quick } = kept;
 	if (!isObject(boxes) || !isObject(renumbered)) return null;
 	// The server checks every change again, so shape is enough here.
 	return {
@@ -408,6 +461,9 @@ export function parseKeptBoxes(raw: string | null, now: number): PendingBoxes | 
 		renumbered: Object.fromEntries(Object.entries(renumbered).filter(([, v]) => isBoxNumber(v))),
 		lost: Object.fromEntries(
 			Object.entries(isObject(lost) ? lost : {}).filter(([, v]) => isObject(v))
+		),
+		quick: Object.fromEntries(
+			Object.entries(isObject(quick) ? quick : {}).filter(([, v]) => isObject(v))
 		)
 	} as PendingBoxes;
 }
@@ -420,7 +476,7 @@ export function hasKeptBoxes(
 	now = Date.now()
 ): boolean {
 	const kept = parseKeptBoxes(storage.getItem(keptBoxesKey(userId, listingId)), now);
-	return kept !== null && Object.keys({ ...kept.boxes, ...kept.lost }).length > 0;
+	return kept !== null && Object.keys({ ...kept.boxes, ...kept.lost, ...kept.quick }).length > 0;
 }
 
 /** Removes what is kept on this device: what is too old, or everything when a member signs out. */
@@ -438,22 +494,103 @@ export function dropKeptBoxes(storage: Store, which: 'old' | 'all', now = Date.n
 // ---------------------------------------------------------------------------
 
 /** What a label says. Never what is in the box: anyone can read it in a stairwell. */
-export type BoxLabel = { number: number; room: string | null; marks: string[]; url: string };
+export type BoxLabel = {
+	number: number;
+	room: string | null;
+	/** The room's letter, large; null leaves a frame to write it in. */
+	letter: string | null;
+	/** "Red tape", in words: the labels are black on white. */
+	tape: string | null;
+	marks: string[];
+	url: string;
+};
+
+/** Each label this many times: a stacked box hides one of its sides. */
+export const COPIES = 2;
+/** The most labels that can be printed in advance at once. */
+export const MAX_AHEAD = 100;
+/** Labels to begin with, printed before anything is packed. */
+export const AHEAD = 20;
+
+/** The code goes by the number, which is what is written on the box and never changes. */
+const labelUrl = (page: string, number: number) => `${page}?box=${number}`;
+
+const copied = (labels: BoxLabel[], copies: number) =>
+	labels.flatMap((label) => Array.from({ length: copies }, () => label));
+
+/** One label per box when asked for, otherwise two. */
+export const copiesWanted = (params: Pick<URLSearchParams, 'get'>) =>
+	params.get('copies') === '1' ? 1 : COPIES;
 
 export function boxLabels(
 	boxes: readonly (Record<BoxMark, boolean> & Pick<MovingBox, 'number' | 'room'>)[],
-	{ wanted, locale, page }: { wanted: LabelsWanted; locale: Language; page: string }
+	{
+		wanted,
+		locale,
+		page,
+		rooms,
+		copies
+	}: {
+		wanted: LabelsWanted;
+		locale: Language;
+		page: string;
+		rooms: readonly MovingRoom[];
+		copies: number;
+	}
 ): BoxLabel[] {
-	return boxes
+	const labels = boxes
 		.filter(({ number }) => wanted(number))
 		.sort((a, b) => a.number - b.number)
-		.map((box) => ({
-			number: box.number,
-			room: box.room,
-			marks: BOX_MARKS.filter((mark) => box[mark]).map((mark) => markLabel[mark](locale)),
-			// By number, which is what is written on the box and never changes.
-			url: `${page}?box=${box.number}`
-		}));
+		.map((box) => {
+			const room = roomNamed(rooms, box.room);
+			return {
+				number: box.number,
+				room: box.room,
+				letter: room?.letter ?? null,
+				tape: room?.tape ? tapeLabel[room.tape](locale) : null,
+				marks: BOX_MARKS.filter((mark) => box[mark]).map((mark) => markLabel[mark](locale)),
+				url: labelUrl(page, box.number)
+			};
+		});
+	return copied(labels, copies);
+}
+
+/**
+ * The numbers to print before there are boxes: `count` of them from `from` on,
+ * past those that boxes already have. Null when either cannot be read.
+ */
+export function numbersAhead(
+	from: string,
+	count: string,
+	boxes: readonly { number: number }[]
+): number[] | null {
+	const [first, many] = [from, count].map((typed) =>
+		/^\s*\d{1,3}\s*$/.test(typed) ? Number(typed) : NaN
+	);
+	if (!isBoxNumber(first) || !(many >= 1 && many <= MAX_AHEAD)) return null;
+	const taken = new Set(boxes.map((box) => box.number));
+	const numbers: number[] = [];
+	for (let next = first; next <= MAX_BOX_NUMBER && numbers.length < many; next += 1)
+		if (!taken.has(next)) numbers.push(next);
+	return numbers;
+}
+
+/** Labels with space to write the room by hand. */
+export function blankLabels(
+	numbers: readonly number[],
+	{ page, copies }: { page: string; copies: number }
+): BoxLabel[] {
+	return copied(
+		numbers.map((number) => ({
+			number,
+			room: null,
+			letter: null,
+			tape: null,
+			marks: [],
+			url: labelUrl(page, number)
+		})),
+		copies
+	);
 }
 
 /** Which numbers get a label. */
