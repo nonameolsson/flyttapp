@@ -596,7 +596,8 @@ const SHAPES: [RegExp, Shape, number][] = [
 	[/soffa|divan|sofa|couch/i, 'sofa', 0.8]
 ];
 const ANY_HEIGHT_M = 0.75;
-const shapeOf = (name: string): [Shape, number] => {
+/** What a piece looks like and how high it is, by its name. */
+export const shapeOf = (name: string): [Shape, number] => {
 	const [, shape, height] = SHAPES.find(([words]) => words.test(name)) ?? [];
 	return [shape ?? 'box', height ?? ANY_HEIGHT_M];
 };

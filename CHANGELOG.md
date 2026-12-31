@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-31 — Added — Förslag på hur ni kan möblera ett rum
+
+Välj ett rum och era möbler, så visar appen två eller tre sätt att ställa dem.
+
+Knappen Föreslå möblering finns vid planlösningen, under Passar våra möbler. Appen lämnar plats att gå, öppna dörrar och komma åt sängen. Titta på varje förslag på ritningen eller i 3D, och välj Använd när ett passar er. Inget flyttas innan dess, och ni kan ångra allt på en gång. Finns det inte plats säger appen vilken möbel som är i vägen.
+
+Spec: 7.21. Page: /.
+
 ## 2026-12-31 — Improved — 3D-vyn liknar det riktiga hemmet
 
 När ni öppnar ett hem i 3D får golv, väggar och kök nu material och färger efter annonsens foton.

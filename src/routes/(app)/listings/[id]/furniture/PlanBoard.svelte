@@ -913,6 +913,14 @@
 			background: var(--color-surface);
 		}
 
+		/* The drawing too: its frame is its own ground. */
+		.slim .view {
+			position: sticky;
+			top: calc(var(--app-tabs-height) + 0.5rem);
+			z-index: 2;
+			box-shadow: 0 0 0 0.5rem var(--color-surface);
+		}
+
 		.slim .solid :global(.picture) {
 			height: var(--high);
 			min-height: 0;

@@ -13,6 +13,7 @@
 		MAX_ROOMS,
 		MIN_LINE,
 		newRoom,
+		roomAt,
 		roomCm,
 		turned,
 		unlikelyWidth,
@@ -29,6 +30,8 @@
 	import { firstView, hasBack } from '#lib/plan-model.ts';
 	import type { ReadingState } from '#lib/plan-reading.ts';
 	import { externalMapUrl } from '#lib/map/pins.ts';
+	import FurnishTools from './FurnishTools.svelte';
+	import { Furnishing } from './furnishing.svelte.ts';
 	import FurnitureForm from './FurnitureForm.svelte';
 	import { HomeSun } from './home-sun.svelte.ts';
 	import MaterialTools from './MaterialTools.svelte';
@@ -55,7 +58,9 @@
 	} = $props();
 
 	/** What the keyboard's place moves to when the view it was in is replaced. */
-	let goal: 'scale' | 'measure' | 'rooms' | 'drawn' | 'pieces' | 'choose' | null = null;
+	let goal:
+		'scale' | 'measure' | 'rooms' | 'drawn' | 'pieces' | 'choose' | 'furnish' | 'used' | null =
+		null;
 	const lands = (name: typeof goal) => (node: HTMLElement) => {
 		if (goal !== name) return;
 		goal = null;
@@ -380,6 +385,48 @@
 		read: () => reading?.north ?? null,
 		facing: () => data.facing
 	});
+	const furnishing = new Furnishing({
+		home: () => homeSun.home,
+		rooms: () => rooms,
+		kitchen: () => looks.kitchen,
+		drawingCm: () => drawingCm,
+		ratio: () => ratio,
+		furniture: () => data.furniture,
+		placed: () => placedBy(standsAt)
+	});
+	onDestroy(() => furnishing.close());
+	function startFurnishing() {
+		const place = chosen?.place;
+		const area = place && roomAt(place, rooms);
+		furnishing.start(area ? rooms.indexOf(area) : in3d ? view.where : null);
+		if (!furnishing.open) return;
+		if (!in3d) shows = 'drawing';
+		selected = null;
+		taken = null;
+		void tick().then(() => title?.focus({ preventScroll: true }));
+	}
+	/** The suggestion is looked at in the picture, which may be out of sight. */
+	function lookAt() {
+		selected = null;
+		if (card && card.getBoundingClientRect().top < 0) toCard();
+	}
+	function useSuggested() {
+		goal = 'used';
+		for (const [id, place] of Object.entries(furnishing.use())) put(id, place);
+		selected = null;
+		undone = false;
+		toCard();
+	}
+	let furnishButton = $state<HTMLButtonElement>();
+	/** Everything a suggestion moved is back where it stood. */
+	let undone = $state(false);
+	function undoSuggested() {
+		for (const [id, place] of Object.entries(furnishing.before ?? {})) put(id, place);
+		furnishing.before = null;
+		selected = null;
+		undone = true;
+		furnishButton?.focus({ preventScroll: true });
+	}
 	/** A photo is being marked, so the rest of the page is folded; nothing typed there is lost. */
 	const folding = $derived(
 		inPhoto &&
@@ -411,6 +458,7 @@
 		if (roomsKey === seenRooms) return;
 		seenRooms = roomsKey;
 		view = firstView();
+		furnishing.close();
 	});
 	let drawingButton = $state<HTMLButtonElement>();
 	function toDrawing() {
@@ -429,20 +477,28 @@
 		board?.tell();
 	}
 
-	const placeOf = (id: string): Place | null => {
+	/** Where a piece is on the drawing: in the suggestion that is looked at, or for real. */
+	const placeOf = (id: string): Place | null =>
+		furnishing.places && id in furnishing.places ? furnishing.places[id] : standsAt(id);
+	const standsAt = (id: string): Place | null => {
 		if (id in moved) return moved[id];
 		const saved = data.places.find((place) => place.furniture_id === id);
 		return saved ? { x: saved.x, y: saved.y, turn: saved.turn } : null;
 	};
-	const pieces = $derived(
+	const placedBy = (where: (id: string) => Place | null) =>
 		data.furniture.flatMap((piece) => {
-			const place = placeOf(piece.id);
+			const place = where(piece.id);
 			return place ? [{ piece, place }] : [];
-		})
-	);
+		});
+	const pieces = $derived(placedBy(placeOf));
 	const chosen = $derived(pieces.find(({ piece }) => piece.id === selected) ?? null);
 
 	function put(id: string, place: Place | null, done = true) {
+		// A suggestion can be changed before it is used, and is not saved until then.
+		if (furnishing.places) {
+			furnishing.places[id] = place;
+			return;
+		}
 		moved[id] = place;
 		if (done) sync.put(id, place);
 	}
@@ -463,19 +519,19 @@
 		if (!show || !last) return;
 		void tick().then(() => board?.focusPiece(last));
 		// The button is below the drawing, which may be out of sight.
+		toCard();
+	}
+
+	function toCard() {
 		card?.scrollIntoView({
 			block: 'start',
 			behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
 		});
 	}
-
 	/** From the furniture up to the scale, which it needs before it can be drawn. */
 	function toScale() {
 		title?.focus({ preventScroll: true });
-		card?.scrollIntoView({
-			block: 'start',
-			behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
-		});
+		toCard();
 	}
 
 	/** Where each piece stood when it was taken off the drawing on this page. */
@@ -577,7 +633,9 @@
 		</h2>
 		{#if !missing}<p>{marking ? m.fit_drawn_how() : m.fit_rooms_how()}</p>{/if}
 	{:else}
-		<h2 id="work-title" tabindex="-1" bind:this={title}>{m.fit_plan_title()}</h2>
+		<h2 id="work-title" tabindex="-1" bind:this={title}>
+			{furnishing.open ? m.furnish_title() : m.fit_plan_title()}
+		</h2>
 		<!-- Also once the scale is saved, as the sizes are then still wrong. -->
 		{#if reading?.kind === 'tilted'}<p class="ai">{m.fit_ai_tilted()}</p>{/if}
 		{#if has3d}
@@ -599,17 +657,19 @@
 				>
 					{m.fit_3d()}
 				</button>
-				<button
-					type="button"
-					class="secondary shows"
-					aria-pressed={inPhoto}
-					onclick={() => {
-						shows = 'photo';
-						selected = null;
-					}}
-				>
-					{m.fit_photo()}
-				</button>
+				{#if !furnishing.open}
+					<button
+						type="button"
+						class="secondary shows"
+						aria-pressed={inPhoto}
+						onclick={() => {
+							shows = 'photo';
+							selected = null;
+						}}
+					>
+						{m.fit_photo()}
+					</button>
+				{/if}
 			</div>
 		{/if}
 	{/if}
@@ -672,7 +732,7 @@
 					{m.fit_take_away()}
 				</button>
 			</div>
-		{:else if !inPhoto && (!in3d || (!unsupported && !homeSun.on))}
+		{:else if !inPhoto && !furnishing.open && (!in3d || (!unsupported && !homeSun.on))}
 			<p class="muted" tabindex="-1" {@attach lands('pieces')}>
 				{pieces.length === 0
 					? m.fit_none_placed()
@@ -823,7 +883,45 @@
 				</button>
 			</div>
 		</form>
+	{:else if furnishing.open}
+		<FurnishTools
+			{furnishing}
+			onuse={useSuggested}
+			onshow={lookAt}
+			onclose={() => {
+				goal = 'furnish';
+				selected = null;
+				furnishing.close();
+			}}
+		/>
 	{:else}
+		{#if !inPhoto && !painting && furnishing.rooms.length > 0 && data.furniture.length > 0 && drawingCm}
+			<div class="furnishing">
+				<div role="status">
+					{#if furnishing.before}
+						<p class="success">{m.furnish_used()}</p>
+					{:else if undone}
+						<p>{m.furnish_undone()}</p>
+					{/if}
+				</div>
+				<div class="buttons">
+					{#if furnishing.before}
+						<button type="button" {@attach lands('used')} onclick={undoSuggested}>
+							{m.feed_undo()}
+						</button>
+					{/if}
+					<button
+						type="button"
+						class="secondary"
+						bind:this={furnishButton}
+						{@attach lands('furnish')}
+						onclick={startFurnishing}
+					>
+						{m.furnish_start()}
+					</button>
+				</div>
+			</div>
+		{/if}
 		{#if inPhoto}
 			<RoomPhotoTools photos={roomPhotos} bind:chosen={selected} ondrawing={toDrawing} />
 		{/if}
@@ -1013,7 +1111,7 @@
 	<section
 		class="furniture-part"
 		aria-labelledby="furniture-title"
-		hidden={draft !== null || painting || (folding && !unfolded)}
+		hidden={draft !== null || painting || furnishing.open || (folding && !unfolded)}
 	>
 		<h2 id="furniture-title" tabindex="-1" bind:this={furnitureTitle}>{m.furniture_title()}</h2>
 		{#if form && 'actionError' in form && form.actionError}
@@ -1141,7 +1239,7 @@
 		}}
 		model={in3d ? solid : inPhoto ? photo : undefined}
 		still={inPhoto}
-		slim={painting}
+		slim={painting || furnishing.suggestions.length > 0}
 		{head}
 		{turns}
 		{tools}
@@ -1255,7 +1353,8 @@
 		gap: 0.5rem;
 	}
 
-	.rooms {
+	.rooms,
+	.furnishing {
 		display: grid;
 		gap: 0.5rem;
 	}

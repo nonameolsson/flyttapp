@@ -636,6 +636,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   (`room-looks.svelte.ts`) holds both for the page, `MaterialTools.svelte` corrects them, and
   `src/lib/plan-surfaces.ts` draws the patterns (three.js too, only for `PlanModel.svelte`).
   A photo of the household's own is never sent.
+  Suggested layouts are `src/lib/furnish-room.ts` (rules and measurements, pure; `furnish()` is a generator so
+  that `inTurns()` lets the page live between its steps, and it counts tries instead of time, so the answer is
+  always the same), `furnishing.svelte.ts` beside the page and `FurnishTools.svelte`. While one is looked at,
+  `placeOf()` and `put()` in `FurniturePlan.svelte` read and change the suggestion, and nothing is saved.
   The furniture on a photo of a room is `RoomPhoto.svelte` and `RoomPhotoTools.svelte`, which share
   `RoomPhotos` (`room-photos.svelte.ts`): `src/lib/photo-camera.ts` works out the camera from the
   far wall's marked corners and the room's size (pure, tested), and `src/lib/photo-marks.ts` keeps
