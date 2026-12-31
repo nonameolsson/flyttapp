@@ -110,6 +110,14 @@ typography:
     fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
     fontSize: '1.6rem'
     fontWeight: 700
+  public-problem:
+    fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
+    fontSize: 'clamp(1.6rem, 1.35rem + 1vw, 2.2rem)'
+    fontWeight: 700
+  public-lead:
+    fontFamily: "'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif"
+    fontSize: 'clamp(1.15rem, 1rem + 0.7vw, 1.5rem)'
+    fontWeight: 500
   public-sign:
     fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
     fontSize: '1.35rem'

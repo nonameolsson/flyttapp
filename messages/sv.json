@@ -4384,6 +4384,7 @@
 	"welcome_problem_sofa_text": "Prova era egna möbler på bostadens planlösning innan ni skriver på. Ni ser om de ser ut att få plats, och om soffan verkar gå att bära in.",
 	"welcome_problem_sofa_how": "Det fungerar när annonsen har en planlösning. Mät på visningen, så blir svaret säkrare.",
 	"welcome_problem_sofa_picture": "Planlösning med en soffa på 220 gånger 90 centimeter. En streckad linje visar vägen från ytterdörren, genom en dörr på 80 centimeter, till vardagsrummet.",
+	"welcome_problem_sofa_measures": "Soffan är 220 × 90 cm, och den smalaste dörren är 80 cm.",
 	"welcome_problem_sofa_name": "Soffa",
 	"welcome_problem_sofa_room": "Vardagsrum",
 	"welcome_problem_sofa_hall": "Hall",

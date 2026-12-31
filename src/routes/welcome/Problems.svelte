@@ -100,6 +100,8 @@
 						<text x="455" y="120">{m.welcome_problem_sofa_room()}</text>
 						<text class="size" x="88" y="74">80 cm</text>
 					</svg>
+					<!-- As text too: the drawing's own labels do not grow with the reader's text. -->
+					<p class="measures">{m.welcome_problem_sofa_measures()}</p>
 					<p class="verdict">
 						<span class="stamp good">{m.way_stamp_ok()}</span>
 						{m.way_ok_side()}
@@ -136,7 +138,8 @@
 						<span class="query">{m.welcome_problem_box_search()}</span>
 					</p>
 					<div class="label">
-						<span class="number">7</span>
+						<span class="visually-hidden">{m.boxes_number({ number: 7 })}</span>
+						<span class="number" aria-hidden="true">7</span>
 						<div>
 							<span class="room">{m.welcome_problem_box_room()}</span>
 							<span class="stamp status">{m.boxes_mark_open_first()}</span>
@@ -180,7 +183,7 @@
 		text-transform: none;
 		text-wrap: balance;
 		hyphens: auto;
-		hyphenate-limit-chars: 14;
+		hyphenate-limit-chars: 12;
 		overflow-wrap: break-word;
 	}
 
@@ -191,7 +194,7 @@
 	}
 
 	.intro {
-		font-size: 1.15rem;
+		font-size: 1.2rem;
 	}
 
 	.small {
@@ -365,13 +368,17 @@
 		font-size: 26px;
 	}
 
+	.measures {
+		margin-top: 0.75rem;
+	}
+
 	.verdict {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.5rem 1rem;
 		max-width: none;
-		margin-top: 1rem;
+		margin-top: 0.6rem;
 	}
 
 	/* The moving plan */
@@ -485,6 +492,20 @@
 	}
 
 	@media (max-width: 45rem) {
+		/* The drawing shrinks with the screen, so its labels are set larger in it, and it
+		   keeps its width when enlarged text widens everything else. */
+		.plan {
+			padding: min(0.75rem, 3vw);
+		}
+
+		text {
+			font-size: 38px;
+		}
+
+		text.size {
+			font-size: 34px;
+		}
+
 		.grid {
 			grid-template-columns: minmax(0, 1fr);
 			gap: 3rem;

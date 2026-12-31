@@ -4384,6 +4384,7 @@
 	"welcome_problem_sofa_text": "Try your own furniture on the home’s floor plan before you sign. You see whether it looks like it has room, and whether the sofa seems to go in.",
 	"welcome_problem_sofa_how": "It works when the ad has a floor plan. Measure at the viewing for a surer answer.",
 	"welcome_problem_sofa_picture": "Floor plan with a sofa of 220 by 90 centimetres. A dashed line shows the way from the front door, through a door of 80 centimetres, to the living room.",
+	"welcome_problem_sofa_measures": "The sofa is 220 × 90 cm, and the narrowest door is 80 cm.",
 	"welcome_problem_sofa_name": "Sofa",
 	"welcome_problem_sofa_room": "Living room",
 	"welcome_problem_sofa_hall": "Hall",

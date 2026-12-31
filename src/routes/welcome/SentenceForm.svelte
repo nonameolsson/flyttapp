@@ -218,6 +218,13 @@
 		line-height: 1.2;
 	}
 
+	/* The field inside the paper's borders is what the thumb has to hit. */
+	@media (pointer: coarse) {
+		.blank {
+			min-height: calc(2.75rem + 1px + max(3px, 0.055em));
+		}
+	}
+
 	.blank > :global(*) {
 		grid-area: 1 / 1;
 	}

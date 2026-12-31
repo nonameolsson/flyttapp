@@ -686,6 +686,12 @@
 		align-self: start;
 	}
 
+	@media (pointer: coarse) {
+		.sliders .slider input {
+			height: 2.75rem;
+		}
+	}
+
 	.slider .hint {
 		display: block;
 		color: var(--color-muted);
