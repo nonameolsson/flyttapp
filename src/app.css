@@ -1024,7 +1024,7 @@ a {
 	}
 
 	.app-header .bar-back span {
-		font-size: min(1rem, 5.5vw);
+		font-size: min(1rem, 5.5vw, 21px);
 	}
 
 	.app-header .bar-title {
@@ -1032,7 +1032,8 @@ a {
 		min-width: 0;
 		font-family: var(--font-label);
 		font-weight: 700;
-		font-size: min(1.25rem, 6.25vw);
+		/* Two lines must fit in the bar, also when the text is set large. */
+		font-size: min(1.25rem, 6.25vw, 21px);
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
 	}

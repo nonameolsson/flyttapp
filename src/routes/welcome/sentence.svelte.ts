@@ -1,4 +1,5 @@
 import { formatNumber } from '#lib/listings/labels.ts';
+import type { KeptSentence, TownUnsure } from '#lib/kept-sentence.ts';
 import type { VisitorTown } from '#lib/server/visitor-towns.ts';
 import {
 	EVEN_WEIGHTS,
@@ -30,7 +31,9 @@ export class Sentence {
 	town = $state('');
 	picked = $state<VisitorTown | null>(null);
 	/** What is the matter with a name that was typed and not picked. */
-	unsure = $state<'shared' | 'unknown' | null>(null);
+	unsure = $state<TownUnsure | null>(null);
+	/** Whether the town search has been running long enough to say so. */
+	searching = $state(false);
 	roomsMin = $state<number>(VISITOR_DEFAULTS.roomsMin);
 	rentText = $state('');
 	/** The last rent that could be read, so the scores stand still while one is typed. */
@@ -53,6 +56,31 @@ export class Sentence {
 		this.rentText = refused?.rent ?? formatNumber(this.rentMax);
 		this.weights = { ...(refused?.weights ?? wishes?.weights ?? EVEN_WEIGHTS) };
 		this.rentLeft = refused !== null;
+	}
+
+	/** As it stands, with the last rent that could be read. */
+	readonly kept = $derived<KeptSentence>({
+		wishes: {
+			town: this.town.trim(),
+			townId: this.townId,
+			roomsMin: this.roomsMin,
+			rentMax: this.rentMax,
+			weights: { ...this.weights }
+		},
+		picked: this.picked,
+		unsure: this.unsure
+	});
+
+	/** Puts back what this tab had, which is newer than what was last sent. */
+	restore({ wishes, picked, unsure }: KeptSentence) {
+		// The server may have linked a town that was only typed here.
+		const linked = picked ?? (this.town === wishes.town ? this.picked : null);
+		this.town = wishes.town;
+		this.picked = linked;
+		this.unsure = linked ? null : unsure;
+		this.roomsMin = wishes.roomsMin;
+		this.useRent(wishes.rentMax);
+		this.weights = { ...wishes.weights };
 	}
 
 	pick(town: VisitorTown) {

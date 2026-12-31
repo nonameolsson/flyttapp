@@ -11,6 +11,13 @@ På flyttdagen bockar ni av varje låda när den bärs ut och när den är inne,
 Säg om du är i gamla eller nya hemmet och tryck på lådan, eller skanna etiketterna en efter en med Skanna. Ni ser varandras bockar, och utan täckning skickas de senare. Möblerna som följer med bockas av på samma sätt, och det finns en lista att skriva ut. På etiketterna och på skyltar till dörrarna står nu en stor bokstav för rummet och färgen på tejpen ni valt, så att den som hjälper till vet vart lådan ska utan telefon. Varje låda får två etiketter, och ni kan skriva ut tomma innan ni börjar packa.
 
 Spec: 7.19.
+## 2026-12-31 — Added — Jämför två planlösningar med era möbler
+
+Se två bostäders ritningar i samma skala, med era möbler där ni har ställt dem, även förstorade.
+
+Välj bostäderna på På gång, tryck på Jämför och sedan på Jämför planlösningarna. Knappen finns när minst två av dem har en ritning med rum och skala. Under ritningarna står golvet som blir kvar med alla era möbler, och varje rums mått. Möblerna flyttar ni på varje bostads egen sida. Alla mått är ungefärliga.
+
+Spec: 7.21, 7.3. Page: /ongoing.
 
 ## 2026-12-31 — Improved — En enklare sida för möbleringen
 

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { around, inside, pieceUnder, placeLabels, twoRows } from '#lib/plan-labels.ts';
+import {
+	around,
+	besideInRoom,
+	inside,
+	pieceUnder,
+	placeLabels,
+	twoRows
+} from '#lib/plan-labels.ts';
 
 const size = { x1: 0, y1: 0, x2: 300, y2: 300 };
 const box = (x1: number, y1: number, x2: number, y2: number) => ({ x1, y1, x2, y2 });
@@ -44,6 +51,24 @@ describe('placeLabels', () => {
 	it('never puts the size of a room over its middle, where its name is printed', () => {
 		expect(inside(box(0, 0, 100, 40), 60, 14, 50)).toEqual([]);
 		expect(inside(box(0, 0, 100, 60), 60, 14, 50)[0]).toEqual({ x: 20, y: 42 });
+	});
+});
+
+describe('besideInRoom', () => {
+	const rooms = [box(0, 0, 100, 100), box(105, 0, 200, 100)];
+	const spotsOf = (piece: ReturnType<typeof box>, own: (typeof rooms)[0] | null) =>
+		besideInRoom(piece, 50, 14, own, rooms);
+
+	it('keeps a name in the room of its piece, also beside a wall', () => {
+		expect(spotsOf(box(90, 40, 100, 50), rooms[0])[0]).toEqual({ x: 36, y: 38 });
+	});
+
+	it('never puts it in another room', () => {
+		for (const { x, y } of spotsOf(box(90, 88, 100, 100), rooms[0])) {
+			expect(x + 50 <= 105 || y >= 100).toBe(true);
+		}
+		// Outside the rooms there is place for what stands on a wall.
+		expect(spotsOf(box(100, 90, 105, 100), null)).toContainEqual({ x: 77.5, y: 104 });
 	});
 });
 

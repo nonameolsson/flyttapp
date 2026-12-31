@@ -339,3 +339,10 @@ describe('carry', () => {
 		expect(level).toBe('no');
 	});
 });
+
+describe('the sofa on the public page', () => {
+	it('needs what the page says (Problems.svelte)', () => {
+		const sofa = { name: 'Soffa', width_cm: 220, depth_cm: 90, height_cm: 85 };
+		expect(leastSide(sofa)).toBe(85);
+	});
+});

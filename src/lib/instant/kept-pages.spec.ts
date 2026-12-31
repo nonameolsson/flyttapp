@@ -273,6 +273,7 @@ describe('the pages kept', () => {
 		const paths = [
 			'/',
 			'/compare',
+			'/compare/plans',
 			'/listings/[id]',
 			...['/', '/search', '/us'].flatMap(nextPages),
 			'/admin',

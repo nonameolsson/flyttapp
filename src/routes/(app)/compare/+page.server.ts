@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { parseCompareIds } from '#lib/listings/compare.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
+import { canComparePlans } from '#lib/server/compare-plans.ts';
 import { compareSummaryAvailable, loadCompare, summarizeCompare } from '#lib/server/compare.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -10,9 +11,10 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	// Nothing to compare: back to På gång, where listings are picked.
 	if (ids.length < 2) redirect(303, '/ongoing');
 
-	const [compared, summaryAvailable] = await Promise.all([
+	const [compared, summaryAvailable, plansAvailable] = await Promise.all([
 		loadCompare(locals.supabase, locals.user!.id, ids),
-		compareSummaryAvailable(locals.supabase)
+		compareSummaryAvailable(locals.supabase),
+		canComparePlans(locals.supabase, ids)
 	]);
 	if (!compared) error(500, 'Listings could not be loaded');
 
@@ -22,6 +24,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		rows: compared.rows,
 		/** Homes asked for that the household no longer has. */
 		missing: ids.length - compared.columns.length,
+		/** At least two of the homes have a floor plan with rooms and a scale (issue #345). */
+		plansAvailable,
 		summaryAvailable: summaryAvailable && compared.columns.length > 1
 	};
 };

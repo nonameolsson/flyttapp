@@ -37,8 +37,8 @@ export function around({ x1, y1, x2, y2 }: Patch, w: number, h: number): Spot[] 
 }
 
 /**
- * In a room: at its foot, its top and then its corners. Never over its middle, where drawings
- * print the room's name, about `name` wide.
+ * In a room: at its foot, in its corners and last at the middle of its top. Never over its
+ * middle, where most drawings print the room's name, about `name` wide; others print it at the top.
  */
 export function inside({ x1, y1, x2, y2 }: Patch, w: number, h: number, name = 0): Spot[] {
 	if (x2 - x1 < w + 2 * GAP || y2 - y1 < h + 2 * GAP) return [];
@@ -53,12 +53,33 @@ export function inside({ x1, y1, x2, y2 }: Patch, w: number, h: number, name = 0
 	};
 	return [
 		{ x, y: foot },
-		{ x, y: top },
 		{ x: left, y: foot },
 		{ x: right, y: foot },
 		{ x: left, y: top },
-		{ x: right, y: top }
+		{ x: right, y: top },
+		{ x, y: top }
 	].filter(({ x, y }) => !meets(printed, { x1: x, y1: y, x2: x + w, y2: y + h }));
+}
+
+/**
+ * Beside a piece, but only where its name does not seem to belong to another room: in the room
+ * that the piece stands in, or outside all of them.
+ */
+export function besideInRoom(box: Patch, w: number, h: number, own: Patch | null, rooms: Patch[]) {
+	const patchOf = ({ x, y }: Spot) => ({ x1: x, y1: y, x2: x + w, y2: y + h });
+	const isOutside = (spot: Spot) => !rooms.some((room) => meets(room, patchOf(spot)));
+	const spots = around(box, w, h);
+	if (!own) return spots.filter(isOutside);
+	const isIn = (spot: Spot) => {
+		const { x1, y1, x2, y2 } = patchOf(spot);
+		return x1 >= own.x1 && y1 >= own.y1 && x2 <= own.x2 && y2 <= own.y2;
+	};
+	/** Pushed away from the wall that the piece stands against. */
+	const moved = spots.map(({ x, y }) => ({
+		x: Math.min(Math.max(x, own.x1 + 2), own.x2 - w - 2),
+		y
+	}));
+	return [...spots.filter(isIn), ...moved.filter(isIn), ...spots.filter(isOutside)];
 }
 
 /** Each label in the first of its places that is free; one that has none is left out. */
