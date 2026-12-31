@@ -9,6 +9,9 @@ import {
 	partToPrint,
 	placeLabels,
 	placeName,
+	PRINT_COOKIE,
+	printCookie,
+	printOutcome,
 	type PlanToPrint,
 	type Shape
 } from './plan-print.ts';
@@ -39,6 +42,20 @@ describe('furnishingState', () => {
 	});
 	it('leaves out a drawing that the ad no longer has', () => {
 		expect(furnishingState(plans, [{ plan_url: 'old' }], [{ plan_url: 'old' }])).toBe('none');
+	});
+});
+
+describe('printOutcome', () => {
+	const said = (value: string | null) => `theme=lamp; ${PRINT_COOKIE}=${value}; other=1`;
+	it('reads only the answer to its own download', () => {
+		expect(printOutcome(said(printCookie('a-1', 'done')), 'a-1')).toBe('done');
+		expect(printOutcome(said(printCookie('a-1', 'failed')), 'a-1')).toBe('failed');
+		expect(printOutcome(said(printCookie('a-1', 'done')), 'b-2')).toBeNull();
+		expect(printOutcome('theme=lamp', 'a-1')).toBeNull();
+	});
+	it('puts nothing in the cookie but a plain name', () => {
+		expect(printCookie(null, 'done')).toBeNull();
+		expect(printCookie('a; path=/', 'done')).toBeNull();
 	});
 });
 

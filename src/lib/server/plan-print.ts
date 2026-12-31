@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { drawingWidthCm, parseRooms, reach } from '#lib/furniture.ts';
+import { drawingWidthCm, parseRooms, reach, type Room } from '#lib/furniture.ts';
 import { floorPlansOf } from '#lib/listings/floor-plans.ts';
 import { listingName } from '#lib/listings/labels.ts';
 import { coverDrawn } from '#lib/plan-clear.ts';
@@ -25,24 +25,47 @@ import { planPicture } from './plan-picture.ts';
 
 type Client = SupabaseClient<Database>;
 
-/** Whether there is a furniture plan to print, for the moving plan. Only logged when it cannot be told. */
+/** A drawing's rooms: the members' own, else as AI read them. */
+function roomsOf(
+	url: string,
+	own: { plan_url: string; rooms: Json }[],
+	readings: { plan_url: string; reading: Json | null }[]
+): Room[] {
+	const of = <T extends { plan_url: string }>(rows: T[]) =>
+		rows.find((row) => row.plan_url === url);
+	return parseRooms(of(own)?.rooms) ?? savedReading(of(readings)?.reading)?.rooms ?? [];
+}
+
+/**
+ * Whether there is a furniture plan to print, and rooms to make door signs for,
+ * for the moving plan. Only logged when it cannot be told.
+ */
 export async function loadFurnishingState(
 	supabase: Client,
 	listing: string,
 	sources: { floor_plans: Json | null }[]
-): Promise<FurnishingState> {
+): Promise<{ state: FurnishingState; signs: boolean }> {
+	const none = { state: 'none' as const, signs: false };
 	const plans = floorPlansOf(listing, sources);
-	if (plans.length === 0) return 'none';
-	const [scales, places] = await Promise.all([
+	if (plans.length === 0) return none;
+	const [scales, places, rooms, readings] = await Promise.all([
 		supabase.from('plan_scale').select('plan_url').eq('listing_id', listing),
-		supabase.from('furniture_place').select('plan_url').eq('listing_id', listing)
+		supabase.from('furniture_place').select('plan_url').eq('listing_id', listing),
+		supabase.from('plan_rooms').select('plan_url, rooms').eq('listing_id', listing),
+		supabase.from('plan_reading').select('plan_url, reading').eq('listing_id', listing)
 	]);
-	if (scales.error || places.error) {
-		const failed = scales.error ?? places.error;
+	if (scales.error || places.error || rooms.error || readings.error) {
+		const failed = scales.error ?? places.error ?? rooms.error ?? readings.error;
 		console.error('Loading whether furniture is placed failed', failed?.message);
-		return 'none';
+		return none;
 	}
-	return furnishingState(plans, scales.data, places.data);
+	const printed = plans.filter(({ url }) =>
+		[scales.data, places.data].every((rows) => rows.some((row) => row.plan_url === url))
+	);
+	return {
+		state: furnishingState(plans, scales.data, places.data),
+		signs: printed.some(({ url }) => roomsOf(url, rooms.data, readings.data).length > 0)
+	};
 }
 
 /**
@@ -96,10 +119,7 @@ export async function loadFurnishing(
 				{
 					url,
 					scale,
-					rooms:
-						parseRooms(rooms.data?.find((row) => row.plan_url === url)?.rooms) ??
-						reading?.rooms ??
-						[],
+					rooms: roomsOf(url, rooms.data ?? [], readings.data ?? []),
 					drawn:
 						parseRooms(cleared.data?.find((row) => row.plan_url === url)?.pieces) ??
 						reading?.furniture ??

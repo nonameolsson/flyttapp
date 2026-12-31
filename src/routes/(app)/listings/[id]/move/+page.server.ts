@@ -92,7 +92,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		/** Whether the furniture stands on a floor plan that can be printed. */
 		furnishing: plan.data
 			? await loadFurnishingState(locals.supabase, home.id, listing_source)
-			: ('none' as const),
+			: { state: 'none' as const, signs: false },
 		userId: locals.user!.id,
 		signed: currentStatus(listing_status)?.status === 'signed',
 		plan: plan.data && {
@@ -159,7 +159,7 @@ export const actions: Actions = {
 		const { error: createError } = await locals.supabase.rpc('create_move_plan', {
 			p_listing: params.id,
 			p_move_in_on: parsed.value.moveIn,
-			p_tasks: initialTasks(parsed.value, day, { furnishing: furnishing !== 'none' })
+			p_tasks: initialTasks(parsed.value, day, { furnishing: furnishing.state !== 'none' })
 		});
 		// 23505: the other member made it a moment ago; theirs is the plan.
 		if (createError && createError.code !== '23505') {

@@ -46,6 +46,26 @@ export function furnishingState(
 		: 'empty';
 }
 
+/**
+ * How a PDF turned out: the page cannot see it for a download that the browser
+ * makes itself, so the server leaves a cookie with the page's own name for it.
+ */
+export const PRINT_COOKIE = 'print_outcome';
+const ASK = /^[\w-]{1,64}$/;
+
+export function printCookie(ask: string | null, outcome: 'done' | 'failed'): string | null {
+	return ask && ASK.test(ask) ? `${ask}.${outcome}` : null;
+}
+
+export function printOutcome(cookies: string, ask: string): 'done' | 'failed' | null {
+	const value = cookies
+		.split('; ')
+		.find((cookie) => cookie.startsWith(`${PRINT_COOKIE}=`))
+		?.slice(PRINT_COOKIE.length + 1);
+	if (value === `${ask}.done`) return 'done';
+	return value === `${ask}.failed` ? 'failed' : null;
+}
+
 /** The names with a number after those that come more than once: "Sovrum 1", "Sovrum 2". */
 export function apart(names: readonly string[]): string[] {
 	const same = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase();

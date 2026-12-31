@@ -458,9 +458,9 @@
 	{/if}
 
 	{#snippet furnishing()}
-		{#if data.furnishing === 'ready'}
-			<PrintFurnishing listingId={data.listing.id} />
-		{:else if data.furnishing === 'empty'}
+		{#if data.furnishing.state === 'ready'}
+			<PrintFurnishing listingId={data.listing.id} signs={data.furnishing.signs} />
+		{:else if data.furnishing.state === 'empty'}
 			<p>
 				{m.move_furnishing_empty()}
 				<a class="tap" href={furnitureUrl}>{m.move_furnishing_place()} →</a>

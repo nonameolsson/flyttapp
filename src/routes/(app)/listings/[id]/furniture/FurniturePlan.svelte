@@ -987,7 +987,12 @@
 			</p>
 		{/if}
 		{#if pieces.length > 0 && !painting && (!folding || unfolded)}
-			<PrintFurnishing listingId={data.listing.id} unsaved={sync.failing} />
+			<PrintFurnishing
+				listingId={data.listing.id}
+				signs={rooms.length > 0}
+				unsaved={sync.failing}
+				saved={() => sync.unsent === 0 || sync.settled()}
+			/>
 		{/if}
 		<button
 			type="button"

@@ -20,3 +20,9 @@ already placed the furniture in the app (issue #349).
 - The signs for the doors are a file of their own, so that nobody prints them by mistake.
 - The task is only added when the moving plan is made. A floor plan that gets its scale
   later gives the buttons at the foot of the plan, not a new task.
+- The browser downloads the PDFs itself, and the server leaves a short-lived cookie that
+  says how it went. A page cannot otherwise see that a download failed. Fetching the file
+  in the page and saving it from there was not chosen: WebKit has open reports of such
+  downloads not working in apps on an iPhone's home screen.
+- The PDFs keep the standard fonts. Letters they lack are written with the nearest one
+  ("ż" as "z") and emoji are left out. Alphabets other than the Latin one still become "?".

@@ -30,11 +30,42 @@ export const CONTENT = PAGE.width - 2 * MARGIN;
 
 type Fonts = { body: PDFFont; bold: PDFFont; carbon: PDFFont };
 
-/** Text the standard fonts can draw: odd spaces become plain ones, unknown characters '?'. */
+/** Letters without a mark that can be taken off, by the nearest one the fonts have. */
+const NEAREST: Record<string, string> = {
+	Ł: 'L',
+	ł: 'l',
+	ı: 'i',
+	đ: 'd',
+	Đ: 'D',
+	ħ: 'h',
+	Ħ: 'H',
+	ŧ: 't',
+	Ŧ: 'T'
+};
+
+/** An emoji and what joins or colours it. */
+const EMOJI =
+	/ *(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|\ufe0f|\u200d|\u20e3)+/gu;
+
+/**
+ * Text the standard fonts can draw: odd spaces become plain ones, emoji are left
+ * out, a letter with a mark the fonts lack loses it ("ż" becomes "z"), and what
+ * has no Latin letter near it becomes '?'.
+ */
 export function pdfText(value: string, font: PDFFont): string {
 	const known = new Set(font.getCharacterSet());
-	return [...value.replace(/[\u00a0\u2007\u2009\u202f]/g, ' ').replace(/\r\n?/g, '\n')]
-		.map((char) => (char === '\n' || known.has(char.codePointAt(0)!) ? char : '?'))
+	const has = (char: string) => char === '\n' || known.has(char.codePointAt(0)!);
+	const plain = value
+		.normalize('NFC')
+		.replace(/[\u00a0\u2007\u2009\u202f]/g, ' ')
+		.replace(/\r\n?/g, '\n')
+		.replace(EMOJI, (found) => ([...found].every(has) ? found : ''));
+	return [...plain]
+		.map((char) => {
+			if (has(char)) return char;
+			const near = NEAREST[char] ?? char.normalize('NFD')[0];
+			return has(near) ? near : '?';
+		})
 		.join('');
 }
 
