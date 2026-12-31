@@ -650,6 +650,15 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   saw (`was`), so that a wall the other one measured meanwhile is asked about (`unseen()`, `settleMeasure()`). Doors are measured there too: a `Measure` with
   a point and no room (`isDoor()`), saved in `plan_door`; `src/lib/plan-doors.ts` names and orders them. Whatever shows a plan's
   rooms or scale takes them from there (`corrected` in `FurniturePlan.svelte`).
+  Suggested layouts are `src/lib/furnish-room.ts` (rules and measurements, pure; `furnish()` is a generator so
+  that `inTurns()` lets the page live between its steps, and it counts tries instead of time, so the answer is
+  always the same), `furnishing.svelte.ts` beside the page and `FurnishTools.svelte`. While one is looked at,
+  `placeOf()` and `put()` in `FurniturePlan.svelte` read and change the suggestion, and nothing is saved:
+  a new tool that moves furniture must go through them, and remember nothing from a suggestion for the real drawing.
+  What is not so good about a layout is `flawsOf()`; the `SERIOUS` ones are shown only when there is nothing
+  else. A corner sofa is an L everywhere (`src/lib/corner-sofa.ts`; `armAt()` guesses which way it bends), names on
+  the drawing are placed by `src/lib/plan-labels.ts`, and `src/lib/kept-layout.ts` keeps the work on a
+  suggestion in sessionStorage (`dropKeptLayouts()` at sign-out).
   The feed's estimate of whether the furniture has room (issue #344) is `src/lib/furniture-estimate.ts`
   (`withoutRoom()` places the pieces, `estimateFor()` picks scale and rooms and says why there is no answer;
   pure), `src/lib/server/furniture-estimate.ts` loads it for the feed and the listing page, and

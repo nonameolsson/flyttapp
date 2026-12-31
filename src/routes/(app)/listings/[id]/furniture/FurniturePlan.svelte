@@ -13,6 +13,7 @@
 		MAX_ROOMS,
 		MIN_LINE,
 		newRoom,
+		roomAt,
 		turned,
 		unlikelyWidth,
 		type Place,
@@ -21,6 +22,7 @@
 	} from '#lib/furniture.ts';
 	import { listingName } from '#lib/listings/labels.ts';
 	import { newDrawn } from '#lib/plan-clear.ts';
+	import { layoutKey, parseKeptLayout } from '#lib/kept-layout.ts';
 	import { fresh } from '#lib/optimistic/fresh.ts';
 	import { confirmed, kept, saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -30,6 +32,8 @@
 	import { furnishingOf } from '#lib/plan-print.ts';
 	import type { ReadingState } from '#lib/plan-reading.ts';
 	import { externalMapUrl } from '#lib/map/pins.ts';
+	import FurnishTools from './FurnishTools.svelte';
+	import { Furnishing } from './furnishing.svelte.ts';
 	import PrintFurnishing from '../PrintFurnishing.svelte';
 	import FurnitureForm from './FurnitureForm.svelte';
 	import { HomeSun } from './home-sun.svelte.ts';
@@ -59,7 +63,9 @@
 	} = $props();
 
 	/** What the keyboard's place moves to when the view it was in is replaced. */
-	let goal: 'scale' | 'measure' | 'rooms' | 'drawn' | 'pieces' | 'choose' | null = null;
+	let goal:
+		'scale' | 'measure' | 'rooms' | 'drawn' | 'pieces' | 'choose' | 'furnish' | 'used' | null =
+		null;
 	const lands = (name: typeof goal) => (node: HTMLElement) => {
 		if (goal !== name) return;
 		goal = null;
@@ -415,6 +421,114 @@
 		read: () => reading?.north ?? null,
 		facing: () => data.facing
 	});
+	const furnishing = new Furnishing({
+		home: () => homeSun.home,
+		rooms: () => rooms,
+		kitchen: () => looks.kitchen,
+		drawingCm: () => drawingCm,
+		ratio: () => ratio,
+		furniture: () => data.furniture,
+		placed: () => placedBy(standsAt)
+	});
+	onDestroy(() => furnishing.close());
+	function startFurnishing() {
+		const place = chosen?.place;
+		const area = place && roomAt(place, rooms);
+		furnishing.start(area ? rooms.indexOf(area) : in3d ? view.where : null);
+		if (!furnishing.open) return;
+		if (!in3d) shows = 'drawing';
+		selected = null;
+		taken = undone = null;
+		void tick().then(() => title?.focus({ preventScroll: true }));
+		toCard();
+	}
+	/** The suggestion is looked at in the picture: up to it, but only when it is mostly out of sight. */
+	function lookAt() {
+		selected = null;
+		const picture = card?.querySelector('.view, .solid')?.getBoundingClientRect();
+		if (!picture) return;
+		const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+		const seen = Math.min(picture.bottom, innerHeight - 4 * rem) - Math.max(picture.top, 3 * rem);
+		if (seen < 0.6 * picture.height) toCard();
+	}
+	function useSuggested() {
+		goal = 'used';
+		for (const [id, place] of Object.entries(furnishing.use())) put(id, place);
+		selected = null;
+		undone = null;
+		toCard();
+	}
+	function closeSuggested() {
+		goal = 'furnish';
+		selected = null;
+		taken = null;
+		furnishing.leave('close');
+	}
+	/** Everything that moves a piece, while a suggestion is looked at. */
+	let more = $state(false);
+
+	/** The work on a suggestion is kept in the browser, so that a page loaded again has it. */
+	const layoutAt = untrack(() => layoutKey(data.listing.id, plan));
+	/** Measuring at the viewing can change the scale alone, and what fits with it. */
+	const sizesKey = $derived(JSON.stringify([drawingCm, rooms]));
+	let resumed = $state(false);
+	$effect(() => {
+		if (resumed || !homeSun.home || !drawingCm || !ratio) return;
+		resumed = true;
+		untrack(() => {
+			try {
+				const kept = parseKeptLayout(sessionStorage.getItem(layoutAt), sizesKey);
+				if (kept && !furnishing.open) void furnishing.resume(kept);
+			} catch {
+				// Storage is turned off.
+			}
+		});
+	});
+	$effect(() => {
+		if (!resumed) return;
+		const kept = furnishing.kept(sizesKey);
+		try {
+			if (kept) sessionStorage.setItem(layoutAt, JSON.stringify(kept));
+			else sessionStorage.removeItem(layoutAt);
+		} catch {
+			// As above.
+		}
+	});
+
+	/** In 3D the room that is furnished is seen with up as on the drawing; afterwards, what was seen. */
+	let viewBefore: ReturnType<typeof firstView> | null = null;
+	$effect(() => {
+		const { open, room } = furnishing;
+		untrack(() => {
+			const home = homeSun.home;
+			const floor = home?.floors[room];
+			if (open && home && floor) {
+				viewBefore ??= $state.snapshot(view);
+				const size = (area: { x1: number; x2: number; z1: number; z2: number }) =>
+					Math.max((area.x2 - area.x1) / 1.25, area.z2 - area.z1);
+				view = {
+					...firstView(),
+					heading: 0,
+					above: 0,
+					zoom: Math.min(1, Math.max(0.25, (1.3 * size(floor)) / size(home.bounds))),
+					at: { x: (floor.x1 + floor.x2) / 2, z: (floor.z1 + floor.z2) / 2 }
+				};
+			} else if (!open && viewBefore) {
+				view = viewBefore;
+				viewBefore = null;
+			}
+		});
+	});
+	let furnishTools = $state<{ focus: () => void }>();
+	/** What a suggestion moved is back where it stood, but for these, moved since by hand. */
+	let undone = $state<string[] | null>(null);
+	function undoSuggested() {
+		const { places, kept } = furnishing.undo();
+		for (const [id, place] of Object.entries(places)) put(id, place);
+		selected = null;
+		undone = kept;
+		title?.focus({ preventScroll: true });
+	}
 	/** A photo is being marked, so the rest of the page is folded; nothing typed there is lost. */
 	const folding = $derived(
 		inPhoto &&
@@ -439,6 +553,9 @@
 	let unsupported = $state(false);
 	/** Floors and walls are being corrected, so all but that and the picture is put aside. */
 	const painting = $derived(in3d && !unsupported && looks.draft !== null);
+	/** Above the drawing it is said that a suggestion was used or undone, and if that is not saved. */
+	const tells = $derived(!furnishing.open && !inPhoto && !painting);
+	const told = $derived(tells && Boolean(furnishing.before ?? undone));
 	/** Rooms are known by their order, so other rooms are seen from above first. */
 	const roomsKey = $derived(JSON.stringify(rooms));
 	let seenRooms = untrack(() => roomsKey);
@@ -446,6 +563,9 @@
 		if (roomsKey === seenRooms) return;
 		seenRooms = roomsKey;
 		view = firstView();
+		viewBefore = null;
+		furnishing.close();
+		furnishing.closed = null;
 	});
 	let drawingButton = $state<HTMLButtonElement>();
 	function toDrawing() {
@@ -464,25 +584,28 @@
 		board?.tell();
 	}
 
-	const placeOf = (id: string): Place | null => {
+	/** Where a piece is on the drawing: in the suggestion that is looked at, or for real. */
+	const placeOf = (id: string): Place | null =>
+		furnishing.places && id in furnishing.places ? furnishing.places[id] : standsAt(id);
+	const standsAt = (id: string): Place | null => {
 		if (id in moved) return moved[id];
 		const saved = data.places.find((place) => place.furniture_id === id);
 		return saved ? { x: saved.x, y: saved.y, turn: saved.turn } : null;
 	};
-	const pieces = $derived(
+	const placedBy = (where: (id: string) => Place | null) =>
 		data.furniture.flatMap((piece) => {
-			const place = placeOf(piece.id);
+			const place = where(piece.id);
 			return place ? [{ piece, place }] : [];
-		})
-	);
-	/** What can be printed, as it stands now: this drawing and the home's others. */
+		});
+	const pieces = $derived(placedBy(placeOf));
+	/** What can be printed, as it stands, not as in a suggestion: this drawing and the home's others. */
 	const printing = $derived(
 		furnishingOf(
 			[
 				{
 					measured: data.scale !== null || byMeasure,
 					hasRooms: rooms.length > 0,
-					placed: pieces.map(({ piece }) => piece.id)
+					placed: placedBy(standsAt).map(({ piece }) => piece.id)
 				},
 				...data.others
 			],
@@ -492,6 +615,8 @@
 	const chosen = $derived(pieces.find(({ piece }) => piece.id === selected) ?? null);
 
 	function put(id: string, place: Place | null, done = true) {
+		// A suggestion can be changed before it is used, and is not saved until then.
+		if (furnishing.put(id, place)) return;
 		moved[id] = place;
 		wayIn.moving = !done;
 		if (done) sync.put(id, place);
@@ -513,41 +638,71 @@
 		if (!show || !last) return;
 		void tick().then(() => board?.focusPiece(last));
 		// The button is below the drawing, which may be out of sight.
+		toCard();
+	}
+
+	function toCard() {
 		card?.scrollIntoView({
 			block: 'start',
 			behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
 		});
 	}
-
 	/** From the furniture up to the scale, which it needs before it can be drawn. */
 	function toScale() {
 		title?.focus({ preventScroll: true });
-		card?.scrollIntoView({
-			block: 'start',
-			behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
-		});
+		toCard();
 	}
 
 	/** Where each piece stood when it was taken off the drawing on this page. */
 	const stood: Record<string, Place> = {};
 	/** The piece that the slip offers to put back. */
-	let taken = $state<{ id: string; name: string } | null>(null);
-	let takenHeld = $state(false);
-	const TAKEN_MS = 10_000;
+	let taken = $state.raw<{ id: string; name: string; place: Place; from: unknown[] } | null>(null);
+	/** What it was taken away in: a suggestion, or the household's own drawing. */
+	const within = $derived([furnishing.found, furnishing.shown]);
+	const slip = $derived(taken?.from.every((one, i) => one === within[i]) ? taken : null);
+	function putBack() {
+		if (!slip) return;
+		const { id, place } = slip;
+		// A place in a suggestion is never remembered for the drawing itself.
+		if (!furnishing.put(id, place)) return placeNew([id]);
+		taken = null;
+		selected = id;
+		void tick().then(() => (in3d ? furnishTools?.focus() : board?.focusPiece(id)));
+		toCard();
+	}
+	function reopenSuggested() {
+		selected = null;
+		if (inPhoto) shows = 'drawing';
+		furnishing.reopen();
+		void tick().then(() => furnishTools?.focus());
+	}
+	/** What the slip at the foot of the screen offers to undo. */
+	const notice = $derived.by(() => {
+		if (slip) {
+			const text = m.fit_taken({ name: slip.name });
+			return { text, undo: putBack, close: () => (taken = null) };
+		}
+		if (!furnishing.closed) return null;
+		const close = () => (furnishing.closed = null);
+		return { text: m.furnish_closed(), undo: reopenSuggested, close };
+	});
+	let noticeHeld = $state(false);
+	const NOTICE_MS = 10_000;
 	$effect(() => {
-		if (!taken || takenHeld) return;
-		const timer = setTimeout(() => (taken = null), TAKEN_MS);
+		if (!notice || noticeHeld) return;
+		const timer = setTimeout(notice.close, NOTICE_MS);
 		return () => clearTimeout(timer);
 	});
 	function takeAway({ id, name }: { id: string; name: string }, place: Place) {
-		stood[id] = place;
+		if (furnishing.shown === null) stood[id] = place;
 		put(id, null);
-		taken = { id, name };
-		takenHeld = false;
+		taken = { id, name, place, from: within };
+		if (furnishing.open) void tick().then(() => furnishTools?.focus());
+		noticeHeld = false;
 	}
 
-	/** The drawing has what is needed to ask, from the list of furniture too. */
-	const canAsk = $derived(has3d && !measuring && !draft && !missing);
+	/** The drawing has what is needed to ask, from the list of furniture too. A suggestion is not asked about. */
+	const canAsk = $derived(has3d && !measuring && !draft && !missing && !furnishing.open);
 	const asksWay = $derived(canAsk && !in3d && !inPhoto && chosen !== null);
 	const showsWay = $derived(wayIn.on && asksWay);
 	/** The answer, for screen readers. */
@@ -678,7 +833,9 @@
 		</h2>
 		{#if !missing}<p>{marking ? m.fit_drawn_how() : m.fit_rooms_how()}</p>{/if}
 	{:else}
-		<h2 id="work-title" tabindex="-1" bind:this={title}>{m.fit_plan_title()}</h2>
+		<h2 id="work-title" tabindex="-1" bind:this={title}>
+			{furnishing.open ? m.furnish_title() : m.fit_plan_title()}
+		</h2>
 		<!-- Also once the scale is saved, as the sizes are then still wrong. -->
 		{#if reading?.kind === 'tilted'}<p class="ai">{m.fit_ai_tilted()}</p>{/if}
 		{#if has3d}
@@ -700,18 +857,55 @@
 				>
 					{m.fit_3d()}
 				</button>
-				<button
-					type="button"
-					class="secondary shows"
-					aria-pressed={inPhoto}
-					onclick={() => {
-						shows = 'photo';
-						selected = null;
-					}}
-				>
-					{m.fit_photo()}
-				</button>
+				{#if !furnishing.open}
+					<button
+						type="button"
+						class="secondary shows"
+						aria-pressed={inPhoto}
+						onclick={() => {
+							shows = 'photo';
+							selected = null;
+						}}
+					>
+						{m.fit_photo()}
+					</button>
+				{/if}
 			</div>
+		{/if}
+		{#if tells}
+			<div role="status">
+				{#if furnishing.before}
+					<p class={sync.failing ? 'error' : 'success'} id="furnish-used">
+						{sync.failing ? m.fit_unsaved() : m.furnish_used()}
+					</p>
+				{:else if undone}
+					<p>
+						{#if sync.failing}
+							{m.fit_unsaved()}
+						{:else if undone.length > 0}
+							{m.furnish_undone_but({
+								names: new Intl.ListFormat(getLocale()).format(undone)
+							})}
+						{:else}
+							{m.furnish_undone()}
+						{/if}
+					</p>
+				{/if}
+			</div>
+			{#if furnishing.before}
+				<div class="buttons">
+					<!-- The keyboard lands here, so this is where a screen reader says what happened. -->
+					<button
+						type="button"
+						class="secondary"
+						aria-describedby="furnish-used"
+						{@attach lands('used')}
+						onclick={undoSuggested}
+					>
+						{m.feed_undo()}
+					</button>
+				</div>
+			{/if}
 		{/if}
 	{/if}
 {/snippet}
@@ -736,6 +930,7 @@
 				{measured}
 				busy={looks.read.status === 'busy'}
 				current={looks.draft ? looks.room : null}
+				near={furnishing.open ? furnishing.room : null}
 				bind:selected
 				bind:view
 				bind:unsupported
@@ -781,25 +976,37 @@
 		{#if chosen}
 			{@const { piece, place } = chosen}
 			<div class="buttons" role="group" aria-label={piece.name}>
-				{#if in3d || inPhoto}<strong class="named">{piece.name}</strong>{/if}
+				{#if in3d || inPhoto || furnishing.open}<strong class="named">{piece.name}</strong>{/if}
 				<button type="button" class="secondary" onclick={() => turn(piece.id, place, 90)}>
 					{m.fit_turn()}
 				</button>
-				<button type="button" class="secondary" onclick={() => turn(piece.id, place, 15)}>
-					{m.fit_turn_little()}
-				</button>
+				{#if !furnishing.open || more}
+					<button type="button" class="secondary" onclick={() => turn(piece.id, place, 15)}>
+						{m.fit_turn_little()}
+					</button>
+				{/if}
 				<button
 					type="button"
 					class="secondary"
 					onclick={() => {
-						goal = 'pieces';
+						if (!furnishing.open) goal = 'pieces';
 						takeAway(piece, place);
 					}}
 				>
 					{m.fit_take_away()}
 				</button>
+				{#if furnishing.open}
+					<button
+						type="button"
+						class="secondary"
+						aria-expanded={more}
+						onclick={() => (more = !more)}
+					>
+						{more ? m.fit_less() : m.fit_more()}
+					</button>
+				{/if}
 			</div>
-		{:else if !inPhoto && (!in3d || (!unsupported && !homeSun.on))}
+		{:else if !inPhoto && !furnishing.open && (!in3d || (!unsupported && !homeSun.on))}
 			<p class="muted" tabindex="-1" {@attach lands('pieces')}>
 				{pieces.length === 0
 					? m.fit_none_placed()
@@ -951,7 +1158,30 @@
 				</button>
 			</div>
 		</form>
+	{:else if furnishing.open}
+		<FurnishTools
+			bind:this={furnishTools}
+			{furnishing}
+			isMeasured={Boolean(measured[furnishing.room]?.width && measured[furnishing.room]?.length)}
+			onuse={useSuggested}
+			onshow={lookAt}
+			onclose={closeSuggested}
+		/>
 	{:else}
+		{#if !inPhoto && !painting && furnishing.rooms.length > 0 && data.furniture.length > 0 && drawingCm}
+			<div class="furnishing">
+				<div class="buttons">
+					<button
+						type="button"
+						class="secondary"
+						{@attach lands('furnish')}
+						onclick={startFurnishing}
+					>
+						{m.furnish_start()}
+					</button>
+				</div>
+			</div>
+		{/if}
 		{#if inPhoto}
 			<RoomPhotoTools photos={roomPhotos} bind:chosen={selected} ondrawing={toDrawing} />
 		{/if}
@@ -1044,7 +1274,7 @@
 			/>
 		{/if}
 		<p class="saving small" role="status">
-			{#if sync.failing}{m.fit_unsaved()}{/if}
+			{#if sync.failing && !told}{m.fit_unsaved()}{/if}
 		</p>
 		<div class="rooms" hidden={painting || (folding && !unfolded)}>
 			{#if rooms.length > 0}
@@ -1155,7 +1385,7 @@
 		</button>
 	{/if}
 	{@render furniture()}
-	{#if printing.state === 'ready'}
+	{#if printing.state === 'ready' && !furnishing.open}
 		<section
 			class="furniture-part"
 			aria-labelledby="print-title"
@@ -1183,7 +1413,7 @@
 	<section
 		class="furniture-part"
 		aria-labelledby="furniture-title"
-		hidden={draft !== null || painting || (folding && !unfolded)}
+		hidden={draft !== null || painting || furnishing.open || (folding && !unfolded)}
 	>
 		<h2 id="furniture-title" tabindex="-1" bind:this={furnitureTitle}>{m.furniture_title()}</h2>
 		<!-- The row and its button show it too; this is for those who listen. -->
@@ -1391,7 +1621,10 @@
 		}}
 		model={in3d ? solid : inPhoto ? photo : undefined}
 		still={inPhoto}
-		slim={painting}
+		slim={painting || furnishing.open}
+		near={furnishing.open ? rooms[furnishing.room] : null}
+		compact={furnishing.open}
+		{more}
 		way={showsWay ? wayIn.drawn : null}
 		{head}
 		{question}
@@ -1401,24 +1634,25 @@
 	/>
 </section>
 
-{#if taken}
+{#if notice}
 	<div
 		class="undo-slip"
+		class:raised={furnishing.open}
 		role="status"
-		onpointerenter={() => (takenHeld = true)}
-		onpointerleave={() => (takenHeld = false)}
-		onfocusin={() => (takenHeld = true)}
-		onfocusout={() => (takenHeld = false)}
+		onpointerenter={() => (noticeHeld = true)}
+		onpointerleave={() => (noticeHeld = false)}
+		onfocusin={() => (noticeHeld = true)}
+		onfocusout={() => (noticeHeld = false)}
 	>
-		<span class="undo-text">{m.fit_taken({ name: taken.name })}</span>
-		<button type="button" class="link" onclick={() => taken && placeNew([taken.id])}>
+		<span class="undo-text">{notice.text}</span>
+		<button type="button" class="link" onclick={notice.undo}>
 			{m.feed_undo()}
 		</button>
 		<button
 			type="button"
 			class="link close"
 			aria-label={m.feed_notice_close()}
-			onclick={() => (taken = null)}
+			onclick={notice.close}
 		>
 			<svg class="search-chip-x" viewBox="0 0 12 12" aria-hidden="true">
 				<path d="M3 3l6 6M9 3l-6 6" />
@@ -1458,6 +1692,11 @@
 
 	.link.tap {
 		justify-self: start;
+	}
+
+	/* Clear of the button that stays in reach while a room is furnished. */
+	.undo-slip.raised {
+		bottom: calc(var(--dock) + 4.25rem);
 	}
 
 	.named {
@@ -1517,7 +1756,8 @@
 		gap: 0.5rem;
 	}
 
-	.rooms {
+	.rooms,
+	.furnishing {
 		display: grid;
 		gap: 0.5rem;
 	}
