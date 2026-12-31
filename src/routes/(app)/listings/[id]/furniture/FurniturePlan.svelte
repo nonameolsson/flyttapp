@@ -23,6 +23,7 @@
 	} from '#lib/furniture.ts';
 	import { listingName } from '#lib/listings/labels.ts';
 	import { newDrawn } from '#lib/plan-clear.ts';
+	import { layoutKey, parseKeptLayout } from '#lib/kept-layout.ts';
 	import { fresh } from '#lib/optimistic/fresh.ts';
 	import { confirmed, kept, saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -402,13 +403,18 @@
 		if (!furnishing.open) return;
 		if (!in3d) shows = 'drawing';
 		selected = null;
-		taken = null;
+		taken = undone = null;
 		void tick().then(() => title?.focus({ preventScroll: true }));
+		toCard();
 	}
-	/** The suggestion is looked at in the picture, which may be out of sight. */
+	/** The suggestion is looked at in the picture: up to it, but only when it is mostly out of sight. */
 	function lookAt() {
 		selected = null;
-		if (card && card.getBoundingClientRect().top < 0) toCard();
+		const picture = card?.querySelector('.view, .solid')?.getBoundingClientRect();
+		if (!picture) return;
+		const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+		const seen = Math.min(picture.bottom, innerHeight - 4 * rem) - Math.max(picture.top, 3 * rem);
+		if (seen < 0.6 * picture.height) toCard();
 	}
 	function useSuggested() {
 		goal = 'used';
@@ -417,7 +423,65 @@
 		undone = null;
 		toCard();
 	}
-	let furnishButton = $state<HTMLButtonElement>();
+	function closeSuggested() {
+		goal = 'furnish';
+		selected = null;
+		taken = null;
+		furnishing.leave('close');
+	}
+	/** Everything that moves a piece, while a suggestion is looked at. */
+	let more = $state(false);
+
+	/** The work on a suggestion is kept in the browser, so that a page loaded again has it. */
+	const layoutAt = untrack(() => layoutKey(data.listing.id, plan));
+	let resumed = $state(false);
+	$effect(() => {
+		if (resumed || !homeSun.home || !drawingCm || !ratio) return;
+		resumed = true;
+		untrack(() => {
+			try {
+				const kept = parseKeptLayout(sessionStorage.getItem(layoutAt), roomsKey);
+				if (kept && !furnishing.open) void furnishing.resume(kept);
+			} catch {
+				// Storage is turned off.
+			}
+		});
+	});
+	$effect(() => {
+		if (!resumed) return;
+		const kept = furnishing.kept(roomsKey);
+		try {
+			if (kept) sessionStorage.setItem(layoutAt, JSON.stringify(kept));
+			else sessionStorage.removeItem(layoutAt);
+		} catch {
+			// As above.
+		}
+	});
+
+	/** In 3D the room that is furnished is seen with up as on the drawing; afterwards, what was seen. */
+	let viewBefore: ReturnType<typeof firstView> | null = null;
+	$effect(() => {
+		const { open, room } = furnishing;
+		untrack(() => {
+			const home = homeSun.home;
+			const floor = home?.floors[room];
+			if (open && home && floor) {
+				viewBefore ??= $state.snapshot(view);
+				const size = (area: { x1: number; x2: number; z1: number; z2: number }) =>
+					Math.max((area.x2 - area.x1) / 1.25, area.z2 - area.z1);
+				view = {
+					...firstView(),
+					heading: 0,
+					above: 0,
+					zoom: Math.min(1, Math.max(0.25, (1.3 * size(floor)) / size(home.bounds))),
+					at: { x: (floor.x1 + floor.x2) / 2, z: (floor.z1 + floor.z2) / 2 }
+				};
+			} else if (!open && viewBefore) {
+				view = viewBefore;
+				viewBefore = null;
+			}
+		});
+	});
 	let furnishTools = $state<{ focus: () => void }>();
 	/** What a suggestion moved is back where it stood, but for these, moved since by hand. */
 	let undone = $state<string[] | null>(null);
@@ -426,7 +490,7 @@
 		for (const [id, place] of Object.entries(places)) put(id, place);
 		selected = null;
 		undone = kept;
-		furnishButton?.focus({ preventScroll: true });
+		title?.focus({ preventScroll: true });
 	}
 	/** A photo is being marked, so the rest of the page is folded; nothing typed there is lost. */
 	const folding = $derived(
@@ -452,6 +516,9 @@
 	let unsupported = $state(false);
 	/** Floors and walls are being corrected, so all but that and the picture is put aside. */
 	const painting = $derived(in3d && !unsupported && looks.draft !== null);
+	/** Above the drawing it is said that a suggestion was used or undone, and if that is not saved. */
+	const tells = $derived(!furnishing.open && !inPhoto && !painting);
+	const told = $derived(tells && Boolean(furnishing.before ?? undone));
 	/** Rooms are known by their order, so other rooms are seen from above first. */
 	const roomsKey = $derived(JSON.stringify(rooms));
 	let seenRooms = untrack(() => roomsKey);
@@ -459,7 +526,9 @@
 		if (roomsKey === seenRooms) return;
 		seenRooms = roomsKey;
 		view = firstView();
+		viewBefore = null;
 		furnishing.close();
+		furnishing.closed = null;
 	});
 	let drawingButton = $state<HTMLButtonElement>();
 	function toDrawing() {
@@ -549,11 +618,27 @@
 		void tick().then(() => (in3d ? furnishTools?.focus() : board?.focusPiece(id)));
 		toCard();
 	}
-	let takenHeld = $state(false);
-	const TAKEN_MS = 10_000;
+	function reopenSuggested() {
+		selected = null;
+		if (inPhoto) shows = 'drawing';
+		furnishing.reopen();
+		void tick().then(() => furnishTools?.focus());
+	}
+	/** What the slip at the foot of the screen offers to undo. */
+	const notice = $derived.by(() => {
+		if (slip) {
+			const text = m.fit_taken({ name: slip.name });
+			return { text, undo: putBack, close: () => (taken = null) };
+		}
+		if (!furnishing.closed) return null;
+		const close = () => (furnishing.closed = null);
+		return { text: m.furnish_closed(), undo: reopenSuggested, close };
+	});
+	let noticeHeld = $state(false);
+	const NOTICE_MS = 10_000;
 	$effect(() => {
-		if (!taken || takenHeld) return;
-		const timer = setTimeout(() => (taken = null), TAKEN_MS);
+		if (!notice || noticeHeld) return;
+		const timer = setTimeout(notice.close, NOTICE_MS);
 		return () => clearTimeout(timer);
 	});
 	function takeAway({ id, name }: { id: string; name: string }, place: Place) {
@@ -561,7 +646,7 @@
 		put(id, null);
 		taken = { id, name, place, from: within };
 		if (furnishing.open) void tick().then(() => furnishTools?.focus());
-		takenHeld = false;
+		noticeHeld = false;
 	}
 
 	let editing = $state<string | null>(null);
@@ -701,6 +786,41 @@
 				{/if}
 			</div>
 		{/if}
+		{#if tells}
+			<div role="status">
+				{#if furnishing.before}
+					<p class={sync.failing ? 'error' : 'success'} id="furnish-used">
+						{sync.failing ? m.fit_unsaved() : m.furnish_used()}
+					</p>
+				{:else if undone}
+					<p>
+						{#if sync.failing}
+							{m.fit_unsaved()}
+						{:else if undone.length > 0}
+							{m.furnish_undone_but({
+								names: new Intl.ListFormat(getLocale()).format(undone)
+							})}
+						{:else}
+							{m.furnish_undone()}
+						{/if}
+					</p>
+				{/if}
+			</div>
+			{#if furnishing.before}
+				<div class="buttons">
+					<!-- The keyboard lands here, so this is where a screen reader says what happened. -->
+					<button
+						type="button"
+						class="secondary"
+						aria-describedby="furnish-used"
+						{@attach lands('used')}
+						onclick={undoSuggested}
+					>
+						{m.feed_undo()}
+					</button>
+				</div>
+			{/if}
+		{/if}
 	{/if}
 {/snippet}
 
@@ -722,6 +842,7 @@
 				kitchen={looks.kitchen}
 				busy={looks.read.status === 'busy'}
 				current={looks.draft ? looks.room : null}
+				near={furnishing.open ? furnishing.room : null}
 				bind:selected
 				bind:view
 				bind:unsupported
@@ -743,13 +864,15 @@
 		{#if chosen}
 			{@const { piece, place } = chosen}
 			<div class="buttons" role="group" aria-label={piece.name}>
-				{#if in3d || inPhoto}<strong class="named">{piece.name}</strong>{/if}
+				{#if in3d || inPhoto || furnishing.open}<strong class="named">{piece.name}</strong>{/if}
 				<button type="button" class="secondary" onclick={() => turn(piece.id, place, 90)}>
 					{m.fit_turn()}
 				</button>
-				<button type="button" class="secondary" onclick={() => turn(piece.id, place, 15)}>
-					{m.fit_turn_little()}
-				</button>
+				{#if !furnishing.open || more}
+					<button type="button" class="secondary" onclick={() => turn(piece.id, place, 15)}>
+						{m.fit_turn_little()}
+					</button>
+				{/if}
 				<button
 					type="button"
 					class="secondary"
@@ -760,6 +883,16 @@
 				>
 					{m.fit_take_away()}
 				</button>
+				{#if furnishing.open}
+					<button
+						type="button"
+						class="secondary"
+						aria-expanded={more}
+						onclick={() => (more = !more)}
+					>
+						{more ? m.fit_less() : m.fit_more()}
+					</button>
+				{/if}
 			</div>
 		{:else if !inPhoto && !furnishing.open && (!in3d || (!unsupported && !homeSun.on))}
 			<p class="muted" tabindex="-1" {@attach lands('pieces')}>
@@ -919,44 +1052,15 @@
 			{furnishing}
 			onuse={useSuggested}
 			onshow={lookAt}
-			onclose={() => {
-				goal = 'furnish';
-				selected = null;
-				furnishing.close();
-			}}
+			onclose={closeSuggested}
 		/>
 	{:else}
 		{#if !inPhoto && !painting && furnishing.rooms.length > 0 && data.furniture.length > 0 && drawingCm}
 			<div class="furnishing">
-				<div role="status">
-					{#if furnishing.before}
-						<p class="success" id="furnish-used">{m.furnish_used()}</p>
-					{:else if undone}
-						<p>
-							{undone.length > 0
-								? m.furnish_undone_but({
-										names: new Intl.ListFormat(getLocale()).format(undone)
-									})
-								: m.furnish_undone()}
-						</p>
-					{/if}
-				</div>
 				<div class="buttons">
-					{#if furnishing.before}
-						<!-- The keyboard lands here, so this is where a screen reader says what happened. -->
-						<button
-							type="button"
-							aria-describedby="furnish-used"
-							{@attach lands('used')}
-							onclick={undoSuggested}
-						>
-							{m.feed_undo()}
-						</button>
-					{/if}
 					<button
 						type="button"
 						class="secondary"
-						bind:this={furnishButton}
 						{@attach lands('furnish')}
 						onclick={startFurnishing}
 					>
@@ -1045,7 +1149,7 @@
 			/>
 		{/if}
 		<p class="saving small" role="status">
-			{#if sync.failing}{m.fit_unsaved()}{/if}
+			{#if sync.failing && !told}{m.fit_unsaved()}{/if}
 		</p>
 		<div class="rooms" hidden={painting || (folding && !unfolded)}>
 			{#if rooms.length > 0}
@@ -1330,32 +1434,35 @@
 		}}
 		model={in3d ? solid : inPhoto ? photo : undefined}
 		still={inPhoto}
-		slim={painting || furnishing.suggestions.length > 0}
-		near={furnishing.suggestions.length > 0 ? rooms[furnishing.room] : null}
+		slim={painting || furnishing.open}
+		near={furnishing.open ? rooms[furnishing.room] : null}
+		compact={furnishing.open}
+		{more}
 		{head}
 		{turns}
 		{tools}
 	/>
 </section>
 
-{#if slip}
+{#if notice}
 	<div
 		class="undo-slip"
+		class:raised={furnishing.open}
 		role="status"
-		onpointerenter={() => (takenHeld = true)}
-		onpointerleave={() => (takenHeld = false)}
-		onfocusin={() => (takenHeld = true)}
-		onfocusout={() => (takenHeld = false)}
+		onpointerenter={() => (noticeHeld = true)}
+		onpointerleave={() => (noticeHeld = false)}
+		onfocusin={() => (noticeHeld = true)}
+		onfocusout={() => (noticeHeld = false)}
 	>
-		<span class="undo-text">{m.fit_taken({ name: slip.name })}</span>
-		<button type="button" class="link" onclick={putBack}>
+		<span class="undo-text">{notice.text}</span>
+		<button type="button" class="link" onclick={notice.undo}>
 			{m.feed_undo()}
 		</button>
 		<button
 			type="button"
 			class="link close"
 			aria-label={m.feed_notice_close()}
-			onclick={() => (taken = null)}
+			onclick={notice.close}
 		>
 			<svg class="search-chip-x" viewBox="0 0 12 12" aria-hidden="true">
 				<path d="M3 3l6 6M9 3l-6 6" />
@@ -1395,6 +1502,11 @@
 
 	.link.tap {
 		justify-self: start;
+	}
+
+	/* Clear of the button that stays in reach while a room is furnished. */
+	.undo-slip.raised {
+		bottom: calc(var(--dock) + 4.25rem);
 	}
 
 	.named {

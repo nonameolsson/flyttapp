@@ -1,3 +1,4 @@
+import { cornerParts, isCornerSofa, type Arm } from '#lib/corner-sofa.ts';
 import {
 	onDrawing,
 	reach,
@@ -77,6 +78,8 @@ export type Space = {
 	fronts: Box[];
 	/** Furniture that stays where it stands. */
 	fixed: { id: string; name: string; box: Box }[];
+	/** Where the kitchen's or bathroom's own things stand is not known, so nor is the free floor. */
+	unknown?: boolean;
 };
 
 type Role =
@@ -130,6 +133,8 @@ type Piece = PieceIn & {
 	back: 0 | 3;
 	tall: boolean;
 	area: number;
+	/** An L: a corner sofa. */
+	corner: boolean;
 };
 
 const prepared = (piece: PieceIn): Piece => ({
@@ -138,7 +143,8 @@ const prepared = (piece: PieceIn): Piece => ({
 	// What has no back of its own stands with a long side to the wall.
 	back: !hasBack(piece.name) && piece.depth_cm > piece.width_cm ? 3 : 0,
 	tall: shapeOf(piece.name)[1] > TALL_M && roleOf(piece.name) !== 'lamp',
-	area: piece.width_cm * piece.depth_cm
+	area: piece.width_cm * piece.depth_cm,
+	corner: isCornerSofa(piece)
 });
 
 const sizeAt = (piece: Piece, turn: Quarter): [number, number] =>
@@ -175,10 +181,18 @@ function beside(box: Box, side: Quarter, [w, d]: [number, number], gap: number, 
 	return boxOn({ x: box.x1 - gap - w / 2, y: at.y + along }, [w, d]);
 }
 
+/** Floor in front of a piece; when it is vital, the piece is no use without most of it. */
+type Need = { box: Box; worth: number; but: Role[]; vital?: boolean };
+/** So much of what is vital may be stood on. */
+const CROWDED = 0.4;
+
 /** A piece where it is tried. */
 type Stand = {
 	piece: Piece;
+	/** What it stands on; of a corner sofa the long part, which the rest is placed by. */
 	box: Box;
+	/** A corner sofa's short part, and the way one faces when sitting there. */
+	short?: { box: Box; front: Quarter };
 	turn: Quarter;
 	/** The side of the room, and of the piece, that its back is to. */
 	side: Quarter;
@@ -187,8 +201,23 @@ type Stand = {
 	/** Points for where it stands by itself. */
 	points: number;
 	/** Floor that it needs, what may stand on it anyway, and what it is worth. */
-	needs: { box: Box; worth: number; but: Role[] }[];
+	needs: Need[];
 };
+
+const partsOf = ({ box, short }: Stand): Box[] => (short ? [box, short.box] : [box]);
+const around = ([first, ...rest]: Box[]): Box =>
+	rest.reduce(
+		(all, box) => ({
+			x1: Math.min(all.x1, box.x1),
+			y1: Math.min(all.y1, box.y1),
+			x2: Math.max(all.x2, box.x2),
+			y2: Math.max(all.y2, box.y2)
+		}),
+		first
+	);
+const covers = (stand: Stand, box: Box) => partsOf(stand).some((part) => overlap(part, box));
+const covering = (stand: Stand, box: Box) =>
+	partsOf(stand).reduce((sum, part) => sum + shared(part, box), 0);
 
 type State = { stands: Stand[]; points: number; grid: Uint8Array };
 
@@ -220,7 +249,7 @@ function byWalls(piece: Piece, space: Space, stands: Stand[]): Stand[] {
 	const others = [
 		...forbidden(space),
 		...space.fixed.map(({ box }) => box),
-		...stands.filter((one) => one.piece.role !== 'rug').map(({ box }) => box)
+		...stands.filter((one) => one.piece.role !== 'rug').flatMap(partsOf)
 	];
 	for (const side of [0, 1, 2, 3] as const) {
 		const turn = turnFor(piece, side);
@@ -272,6 +301,45 @@ function byWalls(piece: Piece, space: Space, stands: Stand[]): Stand[] {
 	return found;
 }
 
+/** A corner sofa in a box: its back to one side, and its short part by the next one. */
+function bent(piece: Piece, whole: Box, side: Quarter, arm: Arm): Pick<Stand, 'box' | 'short'> {
+	const { x, y } = middle(whole);
+	const turned = ({ x: dx, y: dy, w, d }: { x: number; y: number; w: number; d: number }) => {
+		const [cos, sin] = [[1, 0, -1, 0][side], [0, 1, 0, -1][side]];
+		return boxOn(
+			{ x: x + dx * cos - dy * sin, y: y + dx * sin + dy * cos },
+			isAcross(side) ? [d, w] : [w, d]
+		);
+	};
+	const { long, short } = cornerParts(piece, arm);
+	const front = ((side + (arm < 0 ? 1 : 3)) % 4) as Quarter;
+	return { box: turned(long), short: { box: turned(short), front } };
+}
+
+/** A corner sofa with both its backs to walls, in every corner and both ways round. */
+function inCorners(piece: Piece, space: Space): Stand[] {
+	return ([0, 1, 2, 3] as const).flatMap((side) =>
+		([-1, 1] as const).flatMap((arm) => {
+			const size = sizeAt(piece, turnFor(piece, side));
+			const by = ((side + (arm < 0 ? 3 : 1)) % 4) as Quarter;
+			const near = (one: Quarter) => side === one || by === one;
+			const [x, y] = [
+				near(3) ? APART : space.width - APART - size[0],
+				near(0) ? APART : space.depth - APART - size[1]
+			];
+			const whole = { x1: x, y1: y, x2: x + size[0], y2: y + size[1] };
+			if (!inside(whole, space)) return [];
+			const walls = [side, by].map((one) => behind(space, one, ...along(whole, one)).wall);
+			if (walls.some((wall) => wall < BACKED)) return [];
+			const { box, short } = bent(piece, whole, side, arm);
+			const points = walls[0] + walls[1] + 0.5;
+			return [
+				{ piece, box, short, turn: turnFor(piece, side), side, backed: true, points, needs: [] }
+			];
+		})
+	);
+}
+
 /** Out on the floor, away from the walls. */
 function onFloor(piece: Piece, space: Space, points: number, step = 40): Stand[] {
 	const found: Stand[] = [];
@@ -286,11 +354,16 @@ function onFloor(piece: Piece, space: Space, points: number, step = 40): Stand[]
 			for (let j = 0; j <= rows; j++) {
 				const [x1, y1] = [APART + (x * i) / columns, APART + (y * j) / rows];
 				const off = Math.hypot(i / columns - 0.5, j / rows - 0.5);
+				const whole = { x1, y1, x2: x1 + w, y2: y1 + d };
+				const side = ((turn + piece.back) % 4) as Quarter;
+				// Its short part is drawn by the nearest wall.
+				const gaps = [y1, space.width - x1 - w, space.depth - y1 - d, x1];
+				const arm = gaps[(side + 3) % 4] <= gaps[(side + 1) % 4] ? -1 : 1;
 				found.push({
 					piece,
-					box: { x1, y1, x2: x1 + w, y2: y1 + d },
+					...(piece.corner ? bent(piece, whole, side, arm) : { box: whole }),
 					turn,
-					side: ((turn + piece.back) % 4) as Quarter,
+					side,
 					backed: false,
 					points: points - 0.6 * off,
 					needs: []
@@ -336,6 +409,10 @@ function seats(table: Stand, chair: Piece): Stand[] {
 	});
 }
 
+/** A desk chair belongs at a desk, and any other at a table. */
+const isOwn = (chair: Piece, table: Piece) =>
+	(table.role === 'desk') === /kontor|skrivbord|desk|office/i.test(chair.name);
+
 /** Where a piece belongs by what stands there already, such as a nightstand by the bed. */
 function byOthers(piece: Piece, space: Space, stands: Stand[]): Stand[] {
 	const of = (...roles: Role[]) => stands.filter((one) => roles.includes(one.piece.role));
@@ -378,9 +455,8 @@ function byOthers(piece: Piece, space: Space, stands: Stand[]): Stand[] {
 			];
 		}
 		case 'chair': {
-			const isDesks = /kontor|skrivbord|desk|office/i.test(piece.name);
 			return [...of('table'), ...of('desk')].flatMap((table) => {
-				const own = (table.piece.role === 'desk') === isDesks;
+				const own = isOwn(piece, table.piece);
 				const used = (side: Quarter) =>
 					of('chair').filter((one) => one.side === side && nextTo(one.box, table.box)).length;
 				return seats(table, piece).map((seat) => ({
@@ -450,7 +526,10 @@ function triedAt(piece: Piece, space: Space, stands: Stand[]): Stand[] {
 			case 'tv':
 				return byWalls(piece, space, stands);
 			case 'sofa':
-				return [...byWalls(piece, space, stands), ...onFloor(piece, space, -3.5)];
+				return [
+					...(piece.corner ? inCorners(piece, space) : byWalls(piece, space, stands)),
+					...onFloor(piece, space, -3.5)
+				];
 			case 'table':
 				return [...onFloor(piece, space, 2), ...byWalls(piece, space, stands)];
 			case 'rug':
@@ -459,7 +538,7 @@ function triedAt(piece: Piece, space: Space, stands: Stand[]): Stand[] {
 				return [...own, ...onFloor(piece, space, 0)];
 			case 'chair': {
 				// Away from its table only when there is no room for it there.
-				const spare = own.length > 0 ? 2 : 0;
+				const spare = own.length > 0 ? AWAY : 0;
 				return [
 					...own,
 					...byWalls(piece, space, stands).map((one) => ({ ...one, points: one.points - spare })),
@@ -477,23 +556,54 @@ function triedAt(piece: Piece, space: Space, stands: Stand[]): Stand[] {
 	}));
 }
 
+/** What a layout loses for something that nobody would choose, so that all others go first. */
+const AWAY = 5;
+/** How far to the side of a TV's middle one sits, from any part of a sofa; null when it is not seen. */
+function asideOf(tv: Stand, sofa: Stand): number | null {
+	const seats = seatsOf(sofa);
+	const at = middle(tv.box);
+	const found = seats.flatMap(({ box, front }) => {
+		const from = middle(box);
+		const ahead = [from.y - at.y, at.x - from.x, at.y - from.y, from.x - at.x][front];
+		if (tv.side !== front || ahead < 0) return [];
+		const off = isAcross(front) ? Math.abs(at.y - from.y) : Math.abs(at.x - from.x);
+		return off <= SEEN_CM ? [off] : [];
+	});
+	return found.length > 0 ? Math.min(...found) : null;
+}
+const SEEN_CM = 120;
+
 /** A TV is seen from the sofa, and the armchairs belong with it. */
 function towards(stand: Stand, stands: Stand[]): number {
 	const sofa = stands.find((one) => one.piece.role === 'sofa');
 	if (!sofa) return 0;
-	const [a, b] = [middle(stand.box), middle(sofa.box)];
 	if (stand.piece.role === 'tv') {
-		if (stand.side !== opposite(sofa.side)) return 0;
-		const off = isAcross(sofa.side) ? Math.abs(a.y - b.y) : Math.abs(a.x - b.x);
-		return Math.max(0, 3 - off / 60);
+		const off = asideOf(stand, sofa);
+		return off === null ? -AWAY : 3 - off / 60;
 	}
+	const [a, b] = [middle(stand.box), middle(sofa.box)];
 	return stand.piece.role === 'armchair'
 		? -Math.max(0, Math.hypot(a.x - b.x, a.y - b.y) - 200) / 100
 		: 0;
 }
 
+/** Where one sits in a sofa, and which way: in a corner sofa, beside the other part. */
+function seatsOf({ box, short, side }: Stand): { box: Box; front: Quarter }[] {
+	const front = opposite(side);
+	if (!short) return [{ box, front }];
+	const long = isAcross(side)
+		? short.front === 2
+			? { ...box, y1: short.box.y2 }
+			: { ...box, y2: short.box.y1 }
+		: short.front === 1
+			? { ...box, x1: short.box.x2 }
+			: { ...box, x2: short.box.x1 };
+	return [{ box: long, front }, short];
+}
+
 const DOUBLE_CM = 130;
-function needsOf({ piece, box, side }: Stand): Stand['needs'] {
+function needsOf(stand: Stand): Need[] {
+	const { piece, box, short, side } = stand;
 	const front = opposite(side);
 	const [left, right] = [((side + 1) % 4) as Quarter, ((side + 3) % 4) as Quarter];
 	const need = (to: Quarter, far: number, worth: number, ...but: Role[]) => ({
@@ -511,11 +621,15 @@ function needsOf({ piece, box, side }: Stand): Stand['needs'] {
 			];
 		}
 		case 'sofa':
-			return [need(front, MEASURES.sofaFront, 2.5, 'coffee')];
+			return seatsOf(stand).map(({ box, front }) => ({
+				...need(front, MEASURES.sofaFront, short ? 1.5 : 2.5, 'coffee'),
+				box: outside(box, front, MEASURES.sofaFront),
+				vital: true
+			}));
 		case 'armchair':
 			return [need(front, MEASURES.sofaFront, 1.2, 'coffee')];
 		case 'desk':
-			return [need(front, MEASURES.deskFront, 2.5, 'chair')];
+			return [{ ...need(front, MEASURES.deskFront, 2.5, 'chair'), vital: true }];
 		case 'storage':
 			return [need(front, MEASURES.shelfFront, 2.5)];
 		case 'tv':
@@ -663,10 +777,11 @@ class Walk {
 			const from = reachedFrom(stand);
 			if (!from) continue;
 			const touched = new Set<number>();
-			for (const side of from.sides) {
-				for (const mark of this.#touched(marks, outside(stand.box, side, from.far))) {
-					touched.add(mark);
-				}
+			const floors = from.sides.map((side) => outside(stand.box, side, from.far));
+			// A corner sofa is also reached past the end of its short part.
+			if (stand.short) floors.push(outside(stand.short.box, opposite(stand.side), from.far));
+			for (const floor of floors) {
+				for (const mark of this.#touched(marks, floor)) touched.add(mark);
 			}
 			common = both(common, touched);
 		}
@@ -680,24 +795,26 @@ function lost(stand: Stand, stands: Stand[], space: Space): number {
 	const { role } = stand.piece;
 	let points = 0;
 	const room: Box = { x1: 0, y1: 0, x2: space.width, y2: space.depth };
-	for (const { box, worth, but } of stand.needs) {
+	const price = (worth: number, share: number, vital?: boolean) =>
+		worth * Math.min(1, share) + (vital && share > CROWDED ? AWAY : 0);
+	for (const { box, worth, but, vital } of stand.needs) {
 		const size = areaOf(box);
 		let covered = size - shared(box, room);
 		for (const taken of space.taken) covered += shared(box, taken);
 		for (const { box: fixed } of space.fixed) covered += shared(box, fixed);
 		for (const other of stands) {
-			if (!but.includes(other.piece.role)) covered += shared(box, other.box);
+			if (!but.includes(other.piece.role)) covered += covering(other, box);
 		}
-		points += worth * Math.min(1, covered / size);
+		points += price(worth, covered / size, vital);
 	}
 	if (role === 'rug') return points;
 	for (const other of stands) {
-		for (const { box, worth, but } of other.needs) {
-			if (!but.includes(role)) points += (worth * shared(box, stand.box)) / areaOf(box);
+		for (const { box, worth, but, vital } of other.needs) {
+			if (!but.includes(role)) points += price(worth, covering(stand, box) / areaOf(box), vital);
 		}
 	}
-	for (const front of space.fronts) points += (3 * shared(front, stand.box)) / areaOf(front);
-	for (const open of space.openings) points += (3 * shared(open, stand.box)) / areaOf(open);
+	for (const front of space.fronts) points += (3 * covering(stand, front)) / areaOf(front);
+	for (const open of space.openings) points += (3 * covering(stand, open)) / areaOf(open);
 	return points;
 }
 
@@ -733,22 +850,38 @@ function* arranged(
 	let states: State[] = [{ stands: [], points: 0, grid: start }];
 	const left: Piece[] = [];
 	const never = forbidden(space);
+	/** Whether a chair of a desk's or table's own could stand at it, before the rest is put down. */
+	const hasSeat = (table: Stand) => {
+		if (table.piece.role !== 'desk' && table.piece.role !== 'table') return true;
+		const chair = pieces.find((one) => one.role === 'chair' && isOwn(one, table.piece));
+		return (
+			!chair ||
+			seats(table, chair).some(
+				({ box }) =>
+					inside(box, space) &&
+					![...never, ...space.fixed.map(({ box }) => box)].some((other) => overlap(box, other))
+			)
+		);
+	};
 	for (const [i, piece] of pieces.entries()) {
 		const isRug = piece.role === 'rug';
 		const tried: { state: State; stand: Stand; points: number; parent: number }[] = [];
 		for (const [parent, state] of states.entries()) {
 			for (const stand of triedAt(piece, space, state.stands)) {
-				const { box } = stand;
 				if (i === 0 && first !== null && regionOf(stand, space) !== first) continue;
-				if (!inside(box, space) || never.some((other) => overlap(box, other))) continue;
-				if (!isRug && space.fixed.some((other) => overlap(box, other.box))) continue;
+				if (!inside(around(partsOf(stand)), space)) continue;
+				if (never.some((other) => covers(stand, other))) continue;
+				if (!isRug && space.fixed.some(({ box }) => covers(stand, box))) continue;
 				if (
 					state.stands.some(
-						(other) => (other.piece.role === 'rug') === isRug && overlap(box, other.box)
+						(other) =>
+							(other.piece.role === 'rug') === isRug &&
+							partsOf(other).some((part) => covers(stand, part))
 					)
 				)
 					continue;
-				const points = state.points + stand.points - lost(stand, state.stands, space);
+				const alone = hasSeat(stand) ? 0 : AWAY;
+				const points = state.points + stand.points - lost(stand, state.stands, space) - alone;
 				tried.push({ state, stand, points, parent });
 			}
 			yield;
@@ -766,7 +899,7 @@ function* arranged(
 			const stands = [...state.stands, stand];
 			if (!isRug) {
 				grid = grid.slice();
-				walk.fill(grid, stand.box);
+				for (const part of partsOf(stand)) walk.fill(grid, part);
 				checks++;
 				yield;
 				if (walk.free(grid, stands) === null) continue;
@@ -796,12 +929,34 @@ export type Merit =
 export type Suggestion = {
 	/** Where each piece stands, on the drawing. */
 	places: Record<string, Place>;
-	/** Where the piece that matters most stands: by a wall, or out on the floor. */
-	main: { name: string; side: Side | null };
+	/** Where the piece that matters most stands. */
+	main: Standing;
 	/** What tells it from another suggestion whose main piece stands by the same wall. */
-	apart?: { spot: Spot } | { name: string; side: Side | null };
-	merit: Merit;
+	apart?: { spot: Spot } | Standing;
+	/** Where the rest stands, for those who do not see the drawing. */
+	rest: Standing[];
+	/** None is said when the app cannot know. */
+	merit: Merit | null;
+	/** What is not so good about it, the worst first. */
+	flaws: Flaw[];
 };
+/**
+ * A piece by a wall, which is told by the room's window when only one wall has any, in a corner
+ * (the sides are then its two walls, up or down first), or out on the floor.
+ */
+export type Standing = {
+	name: string;
+	at:
+		| { wall: Side; by: 'window' | 'opposite' | null }
+		| { corner: ['up' | 'down', 'left' | 'right'] }
+		| null;
+};
+/** The first three are what nobody would choose, and are shown only when there is nothing else. */
+export type Flaw = {
+	kind: 'chair' | 'tv' | 'sofa_front' | 'nightstand' | 'bed_side' | 'shelf_front' | 'bed_window';
+	name: string;
+};
+const SERIOUS: Flaw['kind'][] = ['chair', 'tv', 'sofa_front'];
 /** Where along its wall a piece stands, beside where the other suggestions have it. */
 export type Spot = Side | 'middle';
 
@@ -821,12 +976,14 @@ export function* furnish(
 	space: Space,
 	toPlace: (stand: { box: Point; turn: number }) => Place
 ): Generator<void, Furnished> {
-	const pieces = chosen
-		.map(prepared)
-		.sort(
-			(a, b) =>
-				ORDER.indexOf(a.role) - ORDER.indexOf(b.role) || b.area - a.area || (a.id < b.id ? -1 : 1)
-		);
+	const known = chosen.map(prepared);
+	// Beside a sofa a TV has its wall before what can stand anywhere.
+	const hasSofa = known.some(({ role }) => role === 'sofa');
+	const turnOf = ({ role }: Piece) =>
+		role === 'tv' && hasSofa ? ORDER.indexOf('sofa') + 0.5 : ORDER.indexOf(role);
+	const pieces = known.sort(
+		(a, b) => turnOf(a) - turnOf(b) || b.area - a.area || (a.id < b.id ? -1 : 1)
+	);
 	if (pieces.length === 0) return { suggestions: [] };
 
 	const walk = new Walk(space);
@@ -897,9 +1054,57 @@ export function* furnish(
 const POOR = 5;
 const FAR_CM = 100;
 
+/** How much of the floor that a piece needs something stands on. */
+const crowding = ({ box, but }: Need, stand: Stand, stands: Stand[], space: Space) =>
+	([...space.taken, ...space.fixed.map(({ box }) => box)].reduce(
+		(sum, other) => sum + shared(box, other),
+		0
+	) +
+		stands
+			.filter((other) => other !== stand && !but.includes(other.piece.role))
+			.reduce((sum, other) => sum + covering(other, box), 0) +
+		areaOf(box) -
+		shared(box, { x1: 0, y1: 0, x2: space.width, y2: space.depth })) /
+	areaOf(box);
+
+function flawsOf({ stands }: State, space: Space): Flaw[] {
+	const of = (role: Role) => stands.filter(({ piece }) => piece.role === role);
+	const found: Flaw[] = [];
+	const add = (kind: Flaw['kind'], { piece }: Stand) => found.push({ kind, name: piece.name });
+	const tables = [...of('desk'), ...of('table')];
+	for (const chair of of('chair')) {
+		const own = tables.filter(({ piece }) => isOwn(chair.piece, piece));
+		if (own.length > 0 && !own.some(({ box }) => nextTo(chair.box, box))) add('chair', chair);
+	}
+	const [sofa] = of('sofa');
+	if (sofa) for (const tv of of('tv')) if (asideOf(tv, sofa) === null) add('tv', tv);
+	const crowded = (stand: Stand) =>
+		stand.needs.some((need) => crowding(need, stand, stands, space) > CROWDED);
+	for (const one of of('sofa')) if (crowded(one)) add('sofa_front', one);
+	const beds = of('bed');
+	for (const stand of beds.length > 0 ? of('nightstand') : []) {
+		if (!beds.some(({ box }) => nextTo(stand.box, box))) add('nightstand', stand);
+	}
+	for (const bed of beds) {
+		const free = bed.needs.slice(0, 2).filter((need) => crowding(need, bed, stands, space) < 0.3);
+		if (bed.piece.width_cm >= DOUBLE_CM && free.length < 2) add('bed_side', bed);
+	}
+	for (const shelf of of('storage')) if (crowded(shelf)) add('shelf_front', shelf);
+	for (const bed of beds) if (isByWindow(bed, space)) add('bed_window', bed);
+	return found;
+}
+
+const isByWindow = ({ side, box, backed }: Stand, space: Space) =>
+	backed && behind(space, side, ...along(box, side)).window > 0.3;
+
 /** The best arrangements that really differ. */
 function pick(states: State[], space: Space, walk: Walk): State[] {
+	const serious = states.map(
+		(state) => flawsOf(state, space).filter(({ kind }) => SERIOUS.includes(kind)).length
+	);
+	const fewest = Math.min(...serious);
 	const rated = states
+		.filter((_, i) => serious[i] === fewest)
 		.map((state) => ({
 			state,
 			points: state.points + 3 * (walk.free(state.grid, state.stands) ?? 0)
@@ -947,10 +1152,8 @@ function meritsOf({ stands, grid }: State, space: Space, walk: Walk): Set<Merit>
 		found.add('bed_sides');
 	}
 	const [sofa] = of('sofa');
-	if (sofa && of('tv').some((tv) => towards(tv, [sofa]) > 2)) found.add('sofa_tv');
-	const windowBy = ({ side, box, backed }: Stand) =>
-		backed && behind(space, side, ...along(box, side)).window > 0.3;
-	if (of('desk').some(windowBy)) found.add('desk_window');
+	if (sofa && of('tv').some((tv) => (asideOf(tv, sofa) ?? 60) < 60)) found.add('sofa_tv');
+	if (of('desk').some((desk) => isByWindow(desk, space))) found.add('desk_window');
 	const chairs = of('chair');
 	if (
 		chairs.length > 1 &&
@@ -958,11 +1161,11 @@ function meritsOf({ stands, grid }: State, space: Space, walk: Walk): Set<Merit>
 	) {
 		found.add('chairs');
 	}
-	if (walk.entries.length > 1) {
+	const standing = stands.filter(({ piece }) => piece.role !== 'rug').flatMap(partsOf);
+	if (walk.entries.length > 1 && !space.unknown) {
 		// As wide as the standard wants it, 90 cm.
 		const wide = grid.slice();
-		for (const { box, piece } of stands) {
-			if (piece.role === 'rug') continue;
+		for (const box of standing) {
 			walk.fill(wide, { x1: box.x1 - 10, y1: box.y1 - 10, x2: box.x2 + 10, y2: box.y2 + 10 });
 		}
 		if (walk.free(wide, []) !== null) found.add('wide_way');
@@ -985,18 +1188,15 @@ function meritsOf({ stands, grid }: State, space: Space, walk: Walk): Set<Merit>
 						y2: side === 2 ? space.depth : 60
 					}
 		);
-	const standing = [
-		...stands.filter(({ piece }) => piece.role !== 'rug').map(({ box }) => box),
-		...space.fixed.map(({ box }) => box)
-	];
-	if (windows.length > 0 && !windows.some((one) => standing.some((box) => isBefore(one, box)))) {
+	const all = [...standing, ...space.fixed.map(({ box }) => box)];
+	if (windows.length > 0 && !windows.some((one) => all.some((box) => isBefore(one, box)))) {
 		found.add('free_window');
 	}
 	const walled = stands.filter(({ piece }) =>
 		['bed', 'sofa', 'storage', 'desk'].includes(piece.role)
 	);
 	if (walled.length > 0 && walled.every(({ backed }) => backed)) found.add('backs');
-	found.add('reach');
+	if (!space.unknown) found.add('reach');
 	return found;
 }
 
@@ -1011,17 +1211,33 @@ const MERITS: Merit[] = [
 	'reach'
 ];
 
-const stoodBy = ({ piece, backed, side }: Stand) => ({
-	name: piece.name,
-	side: backed ? SIDES[side] : null
-});
+function stoodBy({ piece, backed, side, box, short }: Stand, space: Space): Standing {
+	const { name } = piece;
+	if (!backed) return { name, at: null };
+	if (short) {
+		const { x, y } = middle(around([box, short.box]));
+		return {
+			name,
+			at: { corner: [y < space.depth / 2 ? 'up' : 'down', x < space.width / 2 ? 'left' : 'right'] }
+		};
+	}
+	const lit = new Set(space.walls.filter(({ window }) => window).map(({ side }) => side));
+	const [only] = lit.size === 1 ? lit : [];
+	const by =
+		only === undefined
+			? null
+			: only === side && behind(space, side, ...along(box, side)).window > 0.3
+				? 'window'
+				: opposite(only) === side
+					? 'opposite'
+					: null;
+	return { name, at: { wall: SIDES[side], by } };
+}
 
 /** Suggestions with the same words for the main piece are told apart by where along the wall it is. */
-function apart(states: State[], i: number): Suggestion['apart'] {
-	const alike = states.filter(({ stands: [main] }) => {
-		const [a, b] = [stoodBy(main), stoodBy(states[i].stands[0])];
-		return a.name === b.name && a.side === b.side;
-	});
+function apart(states: State[], i: number, space: Space): Suggestion['apart'] {
+	const words = ({ stands: [main] }: State) => JSON.stringify(stoodBy(main, space));
+	const alike = states.filter((state) => words(state) === words(states[i]));
 	if (alike.length < 2) return undefined;
 	const at = alike.map(({ stands }) => middle(stands[0].box));
 	const mine = at[alike.indexOf(states[i])];
@@ -1034,7 +1250,7 @@ function apart(states: State[], i: number): Suggestion['apart'] {
 		return { spot: share < 0.34 ? low : share > 0.66 ? high : 'middle' };
 	}
 	const second = states[i].stands[1];
-	return second && stoodBy(second);
+	return second && stoodBy(second, space);
 }
 
 function described(
@@ -1052,20 +1268,23 @@ function described(
 		const others = merits.filter((_, j) => j !== i);
 		const merit =
 			own.find((one) => !others.some((other) => other.has(one))) ??
-			(i === widest && states.length > 1 ? 'most_floor' : null) ??
+			(i === widest && states.length > 1 && !space.unknown ? 'most_floor' : null) ??
 			own.find((one) => !said.has(one)) ??
-			own[0];
-		said.add(merit);
+			own[0] ??
+			null;
+		if (merit) said.add(merit);
 		return {
 			places: Object.fromEntries(
-				state.stands.map(({ piece, box, turn }) => [
-					piece.id,
-					toPlace({ box: middle(box), turn: turn * 90 })
+				state.stands.map((stand) => [
+					stand.piece.id,
+					toPlace({ box: middle(around(partsOf(stand))), turn: stand.turn * 90 })
 				])
 			),
-			main: stoodBy(state.stands[0]),
-			apart: apart(states, i),
-			merit
+			main: stoodBy(state.stands[0], space),
+			apart: apart(states, i, space),
+			rest: state.stands.slice(1).map((stand) => stoodBy(stand, space)),
+			merit,
+			flaws: flawsOf(state, space)
 		};
 	});
 }
@@ -1082,6 +1301,8 @@ export type RoomIn = {
 	units?: Flat[];
 	/** Every piece that stands on the drawing and stays there. */
 	staying: { piece: PieceIn; place: Place }[];
+	/** The room has fixtures that the app does not know the place of. */
+	unknown?: boolean;
 };
 
 const NEAR_M = 0.021;
@@ -1094,7 +1315,8 @@ export function spaceOf({
 	drawingCm,
 	ratio,
 	units = [],
-	staying
+	staying,
+	unknown = false
 }: RoomIn): Space {
 	const floor = home.floors[room];
 	const [width, depth] = [(floor.x2 - floor.x1) * 100, (floor.z2 - floor.z1) * 100];
@@ -1209,7 +1431,8 @@ export function spaceOf({
 		openings,
 		taken: [...taken, ...worktops],
 		fronts: [...fronts, ...before].filter((box) => areaOf(box) > 100),
-		fixed
+		fixed,
+		unknown
 	};
 }
 

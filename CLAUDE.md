@@ -641,6 +641,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   always the same), `furnishing.svelte.ts` beside the page and `FurnishTools.svelte`. While one is looked at,
   `placeOf()` and `put()` in `FurniturePlan.svelte` read and change the suggestion, and nothing is saved:
   a new tool that moves furniture must go through them, and remember nothing from a suggestion for the real drawing.
+  What is not so good about a layout is `flawsOf()`; the `SERIOUS` ones are shown only when there is nothing
+  else. A corner sofa is an L everywhere (`src/lib/corner-sofa.ts`; `armAt()` guesses which way it bends), names on
+  the drawing are placed by `src/lib/plan-labels.ts`, and `src/lib/kept-layout.ts` keeps the work on a
+  suggestion in sessionStorage (`dropKeptLayouts()` at sign-out).
   The feed's estimate of whether the furniture has room (issue #344) is `src/lib/furniture-estimate.ts`
   (`withoutRoom()` places the pieces, `estimateFor()` picks scale and rooms and says why there is no answer;
   pure), `src/lib/server/furniture-estimate.ts` loads it for the feed and the listing page, and

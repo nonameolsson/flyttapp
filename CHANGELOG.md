@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Välj ett rum och era möbler, så visar appen två eller tre sätt att ställa dem.
 
-Knappen Föreslå möblering finns vid planlösningen, under Passar våra möbler. Appen lämnar plats att gå, öppna dörrar och komma åt sängen. Titta på varje förslag på ritningen eller i 3D, och välj Använd när ett passar er. Inget flyttas innan dess, och ni kan ångra allt på en gång. Finns det inte plats säger appen vilken möbel som är i vägen.
+Knappen Föreslå möblering finns vid planlösningen, under Passar våra möbler. Appen lämnar plats att gå, öppna dörrar och komma åt sängen. Titta på varje förslag, med vad som är bra och mindre bra, på ritningen eller i 3D. Inget flyttas förrän ni väljer Använd, och ni kan ångra allt på en gång. Finns det inte plats säger appen vilken möbel som är i vägen.
 
 Spec: 7.21. Page: /.
 

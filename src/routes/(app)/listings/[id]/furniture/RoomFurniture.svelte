@@ -91,8 +91,13 @@
 		if (!paints || !canvas || !fit || !shape || !ground || !side || lost || !width || !height)
 			return;
 		furniture.clear();
-		for (const { piece, x, z, turn } of standing) {
-			const group = pieceGroup(piece, piece.id === chosen ? paints.chosen : paints.piece);
+		for (const { piece, x, z, turn, arm } of standing) {
+			const group = pieceGroup(
+				piece,
+				piece.id === chosen ? paints.chosen : paints.piece,
+				undefined,
+				arm
+			);
 			group.position.set(x, 0, z);
 			group.rotation.y = turn;
 			furniture.add(group);

@@ -156,7 +156,7 @@ describe('furnish', () => {
 	});
 
 	it('puts the bed by more than one wall when the room allows it', () => {
-		const sides = suggested(BEDROOM, 1).map(({ main }) => main.side);
+		const sides = suggested(BEDROOM, 1).map(({ main }) => JSON.stringify(main.at));
 		expect(new Set(sides).size).toBeGreaterThan(1);
 	});
 
@@ -199,9 +199,9 @@ describe('furnish', () => {
 	});
 
 	it('names the piece that is in the way', () => {
-		const corner = { id: 'corner', name: 'Hörnsoffa', width_cm: 320, depth_cm: 260 };
+		const corner = { id: 'corner', name: 'Bäddsoffa', width_cm: 320, depth_cm: 260 };
 		expect(run([...BEDROOM, corner], 1)).toEqual({
-			blocked: [{ id: 'corner', name: 'Hörnsoffa' }]
+			blocked: [{ id: 'corner', name: 'Bäddsoffa' }]
 		});
 	});
 
@@ -216,6 +216,71 @@ describe('furnish', () => {
 		expect(run(pieces(['Säng', 90, 200]), 1, [{ piece: shelf, place }])).toEqual({
 			blocked: [{ id: 'stays', name: 'Bokhylla' }]
 		});
+	});
+
+	it('puts a corner sofa in a corner, with its table and TV where it is open', () => {
+		const chosen = pieces(['Hörnsoffa', 280, 210], ['Soffbord', 90, 60], ['Tv-bänk', 160, 40]);
+		const all = suggested(chosen);
+		for (const { places, main, flaws } of all) {
+			const { x1, x2, y1, y2 } = boxOf(chosen[0], places.p0);
+			expect(Math.min(x1 - 100, 560 - x2)).toBeLessThan(1);
+			expect(Math.min(y1 - 100, 480 - y2)).toBeLessThan(1);
+			expect(main.at).toHaveProperty('corner');
+			// The table stands in the bend, which a block would not let it.
+			expect(overlap(boxOf(chosen[0], places.p0), boxOf(chosen[1], places.p1))).toBe(true);
+			expect(flaws.map(({ kind }) => kind)).not.toContain('tv');
+		}
+	});
+
+	it('turns the sofa to the TV, and says so when no layout does', () => {
+		for (const { flaws } of suggested(LIVING)) {
+			expect(flaws.map(({ kind }) => kind)).not.toContain('tv');
+			expect(flaws.map(({ kind }) => kind)).not.toContain('sofa_front');
+		}
+		// The bed that stays leaves no wall for the TV in front of the sofa.
+		const bed = { id: 'stays', name: 'Dubbelsäng', width_cm: 200, depth_cm: 200 };
+		const found = run(pieces(['Soffa', 220, 95], ['Tv-bänk', 160, 40]), 1, [
+			{ piece: bed, place: { x: 0.36, y: 0.75, turn: 180 } }
+		]);
+		if ('suggestions' in found) {
+			for (const { flaws } of found.suggestions) expect(flaws.length).toBeGreaterThan(0);
+		}
+	});
+
+	it('leaves the desk chair at its desk', () => {
+		const chosen = [...LIVING, ...pieces(['Skrivbord', 120, 60], ['Kontorsstol', 60, 60])].map(
+			(piece, i) => ({ ...piece, id: `p${i}` })
+		);
+		for (const { places, flaws } of suggested(chosen)) {
+			const [desk, chair] = [boxOf(chosen[6], places.p6), boxOf(chosen[7], places.p7)];
+			const near = { x1: desk.x1 - 2, x2: desk.x2 + 2, y1: desk.y1 - 2, y2: desk.y2 + 2 };
+			expect(overlap(chair, near)).toBe(true);
+			expect(flaws.map(({ kind }) => kind)).not.toContain('chair');
+		}
+	});
+
+	it('names a nightstand that is not by the bed', () => {
+		for (const { places, flaws } of suggested(BEDROOM, 1)) {
+			const bed = boxOf(BEDROOM[0], places.p0);
+			const near = { x1: bed.x1 - 2, x2: bed.x2 + 2, y1: bed.y1 - 2, y2: bed.y2 + 2 };
+			const away = BEDROOM.slice(1, 3).filter(
+				(piece) => !overlap(boxOf(piece, places[piece.id]), near)
+			);
+			expect(flaws.filter(({ kind }) => kind === 'nightstand').map(({ name }) => name)).toEqual(
+				away.map(({ name }) => name)
+			);
+		}
+	});
+
+	it('says nothing of free floor where it does not know the fixtures', () => {
+		const input = { home, rooms: ROOMS, room: 0, drawingCm: CM, ratio: RATIO, staying: [] };
+		const steps = furnish(LIVING, spaceOf({ ...input, unknown: true }), onPlan(input));
+		let step = steps.next();
+		while (!step.done) step = steps.next();
+		if (!('suggestions' in step.value)) throw new Error('blocked');
+		for (const { merit } of step.value.suggestions) {
+			expect(['wide_way', 'most_floor', 'reach']).not.toContain(merit);
+		}
 	});
 
 	it('gives nothing for no pieces', () => {
@@ -280,7 +345,8 @@ describe('names', () => {
 		expect(new Set(all.map(words)).size).toBe(all.length);
 		// Only what the wall does not tell apart gets more words.
 		for (const one of all) {
-			const alike = all.filter(({ main }) => main.side === one.main.side).length > 1;
+			const alike =
+				all.filter(({ main }) => JSON.stringify(main) === JSON.stringify(one.main)).length > 1;
 			expect(one.apart !== undefined).toBe(alike);
 		}
 	});

@@ -21,5 +21,12 @@ Follows [the home in 3D](2026-12-30-home-in-3d.md) and
 - 🟡 Default: a piece that is in the way is named, and can be left out in one
   tap. The search is limited by a number of tries, not by time, so that a slow
   phone gets the same answer. "In the way" is therefore no proof.
+- Layouts that nobody would choose (a desk chair away from its desk, a TV that is
+  not opposite the sofa, no room in front of the sofa) are shown only when there
+  is nothing else, and what is not so good about a suggestion is said beside it.
+- 🟡 Default: a sofa at least 140 cm deep, or called a corner sofa and that deep,
+  is an L. Its short part is at the end nearest a wall, since a member gives only
+  its width and depth; the page says so.
+- Work on a suggestion is kept in the browser tab only, never on the server.
 - It does not use the feed's estimate (#344), which only asks whether pieces
   have room and keeps no floor to walk on.

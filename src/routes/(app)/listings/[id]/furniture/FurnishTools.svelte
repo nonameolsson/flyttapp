@@ -2,7 +2,13 @@
 	import { tick } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { MAX_PIECES, type Merit, type Side, type Suggestion } from '#lib/furnish-room.ts';
+	import {
+		MAX_PIECES,
+		type Flaw,
+		type Merit,
+		type Standing,
+		type Suggestion
+	} from '#lib/furnish-room.ts';
 	import type { Furnishing } from './furnishing.svelte.ts';
 
 	/** Beside the drawing: choose a room and its furniture, and look at ways to place it (spec 7.21). */
@@ -43,8 +49,28 @@
 		left: m.furnish_spot_left,
 		middle: m.furnish_spot_middle
 	};
-	const standsBy = ({ name, side }: { name: string; side: Side | null }) =>
-		side ? sides[side]({ name }) : m.furnish_by_floor({ name });
+	const corners = {
+		up: { left: m.furnish_corner_up_left, right: m.furnish_corner_up_right },
+		down: { left: m.furnish_corner_down_left, right: m.furnish_corner_down_right }
+	};
+	const windows = { window: m.furnish_by_window, opposite: m.furnish_by_opposite };
+	function standsBy({ name, at }: Standing) {
+		if (!at) return m.furnish_by_floor({ name });
+		if ('corner' in at) return corners[at.corner[0]][at.corner[1]]({ name });
+		return at.by ? windows[at.by]({ name }) : sides[at.wall]({ name });
+	}
+	const flaws: Record<Flaw['kind'], (inputs: { name: string }) => string> = {
+		chair: m.furnish_flaw_chair,
+		tv: m.furnish_flaw_tv,
+		sofa_front: m.furnish_flaw_sofa_front,
+		nightstand: m.furnish_flaw_nightstand,
+		bed_side: m.furnish_flaw_bed_side,
+		shelf_front: m.furnish_flaw_shelf_front,
+		bed_window: m.furnish_flaw_bed_window
+	};
+	/** More than two is a list to read, not something to choose by. */
+	const flawsOf = (suggestion: Suggestion) =>
+		listed(suggestion.flaws.slice(0, 2).map(({ kind, name }) => flaws[kind]({ name })));
 	const nameOf = ({ main, apart }: Suggestion) =>
 		apart
 			? `${standsBy(main)}, ${'spot' in apart ? spots[apart.spot]() : standsBy(apart)}`
@@ -55,13 +81,14 @@
 	let answer = $state<HTMLElement>();
 
 	const roomName = $derived(furnishing.rooms.find(({ i }) => i === furnishing.room)?.name ?? '');
-	const LISTED = 3;
-	const names = $derived.by(() => {
-		const all = furnishing.blocked.map(({ name }) => name);
-		const shown = all.length > LISTED + 1 ? all.slice(0, LISTED) : all;
-		if (shown.length < all.length) shown.push(m.furnish_more({ count: all.length - shown.length }));
-		return listed(shown);
-	});
+	const names = $derived(listed(furnishing.blocked.map(({ name }) => name)));
+	const { staying } = $derived(furnishing);
+	/** What stays is what is in the way, and has just been named. */
+	const isSaid = $derived(
+		staying.length === furnishing.blocked.length &&
+			staying.every(({ id }) => furnishing.blocked.some((one) => one.id === id))
+	);
+	const canMoveAll = $derived(furnishing.picked.length + staying.length <= MAX_PIECES);
 
 	let list = $state<HTMLElement>();
 	/** Takes the keyboard's place when what had it is gone: the suggestion that is looked at. */
@@ -70,20 +97,31 @@
 		(shown ?? answer ?? title)?.focus({ preventScroll: true });
 	}
 
-	/** The button that was pressed is gone, so the keyboard's place goes to what came instead. */
-	async function land(node: () => HTMLElement | undefined) {
-		await tick();
-		node()?.focus({ preventScroll: true });
-	}
+	/** A search from an answer: the choices must not flash by before the next one. */
+	let again = $state(false);
+	const answering = $derived(
+		furnishing.slow || furnishing.failed || !!furnishing.found || (furnishing.busy && again)
+	);
+	/** The button that was pressed goes away, so the keyboard's place goes to what comes instead. */
+	let landing = false;
+	$effect(() => {
+		if (!answering || !landing) return;
+		landing = false;
+		answer?.focus({ preventScroll: true });
+	});
 	async function search(start: () => Promise<void> | void) {
-		const searching = start();
-		void land(() => answer ?? title);
-		await searching;
+		again = answering;
+		landing = true;
+		await start();
 		if (furnishing.suggestions.length > 0) onshow();
+		await tick();
+		// The list that was scrolled is gone, and its answer may be above what is seen.
+		answer?.scrollIntoView({ block: 'nearest' });
 	}
-	function change() {
-		furnishing.back();
-		void land(() => title);
+	async function change() {
+		furnishing.leave('back');
+		await tick();
+		title?.focus({ preventScroll: true });
 	}
 </script>
 
@@ -100,6 +138,8 @@
 				<span class="muted small">{piece.width_cm} × {piece.depth_cm} cm</span>
 				{#if furnishing.aside.includes(piece.id)}
 					<span class="muted small">· {m.furnish_aside()}</span>
+				{:else if here && !furnishing.picked.includes(piece.id)}
+					<span class="muted small">· {m.furnish_stays_here()}</span>
 				{:else if !here}
 					<span class="muted small">
 						· {where
@@ -114,11 +154,26 @@
 	</li>
 {/snippet}
 
+{#snippet stay()}
+	{#if staying.length > 0}
+		<p>
+			{#if !isSaid}{m.furnish_stay_put({ names: listed(staying.map(({ name }) => name)) })}{/if}
+			{#if canMoveAll}
+				<button type="button" class="link tap" onclick={() => search(() => furnishing.withAll())}>
+					{staying.length === 1 ? m.furnish_move_one_too() : m.furnish_move_too()}
+				</button>
+			{/if}
+		</p>
+	{/if}
+{/snippet}
+
 <div class="furnish">
-	{#if furnishing.busy || furnishing.found}
+	{#if answering}
 		<div class="answer" tabindex="-1" role="status" bind:this={answer}>
 			{#if furnishing.busy}
 				<p>{m.furnish_busy({ room: roomName })}</p>
+			{:else if furnishing.failed}
+				<p>{m.furnish_failed()}</p>
 			{:else if furnishing.suggestions.length > 0}
 				<p>
 					<strong>
@@ -128,6 +183,8 @@
 					</strong>
 					{m.furnish_nothing_moved()}
 				</p>
+			{:else if furnishing.isAllBlocked}
+				<p><strong>{m.furnish_blocked_one({ room: roomName, name: names })}</strong></p>
 			{:else}
 				<p><strong>{m.furnish_blocked({ room: roomName })}</strong></p>
 				<p>{m.furnish_blocked_by({ names })}</p>
@@ -137,13 +194,20 @@
 			{#if furnishing.leaving.length > 0}
 				<p>{m.furnish_leaves({ names: listed(furnishing.leaving.map(({ name }) => name)) })}</p>
 			{/if}
+			{@render stay()}
+			{#if furnishing.unknown}<p>{m.furnish_unknown()}</p>{/if}
+			{#if furnishing.hasCornerSofa}<p>{m.furnish_corner_note()}</p>{/if}
 			<ol bind:this={list}>
 				{#each furnishing.suggestions as suggestion, i (i)}
+					{@const isChanged = furnishing.isChanged(i)}
 					<li>
 						<button
 							type="button"
 							class="secondary suggestion"
 							aria-pressed={furnishing.shown === i}
+							aria-describedby={isChanged || suggestion.rest.length === 0
+								? undefined
+								: `furnish-rest-${i}`}
 							onclick={() => {
 								furnishing.show(i);
 								onshow();
@@ -172,14 +236,11 @@
 											height={box.y2 - box.y1}
 										/>
 									{/each}
-									{#each furnishing.sketches[i] ?? [] as { id, x, y, w, d, turn } (id)}
-										<rect
+									{#each furnishing.sketches[i] ?? [] as { id, x, y, w, d, turn, path } (id)}
+										<path
 											class="piece"
-											x={-w / 2}
-											y={-d / 2}
-											width={w}
-											height={d}
-											transform="translate({x} {y}) rotate({turn})"
+											d={path ?? `M0 0H${w}V${d}H0Z`}
+											transform="translate({x} {y}) rotate({turn}) translate({-w / 2} {-d / 2})"
 										/>
 									{/each}
 									<rect class="wall" {width} height={depth} />
@@ -209,29 +270,58 @@
 							{/if}
 							<span class="words">
 								<strong>{i + 1}. {nameOf(suggestion)}</strong>
-								<span class="merit">
-									{furnishing.isChanged(i) ? m.furnish_changed() : merits[suggestion.merit]()}
-								</span>
+								{#if isChanged}
+									<span class="merit">{m.furnish_changed()}</span>
+								{:else}
+									{#if suggestion.merit}
+										<span class="merit">{merits[suggestion.merit]()}</span>
+									{/if}
+									{#if suggestion.flaws.length > 0}
+										<span class="merit">{m.furnish_but({ flaws: flawsOf(suggestion) })}</span>
+									{/if}
+								{/if}
 							</span>
 						</button>
+						{#if !isChanged}
+							<p class="visually-hidden" id="furnish-rest-{i}">
+								{m.furnish_rest({ n: i + 1, places: suggestion.rest.map(standsBy).join('; ') })}
+							</p>
+						{/if}
 					</li>
 				{/each}
 			</ol>
-			<div class="buttons">
+			<div class="bar">
 				<button type="button" onclick={onuse}>
 					{m.furnish_use({ n: (furnishing.shown ?? 0) + 1 })}
 				</button>
+			</div>
+			<div class="buttons">
+				{#if furnishing.shown !== null && furnishing.isChanged(furnishing.shown)}
+					<button
+						type="button"
+						class="secondary"
+						onclick={() => {
+							if (furnishing.shown !== null) furnishing.reset(furnishing.shown);
+							focus();
+						}}
+					>
+						{m.furnish_reset({ n: furnishing.shown + 1 })}
+					</button>
+				{/if}
 				<button type="button" class="secondary" onclick={change}>{m.furnish_change()}</button>
 				<button type="button" class="secondary" onclick={onclose}>{m.fit_cancel()}</button>
 			</div>
-			<p class="muted small">
-				{m.furnish_adjust()}
-				{m.furnish_note()}
-				{#if furnishing.unknown}{m.furnish_unknown()}{/if}
-			</p>
+			<p class="muted small">{m.furnish_adjust()} {m.furnish_note()}</p>
 		{:else}
-			<div class="buttons">
-				{#if !furnishing.busy}
+			{#if furnishing.blocked.length > 0}{@render stay()}{/if}
+			{#if furnishing.failed}
+				<div class="bar">
+					<button type="button" onclick={() => search(() => furnishing.search())}>
+						{m.error_retry()}
+					</button>
+				</div>
+			{:else if furnishing.blocked.length > 0 && !furnishing.isAllBlocked}
+				<div class="bar">
 					<button
 						type="button"
 						onclick={() => search(() => furnishing.without(furnishing.blocked.map(({ id }) => id)))}
@@ -240,6 +330,10 @@
 							? m.furnish_without({ name: furnishing.blocked[0].name })
 							: m.furnish_without_them()}
 					</button>
+				</div>
+			{/if}
+			<div class="buttons">
+				{#if !furnishing.busy}
 					<button type="button" class="secondary" onclick={change}>{m.furnish_change()}</button>
 				{/if}
 				<button type="button" class="secondary" onclick={onclose}>{m.fit_cancel()}</button>
@@ -258,6 +352,7 @@
 				{/each}
 			</select>
 		</label>
+		{#if furnishing.unknown}<p class="small">{m.furnish_unknown()}</p>{/if}
 		<fieldset>
 			<legend>{m.furnish_pieces()}</legend>
 			{#if furnishing.choices.here.length > 0}
@@ -268,7 +363,7 @@
 				</ul>
 				<p class="muted small">{m.furnish_stays()}</p>
 			{:else}
-				<p class="muted">{m.furnish_none_here({ room: roomName })}</p>
+				<p class="muted">{m.furnish_none_here()}</p>
 			{/if}
 			{#if furnishing.choices.others.length > 0}
 				{#key furnishing.room}
@@ -283,14 +378,14 @@
 				{/key}
 			{/if}
 		</fieldset>
-		<p class="small" role="status">
-			{#if furnishing.tooMany}
-				{m.furnish_too_many({ max: MAX_PIECES })}
-			{:else if furnishing.picked.length === 0}
-				{m.furnish_pick_some()}
-			{/if}
-		</p>
-		<div class="buttons">
+		<div class="bar">
+			<p class="small" role="status">
+				{#if furnishing.tooMany}
+					{m.furnish_too_many({ max: MAX_PIECES })}
+				{:else if furnishing.picked.length === 0}
+					{m.furnish_pick_some()}
+				{/if}
+			</p>
 			<button
 				type="button"
 				disabled={furnishing.picked.length === 0 || furnishing.tooMany}
@@ -298,6 +393,8 @@
 			>
 				{m.furnish_search()}
 			</button>
+		</div>
+		<div class="buttons">
 			<button type="button" class="secondary" onclick={onclose}>{m.fit_cancel()}</button>
 		</div>
 	{/if}
@@ -373,6 +470,26 @@
 		display: none;
 	}
 
+	/* What one came for is always in reach, over what goes by under it. */
+	.bar {
+		position: sticky;
+		z-index: 1;
+		/* Large text on a low screen leaves no room for it, and it then scrolls with the rest. */
+		bottom: min(var(--dock), (100svh - 20rem) * 99);
+		display: grid;
+		justify-items: start;
+		gap: 0.35rem;
+		/* Wider than the suggestions, whose frames go by under it. */
+		margin-inline: -0.3rem;
+		padding: 0.5rem 0.3rem;
+		background: var(--color-surface);
+		box-shadow: 0 0.6rem 0 var(--color-surface);
+	}
+
+	:global(:root:has(.furnish .bar)) {
+		scroll-padding-bottom: calc(var(--dock) + 5rem);
+	}
+
 	.buttons {
 		display: flex;
 		flex-wrap: wrap;
@@ -423,7 +540,8 @@
 		background: var(--color-drawing);
 	}
 
-	rect {
+	rect,
+	path {
 		fill: none;
 		stroke: none;
 	}

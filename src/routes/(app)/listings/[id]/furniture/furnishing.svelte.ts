@@ -1,3 +1,4 @@
+import { armAt, cornerPath, isCornerSofa } from '#lib/corner-sofa.ts';
 import {
 	furnish,
 	inTurns,
@@ -8,6 +9,7 @@ import {
 	type Space
 } from '#lib/furnish-room.ts';
 import { roomAt, type Furniture, type Place, type Room } from '#lib/furniture.ts';
+import type { KeptLayout } from '#lib/kept-layout.ts';
 import type { Kitchen } from '#lib/plan-materials.ts';
 import { isOutside, isWetRoom, kitchenUnits, shapeOf, type HomeModel } from '#lib/plan-model.ts';
 
@@ -26,7 +28,22 @@ type From = {
 
 type Places = Record<string, Place | null>;
 /** A suggestion as it is drawn small: the pieces in cm from the room's corner. */
-export type Sketch = { id: string; x: number; y: number; w: number; d: number; turn: number }[];
+export type Sketch = {
+	id: string;
+	x: number;
+	y: number;
+	w: number;
+	d: number;
+	turn: number;
+	/** The outline of a corner sofa, from its upper left corner. */
+	path: string | null;
+}[];
+/** Everything about the suggestions, to put back after they were closed. */
+type Closed = Pick<Furnishing, 'room' | 'picked' | 'aside' | 'found' | 'space' | 'shown'> & {
+	all: Places[];
+};
+/** The page says that it is working only when it takes longer than this, so nothing flashes by. */
+const SLOW_MS = 300;
 
 /**
  * Suggestions for a room on the furniture page (spec 7.21): which room and pieces, what was
@@ -41,6 +58,10 @@ export class Furnishing {
 	/** Pieces that stood in the way: they are taken off the drawing if a suggestion is used. */
 	aside = $state<string[]>([]);
 	busy = $state(false);
+	/** It has taken long enough to say so. */
+	slow = $state(false);
+	/** Something went wrong while looking. */
+	failed = $state(false);
 	found = $state.raw<Furnished | null>(null);
 	space = $state.raw<Space | null>(null);
 	/** Every suggestion with what a member has moved in it, so that one can look at another and back. */
@@ -50,6 +71,10 @@ export class Furnishing {
 	readonly places = $derived(this.shown === null ? null : this.#all[this.shown]);
 	/** Where everything stood before a suggestion was used, and where that put it. */
 	before = $state.raw<Record<string, { stood: Place | null; put: Place | null }> | null>(null);
+	/** The ticks of the rooms that were looked at, while the tool is open. */
+	#ticks: Record<number, string[]> = {};
+	/** What was looked at when the suggestions were closed, if a member had changed any. */
+	closed = $state.raw<Closed | null>(null);
 	/** Counts the searches, so that one that is no longer wanted stops. */
 	#run = 0;
 
@@ -95,6 +120,15 @@ export class Furnishing {
 		if (!model || !cm || !shape) return [];
 		return kitchenUnits(units, model, cm, shape).filter(({ room }) => room === this.room);
 	});
+	/** What stays in the room though it could have been moved. */
+	readonly staying = $derived(
+		this.choices.here
+			.map(({ piece }) => piece)
+			.filter(({ id }) => !this.picked.includes(id) && !this.aside.includes(id))
+	);
+	readonly hasCornerSofa = $derived.by(() =>
+		this.#from.furniture().some((piece) => this.picked.includes(piece.id) && isCornerSofa(piece))
+	);
 	readonly sketches = $derived.by((): Sketch[] => {
 		const { home, drawingCm, ratio, furniture } = this.#from;
 		const [floor, cm, shape] = [home()?.floors[this.room], drawingCm(), ratio()];
@@ -103,14 +137,17 @@ export class Furnishing {
 			furniture()
 				// Rugs first, so that they lie under the rest.
 				.toSorted((a, b) => Number(isRug(b)) - Number(isRug(a)))
-				.flatMap(({ id, width_cm: w, depth_cm: d }) => {
+				.flatMap((piece) => {
+					const { id, width_cm: w, depth_cm: d } = piece;
 					const place = places[id];
 					if (!place) return [];
 					const x = place.x * cm - floor.x1 * 100;
 					const y = (place.y * cm) / shape - floor.z1 * 100;
 					// A member may have moved it, also out of the room.
 					const isHere = id in this.suggestions[i].places || this.#isIn(x, y);
-					return isHere ? [{ id, x, y, w, d, turn: place.turn }] : [];
+					const arm = armAt(piece, place, this.#from.rooms()[this.room], cm, shape);
+					const path = isCornerSofa(piece) ? cornerPath(piece, arm) : null;
+					return isHere ? [{ id, x, y, w, d, turn: place.turn, path }] : [];
 				})
 		);
 	});
@@ -139,8 +176,9 @@ export class Furnishing {
 		const wanted = this.rooms.find(({ i }) => i === room) ?? most;
 		if (!wanted) return;
 		this.open = true;
-		this.before = null;
-		this.choose(wanted.i);
+		this.closed = null;
+		this.#ticks = {};
+		this.#go(wanted.i);
 	}
 
 	#area(i: number) {
@@ -152,9 +190,13 @@ export class Furnishing {
 	}
 
 	choose(room: number) {
+		this.#ticks[this.room] = this.picked;
+		this.#go(room);
+	}
+	#go(room: number) {
 		this.room = room;
 		this.aside = [];
-		this.picked = this.choices.here.map(({ piece }) => piece.id);
+		this.picked = this.#ticks[room] ?? this.choices.here.map(({ piece }) => piece.id);
 		this.back();
 	}
 
@@ -166,7 +208,7 @@ export class Furnishing {
 	/** Back to choosing room and pieces; the drawing shows what the household has. */
 	back() {
 		this.#run += 1;
-		this.busy = false;
+		this.busy = this.slow = this.failed = false;
 		this.found = null;
 		this.shown = null;
 		this.#all = [];
@@ -177,13 +219,78 @@ export class Furnishing {
 		this.open = false;
 	}
 
+	/** As `back` and `close`, but what a member has changed can be had again. */
+	leave(how: 'back' | 'close') {
+		const { room, picked, aside, found, space, shown } = this;
+		const isWorked = this.suggestions.some((_, i) => this.isChanged(i));
+		const closed = { room, picked, aside, found, space, shown, all: this.#all };
+		this[how]();
+		this.closed = isWorked ? closed : null;
+	}
+	reopen() {
+		if (!this.closed) return;
+		const { all, ...rest } = this.closed;
+		this.back();
+		Object.assign(this, rest);
+		this.#all = all;
+		this.open = true;
+		this.closed = null;
+	}
+
+	/** What a reload would lose; null when the tool is not used. */
+	kept(rooms: string): KeptLayout | null {
+		if (!this.open) return null;
+		return {
+			rooms,
+			room: this.room,
+			ticks: { ...this.#ticks, [this.room]: this.picked },
+			aside: this.aside,
+			all: this.shown === null ? null : this.#all,
+			shown: this.shown
+		};
+	}
+	/** Opens the tool as it was, and works out the same suggestions again. */
+	async resume({ room, ticks, aside, all, shown }: KeptLayout) {
+		if (!this.rooms.some(({ i }) => i === room)) return;
+		const isKnown = (id: string) => this.#from.furniture().some((piece) => piece.id === id);
+		this.open = true;
+		this.#ticks = Object.fromEntries(
+			Object.entries(ticks).map(([at, ids]) => [at, ids.filter(isKnown)])
+		);
+		this.#go(room);
+		this.aside = aside.filter(isKnown);
+		if (!all || shown === null) return;
+		await this.search();
+		const isSame =
+			this.suggestions.length === all.length &&
+			all.every((places) => Object.keys(places).every(isKnown));
+		// Furniture was changed since, so these are other suggestions.
+		if (!isSame || shown >= all.length) return;
+		this.#all = all;
+		this.show(shown);
+	}
+
+	/** A suggestion as it was before a member changed it. */
+	reset(i: number) {
+		this.#all[i] = { ...this.suggestions[i].places, ...this.#away() };
+	}
+	#away = () => Object.fromEntries(this.aside.map((id) => [id, null]));
+
 	async search() {
 		const { home, rooms, drawingCm, ratio, furniture, placed } = this.#from;
 		const [model, cm, shape] = [home(), drawingCm(), ratio()];
-		if (!model || !cm || !shape || this.picked.length === 0 || this.tooMany) return;
+		if (this.picked.length === 0 || this.tooMany) return;
 		this.back();
+		this.closed = null;
+		if (!model || !cm || !shape) {
+			this.failed = true;
+			return;
+		}
 		this.busy = true;
 		const run = this.#run;
+		const timer = setTimeout(() => {
+			if (this.#run === run) this.slow = true;
+		}, SLOW_MS);
 		const input = {
 			home: model,
 			rooms: rooms(),
@@ -191,21 +298,29 @@ export class Furnishing {
 			drawingCm: cm,
 			ratio: shape,
 			units: this.#units,
+			unknown: this.unknown,
 			staying: placed().filter(
 				({ piece: { id } }) => !this.picked.includes(id) && !this.aside.includes(id)
 			)
 		};
 		const pieces = furniture().filter(({ id }) => this.picked.includes(id));
-		this.space = spaceOf(input);
-		const found = await inTurns(
-			furnish(pieces, this.space, onPlan(input)),
-			() => this.#run !== run
-		);
-		if (!found) return;
-		this.busy = false;
-		this.found = found;
-		const away = Object.fromEntries(this.aside.map((id) => [id, null]));
-		this.#all = this.suggestions.map(({ places }) => ({ ...places, ...away }));
+		try {
+			this.space = spaceOf(input);
+			const found = await inTurns(
+				furnish(pieces, this.space, onPlan(input)),
+				() => this.#run !== run
+			);
+			if (!found) return;
+			this.found = found;
+		} catch (error) {
+			console.error('Suggesting layouts failed', error);
+			if (this.#run === run) this.failed = true;
+			return;
+		} finally {
+			clearTimeout(timer);
+			if (this.#run === run) this.busy = this.slow = false;
+		}
+		this.#all = this.suggestions.map(({ places }) => ({ ...places, ...this.#away() }));
 		if (this.suggestions.length > 0) this.show(0);
 	}
 
@@ -219,6 +334,17 @@ export class Furnishing {
 		this.#all[this.shown][id] = place;
 		return true;
 	}
+
+	/** Also what was to stay where it stands. */
+	withAll() {
+		this.picked = [...this.picked, ...this.staying.map(({ id }) => id)];
+		return this.search();
+	}
+
+	/** Nothing would be left to place without what is in the way. */
+	readonly isAllBlocked = $derived(
+		this.picked.every((id) => this.blocked.some((one) => one.id === id))
+	);
 
 	/** Without what is in the way: it is left where it is not, or taken off the drawing. */
 	without(ids: string[]) {
