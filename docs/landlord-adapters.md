@@ -92,6 +92,8 @@ adapter's `name` everywhere below.
   `FetchedSourceName`.
 - **`src/lib/listings/labels.ts`** and **`src/lib/listings/feed.ts`**
   (`SOURCES`): add the id.
+- **`src/lib/visitor.ts`** (`LANDLORD_PLACES`): add where it lets homes, for
+  its sign on the public page.
 - **`messages/sv.json`** and **`messages/en.json`**: add
   `source_<id>` with the landlord's short name, next to
   `source_mkb_fastighets_ab`.
