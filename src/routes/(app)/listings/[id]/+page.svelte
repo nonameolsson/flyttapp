@@ -498,6 +498,16 @@
 		return drawings.length > 1 ? m.floor_plan_title_n({ n: i + 1 }) : m.floor_plan_title();
 	}
 
+	/** What the paper tag on the first photo says after the number, also in the photo's name. */
+	let photosWord = $derived(
+		[
+			listing.images.length === 1 ? m.listing_photos_one() : m.listing_photos_many(),
+			listing.floorPlans.length > 0 && m.floor_plan_and()
+		]
+			.filter(Boolean)
+			.join(' ')
+	);
+
 	/** How many drawings there are, or what they say about the furniture: the row's answer. */
 	let planAnswer = $derived(
 		data.furnitureRoom && 'left' in data.furnitureRoom
@@ -1603,6 +1613,8 @@
 		}
 	}
 	let nowCard = $state<HTMLElement>();
+	/** Beside the rows on a wide screen: taller than the window, it follows the page to its end. */
+	let sideHeight = $state(0);
 	/** "We've seen it": the viewing's row comes, with the rating in it. */
 	async function sawIt() {
 		seenIt = true;
@@ -1758,10 +1770,19 @@
 	async function answerWith(picked: ListingStatusName) {
 		selectedStatus = picked;
 		await tick();
-		if (!confirming) return statusSave.save();
+		if (!confirming) return saveAnswer();
 		confirmBox?.scrollIntoView({ block: 'center' });
 		confirmBox?.querySelector('button')?.focus({ preventScroll: true });
 	}
+	/** The button goes with the question it answered: the keyboard goes on to what came instead. */
+	async function saveAnswer() {
+		statusSave.save();
+		for (let frame = 0; document.activeElement !== document.body && frame < 10; frame++)
+			await new Promise(requestAnimationFrame);
+		if (document.activeElement !== document.body) return;
+		(nowCard?.querySelector('h2') ?? moving)?.focus();
+	}
+	let moving = $state<HTMLElement>();
 	let confirmBox = $state<HTMLElement>();
 
 	function memberName(id: string | null): string {
@@ -2150,7 +2171,9 @@
 					class={['photo', { drawing }]}
 					aria-label={drawing
 						? openDrawingLabel(i - listing.images.length)
-						: m.listing_photo_open({ n: i + 1, total: listing.images.length })}
+						: i === 0
+							? `${listing.images.length} ${photosWord}. ${m.listing_photo_open({ n: 1, total: listing.images.length })}`
+							: m.listing_photo_open({ n: i + 1, total: listing.images.length })}
 					onclick={() => openPhotos(i)}
 					onfocus={wholePhoto}
 				>
@@ -2173,10 +2196,7 @@
 						<!-- A paper tag: how many photos, that there is a floor plan, and that they open. -->
 						<span class="photo-count" aria-hidden="true">
 							<span class="photo-count-n">{listing.images.length}</span>
-							<span>
-								{listing.images.length === 1 ? m.listing_photos_one() : m.listing_photos_many()}
-								{#if listing.floorPlans.length > 0}{m.floor_plan_and()}{/if}
-							</span>
+							<span>{photosWord}</span>
 							<svg viewBox="0 0 12 12">
 								<path d="M7 1.5h3.5V5M5 10.5H1.5V7M10.5 1.5 7 5M1.5 10.5 5 7" />
 							</svg>
@@ -2805,7 +2825,12 @@
 {#snippet stage()}
 	<div class="status-part">
 		<div class="part-head" class:quiet={applicationFirst}>
-			<h3 class:visually-hidden={applicationFirst}>{m.status_title()}</h3>
+			<svelte:element
+				this={applicationFirst ? 'h2' : 'h3'}
+				class:visually-hidden={applicationFirst}
+			>
+				{m.status_title()}
+			</svelte:element>
 			{#if applicationFirst && current.status && status !== 'applied' && current.status.changed_by !== data.userId}
 				<p class="muted small">
 					{statusText(current.status.status, byQueue)}
@@ -2962,9 +2987,10 @@
 					<OfferRules
 						rules={data.offerRules}
 						only={selectedStatus === 'declined' ? 'refusal' : 'signing'}
+						level={applicationFirst ? 3 : 4}
 					/>
 					<div class="confirm-actions">
-						<button type="button" onclick={() => statusSave.save()}>
+						<button type="button" onclick={() => void saveAnswer()}>
 							{selectedStatus === 'declined' ? m.offer_decline_yes() : m.offer_sign_yes()}
 						</button>
 						<button
@@ -3001,7 +3027,7 @@
 		>
 			<p class="box-label now-label">{m.now_label()}</p>
 			{#if status === 'applied'}
-				<h2>{m.now_waiting()}</h2>
+				<h2 tabindex="-1">{m.now_waiting()}</h2>
 				{#if sent}
 					<p>
 						{(byQueue ? m.now_registered : m.now_sent)({
@@ -3057,7 +3083,7 @@
 					</p>
 				{/if}
 			{:else if status === 'viewing_booked'}
-				<h2>
+				<h2 tabindex="-1">
 					{current.status?.viewing_at
 						? m.status_viewing_on({
 								date: formatShortDateTime(current.status.viewing_at, timeZone)
@@ -3085,12 +3111,15 @@
 					{/if}
 				</div>
 			{:else if status === 'offered'}
-				<h2 class:pressing={storedAnswer !== '' && answerState(storedAnswer, timeZone) !== 'later'}>
+				<h2
+					tabindex="-1"
+					class:pressing={storedAnswer !== '' && answerState(storedAnswer, timeZone) !== 'later'}
+				>
 					{storedAnswer ? offerDayText(storedAnswer, timeZone) : m.offer_slip_title()}
 				</h2>
 				<p>{m.offer_answer_where()}</p>
 				<!-- Information beside the offer, never a stop (spec 7.3). -->
-				<OfferRules rules={data.offerRules} />
+				<OfferRules rules={data.offerRules} level={3} />
 				<div class="now-actions">
 					{#if checkShown && signingTicks && signed.size < counted.length}
 						<button type="button" onclick={() => void checkFold?.show()}>
@@ -3105,7 +3134,7 @@
 					</button>
 				</div>
 			{:else}
-				<h2>
+				<h2 tabindex="-1">
 					{m.now_ended({ status: statusText(status, byQueue).toLocaleLowerCase(getLocale()) })}
 				</h2>
 				<div class="now-actions">
@@ -3186,7 +3215,7 @@
 		<div class="gallery-room">{@render strip()}</div>
 	{/if}
 
-	<div class="side">
+	<div class="side" bind:offsetHeight={sideHeight} style:--side-height="{sideHeight}px">
 		<!-- The same key tag as on the feed, with the score's breakdown behind the stub. -->
 		<div class="tag-room">
 			<div
@@ -3271,7 +3300,9 @@
 											href="{resolve('/(app)/listings/[id]/edit', {
 												id: listing.id
 											})}#f-{box.field}"
-											aria-label={m.listing_edit_add({ field: box.label.toLowerCase() })}
+											aria-label="{m.listing_missing()}. {m.listing_edit_add({
+												field: box.label.toLowerCase()
+											})}"
 										>
 											{m.listing_missing()}
 										</a>
@@ -3676,7 +3707,7 @@
 		{#if applicationFirst}{@render stage()}{/if}
 		{#if data.movePlan || data.inspected || current.status?.status === 'signed'}
 			<!-- Once signed, the move comes first (spec 7.19): the plan, or the offer to make one. -->
-			<div class="moving">
+			<div class="moving" tabindex="-1" bind:this={moving}>
 				{#if leftOpen && !data.movePlan}
 					<p class="warning" role="status">{m.signing_left_open({ steps: leftOpen })}</p>
 				{/if}
@@ -5430,12 +5461,8 @@
 			align-self: start;
 			margin-top: 0;
 			position: sticky;
-			top: calc(var(--app-tabs-height) + 0.75rem);
-			max-height: calc(100dvh - var(--app-tabs-height) - 1.5rem);
-			overflow-y: auto;
-			/* Room for the focus ring, which the scrolling would cut. */
-			margin-inline: -4px;
-			padding-inline: 4px;
+			/* Taller than the window: it scrolls with the page until its last button is seen. */
+			top: min(calc(var(--app-tabs-height) + 0.75rem), calc(100dvh - var(--side-height) - 0.75rem));
 		}
 
 		/* Flush with the column, with just room for the focus ring. */

@@ -10,7 +10,7 @@
 		/** How many there are, beside the name. */
 		count?: number;
 		answer?: string | Snippet | null;
-		/** What needs a look, in red under the answer. */
+		/** What needs a look, in red under the answer. It stays when the row is open. */
 		alert?: string | null;
 		/** One of the page's own rows, which holds the others. */
 		row?: boolean;
@@ -87,18 +87,16 @@
 			{title}
 			{#if count > 0}<span class="count">{count}</span>{/if}
 		</svelte:element>
-		{#if answer || alert}
+		{#if answer}
 			<span class="answer-room">
 				<span class="answers">
-					{#if answer}
-						<span class="answer">
-							{#if typeof answer === 'string'}{answer}{:else}{@render answer()}{/if}
-						</span>
-					{/if}
-					{#if alert}<span class="answer alert">{alert}</span>{/if}
+					<span class="answer">
+						{#if typeof answer === 'string'}{answer}{:else}{@render answer()}{/if}
+					</span>
 				</span>
 			</span>
 		{/if}
+		{#if alert}<span class="answer alert">{alert}</span>{/if}
 	</summary>
 	<div class="detail">{@render children()}</div>
 </details>
@@ -128,7 +126,7 @@
 	}
 
 	.page-row > summary > .name {
-		font-size: 1.15rem;
+		font-size: 1.2rem;
 	}
 
 	/* What is in a row runs from edge to edge, as the rows do. */
@@ -187,8 +185,9 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* Never cut: it is there because it matters. */
+	/* Never cut and never folded away: it is there because it matters. */
 	.answer.alert {
+		grid-column: 2;
 		display: block;
 		font-weight: 700;
 		color: var(--color-error);

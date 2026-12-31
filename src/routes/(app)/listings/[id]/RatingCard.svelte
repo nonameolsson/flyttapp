@@ -538,11 +538,10 @@
 		font-size: 1.05rem;
 	}
 
+	/* On the "Now" card it is the card's heading, as the other steps' are. */
 	.rating-card.prompt .title {
-		font-family: var(--font-body);
-		text-transform: none;
-		letter-spacing: 0;
-		font-size: 1.25rem;
+		margin-bottom: 0.35rem;
+		font-size: 1.2rem;
 	}
 
 	/* As .box-label, also where the page styles its own h3. */
