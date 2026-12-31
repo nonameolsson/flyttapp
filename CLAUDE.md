@@ -614,6 +614,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   (`isLinkPreview()`) is not counted as a view. One home's own page ("Länk för andra"
   in `ShareListing.svelte`, `listings/[id]/share/+server.ts`, `share_home()`) is such a list
   with `whole_home`: `shared_shortlist()` then adds `whole`, drawn by `WholeHome.svelte`.
+  What it shows is chosen on `listings/[id]/share/choices` (`shortlist.parts` of the ad, and the household's own `photo_ids` and `note_ids`, picked one by one: never a whole kind, or one added later would leak); its photos go through `homes/[token]/photos/[photo]` (`shared_home_photo()`, server only).
 - `src/lib/model-link.ts`: a home's 3D view shared by link (spec 7.21): the form and
   what `PlanModel.svelte` needs. Links are made on `listings/[id]/furniture/share/`;
   the public page is `src/routes/3d/[token]/`, and `SharedHome.svelte` draws it and the

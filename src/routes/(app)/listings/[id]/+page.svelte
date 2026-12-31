@@ -3869,7 +3869,7 @@
 						</div>
 						<div class="tag-more" id="tag-more" hidden={!moreOpen}>
 							{#key listing.id}
-								<ShareListing {listing} {otherMember} {timeZone}>
+								<ShareListing {listing} ownShown={data.ownShown} {otherMember} {timeZone}>
 									<ul class="source-links">
 										{#each listing.sources as source (source.source)}
 											<li>

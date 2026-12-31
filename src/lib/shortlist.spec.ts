@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { SharedShortlistHome } from '#lib/supabase/database.types.ts';
+import type { SharedShortlistHome, SharedWholeHome } from '#lib/supabase/database.types.ts';
 import {
 	buildShortlist,
 	homeLinkName,
 	isLinkPreview,
+	ownOnPage,
 	parseGreeting,
+	parseHomePage,
 	parseShortlistForm,
 	previewHome,
 	shortlistHome
@@ -84,11 +86,49 @@ describe('shortlistHome', () => {
 	});
 });
 
+describe('what one home’s page shows', () => {
+	const [a, b] = ['1', '2'].map((n) => `0000000${n}-0000-4000-8000-000000000000`);
+	const sent = (fields: [string, string][]) => {
+		const form = new FormData();
+		for (const [name, value] of fields) form.append(name, value);
+		return form;
+	};
+
+	it('keeps known parts and ids, each once', () => {
+		expect(
+			parseHomePage(
+				sent([
+					['part', 'ad'],
+					['part', 'photos'],
+					['part', 'score'],
+					['photo', a],
+					['photo', a],
+					['photo', 'x'],
+					['note', b]
+				])
+			)
+		).toEqual({ parts: ['photos', 'ad'], photo_ids: [a], note_ids: [b] });
+	});
+
+	it('can be nothing but what always shows', () => {
+		expect(parseHomePage(new FormData())).toEqual({ parts: [], photo_ids: [], note_ids: [] });
+	});
+
+	it('counts the photos and notes that are still there', () => {
+		const link = { photo_ids: [a, b], note_ids: [b] };
+		expect(ownOnPage(link, [{ id: a }], [{ id: a }])).toEqual({ photos: 1, notes: 0 });
+		expect(ownOnPage(link, [], [])).toBeNull();
+	});
+});
+
 describe('the page of one home', () => {
-	const whole = {
+	const whole: SharedWholeHome = {
+		parts: ['photos', 'facts', 'description', 'ad'],
+		own_photos: [],
+		notes: [],
 		images: ['https://example.com/a.jpg'],
 		description: 'A bright flat with a balcony in the middle of the town.',
-		contract_type: 'first_hand' as const,
+		contract_type: 'first_hand',
 		available_to: null,
 		closes_at: '2027-01-10',
 		utilities_sek: null,
@@ -157,6 +197,25 @@ describe('the page of one home', () => {
 
 	it('gives the rent its currency', () => {
 		expect(shortlistHome(home, 'en').boxes[0].value).toBe('SEK 7,500');
+	});
+
+	it('has the photos and notes picked for it, each note in its own language', () => {
+		const notes = ['Fint ljus och nära till affären.', 'The kitchen is small.'];
+		const shown = shortlistHome({ ...home, whole: { ...whole, own_photos: ['p1'], notes } }, 'sv');
+		expect(shown.whole).toMatchObject({
+			ownPhotos: ['p1'],
+			ownPhotosTitle: 'Våra egna foton',
+			notes: [
+				{ text: notes[0], lang: 'sv' },
+				{ text: notes[1], lang: 'en' }
+			]
+		});
+	});
+
+	it('knows when the ad is left out by choice', () => {
+		const without = shortlistHome({ ...home, whole: { ...whole, parts: ['facts'] } }, 'sv');
+		expect(without.whole?.showsAd).toBe(false);
+		expect(shortlistHome({ ...home, whole }, 'sv').whole?.showsAd).toBe(true);
 	});
 
 	it('is there only for a home shared on its own', () => {

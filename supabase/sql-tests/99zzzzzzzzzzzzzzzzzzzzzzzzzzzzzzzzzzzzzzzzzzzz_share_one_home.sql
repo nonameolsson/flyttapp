@@ -89,7 +89,8 @@ select test.assert(
 select test.assert(
 	(select array_agg(k order by k) from jsonb_object_keys(:'payload'::jsonb -> 'homes' -> 0 -> 'whole') k)
 		= array['available_to', 'balcony', 'build_year', 'closes_at', 'contract_type', 'description',
-			'furnished', 'garden', 'images', 'renovation_year', 'utilities_sek'],
+			'furnished', 'garden', 'images', 'notes', 'own_photos', 'parts', 'renovation_year',
+			'utilities_sek'],
 	'only the named fields');
 select test.assert(
 	position('Hemlig' in :'payload') = 0 and position('Hemlig' in :'pasted_payload') = 0,

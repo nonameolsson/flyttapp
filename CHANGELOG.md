@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-31 — Added — Välj vad som visas när ni delar en bostad
+
+Ta med era egna foton och anteckningar på sidan som andra får se, och välj bort det ni inte vill visa från annonsen.
+
+Öppna Mer på bostadens sida, tryck på Dela och sedan på Välj vad sidan visar. Där bockar ni för varje foto och varje anteckning som ska vara med, och skriver en hälsning om ni vill. Inget eget visas förrän ni har valt det, och det ni lägger till senare kommer inte med av sig självt. Den som redan har länken ser ändringen direkt.
+
+Spec: 7.3.
+
 ## 2026-12-31 — Added — Dela en bostad med vem som helst
 
 Skicka en länk till en bostad, så kan den som får den läsa om bostaden utan att ha ett konto.

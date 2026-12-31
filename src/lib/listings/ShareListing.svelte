@@ -19,13 +19,15 @@
 				description: string | null;
 				created_by: string | null;
 			};
+		/** The household's own photos and notes on the page for others, if its link shows any. */
+		ownShown: { photos: number; notes: number } | null;
 		/** The other member of the household, when there is one. */
 		otherMember: string | null;
 		timeZone: string;
 		/** What stands beside the button. */
 		children: Snippet;
 	};
-	let { listing, otherMember, timeZone, children }: Props = $props();
+	let { listing, ownShown, otherMember, timeZone, children }: Props = $props();
 
 	const id = $props.id();
 	let open = $state(false);
@@ -215,7 +217,7 @@
 			<button
 				type="button"
 				class="secondary"
-				aria-describedby="{id}-page"
+				aria-describedby="{id}-page{ownShown ? ` ${id}-own` : ''}"
 				aria-disabled={pageState === 'making'}
 				onclick={sendPage}
 			>
@@ -237,6 +239,8 @@
 				{m.share_page_hint({ days: HOME_LINK_DAYS })}
 				{textLeftOut ? m.share_page_no_text() : ''}
 			</span>
+			<!-- Said before it is sent: the last one it was meant for may be someone else. -->
+			{#if ownShown}<span id="{id}-own" class="small">{m.share_page_own(ownShown)}</span>{/if}
 			<!-- A form, as a page opened after waiting for the link would be stopped as a pop-up. -->
 			<form
 				method="POST"
@@ -245,7 +249,10 @@
 			>
 				<button type="submit" name="see" value="1" class="link small">{m.share_page_see()}</button>
 			</form>
-			<a class="small share-manage" href="{resolve('/(app)/shortlists')}?home={listing.id}">
+			<a
+				class="small share-manage"
+				href={resolve('/(app)/listings/[id]/share/choices', { id: listing.id })}
+			>
 				{m.share_page_manage()}
 			</a>
 		</li>
