@@ -26,6 +26,7 @@ describe('readingFrom', () => {
 			windows: [{ x1: 0.2, y1: 0.1, x2: 0.3, y2: 0.1 }],
 			// The arrow points to the right.
 			north: 90,
+			ratio: 2,
 			scale: { ax: 0.1, ay: 0.9, bx: 0.6, by: 0.9, length_cm: 500 },
 			rooms: [{ name: 'Kök', x1: 0.1, y1: 0.1, x2: 0.4, y2: 0.5 }],
 			doors: [{ x: 0.25, y: 0.5 }],
@@ -75,6 +76,7 @@ describe('readingFrom', () => {
 			kind: 'tilted',
 			windows: [],
 			north: null,
+			ratio: size.width / size.height,
 			scale: null,
 			rooms: [],
 			doors: [],

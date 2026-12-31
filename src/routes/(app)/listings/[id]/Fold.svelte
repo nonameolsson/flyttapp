@@ -148,6 +148,7 @@
 		letter-spacing: 0;
 		text-transform: none;
 		text-wrap: pretty;
+		overflow-wrap: anywhere;
 	}
 
 	/* A small phone: a third line, or the answer is cut short. */

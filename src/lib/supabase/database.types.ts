@@ -1136,17 +1136,21 @@ export type Database = {
 					name: string;
 					width_cm: number;
 					depth_cm: number;
+					/** False for a piece that will not come along (spec 7.21). */
+					coming: boolean;
 					created_at: string;
 				};
 				Insert: {
 					name: string;
 					width_cm: number;
 					depth_cm: number;
+					coming?: boolean;
 				};
 				Update: {
 					name?: string;
 					width_cm?: number;
 					depth_cm?: number;
+					coming?: boolean;
 				};
 				Relationships: [];
 			};
@@ -1161,6 +1165,8 @@ export type Database = {
 					by: number;
 					length_cm: number;
 					north: number | null;
+					/** The drawing's width over its height; null until known. */
+					ratio: number | null;
 					updated_at: string;
 				};
 				Insert: {
@@ -1171,6 +1177,7 @@ export type Database = {
 					bx: number;
 					by: number;
 					length_cm: number;
+					ratio?: number | null;
 				};
 				Update: {
 					listing_id?: string;
@@ -1181,6 +1188,7 @@ export type Database = {
 					by?: number;
 					length_cm?: number;
 					north?: number | null;
+					ratio?: number | null;
 				};
 				Relationships: [
 					{
@@ -2149,6 +2157,19 @@ export type Database = {
 				Args: { p_listing_id: string; p_plan_url: string };
 				Returns: boolean;
 			};
+			/** Homes with a plan nobody has read, per member with furniture (spec 7.21). */
+			pending_plan_readings: {
+				Args: never;
+				Returns: PendingPlanRecipient[];
+			};
+			plans_without_ratio: {
+				Args: { p_limit: number };
+				Returns: string[];
+			};
+			set_plan_ratio: {
+				Args: { p_plan_url: string; p_ratio: number };
+				Returns: undefined;
+			};
 			claim_plan_materials: {
 				Args: { p_listing_id: string; p_plan_url: string; p_photos_hash: string };
 				Returns: boolean;
@@ -2890,6 +2911,19 @@ export type PendingAlertRecipient = {
 		commute?: (number | null | undefined)[] | null;
 		/** Filled in by the server from the AI rating or the keyword rule (issue #18). */
 		condition?: number | 'good' | 'poor' | null;
+	})[];
+};
+
+/** One entry of public.pending_plan_readings(): a member and the homes with unread plans. */
+export type PendingPlanRecipient = Pick<
+	PendingAlertRecipient,
+	'user_id' | 'areas' | 'preferences'
+> & {
+	listings: (PendingAlertRecipient['listings'][number] & {
+		/** The household saved it, or came further with it. */
+		saved: boolean;
+		/** `known`: read for another household, so it costs no call. */
+		plans: { url: string; known: boolean }[];
 	})[];
 };
 
