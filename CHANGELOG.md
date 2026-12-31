@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-31 — Improved — En enklare sida för möbleringen
+
+Sidan där ni provar era möbler visar nu en bild och en knapp, och resten ligger i några få rader under.
+
+Allt som rättar ritningen finns på ett ställe, Rätta ritningen: rummen, måtten, skalan, färgerna och norr. Era möbler har fått en egen sida under Vi, eftersom de är desamma för alla bostäder. Nya möbler ställer ni ut själva på ritningen, en i taget eller alla på en gång, under Möbler här. Tryck på en möbel för att vrida, flytta eller ta undan den, och ångra om det blev fel. I 3D visas solen när ni öppnar raden Solen.
+
+Spec: 7.21. Page: /us/furniture.
+
 ## 2026-12-31 — Improved — Visningen i fyra steg
 
 Checklistan för visningen har nu fyra korta steg: titta, fråga, mät och betygsätt.

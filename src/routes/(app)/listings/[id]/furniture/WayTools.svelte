@@ -146,13 +146,13 @@
 	);
 
 	let title = $state<HTMLElement>();
-	/** Just asked for: the answer comes into view, and the keyboard's place too when it was far off. */
+	/** Just asked for: the answer comes into view. From far off the page goes to the drawing, and the keyboard here. */
 	$effect(() => {
 		if (!wayIn.wanted || !answer || !title) return;
 		const { focus } = wayIn.wanted;
 		wayIn.wanted = null;
 		if (focus) title.focus({ preventScroll: true });
-		title.scrollIntoView({ block: 'nearest' });
+		else title.scrollIntoView({ block: 'nearest' });
 	});
 
 	const setHeight = (id: string) =>
@@ -449,7 +449,7 @@
 
 	/* The numbers' column, so that the fields stand under each other. */
 	.height {
-		padding-left: 2.1rem;
+		padding-left: 2.2rem;
 	}
 
 	p:empty {
