@@ -1,25 +1,22 @@
-import { isFetched } from '#lib/landlords.ts';
+import { isFetched, type Landlord } from '#lib/landlords.ts';
 import { localLandlords } from '#lib/onboarding.ts';
-import { townFromRow, type Town } from '#lib/towns.ts';
+import type { TownRow } from '#lib/supabase/database.types.ts';
+import { foldTown, townFromRow, townNamed, townQuery, type Town } from '#lib/towns.ts';
 import { loadLandlords } from './landlords.ts';
 import { createAdminClient } from './supabase.ts';
 
 /** A town and the landlords there whose own sites the app reads. */
-export type VisitorTown = Town & { landlords: string[] };
+export type VisitorTown = Town & { landlords: Pick<Landlord, 'id' | 'name'>[] };
 
-/** Letters without their marks, as `private.fold_town_name()` does: "Malmo" finds Malmö. */
-const FOLDED: Record<string, string> = {
-	å: 'a',
-	ä: 'a',
-	ö: 'o',
-	é: 'e',
-	è: 'e',
-	ü: 'u',
-	æ: 'a',
-	ø: 'o'
-};
-export const foldTown = (text: string) =>
-	text.toLowerCase().replace(/[åäöéèüæø]/g, (letter) => FOLDED[letter]);
+const withLandlords = (
+	row: Pick<TownRow, 'id' | 'name' | 'municipality' | 'county' | 'lat' | 'lng'>,
+	catalog: Landlord[]
+): VisitorTown => ({
+	...townFromRow(row),
+	landlords: localLandlords(catalog, row.municipality)
+		.filter(isFetched)
+		.map(({ id, name }) => ({ id, name }))
+});
 
 /** The query as a pattern that finds a letter with or without its marks; LIKE's own signs are dropped. */
 export const townPattern = (query: string) =>
@@ -51,10 +48,39 @@ export async function searchTownsForVisitor(query: string): Promise<VisitorTown[
 		.filter((row) => foldTown(row.name).startsWith(folded))
 		.sort((a, b) => exact(b.name) - exact(a.name))
 		.slice(0, 8)
-		.map((row) => ({
-			...townFromRow(row),
-			landlords: localLandlords(catalog, row.municipality)
-				.filter(isFetched)
-				.map((landlord) => landlord.name)
-		}));
+		.map((row) => withLandlords(row, catalog));
+}
+
+/**
+ * The town a visitor means: the one they picked, else the only one with the
+ * name they typed. Null when there is none, or when it cannot be looked up: the
+ * visitor goes on, and chooses the town in the wizard.
+ */
+export async function visitorTown({
+	town,
+	townId
+}: {
+	town: string;
+	townId: number | null;
+}): Promise<VisitorTown | null> {
+	const query = townQuery(town);
+	if (query.length < 2) return null;
+	try {
+		if (townId === null) return townNamed(await searchTownsForVisitor(query), query);
+		const admin = createAdminClient();
+		const [{ data, error }, catalog] = await Promise.all([
+			admin
+				.from('town')
+				.select('id, name, municipality, county, lat, lng')
+				.eq('id', townId)
+				.maybeSingle(),
+			loadLandlords(admin)
+		]);
+		if (error) throw new Error(error.message);
+		// The id is only believed with its name beside it: a visitor can send any.
+		return data && data.name === town ? withLandlords(data, catalog) : null;
+	} catch (error) {
+		console.error("Looking up a visitor's town failed", error);
+		return null;
+	}
 }

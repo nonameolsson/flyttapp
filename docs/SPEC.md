@@ -554,8 +554,8 @@ The search ends with a signed contract, but the work does not: notice on the old
 
 - ✅ Decided (2026-12-31): someone who is not signed in and opens the app's address meets **one public page** (`/welcome`), whose purpose is that people looking for a rental home create an account. Signed-in members go to their homes as before, and the installed app opens signing in.
 - ✅ Decided (2026-12-31): the page **starts the search**. The visitor completes a sentence with town, fewest rooms and highest rent, and three example homes are scored by the app's own rules (6), again whenever an answer or a slider changes. The examples are made up, say so, and are never said to be in the visitor's town.
-- The answers follow the visitor into the setup wizard (7.1) in a cookie that lasts an hour. An emailed link opened in another browser finds none, and the wizard then starts empty. A rent under 500 kr is asked about, since it is usually typed in thousands.
-- After a town is picked the page names what the app reads there: Qasa, Boio and the landlords it fetches. Towns are looked up by the server; if that fails, the visitor can still go on and pick the town in the wizard.
+- The answers follow the visitor into the setup wizard (7.1) in a cookie that lasts an hour. The sign-up page shows them above the email field, with a link back to change them, and changing the language keeps them. An emailed link opened in another browser finds none, and the wizard then starts empty. A rent under 500 kr is asked about, since it is usually typed in thousands: "10" gets the offer of 10,000 kr.
+- After a town is picked, or its whole name is typed and only one town has it, the page names what the app reads there: Qasa, Boio and the landlords it fetches. Towns are looked up by the server; if that fails, the visitor can still go on and pick the town in the wizard.
 - The page shows only what the app does today: no quotes, user numbers or real listings. It is in Swedish and English, works without JavaScript apart from the live scores and the town list, and is the only page search engines are asked to read.
 
 ## 8. Data model (outline)

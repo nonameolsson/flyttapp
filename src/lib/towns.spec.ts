@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseTownId, townFromRow, townPlace, townQuery } from './towns.ts';
+import { parseTownId, townFromRow, townNamed, townPlace, townQuery } from './towns.ts';
 
 describe('townFromRow', () => {
 	it('keeps the center as a point', () => {
@@ -51,5 +51,23 @@ describe('townQuery', () => {
 	it('trims and caps the query', () => {
 		expect(townQuery('  Sim ')).toBe('Sim');
 		expect(townQuery('x'.repeat(150))).toHaveLength(100);
+	});
+});
+
+describe('townNamed', () => {
+	const towns = [{ name: 'Malmö' }, { name: 'Malmköping' }, { name: 'Ås' }, { name: 'As' }];
+
+	it('finds the town whose name was typed in full, with or without its marks', () => {
+		expect(townNamed(towns, ' malmö ')).toBe(towns[0]);
+		expect(townNamed(towns, 'Malmo')).toBe(towns[0]);
+		expect(townNamed(towns, 'Malm')).toBeNull();
+	});
+
+	it('takes the name as it was spelled first', () => {
+		expect(townNamed(towns, 'ås')).toBe(towns[2]);
+	});
+
+	it('leaves a name that several towns have to the visitor', () => {
+		expect(townNamed([{ name: 'Ås' }, { name: 'Ås' }], 'Ås')).toBeNull();
 	});
 });

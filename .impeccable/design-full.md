@@ -68,6 +68,42 @@ typography:
     fontFamily: "'Courier Prime', 'Courier New', monospace"
     fontSize: '1rem'
     fontWeight: 700
+  public-sentence:
+    fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
+    fontSize: 'clamp(2.2rem, 1rem + 4.5vw, 5rem)'
+    fontWeight: 700
+  public-headline:
+    fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
+    fontSize: 'clamp(2.1rem, 1.4rem + 2.6vw, 3.6rem)'
+    fontWeight: 700
+  public-sign-wall:
+    fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
+    fontSize: 'clamp(2.6rem, 6vw, 5rem)'
+    fontWeight: 700
+  public-sign-shared:
+    fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
+    fontSize: 'clamp(1.6rem, 3vw, 2.4rem)'
+    fontWeight: 700
+  public-sign-large:
+    fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
+    fontSize: '1.6rem'
+    fontWeight: 700
+  public-sign:
+    fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif"
+    fontSize: '1.35rem'
+    fontWeight: 700
+  public-score-shared:
+    fontFamily: "'Courier Prime', 'Courier New', monospace"
+    fontSize: 'clamp(4.5rem, 11vw, 9rem)'
+    fontWeight: 700
+  public-score:
+    fontFamily: "'Courier Prime', 'Courier New', monospace"
+    fontSize: 'clamp(5rem, 9vw, 7.5rem)'
+    fontWeight: 700
+  public-score-compact:
+    fontFamily: "'Courier Prime', 'Courier New', monospace"
+    fontSize: '2.6rem'
+    fontWeight: 700
 rounded:
   sm: '3px'
 spacing:
@@ -191,6 +227,7 @@ All three are self-hosted from `static/fonts` (latin and latin-ext subsets).
 - **Label** (700, 0.75rem, 0.12em, uppercase): stub and fact-box labels; the feed count line 0.8rem at 0.08em; badges and stamps 0.85rem; a key tag's actions and next-step button 0.9rem at 0.08em (an action without an outline is underlined in the text colour, as muted caps without a line are labels); form labels in condensed 700 at 0.02em, sentence case.
 - **Carbon Large** (700, 1.9rem, 1.05): stub score; 2.5rem on the listing detail.
 - **Carbon** (700, 1rem): fact-box values, slider outputs, breakdown cells.
+- **The public page** (`/welcome`, spec 7.22) has a larger scale of its own, because it is read by someone who has not met the app: the sentence 2.2 to 5rem, headings 2.1 to 3.6rem in sentence case, street signs at 1.35rem (1.6rem for the home that comes first, up to 2.4rem between two people's scores, 2.6 to 5rem for Qasa and Boio), and scores 5 to 7.5rem (2.6rem on the phone's card over the sliders) and 4.5 to 9rem for two people's. Pages behind the sign-in never use these.
 
 ## Layout
 
