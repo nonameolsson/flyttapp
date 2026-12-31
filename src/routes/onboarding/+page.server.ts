@@ -33,6 +33,7 @@ import {
 	withdrawInvitation
 } from '#lib/server/invite.ts';
 import { loadLandlords } from '#lib/server/landlords.ts';
+import { forgetVisitorWishes, visitorWishes } from '#lib/server/visitor-wishes.ts';
 import { parseTownId, townFromRow } from '#lib/towns.ts';
 import { parseWeightOverrides } from '#lib/wishes/describe.ts';
 import type { Cookies } from '@sveltejs/kit';
@@ -122,7 +123,23 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const state = await wizardState(locals, profile);
 	const steps = wizardSteps(state);
 	const step = currentStep(state, url.searchParams.get('step'));
+	// What a new member filled in on the public page (spec 7.22), offered in the
+	// steps they have not answered. The picked town is read again by its id.
+	const wishes = replay ? null : visitorWishes(cookies);
+	const { data: wishedTown } = wishes?.townId
+		? await locals.supabase
+				.from('town')
+				.select('id, name, municipality, county, lat, lng')
+				.eq('id', wishes.townId)
+				.maybeSingle()
+		: { data: null };
 	const base = {
+		wishes: wishes && {
+			town: wishes.town,
+			picked: wishedTown && wishedTown.name === wishes.town ? townFromRow(wishedTown) : null,
+			roomsMin: wishes.roomsMin,
+			rentMax: wishes.rentMax
+		},
 		steps,
 		step,
 		founder: state.founder,
@@ -398,6 +415,8 @@ export const actions: Actions = {
 			return fail(500, { values: wishes, error: m.error_generic() });
 		}
 
+		// Saved now: a second visit to the step shows what was saved.
+		forgetVisitorWishes(event.cookies);
 		const profile = await loadProfile(event.locals);
 		onward(await wizardState(event.locals, profile), 'home');
 	},
@@ -469,6 +488,7 @@ export const actions: Actions = {
 		// Already done without a replay (it ended in another tab): keep the
 		// mark as it was.
 		if (profile.onboarded_at) redirect(303, '/settings/account?replay_done');
+		forgetVisitorWishes(cookies);
 		const { error: saveError } = await locals.supabase
 			.from('profile')
 			.update({ onboarded_at: new Date().toISOString() })
