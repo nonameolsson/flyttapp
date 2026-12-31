@@ -13,6 +13,7 @@ import { mergeMaterials, parseMaterials } from '#lib/plan-materials.ts';
 import { savedReading } from '#lib/plan-reading.ts';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { materialsState, photosHash } from '#lib/server/plan-materials.ts';
+import { ceilingOf } from '#lib/plan-measure.ts';
 import { loadMeasures } from '#lib/server/plan-measures.ts';
 import { readingState } from '#lib/server/plan-reading.ts';
 import { detectFacing, isFacing } from '#lib/sun.ts';
@@ -129,7 +130,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		/** What the household measured in the rooms on this plan, which corrects it (7.15). */
 		measures: measures.filter(({ plan_url }) => plan_url === plan),
 		/** How high the ceiling is, in cm, when it is measured. */
-		ceiling: measures.find(({ height_cm }) => height_cm !== null)?.height_cm ?? null,
+		ceiling: ceilingOf(measures),
 		/** The drawing's own furniture as a member marked it; null while the AI's stands. */
 		cleared: parseRooms(cleared.data?.find((row) => row.plan_url === plan)?.pieces),
 		/** What AI read off the ad's photos about floors, walls and kitchen, for the 3D view. */

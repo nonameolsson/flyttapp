@@ -566,6 +566,7 @@ The search ends with a signed contract, but the work does not: notice on the old
 - 🟡 Default: a measurement that is far from the others is **asked about and changes nothing until a member says that it is right**: more than 30 cm and 8 %, or for the first one more than 50 cm and 25 % from the drawing's scale. The question names the room, the number and what was expected. When width and length seem to have changed places, also with only one of them typed, the app offers to swap them. The answer is kept per side, so typing the other side does not ask again. A confirmed one gives its own room its size, but does not move the scale of the others.
 - 🟡 Default: measurements are saved on their own (`plan_measure`, 8), never over the rooms that AI read or a member corrected. The corrected plan is worked out each time, so a measurement that is removed leaves everything as it was. While there are measurements they decide the scale, not the line on the drawing.
 - ⏭️ Later: measuring with the phone's camera.
+- 🟡 Default (built 2026-12-31, issue #350): **the 3D view shared by link**. From the 3D view a member makes a link with a title, an optional greeting (which can say who it is from), a number of days (14, at most 90) and the page's language, sees a preview of the page before making it, and can revoke the link. The link opens without an account and is never indexed. The page shows only the 3D view, from above and from inside each room, with the rooms' names and approximate sizes, the colours, and the furniture with its names and sizes, and says that everything is approximate. It shows the home as it is now, with what the household has measured, also when it has changed since the link was sent, and the form says so. It never shows the address, rent, notes, scores, statuses, members' names (unless the greeting has them), photos or the drawing, and it has no sun, since that would need the home's position. A link to the ad is shown only if the sender ticks it. A browser without 3D gets the rooms and the furniture as a list. Openings are counted as for a shared list (7.3), and the page says so.
 
 ### 7.22 The public page
 
@@ -612,6 +613,8 @@ The search ends with a signed contract, but the work does not: notice on the old
 | `shortlist` | household_id, token, name, greeting, language, created_by, expires_at, revoked_at (7.3) |
 | `shortlist_listing` | shortlist_id, listing_id, household_id, position |
 | `shortlist_view` | shortlist_id, household_id, viewed_at |
+| `model_link` | household_id, listing_id, plan_url, ratio (the drawing's shape), token, name, greeting, language, show_ad, created_by, created_at, expires_at, revoked_at (7.21) |
+| `model_link_view` | model_link_id, household_id, viewed_at |
 | `application_check` | household_id, user_id, item (id, employment_certificate, income_proof, references, credit_check; previous_landlord is merged into references and no longer used), ready, ready_on, note, updated_by, updated_at. Never the document itself. The household's default summary options are `household.summary_fields` and `summary_language`. |
 | `share_link_view` | share_link_id, kind (page or PDF), viewed_at |
 | `search_area` | household_id, name, center lat/lng, qasa_area, landlords, town_id (the radius is per user, in user preferences) |
@@ -672,6 +675,7 @@ awkward.
 - Every table is scoped to the household with row-level security; no data is public.
 - Finance data is visible only to the household and to holders of an active share link, limited to the fields chosen.
 - Share links use long random tokens, expire, and can be revoked. Views are logged.
+- 🟡 Default (built 2026-12-31, issue #350): a link to a home's 3D view (7.21) gives its holder the rooms, colours, furniture and the sender's greeting only, never the address, the position, the drawing or anything about the members.
 - No personal identity numbers are stored.
 - 🟡 Default (built 2026-12-22, issue #251): a member's phone number is optional, set by that member only, seen by the household, and shown to a landlord only when contact details are chosen. Contact details are never sent to the AI provider by the application draft.
 - 🟡 Default (built 2026-12-29): a member's photo for landlords (7.5) is optional, seen by the household, and shown to a landlord only when it is chosen. It is never sent to the AI provider, is deleted with the member's account or when they leave the household, and the data download holds the member's own photo.

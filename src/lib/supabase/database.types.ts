@@ -240,6 +240,47 @@ export type SharedShortlistPayload = {
 	homes: SharedShortlistHome[];
 };
 
+/** A home in 3D as a link shows it (private.model_payload()): these fields, never more. */
+export type SharedModelHome = {
+	/** Null when only what is measured gives the scale. */
+	scale: { ax: number; ay: number; bx: number; by: number; length_cm: number } | null;
+	measures: {
+		room: string;
+		x: number | null;
+		y: number | null;
+		width_cm: number | null;
+		length_cm: number | null;
+		height_cm: number | null;
+		width_ok: boolean;
+		length_ok: boolean;
+	}[];
+	rooms: Json;
+	doors: { x: number; y: number }[];
+	wardrobes: Json;
+	windows: { x1: number; y1: number; x2: number; y2: number }[];
+	furniture: {
+		name: string;
+		width_cm: number;
+		depth_cm: number;
+		x: number;
+		y: number;
+		turn: number;
+	}[];
+	materials: Json;
+	materials_read: Json;
+};
+
+export type SharedModelPayload = {
+	name: string;
+	greeting: string | null;
+	language: Language;
+	expires_at: string;
+	ratio: number;
+	/** The ad's address, when the member chose to show it. */
+	ad: string | null;
+	model: SharedModelHome | null;
+};
+
 /** One account without a household (public.admin_accounts()). */
 export type AdminAccount = {
 	id: string;
@@ -1822,6 +1863,33 @@ export type Database = {
 					}
 				];
 			};
+			model_link: {
+				Row: {
+					id: string;
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					ratio: number;
+					token: string;
+					name: string;
+					greeting: string | null;
+					language: Language;
+					show_ad: boolean;
+					created_by: string | null;
+					created_at: string;
+					expires_at: string;
+					revoked_at: string | null;
+				};
+				Insert: never;
+				Update: { revoked_at: string };
+				Relationships: [];
+			};
+			model_link_view: {
+				Row: { id: number; model_link_id: string; household_id: string; viewed_at: string };
+				Insert: never;
+				Update: never;
+				Relationships: [];
+			};
 			shortlist: {
 				Row: {
 					id: string;
@@ -2132,6 +2200,27 @@ export type Database = {
 					p_listing_ids: string[];
 				};
 				Returns: string;
+			};
+			create_model_link: {
+				Args: {
+					p_listing_id: string;
+					p_plan_url: string;
+					p_ratio: number;
+					p_name: string;
+					p_greeting: string;
+					p_days: number;
+					p_language: Language;
+					p_show_ad: boolean;
+				};
+				Returns: string;
+			};
+			preview_model: {
+				Args: { p_listing_id: string; p_plan_url: string };
+				Returns: (SharedModelHome & { ad: string | null }) | null;
+			};
+			shared_model: {
+				Args: { p_token: string; p_log?: boolean };
+				Returns: SharedModelPayload | null;
 			};
 			shared_shortlist: {
 				Args: { p_token: string; p_log?: boolean };

@@ -895,6 +895,15 @@
 			</div>
 		{/if}
 		{#if in3d && !unsupported && !painting}
+			<!-- Right under the picture, where it is seen without scrolling. -->
+			<a
+				class="button secondary share"
+				href="{resolve('/(app)/listings/[id]/furniture/share', {
+					id: data.listing.id
+				})}?plan={data.open + 1}"
+			>
+				{m.model_share()}
+			</a>
 			<SunTools
 				sun={homeSun}
 				{rooms}
@@ -1328,6 +1337,10 @@
 
 	.from {
 		max-width: 20rem;
+	}
+
+	.share {
+		justify-self: start;
 	}
 
 	.building {

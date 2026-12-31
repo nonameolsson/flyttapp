@@ -31,6 +31,7 @@
 	} from '#lib/visitor.ts';
 	import TownPicker from '../(app)/search/TownPicker.svelte';
 	import ExampleTag from './ExampleTag.svelte';
+	import ScoreFigure from './ScoreFigure.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -324,7 +325,10 @@
 			{:else}
 				<p class="order-label">{m.welcome_why_top()}</p>
 				<p class="lead">
-					{#key first.result.score}<span class="figure typed">{first.result.score}</span>{/key}
+					<!-- Another home in the lead shows its own score at once: it only counts from its own. -->
+					<span class="figure">
+						{#key first.home.id}<ScoreFigure score={first.result.score} />{/key}
+					</span>
 					<span class="sign">{first.home.address}</span>
 				</p>
 				<p class="reasons beside">{@render why()}</p>
@@ -332,7 +336,9 @@
 				<ol start="2">
 					{#each ranked.slice(1) as { home, result } (home.id)}
 						<li>
-							<span class="figure">{result.hidden ? '–' : result.score}</span>
+							<span class="figure">
+								{#if result.hidden}–{:else}<ScoreFigure score={result.score} />{/if}
+							</span>
 							<span class="sign">{home.address}</span>
 							{#if result.hidden}<span class="stamp">{m.listing_hidden_over_budget()}</span>{/if}
 						</li>
@@ -793,21 +799,6 @@
 		font-size: 0.95rem;
 	}
 
-	/* A new score is typed: the figures come in from the left, once. */
-	.welcome :global(.typed) {
-		display: inline-block;
-		animation: typed 380ms steps(3, end) both;
-	}
-
-	@keyframes typed {
-		from {
-			clip-path: inset(0 100% 0 0);
-		}
-		to {
-			clip-path: inset(0);
-		}
-	}
-
 	.figure {
 		color: var(--color-carbon);
 		font-family: var(--font-carbon);
@@ -900,7 +891,8 @@
 	}
 
 	.reasons.beside {
-		min-height: 3.2em;
+		/* Room for two lines, so that the card keeps its height while a slider moves. */
+		min-height: calc(2lh + 1.1rem + 2px);
 		padding-bottom: 1.1rem;
 		border-bottom: 2px dashed var(--color-keyline);
 	}
@@ -1317,12 +1309,6 @@
 		.sliders,
 		.live {
 			display: none;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.welcome :global(.typed) {
-			animation: none;
 		}
 	}
 </style>

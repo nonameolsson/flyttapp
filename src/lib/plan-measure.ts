@@ -91,6 +91,10 @@ export function roomLabels(rooms: Pick<Room, 'name'>[]): string[] {
 
 const middleOf = ({ x1, y1, x2, y2 }: Room): Point => ({ x: (x1 + x2) / 2, y: (y1 + y2) / 2 });
 
+/** How high the home's ceiling is, in cm; null when it is not measured. */
+export const ceilingOf = (measures: Pick<Measure, 'height_cm'>[]): number | null =>
+	measures.find(({ height_cm }) => height_cm !== null)?.height_cm ?? null;
+
 const hasSize = ({ width_cm, length_cm }: Measure) => width_cm !== null || length_cm !== null;
 
 /**
