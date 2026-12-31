@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 </script>
 
@@ -13,5 +14,7 @@
 <main class="narrow">
 	<h1>{m.shared_error_title()}</h1>
 	<p>{m.shared_error_body()}</p>
-	<p><a class="button" href="" data-sveltekit-reload>{m.error_retry()}</a></p>
+	<!-- eslint-disable svelte/no-navigation-without-resolve -- the current address -->
+	<p><a class="button" href={page.url.pathname} data-sveltekit-reload>{m.error_retry()}</a></p>
+	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 </main>

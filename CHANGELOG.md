@@ -11,6 +11,7 @@ Skicka en länk till en bostad, så kan den som får den läsa om bostaden utan 
 Öppna Mer på bostadens sida, tryck på Dela och välj Länk för andra. Sidan visar bilder och uppgifter från annonsen, men aldrig era poäng, anteckningar, betyg eller er ekonomi. Med Se sidan ser du den innan du skickar länken. Länken gäller i 30 dagar. Under Delade länkar kan ni skriva en hälsning som visas överst på sidan, se när den har öppnats och stänga av länken.
 
 Spec: 7.3.
+
 ## 2026-12-31 — Added — Jämför två planlösningar med era möbler
 
 Se två bostäders ritningar i samma skala, med era möbler där ni har ställt dem, även förstorade.
