@@ -11,6 +11,13 @@ Numrera flyttlådorna i flyttplanen, skriv vad som ligger i dem och skriv ut eti
 Tryck på Ny låda, så får den nästa nummer direkt, även utan täckning. Välj rum, märk den som ömtålig, tung eller öppna först, och ta bilder på innehållet. Sök på vattenkokaren, så ser ni vilken låda den ligger i. Tar ni bort en låda av misstag kan ni ångra i tio sekunder. På etiketten står aldrig vad lådan innehåller, men mobilkameran öppnar lådan i appen med koden.
 
 Spec: 7.19.
+## 2026-12-31 — Added — Mät på visningen
+
+Skriv in rummens riktiga mått på visningen, så rättas ritningen och 3D efter dem.
+
+Det räcker med en lång vägg för att hela hemmets skala ska bli rätt. Under Mät på visningssidan ser ni vad som är bäst att mäta först, och varje rum har en egen bit av ritningen med pilar för bredd och längd. Skiljer sig ett mått mycket från ritningen frågar appen om det stämmer innan det används. Uppskattningen i listan följer också måtten, och mäter ni dörrarna vet appen säkrare om möblerna går in. Allt sparas även om mottagningen är dålig, och tar ni bort ett mått blir ritningen som förut.
+
+Spec: 7.15, 7.21. Page: /.
 
 ## 2026-12-31 — Added — Förslag på hur ni kan möblera ett rum
 

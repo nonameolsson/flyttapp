@@ -65,6 +65,8 @@
 						sunlight={null}
 						drawingCm={shown.drawingCm}
 						ratio={shown.ratio}
+						ceiling={shown.ceiling}
+						measured={[]}
 						pieces={shown.pieces}
 						looks={shown.looks}
 						kitchen={shown.kitchen}

@@ -242,7 +242,18 @@ export type SharedShortlistPayload = {
 
 /** A home in 3D as a link shows it (private.model_payload()): these fields, never more. */
 export type SharedModelHome = {
-	scale: { ax: number; ay: number; bx: number; by: number; length_cm: number };
+	/** Null when only what is measured gives the scale. */
+	scale: { ax: number; ay: number; bx: number; by: number; length_cm: number } | null;
+	measures: {
+		room: string;
+		x: number | null;
+		y: number | null;
+		width_cm: number | null;
+		length_cm: number | null;
+		height_cm: number | null;
+		width_ok: boolean;
+		length_ok: boolean;
+	}[];
 	rooms: Json;
 	/** `width_cm` is there when the household has measured the door. */
 	doors: { x: number; y: number; width_cm?: number }[];
@@ -1291,6 +1302,7 @@ export type Database = {
 					y: number;
 					width_cm: number | null;
 					is_front: boolean;
+					updated_by: string | null;
 					updated_at: string;
 				};
 				Insert: {
@@ -1305,6 +1317,52 @@ export type Database = {
 				Relationships: [
 					{
 						foreignKeyName: 'plan_door_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			plan_measure: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					room: string;
+					x: number | null;
+					y: number | null;
+					width_cm: number | null;
+					length_cm: number | null;
+					height_cm: number | null;
+					width_ok: boolean;
+					length_ok: boolean;
+					updated_by: string | null;
+					created_at: string;
+					updated_at: string;
+				};
+				Insert: {
+					listing_id: string;
+					plan_url?: string;
+					room?: string;
+					x?: number | null;
+					y?: number | null;
+					width_cm?: number | null;
+					length_cm?: number | null;
+					height_cm?: number | null;
+					width_ok?: boolean;
+					length_ok?: boolean;
+				};
+				Update: {
+					width_cm?: number | null;
+					length_cm?: number | null;
+					height_cm?: number | null;
+					width_ok?: boolean;
+					length_ok?: boolean;
+				};
+				Relationships: [
+					{
+						foreignKeyName: 'plan_measure_listing_id_fkey';
 						columns: ['listing_id'];
 						isOneToOne: false;
 						referencedRelation: 'listing';
@@ -1409,6 +1467,13 @@ export type Database = {
 						columns: ['listing_id'];
 						isOneToOne: false;
 						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					},
+					{
+						foreignKeyName: 'furniture_place_furniture_id_fkey';
+						columns: ['furniture_id'];
+						isOneToOne: false;
+						referencedRelation: 'furniture';
 						referencedColumns: ['id'];
 					}
 				];
