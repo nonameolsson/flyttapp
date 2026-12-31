@@ -2134,6 +2134,7 @@
 	"compare_plans_pair": "{a} and {b}",
 	"compare_plans_same_scale": "The drawings are at the same scale, so a piece of furniture is as large in both. All sizes are approximate.",
 	"compare_plans_not_same_scale": "The drawings are not at the same scale, so do not compare their sizes by eye. All sizes are approximate.",
+	"compare_plans_missing": "A drawing could not be loaded, so the homes cannot be compared. Try again at the drawing.",
 	"compare_plans_drawing_of": "Floor plan of {name}",
 	"compare_plans_no_scale": "The scale is not set for {name}, so we do not know how large the rooms are.",
 	"compare_plans_set_scale": "Set the scale",

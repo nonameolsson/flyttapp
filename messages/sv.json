@@ -2134,6 +2134,7 @@
 	"compare_plans_pair": "{a} och {b}",
 	"compare_plans_same_scale": "Ritningarna är i samma skala, så en möbel är lika stor i båda. Alla mått är ungefärliga.",
 	"compare_plans_not_same_scale": "Ritningarna är inte i samma skala, så jämför inte deras storlek med ögat. Alla mått är ungefärliga.",
+	"compare_plans_missing": "En ritning gick inte att hämta, och då går bostäderna inte att jämföra. Försök igen vid ritningen.",
 	"compare_plans_drawing_of": "Planlösning för {name}",
 	"compare_plans_no_scale": "Skalan är inte inställd för {name}, så vi vet inte hur stora rummen är.",
 	"compare_plans_set_scale": "Ställ in skalan",

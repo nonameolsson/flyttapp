@@ -36,6 +36,10 @@
 	let ratios = $state<Record<string, number>>({});
 	/** Drawings that did not load. */
 	let failed = $state<Record<string, boolean>>({});
+	/** Between a page that stands and one that lies: only for the place of a drawing on its way. */
+	const LIKELY_RATIO = 1;
+	const drawingName = (name: string, { drawing }: PlanToCompare, total: number) =>
+		`${name}, ${m.floor_plan_n({ n: drawing, total })}`;
 	const keyOf = (home: string, plan: PlanToCompare) => `${home} ${plan.url}`;
 
 	const homes = $derived(
@@ -43,33 +47,49 @@
 			.flatMap((id): HomeToCompare[] => data.homes.filter((home) => home.id === id))
 			.map(({ id, name, plans }) => {
 				const { shown, left } = plansToShow(plans);
-				const drawings = shown.map((plan) => ({
-					plan,
-					scaled: scaledPlan(plan, ratios[keyOf(id, plan)] ?? plan.ratio, data.furniture)
-				}));
+				const drawings = shown.map((plan) => {
+					const ratio = ratios[keyOf(id, plan)] ?? plan.ratio;
+					const isFailed = failed[keyOf(id, plan)] ?? false;
+					return {
+						plan,
+						title: shown.length > 1 ? drawingName(name, plan, plans.length) : name,
+						scaled: scaledPlan(plan, ratio, data.furniture),
+						likely: ratio || isFailed ? null : scaledPlan(plan, LIKELY_RATIO, data.furniture),
+						isFailed
+					};
+				});
 				const scaled = drawings.flatMap(({ scaled }) => scaled ?? []);
 				return {
 					id,
 					name,
+					total: plans.length,
 					drawings,
 					left,
 					scaled,
+					/** What the table says while there are no sizes. */
+					without: drawings.some(({ likely }) => likely)
+						? m.floor_plan_loading()
+						: m.compare_plans_unknown(),
 					lack: shown[0] ? lackOf(shown[0]) : null,
 					sum: floorSum(scaled, data.furniture)
 				};
 			})
 	);
 	const known = $derived(homes.filter(({ scaled }) => scaled.length > 0));
-	const frame = $derived(
-		known.length > 0 ? commonFrame(known.flatMap(({ scaled }) => scaled)) : null
-	);
-	/** A drawing whose shape is still on its way is not said to lack anything. */
-	const sameScale = $derived(
-		homes.every(
-			({ id, lack, drawings }) =>
-				lack === null && drawings.every(({ plan, scaled }) => scaled || !failed[keyOf(id, plan)])
-		)
-	);
+	const frame = $derived.by(() => {
+		const all = homes.flatMap(({ drawings }) =>
+			drawings.flatMap(({ scaled, likely }) => scaled ?? likely ?? [])
+		);
+		return all.length > 0 ? commonFrame(all) : null;
+	});
+	/** What the sentence above the drawings says; one that is still on its way lacks nothing. */
+	const scaleText = $derived.by(() => {
+		if (homes.some(({ lack }) => lack !== null)) return m.compare_plans_not_same_scale();
+		const isGone = homes.some(({ drawings }) =>
+			drawings.some(({ scaled, isFailed }) => isFailed && !scaled)
+		);
+		return isGone ? m.compare_plans_missing() : m.compare_plans_same_scale();
+	});
 	const rows = $derived(roomRows(homes.map(({ scaled }) => scaled)));
 
 	const list = (names: string[]) => new Intl.ListFormat(getLocale()).format(names);
@@ -119,10 +139,11 @@
 	<p>{m.compare_plans_without({ names: list(data.without) })}</p>
 {/if}
 
-<p>{sameScale ? m.compare_plans_same_scale() : m.compare_plans_not_same_scale()}</p>
+<p>{scaleText}</p>
 
-<div class="homes">
-	{#each homes as { id, name, drawings, left, lack } (id)}
+<!-- `fit-page` lets the page use the whole width on a computer (src/app.css). -->
+<div class="homes fit-page">
+	{#each homes as { id, name, total, drawings, left, lack } (id)}
 		<section aria-labelledby="home-{id}">
 			<h2 id="home-{id}">
 				<a href={resolve('/(app)/listings/[id]', { id })}>{name}</a>
@@ -133,18 +154,24 @@
 					<a class="tap" href={toFurniture(id, drawings[0]?.plan)}>{lacking[lack].does()}</a>
 				</p>
 			{/if}
-			{#each drawings as { plan, scaled } (plan.url)}
+			{#each drawings as { plan, title, scaled, likely } (plan.url)}
+				{#if drawings.length > 1}
+					<p class="which small">
+						{m.floor_plan_n({ n: plan.drawing, total })}
+					</p>
+				{/if}
 				<PlanDrawing
 					home={id}
-					{name}
+					name={m.compare_plans_drawing_of({ name: title })}
 					{plan}
 					{scaled}
+					{likely}
 					{frame}
 					onratio={(ratio: number) => {
 						ratios[keyOf(id, plan)] = ratio;
 					}}
-					onfailed={() => {
-						failed[keyOf(id, plan)] = true;
+					onfailed={(isFailed: boolean) => {
+						failed[keyOf(id, plan)] = isFailed;
 					}}
 				/>
 				{#if !lack}
@@ -152,7 +179,7 @@
 						<a
 							class="tap"
 							href={toFurniture(id, plan)}
-							aria-label="{m.compare_plans_move()}, {name}"
+							aria-label="{m.compare_plans_move()}, {title}"
 						>
 							{m.compare_plans_move()}
 						</a>
@@ -169,9 +196,9 @@
 	{/each}
 </div>
 
-{#snippet cell(value: PlanCell, isKnown: boolean)}
-	{#if !isKnown}
-		<span class="muted words">{m.compare_plans_unknown()}</span>
+{#snippet cell(value: PlanCell, without: string | null)}
+	{#if without}
+		<span class="muted words">{without}</span>
 	{:else if value === null}
 		<span class="muted words">{m.compare_plans_none()}</span>
 	{:else if 'within' in value}
@@ -199,17 +226,19 @@
 		{#each rows as { key, label, cells } (key)}
 			<div class="line" role="row">
 				<span class="label box-label" role="rowheader">{label}</span>
-				{#each homes as { id, scaled }, i (id)}
-					<span class="cell" role="cell">{@render cell(cells[i], scaled.length > 0)}</span>
+				{#each homes as { id, scaled, without }, i (id)}
+					<span class="cell" role="cell">
+						{@render cell(cells[i], scaled.length > 0 ? null : without)}
+					</span>
 				{/each}
 			</div>
 		{/each}
 		<div class="line sum" role="row">
 			<span class="label box-label" role="rowheader">{m.compare_plans_floor()}</span>
-			{#each homes as { id, sum } (id)}
+			{#each homes as { id, sum, without } (id)}
 				<span class="cell" role="cell">
 					{#if sum.floor === null}
-						<span class="muted words">{m.compare_plans_unknown()}</span>
+						<span class="muted words">{without}</span>
 					{:else}
 						{areaText(sum.floor)}
 					{/if}
@@ -219,10 +248,10 @@
 		{#if data.furniture.length > 0}
 			<div class="line" role="row">
 				<span class="label box-label" role="rowheader">{m.compare_plans_free()}</span>
-				{#each homes as { id, sum } (id)}
+				{#each homes as { id, sum, without } (id)}
 					<span class="cell" role="cell">
 						{#if sum.floor === null}
-							<span class="muted words">{m.compare_plans_unknown()}</span>
+							<span class="muted words">{without}</span>
 						{:else if sum.free === null}
 							<span class="muted words">{m.compare_plans_unfurnished()}</span>
 						{:else}
@@ -233,11 +262,11 @@
 			</div>
 			<div class="line" role="row">
 				<span class="label box-label" role="rowheader">{m.compare_plans_unplaced()}</span>
-				{#each homes as { id, sum } (id)}
+				{#each homes as { id, sum, without } (id)}
 					<span class="cell" role="cell">
 						<span class="words" class:muted={!sum.furnished || sum.unplaced.length === 0}>
 							{#if sum.floor === null}
-								{m.compare_plans_unknown()}
+								{without}
 							{:else if !sum.furnished}
 								{m.compare_plans_unfurnished()}
 							{:else}
@@ -288,8 +317,13 @@
 		margin-bottom: 1.5rem;
 	}
 
-	section > :global(.view + .move + .view) {
-		margin-top: 0.75rem;
+	.which {
+		margin: 0 0 0.25rem;
+		font-weight: 700;
+	}
+
+	.move + .which {
+		margin-top: 1rem;
 	}
 
 	h1,
@@ -317,6 +351,7 @@
 
 	/* clip, not hidden: hidden would stop the names from sticking. */
 	.table {
+		max-width: 44.5rem;
 		padding: 0;
 		margin-bottom: 0.5rem;
 		overflow: clip;
@@ -382,11 +417,15 @@
 		font-size: 0.875rem;
 	}
 
-	@media (min-width: 40rem) {
+	/* Beside each other only where that does not make them smaller than under each other: on a
+	   computer, and on a phone held sideways, where the height is what limits them. */
+	@media (min-width: 64rem), (min-width: 40rem) and (max-height: 28rem) {
 		.homes {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
+	}
 
+	@media (min-width: 40rem) {
 		.line {
 			grid-template-columns: 11rem repeat(2, minmax(0, 1fr));
 		}

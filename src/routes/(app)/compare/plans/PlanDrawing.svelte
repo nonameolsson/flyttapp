@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { armAt, cornerPath, isCornerSofa } from '#lib/corner-sofa.ts';
 	import { reach, roomAt } from '#lib/furniture.ts';
@@ -19,35 +20,57 @@
 		name,
 		plan,
 		scaled,
+		likely,
 		frame,
 		onratio,
 		onfailed
 	}: {
 		home: string;
+		/** What the picture shows: the home, and which drawing of several. */
 		name: string;
 		plan: PlanToCompare;
 		/** Null while its shape or scale is not known: then the whole drawing is shown. */
 		scaled: ScaledPlan | null;
+		/** The same with a guessed shape, which keeps the place of a drawing that is on its way. */
+		likely: ScaledPlan | null;
 		/** What the largest of the drawings needs. */
 		frame: { widthCm: number; heightCm: number } | null;
 		/** The drawing's shape, once it has loaded. */
 		onratio: (ratio: number) => void;
-		onfailed: () => void;
+		onfailed: (failed: boolean) => void;
 	} = $props();
 
 	let failed = $state(false);
 	let wide = $state(0);
+	let box = $state<HTMLElement>();
+	let retryButton = $state<HTMLButtonElement>();
 
+	/** The button that was pressed goes away while the drawing is asked for again. */
+	let retried = false;
+	function focusAfter(find: () => HTMLElement | undefined) {
+		if (!retried) return;
+		retried = false;
+		void tick().then(() => {
+			if (document.activeElement === document.body) find()?.focus({ preventScroll: true });
+		});
+	}
 	function missing() {
 		failed = true;
-		onfailed();
+		onfailed(true);
+		focusAfter(() => retryButton);
+	}
+	function retry() {
+		retried = true;
+		failed = false;
+		onfailed(false);
 	}
 
 	/** Reads the drawing's shape, also when it had loaded before the page woke up. */
 	function shape(photo: HTMLImageElement) {
 		const read = () => {
-			if (photo.naturalWidth > 0) onratio(photo.naturalWidth / photo.naturalHeight);
-			else missing();
+			if (photo.naturalWidth === 0) return missing();
+			onratio(photo.naturalWidth / photo.naturalHeight);
+			focusAfter(() => box);
 		};
 		if (photo.complete) read();
 		photo.addEventListener('load', read);
@@ -65,14 +88,23 @@
 		)
 	);
 
-	/** Names and sizes that have room, in pixels on the drawing. */
+	/** How much larger than usual the text is. */
+	const text = $derived(
+		wide ? parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 : 1
+	);
+	/** Names on the drawing grow half as much, or most would not have room; the table has them all. */
+	const mark = $derived(text > 1 ? (1 + text) / 2 : text);
+
+	/**
+	 * Names and sizes that have room, in pixels on the drawing. Names go first: without one a
+	 * piece is only a grey box, and the sizes are in the table.
+	 */
 	const labels = $derived.by(() => {
 		if (!scaled || !wide) return [];
 		const { drawingCm, ratio, part, rooms, measured } = scaled;
 		const px = wide / scaled.widthCm;
-		const text = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
-		const high = 15 * text;
-		const widthOf = (words: string) => words.length * 6.8 * text + 8;
+		const high = 15 * mark;
+		const widthOf = (words: string) => words.length * 6.8 * mark + 8;
 		const patch = (box: Patch): Patch => ({
 			x1: (box.x1 - part.x1) * drawingCm * px,
 			x2: (box.x2 - part.x1) * drawingCm * px,
@@ -96,27 +128,42 @@
 				box.y2 - box.y1 >= high;
 			return { piece, box, w, isOn };
 		});
+		/** Right against another piece a name reads as that one's. */
+		const NEAR = 6;
+		const isByAnother = (id: string, { x, y }: { x: number; y: number }, w: number) =>
+			standing.some(
+				({ piece, box }) =>
+					piece.id !== id &&
+					!isRug(piece.name) &&
+					x < box.x2 + NEAR &&
+					x + w > box.x1 - NEAR &&
+					y < box.y2 + NEAR &&
+					y + high > box.y1 - NEAR
+			);
 		const words: Record<string, { text: string; kind: 'on' | 'beside' | 'size' }> = {};
-		const wanted: Label[] = rooms.map((room, i) => {
-			const isMeasured = measuredText(measured[i]) !== '';
-			const size = `${isMeasured ? '✓ ' : ''}${sizeText(room, drawingCm, ratio, measured[i])}`;
-			words[`room-${i}`] = { text: size, kind: 'size' };
-			const w = widthOf(size);
-			return {
-				key: `room-${i}`,
-				w,
-				h: high,
-				spots: inside(patch(room), w, high, widthOf(room.name))
-			};
-		});
+		const wanted: Label[] = [];
 		for (const { piece, box, w, isOn } of standing) {
 			if (isOn) continue;
 			words[piece.id] = { text: piece.name, kind: 'beside' };
 			// Nothing is printed in the middle of a rug, as a room's name is in a room.
 			const middle = { x: (box.x1 + box.x2 - w) / 2, y: (box.y1 + box.y2 - high) / 2 };
-			const spots = isRug(piece.name) ? [...inside(box, w, high), middle] : around(box, w, high);
+			const spots = isRug(piece.name)
+				? [...inside(box, w, high), middle]
+				: around(box, w, high).filter((spot) => !isByAnother(piece.id, spot, w));
 			wanted.push({ key: piece.id, w, h: high, spots });
 		}
+		rooms.forEach((room, i) => {
+			const isMeasured = measuredText(measured[i]) !== '';
+			const size = `${isMeasured ? '✓ ' : ''}${sizeText(room, drawingCm, ratio, measured[i])}`;
+			words[`room-${i}`] = { text: size, kind: 'size' };
+			const w = widthOf(size);
+			wanted.push({
+				key: `room-${i}`,
+				w,
+				h: high,
+				spots: inside(patch(room), w, high, widthOf(room.name))
+			});
+		});
 		const placed = placeLabels(
 			wanted,
 			standing.filter(({ piece }) => !isRug(piece.name)).map(({ box }) => box),
@@ -137,82 +184,108 @@
 	});
 </script>
 
-<div class="view" class:whole={!scaled}>
-	{#if scaled && frame}
-		{@const { part, drawingCm, ratio, rooms } = scaled}
-		<div
-			class="part"
-			data-cm={Math.round(scaled.widthCm)}
-			style:--frame={frame.widthCm / frame.heightCm}
-			style:--share={scaled.widthCm / frame.widthCm}
-			style:aspect-ratio={scaled.widthCm / scaled.heightCm}
-			bind:clientWidth={wide}
-		>
+{#if scaled || !failed}
+	<div
+		class="view"
+		class:whole={!scaled && !likely}
+		tabindex="-1"
+		bind:this={box}
+		style:--mark={mark / text}
+	>
+		{#if scaled && frame}
+			{@const { part, drawingCm, ratio, rooms } = scaled}
 			<div
-				class="sheet"
-				style:width="{100 / (part.x2 - part.x1)}%"
-				style:height="{100 / (part.y2 - part.y1)}%"
-				style:left="{(-100 * part.x1) / (part.x2 - part.x1)}%"
-				style:top="{(-100 * part.y1) / (part.y2 - part.y1)}%"
+				class="part"
+				data-cm={Math.round(scaled.widthCm)}
+				style:--frame={frame.widthCm / frame.heightCm}
+				style:--share={scaled.widthCm / frame.widthCm}
+				style:aspect-ratio={scaled.widthCm / scaled.heightCm}
+				bind:clientWidth={wide}
 			>
-				{#if !failed}
-					<img
-						src={plan.picture}
-						alt={m.compare_plans_drawing_of({ name })}
-						referrerpolicy="no-referrer"
-						{@attach shape}
-						onerror={missing}
-					/>
-					{#if plan.drawn.length > 0}
-						<ClearedPlan src={clearedSrc} drawn={plan.drawn} {rooms} />
-					{/if}
-				{/if}
-				<svg viewBox="0 0 {drawingCm} {drawingCm / ratio}" aria-hidden="true">
-					{#each rooms as room, i (i)}
-						<rect
-							class="room"
-							x={room.x1 * drawingCm}
-							y={(room.y1 * drawingCm) / ratio}
-							width={(room.x2 - room.x1) * drawingCm}
-							height={((room.y2 - room.y1) * drawingCm) / ratio}
+				<div
+					class="sheet"
+					style:width="{100 / (part.x2 - part.x1)}%"
+					style:height="{100 / (part.y2 - part.y1)}%"
+					style:left="{(-100 * part.x1) / (part.x2 - part.x1)}%"
+					style:top="{(-100 * part.y1) / (part.y2 - part.y1)}%"
+				>
+					{#if !failed}
+						<img
+							src={plan.picture}
+							alt={name}
+							referrerpolicy="no-referrer"
+							{@attach shape}
+							onerror={missing}
 						/>
-					{/each}
-					{#each pieces as { piece, place } (piece.id)}
-						{@const { width_cm: w, depth_cm: d } = piece}
-						<g
-							class="piece"
-							class:rug={isRug(piece.name)}
-							data-piece={piece.name}
-							transform="translate({place.x * drawingCm} {(place.y * drawingCm) /
-								ratio}) rotate({place.turn}) translate({-w / 2} {-d / 2})"
-						>
-							{#if isCornerSofa(piece)}
-								{@const arm = armAt(piece, place, roomAt(place, rooms), drawingCm, ratio)}
-								<path d={cornerPath(piece, arm)} />
-								<path class="back" d="M0 0H{w}M{arm < 0 ? 0 : w} 0V{d}" />
-							{:else}
-								<rect width={w} height={d} />
-								{#if hasBack(piece.name)}<path class="back" d="M0 0H{w}" />{/if}
-							{/if}
-						</g>
-					{/each}
-				</svg>
+						{#if plan.drawn.length > 0}
+							<ClearedPlan src={clearedSrc} drawn={plan.drawn} {rooms} />
+						{/if}
+					{/if}
+					<svg viewBox="0 0 {drawingCm} {drawingCm / ratio}" aria-hidden="true">
+						{#each rooms as room, i (i)}
+							<rect
+								class="room"
+								x={room.x1 * drawingCm}
+								y={(room.y1 * drawingCm) / ratio}
+								width={(room.x2 - room.x1) * drawingCm}
+								height={((room.y2 - room.y1) * drawingCm) / ratio}
+							/>
+						{/each}
+						{#each pieces as { piece, place } (piece.id)}
+							{@const { width_cm: w, depth_cm: d } = piece}
+							<g
+								class="piece"
+								class:rug={isRug(piece.name)}
+								data-piece={piece.name}
+								transform="translate({place.x * drawingCm} {(place.y * drawingCm) /
+									ratio}) rotate({place.turn}) translate({-w / 2} {-d / 2})"
+							>
+								{#if isCornerSofa(piece)}
+									{@const arm = armAt(piece, place, roomAt(place, rooms), drawingCm, ratio)}
+									<path d={cornerPath(piece, arm)} />
+									<path class="back" d="M0 0H{w}M{arm < 0 ? 0 : w} 0V{d}" />
+								{:else}
+									<rect width={w} height={d} />
+									{#if hasBack(piece.name)}<path class="back" d="M0 0H{w}" />{/if}
+								{/if}
+							</g>
+						{/each}
+					</svg>
+				</div>
+				{#each labels as { key, x, y, text, kind } (key)}
+					<span class={kind} style:left="{x}px" style:top="{y}px" aria-hidden="true">{text}</span>
+				{/each}
 			</div>
-			{#each labels as { key, x, y, text, kind } (key)}
-				<span class={kind} style:left="{x}px" style:top="{y}px" aria-hidden="true">{text}</span>
-			{/each}
-		</div>
-	{:else if !failed}
-		<img
-			src={plan.picture}
-			alt={m.compare_plans_drawing_of({ name })}
-			referrerpolicy="no-referrer"
-			{@attach shape}
-			onerror={missing}
-		/>
-	{/if}
-</div>
-{#if failed}<p role="status">{m.floor_plan_failed()}</p>{/if}
+		{:else}
+			{#if likely && frame}{@render waiting(likely, frame)}{/if}
+			<img
+				class:waits={likely !== null}
+				src={plan.picture}
+				alt={name}
+				referrerpolicy="no-referrer"
+				{@attach shape}
+				onerror={missing}
+			/>
+		{/if}
+	</div>
+{/if}
+{#if failed}
+	<div class="missing">
+		<p role="status">{m.floor_plan_failed()}</p>
+		<button type="button" class="secondary" bind:this={retryButton} onclick={retry}>
+			{m.error_retry()}
+		</button>
+	</div>
+{/if}
+
+{#snippet waiting(plan: ScaledPlan, { widthCm, heightCm }: { widthCm: number; heightCm: number })}
+	<div
+		class="part"
+		style:--frame={widthCm / heightCm}
+		style:--share={plan.widthCm / widthCm}
+		style:aspect-ratio={plan.widthCm / plan.heightCm}
+	></div>
+{/snippet}
 
 <style>
 	.view {
@@ -222,6 +295,20 @@
 		border-radius: var(--radius);
 		background: var(--color-drawing);
 		overflow: hidden;
+		position: relative;
+	}
+
+	.view:focus {
+		outline: none;
+	}
+
+	/* Its shape is known only when it is here, and then it is drawn to scale. */
+	.waits {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		opacity: 0;
 	}
 
 	/* As wide as its share of the frame that all the drawings fit in. */
@@ -281,8 +368,8 @@
 	span {
 		position: absolute;
 		padding-inline: 3px;
-		font-size: 0.75rem;
-		line-height: 0.9375rem;
+		font-size: calc(0.75rem * var(--mark));
+		line-height: calc(0.9375rem * var(--mark));
 		white-space: nowrap;
 		pointer-events: none;
 	}
@@ -298,14 +385,27 @@
 	}
 
 	.on {
-		border-radius: 2px;
+		border-radius: var(--radius);
 		background: var(--color-shell);
 		color: var(--color-shell-text);
 		font-family: var(--font-label);
 		font-weight: 700;
 	}
 
-	p {
-		margin: 0.5rem 0 0;
+	.missing {
+		display: grid;
+		justify-items: start;
+		gap: 0.5rem;
+		padding: 0.75rem;
+		border: 1px dashed var(--color-border);
+		border-radius: var(--radius);
+	}
+
+	.view + .missing {
+		margin-top: 0.5rem;
+	}
+
+	.missing p {
+		margin: 0;
 	}
 </style>
