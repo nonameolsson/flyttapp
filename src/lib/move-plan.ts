@@ -31,6 +31,7 @@ export const MOVE_TASK_KINDS = [
 	'packing',
 	'insurance',
 	'mail',
+	'furnishing',
 	'cleaning',
 	'photos',
 	'registration',
@@ -50,6 +51,7 @@ const DAYS_FROM_MOVE_IN = {
 	packing: -21,
 	insurance: -14,
 	mail: -14,
+	furnishing: -7,
 	photos: 0,
 	// Skatteverket: at the latest one week after the move.
 	registration: 7
@@ -193,13 +195,17 @@ export function isAsap(
 /** A rented home someone leaves: whose it is (null: both members') and its notice period. */
 export type OldHome = { home_of: string | null; notice_months: number };
 
-/** The tasks a new plan starts with. Each rented home has its own notice, cleaning and keys. */
+/**
+ * The tasks a new plan starts with. Each rented home has its own notice, cleaning and keys;
+ * the furniture plan is only printed for a home that has a floor plan with a scale (`furnishing`).
+ */
 export function initialTasks(
 	{ moveIn, contractOn, homes }: PlanInput,
-	today: string
+	today: string,
+	{ furnishing = false }: { furnishing?: boolean } = {}
 ): NewMoveTask[] {
 	return MOVE_TASK_KINDS.flatMap((kind): NewMoveTask[] => {
-		if (kind === 'custom') return [];
+		if (kind === 'custom' || (kind === 'furnishing' && !furnishing)) return [];
 		if (kind === 'contract')
 			return [{ kind, due_on: contractOn, assignee_id: null, home_of: null, notice_months: null }];
 		const about: OldHome[] | [{ home_of: null; notice_months: null }] =
@@ -406,6 +412,7 @@ const titles: Record<Exclude<MoveTaskKind, 'custom'>, typeof m.move_task_notice>
 	packing: m.move_task_packing,
 	insurance: m.move_task_insurance,
 	mail: m.move_task_mail,
+	furnishing: m.move_task_furnishing,
 	cleaning: m.move_task_cleaning,
 	photos: m.move_task_photos,
 	registration: m.move_task_registration,

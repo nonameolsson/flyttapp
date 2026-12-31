@@ -19,7 +19,7 @@ alter table public.move_task
 	drop constraint move_task_kind_check,
 	add constraint move_task_kind_check check (kind in (
 		'notice', 'contract', 'movers', 'electricity', 'broadband', 'packing', 'insurance', 'mail',
-		'cleaning', 'photos', 'registration', 'keys', 'custom'
+		'furnishing', 'cleaning', 'photos', 'registration', 'keys', 'custom'
 	));
 
 -- What the boxes point at, so that they cannot be in another household's plan.

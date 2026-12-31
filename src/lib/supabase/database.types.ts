@@ -2797,6 +2797,7 @@ export type MoveTaskKind =
 	| 'packing'
 	| 'insurance'
 	| 'mail'
+	| 'furnishing'
 	| 'cleaning'
 	| 'photos'
 	| 'registration'

@@ -11,6 +11,8 @@ import {
 	rescheduledDates
 } from '#lib/move-plan.ts';
 import { todayIn } from '#lib/queues.ts';
+import { furnishingOf } from '#lib/plan-print.ts';
+import { loadFurnishingState } from '#lib/server/plan-print.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -51,7 +53,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		locals.supabase
 			.from('listing')
 			.select(
-				'id, title, address, type, available_from, listing_status (status, viewing_at, changed_at)'
+				'id, title, address, type, available_from, listing_status (status, viewing_at, changed_at), listing_source (floor_plans:raw_payload->floorPlans)'
 			)
 			.eq('id', params.id)
 			.maybeSingle(),
@@ -89,11 +91,15 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	if (!listing.data) error(404, 'Not found');
 
 	const day = todayIn(preferences.time_zone);
-	const { listing_status, ...home } = listing.data;
+	const { listing_status, listing_source, ...home } = listing.data;
 	return {
 		listing: home,
 		inspected: Boolean(inspection.data),
 		boxCount: boxes.count ?? 0,
+		/** Whether the furniture stands on a floor plan that can be printed. */
+		furnishing: plan.data
+			? await loadFurnishingState(locals.supabase, home.id, listing_source)
+			: furnishingOf([], []),
 		userId: locals.user!.id,
 		signed: currentStatus(listing_status)?.status === 'signed',
 		plan: plan.data && {
@@ -130,13 +136,19 @@ export const actions: Actions = {
 	/** Makes the plan with its first tasks; only for a signed home. */
 	create: async ({ request, locals, params }) => {
 		const form = await request.formData();
-		const [day, members, history] = await Promise.all([
+		const [day, members, history, listing] = await Promise.all([
 			today(locals),
 			memberIds(locals),
 			locals.supabase
 				.from('listing_status')
 				.select('status, viewing_at, changed_at')
-				.eq('listing_id', params.id)
+				.eq('listing_id', params.id),
+			// Without it the plan is made all the same, only without that task.
+			locals.supabase
+				.from('listing')
+				.select('listing_source (floor_plans:raw_payload->floorPlans)')
+				.eq('id', params.id)
+				.maybeSingle()
 		]);
 		if (currentStatus(history.data ?? [])?.status !== 'signed') {
 			return fail(409, { actionError: true });
@@ -146,10 +158,15 @@ export const actions: Actions = {
 		const parsed = parsePlanForm(form, day, [me, ...members.filter((id) => id !== me)]);
 		if (!parsed.ok) return fail(400, { planErrors: parsed.errors, planValues: typedValues(form) });
 
+		const furnishing = await loadFurnishingState(
+			locals.supabase,
+			params.id,
+			listing.data?.listing_source ?? []
+		);
 		const { error: createError } = await locals.supabase.rpc('create_move_plan', {
 			p_listing: params.id,
 			p_move_in_on: parsed.value.moveIn,
-			p_tasks: initialTasks(parsed.value, day)
+			p_tasks: initialTasks(parsed.value, day, { furnishing: furnishing.state !== 'none' })
 		});
 		// 23505: the other member made it a moment ago; theirs is the plan.
 		if (createError && createError.code !== '23505') {

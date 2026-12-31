@@ -177,6 +177,14 @@ describe('initialTasks', () => {
 		expect(kinds).not.toContain('keys');
 		expect(kinds[0]).toBe('contract');
 	});
+
+	it('has the furniture plan printed a week before, only when there is one', () => {
+		const input = { moveIn: '2027-05-01', contractOn: null, homes: [] };
+		const printing = (furnishing: boolean) =>
+			initialTasks(input, TODAY, { furnishing }).filter((t) => t.kind === 'furnishing');
+		expect(printing(true)).toMatchObject([{ due_on: '2027-04-24', assignee_id: null }]);
+		expect(printing(false)).toEqual([]);
+	});
 });
 
 describe('rescheduledDates', () => {

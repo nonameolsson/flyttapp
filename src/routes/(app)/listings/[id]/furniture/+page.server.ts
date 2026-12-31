@@ -14,6 +14,7 @@ import { savedReading } from '#lib/plan-reading.ts';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { materialsState, photosHash } from '#lib/server/plan-materials.ts';
 import { readingState } from '#lib/server/plan-reading.ts';
+import { roomsOf } from '#lib/server/plan-print.ts';
 import { detectFacing, isFacing } from '#lib/sun.ts';
 import type { Json } from '#lib/supabase/database.types.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -118,6 +119,16 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		furniture: furniture.data ?? [],
 		scale: scales.data?.find((scale) => scale.plan_url === plan) ?? null,
 		places: (places.data ?? []).filter((place) => place.plan_url === plan),
+		/** The home's other drawings, which are printed together with this one. */
+		others: plans
+			.filter(({ url }) => url !== plan)
+			.map(({ url }) => ({
+				measured: scales.data?.some((scale) => scale.plan_url === url) ?? false,
+				hasRooms: roomsOf(url, rooms.data ?? [], readings.data ?? []).length > 0,
+				placed: (places.data ?? [])
+					.filter((place) => place.plan_url === url)
+					.map(({ furniture_id }) => furniture_id)
+			})),
 		/** What AI read off this plan, and whether it can be asked. */
 		reading: readingState(readings.data?.find((row) => row.plan_url === plan) ?? null),
 		ai,

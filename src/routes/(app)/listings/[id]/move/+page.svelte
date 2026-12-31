@@ -31,6 +31,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatQueueDate } from '#lib/queues.ts';
+	import PrintFurnishing from '../PrintFurnishing.svelte';
 	import PlanForm from './PlanForm.svelte';
 	import TaskForm from './TaskForm.svelte';
 	import type { PageProps } from './$types';
@@ -52,6 +53,7 @@
 				? m.boxes_link_count_one()
 				: m.boxes_link_count({ count: data.boxCount })
 	);
+	const furnitureUrl = $derived(resolve('/(app)/listings/[id]/furniture', { id: data.listing.id }));
 	/** What was written without a connection waits until the page is opened again. */
 	let unsent = $state(false);
 	let unsentBoxes = $state(false);
@@ -149,6 +151,7 @@
 		electricity: () => m.move_hint_electricity(),
 		packing: () => m.move_hint_packing(),
 		mail: () => m.move_hint_mail(),
+		furnishing: () => m.move_hint_furnishing(),
 		photos: () => m.move_hint_photos(),
 		keys: () => m.move_hint_keys()
 	};
@@ -474,6 +477,22 @@
 		</div>
 	{/if}
 
+	{#snippet furnishing()}
+		{#if data.furnishing.state === 'ready'}
+			<PrintFurnishing
+				listingId={data.listing.id}
+				signs={data.furnishing.signs}
+				unplaced={data.furnishing.unplaced}
+				inMovePlan
+			/>
+		{:else if data.furnishing.state === 'empty'}
+			<p>
+				{m.move_furnishing_empty()}
+				<a class="tap" href={furnitureUrl}>{m.move_furnishing_place()} →</a>
+			</p>
+		{/if}
+	{/snippet}
+
 	{#snippet moveInDay()}
 		<li class="move-in-day">{m.move_in_on_day({ date: date(plan.move_in_on) })}</li>
 	{/snippet}
@@ -552,6 +571,9 @@
 							{#if task.kind === 'photos' && inspectable}
 								<p><a class="tap" href={inspectionUrl}>{m.inspection_link()} →</a></p>
 							{/if}
+							{#if task.kind === 'furnishing'}
+								<div class="furnishing">{@render furnishing()}</div>
+							{/if}
 							<div class="actions">
 								{#if members.length > 1 && !task.assignee_id && !task.done_at}
 									<form method="POST" action="?/take" use:enhance={(input) => take(task)(input)}>
@@ -617,6 +639,10 @@
 		{#if inspectable && !tasks.some((task) => task.kind === 'photos')}
 			<!-- The task that leads there was removed. -->
 			<p><a class="tap" href={inspectionUrl}>{m.inspection_link()} →</a></p>
+		{/if}
+		{#if data.signed && !tasks.some((task) => task.kind === 'furnishing')}
+			<!-- The plan was made before the floor plan had a scale, or the task was removed. -->
+			{@render furnishing()}
 		{/if}
 		<p class="muted small">{m.move_reminders_note()}</p>
 		<p class="muted small">{m.move_dates_note()}</p>
@@ -919,6 +945,10 @@
 
 	.hint {
 		color: var(--color-muted);
+	}
+
+	.furnishing {
+		margin-top: 0.5rem;
 	}
 
 	.note {
