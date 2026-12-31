@@ -2,9 +2,11 @@
  * Paths anyone may open without signing in. Everything else needs a session.
  * /api/fetch-listings and /api/autofill (spec 7.20) check their own secret instead, and /s/<token> (a
  * landlord summary share link, spec 7.5) and /homes/<token> (a shared list of
- * homes, spec 7.3) show only what the token allows.
+ * homes, spec 7.3) show only what the token allows. /welcome is the public
+ * page (spec 7.22).
  */
 const PUBLIC_PATHS = [
+	'/welcome',
 	'/login',
 	'/signup',
 	'/privacy',

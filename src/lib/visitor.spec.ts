@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import {
+	EVEN_WEIGHTS,
+	parseVisitorForm,
+	parseWishesText,
+	rankExamples,
+	VISITOR_DEFAULTS,
+	visitorRent,
+	wishesText
+} from './visitor';
+
+const form = (fields: Record<string, string>) => {
+	const data = new FormData();
+	for (const [name, value] of Object.entries(fields)) data.set(name, value);
+	return data;
+};
+const filled = { name: 'Malmö', town_id: '7', rooms_min: '3', rent_max: '9 500 kr' };
+
+describe('visitorRent', () => {
+	it('reads a rent as people type it', () => {
+		expect(visitorRent('9 500 kr')).toBe(9500);
+		expect(visitorRent('11.000')).toBe(11_000);
+	});
+
+	it('asks again about what cannot be a rent', () => {
+		for (const typed of ['', '0', '10', 'billigt', '20000000']) {
+			expect(visitorRent(typed)).toBeNull();
+		}
+	});
+});
+
+describe('parseVisitorForm', () => {
+	it('reads the sentence', () => {
+		expect(parseVisitorForm(form(filled))).toEqual({
+			ok: true,
+			value: { town: 'Malmö', townId: 7, roomsMin: 3, rentMax: 9500 }
+		});
+	});
+
+	it('goes on without a town, and with rooms of its own when they are wrong', () => {
+		const parsed = parseVisitorForm(form({ ...filled, name: '', rooms_min: '2,5' }));
+		expect(parsed).toEqual({
+			ok: true,
+			value: { town: '', townId: null, roomsMin: VISITOR_DEFAULTS.roomsMin, rentMax: 9500 }
+		});
+	});
+
+	it('stops at a wrong rent', () => {
+		expect(parseVisitorForm(form({ ...filled, rent_max: '10' }))).toEqual({ ok: false });
+	});
+});
+
+describe('the cookie', () => {
+	it('gives back what was filled in', () => {
+		const wishes = { town: 'Skanör & Falsterbo', townId: null, roomsMin: 1, rentMax: 8000 };
+		expect(parseWishesText(wishesText(wishes))).toEqual(wishes);
+	});
+
+	it('is ignored when missing or changed', () => {
+		expect(parseWishesText(undefined)).toBeNull();
+		expect(parseWishesText('rent_max=-4')).toBeNull();
+	});
+});
+
+describe('rankExamples', () => {
+	const addresses = (...args: Parameters<typeof rankExamples>) =>
+		rankExamples(...args).map(({ home }) => home.address);
+
+	it('puts the best match first and homes that cost too much last', () => {
+		const ranked = rankExamples({ roomsMin: 2, rentMax: 9200 }, EVEN_WEIGHTS);
+		expect(ranked[0].result.score).toBeGreaterThanOrEqual(ranked[1].result.score);
+		expect(ranked.at(-1)?.home.address).toBe('Skolgatan 27');
+		expect(ranked.at(-1)?.result.hidden).toBe('over_budget');
+	});
+
+	it('lets one slider change which home comes first', () => {
+		const first = (weights: Partial<typeof EVEN_WEIGHTS>) =>
+			addresses(VISITOR_DEFAULTS, { ...EVEN_WEIGHTS, ...weights })[0];
+		expect(first({})).toBe('Storgatan 4');
+		expect(first({ price: 10 })).toBe('Parkvägen 12');
+		expect(first({ freshness: 10 })).toBe('Parkvägen 12');
+		expect(first({ outdoor: 10 })).toBe('Skolgatan 27');
+	});
+});

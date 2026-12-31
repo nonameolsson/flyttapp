@@ -22,9 +22,13 @@ work.
 A third, occasional audience: a landlord who opens a shared landlord summary
 link or PDF (spec 7.5). They see only the fields the household chose.
 
+A fourth: someone looking for a rental home who does not have an account and
+opens the public page (spec 7.22), usually on a phone. They want to know what
+the app does and whether it covers their town before giving an email address.
+
 ## Product Purpose
 
-Flyttapp is a private, invite-only web app (installable PWA) that helps one
+Flyttapp is a private web app that anyone can sign up for (installable PWA) that helps one
 household find a rental home and keep track of the move. It collects rental
 listings from several sources into one feed, scores each listing 0–100 against
 each user's own weights, alerts on strong new matches, tracks each application
