@@ -40,6 +40,7 @@ const numbered = (count: number, placed: number, inRooms = rooms) =>
 				url,
 				drawing: 1,
 				scale: { ax: 0.1, ay: 0.95, bx: 0.6, by: 0.95, length_cm: 500 },
+				measures: [],
 				rooms: inRooms,
 				drawn: [],
 				places: new Map(
@@ -65,7 +66,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('printPicture', () => {
 	const scale = { ax: 0.1, ay: 0.5, bx: 0.6, by: 0.5, length_cm: 500 };
-	const bare = { scale, rooms: [], drawn: [], pieces: [] };
+	const bare = { scale, measures: [], rooms: [], drawn: [], pieces: [] };
 	it('is grey, without its empty edges and without the furniture drawn on it', async () => {
 		const file = await drawing(600, 400).gif().toBuffer();
 		const drawn = [{ name: 'Säng', x1: 98 / 600, y1: 98 / 400, x2: 142 / 600, y2: 142 / 400 }];
@@ -105,6 +106,16 @@ describe('printPicture', () => {
 	it('is the right way up when the picture says how it was held', async () => {
 		const file = await drawing(600, 400).jpeg().withMetadata({ orientation: 6 }).toBuffer();
 		expect((await printPicture(file, bare)).ratio).toBeCloseTo(2 / 3);
+	});
+
+	it('has the scale that was measured in the home, also without a line', async () => {
+		const file = await drawing(600, 400).png().toBuffer();
+		const kitchen = { plan_url: url, room: 'Kök', x: 0.2, y: 0.5, width_cm: 385 };
+		const bareSides = { length_cm: null, height_cm: null, width_ok: false, length_ok: false };
+		const measures = [{ ...kitchen, ...bareSides }];
+		expect((await printPicture(file, { ...bare, rooms })).drawingCm).toBe(1000);
+		const { drawingCm } = await printPicture(file, { ...bare, scale: null, rooms, measures });
+		expect(drawingCm).toBeCloseTo(1100);
 	});
 
 	it('takes nothing but a picture', async () => {

@@ -468,7 +468,7 @@
 		furnishingOf(
 			[
 				{
-					measured: data.scale !== null,
+					measured: data.scale !== null || byMeasure,
 					hasRooms: rooms.length > 0,
 					placed: pieces.map(({ piece }) => piece.id)
 				},

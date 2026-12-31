@@ -29,6 +29,7 @@ const plan = (url: string, rooms: Room[], places: Record<string, Place>): PlanTo
 	url,
 	drawing: 1,
 	scale: { ax: 0, ay: 0, bx: 1, by: 0, length_cm: 1000 },
+	measures: [],
 	rooms,
 	drawn: [],
 	places: new Map(Object.entries(places))

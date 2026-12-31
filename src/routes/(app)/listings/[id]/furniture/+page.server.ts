@@ -127,7 +127,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		others: plans
 			.filter(({ url }) => url !== plan)
 			.map(({ url }) => ({
-				measured: scales.data?.some((scale) => scale.plan_url === url) ?? false,
+				measured: [...(scales.data ?? []), ...measures].some((row) => row.plan_url === url),
 				hasRooms: roomsOf(url, rooms.data ?? [], readings.data ?? []).length > 0,
 				placed: (places.data ?? [])
 					.filter((place) => place.plan_url === url)
