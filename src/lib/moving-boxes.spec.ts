@@ -7,6 +7,7 @@ import {
 	keepBoxes,
 	keptBoxesKey,
 	labelRange,
+	labelWaits,
 	nextNumber,
 	noPendingBoxes,
 	openBox,
@@ -220,6 +221,16 @@ describe('labels', () => {
 			{ number: 2, room: 'Kök', marks: ['Fragile'], url: 'https://flyttapp.example/boxes?box=2' }
 		]);
 		expect(JSON.stringify(labels)).not.toContain('Vattenkokare');
+	});
+
+	it('wait for a room or a mark to be saved, not for the contents', () => {
+		const waits = (change: object, box?: string) =>
+			labelWaits({ boxes: { [id(1)]: change }, renumbered: {} }, box);
+		expect(waits({ room: null })).toBe(true);
+		expect(waits({ fragile: false }, id(1))).toBe(true);
+		expect(waits({ number: 1 }, id(2))).toBe(false);
+		expect(waits({ remove: true })).toBe(true);
+		expect(waits({ contents: 'Glas', was: '' })).toBe(false);
 	});
 
 	it('are for all boxes unless the address says which', () => {

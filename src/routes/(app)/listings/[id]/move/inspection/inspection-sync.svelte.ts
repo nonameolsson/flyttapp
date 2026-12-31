@@ -24,6 +24,7 @@ import {
 } from '#lib/inspection.ts';
 import type { InspectionRoomKind } from '#lib/supabase/database.types.ts';
 import { textProblem } from '#lib/viewing.ts';
+import { follow } from '#lib/viewing/follow.ts';
 
 type Answer = { ok: true } | { ok: false; problem?: InspectionProblem; theirs?: OtherNote };
 
@@ -36,8 +37,6 @@ type Options = {
 };
 
 const TYPING_MS = 800;
-/** Two people go through the same home: soon enough to divide the rooms. */
-const POLL_MS = 5_000;
 const RETRY_MIN_MS = 5_000;
 const RETRY_MAX_MS = 60_000;
 /** A weak signal can leave a request hanging; past this it is tried again. */
@@ -72,6 +71,8 @@ export class InspectionSync {
 	/** Counts answers to saves, so an older read never replaces a newer save. */
 	#version = 0;
 	#reading = false;
+	/** The last answer to a read, to tell whether the next one has news. */
+	#last = '';
 	/** The saved note behind each field the member has been in. */
 	#seen: Record<string, string> = {};
 
@@ -101,16 +102,17 @@ export class InspectionSync {
 			}
 			this.#retryMs = RETRY_MIN_MS;
 			this.send();
+			following.stir();
 			void this.#read();
 		};
-		const poll = setInterval(() => {
-			if (document.visibilityState === 'visible' && !this.failed) void this.#read();
-		}, POLL_MS);
+		const following = follow(async () =>
+			document.visibilityState === 'visible' && !this.failed ? this.#read() : false
+		);
 		window.addEventListener('online', wake);
 		document.addEventListener('visibilitychange', wake);
 		this.send();
 		return () => {
-			clearInterval(poll);
+			following.stop();
 			clearTimeout(this.#retry);
 			window.removeEventListener('online', wake);
 			document.removeEventListener('visibilitychange', wake);
@@ -410,9 +412,12 @@ export class InspectionSync {
 		this.photos = photos;
 	}
 
-	/** What the other member has done since. A failure says nothing: the next one tries again. */
-	async #read() {
-		if (this.#reading) return;
+	/**
+	 * What the other member has done since, and whether that was anything. A
+	 * failure says nothing: the next one tries again.
+	 */
+	async #read(): Promise<boolean> {
+		if (this.#reading) return false;
 		this.#reading = true;
 		const version = this.#version;
 		try {
@@ -421,11 +426,16 @@ export class InspectionSync {
 				redirect: 'error',
 				signal: AbortSignal.timeout(TIMEOUT_MS)
 			});
-			if (!response.ok) return;
-			const state = (await response.json()) as InspectionState;
-			if (version === this.#version && !this.sending) this.#show(state);
+			if (!response.ok) return false;
+			const answer = await response.text();
+			if (version !== this.#version || this.sending) return false;
+			const news = answer !== this.#last;
+			this.#last = answer;
+			this.#show(JSON.parse(answer) as InspectionState);
+			return news;
 		} catch {
 			// No connection.
+			return false;
 		} finally {
 			this.#reading = false;
 		}

@@ -12,6 +12,7 @@
 		BOX_MARKS,
 		keptBoxesKey,
 		labelRange,
+		labelWaits,
 		markLabel,
 		MAX_BOX_PHOTOS,
 		MAX_BOXES,
@@ -71,6 +72,13 @@
 		)
 	);
 
+	/** By number when a label was scanned. */
+	let missingTitle = $derived(
+		asked && /^\d{1,3}$/.test(asked)
+			? m.boxes_missing_number({ number: asked })
+			: m.boxes_missing_title()
+	);
+
 	let query = $state('');
 	let found = $derived(searchBoxes(boxes, query));
 	let searching = $derived(query.trim() !== '');
@@ -92,11 +100,20 @@
 	// connection. The focus follows: to the box's number, and back to its row.
 	const boxUrl = (id: string) => `${here}?box=${id}`;
 	let lastOpen: string | null = null;
+	const focusTitle = () => document.getElementById('box-title')?.focus({ preventScroll: true });
+	/** The address names a box that is not here: an old label, or removed on the other phone. */
+	let missing = $derived(asked !== null && box === null);
+	let removing = false;
+	$effect(() => {
+		// The card, and what had focus in it, is gone: say what happened.
+		if (missing && !removing) focusTitle();
+	});
 	afterNavigate(({ type }) => {
 		const left = lastOpen;
 		lastOpen = box?.id ?? null;
 		photoProblem = null;
-		if (box) document.getElementById('box-title')?.focus({ preventScroll: true });
+		labelProblem = null;
+		if (asked) focusTitle();
 		else if (left && type !== 'enter')
 			(document.getElementById(`box-${left}`) ?? titleOfList)?.focus({ preventScroll: true });
 	});
@@ -128,8 +145,10 @@
 		if ((contents || own.length > 0) && !confirm(m.boxes_remove_confirm({ number }))) return;
 		removal.settle();
 		for (const photo of photos.waiting) if (photo.item === id) void photos.remove(photo.id);
+		removing = true;
 		sync.remove(id);
 		await goto(here, { replaceState: true });
+		removing = false;
 		announced = m.boxes_removed({ number });
 	}
 
@@ -259,19 +278,42 @@
 	let labelsFrom = $state('');
 	let labelsTo = $state('');
 	let labelProblem = $state<string | null>(null);
+	let labelSaving = $state(false);
 	let numbers = $derived(sync.boxes.map((one) => one.number));
 
-	function openLabels(event: MouseEvent, typed: { from: string; to: string } | null) {
+	/** Opens the labels of one box or of a range, once what they say is saved. */
+	async function openLabels(
+		event: MouseEvent & { currentTarget?: EventTarget | null },
+		which: { id: string } | { from: string; to: string }
+	) {
 		labelProblem = null;
-		if (typed) {
-			const { from, to } = labelRange({ get: (name) => typed[name as 'from' | 'to'] });
-			if (!numbers.some((number) => number >= from && number <= to))
+		const link = event.currentTarget as HTMLAnchorElement;
+		const one = 'id' in which ? which.id : undefined;
+		if (!navigator.onLine) {
+			// The link would only give an empty window.
+			labelProblem = m.boxes_labels_offline();
+		} else if ('from' in which) {
+			const { from, to } = labelRange({ get: (name) => which[name as 'from' | 'to'] });
+			if (!boxes.some(({ number }) => number >= from && number <= to))
 				labelProblem = m.boxes_labels_none();
 		}
-		// Without a connection the link would only give an empty window.
-		if (!navigator.onLine) labelProblem = m.boxes_labels_offline();
-		if (labelProblem) event.preventDefault();
-		else sync.send();
+		if (labelProblem) {
+			announced = labelProblem;
+			event.preventDefault();
+			return;
+		}
+		if (!labelWaits(sync.pending, one)) return;
+
+		event.preventDefault();
+		if (labelSaving) return;
+		labelSaving = true;
+		announced = m.boxes_labels_saving();
+		await sync.settled();
+		labelSaving = false;
+		if (labelWaits(sync.pending, one)) labelProblem = m.boxes_labels_unsaved();
+		// A browser may refuse a new window this long after the tap.
+		else if (!window.open(link.href, '_blank')) labelProblem = m.boxes_labels_again();
+		if (labelProblem) announced = labelProblem;
 	}
 
 	// Saving and leaving
@@ -303,6 +345,7 @@
 		void sync.edits;
 		leaveBlocked = null;
 		photoProblem = null;
+		labelProblem = null;
 	});
 
 	// Read out when saving stops working and when it works again, not at every save.
@@ -340,7 +383,9 @@
 
 <svelte:head>
 	<title>
-		{box ? m.boxes_number({ number: box.number }) : m.boxes_title()} · {listingName(data.listing)} ·
+		{box ? m.boxes_number({ number: box.number }) : missing ? missingTitle : m.boxes_title()} · {listingName(
+			data.listing
+		)} ·
 		{m.app_name()}
 	</title>
 </svelte:head>
@@ -387,12 +432,12 @@
 					onphoto={takePhoto}
 					onopen={(id: string, opener: HTMLElement) => stage?.open(id, opener)}
 					onremove={remove}
-					onlabel={(event: MouseEvent) => openLabels(event, null)}
+					onlabel={(event: MouseEvent) => openLabels(event, { id: box.id })}
 				/>
 			{/key}
-			{#if labelProblem}<p class="error small" role="alert">{labelProblem}</p>{/if}
 		{:else}
-			<p>{m.boxes_missing()}</p>
+			<h2 id="box-title" tabindex="-1">{missingTitle}</h2>
+			<p class="intro">{m.boxes_missing()}</p>
 		{/if}
 	{:else}
 		{#if boxes.length === 0}
@@ -509,8 +554,6 @@
 					{m.boxes_labels_open()}
 				</a>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
-				{#if labelProblem}<p class="error small" role="alert">{labelProblem}</p>{/if}
-				{#if sync.count > 0}<p class="small muted">{m.boxes_labels_unsaved()}</p>{/if}
 			</section>
 		{/if}
 		{#if Object.keys(data.members).length > 1}
@@ -548,11 +591,15 @@
 	<p class="visually-hidden" role="status">{announced}</p>
 	<SaveBar
 		bind:height={barHeight}
-		warning={!!(leaveBlocked || photoProblem || tooMany || hasProblem || waiting)}
+		warning={!!(leaveBlocked || labelProblem || photoProblem || tooMany || hasProblem || waiting)}
 	>
 		{#snippet message()}
 			{#if leaveBlocked}
 				{leaveBlocked === 'offline' ? m.viewing_offline_leave() : m.viewing_leave_refused()}
+			{:else if labelProblem}
+				{labelProblem}
+			{:else if labelSaving}
+				{m.boxes_labels_saving()}
 			{:else if photoProblem}
 				{photoProblem}
 			{:else if tooMany}
@@ -594,6 +641,7 @@
 	}
 
 	header > *,
+	h2,
 	.all,
 	.count,
 	.intro {

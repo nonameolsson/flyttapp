@@ -268,6 +268,21 @@ export function openBox<T extends { id: string; number: number }>(
 	return boxes.find((box) => box.id === asked || String(box.number) === asked) ?? null;
 }
 
+/**
+ * Whether something a label says is not saved yet, on one box or on any: the
+ * PDF is made from what the server has. What is in a box is never on a label.
+ */
+export function labelWaits(pending: PendingBoxes, id?: string): boolean {
+	return Object.entries(pending.boxes).some(
+		([box, change]) =>
+			(id === undefined || box === id) &&
+			(change.remove ||
+				change.number !== undefined ||
+				change.room !== undefined ||
+				BOX_MARKS.some((mark) => change[mark] !== undefined))
+	);
+}
+
 // ---------------------------------------------------------------------------
 // Kept on the device until saved
 // ---------------------------------------------------------------------------

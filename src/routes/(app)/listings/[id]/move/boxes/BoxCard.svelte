@@ -1,7 +1,7 @@
 <script lang="ts">
 	// One moving box (spec 7.19): its number to write on it, the room it goes to,
 	// what is in it, its marks and photos. Everything but the number is optional.
-	import { flushSync } from 'svelte';
+	import { flushSync, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import {
 		BOX_MARKS,
@@ -56,6 +56,9 @@
 	/** The last choice in the list, which asks for a name. */
 	const OTHER = '\u0000other';
 
+	/** The card is one box's (`{#key}`); a field left as it goes away has no box to ask. */
+	const id = untrack(() => box.id);
+
 	let choices = $derived(withRooms(rooms, [box.room]));
 	let writing = $state(false);
 	let own = $state('');
@@ -68,7 +71,7 @@
 		roomProblem = null;
 		if (value !== OTHER) {
 			writing = false;
-			sync.setRoom(box.id, value);
+			sync.setRoom(id, value);
 			return;
 		}
 		// At once, within the tap: iOS opens the keyboard only then.
@@ -83,7 +86,7 @@
 		event?.preventDefault();
 		const name = own.trim();
 		if (name) {
-			const problem = sync.setRoom(box.id, name);
+			const problem = sync.setRoom(id, name);
 			roomProblem = problem ? problemText[problem]() : null;
 			if (problem) return;
 		}
@@ -97,6 +100,8 @@
 	/** The text being typed, which a save must not tidy under the cursor. */
 	let typing = $state<string | null>(null);
 	let contents = $derived(typing ?? box.contents);
+	/** The words around the number, which is typed as every figure is. */
+	let [beforeNumber, afterNumber] = $derived(m.boxes_number({ number: '#' }).split('#'));
 	let label = $derived(
 		`${resolve('/(app)/listings/[id]/move/boxes/labels.pdf', { id: listingId })}?from=${box.number}&to=${box.number}`
 	);
@@ -105,7 +110,7 @@
 <article class="sheet">
 	<div class="line">
 		<h2 id="box-title" tabindex="-1">
-			{m.boxes_number({ number: box.number })}
+			{beforeNumber}<span class="number">{box.number}</span>{afterNumber}
 		</h2>
 		<span class="state small muted">
 			{#if box.unsaved}
@@ -187,7 +192,7 @@
 			}}
 			onblur={() => {
 				typing = null;
-				if (box.unsaved) sync.send();
+				sync.send();
 			}}></textarea>
 		{#if box.theirs}
 			<!-- Both wrote at once: neither text goes without a member saying so. -->
@@ -275,11 +280,18 @@
 		gap: 0.25rem 0.75rem;
 	}
 
-	/* Read at arm's length, while it is copied onto the box. */
 	h2 {
 		margin: 0;
-		font-size: 2.5rem;
+		font-size: 1.2rem;
+	}
+
+	/* Read at arm's length, while it is copied onto the box. */
+	.number {
+		font-family: var(--font-carbon);
+		font-size: 1.9rem;
+		font-weight: 700;
 		line-height: 1.1;
+		color: var(--color-carbon);
 	}
 
 	h3 {

@@ -429,7 +429,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `pending.renumbered` tells the member until the box itself is changed. The open box
   is `?box=` (id in links, number on labels), which the server's `load` must never
   read, or opening one would need reception. `src/lib/server/label-pdf.ts` draws the
-  labels; what is in a box is never on them. Photos (`moving_box_photo`) share the
+  labels; what is in a box is never on them. `src/lib/viewing/follow.ts` decides how
+  often this page and the inspection ask what the other phone has done. Photos (`moving_box_photo`) share the
   viewing photos' bucket, removal queue and `PhotoQueue` (`scope: 'boxes'`).
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the saved view's mark; the card is

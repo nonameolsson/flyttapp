@@ -4128,8 +4128,8 @@
 	"boxes_added": "Låda {number} är tillagd.",
 	"boxes_full": "Här får {max} lådor plats. Ta bort någon för att lägga till en ny.",
 	"boxes_problem_full": "Lådan får inte plats och är inte sparad. Ta bort en annan låda, och gör lådan igen.",
-	"boxes_missing": "Den lådan finns inte. Den kan ha tagits bort.",
-	"boxes_number_unsure": "Du har ingen täckning. Numret kan ändras om någon annan gör en låda samtidigt. Appen säger till då.",
+	"boxes_missing": "Den kan ha tagits bort. Sök bland alla lådor om du letar efter en sak.",
+	"boxes_number_unsure": "Lådan är inte sparad än. Numret kan ändras om någon annan gör en låda samtidigt. Appen säger till då.",
 	"boxes_renumbered": "Låda {from} fanns redan. Din låda heter nu {to}. Ändra numret på lådan.",
 	"boxes_renumbered_done": "Jag har ändrat till {to}",
 	"boxes_labels": "Etiketter till flyttlådor",
@@ -4139,7 +4139,7 @@
 	"boxes_labels_to": "Till nummer",
 	"boxes_labels_open": "Öppna etiketterna",
 	"boxes_labels_none": "Det finns ingen låda med de numren.",
-	"boxes_labels_unsaved": "Det som inte är sparat än kommer inte med.",
+	"boxes_labels_unsaved": "En ändring är inte sparad och skulle saknas på etiketten. Försök igen när allt är sparat.",
 	"boxes_labels_offline": "Ni behöver täckning för att skapa etiketterna.",
 	"boxes_label_one": "Skriv ut lådans etikett",
 	"boxes_unsent": "Något om flyttlådorna är inte sparat än. Öppna dem så skickas det.",
@@ -4147,5 +4147,9 @@
 	"move_task_packing": "Börja packa",
 	"move_hint_packing": "Börja med det ni sällan använder. Ge varje låda ett nummer, så hittar ni sakerna sedan.",
 	"move_remove_plan_confirm_boxes": "Ta bort hela flyttplanen, med alla uppgifter, flyttlådor och bilder på dem, för hela hushållet?",
-	"privacy_data_boxes": "Flyttlådor, om ni skriver upp dem: nummer, rum, vad som ligger i dem och bilder, delat i hushållet. Bilderna förminskas i telefonen, och var de togs följer inte med. Innehållet står aldrig på etiketten. Det som inte hunnit sparas ligger kvar i din webbläsare tills det är skickat eller du loggar ut, som längst 30 dagar."
+	"privacy_data_boxes": "Flyttlådor, om ni skriver upp dem: nummer, rum, vad som ligger i dem och bilder, delat i hushållet. Bilderna förminskas i telefonen, och var de togs följer inte med. Innehållet står aldrig på etiketten. Det som inte hunnit sparas ligger kvar i din webbläsare tills det är skickat eller du loggar ut, som längst 30 dagar.",
+	"boxes_missing_title": "Lådan finns inte",
+	"boxes_missing_number": "Låda {number} finns inte",
+	"boxes_labels_saving": "Sparar först, sedan öppnas etiketten…",
+	"boxes_labels_again": "Allt är sparat. Tryck en gång till för att öppna."
 }

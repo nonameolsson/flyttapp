@@ -10,7 +10,9 @@ Issue #354.
 - When both members make a box with the same number, the one that reaches the
   server last gets a new number, past the other boxes waiting on that phone.
   The page names both numbers until the member says that the box is changed.
-  With reception this is rare: the phones follow each other every five seconds.
+  With reception this is rare: the phones follow each other every five seconds,
+  and less often (15 seconds, then a minute) while nobody touches the page or
+  changes anything. The move-in inspection does the same.
 - Considered and not chosen: odd numbers for one member and even for the other
   never clash, but leave gaps, so that nobody can count the boxes. Numbers
   given only by the server need reception.
