@@ -135,7 +135,9 @@ export type Doubt = {
 export type CorrectedPlan = {
 	/** How wide the whole drawing is in reality; null while nothing says so. */
 	drawingCm: number | null;
-	/** Whether that comes from measurements, and not from the line. */
+	/** The same by the line on the drawing alone, whatever has been measured since. */
+	lineCm: number | null;
+	/** Whether `drawingCm` comes from measurements, and not from the line. */
 	byMeasure: boolean;
 	/** In the same order; a measured one has exactly its measured size. */
 	rooms: Room[];
@@ -173,6 +175,10 @@ export function sizeText(
 		depth: metres(depth, measured.length)
 	});
 }
+
+/** How many percent longer (above zero) or shorter the measurements make every wall; 0 without a line. */
+export const percentLonger = ({ drawingCm, lineCm }: CorrectedPlan): number =>
+	drawingCm && lineCm ? Math.round((drawingCm / lineCm - 1) * 100) : 0;
 
 type Side = { share: number; cm: number };
 
@@ -260,6 +266,7 @@ export function correctPlan(
 	}));
 	return {
 		drawingCm,
+		lineCm,
 		byMeasure: sides.length > 0,
 		rooms: drawingCm && used.size > 0 ? resized(rooms, sizes, drawingCm, ratio) : rooms,
 		measured: sizes.map(({ width, length }) => ({

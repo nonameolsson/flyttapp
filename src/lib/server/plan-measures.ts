@@ -67,13 +67,8 @@ export type MeasuredPlan = Pick<FloorPlan, 'url' | 'picture'> & {
 	pieces: { piece: Furniture; place: Place }[];
 };
 
-/** The home's floor plans with rooms, scale and furniture. Without them rooms are named by hand. */
-export async function loadMeasuredPlans(
-	supabase: Client,
-	listingId: string,
-	plans: FloorPlan[]
-): Promise<MeasuredPlan[]> {
-	if (plans.length === 0) return [];
+/** What is saved about the home's floor plans; `measuredPlans()` puts it together. */
+export async function loadPlanRows(supabase: Client, listingId: string) {
 	const [scales, readings, corrected, places] = await Promise.all([
 		supabase
 			.from('plan_scale')
@@ -88,16 +83,29 @@ export async function loadMeasuredPlans(
 	]);
 	for (const { error } of [scales, readings, corrected, places])
 		if (error) console.error('Loading a floor plan to measure failed', error.code, error.message);
+	return {
+		scales: scales.data,
+		readings: readings.data,
+		corrected: corrected.data,
+		places: places.data
+	};
+}
+
+/** The home's floor plans with rooms, scale and furniture. Without them rooms are named by hand. */
+export function measuredPlans(
+	plans: FloorPlan[],
+	{ scales, readings, corrected, places }: Awaited<ReturnType<typeof loadPlanRows>>
+): MeasuredPlan[] {
 	return plans.map(({ url, picture }) => {
 		const ofPlan = <Row extends { plan_url: string }>(rows: Row[] | null) =>
 			rows?.find((row) => row.plan_url === url);
-		const reading = savedReading(ofPlan(readings.data)?.reading);
+		const reading = savedReading(ofPlan(readings)?.reading);
 		return {
 			url,
 			picture,
-			rooms: parseRooms(ofPlan(corrected.data)?.rooms) ?? reading?.rooms ?? [],
-			line: ofPlan(scales.data) ?? reading?.scale ?? null,
-			pieces: (places.data ?? []).flatMap(({ plan_url, furniture, x, y, turn }) =>
+			rooms: parseRooms(ofPlan(corrected)?.rooms) ?? reading?.rooms ?? [],
+			line: ofPlan(scales) ?? reading?.scale ?? null,
+			pieces: (places ?? []).flatMap(({ plan_url, furniture, x, y, turn }) =>
 				plan_url === url && furniture ? [{ piece: furniture, place: { x, y, turn } }] : []
 			)
 		};

@@ -8,6 +8,7 @@ import {
 	measureNext,
 	measuresOf,
 	parseMeasureChange,
+	percentLonger,
 	pointOf,
 	roomLabels,
 	withChanges,
@@ -106,6 +107,14 @@ describe('correctPlan', () => {
 		expect(sizeOf(plan, 0).width).toBeCloseTo(440);
 		expect(sizeOf(plan, 1).width).toBeCloseTo(319);
 		expect(plan.measured[0]).toEqual({ width: true, length: false });
+	});
+	it("keeps the line's own scale, and says how much longer the walls became", () => {
+		const plan = correct([measure(living, 440)]);
+		expect(plan.lineCm).toBeCloseTo(1000);
+		expect(percentLonger(plan)).toBe(10);
+		expect(percentLonger(correct([measure(living, 360)]))).toBe(-10);
+		expect(percentLonger(correct([]))).toBe(0);
+		expect(percentLonger(correct([measure(living, 440)], null))).toBe(0);
 	});
 	it('gives a scale to a drawing that had none', () => {
 		expect(correct([measure(living, 400)], null).drawingCm).toBeCloseTo(1000);

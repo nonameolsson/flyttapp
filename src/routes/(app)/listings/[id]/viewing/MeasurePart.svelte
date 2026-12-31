@@ -5,7 +5,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
-	import { MAX_ROOM_NAME, roomCm, type Room } from '#lib/furniture.ts';
+	import { MAX_ROOM_NAME, roomCm } from '#lib/furniture.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
@@ -15,6 +15,7 @@
 		measureKeys,
 		measureNext,
 		measuresOf,
+		percentLonger,
 		pointOf,
 		roomLabels,
 		type Doubt,
@@ -49,8 +50,8 @@
 		id: Pick<Measure, 'plan_url' | 'room' | 'x' | 'y'>;
 		label: string;
 		measure: (Measure & { unsaved: boolean }) | null;
-		/** What the drawing says, in cm. */
-		drawn: Partial<Record<MeasuredSide, number>>;
+		/** What stands under each side: the drawing's own length, or the one that follows from others. */
+		hints: Partial<Record<MeasuredSide, string>>;
 		done: string;
 		doubt: Doubt | null;
 	};
@@ -69,30 +70,70 @@
 	const metres = (cm: number, digits = 2) =>
 		(cm / 100).toLocaleString(getLocale(), { maximumFractionDigits: digits, useGrouping: false });
 
+	/**
+	 * The measurements as they were when a field was left, until the tap that left it has landed:
+	 * a question that opens under a finger moves what the finger is on its way to.
+	 */
+	let held = $state.raw<typeof measures | null>(null);
+	const current = $derived(held ?? measures);
+	let isPressed = false;
+	let landed: (() => void) | null = null;
+	const afterTap = (then: () => void) => {
+		landed = then;
+		if (!isPressed) land();
+	};
+	function land() {
+		isPressed = false;
+		// The click comes after the finger or the button is up.
+		setTimeout(() => {
+			landed?.();
+			landed = null;
+		});
+	}
+
+	const scaleText = (percent: number) => {
+		if (percent === 0) return m.measure_scale();
+		return percent > 0
+			? m.measure_scale_longer({ percent })
+			: m.measure_scale_shorter({ percent: -percent });
+	};
 	const sheets = $derived(
 		plans.map((plan, i) => {
-			const own = measures.filter(({ plan_url }) => plan_url === plan.url);
+			const own = current.filter(({ plan_url }) => plan_url === plan.url);
 			const { rooms, line, pieces } = plan;
 			const ratio = ratios.get(plan.url);
 			const fit = ratio ? correctPlan(rooms, own, line, ratio) : null;
 			const { of, loose } = measuresOf(rooms, own);
 			const keys = measureKeys(rooms, own);
 			const labels = roomLabels(rooms);
-			const drawnOf = (room: Room): Row['drawn'] => {
+			const hintsOf = (at: number): Row['hints'] => {
 				if (!fit?.drawingCm || !ratio) return {};
-				const { width, depth } = roomCm(room, fit.drawingCm, ratio);
-				return { width_cm: width, length_cm: depth };
+				const { drawingCm, lineCm, byMeasure, measured } = fit;
+				const hint = (key: 'width' | 'depth', isMeasured: boolean) => {
+					// Beside a measured side stands the drawing's own length, so that a slip shows.
+					const by = isMeasured ? lineCm : drawingCm;
+					if (!by) return '';
+					const size = metres(roomCm(rooms[at], by, ratio)[key], 1);
+					return byMeasure && !isMeasured
+						? m.measure_by_yours({ size })
+						: m.measure_by_plan({ size });
+				};
+				return {
+					width_cm: hint('width', measured[at].width),
+					length_cm: hint('depth', measured[at].length)
+				};
 			};
 			const rows = rooms.map((room, at): Row => ({
 				id: { plan_url: plan.url, room: keys[at], ...pointOf(room) },
 				label: labels[at],
 				measure: of[at],
-				drawn: drawnOf(room),
+				hints: hintsOf(at),
 				done: fit ? measuredText(fit.measured[at]) : '',
 				doubt: fit?.doubts[at] ?? null
 			}));
 			const next = fit && ratio ? measureNext(fit, pieces, ratio) : null;
-			return { plan, number: i + 1, rows, next, loose };
+			const scale = fit?.byMeasure ? scaleText(percentLonger(fit)) : '';
+			return { plan, number: i + 1, rows, next, scale, loose };
 		})
 	);
 
@@ -104,7 +145,7 @@
 			id: { plan_url, room, x, y },
 			label: room,
 			measure,
-			drawn: {},
+			hints: {},
 			done: '',
 			doubt: null
 		};
@@ -112,7 +153,7 @@
 	const loose = $derived.by((): Row[] => {
 		const urls = new Set(plans.map(({ url }) => url));
 		const saved = [
-			...measures.filter(({ plan_url, room }) => room !== '' && !urls.has(plan_url)),
+			...current.filter(({ plan_url, room }) => room !== '' && !urls.has(plan_url)),
 			...sheets.flatMap((sheet) => sheet.loose)
 		];
 		const waiting = named.filter(
@@ -124,7 +165,7 @@
 				id: { plan_url: '', room, x: null, y: null },
 				label: room,
 				measure: null,
-				drawn: {},
+				hints: {},
 				done: '',
 				doubt: null
 			}))
@@ -133,8 +174,8 @@
 	const ceiling = $derived<Row>({
 		id: { plan_url: '', room: '', x: null, y: null },
 		label: '',
-		measure: measures.find(({ room }) => room === '') ?? null,
-		drawn: {},
+		measure: current.find(({ room }) => room === '') ?? null,
+		hints: {},
 		done: '',
 		doubt: null
 	});
@@ -179,10 +220,22 @@
 	/** Saves the field being typed in. */
 	let last: (() => void) | null = null;
 
-	const answer = (row: Row, change: Partial<MeasureChange>) => onmeasure({ ...row.id, ...change });
+	/** The button that was pressed goes away; its room's name is next, which opens no keyboard. */
+	const toName = (item: HTMLElement | null) =>
+		tick().then(() => {
+			const name = item?.isConnected ? item.querySelector<HTMLElement>('.line') : null;
+			(name ?? nameField)?.focus({ preventScroll: true });
+		});
+
+	function answer(row: Row, change: Partial<MeasureChange>, from: HTMLElement) {
+		held = null;
+		onmeasure({ ...row.id, ...change });
+		void toName(from.closest('li'));
+	}
 
 	function remove(row: Row, from: HTMLElement) {
 		if (!row.measure) return;
+		held = null;
 		for (const side of ['width_cm', 'length_cm', 'height_cm'] as const) {
 			typed.delete(fieldOf(row, side));
 			wrong.delete(fieldOf(row, side));
@@ -190,11 +243,7 @@
 		if (row.id.plan_url === '') named = named.filter((name) => name !== row.id.room);
 		const item = from.closest('li');
 		onremove(row.measure);
-		// The button goes away: the row's own field, or the way to add one, is next.
-		void tick().then(() => {
-			const field = item?.isConnected ? item.querySelector('input') : null;
-			(field ?? nameField)?.focus({ preventScroll: true });
-		});
+		void toName(item);
 	}
 
 	let name = $state('');
@@ -266,14 +315,18 @@
 			onkeydown={(event) => {
 				if (event.key === 'Enter') commit(row, side);
 			}}
-			onblur={() => {
+			onblur={({ currentTarget }) => {
+				held ??= measures;
 				commit(row, side);
 				last = null;
-				if (!wrong.has(key)) typed.delete(key);
+				afterTap(() => {
+					held = null;
+					if (!wrong.has(key) && document.activeElement !== currentTarget) typed.delete(key);
+				});
 			}}
 		/>
 		<span id="{id}-hint" class="small muted hint">{hint}</span>
-		{#if isWrong}
+		{#if isWrong && !held}
 			<p id="{id}-wrong" class="error small" role="alert">
 				{side === 'height_cm' ? m.measure_invalid_ceiling() : m.measure_invalid()}
 			</p>
@@ -304,14 +357,13 @@
 
 {#snippet room(row: Row)}
 	<li data-room={row.id.room}>
-		<div class="line">
+		<div class="line" tabindex="-1">
 			<span>{row.label}</span>
 			{@render state(row)}
 		</div>
 		<div class="fields">
 			{#each roomSides as [side, title] (side)}
-				{@const cm = row.drawn[side]}
-				{@render field(row, side, title, cm ? m.measure_by_plan({ size: metres(cm, 1) }) : '')}
+				{@render field(row, side, title, row.hints[side] ?? '')}
 			{/each}
 		</div>
 		{#if row.doubt}
@@ -326,7 +378,8 @@
 					<button
 						type="button"
 						class="secondary"
-						onclick={() => answer(row, { width_cm: length_cm, length_cm: width_cm })}
+						onclick={(event) =>
+							answer(row, { width_cm: length_cm, length_cm: width_cm }, event.currentTarget)}
 					>
 						{m.measure_swap()}
 					</button>
@@ -335,7 +388,7 @@
 					type="button"
 					class="secondary"
 					aria-label={m.measure_confirm_for({ room: row.label })}
-					onclick={() => answer(row, { confirmed: true })}
+					onclick={(event) => answer(row, { confirmed: true }, event.currentTarget)}
 				>
 					{m.measure_confirm()}
 				</button>
@@ -345,15 +398,22 @@
 	</li>
 {/snippet}
 
+<svelte:window
+	onpointerdowncapture={() => (isPressed = true)}
+	onpointerupcapture={land}
+	onpointercancelcapture={land}
+/>
+
 <div class="sheet" bind:this={part}>
 	<p class="small muted how">
 		{sheets.some(({ rows }) => rows.length > 0) ? m.measure_how() : m.measure_how_loose()}
 	</p>
-	{#each sheets as { plan, number, rows, next } (plan.url)}
+	{#each sheets as { plan, number, rows, next, scale } (plan.url)}
 		<div class="plan">
 			{#if plans.length > 1}<h3>{m.floor_plan_title_n({ n: number })}</h3>{/if}
 			{#if rows.length > 0}
 				<div role="status">
+					{#if scale}<p>{scale}</p>{/if}
 					{#if next}
 						{@const words = { side: sideName(next.side), room: rows[next.room].label }}
 						<p class="next">
@@ -455,6 +515,11 @@
 
 	.plan h3 {
 		margin: 0;
+	}
+
+	[role='status'] {
+		display: grid;
+		gap: 0.6rem;
 	}
 
 	.next {

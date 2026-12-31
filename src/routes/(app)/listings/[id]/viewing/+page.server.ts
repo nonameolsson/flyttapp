@@ -3,13 +3,13 @@ import { floorPlansOf } from '#lib/listings/floor-plans.ts';
 import { textLanguage } from '#lib/listings/language.ts';
 import { currentStatus } from '#lib/listings/status.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
-import { loadMeasuredPlans, loadMeasures } from '#lib/server/plan-measures.ts';
+import { loadMeasures, loadPlanRows, measuredPlans } from '#lib/server/plan-measures.ts';
 import { loadViewingRows, viewingFlags } from '#lib/server/viewing.ts';
 import { loadViewingPhotos } from '#lib/server/viewing-photos.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params }) => {
-	const [listingResult, rows, photos, measures, preferencesResult, membersResult] =
+	const [listingResult, rows, photos, measures, planRows, preferencesResult, membersResult] =
 		await Promise.all([
 			locals.supabase
 				.from('listing')
@@ -25,6 +25,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			loadViewingRows(locals.supabase, params.id),
 			loadViewingPhotos(locals.supabase, params.id),
 			loadMeasures(locals.supabase, params.id),
+			loadPlanRows(locals.supabase, params.id),
 			locals.supabase
 				.from('user_preferences')
 				.select('time_zone')
@@ -59,11 +60,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		rows,
 		photos,
 		measures,
-		plans: await loadMeasuredPlans(
-			locals.supabase,
-			listing.id,
-			floorPlansOf(listing.id, listing_source)
-		),
+		plans: measuredPlans(floorPlansOf(listing.id, listing_source), planRows),
 		flags,
 		notes: [...listing_note].sort((a, b) => a.created_at.localeCompare(b.created_at)),
 		members: Object.fromEntries(
