@@ -1160,6 +1160,7 @@ export type Database = {
 					bx: number;
 					by: number;
 					length_cm: number;
+					north: number | null;
 					updated_at: string;
 				};
 				Insert: {
@@ -1179,6 +1180,7 @@ export type Database = {
 					bx?: number;
 					by?: number;
 					length_cm?: number;
+					north?: number | null;
 				};
 				Relationships: [
 					{

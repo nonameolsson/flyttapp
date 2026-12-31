@@ -28,7 +28,9 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { firstView, hasBack } from '#lib/plan-model.ts';
 	import type { ReadingState } from '#lib/plan-reading.ts';
+	import { externalMapUrl } from '#lib/map/pins.ts';
 	import FurnitureForm from './FurnitureForm.svelte';
+	import { HomeSun } from './home-sun.svelte.ts';
 	import MaterialTools from './MaterialTools.svelte';
 	import { placeSync } from './place-sync.svelte.ts';
 	import PlanBoard from './PlanBoard.svelte';
@@ -36,6 +38,7 @@
 	import { RoomLooks } from './room-looks.svelte.ts';
 	import { RoomPhotos } from './room-photos.svelte.ts';
 	import RoomPhotoTools from './RoomPhotoTools.svelte';
+	import SunTools from './SunTools.svelte';
 	import type { PageProps } from './$types';
 
 	/** One floor plan with its scale and furniture; a new instance per plan. */
@@ -183,7 +186,8 @@
 		if (answer?.status === 'done') asked = answer;
 	}
 	onMount(() => {
-		const isPartial = reading && (!reading.wardrobes || (!reading.furniture && !data.cleared));
+		const isPartial =
+			reading && (!reading.wardrobes || !reading.windows || (!reading.furniture && !data.cleared));
 		if (data.ai && isPartial) void look();
 		if (data.ai && (data.reading.status === 'none' || data.reading.status === 'busy')) void ask();
 		return () => {
@@ -194,6 +198,7 @@
 	const rooms = $derived(data.rooms ?? reading?.rooms ?? []);
 	const doors = $derived(reading?.doors ?? []);
 	const wardrobes = $derived(reading?.wardrobes ?? []);
+	const windows = $derived(reading?.windows ?? null);
 	/** What the floors, walls and kitchen are made of in 3D. */
 	const looks = new RoomLooks({
 		listing: untrack(() => data.listing.id),
@@ -359,6 +364,21 @@
 		drawingCm: () => drawingCm,
 		ratio: () => ratio,
 		pieces: () => pieces
+	});
+	const homeSun = new HomeSun({
+		rooms: () => rooms,
+		doors: () => doors,
+		wardrobes: () => wardrobes,
+		windows: () => windows,
+		drawingCm: () => drawingCm,
+		ratio: () => ratio,
+		position: () => {
+			const { lat, lng } = data.listing;
+			return lat !== null && lng !== null ? { lat, lng } : null;
+		},
+		saved: () => data.scale?.north ?? null,
+		read: () => reading?.north ?? null,
+		facing: () => data.facing
 	});
 	/** A photo is being marked, so the rest of the page is folded; nothing typed there is lost. */
 	const folding = $derived(
@@ -604,8 +624,8 @@
 			<PlanModel
 				bind:this={solidHome}
 				{rooms}
-				{doors}
-				{wardrobes}
+				home={homeSun.home}
+				sunlight={painting ? null : homeSun.light}
 				{drawingCm}
 				{ratio}
 				{pieces}
@@ -652,7 +672,7 @@
 					{m.fit_take_away()}
 				</button>
 			</div>
-		{:else if !inPhoto && (!in3d || !unsupported)}
+		{:else if !inPhoto && (!in3d || (!unsupported && !homeSun.on))}
 			<p class="muted" tabindex="-1" {@attach lands('pieces')}>
 				{pieces.length === 0
 					? m.fit_none_placed()
@@ -834,6 +854,22 @@
 			</div>
 		{/if}
 		{#if in3d && !unsupported && !painting}
+			<SunTools
+				sun={homeSun}
+				{rooms}
+				{plan}
+				{picture}
+				windows={windows
+					? windows.length > 0
+						? 'found'
+						: 'none'
+					: asking || read.status === 'busy'
+						? 'busy'
+						: 'unread'}
+				saved={data.scale?.north != null}
+				readNorth={reading?.north != null}
+				mapUrl={externalMapUrl(data.listing)}
+			/>
 			<label class="from">
 				{m.fit_3d_from()}
 				<select
@@ -852,6 +888,7 @@
 			</label>
 			<p class="muted small">
 				{m.fit_3d_note()}
+				{windows?.length ? m.fit_3d_windows() : m.fit_3d_no_windows()}
 				{doors.length > 0 ? m.fit_3d_doors() : m.fit_3d_no_doors()}
 			</p>
 		{/if}

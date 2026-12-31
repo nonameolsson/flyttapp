@@ -87,6 +87,10 @@ on conflict (listing_id, plan_url) do update
 	set listing_id = excluded.listing_id, plan_url = excluded.plan_url, ax = excluded.ax,
 		ay = excluded.ay, bx = excluded.bx, "by" = excluded."by", length_cm = excluded.length_cm;
 select test.assert((select length_cm = 400 from public.plan_scale), 'the scale can be corrected');
+update public.plan_scale set north = 237;
+select test.assert_raises('update public.plan_scale set north = 360', 'plan_scale_north_check', 'north is within a turn');
+update public.plan_scale set length_cm = 400;
+select test.assert((select north = 237 from public.plan_scale), 'north stays when the scale is corrected');
 
 select public.export_my_data()::jsonb as ida \gset
 select test.assert(

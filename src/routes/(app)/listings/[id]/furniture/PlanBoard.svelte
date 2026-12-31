@@ -879,6 +879,21 @@
 		}
 	}
 
+	/* A phone on its side: what is changed beside the picture, or the picture is out of sight. */
+	@media (min-width: 40rem) and (max-width: 63.99rem) and (max-height: 28rem) {
+		.board-frame {
+			--high: max(10rem, 100svh - 9.5rem);
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+			gap: 1rem;
+			align-items: start;
+		}
+
+		.drawing {
+			position: sticky;
+			top: calc(var(--app-tabs-height) + 0.5rem);
+		}
+	}
+
 	/* What is under it goes by while the picture stands still. */
 	@media (max-width: 63.99rem) {
 		.slim {

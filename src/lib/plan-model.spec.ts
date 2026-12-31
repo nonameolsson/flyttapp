@@ -272,8 +272,8 @@ describe('wallFaces', () => {
 	it('gives each room its own side of every wall, with the door left open', () => {
 		const faces = wallFaces(home);
 		const kitchen = faces.filter((face) => face.room === 0);
-		expect(length(kitchen.filter(({ above }) => !above))).toBeCloseTo(12 - 0.8);
-		expect(length(kitchen.filter(({ above }) => above))).toBeCloseTo(0.8);
+		expect(length(kitchen.filter(({ part }) => part === 'whole'))).toBeCloseTo(12 - 0.8);
+		expect(length(kitchen.filter(({ part }) => part === 'door'))).toBeCloseTo(0.8);
 		// The wall between them is looked at from both sides.
 		expect(faces.some((f) => f.room === 0 && f.across === 'x' && f.at === 4 && f.into === -1)).toBe(
 			true
@@ -283,6 +283,18 @@ describe('wallFaces', () => {
 				(f) => f.room === 1 && f.across === 'x' && Math.abs(f.at - 4.4) < 1e-6 && f.into === 1
 			)
 		).toBe(true);
+	});
+
+	it('goes on below and above a window', () => {
+		// In the outer wall at the top, 2 m wide.
+		const glass = { x1: 0.15, y1: 0.1, x2: 0.35, y2: 0.1 };
+		const faces = wallFaces(homeModel([room('Kök', 1, 1, 4, 4)], [], 1000, 1, [], [glass])!);
+		const [low, high] = (['sill', 'head'] as const).map((part) =>
+			length(faces.filter((face) => face.part === part))
+		);
+		expect(low).toBeGreaterThan(0.5);
+		expect(high).toBeCloseTo(low);
+		expect(length(faces.filter(({ part }) => part === 'whole'))).toBeCloseTo(12 - low);
 	});
 
 	it('has none where two rooms are open to each other, nor on a rail', () => {
