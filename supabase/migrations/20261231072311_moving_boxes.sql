@@ -265,6 +265,7 @@ declare
 	v_templates jsonb := '[]';
 	v_share_links jsonb := '[]';
 	v_shortlists jsonb := '[]';
+	v_model_links jsonb := '[]';
 begin
 	if v_user_id is null then
 		raise exception 'not_authenticated' using errcode = '28000';
@@ -647,6 +648,22 @@ begin
 		into v_shortlists
 		from public.shortlist s
 		where s.household_id = v_household_id;
+
+		-- Links to a home in 3D without their token, and views as timestamps only.
+		select coalesce(jsonb_agg(
+				private.export_row(
+					to_jsonb(k), v_user_id, array['household_id', 'token', 'ratio'], array['created_by']
+				) || jsonb_build_object(
+					'views', (
+						select coalesce(jsonb_agg(v.viewed_at order by v.viewed_at), '[]')
+						from public.model_link_view v
+						where v.model_link_id = k.id and v.household_id = v_household_id
+					)
+				) order by k.created_at, k.id
+			), '[]')
+		into v_model_links
+		from public.model_link k
+		where k.household_id = v_household_id;
 	end if;
 
 	return jsonb_build_object(
@@ -795,7 +812,8 @@ begin
 		'move_plan', v_move_plans,
 		'message_template', v_templates,
 		'share_link', v_share_links,
-		'shortlist', v_shortlists
+		'shortlist', v_shortlists,
+		'model_link', v_model_links
 	);
 end;
 $$;
