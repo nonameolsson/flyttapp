@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-31 — Added — Går möbeln in genom dörren?
+
+Se om soffan ser ut att gå att bära in, från ytterdörren till rummet där den ska stå.
+
+Välj en möbel på ritningen och tryck på "Går den in?". Vägen ritas ut, och ni ser hur möbeln behöver bäras eller varför det tar stopp. Skriv in dörrarnas bredd och möbelns höjd när ni har mätt, så räknas svaret om, och i listan över möblerna ser ni vilka som kan bli svåra. Trapphus, hiss och port finns inte på ritningen, så dem behöver ni mäta själva.
+
+Spec: 7.21. Page: /.
+
 ## 2026-12-31 — Added — Skriv ut möbleringen till flyttdagen
 
 Skriv ut ritningen med era möbler, så ser alla som bär var allt ska stå.

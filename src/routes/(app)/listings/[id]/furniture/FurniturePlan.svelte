@@ -41,6 +41,8 @@
 	import { RoomPhotos } from './room-photos.svelte.ts';
 	import RoomPhotoTools from './RoomPhotoTools.svelte';
 	import SunTools from './SunTools.svelte';
+	import { WayIn } from './way-in.svelte.ts';
+	import WayTools from './WayTools.svelte';
 	import type { PageProps } from './$types';
 
 	/** One floor plan with its scale and furniture; a new instance per plan. */
@@ -198,7 +200,6 @@
 	});
 
 	const rooms = $derived(data.rooms ?? reading?.rooms ?? []);
-	const doors = $derived(reading?.doors ?? []);
 	const wardrobes = $derived(reading?.wardrobes ?? []);
 	const windows = $derived(reading?.windows ?? null);
 	/** What the floors, walls and kitchen are made of in 3D. */
@@ -367,9 +368,20 @@
 		ratio: () => ratio,
 		pieces: () => pieces
 	});
-	const homeSun = new HomeSun({
+	/** Whether the chosen piece can be carried in, and the doors as the household measured them. */
+	const wayIn = new WayIn({
+		doors: () => reading?.doors ?? [],
+		saved: () => data.doors,
+		home: () => homeSun.home,
 		rooms: () => rooms,
-		doors: () => doors,
+		drawingCm: () => drawingCm,
+		ratio: () => ratio,
+		chosen: () => chosen,
+		pieces: () => pieces
+	});
+	const homeSun: HomeSun = new HomeSun({
+		rooms: () => rooms,
+		doors: () => wayIn.doors,
 		wardrobes: () => wardrobes,
 		windows: () => windows,
 		drawingCm: () => drawingCm,
@@ -460,6 +472,7 @@
 
 	function put(id: string, place: Place | null, done = true) {
 		moved[id] = place;
+		wayIn.moving = !done;
 		if (done) sync.put(id, place);
 	}
 
@@ -512,6 +525,37 @@
 		takenHeld = false;
 	}
 
+	/** The drawing has what is needed to ask, from the list of furniture too. */
+	const canAsk = $derived(has3d && !measuring && !draft && !missing);
+	const asksWay = $derived(canAsk && !in3d && !inPhoto && chosen !== null);
+	const showsWay = $derived(wayIn.on && asksWay);
+	/** The answer, for screen readers. */
+	let waySaid = $state('');
+	let wayButton = $state<HTMLButtonElement>();
+	function closeWay() {
+		wayIn.ask(false);
+		wayButton?.focus();
+	}
+	/** From the list, which is far from the drawing that shows the way. */
+	function askAbout(id: string) {
+		shows = 'drawing';
+		selected = id;
+		wayIn.ask(true, true);
+	}
+	const LEVEL = { ok: m.way_stamp_ok, tight: m.way_stamp_tight, no: m.way_stamp_no };
+	/** One piece at a time, when nothing else is going on: a large home takes a while. */
+	$effect(() => {
+		const { next } = wayIn;
+		if (!next || !canAsk) return;
+		const check = () => wayIn.check(next);
+		if (!('requestIdleCallback' in window)) {
+			const timer = setTimeout(check, 50);
+			return () => clearTimeout(timer);
+		}
+		const idle = requestIdleCallback(check, { timeout: 1000 });
+		return () => cancelIdleCallback(idle);
+	});
+
 	let editing = $state<string | null>(null);
 	const formId = $derived(form && 'id' in form ? form.id : null);
 	/** What could not be done with a piece: said beside its button, which may be far down the list. */
@@ -528,6 +572,9 @@
 		values: formId === id && form && 'values' in form ? form.values : null,
 		errors: (formId === id && form && 'errors' in form && form.errors) || {}
 	});
+
+	const pieceSize = ({ width_cm, depth_cm, height_cm }: (typeof data.furniture)[number]) =>
+		`${[width_cm, depth_cm, ...(height_cm ? [height_cm] : [])].join(' × ')} cm`;
 
 	/** A new piece goes straight onto the plan: that is why it was added. */
 	const add: SubmitFunction = (input) => {
@@ -682,8 +729,32 @@
 	<RoomPhoto photos={roomPhotos} bind:chosen={selected} />
 {/snippet}
 
+{#snippet question()}
+	{#if asksWay && chosen}
+		<button
+			type="button"
+			class="secondary shows"
+			aria-label={m.way_title({ name: chosen.piece.name })}
+			aria-pressed={wayIn.asked}
+			bind:this={wayButton}
+			onclick={() => wayIn.ask(!wayIn.asked)}
+		>
+			{m.way_show()}
+		</button>
+	{/if}
+{/snippet}
+
+{#snippet answer()}
+	{#if showsWay && chosen}
+		<WayTools {wayIn} {rooms} {plan} bind:said={waySaid} onclose={closeWay} />
+	{/if}
+	<!-- Always here, so that a screen reader hears the first answer too. -->
+	<p class="visually-hidden" role="status">{showsWay ? waySaid : ''}</p>
+{/snippet}
+
 {#snippet turns()}
-	{#if !measuring && !draft && !missing && !painting}
+	<!-- Turning a piece changes nothing about the way in, so the answer has the room. -->
+	{#if !measuring && !draft && !missing && !painting && !showsWay}
 		{#if chosen}
 			{@const { piece, place } = chosen}
 			<div class="buttons" role="group" aria-label={piece.name}>
@@ -932,7 +1003,7 @@
 			<p class="muted small">
 				{m.fit_3d_note()}
 				{windows?.length ? m.fit_3d_windows() : m.fit_3d_no_windows()}
-				{doors.length > 0 ? m.fit_3d_doors() : m.fit_3d_no_doors()}
+				{wayIn.doors.length > 0 ? m.fit_3d_doors() : m.fit_3d_no_doors()}
 			</p>
 		{/if}
 		{#if in3d && !unsupported}
@@ -1086,6 +1157,19 @@
 			<p>{m.furniture_empty()}</p>
 		{:else}
 			{#if hidden && !justAdded}{@render scaleFirst()}{/if}
+			{#if canAsk && wayIn.doors.length > 0 && pieces.length > 0 && !wayIn.checking}
+				<div class="check-all">
+					<button
+						type="button"
+						class="secondary"
+						aria-describedby="way-check-hint"
+						onclick={() => (wayIn.checking = true)}
+					>
+						{m.way_check()}
+					</button>
+					<p class="muted small" id="way-check-hint">{m.way_check_hint()}</p>
+				</div>
+			{/if}
 			<ul>
 				{#each data.furniture as piece (piece.id)}
 					{@const place = placeOf(piece.id)}
@@ -1093,12 +1177,30 @@
 						<div class="furniture">
 							<p>
 								<strong>{piece.name}</strong>
-								<span class="muted">{piece.width_cm} × {piece.depth_cm} cm</span>
+								<span class="muted">{pieceSize(piece)}</span>
 								{#if piece.coming === false}
 									<span class="muted not-coming">{m.furniture_not_coming()}</span>
 								{/if}
+								{#if canAsk && wayIn.levels.has(piece.id)}
+									{@const level = wayIn.levels.get(piece.id)!}
+									<span class="gets-in" class:good={level === 'ok'} class:bad={level === 'no'}>
+										{m.way_row({ level: LEVEL[level]() })}
+									</span>
+								{/if}
 							</p>
 							<div class="buttons">
+								{#if canAsk && place}
+									<button
+										type="button"
+										class="link tap"
+										aria-label={wayIn.levels.has(piece.id)
+											? m.way_see_label({ name: piece.name })
+											: m.way_title({ name: piece.name })}
+										onclick={() => askAbout(piece.id)}
+									>
+										{wayIn.levels.has(piece.id) ? m.way_see() : m.way_show()}
+									</button>
+								{/if}
 								{#if !measuring && !missing}
 									<button
 										type="button"
@@ -1124,7 +1226,7 @@
 							</div>
 						</div>
 						{#if editing === piece.id}
-							<div class="edit">
+							<div class="edit" id="edit-{piece.id}">
 								<FurnitureForm
 									{piece}
 									{...problemsOf(piece.id)}
@@ -1249,7 +1351,10 @@
 		model={in3d ? solid : inPhoto ? photo : undefined}
 		still={inPhoto}
 		slim={painting}
+		way={showsWay ? wayIn.drawn : null}
 		{head}
+		{question}
+		{answer}
 		{turns}
 		{tools}
 	/>
@@ -1341,6 +1446,11 @@
 		padding: 1rem;
 		color: var(--color-drawing-room-text);
 		text-align: center;
+	}
+
+	/* Seen against the card in the dark scheme too. */
+	.shows {
+		border-color: currentColor;
 	}
 
 	.shows[aria-pressed='true'] {
@@ -1443,8 +1553,27 @@
 	}
 
 	/* A line of its own, so that the buttons stay where the other rows have them. */
-	.not-coming {
+	.not-coming,
+	.gets-in {
 		display: block;
+	}
+
+	.gets-in {
+		font-weight: 700;
+	}
+
+	.gets-in.good {
+		color: var(--color-success);
+	}
+
+	.gets-in.bad {
+		color: var(--color-error);
+	}
+
+	.check-all {
+		display: grid;
+		justify-items: start;
+		gap: 0.35rem;
 	}
 
 	.edit {

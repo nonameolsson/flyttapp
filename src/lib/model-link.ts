@@ -61,9 +61,9 @@ export function sharedHome(model: SharedModelHome | null, ratio: number, locale:
 			maximumFractionDigits: 1
 		});
 	const pieces: { piece: Furniture; place: Place }[] = model.furniture.map(
-		({ name, width_cm, depth_cm, x, y, turn }, i) => ({
+		({ name, width_cm, depth_cm, height_cm, x, y, turn }, i) => ({
 			// Only to tell them apart on the page.
-			piece: { id: String(i), name, width_cm, depth_cm },
+			piece: { id: String(i), name, width_cm, depth_cm, height_cm },
 			place: { x, y, turn }
 		})
 	);

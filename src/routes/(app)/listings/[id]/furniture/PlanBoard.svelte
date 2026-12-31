@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, tick, type Snippet } from 'svelte';
+	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 	import { browser } from '$app/env';
 	import {
 		gapsTo,
@@ -19,6 +19,7 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import ClearedPlan from './ClearedPlan.svelte';
 	import { hasBack } from '#lib/plan-model.ts';
+	import type { WayOn } from './way-in.svelte.ts';
 
 	/**
 	 * The drawing with the measuring line, the furniture, or the rooms to correct
@@ -45,7 +46,10 @@
 		model,
 		still = false,
 		slim = false,
+		way = null,
 		head,
+		question,
+		answer,
 		turns,
 		tools,
 		onmove,
@@ -83,8 +87,17 @@
 		still?: boolean;
 		/** What is beside the picture is worked on, so on a phone it is lower and stays in view. */
 		slim?: boolean;
+		/**
+		 * How the chosen piece is carried in: numbered doors and one marked place. What moves
+		 * things is put aside meanwhile.
+		 */
+		way?: WayOn | null;
 		/** Above the drawing. */
 		head: Snippet;
+		/** A question about the chosen piece, beside what enlarges the drawing, so that it never moves. */
+		question?: Snippet;
+		/** Its answer, before what moves things. */
+		answer?: Snippet;
 		/** What turns the chosen piece: right under the home in 3D, and after the arrows otherwise. */
 		turns?: Snippet;
 		/** Under the drawing, or beside it on a wide screen, after the buttons that move things. */
@@ -95,6 +108,7 @@
 	let board = $state<HTMLElement>();
 	let view = $state<HTMLElement>();
 	let boardPx = $state(0);
+	let drawingHigh = $state(0);
 	let enlarged = $state(false);
 	/** How many times larger than usual an enlarged drawing is. */
 	let zoom = $state(2);
@@ -155,7 +169,8 @@
 			x: (view.scrollLeft + view.clientWidth / 2) / view.scrollWidth,
 			y: (view.scrollTop + view.clientHeight / 2) / view.scrollHeight
 		};
-		let around = settled ? seen : (held?.at ?? seen);
+		// Where the piece is stopped says more than where it is to stand.
+		let around = settled ? seen : (way?.marks.at(-1)?.at ?? held?.at ?? seen);
 		if (!enlarged) {
 			const [left, right] = [
 				Math.min(...rooms.map(({ x1 }) => x1)),
@@ -169,15 +184,64 @@
 			}
 		}
 		enlarged = !enlarged;
-		const { x, y } = around;
 		await tick();
-		view.scrollLeft = x * view.scrollWidth - view.clientWidth / 2;
-		view.scrollTop = y * view.scrollHeight - view.clientHeight / 2;
+		centre(around);
 		// A larger drawing pushes what moves things down: up with it all, so that both show.
 		if (enlarged && frame && moveBox && moveBox.getBoundingClientRect().bottom > innerHeight - 80) {
 			view.scrollIntoView({ block: 'start' });
 		}
 	}
+
+	function centre({ x, y }: Point) {
+		if (!view) return;
+		view.scrollLeft = x * view.scrollWidth - view.clientWidth / 2;
+		view.scrollTop = y * view.scrollHeight - view.clientHeight / 2;
+	}
+	/** An enlarged drawing goes to the marked place when the way is asked for. */
+	const showsWay = $derived(way !== null);
+	$effect(() => {
+		if (!showsWay) return;
+		untrack(() => {
+			const at = way?.marks.at(-1)?.at;
+			if (enlarged && at) centre(at);
+		});
+	});
+	/** The marks on the way follow the text's size only as far as the drawing has room for them. */
+	const markSize = $derived(Math.max(1 / text, Math.min(1, boardPx / (320 * text))));
+
+	/** The marks on the way as there is room for them: none hides a door's number or another's text. */
+	const wayMarks = $derived.by(() => {
+		if (!way || !ratio) return [];
+		const high = boardPx / ratio;
+		const rem = 16 * text * markSize;
+		const taken: { x: number; y: number }[] = [];
+		return way.marks.map((mark) => {
+			// Right beside a door it is that door which is marked.
+			const near = way.doors.findIndex(
+				({ x, y }) => Math.hypot((x - mark.at.x) * boardPx, (y - mark.at.y) * high) < 1.3 * rem
+			);
+			const door = mark.door ?? (near < 0 ? null : near);
+			const at = door === null ? mark.at : way.doors[door];
+			const free = (above: boolean) => {
+				const y = at.y * high + (above ? -1.4 : 1.4) * rem;
+				const x = at.x * boardPx;
+				return [
+					...taken,
+					...way.doors.map((other) => ({ x: other.x * boardPx, y: other.y * high }))
+				]
+					.filter((_, i) => i < taken.length || i - taken.length !== door)
+					.every(
+						(other, i) =>
+							Math.abs(other.x - x) > (i < taken.length ? 5.2 : 3.2) * rem ||
+							Math.abs(other.y - y) > 1.5 * rem
+					);
+			};
+			const wanted = at.y > 0.85;
+			const above = free(wanted) || !free(!wanted) ? wanted : !wanted;
+			taken.push({ x: at.x * boardPx, y: at.y * high + (above ? -1.4 : 1.4) * rem });
+			return { ...mark, door, at, above };
+		});
+	});
 
 	/** This near the edge of an enlarged drawing, it scrolls along with what is dragged. */
 	const EDGE_PX = 44;
@@ -533,7 +597,13 @@
 </script>
 
 <div class="board-frame" class:slim>
-	<div class="drawing" tabindex="-1" bind:this={frame}>
+	<div
+		class="drawing"
+		tabindex="-1"
+		bind:this={frame}
+		bind:offsetHeight={drawingHigh}
+		style:--drawing-high="{drawingHigh}px"
+	>
 		{@render head()}
 		{#if failed}
 			<div class="missing">
@@ -551,6 +621,7 @@
 					class:enlarged
 					style:--ratio={ratio ?? 1}
 					style:--zoom={zoom}
+					style:--mark={markSize}
 					bind:this={board}
 					bind:clientWidth={boardPx}
 					{@attach releases}
@@ -688,12 +759,12 @@
 								style:width="{(area.x2 - area.x1) * 100}%"
 								style:height="{(area.y2 - area.y1) * 100}%"
 							>
-								{#if w >= 74 * text && ((area.y2 - area.y1) * boardPx) / ratio >= 30 * text}
+								{#if !way && w >= 74 * text && ((area.y2 - area.y1) * boardPx) / ratio >= 30 * text}
 									<span class="size">{sizeOf(area)}</span>
 								{/if}
 							</div>
 						{/each}
-						{#if standing && chosenPiece}
+						{#if standing && chosenPiece && !way}
 							{@const { area, half, gaps } = standing}
 							{@const { x, y } = chosenPiece.place}
 							<svg class="gaps" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -760,6 +831,51 @@
 							{/if}
 						{/each}
 					{/if}
+					{#if ratio && way && !measuring && !correcting}
+						<!-- The page says the same in words. -->
+						<svg class="way" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+							{#each ['under', 'over'] as layer (layer)}
+								<polyline
+									class={layer}
+									points={way.points.map(({ x, y }) => `${x * 100},${y * 100}`).join(' ')}
+								/>
+							{/each}
+						</svg>
+						{#each way.doors as at, i (i)}
+							<span
+								class="stop"
+								class:marked={wayMarks.some(({ door, stops }) => stops && door === i)}
+								style:left="{at.x * 100}%"
+								style:top="{at.y * 100}%"
+								aria-hidden="true"
+							>
+								{i + 1}
+							</span>
+						{/each}
+						{#each wayMarks as { at, text, door, stops, above }, i (i)}
+							{#if door === null}
+								<span
+									class="stop bare"
+									class:marked={stops}
+									style:left="{at.x * 100}%"
+									style:top="{at.y * 100}%"
+									aria-hidden="true"
+								></span>
+							{/if}
+							<span
+								class="beside narrow"
+								class:marked={stops}
+								class:above
+								class:from-left={at.x < 0.25}
+								class:from-right={at.x > 0.75}
+								style:left="{at.x * 100}%"
+								style:top="{at.y * 100}%"
+								aria-hidden="true"
+							>
+								{text}
+							</span>
+						{/each}
+					{/if}
 					{#if aiming}
 						<!-- Only for a tap: with a keyboard the arrows do the same. -->
 						<button type="button" class="target" tabindex="-1" aria-hidden="true" onclick={putAt}
@@ -768,14 +884,18 @@
 				</div>
 			</div>
 			{#if ratio}
-				<button type="button" class="link tap" aria-pressed={enlarged} onclick={enlarge}>
-					{enlarged ? m.fit_smaller() : m.fit_larger()}
-				</button>
+				<div class="under">
+					<button type="button" class="link tap" aria-pressed={enlarged} onclick={enlarge}>
+						{enlarged ? m.fit_smaller() : m.fit_larger()}
+					</button>
+					{@render question?.()}
+				</div>
 			{/if}
 		{/if}
 	</div>
 	<div class="tools">
-		{#if ratio && held && !settled && !model}
+		{@render answer?.()}
+		{#if ratio && held && !settled && !model && !way}
 			<div
 				class="move"
 				bind:this={moveBox}
@@ -825,10 +945,10 @@
 			</div>
 		{/if}
 		{#if model}{@render turns?.()}{/if}
-		{#if ratio && !settled && gapText}<p class="gap-text">{gapText}</p>{/if}
+		{#if ratio && !settled && gapText && !way}<p class="gap-text">{gapText}</p>{/if}
 		{#if ratio && !settled && !(model && still) && (measuring || correcting || pieces.length > 0)}
 			<!-- Seen where there is a mouse, and so most likely a keyboard. -->
-			<p class="keys muted" id="fit-keys">
+			<p class="keys muted" class:visually-hidden={way !== null} id="fit-keys">
 				{measuring || correcting ? m.fit_line_keys() : model ? m.fit_3d_keys() : m.fit_piece_keys()}
 			</p>
 		{/if}
@@ -888,9 +1008,13 @@
 			align-items: start;
 		}
 
+		/* Its button at the bottom is never left under the tabs. */
 		.drawing {
 			position: sticky;
-			top: calc(var(--app-tabs-height) + 0.5rem);
+			top: min(
+				calc(var(--app-tabs-height) + 0.5rem),
+				calc(100svh - var(--dock) - var(--drawing-high, 0px))
+			);
 		}
 	}
 
@@ -1241,10 +1365,78 @@
 		transform: translate(var(--across, -50%), calc(-100% - 4px));
 	}
 
+	.way polyline {
+		fill: none;
+		stroke: color-mix(in srgb, var(--color-drawing) 75%, transparent);
+		stroke-width: 5px;
+		stroke-linejoin: round;
+		stroke-linecap: round;
+		vector-effect: non-scaling-stroke;
+	}
+
+	.way .over {
+		stroke: var(--color-drawing-room);
+		stroke-width: 3px;
+		stroke-dasharray: 8 6;
+	}
+
+	.stop {
+		display: grid;
+		position: absolute;
+		z-index: 1;
+		place-items: center;
+		width: calc(1.35rem * var(--mark));
+		height: calc(1.35rem * var(--mark));
+		border: 2px solid var(--color-drawing);
+		border-radius: 50%;
+		background: var(--color-drawing-room);
+		color: var(--color-drawing);
+		font-size: calc(0.75rem * var(--mark));
+		font-weight: 700;
+		line-height: 1;
+		transform: translate(-50%, -50%);
+		pointer-events: none;
+	}
+
+	.stop.marked {
+		background: var(--color-drawing-line);
+	}
+
+	.stop.bare {
+		width: calc(1rem * var(--mark));
+		height: calc(1rem * var(--mark));
+	}
+
+	.beside.narrow {
+		border: 1px solid currentColor;
+		background: var(--color-drawing);
+		color: var(--color-drawing-room-text);
+		font-size: calc(0.75rem * var(--mark));
+		font-weight: 700;
+		transform: translate(var(--across, -50%), calc(0.8rem * var(--mark)));
+	}
+
+	.beside.narrow.marked {
+		z-index: 2;
+		color: var(--color-drawing-line);
+	}
+
+	.beside.narrow.above {
+		transform: translate(var(--across, -50%), calc(-100% - 0.8rem * var(--mark)));
+	}
+
 	/* A whole thumb's height of its own, not one that lies under the drawing. */
-	.drawing > .link.tap {
-		justify-self: start;
-		margin: -0.75rem 0;
+	.under {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.25rem 1rem;
+		margin-block: -0.25rem;
+	}
+
+	.under:not(:has(> :nth-child(2))) {
+		margin-block: -0.75rem;
 	}
 
 	/* Over everything on the drawing while the next tap says where. */
