@@ -634,6 +634,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   beside the page (what is picked, and where north comes from: `plan_scale.north`, else the reading's, else the balcony's way) and
   `SunTools.svelte`. A part added to the reading needs a migration that lets `claim_plan_reading()` ask for it again. The model answers in pixels of the size it
   sees (`seenSize()`), and everything kept is in shares of the drawing.
+  "Går den in?" is `src/lib/plan-way.ts` (pure: `wayTo()` the way from the front door, `carry()` whether a piece gets along it),
+  `way-in.svelte.ts` beside the page (the household's doors, the answer, and `levels`: how every placed piece looks, worked out one at a time when idle) and `WayTools.svelte`. What a member says about a door
+  (measured width, which is the front one) is `plan_door`, known by the door's place in the reading (`doorKey()`); 3D uses the widths too.
   What its floors, walls and kitchen are made of is `src/lib/plan-materials.ts` (prompt, checks; a room's
   look is known by a point in it, `looksOf()`) and `src/lib/server/plan-materials.ts`, asked through
   `furniture/materials/+server.ts` when 3D is first opened (table `plan_materials_reading`, by the ad's
@@ -641,6 +644,21 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   (`room-looks.svelte.ts`) holds both for the page, `MaterialTools.svelte` corrects them, and
   `src/lib/plan-surfaces.ts` draws the patterns (three.js too, only for `PlanModel.svelte`).
   A photo of the household's own is never sent.
+  Measured lengths (issue #346) are taken on the viewing page (`viewing/MeasurePart.svelte`, saved by
+  `ViewingSync`, table `plan_measure`, `src/lib/server/plan-measures.ts`) and correct the plan in
+  `src/lib/plan-measure.ts` (`correctPlan()`, pure): never saved over the rooms. A change sends what the member
+  saw (`was`), so that a wall the other one measured meanwhile is asked about (`unseen()`, `settleMeasure()`). Doors are measured there too: a `Measure` with
+  a point and no room (`isDoor()`), saved in `plan_door`; `src/lib/plan-doors.ts` names and orders them. Whatever shows a plan's
+  rooms or scale takes them from there (`corrected` in `FurniturePlan.svelte`).
+  Suggested layouts are `src/lib/furnish-room.ts` (rules and measurements, pure; `furnish()` is a generator so
+  that `inTurns()` lets the page live between its steps, and it counts tries instead of time, so the answer is
+  always the same), `furnishing.svelte.ts` beside the page and `FurnishTools.svelte`. While one is looked at,
+  `placeOf()` and `put()` in `FurniturePlan.svelte` read and change the suggestion, and nothing is saved:
+  a new tool that moves furniture must go through them, and remember nothing from a suggestion for the real drawing.
+  What is not so good about a layout is `flawsOf()`; the `SERIOUS` ones are shown only when there is nothing
+  else. A corner sofa is an L everywhere (`src/lib/corner-sofa.ts`; `armAt()` guesses which way it bends), names on
+  the drawing are placed by `src/lib/plan-labels.ts`, and `src/lib/kept-layout.ts` keeps the work on a
+  suggestion in sessionStorage (`dropKeptLayouts()` at sign-out).
   The feed's estimate of whether the furniture has room (issue #344) is `src/lib/furniture-estimate.ts`
   (`withoutRoom()` places the pieces, `estimateFor()` picks scale and rooms and says why there is no answer;
   pure), `src/lib/server/furniture-estimate.ts` loads it for the feed and the listing page, and

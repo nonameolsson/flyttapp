@@ -1,7 +1,8 @@
 /** A home in 3D shared by link (spec 7.21, issue #350). Pure, so it is tested. */
 import { formText } from '#lib/form.ts';
-import { drawingWidthCm, parseRooms, roomCm, type Furniture, type Place } from '#lib/furniture.ts';
+import { parseRooms, roomCm, type Furniture, type Place } from '#lib/furniture.ts';
 import { looksOf, parseMaterials } from '#lib/plan-materials.ts';
+import { ceilingOf, correctPlan } from '#lib/plan-measure.ts';
 import { homeModel } from '#lib/plan-model.ts';
 import { SHORTLIST_DAYS, SHORTLIST_LIMITS } from '#lib/shortlist.ts';
 import type { Language, SharedModelHome } from '#lib/supabase/database.types.ts';
@@ -51,9 +52,12 @@ export function parseModelLinkForm(
  * to show, as when the rooms have been taken away since the link was made.
  */
 export function sharedHome(model: SharedModelHome | null, ratio: number, locale: Language) {
-	const rooms = parseRooms(model?.rooms) ?? [];
-	const drawingCm = model && drawingWidthCm(model.scale, ratio);
-	if (!model || !drawingCm || rooms.length === 0) return null;
+	const drawn = parseRooms(model?.rooms) ?? [];
+	if (!model || drawn.length === 0) return null;
+	// What is measured in the home corrects the drawing, as in the app.
+	const measures = model.measures.map((measure) => ({ ...measure, plan_url: '' }));
+	const { rooms, drawingCm } = correctPlan(drawn, measures, model.scale, ratio);
+	if (!drawingCm) return null;
 	const [own, read] = [parseMaterials(model.materials), parseMaterials(model.materials_read)];
 	const metres = (cm: number) =>
 		(cm / 100).toLocaleString(locale === 'sv' ? 'sv-SE' : 'en-GB', {
@@ -61,9 +65,9 @@ export function sharedHome(model: SharedModelHome | null, ratio: number, locale:
 			maximumFractionDigits: 1
 		});
 	const pieces: { piece: Furniture; place: Place }[] = model.furniture.map(
-		({ name, width_cm, depth_cm, x, y, turn }, i) => ({
+		({ name, width_cm, depth_cm, height_cm, x, y, turn }, i) => ({
 			// Only to tell them apart on the page.
-			piece: { id: String(i), name, width_cm, depth_cm },
+			piece: { id: String(i), name, width_cm, depth_cm, height_cm },
 			place: { x, y, turn }
 		})
 	);
@@ -85,6 +89,8 @@ export function sharedHome(model: SharedModelHome | null, ratio: number, locale:
 		hasDoors: model.doors.length > 0,
 		drawingCm,
 		ratio,
+		/** How high the ceiling is, in cm, when it is measured. */
+		ceiling: ceilingOf(model.measures),
 		pieces,
 		// What the household has corrected counts before what AI read, as in the app.
 		looks: looksOf(rooms, {

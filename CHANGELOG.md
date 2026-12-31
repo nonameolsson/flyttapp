@@ -11,6 +11,29 @@ Sidan för en bostad visar nu nästa steg för just det läge ni är i, och hög
 När ni har ansökt ligger nästa steg i rutan Nu: klistra in svaret, förbered visningen, betygsätt eller svara på erbjudandet. Raderna är Bostaden, Läget, Kostnaden, Kontrakt och trygghet, Er ansökan och Visningen. En röd rad visas bara när något är värt att titta på, till exempel en järnväg nära. Allt som fanns förut finns kvar inne i raderna. Dela, Dölj och länken till annonsen ligger under Mer.
 
 Spec: 7.2. Page: /.
+## 2026-12-31 — Added — Mät på visningen
+
+Skriv in rummens riktiga mått på visningen, så rättas ritningen och 3D efter dem.
+
+Det räcker med en lång vägg för att hela hemmets skala ska bli rätt. Under Mät på visningssidan ser ni vad som är bäst att mäta först, och varje rum har en egen bit av ritningen med pilar för bredd och längd. Skiljer sig ett mått mycket från ritningen frågar appen om det stämmer innan det används. Uppskattningen i listan följer också måtten, och mäter ni dörrarna vet appen säkrare om möblerna går in. Allt sparas även om mottagningen är dålig, och tar ni bort ett mått blir ritningen som förut.
+
+Spec: 7.15, 7.21. Page: /.
+
+## 2026-12-31 — Added — Förslag på hur ni kan möblera ett rum
+
+Välj ett rum och era möbler, så visar appen två eller tre sätt att ställa dem.
+
+Knappen Föreslå möblering finns vid planlösningen, under Passar våra möbler. Appen lämnar plats att gå, öppna dörrar och komma åt sängen. Titta på varje förslag, med vad som är bra och mindre bra, på ritningen eller i 3D. Inget flyttas förrän ni väljer Använd, och ni kan ångra allt på en gång. Finns det inte plats säger appen vilken möbel som är i vägen.
+
+Spec: 7.21. Page: /.
+
+## 2026-12-31 — Added — Går möbeln in genom dörren?
+
+Se om soffan ser ut att gå att bära in, från ytterdörren till rummet där den ska stå.
+
+Välj en möbel på ritningen och tryck på "Går den in?". Vägen ritas ut, och ni ser hur möbeln behöver bäras eller varför det tar stopp. Skriv in dörrarnas bredd och möbelns höjd när ni har mätt, så räknas svaret om, och i listan över möblerna ser ni vilka som kan bli svåra. Trapphus, hiss och port finns inte på ritningen, så dem behöver ni mäta själva.
+
+Spec: 7.21. Page: /.
 
 ## 2026-12-31 — Added — Skriv ut möbleringen till flyttdagen
 

@@ -1,3 +1,4 @@
+import { armAt } from '#lib/corner-sofa.ts';
 import { browser } from '$app/env';
 import { resolve } from '$app/paths';
 import { roomAt, type Furniture, type Place, type Point, type Room } from '#lib/furniture.ts';
@@ -220,7 +221,8 @@ export class RoomPhotos {
 					!!this.fit &&
 					!!this.shape &&
 					isOnPhoto({ piece, place, at }, ground, side, this.fit.camera, this.shape);
-				return { piece, shown, ...fromWall(at, place.turn, ground, side) };
+				const arm = armAt(piece, place, room, cm, ratio);
+				return { piece, shown, arm, ...fromWall(at, place.turn, ground, side) };
 			});
 	});
 

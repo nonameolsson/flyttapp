@@ -19,9 +19,11 @@
 		Vector3,
 		WebGLRenderer
 	} from 'three';
-	import type { Furniture, Place, Room } from '#lib/furniture.ts';
+	import { armAt } from '#lib/corner-sofa.ts';
+	import { roomAt, type Furniture, type Place, type Room } from '#lib/furniture.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { measuredText, type CorrectedPlan } from '#lib/plan-measure.ts';
 	import type { FloorKind, Kitchen, Look, Unit, WallKind } from '#lib/plan-materials.ts';
 	import {
 		clearOf,
@@ -55,6 +57,8 @@
 		rooms,
 		home,
 		drawingCm,
+		ceiling,
+		measured,
 		ratio,
 		pieces,
 		sunlight,
@@ -62,6 +66,7 @@
 		kitchen,
 		busy = false,
 		current = null,
+		near = null,
 		selected = $bindable(),
 		view = $bindable(),
 		unsupported = $bindable(),
@@ -73,6 +78,10 @@
 		rooms: Room[];
 		home: HomeModel | null;
 		drawingCm: number;
+		/** How high the ceiling is, in cm, when it is measured. */
+		ceiling: number | null;
+		/** Which sides of each room are measured, in the rooms' order. */
+		measured: CorrectedPlan['measured'];
 		ratio: number;
 		pieces: { piece: Furniture; place: Place }[];
 		/** The way towards the sun, how high it is and where north is (degrees); `plain` shows only north. */
@@ -84,6 +93,8 @@
 		busy?: boolean;
 		/** The room whose floor and walls are being corrected. */
 		current?: number | null;
+		/** The room that is being furnished: only its name is shown, and never on the furniture. */
+		near?: number | null;
 		selected: string | null;
 		/** Where the member looks from; the page keeps it while the drawing is shown. */
 		view: HomeView;
@@ -101,20 +112,22 @@
 
 	/** Walls seen from above are cut low, so that they do not hide the rooms. */
 	const CUT_M = 1.1;
-	const WALL_M = 2.4;
+	/** To the ceiling, as a member measured it or as it usually is. */
+	const wallM = $derived(ceiling ? ceiling / 100 : 2.4);
 	/** Built-in wardrobes: almost to the ceiling, and a little lower than the walls when cut. */
-	const CLOSET = { cut: 1.05, inside: 2.3 };
+	const CLOSET_CUT_M = 1.05;
+	const closetM = $derived(Math.min(2.3, wallM - 0.1));
 	const RAIL_M = 1;
-	const DOOR_M = 2;
+	const doorM = $derived(Math.min(2, wallM - 0.05));
 	/** The usual heights of a window's lower and upper edge. */
 	const SILL_M = 0.9;
-	const HEAD_M = 2.1;
+	const headM = $derived(Math.min(2.1, wallM - 0.05));
 	/** The floors above, which shade the balcony; no one knows how many. */
 	const ABOVE_M = 6;
 	/** The compass; the same size however large the text is. */
 	const NORTH_PX = 44;
 	const FOV_ABOVE = 40;
-	const ZOOM = { min: 0.4, max: 1.4, step: 1.25 };
+	const ZOOM = { min: 0.25, max: 1.4, step: 1.25 };
 	const TURN = Math.PI / 6;
 
 	const LEVEL_M = 1.5;
@@ -160,7 +173,10 @@
 	const names = $derived.by((): Name[] => {
 		if (!home) return [];
 		const { where } = view;
-		if (where === null) return home.floors.map(({ name }, to) => ({ key: `room-${to}`, to, name }));
+		if (where === null) {
+			const all = home.floors.map(({ name }, to) => ({ key: `room-${to}`, to, name }));
+			return near === null ? all : all.filter(({ to }) => to === near);
+		}
 		return home.ways.flatMap(({ rooms: [a, b], x, z }, i) => {
 			if (a !== where && b !== where) return [];
 			const to = a === where ? b : a;
@@ -306,8 +322,8 @@
 			const kind = made[face.room]?.[1];
 			const isAbove = face.part === 'door' || face.part === 'head';
 			if (!kind || home.floors[face.room].outside || (isAbove && !inside)) continue;
-			const up = face.part === 'door' ? DOOR_M : face.part === 'head' ? HEAD_M : 0;
-			const high = (face.part === 'sill' ? SILL_M : inside ? WALL_M : CUT_M) - up;
+			const up = face.part === 'door' ? doorM : face.part === 'head' ? headM : 0;
+			const high = (face.part === 'sill' ? SILL_M : inside ? wallM : CUT_M) - up;
 			const material = surfaces.wall(kind, `wall ${face.room}`, face.to - face.from, high);
 			building.add(wallSide(face, up, high, material));
 		}
@@ -357,10 +373,10 @@
 		paintWalls();
 		fitKitchen();
 		for (const { rail, ...area } of home.walls) {
-			const high = rail ? RAIL_M : inside ? WALL_M : CUT_M;
+			const high = rail ? RAIL_M : inside ? wallM : CUT_M;
 			building.add(standing(area, -0.1, high + 0.1, cut));
 		}
-		const tall = inside ? CLOSET.inside : CLOSET.cut;
+		const tall = inside ? closetM : CLOSET_CUT_M;
 		for (const wardrobe of home.wardrobes) {
 			building.add(standing(wardrobe, 0, tall, paints.closet));
 			// The lines between its doors go on over its top, so that they show from above too.
@@ -378,8 +394,8 @@
 			};
 			building.add(ground(area, sillOf(door)));
 			if (!inside) continue;
-			building.add(standing(door, DOOR_M, WALL_M - DOOR_M, cut));
-			frame(door, 0, DOOR_M);
+			building.add(standing(door, doorM, wallM - doorM, cut));
+			frame(door, 0, doorM);
 		}
 		for (const hole of home.windows) {
 			building.add(standing(hole, -0.1, SILL_M + 0.1, wall));
@@ -387,9 +403,9 @@
 				pane(hole, SILL_M, CUT_M);
 				continue;
 			}
-			building.add(standing(hole, HEAD_M, WALL_M - HEAD_M, wall));
-			pane(hole, SILL_M, HEAD_M);
-			frame(hole, SILL_M, HEAD_M);
+			building.add(standing(hole, headM, wallM - headM, wall));
+			pane(hole, SILL_M, headM);
+			frame(hole, SILL_M, headM);
 		}
 	}
 
@@ -422,14 +438,14 @@
 				const area = { x1: x1 - more, x2: x2 + more, z1: z1 - more, z2: z2 + more };
 				shade.add(standing(area, from, to - from, unseen));
 			};
-			for (const { rail, ...area } of home.walls) if (!rail) stands(area, 0, WALL_M);
+			for (const { rail, ...area } of home.walls) if (!rail) stands(area, 0, wallM);
 			for (const hole of home.windows) {
 				stands(hole, 0, SILL_M);
-				stands(hole, HEAD_M, WALL_M);
+				stands(hole, headM, wallM);
 			}
 			// The front door is shut; those between rooms are open, and a balcony's is of glass.
 			for (const door of home.doors)
-				stands(door, isGlass(home, door) || isBetween(home, door) ? DOOR_M : 0, WALL_M);
+				stands(door, isGlass(home, door) || isBetween(home, door) ? doorM : 0, wallM);
 			for (const { x1, x2, z1, z2 } of [
 				...home.floors.filter(({ outside }) => !outside),
 				...home.extras.filter(({ room }) => !home.floors[room].outside)
@@ -437,8 +453,8 @@
 				const wall = 0.15;
 				stands(
 					{ x1: x1 - wall, x2: x2 + wall, z1: z1 - wall, z2: z2 + wall },
-					WALL_M,
-					WALL_M + ABOVE_M
+					wallM,
+					wallM + ABOVE_M
 				);
 			}
 		}
@@ -460,7 +476,9 @@
 		furniture.clear();
 		reshade();
 		for (const { piece, place } of pieces) {
-			const group = pieceGroup(piece, selected === piece.id ? paints.chosen : paints.piece, edge);
+			const arm = armAt(piece, place, roomAt(place, rooms), drawingCm, ratio);
+			const paint = selected === piece.id ? paints.chosen : paints.piece;
+			const group = pieceGroup(piece, paint, edge, arm);
 			const { x, z } = standsAt(place, drawingCm, ratio);
 			group.position.set(x, 0, z);
 			group.rotation.y = (-place.turn * Math.PI) / 180;
@@ -601,7 +619,7 @@
 			const walls = [...home.walls, ...home.windows.map((hole) => ({ ...hole, rail: false }))];
 			const isSeen = (at: { x: number; z: number }) =>
 				!walls.some((wall) => hides(wall, wall.rail ? RAIL_M : CUT_M, camera.position, at)) &&
-				!closets.some((closet) => hides(closet, CLOSET.cut, camera.position, at));
+				!closets.some((closet) => hides(closet, CLOSET_CUT_M, camera.position, at));
 			const onFloor = (patch: Patch) => {
 				const points = corners(patch);
 				return points.every(isOn(area)) && points.every(isSeen);
@@ -619,14 +637,15 @@
 			}
 			// Where it covers as little of the furniture as can be.
 			let least = Infinity;
-			for (const spot of found ? [] : spots) {
+			for (const spot of found || near !== null ? [] : spots) {
 				const next = free(spot, onFloor);
 				const over = next ? overFurniture(next.patch) : Infinity;
 				if (over < least) [found, least] = [next, over];
 			}
 			const clear = (patch: Patch) =>
 				!home?.floors.some((floor) => corners(patch).some(isOn(floor)));
-			for (const spot of found ? [] : spotsBeside(area, home.floors)) found ??= free(spot, clear);
+			for (const spot of found || near !== null ? [] : spotsBeside(area, home.floors))
+				found ??= free(spot, clear);
 			if (!found) continue;
 			placed[key] = found.at;
 			taken.push(found.patch);
@@ -644,7 +663,7 @@
 	/** A room that is not a rectangle has doors around its corner. */
 	const isHidden = (eye: Eye, door: { x: number; z: number }) =>
 		[...(home?.walls ?? []), ...(home?.wardrobes ?? [])].some((box) =>
-			hides(box, WALL_M, eye, door)
+			hides(box, wallM, eye, door)
 		);
 	/** Names inside a room: in each opening, at the height of the eyes. */
 	function placeWays(taken: Patch[]): Record<string, Mark> {
@@ -1042,6 +1061,7 @@
 			{/each}
 			{#each names as { key, to, name } (key)}
 				{@const at = marks.names[key]}
+				{@const mark = measured[to] && measuredText(measured[to])}
 				<button
 					type="button"
 					class="room"
@@ -1053,8 +1073,16 @@
 					style:left="{at?.left ?? 50}%"
 					style:top="{at?.top ?? 50}%"
 					aria-label={m.fit_3d_enter({ room: rooms[to]?.name ?? name }, { locale })}
+					aria-describedby={mark && view.where === null ? `measured-${key}` : undefined}
 				>
-					<span>{name}</span>
+					<span>
+						{name}
+						{#if mark && view.where === null}
+							<!-- No more than this: a larger name has no space on the floor. -->
+							<b aria-hidden="true">✓</b>
+							<span id="measured-{key}" class="visually-hidden">{mark}</span>
+						{/if}
+					</span>
 				</button>
 			{/each}
 			<p class="lost" class:shown={lost} role="status">
@@ -1242,6 +1270,8 @@
 		position: absolute;
 		display: grid;
 		place-items: center;
+		/* A name wider than the thumb's size would otherwise begin at its left edge. */
+		place-content: center;
 		width: 2.75rem;
 		height: 2.75rem;
 		min-height: 0;

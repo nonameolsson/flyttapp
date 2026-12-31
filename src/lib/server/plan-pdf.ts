@@ -10,7 +10,8 @@ import {
 	type PDFImage,
 	type PDFPage
 } from 'pdf-lib';
-import { reach, type Furniture } from '#lib/furniture.ts';
+import { armAt, cornerParts, cornerPoints, isCornerSofa } from '#lib/corner-sofa.ts';
+import { reach, roomAt, type Furniture, type Place, type Room } from '#lib/furniture.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { hasBack } from '#lib/plan-model.ts';
 import {
@@ -208,11 +209,34 @@ const realSize = ({ x1, y1, x2, y2 }: Box, { drawingCm, ratio }: PrintPicture): 
 	height: ((y2 - y1) * drawingCm) / ratio
 });
 
+/** The L that a corner sofa is, on the page; its first two corners are its back. */
+function bentCorners(
+	{ piece, place }: { piece: Furniture; place: Place },
+	{ x, y, turn }: Shape,
+	scale: number,
+	rooms: Room[],
+	{ drawingCm, ratio }: PrintPicture
+): Spot[] {
+	const arm = armAt(piece, place, roomAt(place, rooms), drawingCm, ratio);
+	const angle = (turn * Math.PI) / 180;
+	return cornerPoints(piece, arm).map((corner) => {
+		const [dx, dy] = [
+			(corner.x - piece.width_cm / 2) * scale,
+			(corner.y - piece.depth_cm / 2) * scale
+		];
+		return {
+			x: x + dx * Math.cos(angle) - dy * Math.sin(angle),
+			y: y + dx * Math.sin(angle) + dy * Math.cos(angle)
+		};
+	});
+}
+
 /** A part of the drawing with the pieces and the names of the rooms on it. */
 function drawDrawing(
 	page: PDFPage,
 	fonts: Fonts,
-	{ rooms, pieces }: Pick<Plan, 'rooms' | 'pieces'>,
+	/** `around` are the rooms the pieces stand in, where their names are not to be drawn. */
+	{ rooms, pieces, around = rooms }: Pick<Plan, 'rooms' | 'pieces'> & { around?: Room[] },
 	picture: PrintPicture,
 	image: PDFImage,
 	{ part, at, scale, area, sizes = SIZES }: View
@@ -252,13 +276,28 @@ function drawDrawing(
 		.map((shape, i) => ({ shape, i }))
 		.sort((a, b) => b.shape.width * b.shape.height - a.shape.width * a.shape.height);
 	for (const { shape, i } of order) {
-		const corners = cornersOf(shape);
+		const corners = isCornerSofa(pieces[i].piece)
+			? bentCorners(pieces[i], shape, scale, around, picture)
+			: cornersOf(shape);
 		outline(page, corners, { width: 1.3, closed: true });
 		if (hasBack(pieces[i].piece.name)) outline(page, corners.slice(0, 2), { width: 3.5 });
 	}
 
 	const labels = placeLabels(
-		shapes,
+		shapes.map((shape, i) => {
+			const { piece } = pieces[i];
+			if (!isCornerSofa(piece)) return shape;
+			// On the part along its back: the middle of the whole is in the open corner.
+			const height = cornerParts(piece, 1).long.d * scale;
+			const up = (shape.height - height) / 2;
+			const angle = (shape.turn * Math.PI) / 180;
+			return {
+				...shape,
+				height,
+				x: shape.x + up * Math.sin(angle),
+				y: shape.y - up * Math.cos(angle)
+			};
+		}),
 		pieces.map(({ number, piece }) => looksOf(number, piece.name, fonts, sizes)),
 		area
 	);
@@ -675,7 +714,7 @@ function drawRoom(
 	const real = realSize(part, picture);
 	const scale = Math.min(box.width / real.width, box.height / real.height);
 	const at = { x: box.x + (box.width - real.width * scale) / 2, y: box.y };
-	drawDrawing(page, fonts, { rooms: [], pieces }, picture, image, {
+	drawDrawing(page, fonts, { rooms: [], pieces, around: [room] }, picture, image, {
 		part,
 		at,
 		scale,

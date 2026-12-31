@@ -16,6 +16,7 @@ function supabase(tables: Record<string, Answer>) {
 				select: () => query,
 				order: () => query,
 				eq: () => query,
+				neq: () => query,
 				then: (done: (answer: Answer) => unknown) =>
 					Promise.resolve(tables[table] ?? { data: [], error: null }).then(done)
 			};
@@ -50,7 +51,7 @@ describe('loadEstimates', () => {
 		expect(estimates.estimate('home', plans, true)).toEqual({ reason: 'unread' });
 	});
 
-	it.each(['furniture', 'plan_scale', 'plan_rooms', 'plan_reading'])(
+	it.each(['furniture', 'plan_scale', 'plan_rooms', 'plan_reading', 'plan_measure'])(
 		'says that it failed when %s cannot be read, and gives no answer',
 		async (table) => {
 			vi.spyOn(console, 'error').mockImplementation(() => {});

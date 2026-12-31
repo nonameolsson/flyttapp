@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, tick, type Snippet } from 'svelte';
+	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 	import { browser } from '$app/env';
 	import {
 		gapsTo,
@@ -8,17 +8,20 @@
 		onDrawing,
 		resizedRoom,
 		roomAt,
-		roomCm,
 		turned,
 		type Furniture,
 		type Place,
 		type Point,
 		type Room
 	} from '#lib/furniture.ts';
+	import { armAt, cornerParts, cornerPath, isCornerSofa } from '#lib/corner-sofa.ts';
+	import { around, inside, pieceUnder, placeLabels, twoRows } from '#lib/plan-labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import ClearedPlan from './ClearedPlan.svelte';
-	import { hasBack } from '#lib/plan-model.ts';
+	import { measuredText, sizeText, type CorrectedPlan } from '#lib/plan-measure.ts';
+	import { hasBack, shapeOf } from '#lib/plan-model.ts';
+	import type { WayOn } from './way-in.svelte.ts';
 
 	/**
 	 * The drawing with the measuring line, the furniture, or the rooms to correct
@@ -36,6 +39,7 @@
 		selected = $bindable(),
 		ratio = $bindable(),
 		rooms = [],
+		measured = [],
 		showRooms = true,
 		correcting = false,
 		room = $bindable(null),
@@ -45,7 +49,13 @@
 		model,
 		still = false,
 		slim = false,
+		near = null,
+		compact = false,
+		more = false,
+		way = null,
 		head,
+		question,
+		answer,
 		turns,
 		tools,
 		onmove,
@@ -66,6 +76,8 @@
 		onmove: (id: string, place: Place, done: boolean) => void;
 		/** Drawn under the furniture with their size, once the scale is known. */
 		rooms?: Room[];
+		/** Which sides of each room are measured in the home, so that their size can be trusted. */
+		measured?: CorrectedPlan['measured'];
 		showRooms?: boolean;
 		/** The rooms can be moved and resized, and the furniture is put aside. */
 		correcting?: boolean;
@@ -83,8 +95,22 @@
 		still?: boolean;
 		/** What is beside the picture is worked on, so on a phone it is lower and stays in view. */
 		slim?: boolean;
+		/** The room that is worked on: on a phone the drawing shows it as large as it can. */
+		near?: Room | null;
+		/** What turns a piece comes first, and the rest that moves it only when it is asked for. */
+		compact?: boolean;
+		more?: boolean;
+		/**
+		 * How the chosen piece is carried in: numbered doors and one marked place. What moves
+		 * things is put aside meanwhile.
+		 */
+		way?: WayOn | null;
 		/** Above the drawing. */
 		head: Snippet;
+		/** A question about the chosen piece, beside what enlarges the drawing, so that it never moves. */
+		question?: Snippet;
+		/** Its answer, before what moves things. */
+		answer?: Snippet;
 		/** What turns the chosen piece: right under the home in 3D, and after the arrows otherwise. */
 		turns?: Snippet;
 		/** Under the drawing, or beside it on a wide screen, after the buttons that move things. */
@@ -95,6 +121,7 @@
 	let board = $state<HTMLElement>();
 	let view = $state<HTMLElement>();
 	let boardPx = $state(0);
+	let drawingHigh = $state(0);
 	let enlarged = $state(false);
 	/** How many times larger than usual an enlarged drawing is. */
 	let zoom = $state(2);
@@ -151,11 +178,13 @@
 	 */
 	async function enlarge() {
 		if (!view) return;
+		if (near && isNear && !enlarged) return approach(near);
 		const seen = {
 			x: (view.scrollLeft + view.clientWidth / 2) / view.scrollWidth,
 			y: (view.scrollTop + view.clientHeight / 2) / view.scrollHeight
 		};
-		let around = settled ? seen : (held?.at ?? seen);
+		// Where the piece is stopped says more than where it is to stand.
+		let around = settled ? seen : (way?.marks.at(-1)?.at ?? held?.at ?? seen);
 		if (!enlarged) {
 			const [left, right] = [
 				Math.min(...rooms.map(({ x1 }) => x1)),
@@ -169,15 +198,91 @@
 			}
 		}
 		enlarged = !enlarged;
-		const { x, y } = around;
 		await tick();
-		view.scrollLeft = x * view.scrollWidth - view.clientWidth / 2;
-		view.scrollTop = y * view.scrollHeight - view.clientHeight / 2;
+		centre(around);
+		// Another view may have taken the drawing's place.
+		if (!view) return;
 		// A larger drawing pushes what moves things down: up with it all, so that both show.
 		if (enlarged && frame && moveBox && moveBox.getBoundingClientRect().bottom > innerHeight - 80) {
 			view.scrollIntoView({ block: 'start' });
 		}
 	}
+
+	function centre({ x, y }: Point) {
+		if (!view) return;
+		view.scrollLeft = x * view.scrollWidth - view.clientWidth / 2;
+		view.scrollTop = y * view.scrollHeight - view.clientHeight / 2;
+	}
+	/** As `.slim`: where the drawing is lower, so that its pieces would be too small to tap. */
+	const NARROW = '(max-width: 63.99rem)';
+	async function approach({ x1, x2, y1, y2 }: Room) {
+		if (!view || !ratio) return;
+		const high = parseFloat(getComputedStyle(view).maxHeight) - 2;
+		const wide = Math.min(view.clientWidth, high * ratio);
+		const across = view.clientWidth / ((x2 - x1) * wide);
+		const down = (high * ratio) / ((y2 - y1) * wide);
+		// Some of what is around it, so that one sees where in the home it is.
+		zoom = Math.min(6, Math.max(1, 0.85 * Math.min(across, down)));
+		enlarged = true;
+		await tick();
+		centre({ x: (x1 + x2) / 2, y: (y1 + y2) / 2 });
+	}
+	let isNear = false;
+	$effect(() => {
+		const room = near;
+		if (room && view && ratio && matchMedia(NARROW).matches) {
+			isNear = true;
+			untrack(() => void approach(room));
+		} else if (!room && isNear) {
+			isNear = false;
+			enlarged = false;
+		}
+	});
+	/** An enlarged drawing goes to the marked place when the way is asked for. */
+	const showsWay = $derived(way !== null);
+	$effect(() => {
+		if (!showsWay) return;
+		untrack(() => {
+			const at = way?.marks.at(-1)?.at;
+			if (enlarged && at) centre(at);
+		});
+	});
+	/** The marks on the way follow the text's size only as far as the drawing has room for them. */
+	const markSize = $derived(Math.max(1 / text, Math.min(1, boardPx / (320 * text))));
+
+	/** The marks on the way as there is room for them: none hides a door's number or another's text. */
+	const wayMarks = $derived.by(() => {
+		if (!way || !ratio) return [];
+		const high = boardPx / ratio;
+		const rem = 16 * text * markSize;
+		const taken: { x: number; y: number }[] = [];
+		return way.marks.map((mark) => {
+			// Right beside a door it is that door which is marked.
+			const near = way.doors.findIndex(
+				({ x, y }) => Math.hypot((x - mark.at.x) * boardPx, (y - mark.at.y) * high) < 1.3 * rem
+			);
+			const door = mark.door ?? (near < 0 ? null : near);
+			const at = door === null ? mark.at : way.doors[door];
+			const free = (above: boolean) => {
+				const y = at.y * high + (above ? -1.4 : 1.4) * rem;
+				const x = at.x * boardPx;
+				return [
+					...taken,
+					...way.doors.map((other) => ({ x: other.x * boardPx, y: other.y * high }))
+				]
+					.filter((_, i) => i < taken.length || i - taken.length !== door)
+					.every(
+						(other, i) =>
+							Math.abs(other.x - x) > (i < taken.length ? 5.2 : 3.2) * rem ||
+							Math.abs(other.y - y) > 1.5 * rem
+					);
+			};
+			const wanted = at.y > 0.85;
+			const above = free(wanted) || !free(!wanted) ? wanted : !wanted;
+			taken.push({ x: at.x * boardPx, y: at.y * high + (above ? -1.4 : 1.4) * rem });
+			return { ...mark, door, at, above };
+		});
+	});
 
 	/** This near the edge of an enlarged drawing, it scrolls along with what is dragged. */
 	const EDGE_PX = 44;
@@ -273,11 +378,13 @@
 
 	const metres = (cm: number) =>
 		(cm / 100).toLocaleString(getLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-	function sizeOf(of: Room): string {
-		if (!drawingCm || !ratio) return '';
-		const { width, depth } = roomCm(of, drawingCm, ratio);
-		return m.fit_room_size({ width: metres(width), depth: metres(depth) });
-	}
+	const sizeOf = (of: Room, i?: number) =>
+		drawingCm && ratio
+			? sizeText(of, drawingCm, ratio, i === undefined ? undefined : measured[i])
+			: '';
+	const isMeasured = (i: number) => Boolean(measured[i] && measuredText(measured[i]));
+	/** A room's size as it stands on the drawing: a tick says that it is measured. */
+	const sizeLabel = (area: Room, i: number) => `${isMeasured(i) ? '✓ ' : ''}${sizeOf(area, i)}`;
 	const cornerOf = (of: Room, corner: 0 | 1): Point =>
 		corner === 0 ? { x: of.x1, y: of.y1 } : { x: of.x2, y: of.y2 };
 	const chosenRoom = $derived(correcting && room !== null ? (rooms[room] ?? null) : null);
@@ -489,13 +596,89 @@
 
 	/** How wide a name is on its piece, to tell whether it fits there. */
 	const pen = browser ? document.createElement('canvas').getContext('2d') : null;
-	function nameWidth(name: string): number {
+	function nameWidth(name: string, isOnPiece = true): number {
 		const size = 12 * text;
 		if (pen && board) {
-			pen.font = `700 ${size}px ${getComputedStyle(board).getPropertyValue('--font-label')}`;
+			const style = getComputedStyle(board);
+			pen.font = isOnPiece
+				? `700 ${size}px ${style.getPropertyValue('--font-label')}`
+				: `400 ${size}px ${style.fontFamily}`;
 		}
 		// Its spacing, padding and the piece's border.
 		return (pen?.measureText(name).width ?? name.length * 6) + name.length * 0.02 * size + 10;
+	}
+
+	const LINE_PX = $derived(16 * text);
+	/** The pieces as they are drawn: their names on them where they fit, and beside them otherwise. */
+	const shapes = $derived.by(() => {
+		if (!drawingCm || !ratio || !boardPx) return [];
+		const [cm, shape] = [drawingCm, ratio];
+		return pieces.map(({ piece, place }) => {
+			const [w, d] = [piece.width_cm * px, piece.depth_cm * px];
+			const arm = armAt(piece, place, roomAt(place, rooms), cm, shape);
+			const bent = isCornerSofa(piece) ? { arm, path: cornerPath(piece, arm) } : null;
+			// The name of a corner sofa stands on its long part.
+			const deep = bent ? cornerParts(piece, arm).long.d * px : d;
+			const upright = place.turn % 180 > 45 && place.turn % 180 < 135;
+			const [across, high] = upright ? [deep, w] : [w, deep];
+			const rows = twoRows(piece.name);
+			const fits =
+				across >= nameWidth(piece.name) && high >= LINE_PX
+					? [piece.name]
+					: rows && high >= 2 * LINE_PX && across >= Math.max(...rows.map((row) => nameWidth(row)))
+						? rows
+						: null;
+			const half = reach(piece, place.turn, cm, shape);
+			const box = {
+				x1: (place.x - half.x) * boardPx,
+				x2: (place.x + half.x) * boardPx,
+				y1: ((place.y - half.y) * boardPx) / shape,
+				y2: ((place.y + half.y) * boardPx) / shape
+			};
+			return { piece, place, w, d, arm, bent, deep, rows: fits, box };
+		});
+	});
+	/** Names that stand beside their pieces, and the rooms' sizes, clear of everything drawn. */
+	const labels = $derived.by(() => {
+		if (!ratio) return {};
+		const taken = shapes
+			.filter(({ piece }) => shapeOf(piece.name)[0] !== 'rug')
+			.map(({ box }) => box);
+		const names = shapes
+			.filter(({ rows }) => !rows)
+			.map(({ piece, box }) => {
+				const [w, h] = [nameWidth(piece.name, false), LINE_PX];
+				return { key: piece.id, w, h, spots: around(box, w, h), must: piece.id === selected };
+			});
+		const high = boardPx / ratio;
+		const sizes = (showRooms && !near ? rooms : []).map((area, i) => {
+			const [w, h] = [nameWidth(sizeLabel(area, i), isMeasured(i)), LINE_PX];
+			const box = {
+				x1: area.x1 * boardPx,
+				x2: area.x2 * boardPx,
+				y1: area.y1 * high,
+				y2: area.y2 * high
+			};
+			return { key: `room-${i}`, w, h, spots: inside(box, w, h), must: isMeasured(i) };
+		});
+		// Of a room that fills the picture, what is far outside it is not seen.
+		const out = 24;
+		const frame = {
+			x1: near ? Math.max(0, near.x1 * boardPx - out) : 0,
+			x2: near ? Math.min(boardPx, near.x2 * boardPx + out) : boardPx,
+			y1: near ? Math.max(0, near.y1 * high - out) : 0,
+			y2: near ? Math.min(high, near.y2 * high + out) : high
+		};
+		return placeLabels([...names, ...sizes], taken, frame);
+	});
+	/** Pieces and their fingers' reach lie over each other: the one that is really there, if any. */
+	function under(event: MouseEvent, id: string): string {
+		// A press from the keyboard has no place, only its button.
+		if (!board || !drawingCm || !ratio || (event.type === 'click' && event.detail === 0)) return id;
+		const box = board.getBoundingClientRect();
+		const cm = drawingCm / box.width;
+		const at = { x: (event.clientX - box.left) * cm, y: (event.clientY - box.top) * cm };
+		return pieceUnder(at, shapes, drawingCm, ratio) ?? id;
 	}
 
 	/** Where a finger can take a corner: outside the room, but never off the drawing. */
@@ -533,7 +716,13 @@
 </script>
 
 <div class="board-frame" class:slim>
-	<div class="drawing" tabindex="-1" bind:this={frame}>
+	<div
+		class="drawing"
+		tabindex="-1"
+		bind:this={frame}
+		bind:offsetHeight={drawingHigh}
+		style:--drawing-high="{drawingHigh}px"
+	>
 		{@render head()}
 		{#if failed}
 			<div class="missing">
@@ -544,6 +733,8 @@
 			</div>
 		{:else if model}
 			<div class="solid" style:--ratio={ratio ?? 1}>{@render model()}</div>
+			<!-- As high as the button under the drawing, so that nothing jumps between the two. -->
+			{#if slim && near}<span class="spacer" aria-hidden="true"></span>{/if}
 		{:else}
 			<div class="view" bind:this={view}>
 				<div
@@ -551,6 +742,7 @@
 					class:enlarged
 					style:--ratio={ratio ?? 1}
 					style:--zoom={zoom}
+					style:--mark={markSize}
 					bind:this={board}
 					bind:clientWidth={boardPx}
 					{@attach releases}
@@ -678,22 +870,30 @@
 						{/if}
 					{:else if ratio && drawingCm}
 						{#each showRooms ? rooms : [] as area, i (i)}
-							{@const w = (area.x2 - area.x1) * boardPx}
 							<!-- The page lists the same rooms and sizes as text. -->
 							<div
 								class="room still"
+								class:measured={measured[i] && measuredText(measured[i]) !== ''}
 								aria-hidden="true"
 								style:left="{area.x1 * 100}%"
 								style:top="{area.y1 * 100}%"
 								style:width="{(area.x2 - area.x1) * 100}%"
 								style:height="{(area.y2 - area.y1) * 100}%"
-							>
-								{#if w >= 74 * text && ((area.y2 - area.y1) * boardPx) / ratio >= 30 * text}
-									<span class="size">{sizeOf(area)}</span>
-								{/if}
-							</div>
+							></div>
+							{@const at = labels[`room-${i}`]}
+							{#if at && !way}
+								<span
+									class="size"
+									class:done={isMeasured(i)}
+									style:left="{at.x}px"
+									style:top="{at.y}px"
+									aria-hidden="true"
+								>
+									{sizeLabel(area, i)}
+								</span>
+							{/if}
 						{/each}
-						{#if standing && chosenPiece}
+						{#if standing && chosenPiece && !way}
 							{@const { area, half, gaps } = standing}
 							{@const { x, y } = chosenPiece.place}
 							<svg class="gaps" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -704,17 +904,13 @@
 								{/each}
 							</svg>
 						{/if}
-						{#each pieces as { piece, place } (piece.id)}
-							{@const w = piece.width_cm * px}
-							{@const d = piece.depth_cm * px}
-							{@const upright = place.turn % 180 > 45 && place.turn % 180 < 135}
-							{@const named =
-								(upright ? d : w) >= nameWidth(piece.name) && (upright ? w : d) >= 16 * text}
+						{#each shapes as { piece, place, w, d, bent, deep, rows } (piece.id)}
 							<button
 								type="button"
 								class="piece"
 								class:selected={selected === piece.id}
 								class:backed={hasBack(piece.name)}
+								class:bent
 								data-piece={piece.id}
 								style:left="{place.x * 100}%"
 								style:top="{place.y * 100}%"
@@ -730,34 +926,91 @@
 								})}
 								aria-pressed={selected === piece.id}
 								aria-describedby="fit-keys"
-								onclick={() => (selected = piece.id)}
+								onclick={(event) => {
+									selected = under(event, piece.id);
+									if (selected !== piece.id) focusPiece(selected);
+								}}
 								onpointerdown={(event) => {
-									selected = piece.id;
+									const id = under(event, piece.id);
+									const from = pieces.find((one) => one.piece.id === id)?.place ?? place;
+									selected = id;
 									drag(
-										() => place,
-										(to, done) => onmove(piece.id, { ...to, turn: place.turn }, done)
+										() => from,
+										(to, done) => onmove(id, { ...to, turn: from.turn }, done)
 									)(event);
 								}}
 								onkeydown={(event) => pieceKey(event, piece.id, place)}
 							>
-								{#if named}<span>{piece.name}</span>{/if}
+								{#if bent}
+									<svg viewBox="0 0 {piece.width_cm} {piece.depth_cm}" aria-hidden="true">
+										<path d={bent.path} />
+										<!-- Its two backs. -->
+										<path
+											class="back"
+											d="M0 0H{piece.width_cm}M{bent.arm < 0
+												? 0
+												: piece.width_cm} 0V{piece.depth_cm}"
+										/>
+									</svg>
+								{/if}
+								{#if rows}
+									<span style:top={bent ? `${(deep - d) / 2}px` : null}>
+										{#each rows as row, i (i)}{#if i > 0}<br />{/if}{row}{/each}
+									</span>
+								{/if}
 							</button>
-							{#if !named}
-								{@const down = reach(piece, place.turn, drawingCm, ratio).y}
-								{@const above = place.y + down > 0.9}
+							{@const at = labels[piece.id]}
+							{#if at}
 								<!-- Too small to hold its name, which stands beside it. -->
-								<span
-									class="beside"
-									class:above
-									class:from-left={place.x < 0.25}
-									class:from-right={place.x > 0.75}
-									style:left="{place.x * 100}%"
-									style:top="{(place.y + (above ? -down : down)) * 100}%"
-									aria-hidden="true"
-								>
+								<span class="beside" style:left="{at.x}px" style:top="{at.y}px" aria-hidden="true">
 									{piece.name}
 								</span>
 							{/if}
+						{/each}
+					{/if}
+					{#if ratio && way && !measuring && !correcting}
+						<!-- The page says the same in words. -->
+						<svg class="way" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+							{#each ['under', 'over'] as layer (layer)}
+								<polyline
+									class={layer}
+									points={way.points.map(({ x, y }) => `${x * 100},${y * 100}`).join(' ')}
+								/>
+							{/each}
+						</svg>
+						{#each way.doors as at, i (i)}
+							<span
+								class="stop"
+								class:marked={wayMarks.some(({ door, stops }) => stops && door === i)}
+								style:left="{at.x * 100}%"
+								style:top="{at.y * 100}%"
+								aria-hidden="true"
+							>
+								{i + 1}
+							</span>
+						{/each}
+						{#each wayMarks as { at, text, door, stops, above }, i (i)}
+							{#if door === null}
+								<span
+									class="stop bare"
+									class:marked={stops}
+									style:left="{at.x * 100}%"
+									style:top="{at.y * 100}%"
+									aria-hidden="true"
+								></span>
+							{/if}
+							<span
+								class="beside narrow"
+								class:marked={stops}
+								class:above
+								class:from-left={at.x < 0.25}
+								class:from-right={at.x > 0.75}
+								style:left="{at.x * 100}%"
+								style:top="{at.y * 100}%"
+								aria-hidden="true"
+							>
+								{text}
+							</span>
 						{/each}
 					{/if}
 					{#if aiming}
@@ -768,14 +1021,19 @@
 				</div>
 			</div>
 			{#if ratio}
-				<button type="button" class="link tap" aria-pressed={enlarged} onclick={enlarge}>
-					{enlarged ? m.fit_smaller() : m.fit_larger()}
-				</button>
+				<div class="under">
+					<button type="button" class="link tap" aria-pressed={enlarged} onclick={enlarge}>
+						{enlarged ? m.fit_smaller() : m.fit_larger()}
+					</button>
+					{@render question?.()}
+				</div>
 			{/if}
 		{/if}
 	</div>
 	<div class="tools">
-		{#if ratio && held && !settled && !model}
+		{@render answer?.()}
+		{#if model || compact}{@render turns?.()}{/if}
+		{#if ratio && held && !settled && !model && !way && (!compact || more)}
 			<div
 				class="move"
 				bind:this={moveBox}
@@ -824,15 +1082,16 @@
 				<p class="hint" role="status">{aiming ? m.fit_aim_how({ name: held.name }) : ''}</p>
 			</div>
 		{/if}
-		{#if model}{@render turns?.()}{/if}
-		{#if ratio && !settled && gapText}<p class="gap-text">{gapText}</p>{/if}
+		{#if ratio && !settled && gapText && !way && (!compact || more)}<p class="gap-text">
+				{gapText}
+			</p>{/if}
 		{#if ratio && !settled && !(model && still) && (measuring || correcting || pieces.length > 0)}
 			<!-- Seen where there is a mouse, and so most likely a keyboard. -->
-			<p class="keys muted" id="fit-keys">
+			<p class="keys muted" class:visually-hidden={way !== null} id="fit-keys">
 				{measuring || correcting ? m.fit_line_keys() : model ? m.fit_3d_keys() : m.fit_piece_keys()}
 			</p>
 		{/if}
-		{#if !model}{@render turns?.()}{/if}
+		{#if !model && !compact}{@render turns?.()}{/if}
 		{@render tools()}
 	</div>
 	<p class="visually-hidden" role="status">{said}</p>
@@ -888,9 +1147,13 @@
 			align-items: start;
 		}
 
+		/* Its button at the bottom is never left under the tabs. */
 		.drawing {
 			position: sticky;
-			top: calc(var(--app-tabs-height) + 0.5rem);
+			top: min(
+				calc(var(--app-tabs-height) + 0.5rem),
+				calc(100svh - var(--dock) - var(--drawing-high, 0px))
+			);
 		}
 	}
 
@@ -913,6 +1176,14 @@
 			background: var(--color-surface);
 		}
 
+		/* The drawing too: its frame is its own ground. */
+		.slim .view {
+			position: sticky;
+			top: calc(var(--app-tabs-height) + 0.5rem);
+			z-index: 2;
+			box-shadow: 0 0 0 0.5rem var(--color-surface);
+		}
+
 		.slim .solid :global(.picture) {
 			height: var(--high);
 			min-height: 0;
@@ -927,9 +1198,10 @@
 	/* A phone lying down has no height for both. */
 	@media (max-width: 63.99rem) and (max-height: 28rem) and (min-width: 35rem) {
 		.slim {
-			--high: calc(100svh - var(--app-tabs-height) - var(--dock) - 1.5rem);
+			/* The button under the drawing is in view too. */
+			--high: calc(100svh - var(--app-tabs-height) - var(--dock) - 4.25rem);
 			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-			grid-template-rows: repeat(2, auto) 1fr;
+			grid-template-rows: repeat(3, auto) 1fr;
 			align-items: start;
 		}
 
@@ -941,9 +1213,15 @@
 			margin-block: 0;
 		}
 
+		.slim .drawing > .under {
+			position: sticky;
+			top: calc(var(--app-tabs-height) + var(--high) + 1rem);
+			margin: 0;
+		}
+
 		.slim .tools {
 			grid-column: 2;
-			grid-row: 1 / span 3;
+			grid-row: 1 / span 4;
 		}
 
 		:global(:root:has(.board-frame.slim)) {
@@ -1089,10 +1367,18 @@
 	}
 
 	.room.still {
-		align-items: end;
 		border: 1px dashed var(--color-drawing-room);
 		background: none;
 		pointer-events: none;
+	}
+
+	.room.still.measured {
+		border-style: solid;
+	}
+
+	.size.done {
+		z-index: 1;
+		font-weight: 700;
 	}
 
 	.room.selected {
@@ -1105,6 +1391,11 @@
 	.room .name {
 		place-self: start;
 		text-align: left;
+	}
+
+	.size {
+		position: absolute;
+		color: var(--color-drawing-room-text);
 	}
 
 	.name,
@@ -1168,6 +1459,46 @@
 		border-top-width: 6px;
 	}
 
+	/* A corner sofa is drawn as the L it is. */
+	.piece.bent {
+		border: 0;
+		background: none;
+	}
+
+	/* What is chosen is the L, not the floor in its bend. */
+	.piece.bent.selected {
+		background: none;
+	}
+
+	.piece.bent.selected:not(:focus-visible) {
+		outline: none;
+	}
+
+	.piece.bent.selected::after {
+		content: none;
+	}
+
+	/* Half of each line is outside the sofa, and cut off. */
+	.bent svg {
+		overflow: hidden;
+	}
+
+	.bent path {
+		fill: color-mix(in srgb, var(--color-shell) 40%, transparent);
+		stroke: var(--color-shell);
+		stroke-width: 4px;
+		vector-effect: non-scaling-stroke;
+	}
+
+	.bent .back {
+		fill: none;
+		stroke-width: 12px;
+	}
+
+	.bent.selected path:not(.back) {
+		fill: color-mix(in srgb, var(--color-light) 70%, transparent);
+	}
+
 	.piece::before {
 		content: '';
 		position: absolute;
@@ -1216,16 +1547,12 @@
 	.beside {
 		position: absolute;
 		z-index: 1;
-		overflow: hidden;
-		max-width: 8rem;
 		padding: 0 3px;
 		background: color-mix(in srgb, var(--color-drawing) 85%, transparent);
 		color: var(--color-shell);
 		font-size: 0.75rem;
 		line-height: 1.2;
-		text-overflow: ellipsis;
 		white-space: nowrap;
-		transform: translate(var(--across, -50%), 4px);
 		pointer-events: none;
 	}
 
@@ -1237,13 +1564,87 @@
 		--across: calc(-100% + 0.5rem);
 	}
 
-	.beside.above {
-		transform: translate(var(--across, -50%), calc(-100% - 4px));
+	.way polyline {
+		fill: none;
+		stroke: color-mix(in srgb, var(--color-drawing) 75%, transparent);
+		stroke-width: 5px;
+		stroke-linejoin: round;
+		stroke-linecap: round;
+		vector-effect: non-scaling-stroke;
+	}
+
+	.way .over {
+		stroke: var(--color-drawing-room);
+		stroke-width: 3px;
+		stroke-dasharray: 8 6;
+	}
+
+	.stop {
+		display: grid;
+		position: absolute;
+		z-index: 1;
+		place-items: center;
+		width: calc(1.35rem * var(--mark));
+		height: calc(1.35rem * var(--mark));
+		border: 2px solid var(--color-drawing);
+		border-radius: 50%;
+		background: var(--color-drawing-room);
+		color: var(--color-drawing);
+		font-size: calc(0.75rem * var(--mark));
+		font-weight: 700;
+		line-height: 1;
+		transform: translate(-50%, -50%);
+		pointer-events: none;
+	}
+
+	.stop.marked {
+		background: var(--color-drawing-line);
+	}
+
+	.stop.bare {
+		width: calc(1rem * var(--mark));
+		height: calc(1rem * var(--mark));
+	}
+
+	.beside.narrow {
+		border: 1px solid currentColor;
+		background: var(--color-drawing);
+		color: var(--color-drawing-room-text);
+		font-size: calc(0.75rem * var(--mark));
+		font-weight: 700;
+		transform: translate(var(--across, -50%), calc(0.8rem * var(--mark)));
+	}
+
+	.beside.narrow.marked {
+		z-index: 2;
+		color: var(--color-drawing-line);
+	}
+
+	.beside.narrow.above {
+		transform: translate(var(--across, -50%), calc(-100% - 0.8rem * var(--mark)));
 	}
 
 	/* A whole thumb's height of its own, not one that lies under the drawing. */
-	.drawing > .link.tap {
-		justify-self: start;
+	.under {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.25rem 1rem;
+		margin-block: -0.25rem;
+	}
+
+	/* Its row is pulled up instead. */
+	.under .link.tap {
+		margin-block: 0;
+	}
+
+	.under:not(:has(> :nth-child(2))) {
+		margin-block: -0.75rem;
+	}
+
+	.spacer {
+		height: 2.75rem;
 		margin: -0.75rem 0;
 	}
 

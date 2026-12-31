@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { drawingWidthCm, parseRooms, reach, type Room } from '#lib/furniture.ts';
+import { parseRooms, reach, type Room } from '#lib/furniture.ts';
 import { floorPlansOf } from '#lib/listings/floor-plans.ts';
 import { listingName } from '#lib/listings/labels.ts';
 import { coverDrawn } from '#lib/plan-clear.ts';
@@ -12,8 +12,10 @@ import {
 	type PlanToPrint,
 	type PrintedPlan
 } from '#lib/plan-print.ts';
+import { correctPlan } from '#lib/plan-measure.ts';
 import { pictureInfo, savedReading } from '#lib/plan-reading.ts';
 import type { Database, Json } from '#lib/supabase/database.types.ts';
+import { loadMeasures } from './plan-measures.ts';
 import { planPicture } from './plan-picture.ts';
 
 /**
@@ -44,13 +46,15 @@ export async function loadFurnishingState(
 ): Promise<Furnishing> {
 	const plans = floorPlansOf(listing, sources);
 	if (plans.length === 0) return furnishingOf([], []);
-	const [coming, scales, places, rooms, readings] = await Promise.all([
+	const [coming, scales, places, rooms, readings, measures] = await Promise.all([
 		supabase.from('furniture').select('id').eq('coming', true),
 		supabase.from('plan_scale').select('plan_url').eq('listing_id', listing),
 		supabase.from('furniture_place').select('plan_url, furniture_id').eq('listing_id', listing),
 		supabase.from('plan_rooms').select('plan_url, rooms').eq('listing_id', listing),
-		supabase.from('plan_reading').select('plan_url, reading').eq('listing_id', listing)
+		supabase.from('plan_reading').select('plan_url, reading').eq('listing_id', listing),
+		loadMeasures(supabase, listing)
 	]);
+	if (!measures) return furnishingOf([], []);
 	if (coming.error || scales.error || places.error || rooms.error || readings.error) {
 		const failed = coming.error ?? scales.error ?? places.error ?? rooms.error ?? readings.error;
 		console.error('Loading whether furniture is placed failed', failed?.message);
@@ -58,7 +62,7 @@ export async function loadFurnishingState(
 	}
 	return furnishingOf(
 		plans.map(({ url }) => ({
-			measured: scales.data.some((row) => row.plan_url === url),
+			measured: [...scales.data, ...measures].some((row) => row.plan_url === url),
 			hasRooms: roomsOf(url, rooms.data, readings.data).length > 0,
 			placed: places.data.filter((row) => row.plan_url === url).map((row) => row.furniture_id)
 		})),
@@ -75,29 +79,34 @@ export async function loadFurnishing(
 	supabase: Client,
 	id: string
 ): Promise<{ home: string; print: FurnishingPrint } | 'failed' | null> {
-	const [listing, furniture, scales, places, rooms, readings, cleared] = await Promise.all([
-		supabase
-			.from('listing')
-			.select('id, title, address, type, listing_source (floor_plans:raw_payload->floorPlans)')
-			.eq('id', id)
-			.maybeSingle(),
-		supabase
-			.from('furniture')
-			.select('id, name, width_cm, depth_cm')
-			// What stays behind is not for those who carry.
-			.eq('coming', true)
-			.order('created_at')
-			.order('name')
-			.order('id'),
-		supabase.from('plan_scale').select('plan_url, ax, ay, bx, by, length_cm').eq('listing_id', id),
-		supabase
-			.from('furniture_place')
-			.select('plan_url, furniture_id, x, y, turn')
-			.eq('listing_id', id),
-		supabase.from('plan_rooms').select('plan_url, rooms').eq('listing_id', id),
-		supabase.from('plan_reading').select('plan_url, reading').eq('listing_id', id),
-		supabase.from('plan_cleared').select('plan_url, pieces').eq('listing_id', id)
-	]);
+	const [listing, furniture, scales, places, rooms, readings, cleared, measures] =
+		await Promise.all([
+			supabase
+				.from('listing')
+				.select('id, title, address, type, listing_source (floor_plans:raw_payload->floorPlans)')
+				.eq('id', id)
+				.maybeSingle(),
+			supabase
+				.from('furniture')
+				.select('id, name, width_cm, depth_cm')
+				// What stays behind is not for those who carry.
+				.eq('coming', true)
+				.order('created_at')
+				.order('name')
+				.order('id'),
+			supabase
+				.from('plan_scale')
+				.select('plan_url, ax, ay, bx, by, length_cm')
+				.eq('listing_id', id),
+			supabase
+				.from('furniture_place')
+				.select('plan_url, furniture_id, x, y, turn')
+				.eq('listing_id', id),
+			supabase.from('plan_rooms').select('plan_url, rooms').eq('listing_id', id),
+			supabase.from('plan_reading').select('plan_url, reading').eq('listing_id', id),
+			supabase.from('plan_cleared').select('plan_url, pieces').eq('listing_id', id),
+			loadMeasures(supabase, id)
+		]);
 	// An invalid id is not a server error.
 	if (listing.error?.code === '22P02') return null;
 	// A list without its rooms, or with furniture left out, is worse than none.
@@ -108,18 +117,21 @@ export async function loadFurnishing(
 		console.error('Loading a furniture plan to print failed', failed.message);
 		return 'failed';
 	}
+	if (!measures) return 'failed';
 	if (!listing.data) return null;
 
 	const measured = floorPlansOf(id, listing.data.listing_source).flatMap(
 		({ url }, i): PlanToPrint[] => {
-			const scale = scales.data?.find((row) => row.plan_url === url);
-			if (!scale) return [];
+			const scale = scales.data?.find((row) => row.plan_url === url) ?? null;
+			const lengths = measures.filter((row) => row.plan_url === url);
+			if (!scale && lengths.length === 0) return [];
 			const reading = savedReading(readings.data?.find((row) => row.plan_url === url)?.reading);
 			return [
 				{
 					url,
 					drawing: i + 1,
 					scale,
+					measures: lengths,
 					rooms: roomsOf(url, rooms.data ?? [], readings.data ?? []),
 					drawn:
 						parseRooms(cleared.data?.find((row) => row.plan_url === url)?.pieces) ??
@@ -195,7 +207,7 @@ async function toneUnder(grey: Uint8Array, { width, height }: { width: number; h
  */
 export async function printPicture(
 	file: Uint8Array,
-	{ drawn, rooms, scale, pieces }: Omit<PrintedPlan, 'url' | 'drawing'>
+	{ drawn, rooms, scale, measures, pieces }: Omit<PrintedPlan, 'url' | 'drawing'>
 ): Promise<PrintPicture> {
 	// Never anything but a picture: the file comes from another site.
 	if (!pictureInfo(file)) throw new Error('Not a picture');
@@ -227,8 +239,9 @@ export async function printPicture(
 		grey[i] = Math.round(0.299 * from[at] + 0.587 * from[at + 1] + 0.114 * from[at + 2]);
 	}
 	const ratio = width / height;
-	const drawingCm = drawingWidthCm(scale, ratio);
-	if (!drawingCm) throw new Error('The line is too short for a scale');
+	// The scale that the app shows. The rooms are the drawing's own: the paper has its walls.
+	const { drawingCm } = correctPlan(rooms, measures, scale, ratio);
+	if (!drawingCm) throw new Error('Nothing gives the drawing a scale');
 	const standing = pieces.map(({ piece, place }) => {
 		const half = reach(piece, place.turn, drawingCm, ratio);
 		return {

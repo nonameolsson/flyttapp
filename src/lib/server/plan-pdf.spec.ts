@@ -40,6 +40,7 @@ const numbered = (count: number, placed: number, inRooms = rooms) =>
 				url,
 				drawing: 1,
 				scale: { ax: 0.1, ay: 0.95, bx: 0.6, by: 0.95, length_cm: 500 },
+				measures: [],
 				rooms: inRooms,
 				drawn: [],
 				places: new Map(
@@ -65,7 +66,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('printPicture', () => {
 	const scale = { ax: 0.1, ay: 0.5, bx: 0.6, by: 0.5, length_cm: 500 };
-	const bare = { scale, rooms: [], drawn: [], pieces: [] };
+	const bare = { scale, measures: [], rooms: [], drawn: [], pieces: [] };
 	it('is grey, without its empty edges and without the furniture drawn on it', async () => {
 		const file = await drawing(600, 400).gif().toBuffer();
 		const drawn = [{ name: 'Säng', x1: 98 / 600, y1: 98 / 400, x2: 142 / 600, y2: 142 / 400 }];
@@ -105,6 +106,16 @@ describe('printPicture', () => {
 	it('is the right way up when the picture says how it was held', async () => {
 		const file = await drawing(600, 400).jpeg().withMetadata({ orientation: 6 }).toBuffer();
 		expect((await printPicture(file, bare)).ratio).toBeCloseTo(2 / 3);
+	});
+
+	it('has the scale that was measured in the home, also without a line', async () => {
+		const file = await drawing(600, 400).png().toBuffer();
+		const kitchen = { plan_url: url, room: 'Kök', x: 0.2, y: 0.5, width_cm: 385 };
+		const bareSides = { length_cm: null, height_cm: null, width_ok: false, length_ok: false };
+		const measures = [{ ...kitchen, ...bareSides }];
+		expect((await printPicture(file, { ...bare, rooms })).drawingCm).toBe(1000);
+		const { drawingCm } = await printPicture(file, { ...bare, scale: null, rooms, measures });
+		expect(drawingCm).toBeCloseTo(1100);
 	});
 
 	it('takes nothing but a picture', async () => {
@@ -167,6 +178,34 @@ describe('furnishingPdf', () => {
 		const [list] = await wordsOf(await make(numbered(3, 3, [])));
 		expect(list.join(' ')).toContain('Möbler på ritningen');
 		expect(list.join(' ')).not.toContain('Utanför rummen');
+	});
+});
+
+describe('a corner sofa', () => {
+	it('is the L it is, with its open corner towards the room', async () => {
+		const sofa = { id: '0', name: 'Hörnsoffa', width_cm: 300, depth_cm: 200 };
+		const [plan] = numbered(1, 1).plans;
+		const print = (name: string) =>
+			numberFurniture(
+				[{ ...plan, places: new Map([['0', { x: 0.7, y: 0.5, turn: 0 }]]) }],
+				[{ ...sofa, name }]
+			);
+		const file = await drawing(600, 400).png().toBuffer();
+		const pdfium = await PDFiumLibrary.init();
+		/** Whether there is ink where the lower right corner of a square piece is. */
+		const cornered = async (name: string) => {
+			const found = print(name);
+			const pictures = (await printPictures(found.plans, answering(file)))!;
+			const bytes = await furnishingPdf({ home: 'X', print: found }, pictures, 'sv');
+			const document = await pdfium.loadDocument(bytes);
+			const { data, width } = await document.getPage(0).render({ scale: 1, render: 'bitmap' });
+			document.destroy();
+			for (let y = 312; y < 332; y++)
+				for (let x = 505; x < 527; x++) if (data[(y * width + x) * 4] < 128) return true;
+			return false;
+		};
+		expect(await cornered('Säng')).toBe(true);
+		expect(await cornered('Hörnsoffa')).toBe(false);
 	});
 });
 
