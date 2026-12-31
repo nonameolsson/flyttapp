@@ -10,6 +10,7 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { keptSentenceText, parseKeptSentence, SENTENCE_KEY } from '#lib/kept-sentence.ts';
 	import { isAgency, LANDLORD_ADAPTERS } from '#lib/landlords.ts';
 	import { factorHint, factorLabel, formatNumber, sourceLabel } from '#lib/listings/labels.ts';
 	import { scoreReasons } from '#lib/listings/score-reasons.ts';
@@ -120,6 +121,29 @@
 		}
 	});
 
+	// What this tab had when it was dropped or reloaded, unless the server has just answered.
+	onMount(() => {
+		if (form) return;
+		try {
+			const kept = parseKeptSentence(sessionStorage.getItem(SENTENCE_KEY));
+			if (!kept) return;
+			sentence.restore(kept);
+			evening = false;
+		} catch {
+			// Without storage the page starts as it always did.
+		}
+	});
+	// After the one above, so that it never writes over what is to be put back.
+	$effect(() => {
+		const text = keptSentenceText(sentence.kept);
+		try {
+			if (text) sessionStorage.setItem(SENTENCE_KEY, text);
+			else sessionStorage.removeItem(SENTENCE_KEY);
+		} catch {
+			// Nothing to do: the answers still go along when they are sent.
+		}
+	});
+
 	const pageTitle = $derived(`${m.app_name()}: ${m.welcome_title().toLocaleLowerCase()}`);
 </script>
 
@@ -153,10 +177,14 @@
 {#snippet townSources()}
 	{#if sentence.picked}
 		{m.welcome_sources_town({ town: sentence.picked.name, sources: list(sources) })}
+	{:else if sentence.searching}
+		{m.welcome_town_searching()}
 	{:else if sentence.unsure === 'shared'}
 		{m.welcome_town_shared({ town: sentence.town.trim() })}
 	{:else if sentence.unsure === 'unknown'}
 		{m.welcome_town_unknown({ town: sentence.town.trim() })}
+	{:else if sentence.unsure === 'failed'}
+		{m.welcome_town_failed()}
 	{:else}
 		{m.welcome_sources_ask()}
 	{/if}
@@ -195,7 +223,13 @@
 				<div>
 					<p class="promise">{m.welcome_promise()}</p>
 					<p>{m.welcome_intro()}</p>
-					<p class="town-sources live" aria-live="polite">{@render townSources()}</p>
+					<!-- Read out where the sentence is being filled in, and only there. -->
+					<p
+						class="town-sources live"
+						aria-live={sentence.place === 'start' ? 'polite' : undefined}
+					>
+						{@render townSources()}
+					</p>
 				</div>
 			</div>
 		</SentenceForm>
@@ -215,6 +249,9 @@
 	</section>
 
 	<Problems />
+	<div class="wrap convinced">
+		<button type="submit" form="start" class="midway">{m.welcome_start()}</button>
+	</div>
 
 	<section class="why wrap" aria-labelledby="why-title">
 		<div>
@@ -271,7 +308,10 @@
 			<div>
 				<h2 id="sources-title">{m.welcome_sources_title()}</h2>
 				<p>{m.welcome_sources_text()}</p>
-				<p class="town-sources live">{@render townSources()}</p>
+				<!-- There is no field to fill in here, so it only answers. -->
+				{#if sentence.picked}
+					<p class="town-sources">{@render townSources()}</p>
+				{/if}
 				<p>{m.welcome_sources_paste()}</p>
 			</div>
 			<ul class:local={local.size > 0} {@attach arriving('.sign', 25)}>
@@ -294,7 +334,9 @@
 	<section class="after" aria-labelledby="after-title">
 		<div class="wrap">
 			<h2 id="after-title">{m.welcome_after_title()}</h2>
+			<p class="after-intro">{m.welcome_after_intro()}</p>
 			<AllHelp arriving={arriving('.stamp', 90)} />
+			<button type="submit" form="start" class="midway">{m.welcome_start()}</button>
 		</div>
 	</section>
 
@@ -359,7 +401,9 @@
 		<div class="wrap">
 			<h2 id="end-title" class="visually-hidden">{m.welcome_end_title()}</h2>
 			<SentenceForm {sentence} place="end">
-				<p class="town-sources live" aria-live="polite">{@render townSources()}</p>
+				<p class="town-sources live" aria-live={sentence.place === 'end' ? 'polite' : undefined}>
+					{@render townSources()}
+				</p>
 				<p>{m.welcome_end_text()}</p>
 				<button type="submit">{m.welcome_start()}</button>
 			</SentenceForm>
@@ -699,6 +743,20 @@
 		font-size: 0.9rem;
 		font-weight: 400;
 		letter-spacing: 0;
+	}
+
+	.convinced {
+		padding-top: 2rem;
+	}
+
+	.after .midway {
+		margin-top: clamp(1.5rem, 3vw, 2.5rem);
+	}
+
+	.after-intro {
+		margin: 0;
+		color: var(--color-shell-muted);
+		font-size: 1.2rem;
 	}
 
 	.midway {

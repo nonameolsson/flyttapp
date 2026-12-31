@@ -10,6 +10,8 @@ Date: 2026-12-31. Status: 🟡 Default. Affects: §7.22.
 - Each is shown with the app's own object (a notification, a warning, a floor
   plan, the moving plan, a box label) and not with an icon.
 - The rest is one list by status, which replaced the strip of four stamps.
-  Nothing in it is folded away.
+  Each stage shows its two or three strongest lines and has the rest under a
+  fold ("Visa 5 till"). ✅ Decided 2026-12-31, after a design review found the
+  open list to be a third of the page on a phone.
 - Features still being built, such as moving day on one screen (issue #360),
   are left out until members have them.

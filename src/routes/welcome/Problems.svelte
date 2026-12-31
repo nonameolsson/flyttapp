@@ -47,7 +47,10 @@
 		<div class="grid">
 			<article>
 				<h3>{m.welcome_problem_late()}</h3>
-				<p>{m.welcome_problem_late_text()}</p>
+				<div>
+					<p>{m.welcome_problem_late_text()}</p>
+					<p class="small">{m.welcome_problem_late_how()}</p>
+				</div>
 				<div class="thing notice">
 					<span class="icon"><HouseKey lit /></span>
 					<div>
@@ -89,10 +92,8 @@
 						<path class="door" d="M170 140h80a80 80 0 0 0-80-80M0 300h90a90 90 0 0 0-90-90" />
 						<rect class="piece" x="250" y="20" width="60" height="34" />
 						<rect class="piece" x="400" y="180" width="110" height="60" />
-						<path
-							class="way"
-							d="M12 255H60Q90 255 90 225V130Q90 100 120 100H270Q300 100 300 130V295Q300 325 325 325H342"
-						/>
+						<path class="way" d="M12 255H60Q90 255 90 225V130Q90 100 120 100H148" />
+						<path class="stuck" d="M156 86l28 28M184 86l-28 28" />
 						<rect class="piece sofa" x="345" y="280" width="220" height="90" />
 						<text x="455" y="322">{m.welcome_problem_sofa_name()}</text>
 						<text class="size" x="455" y="354">220 × 90</text>
@@ -103,8 +104,16 @@
 					<!-- As text too: the drawing's own labels do not grow with the reader's text. -->
 					<p class="measures">{m.welcome_problem_sofa_measures()}</p>
 					<p class="verdict">
-						<span class="stamp good">{m.way_stamp_ok()}</span>
-						{m.way_ok_side()}
+						<span class="stamp">{m.way_stamp_no()}</span>
+						<!-- The app's own answer to these measures (plan-way.spec.ts). -->
+						{m.way_no_door({
+							least: 85,
+							place: m.way_door_between({
+								one: m.welcome_problem_sofa_hall(),
+								other: m.welcome_problem_sofa_room()
+							}),
+							width: m.way_cm({ cm: 80 })
+						})}
 					</p>
 				</div>
 			</article>
@@ -226,7 +235,7 @@
 		align-items: center;
 	}
 
-	.wide .small {
+	article .small {
 		margin-top: 0.75rem;
 	}
 
@@ -291,6 +300,7 @@
 		margin: 0.35rem 0 0.6rem;
 		quotes: auto;
 		font-style: italic;
+		text-wrap: balance;
 	}
 
 	blockquote::before {
@@ -338,9 +348,17 @@
 	}
 
 	.way {
-		stroke: var(--color-success);
+		stroke: var(--color-error);
 		stroke-width: 6;
 		stroke-dasharray: 14 10;
+	}
+
+	/* Where the sofa stops */
+	.stuck {
+		fill: none;
+		stroke: var(--color-error);
+		stroke-width: 8;
+		stroke-linecap: round;
 	}
 
 	.piece {

@@ -270,12 +270,20 @@ const OWN_RENTS_FROM = 9750;
 
 /**
  * The examples as this visitor meets them. A lower budget lowers their rents in
- * step, so that there is always something to compare; they are made up anyway.
+ * step and a wish for more than four rooms makes them larger, so that there is always
+ * something to compare; they are made up anyway.
  */
-export function examplesFor(rentMax: number): ExampleHome[] {
+export function examplesFor({
+	roomsMin,
+	rentMax
+}: Pick<VisitorWishes, 'roomsMin' | 'rentMax'>): ExampleHome[] {
 	const share = Math.min(1, rentMax / OWN_RENTS_FROM);
+	// Someone who needs five rooms meets homes that size, not three that are too small.
+	const more = Math.max(0, roomsMin - 4);
 	return EXAMPLE_HOMES.map((home) => ({
 		...home,
+		rooms: home.rooms + more,
+		size: home.size + more * 18,
 		rent: share === 1 ? home.rent : Math.floor((home.rent * share) / 50) * 50
 	}));
 }
@@ -317,7 +325,7 @@ export function rankExamples(
 	wishes: Pick<VisitorWishes, 'roomsMin' | 'rentMax'>,
 	weights: VisitorWeights = EVEN_WEIGHTS
 ): { home: ExampleHome; result: ScoredListing }[] {
-	return examplesFor(wishes.rentMax)
+	return examplesFor(wishes)
 		.map((home) => ({ home, result: scoreExample(home, wishes, weights) }))
 		.sort((a, b) => b.result.score - a.result.score);
 }

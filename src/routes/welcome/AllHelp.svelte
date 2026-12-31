@@ -4,7 +4,8 @@
 
 	/**
 	 * Everything the app helps with, by the stage a home is in (spec 7.22): each stage
-	 * starts with the trouble it saves. A new feature gets a line here when members
+	 * starts with the trouble it saves, then its strongest lines, with the rest under a
+	 * fold that needs no JavaScript. A new feature gets a line here when members
 	 * have it, never before.
 	 */
 
@@ -16,12 +17,10 @@
 			stamp: m.status_new,
 			kind: 'new',
 			saves: m.welcome_all_new,
-			help: [
-				m.welcome_all_new_1,
+			top: [m.welcome_all_new_1, m.welcome_all_new_3, m.welcome_all_new_5],
+			rest: [
 				m.welcome_all_new_2,
-				m.welcome_all_new_3,
 				m.welcome_all_new_4,
-				m.welcome_all_new_5,
 				m.welcome_all_new_6,
 				m.welcome_all_new_7,
 				m.welcome_all_new_8
@@ -31,10 +30,8 @@
 			stamp: m.status_saved,
 			kind: 'status',
 			saves: m.welcome_all_saved,
-			help: [
-				m.welcome_all_saved_1,
-				m.welcome_all_saved_2,
-				m.welcome_all_saved_3,
+			top: [m.welcome_all_saved_1, m.welcome_all_saved_2, m.welcome_all_saved_3],
+			rest: [
 				m.welcome_all_saved_4,
 				m.welcome_all_saved_5,
 				m.welcome_all_saved_6,
@@ -48,63 +45,58 @@
 			stamp: m.status_applied,
 			kind: 'status',
 			saves: m.welcome_all_applied,
-			help: [
-				m.welcome_all_applied_1,
-				m.welcome_all_applied_2,
-				m.welcome_all_applied_3,
-				m.welcome_all_applied_4,
-				m.welcome_all_applied_5
-			]
+			top: [m.welcome_all_applied_1, m.welcome_all_applied_2],
+			rest: [m.welcome_all_applied_3, m.welcome_all_applied_4, m.welcome_all_applied_5]
 		},
 		{
 			stamp: m.status_viewing_booked,
 			kind: 'status',
 			saves: m.welcome_all_viewing,
-			help: [
-				m.welcome_all_viewing_1,
-				m.welcome_all_viewing_2,
-				m.welcome_all_viewing_3,
-				m.welcome_all_viewing_4,
-				m.welcome_all_viewing_5
-			]
+			top: [m.welcome_all_viewing_2, m.welcome_all_viewing_3],
+			rest: [m.welcome_all_viewing_1, m.welcome_all_viewing_4, m.welcome_all_viewing_5]
 		},
 		{
 			stamp: m.status_offered,
 			kind: 'status',
 			saves: m.welcome_all_offered,
-			help: [
-				m.welcome_all_offered_1,
-				m.welcome_all_offered_2,
-				m.welcome_all_offered_3,
-				m.welcome_all_offered_4
-			]
+			top: [m.welcome_all_offered_1, m.welcome_all_offered_3],
+			rest: [m.welcome_all_offered_2, m.welcome_all_offered_4]
 		},
 		{
 			stamp: m.status_signed,
 			kind: 'good',
 			saves: m.welcome_all_signed,
-			help: [
-				m.welcome_all_signed_1,
-				m.welcome_all_signed_2,
-				m.welcome_all_signed_3,
-				m.welcome_all_signed_4
-			]
+			top: [m.welcome_all_signed_1, m.welcome_all_signed_4],
+			rest: [m.welcome_all_signed_2, m.welcome_all_signed_3]
 		}
 	];
 </script>
 
 <ol class="stages" {@attach arriving}>
-	{#each stages as { stamp, kind, saves, help } (stamp)}
+	{#each stages as { stamp, kind, saves, top, rest } (stamp)}
 		<li>
+			<h3>
+				<span class="stamp {kind}">{stamp()}</span>
+				<span class="saves">{saves()}</span>
+			</h3>
 			<div>
-				<h3><span class="stamp {kind}">{stamp()}</span></h3>
-				<p>{saves()}</p>
+				<ul class="top">
+					{#each top as line (line)}
+						<li>{line()}</li>
+					{/each}
+				</ul>
+				<details>
+					<summary>
+						<span class="more">{m.welcome_all_more({ count: rest.length })}</span>
+						<span class="fewer">{m.welcome_all_fewer()}</span>
+					</summary>
+					<ul>
+						{#each rest as line (line)}
+							<li>{line()}</li>
+						{/each}
+					</ul>
+				</details>
 			</div>
-			<ul>
-				{#each help as line (line)}
-					<li>{line()}</li>
-				{/each}
-			</ul>
 		</li>
 	{/each}
 </ol>
@@ -132,7 +124,13 @@
 	}
 
 	h3 {
-		margin: 0 0 0.9rem;
+		display: grid;
+		gap: 0.9rem;
+		justify-items: start;
+		align-content: start;
+		margin: 0;
+		letter-spacing: 0;
+		text-transform: none;
 	}
 
 	.stamp {
@@ -143,9 +141,9 @@
 		font-size: 1.35rem;
 	}
 
-	p {
+	.saves {
 		max-width: 26ch;
-		margin: 0;
+		font-family: var(--font-body);
 		font-size: 1.2rem;
 		font-weight: 500;
 		line-height: 1.35;
@@ -161,6 +159,32 @@
 		list-style: none;
 	}
 
+	.top {
+		grid-template-columns: minmax(0, 1fr);
+		font-size: 1.15rem;
+	}
+
+	.top li:first-child {
+		padding-top: 0;
+		border-top: 0;
+	}
+
+	summary {
+		width: fit-content;
+		min-height: 2.75rem;
+		margin-top: 0.35rem;
+		cursor: pointer;
+		text-transform: none;
+		font-size: 1.1rem;
+		letter-spacing: 0.02em;
+		color: var(--color-accent);
+	}
+
+	details[open] .more,
+	details:not([open]) .fewer {
+		display: none;
+	}
+
 	ul li {
 		padding-block: 0.6rem;
 		border-top: 1px solid var(--color-border);
@@ -174,7 +198,7 @@
 			grid-template-columns: minmax(0, 1fr);
 		}
 
-		p {
+		.saves {
 			max-width: none;
 		}
 	}

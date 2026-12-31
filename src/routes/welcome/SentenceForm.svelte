@@ -107,6 +107,8 @@
 				onshared={() => (sentence.unsure = 'shared')}
 				onenter={() => roomsField.focus()}
 				onunknown={() => (sentence.unsure = 'unknown')}
+				onfailed={() => (sentence.unsure = 'failed')}
+				onsearching={(slow: boolean) => (sentence.searching = slow)}
 			/>
 		</span>
 		<span>{m.welcome_say_rooms()}</span>
@@ -343,6 +345,19 @@
 
 	.rent-error button {
 		min-height: 2.75rem;
+	}
+
+	/* On a phone it is as wide as the sentence, and the text it lies over is put
+	   away: half words and half lines would show around it. */
+	@media (max-width: 45rem) {
+		.rent-error {
+			left: 0;
+			width: 100%;
+		}
+
+		.say:has(.rent-error) + :global(p) {
+			opacity: 0;
+		}
 	}
 
 	/* Without JavaScript nothing answers the button. */
