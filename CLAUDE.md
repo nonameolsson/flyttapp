@@ -309,6 +309,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   its `visitorPreferences()` too. `src/lib/server/visitor-wishes.ts` keeps the answers in a cookie for the
   wizard, `visitor-towns.ts` searches towns with the secret key. `static/og.png`
   (shared links) is the page's own top at 1200×630; take it again when that changes.
+  Its motion is its own: `lamp.ts`, `transitions.ts` and `arrive()` (`src/lib/motion/arrive.ts`), which
+  puts away what is below the screen until it is scrolled to; never put text in it.
 - `src/lib/error-page/`: what the error pages say (404, a missing listing,
   offline, anything else) and `ErrorNotice.svelte`, rendered by
   `src/routes/(app)/+error.svelte` (inside the shell) and

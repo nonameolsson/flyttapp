@@ -4,6 +4,7 @@
 	import type { ScoredListing } from '#lib/scoring.ts';
 	import type { ExampleHome } from '#lib/visitor.ts';
 	import ScoreFigure from './ScoreFigure.svelte';
+	import { land } from './transitions.ts';
 
 	/** The score a new member is alerted from (spec 7.4), which the feed stamps. */
 	const STRONG = 70;
@@ -25,11 +26,11 @@
 		<p class="coupon-meta">{typeLabel[home.type]()} · {distanceText(home.km)}</p>
 		<div class="stamps">
 			{#if result.hidden === 'over_budget'}
-				<span class="stamp">{m.listing_hidden_over_budget()}</span>
+				<span class="stamp" in:land>{m.listing_hidden_over_budget()}</span>
 			{:else}
-				{#if result.overBudget}<span class="stamp">{m.listing_over_budget()}</span>{/if}
+				{#if result.overBudget}<span class="stamp" in:land>{m.listing_over_budget()}</span>{/if}
 				{#if result.score >= STRONG}
-					<span class="stamp good">{m.listing_strong_match()}</span>
+					<span class="stamp good" in:land>{m.listing_strong_match()}</span>
 				{/if}
 				{#if home.daysOld === 0}<span class="stamp new">{m.listing_new()}</span>{/if}
 			{/if}

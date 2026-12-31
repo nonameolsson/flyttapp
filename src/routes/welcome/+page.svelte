@@ -9,6 +9,7 @@
 	import { factorHint, factorLabel, formatNumber, sourceLabel } from '#lib/listings/labels.ts';
 	import { scoreReasons } from '#lib/listings/score-reasons.ts';
 	import { joinList } from '#lib/listings/search-chips.ts';
+	import { arrive } from '#lib/motion/arrive.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { SETTINGS_LIMITS } from '#lib/preferences.ts';
@@ -31,7 +32,9 @@
 	} from '#lib/visitor.ts';
 	import TownPicker from '../(app)/search/TownPicker.svelte';
 	import ExampleTag from './ExampleTag.svelte';
+	import { followsPointer } from './lamp.ts';
 	import ScoreFigure from './ScoreFigure.svelte';
+	import { hang } from './transitions.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -55,6 +58,9 @@
 	const rentWrong = $derived(rentLeft ? rentProblem(rentText) : null);
 	/** What the sentence at the end reads back: also a rent that will not do, so it is seen. */
 	const rentRead = $derived(rentWrong && rentText.trim() ? rentText : formatNumber(rentMax));
+
+	/** The lamp is lit for someone who has just come, not again on the way back. */
+	let evening = $state(untrack(() => !form && !data.wishes));
 
 	let rentField: HTMLInputElement;
 
@@ -122,6 +128,9 @@
 		score: scoreExample(shared, VISITOR_DEFAULTS, person.weights).score
 	}));
 
+	/** The two scores count up as the halves of the tag come together. */
+	let met = $state(true);
+
 	const steps = [
 		{
 			stamp: m.status_new,
@@ -144,6 +153,12 @@
 			text: m.welcome_after_signed_text
 		}
 	];
+
+	// Once lit, it is over: a stamp that comes later lands at once, by itself.
+	onMount(() => {
+		const timer = setTimeout(() => (evening = false), 2000);
+		return () => clearTimeout(timer);
+	});
 
 	// The installed app is for members: signed out it asks them to sign in.
 	onMount(() => {
@@ -177,7 +192,7 @@
 	{#if reasons.down.length > 0}{m.feed_reasons_down({ factors: names(reasons.down) })}{/if}
 {/snippet}
 
-<header class="top">
+<header class="top" class:evening>
 	<span class="brand"><HouseKey lit />{m.app_name()}</span>
 	<form method="POST" action="?/language">
 		<input type="hidden" name="language" value={getLocale() === 'sv' ? 'en' : 'sv'} />
@@ -194,7 +209,8 @@
 </header>
 
 <main class="welcome">
-	<section class="start" aria-labelledby="welcome-title">
+	<section class="start" class:evening aria-labelledby="welcome-title">
+		<div class="light" {@attach followsPointer}><span></span></div>
 		<h1 id="welcome-title" class="visually-hidden">{m.welcome_title()}</h1>
 		<form method="POST" action="?/start" id="start" {onsubmit}>
 			<input type="hidden" name="town_id" value={townId ?? ''} />
@@ -302,11 +318,11 @@
 		</form>
 	</section>
 
-	<section class="examples" aria-labelledby="examples-title">
+	<section class="examples" class:evening aria-labelledby="examples-title">
 		<h2 id="examples-title" class="visually-hidden">{m.welcome_examples_label()}</h2>
 		<ul>
-			{#each ranked as { home, result } (home.id)}
-				<li animate:flip={flipping}><ExampleTag {home} {result} /></li>
+			{#each ranked as { home, result }, place (home.id)}
+				<li animate:flip={flipping} style:--place={place}><ExampleTag {home} {result} /></li>
 			{/each}
 		</ul>
 		<p class="note">
@@ -329,13 +345,15 @@
 					<span class="figure">
 						{#key first.home.id}<ScoreFigure score={first.result.score} />{/key}
 					</span>
-					<span class="sign">{first.home.address}</span>
+					{#key first.home.id}
+						<span class="sign" in:hang>{first.home.address}</span>
+					{/key}
 				</p>
 				<p class="reasons beside">{@render why()}</p>
 				<p class="order-label">{m.welcome_why_order()}</p>
 				<ol start="2">
 					{#each ranked.slice(1) as { home, result } (home.id)}
-						<li>
+						<li animate:flip={flipping}>
 							<span class="figure">
 								{#if result.hidden}–{:else}<ScoreFigure score={result.score} />{/if}
 							</span>
@@ -367,7 +385,7 @@
 				<p>{m.welcome_sources_text()}</p>
 				<p>{m.welcome_sources_paste()}</p>
 			</div>
-			<ul>
+			<ul {@attach arrive('.sign', 45)}>
 				{#each [sourceLabel.qasa(), sourceLabel.boio()] as name (name)}
 					<li class="sign big">{name}</li>
 				{/each}
@@ -381,7 +399,7 @@
 	<section class="after" aria-labelledby="after-title">
 		<div class="wrap">
 			<h2 id="after-title">{m.welcome_after_title()}</h2>
-			<ol>
+			<ol {@attach arrive('.stamp', 260)}>
 				{#each steps as step (step.stamp)}
 					<li>
 						<h3><span class="stamp {step.kind}">{step.stamp()}</span></h3>
@@ -396,11 +414,19 @@
 		<div class="wrap">
 			<h2 id="together-title">{m.welcome_together_title()}</h2>
 			<p class="together-text">{m.welcome_together_text()}</p>
-			<div class="two-scores">
+			<div
+				class="two-scores"
+				{@attach arrive('.person, .middle', 0, {
+					onwait: () => (met = false),
+					onarrive: () => (met = true)
+				})}
+			>
 				{#each pair as person (person.name)}
 					<div class="person">
 						<span class="stub-label">{person.name}</span>
-						<span class="figure">{person.score}</span>
+						<span class="figure">
+							<ScoreFigure score={person.score} shown={met ? person.score : 0} slow />
+						</span>
 						<p>{person.says()}</p>
 					</div>
 				{/each}
@@ -439,7 +465,8 @@
 		</div>
 	</section>
 
-	<section class="end" aria-labelledby="end-title">
+	<section class="end" aria-labelledby="end-title" {@attach arrive('.light', 0)}>
+		<div class="light"><span></span></div>
 		<div class="wrap">
 			<h2 id="end-title" class="say">
 				<span>{m.welcome_say_town()}</span>
@@ -533,6 +560,12 @@
 		color: var(--color-shell-text);
 	}
 
+	/* Above the light, which reaches up behind it */
+	.top {
+		position: relative;
+		z-index: 1;
+	}
+
 	.top form {
 		margin: 0 0 0 auto;
 	}
@@ -580,10 +613,60 @@
 		outline-offset: 3px;
 	}
 
-	.start {
+	.start,
+	.end {
+		position: relative;
 		background: var(--color-shell);
 		color: var(--color-shell-text);
-		border-bottom: 6px solid var(--color-rule);
+	}
+
+	/* The rule is lit from the lamp's side: unlit underneath, lamplight on top. */
+	.start {
+		border-bottom: 6px solid color-mix(in srgb, var(--color-rule) 30%, var(--color-shell));
+	}
+
+	.start::after {
+		content: '';
+		position: absolute;
+		inset: auto 0 -6px;
+		height: 6px;
+		background: var(--color-rule);
+		transform-origin: left;
+	}
+
+	/* Lamplight on the shell: from the logo's window at the top of the page, from
+	   the rule at the end of it. Weak enough for the smallest text on it. */
+	.light {
+		position: absolute;
+		inset: 0;
+		overflow: hidden;
+		pointer-events: none;
+	}
+
+	.start .light {
+		--lamp-x: calc(max(var(--gutter), (100% - var(--wide)) / 2) + 2rem);
+		--lamp-y: 10rem;
+		top: -12rem;
+	}
+
+	.light span {
+		position: absolute;
+		left: var(--lamp-x, 50%);
+		top: var(--lamp-y, 0);
+		width: max(76rem, 90vw);
+		aspect-ratio: 1.5;
+		margin: calc(max(76rem, 90vw) / -3) 0 0 calc(max(76rem, 90vw) / -2);
+		background: radial-gradient(
+			closest-side,
+			color-mix(in srgb, var(--color-light) 17%, transparent),
+			color-mix(in srgb, var(--color-light) 9%, transparent) 45%,
+			transparent
+		);
+	}
+
+	.start form,
+	.end .wrap {
+		position: relative;
 	}
 
 	.start form {
@@ -999,9 +1082,11 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* Together: one tag with a score at each end, half in the dark, half lit */
+	/* Together: one tag with a score at each end, torn along its perforations. Each
+	   part carries its own paper, so that the ends can come from their own sides. */
 	.together {
 		padding-block: clamp(4rem, 8vw, 7.5rem);
+		overflow-x: clip;
 	}
 
 	.together .wrap {
@@ -1012,9 +1097,22 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
 		margin-top: clamp(1.5rem, 3vw, 2.5rem);
+	}
+
+	.two-scores > * {
 		border: 1px solid var(--color-keyline);
-		border-radius: var(--radius);
 		background: var(--color-surface);
+	}
+
+	.person {
+		border-right: 0;
+		border-radius: var(--radius) 0 0 var(--radius);
+	}
+
+	.person + .person {
+		border-right: 1px solid var(--color-keyline);
+		border-left: 0;
+		border-radius: 0 var(--radius) var(--radius) 0;
 	}
 
 	.person {
@@ -1091,8 +1189,6 @@
 
 	.end {
 		padding-block: clamp(4rem, 9vw, 8rem);
-		background: var(--color-shell);
-		color: var(--color-shell-text);
 		border-top: 6px solid var(--color-rule);
 	}
 
@@ -1244,16 +1340,20 @@
 
 		.person {
 			padding: 1.1rem 0.75rem;
+			border-bottom: 0;
+			border-radius: var(--radius) 0 0;
 		}
 
 		.person + .person {
 			border-left: 2px dashed var(--color-keyline);
+			border-radius: 0 var(--radius) 0 0;
 		}
 
 		.middle {
 			grid-area: 2 / 1 / auto / span 2;
-			border-inline: 0;
+			border-inline: 1px solid var(--color-keyline);
 			border-top: 2px dashed var(--color-keyline);
+			border-radius: 0 0 var(--radius) var(--radius);
 		}
 	}
 
@@ -1296,11 +1396,138 @@
 			grid-template-columns: minmax(0, 1fr);
 		}
 
+		.person,
 		.person + .person,
 		.middle {
 			grid-area: auto;
-			border-inline: 0;
+			border-inline: 1px solid var(--color-keyline);
+		}
+
+		.person + .person,
+		.middle {
 			border-top: 2px dashed var(--color-keyline);
+		}
+	}
+
+	/* Motion (DESIGN.md, Motion, The public page). The lamp is lit once: the logo's
+	   window, the light over the shell, the rule from left to right, and the tags it
+	   reaches drop onto it and swing on their holes. Further down, what a section
+	   shows does what it does in life when it is scrolled to (arrive.ts). */
+	@media (prefers-reduced-motion: no-preference) {
+		.top.evening :global(.house-key .window) {
+			animation: window-lit 400ms ease-out backwards;
+		}
+
+		.start.evening .light span,
+		.end .light:global(.arrived) span {
+			animation: light-spreads 1200ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+		}
+
+		.start.evening .light span {
+			animation-delay: 120ms;
+		}
+
+		.start.evening::after {
+			animation: rule-lit 900ms cubic-bezier(0.3, 0.6, 0.2, 1) 200ms backwards;
+		}
+
+		.examples.evening li :global(.coupon) {
+			animation: tag-drops 900ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+			animation-delay: calc(320ms + var(--place) * 130ms);
+		}
+
+		.examples.evening li :global(.stamp) {
+			animation: stamp-land 320ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+			animation-delay: calc(850ms + var(--place) * 130ms);
+		}
+
+		main :global(.awaiting) {
+			opacity: 0;
+		}
+
+		.sources .sign:global(.arrived) {
+			animation: sign-hangs 520ms cubic-bezier(0.16, 1, 0.3, 1) var(--wait) backwards;
+			transform-origin: top;
+		}
+
+		.after .stamp:global(.arrived) {
+			animation: stamp-land 320ms cubic-bezier(0.16, 1, 0.3, 1) var(--wait) backwards;
+		}
+
+		.two-scores > :global(.arrived) {
+			--from: calc(-1 * min(var(--gutter), 3rem));
+			animation: half-joins 800ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+		}
+
+		.person + .person:global(.arrived) {
+			--from: min(var(--gutter), 3rem);
+		}
+
+		.middle:global(.arrived) {
+			--from: 0px;
+		}
+	}
+
+	/* Paper gets everything, scrolled to or not. */
+	@media print {
+		main :global(.awaiting) {
+			opacity: 1;
+		}
+	}
+
+	@keyframes window-lit {
+		from {
+			fill: transparent;
+		}
+	}
+
+	@keyframes light-spreads {
+		from {
+			opacity: 0;
+			scale: 0.15;
+		}
+	}
+
+	@keyframes rule-lit {
+		from {
+			transform: scaleX(0);
+		}
+	}
+
+	@keyframes tag-drops {
+		0% {
+			opacity: 0;
+			transform: translateY(-1.75rem) rotate(-3deg);
+		}
+		35% {
+			opacity: 1;
+			transform: translateY(0) rotate(1.6deg);
+		}
+		60% {
+			transform: rotate(-0.8deg);
+		}
+		82% {
+			transform: rotate(0.3deg);
+		}
+	}
+
+	@keyframes sign-hangs {
+		from {
+			opacity: 0;
+			transform: perspective(40rem) rotateX(-85deg);
+		}
+		40% {
+			opacity: 1;
+		}
+	}
+
+	@keyframes half-joins {
+		from {
+			opacity: 0;
+			transform: translateX(var(--from));
+		}
+		50% {
+			opacity: 1;
 		}
 	}
 
