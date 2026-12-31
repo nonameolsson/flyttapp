@@ -4,6 +4,38 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-31 — Added — Förslag på hur ni kan möblera ett rum
+
+Välj ett rum och era möbler, så visar appen två eller tre sätt att ställa dem.
+
+Knappen Föreslå möblering finns vid planlösningen, under Passar våra möbler. Appen lämnar plats att gå, öppna dörrar och komma åt sängen. Titta på varje förslag, med vad som är bra och mindre bra, på ritningen eller i 3D. Inget flyttas förrän ni väljer Använd, och ni kan ångra allt på en gång. Finns det inte plats säger appen vilken möbel som är i vägen.
+
+Spec: 7.21. Page: /.
+
+## 2026-12-31 — Added — Går möbeln in genom dörren?
+
+Se om soffan ser ut att gå att bära in, från ytterdörren till rummet där den ska stå.
+
+Välj en möbel på ritningen och tryck på "Går den in?". Vägen ritas ut, och ni ser hur möbeln behöver bäras eller varför det tar stopp. Skriv in dörrarnas bredd och möbelns höjd när ni har mätt, så räknas svaret om, och i listan över möblerna ser ni vilka som kan bli svåra. Trapphus, hiss och port finns inte på ritningen, så dem behöver ni mäta själva.
+
+Spec: 7.21. Page: /.
+
+## 2026-12-31 — Added — Skriv ut möbleringen till flyttdagen
+
+Skriv ut ritningen med era möbler, så ser alla som bär var allt ska stå.
+
+Varje möbel har ett nummer på ritningen, och samma nummer i en lista per rum med en ruta att kryssa i. Möbler som inte är placerade står sist. Ni kan också skriva ut en skylt till varje dörr, som visar var i rummet möblerna ska stå. Knapparna finns sist på sidan Passar våra möbler? och i flyttplanen, som får en egen uppgift en vecka före flytten.
+
+Spec: 7.21, 7.19. Page: /.
+
+## 2026-12-31 — Added — Dela hemmet i 3D
+
+Skicka en länk så att familj och vänner kan gå runt i hemmet i 3D, utan konto.
+
+Välj "Dela 3D-vyn" när ni ser hemmet i 3D. Skriv gärna en hälsning, så att mottagaren vet vem länken är från. Ni ser först vad mottagaren får se: rummen, färgerna och era möbler, med namn och ungefärliga mått. Adress, hyra, anteckningar och foton visas aldrig. Länken visar hemmet som det är just nu, slutar gälla efter så många dagar som ni väljer och kan återkallas när som helst.
+
+Spec: 7.21. Page: /.
+
 ## 2026-12-31 — Added — Se i listan om möblerna ser ut att få plats
 
 Bostäder med planlösning visar nu en uppskattning av om era möbler får plats, innan ni bokar en visning.

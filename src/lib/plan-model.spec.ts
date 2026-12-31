@@ -4,6 +4,7 @@ import {
 	clearOf,
 	distanceTo,
 	eyeIn,
+	firstHeading,
 	fovInside,
 	hasBack,
 	hides,
@@ -66,6 +67,17 @@ describe('homeModel', () => {
 		}
 		expect(at(walls, 4.15, 1.5)).toBe(true);
 		expect(at(walls, 4.15, 2.5)).toBe(true);
+	});
+
+	it('makes a measured door as wide as it is', () => {
+		const rooms = [room('Kök', 1, 1, 4, 4), room('Sovrum', 4.3, 1, 8, 4)];
+		const wide = (width_cm: number | null) => {
+			const { doors, passages } = homeModel(rooms, [{ x: 0.415, y: 0.2, width_cm }], 1000, 1)!;
+			expect(passages).toMatchObject([{ door: 0, rooms: [0, 1] }]);
+			return doors[0].z2 - doors[0].z1;
+		};
+		expect(wide(120)).toBeCloseTo(1.2);
+		expect(wide(null)).toBeCloseTo(0.8);
 	});
 
 	it('opens an outer wall, and ignores a door that no wall is near', () => {
@@ -175,6 +187,26 @@ describe('homeModel', () => {
 });
 
 describe('partsOf', () => {
+	it('is as high as the household has written', () => {
+		for (const [name, height_cm] of [
+			['Soffa', 95],
+			['Soffa', 40],
+			['Säng', 45],
+			['Säng', 120],
+			['Stol', 100],
+			['Matbord', 3],
+			['Golvlampa', 20],
+			['Byrå', 110]
+		] as const) {
+			const parts = partsOf({ name, width_cm: 120, depth_cm: 80, height_cm });
+			const top = Math.max(
+				...parts.filter(({ width }) => width !== 1.02).map((p) => p.up + p.height)
+			);
+			expect(top, name).toBeCloseTo(height_cm / 100);
+			for (const part of parts) expect(part.height).toBeGreaterThan(0);
+		}
+	});
+
 	const top = (name: string) =>
 		Math.max(
 			...partsOf({ name, width_cm: 120, depth_cm: 80 }).map((part) => part.up + part.height)
@@ -230,6 +262,25 @@ describe('where to look from', () => {
 			const { x, z } = eyeIn(flat, heading);
 			expect(x > 0 && x < 4 && z > 0 && z < 6).toBe(true);
 		}
+	});
+
+	it('steps in facing as many openings as can be, and else along the room', () => {
+		const quarter = Math.PI / 2;
+		expect(firstHeading(flat)).toBe(0);
+		expect(firstHeading({ ...flat, x2: 9 })).toBe(quarter);
+		// One in the wall behind, and one more to the right.
+		const [down, right] = [
+			{ x: 2, z: 6.1 },
+			{ x: 4.1, z: 3 }
+		];
+		expect(firstHeading(flat, [down])).toBeCloseTo(2 * quarter);
+		// In view from both ways, or from one only on a narrow screen.
+		expect(firstHeading(flat, [right], 1)).toBe(0);
+		expect(firstHeading(flat, [right], 0.5)).toBeCloseTo(quarter);
+		// Both are seen from the far end.
+		expect(firstHeading(flat, [down, right], 1)).toBeCloseTo(2 * quarter);
+		// One that something stands in front of does not count.
+		expect(firstHeading(flat, [down, right], 0.5, (_, at) => at === down)).toBeCloseTo(quarter);
 	});
 
 	it('steps back further on a narrow screen, and no further than a wide home needs', () => {

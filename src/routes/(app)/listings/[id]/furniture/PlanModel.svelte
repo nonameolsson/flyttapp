@@ -19,8 +19,10 @@
 		Vector3,
 		WebGLRenderer
 	} from 'three';
-	import type { Furniture, Place, Room } from '#lib/furniture.ts';
+	import { armAt } from '#lib/corner-sofa.ts';
+	import { roomAt, type Furniture, type Place, type Room } from '#lib/furniture.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { FloorKind, Kitchen, Look, Unit, WallKind } from '#lib/plan-materials.ts';
 	import {
 		clearOf,
@@ -36,6 +38,7 @@
 		spotsBeside,
 		spotsIn,
 		standsAt,
+		type Eye,
 		type HomeModel,
 		wallFaces,
 		type HomeView
@@ -60,11 +63,14 @@
 		kitchen,
 		busy = false,
 		current = null,
+		near = null,
 		selected = $bindable(),
 		view = $bindable(),
 		unsupported = $bindable(),
+		named = $bindable(null),
 		onturn,
-		ondrawing
+		ondrawing,
+		locale = getLocale()
 	}: {
 		rooms: Room[];
 		home: HomeModel | null;
@@ -80,15 +86,21 @@
 		busy?: boolean;
 		/** The room whose floor and walls are being corrected. */
 		current?: number | null;
+		/** The room that is being furnished: only its name is shown, and never on the furniture. */
+		near?: number | null;
 		selected: string | null;
 		/** Where the member looks from; the page keeps it while the drawing is shown. */
 		view: HomeView;
 		/** This browser cannot show 3D. */
 		unsupported: boolean;
-		/** Turns a piece so many degrees. */
-		onturn: (id: string, by: number) => void;
-		/** Back to the drawing. */
-		ondrawing: () => void;
+		/** How many names there are to tap; null until the first picture is drawn. */
+		named?: number | null;
+		/** Turns a piece so many degrees; left out where nothing can be changed (a shared link). */
+		onturn?: (id: string, by: number) => void;
+		/** Back to the drawing; left out where there is none. */
+		ondrawing?: () => void;
+		/** A shared link has a language of its own. */
+		locale?: ReturnType<typeof getLocale>;
 	} = $props();
 
 	/** Walls seen from above are cut low, so that they do not hide the rooms. */
@@ -106,7 +118,7 @@
 	/** The compass; the same size however large the text is. */
 	const NORTH_PX = 44;
 	const FOV_ABOVE = 40;
-	const ZOOM = { min: 0.4, max: 1.4, step: 1.25 };
+	const ZOOM = { min: 0.25, max: 1.4, step: 1.25 };
 	const TURN = Math.PI / 6;
 
 	const LEVEL_M = 1.5;
@@ -152,7 +164,10 @@
 	const names = $derived.by((): Name[] => {
 		if (!home) return [];
 		const { where } = view;
-		if (where === null) return home.floors.map(({ name }, to) => ({ key: `room-${to}`, to, name }));
+		if (where === null) {
+			const all = home.floors.map(({ name }, to) => ({ key: `room-${to}`, to, name }));
+			return near === null ? all : all.filter(({ to }) => to === near);
+		}
 		return home.ways.flatMap(({ rooms: [a, b], x, z }, i) => {
 			if (a !== where && b !== where) return [];
 			const to = a === where ? b : a;
@@ -452,7 +467,9 @@
 		furniture.clear();
 		reshade();
 		for (const { piece, place } of pieces) {
-			const group = pieceGroup(piece, selected === piece.id ? paints.chosen : paints.piece, edge);
+			const arm = armAt(piece, place, roomAt(place, rooms), drawingCm, ratio);
+			const paint = selected === piece.id ? paints.chosen : paints.piece;
+			const group = pieceGroup(piece, paint, edge, arm);
 			const { x, z } = standsAt(place, drawingCm, ratio);
 			group.position.set(x, 0, z);
 			group.rotation.y = (-place.turn * Math.PI) / 180;
@@ -611,14 +628,15 @@
 			}
 			// Where it covers as little of the furniture as can be.
 			let least = Infinity;
-			for (const spot of found ? [] : spots) {
+			for (const spot of found || near !== null ? [] : spots) {
 				const next = free(spot, onFloor);
 				const over = next ? overFurniture(next.patch) : Infinity;
 				if (over < least) [found, least] = [next, over];
 			}
 			const clear = (patch: Patch) =>
 				!home?.floors.some((floor) => corners(patch).some(isOn(floor)));
-			for (const spot of found ? [] : spotsBeside(area, home.floors)) found ??= free(spot, clear);
+			for (const spot of found || near !== null ? [] : spotsBeside(area, home.floors))
+				found ??= free(spot, clear);
 			if (!found) continue;
 			placed[key] = found.at;
 			taken.push(found.patch);
@@ -633,6 +651,11 @@
 		y1: height - waysHigh - 8,
 		y2: height
 	});
+	/** A room that is not a rectangle has doors around its corner. */
+	const isHidden = (eye: Eye, door: { x: number; z: number }) =>
+		[...(home?.walls ?? []), ...(home?.wardrobes ?? [])].some((box) =>
+			hides(box, WALL_M, eye, door)
+		);
 	/** Names inside a room: in each opening, at the height of the eyes. */
 	function placeWays(taken: Patch[]): Record<string, Mark> {
 		const placed: Record<string, Mark> = {};
@@ -640,11 +663,7 @@
 			const tag = nameTag(way.key);
 			const { door } = way;
 			if (!tag || !door) continue;
-			// A room that is not a rectangle has doors around its corner.
-			const isHidden = [...(home?.walls ?? []), ...(home?.wardrobes ?? [])].some((box) =>
-				hides(box, WALL_M, camera.position, door)
-			);
-			if (isHidden) continue;
+			if (isHidden(camera.position, door)) continue;
 			const seen = markAt(door.x, LEVEL_M, door.z);
 			if (!seen) continue;
 			let at = keptIn(seen, tag.offsetWidth + 4, tag.offsetHeight + 4);
@@ -686,6 +705,7 @@
 			if (tag && piece.id === selected) taken.push(patchAt(at, tag));
 		}
 		marks = { pieces: shown, names: inside ? placeWays(taken) : placeNames(taken) };
+		named = Object.keys(marks.names).length;
 		if (!landing) return;
 		const to = landing;
 		landing = null;
@@ -693,6 +713,11 @@
 	}
 	let upButton = $state<HTMLButtonElement>();
 	let rough = $state<HTMLElement>();
+	let roughWide = $state(0);
+	let upWide = $state(0);
+	let upHigh = $state(0);
+	/** With large text the way out and "approximate" do not fit side by side. */
+	const isUnder = $derived(view.where !== null && upWide + roughWide + 24 > width);
 
 	onMount(() => {
 		try {
@@ -776,6 +801,7 @@
 			namesFoot,
 			foot,
 			side,
+			isUnder,
 			busy
 		];
 		const frame = requestAnimationFrame(() => {
@@ -787,11 +813,21 @@
 		return () => cancelAnimationFrame(frame);
 	});
 
+	/** The way to look on stepping into a room, so that there is a way on to tap. */
+	function headingIn(room: number) {
+		if (!home?.floors[room]) return view.above;
+		const aspect = width / height || 1;
+		return firstHeading(
+			clearOf(home.floors[room], home.wardrobes),
+			home.ways.filter(({ rooms }) => rooms.includes(room)),
+			Math.tan((fovInside(aspect) * Math.PI) / 360) * aspect,
+			isHidden
+		);
+	}
 	function go(to: number | null, heading?: number) {
 		if (view.where === null) view.above = view.heading;
 		view.where = to;
-		const area = to === null ? null : home?.floors[to];
-		view.heading = heading ?? (area ? firstHeading(area) : view.above);
+		view.heading = heading ?? (to === null ? view.above : headingIn(to));
 	}
 	/** Whether a piece can be chosen from where the member is. */
 	const isHere = ({ place }: { place: Place }) =>
@@ -866,7 +902,14 @@
 	}
 	function press(event: KeyboardEvent) {
 		if (event.key === 'Escape') selected = null;
-		if (event.key.toLowerCase() !== 'r' || event.metaKey || event.ctrlKey || event.altKey) return;
+		if (
+			!onturn ||
+			event.key.toLowerCase() !== 'r' ||
+			event.metaKey ||
+			event.ctrlKey ||
+			event.altKey
+		)
+			return;
 		const id = (event.target as HTMLElement).dataset.piece ?? selected;
 		if (!id) return;
 		selected = id;
@@ -960,10 +1003,13 @@
 </script>
 
 {#if unsupported}
-	<div class="failed">
-		<p role="status">{m.fit_3d_unsupported()}</p>
-		<button type="button" class="secondary" onclick={ondrawing}>{m.fit_3d_to_drawing()}</button>
-	</div>
+	<!-- Without a drawing to go back to, the page itself says so. -->
+	{#if ondrawing}<div class="failed">
+			<p role="status">{m.fit_3d_unsupported({}, { locale })}</p>
+			<button type="button" class="secondary" onclick={ondrawing}>
+				{m.fit_3d_to_drawing({}, { locale })}
+			</button>
+		</div>{/if}
 {:else}
 	<div class="picture">
 		<!-- The buttons on the picture do the same as a drag. -->
@@ -978,7 +1024,7 @@
 			onkeydown={press}
 		>
 			<canvas bind:this={canvas}>
-				{m.fit_3d_label()}
+				{(ondrawing ? m.fit_3d_label : m.model_label)({}, { locale })}
 			</canvas>
 			{#each pieces as { piece } (piece.id)}
 				{@const at = marks.pieces[piece.id]}
@@ -994,13 +1040,12 @@
 					style:z-index={selected === piece.id
 						? 200
 						: Math.max(1, 100 - Math.round((at?.near ?? 0) * 3))}
-					aria-label={m.fit_piece_label({
-						name: piece.name,
-						width: piece.width_cm,
-						depth: piece.depth_cm
-					})}
+					aria-label={m.fit_piece_label(
+						{ name: piece.name, width: piece.width_cm, depth: piece.depth_cm },
+						{ locale }
+					)}
 					aria-pressed={selected === piece.id}
-					aria-describedby="fit-keys"
+					aria-describedby={onturn && 'fit-keys'}
 				>
 					<span>{piece.name}</span>
 				</button>
@@ -1017,14 +1062,23 @@
 					data-name={key}
 					style:left="{at?.left ?? 50}%"
 					style:top="{at?.top ?? 50}%"
-					aria-label={m.fit_3d_enter({ room: rooms[to]?.name ?? name })}
+					aria-label={m.fit_3d_enter({ room: rooms[to]?.name ?? name }, { locale })}
 				>
 					<span>{name}</span>
 				</button>
 			{/each}
-			<p class="lost" class:shown={lost} role="status">{lost ? m.fit_3d_lost() : ''}</p>
+			<p class="lost" class:shown={lost} role="status">
+				{lost ? (ondrawing ? m.fit_3d_lost : m.model_lost)({}, { locale }) : ''}
+			</p>
 		</div>
-		<p class="rough" bind:this={rough}>{busy ? m.fit_look_coming() : m.fit_3d_rough()}</p>
+		<p
+			class="rough"
+			bind:this={rough}
+			bind:clientWidth={roughWide}
+			style:top={isUnder ? `calc(0.75rem + ${upHigh}px)` : null}
+		>
+			{busy ? m.fit_look_coming({}, { locale }) : m.fit_3d_rough({}, { locale })}
+		</p>
 		{#if sunlight}
 			<svg
 				class="north"
@@ -1033,7 +1087,7 @@
 				style:bottom={isTight ? `calc(0.5rem + ${waysHigh + 8}px)` : null}
 				viewBox="-20 -20 40 40"
 				role="img"
-				aria-label={m.sun_north_compass()}
+				aria-label={m.sun_north_compass({}, { locale })}
 			>
 				<circle r="18" />
 				<g style:transform="rotate({sunlight.north - (view.heading * 180) / Math.PI}deg)">
@@ -1043,19 +1097,26 @@
 			</svg>
 		{/if}
 		{#if view.where !== null}
-			<button type="button" class="secondary up" bind:this={upButton} onclick={() => step(null)}>
-				{m.fit_3d_above()}
+			<button
+				type="button"
+				class="secondary up"
+				bind:this={upButton}
+				bind:clientWidth={upWide}
+				bind:clientHeight={upHigh}
+				onclick={() => step(null)}
+			>
+				{m.fit_3d_above({}, { locale })}
 			</button>
 		{/if}
 		<div
 			class="ways"
 			class:low={isLow}
 			role="group"
-			aria-label={m.fit_3d_view()}
+			aria-label={m.fit_3d_view({}, { locale })}
 			bind:clientHeight={waysHigh}
 			bind:clientWidth={waysWide}
 		>
-			{#each [{ way: -1, label: m.fit_3d_left() }, { way: 1, label: m.fit_3d_right() }] as const as { way, label } (way)}
+			{#each [{ way: -1, label: m.fit_3d_left({}, { locale }) }, { way: 1, label: m.fit_3d_right({}, { locale }) }] as const as { way, label } (way)}
 				<button type="button" class="secondary way" aria-label={label} onclick={() => turnTo(way)}>
 					<svg viewBox="0 0 24 24" aria-hidden="true" class:mirrored={way > 0}>
 						<path d="M5 5v5h5M5.5 10a7.5 7.5 0 1 1-1 5" />
@@ -1066,7 +1127,7 @@
 				<button
 					type="button"
 					class="secondary way"
-					aria-label={m.fit_3d_closer()}
+					aria-label={m.fit_3d_closer({}, { locale })}
 					aria-disabled={view.zoom <= ZOOM.min || undefined}
 					onclick={() => {
 						zoomTo(view.zoom / ZOOM.step);
@@ -1078,7 +1139,7 @@
 				<button
 					type="button"
 					class="secondary way"
-					aria-label={m.fit_3d_further()}
+					aria-label={m.fit_3d_further({}, { locale })}
 					aria-disabled={view.zoom >= ZOOM.max || undefined}
 					onclick={() => zoomTo(view.zoom * ZOOM.step)}
 				>
@@ -1191,6 +1252,8 @@
 		position: absolute;
 		display: grid;
 		place-items: center;
+		/* A name wider than the thumb's size would otherwise begin at its left edge. */
+		place-content: center;
 		width: 2.75rem;
 		height: 2.75rem;
 		min-height: 0;

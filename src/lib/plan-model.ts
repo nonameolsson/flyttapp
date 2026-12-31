@@ -32,7 +32,16 @@ export type HomeModel = {
 	lights: Light[];
 	/** Where one room leads to another: through a door, or where there is no wall. */
 	ways: { x: number; z: number; rooms: [number, number] }[];
+	/** Each door that is in a wall: its place in the list of doors, and the rooms before and after it. */
+	passages: Passage[];
 	bounds: Flat;
+};
+
+export type Passage = Flat & {
+	across: 'x' | 'z';
+	door: number;
+	/** Null where it leads out of the home. */
+	rooms: [number | null, number | null];
 };
 
 export type Light = Flat & {
@@ -51,7 +60,8 @@ const OUTER_M = 0.15;
 const WALL_MAX_M = 0.5;
 /** Rooms closer than this are open to each other: AI lets their sides meet where there is no wall. */
 const OPEN_M = 0.02;
-const DOOR_M = 0.8;
+/** As wide as every door is taken to be until a member has measured it. */
+export const DOOR_M = 0.8;
 /** The wall that is left where a room is made larger to reach the next. */
 const INNER_M = 0.1;
 /** Space no wider than this between two rooms is part of the home: wardrobes and a wall fit in it. */
@@ -457,7 +467,7 @@ const edges = (values: number[]) =>
 /** The home as boxes, or null while it has no rooms. */
 export function homeModel(
 	rooms: Room[],
-	doors: Point[],
+	doors: (Point & { width_cm?: number | null })[],
 	drawingCm: number,
 	ratio: number,
 	closets: Room[] = [],
@@ -500,7 +510,14 @@ export function homeModel(
 			if (wall) solid.push({ ...wall, rail });
 		}
 	}
-	const holes = at.flatMap((door) => opening(door, open, ground) ?? []);
+	const passages = at.flatMap((door, i): Passage[] => {
+		const { width_cm } = doors[i];
+		const hole = opening(door, open, ground, width_cm ? width_cm / 100 : DOOR_M);
+		return hole
+			? [{ ...hole, door: i, rooms: [beside(hole, -1, open), beside(hole, 1, open)] }]
+			: [];
+	});
+	const holes = passages.map(({ across, x1, x2, z1, z2 }) => ({ across, x1, x2, z1, z2 }));
 	const panes = glass.flatMap((line) => {
 		const [w, d] = [Math.abs(line.x2 - line.x1) * wide, Math.abs(line.y2 - line.y1) * high];
 		const middle = { x: ((line.x1 + line.x2) / 2) * wide, z: ((line.y1 + line.y2) / 2) * high };
@@ -558,6 +575,7 @@ export function homeModel(
 		lights: [...panes, ...holes.flatMap((hole) => lightOf(hole, areas, floors, true) ?? [])],
 		doors: openings,
 		ways: waysBetween(open, holes),
+		passages,
 		bounds: { x1: xs[0], x2: xs[xs.length - 1], z1: zs[0], z2: zs[zs.length - 1] }
 	};
 }
@@ -602,16 +620,25 @@ export const shapeOf = (name: string): [Shape, number] => {
 	return [shape ?? 'box', height ?? ANY_HEIGHT_M];
 };
 
+/** A rug is rolled up when it is carried. */
+export const isRug = (name: string) => shapeOf(name)[0] === 'rug';
+/** A piece's height in cm: as a member wrote it, else guessed from its name. */
+export const heightOf = ({ name, height_cm }: Pick<Furniture, 'name' | 'height_cm'>) =>
+	height_cm ?? Math.round(shapeOf(name)[1] * 100);
+
 /** Whether 3D gives a piece a back, which is up on the drawing until the piece is turned. */
 export const hasBack = (name: string) => ['bed', 'sofa', 'chair'].includes(shapeOf(name)[0]);
 
 /**
- * A piece as a few boxes that look like what its name says, since the household gives no
- * height. The back of a sofa, a chair and a bed is up on the drawing until it is turned.
+ * A piece as a few boxes that look like what its name says, as high as the household has
+ * written or as such a piece usually is. The back of a sofa, a chair and a bed is up on the drawing until it is turned.
  */
-export function partsOf(piece: Pick<Furniture, 'name' | 'width_cm' | 'depth_cm'>): Part[] {
+export function partsOf(
+	piece: Pick<Furniture, 'name' | 'width_cm' | 'depth_cm' | 'height_cm'>
+): Part[] {
 	const [w, d] = [piece.width_cm / 100, piece.depth_cm / 100];
-	const [shape, h] = shapeOf(piece.name);
+	const [shape, usual] = shapeOf(piece.name);
+	const h = piece.height_cm ? piece.height_cm / 100 : usual;
 	const whole = { width: w, depth: d, x: 0, z: 0 };
 	const back = (height: number, thick: number): Part => ({
 		width: w,
@@ -633,22 +660,34 @@ export function partsOf(piece: Pick<Furniture, 'name' | 'width_cm' | 'depth_cm'>
 			}))
 		);
 	const thin = Math.min(0.05, w / 4, d / 4);
+	const [seat, top, shade] = [Math.min(0.42, h * 0.6), Math.min(0.04, h / 2), Math.min(0.3, h / 2)];
 	switch (shape) {
-		case 'bed':
+		case 'bed': {
+			// A bed that is written to be higher than this has a headboard.
+			const mattress = Math.min(h, 0.6);
+			const headboard = piece.height_cm ? h : 0.95;
 			return [
-				{ ...whole, height: h, up: 0 },
-				back(0.95, Math.min(0.06, d / 4)),
-				{ width: w * 0.85, depth: Math.min(0.45, d / 4), height: 0.1, up: h, x: 0, z: -d * 0.33 }
+				{ ...whole, height: mattress, up: 0 },
+				...(headboard > mattress ? [back(headboard, Math.min(0.06, d / 4))] : []),
+				{
+					width: w * 0.85,
+					depth: Math.min(0.45, d / 4),
+					height: 0.1,
+					up: mattress,
+					x: 0,
+					z: -d * 0.33
+				}
 			];
+		}
 		case 'sofa': {
 			const arm = Math.min(0.15, w / 6);
 			return [
-				{ ...whole, height: 0.42, up: 0 },
+				{ ...whole, height: Math.min(0.42, h * 0.6), up: 0 },
 				back(h, Math.min(0.2, d / 3)),
 				...[-1, 1].map((side) => ({
 					width: arm,
 					depth: d,
-					height: 0.58,
+					height: Math.min(0.58, h * 0.8),
 					up: 0,
 					x: (side * (w - arm)) / 2,
 					z: 0
@@ -656,9 +695,9 @@ export function partsOf(piece: Pick<Furniture, 'name' | 'width_cm' | 'depth_cm'>
 			];
 		}
 		case 'chair':
-			return [{ ...whole, height: 0.05, up: 0.42 }, back(h, thin), ...legs(0.42, thin)];
+			return [{ ...whole, height: 0.05, up: seat }, back(h, thin), ...legs(seat, thin)];
 		case 'table':
-			return [{ ...whole, height: 0.04, up: h - 0.04 }, ...legs(h - 0.04, thin)];
+			return [{ ...whole, height: top, up: h - top }, ...legs(h - top, thin)];
 		case 'lamp': {
 			const [foot, pole] = [0.7, 0.1].map((share) => ({
 				...whole,
@@ -667,8 +706,8 @@ export function partsOf(piece: Pick<Furniture, 'name' | 'width_cm' | 'depth_cm'>
 			}));
 			return [
 				{ ...foot, height: 0.03, up: 0 },
-				{ ...pole, height: h - 0.3, up: 0 },
-				{ ...whole, height: 0.3, up: h - 0.3 }
+				{ ...pole, height: h - shade, up: 0 },
+				{ ...whole, height: shade, up: h - shade }
 			];
 		}
 		default:
@@ -757,9 +796,39 @@ export function leavesOf({ front, ...box }: Wardrobe): Flat[] {
 	});
 }
 
-/** The way to look when stepping into a room: along its longest side. */
-export const firstHeading = (room: Flat) =>
-	room.x2 - room.x1 > room.z2 - room.z1 ? Math.PI / 2 : 0;
+/**
+ * The way to look when stepping into a room: the one with the most openings in view, and else
+ * along its longest side. `wide` is how far to each side is seen, per metre ahead.
+ */
+export function firstHeading(
+	room: Flat,
+	openings: { x: number; z: number }[] = [],
+	wide = 1,
+	isHidden: (eye: Eye, opening: { x: number; z: number }) => boolean = () => false
+): number {
+	const along = room.x2 - room.x1 > room.z2 - room.z1 ? Math.PI / 2 : 0;
+	let [best, most] = [along, -1];
+	// The buttons turn by as much.
+	for (let step = 0; step < 12; step++) {
+		const heading = along + (step * Math.PI) / 6;
+		const eye = eyeIn(room, heading);
+		const [dx, dz] = [Math.sin(heading), -Math.cos(heading)];
+		let [seen, centred] = [0, 0];
+		for (const opening of openings) {
+			const [x, z] = [opening.x - eye.x, opening.z - eye.z];
+			const ahead = x * dx + z * dz;
+			// 0 in the middle of the picture and 1 at its edge, where a name has no room.
+			const aside = Math.abs(z * dx - x * dz) / (ahead * wide);
+			if (ahead < 0.3 || aside > 0.85 || isHidden(eye, opening)) continue;
+			seen += 1;
+			centred += 1 - aside;
+		}
+		// Of ways that show as many, one along the room, and then the one that shows them best.
+		const score = seen * 100 + (seen && step % 6 === 0 ? 10 : 0) + centred;
+		if (score > most) [best, most] = [heading, score];
+	}
+	return best;
+}
 
 /** Where the member looks from, kept while they are at the drawing. */
 export type HomeView = {

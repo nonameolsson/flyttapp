@@ -81,6 +81,12 @@ export class PlaceSync {
 		void this.send();
 	}
 
+	/** Waits until all is on the server; false when a try did not arrive. */
+	async settled(): Promise<boolean> {
+		while (this.unsent > 0 && !this.failing) await new Promise((look) => setTimeout(look, 100));
+		return this.unsent === 0;
+	}
+
 	#count() {
 		this.unsent = this.#waiting.size;
 	}

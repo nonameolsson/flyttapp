@@ -3,7 +3,10 @@ import { formText } from '#lib/form.ts';
 import {
 	alikeNames,
 	parseCount,
+	parseDoorPlace,
+	parseDoorWidth,
 	parseFurnitureForm,
+	parseHeight,
 	parseRatio,
 	parseRooms,
 	parseScaleForm
@@ -14,6 +17,7 @@ import { savedReading } from '#lib/plan-reading.ts';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { materialsState, photosHash } from '#lib/server/plan-materials.ts';
 import { readingState } from '#lib/server/plan-reading.ts';
+import { roomsOf } from '#lib/server/plan-print.ts';
 import { detectFacing, isFacing } from '#lib/sun.ts';
 import type { Json } from '#lib/supabase/database.types.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -35,6 +39,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		cleared,
 		looks,
 		looksRead,
+		doors,
 		ai
 	] = await Promise.all([
 		locals.supabase
@@ -46,7 +51,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			.maybeSingle(),
 		locals.supabase
 			.from('furniture')
-			.select('id, name, width_cm, depth_cm, coming')
+			.select('id, name, width_cm, depth_cm, height_cm, in_parts, coming')
 			.order('created_at')
 			// Several alike are added at the same moment.
 			.order('name')
@@ -80,11 +85,22 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			.from('plan_materials_reading')
 			.select('plan_url, materials, photos_hash, failed, attempts, updated_at')
 			.eq('listing_id', params.id),
+		locals.supabase
+			.from('plan_door')
+			.select('plan_url, x, y, width_cm, is_front')
+			.eq('listing_id', params.id),
 		aiEnabled() ? aiSwitchedOn(locals.supabase) : false
 	]);
 	// An invalid id is not a server error.
 	if (listing.error?.code === '22P02') error(404, 'Not found');
-	const failed = listing.error ?? furniture.error ?? scales.error ?? places.error ?? rooms.error;
+	const failed =
+		listing.error ??
+		furniture.error ??
+		scales.error ??
+		places.error ??
+		rooms.error ??
+		// A measured door that is left out would change an answer without a word.
+		doors.error;
 	if (failed) {
 		console.error('Loading furniture on a floor plan failed', failed.message);
 		error(500, 'The floor plan could not be loaded');
@@ -118,11 +134,23 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		furniture: furniture.data ?? [],
 		scale: scales.data?.find((scale) => scale.plan_url === plan) ?? null,
 		places: (places.data ?? []).filter((place) => place.plan_url === plan),
+		/** The home's other drawings, which are printed together with this one. */
+		others: plans
+			.filter(({ url }) => url !== plan)
+			.map(({ url }) => ({
+				measured: scales.data?.some((scale) => scale.plan_url === url) ?? false,
+				hasRooms: roomsOf(url, rooms.data ?? [], readings.data ?? []).length > 0,
+				placed: (places.data ?? [])
+					.filter((place) => place.plan_url === url)
+					.map(({ furniture_id }) => furniture_id)
+			})),
 		/** What AI read off this plan, and whether it can be asked. */
 		reading: readingState(readings.data?.find((row) => row.plan_url === plan) ?? null),
 		ai,
 		/** The rooms as a member corrected them; null while the AI's stand. */
 		rooms: parseRooms(rooms.data?.find((row) => row.plan_url === plan)?.rooms),
+		/** The doors that the household has measured or said is the front one. */
+		doors: (doors.data ?? []).filter((door) => door.plan_url === plan),
 		/** The drawing's own furniture as a member marked it; null while the AI's stands. */
 		cleared: parseRooms(cleared.data?.find((row) => row.plan_url === plan)?.pieces),
 		/** What AI read off the ad's photos about floors, walls and kitchen, for the 3D view. */
@@ -140,6 +168,8 @@ function typedValues(form: FormData) {
 		name: formText(form, 'name'),
 		width: formText(form, 'width'),
 		depth: formText(form, 'depth'),
+		height: formText(form, 'height'),
+		inParts: form.get('in_parts') !== null,
 		count: formText(form, 'count')
 	};
 }
@@ -186,6 +216,54 @@ export const actions: Actions = {
 			return fail(saveError ? 500 : 404, { northProblem: true });
 		}
 		return { northed: true };
+	},
+
+	/** How wide a door is; empty takes the measurement back. */
+	door: async ({ request, locals, params }) => {
+		const form = await request.formData();
+		const [plan, at] = [formText(form, 'plan'), parseDoorPlace(form)];
+		const width_cm = parseDoorWidth(formText(form, 'width'));
+		if (!plan || !at || width_cm === undefined) return fail(400, { doorProblem: true });
+		const { error: saveError } = await locals.supabase
+			.from('plan_door')
+			.upsert({ listing_id: params.id, plan_url: plan, ...at, width_cm });
+		if (saveError) {
+			console.error('Saving a door failed', saveError.code, saveError.message);
+			return fail(500, { doorProblem: true });
+		}
+		return { doored: true };
+	},
+
+	/** A piece's height alone, written beside the answer that rests on it. */
+	height: async ({ request, locals }) => {
+		const form = await request.formData();
+		const height_cm = parseHeight(formText(form, 'height'));
+		if (height_cm === undefined) return fail(400, { heightProblem: true });
+		const { data, error: saveError } = await locals.supabase
+			.from('furniture')
+			.update({ height_cm })
+			.eq('id', formText(form, 'id'))
+			.select('id');
+		if (saveError || data.length === 0) {
+			if (saveError) console.error('Saving a height failed', saveError.code, saveError.message);
+			return fail(saveError ? 500 : 404, { heightProblem: true });
+		}
+		return { heightened: true };
+	},
+
+	/** Which door is the front one; the database lets go of the one before. */
+	front: async ({ request, locals, params }) => {
+		const form = await request.formData();
+		const [plan, at] = [formText(form, 'plan'), parseDoorPlace(form)];
+		if (!plan || !at) return fail(400, { doorProblem: true });
+		const { error: saveError } = await locals.supabase
+			.from('plan_door')
+			.upsert({ listing_id: params.id, plan_url: plan, ...at, is_front: true });
+		if (saveError) {
+			console.error('Saving the front door failed', saveError.code, saveError.message);
+			return fail(500, { doorProblem: true });
+		}
+		return { doored: true };
 	},
 
 	/** Every room on the plan at once, as the member left them. */

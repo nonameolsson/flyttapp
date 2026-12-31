@@ -92,6 +92,15 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 		title: m.fit_title(),
 		back: toListing(listing?.id, m.viewing_back())
 	}),
+	'/(app)/listings/[id]/furniture/share': ({ listing }) => ({
+		title: m.model_share(),
+		back: {
+			href: listing
+				? resolve('/(app)/listings/[id]/furniture', { id: listing.id })
+				: resolve('/(app)'),
+			label: m.fit_title()
+		}
+	}),
 	'/(app)/listings/[id]/move': ({ listing }) => ({
 		title: m.move_title(),
 		back: toListing(listing?.id, m.viewing_back())
