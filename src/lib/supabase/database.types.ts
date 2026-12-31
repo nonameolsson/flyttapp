@@ -1160,6 +1160,7 @@ export type Database = {
 					bx: number;
 					by: number;
 					length_cm: number;
+					north: number | null;
 					updated_at: string;
 				};
 				Insert: {
@@ -1179,6 +1180,7 @@ export type Database = {
 					bx?: number;
 					by?: number;
 					length_cm?: number;
+					north?: number | null;
 				};
 				Relationships: [
 					{
@@ -1246,6 +1248,50 @@ export type Database = {
 				Relationships: [
 					{
 						foreignKeyName: 'plan_cleared_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			plan_materials_reading: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					photos_hash: string;
+					materials: Json | null;
+					model: string | null;
+					failed: boolean;
+					attempts: number;
+					updated_at: string;
+				};
+				Insert: never;
+				Update: { materials?: Json; model?: string; failed?: boolean };
+				Relationships: [
+					{
+						foreignKeyName: 'plan_materials_reading_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			plan_materials: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					materials: Json;
+					updated_at: string;
+				};
+				Insert: { listing_id: string; plan_url: string; materials: Json };
+				Update: { listing_id?: string; plan_url?: string; materials?: Json };
+				Relationships: [
+					{
+						foreignKeyName: 'plan_materials_listing_id_fkey';
 						columns: ['listing_id'];
 						isOneToOne: false;
 						referencedRelation: 'listing';
@@ -2039,6 +2085,10 @@ export type Database = {
 				Args: { p_listing_id: string; p_plan_url: string };
 				Returns: boolean;
 			};
+			claim_plan_materials: {
+				Args: { p_listing_id: string; p_plan_url: string; p_photos_hash: string };
+				Returns: boolean;
+			};
 			/** Whether AI may be used (the admins' off switch); true unless switched off. */
 			ai_switched_on: {
 				Args: never;
@@ -2403,6 +2453,7 @@ export type ListingNote = Database['public']['Tables']['listing_note']['Row'];
 export type PushSubscriptionRow = Database['public']['Tables']['push_subscription']['Row'];
 export type Alert = Database['public']['Tables']['alert']['Row'];
 export type PlanReadingRow = Database['public']['Tables']['plan_reading']['Row'];
+export type PlanMaterialsReadingRow = Database['public']['Tables']['plan_materials_reading']['Row'];
 export type MessageTemplateRow = Database['public']['Tables']['message_template']['Row'];
 export type SearchAreaRow = Database['public']['Tables']['search_area']['Row'];
 export type PlaceRow = Database['public']['Tables']['place']['Row'];

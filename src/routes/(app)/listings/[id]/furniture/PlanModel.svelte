@@ -3,9 +3,14 @@
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion, Tween } from 'svelte/motion';
 	import {
+		Color,
 		DirectionalLight,
 		Group,
+		AmbientLight,
 		HemisphereLight,
+		LineBasicMaterial,
+		MeshBasicMaterial,
+		type Material,
 		type MeshLambertMaterial,
 		PerspectiveCamera,
 		Raycaster,
@@ -14,8 +19,9 @@
 		Vector3,
 		WebGLRenderer
 	} from 'three';
-	import type { Furniture, Place, Point, Room } from '#lib/furniture.ts';
+	import type { Furniture, Place, Room } from '#lib/furniture.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { FloorKind, Kitchen, Look, Unit, WallKind } from '#lib/plan-materials.ts';
 	import {
 		clearOf,
 		distanceTo,
@@ -23,16 +29,20 @@
 		firstHeading,
 		fovInside,
 		hides,
-		homeModel,
 		inRoom,
+		kitchenUnits,
 		leavesOf,
 		PITCH,
 		spotsBeside,
 		spotsIn,
 		standsAt,
+		type HomeModel,
+		wallFaces,
 		type HomeView
 	} from '#lib/plan-model.ts';
+	import { isBetween, isGlass } from '#lib/plan-sun.ts';
 	import { box, paint, pieceGroup, UNIT } from '#lib/plan-scene.ts';
+	import { Surfaces, wallSide } from '#lib/plan-surfaces.ts';
 
 	/**
 	 * The home in 3D with the household's furniture (spec 7.21), from above or from inside a
@@ -41,11 +51,15 @@
 	 */
 	let {
 		rooms,
-		doors,
-		wardrobes,
+		home,
 		drawingCm,
 		ratio,
 		pieces,
+		sunlight,
+		looks,
+		kitchen,
+		busy = false,
+		current = null,
 		selected = $bindable(),
 		view = $bindable(),
 		unsupported = $bindable(),
@@ -53,12 +67,19 @@
 		ondrawing
 	}: {
 		rooms: Room[];
-		doors: Point[];
-		/** Built-in ones, as AI read them. */
-		wardrobes: Room[];
+		home: HomeModel | null;
 		drawingCm: number;
 		ratio: number;
 		pieces: { piece: Furniture; place: Place }[];
+		/** The way towards the sun, how high it is and where north is (degrees); `plain` shows only north. */
+		sunlight: { x: number; z: number; elevation: number; north: number; plain: boolean } | null;
+		/** What each room's floor and walls are made of, in the rooms' order; null where that is not known. */
+		looks: Look[];
+		kitchen: Kitchen | null;
+		/** The colours are on their way, so what is shown is not how the home looks. */
+		busy?: boolean;
+		/** The room whose floor and walls are being corrected. */
+		current?: number | null;
 		selected: string | null;
 		/** Where the member looks from; the page keeps it while the drawing is shown. */
 		view: HomeView;
@@ -77,11 +98,20 @@
 	const CLOSET = { cut: 1.05, inside: 2.3 };
 	const RAIL_M = 1;
 	const DOOR_M = 2;
+	/** The usual heights of a window's lower and upper edge. */
+	const SILL_M = 0.9;
+	const HEAD_M = 2.1;
+	/** The floors above, which shade the balcony; no one knows how many. */
+	const ABOVE_M = 6;
+	/** The compass; the same size however large the text is. */
+	const NORTH_PX = 44;
 	const FOV_ABOVE = 40;
 	const ZOOM = { min: 0.4, max: 1.4, step: 1.25 };
 	const TURN = Math.PI / 6;
 
 	const LEVEL_M = 1.5;
+	/** A worktop's usual height and thickness. */
+	const TOP_M = { up: 0.86, high: 0.04 };
 
 	let width = $state(0);
 	let height = $state(0);
@@ -89,11 +119,17 @@
 	/** A phone may take the picture back while the app is away; it is then drawn again. */
 	let lost = $state(false);
 
-	const home = $derived(homeModel(rooms, doors, drawingCm, ratio, wardrobes));
 	const inside = $derived(view.where === null ? null : (home?.floors[view.where] ?? null));
 	let waysHigh = $state(0);
-	/** The buttons on the picture take this much of its foot, where there is no room beside them. */
-	const foot = $derived(height && width / height < 1.5 ? waysHigh + 12 : 0);
+	let waysWide = $state(0);
+	/** A low picture has the buttons beside the home, and any other one has them at its foot. */
+	const isLow = $derived(height > 0 && width / height >= 1.5);
+	/** The compass has no room beside buttons at the foot, and stands above them. */
+	const isTight = $derived(width < 260 && !isLow);
+	const foot = $derived(height && !isLow ? waysHigh + 12 : 0);
+	const side = $derived(isLow ? waysWide + 12 : 0);
+	/** Names keep clear of the compass too. */
+	const namesFoot = $derived(foot + (sunlight && isTight ? NORTH_PX + 8 : 0));
 
 	/** What an enlarged home is seen around. It glides there, but follows two fingers at once. */
 	const middle = $derived(
@@ -135,25 +171,58 @@
 	const camera = new PerspectiveCamera(FOV_ABOVE, 1, 0.05, 200);
 	const building = new Group();
 	const furniture = new Group();
-	const sun = new DirectionalLight(0xffffff, 2);
-	scene.add(building, furniture, sun, sun.target, new HemisphereLight(0xffffff, 0xb8aa98, 2.3));
+	// Together they add up to π straight from above, so that a floor gets the colour it was given.
+	const PLAIN = { sun: 1, sky: 0.8, all: 1.41 };
+	const sun = new DirectionalLight(0xffffff, PLAIN.sun);
+	const sky = new HemisphereLight(0xffffff, 0xe4ddd2, PLAIN.sky);
+	const all = new AmbientLight(0xffffff, PLAIN.all);
+	/** The whole home as the sun meets it: the walls seen from above are cut, and it has no roof. */
+	const shade = new Group();
+	scene.add(building, shade, furniture, sun, sun.target, sky, all);
 	let renderer: WebGLRenderer | undefined;
 	/** The shadows are drawn again only when something that throws one has changed. */
 	const reshade = () => {
 		if (renderer) renderer.shadowMap.needsUpdate = true;
 	};
 
+	/** Drawn behind the rooms' floors, which it lies under the edges of. */
+	const UNDER = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
 	let paints: Record<
-		'floor' | 'sill' | 'outside' | 'wall' | 'top' | 'closet' | 'piece' | 'chosen',
+		| 'floor'
+		| 'unknown'
+		| 'sill'
+		| 'outside'
+		| 'wall'
+		| 'top'
+		| 'closet'
+		| 'piece'
+		| 'chosen'
+		| 'glass',
 		MeshLambertMaterial
 	>;
+	/** Throws a shadow and is not seen. */
+	const unseen = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+
+	let edge: LineBasicMaterial;
+
+	let surfaces: Surfaces;
+	/** What everything is made of, apart from its colour. The home is built again only for this. */
+	const kinds = $derived(
+		JSON.stringify(looks.map(({ floor, wall }) => [floor?.kind ?? null, wall?.kind ?? null]))
+	);
+	const made = $derived(JSON.parse(kinds) as [FloorKind | null, WallKind | null][]);
+	const unitsKey = $derived(JSON.stringify(kitchen?.units ?? []));
+	const units = $derived(JSON.parse(unitsKey) as Unit[]);
+	/** Beside rooms that look like the photos, one that nobody has seen must not seem to. */
+	const isSomeKnown = $derived(made.some(([floor, wall]) => floor || wall));
+	const isUnknown = (room: number) => isSomeKnown && !made[room]?.[0] && !made[room]?.[1];
 
 	type Ground = { x1: number; z1: number; x2: number; z2: number };
 	const standing = (
 		{ x1, x2, z1, z2 }: Ground,
 		up: number,
 		high: number,
-		material: MeshLambertMaterial | MeshLambertMaterial[]
+		material: Material | Material[]
 	) =>
 		box(
 			{ x: (x1 + x2) / 2, up, z: (z1 + z2) / 2 },
@@ -168,19 +237,117 @@
 		return mesh;
 	}
 
+	/** A dark frame, or an opening towards a wall of the same shade is not seen. */
+	function frame(hole: Ground & { across: 'x' | 'z' }, from: number, to: number) {
+		const wide = 0.05;
+		const out = 0.012;
+		const edge = {
+			x1: hole.x1 - out,
+			x2: hole.x2 + out,
+			z1: hole.z1 - out,
+			z2: hole.z2 + out
+		};
+		const posts =
+			hole.across === 'x'
+				? [
+						{ ...edge, z2: hole.z1 + wide },
+						{ ...edge, z1: hole.z2 - wide }
+					]
+				: [
+						{ ...edge, x2: hole.x1 + wide },
+						{ ...edge, x1: hole.x2 - wide }
+					];
+		for (const post of posts) building.add(standing(post, from, to - from, paints.top));
+		building.add(standing(edge, to - wide, wide * 1.4, paints.top));
+		if (from > 0) building.add(standing(edge, from - wide * 0.4, wide, paints.top));
+	}
+
+	function pane(area: Ground, from: number, to: number) {
+		const mesh = standing(area, from, to - from, paints.glass);
+		mesh.castShadow = mesh.receiveShadow = false;
+		building.add(mesh);
+	}
+
+	/** Every rectangle of floor, with the room it belongs to. */
+	const areas = $derived(
+		home ? [...home.floors.map((floor, room) => ({ ...floor, room })), ...home.extras] : []
+	);
+
+	/** A door's floor goes on from a room beside it, or is plain where neither is known. */
+	function sillOf(door: Ground): MeshLambertMaterial {
+		const near = 0.05;
+		const beside = areas.find(
+			(area) =>
+				made[area.room]?.[0] &&
+				!home?.floors[area.room].outside &&
+				area.x1 < door.x2 + near &&
+				area.x2 > door.x1 - near &&
+				area.z1 < door.z2 + near &&
+				area.z2 > door.z1 - near
+		);
+		const kind = beside && made[beside.room][0];
+		if (!kind) return isSomeKnown ? paints.unknown : paints.sill;
+		const [wide, deep] = [door.x2 - door.x1, door.z2 - door.z1];
+		return Object.assign(surfaces.floor(kind, `floor ${beside.room}`, wide, deep), UNDER);
+	}
+
+	/** Over the building, each room's own colour on its side of the walls. */
+	function paintWalls() {
+		if (!home) return;
+		for (const face of wallFaces(home)) {
+			const kind = made[face.room]?.[1];
+			const isAbove = face.part === 'door' || face.part === 'head';
+			if (!kind || home.floors[face.room].outside || (isAbove && !inside)) continue;
+			const up = face.part === 'door' ? DOOR_M : face.part === 'head' ? HEAD_M : 0;
+			const high = (face.part === 'sill' ? SILL_M : inside ? WALL_M : CUT_M) - up;
+			const material = surfaces.wall(kind, `wall ${face.room}`, face.to - face.from, high);
+			building.add(wallSide(face, up, high, material));
+		}
+	}
+
+	function fitKitchen() {
+		if (!home || units.length === 0) return;
+		const top = surfaces.plain('top');
+		for (const unit of kitchenUnits(units, home, drawingCm, ratio)) {
+			const [wide, deep] = [unit.x2 - unit.x1, unit.z2 - unit.z1];
+			const [front, side] = [wide, deep].map((long) => surfaces.fronts('fronts', long, TOP_M.up));
+			building.add(standing(unit, 0, TOP_M.up, [side, side, top, top, front, front]));
+			building.add(standing(unit, TOP_M.up, TOP_M.high, top));
+		}
+	}
+
+	function tint() {
+		const colours: Record<string, string | undefined> = {
+			fronts: kitchen?.fronts,
+			top: kitchen?.top
+		};
+		for (const [i, { floor, wall }] of looks.entries()) {
+			colours[`floor ${i}`] = floor?.colour;
+			colours[`wall ${i}`] = wall?.colour;
+		}
+		surfaces.tint(colours);
+	}
+
 	function build() {
 		building.clear();
+		surfaces.clear();
 		reshade();
 		if (!home) return;
-		const { floor, sill, outside, wall, top } = paints;
+		const { floor, outside, wall, top } = paints;
 		// The cut through a wall is dark, as walls are on the drawing.
 		const cut = [wall, wall, inside ? wall : top, wall, wall, wall];
-		for (const area of home.floors) {
-			building.add(ground(area, area.outside ? outside : floor));
+		for (const { room, ...area } of areas) {
+			const kind = made[room]?.[0];
+			const [wide, deep] = [area.x2 - area.x1, area.z2 - area.z1];
+			const seen = kind
+				? surfaces.floor(kind, `floor ${room}`, wide, deep)
+				: isSomeKnown
+					? paints.unknown
+					: floor;
+			building.add(ground(area, home.floors[room].outside ? outside : seen));
 		}
-		for (const { room, ...area } of home.extras) {
-			building.add(ground(area, home.floors[room].outside ? outside : floor));
-		}
+		paintWalls();
+		fitKitchen();
 		for (const { rail, ...area } of home.walls) {
 			const high = rail ? RAIL_M : inside ? WALL_M : CUT_M;
 			building.add(standing(area, -0.1, high + 0.1, cut));
@@ -201,35 +368,72 @@
 				z1: door.z1 - along.z,
 				z2: door.z2 + along.z
 			};
-			building.add(ground(area, sill));
+			building.add(ground(area, sillOf(door)));
 			if (!inside) continue;
 			building.add(standing(door, DOOR_M, WALL_M - DOOR_M, cut));
-			// A dark frame, or an opening towards a wall of the same shade is not seen.
-			const wide = 0.05;
-			const out = 0.012;
-			const frame = {
-				x1: door.x1 - out,
-				x2: door.x2 + out,
-				z1: door.z1 - out,
-				z2: door.z2 + out
-			};
-			const posts =
-				door.across === 'x'
-					? [
-							{ ...frame, z2: door.z1 + wide },
-							{ ...frame, z1: door.z2 - wide }
-						]
-					: [
-							{ ...frame, x2: door.x1 + wide },
-							{ ...frame, x1: door.x2 - wide }
-						];
-			for (const post of posts) building.add(standing(post, 0, DOOR_M, top));
-			building.add(standing(frame, DOOR_M - wide, wide * 1.4, top));
+			frame(door, 0, DOOR_M);
 		}
+		for (const hole of home.windows) {
+			building.add(standing(hole, -0.1, SILL_M + 0.1, wall));
+			if (!inside) {
+				pane(hole, SILL_M, CUT_M);
+				continue;
+			}
+			building.add(standing(hole, HEAD_M, WALL_M - HEAD_M, wall));
+			pane(hole, SILL_M, HEAD_M);
+			frame(hole, SILL_M, HEAD_M);
+		}
+	}
+
+	/** What stands in the sun's way, whole, and the light itself. */
+	function shine() {
+		shade.clear();
+		reshade();
+		if (!home) return;
 		const { x1, x2, z1, z2 } = home.bounds;
 		const [x, z, reach] = [(x1 + x2) / 2, (z1 + z2) / 2, Math.hypot(x2 - x1, z2 - z1) / 2 + 1];
 		sun.target.position.set(x, 0, z);
 		sun.position.set(x - reach * 0.6, reach * 2, z + reach * 0.5);
+		sun.color.set(0xffffff);
+		sun.intensity = PLAIN.sun;
+		sky.intensity = PLAIN.sky;
+		all.intensity = PLAIN.all;
+		if (sunlight && !sunlight.plain) {
+			const up = Math.sin((sunlight.elevation * Math.PI) / 180);
+			const flat = Math.cos((sunlight.elevation * Math.PI) / 180);
+			const far = reach * 2;
+			sun.position.set(x + sunlight.x * flat * far, up * far, z + sunlight.z * flat * far);
+			// Low sun is warm, and is made stronger, or a floor that it only grazes shows nothing.
+			sun.color.set(0xffb45e).lerp(new Color(0xfff3d6), Math.min(1, sunlight.elevation / 25));
+			sun.intensity = Math.min(9, 3 / up);
+			sky.intensity = 1.8;
+			all.intensity = 0;
+			// A little larger, or the light leaks through where two boxes meet.
+			const more = 0.02;
+			const stands = ({ x1, x2, z1, z2 }: Ground, from: number, to: number) => {
+				const area = { x1: x1 - more, x2: x2 + more, z1: z1 - more, z2: z2 + more };
+				shade.add(standing(area, from, to - from, unseen));
+			};
+			for (const { rail, ...area } of home.walls) if (!rail) stands(area, 0, WALL_M);
+			for (const hole of home.windows) {
+				stands(hole, 0, SILL_M);
+				stands(hole, HEAD_M, WALL_M);
+			}
+			// The front door is shut; those between rooms are open, and a balcony's is of glass.
+			for (const door of home.doors)
+				stands(door, isGlass(home, door) || isBetween(home, door) ? DOOR_M : 0, WALL_M);
+			for (const { x1, x2, z1, z2 } of [
+				...home.floors.filter(({ outside }) => !outside),
+				...home.extras.filter(({ room }) => !home.floors[room].outside)
+			]) {
+				const wall = 0.15;
+				stands(
+					{ x1: x1 - wall, x2: x2 + wall, z1: z1 - wall, z2: z2 + wall },
+					WALL_M,
+					WALL_M + ABOVE_M
+				);
+			}
+		}
 		sun.castShadow = true;
 		sun.shadow.mapSize.set(2048, 2048);
 		sun.shadow.normalBias = 0.03;
@@ -248,7 +452,7 @@
 		furniture.clear();
 		reshade();
 		for (const { piece, place } of pieces) {
-			const group = pieceGroup(piece, selected === piece.id ? paints.chosen : paints.piece);
+			const group = pieceGroup(piece, selected === piece.id ? paints.chosen : paints.piece, edge);
 			const { x, z } = standsAt(place, drawingCm, ratio);
 			group.position.set(x, 0, z);
 			group.rotation.y = (-place.turn * Math.PI) / 180;
@@ -272,11 +476,12 @@
 		} else {
 			const { x, z } = target.current;
 			const free = (height - foot) / height;
-			const far = distanceTo(home.bounds, heading, CUT_M, FOV_ABOVE, camera.aspect, free) * zoom;
+			const aspect = (width - side) / height;
+			const far = distanceTo(home.bounds, heading, CUT_M, FOV_ABOVE, aspect, free) * zoom;
 			const flat = Math.cos(PITCH) * far;
 			camera.position.set(x - dx * flat, Math.sin(PITCH) * far, z - dz * flat);
 			camera.lookAt(x, 0, z);
-			camera.setViewOffset(width, height, 0, foot / 2, width, height);
+			camera.setViewOffset(width, height, side / 2, foot / 2, width, height);
 			perPx = (2 * far * Math.tan((FOV_ABOVE * Math.PI) / 360)) / height;
 		}
 		camera.updateProjectionMatrix();
@@ -376,12 +581,16 @@
 				if (!at) return null;
 				const patch = patchAt(at, tag);
 				const isShown =
-					patch.x1 >= 0 && patch.x2 <= width && patch.y1 >= 0 && patch.y2 <= height - foot;
+					patch.x1 >= 0 &&
+					patch.x2 <= width - side &&
+					patch.y1 >= 0 &&
+					patch.y2 <= height - namesFoot;
 				return isShown && !taken.some((other) => meets(patch, other)) && fits(patch)
 					? { at, patch }
 					: null;
 			};
-			const { walls, wardrobes: closets } = home;
+			const { wardrobes: closets } = home;
+			const walls = [...home.walls, ...home.windows.map((hole) => ({ ...hole, rail: false }))];
 			const isSeen = (at: { x: number; z: number }) =>
 				!walls.some((wall) => hides(wall, wall.rail ? RAIL_M : CUT_M, camera.position, at)) &&
 				!closets.some((closet) => hides(closet, CLOSET.cut, camera.position, at));
@@ -417,6 +626,13 @@
 		return placed;
 	}
 
+	/** The buttons that turn and zoom, in the picture's lower right corner. */
+	const buttons: Patch = $derived({
+		x1: width - waysWide - 8,
+		x2: width,
+		y1: height - waysHigh - 8,
+		y2: height
+	});
 	/** Names inside a room: in each opening, at the height of the eyes. */
 	function placeWays(taken: Patch[]): Record<string, Mark> {
 		const placed: Record<string, Mark> = {};
@@ -431,7 +647,10 @@
 			if (isHidden) continue;
 			const seen = markAt(door.x, LEVEL_M, door.z);
 			if (!seen) continue;
-			const at = keptIn(seen, tag.offsetWidth + 4, tag.offsetHeight + 4);
+			let at = keptIn(seen, tag.offsetWidth + 4, tag.offsetHeight + 4);
+			// Above the buttons on the picture, never on them.
+			if (meets(patchAt(at, tag), buttons))
+				at = { ...at, top: ((buttons.y1 - tag.offsetHeight / 2 - 2) / height) * 100 };
 			const patch = patchAt(at, tag);
 			if (taken.some((other) => meets(patch, other))) continue;
 			placed[way.key] = at;
@@ -451,6 +670,11 @@
 		const taken: Patch[] = rough
 			? [{ x1: rough.offsetLeft, x2: width, y1: 0, y2: rough.offsetTop + rough.offsetHeight }]
 			: [];
+		// The compass is in the lower left corner, or right above that where it is tight.
+		if (sunlight && !isTight) {
+			const reach = NORTH_PX + 12;
+			taken.push({ x1: 0, x2: reach, y1: height - reach, y2: height });
+		}
 		for (const { piece, place } of pieces) {
 			if (!isHere({ place })) continue;
 			const { x, z } = standsAt(place, drawingCm, ratio);
@@ -487,21 +711,26 @@
 		});
 		paints = {
 			floor: paint('--color-model-floor'),
-			sill: Object.assign(paint('--color-model-floor'), {
-				polygonOffset: true,
-				polygonOffsetFactor: 1,
-				polygonOffsetUnits: 1
-			}),
+			unknown: paint('--color-model-unknown'),
+			sill: Object.assign(paint('--color-model-floor'), UNDER),
 			outside: paint('--color-model-outside'),
-			wall: paint('--color-model-wall'),
+			// Behind what is on it, or its ends show as dotted lines where two parts of a wall meet.
+			wall: Object.assign(paint('--color-model-wall'), UNDER),
 			top: paint('--color-model-cut'),
 			closet: paint('--color-model-closet'),
-			piece: paint('--color-model-piece'),
-			chosen: paint('--color-light')
+			// Drawn behind their own edges.
+			piece: Object.assign(paint('--color-model-piece'), UNDER),
+			chosen: Object.assign(paint('--color-light'), UNDER),
+			glass: Object.assign(paint('--color-model-glass'), { transparent: true, opacity: 0.5 })
 		};
+		edge = new LineBasicMaterial({ color: paints.top.color });
+		surfaces = new Surfaces(renderer.capabilities.getMaxAnisotropy());
 		ready = true;
 		return () => {
 			for (const material of Object.values(paints)) material.dispose();
+			unseen.dispose();
+			surfaces.dispose();
+			edge.dispose();
 			UNIT.dispose();
 			sun.dispose();
 			renderer?.dispose();
@@ -512,6 +741,14 @@
 	// Drawn only when something has changed, never on its own.
 	$effect(() => {
 		if (ready) build();
+	});
+	// After it, also when only a colour has changed.
+	$effect(() => {
+		void [home, inside, made, units];
+		if (ready) tint();
+	});
+	$effect(() => {
+		if (ready) shine();
 	});
 	$effect(() => {
 		if (ready) furnish();
@@ -524,10 +761,27 @@
 	$effect(() => {
 		if (!ready || lost || !width || !height) return;
 		// Read here, as they are drawn in the next frame.
-		void [home, inside, pieces, selected, view.heading, view.zoom, target.current, names, foot];
+		void [
+			home,
+			inside,
+			sunlight,
+			looks,
+			kitchen,
+			pieces,
+			selected,
+			view.heading,
+			view.zoom,
+			target.current,
+			names,
+			namesFoot,
+			foot,
+			side,
+			busy
+		];
 		const frame = requestAnimationFrame(() => {
 			aim();
 			renderer?.render(scene, camera);
+			surfaces.letGo();
 			mark();
 		});
 		return () => cancelAnimationFrame(frame);
@@ -757,6 +1011,9 @@
 					type="button"
 					class="room"
 					class:away={!at || lost}
+					class:unknown={isUnknown(to)}
+					class:current={current === to}
+					aria-current={current === to || undefined}
 					data-name={key}
 					style:left="{at?.left ?? 50}%"
 					style:top="{at?.top ?? 50}%"
@@ -767,13 +1024,37 @@
 			{/each}
 			<p class="lost" class:shown={lost} role="status">{lost ? m.fit_3d_lost() : ''}</p>
 		</div>
-		<p class="rough" bind:this={rough}>{m.fit_3d_rough()}</p>
+		<p class="rough" bind:this={rough}>{busy ? m.fit_look_coming() : m.fit_3d_rough()}</p>
+		{#if sunlight}
+			<svg
+				class="north"
+				width={NORTH_PX}
+				height={NORTH_PX}
+				style:bottom={isTight ? `calc(0.5rem + ${waysHigh + 8}px)` : null}
+				viewBox="-20 -20 40 40"
+				role="img"
+				aria-label={m.sun_north_compass()}
+			>
+				<circle r="18" />
+				<g style:transform="rotate({sunlight.north - (view.heading * 180) / Math.PI}deg)">
+					<path d="M0 -15L5 1H-5Z" />
+					<text y="12">N</text>
+				</g>
+			</svg>
+		{/if}
 		{#if view.where !== null}
 			<button type="button" class="secondary up" bind:this={upButton} onclick={() => step(null)}>
 				{m.fit_3d_above()}
 			</button>
 		{/if}
-		<div class="ways" role="group" aria-label={m.fit_3d_view()} bind:clientHeight={waysHigh}>
+		<div
+			class="ways"
+			class:low={isLow}
+			role="group"
+			aria-label={m.fit_3d_view()}
+			bind:clientHeight={waysHigh}
+			bind:clientWidth={waysWide}
+		>
 			{#each [{ way: -1, label: m.fit_3d_left() }, { way: 1, label: m.fit_3d_right() }] as const as { way, label } (way)}
 				<button type="button" class="secondary way" aria-label={label} onclick={() => turnTo(way)}>
 					<svg viewBox="0 0 24 24" aria-hidden="true" class:mirrored={way > 0}>
@@ -883,6 +1164,16 @@
 		text-transform: none;
 	}
 
+	/* Nothing is known of how it looks. */
+	.room.unknown span {
+		border-style: dashed;
+	}
+
+	.room.current span {
+		background: var(--color-drawing-room);
+		color: var(--color-drawing);
+	}
+
 	@media (hover: hover) {
 		.room:hover span {
 			background: var(--color-drawing-room);
@@ -938,6 +1229,30 @@
 		outline-offset: 2px;
 	}
 
+	.north {
+		position: absolute;
+		z-index: 1;
+		bottom: 0.5rem;
+		left: 0.5rem;
+		pointer-events: none;
+	}
+
+	.north circle {
+		fill: color-mix(in srgb, var(--color-drawing) 85%, transparent);
+		stroke: var(--color-shell);
+	}
+
+	.north path {
+		fill: var(--color-drawing-line);
+	}
+
+	.north text {
+		fill: var(--color-shell);
+		font-size: 11px;
+		font-weight: 700;
+		text-anchor: middle;
+	}
+
 	.ways,
 	.up,
 	.rough {
@@ -945,7 +1260,9 @@
 		z-index: 1;
 	}
 
+	/* A thumb's size around a name may reach in under the buttons, which are what is seen there. */
 	.ways {
+		z-index: 250;
 		right: 0.5rem;
 		bottom: 0.5rem;
 		left: 0.5rem;
@@ -953,6 +1270,12 @@
 		justify-content: end;
 		gap: min(0.5rem, 2vw);
 		pointer-events: none;
+	}
+
+	.ways.low {
+		left: auto;
+		display: grid;
+		grid-template-columns: repeat(2, min(2.75rem, 60px));
 	}
 
 	/* On the picture, which is white in every scheme. */
@@ -976,7 +1299,8 @@
 		padding: 1px 6px;
 		background: color-mix(in srgb, var(--color-drawing) 85%, transparent);
 		color: var(--color-drawing-room-text);
-		font-size: 0.875rem;
+		/* The home is what is to be seen, also with large text. */
+		font-size: min(0.875rem, 21px);
 		pointer-events: none;
 	}
 

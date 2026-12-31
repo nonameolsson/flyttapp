@@ -141,11 +141,13 @@
 	--color-drawing-room-text: #123f78;
 	/* The home in 3D, on the same white. */
 	--color-model-floor: #dcc49a;
+	--color-model-unknown: #dcdbd8;
 	--color-model-outside: #b9c4ab;
 	--color-model-wall: #f1ebdf;
 	--color-model-cut: #4a3a31;
 	--color-model-closet: #cdbfa9;
 	--color-model-piece: #8a5f47;
+	--color-model-glass: #9cc4dd;
 	--font-body: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
 	--font-label: 'Barlow Condensed', 'Barlow Condensed Stand-in', 'Arial Narrow', sans-serif;
 	--font-carbon: 'Courier Prime', 'Courier New', monospace;
