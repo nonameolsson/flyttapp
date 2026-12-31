@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-31 — Added — Går möbeln in genom dörren?
+
+Se om soffan ser ut att gå att bära in, från ytterdörren till rummet där den ska stå.
+
+Välj en möbel på ritningen och tryck på "Går den in?". Vägen ritas ut, med dörrarna och det trängsta stället. Appen provar att tippa möbeln på sidan och ställa den på högkant. Skriv in hur breda dörrarna är när ni har mätt dem, och möbelns höjd, så blir svaret säkrare. Trapphus, hiss och port finns inte på ritningen, så dem behöver ni mäta själva.
+
+Spec: 7.21. Page: /.
+
 ## 2026-12-31 — Improved — 3D-vyn liknar det riktiga hemmet
 
 När ni öppnar ett hem i 3D får golv, väggar och kök nu material och färger efter annonsens foton.

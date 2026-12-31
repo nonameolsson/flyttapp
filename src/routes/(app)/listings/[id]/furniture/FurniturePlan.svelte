@@ -39,6 +39,8 @@
 	import { RoomPhotos } from './room-photos.svelte.ts';
 	import RoomPhotoTools from './RoomPhotoTools.svelte';
 	import SunTools from './SunTools.svelte';
+	import { WayIn } from './way-in.svelte.ts';
+	import WayTools from './WayTools.svelte';
 	import type { PageProps } from './$types';
 
 	/** One floor plan with its scale and furniture; a new instance per plan. */
@@ -196,7 +198,6 @@
 	});
 
 	const rooms = $derived(data.rooms ?? reading?.rooms ?? []);
-	const doors = $derived(reading?.doors ?? []);
 	const wardrobes = $derived(reading?.wardrobes ?? []);
 	const windows = $derived(reading?.windows ?? null);
 	/** What the floors, walls and kitchen are made of in 3D. */
@@ -365,9 +366,19 @@
 		ratio: () => ratio,
 		pieces: () => pieces
 	});
-	const homeSun = new HomeSun({
+	/** Whether the chosen piece can be carried in, and the doors as the household measured them. */
+	const wayIn = new WayIn({
+		doors: () => reading?.doors ?? [],
+		saved: () => data.doors,
+		home: () => homeSun.home,
 		rooms: () => rooms,
-		doors: () => doors,
+		drawingCm: () => drawingCm,
+		ratio: () => ratio,
+		chosen: () => chosen
+	});
+	const homeSun: HomeSun = new HomeSun({
+		rooms: () => rooms,
+		doors: () => wayIn.doors,
 		wardrobes: () => wardrobes,
 		windows: () => windows,
 		drawingCm: () => drawingCm,
@@ -496,12 +507,26 @@
 		takenHeld = false;
 	}
 
+	const showsWay = $derived(wayIn.on && has3d && !in3d && !inPhoto && chosen !== null);
+
 	let editing = $state<string | null>(null);
+	/** Opens a piece's form with the keyboard's place in one of its fields. */
+	function openEdit(id: string, field: string) {
+		editing = id;
+		void tick().then(() => {
+			const input = document.querySelector<HTMLElement>(`#edit-${id} [name="${field}"]`);
+			input?.focus();
+			input?.scrollIntoView({ block: 'center' });
+		});
+	}
 	const formId = $derived(form && 'id' in form ? form.id : null);
 	const problemsOf = (id: string) => ({
 		values: formId === id && form && 'values' in form ? form.values : null,
 		errors: (formId === id && form && 'errors' in form && form.errors) || {}
 	});
+
+	const pieceSize = ({ width_cm, depth_cm, height_cm }: (typeof data.furniture)[number]) =>
+		`${[width_cm, depth_cm, ...(height_cm ? [height_cm] : [])].join(' × ')} cm`;
 
 	/** A new piece goes straight onto the plan: that is why it was added. */
 	const add: SubmitFunction = (input) => {
@@ -671,7 +696,20 @@
 				>
 					{m.fit_take_away()}
 				</button>
+				{#if has3d && !in3d && !inPhoto}
+					<button
+						type="button"
+						class="secondary shows"
+						aria-pressed={wayIn.on}
+						onclick={() => (wayIn.on = !wayIn.on)}
+					>
+						{m.way_show()}
+					</button>
+				{/if}
 			</div>
+			{#if showsWay}
+				<WayTools {wayIn} {rooms} {plan} onheight={() => openEdit(piece.id, 'height')} />
+			{/if}
 		{:else if !inPhoto && (!in3d || (!unsupported && !homeSun.on))}
 			<p class="muted" tabindex="-1" {@attach lands('pieces')}>
 				{pieces.length === 0
@@ -889,7 +927,7 @@
 			<p class="muted small">
 				{m.fit_3d_note()}
 				{windows?.length ? m.fit_3d_windows() : m.fit_3d_no_windows()}
-				{doors.length > 0 ? m.fit_3d_doors() : m.fit_3d_no_doors()}
+				{wayIn.doors.length > 0 ? m.fit_3d_doors() : m.fit_3d_no_doors()}
 			</p>
 		{/if}
 		{#if in3d && !unsupported}
@@ -1030,7 +1068,7 @@
 						<div class="furniture">
 							<p>
 								<strong>{piece.name}</strong>
-								<span class="muted">{piece.width_cm} × {piece.depth_cm} cm</span>
+								<span class="muted">{pieceSize(piece)}</span>
 							</p>
 							<div class="buttons">
 								{#if !measuring && !missing}
@@ -1058,7 +1096,7 @@
 							</div>
 						</div>
 						{#if editing === piece.id}
-							<div class="edit">
+							<div class="edit" id="edit-{piece.id}">
 								<FurnitureForm
 									{piece}
 									{...problemsOf(piece.id)}
@@ -1142,6 +1180,7 @@
 		model={in3d ? solid : inPhoto ? photo : undefined}
 		still={inPhoto}
 		slim={painting}
+		way={showsWay ? wayIn.drawn : null}
 		{head}
 		{turns}
 		{tools}

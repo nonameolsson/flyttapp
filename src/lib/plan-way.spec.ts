@@ -232,7 +232,7 @@ describe('carry', () => {
 		expect(carry(way, piece(60, 60, 85)).level).toBe('ok');
 	});
 
-	it('answers fast enough for a large home', () => {
+	it('answers for a large home', () => {
 		const rooms = [
 			room('Hall', 4, 0.5, 5.2, 9.5),
 			room('Sovrum', 5.3, 0.5, 9.5, 5),
@@ -246,11 +246,8 @@ describe('carry', () => {
 			[3.95, 5]
 		];
 		const home = build(rooms, doors);
-		const from = performance.now();
 		const way = wayTo(home, 1, 0, new Map())!;
-		const made = performance.now();
 		const { level } = carry(way, piece(290, 95, 79));
-		console.log('way', made - from, 'carry', performance.now() - made, level);
 		expect(level).toBe('no');
 	});
 });

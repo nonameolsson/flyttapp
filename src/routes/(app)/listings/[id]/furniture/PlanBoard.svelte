@@ -19,6 +19,7 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import ClearedPlan from './ClearedPlan.svelte';
 	import { hasBack } from '#lib/plan-model.ts';
+	import type { WayOn } from './way-in.svelte.ts';
 
 	/**
 	 * The drawing with the measuring line, the furniture, or the rooms to correct
@@ -45,6 +46,7 @@
 		model,
 		still = false,
 		slim = false,
+		way = null,
 		head,
 		turns,
 		tools,
@@ -83,6 +85,11 @@
 		still?: boolean;
 		/** What is beside the picture is worked on, so on a phone it is lower and stays in view. */
 		slim?: boolean;
+		/**
+		 * How the chosen piece is carried in: numbered doors and one marked place. What moves
+		 * things is put aside meanwhile.
+		 */
+		way?: WayOn | null;
 		/** Above the drawing. */
 		head: Snippet;
 		/** What turns the chosen piece: right under the home in 3D, and after the arrows otherwise. */
@@ -693,7 +700,7 @@
 								{/if}
 							</div>
 						{/each}
-						{#if standing && chosenPiece}
+						{#if standing && chosenPiece && !way}
 							{@const { area, half, gaps } = standing}
 							{@const { x, y } = chosenPiece.place}
 							<svg class="gaps" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -760,6 +767,51 @@
 							{/if}
 						{/each}
 					{/if}
+					{#if ratio && way && !measuring && !correcting}
+						<!-- The page says the same in words. -->
+						<svg class="way" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+							{#each ['under', 'over'] as layer (layer)}
+								<polyline
+									class={layer}
+									points={way.points.map(({ x, y }) => `${x * 100},${y * 100}`).join(' ')}
+								/>
+							{/each}
+						</svg>
+						{#each way.doors as at, i (i)}
+							<span
+								class="stop"
+								class:marked={way.marks.some(({ door, stops }) => stops && door === i)}
+								style:left="{at.x * 100}%"
+								style:top="{at.y * 100}%"
+								aria-hidden="true"
+							>
+								{i + 1}
+							</span>
+						{/each}
+						{#each way.marks as { at, text, door, stops }, i (i)}
+							{#if door === null}
+								<span
+									class="stop bare"
+									class:marked={stops}
+									style:left="{at.x * 100}%"
+									style:top="{at.y * 100}%"
+									aria-hidden="true"
+								></span>
+							{/if}
+							<span
+								class="beside narrow"
+								class:marked={stops}
+								class:above={at.y > 0.85}
+								class:from-left={at.x < 0.25}
+								class:from-right={at.x > 0.75}
+								style:left="{at.x * 100}%"
+								style:top="{at.y * 100}%"
+								aria-hidden="true"
+							>
+								{text}
+							</span>
+						{/each}
+					{/if}
 					{#if aiming}
 						<!-- Only for a tap: with a keyboard the arrows do the same. -->
 						<button type="button" class="target" tabindex="-1" aria-hidden="true" onclick={putAt}
@@ -775,7 +827,7 @@
 		{/if}
 	</div>
 	<div class="tools">
-		{#if ratio && held && !settled && !model}
+		{#if ratio && held && !settled && !model && !way}
 			<div
 				class="move"
 				bind:this={moveBox}
@@ -825,8 +877,8 @@
 			</div>
 		{/if}
 		{#if model}{@render turns?.()}{/if}
-		{#if ratio && !settled && gapText}<p class="gap-text">{gapText}</p>{/if}
-		{#if ratio && !settled && !(model && still) && (measuring || correcting || pieces.length > 0)}
+		{#if ratio && !settled && gapText && !way}<p class="gap-text">{gapText}</p>{/if}
+		{#if ratio && !settled && !way && !(model && still) && (measuring || correcting || pieces.length > 0)}
 			<!-- Seen where there is a mouse, and so most likely a keyboard. -->
 			<p class="keys muted" id="fit-keys">
 				{measuring || correcting ? m.fit_line_keys() : model ? m.fit_3d_keys() : m.fit_piece_keys()}
@@ -1239,6 +1291,65 @@
 
 	.beside.above {
 		transform: translate(var(--across, -50%), calc(-100% - 4px));
+	}
+
+	.way polyline {
+		fill: none;
+		stroke: var(--color-drawing);
+		stroke-width: 7px;
+		stroke-linejoin: round;
+		stroke-linecap: round;
+		vector-effect: non-scaling-stroke;
+	}
+
+	.way .over {
+		stroke: var(--color-drawing-room);
+		stroke-width: 3px;
+		stroke-dasharray: 8 6;
+	}
+
+	.stop {
+		display: grid;
+		position: absolute;
+		z-index: 1;
+		place-items: center;
+		width: 1.35rem;
+		height: 1.35rem;
+		border: 2px solid var(--color-drawing);
+		border-radius: 50%;
+		background: var(--color-drawing-room);
+		color: var(--color-drawing);
+		font-size: 0.75rem;
+		font-weight: 700;
+		line-height: 1;
+		transform: translate(-50%, -50%);
+		pointer-events: none;
+	}
+
+	.stop.marked {
+		background: var(--color-drawing-line);
+	}
+
+	.stop.bare {
+		width: 1rem;
+		height: 1rem;
+	}
+
+	.beside.narrow {
+		border: 1px solid currentColor;
+		background: var(--color-drawing);
+		color: var(--color-drawing-room-text);
+		font-weight: 700;
+		transform: translate(var(--across, -50%), 0.8rem);
+	}
+
+	.beside.narrow.marked {
+		z-index: 2;
+		color: var(--color-drawing-line);
+	}
+
+	.beside.narrow.above {
+		transform: translate(var(--across, -50%), calc(-100% - 0.8rem));
 	}
 
 	/* A whole thumb's height of its own, not one that lies under the drawing. */
