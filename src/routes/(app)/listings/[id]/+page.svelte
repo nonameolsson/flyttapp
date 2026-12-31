@@ -477,11 +477,11 @@
 	let scoreOpen = $state(false);
 	let photoViewer: { open: (at: number) => void } | undefined = $state();
 	/** The strip stands in the home's row, and on a wide screen above the rows: the one that shows. */
-	const strips = new Set<HTMLElement>();
-	const gallery = () => [...strips].find((strip) => strip.offsetParent !== null);
+	let strips: HTMLElement[] = [];
+	const gallery = () => strips.find((strip) => strip.offsetParent !== null);
 	function inStrips(strip: HTMLElement) {
-		strips.add(strip);
-		return () => void strips.delete(strip);
+		strips.push(strip);
+		return () => void (strips = strips.filter((other) => other !== strip));
 	}
 
 	/** Saving from the photo viewer: failed when it was shown and then taken back. */
@@ -1891,6 +1891,8 @@
 	async function goOnFrom(shown: () => boolean) {
 		for (let n = 0; n < 20 && !(shown() && document.activeElement === document.body); n++)
 			await new Promise(requestAnimationFrame);
+		// The card of the new stage, not the one on its way out.
+		await tick();
 		if (document.activeElement !== document.body) return;
 		const next = nowCard?.querySelector('h2') ?? moving;
 		if (!next) return;
@@ -2979,8 +2981,9 @@
 					if (event.currentTarget.value === event.currentTarget.defaultValue) return;
 					fromCard = true;
 					cardFailed = null;
+					const first = !storedViewing;
 					statusSave.save();
-					if (!storedViewing) void goOnFrom(() => storedViewing !== '');
+					if (first) void goOnFrom(() => storedViewing !== '');
 				}}
 			/>
 		</label>
@@ -3569,7 +3572,7 @@
 						{#if limited}<p class="coupon-meta limited">{limited}</p>{/if}
 						<!-- First- or second-hand decides whether many read on at all. -->
 						<p class="coupon-meta kind">
-							{#each kind as part (part)}<span>{part}</span>{' '}{/each}
+							{#each kind as part (part)}<span>{`${part} `}</span>{/each}
 						</p>
 						{#if outside}
 							<p class="coupon-meta" class:warning={!outside.kept}>
@@ -5763,6 +5766,9 @@
 	}
 
 	.position-credit a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
 		color: inherit;
 	}
 

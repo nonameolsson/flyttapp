@@ -14,4 +14,11 @@ A red line is kept for what was found (a railway, a high rent, a warning sign).
 What is only unknown, such as how a home is let, stays in ordinary text: it is
 unknown for most homes, and red everywhere would soon be read past.
 
+After a design critique the same day (✅ all 33 findings asked for by the
+household) the card comes before the row of steps, since the steps pushed it
+off a small phone's screen. It asks, saves and reports failures itself, and
+the check before signing stays after a contract, as the deposit is often paid
+then. A home that is warned says "pay nothing" above the button that writes to
+the landlord, which is no longer the filled one.
+
 The tabs are unchanged until the household has tried this page.

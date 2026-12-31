@@ -680,7 +680,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   keywords), the manual entry form, status and notes helpers (time zones,
   .ics) and display labels.
   The listing page is built by stage (spec 7.2): the tag, the "Now" card with the one next step
-  (`now()` on the page), and at most six rows, ordered by `pageRows()` (`page-rows.ts`). A row is a
+  (`now()` on the page; an answer there goes through `answerWith()`, which asks, saves and says a failure on the card), and at most six rows, ordered by `pageRows()` (`page-rows.ts`). A row is a
   `Fold.svelte` with `row`, an answer and, when something needs a look, an `alert` in red; its subjects
   are folds inside it. Add a feature as a subject in a row, never as a seventh row or an open block.
   `Questions.svelte` lists what to ask the landlord; its button puts them in the
