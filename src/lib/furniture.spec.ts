@@ -9,6 +9,8 @@ import {
 	newRoom,
 	onDrawing,
 	parseCount,
+	parseDoorPlace,
+	parseDoorWidth,
 	parseFurnitureForm,
 	parsePlaceChange,
 	parseRooms,
@@ -38,10 +40,21 @@ describe('lengthInCm', () => {
 });
 
 describe('parseFurnitureForm', () => {
-	it('takes a name and two measurements', () => {
+	it('takes a name and two measurements, and needs no height', () => {
 		expect(parseFurnitureForm(form({ name: ' Soffa ', width: '220', depth: '0,95 m' }))).toEqual({
 			ok: true,
-			value: { name: 'Soffa', width_cm: 220, depth_cm: 95 }
+			value: { name: 'Soffa', width_cm: 220, depth_cm: 95, height_cm: null, in_parts: false }
+		});
+	});
+
+	it('takes a height and that a piece comes in parts', () => {
+		const typed = { name: 'Säng', width: '180', depth: '200', height: '1,1 m', in_parts: 'on' };
+		expect(parseFurnitureForm(form(typed))).toMatchObject({
+			value: { height_cm: 110, in_parts: true }
+		});
+		expect(parseFurnitureForm(form({ ...typed, height: 'hög' }))).toEqual({
+			ok: false,
+			errors: { height: true }
 		});
 	});
 
@@ -50,6 +63,22 @@ describe('parseFurnitureForm', () => {
 			ok: false,
 			errors: { name: true, width: true }
 		});
+	});
+});
+
+describe('a door', () => {
+	it('reads its width, and an empty field takes it back', () => {
+		expect(parseDoorWidth('73 cm')).toBe(73);
+		expect(parseDoorWidth('0,73 m')).toBe(73);
+		expect(parseDoorWidth(' ')).toBeNull();
+		expect(parseDoorWidth('7')).toBeUndefined();
+		expect(parseDoorWidth('bred')).toBeUndefined();
+	});
+
+	it('is known by its place on the drawing', () => {
+		expect(parseDoorPlace(form({ x: '0.4321', y: '0.5' }))).toEqual({ x: 0.4321, y: 0.5 });
+		expect(parseDoorPlace(form({ x: '1.2', y: '0.5' }))).toBeNull();
+		expect(parseDoorPlace(form({ x: '0.4' }))).toBeNull();
 	});
 });
 

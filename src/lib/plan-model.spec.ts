@@ -68,6 +68,17 @@ describe('homeModel', () => {
 		expect(at(walls, 4.15, 2.5)).toBe(true);
 	});
 
+	it('makes a measured door as wide as it is', () => {
+		const rooms = [room('Kök', 1, 1, 4, 4), room('Sovrum', 4.3, 1, 8, 4)];
+		const wide = (width_cm: number | null) => {
+			const { doors, passages } = homeModel(rooms, [{ x: 0.415, y: 0.2, width_cm }], 1000, 1)!;
+			expect(passages).toMatchObject([{ door: 0, rooms: [0, 1] }]);
+			return doors[0].z2 - doors[0].z1;
+		};
+		expect(wide(120)).toBeCloseTo(1.2);
+		expect(wide(null)).toBeCloseTo(0.8);
+	});
+
 	it('opens an outer wall, and ignores a door that no wall is near', () => {
 		const rooms = [room('Hall', 1, 1, 7, 7)];
 		expect(at(build(rooms, [{ x: 3, y: 0.9 }]).walls, 3, 0.9)).toBe(false);
@@ -175,6 +186,26 @@ describe('homeModel', () => {
 });
 
 describe('partsOf', () => {
+	it('is as high as the household has written', () => {
+		for (const [name, height_cm] of [
+			['Soffa', 95],
+			['Soffa', 40],
+			['Säng', 45],
+			['Säng', 120],
+			['Stol', 100],
+			['Matbord', 3],
+			['Golvlampa', 20],
+			['Byrå', 110]
+		] as const) {
+			const parts = partsOf({ name, width_cm: 120, depth_cm: 80, height_cm });
+			const top = Math.max(
+				...parts.filter(({ width }) => width !== 1.02).map((p) => p.up + p.height)
+			);
+			expect(top, name).toBeCloseTo(height_cm / 100);
+			for (const part of parts) expect(part.height).toBeGreaterThan(0);
+		}
+	});
+
 	const top = (name: string) =>
 		Math.max(
 			...partsOf({ name, width_cm: 120, depth_cm: 80 }).map((part) => part.up + part.height)

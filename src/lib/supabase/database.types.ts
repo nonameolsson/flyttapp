@@ -1136,17 +1136,23 @@ export type Database = {
 					name: string;
 					width_cm: number;
 					depth_cm: number;
+					height_cm: number | null;
+					in_parts: boolean;
 					created_at: string;
 				};
 				Insert: {
 					name: string;
 					width_cm: number;
 					depth_cm: number;
+					height_cm?: number | null;
+					in_parts?: boolean;
 				};
 				Update: {
 					name?: string;
 					width_cm?: number;
 					depth_cm?: number;
+					height_cm?: number | null;
+					in_parts?: boolean;
 				};
 				Relationships: [];
 			};
@@ -1228,6 +1234,36 @@ export type Database = {
 				Relationships: [
 					{
 						foreignKeyName: 'plan_rooms_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			plan_door: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					x: number;
+					y: number;
+					width_cm: number | null;
+					is_front: boolean;
+					updated_at: string;
+				};
+				Insert: {
+					listing_id: string;
+					plan_url: string;
+					x: number;
+					y: number;
+					width_cm?: number | null;
+					is_front?: boolean;
+				};
+				Update: { width_cm?: number | null; is_front?: boolean };
+				Relationships: [
+					{
+						foreignKeyName: 'plan_door_listing_id_fkey';
 						columns: ['listing_id'];
 						isOneToOne: false;
 						referencedRelation: 'listing';
