@@ -16,6 +16,7 @@
 	import { dropKeptBoxes } from '#lib/moving-boxes.ts';
 	import { dropKeptViewings } from '#lib/viewing.ts';
 	import { dropKeptPhotos } from '#lib/viewing/kept-photos.ts';
+	import { dropKeptLayouts } from '#lib/kept-layout.ts';
 	import { dropPhotoMarks } from '#lib/photo-marks.ts';
 	import { dropTemplateDrafts } from '#lib/template-draft.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -51,6 +52,7 @@
 				new URLSearchParams(location.search).has(name)
 			);
 			if (left) forgetChangelogSeen();
+			if (left) dropKeptLayouts(sessionStorage);
 			// The same goes for a listing or a message template being added.
 			dropTemplateDrafts(localStorage, left ? 'all' : 'old');
 			dropPhotoMarks(localStorage, left ? 'all' : 'old');

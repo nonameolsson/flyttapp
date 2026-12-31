@@ -11,6 +11,13 @@ Numrera flyttlådorna i flyttplanen, skriv vad som ligger i dem och skriv ut eti
 Tryck på Ny låda, så får den nästa nummer direkt, även utan täckning. Välj rum, märk den som ömtålig, tung eller öppna först, och ta bilder på innehållet. Sök på vattenkokaren, så ser ni vilken låda den ligger i. Tar ni bort en låda av misstag kan ni ångra i tio sekunder. På etiketten står aldrig vad lådan innehåller, men mobilkameran öppnar lådan i appen med koden.
 
 Spec: 7.19.
+## 2026-12-31 — Added — Förslag på hur ni kan möblera ett rum
+
+Välj ett rum och era möbler, så visar appen två eller tre sätt att ställa dem.
+
+Knappen Föreslå möblering finns vid planlösningen, under Passar våra möbler. Appen lämnar plats att gå, öppna dörrar och komma åt sängen. Titta på varje förslag, med vad som är bra och mindre bra, på ritningen eller i 3D. Inget flyttas förrän ni väljer Använd, och ni kan ångra allt på en gång. Finns det inte plats säger appen vilken möbel som är i vägen.
+
+Spec: 7.21. Page: /.
 
 ## 2026-12-31 — Added — Går möbeln in genom dörren?
 

@@ -19,7 +19,8 @@
 		Vector3,
 		WebGLRenderer
 	} from 'three';
-	import type { Furniture, Place, Room } from '#lib/furniture.ts';
+	import { armAt } from '#lib/corner-sofa.ts';
+	import { roomAt, type Furniture, type Place, type Room } from '#lib/furniture.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { FloorKind, Kitchen, Look, Unit, WallKind } from '#lib/plan-materials.ts';
@@ -62,6 +63,7 @@
 		kitchen,
 		busy = false,
 		current = null,
+		near = null,
 		selected = $bindable(),
 		view = $bindable(),
 		unsupported = $bindable(),
@@ -84,6 +86,8 @@
 		busy?: boolean;
 		/** The room whose floor and walls are being corrected. */
 		current?: number | null;
+		/** The room that is being furnished: only its name is shown, and never on the furniture. */
+		near?: number | null;
 		selected: string | null;
 		/** Where the member looks from; the page keeps it while the drawing is shown. */
 		view: HomeView;
@@ -114,7 +118,7 @@
 	/** The compass; the same size however large the text is. */
 	const NORTH_PX = 44;
 	const FOV_ABOVE = 40;
-	const ZOOM = { min: 0.4, max: 1.4, step: 1.25 };
+	const ZOOM = { min: 0.25, max: 1.4, step: 1.25 };
 	const TURN = Math.PI / 6;
 
 	const LEVEL_M = 1.5;
@@ -160,7 +164,10 @@
 	const names = $derived.by((): Name[] => {
 		if (!home) return [];
 		const { where } = view;
-		if (where === null) return home.floors.map(({ name }, to) => ({ key: `room-${to}`, to, name }));
+		if (where === null) {
+			const all = home.floors.map(({ name }, to) => ({ key: `room-${to}`, to, name }));
+			return near === null ? all : all.filter(({ to }) => to === near);
+		}
 		return home.ways.flatMap(({ rooms: [a, b], x, z }, i) => {
 			if (a !== where && b !== where) return [];
 			const to = a === where ? b : a;
@@ -460,7 +467,9 @@
 		furniture.clear();
 		reshade();
 		for (const { piece, place } of pieces) {
-			const group = pieceGroup(piece, selected === piece.id ? paints.chosen : paints.piece, edge);
+			const arm = armAt(piece, place, roomAt(place, rooms), drawingCm, ratio);
+			const paint = selected === piece.id ? paints.chosen : paints.piece;
+			const group = pieceGroup(piece, paint, edge, arm);
 			const { x, z } = standsAt(place, drawingCm, ratio);
 			group.position.set(x, 0, z);
 			group.rotation.y = (-place.turn * Math.PI) / 180;
@@ -619,14 +628,15 @@
 			}
 			// Where it covers as little of the furniture as can be.
 			let least = Infinity;
-			for (const spot of found ? [] : spots) {
+			for (const spot of found || near !== null ? [] : spots) {
 				const next = free(spot, onFloor);
 				const over = next ? overFurniture(next.patch) : Infinity;
 				if (over < least) [found, least] = [next, over];
 			}
 			const clear = (patch: Patch) =>
 				!home?.floors.some((floor) => corners(patch).some(isOn(floor)));
-			for (const spot of found ? [] : spotsBeside(area, home.floors)) found ??= free(spot, clear);
+			for (const spot of found || near !== null ? [] : spotsBeside(area, home.floors))
+				found ??= free(spot, clear);
 			if (!found) continue;
 			placed[key] = found.at;
 			taken.push(found.patch);
@@ -1242,6 +1252,8 @@
 		position: absolute;
 		display: grid;
 		place-items: center;
+		/* A name wider than the thumb's size would otherwise begin at its left edge. */
+		place-content: center;
 		width: 2.75rem;
 		height: 2.75rem;
 		min-height: 0;

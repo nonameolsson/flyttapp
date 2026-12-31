@@ -9,6 +9,7 @@ import {
 	type LineBasicMaterial,
 	type Material
 } from 'three';
+import { cornerBoxes, isCornerSofa, type Arm } from '#lib/corner-sofa.ts';
 import type { Furniture } from '#lib/furniture.ts';
 import { partsOf } from '#lib/plan-model.ts';
 
@@ -43,11 +44,13 @@ export function pieceGroup(
 	piece: Furniture,
 	material: Material,
 	/** Drawn along its edges, so that it shows on a floor of the same colour. */
-	edge?: LineBasicMaterial
+	edge?: LineBasicMaterial,
+	/** Which end of a corner sofa has its short part. */
+	arm: Arm = -1
 ): Group {
 	const group = new Group();
 	group.userData = { id: piece.id, width: piece.width_cm / 100, depth: piece.depth_cm / 100 };
-	for (const part of partsOf(piece)) {
+	for (const part of isCornerSofa(piece) ? cornerBoxes(piece, arm) : partsOf(piece)) {
 		const mesh = box(part, part, material);
 		if (edge) {
 			const lines = new LineSegments(EDGES, edge);
