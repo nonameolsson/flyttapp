@@ -104,24 +104,75 @@ type Searchable = Record<BoxMark, boolean> & {
 	contents: string;
 };
 
+/** The words of a query; `named` when it began as the app names a box: "låda 4". */
+function searchWords(query: string): { words: string[]; named: boolean } {
+	const lower = (text: string) => text.normalize('NFC').toLocaleLowerCase('sv');
+	const words = lower(query)
+		.split(/[\s,;#]+/)
+		.filter(Boolean);
+	const named = words[0] === lower(m.boxes_number({ number: '' })).trim();
+	return { words: named ? words.slice(1) : words, named };
+}
+
+/** A word without its Swedish ending, so that "bryggaren" finds "bryggare". */
+const stem = (word: string) =>
+	/^(\p{L}{4,}?)(?:arna|erna|orna|en|et|ar|er|or|n|t|a|s)$/u.exec(word)?.[1] ?? word;
+
 /**
  * The boxes with every word somewhere: in what they hold, the room, a mark or
- * the start of the number. A box with exactly the number typed comes first.
+ * the start of the number; when there are none, with the words' endings left
+ * out. A box with exactly the number typed comes first, and "låda 4" is that
+ * box alone.
  */
 export function searchBoxes<T extends Searchable>(boxes: readonly T[], query: string): T[] {
-	const text = query.normalize('NFC').toLocaleLowerCase('sv');
-	const words = text.split(/[\s,;#]+/).filter(Boolean);
+	const { words, named } = searchWords(query);
 	if (words.length === 0) return [...boxes];
-	const found = boxes.filter((box) => {
-		const marks = BOX_MARKS.filter((mark) => box[mark]).map((mark) => markLabel[mark]());
-		const held = [box.contents, box.room ?? '', ...marks]
-			.join('\n')
-			.normalize('NFC')
-			.toLocaleLowerCase('sv');
-		return words.every((word) => held.includes(word) || String(box.number).startsWith(word));
-	});
 	const exact = words.length === 1 ? Number(words[0]) : NaN;
+	const itself = boxes.filter(({ number }) => number === exact);
+	if (named && itself.length > 0) return itself;
+	const texts = new Map(
+		boxes.map((box) => {
+			const marks = BOX_MARKS.filter((mark) => box[mark]).map((mark) => markLabel[mark]());
+			const text = [box.contents, box.room ?? '', ...marks].join('\n');
+			return [box, text.normalize('NFC').toLocaleLowerCase('sv')];
+		})
+	);
+	const having = (wanted: string[]) =>
+		boxes.filter((box) =>
+			wanted.every((word) => texts.get(box)!.includes(word) || String(box.number).startsWith(word))
+		);
+	const direct = having(words);
+	const found = direct.length > 0 ? direct : having(words.map(stem));
 	return found.sort((a, b) => Number(b.number === exact) - Number(a.number === exact));
+}
+
+/** How far into the contents a match may stand and still show in the list's two lines. */
+const MATCH_IN_SIGHT = 40;
+
+/** What a box holds on one line, from just before the first match, with each match on its own. */
+export function matchParts(contents: string, query: string): { text: string; hit: boolean }[] {
+	const text = contents.normalize('NFC').replace(/\s+/g, ' ').trim();
+	const lower = text.toLocaleLowerCase('sv');
+	const whole = [{ text, hit: false }];
+	// A letter that changes length would move the marks.
+	if (lower.length !== text.length) return whole;
+	const hit = new Array<boolean>(text.length).fill(false);
+	for (const word of searchWords(query).words) {
+		const term = lower.includes(word) ? word : stem(word);
+		for (let at = lower.indexOf(term); at >= 0; at = lower.indexOf(term, at + term.length))
+			hit.fill(true, at, at + term.length);
+	}
+	const first = hit.indexOf(true);
+	if (first < 0) return whole;
+	const start = first > MATCH_IN_SIGHT ? text.lastIndexOf(' ', first - 15) + 1 : 0;
+	const parts = start > 0 ? [{ text: '… ', hit: false }] : [];
+	for (let at = start; at < text.length;) {
+		let end = at + 1;
+		while (end < text.length && hit[end] === hit[at]) end += 1;
+		parts.push({ text: text.slice(at, end), hit: hit[at] });
+		at = end;
+	}
+	return parts;
 }
 
 // ---------------------------------------------------------------------------
@@ -202,7 +253,15 @@ export type PendingBox = BoxFields & {
 	problem?: BoxProblem;
 	/** Waits for the member to say what happens to the other's text. */
 	theirs?: OtherContents;
+	/** The box while its text was written, to make it again if the other member removes it. */
+	of?: BoxCopy;
 };
+
+/** What a box says besides its contents. */
+export type BoxCopy = Record<BoxMark, boolean> & { number: number; room: string | null };
+
+/** A text whose box the other member removed while it was written. */
+export type LostText = BoxCopy & { contents: string };
 
 export type PendingBoxes = {
 	boxes: Record<string, PendingBox>;
@@ -211,9 +270,35 @@ export type PendingBoxes = {
 	 * be written on them. Stays until the member says that the box is changed.
 	 */
 	renumbered: Record<string, number>;
+	/** Stays until the member has made the box again or thrown the text away. */
+	lost: Record<string, LostText>;
 };
 
-export const noPendingBoxes = (): PendingBoxes => ({ boxes: {}, renumbered: {} });
+export const noPendingBoxes = (): PendingBoxes => ({
+	boxes: {},
+	renumbered: {},
+	lost: {}
+});
+
+/** The unsaved texts whose box is no longer among the saved ones. */
+export function lostTexts(
+	rows: readonly MovingBox[],
+	pending: Pick<PendingBoxes, 'boxes'>
+): Record<string, LostText> {
+	const saved = new Set(rows.map((row) => row.id));
+	return Object.fromEntries(
+		Object.entries(pending.boxes).flatMap(([id, { number, remove, of, contents, was }]) =>
+			saved.has(id) ||
+			number !== undefined ||
+			remove ||
+			!of ||
+			!contents?.trim() ||
+			contents === was
+				? []
+				: [[id, { ...of, contents }]]
+		)
+	);
+}
 
 /** A box as the page shows it: the saved row with the member's unsaved changes over it. */
 export type ShownBox = Record<BoxMark, boolean> & {
@@ -288,6 +373,7 @@ export function labelWaits(pending: PendingBoxes, id?: string): boolean {
 // ---------------------------------------------------------------------------
 
 const KEPT_PREFIX = 'flyttapp:boxes:';
+const OPENED_PREFIX = 'flyttapp:box-labels:';
 const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 
 type Store = Pick<Storage, 'length' | 'key' | 'getItem' | 'removeItem'>;
@@ -314,12 +400,15 @@ export function parseKeptBoxes(raw: string | null, now: number): PendingBoxes | 
 		return null;
 	}
 	if (!isObject(kept) || typeof kept.at !== 'number' || now - kept.at >= KEPT_MS) return null;
-	const { boxes, renumbered } = kept;
+	const { boxes, renumbered, lost } = kept;
 	if (!isObject(boxes) || !isObject(renumbered)) return null;
 	// The server checks every change again, so shape is enough here.
 	return {
 		boxes: Object.fromEntries(Object.entries(boxes).filter(([, v]) => isObject(v))),
-		renumbered: Object.fromEntries(Object.entries(renumbered).filter(([, v]) => isBoxNumber(v)))
+		renumbered: Object.fromEntries(Object.entries(renumbered).filter(([, v]) => isBoxNumber(v))),
+		lost: Object.fromEntries(
+			Object.entries(isObject(lost) ? lost : {}).filter(([, v]) => isObject(v))
+		)
 	} as PendingBoxes;
 }
 
@@ -331,13 +420,14 @@ export function hasKeptBoxes(
 	now = Date.now()
 ): boolean {
 	const kept = parseKeptBoxes(storage.getItem(keptBoxesKey(userId, listingId)), now);
-	return kept !== null && Object.keys(kept.boxes).length > 0;
+	return kept !== null && Object.keys({ ...kept.boxes, ...kept.lost }).length > 0;
 }
 
 /** Removes what is kept on this device: what is too old, or everything when a member signs out. */
 export function dropKeptBoxes(storage: Store, which: 'old' | 'all', now = Date.now()): void {
 	const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
 	for (const key of keys) {
+		if (which === 'all' && key?.startsWith(OPENED_PREFIX)) storage.removeItem(key);
 		if (!key?.startsWith(KEPT_PREFIX)) continue;
 		if (which === 'all' || !parseKeptBoxes(storage.getItem(key), now)) storage.removeItem(key);
 	}
@@ -352,10 +442,10 @@ export type BoxLabel = { number: number; room: string | null; marks: string[]; u
 
 export function boxLabels(
 	boxes: readonly (Record<BoxMark, boolean> & Pick<MovingBox, 'number' | 'room'>)[],
-	{ from, to, locale, page }: { from: number; to: number; locale: Language; page: string }
+	{ wanted, locale, page }: { wanted: LabelsWanted; locale: Language; page: string }
 ): BoxLabel[] {
 	return boxes
-		.filter(({ number }) => number >= from && number <= to)
+		.filter(({ number }) => wanted(number))
 		.sort((a, b) => a.number - b.number)
 		.map((box) => ({
 			number: box.number,
@@ -366,12 +456,67 @@ export function boxLabels(
 		}));
 }
 
-/** The numbers to print, from the address: all of them unless it says otherwise. */
-export function labelRange(params: Pick<URLSearchParams, 'get'>): { from: number; to: number } {
-	const read = (name: string, otherwise: number) => {
-		const typed = params.get(name)?.trim() ?? '';
-		return /^\d{1,3}$/.test(typed) ? Number(typed) : otherwise;
-	};
-	const [from, to] = [read('from', 1), read('to', MAX_BOX_NUMBER)];
-	return from <= to ? { from, to } : { from: to, to: from };
+/** Which numbers get a label. */
+export type LabelsWanted = (number: number) => boolean;
+
+/**
+ * The numbers to print, as the fields or the address say it: `numbers` for
+ * just those, or `from` and `to`, where an empty one is the first or the last
+ * box and "12-14" in the first is both. Names the field that is not a number,
+ * so that a slip of the finger never prints every label.
+ */
+export function labelsWanted(
+	params: Pick<URLSearchParams, 'get'>
+): { wanted: LabelsWanted } | { wrong: 'from' | 'to' } {
+	const read = (name: string) => params.get(name)?.trim() ?? '';
+	const listed = read('numbers');
+	if (listed) {
+		const numbers = new Set(listed.split(',').map(Number));
+		return { wanted: (number) => numbers.has(number) };
+	}
+	let [from, to] = [read('from'), read('to')];
+	const both = /^(\d{1,3})\s*[-–]\s*(\d{1,3})$/.exec(from);
+	if (both && !to) [, from, to] = both;
+	const ok = (typed: string) => typed === '' || (/^\d{1,3}$/.test(typed) && Number(typed) > 0);
+	if (!ok(from)) return { wrong: 'from' };
+	if (!ok(to)) return { wrong: 'to' };
+	const ends = [Number(from || 1), Number(to || MAX_BOX_NUMBER)];
+	return { wanted: (number) => number >= Math.min(...ends) && number <= Math.max(...ends) };
+}
+
+/** Which labels have been opened on this device, to offer the others first. */
+export function openedLabelsKey(userId: string, listingId: string): string {
+	return `${OPENED_PREFIX}${userId}:${listingId}`;
+}
+
+export function parseOpenedLabels(raw: string | null): number[] {
+	try {
+		const kept: unknown = JSON.parse(raw ?? '[]');
+		return Array.isArray(kept) ? kept.filter(isBoxNumber) : [];
+	} catch {
+		return [];
+	}
+}
+
+/** Sorted numbers in few words: "3, 7–9 och 12". */
+export function numberRanges(numbers: readonly number[], locale: Language): string {
+	const runs: [number, number][] = [];
+	for (const number of numbers) {
+		const last = runs.at(-1);
+		if (last?.[1] === number - 1) last[1] = number;
+		else runs.push([number, number]);
+	}
+	return new Intl.ListFormat(locale).format(
+		runs.map(([from, to]) => (from === to ? `${from}` : `${from}–${to}`))
+	);
+}
+
+/** The room of the nearest box before this one, which the next often shares. */
+export function roomBefore<T extends { number: number; room: string | null }>(
+	boxes: readonly T[],
+	number: number
+): { room: string; number: number } | null {
+	const before = boxes.filter((box) => box.number < number && box.room);
+	const last = before.reduce<T | null>((a, b) => (a && a.number > b.number ? a : b), null);
+	return last?.room ? { room: last.room, number: last.number } : null;
 }

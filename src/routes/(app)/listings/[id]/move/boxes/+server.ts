@@ -34,6 +34,8 @@ export const POST: RequestHandler = async ({ request, locals, params }) => {
 	if (typeof saved === 'object') return json({ theirs: saved.theirs }, { status: 409 });
 	// Null when only the reading failed: the page keeps what it shows.
 	const state = await loadBoxes(locals.supabase, planId);
+	// The page keeps the text once it sees that the box is not in the state.
+	if (saved === 'gone' && !state) error(500, 'failed');
 	// The page gives the box a new number, past those it has not sent yet.
 	if (saved === 'taken') return json({ taken: true, state }, { status: 409 });
 	return json({ state });

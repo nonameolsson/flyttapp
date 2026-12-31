@@ -6,13 +6,17 @@ import {
 	hasKeptBoxes,
 	keepBoxes,
 	keptBoxesKey,
-	labelRange,
+	labelsWanted,
 	labelWaits,
+	lostTexts,
+	matchParts,
 	nextNumber,
 	noPendingBoxes,
+	numberRanges,
 	openBox,
 	parseBoxChange,
 	parseKeptBoxes,
+	roomBefore,
 	roomChoices,
 	searchBoxes,
 	shownBoxes,
@@ -99,6 +103,17 @@ describe('searchBoxes', () => {
 		expect(numbers('1')).toEqual([1, 2, 12]);
 	});
 
+	it('takes a box by the name the app gives it', () => {
+		expect(numbers('låda 1')).toEqual([1]);
+		expect(numbers('Låda 12')).toEqual([12]);
+		expect(numbers('låda kök')).toEqual([2, 12]);
+	});
+
+	it('looks past a word’s ending when nothing has it', () => {
+		expect(numbers('vattenkokaren')).toEqual([12]);
+		expect(numbers('ömtåligt')).toEqual([2]);
+	});
+
 	it('shows all without a query', () => {
 		expect(numbers('  ')).toEqual([1, 2, 12]);
 	});
@@ -149,7 +164,8 @@ describe('shownBoxes', () => {
 				// The other member removed this one.
 				[id(4)]: { heavy: true }
 			},
-			renumbered: {}
+			renumbered: {},
+			lost: {}
 		});
 		expect(
 			boxes.map(({ number, room, contents, unsaved }) => [number, room, contents, unsaved])
@@ -172,7 +188,7 @@ describe('openBox', () => {
 
 describe('what is kept on the device', () => {
 	const now = Date.parse('2027-02-08T10:00:00Z');
-	const pending = { boxes: { [id(1)]: { number: 1 } }, renumbered: { [id(2)]: 4 } };
+	const pending = { boxes: { [id(1)]: { number: 1 } }, renumbered: { [id(2)]: 4 }, lost: {} };
 
 	function storage(entries: Record<string, string>) {
 		const map = new Map(Object.entries(entries));
@@ -197,7 +213,7 @@ describe('what is kept on the device', () => {
 	it('is told per member and home, and dropped at sign-out', () => {
 		const store = storage({
 			[keptBoxesKey('a', 'l')]: keepBoxes(pending, now),
-			[keptBoxesKey('b', 'l')]: keepBoxes({ boxes: {}, renumbered: { x: 1 } }, now),
+			[keptBoxesKey('b', 'l')]: keepBoxes({ boxes: {}, renumbered: { x: 1 }, lost: {} }, now),
 			other: 'stays'
 		});
 		expect(hasKeptBoxes(store, 'a', 'l', now)).toBe(true);
@@ -214,7 +230,7 @@ describe('labels', () => {
 	it('say number, room and marks, never what is in the box', () => {
 		const labels = boxLabels(
 			[box(2, { room: 'Kök', contents: 'Vattenkokare', fragile: true }), box(1), box(9)],
-			{ from: 1, to: 2, locale: 'en', page: 'https://flyttapp.example/boxes' }
+			{ wanted: (number) => number <= 2, locale: 'en', page: 'https://flyttapp.example/boxes' }
 		);
 		expect(labels).toEqual([
 			{ number: 1, room: null, marks: [], url: 'https://flyttapp.example/boxes?box=1' },
@@ -225,7 +241,7 @@ describe('labels', () => {
 
 	it('wait for a room or a mark to be saved, not for the contents', () => {
 		const waits = (change: object, box?: string) =>
-			labelWaits({ boxes: { [id(1)]: change }, renumbered: {} }, box);
+			labelWaits({ boxes: { [id(1)]: change }, renumbered: {}, lost: {} }, box);
 		expect(waits({ room: null })).toBe(true);
 		expect(waits({ fragile: false }, id(1))).toBe(true);
 		expect(waits({ number: 1 }, id(2))).toBe(false);
@@ -233,10 +249,72 @@ describe('labels', () => {
 		expect(waits({ contents: 'Glas', was: '' })).toBe(false);
 	});
 
-	it('are for all boxes unless the address says which', () => {
-		const range = (query: string) => labelRange(new URLSearchParams(query));
-		expect(range('')).toEqual({ from: 1, to: 999 });
-		expect(range('from=9&to=3')).toEqual({ from: 3, to: 9 });
-		expect(range('from=x&to=')).toEqual({ from: 1, to: 999 });
+	it('are for the numbers in the fields, and never for all by a slip of the finger', () => {
+		const numbers = (query: string) => {
+			const asks = labelsWanted(new URLSearchParams(query));
+			return 'wrong' in asks ? asks.wrong : [1, 5, 12, 14, 20].filter(asks.wanted);
+		};
+		expect(numbers('')).toEqual([1, 5, 12, 14, 20]);
+		expect(numbers('from=12')).toEqual([12, 14, 20]);
+		expect(numbers('from=14&to=5')).toEqual([5, 12, 14]);
+		expect(numbers('from=5-12')).toEqual([5, 12]);
+		expect(numbers('numbers=5,20')).toEqual([5, 20]);
+		expect(numbers('from=12-')).toBe('from');
+		expect(numbers('from=0')).toBe('from');
+		expect(numbers('from=5-12&to=14')).toBe('from');
+		expect(numbers('from=1&to=x')).toBe('to');
+	});
+
+	it('names many numbers in few words', () => {
+		expect(numberRanges([3, 7, 8, 9, 12], 'sv')).toBe('3, 7–9 och 12');
+	});
+});
+
+describe('roomBefore', () => {
+	it('is the nearest box before with a room', () => {
+		const boxes = [
+			box(1, { room: 'Hall' }),
+			box(4, { room: 'Kök' }),
+			box(5),
+			box(7, { room: 'Bad' })
+		];
+		expect(roomBefore(boxes, 6)).toEqual({ room: 'Kök', number: 4 });
+		expect(roomBefore(boxes, 1)).toBeNull();
+	});
+});
+
+describe('lostTexts', () => {
+	const of = { number: 4, room: 'Kök', fragile: true, heavy: false, open_first: false };
+
+	it('keeps a text whose box is gone, and nothing else', () => {
+		const lost = lostTexts([box(1)], {
+			boxes: {
+				[id(1)]: { contents: 'Glas', was: '', of },
+				[id(2)]: { contents: 'Böcker', was: '', of },
+				[id(3)]: { number: 3, contents: 'Skor', was: '', of },
+				[id(4)]: { remove: true },
+				[id(5)]: { heavy: true },
+				[id(6)]: { contents: ' ', was: 'Lampa', of }
+			}
+		});
+		expect(lost).toEqual({ [id(2)]: { ...of, contents: 'Böcker' } });
+	});
+});
+
+describe('matchParts', () => {
+	const marked = (contents: string, query: string) =>
+		matchParts(contents, query)
+			.map(({ text, hit }) => (hit ? `[${text}]` : text))
+			.join('');
+
+	it('marks each match', () => {
+		expect(marked('Kaffe\nkaffebryggare', 'kaffe')).toBe('[Kaffe] [kaffe]bryggare');
+		expect(marked('Kaffebryggare', 'bryggaren')).toBe('Kaffe[bryggar]e');
+		expect(marked('Glas', 'kök')).toBe('Glas');
+	});
+
+	it('starts just before a match that is far in', () => {
+		const long = `${'Tallrikar och skålar i papper '.repeat(5)}vattenkokare och muggar`;
+		expect(marked(long, 'vattenkokare')).toMatch(/^… .{5,30}\[vattenkokare\] och muggar$/);
 	});
 });

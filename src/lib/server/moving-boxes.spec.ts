@@ -63,6 +63,9 @@ describe('saveBoxChange', () => {
 	it('drops a change to a box that is gone', async () => {
 		const { supabase, writes } = member();
 		expect(await saveBoxChange(supabase, 'p', { type: 'box', id: 'b', heavy: true })).toBe('saved');
+		// Its text is said to have no box, so that the page can keep it.
+		const text = { type: 'box', id: 'b', contents: 'Glas', was: '' } as const;
+		expect(await saveBoxChange(supabase, 'p', text)).toBe('gone');
 		expect(writes).toEqual([]);
 	});
 

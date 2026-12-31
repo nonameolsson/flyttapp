@@ -12,6 +12,7 @@
 		type BoxProblem,
 		type ShownBox
 	} from '#lib/moving-boxes.ts';
+	import { sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import PhotoGrid from '#lib/viewing/PhotoGrid.svelte';
 	import type { GridPhoto } from '#lib/viewing/photo.ts';
@@ -22,6 +23,7 @@
 		sync,
 		listingId,
 		rooms,
+		before,
 		fromPlan,
 		photos,
 		full,
@@ -38,6 +40,8 @@
 		listingId: string;
 		/** The rooms to choose from. */
 		rooms: string[];
+		/** The room of the box before this one, for one tap. */
+		before: { room: string; number: number } | null;
 		/** They are the floor plan's. */
 		fromPlan: boolean;
 		photos: GridPhoto[];
@@ -58,6 +62,9 @@
 
 	/** The card is one box's (`{#key}`); a field left as it goes away has no box to ask. */
 	const id = untrack(() => box.id);
+
+	/** Offered as long as the card is open, so that nothing moves under the thumb. */
+	const offered = untrack(() => (box.room ? null : before));
 
 	let choices = $derived(withRooms(rooms, [box.room]));
 	let writing = $state(false);
@@ -139,6 +146,21 @@
 			{#each choices as room (room)}<option value={room}>{room}</option>{/each}
 			<option value={OTHER}>{m.boxes_room_other()}</option>
 		</select>
+		{#if offered}
+			<button
+				type="button"
+				class="secondary same"
+				aria-pressed={box.room === offered.room}
+				onclick={() => {
+					if (sameTap()) return;
+					writing = false;
+					roomProblem = null;
+					sync.setRoom(id, box.room === offered.room ? '' : offered.room);
+				}}
+			>
+				{m.boxes_room_same(offered)}
+			</button>
+		{/if}
 		{#if writing}
 			<form class="own" onsubmit={saveOwn}>
 				<label for="box-room-own">{m.boxes_room_own()}</label>
@@ -207,6 +229,16 @@
 				<button type="button" class="link" onclick={() => sync.settleContents(box.id, 'mine')}>
 					{m.viewing_keep_mine()}
 				</button>
+				<button
+					type="button"
+					class="link"
+					onclick={() => {
+						typing = null;
+						sync.settleContents(box.id, 'theirs');
+					}}
+				>
+					{m.boxes_keep_theirs({ who: memberName(box.theirs.by) })}
+				</button>
 			</div>
 		{:else if box.problem && box.problem !== 'full'}
 			<p id="box-contents-problem" class="error small" role="alert">
@@ -253,11 +285,9 @@
 	</section>
 
 	<div class="foot">
-		{#if box.updatedAt !== null}
-			<a class="tap" href={label} target="_blank" rel="external" onclick={onlabel}>
-				{m.boxes_label_one()}
-			</a>
-		{/if}
+		<a class="tap" href={label} target="_blank" rel="external" onclick={onlabel}>
+			{m.boxes_label_one()}
+		</a>
 		<button type="button" class="link" onclick={onremove}>{m.boxes_remove()}</button>
 	</div>
 </article>
@@ -357,7 +387,14 @@
 		min-height: 2.75rem;
 	}
 
-	.marks button[aria-pressed='true'] {
+	.same {
+		justify-self: start;
+		max-width: 100%;
+		min-height: 2.75rem;
+		overflow-wrap: anywhere;
+	}
+
+	button[aria-pressed='true'] {
 		background: var(--color-accent);
 		border-color: var(--color-accent);
 		color: var(--color-accent-text);

@@ -426,7 +426,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   browser keeps; `src/lib/server/moving-boxes.ts` saves one change at a time from
   `box-sync.svelte.ts`. The number is picked in the browser, and
   `moving_box_number_key` decides: on a 409 with `taken` the box gets a new one and
-  `pending.renumbered` tells the member until the box itself is changed. The open box
+  `pending.renumbered` tells the member until the box itself is changed. `pending.lost` holds a text whose box the other member removed (`lostTexts()`). The open box
   is `?box=` (id in links, number on labels), which the server's `load` must never
   read, or opening one would need reception. `src/lib/server/label-pdf.ts` draws the
   labels; what is in a box is never on them. `src/lib/viewing/follow.ts` decides how

@@ -865,8 +865,9 @@
 
 <style>
 	.viewing-page {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
+		display: flex;
+		flex: 1;
+		flex-direction: column;
 		gap: 1.25rem;
 		overflow-wrap: break-word;
 	}

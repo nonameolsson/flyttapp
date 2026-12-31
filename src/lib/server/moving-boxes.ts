@@ -70,10 +70,11 @@ export async function loadBoxes(supabase: Client, planId: string): Promise<Boxes
 
 /**
  * Saved (or nothing left to save), failed, no room for it, the number was taken
- * first by the other member's box, or not saved because they have written what
- * the box holds in the meantime.
+ * first by the other member's box, `gone` when they have removed the box a text
+ * was written for, or not saved because they have written what the box holds in
+ * the meantime.
  */
-export type BoxOutcome = 'saved' | 'failed' | 'full' | 'taken' | { theirs: OtherContents };
+export type BoxOutcome = 'saved' | 'failed' | 'full' | 'taken' | 'gone' | { theirs: OtherContents };
 
 /**
  * Saves one change, which carries only the fields the member changed. Sending
@@ -111,7 +112,7 @@ export async function saveBoxChange(
 
 	if (!current) {
 		// Without a number it is a change to a box the other member has removed.
-		if (number === undefined) return 'saved';
+		if (number === undefined) return contents ? 'gone' : 'saved';
 		const { error } = await supabase
 			.from('moving_box')
 			.insert({ id, plan_id: planId, number, ...fields });

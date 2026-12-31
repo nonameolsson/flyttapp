@@ -3,7 +3,7 @@
 	// one box at a time (BoxCard.svelte) when the address names one, which the code
 	// on a label also does. Saves by itself (box-sync.svelte.ts) and keeps photos
 	// on the phone until the server has them.
-	import { flushSync, onMount, untrack } from 'svelte';
+	import { flushSync, onMount, tick, untrack } from 'svelte';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -11,17 +11,23 @@
 	import {
 		BOX_MARKS,
 		keptBoxesKey,
-		labelRange,
+		labelsWanted,
 		labelWaits,
 		markLabel,
+		matchParts,
 		MAX_BOX_PHOTOS,
 		MAX_BOXES,
+		numberRanges,
 		openBox,
+		openedLabelsKey,
+		parseOpenedLabels,
+		roomBefore,
 		searchBoxes,
 		shownBoxes,
 		withRooms,
 		type BoxPhoto,
-		type BoxProblem
+		type BoxProblem,
+		type ShownBox
 	} from '#lib/moving-boxes.ts';
 	import { sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -61,7 +67,19 @@
 	onMount(sync.start);
 	onMount(photos.start);
 
-	let boxes = $derived(shownBoxes(sync.boxes, sync.pending));
+	/** What was just removed, a box or a photo's id, with its undo. */
+	const removal = new Removal<ShownBox | string>((what) => {
+		if (typeof what === 'string')
+			return photos.removeHidden(what, (gone) => sync.photoRemoved(gone));
+		for (const photo of photos.waiting) if (photo.item === what.id) void photos.remove(photo.id);
+		sync.remove(what.id);
+	});
+	let removedBox = $derived(typeof removal.what === 'string' ? null : removal.what);
+	let removedPhoto = $derived(typeof removal.what === 'string' ? removal.what : null);
+
+	let boxes = $derived(
+		shownBoxes(sync.boxes, sync.pending).filter(({ id }) => id !== removedBox?.id)
+	);
 	let asked = $derived(page.url.searchParams.get('box'));
 	let box = $derived(openBox(boxes, asked));
 	/** Rooms a member wrote for one box can be chosen for the next. */
@@ -82,6 +100,13 @@
 	let query = $state('');
 	let found = $derived(searchBoxes(boxes, query));
 	let searching = $derived(query.trim() !== '');
+	/** Where a thing may be when the search finds nothing. */
+	let unwritten = $derived(boxes.filter((one) => !one.contents.trim()));
+
+	function clearSearch() {
+		query = '';
+		document.getElementById('box-search')?.focus();
+	}
 
 	const problemText: Record<BoxProblem, () => string> = {
 		invalid: () => m.viewing_invalid(),
@@ -114,14 +139,21 @@
 		photoProblem = null;
 		labelProblem = null;
 		if (asked) focusTitle();
-		else if (left && type !== 'enter')
-			(document.getElementById(`box-${left}`) ?? titleOfList)?.focus({ preventScroll: true });
+		else if (left && type !== 'enter') focusRow(left, type === 'popstate' ? 'nearest' : 'center');
 	});
+	/** Back in the list where the box is, not at its top. */
+	function focusRow(id: string, block: ScrollLogicalPosition) {
+		const row = document.getElementById(`box-${id}`);
+		row?.scrollIntoView({ block });
+		(row ?? titleOfList)?.focus({ preventScroll: true });
+	}
 
 	/** One tap: the box is there, with its number, before anything is written. */
 	async function add() {
 		// A double tap is one box.
 		if (sameTap()) return;
+		// A box just removed makes room on the server too.
+		if (boxes.length >= MAX_BOXES - 1) removal.settle();
 		if (boxes.length >= MAX_BOXES) {
 			tooMany = true;
 			announced = m.boxes_full({ max: MAX_BOXES });
@@ -140,13 +172,9 @@
 
 	async function remove() {
 		if (!box) return;
-		const { id, number, contents } = box;
-		const own = shownPhotos.filter((photo) => photo.item === id);
-		if ((contents || own.length > 0) && !confirm(m.boxes_remove_confirm({ number }))) return;
-		removal.settle();
-		for (const photo of photos.waiting) if (photo.item === id) void photos.remove(photo.id);
+		const { number } = box;
 		removing = true;
-		sync.remove(id);
+		removal.start(box);
 		await goto(here, { replaceState: true });
 		removing = false;
 		announced = m.boxes_removed({ number });
@@ -158,6 +186,35 @@
 			return from === undefined ? [] : [{ id, from, to: number }];
 		})
 	);
+
+	let lost = $derived(Object.entries(sync.pending.lost));
+
+	async function makeAgain(id: string) {
+		sync.makeAgain(id);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `here`
+		if (box?.id !== id) await goto(boxUrl(id));
+		focusTitle();
+	}
+
+	function showLost() {
+		const title = document.getElementById('box-lost-0');
+		title?.scrollIntoView({ block: 'center' });
+		title?.focus({ preventScroll: true });
+	}
+
+	function throwAway(id: string) {
+		sync.throwAway(id);
+		flushSync();
+		(document.getElementById('box-title') ?? titleOfList)?.focus();
+	}
+
+	/** Said once each, however far down the page the member is. */
+	$effect(() => {
+		const [text] = lost;
+		const [moved] = renumbered;
+		if (text) announced = m.boxes_lost_bar({ number: text[1].number });
+		else if (moved) announced = m.boxes_renumbered({ from: moved.from, to: moved.to });
+	});
 
 	// Photos
 
@@ -249,10 +306,6 @@
 			.trim();
 	}
 
-	const removal = new Removal<string>((id) =>
-		photos.removeHidden(id, (gone) => sync.photoRemoved(gone))
-	);
-
 	function hidePhoto(id: string) {
 		photos.hide(id);
 		removal.start(id);
@@ -260,17 +313,21 @@
 	}
 
 	function undoRemove() {
-		const id = removal.take();
-		if (id) photos.restore(id);
+		const last = removal.take();
+		if (typeof last === 'string') photos.restore(last);
+		return last;
 	}
 
 	/** The same from the slip, which goes away with its button. */
 	function undoFromSlip() {
-		const id = removal.what;
-		undoRemove();
-		if (id === null) return;
+		const last = undoRemove();
+		if (last === null) return;
 		flushSync();
-		focusPhoto(root, id, document.getElementById('box-title') ?? titleOfList);
+		if (typeof last !== 'string') {
+			announced = m.boxes_number({ number: last.number });
+			if (asked) focusTitle();
+			else focusRow(last.id, 'center');
+		} else focusPhoto(root, last, document.getElementById('box-title') ?? titleOfList);
 	}
 
 	// Labels, made from what is saved
@@ -279,30 +336,73 @@
 	let labelsTo = $state('');
 	let labelProblem = $state<string | null>(null);
 	let labelSaving = $state(false);
-	let numbers = $derived(sync.boxes.map((one) => one.number));
+	let labelsWrong = $state<'from' | 'to' | null>(null);
+	let numbers = $derived(boxes.map((one) => one.number));
+
+	/** The labels opened on this device: the others are offered first. */
+	const openedKey = openedLabelsKey(
+		untrack(() => data.userId),
+		listingId
+	);
+	let opened = $state.raw<number[]>([]);
+	onMount(() => {
+		try {
+			opened = parseOpenedLabels(localStorage.getItem(openedKey));
+		} catch {
+			// Storage is off: all labels are offered, as the first time.
+		}
+	});
+	let unopened = $derived(numbers.filter((number) => !opened.includes(number)));
+	let someNew = $derived(unopened.length > 0 && unopened.length < numbers.length);
+
+	function rememberOpened(shown: number[]) {
+		opened = [...new Set([...opened, ...shown])];
+		try {
+			localStorage.setItem(openedKey, JSON.stringify(opened));
+		} catch {
+			// Storage is off or full: known until the page is left.
+		}
+		// The button for the new ones goes away with them.
+		flushSync();
+		if (document.activeElement === document.body) document.getElementById('box-labels')?.focus();
+	}
 
 	/** Opens the labels of one box or of a range, once what they say is saved. */
 	async function openLabels(
 		event: MouseEvent & { currentTarget?: EventTarget | null },
-		which: { id: string } | { from: string; to: string }
+		which: { id: string } | { from: string; to: string } | { numbers: string }
 	) {
 		labelProblem = null;
 		const link = event.currentTarget as HTMLAnchorElement;
 		const one = 'id' in which ? which.id : undefined;
+		// A box just removed gets no label.
+		if (removedBox) removal.settle();
+		const query: Record<string, string> = which;
+		const asks = labelsWanted({ get: (name) => query[name] ?? null });
+		if (!one && 'wrong' in asks) {
+			event.preventDefault();
+			labelsWrong = asks.wrong;
+			document.getElementById(`labels-${asks.wrong}`)?.focus();
+			return;
+		}
+		const chosen = () =>
+			boxes
+				.filter((each) => (one ? each.id === one : 'wanted' in asks && asks.wanted(each.number)))
+				.map((each) => each.number);
 		if (!navigator.onLine) {
 			// The link would only give an empty window.
 			labelProblem = m.boxes_labels_offline();
-		} else if ('from' in which) {
-			const { from, to } = labelRange({ get: (name) => which[name as 'from' | 'to'] });
-			if (!boxes.some(({ number }) => number >= from && number <= to))
-				labelProblem = m.boxes_labels_none();
-		}
+		} else if (chosen().length === 0) labelProblem = m.boxes_labels_none();
 		if (labelProblem) {
 			announced = labelProblem;
 			event.preventDefault();
 			return;
 		}
-		if (!labelWaits(sync.pending, one)) return;
+		if (!labelWaits(sync.pending, one)) {
+			// After the tap has opened the link, which may then go away.
+			setTimeout(() => rememberOpened(chosen()));
+			return;
+		}
 
 		event.preventDefault();
 		if (labelSaving) return;
@@ -310,16 +410,20 @@
 		announced = m.boxes_labels_saving();
 		await sync.settled();
 		labelSaving = false;
+		// The link names a number, which saving can have changed.
+		await tick();
 		if (labelWaits(sync.pending, one)) labelProblem = m.boxes_labels_unsaved();
 		// A browser may refuse a new window this long after the tap.
 		else if (!window.open(link.href, '_blank')) labelProblem = m.boxes_labels_again();
+		else rememberOpened(chosen());
 		if (labelProblem) announced = labelProblem;
 	}
 
 	// Saving and leaving
 
 	let unsaved = $derived(sync.count + photos.count);
-	let hasProblem = $derived(boxes.some((one) => one.problem || one.theirs));
+	let stuck = $derived(boxes.find((one) => one.problem || one.theirs));
+	let hasProblem = $derived(stuck !== undefined);
 	/** What waits, for the bar and for a screen reader. */
 	let waiting = $derived.by(() => {
 		if (!(sync.failed && sync.count > 0) && !(photos.failed && photos.count > 0)) return null;
@@ -392,6 +496,46 @@
 
 <svelte:window ononline={() => (leaveBlocked = labelProblem = null)} onpagehide={removal.settle} />
 
+{#snippet row(one: ShownBox)}
+	{@const pictures = photosPerBox[one.id] ?? 0}
+	<li>
+		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `here` -->
+		<a id="box-{one.id}" href={boxUrl(one.id)}>
+			<span class="number">
+				<span class="visually-hidden">{m.boxes_number({ number: one.number })}</span>
+				<span aria-hidden="true">{one.number}</span>
+			</span>
+			<span class="about">
+				<span class="room" class:muted={!one.room}>{one.room ?? m.boxes_no_room()}</span>
+				<span class="held small" class:muted={!one.contents}>
+					{#if one.contents}
+						{#each matchParts(one.contents, query) as part, i (i)}{#if part.hit}<mark>
+									{part.text}
+								</mark>{:else}{part.text}{/if}{/each}
+					{:else}
+						{m.boxes_empty_box()}
+					{/if}
+				</span>
+				<span class="tags small">
+					{#each BOX_MARKS.filter((mark) => one[mark]) as mark (mark)}
+						<span class="badge">{markLabel[mark]()}</span>
+					{/each}
+					{#if pictures > 0}
+						<span class="muted">
+							{pictures === 1
+								? m.boxes_photo_count_one()
+								: m.boxes_photo_count({ count: pictures })}
+						</span>
+					{/if}
+					{#if one.unsaved}
+						<span class="badge muted">{m.viewing_not_saved()}</span>
+					{/if}
+				</span>
+			</span>
+		</a>
+	</li>
+{/snippet}
+
 <div class="boxes" data-sveltekit-preload-data="false" bind:this={root}>
 	<header>
 		<p class="back"><a class="tap" href={planUrl}>← {m.move_title()}</a></p>
@@ -399,18 +543,23 @@
 		<p class="home">{listingName(data.listing)}</p>
 	</header>
 
-	<!-- A wrong number on a box is found first when it is opened in the wrong room. -->
-	{#each renumbered as { id, from, to } (id)}
-		<div class="warning renumbered" role="alert">
-			<p>{m.boxes_renumbered({ from, to })}</p>
-			<button type="button" class="secondary" onclick={() => sync.numberChanged(id)}>
-				{m.boxes_renumbered_done({ to })}
+	<!-- Removed on the other phone while it was written in: the text goes only at a tap. -->
+	{#each lost as [id, text], i (id)}
+		<section class="warning lost" aria-labelledby="box-lost-{i}">
+			<h2 id="box-lost-{i}" tabindex="-1">{m.boxes_lost_title({ number: text.number })}</h2>
+			<p class="small">{m.boxes_lost_text()}</p>
+			<p class="text">{text.contents}</p>
+			<button type="button" class="secondary" onclick={() => makeAgain(id)}>
+				{m.boxes_lost_again()}
 			</button>
-		</div>
+			<button type="button" class="link" onclick={() => throwAway(id)}>
+				{m.boxes_lost_discard()}
+			</button>
+		</section>
 	{/each}
 
 	{#if asked}
-		<p class="all"><a class="tap" href={here}>← {m.boxes_all()}</a></p>
+		<p class="all back"><a class="tap" href={here}>← {m.boxes_all()}</a></p>
 		{#if box}
 			{#key box.id}
 				<BoxCard
@@ -418,6 +567,7 @@
 					{sync}
 					{listingId}
 					{rooms}
+					before={roomBefore(boxes, box.number)}
 					fromPlan={data.roomChoices.fromPlan}
 					photos={boxPhotos}
 					full={space <= 0}
@@ -449,9 +599,13 @@
 				class="search"
 				onsubmit={(event) => {
 					event.preventDefault();
-					// The first one found: a box's own number and Enter opens it.
-					// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `here`
-					if (searching && found.length > 0) void goto(boxUrl(found[0].id));
+					// A box's own number, or the only one found, opens it. Otherwise the key
+					// puts the keyboard away, and the list below it shows.
+					const [first] = found;
+					if (searching && first && (found.length === 1 || String(first.number) === query.trim()))
+						// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `here`
+						void goto(boxUrl(first.id));
+					else (document.activeElement as HTMLElement | null)?.blur();
 				}}
 			>
 				<label for="box-search">{m.boxes_search()}</label>
@@ -475,86 +629,104 @@
 						{found.length === 1 ? m.boxes_found_one() : m.boxes_found({ count: found.length })}
 					{/if}
 				</p>
-				<!-- They are below the boxes, which can be many. -->
-				<a class="tap" href="#box-labels">{m.boxes_labels_title()}</a>
+				{#if searching}
+					<button type="button" class="link tap" onclick={clearSearch}>
+						{m.boxes_search_clear()}
+					</button>
+				{:else}
+					<!-- They are below the boxes, which can be many. -->
+					<a class="tap" href="#box-labels">{m.boxes_labels_title()}</a>
+				{/if}
 			</div>
 			{#if found.length > 0}
 				<ul>
 					{#each found as one (one.id)}
-						{@const pictures = photosPerBox[one.id] ?? 0}
-						<li>
-							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `here` -->
-							<a id="box-{one.id}" href={boxUrl(one.id)}>
-								<span class="number">
-									<span class="visually-hidden">{m.boxes_number({ number: one.number })}</span>
-									<span aria-hidden="true">{one.number}</span>
-								</span>
-								<span class="about">
-									<span class="room" class:muted={!one.room}>{one.room ?? m.boxes_no_room()}</span>
-									<span class="held small" class:muted={!one.contents}>
-										{one.contents || m.boxes_empty_box()}
-									</span>
-									<span class="tags small">
-										{#each BOX_MARKS.filter((mark) => one[mark]) as mark (mark)}
-											<span class="badge">{markLabel[mark]()}</span>
-										{/each}
-										{#if pictures > 0}
-											<span class="muted">
-												{pictures === 1
-													? m.boxes_photo_count_one()
-													: m.boxes_photo_count({ count: pictures })}
-											</span>
-										{/if}
-										{#if one.unsaved}
-											<span class="badge muted">{m.viewing_not_saved()}</span>
-										{/if}
-									</span>
-								</span>
-							</a>
-						</li>
+						{@render row(one)}
 					{/each}
 				</ul>
+			{:else}
+				<p class="intro">{m.boxes_found_none_hint()}</p>
+				{#if unwritten.length > 0}
+					<p class="intro" id="box-unwritten">{m.boxes_unwritten()}</p>
+					<ul aria-labelledby="box-unwritten">
+						{#each unwritten as one (one.id)}
+							{@render row(one)}
+						{/each}
+					</ul>
+				{/if}
 			{/if}
 
-			<section class="labels" aria-labelledby="box-labels">
-				<h2 id="box-labels" tabindex="-1">{m.boxes_labels_title()}</h2>
-				<p class="small muted">{m.boxes_labels_intro()}</p>
-				<div class="range">
-					<label>
-						{m.boxes_labels_from()}
-						<input
-							type="text"
-							inputmode="numeric"
-							autocomplete="off"
-							maxlength="3"
-							placeholder={String(numbers[0] ?? 1)}
-							bind:value={labelsFrom}
-						/>
-					</label>
-					<label>
-						{m.boxes_labels_to()}
-						<input
-							type="text"
-							inputmode="numeric"
-							autocomplete="off"
-							maxlength="3"
-							placeholder={String(numbers.at(-1) ?? 1)}
-							bind:value={labelsTo}
-						/>
-					</label>
-				</div>
-				<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in `labelsUrl` -->
-				<a
-					class="button secondary"
-					href="{labelsUrl}?from={encodeURIComponent(labelsFrom)}&to={encodeURIComponent(labelsTo)}"
-					target="_blank"
-					rel="external"
-					onclick={(event) => openLabels(event, { from: labelsFrom, to: labelsTo })}
-				>
-					{m.boxes_labels_open()}
-				</a>
-				<!-- eslint-enable svelte/no-navigation-without-resolve -->
-			</section>
+			{#if !searching}
+				<section class="labels" aria-labelledby="box-labels">
+					<h2 id="box-labels" tabindex="-1">{m.boxes_labels_title()}</h2>
+					<p class="small muted">{m.boxes_labels_intro()}</p>
+					<p class="small muted">{m.boxes_labels_iphone()}</p>
+					{#if someNew}
+						<p>{m.boxes_labels_new({ numbers: numberRanges(unopened, getLocale()) })}</p>
+						<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in `labelsUrl` -->
+						<a
+							class="button"
+							href="{labelsUrl}?numbers={unopened.join(',')}"
+							target="_blank"
+							rel="external"
+							onclick={(event) => openLabels(event, { numbers: unopened.join(',') })}
+						>
+							{unopened.length === 1
+								? m.boxes_labels_open_new_one()
+								: m.boxes_labels_open_new({ count: unopened.length })}
+						</a>
+						<!-- eslint-enable svelte/no-navigation-without-resolve -->
+					{/if}
+					<div class="range">
+						<label>
+							{m.boxes_labels_from()}
+							<input
+								type="text"
+								inputmode="numeric"
+								autocomplete="off"
+								id="labels-from"
+								maxlength="9"
+								placeholder={String(numbers[0] ?? 1)}
+								aria-invalid={labelsWrong === 'from' ? 'true' : undefined}
+								aria-describedby={labelsWrong ? 'labels-wrong' : undefined}
+								oninput={() => (labelsWrong = null)}
+								bind:value={labelsFrom}
+							/>
+						</label>
+						<label>
+							{m.boxes_labels_to()}
+							<input
+								type="text"
+								inputmode="numeric"
+								autocomplete="off"
+								id="labels-to"
+								maxlength="9"
+								placeholder={String(numbers.at(-1) ?? 1)}
+								aria-invalid={labelsWrong === 'to' ? 'true' : undefined}
+								aria-describedby={labelsWrong ? 'labels-wrong' : undefined}
+								oninput={() => (labelsWrong = null)}
+								bind:value={labelsTo}
+							/>
+						</label>
+					</div>
+					{#if labelsWrong}
+						<p id="labels-wrong" class="error small" role="alert">{m.boxes_labels_wrong()}</p>
+					{/if}
+					<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in `labelsUrl` -->
+					<a
+						class="button secondary"
+						href="{labelsUrl}?from={encodeURIComponent(labelsFrom)}&to={encodeURIComponent(
+							labelsTo
+						)}"
+						target="_blank"
+						rel="external"
+						onclick={(event) => openLabels(event, { from: labelsFrom, to: labelsTo })}
+					>
+						{m.boxes_labels_open()}
+					</a>
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				</section>
+			{/if}
 		{/if}
 		{#if Object.keys(data.members).length > 1}
 			<p class="small muted">{m.boxes_shared()}</p>
@@ -582,7 +754,7 @@
 		photos={boxPhotos}
 		title={box ? m.boxes_number({ number: box.number }) : m.boxes_title()}
 		onremove={hidePhoto}
-		removed={removal.what}
+		removed={removedPhoto}
 		onundo={undoRemove}
 		onempty={() => document.getElementById('box-title')?.focus({ preventScroll: true })}
 	/>
@@ -591,11 +763,30 @@
 	<p class="visually-hidden" role="status">{announced}</p>
 	<SaveBar
 		bind:height={barHeight}
-		warning={!!(leaveBlocked || labelProblem || photoProblem || tooMany || hasProblem || waiting)}
+		warning={!!(
+			leaveBlocked ||
+			lost.length ||
+			renumbered.length ||
+			labelProblem ||
+			photoProblem ||
+			tooMany ||
+			hasProblem ||
+			waiting
+		)}
 	>
 		{#snippet message()}
 			{#if leaveBlocked}
 				{leaveBlocked === 'offline' ? m.viewing_offline_leave() : m.viewing_leave_refused()}
+			{:else if lost.length > 0}
+				{m.boxes_lost_bar({ number: lost[0][1].number })}
+				<button type="button" class="link tap" onclick={showLost}>{m.boxes_lost_show()}</button>
+			{:else if renumbered.length > 0}
+				<!-- A wrong number on a box is found first when it is opened in the wrong room. -->
+				{@const { id, from, to } = renumbered[0]}
+				{m.boxes_renumbered({ from, to })}
+				<button type="button" class="link tap" onclick={() => sync.numberChanged(id)}>
+					{m.boxes_renumbered_done({ to })}
+				</button>
 			{:else if labelProblem}
 				{labelProblem}
 			{:else if labelSaving}
@@ -606,8 +797,14 @@
 				{m.boxes_full({ max: MAX_BOXES })}
 			{:else if photos.full && removal.what === null}
 				{m.viewing_photo_full({ max: MAX_BOX_PHOTOS })}
-			{:else if hasProblem}
-				{m.viewing_needs_fix()}
+			{:else if stuck}
+				{stuck.theirs
+					? m.boxes_stuck_theirs({ number: stuck.number })
+					: m.boxes_stuck({ number: stuck.number })}
+				{#if stuck.id !== box?.id}
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `here` -->
+					<a class="tap" href={boxUrl(stuck.id)}>{m.boxes_open()}</a>
+				{/if}
 			{:else if waiting}
 				{waiting}
 				<button
@@ -630,12 +827,19 @@
 	</SaveBar>
 </div>
 
-<UndoSlip {removal} text={() => m.viewing_photo_removed()} onundo={undoFromSlip} {barHeight} />
+<UndoSlip
+	{removal}
+	text={(what: ShownBox | string) =>
+		typeof what === 'string' ? m.viewing_photo_removed() : m.boxes_removed({ number: what.number })}
+	onundo={undoFromSlip}
+	{barHeight}
+/>
 
 <style>
 	.boxes {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
+		display: flex;
+		flex: 1;
+		flex-direction: column;
 		gap: 1rem;
 		overflow-wrap: break-word;
 	}
@@ -657,20 +861,30 @@
 		overflow-wrap: anywhere;
 	}
 
-	.renumbered {
+	.lost {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.5rem 1rem;
 	}
 
-	.renumbered p {
-		flex: 1 1 14rem;
+	.lost > :not(button) {
+		flex: 1 0 100%;
 		margin: 0;
-		font-weight: 700;
 	}
 
-	.renumbered button,
+	.lost h2 {
+		font-size: 1.1rem;
+	}
+
+	.lost .text {
+		font-weight: 700;
+		white-space: pre-line;
+		overflow-wrap: anywhere;
+	}
+
+	.lost button,
+	.found button,
 	.new {
 		min-height: 2.75rem;
 	}
@@ -768,6 +982,15 @@
 		-webkit-line-clamp: 2;
 		line-clamp: 2;
 		overflow-wrap: anywhere;
+	}
+
+	/* Weight and a line, not a colour of its own: it stands in muted and dark text. */
+	mark {
+		background: none;
+		color: inherit;
+		font-weight: 700;
+		text-decoration: underline;
+		text-underline-offset: 0.15em;
 	}
 
 	.tags {

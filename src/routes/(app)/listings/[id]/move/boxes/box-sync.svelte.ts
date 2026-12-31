@@ -1,5 +1,6 @@
 import {
 	keepBoxes,
+	lostTexts,
 	MAX_BOX_ROOM,
 	MAX_CONTENTS,
 	nextNumber,
@@ -7,6 +8,7 @@ import {
 	parseKeptBoxes,
 	shownBoxes,
 	type BoxChange,
+	type BoxCopy,
 	type BoxesState,
 	type BoxMark,
 	type BoxPhoto,
@@ -90,7 +92,10 @@ export class BoxSync {
 		} catch {
 			// Storage off: changes live as long as the page.
 		}
-		if (kept) this.pending = kept;
+		if (kept) {
+			this.pending = kept;
+			this.#show({ boxes: this.boxes, photos: this.photos });
+		}
 		const wake = () => {
 			if (document.visibilityState !== 'visible') {
 				this.send();
@@ -158,22 +163,43 @@ export class BoxSync {
 		this.#seen[id] = contents;
 	}
 
+	/** What the box says besides its contents, as this phone shows it. */
+	#copy(id: string): BoxCopy | undefined {
+		const box = shownBoxes(this.boxes, this.pending).find((one) => one.id === id);
+		if (!box) return undefined;
+		const { number, room, fragile, heavy, open_first } = box;
+		return { number, room, fragile, heavy, open_first };
+	}
+
 	/** Every keystroke is kept; it is sent after a pause, or when the field is left. */
 	setContents(id: string, contents: string) {
 		const was = this.pending.boxes[id]?.was ?? this.#seen[id] ?? '';
 		this.#change(id, {
 			contents,
 			was,
+			of: this.#copy(id) ?? this.pending.boxes[id]?.of,
 			problem: textProblem(contents, MAX_CONTENTS) ?? undefined
 		});
 		clearTimeout(this.#typing);
 		this.#typing = setTimeout(this.send, TYPING_MS);
 	}
 
-	/** Both texts in the field, or only this member's: either way they have seen the other's. */
-	settleContents(id: string, keep: 'both' | 'mine') {
+	/** Both texts in the field, or only one of them: either way they have seen the other's. */
+	settleContents(id: string, keep: 'both' | 'mine' | 'theirs') {
 		const { contents, theirs } = this.pending.boxes[id];
 		if (!theirs) return;
+		if (keep === 'theirs') {
+			// Theirs is what the server has; this phone may not have read it yet.
+			const row = this.boxes.find((box) => box.id === id);
+			if (row) row.contents = theirs.contents || null;
+			this.#version += 1;
+			this.#seen[id] = theirs.contents;
+			this.#dropText(id);
+			this.edits += 1;
+			this.#keep();
+			this.send();
+			return;
+		}
 		const text = [keep === 'both' ? theirs.contents : '', contents ?? '']
 			.filter(Boolean)
 			.join('\n');
@@ -184,6 +210,37 @@ export class BoxSync {
 			problem: textProblem(text, MAX_CONTENTS) ?? undefined
 		});
 		this.send();
+	}
+
+	/** The unsaved text goes; a mark or a room that waits stays. */
+	#dropText(id: string) {
+		const { contents, was, of, theirs, problem, ...rest } = this.pending.boxes[id] ?? {};
+		void [contents, was, of, theirs, problem];
+		if (Object.keys(rest).length > 0) this.pending.boxes[id] = rest;
+		else delete this.pending.boxes[id];
+	}
+
+	/** Makes a box again that was removed under this member's text, with its number if that is free. */
+	makeAgain(id: string) {
+		const { number, contents, ...rest } = this.pending.lost[id];
+		const shown = shownBoxes(this.boxes, this.pending);
+		const free = !shown.some((box) => box.number === number);
+		delete this.pending.lost[id];
+		this.#seen[id] = '';
+		this.#change(id, {
+			...rest,
+			number: free ? number : nextNumber(shown),
+			contents,
+			problem: textProblem(contents, MAX_CONTENTS) ?? undefined
+		});
+		if (!free) this.pending.renumbered[id] = number;
+		this.#keep();
+		this.send();
+	}
+
+	throwAway(id: string) {
+		delete this.pending.lost[id];
+		this.#keep();
 	}
 
 	remove(id: string) {
@@ -234,12 +291,14 @@ export class BoxSync {
 			const pending = $state.snapshot(this.pending);
 			for (const [id, change] of Object.entries(pending.boxes)) {
 				if (change.problem !== 'personnummer') continue;
-				const { contents, was, problem, ...rest } = change;
-				void [contents, was, problem];
+				const { contents, was, of, problem, ...rest } = change;
+				void [contents, was, of, problem];
 				if (Object.keys(rest).length > 0) pending.boxes[id] = rest;
 				else delete pending.boxes[id];
 			}
-			if (Object.keys(pending.boxes).length + Object.keys(pending.renumbered).length > 0)
+			for (const [id, { contents }] of Object.entries(pending.lost))
+				if (textProblem(contents, MAX_CONTENTS) === 'personnummer') delete pending.lost[id];
+			if (Object.values(pending).some((kept) => Object.keys(kept).length > 0))
 				localStorage.setItem(this.#options.key, keepBoxes(pending, Date.now()));
 			else localStorage.removeItem(this.#options.key);
 		} catch {
@@ -279,8 +338,8 @@ export class BoxSync {
 			// A text that cannot be saved waits; the box and its number do not.
 			const held = Boolean(change.problem || change.theirs);
 			if (change.problem === 'full' || (held && change.number === undefined)) continue;
-			const { remove, problem, theirs, contents, was, ...rest } = change;
-			void [problem, theirs];
+			const { remove, problem, theirs, contents, was, of, ...rest } = change;
+			void [problem, theirs, of];
 			const fields = held ? rest : { ...rest, contents, was };
 			const result = await this.#post(
 				remove ? { type: 'remove_box', id } : { type: 'box', id, ...fields }
@@ -346,6 +405,12 @@ export class BoxSync {
 	#show({ boxes, photos }: BoxesState) {
 		this.boxes = boxes;
 		this.photos = photos;
+		// Removed on the other phone: the text written here is kept until the member decides.
+		const lost = lostTexts(boxes, this.pending);
+		if (Object.keys(lost).length === 0) return;
+		for (const id of Object.keys(lost)) delete this.pending.boxes[id];
+		Object.assign(this.pending.lost, lost);
+		this.#keep();
 	}
 
 	/**

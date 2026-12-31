@@ -2,7 +2,7 @@ import { PDFDocument, rgb, type PDFPage } from 'pdf-lib';
 import { encode } from 'uqr';
 import type { BoxLabel } from '#lib/moving-boxes.ts';
 import type { Language } from '#lib/supabase/database.types.ts';
-import { drawCaps, loadFonts, PAGE, pdfText, wrap } from './summary-pdf.ts';
+import { capsWidth, drawCaps, loadFonts, PAGE, pdfText, wrap } from './summary-pdf.ts';
 
 /**
  * Labels for moving boxes (issue #354, spec 7.19), eight to an A4 page of plain
@@ -80,46 +80,58 @@ function drawLabel(page: PDFPage, fonts: Fonts, label: BoxLabel, left: number, t
 	const size = Math.min(92, (92 * beside) / fonts.bold.widthOfTextAtSize(number, 92));
 	page.drawText(number, { x, y: top - PAD - size * 0.72, size, font: fonts.bold, color: BLACK });
 
-	// The room under them, over the label's whole width, on two lines at most.
+	// The room under them, over the label's whole width: whoever carries the box
+	// looks for it. Two smaller lines when one is not enough, and a line to write
+	// on when no room is chosen.
+	const width = WIDTH - 2 * PAD;
+	const roomTop = top - PAD - CODE;
 	if (label.room) {
 		const text = pdfText(label.room, fonts.bold);
-		const width = WIDTH - 2 * PAD;
-		let roomSize = 22;
-		while (roomSize > 12 && wrap(text, fonts.bold, roomSize, width).length > 1) roomSize -= 1;
+		let roomSize = 32;
+		while (roomSize > 19 && wrap(text, fonts.bold, roomSize, width).length > 1) roomSize -= 1;
+		if (wrap(text, fonts.bold, roomSize, width).length > 1) roomSize = 16;
 		wrap(text, fonts.bold, roomSize, width)
 			.slice(0, 2)
 			.forEach((line, i) =>
 				page.drawText(line, {
 					x,
-					y: top - PAD - CODE - 28 - i * roomSize * 1.15,
+					y: roomTop - quiet - roomSize * 0.72 - i * roomSize * 1.1,
 					size: roomSize,
 					font: fonts.bold,
 					color: BLACK
 				})
 			);
+	} else {
+		const y = roomTop - 32;
+		page.drawLine({ start: { x, y }, end: { x: x + width, y }, thickness: 1, color: BLACK });
 	}
 
-	// The marks in frames along the bottom.
+	// The marks in frames along the bottom, as large as they fit beside each other.
+	const marks = label.marks.map((mark) => pdfText(mark, fonts.bold));
+	const frame = (text: string, size: number) => capsWidth(text, fonts.bold, size) + 12;
+	const all = (size: number) =>
+		marks.reduce((sum, mark) => sum + frame(mark, size), 0) + 6 * (marks.length - 1);
+	let markSize = 14;
+	while (markSize > 8 && all(markSize) > width) markSize -= 0.5;
 	let markLeft = x;
-	for (const mark of label.marks) {
-		const text = pdfText(mark, fonts.bold).toLocaleUpperCase();
-		const width = fonts.bold.widthOfTextAtSize(text, 10) + (text.length - 1) * 10 * 0.12 + 12;
+	const markBottom = top - HEIGHT + PAD - 4;
+	for (const text of marks) {
 		page.drawRectangle({
 			x: markLeft,
-			y: top - HEIGHT + PAD - 4,
-			width,
-			height: 18,
+			y: markBottom,
+			width: frame(text, markSize),
+			height: markSize + 8,
 			borderColor: BLACK,
 			borderWidth: 1.5
 		});
 		drawCaps(page, text, {
 			x: markLeft + 6,
-			y: top - HEIGHT + PAD + 1.5,
-			size: 10,
+			y: markBottom + 4 + markSize * 0.14,
+			size: markSize,
 			font: fonts.bold,
 			color: BLACK
 		});
-		markLeft += width + 6;
+		markLeft += frame(text, markSize) + 6;
 	}
 }
 

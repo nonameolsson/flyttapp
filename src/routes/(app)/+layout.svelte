@@ -96,7 +96,11 @@
 	const shownRoute = $derived(navigating.to?.route.id ?? page.route.id);
 
 	// A phone's top bar: the page's title and the way back (src/lib/nav/top-bar.ts).
-	const bar = $derived(page.error ? null : topBar(page.route.id, page.data));
+	const bar = $derived(
+		page.error
+			? null
+			: topBar(page.route.id, { ...page.data, box: page.url.searchParams.has('box') })
+	);
 	/** The page's own heading has scrolled up under the bar, which then says it. */
 	let headingPassed = $state(false);
 
@@ -126,7 +130,7 @@
 	let opener = $state.raw<(Opener & { openPath: string }) | null>(null);
 	const openedBy = $derived(opener?.openPath === page.url.pathname ? opener : null);
 	const back = $derived.by(() => {
-		if (openedBy && (bar?.back || openedBy.across)) {
+		if (openedBy && !bar?.back?.within && (bar?.back || openedBy.across)) {
 			const { path, name } = openedBy;
 			return { href: path, name, label: m.nav_back_to({ name }) };
 		}
@@ -167,7 +171,8 @@
 	 * is no such page, and the arrow is a plain link.
 	 */
 	function goBack(event: MouseEvent) {
-		if (!plainTap(event)) return;
+		// A step within the page is a plain link.
+		if (!plainTap(event) || bar?.back?.within) return;
 		const from = openedFrom();
 		tapped = { type: 'arrow', path: pathOf(from?.path ?? back?.href ?? '/') };
 		if (!from) return;

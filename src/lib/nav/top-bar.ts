@@ -24,7 +24,12 @@ export type TopBar = {
 	 * The page this one belongs under: where its arrow leads when it was not
 	 * opened from another page. Without it the bar shows the house key.
 	 */
-	back?: { href: string; label: string };
+	back?: {
+		href: string;
+		label: string;
+		/** It leads to the page's own start, whatever page it was opened from. */
+		within?: true;
+	};
 	/**
 	 * The heading stays on the page, because it is a name (of any length) and
 	 * may travel in from its key tag. The bar then says where the arrow leads,
@@ -44,6 +49,8 @@ export type TopBarData = {
 	columns?: { id: string }[];
 	/** The homes picked for a new shared list. */
 	homes?: { id: string }[];
+	/** The address opens one moving box in the page. */
+	box?: boolean;
 };
 
 const toListings = () => ({ href: resolve('/(app)'), label: m.listing_back() });
@@ -103,12 +110,21 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 			label: m.move_title()
 		}
 	}),
-	'/(app)/listings/[id]/move/boxes': ({ listing }) => ({
+	'/(app)/listings/[id]/move/boxes': ({ listing, box }) => ({
 		title: m.boxes_title(),
-		back: {
-			href: listing ? resolve('/(app)/listings/[id]/move', { id: listing.id }) : resolve('/(app)'),
-			label: m.move_title()
-		}
+		back:
+			listing && box
+				? {
+						href: resolve('/(app)/listings/[id]/move/boxes', { id: listing.id }),
+						label: m.boxes_all(),
+						within: true
+					}
+				: {
+						href: listing
+							? resolve('/(app)/listings/[id]/move', { id: listing.id })
+							: resolve('/(app)'),
+						label: m.move_title()
+					}
 	}),
 	'/(app)/listings/[id]/viewing': ({ listing }) => ({
 		title: listing ? listingName(listing) : '',
