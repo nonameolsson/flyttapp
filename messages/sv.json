@@ -4500,6 +4500,7 @@
 	"room_and_more": "och {count} till",
 	"room_failed": "Uppskattningen gick inte att hämta. Ladda om sidan för att försöka igen.",
 	"room_no_furniture": "Lägg in era möbler en gång, så uppskattar appen om de får plats i varje bostad med planlösning.",
+	"furniture_discard": "Ändringarna av {name} är inte sparade. Vill du stänga utan att spara?",
 	"furniture_gone": "Möbeln finns inte längre. Listan är uppdaterad.",
 	"now_label": "Nu",
 	"now_waiting": "Ni väntar på svar",

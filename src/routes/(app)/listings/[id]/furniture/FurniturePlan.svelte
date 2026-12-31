@@ -2,7 +2,7 @@
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { beforeNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
 		drawingWidthCm,
@@ -26,6 +26,7 @@
 	import { layoutKey, parseKeptLayout } from '#lib/kept-layout.ts';
 	import { fresh } from '#lib/optimistic/fresh.ts';
 	import { kept, saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
+	import { atRest } from '#lib/motion/at-rest.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { correctPlan, measuredText, roomLabels, sizeText } from '#lib/plan-measure.ts';
@@ -470,7 +471,8 @@
 	/** Pieces are moved on the drawing, also when that is not what is shown. */
 	function move() {
 		more = in3d || !more;
-		if (in3d) toDrawing();
+		shows = 'drawing';
+		if (more) void board?.showMoves();
 	}
 
 	/** The work on a suggestion is kept in the browser, so that a page loaded again has it. */
@@ -545,11 +547,19 @@
 	);
 
 	/** What was looked at, for a page that is loaded again (`+page.svelte`). */
-	export const looksAt = () => ({ plan, shows, photo: roomPhotos.key, pieces: rows.pieces });
+	export const looksAt = () => ({
+		plan,
+		shows,
+		photo: roomPhotos.key,
+		pieces: rows.pieces,
+		known: data.furniture.map(({ id }) => id)
+	});
 	export function lookAgain(at: ReturnType<typeof looksAt>) {
 		if (at.plan !== plan) return;
 		shows = at.shows;
 		rows.pieces = at.pieces;
+		// Back from the list of furniture with a new piece, by the arrow or the phone's own way.
+		added = data.furniture.some(({ id }) => !at.known.includes(id) && !placeOf(id));
 		if (at.shows === 'photo' && at.photo) roomPhotos.choose(at.photo);
 	}
 
@@ -584,7 +594,11 @@
 	};
 	let card = $state<HTMLElement>();
 	let title = $state<HTMLElement>();
-	let board = $state<{ tell: () => void; focusPiece: (id: string) => void }>();
+	let board = $state<{
+		tell: () => void;
+		focusPiece: (id: string) => void;
+		showMoves: () => Promise<void>;
+	}>();
 	function turn(id: string, place: Place, by: number) {
 		put(id, { ...place, turn: turned(place.turn, by) });
 		board?.tell();
@@ -767,6 +781,29 @@
 		if (listsRooms === null && named !== null && view.where === null)
 			listsRooms = named < rooms.length;
 	});
+
+	/** A piece was added since the drawing was last seen: to where it is put out. */
+	let added = $state(false);
+	afterNavigate(({ type }) => {
+		if (type === 'link' && page.url.searchParams.has('pieces')) added = true;
+	});
+	let piecesFold = $state<{ show: (field?: string) => Promise<void> }>();
+	$effect(() => {
+		// The drawing has its height, so the row stays where it is gone to.
+		if (!added || !ratio || !piecesFold) return;
+		added = false;
+		void atRest().then(async () => {
+			// The newest is last; when all are out, the row itself.
+			await piecesFold?.show('li:last-child [data-place]');
+			document.activeElement?.scrollIntoView({ block: 'nearest' });
+		});
+	});
+	/** From the list to the picture, where the piece is marked. */
+	function choose(id: string) {
+		selected = id;
+		void tick().then(() => board?.focusPiece(id));
+		toCard();
+	}
 
 	let sunFold = $state<{ show: () => Promise<void> }>();
 	let sunTools = $state<{ turn: () => void }>();
@@ -1274,6 +1311,7 @@
 						title={m.fit_pieces_title()}
 						answer={m.fit_pieces_answer({ placed: pieces.length, total: data.furniture.length })}
 						bind:open={rows.pieces}
+						bind:this={piecesFold}
 					>
 						{@render furniture()}
 					</Fold>
@@ -1475,7 +1513,19 @@
 				<li>
 					<div class="furniture">
 						<p>
-							<strong>{piece.name}</strong>
+							{#if place && !inPhoto}
+								<!-- In 3D names can lie over each other: here each piece is a line of its own. -->
+								<button
+									type="button"
+									class="link tap name"
+									aria-pressed={selected === piece.id}
+									onclick={() => choose(piece.id)}
+								>
+									{piece.name}
+								</button>
+							{:else}
+								<strong>{piece.name}</strong>
+							{/if}
 							<span class="muted">{pieceSize(piece)}</span>
 							{#if piece.coming === false}
 								<span class="muted not-coming">{m.furniture_not_coming()}</span>
@@ -1501,6 +1551,7 @@
 							<button
 								type="button"
 								class={place ? 'link tap' : 'secondary'}
+								data-place={place ? undefined : ''}
 								aria-label={place
 									? m.fit_take_away_label({ name: piece.name })
 									: m.fit_place_label({ name: piece.name })}
@@ -1828,6 +1879,17 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.25rem 0.75rem;
+	}
+
+	.name {
+		min-width: 2.75rem;
+		font-weight: 700;
+		text-align: start;
+	}
+
+	.chosen [aria-expanded='true'] {
+		border-width: 2px;
+		background: color-mix(in srgb, var(--color-keyline) 15%, transparent);
 	}
 
 	.furniture p {

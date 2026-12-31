@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { fresh } from '#lib/optimistic/fresh.ts';
 	import { confirmed, kept } from '#lib/optimistic/optimistic.svelte.ts';
@@ -18,6 +19,22 @@
 	);
 
 	let editing = $state<string | null>(null);
+	/** What is typed and not saved, in the open piece and in the form for a new one. */
+	let editUnsaved = $state(false);
+	let addUnsaved = $state(false);
+	const open = $derived(data.furniture.find((piece) => piece.id === editing) ?? null);
+	beforeNavigate((navigation) => {
+		if (!(open && editUnsaved) && !addUnsaved) return;
+		// Closing the tab or a full page load: the browser asks on its own.
+		if (navigation.type === 'leave' || !confirm(m.settings_leave_confirm())) navigation.cancel();
+	});
+	function toggle(id: string) {
+		if (open && editUnsaved && !confirm(m.furniture_discard({ name: open.name }))) return;
+		editUnsaved = false;
+		editing = editing === id ? null : id;
+	}
+	/** Each new piece gets an empty form; what is typed for the next one stays when another is saved. */
+	let adds = $state(0);
 	const formId = $derived(form && 'id' in form ? form.id : null);
 	/** What could not be done with a piece: said beside its button, which may be far down the list. */
 	const failedAt = $derived(form && 'actionError' in form ? form.actionError : null);
@@ -43,7 +60,9 @@
 	const add = kept({
 		navigate: false,
 		after: (type) => {
-			if (type === 'success') void tick().then(() => addTitle?.focus({ preventScroll: true }));
+			if (type !== 'success') return;
+			adds += 1;
+			void tick().then(() => addTitle?.focus({ preventScroll: true }));
 		}
 	});
 	function closeEdit(id: string) {
@@ -106,7 +125,7 @@
 							id="change-{piece.id}"
 							aria-expanded={editing === piece.id}
 							aria-label={m.furniture_edit_label({ name: piece.name })}
-							onclick={() => (editing = editing === piece.id ? null : piece.id)}
+							onclick={() => toggle(piece.id)}
 						>
 							{m.furniture_edit()}
 						</button>
@@ -117,6 +136,7 @@
 								{piece}
 								{...problemsOf(piece.id)}
 								submit={save}
+								bind:unsaved={editUnsaved}
 								oncancel={() => closeEdit(piece.id)}
 							/>
 							{#if formId === piece.id && form && 'saveError' in form}
@@ -206,8 +226,8 @@
 			{form.saveError === 'full' ? m.furniture_full() : m.error_generic()}
 		</p>
 	{/if}
-	{#key added}
-		<FurnitureForm {...problemsOf('new')} submit={add} />
+	{#key adds}
+		<FurnitureForm {...problemsOf('new')} submit={add} bind:unsaved={addUnsaved} />
 	{/key}
 </section>
 
@@ -253,6 +273,7 @@
 	/* As high as a thumb, also where only its text shows. */
 	.piece .link.tap {
 		flex: none;
+		min-width: 2.75rem;
 		margin-block: 0;
 	}
 

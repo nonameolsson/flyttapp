@@ -586,6 +586,16 @@
 	};
 
 	/** Puts the keyboard's place on a piece. */
+	/** The arrows have just been asked for: to them, and the drawing in view with them. */
+	export async function showMoves() {
+		await tick();
+		if (!moveBox || !view) return;
+		moveBox.querySelector('button')?.focus({ preventScroll: true });
+		const { top } = view.getBoundingClientRect();
+		if (top < 0 || moveBox.getBoundingClientRect().bottom > innerHeight - 80) {
+			view.scrollIntoView({ block: 'start' });
+		}
+	}
 	export function focusPiece(id: string) {
 		frame?.querySelector<HTMLElement>(`[data-piece="${CSS.escape(id)}"]`)?.focus({
 			preventScroll: true
@@ -714,6 +724,50 @@
 		aimButton?.focus({ preventScroll: true });
 	}
 </script>
+
+{#snippet mover()}
+	{#if ratio && held && !settled && !model && !way && moves}
+		<div class="move" bind:this={moveBox} role="group" aria-label={m.fit_move({ name: held.name })}>
+			<!-- A piece has its name in the card below. -->
+			{#if held.caption}<p>{m.fit_move({ name: held.caption })}</p>{/if}
+			<div class="ways">
+				{#each WAYS as { way, label, turn } (turn)}
+					<button
+						type="button"
+						class="secondary way"
+						aria-label={label}
+						onpointerdown={(event) => {
+							if (event.button === 0) hold(way);
+						}}
+						onpointerup={letGo}
+						onpointerleave={letGo}
+						onpointercancel={letGo}
+						oncontextmenu={(event) => event.preventDefault()}
+						onclick={(event) => {
+							// A press on a key has no hold before it.
+							if (!repeated || event.detail === 0) nudge(way);
+							repeated = false;
+						}}
+					>
+						<svg viewBox="0 0 24 24" aria-hidden="true" style:transform="rotate({turn}deg)">
+							<path d="M4 12h15M13 6l6 6-6 6" />
+						</svg>
+					</button>
+				{/each}
+				<button
+					type="button"
+					class="secondary"
+					aria-pressed={aiming}
+					bind:this={aimButton}
+					onclick={() => (aim = aiming ? null : (held?.key ?? null))}
+				>
+					{m.fit_aim()}
+				</button>
+			</div>
+			<p class="hint" role="status">{aiming ? m.fit_aim_how({ name: held.name }) : ''}</p>
+		</div>
+	{/if}
+{/snippet}
 
 <div class="board-frame" class:slim>
 	<div
@@ -1032,53 +1086,10 @@
 	</div>
 	<div class="tools">
 		{@render answer?.()}
+		<!-- Beside the drawing that they move things on; a piece's own card comes after. -->
+		{#if more}{@render mover()}{/if}
 		{@render turns?.(ratio && !settled && !way ? gapText : '')}
-		{#if ratio && held && !settled && !model && !way && moves}
-			<div
-				class="move"
-				bind:this={moveBox}
-				role="group"
-				aria-label={m.fit_move({ name: held.name })}
-			>
-				<!-- A piece has its name above. -->
-				{#if held.caption}<p>{m.fit_move({ name: held.caption })}</p>{/if}
-				<div class="ways">
-					{#each WAYS as { way, label, turn } (turn)}
-						<button
-							type="button"
-							class="secondary way"
-							aria-label={label}
-							onpointerdown={(event) => {
-								if (event.button === 0) hold(way);
-							}}
-							onpointerup={letGo}
-							onpointerleave={letGo}
-							onpointercancel={letGo}
-							oncontextmenu={(event) => event.preventDefault()}
-							onclick={(event) => {
-								// A press on a key has no hold before it.
-								if (!repeated || event.detail === 0) nudge(way);
-								repeated = false;
-							}}
-						>
-							<svg viewBox="0 0 24 24" aria-hidden="true" style:transform="rotate({turn}deg)">
-								<path d="M4 12h15M13 6l6 6-6 6" />
-							</svg>
-						</button>
-					{/each}
-					<button
-						type="button"
-						class="secondary"
-						aria-pressed={aiming}
-						bind:this={aimButton}
-						onclick={() => (aim = aiming ? null : (held?.key ?? null))}
-					>
-						{m.fit_aim()}
-					</button>
-				</div>
-				<p class="hint" role="status">{aiming ? m.fit_aim_how({ name: held.name }) : ''}</p>
-			</div>
-		{/if}
+		{#if !more}{@render mover()}{/if}
 		{#if ratio && !settled && !(model && still) && (measuring || correcting || pieces.length > 0)}
 			<!-- Seen where there is a mouse, and so most likely a keyboard. -->
 			<p class="keys muted" class:visually-hidden={way !== null} id="fit-keys">

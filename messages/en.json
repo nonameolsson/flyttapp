@@ -4500,6 +4500,7 @@
 	"room_and_more": "and {count} more",
 	"room_failed": "The estimate could not be loaded. Reload the page to try again.",
 	"room_no_furniture": "Add your furniture once, and the app estimates whether it has room in every home with a floor plan.",
+	"furniture_discard": "The changes to {name} are not saved. Close without saving?",
 	"furniture_gone": "That piece is no longer there. The list is up to date.",
 	"now_label": "Now",
 	"now_waiting": "You are waiting for an answer",

@@ -15,6 +15,7 @@
 		shows: 'drawing' | '3d' | 'photo';
 		photo: string | null;
 		pieces: boolean;
+		known: string[];
 	};
 	let shown = $state<{ looksAt: () => At; lookAgain: (at: At) => void }>();
 	/** A page that is loaded again opens on the same view and photo. */
