@@ -1,32 +1,38 @@
 import { error } from '@sveltejs/kit';
+import { floorPlansOf } from '#lib/listings/floor-plans.ts';
 import { textLanguage } from '#lib/listings/language.ts';
 import { currentStatus } from '#lib/listings/status.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
+import { loadMeasuresAndDoors, loadPlanRows, measuredPlans } from '#lib/server/plan-measures.ts';
 import { loadViewingRows, viewingFlags } from '#lib/server/viewing.ts';
 import { loadViewingPhotos } from '#lib/server/viewing-photos.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params }) => {
-	const [listingResult, rows, photos, preferencesResult, membersResult] = await Promise.all([
-		locals.supabase
-			.from('listing')
-			.select(
-				`id, title, description, address, area, type, lat, lng, position_looked_up,
+	const [listingResult, rows, photos, measures, planRows, preferencesResult, membersResult] =
+		await Promise.all([
+			locals.supabase
+				.from('listing')
+				.select(
+					`id, title, description, address, area, type, lat, lng, position_looked_up,
 				listing_status (status, viewing_at, changed_at),
 				listing_note (id, author_id, body, created_at),
-				listing_summary (text_hash, summary_sv, summary_en, red_flags)`
-			)
-			.eq('id', params.id)
-			.maybeSingle(),
-		loadViewingRows(locals.supabase, params.id),
-		loadViewingPhotos(locals.supabase, params.id),
-		locals.supabase
-			.from('user_preferences')
-			.select('time_zone')
-			.eq('user_id', locals.user!.id)
-			.single(),
-		locals.supabase.from('profile').select('id, display_name, email')
-	]);
+				listing_summary (text_hash, summary_sv, summary_en, red_flags),
+				listing_source (floor_plans:raw_payload->floorPlans)`
+				)
+				.eq('id', params.id)
+				.maybeSingle(),
+			loadViewingRows(locals.supabase, params.id),
+			loadViewingPhotos(locals.supabase, params.id),
+			loadMeasuresAndDoors(locals.supabase, params.id),
+			loadPlanRows(locals.supabase, params.id),
+			locals.supabase
+				.from('user_preferences')
+				.select('time_zone')
+				.eq('user_id', locals.user!.id)
+				.single(),
+			locals.supabase.from('profile').select('id, display_name, email')
+		]);
 
 	if (listingResult.error) {
 		// An invalid id is not a server error.
@@ -36,9 +42,9 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	}
 	if (!listingResult.data) error(404, 'Not found');
 	// An empty list here would look as if the answers were gone.
-	if (!rows || !photos) error(500, 'Checklist could not be loaded');
+	if (!rows || !photos || !measures) error(500, 'Checklist could not be loaded');
 
-	const { listing_status, listing_note, listing_summary, description, ...listing } =
+	const { listing_status, listing_note, listing_summary, listing_source, description, ...listing } =
 		listingResult.data;
 	const status = currentStatus(listing_status);
 	const flags = viewingFlags({ title: listing.title, description }, listing_summary, getLocale());
@@ -53,6 +59,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		viewingToday: viewingAt !== null && day(new Date(viewingAt)) === day(new Date()),
 		rows,
 		photos,
+		measures,
+		plans: measuredPlans(floorPlansOf(listing.id, listing_source), planRows),
 		flags,
 		notes: [...listing_note].sort((a, b) => a.created_at.localeCompare(b.created_at)),
 		members: Object.fromEntries(

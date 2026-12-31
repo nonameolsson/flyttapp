@@ -18,9 +18,19 @@ import {
 	type ViewingRow,
 	type ViewingState
 } from '#lib/viewing.ts';
+import {
+	isDoor,
+	MEASURED_SIDES,
+	measureKey,
+	withChanges,
+	type Measure,
+	type MeasureChange,
+	type OtherMeasure
+} from '#lib/plan-measure.ts';
 import type { ViewingPhoto } from '#lib/viewing/photo.ts';
 
-type Answer = { ok: true } | { ok: false; problem?: ViewingProblem; theirs?: OtherAnswer };
+type Theirs = OtherAnswer | OtherMeasure;
+type Answer = { ok: true } | { ok: false; problem?: ViewingProblem; theirs?: Theirs };
 
 type Options = {
 	/** The page's own endpoint. */
@@ -30,6 +40,7 @@ type Options = {
 	rows: ViewingRow[];
 	notes: ViewingNote[];
 	photos: ViewingPhoto[];
+	measures: Measure[];
 };
 
 const TYPING_MS = 800;
@@ -55,6 +66,8 @@ export class ViewingSync {
 	notes = $state<ViewingNote[]>([]);
 	/** The photos on the server, both members', oldest first. */
 	photos = $state<ViewingPhoto[]>([]);
+	/** What is measured, both members', without what is not saved yet. */
+	#measures = $state<Measure[]>([]);
 	/** How many notes this member has saved in this visit. */
 	savedNotes = $state(0);
 	sending = $state(false);
@@ -80,7 +93,11 @@ export class ViewingSync {
 		this.rows = options.rows;
 		this.notes = options.notes;
 		this.photos = options.photos;
+		this.#measures = options.measures;
 	}
+
+	/** What is measured, with this member's unsaved numbers in it. */
+	readonly measures = $derived(withChanges(this.#measures, this.pending.measures));
 
 	get count(): number {
 		return pendingCount(this.pending);
@@ -163,6 +180,63 @@ export class ViewingSync {
 		this.#sendNow();
 	}
 
+	measure(change: MeasureChange) {
+		this.edits += 1;
+		const key = measureKey(change);
+		const before = Object.hasOwn(this.pending.measures, key)
+			? this.pending.measures[key]
+			: undefined;
+		const saved = this.#measures.find((measure) => measureKey(measure) === key);
+		// What the member saw when they began, for the server to tell a newer one of the other's.
+		const was = { ...change.was, ...before?.was };
+		for (const side of MEASURED_SIDES)
+			if (change[side] !== undefined && was[side] === undefined) was[side] = saved?.[side] ?? null;
+		// The removal may not have arrived, so what it took away is said to be gone too.
+		const gone = change.room
+			? { width_cm: null, length_cm: null, width_ok: false, length_ok: false }
+			: isDoor(change)
+				? { door_cm: null }
+				: { height_cm: null };
+		this.pending.measures[key] = {
+			...(before?.remove ? gone : before),
+			...change,
+			...(change.remove ? {} : { was }),
+			theirs: undefined
+		};
+		this.#keep();
+		this.#sendNow();
+	}
+
+	/** Whose numbers are right, when both measured the same wall: they have now seen the other's. */
+	settleMeasure(key: string, keep: 'mine' | 'theirs') {
+		const change = this.pending.measures[key];
+		if (!change?.theirs) return;
+		this.edits += 1;
+		const { lengths } = change.theirs;
+		change.was = { ...change.was, ...lengths };
+		if (keep === 'theirs') {
+			Object.assign(change, lengths);
+			// Whether theirs was said to be right stays as they left it.
+			if (lengths.width_cm !== undefined) delete change.width_ok;
+			if (lengths.length_cm !== undefined) delete change.length_ok;
+		}
+		delete change.theirs;
+		this.#keep();
+		this.#sendNow();
+	}
+
+	/** A room on no floor plan stays in the list until it is taken away, measured or not. */
+	keepRoom(room: string) {
+		if (this.pending.rooms.includes(room)) return;
+		this.pending.rooms.push(room);
+		this.#keep();
+	}
+
+	dropRoom(room: string) {
+		this.pending.rooms = this.pending.rooms.filter((name) => name !== room);
+		this.#keep();
+	}
+
 	add(kind: ViewingKind, item: string) {
 		this.#change(kind, item, { done: false, remove: undefined });
 		this.#sendNow();
@@ -238,7 +312,7 @@ export class ViewingSync {
 				if (change.done === undefined && change.mark === undefined) delete pending.items[item];
 			}
 			if (textProblem(pending.draft, Infinity)) pending.draft = '';
-			if (pendingCount(pending) > 0 || pending.draft.trim())
+			if (pendingCount(pending) > 0 || pending.draft.trim() || pending.rooms.length > 0)
 				localStorage.setItem(this.#options.key, keepViewing(pending, Date.now()));
 			else localStorage.removeItem(this.#options.key);
 		} catch {
@@ -289,12 +363,33 @@ export class ViewingSync {
 					if (now && answer !== undefined) now.was = answer;
 					this.#again = true;
 				}
-			} else if (result.theirs) {
+			} else if (result.theirs && 'answer' in result.theirs) {
 				if (now) now.theirs = result.theirs;
 			} else if (result.problem) {
 				if (unchanged && now) now.problem = result.problem;
 			} else {
 				return false;
+			}
+			this.#keep();
+		}
+		for (const key of Object.keys(this.pending.measures)) {
+			const change = $state.snapshot(this.pending.measures[key]);
+			if (change.theirs) continue;
+			const result = await this.#post({ type: 'measure', measure: change });
+			if (!result.ok && !result.problem && !result.theirs) return false;
+			const now = Object.hasOwn(this.pending.measures, key)
+				? this.pending.measures[key]
+				: undefined;
+			const unchanged = JSON.stringify(now) === JSON.stringify(change);
+			if (!result.ok && result.theirs && 'lengths' in result.theirs) {
+				if (now && unchanged) now.theirs = result.theirs;
+				else this.#again = true;
+			} else if (unchanged) delete this.pending.measures[key];
+			else {
+				if (now && result.ok)
+					for (const side of MEASURED_SIDES)
+						if (change[side] !== undefined) now.was = { ...now.was, [side]: change[side] };
+				this.#again = true;
 			}
 			this.#keep();
 		}
@@ -324,7 +419,7 @@ export class ViewingSync {
 			const answer = (await response.json()) as {
 				state?: ViewingState | null;
 				problem?: ViewingProblem;
-				theirs?: OtherAnswer;
+				theirs?: Theirs;
 			};
 			if (response.status === 409) return { ok: false, theirs: answer.theirs };
 			if (response.status === 422) return { ok: false, problem: answer.problem ?? 'invalid' };
@@ -348,10 +443,11 @@ export class ViewingSync {
 		this.photos = this.photos.filter((photo) => photo.id !== id);
 	}
 
-	#show({ rows, notes, photos }: ViewingState) {
+	#show({ rows, notes, photos, measures }: ViewingState) {
 		this.rows = rows;
 		this.notes = notes;
 		this.photos = photos;
+		this.#measures = measures;
 	}
 
 	/**

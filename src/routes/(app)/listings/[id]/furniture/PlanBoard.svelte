@@ -8,7 +8,6 @@
 		onDrawing,
 		resizedRoom,
 		roomAt,
-		roomCm,
 		turned,
 		type Furniture,
 		type Place,
@@ -20,6 +19,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import ClearedPlan from './ClearedPlan.svelte';
+	import { measuredText, sizeText, type CorrectedPlan } from '#lib/plan-measure.ts';
 	import { hasBack, shapeOf } from '#lib/plan-model.ts';
 	import type { WayOn } from './way-in.svelte.ts';
 
@@ -39,6 +39,7 @@
 		selected = $bindable(),
 		ratio = $bindable(),
 		rooms = [],
+		measured = [],
 		showRooms = true,
 		correcting = false,
 		room = $bindable(null),
@@ -75,6 +76,8 @@
 		onmove: (id: string, place: Place, done: boolean) => void;
 		/** Drawn under the furniture with their size, once the scale is known. */
 		rooms?: Room[];
+		/** Which sides of each room are measured in the home, so that their size can be trusted. */
+		measured?: CorrectedPlan['measured'];
 		showRooms?: boolean;
 		/** The rooms can be moved and resized, and the furniture is put aside. */
 		correcting?: boolean;
@@ -375,11 +378,13 @@
 
 	const metres = (cm: number) =>
 		(cm / 100).toLocaleString(getLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-	function sizeOf(of: Room): string {
-		if (!drawingCm || !ratio) return '';
-		const { width, depth } = roomCm(of, drawingCm, ratio);
-		return m.fit_room_size({ width: metres(width), depth: metres(depth) });
-	}
+	const sizeOf = (of: Room, i?: number) =>
+		drawingCm && ratio
+			? sizeText(of, drawingCm, ratio, i === undefined ? undefined : measured[i])
+			: '';
+	const isMeasured = (i: number) => Boolean(measured[i] && measuredText(measured[i]));
+	/** A room's size as it stands on the drawing: a tick says that it is measured. */
+	const sizeLabel = (area: Room, i: number) => `${isMeasured(i) ? '✓ ' : ''}${sizeOf(area, i)}`;
 	const cornerOf = (of: Room, corner: 0 | 1): Point =>
 		corner === 0 ? { x: of.x1, y: of.y1 } : { x: of.x2, y: of.y2 };
 	const chosenRoom = $derived(correcting && room !== null ? (rooms[room] ?? null) : null);
@@ -647,14 +652,14 @@
 			});
 		const high = boardPx / ratio;
 		const sizes = (showRooms && !near ? rooms : []).map((area, i) => {
-			const [w, h] = [nameWidth(sizeOf(area), false), LINE_PX];
+			const [w, h] = [nameWidth(sizeLabel(area, i), isMeasured(i)), LINE_PX];
 			const box = {
 				x1: area.x1 * boardPx,
 				x2: area.x2 * boardPx,
 				y1: area.y1 * high,
 				y2: area.y2 * high
 			};
-			return { key: `room-${i}`, w, h, spots: inside(box, w, h) };
+			return { key: `room-${i}`, w, h, spots: inside(box, w, h), must: isMeasured(i) };
 		});
 		// Of a room that fills the picture, what is far outside it is not seen.
 		const out = 24;
@@ -868,6 +873,7 @@
 							<!-- The page lists the same rooms and sizes as text. -->
 							<div
 								class="room still"
+								class:measured={measured[i] && measuredText(measured[i]) !== ''}
 								aria-hidden="true"
 								style:left="{area.x1 * 100}%"
 								style:top="{area.y1 * 100}%"
@@ -876,8 +882,14 @@
 							></div>
 							{@const at = labels[`room-${i}`]}
 							{#if at && !way}
-								<span class="size" style:left="{at.x}px" style:top="{at.y}px" aria-hidden="true">
-									{sizeOf(area)}
+								<span
+									class="size"
+									class:done={isMeasured(i)}
+									style:left="{at.x}px"
+									style:top="{at.y}px"
+									aria-hidden="true"
+								>
+									{sizeLabel(area, i)}
 								</span>
 							{/if}
 						{/each}
@@ -1358,6 +1370,15 @@
 		border: 1px dashed var(--color-drawing-room);
 		background: none;
 		pointer-events: none;
+	}
+
+	.room.still.measured {
+		border-style: solid;
+	}
+
+	.size.done {
+		z-index: 1;
+		font-weight: 700;
 	}
 
 	.room.selected {

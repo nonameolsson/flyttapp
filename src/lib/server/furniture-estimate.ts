@@ -50,15 +50,27 @@ export async function loadEstimates(
 		.from('plan_reading')
 		.select('listing_id, plan_url, reading, failed, attempts, updated_at')
 		.order('updated_at', { ascending: false });
+	let measures = supabase
+		.from('plan_measure')
+		.select('listing_id, plan_url, room, x, y, width_cm, length_cm, height_cm, width_ok, length_ok')
+		.neq('plan_url', '')
+		.order('created_at')
+		.order('room');
 	if (listing) {
 		scales = scales.eq('listing_id', listing);
 		rooms = rooms.eq('listing_id', listing);
 		readings = readings.eq('listing_id', listing);
+		measures = measures.eq('listing_id', listing);
 	}
-	const [scaled, corrected, read] = await Promise.all([scales, rooms, readings]);
-	if (scaled.error || corrected.error || read.error) {
+	const [scaled, corrected, read, measured] = await Promise.all([
+		scales,
+		rooms,
+		readings,
+		measures
+	]);
+	if (scaled.error || corrected.error || read.error || measured.error) {
 		// Half of it could give a wrong answer, such as AI's rooms where a member corrected them.
-		const failed = scaled.error ?? corrected.error ?? read.error;
+		const failed = scaled.error ?? corrected.error ?? read.error ?? measured.error;
 		console.error('Loading floor plans for the furniture failed', failed?.message);
 		return failure;
 	}
@@ -67,6 +79,7 @@ export async function loadEstimates(
 		`${row.listing_id} ${row.plan_url}`;
 	const scaleOf = new Map(scaled.data.map((row) => [keyOf(row), row]));
 	const roomsOf = new Map(corrected.data.map((row) => [keyOf(row), parseRooms(row.rooms)]));
+	const measuresOf = Map.groupBy(measured.data, keyOf);
 	const readingOf = new Map(read.data.map((row) => [keyOf(row), row]));
 	return {
 		any: true,
@@ -80,6 +93,7 @@ export async function loadEstimates(
 					return {
 						scale: scaleOf.get(key) ?? null,
 						rooms: roomsOf.get(key) ?? null,
+						measures: measuresOf.get(key) ?? [],
 						reading: readingState(readingOf.get(key) ?? null)
 					};
 				}),

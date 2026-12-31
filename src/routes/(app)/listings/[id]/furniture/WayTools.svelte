@@ -13,6 +13,7 @@
 	import { keyboardPick } from '#lib/listings/keyboard-pick.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { doorName as nameOfDoor } from '#lib/plan-doors.ts';
 	import { DOOR_M, heightOf, type Passage } from '#lib/plan-model.ts';
 	import { leastSide, type Carried, type Narrow, type Pose } from '#lib/plan-way.ts';
 	import type { NoAnswer, WayIn } from './way-in.svelte.ts';
@@ -61,20 +62,8 @@
 		way: m.way_none_way
 	};
 
-	function doorName(passage: Passage, asFront = true): string {
-		if (asFront && passage.door === wayIn.front.door) return m.way_front();
-		const names = passage.rooms.flatMap((room) => (room === null ? [] : [rooms[room].name]));
-		const name =
-			names.length === 2
-				? (asFront ? m.way_door_between : m.way_door_short)({ one: names[0], other: names[1] })
-				: m.way_door_out({ room: names[0] ?? '' });
-		// Two doors between the same rooms are told apart by number.
-		const alike = wayIn.passages.filter(({ rooms: [a, b] }) => {
-			const [c, d] = passage.rooms;
-			return a === c && b === d;
-		});
-		return alike.length > 1 ? `${name} (${alike.indexOf(passage) + 1})` : name;
-	}
+	const doorName = (passage: Passage, asFront = true) =>
+		nameOfDoor(wayIn.passages, passage, rooms, wayIn.front.door, !asFront);
 	const placeName = (place: Narrow) => {
 		if (place.kind === 'room') return rooms[place.room].name;
 		const passage = wayIn.passages.find(({ door }) => door === place.door);

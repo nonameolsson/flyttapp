@@ -45,6 +45,15 @@ select test.assert(
 			and count(*) filter (where is_front) = 1 from public.plan_door),
 	'there is one front door, and its width stays'
 );
+select test.assert(
+	(select updated_by = '00000000-0000-0000-0000-0000d0070a01' from public.plan_door where x = 0.4321),
+	'choosing the front door does not say who measured it'
+);
+update public.plan_door set width_cm = 74 where x = 0.4321;
+select test.assert(
+	(select updated_by = auth.uid() from public.plan_door where x = 0.4321), 'a new width does'
+);
+update public.plan_door set width_cm = 73 where x = 0.4321;
 insert into public.plan_door (listing_id, plan_url, x, y, is_front) values
 	('00000000-0000-0000-0000-0000d0070b01', 'p', 0.9, 0.9, true);
 select test.assert(
@@ -84,6 +93,11 @@ select test.assert(
 		and jsonb_array_length(:'cim'::jsonb #> '{listing,0,plan_door}') = 4
 		and jsonb_path_exists(:'cim'::jsonb, '$.listing[0].plan_door[*] ? (@.width_cm == 73)'),
 	'the download has the height and the doors'
+);
+select test.assert(
+	jsonb_path_exists(:'cim'::jsonb, '$.listing[0].plan_door[*] ? (exists (@.updated_by))')
+		and position('0000d0070a01' in :'cim'::jsonb #>> '{listing,0,plan_door}') = 0,
+	'the other member''s id is not in it'
 );
 
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000d0070a03"}', false);

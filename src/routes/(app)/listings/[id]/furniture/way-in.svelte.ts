@@ -10,12 +10,12 @@ import {
 import { SvelteMap } from 'svelte/reactivity';
 import { Optimistic } from '#lib/optimistic/optimistic.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { frontDoor } from '#lib/plan-doors.ts';
 import { heightOf, inRoom, isRug, type HomeModel } from '#lib/plan-model.ts';
 import {
 	carry,
 	comesIn,
 	leastSide,
-	likelyFront,
 	lineTo,
 	wayTo,
 	type Carried,
@@ -100,9 +100,7 @@ export class WayIn {
 	/** The front door's place in the list, and whether a member chose it. */
 	readonly front = $derived.by(() => {
 		const home = this.#from.home();
-		const chosen = this.doors.findIndex((door) => door.is_front);
-		if (home?.passages.some(({ door }) => door === chosen)) return { door: chosen, chosen: true };
-		return { door: home && likelyFront(home), chosen: false };
+		return home ? frontDoor(home, this.doors) : { door: null, chosen: false };
 	});
 
 	/** Where a piece stands, by its room's place in the list; -1 in none. */
