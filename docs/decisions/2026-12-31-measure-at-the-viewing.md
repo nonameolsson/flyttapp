@@ -16,6 +16,10 @@ Date: 2026-12-31. Status: 🟡 Default. Affects: §7.15, §7.21, §8.
   app asks before it uses it. The limits (30 cm and 8 %; 50 cm and 25 % for the
   first) come from the test of AI's readings, where no wall was more than 30 cm
   wrong.
+- An answer belongs to one side of a room, so adding the length does not take
+  back a width that was confirmed.
+- Two members with a phone each can measure the same wall. Lengths up to 3 cm
+  apart count as the same; past that the page asks instead of keeping the last.
 - In 3D a measured room has a tick beside its name instead of the word: a wider
   name had no space on the floor and pushed other rooms' names away.
 - Not included: measuring with the camera.

@@ -11,6 +11,7 @@ import {
 	type ViewingState
 } from '#lib/viewing.ts';
 import { saveNote } from './listing-changes.ts';
+import type { OtherMeasure } from '#lib/plan-measure.ts';
 import { loadMeasures, saveMeasure } from './plan-measures.ts';
 import { loadViewingPhotos } from './viewing-photos.ts';
 import { textHash } from './listing-summary.ts';
@@ -79,7 +80,7 @@ export function viewingFlags(
 }
 
 /** Saved, failed, or not saved because the other member has answered in the meantime. */
-export type SaveOutcome = 'saved' | 'failed' | { theirs: OtherAnswer };
+export type SaveOutcome = 'saved' | 'failed' | { theirs: OtherAnswer | OtherMeasure };
 
 /**
  * Saves one change. An item's change carries only the fields the member
@@ -111,7 +112,8 @@ export async function saveViewingChange(
 		return id === null ? 'failed' : 'saved';
 	}
 
-	if (change.type === 'measure') return saveMeasure(supabase, listingId, change.measure);
+	if (change.type === 'measure')
+		return saveMeasure(supabase, member.userId, listingId, change.measure);
 
 	if (change.type === 'remove') {
 		const { error } = await supabase

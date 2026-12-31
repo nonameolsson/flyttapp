@@ -32,9 +32,15 @@ export type Measure = {
 	length_cm: number | null;
 	/** Of the ceiling; only for the whole home. */
 	height_cm: number | null;
-	/** A member has said that it is right although the drawing says something else. */
-	confirmed: boolean;
+	/** A member has said that the side is right although the drawing says something else. */
+	width_ok: boolean;
+	length_ok: boolean;
+	/** Who measured last, and when, as the server has it. */
+	updated_by?: string | null;
+	updated_at?: string;
 };
+
+export const okOf = { width_cm: 'width_ok', length_cm: 'length_ok' } as const;
 
 export const MEASURED_SIDES = ['width_cm', 'length_cm', 'height_cm'] as const;
 export type MeasuredSide = (typeof MEASURED_SIDES)[number];
@@ -55,6 +61,14 @@ export function measuredCm(raw: string, side: MeasuredSide): number | null {
 	const hasUnit = /m\s*$/i.test(raw);
 	const cm = !hasUnit && bare !== null && bare < METRES_BELOW ? lengthInCm(raw, 'm') : bare;
 	return cm !== null && cm >= min && cm <= max ? cm : null;
+}
+
+/** The unit a number is taken for while it is typed; empty when it says so itself, or is none. */
+export function typedUnit(raw: string): 'm' | 'cm' | '' {
+	if (raw.trim() === '') return 'm';
+	const bare = lengthInCm(raw, 'cm');
+	if (bare === null || /m\s*$/i.test(raw)) return '';
+	return bare < METRES_BELOW ? 'm' : 'cm';
 }
 
 export const isMeasurable = (value: unknown, side: MeasuredSide): value is number =>
@@ -122,13 +136,15 @@ export const pointOf = (room: Room): Point => {
 	return { x: rounded(x), y: rounded(y) };
 };
 
-/** How much longer (above zero) or shorter a measured side is than the drawing makes it. */
-export type Difference = { side: 'width_cm' | 'length_cm'; cm: number };
-
+/** A measured side that is not believed until a member says that it is right. */
 export type Doubt = {
-	/** The side that differs the most. */
-	off: Difference;
-	/** Both sides agree when they change places. */
+	side: 'width_cm' | 'length_cm';
+	/** What was typed, and what was to be expected. */
+	cm: number;
+	expected: number;
+	/** What it was expected by: the drawing's line, what else is measured, or the room's other side. */
+	by: 'line' | 'measures' | 'other_side';
+	/** It agrees when it changes places with the other side, or is that side. */
 	swapped: boolean;
 };
 
@@ -181,11 +197,15 @@ export const percentLonger = ({ drawingCm, lineCm }: CorrectedPlan): number =>
 	drawingCm && lineCm ? Math.round((drawingCm / lineCm - 1) * 100) : 0;
 
 type Side = { share: number; cm: number };
+const ROOM_SIDES = ['width_cm', 'length_cm'] as const;
 
 /** AI's walls are within 30 cm of the truth, and rooms on a drawing are as a rule closer. */
 const APART = { cm: 30, share: 0.08 };
 /** The first measurement is there to correct the scale, so only a slip is asked about. */
 const FIRST_APART = { cm: 50, share: 0.25 };
+/** This close to the room's other side, a number is likely to be that side. */
+const LIKE_CM = 10;
+const LIKE_SHARE = 0.03;
 const isFar = (off: number, expected: number, { cm, share } = APART) =>
 	Math.abs(off) > Math.max(cm, expected * share);
 
@@ -226,33 +246,58 @@ export function correctPlan(
 		return at >= 0 && hasSize(measure) ? [at] : [];
 	});
 	for (const at of order) {
-		const { width_cm, length_cm, confirmed } = of[at]!;
-		const wide = rooms[at].x2 - rooms[at].x1;
-		const high = (rooms[at].y2 - rooms[at].y1) / ratio;
-		const own: (Side & Pick<Difference, 'side'>)[] = [
-			...(width_cm === null ? [] : [{ side: 'width_cm' as const, share: wide, cm: width_cm }]),
-			...(length_cm === null ? [] : [{ side: 'length_cm' as const, share: high, cm: length_cm }])
-		];
+		const measure = of[at]!;
+		const shares = {
+			width_cm: rooms[at].x2 - rooms[at].x1,
+			length_cm: (rooms[at].y2 - rooms[at].y1) / ratio
+		};
+		const own = ROOM_SIDES.flatMap((side) => {
+			const cm = measure[side];
+			return cm === null ? [] : [{ side, share: shares[side], cm, ok: measure[okOf[side]] }];
+		});
 		const isFirst = sides.length === 0;
 		const expected = isFirst ? lineCm : scaleOf(sides);
 		// Without a scale the two sides of the first room can still be held against each other.
-		const cm = expected ?? fitted(own);
-		const wrong = (all: (Side & Pick<Difference, 'side'>)[]) => {
-			const isOff = (by: number, limit?: typeof APART) =>
-				all.some((side) => isFar(side.cm - side.share * by, side.share * by, limit));
-			return isFirst ? isOff(cm, FIRST_APART) || isOff(fitted(all)) : isOff(cm);
+		const scale = expected ?? fitted(own);
+		const isOff = ({ cm, share }: Side, by: number, limit?: typeof APART) =>
+			isFar(cm - share * by, share * by, limit);
+		/** The sides that nobody has said yes to and that are far from what was expected. */
+		const wrongOf = (all: typeof own) => {
+			const settled = all.filter(({ ok }) => ok);
+			return all.filter((side) => {
+				if (side.ok) return false;
+				if (!isFirst) return isOff(side, scale);
+				// Beside a side that is odd but right, either scale will do.
+				if (settled.length > 0)
+					return isOff(side, scale, FIRST_APART) && isOff(side, fitted(settled));
+				return isOff(side, scale, FIRST_APART) || isOff(side, fitted(all));
+			});
 		};
-		if (!confirmed && wrong(own)) {
-			const [off] = own
-				.map((side) => ({ side: side.side, cm: Math.round(side.cm - side.share * cm) }))
-				.sort((a, b) => Math.abs(b.cm) - Math.abs(a.cm));
-			const turned =
-				own.length === 2 &&
-				!wrong([
-					{ ...own[0], cm: own[1].cm },
-					{ ...own[1], cm: own[0].cm }
-				]);
-			doubts[at] = { off, swapped: turned };
+		const wrong = wrongOf(own);
+		const [first] = own;
+		const other = shares[first.side === 'width_cm' ? 'length_cm' : 'width_cm'] * scale;
+		const swapped =
+			own.length === 2
+				? wrong.length > 0 &&
+					wrongOf([
+						{ ...own[0], cm: own[1].cm, ok: false },
+						{ ...own[1], cm: own[0].cm, ok: false }
+					]).length === 0
+				: // One number that is the room's other side changes the whole home when it is the first.
+					expected !== null &&
+					!first.ok &&
+					isOff(first, scale) &&
+					Math.abs(first.cm - other) <= Math.max(LIKE_CM, other * LIKE_SHARE);
+		if (wrong.length > 0 || swapped) {
+			const off = ({ cm, share }: Side) => Math.abs(cm - share * scale);
+			const [most] = (wrong.length > 0 ? wrong : own).toSorted((a, b) => off(b) - off(a));
+			doubts[at] = {
+				side: most.side,
+				cm: most.cm,
+				expected: Math.round(most.share * scale),
+				by: !isFirst ? 'measures' : lineCm ? 'line' : 'other_side',
+				swapped
+			};
 			continue;
 		}
 		used.add(at);
@@ -363,15 +408,20 @@ function resized(
 	}));
 }
 
-/** What is worth measuring next, and why. */
-export type Next = { room: number; side: 'width_cm' | 'length_cm'; why: 'scale' | 'furniture' };
+/** What is worth doing next, and why. */
+export type Next =
+	| { why: 'scale' | 'furniture'; room: number; side: 'width_cm' | 'length_cm' }
+	/** A room's measurements wait for a yes. */
+	| { why: 'answer'; room: number }
+	/** The scale is right, and no furniture is known to stand tight. */
+	| { why: 'enough' };
 
 /** Furniture with more room than this to every wall is in no doubt. */
 const TIGHT_CM = 40;
 
 /**
  * One long wall first, since it corrects the scale for the whole home. Then the rooms where the
- * furniture is closest to the walls, or past them. Null when nothing more is worth it.
+ * furniture is closest to the walls, or past them. Null without rooms.
  */
 export function measureNext(
 	{ rooms, measured, doubts, drawingCm, byMeasure }: CorrectedPlan,
@@ -379,9 +429,10 @@ export function measureNext(
 	ratio: number
 ): Next | null {
 	if (rooms.length === 0) return null;
+	const asked = doubts.findIndex(Boolean);
 	if (!byMeasure) {
 		// One that is asked about must be answered before another helps.
-		if (doubts.some(Boolean)) return null;
+		if (asked >= 0) return { why: 'answer', room: asked };
 		const [longest] = rooms
 			.flatMap((area, room) => {
 				const { width, depth } = roomCm(area, 1, ratio);
@@ -412,7 +463,8 @@ export function measureNext(
 		})
 		.filter(({ left }) => left < TIGHT_CM)
 		.sort((a, b) => a.left - b.left);
-	return tightest ? { room: tightest.room, side: tightest.side, why: 'furniture' } : null;
+	if (tightest) return { why: 'furniture', room: tightest.room, side: tightest.side };
+	return asked >= 0 ? { why: 'answer', room: asked } : { why: 'enough' };
 }
 
 // ---------------------------------------------------------------------------
@@ -421,7 +473,35 @@ export function measureNext(
 
 /** One room's change: only the sides the member changed, or all of it taken away. */
 export type MeasureChange = Pick<Measure, 'plan_url' | 'room' | 'x' | 'y'> &
-	Partial<Record<MeasuredSide, number | null>> & { confirmed?: boolean; remove?: true };
+	Partial<Record<MeasuredSide, number | null>> & {
+		width_ok?: boolean;
+		length_ok?: boolean;
+		remove?: true;
+		/** The saved lengths this member saw, so that the other's newer one is not replaced unseen. */
+		was?: Lengths;
+	};
+
+type Lengths = Partial<Record<MeasuredSide, number | null>>;
+
+/** What the other member measured in the meantime: only the sides that differ. */
+export type OtherMeasure = { by: string | null; lengths: Lengths };
+
+/** A change on its way, which waits for the member to say whose numbers are right. */
+export type PendingMeasure = MeasureChange & { theirs?: OtherMeasure };
+
+/** Two people hold a tape measure a little differently. */
+const ALIKE_CM = 3;
+
+/** The sides that the other member has measured since, and not as this change has them. */
+export function unseen(saved: Lengths, change: MeasureChange): Lengths {
+	const others: Lengths = {};
+	for (const side of MEASURED_SIDES) {
+		const [theirs, mine, was] = [saved[side] ?? null, change[side], change.was?.[side]];
+		if (theirs === null || mine === undefined || was === undefined || theirs === was) continue;
+		if (mine === null || Math.abs(theirs - mine) > ALIKE_CM) others[side] = theirs;
+	}
+	return others;
+}
 
 export const measureKey = ({ plan_url, room }: Pick<Measure, 'plan_url' | 'room'>) =>
 	`${plan_url}\n${room}`;
@@ -429,7 +509,10 @@ export const measureKey = ({ plan_url, room }: Pick<Measure, 'plan_url' | 'room'
 /** Checks a change that was posted, or kept on the device; null when it is not one. */
 export function parseMeasureChange(raw: unknown): MeasureChange | null {
 	if (typeof raw !== 'object' || raw === null) return null;
-	const { plan_url, room, x, y, confirmed, remove, ...rest } = raw as Record<string, unknown>;
+	const { plan_url, room, x, y, width_ok, length_ok, remove, was, ...rest } = raw as Record<
+		string,
+		unknown
+	>;
 	if (typeof plan_url !== 'string' || plan_url.length > 1000) return null;
 	if (typeof room !== 'string' || room !== room.trim() || room.length > MAX_MEASURED_ROOM)
 		return null;
@@ -449,18 +532,33 @@ export function parseMeasureChange(raw: unknown): MeasureChange | null {
 		change[side] = value;
 	}
 	if (room === '' && (plan_url !== '' || hasPoint)) return null;
-	if (typeof confirmed === 'boolean') change.confirmed = confirmed;
+	if (typeof width_ok === 'boolean') change.width_ok = width_ok;
+	if (typeof length_ok === 'boolean') change.length_ok = length_ok;
+	if (typeof was === 'object' && was !== null) {
+		const seen: Lengths = {};
+		for (const side of MEASURED_SIDES) {
+			const value = (was as Record<string, unknown>)[side];
+			if (value === null || isMeasurable(value, side)) seen[side] = value;
+		}
+		change.was = seen;
+	}
 	return change;
 }
 
 /** The saved measurements with what is not saved yet over them, in the order they were taken. */
 export function withChanges(
 	saved: Measure[],
-	changes: Record<string, MeasureChange>
-): (Measure & { unsaved: boolean })[] {
+	changes: Record<string, PendingMeasure>
+): (Measure & { unsaved: boolean; theirs?: OtherMeasure })[] {
 	const known = new Set(saved.map(measureKey));
 	const added = Object.values(changes).filter((change) => !known.has(measureKey(change)));
-	const nothing = { width_cm: null, length_cm: null, height_cm: null, confirmed: false };
+	const nothing = {
+		width_cm: null,
+		length_cm: null,
+		height_cm: null,
+		width_ok: false,
+		length_ok: false
+	};
 	return [...saved, ...added.map((change) => ({ ...nothing, ...change }))].flatMap((measure) => {
 		const key = measureKey(measure);
 		const change = Object.hasOwn(changes, key) ? changes[key] : undefined;

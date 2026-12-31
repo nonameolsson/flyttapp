@@ -35,7 +35,7 @@ do $$ begin
 	execute pg_temp.add('room, length_cm', $q$'Förråd', 180$q$);
 	execute pg_temp.add('height_cm', '252');
 end $$;
-select test.assert((select count(*) = 3 and bool_and(not confirmed) from public.plan_measure),
+select test.assert((select count(*) = 3 and bool_and(not width_ok and updated_by = auth.uid()) from public.plan_measure),
 	'rooms on a plan, rooms on none and the ceiling are kept');
 
 -- As the app does it: only the side that a member changed.
@@ -48,6 +48,28 @@ select test.assert(
 	(select width_cm = 415 and length_cm = 310 and x = 0.3 from public.plan_measure where plan_url = 'p'),
 	'one member''s length leaves the other''s width'
 );
+
+-- Only a changed length says who measured.
+reset role;
+insert into auth.users (id, email) values
+	('00000000-0000-0000-0000-000346000a02', 'kai.measure@example.com');
+update public.profile set household_id =
+	(select household_id from public.profile where id = '00000000-0000-0000-0000-000346000a01')
+	where id = '00000000-0000-0000-0000-000346000a02';
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000346000a02"}', false);
+update public.plan_measure set width_ok = true where plan_url = 'p';
+select test.assert(
+	(select updated_by = '00000000-0000-0000-0000-000346000a01' from public.plan_measure where plan_url = 'p'),
+	'a yes does not make it the other member''s measurement'
+);
+update public.plan_measure set width_cm = 416 where plan_url = 'p';
+select test.assert(
+	(select updated_by = '00000000-0000-0000-0000-000346000a02' from public.plan_measure where plan_url = 'p'),
+	'a new length does'
+);
+update public.plan_measure set width_cm = 415 where plan_url = 'p';
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000346000a01"}', false);
 
 select test.assert_raises(pg_temp.add('room, width_cm', $q$'Hall', 10$q$), 'violates check', 'too narrow');
 select test.assert_raises(pg_temp.add('room, width_cm', $q$'Hall', 4000$q$), 'violates check', 'too wide');

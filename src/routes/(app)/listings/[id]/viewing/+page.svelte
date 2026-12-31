@@ -5,6 +5,7 @@
 	import { flushSync, onMount, untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page as pageState } from '$app/state';
 	import {
 		formatShortDate,
 		formatShortDateTime,
@@ -43,7 +44,7 @@
 	import { focusPhoto, Removal } from '#lib/viewing/removal.svelte.ts';
 	import SaveBar from '#lib/viewing/SaveBar.svelte';
 	import UndoSlip from '#lib/viewing/UndoSlip.svelte';
-	import type { Measure, MeasureChange } from '#lib/plan-measure.ts';
+	import { measureKey, type Measure, type MeasureChange } from '#lib/plan-measure.ts';
 	import type { PageProps } from './$types';
 	import MeasurePart from './MeasurePart.svelte';
 	import { ViewingSync } from './viewing-sync.svelte.ts';
@@ -108,7 +109,21 @@
 	let mapUrl = $derived(externalMapUrl(data.listing));
 	/** A length that cannot be read. */
 	let notMeasured = $state(false);
-	let hasProblem = $derived(notMeasured || items.some((item) => item.problem || item.theirs));
+	let measurePart = $state<{ show: (key: string) => void }>();
+	/** The rooms whose measurements are not used until a member has said that they are right. */
+	let asked = $state<string[]>([]);
+	// The furniture page leads here about a question; it is known once the drawing has loaded.
+	let isAnswering = pageState.url.searchParams.has('answer');
+	$effect(() => {
+		if (!isAnswering || asked.length === 0) return;
+		isAnswering = false;
+		measurePart?.show(asked[0]);
+	});
+	let hasProblem = $derived(
+		notMeasured ||
+			items.some((item) => item.problem || item.theirs) ||
+			sync.measures.some((measure) => measure.theirs)
+	);
 
 	/** Answer fields opened by hand; one with an answer is always open. */
 	let opened = $state<Record<string, boolean>>({});
@@ -337,9 +352,11 @@
 		const last = removal.take();
 		if (typeof last === 'string') photos.restore(last);
 		else if (last && 'room' in last) {
-			const { width_cm, length_cm, confirmed, plan_url, room, x, y } = last;
-			sync.measure({ plan_url, room, x, y, width_cm, length_cm, confirmed });
-			jump('measure');
+			const { plan_url, room, x, y, width_cm, length_cm, height_cm, width_ok, length_ok } = last;
+			const sides = room ? { width_cm, length_cm, width_ok, length_ok } : { height_cm };
+			sync.measure({ plan_url, room, x, y, ...sides });
+			flushSync();
+			measurePart?.show(measureKey(last));
 		} else if (last) {
 			sync.restore(last);
 			list[last.kind]?.focus();
@@ -365,16 +382,22 @@
 		return (id && data.members[id]) || m.member_unknown();
 	}
 
+	/** To the first thing that cannot be saved: a text, a length or a question about both. */
+	function toProblem() {
+		const first = page?.querySelector<HTMLElement>('[aria-invalid="true"], .doubt button');
+		first?.scrollIntoView({ block: 'center', behavior: 'instant' });
+		first?.focus({ preventScroll: true });
+	}
+
 	/** Short enough for the space every row keeps for it, so nothing moves when it appears. */
-	function changed(item: ViewingItem): string {
-		if (!item.updatedAt) return '';
+	function stamp(by: string | null, at: string): string {
 		const day = (value: string | number) =>
 			new Date(value).toLocaleDateString('en-CA', { timeZone: data.timeZone });
 		const time =
-			day(item.updatedAt) === day(Date.now())
-				? formatTime(item.updatedAt, data.timeZone)
-				: formatShortDate(item.updatedAt, data.timeZone);
-		return m.viewing_changed_by({ who: memberName(item.updatedBy), time });
+			day(at) === day(Date.now())
+				? formatTime(at, data.timeZone)
+				: formatShortDate(at, data.timeZone);
+		return m.viewing_changed_by({ who: memberName(by), time });
 	}
 
 	// What was noted here is told to the other member as one, once the member
@@ -455,7 +478,7 @@
 		{#if item.unsaved}
 			<span class="badge muted">{m.viewing_not_saved()}</span>
 		{:else if item.done || item.answer}
-			{changed(item)}
+			{item.updatedAt ? stamp(item.updatedBy, item.updatedAt) : ''}
 		{/if}
 	</span>
 {/snippet}
@@ -709,9 +732,16 @@
 			listing={data.listing.id}
 			plans={data.plans}
 			measures={sync.measures}
+			named={sync.pending.rooms}
+			who={memberName}
+			{stamp}
+			bind:this={measurePart}
 			onmeasure={(change: MeasureChange) => sync.measure(change)}
 			onremove={removeMeasure}
+			onsettle={(key: string, keep: 'mine' | 'theirs') => sync.settleMeasure(key, keep)}
+			onroom={(room: string, keep: boolean) => (keep ? sync.keepRoom(room) : sync.dropRoom(room))}
 			bind:invalid={notMeasured}
+			bind:asked
 		/>
 	</section>
 
@@ -841,14 +871,18 @@
 
 	<!-- Always in reach: whether everything is saved, and the way on to the rating. -->
 	<p class="visually-hidden" role="status">{announced}</p>
-	<SaveBar bind:height={barHeight} warning={!!(trouble || hasProblem || photoProblem)}>
+	<SaveBar
+		bind:height={barHeight}
+		warning={!!(trouble || hasProblem || photoProblem || asked.length > 0)}
+	>
 		{#snippet message()}
 			{#if leaveBlocked}
 				{leaveBlocked === 'offline' ? m.viewing_offline_leave() : m.viewing_leave_refused()}
 			{:else if photoProblem}
 				{photoProblem}
 			{:else if hasProblem}
-				{m.viewing_needs_fix()}
+				{m.viewing_needs_fix_short()}
+				<button type="button" class="link tap" onclick={toProblem}>{m.viewing_show_it()}</button>
 			{:else if waiting}
 				{waiting}
 				<button type="button" class="link tap" onclick={retry}>{m.viewing_retry()}</button>
@@ -856,6 +890,13 @@
 				{sending}
 			{:else if sync.pending.draft.trim()}
 				{m.viewing_note_open()}
+			{:else if asked.length > 0}
+				{asked.length === 1
+					? m.measure_waiting_one({ room: asked[0].split('\n')[1] })
+					: m.measure_waiting({ count: asked.length })}
+				<button type="button" class="link tap" onclick={() => measurePart?.show(asked[0])}>
+					{m.measure_answer()}
+				</button>
 			{:else}
 				{m.viewing_all_saved()}
 			{/if}
@@ -893,7 +934,7 @@
 		typeof what === 'string'
 			? m.viewing_photo_removed()
 			: 'room' in what
-				? m.measure_removed({ room: what.room })
+				? m.measure_removed({ room: what.room || m.measure_ceiling() })
 				: m.viewing_removed({ item: what.text })}
 	onundo={undoFromSlip}
 	{barHeight}

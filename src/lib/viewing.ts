@@ -5,7 +5,8 @@ import {
 	measureKey,
 	parseMeasureChange,
 	type Measure,
-	type MeasureChange
+	type MeasureChange,
+	type PendingMeasure
 } from '#lib/plan-measure.ts';
 import { distanceKm } from '#lib/scoring.ts';
 
@@ -116,7 +117,9 @@ export type PendingItem = {
 export type Pending = {
 	items: Record<string, PendingItem>;
 	/** Measurements (7.21), by `measureKey()`. */
-	measures: Record<string, MeasureChange>;
+	measures: Record<string, PendingMeasure>;
+	/** Rooms on no floor plan, added here to be measured (7.21); their names are kept, not sent. */
+	rooms: string[];
 	notes: string[];
 	draft: string;
 };
@@ -124,6 +127,7 @@ export type Pending = {
 export const nothingPending = (): Pending => ({
 	items: {},
 	measures: {},
+	rooms: [],
 	notes: [],
 	draft: ''
 });
@@ -344,6 +348,8 @@ export function parseKeptViewing(raw: string | null, now: number): Pending | nul
 		const measure = parseMeasureChange(value);
 		if (measure) pending.measures[measureKey(measure)] = measure;
 	}
+	if (Array.isArray(kept.rooms))
+		pending.rooms = kept.rooms.filter((room): room is string => typeof room === 'string');
 	pending.notes = kept.notes.filter((note): note is string => typeof note === 'string');
 	pending.draft = typeof kept.draft === 'string' ? kept.draft : '';
 	return pending;

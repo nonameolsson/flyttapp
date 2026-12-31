@@ -5,55 +5,83 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
-	import { MAX_ROOM_NAME, roomCm } from '#lib/furniture.ts';
+	import { MAX_ROOM_NAME, roomCm, type Room } from '#lib/furniture.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
 		correctPlan,
+		MEASURED_SIDES,
 		measuredCm,
 		measuredText,
+		measureKey,
 		measureKeys,
 		measureNext,
 		measuresOf,
+		okOf,
 		percentLonger,
 		pointOf,
 		roomLabels,
+		typedUnit,
 		type Doubt,
 		type Measure,
 		type MeasureChange,
-		type MeasuredSide
+		type MeasuredSide,
+		type Next,
+		type OtherMeasure
 	} from '#lib/plan-measure.ts';
 	import type { MeasuredPlan } from '#lib/server/plan-measures.ts';
+	import RoomPicture from './RoomPicture.svelte';
 	import { textProblem } from '#lib/viewing.ts';
+
+	type Shown = Measure & { unsaved: boolean; theirs?: OtherMeasure };
 
 	let {
 		listing,
 		plans,
 		measures,
+		named,
+		who,
+		stamp,
 		onmeasure,
 		onremove,
-		invalid = $bindable(false)
+		onsettle,
+		onroom,
+		invalid = $bindable(false),
+		asked = $bindable([])
 	}: {
 		listing: string;
 		plans: MeasuredPlan[];
 		/** In the order they were taken, with what is not saved yet. */
-		measures: (Measure & { unsaved: boolean })[];
+		measures: Shown[];
+		/** Rooms on no drawing that a member has added, measured or not. */
+		named: string[];
+		who: (member: string | null) => string;
+		/** Who measured, and when, in a few words. */
+		stamp: (by: string | null, at: string) => string;
 		onmeasure: (change: MeasureChange) => void;
 		/** Takes a room's numbers away; the page can bring them back. */
 		onremove: (measure: Measure) => void;
+		/** Whose number is right, when both measured the same wall. */
+		onsettle: (key: string, keep: 'mine' | 'theirs') => void;
+		onroom: (room: string, keep: boolean) => void;
 		/** Something typed here is no length, and so is not saved. */
 		invalid?: boolean;
+		/** The rooms whose measurements wait for a yes. */
+		asked?: string[];
 	} = $props();
 
 	type Row = {
 		/** The room it is saved under; empty for the whole home. */
 		id: Pick<Measure, 'plan_url' | 'room' | 'x' | 'y'>;
 		label: string;
-		measure: (Measure & { unsaved: boolean }) | null;
+		measure: Shown | null;
 		/** What stands under each side: the drawing's own length, or the one that follows from others. */
 		hints: Partial<Record<MeasuredSide, string>>;
 		done: string;
 		doubt: Doubt | null;
+		/** On no drawing, so a member can take it off the list. */
+		own: boolean;
+		drawn: { picture: string; ratio: number; room: Room } | null;
 	};
 
 	/** Each drawing's width over its height, once it has loaded. */
@@ -69,6 +97,10 @@
 
 	const metres = (cm: number, digits = 2) =>
 		(cm / 100).toLocaleString(getLocale(), { maximumFractionDigits: digits, useGrouping: false });
+
+	/** "3,42 m", in one piece. */
+	const long = (cm: number | null | undefined) =>
+		typeof cm === 'number' ? `${metres(cm)}\u00a0m` : m.measure_none();
 
 	/**
 	 * The measurements as they were when a field was left, until the tap that left it has landed:
@@ -129,17 +161,36 @@
 				measure: of[at],
 				hints: hintsOf(at),
 				done: fit ? measuredText(fit.measured[at]) : '',
-				doubt: fit?.doubts[at] ?? null
+				doubt: fit?.doubts[at] ?? null,
+				own: false,
+				drawn: ratio ? { picture: plan.picture, ratio, room } : null
 			}));
 			const next = fit && ratio ? measureNext(fit, pieces, ratio) : null;
 			const scale = fit?.byMeasure ? scaleText(percentLonger(fit)) : '';
 			return { plan, number: i + 1, rows, next, scale, loose };
 		})
 	);
+	type Sheet = (typeof sheets)[number];
+
+	const keyOf = (row: Row) => measureKey(row.id);
+	const tipText = (next: Next, rows: Row[]) => {
+		if (next.why === 'enough') return m.measure_enough();
+		const room = rows[next.room].label;
+		if (next.why === 'answer') return m.measure_next_answer({ room });
+		const side = next.side === 'width_cm' ? m.measure_side_width() : m.measure_side_length();
+		return next.why === 'scale'
+			? m.measure_next_scale({ side, room })
+			: m.measure_next_furniture({ side, room });
+	};
+	/** The side that is worth measuring next, when this row has it. */
+	const wantedIn = ({ next, rows }: Sheet, row: Row) =>
+		next && 'side' in next && rows[next.room] === row ? next.side : null;
+	$effect(() => {
+		asked = sheets.flatMap(({ rows }) => rows.filter(({ doubt }) => doubt)).map(keyOf);
+	});
 
 	/** Rooms on no drawing, and those a member has taken off it since. */
-	let named = $state<string[]>([]);
-	const plain = (measure: (typeof measures)[number]): Row => {
+	const plain = (measure: Shown): Row => {
 		const { plan_url, room, x, y } = measure;
 		return {
 			id: { plan_url, room, x, y },
@@ -147,7 +198,9 @@
 			measure,
 			hints: {},
 			done: '',
-			doubt: null
+			doubt: null,
+			own: true,
+			drawn: null
 		};
 	};
 	const loose = $derived.by((): Row[] => {
@@ -167,7 +220,9 @@
 				measure: null,
 				hints: {},
 				done: '',
-				doubt: null
+				doubt: null,
+				own: true,
+				drawn: null
 			}))
 		];
 	});
@@ -177,12 +232,19 @@
 		measure: current.find(({ room }) => room === '') ?? null,
 		hints: {},
 		done: '',
-		doubt: null
+		doubt: null,
+		own: false,
+		drawn: null
 	});
 
-	const fieldOf = (row: Row, side: MeasuredSide) => `${row.id.plan_url}\n${row.id.room}\n${side}`;
+	const fieldOf = (row: Row, side: MeasuredSide) => `${keyOf(row)}\n${side}`;
 	/** What stands in a field that is being typed in, or that holds no length. */
 	const typed = new SvelteMap<string, string>();
+	/** The saved length that stood in the field when the typing began. */
+	const seen = new SvelteMap<string, number | null>();
+	/** The field with the cursor in it, and the room that was last measured. */
+	let inField = $state<string | null>(null);
+	let workedOn = $state<string | null>(null);
 	const wrong = new SvelteMap<string, true>();
 	$effect(() => {
 		invalid = wrong.size > 0;
@@ -199,11 +261,64 @@
 			return;
 		}
 		wrong.delete(field);
-		if (cm === (row.measure?.[side] ?? null)) return;
+		const { measure } = row;
+		if (cm === (measure?.[side] ?? null)) return;
+		workedOn = keyOf(row);
 		// Still in the list when its last number is taken back.
-		if (row.id.plan_url === '' && row.id.room && !named.includes(row.id.room))
-			named.push(row.id.room);
-		onmeasure({ ...row.id, [side]: cm, confirmed: false });
+		if (row.own) onroom(row.id.room, true);
+		const isLast =
+			cm === null && MEASURED_SIDES.every((other) => other === side || !measure?.[other]);
+		// The room's only number: it can be brought back, as from the button.
+		if (measure && isLast) return onremove(measure);
+		onmeasure({
+			...row.id,
+			[side]: cm,
+			...(side === 'height_cm' ? {} : { [okOf[side]]: false }),
+			was: { [side]: seen.get(field) ?? null }
+		});
+	}
+
+	/** Changes the list without moving what the member looks at, however much opens above it. */
+	async function inPlace(from: HTMLElement, change: () => void) {
+		const now = document.activeElement;
+		const still = now instanceof HTMLElement && part?.contains(now) ? now : from;
+		const top = still.getBoundingClientRect().top;
+		change();
+		await tick();
+		if (!still.isConnected) return;
+		scrollBy({ top: still.getBoundingClientRect().top - top, behavior: 'instant' });
+		if (still !== document.activeElement) return;
+		// The bar may have grown over the field: it says so when a number cannot be saved.
+		requestAnimationFrame(() =>
+			requestAnimationFrame(() => {
+				const covered = parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom);
+				const below = still.getBoundingClientRect().bottom - (innerHeight - (covered || 0));
+				if (below > 0) scrollBy({ top: below, behavior: 'instant' });
+			})
+		);
+	}
+
+	const itemOf = (key: string) =>
+		part?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`) ?? null;
+
+	/** Goes to a room, at its question if it has one: from the page's bar and its undo. */
+	export function show(key: string) {
+		const item = itemOf(key);
+		item?.scrollIntoView({ block: 'center', behavior: 'instant' });
+		const target =
+			item?.querySelector<HTMLElement>('.doubt button') ??
+			item?.querySelector<HTMLElement>('.line');
+		target?.focus({ preventScroll: true });
+	}
+
+	/** To the field that the tip names; within the tap, or an iPhone opens no keyboard. */
+	function follow({ next, rows }: Sheet) {
+		if (!next || next.why === 'enough') return;
+		const key = keyOf(rows[next.room]);
+		if (next.why === 'answer') return show(key);
+		const field = itemOf(key)?.querySelector<HTMLElement>(`[data-side="${next.side}"]`);
+		field?.scrollIntoView({ block: 'center', behavior: 'instant' });
+		field?.focus({ preventScroll: true });
 	}
 
 	// A phone that is locked or a page that is left never says that the field was.
@@ -234,15 +349,14 @@
 	}
 
 	function remove(row: Row, from: HTMLElement) {
-		if (!row.measure) return;
 		held = null;
 		for (const side of ['width_cm', 'length_cm', 'height_cm'] as const) {
 			typed.delete(fieldOf(row, side));
 			wrong.delete(fieldOf(row, side));
 		}
-		if (row.id.plan_url === '') named = named.filter((name) => name !== row.id.room);
+		if (row.own) onroom(row.id.room, false);
 		const item = from.closest('li');
-		onremove(row.measure);
+		if (row.measure) onremove(row.measure);
 		void toName(item);
 	}
 
@@ -263,68 +377,112 @@
 				? m.viewing_personnummer()
 				: null;
 		if (nameProblem) return;
-		named.push(room);
+		onroom(room, true);
 		name = '';
 		void tick().then(() =>
 			part?.querySelector<HTMLElement>(`[data-room="${CSS.escape(room)}"] input`)?.focus()
 		);
 	}
 
-	const offText = ({ off: { side, cm } }: Doubt) => {
-		const by = { cm: Math.abs(cm) };
-		if (side === 'width_cm') return cm > 0 ? m.measure_wider(by) : m.measure_narrower(by);
-		return cm > 0 ? m.measure_longer(by) : m.measure_shorter(by);
+	const doubtText = (row: Row, { side, cm, expected, by }: Doubt) => {
+		if (by === 'other_side') return m.measure_odd_shape({ room: row.label });
+		const words = {
+			room: row.label,
+			typed: metres(cm),
+			side: side === 'width_cm' ? m.measure_as_width() : m.measure_as_length(),
+			expected: metres(expected, 1)
+		};
+		return by === 'line' ? m.measure_odd_plan(words) : m.measure_odd_yours(words);
 	};
-	const sideName = (side: MeasuredSide) =>
-		side === 'width_cm' ? m.measure_side_width() : m.measure_side_length();
+	/** One number that is likely to be the room's other side. */
+	const turnedOf = ({ measure, doubt }: Row) =>
+		doubt?.swapped && !(measure?.width_cm && measure.length_cm) ? doubt.side : null;
+	const isOdd = { width_ok: false, length_ok: false };
+	const yes = ({ measure }: Row) => ({
+		...(measure?.width_cm ? { width_ok: true } : {}),
+		...(measure?.length_cm ? { length_ok: true } : {})
+	});
+	const sizes = (lengths: Partial<Record<MeasuredSide, number | null>>, of = lengths) =>
+		MEASURED_SIDES.filter((side) => of[side] !== undefined)
+			.map((side) => long(lengths[side]))
+			.join(' × ');
+	const heading = $derived(plans.length > 1 ? 'h4' : 'h3');
 	const furnitureUrl = $derived(resolve('/(app)/listings/[id]/furniture', { id: listing }));
 	const roomSides = [
-		['width_cm', m.measure_width()],
-		['length_cm', m.measure_length()]
+		['width_cm', m.measure_width(), 'length_cm'],
+		['length_cm', m.measure_length(), undefined]
 	] as const;
 	const uid = $props.id();
 </script>
 
-{#snippet field(row: Row, side: MeasuredSide, title: string, hint: string)}
+{#snippet field(
+	row: Row,
+	side: MeasuredSide,
+	title: string,
+	hint: string,
+	isWanted: boolean,
+	next?: MeasuredSide
+)}
 	{@const key = fieldOf(row, side)}
 	{@const id = `${uid}-${side}-${row.id.plan_url}-${row.id.room}`.replace(/\s/g, '_')}
 	{@const saved = row.measure?.[side] ?? null}
+	{@const value = typed.get(key) ?? (saved === null ? '' : metres(saved))}
 	{@const isWrong = wrong.has(key)}
-	<div class="field">
+	<div class="field" class:wanted={isWanted}>
 		<label for={id}>
 			<span aria-hidden="true">{title}</span>
 			<span class="visually-hidden">
 				{row.label ? m.measure_label({ side: title, room: row.label }) : title}
 			</span>
+			{#if row.drawn}
+				<svg class="way" class:up={side === 'length_cm'} viewBox="0 0 16 16" aria-hidden="true">
+					<path d="M4 5L1 8L4 11M1 8H15M12 5L15 8L12 11" />
+				</svg>
+			{/if}
 		</label>
-		<input
-			{id}
-			type="text"
-			inputmode="decimal"
-			autocomplete="off"
-			enterkeyhint="done"
-			placeholder="m"
-			value={typed.get(key) ?? (saved === null ? '' : metres(saved))}
-			aria-invalid={isWrong ? 'true' : undefined}
-			aria-describedby="{id}-hint{isWrong ? ` ${id}-wrong` : ''}"
-			oninput={(event) => {
-				typed.set(key, event.currentTarget.value);
-				wrong.delete(key);
-				last = () => commit(row, side);
-			}}
-			onkeydown={(event) => {
-				if (event.key === 'Enter') commit(row, side);
-			}}
-			onblur={({ currentTarget }) => {
-				held ??= measures;
-				commit(row, side);
-				last = null;
-				afterTap(() => {
-					held = null;
-					if (!wrong.has(key) && document.activeElement !== currentTarget) typed.delete(key);
-				});
-			}}
-		/>
+		<span class="length">
+			<input
+				{id}
+				data-side={side}
+				type="text"
+				inputmode="decimal"
+				autocomplete="off"
+				enterkeyhint={next ? 'next' : 'done'}
+				{value}
+				aria-invalid={isWrong ? 'true' : undefined}
+				aria-describedby="{id}-hint{isWrong ? ` ${id}-wrong` : ''}"
+				onfocus={() => (inField = key)}
+				oninput={(event) => {
+					if (!typed.has(key)) seen.set(key, saved);
+					typed.set(key, event.currentTarget.value);
+					wrong.delete(key);
+					last = () => commit(row, side);
+				}}
+				onkeydown={(event) => {
+					if (event.key !== 'Enter' || event.isComposing) return;
+					event.preventDefault();
+					// Leaving the field saves it.
+					const beside = event.currentTarget
+						.closest('li')
+						?.querySelector<HTMLElement>(`[data-side="${next}"]`);
+					if (beside) beside.focus();
+					else event.currentTarget.blur();
+				}}
+				onblur={({ currentTarget }) => {
+					inField = null;
+					held ??= measures;
+					commit(row, side);
+					last = null;
+					afterTap(() => {
+						void inPlace(currentTarget, () => {
+							held = null;
+							if (!wrong.has(key) && document.activeElement !== currentTarget) typed.delete(key);
+						});
+					});
+				}}
+			/>
+			<span class="unit muted" aria-hidden="true">{typedUnit(value)}</span>
+		</span>
 		<span id="{id}-hint" class="small muted hint">{hint}</span>
 		{#if isWrong && !held}
 			<p id="{id}-wrong" class="error small" role="alert">
@@ -334,43 +492,109 @@
 	</div>
 {/snippet}
 
-{#snippet state(row: Row)}
+{#snippet state(row: Row, wanted: MeasuredSide | null)}
 	{#if row.measure?.unsaved}
 		<span class="badge muted">{m.viewing_not_saved()}</span>
 	{:else if row.done}
 		<span class="badge">{row.done}</span>
+	{:else if wanted}
+		<span class="small">
+			{wanted === 'width_cm' ? m.measure_wanted_width() : m.measure_wanted_length()}
+		</span>
 	{/if}
 {/snippet}
 
-{#snippet removal(row: Row)}
-	{#if row.measure}
-		<button
-			type="button"
-			class="link"
-			aria-label={row.label ? m.measure_remove_for({ room: row.label }) : undefined}
-			onclick={(event) => remove(row, event.currentTarget)}
-		>
-			{m.measure_remove()}
+<!-- Both measured the same wall: neither number goes without a member saying so. -->
+{#snippet settle(row: Row)}
+	{#if row.measure?.theirs}
+		{@const { by, lengths } = row.measure.theirs}
+		{@const theirs = sizes(lengths)}
+		{@const mine = sizes(row.measure, lengths)}
+		<div class="warning doubt">
+			<p class="small" role="alert">
+				<strong>{m.measure_theirs({ who: who(by), theirs, mine })}</strong>
+			</p>
+			{#each [['theirs', theirs], ['mine', mine]] as const as [keep, size] (keep)}
+				<button
+					type="button"
+					class="secondary"
+					onclick={(event) => {
+						held = null;
+						onsettle(keyOf(row), keep);
+						void toName(event.currentTarget.closest('li'));
+					}}
+				>
+					{m.measure_use({ size })}
+				</button>
+			{/each}
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet foot(row: Row)}
+	{#if row.measure || row.own}
+		<div class="foot">
+			<button
+				type="button"
+				class="link"
+				aria-label={!row.label
+					? undefined
+					: row.measure
+						? m.measure_remove_for({ room: row.label })
+						: m.measure_remove_room_for({ room: row.label })}
+				onclick={(event) => remove(row, event.currentTarget)}
+			>
+				{row.measure ? m.measure_remove() : m.measure_remove_room()}
+			</button>
+			{#if row.measure?.updated_at && !row.measure.unsaved}
+				<span class="small muted">
+					{stamp(row.measure.updated_by ?? null, row.measure.updated_at)}
+				</span>
+			{/if}
+		</div>
+	{/if}
+{/snippet}
+
+<!-- What the last number did to the home, and what is worth doing next. -->
+{#snippet advice(sheet: Sheet)}
+	{#if sheet.scale}<p>{sheet.scale}</p>{/if}
+	{#if sheet.next?.why === 'enough'}
+		<p>{tipText(sheet.next, sheet.rows)}</p>
+	{:else if sheet.next}
+		<button type="button" class="next" onclick={() => follow(sheet)}>
+			<span>{tipText(sheet.next, sheet.rows)}</span>
+			<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2V14M3 9L8 14L13 9" /></svg>
 		</button>
 	{/if}
 {/snippet}
 
-{#snippet room(row: Row)}
-	<li data-room={row.id.room}>
+{#snippet room(row: Row, sheet?: Sheet)}
+	{@const wanted = sheet ? wantedIn(sheet, row) : null}
+	{@const typing = roomSides.find(([side]) => fieldOf(row, side) === inField)?.[0] ?? null}
+	{@const turned = turnedOf(row)}
+	<li data-room={row.id.room} data-key={keyOf(row)}>
 		<div class="line" tabindex="-1">
-			<span>{row.label}</span>
-			{@render state(row)}
+			<svelte:element this={heading}>{row.label}</svelte:element>
+			{@render state(row, wanted)}
 		</div>
-		<div class="fields">
-			{#each roomSides as [side, title] (side)}
-				{@render field(row, side, title, row.hints[side] ?? '')}
-			{/each}
+		<div class="body">
+			{#if row.drawn}<RoomPicture {...row.drawn} active={typing ?? wanted} />{/if}
+			<div class="fields">
+				{#each roomSides as [side, title, next] (side)}
+					{@render field(row, side, title, row.hints[side] ?? '', wanted === side, next)}
+				{/each}
+			</div>
 		</div>
-		{#if row.doubt}
+		{@render settle(row)}
+		{#if row.doubt && !row.measure?.theirs}
 			<div class="warning doubt">
 				<p class="small" role="alert">
-					<strong>{row.label}: {offText(row.doubt)}</strong>
-					{#if row.doubt.swapped}{m.measure_swapped()}{/if}
+					<strong>{doubtText(row, row.doubt)}</strong>
+					{#if turned}
+						{turned === 'width_cm' ? m.measure_maybe_length() : m.measure_maybe_width()}
+					{:else if row.doubt.swapped}
+						{m.measure_swapped()}
+					{/if}
 					{m.measure_waits()}
 				</p>
 				{#if row.doubt.swapped && row.measure}
@@ -379,22 +603,33 @@
 						type="button"
 						class="secondary"
 						onclick={(event) =>
-							answer(row, { width_cm: length_cm, length_cm: width_cm }, event.currentTarget)}
+							answer(
+								row,
+								{ width_cm: length_cm, length_cm: width_cm, ...isOdd },
+								event.currentTarget
+							)}
 					>
-						{m.measure_swap()}
+						{turned === 'width_cm'
+							? m.measure_is_length()
+							: turned
+								? m.measure_is_width()
+								: m.measure_swap()}
 					</button>
 				{/if}
 				<button
 					type="button"
 					class="secondary"
 					aria-label={m.measure_confirm_for({ room: row.label })}
-					onclick={(event) => answer(row, { confirmed: true }, event.currentTarget)}
+					onclick={(event) => answer(row, yes(row), event.currentTarget)}
 				>
 					{m.measure_confirm()}
 				</button>
 			</div>
 		{/if}
-		{@render removal(row)}
+		{@render foot(row)}
+		{#if sheet && workedOn === keyOf(row) && (sheet.scale || sheet.next?.why !== 'scale')}
+			<div class="advice">{@render advice(sheet)}</div>
+		{/if}
 	</li>
 {/snippet}
 
@@ -408,34 +643,35 @@
 	<p class="small muted how">
 		{sheets.some(({ rows }) => rows.length > 0) ? m.measure_how() : m.measure_how_loose()}
 	</p>
-	{#each sheets as { plan, number, rows, next, scale } (plan.url)}
+	{#each sheets as sheet (sheet.plan.url)}
+		{@const { plan, number, rows, next, scale } = sheet}
 		<div class="plan">
 			{#if plans.length > 1}<h3>{m.floor_plan_title_n({ n: number })}</h3>{/if}
 			{#if rows.length > 0}
-				<div role="status">
-					{#if scale}<p>{scale}</p>{/if}
-					{#if next}
-						{@const words = { side: sideName(next.side), room: rows[next.room].label }}
-						<p class="next">
-							{next.why === 'scale' ? m.measure_next_scale(words) : m.measure_next_furniture(words)}
-						</p>
-					{/if}
-				</div>
+				<p class="visually-hidden" role="status">
+					{scale}
+					{next ? tipText(next, rows) : ''}
+				</p>
+				<!-- Beside the room once one is measured, where the member is. -->
+				{#if !rows.some((row) => keyOf(row) === workedOn && (scale || next?.why !== 'scale'))}
+					{@render advice(sheet)}
+				{/if}
 				<details>
 					<summary>{m.measure_drawing_show()}</summary>
 					<img src={plan.picture} alt={m.floor_plan_title()} />
 				</details>
 			{:else}
 				<p>{m.measure_no_rooms()}</p>
+				<a class="tap" href="{furnitureUrl}?plan={number}">{m.measure_open_plan()}</a>
 			{/if}
-			<a class="tap" href="{furnitureUrl}?plan={number}">
-				{rows.some(({ measure }) => measure) ? m.measure_see() : m.measure_open_plan()}
-			</a>
 		</div>
 		{#if rows.length > 0}
 			<ul>
-				{#each rows as row (row.id.room)}{@render room(row)}{/each}
+				{#each rows as row (row.id.room)}{@render room(row, sheet)}{/each}
 			</ul>
+			<p class="furnish">
+				<a class="tap" href="{furnitureUrl}?plan={number}">{m.measure_furnish()}</a>
+			</p>
 		{/if}
 	{:else}
 		<div class="plan"><p>{m.measure_no_plan()}</p></div>
@@ -467,14 +703,20 @@
 		{/if}
 	</form>
 	<ul class="ceiling">
-		<li>
-			<div class="line"><span>{m.measure_ceiling()}</span>{@render state(ceiling)}</div>
+		<li data-key={keyOf(ceiling)}>
+			<div class="line" tabindex="-1">
+				<svelte:element this={heading}>{m.measure_ceiling()}</svelte:element>
+				{@render state(ceiling, null)}
+			</div>
 			{@render field(
 				ceiling,
 				'height_cm',
 				m.measure_ceiling(),
-				ceiling.measure ? m.measure_ceiling_hint() : m.measure_by_guess()
+				ceiling.measure ? m.measure_ceiling_hint() : m.measure_by_guess(),
+				false
 			)}
+			{@render settle(ceiling)}
+			{@render foot(ceiling)}
 		</li>
 	</ul>
 </div>
@@ -517,16 +759,39 @@
 		margin: 0;
 	}
 
-	[role='status'] {
-		display: grid;
-		gap: 0.6rem;
-	}
-
 	.next {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		width: 100%;
+		min-height: 2.75rem;
 		padding: 0.6rem 0.75rem;
 		border: 1px dashed var(--color-keyline);
-		border-radius: var(--radius);
+		background: none;
+		color: inherit;
+		font: inherit;
 		font-weight: 700;
+		letter-spacing: 0;
+		text-align: left;
+		text-transform: none;
+	}
+
+	.next svg,
+	.way {
+		flex: none;
+		width: 1rem;
+		height: 1rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.75;
+	}
+
+	.advice {
+		display: grid;
+		gap: 0.6rem;
+		width: 100%;
+		margin-top: 0.4rem;
 	}
 
 	summary {
@@ -548,6 +813,15 @@
 		margin: 0;
 		padding: 0;
 		border-top: 1px solid var(--color-border);
+	}
+
+	/* The list keeps the member's place itself (inPlace). */
+	.sheet {
+		overflow-anchor: none;
+	}
+
+	.furnish {
+		padding: 0.75rem;
 	}
 
 	li {
@@ -577,15 +851,28 @@
 		font-weight: 700;
 	}
 
-	.line > span:first-child {
+	.line > :global(:is(h3, h4)) {
+		margin: 0;
 		overflow-wrap: anywhere;
+		font: inherit;
+		letter-spacing: inherit;
+		text-transform: none;
+	}
+
+	.body {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		gap: 0.5rem 0.75rem;
+		width: 100%;
 	}
 
 	.fields {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+		flex: 1 1 11rem;
+		grid-template-columns: repeat(auto-fit, minmax(min(6rem, 100%), 1fr));
 		gap: 0.5rem 0.75rem;
-		width: 100%;
+		min-width: 0;
 	}
 
 	.field {
@@ -596,12 +883,38 @@
 	}
 
 	.field label {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
 		margin: 0;
+	}
+
+	.way.up {
+		transform: rotate(90deg);
+	}
+
+	.length {
+		position: relative;
+		max-width: 12rem;
+	}
+
+	.unit {
+		position: absolute;
+		top: 50%;
+		right: 0.6rem;
+		transform: translateY(-50%);
+		font-family: var(--font-carbon);
+		pointer-events: none;
+	}
+
+	.wanted input {
+		border-width: 2px;
+		border-style: dashed;
 	}
 
 	.field input {
 		width: 100%;
-		max-width: 12rem;
+		padding-right: 2.2rem;
 		min-height: 2.75rem;
 		font-family: var(--font-carbon);
 	}
@@ -618,7 +931,16 @@
 		display: none;
 	}
 
-	li .link {
+	.foot {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0 0.75rem;
+		width: 100%;
+	}
+
+	.foot .link {
 		min-height: 2.75rem;
 	}
 

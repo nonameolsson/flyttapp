@@ -1254,7 +1254,9 @@ export type Database = {
 					width_cm: number | null;
 					length_cm: number | null;
 					height_cm: number | null;
-					confirmed: boolean;
+					width_ok: boolean;
+					length_ok: boolean;
+					updated_by: string | null;
 					created_at: string;
 					updated_at: string;
 				};
@@ -1267,13 +1269,15 @@ export type Database = {
 					width_cm?: number | null;
 					length_cm?: number | null;
 					height_cm?: number | null;
-					confirmed?: boolean;
+					width_ok?: boolean;
+					length_ok?: boolean;
 				};
 				Update: {
 					width_cm?: number | null;
 					length_cm?: number | null;
 					height_cm?: number | null;
-					confirmed?: boolean;
+					width_ok?: boolean;
+					length_ok?: boolean;
 				};
 				Relationships: [
 					{

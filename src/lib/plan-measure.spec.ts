@@ -11,6 +11,8 @@ import {
 	percentLonger,
 	pointOf,
 	roomLabels,
+	typedUnit,
+	unseen,
 	withChanges,
 	type Measure
 } from './plan-measure.ts';
@@ -42,7 +44,8 @@ const measure = (
 	width_cm,
 	length_cm,
 	height_cm: null,
-	confirmed: false,
+	width_ok: false,
+	length_ok: false,
 	...more
 });
 const correct = (measures: Measure[], scale: typeof line | null = line, areas = rooms) =>
@@ -94,6 +97,16 @@ describe('which room a measurement belongs to', () => {
 		];
 		expect(measureKeys(swapped, [one])).toEqual(['Vardagsrum', 'Vardagsrum 2']);
 	});
+});
+
+describe('typedUnit', () => {
+	it.each([
+		['', 'm'],
+		['3,42', 'm'],
+		['342', 'cm'],
+		['3 m', ''],
+		['abc', '']
+	])('reads %j as %j', (raw, unit) => expect(typedUnit(raw)).toBe(unit));
 });
 
 describe('correctPlan', () => {
@@ -155,7 +168,13 @@ describe('correctPlan', () => {
 		const first = measure(living, 400, 300);
 		const alone = correct([first]);
 		const plan = correct([first, measure(bedroom, 350, 300)]);
-		expect(plan.doubts[1]).toEqual({ off: { side: 'width_cm', cm: 60 }, swapped: false });
+		expect(plan.doubts[1]).toEqual({
+			side: 'width_cm',
+			cm: 350,
+			expected: 290,
+			by: 'measures',
+			swapped: false
+		});
 		expect(plan.rooms).toEqual(alone.rooms);
 		expect(plan.drawingCm).toBe(alone.drawingCm);
 		expect(plan.measured[1]).toEqual({ width: false, length: false });
@@ -163,7 +182,7 @@ describe('correctPlan', () => {
 	it('uses it once a member says that it is right, without changing the other rooms', () => {
 		const plan = correct([
 			measure(living, 400, 300),
-			measure(bedroom, 350, 300, { confirmed: true })
+			measure(bedroom, 350, 300, { width_ok: true, length_ok: true })
 		]);
 		expect(plan.doubts[1]).toBeNull();
 		expect(plan.drawingCm).toBeCloseTo(1000);
@@ -172,20 +191,38 @@ describe('correctPlan', () => {
 	});
 	it('asks about a first one that would change the whole home a lot', () => {
 		const plan = correct([measure(living, 700)]);
-		expect(plan.doubts[0]?.off).toEqual({ side: 'width_cm', cm: 300 });
+		expect(plan.doubts[0]).toMatchObject({ side: 'width_cm', cm: 700, expected: 400, by: 'line' });
 		expect(plan).toMatchObject({ drawingCm: 1000, byMeasure: false });
-		expect(correct([measure(living, 700, null, { confirmed: true })]).drawingCm).toBeCloseTo(1750);
+		expect(
+			correct([measure(living, 700, null, { width_ok: true, length_ok: true })]).drawingCm
+		).toBeCloseTo(1750);
 	});
 	it('sees that width and length have changed places', () => {
 		expect(correct([measure(living, 300, 400)]).doubts[0]?.swapped).toBe(true);
 		expect(correct([measure(living, 300, 400)], null).doubts[0]?.swapped).toBe(true);
 		expect(correct([measure(living, 700, 300)]).doubts[0]?.swapped).toBe(false);
 	});
+	it('sees that a single number is the other side of the room, before it changes the home', () => {
+		const plan = correct([measure(living, 302)]);
+		expect(plan.doubts[0]).toMatchObject({ side: 'width_cm', cm: 302, swapped: true });
+		expect(plan.byMeasure).toBe(false);
+		expect(correct([measure(living, 302, null, { width_ok: true })]).doubts[0]).toBeNull();
+		expect(correct([measure(living, 340)]).doubts[0]).toBeNull();
+	});
+	it('keeps a yes to one side when the other is added, and asks only about the new one', () => {
+		const wide = { width_ok: true };
+		expect(correct([measure(living, 700, 300, wide)]).doubts[0]).toBeNull();
+		const first = measure(living, 400, 300);
+		const both = (length: number) =>
+			correct([first, measure(bedroom, 500, length, wide)]).doubts[1];
+		expect(both(300)).toBeNull();
+		expect(both(150)).toMatchObject({ side: 'length_cm', cm: 150, expected: 300 });
+	});
 	it('goes by the measurements that agree when the first was wrong', () => {
 		const plan = correct([
 			measure(living, 470),
-			measure(bedroom, 290, 300, { confirmed: true }),
-			measure(kitchen, 300, 290, { confirmed: true })
+			measure(bedroom, 290, 300, { width_ok: true, length_ok: true }),
+			measure(kitchen, 300, 290, { width_ok: true, length_ok: true })
 		]);
 		expect(plan.drawingCm).toBeCloseTo(1000, 0);
 	});
@@ -215,24 +252,37 @@ describe('measureNext', () => {
 	});
 	it('has nothing to say when it is measured, or roomy', () => {
 		const small = { ...sofa, piece: { width_cm: 50, depth_cm: 50 } };
-		expect(measureNext(correct([measure(living, 400)]), [small], 1)).toBeNull();
+		expect(measureNext(correct([measure(living, 400)]), [small], 1)).toEqual({ why: 'enough' });
 		const all = [measure(living, 400), measure(bedroom, 290, 300)];
 		expect(
 			measureNext(correct(all), [{ ...sofa, piece: { width_cm: 280, depth_cm: 90 } }], 1)
-		).toBeNull();
+		).toEqual({ why: 'enough' });
 	});
 	it('waits for an answer about the first', () => {
-		expect(measureNext(correct([measure(living, 700)]), [], 1)).toBeNull();
+		expect(measureNext(correct([measure(living, 700)]), [], 1)).toEqual({ why: 'answer', room: 0 });
 	});
 });
 
 describe('changes on their way', () => {
 	const hall = { plan_url: 'p', room: 'Hall', x: 0.5, y: 0.5 };
+	it("tells the other member's newer length from one that was seen", () => {
+		const mine = (width_cm: number | null, was: number | null) => ({
+			...hall,
+			width_cm,
+			was: { width_cm: was }
+		});
+		expect(unseen({ width_cm: 440 }, mine(460, null))).toEqual({ width_cm: 440 });
+		expect(unseen({ width_cm: 440 }, mine(null, 300))).toEqual({ width_cm: 440 });
+		expect(unseen({ width_cm: 440 }, mine(460, 440))).toEqual({});
+		expect(unseen({ width_cm: 440 }, mine(442, null))).toEqual({});
+		expect(unseen({ width_cm: null, length_cm: 300 }, mine(460, 440))).toEqual({});
+		expect(parseMeasureChange(mine(460, null))).toEqual(mine(460, null));
+	});
 	it('accepts only what a room or a ceiling can measure', () => {
-		expect(parseMeasureChange({ ...hall, width_cm: 180, confirmed: false, more: 1 })).toEqual({
+		expect(parseMeasureChange({ ...hall, width_cm: 180, width_ok: false, more: 1 })).toEqual({
 			...hall,
 			width_cm: 180,
-			confirmed: false
+			width_ok: false
 		});
 		expect(parseMeasureChange({ ...hall, length_cm: null })).toEqual({ ...hall, length_cm: null });
 		const home = { plan_url: '', room: '', x: null, y: null };
@@ -265,6 +315,6 @@ describe('changes on their way', () => {
 		);
 		const added = withChanges([saved], { 'p\nHall': { ...hall, width_cm: 180 } });
 		expect(added.map(({ room }) => room)).toEqual([living.name, 'Hall']);
-		expect(added[1]).toMatchObject({ width_cm: 180, length_cm: null, confirmed: false });
+		expect(added[1]).toMatchObject({ width_cm: 180, length_cm: null, width_ok: false });
 	});
 });

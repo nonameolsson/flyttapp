@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Skriv in rummens riktiga mått på visningen, så rättas ritningen och 3D efter dem.
 
-Det räcker med en lång vägg för att hela hemmets skala ska bli rätt. Under Mät på visningssidan ser ni vad som är bäst att mäta först och ritningens ungefärliga mått bredvid. Skiljer sig ett mått mycket från ritningen frågar appen om det stämmer innan det används. Uppskattningen i listan följer också måtten, och ni kan skriva in takhöjden. Allt sparas även om mottagningen är dålig, och tar ni bort ett mått blir ritningen som förut.
+Det räcker med en lång vägg för att hela hemmets skala ska bli rätt. Under Mät på visningssidan ser ni vad som är bäst att mäta först, och varje rum har en egen bit av ritningen med pilar för bredd och längd. Skiljer sig ett mått mycket från ritningen frågar appen om det stämmer innan det används. Uppskattningen i listan följer också måtten, och ni kan skriva in takhöjden. Allt sparas även om mottagningen är dålig, och tar ni bort ett mått blir ritningen som förut.
 
 Spec: 7.15, 7.21. Page: /.
 

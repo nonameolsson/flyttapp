@@ -280,6 +280,33 @@
 		drawingCm && ratio
 			? sizeText(of, drawingCm, ratio, i === undefined ? undefined : measured[i])
 			: '';
+	const isMeasured = (i: number) => Boolean(measured[i] && measuredText(measured[i]));
+	/** Where a room's size stands: along its lower or upper wall, clear of furniture if it can be. */
+	function sizeSpot(area: Room, i: number): (Point & { label: string }) | null {
+		const [cm, shape] = [drawingCm, ratio];
+		if (!shape || !cm) return null;
+		const [wide, high] = [area.x2 - area.x1, area.y2 - area.y1];
+		if (wide * boardPx < 74 * text || (high * boardPx) / shape < 30 * text) return null;
+		const label = `${isMeasured(i) ? '✓ ' : ''}${sizeOf(area, i)}`;
+		const w = Math.min(wide, (label.length * 6.2 * text + 6) / boardPx);
+		const h = (18 * text * shape) / boardPx;
+		const taken = pieces.map(({ piece, place }) => {
+			const half = reach(piece, place.turn, cm, shape);
+			return { place, half };
+		});
+		const spots = [area.y2 - h, area.y1].flatMap((y) =>
+			[0.5, 0, 1].map((at) => ({ x: area.x1 + (wide - w) * at, y, label }))
+		);
+		const isFree = ({ x, y }: Point) =>
+			taken.every(
+				({ place, half }) =>
+					x + w < place.x - half.x ||
+					x > place.x + half.x ||
+					y + h < place.y - half.y ||
+					y > place.y + half.y
+			);
+		return spots.find(isFree) ?? spots[0];
+	}
 	const cornerOf = (of: Room, corner: 0 | 1): Point =>
 		corner === 0 ? { x: of.x1, y: of.y1 } : { x: of.x2, y: of.y2 };
 	const chosenRoom = $derived(correcting && room !== null ? (rooms[room] ?? null) : null);
@@ -680,26 +707,16 @@
 						{/if}
 					{:else if ratio && drawingCm}
 						{#each showRooms ? rooms : [] as area, i (i)}
-							{@const w = (area.x2 - area.x1) * boardPx}
-							{@const h = ((area.y2 - area.y1) * boardPx) / ratio}
-							{@const done = measured[i] ? measuredText(measured[i]) : ''}
 							<!-- The page lists the same rooms and sizes as text. -->
 							<div
 								class="room still"
-								class:measured={done !== ''}
+								class:measured={measured[i] && measuredText(measured[i]) !== ''}
 								aria-hidden="true"
 								style:left="{area.x1 * 100}%"
 								style:top="{area.y1 * 100}%"
 								style:width="{(area.x2 - area.x1) * 100}%"
 								style:height="{(area.y2 - area.y1) * 100}%"
-							>
-								{#if done && w >= 74 * text && h >= 50 * text}
-									<span class="size done">{done}</span>
-								{/if}
-								{#if w >= 74 * text && h >= 30 * text}
-									<span class="size">{sizeOf(area, i)}</span>
-								{/if}
-							</div>
+							></div>
 						{/each}
 						{#if standing && chosenPiece}
 							{@const { area, half, gaps } = standing}
@@ -764,6 +781,21 @@
 									aria-hidden="true"
 								>
 									{piece.name}
+								</span>
+							{/if}
+						{/each}
+						<!-- Over the furniture, on free floor when there is any. -->
+						{#each showRooms ? rooms : [] as area, i (i)}
+							{@const spot = sizeSpot(area, i)}
+							{#if spot}
+								<span
+									class="size over"
+									class:done={isMeasured(i)}
+									aria-hidden="true"
+									style:left="{spot.x * 100}%"
+									style:top="{spot.y * 100}%"
+								>
+									{spot.label}
 								</span>
 							{/if}
 						{/each}
@@ -1097,15 +1129,19 @@
 	}
 
 	.room.still {
-		align-items: end;
 		border: 1px dashed var(--color-drawing-room);
 		background: none;
 		pointer-events: none;
 	}
 
 	.room.still.measured {
-		align-content: end;
 		border-style: solid;
+	}
+
+	.size.over {
+		position: absolute;
+		z-index: 1;
+		color: var(--color-drawing-room-text);
 	}
 
 	.size.done {

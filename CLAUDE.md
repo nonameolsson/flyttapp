@@ -638,7 +638,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   A photo of the household's own is never sent.
   Measured lengths (issue #346) are taken on the viewing page (`viewing/MeasurePart.svelte`, saved by
   `ViewingSync`, table `plan_measure`, `src/lib/server/plan-measures.ts`) and correct the plan in
-  `src/lib/plan-measure.ts` (`correctPlan()`, pure): never saved over the rooms. Whatever shows a plan's
+  `src/lib/plan-measure.ts` (`correctPlan()`, pure): never saved over the rooms. A change sends what the member
+  saw (`was`), so that a wall the other one measured meanwhile is asked about (`unseen()`, `settleMeasure()`). Whatever shows a plan's
   rooms or scale takes them from there (`corrected` in `FurniturePlan.svelte`).
   The feed's estimate of whether the furniture has room (issue #344) is `src/lib/furniture-estimate.ts`
   (`withoutRoom()` places the pieces, `estimateFor()` picks scale and rooms and says why there is no answer;

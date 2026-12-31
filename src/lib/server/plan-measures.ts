@@ -7,7 +7,7 @@ import {
 	type Room
 } from '#lib/furniture.ts';
 import type { FloorPlan } from '#lib/listings/floor-plans.ts';
-import type { Measure, MeasureChange } from '#lib/plan-measure.ts';
+import { unseen, type Measure, type MeasureChange, type OtherMeasure } from '#lib/plan-measure.ts';
 import { savedReading } from '#lib/plan-reading.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 
@@ -22,7 +22,9 @@ type Client = SupabaseClient<Database>;
 export async function loadMeasures(supabase: Client, listingId: string): Promise<Measure[] | null> {
 	const { data, error } = await supabase
 		.from('plan_measure')
-		.select('plan_url, room, x, y, width_cm, length_cm, height_cm, confirmed')
+		.select(
+			'plan_url, room, x, y, width_cm, length_cm, height_cm, width_ok, length_ok, updated_by, updated_at'
+		)
 		.eq('listing_id', listingId)
 		.order('created_at')
 		.order('room');
@@ -30,14 +32,33 @@ export async function loadMeasures(supabase: Client, listingId: string): Promise
 	return data;
 }
 
-/** Saves one room's change, of which only the sides that a member changed are sent. */
+/**
+ * Saves one room's change, of which only the sides that a member changed are sent. A length
+ * over one that the other member measured in the meantime is not saved: the page asks.
+ */
 export async function saveMeasure(
 	supabase: Client,
+	userId: string,
 	listingId: string,
-	{ remove, ...change }: MeasureChange
-): Promise<'saved' | 'failed'> {
+	{ remove, was, ...change }: MeasureChange
+): Promise<'saved' | 'failed' | { theirs: OtherMeasure }> {
 	const { plan_url, room } = change;
 	const ofRoom = { listing_id: listingId, plan_url, room };
+	if (!remove && was) {
+		const { data: saved, error } = await supabase
+			.from('plan_measure')
+			.select('width_cm, length_cm, height_cm, updated_by')
+			.match(ofRoom)
+			.maybeSingle();
+		if (error) {
+			console.error('Reading a measurement failed', error.code, error.message);
+			return 'failed';
+		}
+		if (saved && saved.updated_by !== userId) {
+			const lengths = unseen(saved, { ...change, was });
+			if (Object.keys(lengths).length > 0) return { theirs: { by: saved.updated_by, lengths } };
+		}
+	}
 	if (!remove) {
 		const { error } = await supabase
 			.from('plan_measure')

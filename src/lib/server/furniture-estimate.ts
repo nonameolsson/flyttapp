@@ -52,7 +52,7 @@ export async function loadEstimates(
 		.order('updated_at', { ascending: false });
 	let measures = supabase
 		.from('plan_measure')
-		.select('listing_id, plan_url, room, x, y, width_cm, length_cm, height_cm, confirmed')
+		.select('listing_id, plan_url, room, x, y, width_cm, length_cm, height_cm, width_ok, length_ok')
 		.neq('plan_url', '')
 		.order('created_at')
 		.order('room');

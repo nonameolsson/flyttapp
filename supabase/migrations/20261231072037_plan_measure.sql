@@ -20,8 +20,11 @@ create table public.plan_measure (
 	width_cm smallint check (width_cm between 30 and 3000),
 	length_cm smallint check (length_cm between 30 and 3000),
 	height_cm smallint check (height_cm between 150 and 600),
-	-- A member has said that it is right although the drawing says something else.
-	confirmed boolean not null default false,
+	-- A member has said that the side is right although the drawing says something else.
+	width_ok boolean not null default false,
+	length_ok boolean not null default false,
+	-- Who changed it last, set by the trigger.
+	updated_by uuid default auth.uid() references public.profile (id) on delete set null,
 	created_at timestamptz not null default now(),
 	updated_at timestamptz not null default now(),
 	primary key (listing_id, plan_url, room),
@@ -35,18 +38,47 @@ comment on table public.plan_measure is
 	'What the household has measured in a home; it corrects the floor plan (spec 7.15, 7.21).';
 
 create index plan_measure_household_id_idx on public.plan_measure (household_id);
+create index plan_measure_updated_by_idx on public.plan_measure (updated_by);
+
+-- Who measured, for the other member to see: only when a length changes, not a yes to one.
+create function private.stamp_plan_measure()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+	-- Without a signed-in member it is the account's deletion clearing updated_by.
+	if (select auth.uid()) is not null and (
+		tg_op = 'INSERT'
+		or (new.width_cm, new.length_cm, new.height_cm)
+			is distinct from (old.width_cm, old.length_cm, old.height_cm)
+	) then
+		new.updated_by := (select auth.uid());
+	elsif tg_op = 'UPDATE' then
+		-- After plan_measure_check, which sets it to now.
+		new.updated_at := old.updated_at;
+	end if;
+	return new;
+end;
+$$;
+
+revoke all on function private.stamp_plan_measure() from public;
 
 create trigger plan_measure_check
 	before insert or update on public.plan_measure
 	for each row execute function private.check_plan_row();
+
+create trigger plan_measure_stamp
+	before insert or update on public.plan_measure
+	for each row execute function private.stamp_plan_measure();
 
 alter table public.plan_measure enable row level security;
 
 revoke all on public.plan_measure from anon, authenticated;
 grant select, delete on public.plan_measure to authenticated;
 -- An upsert names its key columns in the update too, so they are granted.
-grant insert (listing_id, plan_url, room, x, y, width_cm, length_cm, height_cm, confirmed),
-	update (listing_id, plan_url, room, x, y, width_cm, length_cm, height_cm, confirmed)
+grant insert (listing_id, plan_url, room, x, y, width_cm, length_cm, height_cm, width_ok, length_ok),
+	update (listing_id, plan_url, room, x, y, width_cm, length_cm, height_cm, width_ok, length_ok)
 	on public.plan_measure to authenticated;
 
 create policy "Members can read their household's measurements"
@@ -312,7 +344,7 @@ begin
 					'plan_measure', (
 						select coalesce(jsonb_agg(
 								private.export_row(
-									to_jsonb(pe), v_user_id, array['household_id', 'listing_id']
+									to_jsonb(pe), v_user_id, array['household_id', 'listing_id'], array['updated_by']
 								) order by pe.created_at, pe.plan_url, pe.room
 							), '[]')
 						from public.plan_measure pe

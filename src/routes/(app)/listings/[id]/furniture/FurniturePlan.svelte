@@ -25,7 +25,7 @@
 	import { confirmed, kept, saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { correctPlan, measuredText, sizeText } from '#lib/plan-measure.ts';
+	import { correctPlan, measuredText, roomLabels, sizeText } from '#lib/plan-measure.ts';
 	import { firstView, hasBack } from '#lib/plan-model.ts';
 	import type { ReadingState } from '#lib/plan-reading.ts';
 	import { externalMapUrl } from '#lib/map/pins.ts';
@@ -206,9 +206,14 @@
 	const settled = $derived(measuring && suggested && !fixing);
 	const rooms = $derived(corrected?.rooms ?? drawnRooms);
 	const measured = $derived(corrected?.measured ?? []);
-	const inDoubt = $derived(corrected?.doubts.some(Boolean) ?? false);
+	/** The rooms whose measurements wait for a yes. */
+	const inDoubt = $derived(
+		new Intl.ListFormat(getLocale()).format(
+			roomLabels(drawnRooms).filter((_, i) => corrected?.doubts[i])
+		)
+	);
 	const measureUrl = $derived(
-		`${resolve('/(app)/listings/[id]/viewing', { id: data.listing.id })}#viewing-measure`
+		`${resolve('/(app)/listings/[id]/viewing', { id: data.listing.id })}${inDoubt ? '?answer' : ''}#viewing-measure`
 	);
 	const doors = $derived(reading?.doors ?? []);
 	const wardrobes = $derived(reading?.wardrobes ?? []);
@@ -983,10 +988,14 @@
 			</div>
 			{#if rooms.length > 0}
 				{#if byMeasure}<p class="muted small">{m.fit_measured()}</p>{/if}
-				{#if inDoubt}<p class="check">{m.fit_measure_doubt()}</p>{/if}
+				{#if inDoubt}<p class="check">{m.fit_measure_doubt({ room: inDoubt })}</p>{/if}
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above, with a hash -->
 				<a class="link tap" href={measureUrl}>
-					{data.measures.length > 0 ? m.fit_measure_change() : m.fit_measure_go()}
+					{inDoubt
+						? m.fit_measure_answer({ room: inDoubt })
+						: data.measures.length > 0
+							? m.fit_measure_change()
+							: m.fit_measure_go()}
 				</a>
 			{/if}
 			{#if rooms.length === 0}<p class="muted">{m.fit_later_rooms()}</p>{/if}
@@ -1038,9 +1047,6 @@
 				{m.fit_note()}
 				{#if pieces.some(({ piece }) => hasBack(piece.name))}{m.fit_back()}{/if}
 			</p>
-		{/if}
-		{#if byMeasure && !painting && !folding}
-			<p class="muted small">{m.fit_measured_scale()}</p>
 		{/if}
 		<button
 			type="button"

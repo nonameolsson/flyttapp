@@ -207,8 +207,9 @@ describe('changes kept on the device', () => {
 			noise: { kind: 'check' as const, mark: 'good' as const, answer: 'Tyst', was: 'Högt' }
 		},
 		measures: {
-			'p\nHall': { plan_url: 'p', room: 'Hall', x: 0.5, y: 0.5, width_cm: 180, confirmed: false }
+			'p\nHall': { plan_url: 'p', room: 'Hall', x: 0.5, y: 0.5, width_cm: 180, width_ok: false }
 		},
+		rooms: ['Klädkammare'],
 		notes: ['Ljust'],
 		draft: 'Kök'
 	};

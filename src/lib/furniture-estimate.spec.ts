@@ -126,7 +126,8 @@ describe('estimateFor', () => {
 			width_cm,
 			length_cm: null,
 			height_cm: null,
-			confirmed: true
+			width_ok: true,
+			length_ok: false
 		});
 		const bench = piece('Bänk', 420, 50);
 		expect(estimateFor([bench], [plan({ measures: [wide(450)] })], true)).toEqual({ left: [] });
