@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-31 — Added — Dela en bostad med vem som helst
+
+Skicka en länk till en bostad, så kan den som får den läsa om bostaden utan att ha ett konto.
+
+Öppna Mer på bostadens sida, tryck på Dela och välj Länk för andra. Sidan visar bilder och uppgifter från annonsen, men aldrig era poäng, anteckningar, betyg eller er ekonomi. Länken gäller i 30 dagar, och ni kan stänga av den tidigare under Delade listor.
+
+Spec: 7.3.
+
 ## 2026-12-31 — Improved — En enklare sida för möbleringen
 
 Sidan där ni provar era möbler visar nu en bild och en knapp, och resten ligger i några få rader under.

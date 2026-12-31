@@ -4,12 +4,13 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { copyText } from '#lib/copy.ts';
 	import { listingName, sourceText } from './labels.ts';
+	import { HOME_LINK_DAYS } from '#lib/shortlist.ts';
 	import { shareableAd, shareText } from './share.ts';
 
 	/**
 	 * Sends a home on (spec 7.3): the phone's own share menu, or a copy where
 	 * there is none. The other member gets the home in Flyttapp; anyone else
-	 * gets the original ad, as they cannot sign in.
+	 * gets a page with only this home, which needs no account, or the original ad.
 	 */
 	type Props = {
 		listing: Parameters<typeof shareText>[0] & Parameters<typeof shareableAd>[0] & { id: string };
@@ -38,7 +39,7 @@
 	let ad = $derived(shareableAd(listing));
 	let adHint = $derived(
 		!ad
-			? m.share_no_ad_hint()
+			? ''
 			: ad.source === 'facebook'
 				? m.share_facebook_hint()
 				: m.share_to_others_hint({ source: sourceText(ad.source) })
@@ -50,8 +51,6 @@
 
 	async function start() {
 		copied = uncopied = '';
-		// Alone in the household there is nothing to choose between.
-		if (!otherMember) return sendToOthers();
 		open = !open;
 		if (!open) return;
 		openedAt = performance.now();
@@ -61,7 +60,7 @@
 	}
 
 	/** `target` is where the link leads, for the line that says what was copied. */
-	async function send(link: { url: string; target: string } | null) {
+	async function send(link: { url: string; target: string }, made = false) {
 		if (open && performance.now() - openedAt < SAME_TAP_MS) return;
 		copied = uncopied = '';
 		// Called straight from the tap, which the share menu requires.
@@ -70,7 +69,7 @@
 				await navigator.share({
 					title: listingName(listing),
 					text,
-					...(link ? { url: link.url } : {})
+					url: link.url
 				});
 				close();
 				return;
@@ -78,11 +77,16 @@
 				// Closed without sending, or a menu already open: nothing went wrong.
 				const name = cause instanceof Error ? cause.name : '';
 				if (name === 'AbortError' || name === 'InvalidStateError') return;
+				// Making the link took longer than the tap counts: the next one sends it.
+				if (made && name === 'NotAllowedError') {
+					pageState = 'ready';
+					return;
+				}
 			}
 		}
-		const message = link ? `${text}\n${link.url}` : text;
+		const message = `${text}\n${link.url}`;
 		if (await copyText(message)) {
-			copied = link ? m.share_copied({ text, target: link.target }) : m.share_copied_text({ text });
+			copied = m.share_copied({ text, target: link.target });
 			close();
 			return;
 		}
@@ -112,7 +116,33 @@
 			url: new URL(resolve('/(app)/listings/[id]', { id: listing.id }), location.origin).href,
 			target: m.app_name()
 		});
-	const sendToOthers = () => send(ad && { url: ad.url, target: sourceText(ad.source) });
+	const sendAd = () => ad && send({ url: ad.url, target: sourceText(ad.source) });
+
+	/** The link to the home's own page, once it is made. */
+	let pageUrl = '';
+	let pageState = $state<'idle' | 'making' | 'ready' | 'failed'>('idle');
+
+	/** The page is made at the first tap: a home nobody shares has none. */
+	async function sendPage() {
+		if (pageState === 'making' || performance.now() - openedAt < SAME_TAP_MS) return;
+		const made = !pageUrl;
+		if (made) {
+			copied = uncopied = '';
+			pageState = 'making';
+			try {
+				const response = await fetch(resolve('/(app)/listings/[id]/share', { id: listing.id }), {
+					method: 'POST'
+				});
+				if (!response.ok) throw new Error(String(response.status));
+				pageUrl = ((await response.json()) as { url: string }).url;
+			} catch {
+				pageState = 'failed';
+				return;
+			}
+		}
+		pageState = 'idle';
+		await send({ url: pageUrl, target: m.share_page_target() }, made);
+	}
 </script>
 
 <svelte:document onkeydown={closeOnEscape} />
@@ -123,9 +153,8 @@
 		type="button"
 		class="link share-button"
 		bind:this={button}
-		aria-expanded={otherMember ? open : undefined}
-		aria-controls={otherMember ? `${id}-choices` : undefined}
-		aria-describedby={otherMember ? undefined : `${id}-others`}
+		aria-expanded={open}
+		aria-controls="{id}-choices"
 		onclick={start}
 	>
 		<svg viewBox="0 0 14 16" aria-hidden="true">
@@ -136,13 +165,13 @@
 </div>
 <!-- Always there, so a screen reader hears what is put in it. -->
 <p class="share-outcome success small" role="status">{copied}</p>
-{#if otherMember}
-	<div id="{id}-choices" class="share-choices" bind:this={choices} hidden={!open}>
-		<p>
-			<span class="muted small">{m.share_sends()}</span>
-			<strong>{text}</strong>
-		</p>
-		<ul>
+<div id="{id}-choices" class="share-choices" bind:this={choices} hidden={!open}>
+	<p>
+		<span class="muted small">{m.share_sends()}</span>
+		<strong>{text}</strong>
+	</p>
+	<ul>
+		{#if otherMember}
 			<li>
 				<button
 					type="button"
@@ -156,28 +185,43 @@
 				</button>
 				<span id="{id}-member" class="muted small">{m.share_to_member_hint()}</span>
 			</li>
+		{/if}
+		<li>
+			<button
+				type="button"
+				class="secondary"
+				aria-describedby="{id}-page"
+				aria-disabled={pageState === 'making'}
+				onclick={sendPage}
+			>
+				{pageState === 'making'
+					? m.share_page_making()
+					: copies
+						? m.share_copy_others()
+						: m.share_to_others()}
+			</button>
+			<!-- Always there, so a screen reader hears what is put in it. -->
+			<span role="status" class="small" class:error={pageState === 'failed'}>
+				{pageState === 'ready'
+					? m.share_page_again()
+					: pageState === 'failed'
+						? m.share_page_failed()
+						: ''}
+			</span>
+			<span id="{id}-page" class="muted small">{m.share_page_hint({ days: HOME_LINK_DAYS })}</span>
+			<a class="small share-manage" href={resolve('/(app)/shortlists')}>{m.share_page_manage()}</a>
+		</li>
+		{#if ad}
 			<li>
-				<button
-					type="button"
-					class="secondary"
-					aria-describedby="{id}-others"
-					onclick={sendToOthers}
-				>
-					{#if copies}
-						{ad ? m.share_copy_others() : m.share_copy_text()}
-					{:else}
-						{ad ? m.share_to_others() : m.share_text_to_others()}
-					{/if}
+				<button type="button" class="secondary" aria-describedby="{id}-ad" onclick={sendAd}>
+					{copies ? m.share_copy_ad() : m.share_to_ad()}
 				</button>
-				<span id="{id}-others" class="muted small">{adHint}</span>
+				<span id="{id}-ad" class="muted small">{adHint}</span>
 			</li>
-		</ul>
-		<p class="muted small">{m.share_private_hint()}</p>
-	</div>
-{:else}
-	<!-- Alone, one tap shares: what goes along is said before it. -->
-	<p id="{id}-others" class="share-alone muted small">{adHint}</p>
-{/if}
+		{/if}
+	</ul>
+	<p class="muted small">{m.share_private_hint()}</p>
+</div>
 {#if uncopied}
 	<label class="share-failed">
 		<span class="error small">{m.share_copy_failed()}</span>
@@ -295,8 +339,18 @@
 		overflow-wrap: anywhere;
 	}
 
-	.share-outcome,
-	.share-alone {
+	.share-choices li span:empty {
+		display: none;
+	}
+
+	.share-manage {
+		display: inline-flex;
+		align-items: center;
+		justify-self: start;
+		min-height: 2.75rem;
+	}
+
+	.share-outcome {
 		flex: 1 1 100%;
 		margin: 0;
 	}

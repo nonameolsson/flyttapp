@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SharedShortlistHome } from '#lib/supabase/database.types.ts';
 import {
 	buildShortlist,
+	homeLinkName,
 	isLinkPreview,
 	parseShortlistForm,
 	previewHome,
@@ -69,6 +70,53 @@ describe('shortlistHome', () => {
 			'sv'
 		);
 		expect(bare).toMatchObject({ name: 'Lägenhet', place: 'Exempelstad', rent: null, facts: [] });
+	});
+});
+
+describe('the page of one home', () => {
+	const whole = {
+		images: ['https://example.com/a.jpg'],
+		description: 'A bright flat with a balcony in the middle of the town.',
+		contract_type: 'first_hand' as const,
+		available_to: null,
+		closes_at: '2027-01-10',
+		utilities_sek: null,
+		furnished: false,
+		balcony: true,
+		garden: null,
+		build_year: 1968,
+		renovation_year: null
+	};
+	const factsOn = (day: string) =>
+		shortlistHome({ ...home, whole }, 'sv', new Date(day)).whole?.facts.map((fact) => fact.label);
+
+	it('has the facts somebody has stated, in the link’s language', () => {
+		expect(factsOn('2027-01-10T20:00:00Z')).toEqual([
+			'Kontrakt',
+			'Ledig från',
+			'Sista ansökningsdag',
+			'Möblerad',
+			'Balkong eller uteplats',
+			'Byggår'
+		]);
+		expect(shortlistHome({ ...home, whole }, 'en').whole).toMatchObject({
+			factsTitle: 'Facts',
+			descriptionLang: 'en'
+		});
+	});
+
+	it('leaves out a last day that has passed in Sweden', () => {
+		expect(factsOn('2027-01-10T23:30:00Z')).not.toContain('Sista ansökningsdag');
+	});
+
+	it('is there only for a home shared on its own', () => {
+		expect(shortlistHome(home, 'sv').whole).toBeNull();
+	});
+
+	it('is called by the address, or the type of home', () => {
+		expect(homeLinkName({ address: ' Provgatan 1 ', type: 'house' }, 'sv')).toBe('Provgatan 1');
+		expect(homeLinkName({ address: null, type: 'house' }, 'en')).toBe('House');
+		expect(homeLinkName({ address: 'å'.repeat(200), type: 'house' }, 'sv')).toHaveLength(100);
 	});
 });
 

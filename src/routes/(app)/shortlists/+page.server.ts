@@ -22,7 +22,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			: Promise.resolve({ data: [], error: null }),
 		locals.supabase
 			.from('shortlist')
-			.select('id, token, name, language, created_at, expires_at, revoked_at')
+			.select('id, token, name, language, whole_home, created_at, expires_at, revoked_at')
 			.order('created_at', { ascending: false }),
 		locals.supabase
 			.from('shortlist_listing')

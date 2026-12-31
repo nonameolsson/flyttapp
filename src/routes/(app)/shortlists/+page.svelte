@@ -215,7 +215,8 @@
 									: m.summary_link_revoked()}
 						</span>
 					</div>
-					{#if list.names.length > 0}
+					<!-- One home's page is called by its address already. -->
+					{#if list.names.length > 0 && !list.whole_home}
 						<p class="share-link-meta">{list.names.join(', ')}</p>
 					{/if}
 					<p class="share-link-meta">
