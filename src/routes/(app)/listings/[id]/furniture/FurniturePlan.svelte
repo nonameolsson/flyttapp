@@ -29,6 +29,7 @@
 	import { firstView, hasBack } from '#lib/plan-model.ts';
 	import type { ReadingState } from '#lib/plan-reading.ts';
 	import { externalMapUrl } from '#lib/map/pins.ts';
+	import PrintFurnishing from '../PrintFurnishing.svelte';
 	import FurnitureForm from './FurnitureForm.svelte';
 	import { HomeSun } from './home-sun.svelte.ts';
 	import MaterialTools from './MaterialTools.svelte';
@@ -984,6 +985,9 @@
 				{m.fit_note()}
 				{#if pieces.some(({ piece }) => hasBack(piece.name))}{m.fit_back()}{/if}
 			</p>
+		{/if}
+		{#if pieces.length > 0 && !painting && (!folding || unfolded)}
+			<PrintFurnishing listingId={data.listing.id} unsaved={sync.failing} />
 		{/if}
 		<button
 			type="button"

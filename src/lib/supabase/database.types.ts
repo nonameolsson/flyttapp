@@ -2633,6 +2633,7 @@ export type MoveTaskKind =
 	| 'broadband'
 	| 'insurance'
 	| 'mail'
+	| 'furnishing'
 	| 'cleaning'
 	| 'photos'
 	| 'registration'
